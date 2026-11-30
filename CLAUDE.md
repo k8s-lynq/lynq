@@ -719,13 +719,26 @@ All CRDs have comprehensive OpenAPI v3 schemas with:
 ### Code Structure
 
 ```
-api/v1/               # CRD types (already includes common_types.go)
-internal/controller/  # Controller implementations
-pkg/template/         # Template rendering engine
-pkg/apply/            # SSA apply engine
-pkg/health/           # Resource readiness checks
-pkg/datasource/       # External datasource integrations
+api/v1/                 # CRD types only (common_types.go); no webhooks, no client imports
+internal/webhook/v1/    # Defaulting/validating webhooks for LynqHub and LynqForm
+internal/controller/    # Controller implementations
+internal/render/        # LynqForm + row → objects; shared by controllers, `lynq render`, playground
+internal/template/      # Template engine (text/template + sprig + Lynq functions)
+internal/graph/         # Dependency graph (dependIds, topological sort)
+internal/apply/         # SSA apply engine
+internal/datasource/    # External datasource integrations
+cmd/lynq/               # `lynq render` CLI
+cmd/playground-wasm/    # internal/render compiled to WebAssembly (`make playground-wasm`)
 ```
+
+`internal/render`, `internal/template`, `internal/graph` and `api/v1` are compiled to
+WebAssembly for the website playground. Keep them free of controller-runtime clients, client-go,
+the apply engine and datasource drivers: one such import grew the build from ~5 MB to 13 MB
+gzipped (the webhooks used to live in `api/v1` for that reason were moved out). Rendering changes
+go in `internal/render`, never back into a controller — so does the dependency-skip rule
+(`render.FailedDependency`, used by the LynqNode controller) — and `go test ./internal/render -update`
+refreshes the golden file that `website/scripts/check-wasm.mjs` compares the WebAssembly build
+against.
 
 ### Testing Strategy
 

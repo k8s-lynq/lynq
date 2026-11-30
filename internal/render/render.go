@@ -1,0 +1,349 @@
+/*
+Copyright 2025.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+// Package render turns a LynqForm and a datasource row into the Kubernetes objects Lynq applies.
+//
+// It is the single implementation of rendering: the LynqHub controller resolves each resource's
+// metadata templates when it writes a LynqNode (ResolveForm), and the LynqNode controller renders
+// each resource's spec when it applies it (Object). The package has no API-server dependency, so
+// the same code also runs in the `lynq render` CLI and, compiled to WebAssembly, in the website
+// playground. Keep it that way: importing a client, the apply engine or the datasource adapters
+// here would pull them into the WebAssembly build.
+package render
+
+import (
+	"fmt"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
+	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
+	"github.com/k8s-lynq/lynq/internal/template"
+)
+
+// AnnotationDeletionPolicy records a resource's DeletionPolicy on the object, so orphan cleanup
+// can honor it after the resource leaves the template. It must equal apply.AnnotationDeletionPolicy
+// (guarded by a test in this package).
+const AnnotationDeletionPolicy = "lynq.sh/deletion-policy"
+
+const (
+	kindConfigMap = "ConfigMap"
+	kindSecret    = "Secret"
+	kindNamespace = "Namespace"
+)
+
+// IsActive reports whether a row's activate value counts as active.
+func IsActive(value string) bool {
+	switch value {
+	case "1", "true", "TRUE", "True", "yes", "YES", "Yes":
+		return true
+	default:
+		return false
+	}
+}
+
+// NodeName is the LynqNode name for a row and a LynqForm: {uid}-{form}.
+func NodeName(uid, formName string) string {
+	return fmt.Sprintf("%s-%s", uid, formName)
+}
+
+// HubVariables are the variables the LynqHub controller renders metadata templates with.
+func HubVariables(uid, hostOrURL, activate string, extra map[string]string, hubID, formName string) template.Variables {
+	vars := template.BuildVariables(uid, hostOrURL, activate, extra)
+	vars["hubId"] = hubID
+	vars["templateRef"] = formName
+	return vars
+}
+
+// NodeVariables are the variables the LynqNode controller renders specs with, rebuilt from what
+// the hub stored on the LynqNode. An empty hostOrURL falls back to the uid and an empty activate
+// to "true"; empty hubID or formName are left out.
+func NodeVariables(uid, hostOrURL, activate string, extra map[string]string, hubID, formName string) template.Variables {
+	if hostOrURL == "" {
+		hostOrURL = uid
+	}
+	if activate == "" {
+		activate = "true"
+	}
+	vars := template.BuildVariables(uid, hostOrURL, activate, extra)
+	if hubID != "" {
+		vars["hubId"] = hubID
+	}
+	if formName != "" {
+		vars["templateRef"] = formName
+	}
+	return vars
+}
+
+// ResolveForm renders the metadata templates (name, labels, annotations) of every resource in a
+// LynqForm. Specs are left as templates: Object renders them at apply time.
+func ResolveForm(engine *template.Engine, form *lynqv1.LynqForm, vars template.Variables) (*lynqv1.LynqNodeSpec, error) {
+	spec := &lynqv1.LynqNodeSpec{}
+	type list struct {
+		name string
+		in   []lynqv1.TResource
+		out  *[]lynqv1.TResource
+	}
+	var lists []list
+	add := func(name string, in []lynqv1.TResource, out *[]lynqv1.TResource) {
+		lists = append(lists, list{name, in, out})
+	}
+	add("serviceAccounts", form.Spec.ServiceAccounts, &spec.ServiceAccounts)
+	add("deployments", form.Spec.Deployments, &spec.Deployments)
+	add("statefulSets", form.Spec.StatefulSets, &spec.StatefulSets)
+	add("daemonSets", form.Spec.DaemonSets, &spec.DaemonSets)
+	add("services", form.Spec.Services, &spec.Services)
+	add("ingresses", form.Spec.Ingresses, &spec.Ingresses)
+	add("configMaps", form.Spec.ConfigMaps, &spec.ConfigMaps)
+	add("secrets", form.Spec.Secrets, &spec.Secrets)
+	add("persistentVolumeClaims", form.Spec.PersistentVolumeClaims, &spec.PersistentVolumeClaims)
+	add("jobs", form.Spec.Jobs, &spec.Jobs)
+	add("cronJobs", form.Spec.CronJobs, &spec.CronJobs)
+	add("podDisruptionBudgets", form.Spec.PodDisruptionBudgets, &spec.PodDisruptionBudgets)
+	add("networkPolicies", form.Spec.NetworkPolicies, &spec.NetworkPolicies)
+	add("horizontalPodAutoscalers", form.Spec.HorizontalPodAutoscalers, &spec.HorizontalPodAutoscalers)
+	add("namespaces", form.Spec.Namespaces, &spec.Namespaces)
+	add("manifests", form.Spec.Manifests, &spec.Manifests)
+
+	for _, l := range lists {
+		rendered, err := resolveList(engine, l.in, vars)
+		if err != nil {
+			return nil, fmt.Errorf("failed to render %s: %w", l.name, err)
+		}
+		*l.out = rendered
+	}
+	return spec, nil
+}
+
+func resolveList(engine *template.Engine, resources []lynqv1.TResource, vars template.Variables) ([]lynqv1.TResource, error) {
+	if len(resources) == 0 {
+		return []lynqv1.TResource{}, nil
+	}
+	rendered := make([]lynqv1.TResource, len(resources))
+	for i, resource := range resources {
+		var err error
+		rendered[i], err = ResolveResource(engine, resource, vars)
+		if err != nil {
+			return nil, fmt.Errorf("failed to render resource %s: %w", resource.ID, err)
+		}
+	}
+	return rendered, nil
+}
+
+// ResolveResource renders one resource's name, labels and annotations templates.
+func ResolveResource(engine *template.Engine, resource lynqv1.TResource, vars template.Variables) (lynqv1.TResource, error) {
+	rendered := resource
+
+	if resource.NameTemplate != "" {
+		name, err := engine.Render(resource.NameTemplate, vars)
+		if err != nil {
+			return resource, fmt.Errorf("failed to render name template: %w", err)
+		}
+		rendered.NameTemplate = name
+	}
+
+	if len(resource.LabelsTemplate) > 0 {
+		labels, err := engine.RenderMap(resource.LabelsTemplate, vars)
+		if err != nil {
+			return resource, fmt.Errorf("failed to render labels template: %w", err)
+		}
+		rendered.LabelsTemplate = labels
+	}
+
+	if len(resource.AnnotationsTemplate) > 0 {
+		annotations, err := engine.RenderMap(resource.AnnotationsTemplate, vars)
+		if err != nil {
+			return resource, fmt.Errorf("failed to render annotations template: %w", err)
+		}
+		rendered.AnnotationsTemplate = annotations
+	}
+
+	// resource.Spec is rendered by Object, when the LynqNode controller applies it.
+	return rendered, nil
+}
+
+// Resources lists a LynqNode's resources in the order the LynqNode controller collects them.
+func Resources(spec *lynqv1.LynqNodeSpec) []lynqv1.TResource {
+	var resources []lynqv1.TResource
+	resources = append(resources, spec.ServiceAccounts...)
+	resources = append(resources, spec.Deployments...)
+	resources = append(resources, spec.StatefulSets...)
+	resources = append(resources, spec.DaemonSets...)
+	resources = append(resources, spec.Services...)
+	resources = append(resources, spec.Ingresses...)
+	resources = append(resources, spec.ConfigMaps...)
+	resources = append(resources, spec.Secrets...)
+	resources = append(resources, spec.PersistentVolumeClaims...)
+	resources = append(resources, spec.Jobs...)
+	resources = append(resources, spec.CronJobs...)
+	resources = append(resources, spec.PodDisruptionBudgets...)
+	resources = append(resources, spec.NetworkPolicies...)
+	resources = append(resources, spec.HorizontalPodAutoscalers...)
+	resources = append(resources, spec.Namespaces...)
+	resources = append(resources, spec.Manifests...)
+	return resources
+}
+
+// Object renders a resource of a LynqNode into the object Lynq applies. The resource's metadata
+// templates must already be resolved (ResolveResource); nodeName and nodeNamespace are the
+// LynqNode's.
+func Object(engine *template.Engine, resource lynqv1.TResource, vars template.Variables, nodeName, nodeNamespace string) (*unstructured.Unstructured, error) {
+	obj := resource.Spec.DeepCopy()
+
+	if resource.NameTemplate != "" {
+		obj.SetName(resource.NameTemplate)
+	}
+
+	// TargetNamespace if specified, otherwise the LynqNode's namespace.
+	targetNamespace := nodeNamespace
+	if resource.TargetNamespace != "" {
+		targetNamespace = resource.TargetNamespace
+	}
+	obj.SetNamespace(targetNamespace)
+
+	labels := resource.LabelsTemplate
+	if labels == nil {
+		labels = make(map[string]string)
+	}
+
+	// Cross-namespace resources and Namespaces cannot have ownerReferences: track them by label.
+	isCrossNamespace := targetNamespace != nodeNamespace
+	isNamespaceResource := obj.GetKind() == kindNamespace
+	if isCrossNamespace || isNamespaceResource {
+		labels["lynq.sh/node"] = nodeName
+		labels["lynq.sh/node-namespace"] = nodeNamespace
+	}
+
+	if len(labels) > 0 {
+		obj.SetLabels(labels)
+	}
+
+	annotations := resource.AnnotationsTemplate
+	if annotations == nil {
+		annotations = make(map[string]string)
+	}
+
+	// Record the DeletionPolicy: an orphaned resource is no longer in the template, so the
+	// annotation is the only place left to read it from.
+	deletionPolicy := string(resource.DeletionPolicy)
+	if deletionPolicy == "" {
+		deletionPolicy = string(lynqv1.DeletionPolicyDelete)
+	}
+	annotations[AnnotationDeletionPolicy] = deletionPolicy
+
+	if len(annotations) > 0 {
+		obj.SetAnnotations(annotations)
+	}
+
+	renderedSpec, err := Unstructured(obj.Object, engine, vars, obj.GetKind(), nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to render spec: %w", err)
+	}
+	obj.Object = renderedSpec
+
+	return obj, nil
+}
+
+// Unstructured renders template variables in unstructured data, recursively. A field that fails
+// to render (e.g. a missing variable) is an error. Type markers from the int, float and bool
+// template functions are turned back into typed values, except in fields that only accept
+// strings (KeepString).
+func Unstructured(
+	data map[string]interface{},
+	engine *template.Engine,
+	vars template.Variables,
+	resourceKind string,
+	fieldPath []string,
+) (map[string]interface{}, error) {
+	result := make(map[string]interface{}, len(data))
+
+	for k, v := range data {
+		currentPath := append(fieldPath, k)
+
+		switch val := v.(type) {
+		case string:
+			rendered, err := engine.Render(val, vars)
+			if err != nil {
+				return nil, fmt.Errorf("template rendering failed for field %q: %w", k, err)
+			}
+			if KeepString(resourceKind, currentPath) {
+				result[k] = template.StripTypeMarker(rendered)
+			} else {
+				result[k] = template.ParseTypedValue(rendered)
+			}
+		case map[string]interface{}:
+			rendered, err := Unstructured(val, engine, vars, resourceKind, currentPath)
+			if err != nil {
+				return nil, fmt.Errorf("template rendering failed in nested field %q: %w", k, err)
+			}
+			result[k] = rendered
+		case []interface{}:
+			renderedArray := make([]interface{}, len(val))
+			for i, item := range val {
+				if itemMap, ok := item.(map[string]interface{}); ok {
+					rendered, err := Unstructured(itemMap, engine, vars, resourceKind, currentPath)
+					if err != nil {
+						return nil, fmt.Errorf("template rendering failed for array item %q[%d]: %w", k, i, err)
+					}
+					renderedArray[i] = rendered
+				} else if itemStr, ok := item.(string); ok {
+					rendered, err := engine.Render(itemStr, vars)
+					if err != nil {
+						return nil, fmt.Errorf("template rendering failed for array string %q[%d]: %w", k, i, err)
+					}
+					if KeepString(resourceKind, currentPath) {
+						renderedArray[i] = template.StripTypeMarker(rendered)
+					} else {
+						renderedArray[i] = template.ParseTypedValue(rendered)
+					}
+				} else {
+					renderedArray[i] = item
+				}
+			}
+			result[k] = renderedArray
+		default:
+			result[k] = v
+		}
+	}
+
+	return result, nil
+}
+
+// KeepString reports whether a field must stay a string even if typed template markers are
+// present: ConfigMap/Secret data and label/annotation-style maps only accept strings.
+func KeepString(resourceKind string, fieldPath []string) bool {
+	if len(fieldPath) == 0 {
+		return false
+	}
+
+	currentKey := fieldPath[len(fieldPath)-1]
+	if currentKey == "apiVersion" || currentKey == "kind" {
+		return true
+	}
+
+	if len(fieldPath) < 2 {
+		return false
+	}
+
+	parentKey := fieldPath[len(fieldPath)-2]
+	switch parentKey {
+	case "annotations", "labels", "matchLabels", "nodeSelector":
+		return true
+	case "data", "binaryData", "stringData":
+		return resourceKind == kindConfigMap || resourceKind == kindSecret
+	default:
+		return false
+	}
+}

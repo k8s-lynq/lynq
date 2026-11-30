@@ -27,9 +27,20 @@ jobs:
           cache: npm
           cache-dependency-path: website/package-lock.json
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build the playground engine (internal/render → WebAssembly)
+        run: make playground-wasm
+
       - name: Install dependencies
         working-directory: website
         run: npm ci
+
+      - name: Playground renders like Lynq (WebAssembly vs Go golden)
+        working-directory: website
+        run: node scripts/check-wasm.mjs
 
       - name: Check content
         working-directory: website

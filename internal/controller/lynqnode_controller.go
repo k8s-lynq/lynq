@@ -55,6 +55,7 @@ import (
 	"github.com/k8s-lynq/lynq/internal/graph"
 	"github.com/k8s-lynq/lynq/internal/metrics"
 	"github.com/k8s-lynq/lynq/internal/readiness"
+	"github.com/k8s-lynq/lynq/internal/render"
 	"github.com/k8s-lynq/lynq/internal/status"
 	"github.com/k8s-lynq/lynq/internal/template"
 )
@@ -287,14 +288,9 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 	for _, graphNode := range sortedNodes {
 		resource := graphNode.Resource
 
-		// Check if any dependency has failed (actual failure)
-		var failedDepId string
-		for _, depId := range graphNode.DependsOn {
-			if failedResourceIds[depId] {
-				failedDepId = depId
-				break
-			}
-		}
+		// Check if any dependency has failed (actual failure), and whether that skips this
+		// resource (render.FailedDependency, shared with the CLI and the playground).
+		failedDepId, skipOnFailure := render.FailedDependency(resource, graphNode.DependsOn, failedResourceIds)
 
 		// Check if any dependency is not ready yet (still progressing)
 		var notReadyDepId string
@@ -309,9 +305,6 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 
 		// If dependency failed, check skipOnDependencyFailure flag
 		if failedDepId != "" {
-			// Default is true (skip when dependency fails)
-			skipOnFailure := resource.SkipOnDependencyFailure == nil || *resource.SkipOnDependencyFailure
-
 			if skipOnFailure {
 				// Mark as failed so dependents of this resource will also be skipped
 				failedResourceIds[resource.ID] = true
@@ -919,43 +912,16 @@ func (r *LynqNodeReconciler) buildTemplateVariablesFromAnnotations(node *lynqv1.
 		}
 	}
 
-	vars := template.BuildVariables(node.Spec.UID, hostOrURL, activate, extraValues)
-
-	// Add context variables: hubId and templateRef
-	// hubId is from annotation (set by LynqHub controller)
-	if hubId := node.Annotations["lynq.sh/hubId"]; hubId != "" {
-		vars["hubId"] = hubId
-	}
-	// templateRef is from spec
-	if node.Spec.TemplateRef != "" {
-		vars["templateRef"] = node.Spec.TemplateRef
-	}
-
-	return vars, nil
+	// render.NodeVariables applies the same defaults (hostOrURL → uid, activate → "true") and
+	// adds hubId (set by the LynqHub controller) and templateRef (from spec).
+	return render.NodeVariables(node.Spec.UID, hostOrURL, activate, extraValues,
+		node.Annotations["lynq.sh/hubId"], node.Spec.TemplateRef), nil
 }
 
-// collectResourcesFromLynqNode collects all resources from LynqNode.Spec
+// collectResourcesFromLynqNode collects all resources from LynqNode.Spec, in apply-collection
+// order (render.Resources).
 func (r *LynqNodeReconciler) collectResourcesFromLynqNode(node *lynqv1.LynqNode) []lynqv1.TResource {
-	var resources []lynqv1.TResource
-
-	resources = append(resources, node.Spec.ServiceAccounts...)
-	resources = append(resources, node.Spec.Deployments...)
-	resources = append(resources, node.Spec.StatefulSets...)
-	resources = append(resources, node.Spec.DaemonSets...)
-	resources = append(resources, node.Spec.Services...)
-	resources = append(resources, node.Spec.Ingresses...)
-	resources = append(resources, node.Spec.ConfigMaps...)
-	resources = append(resources, node.Spec.Secrets...)
-	resources = append(resources, node.Spec.PersistentVolumeClaims...)
-	resources = append(resources, node.Spec.Jobs...)
-	resources = append(resources, node.Spec.CronJobs...)
-	resources = append(resources, node.Spec.PodDisruptionBudgets...)
-	resources = append(resources, node.Spec.NetworkPolicies...)
-	resources = append(resources, node.Spec.HorizontalPodAutoscalers...)
-	resources = append(resources, node.Spec.Namespaces...)
-	resources = append(resources, node.Spec.Manifests...)
-
-	return resources
+	return render.Resources(&node.Spec)
 }
 
 // renderResourceCached returns a rendered resource, using an in-memory cache to skip
@@ -988,174 +954,27 @@ func (r *LynqNodeReconciler) renderResourceCached(ctx context.Context, engine *t
 	return rendered.DeepCopy(), nil
 }
 
-// renderResource renders a resource template
-// Note: NameTemplate, LabelsTemplate, AnnotationsTemplate, TargetNamespace are already rendered by Hub controller
-// We only need to render the spec (unstructured.Unstructured) contents which may contain template variables
-func (r *LynqNodeReconciler) renderResource(ctx context.Context, engine *template.Engine, resource lynqv1.TResource, vars template.Variables, node *lynqv1.LynqNode) (*unstructured.Unstructured, error) {
-	// Get spec (already an unstructured.Unstructured)
-	obj := resource.Spec.DeepCopy()
-
-	// Set metadata (use already-rendered values from resource)
-	if resource.NameTemplate != "" {
-		obj.SetName(resource.NameTemplate)
-	}
-
-	// Set namespace: use TargetNamespace if specified, otherwise use LynqNode CR's namespace
-	targetNamespace := node.Namespace
-	if resource.TargetNamespace != "" {
-		targetNamespace = resource.TargetNamespace
-	}
-	obj.SetNamespace(targetNamespace)
-
-	// Set labels
-	labels := resource.LabelsTemplate
-	if labels == nil {
-		labels = make(map[string]string)
-	}
-
-	// For cross-namespace resources or Namespaces, add tracking labels
-	// since they cannot have ownerReferences
-	isCrossNamespace := targetNamespace != node.Namespace
-	isNamespaceResource := obj.GetKind() == "Namespace"
-	if isCrossNamespace || isNamespaceResource {
-		labels["lynq.sh/node"] = node.Name
-		labels["lynq.sh/node-namespace"] = node.Namespace
-	}
-
-	if len(labels) > 0 {
-		obj.SetLabels(labels)
-	}
-
-	// Set annotations (including DeletionPolicy for orphan cleanup)
-	annotations := resource.AnnotationsTemplate
-	if annotations == nil {
-		annotations = make(map[string]string)
-	}
-
-	// Add DeletionPolicy annotation to enable correct orphan cleanup
-	// This is critical because orphaned resources no longer exist in the template
-	deletionPolicy := string(resource.DeletionPolicy)
-	if deletionPolicy == "" {
-		deletionPolicy = string(lynqv1.DeletionPolicyDelete) // Default
-	}
-	annotations[apply.AnnotationDeletionPolicy] = deletionPolicy
-
-	if len(annotations) > 0 {
-		obj.SetAnnotations(annotations)
-	}
-
-	// Render spec recursively (for template variables inside the unstructured object)
-	renderedSpec, err := r.renderUnstructured(ctx, obj.Object, engine, vars, obj.GetKind(), nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render spec: %w", err)
-	}
-	obj.Object = renderedSpec
-
-	return obj, nil
+// renderResource renders a resource of this LynqNode into the object to apply (render.Object,
+// shared with the CLI and the website playground). NameTemplate, LabelsTemplate and
+// AnnotationsTemplate were already resolved by the LynqHub controller.
+//
+//nolint:unparam // ctx is kept for the callers and tests
+func (r *LynqNodeReconciler) renderResource(_ context.Context, engine *template.Engine, resource lynqv1.TResource, vars template.Variables, node *lynqv1.LynqNode) (*unstructured.Unstructured, error) {
+	return render.Object(engine, resource, vars, node.Name, node.Namespace)
 }
 
-// renderUnstructured recursively renders template variables in unstructured data
-// Returns an error if any template rendering fails (e.g., missing variable references)
-// This function also parses type markers (from int, float, bool template functions)
-// to restore proper Go types for Kubernetes API compatibility. For string-only
-// fields (e.g., ConfigMap data, annotations) values remain strings even if typed
-// template functions are used.
+// renderUnstructured renders template variables in unstructured data (render.Unstructured).
 //
-//nolint:unparam // ctx is passed through for recursive calls
+//nolint:unparam // ctx is kept for the tests
 func (r *LynqNodeReconciler) renderUnstructured(
-	ctx context.Context,
+	_ context.Context,
 	data map[string]interface{},
 	engine *template.Engine,
 	vars template.Variables,
 	resourceKind string,
 	fieldPath []string,
 ) (map[string]interface{}, error) {
-	result := make(map[string]interface{}, len(data))
-
-	for k, v := range data {
-		currentPath := append(fieldPath, k)
-
-		switch val := v.(type) {
-		case string:
-			// Try to render as template
-			rendered, err := engine.Render(val, vars)
-			if err != nil {
-				// Return error to mark resource as failed (e.g., missing variable reference)
-				return nil, fmt.Errorf("template rendering failed for field %q: %w", k, err)
-			}
-			if shouldKeepString(resourceKind, currentPath) {
-				result[k] = template.StripTypeMarker(rendered)
-			} else {
-				result[k] = template.ParseTypedValue(rendered)
-			}
-		case map[string]interface{}:
-			// Recurse into nested maps
-			rendered, err := r.renderUnstructured(ctx, val, engine, vars, resourceKind, currentPath)
-			if err != nil {
-				return nil, fmt.Errorf("template rendering failed in nested field %q: %w", k, err)
-			}
-			result[k] = rendered
-		case []interface{}:
-			// Recurse into arrays
-			renderedArray := make([]interface{}, len(val))
-			for i, item := range val {
-				if itemMap, ok := item.(map[string]interface{}); ok {
-					rendered, err := r.renderUnstructured(ctx, itemMap, engine, vars, resourceKind, currentPath)
-					if err != nil {
-						return nil, fmt.Errorf("template rendering failed for array item %q[%d]: %w", k, i, err)
-					}
-					renderedArray[i] = rendered
-				} else if itemStr, ok := item.(string); ok {
-					rendered, err := engine.Render(itemStr, vars)
-					if err != nil {
-						return nil, fmt.Errorf("template rendering failed for array string %q[%d]: %w", k, i, err)
-					}
-					if shouldKeepString(resourceKind, currentPath) {
-						renderedArray[i] = template.StripTypeMarker(rendered)
-					} else {
-						renderedArray[i] = template.ParseTypedValue(rendered)
-					}
-				} else {
-					renderedArray[i] = item
-				}
-			}
-			result[k] = renderedArray
-		default:
-			result[k] = v
-		}
-	}
-
-	return result, nil
-}
-
-// shouldKeepString returns true when the current field must remain a string even if
-// typed template markers are present. This is required for ConfigMap/Secret data
-// and for label/annotation-style maps that only accept string values.
-func shouldKeepString(resourceKind string, fieldPath []string) bool {
-	if len(fieldPath) == 0 {
-		return false
-	}
-
-	currentKey := fieldPath[len(fieldPath)-1]
-	if currentKey == "apiVersion" || currentKey == "kind" {
-		return true
-	}
-
-	if len(fieldPath) < 2 {
-		return false
-	}
-
-	parentKey := fieldPath[len(fieldPath)-2]
-	switch parentKey {
-	case "annotations", "labels", "matchLabels", "nodeSelector":
-		return true
-	case "data":
-		return resourceKind == resourceKindConfigMap || resourceKind == resourceKindSecret
-	case "binaryData", "stringData":
-		return resourceKind == resourceKindConfigMap || resourceKind == resourceKindSecret
-	default:
-		return false
-	}
+	return render.Unstructured(data, engine, vars, resourceKind, fieldPath)
 }
 
 // LynqNodeStatusUpdate contains all calculated status fields for a LynqNode

@@ -46,6 +46,7 @@ import (
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
 	"github.com/k8s-lynq/lynq/internal/datasource"
 	"github.com/k8s-lynq/lynq/internal/metrics"
+	"github.com/k8s-lynq/lynq/internal/render"
 	"github.com/k8s-lynq/lynq/internal/template"
 )
 
@@ -485,178 +486,13 @@ func (r *LynqHubReconciler) getTemplatesForRegistry(ctx context.Context, registr
 	return templates, nil
 }
 
-// renderAllTemplateResources renders all resources from a template with the given variables
+// renderAllTemplateResources resolves the metadata templates of every resource in a LynqForm
+// (render.ResolveForm, shared with the CLI and the website playground).
 func (r *LynqHubReconciler) renderAllTemplateResources(
 	tmpl *lynqv1.LynqForm,
 	vars template.Variables,
 ) (*lynqv1.LynqNodeSpec, error) {
-	engine := template.SharedEngine()
-
-	spec := &lynqv1.LynqNodeSpec{
-		ServiceAccounts:          make([]lynqv1.TResource, 0),
-		Deployments:              make([]lynqv1.TResource, 0),
-		StatefulSets:             make([]lynqv1.TResource, 0),
-		Services:                 make([]lynqv1.TResource, 0),
-		Ingresses:                make([]lynqv1.TResource, 0),
-		ConfigMaps:               make([]lynqv1.TResource, 0),
-		Secrets:                  make([]lynqv1.TResource, 0),
-		PersistentVolumeClaims:   make([]lynqv1.TResource, 0),
-		Jobs:                     make([]lynqv1.TResource, 0),
-		CronJobs:                 make([]lynqv1.TResource, 0),
-		PodDisruptionBudgets:     make([]lynqv1.TResource, 0),
-		NetworkPolicies:          make([]lynqv1.TResource, 0),
-		HorizontalPodAutoscalers: make([]lynqv1.TResource, 0),
-		Namespaces:               make([]lynqv1.TResource, 0),
-		Manifests:                make([]lynqv1.TResource, 0),
-	}
-
-	// Render each resource type
-	var err error
-
-	spec.ServiceAccounts, err = r.renderResourceList(engine, tmpl.Spec.ServiceAccounts, vars)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render serviceAccounts: %w", err)
-	}
-
-	spec.Deployments, err = r.renderResourceList(engine, tmpl.Spec.Deployments, vars)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render deployments: %w", err)
-	}
-
-	spec.StatefulSets, err = r.renderResourceList(engine, tmpl.Spec.StatefulSets, vars)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render statefulSets: %w", err)
-	}
-
-	spec.DaemonSets, err = r.renderResourceList(engine, tmpl.Spec.DaemonSets, vars)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render daemonSets: %w", err)
-	}
-
-	spec.Services, err = r.renderResourceList(engine, tmpl.Spec.Services, vars)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render services: %w", err)
-	}
-
-	spec.Ingresses, err = r.renderResourceList(engine, tmpl.Spec.Ingresses, vars)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render ingresses: %w", err)
-	}
-
-	spec.ConfigMaps, err = r.renderResourceList(engine, tmpl.Spec.ConfigMaps, vars)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render configMaps: %w", err)
-	}
-
-	spec.Secrets, err = r.renderResourceList(engine, tmpl.Spec.Secrets, vars)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render secrets: %w", err)
-	}
-
-	spec.PersistentVolumeClaims, err = r.renderResourceList(engine, tmpl.Spec.PersistentVolumeClaims, vars)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render persistentVolumeClaims: %w", err)
-	}
-
-	spec.Jobs, err = r.renderResourceList(engine, tmpl.Spec.Jobs, vars)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render jobs: %w", err)
-	}
-
-	spec.CronJobs, err = r.renderResourceList(engine, tmpl.Spec.CronJobs, vars)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render cronJobs: %w", err)
-	}
-
-	spec.PodDisruptionBudgets, err = r.renderResourceList(engine, tmpl.Spec.PodDisruptionBudgets, vars)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render podDisruptionBudgets: %w", err)
-	}
-
-	spec.NetworkPolicies, err = r.renderResourceList(engine, tmpl.Spec.NetworkPolicies, vars)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render networkPolicies: %w", err)
-	}
-
-	spec.HorizontalPodAutoscalers, err = r.renderResourceList(engine, tmpl.Spec.HorizontalPodAutoscalers, vars)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render horizontalPodAutoscalers: %w", err)
-	}
-
-	spec.Namespaces, err = r.renderResourceList(engine, tmpl.Spec.Namespaces, vars)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render namespaces: %w", err)
-	}
-
-	spec.Manifests, err = r.renderResourceList(engine, tmpl.Spec.Manifests, vars)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render manifests: %w", err)
-	}
-
-	return spec, nil
-}
-
-// renderResourceList renders a list of template resources
-func (r *LynqHubReconciler) renderResourceList(
-	engine *template.Engine,
-	resources []lynqv1.TResource,
-	vars template.Variables,
-) ([]lynqv1.TResource, error) {
-	if len(resources) == 0 {
-		return []lynqv1.TResource{}, nil
-	}
-
-	rendered := make([]lynqv1.TResource, len(resources))
-	for i, resource := range resources {
-		var err error
-		rendered[i], err = r.renderResource(engine, resource, vars)
-		if err != nil {
-			return nil, fmt.Errorf("failed to render resource %s: %w", resource.ID, err)
-		}
-	}
-
-	return rendered, nil
-}
-
-// renderResource renders a single template resource
-func (r *LynqHubReconciler) renderResource(
-	engine *template.Engine,
-	resource lynqv1.TResource,
-	vars template.Variables,
-) (lynqv1.TResource, error) {
-	rendered := resource
-
-	// Render name template
-	if resource.NameTemplate != "" {
-		name, err := engine.Render(resource.NameTemplate, vars)
-		if err != nil {
-			return resource, fmt.Errorf("failed to render name template: %w", err)
-		}
-		rendered.NameTemplate = name
-	}
-
-	// Render labels template
-	if len(resource.LabelsTemplate) > 0 {
-		labels, err := engine.RenderMap(resource.LabelsTemplate, vars)
-		if err != nil {
-			return resource, fmt.Errorf("failed to render labels template: %w", err)
-		}
-		rendered.LabelsTemplate = labels
-	}
-
-	// Render annotations template
-	if len(resource.AnnotationsTemplate) > 0 {
-		annotations, err := engine.RenderMap(resource.AnnotationsTemplate, vars)
-		if err != nil {
-			return resource, fmt.Errorf("failed to render annotations template: %w", err)
-		}
-		rendered.AnnotationsTemplate = annotations
-	}
-
-	// Note: resource.Spec (unstructured.Unstructured) will be rendered by LynqNode controller
-	// when it actually applies the resources, as it needs deep recursive rendering
-
-	return rendered, nil
+	return render.ResolveForm(template.SharedEngine(), tmpl, vars)
 }
 
 // createLynqNode creates a new LynqNode CR
@@ -664,10 +500,7 @@ func (r *LynqHubReconciler) createLynqNode(ctx context.Context, registry *lynqv1
 	logger := log.FromContext(ctx)
 
 	// 1. Build template variables
-	vars := template.BuildVariables(row.UID, row.HostOrURL, row.Activate, row.Extra)
-	// Add hubId and templateRef for template rendering (needed for labelsTemplate, annotationsTemplate)
-	vars["hubId"] = registry.Name
-	vars["templateRef"] = tmpl.Name
+	vars := render.HubVariables(row.UID, row.HostOrURL, row.Activate, row.Extra, registry.Name, tmpl.Name)
 
 	// 2. Render all template resources
 	renderedSpec, err := r.renderAllTemplateResources(tmpl, vars)
@@ -689,7 +522,7 @@ func (r *LynqHubReconciler) createLynqNode(ctx context.Context, registry *lynqv1
 	// Name format: {uid}-{template-name} to support multiple templates per registry
 	node := &lynqv1.LynqNode{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      fmt.Sprintf("%s-%s", row.UID, tmpl.Name),
+			Name:      render.NodeName(row.UID, tmpl.Name),
 			Namespace: registry.Namespace,
 			Labels: map[string]string{
 				"lynq.sh/hub": registry.Name,
@@ -771,10 +604,7 @@ func (r *LynqHubReconciler) updateLynqNode(ctx context.Context, registry *lynqv1
 		node.Annotations["lynq.sh/activate"] != row.Activate
 
 	// 1. Build template variables with new data
-	vars := template.BuildVariables(row.UID, row.HostOrURL, row.Activate, row.Extra)
-	// Add hubId and templateRef for template rendering (needed for labelsTemplate, annotationsTemplate)
-	vars["hubId"] = registry.Name
-	vars["templateRef"] = tmpl.Name
+	vars := render.HubVariables(row.UID, row.HostOrURL, row.Activate, row.Extra, registry.Name, tmpl.Name)
 
 	// 2. Render all template resources
 	renderedSpec, err := r.renderAllTemplateResources(tmpl, vars)

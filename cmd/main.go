@@ -46,6 +46,7 @@ import (
 	"github.com/k8s-lynq/lynq/internal/readiness"
 	"github.com/k8s-lynq/lynq/internal/status"
 	"github.com/k8s-lynq/lynq/internal/template"
+	webhookv1 "github.com/k8s-lynq/lynq/internal/webhook/v1"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -286,11 +287,11 @@ func main() {
 
 	// Setup webhooks (always enabled for validation/defaulting with TLS)
 	setupLog.Info("Setting up webhooks with TLS")
-	if err := (&lynqv1.LynqHub{}).SetupWebhookWithManager(mgr); err != nil {
+	if err := webhookv1.SetupLynqHubWebhookWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create webhook", "webhook", "LynqHub")
 		os.Exit(1)
 	}
-	if err := (&lynqv1.LynqForm{}).SetupWebhookWithManager(mgr); err != nil {
+	if err := webhookv1.SetupLynqFormWebhookWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create webhook", "webhook", "LynqForm")
 		os.Exit(1)
 	}

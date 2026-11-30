@@ -1,0 +1,23 @@
+{
+  "namespace": "customers",
+  "records": [
+    {
+      "active": "1",
+      "id": "acme",
+      "image": "nginx:1.27",
+      "plan": "pro"
+    },
+    {
+      "active": "0",
+      "id": "beta",
+      "image": "nginx:1.27",
+      "plan": "basic"
+    },
+    {
+      "active": "1",
+      "id": "gamma",
+      "image": "nginx:1.27",
+      "plan": "basic"
+    }
+  ]
+}

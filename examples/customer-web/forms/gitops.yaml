@@ -1,0 +1,26 @@
+# GitOps: Lynq creates an Argo CD Application per customer; Argo CD syncs its manifests from Git.
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: gitops
+spec:
+  hubId: customers
+  manifests:
+    - id: app
+      nameTemplate: "{{ .uid }}"
+      waitForReady: false
+      spec:
+        apiVersion: argoproj.io/v1alpha1
+        kind: Application
+        spec:
+          project: default
+          source:
+            repoURL: https://github.com/example/tenants
+            path: "tenants/{{ .uid }}"
+            targetRevision: '{{ if eq .plan "pro" }}stable{{ else }}main{{ end }}'
+          destination:
+            server: https://kubernetes.default.svc
+            namespace: "{{ .uid }}"
+          syncPolicy:
+            automated: { prune: true, selfHeal: true }
+            syncOptions: [CreateNamespace=true]

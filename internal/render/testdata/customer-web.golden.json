@@ -1,0 +1,193 @@
+{
+  "inactive": [
+    "beta"
+  ],
+  "nodes": [
+    {
+      "name": "acme-web",
+      "namespace": "customers",
+      "uid": "acme",
+      "form": "web",
+      "objects": [
+        {
+          "id": "app",
+          "kind": "Deployment",
+          "name": "acme-web",
+          "namespace": "customers",
+          "manifest": {
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "metadata": {
+              "annotations": {
+                "lynq.sh/deletion-policy": "Delete"
+              },
+              "name": "acme-web",
+              "namespace": "customers"
+            },
+            "spec": {
+              "replicas": 1,
+              "selector": {
+                "matchLabels": {
+                  "app": "acme-web"
+                }
+              },
+              "template": {
+                "metadata": {
+                  "labels": {
+                    "app": "acme-web",
+                    "plan": "pro"
+                  }
+                },
+                "spec": {
+                  "containers": [
+                    {
+                      "image": "nginx:1.27",
+                      "name": "web",
+                      "ports": [
+                        {
+                          "containerPort": 80
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "svc",
+          "kind": "Service",
+          "name": "acme-web",
+          "namespace": "customers",
+          "dependIds": [
+            "app"
+          ],
+          "manifest": {
+            "apiVersion": "v1",
+            "kind": "Service",
+            "metadata": {
+              "annotations": {
+                "lynq.sh/deletion-policy": "Delete"
+              },
+              "name": "acme-web",
+              "namespace": "customers"
+            },
+            "spec": {
+              "ports": [
+                {
+                  "port": 80,
+                  "targetPort": 80
+                }
+              ],
+              "selector": {
+                "app": "acme-web"
+              }
+            }
+          }
+        }
+      ],
+      "levels": [
+        [
+          "app"
+        ],
+        [
+          "svc"
+        ]
+      ]
+    },
+    {
+      "name": "gamma-web",
+      "namespace": "customers",
+      "uid": "gamma",
+      "form": "web",
+      "objects": [
+        {
+          "id": "app",
+          "kind": "Deployment",
+          "name": "gamma-web",
+          "namespace": "customers",
+          "manifest": {
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "metadata": {
+              "annotations": {
+                "lynq.sh/deletion-policy": "Delete"
+              },
+              "name": "gamma-web",
+              "namespace": "customers"
+            },
+            "spec": {
+              "replicas": 1,
+              "selector": {
+                "matchLabels": {
+                  "app": "gamma-web"
+                }
+              },
+              "template": {
+                "metadata": {
+                  "labels": {
+                    "app": "gamma-web",
+                    "plan": "basic"
+                  }
+                },
+                "spec": {
+                  "containers": [
+                    {
+                      "image": "nginx:1.27",
+                      "name": "web",
+                      "ports": [
+                        {
+                          "containerPort": 80
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "svc",
+          "kind": "Service",
+          "name": "gamma-web",
+          "namespace": "customers",
+          "dependIds": [
+            "app"
+          ],
+          "manifest": {
+            "apiVersion": "v1",
+            "kind": "Service",
+            "metadata": {
+              "annotations": {
+                "lynq.sh/deletion-policy": "Delete"
+              },
+              "name": "gamma-web",
+              "namespace": "customers"
+            },
+            "spec": {
+              "ports": [
+                {
+                  "port": 80,
+                  "targetPort": 80
+                }
+              ],
+              "selector": {
+                "app": "gamma-web"
+              }
+            }
+          }
+        }
+      ],
+      "levels": [
+        [
+          "app"
+        ],
+        [
+          "svc"
+        ]
+      ]
+    }
+  ]
+}

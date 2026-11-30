@@ -27,15 +27,17 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	"github.com/k8s-lynq/lynq/internal/template"
+
+	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
 )
 
 // log is for logging in this package.
 var lynqformlog = logf.Log.WithName("lynqform-resource")
 
-// SetupWebhookWithManager sets up the webhook with the Manager.
-func (r *LynqForm) SetupWebhookWithManager(mgr ctrl.Manager) error {
+// SetupLynqFormWebhookWithManager registers the LynqForm defaulting and validating webhooks.
+func SetupLynqFormWebhookWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewWebhookManagedBy(mgr).
-		For(r).
+		For(&lynqv1.LynqForm{}).
 		WithDefaulter(&LynqFormDefaulter{}).
 		WithValidator(&LynqFormValidator{}).
 		Complete()
@@ -50,7 +52,7 @@ var _ webhook.CustomDefaulter = &LynqFormDefaulter{}
 
 // Default implements webhook.Defaulter
 func (d *LynqFormDefaulter) Default(ctx context.Context, obj runtime.Object) error {
-	tmpl, ok := obj.(*LynqForm)
+	tmpl, ok := obj.(*lynqv1.LynqForm)
 	if !ok {
 		return fmt.Errorf("expected LynqForm but got %T", obj)
 	}
@@ -58,22 +60,22 @@ func (d *LynqFormDefaulter) Default(ctx context.Context, obj runtime.Object) err
 	lynqformlog.Info("default", "name", tmpl.Name)
 
 	// Set defaults for all resource types
-	SetDefaultsForTResourceList(tmpl.Spec.ServiceAccounts)
-	SetDefaultsForTResourceList(tmpl.Spec.Deployments)
-	SetDefaultsForTResourceList(tmpl.Spec.StatefulSets)
-	SetDefaultsForTResourceList(tmpl.Spec.DaemonSets)
-	SetDefaultsForTResourceList(tmpl.Spec.Services)
-	SetDefaultsForTResourceList(tmpl.Spec.Ingresses)
-	SetDefaultsForTResourceList(tmpl.Spec.ConfigMaps)
-	SetDefaultsForTResourceList(tmpl.Spec.Secrets)
-	SetDefaultsForTResourceList(tmpl.Spec.PersistentVolumeClaims)
-	SetDefaultsForTResourceList(tmpl.Spec.Jobs)
-	SetDefaultsForTResourceList(tmpl.Spec.CronJobs)
-	SetDefaultsForTResourceList(tmpl.Spec.PodDisruptionBudgets)
-	SetDefaultsForTResourceList(tmpl.Spec.NetworkPolicies)
-	SetDefaultsForTResourceList(tmpl.Spec.HorizontalPodAutoscalers)
-	SetDefaultsForTResourceList(tmpl.Spec.Namespaces)
-	SetDefaultsForTResourceList(tmpl.Spec.Manifests)
+	lynqv1.SetDefaultsForTResourceList(tmpl.Spec.ServiceAccounts)
+	lynqv1.SetDefaultsForTResourceList(tmpl.Spec.Deployments)
+	lynqv1.SetDefaultsForTResourceList(tmpl.Spec.StatefulSets)
+	lynqv1.SetDefaultsForTResourceList(tmpl.Spec.DaemonSets)
+	lynqv1.SetDefaultsForTResourceList(tmpl.Spec.Services)
+	lynqv1.SetDefaultsForTResourceList(tmpl.Spec.Ingresses)
+	lynqv1.SetDefaultsForTResourceList(tmpl.Spec.ConfigMaps)
+	lynqv1.SetDefaultsForTResourceList(tmpl.Spec.Secrets)
+	lynqv1.SetDefaultsForTResourceList(tmpl.Spec.PersistentVolumeClaims)
+	lynqv1.SetDefaultsForTResourceList(tmpl.Spec.Jobs)
+	lynqv1.SetDefaultsForTResourceList(tmpl.Spec.CronJobs)
+	lynqv1.SetDefaultsForTResourceList(tmpl.Spec.PodDisruptionBudgets)
+	lynqv1.SetDefaultsForTResourceList(tmpl.Spec.NetworkPolicies)
+	lynqv1.SetDefaultsForTResourceList(tmpl.Spec.HorizontalPodAutoscalers)
+	lynqv1.SetDefaultsForTResourceList(tmpl.Spec.Namespaces)
+	lynqv1.SetDefaultsForTResourceList(tmpl.Spec.Manifests)
 
 	return nil
 }
@@ -87,7 +89,7 @@ var _ webhook.CustomValidator = &LynqFormValidator{}
 
 // ValidateCreate implements webhook.Validator
 func (v *LynqFormValidator) ValidateCreate(ctx context.Context, obj runtime.Object) (admission.Warnings, error) {
-	tmpl, ok := obj.(*LynqForm)
+	tmpl, ok := obj.(*lynqv1.LynqForm)
 	if !ok {
 		return nil, fmt.Errorf("expected LynqForm but got %T", obj)
 	}
@@ -99,7 +101,7 @@ func (v *LynqFormValidator) ValidateCreate(ctx context.Context, obj runtime.Obje
 
 // ValidateUpdate implements webhook.Validator
 func (v *LynqFormValidator) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.Object) (admission.Warnings, error) {
-	tmpl, ok := newObj.(*LynqForm)
+	tmpl, ok := newObj.(*lynqv1.LynqForm)
 	if !ok {
 		return nil, fmt.Errorf("expected LynqForm but got %T", newObj)
 	}
@@ -118,7 +120,7 @@ func (v *LynqFormValidator) ValidateDelete(ctx context.Context, obj runtime.Obje
 // validateLynqForm performs all validation checks
 //
 //nolint:unparam // ctx kept for future validation that may need context
-func (v *LynqFormValidator) validateLynqForm(ctx context.Context, tmpl *LynqForm) (admission.Warnings, error) {
+func (v *LynqFormValidator) validateLynqForm(ctx context.Context, tmpl *lynqv1.LynqForm) (admission.Warnings, error) {
 	var warnings admission.Warnings
 
 	// 1. Validate hubId is not empty
@@ -157,7 +159,7 @@ func (v *LynqFormValidator) validateLynqForm(ctx context.Context, tmpl *LynqForm
 }
 
 // findDuplicateIDs finds duplicate resource IDs
-func (v *LynqFormValidator) findDuplicateIDs(tmpl *LynqForm) []string {
+func (v *LynqFormValidator) findDuplicateIDs(tmpl *lynqv1.LynqForm) []string {
 	seen := make(map[string]bool)
 	var duplicates []string
 
@@ -179,7 +181,7 @@ func (v *LynqFormValidator) findDuplicateIDs(tmpl *LynqForm) []string {
 }
 
 // validateResourceIDs ensures all resources have non-empty IDs
-func (v *LynqFormValidator) validateResourceIDs(tmpl *LynqForm) error {
+func (v *LynqFormValidator) validateResourceIDs(tmpl *lynqv1.LynqForm) error {
 	allResources := v.collectAllResources(tmpl)
 
 	for _, resource := range allResources {
@@ -192,7 +194,7 @@ func (v *LynqFormValidator) validateResourceIDs(tmpl *LynqForm) error {
 }
 
 // validateDependencies validates the dependency graph
-func (v *LynqFormValidator) validateDependencies(tmpl *LynqForm) error {
+func (v *LynqFormValidator) validateDependencies(tmpl *lynqv1.LynqForm) error {
 	allResources := v.collectAllResources(tmpl)
 
 	// Build ID set for quick lookup
@@ -250,8 +252,8 @@ func (v *LynqFormValidator) detectCycle(id string, adjList map[string][]string, 
 }
 
 // collectAllResources collects all resources from the template
-func (v *LynqFormValidator) collectAllResources(tmpl *LynqForm) []TResource {
-	var resources []TResource
+func (v *LynqFormValidator) collectAllResources(tmpl *lynqv1.LynqForm) []lynqv1.TResource {
+	var resources []lynqv1.TResource
 
 	resources = append(resources, tmpl.Spec.ServiceAccounts...)
 	resources = append(resources, tmpl.Spec.Deployments...)
@@ -274,7 +276,7 @@ func (v *LynqFormValidator) collectAllResources(tmpl *LynqForm) []TResource {
 }
 
 // validateTemplateSyntax validates that all template strings are valid Go templates
-func (v *LynqFormValidator) validateTemplateSyntax(tmpl *LynqForm) error {
+func (v *LynqFormValidator) validateTemplateSyntax(tmpl *lynqv1.LynqForm) error {
 	engine := template.NewEngine()
 
 	// Sample variables for validation
@@ -317,11 +319,11 @@ func (v *LynqFormValidator) validateTemplateSyntax(tmpl *LynqForm) error {
 }
 
 // validateIgnoreFields validates ignoreFields for all resources
-func (v *LynqFormValidator) validateIgnoreFields(tmpl *LynqForm) error {
+func (v *LynqFormValidator) validateIgnoreFields(tmpl *lynqv1.LynqForm) error {
 	allResources := v.collectAllResources(tmpl)
 
 	for _, res := range allResources {
-		if err := ValidateTResource(&res); err != nil {
+		if err := lynqv1.ValidateTResource(&res); err != nil {
 			return err
 		}
 	}

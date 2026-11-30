@@ -25,15 +25,17 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
+
+	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
 )
 
 // log is for logging in this package.
 var lynqhublog = logf.Log.WithName("lynqhub-resource")
 
-// SetupWebhookWithManager sets up the webhook with the Manager.
-func (r *LynqHub) SetupWebhookWithManager(mgr ctrl.Manager) error {
+// SetupLynqHubWebhookWithManager registers the LynqHub defaulting and validating webhooks.
+func SetupLynqHubWebhookWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewWebhookManagedBy(mgr).
-		For(r).
+		For(&lynqv1.LynqHub{}).
 		WithDefaulter(&LynqHubDefaulter{}).
 		WithValidator(&LynqHubValidator{}).
 		Complete()
@@ -48,7 +50,7 @@ var _ webhook.CustomDefaulter = &LynqHubDefaulter{}
 
 // Default implements webhook.Defaulter
 func (d *LynqHubDefaulter) Default(ctx context.Context, obj runtime.Object) error {
-	registry, ok := obj.(*LynqHub)
+	registry, ok := obj.(*lynqv1.LynqHub)
 	if !ok {
 		return fmt.Errorf("expected LynqHub but got %T", obj)
 	}
@@ -77,7 +79,7 @@ var _ webhook.CustomValidator = &LynqHubValidator{}
 
 // ValidateCreate implements webhook.Validator
 func (v *LynqHubValidator) ValidateCreate(ctx context.Context, obj runtime.Object) (admission.Warnings, error) {
-	registry, ok := obj.(*LynqHub)
+	registry, ok := obj.(*lynqv1.LynqHub)
 	if !ok {
 		return nil, fmt.Errorf("expected LynqHub but got %T", obj)
 	}
@@ -89,7 +91,7 @@ func (v *LynqHubValidator) ValidateCreate(ctx context.Context, obj runtime.Objec
 
 // ValidateUpdate implements webhook.Validator
 func (v *LynqHubValidator) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.Object) (admission.Warnings, error) {
-	registry, ok := newObj.(*LynqHub)
+	registry, ok := newObj.(*lynqv1.LynqHub)
 	if !ok {
 		return nil, fmt.Errorf("expected LynqHub but got %T", newObj)
 	}
@@ -108,7 +110,7 @@ func (v *LynqHubValidator) ValidateDelete(ctx context.Context, obj runtime.Objec
 // validateLynqHub performs all validation checks
 //
 //nolint:unparam // ctx kept for future validation that may need context
-func (v *LynqHubValidator) validateLynqHub(ctx context.Context, registry *LynqHub) (admission.Warnings, error) {
+func (v *LynqHubValidator) validateLynqHub(ctx context.Context, registry *lynqv1.LynqHub) (admission.Warnings, error) {
 	var warnings admission.Warnings
 
 	// Validate required ValueMappings
@@ -127,7 +129,7 @@ func (v *LynqHubValidator) validateLynqHub(ctx context.Context, registry *LynqHu
 	}
 
 	// Validate source configuration
-	if registry.Spec.Source.Type == SourceTypeMySQL {
+	if registry.Spec.Source.Type == lynqv1.SourceTypeMySQL {
 		if registry.Spec.Source.MySQL == nil {
 			return warnings, fmt.Errorf("mysql configuration is required when source type is mysql")
 		}

@@ -12,6 +12,10 @@ on:
       - 'internal/**'
       - 'config/prometheus/**'
       - 'config/crd/**'
+      - 'cmd/playground-wasm/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'Makefile'
       - 'chart/**'
       - 'README.md'
       - '.github/workflows/test-e2e.yml'
@@ -38,9 +42,20 @@ jobs:
       - name: Docs drift (version pins, counts, tested versions, roadmap, unshipped claims)
         run: python3 .claude/skills/lynq-docs-drift/scripts/check_docs_drift.py --drift-only
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build the playground engine (internal/render → WebAssembly)
+        run: make playground-wasm
+
       - name: Install dependencies
         working-directory: website
         run: npm ci
+
+      - name: Playground renders like Lynq (WebAssembly vs Go golden)
+        working-directory: website
+        run: node scripts/check-wasm.mjs
 
       - name: Check content
         working-directory: website
