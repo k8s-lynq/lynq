@@ -19,10 +19,12 @@ flowchart LR
 
     Hub --> Template --> Node --> ArgoApp --> ArgoCD --> Targets
 
-    classDef control fill:#e3f2fd,stroke:#64b5f6,stroke-width:2px;
-    classDef argocd fill:#fff3e0,stroke:#ffb74d,stroke-width:2px;
-    class Hub,Template,Node control;
-    class ArgoApp,ArgoCD argocd;
+    class Hub hub
+    class Template form
+    class Node node
+    class ArgoApp k8s
+    class ArgoCD ext
+    class Targets ok
 ```
 
 ### Core Benefits
@@ -141,6 +143,11 @@ flowchart TD
 
     NodeA --> Canary --> Rollouts --> Namespace
     NodeA --> Stable --> Namespace
+
+    class NodeA node
+    class Canary,Stable k8s
+    class Rollouts ext
+    class Namespace ok
 ```
 
 ## Verification Commands

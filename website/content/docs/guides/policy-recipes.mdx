@@ -74,15 +74,9 @@ flowchart TD
     NodeDelete --> RemoveLabels
     RemoveLabels --> PVCRetained
 
-    classDef createStyle fill:#e8f5e9,stroke:#4caf50,stroke-width:2px;
-    classDef skipStyle fill:#fff3e0,stroke:#ff9800,stroke-width:2px;
-    classDef retainStyle fill:#e3f2fd,stroke:#2196f3,stroke-width:2px;
-    classDef errorStyle fill:#ffebee,stroke:#f44336,stroke-width:2px;
-
-    class CreatePVC createStyle;
-    class SkipCreate,SkipUpdate skipStyle;
-    class PVCRetained,RemoveLabels retainStyle;
-    class MarkDegraded errorStyle;
+    class SkipCreate,SkipUpdate skip
+    class PVCRetained ok
+    class MarkDegraded fail
 ```
 
 ### Rationale
@@ -224,15 +218,10 @@ flowchart TD
     NodeDelete --> AutoDelete
     AutoDelete --> Cleanup
 
-    classDef createStyle fill:#e8f5e9,stroke:#4caf50,stroke-width:2px;
-    classDef skipStyle fill:#fff3e0,stroke:#ff9800,stroke-width:2px;
-    classDef deleteStyle fill:#ffebee,stroke:#f44336,stroke-width:2px;
-    classDef forceStyle fill:#fce4ec,stroke:#e91e63,stroke-width:2px;
-
-    class CreateJob,RecreateJob createStyle;
-    class SkipCreate,SkipUpdate skipStyle;
-    class AutoDelete,Cleanup deleteStyle;
-    class ForceApply forceStyle;
+    class SkipCreate,SkipUpdate skip
+    class Cleanup ok
+    class AutoDelete k8s
+    class ForceApply key
 ```
 
 ### Rationale
@@ -321,15 +310,10 @@ flowchart TD
     NodeDelete --> AutoDelete
     AutoDelete --> Cleanup
 
-    classDef createStyle fill:#e8f5e9,stroke:#4caf50,stroke-width:2px;
-    classDef updateStyle fill:#e3f2fd,stroke:#2196f3,stroke-width:2px;
-    classDef deleteStyle fill:#ffebee,stroke:#f44336,stroke-width:2px;
-    classDef errorStyle fill:#fce4ec,stroke:#e91e63,stroke-width:2px;
-
-    class CreateDeploy createStyle;
-    class ApplyUpdate,AutoCorrect updateStyle;
-    class AutoDelete,Cleanup deleteStyle;
-    class MarkDegraded errorStyle;
+    class MarkDegraded,DriftDetect fail
+    class DeployRunning,Cleanup ok
+    class AutoCorrect key
+    class AutoDelete k8s
 ```
 
 ### Rationale
@@ -413,15 +397,9 @@ flowchart TD
     NodeDelete --> RemoveLabels
     RemoveLabels --> CMRetained
 
-    classDef createStyle fill:#e8f5e9,stroke:#4caf50,stroke-width:2px;
-    classDef updateStyle fill:#e3f2fd,stroke:#2196f3,stroke-width:2px;
-    classDef retainStyle fill:#fff3e0,stroke:#ff9800,stroke-width:2px;
-    classDef forceStyle fill:#fce4ec,stroke:#e91e63,stroke-width:2px;
-
-    class CreateCM createStyle;
-    class ApplyUpdate updateStyle;
-    class RemoveLabels,CMRetained retainStyle;
-    class ForceTake forceStyle;
+    class CMActive,CMRetained ok
+    class ForceTake key
+    class OtherPodRef ext
 ```
 
 ### Rationale
@@ -554,11 +532,7 @@ flowchart TD
     Q4 -->|Yes| Result4
     Q4 -->|No| Result3
 
-    classDef decisionStyle fill:#fff3e0,stroke:#ff9800,stroke-width:2px;
-    classDef resultStyle fill:#e8f5e9,stroke:#4caf50,stroke-width:2px;
-
-    class Q1,Q2,Q3,Q4,Q5 decisionStyle;
-    class Result1,Result2,Result3,Result4 resultStyle;
+    class Result1,Result2,Result3,Result4 ok
 ```
 
 ## See Also

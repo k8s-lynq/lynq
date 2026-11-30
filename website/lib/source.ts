@@ -1,13 +1,16 @@
 import { llms, loader } from 'fumadocs-core/source';
 import { defineCollections, defineDocs } from 'fumadocs-mdx/macro';
 import { applyMdxPreset } from 'fumadocs-mdx/config';
+import { remarkMdxMermaid } from 'fumadocs-core/mdx-plugins/remark-mdx-mermaid';
 import { metaSchema, pageSchema } from 'fumadocs-core/source/schema';
 import { z } from 'zod';
 import { docsRoute } from './shared';
 
-// Shared MDX options: languages Shiki does not ship (promql) render as plain text instead of failing.
+// Shared MDX options: languages Shiki does not ship (promql) render as plain text instead of failing;
+// ```mermaid blocks become <Mermaid /> and are rendered to SVG at build time by pele.
 const mdxOptions = applyMdxPreset({
   rehypeCodeOptions: { fallbackLanguage: 'plaintext' },
+  remarkPlugins: (v) => [remarkMdxMermaid, ...v],
 });
 
 // Docs (/docs/*) — sidebar order lives in content/docs/**/meta.json (IA.md).

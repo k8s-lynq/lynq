@@ -9,7 +9,7 @@ Three controllers, three CRDs, one Server-Side Apply engine. This page covers th
 ```mermaid
 flowchart TB
     subgraph External["External Data Source"]
-        DB[(MySQL / PostgreSQL*)]
+        DB[(MySQL)]
     end
 
     subgraph Cluster["Kubernetes Cluster"]
@@ -56,11 +56,11 @@ flowchart TB
     API -->|"Creates"| ING
     API -->|"Creates"| etc
 
-    style RC fill:#e3f2fd,stroke:#64b5f6,stroke-width:2px
-    style TC fill:#e8f5e9,stroke:#81c784,stroke-width:2px
-    style TNC fill:#fff3e0,stroke:#ffb74d,stroke-width:2px
-    style SSA fill:#fce4ec,stroke:#f06292,stroke-width:2px
-    style DB fill:#f3e5f5,stroke:#ba68c8,stroke-width:2px
+    class RC,TR hub
+    class TC,TT form
+    class TNC,T node
+    class SSA key
+    class API,DEP,SVC,ING,etc k8s
 ```
 
 <Callout type="info" title="Datasource support">

@@ -61,6 +61,158 @@ html > body[data-scroll-locked] {
   --removed-body-scroll-bar-size: 0px !important;
 }
 
+/* Landing hero (components/landing/hero-sql.tsx). */
+@keyframes hero-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes hero-pop { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
+.hero-fade { animation: hero-fade 0.4s var(--lynq-ease) both; }
+.hero-pop { animation: hero-pop 0.35s var(--lynq-ease) both; }
+
+/* pele diagrams (components/mermaid.tsx): the Lynq theme. pele ships no themes, only CSS
+   variables (pele.run/theming); these map them onto Lynq tokens so diagrams look like the rest of
+   the site — teal-tinted node cards, dashed subgraph zones, Lynq kind/status colors for series —
+   and follow light/dark without re-rendering. */
+.lynq-diagram {
+  --pele-bg: var(--lynq-surface);
+  --pele-fg: var(--lynq-foreground);
+  --pele-fg-on-light: #14181c;
+  --pele-fg-on-dark: #ffffff;
+  --pele-muted: var(--lynq-foreground-muted);
+  --pele-line: var(--lynq-foreground-muted);
+  --pele-surface: var(--lynq-accent);
+  --pele-surface-alt: transparent;
+  --pele-border: var(--lynq-primary);
+  --pele-accent: var(--lynq-primary);
+  --pele-critical: var(--lynq-status-failed);
+  --pele-error: var(--lynq-status-failed);
+  --pele-font: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --pele-font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --pele-radius: 10px;
+  --pele-title-weight: 650;
+  --pele-heading-weight: 650;
+  --pele-bold-weight: 650;
+  --pele-series-1: var(--lynq-brand-teal);
+  --pele-series-2: var(--lynq-kind-hub);
+  --pele-series-3: var(--lynq-kind-form);
+  --pele-series-4: var(--lynq-kind-row);
+  --pele-series-5: var(--lynq-status-ready);
+  --pele-series-6: var(--lynq-status-failed);
+  --pele-series-7: var(--lynq-status-skipped);
+  --pele-series-8: var(--lynq-brand-teal-deep);
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+  padding: 1.5rem;
+  border: 1px solid var(--lynq-border);
+  border-radius: var(--lynq-radius-lg);
+  background-color: var(--lynq-surface);
+  background-image: radial-gradient(var(--lynq-border) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.lynq-diagram svg {
+  max-width: 100%;
+  height: auto;
+  background: transparent !important;
+}
+/* ---- Diagram emphasis -------------------------------------------------------------------------
+   Every node is a tinted card with a 2px outline in its color. The color says what the node is:
+   by shape by default (start/end, decision, data store), or by a class in the Mermaid source:
+     class A,B ok      success / desired end state     class C fail   degraded, conflict, error
+     class D skip      skipped / no-op                  class E key    the step the diagram is about
+     class F hub|form|node|row|k8s|ext   Lynq object kinds, Kubernetes objects, external systems
+   (website/CONTENT.md § Visuals). Colors come from tokens, so both themes stay in contrast. */
+.lynq-diagram .pele-node {
+  --c: var(--lynq-primary);
+  --fill: color-mix(in srgb, var(--c) 16%, var(--lynq-surface));
+  --text: var(--lynq-foreground);
+}
+.lynq-diagram .pele-node > :is(rect, polygon, circle, ellipse, path) {
+  fill: var(--fill);
+  stroke: var(--c);
+  stroke-width: 2px;
+}
+.lynq-diagram .pele-node .pele-label,
+.lynq-diagram .pele-node text {
+  fill: var(--text);
+  font-weight: 600;
+}
+/* by shape */
+.lynq-diagram .pele-shape-stadium,
+.lynq-diagram .pele-shape-circle { --c: var(--lynq-primary); --fill: var(--lynq-primary); --text: var(--lynq-primary-foreground); }
+.lynq-diagram .pele-shape-diam { --c: var(--lynq-status-info); }
+.lynq-diagram .pele-shape-cyl { --c: var(--lynq-kind-row); }
+/* by meaning (class lines in the Mermaid source) */
+.lynq-diagram .pele-node.ok { --c: var(--lynq-status-ready); }
+.lynq-diagram .pele-node.fail { --c: var(--lynq-status-failed); }
+.lynq-diagram .pele-node.skip { --c: var(--lynq-status-skipped); --fill: transparent; }
+.lynq-diagram .pele-node.skip > :is(rect, polygon, path) { stroke-dasharray: 6 4; }
+.lynq-diagram .pele-node.key { --c: var(--lynq-primary); --fill: var(--lynq-primary); --text: var(--lynq-primary-foreground); }
+.lynq-diagram .pele-node.hub { --c: var(--lynq-kind-hub); }
+.lynq-diagram .pele-node.form { --c: var(--lynq-kind-form); }
+.lynq-diagram .pele-node.node { --c: var(--lynq-kind-node); }
+.lynq-diagram .pele-node.row { --c: var(--lynq-kind-row); }
+.lynq-diagram .pele-node.k8s { --c: var(--lynq-status-skipped); }
+.lynq-diagram .pele-node.ext { --c: var(--lynq-foreground-muted); }
+/* solid fills on the emphasized classes */
+.lynq-diagram .pele-node:is(.ok, .fail).solid { --fill: var(--c); --text: #ffffff; }
+
+/* Edges: readable lines and arrowheads; labels on a bordered chip. */
+.lynq-diagram .pele-edge path:not(.pele-marker) {
+  stroke: color-mix(in srgb, var(--lynq-foreground) 55%, transparent);
+  stroke-width: 2px;
+}
+.lynq-diagram .pele-marker {
+  fill: color-mix(in srgb, var(--lynq-foreground) 55%, transparent);
+}
+.lynq-diagram .pele-edge-label text {
+  fill: var(--lynq-foreground);
+  font-family: var(--font-jetbrains), ui-monospace, monospace;
+  font-weight: 500;
+}
+.lynq-diagram .pele-edge-label rect {
+  fill: var(--lynq-surface);
+  stroke: var(--lynq-border);
+  rx: 6px;
+}
+
+/* Subgraphs read as zones: dashed, faint fill, labeled in caps. */
+.lynq-diagram .pele-cluster > :is(rect, path) {
+  fill: color-mix(in srgb, var(--lynq-foreground) 3%, transparent);
+  stroke: color-mix(in srgb, var(--lynq-foreground) 30%, transparent);
+  stroke-dasharray: 6 5;
+  stroke-width: 1.5px;
+}
+.lynq-diagram .pele-cluster-label {
+  fill: var(--lynq-foreground-muted);
+  font-family: var(--font-jetbrains), ui-monospace, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.8em;
+  font-weight: 600;
+}
+
+/* Sequence diagrams: actor cards, visible lifelines, amber notes, dashed frames. */
+.lynq-diagram .pele-actor > :is(rect, path) {
+  fill: color-mix(in srgb, var(--lynq-primary) 16%, var(--lynq-surface));
+  stroke: var(--lynq-primary);
+  stroke-width: 2px;
+}
+.lynq-diagram .pele-lifeline {
+  stroke: color-mix(in srgb, var(--lynq-foreground) 30%, transparent);
+  stroke-dasharray: 4 4;
+}
+.lynq-diagram .pele-note > :is(rect, path) {
+  fill: color-mix(in srgb, var(--lynq-kind-row) 18%, var(--lynq-surface));
+  stroke: var(--lynq-kind-row);
+  stroke-width: 1.5px;
+}
+.lynq-diagram .pele-note text { fill: var(--lynq-foreground); font-weight: 500; }
+.lynq-diagram .pele-frame > :is(rect, path) {
+  stroke: color-mix(in srgb, var(--lynq-foreground) 40%, transparent);
+  stroke-dasharray: 6 4;
+}
+.lynq-diagram .pele-frame-kind,
+.lynq-diagram .pele-frame-label { fill: var(--lynq-primary); font-weight: 600; }
+
 :focus-visible {
   outline: 2px solid var(--lynq-primary);
   outline-offset: 2px;

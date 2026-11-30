@@ -1,11 +1,10 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import type { Metadata } from 'next';
-import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
-import { ServerCodeBlock } from 'fumadocs-ui/components/codeblock.rsc';
 import { Illustration } from '@/components/illustration';
 import { JsonLd } from '@/components/json-ld';
 import { CopyCommand } from '@/components/landing/copy-command';
+import { HeroSql } from '@/components/landing/hero-sql';
 import { repoFile } from '@/lib/repo';
 import { examplesSource } from '@/lib/source';
 import { appName, definition, githubUrl, siteUrl } from '@/lib/shared';
@@ -14,6 +13,7 @@ import { appName, definition, githubUrl, siteUrl } from '@/lib/shared';
 const HEADLINE = 'Your database already knows what should run.';
 const SUBHEADLINE =
   'Lynq turns each row into a complete set of Kubernetes resources, keeps it in sync as the row changes, and cleans it up when the row goes away — without writing a controller.';
+
 const INSTALL = 'helm repo add lynq https://k8s-lynq.github.io/lynq\nhelm install lynq lynq/lynq -n lynq-system --create-namespace';
 
 export const metadata: Metadata = {
@@ -56,7 +56,6 @@ export default async function HomePage() {
   const examples = examplesSource.getPages().filter((p) => p.slugs.length > 0).slice(0, 6);
   const sql = repoFile('examples/customer-web/rows.sql');
   const hub = repoFile('examples/customer-web/lynqhub.yaml');
-  const form = repoFile('examples/customer-web/lynqform.yaml');
 
   return (
     <div id="nd-page" className="flex flex-col">
@@ -96,20 +95,12 @@ export default async function HomePage() {
           <CopyCommand command={INSTALL} label="Copy the Helm install command" className="mt-8" />
         </div>
         <div className="min-w-0">
-          <Tabs items={['1 · Rows', '2 · LynqHub', '3 · LynqForm', '4 · What Lynq creates']}>
-            <Tab value="1 · Rows">
-              <ServerCodeBlock code={sql} lang="sql" codeblock={{ title: 'examples/customer-web/rows.sql' }} />
-            </Tab>
-            <Tab value="2 · LynqHub">
-              <ServerCodeBlock code={hub} lang="yaml" codeblock={{ title: 'examples/customer-web/lynqhub.yaml' }} />
-            </Tab>
-            <Tab value="3 · LynqForm">
-              <ServerCodeBlock code={form} lang="yaml" codeblock={{ title: 'examples/customer-web/lynqform.yaml' }} />
-            </Tab>
-            <Tab value="4 · What Lynq creates">
-              <Illustration id="lynq-loop" />
-            </Tab>
-          </Tabs>
+          <HeroSql
+            formName="web"
+            rows={[...sql.matchAll(/\('(\w+)',\s*(TRUE|FALSE)/g)].map((m) => ({ id: m[1], active: m[2] === 'TRUE' }))}
+            syncInterval={/syncInterval:\s*(\S+)/.exec(hub)?.[1] ?? '30s'}
+            filesHref={`${githubUrl}/tree/main/examples/customer-web`}
+          />
         </div>
       </section>
 

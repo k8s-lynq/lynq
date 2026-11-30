@@ -319,7 +319,7 @@
       "$comment": "A feature that must not be claimed as available until its code exists.",
       "name": "PostgreSQL datasource",
       "shipped_when_exists": "internal/datasource/postgres*.go",
-      "claim_regex": "(?i)(?:from|supports?|configure) MySQL,? (?:and )?PostgreSQL",
+      "claim_regex": "(?i)(?:(?:from|supports?|configure) MySQL,? (?:and )?PostgreSQL|MySQL\\s+/\\s+PostgreSQL)",
       "files": [
         "README.md",
         "website/content/**/*.mdx"

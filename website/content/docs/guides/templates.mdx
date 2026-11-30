@@ -17,13 +17,11 @@ flowchart LR
     Renderer -- renders --> Node
     Node -- SSA apply --> K8s
 
-    classDef component fill:#e8f5e9,stroke:#81c784,stroke-width:2px;
-    classDef data fill:#f3e5f5,stroke:#ba68c8,stroke-width:2px;
-    class Hub data;
-    class Template component;
-    class Renderer component;
-    class Node component;
-    class K8s data;
+    class Hub hub
+    class Template form
+    class Renderer key
+    class Node node
+    class K8s k8s
 ```
 
 <Callout type="info" title="Time to working">

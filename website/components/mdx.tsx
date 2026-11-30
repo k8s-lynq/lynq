@@ -3,6 +3,7 @@ import { Step, Steps } from 'fumadocs-ui/components/steps';
 import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
 import type { MDXComponents } from 'mdx/types';
 import { Illustration } from '@/components/illustration';
+import { Mermaid } from '@/components/mermaid';
 import { FormBuilder } from '@/components/tools/form-builder';
 import { DependencyVisualizer } from '@/components/tools/dependency-visualizer';
 
@@ -14,6 +15,7 @@ export function getMDXComponents(components?: MDXComponents) {
     Tabs,
     Tab,
     Illustration,
+    Mermaid,
     FormBuilder,
     DependencyVisualizer,
     ...components,

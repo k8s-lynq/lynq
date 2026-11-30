@@ -21,10 +21,11 @@ flowchart LR
     Interface -.implements.-> Postgres
     Interface -.implements.-> Custom
 
-    classDef interface fill:#fff3e0,stroke:#ffb74d,stroke-width:2px
-    classDef adapter fill:#e3f2fd,stroke:#64b5f6,stroke-width:2px
-    class Interface interface
-    class MySQL,Postgres,Custom adapter
+    class Controller hub
+    class Interface key
+    class MySQL ok
+    class Postgres skip
+    class Custom ext
 ```
 
 The interface requires two methods: `QueryNodes` (query active rows) and `Close` (release connections). The MySQL adapter in `internal/datasource/mysql.go` is the canonical reference implementation.

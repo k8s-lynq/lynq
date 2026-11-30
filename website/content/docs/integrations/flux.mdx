@@ -18,14 +18,10 @@ flowchart LR
 
     Node --> Template --> Flux --> Git --> Apps
 
-    classDef node fill:#e3f2fd,stroke:#64b5f6,stroke-width:2px;
-    class Node node;
-    classDef flux fill:#e8f5e9,stroke:#81c784,stroke-width:2px;
-    class Template,Flux flux;
-    classDef git fill:#fff3e0,stroke:#ffb74d,stroke-width:2px;
-    class Git git;
-    classDef apps fill:#fce4ec,stroke:#f48fb1,stroke-width:2px;
-    class Apps apps;
+    class Node node
+    class Template k8s
+    class Flux,Git ext
+    class Apps ok
 ```
 
 ## Prerequisites

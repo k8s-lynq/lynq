@@ -36,6 +36,12 @@ flowchart LR
     Node -->|creates| MR
     Node -->|creates| K8s["K8s Resources<br/>(Deployments, Services)"]
     MR -->|provisions| Infra
+
+    class Form form
+    class Node node
+    class MR ext
+    class Infra ok
+    class K8s k8s
 ```
 
 ## Prerequisites

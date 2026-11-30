@@ -18,12 +18,10 @@ flowchart LR
 
     Node --> Resource --> ExternalDNS --> Provider --> DNS
 
-    classDef node fill:#e3f2fd,stroke:#64b5f6,stroke-width:2px;
-    class Node node;
-    classDef external fill:#f3e5f5,stroke:#ba68c8,stroke-width:2px;
-    class ExternalDNS external;
-    classDef provider fill:#fff8e1,stroke:#ffca28,stroke-width:2px;
-    class Provider,DNS provider;
+    class Node node
+    class Resource k8s
+    class ExternalDNS,Provider ext
+    class DNS ok
 ```
 
 ### Use Cases
