@@ -1,0 +1,57 @@
+# A database per customer: same rows, a MySQL StatefulSet each, with its own password and volume.
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: db
+spec:
+  hubId: customers
+  secrets:
+    - id: password
+      nameTemplate: "{{ .uid }}-db"
+      spec:
+        apiVersion: v1
+        kind: Secret
+        stringData:
+          password: "{{ .uid | sha1sum | trunc 20 }}"
+  statefulSets:
+    - id: mysql
+      nameTemplate: "{{ .uid }}-db"
+      dependIds: [password]
+      spec:
+        apiVersion: apps/v1
+        kind: StatefulSet
+        spec:
+          serviceName: "{{ .uid }}-db"
+          replicas: 1
+          selector:
+            matchLabels: { app: "{{ .uid }}-db" }
+          template:
+            metadata:
+              labels: { app: "{{ .uid }}-db", plan: "{{ .plan }}" }
+            spec:
+              containers:
+                - name: mysql
+                  image: mysql:8.4
+                  env:
+                    - name: MYSQL_ROOT_PASSWORD
+                      valueFrom: { secretKeyRef: { name: "{{ .uid }}-db", key: password } }
+                  ports: [{ containerPort: 3306 }]
+                  volumeMounts: [{ name: data, mountPath: /var/lib/mysql }]
+          volumeClaimTemplates:
+            - metadata: { name: data }
+              spec:
+                accessModes: [ReadWriteOnce]
+                resources:
+                  requests:
+                    storage: '{{ if eq .plan "pro" }}50Gi{{ else }}10Gi{{ end }}'
+  services:
+    - id: svc
+      nameTemplate: "{{ .uid }}-db"
+      dependIds: [mysql]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          clusterIP: None
+          selector: { app: "{{ .uid }}-db" }
+          ports: [{ port: 3306 }]

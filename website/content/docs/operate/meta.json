@@ -1,0 +1,13 @@
+{
+  "title": "Operate",
+  "pages": [
+    "monitoring",
+    "prometheus-queries",
+    "runbooks",
+    "troubleshooting",
+    "security",
+    "performance",
+    "sizing",
+    "dashboard"
+  ]
+}

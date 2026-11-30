@@ -24,6 +24,8 @@ import (
 	"time"
 
 	_ "github.com/go-sql-driver/mysql" // MySQL driver
+
+	"github.com/k8s-lynq/lynq/internal/render"
 )
 
 // Connection pool defaults, applied when Config leaves the corresponding field unset.
@@ -250,11 +252,6 @@ func joinColumns(columns []string) string {
 }
 
 func isActive(value string) bool {
-	// Truthy values: "1", "true", "TRUE", "yes", etc.
-	switch value {
-	case "1", "true", "TRUE", "True", "yes", "YES", "Yes":
-		return true
-	default:
-		return false
-	}
+	// One definition of "active" for the controller, the CLI and the website playground.
+	return render.IsActive(value)
 }

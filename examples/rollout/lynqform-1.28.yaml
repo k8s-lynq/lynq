@@ -1,0 +1,31 @@
+# lynqform.yaml with the image changed to nginx:1.28: a template change every shop receives.
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: web
+spec:
+  hubId: shops
+  rollout:
+    maxSkew: 2
+    progressDeadlineSeconds: 120
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: 1
+          selector:
+            matchLabels: { app: "{{ .uid }}" }
+          template:
+            metadata:
+              labels: { app: "{{ .uid }}" }
+            spec:
+              containers:
+                - name: web
+                  image: nginx:1.28
+                  # Holds each pod out of Ready for 10 seconds, so the rollout is slow enough to watch.
+                  readinessProbe:
+                    httpGet: { path: /, port: 80 }
+                    initialDelaySeconds: 10

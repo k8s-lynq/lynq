@@ -1,0 +1,12 @@
+{
+  "title": "Reference",
+  "pages": [
+    "api",
+    "lynqhub",
+    "lynqform",
+    "lynqnode",
+    "conditions",
+    "configuration",
+    "cli"
+  ]
+}

@@ -1,0 +1,2 @@
+$ kubectl create configmap acme-settings --from-literal=plan=legacy -n troubleshoot
+configmap/acme-settings created

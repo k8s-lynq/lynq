@@ -1,0 +1,67 @@
+{
+  "$comment": "Single source of Lynq design tokens. scripts/gen-tokens.mjs writes app/tokens.generated.css from this file; Remotion compositions (remotion/) import it directly. Text colors meet WCAG AA (4.5:1) on their theme's background.",
+  "brand": {
+    "teal": "#33aca8",
+    "tealBright": "#4fd1cb",
+    "tealDeep": "#1b6f6b"
+  },
+  "themes": {
+    "light": {
+      "background": "#fafafa",
+      "surface": "#ffffff",
+      "surfaceMuted": "#f1f3f4",
+      "foreground": "#14181c",
+      "foregroundMuted": "#4b5560",
+      "border": "#dfe3e6",
+      "primary": "#1b6f6b",
+      "primaryForeground": "#ffffff",
+      "accent": "#e3f4f3",
+      "accentForeground": "#14514e",
+      "codeBackground": "#f4f6f7"
+    },
+    "dark": {
+      "background": "#0a0b0d",
+      "surface": "#111316",
+      "surfaceMuted": "#171a1e",
+      "foreground": "#eceef0",
+      "foregroundMuted": "#9aa3ad",
+      "border": "#262a30",
+      "primary": "#4fd1cb",
+      "primaryForeground": "#062120",
+      "accent": "#0f2b2a",
+      "accentForeground": "#8fe3de",
+      "codeBackground": "#0e1013"
+    }
+  },
+  "status": {
+    "ready": "#10b981",
+    "progressing": "#f59e0b",
+    "failed": "#f43f5e",
+    "skipped": "#94a3b8",
+    "info": "#3b82f6"
+  },
+  "kinds": {
+    "$comment": "One hue per Lynq object, used consistently in illustrations and the landing page.",
+    "hub": "#3b82f6",
+    "form": "#a855f7",
+    "node": "#33aca8",
+    "resource": "#94a3b8",
+    "row": "#f59e0b"
+  },
+  "font": {
+    "sans": "Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
+    "mono": "'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace"
+  },
+  "radius": {
+    "sm": "6px",
+    "md": "10px",
+    "lg": "16px"
+  },
+  "motion": {
+    "$comment": "Timing in frames at 30fps for Remotion; the site uses the ms values.",
+    "fps": 30,
+    "beatFrames": 18,
+    "beatMs": 600,
+    "ease": "cubic-bezier(0.22, 1, 0.36, 1)"
+  }
+}

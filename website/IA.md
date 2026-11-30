@@ -1,0 +1,165 @@
+# Lynq site information architecture
+
+The structure the React site (Phase 2) is built to. Every current page has a destination in
+`redirects.json`, so no existing URL breaks.
+
+## Principles
+
+1. **Start with why, then a try that takes minutes.** "Docs" in the nav opens `/docs/why`, not the
+   Quick Start. Both the Quick Start and `/docs/why` lead to `/docs/try`, which needs no install.
+2. **Group by what the reader is doing** ([Diátaxis](https://diataxis.fr/)): learning (Start),
+   understanding (Concepts), doing a task (Guides), looking something up (Reference), running it
+   (Operate).
+3. **One topic, one page.** The overlaps the audit found are merged (see Merges).
+4. **Reference is generated** (Phase 3) from the CRDs, `internal/metrics`, `alerts.yaml`, the
+   template FuncMap and the manager flags. Hand-written reference pages are replaced, not edited.
+5. **Every page ends with one next step**, not a list of See Also links.
+
+## Top navigation
+
+`Docs` · `Examples` · `Playground` (Phase 4) · `Compare` · `Blog` · GitHub ★ · ⌘K search · theme
+toggle
+
+Footer: Docs · Examples · Compare (one link per comparison) · Blog · Changelog · Roadmap ·
+`llms.txt` · `/ai` · GitHub · Apache 2.0.
+
+## Sitemap
+
+`NEW` = page that does not exist yet. `←` = source page(s) today.
+
+### Start
+| URL | Page | Source |
+|---|---|---|
+| `/docs/why` | Why Lynq — the problem, the idea, when it fits, **what it does not do** | ← `introduction` (rewritten against POSITIONING.md) |
+| `/docs/try` | Try Lynq in your browser (Killercoda now; Playground in Phase 4) | NEW |
+| `/docs/quickstart` | Quick Start on a local cluster | ← `quickstart` |
+| `/docs/install` | Install on your cluster (Helm, Kustomize, upgrades) | ← `installation` |
+| `/docs/first-hub` | Connect your own database: from an existing table to the first LynqNode | NEW (from parts of `datasource`) |
+
+### Concepts
+| URL | Page | Source |
+|---|---|---|
+| `/docs/concepts/how-it-works` | Hub, Form, Node and the three controllers | ← `architecture` |
+| `/docs/concepts/lifecycle` | Create, update, delete, orphan, re-adopt | ← `api-lifecycle` |
+| `/docs/concepts/policies` | Creation, deletion, conflict, patch strategy | ← `policies` |
+| `/docs/concepts/dependencies` | `dependIds`, readiness, timeouts, regressions | ← `dependencies` |
+| `/docs/concepts/rollouts` | `maxSkew`, `progressDeadlineSeconds`, rollout status | NEW (from `api-lynqform` rollout section, `policies-operations`) |
+| `/docs/concepts/glossary` | Glossary | ← `glossary` |
+
+### Guides
+| URL | Page | Source |
+|---|---|---|
+| `/docs/guides/datasource` | Configure the MySQL datasource | ← `datasource` |
+| `/docs/guides/mysql-views` | Shape rows with MySQL views | ← `datasource-views` |
+| `/docs/guides/templates` | Write a LynqForm | ← `templates` |
+| `/docs/guides/template-functions` | Template variables and functions | ← `templates-syntax` |
+| `/docs/guides/typed-values` | Typed values (ints, bools, JSON) | ← `templates-typed-values` |
+| `/docs/guides/debug-templates` | Debug a template that will not render | ← `templates-troubleshooting` |
+| `/docs/guides/policy-recipes` | Policy recipes | ← `policies-examples` |
+| `/docs/guides/change-policies` | Change policies on running nodes | ← `policies-operations` (rollout part moves to Concepts) |
+| `/docs/guides/field-ignore` | Let other controllers own a field | ← `field-ignore` |
+| `/docs/guides/adopt-existing-resources` | Adopt resources that already exist | NEW (from Killercoda `lynq-existing-resources`) |
+| `/docs/integrations/argocd` | With Argo CD | ← `integration-argocd` |
+| `/docs/integrations/flux` | With Flux | ← `integration-flux` |
+| `/docs/integrations/crossplane` | With Crossplane | ← `integration-crossplane` |
+| `/docs/integrations/crossplane-fullstack` | Crossplane full stack | ← `integration-crossplane-fullstack` |
+| `/docs/integrations/external-dns` | With ExternalDNS | ← `integration-external-dns` |
+
+### Reference (generated in Phase 3)
+| URL | Page | Source |
+|---|---|---|
+| `/docs/reference/api` | API overview | ← `api` |
+| `/docs/reference/lynqhub` | LynqHub | ← `api-lynqhub` → generated from CRD |
+| `/docs/reference/lynqform` | LynqForm | ← `api-lynqform` → generated from CRD |
+| `/docs/reference/lynqnode` | LynqNode (status, conditions, events) | ← `api-lynqnode` → generated from CRD |
+| `/docs/reference/configuration` | Manager flags and Helm values | ← `configuration` → generated from flags + `values.yaml` |
+| `/docs/reference/metrics` | Metrics | NEW, generated from `internal/metrics` (table moves out of `monitoring`) |
+| `/docs/reference/conditions` | Every condition reason and what to do | NEW, generated + hand-written actions |
+
+### Operate
+| URL | Page | Source |
+|---|---|---|
+| `/docs/operate/monitoring` | Monitoring setup and dashboards | ← `monitoring` |
+| `/docs/operate/prometheus-queries` | Useful queries | ← `prometheus-queries` |
+| `/docs/operate/runbooks` | Alert runbooks | ← `alert-runbooks` |
+| `/docs/operate/troubleshooting` | Troubleshooting | ← `troubleshooting` |
+| `/docs/operate/security` | Security, RBAC and multi-tenant isolation | ← `security` + `multi-tenant-isolation` (merged) |
+| `/docs/operate/performance` | Performance tuning | ← `performance` |
+| `/docs/operate/sizing` | Resource sizing | ← `resource-sizing` |
+| `/docs/operate/dashboard` | Lynq Dashboard | ← `dashboard` |
+
+### Tools
+| URL | Page | Source |
+|---|---|---|
+| `/docs/tools/form-builder` | Form builder (until Phase 4, then `/playground`) | ← `template-builder` |
+| `/docs/tools/dependency-visualizer` | Dependency visualizer (until Phase 4, then `/playground`) | ← `dependency-visualizer` |
+| `/playground` | Playground (Phase 4) | NEW |
+
+### Examples (gallery)
+`/examples` is a gallery of cards; each card is a runnable example with its LynqForm, sample rows,
+captured output and (Phase 4) an "Open in Playground" link.
+
+| URL | Source |
+|---|---|
+| `/examples` | ← `advanced-use-cases` (becomes the gallery index) |
+| `/examples/custom-domains` | ← `use-case-custom-domains` |
+| `/examples/multi-tier` | ← `use-case-multi-tier` |
+| `/examples/blue-green` | ← `use-case-blue-green` |
+| `/examples/database-per-tenant` | ← `use-case-database-per-tenant` |
+| `/examples/feature-flags` | ← `use-case-feature-flags` |
+| `/examples/preview-environments` | ← `use-case-preview-environments` |
+| `/examples/developer-sandboxes` | ← `use-case-sandbox-environments` |
+
+### Compare (Phase 5)
+`/compare` index plus `/compare/helm`, `/compare/argocd-applicationset`, `/compare/crossplane`,
+`/compare/custom-operator`, `/compare/terraform`. Listed in one data file so they cross-link.
+
+### Project
+| URL | Source |
+|---|---|
+| `/changelog` | NEW, generated from `CHANGELOG.md` at the repository root (CONTENT.md "Changelog") |
+| `/roadmap` | ← `roadmap` (URL unchanged) |
+| `/ai` | NEW (Phase 6): llms.txt, agent skill, copyable prompts |
+| `/docs/contribute/development` | ← `development` + `local-development-minikube` (merged) |
+| `/docs/contribute/datasource-adapter` | ← `contributing-datasource` |
+| `/blog`, `/blog/<slug>` | unchanged |
+
+## Merges
+
+| Merged into | From | Why |
+|---|---|---|
+| `/docs/contribute/development` | `development`, `local-development-minikube` | Same audience and task; the Quick Start keeps the user-facing path |
+| `/docs/operate/security` | `security`, `multi-tenant-isolation` | Isolation is a security topic; half the content repeated |
+| `/docs/concepts/rollouts` | rollout sections of `api-lynqform`, `policies-operations`, `api-lynqnode` | Rollout behavior was spread over three pages |
+| `/docs/reference/metrics` | metric tables in `monitoring`, `prometheus-queries` | One generated table instead of two hand-kept ones |
+
+## Landing page
+
+Seven sections, down from twelve. No counts or self-congratulating numbers. Every picture is captured from a real run (Phase 3) unless it
+is labeled *Illustration* (Remotion skeleton style, `lynq-visuals` skill).
+
+1. **Hero.** Headline and subheadline from POSITIONING.md. Primary CTA "Get started" →
+   `/docs/quickstart`; secondary "Try in your browser" → `/docs/try`; a copyable
+   `helm install` line. Beside it, tabs of **real output** for one example row: the row → the
+   LynqForm → `kubectl get` → the LynqNode status.
+2. **The Lynq loop.** Insert a row → reconcile → Ready → someone edits a resource → it is reverted
+   → deactivate the row → resources are cleaned up. Real captured output at each step, including
+   the events.
+3. **Why not a script, Helm, or your own operator?** Three short contrasts, each linking to its
+   `/compare` page.
+4. **Safe at hundreds of rows.** Policies, `maxSkew`, `progressDeadlineSeconds`. Illustration for
+   the idea, captured `status.rollout` for the proof.
+5. **Know when it breaks.** Metrics, alerts with runbooks, and real Dashboard screenshots (light and
+   dark). Replaces the mock `DashboardShowcase`.
+6. **Examples.** Six gallery cards → `/examples/*`.
+7. **Get started.** `helm install`, Quick Start, GitHub.
+
+Dropped as separate sections: `FeatureGrid`, `BeforeAfter` (folded into 3), `LiveTransform`
+(folded into 1 and 2), `ScaleTopology` (folded into 4), `DashboardShowcase` (replaced by 5), `CapabilitiesStrip` (counts are not a reason to use Lynq),
+`LatestBlog` (moves to the blog link in the nav and footer).
+
+## Redirects
+
+`redirects.json` maps every current URL to its new one. Phase 2 generates a static redirect page
+for each entry (`<meta http-equiv="refresh">` plus `<link rel="canonical">`, because GitHub Pages
+has no server-side redirects) and a build check fails if any current page is missing from it.

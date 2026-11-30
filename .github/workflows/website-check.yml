@@ -1,0 +1,85 @@
+name: Website Check
+
+# Runs on every PR that can change what the site says: its content and code, and the sources the
+# reference pages are generated from (lib/reference.ts: metrics, alerts, CRDs, template functions)
+# or checked against (scripts/check-content.mjs, the lynq-docs-drift skill).
+on:
+  pull_request:
+    paths:
+      - 'website/**'
+      - 'examples/**'
+      - 'api/**'
+      - 'internal/**'
+      - 'config/prometheus/**'
+      - 'config/crd/**'
+      - 'cmd/playground-wasm/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'Makefile'
+      - 'chart/**'
+      - 'README.md'
+      - 'CHANGELOG.md'
+      - '.github/workflows/test-e2e.yml'
+      - '.github/workflows/website-check.yml'
+      - '.claude/skills/lynq-docs-drift/**'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # docs drift reads release tags
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Docs drift (version pins, counts, tested versions, roadmap, unshipped claims)
+        run: python3 .claude/skills/lynq-docs-drift/scripts/check_docs_drift.py --drift-only
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build the playground engine (internal/render → WebAssembly)
+        run: make playground-wasm
+
+      - name: Install dependencies
+        working-directory: website
+        run: npm ci
+
+      - name: Playground renders like Lynq (WebAssembly vs Go golden)
+        working-directory: website
+        run: node scripts/check-wasm.mjs
+
+      - name: Check content
+        working-directory: website
+        run: node scripts/check-content.mjs
+
+      - name: Lint
+        working-directory: website
+        run: npx oxlint
+
+      # Drafts are built here (and only here), so the uploaded preview shows them for review.
+      - name: Build (static export + redirect pages, drafts included)
+        working-directory: website
+        env:
+          LYNQ_PREVIEW: '1'
+        run: npm run build
+
+      - name: Check links
+        working-directory: website
+        run: node scripts/check-links.mjs
+
+      - name: Upload preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-preview
+          path: website/out
+          retention-days: 7

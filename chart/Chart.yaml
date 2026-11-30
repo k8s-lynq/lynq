@@ -34,7 +34,7 @@ maintainers:
   - name: Tim Kang
     url: https://github.com/selenehyun
 
-icon: https://raw.githubusercontent.com/k8s-lynq/lynq/main/docs/public/logo.png
+icon: https://raw.githubusercontent.com/k8s-lynq/lynq/main/website/public/logo.png
 
 # Annotations for Artifact Hub
 annotations:

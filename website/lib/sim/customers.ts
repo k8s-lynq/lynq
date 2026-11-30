@@ -1,0 +1,489 @@
+/**
+ * The landing demo's simulated MySQL table and cluster. Nothing here renders resources: every
+ * object comes from Lynq's engine (precomputed at build by scripts/render-examples.mjs, or the
+ * WebAssembly build in the browser). This file only keeps the table, decides which rows are
+ * active (the hub's rule), and prints SQL and kubectl output in their usual shapes, with column
+ * layouts taken from website/generated/capture.
+ */
+import { stringify } from 'yaml';
+import type { RenderedNode, RenderedObject, RenderResult } from '@/lib/lynq-engine';
+
+export type Row = Record<string, string>;
+export interface Column {
+  name: string;
+  type: string;
+  boolean: boolean;
+  primary: boolean;
+  default: string | null;
+}
+export interface Schema {
+  table: string;
+  columns: Column[];
+  activeColumn: string;
+  namespace: string;
+  hubName: string;
+  formName: string;
+}
+
+const TRUTHY = new Set(['1', 'true', 'TRUE', 'True', 'yes', 'YES', 'Yes']);
+export const isActive = (v: string | undefined) => TRUTHY.has(v ?? '');
+
+export interface ClusterNode {
+  node: RenderedNode;
+  createdAt: number;
+}
+
+/** The two manifests a session can edit. `applied` is what the cluster runs; `draft` is the file. */
+export type FileName = 'lynqform.yaml' | 'lynqhub.yaml';
+export interface Files {
+  'lynqform.yaml': string;
+  'lynqhub.yaml': string;
+}
+
+export interface State {
+  rows: Row[];
+  nodes: Map<string, ClusterNode>;
+  hubCreatedAt: number;
+  applied: Files;
+  draft: Files;
+  /** True once a manifest differs from the example, so prerendered nodes no longer apply. */
+  customized: boolean;
+  /** The last sync's parse error (e.g. invalid YAML applied), shown by kubectl describe lynqhub. */
+  hubError?: string;
+}
+
+export const initialState = (seed: Row[], files: Files, now: number): State => ({
+  rows: seed.map((r) => ({ ...r })),
+  nodes: new Map(),
+  hubCreatedAt: now,
+  applied: { ...files },
+  draft: { ...files },
+  customized: false,
+});
+
+// ---- SQL ------------------------------------------------------------------------------------------
+
+export interface SqlResult {
+  lines: string[];
+  /** True when the statement changed the table (the hub will pick it up on its next sync). */
+  wrote: boolean;
+}
+
+const err = (code: string, state: string, msg: string): SqlResult => ({ lines: [`ERROR ${code} (${state}): ${msg}`], wrote: false });
+const syntax = (near: string) =>
+  err('1064', '42000', `You have an error in your SQL syntax near '${near.slice(0, 40)}'. This demo understands SELECT, INSERT, UPDATE and DELETE.`);
+
+/** Splits a comma list, respecting quotes. */
+function splitList(s: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let q: string | null = null;
+  for (const ch of s) {
+    if (q) {
+      cur += ch;
+      if (ch === q) q = null;
+    } else if (ch === "'" || ch === '"') {
+      q = ch;
+      cur += ch;
+    } else if (ch === ',') {
+      out.push(cur.trim());
+      cur = '';
+    } else cur += ch;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+/** A SQL literal as the MySQL client returns it: BOOLEAN as 1/0, NULL as "". */
+function literal(v: string, col?: Column): string | null {
+  const t = v.trim();
+  if (/^'.*'$/s.test(t) || /^".*"$/s.test(t)) return t.slice(1, -1).replace(/''/g, "'");
+  if (/^true$/i.test(t)) return '1';
+  if (/^false$/i.test(t)) return '0';
+  if (/^null$/i.test(t)) return '';
+  if (/^-?\d+(\.\d+)?$/.test(t)) return col?.boolean ? (Number(t) ? '1' : '0') : t;
+  return null;
+}
+
+function where(clause: string | undefined, schema: Schema): ((r: Row) => boolean) | SqlResult {
+  if (!clause) return () => true;
+  const m = /^(\w+)\s*=\s*(.+)$/s.exec(clause.trim());
+  if (!m) return syntax(clause);
+  const col = schema.columns.find((c) => c.name === m[1]);
+  if (!col) return err('1054', '42S22', `Unknown column '${m[1]}' in 'where clause'`);
+  const v = literal(m[2], col);
+  if (v === null) return syntax(m[2]);
+  return (r) => r[col.name] === v;
+}
+
+function table(rows: Row[], cols: Column[]): string[] {
+  if (rows.length === 0) return ['Empty set'];
+  const w = cols.map((c) => Math.max(c.name.length, ...rows.map((r) => (r[c.name] ?? 'NULL').length)));
+  const sep = '+' + w.map((n) => '-'.repeat(n + 2)).join('+') + '+';
+  const line = (vals: string[]) => '| ' + vals.map((v, i) => v.padEnd(w[i])).join(' | ') + ' |';
+  return [sep, line(cols.map((c) => c.name)), sep, ...rows.map((r) => line(cols.map((c) => r[c.name] ?? 'NULL'))), sep, `${rows.length} row${rows.length === 1 ? '' : 's'} in set`];
+}
+
+export function execSql(state: State, schema: Schema, input: string): SqlResult {
+  const s = input.trim().replace(/;\s*$/, '');
+  const tableRe = new RegExp(`^${schema.table}$`, 'i');
+  const affected = (n: number) => `Query OK, ${n} row${n === 1 ? '' : 's'} affected`;
+  const pk = schema.columns.find((c) => c.primary)?.name ?? 'id';
+
+  let m: RegExpExecArray | null;
+  if ((m = /^select\s+\*\s+from\s+(\w+)(?:\s+where\s+(.+))?$/is.exec(s))) {
+    if (!tableRe.test(m[1])) return err('1146', '42S02', `Table 'lynq_demo.${m[1]}' doesn't exist`);
+    const f = where(m[2], schema);
+    if (typeof f !== 'function') return f;
+    return { lines: table(state.rows.filter(f), schema.columns), wrote: false };
+  }
+  if ((m = /^insert\s+into\s+(\w+)\s*(?:\(([^)]*)\))?\s*values\s*(.+)$/is.exec(s))) {
+    if (!tableRe.test(m[1])) return err('1146', '42S02', `Table 'lynq_demo.${m[1]}' doesn't exist`);
+    const names = m[2] ? splitList(m[2]) : schema.columns.map((c) => c.name);
+    for (const n of names) if (!schema.columns.some((c) => c.name === n)) return err('1054', '42S22', `Unknown column '${n}' in 'field list'`);
+    const tuples = [...m[3].matchAll(/\(([^()]*)\)/g)].map((t) => splitList(t[1]));
+    if (tuples.length === 0) return syntax(m[3]);
+    const added: Row[] = [];
+    for (const t of tuples) {
+      if (t.length !== names.length) return err('1136', '21S01', "Column count doesn't match value count at row 1");
+      const row: Row = Object.fromEntries(schema.columns.map((c) => [c.name, c.default ?? '']));
+      for (let i = 0; i < names.length; i++) {
+        const col = schema.columns.find((c) => c.name === names[i])!;
+        const v = literal(t[i], col);
+        if (v === null) return syntax(t[i]);
+        row[col.name] = v;
+      }
+      if (!row[pk]) return err('1364', 'HY000', `Field '${pk}' doesn't have a default value`);
+      if ([...state.rows, ...added].some((r) => r[pk] === row[pk]))
+        return err('1062', '23000', `Duplicate entry '${row[pk]}' for key '${schema.table}.PRIMARY'`);
+      added.push(row);
+    }
+    state.rows.push(...added);
+    return { lines: [affected(added.length)], wrote: true };
+  }
+  if ((m = /^update\s+(\w+)\s+set\s+(.+?)(?:\s+where\s+(.+))?$/is.exec(s))) {
+    if (!tableRe.test(m[1])) return err('1146', '42S02', `Table 'lynq_demo.${m[1]}' doesn't exist`);
+    const sets: [Column, string][] = [];
+    for (const a of splitList(m[2])) {
+      const p = /^(\w+)\s*=\s*(.+)$/s.exec(a);
+      if (!p) return syntax(a);
+      const col = schema.columns.find((c) => c.name === p[1]);
+      if (!col) return err('1054', '42S22', `Unknown column '${p[1]}' in 'field list'`);
+      const v = literal(p[2], col);
+      if (v === null) return syntax(p[2]);
+      sets.push([col, v]);
+    }
+    const f = where(m[3], schema);
+    if (typeof f !== 'function') return f;
+    let matched = 0;
+    let changed = 0;
+    for (const r of state.rows.filter(f)) {
+      matched++;
+      if (sets.some(([c, v]) => r[c.name] !== v)) changed++;
+      for (const [c, v] of sets) r[c.name] = v;
+    }
+    return { lines: [affected(changed), `Rows matched: ${matched}  Changed: ${changed}  Warnings: 0`], wrote: changed > 0 };
+  }
+  if ((m = /^delete\s+from\s+(\w+)(?:\s+where\s+(.+))?$/is.exec(s))) {
+    if (!tableRe.test(m[1])) return err('1146', '42S02', `Table 'lynq_demo.${m[1]}' doesn't exist`);
+    const f = where(m[2], schema);
+    if (typeof f !== 'function') return f;
+    const before = state.rows.length;
+    state.rows = state.rows.filter((r) => !f(r));
+    return { lines: [affected(before - state.rows.length)], wrote: before !== state.rows.length };
+  }
+  return syntax(s);
+}
+
+// ---- the hub's sync ------------------------------------------------------------------------------
+
+/** Renders every row through the applied manifests: the same call the LynqHub controller makes. */
+export type RenderAll = (rows: Row[], files: Files) => RenderResult | Promise<RenderResult>;
+
+/** One LynqHub sync: LynqNodes become exactly what the engine renders for the current rows. */
+export async function sync(state: State, render: RenderAll, now: number) {
+  const res = await render(state.rows, state.applied);
+  if (res.error) {
+    state.hubError = res.error;
+    return { created: [] as string[], deleted: [] as string[], error: res.error };
+  }
+  state.hubError = undefined;
+  const created: string[] = [];
+  const deleted: string[] = [];
+  const wanted = new Map(res.nodes.map((n) => [n.name, n]));
+  for (const name of [...state.nodes.keys()]) {
+    if (!wanted.has(name)) {
+      state.nodes.delete(name);
+      deleted.push(name);
+    }
+  }
+  for (const [name, node] of wanted) {
+    const prev = state.nodes.get(name);
+    state.nodes.set(name, { node, createdAt: prev?.createdAt ?? now });
+    if (!prev) created.push(name);
+  }
+  return { created, deleted };
+}
+
+// ---- kubectl -------------------------------------------------------------------------------------
+
+export function age(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 120) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m${s % 60 && m < 10 ? `${s % 60}s` : ''}`;
+  return `${Math.floor(m / 60)}h`;
+}
+
+function columns(header: string[], rows: string[][]): string[] {
+  const w = header.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)));
+  const fmt = (vals: string[]) => vals.map((v, i) => (i === vals.length - 1 ? v : v.padEnd(w[i] + 3))).join('').trimEnd();
+  return [fmt(header), ...rows.map(fmt)];
+}
+
+const ip = (name: string) => {
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return `10.96.${(h >> 8) % 255}.${(h % 254) + 1}`;
+};
+
+const applied = (o: RenderedObject) => !o.error && !o.skippedFor;
+const nodeOk = (n: RenderedNode) => !n.error && n.objects.every(applied);
+
+type Obj = { node: ClusterNode; o: RenderedObject };
+function objectsOf(state: State, kind: string): Obj[] {
+  return [...state.nodes.values()]
+    .flatMap((n) => n.node.objects.filter((o) => o.kind.toLowerCase() === kind.toLowerCase() && applied(o)).map((o) => ({ node: n, o })))
+    .sort((a, b) => a.o.name.localeCompare(b.o.name));
+}
+
+/** kubectl resource names → canonical plural; anything else is matched on the objects' kinds. */
+const ALIASES: Record<string, string> = {
+  lynqnode: 'lynqnodes', lynqnodes: 'lynqnodes', ln: 'lynqnodes',
+  lynqhub: 'lynqhubs', lynqhubs: 'lynqhubs',
+  lynqform: 'lynqforms', lynqforms: 'lynqforms',
+  deployment: 'Deployment', deployments: 'Deployment', deploy: 'Deployment',
+  service: 'Service', services: 'Service', svc: 'Service',
+  configmap: 'ConfigMap', configmaps: 'ConfigMap', cm: 'ConfigMap',
+  secret: 'Secret', secrets: 'Secret',
+  ingress: 'Ingress', ingresses: 'Ingress', ing: 'Ingress',
+  serviceaccount: 'ServiceAccount', serviceaccounts: 'ServiceAccount', sa: 'ServiceAccount',
+  job: 'Job', jobs: 'Job', cronjob: 'CronJob', cronjobs: 'CronJob',
+  statefulset: 'StatefulSet', statefulsets: 'StatefulSet', sts: 'StatefulSet',
+  persistentvolumeclaim: 'PersistentVolumeClaim', persistentvolumeclaims: 'PersistentVolumeClaim', pvc: 'PersistentVolumeClaim',
+};
+const PLURAL: Record<string, string> = { Deployment: 'deployment.apps', Service: 'service', ConfigMap: 'configmap', Secret: 'secret', Ingress: 'ingress.networking.k8s.io' };
+
+function parseArgs(args: string[], schema: Schema) {
+  let ns = schema.namespace;
+  let output: string | undefined;
+  const words: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '-n' || a === '--namespace') ns = args[++i];
+    else if (a.startsWith('--namespace=')) ns = a.slice(12);
+    else if (a === '-o') output = args[++i];
+    else if (a.startsWith('-o')) output = a.slice(2).replace(/^=/, '');
+    else if (a === '-A' || a === '--all-namespaces') ns = schema.namespace;
+    else words.push(a);
+  }
+  return { ns, output, words };
+}
+
+function getKind(state: State, schema: Schema, kind: string, name: string | undefined, now: number, multi: boolean): string[] {
+  const pre = (k: string) => (multi ? `${k}/` : '');
+  if (kind === 'lynqnodes') {
+    const rows = [...state.nodes.entries()]
+      .filter(([n]) => !name || n === name)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([n, c]) => {
+        const ok = c.node.objects.filter(applied).length;
+        const skipped = c.node.objects.filter((o) => o.skippedFor).length;
+        return [pre('lynqnode.operator.lynq.sh') + n, c.node.uid, c.node.form, String(ok), String(c.node.objects.length), skipped ? String(skipped) : '', 'False', nodeOk(c.node) ? 'Reconciled' : 'Degraded', age(now - c.createdAt)];
+      });
+    if (!rows.length) return [name ? `Error from server (NotFound): lynqnodes.operator.lynq.sh "${name}" not found` : `No resources found in ${schema.namespace} namespace.`];
+    return columns(['NAME', 'UID', 'FORM', 'READY', 'DESIRED', 'SKIPPED', 'CONFLICTED', 'CONDITIONS', 'AGE'], rows);
+  }
+  if (kind === 'lynqhubs') {
+    const n = state.nodes.size;
+    const failed = [...state.nodes.values()].filter((c) => !nodeOk(c.node)).length;
+    return columns(['NAME', 'TEMPLATES', 'DESIRED', 'READY', 'FAILED', 'CONDITIONS', 'AGE'], [
+      [pre('lynqhub.operator.lynq.sh') + schema.hubName, '1', String(n), String(n - failed), failed ? String(failed) : '', state.hubError ? 'SyncFailed' : 'DatabaseConnected', age(now - state.hubCreatedAt)],
+    ]);
+  }
+  if (kind === 'lynqforms') {
+    const n = state.nodes.size;
+    const ready = [...state.nodes.values()].filter((c) => nodeOk(c.node)).length;
+    return columns(['NAME', 'HUB', 'TOTAL', 'READY', 'ROLLOUT', 'UPDATING', 'APPLIED', 'AGE'], [
+      [pre('lynqform.operator.lynq.sh') + schema.formName, schema.hubName, String(n), String(ready), '', '', 'True', age(now - state.hubCreatedAt)],
+    ]);
+  }
+  const list = objectsOf(state, kind).filter((x) => !name || x.o.name === name);
+  const label = PLURAL[kind] ?? kind.toLowerCase();
+  if (!list.length) return [name ? `Error from server (NotFound): ${label}s "${name}" not found` : `No resources found in ${schema.namespace} namespace.`];
+  if (kind === 'Deployment') {
+    return columns(['NAME', 'READY', 'UP-TO-DATE', 'AVAILABLE', 'AGE'], list.map(({ node, o }) => {
+      const r = String((o.manifest?.spec as { replicas?: number } | undefined)?.replicas ?? 1);
+      return [pre(label) + o.name, `${r}/${r}`, r, r, age(now - node.createdAt)];
+    }));
+  }
+  if (kind === 'Service') {
+    return columns(['NAME', 'TYPE', 'CLUSTER-IP', 'EXTERNAL-IP', 'PORT(S)', 'AGE'], list.map(({ node, o }) => {
+      const spec = o.manifest?.spec as { type?: string; ports?: { port: number; protocol?: string }[] } | undefined;
+      const ports = (spec?.ports ?? []).map((p) => `${p.port}/${p.protocol ?? 'TCP'}`).join(',') || '<none>';
+      return [pre(label) + o.name, spec?.type ?? 'ClusterIP', ip(o.name), '<none>', ports, age(now - node.createdAt)];
+    }));
+  }
+  if (kind === 'ConfigMap' || kind === 'Secret') {
+    return columns(['NAME', 'DATA', 'AGE'], list.map(({ node, o }) => {
+      const m = o.manifest as { data?: object; stringData?: object } | undefined;
+      return [pre(label) + o.name, String(Object.keys(m?.data ?? m?.stringData ?? {}).length), age(now - node.createdAt)];
+    }));
+  }
+  return columns(['NAME', 'AGE'], list.map(({ node, o }) => [pre(label) + o.name, age(now - node.createdAt)]));
+}
+
+function describeNode(c: ClusterNode, now: number): string[] {
+  const n = c.node;
+  const out = [`Name:         ${n.name}`, `Namespace:    ${n.namespace}`, `UID:          ${n.uid}`, `Form:         ${n.form}`, 'Status:'];
+  out.push(`  Conditions:`, `    Type: Ready     Status: ${nodeOk(n) ? 'True' : 'False'}`, `    Type: Degraded  Status: ${nodeOk(n) ? 'False' : 'True'}`);
+  out.push(`  Applied Resources:`);
+  for (const o of n.objects.filter(applied)) out.push(`    ${o.kind}/${o.namespace}/${o.name}@${o.id}`);
+  out.push('Events:');
+  const ev: string[][] = [];
+  if (n.error) ev.push(['Warning', 'TemplateRenderError', n.error]);
+  for (const o of n.objects) {
+    if (o.error) ev.push(['Warning', 'TemplateRenderError', `Failed to render resource ${o.id}: ${o.error}`]);
+    if (o.skippedFor) ev.push(['Warning', 'DependencySkipped', `Resource '${o.id}' skipped because dependency '${o.skippedFor}' failed. Set skipOnDependencyFailure=false to create anyway.`]);
+    if (o.proceedsDespite) ev.push(['Warning', 'DependencyFailedButProceeding', `Dependency '${o.proceedsDespite}' failed, but creating resource '${o.id}' anyway (skipOnDependencyFailure=false)`]);
+  }
+  if (nodeOk(n)) ev.push(['Normal', 'TemplateAppliedSuccess', `Successfully applied LynqForm '${n.form}'. All ${n.objects.length} resources reconciled successfully.`]);
+  out.push(...columns(['  Type', 'Reason', 'Age', 'Message'], ev.map(([t, r, m]) => [`  ${t}`, r, age(now - c.createdAt), m])));
+  return out;
+}
+
+export function kubectl(state: State, schema: Schema, args: string[], now: number): string[] {
+  const { ns, output, words } = parseArgs(args, schema);
+  const verb = words[0];
+  if (verb !== 'get' && verb !== 'describe') {
+    if (verb === 'apply') return ['error: apply needs a file: kubectl apply -f lynqform.yaml'];
+    return [`This playground runs kubectl get, describe and apply -f. Try: kubectl get lynqnodes`];
+  }
+  if (!words[1]) return ['error: You must specify the type of resource to get.'];
+  if (ns !== schema.namespace) return [`No resources found in ${ns} namespace.`];
+  let [kinds, name] = [words[1], words[2]];
+  if (kinds.includes('/') && !name) [kinds, name] = kinds.split('/');
+  const list = kinds.split(',').map((k) => ALIASES[k.toLowerCase()] ?? k);
+
+  if (verb === 'describe') {
+    if (list[0] === 'lynqnodes') {
+      const targets = [...state.nodes.values()].filter((c) => !name || c.node.name === name);
+      if (!targets.length) return [`Error from server (NotFound): lynqnodes.operator.lynq.sh "${name}" not found`];
+      return targets.flatMap((c, i) => [...(i ? [''] : []), ...describeNode(c, now)]);
+    }
+    if (list[0] === 'lynqhubs') {
+      return [`Name:         ${schema.hubName}`, `Namespace:    ${schema.namespace}`, 'Status:', `  Desired:  ${state.nodes.size}`, `  Ready:    ${[...state.nodes.values()].filter((c) => nodeOk(c.node)).length}`, '  Conditions:', state.hubError ? `    Type: Ready  Status: False  Reason: SyncFailed  Message: ${state.hubError}` : '    Type: Ready  Status: True  Reason: SyncSucceeded'];
+    }
+    return [`This playground describes lynqnodes and lynqhubs. Try: kubectl describe lynqnode ${[...state.nodes.keys()][0] ?? '<name>'}`];
+  }
+
+  if (output === 'yaml' && name) {
+    const kind = list[0];
+    const hit = objectsOf(state, kind).find((x) => x.o.name === name);
+    if (!hit) return [`Error from server (NotFound): ${(PLURAL[kind] ?? kind.toLowerCase())}s "${name}" not found`];
+    return [`# ${hit.o.kind} ${name} as Lynq rendered it. The live object also has status, an ownerReference and Lynq's apply annotations.`, ...stringify(hit.o.manifest ?? {}).trimEnd().split('\n')];
+  }
+  const out: string[] = [];
+  for (const kind of list) {
+    if (out.length) out.push('');
+    out.push(...getKind(state, schema, kind, name, now, list.length > 1));
+  }
+  return out;
+}
+
+// ---- store for React (useSyncExternalStore) -------------------------------------------------------
+
+export interface View {
+  nodes: RenderedNode[];
+  inactive: number;
+  customized: boolean;
+  hubError?: string;
+  rows: Row[];
+  draft: Files;
+  applied: Files;
+}
+
+/** The simulated table and cluster as an external store: handlers drive it, React reads views. */
+export class SimStore {
+  private state: State;
+  private view: View;
+  private listeners = new Set<() => void>();
+
+  constructor(
+    private readonly schema: Schema,
+    private readonly seed: () => State,
+  ) {
+    this.state = seed();
+    this.view = this.makeView();
+  }
+
+  subscribe = (cb: () => void) => {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  };
+  getSnapshot = () => this.view;
+  get customized() {
+    return this.state.customized;
+  }
+
+  reset() {
+    this.state = this.seed();
+    this.emit();
+  }
+  sql(statement: string): SqlResult {
+    const res = execSql(this.state, this.schema, statement);
+    this.emit();
+    return res;
+  }
+  kubectl(args: string[]): string[] {
+    return kubectl(this.state, this.schema, args, performance.now());
+  }
+  file(name: FileName) {
+    return this.state.draft[name];
+  }
+  saveDraft(name: FileName, text: string) {
+    this.state.draft[name] = text;
+    this.emit();
+  }
+  /** kubectl apply -f: the draft becomes what the cluster runs. Returns false when unchanged. */
+  apply(name: FileName): boolean {
+    if (this.state.applied[name] === this.state.draft[name]) return false;
+    this.state.applied[name] = this.state.draft[name];
+    this.state.customized = true;
+    this.emit();
+    return true;
+  }
+  async sync(render: RenderAll) {
+    const res = await sync(this.state, render, performance.now());
+    this.emit();
+    return res;
+  }
+
+  private emit() {
+    this.view = this.makeView();
+    for (const l of this.listeners) l();
+  }
+  private makeView(): View {
+    const names = new Set([...this.state.nodes.values()].map((n) => n.node.uid));
+    const pk = this.schema.columns.find((c) => c.primary)?.name ?? 'id';
+    return {
+      nodes: [...this.state.nodes.values()].map((n) => n.node).sort((a, b) => a.name.localeCompare(b.name)),
+      inactive: this.state.rows.filter((r) => !names.has(r[pk])).length,
+      customized: this.state.customized,
+      hubError: this.state.hubError,
+      rows: this.state.rows.map((r) => ({ ...r })),
+      draft: { ...this.state.draft },
+      applied: { ...this.state.applied },
+    };
+  }
+}

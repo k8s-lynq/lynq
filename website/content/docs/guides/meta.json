@@ -1,0 +1,14 @@
+{
+  "title": "Guides",
+  "pages": [
+    "datasource",
+    "mysql-views",
+    "templates",
+    "template-functions",
+    "typed-values",
+    "debug-templates",
+    "policy-recipes",
+    "change-policies",
+    "field-ignore"
+  ]
+}

@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# Capture real Lynq output for the website.
+#
+# Runs examples/customer-web on a kind cluster with the released Helm chart, drives the table
+# through the same changes the landing hero shows, then the failure scenarios in
+# examples/troubleshooting and the rollout in examples/rollout, and writes what kubectl printed to
+# website/generated/capture/*.txt. Pages show those files with <Captured name="…" />, so every
+# terminal block on the site is output Lynq actually produced (website/CONTENT.md § Visuals).
+#
+#   website/scripts/capture/capture.sh            # create or reuse the cluster, capture
+#   KEEP=0 website/scripts/capture/capture.sh     # also delete the cluster afterwards
+#   LYNQ_VERSION=1.1.23 …                         # pin a chart version (default: latest)
+#   ONLY="troubleshoot rollout" …                  # run some parts: hero, troubleshoot, rollout
+#
+# Needs docker, kind, kubectl and helm.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+OUT="$ROOT/website/generated/capture"
+EXAMPLE="$ROOT/examples/customer-web"
+CLUSTER="${CLUSTER:-lynq-capture}"
+NS=customers
+DB_NS=lynq-demo
+CERT_MANAGER=v1.13.0
+CTX="kind-$CLUSTER"
+k() { kubectl --context "$CTX" "$@"; }
+log() { printf '\n==> %s\n' "$*" >&2; }
+
+mkdir -p "$OUT"
+
+# --- cluster -------------------------------------------------------------------------------
+if ! kind get clusters | grep -qx "$CLUSTER"; then
+  log "creating kind cluster $CLUSTER"
+  kind create cluster --name "$CLUSTER" --wait 120s
+fi
+
+log "installing cert-manager $CERT_MANAGER"
+k apply -f "https://github.com/cert-manager/cert-manager/releases/download/$CERT_MANAGER/cert-manager.yaml" >/dev/null
+k wait --for=condition=Available --timeout=300s -n cert-manager \
+  deployment/cert-manager deployment/cert-manager-webhook deployment/cert-manager-cainjector >/dev/null
+
+log "installing Lynq from the published chart"
+helm repo add lynq https://k8s-lynq.github.io/lynq --force-update >/dev/null
+helm repo update lynq >/dev/null
+helm upgrade --install lynq lynq/lynq --kube-context "$CTX" -n lynq-system --create-namespace --set namespace.create=false \
+  ${LYNQ_VERSION:+--version "$LYNQ_VERSION"} --wait --timeout 5m >/dev/null
+CHART_VERSION="$(helm list --kube-context "$CTX" -n lynq-system -f '^lynq$' -o json | sed -E 's/.*"chart":"lynq-([^"]+)".*"app_version":"([^"]*)".*/\1 \2/')"
+
+# --- database ------------------------------------------------------------------------------
+log "starting MySQL with $EXAMPLE/rows.sql"
+# The same files and commands as /docs/quickstart.
+DB_PASSWORD="$(sed -n 's/^  password: //p' "$EXAMPLE/mysql.yaml")"
+k create namespace "$DB_NS" --dry-run=client -o yaml | k apply -f - >/dev/null
+k -n "$DB_NS" create configmap customers-sql --from-file=rows.sql="$EXAMPLE/rows.sql" --dry-run=client -o yaml | k apply -f - >/dev/null
+k apply -f "$EXAMPLE/mysql.yaml" >/dev/null
+k -n "$DB_NS" rollout status deployment/mysql --timeout=300s >/dev/null
+sql() { k -n "$DB_NS" exec deploy/mysql -- mysql -uroot -p"$DB_PASSWORD" lynq_demo -e "$1" 2>/dev/null; }
+# The pod is Available before MySQL accepts connections (it initializes from rows.sql first).
+for _ in $(seq 1 60); do sql "SELECT 1" >/dev/null && break; sleep 3; done
+
+# Start every run from the seed rows.
+sql "DELETE FROM customers; $(sed -n '/^INSERT/,$p' "$EXAMPLE/rows.sql")"
+
+# --- the example -----------------------------------------------------------------------------
+log "applying the customer-web example in namespace $NS"
+k create namespace "$NS" --dry-run=client -o yaml | k apply -f - >/dev/null
+k -n "$NS" create secret generic mysql-credentials --from-literal=password="$DB_PASSWORD" --dry-run=client -o yaml | k apply -f - >/dev/null
+k -n "$NS" apply -f "$EXAMPLE/lynqhub.yaml" -f "$EXAMPLE/lynqform.yaml" >/dev/null
+
+# Wait until the LynqNodes match the active rows and are Ready.
+wait_nodes() { # wait_nodes "acme-web gamma-web"
+  local want="$1" have
+  for _ in $(seq 1 90); do
+    # kubectl's JSONPath has no nested filters: print name=ReadyStatus and filter here.
+    local rows all
+    rows="$(k -n "$NS" get lynqnodes -o jsonpath='{range .items[*]}{.metadata.name}={.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}' 2>/dev/null || true)"
+    all="$(sed -n 's/=.*//p' <<<"$rows" | sort | xargs)"
+    have="$(sed -n 's/=True$//p' <<<"$rows" | sort | xargs)"
+    [[ "$have" == "$want" && "$all" == "$want" ]] && return 0
+    sleep 2
+  done
+  echo "timed out waiting for LynqNodes [$want], have [$all], ready [$have]" >&2
+  return 1
+}
+
+# capture NAME "shown command" -- real command…
+capture() {
+  local name="$1" shown="$2"; shift 3
+  log "capture $name"
+  { printf '$ %s\n' "$shown"; "$@" 2>&1; } >"$OUT/$name.txt"
+}
+# Same, for kubectl: the page shows the command without --context.
+kc() { local name="$1"; shift; capture "$name" "kubectl $*" -- k "$@"; }
+# And for SQL: shown as the statement, run through the MySQL pod.
+# -vvv makes the mysql client echo the statement and print its own "Query OK" line.
+sc() {
+  local name="$1" stmt="$2"; log "sql $stmt"
+  k -n "$DB_NS" exec deploy/mysql -- mysql -uroot -p"$DB_PASSWORD" -vvv lynq_demo -e "$stmt" 2>/dev/null >"$OUT/$name.txt"
+}
+
+run() { [[ -z "${ONLY:-}" || " $ONLY " == *" $1 "* ]]; }
+
+# until SECONDS CMD… — retry CMD every 3s until it succeeds or SECONDS pass.
+until_ok() {
+  local deadline=$((SECONDS + $1)); shift
+  until "$@" >/dev/null 2>&1; do
+    ((SECONDS < deadline)) || { echo "timed out: $*" >&2; return 1; }
+    sleep 3
+  done
+}
+# has NS KIND/NAME JSONPATH VALUE — the field at JSONPATH equals VALUE.
+has() { [[ "$(k -n "$1" get "$2" -o jsonpath="$3" 2>/dev/null)" == "$4" ]]; }
+# Capture in namespace $NS2 (shown with -n).
+# Arguments with shell metacharacters are shown single-quoted, so the command can be copied.
+kn() {
+  local name="$1" shown="" a; shift
+  for a in "$@"; do [[ "$a" == *[\[\(\{\"\ ]* ]] && shown+="'$a' " || shown+="$a "; done
+  capture "$name" "kubectl ${shown}-n $NS2" -- k -n "$NS2" "$@"
+}
+
+if run hero; then
+wait_nodes "acme-web gamma-web"
+kc 01-get-lynq get lynqhubs,lynqforms,lynqnodes -n "$NS"
+kc 02-get-resources get deployments,services -n "$NS"
+kc 03-describe-node describe lynqnode acme-web -n "$NS"
+
+sc 04-activate-beta "UPDATE customers SET active = TRUE WHERE id = 'beta';"
+wait_nodes "acme-web beta-web gamma-web"
+kc 05-get-nodes-after-activate get lynqnodes -n "$NS"
+
+sc 06-deactivate-acme "UPDATE customers SET active = FALSE WHERE id = 'acme';"
+wait_nodes "beta-web gamma-web"
+for _ in $(seq 1 30); do k -n "$NS" get deployment acme-web >/dev/null 2>&1 || break; sleep 2; done
+kc 07-get-resources-after-deactivate get deployments,services -n "$NS"
+kc 08-get-hub get lynqhub customers -n "$NS"
+fi
+
+# --- troubleshooting: three ways a LynqNode goes wrong (blog: debug a Degraded LynqNode) -------
+if run troubleshoot; then
+NS2=troubleshoot
+TS="$ROOT/examples/troubleshooting"
+log "troubleshooting scenarios in namespace $NS2"
+sql "DELETE FROM customers; $(sed -n '/^INSERT/,$p' "$EXAMPLE/rows.sql")"
+k delete namespace "$NS2" --ignore-not-found --wait >/dev/null
+k create namespace "$NS2" >/dev/null
+k -n "$NS2" create secret generic mysql-credentials --from-literal=password="$DB_PASSWORD" >/dev/null
+k -n "$NS2" apply -f "$EXAMPLE/lynqhub.yaml" >/dev/null
+# Someone created acme's settings by hand before Lynq was set up.
+capture ts-01-existing-configmap "kubectl create configmap acme-settings --from-literal=plan=legacy -n $NS2" -- \
+  k -n "$NS2" create configmap acme-settings --from-literal=plan=legacy
+k -n "$NS2" apply -f "$TS/lynqform-typo.yaml" -f "$TS/lynqform-conflict.yaml" -f "$TS/lynqform-timeout.yaml" >/dev/null
+until_ok 120 has "$NS2" lynqnode/acme-typo '{.status.conditions[?(@.type=="Degraded")].status}' True
+until_ok 120 has "$NS2" lynqnode/acme-settings '{.status.conditions[?(@.type=="Degraded")].status}' True
+until_ok 120 has "$NS2" lynqnode/gamma-settings '{.status.conditions[?(@.type=="Ready")].status}' True
+# The image does not exist: not ready, but not failed until timeoutSeconds (60s) has passed.
+until_ok 60 has "$NS2" lynqnode/acme-slow '{.status.conditions[?(@.type=="Ready")].reason}' NotAllResourcesReady
+kn ts-02-get-nodes-early get lynqnodes
+until_ok 240 has "$NS2" lynqnode/acme-slow '{.status.conditions[?(@.type=="Degraded")].status}' True
+until_ok 240 has "$NS2" lynqnode/gamma-slow '{.status.conditions[?(@.type=="Degraded")].status}' True
+kn ts-03-get-nodes get lynqnodes
+kn ts-04-events-typo events --for lynqnode/acme-typo
+kn ts-05-events-conflict events --for lynqnode/acme-settings
+kn ts-06-events-timeout events --for lynqnode/acme-slow
+kn ts-07-degraded-reasons get lynqnodes -o 'custom-columns=NAME:.metadata.name,DEGRADED:.status.conditions[?(@.type=="Degraded")].reason'
+fi
+
+# --- rollout: maxSkew and progressDeadlineSeconds (blog: roll out a LynqForm change) -----------
+if run rollout; then
+NS2=rollout
+RO="$ROOT/examples/rollout"
+log "rollout scenario in namespace $NS2"
+sql "DROP TABLE IF EXISTS shops; $(cat "$RO/rows.sql")"
+k delete namespace "$NS2" --ignore-not-found --wait >/dev/null
+k create namespace "$NS2" >/dev/null
+k -n "$NS2" create secret generic mysql-credentials --from-literal=password="$DB_PASSWORD" >/dev/null
+k -n "$NS2" apply -f "$RO/lynqhub.yaml" -f "$RO/lynqform.yaml" >/dev/null
+until_ok 300 has "$NS2" lynqhub/shops '{.status.ready}' 10
+kn ro-01-get-form get lynqform web
+
+# A template change: every shop gets nginx:1.28, two at a time.
+capture ro-02-apply-update "kubectl apply -f lynqform-1.28.yaml -n $NS2" -- k -n "$NS2" apply -f "$RO/lynqform-1.28.yaml"
+until_ok 120 has "$NS2" lynqform/web '{.status.rollout.updatingNodes}' 2
+kn ro-03-get-form-in-progress get lynqform web
+kn ro-04-get-nodes-in-progress get lynqnodes
+kn ro-05-rollout-status get lynqform web -o 'jsonpath={.status.rollout}'
+until_ok 600 has "$NS2" lynqform/web '{.status.rollout.phase}' Complete
+kn ro-06-get-form-complete get lynqform web
+
+# A broken change: the first two shops never become Ready, the rollout stops after 120s.
+capture ro-07-apply-broken "kubectl apply -f lynqform-broken.yaml -n $NS2" -- k -n "$NS2" apply -f "$RO/lynqform-broken.yaml"
+until_ok 400 has "$NS2" lynqform/web '{.status.rollout.phase}' Failed
+kn ro-08-get-form-failed get lynqform web
+kn ro-09-rollout-message get lynqform web -o 'jsonpath={.status.rollout.message}'
+kn ro-10-images get deployments -o 'custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image,READY:.status.readyReplicas'
+kn ro-11-events get events --field-selector involvedObject.kind=LynqForm
+
+# Recover by applying a working template again.
+capture ro-12-apply-fix "kubectl apply -f lynqform-1.28.yaml -n $NS2" -- k -n "$NS2" apply -f "$RO/lynqform-1.28.yaml"
+until_ok 600 has "$NS2" lynqform/web '{.status.rollout.phase}' Complete
+kn ro-13-get-form-recovered get lynqform web
+fi
+
+cat >"$OUT/meta.json" <<EOF
+{ "chart": "${CHART_VERSION% *}", "appVersion": "${CHART_VERSION#* }", "kubernetes": "$(k version -o json | sed -n 's/.*"gitVersion": "\(v[^"]*\)".*/\1/p' | tail -1)" }
+EOF
+log "wrote $(ls "$OUT" | wc -l | xargs) files to ${OUT#$ROOT/}"
+
+if [[ "${KEEP:-1}" == 0 ]]; then kind delete cluster --name "$CLUSTER"; fi

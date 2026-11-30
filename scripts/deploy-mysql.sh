@@ -15,7 +15,7 @@ echo ""
 # Configuration
 NAMESPACE="${MYSQL_NAMESPACE:-lynq-test}"
 MYSQL_ROOT_PASSWORD="${MYSQL_ROOT_PASSWORD:-rootpassword}"
-MYSQL_DATABASE="${MYSQL_DATABASE:-tenant_registry}"
+MYSQL_DATABASE="${MYSQL_DATABASE:-lynq_demo}"
 MYSQL_USER="${MYSQL_USER:-tenant_user}"
 MYSQL_PASSWORD="${MYSQL_PASSWORD:-tenant_password}"
 

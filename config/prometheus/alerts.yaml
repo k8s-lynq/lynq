@@ -33,7 +33,7 @@ spec:
             summary: "LynqNode {{ $labels.lynqnode }} is degraded ({{ $labels.reason }})"
             description: "LynqNode {{ $labels.lynqnode }} in namespace {{ $labels.namespace }} has been in degraded state for 5+ minutes. Reason: {{ $labels.reason }}. Degraded means failed or conflicted resources, template errors, or dependency issues; resources that are merely not ready yet (rolling out or recovering lost pods) do not degrade a node and are covered by LynqNodeNotReady."
             dashboard: "https://grafana.example.com/d/lynq/node-details?var-lynqnode={{ $labels.lynqnode }}&var-namespace={{ $labels.namespace }}"
-            runbook_url: "https://lynq.sh/alert-runbooks#lynqnodedegraded"
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqnodedegraded"
 
         # Critical: LynqNode has failed resources
         - alert: LynqNodeResourcesFailed
@@ -46,7 +46,7 @@ spec:
             summary: "LynqNode {{ $labels.lynqnode }} has {{ $value }} failed resource(s)"
             description: "LynqNode {{ $labels.lynqnode }} in namespace {{ $labels.namespace }} has {{ $value }} failed resources for 5+ minutes. This indicates critical provisioning failure."
             dashboard: "https://grafana.example.com/d/lynq/node-details?var-lynqnode={{ $labels.lynqnode }}&var-namespace={{ $labels.namespace }}"
-            runbook_url: "https://lynq.sh/alert-runbooks#lynqnoderesourcesfailed"
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqnoderesourcesfailed"
 
         # Critical: LynqNode not ready for extended period
         - alert: LynqNodeNotReady
@@ -59,7 +59,7 @@ spec:
             summary: "LynqNode {{ $labels.lynqnode }} not ready for 15+ minutes"
             description: "LynqNode {{ $labels.lynqnode }} in namespace {{ $labels.namespace }} has been not ready for more than 15 minutes. Immediate investigation required."
             dashboard: "https://grafana.example.com/d/lynq/node-details?var-lynqnode={{ $labels.lynqnode }}&var-namespace={{ $labels.namespace }}"
-            runbook_url: "https://lynq.sh/alert-runbooks#lynqnodenotready"
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqnodenotready"
 
         # Critical: LynqNode in unknown state
         - alert: LynqNodeStatusUnknown
@@ -72,7 +72,7 @@ spec:
             summary: "LynqNode {{ $labels.lynqnode }} status unknown"
             description: "LynqNode {{ $labels.lynqnode }} in namespace {{ $labels.namespace }} has been in unknown state for 10+ minutes. This indicates potential controller or API server issues."
             dashboard: "https://grafana.example.com/d/lynq/node-details?var-lynqnode={{ $labels.lynqnode }}&var-namespace={{ $labels.namespace }}"
-            runbook_url: "https://lynq.sh/alert-runbooks#lynqnodestatusunknown"
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqnodestatusunknown"
 
         # Critical: Hub has widespread node failures
         - alert: HubManyNodesFailure
@@ -85,7 +85,7 @@ spec:
             summary: "Hub {{ $labels.hub }} has widespread failures"
             description: "Hub {{ $labels.hub }} in namespace {{ $labels.namespace }} has more than 5 failed nodes, or more than half of its desired nodes failed (compare hub_failed with hub_desired on the dashboard; the alert value is a count or a ratio depending on which side matched). A node counts as failed when it has failed or conflicted resources or is Degraded (template, variables or dependency errors); nodes that are merely rolling out or recovering lost pods are not counted. This indicates a systemic issue requiring immediate attention."
             dashboard: "https://grafana.example.com/d/lynq/hub-overview?var-hub={{ $labels.hub }}&var-namespace={{ $labels.namespace }}"
-            runbook_url: "https://lynq.sh/alert-runbooks#hubmanynodesfailure"
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#hubmanynodesfailure"
 
     # ========================================
     # Warning Alerts - Attention Required
@@ -107,7 +107,7 @@ spec:
             summary: "LynqNode {{ $labels.lynqnode }} has resource count mismatch"
             description: "LynqNode {{ $labels.lynqnode }} in namespace {{ $labels.namespace }} has a resource count mismatch — ready count does not equal desired count, but no failures are detected. Reconciliation may be stuck."
             dashboard: "https://grafana.example.com/d/lynq/node-details?var-lynqnode={{ $labels.lynqnode }}&var-namespace={{ $labels.namespace }}"
-            runbook_url: "https://lynq.sh/alert-runbooks#lynqnoderesourcesmismatch"
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqnoderesourcesmismatch"
 
         # Warning: LynqNode has conflicted resources
         - alert: LynqNodeResourcesConflicted
@@ -120,7 +120,7 @@ spec:
             summary: "LynqNode {{ $labels.lynqnode }} has {{ $value }} conflicted resource(s)"
             description: "LynqNode {{ $labels.lynqnode }} in namespace {{ $labels.namespace }} has {{ $value }} resources in conflict state. This usually indicates ownership conflicts with existing resources."
             dashboard: "https://grafana.example.com/d/lynq/node-details?var-lynqnode={{ $labels.lynqnode }}&var-namespace={{ $labels.namespace }}"
-            runbook_url: "https://lynq.sh/alert-runbooks#lynqnoderesourcesconflicted"
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqnoderesourcesconflicted"
 
         # Warning: High rate of conflicts
         - alert: LynqNodeHighConflictRate
@@ -133,7 +133,7 @@ spec:
             summary: "High conflict rate for node {{ $labels.lynqnode }}"
             description: "LynqNode {{ $labels.lynqnode }} in namespace {{ $labels.namespace }} is experiencing {{ printf \"%.2f\" $value }} conflicts/sec for {{ $labels.resource_kind }}. Policy: {{ $labels.conflict_policy }}. Review naming templates or conflict policies."
             dashboard: "https://grafana.example.com/d/lynq/node-details?var-lynqnode={{ $labels.lynqnode }}&var-namespace={{ $labels.namespace }}"
-            runbook_url: "https://lynq.sh/alert-runbooks#lynqnodehighconflictrate"
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqnodehighconflictrate"
 
         # Warning: Hub has failed nodes
         - alert: HubNodesFailure
@@ -146,7 +146,7 @@ spec:
             summary: "Hub {{ $labels.hub }} has {{ $value }} failed node(s)"
             description: "Hub {{ $labels.hub }} in namespace {{ $labels.namespace }} has {{ $value }} failed nodes for 10+ minutes. A node counts as failed when it has failed or conflicted resources or is Degraded; nodes that are merely rolling out or recovering lost pods are not counted. This may indicate provisioning issues affecting some nodes."
             dashboard: "https://grafana.example.com/d/lynq/hub-overview?var-hub={{ $labels.hub }}&var-namespace={{ $labels.namespace }}"
-            runbook_url: "https://lynq.sh/alert-runbooks#hubnodesfailure"
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#hubnodesfailure"
 
         # Warning: Hub sync issues
         - alert: HubDesiredCountMismatch
@@ -162,7 +162,7 @@ spec:
             summary: "Hub {{ $labels.hub }} has node count mismatch"
             description: "Hub {{ $labels.hub }} in namespace {{ $labels.namespace }} has had fewer ready nodes than desired for 20+ minutes with none failed. The gap (hub_desired - hub_ready) is nodes that are rolling out, recovering lost pods, held back by a LynqForm maxSkew, or not created yet. A rollout stalled on such a node is reported separately by LynqFormRolloutFailed; otherwise hub sync may be delayed."
             dashboard: "https://grafana.example.com/d/lynq/hub-overview?var-hub={{ $labels.hub }}&var-namespace={{ $labels.namespace }}"
-            runbook_url: "https://lynq.sh/alert-runbooks#hubdesiredcountmismatch"
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#hubdesiredcountmismatch"
 
         # Warning: LynqForm rollout stalled
         # Phase=Failed means an updated node failed, or never became Ready within the form's
@@ -182,7 +182,7 @@ spec:
             summary: "LynqForm {{ $labels.form }} rollout is stalled"
             description: "The rollout of LynqForm {{ $labels.form }} in namespace {{ $labels.namespace }} has been stalled for 5+ minutes: an updated node failed or did not become Ready within progressDeadlineSeconds, and it holds a maxSkew slot so no further node is updated. Check `kubectl get lynqform {{ $labels.form }} -n {{ $labels.namespace }} -o jsonpath='{.status.rollout.message}'` for the nodes. Fix the node or revert the LynqForm change; the rollout resumes on its own."
             dashboard: "https://grafana.example.com/d/lynq/hub-overview?var-namespace={{ $labels.namespace }}"
-            runbook_url: "https://lynq.sh/alert-runbooks#lynqformrolloutfailed"
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqformrolloutfailed"
 
         # Warning: High reconciliation error rate
         - alert: LynqNodeReconciliationErrors
@@ -199,7 +199,7 @@ spec:
             summary: "High node reconciliation error rate"
             description: "LynqNode operator is experiencing {{ humanizePercentage $value }} error rate in reconciliations. This may indicate controller issues, API server problems, or resource contention."
             dashboard: "https://grafana.example.com/d/lynq/controller-health"
-            runbook_url: "https://lynq.sh/alert-runbooks#lynqnodereconciliationerrors"
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqnodereconciliationerrors"
 
         # Warning: Slow reconciliation (P95)
         - alert: LynqNodeReconciliationSlow
@@ -215,7 +215,7 @@ spec:
             summary: "Slow node reconciliation detected"
             description: "95th percentile of successful node reconciliation duration is {{ printf \"%.1f\" $value }}s (threshold: 30s). This may indicate performance issues, resource contention, or complex node configurations."
             dashboard: "https://grafana.example.com/d/lynq/controller-health"
-            runbook_url: "https://lynq.sh/alert-runbooks#lynqnodereconciliationslow"
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqnodereconciliationslow"
 
         # Warning: High apply failure rate
         - alert: HighApplyFailureRate
@@ -232,7 +232,7 @@ spec:
             summary: "High apply failure rate for {{ $labels.kind }}"
             description: "Resource kind {{ $labels.kind }} is experiencing {{ humanizePercentage $value }} apply failure rate. Review resource templates and RBAC permissions."
             dashboard: "https://grafana.example.com/d/lynq/controller-health"
-            runbook_url: "https://lynq.sh/alert-runbooks#highapplyfailurerate"
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#highapplyfailurerate"
 
     # ========================================
     # Info Alerts - Informational
@@ -251,4 +251,4 @@ spec:
             summary: "New conflicts detected for node {{ $labels.lynqnode }}"
             description: "LynqNode {{ $labels.lynqnode }} in namespace {{ $labels.namespace }} encountered {{ printf \"%.0f\" $value }} new conflict(s) in the last 5 minutes for {{ $labels.resource_kind }}. Conflict policy: {{ $labels.conflict_policy }}."
             dashboard: "https://grafana.example.com/d/lynq/node-details?var-lynqnode={{ $labels.lynqnode }}&var-namespace={{ $labels.namespace }}"
-            runbook_url: "https://lynq.sh/alert-runbooks#lynqnoderesourcesconflicted"
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqnodenewconflictsdetected"

@@ -75,7 +75,7 @@ Other approaches you've considered
 
 Want to add support for a new datasource (PostgreSQL, MongoDB, REST API, etc.)?
 
-**📚 Full Guide**: [Contributing a New Datasource](docs/contributing-datasource.md)
+**📚 Full Guide**: [Contributing a New Datasource](https://lynq.sh/docs/contribute/datasource-adapter)
 
 **Quick Overview:**
 1. Implement the `Datasource` interface (2 methods)
@@ -90,7 +90,7 @@ Want to add support for a new datasource (PostgreSQL, MongoDB, REST API, etc.)?
 - 🚧 PostgreSQL (coming in v1.2)
 - 💡 Your datasource here!
 
-The adapter pattern makes it easy - check out the [detailed guide](docs/contributing-datasource.md) for step-by-step instructions with code examples.
+The adapter pattern makes it easy - check out the [detailed guide](https://lynq.sh/docs/contribute/datasource-adapter) for step-by-step instructions with code examples.
 
 ### Contributing Code
 
@@ -335,7 +335,7 @@ Related to #456
 
 ## Development Setup
 
-See [Development Guide](docs/development.md) for detailed setup instructions.
+See [Development Guide](https://lynq.sh/docs/contribute/development) for detailed setup instructions.
 
 **Quick Start:**
 ```bash
@@ -362,7 +362,7 @@ make run
 
 ### Getting Help
 
-- Check [documentation](docs/)
+- Check the [documentation](https://lynq.sh/docs/why)
 - Search [existing issues](https://github.com/k8s-lynq/lynq/issues)
 - Ask in [discussions](https://github.com/k8s-lynq/lynq/discussions)
 

@@ -1,0 +1,62 @@
+# A preview environment per customer: the app, plus an Ingress on its own hostname.
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: preview
+spec:
+  hubId: customers
+  configMaps:
+    - id: config
+      nameTemplate: "{{ .uid }}-preview"
+      spec:
+        apiVersion: v1
+        kind: ConfigMap
+        data:
+          PLAN: "{{ .plan }}"
+          PUBLIC_URL: "https://{{ .uid }}.preview.example.com"
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-preview"
+      dependIds: [config]
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: 1
+          selector:
+            matchLabels: { app: "{{ .uid }}-preview" }
+          template:
+            metadata:
+              labels: { app: "{{ .uid }}-preview" }
+            spec:
+              containers:
+                - name: app
+                  image: "{{ .image }}"
+                  envFrom: [{ configMapRef: { name: "{{ .uid }}-preview" } }]
+                  ports: [{ containerPort: 80 }]
+  services:
+    - id: svc
+      nameTemplate: "{{ .uid }}-preview"
+      dependIds: [app]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector: { app: "{{ .uid }}-preview" }
+          ports: [{ port: 80 }]
+  ingresses:
+    - id: ingress
+      nameTemplate: "{{ .uid }}-preview"
+      dependIds: [svc]
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        spec:
+          rules:
+            - host: "{{ .uid }}.preview.example.com"
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service: { name: "{{ .uid }}-preview", port: { number: 80 } }

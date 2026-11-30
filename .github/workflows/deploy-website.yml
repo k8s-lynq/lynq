@@ -1,0 +1,69 @@
+name: Deploy Website
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: gh-pages-deploy  # Shared with helm-release: both write the gh-pages branch
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  NODE_VERSION: 24
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build the playground engine (internal/render → WebAssembly)
+        run: make playground-wasm
+
+      - name: Install dependencies
+        working-directory: website
+        run: npm ci
+
+      - name: Playground renders like Lynq (WebAssembly vs Go golden)
+        working-directory: website
+        run: node scripts/check-wasm.mjs
+
+      - name: Check content
+        working-directory: website
+        run: node scripts/check-content.mjs
+
+      - name: Build (static export + redirect pages)
+        working-directory: website
+        run: npm run build
+
+      - name: Check links
+        working-directory: website
+        run: node scripts/check-links.mjs
+
+      - name: Prepare publish artifacts
+        # GitHub Pages runs Jekyll by default, which hides directories starting with "_" (Next's _next/).
+        run: touch website/out/.nojekyll
+
+      - name: Deploy to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: website/out
+          commit_message: "website: deploy ${{ github.sha }}"
+          cname: lynq.sh
+          keep_files: true  # Preserve Helm chart files (index.yaml, *.tgz, artifacthub-repo.yml)
+          exclude_assets: '.github'

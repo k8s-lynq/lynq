@@ -1,0 +1,3 @@
+$ kubectl events --for lynqnode/acme-settings -n troubleshoot
+LAST SEEN          TYPE      REASON             OBJECT                   MESSAGE
+2s (x5 over 62s)   Warning   ResourceConflict   LynqNode/acme-settings   Resource conflict detected for troubleshoot/acme-settings (Kind: ConfigMap, Policy: Stuck). Another controller or user may be managing this resource. Consider using ConflictPolicy=Force to take ownership or resolve the conflict manually. Error: Apply failed with 1 conflict: conflict with "kubectl-create" using v1: .data.plan

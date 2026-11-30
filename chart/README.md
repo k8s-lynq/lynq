@@ -57,15 +57,16 @@ kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
 helm install lynq k8s-lynq/lynq \
   -f https://raw.githubusercontent.com/k8s-lynq/lynq/main/chart/values-local.yaml \
   --namespace lynq-system \
-  --create-namespace
+  --create-namespace \
+  --set namespace.create=false
 
-# or specific alpha version
+# or pin a specific release (add --devel to allow -alpha pre-releases)
 helm install lynq k8s-lynq/lynq \
-  -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.1.0-alpha.2/chart/values-local.yaml \
-  --version 1.1.0-alpha.2 \
-  --devel \
+  -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.1.23/chart/values-local.yaml \
+  --version 1.1.23 \
   --namespace lynq-system \
-  --create-namespace
+  --create-namespace \
+  --set namespace.create=false
 ```
 
 **Note**: Local values use lower resource requirements and self-signed certificates, but webhooks remain enabled for consistency with production.
@@ -90,7 +91,8 @@ kubectl get pods -n cert-manager
 helm install lynq k8s-lynq/lynq \
   -f https://raw.githubusercontent.com/k8s-lynq/lynq/main/chart/values-prod.yaml \
   --namespace lynq-system \
-  --create-namespace
+  --create-namespace \
+  --set namespace.create=false
 ```
 
 **⚠️ CRITICAL**: If you skip Step 1, the installation will fail because webhook certificates cannot be provisioned.
@@ -103,7 +105,8 @@ helm install lynq k8s-lynq/lynq \
   --set webhook.enabled=true \
   --set monitoring.enabled=true \
   --namespace lynq-system \
-  --create-namespace
+  --create-namespace \
+  --set namespace.create=false
 ```
 
 ## Uninstallation
@@ -209,7 +212,8 @@ helm install lynq k8s-lynq/lynq \
   --set resources.limits.cpu=1000m \
   --set resources.limits.memory=256Mi \
   --namespace lynq-system \
-  --create-namespace
+  --create-namespace \
+  --set namespace.create=false
 ```
 
 ### Example 2: Production with Monitoring
@@ -223,7 +227,8 @@ helm install lynq k8s-lynq/lynq \
   --set resources.limits.cpu=1000m \
   --set resources.limits.memory=512Mi \
   --namespace lynq-system \
-  --create-namespace
+  --create-namespace \
+  --set namespace.create=false
 ```
 
 ### Example 3: High Availability
@@ -234,7 +239,8 @@ helm install lynq k8s-lynq/lynq \
   --set affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].weight=100 \
   --set affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].podAffinityTerm.topologyKey=kubernetes.io/hostname \
   --namespace lynq-system \
-  --create-namespace
+  --create-namespace \
+  --set namespace.create=false
 ```
 
 ### Example 4: Custom Image
@@ -245,7 +251,8 @@ helm install lynq k8s-lynq/lynq \
   --set image.repository=my-org/lynq \
   --set image.tag=custom-v1.0.0 \
   --namespace lynq-system \
-  --create-namespace
+  --create-namespace \
+  --set namespace.create=false
 ```
 
 ## Environment-Specific Values
@@ -268,7 +275,8 @@ kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment
 helm install lynq k8s-lynq/lynq \
   -f values-local.yaml \
   --namespace lynq-system \
-  --create-namespace
+  --create-namespace \
+  --set namespace.create=false
 ```
 
 ### Production (`values-prod.yaml`)
@@ -290,7 +298,8 @@ kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment
 helm install lynq k8s-lynq/lynq \
   -f values-prod.yaml \
   --namespace lynq-system \
-  --create-namespace
+  --create-namespace \
+  --set namespace.create=false
 ```
 
 ## Troubleshooting

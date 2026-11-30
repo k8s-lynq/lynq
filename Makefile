@@ -202,6 +202,18 @@ lint-config: golangci-lint ## Verify golangci-lint linter configuration
 build: manifests generate fmt vet ## Build manager binary.
 	go build -o bin/manager cmd/main.go
 
+.PHONY: build-cli
+build-cli: ## Build the lynq CLI (lynq render).
+	go build -o bin/lynq ./cmd/lynq
+
+PLAYGROUND_DIR ?= website/public/engine
+.PHONY: playground-wasm
+playground-wasm: ## Build internal/render to WebAssembly for the website playground.
+	mkdir -p $(PLAYGROUND_DIR)
+	GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o $(PLAYGROUND_DIR)/lynq.wasm ./cmd/playground-wasm
+	gzip -9 -f $(PLAYGROUND_DIR)/lynq.wasm
+	install -m 0644 "$$(go env GOROOT)/lib/wasm/wasm_exec.js" $(PLAYGROUND_DIR)/wasm_exec.js
+
 .PHONY: run
 run: manifests generate fmt vet ## Run a controller from your host (webhooks not available locally).
 	go run ./cmd/main.go

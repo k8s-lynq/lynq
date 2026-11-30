@@ -1,0 +1,116 @@
+$ kubectl describe lynqnode acme-web -n customers
+Name:         acme-web
+Namespace:    customers
+Labels:       lynq.sh/hub=customers
+              lynq.sh/uid=acme
+Annotations:  lynq.sh/activate: 1
+              lynq.sh/extra: {"image":"nginx:1.27","plan":"pro"}
+              lynq.sh/hostOrUrl: 
+              lynq.sh/hubId: customers
+              lynq.sh/rollout-completed-generation: 1
+              lynq.sh/rollout-update-start: 2026-11-30T05:27:18.592038182Z
+              lynq.sh/template-generation: 1
+API Version:  operator.lynq.sh/v1
+Kind:         LynqNode
+Metadata:
+  Creation Timestamp:  2026-11-30T05:27:18Z
+  Finalizers:
+    lynqnode.operator.lynq.sh/finalizer
+  Generation:  1
+  Owner References:
+    API Version:           operator.lynq.sh/v1
+    Block Owner Deletion:  true
+    Controller:            true
+    Kind:                  LynqHub
+    Name:                  customers
+    UID:                   79b8e3b7-6bb5-4809-9d87-c56dd0e0b5d4
+  Resource Version:        1057
+  UID:                     b52cebe6-3e6f-48ee-84f5-89e62aaf6005
+Spec:
+  Deployments:
+    Conflict Policy:             Stuck
+    Creation Policy:             WhenNeeded
+    Deletion Policy:             Delete
+    Id:                          app
+    Name Template:               acme-web
+    Patch Strategy:              apply
+    Skip On Dependency Failure:  true
+    Spec:
+      API Version:  apps/v1
+      Kind:         Deployment
+      Spec:
+        Replicas:  1
+        Selector:
+          Match Labels:
+            App:  {{ .uid }}-web
+        Template:
+          Metadata:
+            Labels:
+              App:   {{ .uid }}-web
+              Plan:  {{ .plan }}
+          Spec:
+            Containers:
+              Image:  {{ .image }}
+              Name:   web
+              Ports:
+                Container Port:  80
+    Timeout Seconds:             300
+    Wait For Ready:              true
+  Services:
+    Conflict Policy:  Stuck
+    Creation Policy:  WhenNeeded
+    Deletion Policy:  Delete
+    Depend Ids:
+      app
+    Id:                          svc
+    Name Template:               acme-web
+    Patch Strategy:              apply
+    Skip On Dependency Failure:  true
+    Spec:
+      API Version:  v1
+      Kind:         Service
+      Spec:
+        Ports:
+          Port:         80
+          Target Port:  80
+        Selector:
+          App:        {{ .uid }}-web
+    Timeout Seconds:  300
+    Wait For Ready:   true
+  Template Ref:       web
+  UID:                acme
+Status:
+  Applied Resources:
+    Deployment/customers/acme-web@app
+    Service/customers/acme-web@svc
+  Conditions:
+    Last Transition Time:  2026-11-30T05:27:18Z
+    Message:               Reconciliation completed
+    Reason:                ReconcileComplete
+    Status:                False
+    Type:                  Progressing
+    Last Transition Time:  2026-11-30T05:27:27Z
+    Message:               Successfully reconciled all resources
+    Reason:                Reconciled
+    Status:                True
+    Type:                  Ready
+    Last Transition Time:  2026-11-30T05:27:18Z
+    Message:               No resource conflicts detected
+    Reason:                NoConflict
+    Status:                False
+    Type:                  Conflicted
+    Last Transition Time:  2026-11-30T05:27:27Z
+    Message:               All resources are healthy
+    Reason:                Healthy
+    Status:                False
+    Type:                  Degraded
+  Desired Resources:       2
+  Last Full Reconcile At:  2026-11-30T05:27:18Z
+  Observed Generation:     1
+  Ready Resources:         2
+Events:
+  Type    Reason                     Age                From                 Message
+  ----    ------                     ----               ----                 -------
+  Normal  TemplateAppliedSuccess     33s                lynqnode-controller  Successfully applied LynqForm 'web' (generation: 1). All 2 resources reconciled successfully (1 changed, 0 ready). Hub: customers, LynqNode UID: acme, Namespace: customers. All resources are now in desired state.
+  Normal  TemplateResourcesApplying  24s (x2 over 33s)  lynqnode-controller  Applying resources from LynqForm 'web' (generation: 1). Reconciling 2 total resources: 1 Deployment(s), 1 Service(s). Hub: customers, LynqNode UID: acme, Namespace: customers. Resources will be applied in dependency order with readiness checks.
+  Normal  TemplateAppliedSuccess     24s                lynqnode-controller  Successfully applied LynqForm 'web' (generation: 1). All 2 resources reconciled successfully (1 changed, 2 ready). Hub: customers, LynqNode UID: acme, Namespace: customers. All resources are now in desired state.

@@ -1,0 +1,272 @@
+/*
+Copyright 2025.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package render
+
+import (
+	"bytes"
+	"encoding/json"
+	"flag"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"sigs.k8s.io/yaml"
+
+	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
+	"github.com/k8s-lynq/lynq/internal/apply"
+	"github.com/k8s-lynq/lynq/internal/template"
+)
+
+var update = flag.Bool("update", false, "rewrite testdata/*.golden.json")
+
+func TestAnnotationDeletionPolicyMatchesApply(t *testing.T) {
+	if AnnotationDeletionPolicy != apply.AnnotationDeletionPolicy {
+		t.Fatalf("render.AnnotationDeletionPolicy %q != apply.AnnotationDeletionPolicy %q",
+			AnnotationDeletionPolicy, apply.AnnotationDeletionPolicy)
+	}
+}
+
+// customerWebRecords reads the seed rows from examples/customer-web/rows.sql as MySQL returns
+// them (BOOLEAN as "1"/"0"), so the example has one source of truth.
+func customerWebRecords(t *testing.T, sql string) []map[string]string {
+	t.Helper()
+	cols := regexp.MustCompile(`INSERT INTO \w+ \(([^)]+)\) VALUES`).FindStringSubmatch(sql)
+	if cols == nil {
+		t.Fatal("rows.sql: no INSERT column list")
+	}
+	names := strings.Split(strings.ReplaceAll(cols[1], " ", ""), ",")
+	tuples := regexp.MustCompile(`\(\s*([^()]*?)\s*\)[,;]`).FindAllStringSubmatch(sql[strings.Index(sql, "VALUES"):], -1)
+	records := make([]map[string]string, 0, len(tuples))
+	for _, m := range tuples {
+		values := strings.Split(m[1], ",")
+		if len(values) != len(names) {
+			t.Fatalf("rows.sql: %d values for %d columns in %q", len(values), len(names), m[1])
+		}
+		rec := map[string]string{}
+		for i, v := range values {
+			v = strings.Trim(strings.TrimSpace(v), "'")
+			switch v {
+			case "TRUE":
+				v = "1"
+			case "FALSE":
+				v = "0"
+			}
+			rec[names[i]] = v
+		}
+		records = append(records, rec)
+	}
+	return records
+}
+
+func readYAML(t *testing.T, path string, into any) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := yaml.Unmarshal(b, into); err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+}
+
+// TestCustomerWebGolden renders examples/customer-web and compares it with
+// testdata/customer-web.golden.json. The website playground runs the same inputs through the
+// WebAssembly build and must produce the same JSON (website/scripts/check-wasm.mjs).
+// Run `go test ./internal/render -update` after an intended change.
+func TestCustomerWebGolden(t *testing.T) {
+	dir := filepath.Join("..", "..", "examples", "customer-web")
+	var hub lynqv1.LynqHub
+	var form lynqv1.LynqForm
+	readYAML(t, filepath.Join(dir, "lynqhub.yaml"), &hub)
+	readYAML(t, filepath.Join(dir, "lynqform.yaml"), &form)
+	hub.Namespace = "customers"
+	sql, err := os.ReadFile(filepath.Join(dir, "rows.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := customerWebRecords(t, string(sql))
+
+	got, err := json.MarshalIndent(Hub(&hub, []*lynqv1.LynqForm{&form}, records), "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = append(got, '\n')
+
+	input, _ := json.MarshalIndent(map[string]any{"namespace": hub.Namespace, "records": records}, "", "  ")
+	input = append(input, '\n')
+
+	golden := filepath.Join("testdata", "customer-web.golden.json")
+	inputFile := filepath.Join("testdata", "customer-web.input.json")
+	if *update {
+		if err := os.MkdirAll("testdata", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(golden, got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(inputFile, input, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatalf("%v (run with -update to create it)", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("rendered output differs from %s; run `go test ./internal/render -update` if intended\n%s", golden, got)
+	}
+	if wantInput, err := os.ReadFile(inputFile); err != nil || !bytes.Equal(input, wantInput) {
+		t.Errorf("%s is stale; run `go test ./internal/render -update`", inputFile)
+	}
+}
+
+func TestNodeReportsCycle(t *testing.T) {
+	var form lynqv1.LynqForm
+	if err := yaml.Unmarshal([]byte(`
+metadata: { name: web }
+spec:
+  hubId: h
+  configMaps:
+    - id: a
+      dependIds: [b]
+      nameTemplate: "{{ .uid }}-a"
+      spec: { apiVersion: v1, kind: ConfigMap }
+    - id: b
+      dependIds: [a]
+      nameTemplate: "{{ .uid }}-b"
+      spec: { apiVersion: v1, kind: ConfigMap }
+`), &form); err != nil {
+		t.Fatal(err)
+	}
+	hub := lynqv1.LynqHub{}
+	hub.Name = "h"
+	n := Node(template.NewEngine(), &hub, &form, Row{UID: "acme", Activate: "1"})
+	if !strings.Contains(n.Error, "circular dependency") {
+		t.Fatalf("want a circular dependency error, got %q", n.Error)
+	}
+}
+
+func TestNodeReportsMissingVariablePerResource(t *testing.T) {
+	var form lynqv1.LynqForm
+	if err := yaml.Unmarshal([]byte(`
+metadata: { name: web }
+spec:
+  hubId: h
+  configMaps:
+    - id: cm
+      nameTemplate: "{{ .uid }}-cm"
+      spec:
+        apiVersion: v1
+        kind: ConfigMap
+        data: { plan: "{{ .plan }}" }
+`), &form); err != nil {
+		t.Fatal(err)
+	}
+	hub := lynqv1.LynqHub{}
+	hub.Name = "h"
+	n := Node(template.NewEngine(), &hub, &form, Row{UID: "acme", Activate: "1"})
+	if n.Error != "" || len(n.Objects) != 1 || n.Objects[0].Error == "" {
+		t.Fatalf("want one object with a render error, got %+v", n)
+	}
+}
+
+func TestNodeSkipsDependentsOfAFailedResource(t *testing.T) {
+	var form lynqv1.LynqForm
+	if err := yaml.Unmarshal([]byte(`
+metadata: { name: web }
+spec:
+  hubId: h
+  configMaps:
+    - id: broken
+      nameTemplate: "{{ .uid }}-a"
+      spec: { apiVersion: v1, kind: ConfigMap, data: { x: "{{ .missing }}" } }
+    - id: skipped
+      dependIds: [broken]
+      nameTemplate: "{{ .uid }}-b"
+      spec: { apiVersion: v1, kind: ConfigMap }
+    - id: cascade
+      dependIds: [skipped]
+      nameTemplate: "{{ .uid }}-c"
+      spec: { apiVersion: v1, kind: ConfigMap }
+    - id: proceeds
+      dependIds: [broken]
+      skipOnDependencyFailure: false
+      nameTemplate: "{{ .uid }}-d"
+      spec: { apiVersion: v1, kind: ConfigMap }
+`), &form); err != nil {
+		t.Fatal(err)
+	}
+	hub := lynqv1.LynqHub{}
+	hub.Name = "h"
+	n := Node(template.NewEngine(), &hub, &form, Row{UID: "acme", Activate: "1"})
+	got := map[string]Rendered{}
+	for _, o := range n.Objects {
+		got[o.ID] = o
+	}
+	if got["broken"].Error == "" {
+		t.Errorf("broken: want a render error")
+	}
+	if got["skipped"].SkippedFor != "broken" {
+		t.Errorf("skipped: SkippedFor = %q, want broken", got["skipped"].SkippedFor)
+	}
+	if got["cascade"].SkippedFor != "skipped" {
+		t.Errorf("cascade: SkippedFor = %q, want skipped (a skip cascades)", got["cascade"].SkippedFor)
+	}
+	if got["proceeds"].SkippedFor != "" || got["proceeds"].ProceedsDespite != "broken" {
+		t.Errorf("proceeds: %+v, want ProceedsDespite=broken", got["proceeds"])
+	}
+}
+
+// TestCustomerWebFormsRender renders every LynqForm under examples/customer-web/forms against the
+// same rows and hub: the playground offers them as presets, so each must render cleanly.
+func TestCustomerWebFormsRender(t *testing.T) {
+	dir := filepath.Join("..", "..", "examples", "customer-web")
+	var hub lynqv1.LynqHub
+	readYAML(t, filepath.Join(dir, "lynqhub.yaml"), &hub)
+	hub.Namespace = "customers"
+	sql, err := os.ReadFile(filepath.Join(dir, "rows.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := customerWebRecords(t, string(sql))
+	paths, _ := filepath.Glob(filepath.Join(dir, "forms", "*.yaml"))
+	if len(paths) == 0 {
+		t.Fatal("no forms under examples/customer-web/forms")
+	}
+	for _, p := range paths {
+		t.Run(filepath.Base(p), func(t *testing.T) {
+			var form lynqv1.LynqForm
+			readYAML(t, p, &form)
+			res := Hub(&hub, []*lynqv1.LynqForm{&form}, records)
+			if len(res.Nodes) == 0 {
+				t.Fatal("no nodes rendered")
+			}
+			for _, n := range res.Nodes {
+				if n.Error != "" {
+					t.Fatalf("%s: %s", n.Name, n.Error)
+				}
+				for _, o := range n.Objects {
+					if o.Error != "" || o.SkippedFor != "" {
+						t.Fatalf("%s/%s: error=%q skipped=%q", n.Name, o.ID, o.Error, o.SkippedFor)
+					}
+				}
+			}
+		})
+	}
+}

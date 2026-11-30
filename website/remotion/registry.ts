@@ -1,0 +1,57 @@
+// Every illustration, by id. The site (<Illustration id="…" />) and the Remotion CLI (Root.tsx)
+// both read this list, so a composition registered here is playable in docs and renderable to
+// a still/video. Add new entries in alphabetical order.
+import type { ComponentType } from 'react';
+import { FPS } from './theme';
+import { BlastRadius, blastRadiusMeta } from './compositions/blast-radius';
+import { ConflictPolicy, conflictPolicyMeta } from './compositions/conflict-policy';
+import { CreationPolicy, creationPolicyMeta } from './compositions/creation-policy';
+import { DeletionPolicy, deletionPolicyMeta } from './compositions/deletion-policy';
+import { DependencyCycle, dependencyCycleMeta } from './compositions/dependency-cycle';
+import { DependencyParallel, dependencyParallelMeta } from './compositions/dependency-parallel';
+import { DependencyWaitForReady, dependencyWaitForReadyMeta } from './compositions/dependency-wait-for-ready';
+import { FieldIgnore, fieldIgnoreMeta } from './compositions/field-ignore';
+import { LynqLoop, lynqLoopMeta } from './compositions/lynq-loop';
+import { RolloutMaxskew, rolloutMaxskewMeta } from './compositions/rollout-maxskew';
+import type { ThemeName } from './theme';
+
+export interface IllustrationMeta {
+  id: string;
+  /** Short name, used as the accessible name of the player. */
+  title: string;
+  /** Shown after "Illustration ·" in the scene and under the player. */
+  caption: string;
+  /** Full description of what happens, for screen readers and the reduced-motion fallback. */
+  alt: string;
+  durationInSeconds: number;
+  /** The single most explanatory moment: the reduced-motion frame and the rendered poster. */
+  posterSeconds: number;
+  /** Variants of one concept, shown as tabs; the selected id is passed as the `scenario` prop. */
+  scenarios?: { id: string; label: string }[];
+}
+
+export interface IllustrationProps {
+  themeName?: ThemeName;
+  scenario?: string;
+}
+
+export interface IllustrationEntry {
+  meta: IllustrationMeta;
+  component: ComponentType<IllustrationProps>;
+}
+
+export const illustrations: Record<string, IllustrationEntry> = {
+  [blastRadiusMeta.id]: { meta: blastRadiusMeta, component: BlastRadius },
+  [conflictPolicyMeta.id]: { meta: conflictPolicyMeta, component: ConflictPolicy },
+  [creationPolicyMeta.id]: { meta: creationPolicyMeta, component: CreationPolicy },
+  [deletionPolicyMeta.id]: { meta: deletionPolicyMeta, component: DeletionPolicy },
+  [dependencyCycleMeta.id]: { meta: dependencyCycleMeta, component: DependencyCycle },
+  [dependencyParallelMeta.id]: { meta: dependencyParallelMeta, component: DependencyParallel },
+  [dependencyWaitForReadyMeta.id]: { meta: dependencyWaitForReadyMeta, component: DependencyWaitForReady },
+  [fieldIgnoreMeta.id]: { meta: fieldIgnoreMeta, component: FieldIgnore },
+  [lynqLoopMeta.id]: { meta: lynqLoopMeta, component: LynqLoop },
+  [rolloutMaxskewMeta.id]: { meta: rolloutMaxskewMeta, component: RolloutMaxskew },
+};
+
+export const durationInFrames = (m: IllustrationMeta) => Math.round(m.durationInSeconds * FPS);
+export const posterFrame = (m: IllustrationMeta) => Math.round(m.posterSeconds * FPS);
