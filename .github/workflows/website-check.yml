@@ -18,6 +18,7 @@ on:
       - 'Makefile'
       - 'chart/**'
       - 'README.md'
+      - 'CHANGELOG.md'
       - '.github/workflows/test-e2e.yml'
       - '.github/workflows/website-check.yml'
       - '.claude/skills/lynq-docs-drift/**'
@@ -65,8 +66,11 @@ jobs:
         working-directory: website
         run: npx oxlint
 
-      - name: Build (static export + redirect pages)
+      # Drafts are built here (and only here), so the uploaded preview shows them for review.
+      - name: Build (static export + redirect pages, drafts included)
         working-directory: website
+        env:
+          LYNQ_PREVIEW: '1'
         run: npm run build
 
       - name: Check links

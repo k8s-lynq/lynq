@@ -44,12 +44,26 @@ const blogSchema = pageSchema.extend({
   author: z.string().default('Lynq Team'),
   tags: z.array(z.string()).optional(),
   image: z.string().optional(),
+  // A tutorial follows the tutorial shape in CONTENT.md, which scripts/check-content.mjs enforces.
+  kind: z.enum(['post', 'tutorial']).default('post'),
+  // Drafts build in `next dev` and preview builds (LYNQ_PREVIEW=1), never in production.
+  draft: z.boolean().default(false),
 });
 
 export const blog = defineCollections({
   type: 'doc',
   dir: 'content/blog',
   schema: blogSchema,
+  mdxOptions,
+  postprocess: { includeProcessedMarkdown: true },
+});
+
+// Comparison pages (/compare/*). Which tools are compared, and in what order, lives in
+// lib/compare.ts so the pages can link to each other.
+export const compare = defineCollections({
+  type: 'doc',
+  dir: 'content/compare',
+  schema: pageSchema.extend({ draft: z.boolean().default(false) }),
   mdxOptions,
   postprocess: { includeProcessedMarkdown: true },
 });

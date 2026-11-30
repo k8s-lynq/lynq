@@ -74,7 +74,7 @@ LynqNode Controller -> Reconciles each LynqNode -> SSA applies resources
 - **LynqHub**: Defines external datasource (MySQL), sync interval, and value mappings
 - **LynqForm**: Blueprint for resources to create per node (Deployments, Services, Ingresses, etc.)
 - **LynqNode**: Instance representing a single node row with status tracking
-- **SSA Engine**: Server-Side Apply with fieldManager: `lynq`
+- **SSA Engine**: Server-Side Apply with fieldManager: `lynq-operator`
 
 ---
 
@@ -852,7 +852,7 @@ Deadline` because each scenario waits out a 60s `progressDeadlineSeconds` plus a
 2. `LynqNode` is Ready IFF all resources are Ready. It is Degraded IFF something needs an
    operator: failed or conflicted resources, or template/variables/dependency errors. Not-ready
    alone is `Ready=False` (`NotAllResourcesReady`) with `Degraded=False`.
-3. SSA fieldManager MUST be `lynq`
+3. SSA fieldManager MUST be `lynq-operator` (`apply.FieldManager`)
 4. Dependency cycles MUST be rejected
 5. Naming MUST respect 63-char K8s limit
 6. A reconcile that changes nothing MUST NOT write. Any write is a watch event, and a

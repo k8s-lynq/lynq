@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import type { CSSProperties } from 'react';
+import { getComparisons } from '@/lib/compare';
 import { githubUrl, tagline } from '@/lib/shared';
 
 const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
@@ -16,6 +18,7 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
     links: [
       { label: 'Concepts', href: '/docs/concepts/how-it-works' },
       { label: 'Examples', href: '/examples' },
+      { label: 'Playground', href: '/playground' },
       { label: 'Reference', href: '/docs/reference/api' },
       { label: 'Blog', href: '/blog' },
     ],
@@ -24,6 +27,7 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
     title: 'Project',
     links: [
       { label: 'GitHub', href: githubUrl },
+      { label: 'Changelog', href: '/changelog' },
       { label: 'Roadmap', href: '/roadmap' },
       { label: 'Contribute', href: '/docs/contribute/development' },
       { label: 'RSS', href: '/feed.xml' },
@@ -33,15 +37,23 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
 ];
 
 export function SiteFooter() {
+  const compare = getComparisons();
+  const columns = compare.length
+    ? [
+        ...COLUMNS.slice(0, 2),
+        { title: 'Compare', links: compare.map((c) => ({ label: `vs ${c.tool}`, href: c.url })) },
+        ...COLUMNS.slice(2),
+      ]
+    : COLUMNS;
   return (
     <footer className="mt-auto border-t border-lynq-border">
-      <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 md:grid-cols-[1.5fr_1fr_1fr_1fr]">
+      <div style={{ '--cols': columns.length } as CSSProperties} className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 md:grid-cols-[1.5fr_repeat(var(--cols),1fr)]">
         <div>
           <p className="font-semibold">Lynq</p>
           <p className="mt-1 text-sm text-lynq-muted">{tagline}</p>
           <p className="mt-6 text-xs text-lynq-muted">Open source under the Apache 2.0 License.</p>
         </div>
-        {COLUMNS.map((col) => (
+        {columns.map((col) => (
           <nav key={col.title} aria-label={col.title}>
             <p className="text-sm font-semibold">{col.title}</p>
             <ul className="mt-3 flex flex-col gap-2">

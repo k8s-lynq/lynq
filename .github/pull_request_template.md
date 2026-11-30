@@ -46,7 +46,7 @@ Related to #
 - [ ] Documentation updated (if needed)
 - [ ] API changes documented
 - [ ] Examples added/updated (if needed)
-- [ ] CHANGELOG.md updated (for significant changes)
+- [ ] `CHANGELOG.md`: one bullet under `## [Unreleased]` if an operator would notice this change (it becomes lynq.sh/changelog)
 
 ## Checklist
 

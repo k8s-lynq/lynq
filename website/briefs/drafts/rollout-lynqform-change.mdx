@@ -1,0 +1,161 @@
+---
+title: Roll out a LynqForm change to hundreds of rows one batch at a time
+description: Set spec.rollout.maxSkew on a LynqForm and a template change updates at most that many LynqNodes at once; progressDeadlineSeconds stops the rollout and reports it when an update never becomes Ready. Walked through on a real cluster, including a broken image.
+date: 2026-11-30
+author: Lynq Team
+kind: tutorial
+draft: true
+tags: [rollout, operations]
+---
+{/* verified against: Lynq 1.1.23 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "rollout") */}
+
+Set `spec.rollout.maxSkew` on the LynqForm. When you change the template, Lynq then updates at
+most that many LynqNodes at a time and starts the next one only when an updated node is Ready
+again. Add `progressDeadlineSeconds`, and an update that never becomes Ready stops the rollout and
+marks it `Failed` instead of spreading to every row.
+
+**In this tutorial**
+
+- [What do you need?](#what-do-you-need)
+- [What happens to a template change without a rollout budget?](#what-happens-to-a-template-change-without-a-rollout-budget)
+- [How do I set a rollout budget?](#how-do-i-set-a-rollout-budget)
+- [How do I watch a rollout?](#how-do-i-watch-a-rollout)
+- [What happens when an update never becomes Ready?](#what-happens-when-an-update-never-becomes-ready)
+- [How do I recover a stalled rollout?](#how-do-i-recover-a-stalled-rollout)
+- [What does this not cover?](#what-does-this-not-cover)
+- [FAQ](#faq)
+
+## What do you need?
+
+A cluster running Lynq and the MySQL database from the [Quick Start](/docs/quickstart). This
+tutorial adds a table of ten shops in a namespace of its own, `rollout`:
+
+<RepoFile path="examples/rollout/rows.sql" />
+
+<RepoFile path="examples/rollout/lynqhub.yaml" />
+
+Ten rows is enough to see the batches; the mechanism is the same for hundreds.
+
+## What happens to a template change without a rollout budget?
+
+Every LynqNode that uses a LynqForm is re-rendered when the LynqForm changes, and by default all
+of them are updated in the same pass. For a new image that means every row's Deployment rolls at
+once. If the image is broken, every row is broken.
+
+## How do I set a rollout budget?
+
+Add `spec.rollout` to the LynqForm:
+
+<RepoFile path="examples/rollout/lynqform.yaml" />
+
+- `maxSkew: 2` — at most two LynqNodes are updating at any moment. A node counts as updating from
+  the moment Lynq updates it until it is Ready for the new template. `0`, the default, means no
+  limit.
+- `progressDeadlineSeconds: 120` — an updated node that is not Ready within 120 seconds stops the
+  rollout. The default is 600; the minimum is 60.
+
+The `readinessProbe` delay only slows each pod down so there is something to watch. Apply it and
+wait for all ten shops:
+
+<Captured name="ro-01-get-form" />
+
+## How do I watch a rollout?
+
+Change the image to `nginx:1.28` and apply. Only the image line differs from `lynqform.yaml`:
+
+<Captured name="ro-02-apply-update" />
+
+The LynqForm shows the rollout in its `Rollout` and `Updating` columns:
+
+<Captured name="ro-03-get-form-in-progress" />
+
+Two LynqNodes are updating; the rest still run the previous template and are Ready:
+
+<Captured name="ro-04-get-nodes-in-progress" />
+
+The full record is in `status.rollout`:
+
+<Captured name="ro-05-rollout-status" />
+
+`updatedNodes` counts nodes moved to the new template, `updatingNodes` those not Ready for it yet,
+and `readyUpdatedNodes` those done. When every node is updated and Ready, the phase is `Complete`:
+
+<Captured name="ro-06-get-form-complete" />
+
+The same numbers are metrics: `lynqform_rollout_progress`, `lynqform_rollout_updating_nodes` and
+`lynqform_rollout_phase`.
+
+## What happens when an update never becomes Ready?
+
+Apply a template whose image does not exist:
+
+<Captured name="ro-07-apply-broken" />
+
+The first two shops are updated and never become Ready. They keep their two `maxSkew` slots, so no
+third shop is touched. After `progressDeadlineSeconds`, the rollout is `Failed`:
+
+<Captured name="ro-08-get-form-failed" />
+
+The message names the nodes that stalled it:
+
+<Captured name="ro-09-rollout-message" />
+
+Only those two Deployments have the broken image. The other eight still run `nginx:1.28` and serve:
+
+<Captured name="ro-10-images" />
+
+The LynqForm records why, as an event:
+
+<Captured name="ro-11-events" />
+
+`LynqFormRolloutFailed` fires when the phase has been `Failed` for five minutes; its runbook is in
+[Alert runbooks](/docs/operate/runbooks#lynqformrolloutfailed).
+
+## How do I recover a stalled rollout?
+
+Fix the LynqForm and apply it. Here, that is going back to the working image:
+
+<Captured name="ro-12-apply-fix" />
+
+The fix is a new template, so it is a new rollout under the same budget, and it completes:
+
+<Captured name="ro-13-get-form-recovered" />
+
+Lynq does not roll back by itself: a `Failed` rollout waits for you.
+
+## What does this not cover?
+
+- **Automatic rollback.** A stalled rollout stops and reports; it does not revert the LynqForm.
+  Revert it in Git or with `kubectl apply`.
+- **Choosing which rows go first.** There is no canary selection by row. To try a change on a few
+  rows first, put them behind a LynqHub of their own that reads a [MySQL view](/docs/guides/mysql-views)
+  of those rows, give that hub its own LynqForm, and change that one first.
+- **Row changes.** A change to a row's data (an `UPDATE` to its image column, say) is not a
+  LynqForm rollout and is not timed by `progressDeadlineSeconds`. A row update that breaks its
+  resources shows up on that LynqNode as Degraded: see
+  [Debug a LynqNode stuck in Degraded](/blog/debug-degraded-lynqnode).
+- **Pods inside one Deployment.** `maxSkew` paces LynqNodes. How each Deployment replaces its own
+  pods is still its `strategy`.
+
+## FAQ
+
+### Does a node that loses a pod after the rollout fail it again?
+
+No. A node that completed its update and later drops out of Ready — a drained node, a lost pod — is
+counted as recovering. The rollout stays `Complete` and the node keeps its `maxSkew` slot until it
+is Ready again.
+
+### Does `maxSkew` apply when rows are added?
+
+New rows create new LynqNodes, and creating one counts against the same budget as updating one.
+
+### What happens if the controller restarts mid-rollout?
+
+The rollout state is in the LynqNodes' annotations and the LynqForm's status, not in memory. A
+restarted controller reads them and continues with the same verdict.
+
+### Does each LynqForm have its own budget?
+
+Yes. Two LynqForms on the same hub roll out independently, each under its own `maxSkew`.
+
+Try a template change on your own rows before it reaches a cluster: open the [Playground](/playground).

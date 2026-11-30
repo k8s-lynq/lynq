@@ -53,6 +53,10 @@ whose docs were fully reviewed, so each run covers only what is new.
    in the report.
 
 5. **Release-level updates** (always, for each new stable tag in range):
+   - `CHANGELOG.md`: rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`, add a fresh empty
+     `## [Unreleased]` above it, and fill in any user-visible change from the commits that a PR
+     did not record (format and sections: `website/CONTENT.md` "Changelog"). `/changelog` is
+     generated from it.
    - `website/content/pages/roadmap.mdx`: a `(vX.Y.Z)` entry under the current minor version,
      written from the commits — what users get, not how it was implemented.
    - `README.md`: the feature list and supported datasources still match the code.

@@ -62,6 +62,8 @@ Title = the task as someone would search for it, plus the objection it removes:
 ```
 
 Every H2 is a question. Captions under output say what it shows and what it does not prove.
+Tutorials are blog posts with `kind: tutorial` in their frontmatter; `npm run check` fails one
+whose H2s are not questions or that has no limits section or FAQ.
 
 ### Concept (`/docs/concepts/*`)
 
@@ -84,7 +86,20 @@ what to change for your case → limits → "Open in Playground" (Phase 4).
 Title: "`Tool` alternative for per-row Kubernetes resources: Lynq vs `Tool`". Sections: what each
 is for → a table of the differences that matter → **when `Tool` is the better choice** → using
 them together → migrating. No dates, prices or customer counts. A comment at the top records what
-the page was checked against.
+the page was checked against: `{/* checked against: Helm 3.19, Lynq 1.1.23 */}`.
+
+The page is `content/compare/<slug>.mdx`, and the tool is listed in `lib/compare.ts` first: that
+list orders the index, the footer and the cross-links between comparisons. Compare appears in the
+navigation once the first page is published. `npm run check` fails a page that is not listed, has no
+checked-against comment, or has no "When `Tool` is the better choice" section.
+
+### Changelog (`/changelog`)
+
+Generated from `CHANGELOG.md` at the repository root. A PR that changes what an operator sees adds
+one bullet under `## [Unreleased]`, in one of `Breaking`, `Added`, `Changed`, `Deprecated`, `Fixed`,
+`Performance` (in that order). Write what behaves differently and why it matters, link the PR, and
+leave out website, docs, test and refactor-only changes. Cutting a release renames `Unreleased` to
+`## [x.y.z] - YYYY-MM-DD`. A release worth explaining also gets a blog post.
 
 ## Visuals
 
@@ -140,9 +155,12 @@ the site hides. Pages offer "Copy page" as Markdown.
 ## How content ships
 
 1. **Brief** — title, reader, the question it answers, outline of H2s, which examples it needs.
-   Approved by the owner before writing.
-2. **Draft with real output** — examples added under `examples/`, output captured, page written.
-3. **Preview** — the owner reviews the rendered page (local preview or PR preview).
+   Kept in `briefs/` and approved by the owner before writing.
+2. **Draft with real output** — examples added under `examples/`, output captured, page written
+   with `draft: true` in its frontmatter.
+3. **Preview** — the owner reviews the rendered page. Drafts render in `npm run dev` and in preview
+   builds (`LYNQ_PREVIEW=1 npm run build`; the Website Check workflow uploads one per PR), never in
+   production. Approval removes `draft: true`.
 4. **PR** — the body says how each claim was checked and lists anything not verified.
 5. **Merge** publishes. Nothing is published from a branch.
 

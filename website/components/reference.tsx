@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ServerCodeBlock } from 'fumadocs-ui/components/codeblock.rsc';
-import { alerts, crdFields, events, metrics, templateFunctions, type CrdKind } from '@/lib/reference';
+import { alerts, conditionReasons, crdFields, events, metrics, templateFunctions, type CrdKind } from '@/lib/reference';
+import { InlineMarkdown } from '@/components/inline-markdown';
 import { repoFile } from '@/lib/repo';
 import { siteRender } from '@/lib/rendered';
 import { githubUrl } from '@/lib/shared';
@@ -116,6 +117,43 @@ export function AlertsTable() {
         </tbody>
       </Table>
       <Source path="config/prometheus/alerts.yaml" />
+    </>
+  );
+}
+
+export function ConditionsTable() {
+  return (
+    <>
+      <Table>
+        <thead>
+          <tr>
+            <th>Reason</th>
+            <th>On</th>
+            <th>What it means</th>
+            <th>What to do</th>
+          </tr>
+        </thead>
+        <tbody>
+          {conditionReasons().map((c) => (
+            <tr key={c.reason} id={`reason-${c.reason.toLowerCase()}`}>
+              <td>
+                <Code>{c.reason}</Code>
+                {c.emitted === false ? <span className="block text-xs text-fd-muted-foreground">not emitted</span> : null}
+              </td>
+              <td className="whitespace-nowrap">
+                <Code>{c.condition}</Code>
+              </td>
+              <td>
+                <InlineMarkdown text={c.meaning} />
+              </td>
+              <td>
+                <InlineMarkdown text={c.action} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+      <Source path="internal/status/manager.go">Reasons from</Source>
     </>
   );
 }

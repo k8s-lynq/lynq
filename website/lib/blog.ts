@@ -1,10 +1,12 @@
 import { blog } from './source';
+import { showDrafts } from './shared';
 
 export type Post = (typeof blog.entries)[number] & { slug: string; url: string };
 
-/** Posts newest first; the slug is the file name. */
+/** Posts newest first; the slug is the file name. Drafts only where `showDrafts`. */
 export function getPosts(): Post[] {
   return blog.entries
+    .filter((e) => showDrafts || !e.draft)
     .map((e) => {
       const slug = e.info.path.replace(/\.mdx?$/, '');
       return Object.assign(e, { slug, url: `/blog/${slug}` });

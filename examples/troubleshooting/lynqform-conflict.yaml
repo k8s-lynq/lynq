@@ -1,0 +1,16 @@
+# One ConfigMap per customer. If a ConfigMap with the same name already exists and someone else
+# manages its fields, the default conflictPolicy (Stuck) leaves it alone and reports a conflict.
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: settings
+spec:
+  hubId: customers
+  configMaps:
+    - id: settings
+      nameTemplate: "{{ .uid }}-settings"
+      spec:
+        apiVersion: v1
+        kind: ConfigMap
+        data:
+          plan: "{{ .plan }}"

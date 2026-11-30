@@ -3,7 +3,9 @@
 //    server-side redirects, so each is an HTML page with meta refresh + canonical, plus a JS
 //    redirect that keeps the #fragment.
 // 2. Fails if a redirect would overwrite a real page, or points at a page that does not exist.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// 3. Deletes the placeholder /compare/_none output (lib/compare.ts NO_COMPARISON), and the
+//    /compare index, which renders a 404, while no comparison is published.
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,6 +16,13 @@ delete redirects.$comment;
 
 const pageExists = (path) =>
   path === '/' || existsSync(join(out, `${path}.html`)) || existsSync(join(out, path, 'index.html'));
+
+for (const p of ['compare/_none.html', 'compare/_none.txt', 'compare/_none', 'og/compare/_none']) {
+  rmSync(join(out, p), { recursive: true, force: true });
+}
+if (!readdirSync(join(out, 'compare')).some((f) => f.endsWith('.html'))) {
+  for (const p of ['compare.html', 'compare.txt', 'compare', 'og/compare']) rmSync(join(out, p), { recursive: true, force: true });
+}
 
 const errors = [];
 for (const [from, to] of Object.entries(redirects)) {

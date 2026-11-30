@@ -8,6 +8,7 @@ import { parse } from 'yaml';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoFile } from '@/lib/repo';
+import { CONDITION_ACTIONS, type ConditionAction } from '@/lib/condition-actions';
 
 const fail = (what: string): never => {
   throw new Error(`lib/reference.ts: ${what}. Update the parser to match the source.`);
@@ -208,4 +209,37 @@ export function events(): LynqEvent[] {
   }
   if (byReason.size === 0) fail('no events found');
   return [...byReason.values()].sort((a, b) => (a.type === b.type ? a.reason.localeCompare(b.reason) : a.type === 'Warning' ? 1 : -1));
+}
+
+// ---- condition reasons --------------------------------------------------------------------------
+
+export interface ConditionReason extends ConditionAction {
+  reason: string;
+}
+
+/**
+ * LynqNode condition reasons with what to do about each. The Degraded reasons are
+ * `knownDegradedReasons` in internal/status/manager.go and the Ready=False reasons the
+ * "Ready reasons" constants in the LynqNode controller; the explanations are in
+ * lib/condition-actions.ts. A reason without an explanation, or an explanation for a reason the
+ * code no longer contains, fails the build.
+ */
+export function conditionReasons(): ConditionReason[] {
+  const manager = repoFile('internal/status/manager.go');
+  const list = /knownDegradedReasons = \[\]string\{([\s\S]*?)\}/.exec(manager) ?? fail('knownDegradedReasons not found in internal/status/manager.go');
+  const node = repoFile('internal/controller/lynqnode_controller.go');
+  const readyBlock = /\/\/ Ready reasons\n([\s\S]*?)\n\n/.exec(node) ?? fail('"// Ready reasons" constants not found in lynqnode_controller.go');
+  const fromCode = [
+    ...[...list[1].matchAll(/"(\w+)"/g)].map((m) => m[1]),
+    ...[...readyBlock[1].matchAll(/=\s*"(\w+)"/g)].map((m) => m[1]),
+  ];
+  for (const r of fromCode) if (!CONDITION_ACTIONS[r]) fail(`condition reason "${r}" has no entry in lib/condition-actions.ts`);
+  const code = goSources().map(repoFile).join('\n');
+  for (const r of Object.keys(CONDITION_ACTIONS)) {
+    if (!code.includes(`"${r}"`)) fail(`lib/condition-actions.ts explains "${r}", which no longer appears in internal/`);
+  }
+  const rank = (c: ConditionReason) => (c.condition === 'Degraded=True' ? 0 : 2) + (c.emitted === false ? 1 : 0);
+  return Object.entries(CONDITION_ACTIONS)
+    .map(([reason, a]) => ({ reason, ...a }))
+    .sort((a, b) => rank(a) - rank(b));
 }

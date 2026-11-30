@@ -1,0 +1,21 @@
+# Reads the shops table every 30 seconds.
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: shops
+spec:
+  source:
+    type: mysql
+    syncInterval: 30s
+    mysql:
+      host: mysql.lynq-demo.svc
+      port: 3306
+      database: lynq_demo
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+      table: shops
+  valueMappings:
+    uid: id
+    activate: active

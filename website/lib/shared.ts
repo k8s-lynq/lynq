@@ -27,3 +27,10 @@ export function getPageImageUrl(page: { slugs: string[]; locale?: string }) {
 
   return { segments, url: getImageUrl(segments, page.locale) };
 }
+
+/**
+ * Drafts (frontmatter `draft: true`) are built by `next dev` and by preview builds
+ * (`LYNQ_PREVIEW=1 npm run build`, which the Website Check workflow uploads for review), and left
+ * out of production. CONTENT.md "How content ships": a page is reviewed as a draft, then merged.
+ */
+export const showDrafts = process.env.NODE_ENV !== 'production' || process.env.LYNQ_PREVIEW === '1';

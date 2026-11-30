@@ -117,7 +117,7 @@ captured output and (Phase 4) an "Open in Playground" link.
 ### Project
 | URL | Source |
 |---|---|
-| `/changelog` | NEW, generated from `CHANGELOG.md` (Phase 5) |
+| `/changelog` | NEW, generated from `CHANGELOG.md` at the repository root (CONTENT.md "Changelog") |
 | `/roadmap` | ← `roadmap` (URL unchanged) |
 | `/ai` | NEW (Phase 6): llms.txt, agent skill, copyable prompts |
 | `/docs/contribute/development` | ← `development` + `local-development-minikube` (merged) |
