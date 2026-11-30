@@ -4,9 +4,7 @@ import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
 import type { MDXComponents } from 'mdx/types';
 import { Illustration } from '@/components/illustration';
 import { Mermaid } from '@/components/mermaid';
-import { AlertsTable, Captured, CrdFields, EventsTable, MetricsTable, RepoFile, TemplateFunctions } from '@/components/reference';
-import { FormBuilder } from '@/components/tools/form-builder';
-import { DependencyVisualizer } from '@/components/tools/dependency-visualizer';
+import { AlertsTable, Captured, CliExample, CrdFields, EventsTable, MetricsTable, RepoFile, TemplateFunctions } from '@/components/reference';
 
 export function getMDXComponents(components?: MDXComponents) {
   return {
@@ -23,9 +21,8 @@ export function getMDXComponents(components?: MDXComponents) {
     EventsTable,
     TemplateFunctions,
     Captured,
+    CliExample,
     RepoFile,
-    FormBuilder,
-    DependencyVisualizer,
     ...components,
   } satisfies MDXComponents;
 }

@@ -27,3 +27,8 @@ next-env.d.ts
 
 # generated from tokens/lynq.json by scripts/gen-tokens.mjs
 app/tokens.generated.css
+
+# Built by `make playground-wasm` (cmd/playground-wasm); never committed.
+public/engine/
+# Rendered by scripts/render-examples.mjs before every build.
+generated/render/

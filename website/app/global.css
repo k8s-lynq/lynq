@@ -61,11 +61,59 @@ html > body[data-scroll-locked] {
   --removed-body-scroll-bar-size: 0px !important;
 }
 
-/* Landing hero (components/landing/hero-sql.tsx). */
+/* Landing hero (components/landing/hero-terminal.tsx). */
 @keyframes hero-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes hero-pop { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
 .hero-fade { animation: hero-fade 0.4s var(--lynq-ease) both; }
 .hero-pop { animation: hero-pop 0.35s var(--lynq-ease) both; }
+
+/* Hero entrance: the headline rises word by word, the terminal window tilts up into place. */
+@keyframes hero-word { from { opacity: 0; transform: translateY(0.45em); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes hero-window {
+  from { opacity: 0; transform: perspective(1400px) translateY(48px) rotateX(14deg) scale(0.97); }
+  to { opacity: 1; transform: perspective(1400px) none; }
+}
+@keyframes hero-glow { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.9; } }
+.hero-word { display: inline-block; animation: hero-word 0.7s var(--lynq-ease) both; }
+.hero-rise { animation: hero-fade 0.6s var(--lynq-ease) both; }
+.hero-window { animation: hero-window 1s var(--lynq-ease) both; transform-origin: 50% 0; }
+.hero-glow { animation: hero-glow 6s ease-in-out infinite; }
+@keyframes node-leave { to { opacity: 0; transform: translateX(14px) scale(0.97); } }
+.node-leave { animation: node-leave 0.6s var(--lynq-ease) forwards; }
+
+/* The REPL's screen (components/repl/lynq-repl.tsx) is dark in both themes, like a terminal with a
+   dark profile: the Lynq tokens are re-pointed inside it, so every utility follows. Its window
+   title bar stays on the site theme. */
+.lynq-term {
+  --lynq-background: #07090b;
+  --lynq-surface: #0b0e11;
+  --lynq-surface-muted: #151a1f;
+  --lynq-foreground: #e6e9ec;
+  --lynq-foreground-muted: #8b949e;
+  --lynq-border: #20262d;
+  --lynq-primary: #4fd1cb;
+  --lynq-primary-foreground: #062120;
+  --lynq-accent: #0f2b2a;
+  --lynq-accent-foreground: #8fe3de;
+  /* Tailwind's colors were resolved at :root; re-resolve them against the values above. */
+  --color-lynq-bg: var(--lynq-background);
+  --color-lynq-surface: var(--lynq-surface);
+  --color-lynq-surface-muted: var(--lynq-surface-muted);
+  --color-lynq-fg: var(--lynq-foreground);
+  --color-lynq-muted: var(--lynq-foreground-muted);
+  --color-lynq-border: var(--lynq-border);
+  --color-lynq-primary: var(--lynq-primary);
+  --color-lynq-accent: var(--lynq-accent);
+  --color-fd-background: var(--lynq-background);
+  --color-fd-foreground: var(--lynq-foreground);
+  --color-fd-muted-foreground: var(--lynq-foreground-muted);
+  --color-fd-border: var(--lynq-border);
+  --color-fd-primary: var(--lynq-primary);
+  color-scheme: dark;
+  background: var(--lynq-surface);
+  color: var(--lynq-foreground);
+}
+.lynq-term ::selection { background: color-mix(in srgb, var(--lynq-primary) 35%, transparent); }
 
 /* pele diagrams (components/mermaid.tsx): the Lynq theme. pele ships no themes, only CSS
    variables (pele.run/theming); these map them onto Lynq tokens so diagrams look like the rest of
@@ -238,7 +286,64 @@ html > body[data-scroll-locked] {
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
 }
+
+/* Korean breaks between words, not inside them (the Playground is translated; lib/i18n). */
+:lang(ko) {
+  word-break: keep-all;
+}
+
+/* Playground topology (components/repl/topology.tsx). Cards are placed with `transform`, so their
+   enter/leave effects use the separate `scale`/`translate` properties, which compose with it. */
+.topo-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transition: transform 0.55s var(--lynq-ease), border-color 0.3s, background-color 0.3s, box-shadow 0.2s;
+}
+.topo-card:hover { box-shadow: 0 4px 16px -6px rgb(0 0 0 / 0.35); }
+.topo-edge {
+  fill: none;
+  stroke-width: 1.5px;
+  transition: d 0.55s var(--lynq-ease), stroke 0.3s, opacity 0.3s;
+}
+.topo-row { stroke: color-mix(in srgb, var(--lynq-kind-row) 60%, transparent); }
+.topo-base { stroke: color-mix(in srgb, var(--lynq-foreground) 28%, transparent); }
+.topo-ok { stroke: color-mix(in srgb, var(--lynq-kind-node) 60%, transparent); }
+.topo-fail { stroke: var(--lynq-status-failed); }
+.topo-skip { stroke: var(--lynq-status-skipped); stroke-dasharray: 4 4; }
+.topo-gone { opacity: 0.2; }
+.topo-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: topo-draw 0.7s var(--lynq-ease) 0.1s forwards; }
+.topo-flow { stroke: var(--lynq-primary); stroke-dasharray: 5 7; animation: topo-flow 0.8s linear infinite; }
+@keyframes topo-draw { to { stroke-dashoffset: 0; } }
+@keyframes topo-flow { to { stroke-dashoffset: -12; } }
+@keyframes topo-enter { from { opacity: 0; scale: 0.9; } to { opacity: 1; scale: 1; } }
+@keyframes topo-leave { to { opacity: 0; scale: 0.96; translate: 14px 0; } }
+.topo-enter { animation: topo-enter 0.45s var(--lynq-ease) both; }
+.topo-card.node-leave { animation: topo-leave 0.6s var(--lynq-ease) forwards; }
+
+/* Playground tour (components/repl/tour.tsx). */
+.tour-spot {
+  position: fixed;
+  border-radius: 12px;
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.55), 0 0 0 2px var(--lynq-primary);
+  transition: top 0.35s var(--lynq-ease), left 0.35s var(--lynq-ease), width 0.35s var(--lynq-ease), height 0.35s var(--lynq-ease);
+  pointer-events: none;
+}
+/* A card that just failed: a short red pulse and shake, then a steady glow. */
+@keyframes topo-alarm {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--lynq-status-failed) 0%, transparent); translate: 0 0; }
+  15% { translate: -3px 0; }
+  30% { translate: 3px 0; box-shadow: 0 0 0 6px color-mix(in srgb, var(--lynq-status-failed) 35%, transparent); }
+  45% { translate: -2px 0; }
+  60% { translate: 2px 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--lynq-status-failed) 25%, transparent); }
+}
+.topo-alarm {
+  animation: topo-alarm 0.9s ease-in-out 2;
+  box-shadow: 0 0 14px -2px color-mix(in srgb, var(--lynq-status-failed) 55%, transparent);
+}
+.topo-idle { stroke: color-mix(in srgb, var(--lynq-foreground) 18%, transparent); stroke-dasharray: 3 5; }

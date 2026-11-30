@@ -5,6 +5,7 @@
     "lynqhub",
     "lynqform",
     "lynqnode",
-    "configuration"
+    "configuration",
+    "cli"
   ]
 }

@@ -4,8 +4,8 @@ import type { Metadata } from 'next';
 import { Illustration } from '@/components/illustration';
 import { JsonLd } from '@/components/json-ld';
 import { CopyCommand } from '@/components/landing/copy-command';
-import { HeroSql } from '@/components/landing/hero-sql';
-import { repoFile } from '@/lib/repo';
+import { LynqRepl } from '@/components/repl/lynq-repl';
+import { replProps } from '@/lib/rendered';
 import { examplesSource } from '@/lib/source';
 import { appName, definition, githubUrl, siteUrl } from '@/lib/shared';
 
@@ -14,6 +14,18 @@ const HEADLINE = 'Your database already knows what should run.';
 const SUBHEADLINE =
   'Lynq turns each row into a complete set of Kubernetes resources, keeps it in sync as the row changes, and cleans it up when the row goes away — without writing a controller.';
 
+/**
+ * What the landing terminal types by itself. Every row state it reaches is prerendered by
+ * scripts/render-examples.mjs (the seed rows, and 'delta' with column defaults), so autoplay
+ * never downloads the engine.
+ */
+const HERO_SCRIPT = [
+  "UPDATE customers SET active = TRUE WHERE id = 'beta';",
+  'kubectl get lynqnodes',
+  "INSERT INTO customers (id) VALUES ('delta');",
+  "UPDATE customers SET active = FALSE WHERE id = 'acme';",
+  'kubectl get deployments,services',
+];
 const INSTALL = 'helm repo add lynq https://k8s-lynq.github.io/lynq\nhelm install lynq lynq/lynq -n lynq-system --create-namespace --set namespace.create=false';
 
 export const metadata: Metadata = {
@@ -54,8 +66,6 @@ const CONTRASTS = [
 
 export default async function HomePage() {
   const examples = examplesSource.getPages().filter((p) => p.slugs.length > 0).slice(0, 6);
-  const sql = repoFile('examples/customer-web/rows.sql');
-  const hub = repoFile('examples/customer-web/lynqhub.yaml');
 
   return (
     <div id="nd-page" className="flex flex-col">
@@ -72,35 +82,68 @@ export default async function HomePage() {
         }}
       />
 
-      {/* 1. Hero */}
-      <section className="mx-auto grid w-full max-w-6xl gap-12 px-4 pt-16 pb-12 md:pt-24 lg:grid-cols-[1fr_1.1fr] lg:items-center">
-        <div className="min-w-0">
-          <p className="font-mono text-xs uppercase tracking-widest text-lynq-primary">Infrastructure as Data</p>
-          <h1 className="mt-4 text-4xl font-semibold tracking-tight md:text-5xl">{HEADLINE}</h1>
-          <p className="mt-6 text-lg text-lynq-muted">{SUBHEADLINE}</p>
-          <div className="mt-8 flex flex-wrap gap-3">
+      {/* 1. Hero. One centred column the eye reads top to bottom — what Lynq is, what to click — then
+          the session at full width, then the next step for a real cluster, aligned to the same width. */}
+      <section className="relative mx-auto w-full max-w-6xl px-4 pt-10 pb-16 md:pt-12">
+        <div
+          aria-hidden
+          className="hero-glow pointer-events-none absolute inset-x-0 top-72 -z-10 mx-auto h-[420px] max-w-4xl rounded-full bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--lynq-primary)_26%,transparent),transparent)] blur-3xl"
+        />
+
+        <div className="mx-auto flex max-w-3xl flex-col items-center text-center">
+          <p className="hero-rise inline-flex items-center gap-2 rounded-full border border-lynq-border bg-lynq-surface px-3 py-1 font-mono text-[11px] uppercase tracking-widest text-lynq-primary">
+            <span aria-hidden className="size-1.5 rounded-full bg-lynq-primary" />
+            Infrastructure as Data
+          </p>
+          <h1 aria-label={HEADLINE} className="relative z-10 mt-4 text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
+            {HEADLINE.split(' ').map((word, i) => (
+              <span key={i} aria-hidden className="hero-word" style={{ animationDelay: `${0.08 + i * 0.07}s` }}>
+                {word}
+                {'\u00a0'}
+              </span>
+            ))}
+          </h1>
+          <p className="hero-rise mt-4 max-w-2xl text-base text-pretty text-lynq-muted sm:text-lg" style={{ animationDelay: '0.45s' }}>
+            {SUBHEADLINE}
+          </p>
+          <div className="hero-rise mt-6 flex flex-wrap justify-center gap-3" style={{ animationDelay: '0.6s' }}>
             <Link
               href="/docs/quickstart"
               className="rounded-full bg-lynq-primary px-5 py-2.5 text-sm font-medium text-[var(--lynq-primary-foreground)] hover:opacity-90"
             >
               Get started →
             </Link>
-            <Link href="/docs/try" className="rounded-full border border-lynq-border px-5 py-2.5 text-sm font-medium hover:border-lynq-primary">
+            <Link href="/playground" className="rounded-full border border-lynq-border bg-lynq-surface px-5 py-2.5 text-sm font-medium hover:border-lynq-primary">
               Try it in your browser
             </Link>
-            <Link href="/docs/why" className="rounded-full px-5 py-2.5 text-sm font-medium text-lynq-muted hover:text-lynq-fg">
+            <Link href="/docs/why" className="rounded-full px-4 py-2.5 text-sm font-medium text-lynq-muted hover:text-lynq-fg">
               Why Lynq?
             </Link>
           </div>
-          <CopyCommand command={INSTALL} label="Copy the Helm install command" className="mt-8" />
         </div>
-        <div className="min-w-0">
-          <HeroSql
-            formName="web"
-            rows={[...sql.matchAll(/\('(\w+)',\s*(TRUE|FALSE)/g)].map((m) => ({ id: m[1], active: m[2] === 'TRUE' }))}
-            syncInterval={/syncInterval:\s*(\S+)/.exec(hub)?.[1] ?? '30s'}
-            tryHref="/docs/quickstart"
-          />
+
+        <div className="hero-window mt-10" style={{ animationDelay: '0.3s' }}>
+          <LynqRepl variant="hero" script={HERO_SCRIPT} tryHref="/playground" {...replProps()} />
+        </div>
+
+        {/* After watching it: the same thing on a real cluster, aligned to the terminal above. */}
+        <div className="hero-rise mt-6 rounded-xl border border-lynq-border bg-lynq-surface p-4 md:p-5" style={{ animationDelay: '0.8s' }}>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+            <p className="text-sm text-lynq-muted">
+              <span className="mr-2 font-mono text-[11px] uppercase tracking-widest text-lynq-primary">Run it on your cluster</span>
+              Needs Kubernetes 1.28+ and{' '}
+              <Link href="/docs/install" className="text-lynq-fg underline-offset-2 hover:underline">
+                cert-manager
+              </Link>
+              .
+            </p>
+            <Link href="/docs/quickstart" className="text-sm font-medium text-lynq-primary underline-offset-2 hover:underline">
+              Then follow the Quick Start →
+            </Link>
+          </div>
+          <div className="lynq-term mt-3 min-w-0 rounded-lg [&>div]:border-lynq-border [&>div]:bg-transparent [&_code]:text-[12.5px]">
+            <CopyCommand command={INSTALL} label="Copy the Helm install command" />
+          </div>
         </div>
       </section>
 

@@ -1,0 +1,378 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { stringify } from 'yaml';
+import type { RenderedNode, RenderedObject } from '@/lib/lynq-engine';
+import { fmt } from '@/lib/i18n/config';
+import { isActive, type Row, type Schema } from '@/lib/sim/customers';
+
+export interface TopologyMessages {
+  alertTitle: string;
+  details: string;
+  rows: string;
+  inactive: string;
+  toggleOn: string;
+  toggleOff: string;
+  select: string;
+  close: string;
+  skipped: string;
+  notApplied: string;
+  ready: string;
+  degraded: string;
+  deleting: string;
+  nothing: string;
+  pending: string;
+}
+
+type Selection = { node: string; object?: string } | null;
+
+/*
+ * One row, one LynqNode: the datasource on the left feeds the LynqHub, the LynqForm fans out to
+ * every row, and each row's tag (its id, plan and active value) sits right in front of the node it
+ * became — or of a ghost, when it is inactive and Lynq creates nothing. The grammar follows the
+ * dashboard (dashboard/ui/src/canvas/TopologyCanvas.tsx). Cards move with CSS transforms and edges
+ * with CSS `d`, so a sync reshapes the graph instead of redrawing it. Rows come from the simulated
+ * table; nodes and objects from Lynq's engine.
+ */
+
+const COL = {
+  db: { x: 0, w: 120 },
+  hub: { x: 156, w: 144 },
+  form: { x: 336, w: 132 },
+  tag: { x: 520, w: 172 },
+  node: { x: 712, w: 160 },
+  res: { x: 904, w: 172 },
+};
+const WIDTH = COL.res.x + COL.res.w;
+const CARD_H = 30;
+const NODE_H = 44;
+const PITCH = 38; // vertical step per resource
+const GAP = 16; // between slots
+const PAD = 12;
+
+interface Placed {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const curve = (x1: number, y1: number, x2: number, y2: number) => {
+  const mx = (x1 + x2) / 2;
+  return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+};
+
+const objOk = (o: RenderedObject) => !o.error && !o.skippedFor;
+/** The part of an engine error a person reads first: the template's own complaint. */
+const reason = (e: string) => /(map has no entry for key "[^"]+"|function "[^"]+" not defined|circular dependency[^\n]*|unexpected [^\n:]+)/.exec(e)?.[1] ?? e.split(': ').pop() ?? e;
+const nodeOk = (n: RenderedNode) => !n.error && n.objects.every(objOk);
+
+/** A row and what it became: its node, a node on its way out, or nothing. */
+interface Slot {
+  uid: string;
+  row?: Row;
+  node?: RenderedNode;
+}
+
+export function Topology({
+  schema,
+  rows,
+  nodes,
+  leaving,
+  fresh,
+  syncing,
+  hubName,
+  formName,
+  messages: t,
+  onToggleRow,
+}: {
+  schema: Schema;
+  rows: Row[];
+  nodes: RenderedNode[];
+  leaving: Set<string>;
+  fresh: Set<string>;
+  syncing: boolean;
+  hubName: string;
+  formName: string;
+  messages: TopologyMessages;
+  onToggleRow?: (id: string, active: boolean) => void;
+}) {
+  const pk = schema.columns.find((c) => c.primary)?.name ?? 'id';
+  const extra =
+    schema.columns.find((c) => c.name === 'plan')?.name ?? schema.columns.find((c) => !c.primary && c.name !== schema.activeColumn)?.name;
+  const [selected, setSelected] = useState<Selection>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+
+  // Fit the graph to the pane's width; never upscale, and below 62% scroll sideways instead of
+  // shrinking text past reading size (phones).
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setScale(Math.max(0.62, Math.min(1, (e.contentRect.width - PAD * 2) / WIDTH))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Slots in table order; a node whose row is gone (deleted) keeps a slot while it leaves.
+  const slots: Slot[] = useMemo(() => {
+    const byUid = new Map(nodes.map((n) => [n.uid, n]));
+    const out: Slot[] = rows.map((r) => ({ uid: r[pk], row: r, node: byUid.get(r[pk]) }));
+    for (const n of nodes) if (!rows.some((r) => r[pk] === n.uid)) out.push({ uid: n.uid, node: n });
+    return out;
+  }, [rows, nodes, pk]);
+
+  const layout = useMemo(() => {
+    const placed = new Map<string, Placed>();
+    let y = PAD;
+    const centers: number[] = [];
+    for (const s of slots) {
+      const k = Math.max(1, s.node?.objects.length ?? 1);
+      const blockH = Math.max(NODE_H, k * PITCH - (PITCH - CARD_H));
+      const cy = y + blockH / 2;
+      centers.push(cy);
+      placed.set(`tag:${s.uid}`, { x: COL.tag.x, y: cy - CARD_H / 2, w: COL.tag.w, h: CARD_H });
+      placed.set(`node:${s.uid}`, { x: COL.node.x, y: cy - NODE_H / 2, w: COL.node.w, h: NODE_H });
+      s.node?.objects.forEach((o, j) => placed.set(`res:${s.uid}/${o.id}`, { x: COL.res.x, y: y + j * PITCH, w: COL.res.w, h: CARD_H }));
+      y += blockH + GAP;
+    }
+    const bottom = Math.max(y - GAP, PAD + NODE_H);
+    const mid = centers.length ? (Math.min(...centers) + Math.max(...centers)) / 2 : PAD + NODE_H / 2;
+    placed.set('db', { x: COL.db.x, y: mid - 32, w: COL.db.w, h: 64 });
+    placed.set('hub', { x: COL.hub.x, y: mid - NODE_H / 2, w: COL.hub.w, h: NODE_H });
+    placed.set('form', { x: COL.form.x, y: mid - NODE_H / 2, w: COL.form.w, h: NODE_H });
+    return { placed, height: bottom + PAD };
+  }, [slots]);
+
+  const P = (k: string) => layout.placed.get(k)!;
+  const right = (p: Placed) => [p.x + p.w, p.y + p.h / 2] as const;
+  const left = (p: Placed) => [p.x, p.y + p.h / 2] as const;
+
+  type Edge = { key: string; d: string; tone: 'row' | 'base' | 'ok' | 'fail' | 'skip' | 'gone' | 'idle'; draw: boolean; flow: boolean };
+  const edges: Edge[] = [
+    { key: 'db-hub', d: curve(...right(P('db')), ...left(P('hub'))), tone: 'row', draw: false, flow: syncing },
+    { key: 'hub-form', d: curve(...right(P('hub')), ...left(P('form'))), tone: 'base', draw: false, flow: syncing },
+  ];
+  for (const s of slots) {
+    const tag = P(`tag:${s.uid}`);
+    const np = P(`node:${s.uid}`);
+    const n = s.node;
+    const gone = !!n && leaving.has(n.name);
+    const isNew = !!n && fresh.has(n.name);
+    const on = s.row ? isActive(s.row[schema.activeColumn]) : false;
+    edges.push({
+      key: `f-${s.uid}`,
+      d: curve(...right(P('form')), ...left(tag)),
+      tone: !n ? 'idle' : gone ? 'gone' : nodeOk(n) ? 'base' : 'fail',
+      draw: isNew,
+      flow: syncing && on && !gone,
+    });
+    edges.push({ key: `t-${s.uid}`, d: curve(...right(tag), ...left(np)), tone: !n ? 'idle' : gone ? 'gone' : nodeOk(n) ? 'ok' : 'fail', draw: isNew, flow: false });
+    for (const o of n?.objects ?? []) {
+      edges.push({
+        key: `n-${s.uid}-${o.id}`,
+        d: curve(...right(np), ...left(P(`res:${s.uid}/${o.id}`))),
+        tone: gone ? 'gone' : o.error ? 'fail' : o.skippedFor ? 'skip' : 'ok',
+        draw: isNew,
+        flow: false,
+      });
+    }
+  }
+
+  const failing = nodes.filter((n) => !leaving.has(n.name) && !nodeOk(n));
+  const firstBad = failing[0];
+  const firstBadObj = firstBad?.objects.find((o) => o.error) ?? firstBad?.objects.find((o) => o.skippedFor);
+  const sel = selected && nodes.find((n) => n.name === selected.node);
+  const selObj = sel && selected?.object ? sel.objects.find((o) => o.id === selected.object) : undefined;
+  const at = (p: Placed): CSSProperties => ({ transform: `translate(${p.x}px, ${p.y}px)`, width: p.w, height: p.h });
+
+  return (
+    <div ref={boxRef} className="relative h-full min-h-[320px] overflow-auto bg-[radial-gradient(var(--lynq-border)_1px,transparent_1px)] [background-size:22px_22px]">
+      <div className="relative" style={{ width: WIDTH * scale + PAD * 2, height: layout.height * scale }}>
+        <div className="absolute top-0 left-0" style={{ width: WIDTH, height: layout.height, transform: `translateX(${PAD}px) scale(${scale})`, transformOrigin: '0 0' }}>
+          <svg aria-hidden className="absolute inset-0 overflow-visible" width={WIDTH} height={layout.height}>
+            {edges.map((e) => (
+              <path
+                key={e.key}
+                d={e.d}
+                pathLength={e.draw ? 1 : undefined}
+                style={{ d: `path('${e.d}')` } as CSSProperties}
+                className={`topo-edge topo-${e.tone} ${e.draw ? 'topo-draw' : ''} ${e.flow ? 'topo-flow' : ''}`}
+              />
+            ))}
+          </svg>
+
+          {/* the datasource */}
+          <div style={at(P('db'))} className="topo-card flex flex-col items-center justify-center gap-0.5 text-center">
+            <svg aria-hidden viewBox="0 0 40 30" className="h-8 w-10 text-kind-row">
+              <ellipse cx="20" cy="6" rx="16" ry="5" fill="currentColor" opacity="0.25" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M4 6v18c0 2.8 7.2 5 16 5s16-2.2 16-5V6" fill="currentColor" fillOpacity="0.12" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M4 15c0 2.8 7.2 5 16 5s16-2.2 16-5" fill="none" stroke="currentColor" strokeWidth="1.2" opacity="0.6" />
+            </svg>
+            <span className="font-mono text-xs font-semibold">{schema.table}</span>
+            <span className="font-mono text-[10px] text-lynq-muted">
+              {rows.length} {t.rows}
+            </span>
+          </div>
+
+          {/* hub and form */}
+          <div style={at(P('hub'))} className="topo-card flex flex-col justify-center rounded-lg border border-kind-hub/60 bg-[color-mix(in_srgb,var(--lynq-kind-hub)_10%,var(--lynq-surface))] px-3">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-kind-hub">LynqHub</span>
+            <span className="truncate font-mono text-sm font-semibold">{hubName}</span>
+          </div>
+          <div style={at(P('form'))} className="topo-card flex flex-col justify-center rounded-lg border border-kind-form/60 bg-[color-mix(in_srgb,var(--lynq-kind-form)_10%,var(--lynq-surface))] px-3">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-kind-form">LynqForm</span>
+            <span className="truncate font-mono text-sm font-semibold">{formName}</span>
+          </div>
+
+          {slots.map((s) => {
+            const n = s.node;
+            const on = s.row ? isActive(s.row[schema.activeColumn]) : false;
+            const gone = !!n && leaving.has(n.name);
+            const ok = !!n && nodeOk(n);
+            const anim = gone ? 'node-leave' : n && fresh.has(n.name) ? 'topo-enter' : '';
+            return (
+              <div key={`slot:${s.uid}`} className="contents">
+                {/* the row: id · extra · active, as table cells */}
+                <button
+                  type="button"
+                  style={at(P(`tag:${s.uid}`))}
+                  disabled={!s.row}
+                  onClick={() => s.row && onToggleRow?.(s.uid, !on)}
+                  title={on ? t.toggleOff : t.toggleOn}
+                  className={`topo-card grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 overflow-hidden rounded-md border pr-1 pl-2 font-mono text-xs ${
+                    on ? 'border-kind-row/60 bg-[color-mix(in_srgb,var(--lynq-kind-row)_9%,var(--lynq-surface))]' : 'border-dashed border-lynq-border bg-lynq-surface text-lynq-muted'
+                  } ${!s.row ? 'opacity-50' : 'hover:border-kind-row'}`}
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span aria-hidden className="text-[10px] text-kind-row">⛁</span>
+                    <span className="truncate font-semibold">{s.uid}</span>
+                  </span>
+                  <span className="truncate text-[10.5px] text-lynq-muted">{extra && s.row ? s.row[extra] : ''}</span>
+                  <span
+                    className={`min-w-6 rounded px-1.5 text-center text-[11px] font-semibold tabular-nums ${
+                      on ? 'bg-kind-row text-[#1a1203]' : 'border border-lynq-border text-lynq-muted'
+                    }`}
+                  >
+                    {s.row ? s.row[schema.activeColumn] : '–'}
+                  </span>
+                </button>
+
+                {/* what the row became */}
+                {n ? (
+                  <button
+                    type="button"
+                    style={at(P(`node:${s.uid}`))}
+                    onClick={() => setSelected({ node: n.name })}
+                    className={`topo-card ${anim} ${!gone && !ok ? 'topo-alarm' : ''} flex flex-col justify-center rounded-lg border px-3 text-left ${
+                      gone
+                        ? 'border-dashed border-lynq-border bg-lynq-surface'
+                        : ok
+                          ? 'border-kind-node/70 bg-[color-mix(in_srgb,var(--lynq-kind-node)_12%,var(--lynq-surface))]'
+                          : 'border-status-failed bg-[color-mix(in_srgb,var(--lynq-status-failed)_10%,var(--lynq-surface))]'
+                    } ${selected?.node === n.name && !selected.object ? 'ring-2 ring-lynq-primary' : ''}`}
+                  >
+                    <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest text-lynq-muted">
+                      <span aria-hidden className={`size-1.5 rounded-full ${gone ? 'bg-lynq-muted' : ok ? 'bg-status-ready' : 'bg-status-failed'}`} />
+                      {gone ? t.deleting : ok ? t.ready : t.degraded}
+                    </span>
+                    <span className="truncate font-mono text-sm font-semibold">{n.name}</span>
+                  </button>
+                ) : (
+                  <div
+                    style={at(P(`node:${s.uid}`))}
+                    className="topo-card topo-enter flex flex-col justify-center rounded-lg border border-dashed border-lynq-border px-3 text-lynq-muted"
+                  >
+                    <span className="font-mono text-[10px] uppercase tracking-widest">{on ? t.pending : t.inactive}</span>
+                    <span className="truncate text-xs">{on ? '…' : t.nothing}</span>
+                  </div>
+                )}
+
+                {n?.objects.map((o) => (
+                  <button
+                    key={`res:${s.uid}/${o.id}`}
+                    type="button"
+                    style={at(P(`res:${s.uid}/${o.id}`))}
+                    onClick={() => setSelected({ node: n.name, object: o.id })}
+                    title={o.error ?? (o.skippedFor ? `${t.skipped}: ${o.skippedFor}` : `${o.kind}/${o.name}`)}
+                    className={`topo-card ${anim} ${o.error ? 'topo-alarm' : ''} flex items-center gap-2 rounded-md border px-2.5 text-left font-mono text-xs ${
+                      o.error
+                        ? 'border-status-failed bg-[color-mix(in_srgb,var(--lynq-status-failed)_14%,var(--lynq-surface))] text-status-failed'
+                        : o.skippedFor
+                          ? 'border-dashed border-status-skipped text-lynq-muted'
+                          : 'border-lynq-border bg-lynq-surface'
+                    } ${selected?.node === n.name && selected.object === o.id ? 'ring-2 ring-lynq-primary' : ''}`}
+                  >
+                    <span className="text-[10px] text-lynq-muted">{o.kind}</span>
+                    <span className="truncate">{o.name}</span>
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* what broke, in words: the graph alone is easy to misread */}
+      {firstBad && (
+        <div role="alert" className="topo-enter sticky bottom-12 left-0 z-10 mx-3 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-status-failed bg-[color-mix(in_srgb,var(--lynq-status-failed)_14%,var(--lynq-surface))] px-3 py-2 text-xs shadow-lg">
+          <span className="font-semibold text-status-failed">⚠ {fmt(t.alertTitle, { n: failing.length })}</span>
+          {firstBadObj && (
+            <span className="min-w-0 flex-1 truncate font-mono text-lynq-fg">
+              {firstBadObj.kind}/{firstBadObj.name}: {firstBadObj.error ? reason(firstBadObj.error) : `${t.skipped} (${firstBadObj.skippedFor})`}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setSelected({ node: firstBad.name, object: firstBadObj?.id })}
+            className="rounded-full border border-status-failed px-2.5 py-0.5 font-medium text-status-failed hover:bg-status-failed hover:text-white"
+          >
+            {t.details}
+          </button>
+        </div>
+      )}
+
+      {/* column labels */}
+      <div aria-hidden className="pointer-events-none sticky bottom-2 left-0 mt-2 flex justify-end px-3">
+        <span className="max-w-full truncate rounded-full border border-lynq-border bg-lynq-surface/90 px-2.5 py-1 font-mono text-[10px] text-lynq-muted">{t.select}</span>
+      </div>
+
+      {/* details */}
+      {sel && (
+        <aside className="absolute top-3 right-3 z-10 flex max-h-[calc(100%-1.5rem)] w-[min(420px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-lg border border-lynq-border bg-lynq-surface shadow-xl">
+          <div className="flex items-center justify-between gap-2 border-b border-lynq-border px-3 py-2">
+            <span className="truncate font-mono text-xs font-semibold">{selObj ? `${selObj.kind} ${selObj.name}` : `LynqNode ${sel.name}`}</span>
+            <button type="button" onClick={() => setSelected(null)} className="rounded px-2 text-xs text-lynq-muted hover:text-lynq-fg">
+              {t.close}
+            </button>
+          </div>
+          <div className="min-h-0 overflow-auto p-3 font-mono text-xs leading-relaxed">
+            {selObj ? (
+              <>
+                {selObj.skippedFor && <p className="mb-2 rounded border border-dashed border-status-skipped px-2 py-1 font-sans">{t.skipped}: {selObj.skippedFor}</p>}
+                {selObj.error ? (
+                  <p className="font-sans text-status-failed">
+                    <span className="font-semibold">{t.notApplied}:</span> <span className="font-mono">{selObj.error}</span>
+                  </p>
+                ) : (
+                  <pre className="whitespace-pre">{stringify(selObj.manifest ?? {})}</pre>
+                )}
+              </>
+            ) : (
+              <pre className="whitespace-pre-wrap">
+                {[
+                  `uid: ${sel.uid}`,
+                  `form: ${sel.form}`,
+                  `namespace: ${sel.namespace}`,
+                  ...(sel.error ? [`error: ${sel.error}`] : []),
+                  'resources:',
+                  ...sel.objects.map((o) => `  - ${o.kind}/${o.name}${o.error ? '  (failed)' : o.skippedFor ? '  (skipped)' : ''}`),
+                ].join('\n')}
+              </pre>
+            )}
+          </div>
+        </aside>
+      )}
+    </div>
+  );
+}

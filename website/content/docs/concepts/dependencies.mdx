@@ -605,21 +605,19 @@ DependencyFailedButProceeding: Creating resource 'cleanup' despite dependency 'a
 
 </Callout>
 
-## Dependency Visualizer
+## Check the Order Before You Deploy
 
-An interactive tool for visualizing your LynqForm dependency graph before deploying.
+Paste your LynqForm into the [Playground](/playground). It runs Lynq's own rendering and dependency code in your browser and shows, for every node:
 
-Open the [Dependency Visualizer](/docs/tools/dependency-visualizer), paste your LynqForm YAML, and see:
+- the **apply order**, grouped by dependency level
+- the exact **cycle or missing-dependency error** a LynqNode would report
+- each resource as Lynq renders it
 
-- **Numbered nodes** showing the exact apply order
-- **Red nodes/edges** flagging detected cycles
-- **Yellow warnings** for missing dependency references
-
-Useful for validating complex graphs and debugging cycle errors without deploying to a cluster.
+The same check runs from the command line with [`lynq render`](/docs/reference/cli).
 
 ## See Also
 
-- [Dependency Visualizer](/docs/tools/dependency-visualizer) — Interactive graph analysis tool.
+- [Playground](/playground) — apply order and dependency errors for your LynqForm, in the browser.
 - [Templates](/docs/guides/templates) — Template variables available in `nameTemplate` and resource specs.
 - [Policies](/docs/concepts/policies) — CreationPolicy and DeletionPolicy interact with dependency ordering.
 - [Troubleshooting](/docs/operate/troubleshooting) — Diagnosing stuck finalizers and dependency failures.

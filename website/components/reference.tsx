@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { ServerCodeBlock } from 'fumadocs-ui/components/codeblock.rsc';
 import { alerts, crdFields, events, metrics, templateFunctions, type CrdKind } from '@/lib/reference';
 import { repoFile } from '@/lib/repo';
+import { siteRender } from '@/lib/rendered';
 import { githubUrl } from '@/lib/shared';
 
 /**
@@ -262,6 +263,18 @@ export function Captured({ name, title, from }: { name: string; title?: string; 
       <Source path="website/scripts/capture/capture.sh">
         Real output: Lynq {meta.appVersion} on Kubernetes {meta.kubernetes}, captured by
       </Source>
+    </>
+  );
+}
+
+/** `lynq render` on examples/customer-web: the rows file and the CLI's real output (scripts/render-examples.mjs). */
+export function CliExample({ part }: { part: 'csv' | 'output' }) {
+  const { cli } = siteRender();
+  if (part === 'csv') return <ServerCodeBlock code={cli.csv.trimEnd()} lang="csv" codeblock={{ title: 'rows.csv' }} />;
+  return (
+    <>
+      <ServerCodeBlock code={`$ ${cli.command}\n${cli.output.trimEnd()}`} lang="plaintext" codeblock={{ title: 'Terminal' }} />
+      <Source path="website/scripts/render-examples.mjs">Real output of the CLI, regenerated on every site build by</Source>
     </>
   );
 }

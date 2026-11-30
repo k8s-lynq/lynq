@@ -1,0 +1,371 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { parse } from 'yaml';
+import { fmt } from '@/lib/i18n/config';
+import { en, type ReplMessages } from '@/lib/i18n/playground/en';
+import { loadEngine, type RenderedNode, type RenderResult } from '@/lib/lynq-engine';
+import { initialState, isActive, SimStore, type FileName, type Files, type Row, type Schema, type State, type View } from '@/lib/sim/customers';
+
+
+interface Line {
+  id: number;
+  kind: 'sql' | 'cmd' | 'out' | 'err' | 'ok' | 'note';
+  text: string;
+}
+
+export interface ReplHandle {
+  /** Types a command into the terminal and runs it (used by the scenario's ▶ buttons). */
+  type: (command: string) => Promise<void>;
+  /** Opens a file in the editor. */
+  edit: (file: FileName) => void;
+  /** Opens a file in the editor with `change` applied, unsaved: the visitor reviews and saves. */
+  change: (file: FileName, change: (text: string) => string) => void;
+  /** Switches lynqform.yaml to a preset and applies it (the Playground workspace only). */
+  preset?: (id: string) => void;
+}
+
+export interface ReplActivity {
+  command?: string;
+  view: View;
+}
+
+export interface SessionProps {
+  schema: Schema;
+  seed: Row[];
+  /** Rendered by Lynq's engine at build, keyed like rowKey(): used until a manifest changes. */
+  prerendered: Record<string, RenderedNode>;
+  files: Files;
+  syncInterval: string;
+  variant: 'hero' | 'full';
+  /** Lines the demo types by itself until a visitor takes over (hero only). */
+  script?: string[];
+  onActivity?: (a: ReplActivity) => void;
+  /** Where `edit <file>` opens the file. Default: the session's own editor state (`editing`). */
+  onEdit?: (file: FileName, text: string) => void;
+  /** Runs before each command line (the workspace saves a file before `kubectl apply -f` sends it). */
+  beforeCommand?: (line: string) => void;
+  /** UI strings; kubectl and mysql output stay as the tools print it. Default: English. */
+  messages?: ReplMessages;
+}
+
+const FILES: FileName[] = ['lynqform.yaml', 'lynqhub.yaml'];
+const TYPE_MS = 28;
+const SYNC_MS = 1400; // the demo's stand-in for syncInterval
+const REDUCED = '(prefers-reduced-motion: reduce)';
+const subscribeReduced = (cb: () => void) => {
+  const mq = window.matchMedia(REDUCED);
+  mq.addEventListener('change', cb);
+  return () => mq.removeEventListener('change', cb);
+};
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener('abort', () => {
+      clearTimeout(t);
+      reject(new DOMException('aborted', 'AbortError'));
+    });
+  });
+
+const help = (m: ReplMessages) => [
+  m.help.sql,
+  '  SELECT * FROM customers;',
+  "  INSERT INTO customers (id, plan) VALUES ('zeta', 'pro');",
+  "  UPDATE customers SET active = FALSE WHERE id = 'acme';",
+  "  DELETE FROM customers WHERE id = 'zeta';",
+  m.help.kubectl,
+  '  kubectl get lynqnodes | lynqhub | lynqform | deployments,services | configmaps',
+  '  kubectl describe lynqnode acme-web',
+  '  kubectl get deployment acme-web -o yaml',
+  '  kubectl apply -f lynqform.yaml',
+  m.help.files,
+  m.help.also,
+];
+
+/**
+ * The state and commands of a Lynq session, for any layout (the landing hero, the Playground
+ * workspace). The table and cluster are simulated; every object comes from Lynq's engine —
+ * prerendered at build for the example, rendered in the browser (WebAssembly, loaded on first
+ * need) once a row or a manifest is new.
+ */
+export function useLynqSession({ schema, seed, prerendered, files, variant, script, onActivity, onEdit, beforeCommand, messages }: SessionProps) {
+  const m = messages ?? en.repl;
+  const full = variant === 'full';
+  const reduced = useSyncExternalStore(subscribeReduced, () => window.matchMedia(REDUCED).matches, () => false);
+  const rowKey = useCallback(
+    (r: Row) => JSON.stringify(schema.columns.filter((c) => c.name !== schema.activeColumn).map((c) => r[c.name] ?? '')),
+    [schema],
+  );
+  /** The example before anything runs: seed rows, their LynqNodes already synced. */
+  const seeded = useCallback((): State => {
+    const now = typeof performance === 'undefined' ? 0 : performance.now();
+    const st = initialState(seed, files, now - 95_000);
+    for (const r of st.rows) {
+      const node = isActive(r[schema.activeColumn]) ? prerendered[rowKey(r)] : undefined;
+      if (node) st.nodes.set(node.name, { node, createdAt: now - 95_000 });
+    }
+    return st;
+  }, [seed, files, schema, prerendered, rowKey]);
+  const [sim] = useState(() => new SimStore(schema, seeded));
+  const view = useSyncExternalStore(sim.subscribe, sim.getSnapshot, sim.getSnapshot);
+
+  const [lines, setLines] = useState<Line[]>(() =>
+    full
+      ? [
+          { id: -2, kind: 'note', text: fmt(m.welcome, { table: schema.table, hub: schema.hubName, form: schema.formName }) },
+          { id: -1, kind: 'note', text: m.followSteps },
+        ]
+      : [],
+  );
+  const [taken, setTaken] = useState(false);
+  const autoplay = !full && !!script?.length;
+  const mode: 'auto' | 'live' = !autoplay || taken || reduced ? 'live' : 'auto';
+  const [typing, setTyping] = useState('');
+  const [input, setInput] = useState('');
+  const [syncing, setSyncing] = useState<'idle' | 'sync' | 'engine'>('idle');
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  // Nodes a sync just removed: shown fading out for a moment instead of vanishing.
+  const [leaving, setLeaving] = useState<RenderedNode[]>([]);
+  const [hovered, setHovered] = useState(false);
+  const [editing, setEditing] = useState<{ file: FileName; text: string } | null>(null);
+  const history = useRef<string[]>([]);
+  const historyAt = useRef(-1);
+  const lineId = useRef(0);
+  const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const autoAbort = useRef<AbortController | null>(null);
+  const pendingSync = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activity = useRef(onActivity);
+  const editHook = useRef(onEdit);
+  const beforeHook = useRef(beforeCommand);
+  useEffect(() => {
+    activity.current = onActivity;
+    editHook.current = onEdit;
+    beforeHook.current = beforeCommand;
+  }, [onActivity, onEdit, beforeCommand]);
+
+  const push = useCallback((kind: Line['kind'], text: string | string[]) => {
+    const arr = Array.isArray(text) ? text : [text];
+    setLines((ls) => [...ls, ...arr.map((t) => ({ id: lineId.current++, kind, text: t }))].slice(-400));
+  }, []);
+
+  /** Lynq's render of the table through the applied manifests. */
+  const renderAll = useCallback(
+    async (rows: Row[], applied: Files): Promise<RenderResult> => {
+      if (!sim.customized) {
+        const nodes: RenderedNode[] = [];
+        const inactive: string[] = [];
+        let complete = true;
+        for (const r of rows) {
+          if (!isActive(r[schema.activeColumn])) {
+            inactive.push(r.id);
+            continue;
+          }
+          const pre = prerendered[rowKey(r)];
+          if (!pre) complete = false;
+          else nodes.push(pre);
+        }
+        if (complete) return { nodes, inactive };
+      }
+      setSyncing('engine');
+      const render = await loadEngine();
+      setSyncing('sync');
+      return render({ hub: applied['lynqhub.yaml'], forms: [applied['lynqform.yaml']], records: rows, namespace: schema.namespace });
+    },
+    [sim, schema, prerendered, rowKey],
+  );
+
+  const runSync = useCallback(async () => {
+    setSyncing('sync');
+    try {
+      const before = sim.getSnapshot().nodes;
+      const res = await sim.sync(renderAll);
+      setFresh(new Set(res.created));
+      const gone = before.filter((n) => res.deleted.includes(n.name));
+      if (gone.length) {
+        setLeaving(gone);
+        setTimeout(() => setLeaving([]), 650);
+      }
+      if (res.error) push('err', [fmt(m.syncFailed, { hub: schema.hubName, error: res.error })]);
+      // Say so when a sync leaves LynqNodes Degraded: the cluster view alone is easy to miss.
+      const bad = sim.getSnapshot().nodes.filter((n) => n.error || n.objects.some((o) => o.error || o.skippedFor));
+      const wasBad = new Set(before.filter((n) => n.error || n.objects.some((o) => o.error || o.skippedFor)).map((n) => n.name));
+      if (bad.some((n) => !wasBad.has(n.name))) {
+        push('err', fmt(m.degradedNotice, { n: bad.length, name: bad[0].name }));
+      }
+      activity.current?.({ view: sim.getSnapshot() });
+    } catch (e) {
+      push('err', fmt(m.engineFailed, { error: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      setSyncing('idle');
+    }
+  }, [sim, renderAll, push, schema.hubName, m]);
+
+  const scheduleSync = useCallback(
+    (delay: number) => {
+      if (pendingSync.current) clearTimeout(pendingSync.current);
+      setSyncing('sync');
+      pendingSync.current = setTimeout(() => void runSync(), delay);
+    },
+    [runSync],
+  );
+
+  const fileArg = (t: string): FileName | null => {
+    const f = t.split(/\s+/)[1] as FileName | undefined;
+    return f && FILES.includes(f) ? f : null;
+  };
+
+  /** Runs one command line and prints its output. */
+  const run = useCallback(
+    (line: string) => {
+      const t = line.trim();
+      if (!t) return;
+      beforeHook.current?.(t);
+      const isSql = /^(select|insert|update|delete)\b/i.test(t);
+      push(isSql ? 'sql' : 'cmd', t);
+      const done = () => activity.current?.({ command: t, view: sim.getSnapshot() });
+
+      if (/^help$/i.test(t)) push('note', help(m));
+      else if (/^clear$/i.test(t)) setLines([]);
+      else if (/^reset$/i.test(t)) {
+        sim.reset();
+        setFresh(new Set());
+        setLeaving([]);
+        push('note', m.resetDone);
+      } else if (/^ls\b/.test(t)) push('out', FILES.join('  '));
+      else if (/^cat\b/.test(t)) {
+        const f = fileArg(t);
+        if (f) push('out', sim.file(f).trimEnd().split('\n'));
+        else push('err', fmt(m.catMissing, { file: t.split(/\s+/)[1] ?? '', files: FILES.join(', ') }));
+      } else if (/^(edit|vi|vim|nano)\b/.test(t)) {
+        const f = fileArg(t);
+        if (f && editHook.current) editHook.current(f, sim.file(f));
+        else if (f) setEditing({ file: f, text: sim.file(f) });
+        else push('err', fmt(m.editMissing, { files: FILES.join(', ') }));
+      } else if (/^kubectl\s+apply\b/.test(t)) {
+        const m = /-f\s+(\S+)/.exec(t);
+        const f = m && FILES.includes(m[1] as FileName) ? (m[1] as FileName) : null;
+        if (!f) push('err', `error: the path "${m?.[1] ?? ''}" does not exist. Files: ${FILES.join(', ')}`);
+        else {
+          // kubectl validates the file before sending it: a YAML error stops the apply.
+          const doc = ((): { kind?: string; metadata?: { name?: string } } | null => {
+            try {
+              return parse(sim.file(f)) as { kind?: string; metadata?: { name?: string } };
+            } catch (e) {
+              push('err', `error: error parsing ${f}: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`);
+              return null;
+            }
+          })();
+          if (doc) {
+            const res = `${(doc.kind ?? '').toLowerCase()}.operator.lynq.sh/${doc.metadata?.name ?? '?'}`;
+            if (sim.apply(f)) {
+              push('ok', `${res} configured`);
+              scheduleSync(400); // a LynqForm or LynqHub change reconciles right away
+            } else push('ok', `${res} unchanged`);
+          }
+        }
+      } else if (/^kubectl\b/.test(t)) {
+        const out = sim.kubectl(t.split(/\s+/).slice(1));
+        // The simulator's "# <Kind> <name> as Lynq rendered it" line is ours: show it translated.
+        const note = /^# (\S+) (\S+) as Lynq rendered it/.exec(out[0] ?? '');
+        if (note) {
+          out.shift();
+          push('note', fmt(m.renderedNote, { kind: note[1], name: note[2] }));
+        }
+        push(out.some((l) => /^(error|Error from server)/.test(l)) ? 'err' : 'out', out);
+      } else if (isSql) {
+        const res = sim.sql(t);
+        push(res.lines[0]?.startsWith('ERROR') ? 'err' : 'ok', res.lines);
+        if (res.wrote) scheduleSync(SYNC_MS);
+      } else {
+        push('err', fmt(m.notFound, { cmd: t.split(/\s+/)[0] }));
+      }
+      done();
+    },
+    [push, sim, scheduleSync, m],
+  );
+
+  const typeInto = useCallback(
+    async (cmd: string, signal?: AbortSignal) => {
+      for (let i = 1; i <= cmd.length; i++) {
+        setTyping(cmd.slice(0, i));
+        await sleep(Math.max(8, TYPE_MS - Math.floor(cmd.length / 4)), signal);
+      }
+      await sleep(200, signal);
+      setTyping('');
+      run(cmd);
+    },
+    [run],
+  );
+
+  // Hero autoplay: type each line, run it, wait for the sync, then loop from a fresh table.
+  useEffect(() => {
+    if (mode !== 'auto' || hovered || !script) return;
+    const ac = new AbortController();
+    autoAbort.current = ac;
+    (async () => {
+      try {
+        for (;;) {
+          for (const cmd of script) {
+            await sleep(700, ac.signal);
+            await typeInto(cmd, ac.signal);
+            if (!cmd.startsWith('kubectl')) await sleep(SYNC_MS + 900, ac.signal);
+          }
+          await sleep(4500, ac.signal);
+          setLines([]);
+          sim.reset();
+          setFresh(new Set());
+        }
+      } catch {
+        /* aborted */
+      }
+    })();
+    return () => {
+      ac.abort();
+      setTyping('');
+    };
+  }, [mode, hovered, script, typeInto, sim]);
+
+  const takeOver = () => {
+    if (mode === 'live') return;
+    autoAbort.current?.abort();
+    setTyping('');
+    setTaken(true);
+    push('note', [m.youreIn]);
+    void loadEngine().catch(() => undefined); // warm up for rows the build did not render
+    setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
+
+  // The full playground loads the engine up front: visitors there are about to change things.
+  useEffect(() => {
+    if (full) void loadEngine().catch(() => undefined);
+  }, [full]);
+
+  useEffect(() => {
+    const el = logRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lines, typing]);
+
+  /** Saves a file's draft (what `cat` shows and `kubectl apply -f` sends). */
+  const saveFile = (file: FileName, text: string) => {
+    sim.saveDraft(file, text);
+    push('cmd', `edit ${file}`);
+    push('note', fmt(m.saved, { file }));
+    activity.current?.({ command: `edit ${file}`, view: sim.getSnapshot() });
+  };
+  const saveEdit = () => {
+    if (!editing) return;
+    saveFile(editing.file, editing.text);
+    setEditing(null);
+    setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
+
+  return {
+    m, full, schema, sim, view, lines, setLines, mode, typing, input, setInput, syncing, fresh, leaving,
+    hovered, setHovered, editing, setEditing, historyRef: history, historyAtRef: historyAt, logRef, inputRef, run, typeInto, takeOver,
+    saveFile, saveEdit, push,
+  };
+}
+export type LynqSession = ReturnType<typeof useLynqSession>;

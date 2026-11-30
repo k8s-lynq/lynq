@@ -1,0 +1,58 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parse } from 'yaml';
+import type { RenderedNode, RenderResult } from '@/lib/lynq-engine';
+
+/** Output of scripts/render-examples.mjs (run before every build): rendered by Lynq's engine. */
+export interface SiteRender {
+  playground: {
+    hub: string;
+    forms: string[];
+    records: Record<string, string>[];
+    namespace: string;
+    result: RenderResult;
+    /** LynqForm presets for the same rows and hub (examples/customer-web/forms). */
+    presets: { id: string; yaml: string; kinds: string[] }[];
+  };
+  hero: {
+    table: string;
+    columns: { name: string; type: string; boolean: boolean; primary: boolean; default: string | null }[];
+    activeColumn: string;
+    seed: Record<string, string>[];
+    /** Keyed by JSON of the row's non-activate column values, in column order. */
+    nodes: Record<string, RenderedNode>;
+    namespace: string;
+  };
+  cli: { csv: string; command: string; output: string };
+}
+
+let cached: SiteRender | undefined;
+
+export function siteRender(): SiteRender {
+  cached ??= JSON.parse(readFileSync(join(process.cwd(), 'generated', 'render', 'site.json'), 'utf8')) as SiteRender;
+  return cached;
+}
+
+/** What a LynqRepl session starts from: the customer-web example, rendered by Lynq's engine. */
+export function replProps() {
+  const { hero, playground } = siteRender();
+  const hubDoc = parse(playground.hub) as { metadata: { name: string }; spec: { source: { syncInterval: string } } };
+  const formDoc = parse(playground.forms[0]) as { metadata: { name: string } };
+  return {
+    schema: {
+      table: hero.table,
+      columns: hero.columns,
+      activeColumn: hero.activeColumn,
+      namespace: hero.namespace,
+      hubName: hubDoc.metadata.name,
+      formName: formDoc.metadata.name,
+    },
+    seed: hero.seed,
+    prerendered: hero.nodes,
+    files: { 'lynqform.yaml': playground.forms[0], 'lynqhub.yaml': playground.hub },
+    syncInterval: hubDoc.spec.source.syncInterval,
+  };
+}
+
+/** LynqForm presets for the Playground: the same rows and hub, other infrastructure. */
+export const formPresets = () => siteRender().playground.presets;
