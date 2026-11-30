@@ -123,7 +123,7 @@ helm upgrade lynq lynq/lynq --namespace lynq-system
 # or:
 kubectl set image -n lynq-system \
   deployment/lynq-controller-manager \
-  manager=ghcr.io/k8s-lynq/lynq:v1.1.20
+  manager=ghcr.io/k8s-lynq/lynq:v1.1.23
 ```
 
 To roll back:

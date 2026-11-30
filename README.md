@@ -36,12 +36,12 @@
 
 ### ✨ Key Features
 
-- 🗄️ **Database-driven automation** - Sync resources from MySQL, PostgreSQL, and more
+- 🗄️ **Database-driven automation** - Sync resources from MySQL (PostgreSQL is [on the roadmap](https://lynq.sh/roadmap))
 - 📝 **Go templates + Sprig functions** - Powerful template engine with 200+ built-in functions
 - 🔄 **Server-Side Apply** - Kubernetes-native resource management
 - 📊 **DAG-based dependencies** - Control resource creation order with dependency graphs
 - ⚙️ **Lifecycle policies** - Fine-grained control over creation, deletion, and conflicts
-- 🚀 **Production-ready** - Battle-tested with comprehensive monitoring and observability
+- 📈 **Observable by default** - Prometheus metrics, alert rules, and runbooks for every failure state
 
 ### 📚 Learn More
 
@@ -66,9 +66,11 @@ Lynq Dashboard provides a visual interface for monitoring Hub, Form, and Node re
 
 Get started with Lynq Operator in 5 minutes:
 
+- 🧪 **[Try it in your browser](https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart)** - No install, ~10 minutes
+
 - 🎯 **[Quick Start Guide](https://lynq.sh/quickstart)** - Step-by-step tutorial with working examples
 - 📦 **[Installation Guide](https://lynq.sh/installation)** - Helm, Kustomize, and manual installation options
-- ⚙️ **[Configuration Examples](https://lynq.sh/quickstart#configuration)** - LynqHub and LynqForm setup
+- ⚙️ **[Configuration Examples](https://lynq.sh/quickstart#step-4-create-lynqhub)** - LynqHub and LynqForm setup
 
 ---
 
@@ -86,7 +88,7 @@ Complete documentation is available at **[lynq.sh](https://lynq.sh/)**
 - [Templates](https://lynq.sh/templates) - Template syntax and functions
 
 ### Operations
-- [DataSource Setup](https://lynq.sh/datasource) - Configure MySQL, PostgreSQL, and more
+- [DataSource Setup](https://lynq.sh/datasource) - Configure MySQL and other datasources
 - [Monitoring](https://lynq.sh/monitoring) - Metrics and observability
 - [Troubleshooting](https://lynq.sh/troubleshooting) - Common issues and solutions
 
@@ -120,7 +122,7 @@ make test
 ### Resources
 
 - 📖 **[Development Guide](https://lynq.sh/development)** - Building, testing, and contributing
-- 🔧 **[Local Development Setup](https://lynq.sh/development#local-setup)** - Environment configuration
+- 🔧 **[Local Development Setup](https://lynq.sh/development#local-development)** - Environment configuration
 - 🧪 **[Testing Guide](https://lynq.sh/development#testing)** - Unit, integration, and e2e tests
 
 ---
@@ -140,7 +142,7 @@ We welcome contributions! Whether you're fixing bugs, adding features, improving
 
 ## 📊 Project Status
 
-**Production-ready** • Kubernetes v1.28-v1.33 validated • Apache 2.0 License
+E2E-tested on Kubernetes v1.32–v1.34 • Apache 2.0 License
 
 - ✅ **Stable** - Used in production environments
 - 🗺️ **[Roadmap](docs/roadmap.md)** - Feature plans and versioning

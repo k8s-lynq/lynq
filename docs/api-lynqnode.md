@@ -155,7 +155,7 @@ After cleanup, the finalizer is removed and Kubernetes deletes the CR.
 
 ### Periodic reconciliation
 
-The LynqNode controller requeues every 30 seconds to detect child resource status changes (e.g., a Deployment becoming ready). Combined with event-driven watches on 12 resource types, status reflects reality within ~30 seconds.
+The LynqNode controller requeues every 30 seconds to detect child resource status changes (e.g., a Deployment becoming ready). Combined with event-driven watches on 14 resource types, status reflects reality within ~30 seconds.
 
 ## kubectl Reference
 

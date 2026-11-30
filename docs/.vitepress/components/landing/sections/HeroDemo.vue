@@ -66,6 +66,12 @@
             <span class="arrow inline-block transition-transform duration-200 group-hover:translate-x-[3px]" aria-hidden="true">&#8594;</span>
           </a>
           <a
+            href="/introduction"
+            class="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-lynq-border bg-transparent px-6 py-[0.72rem] text-[0.95rem] font-medium! text-lynq-text! no-underline transition-colors duration-200 hover:border-white/20 hover:bg-white/[0.06]"
+          >
+            Why Lynq?
+          </a>
+          <a
             href="https://github.com/k8s-lynq/lynq"
             class="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-lynq-border bg-transparent px-6 py-[0.72rem] text-[0.95rem] font-medium! text-lynq-text! no-underline transition-colors duration-200 hover:border-white/20 hover:bg-white/[0.06]"
             target="_blank"

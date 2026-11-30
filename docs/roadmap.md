@@ -99,6 +99,20 @@ Cross-namespace support and operational improvements
   - Periodic force-reapply (~10 min, configurable) as drift-correction backstop for external edits
   - maxSkew deadlock fix (readiness timeout measured from apply start time)
 
+- ✅ **Steady-State Efficiency** (v1.1.21)
+  - A reconcile that changes nothing no longer writes status, ending a self-sustaining reconcile loop
+  - Shared template engine (no per-render sprig FuncMap rebuild)
+
+- ✅ **Datasource Connection Reuse** (v1.1.22)
+  - One pooled datasource per LynqHub across syncs, rebuilt only when connection settings change
+  - Query deadline bounds how long an unreachable database can go unnoticed
+  - Rollout skew (maxSkew) decided on API-server state, not the informer cache
+
+- ✅ **Readiness & Rollout Accuracy** (v1.1.23)
+  - Resources that regress after being Ready (lost pod, node drain) are no longer timed out as failed
+  - Lynq-started rollouts detected by live spec change
+  - Stalled rollouts reported via `progressDeadlineSeconds`; recovering nodes no longer counted as failed
+
 ## v1.2
 
 ::: info Focus
@@ -209,7 +223,6 @@ Want to influence the roadmap?
 
 - 💬 Discussions: https://github.com/k8s-lynq/lynq/discussions
 - 🐛 Issues: https://github.com/k8s-lynq/lynq/issues
-- 📧 Email: rationlunas@gmail.com
 - 🔔 Release notifications: Watch repository
 
 ## See Also

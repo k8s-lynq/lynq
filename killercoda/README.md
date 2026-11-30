@@ -10,10 +10,10 @@ This directory contains interactive tutorial scenarios for [Killercoda](https://
 
 A hands-on tutorial that walks users through:
 1. Installing Lynq Operator with cert-manager
-2. Setting up a MySQL database with sample tenant data
+2. Setting up a MySQL database with sample node data
 3. Creating a LynqHub to sync database rows
 4. Defining a LynqForm template
-5. Testing the full tenant lifecycle (add, deactivate, reactivate, update)
+5. Testing the full node lifecycle (add, deactivate, reactivate, update)
 
 **Duration**: ~10 minutes
 **Environment**: Kubernetes (kubeadm 1-node)

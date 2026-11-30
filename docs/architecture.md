@@ -226,7 +226,7 @@ kubectl get all -A -l lynq.sh/orphaned=true
 
 ### Watch Predicates
 
-Lynq watches 12 resource types via `Owns()` (same-namespace) and `Watches()` (cross-namespace, label-based). The shared predicate fires on generation changes, non-`lynq.sh/*` annotation changes, and on a curated set of status fields needed for real-time readiness propagation (Deployment / StatefulSet / DaemonSet replica & condition counts, Job success/failure counts, Ingress load-balancer status, HPA current/desired replicas). Other status-only updates and internal `lynq.sh/*` annotation rewrites are filtered.
+Lynq watches 14 resource types via `Owns()` (same-namespace) and `Watches()` (cross-namespace, label-based). The shared predicate fires on generation changes, non-`lynq.sh/*` annotation changes, and on a curated set of status fields needed for real-time readiness propagation (Deployment / StatefulSet / DaemonSet replica & condition counts, Job success/failure counts, Ingress load-balancer status, HPA current/desired replicas). Other status-only updates and internal `lynq.sh/*` annotation rewrites are filtered.
 
 ### Requeue Strategy
 

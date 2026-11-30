@@ -172,9 +172,9 @@ kubectl apply -f config/samples/
 kubectl get lynqnodes --watch
 
 # Terminal 3: View database changes
-# deploy-mysql.sh seeds tenant_registry.tenants (override via MYSQL_DATABASE).
+# deploy-mysql.sh seeds lynq_demo.tenants (override via MYSQL_DATABASE).
 kubectl exec -it deployment/mysql -n lynq-test -- \
-  mysql -u node_reader -p tenant_registry -e "SELECT * FROM tenants;"
+  mysql -u node_reader -p lynq_demo -e "SELECT * FROM tenants;"
 ```
 
 ## Debugging
@@ -282,7 +282,7 @@ kubectl get deployments,services -l lynq.sh/node
 
 # 5. Test lifecycle: Add node
 kubectl exec -it deployment/mysql -n lynq-test -- \
-  mysql -u root -p tenant_registry -e \
+  mysql -u root -p lynq_demo -e \
   "INSERT INTO tenants (uid, host_or_url, activate, deploy_image, plan_id) VALUES ('delta-co', 'https://delta.example.com', TRUE, 'nginx:stable', 'enterprise');"
 
 # Wait 30s, then verify
@@ -290,7 +290,7 @@ kubectl get lynqnode delta-co-test-template
 
 # 6. Test lifecycle: Deactivate node
 kubectl exec -it deployment/mysql -n lynq-test -- \
-  mysql -u root -p tenant_registry -e \
+  mysql -u root -p lynq_demo -e \
   "UPDATE tenants SET activate = FALSE WHERE uid = 'acme-corp';"
 
 # Wait 30s, then verify deletion
@@ -333,7 +333,7 @@ watch kubectl get lynqnode acme-corp-test-template -o yaml
 Create aliases:
 
 ```bash
-alias mysql-test='kubectl exec -it deployment/mysql -n lynq-test -- mysql -u node_reader -p$(kubectl get secret mysql-credentials -n lynq-test -o jsonpath="{.data.password}" | base64 -d) tenant_registry'
+alias mysql-test='kubectl exec -it deployment/mysql -n lynq-test -- mysql -u node_reader -p$(kubectl get secret mysql-credentials -n lynq-test -o jsonpath="{.data.password}" | base64 -d) lynq_demo'
 
 # Then use:
 mysql-test -e "SELECT * FROM tenants;"

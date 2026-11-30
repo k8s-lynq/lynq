@@ -36,7 +36,7 @@
   --color-lynq-amber: #f59e0b;
   --color-lynq-text: #ededed;
   --color-lynq-dim: rgba(255, 255, 255, 0.65);
-  --color-lynq-faint: rgba(255, 255, 255, 0.4);
+  --color-lynq-faint: rgba(255, 255, 255, 0.52); /* >= 4.5:1 on #000-#111 (WCAG AA) */
 
   --radius-lynq: 18px;
   --radius-lynq-sm: 10px;

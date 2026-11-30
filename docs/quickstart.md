@@ -8,6 +8,10 @@ description: "Get Lynq running on Minikube in under 5 minutes. Automated scripts
 ~5 minutes. Automated scripts handle cluster, cert-manager, MySQL, and operator setup.
 :::
 
+::: info No cluster? Try it in your browser
+The [interactive Killercoda scenario](https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart) runs the same flow in a disposable cluster — nothing to install, about 10 minutes. A second scenario shows how to [adopt existing resources](https://killercoda.com/lynq-operator/course/killercoda/lynq-existing-resources) with `conflictPolicy: Force`.
+:::
+
 ## Prerequisites
 
 | Tool | Version | Install |
@@ -256,11 +260,11 @@ kubectl get lynqnodes -n lynq-system
 kubectl get deployments,services -n lynq-test -l lynq.sh/node
 
 # 3. Live lifecycle: insert a row → resource appears within 30s
-# The deploy-mysql.sh script seeds the `tenant_registry.tenants` table
+# The deploy-mysql.sh script seeds the `lynq_demo.tenants` table
 # (default; override via MYSQL_DATABASE).
 kubectl exec -it deployment/mysql -n lynq-test -- \
   mysql -u root -p"$(kubectl get secret mysql-credentials -n lynq-test -o jsonpath='{.data.password}' | base64 -d)" \
-  -e "INSERT INTO tenant_registry.tenants (uid, host_or_url, activate, deploy_image, plan_id) VALUES ('delta-co', 'https://delta.example.com', TRUE, 'nginx:stable', 'starter');"
+  -e "INSERT INTO lynq_demo.tenants (uid, host_or_url, activate, deploy_image, plan_id) VALUES ('delta-co', 'https://delta.example.com', TRUE, 'nginx:stable', 'starter');"
 
 sleep 35
 kubectl get lynqnode delta-co-test-template -n lynq-system
@@ -268,7 +272,7 @@ kubectl get lynqnode delta-co-test-template -n lynq-system
 # 4. Deactivate → resources clean up within 30s
 kubectl exec -it deployment/mysql -n lynq-test -- \
   mysql -u root -p"$(kubectl get secret mysql-credentials -n lynq-test -o jsonpath='{.data.password}' | base64 -d)" \
-  -e "UPDATE tenant_registry.tenants SET activate = FALSE WHERE uid = 'delta-co';"
+  -e "UPDATE lynq_demo.tenants SET activate = FALSE WHERE uid = 'delta-co';"
 
 sleep 35
 kubectl get lynqnode delta-co-test-template -n lynq-system  # Not found
@@ -287,7 +291,7 @@ kubectl logs -n lynq-system -l control-plane=controller-manager
 kubectl get lynqhub test-hub -n lynq-system -o yaml
 kubectl exec -it deployment/mysql -n lynq-test -- \
   mysql -u node_reader -p"$(kubectl get secret mysql-credentials -n lynq-test -o jsonpath='{.data.password}' | base64 -d)" \
-  -e "SELECT uid, activate FROM tenant_registry.tenants;"
+  -e "SELECT uid, activate FROM lynq_demo.tenants;"
 ```
 
 **Resources missing** — inspect the LynqNode status for failures:

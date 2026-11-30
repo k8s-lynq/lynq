@@ -19,9 +19,10 @@ next: false
 
 <BlogPostMeta />
 
-<video controls autoplay loop muted playsinline style="width: 100%; border-radius: 8px; margin: 1rem 0;">
-  <source src="/blog-assets/dashboard-example.mov" type="video/quicktime">
+<video controls loop muted playsinline preload="metadata" aria-label="Lynq Dashboard walkthrough: the topology view of Hub, Form and Node relationships, Problem Mode highlighting failed nodes, and a node detail page" style="width: 100%; border-radius: 8px; margin: 1rem 0;">
   <source src="/blog-assets/dashboard-example.mov" type="video/mp4">
+  <source src="/blog-assets/dashboard-example.mov" type="video/quicktime">
+  Your browser cannot play this video. <a href="/blog-assets/dashboard-example.mov">Download the walkthrough</a>.
 </video>
 
 Lynq Dashboard is now available. It solves recurring inconveniences when operating Lynq Operator, especially around checking the current state, which previously required combining kubectl and jq every time.

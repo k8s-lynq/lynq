@@ -7,7 +7,7 @@
       </div>
       <div class="footer-links">
         <a href="/quickstart">Quickstart</a>
-        <a href="/about-lynq">About</a>
+        <a href="/introduction">About</a>
         <a href="/policies">Policies</a>
         <a href="/blog/">Blog</a>
         <a href="https://github.com/k8s-lynq/lynq" target="_blank">GitHub</a>
