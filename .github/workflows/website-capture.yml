@@ -1,0 +1,47 @@
+name: Website Capture
+
+# Re-records the real terminal output the site shows (website/generated/capture) against the
+# published chart, and opens a PR when it changed. Runs after each release and on demand.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Chart version to capture (default latest)
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+
+      - uses: helm/kind-action@v1
+        with:
+          install_only: true
+
+      - name: Capture
+        env:
+          LYNQ_VERSION: ${{ inputs.version }}
+          KEEP: '0'
+        run: website/scripts/capture/capture.sh
+
+      - name: Open a PR if the output changed
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: website/refresh-capture
+          title: 'docs(website): refresh captured output'
+          commit-message: 'docs(website): refresh captured output'
+          body: |
+            Re-ran `website/scripts/capture/capture.sh` against the published chart. Review the diff
+            in `website/generated/capture`: a changed column or message may mean a page's prose needs
+            updating too.
+          add-paths: website/generated/capture

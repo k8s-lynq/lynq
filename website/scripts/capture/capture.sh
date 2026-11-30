@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Capture real Lynq output for the website.
+#
+# Runs examples/customer-web on a kind cluster with the released Helm chart, drives the table
+# through the same changes the landing hero shows, and writes what kubectl printed to
+# website/generated/capture/*.txt. Pages show those files with <Captured name="…" />, so every
+# terminal block on the site is output Lynq actually produced (website/CONTENT.md § Visuals).
+#
+#   website/scripts/capture/capture.sh            # create or reuse the cluster, capture
+#   KEEP=0 website/scripts/capture/capture.sh     # also delete the cluster afterwards
+#   LYNQ_VERSION=1.1.23 …                         # pin a chart version (default: latest)
+#
+# Needs docker, kind, kubectl and helm.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+OUT="$ROOT/website/generated/capture"
+EXAMPLE="$ROOT/examples/customer-web"
+CLUSTER="${CLUSTER:-lynq-capture}"
+NS=customers
+DB_NS=lynq-demo
+CERT_MANAGER=v1.13.0
+CTX="kind-$CLUSTER"
+k() { kubectl --context "$CTX" "$@"; }
+log() { printf '\n==> %s\n' "$*" >&2; }
+
+mkdir -p "$OUT"
+
+# --- cluster -------------------------------------------------------------------------------
+if ! kind get clusters | grep -qx "$CLUSTER"; then
+  log "creating kind cluster $CLUSTER"
+  kind create cluster --name "$CLUSTER" --wait 120s
+fi
+
+log "installing cert-manager $CERT_MANAGER"
+k apply -f "https://github.com/cert-manager/cert-manager/releases/download/$CERT_MANAGER/cert-manager.yaml" >/dev/null
+k wait --for=condition=Available --timeout=300s -n cert-manager \
+  deployment/cert-manager deployment/cert-manager-webhook deployment/cert-manager-cainjector >/dev/null
+
+log "installing Lynq from the published chart"
+helm repo add lynq https://k8s-lynq.github.io/lynq --force-update >/dev/null
+helm repo update lynq >/dev/null
+helm upgrade --install lynq lynq/lynq --kube-context "$CTX" -n lynq-system --create-namespace --set namespace.create=false \
+  ${LYNQ_VERSION:+--version "$LYNQ_VERSION"} --wait --timeout 5m >/dev/null
+CHART_VERSION="$(helm list --kube-context "$CTX" -n lynq-system -f '^lynq$' -o json | sed -E 's/.*"chart":"lynq-([^"]+)".*"app_version":"([^"]*)".*/\1 \2/')"
+
+# --- database ------------------------------------------------------------------------------
+log "starting MySQL with $EXAMPLE/rows.sql"
+# The same files and commands as /docs/quickstart.
+DB_PASSWORD="$(sed -n 's/^  password: //p' "$EXAMPLE/mysql.yaml")"
+k create namespace "$DB_NS" --dry-run=client -o yaml | k apply -f - >/dev/null
+k -n "$DB_NS" create configmap customers-sql --from-file=rows.sql="$EXAMPLE/rows.sql" --dry-run=client -o yaml | k apply -f - >/dev/null
+k apply -f "$EXAMPLE/mysql.yaml" >/dev/null
+k -n "$DB_NS" rollout status deployment/mysql --timeout=300s >/dev/null
+sql() { k -n "$DB_NS" exec deploy/mysql -- mysql -uroot -p"$DB_PASSWORD" lynq_demo -e "$1" 2>/dev/null; }
+
+# Start every run from the seed rows.
+sql "DELETE FROM customers; $(sed -n '/^INSERT/,$p' "$EXAMPLE/rows.sql")"
+
+# --- the example -----------------------------------------------------------------------------
+log "applying the customer-web example in namespace $NS"
+k create namespace "$NS" --dry-run=client -o yaml | k apply -f - >/dev/null
+k -n "$NS" create secret generic mysql-credentials --from-literal=password="$DB_PASSWORD" --dry-run=client -o yaml | k apply -f - >/dev/null
+k -n "$NS" apply -f "$EXAMPLE/lynqhub.yaml" -f "$EXAMPLE/lynqform.yaml" >/dev/null
+
+# Wait until the LynqNodes match the active rows and are Ready.
+wait_nodes() { # wait_nodes "acme-web gamma-web"
+  local want="$1" have
+  for _ in $(seq 1 90); do
+    # kubectl's JSONPath has no nested filters: print name=ReadyStatus and filter here.
+    local rows all
+    rows="$(k -n "$NS" get lynqnodes -o jsonpath='{range .items[*]}{.metadata.name}={.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}' 2>/dev/null || true)"
+    all="$(sed -n 's/=.*//p' <<<"$rows" | sort | xargs)"
+    have="$(sed -n 's/=True$//p' <<<"$rows" | sort | xargs)"
+    [[ "$have" == "$want" && "$all" == "$want" ]] && return 0
+    sleep 2
+  done
+  echo "timed out waiting for LynqNodes [$want], have [$all], ready [$have]" >&2
+  return 1
+}
+
+# capture NAME "shown command" -- real command…
+capture() {
+  local name="$1" shown="$2"; shift 3
+  log "capture $name"
+  { printf '$ %s\n' "$shown"; "$@" 2>&1; } >"$OUT/$name.txt"
+}
+# Same, for kubectl: the page shows the command without --context.
+kc() { local name="$1"; shift; capture "$name" "kubectl $*" -- k "$@"; }
+# And for SQL: shown as the statement, run through the MySQL pod.
+# -vvv makes the mysql client echo the statement and print its own "Query OK" line.
+sc() {
+  local name="$1" stmt="$2"; log "sql $stmt"
+  k -n "$DB_NS" exec deploy/mysql -- mysql -uroot -p"$DB_PASSWORD" -vvv lynq_demo -e "$stmt" 2>/dev/null >"$OUT/$name.txt"
+}
+
+wait_nodes "acme-web gamma-web"
+kc 01-get-lynq get lynqhubs,lynqforms,lynqnodes -n "$NS"
+kc 02-get-resources get deployments,services -n "$NS"
+kc 03-describe-node describe lynqnode acme-web -n "$NS"
+
+sc 04-activate-beta "UPDATE customers SET active = TRUE WHERE id = 'beta';"
+wait_nodes "acme-web beta-web gamma-web"
+kc 05-get-nodes-after-activate get lynqnodes -n "$NS"
+
+sc 06-deactivate-acme "UPDATE customers SET active = FALSE WHERE id = 'acme';"
+wait_nodes "beta-web gamma-web"
+for _ in $(seq 1 30); do k -n "$NS" get deployment acme-web >/dev/null 2>&1 || break; sleep 2; done
+kc 07-get-resources-after-deactivate get deployments,services -n "$NS"
+kc 08-get-hub get lynqhub customers -n "$NS"
+
+cat >"$OUT/meta.json" <<EOF
+{ "chart": "${CHART_VERSION% *}", "appVersion": "${CHART_VERSION#* }", "kubernetes": "$(k version -o json | sed -n 's/.*"gitVersion": "\(v[^"]*\)".*/\1/p' | tail -1)" }
+EOF
+log "wrote $(ls "$OUT" | wc -l | xargs) files to ${OUT#$ROOT/}"
+
+if [[ "${KEEP:-1}" == 0 ]]; then kind delete cluster --name "$CLUSTER"; fi

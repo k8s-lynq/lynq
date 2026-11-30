@@ -84,8 +84,8 @@ function frame(t: number, initial: HeroRow[]) {
  * or removes for it on the next sync. Plays by itself; pauses on hover, focus, off-screen or with
  * the button. Reduced motion shows the finished session without animation.
  */
-export function HeroSql({ rows: initial, formName, syncInterval, filesHref }: {
-  rows: HeroRow[]; formName: string; syncInterval: string; filesHref: string;
+export function HeroSql({ rows: initial, formName, syncInterval, tryHref }: {
+  rows: HeroRow[]; formName: string; syncInterval: string; tryHref: string;
 }) {
   const reduced = useSyncExternalStore(subscribeReduced, () => window.matchMedia(REDUCED).matches, () => true);
   const [t, setT] = useState(0);
@@ -211,8 +211,8 @@ export function HeroSql({ rows: initial, formName, syncInterval, filesHref }: {
 
       <p className="flex flex-wrap items-center justify-between gap-2 border-t border-lynq-border px-4 py-2.5 text-xs text-lynq-muted">
         <span>Changes land on the hub&apos;s next sync (every {syncInterval} here).</span>
-        <a href={filesHref} className="font-medium text-lynq-primary hover:underline">
-          See the files →
+        <a href={tryHref} className="font-medium text-lynq-primary hover:underline">
+          Run it yourself →
         </a>
       </p>
     </div>

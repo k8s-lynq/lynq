@@ -2,7 +2,7 @@
 title: "Installation"
 description: "Install Lynq on a Kubernetes cluster using Helm (recommended), Kustomize, or from source. Covers cert-manager setup, verification, and upgrades."
 ---
-This guide covers deploying Lynq to a production or staging cluster. For a local Minikube setup, see [Quick Start](/docs/quickstart).
+This guide covers deploying Lynq to a production or staging cluster. To try it on a local kind cluster first, see [Quick Start](/docs/quickstart).
 
 ## Prerequisites
 
@@ -38,8 +38,11 @@ helm repo update
 
 helm install lynq lynq/lynq \
   --namespace lynq-system \
-  --create-namespace
+  --create-namespace \
+  --set namespace.create=false
 ```
+
+`namespace.create=false` stops the chart from rendering its own Namespace on top of the one `--create-namespace` makes; without it a fresh install fails with `namespaces "lynq-system" already exists`.
 
 See the [Helm Chart README](https://github.com/k8s-lynq/lynq/blob/main/chart/README.md) for all values.
 
@@ -167,7 +170,7 @@ kubectl apply -f config/rbac/
 
 ## See Also
 
-- [Quick Start](/docs/quickstart) — local Minikube setup with automated scripts
+- [Quick Start](/docs/quickstart) — try the customer-web example on a local kind cluster
 - [Configuration](/docs/reference/configuration) — all operator flags and settings
 - [Security](/docs/operate/security) — RBAC, credential management, and audit logging
 - [Monitoring](/docs/operate/monitoring) — Prometheus metrics and alerting

@@ -8,13 +8,9 @@ Diagnosis and resolution steps for every Lynq Prometheus alert. Each runbook ide
 
 Runbooks for all Lynq alerts, organized by severity. Each runbook includes diagnosis commands, resolution steps, and a verification check to confirm the alert has cleared.
 
-Alert names match `config/prometheus/alerts.yaml`.
+Every alert in `config/prometheus/alerts.yaml`, with the expression that fires it. Each name links to its runbook below.
 
-| Severity | Alerts |
-|----------|--------|
-| Critical | `LynqNodeDegraded`, `LynqNodeResourcesFailed`, `LynqNodeNotReady`, `LynqNodeStatusUnknown`, `HubManyNodesFailure` |
-| Warning | `LynqNodeResourcesMismatch`, `LynqNodeResourcesConflicted`, `LynqNodeHighConflictRate`, `HubNodesFailure`, `HubDesiredCountMismatch`, `LynqFormRolloutFailed`, `LynqNodeReconciliationErrors`, `LynqNodeReconciliationSlow`, `HighApplyFailureRate` |
-| Info | `LynqNodeNewConflictsDetected` |
+<AlertsTable />
 
 ---
 

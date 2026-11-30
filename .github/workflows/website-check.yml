@@ -1,7 +1,8 @@
 name: Website Check
 
-# Runs on every PR that can change what the site says: its content and code, and the code whose
-# numbers and behavior the site quotes (counted by lib/facts.ts and the lynq-docs-drift skill).
+# Runs on every PR that can change what the site says: its content and code, and the sources the
+# reference pages are generated from (lib/reference.ts: metrics, alerts, CRDs, template functions)
+# or checked against (scripts/check-content.mjs, the lynq-docs-drift skill).
 on:
   pull_request:
     paths:
@@ -10,6 +11,7 @@ on:
       - 'api/**'
       - 'internal/**'
       - 'config/prometheus/**'
+      - 'config/crd/**'
       - 'chart/**'
       - 'README.md'
       - '.github/workflows/test-e2e.yml'

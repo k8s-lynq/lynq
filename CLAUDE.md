@@ -103,7 +103,7 @@ LynqNode Controller -> Reconciles each LynqNode -> SSA applies resources
   - Database row is deleted
   - Row's `activate` field becomes false
   - Template no longer references this hub
-  - Detailed events emitted: `LynqNodeDeleting`, `LynqNodeDeleted`, `LynqNodeDeletionFailed`
+  - Detailed events emitted on the LynqHub: `NodeDeleting`, `NodeDeleted`, `NodeDeletionFailed`
   - LynqNode finalizers ensure proper resource cleanup before deletion
 
 **Required Value Mappings**:

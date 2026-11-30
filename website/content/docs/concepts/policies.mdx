@@ -126,7 +126,7 @@ Use when safety matters more than availability, or when resources might be manag
 
 ### `Force`
 
-Lynq takes ownership using SSA with `force=true`. Emits a `ForceApply` warning event.
+Lynq takes ownership using SSA with `force=true`. No event is recorded for a successful takeover; `apply_attempts_total{conflict_policy="Force"}` counts these applies.
 
 ```yaml
 deployments:
@@ -205,9 +205,10 @@ kubectl describe lynqnode <name> -n lynq-system
 
 Key events:
 - `ResourceConflict` — conflict detected (Stuck policy)
-- `ForceApply` — forced ownership transfer
 - `DependencySkipped` — resource skipped due to failed dependency
-- `LynqNodeDeleting` / `LynqNodeDeleted` — deletion lifecycle
+- `NodeDeleting` / `NodeDeleted` (on the LynqHub) and `LynqNodeDeleted` (on the LynqNode) — deletion lifecycle
+
+Every reason is listed in [Monitoring → Events](/docs/operate/monitoring#events).
 
 ## Metrics
 

@@ -14,7 +14,7 @@ const HEADLINE = 'Your database already knows what should run.';
 const SUBHEADLINE =
   'Lynq turns each row into a complete set of Kubernetes resources, keeps it in sync as the row changes, and cleans it up when the row goes away — without writing a controller.';
 
-const INSTALL = 'helm repo add lynq https://k8s-lynq.github.io/lynq\nhelm install lynq lynq/lynq -n lynq-system --create-namespace';
+const INSTALL = 'helm repo add lynq https://k8s-lynq.github.io/lynq\nhelm install lynq lynq/lynq -n lynq-system --create-namespace --set namespace.create=false';
 
 export const metadata: Metadata = {
   title: { absolute: `${appName} — Infrastructure as Data for Kubernetes` },
@@ -99,7 +99,7 @@ export default async function HomePage() {
             formName="web"
             rows={[...sql.matchAll(/\('(\w+)',\s*(TRUE|FALSE)/g)].map((m) => ({ id: m[1], active: m[2] === 'TRUE' }))}
             syncInterval={/syncInterval:\s*(\S+)/.exec(hub)?.[1] ?? '30s'}
-            filesHref={`${githubUrl}/tree/main/examples/customer-web`}
+            tryHref="/docs/quickstart"
           />
         </div>
       </section>

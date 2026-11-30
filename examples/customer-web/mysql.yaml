@@ -1,0 +1,55 @@
+# A throwaway MySQL for trying the example. It loads rows.sql on first start, from the
+# customers-sql ConfigMap:
+#   kubectl create configmap customers-sql -n lynq-demo --from-file=rows.sql
+# Not for production: one replica, no volume, a fixed password.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mysql-auth
+  namespace: lynq-demo
+stringData:
+  password: lynq-demo-password
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mysql
+  namespace: lynq-demo
+spec:
+  selector:
+    matchLabels: { app: mysql }
+  template:
+    metadata:
+      labels: { app: mysql }
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.4
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom: { secretKeyRef: { name: mysql-auth, key: password } }
+            - name: MYSQL_PASSWORD
+              valueFrom: { secretKeyRef: { name: mysql-auth, key: password } }
+            - { name: MYSQL_DATABASE, value: lynq_demo }
+            - { name: MYSQL_USER, value: lynq_reader }
+          ports:
+            - containerPort: 3306
+          readinessProbe:
+            exec:
+              command: [sh, -c, 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT 1 FROM lynq_demo.customers LIMIT 1"']
+            periodSeconds: 3
+          volumeMounts:
+            - { name: init, mountPath: /docker-entrypoint-initdb.d }
+      volumes:
+        - name: init
+          configMap: { name: customers-sql }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  namespace: lynq-demo
+spec:
+  selector: { app: mysql }
+  ports:
+    - port: 3306

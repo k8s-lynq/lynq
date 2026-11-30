@@ -124,7 +124,7 @@ request costs you.
 
 ```bash
 helm repo add lynq https://k8s-lynq.github.io/lynq
-helm install lynq lynq/lynq --namespace lynq-system --create-namespace
+helm install lynq lynq/lynq --namespace lynq-system --create-namespace --set namespace.create=false
 ```
 
 cert-manager is required ([installation](https://lynq.sh/docs/install)).

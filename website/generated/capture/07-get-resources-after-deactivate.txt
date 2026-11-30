@@ -1,0 +1,8 @@
+$ kubectl get deployments,services -n customers
+NAME                        READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/beta-web    1/1     1            1           30s
+deployment.apps/gamma-web   1/1     1            1           90s
+
+NAME                TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)   AGE
+service/beta-web    ClusterIP   10.96.182.162   <none>        80/TCP    30s
+service/gamma-web   ClusterIP   10.96.25.79     <none>        80/TCP    81s

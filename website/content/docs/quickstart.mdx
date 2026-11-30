@@ -1,181 +1,186 @@
 ---
 title: "Quick Start"
-description: "Get Lynq running on Minikube in under 5 minutes. Automated scripts set up a complete local environment with MySQL, sample data, and live node provisioning."
+description: "Run Lynq on a local kind cluster with a small MySQL table, then change rows and watch each customer's Deployment and Service appear and go. About 10 minutes; every output on this page is real."
 ---
-<Callout type="info" title="Time to working">
+You will run the `customer-web` example: a MySQL table with one row per customer, and a LynqForm that gives every active customer a Deployment and a Service. Then you change rows and watch the cluster follow.
 
-~5 minutes. Automated scripts handle cluster, cert-manager, MySQL, and operator setup.
-
-</Callout>
+Every output block on this page was printed by these exact commands, run by `website/scripts/capture/capture.sh`.
 
 <Callout type="info" title="No cluster? Try it in your browser">
 
-The [interactive Killercoda scenario](https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart) runs the same flow in a disposable cluster — nothing to install, about 10 minutes. A second scenario shows how to [adopt existing resources](https://killercoda.com/lynq-operator/course/killercoda/lynq-existing-resources) with `conflictPolicy: Force`.
+The [Killercoda scenario](https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart) runs a similar flow in a disposable cluster, with nothing to install.
 
 </Callout>
 
 ## Prerequisites
 
-| Tool | Version | Install |
-|------|---------|---------|
-| Minikube | v1.28.0+ | `brew install minikube` (macOS) or [minikube.sigs.k8s.io](https://minikube.sigs.k8s.io/docs/start/) |
-| kubectl | v1.28.0+ | `brew install kubectl` or [kubernetes.io](https://kubernetes.io/docs/tasks/tools/) |
-| Docker | Latest | Docker Desktop (macOS) or Docker Engine (Linux) |
+| Tool | Install |
+|------|---------|
+| Docker | Docker Desktop, OrbStack, or Docker Engine |
+| kind | `brew install kind` or [kind.sigs.k8s.io](https://kind.sigs.k8s.io/docs/user/quick-start/#installation) |
+| kubectl | `brew install kubectl` or [kubernetes.io](https://kubernetes.io/docs/tasks/tools/) |
+| Helm | `brew install helm` or [helm.sh](https://helm.sh/docs/intro/install/) |
 
-System requirements: 1+ core, 1+ GB RAM, 5+ GB disk.
+<Steps>
 
-All setup commands below run from the repository root:
+<Step>
+
+### Create a cluster and install Lynq
+
+Lynq's admission webhooks get their TLS certificates from cert-manager, so it goes first.
 
 ```bash
-git clone https://github.com/k8s-lynq/lynq && cd lynq
+kind create cluster --name lynq
+
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment --all
+
+helm repo add lynq https://k8s-lynq.github.io/lynq
+helm install lynq lynq/lynq -n lynq-system --create-namespace --set namespace.create=false --wait
 ```
 
-## Setup (5 Steps)
+`namespace.create=false` stops the chart from rendering its own Namespace on top of the one `--create-namespace` makes. Without it, a fresh install fails with `namespaces "lynq-system" already exists`.
 
-### Step 1: Prepare Minikube Cluster
+</Step>
 
-Run (~2 min): `./scripts/setup-minikube.sh`
+<Step>
 
-Bootstraps the base cluster with cert-manager and Lynq CRDs. Creates: Minikube control plane + kubeconfig, cert-manager v1.13.2, namespaces `lynq-system` / `lynq-test`, Lynq CRDs.
+### Start a database with three customers
 
-Verify:
+Get the example files:
 
 ```bash
-kubectl get nodes                  # shows Ready
+git clone --depth 1 https://github.com/k8s-lynq/lynq
+cd lynq/examples/customer-web
+```
+
+`rows.sql` is the table. `acme` and `gamma` are active; `beta` is not.
+
+<RepoFile path="examples/customer-web/rows.sql" />
+
+Load it into a throwaway MySQL:
+
+```bash
+kubectl create namespace lynq-demo
+kubectl create configmap customers-sql -n lynq-demo --from-file=rows.sql
+kubectl apply -f mysql.yaml
+kubectl rollout status deployment/mysql -n lynq-demo
+```
+
+</Step>
+
+<Step>
+
+### Point Lynq at the table
+
+The LynqHub says where the rows are and which columns are the id and the active flag:
+
+<RepoFile path="examples/customer-web/lynqhub.yaml" />
+
+The LynqForm says what every active row gets:
+
+<RepoFile path="examples/customer-web/lynqform.yaml" />
+
+Apply both in a namespace of their own, with the password the hub reads:
+
+```bash
+kubectl create namespace customers
+kubectl create secret generic mysql-credentials -n customers --from-literal=password=lynq-demo-password
+kubectl apply -n customers -f lynqhub.yaml -f lynqform.yaml
+```
+
+</Step>
+
+<Step>
+
+### See what Lynq created
+
+Within one sync (30 seconds here), there is a LynqNode for each active row:
+
+<Captured name="01-get-lynq" />
+
+Each LynqNode applied its Deployment and Service. `beta` is inactive, so it has none:
+
+<Captured name="02-get-resources" />
+
+A LynqNode's status says what it applied and whether it is Ready:
+
+<Captured name="03-describe-node" from="Status:" />
+
+</Step>
+
+<Step>
+
+### Change the table
+
+Turn `beta` on:
+
+```bash
+kubectl exec -n lynq-demo deploy/mysql -- \
+  mysql -uroot -plynq-demo-password -vvv lynq_demo \
+  -e "UPDATE customers SET active = TRUE WHERE id = 'beta';"
+```
+
+<Captured name="04-activate-beta" />
+
+On the next sync, `beta-web` appears:
+
+<Captured name="05-get-nodes-after-activate" />
+
+Now turn `acme` off:
+
+```bash
+kubectl exec -n lynq-demo deploy/mysql -- \
+  mysql -uroot -plynq-demo-password -vvv lynq_demo \
+  -e "UPDATE customers SET active = FALSE WHERE id = 'acme';"
+```
+
+<Captured name="06-deactivate-acme" />
+
+Its LynqNode is deleted, and with it the Deployment and Service:
+
+<Captured name="07-get-resources-after-deactivate" />
+
+The hub counts what it wants and what is Ready:
+
+<Captured name="08-get-hub" />
+
+</Step>
+
+</Steps>
+
+## If something is stuck
+
+**No LynqNodes after a minute.** Check the hub's conditions; a wrong password or host shows here:
+
+```bash
+kubectl describe lynqhub customers -n customers
+```
+
+**A LynqNode is not Ready.** Its conditions and events name the resource that failed:
+
+```bash
+kubectl describe lynqnode acme-web -n customers
+```
+
+**The controller is not running.** cert-manager must be Ready first:
+
+```bash
 kubectl get pods -n cert-manager
-kubectl get crds | grep lynq
+kubectl logs -n lynq-system deploy/lynq-controller-manager
 ```
 
-### Step 2: Deploy Lynq
+More in [Troubleshooting](/docs/operate/troubleshooting).
 
-Run (~2 min): `./scripts/deploy-to-minikube.sh`
-
-Requires Step 1 complete (Minikube + cert-manager running, kubectl context pointing to Minikube). Builds the controller image and deploys it into `lynq-system`. Creates: Lynq controller-manager Deployment/Service, webhook configuration and TLS Secret (via cert-manager), metrics and leader-election resources.
-
-Verify:
+## Clean up
 
 ```bash
-kubectl get pods -n lynq-system    # controller Ready
-kubectl logs -n lynq-system -l control-plane=controller-manager --tail=20
-kubectl get validatingwebhookconfiguration | grep lynq
+kind delete cluster --name lynq
 ```
 
-### Step 3: Deploy MySQL Test Database
+## Next
 
-Run (~1 min): `./scripts/deploy-mysql.sh`
-
-Requires Step 2 complete (Lynq operator running; namespace `lynq-test` exists from Step 1). Installs a MySQL 8.0 instance with sample node rows inside `lynq-test`. Creates: mysql Deployment/Service, nodes database and node_configs table, three sample node rows, read-only user `node_reader` and its Secret.
-
-Verify:
-
-```bash
-kubectl get pods -n lynq-test | grep mysql
-kubectl exec -it deployment/mysql -n lynq-test -- mysql -e "SHOW DATABASES;"
-kubectl get secret mysql-credentials -n lynq-test
-```
-
-### Step 4: Create LynqHub
-
-Run (~30 sec): `./scripts/deploy-lynqhub.sh`
-
-Requires Step 3 complete (MySQL endpoint Ready; `mysql-credentials` Secret exists). Creates the LynqHub CR that syncs MySQL rows every 30 seconds: LynqHub CR `test-hub`, column and extraValue mappings, recurring sync loop.
-
-Verify:
-
-```bash
-kubectl get lynqhub test-hub -n lynq-system -o yaml | grep syncInterval
-kubectl get lynqhub test-hub -o jsonpath="{.status.desiredNodes}" 2>/dev/null || true
-kubectl logs -n lynq-system -l control-plane=controller-manager --tail=20   # hub sync messages
-```
-
-### Step 5: Apply LynqForm
-
-Run (~30 sec): `./scripts/deploy-lynqform.sh`
-
-Requires Step 4 complete (`test-hub` reports Ready; permissions to create templates in the same namespace as the hub). Defines the blueprint (Deployment, Service, etc.) for each active node. Creates: LynqForm CR `test-template`, Deployment/Service definitions, hub-template linkage.
-
-Verify:
-
-```bash
-kubectl get lynqform test-template -n lynq-system
-kubectl get lynqnodes
-kubectl get deployments,services -n lynq-test -l lynq.sh/node
-```
-
-All steps are done. Adding a database row now provisions resources automatically.
-
-## Verify It Works
-
-```bash
-# 1. LynqNode CRs — one per active row
-kubectl get lynqnodes -n lynq-system
-# NAME                          READY   DESIRED   FAILED   AGE
-# acme-corp-test-template       2/2     2         0        2m
-# beta-inc-test-template        2/2     2         0        2m
-
-# 2. Resources created for each active node
-kubectl get deployments,services -n lynq-test -l lynq.sh/node
-
-# 3. Live lifecycle: insert a row → resource appears within 30s
-# The deploy-mysql.sh script seeds the `lynq_demo.tenants` table
-# (default; override via MYSQL_DATABASE).
-kubectl exec -it deployment/mysql -n lynq-test -- \
-  mysql -u root -p"$(kubectl get secret mysql-credentials -n lynq-test -o jsonpath='{.data.password}' | base64 -d)" \
-  -e "INSERT INTO lynq_demo.tenants (uid, host_or_url, activate, deploy_image, plan_id) VALUES ('delta-co', 'https://delta.example.com', TRUE, 'nginx:stable', 'starter');"
-
-sleep 35
-kubectl get lynqnode delta-co-test-template -n lynq-system
-
-# 4. Deactivate → resources clean up within 30s
-kubectl exec -it deployment/mysql -n lynq-test -- \
-  mysql -u root -p"$(kubectl get secret mysql-credentials -n lynq-test -o jsonpath='{.data.password}' | base64 -d)" \
-  -e "UPDATE lynq_demo.tenants SET activate = FALSE WHERE uid = 'delta-co';"
-
-sleep 35
-kubectl get lynqnode delta-co-test-template -n lynq-system  # Not found
-```
-
-## Troubleshooting
-
-**Operator not starting** — cert-manager must be Ready before Lynq starts:
-```bash
-kubectl get pods -n cert-manager
-kubectl logs -n lynq-system -l control-plane=controller-manager
-```
-
-**Nodes not created** — check the hub sync and confirm `activate = TRUE` in the database:
-```bash
-kubectl get lynqhub test-hub -n lynq-system -o yaml
-kubectl exec -it deployment/mysql -n lynq-test -- \
-  mysql -u node_reader -p"$(kubectl get secret mysql-credentials -n lynq-test -o jsonpath='{.data.password}' | base64 -d)" \
-  -e "SELECT uid, activate FROM lynq_demo.tenants;"
-```
-
-**Resources missing** — inspect the LynqNode status for failures:
-```bash
-kubectl describe lynqnode <name> -n lynq-system
-```
-
-For detailed diagnostics, see [Troubleshooting](/docs/operate/troubleshooting).
-
-## Cleanup
-
-```bash
-# Remove everything except the cluster
-kubectl delete lynqnodes --all -n lynq-system
-kubectl delete lynqform test-template -n lynq-system
-kubectl delete lynqhub test-hub -n lynq-system
-
-# Full teardown
-./scripts/cleanup-minikube.sh
-```
-
-Scripts support env var overrides — run `./scripts/<name>.sh --help` for options.
-
-## See Also
-
-- [Installation](/docs/install) — deploy to a production cluster
-- [Datasources](/docs/guides/datasource) — connect to your own MySQL database
-- [Templates](/docs/guides/templates) — template syntax and 200+ functions
-- [Policies](/docs/concepts/policies) — control resource creation, deletion, and conflict behavior
-- [Use Cases](/examples) — common patterns and worked examples
+- [Installation](/docs/install) — a production or staging cluster
+- [Datasources](/docs/guides/datasource) — connect your own database
+- [Templates](/docs/guides/templates) — what a LynqForm can render
+- [Policies](/docs/concepts/policies) — keep resources on delete, take over existing ones, and more

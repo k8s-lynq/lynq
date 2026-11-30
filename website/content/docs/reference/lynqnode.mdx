@@ -180,6 +180,18 @@ kubectl annotate lynqnode <name> lynq.sh/force-reconcile=$(date +%s) --overwrite
 watch kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
 ```
 
+## All Fields
+
+Every field the CRD accepts, read from the installed schema. The sections above explain the ones that need it.
+
+### Spec
+
+<CrdFields kind="LynqNode" root="spec" />
+
+### Status
+
+<CrdFields kind="LynqNode" root="status" />
+
 ## See Also
 
 - [Resource Lifecycle](/docs/concepts/lifecycle) — tracking labels, orphan markers, re-adoption, cross-namespace

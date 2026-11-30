@@ -40,6 +40,12 @@ whose docs were fully reviewed, so each run covers only what is new.
    - Illustrations (`website/remotion/compositions/*.tsx`) and tools (`website/components/tools/`)
      encode behavior too. If one now shows something the code no longer does, fix it (illustrations
      through the `lynq-visuals` skill) or log it in the report.
+   - Some tables are generated at build time and need no edit: metrics (`<MetricsTable />`), alerts
+     (`<AlertsTable />`), CRD fields (`<CrdFields />`) and template functions (`<TemplateFunctions />`),
+     from `website/lib/reference.ts`. The prose around them still needs reading.
+   - Terminal output on the site comes from `website/scripts/capture/capture.sh`
+     (`<Captured name="…" />`). After a release, re-run it (or the Website Capture workflow) and read
+     the diff in `website/generated/capture`: a changed column or message may make prose wrong.
    - If a commit only changes internals with no user-visible effect, tick the box with "no doc impact".
 
 4. **Handle UNMAPPED.** Each listed file changed but no area covers it. Add it to the right area in

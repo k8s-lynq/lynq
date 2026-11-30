@@ -131,7 +131,7 @@ Syncs the database on `spec.source.syncInterval` (default: 30s):
 1. Queries external datasource; filters rows where `activate` is truthy
 2. Calculates desired LynqNode set: `referencingForms × activeRows`
 3. Creates missing LynqNode CRs, updates existing ones, deletes excess
-4. Emits events: `LynqNodeDeleting`, `LynqNodeDeleted`, `LynqNodeDeletionFailed`
+4. Records events on the LynqHub: `NodeDeleting`, `NodeDeleted`, `NodeDeletionFailed`
 5. Updates `status.{referencingTemplates, desired, ready, failed}`
 
 ### LynqForm Controller
