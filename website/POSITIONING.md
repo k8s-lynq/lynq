@@ -41,17 +41,18 @@ every stack at once when the template changes.
 
 ## Proof points
 
-Every proof point links to the thing that proves it. A number on the site must be listed in
-`.claude/skills/lynq-docs-drift/docs-map.json` so a release cannot make it stale.
+Every proof point links to the thing that proves it. Counts are not proof points: the landing page
+shows none. A number in the docs must be listed in `.claude/skills/lynq-docs-drift/docs-map.json`
+so a release cannot make it stale.
 
 | Claim | Proof (source of truth) | Shown as |
 |---|---|---|
 | A row becomes a resource set within the sync interval (default 30s) | `api/v1/lynqhub_types.go` default; e2e suite | Real terminal capture: INSERT → `kubectl get` |
-| 16 resource types per template: 15 built-in kinds plus raw `manifests` | `api/v1/lynqform_types.go` TResource arrays | Capabilities strip (checked by docs-drift) |
+| 16 resource types per template: 15 built-in kinds plus raw `manifests` | `api/v1/lynqform_types.go` TResource arrays | LynqForm reference (not a landing number) |
 | Deleting or deactivating a row cleans up, respecting `deletionPolicy` | finalizer + orphan cleanup in `lynqnode_controller.go` | Captured events `LynqNodeDeleting/Deleted` |
 | Template changes roll out gradually (`maxSkew`) and report stalls (`progressDeadlineSeconds`) | `rollout_progress.go`, e2e "Rollout Progress Deadline" | Captured `status.rollout` before/after |
 | External edits are corrected | watch + periodic force-reapply | Captured drift → revert sequence |
-| 15 metrics, 15 alert rules, each with a runbook | `internal/metrics/metrics.go`, `config/prometheus/alerts.yaml` | Observability section (checked by docs-drift) |
+| 15 metrics, 15 alert rules, each with a runbook | `internal/metrics/metrics.go`, `config/prometheus/alerts.yaml` | Monitoring docs and runbooks (not a landing number) |
 | Tested on Kubernetes v1.32–v1.34 | `.github/workflows/test-e2e.yml` matrix | README, installation (checked by docs-drift) |
 
 Not claimed until a reproducible benchmark exists in the repo: scale numbers ("10,000 nodes"),

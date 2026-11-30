@@ -1,0 +1,10 @@
+{
+  "title": "Integrations",
+  "pages": [
+    "argocd",
+    "flux",
+    "crossplane",
+    "crossplane-fullstack",
+    "external-dns"
+  ]
+}

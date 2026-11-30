@@ -27,6 +27,7 @@ import sys
 
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAP_PATH = os.path.join(SKILL_DIR, "docs-map.json")
+ROADMAP = "website/content/pages/roadmap.mdx"
 STABLE_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 
 
@@ -132,8 +133,8 @@ def check_e2e_matrix(cfg: dict) -> list[str]:
 
 
 def check_roadmap(latest: str) -> list[str]:
-    if f"({latest})" not in read("docs/roadmap.md"):
-        return [f"docs/roadmap.md: no entry tagged ({latest})"]
+    if f"({latest})" not in read(ROADMAP):
+        return [f"{ROADMAP}: no entry tagged ({latest})"]
     return []
 
 

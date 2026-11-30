@@ -1,0 +1,53 @@
+// Runs after `next build` (static export in out/).
+// 1. Writes a redirect page for every old VitePress URL in redirects.json. GitHub Pages has no
+//    server-side redirects, so each is an HTML page with meta refresh + canonical, plus a JS
+//    redirect that keeps the #fragment.
+// 2. Fails if a redirect would overwrite a real page, or points at a page that does not exist.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const out = join(root, 'out');
+const redirects = JSON.parse(readFileSync(join(root, 'redirects.json'), 'utf8'));
+delete redirects.$comment;
+
+const pageExists = (path) =>
+  path === '/' || existsSync(join(out, `${path}.html`)) || existsSync(join(out, path, 'index.html'));
+
+const errors = [];
+for (const [from, to] of Object.entries(redirects)) {
+  const target = to.split('#')[0];
+  if (!pageExists(target)) {
+    errors.push(`${from} → ${to}: target page does not exist`);
+    continue;
+  }
+  const file = join(out, `${from}.html`);
+  if (existsSync(file)) {
+    errors.push(`${from}: a real page already exists there; remove the redirect`);
+    continue;
+  }
+  mkdirSync(dirname(file), { recursive: true });
+  const href = JSON.stringify(to);
+  writeFileSync(
+    file,
+    `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moved to ${to}</title>
+<link rel="canonical" href="https://lynq.sh${to}">
+<meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="0; url=${to}">
+<script>location.replace(${href} + (location.hash && !${href}.includes('#') ? location.hash : ''));</script>
+</head>
+<body><p>This page moved to <a href="${to}">${to}</a>.</p></body>
+</html>
+`,
+  );
+}
+if (errors.length) {
+  console.error('postbuild: redirect errors:\n  ' + errors.join('\n  '));
+  process.exit(1);
+}
+console.log(`postbuild: wrote ${Object.keys(redirects).length} redirect pages`);

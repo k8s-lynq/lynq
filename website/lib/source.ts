@@ -1,0 +1,69 @@
+import { llms, loader } from 'fumadocs-core/source';
+import { defineCollections, defineDocs } from 'fumadocs-mdx/macro';
+import { applyMdxPreset } from 'fumadocs-mdx/config';
+import { metaSchema, pageSchema } from 'fumadocs-core/source/schema';
+import { z } from 'zod';
+import { docsRoute } from './shared';
+
+// Shared MDX options: languages Shiki does not ship (promql) render as plain text instead of failing.
+const mdxOptions = applyMdxPreset({
+  rehypeCodeOptions: { fallbackLanguage: 'plaintext' },
+});
+
+// Docs (/docs/*) — sidebar order lives in content/docs/**/meta.json (IA.md).
+const docs = defineDocs({
+  dir: 'content/docs',
+  docs: { schema: pageSchema, mdxOptions, postprocess: { includeProcessedMarkdown: true } },
+  meta: { schema: metaSchema },
+});
+
+export const source = loader({
+  baseUrl: docsRoute,
+  source: docs.toFumadocsSource(),
+  plugins: [],
+});
+
+// Examples gallery (/examples/*).
+const examples = defineDocs({
+  dir: 'content/examples',
+  docs: { schema: pageSchema, mdxOptions, postprocess: { includeProcessedMarkdown: true } },
+  meta: { schema: metaSchema },
+});
+
+export const examplesSource = loader({
+  baseUrl: '/examples',
+  source: examples.toFumadocsSource(),
+});
+
+// Blog (/blog/*).
+const blogSchema = pageSchema.extend({
+  date: z.coerce.date(),
+  author: z.string().default('Lynq Team'),
+  tags: z.array(z.string()).optional(),
+  image: z.string().optional(),
+});
+
+export const blog = defineCollections({
+  type: 'doc',
+  dir: 'content/blog',
+  schema: blogSchema,
+  mdxOptions,
+  postprocess: { includeProcessedMarkdown: true },
+});
+
+// Standalone pages at the site root (/roadmap).
+export const pages = defineCollections({
+  type: 'doc',
+  dir: 'content/pages',
+  schema: pageSchema,
+  mdxOptions,
+  postprocess: { includeProcessedMarkdown: true },
+});
+
+export const docsLlms = llms(source, {
+  renderPage: async (page) => `# ${page.data.title} (${page.url})
+
+${await page.data.getText('processed')}`,
+  // link to the files under `/llms.mdx`
+  renderUrl: (item) => (/^\/.*\.(md|txt)$/.test(item.url) ? `/llms.mdx${item.url}` : item.url),
+});

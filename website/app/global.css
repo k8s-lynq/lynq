@@ -1,0 +1,92 @@
+@import 'tailwindcss';
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+@import './tokens.generated.css';
+
+/* Map Fumadocs' color slots onto Lynq tokens (tokens/lynq.json). Light is :root, dark is .dark. */
+@theme {
+  --color-fd-background: var(--lynq-background);
+  --color-fd-foreground: var(--lynq-foreground);
+  --color-fd-muted: var(--lynq-surface-muted);
+  --color-fd-muted-foreground: var(--lynq-foreground-muted);
+  --color-fd-popover: var(--lynq-surface);
+  --color-fd-popover-foreground: var(--lynq-foreground);
+  --color-fd-card: var(--lynq-surface);
+  --color-fd-card-foreground: var(--lynq-foreground);
+  --color-fd-border: var(--lynq-border);
+  --color-fd-primary: var(--lynq-primary);
+  --color-fd-primary-foreground: var(--lynq-primary-foreground);
+  --color-fd-secondary: var(--lynq-surface-muted);
+  --color-fd-secondary-foreground: var(--lynq-foreground);
+  --color-fd-accent: var(--lynq-accent);
+  --color-fd-accent-foreground: var(--lynq-accent-foreground);
+  --color-fd-ring: var(--lynq-primary);
+
+  /* Lynq utilities: bg-lynq-surface, text-lynq-muted, border-lynq, text-status-ready … */
+  --color-lynq-bg: var(--lynq-background);
+  --color-lynq-surface: var(--lynq-surface);
+  --color-lynq-surface-muted: var(--lynq-surface-muted);
+  --color-lynq-fg: var(--lynq-foreground);
+  --color-lynq-muted: var(--lynq-foreground-muted);
+  --color-lynq-border: var(--lynq-border);
+  --color-lynq-primary: var(--lynq-primary);
+  --color-lynq-accent: var(--lynq-accent);
+  --color-lynq-teal: var(--lynq-brand-teal);
+  --color-status-ready: var(--lynq-status-ready);
+  --color-status-progressing: var(--lynq-status-progressing);
+  --color-status-failed: var(--lynq-status-failed);
+  --color-status-skipped: var(--lynq-status-skipped);
+  --color-kind-hub: var(--lynq-kind-hub);
+  --color-kind-form: var(--lynq-kind-form);
+  --color-kind-node: var(--lynq-kind-node);
+  --color-kind-row: var(--lynq-kind-row);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+/* neutral.css darkens the sidebar with its own values; keep it on Lynq tokens. */
+.dark #nd-sidebar {
+  --color-fd-muted: var(--lynq-surface-muted);
+  --color-fd-secondary: var(--lynq-surface-muted);
+  --color-fd-muted-foreground: var(--lynq-foreground-muted);
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html > body[data-scroll-locked] {
+  margin-right: 0px !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--lynq-primary);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  left: 0.5rem;
+  top: -3rem;
+  z-index: 100;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--lynq-radius-sm);
+  background: var(--lynq-primary);
+  color: var(--lynq-primary-foreground);
+}
+.skip-link:focus {
+  top: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

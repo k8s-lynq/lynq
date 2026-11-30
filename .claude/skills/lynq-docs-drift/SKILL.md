@@ -37,8 +37,9 @@ whose docs were fully reviewed, so each run covers only what is new.
      it added that no doc mentions (new fields, flags, conditions, events, metrics, alerts, defaults).
    - "already edited in range" means the doc changed in the same range. It may still miss a commit, so
      check it against all of them.
-   - Interactive components (`*.vue` visualizers) encode behavior too. If one now animates something
-     the code no longer does, fix it or log it in the report.
+   - Illustrations (`website/remotion/compositions/*.tsx`) and tools (`website/components/tools/`)
+     encode behavior too. If one now shows something the code no longer does, fix it (illustrations
+     through the `lynq-visuals` skill) or log it in the report.
    - If a commit only changes internals with no user-visible effect, tick the box with "no doc impact".
 
 4. **Handle UNMAPPED.** Each listed file changed but no area covers it. Add it to the right area in
@@ -46,12 +47,12 @@ whose docs were fully reviewed, so each run covers only what is new.
    in the report.
 
 5. **Release-level updates** (always, for each new stable tag in range):
-   - `docs/roadmap.md`: a `(vX.Y.Z)` entry under the current minor version, written from the commits
-     — what users get, not how it was implemented.
+   - `website/content/pages/roadmap.mdx`: a `(vX.Y.Z)` entry under the current minor version,
+     written from the commits — what users get, not how it was implemented.
    - `README.md`: the feature list and supported datasources still match the code.
 
-6. Re-run with `--drift-only` until it prints `None.` and exits 0. Build the docs site and run the
-   internal-link check (see Verification).
+6. Re-run with `--drift-only` until it prints `None.` and exits 0. Build the site and run the
+   link check (see Verification).
 
 7. Once the doc changes are merged, record the review:
 
@@ -81,9 +82,8 @@ drove it. List every DRIFT item you fixed. Name anything you could not verify.
 
 ```bash
 python3 .claude/skills/lynq-docs-drift/scripts/check_docs_drift.py --drift-only
-cd docs && npx vitepress build      # must succeed
+cd website && npm run build && node scripts/check-links.mjs   # must succeed
 ```
 
-After the build, check internal links in `docs/.vitepress/dist`: every `href="/..."` must resolve to
-an existing `.html` file or directory `index.html`. The build does not catch links inside Vue
-components.
+`check-links.mjs` resolves every internal link and `#fragment` in `website/out`, including links
+inside React components, which the build itself does not check.

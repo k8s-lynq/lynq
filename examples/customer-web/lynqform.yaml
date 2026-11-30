@@ -1,0 +1,35 @@
+# What to create for every active customer row.
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: web
+spec:
+  hubId: customers
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-web"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: 1
+          selector:
+            matchLabels: { app: "{{ .uid }}-web" }
+          template:
+            metadata:
+              labels: { app: "{{ .uid }}-web", plan: "{{ .plan }}" }
+            spec:
+              containers:
+                - name: web
+                  image: "{{ .image }}"
+                  ports: [{ containerPort: 80 }]
+  services:
+    - id: svc
+      nameTemplate: "{{ .uid }}-web"
+      dependIds: [app]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector: { app: "{{ .uid }}-web" }
+          ports: [{ port: 80, targetPort: 80 }]

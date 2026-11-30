@@ -1,125 +1,276 @@
 {
-  "$comment": "Single source of truth for which user-facing docs depend on which code. Edit this file when a doc moves (e.g. the Phase 2 move from docs/ to website/) or a new code area appears. Paths are repo-relative; globs use fnmatch (** matches across directories).",
-
+  "$comment": "Single source of truth for which user-facing docs depend on which code. Edit this file when a doc moves or a new code area appears. Paths are repo-relative; globs use fnmatch (** matches across directories).",
   "reviewed_through": "v1.1.20",
-
   "always_review": [
-    { "doc": "docs/roadmap.md", "why": "Every stable release needs its own entry under the current minor version." },
-    { "doc": "README.md", "why": "Feature list, supported datasources, tested Kubernetes versions." }
+    {
+      "doc": "website/content/pages/roadmap.mdx",
+      "why": "Every stable release needs its own entry under the current minor version."
+    },
+    {
+      "doc": "README.md",
+      "why": "Feature list, supported datasources, tested Kubernetes versions."
+    }
   ],
-
   "areas": [
     {
       "name": "LynqHub API",
-      "code": ["api/v1/lynqhub_types.go", "config/crd/bases/*lynqhubs.yaml"],
-      "docs": ["docs/api-lynqhub.md", "docs/api.md", "docs/datasource.md"]
+      "code": [
+        "api/v1/lynqhub_types.go",
+        "config/crd/bases/*lynqhubs.yaml"
+      ],
+      "docs": [
+        "website/content/docs/reference/lynqhub.mdx",
+        "website/content/docs/reference/api.mdx",
+        "website/content/docs/guides/datasource.mdx"
+      ]
     },
     {
       "name": "LynqForm API",
-      "code": ["api/v1/lynqform_types.go", "config/crd/bases/*lynqforms.yaml"],
-      "docs": ["docs/api-lynqform.md", "docs/api.md", "docs/templates.md"]
+      "code": [
+        "api/v1/lynqform_types.go",
+        "config/crd/bases/*lynqforms.yaml"
+      ],
+      "docs": [
+        "website/content/docs/reference/lynqform.mdx",
+        "website/content/docs/reference/api.mdx",
+        "website/content/docs/guides/templates.mdx"
+      ]
     },
     {
       "name": "LynqNode API",
-      "code": ["api/v1/lynqnode_types.go", "config/crd/bases/*lynqnodes.yaml"],
-      "docs": ["docs/api-lynqnode.md", "docs/api.md", "docs/troubleshooting.md"]
+      "code": [
+        "api/v1/lynqnode_types.go",
+        "config/crd/bases/*lynqnodes.yaml"
+      ],
+      "docs": [
+        "website/content/docs/reference/lynqnode.mdx",
+        "website/content/docs/reference/api.mdx",
+        "website/content/docs/operate/troubleshooting.mdx"
+      ]
     },
     {
       "name": "TResource fields and policies",
-      "code": ["api/v1/common_types.go", "internal/apply/**"],
-      "docs": ["docs/api-lifecycle.md", "docs/policies.md", "docs/policies-operations.md", "docs/policies-examples.md", "docs/dependencies.md", "docs/blog/managing-resource-lifecycle.md", "docs/.vitepress/components/CreationPolicyVisualizer.vue", "docs/.vitepress/components/DeletionPolicyVisualizer.vue", "docs/.vitepress/components/ConflictPolicyVisualizer.vue"]
+      "code": [
+        "api/v1/common_types.go",
+        "internal/apply/**"
+      ],
+      "docs": [
+        "website/content/docs/concepts/lifecycle.mdx",
+        "website/content/docs/concepts/policies.mdx",
+        "website/content/docs/guides/change-policies.mdx",
+        "website/content/docs/guides/policy-recipes.mdx",
+        "website/content/docs/concepts/dependencies.mdx",
+        "website/content/blog/managing-resource-lifecycle.mdx",
+        "website/remotion/compositions/creation-policy.tsx",
+        "website/remotion/compositions/deletion-policy.tsx",
+        "website/remotion/compositions/conflict-policy.tsx"
+      ]
     },
     {
       "name": "Field ignore",
-      "code": ["internal/fieldfilter/**"],
-      "docs": ["docs/field-ignore.md", "docs/.vitepress/components/FieldIgnoreAnimation.vue"]
+      "code": [
+        "internal/fieldfilter/**"
+      ],
+      "docs": [
+        "website/content/docs/guides/field-ignore.mdx",
+        "website/remotion/compositions/field-ignore.tsx"
+      ]
     },
     {
       "name": "Template engine",
-      "code": ["internal/template/**"],
-      "docs": ["docs/templates-syntax.md", "docs/templates-typed-values.md", "docs/templates-troubleshooting.md", "docs/template-builder.md", "docs/.vitepress/components/TemplateBuilder.vue"]
+      "code": [
+        "internal/template/**"
+      ],
+      "docs": [
+        "website/content/docs/guides/template-functions.mdx",
+        "website/content/docs/guides/typed-values.mdx",
+        "website/content/docs/guides/debug-templates.mdx",
+        "website/content/docs/tools/form-builder.mdx",
+        "website/components/tools/form-builder.tsx"
+      ]
     },
     {
       "name": "Dependency graph",
-      "code": ["internal/graph/**"],
-      "docs": ["docs/dependencies.md", "docs/dependency-visualizer.md", "docs/.vitepress/components/DependencyGraphVisualizer.vue"]
+      "code": [
+        "internal/graph/**"
+      ],
+      "docs": [
+        "website/content/docs/concepts/dependencies.mdx",
+        "website/content/docs/tools/dependency-visualizer.mdx",
+        "website/components/tools/dependency-visualizer.tsx",
+        "website/remotion/compositions/dependency-wait-for-ready.tsx",
+        "website/remotion/compositions/dependency-parallel.tsx",
+        "website/remotion/compositions/dependency-cycle.tsx"
+      ]
     },
     {
       "name": "Readiness and timeouts",
-      "code": ["internal/readiness/**", "internal/controller/readiness_tracker.go"],
-      "docs": ["docs/dependencies.md", "docs/troubleshooting.md", "docs/api-lifecycle.md"]
+      "code": [
+        "internal/readiness/**",
+        "internal/controller/readiness_tracker.go"
+      ],
+      "docs": [
+        "website/content/docs/concepts/dependencies.mdx",
+        "website/content/docs/operate/troubleshooting.mdx",
+        "website/content/docs/concepts/lifecycle.mdx"
+      ]
     },
     {
       "name": "Rollout (maxSkew, progressDeadlineSeconds)",
-      "code": ["internal/controller/rollout_progress.go", "internal/controller/node_health.go"],
-      "docs": ["docs/api-lynqform.md", "docs/policies-operations.md", "docs/alert-runbooks.md", "docs/blog/maxskew-implementation-lessons.md", "docs/.vitepress/components/RolloutAnimation.vue", "docs/.vitepress/components/BlastRadiusAnimation.vue"]
+      "code": [
+        "internal/controller/rollout_progress.go",
+        "internal/controller/node_health.go"
+      ],
+      "docs": [
+        "website/content/docs/reference/lynqform.mdx",
+        "website/content/docs/guides/change-policies.mdx",
+        "website/content/docs/operate/runbooks.mdx",
+        "website/content/blog/maxskew-implementation-lessons.mdx",
+        "website/remotion/compositions/rollout-maxskew.tsx",
+        "website/remotion/compositions/blast-radius.tsx"
+      ]
     },
     {
       "name": "LynqHub controller (sync, GC, status)",
-      "code": ["internal/controller/lynqhub_controller.go"],
-      "docs": ["docs/architecture.md", "docs/api-lynqhub.md", "docs/performance.md"]
+      "code": [
+        "internal/controller/lynqhub_controller.go"
+      ],
+      "docs": [
+        "website/content/docs/concepts/how-it-works.mdx",
+        "website/content/docs/reference/lynqhub.mdx",
+        "website/content/docs/operate/performance.mdx"
+      ]
     },
     {
       "name": "LynqNode controller (reconcile, drift, orphans)",
-      "code": ["internal/controller/lynqnode_controller.go", "internal/status/**"],
-      "docs": ["docs/architecture.md", "docs/api-lynqnode.md", "docs/troubleshooting.md", "docs/performance.md"]
+      "code": [
+        "internal/controller/lynqnode_controller.go",
+        "internal/status/**"
+      ],
+      "docs": [
+        "website/content/docs/concepts/how-it-works.mdx",
+        "website/content/docs/reference/lynqnode.mdx",
+        "website/content/docs/operate/troubleshooting.mdx",
+        "website/content/docs/operate/performance.mdx"
+      ]
     },
     {
       "name": "LynqForm controller",
-      "code": ["internal/controller/lynqform_controller.go"],
-      "docs": ["docs/architecture.md", "docs/api-lynqform.md"]
+      "code": [
+        "internal/controller/lynqform_controller.go"
+      ],
+      "docs": [
+        "website/content/docs/concepts/how-it-works.mdx",
+        "website/content/docs/reference/lynqform.mdx"
+      ]
     },
     {
       "name": "Datasources",
-      "code": ["internal/datasource/**"],
-      "docs": ["docs/datasource.md", "docs/datasource-views.md", "docs/contributing-datasource.md", "README.md"]
+      "code": [
+        "internal/datasource/**"
+      ],
+      "docs": [
+        "website/content/docs/guides/datasource.mdx",
+        "website/content/docs/guides/mysql-views.mdx",
+        "website/content/docs/contribute/datasource-adapter.mdx",
+        "README.md"
+      ]
     },
     {
       "name": "Metrics",
-      "code": ["internal/metrics/**"],
-      "docs": ["docs/monitoring.md", "docs/prometheus-queries.md", "docs/.vitepress/components/landing/sections/Observability.vue"]
+      "code": [
+        "internal/metrics/**"
+      ],
+      "docs": [
+        "website/content/docs/operate/monitoring.mdx",
+        "website/content/docs/operate/prometheus-queries.mdx",
+        "website/app/(home)/page.tsx"
+      ]
     },
     {
       "name": "Alert rules",
-      "code": ["config/prometheus/**"],
-      "docs": ["docs/alert-runbooks.md", "docs/monitoring.md", "docs/.vitepress/components/landing/sections/Observability.vue"]
+      "code": [
+        "config/prometheus/**"
+      ],
+      "docs": [
+        "website/content/docs/operate/runbooks.mdx",
+        "website/content/docs/operate/monitoring.mdx",
+        "website/app/(home)/page.tsx"
+      ]
     },
     {
       "name": "Manager flags",
-      "code": ["cmd/**"],
-      "docs": ["docs/configuration.md", "docs/performance.md", "docs/resource-sizing.md"]
+      "code": [
+        "cmd/**"
+      ],
+      "docs": [
+        "website/content/docs/reference/configuration.mdx",
+        "website/content/docs/operate/performance.mdx",
+        "website/content/docs/operate/sizing.mdx"
+      ]
     },
     {
       "name": "Helm chart",
-      "code": ["chart/values*.yaml", "chart/templates/**", "chart/Chart.yaml"],
-      "docs": ["docs/installation.md", "docs/configuration.md", "chart/README.md"]
+      "code": [
+        "chart/values*.yaml",
+        "chart/templates/**",
+        "chart/Chart.yaml"
+      ],
+      "docs": [
+        "website/content/docs/install.mdx",
+        "website/content/docs/reference/configuration.mdx",
+        "chart/README.md"
+      ]
     },
     {
       "name": "Webhooks and RBAC",
-      "code": ["config/webhook/**", "config/rbac/**", "api/v1/*_webhook.go"],
-      "docs": ["docs/security.md", "docs/installation.md", "docs/multi-tenant-isolation.md"]
+      "code": [
+        "config/webhook/**",
+        "config/rbac/**",
+        "api/v1/*_webhook.go"
+      ],
+      "docs": [
+        "website/content/docs/operate/security.mdx",
+        "website/content/docs/install.mdx"
+      ]
     },
     {
       "name": "Dashboard",
-      "code": ["dashboard/**"],
-      "docs": ["docs/dashboard.md", "dashboard/README.md"]
+      "code": [
+        "dashboard/**"
+      ],
+      "docs": [
+        "website/content/docs/operate/dashboard.mdx",
+        "dashboard/README.md"
+      ]
     },
     {
       "name": "Local setup scripts",
-      "code": ["scripts/**", "Makefile"],
-      "docs": ["docs/quickstart.md", "docs/local-development-minikube.md", "docs/development.md", "killercoda/**"]
+      "code": [
+        "scripts/**",
+        "Makefile"
+      ],
+      "docs": [
+        "website/content/docs/quickstart.mdx",
+        "website/content/docs/contribute/development.mdx",
+        "killercoda/**"
+      ]
     },
     {
       "name": "E2E Kubernetes matrix",
-      "code": [".github/workflows/test-e2e.yml"],
-      "docs": ["README.md", "docs/installation.md"]
+      "code": [
+        ".github/workflows/test-e2e.yml"
+      ],
+      "docs": [
+        "README.md",
+        "website/content/docs/install.mdx"
+      ]
     }
   ],
-
   "pins": [
     {
       "$comment": "Must equal the latest stable tag.",
-      "file": "docs/installation.md",
+      "file": "website/content/docs/install.mdx",
       "pattern": "ghcr\\.io/k8s-lynq/lynq:(v[0-9]+\\.[0-9]+\\.[0-9]+)"
     },
     {
@@ -127,52 +278,52 @@
       "pattern": "--version (v?[0-9]+\\.[0-9]+\\.[0-9]+(?:-alpha\\.[0-9]+)?)"
     }
   ],
-
   "claims": [
     {
-      "name": "TResource arrays in LynqForm (resource types)",
-      "count": { "file": "api/v1/lynqform_types.go", "regex": "^\\s+[A-Z]\\w+\\s+\\[\\]TResource\\s" },
-      "mentions": [
-        { "file": "docs/.vitepress/components/landing/CapabilitiesStrip.vue", "regex": "value: '(\\d+)', num: \\d+, label: 'resource types'" }
-      ]
-    },
-    {
       "name": "Owned resource kinds watched by the LynqNode controller",
-      "count": { "file": "internal/controller/lynqnode_controller.go", "regex": "^\\s+Owns\\(&" },
+      "count": {
+        "file": "internal/controller/lynqnode_controller.go",
+        "regex": "^\\s+Owns\\(&"
+      },
       "mentions": [
-        { "file": "docs/architecture.md", "regex": "watches (\\d+) resource types" },
-        { "file": "docs/api-lynqnode.md", "regex": "watches on (\\d+) resource types" }
+        {
+          "file": "website/content/docs/concepts/how-it-works.mdx",
+          "regex": "watches (\\d+) resource types"
+        },
+        {
+          "file": "website/content/docs/reference/lynqnode.mdx",
+          "regex": "watches on (\\d+) resource types"
+        }
       ]
     },
     {
       "name": "Prometheus metrics",
-      "count": { "file": "internal/metrics/metrics.go", "regex": "prometheus\\.New(?:Gauge|Counter|Histogram|Summary)(?:Vec)?\\(" },
+      "count": {
+        "file": "internal/metrics/metrics.go",
+        "regex": "prometheus\\.New(?:Gauge|Counter|Histogram|Summary)(?:Vec)?\\("
+      },
       "mentions": [
-        { "file": "docs/monitoring.md", "regex": "(\\d+) Prometheus metrics" },
-        { "file": "docs/.vitepress/components/landing/sections/Observability.vue", "regex": "(\\d+) (?:Prometheus )?metrics" }
-      ]
-    },
-    {
-      "name": "Prometheus alert rules",
-      "count": { "file": "config/prometheus/alerts.yaml", "regex": "^\\s*- alert:" },
-      "mentions": [
-        { "file": "docs/.vitepress/components/landing/sections/Observability.vue", "regex": "(\\d+) alert rules" }
+        {
+          "file": "website/content/docs/operate/monitoring.mdx",
+          "regex": "(\\d+) Prometheus metrics"
+        }
       ]
     }
   ],
-
   "e2e_matrix": {
     "workflow": ".github/workflows/test-e2e.yml",
     "readme_regex": "E2E-tested on Kubernetes v(\\d+\\.\\d+)–v(\\d+\\.\\d+)"
   },
-
   "unshipped_features": [
     {
       "$comment": "A feature that must not be claimed as available until its code exists.",
       "name": "PostgreSQL datasource",
       "shipped_when_exists": "internal/datasource/postgres*.go",
       "claim_regex": "(?i)(?:from|supports?|configure) MySQL,? (?:and )?PostgreSQL",
-      "files": ["README.md", "docs/*.md"]
+      "files": [
+        "README.md",
+        "website/content/**/*.mdx"
+      ]
     }
   ]
 }

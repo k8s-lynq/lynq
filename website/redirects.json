@@ -47,7 +47,8 @@
   "/use-case-preview-environments": "/examples/preview-environments",
   "/use-case-sandbox-environments": "/examples/developer-sandboxes",
   "/development": "/docs/contribute/development",
-  "/local-development-minikube": "/docs/contribute/development#local-cluster-with-minikube",
+  "/local-development-minikube": "/docs/contribute/development#local-development-with-minikube",
   "/contributing-datasource": "/docs/contribute/datasource-adapter",
-  "/about-lynq": "/docs/why"
+  "/about-lynq": "/docs/why",
+  "/docs": "/docs/why"
 }

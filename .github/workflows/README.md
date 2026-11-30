@@ -4,17 +4,21 @@ This directory contains automated workflows for the Lynq Operator project.
 
 ## Workflows
 
-### 1. Deploy VitePress Docs (`deploy-docs-v1.yml`)
+### 1. Deploy Website (`deploy-website.yml`)
 
 **Trigger**: Push to `main` branch or manual dispatch
 
-**Purpose**: Builds and deploys VitePress documentation to GitHub Pages
+**Purpose**: Builds the lynq.sh website (Next.js static export in `website/`) and deploys it to GitHub Pages
 
 **Key Features**:
-- Builds VitePress site from `docs/` directory
+- Runs the content check, builds `website/out` (including redirect pages for the old URLs), and checks every internal link
+- Adds `.nojekyll` so GitHub Pages serves Next's `_next/` directory
 - Deploys to gh-pages branch using `peaceiris/actions-gh-pages@v4`
 - Uses `keep_files: true` to preserve Helm chart files (index.yaml, *.tgz, artifacthub-repo.yml)
 - Shares `gh-pages-deploy` concurrency group to prevent conflicts
+
+**Website Check** (`website-check.yml`) runs the same checks plus the docs-drift fact check on pull
+requests that touch the site or the code it quotes, and uploads the built site as an artifact.
 
 ### 2. Release Helm Chart (`helm-release.yml`)
 
@@ -35,10 +39,10 @@ The `gh-pages` branch contains:
 
 ```
 gh-pages/
-├── index.html              # VitePress docs (root)
-├── assets/                 # VitePress assets
-├── guide/                  # VitePress guide pages
-├── api/                    # VitePress API docs
+├── index.html              # Website landing page (website/out)
+├── _next/                  # Website assets
+├── docs/, examples/, blog/ # Website pages
+├── *.html                  # Redirect pages for the old VitePress URLs
 ├── index.yaml              # Helm repository index (from helm-release.yml)
 ├── artifacthub-repo.yml    # Artifact Hub metadata (from helm-release.yml)
 ├── lynq-operator-*.tgz   # Helm chart packages (from helm-release.yml)

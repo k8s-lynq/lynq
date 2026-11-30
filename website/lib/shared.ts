@@ -1,0 +1,29 @@
+import { createGetUrl } from 'fumadocs-core/source';
+
+export const appName = 'Lynq';
+export const siteUrl = 'https://lynq.sh';
+export const tagline = 'Infrastructure as Data';
+/** One-line definition from POSITIONING.md. Used for meta description, llms.txt and OG cards. */
+export const definition =
+  'Lynq is a Kubernetes operator that provisions and reconciles a set of Kubernetes resources for every active row in your database.';
+export const docsRoute = '/docs';
+export const docsImageRoute = '/og/docs';
+export const killercodaUrl = 'https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart';
+
+export const gitConfig = {
+  user: 'k8s-lynq',
+  repo: 'lynq',
+  branch: 'main',
+  /** Content lives under website/ in the repo. */
+  contentRoot: 'website/content',
+};
+
+export const githubUrl = `https://github.com/${gitConfig.user}/${gitConfig.repo}`;
+
+const getImageUrl = createGetUrl(docsImageRoute);
+
+export function getPageImageUrl(page: { slugs: string[]; locale?: string }) {
+  const segments = [...page.slugs, 'image.png'];
+
+  return { segments, url: getImageUrl(segments, page.locale) };
+}

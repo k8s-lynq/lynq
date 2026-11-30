@@ -1,0 +1,49 @@
+{
+  "name": "lynq-website",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "tokens": "node scripts/gen-tokens.mjs",
+    "predev": "node scripts/gen-tokens.mjs",
+    "dev": "next dev",
+    "prebuild": "node scripts/gen-tokens.mjs",
+    "build": "next build",
+    "postbuild": "node scripts/postbuild.mjs",
+    "check": "node scripts/check-content.mjs && node scripts/check-links.mjs",
+    "start": "serve out",
+    "types:check": "next typegen && tsc --noEmit",
+    "lint": "oxlint",
+    "visuals:studio": "remotion studio remotion/index.ts",
+    "visuals:render": "node scripts/render-visuals.mjs",
+    "visuals:readme": "node scripts/render-readme-gifs.mjs"
+  },
+  "dependencies": {
+    "@remotion/player": "^4.0.547",
+    "@remotion/rough-notation": "4.0.547",
+    "@remotion/transitions": "4.0.547",
+    "cn": "^0.5.2",
+    "fumadocs-core": "16.19.7",
+    "fumadocs-mdx": "15.6.4",
+    "fumadocs-ui": "npm:@fumadocs/base-ui@16.19.7",
+    "lucide-react": "^1.71.0",
+    "next": "16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.547",
+    "yaml": "2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@remotion/cli": "^4.0.547",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/mdx": "^2.0.14",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "oxlint": "^1.93.0",
+    "postcss": "^8.5.32",
+    "serve": "^14.2.7",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2"
+  }
+}

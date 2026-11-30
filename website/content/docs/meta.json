@@ -1,0 +1,24 @@
+{
+  "title": "Docs",
+  "pages": [
+    "---Start---",
+    "why",
+    "try",
+    "quickstart",
+    "install",
+    "---Concepts---",
+    "...concepts",
+    "---Guides---",
+    "...guides",
+    "---Integrations---",
+    "...integrations",
+    "---Reference---",
+    "...reference",
+    "---Operate---",
+    "...operate",
+    "---Tools---",
+    "...tools",
+    "---Contribute---",
+    "...contribute"
+  ]
+}

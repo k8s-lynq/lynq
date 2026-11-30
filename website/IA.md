@@ -135,29 +135,27 @@ captured output and (Phase 4) an "Open in Playground" link.
 
 ## Landing page
 
-Eight sections, down from twelve. Every picture is captured from a real run (Phase 3) unless it
+Seven sections, down from twelve. No counts or self-congratulating numbers. Every picture is captured from a real run (Phase 3) unless it
 is labeled *Illustration* (Remotion skeleton style, `lynq-visuals` skill).
 
 1. **Hero.** Headline and subheadline from POSITIONING.md. Primary CTA "Get started" →
    `/docs/quickstart`; secondary "Try in your browser" → `/docs/try`; a copyable
    `helm install` line. Beside it, tabs of **real output** for one example row: the row → the
    LynqForm → `kubectl get` → the LynqNode status.
-2. **Facts strip.** Counts checked by docs-drift (resource types, metrics, alerts, tested
-   Kubernetes range), each linking to its source.
-3. **The Lynq loop.** Insert a row → reconcile → Ready → someone edits a resource → it is reverted
+2. **The Lynq loop.** Insert a row → reconcile → Ready → someone edits a resource → it is reverted
    → deactivate the row → resources are cleaned up. Real captured output at each step, including
    the events.
-4. **Why not a script, Helm, or your own operator?** Three short contrasts, each linking to its
+3. **Why not a script, Helm, or your own operator?** Three short contrasts, each linking to its
    `/compare` page.
-5. **Safe at hundreds of rows.** Policies, `maxSkew`, `progressDeadlineSeconds`. Illustration for
+4. **Safe at hundreds of rows.** Policies, `maxSkew`, `progressDeadlineSeconds`. Illustration for
    the idea, captured `status.rollout` for the proof.
-6. **Know when it breaks.** Metrics, alerts with runbooks, and real Dashboard screenshots (light and
+5. **Know when it breaks.** Metrics, alerts with runbooks, and real Dashboard screenshots (light and
    dark). Replaces the mock `DashboardShowcase`.
-7. **Examples.** Six gallery cards → `/examples/*`.
-8. **Get started.** `helm install`, Quick Start, GitHub.
+6. **Examples.** Six gallery cards → `/examples/*`.
+7. **Get started.** `helm install`, Quick Start, GitHub.
 
-Dropped as separate sections: `FeatureGrid`, `BeforeAfter` (folded into 4), `LiveTransform`
-(folded into 1 and 3), `ScaleTopology` (folded into 5), `DashboardShowcase` (replaced by 6),
+Dropped as separate sections: `FeatureGrid`, `BeforeAfter` (folded into 3), `LiveTransform`
+(folded into 1 and 2), `ScaleTopology` (folded into 4), `DashboardShowcase` (replaced by 5), `CapabilitiesStrip` (counts are not a reason to use Lynq),
 `LatestBlog` (moves to the blog link in the nav and footer).
 
 ## Redirects
