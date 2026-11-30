@@ -1,7 +1,7 @@
 {
   "name": "Lynq",
   "short_name": "Lynq",
-  "description": "Database-Driven Kubernetes Automation Platform",
+  "description": "Infrastructure as Data — a Kubernetes operator that provisions resources for every row in your database",
   "icons": [
     {
       "src": "/android-chrome-192x192.png",
@@ -14,8 +14,8 @@
       "type": "image/png"
     }
   ],
-  "theme_color": "#1a1a1a",
-  "background_color": "#1a1a1a",
+  "theme_color": "#0a0b0d",
+  "background_color": "#0a0b0d",
   "display": "standalone",
   "start_url": "/"
 }
