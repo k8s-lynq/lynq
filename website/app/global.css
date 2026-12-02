@@ -67,6 +67,15 @@ html > body[data-scroll-locked] {
 .hero-fade { animation: hero-fade 0.4s var(--lynq-ease) both; }
 .hero-pop { animation: hero-pop 0.35s var(--lynq-ease) both; }
 
+/* The terminal's block cursor (components/repl/terminal-view.tsx): on and off like a terminal's,
+   not a fade; steady under reduced motion. */
+@keyframes term-blink { 50% { opacity: 0; } }
+.term-cursor { display: inline-block; width: 0.55em; height: 1.15em; vertical-align: -0.2em; background: var(--lynq-primary); animation: term-blink 1.06s steps(1) infinite; }
+@media (prefers-reduced-motion: reduce) { .term-cursor { animation: none; } }
+/* The cursor is the terminal input's focus indicator, so it has no outline (the rule below
+   :focus-visible is unlayered, so a Tailwind utility cannot override it). */
+.term-input:focus-visible { outline: none; }
+
 /* Hero entrance: the headline rises word by word, the terminal window tilts up into place. */
 @keyframes hero-word { from { opacity: 0; transform: translateY(0.45em); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes hero-window {

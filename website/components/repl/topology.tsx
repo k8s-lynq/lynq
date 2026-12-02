@@ -205,9 +205,10 @@ export function Topology({
           {/* the datasource */}
           <div style={at(P('db'))} className="topo-card flex flex-col items-center justify-center gap-0.5 text-center">
             <svg aria-hidden viewBox="0 0 40 30" className="h-8 w-10 text-kind-row">
-              <ellipse cx="20" cy="6" rx="16" ry="5" fill="currentColor" opacity="0.25" stroke="currentColor" strokeWidth="1.5" />
               <path d="M4 6v18c0 2.8 7.2 5 16 5s16-2.2 16-5V6" fill="currentColor" fillOpacity="0.12" stroke="currentColor" strokeWidth="1.5" />
               <path d="M4 15c0 2.8 7.2 5 16 5s16-2.2 16-5" fill="none" stroke="currentColor" strokeWidth="1.2" opacity="0.6" />
+              {/* the lid last, so the body does not cover its outline; only its fill is faint */}
+              <ellipse cx="20" cy="6" rx="16" ry="5" fill="currentColor" fillOpacity="0.25" stroke="currentColor" strokeWidth="1.5" />
             </svg>
             <span className="font-mono text-xs font-semibold">{schema.table}</span>
             <span className="font-mono text-[10px] text-lynq-muted">
