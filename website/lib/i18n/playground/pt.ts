@@ -112,7 +112,7 @@ export const pt = {
     skip: 'Pular tour',
     continueIn: 'Continuar em português',
     of: 'de',
-    welcome: { title: 'Lynq, no seu navegador', body: 'Tracejado: uma tabela e um cluster simulados no seu navegador. Contínuo: o motor real do Lynq, o mesmo código Go do controlador, compilado para WebAssembly. Cada objeto que você vê é o que o Lynq aplicaria.' },
+    welcome: { title: 'Lynq, no seu navegador', body: 'Tudo roda nesta aba. O tracejado são substitutos em JavaScript: uma tabela MySQL em memória que entende SELECT, INSERT, UPDATE e DELETE, e um cluster que guarda o que o Lynq renderizou e responde a kubectl get, describe e apply. O contínuo é o motor real do Lynq: o mesmo código Go do controlador, compilado para WebAssembly.' },
     guide: { title: 'Siga o guia', body: 'Passos curtos. ▶ executa um comando para você, e cada passo se marca sozinho quando a sessão chega lá.' },
     topology: { title: 'Observe o cluster', body: 'As linhas alimentam o LynqHub; o LynqForm transforma cada linha ativa num LynqNode e seus recursos. Clique numa linha para alterná-la ou num cartão para ler o YAML.' },
     tabs: { title: 'Edite os manifestos', body: 'Abra aqui lynqform.yaml ou lynqhub.yaml. Salve e depois aplique pelo terminal — como num cluster real.' },

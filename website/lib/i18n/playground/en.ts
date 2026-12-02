@@ -121,7 +121,7 @@ export const en = {
     of: 'of',
     welcome: {
       title: 'Lynq, in your browser',
-      body: 'Dashed: a table and a cluster, simulated in your browser. Solid: Lynq’s real engine — the controller’s own Go code, compiled to WebAssembly. Every object you see is what Lynq would apply.',
+      body: 'Everything runs in this tab. Dashed: JavaScript stand-ins — a MySQL table in memory that understands SELECT, INSERT, UPDATE and DELETE, and a cluster that keeps what Lynq rendered and answers kubectl get, describe and apply. Solid: Lynq’s real engine, the controller’s own Go code compiled to WebAssembly.',
     },
     guide: { title: 'Follow the guide', body: 'Short steps. ▶ runs a command for you, and each step ticks itself off when the session gets there.' },
     topology: {

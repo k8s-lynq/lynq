@@ -112,7 +112,7 @@ export const zh = {
     skip: '跳过导览',
     continueIn: '继续使用简体中文',
     of: '/',
-    welcome: { title: '浏览器里的 Lynq', body: '虚线是在浏览器中模拟的表和集群。实线是 Lynq 真实的引擎：与控制器相同的 Go 代码，编译为 WebAssembly。你看到的每个对象都和 Lynq 实际会应用的一样。' },
+    welcome: { title: '浏览器里的 Lynq', body: '一切都在这个浏览器标签页里运行。虚线是用 JavaScript 做的替身：MySQL 表在内存中，支持 SELECT、INSERT、UPDATE 和 DELETE；集群保存 Lynq 渲染的结果，并响应 kubectl get、describe 和 apply。实线是 Lynq 真实的引擎：与控制器相同的 Go 代码，编译为 WebAssembly。' },
     guide: { title: '跟着指南走', body: '几个简短步骤。▶ 会替你运行命令；会话到达时，每一步会自动打勾。' },
     topology: { title: '观察集群', body: '行进入 LynqHub，LynqForm 为每个启用的行生成 LynqNode 及其资源。点击行可切换启用，点击卡片可查看 YAML。' },
     tabs: { title: '编辑清单', body: '在这里打开 lynqform.yaml 或 lynqhub.yaml。保存后在终端中应用——和真实集群一样。' },

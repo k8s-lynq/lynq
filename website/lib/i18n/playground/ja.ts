@@ -112,7 +112,7 @@ export const ja = {
     skip: 'ツアーをスキップ',
     continueIn: '日本語で続ける',
     of: '/',
-    welcome: { title: 'ブラウザの中の Lynq', body: '点線はブラウザ内でシミュレートしたテーブルとクラスター。実線は Lynq の本物のエンジンで、コントローラーと同じ Go コードを WebAssembly にコンパイルしたものです。表示されるリソースは Lynq が実際に適用するものと同じです。' },
+    welcome: { title: 'ブラウザの中の Lynq', body: 'すべてこのブラウザタブの中で動きます。点線は JavaScript による代役です。MySQL テーブルはメモリ上にあり SELECT・INSERT・UPDATE・DELETE を理解し、クラスターは Lynq がレンダリングした結果を保持して kubectl get・describe・apply に答えます。実線は Lynq の本物のエンジンで、コントローラーと同じ Go コードを WebAssembly にコンパイルしたものです。' },
     guide: { title: 'ガイドに沿って', body: '短いステップで進みます。▶ でコマンドを代わりに実行し、セッションが到達すると各ステップに自動でチェックが付きます。' },
     topology: { title: 'クラスターを見る', body: '行が LynqHub に入り、LynqForm がアクティブな行ごとに LynqNode とリソースを作ります。行をクリックで切り替え、カードをクリックで YAML を表示します。' },
     tabs: { title: 'マニフェストを編集', body: 'ここで lynqform.yaml や lynqhub.yaml を開きます。保存したらターミナルから適用します。実際のクラスターと同じです。' },

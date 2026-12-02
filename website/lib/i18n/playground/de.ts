@@ -112,7 +112,7 @@ export const de = {
     skip: 'Tour überspringen',
     continueIn: 'Auf Deutsch weiter',
     of: 'von',
-    welcome: { title: 'Lynq im Browser', body: 'Gestrichelt: Tabelle und Cluster, im Browser simuliert. Durchgezogen: Lynqs echte Engine – derselbe Go-Code wie im Controller, nach WebAssembly kompiliert. Jedes Objekt ist das, was Lynq anwenden würde.' },
+    welcome: { title: 'Lynq im Browser', body: 'Alles läuft in diesem Tab. Gestrichelt sind JavaScript-Attrappen: eine MySQL-Tabelle im Speicher, die SELECT, INSERT, UPDATE und DELETE versteht, und ein Cluster, der speichert, was Lynq gerendert hat, und auf kubectl get, describe und apply antwortet. Durchgezogen ist Lynqs echte Engine – derselbe Go-Code wie im Controller, nach WebAssembly kompiliert.' },
     guide: { title: 'Der Anleitung folgen', body: 'Kurze Schritte. ▶ führt einen Befehl für dich aus, und jeder Schritt hakt sich ab, sobald die Session dort ankommt.' },
     topology: { title: 'Den Cluster beobachten', body: 'Zeilen speisen den LynqHub; die LynqForm macht aus jeder aktiven Zeile einen LynqNode mit Ressourcen. Zeile anklicken schaltet sie um, Karte anklicken zeigt das YAML.' },
     tabs: { title: 'Manifeste bearbeiten', body: 'Hier öffnest du lynqform.yaml oder lynqhub.yaml. Speichern, dann im Terminal anwenden – wie auf einem echten Cluster.' },

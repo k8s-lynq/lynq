@@ -112,7 +112,7 @@ export const es = {
     skip: 'Saltar recorrido',
     continueIn: 'Continuar en español',
     of: 'de',
-    welcome: { title: 'Lynq, en tu navegador', body: 'Lo punteado es una tabla y un clúster simulados en tu navegador. Lo continuo es el motor real de Lynq: el mismo código Go del controlador, compilado a WebAssembly. Cada objeto que ves es el que Lynq aplicaría.' },
+    welcome: { title: 'Lynq, en tu navegador', body: 'Todo se ejecuta en esta pestaña. Lo punteado son sustitutos en JavaScript: una tabla MySQL en memoria que entiende SELECT, INSERT, UPDATE y DELETE, y un clúster que guarda lo que Lynq renderizó y responde a kubectl get, describe y apply. Lo continuo es el motor real de Lynq: el mismo código Go del controlador, compilado a WebAssembly.' },
     guide: { title: 'Sigue la guía', body: 'Pasos cortos. ▶ ejecuta un comando por ti, y cada paso se marca solo cuando la sesión llega a él.' },
     topology: { title: 'Observa el clúster', body: 'Las filas alimentan el LynqHub; el LynqForm convierte cada fila activa en un LynqNode y sus recursos. Haz clic en una fila para activarla o en una tarjeta para leer su YAML.' },
     tabs: { title: 'Edita los manifiestos', body: 'Abre aquí lynqform.yaml o lynqhub.yaml. Guarda y luego aplícalo desde la terminal, como en un clúster real.' },

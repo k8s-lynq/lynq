@@ -112,7 +112,7 @@ export const ko = {
     skip: '투어 건너뛰기',
     continueIn: '한국어로 계속',
     of: '/',
-    welcome: { title: '브라우저 안의 Lynq', body: '점선은 브라우저 안에서 시뮬레이션한 테이블과 클러스터입니다. 실선은 Lynq의 실제 엔진으로, 컨트롤러와 같은 Go 코드를 WebAssembly로 컴파일한 것입니다. 화면의 리소스는 Lynq가 실제로 적용할 그대로입니다.' },
+    welcome: { title: '브라우저 안의 Lynq', body: '모두 이 브라우저 탭 안에서 돌아갑니다. 점선은 JavaScript로 만든 대역입니다. MySQL 테이블은 메모리에 있으며 SELECT·INSERT·UPDATE·DELETE를 이해하고, 클러스터는 Lynq가 렌더한 결과를 저장해 kubectl get·describe·apply에 답합니다. 실선은 Lynq의 실제 엔진으로, 컨트롤러와 같은 Go 코드를 WebAssembly로 컴파일한 것입니다.' },
     guide: { title: '가이드 따라가기', body: '짧은 단계로 진행합니다. ▶를 누르면 명령을 대신 실행하고, 세션이 그 단계에 도달하면 자동으로 완료 표시가 됩니다.' },
     topology: { title: '클러스터 지켜보기', body: '행이 LynqHub로 들어가고, LynqForm이 활성 행마다 LynqNode와 리소스를 만듭니다. 행을 누르면 켜고 끌 수 있고, 카드를 누르면 YAML을 볼 수 있습니다.' },
     tabs: { title: '매니페스트 편집하기', body: '여기서 lynqform.yaml이나 lynqhub.yaml을 엽니다. 저장한 뒤 터미널에서 적용하세요. 실제 클러스터와 똑같이요.' },
