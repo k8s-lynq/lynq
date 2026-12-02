@@ -727,12 +727,16 @@ internal/template/      # Template engine (text/template + sprig + Lynq function
 internal/graph/         # Dependency graph (dependIds, topological sort)
 internal/apply/         # SSA apply engine
 internal/datasource/    # External datasource integrations
+internal/datasource/query/ # The hub's SELECT and row mapping; driver-free, shared with the playground
 cmd/lynq/               # `lynq render` CLI
 cmd/playground-wasm/    # internal/render compiled to WebAssembly (`make playground-wasm`)
 ```
 
-`internal/render`, `internal/template`, `internal/graph` and `api/v1` are compiled to
-WebAssembly for the website playground. Keep them free of controller-runtime clients, client-go,
+`internal/render`, `internal/template`, `internal/graph`, `internal/datasource/query` and `api/v1`
+are compiled to WebAssembly for the website playground. The playground's table is SQLite
+(sql.js) in the browser; `lynqSync` in `cmd/playground-wasm` runs the MySQL adapter's own query
+(`internal/datasource/query`) on it, so a change to how the adapter builds its query or maps rows
+belongs in that package, never back in `mysql.go`. Keep them free of controller-runtime clients, client-go,
 the apply engine and datasource drivers: one such import grew the build from ~5 MB to 13 MB
 gzipped (the webhooks used to live in `api/v1` for that reason were moved out). Rendering changes
 go in `internal/render`, never back into a controller — so does the dependency-skip rule
