@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { parse } from 'yaml';
 import { fmt } from '@/lib/i18n/config';
 import { en, type ReplMessages } from '@/lib/i18n/playground/en';
-import { loadEngine, type RenderedNode, type RenderResult } from '@/lib/lynq-engine';
+import { engineLoaded, loadEngine, loadSync, type RenderedNode, type RenderResult } from '@/lib/lynq-engine';
+import { openSqlite } from '@/lib/sim/sqlite';
 import { initialState, isActive, SimStore, type FileName, type Files, type Row, type Schema, type State, type View } from '@/lib/sim/customers';
 
 
@@ -47,6 +48,11 @@ export interface SessionProps {
   files: Files;
   /** Other LynqForms whose seed rows are prerendered too (the Playground workspace). */
   presets?: FormPreset[];
+  /**
+   * The example's rows.sql. Given, the full Playground keeps its table in SQLite (lib/sim/sqlite.ts)
+   * and syncs through the engine's lynqSync: Lynq's own query, run on that table.
+   */
+  rowsSql?: string;
   syncInterval: string;
   variant: 'hero' | 'full';
   /** Lines the demo types by itself until a visitor takes over (hero only). */
@@ -61,6 +67,26 @@ export interface SessionProps {
 }
 
 const FILES: FileName[] = ['lynqform.yaml', 'lynqhub.yaml'];
+const SESSION_KEY = 'lynq-playground-session-v1';
+const toBase64 = (b: Uint8Array) => btoa(Array.from(b, (c) => String.fromCharCode(c)).join(''));
+const fromBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+/** A Playground session kept in this browser: the SQLite file and both manifests. */
+interface SavedSession {
+  db: string;
+  draft: Files;
+  applied: Files;
+}
+function readSession(): SavedSession | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as SavedSession | null;
+    return s && typeof s.db === 'string' && s.draft && s.applied ? s : null;
+  } catch {
+    return null;
+  }
+}
+// What counts as SQL: SQLite takes any statement; the hero's small JS table takes four.
+const SQL_SQLITE = /^(select|insert|update|delete|replace|create|drop|alter|pragma|with)\b/i;
+const SQL_SMALL = /^(select|insert|update|delete)\b/i;
 const TYPE_MS = 28;
 const SYNC_MS = 1400; // the demo's stand-in for syncInterval
 const REDUCED = '(prefers-reduced-motion: reduce)';
@@ -99,9 +125,11 @@ const help = (m: ReplMessages) => [
  * prerendered at build for the example, rendered in the browser (WebAssembly, loaded on first
  * need) once a row or a manifest is new.
  */
-export function useLynqSession({ schema, seed, prerendered, files, presets, variant, script, onActivity, onEdit, beforeCommand, messages }: SessionProps) {
+export function useLynqSession({ schema, seed, prerendered, files, presets, rowsSql, variant, script, onActivity, onEdit, beforeCommand, messages }: SessionProps) {
   const m = messages ?? en.repl;
   const full = variant === 'full';
+  const sqlite = full && !!rowsSql;
+  const sqlRe = sqlite ? SQL_SQLITE : SQL_SMALL;
   const reduced = useSyncExternalStore(subscribeReduced, () => window.matchMedia(REDUCED).matches, () => false);
   const rowKey = useCallback(
     (r: Row) => JSON.stringify(schema.columns.filter((c) => c.name !== schema.activeColumn).map((c) => r[c.name] ?? '')),
@@ -146,6 +174,11 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, vari
   const inputRef = useRef<HTMLInputElement>(null);
   const autoAbort = useRef<AbortController | null>(null);
   const pendingSync = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastQuery = useRef('');
+  // The SQLite table while it loads: SQL typed meanwhile waits for it.
+  const tableLoading = useRef<Promise<void> | null>(null);
+  // The latest `run`, for SQL that waited for the table.
+  const runRef = useRef<(line: string) => void>(() => {});
   const activity = useRef(onActivity);
   const editHook = useRef(onEdit);
   const beforeHook = useRef(beforeCommand);
@@ -163,12 +196,19 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, vari
   /** Lynq's render of the table through the applied manifests. */
   const renderAll = useCallback(
     async (rows: Row[], applied: Files): Promise<RenderResult> => {
+      // The Playground's table is SQLite: once the engine is here, the hub reads it with Lynq's own
+      // query (lynqSync). Until then, prerendered nodes cover the rows the build saw.
+      const table = sim.table;
+      if (table && engineLoaded()) {
+        const sync = await loadSync();
+        return sync({ hub: applied['lynqhub.yaml'], forms: [applied['lynqform.yaml']], namespace: schema.namespace }, table.query);
+      }
       // Seed rows are prerendered through the example's LynqForm and every preset's: the engine
       // loads only for a row or a manifest the build did not see.
       const form = applied['lynqform.yaml'];
-      const table =
+      const pre =
         applied['lynqhub.yaml'] !== files['lynqhub.yaml'] ? undefined : form === files['lynqform.yaml'] ? prerendered : presets?.find((p) => p.yaml === form)?.nodes;
-      if (table) {
+      if (pre) {
         const nodes: RenderedNode[] = [];
         const inactive: string[] = [];
         let complete = true;
@@ -177,18 +217,23 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, vari
             inactive.push(r.id);
             continue;
           }
-          const pre = table[rowKey(r)];
-          if (!pre) complete = false;
-          else nodes.push(pre);
+          const node = pre[rowKey(r)];
+          if (!node) complete = false;
+          else nodes.push(node);
         }
         if (complete) return { nodes, inactive };
       }
       setSyncing('engine');
+      if (table) {
+        const sync = await loadSync();
+        setSyncing('sync');
+        return sync({ hub: applied['lynqhub.yaml'], forms: [applied['lynqform.yaml']], namespace: schema.namespace }, table.query);
+      }
       const render = await loadEngine();
       setSyncing('sync');
       return render({ hub: applied['lynqhub.yaml'], forms: [applied['lynqform.yaml']], records: rows, namespace: schema.namespace });
     },
-    [schema, prerendered, files, presets, rowKey],
+    [sim, schema, prerendered, files, presets, rowKey],
   );
 
   const runSync = useCallback(async () => {
@@ -196,6 +241,11 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, vari
     try {
       const before = sim.getSnapshot().nodes;
       const res = await sim.sync(renderAll);
+      // Say once (and again when it changes) what the hub ran on the table.
+      if (res.query && res.query !== lastQuery.current) {
+        lastQuery.current = res.query;
+        push('note', fmt(m.hubQuery, { hub: schema.hubName, query: res.query }));
+      }
       setFresh(new Set(res.created));
       const gone = before.filter((n) => res.deleted.includes(n.name));
       if (gone.length) {
@@ -236,8 +286,12 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, vari
     (line: string) => {
       const t = line.trim();
       if (!t) return;
+      const isSql = sqlRe.test(t);
+      if (isSql && tableLoading.current) {
+        void tableLoading.current.then(() => runRef.current(line));
+        return;
+      }
       beforeHook.current?.(t);
-      const isSql = /^(select|insert|update|delete)\b/i.test(t);
       push(isSql ? 'sql' : 'cmd', t);
       const done = () => activity.current?.({ command: t, view: sim.getSnapshot() });
 
@@ -245,6 +299,12 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, vari
       else if (/^clear$/i.test(t)) setLines([]);
       else if (/^reset$/i.test(t)) {
         sim.reset();
+        lastQuery.current = '';
+        try {
+          localStorage.removeItem(SESSION_KEY);
+        } catch {
+          /* storage blocked */
+        }
         setFresh(new Set());
         setLeaving([]);
         push('note', m.resetDone);
@@ -298,8 +358,11 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, vari
       }
       done();
     },
-    [push, sim, scheduleSync, m],
+    [push, sim, scheduleSync, m, sqlRe],
   );
+  useEffect(() => {
+    runRef.current = run;
+  }, [run]);
 
   const typeInto = useCallback(
     async (cmd: string, signal?: AbortSignal) => {
@@ -358,6 +421,61 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, vari
     if (full) void loadEngine().catch(() => undefined);
   }, [full]);
 
+  // The Playground's table: SQLite, from the session kept in this browser or from rows.sql. Once
+  // the engine is here too, one sync reads it with Lynq's query, so the cluster comes from it.
+  useEffect(() => {
+    if (!sqlite || !rowsSql) return;
+    const saved = readSession();
+    let cancelled = false;
+    const opened = openSqlite(rowsSql, schema.table, saved ? fromBase64(saved.db) : undefined).then((table) => {
+      if (cancelled) return;
+      sim.attach(table);
+      if (saved) {
+        sim.restoreFiles(saved.draft, saved.applied);
+        push('note', m.restored);
+      }
+    });
+    tableLoading.current = opened.catch(() => undefined);
+    Promise.all([opened, loadEngine()])
+      .then(() => {
+        if (!cancelled) void runSync();
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) push('err', fmt(m.engineFailed, { error: e instanceof Error ? e.message : String(e) }));
+      })
+      .finally(() => {
+        tableLoading.current = null;
+      });
+    return () => {
+      cancelled = true;
+    };
+    // once: the table outlives every render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Keep a changed session in this browser (the database file and both manifests); `reset` drops it.
+  useEffect(() => {
+    if (!sqlite) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = sim.subscribe(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const table = sim.table;
+        if (!table || !sim.touched) return;
+        const v = sim.getSnapshot();
+        try {
+          localStorage.setItem(SESSION_KEY, JSON.stringify({ db: toBase64(table.save()), draft: v.draft, applied: v.applied }));
+        } catch {
+          /* storage full or blocked: the session just isn't kept */
+        }
+      }, 400);
+    });
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [sim, sqlite]);
+
   useEffect(() => {
     const el = logRef.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -382,6 +500,8 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, vari
     m, full, schema, sim, view, lines, setLines, mode, typing, input, setInput, syncing, fresh, leaving,
     hovered, setHovered, editing, setEditing, historyRef: history, historyAtRef: historyAt, logRef, inputRef, run, typeInto, takeOver,
     saveFile, saveEdit, push,
+    /** The prompt SQL lines are shown with, and what counts as SQL. */
+    sqlPrompt: sqlite ? 'sqlite>' : 'mysql>', sqlRe,
   };
 }
 export type LynqSession = ReturnType<typeof useLynqSession>;

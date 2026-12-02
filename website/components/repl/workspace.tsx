@@ -358,7 +358,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], local
         </main>
       </div>
 
-      <p className="border-t border-lynq-border px-3 py-1.5 text-[11px] text-lynq-muted">{fmt(messages.repl.simulated, { interval: props.syncInterval })}</p>
+      <p className="border-t border-lynq-border px-3 py-1.5 text-[11px] text-lynq-muted">{fmt(props.rowsSql ? messages.repl.playgroundFooter : messages.repl.simulated, { interval: props.syncInterval })}</p>
 
       <Tour
         steps={steps}

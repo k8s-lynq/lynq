@@ -5,7 +5,7 @@ import type { LynqSession } from './use-session';
 
 /** A session's terminal: the output log and, once the visitor is in, the prompt with history. */
 export function TerminalView({ session, autoScreen = false, className = '' }: { session: LynqSession; autoScreen?: boolean; className?: string }) {
-  const { m, full, lines, setLines, mode, typing, input, setInput, historyRef, historyAtRef, logRef, inputRef, run } = session;
+  const { m, full, lines, setLines, mode, typing, input, setInput, historyRef, historyAtRef, logRef, inputRef, run, sqlPrompt, sqlRe } = session;
   // A terminal's block cursor instead of a focus outline: drawn after the text while the caret is at
   // the end (where typing happens); inside the text, editing, the browser's caret shows instead.
   const [caret, setCaret] = useState<'end' | 'inside' | null>(null);
@@ -23,14 +23,14 @@ export function TerminalView({ session, autoScreen = false, className = '' }: { 
             l.kind === 'err' ? 'text-status-failed' : l.kind === 'ok' ? 'text-status-ready' : l.kind === 'note' ? 'text-lynq-muted' : ''
           } ${l.kind === 'sql' || l.kind === 'cmd' ? 'mt-2 first:mt-0' : ''}`}
         >
-          {l.kind === 'sql' && <span className="text-lynq-primary">mysql&gt; </span>}
+          {l.kind === 'sql' && <span className="text-lynq-primary">{sqlPrompt} </span>}
           {l.kind === 'cmd' && <span className="text-lynq-primary">$ </span>}
           {l.text || ' '}
         </div>
       ))}
       {typing && (
         <div className="mt-2 whitespace-pre-wrap break-words">
-          <span className="text-lynq-primary">{/^(select|insert|update|delete)\b/i.test(typing) ? 'mysql> ' : '$ '}</span>
+          <span className="text-lynq-primary">{sqlRe.test(typing) ? `${sqlPrompt} ` : '$ '}</span>
           {typing}
           <span aria-hidden className="term-cursor ml-px" />
         </div>

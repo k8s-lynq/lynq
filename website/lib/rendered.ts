@@ -55,5 +55,8 @@ export function replProps() {
   };
 }
 
+/** The example's rows.sql, which the Playground loads into SQLite as its table. */
+export const rowsSql = () => readFileSync(join(process.cwd(), '..', 'examples', 'customer-web', 'rows.sql'), 'utf8');
+
 /** LynqForm presets for the Playground: the same rows and hub, other infrastructure. */
 export const formPresets = () => siteRender().playground.presets;

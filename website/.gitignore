@@ -30,5 +30,7 @@ app/tokens.generated.css
 
 # Built by `make playground-wasm` (cmd/playground-wasm); never committed.
 public/engine/
+# SQLite for the Playground's table, copied from node_modules by scripts/copy-sqlite.mjs.
+public/sqlite/
 # Rendered by scripts/render-examples.mjs before every build.
 generated/render/

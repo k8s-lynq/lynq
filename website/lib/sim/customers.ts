@@ -7,6 +7,7 @@
  */
 import { stringify } from 'yaml';
 import type { RenderedNode, RenderedObject, RenderResult } from '@/lib/lynq-engine';
+import type { SqliteTable } from './sqlite';
 
 export type Row = Record<string, string>;
 export interface Column {
@@ -198,14 +199,16 @@ export function execSql(state: State, schema: Schema, input: string): SqlResult 
 // ---- the hub's sync ------------------------------------------------------------------------------
 
 /** Renders every row through the applied manifests: the same call the LynqHub controller makes. */
-export type RenderAll = (rows: Row[], files: Files) => RenderResult | Promise<RenderResult>;
+export type RenderAll = (rows: Row[], files: Files) => SyncedResult | Promise<SyncedResult>;
+/** A render, plus the statement the hub ran on the table when the engine read it (lynqSync). */
+export type SyncedResult = RenderResult & { query?: string };
 
 /** One LynqHub sync: LynqNodes become exactly what the engine renders for the current rows. */
 export async function sync(state: State, render: RenderAll, now: number) {
   const res = await render(state.rows, state.applied);
   if (res.error) {
     state.hubError = res.error;
-    return { created: [] as string[], deleted: [] as string[], error: res.error };
+    return { created: [] as string[], deleted: [] as string[], error: res.error, query: res.query };
   }
   state.hubError = undefined;
   const created: string[] = [];
@@ -222,7 +225,7 @@ export async function sync(state: State, render: RenderAll, now: number) {
     state.nodes.set(name, { node, createdAt: prev?.createdAt ?? now });
     if (!prev) created.push(name);
   }
-  return { created, deleted };
+  return { created, deleted, query: res.query };
 }
 
 // ---- kubectl -------------------------------------------------------------------------------------
@@ -413,11 +416,18 @@ export interface View {
   applied: Files;
 }
 
-/** The simulated table and cluster as an external store: handlers drive it, React reads views. */
+/**
+ * The table and the simulated cluster as an external store: handlers drive it, React reads views.
+ * The table is a small JS one (the landing hero) until a SQLite table is attached (the Playground);
+ * then SQL runs there and `rows` mirrors it.
+ */
 export class SimStore {
   private state: State;
   private view: View;
   private listeners = new Set<() => void>();
+  private sqlite: SqliteTable | null = null;
+  /** Something changed since the example started: worth keeping in this browser. */
+  touched = false;
 
   constructor(
     private readonly schema: Schema,
@@ -436,12 +446,34 @@ export class SimStore {
     return this.state.customized;
   }
 
+  /** The SQLite table, when one is attached. */
+  get table() {
+    return this.sqlite;
+  }
+  attach(table: SqliteTable) {
+    this.sqlite = table;
+    this.state.rows = table.rows();
+    this.emit();
+  }
+  /** Puts back a saved session's manifests (the table comes with `attach`). */
+  restoreFiles(draft: Files, applied: Files) {
+    this.state.draft = { ...draft };
+    this.state.applied = { ...applied };
+    this.state.customized = Object.keys(applied).some((k) => applied[k as FileName] !== this.seed().applied[k as FileName]);
+    this.touched = true;
+    this.emit();
+  }
   reset() {
+    this.sqlite?.reset();
     this.state = this.seed();
+    if (this.sqlite) this.state.rows = this.sqlite.rows();
+    this.touched = false;
     this.emit();
   }
   sql(statement: string): SqlResult {
-    const res = execSql(this.state, this.schema, statement);
+    const res = this.sqlite ? this.sqlite.exec(statement) : execSql(this.state, this.schema, statement);
+    if (this.sqlite) this.state.rows = this.sqlite.rows();
+    if (res.wrote) this.touched = true;
     this.emit();
     return res;
   }
@@ -453,6 +485,7 @@ export class SimStore {
   }
   saveDraft(name: FileName, text: string) {
     this.state.draft[name] = text;
+    this.touched = true;
     this.emit();
   }
   /** kubectl apply -f: the draft becomes what the cluster runs. Returns false when unchanged. */

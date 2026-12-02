@@ -45,15 +45,28 @@ export interface RenderResult {
 
 export type Render = (request: RenderRequest) => RenderResult;
 
+/** A LynqHub sync against the page's table: lynqRender's request without the records. */
+export type SyncRequest = Omit<RenderRequest, 'records'>;
+export interface SyncResult extends RenderResult {
+  /** The statement Lynq's MySQL adapter builds for this hub, as it was run on the table. */
+  query?: string;
+}
+/** Runs `sql` on the page's table: JSON {"rows": [[value|null, ...]]} or {"error": "..."}. */
+export type Query = (sql: string) => string;
+export type Sync = (request: SyncRequest, query: Query) => SyncResult;
+
 declare global {
   interface Window {
     Go?: new () => { importObject: WebAssembly.Imports; run(instance: WebAssembly.Instance): Promise<void> };
     lynqRender?: (request: string) => string;
+    lynqSync?: (request: string) => string;
+    lynqQuery?: Query;
     lynqRenderReady?: () => void;
   }
 }
 
 let loading: Promise<Render> | null = null;
+let loaded = false;
 
 const loadScript = (src: string) =>
   new Promise<void>((resolve, reject) => {
@@ -76,7 +89,27 @@ async function load(): Promise<Render> {
   const { instance } = await WebAssembly.instantiate(bytes, go.importObject);
   void go.run(instance);
   await ready;
+  loaded = true;
   return (request) => JSON.parse(window.lynqRender!(JSON.stringify(request))) as RenderResult;
+}
+
+/** True once the engine has loaded: a caller can use it without waiting. */
+export const engineLoaded = () => loaded;
+
+/**
+ * The engine's LynqHub sync: it builds the hub's query (internal/datasource/query), runs it with
+ * `query` — the page's table — and renders the rows it gets back, as the controller would.
+ */
+export async function loadSync(): Promise<Sync> {
+  await loadEngine();
+  return (request, query) => {
+    window.lynqQuery = query;
+    try {
+      return JSON.parse(window.lynqSync!(JSON.stringify(request))) as SyncResult;
+    } finally {
+      window.lynqQuery = undefined;
+    }
+  };
 }
 
 /** Loads the engine once; later calls share the same promise. A failed load can be retried. */

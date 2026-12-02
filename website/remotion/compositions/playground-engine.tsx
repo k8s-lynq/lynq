@@ -1,13 +1,15 @@
-// How the Playground works, for its first tour card: everything runs in one browser tab; the table
-// and the cluster are JavaScript stand-ins (dashed, tagged JS), the rendering is Lynq's real engine
-// (solid, Go → WASM). One inserted row flows through it.
+// How the Playground works, for its first tour card: everything runs in one browser tab. Solid is
+// real: the table is SQLite compiled to WebAssembly, and Lynq's engine (Go → WASM) reads it with
+// Lynq's own query and renders. Dashed is a stand-in: the cluster is JavaScript. One inserted row
+// flows through it.
 // No narration: the card is translated, and its text says what dashed and solid mean. Only names
 // that are never translated appear in the frame. Verified against:
 // - internal/render: LynqForm + row → objects, shared by the controllers, `lynq render` and the
 //   Playground; cmd/playground-wasm compiles it to WebAssembly (CLAUDE.md "Code Structure").
 // - website/scripts/check-wasm.mjs: the WebAssembly build renders exactly what Go renders.
-// - lib/sim/customers.ts: the table (SELECT/INSERT/UPDATE/DELETE) and the cluster (kubectl get,
-//   describe, apply -f) are JavaScript, in memory; the engine file is the only thing fetched.
+// - lib/sim/sqlite.ts: the table is sql.js (SQLite → WebAssembly) loaded from rows.sql; the
+//   engine's lynqSync runs internal/datasource/query's statement on it.
+// - lib/sim/customers.ts: the cluster (kubectl get, describe, apply -f) is JavaScript.
 import { AbsoluteFill, interpolate, useCurrentFrame } from 'remotion';
 import { between, pop, sec, springIn, Tile, Wire } from '../kit';
 import { theme, type Theme, type ThemeName } from '../theme';
@@ -22,9 +24,9 @@ const CREATED = 3.5; // its LynqNode and resources appear
 export const playgroundEngineMeta = {
   id: 'playground-engine',
   title: 'How the Playground runs Lynq in your browser',
-  caption: 'the table and cluster are simulated; the rendering is Lynq’s own engine, compiled to WebAssembly',
+  caption: 'SQLite and Lynq’s engine run as WebAssembly in the tab; only the cluster is simulated',
   alt:
-    'A browser window holds three parts, left to right. A MySQL table, drawn dashed and tagged JS because it is a JavaScript simulation, holds two rows; a third row is inserted. It travels to a solid box, Lynq, running Go compiled to WebAssembly: the same rendering code the controller runs. The box renders the row, and the result travels to a dashed Kubernetes cluster, also a JavaScript simulation, where a LynqNode and its two resources appear next to the two that were already there.',
+    'A browser window holds three parts, left to right. A SQLite table, drawn solid and tagged WASM because it is real SQLite compiled to WebAssembly, holds two rows; a third row is inserted. It travels to a solid box, Lynq, running Go compiled to WebAssembly: the same query and rendering code the controller runs. The box renders the row, and the result travels to a dashed Kubernetes cluster, a JavaScript simulation, where a LynqNode and its two resources appear next to the two that were already there.',
   durationInSeconds: TOTAL,
   posterSeconds: 4.6,
 };
@@ -88,7 +90,7 @@ export function PlaygroundEngine({ themeName = 'dark' }: { themeName?: ThemeName
         ))}
 
         {/* simulated: the table */}
-        <Frame t={t} {...TABLE} label="MySQL" tag="JS" />
+        <Frame t={t} {...TABLE} label="SQLite" tag="WASM" real />
         {[0, 1, 2].map((i) => (
           <div
             key={i}
@@ -152,8 +154,10 @@ export function PlaygroundEngine({ themeName = 'dark' }: { themeName?: ThemeName
   );
 }
 
-/** A simulated zone: dashed, its name on top and what it runs as (`tag`) at the bottom. */
-function Frame({ t, x, y, w, h, label, tag }: { t: Theme; x: number; y: number; w: number; h: number; label: string; tag: string }) {
+/** A zone with its name on top and what it runs as (`tag`) at the bottom: solid when it is the real
+ * thing, dashed when it is a stand-in. */
+function Frame({ t, x, y, w, h, label, tag, real }: { t: Theme; x: number; y: number; w: number; h: number; label: string; tag: string; real?: boolean }) {
+  const line = real ? 'solid' : 'dashed';
   return (
     <>
       <div
@@ -164,7 +168,7 @@ function Frame({ t, x, y, w, h, label, tag }: { t: Theme; x: number; y: number; 
           width: w,
           height: h,
           borderRadius: 28,
-          border: `5px dashed ${t.muted}`,
+          border: `5px ${line} ${real ? t.fg : t.muted}`,
         }}
       />
       <div
@@ -175,11 +179,11 @@ function Frame({ t, x, y, w, h, label, tag }: { t: Theme; x: number; y: number; 
           translate: '-50% 0',
           padding: '4px 18px',
           borderRadius: 999,
-          border: `3px dashed ${t.muted}`,
+          border: `3px ${line} ${real ? t.fg : t.muted}`,
           fontFamily: t.font.mono,
           fontSize: 34,
           fontWeight: 700,
-          color: t.muted,
+          color: real ? t.fg : t.muted,
         }}
       >
         {tag}

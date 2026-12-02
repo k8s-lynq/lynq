@@ -16,7 +16,7 @@ export const en = {
     eyebrow: 'Playground',
     title: 'Run Lynq in your browser',
     intro:
-      "A guided session on the `customer-web` example: SQL on one side of Lynq, kubectl on the other. Follow the steps or type anything — `help` lists the commands. The table and cluster are simulated; every object is rendered by Lynq's own engine compiled to WebAssembly, so what you see is what the controller would apply. For a real cluster, use the [Quick Start](/docs/quickstart); to render from a shell, [`lynq render`](/docs/reference/cli).",
+      "A guided session on the `customer-web` example: SQL on one side of Lynq, kubectl on the other. Follow the steps or type anything — `help` lists the commands. The table is SQLite in this tab, loaded from the example's `rows.sql`; the cluster is simulated. The LynqHub reads the table with Lynq's own query, and every object is rendered by Lynq's engine compiled to WebAssembly, so what you see is what the controller would apply. For a real cluster, use the [Quick Start](/docs/quickstart); to render from a shell, [`lynq render`](/docs/reference/cli).",
     language: 'Language',
     docsNote: 'Docs are in English.',
   },
@@ -121,7 +121,7 @@ export const en = {
     of: 'of',
     welcome: {
       title: 'Lynq, in your browser',
-      body: 'Everything runs in this tab. Dashed: JavaScript stand-ins — a MySQL table in memory that understands SELECT, INSERT, UPDATE and DELETE, and a cluster that keeps what Lynq rendered and answers kubectl get, describe and apply. Solid: Lynq’s real engine, the controller’s own Go code compiled to WebAssembly.',
+      body: 'Everything runs in this tab. Solid is real: SQLite (WebAssembly) holds the table, loaded from the example’s rows.sql, and Lynq’s engine — the controller’s own Go code, compiled to WebAssembly — reads it with Lynq’s query and renders every object. Dashed is a JavaScript stand-in: a cluster that keeps what Lynq rendered and answers kubectl get, describe and apply.',
     },
     guide: { title: 'Follow the guide', body: 'Short steps. ▶ runs a command for you, and each step ticks itself off when the session gets there.' },
     topology: {
@@ -137,7 +137,9 @@ export const en = {
     typeHelp: 'Type help for commands',
     yourSession: 'Your session',
     tryIt: 'Try it yourself',
-    welcome: 'Connected to mysql ({table}) and to a cluster where LynqHub {hub} and LynqForm {form} are applied.',
+    welcome: "Connected to SQLite in this tab ({table}, loaded from rows.sql) and to a simulated cluster where LynqHub {hub} and LynqForm {form} are applied.",
+    hubQuery: "LynqHub {hub} reads the table with Lynq’s query: {query}",
+    restored: "Restored your session from this browser. Type reset to start over.",
     followSteps: 'Follow the steps, or type help.',
     youreIn: "You're in. Type SQL or kubectl — try `help`.",
     resetDone: 'Table, files and cluster reset to the example.',
@@ -159,6 +161,7 @@ export const en = {
     degraded: 'Degraded',
     yourForm: 'your LynqForm',
     simulated: "Simulated table and cluster; every object is rendered by Lynq's engine. A real hub syncs every {interval}.",
+    playgroundFooter: "Table: SQLite in this tab. Cluster: simulated. Every object is rendered by Lynq’s engine. A real hub syncs every {interval}.",
     runForReal: 'Run it for real →',
     placeholderFull: 'Type a command, or help',
     inputLabel: 'Terminal input: SQL, kubectl or a file command',

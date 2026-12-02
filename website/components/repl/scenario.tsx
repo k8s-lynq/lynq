@@ -63,6 +63,7 @@ export function Scenario({
   actions?: ReactNode;
   presets?: FormPreset[];
   locale?: Locale;
+  rowsSql?: string;
 }) {
   const t = messages.scenario;
   const tx = t.steps;
