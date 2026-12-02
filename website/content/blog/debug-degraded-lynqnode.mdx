@@ -9,22 +9,38 @@ tags: [troubleshooting, operations]
 ---
 {/* verified against: Lynq 1.1.23 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "troubleshoot") */}
 
-To find out why a LynqNode is Degraded, read its `Degraded` condition for the kind of problem,
-then its Warning events (`kubectl events --for lynqnode/<name>`, or the bottom of
-`kubectl describe lynqnode <name>`) for the resource and the error. This tutorial breaks three nodes on purpose — a template typo, a conflict and an image
-that never starts — and fixes each one, with the output Lynq printed on a real cluster.
+A Degraded LynqNode tells you two things: its **reason** says what kind of problem it is, and its
+**Warning events** name the resource and the error. Read both, fix the resource, and Lynq picks
+the fix up on its next reconcile. This tutorial breaks three nodes on purpose and fixes each one,
+with the output Lynq printed on a real cluster.
 
-**In this tutorial**
+<Cards>
+  <Card title="A template typo" href="#what-does-a-template-typo-look-like" description="ResourceFailures · TemplateRenderError — the template names a column the hub does not map." />
+  <Card title="A conflict" href="#what-does-a-conflict-look-like" description="ResourceFailuresAndConflicts · ResourceConflict — the object already exists and someone else owns its fields." />
+  <Card title="Never becomes Ready" href="#what-does-a-resource-that-never-becomes-ready-look-like" description="ResourceFailures · ReadinessTimeout — applied, but not Ready within timeoutSeconds." />
+</Cards>
 
-- [What do you need?](#what-do-you-need)
-- [How do I see which nodes are in trouble?](#how-do-i-see-which-nodes-are-in-trouble)
-- [What does a template typo look like?](#what-does-a-template-typo-look-like)
-- [What does a conflict look like?](#what-does-a-conflict-look-like)
-- [What does a resource that never becomes Ready look like?](#what-does-a-resource-that-never-becomes-ready-look-like)
-- [Why is my node not Ready but not Degraded?](#why-is-my-node-not-ready-but-not-degraded)
-- [Which reason means what?](#which-reason-means-what)
-- [What does this not cover?](#what-does-this-not-cover)
-- [FAQ](#faq)
+## How do I find out what is wrong?
+
+Start from the list, then read the events of the node that is not healthy:
+
+```mermaid
+flowchart TD
+    List(["kubectl get lynqnodes"]) --> Col{"CONDITIONS column"}
+    Col -->|Reconciled| Healthy(["Healthy"])
+    Col -->|NotAllResourcesReady| Wait(["On its way: wait"])
+    Col -->|ResourcesFailed, ResourcesFailedAndConflicted| Events["kubectl events --for lynqnode/NAME"]
+    Events --> Which{"Warning event"}
+    Which -->|TemplateRenderError| Tpl["Fix the template or the hub mapping"]
+    Which -->|ResourceConflict| Own["Delete, rename, or conflictPolicy: Force"]
+    Which -->|ReadinessTimeout| Pods["Fix the workload: read its pods"]
+    Which -->|ApplyFailed| Api["Fix the object the API server rejected"]
+
+    class Healthy ok
+    class Wait skip
+    class Events key
+    class Tpl,Own,Pods,Api fail
+```
 
 ## What do you need?
 
@@ -32,105 +48,146 @@ A cluster running Lynq with the `customer-web` example's LynqHub, as set up in t
 [Quick Start](/docs/quickstart). The commands here use a namespace of their own, `troubleshoot`,
 with the same hub and table; the active rows are `acme` and `gamma`.
 
-Each LynqForm below creates one LynqNode per active row, named `<row>-<form>`. The three forms
-are in [`examples/troubleshooting`](https://github.com/k8s-lynq/lynq/tree/main/examples/troubleshooting).
-Before applying them, someone has created a ConfigMap by hand that one of them will collide with:
+<Steps>
+<Step>
+
+**Someone created a ConfigMap by hand** that one of the forms will collide with:
 
 <Captured name="ts-01-existing-configmap" />
 
-Then apply the three forms:
+</Step>
+<Step>
+
+**Apply the three forms** from [`examples/troubleshooting`](https://github.com/k8s-lynq/lynq/tree/main/examples/troubleshooting).
+Each creates one LynqNode per active row, named `<row>-<form>`:
 
 ```bash
 kubectl apply -n troubleshoot -f lynqform-typo.yaml -f lynqform-conflict.yaml -f lynqform-timeout.yaml
 ```
 
+</Step>
+</Steps>
+
 ## How do I see which nodes are in trouble?
 
-`kubectl get lynqnodes` shows each node's Ready reason in the `CONDITIONS` column, and whether it
-has a conflict in `CONFLICTED`. `Reconciled` is healthy and `NotAllResourcesReady` is still on its
-way; anything else needs you:
+`kubectl get lynqnodes` shows each node's Ready reason in `CONDITIONS` and whether it has a
+conflict in `CONFLICTED`. `Reconciled` is healthy; anything that names failed or conflicted
+resources needs you:
 
 <Captured name="ts-03-get-nodes" />
 
-To see the reason of every node at once:
+Five of six nodes need attention. `gamma-settings` is fine — the collision only exists for `acme`.
+The Degraded reason groups them by kind of problem:
 
 <Captured name="ts-07-degraded-reasons" />
 
-`ResourceFailures` means a resource failed; `ResourceFailuresAndConflicts` means one also
-collides with an object someone else manages. `gamma-settings` is `Healthy` — the collision only
-exists for `acme`. The reason tells you which kind of problem it is; the events tell you which
-resource and why.
-
 ## What does a template typo look like?
 
-`lynqform-typo.yaml` labels its pods with `{{ .tier }}`, but the hub maps no `tier` column:
+**Symptom.** `ResourceFailures`, with a `TemplateRenderError` that names the resource and the key:
 
+<Tabs items={['Events', 'LynqForm']}>
+<Tab value="Events">
+<CapturedEvents name="ts-04-events-typo" />
+</Tab>
+<Tab value="LynqForm">
 <RepoFile path="examples/troubleshooting/lynqform-typo.yaml" />
+</Tab>
+</Tabs>
 
-<Captured name="ts-04-events-typo" />
+**Cause.** The pod label uses `{{ .tier }}`, and the hub maps no `tier` column. Lynq treats a
+missing key as an error, so a typo never becomes an empty label. The Service depends on the
+Deployment (`dependIds: [app]`), so it is skipped instead of created pointing at nothing.
 
-The `TemplateRenderError` event names the resource (`app`) and the missing key. Lynq renders with
-missing keys as errors, so a typo never becomes an empty label. The Service depends on the
-Deployment (`dependIds: [app]`), so it is skipped rather than created pointing at nothing — the
-`DependencySkipped` event says so.
-
-**Fix:** map the column in the LynqHub's `extraValueMappings`, or correct the template. The next
-reconcile renders the Deployment and then applies the Service.
-To catch this before it reaches a cluster, render the form against sample rows with
-[`lynq render`](/docs/reference/cli) or in the [Playground](/playground).
+<Callout type="success" title="Fix">
+Map the column in the LynqHub's `extraValueMappings`, or correct the template. The next reconcile
+renders the Deployment, then applies the Service. Catch this before it reaches a cluster by
+rendering the form against sample rows with [`lynq render`](/docs/reference/cli) or in the
+[Playground](/playground).
+</Callout>
 
 ## What does a conflict look like?
 
-`lynqform-conflict.yaml` creates `<row>-settings`. For `acme`, that ConfigMap already exists and
-its `data.plan` belongs to whoever created it:
+**Symptom.** `ResourceFailuresAndConflicts`, `CONFLICTED=True`, and a `ResourceConflict` that names
+the field and its owner:
 
+<Tabs items={['Events', 'LynqForm']}>
+<Tab value="Events">
+<CapturedEvents name="ts-05-events-conflict" />
+</Tab>
+<Tab value="LynqForm">
 <RepoFile path="examples/troubleshooting/lynqform-conflict.yaml" />
+</Tab>
+</Tabs>
 
-<Captured name="ts-05-events-conflict" />
-
-With the default `conflictPolicy: Stuck`, Lynq does not overwrite a field another manager owns —
-here `.data.plan`, set by `kubectl create`. It records `ResourceConflict`, sets `Conflicted=True`,
-and leaves the object as it is. The resource also counts as failed, which is why the reason is
+**Cause.** `acme-settings` already exists, and its `.data.plan` belongs to `kubectl-create`. With
+the default `conflictPolicy: Stuck`, Lynq does not overwrite a field another manager owns: it
+leaves the object alone and reports it. A conflicting resource also counts as failed, hence
 `ResourceFailuresAndConflicts`.
 
-**Fix:** decide who should own the object.
+<Illustration id="conflict-policy" />
 
-- If the old ConfigMap is obsolete, delete it. Lynq creates its own on the next reconcile.
-- If Lynq should take it over, set `conflictPolicy: Force` on the resource. Lynq applies with
-  Server-Side Apply's force option and becomes the owner of those fields.
-- If both should exist, change `nameTemplate` so the names no longer collide.
+<Callout type="success" title="Fix: decide who owns the object">
+
+| If… | Then |
+|---|---|
+| The old object is obsolete | Delete it. Lynq creates its own on the next reconcile |
+| Lynq should take it over | Set `conflictPolicy: Force` on the resource; Lynq takes over only the fields it sets |
+| Both should exist | Change `nameTemplate` so the names no longer collide |
+
+</Callout>
 
 ## What does a resource that never becomes Ready look like?
 
-`lynqform-timeout.yaml` uses an image that does not exist and sets `timeoutSeconds: 60`:
+**Symptom.** `ResourceFailures`, with a `ReadinessTimeout` after the apply succeeded:
 
+<Tabs items={['Events', 'LynqForm']}>
+<Tab value="Events">
+<CapturedEvents name="ts-06-events-timeout" />
+</Tab>
+<Tab value="LynqForm">
 <RepoFile path="examples/troubleshooting/lynqform-timeout.yaml" />
+</Tab>
+</Tabs>
 
-<Captured name="ts-06-events-timeout" />
+**Cause.** The image does not exist. Lynq applied the Deployment and waited; once it was not Ready
+within `timeoutSeconds` (60 here, 300 by default) of being applied, Lynq counted it as failed and
+skipped the Service that depends on it.
 
-Lynq applied the Deployment, then waited. Once it had not become Ready within `timeoutSeconds` of
-being applied, Lynq recorded `ReadinessTimeout` and counted it as failed. The Service, which
-depends on it, was skipped.
+<Illustration id="dependency-wait-for-ready" />
 
-**Fix:** find out why the workload does not start — here `kubectl describe pod` shows the image
-pull error — and fix the LynqForm or the row that supplies the image. The default timeout is 300
-seconds; raise `timeoutSeconds` for workloads that legitimately take longer to start.
+<Callout type="success" title="Fix">
+Find out why the workload does not start — `kubectl describe pod` shows the image pull error —
+and fix the LynqForm or the row that supplies the image. Raise `timeoutSeconds` only for workloads
+that legitimately take longer to start.
+</Callout>
 
 ## Why is my node not Ready but not Degraded?
 
-Because nothing has failed yet. Before the 60 seconds were up, the same node looked like this:
+Because nothing has failed yet. Three seconds after the apply, the nodes that later timed out
+looked like this — `NotAllResourcesReady`, no failure:
 
 <Captured name="ts-02-get-nodes-early" />
 
-`Ready=False` with `Degraded=False` (reason `NotAllResourcesReady`) means resources are still on
-their way: a Deployment rolling out, or recovering pods it lost. It turns Ready by itself. A
-resource that was Ready and later drops out — a drained node, a `kubectl rollout restart` — is
-left to its own controller and is not timed out by Lynq.
+A resource only fails when a change Lynq applied never becomes Ready. One that was Ready and
+dropped out later is left to its own controller:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Progressing: Lynq applies a change
+    Progressing --> Ready: becomes Ready
+    Progressing --> Failed: not Ready within timeoutSeconds
+    Ready --> Recovering: lost pod, drain, rollout restart
+    Recovering --> Ready: its controller repairs it
+    Recovering --> Failed: ProgressDeadlineExceeded
+    Progressing: Progressing — Ready=False, not Degraded
+    Recovering: Recovering — Ready=False, not Degraded
+    Failed: Failed — Degraded=True
+```
 
 ## Which reason means what?
 
-Every reason the controller reports, generated from its code, with what to do:
-[LynqNode condition reasons](/docs/reference/conditions). The short version:
+The short version below; every reason the controller reports, generated from its code, is in
+[LynqNode condition reasons](/docs/reference/conditions).
 
 | Reason | Look at | Usual fix |
 |---|---|---|
@@ -142,20 +199,20 @@ Every reason the controller reports, generated from its code, with what to do:
 ## What does this not cover?
 
 - **Problems before a LynqNode exists.** If the LynqHub cannot read the database or render a
-  node's name, there is no LynqNode to describe. Look at the hub instead:
-  `kubectl describe lynqhub <name>` shows `DatabaseQueryFailed` or `TemplateRenderFailed`.
+  node's name, there is no LynqNode to look at. `kubectl describe lynqhub <name>` shows
+  `DatabaseQueryFailed` or `TemplateRenderFailed`.
 - **Why a workload does not start.** Lynq reports that a Deployment never became Ready; the
-  reason is in the pods and their events.
-- **Rollouts.** A LynqForm change that stalls is reported on the LynqForm (`status.rollout`), not
-  only on its nodes: see the `LynqFormRolloutFailed` [runbook](/docs/operate/runbooks#lynqformrolloutfailed).
-- **Alerting.** `LynqNodeDegraded` fires on the same condition; its runbook is in
-  [Alert runbooks](/docs/operate/runbooks#lynqnodedegraded).
+  reason is in its pods.
+- **Rollouts.** A LynqForm change that stalls is reported on the LynqForm (`status.rollout`): see
+  the `LynqFormRolloutFailed` [runbook](/docs/operate/runbooks#lynqformrolloutfailed).
+- **Alerting.** `LynqNodeDegraded` fires on the same condition; see its
+  [runbook](/docs/operate/runbooks#lynqnodedegraded).
 
 ## FAQ
 
 ### Does Lynq retry a failed resource by itself?
 
-Yes. A Degraded node is fully reconciled again on its next pass, within 30 seconds, so the fix is
+Yes. A Degraded node is fully reconciled again on its next pass, within 30 seconds, so a fix is
 picked up without touching the node.
 
 ### Should I edit the LynqNode to fix it?
@@ -163,14 +220,14 @@ picked up without touching the node.
 No. The LynqHub writes LynqNodes from the row and the LynqForm, and overwrites hand edits. Fix the
 LynqForm, the LynqHub mappings or the row.
 
-### Why did the Service get skipped instead of created?
+### Why was the Service skipped instead of created?
 
 It lists the failed Deployment in `dependIds`, and `skipOnDependencyFailure` defaults to `true`.
 Set it to `false` on resources that should be applied even when a dependency fails.
 
 ### Can I see the reason in Prometheus?
 
-`lynqnode_degraded_status` carries it as the `reason` label, with 1 for the node's current reason
-and 0 for the others.
+`lynqnode_degraded_status` carries it as the `reason` label: 1 for the node's current reason, 0
+for the others.
 
 Check a template against your own rows before it reaches a cluster: open the [Playground](/playground).

@@ -305,6 +305,69 @@ export function Captured({ name, title, from }: { name: string; title?: string; 
   );
 }
 
+/**
+ * A captured `kubectl events` table, shown as one card per event so the message — the part that
+ * says what broke — wraps instead of scrolling off the side. The data is the captured file, parsed
+ * by the header's column positions; the raw output is one click away.
+ */
+export function CapturedEvents({ name }: { name: string }) {
+  const file = join(CAPTURE_DIR, `${name}.txt`);
+  if (!existsSync(file)) throw new Error(`<CapturedEvents name="${name}">: run website/scripts/capture/capture.sh first`);
+  const raw = readFileSync(file, 'utf8').trimEnd();
+  const [command, header, ...rows] = raw.split('\n');
+  const cols = ['LAST SEEN', 'TYPE', 'REASON', 'OBJECT', 'MESSAGE'].map((c) => header.indexOf(c));
+  if (cols.some((c) => c < 0)) throw new Error(`<CapturedEvents name="${name}">: not a kubectl events table`);
+  const cell = (row: string, i: number) => row.slice(cols[i], i + 1 < cols.length ? cols[i + 1] : undefined).trim();
+  // Repeats of one event (same reason and message, as kubectl prints them) are shown once.
+  const seen = new Set<string>();
+  const events = rows
+    .map((r) => ({ age: cell(r, 0), type: cell(r, 1), reason: cell(r, 2), message: cell(r, 4) }))
+    .filter((e) => {
+      const key = `${e.reason}\u0000${e.message.replace(/\d+m?\d*s/g, '')}`;
+      return seen.has(key) ? false : (seen.add(key), true);
+    });
+  const meta = JSON.parse(readFileSync(join(CAPTURE_DIR, 'meta.json'), 'utf8')) as { appVersion: string; kubernetes: string };
+  return (
+    <div className="my-6 not-prose">
+      <p className="mb-2 font-mono text-xs text-fd-muted-foreground">{command}</p>
+      <ul className="flex flex-col gap-2">
+        {events.map((e, i) => {
+          const warn = e.type === 'Warning';
+          return (
+            <li
+              key={i}
+              className="rounded-lg border bg-fd-card px-4 py-3"
+              style={{ borderColor: warn ? 'color-mix(in oklab, var(--lynq-status-failed) 45%, transparent)' : undefined }}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className="rounded-full border px-2 py-px text-[11px] font-semibold"
+                  style={{
+                    borderColor: warn ? 'var(--lynq-status-failed)' : 'var(--lynq-border)',
+                    color: warn ? 'var(--lynq-status-failed)' : 'var(--lynq-foreground-muted)',
+                  }}
+                >
+                  {e.type}
+                </span>
+                <code className="text-sm font-semibold">{e.reason}</code>
+                <span className="ml-auto font-mono text-xs text-fd-muted-foreground">{e.age}</span>
+              </div>
+              <p className="mt-2 text-sm leading-relaxed break-words">{e.message}</p>
+            </li>
+          );
+        })}
+      </ul>
+      <details className="mt-2 text-xs text-fd-muted-foreground">
+        <summary className="cursor-pointer">Raw output</summary>
+        <ServerCodeBlock code={raw} lang="plaintext" codeblock={{ title: 'Terminal' }} />
+      </details>
+      <Source path="website/scripts/capture/capture.sh">
+        Real output: Lynq {meta.appVersion} on Kubernetes {meta.kubernetes}, captured by
+      </Source>
+    </div>
+  );
+}
+
 /** `lynq render` on examples/customer-web: the rows file and the CLI's real output (scripts/render-examples.mjs). */
 export function CliExample({ part }: { part: 'csv' | 'output' }) {
   const { cli } = siteRender();

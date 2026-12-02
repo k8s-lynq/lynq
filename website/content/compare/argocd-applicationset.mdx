@@ -2,59 +2,354 @@
 title: "Argo CD ApplicationSet alternative for per-row resources: Lynq vs ApplicationSet"
 description: "An ApplicationSet makes one Argo CD Application per item from Git, clusters or SCM; Lynq makes one set of resources per row of a MySQL table. Pick the tool whose input already holds your list."
 draft: true
+matrix:
+  versions: { tool: "Argo CD 3.6", lynq: "1.1.23" }
+  groups:
+    - title: Where the list comes from
+      rows:
+        - id: list-source
+          topic: The list of items
+          verdict: same
+          chip: Different source
+          source: examples/customer-web/rows.sql
+          tool:
+            glyph: auto
+            title: Generators
+            sub: Git, Cluster, List, SCM, Pull Request, Plugin, OCI
+            code:
+              - ". generators:"
+              - "|   - git:"
+              - "|       repoURL: https://github.com/example/tenants"
+              - "|       revision: HEAD"
+              - "|       files:"
+              - "|         - path: \"customers/*.json\""
+            result: "yes"
+            note: The list lives in Git, Argo CD's cluster list, your SCM provider, or a service you write.
+          lynq:
+            glyph: auto
+            title: Rows in a MySQL table
+            sub: a table or a view
+            code:
+              - "> INSERT INTO customers (id, active, image, plan)"
+              - "> VALUES ('acme', TRUE, 'nginx:1.27', 'pro');"
+            result: "yes"
+            note: Written by your app, an admin tool or a CI job.
+        - id: database
+          topic: A list that lives in a database
+          verdict: lynq
+          chip: Lynq reads it directly
+          tool:
+            glyph: script
+            title: A Plugin generator you run
+            sub: an HTTP service you write
+            code:
+              - ". generators:"
+              - "|   - plugin:"
+              - "|       configMapRef: { name: customers-plugin }"
+              - "|       requeueAfterSeconds: 1800"
+            result: manual
+            note: "The controller POSTs to your service, which can query anything. You own that service, and Argo CD's docs ask that plugins not externalize data outside of Git."
+          lynq:
+            glyph: auto
+            title: Read by the LynqHub
+            sub: no service in between
+            code:
+              - ". source:"
+              - ".   type: mysql"
+              - "|   mysql:"
+              - "|     table: customers"
+            result: "yes"
+            note: MySQL is the only datasource today.
+        - id: noticing
+          topic: Noticing a change
+          verdict: same
+          chip: Different way
+          source: examples/customer-web/lynqhub.yaml
+          tool:
+            glyph: auto
+            title: Polling or a webhook
+            sub: Git and OCI every 3 minutes
+            code:
+              - "# Git and OCI: polled every 3 minutes, or on a webhook"
+              - "# Plugin: every requeueAfterSeconds (30 minutes by default)"
+            result: "yes"
+            note: A webhook makes a Git change visible at once.
+          lynq:
+            glyph: auto
+            title: Polling only
+            sub: every syncInterval
+            code:
+              - ". source:"
+              - "|   syncInterval: 30s"
+            result: "yes"
+            note: No webhook or change capture; a row change shows up within the interval.
+    - title: What each one makes
+      rows:
+        - id: output
+          topic: What it creates per item
+          verdict: same
+          chip: Different layer
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: auto
+            title: An Argo CD Application
+            sub: objects come from its source
+            code:
+              - ". template:"
+              - ".   spec:"
+              - "|     source:"
+              - "|       path: 'tenants/{{.id}}'"
+            result: "yes"
+            note: Each Application then syncs manifests from Git, a Helm chart or an OCI artifact.
+          lynq:
+            glyph: auto
+            title: The Kubernetes objects
+            sub: applied with Server-Side Apply
+            code:
+              - ". deployments:"
+              - ".   - id: app"
+              - "|     nameTemplate: \"{{ .uid }}-web\""
+            result: "yes"
+            note: Lynq applies the objects itself — including, if you like, an Argo CD Application.
+        - id: templates
+          topic: Per-item values
+          verdict: same
+          chip: Same engine
+          tool:
+            glyph: auto
+            title: Go templates + Sprig
+            sub: "goTemplate: true, or fasttemplate"
+            code:
+              - "| goTemplate: true"
+              - ". template:"
+              - ".   metadata:"
+              - "|     name: '{{.id}}-web'"
+            result: "yes"
+            note: Generator parameters become template values.
+          lynq:
+            glyph: auto
+            title: Go templates + Sprig
+            sub: columns mapped by the LynqHub
+            code:
+              - ". extraValueMappings:"
+              - "|   image: image"
+              - "|   plan: plan"
+            result: "yes"
+            note: Columns become template variables.
+        - id: clusters
+          topic: Many clusters
+          verdict: tool
+          chip: ApplicationSet is better
+          tool:
+            glyph: auto
+            title: Every registered cluster
+            sub: the Cluster generator
+            code:
+              - ". generators:"
+              - "|   - clusters: {}"
+            result: "yes"
+            note: One Application per cluster in Argo CD's cluster list.
+          lynq:
+            glyph: none
+            title: One cluster
+            sub: the one Lynq runs in
+            code:
+              - "~ no multi-cluster target"
+            result: "no"
+            note: Lynq applies to the cluster it runs in.
+    - title: Changing and removing
+      rows:
+        - id: rollout
+          topic: A template change to every item
+          verdict: same
+          chip: Both pace it
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: auto
+            title: Progressive Syncs
+            sub: beta, enabled on the controller
+            code:
+              - ". strategy:"
+              - "|   type: RollingSync"
+              - "|   rollingSync:"
+              - "|     steps:"
+              - "|       - matchExpressions: [...]"
+              - "|         maxUpdate: 10%"
+            result: "yes"
+            note: Label groups sync step by step; it turns off automated sync on the Applications.
+          lynq:
+            glyph: auto
+            title: maxSkew
+            sub: spec.rollout on the LynqForm
+            code:
+              - ". spec:"
+              - "+   rollout:"
+              - "+     maxSkew: 5"
+            result: "yes"
+            note: "Caps how many LynqNodes update at once; `progressDeadlineSeconds` reports a stall."
+        - id: removal
+          topic: When an item goes away
+          verdict: same
+          chip: Different way
+          tool:
+            glyph: auto
+            title: Application deleted
+            sub: unless preserveResourcesOnDeletion
+            code:
+              - "$ git rm customers/acme.json"
+              - ". syncPolicy:"
+              - "|   preserveResourcesOnDeletion: true"
+            result: "yes"
+            note: "The Application and its resources are deleted; `applicationsSync: create-only` keeps Applications."
+          lynq:
+            glyph: auto
+            title: LynqNode deleted
+            sub: "or keep: deletionPolicy: Retain"
+            code:
+              - "> UPDATE customers SET active = FALSE WHERE id = 'acme';"
+            result: "yes"
+            note: "Its resources are removed; a retained one is labelled `lynq.sh/orphaned=true`."
+        - id: manual-edits
+          topic: Correct manual edits
+          verdict: same
+          chip: Both correct them
+          tool:
+            glyph: auto
+            title: selfHeal
+            sub: on an automated sync policy
+            code:
+              - ". syncPolicy:"
+              - "|   automated:"
+              - "|     selfHeal: true"
+            result: "yes"
+            note: Argo CD syncs the Application back to its source.
+          lynq:
+            glyph: auto
+            title: Re-applied
+            sub: on change + periodic cycle
+            code:
+              - "$ kubectl scale deploy acme-web --replicas=0"
+            result: "yes"
+            note: Lynq re-applies an edited object, and every resource on a periodic cycle.
+        - id: review
+          topic: Review before a change applies
+          verdict: tool
+          chip: ApplicationSet is better
+          tool:
+            glyph: auto
+            title: Your pull request process
+            sub: changes come from Git
+            code:
+              - "$ git commit -am \"Add acme\""
+              - "# reviewed and merged, then synced"
+            result: "yes"
+            note: Adding or changing an item is reviewed like any other change in Git.
+          lynq:
+            glyph: none
+            title: None
+            sub: a row change is applied
+            code:
+              - "> UPDATE customers SET plan = 'basic' WHERE id = 'acme';"
+            result: "no"
+            note: Applied on the next sync. Control who can write the table.
+    - title: Use them together
+      rows:
+        - id: application-per-row
+          topic: A row creates an Application
+          verdict: together
+          chip: Together
+          source: examples/customer-web/forms/gitops.yaml
+          tool:
+            glyph: together
+            title: Argo CD syncs each Application
+            sub: from its Git path
+            code:
+              - "~ no ApplicationSet needed"
+            result: "yes"
+            note: Argo CD reports health, shows diffs and deploys from Git.
+          lynq:
+            glyph: together
+            title: One Application per row
+            sub: a LynqForm manifest
+            code:
+              - ". manifests:"
+              - ".   - id: app"
+              - "|     waitForReady: false"
+              - "|     spec:"
+              - "|       kind: Application"
+              - "|       path: \"tenants/{{ .uid }}\""
+            result: "yes"
+            note: The row picks the Git path and the revision.
 ---
 
 {/* checked against: Argo CD 3.6 (argo-cd.readthedocs.io/en/release-3.6, docs at v3.6.3), Lynq 1.1.23 */}
 
-Use an ApplicationSet when the list of what should exist lives in Git, in Argo CD's cluster list or in your SCM provider, and every change goes through a pull request. Use Lynq when the list lives in a database table: Lynq turns each active row into a resource set directly, applies a row change within the sync interval, and removes the set when the row goes away.
-
-## What each one is for
-
-**An ApplicationSet** is a template for Argo CD `Application` resources. Its [generators](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators/) produce parameters (List, Cluster, Git, Matrix, Merge, SCM Provider, Pull Request, Cluster Decision Resource, Plugin and OCI), and the ApplicationSet controller renders one Application per parameter set. Each Application then syncs manifests from Git, a Helm chart or an OCI artifact into its destination cluster.
-
-**Lynq** reads rows from a MySQL table or view every `syncInterval` (default 30s). A LynqForm describes the Kubernetes objects for one row as Go templates, and Lynq applies them itself with Server-Side Apply: Deployments, Services, Ingresses, Jobs, any other kind through `manifests`, or an Argo CD `Application`.
-
-## Which differences matter?
-
-| | ApplicationSet | Lynq |
-|---|---|---|
-| **Where the list lives** | A literal list in the ApplicationSet, files or directories in Git or an OCI artifact, Argo CD's registered clusters, repositories or pull requests from an SCM API, or an HTTP service you write (Plugin) | Rows in a MySQL table or view. Rows can be written by your application, an admin tool or a CI job |
-| **What it creates** | Argo CD `Application` resources; the objects themselves come from the Application's source | The Kubernetes objects themselves, rendered from the LynqForm |
-| **How a change is noticed** | Git and OCI generators poll every 3 minutes by default, or react to a webhook; the Plugin generator polls every `requeueAfterSeconds` (30 minutes by default) | Polling every `syncInterval`. There is no webhook or change capture |
-| **Per-item values** | Generator parameters in Go templates with Sprig (`goTemplate: true`), or the older fasttemplate syntax | Columns mapped to template variables by the LynqHub, in Go templates with Sprig |
-| **Rolling out a template change** | [Progressive Syncs](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Progressive-Syncs/) (`RollingSync`): Applications grouped by label into steps, each step synced with an optional `maxUpdate` once the previous one is Healthy. Beta, must be enabled on the controller, and turns off automated sync on the generated Applications | `spec.rollout.maxSkew` caps how many LynqNodes update at once for each LynqForm; `progressDeadlineSeconds` reports a rollout that stalls. No steps or label groups |
-| **When an item goes away** | The Application is deleted and Argo CD deletes its resources, unless `syncPolicy.preserveResourcesOnDeletion: true`. `applicationsSync: create-only` or `create-update` keeps Applications, per ApplicationSet only when policy override is enabled on the controller ([docs](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Controlling-Resource-Modification/)) | The LynqNode is deleted and its resources are removed. `deletionPolicy: Retain` on a resource keeps it and labels it `lynq.sh/orphaned=true` |
-| **Clusters** | Many clusters; the Cluster generator follows Argo CD's cluster list | The cluster Lynq runs in |
-| **Review before a change** | Changes that come from Git go through your pull request process | None: a row change is applied |
-
-Both correct manual edits: Argo CD with `selfHeal` on an automated sync policy, Lynq by re-applying an edited object when it sees the change and re-applying every resource on a periodic cycle.
-
 ## When ApplicationSet is the better choice
 
-- **The list already lives in Git or is your cluster list.** The Git, Cluster and List generators read it where it is; moving it into a table adds a copy to keep in sync.
-- **Every change needs a pull request.** Lynq applies a row change with no approval step. If adding or changing an item must be reviewed, keep the list in Git.
-- **You deploy to many clusters.** ApplicationSet targets Argo CD's registered clusters; Lynq applies only to the cluster it runs in.
-- **You already run Argo CD for these apps** and want its UI, diffs, sync windows and sync hooks for each item.
-- **The list comes from an SCM provider:** one Application per repository or per open pull request is what the SCM Provider and Pull Request generators do.
+<Cards>
+  <Card title="The list already lives in Git" description="Or it is your cluster list. The Git, Cluster and List generators read it where it is; a table would be a second copy to keep in sync." />
+  <Card title="Every change needs a pull request" description="Lynq applies a row change with no approval step. If adding or changing an item must be reviewed, keep the list in Git." />
+  <Card title="You deploy to many clusters" description="ApplicationSet targets Argo CD's registered clusters; Lynq applies to the cluster it runs in." />
+  <Card title="The list comes from your SCM" description="One Application per repository or per open pull request is what the SCM Provider and Pull Request generators do." />
+</Cards>
 
-Could the Plugin generator read your database instead? It can: the ApplicationSet controller POSTs to an HTTP service you write and run, on every `requeueAfterSeconds`, and that service can query anything. You then own that service, and Argo CD's docs ask that plugins not undermine the spirit of GitOps by externalizing data outside of Git. Lynq reads MySQL with no service in between, but MySQL is the only datasource today.
+You may also want Argo CD's UI, diffs, sync windows and sync hooks for each item, if you already
+run Argo CD for these apps.
 
-## Using them together
+## How do I use them together?
 
-Let Lynq decide which Applications exist and Argo CD sync each one. This LynqForm creates one Argo CD `Application` per active row; the row picks the Git path and the revision, and Argo CD syncs the manifests:
+Let Lynq decide which Applications exist, and Argo CD sync each one. The row picks the Git path and
+the revision:
 
+<Accordions>
+<Accordion title="The LynqForm that creates one Application per row">
 <RepoFile path="examples/customer-web/forms/gitops.yaml" />
+</Accordion>
+</Accordions>
 
-- `waitForReady: false`, because an `Application` has no `Ready` condition for Lynq to wait on; Argo CD reports its health.
-- Argo CD reconciles Applications in its own namespace (usually `argocd`) unless [Applications in any namespace](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/app-any-namespace/) is enabled. Create the LynqHub and LynqForm in that namespace, or set `targetNamespace: argocd` on the resource.
-- Deleting or deactivating a row deletes its Application, and Argo CD prunes what it deployed if the Application has the `resources-finalizer.argocd.argoproj.io` finalizer. Set `deletionPolicy: Retain` on the resource to keep the Application instead.
+- **`waitForReady: false`** — an `Application` has no `Ready` condition for Lynq to wait on; Argo CD
+  reports its health.
+- **Namespace** — Argo CD reconciles Applications in its own namespace (usually `argocd`) unless
+  [Applications in any namespace](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/app-any-namespace/)
+  is enabled. Put the LynqHub and LynqForm there, or set `targetNamespace: argocd` on the resource.
+- **Deletion** — deleting or deactivating a row deletes its Application, and Argo CD prunes what it
+  deployed if the Application has the `resources-finalizer.argocd.argoproj.io` finalizer. Set
+  `deletionPolicy: Retain` to keep the Application instead.
 
-Open the GitOps preset in the [Playground](/playground) to see the Applications it renders for each row. For keeping Argo CD and Lynq from managing the same objects, see [Argo CD](/docs/integrations/argocd).
+Open the GitOps preset in the [Playground](/playground) to see the Applications it renders per row.
+To keep Argo CD and Lynq from managing the same objects, see [Argo CD](/docs/integrations/argocd).
 
 ## How do I migrate from an ApplicationSet?
 
-1. **Make one row per generated Application.** Each generator element becomes a row; each parameter becomes a column, mapped in the LynqHub's `extraValueMappings`. This fits when the list was a List generator or a Plugin backed by a database; a list that lives in Git is better left there.
-2. **Turn the ApplicationSet's `template` into a LynqForm resource** under `manifests`, like the example above, with a `nameTemplate` that produces the same Application names. Rewrite `{{.param}}` references to the column variables, and check the output with [`lynq render`](/docs/reference/cli) or the [Playground](/playground).
-3. **Delete the ApplicationSet without deleting its Applications:** `kubectl delete applicationset <name> --cascade=orphan`. The Applications and what they deployed stay. They keep their deletion finalizer, so deleting an Application later still deletes its resources ([docs](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Application-Deletion/)).
-4. **Let Lynq take the Applications over.** Set `conflictPolicy: Force` on the resource so Lynq applies with Server-Side Apply and takes ownership of the fields that the ApplicationSet controller set. See [ConflictPolicy](/docs/concepts/policies#force).
-5. **Switch back to `conflictPolicy: Stuck`** once nothing else writes those fields, so a later conflict stops and reports instead of overwriting.
+<Steps>
+<Step>
+
+**Make one row per generated Application.** Each generator element becomes a row and each parameter
+a column, mapped in `extraValueMappings`. This fits a List generator or a Plugin backed by a
+database; a list that lives in Git is better left there.
+
+</Step>
+<Step>
+
+**Turn the ApplicationSet's `template` into a LynqForm resource** under `manifests`, with a
+`nameTemplate` that produces the same Application names. Rewrite `{{.param}}` references to the
+column variables and check the output with [`lynq render`](/docs/reference/cli) or the
+[Playground](/playground).
+
+</Step>
+<Step>
+
+**Delete the ApplicationSet but keep its Applications:**
+`kubectl delete applicationset <name> --cascade=orphan`. They keep their deletion finalizer, so
+deleting an Application later still deletes its resources
+([docs](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Application-Deletion/)).
+
+</Step>
+<Step>
+
+**Let Lynq take them over** with `conflictPolicy: Force`: Lynq takes ownership of the fields the
+ApplicationSet controller set. See [ConflictPolicy](/docs/concepts/policies#force). Once nothing
+else writes them, switch back to `conflictPolicy: Stuck`.
+
+</Step>
+</Steps>

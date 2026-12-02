@@ -83,15 +83,30 @@ what to change for your case → limits → "Open in Playground" (Phase 4).
 
 ### Comparison (`/compare/*`)
 
-Title: "`Tool` alternative for per-row Kubernetes resources: Lynq vs `Tool`". Sections: what each
-is for → a table of the differences that matter → **when `Tool` is the better choice** → using
-them together → migrating. No dates, prices or customer counts. A comment at the top records what
-the page was checked against: `{/* checked against: Helm 3.19, Lynq 1.1.23 */}`.
+Title: "`Tool` alternative for per-row Kubernetes resources: Lynq vs `Tool`". No dates, prices or
+customer counts. A comment at the top of the body records what the page was checked against:
+`{/* checked against: Helm 3.19, Lynq 1.1.23 */}`.
+
+The comparison itself is `matrix` in the frontmatter, not prose: groups of rows, one job per row
+("Create a copy", "Roll back"). Each row has a `verdict` (`lynq`, `tool`, `same`, `together`) and
+a short `chip` saying it, and each side has a glyph (`auto` built in, `script` you run or script
+it, `none`, `together`), a one-line title, and the same job done on that side as code lines with a
+`note` on how it turns out. The page renders it as a matrix you scan that opens into a split diff
+(`components/compare-matrix.tsx`). Rules:
+
+- The Lynq side comes from `examples/` where it can, named in `source`; the other tool's side uses
+  that tool's documented syntax. Never invent a "same" row to look balanced, and never drop a row
+  where the other tool is better: a page needs at least one `verdict: tool` and one `together`.
+- Code lines start with their marker: `$ ` command, `> ` SQL, `+ ` added, `| ` changed with no
+  prompt, `# ` comment, `. ` context, `~ ` nothing to type on this side (lib/source.ts).
+
+The MDX body then has **when `Tool` is the better choice** → using them together → migrating.
 
 The page is `content/compare/<slug>.mdx`, and the tool is listed in `lib/compare.ts` first: that
 list orders the index, the footer and the cross-links between comparisons. Compare appears in the
 navigation once the first page is published. `npm run check` fails a page that is not listed, has no
-checked-against comment, or has no "When `Tool` is the better choice" section.
+checked-against comment, no "When `Tool` is the better choice" section, or a matrix without a
+`tool` and a `together` row.
 
 ### Changelog (`/changelog`)
 
