@@ -368,6 +368,33 @@ export function CapturedEvents({ name }: { name: string }) {
   );
 }
 
+/**
+ * A Dashboard screenshot taken by scripts/capture/capture.sh (part `dashboard`, Playwright against
+ * the capture cluster), in the reader's theme: public/captures/dashboard/<name>-{light,dark}.png.
+ * `alt` says what the screen shows, including its data (CONTENT.md § Visuals).
+ */
+export function DashboardShot({ name, alt }: { name: string; alt: string }) {
+  const dir = join(process.cwd(), 'public', 'captures', 'dashboard');
+  for (const theme of ['light', 'dark'])
+    if (!existsSync(join(dir, `${name}-${theme}.png`)))
+      throw new Error(`<DashboardShot name="${name}">: run ONLY="hero troubleshoot dashboard" website/scripts/capture/capture.sh first`);
+  const meta = JSON.parse(readFileSync(join(CAPTURE_DIR, 'meta.json'), 'utf8')) as { appVersion: string; kubernetes: string };
+  const img = 'w-full rounded-lg border border-fd-border';
+  return (
+    <figure className="not-prose my-6">
+      {/* eslint-disable-next-line @next/next/no-img-element -- static export: no image optimizer */}
+      <img src={`/captures/dashboard/${name}-light.png`} alt={alt} width={1440} height={900} loading="lazy" className={`${img} dark:hidden`} />
+      {/* eslint-disable-next-line @next/next/no-img-element -- static export: no image optimizer */}
+      <img src={`/captures/dashboard/${name}-dark.png`} alt={alt} width={1440} height={900} loading="lazy" className={`${img} hidden dark:block`} />
+      <figcaption>
+        <Source path="website/scripts/capture/dashboard.mjs">
+          Real screenshot: Lynq Dashboard {meta.appVersion} on Kubernetes {meta.kubernetes}, taken by
+        </Source>
+      </figcaption>
+    </figure>
+  );
+}
+
 /** `lynq render` on examples/customer-web: the rows file and the CLI's real output (scripts/render-examples.mjs). */
 export function CliExample({ part }: { part: 'csv' | 'output' }) {
   const { cli } = siteRender();

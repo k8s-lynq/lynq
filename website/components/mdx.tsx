@@ -5,7 +5,7 @@ import { Accordion, Accordions } from 'fumadocs-ui/components/accordion';
 import type { MDXComponents } from 'mdx/types';
 import { Illustration } from '@/components/illustration';
 import { Mermaid } from '@/components/mermaid';
-import { AlertsTable, Captured, CapturedEvents, CliExample, ConditionsTable, CrdFields, EventsTable, MetricsTable, RepoFile, TemplateFunctions } from '@/components/reference';
+import { AlertsTable, Captured, CapturedEvents, CliExample, ConditionsTable, CrdFields, DashboardShot, EventsTable, MetricsTable, RepoFile, TemplateFunctions } from '@/components/reference';
 
 export function getMDXComponents(components?: MDXComponents) {
   return {
@@ -26,6 +26,7 @@ export function getMDXComponents(components?: MDXComponents) {
     TemplateFunctions,
     Captured,
     CapturedEvents,
+    DashboardShot,
     CliExample,
     RepoFile,
     ...components,
