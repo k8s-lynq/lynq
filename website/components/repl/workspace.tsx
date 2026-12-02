@@ -11,7 +11,7 @@ import type { FileName } from '@/lib/sim/customers';
 import { TerminalView } from './terminal-view';
 import { Topology } from './topology';
 import { Tour, type TourStep } from './tour';
-import { useLynqSession, type FormPreset, type ReplHandle, type SessionProps } from './use-session';
+import { useLynqSession, type Dataset, type FormPreset, type ReplHandle, type SessionProps } from './use-session';
 
 const YamlEditor = dynamic(() => import('./yaml-editor'), {
   ssr: false,
@@ -50,6 +50,8 @@ export interface WorkspaceProps extends Omit<SessionProps, 'variant' | 'messages
   locale?: Locale;
   /** Called once when a link opened the Playground on a preset (`?preset=<id>`). */
   onLinkedPreset?: (id: string) => void;
+  /** Tables to load into the Playground's SQLite (examples/datasets), with the LynqHub for each. */
+  datasets?: Dataset[];
   ref?: Ref<ReplHandle>;
 }
 
@@ -57,7 +59,7 @@ export interface WorkspaceProps extends Omit<SessionProps, 'variant' | 'messages
  * The Playground as an editor: a guide in the sidebar, the cluster's topology and the manifests as
  * tabs, and the terminal as the bottom panel. A first visit gets a tour; the Tour button replays it.
  */
-export function Workspace({ messages, title, guide, actions, presets = [], locale = defaultLocale, onLinkedPreset, ref, ...props }: WorkspaceProps) {
+export function Workspace({ messages, title, guide, actions, presets = [], datasets = [], locale = defaultLocale, onLinkedPreset, ref, ...props }: WorkspaceProps) {
   const [tab, setTab] = useState<Tab>('topology');
   // Unsaved editor buffers, per file. A file without one shows its saved draft.
   const [buffers, setBuffers] = useState<Partial<Record<FileName, string>>>({});
@@ -82,7 +84,61 @@ export function Workspace({ messages, title, guide, actions, presets = [], local
     setTab('topology');
   };
   const session = useLynqSession({ ...props, presets, variant: 'full', messages: messages.repl, onEdit: (file) => openFile(file), beforeCommand });
-  const { sim, view, syncing, fresh, leaving, typeInto, run, inputRef, saveFile, schema } = session;
+  const { sim, view, syncing, fresh, leaving, typeInto, run, inputRef, saveFile, schema, push, scheduleSync } = session;
+  const r = messages.repl;
+
+  // The table: a demo dataset (its rows.sql and the LynqHub that maps it), a file of the visitor's,
+  // and both files back out to run on a real cluster. Only with SQLite (the full Playground).
+  const tableTools = !!props.rowsSql && datasets.length > 0;
+  const activeDataset = datasets.find((d) => d.hub === view.applied['lynqhub.yaml'])?.id;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const datasetName = (id: string) => (w.datasets as Record<string, string>)[id] ?? id;
+  function loadTable(source: string | Uint8Array, name: string): boolean {
+    try {
+      sim.load(source);
+      return true;
+    } catch (e) {
+      push('err', fmt(r.loadFailed, { file: name, error: e instanceof Error ? e.message : String(e) }));
+      return false;
+    }
+  }
+  function loadDataset(d: Dataset) {
+    if (!loadTable(d.sql, `${d.id}/rows.sql`)) return;
+    push('note', fmt(r.datasetLoaded, { name: datasetName(d.id) }));
+    if (view.applied['lynqhub.yaml'] === d.hub) return scheduleSync(400);
+    // Its LynqHub maps other columns: put it in lynqhub.yaml and apply it, visibly.
+    setBuffers((b) => {
+      const next = { ...b };
+      delete next['lynqhub.yaml'];
+      return next;
+    });
+    saveFile('lynqhub.yaml', d.hub);
+    setTab('topology');
+    void typeInto('kubectl apply -f lynqhub.yaml');
+  }
+  async function openTableFile(file: File) {
+    const sql = /\.(sql|txt)$/i.test(file.name);
+    const ok = loadTable(sql ? await file.text() : new Uint8Array(await file.arrayBuffer()), file.name);
+    if (!ok) return;
+    push('note', fmt(r.fileLoaded, { file: file.name }));
+    if (!sql) push('note', r.sqliteOnly);
+    openFile('lynqhub.yaml');
+    scheduleSync(400);
+  }
+  function download(name: string, text: string) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  function downloadRows() {
+    try {
+      download('rows.sql', sim.table!.dump(view.mapping.table));
+    } catch (e) {
+      push('err', fmt(r.loadFailed, { file: 'rows.sql', error: e instanceof Error ? e.message : String(e) }));
+    }
+  }
 
   useImperativeHandle(
     ref,
@@ -216,7 +272,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], local
         </button>
         <h1 className="text-sm font-semibold">{title}</h1>
         <span className="font-mono text-[11px] text-lynq-muted">
-          {schema.table} → LynqHub/{schema.hubName} → LynqForm/{formName}
+          {view.mapping.table} → LynqHub/{schema.hubName} → LynqForm/{formName}
         </span>
         <span className="ml-auto flex items-center gap-2">
           <button
@@ -301,10 +357,61 @@ export function Workspace({ messages, title, guide, actions, presets = [], local
                 {!activePreset && <span className="rounded-full border border-dashed border-lynq-border px-2.5 py-1 text-xs text-lynq-muted">{w.presetCustom}</span>}
               </div>
             )}
+            {tab === 'topology' && tableTools && (
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-lynq-border px-3 py-2">
+                <span className="mr-1 text-xs text-lynq-muted">{w.tableLabel}</span>
+                {datasets.map((d) => {
+                  const on = activeDataset === d.id;
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => loadDataset(d)}
+                      className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                        on ? 'border-kind-row bg-[color-mix(in_srgb,var(--lynq-kind-row)_16%,var(--lynq-surface))] text-lynq-fg' : 'border-lynq-border text-lynq-muted hover:border-kind-row hover:text-lynq-fg'
+                      }`}
+                    >
+                      {datasetName(d.id)}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => fileInput.current?.click()}
+                  className="rounded-full border border-dashed border-lynq-border px-2.5 py-1 text-xs text-lynq-muted hover:border-kind-row hover:text-lynq-fg"
+                >
+                  {w.openFile}
+                </button>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept=".sql,.txt,.sqlite,.sqlite3,.db"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) void openTableFile(f);
+                  }}
+                />
+                <span className="ml-auto flex items-center gap-2 text-xs text-lynq-muted">
+                  <span>{w.downloadLabel}</span>
+                  <button type="button" onClick={downloadRows} className="font-mono text-lynq-fg hover:text-lynq-primary">
+                    rows.sql ↓
+                  </button>
+                  <button type="button" onClick={() => download('lynqhub.yaml', view.applied['lynqhub.yaml'])} className="font-mono text-lynq-fg hover:text-lynq-primary">
+                    lynqhub.yaml ↓
+                  </button>
+                  <Link href="/docs/quickstart#start-a-database-with-three-customers" className="text-lynq-primary hover:underline">
+                    {w.onYourCluster}
+                  </Link>
+                </span>
+              </div>
+            )}
             <div className="relative min-h-0 flex-1">
             {tab === 'topology' ? (
               <Topology
-                schema={schema}
+                mapping={view.mapping}
                 rows={view.rows}
                 nodes={shownNodes}
                 leaving={leavingNames}
@@ -313,7 +420,9 @@ export function Workspace({ messages, title, guide, actions, presets = [], local
                 hubName={schema.hubName}
                 formName={formName}
                 messages={messages.topology}
-                onToggleRow={(id, on) => void typeInto(`UPDATE ${schema.table} SET ${schema.activeColumn} = ${on ? 'TRUE' : 'FALSE'} WHERE id = '${id}';`)}
+                onToggleRow={(id, on) =>
+                  void typeInto(`UPDATE ${view.mapping.table} SET ${view.mapping.activate} = ${on ? 'TRUE' : 'FALSE'} WHERE ${view.mapping.uid} = '${id}';`)
+                }
               />
             ) : (
               <div

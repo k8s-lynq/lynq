@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { stringify } from 'yaml';
 import type { RenderedNode, RenderedObject } from '@/lib/lynq-engine';
 import { fmt } from '@/lib/i18n/config';
-import { isActive, type Row, type Schema } from '@/lib/sim/customers';
+import { isActive, type Row, type TableMapping } from '@/lib/sim/customers';
 
 export interface TopologyMessages {
   alertTitle: string;
@@ -78,7 +78,7 @@ interface Slot {
 }
 
 export function Topology({
-  schema,
+  mapping,
   rows,
   nodes,
   leaving,
@@ -89,7 +89,8 @@ export function Topology({
   messages: t,
   onToggleRow,
 }: {
-  schema: Schema;
+  /** The applied LynqHub's table and columns. */
+  mapping: TableMapping;
   rows: Row[];
   nodes: RenderedNode[];
   leaving: Set<string>;
@@ -100,9 +101,10 @@ export function Topology({
   messages: TopologyMessages;
   onToggleRow?: (id: string, active: boolean) => void;
 }) {
-  const pk = schema.columns.find((c) => c.primary)?.name ?? 'id';
-  const extra =
-    schema.columns.find((c) => c.name === 'plan')?.name ?? schema.columns.find((c) => !c.primary && c.name !== schema.activeColumn)?.name;
+  const pk = mapping.uid;
+  const active = mapping.activate;
+  // One extra value on each row: the one mapped to `plan` when there is one.
+  const extra = mapping.extra.plan ?? Object.values(mapping.extra)[0];
   const [selected, setSelected] = useState<Selection>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -160,7 +162,7 @@ export function Topology({
     const n = s.node;
     const gone = !!n && leaving.has(n.name);
     const isNew = !!n && fresh.has(n.name);
-    const on = s.row ? isActive(s.row[schema.activeColumn]) : false;
+    const on = s.row ? isActive(s.row[active]) : false;
     // the hub reads every row; only an active one gets a LynqNode from the form
     if (s.row) edges.push({ key: `r-${s.uid}`, d: curve(...right(tag), ...left(P('hub'))), tone: on ? 'row' : 'idle', draw: false, flow: syncing && on });
     edges.push({
@@ -216,7 +218,7 @@ export function Topology({
               {/* the lid last, so the body does not cover its outline; only its fill is faint */}
               <ellipse cx="20" cy="6" rx="16" ry="5" fill="currentColor" fillOpacity="0.25" stroke="currentColor" strokeWidth="1.5" />
             </svg>
-            <span className="truncate font-mono text-xs font-semibold">{schema.table}</span>
+            <span className="truncate font-mono text-xs font-semibold">{mapping.table}</span>
             <span className="ml-auto shrink-0 font-mono text-[10px] text-lynq-muted">
               {rows.length} {t.rows}
             </span>
@@ -234,7 +236,7 @@ export function Topology({
 
           {slots.map((s) => {
             const n = s.node;
-            const on = s.row ? isActive(s.row[schema.activeColumn]) : false;
+            const on = s.row ? isActive(s.row[active]) : false;
             const gone = !!n && leaving.has(n.name);
             const ok = !!n && nodeOk(n);
             const anim = gone ? 'node-leave' : n && fresh.has(n.name) ? 'topo-enter' : '';
@@ -261,7 +263,7 @@ export function Topology({
                       on ? 'bg-kind-row text-[#1a1203]' : 'border border-lynq-border text-lynq-muted'
                     }`}
                   >
-                    {s.row ? s.row[schema.activeColumn] : '–'}
+                    {s.row ? s.row[active] : '–'}
                   </span>
                 </button>
 

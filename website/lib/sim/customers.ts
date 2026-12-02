@@ -5,7 +5,7 @@
  * active (the hub's rule), and prints SQL and kubectl output in their usual shapes, with column
  * layouts taken from website/generated/capture.
  */
-import { stringify } from 'yaml';
+import { parse, stringify } from 'yaml';
 import type { RenderedNode, RenderedObject, RenderResult } from '@/lib/lynq-engine';
 import type { SqliteTable } from './sqlite';
 
@@ -24,6 +24,36 @@ export interface Schema {
   namespace: string;
   hubName: string;
   formName: string;
+}
+
+/** Which table the applied LynqHub reads and which of its columns hold the uid, activate and extras. */
+export interface TableMapping {
+  table: string;
+  uid: string;
+  activate: string;
+  /** Template variable → column. */
+  extra: Record<string, string>;
+}
+
+/** The applied LynqHub's mapping; the example's schema when the hub cannot be read. */
+export function hubMapping(hubYaml: string, schema: Schema): TableMapping {
+  const fallback: TableMapping = {
+    table: schema.table,
+    uid: schema.columns.find((c) => c.primary)?.name ?? 'id',
+    activate: schema.activeColumn,
+    extra: {},
+  };
+  try {
+    const spec = (parse(hubYaml) as { spec?: { source?: { mysql?: { table?: string } }; valueMappings?: { uid?: string; activate?: string }; extraValueMappings?: Record<string, string> } })?.spec;
+    return {
+      table: spec?.source?.mysql?.table || fallback.table,
+      uid: spec?.valueMappings?.uid || fallback.uid,
+      activate: spec?.valueMappings?.activate || fallback.activate,
+      extra: spec?.extraValueMappings ?? {},
+    };
+  } catch {
+    return fallback;
+  }
 }
 
 const TRUTHY = new Set(['1', 'true', 'TRUE', 'True', 'yes', 'YES', 'Yes']);
@@ -407,6 +437,8 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
 // ---- store for React (useSyncExternalStore) -------------------------------------------------------
 
 export interface View {
+  /** The applied LynqHub's table and columns: what the topology lays out. */
+  mapping: TableMapping;
   nodes: RenderedNode[];
   inactive: number;
   customized: boolean;
@@ -452,7 +484,22 @@ export class SimStore {
   }
   attach(table: SqliteTable) {
     this.sqlite = table;
-    this.state.rows = table.rows();
+    this.refreshRows();
+    this.emit();
+  }
+  /** The applied LynqHub's table and columns. */
+  mapping(): TableMapping {
+    return hubMapping(this.state.applied['lynqhub.yaml'], this.schema);
+  }
+  /** The rows mirror: the applied hub's table, read from SQLite. */
+  private refreshRows() {
+    if (this.sqlite) this.state.rows = this.sqlite.rows(this.mapping().table);
+  }
+  /** Replaces the table's contents (a .sql text or a SQLite file). */
+  load(source: string | Uint8Array) {
+    this.sqlite?.load(source);
+    this.touched = true;
+    this.refreshRows();
     this.emit();
   }
   /** Puts back a saved session's manifests (the table comes with `attach`). */
@@ -461,18 +508,19 @@ export class SimStore {
     this.state.applied = { ...applied };
     this.state.customized = Object.keys(applied).some((k) => applied[k as FileName] !== this.seed().applied[k as FileName]);
     this.touched = true;
+    this.refreshRows();
     this.emit();
   }
   reset() {
     this.sqlite?.reset();
     this.state = this.seed();
-    if (this.sqlite) this.state.rows = this.sqlite.rows();
+    this.refreshRows();
     this.touched = false;
     this.emit();
   }
   sql(statement: string): SqlResult {
     const res = this.sqlite ? this.sqlite.exec(statement) : execSql(this.state, this.schema, statement);
-    if (this.sqlite) this.state.rows = this.sqlite.rows();
+    this.refreshRows();
     if (res.wrote) this.touched = true;
     this.emit();
     return res;
@@ -493,6 +541,7 @@ export class SimStore {
     if (this.state.applied[name] === this.state.draft[name]) return false;
     this.state.applied[name] = this.state.draft[name];
     this.state.customized = true;
+    this.refreshRows(); // a LynqHub may name another table
     this.emit();
     return true;
   }
@@ -508,8 +557,10 @@ export class SimStore {
   }
   private makeView(): View {
     const names = new Set([...this.state.nodes.values()].map((n) => n.node.uid));
-    const pk = this.schema.columns.find((c) => c.primary)?.name ?? 'id';
+    const mapping = this.mapping();
+    const pk = mapping.uid;
     return {
+      mapping,
       nodes: [...this.state.nodes.values()].map((n) => n.node).sort((a, b) => a.name.localeCompare(b.name)),
       inactive: this.state.rows.filter((r) => !names.has(r[pk])).length,
       customized: this.state.customized,

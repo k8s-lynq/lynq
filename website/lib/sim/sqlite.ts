@@ -34,12 +34,16 @@ export interface SqlOutput {
 export interface SqliteTable {
   /** Runs what the visitor typed and prints it the way a SQL client does. */
   exec(statements: string): SqlOutput;
-  /** Every row of the hub's table, as strings (NULL as ''). */
-  rows(): Row[];
+  /** Every row of a table, as strings (NULL as ''); none when it does not exist. */
+  rows(table: string): Row[];
   /** The LynqHub's query, for the engine: JSON {"rows": [[value|null, ...]]} or {"error": "..."}. */
   query(sql: string): string;
   /** The database file, to keep the session in this browser. */
   save(): Uint8Array;
+  /** Replaces the database: a .sql text (run as is) or a SQLite file. */
+  load(source: string | Uint8Array): void;
+  /** A table as SQL — its CREATE TABLE and one INSERT — to load into MySQL or SQLite. */
+  dump(table: string): string;
   /** Back to rows.sql. */
   reset(): void;
 }
@@ -106,9 +110,9 @@ export async function openSqlite(rowsSql: string, table: string, saved?: Uint8Ar
         return { lines: [`ERROR (SQLite): ${e instanceof Error ? e.message : String(e)}`], wrote: false };
       }
     },
-    rows() {
+    rows(name) {
       try {
-        const [r] = db.exec(`SELECT * FROM ${table}`);
+        const [r] = db.exec(`SELECT * FROM ${name}`);
         if (!r) return [];
         return r.values.map((v) => Object.fromEntries(r.columns.map((c, i) => [c, text(v[i]) ?? ''])));
       } catch {
@@ -124,6 +128,33 @@ export async function openSqlite(rowsSql: string, table: string, saved?: Uint8Ar
       }
     },
     save: () => db.export(),
+    load(source) {
+      // Build the new database first, so a file that fails to load leaves the old one in place.
+      const next = typeof source === 'string' ? new SQL.Database() : new SQL.Database(source);
+      try {
+        if (typeof source === 'string') next.exec(source);
+        else next.exec('SELECT name FROM sqlite_master LIMIT 1'); // throws when it is not SQLite
+      } catch (e) {
+        next.close();
+        throw e;
+      }
+      db.close();
+      db = next;
+    },
+    dump(name) {
+      const create = db.exec(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = '${name.replace(/'/g, "''")}'`)[0]?.values[0]?.[0];
+      if (typeof create !== 'string') throw new Error(`no table ${name}`);
+      const [r] = db.exec(`SELECT * FROM ${name}`);
+      // Backslashes are doubled for MySQL, where they escape; the file is meant for a MySQL cluster.
+      const lit = (v: string | number | Uint8Array | null) =>
+        v === null ? 'NULL' : typeof v === 'number' ? String(v) : `'${(text(v) ?? '').replace(/\\/g, '\\\\').replace(/'/g, "''")}'`;
+      const values = r ? r.values.map((row) => `  (${row.map(lit).join(', ')})`) : [];
+      return [
+        `${create};`,
+        ...(values.length ? ['', `INSERT INTO ${name} (${r.columns.join(', ')}) VALUES`, `${values.join(',\n')};`] : []),
+        '',
+      ].join('\n');
+    },
     reset() {
       db.close();
       db = fresh();

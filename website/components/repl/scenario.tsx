@@ -6,7 +6,7 @@ import { fmt, type Locale } from '@/lib/i18n/config';
 import type { PlaygroundMessages } from '@/lib/i18n/playground/en';
 import type { RenderedNode } from '@/lib/lynq-engine';
 import type { Files, Row, Schema, View } from '@/lib/sim/customers';
-import type { FormPreset, ReplActivity, ReplHandle } from './use-session';
+import type { Dataset, FormPreset, ReplActivity, ReplHandle } from './use-session';
 import { Workspace } from './workspace';
 
 const CONFIGMAP = `  configMaps:
@@ -64,6 +64,7 @@ export function Scenario({
   presets?: FormPreset[];
   locale?: Locale;
   rowsSql?: string;
+  datasets?: Dataset[];
 }) {
   const t = messages.scenario;
   const tx = t.steps;
@@ -127,8 +128,12 @@ export function Scenario({
       body: <p><Rich text={tx.fix.body} /></p>,
       actions: [{ label: tx.fix.fixForMe, run: (h) => h.change('lynqform.yaml', (txt) => txt.replaceAll('.tier', '.plan')) }],
       run: ['kubectl apply -f lynqform.yaml', "UPDATE customers SET active = FALSE WHERE id = 'acme';", 'kubectl get lynqnodes'],
+      // The UPDATE that turns acme off must have run: another table has no acme to begin with.
       done: (s) =>
-        s.view.nodes.length > 0 && s.view.nodes.every((n) => healthy(n) && n.form === schema.formName) && !node(s, `acme-${schema.formName}`),
+        ran(s, /^update\b.*=\s*false\b/i) &&
+        s.view.nodes.length > 0 &&
+        s.view.nodes.every((n) => healthy(n) && n.form === schema.formName) &&
+        !node(s, `acme-${schema.formName}`),
       hint: tx.fix.hint,
     },
     {

@@ -35,6 +35,13 @@ export interface FormPreset {
   nodes: Record<string, RenderedNode>;
 }
 
+/** A table to load: its rows.sql and the LynqHub that maps it (examples/datasets). */
+export interface Dataset {
+  id: string;
+  sql: string;
+  hub: string;
+}
+
 export interface ReplActivity {
   command?: string;
   view: View;
@@ -499,7 +506,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
   return {
     m, full, schema, sim, view, lines, setLines, mode, typing, input, setInput, syncing, fresh, leaving,
     hovered, setHovered, editing, setEditing, historyRef: history, historyAtRef: historyAt, logRef, inputRef, run, typeInto, takeOver,
-    saveFile, saveEdit, push,
+    saveFile, saveEdit, push, scheduleSync,
     /** The prompt SQL lines are shown with, and what counts as SQL. */
     sqlPrompt: sqlite ? 'sqlite>' : 'mysql>', sqlRe,
   };
