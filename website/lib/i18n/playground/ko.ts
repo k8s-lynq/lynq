@@ -94,12 +94,10 @@ export const ko = {
     showGuide: '가이드 보기',
   },
   topology: {
-    nothing: '아무것도 만들지 않음',
     pending: '동기화 대기',
     alertTitle: 'LynqNode {n}개 Degraded',
     details: '자세히',
     rows: '행',
-    inactive: '비활성',
     toggleOn: '이 행 활성화 (UPDATE … TRUE 실행)',
     toggleOff: '이 행 비활성화 (UPDATE … FALSE 실행)',
     select: '카드를 누르면 Lynq가 렌더한 내용을, 행을 누르면 켜고 끌 수 있습니다',

@@ -94,12 +94,10 @@ export const de = {
     showGuide: 'Anleitung einblenden',
   },
   topology: {
-    nothing: 'nichts angelegt',
     pending: 'wartet auf Sync',
     alertTitle: '{n} LynqNode(s) Degraded',
     details: 'Details',
     rows: 'Zeilen',
-    inactive: 'inaktiv',
     toggleOn: 'Zeile aktivieren (führt UPDATE … TRUE aus)',
     toggleOff: 'Zeile deaktivieren (führt UPDATE … FALSE aus)',
     select: 'Karte anklicken zeigt, was Lynq gerendert hat · Zeile anklicken schaltet sie um',

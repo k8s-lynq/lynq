@@ -94,12 +94,10 @@ export const ja = {
     showGuide: 'ガイドを表示',
   },
   topology: {
-    nothing: '何も作成されません',
     pending: '同期待ち',
     alertTitle: 'LynqNode {n} 個が Degraded',
     details: '詳細',
     rows: '行',
-    inactive: '非アクティブ',
     toggleOn: 'この行を有効化 (UPDATE … TRUE を実行)',
     toggleOff: 'この行を無効化 (UPDATE … FALSE を実行)',
     select: 'カードをクリックすると Lynq のレンダリング結果を、行をクリックすると切り替えられます',

@@ -94,12 +94,10 @@ export const es = {
     showGuide: 'Mostrar guía',
   },
   topology: {
-    nothing: 'no se crea nada',
     pending: 'esperando sincronización',
     alertTitle: '{n} LynqNode(s) en Degraded',
     details: 'Detalles',
     rows: 'filas',
-    inactive: 'inactiva',
     toggleOn: 'Activar esta fila (ejecuta UPDATE … TRUE)',
     toggleOff: 'Desactivar esta fila (ejecuta UPDATE … FALSE)',
     select: 'Haz clic en una tarjeta para ver lo que renderizó Lynq · en una fila para activarla o desactivarla',

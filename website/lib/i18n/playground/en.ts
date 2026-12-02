@@ -100,12 +100,10 @@ export const en = {
     showGuide: 'Show guide',
   },
   topology: {
-    nothing: 'nothing created',
     pending: 'waiting for sync',
     alertTitle: '{n} LynqNode(s) Degraded',
     details: 'Details',
     rows: 'rows',
-    inactive: 'inactive',
     toggleOn: 'Activate this row (runs UPDATE … TRUE)',
     toggleOff: 'Deactivate this row (runs UPDATE … FALSE)',
     select: 'Click a card to see what Lynq rendered · click a row to switch it',

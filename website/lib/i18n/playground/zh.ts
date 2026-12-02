@@ -94,12 +94,10 @@ export const zh = {
     showGuide: '显示指南',
   },
   topology: {
-    nothing: '不创建任何资源',
     pending: '等待同步',
     alertTitle: '{n} 个 LynqNode 处于 Degraded',
     details: '详情',
     rows: '行',
-    inactive: '未启用',
     toggleOn: '启用此行（执行 UPDATE … TRUE）',
     toggleOff: '停用此行（执行 UPDATE … FALSE）',
     select: '点击卡片查看 Lynq 渲染的内容，点击行可切换启用状态',

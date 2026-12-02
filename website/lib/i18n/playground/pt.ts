@@ -94,12 +94,10 @@ export const pt = {
     showGuide: 'Mostrar guia',
   },
   topology: {
-    nothing: 'nada é criado',
     pending: 'aguardando sincronização',
     alertTitle: '{n} LynqNode(s) em Degraded',
     details: 'Detalhes',
     rows: 'linhas',
-    inactive: 'inativa',
     toggleOn: 'Ativar esta linha (executa UPDATE … TRUE)',
     toggleOff: 'Desativar esta linha (executa UPDATE … FALSE)',
     select: 'Clique num cartão para ver o que o Lynq renderizou · numa linha para alterná-la',

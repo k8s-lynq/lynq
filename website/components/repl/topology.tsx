@@ -10,7 +10,6 @@ export interface TopologyMessages {
   alertTitle: string;
   details: string;
   rows: string;
-  inactive: string;
   toggleOn: string;
   toggleOff: string;
   select: string;
@@ -20,7 +19,6 @@ export interface TopologyMessages {
   ready: string;
   degraded: string;
   deleting: string;
-  nothing: string;
   pending: string;
 }
 
@@ -165,13 +163,16 @@ export function Topology({
     const on = s.row ? isActive(s.row[active]) : false;
     // the hub reads every row; only an active one gets a LynqNode from the form
     if (s.row) edges.push({ key: `r-${s.uid}`, d: curve(...right(tag), ...left(P('hub'))), tone: on ? 'row' : 'idle', draw: false, flow: syncing && on });
-    edges.push({
-      key: `f-${s.uid}`,
-      d: curve(...right(P('form')), ...left(np)),
-      tone: !n ? 'idle' : gone ? 'gone' : nodeOk(n) ? 'ok' : 'fail',
-      draw: isNew,
-      flow: syncing && on && !gone,
-    });
+    // an inactive row has no card on the node side, so no edge to one either
+    if (n || on) {
+      edges.push({
+        key: `f-${s.uid}`,
+        d: curve(...right(P('form')), ...left(np)),
+        tone: !n ? 'idle' : gone ? 'gone' : nodeOk(n) ? 'ok' : 'fail',
+        draw: isNew,
+        flow: syncing && on && !gone,
+      });
+    }
     for (const o of n?.objects ?? []) {
       edges.push({
         key: `n-${s.uid}-${o.id}`,
@@ -287,15 +288,17 @@ export function Topology({
                     </span>
                     <span className="truncate font-mono text-sm font-semibold">{n.name}</span>
                   </button>
-                ) : (
+                ) : on ? (
+                  // An active row the engine has not rendered yet. An inactive row has no card: its
+                  // `activate` value already says why nothing is next to it.
                   <div
                     style={at(P(`node:${s.uid}`))}
                     className="topo-card topo-enter flex flex-col justify-center rounded-lg border border-dashed border-lynq-border px-3 text-lynq-muted"
                   >
-                    <span className="font-mono text-[10px] uppercase tracking-widest">{on ? t.pending : t.inactive}</span>
-                    <span className="truncate text-xs">{on ? '…' : t.nothing}</span>
+                    <span className="font-mono text-[10px] uppercase tracking-widest">{t.pending}</span>
+                    <span className="truncate text-xs">…</span>
                   </div>
-                )}
+                ) : null}
 
                 {n?.objects.map((o) => (
                   <button
