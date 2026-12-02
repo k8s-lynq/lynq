@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { parse } from 'yaml';
 import { fmt } from '@/lib/i18n/config';
 import type { PlaygroundMessages } from '@/lib/i18n/playground/en';
@@ -9,7 +9,7 @@ import type { FileName } from '@/lib/sim/customers';
 import { TerminalView } from './terminal-view';
 import { Topology } from './topology';
 import { Tour, type TourStep } from './tour';
-import { useLynqSession, type ReplHandle, type SessionProps } from './use-session';
+import { useLynqSession, type FormPreset, type ReplHandle, type SessionProps } from './use-session';
 
 const YamlEditor = dynamic(() => import('./yaml-editor'), {
   ssr: false,
@@ -20,6 +20,16 @@ const FILES: FileName[] = ['lynqform.yaml', 'lynqhub.yaml'];
 const TOUR_KEY = 'lynq-playground-tour-v1';
 type Tab = 'topology' | FileName;
 
+/**
+ * The preset a link asks for: /playground?preset=gitops opens the Playground with that LynqForm
+ * applied. The ids are the files in examples/customer-web/forms, plus `web` (the example's own form).
+ */
+export function linkedPreset(presets: { id: string }[]): string | null {
+  if (typeof location === 'undefined') return null;
+  const id = new URLSearchParams(location.search).get('preset');
+  return id && presets.some((p) => p.id === id) ? id : null;
+}
+
 export interface WorkspaceProps extends Omit<SessionProps, 'variant' | 'messages' | 'onEdit'> {
   messages: Pick<PlaygroundMessages, 'repl' | 'workspace' | 'topology' | 'tour'>;
   title: string;
@@ -27,7 +37,9 @@ export interface WorkspaceProps extends Omit<SessionProps, 'variant' | 'messages
   /** Right side of the top bar (language switcher). */
   actions?: ReactNode;
   /** LynqForms for the same rows and hub (examples/customer-web/forms). */
-  presets?: { id: string; yaml: string; kinds: string[] }[];
+  presets?: FormPreset[];
+  /** Called once when a link opened the Playground on a preset (`?preset=<id>`). */
+  onLinkedPreset?: (id: string) => void;
   ref?: Ref<ReplHandle>;
 }
 
@@ -35,7 +47,7 @@ export interface WorkspaceProps extends Omit<SessionProps, 'variant' | 'messages
  * The Playground as an editor: a guide in the sidebar, the cluster's topology and the manifests as
  * tabs, and the terminal as the bottom panel. A first visit gets a tour; the Tour button replays it.
  */
-export function Workspace({ messages, title, guide, actions, presets = [], ref, ...props }: WorkspaceProps) {
+export function Workspace({ messages, title, guide, actions, presets = [], onLinkedPreset, ref, ...props }: WorkspaceProps) {
   const [tab, setTab] = useState<Tab>('topology');
   // Unsaved editor buffers, per file. A file without one shows its saved draft.
   const [buffers, setBuffers] = useState<Partial<Record<FileName, string>>>({});
@@ -56,8 +68,8 @@ export function Workspace({ messages, title, guide, actions, presets = [], ref, 
     if (FILES.includes(f) && dirty(f)) save(f);
     setTab('topology');
   };
-  const session = useLynqSession({ ...props, variant: 'full', messages: messages.repl, onEdit: (file) => openFile(file), beforeCommand });
-  const { sim, view, syncing, fresh, leaving, typeInto, inputRef, saveFile, schema } = session;
+  const session = useLynqSession({ ...props, presets, variant: 'full', messages: messages.repl, onEdit: (file) => openFile(file), beforeCommand });
+  const { sim, view, syncing, fresh, leaving, typeInto, run, inputRef, saveFile, schema } = session;
 
   useImperativeHandle(
     ref,
@@ -73,8 +85,21 @@ export function Workspace({ messages, title, guide, actions, presets = [], ref, 
     // no deps: the handle closes over this render's buffers and applied form
   );
 
-  // First visit: the tour, once.
+  // A link to a preset applies it at once, without typing (its seed rows are prerendered). Once,
+  // on arrival: afterwards the address follows the visitor's choice.
+  const arrived = useRef(false);
   useEffect(() => {
+    if (arrived.current) return;
+    arrived.current = true;
+    const id = linkedPreset(presets);
+    if (!id) return;
+    applyPreset(id, true);
+    onLinkedPreset?.(id);
+  });
+
+  // First visit: the tour, once. A link to a preset skips it: that visitor came to see the preset.
+  useEffect(() => {
+    if (linkedPreset(presets)) return;
     let seen = true;
     try {
       seen = localStorage.getItem(TOUR_KEY) === '1';
@@ -84,7 +109,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], ref, 
     if (seen) return;
     const t = setTimeout(() => setTourOpen(true), 900);
     return () => clearTimeout(t);
-  }, []);
+  }, [presets]);
   const closeTour = () => {
     setTourOpen(false);
     try {
@@ -117,8 +142,11 @@ export function Workspace({ messages, title, guide, actions, presets = [], ref, 
     }
   }, [appliedForm, schema.formName]);
   const activePreset = presets.find((p) => p.yaml === appliedForm)?.id;
-  /** Puts a preset in lynqform.yaml and applies it, visibly, through the terminal. */
-  function applyPreset(id: string) {
+  /**
+   * Puts a preset in lynqform.yaml and applies it, visibly, through the terminal: typed out when the
+   * visitor picks one, run at once when a link asked for it.
+   */
+  function applyPreset(id: string, now = false) {
     const p = presets.find((x) => x.id === id);
     if (!p || p.yaml === appliedForm) return;
     setBuffers((b) => {
@@ -128,8 +156,21 @@ export function Workspace({ messages, title, guide, actions, presets = [], ref, 
     });
     saveFile('lynqform.yaml', p.yaml);
     setTab('topology');
-    void typeInto('kubectl apply -f lynqform.yaml');
+    if (now) run('kubectl apply -f lynqform.yaml');
+    else void typeInto('kubectl apply -f lynqform.yaml');
   }
+
+  // The address follows the applied preset, so the page can be shared as it is. The example's own
+  // form, or a form the visitor changed, has no preset in the address.
+  useEffect(() => {
+    if (!presets.length) return;
+    const url = new URL(location.href);
+    const want = activePreset && activePreset !== 'web' ? activePreset : null;
+    if (url.searchParams.get('preset') === want) return;
+    if (want) url.searchParams.set('preset', want);
+    else url.searchParams.delete('preset');
+    history.replaceState(history.state, '', url);
+  }, [activePreset, presets]);
 
   const leavingNames = new Set(leaving.map((n) => n.name));
   const shownNodes = [...view.nodes, ...leaving.filter((l) => !view.nodes.some((n) => n.name === l.name))].sort((a, b) => a.name.localeCompare(b.name));

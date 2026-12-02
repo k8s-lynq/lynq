@@ -33,6 +33,9 @@ const ids = (file) => {
   return idsCache.get(file);
 };
 
+// A Playground link may open a preset (/playground?preset=gitops): the id must be one the build has.
+const presets = new Set(JSON.parse(readFileSync(join(root, 'generated/render/site.json'), 'utf8')).playground.presets.map((p) => p.id));
+
 const broken = [];
 for (const file of files) {
   const html = readFileSync(file, 'utf8');
@@ -41,6 +44,8 @@ for (const file of files) {
     const href = m[1].replace(/&amp;/g, '&');
     if (href.startsWith('//')) continue;
     const [path, frag] = href.split('#');
+    const preset = /^\/(?:[a-z-]+\/)?playground\/?\?(?:.*&)?preset=([^&]*)/.exec(path)?.[1];
+    if (preset !== undefined && !presets.has(preset)) broken.push(`${relative(out, file)} → ${href} (no preset "${preset}"; presets: ${[...presets].join(', ')})`);
     const target = path ? fileFor(path.split('?')[0]) : file;
     if (!target) {
       broken.push(`${relative(out, file)} → ${href} (no such page)`);

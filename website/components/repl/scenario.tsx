@@ -6,7 +6,7 @@ import { fmt } from '@/lib/i18n/config';
 import type { PlaygroundMessages } from '@/lib/i18n/playground/en';
 import type { RenderedNode } from '@/lib/lynq-engine';
 import type { Files, Row, Schema, View } from '@/lib/sim/customers';
-import type { ReplActivity, ReplHandle } from './use-session';
+import type { FormPreset, ReplActivity, ReplHandle } from './use-session';
 import { Workspace } from './workspace';
 
 const CONFIGMAP = `  configMaps:
@@ -61,7 +61,7 @@ export function Scenario({
   /** Shown above the steps: what this page is. */
   intro?: ReactNode;
   actions?: ReactNode;
-  presets?: { id: string; yaml: string; kinds: string[] }[];
+  presets?: FormPreset[];
 }) {
   const t = messages.scenario;
   const tx = t.steps;
@@ -261,5 +261,13 @@ export function Scenario({
     </div>
   );
 
-  return <Workspace ref={repl} title={title} guide={guide} actions={actions} onActivity={onActivity} messages={messages} {...props} />;
+  // A link to a preset lands on the step about presets: the earlier steps are written for the
+  // example's own LynqForm.
+  const onLinkedPreset = (id: string) => {
+    if (id !== 'web') setAt(steps.findIndex((s) => s.title === tx.blueprints.title));
+  };
+
+  return (
+    <Workspace ref={repl} title={title} guide={guide} actions={actions} onActivity={onActivity} onLinkedPreset={onLinkedPreset} messages={messages} {...props} />
+  );
 }

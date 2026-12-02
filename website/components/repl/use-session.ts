@@ -25,6 +25,15 @@ export interface ReplHandle {
   preset?: (id: string) => void;
 }
 
+/** A LynqForm for the same rows and hub (examples/customer-web/forms), from scripts/render-examples.mjs. */
+export interface FormPreset {
+  id: string;
+  yaml: string;
+  kinds: string[];
+  /** The seed rows rendered through this form at build, keyed like `prerendered`. */
+  nodes: Record<string, RenderedNode>;
+}
+
 export interface ReplActivity {
   command?: string;
   view: View;
@@ -36,6 +45,8 @@ export interface SessionProps {
   /** Rendered by Lynq's engine at build, keyed like rowKey(): used until a manifest changes. */
   prerendered: Record<string, RenderedNode>;
   files: Files;
+  /** Other LynqForms whose seed rows are prerendered too (the Playground workspace). */
+  presets?: FormPreset[];
   syncInterval: string;
   variant: 'hero' | 'full';
   /** Lines the demo types by itself until a visitor takes over (hero only). */
@@ -88,7 +99,7 @@ const help = (m: ReplMessages) => [
  * prerendered at build for the example, rendered in the browser (WebAssembly, loaded on first
  * need) once a row or a manifest is new.
  */
-export function useLynqSession({ schema, seed, prerendered, files, variant, script, onActivity, onEdit, beforeCommand, messages }: SessionProps) {
+export function useLynqSession({ schema, seed, prerendered, files, presets, variant, script, onActivity, onEdit, beforeCommand, messages }: SessionProps) {
   const m = messages ?? en.repl;
   const full = variant === 'full';
   const reduced = useSyncExternalStore(subscribeReduced, () => window.matchMedia(REDUCED).matches, () => false);
@@ -152,7 +163,12 @@ export function useLynqSession({ schema, seed, prerendered, files, variant, scri
   /** Lynq's render of the table through the applied manifests. */
   const renderAll = useCallback(
     async (rows: Row[], applied: Files): Promise<RenderResult> => {
-      if (!sim.customized) {
+      // Seed rows are prerendered through the example's LynqForm and every preset's: the engine
+      // loads only for a row or a manifest the build did not see.
+      const form = applied['lynqform.yaml'];
+      const table =
+        applied['lynqhub.yaml'] !== files['lynqhub.yaml'] ? undefined : form === files['lynqform.yaml'] ? prerendered : presets?.find((p) => p.yaml === form)?.nodes;
+      if (table) {
         const nodes: RenderedNode[] = [];
         const inactive: string[] = [];
         let complete = true;
@@ -161,7 +177,7 @@ export function useLynqSession({ schema, seed, prerendered, files, variant, scri
             inactive.push(r.id);
             continue;
           }
-          const pre = prerendered[rowKey(r)];
+          const pre = table[rowKey(r)];
           if (!pre) complete = false;
           else nodes.push(pre);
         }
@@ -172,7 +188,7 @@ export function useLynqSession({ schema, seed, prerendered, files, variant, scri
       setSyncing('sync');
       return render({ hub: applied['lynqhub.yaml'], forms: [applied['lynqform.yaml']], records: rows, namespace: schema.namespace });
     },
-    [sim, schema, prerendered, rowKey],
+    [schema, prerendered, files, presets, rowKey],
   );
 
   const runSync = useCallback(async () => {

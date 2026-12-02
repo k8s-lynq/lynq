@@ -101,6 +101,8 @@ it, `none`, `together`), a one-line title, and the same job done on that side as
   prompt, `# ` comment, `. ` context, `~ ` nothing to type on this side (lib/source.ts).
 
 The MDX body then has **when `Tool` is the better choice** → using them together → migrating.
+When the page points at a Playground preset, link it so the Playground opens on that preset:
+`/playground?preset=gitops` (the ids are the files in `examples/customer-web/forms`, plus `web`; `check-links` fails an unknown id).
 
 The page is `content/compare/<slug>.mdx`, and the tool is listed in `lib/compare.ts` first: that
 list orders the index, the footer and the cross-links between comparisons. Compare appears in the
