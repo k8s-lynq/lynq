@@ -12,6 +12,7 @@ import { DependencyParallel, dependencyParallelMeta } from './compositions/depen
 import { DependencyWaitForReady, dependencyWaitForReadyMeta } from './compositions/dependency-wait-for-ready';
 import { FieldIgnore, fieldIgnoreMeta } from './compositions/field-ignore';
 import { LynqLoop, lynqLoopMeta } from './compositions/lynq-loop';
+import { PlaygroundEngine, playgroundEngineMeta } from './compositions/playground-engine';
 import { RolloutMaxskew, rolloutMaxskewMeta } from './compositions/rollout-maxskew';
 import type { ThemeName } from './theme';
 
@@ -50,6 +51,7 @@ export const illustrations: Record<string, IllustrationEntry> = {
   [dependencyWaitForReadyMeta.id]: { meta: dependencyWaitForReadyMeta, component: DependencyWaitForReady },
   [fieldIgnoreMeta.id]: { meta: fieldIgnoreMeta, component: FieldIgnore },
   [lynqLoopMeta.id]: { meta: lynqLoopMeta, component: LynqLoop },
+  [playgroundEngineMeta.id]: { meta: playgroundEngineMeta, component: PlaygroundEngine },
   [rolloutMaxskewMeta.id]: { meta: rolloutMaxskewMeta, component: RolloutMaxskew },
 };
 

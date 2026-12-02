@@ -1,0 +1,165 @@
+// How the Playground works, for its first tour card: the table and the cluster are simulated in the
+// browser (dashed), the rendering is Lynq's real engine (solid). One inserted row flows through it.
+// No narration: the card is translated, and its text says what dashed and solid mean. Only names
+// that are never translated appear in the frame. Verified against:
+// - internal/render: LynqForm + row → objects, shared by the controllers, `lynq render` and the
+//   Playground; cmd/playground-wasm compiles it to WebAssembly (CLAUDE.md "Code Structure").
+// - website/scripts/check-wasm.mjs: the WebAssembly build renders exactly what Go renders.
+// - lib/sim/customers.ts: the table (SQL) and the cluster (kubectl) are simulated.
+import { AbsoluteFill, interpolate, useCurrentFrame } from 'remotion';
+import { between, pop, sec, springIn, Tile, Wire } from '../kit';
+import { theme, type Theme, type ThemeName } from '../theme';
+
+const TOTAL = 6;
+const INSERT = 0.8; // the new row appears
+const TO_ENGINE: [number, number] = [1.5, 2.3];
+const RENDER = 2.3; // the engine renders it
+const TO_CLUSTER: [number, number] = [2.7, 3.5];
+const CREATED = 3.5; // its LynqNode and resources appear
+
+export const playgroundEngineMeta = {
+  id: 'playground-engine',
+  title: 'How the Playground runs Lynq in your browser',
+  caption: 'the table and cluster are simulated; the rendering is Lynq’s own engine, compiled to WebAssembly',
+  alt:
+    'Three parts, left to right. A MySQL table, drawn dashed because it is simulated in the browser, holds two rows; a third row is inserted. It travels to a solid box, Lynq, running Go compiled to WebAssembly: the same rendering code the controller runs. The box renders the row, and the result travels to a dashed Kubernetes cluster, also simulated, where a LynqNode and its two resources appear next to the two that were already there.',
+  durationInSeconds: TOTAL,
+  posterSeconds: 4.6,
+};
+
+// World: 1280×720, no narration band (the card's title and text carry the words).
+const TABLE = { x: 56, y: 150, w: 330, h: 440 };
+const ENGINE = { x: 500, y: 250, w: 280, h: 240 };
+const CLUSTER = { x: 894, y: 150, w: 330, h: 440 };
+const ROW_H = 58;
+const ROW_GAP = 26;
+const rowY = (i: number) => TABLE.y + 110 + i * (ROW_H + ROW_GAP);
+const TILE = 64;
+const TILE_GAP = 28;
+const GROUP_X = CLUSTER.x + (CLUSTER.w - 3 * TILE - 2 * TILE_GAP) / 2;
+const groupY = (i: number) => CLUSTER.y + 106 + i * (TILE + 32);
+
+export function PlaygroundEngine({ themeName = 'dark' }: { themeName?: ThemeName }) {
+  const t = theme(themeName);
+  const frame = useCurrentFrame();
+  const fade = interpolate(frame, [0, sec(0.3), sec(TOTAL) - sec(0.5), sec(TOTAL)], [0, 1, 1, 0], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+  const inserted = springIn(frame, INSERT);
+  const created = springIn(frame, CREATED);
+  const glow = interpolate(frame, [sec(RENDER), sec(RENDER + 0.25), sec(RENDER + 0.9)], [0, 1, 0], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+  const midY = ENGINE.y + ENGINE.h / 2;
+
+  return (
+    <AbsoluteFill
+      style={{
+        background: t.bg,
+        backgroundImage: `radial-gradient(${t.grid} 1.5px, transparent 1.5px)`,
+        backgroundSize: '28px 28px',
+        fontFamily: t.font.sans,
+        color: t.fg,
+      }}
+    >
+      <div style={{ position: 'absolute', inset: 0, opacity: fade }}>
+        {/* simulated: the table */}
+        <Frame t={t} {...TABLE} label="MySQL" dashed />
+        {[0, 1, 2].map((i) => (
+          <div
+            key={i}
+            style={{
+              position: 'absolute',
+              left: TABLE.x + 40,
+              top: rowY(i),
+              width: TABLE.w - 80,
+              height: ROW_H,
+              borderRadius: 12,
+              background: `${t.kind.row}${i === 2 ? '' : '55'}`,
+              border: `3px solid ${t.kind.row}`,
+              opacity: i === 2 ? inserted : 1,
+              scale: String(i === 2 ? 0.8 + 0.2 * inserted : 1),
+            }}
+          />
+        ))}
+
+        <Wire t={t} from={{ x: TABLE.x + TABLE.w + 14, y: midY }} to={{ x: ENGINE.x - 16, y: midY }} color={t.muted} packet={between(frame, ...TO_ENGINE)} />
+        <Wire t={t} from={{ x: ENGINE.x + ENGINE.w + 14, y: midY }} to={{ x: CLUSTER.x - 16, y: midY }} color={t.muted} packet={between(frame, ...TO_CLUSTER)} />
+
+        {/* real: Lynq's engine */}
+        <div
+          style={{
+            position: 'absolute',
+            left: ENGINE.x,
+            top: ENGINE.y,
+            width: ENGINE.w,
+            height: ENGINE.h,
+            borderRadius: 24,
+            border: `6px solid ${t.primary}`,
+            background: `${t.primary}1a`,
+            boxShadow: `0 0 ${24 + 40 * glow}px ${t.primary}${glow > 0.05 ? '88' : '33'}`,
+            scale: String(pop(frame, RENDER)),
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 14,
+          }}
+        >
+          <span style={{ fontSize: 76, fontWeight: 750, letterSpacing: -1.5, color: t.primary }}>Lynq</span>
+          <span style={{ fontFamily: t.font.mono, fontSize: 34, fontWeight: 650, color: t.fg }}>Go → WASM</span>
+        </div>
+
+        {/* simulated: the cluster */}
+        <Frame t={t} {...CLUSTER} label="Kubernetes" dashed />
+        {[0, 1, 2].map((i) => {
+          const appear = i === 2 ? created : 1;
+          return (
+            <div key={i}>
+              {/* a LynqNode (teal) and its two resources */}
+              {[0, 1, 2].map((k) => (
+                <Tile key={k} t={t} x={GROUP_X + k * (TILE + TILE_GAP)} y={groupY(i)} size={TILE} state={k === 0 ? 'ready' : 'idle'} appear={appear} />
+              ))}
+            </div>
+          );
+        })}
+      </div>
+    </AbsoluteFill>
+  );
+}
+
+/** A zone with its name on top: dashed when it is simulated. */
+function Frame({ t, x, y, w, h, label, dashed }: { t: Theme; x: number; y: number; w: number; h: number; label: string; dashed?: boolean }) {
+  return (
+    <>
+      <div
+        style={{
+          position: 'absolute',
+          left: x,
+          top: y,
+          width: w,
+          height: h,
+          borderRadius: 28,
+          border: `5px ${dashed ? 'dashed' : 'solid'} ${t.muted}`,
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          left: x + w / 2,
+          top: y + 26,
+          translate: '-50% 0',
+          fontFamily: t.font.mono,
+          fontSize: 44,
+          fontWeight: 700,
+          color: t.fg,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {label}
+      </div>
+    </>
+  );
+}

@@ -121,9 +121,9 @@ export const en = {
     of: 'of',
     welcome: {
       title: 'Lynq, in your browser',
-      body: 'A table of customers on one side, a Kubernetes cluster on the other. Lynq keeps one in step with the other. Everything you see is rendered by Lynq’s own engine.',
+      body: 'Dashed: a table and a cluster, simulated in your browser. Solid: Lynq’s real engine — the controller’s own Go code, compiled to WebAssembly. Every object you see is what Lynq would apply.',
     },
-    guide: { title: 'Follow the guide', body: 'Six short steps. ▶ runs a command for you, and each step ticks itself off when the session gets there.' },
+    guide: { title: 'Follow the guide', body: 'Short steps. ▶ runs a command for you, and each step ticks itself off when the session gets there.' },
     topology: {
       title: 'Watch the cluster',
       body: 'Rows feed the LynqHub; the LynqForm turns each active row into a LynqNode and its resources. Click a row to switch it on or off, or a card to read its YAML.',

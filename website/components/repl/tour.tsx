@@ -8,6 +8,8 @@ export interface TourStep {
   target?: string;
   title: string;
   body: string;
+  /** A picture above the title; the card is wider for it. Decorative: the text must say the same. */
+  media?: ReactNode;
 }
 
 export interface TourLabels {
@@ -93,7 +95,8 @@ export function Tour({
   // Card: beside the target when there is room, else below or above it, else centred.
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  let style: React.CSSProperties = { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' };
+  // Centred with `translate`, not `transform`: the entrance animation (hero-fade) owns transform.
+  let style: React.CSSProperties = { top: '50%', left: '50%', translate: '-50% -50%' };
   if (box && !leading) {
     const w = Math.min(CARD_W, vw - 24);
     if (box.left + box.width + 16 + w < vw) style = { top: Math.max(12, Math.min(box.top, vh - 260)), left: box.left + box.width + 16 };
@@ -112,7 +115,7 @@ export function Tour({
       {box && !leading ? <div className="tour-spot" style={box} /> : <div className="fixed inset-0 bg-black/55" />}
       <div className="absolute inset-0" onClick={close} />
       <div
-        className="hero-fade absolute w-[min(340px,calc(100vw-24px))] rounded-xl border border-lynq-border bg-lynq-surface p-4 shadow-2xl"
+        className={`hero-fade absolute ${step.media && !leading ? 'w-[min(560px,calc(100vw-24px))]' : 'w-[min(340px,calc(100vw-24px))]'} max-h-[calc(100vh-24px)] overflow-y-auto rounded-xl border border-lynq-border bg-lynq-surface p-4 shadow-2xl`}
         style={style}
         key={leading ? 'lead' : i}
       >
@@ -120,6 +123,7 @@ export function Tour({
           lead!(() => setLeadDone(true))
         ) : (
           <>
+        {step.media ? <div className="mb-3 overflow-hidden rounded-lg border border-lynq-border">{step.media}</div> : null}
         <p className="font-mono text-[11px] text-lynq-muted">
           {i + 1} {labels.of} {steps.length}
         </p>

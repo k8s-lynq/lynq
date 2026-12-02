@@ -18,6 +18,12 @@ const YamlEditor = dynamic(() => import('./yaml-editor'), {
   loading: () => <div className="p-4 font-mono text-xs text-lynq-muted">…</div>,
 });
 
+// The tour's first picture: loaded with the tour, not with the page.
+const TourVisual = dynamic(() => import('./tour-visual'), {
+  ssr: false,
+  loading: () => <div className="aspect-video w-full" />,
+});
+
 const FILES: FileName[] = ['lynqform.yaml', 'lynqhub.yaml'];
 const TOUR_KEY = 'lynq-playground-tour-v1';
 type Tab = 'topology' | FileName;
@@ -188,7 +194,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], local
 
   const t = messages.tour;
   const steps: TourStep[] = [
-    { title: t.welcome.title, body: t.welcome.body },
+    { title: t.welcome.title, body: t.welcome.body, media: <TourVisual /> },
     { target: 'guide', title: t.guide.title, body: t.guide.body },
     { target: 'topology', title: t.topology.title, body: t.topology.body },
     { target: 'tabs', title: t.tabs.title, body: t.tabs.body },
