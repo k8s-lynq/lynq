@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
 import { isLocale, localeInfo, localePath, type Locale } from '@/lib/i18n/config';
 
 /** One line in each language: shown to visitors whose browser prefers a locale this page has. */
-const OFFER: Record<Locale, string> = {
+export const OFFER: Record<Locale, string> = {
   en: 'This page is also available in English.',
   ko: '이 페이지는 한국어로도 볼 수 있습니다.',
   ja: 'このページは日本語でもご覧いただけます。',
@@ -25,13 +25,19 @@ const preferred = (): Locale | null => {
 };
 const noop = () => () => {};
 
+/** The visitor's language when this page has it and it is not the one shown; null on the server. */
+export function useSuggestedLocale(locale: Locale): Locale | null {
+  const want = useSyncExternalStore(noop, preferred, () => null);
+  return want && want !== locale ? want : null;
+}
+
 /**
  * Offers the visitor's language on a page that has it — never redirects, so links, crawlers and
  * people who chose English keep the page they asked for.
  */
 export function LocaleSuggest({ locale, path, compact = false }: { locale: Locale; path: string; compact?: boolean }) {
-  const want = useSyncExternalStore(noop, preferred, () => null);
-  if (!want || want === locale) return null;
+  const want = useSuggestedLocale(locale);
+  if (!want) return null;
   if (compact)
     return (
       <Link

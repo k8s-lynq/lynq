@@ -110,6 +110,7 @@ export const fr = {
     back: 'Retour',
     done: 'Commencer',
     skip: 'Passer la visite',
+    continueIn: 'Continuer en français',
     of: 'sur',
     welcome: { title: 'Lynq, dans votre navigateur', body: 'Une table de clients d’un côté, un cluster Kubernetes de l’autre. Lynq garde l’un au pas de l’autre. Tout ce que vous voyez est rendu par le moteur de Lynq lui-même.' },
     guide: { title: 'Suivez le guide', body: 'Six étapes courtes. ▶ lance une commande pour vous, et chaque étape se coche toute seule quand la session y arrive.' },

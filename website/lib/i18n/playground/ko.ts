@@ -110,6 +110,7 @@ export const ko = {
     back: '이전',
     done: '시작하기',
     skip: '투어 건너뛰기',
+    continueIn: '한국어로 계속',
     of: '/',
     welcome: { title: '브라우저 안의 Lynq', body: '한쪽에는 고객 테이블, 다른 쪽에는 Kubernetes 클러스터가 있습니다. Lynq는 둘을 계속 맞춰 줍니다. 화면의 모든 리소스는 Lynq의 실제 엔진이 렌더합니다.' },
     guide: { title: '가이드 따라가기', body: '짧은 6단계입니다. ▶를 누르면 명령을 대신 실행하고, 세션이 그 단계에 도달하면 자동으로 완료 표시가 됩니다.' },

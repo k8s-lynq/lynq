@@ -1,9 +1,11 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { parse } from 'yaml';
-import { fmt } from '@/lib/i18n/config';
+import { OFFER, useSuggestedLocale } from '@/components/i18n/locale-suggest';
+import { defaultLocale, fmt, localeInfo, localePath, type Locale } from '@/lib/i18n/config';
 import type { PlaygroundMessages } from '@/lib/i18n/playground/en';
 import type { FileName } from '@/lib/sim/customers';
 import { TerminalView } from './terminal-view';
@@ -38,6 +40,8 @@ export interface WorkspaceProps extends Omit<SessionProps, 'variant' | 'messages
   actions?: ReactNode;
   /** LynqForms for the same rows and hub (examples/customer-web/forms). */
   presets?: FormPreset[];
+  /** The page's language; the first tour offers the visitor's own first when it differs. */
+  locale?: Locale;
   /** Called once when a link opened the Playground on a preset (`?preset=<id>`). */
   onLinkedPreset?: (id: string) => void;
   ref?: Ref<ReplHandle>;
@@ -47,12 +51,15 @@ export interface WorkspaceProps extends Omit<SessionProps, 'variant' | 'messages
  * The Playground as an editor: a guide in the sidebar, the cluster's topology and the manifests as
  * tabs, and the terminal as the bottom panel. A first visit gets a tour; the Tour button replays it.
  */
-export function Workspace({ messages, title, guide, actions, presets = [], onLinkedPreset, ref, ...props }: WorkspaceProps) {
+export function Workspace({ messages, title, guide, actions, presets = [], locale = defaultLocale, onLinkedPreset, ref, ...props }: WorkspaceProps) {
   const [tab, setTab] = useState<Tab>('topology');
   // Unsaved editor buffers, per file. A file without one shows its saved draft.
   const [buffers, setBuffers] = useState<Partial<Record<FileName, string>>>({});
   const [guideOpen, setGuideOpen] = useState(true);
   const [tourOpen, setTourOpen] = useState(false);
+  // The tour that opened by itself on a first visit, not one replayed with the Tour button.
+  const [firstTour, setFirstTour] = useState(false);
+  const suggested = useSuggestedLocale(locale);
   const w = messages.workspace;
 
   const openFile = (file: FileName, text?: string) => {
@@ -107,11 +114,15 @@ export function Workspace({ messages, title, guide, actions, presets = [], onLin
       /* storage blocked: skip the automatic tour */
     }
     if (seen) return;
-    const t = setTimeout(() => setTourOpen(true), 900);
+    const t = setTimeout(() => {
+      setFirstTour(true);
+      setTourOpen(true);
+    }, 900);
     return () => clearTimeout(t);
   }, [presets]);
   const closeTour = () => {
     setTourOpen(false);
+    setFirstTour(false);
     try {
       localStorage.setItem(TOUR_KEY, '1');
     } catch {
@@ -343,7 +354,38 @@ export function Workspace({ messages, title, guide, actions, presets = [], onLin
 
       <p className="border-t border-lynq-border px-3 py-1.5 text-[11px] text-lynq-muted">{fmt(messages.repl.simulated, { interval: props.syncInterval })}</p>
 
-      <Tour steps={steps} open={tourOpen} onClose={closeTour} labels={{ next: t.next, back: t.back, done: t.done, skip: t.skip, of: t.of }} />
+      <Tour
+        steps={steps}
+        open={tourOpen}
+        onClose={closeTour}
+        labels={{ next: t.next, back: t.back, done: t.done, skip: t.skip, of: t.of }}
+        lead={
+          firstTour && suggested
+            ? (go) => (
+                // The visitor's language first: that page's tour starts on its own, since this one
+                // is not marked as seen.
+                <div lang={localeInfo[suggested].tag}>
+                  <p className="font-mono text-[11px] text-lynq-muted">{localeInfo[suggested].name}</p>
+                  <h2 id="tour-title" className="mt-1 text-base font-semibold">
+                    {OFFER[suggested]}
+                  </h2>
+                  <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+                    <button type="button" onClick={go} lang={localeInfo[locale].tag} className="rounded-full border border-lynq-border px-3 py-1 text-sm hover:border-lynq-primary">
+                      {t.continueIn}
+                    </button>
+                    <Link
+                      href={`${localePath(suggested, '/playground')}${typeof location === 'undefined' ? '' : location.search}`}
+                      autoFocus
+                      className="rounded-full bg-lynq-primary px-3.5 py-1 text-sm font-medium text-[var(--lynq-primary-foreground)]"
+                    >
+                      {localeInfo[suggested].name} →
+                    </Link>
+                  </div>
+                </div>
+              )
+            : undefined
+        }
+      />
     </div>
   );
 }

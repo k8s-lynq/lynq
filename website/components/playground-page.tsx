@@ -34,6 +34,7 @@ export function PlaygroundPage({ locale }: { locale: Locale }) {
       <Scenario
         {...replProps()}
         presets={formPresets()}
+        locale={locale}
         title={m.page.title}
         messages={{ scenario: m.scenario, repl: m.repl, workspace: m.workspace, topology: m.topology, tour: m.tour }}
         intro={

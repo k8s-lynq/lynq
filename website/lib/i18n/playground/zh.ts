@@ -110,6 +110,7 @@ export const zh = {
     back: '上一步',
     done: '开始',
     skip: '跳过导览',
+    continueIn: '继续使用简体中文',
     of: '/',
     welcome: { title: '浏览器里的 Lynq', body: '一边是客户表，一边是 Kubernetes 集群，Lynq 让两者始终保持一致。你看到的一切都由 Lynq 自己的引擎渲染。' },
     guide: { title: '跟着指南走', body: '六个简短步骤。▶ 会替你运行命令；会话到达时，每一步会自动打勾。' },

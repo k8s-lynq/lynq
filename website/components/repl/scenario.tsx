@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from 'react';
 import { Rich } from '@/components/i18n/rich';
-import { fmt } from '@/lib/i18n/config';
+import { fmt, type Locale } from '@/lib/i18n/config';
 import type { PlaygroundMessages } from '@/lib/i18n/playground/en';
 import type { RenderedNode } from '@/lib/lynq-engine';
 import type { Files, Row, Schema, View } from '@/lib/sim/customers';
@@ -62,6 +62,7 @@ export function Scenario({
   intro?: ReactNode;
   actions?: ReactNode;
   presets?: FormPreset[];
+  locale?: Locale;
 }) {
   const t = messages.scenario;
   const tx = t.steps;

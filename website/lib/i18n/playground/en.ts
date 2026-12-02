@@ -116,6 +116,8 @@ export const en = {
     back: 'Back',
     done: 'Start',
     skip: 'Skip tour',
+    /** First tour, when the browser prefers another language: stay in this one. */
+    continueIn: 'Continue in English',
     of: 'of',
     welcome: {
       title: 'Lynq, in your browser',

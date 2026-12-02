@@ -110,6 +110,7 @@ export const pt = {
     back: 'Voltar',
     done: 'Começar',
     skip: 'Pular tour',
+    continueIn: 'Continuar em português',
     of: 'de',
     welcome: { title: 'Lynq, no seu navegador', body: 'Uma tabela de clientes de um lado, um cluster Kubernetes do outro. O Lynq mantém um em sincronia com o outro. Tudo o que você vê é renderizado pelo próprio motor do Lynq.' },
     guide: { title: 'Siga o guia', body: 'Seis passos curtos. ▶ executa um comando para você, e cada passo se marca sozinho quando a sessão chega lá.' },
