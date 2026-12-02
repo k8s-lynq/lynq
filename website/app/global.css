@@ -315,6 +315,9 @@ html > body[data-scroll-locked] {
   transition: transform 0.55s var(--lynq-ease), border-color 0.3s, background-color 0.3s, box-shadow 0.2s;
 }
 .topo-card:hover { box-shadow: 0 4px 16px -6px rgb(0 0 0 / 0.35); }
+/* The table's panel and header: placed like cards, but not clickable; the panel grows with its rows. */
+.topo-card.topo-static { transition: transform 0.55s var(--lynq-ease), height 0.55s var(--lynq-ease); }
+.topo-card.topo-static:hover { box-shadow: none; }
 .topo-edge {
   fill: none;
   stroke-width: 1.5px;

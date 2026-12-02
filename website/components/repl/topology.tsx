@@ -27,22 +27,25 @@ export interface TopologyMessages {
 type Selection = { node: string; object?: string } | null;
 
 /*
- * One row, one LynqNode: the datasource on the left feeds the LynqHub, the LynqForm fans out to
- * every row, and each row's tag (its id, plan and active value) sits right in front of the node it
- * became — or of a ghost, when it is inactive and Lynq creates nothing. The grammar follows the
+ * One row, one LynqNode: the table on the left (its rows under the database header) feeds the
+ * LynqHub, the LynqForm fans out to one LynqNode per row, and each row sits level with the node it
+ * became — or with a ghost, when it is inactive and Lynq creates nothing. The grammar follows the
  * dashboard (dashboard/ui/src/canvas/TopologyCanvas.tsx). Cards move with CSS transforms and edges
  * with CSS `d`, so a sync reshapes the graph instead of redrawing it. Rows come from the simulated
  * table; nodes and objects from Lynq's engine.
  */
 
 const COL = {
-  db: { x: 0, w: 120 },
-  hub: { x: 156, w: 144 },
-  form: { x: 336, w: 132 },
-  tag: { x: 520, w: 172 },
-  node: { x: 712, w: 160 },
-  res: { x: 904, w: 172 },
+  // the table: a header (database icon, name, row count) with its rows inside
+  table: { x: 0, w: 188 },
+  tag: { x: 8, w: 172 },
+  hub: { x: 240, w: 144 },
+  form: { x: 420, w: 132 },
+  node: { x: 600, w: 160 },
+  res: { x: 792, w: 172 },
 };
+const HEAD_H = 40; // the table's header
+const ROWS_TOP = 10; // header to the first row
 const WIDTH = COL.res.x + COL.res.w;
 const CARD_H = 30;
 const NODE_H = 44;
@@ -124,7 +127,8 @@ export function Topology({
 
   const layout = useMemo(() => {
     const placed = new Map<string, Placed>();
-    let y = PAD;
+    const top = PAD + HEAD_H + ROWS_TOP;
+    let y = top;
     const centers: number[] = [];
     for (const s of slots) {
       const k = Math.max(1, s.node?.objects.length ?? 1);
@@ -136,9 +140,9 @@ export function Topology({
       s.node?.objects.forEach((o, j) => placed.set(`res:${s.uid}/${o.id}`, { x: COL.res.x, y: y + j * PITCH, w: COL.res.w, h: CARD_H }));
       y += blockH + GAP;
     }
-    const bottom = Math.max(y - GAP, PAD + NODE_H);
-    const mid = centers.length ? (Math.min(...centers) + Math.max(...centers)) / 2 : PAD + NODE_H / 2;
-    placed.set('db', { x: COL.db.x, y: mid - 32, w: COL.db.w, h: 64 });
+    const bottom = Math.max(y - GAP, top + CARD_H);
+    const mid = centers.length ? (Math.min(...centers) + Math.max(...centers)) / 2 : top + CARD_H / 2;
+    placed.set('db', { x: COL.table.x, y: PAD, w: COL.table.w, h: bottom + 8 - PAD });
     placed.set('hub', { x: COL.hub.x, y: mid - NODE_H / 2, w: COL.hub.w, h: NODE_H });
     placed.set('form', { x: COL.form.x, y: mid - NODE_H / 2, w: COL.form.w, h: NODE_H });
     return { placed, height: bottom + PAD };
@@ -149,10 +153,7 @@ export function Topology({
   const left = (p: Placed) => [p.x, p.y + p.h / 2] as const;
 
   type Edge = { key: string; d: string; tone: 'row' | 'base' | 'ok' | 'fail' | 'skip' | 'gone' | 'idle'; draw: boolean; flow: boolean };
-  const edges: Edge[] = [
-    { key: 'db-hub', d: curve(...right(P('db')), ...left(P('hub'))), tone: 'row', draw: false, flow: syncing },
-    { key: 'hub-form', d: curve(...right(P('hub')), ...left(P('form'))), tone: 'base', draw: false, flow: syncing },
-  ];
+  const edges: Edge[] = [{ key: 'hub-form', d: curve(...right(P('hub')), ...left(P('form'))), tone: 'base', draw: false, flow: syncing }];
   for (const s of slots) {
     const tag = P(`tag:${s.uid}`);
     const np = P(`node:${s.uid}`);
@@ -160,14 +161,15 @@ export function Topology({
     const gone = !!n && leaving.has(n.name);
     const isNew = !!n && fresh.has(n.name);
     const on = s.row ? isActive(s.row[schema.activeColumn]) : false;
+    // the hub reads every row; only an active one gets a LynqNode from the form
+    if (s.row) edges.push({ key: `r-${s.uid}`, d: curve(...right(tag), ...left(P('hub'))), tone: on ? 'row' : 'idle', draw: false, flow: syncing && on });
     edges.push({
       key: `f-${s.uid}`,
-      d: curve(...right(P('form')), ...left(tag)),
-      tone: !n ? 'idle' : gone ? 'gone' : nodeOk(n) ? 'base' : 'fail',
+      d: curve(...right(P('form')), ...left(np)),
+      tone: !n ? 'idle' : gone ? 'gone' : nodeOk(n) ? 'ok' : 'fail',
       draw: isNew,
       flow: syncing && on && !gone,
     });
-    edges.push({ key: `t-${s.uid}`, d: curve(...right(tag), ...left(np)), tone: !n ? 'idle' : gone ? 'gone' : nodeOk(n) ? 'ok' : 'fail', draw: isNew, flow: false });
     for (const o of n?.objects ?? []) {
       edges.push({
         key: `n-${s.uid}-${o.id}`,
@@ -202,16 +204,20 @@ export function Topology({
             ))}
           </svg>
 
-          {/* the datasource */}
-          <div style={at(P('db'))} className="topo-card flex flex-col items-center justify-center gap-0.5 text-center">
-            <svg aria-hidden viewBox="0 0 40 30" className="h-8 w-10 text-kind-row">
+          {/* the table: its header, then its rows (placed with the slots below) */}
+          <div style={at(P('db'))} className="topo-card topo-static rounded-xl border border-kind-row/40 bg-[color-mix(in_srgb,var(--lynq-kind-row)_4%,var(--lynq-surface))]" />
+          <div
+            style={{ transform: `translate(${COL.table.x}px, ${PAD}px)`, width: COL.table.w, height: HEAD_H }}
+            className="topo-card topo-static flex items-center gap-2 border-b border-kind-row/30 px-3"
+          >
+            <svg aria-hidden viewBox="0 0 40 30" className="h-6 w-8 shrink-0 text-kind-row">
               <path d="M4 6v18c0 2.8 7.2 5 16 5s16-2.2 16-5V6" fill="currentColor" fillOpacity="0.12" stroke="currentColor" strokeWidth="1.5" />
               <path d="M4 15c0 2.8 7.2 5 16 5s16-2.2 16-5" fill="none" stroke="currentColor" strokeWidth="1.2" opacity="0.6" />
               {/* the lid last, so the body does not cover its outline; only its fill is faint */}
               <ellipse cx="20" cy="6" rx="16" ry="5" fill="currentColor" fillOpacity="0.25" stroke="currentColor" strokeWidth="1.5" />
             </svg>
-            <span className="font-mono text-xs font-semibold">{schema.table}</span>
-            <span className="font-mono text-[10px] text-lynq-muted">
+            <span className="truncate font-mono text-xs font-semibold">{schema.table}</span>
+            <span className="ml-auto shrink-0 font-mono text-[10px] text-lynq-muted">
               {rows.length} {t.rows}
             </span>
           </div>
