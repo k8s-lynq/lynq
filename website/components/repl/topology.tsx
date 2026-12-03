@@ -20,6 +20,9 @@ export interface TopologyMessages {
   degraded: string;
   deleting: string;
   pending: string;
+  unread: string;
+  missing: string;
+  notLinked: string;
 }
 
 type Selection = { node: string; object?: string } | null;
@@ -84,8 +87,11 @@ export function Topology({
   syncing,
   hubName,
   formName,
+  formHubId = '',
+  tables = [],
   messages: t,
   onToggleRow,
+  onSelectTable,
 }: {
   /** The applied LynqHub's table and columns. */
   mapping: TableMapping;
@@ -96,9 +102,18 @@ export function Topology({
   syncing: boolean;
   hubName: string;
   formName: string;
+  /** The LynqForm's spec.hubId: a form that names another hub gets no rows from this one. */
+  formHubId?: string;
+  /** Every table in the database. The ones the hub does not read are shown below its table. */
+  tables?: { name: string; rows: number }[];
   messages: TopologyMessages;
   onToggleRow?: (id: string, active: boolean) => void;
+  onSelectTable?: (name: string) => void;
 }) {
+  const linked = !formHubId || formHubId === hubName;
+  const others = useMemo(() => tables.filter((x) => x.name !== mapping.table), [tables, mapping.table]);
+  // The hub's table is missing when the database was listed and it is not in it.
+  const missing = tables.length > 0 && others.length === tables.length;
   const pk = mapping.uid;
   const active = mapping.activate;
   // One extra value on each row: the one mapped to `plan` when there is one.
@@ -144,16 +159,24 @@ export function Topology({
     const mid = centers.length ? (Math.min(...centers) + Math.max(...centers)) / 2 : top + CARD_H / 2;
     placed.set('db', { x: COL.table.x, y: PAD, w: COL.table.w, h: bottom + 8 - PAD });
     placed.set('hub', { x: COL.hub.x, y: mid - NODE_H / 2, w: COL.hub.w, h: NODE_H });
-    placed.set('form', { x: COL.form.x, y: mid - NODE_H / 2, w: COL.form.w, h: NODE_H });
-    return { placed, height: bottom + PAD };
-  }, [slots]);
+    // An unlinked form carries one more line: the hub it names instead.
+    const formH = linked ? NODE_H : NODE_H + 14;
+    placed.set('form', { x: COL.form.x, y: mid - formH / 2, w: COL.form.w, h: formH });
+    // Tables the hub does not read: below its table, with no edge, so the database is shown whole.
+    let oy = bottom + 8 + GAP;
+    for (const o of others) {
+      placed.set(`other:${o.name}`, { x: COL.table.x, y: oy, w: COL.table.w, h: HEAD_H + 18 });
+      oy += HEAD_H + 18 + 8;
+    }
+    return { placed, height: (others.length ? oy - 8 : bottom) + PAD };
+  }, [slots, others, linked]);
 
   const P = (k: string) => layout.placed.get(k)!;
   const right = (p: Placed) => [p.x + p.w, p.y + p.h / 2] as const;
   const left = (p: Placed) => [p.x, p.y + p.h / 2] as const;
 
   type Edge = { key: string; d: string; tone: 'row' | 'base' | 'ok' | 'fail' | 'skip' | 'gone' | 'idle'; draw: boolean; flow: boolean };
-  const edges: Edge[] = [{ key: 'hub-form', d: curve(...right(P('hub')), ...left(P('form'))), tone: 'base', draw: false, flow: syncing }];
+  const edges: Edge[] = [{ key: 'hub-form', d: curve(...right(P('hub')), ...left(P('form'))), tone: linked ? 'base' : 'idle', draw: false, flow: syncing && linked }];
   for (const s of slots) {
     const tag = P(`tag:${s.uid}`);
     const np = P(`node:${s.uid}`);
@@ -163,8 +186,9 @@ export function Topology({
     const on = s.row ? isActive(s.row[active]) : false;
     // the hub reads every row; only an active one gets a LynqNode from the form
     if (s.row) edges.push({ key: `r-${s.uid}`, d: curve(...right(tag), ...left(P('hub'))), tone: on ? 'row' : 'idle', draw: false, flow: syncing && on });
-    // an inactive row has no card on the node side, so no edge to one either
-    if (n || on) {
+    // an inactive row has no card on the node side, so no edge to one either; neither does any row
+    // when the form names another hub, since Lynq renders nothing for it
+    if (n || (on && linked)) {
       edges.push({
         key: `f-${s.uid}`,
         d: curve(...right(P('form')), ...left(np)),
@@ -219,9 +243,9 @@ export function Topology({
               {/* the lid last, so the body does not cover its outline; only its fill is faint */}
               <ellipse cx="20" cy="6" rx="16" ry="5" fill="currentColor" fillOpacity="0.25" stroke="currentColor" strokeWidth="1.5" />
             </svg>
-            <span className="truncate font-mono text-xs font-semibold">{mapping.table}</span>
-            <span className="ml-auto shrink-0 font-mono text-[10px] text-lynq-muted">
-              {rows.length} {t.rows}
+            <span className="shrink-0 font-mono text-xs font-semibold">{mapping.table}</span>
+            <span title={missing ? t.missing : undefined} className={`ml-auto min-w-0 truncate font-mono text-[10px] ${missing ? 'text-status-failed' : 'text-lynq-muted'}`}>
+              {missing ? t.missing : `${rows.length} ${t.rows}`}
             </span>
           </div>
 
@@ -233,7 +257,32 @@ export function Topology({
           <div style={at(P('form'))} className="topo-card flex flex-col justify-center rounded-lg border border-kind-form/60 bg-[color-mix(in_srgb,var(--lynq-kind-form)_10%,var(--lynq-surface))] px-3">
             <span className="font-mono text-[10px] uppercase tracking-widest text-kind-form">LynqForm</span>
             <span className="truncate font-mono text-sm font-semibold">{formName}</span>
+            {!linked && (
+              <span title={fmt(t.notLinked, { hubId: formHubId })} className="truncate font-mono text-[10px] text-status-failed">
+                {fmt(t.notLinked, { hubId: formHubId })}
+              </span>
+            )}
           </div>
+
+          {others.map((o) => (
+            <button
+              key={`other:${o.name}`}
+              type="button"
+              style={at(P(`other:${o.name}`))}
+              onClick={() => onSelectTable?.(o.name)}
+              title={t.unread}
+              className="topo-card flex flex-col justify-center gap-0.5 rounded-xl border border-dashed border-kind-row/50 bg-lynq-surface px-3 text-left hover:border-kind-row"
+            >
+              <span className="flex items-center gap-2">
+                <span aria-hidden className="text-[10px] text-kind-row">⛁</span>
+                <span className="truncate font-mono text-xs font-semibold">{o.name}</span>
+                <span className="ml-auto shrink-0 font-mono text-[10px] text-lynq-muted">
+                  {o.rows} {t.rows}
+                </span>
+              </span>
+              <span className="truncate text-[10px] text-lynq-muted">{t.unread}</span>
+            </button>
+          ))}
 
           {slots.map((s) => {
             const n = s.node;
@@ -288,7 +337,7 @@ export function Topology({
                     </span>
                     <span className="truncate font-mono text-sm font-semibold">{n.name}</span>
                   </button>
-                ) : on ? (
+                ) : on && linked ? (
                   // An active row the engine has not rendered yet. An inactive row has no card: its
                   // `activate` value already says why nothing is next to it.
                   <div

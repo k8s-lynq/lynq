@@ -92,6 +92,13 @@ export const de = {
     applyHint: 'Gespeicherte Dateien wirken erst mit kubectl apply -f',
     hideGuide: 'Anleitung ausblenden',
     showGuide: 'Anleitung einblenden',
+    dropTitle: "Zum Laden loslassen",
+    dropYaml: "YAML → {file}, ungespeichert. Im Cluster ändert sich nichts, bis du speicherst und kubectl apply ausführst.",
+    dropYamlAuto: "LynqHub- oder LynqForm-YAML → seine Datei im Editor, ungespeichert. Nichts ändert sich, bis du speicherst und kubectl apply ausführst.",
+    dropTable: ".sql oder .sqlite → die SQLite-Tabelle in diesem Tab. Mit reset kommt das Beispiel zurück.",
+    dropRejected: "{file}: lege eine .yaml-, .yml-, .sql- oder .sqlite-Datei ab.",
+    dropUnknownKind: "{file} ist weder ein LynqHub noch eine LynqForm: öffne lynqform.yaml oder lynqhub.yaml und lege sie dort ab.",
+    dropLoaded: "{name} steht ungespeichert in {file}. Prüfen, speichern, dann kubectl apply -f {file}.",
   },
   topology: {
     pending: 'wartet auf Sync',
@@ -107,6 +114,9 @@ export const de = {
     ready: 'Ready',
     degraded: 'Degraded',
     deleting: 'Wird gelöscht',
+    unread: "von diesem LynqHub nicht gelesen · Klick für SELECT",
+    missing: "nicht in der Datenbank",
+    notLinked: "hubId: {hubId} — nicht verknüpft",
   },
   tour: {
     next: 'Weiter',

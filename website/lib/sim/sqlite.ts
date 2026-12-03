@@ -34,6 +34,8 @@ export interface SqlOutput {
 export interface SqliteTable {
   /** Runs what the visitor typed and prints it the way a SQL client does. */
   exec(statements: string): SqlOutput;
+  /** The database's tables, with their row counts, in name order. */
+  tables(): { name: string; rows: number }[];
   /** Every row of a table, as strings (NULL as ''); none when it does not exist. */
   rows(table: string): Row[];
   /** The LynqHub's query, for the engine: JSON {"rows": [[value|null, ...]]} or {"error": "..."}. */
@@ -110,6 +112,14 @@ export async function openSqlite(rowsSql: string, saved?: Uint8Array): Promise<S
       } catch (e) {
         return { lines: [`ERROR (SQLite): ${e instanceof Error ? e.message : String(e)}`], wrote: false };
       }
+    },
+    tables() {
+      const [r] = db.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+      return (r?.values ?? []).map(([name]) => {
+        const n = String(name);
+        const [c] = db.exec(`SELECT COUNT(*) FROM "${n.replace(/"/g, '""')}"`);
+        return { name: n, rows: Number(c?.values[0]?.[0] ?? 0) };
+      });
     },
     rows(name) {
       try {

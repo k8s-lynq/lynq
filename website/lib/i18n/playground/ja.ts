@@ -92,6 +92,13 @@ export const ja = {
     applyHint: '保存したファイルは kubectl apply -f で反映されます',
     hideGuide: 'ガイドを隠す',
     showGuide: 'ガイドを表示',
+    dropTitle: "ドロップして読み込む",
+    dropYaml: "YAML → {file} に未保存で入ります。保存して kubectl apply を実行するまで、クラスタは何も変わりません。",
+    dropYamlAuto: "LynqHub・LynqForm の YAML → 該当ファイルのエディタに未保存で入ります。保存して kubectl apply を実行するまで何も変わりません。",
+    dropTable: ".sql・.sqlite → このタブの SQLite テーブルに読み込みます。reset で例に戻ります。",
+    dropRejected: "{file}: .yaml、.yml、.sql、.sqlite をドロップしてください。",
+    dropUnknownKind: "{file} は LynqHub でも LynqForm でもありません。lynqform.yaml か lynqhub.yaml を開いてそこにドロップしてください。",
+    dropLoaded: "{name} を {file} に入れました(未保存)。確認して保存し、kubectl apply -f {file} を実行してください。",
   },
   topology: {
     pending: '同期待ち',
@@ -107,6 +114,9 @@ export const ja = {
     ready: 'Ready',
     degraded: 'Degraded',
     deleting: '削除中',
+    unread: "この LynqHub は読みません · クリックで SELECT",
+    missing: "データベースにありません",
+    notLinked: "hubId: {hubId} — 未接続",
   },
   tour: {
     next: '次へ',

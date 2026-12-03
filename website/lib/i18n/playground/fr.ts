@@ -92,6 +92,13 @@ export const fr = {
     applyHint: 'Les fichiers enregistrés s’appliquent avec kubectl apply -f',
     hideGuide: 'Masquer le guide',
     showGuide: 'Afficher le guide',
+    dropTitle: "Déposer pour charger",
+    dropYaml: "YAML → {file}, non enregistré. Rien ne change dans le cluster avant d’enregistrer et de lancer kubectl apply.",
+    dropYamlAuto: "YAML LynqHub ou LynqForm → son fichier dans l’éditeur, non enregistré. Rien ne change avant d’enregistrer et de lancer kubectl apply.",
+    dropTable: ".sql ou .sqlite → la table SQLite de cet onglet. Tapez reset pour revenir à l’exemple.",
+    dropRejected: "{file} : déposez un fichier .yaml, .yml, .sql ou .sqlite.",
+    dropUnknownKind: "{file} n’est ni un LynqHub ni une LynqForm : ouvrez lynqform.yaml ou lynqhub.yaml et déposez-le là.",
+    dropLoaded: "{name} est dans {file}, non enregistré. Vérifiez, enregistrez, puis lancez kubectl apply -f {file}.",
   },
   topology: {
     pending: 'en attente de synchro',
@@ -107,6 +114,9 @@ export const fr = {
     ready: 'Ready',
     degraded: 'Degraded',
     deleting: 'Suppression',
+    unread: "non lue par ce LynqHub · cliquer pour SELECT",
+    missing: "absente de la base",
+    notLinked: "hubId : {hubId} — non lié",
   },
   tour: {
     next: 'Suivant',

@@ -264,7 +264,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       // Say once (and again when it changes) what the hub ran on the table.
       if (res.query && res.query !== lastQuery.current) {
         lastQuery.current = res.query;
-        push('note', fmt(m.hubQuery, { hub: schema.hubName, query: res.query }));
+        push('note', fmt(m.hubQuery, { hub: sim.getSnapshot().names.hubName, query: res.query }));
       }
       setFresh(new Set(res.created));
       const gone = before.filter((n) => res.deleted.includes(n.name));
@@ -272,7 +272,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
         setLeaving(gone);
         setTimeout(() => setLeaving([]), 650);
       }
-      if (res.error) push('err', [fmt(m.syncFailed, { hub: schema.hubName, error: res.error })]);
+      if (res.error) push('err', [fmt(m.syncFailed, { hub: sim.getSnapshot().names.hubName, error: res.error })]);
       // Say so when a sync leaves LynqNodes Degraded: the cluster view alone is easy to miss.
       const bad = sim.getSnapshot().nodes.filter((n) => n.error || n.objects.some((o) => o.error || o.skippedFor));
       const wasBad = new Set(before.filter((n) => n.error || n.objects.some((o) => o.error || o.skippedFor)).map((n) => n.name));
@@ -285,7 +285,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
     } finally {
       setSyncing('idle');
     }
-  }, [sim, renderAll, push, schema.hubName, m]);
+  }, [sim, renderAll, push, m]);
 
   const scheduleSync = useCallback(
     (delay: number) => {
