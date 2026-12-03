@@ -1025,8 +1025,14 @@ Deadline` because each scenario waits out a 60s `progressDeadlineSeconds` plus a
     manager on the Deployment and is reverted; `kubectl patch`/`edit` record their own
     (`kubectl-patch Update`), so the re-apply returns a conflict, emits `ResourceConflict`,
     and the edit stays. Only `conflictPolicy: Force` takes such a field back. Observed on
-    kind with v1.1.23; the conflict then shows only in that event, not in the LynqNode's
-    `Conflicted`/`Degraded` conditions.
+    kind with v1.1.23.
+  - **A failure seen by an apply that reached the API server outlives the skipped applies
+    after it.** Most reconciles skip the apply (`ApplyResult.Skipped`) and learn nothing, so
+    the force-reapply's conflict used to be overwritten as healthy within 30s. The
+    `readinessTracker` keeps the last real apply's failure (`recordApply`,
+    `lastApplyFailure`) and both the apply path and the status path report it (conflicted
+    and failed) until an apply succeeds. In memory like the rest of the tracker: a restart
+    forgets it until the next real apply, at worst the next force-reapply.
   - **Nil-handling on `LastFullReconcileAt`**: the controller treats `nil` as "stamp-now,
     defer first force by one full interval". Eagerly forcing on nil would cause a re-apply
     storm on every controller restart and could regress the BUG 2 restart canary.

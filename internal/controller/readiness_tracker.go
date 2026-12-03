@@ -68,7 +68,21 @@ type resourceReadiness struct {
 	// the resource at. A Ready observation of an older generation is a stale read from before
 	// that write and does not count.
 	rolloutGeneration int64
+	// applyFailure is how the last apply that reached the API server failed, until one succeeds.
+	// Most reconciles skip the apply (the applied-hash matches) and learn nothing, so without it
+	// a failure seen by the periodic force-reapply — a conflict with a `kubectl patch`, a
+	// webhook rejection — was reported once and then overwritten as healthy.
+	applyFailure applyFailure
 }
+
+// applyFailure is the outcome of the last apply that reached the API server and failed.
+type applyFailure int
+
+const (
+	applyOK applyFailure = iota
+	applyConflicted
+	applyErrored
+)
 
 // node returns the tracked state for a LynqNode, creating it on first use. Creating the
 // state for a new UID drops whatever was tracked for an earlier LynqNode of the same name.
@@ -145,6 +159,40 @@ func (t *readinessTracker) observeNotReady(uid types.UID, key types.NamespacedNa
 		return st.observedReady, st.notReadySince
 	}
 	return st.observedReady && st.readyApplyStamp == applyStamp, st.notReadySince
+}
+
+// recordApply records the outcome of an apply that reached the API server. A success clears a
+// failure recorded earlier.
+func (t *readinessTracker) recordApply(uid types.UID, key types.NamespacedName, resourceID string, outcome applyFailure) {
+	n := t.node(uid, key)
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	st, ok := n.resources[resourceID]
+	if !ok {
+		if outcome == applyOK {
+			return
+		}
+		st = &resourceReadiness{}
+		n.resources[resourceID] = st
+	}
+	st.applyFailure = outcome
+}
+
+// lastApplyFailure returns how the last apply of the resource that reached the API server
+// failed, or applyOK when it succeeded or none is recorded (a restart forgets it until the next
+// write, at worst the next force-reapply).
+func (t *readinessTracker) lastApplyFailure(uid types.UID, resourceID string) applyFailure {
+	v, ok := t.nodes.Load(uid)
+	if !ok {
+		return applyOK
+	}
+	n := v.(*nodeReadiness)
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if st, ok := n.resources[resourceID]; ok {
+		return st.applyFailure
+	}
+	return applyOK
 }
 
 // retain drops tracked resources that are no longer part of the LynqNode's template.

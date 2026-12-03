@@ -449,6 +449,7 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 			// Check if this is a ConflictError
 			var conflictErr *apply.ConflictError
 			if errorsStd.As(applyErr, &conflictErr) {
+				r.readyTracker.recordApply(node.UID, nodeKey, resource.ID, applyConflicted)
 				// Resource conflict detected
 				conflictedCount++
 				// Increment conflict counter metric
@@ -459,11 +460,26 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 						"Consider using ConflictPolicy=Force to take ownership or resolve the conflict manually. Error: %v",
 					conflictErr.Namespace, conflictErr.ResourceName, conflictErr.Kind, resource.ConflictPolicy, conflictErr.Err)
 			} else {
+				r.readyTracker.recordApply(node.UID, nodeKey, resource.ID, applyErrored)
 				// Other apply error
 				r.Recorder.Eventf(node, corev1.EventTypeWarning, "ApplyFailed",
 					"Failed to apply resource %s: %v", resource.ID, applyErr)
 			}
 
+			failedResourceIds[resource.ID] = true
+			failedCount++
+			continue
+		}
+
+		if !applied.Skipped {
+			r.readyTracker.recordApply(node.UID, nodeKey, resource.ID, applyOK)
+		} else if failure := r.readyTracker.lastApplyFailure(node.UID, resource.ID); failure != applyOK {
+			// The apply was skipped, so nothing new was learned: the last real apply failed, and
+			// the object is not what the LynqForm says until one succeeds. Report it as that
+			// apply did (its event was emitted then), not as healthy.
+			if failure == applyConflicted {
+				conflictedCount++
+			}
 			failedResourceIds[resource.ID] = true
 			failedCount++
 			continue
@@ -2113,6 +2129,16 @@ func (r *LynqNodeReconciler) checkResourcesReadiness(
 		if r.hasOwnershipConflict(current, node) {
 			logger.V(1).Info("Resource has ownership conflict", "id", resource.ID, "name", name)
 			conflictedCount++
+			failedCount++
+			continue
+		}
+
+		// The last apply that reached the API server failed (see applyResources): the object is
+		// not what the LynqForm says, whatever its readiness.
+		if failure := r.readyTracker.lastApplyFailure(node.UID, resource.ID); failure != applyOK {
+			if failure == applyConflicted {
+				conflictedCount++
+			}
 			failedCount++
 			continue
 		}
