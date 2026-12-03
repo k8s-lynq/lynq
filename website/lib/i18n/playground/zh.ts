@@ -115,8 +115,9 @@ export const zh = {
     degraded: 'Degraded',
     deleting: '删除中',
     unread: "此 LynqHub 不读取 · 点击执行 SELECT",
-    missing: "数据库中不存在",
     notLinked: "hubId: {hubId} — 未关联",
+    missingColumns: "缺少列 {columns}",
+    missingTable: "缺少表 {table}",
   },
   tour: {
     next: '下一步',

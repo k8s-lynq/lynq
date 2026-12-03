@@ -42,7 +42,10 @@ export interface SqliteTable {
   query(sql: string): string;
   /** The database file, to keep the session in this browser. */
   save(): Uint8Array;
-  /** Replaces the database: a .sql text (run as is) or a SQLite file. */
+  /**
+   * Loads a .sql text or a SQLite file into the database: each table it holds replaces the table
+   * of the same name, and every other table stays. A file that fails to load changes nothing.
+   */
   load(source: string | Uint8Array): void;
   /** A table as SQL — its CREATE TABLE and one INSERT — to load into MySQL or SQLite. */
   dump(table: string): string;
@@ -78,6 +81,57 @@ function grid(r: SqlJsResult): string[] {
   const line = (vals: string[]) => '| ' + vals.map((v, i) => v.padEnd(w[i])).join(' | ') + ' |';
   const n = r.values.length;
   return [sep, line(r.columns), sep, ...cells.map(line), sep, `${n} row${n === 1 ? '' : 's'} in set`];
+}
+
+const quoteIdent = (name: string) => `"${name.replace(/"/g, '""')}"`;
+
+/** A database's tables, by lower-cased name (SQLite names are case-insensitive). */
+function tableNames(d: SqlJsDatabase): Map<string, string> {
+  const [r] = d.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'");
+  return new Map((r?.values ?? []).map(([n]) => [String(n).toLowerCase(), String(n)]));
+}
+
+/**
+ * Copies the tables of `from` that `into` does not have into `into`, with their rows, indexes and
+ * triggers. Values travel as SQLite's own literals (quote()), so integers past 2^53, reals and
+ * blobs arrive exactly; generated columns are left for SQLite to compute. A table that cannot be
+ * recreated (a virtual table, say) is skipped rather than failing the load.
+ */
+function copyMissingTables(from: SqlJsDatabase, into: SqlJsDatabase) {
+  const present = tableNames(into);
+  const [r] = from.exec("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'");
+  into.exec('BEGIN');
+  try {
+    for (const [name, create] of r?.values ?? []) {
+      const table = String(name);
+      if (present.has(table.toLowerCase())) continue;
+      into.exec('SAVEPOINT copy_table');
+      try {
+        into.exec(String(create));
+        const [info] = from.exec(`PRAGMA table_xinfo(${quoteIdent(table)})`);
+        // hidden: 0 plain, 1 virtual-table hidden, 2/3 generated. Only plain columns take values.
+        const cols = (info?.values ?? []).filter((c) => Number(c[6]) === 0).map((c) => quoteIdent(String(c[1])));
+        if (cols.length) {
+          const [data] = from.exec(`SELECT ${cols.map((c) => `quote(${c})`).join(" || ',' || ")} FROM ${quoteIdent(table)}`);
+          for (const [literals] of data?.values ?? []) {
+            into.exec(`INSERT INTO ${quoteIdent(table)} (${cols.join(', ')}) VALUES (${String(literals)})`);
+          }
+        }
+        const [extra] = from.exec(
+          `SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND sql IS NOT NULL AND tbl_name = '${table.replace(/'/g, "''")}'`,
+        );
+        for (const [sql] of extra?.values ?? []) into.exec(String(sql));
+        into.exec('RELEASE copy_table');
+      } catch {
+        into.exec('ROLLBACK TO copy_table');
+        into.exec('RELEASE copy_table');
+      }
+    }
+    into.exec('COMMIT');
+  } catch (e) {
+    into.exec('ROLLBACK');
+    throw e;
+  }
 }
 
 /** Opens the table: from a saved session when there is one, else from rows.sql. */
@@ -140,11 +194,14 @@ export async function openSqlite(rowsSql: string, saved?: Uint8Array): Promise<S
     },
     save: () => db.export(),
     load(source) {
-      // Build the new database first, so a file that fails to load leaves the old one in place.
+      // Open the file as it is, exactly as before (every type, index and view of it), then bring
+      // over the tables the session has and the file does not. The file's tables win; nothing
+      // changes if it fails to load.
       const next = typeof source === 'string' ? new SQL.Database() : new SQL.Database(source);
       try {
         if (typeof source === 'string') next.exec(source);
         else next.exec('SELECT name FROM sqlite_master LIMIT 1'); // throws when it is not SQLite
+        copyMissingTables(db, next);
       } catch (e) {
         next.close();
         throw e;

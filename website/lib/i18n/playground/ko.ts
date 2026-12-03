@@ -115,8 +115,9 @@ export const ko = {
     degraded: 'Degraded',
     deleting: '삭제 중',
     unread: "이 LynqHub가 읽지 않음 · 누르면 SELECT",
-    missing: "데이터베이스에 없음",
     notLinked: "hubId: {hubId} — 연결 안 됨",
+    missingColumns: "{columns} 컬럼 없음",
+    missingTable: "{table} 테이블 없음",
   },
   tour: {
     next: '다음',

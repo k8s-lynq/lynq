@@ -115,8 +115,9 @@ export const ja = {
     degraded: 'Degraded',
     deleting: '削除中',
     unread: "この LynqHub は読みません · クリックで SELECT",
-    missing: "データベースにありません",
     notLinked: "hubId: {hubId} — 未接続",
+    missingColumns: "{columns} 列がありません",
+    missingTable: "{table} テーブルがありません",
   },
   tour: {
     next: '次へ',

@@ -121,8 +121,9 @@ export const en = {
     degraded: 'Degraded',
     deleting: 'Deleting',
     unread: "not read by this LynqHub · click to SELECT",
-    missing: "not in the database",
     notLinked: "hubId: {hubId} — not linked",
+    missingColumns: "no column {columns}",
+    missingTable: "no table {table}",
   },
   tour: {
     next: 'Next',

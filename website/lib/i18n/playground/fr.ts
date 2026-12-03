@@ -115,8 +115,9 @@ export const fr = {
     degraded: 'Degraded',
     deleting: 'Suppression',
     unread: "non lue par ce LynqHub · cliquer pour SELECT",
-    missing: "absente de la base",
     notLinked: "hubId : {hubId} — non lié",
+    missingColumns: "colonne {columns} absente",
+    missingTable: "table {table} absente",
   },
   tour: {
     next: 'Suivant',
