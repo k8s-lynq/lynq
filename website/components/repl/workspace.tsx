@@ -87,9 +87,12 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
   const tableTools = !!props.rowsSql && datasets.length > 0 && !!sim.table;
   // A dataset is the active one while its LynqHub is applied and the database holds its tables.
   // Loading a file keeps the other tables, so the database may hold more than the dataset's.
-  const tableNames = new Set(view.tables.map((x) => x.name));
+  const tableNames = new Set(view.tables.map((x) => x.name.toLowerCase()));
   const activeDataset = datasets.find(
-    (d) => d.hub === view.applied['lynqhub.yaml'] && datasetTables(d.sql).every((name) => tableNames.has(name)),
+    (d) => {
+      const own = datasetTables(d.sql);
+      return d.hub === view.applied['lynqhub.yaml'] && own.length > 0 && own.every((name) => tableNames.has(name.toLowerCase()));
+    },
   )?.id;
   const fileInput = useRef<HTMLInputElement>(null);
   const datasetName = (id: string) => (w.datasets as Record<string, string>)[id] ?? id;

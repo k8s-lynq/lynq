@@ -85,31 +85,52 @@ function grid(r: SqlJsResult): string[] {
 
 const quoteIdent = (name: string) => `"${name.replace(/"/g, '""')}"`;
 
-/** The tables a SQL script creates, by name. */
-function createdTables(sql: string): string[] {
-  return [...sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?[`"[]?(\w+)/gi)].map((m) => m[1]);
+/** A database's tables, by lower-cased name (SQLite names are case-insensitive). */
+function tableNames(d: SqlJsDatabase): Map<string, string> {
+  const [r] = d.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'");
+  return new Map((r?.values ?? []).map(([n]) => [String(n).toLowerCase(), String(n)]));
 }
 
-/** Copies every table of a SQLite file into a database, replacing tables of the same name. */
-function copyTables(from: SqlJsDatabase, into: SqlJsDatabase) {
+/**
+ * Copies the tables of `from` that `into` does not have into `into`, with their rows, indexes and
+ * triggers. Values travel as SQLite's own literals (quote()), so integers past 2^53, reals and
+ * blobs arrive exactly; generated columns are left for SQLite to compute. A table that cannot be
+ * recreated (a virtual table, say) is skipped rather than failing the load.
+ */
+function copyMissingTables(from: SqlJsDatabase, into: SqlJsDatabase) {
+  const present = tableNames(into);
+  const [r] = from.exec("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'");
+  into.exec('BEGIN');
   try {
-    const [r] = from.exec("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"); // throws when it is not SQLite
     for (const [name, create] of r?.values ?? []) {
       const table = String(name);
-      into.exec(`DROP TABLE IF EXISTS ${quoteIdent(table)}`);
-      into.exec(String(create));
-      const [data] = from.exec(`SELECT * FROM ${quoteIdent(table)}`);
-      if (!data) continue;
-      const cols = data.columns.map(quoteIdent).join(', ');
-      for (const row of data.values) {
-        const values = row.map((v) =>
-          v === null ? 'NULL' : typeof v === 'number' ? String(v) : v instanceof Uint8Array ? `X'${Array.from(v, (b) => b.toString(16).padStart(2, '0')).join('')}'` : `'${String(v).replace(/'/g, "''")}'`,
+      if (present.has(table.toLowerCase())) continue;
+      into.exec('SAVEPOINT copy_table');
+      try {
+        into.exec(String(create));
+        const [info] = from.exec(`PRAGMA table_xinfo(${quoteIdent(table)})`);
+        // hidden: 0 plain, 1 virtual-table hidden, 2/3 generated. Only plain columns take values.
+        const cols = (info?.values ?? []).filter((c) => Number(c[6]) === 0).map((c) => quoteIdent(String(c[1])));
+        if (cols.length) {
+          const [data] = from.exec(`SELECT ${cols.map((c) => `quote(${c})`).join(" || ',' || ")} FROM ${quoteIdent(table)}`);
+          for (const [literals] of data?.values ?? []) {
+            into.exec(`INSERT INTO ${quoteIdent(table)} (${cols.join(', ')}) VALUES (${String(literals)})`);
+          }
+        }
+        const [extra] = from.exec(
+          `SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND sql IS NOT NULL AND tbl_name = '${table.replace(/'/g, "''")}'`,
         );
-        into.exec(`INSERT INTO ${quoteIdent(table)} (${cols}) VALUES (${values.join(', ')})`);
+        for (const [sql] of extra?.values ?? []) into.exec(String(sql));
+        into.exec('RELEASE copy_table');
+      } catch {
+        into.exec('ROLLBACK TO copy_table');
+        into.exec('RELEASE copy_table');
       }
     }
-  } finally {
-    from.close();
+    into.exec('COMMIT');
+  } catch (e) {
+    into.exec('ROLLBACK');
+    throw e;
   }
 }
 
@@ -173,16 +194,14 @@ export async function openSqlite(rowsSql: string, saved?: Uint8Array): Promise<S
     },
     save: () => db.export(),
     load(source) {
-      // Work on a copy, so a file that fails to load leaves the database as it was.
-      const next = new SQL.Database(db.export());
+      // Open the file as it is, exactly as before (every type, index and view of it), then bring
+      // over the tables the session has and the file does not. The file's tables win; nothing
+      // changes if it fails to load.
+      const next = typeof source === 'string' ? new SQL.Database() : new SQL.Database(source);
       try {
-        if (typeof source === 'string') {
-          // A table the script creates replaces the one of that name; the others stay.
-          for (const t of createdTables(source)) next.exec(`DROP TABLE IF EXISTS ${quoteIdent(t)}`);
-          next.exec(source);
-        } else {
-          copyTables(new SQL.Database(source), next);
-        }
+        if (typeof source === 'string') next.exec(source);
+        else next.exec('SELECT name FROM sqlite_master LIMIT 1'); // throws when it is not SQLite
+        copyMissingTables(db, next);
       } catch (e) {
         next.close();
         throw e;

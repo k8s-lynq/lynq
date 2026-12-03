@@ -21,9 +21,9 @@ export interface TopologyMessages {
   deleting: string;
   pending: string;
   unread: string;
-  missing: string;
   notLinked: string;
   missingColumns: string;
+  missingTable: string;
 }
 
 type Selection = { node: string; object?: string } | null;
@@ -112,19 +112,23 @@ export function Topology({
   onSelectTable?: (name: string) => void;
 }) {
   const linked = !formHubId || formHubId === hubName;
-  const others = useMemo(() => tables.filter((x) => x.name !== mapping.table), [tables, mapping.table]);
+  const others = useMemo(() => tables.filter((x) => x.name.toLowerCase() !== mapping.table.toLowerCase()), [tables, mapping.table]);
   // The hub's table is missing when the database was listed and it is not in it.
   const missing = tables.length > 0 && others.length === tables.length;
-  const pk = mapping.uid;
-  const active = mapping.activate;
+  // The row's own key for a mapped column: names are case-insensitive in SQLite and MySQL.
+  const rowKeys = rows.length ? Object.keys(rows[0]) : [];
+  const column = (name: string) => rowKeys.find((k) => k.toLowerCase() === name.toLowerCase()) ?? name;
+  const pk = column(mapping.uid);
+  const active = column(mapping.activate);
   // Mapped columns the table does not have (valueMappings left from another table): the hub's
   // query fails on them, so rows are shown by position and cannot be switched.
-  const absentColumns = rows.length ? [pk, active].filter((c) => !(c in rows[0])) : [];
+  const absentColumns = rows.length ? [pk, active].filter((c) => !rowKeys.includes(c)) : [];
   const byPosition = absentColumns.length > 0;
   // What makes the hub's query fail, said on the hub (the table card is too narrow for it).
-  const hubWarning = missing ? t.missing : byPosition ? fmt(t.missingColumns, { columns: absentColumns.join(', ') }) : '';
+  const hubWarning = missing ? fmt(t.missingTable, { table: mapping.table }) : byPosition ? fmt(t.missingColumns, { columns: absentColumns.join(', ') }) : '';
   // One extra value on each row: the one mapped to `plan` when there is one.
-  const extra = mapping.extra.plan ?? Object.values(mapping.extra)[0];
+  const extraName = mapping.extra.plan ?? Object.values(mapping.extra)[0];
+  const extra = extraName ? column(extraName) : undefined;
   const [selected, setSelected] = useState<Selection>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
