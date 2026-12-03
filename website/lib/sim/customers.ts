@@ -24,6 +24,31 @@ export interface Schema {
   namespace: string;
   hubName: string;
   formName: string;
+  /** The applied LynqForm's spec.hubId, when it is not hubName (the form is not linked). */
+  formHubId?: string;
+}
+
+/** The names the applied manifests give: the LynqHub's, the LynqForm's and the hub it references. */
+export interface ManifestNames {
+  hubName: string;
+  formName: string;
+  formHubId: string;
+}
+export function manifestNames(applied: Files, schema: Schema): ManifestNames {
+  const read = (text: string) => {
+    try {
+      return parse(text) as { metadata?: { name?: string }; spec?: { hubId?: string } } | null;
+    } catch {
+      return null;
+    }
+  };
+  const hub = read(applied['lynqhub.yaml']);
+  const form = read(applied['lynqform.yaml']);
+  return {
+    hubName: hub?.metadata?.name || schema.hubName,
+    formName: form?.metadata?.name || schema.formName,
+    formHubId: form?.spec?.hubId ?? '',
+  };
 }
 
 /** Which table the applied LynqHub reads and which of its columns hold the uid, activate and extras. */
@@ -340,15 +365,16 @@ function getKind(state: State, schema: Schema, kind: string, name: string | unde
   if (kind === 'lynqhubs') {
     const n = state.nodes.size;
     const failed = [...state.nodes.values()].filter((c) => !nodeOk(c.node)).length;
+    const linked = !schema.formHubId || schema.formHubId === schema.hubName;
     return columns(['NAME', 'TEMPLATES', 'DESIRED', 'READY', 'FAILED', 'CONDITIONS', 'AGE'], [
-      [pre('lynqhub.operator.lynq.sh') + schema.hubName, '1', String(n), String(n - failed), failed ? String(failed) : '', state.hubError ? 'SyncFailed' : 'DatabaseConnected', age(now - state.hubCreatedAt)],
+      [pre('lynqhub.operator.lynq.sh') + schema.hubName, linked ? '1' : '0', String(n), String(n - failed), failed ? String(failed) : '', state.hubError ? 'SyncFailed' : 'DatabaseConnected', age(now - state.hubCreatedAt)],
     ]);
   }
   if (kind === 'lynqforms') {
     const n = state.nodes.size;
     const ready = [...state.nodes.values()].filter((c) => nodeOk(c.node)).length;
     return columns(['NAME', 'HUB', 'TOTAL', 'READY', 'ROLLOUT', 'UPDATING', 'APPLIED', 'AGE'], [
-      [pre('lynqform.operator.lynq.sh') + schema.formName, schema.hubName, String(n), String(ready), '', '', 'True', age(now - state.hubCreatedAt)],
+      [pre('lynqform.operator.lynq.sh') + schema.formName, schema.formHubId || schema.hubName, String(n), String(ready), '', '', 'True', age(now - state.hubCreatedAt)],
     ]);
   }
   const list = objectsOf(state, kind).filter((x) => !name || x.o.name === name);
@@ -439,6 +465,10 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
 export interface View {
   /** The applied LynqHub's table and columns: what the topology lays out. */
   mapping: TableMapping;
+  /** The applied manifests' names, as the cluster would show them. */
+  names: ManifestNames;
+  /** Every table in the database, read by the hub or not. */
+  tables: { name: string; rows: number }[];
   nodes: RenderedNode[];
   inactive: number;
   customized: boolean;
@@ -526,7 +556,8 @@ export class SimStore {
     return res;
   }
   kubectl(args: string[]): string[] {
-    return kubectl(this.state, this.schema, args, performance.now());
+    const names = manifestNames(this.state.applied, this.schema);
+    return kubectl(this.state, { ...this.schema, ...names }, args, performance.now());
   }
   file(name: FileName) {
     return this.state.draft[name];
@@ -561,6 +592,8 @@ export class SimStore {
     const pk = mapping.uid;
     return {
       mapping,
+      names: manifestNames(this.state.applied, this.schema),
+      tables: this.sqlite ? this.sqlite.tables() : [{ name: mapping.table, rows: this.state.rows.length }],
       nodes: [...this.state.nodes.values()].map((n) => n.node).sort((a, b) => a.name.localeCompare(b.name)),
       inactive: this.state.rows.filter((r) => !names.has(r[pk])).length,
       customized: this.state.customized,

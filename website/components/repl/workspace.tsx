@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type DragEvent, type ReactNode, type Ref } from 'react';
 import { parse } from 'yaml';
 import { OFFER, useSuggestedLocale } from '@/components/i18n/locale-suggest';
 import { defaultLocale, fmt, localeInfo, localePath, type Locale } from '@/lib/i18n/config';
@@ -26,6 +26,9 @@ const TourVisual = dynamic(() => import('./tour-visual'), {
 
 const FILES: FileName[] = ['lynqform.yaml', 'lynqhub.yaml'];
 const TOUR_KEY = 'lynq-playground-tour-v1';
+/** The tables a dataset's rows.sql creates, sorted and joined, to compare with the database's. */
+const datasetTables = (sql: string) =>
+  [...sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?[`"]?(\w+)/gi)].map((m) => m[1]).sort().join(',');
 type Tab = 'topology' | FileName;
 
 
@@ -75,7 +78,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
     setTab('topology');
   };
   const session = useLynqSession({ ...props, presets, variant: 'full', messages: messages.repl, onEdit: (file) => openFile(file), beforeCommand });
-  const { sim, view, syncing, fresh, leaving, typeInto, run, inputRef, saveFile, schema, push, scheduleSync } = session;
+  const { sim, view, syncing, fresh, leaving, typeInto, run, inputRef, saveFile, push, scheduleSync } = session;
   const r = messages.repl;
 
   // The table: a demo dataset (its rows.sql and the LynqHub that maps it), a file of the visitor's,
@@ -83,7 +86,10 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
   // Shown once SQLite has attached: before that, a load would go nowhere and the hub it applies
   // would query a table that does not exist.
   const tableTools = !!props.rowsSql && datasets.length > 0 && !!sim.table;
-  const activeDataset = datasets.find((d) => d.hub === view.applied['lynqhub.yaml'])?.id;
+  // A dataset is the active one while its LynqHub is applied and the database holds its tables, not
+  // while a file the visitor opened happens to be read by the same hub.
+  const tableNames = view.tables.map((x) => x.name).sort().join(',');
+  const activeDataset = datasets.find((d) => d.hub === view.applied['lynqhub.yaml'] && datasetTables(d.sql) === tableNames)?.id;
   const fileInput = useRef<HTMLInputElement>(null);
   const datasetName = (id: string) => (w.datasets as Record<string, string>)[id] ?? id;
   function loadTable(source: string | Uint8Array, name: string): boolean {
@@ -118,6 +124,61 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
     openFile('lynqhub.yaml');
     scheduleSync(400);
   }
+  // Drop a file anywhere on the panel: YAML into the editor (unsaved), a .sql or .sqlite file into
+  // the table. Caught in the capture phase, so the editor does not insert the file at the drop point.
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
+  const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
+  async function dropFile(file: File) {
+    if (/\.ya?ml$/i.test(file.name)) {
+      const text = await file.text();
+      let target: FileName | null = tab === 'topology' ? null : tab;
+      if (!target) {
+        let kind: string | undefined;
+        try {
+          kind = (parse(text) as { kind?: string } | null)?.kind;
+        } catch {
+          kind = undefined;
+        }
+        target = kind === 'LynqHub' ? 'lynqhub.yaml' : kind === 'LynqForm' ? 'lynqform.yaml' : null;
+      }
+      if (!target) return push('err', fmt(w.dropUnknownKind, { file: file.name }));
+      openFile(target, text);
+      push('note', fmt(w.dropLoaded, { name: file.name, file: target }));
+      return;
+    }
+    if (tableTools && /\.(sql|txt|sqlite|sqlite3|db)$/i.test(file.name)) return openTableFile(file);
+    push('err', fmt(w.dropRejected, { file: file.name }));
+  }
+  const dropHandlers = {
+    onDragEnterCapture: (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepth.current += 1;
+      setDragging(true);
+    },
+    onDragOverCapture: (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = 'copy';
+    },
+    onDragLeaveCapture: (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (!dragDepth.current) setDragging(false);
+    },
+    onDropCapture: (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      dragDepth.current = 0;
+      setDragging(false);
+      const file = e.dataTransfer.files[0];
+      if (file) void dropFile(file);
+    },
+  };
+
   function download(name: string, text: string) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
@@ -198,15 +259,9 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
     });
   };
 
-  // The applied LynqForm's name and which preset it is, if any.
+  // The applied manifests' names, and which preset the LynqForm is, if any.
   const appliedForm = view.applied['lynqform.yaml'];
-  const formName = useMemo(() => {
-    try {
-      return (parse(appliedForm) as { metadata?: { name?: string } })?.metadata?.name ?? schema.formName;
-    } catch {
-      return schema.formName;
-    }
-  }, [appliedForm, schema.formName]);
+  const { hubName, formName, formHubId } = view.names;
   const activePreset = presets.find((p) => p.yaml === appliedForm)?.id;
   /**
    * Puts a preset in lynqform.yaml and applies it, visibly, through the terminal: typed out when the
@@ -265,7 +320,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
         </button>
         <h1 className="text-sm font-semibold">{title}</h1>
         <span className="font-mono text-[11px] text-lynq-muted">
-          {view.mapping.table} → LynqHub/{schema.hubName} → LynqForm/{formName}
+          {view.mapping.table} → LynqHub/{hubName} → LynqForm/{formName}
         </span>
         <span className="ml-auto flex items-center gap-2">
           <button
@@ -401,7 +456,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
                 </span>
               </div>
             )}
-            <div className="relative min-h-0 flex-1">
+            <div className="relative min-h-0 flex-1" {...dropHandlers}>
             {tab === 'topology' ? (
               <Topology
                 mapping={view.mapping}
@@ -410,8 +465,11 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
                 leaving={leavingNames}
                 fresh={fresh}
                 syncing={syncing !== 'idle'}
-                hubName={schema.hubName}
+                hubName={hubName}
                 formName={formName}
+                formHubId={formHubId}
+                tables={view.tables}
+                onSelectTable={(name) => void typeInto(`SELECT * FROM ${name};`)}
                 messages={messages.topology}
                 onToggleRow={(id, on) =>
                   void typeInto(`UPDATE ${view.mapping.table} SET ${view.mapping.activate} = ${on ? 'TRUE' : 'FALSE'} WHERE ${view.mapping.uid} = '${id}';`)
@@ -440,6 +498,26 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
                 </div>
                 <div className="min-h-0 flex-1 overflow-auto">
                   <YamlEditor label={tab} value={text(tab)} onChange={(v) => setBuffers((b) => ({ ...b, [tab]: v }))} />
+                </div>
+              </div>
+            )}
+            {dragging && (
+              <div
+                aria-live="polite"
+                className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-xl border-2 border-dashed border-lynq-primary bg-[color-mix(in_srgb,var(--lynq-primary)_10%,var(--lynq-surface))]/95 p-6"
+              >
+                <div className="max-w-md space-y-3 text-sm">
+                  <p className="text-center text-base font-semibold text-lynq-primary">⇣ {w.dropTitle}</p>
+                  <p className="flex gap-2">
+                    <span className="shrink-0 self-start rounded bg-kind-form/15 px-1.5 font-mono text-xs text-kind-form">.yaml</span>
+                    <span>{tab === 'topology' ? w.dropYamlAuto : fmt(w.dropYaml, { file: tab })}</span>
+                  </p>
+                  {tableTools && (
+                    <p className="flex gap-2">
+                      <span className="shrink-0 self-start rounded bg-kind-row/15 px-1.5 font-mono text-xs text-kind-row">.sql</span>
+                      <span>{w.dropTable}</span>
+                    </p>
+                  )}
                 </div>
               </div>
             )}

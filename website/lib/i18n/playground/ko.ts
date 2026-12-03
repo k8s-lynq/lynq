@@ -92,6 +92,13 @@ export const ko = {
     applyHint: '저장한 파일은 kubectl apply -f로 적용됩니다',
     hideGuide: '가이드 숨기기',
     showGuide: '가이드 보기',
+    dropTitle: "놓아서 불러오기",
+    dropYaml: "YAML → {file}에 저장 안 된 상태로 들어갑니다. 저장하고 kubectl apply를 실행하기 전에는 클러스터에 아무 변화가 없습니다.",
+    dropYamlAuto: "LynqHub·LynqForm YAML → 해당 파일 편집기에 저장 안 된 상태로 들어갑니다. 저장하고 kubectl apply를 실행하기 전에는 아무 변화가 없습니다.",
+    dropTable: ".sql·.sqlite → 이 탭의 SQLite 테이블로 불러옵니다. reset을 입력하면 예제로 돌아갑니다.",
+    dropRejected: "{file}: .yaml, .yml, .sql, .sqlite 파일을 놓으세요.",
+    dropUnknownKind: "{file}은(는) LynqHub도 LynqForm도 아닙니다. lynqform.yaml이나 lynqhub.yaml을 연 뒤 거기에 놓으세요.",
+    dropLoaded: "{name}을(를) {file}에 넣었습니다(저장 안 됨). 확인하고 저장한 뒤 kubectl apply -f {file}을 실행하세요.",
   },
   topology: {
     pending: '동기화 대기',
@@ -107,6 +114,9 @@ export const ko = {
     ready: 'Ready',
     degraded: 'Degraded',
     deleting: '삭제 중',
+    unread: "이 LynqHub가 읽지 않음 · 누르면 SELECT",
+    missing: "데이터베이스에 없음",
+    notLinked: "hubId: {hubId} — 연결 안 됨",
   },
   tour: {
     next: '다음',

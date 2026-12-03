@@ -92,6 +92,13 @@ export const pt = {
     applyHint: 'Arquivos salvos entram em vigor com kubectl apply -f',
     hideGuide: 'Ocultar guia',
     showGuide: 'Mostrar guia',
+    dropTitle: "Solte para carregar",
+    dropYaml: "YAML → {file}, sem salvar. Nada muda no cluster até você salvar e executar kubectl apply.",
+    dropYamlAuto: "YAML de LynqHub ou LynqForm → o arquivo dele no editor, sem salvar. Nada muda até você salvar e executar kubectl apply.",
+    dropTable: ".sql ou .sqlite → a tabela SQLite desta aba. Digite reset para voltar ao exemplo.",
+    dropRejected: "{file}: solte um arquivo .yaml, .yml, .sql ou .sqlite.",
+    dropUnknownKind: "{file} não é um LynqHub nem um LynqForm: abra lynqform.yaml ou lynqhub.yaml e solte ali.",
+    dropLoaded: "{name} está em {file}, sem salvar. Revise, salve e execute kubectl apply -f {file}.",
   },
   topology: {
     pending: 'aguardando sincronização',
@@ -107,6 +114,9 @@ export const pt = {
     ready: 'Ready',
     degraded: 'Degraded',
     deleting: 'Excluindo',
+    unread: "não lida por este LynqHub · clique para SELECT",
+    missing: "não está no banco de dados",
+    notLinked: "hubId: {hubId} — não vinculado",
   },
   tour: {
     next: 'Próximo',

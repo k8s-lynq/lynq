@@ -98,6 +98,13 @@ export const en = {
     applyHint: 'Saved files take effect with kubectl apply -f',
     hideGuide: 'Hide guide',
     showGuide: 'Show guide',
+    dropTitle: "Drop to load",
+    dropYaml: "YAML → {file}, unsaved. Nothing changes in the cluster until you save and run kubectl apply.",
+    dropYamlAuto: "LynqHub or LynqForm YAML → its file in the editor, unsaved. Nothing changes until you save and run kubectl apply.",
+    dropTable: ".sql or .sqlite → the SQLite table in this tab. Type reset to bring back the example.",
+    dropRejected: "{file}: drop a .yaml, .yml, .sql or .sqlite file.",
+    dropUnknownKind: "{file} is neither a LynqHub nor a LynqForm: open lynqform.yaml or lynqhub.yaml and drop it there.",
+    dropLoaded: "Put {name} in {file}, unsaved. Review it, save, then kubectl apply -f {file}.",
   },
   topology: {
     pending: 'waiting for sync',
@@ -113,6 +120,9 @@ export const en = {
     ready: 'Ready',
     degraded: 'Degraded',
     deleting: 'Deleting',
+    unread: "not read by this LynqHub · click to SELECT",
+    missing: "not in the database",
+    notLinked: "hubId: {hubId} — not linked",
   },
   tour: {
     next: 'Next',

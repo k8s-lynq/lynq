@@ -92,6 +92,13 @@ export const zh = {
     applyHint: '保存的文件需通过 kubectl apply -f 生效',
     hideGuide: '隐藏指南',
     showGuide: '显示指南',
+    dropTitle: "松开即可载入",
+    dropYaml: "YAML → 以未保存状态放入 {file}。保存并运行 kubectl apply 之前，集群不会有任何变化。",
+    dropYamlAuto: "LynqHub 或 LynqForm YAML → 以未保存状态放入对应文件的编辑器。保存并运行 kubectl apply 之前不会有任何变化。",
+    dropTable: ".sql 或 .sqlite → 载入此标签页的 SQLite 表。输入 reset 可恢复示例。",
+    dropRejected: "{file}：请拖入 .yaml、.yml、.sql 或 .sqlite 文件。",
+    dropUnknownKind: "{file} 既不是 LynqHub 也不是 LynqForm：请打开 lynqform.yaml 或 lynqhub.yaml 后拖到那里。",
+    dropLoaded: "已将 {name} 放入 {file}（未保存）。检查后保存，再运行 kubectl apply -f {file}。",
   },
   topology: {
     pending: '等待同步',
@@ -107,6 +114,9 @@ export const zh = {
     ready: 'Ready',
     degraded: 'Degraded',
     deleting: '删除中',
+    unread: "此 LynqHub 不读取 · 点击执行 SELECT",
+    missing: "数据库中不存在",
+    notLinked: "hubId: {hubId} — 未关联",
   },
   tour: {
     next: '下一步',
