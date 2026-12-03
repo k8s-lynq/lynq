@@ -586,11 +586,28 @@ func (r *LynqHubReconciler) shouldUpdateLynqNode(_ context.Context, _ *lynqv1.Ly
 		return true
 	}
 
+	// A LynqNode written before targetNamespace was rendered stores the template itself, and the
+	// LynqNode controller looks its objects up there. Rewrite it even though nothing else changed.
+	if hasUnrenderedTargetNamespace(&node.Spec) {
+		return true
+	}
+
 	// Compare template generation
 	storedTemplateGeneration := node.Annotations["lynq.sh/template-generation"]
 	currentTemplateGeneration := fmt.Sprintf("%d", tmpl.Generation)
 
 	return storedTemplateGeneration != currentTemplateGeneration
+}
+
+// hasUnrenderedTargetNamespace reports whether a resource of the spec still has a template as its
+// targetNamespace. A rendered namespace never contains "{{": braces are not valid in its name.
+func hasUnrenderedTargetNamespace(spec *lynqv1.LynqNodeSpec) bool {
+	for _, res := range render.Resources(spec) {
+		if strings.Contains(res.TargetNamespace, "{{") {
+			return true
+		}
+	}
+	return false
 }
 
 // updateLynqNode updates an existing LynqNode CR with new data from database

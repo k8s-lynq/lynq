@@ -87,8 +87,8 @@ func NodeVariables(uid, hostOrURL, activate string, extra map[string]string, hub
 	return vars
 }
 
-// ResolveForm renders the metadata templates (name, labels, annotations) of every resource in a
-// LynqForm. Specs are left as templates: Object renders them at apply time.
+// ResolveForm renders the metadata templates (name, target namespace, labels, annotations) of
+// every resource in a LynqForm. Specs are left as templates: Object renders them at apply time.
 func ResolveForm(engine *template.Engine, form *lynqv1.LynqForm, vars template.Variables) (*lynqv1.LynqNodeSpec, error) {
 	spec := &lynqv1.LynqNodeSpec{}
 	type list struct {
@@ -142,7 +142,9 @@ func resolveList(engine *template.Engine, resources []lynqv1.TResource, vars tem
 	return rendered, nil
 }
 
-// ResolveResource renders one resource's name, labels and annotations templates.
+// ResolveResource renders one resource's name, target namespace, labels and annotations templates.
+// The LynqNode spec stores the result, and the LynqNode controller reads NameTemplate and
+// TargetNamespace from it to find the object it applied, so both must be resolved here.
 func ResolveResource(engine *template.Engine, resource lynqv1.TResource, vars template.Variables) (lynqv1.TResource, error) {
 	rendered := resource
 
@@ -152,6 +154,14 @@ func ResolveResource(engine *template.Engine, resource lynqv1.TResource, vars te
 			return resource, fmt.Errorf("failed to render name template: %w", err)
 		}
 		rendered.NameTemplate = name
+	}
+
+	if resource.TargetNamespace != "" {
+		namespace, err := engine.Render(resource.TargetNamespace, vars)
+		if err != nil {
+			return resource, fmt.Errorf("failed to render targetNamespace: %w", err)
+		}
+		rendered.TargetNamespace = namespace
 	}
 
 	if len(resource.LabelsTemplate) > 0 {

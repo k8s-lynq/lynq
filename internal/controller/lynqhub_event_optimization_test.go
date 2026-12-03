@@ -529,3 +529,44 @@ func TestUpdateLynqNode_EventSelection(t *testing.T) {
 		})
 	}
 }
+
+// A LynqNode written before targetNamespace was rendered stores the template. It must be rewritten
+// on the next sync even though its row and template generation did not change, or the LynqNode
+// controller keeps looking its objects up in a namespace that does not exist.
+func TestShouldUpdateLynqNode_UnrenderedTargetNamespace(t *testing.T) {
+	form := &lynqv1.LynqForm{
+		ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: "default", Generation: 2},
+		Spec:       lynqv1.LynqFormSpec{HubID: "hub"},
+	}
+	hub := &lynqv1.LynqHub{ObjectMeta: metav1.ObjectMeta{Name: "hub", Namespace: "default"}}
+	extraJSON, _ := json.Marshal(map[string]string{})
+	node := func(targetNamespace string) *lynqv1.LynqNode {
+		return &lynqv1.LynqNode{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "acme-web",
+				Namespace: "default",
+				Annotations: map[string]string{
+					"lynq.sh/hostOrUrl":           "",
+					"lynq.sh/activate":            "1",
+					"lynq.sh/extra":               string(extraJSON),
+					"lynq.sh/template-generation": "2",
+				},
+			},
+			Spec: lynqv1.LynqNodeSpec{
+				TemplateRef: "web",
+				UID:         "acme",
+				ConfigMaps:  []lynqv1.TResource{{ID: "cm", NameTemplate: "acme-cm", TargetNamespace: targetNamespace}},
+			},
+		}
+	}
+	row := datasource.NodeRow{UID: "acme", Activate: "1", Extra: map[string]string{}}
+	templateMap := map[string]*lynqv1.LynqForm{form.Name: form}
+	r := &LynqHubReconciler{}
+
+	assert.True(t, r.shouldUpdateLynqNode(context.Background(), hub, node("{{ .uid }}-ns"), row, templateMap),
+		"a stored targetNamespace template must be rewritten")
+	assert.False(t, r.shouldUpdateLynqNode(context.Background(), hub, node("acme-ns"), row, templateMap),
+		"a rendered targetNamespace with nothing else changed needs no update")
+	assert.False(t, r.shouldUpdateLynqNode(context.Background(), hub, node(""), row, templateMap),
+		"no targetNamespace needs no update")
+}

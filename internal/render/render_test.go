@@ -270,3 +270,60 @@ func TestCustomerWebFormsRender(t *testing.T) {
 		})
 	}
 }
+
+// A templated targetNamespace is resolved with the other metadata templates. The LynqNode spec
+// stores ResolveResource's output, and the LynqNode controller reads TargetNamespace from it to find
+// the object (readiness, applied-resource keys, cleanup), so an unrendered value pointed it at a
+// namespace that does not exist while the object itself was applied to the rendered one.
+func TestResolveResourceRendersTargetNamespace(t *testing.T) {
+	resource := lynqv1.TResource{
+		ID:              "cm",
+		NameTemplate:    "{{ .uid }}-cm",
+		TargetNamespace: "{{ .uid }}-ns",
+	}
+	vars := NodeVariables("acme", "", "1", nil, "h", "web")
+
+	got, err := ResolveResource(template.NewEngine(), resource, vars)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.TargetNamespace != "acme-ns" {
+		t.Fatalf("TargetNamespace = %q, want acme-ns", got.TargetNamespace)
+	}
+
+	resource.TargetNamespace = "{{ .missing }}"
+	if _, err := ResolveResource(template.NewEngine(), resource, vars); err == nil {
+		t.Fatal("want an error for a targetNamespace template with a missing variable")
+	}
+}
+
+func TestNodeAppliesATemplatedTargetNamespace(t *testing.T) {
+	var form lynqv1.LynqForm
+	if err := yaml.Unmarshal([]byte(`
+metadata: { name: web }
+spec:
+  hubId: h
+  configMaps:
+    - id: cm
+      nameTemplate: "{{ .uid }}-cm"
+      targetNamespace: "{{ .uid }}-ns"
+      spec: { apiVersion: v1, kind: ConfigMap }
+`), &form); err != nil {
+		t.Fatal(err)
+	}
+	hub := lynqv1.LynqHub{}
+	hub.Name = "h"
+	hub.Namespace = "default"
+	n := Node(template.NewEngine(), &hub, &form, Row{UID: "acme", Activate: "1"})
+	if n.Error != "" || len(n.Objects) != 1 || n.Objects[0].Error != "" {
+		t.Fatalf("want one rendered object, got %+v", n)
+	}
+	o := n.Objects[0]
+	if o.Namespace != "acme-ns" {
+		t.Fatalf("object namespace = %q, want acme-ns", o.Namespace)
+	}
+	labels, _ := o.Manifest["metadata"].(map[string]interface{})["labels"].(map[string]interface{})
+	if labels["lynq.sh/node"] != "acme-web" || labels["lynq.sh/node-namespace"] != "default" {
+		t.Fatalf("a cross-namespace object is tracked by label, got labels %v", labels)
+	}
+}

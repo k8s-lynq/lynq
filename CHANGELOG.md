@@ -6,6 +6,7 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ### Fixed
 - A Deployment whose RollingUpdate cannot finish (new pods crash while the old ones keep serving) is no longer Ready: a Deployment is Ready only once no pod of an older ReplicaSet is left, as `kubectl rollout status` waits for. Before, the LynqNode turned Ready on the old pods while the LynqHub kept its `maxSkew` slot, so a broken LynqForm change left the rollout `InProgress` forever instead of failing the node after `timeoutSeconds` and the rollout after `progressDeadlineSeconds`. The LynqHub and LynqNode controllers now share one Deployment readiness rule.
+- A templated `targetNamespace` (e.g. `"{{ .uid }}-ns"`) is now rendered into the LynqNode spec. The object was already applied to the rendered namespace, but the LynqNode spec kept the template, so the LynqNode controller looked the object up in a namespace that does not exist: the resource counted as failed and its applied-resource key named the wrong namespace. The LynqHub rewrites an existing LynqNode that still stores the template on its next sync, even when its row and LynqForm are unchanged.
 
 ## [1.1.23] - 2026-10-26
 
