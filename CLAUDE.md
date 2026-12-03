@@ -1026,13 +1026,18 @@ Deadline` because each scenario waits out a 60s `progressDeadlineSeconds` plus a
     (`kubectl-patch Update`), so the re-apply returns a conflict, emits `ResourceConflict`,
     and the edit stays. Only `conflictPolicy: Force` takes such a field back. Observed on
     kind with v1.1.23.
-  - **A failure seen by an apply that reached the API server outlives the skipped applies
-    after it.** Most reconciles skip the apply (`ApplyResult.Skipped`) and learn nothing, so
-    the force-reapply's conflict used to be overwritten as healthy within 30s. The
-    `readinessTracker` keeps the last real apply's failure (`recordApply`,
-    `lastApplyFailure`) and both the apply path and the status path report it (conflicted
-    and failed) until an apply succeeds. In memory like the rest of the tracker: a restart
-    forgets it until the next real apply, at worst the next force-reapply.
+  - **A resource whose last apply failed is applied again, not skipped.** Most reconciles skip
+    the apply (`ApplyResult.Skipped`) and learn nothing, so the force-reapply's conflict used to
+    be overwritten as healthy within 30s. The `readinessTracker` keeps the last attempted
+    apply's failure (`recordApply`, `lastApplyFailure`); while it is set, `applyResources`
+    bypasses `shouldSkipApply` for that resource, and the status-only path reports it
+    (conflicted and failed) between applies. A standing drift conflict therefore behaves like
+    any standing conflict (re-tried, event and `lynqnode_conflicts_total` per attempt,
+    dependents skipped), a transient error clears on the next reconcile, and a fix
+    (`conflictPolicy: Force`, the field given back) takes effect within one reconcile. Do not
+    replay the recorded verdict on a skipped apply instead: that holds a transient error, or a
+    resolved conflict, until the next force-reapply. In memory like the rest of the tracker: a
+    restart forgets it until the next attempt, at worst the next force-reapply.
   - **Nil-handling on `LastFullReconcileAt`**: the controller treats `nil` as "stamp-now,
     defer first force by one full interval". Eagerly forcing on nil would cause a re-apply
     storm on every controller restart and could regress the BUG 2 restart canary.

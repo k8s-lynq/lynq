@@ -68,10 +68,11 @@ type resourceReadiness struct {
 	// the resource at. A Ready observation of an older generation is a stale read from before
 	// that write and does not count.
 	rolloutGeneration int64
-	// applyFailure is how the last apply that reached the API server failed, until one succeeds.
-	// Most reconciles skip the apply (the applied-hash matches) and learn nothing, so without it
-	// a failure seen by the periodic force-reapply — a conflict with a `kubectl patch`, a
-	// webhook rejection — was reported once and then overwritten as healthy.
+	// applyFailure is how the last apply of the resource failed, until one succeeds. While set,
+	// applyResources applies the resource instead of skipping it on a matching applied-hash, and
+	// the status-only path reports it as failed. Without it a failure seen by the periodic
+	// force-reapply — a conflict with a `kubectl patch`, a webhook rejection — was reported once
+	// and then overwritten as healthy by the next, skipped, apply.
 	applyFailure applyFailure
 }
 
@@ -107,7 +108,12 @@ func (t *readinessTracker) startRollout(uid types.UID, key types.NamespacedName,
 	n := t.node(uid, key)
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	prev := n.resources[resourceID]
 	n.resources[resourceID] = &resourceReadiness{notReadySince: at, rolloutGeneration: generation}
+	if prev != nil {
+		// Apply outcomes are not readiness history: a rollout does not reset them.
+		n.resources[resourceID].applyFailure = prev.applyFailure
+	}
 }
 
 // observeReady records that the resource is Ready under the given apply stamp and ends any
@@ -118,13 +124,15 @@ func (t *readinessTracker) observeReady(uid types.UID, key types.NamespacedName,
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	var rolloutGeneration int64
+	var failure applyFailure
 	if st, ok := n.resources[resourceID]; ok {
 		rolloutGeneration = st.rolloutGeneration
+		failure = st.applyFailure
 	}
 	if generation < rolloutGeneration {
 		return false
 	}
-	n.resources[resourceID] = &resourceReadiness{readyApplyStamp: applyStamp, observedReady: true, rolloutGeneration: rolloutGeneration}
+	n.resources[resourceID] = &resourceReadiness{readyApplyStamp: applyStamp, observedReady: true, rolloutGeneration: rolloutGeneration, applyFailure: failure}
 	return true
 }
 
@@ -161,8 +169,8 @@ func (t *readinessTracker) observeNotReady(uid types.UID, key types.NamespacedNa
 	return st.observedReady && st.readyApplyStamp == applyStamp, st.notReadySince
 }
 
-// recordApply records the outcome of an apply that reached the API server. A success clears a
-// failure recorded earlier.
+// recordApply records the outcome of an apply that was attempted (not skipped). A success clears
+// a failure recorded earlier.
 func (t *readinessTracker) recordApply(uid types.UID, key types.NamespacedName, resourceID string, outcome applyFailure) {
 	n := t.node(uid, key)
 	n.mu.Lock()
@@ -178,9 +186,9 @@ func (t *readinessTracker) recordApply(uid types.UID, key types.NamespacedName, 
 	st.applyFailure = outcome
 }
 
-// lastApplyFailure returns how the last apply of the resource that reached the API server
-// failed, or applyOK when it succeeded or none is recorded (a restart forgets it until the next
-// write, at worst the next force-reapply).
+// lastApplyFailure returns how the last attempted apply of the resource failed, or applyOK when it
+// succeeded or none is recorded (a restart forgets it until the next attempt, at worst the next
+// force-reapply).
 func (t *readinessTracker) lastApplyFailure(uid types.UID, resourceID string) applyFailure {
 	v, ok := t.nodes.Load(uid)
 	if !ok {

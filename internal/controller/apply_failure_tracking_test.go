@@ -37,8 +37,8 @@ import (
 // after a `kubectl patch` took over a field, the periodic force-reapply conflicted and emitted
 // ResourceConflict, but the next reconcile skipped the apply (the applied-hash still matched) and
 // published the node as Conflicted=False, Degraded=False. The drift then stayed with no condition,
-// metric or alert. A failure seen by an apply that reached the API server must be reported until an
-// apply succeeds.
+// metric or alert. A resource whose last apply failed must be applied again on the next reconcile
+// (not skipped), so the failure stays visible while it lasts and clears as soon as it is resolved.
 func TestRegression_ReapplyFailureOutlivesSkippedApplies(t *testing.T) {
 	scheme := makeBottleneckScheme(t)
 	node := makeTestNode("test-node", "default")
@@ -60,6 +60,7 @@ func TestRegression_ReapplyFailureOutlivesSkippedApplies(t *testing.T) {
 	// While set, the API server answers an apply of the ConfigMap with a field-manager conflict,
 	// as it does once `kubectl patch` owns a field Lynq applies.
 	conflicting := false
+	applies := 0 // apply patches attempted
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
 		WithObjects(node).
@@ -68,6 +69,7 @@ func TestRegression_ReapplyFailureOutlivesSkippedApplies(t *testing.T) {
 				if patch.Type() != types.ApplyPatchType {
 					return c.Patch(ctx, obj, patch, opts...)
 				}
+				applies++
 				if conflicting {
 					return apierrors.NewConflict(schema.GroupResource{Resource: "configmaps"}, obj.GetName(),
 						assert.AnError)
@@ -102,20 +104,26 @@ func TestRegression_ReapplyFailureOutlivesSkippedApplies(t *testing.T) {
 	require.Equal(t, int32(1), conflicted, "the force-reapply conflicts")
 	require.Equal(t, int32(1), failed)
 
+	applies = 0
 	failed, conflicted = counts(false)
-	assert.Equal(t, int32(1), conflicted, "a skipped apply learned nothing: the conflict still stands")
+	assert.Equal(t, 1, applies, "the next reconcile applies again instead of skipping on the matching hash")
+	assert.Equal(t, int32(1), conflicted, "the conflict still stands")
 	assert.Equal(t, int32(1), failed)
 
 	_, statusFailed, statusConflicted := r.checkResourcesReadiness(ctx, node, []lynqv1.TResource{resource}, defaultVars())
-	assert.Equal(t, int32(1), statusConflicted, "the status-only path reports it too")
+	assert.Equal(t, int32(1), statusConflicted, "the status-only path reports it between applies")
 	assert.Equal(t, int32(1), statusFailed)
 
+	// Resolved (the field given back, or conflictPolicy: Force): the next reconcile's retry
+	// clears it, with no wait for the next force-reapply.
 	conflicting = false
-	failed, conflicted = counts(true)
+	failed, conflicted = counts(false)
 	assert.Equal(t, int32(0), conflicted, "an apply that succeeds clears it")
 	assert.Equal(t, int32(0), failed)
 
+	applies = 0
 	failed, conflicted = counts(false)
+	assert.Equal(t, 0, applies, "healthy again: the apply is skipped as before")
 	assert.Equal(t, int32(0), conflicted)
 	assert.Equal(t, int32(0), failed)
 }

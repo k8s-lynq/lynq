@@ -413,7 +413,13 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 			ignoreFields = nil
 		}
 
-		applied, applyErr := applier.ApplyResource(ctx, obj, node, resource.ConflictPolicy, resource.PatchStrategy, deletionPolicy, ignoreFields, forceReapply)
+		// A resource whose last apply failed is applied again, not skipped on a matching
+		// applied-hash: a skip learns nothing, so a conflict or error seen by the periodic
+		// force-reapply would otherwise be reported once and then overwritten as healthy. Retrying
+		// clears a transient error on the next reconcile and keeps a standing conflict visible, as a
+		// conflict on a changed spec always was.
+		retryFailed := r.readyTracker.lastApplyFailure(node.UID, resource.ID) != applyOK
+		applied, applyErr := applier.ApplyResource(ctx, obj, node, resource.ConflictPolicy, resource.PatchStrategy, deletionPolicy, ignoreFields, forceReapply || retryFailed)
 
 		// Track changes and emit events on first change
 		if applied.Changed {
@@ -473,16 +479,6 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 
 		if !applied.Skipped {
 			r.readyTracker.recordApply(node.UID, nodeKey, resource.ID, applyOK)
-		} else if failure := r.readyTracker.lastApplyFailure(node.UID, resource.ID); failure != applyOK {
-			// The apply was skipped, so nothing new was learned: the last real apply failed, and
-			// the object is not what the LynqForm says until one succeeds. Report it as that
-			// apply did (its event was emitted then), not as healthy.
-			if failure == applyConflicted {
-				conflictedCount++
-			}
-			failedResourceIds[resource.ID] = true
-			failedCount++
-			continue
 		}
 
 		// Check readiness immediately after apply (non-blocking)
@@ -2133,8 +2129,9 @@ func (r *LynqNodeReconciler) checkResourcesReadiness(
 			continue
 		}
 
-		// The last apply that reached the API server failed (see applyResources): the object is
-		// not what the LynqForm says, whatever its readiness.
+		// The last apply failed (see applyResources, which retries it on its next pass): the object
+		// is not what the LynqForm says, whatever its readiness. Without this a child status event
+		// between two applies would report the resource healthy and flip the conditions back.
 		if failure := r.readyTracker.lastApplyFailure(node.UID, resource.ID); failure != applyOK {
 			if failure == applyConflicted {
 				conflictedCount++
