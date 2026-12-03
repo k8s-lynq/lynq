@@ -1542,10 +1542,9 @@ func (r *LynqNodeReconciler) findOrphanedResources(previousKeys []string, curren
 	var orphans []string
 
 	for _, prevKey := range previousKeys {
-		// A key whose namespace is still a template was recorded before targetNamespace was
-		// resolved into the spec. No object lives in such a namespace; the object it stood for is
-		// tracked under the rendered key now.
-		if _, namespace, _, _, err := parseResourceKey(prevKey); err == nil && strings.Contains(namespace, "{{") {
+		// renderTemplateKeys has already rewritten the keys it could; one still holding a template
+		// names no real object, so no API call is made for it.
+		if strings.Contains(prevKey, "{{") {
 			continue
 		}
 		if !currentKeys[prevKey] {
@@ -1554,6 +1553,35 @@ func (r *LynqNodeReconciler) findOrphanedResources(previousKeys []string, curren
 	}
 
 	return orphans
+}
+
+// renderTemplateKeys rewrites applied-resource keys recorded before targetNamespace was resolved
+// into the spec, whose namespace is still a template, to the namespace the object was applied to:
+// the template rendered with the node's variables, as Object rendered it. A resource removed from
+// the LynqForm in the same update is then cleaned up in its real namespace. A key that cannot be
+// parsed or rendered is left as it is (findOrphanedResources skips it).
+func renderTemplateKeys(node *lynqv1.LynqNode, keys []string) []string {
+	var vars template.Variables
+	out := make([]string, len(keys))
+	for i, key := range keys {
+		out[i] = key
+		if !strings.Contains(key, "{{") {
+			continue
+		}
+		kind, namespace, name, id, err := parseResourceKey(key)
+		if err != nil {
+			continue
+		}
+		if vars == nil {
+			if vars, err = nodeTemplateVariables(node); err != nil {
+				return out
+			}
+		}
+		if ns, ok := render.TargetNamespace(template.SharedEngine(), namespace, vars); ok && !strings.Contains(ns, "{{") {
+			out[i] = fmt.Sprintf("%s/%s/%s@%s", kind, ns, name, id)
+		}
+	}
+	return out
 }
 
 // deleteOrphanedResource deletes a resource identified by its key
@@ -1827,7 +1855,7 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 	// Detect and cleanup orphaned resources
 	currentKeys := r.buildAppliedResourceKeys(node)
 
-	previousKeys := node.Status.AppliedResources
+	previousKeys := renderTemplateKeys(node, node.Status.AppliedResources)
 	orphanedKeys := r.findOrphanedResources(previousKeys, currentKeys)
 
 	if len(orphanedKeys) > 0 {

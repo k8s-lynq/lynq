@@ -28,6 +28,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -696,4 +697,70 @@ func TestFindOrphanedResourcesSkipsTemplateNamespaceKeys(t *testing.T) {
 	}
 	current := map[string]bool{"ConfigMap/acme-ns/acme-cm@cm": true}
 	assert.Equal(t, []string{"ConfigMap/default/old-cm@old"}, r.findOrphanedResources(previous, current))
+}
+
+// An admitted update that fails must not skip the repair: a node whose update keeps failing would
+// otherwise keep its stale namespace and its maxSkew slot.
+func TestSyncExistingNode_RepairsWhenTheAdmittedUpdateFails(t *testing.T) {
+	scheme := runtime.NewScheme()
+	require.NoError(t, lynqv1.AddToScheme(scheme))
+
+	form := &lynqv1.LynqForm{
+		ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: "default", Generation: 3},
+		Spec: lynqv1.LynqFormSpec{
+			HubID: "hub",
+			ConfigMaps: []lynqv1.TResource{{
+				// The new generation does not render: updateLynqNode fails.
+				ID: "cm", NameTemplate: "{{ .missing }}-cm", TargetNamespace: "{{ .uid }}-ns", Spec: configMapSpec,
+			}},
+		},
+	}
+	hub := &lynqv1.LynqHub{ObjectMeta: metav1.ObjectMeta{Name: "hub", Namespace: "default"}}
+	extraJSON, _ := json.Marshal(map[string]string{})
+	node := &lynqv1.LynqNode{
+		ObjectMeta: metav1.ObjectMeta{Name: "acme-web", Namespace: "default", Annotations: map[string]string{
+			"lynq.sh/hostOrUrl":           "",
+			"lynq.sh/activate":            "1",
+			"lynq.sh/extra":               string(extraJSON),
+			"lynq.sh/template-generation": "2",
+		}},
+		Spec: lynqv1.LynqNodeSpec{
+			TemplateRef: "web",
+			UID:         "acme",
+			ConfigMaps: []lynqv1.TResource{{
+				ID: "cm", NameTemplate: "acme-cm", TargetNamespace: "{{ .uid }}-ns", Spec: configMapSpec,
+			}},
+		},
+	}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(hub, form, node).Build()
+	r := &LynqHubReconciler{Client: c, Scheme: scheme, Recorder: record.NewFakeRecorder(10)}
+	row := datasource.NodeRow{UID: "acme", Activate: "1", Extra: map[string]string{}}
+
+	outcome := r.syncExistingNode(context.Background(), hub, form, node, row,
+		map[string]*lynqv1.LynqForm{"web": form}, func() bool { return true })
+
+	assert.Equal(t, existingNodeUnchanged, outcome)
+	got := &lynqv1.LynqNode{}
+	require.NoError(t, c.Get(context.Background(), client.ObjectKeyFromObject(node), got))
+	assert.Equal(t, "acme-ns", got.Spec.ConfigMaps[0].TargetNamespace)
+	assert.Equal(t, "2", got.Annotations["lynq.sh/template-generation"], "the failed update changed nothing else")
+}
+
+// Old applied-resource keys with a template namespace are rewritten to where the object was
+// applied, so a resource removed in the same update is cleaned up in its real namespace.
+func TestRenderTemplateKeys(t *testing.T) {
+	node := &lynqv1.LynqNode{
+		ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{"lynq.sh/activate": "1"}},
+		Spec:       lynqv1.LynqNodeSpec{UID: "acme", TemplateRef: "web"},
+	}
+	got := renderTemplateKeys(node, []string{
+		"ConfigMap/{{ .uid }}-ns/acme-cm@cm",
+		"ConfigMap/default/plain@p",
+		"ConfigMap/{{ .missing }}/x@x",
+	})
+	assert.Equal(t, []string{
+		"ConfigMap/acme-ns/acme-cm@cm",
+		"ConfigMap/default/plain@p",
+		"ConfigMap/{{ .missing }}/x@x",
+	}, got)
 }

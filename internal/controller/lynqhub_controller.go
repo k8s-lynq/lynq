@@ -641,6 +641,10 @@ func (r *LynqHubReconciler) repairTargetNamespaces(ctx context.Context, node *ly
 		if err := r.uncachedReader().Get(ctx, client.ObjectKeyFromObject(node), latest); err != nil {
 			return err
 		}
+		if !latest.DeletionTimestamp.IsZero() {
+			// Being deleted: its finalizer cleanup reads this spec, and the write would be wasted.
+			return nil
+		}
 		// Computed from the node as read now: its stored values may have moved since this pass's copy.
 		stale := staleTargetNamespaces(latest)
 		changed := false
@@ -813,17 +817,19 @@ func (r *LynqHubReconciler) syncExistingNode(
 	logger := log.FromContext(ctx)
 
 	needsUpdate := r.shouldUpdateLynqNode(ctx, registry, node, row, templateMap)
+	updateFailed := false
 	if needsUpdate && admit() {
 		// The update rewrites the whole spec, a stale targetNamespace included.
-		if err := r.updateLynqNode(ctx, registry, tmpl, node, row); err != nil {
-			logger.Error(err, "Failed to update LynqNode", "template", tmpl.Name, "uid", row.UID)
-			return existingNodeUnchanged
+		err := r.updateLynqNode(ctx, registry, tmpl, node, row)
+		if err == nil {
+			return existingNodeUpdated
 		}
-		return existingNodeUpdated
+		logger.Error(err, "Failed to update LynqNode", "template", tmpl.Name, "uid", row.UID)
+		updateFailed = true
 	}
 
-	// No update this pass, needed or throttled. A stale targetNamespace is repaired regardless:
-	// stale nodes hold the maxSkew slots their own updates would wait for.
+	// No update this pass: not needed, throttled, or failed. A stale targetNamespace is repaired
+	// regardless: stale nodes hold the maxSkew slots their own updates would wait for.
 	repaired := false
 	if len(staleTargetNamespaces(node)) > 0 {
 		wrote, err := r.repairTargetNamespaces(ctx, node)
@@ -831,6 +837,9 @@ func (r *LynqHubReconciler) syncExistingNode(
 			logger.Error(err, "Failed to repair targetNamespace", "node", node.Name)
 		}
 		repaired = wrote
+	}
+	if updateFailed {
+		return existingNodeUnchanged
 	}
 	if needsUpdate {
 		return existingNodeThrottled
