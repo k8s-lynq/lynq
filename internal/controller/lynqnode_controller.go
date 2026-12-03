@@ -1542,6 +1542,12 @@ func (r *LynqNodeReconciler) findOrphanedResources(previousKeys []string, curren
 	var orphans []string
 
 	for _, prevKey := range previousKeys {
+		// A key whose namespace is still a template was recorded before targetNamespace was
+		// resolved into the spec. No object lives in such a namespace; the object it stood for is
+		// tracked under the rendered key now.
+		if _, namespace, _, _, err := parseResourceKey(prevKey); err == nil && strings.Contains(namespace, "{{") {
+			continue
+		}
 		if !currentKeys[prevKey] {
 			orphans = append(orphans, prevKey)
 		}

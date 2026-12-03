@@ -665,6 +665,7 @@ func TestStaleTargetNamespaces(t *testing.T) {
 		"the stored row values, not the current row: a row change is an update and waits for maxSkew")
 	assert.Empty(t, staleTargetNamespaces(node("acme-ns", nil)), "already rendered")
 	assert.Empty(t, staleTargetNamespaces(node("{{ .missing }}", nil)), "render fails")
+	assert.Empty(t, staleTargetNamespaces(node("{{ .ns }}", map[string]string{"ns": ""})), "renders empty")
 	assert.Empty(t, staleTargetNamespaces(node("{{ .ns }}", map[string]string{"ns": "{{a}}"})), "the rendered value has braces")
 }
 
@@ -682,4 +683,17 @@ func TestResourceListsCoverEveryResourceKind(t *testing.T) {
 			assert.Equal(t, 1, v.Field(i).Len(), "spec.%s", v.Type().Field(i).Name)
 		}
 	}
+}
+
+// Keys recorded before targetNamespace was resolved name a template as their namespace. No object
+// lives there, so orphan cleanup must not send API calls for them.
+func TestFindOrphanedResourcesSkipsTemplateNamespaceKeys(t *testing.T) {
+	r := &LynqNodeReconciler{}
+	previous := []string{
+		"ConfigMap/{{ .uid }}-ns/acme-cm@cm",
+		"ConfigMap/default/old-cm@old",
+		"ConfigMap/acme-ns/acme-cm@cm",
+	}
+	current := map[string]bool{"ConfigMap/acme-ns/acme-cm@cm": true}
+	assert.Equal(t, []string{"ConfigMap/default/old-cm@old"}, r.findOrphanedResources(previous, current))
 }

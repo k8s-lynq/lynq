@@ -294,9 +294,32 @@ func TestResolveResourceRendersTargetNamespace(t *testing.T) {
 		t.Fatalf("TargetNamespace = %q, want acme-ns", got.TargetNamespace)
 	}
 
-	resource.TargetNamespace = "{{ .missing }}"
-	if _, err := ResolveResource(template.NewEngine(), resource, vars); err == nil {
-		t.Fatal("want an error for a targetNamespace template with a missing variable")
+	// One that does not render, or renders empty, is kept as written: Object fails that resource at
+	// apply time, as before, instead of the whole LynqNode failing here.
+	for _, tmpl := range []string{"{{ .missing }}", "{{ .empty }}"} {
+		resource.TargetNamespace = tmpl
+		got, err := ResolveResource(template.NewEngine(), resource, NodeVariables("acme", "", "1", map[string]string{"empty": ""}, "h", "web"))
+		if err != nil {
+			t.Fatalf("%s: %v", tmpl, err)
+		}
+		if got.TargetNamespace != tmpl {
+			t.Fatalf("TargetNamespace = %q, want the template %q kept", got.TargetNamespace, tmpl)
+		}
+	}
+}
+
+// An extra value named host wins over the uid fallback, as in NodeVariables, so the namespace is
+// the one the object was applied to.
+func TestTargetNamespaceKeepsAnExtraHost(t *testing.T) {
+	vars := HubVariables("acme", "", "1", map[string]string{"host": "eu"}, "h", "web")
+	got, ok := TargetNamespace(template.NewEngine(), "{{ .host }}-ns", vars)
+	if !ok || got != "eu-ns" {
+		t.Fatalf("TargetNamespace = %q, %v; want eu-ns", got, ok)
+	}
+	node := NodeVariables("acme", "", "1", map[string]string{"host": "eu"}, "h", "web")
+	want, err := template.NewEngine().Render("{{ .host }}-ns", node)
+	if err != nil || want != got {
+		t.Fatalf("NodeVariables render %q (%v), hub render %q: they must agree", want, err, got)
 	}
 }
 

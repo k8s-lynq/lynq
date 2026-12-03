@@ -617,11 +617,10 @@ func staleTargetNamespaces(node *lynqv1.LynqNode) map[string]string {
 	if err != nil {
 		return nil
 	}
-	engine := template.SharedEngine()
 	stale := make(map[string]string)
 	for _, res := range candidates {
-		ns, err := engine.Render(res.TargetNamespace, vars)
-		if err != nil || ns == res.TargetNamespace || strings.Contains(ns, "{{") {
+		ns, ok := render.TargetNamespace(template.SharedEngine(), res.TargetNamespace, vars)
+		if !ok || ns == res.TargetNamespace || strings.Contains(ns, "{{") {
 			continue
 		}
 		stale[res.ID] = ns
@@ -633,7 +632,7 @@ func staleTargetNamespaces(node *lynqv1.LynqNode) map[string]string {
 // else. It is not an update of the node (same row, same template generation), so it takes no
 // maxSkew slot and leaves the rollout annotations alone. The nodes it repairs are not Ready
 // because of the stale namespace, and they would hold every slot a repair needed.
-func (r *LynqHubReconciler) repairTargetNamespaces(ctx context.Context, node *lynqv1.LynqNode, stale map[string]string) (bool, error) {
+func (r *LynqHubReconciler) repairTargetNamespaces(ctx context.Context, node *lynqv1.LynqNode) (bool, error) {
 	wrote := false
 	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		// Uncached, like the hub's other node writes: a retry after a conflict must see the new
@@ -642,11 +641,13 @@ func (r *LynqHubReconciler) repairTargetNamespaces(ctx context.Context, node *ly
 		if err := r.uncachedReader().Get(ctx, client.ObjectKeyFromObject(node), latest); err != nil {
 			return err
 		}
+		// Computed from the node as read now: its stored values may have moved since this pass's copy.
+		stale := staleTargetNamespaces(latest)
 		changed := false
 		for _, list := range resourceLists(&latest.Spec) {
 			for i := range *list {
 				res := &(*list)[i]
-				if ns, ok := stale[res.ID]; ok && strings.Contains(res.TargetNamespace, "{{") {
+				if ns, ok := stale[res.ID]; ok {
 					res.TargetNamespace = ns
 					changed = true
 				}
@@ -811,37 +812,36 @@ func (r *LynqHubReconciler) syncExistingNode(
 ) existingNodeOutcome {
 	logger := log.FromContext(ctx)
 
-	// Before the maxSkew gate: a stale node also needing an update would otherwise wait for a slot
-	// that stale nodes themselves hold.
+	needsUpdate := r.shouldUpdateLynqNode(ctx, registry, node, row, templateMap)
+	if needsUpdate && admit() {
+		// The update rewrites the whole spec, a stale targetNamespace included.
+		if err := r.updateLynqNode(ctx, registry, tmpl, node, row); err != nil {
+			logger.Error(err, "Failed to update LynqNode", "template", tmpl.Name, "uid", row.UID)
+			return existingNodeUnchanged
+		}
+		return existingNodeUpdated
+	}
+
+	// No update this pass, needed or throttled. A stale targetNamespace is repaired regardless:
+	// stale nodes hold the maxSkew slots their own updates would wait for.
 	repaired := false
-	if stale := staleTargetNamespaces(node); len(stale) > 0 {
-		wrote, err := r.repairTargetNamespaces(ctx, node, stale)
+	if len(staleTargetNamespaces(node)) > 0 {
+		wrote, err := r.repairTargetNamespaces(ctx, node)
 		if err != nil {
 			logger.Error(err, "Failed to repair targetNamespace", "node", node.Name)
 		}
 		repaired = wrote
 	}
-
-	if !r.shouldUpdateLynqNode(ctx, registry, node, row, templateMap) {
-		if repaired {
-			// The completion mark reads the node; this pass's copy predates the repair.
-			return existingNodeUnchanged
-		}
-		if needsRolloutCompletionMark(node, tmpl) {
-			if err := r.recordRolloutCompletion(ctx, node); err != nil {
-				logger.Error(err, "Failed to record rollout completion", "node", node.Name)
-			}
-		}
-		return existingNodeUnchanged
-	}
-	if !admit() {
+	if needsUpdate {
 		return existingNodeThrottled
 	}
-	if err := r.updateLynqNode(ctx, registry, tmpl, node, row); err != nil {
-		logger.Error(err, "Failed to update LynqNode", "template", tmpl.Name, "uid", row.UID)
-		return existingNodeUnchanged
+	// The completion mark reads the node; after a repair this pass's copy is out of date.
+	if !repaired && needsRolloutCompletionMark(node, tmpl) {
+		if err := r.recordRolloutCompletion(ctx, node); err != nil {
+			logger.Error(err, "Failed to record rollout completion", "node", node.Name)
+		}
 	}
-	return existingNodeUpdated
+	return existingNodeUnchanged
 }
 
 // needsRolloutCompletionMark reports whether the node completed its current update and the

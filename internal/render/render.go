@@ -90,21 +90,38 @@ func NodeVariables(uid, hostOrURL, activate string, extra map[string]string, hub
 	return vars
 }
 
-// withNodeDefaults returns vars with the defaults NodeVariables applies: an empty hostOrUrl falls
-// back to the uid (and host to its host part), an empty activate to "true". The LynqNode controller
-// rendered targetNamespace with those (as metadata.namespace, in Object) before ResolveResource
-// rendered it, so rendering it the same way here keeps every existing object where it is. Without
-// them a namespace using the deprecated .host would not even render: the key is absent.
+// TargetNamespace renders a resource's targetNamespace template. ok is false when there is nothing
+// to render, the render fails, or it renders empty (empty would mean the LynqNode's own namespace,
+// a place the template never named); the caller then keeps the template.
+//
+// The namespace gets NodeVariables' defaults and the name does not: each keeps the variables it has
+// always been rendered with (the name by the hub, the namespace by Object at apply time), so no
+// existing object changes name or namespace.
+func TargetNamespace(engine *template.Engine, tmpl string, vars template.Variables) (string, bool) {
+	if tmpl == "" {
+		return "", false
+	}
+	namespace, err := engine.Render(tmpl, withNodeDefaults(vars))
+	if err != nil || namespace == "" {
+		return "", false
+	}
+	return namespace, true
+}
+
+// withNodeDefaults returns vars with the defaults NodeVariables applies: hostOrUrl and host fall
+// back to the uid when the row has no hostOrUrl, activate to "true" when empty. As in
+// NodeVariables, extra values win: a key an extra mapping already set is kept.
 func withNodeDefaults(vars template.Variables) template.Variables {
 	out := make(template.Variables, len(vars)+2)
 	for k, v := range vars {
 		out[k] = v
 	}
-	if s, _ := out["hostOrUrl"].(string); s == "" {
-		uid, _ := out["uid"].(string)
-		fallback := template.BuildVariables(uid, uid, "", nil)
-		out["hostOrUrl"] = fallback["hostOrUrl"]
-		out["host"] = fallback["host"]
+	uid, _ := out["uid"].(string)
+	fallback := template.BuildVariables(uid, uid, "", nil)
+	for _, key := range []string{"hostOrUrl", "host"} {
+		if _, set := out[key]; !set {
+			out[key] = fallback[key]
+		}
 	}
 	if s, _ := out["activate"].(string); s == "" {
 		out["activate"] = defaultActivate
@@ -181,14 +198,9 @@ func ResolveResource(engine *template.Engine, resource lynqv1.TResource, vars te
 		rendered.NameTemplate = name
 	}
 
-	// The namespace gets NodeVariables' defaults and the name does not: each keeps the variables it
-	// has always been rendered with (the name here, the namespace by Object at apply time), so no
-	// existing object changes name or namespace.
-	if resource.TargetNamespace != "" {
-		namespace, err := engine.Render(resource.TargetNamespace, withNodeDefaults(vars))
-		if err != nil {
-			return resource, fmt.Errorf("failed to render targetNamespace: %w", err)
-		}
+	// A targetNamespace that does not render is kept as written: Object renders it again at apply
+	// time and fails that one resource, as before targetNamespace was resolved here.
+	if namespace, ok := TargetNamespace(engine, resource.TargetNamespace, vars); ok {
 		rendered.TargetNamespace = namespace
 	}
 
