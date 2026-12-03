@@ -1031,7 +1031,9 @@ Deadline` because each scenario waits out a 60s `progressDeadlineSeconds` plus a
     be overwritten as healthy within 30s. The `readinessTracker` keeps the last attempted
     apply's failure (`recordApply`, `lastApplyFailure`); while it is set, `applyResources`
     bypasses `shouldSkipApply` for that resource, and the status-only path reports it
-    (conflicted and failed) between applies. A standing drift conflict therefore behaves like
+    (conflicted and failed) between applies. A resource held back by a not-ready dependency is
+    not retried that pass, so it counts only a recorded conflict of its current spec (the
+    failure stores the LynqNode generation); a dependency-skipped one is counted as skipped only. A standing drift conflict therefore behaves like
     any standing conflict (re-tried, event and `lynqnode_conflicts_total` per attempt,
     dependents skipped), a transient error clears on the next reconcile, and a fix
     (`conflictPolicy: Force`, the field given back) takes effect within one reconcile. Do not

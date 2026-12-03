@@ -75,9 +75,14 @@ type resourceReadiness struct {
 	// force-reapply — a conflict with a `kubectl patch`, a webhook rejection — was reported once
 	// and then overwritten as healthy by the next, skipped, apply.
 	applyFailure applyFailure
+	// failureGeneration is the LynqNode generation applyFailure was recorded under. A resource
+	// not applied this pass is only judged by a failure of the spec it still has.
+	failureGeneration int64
 }
 
-// applyFailure is the outcome of the last apply that reached the API server and failed.
+// applyFailure is how an attempted apply failed: at the API server or before the write (a failed
+// pre-apply read, an ignoreFields error). The zero value, applyOK, means it succeeded or that
+// nothing is recorded.
 type applyFailure int
 
 const (
@@ -114,6 +119,7 @@ func (t *readinessTracker) startRollout(uid types.UID, key types.NamespacedName,
 	if prev != nil {
 		// Apply outcomes are not readiness history: a rollout does not reset them.
 		n.resources[resourceID].applyFailure = prev.applyFailure
+		n.resources[resourceID].failureGeneration = prev.failureGeneration
 	}
 }
 
@@ -126,14 +132,16 @@ func (t *readinessTracker) observeReady(uid types.UID, key types.NamespacedName,
 	defer n.mu.Unlock()
 	var rolloutGeneration int64
 	var failure applyFailure
+	var failureGeneration int64
 	if st, ok := n.resources[resourceID]; ok {
 		rolloutGeneration = st.rolloutGeneration
 		failure = st.applyFailure
+		failureGeneration = st.failureGeneration
 	}
 	if generation < rolloutGeneration {
 		return false
 	}
-	n.resources[resourceID] = &resourceReadiness{readyApplyStamp: applyStamp, observedReady: true, rolloutGeneration: rolloutGeneration, applyFailure: failure}
+	n.resources[resourceID] = &resourceReadiness{readyApplyStamp: applyStamp, observedReady: true, rolloutGeneration: rolloutGeneration, applyFailure: failure, failureGeneration: failureGeneration}
 	return true
 }
 
@@ -172,7 +180,7 @@ func (t *readinessTracker) observeNotReady(uid types.UID, key types.NamespacedNa
 
 // recordApply records the outcome of an apply that was attempted (not skipped). A success clears
 // a failure recorded earlier.
-func (t *readinessTracker) recordApply(uid types.UID, key types.NamespacedName, resourceID string, outcome applyFailure) {
+func (t *readinessTracker) recordApply(uid types.UID, key types.NamespacedName, resourceID string, outcome applyFailure, generation int64) {
 	n := t.node(uid, key)
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -185,23 +193,24 @@ func (t *readinessTracker) recordApply(uid types.UID, key types.NamespacedName, 
 		n.resources[resourceID] = st
 	}
 	st.applyFailure = outcome
+	st.failureGeneration = generation
 }
 
 // lastApplyFailure returns how the last attempted apply of the resource failed, or applyOK when it
 // succeeded or none is recorded (a restart forgets it until the next attempt, at worst the next
 // force-reapply).
-func (t *readinessTracker) lastApplyFailure(uid types.UID, resourceID string) applyFailure {
+func (t *readinessTracker) lastApplyFailure(uid types.UID, resourceID string) (applyFailure, int64) {
 	v, ok := t.nodes.Load(uid)
 	if !ok {
-		return applyOK
+		return applyOK, 0
 	}
 	n := v.(*nodeReadiness)
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if st, ok := n.resources[resourceID]; ok {
-		return st.applyFailure
+		return st.applyFailure, st.failureGeneration
 	}
-	return applyOK
+	return applyOK, 0
 }
 
 // retain drops tracked resources that are no longer part of the LynqNode's template.

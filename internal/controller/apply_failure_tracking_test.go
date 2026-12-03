@@ -177,9 +177,26 @@ func TestRegression_RecordedConflictCountsWhileBlockedByADependency(t *testing.T
 	r := makeReconcilerForClient(scheme, c)
 	// A force-reapply found cm-b conflicting; the Deployment it depends on is not ready (a fake
 	// Deployment has no status), so this pass holds cm-b back.
-	r.readyTracker.recordApply(node.UID, client.ObjectKeyFromObject(node), "b", applyConflicted)
+	key := client.ObjectKeyFromObject(node)
+	run := func() (failed, conflicted int32) {
+		_, failed, _, conflicted, _, _ = r.applyResources(context.Background(), node, sortedNodes, defaultVars(), false)
+		return failed, conflicted
+	}
 
-	_, failed, _, conflicted, _, _ := r.applyResources(context.Background(), node, sortedNodes, defaultVars(), false)
+	r.readyTracker.recordApply(node.UID, key, "b", applyConflicted, node.Generation)
+	failed, conflicted := run()
 	assert.Equal(t, int32(1), conflicted, "the held-back resource's conflict is still counted")
 	assert.Equal(t, int32(1), failed)
+
+	// Not retried while held back, so only what still holds is counted: a conflict of the spec it
+	// has now. A transient error, or a conflict of a spec since changed, says nothing about it.
+	r.readyTracker.recordApply(node.UID, key, "b", applyErrored, node.Generation)
+	failed, conflicted = run()
+	assert.Equal(t, int32(0), conflicted, "an error is not counted while the resource cannot be retried")
+	assert.Equal(t, int32(0), failed)
+
+	r.readyTracker.recordApply(node.UID, key, "b", applyConflicted, node.Generation-1)
+	failed, conflicted = run()
+	assert.Equal(t, int32(0), conflicted, "a conflict of an older spec is not counted")
+	assert.Equal(t, int32(0), failed)
 }
