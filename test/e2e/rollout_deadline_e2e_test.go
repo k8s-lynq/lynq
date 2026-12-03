@@ -214,7 +214,65 @@ var _ = Describe("Rollout Progress Deadline", Ordered, func() {
 		}, 3*time.Minute, policyTestInterval).Should(Succeed())
 		Expect(formField(formName, rolloutCompletionTimePath)).To(Equal(completionTimeBefore))
 	})
+
+	It("should report the rollout Failed when a RollingUpdate's new pod never becomes Ready while the old pod keeps serving", func() {
+		By("When the LynqForm switches to RollingUpdate and to a readiness probe that never passes")
+		// With one replica, RollingUpdate surges a new pod and keeps the old one until the new one
+		// is available. The old pod keeps ready and available at 1 and the surge pod makes updated
+		// 1, so every count equals replicas while the new spec never serves. Only status.replicas
+		// (2: both pods) shows the rollout is unfinished. A controller that judged the counts alone
+		// called the node Ready, and the rollout stayed InProgress forever.
+		applyDeadlineForm(formName, hubName, deadlineFormRevision{
+			release: "v4", readinessCommand: []string{"false"}, timeoutSeconds: 900, rollingUpdate: true,
+		})
+		targetGen := formField(formName, "{.metadata.generation}")
+
+		By("Then exactly one node is updated, and it is not Ready although its old pod still serves")
+		var stuck, waiting string
+		Eventually(func(g Gomega) {
+			var updated []string
+			for _, uid := range uids {
+				gen, err := lynqNodeField(nodeName(uid), templateGenerationPath)
+				g.Expect(err).NotTo(HaveOccurred())
+				if gen == targetGen {
+					updated = append(updated, uid)
+				}
+			}
+			g.Expect(updated).To(HaveLen(1))
+			stuck = updated[0]
+			replicas, err := deploymentField(deploymentName(stuck), "{.status.replicas}")
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(replicas).To(Equal("2"), "the surge pod and the old pod must both exist")
+			g.Expect(lynqNodeField(nodeName(stuck), readyConditionPath)).To(Equal("False"))
+		}, policyTestTimeout, policyTestInterval).Should(Succeed())
+		for _, uid := range uids {
+			if uid != stuck {
+				waiting = uid
+			}
+		}
+		Consistently(func(g Gomega) {
+			g.Expect(lynqNodeField(nodeName(stuck), readyConditionPath)).To(Equal("False"))
+		}, 20*time.Second, policyTestInterval).Should(Succeed())
+
+		By("And once the deadline has passed, the rollout is Failed and names the stuck node")
+		Eventually(func(g Gomega) {
+			g.Expect(formField(formName, rolloutPhasePath)).To(Equal("Failed"))
+			g.Expect(formField(formName, rolloutMessagePath)).To(ContainSubstring(nodeName(stuck) + " (not Ready within 60s)"))
+		}, stallReportWindow, policyTestInterval).Should(Succeed())
+
+		By("And the stuck node keeps its maxSkew slot, so the other node is not updated")
+		Consistently(func(g Gomega) {
+			g.Expect(lynqNodeField(nodeName(waiting), templateGenerationPath)).NotTo(Equal(targetGen))
+			g.Expect(formField(formName, rolloutPhasePath)).To(Equal("Failed"))
+		}, 30*time.Second, policyTestInterval).Should(Succeed())
+	})
 })
+
+// deploymentField reads a JSONPath field of a Deployment in the policy test namespace.
+func deploymentField(name, path string) (string, error) {
+	cmd := exec.Command("kubectl", "get", "deployment", name, "-n", policyTestNamespace, "-o", "jsonpath="+path)
+	return utils.Run(cmd)
+}
 
 const (
 	rolloutPhasePath          = "{.status.rollout.phase}"
@@ -250,6 +308,7 @@ type deadlineFormRevision struct {
 	release          string   // value of the RELEASE env var, so every revision changes the spec
 	readinessCommand []string // nil: the gated probe (ready unless restarted outside Lynq)
 	timeoutSeconds   int      // the resource's timeoutSeconds; 0 means 300
+	rollingUpdate    bool     // RollingUpdate instead of Recreate: the old pod serves until the new one is available
 }
 
 // applyDeadlineForm creates or updates the LynqForm: maxSkew=1, progressDeadlineSeconds=60 and a
@@ -264,6 +323,10 @@ func applyDeadlineForm(name, hubName string, rev deadlineFormRevision) {
 	}
 	if rev.timeoutSeconds == 0 {
 		rev.timeoutSeconds = 300
+	}
+	strategy := "Recreate"
+	if rev.rollingUpdate {
+		strategy = "RollingUpdate"
 	}
 	formYAML := fmt.Sprintf(`
 apiVersion: operator.lynq.sh/v1
@@ -287,7 +350,7 @@ spec:
         spec:
           replicas: 1
           strategy:
-            type: Recreate
+            type: %[7]s
           selector:
             matchLabels:
               app: "{{ .uid }}-gated"
@@ -318,7 +381,7 @@ spec:
                   - path: annotations
                     fieldRef:
                       fieldPath: metadata.annotations
-`, name, policyTestNamespace, hubName, rev.timeoutSeconds, rev.release, yamlFlowList(rev.readinessCommand))
+`, name, policyTestNamespace, hubName, rev.timeoutSeconds, rev.release, yamlFlowList(rev.readinessCommand), strategy)
 
 	cmd := exec.Command("kubectl", "apply", "-f", "-")
 	cmd.Stdin = utils.StringReader(formYAML)

@@ -4,6 +4,9 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+### Fixed
+- A Deployment whose RollingUpdate cannot finish (new pods crash while the old ones keep serving) is no longer Ready: a Deployment is Ready only once no pod of an older ReplicaSet is left, as `kubectl rollout status` waits for. Before, the LynqNode turned Ready on the old pods while the LynqHub kept its `maxSkew` slot, so a broken LynqForm change left the rollout `InProgress` forever instead of failing the node after `timeoutSeconds` and the rollout after `progressDeadlineSeconds`. The LynqHub and LynqNode controllers now share one Deployment readiness rule.
+
 ## [1.1.23] - 2026-10-26
 
 ### Added

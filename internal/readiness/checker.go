@@ -145,45 +145,26 @@ func (c *Checker) isServiceReady(obj *unstructured.Unstructured) bool {
 	return true
 }
 
-// isDeploymentReady checks if a deployment is ready
-// A deployment is considered ready when:
-// 1. The deployment controller has observed the latest spec (observedGeneration == generation)
-// 2. All replicas are updated to the latest spec (updatedReplicas == replicas)
-// 3. All replicas are available (availableReplicas == replicas)
-// 4. All replicas are ready (readyReplicas == replicas)
-// This ensures that during a rolling update, we wait for all NEW pods to be ready,
-// not just that the old pods are still available.
+// isDeploymentReady reads a Deployment's counts and judges them by DeploymentRolledOut, the rule
+// the LynqHub controller's rollout throttling also uses.
 func (c *Checker) isDeploymentReady(obj *unstructured.Unstructured) bool {
-	// Check observed generation - controller must have processed the latest spec
-	generation, _, _ := unstructured.NestedInt64(obj.Object, "metadata", "generation")
-	observedGeneration, _, _ := unstructured.NestedInt64(obj.Object, "status", "observedGeneration")
-
-	if generation != observedGeneration {
-		return false
+	n := func(fields ...string) int64 {
+		v, _, _ := unstructured.NestedInt64(obj.Object, fields...)
+		return v
 	}
-
-	// Check replicas
 	replicas, found, _ := unstructured.NestedInt64(obj.Object, "spec", "replicas")
 	if !found {
-		replicas = 1 // Default replicas when not specified
+		replicas = 1 // the API server's default
 	}
-
-	// Special case: deployment scaled to 0 is considered not ready
-	// (no pods serving traffic, even though it's at desired state)
-	if replicas == 0 {
-		return false
-	}
-
-	availableReplicas, _, _ := unstructured.NestedInt64(obj.Object, "status", "availableReplicas")
-	updatedReplicas, _, _ := unstructured.NestedInt64(obj.Object, "status", "updatedReplicas")
-	readyReplicas, _, _ := unstructured.NestedInt64(obj.Object, "status", "readyReplicas")
-
-	// Deployment is ready when ALL conditions are met:
-	// - updatedReplicas == replicas: All pods are running the new spec
-	// - readyReplicas == replicas: All pods have passed readiness probes
-	// - availableReplicas == replicas: All pods are available for traffic
-	// Using == instead of >= to ensure the rollout is fully complete
-	return updatedReplicas == replicas && readyReplicas == replicas && availableReplicas == replicas
+	return DeploymentRolledOut(DeploymentCounts{
+		Generation:         n("metadata", "generation"),
+		ObservedGeneration: n("status", "observedGeneration"),
+		Replicas:           replicas,
+		StatusReplicas:     n("status", "replicas"),
+		Updated:            n("status", "updatedReplicas"),
+		Ready:              n("status", "readyReplicas"),
+		Available:          n("status", "availableReplicas"),
+	})
 }
 
 // isStatefulSetReady checks if a statefulset is ready

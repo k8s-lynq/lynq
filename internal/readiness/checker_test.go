@@ -167,6 +167,54 @@ func TestChecker_IsReady(t *testing.T) {
 			want: true,
 		},
 		{
+			// A RollingUpdate whose surge pod crashes: the old pod keeps every count at 1, but
+			// status.replicas still counts it, so the new spec never rolled out.
+			name: "Deployment - not ready (new pod failing, old pod still serving)",
+			obj: &unstructured.Unstructured{
+				Object: map[string]interface{}{
+					"apiVersion": "apps/v1",
+					"kind":       "Deployment",
+					"metadata": map[string]interface{}{
+						"generation": int64(2),
+					},
+					"spec": map[string]interface{}{
+						"replicas": int64(1),
+					},
+					"status": map[string]interface{}{
+						"observedGeneration": int64(2),
+						"replicas":           int64(2),
+						"updatedReplicas":    int64(1),
+						"readyReplicas":      int64(1),
+						"availableReplicas":  int64(1),
+					},
+				},
+			},
+			want: false,
+		},
+		{
+			name: "Deployment - ready (old pods gone after the rollout)",
+			obj: &unstructured.Unstructured{
+				Object: map[string]interface{}{
+					"apiVersion": "apps/v1",
+					"kind":       "Deployment",
+					"metadata": map[string]interface{}{
+						"generation": int64(2),
+					},
+					"spec": map[string]interface{}{
+						"replicas": int64(1),
+					},
+					"status": map[string]interface{}{
+						"observedGeneration": int64(2),
+						"replicas":           int64(1),
+						"updatedReplicas":    int64(1),
+						"readyReplicas":      int64(1),
+						"availableReplicas":  int64(1),
+					},
+				},
+			},
+			want: true,
+		},
+		{
 			name: "Deployment - not ready (replicas mismatch)",
 			obj: &unstructured.Unstructured{
 				Object: map[string]interface{}{
