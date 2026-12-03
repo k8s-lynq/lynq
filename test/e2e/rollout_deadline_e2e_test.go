@@ -315,8 +315,9 @@ type deadlineFormRevision struct {
 // one-replica Deployment per node.
 //
 // The Deployment is gated like the Readiness Regression one: a pod marks itself ready unless a
-// `kubectl rollout restart` created it, and Recreate takes the old pod down first, so a restart
-// holds the Deployment not ready until openDeadlineGate.
+// `kubectl rollout restart` created it. With the default Recreate strategy the old pod goes down
+// first, so a restart holds the Deployment not ready until openDeadlineGate. rev.rollingUpdate
+// switches to RollingUpdate, where the old pod keeps serving until the new one is available.
 func applyDeadlineForm(name, hubName string, rev deadlineFormRevision) {
 	if rev.readinessCommand == nil {
 		rev.readinessCommand = []string{"test", "-f", "/tmp/ready"}

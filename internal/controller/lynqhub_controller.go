@@ -1259,6 +1259,7 @@ func (r *LynqHubReconciler) isNodeResourcesActuallyReady(ctx context.Context, no
 				logger.V(1).Info("Deployment not ready",
 					"deployment", name, "namespace", namespace, "lynqnode", node.Name,
 					"replicas", deploy.Spec.Replicas,
+					"statusReplicas", deploy.Status.Replicas,
 					"updatedReplicas", deploy.Status.UpdatedReplicas,
 					"readyReplicas", deploy.Status.ReadyReplicas,
 					"availableReplicas", deploy.Status.AvailableReplicas)

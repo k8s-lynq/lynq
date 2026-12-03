@@ -148,6 +148,11 @@ func (c *Checker) isServiceReady(obj *unstructured.Unstructured) bool {
 // isDeploymentReady reads a Deployment's counts and judges them by DeploymentRolledOut, the rule
 // the LynqHub controller's rollout throttling also uses.
 func (c *Checker) isDeploymentReady(obj *unstructured.Unstructured) bool {
+	return DeploymentRolledOut(deploymentCounts(obj))
+}
+
+// deploymentCounts reads the fields DeploymentRolledOut judges from an unstructured Deployment.
+func deploymentCounts(obj *unstructured.Unstructured) DeploymentCounts {
 	n := func(fields ...string) int64 {
 		v, _, _ := unstructured.NestedInt64(obj.Object, fields...)
 		return v
@@ -156,7 +161,7 @@ func (c *Checker) isDeploymentReady(obj *unstructured.Unstructured) bool {
 	if !found {
 		replicas = 1 // the API server's default
 	}
-	return DeploymentRolledOut(DeploymentCounts{
+	return DeploymentCounts{
 		Generation:         n("metadata", "generation"),
 		ObservedGeneration: n("status", "observedGeneration"),
 		Replicas:           replicas,
@@ -164,7 +169,7 @@ func (c *Checker) isDeploymentReady(obj *unstructured.Unstructured) bool {
 		Updated:            n("status", "updatedReplicas"),
 		Ready:              n("status", "readyReplicas"),
 		Available:          n("status", "availableReplicas"),
-	})
+	}
 }
 
 // isStatefulSetReady checks if a statefulset is ready
@@ -377,9 +382,13 @@ func (c *Checker) GetReadinessMessage(obj *unstructured.Unstructured) string {
 	gvk := obj.GroupVersionKind()
 	switch gvk.Kind {
 	case "Deployment":
-		replicas, _, _ := unstructured.NestedInt64(obj.Object, "spec", "replicas")
-		availableReplicas, _, _ := unstructured.NestedInt64(obj.Object, "status", "availableReplicas")
-		return fmt.Sprintf("Waiting for replicas: %d/%d available", availableReplicas, replicas)
+		d := deploymentCounts(obj)
+		msg := fmt.Sprintf("Waiting for replicas: %d/%d updated, %d ready, %d available",
+			d.Updated, d.Replicas, d.Ready, d.Available)
+		if old := d.StatusReplicas - d.Updated; old > 0 {
+			msg += fmt.Sprintf(", %d old still running", old)
+		}
+		return msg
 	case "StatefulSet":
 		replicas, _, _ := unstructured.NestedInt64(obj.Object, "spec", "replicas")
 		readyReplicas, _, _ := unstructured.NestedInt64(obj.Object, "status", "readyReplicas")
