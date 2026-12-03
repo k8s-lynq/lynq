@@ -15,7 +15,7 @@ matrix:
           tool:
             glyph: auto
             title: Generators
-            sub: Git, Cluster, List, SCM, Pull Request, Plugin, OCI
+            sub: Git, Cluster, List, SCM, Plugin and more
             code:
               - ". generators:"
               - "|   - git:"
@@ -24,7 +24,7 @@ matrix:
               - "|       files:"
               - "|         - path: \"customers/*.json\""
             result: "yes"
-            note: The list lives in Git, Argo CD's cluster list, your SCM provider, or a service you write.
+            note: "The list lives in Git, Argo CD's cluster list, your SCM provider, a custom resource (Cluster Decision Resource) or a service you write; Matrix and Merge combine them. See [Generators](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators/)."
           lynq:
             glyph: auto
             title: Rows in a MySQL table
@@ -48,7 +48,7 @@ matrix:
               - "|       configMapRef: { name: customers-plugin }"
               - "|       requeueAfterSeconds: 1800"
             result: manual
-            note: "The controller POSTs to your service, which can query anything. You own that service, and Argo CD's docs ask that plugins not externalize data outside of Git."
+            note: "The controller POSTs to your service, which can read a separate data source. You own that service, and [Argo CD's docs](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/) ask that it not undermine GitOps by externalizing data outside of Git."
           lynq:
             glyph: auto
             title: Read by the LynqHub
@@ -73,7 +73,7 @@ matrix:
               - "# Git and OCI: polled every 3 minutes, or on a webhook"
               - "# Plugin: every requeueAfterSeconds (30 minutes by default)"
             result: "yes"
-            note: A webhook makes a Git change visible at once.
+            note: "A webhook makes a Git change visible at once (for OCI, GitHub Container Registry only). Intervals: [Git](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Git/), [Plugin](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/)."
           lynq:
             glyph: auto
             title: Polling only
@@ -176,7 +176,7 @@ matrix:
               - "|       - matchExpressions: [...]"
               - "|         maxUpdate: 10%"
             result: "yes"
-            note: Label groups sync step by step; it turns off automated sync on the Applications.
+            note: "Label groups sync step by step; it turns off automated sync on the Applications. See [Progressive Syncs](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Progressive-Syncs/)."
           lynq:
             glyph: auto
             title: maxSkew
@@ -194,13 +194,13 @@ matrix:
           tool:
             glyph: auto
             title: Application deleted
-            sub: unless preserveResourcesOnDeletion
+            sub: "resources kept with preserveResourcesOnDeletion"
             code:
               - "$ git rm customers/acme.json"
               - ". syncPolicy:"
               - "|   preserveResourcesOnDeletion: true"
             result: "yes"
-            note: "The Application and its resources are deleted; `applicationsSync: create-only` keeps Applications."
+            note: "The Application is deleted, and its resources with it unless `preserveResourcesOnDeletion` is set. `applicationsSync: create-only` or `create-update` keeps the Application, if the controller allows [policy override](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Controlling-Resource-Modification/)."
           lynq:
             glyph: auto
             title: LynqNode deleted
@@ -211,8 +211,8 @@ matrix:
             note: "Its resources are removed; a retained one is labelled `lynq.sh/orphaned=true`."
         - id: manual-edits
           topic: Correct manual edits
-          verdict: same
-          chip: Both correct them
+          verdict: tool
+          chip: ApplicationSet is better
           tool:
             glyph: auto
             title: selfHeal
@@ -225,12 +225,12 @@ matrix:
             note: Argo CD syncs the Application back to its source.
           lynq:
             glyph: auto
-            title: Re-applied
-            sub: on change + periodic cycle
+            title: Partly, every 10 minutes
+            sub: "an edit by another field manager conflicts"
             code:
               - "$ kubectl scale deploy acme-web --replicas=0"
             result: "yes"
-            note: Lynq re-applies an edited object, and every resource on a periodic cycle.
+            note: "`kubectl scale` is restored on the next periodic re-apply, [every 10 minutes](/docs/operate/troubleshooting#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately). A `kubectl patch` records its own field manager: under the default `conflictPolicy: Stuck` the re-apply conflicts and the edit stays; `Force` restores it. Both captured on kind with Lynq 1.1.23."
         - id: review
           topic: Review before a change applies
           verdict: tool
@@ -238,12 +238,12 @@ matrix:
           tool:
             glyph: auto
             title: Your pull request process
-            sub: changes come from Git
+            sub: when the list lives in Git
             code:
               - "$ git commit -am \"Add acme\""
               - "# reviewed and merged, then synced"
             result: "yes"
-            note: Adding or changing an item is reviewed like any other change in Git.
+            note: "With the Git or OCI generator, adding or changing an item is reviewed like any other change. Lists from clusters, an SCM provider or a plugin are not."
           lynq:
             glyph: none
             title: None
@@ -312,9 +312,10 @@ the revision:
 - **Namespace** — Argo CD reconciles Applications in its own namespace (usually `argocd`) unless
   [Applications in any namespace](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/app-any-namespace/)
   is enabled. Put the LynqHub and LynqForm there, or set `targetNamespace: argocd` on the resource.
-- **Deletion** — deleting or deactivating a row deletes its Application, and Argo CD prunes what it
-  deployed if the Application has the `resources-finalizer.argocd.argoproj.io` finalizer. Set
-  `deletionPolicy: Retain` to keep the Application instead.
+- **Deletion** — deleting or deactivating a row deletes its Application. Argo CD prunes what it
+  deployed only if the Application has the `resources-finalizer.argocd.argoproj.io` finalizer; the
+  example does not set it, so its deployed resources stay. Add the finalizer under the resource's
+  `metadata` to have them pruned, or set `deletionPolicy: Retain` to keep the Application.
 
 Open the [GitOps preset in the Playground](/playground?preset=gitops) to see the Applications it renders per row.
 To keep Argo CD and Lynq from managing the same objects, see [Argo CD](/docs/integrations/argocd).
@@ -348,8 +349,10 @@ deleting an Application later still deletes its resources
 <Step>
 
 **Let Lynq take them over** with `conflictPolicy: Force`: Lynq takes ownership of the fields the
-ApplicationSet controller set. See [ConflictPolicy](/docs/concepts/policies#force). Once nothing
-else writes them, switch back to `conflictPolicy: Stuck`.
+ApplicationSet controller set. See [ConflictPolicy](/docs/concepts/policies#force). The controller's
+entry in each Application's `managedFields` stays for the fields both set to the same value, so
+under `conflictPolicy: Stuck` a later LynqForm change to one of them conflicts. Keep `Force`, or
+remove that entry before switching back to `Stuck`.
 
 </Step>
 </Steps>

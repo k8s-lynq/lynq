@@ -57,7 +57,7 @@ matrix:
         - id: manual-edits
           topic: Correct manual edits
           verdict: lynq
-          chip: Only Lynq
+          chip: Lynq, partly
           tool:
             glyph: none
             title: Not between upgrades
@@ -68,12 +68,12 @@ matrix:
             note: "Stays until the next `helm upgrade` or `helm rollback`."
           lynq:
             glyph: auto
-            title: Re-applied
-            sub: on change + periodic cycle
+            title: Partly, every 10 minutes
+            sub: "an edit by another field manager conflicts"
             code:
               - "$ kubectl scale deploy acme-web --replicas=0"
             result: "yes"
-            note: Lynq re-applies an edited object when it sees the change, and every resource on a periodic cycle.
+            note: "`kubectl scale` is restored on the next periodic re-apply, [every 10 minutes](/docs/operate/troubleshooting#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately). A `kubectl patch` records its own field manager: under the default `conflictPolicy: Stuck` the re-apply conflicts and the edit stays; `Force` restores it. Both captured on kind with Lynq 1.1.23."
     - title: Changing every copy
       rows:
         - id: template-change
@@ -86,11 +86,11 @@ matrix:
             title: A loop you write and pace
             sub: helm upgrade per release
             code:
-              - "$ for r in $(helm list -q); do"
+              - "$ for r in $(cat releases.txt); do"
               - "|   helm upgrade \"$r\" ./chart --reuse-values"
               - "| done"
             result: manual
-            note: One upgrade per release; batching and stopping on a failure are up to you.
+            note: One upgrade per release; which releases, batching and stopping on a failure are up to you.
           lynq:
             glyph: auto
             title: One change, paced
@@ -131,13 +131,13 @@ matrix:
           chip: Helm is better
           tool:
             glyph: auto
-            title: Any revision
+            title: Recent revisions
             sub: helm rollback
             code:
               - "$ helm history acme"
               - "$ helm rollback acme 3"
             result: "yes"
-            note: Any revision kept in the release history.
+            note: "Any revision kept in the release history: the last 10 by default (`--history-max`)."
           lynq:
             glyph: none
             title: No per-row history
@@ -153,12 +153,12 @@ matrix:
           tool:
             glyph: auto
             title: Charts, repositories, OCI
-            sub: with provenance
+            sub: optionally signed
             code:
               - "$ helm package ./chart"
               - "$ helm push web-0.1.0.tgz oci://registry.example.com/charts"
             result: "yes"
-            note: Versioned charts, installable by digest, with provenance files.
+            note: "Versioned charts, installable by digest; `helm package --sign` adds a provenance file."
           lynq:
             glyph: none
             title: No package format
@@ -271,6 +271,7 @@ matrix:
           topic: A row creates a release
           verdict: together
           chip: Together
+          source: examples/customer-web/forms/gitops.yaml
           tool:
             glyph: together
             title: Argo CD or Flux installs the chart
@@ -285,9 +286,9 @@ matrix:
             sub: an Argo CD Application or a Flux HelmRelease
             code:
               - ". manifests:"
-              - ".   - id: release"
+              - ".   - id: app"
               - "|     spec:"
-              - "|       kind: HelmRelease"
+              - "|       kind: Application"
             result: "yes"
             note: Lynq decides which installations exist and with which values.
 ---
@@ -312,7 +313,8 @@ instantly, and it applies a row change with no approval step. See
 A LynqForm can template the custom resource a GitOps tool installs charts from — an Argo CD
 `Application` whose source is a Helm chart, or a Flux `HelmRelease`. Lynq cannot render a Helm
 chart itself; a LynqForm holds the templates directly. The GitOps example creates one Argo CD
-Application per row:
+Application per row; its source is a Git directory, and a chart source (`chart:` with
+`helm.valuesObject`) is templated the same way:
 
 <Accordions>
 <Accordion title="The LynqForm that creates one Argo CD Application per row">
@@ -357,8 +359,10 @@ without recreating the objects. See [ConflictPolicy](/docs/concepts/policies#for
 <Step>
 
 **Uninstall the releases.** The kept objects stay, now managed by Lynq. Helm's labels and
-annotations (`meta.helm.sh/release-name`) stay unless your LynqForm sets them. Once nothing else
-writes those fields, switch back to `conflictPolicy: Stuck`.
+annotations (`meta.helm.sh/release-name`) stay unless your LynqForm sets them. So does Helm's entry
+in each object's `managedFields`, for the fields both set to the same value: under
+`conflictPolicy: Stuck`, a later LynqForm change to one of them conflicts. Keep `Force` on these
+resources, or remove Helm's `managedFields` entry before switching back to `Stuck`.
 
 </Step>
 </Steps>

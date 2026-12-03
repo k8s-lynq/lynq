@@ -151,7 +151,9 @@
         "website/content/docs/concepts/how-it-works.mdx",
         "website/content/docs/reference/lynqnode.mdx",
         "website/content/docs/operate/troubleshooting.mdx",
-        "website/content/docs/operate/performance.mdx"
+        "website/content/docs/operate/performance.mdx",
+        "website/content/compare/helm.mdx",
+        "website/content/compare/argocd-applicationset.mdx"
       ]
     },
     {

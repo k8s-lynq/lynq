@@ -1016,6 +1016,13 @@ Deadline` because each scenario waits out a 60s `progressDeadlineSeconds` plus a
     `ForceReapplyInterval`. This window is intentional: it matches Crossplane's periodic
     resync model and trades drift-detection latency for structural elimination of the
     post-apply write race.
+  - **The force-reapply corrects only fields no other manager owns.** It is an SSA apply
+    with `Force` false under `conflictPolicy: Stuck`. `kubectl scale` records no field
+    manager on the Deployment and is reverted; `kubectl patch`/`edit` record their own
+    (`kubectl-patch Update`), so the re-apply returns a conflict, emits `ResourceConflict`,
+    and the edit stays. Only `conflictPolicy: Force` takes such a field back. Observed on
+    kind with v1.1.23; the conflict then shows only in that event, not in the LynqNode's
+    `Conflicted`/`Degraded` conditions.
   - **Nil-handling on `LastFullReconcileAt`**: the controller treats `nil` as "stamp-now,
     defer first force by one full interval". Eagerly forcing on nil would cause a re-apply
     storm on every controller restart and could regress the BUG 2 restart canary.
