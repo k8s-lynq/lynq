@@ -6,7 +6,9 @@
 //    points at it
 //  - every metric a page names in backticks exists in internal/metrics/metrics.go
 //  - every <Captured name="…"> has a captured file (scripts/capture/capture.sh)
-//  - tutorials (blog `kind: tutorial`) and comparison pages follow their shape in CONTENT.md
+//  - tutorials (blog `kind: tutorial`) and comparison pages follow their shape in CONTENT.md; a
+//    comparison's `matrix` (shape checked by lib/source.ts) says where the other tool is better,
+//    how the two work together, and points only at files that exist
 //  - CHANGELOG.md keeps the format lib/changelog.ts parses
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { parse } from 'yaml';
@@ -56,7 +58,7 @@ for (const file of walk(join(root, 'content'))) {
     if (!registered.has(m[1])) errors.push(`${rel}: illustration "${m[1]}" is not registered in remotion/registry.ts`);
   }
   for (const m of text.matchAll(METRIC)) if (!isMetric(m[1])) errors.push(`${rel}: unknown metric \`${m[1]}\` (not in internal/metrics/metrics.go)`);
-  for (const m of text.matchAll(/<Captured name="([\w-]+)"/g)) {
+  for (const m of text.matchAll(/<Captured(?:Events)? name="([\w-]+)"/g)) {
     if (!existsSync(join(root, 'generated/capture', `${m[1]}.txt`))) errors.push(`${rel}: <Captured name="${m[1]}"> has no file; run scripts/capture/capture.sh`);
   }
   for (const m of text.matchAll(/!\[\]\(([^)]+)\)/g)) errors.push(`${rel}: image ${m[1]} has no alt text`);
@@ -97,7 +99,24 @@ for (const file of existsSync(compareDir) ? walk(compareDir) : []) {
   if (!/^\{\/\*\s*checked against:/i.test(body)) errors.push(`${rel}: start the page with {/* checked against: <tool> <version>, Lynq <version> */}`);
   if (!/^title:.*Lynq vs /m.test(text)) errors.push(`${rel}: title must end "Lynq vs <tool>" (CONTENT.md "Comparison")`);
   if (!h2s(text).some((h) => /^When .+ is the better choice\??$/.test(h))) errors.push(`${rel}: no "## When <tool> is the better choice" section`);
+  matrixRules(rel, text);
   voice(rel, text);
+}
+
+// A comparison's `matrix` frontmatter (components/compare-matrix.tsx). Its shape is validated by
+// the collection schema in lib/source.ts at build; these are the rules a schema cannot state.
+function matrixRules(rel, text) {
+  const fm = parse(text.split(/^---$/m)[1] ?? '');
+  const rows = (fm?.matrix?.groups ?? []).flatMap((g) => g.rows ?? []);
+  if (!rows.length) return errors.push(`${rel}: no matrix in the frontmatter (CONTENT.md "Comparison")`);
+  const ids = new Set();
+  for (const r of rows) {
+    if (ids.has(r.id)) errors.push(`${rel}: matrix row id "${r.id}" is used twice`);
+    ids.add(r.id);
+    if (r.source && !existsSync(join(root, '..', r.source)) && !existsSync(join(root, r.source))) errors.push(`${rel}: matrix row "${r.id}" points at ${r.source}, which does not exist`);
+  }
+  if (!rows.some((r) => r.verdict === 'tool')) errors.push(`${rel}: no matrix row with verdict: tool — say where the other tool is better`);
+  if (!rows.some((r) => r.verdict === 'together')) errors.push(`${rel}: no matrix row with verdict: together — say how the two are used together`);
 }
 
 // CHANGELOG.md: the headings lib/changelog.ts understands, in the order CONTENT.md gives.

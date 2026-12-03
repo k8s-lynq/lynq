@@ -339,42 +339,6 @@ func TestMySQLAdapter_QueryNodes(t *testing.T) {
 	}
 }
 
-func TestJoinColumns(t *testing.T) {
-	tests := []struct {
-		name    string
-		columns []string
-		want    string
-	}{
-		{
-			name:    "single column",
-			columns: []string{"id"},
-			want:    "`id`",
-		},
-		{
-			name:    "multiple columns",
-			columns: []string{"id", "name", "email"},
-			want:    "`id`, `name`, `email`",
-		},
-		{
-			name:    "empty columns",
-			columns: []string{},
-			want:    "",
-		},
-		{
-			name:    "columns with special characters",
-			columns: []string{"user.id", "node-name"},
-			want:    "`user.id`, `node-name`",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := joinColumns(tt.columns)
-			assert.Equal(t, tt.want, got)
-		})
-	}
-}
-
 func TestIsActive(t *testing.T) {
 	tests := []struct {
 		name  string

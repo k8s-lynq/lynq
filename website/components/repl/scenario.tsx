@@ -2,11 +2,11 @@
 
 import { useRef, useState, type ReactNode } from 'react';
 import { Rich } from '@/components/i18n/rich';
-import { fmt } from '@/lib/i18n/config';
+import { fmt, type Locale } from '@/lib/i18n/config';
 import type { PlaygroundMessages } from '@/lib/i18n/playground/en';
 import type { RenderedNode } from '@/lib/lynq-engine';
 import type { Files, Row, Schema, View } from '@/lib/sim/customers';
-import type { ReplActivity, ReplHandle } from './use-session';
+import type { Dataset, FormPreset, ReplActivity, ReplHandle } from './use-session';
 import { Workspace } from './workspace';
 
 const CONFIGMAP = `  configMaps:
@@ -61,7 +61,10 @@ export function Scenario({
   /** Shown above the steps: what this page is. */
   intro?: ReactNode;
   actions?: ReactNode;
-  presets?: { id: string; yaml: string; kinds: string[] }[];
+  presets?: FormPreset[];
+  locale?: Locale;
+  rowsSql?: string;
+  datasets?: Dataset[];
 }) {
   const t = messages.scenario;
   const tx = t.steps;
@@ -125,8 +128,12 @@ export function Scenario({
       body: <p><Rich text={tx.fix.body} /></p>,
       actions: [{ label: tx.fix.fixForMe, run: (h) => h.change('lynqform.yaml', (txt) => txt.replaceAll('.tier', '.plan')) }],
       run: ['kubectl apply -f lynqform.yaml', "UPDATE customers SET active = FALSE WHERE id = 'acme';", 'kubectl get lynqnodes'],
+      // The UPDATE that turns acme off must have run: another table has no acme to begin with.
       done: (s) =>
-        s.view.nodes.length > 0 && s.view.nodes.every((n) => healthy(n) && n.form === schema.formName) && !node(s, `acme-${schema.formName}`),
+        ran(s, /^update\b.*=\s*false\b/i) &&
+        s.view.nodes.length > 0 &&
+        s.view.nodes.every((n) => healthy(n) && n.form === schema.formName) &&
+        !node(s, `acme-${schema.formName}`),
       hint: tx.fix.hint,
     },
     {
@@ -261,5 +268,13 @@ export function Scenario({
     </div>
   );
 
-  return <Workspace ref={repl} title={title} guide={guide} actions={actions} onActivity={onActivity} messages={messages} {...props} />;
+  // A link to a preset lands on the step about presets: the earlier steps are written for the
+  // example's own LynqForm.
+  const onLinkedPreset = (id: string) => {
+    if (id !== 'web') setAt(steps.findIndex((s) => s.title === tx.blueprints.title));
+  };
+
+  return (
+    <Workspace ref={repl} title={title} guide={guide} actions={actions} onActivity={onActivity} onLinkedPreset={onLinkedPreset} messages={messages} {...props} />
+  );
 }

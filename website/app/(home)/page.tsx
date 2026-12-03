@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import Image from 'next/image';
 import type { Metadata } from 'next';
 import { Illustration } from '@/components/illustration';
 import { JsonLd } from '@/components/json-ld';
@@ -26,6 +25,20 @@ const HERO_SCRIPT = [
   "UPDATE customers SET active = FALSE WHERE id = 'acme';",
   'kubectl get deployments,services',
 ];
+/** Real Dashboard screens from the capture cluster (scripts/capture/capture.sh, part dashboard). */
+const DASHBOARD_SHOTS = [
+  {
+    name: 'topology',
+    caption: 'Topology view: Hub → Form → Node.',
+    alt: 'Lynq Dashboard Topology view. Two LynqHubs named customers: the one in namespace customers has 2 of 2 nodes ready, acme-web and gamma-web under the web LynqForm; the one in troubleshoot has 1 of 6 ready, under the typo, slow and settings LynqForms, and its failed nodes are red.',
+  },
+  {
+    name: 'topology-problems',
+    caption: 'Problem Mode: only what needs attention.',
+    alt: 'Topology view in Problem Mode reporting 8 problems: the typo, slow and settings LynqForms and the failed LynqNodes acme-typo, gamma-typo, acme-slow, gamma-slow and acme-settings are outlined in red; the healthy hub, the web LynqForm and its nodes are faded.',
+  },
+];
+
 const INSTALL = 'helm repo add lynq https://k8s-lynq.github.io/lynq\nhelm install lynq lynq/lynq -n lynq-system --create-namespace --set namespace.create=false';
 
 export const metadata: Metadata = {
@@ -214,26 +227,16 @@ export default async function HomePage() {
         lede="Every failure state has a metric, an alert and a runbook that says what to do. The Lynq Dashboard shows every Hub, Form and Node and highlights the ones that need you."
       >
         <div className="grid gap-4 md:grid-cols-2">
-          <figure className="overflow-hidden rounded-xl border border-lynq-border">
-            <Image
-              src="/blog-assets/dashboard-topology-view.png"
-              alt="Lynq Dashboard topology view of 1 LynqHub, 2 LynqForms and 10 LynqNodes, all green. One node is expanded to show the resources it owns — KafkaTopics, a Deployment, a Service, an Ingress and a Job — and an orphaned Job is listed on its own."
-              width={3084}
-              height={2002}
-              className="h-auto w-full"
-            />
-            <figcaption className="p-3 text-sm text-lynq-muted">Topology view: Hub → Form → Node.</figcaption>
-          </figure>
-          <figure className="overflow-hidden rounded-xl border border-lynq-border">
-            <Image
-              src="/blog-assets/dashboard-topology-problem.png"
-              alt="Lynq Dashboard in Problem Mode reporting 2 problems: the core-api LynqForm (4 of 5 nodes ready) and its one failing LynqNode are outlined in red, and every healthy object is dimmed."
-              width={3084}
-              height={2002}
-              className="h-auto w-full"
-            />
-            <figcaption className="p-3 text-sm text-lynq-muted">Problem Mode: only the nodes that need attention.</figcaption>
-          </figure>
+          {DASHBOARD_SHOTS.map((shot) => (
+            <figure key={shot.name} className="overflow-hidden rounded-xl border border-lynq-border">
+              {/* Captured by scripts/capture/capture.sh (part dashboard) on a kind cluster; light and dark. */}
+              {/* eslint-disable-next-line @next/next/no-img-element -- static export: no image optimizer */}
+              <img src={`/captures/dashboard/${shot.name}-light.png`} alt={shot.alt} width={1440} height={900} loading="lazy" className="h-auto w-full dark:hidden" />
+              {/* eslint-disable-next-line @next/next/no-img-element -- static export: no image optimizer */}
+              <img src={`/captures/dashboard/${shot.name}-dark.png`} alt={shot.alt} width={1440} height={900} loading="lazy" className="hidden h-auto w-full dark:block" />
+              <figcaption className="p-3 text-sm text-lynq-muted">{shot.caption}</figcaption>
+            </figure>
+          ))}
         </div>
         <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm">
           <Link href="/docs/operate/monitoring" className="text-lynq-primary underline-offset-4 hover:underline">Monitoring →</Link>

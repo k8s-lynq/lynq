@@ -103,10 +103,18 @@ type Result struct {
 // Hub renders every active row through every LynqForm that references the hub, as the LynqHub
 // and LynqNode controllers would. Nodes are ordered by row, then by form.
 func Hub(hub *lynqv1.LynqHub, forms []*lynqv1.LynqForm, records []map[string]string) Result {
+	rows := make([]Row, len(records))
+	for i, record := range records {
+		rows[i] = RowFromRecord(hub, record)
+	}
+	return HubRows(hub, forms, rows)
+}
+
+// HubRows is Hub for rows already read through the hub's mappings (internal/datasource/query).
+func HubRows(hub *lynqv1.LynqHub, forms []*lynqv1.LynqForm, rows []Row) Result {
 	engine := template.NewEngine()
 	res := Result{Inactive: []string{}, Nodes: []NodeResult{}}
-	for _, record := range records {
-		row := RowFromRecord(hub, record)
+	for _, row := range rows {
 		if !IsActive(row.Activate) {
 			res.Inactive = append(res.Inactive, row.UID)
 			continue

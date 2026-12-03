@@ -10,9 +10,14 @@
 #   website/scripts/capture/capture.sh            # create or reuse the cluster, capture
 #   KEEP=0 website/scripts/capture/capture.sh     # also delete the cluster afterwards
 #   LYNQ_VERSION=1.1.23 …                         # pin a chart version (default: latest)
-#   ONLY="troubleshoot rollout" …                  # run some parts: hero, troubleshoot, rollout
+#   ONLY="troubleshoot rollout" …                  # run some parts: hero, troubleshoot, rollout, dashboard
 #
-# Needs docker, kind, kubectl and helm.
+# The dashboard part screenshots the Lynq Dashboard (light and dark) into
+# website/public/captures/dashboard/; it shows what the other parts left, so run it after them:
+#   ONLY="hero troubleshoot dashboard" website/scripts/capture/capture.sh
+#
+# Needs docker, kind, kubectl and helm; the dashboard part also node and Playwright's Chromium
+# (cd website && npx playwright install chromium).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -162,6 +167,27 @@ kn ts-04-events-typo events --for lynqnode/acme-typo
 kn ts-05-events-conflict events --for lynqnode/acme-settings
 kn ts-06-events-timeout events --for lynqnode/acme-slow
 kn ts-07-degraded-reasons get lynqnodes -o 'custom-columns=NAME:.metadata.name,DEGRADED:.status.conditions[?(@.type=="Degraded")].reason'
+fi
+
+# --- dashboard: the Lynq Dashboard on this cluster, light and dark (docs: operate/dashboard) -----
+# Before rollout: the screenshots (and their alt text) show what hero and troubleshoot left.
+if run dashboard; then
+APP_VERSION="${CHART_VERSION#* }"
+DASH_IMAGE="ghcr.io/k8s-lynq/lynq-dashboard:${APP_VERSION#v}"
+DASH_PORT="${DASH_PORT:-18080}"
+log "dashboard $DASH_IMAGE on http://localhost:$DASH_PORT"
+# The dashboard runs next to the cluster on kind's docker network and reads it with the kubeconfig
+# kind gives containers there — local mode, as /docs/operate/dashboard runs it. The image starts in
+# cluster mode, so the command sets the mode; it runs as a non-root user, so the path is explicit.
+KCFG="$(mktemp)"
+kind get kubeconfig --internal --name "$CLUSTER" >"$KCFG"
+docker rm -f lynq-capture-dashboard >/dev/null 2>&1 || true
+docker run -d --rm --name lynq-capture-dashboard --network kind -p "$DASH_PORT:8080" \
+  -v "$KCFG:/kubeconfig:ro" "$DASH_IMAGE" /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig >/dev/null
+for _ in $(seq 1 60); do curl -fsS "http://localhost:$DASH_PORT/" >/dev/null 2>&1 && break; sleep 2; done
+node "$ROOT/website/scripts/capture/dashboard.mjs" "http://localhost:$DASH_PORT" "$ROOT/website/public/captures/dashboard"
+docker rm -f lynq-capture-dashboard >/dev/null
+rm -f "$KCFG"
 fi
 
 # --- rollout: maxSkew and progressDeadlineSeconds (blog: roll out a LynqForm change) -----------

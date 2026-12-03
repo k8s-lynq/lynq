@@ -1,0 +1,25 @@
+# Reads the tenants table (rows.sql in this directory). Named customers so the customer-web
+# LynqForms (hubId: customers) render from it unchanged.
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: customers
+spec:
+  source:
+    type: mysql
+    syncInterval: 30s
+    mysql:
+      host: mysql.lynq-demo.svc
+      port: 3306
+      database: lynq_demo
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+      table: tenants
+  valueMappings:
+    uid: tenant_id
+    activate: enabled
+  extraValueMappings:
+    image: container_image
+    plan: tier

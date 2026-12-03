@@ -1,7 +1,8 @@
 name: Website Capture
 
-# Re-records the real terminal output the site shows (website/generated/capture) against the
-# published chart, and opens a PR when it changed. Runs after each release and on demand.
+# Re-records the real terminal output the site shows (website/generated/capture) and the Dashboard
+# screenshots (website/public/captures/dashboard) against the published chart, and opens a PR when
+# they changed. Runs after each release and on demand.
 on:
   release:
     types: [published]
@@ -28,6 +29,16 @@ jobs:
         with:
           install_only: true
 
+      # The dashboard part screenshots with Playwright (website/scripts/capture/dashboard.mjs).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - name: Install Playwright's Chromium
+        working-directory: website
+        run: npm ci && npx playwright install --with-deps chromium
+
       - name: Capture
         env:
           LYNQ_VERSION: ${{ inputs.version }}
@@ -43,5 +54,8 @@ jobs:
           body: |
             Re-ran `website/scripts/capture/capture.sh` against the published chart. Review the diff
             in `website/generated/capture`: a changed column or message may mean a page's prose needs
-            updating too.
-          add-paths: website/generated/capture
+            updating too. Changed Dashboard screenshots (`website/public/captures/dashboard`) may need
+            their alt text in docs/operate/dashboard and on the landing page updated.
+          add-paths: |
+            website/generated/capture
+            website/public/captures/dashboard

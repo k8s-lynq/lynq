@@ -1,24 +1,33 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type Ref } from 'react';
+import Link from 'next/link';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { parse } from 'yaml';
-import { fmt } from '@/lib/i18n/config';
+import { OFFER, useSuggestedLocale } from '@/components/i18n/locale-suggest';
+import { defaultLocale, fmt, localeInfo, localePath, type Locale } from '@/lib/i18n/config';
 import type { PlaygroundMessages } from '@/lib/i18n/playground/en';
 import type { FileName } from '@/lib/sim/customers';
 import { TerminalView } from './terminal-view';
 import { Topology } from './topology';
 import { Tour, type TourStep } from './tour';
-import { useLynqSession, type ReplHandle, type SessionProps } from './use-session';
+import { linkedPreset, useLynqSession, type Dataset, type FormPreset, type ReplHandle, type SessionProps } from './use-session';
 
 const YamlEditor = dynamic(() => import('./yaml-editor'), {
   ssr: false,
   loading: () => <div className="p-4 font-mono text-xs text-lynq-muted">…</div>,
 });
 
+// The tour's first picture: loaded with the tour, not with the page.
+const TourVisual = dynamic(() => import('./tour-visual'), {
+  ssr: false,
+  loading: () => <div className="aspect-video w-full" />,
+});
+
 const FILES: FileName[] = ['lynqform.yaml', 'lynqhub.yaml'];
 const TOUR_KEY = 'lynq-playground-tour-v1';
 type Tab = 'topology' | FileName;
+
 
 export interface WorkspaceProps extends Omit<SessionProps, 'variant' | 'messages' | 'onEdit'> {
   messages: Pick<PlaygroundMessages, 'repl' | 'workspace' | 'topology' | 'tour'>;
@@ -27,7 +36,13 @@ export interface WorkspaceProps extends Omit<SessionProps, 'variant' | 'messages
   /** Right side of the top bar (language switcher). */
   actions?: ReactNode;
   /** LynqForms for the same rows and hub (examples/customer-web/forms). */
-  presets?: { id: string; yaml: string; kinds: string[] }[];
+  presets?: FormPreset[];
+  /** The page's language; the first tour offers the visitor's own first when it differs. */
+  locale?: Locale;
+  /** Called once when a link opened the Playground on a preset (`?preset=<id>`). */
+  onLinkedPreset?: (id: string) => void;
+  /** Tables to load into the Playground's SQLite (examples/datasets), with the LynqHub for each. */
+  datasets?: Dataset[];
   ref?: Ref<ReplHandle>;
 }
 
@@ -35,12 +50,15 @@ export interface WorkspaceProps extends Omit<SessionProps, 'variant' | 'messages
  * The Playground as an editor: a guide in the sidebar, the cluster's topology and the manifests as
  * tabs, and the terminal as the bottom panel. A first visit gets a tour; the Tour button replays it.
  */
-export function Workspace({ messages, title, guide, actions, presets = [], ref, ...props }: WorkspaceProps) {
+export function Workspace({ messages, title, guide, actions, presets = [], datasets = [], locale = defaultLocale, onLinkedPreset, ref, ...props }: WorkspaceProps) {
   const [tab, setTab] = useState<Tab>('topology');
   // Unsaved editor buffers, per file. A file without one shows its saved draft.
   const [buffers, setBuffers] = useState<Partial<Record<FileName, string>>>({});
   const [guideOpen, setGuideOpen] = useState(true);
   const [tourOpen, setTourOpen] = useState(false);
+  // The tour that opened by itself on a first visit, not one replayed with the Tour button.
+  const [firstTour, setFirstTour] = useState(false);
+  const suggested = useSuggestedLocale(locale);
   const w = messages.workspace;
 
   const openFile = (file: FileName, text?: string) => {
@@ -56,8 +74,64 @@ export function Workspace({ messages, title, guide, actions, presets = [], ref, 
     if (FILES.includes(f) && dirty(f)) save(f);
     setTab('topology');
   };
-  const session = useLynqSession({ ...props, variant: 'full', messages: messages.repl, onEdit: (file) => openFile(file), beforeCommand });
-  const { sim, view, syncing, fresh, leaving, typeInto, inputRef, saveFile, schema } = session;
+  const session = useLynqSession({ ...props, presets, variant: 'full', messages: messages.repl, onEdit: (file) => openFile(file), beforeCommand });
+  const { sim, view, syncing, fresh, leaving, typeInto, run, inputRef, saveFile, schema, push, scheduleSync } = session;
+  const r = messages.repl;
+
+  // The table: a demo dataset (its rows.sql and the LynqHub that maps it), a file of the visitor's,
+  // and both files back out to run on a real cluster. Only with SQLite (the full Playground).
+  // Shown once SQLite has attached: before that, a load would go nowhere and the hub it applies
+  // would query a table that does not exist.
+  const tableTools = !!props.rowsSql && datasets.length > 0 && !!sim.table;
+  const activeDataset = datasets.find((d) => d.hub === view.applied['lynqhub.yaml'])?.id;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const datasetName = (id: string) => (w.datasets as Record<string, string>)[id] ?? id;
+  function loadTable(source: string | Uint8Array, name: string): boolean {
+    try {
+      sim.load(source);
+      return true;
+    } catch (e) {
+      push('err', fmt(r.loadFailed, { file: name, error: e instanceof Error ? e.message : String(e) }));
+      return false;
+    }
+  }
+  function loadDataset(d: Dataset) {
+    if (!loadTable(d.sql, `${d.id}/rows.sql`)) return;
+    push('note', fmt(r.datasetLoaded, { name: datasetName(d.id) }));
+    if (view.applied['lynqhub.yaml'] === d.hub) return scheduleSync(400);
+    // Its LynqHub maps other columns: put it in lynqhub.yaml and apply it, visibly.
+    setBuffers((b) => {
+      const next = { ...b };
+      delete next['lynqhub.yaml'];
+      return next;
+    });
+    saveFile('lynqhub.yaml', d.hub);
+    setTab('topology');
+    void typeInto('kubectl apply -f lynqhub.yaml');
+  }
+  async function openTableFile(file: File) {
+    const sql = /\.(sql|txt)$/i.test(file.name);
+    const ok = loadTable(sql ? await file.text() : new Uint8Array(await file.arrayBuffer()), file.name);
+    if (!ok) return;
+    push('note', fmt(r.fileLoaded, { file: file.name }));
+    if (!sql) push('note', r.sqliteOnly);
+    openFile('lynqhub.yaml');
+    scheduleSync(400);
+  }
+  function download(name: string, text: string) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  function downloadRows() {
+    try {
+      download('rows.sql', sim.table!.dump(view.mapping.table));
+    } catch (e) {
+      push('err', fmt(r.loadFailed, { file: 'rows.sql', error: e instanceof Error ? e.message : String(e) }));
+    }
+  }
 
   useImperativeHandle(
     ref,
@@ -73,8 +147,21 @@ export function Workspace({ messages, title, guide, actions, presets = [], ref, 
     // no deps: the handle closes over this render's buffers and applied form
   );
 
-  // First visit: the tour, once.
+  // A link to a preset applies it at once, without typing (its seed rows are prerendered). Once,
+  // on arrival: afterwards the address follows the visitor's choice.
+  const arrived = useRef(false);
   useEffect(() => {
+    if (arrived.current) return;
+    arrived.current = true;
+    const id = linkedPreset(presets);
+    if (!id) return;
+    applyPreset(id, true);
+    onLinkedPreset?.(id);
+  });
+
+  // First visit: the tour, once. A link to a preset skips it: that visitor came to see the preset.
+  useEffect(() => {
+    if (linkedPreset(presets)) return;
     let seen = true;
     try {
       seen = localStorage.getItem(TOUR_KEY) === '1';
@@ -82,11 +169,15 @@ export function Workspace({ messages, title, guide, actions, presets = [], ref, 
       /* storage blocked: skip the automatic tour */
     }
     if (seen) return;
-    const t = setTimeout(() => setTourOpen(true), 900);
+    const t = setTimeout(() => {
+      setFirstTour(true);
+      setTourOpen(true);
+    }, 900);
     return () => clearTimeout(t);
-  }, []);
+  }, [presets]);
   const closeTour = () => {
     setTourOpen(false);
+    setFirstTour(false);
     try {
       localStorage.setItem(TOUR_KEY, '1');
     } catch {
@@ -117,8 +208,11 @@ export function Workspace({ messages, title, guide, actions, presets = [], ref, 
     }
   }, [appliedForm, schema.formName]);
   const activePreset = presets.find((p) => p.yaml === appliedForm)?.id;
-  /** Puts a preset in lynqform.yaml and applies it, visibly, through the terminal. */
-  function applyPreset(id: string) {
+  /**
+   * Puts a preset in lynqform.yaml and applies it, visibly, through the terminal: typed out when the
+   * visitor picks one, run at once when a link asked for it.
+   */
+  function applyPreset(id: string, now = false) {
     const p = presets.find((x) => x.id === id);
     if (!p || p.yaml === appliedForm) return;
     setBuffers((b) => {
@@ -128,15 +222,28 @@ export function Workspace({ messages, title, guide, actions, presets = [], ref, 
     });
     saveFile('lynqform.yaml', p.yaml);
     setTab('topology');
-    void typeInto('kubectl apply -f lynqform.yaml');
+    if (now) run('kubectl apply -f lynqform.yaml');
+    else void typeInto('kubectl apply -f lynqform.yaml');
   }
+
+  // The address follows the applied preset, so the page can be shared as it is. The example's own
+  // form, or a form the visitor changed, has no preset in the address.
+  useEffect(() => {
+    if (!presets.length) return;
+    const url = new URL(location.href);
+    const want = activePreset && activePreset !== 'web' ? activePreset : null;
+    if (url.searchParams.get('preset') === want) return;
+    if (want) url.searchParams.set('preset', want);
+    else url.searchParams.delete('preset');
+    history.replaceState(history.state, '', url);
+  }, [activePreset, presets]);
 
   const leavingNames = new Set(leaving.map((n) => n.name));
   const shownNodes = [...view.nodes, ...leaving.filter((l) => !view.nodes.some((n) => n.name === l.name))].sort((a, b) => a.name.localeCompare(b.name));
 
   const t = messages.tour;
   const steps: TourStep[] = [
-    { title: t.welcome.title, body: t.welcome.body },
+    { title: t.welcome.title, body: t.welcome.body, media: <TourVisual /> },
     { target: 'guide', title: t.guide.title, body: t.guide.body },
     { target: 'topology', title: t.topology.title, body: t.topology.body },
     { target: 'tabs', title: t.tabs.title, body: t.tabs.body },
@@ -158,7 +265,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], ref, 
         </button>
         <h1 className="text-sm font-semibold">{title}</h1>
         <span className="font-mono text-[11px] text-lynq-muted">
-          {schema.table} → LynqHub/{schema.hubName} → LynqForm/{formName}
+          {view.mapping.table} → LynqHub/{schema.hubName} → LynqForm/{formName}
         </span>
         <span className="ml-auto flex items-center gap-2">
           <button
@@ -243,10 +350,61 @@ export function Workspace({ messages, title, guide, actions, presets = [], ref, 
                 {!activePreset && <span className="rounded-full border border-dashed border-lynq-border px-2.5 py-1 text-xs text-lynq-muted">{w.presetCustom}</span>}
               </div>
             )}
+            {tab === 'topology' && tableTools && (
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-lynq-border px-3 py-2">
+                <span className="mr-1 text-xs text-lynq-muted">{w.tableLabel}</span>
+                {datasets.map((d) => {
+                  const on = activeDataset === d.id;
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => loadDataset(d)}
+                      className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                        on ? 'border-kind-row bg-[color-mix(in_srgb,var(--lynq-kind-row)_16%,var(--lynq-surface))] text-lynq-fg' : 'border-lynq-border text-lynq-muted hover:border-kind-row hover:text-lynq-fg'
+                      }`}
+                    >
+                      {datasetName(d.id)}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => fileInput.current?.click()}
+                  className="rounded-full border border-dashed border-lynq-border px-2.5 py-1 text-xs text-lynq-muted hover:border-kind-row hover:text-lynq-fg"
+                >
+                  {w.openFile}
+                </button>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept=".sql,.txt,.sqlite,.sqlite3,.db"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) void openTableFile(f);
+                  }}
+                />
+                <span className="ml-auto flex items-center gap-2 text-xs text-lynq-muted">
+                  <span>{w.downloadLabel}</span>
+                  <button type="button" onClick={downloadRows} className="font-mono text-lynq-fg hover:text-lynq-primary">
+                    rows.sql ↓
+                  </button>
+                  <button type="button" onClick={() => download('lynqhub.yaml', view.applied['lynqhub.yaml'])} className="font-mono text-lynq-fg hover:text-lynq-primary">
+                    lynqhub.yaml ↓
+                  </button>
+                  <Link href="/docs/quickstart#start-a-database-with-three-customers" className="text-lynq-primary hover:underline">
+                    {w.onYourCluster}
+                  </Link>
+                </span>
+              </div>
+            )}
             <div className="relative min-h-0 flex-1">
             {tab === 'topology' ? (
               <Topology
-                schema={schema}
+                mapping={view.mapping}
                 rows={view.rows}
                 nodes={shownNodes}
                 leaving={leavingNames}
@@ -255,7 +413,9 @@ export function Workspace({ messages, title, guide, actions, presets = [], ref, 
                 hubName={schema.hubName}
                 formName={formName}
                 messages={messages.topology}
-                onToggleRow={(id, on) => void typeInto(`UPDATE ${schema.table} SET ${schema.activeColumn} = ${on ? 'TRUE' : 'FALSE'} WHERE id = '${id}';`)}
+                onToggleRow={(id, on) =>
+                  void typeInto(`UPDATE ${view.mapping.table} SET ${view.mapping.activate} = ${on ? 'TRUE' : 'FALSE'} WHERE ${view.mapping.uid} = '${id}';`)
+                }
               />
             ) : (
               <div
@@ -300,9 +460,40 @@ export function Workspace({ messages, title, guide, actions, presets = [], ref, 
         </main>
       </div>
 
-      <p className="border-t border-lynq-border px-3 py-1.5 text-[11px] text-lynq-muted">{fmt(messages.repl.simulated, { interval: props.syncInterval })}</p>
+      <p className="border-t border-lynq-border px-3 py-1.5 text-[11px] text-lynq-muted">{fmt(props.rowsSql ? messages.repl.playgroundFooter : messages.repl.simulated, { interval: props.syncInterval })}</p>
 
-      <Tour steps={steps} open={tourOpen} onClose={closeTour} labels={{ next: t.next, back: t.back, done: t.done, skip: t.skip, of: t.of }} />
+      <Tour
+        steps={steps}
+        open={tourOpen}
+        onClose={closeTour}
+        labels={{ next: t.next, back: t.back, done: t.done, skip: t.skip, of: t.of }}
+        lead={
+          firstTour && suggested
+            ? (go) => (
+                // The visitor's language first: that page's tour starts on its own, since this one
+                // is not marked as seen.
+                <div lang={localeInfo[suggested].tag}>
+                  <p className="font-mono text-[11px] text-lynq-muted">{localeInfo[suggested].name}</p>
+                  <h2 id="tour-title" className="mt-1 text-base font-semibold">
+                    {OFFER[suggested]}
+                  </h2>
+                  <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+                    <button type="button" onClick={go} lang={localeInfo[locale].tag} className="rounded-full border border-lynq-border px-3 py-1 text-sm hover:border-lynq-primary">
+                      {t.continueIn}
+                    </button>
+                    <Link
+                      href={`${localePath(suggested, '/playground')}${typeof location === 'undefined' ? '' : location.search}`}
+                      autoFocus
+                      className="rounded-full bg-lynq-primary px-3.5 py-1 text-sm font-medium text-[var(--lynq-primary-foreground)]"
+                    >
+                      {localeInfo[suggested].name} →
+                    </Link>
+                  </div>
+                </div>
+              )
+            : undefined
+        }
+      />
     </div>
   );
 }

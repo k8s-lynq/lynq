@@ -5,8 +5,9 @@
  * active (the hub's rule), and prints SQL and kubectl output in their usual shapes, with column
  * layouts taken from website/generated/capture.
  */
-import { stringify } from 'yaml';
+import { parse, stringify } from 'yaml';
 import type { RenderedNode, RenderedObject, RenderResult } from '@/lib/lynq-engine';
+import type { SqliteTable } from './sqlite';
 
 export type Row = Record<string, string>;
 export interface Column {
@@ -23,6 +24,36 @@ export interface Schema {
   namespace: string;
   hubName: string;
   formName: string;
+}
+
+/** Which table the applied LynqHub reads and which of its columns hold the uid, activate and extras. */
+export interface TableMapping {
+  table: string;
+  uid: string;
+  activate: string;
+  /** Template variable → column. */
+  extra: Record<string, string>;
+}
+
+/** The applied LynqHub's mapping; the example's schema when the hub cannot be read. */
+export function hubMapping(hubYaml: string, schema: Schema): TableMapping {
+  const fallback: TableMapping = {
+    table: schema.table,
+    uid: schema.columns.find((c) => c.primary)?.name ?? 'id',
+    activate: schema.activeColumn,
+    extra: {},
+  };
+  try {
+    const spec = (parse(hubYaml) as { spec?: { source?: { mysql?: { table?: string } }; valueMappings?: { uid?: string; activate?: string }; extraValueMappings?: Record<string, string> } })?.spec;
+    return {
+      table: spec?.source?.mysql?.table || fallback.table,
+      uid: spec?.valueMappings?.uid || fallback.uid,
+      activate: spec?.valueMappings?.activate || fallback.activate,
+      extra: spec?.extraValueMappings ?? {},
+    };
+  } catch {
+    return fallback;
+  }
 }
 
 const TRUTHY = new Set(['1', 'true', 'TRUE', 'True', 'yes', 'YES', 'Yes']);
@@ -198,14 +229,16 @@ export function execSql(state: State, schema: Schema, input: string): SqlResult 
 // ---- the hub's sync ------------------------------------------------------------------------------
 
 /** Renders every row through the applied manifests: the same call the LynqHub controller makes. */
-export type RenderAll = (rows: Row[], files: Files) => RenderResult | Promise<RenderResult>;
+export type RenderAll = (rows: Row[], files: Files) => SyncedResult | Promise<SyncedResult>;
+/** A render, plus the statement the hub ran on the table when the engine read it (lynqSync). */
+export type SyncedResult = RenderResult & { query?: string };
 
 /** One LynqHub sync: LynqNodes become exactly what the engine renders for the current rows. */
 export async function sync(state: State, render: RenderAll, now: number) {
   const res = await render(state.rows, state.applied);
   if (res.error) {
     state.hubError = res.error;
-    return { created: [] as string[], deleted: [] as string[], error: res.error };
+    return { created: [] as string[], deleted: [] as string[], error: res.error, query: res.query };
   }
   state.hubError = undefined;
   const created: string[] = [];
@@ -222,7 +255,7 @@ export async function sync(state: State, render: RenderAll, now: number) {
     state.nodes.set(name, { node, createdAt: prev?.createdAt ?? now });
     if (!prev) created.push(name);
   }
-  return { created, deleted };
+  return { created, deleted, query: res.query };
 }
 
 // ---- kubectl -------------------------------------------------------------------------------------
@@ -404,6 +437,8 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
 // ---- store for React (useSyncExternalStore) -------------------------------------------------------
 
 export interface View {
+  /** The applied LynqHub's table and columns: what the topology lays out. */
+  mapping: TableMapping;
   nodes: RenderedNode[];
   inactive: number;
   customized: boolean;
@@ -413,11 +448,18 @@ export interface View {
   applied: Files;
 }
 
-/** The simulated table and cluster as an external store: handlers drive it, React reads views. */
+/**
+ * The table and the simulated cluster as an external store: handlers drive it, React reads views.
+ * The table is a small JS one (the landing hero) until a SQLite table is attached (the Playground);
+ * then SQL runs there and `rows` mirrors it.
+ */
 export class SimStore {
   private state: State;
   private view: View;
   private listeners = new Set<() => void>();
+  private sqlite: SqliteTable | null = null;
+  /** Something changed since the example started: worth keeping in this browser. */
+  touched = false;
 
   constructor(
     private readonly schema: Schema,
@@ -436,12 +478,50 @@ export class SimStore {
     return this.state.customized;
   }
 
+  /** The SQLite table, when one is attached. */
+  get table() {
+    return this.sqlite;
+  }
+  attach(table: SqliteTable) {
+    this.sqlite = table;
+    this.refreshRows();
+    this.emit();
+  }
+  /** The applied LynqHub's table and columns. */
+  mapping(): TableMapping {
+    return hubMapping(this.state.applied['lynqhub.yaml'], this.schema);
+  }
+  /** The rows mirror: the applied hub's table, read from SQLite. */
+  private refreshRows() {
+    if (this.sqlite) this.state.rows = this.sqlite.rows(this.mapping().table);
+  }
+  /** Replaces the table's contents (a .sql text or a SQLite file). */
+  load(source: string | Uint8Array) {
+    this.sqlite?.load(source);
+    this.touched = true;
+    this.refreshRows();
+    this.emit();
+  }
+  /** Puts back a saved session's manifests (the table comes with `attach`). */
+  restoreFiles(draft: Files, applied: Files) {
+    this.state.draft = { ...draft };
+    this.state.applied = { ...applied };
+    this.state.customized = Object.keys(applied).some((k) => applied[k as FileName] !== this.seed().applied[k as FileName]);
+    this.touched = true;
+    this.refreshRows();
+    this.emit();
+  }
   reset() {
+    this.sqlite?.reset();
     this.state = this.seed();
+    this.refreshRows();
+    this.touched = false;
     this.emit();
   }
   sql(statement: string): SqlResult {
-    const res = execSql(this.state, this.schema, statement);
+    const res = this.sqlite ? this.sqlite.exec(statement) : execSql(this.state, this.schema, statement);
+    this.refreshRows();
+    if (res.wrote) this.touched = true;
     this.emit();
     return res;
   }
@@ -453,6 +533,7 @@ export class SimStore {
   }
   saveDraft(name: FileName, text: string) {
     this.state.draft[name] = text;
+    this.touched = true;
     this.emit();
   }
   /** kubectl apply -f: the draft becomes what the cluster runs. Returns false when unchanged. */
@@ -460,6 +541,7 @@ export class SimStore {
     if (this.state.applied[name] === this.state.draft[name]) return false;
     this.state.applied[name] = this.state.draft[name];
     this.state.customized = true;
+    this.refreshRows(); // a LynqHub may name another table
     this.emit();
     return true;
   }
@@ -475,8 +557,10 @@ export class SimStore {
   }
   private makeView(): View {
     const names = new Set([...this.state.nodes.values()].map((n) => n.node.uid));
-    const pk = this.schema.columns.find((c) => c.primary)?.name ?? 'id';
+    const mapping = this.mapping();
+    const pk = mapping.uid;
     return {
+      mapping,
       nodes: [...this.state.nodes.values()].map((n) => n.node).sort((a, b) => a.name.localeCompare(b.name)),
       inactive: this.state.rows.filter((r) => !names.has(r[pk])).length,
       customized: this.state.customized,

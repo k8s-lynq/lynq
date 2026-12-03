@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 export interface TourStep {
@@ -8,6 +8,8 @@ export interface TourStep {
   target?: string;
   title: string;
   body: string;
+  /** A picture above the title; the card is wider for it. Decorative: the text must say the same. */
+  media?: ReactNode;
 }
 
 export interface TourLabels {
@@ -25,16 +27,32 @@ const CARD_W = 340;
 /**
  * Coach marks: dims the page, spotlights one region at a time and explains it. Keyboard: ← → to
  * move, Esc to close. Closing never loses anything; the page's Tour button replays it.
+ * `lead` is a card shown, centred, before the first step (the language choice); it calls `go` to
+ * start the steps.
  */
-export function Tour({ steps, open, onClose, labels }: { steps: TourStep[]; open: boolean; onClose: () => void; labels: TourLabels }) {
+export function Tour({
+  steps,
+  open,
+  onClose,
+  labels,
+  lead,
+}: {
+  steps: TourStep[];
+  open: boolean;
+  onClose: () => void;
+  labels: TourLabels;
+  lead?: (go: () => void) => ReactNode;
+}) {
   const [i, setI] = useState(0);
+  const [leadDone, setLeadDone] = useState(false);
+  const leading = !!lead && !leadDone;
   const [box, setBox] = useState<Box | null>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const step = steps[Math.min(i, steps.length - 1)];
 
   // Measure the target after layout (and on resize/scroll), outside React's render.
   useEffect(() => {
-    if (!open) return;
+    if (!open || leading) return;
     let raf = 0;
     const measure = () => {
       cancelAnimationFrame(raf);
@@ -58,26 +76,28 @@ export function Tour({ steps, open, onClose, labels }: { steps: TourStep[]; open
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', measure, true);
     };
-  }, [open, step.target]);
+  }, [open, leading, step.target]);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
+      else if (leading) return;
       else if (e.key === 'ArrowRight') setI((v) => Math.min(v + 1, steps.length - 1));
       else if (e.key === 'ArrowLeft') setI((v) => Math.max(v - 1, 0));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose, steps.length]);
+  }, [open, leading, onClose, steps.length]);
 
   if (!open || typeof document === 'undefined') return null;
 
   // Card: beside the target when there is room, else below or above it, else centred.
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  let style: React.CSSProperties = { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' };
-  if (box) {
+  // Centred with `translate`, not `transform`: the entrance animation (hero-fade) owns transform.
+  let style: React.CSSProperties = { top: '50%', left: '50%', translate: '-50% -50%' };
+  if (box && !leading) {
     const w = Math.min(CARD_W, vw - 24);
     if (box.left + box.width + 16 + w < vw) style = { top: Math.max(12, Math.min(box.top, vh - 260)), left: box.left + box.width + 16 };
     else if (box.left - 16 - w > 0) style = { top: Math.max(12, Math.min(box.top, vh - 260)), left: box.left - 16 - w };
@@ -92,13 +112,18 @@ export function Tour({ steps, open, onClose, labels }: { steps: TourStep[]; open
 
   return createPortal(
     <div className="fixed inset-0 z-[100]" role="dialog" aria-modal="true" aria-labelledby="tour-title">
-      {box ? <div className="tour-spot" style={box} /> : <div className="fixed inset-0 bg-black/55" />}
+      {box && !leading ? <div className="tour-spot" style={box} /> : <div className="fixed inset-0 bg-black/55" />}
       <div className="absolute inset-0" onClick={close} />
       <div
-        className="hero-fade absolute w-[min(340px,calc(100vw-24px))] rounded-xl border border-lynq-border bg-lynq-surface p-4 shadow-2xl"
+        className={`hero-fade absolute ${step.media && !leading ? 'w-[min(560px,calc(100vw-24px))]' : 'w-[min(340px,calc(100vw-24px))]'} max-h-[calc(100vh-24px)] overflow-y-auto rounded-xl border border-lynq-border bg-lynq-surface p-4 shadow-2xl`}
         style={style}
-        key={i}
+        key={leading ? 'lead' : i}
       >
+        {leading ? (
+          lead!(() => setLeadDone(true))
+        ) : (
+          <>
+        {step.media ? <div className="mb-3 overflow-hidden rounded-lg border border-lynq-border">{step.media}</div> : null}
         <p className="font-mono text-[11px] text-lynq-muted">
           {i + 1} {labels.of} {steps.length}
         </p>
@@ -126,6 +151,8 @@ export function Tour({ steps, open, onClose, labels }: { steps: TourStep[]; open
             </button>
           </span>
         </div>
+          </>
+        )}
       </div>
     </div>,
     document.body,
