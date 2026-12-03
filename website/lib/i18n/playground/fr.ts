@@ -117,6 +117,7 @@ export const fr = {
     unread: "non lue par ce LynqHub · cliquer pour SELECT",
     missing: "absente de la base",
     notLinked: "hubId : {hubId} — non lié",
+    missingColumns: "colonne {columns} absente",
   },
   tour: {
     next: 'Suivant',

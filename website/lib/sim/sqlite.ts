@@ -42,7 +42,10 @@ export interface SqliteTable {
   query(sql: string): string;
   /** The database file, to keep the session in this browser. */
   save(): Uint8Array;
-  /** Replaces the database: a .sql text (run as is) or a SQLite file. */
+  /**
+   * Loads a .sql text or a SQLite file into the database: each table it holds replaces the table
+   * of the same name, and every other table stays. A file that fails to load changes nothing.
+   */
   load(source: string | Uint8Array): void;
   /** A table as SQL — its CREATE TABLE and one INSERT — to load into MySQL or SQLite. */
   dump(table: string): string;
@@ -78,6 +81,36 @@ function grid(r: SqlJsResult): string[] {
   const line = (vals: string[]) => '| ' + vals.map((v, i) => v.padEnd(w[i])).join(' | ') + ' |';
   const n = r.values.length;
   return [sep, line(r.columns), sep, ...cells.map(line), sep, `${n} row${n === 1 ? '' : 's'} in set`];
+}
+
+const quoteIdent = (name: string) => `"${name.replace(/"/g, '""')}"`;
+
+/** The tables a SQL script creates, by name. */
+function createdTables(sql: string): string[] {
+  return [...sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?[`"[]?(\w+)/gi)].map((m) => m[1]);
+}
+
+/** Copies every table of a SQLite file into a database, replacing tables of the same name. */
+function copyTables(from: SqlJsDatabase, into: SqlJsDatabase) {
+  try {
+    const [r] = from.exec("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"); // throws when it is not SQLite
+    for (const [name, create] of r?.values ?? []) {
+      const table = String(name);
+      into.exec(`DROP TABLE IF EXISTS ${quoteIdent(table)}`);
+      into.exec(String(create));
+      const [data] = from.exec(`SELECT * FROM ${quoteIdent(table)}`);
+      if (!data) continue;
+      const cols = data.columns.map(quoteIdent).join(', ');
+      for (const row of data.values) {
+        const values = row.map((v) =>
+          v === null ? 'NULL' : typeof v === 'number' ? String(v) : v instanceof Uint8Array ? `X'${Array.from(v, (b) => b.toString(16).padStart(2, '0')).join('')}'` : `'${String(v).replace(/'/g, "''")}'`,
+        );
+        into.exec(`INSERT INTO ${quoteIdent(table)} (${cols}) VALUES (${values.join(', ')})`);
+      }
+    }
+  } finally {
+    from.close();
+  }
 }
 
 /** Opens the table: from a saved session when there is one, else from rows.sql. */
@@ -140,11 +173,16 @@ export async function openSqlite(rowsSql: string, saved?: Uint8Array): Promise<S
     },
     save: () => db.export(),
     load(source) {
-      // Build the new database first, so a file that fails to load leaves the old one in place.
-      const next = typeof source === 'string' ? new SQL.Database() : new SQL.Database(source);
+      // Work on a copy, so a file that fails to load leaves the database as it was.
+      const next = new SQL.Database(db.export());
       try {
-        if (typeof source === 'string') next.exec(source);
-        else next.exec('SELECT name FROM sqlite_master LIMIT 1'); // throws when it is not SQLite
+        if (typeof source === 'string') {
+          // A table the script creates replaces the one of that name; the others stay.
+          for (const t of createdTables(source)) next.exec(`DROP TABLE IF EXISTS ${quoteIdent(t)}`);
+          next.exec(source);
+        } else {
+          copyTables(new SQL.Database(source), next);
+        }
       } catch (e) {
         next.close();
         throw e;

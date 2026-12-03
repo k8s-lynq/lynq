@@ -123,6 +123,7 @@ export const en = {
     unread: "not read by this LynqHub · click to SELECT",
     missing: "not in the database",
     notLinked: "hubId: {hubId} — not linked",
+    missingColumns: "no column {columns}",
   },
   tour: {
     next: 'Next',

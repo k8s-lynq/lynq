@@ -26,9 +26,8 @@ const TourVisual = dynamic(() => import('./tour-visual'), {
 
 const FILES: FileName[] = ['lynqform.yaml', 'lynqhub.yaml'];
 const TOUR_KEY = 'lynq-playground-tour-v1';
-/** The tables a dataset's rows.sql creates, sorted and joined, to compare with the database's. */
-const datasetTables = (sql: string) =>
-  [...sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?[`"]?(\w+)/gi)].map((m) => m[1]).sort().join(',');
+/** The tables a dataset's rows.sql creates. */
+const datasetTables = (sql: string) => [...sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?[`"]?(\w+)/gi)].map((m) => m[1]);
 type Tab = 'topology' | FileName;
 
 
@@ -86,10 +85,12 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
   // Shown once SQLite has attached: before that, a load would go nowhere and the hub it applies
   // would query a table that does not exist.
   const tableTools = !!props.rowsSql && datasets.length > 0 && !!sim.table;
-  // A dataset is the active one while its LynqHub is applied and the database holds its tables, not
-  // while a file the visitor opened happens to be read by the same hub.
-  const tableNames = view.tables.map((x) => x.name).sort().join(',');
-  const activeDataset = datasets.find((d) => d.hub === view.applied['lynqhub.yaml'] && datasetTables(d.sql) === tableNames)?.id;
+  // A dataset is the active one while its LynqHub is applied and the database holds its tables.
+  // Loading a file keeps the other tables, so the database may hold more than the dataset's.
+  const tableNames = new Set(view.tables.map((x) => x.name));
+  const activeDataset = datasets.find(
+    (d) => d.hub === view.applied['lynqhub.yaml'] && datasetTables(d.sql).every((name) => tableNames.has(name)),
+  )?.id;
   const fileInput = useRef<HTMLInputElement>(null);
   const datasetName = (id: string) => (w.datasets as Record<string, string>)[id] ?? id;
   function loadTable(source: string | Uint8Array, name: string): boolean {

@@ -23,6 +23,7 @@ export interface TopologyMessages {
   unread: string;
   missing: string;
   notLinked: string;
+  missingColumns: string;
 }
 
 type Selection = { node: string; object?: string } | null;
@@ -116,6 +117,12 @@ export function Topology({
   const missing = tables.length > 0 && others.length === tables.length;
   const pk = mapping.uid;
   const active = mapping.activate;
+  // Mapped columns the table does not have (valueMappings left from another table): the hub's
+  // query fails on them, so rows are shown by position and cannot be switched.
+  const absentColumns = rows.length ? [pk, active].filter((c) => !(c in rows[0])) : [];
+  const byPosition = absentColumns.length > 0;
+  // What makes the hub's query fail, said on the hub (the table card is too narrow for it).
+  const hubWarning = missing ? t.missing : byPosition ? fmt(t.missingColumns, { columns: absentColumns.join(', ') }) : '';
   // One extra value on each row: the one mapped to `plan` when there is one.
   const extra = mapping.extra.plan ?? Object.values(mapping.extra)[0];
   const [selected, setSelected] = useState<Selection>(null);
@@ -135,10 +142,11 @@ export function Topology({
   // Slots in table order; a node whose row is gone (deleted) keeps a slot while it leaves.
   const slots: Slot[] = useMemo(() => {
     const byUid = new Map(nodes.map((n) => [n.uid, n]));
-    const out: Slot[] = rows.map((r) => ({ uid: r[pk], row: r, node: byUid.get(r[pk]) }));
-    for (const n of nodes) if (!rows.some((r) => r[pk] === n.uid)) out.push({ uid: n.uid, node: n });
+    const key = (r: Row, i: number) => (byPosition ? `#${i + 1}` : r[pk]);
+    const out: Slot[] = rows.map((r, i) => ({ uid: key(r, i), row: r, node: byUid.get(key(r, i)) }));
+    for (const n of nodes) if (!out.some((s) => s.uid === n.uid)) out.push({ uid: n.uid, node: n });
     return out;
-  }, [rows, nodes, pk]);
+  }, [rows, nodes, pk, byPosition]);
 
   const layout = useMemo(() => {
     const placed = new Map<string, Placed>();
@@ -158,7 +166,8 @@ export function Topology({
     const bottom = Math.max(y - GAP, top + CARD_H);
     const mid = centers.length ? (Math.min(...centers) + Math.max(...centers)) / 2 : top + CARD_H / 2;
     placed.set('db', { x: COL.table.x, y: PAD, w: COL.table.w, h: bottom + 8 - PAD });
-    placed.set('hub', { x: COL.hub.x, y: mid - NODE_H / 2, w: COL.hub.w, h: NODE_H });
+    const hubH = hubWarning ? NODE_H + 14 : NODE_H;
+    placed.set('hub', { x: COL.hub.x, y: mid - hubH / 2, w: COL.hub.w, h: hubH });
     // An unlinked form carries one more line: the hub it names instead.
     const formH = linked ? NODE_H : NODE_H + 14;
     placed.set('form', { x: COL.form.x, y: mid - formH / 2, w: COL.form.w, h: formH });
@@ -169,7 +178,7 @@ export function Topology({
       oy += HEAD_H + 18 + 8;
     }
     return { placed, height: (others.length ? oy - 8 : bottom) + PAD };
-  }, [slots, others, linked]);
+  }, [slots, others, linked, hubWarning]);
 
   const P = (k: string) => layout.placed.get(k)!;
   const right = (p: Placed) => [p.x + p.w, p.y + p.h / 2] as const;
@@ -243,9 +252,9 @@ export function Topology({
               {/* the lid last, so the body does not cover its outline; only its fill is faint */}
               <ellipse cx="20" cy="6" rx="16" ry="5" fill="currentColor" fillOpacity="0.25" stroke="currentColor" strokeWidth="1.5" />
             </svg>
-            <span className="shrink-0 font-mono text-xs font-semibold">{mapping.table}</span>
-            <span title={missing ? t.missing : undefined} className={`ml-auto min-w-0 truncate font-mono text-[10px] ${missing ? 'text-status-failed' : 'text-lynq-muted'}`}>
-              {missing ? t.missing : `${rows.length} ${t.rows}`}
+            <span className="truncate font-mono text-xs font-semibold">{mapping.table}</span>
+            <span className={`ml-auto shrink-0 font-mono text-[10px] ${hubWarning ? 'text-status-failed' : 'text-lynq-muted'}`}>
+              {rows.length} {t.rows}
             </span>
           </div>
 
@@ -253,6 +262,11 @@ export function Topology({
           <div style={at(P('hub'))} className="topo-card flex flex-col justify-center rounded-lg border border-kind-hub/60 bg-[color-mix(in_srgb,var(--lynq-kind-hub)_10%,var(--lynq-surface))] px-3">
             <span className="font-mono text-[10px] uppercase tracking-widest text-kind-hub">LynqHub</span>
             <span className="truncate font-mono text-sm font-semibold">{hubName}</span>
+            {hubWarning && (
+              <span title={hubWarning} className="truncate font-mono text-[10px] text-status-failed">
+                {hubWarning}
+              </span>
+            )}
           </div>
           <div style={at(P('form'))} className="topo-card flex flex-col justify-center rounded-lg border border-kind-form/60 bg-[color-mix(in_srgb,var(--lynq-kind-form)_10%,var(--lynq-surface))] px-3">
             <span className="font-mono text-[10px] uppercase tracking-widest text-kind-form">LynqForm</span>
@@ -296,8 +310,8 @@ export function Topology({
                 <button
                   type="button"
                   style={at(P(`tag:${s.uid}`))}
-                  disabled={!s.row}
-                  onClick={() => s.row && onToggleRow?.(s.uid, !on)}
+                  disabled={!s.row || byPosition}
+                  onClick={() => s.row && !byPosition && onToggleRow?.(s.uid, !on)}
                   title={on ? t.toggleOff : t.toggleOn}
                   className={`topo-card grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 overflow-hidden rounded-md border pr-1 pl-2 font-mono text-xs ${
                     on ? 'border-kind-row/60 bg-[color-mix(in_srgb,var(--lynq-kind-row)_9%,var(--lynq-surface))]' : 'border-dashed border-lynq-border bg-lynq-surface text-lynq-muted'
@@ -305,7 +319,7 @@ export function Topology({
                 >
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span aria-hidden className="text-[10px] text-kind-row">⛁</span>
-                    <span className="truncate font-semibold">{s.uid}</span>
+                    <span className="truncate font-semibold">{byPosition && s.row ? (Object.values(s.row)[0] ?? s.uid) : s.uid}</span>
                   </span>
                   <span className="truncate text-[10.5px] text-lynq-muted">{extra && s.row ? s.row[extra] : ''}</span>
                   <span
@@ -313,7 +327,7 @@ export function Topology({
                       on ? 'bg-kind-row text-[#1a1203]' : 'border border-lynq-border text-lynq-muted'
                     }`}
                   >
-                    {s.row ? s.row[active] : '–'}
+                    {s.row?.[active] ?? '–'}
                   </span>
                 </button>
 
