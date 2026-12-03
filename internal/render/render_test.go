@@ -33,6 +33,9 @@ import (
 	"github.com/k8s-lynq/lynq/internal/template"
 )
 
+// acmeNamespace is what "{{ .uid }}-ns" and "{{ .host }}-ns" render to for the row acme.
+const acmeNamespace = "acme-ns"
+
 var update = flag.Bool("update", false, "rewrite testdata/*.golden.json")
 
 func TestAnnotationDeletionPolicyMatchesApply(t *testing.T) {
@@ -287,7 +290,7 @@ func TestResolveResourceRendersTargetNamespace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.TargetNamespace != "acme-ns" {
+	if got.TargetNamespace != acmeNamespace {
 		t.Fatalf("TargetNamespace = %q, want acme-ns", got.TargetNamespace)
 	}
 
@@ -319,11 +322,26 @@ spec:
 		t.Fatalf("want one rendered object, got %+v", n)
 	}
 	o := n.Objects[0]
-	if o.Namespace != "acme-ns" {
+	if o.Namespace != acmeNamespace {
 		t.Fatalf("object namespace = %q, want acme-ns", o.Namespace)
 	}
 	labels, _ := o.Manifest["metadata"].(map[string]interface{})["labels"].(map[string]interface{})
 	if labels["lynq.sh/node"] != "acme-web" || labels["lynq.sh/node-namespace"] != "default" {
 		t.Fatalf("a cross-namespace object is tracked by label, got labels %v", labels)
+	}
+}
+
+// targetNamespace is rendered with NodeVariables' defaults, as the LynqNode controller applied it
+// before it was resolved into the spec: a hub with no hostOrUrl mapping gives .host the uid.
+func TestResolveResourceRendersTargetNamespaceWithNodeDefaults(t *testing.T) {
+	resource := lynqv1.TResource{ID: "cm", NameTemplate: "x", TargetNamespace: "{{ .host }}-ns"}
+	vars := HubVariables("acme", "", "1", nil, "h", "web")
+
+	got, err := ResolveResource(template.NewEngine(), resource, vars)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.TargetNamespace != acmeNamespace {
+		t.Fatalf("TargetNamespace = %q, want acme-ns (host falls back to the uid)", got.TargetNamespace)
 	}
 }

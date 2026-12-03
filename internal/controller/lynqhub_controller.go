@@ -634,8 +634,10 @@ func (r *LynqHubReconciler) staleTargetNamespaces(registry *lynqv1.LynqHub, tmpl
 // because of the stale namespace, and they would hold every slot a repair needed.
 func (r *LynqHubReconciler) repairTargetNamespaces(ctx context.Context, node *lynqv1.LynqNode, stale map[string]string) error {
 	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		// Uncached, like the hub's other node writes: a retry after a conflict must see the new
+		// resourceVersion.
 		latest := &lynqv1.LynqNode{}
-		if err := r.Get(ctx, client.ObjectKeyFromObject(node), latest); err != nil {
+		if err := r.uncachedReader().Get(ctx, client.ObjectKeyFromObject(node), latest); err != nil {
 			return err
 		}
 		changed := false
@@ -802,11 +804,19 @@ func (r *LynqHubReconciler) syncExistingNode(
 ) existingNodeOutcome {
 	logger := log.FromContext(ctx)
 
+	// Before the maxSkew gate: a stale node also needing an update would otherwise wait for a slot
+	// that stale nodes themselves hold.
+	repaired := false
+	if stale := r.staleTargetNamespaces(registry, tmpl, node, row); len(stale) > 0 {
+		if err := r.repairTargetNamespaces(ctx, node, stale); err != nil {
+			logger.Error(err, "Failed to repair targetNamespace", "node", node.Name)
+		}
+		repaired = true
+	}
+
 	if !r.shouldUpdateLynqNode(ctx, registry, node, row, templateMap) {
-		if stale := r.staleTargetNamespaces(registry, tmpl, node, row); len(stale) > 0 {
-			if err := r.repairTargetNamespaces(ctx, node, stale); err != nil {
-				logger.Error(err, "Failed to repair targetNamespace", "node", node.Name)
-			}
+		if repaired {
+			// The completion mark reads the node; this pass's copy predates the repair.
 			return existingNodeUnchanged
 		}
 		if needsRolloutCompletionMark(node, tmpl) {

@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -32,7 +33,6 @@ import (
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
 	"github.com/k8s-lynq/lynq/internal/datasource"
-	"github.com/k8s-lynq/lynq/internal/render"
 )
 
 // TestShouldUpdateLynqNode_CorrectTemplateComparison verifies that
@@ -590,6 +590,58 @@ func TestSyncExistingNode_RepairsUnrenderedTargetNamespaceDespiteMaxSkew(t *test
 	assert.Equal(t, "2", got.Annotations["lynq.sh/template-generation"])
 }
 
+// A stale node whose row also changed needs an update that maxSkew throttles. The repair must not
+// wait behind it: stale nodes hold the slots, so it would never come.
+func TestSyncExistingNode_RepairsUnrenderedTargetNamespaceOfAThrottledUpdate(t *testing.T) {
+	scheme := runtime.NewScheme()
+	require.NoError(t, lynqv1.AddToScheme(scheme))
+
+	form := &lynqv1.LynqForm{
+		ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: "default", Generation: 2},
+		Spec: lynqv1.LynqFormSpec{
+			HubID:   "hub",
+			Rollout: &lynqv1.RolloutConfig{MaxSkew: 1},
+			ConfigMaps: []lynqv1.TResource{{
+				ID: "cm", NameTemplate: "{{ .uid }}-cm", TargetNamespace: "{{ .uid }}-ns", Spec: configMapSpec,
+			}},
+		},
+	}
+	hub := &lynqv1.LynqHub{ObjectMeta: metav1.ObjectMeta{Name: "hub", Namespace: "default"}}
+	extraJSON, _ := json.Marshal(map[string]string{})
+	annotations := map[string]string{
+		"lynq.sh/hostOrUrl":            "",
+		"lynq.sh/activate":             "1",
+		"lynq.sh/extra":                string(extraJSON),
+		"lynq.sh/template-generation":  "2",
+		"lynq.sh/rollout-update-start": "2026-01-01T00:00:00Z",
+	}
+	node := &lynqv1.LynqNode{
+		ObjectMeta: metav1.ObjectMeta{Name: "acme-web", Namespace: "default", Annotations: annotations},
+		Spec: lynqv1.LynqNodeSpec{
+			TemplateRef: "web",
+			UID:         "acme",
+			ConfigMaps: []lynqv1.TResource{{
+				ID: "cm", NameTemplate: "acme-cm", TargetNamespace: "{{ .uid }}-ns", Spec: configMapSpec,
+			}},
+		},
+	}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(hub, form, node).Build()
+	r := &LynqHubReconciler{Client: c, Scheme: scheme}
+	row := datasource.NodeRow{UID: "acme", Activate: "1", Extra: map[string]string{"plan": "pro"}} // the row changed too
+	admitted := false
+	admit := func() bool { admitted = true; return false } // every maxSkew slot is taken
+
+	outcome := r.syncExistingNode(context.Background(), hub, form, node, row, map[string]*lynqv1.LynqForm{"web": form}, admit)
+	assert.Equal(t, existingNodeThrottled, outcome, "the row update itself still waits for a slot")
+
+	got := &lynqv1.LynqNode{}
+	require.NoError(t, c.Get(context.Background(), client.ObjectKeyFromObject(node), got))
+	assert.Equal(t, "acme-ns", got.Spec.ConfigMaps[0].TargetNamespace)
+	assert.True(t, admitted, "the row update asks for a slot")
+	assert.Equal(t, annotations["lynq.sh/rollout-update-start"], got.Annotations["lynq.sh/rollout-update-start"])
+	assert.Equal(t, "2", got.Annotations["lynq.sh/template-generation"])
+}
+
 // staleTargetNamespaces reports only what a fresh render changes, so a failing render or row data
 // that itself contains braces does not cause a write on every sync.
 func TestStaleTargetNamespaces(t *testing.T) {
@@ -617,11 +669,18 @@ func TestStaleTargetNamespaces(t *testing.T) {
 	assert.Empty(t, r.staleTargetNamespaces(hub, form("{{ .ns }}"), node("{{a}}"), row), "the rendered value has braces")
 }
 
-// resourceLists must cover every list render.Resources reads, or a repair would miss resources.
+// resourceLists must cover every resource list of a LynqNodeSpec, each once, or a repair would
+// miss a kind.
 func TestResourceListsCoverEveryResourceKind(t *testing.T) {
 	var spec lynqv1.LynqNodeSpec
 	for _, list := range resourceLists(&spec) {
 		*list = append(*list, lynqv1.TResource{ID: "x"})
 	}
-	assert.Len(t, render.Resources(&spec), len(resourceLists(&spec)))
+	v := reflect.ValueOf(spec)
+	resourceType := reflect.TypeOf([]lynqv1.TResource{})
+	for i := 0; i < v.NumField(); i++ {
+		if v.Field(i).Type() == resourceType {
+			assert.Equal(t, 1, v.Field(i).Len(), "spec.%s", v.Type().Field(i).Name)
+		}
+	}
 }

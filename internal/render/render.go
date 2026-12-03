@@ -59,6 +59,9 @@ func NodeName(uid, formName string) string {
 	return fmt.Sprintf("%s-%s", uid, formName)
 }
 
+// defaultActivate is the activate value NodeVariables uses when the LynqNode stores none.
+const defaultActivate = "true"
+
 // HubVariables are the variables the LynqHub controller renders metadata templates with.
 func HubVariables(uid, hostOrURL, activate string, extra map[string]string, hubID, formName string) template.Variables {
 	vars := template.BuildVariables(uid, hostOrURL, activate, extra)
@@ -75,7 +78,7 @@ func NodeVariables(uid, hostOrURL, activate string, extra map[string]string, hub
 		hostOrURL = uid
 	}
 	if activate == "" {
-		activate = "true"
+		activate = defaultActivate
 	}
 	vars := template.BuildVariables(uid, hostOrURL, activate, extra)
 	if hubID != "" {
@@ -85,6 +88,28 @@ func NodeVariables(uid, hostOrURL, activate string, extra map[string]string, hub
 		vars["templateRef"] = formName
 	}
 	return vars
+}
+
+// withNodeDefaults returns vars with the defaults NodeVariables applies: an empty hostOrUrl falls
+// back to the uid (and host to its host part), an empty activate to "true". The LynqNode controller
+// rendered targetNamespace with those (as metadata.namespace, in Object) before ResolveResource
+// rendered it, so rendering it the same way here keeps every existing object where it is. Without
+// them a namespace using the deprecated .host would not even render: the key is absent.
+func withNodeDefaults(vars template.Variables) template.Variables {
+	out := make(template.Variables, len(vars)+2)
+	for k, v := range vars {
+		out[k] = v
+	}
+	if s, _ := out["hostOrUrl"].(string); s == "" {
+		uid, _ := out["uid"].(string)
+		fallback := template.BuildVariables(uid, uid, "", nil)
+		out["hostOrUrl"] = fallback["hostOrUrl"]
+		out["host"] = fallback["host"]
+	}
+	if s, _ := out["activate"].(string); s == "" {
+		out["activate"] = defaultActivate
+	}
+	return out
 }
 
 // ResolveForm renders the metadata templates (name, target namespace, labels, annotations) of
@@ -157,7 +182,7 @@ func ResolveResource(engine *template.Engine, resource lynqv1.TResource, vars te
 	}
 
 	if resource.TargetNamespace != "" {
-		namespace, err := engine.Render(resource.TargetNamespace, vars)
+		namespace, err := engine.Render(resource.TargetNamespace, withNodeDefaults(vars))
 		if err != nil {
 			return resource, fmt.Errorf("failed to render targetNamespace: %w", err)
 		}
