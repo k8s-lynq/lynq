@@ -31,6 +31,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
+	"github.com/k8s-lynq/lynq/internal/graph"
 )
 
 // TestRegression_ReapplyFailureOutlivesSkippedApplies reproduces what was seen on kind (Lynq 1.1.23):
@@ -126,4 +127,59 @@ func TestRegression_ReapplyFailureOutlivesSkippedApplies(t *testing.T) {
 	assert.Equal(t, 0, applies, "healthy again: the apply is skipped as before")
 	assert.Equal(t, int32(0), conflicted)
 	assert.Equal(t, int32(0), failed)
+}
+
+// A resource held back by a dependency that is not ready yet is not applied this pass, but its
+// recorded conflict still stands: the node must not be published healthy until the dependency
+// settles.
+func TestRegression_RecordedConflictCountsWhileBlockedByADependency(t *testing.T) {
+	scheme := makeBottleneckScheme(t)
+	node := makeTestNode("test-node", "default")
+	dep := makeDeploymentResource("a", "dep-a", lynqv1.PatchStrategyApply, true, 300)
+	cm := lynqv1.TResource{
+		ID:             "b",
+		NameTemplate:   "cm-b",
+		DependIds:      []string{"a"},
+		ConflictPolicy: lynqv1.ConflictPolicyStuck,
+		PatchStrategy:  lynqv1.PatchStrategyApply,
+		Spec: unstructured.Unstructured{Object: map[string]interface{}{
+			"apiVersion": "v1",
+			"kind":       "ConfigMap",
+			"metadata":   map[string]interface{}{"name": "cm-b", "namespace": "default"},
+		}},
+	}
+	g := graph.NewDependencyGraph()
+	require.NoError(t, g.AddResource(dep))
+	require.NoError(t, g.AddResource(cm))
+	sortedNodes, err := g.TopologicalSort()
+	require.NoError(t, err)
+
+	c := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(node).
+		WithInterceptorFuncs(interceptor.Funcs{
+			Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+				if patch.Type() != types.ApplyPatchType {
+					return c.Patch(ctx, obj, patch, opts...)
+				}
+				live := &unstructured.Unstructured{}
+				live.SetGroupVersionKind(obj.GetObjectKind().GroupVersionKind())
+				if err := c.Get(ctx, client.ObjectKeyFromObject(obj), live); apierrors.IsNotFound(err) {
+					return c.Create(ctx, obj)
+				} else if err != nil {
+					return err
+				}
+				obj.SetResourceVersion(live.GetResourceVersion())
+				return c.Update(ctx, obj)
+			},
+		}).
+		Build()
+	r := makeReconcilerForClient(scheme, c)
+	// A force-reapply found cm-b conflicting; the Deployment it depends on is not ready (a fake
+	// Deployment has no status), so this pass holds cm-b back.
+	r.readyTracker.recordApply(node.UID, client.ObjectKeyFromObject(node), "b", applyConflicted)
+
+	_, failed, _, conflicted, _, _ := r.applyResources(context.Background(), node, sortedNodes, defaultVars(), false)
+	assert.Equal(t, int32(1), conflicted, "the held-back resource's conflict is still counted")
+	assert.Equal(t, int32(1), failed)
 }

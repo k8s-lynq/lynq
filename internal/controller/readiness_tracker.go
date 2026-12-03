@@ -68,7 +68,8 @@ type resourceReadiness struct {
 	// the resource at. A Ready observation of an older generation is a stale read from before
 	// that write and does not count.
 	rolloutGeneration int64
-	// applyFailure is how the last apply of the resource failed, until one succeeds. While set,
+	// applyFailure is how the last attempted apply of the resource failed (at the API server or
+	// before the write, e.g. a failed pre-apply read), until one succeeds. While set,
 	// applyResources applies the resource instead of skipping it on a matching applied-hash, and
 	// the status-only path reports it as failed. Without it a failure seen by the periodic
 	// force-reapply — a conflict with a `kubectl patch`, a webhook rejection — was reported once

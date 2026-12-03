@@ -285,6 +285,19 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 	// Track not-ready resource IDs to block dependent resources (still progressing, not failed)
 	notReadyResourceIds := make(map[string]bool)
 
+	// A resource not applied this pass (held back by a dependency) keeps the failure its last
+	// apply recorded: it is still not what the LynqForm says, and dropping it from the counts
+	// would publish the node healthy until the dependency settles.
+	countRecordedFailure := func(resourceID string) {
+		switch r.readyTracker.lastApplyFailure(node.UID, resourceID) {
+		case applyConflicted:
+			conflictedCount++
+			failedCount++
+		case applyErrored:
+			failedCount++
+		}
+	}
+
 	for _, graphNode := range sortedNodes {
 		resource := graphNode.Resource
 
@@ -319,6 +332,7 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 				r.Recorder.Eventf(node, corev1.EventTypeWarning, "DependencySkipped",
 					"Resource '%s' skipped because dependency '%s' failed. Set skipOnDependencyFailure=false to create anyway.",
 					resource.ID, failedDepId)
+				countRecordedFailure(resource.ID)
 				continue
 			} else {
 				// skipOnDependencyFailure=false: proceed with creation despite failed dependency
@@ -343,6 +357,7 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 			logger.V(1).Info("Blocking resource until dependency is ready",
 				"id", resource.ID,
 				"notReadyDependency", notReadyDepId)
+			countRecordedFailure(resource.ID)
 			continue
 		}
 
@@ -384,6 +399,9 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 			if exists && hasAnnotation {
 				// Resource already created with Once policy, skip
 				logger.V(1).Info("Skipping resource (CreationPolicy=Once, already created)", "id", resource.ID, "name", obj.GetName())
+				// Created, and never applied again: a failure recorded by its create (e.g. a
+				// timeout after the server stored it) no longer applies.
+				r.readyTracker.recordApply(node.UID, nodeKey, resource.ID, applyOK)
 				readyCount++ // Count as ready since it exists
 				continue
 			}
