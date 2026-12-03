@@ -59,6 +59,9 @@ func NodeName(uid, formName string) string {
 	return fmt.Sprintf("%s-%s", uid, formName)
 }
 
+// defaultActivate is the activate value NodeVariables uses when the LynqNode stores none.
+const defaultActivate = "true"
+
 // HubVariables are the variables the LynqHub controller renders metadata templates with.
 func HubVariables(uid, hostOrURL, activate string, extra map[string]string, hubID, formName string) template.Variables {
 	vars := template.BuildVariables(uid, hostOrURL, activate, extra)
@@ -75,7 +78,7 @@ func NodeVariables(uid, hostOrURL, activate string, extra map[string]string, hub
 		hostOrURL = uid
 	}
 	if activate == "" {
-		activate = "true"
+		activate = defaultActivate
 	}
 	vars := template.BuildVariables(uid, hostOrURL, activate, extra)
 	if hubID != "" {
@@ -87,8 +90,47 @@ func NodeVariables(uid, hostOrURL, activate string, extra map[string]string, hub
 	return vars
 }
 
-// ResolveForm renders the metadata templates (name, labels, annotations) of every resource in a
-// LynqForm. Specs are left as templates: Object renders them at apply time.
+// TargetNamespace renders a resource's targetNamespace template. ok is false when there is nothing
+// to render, the render fails, or it renders empty (empty would mean the LynqNode's own namespace,
+// a place the template never named); the caller then keeps the template.
+//
+// The namespace gets NodeVariables' defaults and the name does not: each keeps the variables it has
+// always been rendered with (the name by the hub, the namespace by Object at apply time), so no
+// existing object changes name or namespace.
+func TargetNamespace(engine *template.Engine, tmpl string, vars template.Variables) (string, bool) {
+	if tmpl == "" {
+		return "", false
+	}
+	namespace, err := engine.Render(tmpl, withNodeDefaults(vars))
+	if err != nil || namespace == "" {
+		return "", false
+	}
+	return namespace, true
+}
+
+// withNodeDefaults returns vars with the defaults NodeVariables applies: hostOrUrl and host fall
+// back to the uid when the row has no hostOrUrl, activate to "true" when empty. As in
+// NodeVariables, extra values win: a key an extra mapping already set is kept.
+func withNodeDefaults(vars template.Variables) template.Variables {
+	out := make(template.Variables, len(vars)+2)
+	for k, v := range vars {
+		out[k] = v
+	}
+	uid, _ := out["uid"].(string)
+	fallback := template.BuildVariables(uid, uid, "", nil)
+	for _, key := range []string{"hostOrUrl", "host"} {
+		if _, set := out[key]; !set {
+			out[key] = fallback[key]
+		}
+	}
+	if s, _ := out["activate"].(string); s == "" {
+		out["activate"] = defaultActivate
+	}
+	return out
+}
+
+// ResolveForm renders the metadata templates (name, target namespace, labels, annotations) of
+// every resource in a LynqForm. Specs are left as templates: Object renders them at apply time.
 func ResolveForm(engine *template.Engine, form *lynqv1.LynqForm, vars template.Variables) (*lynqv1.LynqNodeSpec, error) {
 	spec := &lynqv1.LynqNodeSpec{}
 	type list struct {
@@ -142,7 +184,9 @@ func resolveList(engine *template.Engine, resources []lynqv1.TResource, vars tem
 	return rendered, nil
 }
 
-// ResolveResource renders one resource's name, labels and annotations templates.
+// ResolveResource renders one resource's name, target namespace, labels and annotations templates.
+// The LynqNode spec stores the result, and the LynqNode controller reads NameTemplate and
+// TargetNamespace from it to find the object it applied, so both must be resolved here.
 func ResolveResource(engine *template.Engine, resource lynqv1.TResource, vars template.Variables) (lynqv1.TResource, error) {
 	rendered := resource
 
@@ -152,6 +196,12 @@ func ResolveResource(engine *template.Engine, resource lynqv1.TResource, vars te
 			return resource, fmt.Errorf("failed to render name template: %w", err)
 		}
 		rendered.NameTemplate = name
+	}
+
+	// A targetNamespace that does not render is kept as written: Object renders it again at apply
+	// time and fails that one resource, as before targetNamespace was resolved here.
+	if namespace, ok := TargetNamespace(engine, resource.TargetNamespace, vars); ok {
+		rendered.TargetNamespace = namespace
 	}
 
 	if len(resource.LabelsTemplate) > 0 {

@@ -415,6 +415,16 @@ spec:
 					g.Expect(err).NotTo(HaveOccurred())
 				}, policyTestTimeout, policyTestInterval).Should(Succeed())
 
+				By("And the LynqNode records the resolved namespace and finds the ConfigMap there")
+				// The controller looks the object up by the TargetNamespace stored in the LynqNode
+				// spec. Stored unrendered, the lookup missed and the ConfigMap counted as failed.
+				Eventually(func(g Gomega) {
+					g.Expect(lynqNodeField(expectedNodeName, "{.spec.configMaps[0].targetNamespace}")).To(Equal(dynamicNs))
+					g.Expect(lynqNodeField(expectedNodeName, "{.status.appliedResources}")).
+						To(ContainSubstring(fmt.Sprintf("ConfigMap/%s/%s@templated-ns-config", dynamicNs, configMapName)))
+					g.Expect(lynqNodeField(expectedNodeName, readyConditionPath)).To(Equal("True"))
+				}, policyTestTimeout, policyTestInterval).Should(Succeed())
+
 				// Cleanup dynamic namespace
 				cmd = exec.Command("kubectl", "delete", "ns", dynamicNs, "--wait=false", "--ignore-not-found=true")
 				_, _ = utils.Run(cmd)

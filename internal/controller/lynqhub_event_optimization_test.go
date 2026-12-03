@@ -20,12 +20,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/record"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
@@ -528,4 +532,235 @@ func TestUpdateLynqNode_EventSelection(t *testing.T) {
 			}
 		})
 	}
+}
+
+// configMapSpec is a ConfigMap resource body: the fake client round-trips objects through JSON,
+// which needs a kind.
+var configMapSpec = unstructured.Unstructured{Object: map[string]interface{}{"apiVersion": "v1", "kind": "ConfigMap"}}
+
+// A LynqNode written before targetNamespace was rendered stores the template. syncExistingNode must
+// write the rendered namespace even when maxSkew admits no update: the nodes this repairs are not
+// Ready because of the stale namespace, so they hold the very slots an update would need. The
+// repair must not move the node's rollout annotations either.
+func TestSyncExistingNode_RepairsUnrenderedTargetNamespaceDespiteMaxSkew(t *testing.T) {
+	scheme := runtime.NewScheme()
+	require.NoError(t, lynqv1.AddToScheme(scheme))
+
+	form := &lynqv1.LynqForm{
+		ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: "default", Generation: 2},
+		Spec: lynqv1.LynqFormSpec{
+			HubID:   "hub",
+			Rollout: &lynqv1.RolloutConfig{MaxSkew: 1},
+			ConfigMaps: []lynqv1.TResource{{
+				ID: "cm", NameTemplate: "{{ .uid }}-cm", TargetNamespace: "{{ .uid }}-ns", Spec: configMapSpec,
+			}},
+		},
+	}
+	hub := &lynqv1.LynqHub{ObjectMeta: metav1.ObjectMeta{Name: "hub", Namespace: "default"}}
+	extraJSON, _ := json.Marshal(map[string]string{})
+	annotations := map[string]string{
+		"lynq.sh/hostOrUrl":            "",
+		"lynq.sh/activate":             "1",
+		"lynq.sh/extra":                string(extraJSON),
+		"lynq.sh/template-generation":  "2",
+		"lynq.sh/rollout-update-start": "2026-01-01T00:00:00Z",
+	}
+	node := &lynqv1.LynqNode{
+		ObjectMeta: metav1.ObjectMeta{Name: "acme-web", Namespace: "default", Annotations: annotations},
+		Spec: lynqv1.LynqNodeSpec{
+			TemplateRef: "web",
+			UID:         "acme",
+			ConfigMaps: []lynqv1.TResource{{
+				ID: "cm", NameTemplate: "acme-cm", TargetNamespace: "{{ .uid }}-ns", Spec: configMapSpec,
+			}},
+		},
+	}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(hub, form, node).Build()
+	r := &LynqHubReconciler{Client: c, Scheme: scheme}
+	row := datasource.NodeRow{UID: "acme", Activate: "1", Extra: map[string]string{}}
+	admitted := false
+	admit := func() bool { admitted = true; return false } // every maxSkew slot is taken
+
+	r.syncExistingNode(context.Background(), hub, form, node, row, map[string]*lynqv1.LynqForm{"web": form}, admit)
+
+	got := &lynqv1.LynqNode{}
+	require.NoError(t, c.Get(context.Background(), client.ObjectKeyFromObject(node), got))
+	assert.Equal(t, "acme-ns", got.Spec.ConfigMaps[0].TargetNamespace)
+	assert.False(t, admitted, "a repair is not an update and must not ask for a maxSkew slot")
+	assert.Equal(t, annotations["lynq.sh/rollout-update-start"], got.Annotations["lynq.sh/rollout-update-start"])
+	assert.Equal(t, "2", got.Annotations["lynq.sh/template-generation"])
+}
+
+// A stale node whose row also changed needs an update that maxSkew throttles. The repair must not
+// wait behind it: stale nodes hold the slots, so it would never come.
+func TestSyncExistingNode_RepairsUnrenderedTargetNamespaceOfAThrottledUpdate(t *testing.T) {
+	scheme := runtime.NewScheme()
+	require.NoError(t, lynqv1.AddToScheme(scheme))
+
+	form := &lynqv1.LynqForm{
+		ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: "default", Generation: 2},
+		Spec: lynqv1.LynqFormSpec{
+			HubID:   "hub",
+			Rollout: &lynqv1.RolloutConfig{MaxSkew: 1},
+			ConfigMaps: []lynqv1.TResource{{
+				ID: "cm", NameTemplate: "{{ .uid }}-cm", TargetNamespace: "{{ .uid }}-ns", Spec: configMapSpec,
+			}},
+		},
+	}
+	hub := &lynqv1.LynqHub{ObjectMeta: metav1.ObjectMeta{Name: "hub", Namespace: "default"}}
+	extraJSON, _ := json.Marshal(map[string]string{})
+	annotations := map[string]string{
+		"lynq.sh/hostOrUrl":            "",
+		"lynq.sh/activate":             "1",
+		"lynq.sh/extra":                string(extraJSON),
+		"lynq.sh/template-generation":  "2",
+		"lynq.sh/rollout-update-start": "2026-01-01T00:00:00Z",
+	}
+	node := &lynqv1.LynqNode{
+		ObjectMeta: metav1.ObjectMeta{Name: "acme-web", Namespace: "default", Annotations: annotations},
+		Spec: lynqv1.LynqNodeSpec{
+			TemplateRef: "web",
+			UID:         "acme",
+			ConfigMaps: []lynqv1.TResource{{
+				ID: "cm", NameTemplate: "acme-cm", TargetNamespace: "{{ .uid }}-ns", Spec: configMapSpec,
+			}},
+		},
+	}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(hub, form, node).Build()
+	r := &LynqHubReconciler{Client: c, Scheme: scheme}
+	row := datasource.NodeRow{UID: "acme", Activate: "1", Extra: map[string]string{"plan": "pro"}} // the row changed too
+	admitted := false
+	admit := func() bool { admitted = true; return false } // every maxSkew slot is taken
+
+	outcome := r.syncExistingNode(context.Background(), hub, form, node, row, map[string]*lynqv1.LynqForm{"web": form}, admit)
+	assert.Equal(t, existingNodeThrottled, outcome, "the row update itself still waits for a slot")
+
+	got := &lynqv1.LynqNode{}
+	require.NoError(t, c.Get(context.Background(), client.ObjectKeyFromObject(node), got))
+	assert.Equal(t, "acme-ns", got.Spec.ConfigMaps[0].TargetNamespace)
+	assert.True(t, admitted, "the row update asks for a slot")
+	assert.Equal(t, annotations["lynq.sh/rollout-update-start"], got.Annotations["lynq.sh/rollout-update-start"])
+	assert.Equal(t, "2", got.Annotations["lynq.sh/template-generation"])
+}
+
+// staleTargetNamespaces renders the stored template with the node's own stored variables, so it
+// names where the object was applied, and leaves alone what it cannot render or what keeps braces.
+func TestStaleTargetNamespaces(t *testing.T) {
+	node := func(stored string, extra map[string]string) *lynqv1.LynqNode {
+		extraJSON, _ := json.Marshal(extra)
+		return &lynqv1.LynqNode{
+			ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
+				"lynq.sh/activate": "1",
+				"lynq.sh/extra":    string(extraJSON),
+			}},
+			Spec: lynqv1.LynqNodeSpec{UID: "acme", TemplateRef: "web", ConfigMaps: []lynqv1.TResource{{
+				ID: "cm", NameTemplate: "acme-cm", TargetNamespace: stored,
+			}}},
+		}
+	}
+
+	assert.Equal(t, map[string]string{"cm": "acme-ns"}, staleTargetNamespaces(node("{{ .uid }}-ns", nil)))
+	assert.Equal(t, map[string]string{"cm": "acme-ns"}, staleTargetNamespaces(node("{{ .host }}-ns", nil)),
+		"an empty hostOrUrl falls back to the uid, as when the object was applied")
+	assert.Equal(t, map[string]string{"cm": "free-ns"}, staleTargetNamespaces(node("{{ .plan }}-ns", map[string]string{"plan": "free"})),
+		"the stored row values, not the current row: a row change is an update and waits for maxSkew")
+	assert.Empty(t, staleTargetNamespaces(node("acme-ns", nil)), "already rendered")
+	assert.Empty(t, staleTargetNamespaces(node("{{ .missing }}", nil)), "render fails")
+	assert.Empty(t, staleTargetNamespaces(node("{{ .ns }}", map[string]string{"ns": ""})), "renders empty")
+	assert.Empty(t, staleTargetNamespaces(node("{{ .ns }}", map[string]string{"ns": "{{a}}"})), "the rendered value has braces")
+}
+
+// resourceLists must cover every resource list of a LynqNodeSpec, each once, or a repair would
+// miss a kind.
+func TestResourceListsCoverEveryResourceKind(t *testing.T) {
+	var spec lynqv1.LynqNodeSpec
+	for _, list := range resourceLists(&spec) {
+		*list = append(*list, lynqv1.TResource{ID: "x"})
+	}
+	v := reflect.ValueOf(spec)
+	resourceType := reflect.TypeOf([]lynqv1.TResource{})
+	for i := 0; i < v.NumField(); i++ {
+		if v.Field(i).Type() == resourceType {
+			assert.Equal(t, 1, v.Field(i).Len(), "spec.%s", v.Type().Field(i).Name)
+		}
+	}
+}
+
+// Keys recorded before targetNamespace was resolved name a template as their namespace. No object
+// lives there, so orphan cleanup must not send API calls for them.
+func TestFindOrphanedResourcesSkipsTemplateNamespaceKeys(t *testing.T) {
+	r := &LynqNodeReconciler{}
+	previous := []string{
+		"ConfigMap/{{ .uid }}-ns/acme-cm@cm",
+		"ConfigMap/default/old-cm@old",
+		"ConfigMap/acme-ns/acme-cm@cm",
+	}
+	current := map[string]bool{"ConfigMap/acme-ns/acme-cm@cm": true}
+	assert.Equal(t, []string{"ConfigMap/default/old-cm@old"}, r.findOrphanedResources(previous, current))
+}
+
+// An admitted update that fails must not skip the repair: a node whose update keeps failing would
+// otherwise keep its stale namespace and its maxSkew slot.
+func TestSyncExistingNode_RepairsWhenTheAdmittedUpdateFails(t *testing.T) {
+	scheme := runtime.NewScheme()
+	require.NoError(t, lynqv1.AddToScheme(scheme))
+
+	form := &lynqv1.LynqForm{
+		ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: "default", Generation: 3},
+		Spec: lynqv1.LynqFormSpec{
+			HubID: "hub",
+			ConfigMaps: []lynqv1.TResource{{
+				// The new generation does not render: updateLynqNode fails.
+				ID: "cm", NameTemplate: "{{ .missing }}-cm", TargetNamespace: "{{ .uid }}-ns", Spec: configMapSpec,
+			}},
+		},
+	}
+	hub := &lynqv1.LynqHub{ObjectMeta: metav1.ObjectMeta{Name: "hub", Namespace: "default"}}
+	extraJSON, _ := json.Marshal(map[string]string{})
+	node := &lynqv1.LynqNode{
+		ObjectMeta: metav1.ObjectMeta{Name: "acme-web", Namespace: "default", Annotations: map[string]string{
+			"lynq.sh/hostOrUrl":           "",
+			"lynq.sh/activate":            "1",
+			"lynq.sh/extra":               string(extraJSON),
+			"lynq.sh/template-generation": "2",
+		}},
+		Spec: lynqv1.LynqNodeSpec{
+			TemplateRef: "web",
+			UID:         "acme",
+			ConfigMaps: []lynqv1.TResource{{
+				ID: "cm", NameTemplate: "acme-cm", TargetNamespace: "{{ .uid }}-ns", Spec: configMapSpec,
+			}},
+		},
+	}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(hub, form, node).Build()
+	r := &LynqHubReconciler{Client: c, Scheme: scheme, Recorder: record.NewFakeRecorder(10)}
+	row := datasource.NodeRow{UID: "acme", Activate: "1", Extra: map[string]string{}}
+
+	outcome := r.syncExistingNode(context.Background(), hub, form, node, row,
+		map[string]*lynqv1.LynqForm{"web": form}, func() bool { return true })
+
+	assert.Equal(t, existingNodeUnchanged, outcome)
+	got := &lynqv1.LynqNode{}
+	require.NoError(t, c.Get(context.Background(), client.ObjectKeyFromObject(node), got))
+	assert.Equal(t, "acme-ns", got.Spec.ConfigMaps[0].TargetNamespace)
+	assert.Equal(t, "2", got.Annotations["lynq.sh/template-generation"], "the failed update changed nothing else")
+}
+
+// Old applied-resource keys with a template namespace are rewritten to where the object was
+// applied, so a resource removed in the same update is cleaned up in its real namespace.
+func TestRenderTemplateKeys(t *testing.T) {
+	node := &lynqv1.LynqNode{
+		ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{"lynq.sh/activate": "1"}},
+		Spec:       lynqv1.LynqNodeSpec{UID: "acme", TemplateRef: "web"},
+	}
+	got := renderTemplateKeys(node, []string{
+		"ConfigMap/{{ .uid }}-ns/acme-cm@cm",
+		"ConfigMap/default/plain@p",
+		"ConfigMap/{{ .missing }}/x@x",
+	})
+	assert.Equal(t, []string{
+		"ConfigMap/acme-ns/acme-cm@cm",
+		"ConfigMap/default/plain@p",
+		"ConfigMap/{{ .missing }}/x@x",
+	}, got)
 }

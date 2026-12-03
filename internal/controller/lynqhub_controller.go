@@ -593,6 +593,92 @@ func (r *LynqHubReconciler) shouldUpdateLynqNode(_ context.Context, _ *lynqv1.Ly
 	return storedTemplateGeneration != currentTemplateGeneration
 }
 
+// staleTargetNamespaces returns, by resource ID, the namespace each resource's object was applied
+// to, for each resource whose stored targetNamespace is still a template. LynqNodes written before
+// ResolveResource rendered targetNamespace store the template, and the LynqNode controller looks
+// their objects up there.
+//
+// The stored template is rendered with the node's own stored variables, exactly as the LynqNode
+// controller rendered metadata.namespace when it applied the object. So the repair names where the
+// object already is: it neither moves it nor brings in a LynqForm or row change ahead of maxSkew
+// (those reach the node through the admitted update). A render that fails, or a result that still
+// contains braces (row data can), is left alone, so nothing is rewritten on every sync.
+func staleTargetNamespaces(node *lynqv1.LynqNode) map[string]string {
+	var candidates []lynqv1.TResource
+	for _, res := range render.Resources(&node.Spec) {
+		if strings.Contains(res.TargetNamespace, "{{") {
+			candidates = append(candidates, res)
+		}
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+	vars, err := nodeTemplateVariables(node)
+	if err != nil {
+		return nil
+	}
+	stale := make(map[string]string)
+	for _, res := range candidates {
+		ns, ok := render.TargetNamespace(template.SharedEngine(), res.TargetNamespace, vars)
+		if !ok || ns == res.TargetNamespace || strings.Contains(ns, "{{") {
+			continue
+		}
+		stale[res.ID] = ns
+	}
+	return stale
+}
+
+// repairTargetNamespaces writes the rendered targetNamespace into the LynqNode spec, and nothing
+// else. It is not an update of the node (same row, same template generation), so it takes no
+// maxSkew slot and leaves the rollout annotations alone. The nodes it repairs are not Ready
+// because of the stale namespace, and they would hold every slot a repair needed.
+func (r *LynqHubReconciler) repairTargetNamespaces(ctx context.Context, node *lynqv1.LynqNode) (bool, error) {
+	wrote := false
+	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		// Uncached, like the hub's other node writes: a retry after a conflict must see the new
+		// resourceVersion.
+		latest := &lynqv1.LynqNode{}
+		if err := r.uncachedReader().Get(ctx, client.ObjectKeyFromObject(node), latest); err != nil {
+			return err
+		}
+		if !latest.DeletionTimestamp.IsZero() {
+			// Being deleted: its finalizer cleanup reads this spec, and the write would be wasted.
+			return nil
+		}
+		// Computed from the node as read now: its stored values may have moved since this pass's copy.
+		stale := staleTargetNamespaces(latest)
+		changed := false
+		for _, list := range resourceLists(&latest.Spec) {
+			for i := range *list {
+				res := &(*list)[i]
+				if ns, ok := stale[res.ID]; ok {
+					res.TargetNamespace = ns
+					changed = true
+				}
+			}
+		}
+		if !changed {
+			return nil
+		}
+		if err := r.Update(ctx, latest); err != nil {
+			return err
+		}
+		wrote = true
+		return nil
+	})
+	return wrote, err
+}
+
+// resourceLists are the resource slices of a LynqNode spec, to change resources in place.
+func resourceLists(spec *lynqv1.LynqNodeSpec) []*[]lynqv1.TResource {
+	return []*[]lynqv1.TResource{
+		&spec.ServiceAccounts, &spec.Deployments, &spec.StatefulSets, &spec.DaemonSets,
+		&spec.Services, &spec.Ingresses, &spec.ConfigMaps, &spec.Secrets,
+		&spec.PersistentVolumeClaims, &spec.Jobs, &spec.CronJobs, &spec.PodDisruptionBudgets,
+		&spec.NetworkPolicies, &spec.HorizontalPodAutoscalers, &spec.Namespaces, &spec.Manifests,
+	}
+}
+
 // updateLynqNode updates an existing LynqNode CR with new data from database
 func (r *LynqHubReconciler) updateLynqNode(ctx context.Context, registry *lynqv1.LynqHub, tmpl *lynqv1.LynqForm, node *lynqv1.LynqNode, row datasource.NodeRow) error {
 	logger := log.FromContext(ctx)
@@ -730,22 +816,41 @@ func (r *LynqHubReconciler) syncExistingNode(
 ) existingNodeOutcome {
 	logger := log.FromContext(ctx)
 
-	if !r.shouldUpdateLynqNode(ctx, registry, node, row, templateMap) {
-		if needsRolloutCompletionMark(node, tmpl) {
-			if err := r.recordRolloutCompletion(ctx, node); err != nil {
-				logger.Error(err, "Failed to record rollout completion", "node", node.Name)
-			}
+	needsUpdate := r.shouldUpdateLynqNode(ctx, registry, node, row, templateMap)
+	updateFailed := false
+	if needsUpdate && admit() {
+		// The update rewrites the whole spec, a stale targetNamespace included.
+		err := r.updateLynqNode(ctx, registry, tmpl, node, row)
+		if err == nil {
+			return existingNodeUpdated
 		}
+		logger.Error(err, "Failed to update LynqNode", "template", tmpl.Name, "uid", row.UID)
+		updateFailed = true
+	}
+
+	// No update this pass: not needed, throttled, or failed. A stale targetNamespace is repaired
+	// regardless: stale nodes hold the maxSkew slots their own updates would wait for.
+	repaired := false
+	if len(staleTargetNamespaces(node)) > 0 {
+		wrote, err := r.repairTargetNamespaces(ctx, node)
+		if err != nil {
+			logger.Error(err, "Failed to repair targetNamespace", "node", node.Name)
+		}
+		repaired = wrote
+	}
+	if updateFailed {
 		return existingNodeUnchanged
 	}
-	if !admit() {
+	if needsUpdate {
 		return existingNodeThrottled
 	}
-	if err := r.updateLynqNode(ctx, registry, tmpl, node, row); err != nil {
-		logger.Error(err, "Failed to update LynqNode", "template", tmpl.Name, "uid", row.UID)
-		return existingNodeUnchanged
+	// The completion mark reads the node; after a repair this pass's copy is out of date.
+	if !repaired && needsRolloutCompletionMark(node, tmpl) {
+		if err := r.recordRolloutCompletion(ctx, node); err != nil {
+			logger.Error(err, "Failed to record rollout completion", "node", node.Name)
+		}
 	}
-	return existingNodeUpdated
+	return existingNodeUnchanged
 }
 
 // needsRolloutCompletionMark reports whether the node completed its current update and the
