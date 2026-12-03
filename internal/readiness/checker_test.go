@@ -18,6 +18,7 @@ package readiness
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -161,6 +162,54 @@ func TestChecker_IsReady(t *testing.T) {
 						"availableReplicas":  int64(3),
 						"updatedReplicas":    int64(3),
 						"readyReplicas":      int64(3),
+					},
+				},
+			},
+			want: true,
+		},
+		{
+			// A RollingUpdate whose surge pod crashes: the old pod keeps every count at 1, but
+			// status.replicas still counts it, so the new spec never rolled out.
+			name: "Deployment - not ready (new pod failing, old pod still serving)",
+			obj: &unstructured.Unstructured{
+				Object: map[string]interface{}{
+					"apiVersion": "apps/v1",
+					"kind":       "Deployment",
+					"metadata": map[string]interface{}{
+						"generation": int64(2),
+					},
+					"spec": map[string]interface{}{
+						"replicas": int64(1),
+					},
+					"status": map[string]interface{}{
+						"observedGeneration": int64(2),
+						"replicas":           int64(2),
+						"updatedReplicas":    int64(1),
+						"readyReplicas":      int64(1),
+						"availableReplicas":  int64(1),
+					},
+				},
+			},
+			want: false,
+		},
+		{
+			name: "Deployment - ready (old pods gone after the rollout)",
+			obj: &unstructured.Unstructured{
+				Object: map[string]interface{}{
+					"apiVersion": "apps/v1",
+					"kind":       "Deployment",
+					"metadata": map[string]interface{}{
+						"generation": int64(2),
+					},
+					"spec": map[string]interface{}{
+						"replicas": int64(1),
+					},
+					"status": map[string]interface{}{
+						"observedGeneration": int64(2),
+						"replicas":           int64(1),
+						"updatedReplicas":    int64(1),
+						"readyReplicas":      int64(1),
+						"availableReplicas":  int64(1),
 					},
 				},
 			},
@@ -518,7 +567,26 @@ func TestChecker_GetReadinessMessage(t *testing.T) {
 					},
 				},
 			},
-			wantContains: "1/3",
+			wantContains: "0/3 updated, 0 ready, 1 available",
+		},
+		{
+			name: "Deployment rollout stuck on the old pod",
+			obj: &unstructured.Unstructured{
+				Object: map[string]interface{}{
+					"apiVersion": "apps/v1",
+					"kind":       "Deployment",
+					"metadata":   map[string]interface{}{"generation": int64(2)},
+					"spec":       map[string]interface{}{"replicas": int64(1)},
+					"status": map[string]interface{}{
+						"observedGeneration": int64(2),
+						"replicas":           int64(2),
+						"updatedReplicas":    int64(1),
+						"readyReplicas":      int64(1),
+						"availableReplicas":  int64(1),
+					},
+				},
+			},
+			wantContains: "1 old still running",
 		},
 		{
 			name: "StatefulSet not ready",
@@ -555,11 +623,9 @@ func TestChecker_GetReadinessMessage(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := checker.GetReadinessMessage(tt.obj)
-			if got == "" {
-				t.Error("GetReadinessMessage() returned empty string")
+			if !strings.Contains(got, tt.wantContains) {
+				t.Errorf("GetReadinessMessage() = %q, want it to contain %q", got, tt.wantContains)
 			}
-			// Just verify it returns something meaningful
-			// We won't check exact substring matches as that's too brittle
 		})
 	}
 }

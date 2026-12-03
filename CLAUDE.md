@@ -459,7 +459,11 @@ spec:
 
 **When to mark a resource as Ready**:
 
-- **Deployment**: `status.observedGeneration == metadata.generation` AND `availableReplicas >= spec.replicas`
+- **Deployment**: `readiness.DeploymentRolledOut` (`internal/readiness/deployment.go`), shared by the
+  LynqNode controller and the LynqHub's maxSkew check: generation observed, `updated`/`ready`/
+  `available` all equal `spec.replicas`, AND `status.replicas <= updatedReplicas` (no old
+  ReplicaSet pod left). Without the last check, a RollingUpdate whose new pods crash looks Ready on
+  the old pods, and the two controllers disagree: the node is Ready but keeps its slot forever
 - **StatefulSet**: `readyReplicas == spec.replicas`
 - **Service**: Immediate (or `waitForReady=false` recommended)
 - **Ingress**: `status.loadBalancer.ingress` exists OR controller-specific Ready condition

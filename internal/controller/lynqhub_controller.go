@@ -46,6 +46,7 @@ import (
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
 	"github.com/k8s-lynq/lynq/internal/datasource"
 	"github.com/k8s-lynq/lynq/internal/metrics"
+	"github.com/k8s-lynq/lynq/internal/readiness"
 	"github.com/k8s-lynq/lynq/internal/render"
 	"github.com/k8s-lynq/lynq/internal/template"
 )
@@ -1258,6 +1259,7 @@ func (r *LynqHubReconciler) isNodeResourcesActuallyReady(ctx context.Context, no
 				logger.V(1).Info("Deployment not ready",
 					"deployment", name, "namespace", namespace, "lynqnode", node.Name,
 					"replicas", deploy.Spec.Replicas,
+					"statusReplicas", deploy.Status.Replicas,
 					"updatedReplicas", deploy.Status.UpdatedReplicas,
 					"readyReplicas", deploy.Status.ReadyReplicas,
 					"availableReplicas", deploy.Status.AvailableReplicas)
@@ -1334,58 +1336,23 @@ func parseAppliedResource(key string) (kind, namespace, name string) {
 	return kind, namespace, name
 }
 
-// isDeploymentActuallyReady checks if a Deployment is truly ready by examining its status directly.
-// This is more stringent than checking the LynqNode status because:
-// 1. LynqNode status may be cached or stale due to StatusManager batching
-// 2. We need to ensure ALL replicas are updated and ready before proceeding
+// isDeploymentActuallyReady judges a Deployment read uncached (not from the LynqNode's status,
+// which may lag) by readiness.DeploymentRolledOut — the same rule the LynqNode controller uses,
+// so a slot is never held by a node that controller reports Ready, or released by one it does not.
 func isDeploymentActuallyReady(deploy *appsv1.Deployment) bool {
-	// Check if controller has observed the latest spec
-	if deploy.Generation != deploy.Status.ObservedGeneration {
-		return false
-	}
-
-	replicas := int32(1)
+	replicas := int64(1)
 	if deploy.Spec.Replicas != nil {
-		replicas = *deploy.Spec.Replicas
+		replicas = int64(*deploy.Spec.Replicas)
 	}
-
-	// Deployment scaled to 0 is considered not ready for rolling update purposes
-	if replicas == 0 {
-		return false
-	}
-
-	// Basic replica count checks
-	if deploy.Status.UpdatedReplicas != replicas ||
-		deploy.Status.ReadyReplicas != replicas ||
-		deploy.Status.AvailableReplicas != replicas {
-		return false
-	}
-
-	// CRITICAL: Check the Progressing condition to detect rolling updates
-	// During a rolling update with replicas=1:
-	// - updatedReplicas=1 (new pod created)
-	// - readyReplicas=1 (OLD pod still ready)
-	// - availableReplicas=1 (OLD pod)
-	// All counts match but rollout is NOT complete!
-	//
-	// The Progressing condition tells us the actual rollout status:
-	// - Reason="NewReplicaSetAvailable" means rollout is COMPLETE
-	// - Reason="ReplicaSetUpdated" means rollout is IN PROGRESS
-	for _, cond := range deploy.Status.Conditions {
-		if cond.Type == appsv1.DeploymentProgressing {
-			// If Progressing is True with Reason "NewReplicaSetAvailable", rollout is complete
-			// Any other reason means the rollout is still in progress
-			if cond.Status == corev1.ConditionTrue && cond.Reason == "NewReplicaSetAvailable" {
-				return true
-			}
-			// If Progressing condition exists but doesn't indicate completion, rollout is in progress
-			return false
-		}
-	}
-
-	// If no Progressing condition found, fall back to replica counts only
-	// This shouldn't happen for a well-behaved Deployment controller
-	return true
+	return readiness.DeploymentRolledOut(readiness.DeploymentCounts{
+		Generation:         deploy.Generation,
+		ObservedGeneration: deploy.Status.ObservedGeneration,
+		Replicas:           replicas,
+		StatusReplicas:     int64(deploy.Status.Replicas),
+		Updated:            int64(deploy.Status.UpdatedReplicas),
+		Ready:              int64(deploy.Status.ReadyReplicas),
+		Available:          int64(deploy.Status.AvailableReplicas),
+	})
 }
 
 // isStatefulSetActuallyReady checks if a StatefulSet is truly ready
