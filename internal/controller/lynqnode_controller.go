@@ -892,6 +892,12 @@ func (r *LynqNodeReconciler) checkOnceCreated(ctx context.Context, obj *unstruct
 
 // buildTemplateVariablesFromAnnotations builds template variables from LynqNode annotations
 func (r *LynqNodeReconciler) buildTemplateVariablesFromAnnotations(node *lynqv1.LynqNode) (template.Variables, error) {
+	return nodeTemplateVariables(node)
+}
+
+// nodeTemplateVariables builds a LynqNode's template variables from what the hub stored on it: the
+// variables the LynqNode controller renders its specs with.
+func nodeTemplateVariables(node *lynqv1.LynqNode) (template.Variables, error) {
 	// Get required values from annotations
 	hostOrURL := node.Annotations["lynq.sh/hostOrUrl"]
 	if hostOrURL == "" {

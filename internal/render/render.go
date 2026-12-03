@@ -181,6 +181,9 @@ func ResolveResource(engine *template.Engine, resource lynqv1.TResource, vars te
 		rendered.NameTemplate = name
 	}
 
+	// The namespace gets NodeVariables' defaults and the name does not: each keeps the variables it
+	// has always been rendered with (the name here, the namespace by Object at apply time), so no
+	// existing object changes name or namespace.
 	if resource.TargetNamespace != "" {
 		namespace, err := engine.Render(resource.TargetNamespace, withNodeDefaults(vars))
 		if err != nil {
