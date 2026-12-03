@@ -1025,8 +1025,21 @@ Deadline` because each scenario waits out a 60s `progressDeadlineSeconds` plus a
     manager on the Deployment and is reverted; `kubectl patch`/`edit` record their own
     (`kubectl-patch Update`), so the re-apply returns a conflict, emits `ResourceConflict`,
     and the edit stays. Only `conflictPolicy: Force` takes such a field back. Observed on
-    kind with v1.1.23; the conflict then shows only in that event, not in the LynqNode's
-    `Conflicted`/`Degraded` conditions.
+    kind with v1.1.23.
+  - **A resource whose last apply failed is applied again, not skipped.** Most reconciles skip
+    the apply (`ApplyResult.Skipped`) and learn nothing, so the force-reapply's conflict used to
+    be overwritten as healthy within 30s. The `readinessTracker` keeps the last attempted
+    apply's failure (`recordApply`, `lastApplyFailure`); while it is set, `applyResources`
+    bypasses `shouldSkipApply` for that resource, and the status-only path reports it
+    (conflicted and failed) between applies. A resource held back by a not-ready dependency is
+    not retried that pass, so it counts only a recorded conflict of its current spec (the
+    failure stores the LynqNode generation); a dependency-skipped one is counted as skipped only. A standing drift conflict therefore behaves like
+    any standing conflict (re-tried, event and `lynqnode_conflicts_total` per attempt,
+    dependents skipped), a transient error clears on the next reconcile, and a fix
+    (`conflictPolicy: Force`, the field given back) takes effect within one reconcile. Do not
+    replay the recorded verdict on a skipped apply instead: that holds a transient error, or a
+    resolved conflict, until the next force-reapply. In memory like the rest of the tracker: a
+    restart forgets it until the next attempt, at worst the next force-reapply.
   - **Nil-handling on `LastFullReconcileAt`**: the controller treats `nil` as "stamp-now,
     defer first force by one full interval". Eagerly forcing on nil would cause a re-apply
     storm on every controller restart and could regress the BUG 2 restart canary.

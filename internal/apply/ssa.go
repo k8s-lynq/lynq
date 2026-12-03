@@ -124,6 +124,9 @@ type ApplyResult struct {
 	// Generation is the resource's metadata.generation after the write. Zero when nothing was
 	// written.
 	Generation int64
+	// Skipped is true when no write was attempted: the live object's applied-hash matched the
+	// desired object (shouldSkipApply). Nothing about the API server's verdict was learned.
+	Skipped bool
 }
 
 // TracksRollouts reports whether ApplyResult.StartedRollout carries a real signal for obj's
@@ -295,7 +298,7 @@ func (a *Applier) ApplyResource(
 	// The hash is computed from the PRE-patch desired object (before server mutations).
 	preApplyDesiredHash := a.computeDesiredHash(obj)
 	if a.shouldSkipApply(existsBeforeApply, orphanReadopted, forceReapply, preApplyDesiredHash, existing) {
-		return ApplyResult{}, nil
+		return ApplyResult{Skipped: true}, nil
 	}
 
 	// Decide once whether this apply should reset apply-start-time. We're past the

@@ -285,6 +285,17 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 	// Track not-ready resource IDs to block dependent resources (still progressing, not failed)
 	notReadyResourceIds := make(map[string]bool)
 
+	// A resource held back by a not-ready dependency is not applied, so not retried, this pass.
+	// A conflict its last apply hit still stands if its spec has not changed since (same LynqNode
+	// generation): dropping it would publish the node healthy until the dependency settles. Any
+	// other recorded error, or one from an older spec, says nothing about it now.
+	countHeldBackConflict := func(resourceID string) {
+		if failure, gen := r.readyTracker.lastApplyFailure(node.UID, resourceID); failure == applyConflicted && gen == node.Generation {
+			conflictedCount++
+			failedCount++
+		}
+	}
+
 	for _, graphNode := range sortedNodes {
 		resource := graphNode.Resource
 
@@ -343,6 +354,7 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 			logger.V(1).Info("Blocking resource until dependency is ready",
 				"id", resource.ID,
 				"notReadyDependency", notReadyDepId)
+			countHeldBackConflict(resource.ID)
 			continue
 		}
 
@@ -384,6 +396,9 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 			if exists && hasAnnotation {
 				// Resource already created with Once policy, skip
 				logger.V(1).Info("Skipping resource (CreationPolicy=Once, already created)", "id", resource.ID, "name", obj.GetName())
+				// Created, and never applied again: a failure recorded by its create (e.g. a
+				// timeout after the server stored it) no longer applies.
+				r.readyTracker.recordApply(node.UID, nodeKey, resource.ID, applyOK, node.Generation)
 				readyCount++ // Count as ready since it exists
 				continue
 			}
@@ -413,7 +428,14 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 			ignoreFields = nil
 		}
 
-		applied, applyErr := applier.ApplyResource(ctx, obj, node, resource.ConflictPolicy, resource.PatchStrategy, deletionPolicy, ignoreFields, forceReapply)
+		// A resource whose last apply failed is applied again, not skipped on a matching
+		// applied-hash: a skip learns nothing, so a conflict or error seen by the periodic
+		// force-reapply would otherwise be reported once and then overwritten as healthy. Retrying
+		// clears a transient error on the next reconcile and keeps a standing conflict visible, as a
+		// conflict on a changed spec always was.
+		lastFailure, _ := r.readyTracker.lastApplyFailure(node.UID, resource.ID)
+		retryFailed := lastFailure != applyOK
+		applied, applyErr := applier.ApplyResource(ctx, obj, node, resource.ConflictPolicy, resource.PatchStrategy, deletionPolicy, ignoreFields, forceReapply || retryFailed)
 
 		// Track changes and emit events on first change
 		if applied.Changed {
@@ -449,6 +471,7 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 			// Check if this is a ConflictError
 			var conflictErr *apply.ConflictError
 			if errorsStd.As(applyErr, &conflictErr) {
+				r.readyTracker.recordApply(node.UID, nodeKey, resource.ID, applyConflicted, node.Generation)
 				// Resource conflict detected
 				conflictedCount++
 				// Increment conflict counter metric
@@ -459,6 +482,7 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 						"Consider using ConflictPolicy=Force to take ownership or resolve the conflict manually. Error: %v",
 					conflictErr.Namespace, conflictErr.ResourceName, conflictErr.Kind, resource.ConflictPolicy, conflictErr.Err)
 			} else {
+				r.readyTracker.recordApply(node.UID, nodeKey, resource.ID, applyErrored, node.Generation)
 				// Other apply error
 				r.Recorder.Eventf(node, corev1.EventTypeWarning, "ApplyFailed",
 					"Failed to apply resource %s: %v", resource.ID, applyErr)
@@ -467,6 +491,10 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 			failedResourceIds[resource.ID] = true
 			failedCount++
 			continue
+		}
+
+		if !applied.Skipped {
+			r.readyTracker.recordApply(node.UID, nodeKey, resource.ID, applyOK, node.Generation)
 		}
 
 		// Check readiness immediately after apply (non-blocking)
@@ -2113,6 +2141,18 @@ func (r *LynqNodeReconciler) checkResourcesReadiness(
 		if r.hasOwnershipConflict(current, node) {
 			logger.V(1).Info("Resource has ownership conflict", "id", resource.ID, "name", name)
 			conflictedCount++
+			failedCount++
+			continue
+		}
+
+		// The last apply of this spec failed (applyResources retries it on its next pass; only an
+		// apply clears it): the object is not what the LynqForm says, whatever its readiness.
+		// Without this a child status event between two applies would report the resource healthy
+		// and flip the conditions back.
+		if failure, gen := r.readyTracker.lastApplyFailure(node.UID, resource.ID); failure != applyOK && gen == node.Generation {
+			if failure == applyConflicted {
+				conflictedCount++
+			}
 			failedCount++
 			continue
 		}
