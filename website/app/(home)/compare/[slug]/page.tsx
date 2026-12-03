@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { DocsBody } from 'fumadocs-ui/layouts/docs/page';
 import { getMDXComponents } from '@/components/mdx';
 import { JsonLd } from '@/components/json-ld';
+import { CompareMatrix } from '@/components/compare-matrix';
 import { comparisonParams, getComparison, getComparisons } from '@/lib/compare';
 import { appName, siteUrl } from '@/lib/shared';
 
@@ -31,7 +32,7 @@ export default async function ComparePage(props: PageProps<'/compare/[slug]'>) {
   const others = getComparisons().filter((o) => o.slug !== c.slug);
 
   return (
-    <div id="nd-page" className="mx-auto w-full max-w-3xl px-4 py-16">
+    <div id="nd-page" className="mx-auto w-full max-w-6xl px-4 py-16">
       <JsonLd
         data={{
           '@context': 'https://schema.org',
@@ -45,12 +46,13 @@ export default async function ComparePage(props: PageProps<'/compare/[slug]'>) {
       <Link href="/compare" className="text-sm text-lynq-muted hover:text-lynq-fg">
         ← All comparisons
       </Link>
-      <h1 className="mt-6 text-4xl font-semibold tracking-tight">{c.page.title}</h1>
-      {c.page.description ? <p className="mt-4 text-lg text-lynq-muted">{c.page.description}</p> : null}
-      <DocsBody className="mt-10">
+      <h1 className="mt-6 max-w-4xl text-4xl font-semibold tracking-tight">{c.page.title}</h1>
+      {c.page.description ? <p className="mt-4 max-w-3xl text-lg text-lynq-muted">{c.page.description}</p> : null}
+      <CompareMatrix matrix={c.page.matrix} tool={c.short} />
+      <DocsBody className="mt-16 max-w-3xl">
         <MDX components={getMDXComponents()} />
       </DocsBody>
-      <aside className="mt-16 rounded-xl border border-lynq-border bg-lynq-surface p-6">
+      <aside className="mt-16 max-w-3xl rounded-xl border border-lynq-border bg-lynq-surface p-6">
         <p className="font-semibold">See it on your own rows</p>
         <p className="mt-1 text-sm text-lynq-muted">
           Edit a table and a LynqForm in the browser, rendered by Lynq&apos;s own engine. No cluster needed.
@@ -68,7 +70,7 @@ export default async function ComparePage(props: PageProps<'/compare/[slug]'>) {
         </div>
       </aside>
       {others.length ? (
-        <nav aria-label="Other comparisons" className="mt-10">
+        <nav aria-label="Other comparisons" className="mt-10 max-w-3xl">
           <p className="text-sm font-semibold">Other comparisons</p>
           <ul className="mt-3 flex flex-col gap-2">
             {others.map((o) => (

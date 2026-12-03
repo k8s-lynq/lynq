@@ -18,7 +18,7 @@ function subscribeTheme(onChange: () => void) {
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   return () => mo.disconnect();
 }
-function useSiteTheme(): 'light' | 'dark' {
+export function useSiteTheme(): 'light' | 'dark' {
   return useSyncExternalStore(
     subscribeTheme,
     () => (document.documentElement.classList.contains('light') ? 'light' : 'dark'),
@@ -33,7 +33,7 @@ function useMounted() {
   return useSyncExternalStore(noopSubscribe, () => true, () => false);
 }
 
-function usePrefersReducedMotion() {
+export function usePrefersReducedMotion() {
   return useSyncExternalStore(
     subscribeReducedMotion,
     () => window.matchMedia(REDUCED).matches,

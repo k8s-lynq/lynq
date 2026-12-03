@@ -20,11 +20,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"sort"
 	"time"
 
 	_ "github.com/go-sql-driver/mysql" // MySQL driver
 
+	"github.com/k8s-lynq/lynq/internal/datasource/query"
 	"github.com/k8s-lynq/lynq/internal/render"
 )
 
@@ -114,42 +114,18 @@ func NewMySQLAdapter(config Config) (*MySQLAdapter, error) {
 	return &MySQLAdapter{db: db}, nil
 }
 
-// QueryNodes queries active nodes from the MySQL database
+// QueryNodes queries active nodes from the MySQL database. The query and the row mapping are
+// internal/datasource/query's, shared with the website playground.
 func (a *MySQLAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
-	// Build column list - start with required fields
-	columns := []string{
-		config.ValueMappings.UID,
-	}
+	plan := query.NewPlan(query.Mappings{
+		Table:     config.Table,
+		UID:       config.ValueMappings.UID,
+		HostOrURL: config.ValueMappings.HostOrURL,
+		Activate:  config.ValueMappings.Activate,
+		Extra:     config.ExtraMappings,
+	})
 
-	// Add HostOrURL only if specified (deprecated, optional since v1.1.11)
-	includeHostOrURL := config.ValueMappings.HostOrURL != ""
-	if includeHostOrURL {
-		columns = append(columns, config.ValueMappings.HostOrURL)
-	}
-
-	// Add activate column
-	columns = append(columns, config.ValueMappings.Activate)
-
-	// Add extra columns in sorted order for stable queries
-	// Sort the keys to ensure consistent column order
-	extraKeys := make([]string, 0, len(config.ExtraMappings))
-	for key := range config.ExtraMappings {
-		extraKeys = append(extraKeys, key)
-	}
-	sort.Strings(extraKeys)
-
-	extraColumns := make([]string, 0, len(config.ExtraMappings))
-	for _, key := range extraKeys {
-		col := config.ExtraMappings[key]
-		columns = append(columns, col)
-		extraColumns = append(extraColumns, col)
-	}
-
-	// Build query
-	query := fmt.Sprintf("SELECT %s FROM %s", joinColumns(columns), config.Table)
-
-	// Execute query
-	rows, err := a.db.QueryContext(ctx, query)
+	rows, err := a.db.QueryContext(ctx, plan.SQL())
 	if err != nil {
 		return nil, fmt.Errorf("failed to query nodes: %w", err)
 	}
@@ -157,69 +133,27 @@ func (a *MySQLAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]No
 		_ = rows.Close() // Best effort close
 	}()
 
-	// Scan results
 	var nodes []NodeRow
 	for rows.Next() {
-		row := NodeRow{
-			Extra: make(map[string]string),
+		// NullString so a NULL column reads as "" instead of failing the scan.
+		raw := make([]sql.NullString, len(plan.Columns()))
+		dest := make([]any, len(raw))
+		for i := range raw {
+			dest[i] = &raw[i]
 		}
-
-		// Use NullString for required fields to handle NULL values
-		var uid, hostOrURL, activate sql.NullString
-
-		// Prepare scan destinations based on which columns were queried
-		scanDest := []interface{}{&uid}
-		if includeHostOrURL {
-			scanDest = append(scanDest, &hostOrURL)
-		}
-		scanDest = append(scanDest, &activate)
-
-		// Add extra column destinations
-		extraValues := make([]sql.NullString, len(extraColumns))
-		for i := range extraValues {
-			scanDest = append(scanDest, &extraValues[i])
-		}
-
-		if err := rows.Scan(scanDest...); err != nil {
+		if err := rows.Scan(dest...); err != nil {
 			return nil, fmt.Errorf("failed to scan row: %w", err)
 		}
-
-		// Convert NullString to string (NULL becomes empty string)
-		if uid.Valid {
-			row.UID = uid.String
-		}
-		if hostOrURL.Valid {
-			row.HostOrURL = hostOrURL.String
-		}
-		if activate.Valid {
-			row.Activate = activate.String
-		}
-
-		// Map extra values - Build column index map first for stable mapping
-		colIndex := make(map[string]int)
-		for i, col := range extraColumns {
-			colIndex[col] = i
-		}
-
-		// Map extra values using stable indices
-		for key, col := range config.ExtraMappings {
-			idx, ok := colIndex[col]
-			if !ok {
-				// Column not in result set (shouldn't happen)
-				row.Extra[key] = ""
-				continue
-			}
-			if extraValues[idx].Valid {
-				row.Extra[key] = extraValues[idx].String
-			} else {
-				row.Extra[key] = "" // Null values become empty strings
+		values := make([]*string, len(raw))
+		for i := range raw {
+			if raw[i].Valid {
+				values[i] = &raw[i].String
 			}
 		}
-
-		// Filter: only include active nodes
-		// Note: HostOrURL is deprecated since v1.1.11 and no longer required
+		row := plan.Row(values)
+		// Only active rows; HostOrURL is deprecated since v1.1.11 and no longer required.
 		if isActive(row.Activate) {
-			nodes = append(nodes, row)
+			nodes = append(nodes, NodeRow{UID: row.UID, HostOrURL: row.HostOrURL, Activate: row.Activate, Extra: row.Extra})
 		}
 	}
 
@@ -239,17 +173,6 @@ func (a *MySQLAdapter) Close() error {
 }
 
 // Helper functions
-
-func joinColumns(columns []string) string {
-	result := ""
-	for i, col := range columns {
-		if i > 0 {
-			result += ", "
-		}
-		result += "`" + col + "`" // Escape column names
-	}
-	return result
-}
 
 func isActive(value string) bool {
 	// One definition of "active" for the controller, the CLI and the website playground.

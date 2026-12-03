@@ -155,9 +155,9 @@ You can run it immediately with Docker:
 ```bash
 docker run -d \
   -p 8080:8080 \
-  -v ~/.kube/config:/root/.kube/config:ro \
-  -e APP_MODE=local \
-  ghcr.io/k8s-lynq/lynq-dashboard:latest
+  -v ~/.kube/config:/kubeconfig:ro \
+  ghcr.io/k8s-lynq/lynq-dashboard:latest \
+  /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig
 ```
 
 Then access `http://localhost:8080`.

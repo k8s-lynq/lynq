@@ -59,11 +59,44 @@ export const blog = defineCollections({
 });
 
 // Comparison pages (/compare/*). Which tools are compared, and in what order, lives in
-// lib/compare.ts so the pages can link to each other.
+// lib/compare.ts so the pages can link to each other. The comparison itself is `matrix` in the
+// frontmatter, rendered by components/compare-matrix.tsx; the MDX body holds what does not fit a
+// row (when the other tool is better, using them together, migrating). Shape: CONTENT.md.
+// A code line starts with its marker: `$ ` command, `> ` SQL, `+ ` added line, `| ` changed line
+// without a prompt, `# ` comment, `. ` unchanged context, `~ ` nothing to type on this side.
+const codeLine = z.string().regex(/^[$>+|#.~](?: |$)/, 'a code line starts with "$ ", "> ", "+ ", "| ", "# ", ". " or "~ "');
+const compareSide = z.object({
+  /** auto: built in · script: you run or script it · none: not available · together: works with the other tool */
+  glyph: z.enum(['auto', 'script', 'none', 'together']),
+  title: z.string(),
+  sub: z.string(),
+  code: z.array(codeLine).min(1),
+  /** How the job turns out on this side: done for you, left to you, or not possible. */
+  result: z.enum(['yes', 'manual', 'no']),
+  note: z.string(),
+});
+const compareRow = z.object({
+  id: z.string().regex(/^[a-z0-9-]+$/),
+  topic: z.string(),
+  /** Who comes out ahead: lynq, tool (the other tool), same (same job or same idea, different way), together. */
+  verdict: z.enum(['lynq', 'tool', 'same', 'together']),
+  chip: z.string(),
+  /** Repository file the Lynq side is taken from. */
+  source: z.string().optional(),
+  tool: compareSide,
+  lynq: compareSide,
+});
+export const compareMatrix = z.object({
+  /** Versions the rows were checked against, shown in the column headers. */
+  versions: z.object({ tool: z.string(), lynq: z.string() }),
+  groups: z.array(z.object({ title: z.string(), rows: z.array(compareRow).min(1) })).min(1),
+});
+export type CompareMatrix = z.infer<typeof compareMatrix>;
+
 export const compare = defineCollections({
   type: 'doc',
   dir: 'content/compare',
-  schema: pageSchema.extend({ draft: z.boolean().default(false) }),
+  schema: pageSchema.extend({ draft: z.boolean().default(false), matrix: compareMatrix }),
   mdxOptions,
   postprocess: { includeProcessedMarkdown: true },
 });

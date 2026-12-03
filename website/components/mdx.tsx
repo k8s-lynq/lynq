@@ -1,10 +1,11 @@
 import defaultMdxComponents from 'fumadocs-ui/mdx';
 import { Step, Steps } from 'fumadocs-ui/components/steps';
 import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
+import { Accordion, Accordions } from 'fumadocs-ui/components/accordion';
 import type { MDXComponents } from 'mdx/types';
 import { Illustration } from '@/components/illustration';
 import { Mermaid } from '@/components/mermaid';
-import { AlertsTable, Captured, CliExample, ConditionsTable, CrdFields, EventsTable, MetricsTable, RepoFile, TemplateFunctions } from '@/components/reference';
+import { AlertsTable, Captured, CapturedEvents, CliExample, ConditionsTable, CrdFields, DashboardShot, EventsTable, MetricsTable, RepoFile, TemplateFunctions } from '@/components/reference';
 
 export function getMDXComponents(components?: MDXComponents) {
   return {
@@ -13,6 +14,8 @@ export function getMDXComponents(components?: MDXComponents) {
     Step,
     Tabs,
     Tab,
+    Accordions,
+    Accordion,
     Illustration,
     Mermaid,
     MetricsTable,
@@ -22,6 +25,8 @@ export function getMDXComponents(components?: MDXComponents) {
     ConditionsTable,
     TemplateFunctions,
     Captured,
+    CapturedEvents,
+    DashboardShot,
     CliExample,
     RepoFile,
     ...components,

@@ -9,26 +9,32 @@ import { showDrafts } from './shared';
 export const COMPARISONS = [
   {
     slug: 'helm',
+    /** Column header and labels in the comparison matrix. */
+    short: 'Helm',
     tool: 'Helm',
     question: 'Why not a Helm chart and a script that installs one release per row?',
   },
   {
     slug: 'argocd-applicationset',
+    short: 'ApplicationSet',
     tool: 'Argo CD ApplicationSet',
     question: 'Why not an ApplicationSet with a generator per customer?',
   },
   {
     slug: 'crossplane',
+    short: 'Crossplane',
     tool: 'Crossplane',
     question: 'Why not a Crossplane Composition with one claim per row?',
   },
   {
     slug: 'custom-operator',
+    short: 'Your operator',
     tool: 'a custom operator',
     question: 'Why not write our own operator?',
   },
   {
     slug: 'terraform',
+    short: 'Terraform',
     tool: 'Terraform',
     question: 'Why not a Terraform module with a for_each over the rows?',
   },

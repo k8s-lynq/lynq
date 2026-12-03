@@ -67,6 +67,16 @@ kubectl apply -f mysql.yaml
 kubectl rollout status deployment/mysql -n lynq-demo
 ```
 
+To start from another table, load another `rows.sql` under the same name: one of
+[`examples/datasets`](https://github.com/k8s-lynq/lynq/tree/main/examples/datasets), or the
+`rows.sql` the [Playground](/playground) downloads. Apply the `lynqhub.yaml` that comes with it in
+the next step instead of this directory's; it maps that table's columns to the variables the
+LynqForm uses.
+
+```bash
+kubectl create configmap customers-sql -n lynq-demo --from-file=rows.sql=../datasets/saas-tenants/rows.sql
+```
+
 </Step>
 
 <Step>
