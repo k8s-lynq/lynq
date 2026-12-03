@@ -301,9 +301,11 @@ You'll briefly see one stamp-only status update per LynqNode during the warm-up 
 
 ### Symptom: `kubectl edit` to a child resource doesn't auto-revert immediately [#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately]
 
-If your edit changes `metadata.generation` or alters `lynq.sh/applied-hash`, the next reconcile (within ~30s) re-applies the desired spec.
+Lynq skips the apply while the object's `lynq.sh/applied-hash` annotation matches what it would apply. An edit that keeps the annotation, such as `kubectl scale`, is therefore not reverted on the next reconcile, even though it moves `metadata.generation`. It is corrected on the next periodic force-reapply (`ForceReapplyInterval`, default 10 minutes), which re-applies every field Lynq sets.
 
-If your edit preserved `lynq.sh/applied-hash` (e.g. modified a field that Lynq doesn't manage), the annotation-based skip path matches and elides the apply. Drift is corrected on the next periodic force-reapply (`ForceReapplyInterval`, default 10 minutes). To trigger correction sooner, also strip `lynq.sh/applied-hash`:
+An edit made with `kubectl patch` (or any write that records its own field manager in `managedFields`) is different: that manager now owns the field. With the default `conflictPolicy: Stuck`, the periodic re-apply fails with a `ResourceConflict` event (`conflict with "kubectl-patch" … .spec.replicas`) and the edit stays. Set `conflictPolicy: Force` on the resource to have Lynq take the field back, or undo the edit yourself.
+
+An edit that removes or changes `lynq.sh/applied-hash` is re-applied on the next reconcile. To trigger correction sooner, strip the annotation:
 
 ```bash
 kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash- --overwrite

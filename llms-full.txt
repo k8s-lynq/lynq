@@ -8662,6 +8662,29 @@ Lynq Dashboard is a web UI that shows the Hub → Form → Node topology and res
 - It renders the Hub → Form → Node hierarchy and shows resource status (Ready, Degraded, Failed counts) per node.
 - No data is persisted — it's a read-only view of cluster state.
 
+## What It Shows [#what-it-shows]
+
+These screens come from a real cluster: the `customer-web` example in the `customers` namespace,
+and the three deliberately broken LynqForms of
+[`examples/troubleshooting`](https://github.com/k8s-lynq/lynq/tree/main/examples/troubleshooting) in
+`troubleshoot`.
+
+**Overview** counts every LynqHub, LynqForm, LynqNode and resource by status.
+
+<DashboardShot name="overview" alt="Lynq Dashboard Overview: 2 LynqHubs, both ready; 4 LynqForms, 1 ready and 3 failed; 8 LynqNodes, 3 ready and 5 failed; 14 resources, 5 ready, 5 failed and 4 pending. Below, a bar chart of status by type, a ring of node status, and the most recent hubs, forms and nodes in the customers and troubleshoot namespaces." />
+
+**Topology** draws Hub → Form → Node. A node's color is its status.
+
+<DashboardShot name="topology" alt="Lynq Dashboard Topology view. Two LynqHubs named customers: the one in namespace customers has 2 of 2 nodes ready, acme-web and gamma-web under the web LynqForm; the one in troubleshoot has 1 of 6 ready, under the typo, slow and settings LynqForms, and its failed nodes are red." />
+
+**Problems** dims everything healthy, so what needs you stands out.
+
+<DashboardShot name="topology-problems" alt="Topology view in Problem Mode reporting 8 problems: the typo, slow and settings LynqForms and the failed LynqNodes acme-typo, gamma-typo, acme-slow, gamma-slow and acme-settings are outlined in red; the healthy hub, the web LynqForm and its nodes are faded." />
+
+**Nodes** lists every LynqNode with its resource counts, filtered by status, hub, form or namespace.
+
+<DashboardShot name="nodes" alt="Lynq Dashboard Nodes list: 8 nodes, 3 ready, 5 failed, 0 pending. acme-web and gamma-web in customers and gamma-settings in troubleshoot are Ready; acme-settings, acme-slow, acme-typo, gamma-slow and gamma-typo in troubleshoot are Failed, each card showing desired, ready, failed and skipped resources." />
+
 ## Choose Installation Method [#choose-installation-method]
 
 | Method | Use Case | Difficulty |
@@ -8681,10 +8704,14 @@ Run the Dashboard on your local machine and connect to a cluster using your exis
 docker run -d \
   --name lynq-dashboard \
   -p 8080:8080 \
-  -v ~/.kube/config:/root/.kube/config:ro \
-  -e APP_MODE=local \
-  ghcr.io/k8s-lynq/lynq-dashboard:latest
+  -v ~/.kube/config:/kubeconfig:ro \
+  ghcr.io/k8s-lynq/lynq-dashboard:latest \
+  /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig
 ```
+
+The image starts in cluster mode (for running inside Kubernetes), so the command after the image
+switches it to `-mode local`. The container runs as a non-root user, so `-kubeconfig` gives the
+mounted file's path.
 
 Open `http://localhost:8080` in your browser
 
@@ -8696,10 +8723,9 @@ To use a specific context from a kubeconfig with multiple clusters:
 docker run -d \
   --name lynq-dashboard \
   -p 8080:8080 \
-  -v ~/.kube/config:/root/.kube/config:ro \
-  -e APP_MODE=local \
+  -v ~/.kube/config:/kubeconfig:ro \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \
-  /app/bff-server -mode local -context my-cluster-context
+  /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig -context my-cluster-context
 ```
 
 ### EKS or Exec-Plugin Clusters (AWS, GKE, etc.) [#eks-or-exec-plugin-clusters-aws-gke-etc]
@@ -8736,7 +8762,6 @@ EOF
 docker run --rm -p 8080:8080 \
   -v /tmp/lynq-proxy.kubeconfig:/app/.kube/config:ro \
   -e KUBECONFIG=/app/.kube/config \
-  -e APP_MODE=local \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \
   /app/bff-server -mode local -addr :8080 -context proxy
 ```
@@ -8747,11 +8772,20 @@ Open `http://localhost:8080` in your browser. `kubectl proxy` handles all cluste
 `--accept-hosts='.*'` is required because Docker containers connect via `host.docker.internal`, not `127.0.0.1`. Without it, kubectl proxy rejects the requests with `403 Forbidden`.
 </Callout>
 
-### Environment Variables [#environment-variables]
+### Flags and Environment Variables [#flags-and-environment-variables]
+
+The server (`/app/bff-server`) takes flags; the image runs it with `-mode cluster -addr :8080`.
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `-mode` | `local` (image: `cluster`) | `local` reads a kubeconfig; `cluster` uses the Pod's ServiceAccount |
+| `-addr` | `:8080` | Address to listen on |
+| `-kubeconfig` | `$KUBECONFIG`, then `~/.kube/config` | Kubeconfig path (local mode) |
+| `-context` | current context | Kubeconfig context (local mode) |
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `APP_MODE` | `cluster` | Run mode. `local` or `cluster` |
+| `KUBECONFIG` | — | Kubeconfig path when `-kubeconfig` is not given |
 | `STATIC_DIR` | `/app/public` | Path to UI static files |
 
 ### Stop and Cleanup [#stop-and-cleanup]
@@ -11968,9 +12002,11 @@ You'll briefly see one stamp-only status update per LynqNode during the warm-up 
 
 ### Symptom: `kubectl edit` to a child resource doesn't auto-revert immediately [#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately]
 
-If your edit changes `metadata.generation` or alters `lynq.sh/applied-hash`, the next reconcile (within ~30s) re-applies the desired spec.
+Lynq skips the apply while the object's `lynq.sh/applied-hash` annotation matches what it would apply. An edit that keeps the annotation, such as `kubectl scale`, is therefore not reverted on the next reconcile, even though it moves `metadata.generation`. It is corrected on the next periodic force-reapply (`ForceReapplyInterval`, default 10 minutes), which re-applies every field Lynq sets.
 
-If your edit preserved `lynq.sh/applied-hash` (e.g. modified a field that Lynq doesn't manage), the annotation-based skip path matches and elides the apply. Drift is corrected on the next periodic force-reapply (`ForceReapplyInterval`, default 10 minutes). To trigger correction sooner, also strip `lynq.sh/applied-hash`:
+An edit made with `kubectl patch` (or any write that records its own field manager in `managedFields`) is different: that manager now owns the field. With the default `conflictPolicy: Stuck`, the periodic re-apply fails with a `ResourceConflict` event (`conflict with "kubectl-patch" … .spec.replicas`) and the edit stays. Set `conflictPolicy: Force` on the resource to have Lynq take the field back, or undo the edit yourself.
+
+An edit that removes or changes `lynq.sh/applied-hash` is re-applied on the next reconcile. To trigger correction sooner, strip the annotation:
 
 ```bash
 kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash- --overwrite
@@ -12163,6 +12199,16 @@ kubectl create namespace lynq-demo
 kubectl create configmap customers-sql -n lynq-demo --from-file=rows.sql
 kubectl apply -f mysql.yaml
 kubectl rollout status deployment/mysql -n lynq-demo
+```
+
+To start from another table, load another `rows.sql` under the same name: one of
+[`examples/datasets`](https://github.com/k8s-lynq/lynq/tree/main/examples/datasets), or the
+`rows.sql` the [Playground](/playground) downloads. Apply the `lynqhub.yaml` that comes with it in
+the next step instead of this directory's; it maps that table's columns to the variables the
+LynqForm uses.
+
+```bash
+kubectl create configmap customers-sql -n lynq-demo --from-file=rows.sql=../datasets/saas-tenants/rows.sql
 ```
 </Step>
 
