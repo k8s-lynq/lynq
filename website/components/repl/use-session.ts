@@ -83,6 +83,15 @@ interface SavedSession {
   draft: Files;
   applied: Files;
 }
+/**
+ * The preset a link asks for: /playground?preset=gitops opens the Playground with that LynqForm
+ * applied. The ids are the files in examples/customer-web/forms, plus `web` (the example's own form).
+ */
+export function linkedPreset(presets: { id: string }[]): string | null {
+  if (typeof location === 'undefined') return null;
+  const id = new URLSearchParams(location.search).get('preset');
+  return id && presets.some((p) => p.id === id) ? id : null;
+}
 function readSession(): SavedSession | null {
   try {
     const s = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as SavedSession | null;
@@ -153,6 +162,8 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
     return st;
   }, [seed, files, schema, prerendered, rowKey]);
   const [sim] = useState(() => new SimStore(schema, seeded));
+  // Read once, at mount: the address drops ?preset= as soon as the workspace applies it.
+  const [linked] = useState(() => !!presets && linkedPreset(presets) !== null);
   const view = useSyncExternalStore(sim.subscribe, sim.getSnapshot, sim.getSnapshot);
 
   const [lines, setLines] = useState<Line[]>(() =>
@@ -182,7 +193,9 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
   const autoAbort = useRef<AbortController | null>(null);
   const pendingSync = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastQuery = useRef('');
-  // The SQLite table while it loads: SQL typed meanwhile waits for it.
+  // The SQLite table while it opens: SQL typed meanwhile waits for it. Cleared as soon as the
+  // table settles, not when the engine arrives: a waiter that still saw it would queue itself again
+  // on a settled promise, forever, as microtasks that starve the engine's download.
   const tableLoading = useRef<Promise<void> | null>(null);
   // The latest `run`, for SQL that waited for the table.
   const runRef = useRef<(line: string) => void>(() => {});
@@ -432,9 +445,11 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
   // the engine is here too, one sync reads it with Lynq's query, so the cluster comes from it.
   useEffect(() => {
     if (!sqlite || !rowsSql) return;
-    const saved = readSession();
+    // A link to a preset starts from the example, not the saved session: restoring it would put the
+    // saved LynqForm back over the preset the link applied.
+    const saved = linked ? null : readSession();
     let cancelled = false;
-    const opened = openSqlite(rowsSql, schema.table, saved ? fromBase64(saved.db) : undefined).then((table) => {
+    const opened = openSqlite(rowsSql, saved ? fromBase64(saved.db) : undefined).then((table) => {
       if (cancelled) return;
       sim.attach(table);
       if (saved) {
@@ -442,16 +457,17 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
         push('note', m.restored);
       }
     });
-    tableLoading.current = opened.catch(() => undefined);
+    tableLoading.current = opened
+      .catch(() => undefined)
+      .finally(() => {
+        tableLoading.current = null;
+      });
     Promise.all([opened, loadEngine()])
       .then(() => {
         if (!cancelled) void runSync();
       })
       .catch((e: unknown) => {
         if (!cancelled) push('err', fmt(m.engineFailed, { error: e instanceof Error ? e.message : String(e) }));
-      })
-      .finally(() => {
-        tableLoading.current = null;
       });
     return () => {
       cancelled = true;

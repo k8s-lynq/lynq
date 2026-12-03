@@ -79,7 +79,7 @@ function grid(r: SqlJsResult): string[] {
 }
 
 /** Opens the table: from a saved session when there is one, else from rows.sql. */
-export async function openSqlite(rowsSql: string, table: string, saved?: Uint8Array): Promise<SqliteTable> {
+export async function openSqlite(rowsSql: string, saved?: Uint8Array): Promise<SqliteTable> {
   const SQL = await loadSqlJs();
   const fresh = () => {
     const d = new SQL.Database();
@@ -89,9 +89,10 @@ export async function openSqlite(rowsSql: string, table: string, saved?: Uint8Ar
   let db: SqlJsDatabase;
   try {
     db = saved ? new SQL.Database(saved) : fresh();
-    db.exec(`SELECT 1 FROM ${table} LIMIT 1`);
+    // Only that it is SQLite: a session that loaded a dataset holds that table, not rows.sql's.
+    db.exec('SELECT name FROM sqlite_master LIMIT 1');
   } catch {
-    db = fresh(); // a saved file that is not a usable database: start over
+    db = fresh(); // a saved file that is not a SQLite database: start over
   }
   const changes = () => Number(db.exec('SELECT total_changes()')[0].values[0][0]);
 

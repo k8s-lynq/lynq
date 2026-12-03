@@ -11,7 +11,7 @@ import type { FileName } from '@/lib/sim/customers';
 import { TerminalView } from './terminal-view';
 import { Topology } from './topology';
 import { Tour, type TourStep } from './tour';
-import { useLynqSession, type Dataset, type FormPreset, type ReplHandle, type SessionProps } from './use-session';
+import { linkedPreset, useLynqSession, type Dataset, type FormPreset, type ReplHandle, type SessionProps } from './use-session';
 
 const YamlEditor = dynamic(() => import('./yaml-editor'), {
   ssr: false,
@@ -28,15 +28,6 @@ const FILES: FileName[] = ['lynqform.yaml', 'lynqhub.yaml'];
 const TOUR_KEY = 'lynq-playground-tour-v1';
 type Tab = 'topology' | FileName;
 
-/**
- * The preset a link asks for: /playground?preset=gitops opens the Playground with that LynqForm
- * applied. The ids are the files in examples/customer-web/forms, plus `web` (the example's own form).
- */
-export function linkedPreset(presets: { id: string }[]): string | null {
-  if (typeof location === 'undefined') return null;
-  const id = new URLSearchParams(location.search).get('preset');
-  return id && presets.some((p) => p.id === id) ? id : null;
-}
 
 export interface WorkspaceProps extends Omit<SessionProps, 'variant' | 'messages' | 'onEdit'> {
   messages: Pick<PlaygroundMessages, 'repl' | 'workspace' | 'topology' | 'tour'>;
@@ -89,7 +80,9 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
 
   // The table: a demo dataset (its rows.sql and the LynqHub that maps it), a file of the visitor's,
   // and both files back out to run on a real cluster. Only with SQLite (the full Playground).
-  const tableTools = !!props.rowsSql && datasets.length > 0;
+  // Shown once SQLite has attached: before that, a load would go nowhere and the hub it applies
+  // would query a table that does not exist.
+  const tableTools = !!props.rowsSql && datasets.length > 0 && !!sim.table;
   const activeDataset = datasets.find((d) => d.hub === view.applied['lynqhub.yaml'])?.id;
   const fileInput = useRef<HTMLInputElement>(null);
   const datasetName = (id: string) => (w.datasets as Record<string, string>)[id] ?? id;
