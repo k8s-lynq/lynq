@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { parse } from 'yaml';
 import { fmt } from '@/lib/i18n/config';
 import { en, type ReplMessages } from '@/lib/i18n/playground/en';
-import { engineLoaded, loadEngine, loadSync, type RenderedNode, type RenderResult } from '@/lib/lynq-engine';
-import { openSqlite } from '@/lib/sim/sqlite';
+import { engineFingerprint, engineLoaded, loadEngine, loadSync, type RenderedNode, type RenderResult } from '@/lib/lynq-engine';
+import type { ObservedWorkloads } from '@/lib/sim/customer-workloads';
+import { decodeDatabase, encodeDatabase, writePlaygroundCase, type PlaygroundCase } from '@/lib/sim/playground-case';
+import { openSqlite, type GridMutation, type SqliteTable } from '@/lib/sim/sqlite';
 import { initialState, isActive, SimStore, type FileName, type Files, type Row, type Schema, type State, type View } from '@/lib/sim/customers';
 
 
@@ -71,6 +73,7 @@ export interface SessionProps {
   script?: string[];
   onActivity?: (a: ReplActivity) => void;
   onDemoEvent?: (event: DemoEvent) => void;
+  getObservedWorkloads?: (view: View) => ObservedWorkloads | undefined;
   /** Where `edit <file>` opens the file. Default: the session's own editor state (`editing`). */
   onEdit?: (file: FileName, text: string) => void;
   /** Runs before each command line (the workspace saves a file before `kubectl apply -f` sends it). */
@@ -81,13 +84,12 @@ export interface SessionProps {
 
 const FILES: FileName[] = ['lynqform.yaml', 'lynqhub.yaml'];
 const SESSION_KEY = 'lynq-playground-session-v1';
-const toBase64 = (b: Uint8Array) => btoa(Array.from(b, (c) => String.fromCharCode(c)).join(''));
-const fromBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 /** A Playground session kept in this browser: the SQLite file and both manifests. */
 interface SavedSession {
   db: string;
   draft: Files;
   applied: Files;
+  caseRestored?: boolean;
 }
 /**
  * The preset a link asks for: /playground?preset=gitops opens the Playground with that LynqForm
@@ -105,6 +107,10 @@ function readSession(): SavedSession | null {
   } catch {
     return null;
   }
+}
+function persistSession(database: Uint8Array, view: View) {
+  const payload: SavedSession = { db: encodeDatabase(database), draft: view.draft, applied: view.applied, caseRestored: view.caseRestored };
+  localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
 }
 // What counts as SQL: SQLite takes any statement; the hero's small JS table takes four.
 const SQL_SQLITE = /^(select|insert|update|delete|replace|create|drop|alter|pragma|with)\b/i;
@@ -126,7 +132,7 @@ const sleep = (ms: number, signal?: AbortSignal) =>
     });
   });
 
-const help = (m: ReplMessages) => [
+const help = (m: ReplMessages, live?: ObservedWorkloads) => [
   m.help.sql,
   '  SELECT * FROM customers;',
   "  INSERT INTO customers (id, plan) VALUES ('zeta', 'pro');",
@@ -134,6 +140,7 @@ const help = (m: ReplMessages) => [
   "  DELETE FROM customers WHERE id = 'zeta';",
   m.help.kubectl,
   '  kubectl get lynqnodes | lynqhub | lynqform | deployments,services | configmaps',
+  ...(live ? ['  kubectl get pods,deployments,services'] : []),
   '  kubectl describe lynqnode acme-web',
   '  kubectl get deployment acme-web -o yaml',
   '  kubectl apply -f lynqform.yaml',
@@ -147,7 +154,7 @@ const help = (m: ReplMessages) => [
  * prerendered at build for the example, rendered in the browser (WebAssembly, loaded on first
  * need) once a row or a manifest is new.
  */
-export function useLynqSession({ schema, seed, prerendered, files, presets, rowsSql, variant, script, onActivity, onDemoEvent, onEdit, beforeCommand, messages }: SessionProps) {
+export function useLynqSession({ schema, seed, prerendered, files, presets, rowsSql, variant, script, onActivity, onDemoEvent, onEdit, beforeCommand, messages, getObservedWorkloads }: SessionProps) {
   const m = messages ?? en.repl;
   const full = variant === 'full';
   const sqlite = full && !!rowsSql;
@@ -168,8 +175,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
     return st;
   }, [seed, files, schema, prerendered, rowKey]);
   const [sim] = useState(() => new SimStore(schema, seeded));
-  // Read once, at mount: the address drops ?preset= as soon as the workspace applies it.
-  const [linked] = useState(() => !!presets && linkedPreset(presets) !== null);
+  const arrivalPreset = useRef<string | null | undefined>(undefined);
   const view = useSyncExternalStore(sim.subscribe, sim.getSnapshot, sim.getSnapshot);
 
   const [lines, setLines] = useState<Line[]>(() =>
@@ -205,6 +211,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
   // table settles, not when the engine arrives: a waiter that still saw it would queue itself again
   // on a settled promise, forever, as microtasks that starve the engine's download.
   const tableLoading = useRef<Promise<void> | null>(null);
+  const tableLifetime = useRef<AbortSignal | undefined>(undefined);
   // The latest `run`, for SQL that waited for the table.
   const runRef = useRef<(line: string) => void>(() => {});
   const activity = useRef(onActivity);
@@ -233,6 +240,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
     sim.reset();
     lastQuery.current = '';
     setSyncing('idle');
+    setTyping('');
     setFresh(new Set());
     setLeaving([]);
     onDemoEvent?.({ type: 'reset', nodes: sim.getSnapshot().nodes });
@@ -247,9 +255,10 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
   const renderAll = useCallback(
     async (rows: Row[], applied: Files): Promise<RenderResult> => {
       // The Playground's table is SQLite: once the engine is here, the hub reads it with Lynq's own
-      // query (lynqSync). Until then, prerendered nodes cover the rows the build saw.
+      // query (lynqSync). The browser cluster only receives the result of this sync.
       const table = sim.table;
-      if (table && engineLoaded()) {
+      if (table) {
+        if (!engineLoaded()) setSyncing('engine');
         const sync = await loadSync();
         return sync({ hub: applied['lynqhub.yaml'], forms: [applied['lynqform.yaml']], namespace: schema.namespace }, table.query);
       }
@@ -274,10 +283,6 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
         if (complete) return { nodes, inactive };
       }
       setSyncing('engine');
-      if (table) {
-        const sync = await loadSync();
-        return sync({ hub: applied['lynqhub.yaml'], forms: [applied['lynqform.yaml']], namespace: schema.namespace }, table.query);
-      }
       const render = await loadEngine();
       return render({ hub: applied['lynqhub.yaml'], forms: [applied['lynqform.yaml']], records: rows, namespace: schema.namespace });
     },
@@ -332,6 +337,60 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
     [runSync],
   );
 
+  function exportCase() {
+    const table = sim.table;
+    if (!table) throw new Error('Wait for SQLite to open, then save again.');
+    const { draft, applied } = sim.getSnapshot();
+    return writePlaygroundCase({
+      database: table.save(), draft, applied,
+      producer: { sqlite: table.version(), engineSha256: engineFingerprint() },
+    });
+  }
+
+  function restoreCase(snapshot: PlaygroundCase) {
+    // Validation failures return before mutating timers, terminal output, or saved storage.
+    sim.replaceCase(snapshot);
+    if (pendingSync.current) clearTimeout(pendingSync.current);
+    if (leavingTimer.current) clearTimeout(leavingTimer.current);
+    pendingSync.current = null;
+    syncRequest.current++;
+    lastQuery.current = '';
+    history.current = [];
+    historyAt.current = -1;
+    setInput('');
+    setTyping('');
+    setFresh(new Set());
+    setLeaving([]);
+    setLines([]);
+    let persisted = true;
+    try {
+      persistSession(snapshot.database, sim.getSnapshot());
+    } catch {
+      persisted = false;
+      // A successful in-memory replacement must not masquerade as the previous
+      // saved case on a subsequent reload when the new case exceeds storage.
+      try { localStorage.removeItem(SESSION_KEY); } catch { /* Storage is inaccessible. */ }
+    }
+    scheduleSync(0);
+    return { persisted };
+  }
+
+  const reportSql = useCallback((res: { lines: string[]; wrote: boolean }) => {
+    push(res.lines[0]?.startsWith('ERROR') ? 'err' : 'ok', res.lines);
+    if (res.wrote) {
+      onDemoEvent?.({ type: 'database-write' });
+      scheduleSync(SYNC_MS);
+    }
+  }, [onDemoEvent, push, scheduleSync]);
+
+  const editGrid = useCallback((mutation: GridMutation) => {
+    const result = sim.sql(mutation);
+    if (result.statement) push('sql', result.statement);
+    reportSql(result);
+    activity.current?.({ command: result.statement, view: sim.getSnapshot() });
+    return result;
+  }, [push, reportSql, sim]);
+
   const fileArg = (t: string): FileName | null => {
     const f = t.split(/\s+/)[1] as FileName | undefined;
     return f && FILES.includes(f) ? f : null;
@@ -344,14 +403,18 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       if (!t) return;
       const isSql = sqlRe.test(t);
       if (isSql && tableLoading.current) {
-        void tableLoading.current.then(() => runRef.current(line));
+        const resetId = sim.getSnapshot().resetId;
+        const lifetime = tableLifetime.current;
+        void tableLoading.current.then(() => {
+          if (resetId === sim.getSnapshot().resetId && !lifetime?.aborted) runRef.current(line);
+        });
         return;
       }
       beforeHook.current?.(t);
       push(isSql ? 'sql' : 'cmd', t);
       const done = () => activity.current?.({ command: t, view: sim.getSnapshot() });
 
-      if (/^help$/i.test(t)) push('note', help(m));
+      if (/^help$/i.test(t)) push('note', help(m, getObservedWorkloads?.(sim.getSnapshot())));
       else if (/^clear$/i.test(t)) setLines([]);
       else if (/^reset$/i.test(t)) {
         reset();
@@ -361,6 +424,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
           /* storage blocked */
         }
         push('note', m.resetDone);
+        if (sqlite && sim.table) scheduleSync(0);
       } else if (/^ls\b/.test(t)) push('out', FILES.join('  '));
       else if (/^cat\b/.test(t)) {
         const f = fileArg(t);
@@ -394,27 +458,26 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
           }
         }
       } else if (/^kubectl\b/.test(t)) {
-        const out = sim.kubectl(t.split(/\s+/).slice(1));
+        const observed = getObservedWorkloads?.(sim.getSnapshot());
+        const out = sim.kubectl(t.split(/\s+/).slice(1), observed);
         // The simulator's "# <Kind> <name> as Lynq rendered it" line is ours: show it translated.
         const note = /^# (\S+) (\S+) as Lynq rendered it/.exec(out[0] ?? '');
         if (note) {
           out.shift();
-          push('note', fmt(m.renderedNote, { kind: note[1], name: note[2] }));
+          push('note', observed ? 'Desired manifest rendered by Lynq. Runtime status is shown by kubectl get.' : fmt(m.renderedNote, { kind: note[1], name: note[2] }));
         }
         push(out.some((l) => /^(error|Error from server)/.test(l)) ? 'err' : 'out', out);
       } else if (isSql) {
         const res = sim.sql(t);
-        push(res.lines[0]?.startsWith('ERROR') ? 'err' : 'ok', res.lines);
-        if (res.wrote) {
-          onDemoEvent?.({ type: 'database-write' });
-          scheduleSync(SYNC_MS);
-        }
+        reportSql(res);
+        done();
+        return res;
       } else {
         push('err', fmt(m.notFound, { cmd: t.split(/\s+/)[0] }));
       }
       done();
     },
-    [push, sim, reset, scheduleSync, m, sqlRe, onDemoEvent],
+    [push, sim, reset, scheduleSync, m, sqlRe, reportSql, getObservedWorkloads, sqlite],
   );
   useEffect(() => {
     runRef.current = run;
@@ -422,15 +485,18 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
 
   const typeInto = useCallback(
     async (cmd: string, signal?: AbortSignal) => {
+      const resetId = sim.getSnapshot().resetId;
       for (let i = 1; i <= cmd.length; i++) {
+        if (resetId !== sim.getSnapshot().resetId) return;
         setTyping(cmd.slice(0, i));
         await sleep(Math.max(8, TYPE_MS - Math.floor(cmd.length / 4)), signal);
       }
       await sleep(200, signal);
+      if (resetId !== sim.getSnapshot().resetId) return;
       setTyping('');
       run(cmd);
     },
-    [run],
+    [run, sim],
   );
 
   // Hero autoplay: type each line, run it, wait for the sync, then loop from a fresh table.
@@ -480,59 +546,69 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
   // the engine is here too, one sync reads it with Lynq's query, so the cluster comes from it.
   useEffect(() => {
     if (!sqlite || !rowsSql) return;
-    // A link to a preset starts from the example, not the saved session: restoring it would put the
-    // saved LynqForm back over the preset the link applied.
-    const saved = linked ? null : readSession();
-    let cancelled = false;
-    const opened = openSqlite(rowsSql, saved ? fromBase64(saved.db) : undefined).then((table) => {
-      if (cancelled) return;
+    // Read the committed destination once. The workspace can rewrite the query before
+    // React runs this effect again in development.
+    if (arrivalPreset.current === undefined) arrivalPreset.current = presets ? linkedPreset(presets) : null;
+    const saved = arrivalPreset.current ? null : readSession();
+    const resetId = sim.getSnapshot().resetId;
+    const lifetime = new AbortController();
+    tableLifetime.current = lifetime.signal;
+    let attached: SqliteTable | undefined;
+    let saveTimer: ReturnType<typeof setTimeout> | undefined;
+    const savePendingSession = () => {
+      if (saveTimer === undefined) return;
+      clearTimeout(saveTimer);
+      saveTimer = undefined;
+      if (!attached || !sim.touched) return;
+      try {
+        persistSession(attached.save(), sim.getSnapshot());
+      } catch {
+        /* storage full or blocked: the session just isn't kept */
+      }
+    };
+    const unsubscribe = sim.subscribe(() => {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(savePendingSession, 400);
+    });
+    window.addEventListener('pagehide', savePendingSession);
+
+    const opened = openSqlite(rowsSql, saved ? decodeDatabase(saved.db) : undefined, saved?.caseRestored === true).then((table) => {
+      if (lifetime.signal.aborted) return table.close();
+      attached = table;
+      const resetWhileOpening = resetId !== sim.getSnapshot().resetId;
+      if (resetWhileOpening) table.reset();
       sim.attach(table);
-      if (saved) {
-        sim.restoreFiles(saved.draft, saved.applied);
+      if (saved && !resetWhileOpening) {
+        sim.restoreFiles(saved.draft, saved.applied, saved.caseRestored === true);
         push('note', m.restored);
       }
     });
-    tableLoading.current = opened
+    const pending = opened
       .catch(() => undefined)
       .finally(() => {
-        tableLoading.current = null;
+        if (tableLoading.current === pending) tableLoading.current = null;
       });
+    tableLoading.current = pending;
     Promise.all([opened, loadEngine()])
       .then(() => {
-        if (!cancelled) void runSync();
+        if (!lifetime.signal.aborted) void runSync();
       })
       .catch((e: unknown) => {
-        if (!cancelled) push('err', fmt(m.engineFailed, { error: e instanceof Error ? e.message : String(e) }));
+        if (!lifetime.signal.aborted) push('err', fmt(m.engineFailed, { error: e instanceof Error ? e.message : String(e) }));
       });
     return () => {
-      cancelled = true;
+      window.removeEventListener('pagehide', savePendingSession);
+      unsubscribe();
+      savePendingSession();
+      lifetime.abort();
+      if (attached) {
+        sim.detach(attached);
+        attached.close();
+      }
     };
     // once: the table outlives every render
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Keep a changed session in this browser (the database file and both manifests); `reset` drops it.
-  useEffect(() => {
-    if (!sqlite) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const unsubscribe = sim.subscribe(() => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        const table = sim.table;
-        if (!table || !sim.touched) return;
-        const v = sim.getSnapshot();
-        try {
-          localStorage.setItem(SESSION_KEY, JSON.stringify({ db: toBase64(table.save()), draft: v.draft, applied: v.applied }));
-        } catch {
-          /* storage full or blocked: the session just isn't kept */
-        }
-      }, 400);
-    });
-    return () => {
-      clearTimeout(timer);
-      unsubscribe();
-    };
-  }, [sim, sqlite]);
 
   useEffect(() => {
     const el = logRef.current;
@@ -557,7 +633,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
   return {
     m, full, schema, sim, view, lines, setLines, mode, typing, input, setInput, syncing, fresh, leaving,
     hovered, setHovered, editing, setEditing, historyRef: history, historyAtRef: historyAt, logRef, inputRef, run, typeInto, takeOver,
-    saveFile, saveEdit, push, scheduleSync,
+    saveFile, saveEdit, push, scheduleSync, editGrid, exportCase, restoreCase,
     /** The prompt SQL lines are shown with, and what counts as SQL. */
     sqlPrompt: sqlite ? 'sqlite>' : 'mysql>', sqlRe,
   };

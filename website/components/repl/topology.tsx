@@ -27,6 +27,7 @@ export interface TopologyMessages {
 }
 
 type Selection = { node: string; object?: string } | null;
+type RuntimeState = 'pending' | 'ready' | 'failed' | 'removing' | 'render-only' | 'unavailable';
 
 /*
  * One row, one LynqNode: the table on the left (its rows under the database header) feeds the
@@ -90,6 +91,8 @@ export function Topology({
   formName,
   formHubId = '',
   tables = [],
+  runtime,
+  fitPane = false,
   messages: t,
   onToggleRow,
   onSelectTable,
@@ -106,7 +109,9 @@ export function Topology({
   /** The LynqForm's spec.hubId: a form that names another hub gets no rows from this one. */
   formHubId?: string;
   /** Every table in the database. The ones the hub does not read are shown below its table. */
-  tables?: { name: string; rows: number }[];
+  tables?: { name: string; rows: number | null }[];
+  runtime?: Record<string, RuntimeState>;
+  fitPane?: boolean;
   messages: TopologyMessages;
   onToggleRow?: (id: string, active: boolean) => void;
   onSelectTable?: (name: string) => void;
@@ -187,6 +192,13 @@ export function Topology({
   const P = (k: string) => layout.placed.get(k)!;
   const right = (p: Placed) => [p.x + p.w, p.y + p.h / 2] as const;
   const left = (p: Placed) => [p.x, p.y + p.h / 2] as const;
+  const runtimeState = (n: RenderedNode) => runtime && (runtime[n.name] ?? 'pending');
+  const nodeTone = (n: RenderedNode) => {
+    const status = runtimeState(n);
+    if (!nodeOk(n) || status === 'failed' || status === 'unavailable') return 'fail';
+    if (!status || status === 'ready') return 'ok';
+    return status === 'removing' ? 'gone' : 'idle';
+  };
 
   type Edge = { key: string; d: string; tone: 'row' | 'base' | 'ok' | 'fail' | 'skip' | 'gone' | 'idle'; draw: boolean; flow: boolean };
   const edges: Edge[] = [{ key: 'hub-form', d: curve(...right(P('hub')), ...left(P('form'))), tone: linked ? 'base' : 'idle', draw: false, flow: syncing && linked }];
@@ -205,7 +217,7 @@ export function Topology({
       edges.push({
         key: `f-${s.uid}`,
         d: curve(...right(P('form')), ...left(np)),
-        tone: !n ? 'idle' : gone ? 'gone' : nodeOk(n) ? 'ok' : 'fail',
+        tone: !n ? 'idle' : gone ? 'gone' : nodeTone(n),
         draw: isNew,
         flow: syncing && on && !gone,
       });
@@ -214,7 +226,7 @@ export function Topology({
       edges.push({
         key: `n-${s.uid}-${o.id}`,
         d: curve(...right(np), ...left(P(`res:${s.uid}/${o.id}`))),
-        tone: gone ? 'gone' : o.error ? 'fail' : o.skippedFor ? 'skip' : 'ok',
+        tone: gone ? 'gone' : o.error ? 'fail' : o.skippedFor ? 'skip' : nodeTone(n!),
         draw: isNew,
         flow: false,
       });
@@ -229,7 +241,7 @@ export function Topology({
   const at = (p: Placed): CSSProperties => ({ transform: `translate(${p.x}px, ${p.y}px)`, width: p.w, height: p.h });
 
   return (
-    <div ref={boxRef} className="relative h-full min-h-[320px] overflow-auto bg-[radial-gradient(var(--lynq-border)_1px,transparent_1px)] [background-size:22px_22px]">
+    <div ref={boxRef} className={`relative h-full overflow-auto bg-[radial-gradient(var(--lynq-border)_1px,transparent_1px)] [background-size:22px_22px] ${fitPane ? 'min-h-0' : 'min-h-[320px]'}`}>
       <div className="relative" style={{ width: WIDTH * scale + PAD * 2, height: layout.height * scale }}>
         <div className="absolute top-0 left-0" style={{ width: WIDTH, height: layout.height, transform: `translateX(${PAD}px) scale(${scale})`, transformOrigin: '0 0' }}>
           <svg aria-hidden className="absolute inset-0 overflow-visible" width={WIDTH} height={layout.height}>
@@ -295,7 +307,7 @@ export function Topology({
                 <span aria-hidden className="text-[10px] text-kind-row">⛁</span>
                 <span className="truncate font-mono text-xs font-semibold">{o.name}</span>
                 <span className="ml-auto shrink-0 font-mono text-[10px] text-lynq-muted">
-                  {o.rows} {t.rows}
+                  {o.rows === null ? '—' : `${o.rows} ${t.rows}`}
                 </span>
               </span>
               <span className="truncate text-[10px] text-lynq-muted">{t.unread}</span>
@@ -305,9 +317,13 @@ export function Topology({
           {slots.map((s) => {
             const n = s.node;
             const on = s.row ? isActive(s.row[active]) : false;
-            const gone = !!n && leaving.has(n.name);
-            const ok = !!n && nodeOk(n);
-            const anim = gone ? 'node-leave' : n && fresh.has(n.name) ? 'topo-enter' : '';
+            const fading = !!n && leaving.has(n.name);
+            const tone = n ? nodeTone(n) : 'idle';
+            const gone = fading || tone === 'gone';
+            const ok = tone === 'ok';
+            const blocked = tone === 'fail';
+            const status = n && runtimeState(n);
+            const anim = fading ? 'node-leave' : n && fresh.has(n.name) ? 'topo-enter' : '';
             return (
               <div key={`slot:${s.uid}`} className="contents">
                 {/* the row: id · extra · active, as table cells */}
@@ -341,8 +357,8 @@ export function Topology({
                     type="button"
                     style={at(P(`node:${s.uid}`))}
                     onClick={() => setSelected({ node: n.name })}
-                    className={`topo-card ${anim} ${!gone && !ok ? 'topo-alarm' : ''} flex flex-col justify-center rounded-lg border px-3 text-left ${
-                      gone
+                    className={`topo-card ${anim} ${!gone && blocked ? 'topo-alarm' : ''} flex flex-col justify-center rounded-lg border px-3 text-left ${
+                      gone || tone === 'idle'
                         ? 'border-dashed border-lynq-border bg-lynq-surface'
                         : ok
                           ? 'border-kind-node/70 bg-[color-mix(in_srgb,var(--lynq-kind-node)_12%,var(--lynq-surface))]'
@@ -350,8 +366,8 @@ export function Topology({
                     } ${selected?.node === n.name && !selected.object ? 'ring-2 ring-lynq-primary' : ''}`}
                   >
                     <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest text-lynq-muted">
-                      <span aria-hidden className={`size-1.5 rounded-full ${gone ? 'bg-lynq-muted' : ok ? 'bg-status-ready' : 'bg-status-failed'}`} />
-                      {gone ? t.deleting : ok ? t.ready : t.degraded}
+                      <span aria-hidden className={`size-1.5 rounded-full ${gone || tone === 'idle' ? 'bg-lynq-muted' : ok ? 'bg-status-ready' : 'bg-status-failed'}`} />
+                      {gone ? t.deleting : ok ? t.ready : status === 'render-only' ? 'Render only' : status === 'unavailable' ? 'Unavailable' : blocked ? t.degraded : t.pending}
                     </span>
                     <span className="truncate font-mono text-sm font-semibold">{n.name}</span>
                   </button>

@@ -1,13 +1,16 @@
 'use client';
 
-import { useRef, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Rich } from '@/components/i18n/rich';
 import { fmt, type Locale } from '@/lib/i18n/config';
 import type { PlaygroundMessages } from '@/lib/i18n/playground/en';
+import type { WorkbenchMessages } from '@/lib/i18n/playground/workbench';
 import type { RenderedNode } from '@/lib/lynq-engine';
 import type { Files, Row, Schema, View } from '@/lib/sim/customers';
+import { isActive } from '@/lib/sim/customers';
 import type { Dataset, FormPreset, ReplActivity, ReplHandle } from './use-session';
 import { Workspace } from './workspace';
+import { WorkbenchLanguage, workbenchText } from './workbench-i18n';
 
 const CONFIGMAP = `  configMaps:
     - id: settings
@@ -22,6 +25,7 @@ const CONFIGMAP = `  configMaps:
 interface Session {
   view: View;
   commands: string[];
+  openedCustomers: ReadonlySet<string>;
 }
 
 const ran = (s: Session, re: RegExp) => s.commands.some((c) => re.test(c));
@@ -49,6 +53,7 @@ export function Scenario({
   title,
   intro,
   actions,
+  workbench,
   ...props
 }: {
   schema: Schema;
@@ -56,7 +61,8 @@ export function Scenario({
   prerendered: Record<string, RenderedNode>;
   files: Files;
   syncInterval: string;
-  messages: Pick<PlaygroundMessages, 'scenario' | 'repl' | 'workspace' | 'topology' | 'tour'>;
+  messages: Pick<PlaygroundMessages, 'scenario' | 'repl' | 'workspace' | 'topology' | 'tour' | 'sample'>;
+  workbench?: WorkbenchMessages;
   title: string;
   /** Shown above the steps: what this page is. */
   intro?: ReactNode;
@@ -68,40 +74,59 @@ export function Scenario({
 }) {
   const t = messages.scenario;
   const tx = t.steps;
+  const ui = workbenchText(workbench);
   const repl = useRef<ReplHandle>(null);
 
   // Commands accumulate in a ref: a command and its sync can arrive before a re-render.
   const commands = useRef<string[]>([]);
+  const openedCustomers = useRef(new Set<string>());
+  const onAppOpened = useCallback((customer: string) => { openedCustomers.current.add(customer); }, []);
   // The LynqNodes that exist now, broken ones first: commands that name a node use one of these,
   // so they work after a row was switched off or the LynqForm (and with it every name) changed.
   const [liveNodes, setLiveNodes] = useState<string[]>([]);
+  const [view, setView] = useState<View>();
   const [at, setAt] = useState(0);
   const [copied, setCopied] = useState(false);
   const { schema } = props;
+  const browserExercise = !!props.rowsSql;
+  const table = view?.mapping.table ?? schema.table;
+  const beta = (view?.rows ?? props.seed).find((row) => row[view?.mapping.uid ?? 'id'] === 'beta');
+  const betaActive = beta && isActive(beta[view?.mapping.activate ?? schema.activeColumn]);
+  const betaState = browserExercise && !view?.catalog ? '' : ui(beta ? betaActive ?
+    'The beta row is active.' : 'The beta row is inactive.' : 'The current source has no beta row.');
+  const customersExample = table === schema.table && (!view || view.mapping.uid === 'id' && view.mapping.activate === schema.activeColumn);
   const target = liveNodes[0] ?? `acme-${schema.formName}`;
 
   const steps: Step[] = [
     {
-      title: tx.table.title,
-      body: <p><Rich text={tx.table.body} vars={{ table: schema.table }} /></p>,
-      run: ['SELECT * FROM customers;', 'kubectl get lynqnodes'],
+      title: browserExercise ? ui('Inspect the database') : tx.table.title,
+      body: browserExercise ? <p>{ui('The current source is {table}. Select a row to see its workload.', { table })} {betaState}</p> :
+        <p><Rich text={tx.table.body} vars={{ table: schema.table }} /></p>,
+      run: [`SELECT * FROM ${table === schema.table ? table : `"${table.replaceAll('"', '""')}"`};`, 'kubectl get lynqnodes'],
       done: (s) => ran(s, /^select\b/i) && ran(s, /^kubectl get (lynqnodes?|ln)\b/),
-      hint: tx.table.hint,
+      hint: browserExercise ? ui('Run both commands to compare the database rows and LynqNodes.') : tx.table.hint,
     },
     {
       title: tx.activate.title,
-      body: <p><Rich text={tx.activate.body} /></p>,
-      run: ["UPDATE customers SET active = TRUE WHERE id = 'beta';", 'kubectl get lynqnodes'],
-      done: (s) => !!node(s, `beta-${schema.formName}`),
-      hint: tx.activate.hint,
+      body: <p>{!browserExercise || customersExample && beta && !betaActive ? <Rich text={tx.activate.body} /> : betaState}</p>,
+      run: customersExample && beta && !betaActive ? ["UPDATE customers SET active = TRUE WHERE id = 'beta';", 'kubectl get lynqnodes'] : ['kubectl get lynqnodes'],
+      done: (s) => s.view.rows.some((row) => row[s.view.mapping.uid] === 'beta' && isActive(row[s.view.mapping.activate])),
+      hint: !browserExercise || customersExample && beta && !betaActive ? tx.activate.hint : betaState,
     },
     {
       title: tx.insert.title,
       body: <p><Rich text={tx.insert.body} /></p>,
-      run: ["INSERT INTO customers (id, plan, image) VALUES ('zeta', 'pro', 'nginx:1.28');", `kubectl get deployment zeta-${schema.formName} -o yaml`],
+      run: customersExample ? ["INSERT INTO customers (id, plan, image) VALUES ('zeta', 'pro', 'nginx:1.28');", `kubectl get deployment zeta-${schema.formName} -o yaml`] : undefined,
       done: (s) => !!node(s, `zeta-${schema.formName}`),
       hint: tx.insert.hint,
     },
+    ...(browserExercise ? [{
+      title: ui('Open a customer app, then deactivate it'),
+      body: <p>{customersExample && beta ? ui('Select beta. When its Service is ready, open the app and check the HTTP response. Then deactivate beta.') : betaState}</p>,
+      run: customersExample && beta ? ["UPDATE customers SET active = FALSE WHERE id = 'beta';", 'kubectl get pods,deployments,services'] : ['kubectl get pods,deployments,services'],
+      done: (s: Session) => s.openedCustomers.has('beta') && !node(s, `beta-${schema.formName}`),
+      hint: ui('Deactivating beta removes its endpoint. Other customers keep theirs.'),
+    }] : []),
     {
       title: tx.form.title,
       body: <p><Rich text={tx.form.body} /></p>,
@@ -127,7 +152,7 @@ export function Scenario({
       title: tx.fix.title,
       body: <p><Rich text={tx.fix.body} /></p>,
       actions: [{ label: tx.fix.fixForMe, run: (h) => h.change('lynqform.yaml', (txt) => txt.replaceAll('.tier', '.plan')) }],
-      run: ['kubectl apply -f lynqform.yaml', "UPDATE customers SET active = FALSE WHERE id = 'acme';", 'kubectl get lynqnodes'],
+      run: ['kubectl apply -f lynqform.yaml', ...(customersExample ? ["UPDATE customers SET active = FALSE WHERE id = 'acme';"] : []), 'kubectl get lynqnodes'],
       // The UPDATE that turns acme off must have run: another table has no acme to begin with.
       done: (s) =>
         ran(s, /^update\b.*=\s*false\b/i) &&
@@ -149,10 +174,16 @@ export function Scenario({
   // A step stays done once its check passed, even if a later step changes the state again.
   const [completed, setCompleted] = useState<Set<number>>(new Set());
   const onActivity = (a: ReplActivity) => {
+    if (a.command?.trim().toLowerCase() === 'reset') {
+      commands.current = [];
+      openedCustomers.current.clear();
+      setCompleted(new Set());
+      setAt(0);
+    }
     const bad = (n: RenderedNode) => !!n.error || n.objects.some((o) => o.error || o.skippedFor);
     setLiveNodes([...a.view.nodes].sort((x, y) => Number(bad(y)) - Number(bad(x)) || x.name.localeCompare(y.name)).map((n) => n.name));
     if (a.command) commands.current.push(a.command);
-    const next: Session = { view: a.view, commands: [...commands.current] };
+    const next: Session = { view: a.view, commands: [...commands.current], openedCustomers: new Set(openedCustomers.current) };
     setCompleted((c) => {
       const add = steps.flatMap((st, i) => (!c.has(i) && st.done(next) ? [i] : []));
       return add.length ? new Set([...c, ...add]) : c;
@@ -275,6 +306,8 @@ export function Scenario({
   };
 
   return (
-    <Workspace ref={repl} title={title} guide={guide} actions={actions} onActivity={onActivity} onLinkedPreset={onLinkedPreset} messages={messages} {...props} />
+    <WorkbenchLanguage.Provider value={workbench}>
+      <Workspace ref={repl} title={title} guide={guide} actions={actions} onActivity={onActivity} onView={setView} onAppOpened={onAppOpened} onLinkedPreset={onLinkedPreset} messages={messages} {...props} />
+    </WorkbenchLanguage.Provider>
   );
 }
