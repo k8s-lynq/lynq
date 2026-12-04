@@ -23,7 +23,11 @@ async function open(width = 1440, search = '') {
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('request', (request) => {
-    if (request.method() !== 'GET' || /lynqcase|case_metadata|9007199254740993|local_only_sentinel/i.test(request.url())) {
+    // The production navigation checks same-origin links with bodyless HEAD requests.
+    const method = request.method();
+    const sameOriginHead = method === 'HEAD' && new URL(request.url()).origin === new URL(url).origin;
+    if (!(method === 'GET' || sameOriginHead) || request.postData() !== null ||
+        /lynqcase|case_metadata|9007199254740993|local_only_sentinel/i.test(request.url())) {
       sensitiveTraffic.push({ method: request.method(), url: request.url() });
     }
   });
