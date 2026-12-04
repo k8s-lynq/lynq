@@ -23,6 +23,7 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.15",
     "@lezer/highlight": "1.2.5",
+    "@ngrok/webernetes": "0.6.1",
     "@remotion/player": "^4.0.547",
     "@remotion/rough-notation": "4.0.547",
     "@remotion/transitions": "4.0.547",

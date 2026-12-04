@@ -2,16 +2,24 @@
 
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useEffect, useImperativeHandle, useRef, useState, type DragEvent, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type DragEvent, type ReactNode, type Ref } from 'react';
 import { parse } from 'yaml';
 import { OFFER, useSuggestedLocale } from '@/components/i18n/locale-suggest';
+import { useWorkbenchText } from './workbench-i18n';
 import { defaultLocale, fmt, localeInfo, localePath, type Locale } from '@/lib/i18n/config';
 import type { PlaygroundMessages } from '@/lib/i18n/playground/en';
-import type { FileName } from '@/lib/sim/customers';
+import { emptyWorkloads, type ObservedWorkloads } from '@/lib/sim/customer-workloads';
+import { isActive, type FileName, type View } from '@/lib/sim/customers';
+import { isRenderDegraded } from '@/lib/sim/render-diagnostics';
+import { focusRenderDiagnostic } from './render-diagnostic';
+import { CaseControls } from './case-controls';
+import { CustomerWorkbench } from './customer-workbench';
+import { SAMPLE_CUSTOMER } from './sample-run';
 import { TerminalView } from './terminal-view';
 import { Topology } from './topology';
 import { Tour, type TourStep } from './tour';
 import { linkedPreset, useLynqSession, type Dataset, type FormPreset, type ReplHandle, type SessionProps } from './use-session';
+import { useCustomerCluster } from './use-customer-cluster';
 
 const YamlEditor = dynamic(() => import('./yaml-editor'), {
   ssr: false,
@@ -28,11 +36,11 @@ const FILES: FileName[] = ['lynqform.yaml', 'lynqhub.yaml'];
 const TOUR_KEY = 'lynq-playground-tour-v1';
 /** The tables a dataset's rows.sql creates. */
 const datasetTables = (sql: string) => [...sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?[`"]?(\w+)/gi)].map((m) => m[1]);
-type Tab = 'topology' | FileName;
+type Tab = 'data' | 'topology' | FileName;
 
 
-export interface WorkspaceProps extends Omit<SessionProps, 'variant' | 'messages' | 'onEdit'> {
-  messages: Pick<PlaygroundMessages, 'repl' | 'workspace' | 'topology' | 'tour'>;
+export interface WorkspaceProps extends Omit<SessionProps, 'variant' | 'messages' | 'onEdit' | 'getObservedWorkloads'> {
+  messages: Pick<PlaygroundMessages, 'repl' | 'workspace' | 'topology' | 'tour' | 'sample'>;
   title: string;
   guide: ReactNode;
   /** Right side of the top bar (language switcher). */
@@ -43,6 +51,8 @@ export interface WorkspaceProps extends Omit<SessionProps, 'variant' | 'messages
   locale?: Locale;
   /** Called once when a link opened the Playground on a preset (`?preset=<id>`). */
   onLinkedPreset?: (id: string) => void;
+  onAppOpened?: (customer: string) => void;
+  onView?: (view: View) => void;
   /** Tables to load into the Playground's SQLite (examples/datasets), with the LynqHub for each. */
   datasets?: Dataset[];
   ref?: Ref<ReplHandle>;
@@ -52,11 +62,16 @@ export interface WorkspaceProps extends Omit<SessionProps, 'variant' | 'messages
  * The Playground as an editor: a guide in the sidebar, the cluster's topology and the manifests as
  * tabs, and the terminal as the bottom panel. A first visit gets a tour; the Tour button replays it.
  */
-export function Workspace({ messages, title, guide, actions, presets = [], datasets = [], locale = defaultLocale, onLinkedPreset, ref, ...props }: WorkspaceProps) {
-  const [tab, setTab] = useState<Tab>('topology');
+export function Workspace({ messages, title, guide, actions, presets = [], datasets = [], locale = defaultLocale, onLinkedPreset, onAppOpened, onView, ref, ...props }: WorkspaceProps) {
+  const browserExercise = !!props.rowsSql;
+  const ui = useWorkbenchText();
+  const homeTab = browserExercise ? 'data' : 'topology';
+  const [openedPreset] = useState(() => linkedPreset(presets) !== null);
+  const [tab, setTab] = useState<Tab>(homeTab);
+  const [configurationOpen, setConfigurationOpen] = useState(false);
   // Unsaved editor buffers, per file. A file without one shows its saved draft.
   const [buffers, setBuffers] = useState<Partial<Record<FileName, string>>>({});
-  const [guideOpen, setGuideOpen] = useState(true);
+  const [guideOpen, setGuideOpen] = useState(!browserExercise);
   const [tourOpen, setTourOpen] = useState(false);
   // The tour that opened by itself on a first visit, not one replayed with the Tour button.
   const [firstTour, setFirstTour] = useState(false);
@@ -74,10 +89,57 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
     if (!a) return;
     const f = a[1] as FileName;
     if (FILES.includes(f) && dirty(f)) save(f);
-    setTab('topology');
+    setTab(homeTab);
   };
-  const session = useLynqSession({ ...props, presets, variant: 'full', messages: messages.repl, onEdit: (file) => openFile(file), beforeCommand });
-  const { sim, view, syncing, fresh, leaving, typeInto, run, inputRef, saveFile, push, scheduleSync } = session;
+  useEffect(() => {
+    if (!browserExercise || tab === 'data') return;
+    const inspector = document.getElementById('playground-inspector');
+    inspector?.focus({ preventScroll: true });
+    inspector?.scrollIntoView({ block: 'nearest' });
+  }, [browserExercise, tab]);
+  const observed = useRef<{ environmentId: number; snapshot: ObservedWorkloads }>(null);
+  const getObservedWorkloads = useCallback((current: View) => {
+    if (!browserExercise) return;
+    if (observed.current?.environmentId === current.environmentId) return observed.current.snapshot;
+    return current.reconciled ? { ...emptyWorkloads, renderOnly: true } : emptyWorkloads;
+  }, [browserExercise]);
+  const session = useLynqSession({ ...props, presets, variant: 'full', messages: messages.repl, onEdit: (file) => openFile(file), beforeCommand, getObservedWorkloads });
+  const { sim, view, syncing, fresh, leaving, typeInto, run, inputRef, saveFile, push, scheduleSync, editGrid } = session;
+  useEffect(() => { onView?.(view); }, [onView, view]);
+  const live = useCustomerCluster(browserExercise, view);
+  useEffect(() => {
+    observed.current = live.supported ? { environmentId: view.environmentId, snapshot: live.observed } : null;
+  }, [live.supported, live.observed, view.environmentId]);
+  const targets = new Map(live.targets.map((target) => [target.name, target]));
+  const nodes = new Map((live.nodes ?? []).map((node) => [node.uid, node]));
+  const customerRows = live.supported ? view.rows.flatMap((row) => {
+    const customer = row[view.mapping.uid];
+    if (!customer) return [];
+    const node = nodes.get(customer);
+    const name = node?.name ?? `${customer}-${view.names.formName}`;
+    const target = targets.get(name);
+    const actual = live.observed.apps[name];
+    return [{ customer, name, active: isActive(row[view.mapping.activate]),
+      renderOnly: !!node && !target, canOpen: target?.resources.some(({ manifest }) => manifest.kind === 'Service'),
+      status: target && actual?.signature === target.signature ? actual : undefined,
+    }];
+  }) : [];
+  const sampleFiles = browserExercise && (!openedPreset || view.resetId > 0) && !view.databaseReplaced && view.mapping.table === 'customers' &&
+    view.mapping.uid === 'id' && view.mapping.activate === 'active' && view.catalog?.length === 1 &&
+    FILES.every((file) => view.applied[file] === props.files[file] && view.draft[file] === props.files[file] &&
+      (buffers[file] === undefined || buffers[file] === props.files[file]));
+  const sampleRowsMatch = (changes: readonly string[]) => view.rows.length === props.seed.length && props.seed.every((seedRow) => {
+    const current = view.rows.find((row) => row.id === seedRow.id);
+    return current && Object.keys(current).length === Object.keys(seedRow).length &&
+      Object.entries(seedRow).every(([column, value]) =>
+        (seedRow.id === SAMPLE_CUSTOMER && changes.includes(column)) || current[column] === value);
+  });
+  const sampleContext = !!sampleFiles && sampleRowsMatch(['active', 'image']);
+  const canStartSample = sampleContext && !sim.touched && sampleRowsMatch([]);
+  const affected = view.reconciled ? view.nodes.filter(isRenderDegraded).length : 0;
+  const caseIssue = view.hubError ? ui('The restored configuration has a sync error.') :
+    affected ? `${ui(affected === 1 ? '1 workload needs attention' : '{count} workloads need attention', { count: affected })}.` : undefined;
+  const inspectTable = (name: string) => sim.table?.inspect(name);
   const r = messages.repl;
 
   // The table: a demo dataset (its rows.sql and the LynqHub that maps it), a file of the visitor's,
@@ -116,12 +178,16 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
       return next;
     });
     saveFile('lynqhub.yaml', d.hub);
-    setTab('topology');
-    void typeInto('kubectl apply -f lynqhub.yaml');
+    setTab(homeTab);
+    if (browserExercise) run('kubectl apply -f lynqhub.yaml');
+    else void typeInto('kubectl apply -f lynqhub.yaml');
   }
   async function openTableFile(file: File) {
+    const epoch = sim.getSnapshot().resetId;
     const sql = /\.(sql|txt)$/i.test(file.name);
-    const ok = loadTable(sql ? await file.text() : new Uint8Array(await file.arrayBuffer()), file.name);
+    const source = sql ? await file.text() : new Uint8Array(await file.arrayBuffer());
+    if (epoch !== sim.getSnapshot().resetId) return;
+    const ok = loadTable(source, file.name);
     if (!ok) return;
     push('note', fmt(r.fileLoaded, { file: file.name }));
     if (!sql) push('note', r.sqliteOnly);
@@ -135,8 +201,10 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
   const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
   async function dropFile(file: File) {
     if (/\.ya?ml$/i.test(file.name)) {
+      const epoch = sim.getSnapshot().resetId;
       const text = await file.text();
-      let target: FileName | null = tab === 'topology' ? null : tab;
+      if (epoch !== sim.getSnapshot().resetId) return;
+      let target: FileName | null = tab === 'topology' || tab === 'data' ? null : tab;
       if (!target) {
         let kind: string | undefined;
         try {
@@ -226,7 +294,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
 
   // First visit: the tour, once. A link to a preset skips it: that visitor came to see the preset.
   useEffect(() => {
-    if (linkedPreset(presets)) return;
+    if (browserExercise || linkedPreset(presets)) return;
     let seen = true;
     try {
       seen = localStorage.getItem(TOUR_KEY) === '1';
@@ -239,7 +307,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
       setTourOpen(true);
     }, 900);
     return () => clearTimeout(t);
-  }, [presets]);
+  }, [browserExercise, presets]);
   const closeTour = () => {
     setTourOpen(false);
     setFirstTour(false);
@@ -268,8 +336,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
   const { hubName, formName, formHubId } = view.names;
   const activePreset = presets.find((p) => p.yaml === appliedForm)?.id;
   /**
-   * Puts a preset in lynqform.yaml and applies it, visibly, through the terminal: typed out when the
-   * visitor picks one, run at once when a link asked for it.
+   * Apply through the terminal immediately in the workbench so fast picks cannot race a queued typing animation.
    */
   function applyPreset(id: string, now = false) {
     const p = presets.find((x) => x.id === id);
@@ -280,8 +347,8 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
       return next;
     });
     saveFile('lynqform.yaml', p.yaml);
-    setTab('topology');
-    if (now) run('kubectl apply -f lynqform.yaml');
+    setTab(homeTab);
+    if (now || browserExercise) run('kubectl apply -f lynqform.yaml');
     else void typeInto('kubectl apply -f lynqform.yaml');
   }
 
@@ -290,12 +357,12 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
   useEffect(() => {
     if (!presets.length) return;
     const url = new URL(location.href);
-    const want = activePreset && activePreset !== 'web' ? activePreset : null;
+    const want = !view.caseRestored && activePreset && activePreset !== 'web' ? activePreset : null;
     if (url.searchParams.get('preset') === want) return;
     if (want) url.searchParams.set('preset', want);
     else url.searchParams.delete('preset');
     history.replaceState(history.state, '', url);
-  }, [activePreset, presets]);
+  }, [activePreset, presets, view.caseRestored]);
 
   const leavingNames = new Set(leaving.map((n) => n.name));
   const shownNodes = [...view.nodes, ...leaving.filter((l) => !view.nodes.some((n) => n.name === l.name))].sort((a, b) => a.name.localeCompare(b.name));
@@ -304,34 +371,49 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
   const steps: TourStep[] = [
     { title: t.welcome.title, body: t.welcome.body, media: <TourVisual /> },
     { target: 'guide', title: t.guide.title, body: t.guide.body },
-    { target: 'topology', title: t.topology.title, body: t.topology.body },
+    browserExercise
+      ? { target: 'topology', title: ui('Follow one customer'), body: ui('Select a row to inspect its resources. Activate beta to watch its Deployment, Pod and Service become ready.') }
+      : { target: 'topology', title: t.topology.title, body: t.topology.body },
     { target: 'tabs', title: t.tabs.title, body: t.tabs.body },
     { target: 'terminal', title: t.terminal.title, body: t.terminal.body },
     { target: 'replay', title: t.replay.title, body: t.replay.body },
   ];
 
   return (
-    <div className="flex flex-col border-y border-lynq-border bg-lynq-background lg:h-[calc(100dvh-3.5rem)]">
+    <div className={browserExercise ? "mx-auto flex w-full max-w-[1440px] flex-col px-3 py-4 sm:px-6 sm:py-6" : "flex flex-col border-y border-lynq-border bg-lynq-background lg:h-[calc(100dvh-3.5rem)]"}>
       {/* top bar */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-lynq-border px-3 py-2">
+      <div className={browserExercise ? "mb-3 flex flex-wrap items-center gap-2" : "flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-lynq-border px-3 py-2"}>
+        {browserExercise && <h1 className="mr-2 text-2xl font-semibold tracking-tight">{ui('Playground')}</h1>}
         <button
           type="button"
           onClick={() => setGuideOpen((o) => !o)}
-          className="hidden rounded-md px-2 py-1 text-xs text-lynq-muted hover:bg-lynq-surface-muted hover:text-lynq-fg lg:inline"
+          className={browserExercise ? "min-h-9 rounded-md px-2 text-xs text-lynq-muted hover:bg-lynq-surface-muted hover:text-lynq-fg" : "hidden rounded-md px-2 py-1 text-xs text-lynq-muted hover:bg-lynq-surface-muted hover:text-lynq-fg lg:inline"}
           aria-pressed={guideOpen}
         >
-          {guideOpen ? `⟨ ${w.hideGuide}` : `${w.showGuide} ⟩`}
+          {browserExercise ? (guideOpen ? w.hideGuide : w.guide) : (guideOpen ? `⟨ ${w.hideGuide}` : `${w.showGuide} ⟩`)}
         </button>
-        <h1 className="text-sm font-semibold">{title}</h1>
-        <span className="font-mono text-[11px] text-lynq-muted">
+        {!browserExercise && <h1 className="text-sm font-semibold">{title}</h1>}
+        {!browserExercise && <span className="font-mono text-[11px] text-lynq-muted">
           {view.mapping.table} → LynqHub/{hubName} → LynqForm/{formName}
-        </span>
-        <span className="ml-auto flex items-center gap-2">
+        </span>}
+        <span className="ml-auto flex flex-wrap items-center gap-1 sm:gap-2">
+          {browserExercise && <a href="#playground-terminal" onClick={(event) => {
+            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            event.preventDefault();
+            document.getElementById('playground-terminal')?.scrollIntoView({ block: 'start' });
+            inputRef.current?.focus({ preventScroll: true });
+          }} className="flex min-h-9 items-center rounded-md px-2 text-xs font-semibold text-lynq-primary hover:underline">{w.terminal} ↓</a>}
           <button
             type="button"
             data-tour="replay"
-            onClick={() => setTourOpen(true)}
-            className="rounded-full border border-lynq-border px-3 py-1 text-xs font-medium hover:border-lynq-primary"
+            onClick={() => {
+              if (browserExercise) {
+                setGuideOpen(true);
+                setTab(homeTab);
+              }
+              setTourOpen(true);
+            }}
+            className={browserExercise ? "min-h-8 rounded-md border border-lynq-border px-2 text-xs font-medium hover:border-lynq-primary" : "rounded-full border border-lynq-border px-3 py-1 text-xs font-medium hover:border-lynq-primary"}
           >
             ? {w.tour}
           </button>
@@ -341,7 +423,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
               setBuffers({});
               void session.run('reset');
             }}
-            className="rounded-full px-3 py-1 text-xs text-lynq-muted hover:text-lynq-fg"
+            className={browserExercise ? "min-h-8 rounded-md px-2 text-xs text-lynq-muted hover:text-lynq-fg" : "rounded-full px-3 py-1 text-xs text-lynq-muted hover:text-lynq-fg"}
           >
             {w.reset}
           </button>
@@ -351,42 +433,53 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
 
       <div className={`grid min-h-0 flex-1 ${guideOpen ? 'lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)]' : ''}`}>
         {guideOpen && (
-          <aside data-tour="guide" aria-label={w.guide} className="min-h-0 overflow-y-auto border-b border-lynq-border bg-lynq-surface lg:border-r lg:border-b-0">
+          <aside data-tour="guide" aria-label={w.guide} className={browserExercise ? "mb-3 min-h-0 rounded-lg border border-lynq-border bg-lynq-surface lg:mr-3" : "min-h-0 overflow-y-auto border-b border-lynq-border bg-lynq-surface lg:border-r lg:border-b-0"}>
             {guide}
           </aside>
         )}
 
-        <main className="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(420px,1fr)_auto_minmax(260px,38%)] lg:grid-rows-[auto_minmax(0,1fr)_auto_minmax(200px,38%)]">
+        <main className={browserExercise ? "flex min-w-0 flex-col" : "grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(420px,1fr)_auto_minmax(260px,38%)] lg:grid-rows-[auto_minmax(0,1fr)_auto_minmax(200px,38%)]"}>
           {/* editor tabs */}
-          <div data-tour="tabs" role="tablist" aria-label={w.topology} className="flex items-end gap-px overflow-x-auto border-b border-lynq-border bg-lynq-surface-muted px-2 pt-2">
-            {(['topology', ...FILES] as Tab[]).map((id) => {
+          <div data-tour="tabs" role={browserExercise ? 'group' : 'tablist'} aria-label={browserExercise ? ui('Workspace views') : w.topology}
+            className={browserExercise ? "mb-3 flex flex-wrap items-center gap-1" : "flex items-end gap-px overflow-x-auto border-b border-lynq-border bg-lynq-surface-muted px-2 pt-2"}>
+            {(browserExercise ? ['data', 'topology', ...FILES] as const : ['topology', ...FILES] as const).map((id) => {
               const active = tab === id;
               return (
                 <button
                   key={id}
-                  role="tab"
+                  role={browserExercise ? undefined : "tab"}
                   type="button"
-                  aria-selected={active}
+                  aria-selected={browserExercise ? undefined : active}
+                  aria-pressed={browserExercise ? active : undefined}
+                  aria-controls={browserExercise && id !== 'data' ? 'playground-inspector' : undefined}
+                  title={id !== 'data' && id !== 'topology' ? id : undefined}
                   onClick={() => setTab(id)}
-                  className={`flex shrink-0 items-center gap-1.5 rounded-t-md border border-b-0 px-3 py-1.5 font-mono text-xs ${
-                    active ? 'border-lynq-border bg-lynq-background text-lynq-fg' : 'border-transparent text-lynq-muted hover:text-lynq-fg'
+                  className={`flex shrink-0 items-center gap-1.5 px-2.5 font-mono text-xs ${browserExercise ? 'min-h-9 rounded-md border' : 'rounded-t-md border border-b-0 py-1.5'} ${
+                    active ? `border-lynq-border text-lynq-fg ${browserExercise ? 'bg-lynq-surface-muted' : 'bg-lynq-background'}` : 'border-transparent text-lynq-muted hover:text-lynq-fg'
                   }`}
                 >
-                  <span aria-hidden className={id === 'topology' ? 'text-lynq-primary' : 'text-kind-form'}>
-                    {id === 'topology' ? '◇' : '{}'}
-                  </span>
-                  {id === 'topology' ? w.topology : id}
-                  {id !== 'topology' && dirty(id) && (
+                  {!browserExercise && <span aria-hidden className={id === 'topology' ? 'text-lynq-primary' : 'text-kind-form'}>{id === 'topology' ? '◇' : '{}'}</span>}
+                  {id === 'data' ? ui('Data') : id === 'topology' ? w.topology : browserExercise ? (
+                    <><span className="sm:hidden">{ui(id === 'lynqform.yaml' ? 'Form' : 'Hub')}</span><span className="hidden sm:inline">{id}</span></>
+                  ) : id}
+                  {id !== 'topology' && id !== 'data' && dirty(id) && (
                     <span className="size-1.5 rounded-full bg-lynq-fg" aria-label={w.unsaved} title={w.unsaved} />
                   )}
                 </button>
               );
             })}
+            {browserExercise && (presets.length > 1 || tableTools) && (
+              <button type="button" aria-expanded={configurationOpen} onClick={() => setConfigurationOpen((open) => !open)}
+                className="min-h-9 rounded-md border border-lynq-border px-2.5 text-xs font-medium hover:border-lynq-primary sm:ml-auto">
+                {ui('Presets & data')} <span aria-hidden>{configurationOpen ? '▴' : '▾'}</span>
+              </button>
+            )}
           </div>
 
           {/* tab content */}
-          <div data-tour="topology" className="relative flex min-h-0 flex-col bg-lynq-background">
-            {tab === 'topology' && presets.length > 1 && (
+          <div data-tour="topology" className="relative flex min-h-0 flex-col bg-lynq-background" {...dropHandlers}>
+            <div className={browserExercise ? (configurationOpen ? 'mb-3 rounded-lg border border-lynq-border bg-lynq-surface' : 'hidden') : 'contents'}>
+            {(browserExercise || tab === 'topology') && presets.length > 1 && (
               <div data-tour="presets" className="flex flex-wrap items-center gap-1.5 border-b border-lynq-border px-3 py-2">
                 <span className="mr-1 text-xs text-lynq-muted">{w.presetsLabel}</span>
                 {presets.map((p) => {
@@ -409,7 +502,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
                 {!activePreset && <span className="rounded-full border border-dashed border-lynq-border px-2.5 py-1 text-xs text-lynq-muted">{w.presetCustom}</span>}
               </div>
             )}
-            {tab === 'topology' && tableTools && (
+            {(browserExercise || tab === 'topology') && tableTools && (
               <div className="flex flex-wrap items-center gap-1.5 border-b border-lynq-border px-3 py-2">
                 <span className="mr-1 text-xs text-lynq-muted">{w.tableLabel}</span>
                 {datasets.map((d) => {
@@ -446,7 +539,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
                     if (f) void openTableFile(f);
                   }}
                 />
-                <span className="ml-auto flex items-center gap-2 text-xs text-lynq-muted">
+                <span className="ml-auto flex min-w-0 flex-wrap items-center gap-2 text-xs text-lynq-muted">
                   <span>{w.downloadLabel}</span>
                   <button type="button" onClick={downloadRows} className="font-mono text-lynq-fg hover:text-lynq-primary">
                     rows.sql ↓
@@ -460,8 +553,31 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
                 </span>
               </div>
             )}
-            <div className="relative min-h-0 flex-1" {...dropHandlers}>
-            {tab === 'topology' ? (
+            {browserExercise && <CaseControls ready={!!sim.table} epoch={view.resetId} issueSummary={caseIssue} inspectIssues={focusRenderDiagnostic}
+              currentEpoch={() => sim.getSnapshot().resetId} save={session.exportCase}
+              restore={(snapshot) => {
+                const result = session.restoreCase(snapshot);
+                setBuffers({});
+                setTab(homeTab);
+                return result;
+              }} />}
+            </div>
+            {browserExercise && (
+              <div>
+                <CustomerWorkbench key={view.resetId} openConfig={openFile} catalog={view.catalog ?? []} inspect={inspectTable} loaded={!!sim.table}
+                  mappedTable={view.mapping.table} identityColumn={view.mapping.uid} imageColumn={view.mapping.extra.image}
+                  sampleContext={tab === 'data' && sampleContext} sampleMessages={messages.sample} canStartSample={canStartSample}
+                  formName={formName} hubName={hubName} syncing={syncing} renderActivities={view.renderActivities} configurationId={view.configurationId} environmentId={view.environmentId} reconciled={view.reconciled} hubError={view.hubError}
+                  supported={live.supported} starting={live.starting} observed={live.observed}
+                  workloads={customerRows} nodes={live.nodes ?? []} configurationLimit={live.configurationLimit} mutate={editGrid} onOpened={onAppOpened}
+                  open={(name, receipt) => live.cluster?.open(name, receipt) ?? Promise.reject(new Error('The browser cluster is unavailable.'))}
+                />
+              </div>
+            )}
+            <div id={browserExercise ? 'playground-inspector' : undefined} tabIndex={browserExercise && tab !== 'data' ? -1 : undefined}
+              role={browserExercise && tab !== 'data' ? 'region' : undefined} aria-label={browserExercise && tab !== 'data' ? ui('Workspace details') : undefined}
+              className={`relative min-h-0 flex-1 ${browserExercise && tab !== 'data' ? 'mt-3 h-[360px] overflow-hidden rounded-xl border border-lynq-border' : ''}`}>
+            {tab === 'data' ? null : tab === 'topology' ? (
               <Topology
                 mapping={view.mapping}
                 rows={view.rows}
@@ -473,6 +589,10 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
                 formName={formName}
                 formHubId={formHubId}
                 tables={view.tables}
+                fitPane={browserExercise}
+                runtime={live.supported ? Object.fromEntries(customerRows.map((row) => [row.name, !row.active ? 'removing' :
+                  row.renderOnly ? 'render-only' : live.observed.unavailable ? 'unavailable' : row.status?.phase ?? 'pending',
+                ])) : undefined}
                 onSelectTable={(name) => void typeInto(`SELECT * FROM ${name};`)}
                 messages={messages.topology}
                 onToggleRow={(id, on) =>
@@ -505,6 +625,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
                 </div>
               </div>
             )}
+            </div>
             {dragging && (
               <div
                 aria-live="polite"
@@ -514,7 +635,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
                   <p className="text-center text-base font-semibold text-lynq-primary">⇣ {w.dropTitle}</p>
                   <p className="flex gap-2">
                     <span className="shrink-0 self-start rounded bg-kind-form/15 px-1.5 font-mono text-xs text-kind-form">.yaml</span>
-                    <span>{tab === 'topology' ? w.dropYamlAuto : fmt(w.dropYaml, { file: tab })}</span>
+                    <span>{(tab === 'topology' || tab === 'data') ? w.dropYamlAuto : fmt(w.dropYaml, { file: tab })}</span>
                   </p>
                   {tableTools && (
                     <p className="flex gap-2">
@@ -525,24 +646,23 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
                 </div>
               </div>
             )}
-            </div>
           </div>
 
           {/* terminal panel */}
-          <div className="flex items-center justify-between border-t border-lynq-border bg-lynq-surface-muted px-3 py-1">
+          <div id="playground-terminal" className={`flex items-center justify-between border-t border-lynq-border bg-lynq-surface-muted px-3 py-1 ${browserExercise ? "mt-4 scroll-mt-20 rounded-t-xl border-x py-2" : ""}`}>
             <span className="font-mono text-[11px] uppercase tracking-widest text-lynq-muted">{w.terminal}</span>
             <span className={`font-mono text-[11px] transition-opacity ${syncing === 'idle' ? 'opacity-0' : 'text-kind-hub'}`} aria-live="polite">
               <span className="mr-1 inline-block animate-spin">↻</span>
               {syncing === 'engine' ? messages.repl.loadingEngine : messages.repl.hubSync}
             </span>
           </div>
-          <div data-tour="terminal" className="lynq-term flex min-h-0 flex-col font-mono text-[12px] leading-relaxed" onClick={() => inputRef.current?.focus()}>
+          <div data-tour="terminal" className={`lynq-term flex min-h-0 flex-col font-mono text-[12px] leading-relaxed ${browserExercise ? "h-[230px] overflow-hidden rounded-b-xl border border-lynq-border md:h-[255px]" : ""}`} onClick={() => inputRef.current?.focus()}>
             <TerminalView session={session} />
           </div>
         </main>
       </div>
 
-      <p className="border-t border-lynq-border px-3 py-1.5 text-[11px] text-lynq-muted">{fmt(props.rowsSql ? messages.repl.playgroundFooter : messages.repl.simulated, { interval: props.syncInterval })}</p>
+      <p className={`px-3 py-1.5 text-[11px] text-lynq-muted ${browserExercise ? "mt-2" : "border-t border-lynq-border"}`}>{fmt(props.rowsSql ? messages.repl.playgroundFooter : messages.repl.simulated, { interval: props.syncInterval })}</p>
 
       <Tour
         steps={steps}

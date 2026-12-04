@@ -67,6 +67,7 @@ declare global {
 
 let loading: Promise<Render> | null = null;
 let loaded = false;
+let fingerprint: string | undefined;
 
 const loadScript = (src: string) =>
   new Promise<void>((resolve, reject) => {
@@ -82,6 +83,9 @@ async function load(): Promise<Render> {
   const res = await fetch('/engine/lynq.wasm.gz');
   if (!res.ok || !res.body) throw new Error(`could not download Lynq's engine (${res.status})`);
   const bytes = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  void globalThis.crypto?.subtle?.digest('SHA-256', bytes).then((hash) => {
+    fingerprint = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  }).catch(() => undefined);
   const go = new window.Go!();
   const ready = new Promise<void>((resolve) => {
     window.lynqRenderReady = resolve;
@@ -95,6 +99,9 @@ async function load(): Promise<Render> {
 
 /** True once the engine has loaded: a caller can use it without waiting. */
 export const engineLoaded = () => loaded;
+
+/** Fingerprint of the locally loaded renderer, for optional case compatibility information. */
+export const engineFingerprint = () => fingerprint;
 
 /**
  * The engine's LynqHub sync: it builds the hub's query (internal/datasource/query), runs it with
