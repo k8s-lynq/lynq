@@ -1,11 +1,13 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { formatDate, getPosts } from '@/lib/blog';
+import { BLOG_CARD, shareMetadata } from '@/lib/og-metadata';
 
 export const metadata: Metadata = {
   title: 'Blog',
-  description: 'Tutorials, design notes and release write-ups from the Lynq project.',
+  description: BLOG_CARD.description,
   alternates: { canonical: '/blog' },
+  ...shareMetadata({ ...BLOG_CARD, canonical: '/blog' }),
 };
 
 export default function BlogIndex() {

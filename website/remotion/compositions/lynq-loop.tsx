@@ -6,6 +6,7 @@
 // inactive has its LynqNode deleted and, with deletionPolicy Delete (the default), its resources
 // removed.
 import { useCurrentFrame } from 'remotion';
+import { LandingLifecycle } from '../landing/lifecycle';
 import { Chevron, Scene, Tile, Zone, sec, springIn, type Step, type TileState } from '../kit';
 import { theme, type Theme, type ThemeName } from '../theme';
 
@@ -25,8 +26,11 @@ export const lynqLoopMeta = {
   id: 'lynq-loop',
   title: 'The Lynq loop',
   caption: 'each active row gets its own set of resources; the cluster keeps matching the table',
+  inlineCaption: 'The cluster keeps one set of resources per active row.',
   alt:
     'A table with rows acme, beta and gamma; beta is inactive. Lynq gives each active row its own stack of resources: acme and gamma each get one, beta gets none. The resources start updating and turn Ready. A new row, delta, is inserted and its stack appears. Someone changes one of acme\'s resources by hand; it turns red, and Lynq applies the template again and puts it back. Then gamma is deactivated and its stack is removed. At every step the resources in the cluster match the active rows in the table.',
+  inlineAlt:
+    'The MySQL mark appears, a table outline draws in, and rows acme, beta and gamma appear one at a time. An active row and its matching Kubernetes stack share an identity shape. Acme and gamma each get a stack, while inactive beta gets none. The resources start updating and turn Ready. A new row, delta, is inserted and its stack appears. Someone changes one of acme\'s resources by hand; it turns red, and Lynq applies the template again and puts it back. Then gamma is deactivated and its stack is removed. At every step the resources in the cluster match the active rows in the table.',
   durationInSeconds: TOTAL,
   posterSeconds: 9.6,
 };
@@ -47,10 +51,11 @@ const ROWS: Row[] = [
   { id: 'delta', activeFrom: 8.6, insertAt: 7.8 },
 ];
 
-export function LynqLoop({ themeName = 'dark' }: { themeName?: ThemeName }) {
+export function LynqLoop({ themeName = 'dark', transparent }: { themeName?: ThemeName; transparent?: boolean }) {
   const t = theme(themeName);
   const frame = useCurrentFrame();
   const zones = springIn(frame, 0.2);
+  if (transparent) return <LandingLifecycle t={t} duration={TOTAL} />;
 
   return (
     <Scene t={t} frame={frame} steps={STEPS} caption={lynqLoopMeta.caption} total={TOTAL}>

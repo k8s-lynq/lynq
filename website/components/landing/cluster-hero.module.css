@@ -1,0 +1,372 @@
+.figure {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 63% 38% at 45% 61%, var(--hero-teal), transparent 100%),
+    radial-gradient(ellipse 43% 32% at 67% 76%, var(--hero-blue), transparent 100%);
+  --hero-teal: #c0eee75c;
+  --hero-blue: #ccdefc65;
+  --row-line: #1b7c7c8c;
+  --row-halo: #249d961c;
+  --row-signal: #147d78;
+  --muted-line: #588d876d;
+  --overlap-line: #588d87a6;
+  --apply-line: #4b7ead97;
+  --apply-halo: #547fbd1e;
+  --apply-signal: #477fb9;
+  --cleanup-signal: #a64d26;
+  --branch-line: #4b7ead68;
+  --tile-accent: #237b76;
+  --cluster-accent: #3c6891;
+  --glyph-color: #285c8a;
+}
+
+:global(.dark) .figure {
+  --hero-teal: #12493f6e;
+  --hero-blue: #17426971;
+  --row-line: #80ead0b3;
+  --row-halo: #79e4ce24;
+  --row-signal: #a0ffe0;
+  --muted-line: #709e9775;
+  --overlap-line: #709e97a6;
+  --apply-line: #8dcaf5a0;
+  --apply-halo: #69baf524;
+  --apply-signal: #b1d8ff;
+  --cleanup-signal: #f8b890;
+  --branch-line: #8dcaf556;
+  --tile-accent: #86d4c6;
+  --cluster-accent: #8bc1f0;
+  --glyph-color: var(--glyph-color);
+}
+
+.art {
+  --lynq-x: 46%;
+  --kubernetes-x: 65%;
+  --kubernetes-top: calc(100% - 132px);
+  position: absolute;
+  inset: 0;
+  max-width: 1440px;
+  margin-inline: auto;
+  container-type: inline-size;
+}
+
+.art::before {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(var(--tile-accent) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 62% 42% at 50% 63%, #000 20%, transparent 100%);
+  opacity: 0.11;
+  content: '';
+}
+
+.paths {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* Attenuate the lines locally where they pass behind words. */
+  mask-image: radial-gradient(ellipse 43% 32% at 50% 26%, #0003, #000 100%);
+}
+
+.tile {
+  --size: clamp(30px, 8cqw, 54px);
+  position: absolute;
+  z-index: 3;
+  top: var(--y);
+  left: var(--x);
+  display: grid;
+  width: var(--size);
+  aspect-ratio: 1;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  border: 1px solid color-mix(in srgb, var(--tile-accent) 45%, transparent);
+  border-radius: 22%;
+  background: color-mix(in srgb, var(--tile-accent) 12%, var(--lynq-background));
+}
+
+.tile img {
+  display: block;
+  width: 58%;
+  height: 58%;
+  object-fit: contain;
+}
+
+.tile[data-source='sql-server'] { --x: 5%; --y: 41%; }
+.tile[data-source='postgresql'] { --x: 9%; --y: 29%; }
+.tile[data-source='mysql'] { --x: 24%; --y: calc(100% - 314px); }
+.tile[data-source='mongodb'] { --x: 91%; --y: 31%; }
+.tile[data-source='mariadb'] { --x: 84%; --y: 19%; }
+.tile[data-source='oracle-database'] { --x: 94%; --y: 48%; }
+
+.mysql {
+  --size: clamp(38px, 6cqw, 58px);
+  border-color: color-mix(in srgb, var(--tile-accent) 63%, transparent);
+  box-shadow: 0 0 30px color-mix(in srgb, var(--tile-accent) 21%, transparent);
+}
+
+:global(.dark) .mysql img {
+  filter: brightness(2.65) saturate(0.78);
+}
+
+.muted {
+  opacity: 0.3;
+}
+
+.muted img {
+  filter: grayscale(1);
+}
+
+.tile[data-source='sql-server'] img {
+  width: 74%;
+  height: 74%;
+}
+
+:global(.dark) .muted img {
+  filter: brightness(0) invert(0.8);
+}
+
+.lynq {
+  --x: var(--lynq-x);
+  --y: calc(100% - 242px);
+  --size: clamp(62px, 7cqw, 99px);
+  border-color: color-mix(in srgb, var(--tile-accent) 67%, transparent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--tile-accent) 9%, transparent),
+    0 0 42px color-mix(in srgb, var(--tile-accent) 21%, transparent);
+}
+
+.lynq img {
+  width: 66%;
+  height: 66%;
+}
+
+.kubernetes {
+  --x: var(--kubernetes-x);
+  --y: var(--kubernetes-top);
+  --size: clamp(42px, 5cqw, 62px);
+  border-color: color-mix(in srgb, var(--cluster-accent) 52%, transparent);
+  border-radius: 25%;
+  background: color-mix(in srgb, var(--cluster-accent) 13%, var(--lynq-background));
+}
+
+.kubernetes img {
+  width: 64%;
+  height: 64%;
+}
+
+.cluster {
+  position: absolute;
+  z-index: 2;
+  top: var(--kubernetes-top);
+  left: var(--kubernetes-x);
+  width: clamp(151px, 44%, 318px);
+  height: 107px;
+  transform: translateX(-50%);
+  border: 1px solid color-mix(in srgb, var(--cluster-accent) 37%, transparent);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--cluster-accent) 7%, transparent);
+}
+
+@media (min-width: 80rem) {
+  .art {
+    --copy-overlap: 1;
+    --kubernetes-x: 62%;
+    --kubernetes-top: calc(100% - 149px);
+  }
+
+  .figure {
+    background:
+      radial-gradient(ellipse 49% 49% at 42% 51%, var(--hero-teal), transparent 100%),
+      radial-gradient(ellipse 41% 35% at 65% 72%, var(--hero-blue), transparent 100%);
+  }
+
+  .paths {
+    mask-image: radial-gradient(ellipse 36% 39% at 50% 34%, #0007, #000 100%);
+  }
+
+  .tile[data-source='sql-server'] { --x: 8%; --y: 45%; }
+  .tile[data-source='postgresql'] { --x: 19%; --y: 21%; }
+  .tile[data-source='mysql'] { --x: 24%; --y: 42%; }
+  .tile[data-source='mongodb'] { --x: 76%; --y: 28%; }
+  .tile[data-source='mariadb'] { --x: 86%; --y: 18%; }
+  .tile[data-source='oracle-database'] { --x: 91%; --y: 44%; }
+
+  .lynq { --y: calc(100% - 266px); }
+  .cluster { height: 123px; }
+}
+
+.cluster::before,
+.resource::before {
+  position: absolute;
+  inset: -1px;
+  border: 1px solid color-mix(in srgb, var(--cluster-accent) 62%, transparent);
+  border-radius: inherit;
+  opacity: var(--reveal, 1);
+  content: '';
+}
+
+.cluster::before {
+  box-shadow: inset 0 0 28px color-mix(in srgb, var(--cluster-accent) 13%, transparent);
+}
+
+.resources {
+  position: absolute;
+  inset: auto 7% 12%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7%;
+}
+
+.resource {
+  position: relative;
+  display: grid;
+  height: clamp(29px, 6cqw, 48px);
+  place-items: center;
+  border: 1px dashed color-mix(in srgb, var(--cluster-accent) 35%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--cluster-accent) 9%, var(--lynq-background));
+}
+
+.resource::before {
+  background: color-mix(in srgb, var(--cluster-accent) 18%, var(--lynq-background));
+  box-shadow: 0 0 13px color-mix(in srgb, var(--cluster-accent) 16%, transparent);
+}
+
+.resource::after {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: calc(var(--instances, 0) * 5px);
+  height: 2px;
+  transform: translateX(-50%);
+  background: repeating-linear-gradient(to right, var(--glyph-color) 0 3px, transparent 3px 5px);
+  opacity: 0.65;
+  content: '';
+}
+
+.glyph {
+  position: relative;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  transform: translateY(calc(5px * (1 - var(--reveal, 1)))) scale(calc(0.75 + 0.25 * var(--reveal, 1)));
+  color: var(--glyph-color);
+  opacity: max(0.25, var(--reveal, 1));
+}
+
+.deployment::before {
+  width: 6px;
+  height: 6px;
+  transform: translate(-2px, -2px);
+  border: 1px solid currentColor;
+  border-radius: 1px;
+  box-shadow: 3px 3px color-mix(in srgb, var(--cluster-accent) 18%, var(--lynq-background)), 4px 4px currentColor;
+  content: '';
+}
+
+.service::before {
+  width: 6px;
+  height: 6px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  box-shadow: 6px 0 currentColor, -6px 0 currentColor;
+  content: '';
+}
+
+.ingress::before {
+  font: 700 18px/1 system-ui, sans-serif;
+  content: '↳';
+}
+
+.control {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: end;
+  padding: 3px;
+  border-radius: inherit;
+  color: var(--lynq-foreground);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.control svg {
+  box-sizing: content-box;
+  padding: 4px;
+  border: 1px solid var(--lynq-border);
+  border-radius: 50%;
+  background: var(--lynq-surface);
+  opacity: 0;
+}
+
+@media (hover: hover) {
+  .control:hover svg {
+    opacity: 1;
+  }
+}
+
+.control:focus-visible {
+  outline: 2px solid var(--lynq-primary);
+  outline-offset: 3px;
+}
+
+.control:focus-visible svg,
+.control[data-paused='true'] svg {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .control {
+    display: none;
+  }
+}
+
+@keyframes lynq-ambient-halo {
+  from, to { opacity: 0.25; }
+  50% { opacity: 0.65; }
+}
+
+.lynq::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 52px color-mix(in srgb, var(--tile-accent) 32%, transparent);
+  animation: lynq-ambient-halo 7s ease-in-out infinite;
+  pointer-events: none;
+  content: '';
+}
+
+.figure[data-paused='true'] .lynq::before {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lynq::before {
+    animation: none;
+  }
+}
+
+.mysql[data-row-signal='true'] {
+  border-color: var(--tile-accent);
+}
+
+.resource[data-change] {
+  --change-accent: var(--apply-signal);
+}
+
+.resource[data-change='update'] {
+  --change-accent: var(--row-signal);
+}
+
+.resource[data-change='delete'] {
+  --change-accent: var(--cleanup-signal);
+}
+
+.resource[data-change]::before {
+  border-color: color-mix(in srgb, var(--change-accent) calc(var(--activity) * 100%), var(--cluster-accent));
+  box-shadow: 0 0 16px color-mix(in srgb, var(--change-accent) calc(var(--activity) * 48%), transparent);
+  opacity: max(var(--activity), var(--reveal));
+}

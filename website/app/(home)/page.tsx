@@ -1,17 +1,19 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import { Fragment } from 'react';
 import { Illustration } from '@/components/illustration';
 import { JsonLd } from '@/components/json-ld';
+import { LandingDemo } from '@/components/landing/landing-demo';
 import { CopyCommand } from '@/components/landing/copy-command';
-import { LynqRepl } from '@/components/repl/lynq-repl';
 import { replProps } from '@/lib/rendered';
+import { HOME_CARD, shareMetadata } from '@/lib/og-metadata';
 import { examplesSource } from '@/lib/source';
 import { appName, definition, githubUrl, siteUrl } from '@/lib/shared';
 
 // Copy comes from website/POSITIONING.md. Inputs come from examples/customer-web.
-const HEADLINE = 'Your database already knows what should run.';
+const HEADLINE = 'Provision Kubernetes resources from MySQL rows.';
 const SUBHEADLINE =
-  'Lynq turns each row into a complete set of Kubernetes resources, keeps it in sync as the row changes, and cleans it up when the row goes away — without writing a controller.';
+  'Define a template once. Lynq creates, updates and removes each customer’s stack as their database row changes.';
 
 /**
  * What the landing terminal types by itself. Every row state it reaches is prerendered by
@@ -42,10 +44,10 @@ const DASHBOARD_SHOTS = [
 const INSTALL = 'helm repo add lynq https://k8s-lynq.github.io/lynq\nhelm install lynq lynq/lynq -n lynq-system --create-namespace --set namespace.create=false';
 
 export const metadata: Metadata = {
-  title: { absolute: `${appName} — Infrastructure as Data for Kubernetes` },
+  title: { absolute: `${appName} | Infrastructure as Data for Kubernetes` },
   description: definition,
   alternates: { canonical: '/' },
-  openGraph: { images: [{ url: '/og-image.png', width: 2400, height: 1260, alt: 'Lynq — Infrastructure as Data for Kubernetes' }] },
+  ...shareMetadata({ ...HOME_CARD, socialTitle: HOME_CARD.title, canonical: '/' }),
 };
 
 function Section({ id, eyebrow, title, lede, children }: {
@@ -54,28 +56,36 @@ function Section({ id, eyebrow, title, lede, children }: {
   return (
     <section aria-labelledby={`${id}-title`} className="mx-auto w-full max-w-6xl px-4 py-20 md:py-24">
       <p className="font-mono text-xs uppercase tracking-widest text-lynq-primary">{eyebrow}</p>
-      <h2 id={`${id}-title`} className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight md:text-4xl">
+      <h2 id={`${id}-title`} className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-balance md:text-4xl">
         {title}
       </h2>
-      {lede ? <p className="mt-4 max-w-2xl text-lg text-lynq-muted">{lede}</p> : null}
+      {lede ? <p className="mt-4 max-w-2xl text-lg text-pretty text-lynq-muted">{lede}</p> : null}
       <div className="mt-10">{children}</div>
     </section>
   );
 }
 
 const LOOP = [
-  { step: 'Insert a row', detail: 'INSERT INTO customers … active = TRUE', how: 'The LynqHub reads it on its next sync (default every 30s).', href: '/docs/concepts/how-it-works' },
-  { step: 'Lynq applies the resources', detail: 'LynqNode acme-web → Deployment, Service', how: 'Server-Side Apply in dependency order (dependIds).', href: '/docs/concepts/dependencies' },
-  { step: 'They become Ready', detail: 'Ready=True on the LynqNode', how: 'Each resource is checked with its kind’s readiness rule, with a timeout.', href: '/docs/concepts/dependencies' },
-  { step: 'Someone edits one by hand', detail: 'kubectl edit deployment acme-web', how: 'Watches and a periodic re-apply put the template’s values back.', href: '/docs/concepts/lifecycle' },
-  { step: 'Deactivate the row', detail: 'UPDATE customers SET active = FALSE', how: 'The LynqNode is deleted and its resources are cleaned up — or kept, with deletionPolicy: Retain.', href: '/docs/concepts/policies' },
+  { step: 'Insert a row', detail: 'INSERT INTO customers … active = TRUE', how: 'The LynqHub reads it on the next sync (every 30s by default).', href: '/docs/concepts/how-it-works' },
+  { step: 'Apply resources', detail: 'LynqNode acme-web → Deployment, Service', how: 'Lynq uses Server-Side Apply in dependIds order.', href: '/docs/concepts/dependencies' },
+  { step: 'Wait for readiness', detail: 'Ready=True on the LynqNode', how: 'Lynq checks readiness by resource kind, with a timeout.', href: '/docs/concepts/dependencies' },
+  { step: 'Correct drift', detail: 'kubectl edit deployment acme-web', how: 'Watches and periodic reapply restore the template’s values.', href: '/docs/concepts/lifecycle' },
+  { step: 'Deactivate the row', detail: 'UPDATE customers SET active = FALSE', how: 'Lynq deletes the LynqNode and cleans up its resources. Use deletionPolicy: Retain to keep a resource.', href: '/docs/concepts/policies' },
 ];
 
 const CONTRASTS = [
-  { title: 'A script or CI job per change', body: 'Runs once and forgets. Lynq keeps reconciling: drift is reverted and deleted rows are cleaned up.' },
-  { title: 'Helm releases per customer', body: 'One release per row to install, upgrade and delete. With Lynq the row is the release; a template change rolls out gradually with maxSkew.' },
-  { title: 'Your own operator', body: 'A controller, CRDs, RBAC and upgrades to own forever. Lynq is that operator, with lifecycle policies, metrics and runbooks included.' },
+  { title: 'Scripts and CI jobs', body: 'A script or CI job acts once. Lynq keeps reconciling, reversing drift and cleaning up resources when rows are deleted.' },
+  { title: 'Helm per customer', body: 'Helm gives you one release per row to install, upgrade and delete. With Lynq the row drives that lifecycle, and maxSkew paces template changes.' },
+  { title: 'Your own operator', body: 'You maintain the controller, CRDs, RBAC and upgrades. Lynq ships with lifecycle policies, metrics and runbooks.' },
 ];
+
+const LANDING_EXAMPLE_SUMMARIES: Record<string, string> = {
+  'blue-green': 'Switch traffic per node without downtime using one SQL UPDATE. Revert it with another.',
+  'custom-domains': 'Set a domain per node in a database column. ExternalDNS and cert-manager handle DNS and TLS.',
+  'developer-sandboxes': 'Give each developer an isolated Kubernetes sandbox. Lynq creates, updates and removes it as the account changes.',
+  'feature-flags': 'Flip a database flag to provision or remove Kubernetes resources per node.',
+  'multi-tier': 'Use one database row per node to provision a web, API, worker and database stack in dependency order.',
+};
 
 export default async function HomePage() {
   const examples = examplesSource.getPages().filter((p) => p.slugs.length > 0).slice(0, 6);
@@ -95,88 +105,77 @@ export default async function HomePage() {
         }}
       />
 
-      {/* 1. Hero. One centred column the eye reads top to bottom — what Lynq is, what to click — then
-          the session at full width, then the next step for a real cluster, aligned to the same width. */}
-      <section className="relative mx-auto w-full max-w-6xl px-4 pt-10 pb-16 md:pt-12">
-        <div
-          aria-hidden
-          className="hero-glow pointer-events-none absolute inset-x-0 top-72 -z-10 mx-auto h-[420px] max-w-4xl rounded-full bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--lynq-primary)_26%,transparent),transparent)] blur-3xl"
-        />
-
-        <div className="mx-auto flex max-w-3xl flex-col items-center text-center">
+      <LandingDemo
+        session={{ ...replProps(), script: HERO_SCRIPT }}
+        install={
+          <div className="hero-rise mt-6 rounded-xl border border-lynq-border bg-lynq-surface p-4 md:p-5" style={{ animationDelay: '0.8s' }}>
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-widest text-lynq-primary">Run it on your cluster</p>
+                <p className="mt-1 text-sm text-lynq-muted">
+                  Kubernetes 1.28+ with <Link href="/docs/install" className="text-lynq-fg underline-offset-2 hover:underline">cert-manager</Link>.
+                </p>
+              </div>
+              <Link href="/docs/quickstart" className="text-sm font-medium text-lynq-primary underline-offset-2 hover:underline">
+                Local Quick Start →
+              </Link>
+            </div>
+            <div className="lynq-term mt-3 min-w-0 rounded-lg [&>div]:border-lynq-border [&>div]:bg-transparent [&_code]:text-[12.5px]">
+              <CopyCommand command={INSTALL} label="Copy the Helm install command" />
+            </div>
+          </div>
+        }
+      >
+        <div className="relative z-10 mx-auto flex max-w-4xl flex-col items-center text-center">
           <p className="hero-rise inline-flex items-center gap-2 rounded-full border border-lynq-border bg-lynq-surface px-3 py-1 font-mono text-[11px] uppercase tracking-widest text-lynq-primary">
             <span aria-hidden className="size-1.5 rounded-full bg-lynq-primary" />
             Infrastructure as Data
           </p>
-          <h1 aria-label={HEADLINE} className="relative z-10 mt-4 text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
+          <h1 aria-label={HEADLINE} className="relative z-10 mt-4 text-[clamp(1.75rem,8vw,2.25rem)] leading-[1.08] font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
             {HEADLINE.split(' ').map((word, i) => (
-              <span key={i} aria-hidden className="hero-word" style={{ animationDelay: `${0.08 + i * 0.07}s` }}>
-                {word}
-                {'\u00a0'}
-              </span>
+              <Fragment key={i}>
+                {i > 0 && ' '}
+                <span aria-hidden className="hero-word" style={{ animationDelay: `${0.08 + i * 0.07}s` }}>{word}</span>
+              </Fragment>
             ))}
           </h1>
-          <p className="hero-rise mt-4 max-w-2xl text-base text-pretty text-lynq-muted sm:text-lg" style={{ animationDelay: '0.45s' }}>
+          <p className="hero-rise mt-4 max-w-2xl text-base text-balance text-lynq-muted sm:text-lg" style={{ animationDelay: '0.45s' }}>
             {SUBHEADLINE}
           </p>
           <div className="hero-rise mt-6 flex flex-wrap justify-center gap-3" style={{ animationDelay: '0.6s' }}>
             <Link
-              href="/docs/quickstart"
+              href="/playground"
               className="rounded-full bg-lynq-primary px-5 py-2.5 text-sm font-medium text-[var(--lynq-primary-foreground)] hover:opacity-90"
             >
-              Get started →
+              Try the Playground <span aria-hidden>→</span>
             </Link>
-            <Link href="/playground" className="rounded-full border border-lynq-border bg-lynq-surface px-5 py-2.5 text-sm font-medium hover:border-lynq-primary">
-              Try it in your browser
+            <Link href="/docs/quickstart" className="rounded-full border border-lynq-border bg-lynq-surface px-5 py-2.5 text-sm font-medium hover:border-lynq-primary">
+              Local Quick Start
             </Link>
             <Link href="/docs/why" className="rounded-full px-4 py-2.5 text-sm font-medium text-lynq-muted hover:text-lynq-fg">
               Why Lynq?
             </Link>
           </div>
         </div>
-
-        <div className="hero-window mt-10" style={{ animationDelay: '0.3s' }}>
-          <LynqRepl variant="hero" script={HERO_SCRIPT} tryHref="/playground" {...replProps()} />
-        </div>
-
-        {/* After watching it: the same thing on a real cluster, aligned to the terminal above. */}
-        <div className="hero-rise mt-6 rounded-xl border border-lynq-border bg-lynq-surface p-4 md:p-5" style={{ animationDelay: '0.8s' }}>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-            <p className="text-sm text-lynq-muted">
-              <span className="mr-2 font-mono text-[11px] uppercase tracking-widest text-lynq-primary">Run it on your cluster</span>
-              Needs Kubernetes 1.28+ and{' '}
-              <Link href="/docs/install" className="text-lynq-fg underline-offset-2 hover:underline">
-                cert-manager
-              </Link>
-              .
-            </p>
-            <Link href="/docs/quickstart" className="text-sm font-medium text-lynq-primary underline-offset-2 hover:underline">
-              Then follow the Quick Start →
-            </Link>
-          </div>
-          <div className="lynq-term mt-3 min-w-0 rounded-lg [&>div]:border-lynq-border [&>div]:bg-transparent [&_code]:text-[12.5px]">
-            <CopyCommand command={INSTALL} label="Copy the Helm install command" />
-          </div>
-        </div>
-      </section>
+      </LandingDemo>
 
       {/* 3. The Lynq loop */}
       <Section
         id="loop"
         eyebrow="How it works"
         title="Change a row. The cluster follows."
-        lede="One loop, from insert to cleanup. Each step links to the page that explains it."
+        lede="Follow one row from insert to cleanup."
       >
         <div className="mb-10">
-          <Illustration id="lynq-loop" />
+          <Illustration id="lynq-loop" inline />
         </div>
-        <ol className="grid gap-4 md:grid-cols-5">
+        <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {LOOP.map((s, i) => (
-            <li key={s.step} className="flex flex-col rounded-xl border border-lynq-border bg-lynq-surface p-5">
+            <li key={s.step} className="flex flex-col rounded-xl border border-lynq-border bg-lynq-surface p-4">
               <span className="font-mono text-xs text-lynq-primary">{String(i + 1).padStart(2, '0')}</span>
               <span className="mt-2 font-semibold">{s.step}</span>
               <code className="mt-2 rounded bg-lynq-surface-muted px-2 py-1 font-mono text-xs text-lynq-muted">{s.detail}</code>
-              <span className="mt-3 flex-1 text-sm text-lynq-muted">{s.how}</span>
+              <span className="mt-3 flex-1 text-sm text-pretty text-lynq-muted">{s.how}</span>
               <Link href={s.href} className="mt-4 text-sm text-lynq-primary underline-offset-4 hover:underline">
                 Read more<span className="sr-only">: {s.step}</span> →
               </Link>
@@ -189,16 +188,16 @@ export default async function HomePage() {
       <Section id="why" eyebrow="Why Lynq" title="Why not a script, Helm, or your own operator?">
         <div className="grid gap-4 md:grid-cols-3">
           {CONTRASTS.map((c) => (
-            <div key={c.title} className="rounded-xl border border-lynq-border bg-lynq-surface p-6">
+            <div key={c.title} className="rounded-xl border border-lynq-border bg-lynq-surface p-5">
               <h3 className="font-semibold">{c.title}</h3>
-              <p className="mt-2 text-sm text-lynq-muted">{c.body}</p>
+              <p className="mt-2 text-sm text-pretty text-lynq-muted">{c.body}</p>
             </div>
           ))}
         </div>
-        <p className="mt-6 text-sm text-lynq-muted">
+        <p className="mt-6 text-sm text-pretty text-lynq-muted">
           Lynq is not the right tool for everything.{' '}
           <Link href="/docs/why" className="text-lynq-primary underline underline-offset-4">
-            See when it fits and what it does not do
+            See when to use Lynq
           </Link>
           .
         </p>
@@ -208,10 +207,10 @@ export default async function HomePage() {
       <Section
         id="scale"
         eyebrow="Safe at scale"
-        title="A template change does not hit every row at once."
-        lede="maxSkew lets only a few LynqNodes update at a time. One that is not Ready holds its slot, so the rollout waits for it."
+        title="Roll out template changes gradually."
+        lede="maxSkew limits how many LynqNodes can update at once. Each LynqNode holds its slot until it is Ready."
       >
-        <Illustration id="rollout-maxskew" />
+        <Illustration id="rollout-maxskew" inline />
         <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm">
           <Link href="/docs/concepts/policies" className="text-lynq-primary underline-offset-4 hover:underline">Lifecycle policies →</Link>
           <Link href="/docs/reference/lynqform" className="text-lynq-primary underline-offset-4 hover:underline">Rollout settings →</Link>
@@ -223,8 +222,8 @@ export default async function HomePage() {
       <Section
         id="observe"
         eyebrow="Operate it"
-        title="Know when it breaks, and what to do."
-        lede="Every failure state has a metric, an alert and a runbook that says what to do. The Lynq Dashboard shows every Hub, Form and Node and highlights the ones that need you."
+        title="See what failed and how to fix it."
+        lede="Every failure state has a metric, an alert and a runbook. The Lynq Dashboard shows every Hub, Form and Node and highlights what needs attention."
       >
         <div className="grid gap-4 md:grid-cols-2">
           {DASHBOARD_SHOTS.map((shot) => (
@@ -247,15 +246,18 @@ export default async function HomePage() {
 
       {/* 7. Examples */}
       <Section id="examples" eyebrow="Examples" title="What people build with it.">
-        <ul className="grid gap-4 md:grid-cols-3">
-          {examples.map((e) => (
-            <li key={e.url}>
-              <Link href={e.url} className="block h-full rounded-xl border border-lynq-border bg-lynq-surface p-5 transition-colors hover:border-lynq-primary">
-                <span className="font-semibold">{e.data.title}</span>
-                {e.data.description ? <span className="mt-2 block text-sm text-lynq-muted">{e.data.description}</span> : null}
-              </Link>
-            </li>
-          ))}
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {examples.map((e) => {
+            const summary = LANDING_EXAMPLE_SUMMARIES[e.slugs[0]] ?? e.data.description;
+            return (
+              <li key={e.url}>
+                <Link href={e.url} className="block h-full rounded-xl border border-lynq-border bg-lynq-surface p-5 transition-colors hover:border-lynq-primary">
+                  <span className="block font-semibold text-balance">{e.slugs[0] === 'developer-sandboxes' ? 'Developer Sandboxes' : e.data.title}</span>
+                  {summary ? <span className="mt-2 block text-sm text-pretty text-lynq-muted">{summary}</span> : null}
+                </Link>
+              </li>
+            );
+          })}
         </ul>
         <Link href="/examples" className="mt-6 inline-block text-sm text-lynq-primary underline-offset-4 hover:underline">
           All examples →
@@ -266,13 +268,13 @@ export default async function HomePage() {
       <section aria-labelledby="start-title" className="border-t border-lynq-border bg-lynq-surface">
         <div className="mx-auto w-full max-w-3xl px-4 py-20 text-center">
           <h2 id="start-title" className="text-3xl font-semibold tracking-tight">Start with one table.</h2>
-          <p className="mt-4 text-lynq-muted">
-            Install Lynq with Helm, point a LynqHub at a table, and apply a LynqForm. The Quick Start does it on a local cluster in about five minutes.
+          <p className="mx-auto mt-4 max-w-prose text-pretty text-lynq-muted">
+            Install Lynq with Helm, connect a LynqHub to a table, and apply a LynqForm. The Local Quick Start takes about 10 minutes.
           </p>
           <CopyCommand command={INSTALL} label="Copy the Helm install command" className="mx-auto mt-8 max-w-2xl text-left" />
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Link href="/docs/quickstart" className="rounded-full bg-lynq-primary px-5 py-2.5 text-sm font-medium text-[var(--lynq-primary-foreground)] hover:opacity-90">
-              Quick Start →
+              Local Quick Start →
             </Link>
             <a href={githubUrl} className="rounded-full border border-lynq-border px-5 py-2.5 text-sm font-medium hover:border-lynq-primary">
               View on GitHub

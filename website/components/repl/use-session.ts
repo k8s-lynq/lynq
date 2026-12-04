@@ -47,6 +47,11 @@ export interface ReplActivity {
   view: View;
 }
 
+export type DemoEvent =
+  | { type: 'reset'; nodes: RenderedNode[] }
+  | { type: 'database-write' }
+  | { type: 'reconciled'; before: RenderedNode[]; nodes: RenderedNode[] };
+
 export interface SessionProps {
   schema: Schema;
   seed: Row[];
@@ -65,6 +70,7 @@ export interface SessionProps {
   /** Lines the demo types by itself until a visitor takes over (hero only). */
   script?: string[];
   onActivity?: (a: ReplActivity) => void;
+  onDemoEvent?: (event: DemoEvent) => void;
   /** Where `edit <file>` opens the file. Default: the session's own editor state (`editing`). */
   onEdit?: (file: FileName, text: string) => void;
   /** Runs before each command line (the workspace saves a file before `kubectl apply -f` sends it). */
@@ -141,7 +147,7 @@ const help = (m: ReplMessages) => [
  * prerendered at build for the example, rendered in the browser (WebAssembly, loaded on first
  * need) once a row or a manifest is new.
  */
-export function useLynqSession({ schema, seed, prerendered, files, presets, rowsSql, variant, script, onActivity, onEdit, beforeCommand, messages }: SessionProps) {
+export function useLynqSession({ schema, seed, prerendered, files, presets, rowsSql, variant, script, onActivity, onDemoEvent, onEdit, beforeCommand, messages }: SessionProps) {
   const m = messages ?? en.repl;
   const full = variant === 'full';
   const sqlite = full && !!rowsSql;
@@ -192,6 +198,8 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
   const inputRef = useRef<HTMLInputElement>(null);
   const autoAbort = useRef<AbortController | null>(null);
   const pendingSync = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const leavingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncRequest = useRef(0);
   const lastQuery = useRef('');
   // The SQLite table while it opens: SQL typed meanwhile waits for it. Cleared as soon as the
   // table settles, not when the engine arrives: a waiter that still saw it would queue itself again
@@ -207,6 +215,28 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
     editHook.current = onEdit;
     beforeHook.current = beforeCommand;
   }, [onActivity, onEdit, beforeCommand]);
+
+  useEffect(() => {
+    onDemoEvent?.({ type: 'reset', nodes: sim.getSnapshot().nodes });
+  }, [onDemoEvent, sim]);
+
+  useEffect(() => () => {
+    if (pendingSync.current) clearTimeout(pendingSync.current);
+    if (leavingTimer.current) clearTimeout(leavingTimer.current);
+  }, []);
+
+  const reset = useCallback(() => {
+    if (pendingSync.current) clearTimeout(pendingSync.current);
+    if (leavingTimer.current) clearTimeout(leavingTimer.current);
+    pendingSync.current = null;
+    syncRequest.current++;
+    sim.reset();
+    lastQuery.current = '';
+    setSyncing('idle');
+    setFresh(new Set());
+    setLeaving([]);
+    onDemoEvent?.({ type: 'reset', nodes: sim.getSnapshot().nodes });
+  }, [onDemoEvent, sim]);
 
   const push = useCallback((kind: Line['kind'], text: string | string[]) => {
     const arr = Array.isArray(text) ? text : [text];
@@ -246,21 +276,23 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       setSyncing('engine');
       if (table) {
         const sync = await loadSync();
-        setSyncing('sync');
         return sync({ hub: applied['lynqhub.yaml'], forms: [applied['lynqform.yaml']], namespace: schema.namespace }, table.query);
       }
       const render = await loadEngine();
-      setSyncing('sync');
       return render({ hub: applied['lynqhub.yaml'], forms: [applied['lynqform.yaml']], records: rows, namespace: schema.namespace });
     },
     [sim, schema, prerendered, files, presets, rowKey],
   );
 
   const runSync = useCallback(async () => {
+    const request = ++syncRequest.current;
     setSyncing('sync');
     try {
       const before = sim.getSnapshot().nodes;
       const res = await sim.sync(renderAll);
+      if (!res) return;
+      const after = sim.getSnapshot();
+      if (!res.error) onDemoEvent?.({ type: 'reconciled', before, nodes: after.nodes });
       // Say once (and again when it changes) what the hub ran on the table.
       if (res.query && res.query !== lastQuery.current) {
         lastQuery.current = res.query;
@@ -270,7 +302,8 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       const gone = before.filter((n) => res.deleted.includes(n.name));
       if (gone.length) {
         setLeaving(gone);
-        setTimeout(() => setLeaving([]), 650);
+        if (leavingTimer.current) clearTimeout(leavingTimer.current);
+        leavingTimer.current = setTimeout(() => setLeaving([]), 650);
       }
       if (res.error) push('err', [fmt(m.syncFailed, { hub: sim.getSnapshot().names.hubName, error: res.error })]);
       // Say so when a sync leaves LynqNodes Degraded: the cluster view alone is easy to miss.
@@ -283,15 +316,18 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
     } catch (e) {
       push('err', fmt(m.engineFailed, { error: e instanceof Error ? e.message : String(e) }));
     } finally {
-      setSyncing('idle');
+      if (request === syncRequest.current && !pendingSync.current) setSyncing('idle');
     }
-  }, [sim, renderAll, push, m]);
+  }, [sim, renderAll, push, m, onDemoEvent]);
 
   const scheduleSync = useCallback(
     (delay: number) => {
       if (pendingSync.current) clearTimeout(pendingSync.current);
       setSyncing('sync');
-      pendingSync.current = setTimeout(() => void runSync(), delay);
+      pendingSync.current = setTimeout(() => {
+        pendingSync.current = null;
+        void runSync();
+      }, delay);
     },
     [runSync],
   );
@@ -318,15 +354,12 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       if (/^help$/i.test(t)) push('note', help(m));
       else if (/^clear$/i.test(t)) setLines([]);
       else if (/^reset$/i.test(t)) {
-        sim.reset();
-        lastQuery.current = '';
+        reset();
         try {
           localStorage.removeItem(SESSION_KEY);
         } catch {
           /* storage blocked */
         }
-        setFresh(new Set());
-        setLeaving([]);
         push('note', m.resetDone);
       } else if (/^ls\b/.test(t)) push('out', FILES.join('  '));
       else if (/^cat\b/.test(t)) {
@@ -372,13 +405,16 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       } else if (isSql) {
         const res = sim.sql(t);
         push(res.lines[0]?.startsWith('ERROR') ? 'err' : 'ok', res.lines);
-        if (res.wrote) scheduleSync(SYNC_MS);
+        if (res.wrote) {
+          onDemoEvent?.({ type: 'database-write' });
+          scheduleSync(SYNC_MS);
+        }
       } else {
         push('err', fmt(m.notFound, { cmd: t.split(/\s+/)[0] }));
       }
       done();
     },
-    [push, sim, scheduleSync, m, sqlRe],
+    [push, sim, reset, scheduleSync, m, sqlRe, onDemoEvent],
   );
   useEffect(() => {
     runRef.current = run;
@@ -412,8 +448,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
           }
           await sleep(4500, ac.signal);
           setLines([]);
-          sim.reset();
-          setFresh(new Set());
+          reset();
         }
       } catch {
         /* aborted */
@@ -423,7 +458,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       ac.abort();
       setTyping('');
     };
-  }, [mode, hovered, script, typeInto, sim]);
+  }, [mode, hovered, script, typeInto, reset]);
 
   const takeOver = () => {
     if (mode === 'live') return;

@@ -5,6 +5,7 @@ import { Card, Cards } from 'fumadocs-ui/components/card';
 import { createRelativeLink } from 'fumadocs-ui/mdx';
 import { getMDXComponents } from '@/components/mdx';
 import { examplesSource } from '@/lib/source';
+import { shareMetadata } from '@/lib/og-metadata';
 
 export default async function ExamplePage(props: PageProps<'/examples/[[...slug]]'>) {
   const { slug } = await props.params;
@@ -42,5 +43,10 @@ export async function generateMetadata(props: PageProps<'/examples/[[...slug]]'>
   const { slug } = await props.params;
   const page = examplesSource.getPage(slug);
   if (!page) notFound();
-  return { title: page.data.title, description: page.data.description, alternates: { canonical: page.url } };
+  return {
+    title: page.data.title,
+    description: page.data.description,
+    alternates: { canonical: page.url },
+    ...shareMetadata({ path: `/og${page.url}/image.png`, title: page.data.title, canonical: page.url }),
+  };
 }

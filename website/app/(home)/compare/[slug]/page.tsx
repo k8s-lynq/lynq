@@ -7,6 +7,7 @@ import { JsonLd } from '@/components/json-ld';
 import { CompareMatrix } from '@/components/compare-matrix';
 import { comparisonParams, getComparison, getComparisons } from '@/lib/compare';
 import { appName, siteUrl } from '@/lib/shared';
+import { shareMetadata } from '@/lib/og-metadata';
 
 export function generateStaticParams() {
   return comparisonParams();
@@ -20,7 +21,7 @@ export async function generateMetadata(props: PageProps<'/compare/[slug]'>): Pro
     title: c.page.title,
     description: c.page.description,
     alternates: { canonical: c.url },
-    openGraph: { type: 'article', images: [`/og/compare/${c.slug}/image.png`] },
+    ...shareMetadata({ path: `/og/compare/${c.slug}/image.png`, title: c.page.title, canonical: c.url, article: {} }),
   };
 }
 

@@ -58,13 +58,13 @@ export function LynqRepl({ tryHref, ref, ...props }: LynqReplProps) {
       onMouseLeave={() => setHovered(false)}
     >
       {/* window chrome: follows the site theme; the screen below is always dark */}
-      <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-lynq-border px-4 py-2.5">
-        <span aria-hidden className="flex gap-1.5">
+      <div className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-lynq-border px-4 py-2.5 ${full ? '' : 'max-[375px]:grid-cols-[minmax(0,1fr)_auto]'}`}>
+        <span aria-hidden className={`flex gap-1.5 ${full ? '' : 'max-[375px]:hidden'}`}>
           <span className="size-3 rounded-full bg-[#ff5f57]" />
           <span className="size-3 rounded-full bg-[#febc2e]" />
           <span className="size-3 rounded-full bg-[#28c840]" />
         </span>
-        <span className="truncate text-center font-mono text-xs text-lynq-muted">
+        <span className={`text-center font-mono text-xs text-lynq-muted ${full ? 'truncate' : 'min-w-0 text-balance'}`}>
           mysql <span className="text-kind-row">{schema.table}</span> ⇄ <span className="text-lynq-primary">kubectl</span>
           {view.customized && <span className="ml-2 text-kind-form">· {m.yourForm}</span>}
         </span>
@@ -121,11 +121,11 @@ export function LynqRepl({ tryHref, ref, ...props }: LynqReplProps) {
           className={`${full ? height : 'max-h-[260px] md:h-[336px] md:max-h-none'} min-w-0 overflow-y-auto border-t border-lynq-border bg-[color-mix(in_srgb,var(--lynq-surface-muted)_45%,transparent)] p-4 md:border-t-0`}
           aria-label={m.clusterLabel}
         >
-          <div className="mb-3 flex items-center justify-between">
+          <div className={`relative mb-3 flex items-center justify-between ${full ? '' : 'flex-wrap gap-x-2'}`}>
             <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-lynq-muted">
               cluster <span className="text-lynq-fg">· {view.nodes.length} LynqNode{view.nodes.length === 1 ? '' : 's'}</span>
             </span>
-            <span className={`font-mono text-[11px] transition-opacity duration-300 ${syncing === 'idle' ? 'opacity-0' : 'text-kind-hub opacity-100'}`} aria-live="polite">
+            <span className={`font-mono text-[11px] transition-opacity duration-300 ${syncing === 'idle' ? (full ? 'opacity-0' : 'absolute opacity-0') : 'text-kind-hub opacity-100'}`} aria-live="polite">
               <span className="mr-1 inline-block animate-spin">↻</span>
               {syncing === 'engine' ? m.loadingEngine : m.hubSync}
             </span>

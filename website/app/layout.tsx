@@ -1,6 +1,7 @@
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import type { Metadata, Viewport } from 'next';
 import { Provider } from '@/components/provider';
+import { HOME_CARD, shareMetadata } from '@/lib/og-metadata';
 import { appName, definition, siteUrl, tagline } from '@/lib/shared';
 import './global.css';
 
@@ -22,8 +23,7 @@ export const metadata: Metadata = {
   // Same path as the VitePress site so existing subscribers keep working.
   alternates: { types: { 'application/rss+xml': [{ url: '/feed.xml', title: 'Lynq Blog' }] } },
   robots: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 },
-  openGraph: { siteName: appName, type: 'website', locale: 'en_US' },
-  twitter: { card: 'summary_large_image' },
+  ...shareMetadata({ path: HOME_CARD.path, title: HOME_CARD.title }),
   other: { 'google-site-verification': 'g7LPr3Wcm6hCm-Lm8iP5KVl11KvPv6Chxpjh3oNKHPw' },
 };
 

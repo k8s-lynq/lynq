@@ -64,8 +64,8 @@ export const NARRATION_H = 128;
  * Background, narration and camera. Children are the "world" (absolute positions in a
  * 1280×(720-128) space); the camera eases between the steps' focus targets.
  */
-export function Scene({ t, frame, steps, caption, total, children }: {
-  t: Theme; frame: number; steps: readonly Step[]; caption: string; total: number; children: ReactNode;
+export function Scene({ t, frame, steps, caption, total, children, transparent = false }: {
+  t: Theme; frame: number; steps: readonly Step[]; caption: string; total: number; children: ReactNode; transparent?: boolean;
 }) {
   const { index, enter } = stepAt(frame, steps);
   const prev = steps[Math.max(0, index - 1)].focus;
@@ -85,8 +85,8 @@ export function Scene({ t, frame, steps, caption, total, children }: {
   return (
     <AbsoluteFill
       style={{
-        background: t.bg,
-        backgroundImage: `radial-gradient(${t.grid} 1.5px, transparent 1.5px)`,
+        background: transparent ? 'transparent' : t.bg,
+        backgroundImage: transparent ? undefined : `radial-gradient(${t.grid} 1.5px, transparent 1.5px)`,
         backgroundSize: '28px 28px',
         fontFamily: t.font.sans,
         color: t.fg,

@@ -7,6 +7,7 @@
 // - internal/controller/lynqhub_controller.go: the hub admits a node update only while the
 //   updating count is below maxSkew.
 import { interpolate, useCurrentFrame } from 'remotion';
+import { LANDING_ROLLOUT, LandingRollout } from '../landing/rollout';
 import { Callout, Scene, sec, springIn, type Step } from '../kit';
 import { theme, type Theme, type ThemeName } from '../theme';
 
@@ -27,8 +28,12 @@ export const rolloutMaxskewMeta = {
   id: 'rollout-maxskew',
   title: 'maxSkew limits how many LynqNodes update at once',
   caption: 'maxSkew caps the LynqNodes updating at once; a slot frees only when its node is Ready',
+  inlineCaption: 'The same change, with maxSkew set to 3. A slot frees when its LynqNode is Ready.',
   alt:
     'Nine LynqNodes run version 1. The template changes to version 2. Without a limit, all nine would update at the same time. With maxSkew: 3, only three enter the "updating" gate. When one becomes Ready on version 2 it leaves and the next node enters. One node is slow: it stays not Ready and keeps its slot, so only two others can move through meanwhile. When it is Ready, the rest follow. All nine end on version 2, and the gate never held more than three.',
+  inlineAlt:
+    'Nine ready Kubernetes stacks are running v1. A LynqForm image edit from nginx:1.27 to nginx:1.28 queues updates for those stacks. Without a cap, the updates rush in together. In this example some stay Pending and others fail. That outcome holds and the entire scene fades away. Three maxSkew slots appear, introducing a separate example of the same change with maxSkew set to 3. The edited form, original queue and ready v1 stacks fade back in. At most three updates run at once. A slow update holds its slot while Ready stacks release the other slots for waiting requests. In this example all nine stacks reach Ready on v2 in their original positions.',
+  inlineTiming: { durationInSeconds: LANDING_ROLLOUT.duration, posterSeconds: LANDING_ROLLOUT.poster },
   durationInSeconds: TOTAL,
   posterSeconds: 16.2,
 };
@@ -62,7 +67,7 @@ const slotPos = (s: number) => ({ x: GATE.x, y: GATE.y + s * (TILE + GAP) });
 /** Where a node waits for a free slot, just outside the gate. */
 const WAIT = { x: GATE.x - 170, y: GATE.y + 2 * (TILE + GAP) };
 
-export function RolloutMaxskew({ themeName = 'dark' }: { themeName?: ThemeName }) {
+export function RolloutMaxskew({ themeName = 'dark', transparent }: { themeName?: ThemeName; transparent?: boolean }) {
   const t = theme(themeName);
   const frame = useCurrentFrame();
 
@@ -70,6 +75,7 @@ export function RolloutMaxskew({ themeName = 'dark' }: { themeName?: ThemeName }
   // "No limit" preview: all nine light up, then return.
   const flood = springIn(frame, 5.4, 0.4) * (1 - springIn(frame, 7.8, 0.5));
   const gateIn = springIn(frame, 8.7);
+  if (transparent) return <LandingRollout t={t} />;
 
   return (
     <Scene t={t} frame={frame} steps={STEPS} caption={rolloutMaxskewMeta.caption} total={TOTAL}>

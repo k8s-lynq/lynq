@@ -219,7 +219,7 @@ export function execSql(state: State, schema: Schema, input: string): SqlResult 
   }
   if ((m = /^update\s+(\w+)\s+set\s+(.+?)(?:\s+where\s+(.+))?$/is.exec(s))) {
     if (!tableRe.test(m[1])) return err('1146', '42S02', `Table 'lynq_demo.${m[1]}' doesn't exist`);
-    const sets: [Column, string][] = [];
+    const sets = new Map<string, string>();
     for (const a of splitList(m[2])) {
       const p = /^(\w+)\s*=\s*(.+)$/s.exec(a);
       if (!p) return syntax(a);
@@ -227,16 +227,24 @@ export function execSql(state: State, schema: Schema, input: string): SqlResult 
       if (!col) return err('1054', '42S22', `Unknown column '${p[1]}' in 'field list'`);
       const v = literal(p[2], col);
       if (v === null) return syntax(p[2]);
-      sets.push([col, v]);
+      sets.set(col.name, v);
     }
     const f = where(m[3], schema);
     if (typeof f !== 'function') return f;
-    let matched = 0;
+    const matchedRows = state.rows.filter(f);
+    const primaryValue = sets.get(pk);
+    if (primaryValue !== undefined && matchedRows.length > 0) {
+      if (!primaryValue) return err('1048', '23000', `Column '${pk}' cannot be null`);
+      if (matchedRows.length > 1 || state.rows.some((row) => row !== matchedRows[0] && row[pk] === primaryValue)) {
+        return err('1062', '23000', `Duplicate entry '${primaryValue}' for key '${schema.table}.PRIMARY'`);
+      }
+    }
+    const matched = matchedRows.length;
     let changed = 0;
-    for (const r of state.rows.filter(f)) {
-      matched++;
-      if (sets.some(([c, v]) => r[c.name] !== v)) changed++;
-      for (const [c, v] of sets) r[c.name] = v;
+    const assignments = [...sets];
+    for (const row of matchedRows) {
+      if (assignments.some(([column, value]) => row[column] !== value)) changed++;
+      for (const [column, value] of assignments) row[column] = value;
     }
     return { lines: [affected(changed), `Rows matched: ${matched}  Changed: ${changed}  Warnings: 0`], wrote: changed > 0 };
   }
@@ -259,8 +267,9 @@ export type RenderAll = (rows: Row[], files: Files) => SyncedResult | Promise<Sy
 export type SyncedResult = RenderResult & { query?: string };
 
 /** One LynqHub sync: LynqNodes become exactly what the engine renders for the current rows. */
-export async function sync(state: State, render: RenderAll, now: number) {
+async function sync(state: State, render: RenderAll, now: number, isCurrent: () => boolean) {
   const res = await render(state.rows, state.applied);
+  if (!isCurrent()) return null;
   if (res.error) {
     state.hubError = res.error;
     return { created: [] as string[], deleted: [] as string[], error: res.error, query: res.query };
@@ -488,6 +497,7 @@ export class SimStore {
   private view: View;
   private listeners = new Set<() => void>();
   private sqlite: SqliteTable | null = null;
+  private revision = 0;
   /** Something changed since the example started: worth keeping in this browser. */
   touched = false;
 
@@ -513,6 +523,7 @@ export class SimStore {
     return this.sqlite;
   }
   attach(table: SqliteTable) {
+    this.revision++;
     this.sqlite = table;
     this.refreshRows();
     this.emit();
@@ -527,6 +538,7 @@ export class SimStore {
   }
   /** Replaces the table's contents (a .sql text or a SQLite file). */
   load(source: string | Uint8Array) {
+    this.revision++;
     this.sqlite?.load(source);
     this.touched = true;
     this.refreshRows();
@@ -534,6 +546,7 @@ export class SimStore {
   }
   /** Puts back a saved session's manifests (the table comes with `attach`). */
   restoreFiles(draft: Files, applied: Files) {
+    this.revision++;
     this.state.draft = { ...draft };
     this.state.applied = { ...applied };
     this.state.customized = Object.keys(applied).some((k) => applied[k as FileName] !== this.seed().applied[k as FileName]);
@@ -542,6 +555,7 @@ export class SimStore {
     this.emit();
   }
   reset() {
+    this.revision++;
     this.sqlite?.reset();
     this.state = this.seed();
     this.refreshRows();
@@ -551,7 +565,10 @@ export class SimStore {
   sql(statement: string): SqlResult {
     const res = this.sqlite ? this.sqlite.exec(statement) : execSql(this.state, this.schema, statement);
     this.refreshRows();
-    if (res.wrote) this.touched = true;
+    if (res.wrote) {
+      this.revision++;
+      this.touched = true;
+    }
     this.emit();
     return res;
   }
@@ -570,6 +587,7 @@ export class SimStore {
   /** kubectl apply -f: the draft becomes what the cluster runs. Returns false when unchanged. */
   apply(name: FileName): boolean {
     if (this.state.applied[name] === this.state.draft[name]) return false;
+    this.revision++;
     this.state.applied[name] = this.state.draft[name];
     this.state.customized = true;
     this.refreshRows(); // a LynqHub may name another table
@@ -577,9 +595,17 @@ export class SimStore {
     return true;
   }
   async sync(render: RenderAll) {
-    const res = await sync(this.state, render, performance.now());
-    this.emit();
-    return res;
+    // A render can be waiting for WASM when a write, reset or newer sync supersedes it.
+    const revision = ++this.revision;
+    const isCurrent = () => revision === this.revision;
+    try {
+      const res = await sync(this.state, render, performance.now(), isCurrent);
+      if (res) this.emit();
+      return res;
+    } catch (error) {
+      if (isCurrent()) throw error;
+      return null;
+    }
   }
 
   private emit() {

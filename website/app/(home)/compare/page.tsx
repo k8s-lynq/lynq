@@ -2,12 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getComparisons } from '@/lib/compare';
+import { COMPARE_CARD, shareMetadata } from '@/lib/og-metadata';
 
 export const metadata: Metadata = {
   title: 'Compare',
   description:
     'How Lynq compares with Helm, Argo CD ApplicationSets, Crossplane, Terraform and writing your own operator for running one set of Kubernetes resources per database row — including when each of them is the better choice.',
   alternates: { canonical: '/compare' },
+  ...shareMetadata({ ...COMPARE_CARD, canonical: '/compare' }),
 };
 
 export default function CompareIndex() {

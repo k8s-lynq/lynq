@@ -12,6 +12,7 @@ import { getMDXComponents } from '@/components/mdx';
 import type { Metadata } from 'next';
 import { createRelativeLink } from 'fumadocs-ui/mdx';
 import { getPageImageUrl, gitConfig, siteUrl } from '@/lib/shared';
+import { shareMetadata } from '@/lib/og-metadata';
 import { JsonLd } from '@/components/json-ld';
 
 export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
@@ -68,8 +69,6 @@ export async function generateMetadata(props: PageProps<'/docs/[[...slug]]'>): P
     title: page.data.title,
     description: page.data.description,
     alternates: { canonical: page.url },
-    openGraph: {
-      images: getPageImageUrl(page).url,
-    },
+    ...shareMetadata({ path: getPageImageUrl(page).url, title: page.data.title, canonical: page.url }),
   };
 }

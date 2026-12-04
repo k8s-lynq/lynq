@@ -8,7 +8,7 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
     title: 'Start',
     links: [
       { label: 'Why Lynq', href: '/docs/why' },
-      { label: 'Try in your browser', href: '/docs/try' },
+      { label: 'Real cluster demo', href: '/docs/try' },
       { label: 'Quick Start', href: '/docs/quickstart' },
       { label: 'Install', href: '/docs/install' },
     ],

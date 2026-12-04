@@ -1,0 +1,55 @@
+import { LandingDemo } from './landing-demo';
+
+export default {
+  title: 'Landing/Terminal and cluster',
+  component: LandingDemo,
+};
+
+export const Autoplay = {
+  render: () => (
+    <LandingDemo
+      session={{
+        schema: {
+          table: 'customers',
+          namespace: 'customers',
+          hubName: 'customers',
+          formName: 'web',
+          activeColumn: 'active',
+          columns: [
+            { name: 'id', type: 'VARCHAR', primary: true, boolean: false, default: null },
+            { name: 'active', type: 'BOOLEAN', boolean: true, primary: false, default: '1' },
+          ],
+        },
+        seed: [{ id: 'acme', active: '1' }],
+        prerendered: {
+          '["acme"]': {
+            name: 'acme-web',
+            namespace: 'customers',
+            uid: 'acme',
+            form: 'web',
+            objects: [
+              { id: 'app', name: 'acme-web', namespace: 'customers', kind: 'Deployment', manifest: { kind: 'Deployment' } },
+              { id: 'svc', name: 'acme-web', namespace: 'customers', kind: 'Service', manifest: { kind: 'Service' } },
+            ],
+          },
+        },
+        files: {
+          'lynqhub.yaml': 'kind: LynqHub\nmetadata:\n  name: customers\n',
+          'lynqform.yaml': 'kind: LynqForm\nmetadata:\n  name: web\n',
+        },
+        syncInterval: '30s',
+        script: [
+          "UPDATE customers SET active = FALSE WHERE id = 'acme';",
+          "UPDATE customers SET active = TRUE WHERE id = 'acme';",
+        ],
+      }}
+    >
+      <h1 className="relative z-10 text-center text-4xl">Provision Kubernetes resources from MySQL rows.</h1>
+    </LandingDemo>
+  ),
+};
+
+export const Compact = {
+  ...Autoplay,
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+};

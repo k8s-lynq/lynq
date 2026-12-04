@@ -6,6 +6,7 @@ import { getMDXComponents } from '@/components/mdx';
 import { JsonLd } from '@/components/json-ld';
 import { formatDate, getPost, getPosts, readingMinutes } from '@/lib/blog';
 import { appName, siteUrl } from '@/lib/shared';
+import { shareMetadata } from '@/lib/og-metadata';
 
 export function generateStaticParams() {
   return getPosts().map((p) => ({ slug: p.slug }));
@@ -19,12 +20,12 @@ export async function generateMetadata(props: PageProps<'/blog/[slug]'>): Promis
     title: post.title,
     description: post.description,
     alternates: { canonical: post.url },
-    openGraph: {
-      type: 'article',
-      publishedTime: post.date.toISOString(),
-      authors: [post.author],
-      images: post.image ? [post.image] : [`/og/blog/${post.slug}/image.png`],
-    },
+    ...shareMetadata({
+      path: post.image || `/og/blog/${post.slug}/image.png`,
+      title: post.image ? undefined : post.title,
+      canonical: post.url,
+      article: { publishedTime: post.date.toISOString(), authors: [post.author] },
+    }),
   };
 }
 

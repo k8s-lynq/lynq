@@ -22,8 +22,12 @@ export interface IllustrationMeta {
   title: string;
   /** Shown after "Illustration ·" in the scene and under the player. */
   caption: string;
+  inlineCaption?: string;
   /** Full description of what happens, for screen readers and the reduced-motion fallback. */
   alt: string;
+  /** Description for a differently staged landing variant. */
+  inlineAlt?: string;
+  inlineTiming?: { durationInSeconds: number; posterSeconds: number };
   durationInSeconds: number;
   /** The single most explanatory moment: the reduced-motion frame and the rendered poster. */
   posterSeconds: number;
@@ -34,6 +38,7 @@ export interface IllustrationMeta {
 export interface IllustrationProps {
   themeName?: ThemeName;
   scenario?: string;
+  transparent?: boolean;
 }
 
 export interface IllustrationEntry {
@@ -55,5 +60,7 @@ export const illustrations: Record<string, IllustrationEntry> = {
   [rolloutMaxskewMeta.id]: { meta: rolloutMaxskewMeta, component: RolloutMaxskew },
 };
 
-export const durationInFrames = (m: IllustrationMeta) => Math.round(m.durationInSeconds * FPS);
-export const posterFrame = (m: IllustrationMeta) => Math.round(m.posterSeconds * FPS);
+export const durationInFrames = (m: IllustrationMeta, inline = false) =>
+  Math.round((inline ? m.inlineTiming?.durationInSeconds ?? m.durationInSeconds : m.durationInSeconds) * FPS);
+export const posterFrame = (m: IllustrationMeta, inline = false) =>
+  Math.round((inline ? m.inlineTiming?.posterSeconds ?? m.posterSeconds : m.posterSeconds) * FPS);
