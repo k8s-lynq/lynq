@@ -49,7 +49,7 @@ Footer: Docs · Examples · Compare (one link per comparison) · Blog · Changel
 ### Guides
 | URL | Page | Source |
 |---|---|---|
-| `/docs/guides/datasource` | Configure the MySQL datasource | ← `datasource` |
+| `/docs/guides/datasource` | Configure a datasource | ← `datasource` |
 | `/docs/guides/mysql-views` | Shape rows with MySQL views | ← `datasource-views` |
 | `/docs/guides/templates` | Write a LynqForm | ← `templates` |
 | `/docs/guides/template-functions` | Template variables and functions | ← `templates-syntax` |

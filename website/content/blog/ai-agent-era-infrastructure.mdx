@@ -64,7 +64,7 @@ Lynq picks it up from there.
 [Admin] --chat--> [AI Agent] --MCP--> [MySQL] <--sync-- [Lynq] --> [K8s Resources]
 ```
 
-Lynq polls MySQL periodically. When it finds new records, it creates Kubernetes resources according to predefined templates. The Agent records its "intent" in the database. Lynq handles the actual infrastructure creation.
+Lynq polls its datasource periodically. When it finds new records, it creates Kubernetes resources according to predefined templates. The Agent records its "intent" in the database. Lynq handles the actual infrastructure creation.
 
 You might ask, "Why put a database in the middle? Just another layer."
 

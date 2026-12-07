@@ -8,7 +8,7 @@ import { engineFingerprint, engineLoaded, loadEngine, loadSync, type RenderedNod
 import type { ObservedWorkloads } from '@/lib/sim/customer-workloads';
 import { decodeDatabase, encodeDatabase, writePlaygroundCase, type PlaygroundCase } from '@/lib/sim/playground-case';
 import { openSqlite, type GridMutation, type SqliteTable } from '@/lib/sim/sqlite';
-import { initialState, isActive, SimStore, type FileName, type Files, type Row, type Schema, type State, type View } from '@/lib/sim/customers';
+import { initialState, isActive, SimStore, type DemoDatasource, type FileName, type Files, type Row, type Schema, type State, type View } from '@/lib/sim/customers';
 
 
 interface Line {
@@ -71,6 +71,8 @@ export interface SessionProps {
   variant: 'hero' | 'full';
   /** Lines the demo types by itself until a visitor takes over (hero only). */
   script?: string[];
+  datasource?: DemoDatasource;
+  onScriptComplete?: () => void;
   onActivity?: (a: ReplActivity) => void;
   onDemoEvent?: (event: DemoEvent) => void;
   getObservedWorkloads?: (view: View) => ObservedWorkloads | undefined;
@@ -154,7 +156,7 @@ const help = (m: ReplMessages, live?: ObservedWorkloads) => [
  * prerendered at build for the example, rendered in the browser (WebAssembly, loaded on first
  * need) once a row or a manifest is new.
  */
-export function useLynqSession({ schema, seed, prerendered, files, presets, rowsSql, variant, script, onActivity, onDemoEvent, onEdit, beforeCommand, messages, getObservedWorkloads }: SessionProps) {
+export function useLynqSession({ schema, seed, prerendered, files, presets, rowsSql, variant, script, datasource = 'mysql', onScriptComplete, onActivity, onDemoEvent, onEdit, beforeCommand, messages, getObservedWorkloads }: SessionProps) {
   const m = messages ?? en.repl;
   const full = variant === 'full';
   const sqlite = full && !!rowsSql;
@@ -202,6 +204,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
   const lineId = useRef(0);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const nextCommand = useRef(0);
   const autoAbort = useRef<AbortController | null>(null);
   const pendingSync = useRef<ReturnType<typeof setTimeout> | null>(null);
   const leavingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -228,6 +231,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
   }, [onDemoEvent, sim]);
 
   useEffect(() => () => {
+    syncRequest.current++;
     if (pendingSync.current) clearTimeout(pendingSync.current);
     if (leavingTimer.current) clearTimeout(leavingTimer.current);
   }, []);
@@ -295,7 +299,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
     try {
       const before = sim.getSnapshot().nodes;
       const res = await sim.sync(renderAll);
-      if (!res) return;
+      if (!res || request !== syncRequest.current) return;
       const after = sim.getSnapshot();
       if (!res.error) onDemoEvent?.({ type: 'reconciled', before, nodes: after.nodes });
       // Say once (and again when it changes) what the hub ran on the table.
@@ -468,7 +472,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
         }
         push(out.some((l) => /^(error|Error from server)/.test(l)) ? 'err' : 'out', out);
       } else if (isSql) {
-        const res = sim.sql(t);
+        const res = sim.sql(t, datasource);
         reportSql(res);
         done();
         return res;
@@ -477,7 +481,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       }
       done();
     },
-    [push, sim, reset, scheduleSync, m, sqlRe, reportSql, getObservedWorkloads, sqlite],
+    [push, sim, reset, scheduleSync, m, sqlRe, reportSql, getObservedWorkloads, sqlite, datasource],
   );
   useEffect(() => {
     runRef.current = run;
@@ -507,12 +511,19 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
     (async () => {
       try {
         for (;;) {
-          for (const cmd of script) {
+          while (nextCommand.current < script.length) {
+            const cmd = script[nextCommand.current];
             await sleep(700, ac.signal);
             await typeInto(cmd, ac.signal);
+            nextCommand.current++;
             if (!cmd.startsWith('kubectl')) await sleep(SYNC_MS + 900, ac.signal);
           }
           await sleep(4500, ac.signal);
+          if (onScriptComplete) {
+            onScriptComplete();
+            return;
+          }
+          nextCommand.current = 0;
           setLines([]);
           reset();
         }
@@ -524,7 +535,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       ac.abort();
       setTyping('');
     };
-  }, [mode, hovered, script, typeInto, reset]);
+  }, [mode, hovered, script, typeInto, reset, onScriptComplete]);
 
   const takeOver = () => {
     if (mode === 'live') return;
@@ -635,7 +646,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
     hovered, setHovered, editing, setEditing, historyRef: history, historyAtRef: historyAt, logRef, inputRef, run, typeInto, takeOver,
     saveFile, saveEdit, push, scheduleSync, editGrid, exportCase, restoreCase,
     /** The prompt SQL lines are shown with, and what counts as SQL. */
-    sqlPrompt: sqlite ? 'sqlite>' : 'mysql>', sqlRe,
+    sqlPrompt: sqlite || datasource === 'sqlite' ? 'sqlite>' : datasource === 'postgresql' ? 'lynq_demo=>' : 'mysql>', sqlRe,
   };
 }
 export type LynqSession = ReturnType<typeof useLynqSession>;

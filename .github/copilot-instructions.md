@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Lynq Operator is a **Kubernetes operator** that automates database-driven resource provisioning. It reads data from external datasources (MySQL) and dynamically creates Kubernetes resources using declarative templates with Server-Side Apply (SSA).
+Lynq Operator is a **Kubernetes operator** that automates database-driven resource provisioning. It reads data from external datasources and dynamically creates Kubernetes resources using declarative templates with Server-Side Apply (SSA).
 
 ## Architecture (Three-Controller Design)
 
@@ -26,7 +26,7 @@ LynqNode Controller → Applies K8s resources via SSA
 | `apply/` | SSA engine (fieldManager: `lynq-operator`) | `ssa.go` |
 | `template/` | Go templates + Sprig + custom funcs | `engine.go` |
 | `graph/` | DAG dependency resolution | `dependency.go` |
-| `datasource/` | MySQL adapter (pluggable) | `mysql.go`, `interface.go` |
+| `datasource/` | Pluggable datasource adapters | `sql.go`, `interface.go` |
 | `readiness/` | Resource health checks | `checker.go` |
 | `metrics/` | Prometheus metrics | `metrics.go` |
 

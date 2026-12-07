@@ -4,6 +4,10 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+### Added
+
+- LynqHub can poll PostgreSQL tables and views or an operator-mounted SQLite file using the existing datasource value mappings and node lifecycle. PostgreSQL defaults to TLS with hostname verification. SQLite opens the Hub namespace's dataset read-only on each sync.
+
 ### Changed
 - A conflicting resource is no longer also counted as failed. A LynqNode whose only problem is a conflict now reports `Degraded=True` with `ResourceConflicts` (`Ready=False` with `ResourcesConflicted`) and `failedResources: 0`; before, every conflict read `ResourceFailuresAndConflicts`. So `lynqnode_resources_failed` and the `LynqNodeResourcesFailed` (critical) alert leave out pure conflicts, which raise `LynqNodeResourcesConflicted` (warning) as before; `LynqNodeResourcesMismatch` now also requires no conflicts. The LynqHub's `failed` count, `maxSkew` and the LynqForm rollout still count such a node as failed (`Conflicted=True`), and its dependents are still skipped.
 

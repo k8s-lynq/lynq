@@ -117,6 +117,80 @@ spec:
                     - table
                     - username
                     type: object
+                  postgresql:
+                    description: PostgreSQLSource defines PostgreSQL connection parameters
+                    properties:
+                      database:
+                        description: Database is the PostgreSQL database name
+                        type: string
+                      host:
+                        description: Host is the PostgreSQL server hostname or IP
+                        type: string
+                      passwordRef:
+                        description: PasswordRef references a Secret containing the
+                          PostgreSQL password
+                        properties:
+                          key:
+                            description: Key is the key within the Secret
+                            type: string
+                          name:
+                            description: Name is the name of the Secret
+                            type: string
+                        required:
+                        - key
+                        - name
+                        type: object
+                      port:
+                        default: 5432
+                        description: Port is the PostgreSQL server port
+                        format: int32
+                        maximum: 65535
+                        minimum: 1
+                        type: integer
+                      schema:
+                        description: Schema optionally qualifies the table or view.
+                        type: string
+                      sslMode:
+                        default: verify-full
+                        description: SSLMode controls server certificate verification.
+                          verify-full uses the system trust store.
+                        enum:
+                        - disable
+                        - require
+                        - verify-ca
+                        - verify-full
+                        type: string
+                      table:
+                        description: Table is the PostgreSQL table name containing
+                          node data
+                        type: string
+                      username:
+                        description: Username is the PostgreSQL username
+                        type: string
+                    required:
+                    - database
+                    - host
+                    - port
+                    - table
+                    - username
+                    type: object
+                  sqlite:
+                    description: SQLiteSource reads an operator-mounted file under
+                      /var/lib/lynq/sqlite/<hub namespace>/.
+                    properties:
+                      file:
+                        description: File is a single file name within the namespace's
+                          administrator-provisioned directory.
+                        pattern: ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$
+                        type: string
+                      table:
+                        description: Table names a table or view.
+                        minLength: 1
+                        type: string
+                    required:
+                    - file
+                    - table
+                    type: object
                   syncInterval:
                     default: 30s
                     description: SyncInterval is how often to sync from the data source
@@ -126,11 +200,18 @@ spec:
                     description: Type is the type of data source
                     enum:
                     - mysql
+                    - postgresql
+                    - sqlite
                     type: string
                 required:
                 - syncInterval
                 - type
                 type: object
+                x-kubernetes-validations:
+                - message: configure exactly the selected datasource
+                  rule: (self.type == 'mysql') == has(self.mysql) && (self.type ==
+                    'postgresql') == has(self.postgresql) && (self.type == 'sqlite')
+                    == has(self.sqlite)
               valueMappings:
                 description: ValueMappings defines required column to variable mappings
                 properties:

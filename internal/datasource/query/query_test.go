@@ -89,3 +89,11 @@ func TestForHub(t *testing.T) {
 	assert.Equal(t, Mappings{Table: "customers", UID: "id", Activate: "active", Extra: map[string]string{"plan": "plan"}}, ForHub(hub))
 	assert.Equal(t, "", ForHub(&lynqv1.LynqHub{}).Table, "a hub without a MySQL source has no table")
 }
+
+func TestQuotedSQLPreservesSchemaAndColumnIdentity(t *testing.T) {
+	plan := NewPlan(Mappings{
+		Table: "Node.Feed", UID: `customer"id`, Activate: "select",
+		Extra: map[string]string{"plan": "Plan"},
+	})
+	assert.Equal(t, `SELECT src."customer""id", src."select", src."Plan" FROM "Private"."Node.Feed" AS src`, plan.QuotedSQL("Private"))
+}

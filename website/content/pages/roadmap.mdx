@@ -1,6 +1,6 @@
 ---
 title: "Roadmap"
-description: "Lynq roadmap: completed milestones in v1.0–v1.1, planned features for v1.2 (PostgreSQL, enhanced observability) and v1.3 (node sharding, advanced multi-tenancy) and beyond."
+description: "Lynq roadmap: completed milestones in v1.0–v1.1, datasource support and planned observability features for v1.2 and v1.3 (node sharding, advanced multi-tenancy) and beyond."
 ---
 Completed milestones (v1.0, v1.1) and planned features for v1.2 and beyond.
 
@@ -13,7 +13,7 @@ Released
 </Callout>
 
 ### Features
-- ✅ MySQL datasource support
+- ✅ Initial datasource adapter
 - ✅ Template-based resource generation
 - ✅ Server-Side Apply (SSA)
 - ✅ Dependency management with DAG
@@ -123,11 +123,10 @@ Additional datasources and enhanced observability
 
 ### New Features
 
-- [ ] **PostgreSQL Datasource**
-  - Full PostgreSQL support
-  - Connection pooling
-  - SSL/TLS support
-  - Query optimization
+- [x] **PostgreSQL and SQLite datasources** (unreleased)
+  - PostgreSQL connection pooling and TLS verification
+  - Read-only SQLite files scoped to the Hub namespace
+- [ ] PostgreSQL query optimization
 
 - [ ] **Enhanced Metrics Dashboard**
   - Multi-node metrics visualization

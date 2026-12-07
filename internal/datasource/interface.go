@@ -44,7 +44,8 @@ type NodeRow struct {
 // QueryConfig holds configuration for querying nodes
 type QueryConfig struct {
 	// Table/Collection name
-	Table string
+	Table  string
+	Schema string
 
 	// Required column mappings
 	ValueMappings ValueMappings
@@ -71,6 +72,7 @@ type Config struct {
 	Username string
 	Password string
 	Database string
+	SSLMode  string
 
 	// Connection pool settings (optional, adapter-specific defaults will be used if not set)
 	MaxOpenConns    int
@@ -84,18 +86,27 @@ type SourceType string
 const (
 	// SourceTypeMySQL represents a MySQL datasource
 	SourceTypeMySQL SourceType = "mysql"
-	// SourceTypePostgreSQL represents a PostgreSQL datasource (planned)
+	// SourceTypePostgreSQL represents a PostgreSQL datasource
 	SourceTypePostgreSQL SourceType = "postgresql"
+	SourceTypeSQLite     SourceType = "sqlite"
 )
 
 // NewDatasource creates a new datasource adapter based on the source type
 func NewDatasource(sourceType SourceType, config Config) (Datasource, error) {
+	var adapter *sqlAdapter
+	var err error
 	switch sourceType {
 	case SourceTypeMySQL:
-		return NewMySQLAdapter(config)
+		adapter, err = NewMySQLAdapter(config)
 	case SourceTypePostgreSQL:
-		return nil, fmt.Errorf("postgresql datasource not yet implemented (planned for v1.2)")
+		adapter, err = newPostgreSQLAdapter(config)
+	case SourceTypeSQLite:
+		adapter, err = newSQLiteAdapter(config)
 	default:
 		return nil, fmt.Errorf("unsupported datasource type: %s", sourceType)
 	}
+	if err != nil {
+		return nil, err
+	}
+	return adapter, nil
 }

@@ -1,3 +1,4 @@
+import { DatasourceInfo } from '@/components/DatasourceInfo'
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -12,8 +13,6 @@ import {
   IconBox,
   IconCalendar,
   IconServer,
-  IconTable,
-  IconKey,
 } from '@tabler/icons-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -120,7 +119,6 @@ export function HubDetail() {
   const isReady = hub.status?.conditions?.some(
     (c) => c.type === 'Ready' && c.status === 'True'
   )
-  const mysql = hub.spec.source.mysql
 
   return (
     <div className="space-y-6">
@@ -223,62 +221,7 @@ export function HubDetail() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            {mysql && (
-              <>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-sm text-muted-foreground">{t('hubs.host')}</p>
-                    <p className="font-mono text-sm">{mysql.host}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">{t('hubs.port')}</p>
-                    <p className="font-mono text-sm">{mysql.port}</p>
-                  </div>
-                </div>
-                <Separator />
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="flex items-center gap-2">
-                    <IconTable size={16} className="text-muted-foreground" />
-                    <div>
-                      <p className="text-sm text-muted-foreground">{t('hubs.database')}</p>
-                      <p className="font-mono text-sm">{mysql.database}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <IconTable size={16} className="text-muted-foreground" />
-                    <div>
-                      <p className="text-sm text-muted-foreground">{t('hubs.table')}</p>
-                      <p className="font-mono text-sm">{mysql.table}</p>
-                    </div>
-                  </div>
-                </div>
-                <Separator />
-                <div className="grid grid-cols-2 gap-4">
-                  {mysql.userRef && (
-                    <div className="flex items-center gap-2">
-                      <IconKey size={16} className="text-muted-foreground" />
-                      <div>
-                        <p className="text-sm text-muted-foreground">{t('hubs.userSecret')}</p>
-                        <p className="font-mono text-sm">
-                          {mysql.userRef.name}/{mysql.userRef.key}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                  {mysql.passwordRef && (
-                    <div className="flex items-center gap-2">
-                      <IconKey size={16} className="text-muted-foreground" />
-                      <div>
-                        <p className="text-sm text-muted-foreground">{t('hubs.passwordSecret')}</p>
-                        <p className="font-mono text-sm">
-                          {mysql.passwordRef.name}/{mysql.passwordRef.key}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
+            <DatasourceInfo source={hub.spec.source} />
             <Separator />
             <div className="flex items-center gap-2">
               <IconCalendar size={16} className="text-muted-foreground" />

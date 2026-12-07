@@ -48,7 +48,7 @@ Lynq works alongside GitOps: keep cluster-level configuration (operators, CRDs, 
 
 ## What does Lynq not do?
 
-- **One datasource today: MySQL** (tables or views). PostgreSQL is on the [roadmap](/roadmap).
+- **Datasource polling**: each hub reads a table or view at its configured sync interval. See [Configure a datasource](/docs/guides/datasource).
 - **Polling, not change capture.** Rows are read every `syncInterval`; a change is applied within that interval, not instantly.
 - **Kubernetes resources only.** Cloud resources (databases, buckets, DNS) go through a Kubernetes API such as [Crossplane](/docs/integrations/crossplane) or [ExternalDNS](/docs/integrations/external-dns), which a LynqForm can template.
 - **No approval step per change.** A row change is applied. If every change needs a human sign-off, a Git-based workflow fits better.

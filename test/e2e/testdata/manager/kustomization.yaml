@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../../config/default
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: lynq-controller-manager
+        namespace: lynq-system
+      spec:
+        template:
+          spec:
+            containers:
+              - name: manager
+                image: example.com/lynq:v0.0.1

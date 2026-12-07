@@ -98,16 +98,33 @@
 .tile[data-source='postgresql'] { --x: 9%; --y: 29%; }
 .tile[data-source='mysql'] { --x: 24%; --y: calc(100% - 314px); }
 .tile[data-source='mongodb'] { --x: 91%; --y: 31%; }
-.tile[data-source='mariadb'] { --x: 84%; --y: 19%; }
+.tile[data-source='sqlite'] { --x: 84%; --y: 19%; }
 .tile[data-source='oracle-database'] { --x: 94%; --y: 48%; }
 
-.mysql {
+.supported {
   --size: clamp(38px, 6cqw, 58px);
+  pointer-events: auto;
+  cursor: pointer;
+  color-scheme: light;
+  background: var(--lynq-surface);
   border-color: color-mix(in srgb, var(--tile-accent) 63%, transparent);
   box-shadow: 0 0 30px color-mix(in srgb, var(--tile-accent) 21%, transparent);
 }
 
-:global(.dark) .mysql img {
+.supported[aria-pressed='true'], .supported:hover {
+  border-color: var(--tile-accent);
+}
+
+.supported:focus-visible {
+  outline: 2px solid var(--tile-accent);
+  outline-offset: 3px;
+}
+
+:global(.dark) .supported {
+  color-scheme: dark;
+}
+
+:global(.dark) .supported[data-source='mysql'] img {
   filter: brightness(2.65) saturate(0.78);
 }
 
@@ -190,7 +207,7 @@
   .tile[data-source='postgresql'] { --x: 19%; --y: 21%; }
   .tile[data-source='mysql'] { --x: 24%; --y: 42%; }
   .tile[data-source='mongodb'] { --x: 76%; --y: 28%; }
-  .tile[data-source='mariadb'] { --x: 86%; --y: 18%; }
+  .tile[data-source='sqlite'] { --x: 86%; --y: 18%; }
   .tile[data-source='oracle-database'] { --x: 91%; --y: 44%; }
 
   .lynq { --y: calc(100% - 266px); }
@@ -349,7 +366,7 @@
   }
 }
 
-.mysql[data-row-signal='true'] {
+.supported[data-row-signal='true'] {
   border-color: var(--tile-accent);
 }
 

@@ -20,6 +20,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -364,15 +366,27 @@ func (r *LynqHubReconciler) queryDatabase(ctx context.Context, registry *lynqv1.
 
 	// Get password from Secret (MySQL/PostgreSQL specific)
 	password := ""
-	if registry.Spec.Source.MySQL != nil && registry.Spec.Source.MySQL.PasswordRef != nil {
+	var ref *lynqv1.SecretRef
+	source := registry.Spec.Source
+	if source.Type == lynqv1.SourceTypeMySQL && source.MySQL != nil {
+		ref = source.MySQL.PasswordRef
+	}
+	if source.Type == lynqv1.SourceTypePostgreSQL && source.PostgreSQL != nil {
+		ref = source.PostgreSQL.PasswordRef
+	}
+	if ref != nil {
 		secret := &corev1.Secret{}
 		if err := r.Get(ctx, types.NamespacedName{
-			Name:      registry.Spec.Source.MySQL.PasswordRef.Name,
+			Name:      ref.Name,
 			Namespace: registry.Namespace,
 		}, secret); err != nil {
 			return nil, fmt.Errorf("failed to get password secret: %w", err)
 		}
-		password = string(secret.Data[registry.Spec.Source.MySQL.PasswordRef.Key])
+		value, ok := secret.Data[ref.Key]
+		if !ok {
+			return nil, fmt.Errorf("password key %q missing from Secret %q", ref.Key, ref.Name)
+		}
+		password = string(value)
 	}
 
 	// Build datasource config
@@ -416,6 +430,9 @@ func (r *LynqHubReconciler) queryDatabase(ctx context.Context, registry *lynqv1.
 	// readTimeout on the connection itself: that would also kill legitimately slow queries over
 	// large tables, whereas this ceiling is per-sync and scales with how often the user asked
 	// us to sync.
+	if source.PostgreSQL != nil {
+		queryConfig.Schema = source.PostgreSQL.Schema
+	}
 	queryCtx, cancel := context.WithTimeout(ctx, queryTimeoutFor(registry))
 	defer cancel()
 
@@ -443,6 +460,8 @@ func queryTimeoutFor(registry *lynqv1.LynqHub) time.Duration {
 	return interval
 }
 
+var sqliteFilename = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
+
 // buildDatasourceConfig builds datasource configuration from LynqHub spec
 func (r *LynqHubReconciler) buildDatasourceConfig(registry *lynqv1.LynqHub, password string) (datasource.Config, string, error) {
 	switch registry.Spec.Source.Type {
@@ -461,6 +480,18 @@ func (r *LynqHubReconciler) buildDatasourceConfig(registry *lynqv1.LynqHub, pass
 		}
 
 		return config, mysql.Table, nil
+	case lynqv1.SourceTypePostgreSQL:
+		pg := registry.Spec.Source.PostgreSQL
+		if pg == nil || pg.Host == "" || pg.Database == "" || pg.Username == "" || pg.Table == "" {
+			return datasource.Config{}, "", fmt.Errorf("incomplete PostgreSQL configuration")
+		}
+		return datasource.Config{Host: pg.Host, Port: pg.Port, Database: pg.Database, Username: pg.Username, Password: password, SSLMode: pg.SSLMode}, pg.Table, nil
+	case lynqv1.SourceTypeSQLite:
+		src := registry.Spec.Source.SQLite
+		if src == nil || src.Table == "" || !sqliteFilename.MatchString(src.File) || registry.Namespace == "" {
+			return datasource.Config{}, "", fmt.Errorf("invalid SQLite file or table")
+		}
+		return datasource.Config{Database: filepath.Join("/var/lib/lynq/sqlite", registry.Namespace, src.File)}, src.Table, nil
 
 	default:
 		return datasource.Config{}, "", fmt.Errorf("unsupported source type: %s", registry.Spec.Source.Type)

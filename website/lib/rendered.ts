@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parse } from 'yaml';
+import { parse, stringify } from 'yaml';
 import type { Dataset, FormPreset } from '@/components/repl/use-session';
 import type { RenderedNode, RenderResult } from '@/lib/lynq-engine';
 
@@ -55,6 +55,21 @@ export function replProps() {
     files: { 'lynqform.yaml': playground.forms[0], 'lynqhub.yaml': playground.hub },
     syncInterval: hubDoc.spec.source.syncInterval,
   };
+}
+
+/** Keep the customer-web mappings while using each adapter's example connection settings. */
+export function heroHubFiles(mysqlHub: string) {
+  const hubs = { mysql: mysqlHub, postgresql: '', sqlite: '' };
+  for (const datasource of ['postgresql', 'sqlite'] as const) {
+    const hub = parse(mysqlHub);
+    const example = parse(readFileSync(join(process.cwd(), '..', 'examples', 'datasources', datasource + '.yaml'), 'utf8'));
+    const connection = example.spec.source[datasource];
+    connection.table = hub.spec.source.mysql.table;
+    if (datasource === 'postgresql') connection.database = 'lynq_demo';
+    hub.spec.source = { type: datasource, syncInterval: hub.spec.source.syncInterval, [datasource]: connection };
+    hubs[datasource] = stringify(hub);
+  }
+  return hubs;
 }
 
 /** The example's rows.sql, which the Playground loads into SQLite as its table. */

@@ -65,7 +65,7 @@ export function LynqRepl({ tryHref, ref, ...props }: LynqReplProps) {
           <span className="size-3 rounded-full bg-[#28c840]" />
         </span>
         <span className={`text-center font-mono text-xs text-lynq-muted ${full ? 'truncate' : 'min-w-0 text-balance'}`}>
-          mysql <span className="text-kind-row">{schema.table}</span> ⇄ <span className="text-lynq-primary">kubectl</span>
+          {{ mysql: 'MySQL', postgresql: 'PostgreSQL', sqlite: 'SQLite' }[props.datasource ?? 'mysql']} <span className="text-kind-row">{schema.table}</span> ⇄ <span className="text-lynq-primary">kubectl</span>
           {view.customized && <span className="ml-2 text-kind-form">· {m.yourForm}</span>}
         </span>
         {mode === 'auto' ? (

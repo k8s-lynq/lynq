@@ -48,7 +48,7 @@ This document provides essential context and guidelines for Claude when working 
 
 ## Project Overview
 
-**Lynq Operator** is a Kubernetes operator that automates database-driven resource provisioning using a template-based approach. It reads node data from external datasources (initially MySQL) and creates/synchronizes Kubernetes resources declaratively using Server-Side Apply (SSA).
+**Lynq Operator** is a Kubernetes operator that automates database-driven resource provisioning using a template-based approach. It reads node data from a configured datasource and creates/synchronizes Kubernetes resources declaratively using Server-Side Apply (SSA).
 
 ### Core Objectives
 
@@ -71,7 +71,7 @@ LynqNode Controller -> Reconciles each LynqNode -> SSA applies resources
 
 ### Key Components
 
-- **LynqHub**: Defines external datasource (MySQL), sync interval, and value mappings
+- **LynqHub**: Defines the datasource, sync interval, and value mappings
 - **LynqForm**: Blueprint for resources to create per node (Deployments, Services, Ingresses, etc.)
 - **LynqNode**: Instance representing a single node row with status tracking
 - **SSA Engine**: Server-Side Apply with fieldManager: `lynq-operator`
@@ -744,7 +744,7 @@ cmd/playground-wasm/    # internal/render compiled to WebAssembly (`make playgro
 
 `internal/render`, `internal/template`, `internal/graph`, `internal/datasource/query` and `api/v1`
 are compiled to WebAssembly for the website playground. The playground's table is SQLite
-(sql.js) in the browser; `lynqSync` in `cmd/playground-wasm` runs the MySQL adapter's own query
+(sql.js) in the browser; `lynqSync` in `cmd/playground-wasm` runs the datasource query plan
 (`internal/datasource/query`) on it, so a change to how the adapter builds its query or maps rows
 belongs in that package, never back in `mysql.go`. Keep them free of controller-runtime clients, client-go,
 the apply engine and datasource drivers: one such import grew the build from ~5 MB to 13 MB
@@ -758,7 +758,7 @@ against.
 
 - Unit tests: Template rendering, policy logic, dependency graph
 - Integration tests: Controller reconciliation against real API server
-- E2E tests: Full workflow with MySQL datasource
+- E2E tests: The same workflow runs on each supported datasource. Select the fixture with `LYNQ_E2E_DATASOURCE` or run all three with `make test-e2e-all`.
 
 #### E2E Test Execution Guidelines
 
@@ -1135,22 +1135,22 @@ Deadline` because each scenario waits out a 60s `progressDeadlineSeconds` plus a
 ## Example Workflow
 
 ### Single Template Scenario
-1. User creates `LynqHub` pointing to MySQL in a specific namespace (e.g., `default`)
+1. User creates `LynqHub` pointing to the datasource in a specific namespace (e.g., `default`)
 2. User creates `LynqForm` (e.g., "web-app") referencing the hub in the same namespace
 3. LynqHub controller syncs every `syncInterval`:
    - Finds 1 template referencing this hub
-   - Queries MySQL for active rows (`activate=true`) - e.g., 3 rows (uid: a, b, c)
+   - Queries the datasource for active rows (`activate=true`) - e.g., 3 rows (uid: a, b, c)
    - Creates 3 `LynqNode` CRs: `a-web-app`, `b-web-app`, `c-web-app`
    - Updates `status.referencingTemplates=1`, `status.desired=3`
 
 ### Multi-Template Scenario (✅ NEW)
-1. User creates `LynqHub` pointing to MySQL
+1. User creates `LynqHub` pointing to the datasource
 2. User creates multiple `LynqForm` CRs referencing the same hub:
    - "web-app" template (web tier resources)
    - "worker" template (background job resources)
 3. LynqHub controller syncs every `syncInterval`:
    - Finds 2 templates referencing this hub
-   - Queries MySQL for 3 active rows (uid: a, b, c)
+   - Queries the datasource for 3 active rows (uid: a, b, c)
    - Creates 6 `LynqNode` CRs (2 templates × 3 rows):
      - `a-web-app`, `b-web-app`, `c-web-app`
      - `a-worker`, `b-worker`, `c-worker`

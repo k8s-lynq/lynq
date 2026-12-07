@@ -43,7 +43,7 @@ func TestNewDatasource(t *testing.T) {
 			wantErr: true, // Will fail without real MySQL, but validates factory logic
 		},
 		{
-			name:       "postgresql datasource (not yet implemented)",
+			name:       "postgresql datasource",
 			sourceType: SourceTypePostgreSQL,
 			config: Config{
 				Host:     "localhost",
@@ -53,7 +53,7 @@ func TestNewDatasource(t *testing.T) {
 				Database: "nodes",
 			},
 			wantErr:    true,
-			errMessage: "postgresql datasource not yet implemented",
+			errMessage: "failed to ping PostgreSQL",
 		},
 		{
 			name:       "unsupported datasource type",

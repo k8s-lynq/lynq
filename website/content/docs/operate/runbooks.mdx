@@ -295,7 +295,7 @@ kubectl get lynqnodes -l operator.lynq.sh/hub=<hub-name> \
   --field-selector status.phase=Failed
 
 # Check database connectivity
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep "database\|mysql"
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep -Ei "database|datasource"
 ```
 
 #### Resolution

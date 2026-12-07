@@ -50,7 +50,7 @@ The LynqHub controller stamps these annotations on every LynqNode CR it creates.
 |-----------|-------|---------|
 | `lynq.sh/hubId` | LynqHub name | Source hub for this node |
 | `lynq.sh/activate` | `"true"`/`"false"` | Activation column value (string form) |
-| `lynq.sh/hostOrUrl` | URL/host column | Deprecated `.hostOrUrl` template variable (removed in v1.3.0) |
+| `lynq.sh/hostOrUrl` | URL/host column | Deprecated `.hostOrUrl` template variable (scheduled for removal in v1.3.0) |
 | `lynq.sh/extra` | JSON-encoded object | All `extraValueMappings` keys/values packed into a single annotation |
 | `lynq.sh/template-generation` | int (from `LynqForm.metadata.generation`) | Used by rollout tracking to detect template changes |
 | `lynq.sh/rollout-update-start` | RFC3339 timestamp | Stamped each time the hub re-renders the node spec |

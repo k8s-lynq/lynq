@@ -37,32 +37,54 @@ export function LandingLifecycle({ t, duration }: { t: Theme; duration: number }
   const frame = useCurrentFrame();
   const outline = between(frame, 0.34, 1.25);
   const cluster = springIn(frame, 2.7);
+  const enterSQLite = between(frame, 0.74, 1.38);
+  const enterMySQL = between(frame, 1.71, 2.35);
+  const focus = 1 - between(frame, 2.35, 3.08);
+  const scale = 1 + 0.38 * focus;
+  // Pan the badge toward the center while keeping the first few rows in view.
+  const camera = focus > 0
+    ? `translate(${262 + 142 * focus} ${112 + 54 * focus}) scale(${scale}) translate(-262 -112)`
+    : undefined;
   const heading = springIn(frame, 0.83);
 
   return (
     <Diagram frame={frame} duration={duration} name="lifecycle">
-      <rect
-        x="65" y="156" width="403" height="485" rx="34"
-        fill={tint(t.primary, 3)} fillOpacity={outline}
-        stroke={tint(t.primary, 48)} strokeWidth="4"
-        pathLength="1" strokeDasharray="1" strokeDashoffset={1 - outline}
-        data-table-outline
-      />
-      <g opacity={heading} stroke={tint(t.muted, 61)} strokeWidth="5" strokeLinecap="round">
-        <path d="M106 214h325" stroke={tint(t.primary, 27)} />
-        <path d="M161 191h74m38 0h52m40 0h27" />
+      <g transform={camera}>
+        <rect
+          x="65" y="156" width="403" height="485" rx="34"
+          fill={tint(t.primary, 3)} fillOpacity={outline}
+          stroke={tint(t.primary, 48)} strokeWidth="4"
+          pathLength="1" strokeDasharray="1" strokeDashoffset={1 - outline}
+          data-table-outline
+        />
+        <g opacity={heading} stroke={tint(t.muted, 61)} strokeWidth="5" strokeLinecap="round">
+          <path d="M106 214h325" stroke={tint(t.primary, 27)} />
+          <path d="M161 191h74m38 0h52m40 0h27" />
+        </g>
+        <rect
+          x="799" y="156" width="416" height="485" rx="34"
+          fill={tint(t.kind.hub, 5)} stroke={tint(t.kind.hub, 51)} strokeWidth="4"
+          opacity={cluster} data-cluster-boundary
+        />
+
+        {ROWS.map((row, index) => <RecordAndStack key={row.id} t={t} frame={frame} row={row} index={index} />)}
+
+        <g data-datasource-stack>
+          {([
+            { mark: 'postgresql', entry: 1, depth: enterSQLite + enterMySQL },
+            { mark: 'sqlite', entry: enterSQLite, depth: enterMySQL },
+            { mark: 'mysql', entry: enterMySQL, depth: 0 },
+          ] as const).map(({ mark, entry, depth }) => entry > 0 && (
+            <BrandBadge
+              key={mark} t={t} mark={mark} size={96 - 3 * depth}
+              x={262 + 10 * depth - 104 * (1 - entry)} y={112 - 5 * depth + 12 * (1 - entry)}
+              opacity={Math.min(1, entry * 5)} depth={depth}
+            />
+          ))}
+        </g>
+        <BrandBadge t={t} mark="kubernetes" x={1007} y={112} opacity={cluster} />
+        <BrandBadge t={t} mark="lynq" x={RELAY[0]} y={RELAY[1]} size={112} opacity={cluster} />
       </g>
-      <rect
-        x="799" y="156" width="416" height="485" rx="34"
-        fill={tint(t.kind.hub, 5)} stroke={tint(t.kind.hub, 51)} strokeWidth="4"
-        opacity={cluster} data-cluster-boundary
-      />
-
-      {ROWS.map((row, index) => <RecordAndStack key={row.id} t={t} frame={frame} row={row} index={index} />)}
-
-      <BrandBadge t={t} mark="mysql" x={262} y={112} opacity={springIn(frame, 0.06, 0.5)} />
-      <BrandBadge t={t} mark="kubernetes" x={1007} y={112} opacity={cluster} />
-      <BrandBadge t={t} mark="lynq" x={RELAY[0]} y={RELAY[1]} size={112} opacity={cluster} />
     </Diagram>
   );
 }

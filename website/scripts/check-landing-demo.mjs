@@ -45,9 +45,39 @@ try {
     }, { name, value });
 
   assert.equal((await page.goto(url)).status(), 200);
+  async function checkDatasources(view) {
+    const tiles = view.locator('[data-source][data-supported]');
+    assert.deepEqual(await tiles.locator('img').evaluateAll((images) => images.map((img) => img.alt)),
+      ['PostgreSQL', 'MySQL', 'SQLite']);
+    assert.equal(await view.locator('[data-source]:not([data-supported])').count(), 3);
+    for (const tile of await tiles.all()) {
+      const bounds = await tile.boundingBox();
+      assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= view.viewportSize().width);
+    }
+  }
+  await checkDatasources(page);
+  for (const name of ['SQLite', 'PostgreSQL', 'MySQL']) {
+    const button = page.getByRole('button', { name: `Play ${name} example` });
+    if (name === 'PostgreSQL') {
+      await button.focus();
+      await button.press('Enter');
+    } else await button.click();
+    await page.getByText(`${name} customers ⇄ kubectl`, { exact: true }).waitFor();
+    assert.equal(await button.getAttribute('aria-pressed'), 'true');
+  }
   await waitUntil(deployment, 'data-count', '2');
   await waitUntil(source, 'data-row-signal', 'true');
   await waitUntil(deployment, 'data-count', '3');
+  for (const [id, name, prompt] of [
+    ['postgresql', 'PostgreSQL', 'lynq_demo=>'],
+    ['sqlite', 'SQLite', 'sqlite>'],
+    ['mysql', 'MySQL', 'mysql>'],
+  ]) {
+    await page.getByText(`${name} customers ⇄ kubectl`, { exact: true }).waitFor({ timeout: 45000 });
+    await waitUntil(art.locator(`[data-source="${id}"]`), 'data-row-signal', 'true');
+    await output.getByText(prompt, { exact: true }).first().waitFor();
+    await waitUntil(deployment, 'data-count', '3');
+  }
   await page.getByRole('button', { name: 'Try it yourself' }).click();
   const input = page.getByRole('textbox', { name: /command/i }).first();
   await input.waitFor();
@@ -155,6 +185,10 @@ try {
     colorScheme: 'light',
   });
   assert.equal((await mobile.goto(url)).status(), 200);
+  await checkDatasources(mobile);
+  await mobile.getByRole('button', { name: 'Play SQLite example' }).tap();
+  await mobile.getByText('SQLite customers ⇄ kubectl', { exact: true }).waitFor();
+  await mobile.getByRole('button', { name: 'Play MySQL example' }).tap();
   const mobileDeployment = mobile.locator('[data-resource="deployment"]');
   const mobileSource = mobile.locator('[data-source="mysql"]');
   const mobileInput = mobile.getByRole('textbox', { name: /terminal input/i }).first();

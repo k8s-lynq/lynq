@@ -17,6 +17,7 @@ limitations under the License.
 package e2e
 
 import (
+	_ "embed"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -28,32 +29,32 @@ import (
 )
 
 const (
-	sharedMySQLNamespace = "mysql-shared"
-	policyTestNamespace  = "policy-test"
-	policyTestTimeout    = 5 * time.Minute
-	policyTestInterval   = 2 * time.Second
+	sharedDBNamespace   = "datasource-shared"
+	policyTestNamespace = "policy-test"
+	policyTestTimeout   = 5 * time.Minute
+	policyTestInterval  = 2 * time.Second
 )
 
-// setupSharedMySQL creates mysql-shared namespace and deploys MySQL (idempotent)
+// setupSharedMySQL creates datasource-shared namespace and deploys MySQL (idempotent)
 func setupSharedMySQL() {
 	// Check if MySQL is already running
-	cmd := exec.Command("kubectl", "get", "ns", sharedMySQLNamespace)
+	cmd := exec.Command("kubectl", "get", "ns", sharedDBNamespace)
 	if _, err := utils.Run(cmd); err == nil {
 		// Namespace exists, verify MySQL is ready
 		verifyMySQLReady()
 		return
 	}
 
-	// Create mysql-shared namespace
-	cmd = exec.Command("kubectl", "create", "ns", sharedMySQLNamespace)
+	// Create datasource-shared namespace
+	cmd = exec.Command("kubectl", "create", "ns", sharedDBNamespace)
 	_, err := utils.Run(cmd)
-	Expect(err).NotTo(HaveOccurred(), "Failed to create mysql-shared namespace")
+	Expect(err).NotTo(HaveOccurred(), "Failed to create datasource-shared namespace")
 
 	mysqlYAML := fmt.Sprintf(`
 apiVersion: v1
 kind: Secret
 metadata:
-  name: mysql-root-password
+  name: datasource-password
   namespace: %s
 type: Opaque
 stringData:
@@ -91,7 +92,7 @@ spec:
         - name: MYSQL_ROOT_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: mysql-root-password
+              name: datasource-password
               key: password
         - name: MYSQL_DATABASE
           value: testdb
@@ -127,7 +128,7 @@ spec:
           periodSeconds: 10
           timeoutSeconds: 10
           failureThreshold: 30
-`, sharedMySQLNamespace, sharedMySQLNamespace, sharedMySQLNamespace)
+`, sharedDBNamespace, sharedDBNamespace, sharedDBNamespace)
 
 	cmd = exec.Command("kubectl", "apply", "-f", "-")
 	cmd.Stdin = utils.StringReader(mysqlYAML)
@@ -136,7 +137,7 @@ spec:
 
 	// Wait for MySQL pods to be scheduled and running first
 	Eventually(func(g Gomega) {
-		cmd := exec.Command("kubectl", "get", "pods", "-n", sharedMySQLNamespace,
+		cmd := exec.Command("kubectl", "get", "pods", "-n", sharedDBNamespace,
 			"-l", "app=mysql", "-o", "jsonpath={.items[0].status.phase}")
 		output, err := utils.Run(cmd)
 		g.Expect(err).NotTo(HaveOccurred())
@@ -148,7 +149,7 @@ spec:
 	debugPrinted := false
 	Eventually(func(g Gomega) {
 		cmd := exec.Command("kubectl", "wait", "deployment", "mysql",
-			"-n", sharedMySQLNamespace,
+			"-n", sharedDBNamespace,
 			"--for", "condition=Available",
 			"--timeout", "2m")
 		_, err := utils.Run(cmd)
@@ -172,7 +173,7 @@ spec:
 // verifyMySQLReady ensures MySQL is accepting connections
 func verifyMySQLReady() {
 	Eventually(func(g Gomega) {
-		cmd := exec.Command("kubectl", "exec", "-n", sharedMySQLNamespace, "deployment/mysql", "--",
+		cmd := exec.Command("kubectl", "exec", "-n", sharedDBNamespace, "deployment/mysql", "--",
 			"mysqladmin", "-h", "127.0.0.1", "-uroot", "-ptest-password", "ping")
 		_, err := utils.Run(cmd)
 		g.Expect(err).NotTo(HaveOccurred())
@@ -193,31 +194,11 @@ func setupPolicyTestNamespace() {
 	_, err := utils.Run(cmd)
 	Expect(err).NotTo(HaveOccurred(), "Failed to create test namespace")
 
-	// Copy MySQL secret to policy-test namespace for Hub authentication
-	copySecretCmd := exec.Command("kubectl", "get", "secret", "mysql-root-password",
-		"-n", sharedMySQLNamespace, "-o", "yaml")
-	secretYAML, err := utils.Run(copySecretCmd)
-	Expect(err).NotTo(HaveOccurred(), "Failed to get MySQL secret")
-
-	// Replace namespace in the secret YAML
-	secretYAML = strings.Replace(secretYAML, fmt.Sprintf("namespace: %s", sharedMySQLNamespace),
-		fmt.Sprintf("namespace: %s", policyTestNamespace), 1)
-	// Remove resourceVersion to allow creation
-	lines := strings.Split(secretYAML, "\n")
-	var filteredLines []string
-	for _, line := range lines {
-		if !strings.Contains(line, "resourceVersion:") &&
-			!strings.Contains(line, "uid:") &&
-			!strings.Contains(line, "creationTimestamp:") {
-			filteredLines = append(filteredLines, line)
-		}
+	if GetTestDatasource().GetType() != sqliteBackend {
+		cmd = exec.Command("kubectl", "create", "secret", "generic", "datasource-password", "--from-literal=password=test-password", "-n", policyTestNamespace)
+		_, err = utils.Run(cmd)
+		Expect(err).NotTo(HaveOccurred())
 	}
-	secretYAML = strings.Join(filteredLines, "\n")
-
-	applyCmd := exec.Command("kubectl", "apply", "-f", "-")
-	applyCmd.Stdin = utils.StringReader(secretYAML)
-	_, err = utils.Run(applyCmd)
-	Expect(err).NotTo(HaveOccurred(), "Failed to copy MySQL secret to policy-test namespace")
 }
 
 // printMySQLDebugInfo prints debugging information when MySQL deployment fails
@@ -225,31 +206,31 @@ func printMySQLDebugInfo() {
 	fmt.Println("\n=== MySQL Deployment Failed - Debug Information ===")
 
 	// Get pod status
-	cmd := exec.Command("kubectl", "get", "pods", "-n", sharedMySQLNamespace, "-l", "app=mysql", "-o", "wide")
+	cmd := exec.Command("kubectl", "get", "pods", "-n", sharedDBNamespace, "-l", "app=mysql", "-o", "wide")
 	if output, err := utils.Run(cmd); err == nil {
 		fmt.Printf("\nPod Status:\n%s\n", output)
 	}
 
 	// Get pod events
-	cmd = exec.Command("kubectl", "get", "events", "-n", sharedMySQLNamespace, "--sort-by=.lastTimestamp")
+	cmd = exec.Command("kubectl", "get", "events", "-n", sharedDBNamespace, "--sort-by=.lastTimestamp")
 	if output, err := utils.Run(cmd); err == nil {
 		fmt.Printf("\nNamespace Events:\n%s\n", output)
 	}
 
 	// Get pod logs
-	cmd = exec.Command("kubectl", "logs", "-n", sharedMySQLNamespace, "-l", "app=mysql", "--tail=100")
+	cmd = exec.Command("kubectl", "logs", "-n", sharedDBNamespace, "-l", "app=mysql", "--tail=100")
 	if output, err := utils.Run(cmd); err == nil {
 		fmt.Printf("\nMySQL Logs (last 100 lines):\n%s\n", output)
 	}
 
 	// Get pod description
-	cmd = exec.Command("kubectl", "describe", "pod", "-n", sharedMySQLNamespace, "-l", "app=mysql")
+	cmd = exec.Command("kubectl", "describe", "pod", "-n", sharedDBNamespace, "-l", "app=mysql")
 	if output, err := utils.Run(cmd); err == nil {
 		fmt.Printf("\nPod Description:\n%s\n", output)
 	}
 
 	// Get deployment status
-	cmd = exec.Command("kubectl", "describe", "deployment", "mysql", "-n", sharedMySQLNamespace)
+	cmd = exec.Command("kubectl", "describe", "deployment", "mysql", "-n", sharedDBNamespace)
 	if output, err := utils.Run(cmd); err == nil {
 		fmt.Printf("\nDeployment Description:\n%s\n", output)
 	}
@@ -288,7 +269,7 @@ func getUniqueTableName(testPrefix string) string {
 func setupTestTable(testPrefix string) string {
 	tableName := getUniqueTableName(testPrefix)
 	adapter := GetTestDatasource()
-	err := adapter.CreateTable(sharedMySQLNamespace, tableName, []ColumnDef{
+	err := adapter.CreateTable(sharedDBNamespace, tableName, []ColumnDef{
 		{Name: "id", Type: "VARCHAR(255)", PrimaryKey: true},
 		{Name: "active", Type: "BOOLEAN", NotNull: true, Default: "TRUE"},
 		{Name: "replicas", Type: "VARCHAR(255)"},
@@ -304,12 +285,12 @@ func cleanupTestTable(tableName string) {
 		return
 	}
 	adapter := GetTestDatasource()
-	_ = adapter.DropTable(sharedMySQLNamespace, tableName)
+	_ = adapter.DropTable(sharedDBNamespace, tableName)
 }
 
-// createHubWithTable creates a LynqHub pointing to MySQL in sharedMySQLNamespace with specific table
+// createHubWithTable creates a LynqHub pointing to MySQL in sharedDBNamespace with specific table
 func createHubWithTable(name, tableName string) {
-	err := ApplyHubWithTable(GetTestDatasource(), name, policyTestNamespace, sharedMySQLNamespace, "5s", tableName)
+	err := ApplyHubWithTable(GetTestDatasource(), name, policyTestNamespace, sharedDBNamespace, "5s", tableName)
 	Expect(err).NotTo(HaveOccurred())
 }
 
@@ -320,7 +301,7 @@ func insertTestDataToTable(tableName, uid string, active bool) {
 	if active {
 		activeStr = "1"
 	}
-	err := adapter.InsertRow(sharedMySQLNamespace, tableName, map[string]string{
+	err := adapter.InsertRow(sharedDBNamespace, tableName, map[string]string{
 		"id":     uid,
 		"active": activeStr,
 	})
@@ -330,7 +311,7 @@ func insertTestDataToTable(tableName, uid string, active bool) {
 // deleteTestDataFromTable deletes a test data row from a specific table
 func deleteTestDataFromTable(tableName, uid string) {
 	adapter := GetTestDatasource()
-	_ = adapter.DeleteRow(sharedMySQLNamespace, tableName, "id", uid)
+	_ = adapter.DeleteRow(sharedDBNamespace, tableName, "id", uid)
 }
 
 // createForm creates a LynqForm with the given resources
@@ -358,4 +339,18 @@ func waitForLynqNode(nodeName string) {
 		_, err := utils.Run(cmd)
 		g.Expect(err).NotTo(HaveOccurred())
 	}, policyTestTimeout, policyTestInterval).Should(Succeed())
+}
+
+//go:embed testdata/postgresql.yaml
+var postgresFixture string
+
+func setupPostgreSQL() {
+	_, err := utils.Run(exec.Command("kubectl", "create", "ns", sharedDBNamespace))
+	Expect(err).NotTo(HaveOccurred())
+	cmd := exec.Command("kubectl", "apply", "-n", sharedDBNamespace, "-f", "-")
+	cmd.Stdin = strings.NewReader(postgresFixture)
+	_, err = utils.Run(cmd)
+	Expect(err).NotTo(HaveOccurred())
+	_, err = utils.Run(exec.Command("kubectl", "rollout", "status", "-n", sharedDBNamespace, "deployment/postgresql", "--timeout=5m"))
+	Expect(err).NotTo(HaveOccurred())
 }

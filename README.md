@@ -76,7 +76,7 @@ it is activated. Full files: [`examples/customer-web/`](examples/customer-web).
 
 | Resource | What it is |
 |---|---|
-| **LynqHub** | Connects to your database (MySQL) and reads the rows every `syncInterval` (default 30s). Maps columns to template variables. |
+| **LynqHub** | Connects to your datasource and reads the rows every `syncInterval` (default 30s). Maps columns to template variables. |
 | **LynqForm** | The blueprint: the resources to create for each active row, as Go templates (with Sprig functions). |
 | **LynqNode** | Created for every active row × LynqForm. Applies its resources with Server-Side Apply, in dependency order, and reports whether they are Ready. |
 
@@ -111,7 +111,7 @@ request costs you.
 
 **What Lynq does not do:**
 
-- One datasource today: **MySQL** (tables or views). PostgreSQL is on the [roadmap](https://lynq.sh/roadmap).
+- Read tables or views from your datasource. See the [PostgreSQL manifest](examples/datasources/postgresql.yaml), [SQLite manifest](examples/datasources/sqlite.yaml), and [datasource guide](https://lynq.sh/docs/guides/datasource).
 - **Polling, not change capture**: a row change is applied within `syncInterval`, not instantly.
 - **Kubernetes resources only**: cloud resources go through a Kubernetes API such as
   [Crossplane](https://lynq.sh/docs/integrations/crossplane), which a LynqForm can template.
