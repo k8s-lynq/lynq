@@ -27,8 +27,14 @@ fullnameOverride: ""
 # -- Namespace where the operator will be installed
 # If not set, uses the Release.Namespace
 namespace:
-  # -- Whether to create the namespace
-  create: true
+  # -- Whether the chart may manage namespace.name. For the release namespace (the namespace given
+  # to `helm install --namespace`), which Helm creates with `--create-namespace`:
+  #   false: never rendered, and no namespace is looked up (pass it with --create-namespace);
+  #   unset (default) or true: rendered only by a cluster-less render (helm template, Argo CD), as
+  #     charts up to 1.1.23 did, or when an earlier release of this chart created it.
+  # Another namespace is created by the chart when missing unless this is false. A namespace the
+  # chart created is kept on every upgrade and on uninstall.
+  create: null
   # -- Namespace name
   name: "lynq-system"
 

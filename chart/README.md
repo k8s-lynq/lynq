@@ -33,7 +33,7 @@ Webhooks require **TLS certificates** for secure communication with the Kubernet
 ### Add Helm Repository
 
 ```bash
-helm repo add lynq-operator https://k8s-lynq.github.io/lynq
+helm repo add lynq https://k8s-lynq.github.io/lynq
 helm repo update
 ```
 
@@ -54,14 +54,14 @@ kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
   deployment/cert-manager-cainjector
 
 # Step 2: Install lynq with local values
-helm install lynq k8s-lynq/lynq \
+helm install lynq lynq/lynq \
   -f https://raw.githubusercontent.com/k8s-lynq/lynq/main/chart/values-local.yaml \
   --namespace lynq-system \
   --create-namespace \
   --set namespace.create=false
 
 # or pin a specific release (add --devel to allow -alpha pre-releases)
-helm install lynq k8s-lynq/lynq \
+helm install lynq lynq/lynq \
   -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.1.23/chart/values-local.yaml \
   --version 1.1.23 \
   --namespace lynq-system \
@@ -88,7 +88,7 @@ kubectl wait --for=condition=Available --timeout=300s deployment/cert-manager-ca
 kubectl get pods -n cert-manager
 
 # STEP 2: Install lynq
-helm install lynq k8s-lynq/lynq \
+helm install lynq lynq/lynq \
   -f https://raw.githubusercontent.com/k8s-lynq/lynq/main/chart/values-prod.yaml \
   --namespace lynq-system \
   --create-namespace \
@@ -100,7 +100,7 @@ helm install lynq k8s-lynq/lynq \
 #### Custom Installation
 
 ```bash
-helm install lynq k8s-lynq/lynq \
+helm install lynq lynq/lynq \
   --set image.tag=v1.0.0 \
   --set webhook.enabled=true \
   --set monitoring.enabled=true \
@@ -130,7 +130,7 @@ kubectl delete crd lynqnodes.operator.lynq.sh
 helm repo update
 
 # Upgrade release
-helm upgrade lynq k8s-lynq/lynq \
+helm upgrade lynq lynq/lynq \
   --namespace lynq-system
 ```
 
@@ -151,6 +151,8 @@ helm upgrade lynq k8s-lynq/lynq \
 | `monitoring.enabled` | Enable Prometheus ServiceMonitor | `false` |
 | `rbac.create` | Create RBAC resources | `true` |
 | `serviceAccount.create` | Create ServiceAccount | `true` |
+| `namespace.name` | Namespace the operator is installed into (empty: the release namespace) | `lynq-system` |
+| `namespace.create` | Whether the chart creates `namespace.name`; see [Namespace](#namespace). Pass `false` with `--create-namespace`, as the install commands here do (it also works with charts up to 1.1.23, which default to `true`) | unset |
 
 ### Manager Configuration
 
@@ -195,6 +197,42 @@ helm upgrade lynq k8s-lynq/lynq \
 | `monitoring.interval` | Scrape interval | `30s` |
 | `monitoring.scrapeTimeout` | Scrape timeout | `10s` |
 
+### Namespace
+
+The chart installs into `namespace.name` (`lynq-system`), whatever `--namespace` says. Install
+with `--namespace lynq-system --create-namespace --set namespace.create=false`: Helm creates the
+namespace and the chart neither renders nor looks it up.
+
+`namespace.create` for the release namespace (the one given to `--namespace`):
+
+| Value | In a cluster | Rendered without a cluster (`helm template`, Argo CD) |
+|---|---|---|
+| `false` | not rendered, nothing looked up | not rendered |
+| unset (default) or `true` | not rendered (Helm creates it), unless an earlier release of this chart created it | rendered, as charts up to 1.1.23 did |
+
+Installed into another release namespace, the chart creates `namespace.name` itself when it is
+missing, unless `namespace.create` is `false`; even then it looks the namespace up, to keep one an
+earlier release created.
+
+A namespace the chart created is kept on every upgrade and on uninstall
+(`helm.sh/resource-policy: keep`, and `argocd.argoproj.io/sync-options: Prune=false,Delete=false`,
+so Argo CD neither prunes it nor deletes it with the application);
+delete it yourself when nothing else lives there. Charts up to 1.1.23 did not keep it: upgrading
+such a release with one of them deletes the namespace and the operator in it, so upgrade it
+straight to a later chart.
+
+With the default, an Argo CD application installed into `lynq-system` keeps the Namespace in its
+manifest across the upgrade (charts up to 1.1.23 rendered it), so a prune cannot remove it. If
+another application or `CreateNamespace=true` owns the namespace, set `namespace.create=false`.
+A client-side preview (`helm template`, `helm diff`) shows the Namespace where the real install
+leaves it to Helm, unless `namespace.create` is `false`.
+
+Unless `namespace.create` is `false` for the release namespace, the chart looks namespaces up
+(`namespace.name`, and `kube-system` to tell a cluster from a cluster-less render), which needs
+`get` on namespaces for the identity running Helm. A namespace the release created is re-applied on
+every upgrade (its chart labels change), which needs `patch` too. A namespace created by a Helm
+older than 3.2, which set no release annotations, is not recognised as the release's.
+
 ### Full Configuration
 
 See [values.yaml](./values.yaml) for all available configuration options.
@@ -208,7 +246,7 @@ See [values.yaml](./values.yaml) for all available configuration options.
 kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
 
 # Install with custom resource limits
-helm install lynq k8s-lynq/lynq \
+helm install lynq lynq/lynq \
   --set resources.limits.cpu=1000m \
   --set resources.limits.memory=256Mi \
   --namespace lynq-system \
@@ -219,7 +257,7 @@ helm install lynq k8s-lynq/lynq \
 ### Example 2: Production with Monitoring
 
 ```bash
-helm install lynq k8s-lynq/lynq \
+helm install lynq lynq/lynq \
   --set webhook.enabled=true \
   --set certManager.enabled=true \
   --set monitoring.enabled=true \
@@ -234,7 +272,7 @@ helm install lynq k8s-lynq/lynq \
 ### Example 3: High Availability
 
 ```bash
-helm install lynq k8s-lynq/lynq \
+helm install lynq lynq/lynq \
   --set replicaCount=3 \
   --set affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].weight=100 \
   --set affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].podAffinityTerm.topologyKey=kubernetes.io/hostname \
@@ -246,7 +284,7 @@ helm install lynq k8s-lynq/lynq \
 ### Example 4: Custom Image
 
 ```bash
-helm install lynq k8s-lynq/lynq \
+helm install lynq lynq/lynq \
   --set image.registry=my-registry.io \
   --set image.repository=my-org/lynq \
   --set image.tag=custom-v1.0.0 \
@@ -272,7 +310,7 @@ kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/
 kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment/cert-manager-webhook
 
 # Install lynq
-helm install lynq k8s-lynq/lynq \
+helm install lynq lynq/lynq \
   -f values-local.yaml \
   --namespace lynq-system \
   --create-namespace \
@@ -295,7 +333,7 @@ kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/
 kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment/cert-manager-webhook
 
 # Install lynq
-helm install lynq k8s-lynq/lynq \
+helm install lynq lynq/lynq \
   -f values-prod.yaml \
   --namespace lynq-system \
   --create-namespace \
@@ -344,7 +382,7 @@ kubectl get secret -n lynq-system | grep cert
 
 3. If you don't want to use cert-manager, disable webhooks:
    ```bash
-   helm upgrade lynq k8s-lynq/lynq \
+   helm upgrade lynq lynq/lynq \
      --set webhook.enabled=false \
      --set certManager.enabled=false \
      --namespace lynq-system

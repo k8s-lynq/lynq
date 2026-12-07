@@ -98,12 +98,12 @@ annotations:
     ## Installation
 
     ```bash
-    helm repo add lynq-operator https://k8s-lynq.github.io/lynq
+    helm repo add lynq https://k8s-lynq.github.io/lynq
     helm repo update
-    helm install lynq-operator k8s-lynq/lynq
+    helm install lynq lynq/lynq --namespace lynq-system --create-namespace --set namespace.create=false
     ```
 
-    See the [installation guide](https://lynq.sh/installation.html#installation-methods) for more details.
+    See the [installation guide](https://lynq.sh/docs/install) for more details.
 
   # Screenshots (optional - add if available)
   # artifacthub.io/screenshots: |

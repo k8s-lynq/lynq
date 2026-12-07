@@ -56,7 +56,8 @@ readinessProbe:
   initialDelaySeconds: 3
   periodSeconds: 5
 
-# Use default namespace for simpler setup
+# Install with --namespace lynq-system --create-namespace: Helm creates the namespace, the chart
+# leaves it alone
 namespace:
   create: false
   name: "lynq-system"

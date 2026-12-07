@@ -5,8 +5,8 @@ Namespace: {{ include "lynq-operator.namespace" . }}
 
 To learn more about the release, try:
 
-  $ helm status {{ .Release.Name }} -n {{ include "lynq-operator.namespace" . }}
-  $ helm get all {{ .Release.Name }} -n {{ include "lynq-operator.namespace" . }}
+  $ helm status {{ .Release.Name }} -n {{ .Release.Namespace }}
+  $ helm get all {{ .Release.Name }} -n {{ .Release.Namespace }}
 
 ================================================================================
 LYNQ OPERATOR INSTALLATION SUCCESSFUL
@@ -63,10 +63,10 @@ CONFIGURATION:
 ⚠️  WEBHOOKS DISABLED
     Webhooks are currently disabled. For production use, enable webhooks for validation and defaulting:
 
-    helm upgrade {{ .Release.Name }} lynq-operator/lynq-operator \
+    helm upgrade {{ .Release.Name }} lynq/lynq \
       --set webhook.enabled=true \
       --set certManager.enabled=true \
-      -n {{ include "lynq-operator.namespace" . }}
+      -n {{ .Release.Namespace }}
 
 {{- end }}
 
@@ -74,9 +74,9 @@ CONFIGURATION:
 ℹ️  MONITORING DISABLED
     Prometheus monitoring is currently disabled. To enable:
 
-    helm upgrade {{ .Release.Name }} lynq-operator/lynq-operator \
+    helm upgrade {{ .Release.Name }} lynq/lynq \
       --set monitoring.enabled=true \
-      -n {{ include "lynq-operator.namespace" . }}
+      -n {{ .Release.Namespace }}
 
 {{- end }}
 
@@ -89,10 +89,10 @@ CONFIGURATION:
     kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
 
     Or disable webhooks (not recommended for production):
-    helm upgrade {{ .Release.Name }} lynq-operator/lynq-operator \
+    helm upgrade {{ .Release.Name }} lynq/lynq \
       --set webhook.enabled=false \
       --set certManager.enabled=false \
-      -n {{ include "lynq-operator.namespace" . }}
+      -n {{ .Release.Namespace }}
 
 {{- end }}
 
@@ -131,7 +131,7 @@ CONFIGURATION:
 
     helm upgrade {{ .Release.Name }} lynq/lynq \
       --set dashboard.enabled=true \
-      -n {{ include "lynq-operator.namespace" . }}
+      -n {{ .Release.Namespace }}
 
 {{- end }}
 

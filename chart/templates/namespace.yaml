@@ -1,16 +1,77 @@
-{{- if .Values.namespace.create }}
+{{- /*
+The operator's namespace (namespace.name), when the chart manages it.
+
+Helm deletes on upgrade any object a release managed that the new manifest leaves out, and the
+operator and every LynqNode resource in it would go with a deleted namespace. A rendered namespace
+therefore carries helm.sh/resource-policy: keep (Helm never deletes it, on upgrade or uninstall)
+and argocd.argoproj.io/sync-options: Prune=false,Delete=false (Argo CD neither prunes it nor
+deletes it with the application).
+
+The release namespace (namespace.name == the namespace Helm installs into) is Helm's to create
+(`helm install --create-namespace`), so the chart does not create it in a cluster. It is rendered
+when this release already owns it (its meta.helm.sh/release-* annotations name this release, as a
+chart up to 1.1.23 could do with releases stored outside the cluster), and in a cluster-less
+render (`helm template`, Argo CD, a client-side dry run), as the 1.1.23 default did, so an Argo CD
+application keeps it in its manifest across the upgrade. namespace.create=false turns all of that
+off and looks nothing up; true adds nothing for the release namespace.
+
+Any other namespace only the chart can create: it is rendered when this release owns it, and,
+unless namespace.create is false, when it does not exist yet or there is no cluster to look in.
+With false the chart still looks it up, to keep a namespace an earlier release of it created.
+
+Looking a namespace up needs `get` on namespaces for the identity running Helm; kube-system is
+looked up (unless namespace.create is false) to tell a cluster from a cluster-less render. A
+namespace the release owns is re-applied on every upgrade (its chart labels change), which needs
+`patch` too.
+*/}}
 {{- $namespaceName := include "lynq-operator.namespace" . }}
-{{- $existingNamespace := lookup "v1" "Namespace" "" $namespaceName }}
-{{- if not $existingNamespace }}
+{{- $create := .Values.namespace.create }}
+{{- if kindIs "string" $create }}
+{{- $word := lower (trim $create) }}
+{{- if not (has $word (list "true" "false")) }}
+{{- fail (printf "namespace.create must be true, false or unset, not %q" $create) }}
+{{- end }}
+{{- $create = eq $word "true" }}
+{{- end }}
+{{- $explicitFalse := and (not (kindIs "invalid" $create)) (not $create) }}
+{{- $isReleaseNamespace := eq $namespaceName .Release.Namespace }}
+{{- $render := false }}
+{{- if not (and $isReleaseNamespace $explicitFalse) }}
+{{- $existing := lookup "v1" "Namespace" "" $namespaceName }}
+{{- $annotations := dict }}
+{{- if $existing }}
+{{- $annotations = $existing.metadata.annotations | default dict }}
+{{- end }}
+{{- $owned := and $existing (eq (get $annotations "meta.helm.sh/release-name") .Release.Name) (eq (get $annotations "meta.helm.sh/release-namespace") .Release.Namespace) }}
+{{- if $explicitFalse }}
+{{- $render = $owned }}
+{{- else }}
+{{- $canLookup := not (empty (lookup "v1" "Namespace" "" "kube-system")) }}
+{{- if $isReleaseNamespace }}
+{{- $render = or $owned (not $canLookup) }}
+{{- else }}
+{{- $render = or $owned (not $canLookup) (not $existing) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if $render }}
+{{- $common := .Values.commonAnnotations | default dict }}
+{{- $syncOptions := list }}
+{{- with get $common "argocd.argoproj.io/sync-options" }}
+{{- range splitList "," . }}
+{{- if and (ne (trim .) "") (not (hasPrefix "Prune=" (trim .))) (not (hasPrefix "Delete=" (trim .))) }}
+{{- $syncOptions = append $syncOptions (trim .) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- $syncOptions = concat $syncOptions (list "Prune=false" "Delete=false") }}
 apiVersion: v1
 kind: Namespace
 metadata:
   name: {{ $namespaceName }}
   labels:
     {{- include "lynq-operator.labels" . | nindent 4 }}
-  {{- with include "lynq-operator.annotations" . }}
   annotations:
-    {{- . | nindent 4 }}
-  {{- end }}
-{{- end }}
+    {{- $keep := dict "helm.sh/resource-policy" "keep" "argocd.argoproj.io/sync-options" (join "," $syncOptions) }}
+    {{- merge $keep $common | toYaml | nindent 4 }}
 {{- end }}
