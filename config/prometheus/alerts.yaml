@@ -99,13 +99,14 @@ spec:
             (lynqnode_resources_ready != lynqnode_resources_desired)
             and (lynqnode_resources_desired > 0)
             and (lynqnode_resources_failed == 0)
+            and (lynqnode_resources_conflicted == 0)
           for: 15m
           labels:
             severity: warning
             component: lynq
           annotations:
             summary: "LynqNode {{ $labels.lynqnode }} has resource count mismatch"
-            description: "LynqNode {{ $labels.lynqnode }} in namespace {{ $labels.namespace }} has a resource count mismatch — ready count does not equal desired count, but no failures are detected. Reconciliation may be stuck."
+            description: "LynqNode {{ $labels.lynqnode }} in namespace {{ $labels.namespace }} has a resource count mismatch — ready count does not equal desired count, but no failures or conflicts are detected. Reconciliation may be stuck."
             dashboard: "https://grafana.example.com/d/lynq/node-details?var-lynqnode={{ $labels.lynqnode }}&var-namespace={{ $labels.namespace }}"
             runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqnoderesourcesmismatch"
 

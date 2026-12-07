@@ -908,6 +908,17 @@
           "instant": true,
           "legendFormat": "__auto",
           "refId": "failed"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (lynqnode) (lynqnode_resources_conflicted)",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "__auto",
+          "refId": "conflicted"
         }
       ],
       "title": "Resource Counts by Node",
@@ -926,19 +937,22 @@
               "Time": true,
               "Time 1": true,
               "Time 2": true,
-              "Time 3": true
+              "Time 3": true,
+              "Time 4": true
             },
             "indexByName": {
               "lynqnode": 0,
               "Value #desired": 1,
               "Value #ready": 2,
-              "Value #failed": 3
+              "Value #failed": 3,
+              "Value #conflicted": 4
             },
             "renameByName": {
               "lynqnode": "LynqNode",
               "Value #desired": "Desired",
               "Value #ready": "Ready",
-              "Value #failed": "Failed"
+              "Value #failed": "Failed",
+              "Value #conflicted": "Conflicted"
             }
           }
         }
@@ -1039,6 +1053,15 @@
           "expr": "sum(lynqnode_resources_failed)",
           "legendFormat": "Failed",
           "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(lynqnode_resources_conflicted)",
+          "legendFormat": "Conflicted",
+          "refId": "C"
         }
       ],
       "title": "Resource Counts (Total)",
