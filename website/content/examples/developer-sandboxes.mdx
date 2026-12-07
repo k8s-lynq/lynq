@@ -2,6 +2,8 @@
 title: "Developer Sandbox Environments"
 description: "Isolated Kubernetes sandbox environments per developer account — provisioned on account creation, updated on plan change, torn down on account closure. No manual ops."
 ---
+<ExampleStage id="start" />
+
 Stripe gives every account a test-mode environment that's completely isolated from production. Twilio does the same. The challenge isn't building the first one — it's keeping up as you scale to thousands of accounts, handling plan upgrades that change resource limits, and cleaning up without leaving orphaned resources.
 
 With Lynq, your accounts table drives the sandboxes. A new row provisions a namespace with an API server and mock webhook sink. Upgrading a plan updates the replica count and rate limits automatically. Closing an account removes everything.
@@ -17,6 +19,8 @@ With Lynq, your accounts table drives the sandboxes. A new row provisions a name
 - Each account row maps to one sandbox: an isolated namespace, API server Deployment, mock webhook sink, and per-account config.
 - When `plan_type` changes, the hub re-reads the pre-computed resource columns and Lynq reconciles the Deployment on the next sync.
 - Setting `is_active = FALSE` or deleting the row removes the namespace and all resources inside it.
+
+<ExampleStage id="schema" />
 
 ## Database Schema
 
@@ -58,6 +62,8 @@ SELECT *,
 FROM developer_accounts
 WHERE is_active = TRUE AND closed_at IS NULL;
 ```
+
+<ExampleStage id="sandbox-before" />
 
 ## LynqHub
 
@@ -145,7 +151,7 @@ spec:
           labels:
             app: "{{ .uid }}-api"
         spec:
-          replicas: {{ .apiReplicas | int }}
+          replicas: '{{ .apiReplicas | int }}'
           selector:
             matchLabels:
               app: "{{ .uid }}-api"
@@ -273,18 +279,28 @@ spec:
                           number: 80
 ```
 
+<ExampleStage id="sandbox-signup" />
+
 ## Account Lifecycle
 
 ```sql
 -- New signup → sandbox provisioned automatically
 INSERT INTO developer_accounts (account_id, plan_type, region, owner_email)
 VALUES ('acct_1234abc', 'starter', 'us-east-1', 'dev@example.com');
+```
 
+<ExampleStage id="sandbox-upgrade" />
+
+```sql
 -- Plan upgrade → api_replicas and rate_limit_rps update on next sync
 UPDATE developer_accounts
 SET plan_type = 'growth'
 WHERE account_id = 'acct_1234abc';
+```
 
+<ExampleStage id="sandbox-close" />
+
+```sql
 -- Account closes → namespace and all resources deleted
 UPDATE developer_accounts
 SET is_active = FALSE, closed_at = NOW()

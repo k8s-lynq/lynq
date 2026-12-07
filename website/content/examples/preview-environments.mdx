@@ -2,6 +2,8 @@
 title: "Per-PR Preview Environments"
 description: "Per-PR preview environments provisioned from CI with a single SQL INSERT. The row exists while the PR is open; deleting it cleans up every resource."
 ---
+<ExampleStage id="start" />
+
 Every team that has tried per-PR preview environments has hit the same wall: cleanup. The `helm install` on PR open is easy. The teardown CI job fails silently, gets skipped when someone force-merges, or simply doesn't run when a branch is deleted. Stale environments pile up. Someone has to clean them manually.
 
 With Lynq, the cleanup problem doesn't exist. Deleting the row is the teardown. The CI job that runs `DELETE FROM preview_environments` is the only cleanup you need — and if it fails, the environment stays provisioned rather than getting orphaned.
@@ -17,6 +19,8 @@ With Lynq, the cleanup problem doesn't exist. Deleting the row is the teardown. 
 - CI inserts one row per open PR. Lynq provisions a full isolated environment — Namespace, Deployment, Service, and Ingress with TLS.
 - Each environment is reachable at `pr-<number>.<base_domain>` within ~60 seconds of the INSERT.
 - When the PR closes, CI runs `DELETE`. Lynq removes the namespace and all resources inside it on the next sync.
+
+<ExampleStage id="schema" />
 
 ## Database Schema
 
@@ -36,24 +40,7 @@ CREATE TABLE preview_environments (
 );
 ```
 
-## CI Integration
-
-```bash
-# On PR open / commit push — upsert so pushes update the running environment
-mysql -e "
-  INSERT INTO preview_environments
-    (env_id, repo, branch, commit_sha, image_tag, base_domain, opened_by)
-  VALUES
-    ('pr-$PR_NUMBER', '$REPO', '$BRANCH', '$SHA', '$IMAGE', 'preview.company.com', '$ACTOR')
-  ON DUPLICATE KEY UPDATE
-    commit_sha = VALUES(commit_sha),
-    image_tag  = VALUES(image_tag),
-    updated_at = NOW();
-"
-
-# On PR close / merge
-mysql -e "DELETE FROM preview_environments WHERE env_id = 'pr-$PR_NUMBER';"
-```
+<ExampleStage id="preview-before" />
 
 ## LynqHub
 
@@ -201,9 +188,40 @@ spec:
                           number: 80
 ```
 
+<ExampleStage id="preview-open" />
+
+## CI Integration
+
+```bash
+# On PR open / commit push — upsert so pushes update the running environment
+mysql -e "
+  INSERT INTO preview_environments
+    (env_id, repo, branch, commit_sha, image_tag, base_domain, opened_by)
+  VALUES
+    ('pr-$PR_NUMBER', '$REPO', '$BRANCH', '$SHA', '$IMAGE', 'preview.company.com', '$ACTOR')
+  ON DUPLICATE KEY UPDATE
+    commit_sha = VALUES(commit_sha),
+    image_tag  = VALUES(image_tag),
+    updated_at = NOW();
+"
+```
+
+<ExampleStage id="preview-push" />
+
+When a commit is pushed, the same upsert changes the image tag and commit SHA on the existing preview row.
+
+<ExampleStage id="preview-expire" />
+
 ## Automatic TTL Cleanup
 
-CI deletes the row when a PR closes, but PRs can stay open for days. Add a scheduled job to expire environments that have outlived their TTL:
+CI deletes the row when a PR closes or merges:
+
+```bash
+# On PR close / merge
+mysql -e "DELETE FROM preview_environments WHERE env_id = 'pr-$PR_NUMBER';"
+```
+
+PRs can stay open for days. Add a scheduled job to expire environments that have outlived their TTL:
 
 ```sql
 -- Deactivate (Lynq removes resources but preserves the row)

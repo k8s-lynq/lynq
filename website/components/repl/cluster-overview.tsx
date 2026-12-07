@@ -5,6 +5,7 @@ import { Blocks, Box, CircleDot, CircleMinus, GitFork, Network, Server } from 'l
 import { useId, useState, type ReactNode } from 'react';
 import type { RenderedNode, RenderedObject } from '@/lib/lynq-engine';
 import { isRenderDegraded } from '@/lib/sim/render-diagnostics';
+import type { ResourceGrid } from './topology-layout';
 import { TopologyCanvas, type TopologyEdge } from './topology-canvas';
 import { CUSTOMER_NAMESPACE, inspectCustomerPlan, type UnprovisionedPlan, type ClusterTopology, type ObservedWorkloads, type CustomerLifecycle, type RuntimeConfigMap, type RuntimeDeployment, type RuntimePod, type RuntimeService } from '@/lib/sim/customer-workloads';
 import type { BrowserPlanLimits } from '@/lib/sim/customer-workloads';
@@ -135,7 +136,9 @@ function resourcePlanEdges(node: RenderedNode): TopologyEdge[] {
     const to = planObjectKey(node, item);
     const dependencies = new Set(item.dependIds);
     if (item.skippedFor) dependencies.add(item.skippedFor);
-    if (!dependencies.size) return [{ from: logicalNodeKey(node), to, kind: 'render' }];
+    if (!dependencies.size) return [{
+      from: logicalNodeKey(node), to, kind: 'render',
+    }];
     return node.objects.filter(({ id }) => dependencies.has(id)).map((dependency) => ({
       from: planObjectKey(node, dependency), to, kind: 'render', blocked: item.skippedFor === dependency.id,
     }));
@@ -159,13 +162,15 @@ const activateOnKeyboard = (event: React.FocusEvent<HTMLButtonElement>, activate
   if (event.currentTarget.matches(':focus-visible')) activate();
 };
 
-function LogicalNodeBoundary({ node, selected, phase, lifecycle, reason, renderedOnly, onSelect, children }: {
+function LogicalNodeBoundary({ node, selected, phase, lifecycle, reason, renderedOnly, resourceColumns, cue, onSelect, children }: {
   node: RenderedNode;
   selected: boolean;
   phase?: string;
   lifecycle?: CustomerLifecycle;
   reason?: string;
   renderedOnly?: boolean;
+  resourceColumns?: number;
+  cue?: ReactNode;
   onSelect: () => void;
   children: ReactNode;
 }) {
@@ -178,9 +183,10 @@ function LogicalNodeBoundary({ node, selected, phase, lifecycle, reason, rendere
   return (
     <div role="group" aria-label={`LynqNode ${node.namespace}/${node.name}`}
       data-topology-anchor={logicalNodeKey(node)} data-related={selected} data-lifecycle-stage={lifecycle?.stage} data-lifecycle-action={lifecycle?.action} data-lifecycle-resource={lifecycle?.resource}
+      data-scene-origin={resourceColumns ? 'render:lynq' : undefined} data-scene-fade={resourceColumns !== undefined || undefined}
       data-rendered-workload={renderedOnly ? node.name : undefined}
       className={`min-w-0 rounded-lg border border-dashed ${phase === 'Degraded' ? 'border-status-failed/65 bg-status-failed/5' : selected ? 'border-kind-form bg-kind-form/10' : 'border-kind-form/55 bg-kind-form/5'} ${phase && !renderedOnly ? 'min-h-[176px]' : ''}`}>
-      <button type="button" data-workload={phase ? node.name : undefined} data-workload-phase={phase} aria-label={node.name} aria-describedby={phase ? phaseId : undefined} aria-pressed={selected} onClick={onSelect} onFocus={(event) => activateOnKeyboard(event, onSelect)}
+      <button type="button" data-topology-obstacle={resourceColumns && `${logicalNodeKey(node)}/label`} data-workload={phase ? node.name : undefined} data-workload-phase={phase} aria-label={node.name} aria-describedby={phase || cue ? phaseId : undefined} aria-pressed={selected} onClick={onSelect} onFocus={(event) => activateOnKeyboard(event, onSelect)}
         className="relative z-[3] block min-h-11 w-full rounded-t-lg px-2 py-1 text-left hover:bg-kind-form/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lynq-primary"
         title={node.name}>
         <span className="block text-[10px] font-medium text-kind-form">LynqNode</span>
@@ -189,8 +195,10 @@ function LogicalNodeBoundary({ node, selected, phase, lifecycle, reason, rendere
           {reason ? <CircleMinus size={9} aria-hidden className="shrink-0" /> : <CircleDot size={9} aria-hidden />}
           {reason ? <><span aria-hidden="true">{ui('Blocked')}</span><span className="sr-only">{ui(detail ?? '')}. {localizedProvisioningReason(ui, reason)}</span></> : ui(detail ?? '')}
         </span>}
+        {cue && <span id={phase ? undefined : phaseId}>{cue}</span>}
       </button>
-      <div data-logical-children="" className="space-y-4 pt-1 pr-1.5 pb-1.5 pl-5">{children}</div>
+      <div data-logical-children="" style={resourceColumns ? { gridTemplateColumns: `repeat(${resourceColumns}, minmax(0, 1fr))` } : undefined}
+        className={resourceColumns ? 'grid auto-rows-[minmax(44px,auto)] gap-x-6 gap-y-4 px-3 pt-2 pb-3' : 'space-y-4 pt-1 pr-1.5 pb-1.5 pl-5'}>{children}</div>
     </div>
   );
 }
@@ -475,7 +483,7 @@ export function ClusterOverview({ observed, groups, highlighted, anchor, onSelec
   );
 }
 
-export function RenderedOverview({ form, source, nodes, highlighted, anchor, pending, error, desired, storage, onSelect }: {
+export function RenderedOverview({ form, source, nodes, highlighted, anchor, pending, error, desired, storage, onSelect, walkthrough }: {
   form?: string;
   source?: string;
   nodes: RenderedNode[];
@@ -485,14 +493,28 @@ export function RenderedOverview({ form, source, nodes, highlighted, anchor, pen
   error?: string;
   desired?: ReactNode;
   storage?: ReactNode;
+  walkthrough?: {
+    id?: string;
+    focus?: string;
+    started: boolean;
+    intro?: ReactNode;
+    inputEdges: TopologyEdge[];
+    nodeColumns: string[][];
+    resourceGrids: ReadonlyMap<string, ResourceGrid>;
+    frameTogether?: readonly string[];
+    resourceCues?: ReadonlyMap<string, { label?: string; content: ReactNode }>;
+    nodeCues?: ReadonlyMap<string, ReactNode>;
+    outcome?: ReactNode;
+  };
   onSelect: (node: RenderedNode, anchor?: string) => void;
 }) {
 
   const ui = useWorkbenchText();
-  const edges: TopologyEdge[] = nodes.flatMap((node) => [
-    { from: 'render:lynq', to: logicalNodeKey(node), kind: 'render' as const, revision: JSON.stringify(node.objects.map((item) => item.manifest)) },
+  const edges: TopologyEdge[] = [...(walkthrough?.inputEdges ?? []), ...nodes.flatMap((node) => [
+    { from: 'render:lynq', to: logicalNodeKey(node), kind: 'render' as const,
+      revision: walkthrough ? undefined : JSON.stringify(node.objects.map((item) => item.manifest)) },
     ...resourcePlanEdges(node),
-  ]);
+  ])];
   const focusedNode = nodes.find((node) => anchor ? logicalNodeKey(node) === anchor : node.name === highlighted);
   const selectedAnchor = anchor ?? (focusedNode ? logicalNodeKey(focusedNode) : undefined);
   const focus = new Set(focusedNode ? ['render:lynq', logicalNodeKey(focusedNode), ...focusedNode.objects.map((item) => planObjectKey(focusedNode, item))] :
@@ -503,44 +525,73 @@ export function RenderedOverview({ form, source, nodes, highlighted, anchor, pen
       focus.add(edge.to);
     }
   }
+  const nodesByKey = new Map(nodes.map((node) => [logicalNodeKey(node), node]));
+  function renderNode(node: RenderedNode) {
+    const key = logicalNodeKey(node);
+    const placement = walkthrough?.resourceGrids.get(key);
+    return (
+      <LogicalNodeBoundary key={key} node={node} renderedOnly resourceColumns={placement?.columns}
+        cue={walkthrough?.nodeCues?.get(key)}
+        phase={isRenderDegraded(node) ? 'Degraded' : undefined} selected={focus.has(key)}
+        onSelect={() => onSelect(node, key)}>
+        {node.objects.map((item) => {
+          const id = planObjectKey(node, item);
+          const select = () => onSelect(node, id);
+          const issue = manifestStatus(item);
+          const parent = node.objects.find((candidate) => item.dependIds?.includes(candidate.id));
+          const cue = walkthrough?.resourceCues?.get(id);
+          return (
+            <button key={id} type="button" aria-pressed={focus.has(id)} data-topology-anchor={id} data-related={focus.has(id)}
+              data-scene-origin={walkthrough && (parent ? planObjectKey(node, parent) : key)}
+              data-scene-fade={!!walkthrough || undefined}
+              data-scene-revision={walkthrough && JSON.stringify(item.manifest)}
+              style={placement?.positions.get(item.id)}
+              title={`${item.kind}/${item.name || item.id}`} onClick={select} onFocus={(event) => activateOnKeyboard(event, select)}
+              data-render-status={ui(issue?.text ?? 'Rendered')}
+              className={`${tile} w-full ${issue?.tone ?? 'border-lynq-border bg-lynq-surface'} ${pinned(focus.has(id), !walkthrough && !!focus.size)}`}>
+              <span className="flex items-center gap-0.5 break-words text-[10px] font-semibold sm:text-[11px]">
+                <GitFork size={11} aria-hidden className="hidden shrink-0 text-kind-form sm:block" />{cue?.label ?? item.kind}
+              </span>
+              {walkthrough && <span className="max-w-full truncate font-mono text-[10px]" title={item.name}>{item.name}</span>}
+              {(!walkthrough || issue) && <span className={`text-[10px] leading-tight ${issue ? 'font-medium' : 'text-lynq-muted'}`}>{ui(issue?.text ?? 'Rendered')}</span>}
+              {cue?.content}
+            </button>
+          );
+        })}
+      </LogicalNodeBoundary>
+    );
+  }
+
   return (
     <div role="region" aria-label={ui('Rendered topology')}>
       <TopologyCanvas edges={edges} focus={focus} selectedAnchor={selectedAnchor}
-        summary={nodes.length ? ui('{count} LynqNodes', { count: nodes.length }) : undefined}>
+        viewportHeight={walkthrough && 'var(--example-viewport-height)'} compact={!!walkthrough}
+        scene={walkthrough && { id: walkthrough.id, anchor: walkthrough.focus, frameTogether: walkthrough.frameTogether, contextEdgeOpacity: .58 }}
+        summary={!walkthrough && nodes.length ? ui('{count} LynqNodes', { count: nodes.length }) : undefined}>
+        {walkthrough?.intro}
         {desired}
-        <div data-topology-boundary="" className={`${band} mt-3`}>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2">
-            <h3 className="text-xs font-semibold">{ui('Logical resources')}</h3>
-            <span className="rounded border border-lynq-border px-1.5 py-0.5 text-[10px] text-lynq-muted">{ui('Rendered only')}</span>
+        {(!walkthrough || walkthrough.started) && <div data-topology-boundary="" className={`${band} mt-3`}>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2"
+            data-scene-key={walkthrough && 'logical-heading'} data-scene-origin={walkthrough && 'render:lynq'}>
+            <h3 data-topology-obstacle={walkthrough && 'logical-heading'} className="text-xs font-semibold">{walkthrough ? 'Rendered Kubernetes plan' : ui('Logical resources')}</h3>
+            <span data-topology-obstacle={walkthrough && 'rendered-only'} className="rounded border border-lynq-border px-1.5 py-0.5 text-[10px] text-lynq-muted">{walkthrough ? 'Rendered by Lynq from this example' : ui('Rendered only')}</span>
           </div>
-          <p className="pb-2 text-[10px] text-lynq-muted">{[source, form && `LynqForm/${form}`].filter(Boolean).join(' · ')}</p>
-          {!error && (pending ? <p role="status" className="text-xs">{ui('Rendering preset…')}</p> :
+          {(source || form) && <p className="pb-2 text-[10px] text-lynq-muted">{[source, form && `LynqForm/${form}`].filter(Boolean).join(' · ')}</p>}
+          {!walkthrough && !error && (pending ? <p role="status" className="text-xs">{ui('Rendering preset…')}</p> :
             !nodes.length ? <p className="text-xs text-lynq-muted">{ui('No resources rendered from the active rows.')}</p> : null)}
-          <div className={`${grid} pt-5`}>
-            {nodes.map((node) => (
-              <LogicalNodeBoundary key={logicalNodeKey(node)} node={node} renderedOnly
-                phase={isRenderDegraded(node) ? 'Degraded' : undefined} selected={focus.has(logicalNodeKey(node))}
-                onSelect={() => onSelect(node, logicalNodeKey(node))}>
-                {node.objects.map((item) => {
-                  const id = planObjectKey(node, item);
-                  const select = () => onSelect(node, id);
-                  const issue = manifestStatus(item);
-                  return (
-                    <button key={id} type="button" aria-pressed={focus.has(id)} data-topology-anchor={id} data-related={focus.has(id)}
-                      title={`${item.kind}/${item.name || item.id}`} onClick={select} onFocus={(event) => activateOnKeyboard(event, select)}
-                      data-render-status={ui(issue?.text ?? 'Rendered')}
-                      className={`${tile} w-full ${issue?.tone ?? 'border-lynq-border bg-lynq-surface'} ${pinned(focus.has(id), !!focus.size)}`}>
-                      <span className="flex items-center gap-0.5 break-words text-[10px] font-semibold sm:text-[11px]">
-                        <GitFork size={11} aria-hidden className="hidden shrink-0 text-kind-form sm:block" />{item.kind}
-                      </span>
-                      <span className={`text-[10px] leading-tight ${issue ? 'font-medium' : 'text-lynq-muted'}`}>{ui(issue?.text ?? 'Rendered')}</span>
-                    </button>
-                  );
+          {walkthrough && !walkthrough.outcome && !nodes.length && <p className="text-xs text-lynq-muted">No resources rendered from the active rows.</p>}
+          <div className={`${walkthrough ? `grid items-start gap-4 ${walkthrough.nodeColumns.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}` : grid} ${!walkthrough || nodes.length ? 'pt-5' : ''}`}>
+            {walkthrough ? walkthrough.nodeColumns.map((keys) => (
+              <div key={keys[0]} className="min-w-0 space-y-4">
+                {keys.map((key) => {
+                  const node = nodesByKey.get(key);
+                  return node && renderNode(node);
                 })}
-              </LogicalNodeBoundary>
-            ))}
+              </div>
+            )) : nodes.map(renderNode)}
           </div>
-        </div>
+          {walkthrough?.outcome}
+        </div>}
         {storage}
       </TopologyCanvas>
     </div>

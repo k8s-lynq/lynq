@@ -14,7 +14,10 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import initSqlJs from 'sql.js';
+import { parse, stringify } from 'yaml';
+import { renderExampleWalkthroughs } from './lib/example-walkthroughs.mjs';
 import { loadEngine, repoRoot } from './lib/lynq-engine.mjs';
+import { readTableSchema } from './lib/table-schema.mjs';
 
 const read = (p) => readFileSync(join(repoRoot, p), 'utf8');
 const hub = read('examples/customer-web/lynqhub.yaml');
@@ -25,21 +28,7 @@ const namespace = 'customers';
 const { records } = JSON.parse(read('internal/render/testdata/customer-web.input.json'));
 
 // --- schema: columns, types and defaults from CREATE TABLE --------------------------------
-const body = /CREATE TABLE (\w+) \(([\s\S]*?)\n\);/.exec(sql);
-if (!body) throw new Error('rows.sql: no CREATE TABLE');
-const table = body[1];
-const columns = body[2]
-  .split('\n')
-  .map((l) => l.trim().replace(/,$/, ''))
-  .filter(Boolean)
-  .map((l) => {
-    const [name, type] = l.split(/\s+/);
-    const def = /DEFAULT\s+('([^']*)'|TRUE|FALSE|\S+)/.exec(l);
-    const boolean = /^BOOLEAN$/i.test(type);
-    let dflt = def ? (def[2] ?? def[1]) : null;
-    if (boolean && dflt) dflt = dflt === 'TRUE' ? '1' : '0';
-    return { name, type, boolean, primary: /PRIMARY KEY/.test(l), default: dflt };
-  });
+const { table, columns } = readTableSchema(sql, 'examples/customer-web/rows.sql');
 
 const render = await loadEngine();
 const request = (recs) => ({ hub, forms: [form], records: recs, namespace });
@@ -136,4 +125,10 @@ const out = join(repoRoot, 'website/generated/render');
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'site.json'), JSON.stringify({ playground, hero, cli: cliOut }, null, 2));
 console.log(`render-examples: ${playground.result.nodes.length} playground nodes, ${playground.presets.length} presets, ${datasets.length} datasets, ${Object.keys(nodes).length} hero row states, CLI ${cliOut.output.split('\n').length} lines`);
+const walkthroughSlugs = readdirSync(join(repoRoot, 'website/content/examples'))
+  .filter((file) => file.endsWith('.mdx') && file !== 'index.mdx')
+  .map((file) => file.slice(0, -4));
+const walkthroughs = renderExampleWalkthroughs(read, render, parse, stringify, walkthroughSlugs);
+writeFileSync(join(out, 'example-walkthroughs.json'), JSON.stringify(walkthroughs));
+console.log(`render-examples: ${walkthroughSlugs.length} example walkthroughs`);
 process.exit(0);

@@ -18,8 +18,8 @@ export function Layer({ title, detail, children }: { title: string; detail?: str
   );
 }
 
-export function DesiredLayer({ hub, form, table, syncing, reconciled, error, degraded, selected, onSelect }: {
-  hub?: string; form?: string; table?: string; syncing?: string; reconciled?: boolean; error?: string; degraded?: number; selected?: boolean; onSelect: () => void;
+export function DesiredLayer({ hub, form, table, dataSource = 'SQLite', syncing, reconciled, error, degraded, selected, onSelect }: {
+  hub?: string; form?: string; table?: string; dataSource?: string; syncing?: string; reconciled?: boolean; error?: string; degraded?: number; selected?: boolean; onSelect: () => void;
 }) {
   const ui = useWorkbenchText();
   const state = error ? 'Sync failed' : syncing === 'engine' ? 'Loading engine…' : syncing === 'sync' || !reconciled ? 'Syncing…' : degraded ? 'Rendered with issues' : 'Rendered';
@@ -29,7 +29,7 @@ export function DesiredLayer({ hub, form, table, syncing, reconciled, error, deg
         <div className="space-y-0.5 rounded border border-kind-form/35 bg-kind-form/5 px-2 py-1.5">
           <p className="break-all font-mono text-[11px] font-semibold">{hub ? `LynqHub/${hub}` : 'LynqHub'}</p>
           <p className="break-all font-mono text-[11px] font-semibold">{form ? `LynqForm/${form}` : 'LynqForm'}</p>
-          {table && <p className="truncate text-[10px] text-lynq-muted" title={table}>SQLite · {table}</p>}
+          {table && <p className="truncate text-[10px] text-lynq-muted" title={table}>{dataSource} · {table}</p>}
         </div>
         <ArrowRight size={13} aria-label={ui('Inputs to the browser renderer')} className="text-kind-form" />
         <button type="button" data-topology-anchor="render:lynq" aria-pressed={!!selected} onClick={onSelect}
@@ -48,7 +48,7 @@ function object(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
-export function StorageLayer({ nodes, highlighted, onSelect }: { nodes: RenderedNode[]; highlighted?: string; onSelect: (name: string) => void }) {
+export function StorageLayer({ nodes, highlighted, onSelect, scene }: { nodes: RenderedNode[]; highlighted?: string; onSelect: (name: string) => void; scene?: boolean }) {
   const ui = useWorkbenchText();
   const entries = nodes.flatMap((node) => node.objects.flatMap(({ kind, name, namespace, manifest, error, skippedFor }) => {
     if (error || skippedFor || !manifest) return [];
@@ -74,7 +74,7 @@ export function StorageLayer({ nodes, highlighted, onSelect }: { nodes: Rendered
   }));
   if (!entries.length) return null;
   return (
-    <div className="mt-3">
+    <div className="mt-3" data-topology-obstacle={scene ? 'storage' : undefined} data-scene-key={scene ? 'storage' : undefined} data-scene-reflow={scene ? 'fade' : undefined}>
     <Layer title={ui('Storage')} detail={ui('Rendered only')}>
       <ul className="grid max-h-44 grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-1.5 overflow-y-auto px-2.5 pb-2.5">
         {entries.map((entry) => (

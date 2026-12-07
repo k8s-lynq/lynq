@@ -1,7 +1,8 @@
 export type TopologyEdge = {
   from: string;
   to: string;
-  kind: 'render' | 'owner' | 'route';
+  kind: 'render' | 'input' | 'owner' | 'route';
+  direction?: 'horizontal';
   revision?: string;
   blocked?: boolean;
   request?: number;

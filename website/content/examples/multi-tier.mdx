@@ -2,6 +2,8 @@
 title: "Multi-Tier Application Stack"
 description: "Full-stack application stacks (web, API, worker, database) provisioned per node from a single database row, with dependency-ordered startup."
 ---
+<ExampleStage id="start" />
+
 Provisioning an isolated full-stack environment per customer — web frontend, API backend, background worker, and database — used to mean writing orchestration scripts or Helm umbrella charts that someone has to maintain. With Lynq, each tier is a separate LynqForm. One database row activates all of them.
 
 Add a row to your `nodes` table and four LynqNodes come to life: data tier first (PostgreSQL + Redis), then API and worker (both depend on data), then web frontend (depends on API). Remove the row and all four are cleaned up.
@@ -17,6 +19,8 @@ Add a row to your `nodes` table and four LynqNodes come to life: data tier first
 - One LynqHub, four LynqForms. Each form manages one tier independently — different resource configs, policies, and scaling rules.
 - `dependIds` within each LynqForm enforce resource ordering inside a tier. Cross-tier ordering is handled by Kubernetes-native service discovery (the API tier connects to PostgreSQL via DNS once it's running).
 - The data tier uses `creationPolicy: Once` and `deletionPolicy: Retain` on the PostgreSQL StatefulSet — the database survives node deletion.
+
+<ExampleStage id="schema" />
 
 ## Database Schema
 
@@ -40,6 +44,8 @@ CREATE TABLE nodes (
   enable_notifications  BOOLEAN DEFAULT TRUE
 );
 ```
+
+<ExampleStage id="tiers-setup" />
 
 ## LynqHub
 
@@ -176,7 +182,7 @@ spec:
         apiVersion: apps/v1
         kind: Deployment
         spec:
-          replicas: {{ .apiReplicas | int }}
+          replicas: '{{ .apiReplicas | int }}'
           selector:
             matchLabels:
               app: "{{ .uid }}-api"
@@ -202,6 +208,8 @@ spec:
 ## Full Example
 
 All four tiers with complete resource configurations.
+
+<ExampleStage id="tiers-data" />
 
 ### Data Tier
 
@@ -370,6 +378,8 @@ spec:
 
 </Callout>
 
+<ExampleStage id="tiers-api" />
+
 ### API Tier
 
 ```yaml
@@ -394,7 +404,7 @@ spec:
           labels:
             app: "{{ .uid }}-api"
         spec:
-          replicas: {{ .apiReplicas | int }}
+          replicas: '{{ .apiReplicas | int }}'
           selector:
             matchLabels:
               app: "{{ .uid }}-api"
@@ -451,6 +461,8 @@ spec:
               targetPort: http
 ```
 
+<ExampleStage id="tiers-web" />
+
 ### Web Tier
 
 ```yaml
@@ -474,7 +486,7 @@ spec:
           labels:
             app: "{{ .uid }}-web"
         spec:
-          replicas: {{ .webReplicas | int }}
+          replicas: '{{ .webReplicas | int }}'
           selector:
             matchLabels:
               app: "{{ .uid }}-web"
@@ -537,6 +549,8 @@ spec:
                           number: 80
 ```
 
+<ExampleStage id="tiers-worker" />
+
 ### Worker Tier
 
 ```yaml
@@ -560,7 +574,7 @@ spec:
           labels:
             app: "{{ .uid }}-worker"
         spec:
-          replicas: {{ .workerReplicas | int }}
+          replicas: '{{ .workerReplicas | int }}'
           selector:
             matchLabels:
               app: "{{ .uid }}-worker"
