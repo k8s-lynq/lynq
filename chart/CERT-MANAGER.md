@@ -47,7 +47,7 @@ kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
 kubectl get pods -n cert-manager
 
 # Step 4: Install lynq
-helm install lynq k8s-lynq/lynq \
+helm install lynq lynq/lynq \
   --namespace lynq-system \
   --create-namespace \
   --set namespace.create=false
@@ -65,7 +65,7 @@ kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/
 kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment/cert-manager-webhook
 
 # Install with local development values
-helm install lynq k8s-lynq/lynq \
+helm install lynq lynq/lynq \
   -f https://raw.githubusercontent.com/k8s-lynq/lynq/main/chart/values-local.yaml \
   --namespace lynq-system \
   --create-namespace
@@ -85,7 +85,7 @@ helm install lynq k8s-lynq/lynq \
 
 ```bash
 # This configuration will FAIL
-helm install lynq k8s-lynq/lynq \
+helm install lynq lynq/lynq \
   --set webhook.enabled=true \
   --set certManager.enabled=true
 # (but cert-manager is not actually installed in the cluster)
@@ -174,7 +174,7 @@ kubectl create secret tls lynq-serving-cert \
   -n lynq-system
 
 # Install without cert-manager resources
-helm install lynq k8s-lynq/lynq \
+helm install lynq lynq/lynq \
   --set webhook.enabled=true \
   --set certManager.enabled=false
 ```
@@ -212,7 +212,7 @@ kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/
 kubectl get pods -n cert-manager
 
 # Install lynq (will use existing cert-manager)
-helm install lynq k8s-lynq/lynq
+helm install lynq lynq/lynq
 ```
 
 The chart **does not install cert-manager** as a dependency (by design). It assumes cert-manager is pre-installed.
@@ -243,7 +243,7 @@ helm install cert-manager jetstack/cert-manager \
   --set webhook.image.repository=my-registry.com/cert-manager-webhook \
   --set cainjector.image.repository=my-registry.com/cert-manager-cainjector
 
-helm install lynq k8s-lynq/lynq \
+helm install lynq lynq/lynq \
   --set image.registry=my-registry.com
 ```
 

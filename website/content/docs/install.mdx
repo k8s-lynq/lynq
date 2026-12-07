@@ -44,7 +44,7 @@ helm install lynq lynq/lynq \
 
 `--create-namespace` creates `lynq-system`, so the chart must not create it too: `namespace.create=false`. That is the chart's default from the next release; charts up to 1.1.23 default to `true`, and without the flag a fresh install fails with `namespaces "lynq-system" already exists`. Keep the flag and the command works with every version.
 
-The chart installs into `namespace.name` (`lynq-system`), not the namespace given with `--namespace`, so keep the two the same.
+The chart installs into `namespace.name` (`lynq-system`), not the namespace given with `--namespace`, so keep the two the same. Installed into another release namespace, the chart creates `lynq-system` itself.
 
 See the [Helm Chart README](https://github.com/k8s-lynq/lynq/blob/main/chart/README.md) for all values.
 
@@ -118,6 +118,8 @@ Pre-built images support `linux/amd64` and `linux/arm64`. Docker automatically s
 <Callout type="warn" title="Installed into another namespace with a chart up to 1.1.23?">
 
 If the release lives in a namespace other than `lynq-system` (for example `helm install lynq lynq/lynq` with no `--namespace`), the chart created `lynq-system` itself. Upgrading such a release with a chart up to 1.1.23 **deletes `lynq-system`**, the operator with it. Upgrade it straight to a later chart: from the next release the chart keeps a namespace it created (`helm.sh/resource-policy: keep`) on every upgrade and on uninstall. Check with `kubectl get ns lynq-system -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-name}'`: a release name there means the chart manages the namespace.
+
+With Argo CD, which renders the chart with `helm template` and cannot look the namespace up: if the chart created `lynq-system` for an application installed into it, set `namespace.create=true` for the upgrade, or turn auto-prune off for it. Otherwise the namespace leaves the manifest and a prune deletes it.
 
 </Callout>
 
