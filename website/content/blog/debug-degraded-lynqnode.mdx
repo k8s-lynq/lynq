@@ -16,7 +16,7 @@ with the output Lynq printed on a real cluster.
 
 <Cards>
   <Card title="A template typo" href="#what-does-a-template-typo-look-like" description="ResourceFailures · TemplateRenderError — the template names a column the hub does not map." />
-  <Card title="A conflict" href="#what-does-a-conflict-look-like" description="ResourceFailuresAndConflicts · ResourceConflict — the object already exists and someone else owns its fields." />
+  <Card title="A conflict" href="#what-does-a-conflict-look-like" description="ResourceConflicts (ResourceFailuresAndConflicts in 1.1.23) · ResourceConflict — the object already exists and someone else owns its fields." />
   <Card title="Never becomes Ready" href="#what-does-a-resource-that-never-becomes-ready-look-like" description="ResourceFailures · ReadinessTimeout — applied, but not Ready within timeoutSeconds." />
 </Cards>
 
@@ -193,7 +193,7 @@ The short version below; every reason the controller reports, generated from its
 | Reason | Look at | Usual fix |
 |---|---|---|
 | `ResourceFailures` | `TemplateRenderError`, `ApplyFailed`, `ReadinessTimeout` events | Fix the template, the row, or the workload |
-| `ResourceFailuresAndConflicts` | `ResourceConflict` event | Delete, rename, or `conflictPolicy: Force` |
+| `ResourceConflicts` (`ResourceFailuresAndConflicts` in 1.1.23) | `ResourceConflict` event | Delete, rename, or `conflictPolicy: Force` |
 | `DependencyCycle` | The condition message | Fix `dependIds` |
 | `VariablesBuildError` | The condition message | Stop editing LynqNodes by hand; the hub rewrites them |
 

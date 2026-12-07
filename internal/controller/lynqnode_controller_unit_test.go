@@ -959,7 +959,7 @@ func TestEmitTemplateAppliedCompleteEvent(t *testing.T) {
 			ctx := context.Background()
 			// Test verifies function executes without panic
 			// Full event verification (Normal vs Warning) requires integration test
-			r.emitTemplateAppliedCompleteEvent(ctx, tt.node, tt.totalResources, tt.readyCount, tt.failedCount, tt.changedCount)
+			r.emitTemplateAppliedCompleteEvent(ctx, tt.node, tt.totalResources, tt.readyCount, tt.failedCount, 0, tt.changedCount)
 
 			// Basic sanity checks based on test case
 			if tt.expectSuccess {

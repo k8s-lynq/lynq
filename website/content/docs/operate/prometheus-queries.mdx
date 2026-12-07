@@ -145,6 +145,11 @@ rate(lynqnode_conflicts_total{conflict_policy="Stuck"}[5m])
 
 ### Failed Resources
 
+`lynqnode_resources_failed` counts resources that failed: a template that did not render, an apply
+the API server rejected, a readiness timeout. A conflict is counted apart, in
+`lynqnode_resources_conflicted`. For every resource not in its desired state, add the two:
+`lynqnode_resources_failed + lynqnode_resources_conflicted`.
+
 ```promql
 # Total failed resources
 sum(lynqnode_resources_failed)

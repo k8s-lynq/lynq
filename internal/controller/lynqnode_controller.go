@@ -366,7 +366,7 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 		// reconcile for a single timestamp check. The loop body is non-blocking (readiness is
 		// sampled, never waited on), so re-checking on a time interval rather than on every
 		// iteration detects deletion just as promptly in wall-clock terms.
-		if deletionGate.isDeleting(ctx, r.Client, node, logger, readyCount+failedCount) {
+		if deletionGate.isDeleting(ctx, r.Client, node, logger, readyCount+failedCount+conflictedCount) {
 			return readyCount, failedCount, changedCount, conflictedCount, skippedCount, skippedIds
 		}
 
@@ -745,7 +745,7 @@ func (r *LynqNodeReconciler) emitTemplateAppliedEvent(ctx context.Context, node 
 }
 
 // emitTemplateAppliedCompleteEvent emits a detailed completion event after template resources are applied
-func (r *LynqNodeReconciler) emitTemplateAppliedCompleteEvent(ctx context.Context, node *lynqv1.LynqNode, totalResources, readyCount, failedCount, changedCount int32) {
+func (r *LynqNodeReconciler) emitTemplateAppliedCompleteEvent(ctx context.Context, node *lynqv1.LynqNode, totalResources, readyCount, failedCount, conflictedCount, changedCount int32) {
 	logger := log.FromContext(ctx)
 
 	// Get template information
@@ -758,25 +758,27 @@ func (r *LynqNodeReconciler) emitTemplateAppliedCompleteEvent(ctx context.Contex
 		registryName = "unknown"
 	}
 
-	// Determine event type and message based on results
-	if failedCount > 0 {
+	// Determine event type and message based on results. A conflict is not a failed resource
+	// (it is counted apart), but the node is not in the desired state either.
+	if failedCount > 0 || conflictedCount > 0 {
 		// Partial failure
 		r.Recorder.Eventf(node, corev1.EventTypeWarning, "TemplateAppliedPartial",
 			"Applied LynqForm '%s' (generation: %s) with partial success. "+
-				"Changed: %d, Ready: %d, Failed: %d out of %d total resources. "+
+				"Changed: %d, Ready: %d, Failed: %d, Conflicted: %d out of %d total resources. "+
 				"Hub: %s, LynqNode UID: %s. "+
-				"Failed resources require attention.",
+				"Failed or conflicted resources require attention.",
 			templateName, templateGeneration,
-			changedCount, readyCount, failedCount, totalResources,
+			changedCount, readyCount, failedCount, conflictedCount, totalResources,
 			registryName, node.Spec.UID)
 
-		logger.Error(nil, "Template application completed with failures",
+		logger.Error(nil, "Template application completed with failures or conflicts",
 			"node", node.Name,
 			"template", templateName,
 			"generation", templateGeneration,
 			"changed", changedCount,
 			"ready", readyCount,
 			"failed", failedCount,
+			"conflicted", conflictedCount,
 			"total", totalResources)
 	} else {
 		// Success
@@ -1996,15 +1998,15 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 
 	// Emit completion event if resources were changed
 	if changedCount > 0 {
-		r.emitTemplateAppliedCompleteEvent(ctx, node, totalResources, readyCount, failedCount, changedCount)
+		r.emitTemplateAppliedCompleteEvent(ctx, node, totalResources, readyCount, failedCount, conflictedCount, changedCount)
 		logger.Info("Reconciliation completed with changes", "changed", changedCount, "ready", readyCount, "failed", failedCount, "conflicted", conflictedCount)
 	} else {
 		logger.V(1).Info("Reconciliation completed without changes", "ready", readyCount, "failed", failedCount, "conflicted", conflictedCount)
 	}
 
-	// Record metrics
+	// Record metrics. A conflict leaves the node out of its desired state, as a failure does.
 	result := ResultSuccess
-	if failedCount > 0 {
+	if failedCount > 0 || conflictedCount > 0 {
 		result = ResultPartialFailure
 	}
 	metrics.LynqNodeReconcileDuration.WithLabelValues(result).Observe(time.Since(startTime).Seconds())

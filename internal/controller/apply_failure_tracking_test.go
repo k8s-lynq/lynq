@@ -26,6 +26,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -223,4 +224,18 @@ func TestConflictAloneIsReportedAsAConflict(t *testing.T) {
 	both := r.calculateLynqNodeStatus(0, 1, 1, 2, nil, false)
 	assert.Equal(t, ReasonResourcesFailedAndConflicted, reason(both, "Ready"))
 	assert.Equal(t, ReasonResourceFailuresAndConflicts, reason(both, "Degraded"))
+}
+
+// A reconcile that applied changes but left a resource in conflict is not a success: conflicts are
+// counted apart from failures, and the completion event must still say the node needs attention.
+func TestTemplateAppliedEventReportsConflicts(t *testing.T) {
+	node := makeTestNode("test-node", "default")
+	recorder := record.NewFakeRecorder(4)
+	r := &LynqNodeReconciler{Recorder: recorder}
+
+	r.emitTemplateAppliedCompleteEvent(context.Background(), node, 2, 1, 0, 1, 1)
+
+	event := <-recorder.Events
+	assert.Contains(t, event, "Warning TemplateAppliedPartial")
+	assert.Contains(t, event, "Conflicted: 1")
 }

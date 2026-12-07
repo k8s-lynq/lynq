@@ -34,7 +34,7 @@ export const CONDITION_ACTIONS: Record<string, ConditionAction> = {
     meaning:
       'A resource conflicts, and nothing failed: it already exists and another field manager owns fields Lynq sets, for example after a `kubectl patch`. With `conflictPolicy: Stuck` (the default) Lynq leaves it alone, records `ResourceConflict`, and skips the resources that depend on it. A conflict is not counted in `failedResources`.',
     action:
-      'Decide who owns the object. Delete or rename the existing one, change the `nameTemplate`, give the field back, or set `conflictPolicy: Force` to take its fields over ([conflict policy](/docs/concepts/policies)). Lynq retries the apply on every reconcile, so the condition clears within one reconcile of the fix.',
+      'Decide who owns the object. Delete or rename the existing one, change the `nameTemplate`, give the field back, or set `conflictPolicy: Force` to take its fields over ([conflict policy](/docs/concepts/policies)). Lynq retries the apply on every reconcile, so the condition usually clears within one reconcile of the fix; a resource held back behind a dependency that is not Ready yet is retried once the dependency is, and after a controller restart at the next periodic re-apply.',
   },
   VariablesBuildError: {
     condition: 'Degraded=True',
