@@ -122,7 +122,7 @@ extraValueMappings:
 
 ### TINYINT activate column
 
-MySQL `TINYINT(1)` returns the string `"1"` or `"0"` when queried — both are valid activate values.
+Filtering accepts each datasource's truthy values. Templates receive the string representation of the column. For example, an active PostgreSQL `boolean` renders as `"true"`, while a MySQL `TINYINT(1)` or a SQLite integer flag renders as `"1"`. If another application needs a particular spelling, normalize the column in a view.
 
 ```sql
 CREATE TABLE nodes (
