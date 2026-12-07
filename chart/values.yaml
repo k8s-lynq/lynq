@@ -27,12 +27,15 @@ fullnameOverride: ""
 # -- Namespace where the operator will be installed
 # If not set, uses the Release.Namespace
 namespace:
-  # -- Whether the chart creates namespace.name when it is the release namespace and does not
-  # exist. Leave it false with `helm install --create-namespace`, which creates the release
-  # namespace itself; true there fails with "namespaces ... already exists". A namespace.name other
-  # than the release namespace is created by the chart when missing, whatever this says. A
-  # namespace the chart created is kept on every upgrade and on uninstall.
-  create: false
+  # -- Whether the chart creates namespace.name. For the release namespace (the namespace given
+  # to `helm install --namespace`), which `--create-namespace` creates:
+  #   false: never rendered, and no namespace is looked up (pass it with --create-namespace);
+  #   unset (default): not rendered in a cluster; rendered by a cluster-less render (helm template,
+  #     Argo CD), as charts up to 1.1.23 did, so GitOps applications keep the namespace;
+  #   true: created when missing (fails next to --create-namespace).
+  # Another namespace is created by the chart when missing unless this is false. A namespace the
+  # chart created is kept on every upgrade and on uninstall.
+  create: null
   # -- Namespace name
   name: "lynq-system"
 

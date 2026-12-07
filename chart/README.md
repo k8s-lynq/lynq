@@ -152,7 +152,7 @@ helm upgrade lynq lynq/lynq \
 | `rbac.create` | Create RBAC resources | `true` |
 | `serviceAccount.create` | Create ServiceAccount | `true` |
 | `namespace.name` | Namespace the operator is installed into (empty: the release namespace) | `lynq-system` |
-| `namespace.create` | Create `namespace.name` when it is the release namespace and does not exist. Leave `false` with `--create-namespace`. Another namespace is created by the chart when missing either way. Charts up to 1.1.23 default to `true`; the install commands here pass `--set namespace.create=false` so they work with both | `false` |
+| `namespace.create` | Whether the chart creates `namespace.name`; see [Namespace](#namespace). Pass `false` with `--create-namespace`, as the install commands here do (it also works with charts up to 1.1.23, which default to `true`) | unset |
 
 ### Manager Configuration
 
@@ -200,9 +200,19 @@ helm upgrade lynq lynq/lynq \
 ### Namespace
 
 The chart installs into `namespace.name` (`lynq-system`), whatever `--namespace` says. Install
-with `--namespace lynq-system --create-namespace`: Helm creates the namespace, and
-`namespace.create` stays `false`. Installed into another release namespace, the chart creates
-`lynq-system` itself when it is missing.
+with `--namespace lynq-system --create-namespace --set namespace.create=false`: Helm creates the
+namespace and the chart neither renders nor looks it up.
+
+`namespace.create` for the release namespace (the one given to `--namespace`):
+
+| Value | In a cluster | Rendered without a cluster (`helm template`, Argo CD) |
+|---|---|---|
+| `false` | not rendered, nothing looked up | not rendered |
+| unset (default) | not rendered (Helm creates it) | rendered, as charts up to 1.1.23 did |
+| `true` | created when missing; fails next to `--create-namespace` | rendered |
+
+Installed into another release namespace, the chart creates `namespace.name` itself when it is
+missing, unless `namespace.create` is `false`.
 
 A namespace the chart created is kept on every upgrade and on uninstall
 (`helm.sh/resource-policy: keep`, and `argocd.argoproj.io/sync-options: Prune=false` for Argo CD);
@@ -210,12 +220,15 @@ delete it yourself when nothing else lives there. Charts up to 1.1.23 did not ke
 such a release with one of them deletes the namespace and the operator in it, so upgrade it
 straight to a later chart.
 
-Rendered without a cluster (`helm template`, Argo CD, a client-side dry run), the chart cannot look
-the namespace up and always renders it, as charts up to 1.1.23 did by default. An Argo CD
-application keeps the Namespace in its manifest across the upgrade, so a prune cannot remove it.
+With the default, an Argo CD application installed into `lynq-system` keeps the Namespace in its
+manifest across the upgrade (charts up to 1.1.23 rendered it), so a prune cannot remove it. If
+another application or `CreateNamespace=true` owns the namespace, set `namespace.create=false`.
+A client-side preview (`helm template`, `helm diff`) shows the Namespace where the real install
+leaves it to Helm, unless `namespace.create` is `false`.
 
-Looking the namespace up needs `get` on namespaces for the identity that runs Helm (installing the
-chart already needs cluster-wide rights for its CRDs and ClusterRoles).
+Unless `namespace.create` is `false` for the release namespace, the chart looks namespaces up
+(`kube-system`, to tell a cluster from a cluster-less render, and `namespace.name`), which needs
+`get` on namespaces for the identity running Helm.
 
 ### Full Configuration
 

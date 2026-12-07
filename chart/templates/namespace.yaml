@@ -2,41 +2,57 @@
 The operator's namespace (namespace.name), when the chart manages it.
 
 Helm deletes on upgrade any object a release managed that the new manifest leaves out, and the
-operator and every LynqNode resource in it would go with a deleted namespace. So:
+operator and every LynqNode resource in it would go with a deleted namespace. A rendered namespace
+therefore carries helm.sh/resource-policy: keep (Helm never deletes it, on upgrade or uninstall)
+and argocd.argoproj.io/sync-options: Prune=false (Argo CD never prunes it).
 
-- A namespace this release already owns (its meta.helm.sh/release-* annotations name this release)
-  is always rendered.
-- Otherwise it is rendered only when it does not exist yet, and either namespace.create is true or
-  it is not the release namespace. The release namespace is Helm's to create
-  (`helm install --create-namespace`); any other namespace only the chart can create.
-- Rendered without a cluster (`helm template`, Argo CD, a client-side dry run), nothing can be
-  looked up, so the namespace is always rendered, as the chart did by default up to 1.1.23. An
-  Argo CD application therefore keeps the Namespace in its manifest across the upgrade, and a
-  prune cannot remove it.
-- A rendered namespace carries helm.sh/resource-policy: keep (Helm never deletes it, on upgrade or
-  uninstall) and argocd.argoproj.io/sync-options: Prune=false (Argo CD never prunes it).
+The release namespace (namespace.name == the namespace Helm installs into) is Helm's to create
+(`helm install --create-namespace`); the chart can never have owned it. namespace.create decides:
+- false: never rendered, and nothing is looked up.
+- unset (the default): never rendered in a cluster. Rendered without a cluster (`helm template`,
+  Argo CD, a client-side dry run), as the chart did by default up to 1.1.23, so an Argo CD
+  application keeps it in its manifest across the upgrade and a prune cannot delete it.
+- true: rendered when it does not exist (fails next to --create-namespace) and without a cluster.
 
-Looking the namespace up needs `get` on namespaces for the identity running Helm.
+Any other namespace only the chart can create. It is rendered when this release already owns it
+(its meta.helm.sh/release-* annotations name this release), and, unless namespace.create is false,
+when it does not exist yet or there is no cluster to look in.
+
+Looking a namespace up needs `get` on namespaces for the identity running Helm; kube-system is
+looked up to tell a cluster from a cluster-less render.
 */}}
 {{- $namespaceName := include "lynq-operator.namespace" . }}
+{{- $create := .Values.namespace.create }}
+{{- $unset := kindIs "invalid" $create }}
+{{- $explicitFalse := and (not $unset) (not $create) }}
+{{- $explicitTrue := and (not $unset) $create }}
+{{- $isReleaseNamespace := eq $namespaceName .Release.Namespace }}
+{{- $render := false }}
+{{- if not (and $isReleaseNamespace $explicitFalse) }}
 {{- $canLookup := not (empty (lookup "v1" "Namespace" "" "kube-system")) }}
+{{- if $isReleaseNamespace }}
+{{- $render = or (not $canLookup) (and $explicitTrue (empty (lookup "v1" "Namespace" "" $namespaceName))) }}
+{{- else }}
 {{- $existing := lookup "v1" "Namespace" "" $namespaceName }}
 {{- $annotations := dict }}
 {{- if $existing }}
 {{- $annotations = $existing.metadata.annotations | default dict }}
 {{- end }}
-{{- $ownedByRelease := and $existing (eq (get $annotations "meta.helm.sh/release-name") .Release.Name) (eq (get $annotations "meta.helm.sh/release-namespace") .Release.Namespace) }}
-{{- $wanted := or .Values.namespace.create (ne $namespaceName .Release.Namespace) }}
-{{- if or (not $canLookup) $ownedByRelease (and $wanted (not $existing)) }}
+{{- $owned := and $existing (eq (get $annotations "meta.helm.sh/release-name") .Release.Name) (eq (get $annotations "meta.helm.sh/release-namespace") .Release.Namespace) }}
+{{- $render = or $owned (and (not $explicitFalse) (or (not $canLookup) (not $existing))) }}
+{{- end }}
+{{- end }}
+{{- if $render }}
 {{- $common := .Values.commonAnnotations | default dict }}
-{{- $syncOptions := "Prune=false" }}
+{{- $syncOptions := list }}
 {{- with get $common "argocd.argoproj.io/sync-options" }}
-{{- if not (contains "Prune=false" .) }}
-{{- $syncOptions = printf "%s,Prune=false" . }}
-{{- else }}
-{{- $syncOptions = . }}
+{{- range splitList "," . }}
+{{- if and (ne (trim .) "") (not (hasPrefix "Prune=" (trim .))) }}
+{{- $syncOptions = append $syncOptions (trim .) }}
 {{- end }}
 {{- end }}
+{{- end }}
+{{- $syncOptions = append $syncOptions "Prune=false" }}
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -44,6 +60,6 @@ metadata:
   labels:
     {{- include "lynq-operator.labels" . | nindent 4 }}
   annotations:
-    {{- $keep := dict "helm.sh/resource-policy" "keep" "argocd.argoproj.io/sync-options" $syncOptions }}
+    {{- $keep := dict "helm.sh/resource-policy" "keep" "argocd.argoproj.io/sync-options" (join "," $syncOptions) }}
     {{- merge $keep $common | toYaml | nindent 4 }}
 {{- end }}
