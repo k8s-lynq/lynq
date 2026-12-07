@@ -20,12 +20,18 @@ unless namespace.create is false, when it does not exist yet or there is no clus
 With false the chart still looks it up, to keep a namespace an earlier release of it created.
 
 Looking a namespace up needs `get` on namespaces for the identity running Helm; kube-system is
-looked up (unless namespace.create is false) to tell a cluster from a cluster-less render.
+looked up (unless namespace.create is false) to tell a cluster from a cluster-less render. A
+namespace the release owns is re-applied on every upgrade (its chart labels change), which needs
+`patch` too.
 */}}
 {{- $namespaceName := include "lynq-operator.namespace" . }}
 {{- $create := .Values.namespace.create }}
 {{- if kindIs "string" $create }}
-{{- $create = eq (lower (trim $create)) "true" | ternary true (eq (lower (trim $create)) "false" | ternary false nil) }}
+{{- $word := lower (trim $create) }}
+{{- if not (has $word (list "true" "false")) }}
+{{- fail (printf "namespace.create must be true, false or unset, not %q" $create) }}
+{{- end }}
+{{- $create = eq $word "true" }}
 {{- end }}
 {{- $explicitFalse := and (not (kindIs "invalid" $create)) (not $create) }}
 {{- $isReleaseNamespace := eq $namespaceName .Release.Namespace }}

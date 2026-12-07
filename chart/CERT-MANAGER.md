@@ -47,6 +47,8 @@ kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
 kubectl get pods -n cert-manager
 
 # Step 4: Install lynq
+helm repo add lynq https://k8s-lynq.github.io/lynq
+helm repo update
 helm install lynq lynq/lynq \
   --namespace lynq-system \
   --create-namespace \

@@ -229,7 +229,9 @@ leaves it to Helm, unless `namespace.create` is `false`.
 
 Unless `namespace.create` is `false` for the release namespace, the chart looks namespaces up
 (`namespace.name`, and `kube-system` to tell a cluster from a cluster-less render), which needs
-`get` on namespaces for the identity running Helm.
+`get` on namespaces for the identity running Helm. A namespace the release created is re-applied on
+every upgrade (its chart labels change), which needs `patch` too. A namespace created by a Helm
+older than 3.2, which set no release annotations, is not recognised as the release's.
 
 ### Full Configuration
 
