@@ -300,6 +300,13 @@ html > body[data-scroll-locked] {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+
+  /* A nonzero duration can interpolate canvas geometry via the default transition-property: all. */
+  [role="region"]:has(> [data-topology-world]) {
+    &, & *, &::before, &::after, & *::before, & *::after {
+      transition: none !important;
+    }
+  }
 }
 
 /* Korean breaks between words, not inside them (the Playground is translated; lib/i18n). */
