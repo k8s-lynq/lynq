@@ -292,7 +292,6 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 	countHeldBackConflict := func(resourceID string) {
 		if failure, gen := r.readyTracker.lastApplyFailure(node.UID, resourceID); failure == applyConflicted && gen == node.Generation {
 			conflictedCount++
-			failedCount++
 		}
 	}
 
@@ -486,10 +485,13 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 				// Other apply error
 				r.Recorder.Eventf(node, corev1.EventTypeWarning, "ApplyFailed",
 					"Failed to apply resource %s: %v", resource.ID, applyErr)
+				failedCount++
 			}
 
+			// A conflict is counted as conflicted, not failed, so the conditions can tell the two
+			// apart (ResourceConflicts vs ResourceFailures). Either way the object is not what the
+			// LynqForm says, so its dependents are skipped.
 			failedResourceIds[resource.ID] = true
-			failedCount++
 			continue
 		}
 
@@ -2141,7 +2143,6 @@ func (r *LynqNodeReconciler) checkResourcesReadiness(
 		if r.hasOwnershipConflict(current, node) {
 			logger.V(1).Info("Resource has ownership conflict", "id", resource.ID, "name", name)
 			conflictedCount++
-			failedCount++
 			continue
 		}
 
@@ -2152,8 +2153,9 @@ func (r *LynqNodeReconciler) checkResourcesReadiness(
 		if failure, gen := r.readyTracker.lastApplyFailure(node.UID, resource.ID); failure != applyOK && gen == node.Generation {
 			if failure == applyConflicted {
 				conflictedCount++
+			} else {
+				failedCount++
 			}
-			failedCount++
 			continue
 		}
 

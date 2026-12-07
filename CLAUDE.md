@@ -668,6 +668,11 @@ All CRDs have comprehensive OpenAPI v3 schemas with:
 - Emit event: "Resource {name} exists with different owner"
 - Mark LynqNode as Degraded
 - Provide hints: Check namespace uniqueness, review naming templates
+- Count it in `conflictedResources`, NOT `failedResources`: a conflict alone reports
+  `ResourceConflicts` / `ResourcesConflicted`, a conflict plus a failure
+  `ResourceFailuresAndConflicts`. Dependents are still skipped (the resource is in
+  `failedResourceIds`), and `classifyNode` still counts the node as failed (`Conflicted=True`).
+  Counting conflicts as failed too made the conflict-only reasons unreachable
 
 ### Ready Timeout
 

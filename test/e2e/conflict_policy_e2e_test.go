@@ -257,6 +257,16 @@ data:
 					g.Expect(output).To(Equal("True"))
 				}, policyTestTimeout, policyTestInterval).Should(Succeed())
 
+				By("And it is reported as a conflict, not a failure")
+				// A conflict alone reads ResourceConflicts with no failed resource. Counting it as
+				// failed too made every conflict read ResourceFailuresAndConflicts.
+				Eventually(func(g Gomega) {
+					g.Expect(lynqNodeField(expectedNodeName, "{.status.conditions[?(@.type=='Degraded')].reason}")).To(Equal("ResourceConflicts"))
+					g.Expect(lynqNodeField(expectedNodeName, "{.status.conditions[?(@.type=='Ready')].reason}")).To(Equal("ResourcesConflicted"))
+					g.Expect(lynqNodeField(expectedNodeName, "{.status.conflictedResources}")).To(Equal("1"))
+					g.Expect(lynqNodeField(expectedNodeName, "{.status.failedResources}")).To(BeElementOf("", "0"))
+				}, policyTestTimeout, policyTestInterval).Should(Succeed())
+
 				By("And the ConfigMap should remain unchanged (not taken over)")
 				cmd = exec.Command("kubectl", "get", "configmap", configMapName, "-n", policyTestNamespace, "-o", "jsonpath={.data.key}")
 				output, err := utils.Run(cmd)

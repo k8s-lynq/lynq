@@ -342,11 +342,11 @@ kubectl get lynqhub <hub-name> -o jsonpath='{.status.ready}/{.status.desired}'
 
 **Alert Name:** `LynqNodeResourcesMismatch`
 **Severity:** Warning
-**Threshold:** `lynqnode_resources_ready != lynqnode_resources_desired` (no failures) for 15+ minutes
+**Threshold:** `lynqnode_resources_ready != lynqnode_resources_desired` (no failures, no conflicts) for 15+ minutes
 
 #### Description
 
-LynqNode's ready resource count doesn't match desired count, but no failures are detected. Reconciliation may be stuck or slow.
+LynqNode's ready resource count doesn't match desired count, but no failures or conflicts are detected (a conflict raises `LynqNodeResourcesConflicted` instead). Reconciliation may be stuck or slow.
 
 #### Diagnosis
 
