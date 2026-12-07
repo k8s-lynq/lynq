@@ -1,0 +1,2 @@
+$ kubectl apply -f lynqform-1.28.yaml -n rollout
+lynqform.operator.lynq.sh/web configured

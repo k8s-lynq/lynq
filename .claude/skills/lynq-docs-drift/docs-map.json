@@ -1,6 +1,6 @@
 {
   "$comment": "Single source of truth for which user-facing docs depend on which code. Edit this file when a doc moves or a new code area appears. Paths are repo-relative; globs use fnmatch (** matches across directories).",
-  "reviewed_through": "v1.1.20",
+  "reviewed_through": "v1.2.0",
   "always_review": [
     {
       "doc": "website/content/pages/roadmap.mdx",

@@ -1,0 +1,2 @@
+$ kubectl apply -f lynqform-broken.yaml -n rollout
+lynqform.operator.lynq.sh/web configured

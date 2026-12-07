@@ -1,1 +1,1 @@
-{ "chart": "1.1.23", "appVersion": "1.1.23", "kubernetes": "v1.34.0" }
+{ "chart": "1.2.0", "appVersion": "1.2.0", "kubernetes": "v1.34.0" }

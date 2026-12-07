@@ -1,10 +1,10 @@
 $ kubectl get lynqhubs,lynqforms,lynqnodes -n customers
 NAME                                 TEMPLATES   DESIRED   READY   FAILED   CONDITIONS          AGE
-lynqhub.operator.lynq.sh/customers   1           2         2                DatabaseConnected   33s
+lynqhub.operator.lynq.sh/customers   1           2         2                DatabaseConnected   11s
 
 NAME                            HUB         TOTAL   READY   ROLLOUT   UPDATING   APPLIED   AGE
-lynqform.operator.lynq.sh/web   customers   2       2                            True      33s
+lynqform.operator.lynq.sh/web   customers   2       2                            True      11s
 
 NAME                                  UID     FORM   READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS   AGE
-lynqnode.operator.lynq.sh/acme-web    acme    web    2       2                   False        Reconciled   33s
-lynqnode.operator.lynq.sh/gamma-web   gamma   web    2       2                   False        Reconciled   33s
+lynqnode.operator.lynq.sh/acme-web    acme    web    2       2                   False        Reconciled   11s
+lynqnode.operator.lynq.sh/gamma-web   gamma   web    2       2                   False        Reconciled   11s

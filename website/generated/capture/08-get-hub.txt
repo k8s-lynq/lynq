@@ -1,3 +1,3 @@
 $ kubectl get lynqhub customers -n customers
 NAME        TEMPLATES   DESIRED   READY   FAILED   CONDITIONS          AGE
-customers   1           2         2                DatabaseConnected   91s
+customers   1           2         2                DatabaseConnected   62s

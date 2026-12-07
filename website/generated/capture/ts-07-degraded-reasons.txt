@@ -1,6 +1,6 @@
 $ kubectl get lynqnodes -o 'custom-columns=NAME:.metadata.name,DEGRADED:.status.conditions[?(@.type=="Degraded")].reason' -n troubleshoot
 NAME             DEGRADED
-acme-settings    ResourceFailuresAndConflicts
+acme-settings    ResourceConflicts
 acme-slow        ResourceFailures
 acme-typo        ResourceFailures
 gamma-settings   Healthy
