@@ -86,22 +86,44 @@ async function exercise(width, colorScheme, mobile) {
   await run('kubectl get svc beta-web');
   await output.getByText(/service.*"beta-web" not found/).waitFor();
   await map.getByRole('button', { name: 'Fit to view', exact: true }).click();
-  assert.equal(await node.evaluate((element) => {
+  const connectors = await node.evaluate((element) => {
     const world = element.closest('[data-topology-world]');
-    const links = [...world.querySelectorAll('[data-topology-edge="render"]')].filter((edge) => edge.dataset.edgeFrom === element.dataset.topologyAnchor);
-    const cards = [...element.querySelectorAll('[data-provisioning-status="unprovisioned"]')].map((card) => card.getBoundingClientRect());
-    return links.length === 2 && links.every((edge) => {
-      if (edge.dataset.sourceSide !== 'west' || edge.dataset.targetSide !== 'west') return false;
+    const viewport = world.parentElement.getBoundingClientRect();
+    const cards = new Map([...element.querySelectorAll('[data-provisioning-status="unprovisioned"]')]
+      .map((card) => [card.dataset.topologyAnchor, card.getBoundingClientRect()]));
+    const cardBounds = [...cards.values()];
+    const boundary = element.getBoundingClientRect();
+    const links = [...world.querySelectorAll('[data-topology-edge="render"]')].filter((edge) => cards.has(edge.dataset.edgeTo));
+    return links.map((edge) => {
+      const { edgeFrom: from, edgeTo: to, sourceSide, targetSide } = edge.dataset;
       const path = edge.querySelector('path');
       const transform = path.getScreenCTM();
       const length = path.getTotalLength();
-      for (let distance = 0; distance <= length; distance++) {
-        const { x, y } = path.getPointAtLength(distance).matrixTransform(transform);
-        if (cards.some(({ left, right, top, bottom }) => x >= left && x <= right && y >= top && y <= bottom)) return false;
+      const pointAt = (distance) => path.getPointAtLength(distance).matrixTransform(transform);
+      const start = pointAt(0);
+      const end = pointAt(length);
+      const source = cards.get(from);
+      const target = cards.get(to);
+      let staysClear = length > 0;
+      for (let distance = 0; staysClear && distance < length + .5; distance += .5) {
+        const { x, y } = pointAt(Math.min(distance, length));
+        staysClear = x >= viewport.left && x <= viewport.right && y >= viewport.top && y <= viewport.bottom &&
+          cardBounds.every(({ left, right, top, bottom }) => x < left || x > right || y < top || y > bottom);
       }
-      return true;
+      const within = (point, low, high) => point > low && point < high;
+      const meetsPorts = source
+        ? within(start.x, source.left, source.right) && Math.abs((start.y - source.bottom) / transform.a - 1) < .25 &&
+          within(end.x, target.left, target.right) && Math.abs((target.top - end.y) / transform.a - 3) < .25
+        : within(start.y, target.top, target.bottom) && Math.abs((start.x - boundary.left) / transform.a - 9) < .25 &&
+          within(end.y, target.top, target.bottom) && Math.abs((target.left - end.x) / transform.a - 3) < .25;
+      return { from, to, sourceSide, targetSide, staysClear, meetsPorts };
     });
-  }), true);
+  });
+  // The Web app form declares dependIds: [app] on svc, including in the unprovisioned plan.
+  assert.deepEqual(connectors.sort((a, b) => a.from.localeCompare(b.from)), [
+    { from: 'lynqnode:customers/beta-web', to: 'render:customers/beta-web/app', sourceSide: 'west', targetSide: 'west', staysClear: true, meetsPorts: true },
+    { from: 'render:customers/beta-web/app', to: 'render:customers/beta-web/svc', sourceSide: 'south', targetSide: 'north', staysClear: true, meetsPorts: true },
+  ]);
   await capture('unprovisioned-fit');
   if (captures && mobile) {
     await map.getByRole('button', { name: 'Fit to view', exact: true }).evaluate((element) =>

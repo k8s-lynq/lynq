@@ -329,6 +329,9 @@ async function exercise(label, width, colorScheme, mobile = false) {
 
   await button('Presets & data').press('Enter');
   const renderedMap = panel.getByRole('region', { name: 'Rendered topology' });
+  // Accessibility roles exclude the inert copies fading out after a preset or row change.
+  const renderedNodes = renderedMap.getByRole('group', { name: /^LynqNode customers\// });
+  const renderedBeta = renderedMap.getByRole('group', { name: /^LynqNode customers\/beta-/ });
   await button('Add row').click();
   await draftCell('id').fill('before preset');
   const presets = [
@@ -355,13 +358,13 @@ async function exercise(label, width, colorScheme, mobile = false) {
     if (!await renderEvent.isVisible()) await events.getByText(/^More events/).click();
     await renderEvent.waitFor();
     assert.equal(await draft.count(), 0);
-    assert.equal(await renderedMap.locator('[data-rendered-workload]').count(), 2);
+    assert.equal(await renderedNodes.count(), 2);
     await bool('beta').check();
-    await renderedMap.locator('[data-rendered-workload^="beta-"]').waitFor();
-    assert.equal(await renderedMap.locator('[data-rendered-workload]').count(), 3);
+    await renderedBeta.waitFor();
+    assert.equal(await renderedNodes.count(), 3);
     await capture(`06-preset-${id}`);
     await bool('beta').uncheck();
-    await renderedMap.locator('[data-rendered-workload^="beta-"]').waitFor({ state: 'detached' });
+    await renderedBeta.waitFor({ state: 'detached' });
   }
   await button('Database per customer').press('Enter');
   await button('Scheduled jobs').press('Enter');
@@ -381,15 +384,26 @@ async function exercise(label, width, colorScheme, mobile = false) {
   await group('pr-101-login', 'Ready').waitFor();
   await group('pr-101-login').click();
   await response('pr-101-login', 'enterprise', 'nginx:1.27');
+
+  // Preview provisions supported resources in the cluster overview and keeps Ingress as a plan.
+  const previewNode = (name) => customerMap.getByRole('group', { name: `LynqNode customers/${name}-preview`, exact: true });
+  const previewIngress = (name) => previewNode(name).getByRole('button', { name: `Ingress ${name}-preview, Rendered only, Ingress has no runtime in this browser cluster.`, exact: true });
   await button('Preview environment').click();
-  await renderedMap.getByText('Ingress', { exact: true }).first().waitFor();
-  await renderedMap.locator('[data-rendered-workload^="pr-101-login-"]').waitFor();
+  await page.waitForURL((route) => route.searchParams.get('preset') === 'preview');
+  await previewNode('pr-101-login').getByRole('button', { name: 'Service pr-101-login-preview, 1 endpoint', exact: true }).waitFor();
+  await previewIngress('pr-101-login').click();
+  await panel.getByText('Rendered YAML', { exact: true }).click();
+  await panel.locator('details[open] pre').filter({ hasText: 'kind: Ingress' }).waitFor();
+  assert.equal(await panel.getByText('Observed YAML', { exact: true }).count(), 0);
   await capture('07-alternate-dataset');
   await button('SaaS tenants').click();
   await table('tenants').waitFor();
-  await renderedMap.getByText('Ingress', { exact: true }).first().waitFor();
+  await previewNode('pr-101-login').waitFor({ state: 'detached' });
+  await previewNode('contoso').getByRole('button', { name: 'Service contoso-preview, 1 endpoint', exact: true }).waitFor();
+  await previewIngress('contoso').waitFor();
+  assert.equal(await renderedMap.count(), 0);
   await button('Web app').click();
-  await customerMap.locator('[data-workload-phase="Ready"]').first().waitFor();
+  await group('contoso', 'Ready').waitFor();
 
   if (!mobile) {
     await page.goto(url('ko/playground'));
