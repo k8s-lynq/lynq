@@ -340,11 +340,11 @@ kubectl get lynqhub <hub-name> -o jsonpath='{.status.ready}/{.status.desired}'
 
 **Alert Name:** `LynqNodeResourcesMismatch`
 **Severity:** Warning
-**Threshold:** `lynqnode_resources_ready != lynqnode_resources_desired` (no failures) for 15+ minutes
+**Threshold:** `lynqnode_resources_ready != lynqnode_resources_desired` (no failures, no conflicts) for 15+ minutes
 
 #### Description [#description-5]
 
-LynqNode's ready resource count doesn't match desired count, but no failures are detected. Reconciliation may be stuck or slow.
+LynqNode's ready resource count doesn't match desired count, but no failures or conflicts are detected (a conflict raises `LynqNodeResourcesConflicted` instead). Reconciliation may be stuck or slow.
 
 #### Diagnosis [#diagnosis-5]
 
@@ -384,11 +384,11 @@ Node has resources in conflict state, usually indicating ownership conflicts wit
 #### Diagnosis [#diagnosis-6]
 
 ```bash
-# Check conflicted resources
-kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conflictedResources}'
+# Check the Conflicted condition
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Conflicted")].message}'
 
-# Check conflict count
-kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.resourcesConflicted}'
+# Conflict count per node, from the metric the alert reads
+# lynqnode_resources_conflicted{lynqnode="<lynqnode-name>"}
 
 # Review conflict events
 kubectl describe lynqnode <lynqnode-name> | grep Conflict
