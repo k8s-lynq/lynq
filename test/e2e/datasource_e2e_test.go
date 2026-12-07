@@ -53,29 +53,7 @@ var _ = Describe("Datasource Behavior", Ordered, func() {
 
 			BeforeEach(func() {
 				// Create hub with 10s sync interval for faster testing
-				hubYAML := fmt.Sprintf(`
-apiVersion: operator.lynq.sh/v1
-kind: LynqHub
-metadata:
-  name: %s
-  namespace: %s
-spec:
-  source:
-    type: mysql
-    syncInterval: 10s
-    mysql:
-      host: mysql.%s.svc.cluster.local
-      port: 3306
-      database: testdb
-      table: %s
-      username: root
-      passwordRef:
-        name: mysql-root-password
-        key: password
-  valueMappings:
-    uid: id
-    activate: active
-`, hubName, policyTestNamespace, sharedMySQLNamespace, testTable)
+				hubYAML := GetTestDatasource().HubYAML(hubName, policyTestNamespace, sharedDBNamespace, "10s", testTable, map[string]string{"uid": "id", "activate": "active"}, nil)
 				cmd := exec.Command("kubectl", "apply", "-f", "-")
 				cmd.Stdin = utils.StringReader(hubYAML)
 				_, err := utils.Run(cmd)
@@ -187,10 +165,8 @@ spec:
 				}, policyTestTimeout, policyTestInterval).Should(Succeed())
 
 				By("When the activate value is changed to false in the database")
-				updateSQL := fmt.Sprintf("UPDATE %s SET active=0 WHERE id='%s';", testTable, uid)
-				cmd := exec.Command("kubectl", "exec", "-n", sharedMySQLNamespace, "deployment/mysql", "--",
-					"mysql", "-h", "127.0.0.1", "-uroot", "-ptest-password", "testdb", "-e", updateSQL)
-				_, err := utils.Run(cmd)
+				updateSQL := fmt.Sprintf("UPDATE %s SET active=FALSE WHERE id='%s';", testTable, uid)
+				_, err := GetTestDatasource().ExecSQL(sharedDBNamespace, updateSQL)
 				Expect(err).NotTo(HaveOccurred())
 
 				By("Then the LynqNode should be deleted after sync")
@@ -221,13 +197,9 @@ spec:
 			)
 
 			BeforeEach(func() {
-				// Alter testTable to have VARCHAR active column instead of BOOLEAN
-				// This is needed for testing truthy string values like "true", "TRUE", "yes", etc.
-				alterSQL := fmt.Sprintf("ALTER TABLE %s MODIFY active VARCHAR(50) NOT NULL DEFAULT 'true';", testTable)
-				cmd := exec.Command("kubectl", "exec", "-n", sharedMySQLNamespace, "deployment/mysql", "--",
-					"mysql", "-h", "127.0.0.1", "-uroot", "-ptest-password", "testdb", "-e", alterSQL)
-				_, err := utils.Run(cmd)
-				Expect(err).NotTo(HaveOccurred(), "Failed to alter active column to VARCHAR")
+				adapter := GetTestDatasource()
+				Expect(adapter.DropTable(sharedDBNamespace, testTable)).To(Succeed())
+				Expect(adapter.CreateTable(sharedDBNamespace, testTable, []ColumnDef{{Name: "id", Type: "VARCHAR(255)", PrimaryKey: true}, {Name: "active", Type: "VARCHAR(50)", NotNull: true}})).To(Succeed())
 				createHubWithTable(hubName, testTable)
 				createForm(formName, hubName, `
   configMaps:
@@ -271,7 +243,7 @@ spec:
 				}
 				for _, uid := range truthyUIDs {
 					value := truthyValues[uid]
-					err := InsertTestNodeWithValueToTable(adapter, sharedMySQLNamespace, testTable, uid, value)
+					err := InsertTestNodeWithValueToTable(adapter, sharedDBNamespace, testTable, uid, value)
 					Expect(err).NotTo(HaveOccurred())
 				}
 
@@ -284,7 +256,7 @@ spec:
 				}
 				for _, uid := range falsyUIDs {
 					value := falsyValues[uid]
-					err := InsertTestNodeWithValueToTable(adapter, sharedMySQLNamespace, testTable, uid, value)
+					err := InsertTestNodeWithValueToTable(adapter, sharedDBNamespace, testTable, uid, value)
 					Expect(err).NotTo(HaveOccurred())
 				}
 
@@ -330,43 +302,13 @@ spec:
 
 			BeforeEach(func() {
 				// Add plan_id column to nodes table
-				// Try to add column, ignore error if it already exists
 				alterSQL := fmt.Sprintf("ALTER TABLE %s ADD COLUMN plan_id VARCHAR(50) DEFAULT 'basic';", testTable)
-				cmd := exec.Command("kubectl", "exec", "-n", sharedMySQLNamespace, "deployment/mysql", "--",
-					"mysql", "-h", "127.0.0.1", "-uroot", "-ptest-password", "testdb", "-e", alterSQL)
-				output, err := utils.Run(cmd)
-				// Ignore "Duplicate column name" error (MySQL error 1060)
-				if err != nil && !strings.Contains(output, "Duplicate column name") {
-					Expect(err).NotTo(HaveOccurred(), "Failed to add plan_id column: %s", output)
-				}
+				_, err := GetTestDatasource().ExecSQL(sharedDBNamespace, alterSQL)
+				Expect(err).NotTo(HaveOccurred())
 
 				// Create hub with extraValueMappings
-				hubYAML := fmt.Sprintf(`
-apiVersion: operator.lynq.sh/v1
-kind: LynqHub
-metadata:
-  name: %s
-  namespace: %s
-spec:
-  source:
-    type: mysql
-    syncInterval: 5s
-    mysql:
-      host: mysql.%s.svc.cluster.local
-      port: 3306
-      database: testdb
-      table: %s
-      username: root
-      passwordRef:
-        name: mysql-root-password
-        key: password
-  valueMappings:
-    uid: id
-    activate: active
-  extraValueMappings:
-    planId: plan_id
-`, hubName, policyTestNamespace, sharedMySQLNamespace, testTable)
-				cmd = exec.Command("kubectl", "apply", "-f", "-")
+				hubYAML := GetTestDatasource().HubYAML(hubName, policyTestNamespace, sharedDBNamespace, "5s", testTable, map[string]string{"uid": "id", "activate": "active"}, map[string]string{"planId": "plan_id"})
+				cmd := exec.Command("kubectl", "apply", "-f", "-")
 				cmd.Stdin = utils.StringReader(hubYAML)
 				_, err = utils.Run(cmd)
 				Expect(err).NotTo(HaveOccurred())
@@ -390,11 +332,9 @@ spec:
 
 				// Drop plan_id column (ignore error if it doesn't exist)
 				alterSQL := fmt.Sprintf("ALTER TABLE %s DROP COLUMN plan_id;", testTable)
-				cmd := exec.Command("kubectl", "exec", "-n", sharedMySQLNamespace, "deployment/mysql", "--",
-					"mysql", "-h", "127.0.0.1", "-uroot", "-ptest-password", "testdb", "-e", alterSQL)
-				_, _ = utils.Run(cmd) // Ignore error if column doesn't exist
+				_, _ = GetTestDatasource().ExecSQL(sharedDBNamespace, alterSQL) // Ignore error if column doesn't exist
 
-				cmd = exec.Command("kubectl", "delete", "lynqform", formName, "-n", policyTestNamespace, "--ignore-not-found=true")
+				cmd := exec.Command("kubectl", "delete", "lynqform", formName, "-n", policyTestNamespace, "--ignore-not-found=true")
 				_, _ = utils.Run(cmd)
 
 				cmd = exec.Command("kubectl", "delete", "lynqhub", hubName, "-n", policyTestNamespace, "--ignore-not-found=true")
@@ -405,10 +345,7 @@ spec:
 
 			It("should render extraValueMappings variables in templates", func() {
 				By("Given a row with plan_id='premium' in the database")
-				insertSQL := fmt.Sprintf("INSERT INTO %s (id, active, plan_id) VALUES ('%s', 1, 'premium') ON DUPLICATE KEY UPDATE active=1, plan_id='premium';", testTable, uid)
-				cmd := exec.Command("kubectl", "exec", "-n", sharedMySQLNamespace, "deployment/mysql", "--",
-					"mysql", "-h", "127.0.0.1", "-uroot", "-ptest-password", "testdb", "-e", insertSQL)
-				_, err := utils.Run(cmd)
+				err := GetTestDatasource().InsertRow(sharedDBNamespace, testTable, map[string]string{"id": uid, "active": "1", "plan_id": "premium"})
 				Expect(err).NotTo(HaveOccurred())
 
 				By("When LynqNode is created and template is rendered")
@@ -453,29 +390,7 @@ spec:
 
 			It("should report error in Hub status when uid column does not exist", func() {
 				By("Given a LynqHub that references a non-existent column")
-				hubYAML := fmt.Sprintf(`
-apiVersion: operator.lynq.sh/v1
-kind: LynqHub
-metadata:
-  name: %s
-  namespace: %s
-spec:
-  source:
-    type: mysql
-    syncInterval: 5s
-    mysql:
-      host: mysql.%s.svc.cluster.local
-      port: 3306
-      database: testdb
-      table: %s
-      username: root
-      passwordRef:
-        name: mysql-root-password
-        key: password
-  valueMappings:
-    uid: nonexistent_column
-    activate: active
-`, hubName, policyTestNamespace, sharedMySQLNamespace, testTable)
+				hubYAML := GetTestDatasource().HubYAML(hubName, policyTestNamespace, sharedDBNamespace, "5s", testTable, map[string]string{"uid": "nonexistent_column", "activate": "active"}, nil)
 				cmd := exec.Command("kubectl", "apply", "-f", "-")
 				cmd.Stdin = utils.StringReader(hubYAML)
 				_, err := utils.Run(cmd)

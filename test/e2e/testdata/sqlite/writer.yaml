@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sqlite-writer
+  namespace: lynq-system
+spec:
+  selector:
+    matchLabels: {app: sqlite-writer}
+  template:
+    metadata:
+      labels: {app: sqlite-writer}
+    spec:
+      securityContext:
+        runAsUser: 65532
+        runAsNonRoot: true
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: sqlite
+          persistentVolumeClaim: {claimName: sqlite-test-data}
+      containers:
+        - name: writer
+          image: python:3.12-alpine
+          command: [python3, -c, "import time; time.sleep(86400)"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: sqlite, mountPath: /data}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sqlite-test-data
+  namespace: lynq-system
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 64Mi

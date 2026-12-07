@@ -62,6 +62,10 @@ func (d *LynqHubDefaulter) Default(ctx context.Context, obj runtime.Object) erro
 		registry.Spec.Source.SyncInterval = "30s"
 	}
 
+	if pg := registry.Spec.Source.PostgreSQL; pg != nil && pg.Port == 0 {
+		pg.Port = 5432
+	}
+
 	// Set default MySQL port
 	if registry.Spec.Source.MySQL != nil && registry.Spec.Source.MySQL.Port == 0 {
 		registry.Spec.Source.MySQL.Port = 3306
@@ -129,6 +133,13 @@ func (v *LynqHubValidator) validateLynqHub(ctx context.Context, registry *lynqv1
 	}
 
 	// Validate source configuration
+	source := registry.Spec.Source
+	if source.Type == lynqv1.SourceTypePostgreSQL {
+		pg := source.PostgreSQL
+		if pg == nil || pg.Host == "" || pg.Username == "" || pg.Database == "" || pg.Table == "" {
+			return warnings, fmt.Errorf("postgresql host, username, database and table are required")
+		}
+	}
 	if registry.Spec.Source.Type == lynqv1.SourceTypeMySQL {
 		if registry.Spec.Source.MySQL == nil {
 			return warnings, fmt.Errorf("mysql configuration is required when source type is mysql")

@@ -8,6 +8,11 @@ export default {
 export const Autoplay = {
   render: () => (
     <LandingDemo
+      hubs={{
+        mysql: 'spec:\n  source:\n    type: mysql\n    mysql: { table: customers }',
+        postgresql: 'spec:\n  source:\n    type: postgresql\n    postgresql: { table: customers }',
+        sqlite: 'spec:\n  source:\n    type: sqlite\n    sqlite: { file: customers.db, table: customers }',
+      }}
       session={{
         schema: {
           table: 'customers',
@@ -44,7 +49,7 @@ export const Autoplay = {
         ],
       }}
     >
-      <h1 className="relative z-10 text-center text-4xl">Provision Kubernetes resources from MySQL rows.</h1>
+      <h1 className="relative z-10 text-center text-4xl">Provision Kubernetes resources from rows in your datasource.</h1>
     </LandingDemo>
   ),
 };

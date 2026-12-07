@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for contributing a new datasource! Please read the [Datasource Contribution Guide](https://github.com/k8s-lynq/lynq/blob/main/docs/contributing-datasource.md) before proceeding.
+        Thanks for contributing a new datasource! Please read the [Datasource Contribution Guide](https://lynq.sh/docs/contribute/datasource-adapter) before proceeding.
 
   - type: dropdown
     id: datasource-type
@@ -14,7 +14,6 @@ body:
       label: Datasource Type
       description: Which datasource are you adding?
       options:
-        - PostgreSQL
         - MongoDB
         - REST API
         - Redis
@@ -80,7 +79,7 @@ body:
         - label: Added controller logic for connection/credentials
         - label: Written unit tests (>80% coverage)
         - label: Added integration tests
-        - label: Created documentation in `docs/datasource-<name>.md`
+        - label: Documented the adapter in the datasource configuration guide
         - label: Added example manifests in `config/samples/<datasource>/`
         - label: Updated datasource dropdown in issue templates (if needed)
         - label: Updated README and roadmap

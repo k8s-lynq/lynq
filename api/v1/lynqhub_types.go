@@ -24,11 +24,13 @@ import (
 // NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
 
 // SourceType defines the type of external data source
-// +kubebuilder:validation:Enum=mysql
+// +kubebuilder:validation:Enum=mysql;postgresql;sqlite
 type SourceType string
 
 const (
-	SourceTypeMySQL SourceType = "mysql"
+	SourceTypeMySQL      SourceType = "mysql"
+	SourceTypePostgreSQL SourceType = "postgresql"
+	SourceTypeSQLite     SourceType = "sqlite"
 )
 
 // MySQLSource defines MySQL connection parameters
@@ -61,7 +63,54 @@ type MySQLSource struct {
 	Table string `json:"table"`
 }
 
+// PostgreSQLSource defines PostgreSQL connection parameters
+type PostgreSQLSource struct {
+	// Host is the PostgreSQL server hostname or IP
+	// +kubebuilder:validation:Required
+	Host string `json:"host"`
+
+	// Port is the PostgreSQL server port
+	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=65535
+	// +kubebuilder:default=5432
+	Port int32 `json:"port"`
+
+	// Username is the PostgreSQL username
+	// +kubebuilder:validation:Required
+	Username string `json:"username"`
+
+	// PasswordRef references a Secret containing the PostgreSQL password
+	// +optional
+	PasswordRef *SecretRef `json:"passwordRef,omitempty"`
+
+	// Database is the PostgreSQL database name
+	// +kubebuilder:validation:Required
+	Database string `json:"database"`
+
+	// Table is the PostgreSQL table name containing node data
+	// +kubebuilder:validation:Required
+	Table string `json:"table"`
+	// Schema optionally qualifies the table or view.
+	Schema string `json:"schema,omitempty"`
+	// SSLMode controls server certificate verification. verify-full uses the system trust store.
+	// +kubebuilder:validation:Enum=disable;require;verify-ca;verify-full
+	// +kubebuilder:default="verify-full"
+	SSLMode string `json:"sslMode,omitempty"`
+}
+
+// SQLiteSource reads an operator-mounted file under /var/lib/lynq/sqlite/<hub namespace>/.
+type SQLiteSource struct {
+	// File is a single file name within the namespace's administrator-provisioned directory.
+	// +kubebuilder:validation:Pattern=`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`
+	File string `json:"file"`
+	// Table names a table or view.
+	// +kubebuilder:validation:MinLength=1
+	Table string `json:"table"`
+}
+
 // DataSource defines the external data source configuration
+// +kubebuilder:validation:XValidation:rule="(self.type == 'mysql') == has(self.mysql) && (self.type == 'postgresql') == has(self.postgresql) && (self.type == 'sqlite') == has(self.sqlite)",message="configure exactly the selected datasource"
 type DataSource struct {
 	// Type is the type of data source
 	// +kubebuilder:validation:Required
@@ -75,7 +124,9 @@ type DataSource struct {
 
 	// MySQL contains MySQL-specific configuration
 	// +optional
-	MySQL *MySQLSource `json:"mysql,omitempty"`
+	MySQL      *MySQLSource      `json:"mysql,omitempty"`
+	PostgreSQL *PostgreSQLSource `json:"postgresql,omitempty"`
+	SQLite     *SQLiteSource     `json:"sqlite,omitempty"`
 }
 
 // ValueMappings defines required column mappings

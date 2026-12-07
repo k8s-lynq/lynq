@@ -1,0 +1,14 @@
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: sqlite-nodes
+spec:
+  source:
+    type: sqlite
+    syncInterval: 30s
+    sqlite:
+      file: nodes.db
+      table: nodes
+  valueMappings:
+    uid: id
+    activate: active

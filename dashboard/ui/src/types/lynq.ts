@@ -21,17 +21,22 @@ export interface Condition {
   message: string
 }
 
+interface ServerSource {
+  host: string
+  port: number
+  database: string
+  table: string
+  username: string
+  userRef?: SecretKeyRef
+  passwordRef?: SecretKeyRef
+}
+
 // LynqHub types
 export interface LynqHubSpec {
   source: {
-    mysql?: {
-      host: string
-      port: number
-      database: string
-      table: string
-      userRef?: SecretKeyRef
-      passwordRef?: SecretKeyRef
-    }
+    mysql?: ServerSource
+    postgresql?: ServerSource & { schema?: string; sslMode?: string }
+    sqlite?: { file: string; table: string }
     syncInterval: string
   }
   valueMappings: ValueMappings

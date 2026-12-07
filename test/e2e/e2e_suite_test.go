@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"testing"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -221,13 +222,12 @@ spec:
 	_, err = utils.Run(cmd)
 	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to label namespace")
 
-	By("installing CRDs")
-	cmd = exec.Command("make", "install")
-	_, err = utils.Run(cmd)
-	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to install CRDs")
-
-	By("deploying the lynq controller-manager")
-	cmd = exec.Command("make", "deploy", fmt.Sprintf("IMG=%s", projectImage))
+	By("deploying CRDs and the lynq controller-manager")
+	overlay := "test/e2e/testdata/manager"
+	if GetTestDatasource().GetType() == sqliteBackend {
+		overlay = "test/e2e/testdata/sqlite"
+	}
+	cmd = exec.Command("kubectl", "apply", "-k", overlay)
 	_, err = utils.Run(cmd)
 	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to deploy controller-manager")
 
@@ -268,23 +268,39 @@ spec:
 	}
 	Eventually(verifyLynqCABundleInjection, "2m", "1s").Should(Succeed(), "caBundle was not injected into Lynq WebhookConfigurations")
 
-	// Setup shared MySQL instance for all tests
-	By("setting up shared MySQL instance")
-	_, _ = fmt.Fprintf(GinkgoWriter, "Deploying shared MySQL in mysql-shared namespace...\n")
-	setupSharedMySQL()
-	_, _ = fmt.Fprintf(GinkgoWriter, "Shared MySQL is ready\n")
+	By("setting up " + GetTestDatasource().GetType() + " datasource")
+	switch kind := GetTestDatasource().GetType(); kind {
+	case mysqlBackend:
+		setupSharedMySQL()
+	case postgresBackend:
+		setupPostgreSQL()
+	case sqliteBackend:
+		_, err = utils.Run(exec.Command("kubectl", "rollout", "status", "-n", "lynq-system", "deployment/sqlite-writer", "--timeout=5m"))
+		Expect(err).NotTo(HaveOccurred())
+	default:
+		Fail("unknown LYNQ_E2E_DATASOURCE: " + kind)
+	}
 
 	// Setup policy-test namespace
 	By("setting up policy-test namespace")
 	_, _ = fmt.Fprintf(GinkgoWriter, "Creating policy-test namespace...\n")
 	setupPolicyTestNamespace()
+	// A manager rollout can leave the Service
+	// routing to the terminating webhook briefly after the Deployment reports Ready.
+	probe := GetTestDatasource().HubYAML("admission-probe", policyTestNamespace, sharedDBNamespace, "5s", "nodes", map[string]string{"uid": "id", "activate": "active"}, nil)
+	Eventually(func() error {
+		cmd := exec.Command("kubectl", "apply", "--dry-run=server", "-f", "-")
+		cmd.Stdin = utils.StringReader(probe)
+		_, err := utils.Run(cmd)
+		return err
+	}, 2*time.Minute, time.Second).Should(Succeed(), "LynqHub admission should be serving")
 	_, _ = fmt.Fprintf(GinkgoWriter, "policy-test namespace is ready\n")
 })
 
 var _ = AfterSuite(func() {
-	// Cleanup all test namespaces first (including mysql-shared)
+	// Cleanup all test namespaces first (including datasource-shared)
 	By("cleaning up all test namespaces")
-	testNamespaces := []string{"policy-test", "lynq-test", "mysql-shared"}
+	testNamespaces := []string{"policy-test", "lynq-test", "datasource-shared"}
 	for _, ns := range testNamespaces {
 		cmd := exec.Command("kubectl", "get", "namespace", ns)
 		_, err := utils.Run(cmd)

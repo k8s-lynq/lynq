@@ -300,13 +300,16 @@ spec:
 				}, policyTestTimeout, policyTestInterval).Should(Succeed())
 
 				By("And the activate value should use actual value, not the default")
+				expectedActivate := "1"
+				if GetTestDatasource().GetType() == postgresBackend {
+					expectedActivate = "true"
+				}
 				Eventually(func(g Gomega) {
 					cmd := exec.Command("kubectl", "get", "configmap", configMapName, "-n", policyTestNamespace,
 						"-o", "jsonpath={.data.activate-with-default}")
 					output, err := utils.Run(cmd)
 					g.Expect(err).NotTo(HaveOccurred())
-					// activate is "1" (truthy), so default should NOT be used
-					g.Expect(output).To(Equal("1"))
+					g.Expect(output).To(Equal(expectedActivate))
 				}, policyTestTimeout, policyTestInterval).Should(Succeed())
 
 				By("And the tenant-id should be correctly set from the variable")

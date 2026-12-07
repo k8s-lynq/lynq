@@ -1,3 +1,4 @@
+import { DatasourceInfo } from '@/components/DatasourceInfo'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { IconDatabase, IconExternalLink, IconRefresh } from '@tabler/icons-react'
@@ -60,14 +61,7 @@ function HubCard({ hub }: { hub: LynqHub }) {
               <span className="text-muted-foreground">{t('hubs.syncInterval')}</span>
               <span>{hub.spec.source.syncInterval}</span>
             </div>
-            {hub.spec.source.mysql && (
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">{t('hubs.database')}</span>
-                <span className="truncate max-w-[150px]">
-                  {hub.spec.source.mysql.database}
-                </span>
-              </div>
-            )}
+            <DatasourceInfo source={hub.spec.source} summary />
           </div>
 
           {/* Actions */}

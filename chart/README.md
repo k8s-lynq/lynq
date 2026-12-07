@@ -61,8 +61,8 @@ helm install lynq lynq/lynq \
 
 # or pin a specific release (add --devel to allow -alpha pre-releases)
 helm install lynq lynq/lynq \
-  -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.1.24/chart/values-local.yaml \
-  --version 1.1.24 \
+  -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.0/chart/values-local.yaml \
+  --version 1.2.0 \
   --namespace lynq-system \
   --create-namespace
 ```

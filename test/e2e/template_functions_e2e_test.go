@@ -67,29 +67,7 @@ var _ = Describe("Template Functions", Ordered, func() {
 		BeforeEach(func() {
 			By("creating a LynqHub with extraValueMappings")
 			// Create hub with extra value mappings for testing
-			hubYAML := fmt.Sprintf(`
-apiVersion: operator.lynq.sh/v1
-kind: LynqHub
-metadata:
-  name: %s
-  namespace: %s
-spec:
-  source:
-    type: mysql
-    syncInterval: 5s
-    mysql:
-      host: mysql.%s.svc.cluster.local
-      port: 3306
-      database: testdb
-      table: %s
-      username: root
-      passwordRef:
-        name: mysql-root-password
-        key: password
-  valueMappings:
-    uid: id
-    activate: active
-`, hubName, policyTestNamespace, sharedMySQLNamespace, testTable)
+			hubYAML := GetTestDatasource().HubYAML(hubName, policyTestNamespace, sharedDBNamespace, "5s", testTable, map[string]string{"uid": "id", "activate": "active"}, nil)
 			cmd := exec.Command("kubectl", "apply", "-f", "-")
 			cmd.Stdin = utils.StringReader(hubYAML)
 			_, err := utils.Run(cmd)
@@ -124,10 +102,7 @@ spec:
 				longUID := "long-uid-for-trunc"
 
 				// Insert data with long UID
-				insertSQL := fmt.Sprintf("INSERT INTO %s (id, active) VALUES ('%s', 1) ON DUPLICATE KEY UPDATE active=1;", testTable, longUID)
-				cmd := exec.Command("kubectl", "exec", "-n", sharedMySQLNamespace, "deployment/mysql", "--",
-					"mysql", "-h", "127.0.0.1", "-uroot", "-ptest-password", "testdb", "-e", insertSQL)
-				_, err := utils.Run(cmd)
+				err := GetTestDatasource().InsertRow(sharedDBNamespace, testTable, map[string]string{"id": longUID, "active": "1"})
 				Expect(err).NotTo(HaveOccurred())
 
 				By("And a LynqForm using trunc63 in nameTemplate with additional suffix")
@@ -169,7 +144,7 @@ spec:
 				Expect(len(truncatedName)).To(BeNumerically("<=", 63))
 
 				By("And the original UID should be preserved in data")
-				cmd = exec.Command("kubectl", "get", "configmap", truncatedName, "-n", policyTestNamespace,
+				cmd := exec.Command("kubectl", "get", "configmap", truncatedName, "-n", policyTestNamespace,
 					"-o", "jsonpath={.data.original-uid}")
 				output, err := utils.Run(cmd)
 				Expect(err).NotTo(HaveOccurred())
@@ -177,9 +152,7 @@ spec:
 
 				// Cleanup
 				deleteSQL := fmt.Sprintf("DELETE FROM %s WHERE id='%s';", testTable, longUID)
-				cmd = exec.Command("kubectl", "exec", "-n", sharedMySQLNamespace, "deployment/mysql", "--",
-					"mysql", "-h", "127.0.0.1", "-uroot", "-ptest-password", "testdb", "-e", deleteSQL)
-				_, _ = utils.Run(cmd)
+				_, _ = GetTestDatasource().ExecSQL(sharedDBNamespace, deleteSQL)
 			})
 		})
 
@@ -372,48 +345,15 @@ spec:
 		Describe("Typed template functions (int, float, bool)", func() {
 			It("should convert string values to proper integer types for Kubernetes API", func() {
 				By("Given active data in MySQL with numeric values as strings")
-				// Add extra columns for this test (replicas and app_port)
-				alterSQL := fmt.Sprintf("ALTER TABLE %s ADD COLUMN IF NOT EXISTS replicas VARCHAR(10) DEFAULT '1', ADD COLUMN IF NOT EXISTS app_port VARCHAR(10) DEFAULT '80';", testTable)
-				cmd := exec.Command("kubectl", "exec", "-n", sharedMySQLNamespace, "deployment/mysql", "--",
-					"mysql", "-h", "127.0.0.1", "-uroot", "-ptest-password", "testdb", "-e", alterSQL)
-				_, _ = utils.Run(cmd)
 
 				// Insert test data with extra value mappings for replicas and port
-				insertSQL := fmt.Sprintf("INSERT INTO %s (id, active, replicas, app_port) VALUES ('%s', 1, '3', '8080') ON DUPLICATE KEY UPDATE active=1, replicas='3', app_port='8080';", testTable, uid)
-				cmd = exec.Command("kubectl", "exec", "-n", sharedMySQLNamespace, "deployment/mysql", "--",
-					"mysql", "-h", "127.0.0.1", "-uroot", "-ptest-password", "testdb", "-e", insertSQL)
-				_, err := utils.Run(cmd)
+				err := GetTestDatasource().InsertRow(sharedDBNamespace, testTable, map[string]string{"id": uid, "active": "1", "replicas": "3", "app_port": "8080"})
 				Expect(err).NotTo(HaveOccurred())
 
 				By("And a LynqHub with extraValueMappings for numeric fields")
 				// Update hub to include extra value mappings
-				hubYAML := fmt.Sprintf(`
-apiVersion: operator.lynq.sh/v1
-kind: LynqHub
-metadata:
-  name: %s
-  namespace: %s
-spec:
-  source:
-    type: mysql
-    syncInterval: 5s
-    mysql:
-      host: mysql.%s.svc.cluster.local
-      port: 3306
-      database: testdb
-      table: %s
-      username: root
-      passwordRef:
-        name: mysql-root-password
-        key: password
-  valueMappings:
-    uid: id
-    activate: active
-  extraValueMappings:
-    replicas: replicas
-    appPort: app_port
-`, hubName, policyTestNamespace, sharedMySQLNamespace, testTable)
-				cmd = exec.Command("kubectl", "apply", "-f", "-")
+				hubYAML := GetTestDatasource().HubYAML(hubName, policyTestNamespace, sharedDBNamespace, "5s", testTable, map[string]string{"uid": "id", "activate": "active"}, map[string]string{"replicas": "replicas", "appPort": "app_port"})
+				cmd := exec.Command("kubectl", "apply", "-f", "-")
 				cmd.Stdin = utils.StringReader(hubYAML)
 				_, err = utils.Run(cmd)
 				Expect(err).NotTo(HaveOccurred())

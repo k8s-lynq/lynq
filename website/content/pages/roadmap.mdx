@@ -1,8 +1,8 @@
 ---
 title: "Roadmap"
-description: "Lynq roadmap: completed milestones in v1.0–v1.1, planned features for v1.2 (PostgreSQL, enhanced observability) and v1.3 (node sharding, advanced multi-tenancy) and beyond."
+description: "Lynq roadmap: completed milestones in v1.0–v1.1, datasource support and planned observability features for v1.2 and v1.3 (node sharding, advanced multi-tenancy) and beyond."
 ---
-Completed milestones (v1.0, v1.1) and planned features for v1.2 and beyond.
+Completed milestones (v1.0, v1.1, v1.2.0) and planned features for v1.2 and beyond.
 
 ## v1.0 ✅
 
@@ -13,7 +13,7 @@ Released
 </Callout>
 
 ### Features
-- ✅ MySQL datasource support
+- ✅ Initial datasource adapter
 - ✅ Template-based resource generation
 - ✅ Server-Side Apply (SSA)
 - ✅ Dependency management with DAG
@@ -113,13 +113,6 @@ Cross-namespace support and operational improvements
   - Lynq-started rollouts detected by live spec change
   - Stalled rollouts reported via `progressDeadlineSeconds`; recovering nodes no longer counted as failed
 
-- ✅ **Honest Status & Safe Installs** (v1.1.24)
-  - `lynq render` CLI: see what a LynqForm creates for each row, with no cluster or database
-  - A Deployment whose rolling update cannot finish is no longer Ready on its old pods
-  - A conflict is reported as a conflict, not also as a failure, and a conflict found by the periodic re-apply stays visible until it is resolved
-  - A templated `targetNamespace` is recorded in the LynqNode, so its resources are found and counted
-  - Helm chart installs with `--create-namespace` alone and never deletes the namespace it created
-
 ## v1.2
 
 <Callout type="info" title="Focus">
@@ -130,11 +123,18 @@ Additional datasources and enhanced observability
 
 ### New Features
 
-- [ ] **PostgreSQL Datasource**
-  - Full PostgreSQL support
-  - Connection pooling
-  - SSL/TLS support
-  - Query optimization
+- ✅ **PostgreSQL and SQLite datasources** (v1.2.0)
+  - PostgreSQL connection pooling and TLS verification
+  - Read-only SQLite files scoped to the Hub namespace
+
+- ✅ **Honest Status & Safe Installs** (v1.2.0)
+  - `lynq render` CLI: see what a LynqForm creates for each row, with no cluster or database
+  - A Deployment whose rolling update cannot finish is no longer Ready on its old pods
+  - A conflict is reported as a conflict, not also as a failure, and a conflict found by the periodic re-apply stays visible until it is resolved
+  - A templated `targetNamespace` is recorded in the LynqNode, so its resources are found and counted
+  - Helm chart installs with `--create-namespace` alone and never deletes the namespace it created
+
+- [ ] PostgreSQL query optimization
 
 - [ ] **Enhanced Metrics Dashboard**
   - Multi-node metrics visualization

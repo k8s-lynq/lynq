@@ -5,13 +5,13 @@ import { Illustration } from '@/components/illustration';
 import { JsonLd } from '@/components/json-ld';
 import { LandingDemo } from '@/components/landing/landing-demo';
 import { CopyCommand } from '@/components/landing/copy-command';
-import { replProps } from '@/lib/rendered';
+import { heroHubFiles, replProps } from '@/lib/rendered';
 import { HOME_CARD, shareMetadata } from '@/lib/og-metadata';
 import { examplesSource } from '@/lib/source';
 import { appName, definition, githubUrl, siteUrl } from '@/lib/shared';
 
 // Copy comes from website/POSITIONING.md. Inputs come from examples/customer-web.
-const HEADLINE = 'Provision Kubernetes resources from MySQL rows.';
+const HEADLINE = 'Provision Kubernetes resources from rows in your datasource.';
 const SUBHEADLINE =
   'Define a template once. Lynq creates, updates and removes each customer’s stack as their database row changes.';
 
@@ -88,6 +88,7 @@ const LANDING_EXAMPLE_SUMMARIES: Record<string, string> = {
 };
 
 export default async function HomePage() {
+  const session = replProps();
   const examples = examplesSource.getPages().filter((p) => p.slugs.length > 0).slice(0, 6);
 
   return (
@@ -106,7 +107,8 @@ export default async function HomePage() {
       />
 
       <LandingDemo
-        session={{ ...replProps(), script: HERO_SCRIPT }}
+        session={{ ...session, script: HERO_SCRIPT }}
+        hubs={heroHubFiles(session.files['lynqhub.yaml'])}
         install={
           <div className="hero-rise mt-6 rounded-xl border border-lynq-border bg-lynq-surface p-4 md:p-5" style={{ animationDelay: '0.8s' }}>
             <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
@@ -126,7 +128,7 @@ export default async function HomePage() {
           </div>
         }
       >
-        <div className="relative z-10 mx-auto flex max-w-4xl flex-col items-center text-center">
+        <div className="pointer-events-none relative z-10 mx-auto flex max-w-4xl flex-col items-center text-center">
           <p className="hero-rise inline-flex items-center gap-2 rounded-full border border-lynq-border bg-lynq-surface px-3 py-1 font-mono text-[11px] uppercase tracking-widest text-lynq-primary">
             <span aria-hidden className="size-1.5 rounded-full bg-lynq-primary" />
             Infrastructure as Data
@@ -142,7 +144,7 @@ export default async function HomePage() {
           <p className="hero-rise mt-4 max-w-2xl text-base text-balance text-lynq-muted sm:text-lg" style={{ animationDelay: '0.45s' }}>
             {SUBHEADLINE}
           </p>
-          <div className="hero-rise mt-6 flex flex-wrap justify-center gap-3" style={{ animationDelay: '0.6s' }}>
+          <div className="hero-rise mt-6 flex flex-wrap justify-center gap-3 [&_a]:pointer-events-auto" style={{ animationDelay: '0.6s' }}>
             <Link
               href="/playground"
               className="rounded-full bg-lynq-primary px-5 py-2.5 text-sm font-medium text-[var(--lynq-primary-foreground)] hover:opacity-90"

@@ -1,0 +1,20 @@
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: postgres-nodes
+spec:
+  source:
+    type: postgresql
+    syncInterval: 30s
+    postgresql:
+      host: postgres.example.org
+      database: operations
+      schema: public
+      table: nodes
+      username: node_reader
+      passwordRef:
+        name: postgres-reader
+        key: password
+  valueMappings:
+    uid: id
+    activate: active

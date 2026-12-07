@@ -391,7 +391,7 @@ This project is a Kubernetes operator built with controller-runtime. Tests focus
 - **Controller reconciliation behavior**: How controllers respond to CR changes
 - **CRD lifecycle**: LynqHub, LynqForm, LynqNode creation, updates, deletion
 - **Resource provisioning**: Kubernetes resources created by the operator
-- **External integrations**: MySQL datasource synchronization
+- **External integrations**: Datasource synchronization
 - **Status management**: Conditions, metrics, and resource tracking
 
 ## Ginkgo/Gomega BDD Framework

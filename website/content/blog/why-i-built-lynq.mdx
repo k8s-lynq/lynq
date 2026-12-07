@@ -69,7 +69,7 @@ That's when I decided to open source it. This seemed like a problem others were 
 
 ## Refactoring for General Use
 
-After deciding to open source, the first thing I did was make the interface more generic. We were using MySQL, so Tenant Operator only supported MySQL, but I redesigned the datasource interface to accommodate popular databases like PostgreSQL.
+After deciding to open source, the first thing I did was make the interface more generic. Our team had a single datasource. I redesigned the interface so other teams could add adapters for theirs.
 
 The domain-specific terms like "tenant" and "customer" were replaced with more abstract concepts:
 
@@ -151,7 +151,7 @@ Building these safety features one by one brought it to production-ready level.
 
 ## Lynq's Vision
 
-Lynq 1.x focused on using MySQL as a data source. There's plenty of room to expand.
+When I wrote this, Lynq polled a single kind of datasource. These were my goals at the time.
 
 ### Short-term Goals (v1.x ~ v2.0)
 

@@ -116,10 +116,8 @@ var _ = Describe("LynqHub Garbage Collection", Ordered, func() {
 				}, policyTestTimeout, policyTestInterval).Should(Succeed())
 
 				By("When the activate flag is set to false in MySQL")
-				updateSQL := fmt.Sprintf("UPDATE %s SET active=0 WHERE id='%s';", testTable, uid)
-				cmd := exec.Command("kubectl", "exec", "-n", sharedMySQLNamespace, "deployment/mysql", "--",
-					"mysql", "-h", "127.0.0.1", "-uroot", "-ptest-password", "testdb", "-e", updateSQL)
-				_, err := utils.Run(cmd)
+				updateSQL := fmt.Sprintf("UPDATE %s SET active=FALSE WHERE id='%s';", testTable, uid)
+				_, err := GetTestDatasource().ExecSQL(sharedDBNamespace, updateSQL)
 				Expect(err).NotTo(HaveOccurred())
 
 				By("Then the LynqNode should be deleted after sync")
@@ -224,10 +222,8 @@ var _ = Describe("LynqHub Garbage Collection", Ordered, func() {
 				}
 
 				By("When gc-uid-2 is deactivated")
-				updateSQL := fmt.Sprintf("UPDATE %s SET active=0 WHERE id='gc-uid-2';", testTable)
-				cmd := exec.Command("kubectl", "exec", "-n", sharedMySQLNamespace, "deployment/mysql", "--",
-					"mysql", "-h", "127.0.0.1", "-uroot", "-ptest-password", "testdb", "-e", updateSQL)
-				_, err := utils.Run(cmd)
+				updateSQL := fmt.Sprintf("UPDATE %s SET active=FALSE WHERE id='gc-uid-2';", testTable)
+				_, err := GetTestDatasource().ExecSQL(sharedDBNamespace, updateSQL)
 				Expect(err).NotTo(HaveOccurred())
 
 				By("Then only gc-uid-2's LynqNode should be deleted")
@@ -293,10 +289,8 @@ var _ = Describe("LynqHub Garbage Collection", Ordered, func() {
 				}, policyTestTimeout, policyTestInterval).Should(Succeed())
 
 				By("When the activate flag is set to false in MySQL")
-				updateSQL := fmt.Sprintf("UPDATE %s SET active=0 WHERE id='%s';", testTable, uid)
-				cmd := exec.Command("kubectl", "exec", "-n", sharedMySQLNamespace, "deployment/mysql", "--",
-					"mysql", "-h", "127.0.0.1", "-uroot", "-ptest-password", "testdb", "-e", updateSQL)
-				_, err := utils.Run(cmd)
+				updateSQL := fmt.Sprintf("UPDATE %s SET active=FALSE WHERE id='%s';", testTable, uid)
+				_, err := GetTestDatasource().ExecSQL(sharedDBNamespace, updateSQL)
 				Expect(err).NotTo(HaveOccurred())
 
 				By("Then the LynqNode should be deleted")
@@ -323,7 +317,7 @@ var _ = Describe("LynqHub Garbage Collection", Ordered, func() {
 				}, policyTestTimeout, policyTestInterval).Should(Succeed())
 
 				By("And the orphan reason should be LynqNodeDeleted")
-				cmd = exec.Command("kubectl", "get", "configmap", configMapName, "-n", policyTestNamespace,
+				cmd := exec.Command("kubectl", "get", "configmap", configMapName, "-n", policyTestNamespace,
 					"-o", "jsonpath={.metadata.annotations.lynq\\.sh/orphaned-reason}")
 				output, err := utils.Run(cmd)
 				Expect(err).NotTo(HaveOccurred())
@@ -363,10 +357,8 @@ var _ = Describe("LynqHub Garbage Collection", Ordered, func() {
 				}, policyTestTimeout, policyTestInterval).Should(Succeed())
 
 				By("When the activate flag is set to false")
-				updateSQL := fmt.Sprintf("UPDATE %s SET active=0 WHERE id='%s';", testTable, uid)
-				cmd := exec.Command("kubectl", "exec", "-n", sharedMySQLNamespace, "deployment/mysql", "--",
-					"mysql", "-h", "127.0.0.1", "-uroot", "-ptest-password", "testdb", "-e", updateSQL)
-				_, err := utils.Run(cmd)
+				updateSQL := fmt.Sprintf("UPDATE %s SET active=FALSE WHERE id='%s';", testTable, uid)
+				_, err := GetTestDatasource().ExecSQL(sharedDBNamespace, updateSQL)
 				Expect(err).NotTo(HaveOccurred())
 
 				By("Then the LynqNode should be deleted")
@@ -377,10 +369,8 @@ var _ = Describe("LynqHub Garbage Collection", Ordered, func() {
 				}, policyTestTimeout, policyTestInterval).Should(Succeed())
 
 				By("When the activate flag is set back to true")
-				updateSQL = fmt.Sprintf("UPDATE %s SET active=1 WHERE id='%s';", testTable, uid)
-				cmd = exec.Command("kubectl", "exec", "-n", sharedMySQLNamespace, "deployment/mysql", "--",
-					"mysql", "-h", "127.0.0.1", "-uroot", "-ptest-password", "testdb", "-e", updateSQL)
-				_, err = utils.Run(cmd)
+				updateSQL = fmt.Sprintf("UPDATE %s SET active=TRUE WHERE id='%s';", testTable, uid)
+				_, err = GetTestDatasource().ExecSQL(sharedDBNamespace, updateSQL)
 				Expect(err).NotTo(HaveOccurred())
 
 				By("Then the LynqNode should be recreated")

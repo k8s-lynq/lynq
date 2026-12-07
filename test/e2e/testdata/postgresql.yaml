@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgresql
+spec:
+  selector:
+    matchLabels: {app: postgresql}
+  template:
+    metadata:
+      labels: {app: postgresql}
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:17
+        env:
+        - {name: POSTGRES_DB, value: testdb}
+        - {name: POSTGRES_PASSWORD, value: test-password}
+        readinessProbe:
+          exec:
+            command: [pg_isready, -h, "127.0.0.1", -U, postgres, -d, testdb]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgresql
+spec:
+  ports: [{port: 5432}]
+  selector: {app: postgresql}

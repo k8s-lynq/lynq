@@ -132,6 +132,7 @@ test: manifests generate fmt vet setup-envtest ## Run tests.
 # CertManager is installed by default; skip with:
 # - CERT_MANAGER_INSTALL_SKIP=true
 KIND_CLUSTER ?= lynq-test-e2e
+E2E_KUBECONFIG = $(LOCALBIN)/$(KIND_CLUSTER).kubeconfig
 
 .PHONY: setup-test-e2e
 setup-test-e2e: ## Set up a Kind cluster for e2e tests if it does not exist
@@ -139,18 +140,23 @@ setup-test-e2e: ## Set up a Kind cluster for e2e tests if it does not exist
 		echo "Kind is not installed. Please install Kind manually."; \
 		exit 1; \
 	}
-	@case "$$($(KIND) get clusters)" in \
-		*"$(KIND_CLUSTER)"*) \
-			echo "Kind cluster '$(KIND_CLUSTER)' already exists. Skipping creation." ;; \
-		*) \
-			echo "Creating Kind cluster '$(KIND_CLUSTER)'..."; \
-			$(KIND) create cluster --name $(KIND_CLUSTER) ;; \
-	esac
+	@mkdir -p "$(LOCALBIN)"
+	@if $(KIND) get clusters | grep -Fxq "$(KIND_CLUSTER)"; then \
+		$(KIND) get kubeconfig --name "$(KIND_CLUSTER)" > "$(E2E_KUBECONFIG)"; \
+	else \
+		$(KIND) create cluster --name "$(KIND_CLUSTER)" --kubeconfig "$(E2E_KUBECONFIG)"; \
+	fi
 
 .PHONY: test-e2e
 test-e2e: setup-test-e2e manifests generate fmt vet ## Run the e2e tests. Expected an isolated environment using Kind.
-	KIND_CLUSTER=$(KIND_CLUSTER) go test ./test/e2e/ -v -ginkgo.v -timeout 60m
+	KUBECONFIG="$(E2E_KUBECONFIG)" KIND_CLUSTER=$(KIND_CLUSTER) go test -count=1 ./test/e2e/ -v -ginkgo.v -timeout 60m
 	$(MAKE) cleanup-test-e2e
+
+.PHONY: test-e2e-all
+test-e2e-all: ## Run the complete E2E suite on each supported datasource.
+	@for db in mysql postgresql sqlite; do \
+		LYNQ_E2E_DATASOURCE=$$db $(MAKE) test-e2e KIND_CLUSTER=$(KIND_CLUSTER)-$$db || exit $$?; \
+	done
 
 # FOCUS is the ginkgo focus pattern for filtering tests (supports regex)
 # Example: make test-e2e-focus FOCUS="should update lynqnode_resources_ready"
@@ -163,18 +169,18 @@ test-e2e-focus: setup-test-e2e manifests generate fmt vet reset-test-e2e ## Run 
 		echo "Error: FOCUS is required. Usage: make test-e2e-focus FOCUS=\"test pattern\""; \
 		exit 1; \
 	fi
-	KIND_CLUSTER=$(KIND_CLUSTER) go test ./test/e2e/ -v -ginkgo.v -ginkgo.focus="$(FOCUS)" -timeout 15m
+	KUBECONFIG="$(E2E_KUBECONFIG)" KIND_CLUSTER=$(KIND_CLUSTER) go test -count=1 ./test/e2e/ -v -ginkgo.v -ginkgo.focus="$(FOCUS)" -timeout 15m
 
 .PHONY: reset-test-e2e
-reset-test-e2e: ## Reset the e2e test environment by cleaning up namespaces and resources (keeps cluster)
+reset-test-e2e: setup-test-e2e ## Reset the e2e test environment by cleaning up namespaces and resources (keeps cluster)
 	@echo "Cleaning up e2e test environment..."
-	@$(KUBECTL) --context kind-$(KIND_CLUSTER) delete ns lynq-system policy-test lynq-test --ignore-not-found=true --wait=false 2>/dev/null || true
+	@$(KUBECTL) --kubeconfig "$(E2E_KUBECONFIG)" --context kind-$(KIND_CLUSTER) delete ns lynq-system policy-test lynq-test datasource-shared --ignore-not-found=true --wait=false 2>/dev/null || true
 	@echo "Waiting for namespaces to be deleted..."
-	@for ns in lynq-system policy-test lynq-test; do \
-		while $(KUBECTL) --context kind-$(KIND_CLUSTER) get ns $$ns >/dev/null 2>&1; do \
-			$(KUBECTL) --context kind-$(KIND_CLUSTER) get ns $$ns -o json 2>/dev/null | \
+	@for ns in lynq-system policy-test lynq-test datasource-shared; do \
+		while $(KUBECTL) --kubeconfig "$(E2E_KUBECONFIG)" --context kind-$(KIND_CLUSTER) get ns $$ns >/dev/null 2>&1; do \
+			$(KUBECTL) --kubeconfig "$(E2E_KUBECONFIG)" --context kind-$(KIND_CLUSTER) get ns $$ns -o json 2>/dev/null | \
 				sed 's/"finalizers": \[[^]]*\]/"finalizers": []/' | \
-				$(KUBECTL) --context kind-$(KIND_CLUSTER) replace --raw "/api/v1/namespaces/$$ns/finalize" -f - 2>/dev/null || true; \
+				$(KUBECTL) --kubeconfig "$(E2E_KUBECONFIG)" --context kind-$(KIND_CLUSTER) replace --raw "/api/v1/namespaces/$$ns/finalize" -f - 2>/dev/null || true; \
 			sleep 1; \
 		done; \
 	done
@@ -182,7 +188,7 @@ reset-test-e2e: ## Reset the e2e test environment by cleaning up namespaces and 
 
 .PHONY: cleanup-test-e2e
 cleanup-test-e2e: ## Tear down the Kind cluster used for e2e tests
-	@$(KIND) delete cluster --name $(KIND_CLUSTER)
+	@$(KIND) delete cluster --name $(KIND_CLUSTER) --kubeconfig "$(E2E_KUBECONFIG)"
 
 .PHONY: lint
 lint: golangci-lint ## Run golangci-lint linter

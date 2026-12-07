@@ -122,7 +122,7 @@ the field and its owner:
 **Cause.** `acme-settings` already exists, and its `.data.plan` belongs to `kubectl-create`. With
 the default `conflictPolicy: Stuck`, Lynq does not overwrite a field another manager owns: it
 leaves the object alone and reports it. In Lynq 1.1.23, which this output is from, a conflicting
-resource also counts as failed, hence `ResourceFailuresAndConflicts`; from the next release a
+resource also counts as failed, hence `ResourceFailuresAndConflicts`; from 1.2.0 a
 conflict alone reports `ResourceConflicts` and leaves `failedResources` at 0.
 
 <Illustration id="conflict-policy" />
