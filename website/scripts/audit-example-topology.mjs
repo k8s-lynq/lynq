@@ -197,12 +197,96 @@ async function checkForcedMotion(browser) {
   writeFileSync(join(directory, 'forced-motion.json'), JSON.stringify(results, null, 2));
 }
 
+async function checkReducedMotionEarlyFrames(browser) {
+  const results = [];
+  for (const [slug, from, to, width] of [
+    ['preview-environments', 'preview-before', 'preview-open', 1440],
+    ['multi-tier', 'tiers-api', 'tiers-web', 390],
+  ]) {
+    const mobile = width === 390;
+    const page = await browser.newPage({
+      viewport: { width, height: mobile ? 844 : 900 }, hasTouch: mobile, isMobile: mobile,
+      colorScheme: mobile ? 'light' : 'dark', reducedMotion: 'reduce',
+    });
+    await page.addInitScript(() => {
+      window.canvasTransitionRuns = [];
+      document.addEventListener('transitionrun', (event) => {
+        if (event.target.closest('[role="region"]:has(> [data-topology-world])')) {
+          window.canvasTransitionRuns.push(event.propertyName);
+        }
+      }, true);
+    });
+    const panel = page.getByRole('complementary', { name: 'Example topology' });
+    const world = panel.locator('[data-topology-world]');
+    const pairs = expected(examples[slug].find(({ id }) => id === to));
+    const waitForStage = (stage) =>
+      page.waitForFunction((id) => document.querySelector('[data-example-step]')?.dataset.exampleStep === id, stage);
+    await page.goto(new URL(`examples/${slug}#${from}`, base).href);
+    await waitForStage(from);
+    await page.evaluate(() => document.fonts.ready);
+    if (mobile) await panel.getByRole('button', { name: 'Zoom in' }).click();
+    await page.locator(`#${to}`).evaluate((marker) => marker.scrollIntoView({ behavior: 'instant' }));
+    await waitForStage(to);
+    await page.waitForFunction((count) => document.querySelectorAll('[data-topology-edge]').length === count, pairs.length);
+    if (!mobile) {
+      await panel.getByRole('button', { name: 'Zoom in' }).click();
+      // Start the Fit check from the zoomed camera, after the browser has applied its transform.
+      await page.waitForFunction(() => {
+        const world = document.querySelector('[data-topology-world]');
+        return Math.abs(new DOMMatrix(getComputedStyle(world).transform).a - Number(world.dataset.scale)) < .0001;
+      });
+      assert.ok((await page.evaluate(geometry)).some(({ clipped }) => clipped), 'Preview zoom sets up clipped paths');
+    }
+
+    const result = await world.evaluate(async (root, source) => {
+      const sample = new Function(`return (${source})()`);
+      const viewport = root.parentElement;
+      const panel = viewport.closest('[data-example-step]');
+      const previousScale = Number(root.dataset.scale);
+      panel.querySelector('button[aria-label="Fit to view"]').click();
+      const frames = [];
+      // Start sampling on the first browser frame after Fit, with no round trip or settling delay.
+      for (let frame = 1; frame <= 4; frame++) {
+        await new Promise(requestAnimationFrame);
+        frames.push({
+          frame, edges: sample(), scale: Number(root.dataset.scale),
+          renderedScale: new DOMMatrix(getComputedStyle(root).transform).a,
+          animations: viewport.getAnimations({ subtree: true }).map(
+            (animation) => animation.transitionProperty ?? animation.animationName ?? animation.constructor.name),
+        });
+      }
+      const transitionProperties = [...new Set([viewport, ...viewport.querySelectorAll('*')].flatMap(
+        (element) => [null, '::before', '::after'].map((pseudo) => getComputedStyle(element, pseudo).transitionProperty),
+      ))];
+      return { previousScale, frames, transitionProperties, transitionRuns: window.canvasTransitionRuns };
+    }, geometry.toString());
+    const label = `${slug}/${to} at ${width}px`;
+    results.push({ slug, stage: to, width, ...result });
+    writeFileSync(join(directory, 'early-motion.json'), JSON.stringify(results, null, 2));
+    assert.ok(result.frames[0].scale < result.previousScale, `${label} Fit commits a smaller camera on frame 1`);
+    for (const { frame, edges, scale, renderedScale, animations } of result.frames) {
+      const pose = `${label}, post-Fit frame ${frame}`;
+      assert.deepEqual(observedPairs(edges), pairs, `${pose} dependencies`);
+      const bad = edges.filter((edge) => edge.endpoint || edge.line.length || edge.arrow.length || edge.missingMarker || edge.clipped);
+      assert.deepEqual(bad, [], `${pose} occluded, missing or clipped path`);
+      assert.ok(Math.abs(scale - renderedScale) < .0001, `${pose} camera is current`);
+      assert.deepEqual(animations, [], `${pose} canvas animations`);
+    }
+    assert.deepEqual(result.transitionProperties, ['none'], `${label} canvas transition properties`);
+    assert.deepEqual(result.transitionRuns, [], `${label} canvas transition events`);
+    await panel.screenshot({ path: join(directory, `${slug}-${width}-reduced.png`) });
+    console.log(`${label}: all four post-Fit frames passed, zero canvas transitions`);
+    await page.close();
+  }
+}
+
 const browser = await chromium.launch();
 try {
-  if (mode !== 'baseline') await checkForcedMotion(browser);
+  if (mode === 'early') await checkReducedMotionEarlyFrames(browser);
+  else if (mode !== 'baseline') await checkForcedMotion(browser);
   const configurations = [[1440, 'no-preference'], [390, 'no-preference'], [390, 'reduce']];
   if (mode === 'verify') configurations.push([1440, 'reduce']);
-  for (const [width, reducedMotion] of mode === 'forced' ? [] : configurations) {
+  for (const [width, reducedMotion] of mode === 'forced' || mode === 'early' ? [] : configurations) {
     const page = await browser.newPage({
       viewport: { width, height: width === 390 ? 844 : 900 },
       hasTouch: width === 390, isMobile: width === 390, colorScheme: width === 390 ? 'light' : 'dark', reducedMotion,
@@ -263,7 +347,7 @@ try {
 } finally {
   await browser.close();
 }
-if (mode !== 'forced') writeFileSync(join(directory, 'geometry.json'), JSON.stringify(snapshots, null, 2));
+if (mode !== 'forced' && mode !== 'early') writeFileSync(join(directory, 'geometry.json'), JSON.stringify(snapshots, null, 2));
 const counts = {};
 for (const { phase, edges, animating } of snapshots) {
   const metrics = counts[phase.startsWith('motion') ? 'motion' : phase] ??= { frames: 0, moving: 0, edges: 0, line: 0, arrow: 0, endpoint: 0, clipped: 0, missingMarker: 0 };
@@ -276,7 +360,7 @@ for (const { phase, edges, animating } of snapshots) {
     }
   }
 }
-console.log(JSON.stringify(counts, null, 2));
+if (mode !== 'early') console.log(JSON.stringify(counts, null, 2));
 if (mode === 'verify') {
   for (const [phase, { line, arrow, endpoint, missingMarker, clipped }] of Object.entries(counts)) {
     assert.equal(line + arrow + endpoint + missingMarker + (phase === 'fit' ? clipped : 0), 0, `${phase} topology geometry`);
