@@ -2,6 +2,8 @@
 title: "Custom Domain Provisioning"
 description: "Per-node custom domains with automatic DNS records (ExternalDNS) and TLS certificates (cert-manager), driven by a database column. No manual DNS ops."
 ---
+<ExampleStage id="start" />
+
 Your users want `app.theirdomain.com` instead of `acme-corp.yourplatform.com`. The challenge: issuing TLS certificates, creating DNS records, and tearing it all down when a customer churns — multiplied by every customer.
 
 Set `domain_verified = TRUE` in your database and Lynq creates the Ingress. ExternalDNS creates the DNS record. cert-manager issues the certificate. All three happen automatically.
@@ -28,6 +30,8 @@ kubectl get pods -n cert-manager
 kubectl get pods -l app.kubernetes.io/name=external-dns
 ```
 
+<ExampleStage id="schema" />
+
 ## Database Schema
 
 ```sql
@@ -46,6 +50,8 @@ CREATE TABLE nodes (
   memory_limit    VARCHAR(10)   DEFAULT '1Gi'
 );
 ```
+
+<ExampleStage id="domain-setup" />
 
 ## Minimal Setup
 
@@ -347,15 +353,23 @@ SELECT * FROM nodes
 WHERE custom_domain IS NOT NULL AND domain_verified = TRUE AND is_active = TRUE;
 ```
 
-Create a separate LynqHub pointing to this view, and reference it from the custom-ingress LynqForm.
+Create a separate LynqHub pointing to this view, and reference it from the custom-ingress LynqForm. The walkthrough shows the plan with that filter in effect.
 
 </Callout>
+
+<ExampleStage id="domain-default" />
+
+By default, the base Ingress serves the node under `yourplatform.com`.
+
+<ExampleStage id="domain-request" />
 
 ## Domain Verification Workflow
 
 1. User enters `app.acme.com` in your portal → `custom_domain = 'app.acme.com'`, `domain_verified = FALSE`
 2. Show user: "Point CNAME for `app.acme.com` to `acme-corp.yourplatform.com`"
 3. Your background job checks DNS periodically
+<ExampleStage id="domain-verify" />
+
 4. CNAME confirmed → `domain_verified = TRUE`
 5. Lynq creates the custom-domain Ingress on the next sync
 6. ExternalDNS creates the Route53/Cloudflare record

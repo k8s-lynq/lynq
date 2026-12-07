@@ -2,6 +2,8 @@
 title: "Blue-Green Deployments"
 description: "Zero-downtime blue-green deployments per node, controlled by a single database column. One SQL UPDATE switches traffic; another reverts it."
 ---
+<ExampleStage id="start" />
+
 A deployment goes wrong at 2am. Your rollback is one SQL statement: `UPDATE nodes SET active_color = 'blue'`. Traffic switches within the next sync interval — no YAML edits, no `helm rollback`, no kubectl involved.
 
 The `active_color` column in your database determines which environment is live. Lynq keeps both deployments running; the Service selector follows the column value.
@@ -18,6 +20,8 @@ The `active_color` column in your database determines which environment is live.
 - The Service selector is a template expression: `color: "{{ .activeColor }}"`. When the column changes, Lynq updates the selector and traffic shifts.
 - Rollback is the same operation as a deploy: update `active_color` and the Service re-points to the previous environment.
 
+<ExampleStage id="schema" />
+
 ## Database Schema
 
 ```sql
@@ -32,6 +36,8 @@ CREATE TABLE nodes (
   deployment_status  VARCHAR(20)  DEFAULT 'stable' -- stable | deploying | testing | rolled-back
 );
 ```
+
+<ExampleStage id="blue-setup" />
 
 ## Minimal Setup
 
@@ -81,7 +87,7 @@ spec:
         apiVersion: apps/v1
         kind: Deployment
         spec:
-          replicas: {{ ternary 3 1 (eq .activeColor "blue") | int }}
+          replicas: '{{ ternary 3 1 (eq .activeColor "blue") | int }}'
           selector:
             matchLabels:
               app: "{{ .uid }}"
@@ -104,7 +110,7 @@ spec:
         apiVersion: apps/v1
         kind: Deployment
         spec:
-          replicas: {{ ternary 3 1 (eq .activeColor "green") | int }}
+          replicas: '{{ ternary 3 1 (eq .activeColor "green") | int }}'
           selector:
             matchLabels:
               app: "{{ .uid }}"
@@ -165,7 +171,7 @@ spec:
             app: "{{ .uid }}"
             color: blue
         spec:
-          replicas: {{ ternary 3 1 (eq .activeColor "blue") | int }}
+          replicas: '{{ ternary 3 1 (eq .activeColor "blue") | int }}'
           selector:
             matchLabels:
               app: "{{ .uid }}"
@@ -206,7 +212,7 @@ spec:
             app: "{{ .uid }}"
             color: green
         spec:
-          replicas: {{ ternary 3 1 (eq .activeColor "green") | int }}
+          replicas: '{{ ternary 3 1 (eq .activeColor "green") | int }}'
           selector:
             matchLabels:
               app: "{{ .uid }}"
@@ -234,7 +240,7 @@ spec:
                       memory: 1Gi
 
   services:
-    - id: main
+    - id: svc-main
       nameTemplate: "{{ .uid }}-app"
       dependIds: ["blue", "green"]
       spec:
@@ -277,7 +283,7 @@ spec:
   ingresses:
     - id: main
       nameTemplate: "{{ .uid }}-ingress"
-      dependIds: ["main"]
+      dependIds: ["svc-main"]
       spec:
         apiVersion: networking.k8s.io/v1
         kind: Ingress
@@ -336,7 +342,11 @@ spec:
                           number: 80
 ```
 
+<ExampleStage id="blue-live" />
+
 ## Deployment Workflow
+
+<ExampleStage id="blue-stage" />
 
 ### 1. Stage the new version on the inactive environment
 
@@ -350,6 +360,8 @@ WHERE node_id = 'acme-corp';
 
 Lynq updates the green Deployment image. The blue Service selector is unchanged — production traffic is unaffected.
 
+<ExampleStage id="blue-test" />
+
 ### 2. Test against the inactive environment
 
 ```bash
@@ -357,6 +369,8 @@ Lynq updates the green Deployment image. The blue Service selector is unchanged 
 curl https://acme-corp-green.test.example.com/healthz
 # {"status":"healthy","version":"v2.0.0"}
 ```
+
+<ExampleStage id="blue-switch" />
 
 ### 3. Switch traffic
 
@@ -368,6 +382,8 @@ WHERE node_id = 'acme-corp';
 ```
 
 Lynq updates the Service selector. Green scales to 3 replicas; blue scales to 1.
+
+<ExampleStage id="blue-rollback" />
 
 ### 4. Roll back
 

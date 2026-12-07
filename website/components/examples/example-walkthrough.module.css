@@ -1,0 +1,386 @@
+.layout {
+  --sticky-top: calc(var(--fd-docs-row-3, var(--fd-header-height, 0px)) + 0.5rem);
+  --stage-offset: calc(var(--sticky-top) + 16rem);
+  --walkthrough-inline: 1;
+  --example-viewport-height: clamp(118px, 29svh, 244px);
+  display: grid;
+  grid-template-areas: "map" "prose";
+  min-width: 0;
+  gap: 1rem;
+  align-items: start;
+}
+
+.prose {
+  grid-area: prose;
+  min-width: 0;
+}
+
+.prose :is(h2, h3, h4)[id] {
+  scroll-margin-top: var(--stage-offset);
+}
+
+.marker {
+  display: block;
+  height: 0;
+  scroll-margin-top: var(--stage-offset);
+}
+
+.panel {
+  grid-area: map;
+  position: sticky;
+  top: var(--sticky-top);
+  z-index: 10;
+  min-width: 0;
+  padding: 0.65rem;
+  border: 1px solid var(--lynq-border);
+  border-radius: 0.8rem;
+  background: var(--lynq-background);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--lynq-foreground) 6%, transparent);
+}
+
+.header {
+  display: flex;
+  height: 3rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.stepControl {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border: 1px solid var(--lynq-border);
+  border-radius: 0.4rem;
+  color: var(--lynq-foreground);
+}
+
+.stepControl[href]:hover {
+  border-color: var(--lynq-primary);
+}
+
+.stepControl:focus-visible {
+  outline: 2px solid var(--lynq-primary);
+  outline-offset: 2px;
+}
+
+.stepControl[aria-disabled="true"] {
+  opacity: 0.4;
+}
+
+.empty {
+  position: relative;
+  z-index: 1;
+  padding: 1rem 0.75rem;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--lynq-foreground-muted);
+  background: var(--lynq-surface);
+  border: 1px dashed var(--lynq-border);
+  border-radius: 0.5rem;
+}
+
+.schema {
+  max-height: calc(var(--example-viewport-height) - 1.5rem);
+  overflow: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--lynq-border);
+  border-radius: 0.5rem;
+  background: var(--lynq-surface);
+}
+
+.schema:focus-visible {
+  outline: 2px solid var(--lynq-primary);
+  outline-offset: 2px;
+}
+
+.schema table {
+  width: 100%;
+  table-layout: fixed;
+  font-size: 0.6875rem;
+  line-height: 0.8125rem;
+}
+
+.schema :is(code, abbr) {
+  line-height: inherit;
+}
+
+.schema caption {
+  padding: 0.25rem 0.65rem;
+  text-align: left;
+  font-weight: 600;
+  color: var(--lynq-foreground);
+}
+
+.schema caption code {
+  float: right;
+  font-weight: 400;
+  color: var(--lynq-foreground-muted);
+}
+
+.schema th,
+.schema td {
+  border-top: 1px solid var(--lynq-border);
+  padding: 0.0625rem 0.5rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.schema tbody th {
+  font-weight: 500;
+}
+
+.schema [data-walkthrough-key] {
+  background: color-mix(in srgb, var(--lynq-primary) 8%, var(--lynq-surface));
+}
+
+.schema [data-walkthrough-key] :is(th, abbr) {
+  color: var(--lynq-foreground);
+  font-weight: 700;
+}
+
+.schema thead,
+.schema tbody td {
+  color: var(--lynq-foreground-muted);
+}
+
+.schema thead th:nth-child(2) {
+  width: 9em;
+}
+
+.schema thead th:last-child {
+  width: 3.5em;
+}
+
+.inputGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.15fr);
+  gap: 1.125rem;
+  align-items: end;
+}
+
+.sourceGroup {
+  min-width: 0;
+  padding-bottom: 0.3rem;
+}
+
+.configuration {
+  min-width: 0;
+  padding: 0.25rem 0.3rem 0.3rem;
+  border: 1px solid var(--lynq-border);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--lynq-kind-form) 4%, var(--lynq-surface));
+}
+
+.configuration h3 {
+  width: fit-content;
+  margin: 0 0 0.25rem 0.2rem;
+  color: var(--lynq-foreground-muted);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+}
+
+.configurationGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.inputCard {
+  --input-ink: var(--lynq-kind-form);
+  position: relative;
+  z-index: 3;
+  display: grid;
+  align-content: start;
+  width: 100%;
+  min-height: calc(2.35rem + var(--control-rows) * 0.9rem);
+  padding: 0.25rem 0.35rem;
+  border: 1px solid color-mix(in srgb, var(--input-ink) 45%, var(--lynq-border));
+  border-radius: 0.35rem;
+  background: var(--lynq-surface);
+  text-align: left;
+  line-height: 0.9rem;
+}
+
+.sourceGroup .inputCard {
+  --input-ink: var(--lynq-kind-row);
+  background: color-mix(in srgb, var(--input-ink) 7%, var(--lynq-surface));
+}
+
+.inputCard[data-topology-anchor="input:hub"] {
+  --input-ink: var(--lynq-kind-hub);
+}
+
+.inputCard strong {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.6875rem;
+}
+
+.inputCard span {
+  color: var(--lynq-foreground-muted);
+  font-size: 0.625rem;
+}
+
+.inputCard code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.625rem;
+}
+
+.renderer {
+  position: relative;
+  z-index: 3;
+  display: block;
+  width: fit-content;
+  margin: 1.15rem auto 0;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--lynq-kind-form) 40%, var(--lynq-border));
+  border-radius: 0.3rem;
+  background: var(--lynq-surface);
+  font-size: 0.6875rem;
+}
+
+.inputCard:hover,
+.renderer:hover {
+  border-color: var(--input-ink, var(--lynq-kind-form));
+}
+
+:is(.inputCard, .renderer):is([aria-pressed="true"], :focus-visible) {
+  outline: 1px solid var(--input-ink, var(--lynq-kind-form));
+  outline-offset: 2px;
+}
+
+.detail {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 1.5rem;
+  white-space: nowrap;
+  padding-top: 0.45rem;
+  font-size: 0.6875rem;
+  color: var(--lynq-foreground-muted);
+}
+
+.detail code {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--lynq-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail .inputNames {
+  overflow-x: auto;
+  text-overflow: clip;
+  scrollbar-width: thin;
+}
+
+.selectorCue {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.2rem;
+  margin-top: 0.125rem;
+  padding: 0 0.25rem;
+  border: 1px solid color-mix(in srgb, var(--lynq-primary) 60%, var(--lynq-border));
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--lynq-primary) 12%, var(--lynq-surface));
+  color: var(--lynq-foreground);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 0.75rem;
+}
+
+.selectorCue svg {
+  flex: none;
+  color: var(--lynq-primary);
+}
+
+.cueSlot {
+  display: block;
+  width: 100%;
+  margin-top: 0.15rem;
+}
+
+button:has(.cueSlot) > span[title] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.cue {
+  display: grid;
+  align-content: start;
+  max-width: 100%;
+  padding-left: 0.3rem;
+  border-left: 2px solid var(--lynq-primary);
+  overflow-wrap: anywhere;
+  color: var(--lynq-foreground);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 0.75rem;
+}
+
+.inputCard .cue,
+.inputCard .cue span {
+  color: var(--lynq-foreground);
+  font-size: 0.6875rem;
+  line-height: 0.75rem;
+}
+
+.inputCard:has(.cueSlot) {
+  min-height: calc(2.35rem + var(--control-rows) * 0.9rem + 0.75rem);
+}
+
+.sourceTable {
+  display: grid;
+}
+
+.outcome {
+  position: relative;
+  z-index: 3;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.outcome .cue {
+  padding-block: 0.125rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .detailValue {
+    animation: detail-change 320ms ease-out;
+  }
+
+  @keyframes detail-change {
+    from { color: var(--lynq-kind-form); }
+    to { color: var(--lynq-foreground); }
+  }
+}
+
+@media (min-width: 75rem) {
+  .layout {
+    --walkthrough-inline: 0;
+    --stage-offset: calc(var(--sticky-top) + 1.5rem);
+    --example-viewport-height: clamp(220px, calc(100svh - var(--sticky-top) - 11rem), 500px);
+    grid-template-areas: "prose map";
+    grid-template-columns: minmax(0, 1.35fr) minmax(20rem, 1fr);
+    gap: clamp(1rem, 2vw, 1.8rem);
+  }
+
+  .panel {
+    z-index: 1;
+  }
+
+  .schema table {
+    font-size: 0.75rem;
+    line-height: 1.125rem;
+  }
+}

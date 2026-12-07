@@ -2,9 +2,11 @@
 title: "Database per Node with Crossplane"
 description: "Provision a dedicated cloud database (RDS, Cloud SQL) per node using Lynq and Crossplane, driven by a database row."
 ---
+<ExampleStage id="start" />
+
 Some compliance requirements, data isolation needs, or enterprise contracts mean every customer must have their own database instance — not a schema, not a tenant prefix, a full RDS instance. Provisioning and decommissioning these manually is error-prone and time-consuming.
 
-Add a row to your `nodes` table and Lynq creates the Kubernetes workload; Crossplane provisions the RDS instance. When the row is deleted, the app is torn down and the database is preserved with a final snapshot.
+Add a row to your `nodes` table and Lynq creates the Kubernetes workload. Crossplane provisions the RDS instance. When the row is deleted, Lynq removes the app from its desired plan and applies the RDS resource's retention policy during cleanup.
 
 <Callout type="info" title="Time to working">
 
@@ -29,6 +31,8 @@ kubectl get providers
 # provider-aws   True        True      xpkg.upbound.io/upbound/provider-aws:...   5m
 ```
 
+<ExampleStage id="schema" />
+
 ## Database Schema
 
 ```sql
@@ -43,6 +47,8 @@ CREATE TABLE nodes (
   plan_type         VARCHAR(20)   DEFAULT 'basic'          -- basic | pro | enterprise
 );
 ```
+
+<ExampleStage id="db-before" />
 
 ## Minimal Setup
 
@@ -118,9 +124,9 @@ spec:
             engine: postgres
             engineVersion: "15.3"
             masterUsername: "{{ .uid }}"
-            allocatedStorage: {{ .dbStorageGb | int }}
+            allocatedStorage: '{{ .dbStorageGb | int }}'
             storageEncrypted: true
-            multiAZ: {{ .dbMultiAz }}
+            multiAZ: '{{ .dbMultiAz | bool }}'
             publiclyAccessible: false
             skipFinalSnapshot: false
             finalDBSnapshotIdentifier: "{{ .uid }}-final-{{ now | date \"20060102150405\" }}"
@@ -177,10 +183,10 @@ spec:
             engine: postgres
             engineVersion: "15.3"
             masterUsername: "{{ .uid }}"
-            allocatedStorage: {{ .dbStorageGb | int }}
+            allocatedStorage: '{{ .dbStorageGb | int }}'
             storageType: gp3
             storageEncrypted: true
-            multiAZ: {{ .dbMultiAz }}
+            multiAZ: '{{ .dbMultiAz | bool }}'
             publiclyAccessible: false
             vpcSecurityGroupIds:
               - sg-0123456789abcdef0
@@ -211,7 +217,7 @@ spec:
           labels:
             app: "{{ .uid }}"
         spec:
-          replicas: {{ ternary 2 1 (eq .planType "enterprise") | int }}
+          replicas: '{{ ternary 2 1 (eq .planType "enterprise") | int }}'
           selector:
             matchLabels:
               app: "{{ .uid }}"
@@ -264,12 +270,16 @@ Crossplane writes `endpoint`, `port`, `username`, and `password` into the Secret
 
 ## Provisioning Workflow
 
+<ExampleStage id="db-insert" />
+
 ### 1. Insert a node record
 
 ```sql
 INSERT INTO nodes (node_id, is_active, db_instance_class, db_storage_gb, plan_type)
 VALUES ('acme-corp', TRUE, 'db.t3.small', 50, 'pro');
 ```
+
+<ExampleStage id="db-provision" />
 
 ### 2. Lynq creates the LynqNode and starts provisioning
 
@@ -288,6 +298,8 @@ kubectl get rdsinstance -l node-id=acme-corp -w
 # acme-corp-postgres True    True     available   20m
 ```
 
+<ExampleStage id="db-remove" />
+
 ### 3. Decommission a node
 
 ```sql
@@ -297,7 +309,7 @@ UPDATE nodes SET is_active = FALSE WHERE node_id = 'acme-corp';
 DELETE FROM nodes WHERE node_id = 'acme-corp';
 ```
 
-The app Deployment is removed. The RDS instance is retained with a final snapshot.
+Lynq deletes the app Deployment. `deletionPolicy: Retain` tells Lynq to release the RDSInstance without directly deleting it. The RDSInstance is namespaced, so deleting its Namespace can still remove the object. Keep it in a namespace that survives app teardown if you need to retain it. The final snapshot settings apply when Crossplane deletes the AWS instance.
 
 ## Verify It Works
 

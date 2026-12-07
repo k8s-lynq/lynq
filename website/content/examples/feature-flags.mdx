@@ -2,6 +2,8 @@
 title: "Feature Flags"
 description: "Database boolean columns as infrastructure switches — flip a column to provision or remove Kubernetes resources per node."
 ---
+<ExampleStage id="start" />
+
 Enabling a feature for 50 customers the traditional way means 50 Helm upgrades or 50 kubectl edits. With Lynq, a feature flag is a database column. Update the column and the infrastructure follows — resources appear for nodes where the flag is on, disappear when it's off.
 
 <Callout type="info" title="Time to working">
@@ -21,6 +23,8 @@ Enabling a feature for 50 customers the traditional way means 50 Helm upgrades o
 - **Infrastructure-level** — the feature requires dedicated compute (GPU pod, webhook worker, cache cluster). Cost and resource usage should be zero when the feature is off.
 
 </Callout>
+
+<ExampleStage id="schema" />
 
 ## Database Schema
 
@@ -43,6 +47,8 @@ CREATE TABLE nodes (
   feature_config JSON
 );
 ```
+
+<ExampleStage id="flags-setup" />
 
 ## Pattern 1: Application-Level Flags
 
@@ -152,6 +158,12 @@ spec:
               targetPort: 8080
 ```
 
+<ExampleStage id="flags-base" />
+
+The base app uses the flag values from the node row.
+
+<ExampleStage id="flags-sso" />
+
 ### Enabling a flag
 
 ```sql
@@ -164,6 +176,8 @@ WHERE plan_type IN ('pro', 'enterprise');
 ```
 
 Lynq updates the Deployment env vars on the next sync. Kubernetes rolls out new pods.
+
+<ExampleStage id="flags-filter" />
 
 ## Pattern 2: Infrastructure-Level Flags
 
@@ -276,12 +290,18 @@ spec:
               targetPort: 8080
 ```
 
+<ExampleStage id="flags-enable" />
+
 ### Enabling and disabling
 
 ```sql
 -- Enable: node appears in the view → Lynq creates the AI Deployment
 UPDATE nodes SET feature_ai_assistant = TRUE WHERE node_id = 'acme-corp';
+```
 
+<ExampleStage id="flags-disable" />
+
+```sql
 -- Disable: node leaves the view → Lynq deletes the AI Deployment and frees the GPU
 UPDATE nodes SET feature_ai_assistant = FALSE WHERE node_id = 'acme-corp';
 ```
@@ -291,7 +311,7 @@ UPDATE nodes SET feature_ai_assistant = FALSE WHERE node_id = 'acme-corp';
 ```bash
 # Pattern 1: env var reflected in running pod
 kubectl exec deployment/acme-corp-app -- env | grep FEATURE_SSO
-# FEATURE_SSO=true
+# FEATURE_SSO=1
 
 # Pattern 2: AI LynqNode exists only for enabled nodes
 kubectl get lynqnodes -n lynq-system -l lynq.sh/hub=nodes-with-ai
