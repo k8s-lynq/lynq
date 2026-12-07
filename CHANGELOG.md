@@ -4,6 +4,10 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+### Added
+
+- LynqHub can poll PostgreSQL tables and views or an operator-mounted SQLite file using the existing datasource value mappings and node lifecycle. PostgreSQL defaults to TLS with hostname verification. SQLite opens the Hub namespace's dataset read-only on each sync.
+
 ### Fixed
 - A conflict or apply error hit by the periodic force-reapply now stays on the LynqNode while it lasts: a resource whose last apply failed is applied again on the next reconcile instead of being skipped, so the failure stays visible and clears within one reconcile of being resolved (a controller restart forgets it until the next periodic force-reapply). Before, the next reconcile skipped the apply (the applied-hash still matched) and reported the node as `Conflicted=False`, `Degraded=False`, so an external `kubectl patch` that took over a field stayed in place with no condition, metric or alert; only one `ResourceConflict` event showed it. Seen on kind with Lynq 1.1.23.
 - A Deployment whose RollingUpdate cannot finish (new pods crash while the old ones keep serving) is no longer Ready: a Deployment is Ready only once no pod of an older ReplicaSet is left, as `kubectl rollout status` waits for. Before, the LynqNode turned Ready on the old pods while the LynqHub kept its `maxSkew` slot, so a broken LynqForm change left the rollout `InProgress` forever instead of failing the node after `timeoutSeconds` and the rollout after `progressDeadlineSeconds`. The LynqHub and LynqNode controllers now share one Deployment readiness rule.

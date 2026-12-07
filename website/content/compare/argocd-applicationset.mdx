@@ -1,6 +1,6 @@
 ---
 title: "Argo CD ApplicationSet alternative for per-row resources: Lynq vs ApplicationSet"
-description: "An ApplicationSet makes one Argo CD Application per item from Git, clusters or SCM; Lynq makes one set of resources per row of a MySQL table. Pick the tool whose input already holds your list."
+description: "An ApplicationSet makes one Argo CD Application per item from Git, clusters or SCM; Lynq makes one set of resources per datasource row. Pick the tool whose input already holds your list."
 draft: true
 matrix:
   versions: { tool: "Argo CD 3.6", lynq: "1.1.23" }
@@ -27,7 +27,7 @@ matrix:
             note: "The list lives in Git, Argo CD's cluster list, your SCM provider, a custom resource (Cluster Decision Resource) or a service you write; Matrix and Merge combine them. See [Generators](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators/)."
           lynq:
             glyph: auto
-            title: Rows in a MySQL table
+            title: Rows in a datasource
             sub: a table or a view
             code:
               - "> INSERT INTO customers (id, active, image, plan)"
@@ -59,7 +59,7 @@ matrix:
               - "|   mysql:"
               - "|     table: customers"
             result: "yes"
-            note: MySQL is the only datasource today.
+            note: The hub maps datasource columns to template variables.
         - id: noticing
           topic: Noticing a change
           verdict: same

@@ -3,18 +3,19 @@
 import { Pause, Play } from 'lucide-react';
 import Image from 'next/image';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import type { DemoDatasource } from '@/lib/sim/customers';
 import type { DemoEvent } from '@/components/repl/use-session';
 import { RESOURCE_KINDS, resourceChanges, resourceCounts, type ResourceAction } from './cluster-hero-resources';
 import styles from './cluster-hero.module.css';
 
 const SOURCES = [
   { id: 'sql-server', image: '/hero/sql-server.svg' },
-  { id: 'postgresql', image: '/hero/postgresql.svg' },
-  { id: 'mysql', image: '/mysql-icon.svg' },
+  { id: 'postgresql', image: '/hero/postgresql.svg', label: 'PostgreSQL' },
+  { id: 'mysql', image: '/mysql-icon.svg', label: 'MySQL' },
   { id: 'mongodb', image: '/hero/mongodb.svg' },
-  { id: 'mariadb', image: '/hero/mariadb.svg' },
+  { id: 'sqlite', image: '/hero/sqlite.svg', label: 'SQLite' },
   { id: 'oracle-database', image: '/hero/oracle-database.png' },
-];
+] as const;
 const ROW_MS = 850;
 const RECONCILE_MS = 1100;
 const ACTIONS = ['delete', 'update', 'create'] as const;
@@ -123,7 +124,11 @@ function drawSignal(context: CanvasRenderingContext2D, curve: Curve, progress: n
   context.restore();
 }
 
-export function ClusterHero({ ref }: { ref: Ref<ClusterHeroHandle> }) {
+export function ClusterHero({ ref, datasource, onSelectDatasource }: {
+  ref: Ref<ClusterHeroHandle>;
+  datasource: DemoDatasource;
+  onSelectDatasource: (source: DemoDatasource) => void;
+}) {
   const artRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pauseRef = useRef<((paused: boolean) => void) | null>(null);
@@ -142,7 +147,7 @@ export function ClusterHero({ ref }: { ref: Ref<ClusterHeroHandle> }) {
     const context = drawingContext;
 
     const sourceTiles = [...art.querySelectorAll('[data-source]')];
-    const mysql = art.querySelector<HTMLElement>('[data-source="mysql"]')!;
+    const source = art.querySelector<HTMLElement>(`[data-source="${datasource}"]`)!;
     const lynqTile = art.querySelector('[data-lynq]')!;
     const kubernetesTile = art.querySelector('[data-kubernetes]')!;
     const cluster = art.querySelector<HTMLElement>('[data-cluster]')!;
@@ -150,11 +155,11 @@ export function ClusterHero({ ref }: { ref: Ref<ClusterHeroHandle> }) {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let width = 0;
     let height = 0;
-    let fanIn: { curve: Curve; active: boolean; behindCopy: boolean }[] = [];
+    let fanIn: { curve: Curve; active: boolean; demo: boolean; behindCopy: boolean }[] = [];
     let applyPath: Curve;
     let fanOut: Curve[] = [];
     let frame = 0;
-    let isPaused = false;
+    let isPaused = art.parentElement?.dataset.paused === 'true';
     let palette = pathPalette(art);
     let rowSignals: number[] = [];
     let clusterSignals: ClusterSignal[] = [];
@@ -168,13 +173,14 @@ export function ClusterHero({ ref }: { ref: Ref<ClusterHeroHandle> }) {
       clusterSignals = clusterSignals.filter(({ start }) => now < start + RECONCILE_MS);
       const reading = rowSignals.some((start) => now >= start);
       const rowActivity = String(reading);
-      if (mysql.dataset.rowSignal !== rowActivity) mysql.dataset.rowSignal = rowActivity;
+      if (source.dataset.rowSignal !== rowActivity) source.dataset.rowSignal = rowActivity;
 
       context.clearRect(0, 0, width, height);
-      for (const { curve, active, behindCopy } of fanIn) {
+      for (const { curve, active, demo, behindCopy } of fanIn) {
         if (active) {
           drawCurve(context, curve, colors.rowHalo, 6);
           drawCurve(context, curve, colors.row, 1.4);
+          if (!demo) continue;
           for (const start of rowSignals) {
             drawSignal(context, curve, (now - start) / ROW_MS, 'row', colors.rowSignal);
           }
@@ -244,7 +250,7 @@ export function ClusterHero({ ref }: { ref: Ref<ClusterHeroHandle> }) {
       fanIn = sourceTiles.map((tile) => {
         const id = tile.getAttribute('data-source');
         const source = center(tile, bounds);
-        const active = id === 'mysql';
+        const active = tile.hasAttribute('data-supported');
         const bend = source.x < lynq.x ? -0.045 : 0.045;
         const behindCopy = overlapCopy && id === 'mongodb';
         const firstBend = behindCopy
@@ -255,7 +261,7 @@ export function ClusterHero({ ref }: { ref: Ref<ClusterHeroHandle> }) {
         const dy = lastBend.y - lynq.y;
         const offset = (lynqRadius + 12) / (Math.max(Math.abs(dx), Math.abs(dy)) || 1);
         const endpoint = active ? lynq : { x: lynq.x + dx * offset, y: lynq.y + dy * offset };
-        return { active, behindCopy, curve: [source, firstBend, lastBend, endpoint] };
+        return { active, demo: id === datasource, behindCopy, curve: [source, firstBend, lastBend, endpoint] };
       });
       const drop = kubernetes.y - lynq.y;
       applyPath = [
@@ -349,10 +355,11 @@ export function ClusterHero({ ref }: { ref: Ref<ClusterHeroHandle> }) {
       themeObserver.disconnect();
       motion.removeEventListener('change', syncPlayback);
       document.removeEventListener('visibilitychange', syncPlayback);
+      source.dataset.rowSignal = 'false';
       pauseRef.current = null;
       receiverRef.current = null;
     };
-  }, []);
+  }, [datasource]);
 
   return (
     <figure className={styles.figure} data-paused={paused}>
@@ -370,13 +377,23 @@ export function ClusterHero({ ref }: { ref: Ref<ClusterHeroHandle> }) {
           </div>
         </div>
         <canvas ref={canvasRef} className={styles.paths} aria-hidden="true" />
-        {SOURCES.map(({ id, image }) => (
-          <div
-            key={id}
-            className={`${styles.tile} ${id === 'mysql' ? styles.mysql : styles.muted}`}
-            data-source={id}
+        {SOURCES.map(source => 'label' in source ? (
+          <button
+            key={source.id}
+            type="button"
+            className={`${styles.tile} ${styles.supported}`}
+            data-source={source.id}
+            data-supported
+            aria-label={`Play ${source.label} example`}
+            aria-pressed={source.id === datasource}
+            title={`Play ${source.label} example`}
+            onClick={() => onSelectDatasource(source.id)}
           >
-            <Image src={image} width={48} height={48} alt="" />
+            <Image src={source.image} width={48} height={48} alt={source.label} />
+          </button>
+        ) : (
+          <div key={source.id} className={`${styles.tile} ${styles.muted}`} data-source={source.id}>
+            <Image src={source.image} width={48} height={48} alt="" />
           </div>
         ))}
         <div className={`${styles.tile} ${styles.lynq}`} data-lynq>
@@ -399,9 +416,9 @@ export function ClusterHero({ ref }: { ref: Ref<ClusterHeroHandle> }) {
         </div>
       </div>
       <figcaption className="sr-only">
-        The diagram follows the terminal demo. Lynq reads MySQL rows and reconciles Kubernetes resources.
+        Solid curves connect the supported datasources to Lynq. The moving signal follows the current terminal example.
         Faint resource symbols show kinds the demo has not applied.
-        PostgreSQL, MongoDB, Microsoft SQL Server, MariaDB and Oracle Database are future integration candidates.
+        Dashed curves indicate potential integrations.
       </figcaption>
     </figure>
   );

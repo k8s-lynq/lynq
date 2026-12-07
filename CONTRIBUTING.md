@@ -85,10 +85,7 @@ Want to add support for a new datasource (PostgreSQL, MongoDB, REST API, etc.)?
 5. Document configuration and examples
 6. Submit PR
 
-**Example Datasources:**
-- ✅ MySQL (reference implementation)
-- 🚧 PostgreSQL (coming in v1.2)
-- 💡 Your datasource here!
+The built-in datasource adapters share row scanning and connection management in `internal/datasource/sql.go`.
 
 The adapter pattern makes it easy - check out the [detailed guide](https://lynq.sh/docs/contribute/datasource-adapter) for step-by-step instructions with code examples.
 
@@ -388,3 +385,7 @@ Feel free to reach out:
 - Open a [discussion](https://github.com/k8s-lynq/lynq/discussions)
 
 Thank you for contributing to Lynq! 🎉
+
+### Database E2E tests
+
+Run `make test-e2e-all` for all three databases. Run the full suite on an isolated Kind cluster with `LYNQ_E2E_DATASOURCE=postgresql make test-e2e`. Select `sqlite` or `mysql` to run the same specs against that backend. The default is `mysql`. CI runs every Kubernetes version and test group against all three.

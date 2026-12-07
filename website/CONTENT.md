@@ -4,6 +4,8 @@ Rules for every page on lynq.sh: docs, examples, comparison pages, blog posts an
 Agents writing content follow this file; reviewers check against it. Positioning, audiences and
 words live in [POSITIONING.md](POSITIONING.md); page locations in [IA.md](IA.md).
 
+Use **datasource** (데이터소스 in Korean) for the source a LynqHub reads. Name an engine when the reader needs to select an adapter, interpret an engine-specific field or command, or follow a concrete example. Use the same terminology in diagrams, page descriptions and shared headlines.
+
 ## The five rules
 
 1. **Nothing is a mockup.** Terminal output, YAML, status, events and Dashboard screenshots are
@@ -42,7 +44,7 @@ words live in [POSITIONING.md](POSITIONING.md); page locations in [IA.md](IA.md)
 ### Tutorial (blog posts and `/docs/guides/*` that teach a task)
 
 Title = the task as someone would search for it, plus the objection it removes:
-"Provision a namespace per customer from a MySQL table **without writing a controller**".
+"Provision a namespace per customer from a datasource **without writing a controller**".
 
 ```
 # <Task> without <objection>

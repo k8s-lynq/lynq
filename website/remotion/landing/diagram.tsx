@@ -29,28 +29,41 @@ export function Diagram({ frame, duration, name, children }: {
 
 const MARKS = {
   mysql: 'mysql-icon.svg',
+  postgresql: 'hero/postgresql.svg',
+  sqlite: 'hero/sqlite.svg',
   lynq: 'logo-128.png',
   kubernetes: 'k8s-logo.svg',
 };
 
-export function BrandBadge({ t, mark, x, y, size = 96, opacity = 1 }: {
+export function BrandBadge({ t, mark, x, y, size = 96, opacity = 1, depth = 0 }: {
   t: Theme;
   mark: keyof typeof MARKS;
   x: number;
   y: number;
   size?: number;
   opacity?: number;
+  depth?: number;
 }) {
+  const muted = Math.min(1, depth);
+  const border = tint(mark === 'kubernetes' ? t.kind.hub : t.primary, 65);
+  const markSize = size * 0.62;
   return (
-    <g transform={`translate(${x} ${y})`} opacity={opacity} data-brand={mark}>
+    <g transform={`translate(${x} ${y})${depth ? ` rotate(${5 * depth})` : ''}`} opacity={opacity} data-brand={mark}
+      style={depth > 0 ? { filter: `grayscale(${muted})` } : undefined}>
       <rect
         x={-size / 2} y={-size / 2} width={size} height={size} rx={size * 0.23}
-        fill={t.surface} stroke={tint(mark === 'kubernetes' ? t.kind.hub : t.primary, 65)} strokeWidth={3}
+        fill={depth ? `color-mix(in srgb, ${t.surfaceMuted} ${muted * 100}%, ${t.surface})` : t.surface}
+        stroke={depth ? `color-mix(in srgb, ${tint(t.muted, 42)} ${muted * 100}%, ${border})` : border}
+        strokeWidth={3}
       />
       <image
         href={staticFile(MARKS[mark])}
-        x={-size * 0.31} y={-size * 0.31} width={size * 0.62} height={size * 0.62}
-        style={{ filter: mark === 'mysql' && t.name === 'dark' ? 'brightness(2.3) saturate(.8)' : undefined }}
+        opacity={depth ? 1 - 0.28 * muted - 0.17 * (depth - muted) : undefined}
+        x={-markSize / 2} y={-markSize / 2} width={markSize} height={markSize}
+        style={{
+          colorScheme: mark === 'postgresql' || mark === 'sqlite' ? t.name : undefined,
+          filter: mark === 'mysql' && t.name === 'dark' ? 'brightness(2.3) saturate(.8)' : undefined,
+        }}
       />
     </g>
   );

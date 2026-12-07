@@ -117,7 +117,12 @@ type syncResult struct {
 func syncJSON(input string) string {
 	return call(input, func(_ request, hub *lynqv1.LynqHub, forms []*lynqv1.LynqForm) (any, error) {
 		plan := query.NewPlan(query.ForHub(hub))
-		fn := js.Global().Get("lynqQuery")
+		statement := plan.SQL()
+        if hub.Spec.Source.Type == lynqv1.SourceTypePostgreSQL || hub.Spec.Source.Type == lynqv1.SourceTypeSQLite {
+            // The simulation executes against its own single in-browser SQLite database.
+            statement = plan.QuotedSQL("")
+        }
+        fn := js.Global().Get("lynqQuery")
 		if fn.Type() != js.TypeFunction {
 			return nil, fmt.Errorf("the page has no lynqQuery function")
 		}
@@ -125,7 +130,7 @@ func syncJSON(input string) string {
 			Rows  [][]*string `json:"rows"`
 			Error string      `json:"error"`
 		}
-		if err := json.Unmarshal([]byte(fn.Invoke(plan.SQL()).String()), &answer); err != nil {
+		if err := json.Unmarshal([]byte(fn.Invoke(statement).String()), &answer); err != nil {
 			return nil, fmt.Errorf("lynqQuery: %w", err)
 		}
 		if answer.Error != "" {
@@ -135,7 +140,7 @@ func syncJSON(input string) string {
 		for i, values := range answer.Rows {
 			rows[i] = plan.Row(values)
 		}
-		return syncResult{Result: render.HubRows(hub, forms, rows), Query: plan.SQL()}, nil
+		return syncResult{Result: render.HubRows(hub, forms, rows), Query: statement}, nil
 	})
 }
 

@@ -71,3 +71,5 @@ export default defineConfig([
   },
 ])
 ```
+
+Run `npm run storybook` to preview the MySQL, PostgreSQL and SQLite hub details with local fixtures.

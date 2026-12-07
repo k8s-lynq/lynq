@@ -26,12 +26,12 @@ From `examples/customer-web` in the repository, with the table as a CSV file:
 
 ## Rows
 
-`--rows` takes a CSV file with a header row, or a JSON array of objects. Keys are **column names**, as in the database: the LynqHub's `valueMappings` and `extraValueMappings` map them to template variables, exactly as they do against MySQL.
+`--rows` takes a CSV file with a header row, or a JSON array of objects. Keys are **column names**, as in the database: the LynqHub's `valueMappings` and `extraValueMappings` map them to template variables, exactly as they do when reading the datasource.
 
 | In the file | Read as |
 |---|---|
 | CSV cell | the string as written |
-| JSON `true` / `false` | `"1"` / `"0"`, as MySQL returns a `BOOLEAN` |
+| JSON `true` / `false` | `"1"` / `"0"` |
 | JSON number | its decimal form |
 | JSON `null` | `""` |
 

@@ -1,7 +1,7 @@
 import { dependencySkippedMessage, groupRenderIssues, isRenderDegraded, type RenderIssueGroup } from './render-diagnostics';
 import type { PlaygroundCase } from './playground-case';
 /**
- * The landing demo's simulated MySQL table and cluster. Nothing here renders resources: every
+ * The landing demo's simulated datasource table and cluster. Nothing here renders resources: every
  * object comes from Lynq's engine (precomputed at build by scripts/render-examples.mjs, or the
  * WebAssembly build in the browser). This file only keeps the table, decides which rows are
  * active (the hub's rule), and prints SQL and kubectl output in their usual shapes, with column
@@ -72,9 +72,9 @@ export function hubMapping(hubYaml: string, schema: Schema): TableMapping {
     extra: {},
   };
   try {
-    const spec = (parse(hubYaml) as { spec?: { source?: { mysql?: { table?: string } }; valueMappings?: { uid?: string; activate?: string }; extraValueMappings?: Record<string, string> } })?.spec;
+    const spec = (parse(hubYaml) as { spec?: { source?: Partial<Record<'mysql' | 'postgresql' | 'sqlite', { table?: string }>>; valueMappings?: { uid?: string; activate?: string }; extraValueMappings?: Record<string, string> } })?.spec;
     return {
-      table: spec?.source?.mysql?.table || fallback.table,
+      table: spec?.source?.mysql?.table || spec?.source?.postgresql?.table || spec?.source?.sqlite?.table || fallback.table,
       uid: spec?.valueMappings?.uid || fallback.uid,
       activate: spec?.valueMappings?.activate || fallback.activate,
       extra: spec?.extraValueMappings ?? {},
@@ -121,6 +121,8 @@ export const initialState = (seed: Row[], files: Files, now: number): State => (
 });
 
 // ---- SQL ------------------------------------------------------------------------------------------
+
+export type DemoDatasource = 'mysql' | 'postgresql' | 'sqlite';
 
 export interface SqlResult {
   lines: string[];
@@ -183,10 +185,14 @@ function table(rows: Row[], cols: Column[]): string[] {
   return [sep, line(cols.map((c) => c.name)), sep, ...rows.map((r) => line(cols.map((c) => r[c.name] ?? 'NULL'))), sep, `${rows.length} row${rows.length === 1 ? '' : 's'} in set`];
 }
 
-export function execSql(state: State, schema: Schema, input: string): SqlResult {
+export function execSql(state: State, schema: Schema, input: string, datasource: DemoDatasource = 'mysql'): SqlResult {
   const s = input.trim().replace(/;\s*$/, '');
   const tableRe = new RegExp(`^${schema.table}$`, 'i');
-  const affected = (n: number) => `Query OK, ${n} row${n === 1 ? '' : 's'} affected`;
+  function affected(command: string, count: number): string[] {
+    if (datasource === 'sqlite') return []; // sqlite3 prints no result for a write.
+    if (datasource === 'postgresql') return [`${command} ${count}`];
+    return [`Query OK, ${count} row${count === 1 ? '' : 's'} affected`];
+  }
   const pk = schema.columns.find((c) => c.primary)?.name ?? 'id';
 
   let m: RegExpExecArray | null;
@@ -194,7 +200,15 @@ export function execSql(state: State, schema: Schema, input: string): SqlResult 
     if (!tableRe.test(m[1])) return err('1146', '42S02', `Table 'lynq_demo.${m[1]}' doesn't exist`);
     const f = where(m[2], schema);
     if (typeof f !== 'function') return f;
-    return { lines: table(state.rows.filter(f), schema.columns), wrote: false };
+    const rows = state.rows.filter(f);
+    if (datasource === 'sqlite') return { lines: rows.map(r => schema.columns.map(c => r[c.name]).join('|')), wrote: false };
+    if (datasource === 'postgresql') {
+      const values = rows.map(r => schema.columns.map(c => c.boolean ? (isActive(r[c.name]) ? 't' : 'f') : r[c.name]));
+      const widths = schema.columns.map((c, i) => Math.max(c.name.length, ...values.map(row => row[i].length)));
+      const format = (row: string[]) => row.map((v, i) => v.padEnd(widths[i])).join(' | ');
+      return { lines: [format(schema.columns.map(c => c.name)), widths.map(w => '-'.repeat(w)).join('-+-'), ...values.map(format), `(${rows.length} row${rows.length === 1 ? '' : 's'})`], wrote: false };
+    }
+    return { lines: table(rows, schema.columns), wrote: false };
   }
   if ((m = /^insert\s+into\s+(\w+)\s*(?:\(([^)]*)\))?\s*values\s*(.+)$/is.exec(s))) {
     if (!tableRe.test(m[1])) return err('1146', '42S02', `Table 'lynq_demo.${m[1]}' doesn't exist`);
@@ -218,7 +232,7 @@ export function execSql(state: State, schema: Schema, input: string): SqlResult 
       added.push(row);
     }
     state.rows.push(...added);
-    return { lines: [affected(added.length)], wrote: true };
+    return { lines: affected('INSERT 0', added.length), wrote: true };
   }
   if ((m = /^update\s+(\w+)\s+set\s+(.+?)(?:\s+where\s+(.+))?$/is.exec(s))) {
     if (!tableRe.test(m[1])) return err('1146', '42S02', `Table 'lynq_demo.${m[1]}' doesn't exist`);
@@ -249,7 +263,9 @@ export function execSql(state: State, schema: Schema, input: string): SqlResult 
       if (assignments.some(([column, value]) => row[column] !== value)) changed++;
       for (const [column, value] of assignments) row[column] = value;
     }
-    return { lines: [affected(changed), `Rows matched: ${matched}  Changed: ${changed}  Warnings: 0`], wrote: changed > 0 };
+    const lines = affected('UPDATE', datasource === 'postgresql' ? matched : changed);
+    if (datasource === 'mysql') lines.push(`Rows matched: ${matched}  Changed: ${changed}  Warnings: 0`);
+    return { lines, wrote: changed > 0 };
   }
   if ((m = /^delete\s+from\s+(\w+)(?:\s+where\s+(.+))?$/is.exec(s))) {
     if (!tableRe.test(m[1])) return err('1146', '42S02', `Table 'lynq_demo.${m[1]}' doesn't exist`);
@@ -257,7 +273,7 @@ export function execSql(state: State, schema: Schema, input: string): SqlResult 
     if (typeof f !== 'function') return f;
     const before = state.rows.length;
     state.rows = state.rows.filter((r) => !f(r));
-    return { lines: [affected(before - state.rows.length)], wrote: before !== state.rows.length };
+    return { lines: affected('DELETE', before - state.rows.length), wrote: before !== state.rows.length };
   }
   return syntax(s);
 }
@@ -714,12 +730,12 @@ export class SimStore {
     this.touched = false;
     this.emit();
   }
-  sql(statement: string): SqlResult;
+  sql(statement: string, datasource?: DemoDatasource): SqlResult;
   sql(statement: GridMutation): GridResult;
-  sql(statement: string | GridMutation): GridResult {
+  sql(statement: string | GridMutation, datasource: DemoDatasource = 'mysql'): GridResult {
     const before = this.state.rows;
     const res = typeof statement === 'string'
-      ? this.sqlite?.exec(statement) ?? execSql(this.state, this.schema, statement)
+      ? this.sqlite?.exec(statement) ?? execSql(this.state, this.schema, statement, datasource)
       : this.sqlite?.mutate(statement) ?? { wrote: false, lines: ['ERROR: SQLite is not ready.'], error: 'SQLite is not ready.' };
     this.refreshRows();
     if (this.sqlite && !res.wrote && res.lines[0]?.startsWith('ERROR') &&

@@ -5,7 +5,7 @@ Now let's create a **LynqHub** that connects to our MySQL database and syncs the
 ## Understanding LynqHub
 
 A LynqHub:
-- Connects to an external database (MySQL, PostgreSQL, etc.)
+- Connects to the configured datasource
 - Periodically syncs data (configurable interval)
 - Maps database columns to template variables
 - Creates LynqNode CRs for each active row

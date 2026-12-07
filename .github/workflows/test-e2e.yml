@@ -6,11 +6,12 @@ on:
 
 jobs:
   test-e2e:
-    name: K8s ${{ matrix.k8s-version }} - ${{ matrix.test-group }}
+    name: K8s ${{ matrix.k8s-version }} - ${{ matrix.datasource }} - ${{ matrix.test-group }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
+        datasource: [mysql, postgresql, sqlite]
         k8s-version:
           - "1.32"
           - "1.33"
@@ -57,6 +58,8 @@ jobs:
           - test-group: other
             focus: ""
             skip: "Manager|Datasource Behavior|LynqHub Garbage Collection|Finalizer Behavior|CreationPolicy|DeletionPolicy|ConflictPolicy|PatchStrategy|Template Functions|Template Error Handling|Field-Level Ignore Control|Resource Readiness|Resource Timeout|Resource Health Check|Orphan Resource Cleanup|Readiness Regression|Rollout Progress Deadline|Dependency Graph|SkipOnDependencyFailure|Cross-Namespace|Multi-Template|Metrics Collection"
+    env:
+      LYNQ_E2E_DATASOURCE: ${{ matrix.datasource }}
     steps:
       - name: Clone the code
         uses: actions/checkout@v4

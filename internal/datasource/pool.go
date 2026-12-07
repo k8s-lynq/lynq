@@ -191,6 +191,7 @@ func connectionFingerprint(sourceType SourceType, config Config) string {
 		config.Username,
 		config.Password,
 		config.Database,
+		config.SSLMode,
 		fmt.Sprint(config.MaxOpenConns),
 		fmt.Sprint(config.MaxIdleConns),
 		config.ConnMaxLifetime,

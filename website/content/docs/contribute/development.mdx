@@ -131,8 +131,11 @@ go tool cover -html=cover.out
 ### Integration / E2E Tests
 
 ```bash
-# Run full E2E suite (30-45 minutes, creates Kind cluster)
-make test-e2e
+# Run the same suite on every supported datasource
+make test-e2e-all
+
+# Select one datasource
+LYNQ_E2E_DATASOURCE=postgresql make test-e2e
 
 # Run a single focused test (3-5 minutes)
 make test-e2e-focus FOCUS="<test description substring>"
@@ -291,18 +294,7 @@ kubectl patch ns policy-test -p '{"metadata":{"finalizers":[]}}' --type=merge
 
 #### CI/CD Integration
 
-E2E tests run automatically in GitHub Actions:
-
-```yaml
-# .github/workflows/test-e2e.yml
-# Triggers on: push, pull_request
-# Runs: make test-e2e
-```
-
-Tests run in CI on:
-- Every push to main/master
-- Every pull request
-- Manual workflow dispatch
+On each push, GitHub Actions runs the same suite across three datasource fixtures and Kubernetes versions 1.32, 1.33 and 1.34. Each combination is split into eight test groups. See the [E2E workflow](https://github.com/k8s-lynq/lynq/blob/main/.github/workflows/test-e2e.yml).
 
 ## Code Quality
 
@@ -423,7 +415,7 @@ if err = (&controller.MyResourceReconciler{
 
 ## Adding a New Datasource
 
-Lynq uses a pluggable adapter pattern. To add support for a new database, implement the `Datasource` interface in `internal/datasource/`, register it in the factory, and add API types in `api/v1/lynqhub_types.go`. The MySQL adapter (`internal/datasource/mysql.go`) is the reference implementation to copy from.
+Lynq uses a pluggable adapter pattern. To add support for a new database, implement the `Datasource` interface in `internal/datasource/`, register it in the factory, and add API types in `api/v1/lynqhub_types.go`. See the shared datasource implementation in `internal/datasource/sql.go`.
 
 For the full step-by-step guide, see [Contributing a New Datasource](/docs/contribute/datasource-adapter).
 
@@ -1142,7 +1134,7 @@ MINIKUBE_MEMORY=16384 \
 - Use `make run` for fastest iteration (no webhooks)
 - Use `./scripts/deploy-to-minikube.sh` for full testing (with webhooks)
 - Keep logs open in a separate terminal
-- Test E2E with real MySQL database
+- Run the same E2E suite against each supported datasource
 - Clean up and reset when needed
 
 Happy coding! 🚀

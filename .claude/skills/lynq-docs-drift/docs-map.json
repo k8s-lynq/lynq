@@ -316,16 +316,5 @@
     "workflow": ".github/workflows/test-e2e.yml",
     "readme_regex": "E2E-tested on Kubernetes v(\\d+\\.\\d+)–v(\\d+\\.\\d+)"
   },
-  "unshipped_features": [
-    {
-      "$comment": "A feature that must not be claimed as available until its code exists.",
-      "name": "PostgreSQL datasource",
-      "shipped_when_exists": "internal/datasource/postgres*.go",
-      "claim_regex": "(?i)(?:(?:from|supports?|configure) MySQL,? (?:and )?PostgreSQL|MySQL\\s+/\\s+PostgreSQL)",
-      "files": [
-        "README.md",
-        "website/content/**/*.mdx"
-      ]
-    }
-  ]
+  "unshipped_features": []
 }

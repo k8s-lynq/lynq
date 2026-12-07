@@ -89,6 +89,7 @@ body:
       options:
         - MySQL
         - PostgreSQL
+        - SQLite
         - Other (specify in description)
         - Not applicable
     validations:

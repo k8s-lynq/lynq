@@ -18,9 +18,17 @@ package e2e
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/k8s-lynq/lynq/test/utils"
+)
+
+const (
+	mysqlBackend    = "mysql"
+	postgresBackend = "postgresql"
+	sqliteBackend   = "sqlite"
 )
 
 // TestDatasourceAdapter defines the interface for datasource-specific test operations.
@@ -54,6 +62,8 @@ type TestDatasourceAdapter interface {
 	// GetHubYAML returns the LynqHub YAML configuration for this datasource
 	GetHubYAML(hubName, namespace string, syncInterval string, tableName string, valueMappings, extraValueMappings map[string]string) string
 
+	HubYAML(hubName, hubNamespace, dbNamespace, syncInterval, tableName string, valueMappings, extraValueMappings map[string]string) string
+
 	// ExecSQL executes a raw SQL statement (for advanced operations)
 	ExecSQL(namespace, sql string) (string, error)
 }
@@ -67,39 +77,46 @@ type ColumnDef struct {
 	Default    string
 }
 
-// MySQLTestAdapter implements TestDatasourceAdapter for MySQL
-type MySQLTestAdapter struct {
+// sqlTestAdapter prepares fixtures for the selected database.
+type sqlTestAdapter struct {
+	kind     string
 	Host     string
-	Port     int
 	Database string
 	Username string
 	Password string
 }
 
-// NewMySQLTestAdapter creates a new MySQL test adapter with default configuration
-func NewMySQLTestAdapter() *MySQLTestAdapter {
-	return &MySQLTestAdapter{
-		Host:     "127.0.0.1",
-		Port:     3306,
+// The local suite defaults to MySQL for existing callers.
+func newSQLTestAdapter() *sqlTestAdapter {
+	kind := os.Getenv("LYNQ_E2E_DATASOURCE")
+	if kind == "" {
+		kind = mysqlBackend
+	}
+	return &sqlTestAdapter{kind: kind,
+		Host: "127.0.0.1",
+
 		Database: "testdb",
 		Username: "root",
 		Password: "test-password",
 	}
 }
 
-func (m *MySQLTestAdapter) GetType() string {
-	return "mysql"
+func (m *sqlTestAdapter) GetType() string {
+	return m.kind
 }
 
-func (m *MySQLTestAdapter) GetServiceHost(namespace string) string {
-	return fmt.Sprintf("mysql.%s.svc.cluster.local", namespace)
+func (m *sqlTestAdapter) GetServiceHost(namespace string) string {
+	return fmt.Sprintf("%s.%s.svc.cluster.local", m.kind, namespace)
 }
 
-func (m *MySQLTestAdapter) GetDefaultPort() int {
+func (m *sqlTestAdapter) GetDefaultPort() int {
+	if m.kind == postgresBackend {
+		return 5432
+	}
 	return 3306
 }
 
-func (m *MySQLTestAdapter) CreateTable(namespace, tableName string, columns []ColumnDef) error {
+func (m *sqlTestAdapter) CreateTable(namespace, tableName string, columns []ColumnDef) error {
 	// Build CREATE TABLE statement
 	sql := fmt.Sprintf("CREATE TABLE IF NOT EXISTS %s (", tableName)
 	for i, col := range columns {
@@ -123,18 +140,19 @@ func (m *MySQLTestAdapter) CreateTable(namespace, tableName string, columns []Co
 	return err
 }
 
-func (m *MySQLTestAdapter) DropTable(namespace, tableName string) error {
+func (m *sqlTestAdapter) DropTable(namespace, tableName string) error {
 	sql := fmt.Sprintf("DROP TABLE IF EXISTS %s;", tableName)
 	_, err := m.ExecSQL(namespace, sql)
 	return err
 }
 
-func (m *MySQLTestAdapter) InsertRow(namespace, tableName string, values map[string]string) error {
+func (m *sqlTestAdapter) InsertRow(namespace, tableName string, values map[string]string) error {
 	columns := ""
 	vals := ""
 	updates := ""
 	first := true
 	for col, val := range values {
+		val = strings.ReplaceAll(val, "'", "''")
 		if !first {
 			columns += ", "
 			vals += ", "
@@ -148,14 +166,18 @@ func (m *MySQLTestAdapter) InsertRow(namespace, tableName string, values map[str
 
 	sql := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s) ON DUPLICATE KEY UPDATE %s;",
 		tableName, columns, vals, updates)
+	if m.kind != mysqlBackend {
+		sql = fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s) ON CONFLICT(id) DO UPDATE SET %s", tableName, columns, vals, updates)
+	}
 	_, err := m.ExecSQL(namespace, sql)
 	return err
 }
 
-func (m *MySQLTestAdapter) UpdateRow(namespace, tableName, idColumn, idValue string, values map[string]string) error {
+func (m *sqlTestAdapter) UpdateRow(namespace, tableName, idColumn, idValue string, values map[string]string) error {
 	updates := ""
 	first := true
 	for col, val := range values {
+		val = strings.ReplaceAll(val, "'", "''")
 		if !first {
 			updates += ", "
 		}
@@ -168,13 +190,28 @@ func (m *MySQLTestAdapter) UpdateRow(namespace, tableName, idColumn, idValue str
 	return err
 }
 
-func (m *MySQLTestAdapter) DeleteRow(namespace, tableName, idColumn, idValue string) error {
+func (m *sqlTestAdapter) DeleteRow(namespace, tableName, idColumn, idValue string) error {
 	sql := fmt.Sprintf("DELETE FROM %s WHERE %s='%s';", tableName, idColumn, idValue)
 	_, err := m.ExecSQL(namespace, sql)
 	return err
 }
 
-func (m *MySQLTestAdapter) GetHubYAML(hubName, namespace string, syncInterval string, tableName string, valueMappings, extraValueMappings map[string]string) string {
+func (m *sqlTestAdapter) GetHubYAML(hubName, namespace string, syncInterval string, tableName string, valueMappings, extraValueMappings map[string]string) string {
+	return m.HubYAML(hubName, namespace, namespace, syncInterval, tableName, valueMappings, extraValueMappings)
+}
+
+func (m *sqlTestAdapter) HubYAML(hubName, hubNamespace, dbNamespace, syncInterval, tableName string, valueMappings, extraValueMappings map[string]string) string {
+	connection := "      file: nodes.db\n"
+	if m.kind != sqliteBackend {
+		username := "root"
+		if m.kind == postgresBackend {
+			username = "postgres"
+		}
+		connection = fmt.Sprintf("      host: %s\n      port: %d\n      database: testdb\n      username: %s\n      passwordRef:\n        name: datasource-password\n        key: password\n", m.GetServiceHost(dbNamespace), m.GetDefaultPort(), username)
+		if m.kind == postgresBackend {
+			connection += "      sslMode: disable\n"
+		}
+	}
 	yaml := fmt.Sprintf(`apiVersion: operator.lynq.sh/v1
 kind: LynqHub
 metadata:
@@ -182,20 +219,12 @@ metadata:
   namespace: %s
 spec:
   source:
-    type: mysql
+    type: %s
     syncInterval: %s
-    mysql:
-      host: %s
-      port: %d
-      database: %s
-      table: %s
-      username: %s
-      passwordRef:
-        name: mysql-root-password
-        key: password
+    %s:
+%s      table: %s
   valueMappings:
-`, hubName, namespace, syncInterval, m.GetServiceHost(namespace), m.GetDefaultPort(), m.Database, tableName, m.Username)
-
+`, hubName, hubNamespace, m.kind, syncInterval, m.kind, connection, tableName)
 	for k, v := range valueMappings {
 		yaml += fmt.Sprintf("    %s: %s\n", k, v)
 	}
@@ -210,44 +239,13 @@ spec:
 	return yaml
 }
 
-// GetHubYAMLWithMySQLNamespace returns LynqHub YAML with MySQL in a different namespace than the Hub
-func (m *MySQLTestAdapter) GetHubYAMLWithMySQLNamespace(hubName, hubNamespace, mysqlNamespace string, syncInterval string, tableName string, valueMappings, extraValueMappings map[string]string) string {
-	yaml := fmt.Sprintf(`apiVersion: operator.lynq.sh/v1
-kind: LynqHub
-metadata:
-  name: %s
-  namespace: %s
-spec:
-  source:
-    type: mysql
-    syncInterval: %s
-    mysql:
-      host: %s
-      port: %d
-      database: %s
-      table: %s
-      username: %s
-      passwordRef:
-        name: mysql-root-password
-        key: password
-  valueMappings:
-`, hubName, hubNamespace, syncInterval, m.GetServiceHost(mysqlNamespace), m.GetDefaultPort(), m.Database, tableName, m.Username)
-
-	for k, v := range valueMappings {
-		yaml += fmt.Sprintf("    %s: %s\n", k, v)
+func (m *sqlTestAdapter) ExecSQL(namespace, sql string) (string, error) {
+	switch m.kind {
+	case postgresBackend:
+		return utils.Run(exec.Command("kubectl", "exec", "-n", namespace, "deployment/postgresql", "--", "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "testdb", "-c", sql))
+	case sqliteBackend:
+		return utils.Run(exec.Command("kubectl", "exec", "-n", "lynq-system", "deployment/sqlite-writer", "--", "python3", "-c", "import sqlite3,sys; db=sqlite3.connect('/data/nodes.db'); db.execute(sys.argv[1]); db.commit()", sql))
 	}
-
-	if len(extraValueMappings) > 0 {
-		yaml += "  extraValueMappings:\n"
-		for k, v := range extraValueMappings {
-			yaml += fmt.Sprintf("    %s: %s\n", k, v)
-		}
-	}
-
-	return yaml
-}
-
-func (m *MySQLTestAdapter) ExecSQL(namespace, sql string) (string, error) {
 	cmd := exec.Command("kubectl", "exec", "-n", namespace, "deployment/mysql", "--",
 		"mysql", "-h", m.Host, fmt.Sprintf("-u%s", m.Username), fmt.Sprintf("-p%s", m.Password), m.Database, "-e", sql)
 	output, err := utils.Run(cmd)
@@ -343,12 +341,7 @@ func ApplyHubWithExtraMappings(adapter TestDatasourceAdapter, hubName, namespace
 
 // ApplyHubWithTable applies a LynqHub configuration with MySQL in a different namespace
 func ApplyHubWithTable(adapter TestDatasourceAdapter, hubName, hubNamespace, mysqlNamespace, syncInterval, tableName string) error {
-	// Cast to MySQLTestAdapter to access the custom method
-	mysqlAdapter, ok := adapter.(*MySQLTestAdapter)
-	if !ok {
-		return fmt.Errorf("ApplyHubWithTable only supports MySQLTestAdapter")
-	}
-	yaml := mysqlAdapter.GetHubYAMLWithMySQLNamespace(hubName, hubNamespace, mysqlNamespace, syncInterval, tableName,
+	yaml := adapter.HubYAML(hubName, hubNamespace, mysqlNamespace, syncInterval, tableName,
 		map[string]string{"uid": "id", "activate": "active"}, nil)
 	cmd := exec.Command("kubectl", "apply", "-f", "-")
 	cmd.Stdin = utils.StringReader(yaml)
@@ -358,11 +351,7 @@ func ApplyHubWithTable(adapter TestDatasourceAdapter, hubName, hubNamespace, mys
 
 // ApplyHubWithTableAndMappings applies a LynqHub with custom table and extra mappings
 func ApplyHubWithTableAndMappings(adapter TestDatasourceAdapter, hubName, hubNamespace, mysqlNamespace, syncInterval, tableName string, extraMappings map[string]string) error {
-	mysqlAdapter, ok := adapter.(*MySQLTestAdapter)
-	if !ok {
-		return fmt.Errorf("ApplyHubWithTableAndMappings only supports MySQLTestAdapter")
-	}
-	yaml := mysqlAdapter.GetHubYAMLWithMySQLNamespace(hubName, hubNamespace, mysqlNamespace, syncInterval, tableName,
+	yaml := adapter.HubYAML(hubName, hubNamespace, mysqlNamespace, syncInterval, tableName,
 		map[string]string{"uid": "id", "activate": "active"}, extraMappings)
 	cmd := exec.Command("kubectl", "apply", "-f", "-")
 	cmd.Stdin = utils.StringReader(yaml)
@@ -371,7 +360,7 @@ func ApplyHubWithTableAndMappings(adapter TestDatasourceAdapter, hubName, hubNam
 }
 
 // Global test adapter instance - change this to use a different datasource
-var testDatasource TestDatasourceAdapter = NewMySQLTestAdapter()
+var testDatasource TestDatasourceAdapter = newSQLTestAdapter()
 
 // GetTestDatasource returns the current test datasource adapter
 func GetTestDatasource() TestDatasourceAdapter {

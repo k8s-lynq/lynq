@@ -47,7 +47,11 @@ func ForHub(hub *lynqv1.LynqHub) Mappings {
 		Activate:  hub.Spec.ValueMappings.Activate,
 		Extra:     hub.Spec.ExtraValueMappings,
 	}
-	if hub.Spec.Source.MySQL != nil {
+	if hub.Spec.Source.PostgreSQL != nil {
+		m.Table = hub.Spec.Source.PostgreSQL.Table
+	} else if hub.Spec.Source.SQLite != nil {
+		m.Table = hub.Spec.Source.SQLite.Table
+	} else if hub.Spec.Source.MySQL != nil {
 		m.Table = hub.Spec.Source.MySQL.Table
 	}
 	return m
@@ -89,6 +93,21 @@ func (p Plan) SQL() string {
 		quoted[i] = "`" + c + "`"
 	}
 	return "SELECT " + strings.Join(quoted, ", ") + " FROM " + p.mappings.Table
+}
+
+// QuotedSQL selects qualified columns so SQLite rejects unknown column names even
+// when built with double-quoted string literal compatibility enabled.
+func (p Plan) QuotedSQL(schema string) string {
+	quote := func(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
+	relation := quote(p.mappings.Table)
+	if schema != "" {
+		relation = quote(schema) + "." + relation
+	}
+	columns := make([]string, len(p.columns))
+	for i, column := range p.columns {
+		columns[i] = "src." + quote(column)
+	}
+	return "SELECT " + strings.Join(columns, ", ") + " FROM " + relation + " AS src"
 }
 
 // Row maps one result row, its values in Columns() order. A nil value (SQL NULL) reads as "",

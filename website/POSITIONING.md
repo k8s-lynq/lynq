@@ -62,7 +62,7 @@ latency figures, CPU or memory footprints, "production-proven at X".
 
 Stated on `/docs/why`, in comparison pages, and in every tutorial's limits section.
 
-- **One datasource today: MySQL** (tables or views). PostgreSQL is on the roadmap.
+- **Datasource polling**: a hub reads rows from a configured table or view.
 - **Polling, not change capture.** Rows are read every `syncInterval`; a change appears within
   that interval, not instantly.
 - **Kubernetes resources only.** Cloud resources (databases, buckets, DNS zones) go through a
