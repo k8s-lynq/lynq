@@ -26,6 +26,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -103,17 +104,17 @@ func TestRegression_ReapplyFailureOutlivesSkippedApplies(t *testing.T) {
 	conflicting = true
 	failed, conflicted = counts(true)
 	require.Equal(t, int32(1), conflicted, "the force-reapply conflicts")
-	require.Equal(t, int32(1), failed)
+	require.Equal(t, int32(0), failed, "a conflict is counted as conflicted, not failed")
 
 	applies = 0
 	failed, conflicted = counts(false)
 	assert.Equal(t, 1, applies, "the next reconcile applies again instead of skipping on the matching hash")
 	assert.Equal(t, int32(1), conflicted, "the conflict still stands")
-	assert.Equal(t, int32(1), failed)
+	assert.Equal(t, int32(0), failed, "a conflict is counted as conflicted, not failed")
 
 	_, statusFailed, statusConflicted := r.checkResourcesReadiness(ctx, node, []lynqv1.TResource{resource}, defaultVars())
 	assert.Equal(t, int32(1), statusConflicted, "the status-only path reports it between applies")
-	assert.Equal(t, int32(1), statusFailed)
+	assert.Equal(t, int32(0), statusFailed, "a conflict is counted as conflicted, not failed")
 
 	// Resolved (the field given back, or conflictPolicy: Force): the next reconcile's retry
 	// clears it, with no wait for the next force-reapply.
@@ -186,7 +187,7 @@ func TestRegression_RecordedConflictCountsWhileBlockedByADependency(t *testing.T
 	r.readyTracker.recordApply(node.UID, key, "b", applyConflicted, node.Generation)
 	failed, conflicted := run()
 	assert.Equal(t, int32(1), conflicted, "the held-back resource's conflict is still counted")
-	assert.Equal(t, int32(1), failed)
+	assert.Equal(t, int32(0), failed, "a conflict is counted as conflicted, not failed")
 
 	// Not retried while held back, so only what still holds is counted: a conflict of the spec it
 	// has now. A transient error, or a conflict of a spec since changed, says nothing about it.
@@ -199,4 +200,42 @@ func TestRegression_RecordedConflictCountsWhileBlockedByADependency(t *testing.T
 	failed, conflicted = run()
 	assert.Equal(t, int32(0), conflicted, "a conflict of an older spec is not counted")
 	assert.Equal(t, int32(0), failed)
+}
+
+// A conflict alone is reported as a conflict: ResourcesConflicted / ResourceConflicts, with no failed
+// resource. Counting it as failed too made those reasons unreachable — every conflict read
+// ResourceFailuresAndConflicts and raised the failed-resources alert.
+func TestConflictAloneIsReportedAsAConflict(t *testing.T) {
+	r := &LynqNodeReconciler{}
+	reason := func(u *LynqNodeStatusUpdate, condType string) string {
+		for _, c := range u.Conditions {
+			if c.Type == condType {
+				return c.Reason
+			}
+		}
+		return ""
+	}
+
+	conflict := r.calculateLynqNodeStatus(1, 0, 1, 2, nil, false)
+	assert.Equal(t, int32(0), conflict.FailedResources)
+	assert.Equal(t, ReasonResourcesConflicted, reason(conflict, "Ready"))
+	assert.Equal(t, ReasonResourceConflicts, reason(conflict, "Degraded"))
+
+	both := r.calculateLynqNodeStatus(0, 1, 1, 2, nil, false)
+	assert.Equal(t, ReasonResourcesFailedAndConflicted, reason(both, "Ready"))
+	assert.Equal(t, ReasonResourceFailuresAndConflicts, reason(both, "Degraded"))
+}
+
+// A reconcile that applied changes but left a resource in conflict is not a success: conflicts are
+// counted apart from failures, and the completion event must still say the node needs attention.
+func TestTemplateAppliedEventReportsConflicts(t *testing.T) {
+	node := makeTestNode("test-node", "default")
+	recorder := record.NewFakeRecorder(4)
+	r := &LynqNodeReconciler{Recorder: recorder}
+
+	r.emitTemplateAppliedCompleteEvent(context.Background(), node, 2, 1, 0, 1, 1)
+
+	event := <-recorder.Events
+	assert.Contains(t, event, "Warning TemplateAppliedPartial")
+	assert.Contains(t, event, "Conflicted: 1")
 }

@@ -26,15 +26,15 @@ export const CONDITION_ACTIONS: Record<string, ConditionAction> = {
   ResourceFailuresAndConflicts: {
     condition: 'Degraded=True',
     meaning:
-      'A resource Lynq would create already exists and another field manager owns fields Lynq sets. With `conflictPolicy: Stuck` (the default) Lynq leaves it alone and records `ResourceConflict`. A conflicting resource also counts as failed, so a conflict is reported with this reason even when nothing else failed.',
-    action:
-      'Decide who owns the object. Delete or rename the existing one, change the `nameTemplate`, or set `conflictPolicy: Force` to take its fields over ([conflict policy](/docs/concepts/policies)). Handle any other failed resources as for `ResourceFailures`.',
+      'At least one resource failed (see `ResourceFailures`) and at least one conflicts (see `ResourceConflicts`). Up to Lynq 1.1.23 a conflicting resource also counted as failed, so a conflict alone was reported with this reason.',
+    action: 'Handle the conflicts as for `ResourceConflicts` and the failures as for `ResourceFailures`.',
   },
   ResourceConflicts: {
     condition: 'Degraded=True',
     meaning:
-      'Defined for a node whose only problems are conflicts. Because a conflicting resource also counts as failed, Lynq reports conflicts as `ResourceFailuresAndConflicts` instead.',
-    action: 'See `ResourceFailuresAndConflicts`.',
+      'A resource conflicts, and nothing failed: it already exists and another field manager owns fields Lynq sets, for example after a `kubectl patch`. With `conflictPolicy: Stuck` (the default) Lynq leaves it alone, records `ResourceConflict`, and skips the resources that depend on it. A conflict is not counted in `failedResources`.',
+    action:
+      'Decide who owns the object. Delete or rename the existing one, change the `nameTemplate`, give the field back, or set `conflictPolicy: Force` to take its fields over ([conflict policy](/docs/concepts/policies)). Lynq retries the apply on every reconcile, so the condition usually clears within one reconcile of the fix; a resource held back behind a dependency that is not Ready yet is retried once the dependency is, and after a controller restart at the next periodic re-apply.',
   },
   VariablesBuildError: {
     condition: 'Degraded=True',
@@ -75,8 +75,8 @@ export const CONDITION_ACTIONS: Record<string, ConditionAction> = {
   },
   ResourcesConflicted: {
     condition: 'Ready=False',
-    meaning: 'The Ready side of `ResourceConflicts`; conflicts are reported as `ResourcesFailedAndConflicted` instead.',
-    action: 'See `ResourceFailuresAndConflicts`.',
+    meaning: 'The Ready side of `ResourceConflicts`.',
+    action: 'See `ResourceConflicts`.',
   },
   ResourcesFailedAndConflicted: {
     condition: 'Ready=False',
