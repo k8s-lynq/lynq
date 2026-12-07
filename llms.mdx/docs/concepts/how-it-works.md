@@ -7,7 +7,7 @@ Three controllers, three CRDs, one Server-Side Apply engine. This page covers th
 ```mermaid
 flowchart TB
     subgraph External["External Data Source"]
-        DB[(MySQL)]
+        DB[(Datasource)]
     end
 
     subgraph Cluster["Kubernetes Cluster"]
@@ -62,14 +62,14 @@ flowchart TB
 ```
 
 <Callout type="info" title="Datasource support">
-MySQL: fully supported (v1.0+). PostgreSQL: planned for v1.2.
+Choose a datasource and configure its table or view in the [datasource guide](/docs/guides/datasource).
 </Callout>
 
 ## Components at a Glance [#components-at-a-glance]
 
 | Component | Purpose | Example |
 |-----------|---------|---------|
-| **LynqHub** | Reads database, creates LynqNode CRs | MySQL every 30s → 6 LynqNode CRs |
+| **LynqHub** | Polls the datasource, creates LynqNode CRs | 3 active rows × 2 forms → 6 LynqNode CRs |
 | **LynqForm** | Resource blueprint per row | Deployment + Service per active node |
 | **LynqNode** | Instance for one row × one form | `acme-corp-web-app` → 5 K8s resources |
 
@@ -79,7 +79,7 @@ MySQL: fully supported (v1.0+). PostgreSQL: planned for v1.2.
 
 ```mermaid
 sequenceDiagram
-    participant DB as MySQL Database
+    participant DB as Datasource
     participant RC as LynqHub Controller
     participant API as K8s API Server
     participant TC as LynqForm Controller

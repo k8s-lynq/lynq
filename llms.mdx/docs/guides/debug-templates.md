@@ -163,8 +163,8 @@ readOnlyRootFilesystem: "{{ .readOnly | bool }}"
 
 ## Migration from `.hostOrUrl`/`.host` [#migration-from-hostorurlhost]
 
-<Callout type="error" title="Removed in v1.3.0">
-`.hostOrUrl` and `.host` variables are deprecated since v1.1.11 and **removed in v1.3.0**.
+<Callout type="error" title="Scheduled for removal in v1.3.0">
+`.hostOrUrl` and `.host` variables are deprecated since v1.1.11 and **scheduled for removal in v1.3.0**.
 </Callout>
 
 **Before (deprecated):**

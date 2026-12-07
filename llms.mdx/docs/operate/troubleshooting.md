@@ -110,7 +110,11 @@ status:
 kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -i "hub\|sync\|query\|error"
 ```
 
-### Connection refused [#connection-refused]
+### Failed datasource reads [#failed-datasource-reads]
+
+Check events on the affected hub with `kubectl describe lynqhub <name> -n <namespace>`. A read error preserves existing LynqNodes. For PostgreSQL, check the Secret in the hub namespace, TLS hostname and trust chain, and the exact schema and table name. For SQLite, check the file and directory mounts on the running manager and the availability of any live WAL files. See the [datasource guide](/docs/guides/datasource).
+
+### Connection refused (MySQL example) [#connection-refused-mysql-example]
 
 ```bash
 # Test from inside the cluster
@@ -118,8 +122,7 @@ kubectl run mysql-test --rm -it --image=mysql:8 -- \
   mysql -h mysql.default.svc.cluster.local -u node_reader -p
 
 # Verify the Secret
-kubectl get secret mysql-credentials -n lynq-system \
-  -o jsonpath='{.data.password}' | base64 -d
+kubectl describe secret mysql-credentials -n <hub-namespace>
 
 # Check network reachability from operator
 kubectl exec -n lynq-system deployment/lynq-controller-manager -- \
@@ -134,7 +137,7 @@ kubectl exec -it deployment/mysql -n <ns> -- \
   mysql -u node_reader -p -e "SELECT node_id, is_active FROM node_configs LIMIT 10"
 ```
 
-Accepted truthy values for `activate`: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Any other value — including string `"active"` — is treated as inactive. Use a MySQL VIEW to normalize. See [Datasource Views](/docs/guides/mysql-views).
+Accepted truthy values for `activate`: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Any other value — including string `"active"` — is treated as inactive. Use a view in your datasource to normalize the values. See [Datasource Views](/docs/guides/mysql-views).
 
 ### Wrong desired count (multi-form) [#wrong-desired-count-multi-form]
 

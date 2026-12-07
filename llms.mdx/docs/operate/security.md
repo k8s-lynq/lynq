@@ -4,7 +4,8 @@
 
 Before going to production:
 
-- [ ] Database password stored in a Kubernetes Secret, referenced via `passwordRef`
+- [ ] Server datasource passwords are stored in Secrets in the hub namespace and referenced via `passwordRef`.
+- [ ] For SQLite, only trusted administrators can populate or replace files in the namespace directory. Mount it read-only on eligible manager replicas. All hubs in the namespace can query its files.
 - [ ] Operator ClusterRole scoped to only the API groups your nodes need
 - [ ] `secrets` verb limited to the namespaces where node Secrets are created
 - [ ] Kubernetes audit policy captures changes to `operator.lynq.sh` resources

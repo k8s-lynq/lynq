@@ -1,14 +1,25 @@
 # Datasource Configuration (/docs/guides/datasource)
 
-LynqHub polls your database at a configured interval, reads active rows, and reconciles the corresponding LynqNode CRs. This page covers connecting to MySQL, mapping columns to template variables, and handling common schema shapes.
+LynqHub polls your database at a configured interval, reads active rows, and reconciles the corresponding LynqNode CRs. This page covers connecting a datasource, mapping columns to template variables, and handling common schema shapes.
 
 ## Supported Datasources [#supported-datasources]
 
-| Datasource | Status | Since |
+| Datasource | Connection | Configuration block |
 |------------|--------|-------|
-| MySQL | Stable | v1.0 |
-| PostgreSQL | Planned | v1.2 |
+| MySQL | TCP | `source.mysql` |
+| PostgreSQL | TCP | `source.postgresql` |
+| SQLite | Read-only mounted file | `source.sqlite` |
 | Custom | [Contribute](/docs/contribute/datasource-adapter) | — |
+
+## PostgreSQL connection [#postgresql-connection]
+
+Set `source.type` to `postgresql`. Under `source.postgresql`, set `host`, `database`, `username`, and `table`. The port defaults to 5432. Use `passwordRef.name` and `passwordRef.key` for the password Secret in the Hub namespace. Use `schema` to qualify a table or view, for example schema `public` and table `nodes`. Names are case-sensitive. The default `sslMode` is `verify-full`, which checks the host name and certificate against the manager's trust store. Use `disable` for a local test server without TLS.
+
+## SQLite connection [#sqlite-connection]
+
+Set `source.type` to `sqlite`. Under `source.sqlite`, set `file` to a file name such as `nodes.db` and `table` to a table or view. For a Hub in namespace `production`, mount its directory at `/var/lib/lynq/sqlite/production` in the manager. Helm accepts volumes and read-only mounts through `manager.volumes` and `manager.volumeMounts`. Provision trusted dataset directories separately for each namespace and mount them on every eligible manager replica. Keep control of file names and links with the volume administrator. Any Hub in the same namespace can query the files in its directory.
+
+The manager opens the file read-only on each sync. For snapshots, publish a complete SQLite backup by atomic replacement in the mounted directory. For a live WAL database, readers and the writer must share a host and have access to the WAL and shared-memory files. A missing file or failed query leaves existing LynqNodes in place.
 
 ## MySQL Connection [#mysql-connection]
 
@@ -109,7 +120,7 @@ extraValueMappings:
 
 ### TINYINT activate column [#tinyint-activate-column]
 
-MySQL `TINYINT(1)` returns the string `"1"` or `"0"` when queried — both are valid activate values.
+Filtering accepts each datasource's truthy values. Templates receive the string representation of the column. For example, an active PostgreSQL `boolean` renders as `"true"`, while a MySQL `TINYINT(1)` or a SQLite integer flag renders as `"1"`. If another application needs a particular spelling, normalize the column in a view.
 
 ```sql
 CREATE TABLE nodes (
@@ -126,7 +137,7 @@ valueMappings:
 
 ### Status string (requires a VIEW) [#status-string-requires-a-view]
 
-If your activate column holds strings like `"active"` / `"inactive"`, those aren't directly valid. Create a MySQL VIEW to transform them:
+If your activate column holds strings like `"active"` / `"inactive"`, those aren't directly valid. Create a view to transform them. For example, in MySQL:
 
 ```sql
 CREATE VIEW node_configs AS
@@ -199,7 +210,7 @@ kubectl get secret mysql-credentials -n lynq-system -o jsonpath='{.data.password
 
 ## Caveats [#caveats]
 
-**`hostOrUrl` mapping is deprecated** (since v1.1.11, removed in v1.3.0). If your hub currently uses it:
+**`hostOrUrl` mapping is deprecated** (since v1.1.11, scheduled for removal in v1.3.0). If your hub currently uses it:
 
 ```yaml
 # Deprecated
@@ -217,4 +228,4 @@ extraValueMappings:
 - [Datasource Views](/docs/guides/mysql-views) — VIEW patterns and a complete pre-deployment verification checklist
 - [Templates](/docs/guides/templates) — using datasource variables in templates
 - [Security](/docs/operate/security) — credential management
-- [Contributing a Datasource](/docs/contribute/datasource-adapter) — add PostgreSQL or another source
+- [Contributing a Datasource](/docs/contribute/datasource-adapter) — implement another source

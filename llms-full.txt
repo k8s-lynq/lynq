@@ -672,7 +672,7 @@ Quick-reference definitions. For deeper explanations, follow the linked pages.
 
 **LynqForm** — CRD defining the Kubernetes resource blueprint for one set of active rows. Each form references a LynqHub and defines which resources (Deployments, Services, etc.) to create per active row, using Go templates. → [API Reference](/docs/reference/lynqform)
 
-**LynqHub** — CRD defining the database connection (MySQL), sync interval, and column mappings. The hub queries the database and creates/deletes LynqNode CRs to match the active row set. → [API Reference](/docs/reference/lynqhub)
+**LynqHub** — CRD defining the datasource connection, sync interval, and column mappings. The hub queries the database and creates/deletes LynqNode CRs to match the active row set. → [API Reference](/docs/reference/lynqhub)
 
 **LynqNode** — CRD representing one active row × one LynqForm combination. Created automatically by the LynqHub controller. Tracks the status of all managed resources and drives reconciliation. → [API Reference](/docs/reference/lynqnode)
 
@@ -775,7 +775,7 @@ Three controllers, three CRDs, one Server-Side Apply engine. This page covers th
 ```mermaid
 flowchart TB
     subgraph External["External Data Source"]
-        DB[(MySQL)]
+        DB[(Datasource)]
     end
 
     subgraph Cluster["Kubernetes Cluster"]
@@ -830,14 +830,14 @@ flowchart TB
 ```
 
 <Callout type="info" title="Datasource support">
-MySQL: fully supported (v1.0+). PostgreSQL: planned for v1.2.
+Choose a datasource and configure its table or view in the [datasource guide](/docs/guides/datasource).
 </Callout>
 
 ## Components at a Glance [#components-at-a-glance]
 
 | Component | Purpose | Example |
 |-----------|---------|---------|
-| **LynqHub** | Reads database, creates LynqNode CRs | MySQL every 30s → 6 LynqNode CRs |
+| **LynqHub** | Polls the datasource, creates LynqNode CRs | 3 active rows × 2 forms → 6 LynqNode CRs |
 | **LynqForm** | Resource blueprint per row | Deployment + Service per active node |
 | **LynqNode** | Instance for one row × one form | `acme-corp-web-app` → 5 K8s resources |
 
@@ -847,7 +847,7 @@ MySQL: fully supported (v1.0+). PostgreSQL: planned for v1.2.
 
 ```mermaid
 sequenceDiagram
-    participant DB as MySQL Database
+    participant DB as Datasource
     participant RC as LynqHub Controller
     participant API as K8s API Server
     participant TC as LynqForm Controller
@@ -1051,7 +1051,7 @@ The LynqHub controller stamps these annotations on every LynqNode CR it creates.
 |-----------|-------|---------|
 | `lynq.sh/hubId` | LynqHub name | Source hub for this node |
 | `lynq.sh/activate` | `"true"`/`"false"` | Activation column value (string form) |
-| `lynq.sh/hostOrUrl` | URL/host column | Deprecated `.hostOrUrl` template variable (removed in v1.3.0) |
+| `lynq.sh/hostOrUrl` | URL/host column | Deprecated `.hostOrUrl` template variable (scheduled for removal in v1.3.0) |
 | `lynq.sh/extra` | JSON-encoded object | All `extraValueMappings` keys/values packed into a single annotation |
 | `lynq.sh/template-generation` | int (from `LynqForm.metadata.generation`) | Used by rollout tracking to detect template changes |
 | `lynq.sh/rollout-update-start` | RFC3339 timestamp | Stamped each time the hub re-renders the node spec |
@@ -1521,7 +1521,7 @@ See [Monitoring](/docs/operate/monitoring) for the full metrics reference.
 
 # Contributing a New Datasource (/docs/contribute/datasource-adapter)
 
-Lynq currently supports MySQL. If your team uses PostgreSQL, SQLite, or another data store, contributions are welcome — the adapter pattern makes adding a new datasource straightforward.
+Each built-in datasource adapter reads rows for LynqHub. You can register another adapter to read from a new datasource.
 
 This guide walks through implementing a new datasource adapter. Each datasource implements a common interface and registers with the factory.
 
@@ -1531,29 +1531,26 @@ This guide walks through implementing a new datasource adapter. Each datasource 
 flowchart LR
     Controller[LynqHub Controller]
     Interface[Datasource Interface]
-    MySQL[MySQL Adapter]
-    Postgres[PostgreSQL Adapter]
+    SQL[Built-in SQL adapters]
     Custom[Your Adapter]
 
     Controller --> Interface
-    Interface -.implements.-> MySQL
-    Interface -.implements.-> Postgres
+    Interface -.implements.-> SQL
     Interface -.implements.-> Custom
 
     class Controller hub
     class Interface key
-    class MySQL ok
-    class Postgres skip
+    class SQL ok
     class Custom ext
 ```
 
-The interface requires two methods: `QueryNodes` (query active rows) and `Close` (release connections). The MySQL adapter in `internal/datasource/mysql.go` is the canonical reference implementation.
+The interface requires two methods: `QueryNodes` (query active rows) and `Close` (release connections). The production SQL adapters share the implementation in `internal/datasource/sql.go`.
 
 ## Prerequisites [#prerequisites]
 
 Before starting:
 
-- **Go 1.22+** installed
+- **Go 1.24+** installed
 - **Familiarity with**:
   - Go interfaces
   - SQL or your target datasource
@@ -1582,72 +1579,15 @@ type Datasource interface {
 1. **`QueryNodes()`** - Query node data from your datasource
 2. **`Close()`** - Clean up resources (connections, files, etc.)
 
-### Step 2: Study the MySQL Reference Implementation [#step-2-study-the-mysql-reference-implementation]
+### Step 2: Study the Shared Datasource Implementation [#step-2-study-the-shared-datasource-implementation]
 
-The MySQL adapter (`internal/datasource/mysql.go`) is a complete reference implementation. Key sections:
-
-```go
-// Adapter struct - holds connection
-type MySQLAdapter struct {
-    db *sql.DB
-}
-
-// Constructor - establishes connection
-func NewMySQLAdapter(config Config) (*MySQLAdapter, error) {
-    // 1. Build connection string
-    dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/%s?parseTime=true", ...)
-
-    // 2. Open connection
-    db, err := sql.Open("mysql", dsn)
-
-    // 3. Configure connection pool
-    db.SetMaxOpenConns(25)
-    db.SetMaxIdleConns(5)
-    db.SetConnMaxLifetime(5 * time.Minute)
-
-    // 4. Test connection
-    if err := db.PingContext(ctx); err != nil {
-        return nil, err
-    }
-
-    return &MySQLAdapter{db: db}, nil
-}
-
-// QueryNodes - query and map data
-func (a *MySQLAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
-    // 1. Build query
-    query := fmt.Sprintf("SELECT %s FROM %s", columns, table)
-
-    // 2. Execute query
-    rows, err := a.db.QueryContext(ctx, query)
-
-    // 3. Scan results
-    var nodes []NodeRow
-    for rows.Next() {
-        // Map columns to NodeRow
-        // Filter active nodes
-    }
-
-    return nodes, nil
-}
-
-// Close - cleanup
-func (a *MySQLAdapter) Close() error {
-    if a.db != nil {
-        return a.db.Close()
-    }
-    return nil
-}
-```
+Start with `internal/datasource/sql.go` for connection handling and row scanning. The query planner in `internal/datasource/query` selects the mapped columns and quotes identifiers for the configured datasource. For a constructor example, see `NewMySQLAdapter` in `internal/datasource/mysql.go`: it builds the connection string and delegates to `openSQLAdapter`.
 
 ### Step 3: Create Your Adapter File [#step-3-create-your-adapter-file]
 
 Create a new file in `internal/datasource/` for your adapter:
 
 ```bash
-# Example: PostgreSQL
-touch internal/datasource/postgres.go
-
 # Example: MongoDB
 touch internal/datasource/mongodb.go
 
@@ -1707,7 +1647,7 @@ func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]Nod
     for /* iterate results */ {
         row := NodeRow{
             UID:       "", // Required
-            HostOrURL: "", // Required
+            HostOrURL: "", // Optional legacy mapping
             Activate:  "", // Required
             Extra:     make(map[string]string), // Optional extra fields
         }
@@ -1717,8 +1657,8 @@ func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]Nod
             row.Extra[key] = "" // Get value from result
         }
 
-        // Filter: only include active nodes with valid hostOrUrl
-        if isActive(row.Activate) && row.HostOrURL != "" {
+        // Filter: only include active nodes
+        if isActive(row.Activate) {
             nodes = append(nodes, row)
         }
     }
@@ -1750,7 +1690,7 @@ func isActive(value string) bool {
 <Callout type="info" title="Required Fields">
 Every `NodeRow` must have:
 - `UID` - Unique node identifier
-- `HostOrURL` - Node URL/hostname
+- Optional legacy `HostOrURL` mapping when configured
 - `Activate` - Activation status (truthy/falsy)
 - `Extra` - Map for additional fields
 </Callout>
@@ -1758,7 +1698,8 @@ Every `NodeRow` must have:
 <Callout type="warn" title="Filtering">
 Always filter out:
 - Inactive nodes (`activate` is false/0)
-- Nodes without `hostOrUrl`
+
+An empty or unmapped `hostOrUrl` preserves an active row.
 </Callout>
 
 ### Step 5: Register Your Adapter [#step-5-register-your-adapter]
@@ -1772,6 +1713,7 @@ type SourceType string
 const (
     SourceTypeMySQL      SourceType = "mysql"
     SourceTypePostgreSQL SourceType = "postgresql"
+    SourceTypeSQLite     SourceType = "sqlite"
     SourceTypeYours      SourceType = "yourdatasource" // Add your type
 )
 
@@ -1781,7 +1723,9 @@ func NewDatasource(sourceType SourceType, config Config) (Datasource, error) {
     case SourceTypeMySQL:
         return NewMySQLAdapter(config)
     case SourceTypePostgreSQL:
-        return nil, fmt.Errorf("postgresql datasource not yet implemented (planned for v1.2)")
+        return newPostgreSQLAdapter(config)
+    case SourceTypeSQLite:
+        return newSQLiteAdapter(config)
     case SourceTypeYours: // Add your case
         return NewYourAdapter(config)
     default:
@@ -1801,13 +1745,14 @@ type SourceType string
 const (
     SourceTypeMySQL      SourceType = "mysql"
     SourceTypePostgreSQL SourceType = "postgresql"
+    SourceTypeSQLite     SourceType = "sqlite"
     SourceTypeYours      SourceType = "yourdatasource" // Add
 )
 
 // LynqHubSourceSpec defines the data source configuration
 type LynqHubSourceSpec struct {
     // Type of the data source
-    // +kubebuilder:validation:Enum=mysql;postgresql;yourdatasource
+    // +kubebuilder:validation:Enum=mysql;postgresql;sqlite;yourdatasource
     // +kubebuilder:validation:Required
     Type SourceType `json:"type"`
 
@@ -2185,7 +2130,7 @@ Before submitting your PR:
 
 **Causes:**
 1. All rows have `activate=false`
-2. Missing `hostOrUrl` values
+2. Incorrect activation mapping
 3. Wrong table name
 4. Wrong column mappings
 
@@ -2221,7 +2166,7 @@ for key, col := range config.ExtraMappings {
 
 If you need assistance:
 
-1. **Check Examples**: Review MySQL adapter implementation
+1. **Check Examples**: Review the built-in datasource adapters
 2. **Ask Questions**: Open a [GitHub Discussion](https://github.com/k8s-lynq/lynq/discussions)
 3. **Report Issues**: File a [bug report](https://github.com/k8s-lynq/lynq/issues)
 4. **Contributing**: See [Contributing Guidelines](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)
@@ -2235,133 +2180,9 @@ Your contribution will be:
 - ✅ Included in documentation
 - ✅ Appreciated by the community! 🎉
 
-## Example: PostgreSQL Adapter [#example-postgresql-adapter]
+## SQL reference implementation [#sql-reference-implementation]
 
-Here's a complete PostgreSQL adapter example for reference:
-
-```go
-package datasource
-
-import (
-    "context"
-    "database/sql"
-    "fmt"
-    "time"
-
-    _ "github.com/lib/pq" // PostgreSQL driver
-)
-
-type PostgreSQLAdapter struct {
-    db *sql.DB
-}
-
-func NewPostgreSQLAdapter(config Config) (*PostgreSQLAdapter, error) {
-    dsn := fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=disable",
-        config.Host, config.Port, config.Username, config.Password, config.Database)
-
-    db, err := sql.Open("postgres", dsn)
-    if err != nil {
-        return nil, fmt.Errorf("failed to open PostgreSQL connection: %w", err)
-    }
-
-    // Configure pool
-    db.SetMaxOpenConns(25)
-    db.SetMaxIdleConns(5)
-    db.SetConnMaxLifetime(5 * time.Minute)
-
-    // Test connection
-    ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-    defer cancel()
-
-    if err := db.PingContext(ctx); err != nil {
-        _ = db.Close()
-        return nil, fmt.Errorf("failed to ping PostgreSQL: %w", err)
-    }
-
-    return &PostgreSQLAdapter{db: db}, nil
-}
-
-func (a *PostgreSQLAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
-    // Build column list
-    columns := []string{
-        config.ValueMappings.UID,
-        config.ValueMappings.HostOrURL,
-        config.ValueMappings.Activate,
-    }
-
-    extraColumns := make([]string, 0, len(config.ExtraMappings))
-    for _, col := range config.ExtraMappings {
-        columns = append(columns, col)
-        extraColumns = append(extraColumns, col)
-    }
-
-    // Build query (PostgreSQL uses $1, $2 for parameters if needed)
-    query := fmt.Sprintf("SELECT %s FROM %s", joinColumnsPostgres(columns), config.Table)
-
-    // Execute
-    rows, err := a.db.QueryContext(ctx, query)
-    if err != nil {
-        return nil, fmt.Errorf("failed to query nodes: %w", err)
-    }
-    defer rows.Close()
-
-    // Scan results
-    var nodes []NodeRow
-    for rows.Next() {
-        row := NodeRow{Extra: make(map[string]string)}
-
-        scanDest := []interface{}{&row.UID, &row.HostOrURL, &row.Activate}
-
-        extraValues := make([]sql.NullString, len(extraColumns))
-        for i := range extraValues {
-            scanDest = append(scanDest, &extraValues[i])
-        }
-
-        if err := rows.Scan(scanDest...); err != nil {
-            return nil, fmt.Errorf("failed to scan row: %w", err)
-        }
-
-        // Map extra values
-        colIndex := make(map[string]int)
-        for i, col := range extraColumns {
-            colIndex[col] = i
-        }
-
-        for key, col := range config.ExtraMappings {
-            if idx, ok := colIndex[col]; ok {
-                if extraValues[idx].Valid {
-                    row.Extra[key] = extraValues[idx].String
-                }
-            }
-        }
-
-        // Filter
-        if isActive(row.Activate) && row.HostOrURL != "" {
-            nodes = append(nodes, row)
-        }
-    }
-
-    return nodes, rows.Err()
-}
-
-func (a *PostgreSQLAdapter) Close() error {
-    if a.db != nil {
-        return a.db.Close()
-    }
-    return nil
-}
-
-func joinColumnsPostgres(columns []string) string {
-    result := ""
-    for i, col := range columns {
-        if i > 0 {
-            result += ", "
-        }
-        result += `"` + col + `"` // PostgreSQL uses double quotes
-    }
-    return result
-}
-```
+The production SQL adapters share connection lifecycle and row scanning in `internal/datasource/sql.go`. The query plan and mapping order live in `internal/datasource/query`. Run the same Kubernetes suite for each backend with `LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite` (choose one value) and `make test-e2e`.
 
 ## Next Steps [#next-steps]
 
@@ -2502,8 +2323,11 @@ go tool cover -html=cover.out
 ### Integration / E2E Tests [#integration--e2e-tests]
 
 ```bash
-# Run full E2E suite (30-45 minutes, creates Kind cluster)
-make test-e2e
+# Run the same suite on every supported datasource
+make test-e2e-all
+
+# Select one datasource
+LYNQ_E2E_DATASOURCE=postgresql make test-e2e
 
 # Run a single focused test (3-5 minutes)
 make test-e2e-focus FOCUS="<test description substring>"
@@ -2658,18 +2482,7 @@ kubectl patch ns policy-test -p '{"metadata":{"finalizers":[]}}' --type=merge
 
 #### CI/CD Integration [#cicd-integration]
 
-E2E tests run automatically in GitHub Actions:
-
-```yaml
-# .github/workflows/test-e2e.yml
-# Triggers on: push, pull_request
-# Runs: make test-e2e
-```
-
-Tests run in CI on:
-- Every push to main/master
-- Every pull request
-- Manual workflow dispatch
+On each push, GitHub Actions runs the same suite across three datasource fixtures and Kubernetes versions 1.32, 1.33 and 1.34. Each combination is split into eight test groups. See the [E2E workflow](https://github.com/k8s-lynq/lynq/blob/main/.github/workflows/test-e2e.yml).
 
 ## Code Quality [#code-quality]
 
@@ -2790,7 +2603,7 @@ if err = (&controller.MyResourceReconciler{
 
 ## Adding a New Datasource [#adding-a-new-datasource]
 
-Lynq uses a pluggable adapter pattern. To add support for a new database, implement the `Datasource` interface in `internal/datasource/`, register it in the factory, and add API types in `api/v1/lynqhub_types.go`. The MySQL adapter (`internal/datasource/mysql.go`) is the reference implementation to copy from.
+Lynq uses a pluggable adapter pattern. To add support for a new database, implement the `Datasource` interface in `internal/datasource/`, register it in the factory, and add API types in `api/v1/lynqhub_types.go`. See the shared datasource implementation in `internal/datasource/sql.go`.
 
 For the full step-by-step guide, see [Contributing a New Datasource](/docs/contribute/datasource-adapter).
 
@@ -3489,7 +3302,7 @@ MINIKUBE_MEMORY=16384 \
 - Use `make run` for fastest iteration (no webhooks)
 - Use `./scripts/deploy-to-minikube.sh` for full testing (with webhooks)
 - Keep logs open in a separate terminal
-- Test E2E with real MySQL database
+- Run the same E2E suite against each supported datasource
 - Clean up and reset when needed
 
 Happy coding! 🚀
@@ -3781,15 +3594,26 @@ Before any policy migration:
 
 # Datasource Configuration (/docs/guides/datasource)
 
-LynqHub polls your database at a configured interval, reads active rows, and reconciles the corresponding LynqNode CRs. This page covers connecting to MySQL, mapping columns to template variables, and handling common schema shapes.
+LynqHub polls your database at a configured interval, reads active rows, and reconciles the corresponding LynqNode CRs. This page covers connecting a datasource, mapping columns to template variables, and handling common schema shapes.
 
 ## Supported Datasources [#supported-datasources]
 
-| Datasource | Status | Since |
+| Datasource | Connection | Configuration block |
 |------------|--------|-------|
-| MySQL | Stable | v1.0 |
-| PostgreSQL | Planned | v1.2 |
+| MySQL | TCP | `source.mysql` |
+| PostgreSQL | TCP | `source.postgresql` |
+| SQLite | Read-only mounted file | `source.sqlite` |
 | Custom | [Contribute](/docs/contribute/datasource-adapter) | — |
+
+## PostgreSQL connection [#postgresql-connection]
+
+Set `source.type` to `postgresql`. Under `source.postgresql`, set `host`, `database`, `username`, and `table`. The port defaults to 5432. Use `passwordRef.name` and `passwordRef.key` for the password Secret in the Hub namespace. Use `schema` to qualify a table or view, for example schema `public` and table `nodes`. Names are case-sensitive. The default `sslMode` is `verify-full`, which checks the host name and certificate against the manager's trust store. Use `disable` for a local test server without TLS.
+
+## SQLite connection [#sqlite-connection]
+
+Set `source.type` to `sqlite`. Under `source.sqlite`, set `file` to a file name such as `nodes.db` and `table` to a table or view. For a Hub in namespace `production`, mount its directory at `/var/lib/lynq/sqlite/production` in the manager. Helm accepts volumes and read-only mounts through `manager.volumes` and `manager.volumeMounts`. Provision trusted dataset directories separately for each namespace and mount them on every eligible manager replica. Keep control of file names and links with the volume administrator. Any Hub in the same namespace can query the files in its directory.
+
+The manager opens the file read-only on each sync. For snapshots, publish a complete SQLite backup by atomic replacement in the mounted directory. For a live WAL database, readers and the writer must share a host and have access to the WAL and shared-memory files. A missing file or failed query leaves existing LynqNodes in place.
 
 ## MySQL Connection [#mysql-connection]
 
@@ -3890,7 +3714,7 @@ extraValueMappings:
 
 ### TINYINT activate column [#tinyint-activate-column]
 
-MySQL `TINYINT(1)` returns the string `"1"` or `"0"` when queried — both are valid activate values.
+Filtering accepts each datasource's truthy values. Templates receive the string representation of the column. For example, an active PostgreSQL `boolean` renders as `"true"`, while a MySQL `TINYINT(1)` or a SQLite integer flag renders as `"1"`. If another application needs a particular spelling, normalize the column in a view.
 
 ```sql
 CREATE TABLE nodes (
@@ -3907,7 +3731,7 @@ valueMappings:
 
 ### Status string (requires a VIEW) [#status-string-requires-a-view]
 
-If your activate column holds strings like `"active"` / `"inactive"`, those aren't directly valid. Create a MySQL VIEW to transform them:
+If your activate column holds strings like `"active"` / `"inactive"`, those aren't directly valid. Create a view to transform them. For example, in MySQL:
 
 ```sql
 CREATE VIEW node_configs AS
@@ -3980,7 +3804,7 @@ kubectl get secret mysql-credentials -n lynq-system -o jsonpath='{.data.password
 
 ## Caveats [#caveats]
 
-**`hostOrUrl` mapping is deprecated** (since v1.1.11, removed in v1.3.0). If your hub currently uses it:
+**`hostOrUrl` mapping is deprecated** (since v1.1.11, scheduled for removal in v1.3.0). If your hub currently uses it:
 
 ```yaml
 # Deprecated
@@ -3998,7 +3822,7 @@ extraValueMappings:
 - [Datasource Views](/docs/guides/mysql-views) — VIEW patterns and a complete pre-deployment verification checklist
 - [Templates](/docs/guides/templates) — using datasource variables in templates
 - [Security](/docs/operate/security) — credential management
-- [Contributing a Datasource](/docs/contribute/datasource-adapter) — add PostgreSQL or another source
+- [Contributing a Datasource](/docs/contribute/datasource-adapter) — implement another source
 
 # Template Debugging & Migration (/docs/guides/debug-templates)
 
@@ -4165,8 +3989,8 @@ readOnlyRootFilesystem: "{{ .readOnly | bool }}"
 
 ## Migration from `.hostOrUrl`/`.host` [#migration-from-hostorurlhost]
 
-<Callout type="error" title="Removed in v1.3.0">
-`.hostOrUrl` and `.host` variables are deprecated since v1.1.11 and **removed in v1.3.0**.
+<Callout type="error" title="Scheduled for removal in v1.3.0">
+`.hostOrUrl` and `.host` variables are deprecated since v1.1.11 and **scheduled for removal in v1.3.0**.
 </Callout>
 
 **Before (deprecated):**
@@ -4684,7 +4508,7 @@ ignoreFields: []  # ← Removed
 
 # Datasource Views (/docs/guides/mysql-views)
 
-When your database schema doesn't match the format Lynq expects, create a MySQL VIEW to transform the data. The hub points at the view name instead of the raw table — Lynq sees the transformed output.
+When your database schema doesn't match the format Lynq expects, create a view in your datasource to transform the data. The examples below use MySQL syntax. The hub points at the view name instead of the raw table — Lynq sees the transformed output.
 
 ```
 Your table (any schema)  →  MySQL VIEW (normalized)  →  LynqHub
@@ -6373,7 +6197,7 @@ spec:
 
 ```mermaid
 sequenceDiagram
-    participant DB as MySQL (Node Data)
+    participant DB as Datasource (Node Data)
     participant Hub as LynqHub Controller
     participant Node as LynqNode CR
     participant Operator as LynqNode Controller
@@ -10538,7 +10362,7 @@ kubectl get lynqnodes -l operator.lynq.sh/hub=<hub-name> \
   --field-selector status.phase=Failed
 
 # Check database connectivity
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep "database\|mysql"
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep -Ei "database|datasource"
 ```
 
 #### Resolution [#resolution-4]
@@ -10980,7 +10804,8 @@ If conflicts persist, escalate to LynqNodeResourcesConflicted or LynqNodeHighCon
 
 Before going to production:
 
-- [ ] Database password stored in a Kubernetes Secret, referenced via `passwordRef`
+- [ ] Server datasource passwords are stored in Secrets in the hub namespace and referenced via `passwordRef`.
+- [ ] For SQLite, only trusted administrators can populate or replace files in the namespace directory. Mount it read-only on eligible manager replicas. All hubs in the namespace can query its files.
 - [ ] Operator ClusterRole scoped to only the API groups your nodes need
 - [ ] `secrets` verb limited to the namespaces where node Secrets are created
 - [ ] Kubernetes audit policy captures changes to `operator.lynq.sh` resources
@@ -11828,7 +11653,11 @@ status:
 kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -i "hub\|sync\|query\|error"
 ```
 
-### Connection refused [#connection-refused]
+### Failed datasource reads [#failed-datasource-reads]
+
+Check events on the affected hub with `kubectl describe lynqhub <name> -n <namespace>`. A read error preserves existing LynqNodes. For PostgreSQL, check the Secret in the hub namespace, TLS hostname and trust chain, and the exact schema and table name. For SQLite, check the file and directory mounts on the running manager and the availability of any live WAL files. See the [datasource guide](/docs/guides/datasource).
+
+### Connection refused (MySQL example) [#connection-refused-mysql-example]
 
 ```bash
 # Test from inside the cluster
@@ -11836,8 +11665,7 @@ kubectl run mysql-test --rm -it --image=mysql:8 -- \
   mysql -h mysql.default.svc.cluster.local -u node_reader -p
 
 # Verify the Secret
-kubectl get secret mysql-credentials -n lynq-system \
-  -o jsonpath='{.data.password}' | base64 -d
+kubectl describe secret mysql-credentials -n <hub-namespace>
 
 # Check network reachability from operator
 kubectl exec -n lynq-system deployment/lynq-controller-manager -- \
@@ -11852,7 +11680,7 @@ kubectl exec -it deployment/mysql -n <ns> -- \
   mysql -u node_reader -p -e "SELECT node_id, is_active FROM node_configs LIMIT 10"
 ```
 
-Accepted truthy values for `activate`: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Any other value — including string `"active"` — is treated as inactive. Use a MySQL VIEW to normalize. See [Datasource Views](/docs/guides/mysql-views).
+Accepted truthy values for `activate`: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Any other value — including string `"active"` — is treated as inactive. Use a view in your datasource to normalize the values. See [Datasource Views](/docs/guides/mysql-views).
 
 ### Wrong desired count (multi-form) [#wrong-desired-count-multi-form]
 
@@ -12511,12 +12339,12 @@ From `examples/customer-web` in the repository, with the table as a CSV file:
 
 ## Rows [#rows]
 
-`--rows` takes a CSV file with a header row, or a JSON array of objects. Keys are **column names**, as in the database: the LynqHub's `valueMappings` and `extraValueMappings` map them to template variables, exactly as they do against MySQL.
+`--rows` takes a CSV file with a header row, or a JSON array of objects. Keys are **column names**, as in the database: the LynqHub's `valueMappings` and `extraValueMappings` map them to template variables, exactly as they do when reading the datasource.
 
 | In the file | Read as |
 |---|---|
 | CSV cell | the string as written |
-| JSON `true` / `false` | `"1"` / `"0"`, as MySQL returns a `BOOLEAN` |
+| JSON `true` / `false` | `"1"` / `"0"` |
 | JSON number | its decimal form |
 | JSON `null` | `""` |
 
@@ -12991,7 +12819,7 @@ metadata:
   namespace: lynq-system
 spec:
   source:
-    type: mysql                      # mysql (postgresql planned for v1.2)
+    type: mysql                      # mysql, postgresql, or sqlite
     mysql:
       host: string                   # MySQL hostname or IP (required)
       port: 3306                     # MySQL port (default: 3306)
@@ -13006,7 +12834,7 @@ spec:
   valueMappings:
     uid: string                      # Column mapping for unique node ID (required)
     activate: string                 # Column mapping for activation flag (required)
-    # hostOrUrl: string              # DEPRECATED since v1.1.11, removed in v1.3.0
+    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.3.0
 
   extraValueMappings:                # Optional additional column → variable mappings
     planId: subscription_plan        # Available as {{ .planId }} in templates
@@ -13024,6 +12852,16 @@ spec:
 | `passwordRef.key` | string | | Key within the Secret |
 | `database` | string | ✓ | Database name |
 | `table` | string | ✓ | Table or view to query |
+
+### `spec.source.postgresql` fields [#specsourcepostgresql-fields]
+
+Set `host`, `username`, `database` and `table`. The port defaults to `5432`. Use `schema` to qualify the table or view; names are quoted separately and preserve case. To supply a password, set `passwordRef.name` and `passwordRef.key` to a Secret in the hub namespace.
+
+The default `sslMode`, `verify-full`, verifies the certificate chain and hostname using the manager's trust store. The other accepted values are `verify-ca`, `require` and `disable`.
+
+### `spec.source.sqlite` fields [#specsourcesqlite-fields]
+
+Set `file` to a single filename and `table` to a table or view. The manager reads the file under `/var/lib/lynq/sqlite/<hub namespace>/`. An administrator must mount that directory on every eligible manager replica. See the [mount and snapshot instructions](/docs/guides/datasource#sqlite-connection).
 
 ### `spec.source.syncInterval` [#specsourcesyncinterval]
 
@@ -13043,7 +12881,7 @@ Maps database column names to the two required template variables.
 |-----|----------|---------|
 | `uid` | ✓ | Maps a column to `.uid` — unique node identifier, used in resource naming |
 | `activate` | ✓ | Maps a column to `.activate` — truthy/falsy activation flag |
-| `hostOrUrl` | Deprecated | Removed in v1.3.0. Use `extraValueMappings` + `toHost()` instead |
+| `hostOrUrl` | Deprecated | Scheduled for removal in v1.3.0. Use `extraValueMappings` + `toHost()` instead |
 
 **Accepted truthy values for `activate`:** `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. All other values (including `NULL`) are treated as inactive.
 
@@ -13087,17 +12925,17 @@ A hub with 3 active rows and 2 referencing LynqForms has `desired: 6`.
 
 | Reason | Status | Meaning |
 |--------|--------|---------|
-| `SyncSucceeded` | True | Last sync completed successfully |
-| `DatabaseConnectionFailed` | False | Cannot reach the database |
-| `QueryFailed` | False | Connection succeeded but query failed |
-| `SyncInProgress` | Unknown | Sync is running |
+| `DatabaseConnected` | True | The manager successfully queried the datasource |
+| `DatabaseConnectionFailed` | False | The manager could not connect or complete the query |
+
+A failed read emits a `DatabaseQueryFailed` warning event and preserves existing nodes. A successful read with zero active rows can remove nodes.
 
 ## Validation [#validation]
 
 The admission webhook enforces:
 - `spec.valueMappings` must include `uid` and `activate`
 - `spec.source.syncInterval` must match `^\d+(s|m|h)$`
-- `spec.source.mysql.host` is required when `type: mysql`
+- Configure exactly one connection block matching `spec.source.type`.
 
 ## Example [#example]
 
@@ -13436,7 +13274,7 @@ Lynq works alongside GitOps: keep cluster-level configuration (operators, CRDs, 
 
 ## What does Lynq not do? [#what-does-lynq-not-do]
 
-- **One datasource today: MySQL** (tables or views). PostgreSQL is on the [roadmap](/roadmap).
+- **Datasource polling**: each hub reads a table or view at its configured sync interval. See [Configure a datasource](/docs/guides/datasource).
 - **Polling, not change capture.** Rows are read every `syncInterval`; a change is applied within that interval, not instantly.
 - **Kubernetes resources only.** Cloud resources (databases, buckets, DNS) go through a Kubernetes API such as [Crossplane](/docs/integrations/crossplane) or [ExternalDNS](/docs/integrations/external-dns), which a LynqForm can template.
 - **No approval step per change.** A row change is applied. If every change needs a human sign-off, a Git-based workflow fits better.

@@ -1,6 +1,6 @@
 # Datasource Views (/docs/guides/mysql-views)
 
-When your database schema doesn't match the format Lynq expects, create a MySQL VIEW to transform the data. The hub points at the view name instead of the raw table — Lynq sees the transformed output.
+When your database schema doesn't match the format Lynq expects, create a view in your datasource to transform the data. The examples below use MySQL syntax. The hub points at the view name instead of the raw table — Lynq sees the transformed output.
 
 ```
 Your table (any schema)  →  MySQL VIEW (normalized)  →  LynqHub

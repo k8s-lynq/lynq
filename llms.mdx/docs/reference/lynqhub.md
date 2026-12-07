@@ -18,7 +18,7 @@ metadata:
   namespace: lynq-system
 spec:
   source:
-    type: mysql                      # mysql (postgresql planned for v1.2)
+    type: mysql                      # mysql, postgresql, or sqlite
     mysql:
       host: string                   # MySQL hostname or IP (required)
       port: 3306                     # MySQL port (default: 3306)
@@ -33,7 +33,7 @@ spec:
   valueMappings:
     uid: string                      # Column mapping for unique node ID (required)
     activate: string                 # Column mapping for activation flag (required)
-    # hostOrUrl: string              # DEPRECATED since v1.1.11, removed in v1.3.0
+    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.3.0
 
   extraValueMappings:                # Optional additional column → variable mappings
     planId: subscription_plan        # Available as {{ .planId }} in templates
@@ -51,6 +51,16 @@ spec:
 | `passwordRef.key` | string | | Key within the Secret |
 | `database` | string | ✓ | Database name |
 | `table` | string | ✓ | Table or view to query |
+
+### `spec.source.postgresql` fields [#specsourcepostgresql-fields]
+
+Set `host`, `username`, `database` and `table`. The port defaults to `5432`. Use `schema` to qualify the table or view; names are quoted separately and preserve case. To supply a password, set `passwordRef.name` and `passwordRef.key` to a Secret in the hub namespace.
+
+The default `sslMode`, `verify-full`, verifies the certificate chain and hostname using the manager's trust store. The other accepted values are `verify-ca`, `require` and `disable`.
+
+### `spec.source.sqlite` fields [#specsourcesqlite-fields]
+
+Set `file` to a single filename and `table` to a table or view. The manager reads the file under `/var/lib/lynq/sqlite/<hub namespace>/`. An administrator must mount that directory on every eligible manager replica. See the [mount and snapshot instructions](/docs/guides/datasource#sqlite-connection).
 
 ### `spec.source.syncInterval` [#specsourcesyncinterval]
 
@@ -70,7 +80,7 @@ Maps database column names to the two required template variables.
 |-----|----------|---------|
 | `uid` | ✓ | Maps a column to `.uid` — unique node identifier, used in resource naming |
 | `activate` | ✓ | Maps a column to `.activate` — truthy/falsy activation flag |
-| `hostOrUrl` | Deprecated | Removed in v1.3.0. Use `extraValueMappings` + `toHost()` instead |
+| `hostOrUrl` | Deprecated | Scheduled for removal in v1.3.0. Use `extraValueMappings` + `toHost()` instead |
 
 **Accepted truthy values for `activate`:** `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. All other values (including `NULL`) are treated as inactive.
 
@@ -114,17 +124,17 @@ A hub with 3 active rows and 2 referencing LynqForms has `desired: 6`.
 
 | Reason | Status | Meaning |
 |--------|--------|---------|
-| `SyncSucceeded` | True | Last sync completed successfully |
-| `DatabaseConnectionFailed` | False | Cannot reach the database |
-| `QueryFailed` | False | Connection succeeded but query failed |
-| `SyncInProgress` | Unknown | Sync is running |
+| `DatabaseConnected` | True | The manager successfully queried the datasource |
+| `DatabaseConnectionFailed` | False | The manager could not connect or complete the query |
+
+A failed read emits a `DatabaseQueryFailed` warning event and preserves existing nodes. A successful read with zero active rows can remove nodes.
 
 ## Validation [#validation]
 
 The admission webhook enforces:
 - `spec.valueMappings` must include `uid` and `activate`
 - `spec.source.syncInterval` must match `^\d+(s|m|h)$`
-- `spec.source.mysql.host` is required when `type: mysql`
+- Configure exactly one connection block matching `spec.source.type`.
 
 ## Example [#example]
 

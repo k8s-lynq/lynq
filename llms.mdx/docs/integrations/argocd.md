@@ -84,7 +84,7 @@ spec:
 
 ```mermaid
 sequenceDiagram
-    participant DB as MySQL (Node Data)
+    participant DB as Datasource (Node Data)
     participant Hub as LynqHub Controller
     participant Node as LynqNode CR
     participant Operator as LynqNode Controller

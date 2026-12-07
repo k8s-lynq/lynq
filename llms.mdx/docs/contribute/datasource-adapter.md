@@ -1,6 +1,6 @@
 # Contributing a New Datasource (/docs/contribute/datasource-adapter)
 
-Lynq currently supports MySQL. If your team uses PostgreSQL, SQLite, or another data store, contributions are welcome — the adapter pattern makes adding a new datasource straightforward.
+Each built-in datasource adapter reads rows for LynqHub. You can register another adapter to read from a new datasource.
 
 This guide walks through implementing a new datasource adapter. Each datasource implements a common interface and registers with the factory.
 
@@ -10,29 +10,26 @@ This guide walks through implementing a new datasource adapter. Each datasource 
 flowchart LR
     Controller[LynqHub Controller]
     Interface[Datasource Interface]
-    MySQL[MySQL Adapter]
-    Postgres[PostgreSQL Adapter]
+    SQL[Built-in SQL adapters]
     Custom[Your Adapter]
 
     Controller --> Interface
-    Interface -.implements.-> MySQL
-    Interface -.implements.-> Postgres
+    Interface -.implements.-> SQL
     Interface -.implements.-> Custom
 
     class Controller hub
     class Interface key
-    class MySQL ok
-    class Postgres skip
+    class SQL ok
     class Custom ext
 ```
 
-The interface requires two methods: `QueryNodes` (query active rows) and `Close` (release connections). The MySQL adapter in `internal/datasource/mysql.go` is the canonical reference implementation.
+The interface requires two methods: `QueryNodes` (query active rows) and `Close` (release connections). The production SQL adapters share the implementation in `internal/datasource/sql.go`.
 
 ## Prerequisites [#prerequisites]
 
 Before starting:
 
-- **Go 1.22+** installed
+- **Go 1.24+** installed
 - **Familiarity with**:
   - Go interfaces
   - SQL or your target datasource
@@ -61,72 +58,15 @@ type Datasource interface {
 1. **`QueryNodes()`** - Query node data from your datasource
 2. **`Close()`** - Clean up resources (connections, files, etc.)
 
-### Step 2: Study the MySQL Reference Implementation [#step-2-study-the-mysql-reference-implementation]
+### Step 2: Study the Shared Datasource Implementation [#step-2-study-the-shared-datasource-implementation]
 
-The MySQL adapter (`internal/datasource/mysql.go`) is a complete reference implementation. Key sections:
-
-```go
-// Adapter struct - holds connection
-type MySQLAdapter struct {
-    db *sql.DB
-}
-
-// Constructor - establishes connection
-func NewMySQLAdapter(config Config) (*MySQLAdapter, error) {
-    // 1. Build connection string
-    dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/%s?parseTime=true", ...)
-
-    // 2. Open connection
-    db, err := sql.Open("mysql", dsn)
-
-    // 3. Configure connection pool
-    db.SetMaxOpenConns(25)
-    db.SetMaxIdleConns(5)
-    db.SetConnMaxLifetime(5 * time.Minute)
-
-    // 4. Test connection
-    if err := db.PingContext(ctx); err != nil {
-        return nil, err
-    }
-
-    return &MySQLAdapter{db: db}, nil
-}
-
-// QueryNodes - query and map data
-func (a *MySQLAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
-    // 1. Build query
-    query := fmt.Sprintf("SELECT %s FROM %s", columns, table)
-
-    // 2. Execute query
-    rows, err := a.db.QueryContext(ctx, query)
-
-    // 3. Scan results
-    var nodes []NodeRow
-    for rows.Next() {
-        // Map columns to NodeRow
-        // Filter active nodes
-    }
-
-    return nodes, nil
-}
-
-// Close - cleanup
-func (a *MySQLAdapter) Close() error {
-    if a.db != nil {
-        return a.db.Close()
-    }
-    return nil
-}
-```
+Start with `internal/datasource/sql.go` for connection handling and row scanning. The query planner in `internal/datasource/query` selects the mapped columns and quotes identifiers for the configured datasource. For a constructor example, see `NewMySQLAdapter` in `internal/datasource/mysql.go`: it builds the connection string and delegates to `openSQLAdapter`.
 
 ### Step 3: Create Your Adapter File [#step-3-create-your-adapter-file]
 
 Create a new file in `internal/datasource/` for your adapter:
 
 ```bash
-# Example: PostgreSQL
-touch internal/datasource/postgres.go
-
 # Example: MongoDB
 touch internal/datasource/mongodb.go
 
@@ -186,7 +126,7 @@ func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]Nod
     for /* iterate results */ {
         row := NodeRow{
             UID:       "", // Required
-            HostOrURL: "", // Required
+            HostOrURL: "", // Optional legacy mapping
             Activate:  "", // Required
             Extra:     make(map[string]string), // Optional extra fields
         }
@@ -196,8 +136,8 @@ func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]Nod
             row.Extra[key] = "" // Get value from result
         }
 
-        // Filter: only include active nodes with valid hostOrUrl
-        if isActive(row.Activate) && row.HostOrURL != "" {
+        // Filter: only include active nodes
+        if isActive(row.Activate) {
             nodes = append(nodes, row)
         }
     }
@@ -229,7 +169,7 @@ func isActive(value string) bool {
 <Callout type="info" title="Required Fields">
 Every `NodeRow` must have:
 - `UID` - Unique node identifier
-- `HostOrURL` - Node URL/hostname
+- Optional legacy `HostOrURL` mapping when configured
 - `Activate` - Activation status (truthy/falsy)
 - `Extra` - Map for additional fields
 </Callout>
@@ -237,7 +177,8 @@ Every `NodeRow` must have:
 <Callout type="warn" title="Filtering">
 Always filter out:
 - Inactive nodes (`activate` is false/0)
-- Nodes without `hostOrUrl`
+
+An empty or unmapped `hostOrUrl` preserves an active row.
 </Callout>
 
 ### Step 5: Register Your Adapter [#step-5-register-your-adapter]
@@ -251,6 +192,7 @@ type SourceType string
 const (
     SourceTypeMySQL      SourceType = "mysql"
     SourceTypePostgreSQL SourceType = "postgresql"
+    SourceTypeSQLite     SourceType = "sqlite"
     SourceTypeYours      SourceType = "yourdatasource" // Add your type
 )
 
@@ -260,7 +202,9 @@ func NewDatasource(sourceType SourceType, config Config) (Datasource, error) {
     case SourceTypeMySQL:
         return NewMySQLAdapter(config)
     case SourceTypePostgreSQL:
-        return nil, fmt.Errorf("postgresql datasource not yet implemented (planned for v1.2)")
+        return newPostgreSQLAdapter(config)
+    case SourceTypeSQLite:
+        return newSQLiteAdapter(config)
     case SourceTypeYours: // Add your case
         return NewYourAdapter(config)
     default:
@@ -280,13 +224,14 @@ type SourceType string
 const (
     SourceTypeMySQL      SourceType = "mysql"
     SourceTypePostgreSQL SourceType = "postgresql"
+    SourceTypeSQLite     SourceType = "sqlite"
     SourceTypeYours      SourceType = "yourdatasource" // Add
 )
 
 // LynqHubSourceSpec defines the data source configuration
 type LynqHubSourceSpec struct {
     // Type of the data source
-    // +kubebuilder:validation:Enum=mysql;postgresql;yourdatasource
+    // +kubebuilder:validation:Enum=mysql;postgresql;sqlite;yourdatasource
     // +kubebuilder:validation:Required
     Type SourceType `json:"type"`
 
@@ -664,7 +609,7 @@ Before submitting your PR:
 
 **Causes:**
 1. All rows have `activate=false`
-2. Missing `hostOrUrl` values
+2. Incorrect activation mapping
 3. Wrong table name
 4. Wrong column mappings
 
@@ -700,7 +645,7 @@ for key, col := range config.ExtraMappings {
 
 If you need assistance:
 
-1. **Check Examples**: Review MySQL adapter implementation
+1. **Check Examples**: Review the built-in datasource adapters
 2. **Ask Questions**: Open a [GitHub Discussion](https://github.com/k8s-lynq/lynq/discussions)
 3. **Report Issues**: File a [bug report](https://github.com/k8s-lynq/lynq/issues)
 4. **Contributing**: See [Contributing Guidelines](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)
@@ -714,133 +659,9 @@ Your contribution will be:
 - ✅ Included in documentation
 - ✅ Appreciated by the community! 🎉
 
-## Example: PostgreSQL Adapter [#example-postgresql-adapter]
+## SQL reference implementation [#sql-reference-implementation]
 
-Here's a complete PostgreSQL adapter example for reference:
-
-```go
-package datasource
-
-import (
-    "context"
-    "database/sql"
-    "fmt"
-    "time"
-
-    _ "github.com/lib/pq" // PostgreSQL driver
-)
-
-type PostgreSQLAdapter struct {
-    db *sql.DB
-}
-
-func NewPostgreSQLAdapter(config Config) (*PostgreSQLAdapter, error) {
-    dsn := fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=disable",
-        config.Host, config.Port, config.Username, config.Password, config.Database)
-
-    db, err := sql.Open("postgres", dsn)
-    if err != nil {
-        return nil, fmt.Errorf("failed to open PostgreSQL connection: %w", err)
-    }
-
-    // Configure pool
-    db.SetMaxOpenConns(25)
-    db.SetMaxIdleConns(5)
-    db.SetConnMaxLifetime(5 * time.Minute)
-
-    // Test connection
-    ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-    defer cancel()
-
-    if err := db.PingContext(ctx); err != nil {
-        _ = db.Close()
-        return nil, fmt.Errorf("failed to ping PostgreSQL: %w", err)
-    }
-
-    return &PostgreSQLAdapter{db: db}, nil
-}
-
-func (a *PostgreSQLAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
-    // Build column list
-    columns := []string{
-        config.ValueMappings.UID,
-        config.ValueMappings.HostOrURL,
-        config.ValueMappings.Activate,
-    }
-
-    extraColumns := make([]string, 0, len(config.ExtraMappings))
-    for _, col := range config.ExtraMappings {
-        columns = append(columns, col)
-        extraColumns = append(extraColumns, col)
-    }
-
-    // Build query (PostgreSQL uses $1, $2 for parameters if needed)
-    query := fmt.Sprintf("SELECT %s FROM %s", joinColumnsPostgres(columns), config.Table)
-
-    // Execute
-    rows, err := a.db.QueryContext(ctx, query)
-    if err != nil {
-        return nil, fmt.Errorf("failed to query nodes: %w", err)
-    }
-    defer rows.Close()
-
-    // Scan results
-    var nodes []NodeRow
-    for rows.Next() {
-        row := NodeRow{Extra: make(map[string]string)}
-
-        scanDest := []interface{}{&row.UID, &row.HostOrURL, &row.Activate}
-
-        extraValues := make([]sql.NullString, len(extraColumns))
-        for i := range extraValues {
-            scanDest = append(scanDest, &extraValues[i])
-        }
-
-        if err := rows.Scan(scanDest...); err != nil {
-            return nil, fmt.Errorf("failed to scan row: %w", err)
-        }
-
-        // Map extra values
-        colIndex := make(map[string]int)
-        for i, col := range extraColumns {
-            colIndex[col] = i
-        }
-
-        for key, col := range config.ExtraMappings {
-            if idx, ok := colIndex[col]; ok {
-                if extraValues[idx].Valid {
-                    row.Extra[key] = extraValues[idx].String
-                }
-            }
-        }
-
-        // Filter
-        if isActive(row.Activate) && row.HostOrURL != "" {
-            nodes = append(nodes, row)
-        }
-    }
-
-    return nodes, rows.Err()
-}
-
-func (a *PostgreSQLAdapter) Close() error {
-    if a.db != nil {
-        return a.db.Close()
-    }
-    return nil
-}
-
-func joinColumnsPostgres(columns []string) string {
-    result := ""
-    for i, col := range columns {
-        if i > 0 {
-            result += ", "
-        }
-        result += `"` + col + `"` // PostgreSQL uses double quotes
-    }
-    return result
-}
-```
+The production SQL adapters share connection lifecycle and row scanning in `internal/datasource/sql.go`. The query plan and mapping order live in `internal/datasource/query`. Run the same Kubernetes suite for each backend with `LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite` (choose one value) and `make test-e2e`.
 
 ## Next Steps [#next-steps]
 

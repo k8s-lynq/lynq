@@ -72,7 +72,7 @@ Quick-reference definitions. For deeper explanations, follow the linked pages.
 
 **LynqForm** — CRD defining the Kubernetes resource blueprint for one set of active rows. Each form references a LynqHub and defines which resources (Deployments, Services, etc.) to create per active row, using Go templates. → [API Reference](/docs/reference/lynqform)
 
-**LynqHub** — CRD defining the database connection (MySQL), sync interval, and column mappings. The hub queries the database and creates/deletes LynqNode CRs to match the active row set. → [API Reference](/docs/reference/lynqhub)
+**LynqHub** — CRD defining the datasource connection, sync interval, and column mappings. The hub queries the database and creates/deletes LynqNode CRs to match the active row set. → [API Reference](/docs/reference/lynqhub)
 
 **LynqNode** — CRD representing one active row × one LynqForm combination. Created automatically by the LynqHub controller. Tracks the status of all managed resources and drives reconciliation. → [API Reference](/docs/reference/lynqnode)
 

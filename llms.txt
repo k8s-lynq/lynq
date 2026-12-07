@@ -15,7 +15,7 @@
 - [Glossary](/llms.mdx/docs/concepts/glossary.md): Definitions for Lynq-specific terms: CRDs, labels, annotations, policy types, template functions, and core Kubernetes concepts used throughout the docs.
 
 - **Guides**
-- [Datasource Configuration](/llms.mdx/docs/guides/datasource.md): Connect Lynq to a MySQL database. Configure LynqHub with host, credentials, value mappings, and extraValueMappings for template variables.
+- [Datasource Configuration](/llms.mdx/docs/guides/datasource.md): Connect a LynqHub to your datasource and map columns to template variables using valueMappings and extraValueMappings.
 - [Datasource Views](/llms.mdx/docs/guides/mysql-views.md): MySQL VIEW patterns for Lynq: transform status strings, combine columns, filter rows, add computed fields, and verify your VIEW before deployment.
 - [Templates](/llms.mdx/docs/guides/templates.md): Master Lynq's template system powered by Go text/template and 200+ Sprig functions. Learn template syntax, custom functions, variables, and best practices.
 - [Template Syntax Reference](/llms.mdx/docs/guides/template-functions.md): Template syntax reference for Lynq: available variables, custom functions (toHost, trunc63, sha1sum, fromJson), Sprig library, and advanced techniques.
@@ -34,7 +34,7 @@
 
 - **Reference**
 - [API Reference](/llms.mdx/docs/reference/api.md): Lynq Kubernetes CRD reference index — LynqHub, LynqForm, LynqNode overview, common types, shared labels/annotations, and kubectl commands.
-- [LynqHub API Reference](/llms.mdx/docs/reference/lynqhub.md): LynqHub CRD API reference — spec.source MySQL connection, syncInterval, valueMappings, status fields, and multi-template support.
+- [LynqHub API Reference](/llms.mdx/docs/reference/lynqhub.md): LynqHub CRD API reference — spec.source database connections, syncInterval, valueMappings, status fields, and multi-template support.
 - [LynqForm API Reference](/llms.mdx/docs/reference/lynqform.md): LynqForm CRD API reference — hubId, resource arrays, TResource spec fields, dependency ordering, creationPolicy, and deletionPolicy.
 - [LynqNode API Reference](/llms.mdx/docs/reference/lynqnode.md): LynqNode CRD API reference — auto-generated spec, status conditions, readyResources, appliedResources, and lifecycle annotations.
 - [LynqNode condition reasons](/llms.mdx/docs/reference/conditions.md): Every reason a LynqNode reports on its Degraded and Ready conditions, what caused it, and what to do — generated from the controller's code.
