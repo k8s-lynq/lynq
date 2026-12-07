@@ -41,7 +41,7 @@ const DASHBOARD_SHOTS = [
   },
 ];
 
-const INSTALL = 'helm repo add lynq https://k8s-lynq.github.io/lynq\nhelm install lynq lynq/lynq -n lynq-system --create-namespace --set namespace.create=false';
+const INSTALL = 'helm repo add lynq https://k8s-lynq.github.io/lynq\nhelm install lynq lynq/lynq -n lynq-system --create-namespace';
 
 export const metadata: Metadata = {
   title: { absolute: `${appName} | Infrastructure as Data for Kubernetes` },

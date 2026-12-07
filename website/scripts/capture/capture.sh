@@ -47,7 +47,7 @@ k wait --for=condition=Available --timeout=300s -n cert-manager \
 log "installing Lynq from the published chart"
 helm repo add lynq https://k8s-lynq.github.io/lynq --force-update >/dev/null
 helm repo update lynq >/dev/null
-helm upgrade --install lynq lynq/lynq --kube-context "$CTX" -n lynq-system --create-namespace --set namespace.create=false \
+helm upgrade --install lynq lynq/lynq --kube-context "$CTX" -n lynq-system --create-namespace \
   ${LYNQ_VERSION:+--version "$LYNQ_VERSION"} --wait --timeout 5m >/dev/null
 CHART_VERSION="$(helm list --kube-context "$CTX" -n lynq-system -f '^lynq$' -o json | sed -E 's/.*"chart":"lynq-([^"]+)".*"app_version":"([^"]*)".*/\1 \2/')"
 

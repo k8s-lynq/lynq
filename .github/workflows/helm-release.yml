@@ -126,7 +126,7 @@ jobs:
 
           \`\`\`bash
           helm repo add lynq https://k8s-lynq.github.io/lynq
-          helm install lynq lynq/lynq --version ${VERSION} --namespace lynq-system --create-namespace --set namespace.create=false
+          helm install lynq lynq/lynq --version ${VERSION} --namespace lynq-system --create-namespace
           \`\`\`
 
           [Documentation](https://lynq.sh) • [Chart README](https://github.com/k8s-lynq/lynq/blob/main/chart/README.md)
@@ -174,4 +174,4 @@ jobs:
           echo "📥 Install command:"
           echo "   helm repo add lynq https://k8s-lynq.github.io/lynq"
           echo "   helm repo update"
-          echo "   helm install lynq lynq/lynq --version ${{ steps.extract_version.outputs.version }} --namespace lynq-system --create-namespace --set namespace.create=false"
+          echo "   helm install lynq lynq/lynq --version ${{ steps.extract_version.outputs.version }} --namespace lynq-system --create-namespace"
