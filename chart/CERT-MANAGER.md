@@ -86,6 +86,7 @@ helm install lynq lynq/lynq \
 ```bash
 # This configuration will FAIL
 helm install lynq lynq/lynq \
+  --namespace lynq-system --create-namespace --set namespace.create=false \
   --set webhook.enabled=true \
   --set certManager.enabled=true
 # (but cert-manager is not actually installed in the cluster)
@@ -175,6 +176,7 @@ kubectl create secret tls lynq-serving-cert \
 
 # Install without cert-manager resources
 helm install lynq lynq/lynq \
+  --namespace lynq-system --create-namespace --set namespace.create=false \
   --set webhook.enabled=true \
   --set certManager.enabled=false
 ```
@@ -212,7 +214,8 @@ kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/
 kubectl get pods -n cert-manager
 
 # Install lynq (will use existing cert-manager)
-helm install lynq lynq/lynq
+helm install lynq lynq/lynq \
+  --namespace lynq-system --create-namespace --set namespace.create=false
 ```
 
 The chart **does not install cert-manager** as a dependency (by design). It assumes cert-manager is pre-installed.
@@ -244,6 +247,7 @@ helm install cert-manager jetstack/cert-manager \
   --set cainjector.image.repository=my-registry.com/cert-manager-cainjector
 
 helm install lynq lynq/lynq \
+  --namespace lynq-system --create-namespace --set namespace.create=false \
   --set image.registry=my-registry.com
 ```
 

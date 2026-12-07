@@ -210,10 +210,12 @@ delete it yourself when nothing else lives there. Charts up to 1.1.23 did not ke
 such a release with one of them deletes the namespace and the operator in it, so upgrade it
 straight to a later chart.
 
-Argo CD renders the chart with `helm template`, where the chart cannot look the namespace up. If
-an Argo CD application installed a chart up to 1.1.23 into `lynq-system` and the chart created the
-namespace, set `namespace.create=true` for the upgrade (or turn auto-prune off for it): the old
-namespace carries no `Prune=false` yet, and without the flag the new manifest no longer has it.
+Rendered without a cluster (`helm template`, Argo CD, a client-side dry run), the chart cannot look
+the namespace up and always renders it, as charts up to 1.1.23 did by default. An Argo CD
+application keeps the Namespace in its manifest across the upgrade, so a prune cannot remove it.
+
+Looking the namespace up needs `get` on namespaces for the identity that runs Helm (installing the
+chart already needs cluster-wide rights for its CRDs and ClusterRoles).
 
 ### Full Configuration
 
