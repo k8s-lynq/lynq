@@ -68,7 +68,8 @@ kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment
 helm install lynq lynq/lynq \
   -f https://raw.githubusercontent.com/k8s-lynq/lynq/main/chart/values-local.yaml \
   --namespace lynq-system \
-  --create-namespace
+  --create-namespace \
+  --set namespace.create=false
 ```
 
 **Benefits**:

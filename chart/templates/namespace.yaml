@@ -4,42 +4,48 @@ The operator's namespace (namespace.name), when the chart manages it.
 Helm deletes on upgrade any object a release managed that the new manifest leaves out, and the
 operator and every LynqNode resource in it would go with a deleted namespace. A rendered namespace
 therefore carries helm.sh/resource-policy: keep (Helm never deletes it, on upgrade or uninstall)
-and argocd.argoproj.io/sync-options: Prune=false (Argo CD never prunes it).
+and argocd.argoproj.io/sync-options: Prune=false,Delete=false (Argo CD neither prunes it nor
+deletes it with the application).
 
 The release namespace (namespace.name == the namespace Helm installs into) is Helm's to create
-(`helm install --create-namespace`); the chart can never have owned it. namespace.create decides:
-- false: never rendered, and nothing is looked up.
-- unset (the default): never rendered in a cluster. Rendered without a cluster (`helm template`,
-  Argo CD, a client-side dry run), as the chart did by default up to 1.1.23, so an Argo CD
-  application keeps it in its manifest across the upgrade and a prune cannot delete it.
-- true: rendered when it does not exist (fails next to --create-namespace) and without a cluster.
+(`helm install --create-namespace`), so the chart does not create it in a cluster. It is rendered
+when this release already owns it (its meta.helm.sh/release-* annotations name this release, as a
+chart up to 1.1.23 could do with releases stored outside the cluster), and in a cluster-less
+render (`helm template`, Argo CD, a client-side dry run), as the 1.1.23 default did, so an Argo CD
+application keeps it in its manifest across the upgrade. namespace.create=false turns all of that
+off and looks nothing up; true adds nothing for the release namespace.
 
-Any other namespace only the chart can create. It is rendered when this release already owns it
-(its meta.helm.sh/release-* annotations name this release), and, unless namespace.create is false,
-when it does not exist yet or there is no cluster to look in.
+Any other namespace only the chart can create: it is rendered when this release owns it, and,
+unless namespace.create is false, when it does not exist yet or there is no cluster to look in.
+With false the chart still looks it up, to keep a namespace an earlier release of it created.
 
 Looking a namespace up needs `get` on namespaces for the identity running Helm; kube-system is
-looked up to tell a cluster from a cluster-less render.
+looked up (unless namespace.create is false) to tell a cluster from a cluster-less render.
 */}}
 {{- $namespaceName := include "lynq-operator.namespace" . }}
 {{- $create := .Values.namespace.create }}
-{{- $unset := kindIs "invalid" $create }}
-{{- $explicitFalse := and (not $unset) (not $create) }}
-{{- $explicitTrue := and (not $unset) $create }}
+{{- if kindIs "string" $create }}
+{{- $create = eq (lower (trim $create)) "true" | ternary true (eq (lower (trim $create)) "false" | ternary false nil) }}
+{{- end }}
+{{- $explicitFalse := and (not (kindIs "invalid" $create)) (not $create) }}
 {{- $isReleaseNamespace := eq $namespaceName .Release.Namespace }}
 {{- $render := false }}
 {{- if not (and $isReleaseNamespace $explicitFalse) }}
-{{- $canLookup := not (empty (lookup "v1" "Namespace" "" "kube-system")) }}
-{{- if $isReleaseNamespace }}
-{{- $render = or (not $canLookup) (and $explicitTrue (empty (lookup "v1" "Namespace" "" $namespaceName))) }}
-{{- else }}
 {{- $existing := lookup "v1" "Namespace" "" $namespaceName }}
 {{- $annotations := dict }}
 {{- if $existing }}
 {{- $annotations = $existing.metadata.annotations | default dict }}
 {{- end }}
 {{- $owned := and $existing (eq (get $annotations "meta.helm.sh/release-name") .Release.Name) (eq (get $annotations "meta.helm.sh/release-namespace") .Release.Namespace) }}
-{{- $render = or $owned (and (not $explicitFalse) (or (not $canLookup) (not $existing))) }}
+{{- if $explicitFalse }}
+{{- $render = $owned }}
+{{- else }}
+{{- $canLookup := not (empty (lookup "v1" "Namespace" "" "kube-system")) }}
+{{- if $isReleaseNamespace }}
+{{- $render = or $owned (not $canLookup) }}
+{{- else }}
+{{- $render = or $owned (not $canLookup) (not $existing) }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- if $render }}
@@ -47,12 +53,12 @@ looked up to tell a cluster from a cluster-less render.
 {{- $syncOptions := list }}
 {{- with get $common "argocd.argoproj.io/sync-options" }}
 {{- range splitList "," . }}
-{{- if and (ne (trim .) "") (not (hasPrefix "Prune=" (trim .))) }}
+{{- if and (ne (trim .) "") (not (hasPrefix "Prune=" (trim .))) (not (hasPrefix "Delete=" (trim .))) }}
 {{- $syncOptions = append $syncOptions (trim .) }}
 {{- end }}
 {{- end }}
 {{- end }}
-{{- $syncOptions = append $syncOptions "Prune=false" }}
+{{- $syncOptions = concat $syncOptions (list "Prune=false" "Delete=false") }}
 apiVersion: v1
 kind: Namespace
 metadata:

@@ -208,14 +208,15 @@ namespace and the chart neither renders nor looks it up.
 | Value | In a cluster | Rendered without a cluster (`helm template`, Argo CD) |
 |---|---|---|
 | `false` | not rendered, nothing looked up | not rendered |
-| unset (default) | not rendered (Helm creates it) | rendered, as charts up to 1.1.23 did |
-| `true` | created when missing; fails next to `--create-namespace` | rendered |
+| unset (default) or `true` | not rendered (Helm creates it), unless an earlier release of this chart created it | rendered, as charts up to 1.1.23 did |
 
 Installed into another release namespace, the chart creates `namespace.name` itself when it is
-missing, unless `namespace.create` is `false`.
+missing, unless `namespace.create` is `false`; even then it looks the namespace up, to keep one an
+earlier release created.
 
 A namespace the chart created is kept on every upgrade and on uninstall
-(`helm.sh/resource-policy: keep`, and `argocd.argoproj.io/sync-options: Prune=false` for Argo CD);
+(`helm.sh/resource-policy: keep`, and `argocd.argoproj.io/sync-options: Prune=false,Delete=false`,
+so Argo CD neither prunes it nor deletes it with the application);
 delete it yourself when nothing else lives there. Charts up to 1.1.23 did not keep it: upgrading
 such a release with one of them deletes the namespace and the operator in it, so upgrade it
 straight to a later chart.
@@ -227,7 +228,7 @@ A client-side preview (`helm template`, `helm diff`) shows the Namespace where t
 leaves it to Helm, unless `namespace.create` is `false`.
 
 Unless `namespace.create` is `false` for the release namespace, the chart looks namespaces up
-(`kube-system`, to tell a cluster from a cluster-less render, and `namespace.name`), which needs
+(`namespace.name`, and `kube-system` to tell a cluster from a cluster-less render), which needs
 `get` on namespaces for the identity running Helm.
 
 ### Full Configuration
