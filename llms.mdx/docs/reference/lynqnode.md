@@ -43,7 +43,7 @@ status:
   observedGeneration: int64
   desiredResources: int32            # Total resources in the form
   readyResources: int32              # Resources with ready condition met
-  failedResources: int32             # Resources that failed to apply or timed out
+  failedResources: int32             # Resources that failed to apply or timed out (conflicts are counted in conflictedResources only)
   skippedResources: int32            # Resources skipped due to dependency failures
   skippedResourceIds: []string       # IDs of skipped resources
 

@@ -239,7 +239,8 @@ kubectl get events --field-selector involvedObject.name=<name> --sort-by='.lastT
 
 ```bash
 # Deployments
-kubectl get deployment <name> -o jsonpath='{.spec.replicas} desired, {.status.availableReplicas} available'
+kubectl rollout status deployment/<name> --timeout=10s
+kubectl get deployment <name> -o jsonpath='{.spec.replicas} desired, {.status.updatedReplicas} updated, {.status.availableReplicas} available, {.status.replicas} total'
 kubectl logs deployment/<name> --tail=30
 
 # Jobs

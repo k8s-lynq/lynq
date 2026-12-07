@@ -439,7 +439,6 @@ helm repo update
 helm install lynq lynq/lynq \
   --namespace lynq-system \
   --create-namespace \
-  --set namespace.create=false \
   --set dashboard.enabled=true
 ```
 

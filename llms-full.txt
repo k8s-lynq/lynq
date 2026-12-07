@@ -1507,7 +1507,7 @@ apply_attempts_total{kind="Deployment", conflict_policy="Stuck"}
 lynqnode_conflicts_total{lynqnode="acme-web", conflict_policy="Stuck"}
 
 # Degraded nodes
-lynqnode_degraded_status{reason="ConflictDetected"}
+lynqnode_degraded_status{reason="ResourceConflicts"}
 ```
 
 See [Monitoring](/docs/operate/monitoring) for the full metrics reference.
@@ -5964,11 +5964,10 @@ helm repo update
 
 helm install lynq lynq/lynq \
   --namespace lynq-system \
-  --create-namespace \
-  --set namespace.create=false
+  --create-namespace
 ```
 
-`--create-namespace` creates `lynq-system`, so the chart must not create it too: `namespace.create=false`. From the next release the chart leaves the release namespace to Helm by default, but charts up to 1.1.23 default to `true` and without the flag fail with `namespaces "lynq-system" already exists`. Keep the flag: the command works with every version, and the chart then needs no permission to read namespaces.
+`--create-namespace` creates `lynq-system`, and the chart leaves it to Helm. To install it, the chart reads namespaces (`get` on namespaces); if the identity running Helm cannot, add `--set namespace.create=false` and the chart looks nothing up. Pinning a chart up to 1.1.23 (`--version`)? Add the same flag, or the install fails with `namespaces "lynq-system" already exists`.
 
 The chart installs into `namespace.name` (`lynq-system`), not the namespace given with `--namespace`, so keep the two the same. Installed into another release namespace, the chart creates `lynq-system` itself.
 
@@ -6042,7 +6041,7 @@ Pre-built images support `linux/amd64` and `linux/arm64`. Docker automatically s
 ## Upgrade [#upgrade]
 
 <Callout type="warn" title="Installed into another namespace with a chart up to 1.1.23?">
-If the release lives in a namespace other than `lynq-system` (for example `helm install lynq lynq/lynq` with no `--namespace`), the chart created `lynq-system` itself. Upgrading such a release with a chart up to 1.1.23 **deletes `lynq-system`**, the operator with it. Upgrade it straight to a later chart: from the next release the chart keeps a namespace it created (`helm.sh/resource-policy: keep`) on every upgrade and on uninstall. Check with `kubectl get ns lynq-system -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-name}'`: a release name there means the chart manages the namespace.
+If the release lives in a namespace other than `lynq-system` (for example `helm install lynq lynq/lynq` with no `--namespace`), the chart created `lynq-system` itself. Upgrading such a release with a chart up to 1.1.23 **deletes `lynq-system`**, the operator with it. Upgrade it straight to 1.2.0 or later: from 1.2.0 the chart keeps a namespace it created (`helm.sh/resource-policy: keep`) on every upgrade and on uninstall. Check with `kubectl get ns lynq-system -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-name}'`: a release name there means the chart manages the namespace.
 
 Argo CD, which renders the chart without a cluster, needs nothing: unless `namespace.create` is `false`, the chart then renders the namespace, so it stays in the application's manifest.
 </Callout>
@@ -6058,7 +6057,7 @@ helm upgrade lynq lynq/lynq --namespace lynq-system
 # or:
 kubectl set image -n lynq-system \
   deployment/lynq-controller-manager \
-  manager=ghcr.io/k8s-lynq/lynq:v1.1.23
+  manager=ghcr.io/k8s-lynq/lynq:v1.2.0
 ```
 
 To roll back:
@@ -8925,7 +8924,6 @@ helm repo update
 helm install lynq lynq/lynq \
   --namespace lynq-system \
   --create-namespace \
-  --set namespace.create=false \
   --set dashboard.enabled=true
 ```
 
@@ -11782,7 +11780,8 @@ kubectl get events --field-selector involvedObject.name=<name> --sort-by='.lastT
 
 ```bash
 # Deployments
-kubectl get deployment <name> -o jsonpath='{.spec.replicas} desired, {.status.availableReplicas} available'
+kubectl rollout status deployment/<name> --timeout=10s
+kubectl get deployment <name> -o jsonpath='{.spec.replicas} desired, {.status.updatedReplicas} updated, {.status.availableReplicas} available, {.status.replicas} total'
 kubectl logs deployment/<name> --tail=30
 
 # Jobs
@@ -12017,10 +12016,10 @@ kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/
 kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment --all
 
 helm repo add lynq https://k8s-lynq.github.io/lynq
-helm install lynq lynq/lynq -n lynq-system --create-namespace --set namespace.create=false --wait
+helm install lynq lynq/lynq -n lynq-system --create-namespace --wait
 ```
 
-`--create-namespace` creates `lynq-system`, so `namespace.create=false` keeps the chart from creating it too. With a chart up to 1.1.23 a fresh install fails without it (`namespaces "lynq-system" already exists`).
+`--create-namespace` creates `lynq-system`, and the chart leaves it to Helm. A chart up to 1.1.23 also needs `--set namespace.create=false`, or it fails with `namespaces "lynq-system" already exists`.
 </Step>
 
 <Step>
@@ -12321,10 +12320,10 @@ Use it to check a LynqForm before applying it, in CI, or to see what a new colum
 
 ## Install [#install]
 
-`lynq render` ships with the next release. Until then, install it from the main branch (needs Go):
+`lynq render` ships with Lynq 1.2.0 and later. Install it with Go:
 
 ```bash
-go install github.com/k8s-lynq/lynq/cmd/lynq@main
+go install github.com/k8s-lynq/lynq/cmd/lynq@latest
 ```
 
 ## Example [#example]
@@ -12368,7 +12367,11 @@ A row is active when its `activate` column is `1`, `true`, `TRUE`, `True`, `yes`
 
 ## Exit status [#exit-status]
 
-`0` when every object rendered. `1` when an input cannot be read, a resource failed to render, or a resource would be skipped because a dependency failed (`skipOnDependencyFailure`, default true). Each of these is printed as a `#` comment in place of the object.
+With `-o yaml` (the default): `0` when every object rendered, `1` when a resource failed to render or would be skipped because a dependency failed (`skipOnDependencyFailure`, default true). Each of those is printed as a `#` comment in place of the object.
+
+With `-o json`: `0` whenever the result was printed. Errors are fields of the result, so check them yourself in CI.
+
+Either way, `1` when an input cannot be read (the error goes to stderr as `lynq render: …`), and `2` without the `render` subcommand.
 
 # LynqNode condition reasons (/docs/reference/conditions)
 
@@ -13030,7 +13033,7 @@ status:
   observedGeneration: int64
   desiredResources: int32            # Total resources in the form
   readyResources: int32              # Resources with ready condition met
-  failedResources: int32             # Resources that failed to apply or timed out
+  failedResources: int32             # Resources that failed to apply or timed out (conflicts are counted in conflictedResources only)
   skippedResources: int32            # Resources skipped due to dependency failures
   skippedResourceIds: []string       # IDs of skipped resources
 
