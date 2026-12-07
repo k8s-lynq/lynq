@@ -29,7 +29,7 @@ flowchart TD
     List(["kubectl get lynqnodes"]) --> Col{"CONDITIONS column"}
     Col -->|Reconciled| Healthy(["Healthy"])
     Col -->|NotAllResourcesReady| Wait(["On its way: wait"])
-    Col -->|ResourcesFailed, ResourcesFailedAndConflicted| Events["kubectl events --for lynqnode/NAME"]
+    Col -->|ResourcesFailed, ResourcesConflicted, ResourcesFailedAndConflicted| Events["kubectl events --for lynqnode/NAME"]
     Events --> Which{"Warning event"}
     Which -->|TemplateRenderError| Tpl["Fix the template or the hub mapping"]
     Which -->|ResourceConflict| Own["Delete, rename, or conflictPolicy: Force"]

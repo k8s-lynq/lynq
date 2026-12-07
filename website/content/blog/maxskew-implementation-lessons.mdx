@@ -211,6 +211,12 @@ Checking only `AvailableReplicas` isn't enough. Pods from the previous ReplicaSe
 
 ## Final Implementation
 
+<Callout type="info" title="Since Lynq 1.1.24">
+
+The LynqHub and the LynqNode controller now share one Deployment readiness rule (`readiness.DeploymentRolledOut`): every replica updated, ready and available, and no pod of an older ReplicaSet left. A rolling update whose new pods crash is therefore not Ready on the old pods. The code below is how it looked when this post was written.
+
+</Callout>
+
 The final implementation combines three conditions:
 
 ```go

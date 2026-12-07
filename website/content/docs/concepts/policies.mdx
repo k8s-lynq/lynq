@@ -220,7 +220,7 @@ apply_attempts_total{kind="Deployment", conflict_policy="Stuck"}
 lynqnode_conflicts_total{lynqnode="acme-web", conflict_policy="Stuck"}
 
 # Degraded nodes
-lynqnode_degraded_status{reason="ConflictDetected"}
+lynqnode_degraded_status{reason="ResourceConflicts"}
 ```
 
 See [Monitoring](/docs/operate/monitoring) for the full metrics reference.

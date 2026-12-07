@@ -255,8 +255,7 @@ matrix:
             code:
               - "$ helm repo add lynq https://k8s-lynq.github.io/lynq"
               - "$ helm install lynq lynq/lynq \\"
-              - "|   --namespace lynq-system --create-namespace \\"
-              - "|   --set namespace.create=false"
+              - "|   --namespace lynq-system --create-namespace"
             result: "yes"
             note: Upgrade Lynq like any other release.
           lynq:

@@ -124,13 +124,14 @@ request costs you.
 
 ```bash
 helm repo add lynq https://k8s-lynq.github.io/lynq
-helm install lynq lynq/lynq --namespace lynq-system --create-namespace --set namespace.create=false
+helm install lynq lynq/lynq --namespace lynq-system --create-namespace
 ```
 
 cert-manager is required ([installation](https://lynq.sh/docs/install)).
 
 - **[Try it in your browser](https://lynq.sh/docs/try)** — a disposable cluster, nothing to install (about 10 minutes).
 - **[Quick Start](https://lynq.sh/docs/quickstart)** — the same flow on a local cluster.
+- **[Playground](https://lynq.sh/playground)** or **[`lynq render`](https://lynq.sh/docs/reference/cli)** — see what a LynqForm creates for each row, with no cluster.
 - **[Examples](https://lynq.sh/examples)** — preview environments, database per tenant, blue-green, custom domains and more.
 
 ## Documentation

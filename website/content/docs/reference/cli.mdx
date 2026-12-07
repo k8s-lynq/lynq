@@ -8,10 +8,10 @@ Use it to check a LynqForm before applying it, in CI, or to see what a new colum
 
 ## Install
 
-`lynq render` ships with the next release. Until then, install it from the main branch (needs Go):
+`lynq render` ships with Lynq 1.1.24 and later. Install it with Go:
 
 ```bash
-go install github.com/k8s-lynq/lynq/cmd/lynq@main
+go install github.com/k8s-lynq/lynq/cmd/lynq@latest
 ```
 
 ## Example
@@ -55,4 +55,8 @@ A row is active when its `activate` column is `1`, `true`, `TRUE`, `True`, `yes`
 
 ## Exit status
 
-`0` when every object rendered. `1` when an input cannot be read, a resource failed to render, or a resource would be skipped because a dependency failed (`skipOnDependencyFailure`, default true). Each of these is printed as a `#` comment in place of the object.
+With `-o yaml` (the default): `0` when every object rendered, `1` when a resource failed to render or would be skipped because a dependency failed (`skipOnDependencyFailure`, default true). Each of those is printed as a `#` comment in place of the object.
+
+With `-o json`: `0` whenever the result was printed. Errors are fields of the result, so check them yourself in CI.
+
+Either way, `1` when an input cannot be read (the error goes to stderr as `lynq render: …`), and `2` without the `render` subcommand.
