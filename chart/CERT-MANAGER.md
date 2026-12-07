@@ -49,7 +49,8 @@ kubectl get pods -n cert-manager
 # Step 4: Install lynq
 helm install lynq k8s-lynq/lynq \
   --namespace lynq-system \
-  --create-namespace
+  --create-namespace \
+  --set namespace.create=false
 ```
 
 **Result**: Full validation, defaulting, consistent behavior across all environments

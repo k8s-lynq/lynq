@@ -27,8 +27,11 @@ fullnameOverride: ""
 # -- Namespace where the operator will be installed
 # If not set, uses the Release.Namespace
 namespace:
-  # -- Whether to create the namespace
-  create: true
+  # -- Whether the chart creates the namespace when it does not exist. Leave it false with
+  # `helm install --create-namespace`, which creates the release namespace itself; true there
+  # makes the install fail with "namespaces ... already exists". A namespace an earlier release of
+  # this chart created stays managed (and is never deleted) either way.
+  create: false
   # -- Namespace name
   name: "lynq-system"
 

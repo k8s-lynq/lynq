@@ -151,6 +151,8 @@ helm upgrade lynq k8s-lynq/lynq \
 | `monitoring.enabled` | Enable Prometheus ServiceMonitor | `false` |
 | `rbac.create` | Create RBAC resources | `true` |
 | `serviceAccount.create` | Create ServiceAccount | `true` |
+| `namespace.name` | Namespace the operator is installed into (empty: the release namespace) | `lynq-system` |
+| `namespace.create` | Create that namespace when it does not exist. Leave `false` with `--create-namespace`. A namespace an earlier release of this chart created stays managed and is never deleted. Charts up to 1.1.23 default to `true`; the install commands here pass `--set namespace.create=false` so they work with both | `false` |
 
 ### Manager Configuration
 
@@ -194,6 +196,17 @@ helm upgrade lynq k8s-lynq/lynq \
 | `monitoring.enabled` | Enable Prometheus ServiceMonitor | `false` |
 | `monitoring.interval` | Scrape interval | `30s` |
 | `monitoring.scrapeTimeout` | Scrape timeout | `10s` |
+
+### Namespace
+
+The chart installs into `namespace.name` (`lynq-system`), so give the same namespace to
+`--namespace`. With `--create-namespace`, Helm creates it and `namespace.create` stays `false`.
+
+A namespace the chart created (`namespace.create=true`, or a chart up to 1.1.23 installed into
+another release namespace) is kept on every upgrade and on uninstall
+(`helm.sh/resource-policy: keep`); delete it yourself when nothing else lives there. Charts up to
+1.1.23 did not keep it: upgrading such a release with one of them deletes the namespace and the
+operator in it, so upgrade it straight to a later chart.
 
 ### Full Configuration
 

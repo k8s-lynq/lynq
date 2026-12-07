@@ -39,7 +39,7 @@ helm repo add lynq https://k8s-lynq.github.io/lynq
 helm install lynq lynq/lynq -n lynq-system --create-namespace --set namespace.create=false --wait
 ```
 
-`namespace.create=false` stops the chart from rendering its own Namespace on top of the one `--create-namespace` makes. Without it, a fresh install fails with `namespaces "lynq-system" already exists`.
+`--create-namespace` creates `lynq-system`, so `namespace.create=false` keeps the chart from creating it too. It is the default from the next release; with a chart up to 1.1.23 a fresh install fails without it (`namespaces "lynq-system" already exists`).
 
 </Step>
 

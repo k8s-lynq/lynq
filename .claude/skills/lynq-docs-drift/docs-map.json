@@ -220,8 +220,15 @@
       ],
       "docs": [
         "website/content/docs/install.mdx",
+        "website/content/docs/quickstart.mdx",
+        "website/content/docs/operate/dashboard.mdx",
         "website/content/docs/reference/configuration.mdx",
-        "chart/README.md"
+        "website/content/compare/helm.mdx",
+        "website/app/(home)/page.tsx",
+        "website/scripts/capture/capture.sh",
+        "README.md",
+        "chart/README.md",
+        "chart/CERT-MANAGER.md"
       ]
     },
     {

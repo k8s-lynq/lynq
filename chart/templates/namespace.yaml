@@ -1,16 +1,32 @@
-{{- if .Values.namespace.create }}
+{{- /*
+The operator's namespace, when the chart manages it.
+
+Helm deletes on upgrade any object a release managed that the new manifest leaves out, and the
+operator and every LynqNode resource in it would go with a deleted namespace. So a namespace this
+release already owns is always rendered, whatever namespace.create says, and it carries
+helm.sh/resource-policy: keep so neither an upgrade nor an uninstall deletes it.
+
+A namespace the release does not own is created only with namespace.create=true and only when it
+does not exist yet. With `helm install --create-namespace` Helm creates the release namespace
+itself, so the default is namespace.create=false.
+*/}}
 {{- $namespaceName := include "lynq-operator.namespace" . }}
-{{- $existingNamespace := lookup "v1" "Namespace" "" $namespaceName }}
-{{- if not $existingNamespace }}
+{{- $existing := lookup "v1" "Namespace" "" $namespaceName }}
+{{- $annotations := dict }}
+{{- if $existing }}
+{{- $annotations = $existing.metadata.annotations | default dict }}
+{{- end }}
+{{- $ownedByRelease := and $existing (eq (get $annotations "meta.helm.sh/release-name") .Release.Name) (eq (get $annotations "meta.helm.sh/release-namespace") .Release.Namespace) }}
+{{- if or $ownedByRelease (and .Values.namespace.create (not $existing)) }}
 apiVersion: v1
 kind: Namespace
 metadata:
   name: {{ $namespaceName }}
   labels:
     {{- include "lynq-operator.labels" . | nindent 4 }}
-  {{- with include "lynq-operator.annotations" . }}
   annotations:
+    helm.sh/resource-policy: keep
+    {{- with include "lynq-operator.annotations" . | trim }}
     {{- . | nindent 4 }}
-  {{- end }}
-{{- end }}
+    {{- end }}
 {{- end }}
