@@ -263,7 +263,7 @@ data:
 				Eventually(func(g Gomega) {
 					g.Expect(lynqNodeField(expectedNodeName, "{.status.conditions[?(@.type=='Degraded')].reason}")).To(Equal("ResourceConflicts"))
 					g.Expect(lynqNodeField(expectedNodeName, "{.status.conditions[?(@.type=='Ready')].reason}")).To(Equal("ResourcesConflicted"))
-					g.Expect(lynqNodeField(expectedNodeName, "{.status.conflictedResources}")).To(Equal("1"))
+					g.Expect(lynqNodeField(expectedNodeName, "{.status.conditions[?(@.type=='Conflicted')].status}")).To(Equal("True"))
 					g.Expect(lynqNodeField(expectedNodeName, "{.status.failedResources}")).To(BeElementOf("", "0"))
 				}, policyTestTimeout, policyTestInterval).Should(Succeed())
 

@@ -386,11 +386,11 @@ Node has resources in conflict state, usually indicating ownership conflicts wit
 #### Diagnosis
 
 ```bash
-# Check conflicted resources
-kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conflictedResources}'
+# Check the Conflicted condition
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Conflicted")].message}'
 
-# Check conflict count
-kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.resourcesConflicted}'
+# Conflict count per node, from the metric the alert reads
+# lynqnode_resources_conflicted{lynqnode="<lynqnode-name>"}
 
 # Review conflict events
 kubectl describe lynqnode <lynqnode-name> | grep Conflict
