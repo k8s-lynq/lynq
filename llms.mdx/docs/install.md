@@ -40,7 +40,9 @@ helm install lynq lynq/lynq \
   --set namespace.create=false
 ```
 
-`namespace.create=false` stops the chart from rendering its own Namespace on top of the one `--create-namespace` makes; without it a fresh install fails with `namespaces "lynq-system" already exists`.
+`--create-namespace` creates `lynq-system`, so the chart must not create it too: `namespace.create=false`. From the next release the chart leaves the release namespace to Helm by default, but charts up to 1.1.23 default to `true` and without the flag fail with `namespaces "lynq-system" already exists`. Keep the flag: the command works with every version, and the chart then needs no permission to read namespaces.
+
+The chart installs into `namespace.name` (`lynq-system`), not the namespace given with `--namespace`, so keep the two the same. Installed into another release namespace, the chart creates `lynq-system` itself.
 
 See the [Helm Chart README](https://github.com/k8s-lynq/lynq/blob/main/chart/README.md) for all values.
 
@@ -111,6 +113,12 @@ Pre-built images support `linux/amd64` and `linux/arm64`. Docker automatically s
 
 ## Upgrade [#upgrade]
 
+<Callout type="warn" title="Installed into another namespace with a chart up to 1.1.23?">
+If the release lives in a namespace other than `lynq-system` (for example `helm install lynq lynq/lynq` with no `--namespace`), the chart created `lynq-system` itself. Upgrading such a release with a chart up to 1.1.23 **deletes `lynq-system`**, the operator with it. Upgrade it straight to a later chart: from the next release the chart keeps a namespace it created (`helm.sh/resource-policy: keep`) on every upgrade and on uninstall. Check with `kubectl get ns lynq-system -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-name}'`: a release name there means the chart manages the namespace.
+
+Argo CD, which renders the chart without a cluster, needs nothing: unless `namespace.create` is `false`, the chart then renders the namespace, so it stays in the application's manifest.
+</Callout>
+
 Always upgrade CRDs before upgrading the operator:
 
 ```bash
@@ -135,6 +143,8 @@ kubectl rollout undo -n lynq-system deployment/lynq-controller-manager
 ```bash
 # Remove operator (keeps CRDs and node data)
 helm uninstall lynq --namespace lynq-system
+# lynq-system stays (Helm does not delete the namespace); remove it when nothing else lives there:
+# kubectl delete namespace lynq-system
 # or: kubectl delete -k config/default
 
 # Remove CRDs — this deletes all LynqHub, LynqForm, and LynqNode resources
@@ -156,6 +166,8 @@ kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
 ```
 
 **`AlreadyExists` on CRDs** — normal during upgrades. The apply is idempotent.
+
+**`namespaces "lynq-system" already exists`** — the install used `--create-namespace` with a chart up to 1.1.23, whose `namespace.create` defaults to `true`. Add `--set namespace.create=false`. `helm install` may have left a failed release behind: `helm uninstall lynq -n lynq-system` first.
 
 **`ImagePullBackOff`** — cluster can't reach `ghcr.io`. Check network policies or configure an image pull secret.
 
