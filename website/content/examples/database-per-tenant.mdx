@@ -4,25 +4,25 @@ description: "Provision a dedicated cloud database (RDS, Cloud SQL) per node usi
 ---
 <ExampleStage id="start" />
 
-Some compliance requirements, data isolation needs, or enterprise contracts mean every customer must have their own database instance — not a schema, not a tenant prefix, a full RDS instance. Provisioning and decommissioning these manually is error-prone and time-consuming.
+Some contracts and compliance rules require a separate database instance per customer: a full RDS instance, not a schema or a table prefix. Creating and removing one by hand for every customer is slow and easy to get wrong.
 
-Add a row to your `nodes` table and Lynq creates the Kubernetes workload. Crossplane provisions the RDS instance. When the row is deleted, Lynq removes the app from its desired plan and applies the RDS resource's retention policy during cleanup.
+In this example, a row in the `nodes` table makes Lynq create a Crossplane `RDSInstance` and the application that uses it. Crossplane creates the instance in AWS. When the row is deleted or deactivated, Lynq deletes the application and releases the `RDSInstance` without deleting it.
 
-<Callout type="info" title="Time to working">
+<Callout type="info" title="How long it takes">
 
-~15 minutes to configure. RDS instance provisioning takes 15–30 minutes after the row is inserted (AWS limitation, not Lynq).
+The LynqHub reads the table every minute (`syncInterval: 1m`). AWS then takes 15 to 30 minutes to create the RDS instance; that time is outside Lynq.
 
 </Callout>
 
 ## How It Works
 
-- Each active row triggers a Crossplane `RDSInstance` resource alongside the application Deployment.
-- The application Deployment has `dependIds: ["rds-instance"]` — it won't start until RDS is `READY`.
-- `creationPolicy: Once` on the RDS resource means the database is created once and never replaced, even if the node spec changes. `deletionPolicy: Retain` preserves it when the node is deleted.
+- For each active row, Lynq creates a Crossplane `RDSInstance` and the application Deployment.
+- The Deployment has `dependIds: ["rds-instance"]`, so Lynq does not create it until the `RDSInstance` is Ready.
+- `creationPolicy: Once` on the `RDSInstance` means Lynq creates it once and never applies it again, even if the row changes. `deletionPolicy: Retain` keeps it when the node is deleted.
 
 ## Prerequisites
 
-Crossplane must be installed with the AWS provider configured. See [Crossplane Integration](/docs/integrations/crossplane) for a complete setup guide.
+Install Crossplane and configure its AWS provider first. [Crossplane Integration](/docs/integrations/crossplane) has the setup steps.
 
 ```bash
 # Verify Crossplane and AWS provider are ready
@@ -52,7 +52,7 @@ CREATE TABLE nodes (
 
 ## Minimal Setup
 
-The core pattern: Crossplane `RDSInstance` + application Deployment with dependency ordering.
+The core of the pattern is a namespace and a Crossplane `RDSInstance` per node:
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -139,7 +139,7 @@ spec:
 
 ## Full Example
 
-Adds the application Deployment that waits for the RDS instance to be ready and reads credentials from the Crossplane-managed Secret.
+The full example adds the application Deployment. It waits for the `RDSInstance` to be Ready and reads credentials from the Secret Crossplane writes.
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -264,7 +264,7 @@ spec:
 
 <Callout type="info" title="Crossplane connection secret">
 
-Crossplane writes `endpoint`, `port`, `username`, and `password` into the Secret specified by `writeConnectionSecretToRef`. The app reads credentials directly from that Secret — no manual secret management needed.
+Crossplane writes `endpoint`, `port`, `username` and `password` into the Secret named in `writeConnectionSecretToRef`. The app reads its credentials from that Secret, so you do not create or copy one.
 
 </Callout>
 
@@ -309,7 +309,9 @@ UPDATE nodes SET is_active = FALSE WHERE node_id = 'acme-corp';
 DELETE FROM nodes WHERE node_id = 'acme-corp';
 ```
 
-Lynq deletes the app Deployment. `deletionPolicy: Retain` tells Lynq to release the RDSInstance without directly deleting it. The RDSInstance is namespaced, so deleting its Namespace can still remove the object. Keep it in a namespace that survives app teardown if you need to retain it. The final snapshot settings apply when Crossplane deletes the AWS instance.
+Lynq deletes the app Deployment. `deletionPolicy: Retain` makes Lynq release the `RDSInstance` without deleting it.
+
+The `RDSInstance` is namespaced, so deleting its Namespace still removes it. To keep it, put it in a namespace that outlives the app. The final snapshot settings apply when Crossplane deletes the AWS instance.
 
 ## Verify It Works
 
@@ -331,12 +333,12 @@ kubectl get deployment acme-corp-app -n node-acme-corp
 
 ## Caveats
 
-- **RDS provisioning takes 15–30 minutes.** Set `timeoutSeconds: 1800` on the `rds-instance` resource or the node will be marked failed before RDS is ready.
-- **`creationPolicy: Once` means the RDS instance is never replaced by Lynq** even if `db_instance_class` changes. To resize an RDS instance, update it directly in AWS Console or via Crossplane.
-- **AWS account limits** cap how many RDS instances you can have per region. Check your limit before scaling to many nodes.
+- RDS provisioning takes 15 to 30 minutes. Set `timeoutSeconds: 1800` on the `rds-instance` resource, or Lynq marks it failed (default timeout 300s) before the instance is ready.
+- With `creationPolicy: Once`, Lynq never applies the `RDSInstance` again, even if `db_instance_class` changes. To resize an instance, change it in the AWS Console or through Crossplane.
+- AWS account limits cap the number of RDS instances per region. Check your limit before adding many nodes.
 
 ## See Also
 
-- [Crossplane Integration](/docs/integrations/crossplane) — provider setup, ProviderConfig, VPC configuration
-- [Policies](/docs/concepts/policies) — `creationPolicy: Once` and `deletionPolicy: Retain` explained
-- [Multi-Tier Stack](/examples/multi-tier) — in-cluster PostgreSQL StatefulSet if you don't need managed RDS
+- [Crossplane Integration](/docs/integrations/crossplane): provider setup, ProviderConfig and VPC configuration.
+- [Policies](/docs/concepts/policies): `creationPolicy: Once` and `deletionPolicy: Retain`.
+- [Multi-Tier Stack](/examples/multi-tier): an in-cluster PostgreSQL StatefulSet, if you do not need managed RDS.

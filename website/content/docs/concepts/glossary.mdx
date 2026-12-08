@@ -2,7 +2,7 @@
 title: "Glossary"
 description: "Definitions for Lynq-specific terms: CRDs, labels, annotations, policy types, template functions, and core Kubernetes concepts used throughout the docs."
 ---
-Quick-reference definitions. For deeper explanations, follow the linked pages.
+Definitions of the terms these docs use. Each links to the page that explains it in full.
 
 ## Index
 
@@ -12,158 +12,158 @@ Quick-reference definitions. For deeper explanations, follow the linked pages.
 
 ## A
 
-**activate** — The database column mapped to control whether a row provisions resources. Accepted truthy values: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Everything else (including `NULL`) is inactive. → [Datasource](/docs/guides/datasource)
+**activate**: the column that decides whether a row provisions resources. Accepted truthy values: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Everything else (including `NULL`) is inactive. → [Datasource](/docs/guides/datasource)
 
-**appliedResources** — A `status` field on LynqNode listing every resource currently managed, in `kind/namespace/name@id` format. Used for orphan detection: resources in `appliedResources` but not in the current template become orphans.
+**appliedResources**: a LynqNode `status` field that lists every managed resource as `kind/namespace/name@id`. Lynq uses it to find orphans: resources in `appliedResources` but not in the current template become orphans.
 
 ---
 
 ## C
 
-**cascade deletion** — Automatic deletion of child resources when a parent is deleted. Deleting a LynqHub removes all its LynqNode CRs; each LynqNode's finalizer then cleans up managed resources per their `deletionPolicy`. → [Policy Operations](/docs/guides/change-policies)
+**cascade deletion**: deleting a parent deletes its children. Deleting a LynqHub removes all its LynqNode CRs. Each LynqNode's finalizer then cleans up its resources according to their `deletionPolicy`. → [Policy Operations](/docs/guides/change-policies)
 
-**cert-manager** — Required Kubernetes add-on (v1.13.0+) that provisions TLS certificates for Lynq's admission webhooks. → [Installation](/docs/install)
+**cert-manager**: a required Kubernetes add-on (v1.13.0+) that issues the TLS certificates for Lynq's admission webhooks. → [Installation](/docs/install)
 
-**ConflictPolicy** — Per-resource policy controlling behavior when SSA detects a field owner conflict. `Stuck` (default) stops reconciliation and marks the node Degraded; `Force` takes ownership with `force=true`. → [Policies](/docs/concepts/policies)
+**ConflictPolicy**: the per-resource policy for a field owner conflict during SSA. `Stuck` (default) stops reconciliation and marks the node Degraded; `Force` takes ownership with `force=true`. → [Policies](/docs/concepts/policies)
 
-**CreationPolicy** — Per-resource policy controlling update behavior. `WhenNeeded` (default) re-applies only when the rendered spec changes (and during periodic drift-correction); `Once` creates the resource once and never updates it again. → [Policies](/docs/concepts/policies)
+**CreationPolicy**: the per-resource policy for updates. `WhenNeeded` (default) re-applies only when the rendered spec changes (and during periodic drift-correction); `Once` creates the resource once and never updates it again. → [Policies](/docs/concepts/policies)
 
-**CRD (Custom Resource Definition)** — Kubernetes extension that adds new resource types. Lynq installs three: `lynqhubs.operator.lynq.sh`, `lynqforms.operator.lynq.sh`, `lynqnodes.operator.lynq.sh`.
+**CRD (Custom Resource Definition)**: a Kubernetes extension that adds a resource type. Lynq installs three: `lynqhubs.operator.lynq.sh`, `lynqforms.operator.lynq.sh`, `lynqnodes.operator.lynq.sh`.
 
 ---
 
 ## D
 
-**DAG (Directed Acyclic Graph)** — The dependency graph built from each resource's `dependIds`. Cycles are rejected at admission time. Lynq performs a topological sort to determine apply order.
+**DAG (Directed Acyclic Graph)**: the dependency graph built from each resource's `dependIds`. The admission webhook rejects cycles. A topological sort of the graph gives the apply order.
 
-**dependIds** — Array field on `TResource`. Lists IDs of resources that must be applied (and ready, if `waitForReady: true`) before this resource is processed. → [Dependencies](/docs/concepts/dependencies)
+**dependIds**: an array field on `TResource`. Lists IDs of resources that must be applied (and ready, if `waitForReady: true`) before this resource is processed. → [Dependencies](/docs/concepts/dependencies)
 
-**DeletionPolicy** — Per-resource policy controlling lifecycle on LynqNode deletion. `Delete` (default) uses `ownerReference` for automatic GC; `Retain` uses label-based tracking and leaves the resource in the cluster. Evaluated at creation time — not deletion time. → [Policies](/docs/concepts/policies)
+**DeletionPolicy**: the per-resource policy for LynqNode deletion. `Delete` (default) sets an `ownerReference`, so Kubernetes garbage collection removes the resource. `Retain` uses label-based tracking and leaves the resource in the cluster. The policy is evaluated at creation time, not at deletion time. → [Policies](/docs/concepts/policies)
 
-**drift detection** — The process of detecting and correcting manual changes to managed resources. Lynq uses event-driven watches (immediate) plus a 30-second periodic requeue for eventual consistency.
+**drift detection**: finding and correcting manual changes to managed resources. Lynq reacts to watch events on child resources and also requeues each LynqNode every 30 seconds.
 
 ---
 
 ## E
 
-**extraValueMappings** — Optional LynqHub field for mapping additional database columns to template variables. `extraValueMappings: planId: subscription_plan` makes `.planId` available in all templates. → [Datasource](/docs/guides/datasource)
+**extraValueMappings**: an optional LynqHub field that maps more database columns to template variables. `extraValueMappings: planId: subscription_plan` makes `.planId` available in all templates. → [Datasource](/docs/guides/datasource)
 
 ---
 
 ## F
 
-**fieldManager** — SSA identifier marking which controller owns which fields. Lynq uses `lynq-operator` as its field manager. Other controllers retain ownership of their own fields.
+**fieldManager**: the SSA identifier that records which client owns which fields. Lynq's field manager is `lynq-operator`. Other controllers keep ownership of their own fields.
 
-**finalizer** — Kubernetes mechanism preventing resource deletion until cleanup completes. Lynq adds `lynqnode.operator.lynq.sh/finalizer` to every LynqNode CR to ensure managed resources are cleaned up before the CR is removed.
+**finalizer**: a Kubernetes mechanism that blocks deletion until cleanup completes. Lynq adds `lynqnode.operator.lynq.sh/finalizer` to every LynqNode CR, so its resources are cleaned up before the CR is removed.
 
 ---
 
 ## H
 
-**hub** — Short for LynqHub. See [LynqHub](/docs/reference/lynqhub).
+**hub**: short for LynqHub. See [LynqHub](/docs/reference/lynqhub).
 
 ---
 
 ## I
 
-**Infrastructure as Data (IaD)** — The paradigm where database rows are the source of truth for infrastructure state. INSERT/UPDATE/DELETE rows → Kubernetes resources appear/change/disappear. → [Introduction](/docs/why)
+**Infrastructure as Data (IaD)**: using database rows as the source of truth for infrastructure. Inserting, updating or deleting a row creates, changes or removes its Kubernetes resources. → [Introduction](/docs/why)
 
 ---
 
 ## L
 
-**LynqForm** — CRD defining the Kubernetes resource blueprint for one set of active rows. Each form references a LynqHub and defines which resources (Deployments, Services, etc.) to create per active row, using Go templates. → [API Reference](/docs/reference/lynqform)
+**LynqForm**: the CRD that defines the resources to create for each active row. Each form references a LynqHub and lists its resources (Deployments, Services and so on) as Go templates. → [API Reference](/docs/reference/lynqform)
 
-**LynqHub** — CRD defining the datasource connection, sync interval, and column mappings. The hub queries the database and creates/deletes LynqNode CRs to match the active row set. → [API Reference](/docs/reference/lynqhub)
+**LynqHub**: the CRD that defines the datasource connection, sync interval and column mappings. The hub queries the database and creates or deletes LynqNode CRs to match the active rows. → [API Reference](/docs/reference/lynqhub)
 
-**LynqNode** — CRD representing one active row × one LynqForm combination. Created automatically by the LynqHub controller. Tracks the status of all managed resources and drives reconciliation. → [API Reference](/docs/reference/lynqnode)
+**LynqNode**: the CRD for one active row combined with one LynqForm. The LynqHub controller creates it. The LynqNode controller reconciles its resources and records their status on it. → [API Reference](/docs/reference/lynqnode)
 
-**`lynq.sh/node`** — Label on cross-namespace resources and namespace resources. Value is the LynqNode CR name. Used for tracking when `ownerReference` can't be used.
+**`lynq.sh/node`**: a label on cross-namespace resources and Namespace resources. Its value is the LynqNode CR name. Lynq tracks resources with it where an `ownerReference` cannot be used.
 
-**`lynq.sh/node-namespace`** — Label on cross-namespace resources. Value is the LynqNode namespace.
+**`lynq.sh/node-namespace`**: a label on cross-namespace resources. Its value is the LynqNode namespace.
 
-**`lynq.sh/orphaned`** — Label set to `"true"` on retained resources after the LynqNode is deleted or the resource is removed from the template. Find orphans: `kubectl get all -A -l lynq.sh/orphaned=true`.
+**`lynq.sh/orphaned`**: a label set to `"true"` on a retained resource after its LynqNode is deleted or it is removed from the template. To find orphans, run `kubectl get all -A -l lynq.sh/orphaned=true`.
 
 ---
 
 ## M
 
-**multi-form** — Configuration where one LynqHub is referenced by multiple LynqForms. Each active row × each form = one LynqNode. A hub with 5 active rows and 3 forms creates 15 LynqNodes.
+**multi-form**: one LynqHub referenced by several LynqForms. Each pair of active row and form is one LynqNode. A hub with 5 active rows and 3 forms creates 15 LynqNodes.
 
 ---
 
 ## N
 
-**nameTemplate** — Go template string that generates `metadata.name` for a resource. Must produce a valid Kubernetes name (lowercase, alphanumeric, `-`) up to 63 characters. Use `trunc63` to enforce the limit.
+**nameTemplate**: the Go template that generates a resource's `metadata.name`. The result must be a valid Kubernetes name (lowercase, alphanumeric, `-`) of at most 63 characters. Use `trunc63` to enforce the limit.
 
 ---
 
 ## O
 
-**orphan** — A resource previously managed by Lynq that is no longer in the template (or whose LynqNode was deleted). Resources with `DeletionPolicy: Retain` become orphans rather than being deleted.
+**orphan**: a resource Lynq managed before that is no longer in the template, or whose LynqNode was deleted. A resource with `DeletionPolicy: Retain` becomes an orphan instead of being deleted.
 
-**orphan markers** — Labels and annotations added to retained resources:
+**orphan markers**: the labels and annotations added to retained resources:
 - `lynq.sh/orphaned: "true"`
 - `lynq.sh/orphaned-at: (RFC3339 timestamp)`
 - `lynq.sh/orphaned-reason: "RemovedFromTemplate"` or `"LynqNodeDeleted"`
 
-**ownerReference** — Kubernetes metadata establishing a parent-child GC relationship. Resources with `DeletionPolicy: Delete` have an `ownerReference` pointing to their LynqNode. Resources with `DeletionPolicy: Retain` do not.
+**ownerReference**: Kubernetes metadata that makes a resource a garbage-collection child of another. Resources with `DeletionPolicy: Delete` have an `ownerReference` pointing to their LynqNode. Resources with `DeletionPolicy: Retain` do not.
 
 ---
 
 ## P
 
-**PatchStrategy** — Per-resource policy controlling how updates are applied. `apply` (default, SSA), `merge` (strategic merge patch), `replace` (full replacement). → [Policies](/docs/concepts/policies)
+**PatchStrategy**: the per-resource policy for how updates are applied. `apply` (default, SSA), `merge` (strategic merge patch), `replace` (full replacement). → [Policies](/docs/concepts/policies)
 
-**Playground** — A page on this site that renders a LynqForm against sample rows with Lynq's own engine, in the browser. → [Playground](/playground)
+**Playground**: a page on this site that renders a LynqForm against sample rows with Lynq's own engine, in the browser. → [Playground](/playground)
 
 ---
 
 ## R
 
-**RecordOps** — Lynq's term for the practice of using database record operations (INSERT/UPDATE/DELETE) as the primary mechanism for infrastructure change. See [Infrastructure as Data](#i).
+**RecordOps**: Lynq's term for changing infrastructure through database record operations (INSERT, UPDATE, DELETE). See [Infrastructure as Data](#i).
 
-**reconciliation** — The control loop where the operator compares desired state (templates + DB rows) with actual cluster state and applies changes to converge them. Triggered by DB sync, CRD changes, child resource changes, and a 30-second periodic requeue.
+**reconciliation**: the control loop that compares desired state (templates and database rows) with cluster state and applies the difference. A database sync, a CRD change, a child resource change or the 30-second periodic requeue triggers it.
 
 ---
 
 ## S
 
-**Server-Side Apply (SSA)** — Kubernetes API mechanism for declarative, field-manager-aware updates. Lynq uses SSA as the default apply method. Each controller owns only the fields it sets; other controllers own their fields independently.
+**Server-Side Apply (SSA)**: the Kubernetes API mechanism for declarative updates that tracks a field manager per field. SSA is Lynq's default apply method. Each controller owns only the fields it sets.
 
-**skipOnDependencyFailure** — Boolean field on `TResource` (default: `true`). When `true`, a resource is skipped if any of its dependencies failed. When `false`, it's applied regardless.
+**skipOnDependencyFailure**: a boolean field on `TResource` (default `true`). When `true`, the resource is skipped if any of its dependencies failed. When `false`, it is applied anyway.
 
-**syncInterval** — LynqHub field setting the database poll frequency. Format: Go duration (`30s`, `1m`, `5m`). Default: `30s`. → [Datasource](/docs/guides/datasource)
+**syncInterval**: the LynqHub field that sets how often the database is polled. Format: Go duration (`30s`, `1m`, `5m`). Default: `30s`. → [Datasource](/docs/guides/datasource)
 
 ---
 
 ## T
 
-**`toHost`** — Custom template function. `{{ .nodeUrl | toHost }}` extracts the hostname from a URL string.
+**`toHost`**: a custom template function. `{{ .nodeUrl | toHost }}` extracts the hostname from a URL string.
 
-**topological sort** — Algorithm used to determine apply order from the dependency graph. Resources with no dependencies are applied first; dependents follow.
+**topological sort**: the algorithm that turns the dependency graph into an apply order. Resources with no dependencies are applied first, then their dependents.
 
-**TResource** — The base structure for every resource entry in a LynqForm. Holds `id`, `spec`, `nameTemplate`, `dependIds`, the four policies, and readiness settings. → [API Reference](/docs/reference/lynqform)
+**TResource**: the structure of every resource entry in a LynqForm. Holds `id`, `spec`, `nameTemplate`, `dependIds`, the four policies, and readiness settings. → [API Reference](/docs/reference/lynqform)
 
-**`trunc63`** — Custom template function. Truncates a string to 63 characters (the Kubernetes name length limit). Use in `nameTemplate` when UIDs may be long.
+**`trunc63`**: a custom template function. Truncates a string to 63 characters (the Kubernetes name length limit). Use in `nameTemplate` when UIDs may be long.
 
 ---
 
 ## V
 
-**valueMappings** — Required LynqHub field mapping database column names to the two required template variables: `uid` and `activate`. → [Datasource](/docs/guides/datasource)
+**valueMappings**: the required LynqHub field that maps database columns to the two required template variables: `uid` and `activate`. → [Datasource](/docs/guides/datasource)
 
 ---
 
 ## W
 
-**waitForReady** — Boolean field on `TResource` (default: `true`). When `true`, Lynq waits for the resource's ready condition before applying dependent resources. → [Dependencies](/docs/concepts/dependencies)
+**waitForReady**: a boolean field on `TResource` (default `true`). When `true`, Lynq waits for the resource to be ready before it applies dependent resources. → [Dependencies](/docs/concepts/dependencies)
 
 ---
 
 ## See Also
 
-- [Introduction](/docs/why) — what Lynq is and when to use it
-- [Architecture](/docs/concepts/how-it-works) — three-controller design
-- [Policies](/docs/concepts/policies) — CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy
-- [Templates](/docs/guides/templates) — template syntax and available functions
+- [Introduction](/docs/why): what Lynq is and when to use it
+- [Architecture](/docs/concepts/how-it-works): the three-controller design
+- [Policies](/docs/concepts/policies): CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy
+- [Templates](/docs/guides/templates): template syntax and available functions

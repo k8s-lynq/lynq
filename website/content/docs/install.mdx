@@ -1,20 +1,20 @@
 ---
 title: "Installation"
-description: "Install Lynq on a Kubernetes cluster using Helm (recommended), Kustomize, or from source. Covers cert-manager setup, verification, and upgrades."
+description: "Install Lynq on a Kubernetes cluster with Helm (recommended), Kustomize or from source, after cert-manager. Also covers verification, configuration, upgrade and uninstall."
 ---
-This guide covers deploying Lynq to a production or staging cluster. To try it on a local kind cluster first, see [Quick Start](/docs/quickstart).
+Install Lynq on a production or staging cluster with Helm, Kustomize or from source. To try it on a local kind cluster first, see [Quick Start](/docs/quickstart).
 
 ## Prerequisites
 
 | Component | Minimum version | Notes |
 |-----------|----------------|-------|
-| Kubernetes | v1.28+ | v1.31+ for latest test coverage |
+| Kubernetes | v1.28+ | E2E-tested on v1.32–v1.34 |
 | kubectl | Matches cluster | |
-| cert-manager | **v1.13.0+** | **Required.** Manages webhook TLS automatically. |
+| cert-manager | v1.13.0+ | Required. Issues and renews the webhook TLS certificates. |
 
 ### Install cert-manager
 
-cert-manager must be running before Lynq is deployed. It provisions and renews the TLS certificates that Lynq's admission webhooks require.
+cert-manager must be running before you deploy Lynq. It issues and renews the TLS certificates for Lynq's admission webhooks:
 
 ```bash
 kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
@@ -41,9 +41,11 @@ helm install lynq lynq/lynq \
   --create-namespace
 ```
 
-`--create-namespace` creates `lynq-system`, and the chart leaves it to Helm. To install it, the chart reads namespaces (`get` on namespaces); if the identity running Helm cannot, add `--set namespace.create=false` and the chart looks nothing up. Pinning a chart up to 1.1.23 (`--version`)? Add the same flag, or the install fails with `namespaces "lynq-system" already exists`.
+`--create-namespace` creates `lynq-system`, and the chart leaves the namespace to Helm. To decide this, the chart reads namespaces (`get` on namespaces). If the identity running Helm cannot, add `--set namespace.create=false` and the chart looks nothing up.
 
-The chart installs into `namespace.name` (`lynq-system`), not the namespace given with `--namespace`, so keep the two the same. Installed into another release namespace, the chart creates `lynq-system` itself.
+If you pin a chart version up to 1.1.23 (`--version`), add the same flag. Otherwise the install fails with `namespaces "lynq-system" already exists`.
+
+The chart installs into `namespace.name` (`lynq-system`), not the namespace given with `--namespace`, so keep the two the same. If the release namespace is a different one, the chart creates `lynq-system` itself.
 
 See the [Helm Chart README](https://github.com/k8s-lynq/lynq/blob/main/chart/README.md) for all values.
 
@@ -96,7 +98,7 @@ resources:
     memory: 64Mi
 ```
 
-Increase memory before scaling beyond a few hundred LynqNodes. See [Resource Sizing](/docs/operate/sizing) for benchmarks and a CPU/memory model.
+Raise the memory before you go past a few hundred LynqNodes. [Resource Sizing](/docs/operate/sizing) has the benchmarks and a CPU and memory model.
 
 ### Concurrency
 
@@ -110,19 +112,21 @@ args:
 
 ### Multi-Architecture
 
-Pre-built images support `linux/amd64` and `linux/arm64`. Docker automatically selects the right image for your nodes.
+Images are published for `linux/amd64` and `linux/arm64` as one multi-arch tag. Each node pulls the image for its own architecture.
 
 ## Upgrade
 
 <Callout type="warn" title="Installed into another namespace with a chart up to 1.1.23?">
 
-If the release lives in a namespace other than `lynq-system` (for example `helm install lynq lynq/lynq` with no `--namespace`), the chart created `lynq-system` itself. Upgrading such a release with a chart up to 1.1.23 **deletes `lynq-system`**, the operator with it. Upgrade it straight to 1.2.0 or later: from 1.2.0 the chart keeps a namespace it created (`helm.sh/resource-policy: keep`) on every upgrade and on uninstall. Check with `kubectl get ns lynq-system -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-name}'`: a release name there means the chart manages the namespace.
+If the release lives in a namespace other than `lynq-system` (for example `helm install lynq lynq/lynq` with no `--namespace`), the chart created `lynq-system` itself. Upgrading such a release with a chart up to 1.1.23 **deletes `lynq-system`** and the operator in it.
 
-Argo CD, which renders the chart without a cluster, needs nothing: unless `namespace.create` is `false`, the chart then renders the namespace, so it stays in the application's manifest.
+Upgrade it straight to 1.2.0 or later. From 1.2.0, the chart keeps a namespace it created (`helm.sh/resource-policy: keep`) on every upgrade and on uninstall. To check, run `kubectl get ns lynq-system -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-name}'`. A release name in the output means the chart manages the namespace.
+
+Argo CD needs no change. It renders the chart without a cluster, so the chart renders the namespace (unless `namespace.create` is `false`) and it stays in the application's manifest.
 
 </Callout>
 
-Always upgrade CRDs before upgrading the operator:
+Upgrade the CRDs before the operator:
 
 ```bash
 # 1. Upgrade CRDs (preserves existing data)
@@ -157,33 +161,33 @@ make uninstall
 
 <Callout type="warn" title="CRD deletion is destructive">
 
-Deleting the CRDs deletes all custom resources. Back up your LynqHub and LynqForm manifests before running `make uninstall`.
+Deleting the CRDs deletes every LynqHub, LynqForm and LynqNode. Back up your LynqHub and LynqForm manifests before you run `make uninstall`.
 
 </Callout>
 
 ## Troubleshooting Installation
 
-**`no such file or directory: tls.crt`** — cert-manager is not ready or not installed:
+**`no such file or directory: tls.crt`**: cert-manager is not installed or not ready.
 ```bash
 kubectl get pods -n cert-manager
 # If missing: install cert-manager (see Prerequisites above)
 kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
 ```
 
-**`AlreadyExists` on CRDs** — normal during upgrades. The apply is idempotent.
+**`AlreadyExists` on CRDs**: normal during upgrades. The apply is idempotent.
 
-**`namespaces "lynq-system" already exists`** — the install used `--create-namespace` with a chart up to 1.1.23, whose `namespace.create` defaults to `true`. Add `--set namespace.create=false`. `helm install` may have left a failed release behind: `helm uninstall lynq -n lynq-system` first.
+**`namespaces "lynq-system" already exists`**: the install used `--create-namespace` with a chart up to 1.1.23, whose `namespace.create` defaults to `true`. Add `--set namespace.create=false`. If `helm install` left a failed release behind, run `helm uninstall lynq -n lynq-system` first.
 
-**`ImagePullBackOff`** — cluster can't reach `ghcr.io`. Check network policies or configure an image pull secret.
+**`ImagePullBackOff`**: the cluster cannot reach `ghcr.io`. Check network policies, or configure an image pull secret.
 
-**`Forbidden: cannot create resource`** — RBAC not applied:
+**`Forbidden: cannot create resource`**: RBAC is not applied.
 ```bash
 kubectl apply -f config/rbac/
 ```
 
 ## See Also
 
-- [Quick Start](/docs/quickstart) — try the customer-web example on a local kind cluster
-- [Configuration](/docs/reference/configuration) — all operator flags and settings
-- [Security](/docs/operate/security) — RBAC, credential management, and audit logging
-- [Monitoring](/docs/operate/monitoring) — Prometheus metrics and alerting
+- [Quick Start](/docs/quickstart): try the customer-web example on a local kind cluster
+- [Configuration](/docs/reference/configuration): every operator flag and setting
+- [Security](/docs/operate/security): RBAC, credentials and audit logging
+- [Monitoring](/docs/operate/monitoring): Prometheus metrics and alerting

@@ -71,7 +71,7 @@ spec:
                   Keys become template variables, values are column names
                 type: object
               source:
-                description: Source defines the external data source configuration
+                description: Source defines the external datasource configuration
                 properties:
                   mysql:
                     description: MySQL contains MySQL-specific configuration
@@ -118,7 +118,7 @@ spec:
                     - username
                     type: object
                   postgresql:
-                    description: PostgreSQLSource defines PostgreSQL connection parameters
+                    description: PostgreSQL contains PostgreSQL-specific configuration
                     properties:
                       database:
                         description: Database is the PostgreSQL database name
@@ -175,8 +175,7 @@ spec:
                     - username
                     type: object
                   sqlite:
-                    description: SQLiteSource reads an operator-mounted file under
-                      /var/lib/lynq/sqlite/<hub namespace>/.
+                    description: SQLite contains SQLite-specific configuration
                     properties:
                       file:
                         description: File is a single file name within the namespace's
@@ -193,11 +192,12 @@ spec:
                     type: object
                   syncInterval:
                     default: 30s
-                    description: SyncInterval is how often to sync from the data source
+                    description: SyncInterval is how often to sync from the datasource
                     pattern: ^[0-9]+(s|m|h)$
                     type: string
                   type:
-                    description: Type is the type of data source
+                    description: 'Type selects the datasource engine: mysql, postgresql
+                      or sqlite'
                     enum:
                     - mysql
                     - postgresql

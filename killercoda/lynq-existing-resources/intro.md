@@ -1,26 +1,22 @@
 # Lynq: Adopting Existing Kubernetes Resources
 
-Welcome to the Lynq Operator advanced tutorial! 🚀
+In this scenario Lynq takes over ConfigMaps that already exist in the cluster and keeps them in line with a MySQL table.
 
 ## The Challenge
 
-You have **existing Kubernetes resources** (ConfigMaps, Deployments, etc.) that were manually created or managed by another tool. Now you want to:
+You have Kubernetes resources (ConfigMaps, Deployments and others) that were created by hand or by another tool. You want their values to come from a database table, and you want them updated when the table changes, without deleting and recreating them.
 
-- **Sync configuration data** from a central database
-- **Automate updates** when database values change
-- **Keep existing resources** running without disruption
-
-**Lynq can take over management of existing resources using the `Force` conflict policy!**
+The `Force` conflict policy lets Lynq take over resources that already exist.
 
 ## What You'll Learn
 
-In this hands-on scenario, you will:
+You will:
 
-1. ✅ Create **existing ConfigMaps** (simulating pre-existing infrastructure)
-2. ✅ Set up a **MySQL database** with configuration data
-3. ✅ Install **Lynq Operator** to manage these resources
-4. ✅ Use `conflictPolicy: Force` to **adopt existing resources**
-5. ✅ Watch **automatic sync** as database values change
+1. Create three ConfigMaps that stand in for existing resources
+2. Set up a MySQL database with configuration rows
+3. Install the Lynq Operator
+4. Use `conflictPolicy: Force` to adopt the ConfigMaps
+5. Change rows and watch the ConfigMaps follow on the next sync
 
 ## Architecture: Before and After
 
@@ -69,9 +65,9 @@ In this hands-on scenario, you will:
 
 | Policy | Behavior |
 |--------|----------|
-| `Stuck` (default) | Fail if resource exists with different owner |
-| `Force` | **Take ownership** of existing resources via SSA |
+| `Stuck` (default) | Fail if the resource exists with a different owner |
+| `Force` | Take ownership of the existing resource with Server-Side Apply |
 
-The `Force` policy enables Lynq to **adopt and manage existing resources** without deleting and recreating them!
+With `Force`, Lynq updates an existing resource in place instead of deleting and recreating it.
 
-Let's get started! Click **Start** to begin.
+Click **Start** to begin.

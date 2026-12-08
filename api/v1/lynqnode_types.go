@@ -27,7 +27,7 @@ import (
 // Resources are created in the same namespace as this LynqNode CR by default.
 // Use TResource.targetNamespace to create resources in different namespaces.
 type LynqNodeSpec struct {
-	// UID is the unique identifier from the hub data source
+	// UID is the unique identifier from the hub's datasource
 	// +kubebuilder:validation:Required
 	UID string `json:"uid"`
 

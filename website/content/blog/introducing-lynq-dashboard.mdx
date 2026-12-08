@@ -1,6 +1,6 @@
 ---
 title: "Introducing Lynq Dashboard"
-description: Lynq Dashboard is now available. A web UI to visualize Hub-Form-Node relationships and quickly identify problematic resources.
+description: Lynq Dashboard is now available. It is a web UI that shows Hub-Form-Node relationships as a tree and can filter it down to the Nodes with problems.
 date: 2025-12-22
 author: Tim Kang
 tags:
@@ -14,9 +14,7 @@ tags:
   Your browser cannot play this video. <a href="/blog-assets/dashboard-example.mov">Download the walkthrough</a>.
 </video>
 
-Lynq Dashboard is now available. It solves recurring inconveniences when operating Lynq Operator, especially around checking the current state, which previously required combining kubectl and jq every time.
-
-This post describes what problems the dashboard solves and how it works.
+Lynq Dashboard is now available. It is for checking the current state of Lynq Operator, which previously meant combining kubectl and jq every time.
 
 ## The Problems
 
@@ -57,7 +55,7 @@ Grafana works, but it felt like overkill just to check "what's broken right now?
 
 ### Limitations of Kubernetes Dashboard and Lens
 
-General-purpose tools have limitations too. In Kubernetes Dashboard, Lynq CRDs are buried deep in the Custom Resources menu, which is cumbersome to navigate. Lens is better, but it doesn't show Hub-Form-Node relationships. They're just separate resource lists.
+General-purpose tools have limitations too. In Kubernetes Dashboard, Lynq CRDs are buried deep in the Custom Resources menu, which is cumbersome to navigate. Lens is better, but it doesn't show Hub-Form-Node relationships: it lists each resource type separately.
 
 ## Features
 
@@ -86,21 +84,19 @@ When 3 out of 200 Nodes have problems, there's no need to see the other 197.
 
 ![Problem Mode - Highlighting only failed nodes](/blog-assets/dashboard-topology-problem.png)
 
-When Problem Mode is on, only failed Nodes are shown, and the tree automatically expands to show the parent Hub and Form. Problem counts are also shown as badges.
+When Problem Mode is on, only failed Nodes are shown, and the tree expands to show the parent Hub and Form. Problem counts are also shown as badges.
 
-Without kubectl + jq or Grafana, just opening the dashboard shows "what's broken right now."
+Opening the dashboard shows "what's broken right now," without kubectl, jq or Grafana.
 
 ### Overview
 
-A page that summarizes the overall status.
+The Overview page summarizes the overall status. It answers "What's the current state of Lynq in the cluster?"
 
 ![Overview Page - Overall status summary](/blog-assets/dashboard-overview.png)
 
 - Hub, Form, Node counts and states (Ready/Failed/Pending)
 - Status distribution charts by resource type
 - Recently created items list
-
-For checking "What's the current state of Lynq in the cluster?"
 
 ### Detail Pages
 
@@ -114,11 +110,11 @@ On the LynqNode detail page:
 - Kubernetes events
 - Raw YAML
 
-No need to run multiple commands to check "Why did this Node fail?"
+Checking "Why did this Node fail?" no longer takes multiple commands.
 
 ### Search
 
-`⌘+K` for global search, `⌘+F` for topology search. Found nodes automatically expand in the tree.
+`⌘+K` for global search, `⌘+F` for topology search. The tree expands to show the nodes found.
 
 ### Others
 
@@ -142,15 +138,15 @@ Currently it's read-only. In the future, we plan to share the same template engi
 
 ### Frontend
 
-React + Vite + shadcn/ui. Charts use Recharts.
+The frontend uses React, Vite and shadcn/ui, with Recharts for charts.
 
 ### Polling vs WebSocket
 
-Real-time updates weren't critical, so 30-second polling was sufficient. Implementing WebSocket watch would add complexity without proportional benefit.
+Updates did not need to arrive the moment something changed, so polling every 30 seconds was enough. A WebSocket watch would add complexity without proportional benefit.
 
 ## Getting Started
 
-You can run it immediately with Docker:
+Run it with Docker:
 
 ```bash
 docker run -d \
@@ -177,4 +173,4 @@ For feedback or feature suggestions, please leave them at [GitHub Issues](https:
 
 ## Try It Yourself
 
-Want to give it a spin? We've prepared a hands-on demo on Killercoda. Try the [Lynq Quickstart](https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart) to see how adding and removing database records automatically provisions Deployments, Services, and Ingresses.
+There is also a hands-on demo on Killercoda. The [Lynq Quickstart](https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart) shows how adding and removing database records provisions and removes Deployments, Services, and Ingresses.

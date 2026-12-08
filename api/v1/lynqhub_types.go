@@ -23,7 +23,7 @@ import (
 // EDIT THIS FILE!  THIS IS SCAFFOLDING FOR YOU TO OWN!
 // NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
 
-// SourceType defines the type of external data source
+// SourceType defines the type of external datasource
 // +kubebuilder:validation:Enum=mysql;postgresql;sqlite
 type SourceType string
 
@@ -109,14 +109,14 @@ type SQLiteSource struct {
 	Table string `json:"table"`
 }
 
-// DataSource defines the external data source configuration
+// DataSource defines the external datasource configuration
 // +kubebuilder:validation:XValidation:rule="(self.type == 'mysql') == has(self.mysql) && (self.type == 'postgresql') == has(self.postgresql) && (self.type == 'sqlite') == has(self.sqlite)",message="configure exactly the selected datasource"
 type DataSource struct {
-	// Type is the type of data source
+	// Type selects the datasource engine: mysql, postgresql or sqlite
 	// +kubebuilder:validation:Required
 	Type SourceType `json:"type"`
 
-	// SyncInterval is how often to sync from the data source
+	// SyncInterval is how often to sync from the datasource
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:Pattern=`^[0-9]+(s|m|h)$`
 	// +kubebuilder:default="30s"
@@ -124,9 +124,14 @@ type DataSource struct {
 
 	// MySQL contains MySQL-specific configuration
 	// +optional
-	MySQL      *MySQLSource      `json:"mysql,omitempty"`
+	MySQL *MySQLSource `json:"mysql,omitempty"`
+	// PostgreSQL contains PostgreSQL-specific configuration
+	// +optional
 	PostgreSQL *PostgreSQLSource `json:"postgresql,omitempty"`
-	SQLite     *SQLiteSource     `json:"sqlite,omitempty"`
+
+	// SQLite contains SQLite-specific configuration
+	// +optional
+	SQLite *SQLiteSource `json:"sqlite,omitempty"`
 }
 
 // ValueMappings defines required column mappings
@@ -148,7 +153,7 @@ type ValueMappings struct {
 
 // LynqHubSpec defines the desired state of LynqHub.
 type LynqHubSpec struct {
-	// Source defines the external data source configuration
+	// Source defines the external datasource configuration
 	// +kubebuilder:validation:Required
 	Source DataSource `json:"source"`
 

@@ -171,12 +171,18 @@
     {
       "name": "Datasources",
       "code": [
-        "internal/datasource/**"
+        "internal/datasource/**",
+        "api/v1/lynqhub_types.go",
+        "internal/webhook/v1/lynqhub_webhook.go",
+        "internal/controller/lynqhub_controller.go"
       ],
       "docs": [
         "website/content/docs/guides/datasource.mdx",
         "website/content/docs/guides/mysql-views.mdx",
         "website/content/docs/contribute/datasource-adapter.mdx",
+        "website/content/docs/operate/troubleshooting.mdx",
+        "website/content/docs/operate/security.mdx",
+        "chart/README.md",
         "README.md"
       ]
     },

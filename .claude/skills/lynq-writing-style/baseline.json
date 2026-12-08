@@ -1,0 +1,287 @@
+{
+  "files": {
+    "CHANGELOG.md": {
+      "vague": 1
+    },
+    "CONTRIBUTING.md": {
+      "rhetoric": 3
+    },
+    "README.md": {
+      "dash": 6,
+      "vague": 2
+    },
+    "chart/CERT-MANAGER.md": {
+      "rhetoric": 1,
+      "vague": 1
+    },
+    "chart/README.md": {
+      "hype": 1,
+      "intensify": 1,
+      "vague": 2
+    },
+    "killercoda/lynq-existing-resources/finish.md": {
+      "rhetoric": 2,
+      "summary": 1,
+      "vague": 2
+    },
+    "killercoda/lynq-existing-resources/intro.md": {
+      "rhetoric": 3
+    },
+    "killercoda/lynq-existing-resources/step2.md": {
+      "rhetoric": 1
+    },
+    "killercoda/lynq-existing-resources/step3.md": {
+      "rhetoric": 1
+    },
+    "killercoda/lynq-existing-resources/step5.md": {
+      "rhetoric": 1
+    },
+    "killercoda/lynq-existing-resources/step6.md": {
+      "rhetoric": 5
+    },
+    "killercoda/lynq-existing-resources/step7.md": {
+      "rhetoric": 4,
+      "vague": 3
+    },
+    "killercoda/lynq-quickstart/finish.md": {
+      "hype": 1,
+      "rhetoric": 2,
+      "summary": 1,
+      "vague": 5
+    },
+    "killercoda/lynq-quickstart/intro.md": {
+      "rhetoric": 2,
+      "vague": 1
+    },
+    "killercoda/lynq-quickstart/step2.md": {
+      "rhetoric": 1
+    },
+    "killercoda/lynq-quickstart/step4.md": {
+      "rhetoric": 1
+    },
+    "killercoda/lynq-quickstart/step5.md": {
+      "hype": 1,
+      "vague": 1
+    },
+    "killercoda/lynq-quickstart/step6.md": {
+      "rhetoric": 6,
+      "vague": 2
+    },
+    "website/CONTENT.md": {
+      "dash": 4,
+      "hype": 6,
+      "vague": 2
+    },
+    "website/IA.md": {
+      "dash": 1
+    },
+    "website/POSITIONING.md": {
+      "dash": 1,
+      "hype": 4,
+      "vague": 5
+    },
+    "website/app/(home)/page.tsx": {
+      "vague": 2
+    },
+    "website/content/blog/ai-agent-era-infrastructure.mdx": {
+      "dash": 1,
+      "notXbutY": 1,
+      "vague": 6
+    },
+    "website/content/blog/business-logic-in-infrastructure.mdx": {
+      "intensify": 1,
+      "rhetoric": 1,
+      "vague": 3
+    },
+    "website/content/blog/debug-degraded-lynqnode.mdx": {
+      "dash": 7
+    },
+    "website/content/blog/introducing-lynq-dashboard.mdx": {
+      "vague": 4
+    },
+    "website/content/blog/managing-resource-lifecycle.mdx": {
+      "filler": 1,
+      "rhetoric": 1,
+      "summary": 1,
+      "vague": 5
+    },
+    "website/content/blog/maxskew-implementation-lessons.mdx": {
+      "intensify": 4,
+      "rhetoric": 1,
+      "vague": 1
+    },
+    "website/content/blog/why-i-built-lynq.mdx": {
+      "hype": 2,
+      "notXbutY": 1,
+      "summary": 1,
+      "vague": 8
+    },
+    "website/content/compare/argocd-applicationset.mdx": {
+      "dash": 4
+    },
+    "website/content/compare/helm.mdx": {
+      "dash": 1,
+      "intensify": 1,
+      "vague": 1
+    },
+    "website/content/docs/concepts/dependencies.mdx": {
+      "dash": 4,
+      "intensify": 2
+    },
+    "website/content/docs/concepts/glossary.mdx": {
+      "dash": 45,
+      "vague": 1
+    },
+    "website/content/docs/concepts/how-it-works.mdx": {
+      "dash": 18,
+      "vague": 3
+    },
+    "website/content/docs/concepts/lifecycle.mdx": {
+      "dash": 14,
+      "vague": 5
+    },
+    "website/content/docs/concepts/policies.mdx": {
+      "dash": 15,
+      "vague": 1
+    },
+    "website/content/docs/contribute/datasource-adapter.mdx": {
+      "intensify": 2,
+      "rhetoric": 2
+    },
+    "website/content/docs/contribute/development.mdx": {
+      "dash": 1,
+      "intensify": 5,
+      "rhetoric": 1,
+      "summary": 1,
+      "vague": 4
+    },
+    "website/content/docs/guides/change-policies.mdx": {
+      "dash": 4,
+      "vague": 1
+    },
+    "website/content/docs/guides/datasource.mdx": {
+      "dash": 14,
+      "vague": 1
+    },
+    "website/content/docs/guides/debug-templates.mdx": {
+      "dash": 8
+    },
+    "website/content/docs/guides/field-ignore.mdx": {
+      "dash": 1
+    },
+    "website/content/docs/guides/mysql-views.mdx": {
+      "dash": 5
+    },
+    "website/content/docs/guides/policy-recipes.mdx": {
+      "vague": 2
+    },
+    "website/content/docs/guides/template-functions.mdx": {
+      "dash": 9,
+      "vague": 1
+    },
+    "website/content/docs/guides/templates.mdx": {
+      "dash": 8
+    },
+    "website/content/docs/guides/typed-values.mdx": {
+      "dash": 10
+    },
+    "website/content/docs/install.mdx": {
+      "dash": 9,
+      "vague": 2
+    },
+    "website/content/docs/integrations/argocd.mdx": {
+      "dash": 10,
+      "vague": 1
+    },
+    "website/content/docs/integrations/crossplane-fullstack.mdx": {
+      "dash": 11
+    },
+    "website/content/docs/integrations/crossplane.mdx": {
+      "dash": 8
+    },
+    "website/content/docs/integrations/external-dns.mdx": {
+      "vague": 3
+    },
+    "website/content/docs/integrations/flux.mdx": {
+      "dash": 9,
+      "intensify": 1,
+      "vague": 6
+    },
+    "website/content/docs/operate/dashboard.mdx": {
+      "dash": 13,
+      "vague": 1
+    },
+    "website/content/docs/operate/monitoring.mdx": {
+      "dash": 4
+    },
+    "website/content/docs/operate/performance.mdx": {
+      "dash": 7,
+      "intensify": 1,
+      "vague": 1
+    },
+    "website/content/docs/operate/prometheus-queries.mdx": {
+      "dash": 1,
+      "hype": 1
+    },
+    "website/content/docs/operate/runbooks.mdx": {
+      "dash": 3
+    },
+    "website/content/docs/operate/security.mdx": {
+      "dash": 13,
+      "vague": 3
+    },
+    "website/content/docs/operate/sizing.mdx": {
+      "dash": 29,
+      "intensify": 2,
+      "vague": 1
+    },
+    "website/content/docs/operate/troubleshooting.mdx": {
+      "dash": 15,
+      "vague": 2
+    },
+    "website/content/docs/quickstart.mdx": {
+      "dash": 4
+    },
+    "website/content/docs/try.mdx": {
+      "dash": 6,
+      "vague": 1
+    },
+    "website/content/docs/why.mdx": {
+      "dash": 1,
+      "vague": 1
+    },
+    "website/content/examples/blue-green.mdx": {
+      "dash": 8,
+      "vague": 2
+    },
+    "website/content/examples/custom-domains.mdx": {
+      "dash": 7,
+      "vague": 2
+    },
+    "website/content/examples/database-per-tenant.mdx": {
+      "dash": 6
+    },
+    "website/content/examples/developer-sandboxes.mdx": {
+      "dash": 6,
+      "vague": 2
+    },
+    "website/content/examples/feature-flags.mdx": {
+      "dash": 9
+    },
+    "website/content/examples/index.mdx": {
+      "dash": 9,
+      "vague": 5
+    },
+    "website/content/examples/multi-tier.mdx": {
+      "dash": 10
+    },
+    "website/content/examples/preview-environments.mdx": {
+      "dash": 6,
+      "intensify": 1
+    },
+    "website/content/pages/roadmap.mdx": {
+      "intensify": 1
+    }
+  },
+  "note": "Written by check_style.py --write-baseline. Counts per file and group."
+}

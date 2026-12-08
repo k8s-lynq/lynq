@@ -1,10 +1,10 @@
 # Contributing to Lynq
 
-Thank you for your interest in contributing to Lynq! This guide will help you get started.
+This guide covers bug reports, feature requests, new datasources and code changes.
 
 ## Code of Conduct
 
-We are committed to providing a welcoming and inclusive environment. Please be respectful and constructive in all interactions.
+We want a welcoming and inclusive environment. Be respectful and constructive in every interaction.
 
 ## How to Contribute
 
@@ -35,7 +35,7 @@ What actually happens
 - Operator version: v1.0.0
 - Kubernetes version: v1.28.0
 - Platform: GKE / EKS / kind
-- Database: MySQL 8.0
+- Datasource: MySQL 8.0
 
 **Logs:**
 \```
@@ -50,7 +50,7 @@ Paste relevant logs here
 
 ### Requesting Features
 
-Feature requests are welcome! Please:
+Feature requests are welcome. Before opening one:
 1. Check [existing requests](https://github.com/k8s-lynq/lynq/discussions/categories/feature-requests)
 2. Describe your use case
 3. Explain why existing features don't work
@@ -73,11 +73,9 @@ Other approaches you've considered
 
 ### Contributing a New Datasource
 
-Want to add support for a new datasource (PostgreSQL, MongoDB, REST API, etc.)?
+Lynq reads from MySQL, PostgreSQL and SQLite. To add another datasource (MongoDB or a REST API, for example), follow [Contributing a New Datasource](https://lynq.sh/docs/contribute/datasource-adapter).
 
-**📚 Full Guide**: [Contributing a New Datasource](https://lynq.sh/docs/contribute/datasource-adapter)
-
-**Quick Overview:**
+The steps:
 1. Implement the `Datasource` interface (2 methods)
 2. Register your adapter in the factory
 3. Add API types and validation
@@ -87,13 +85,13 @@ Want to add support for a new datasource (PostgreSQL, MongoDB, REST API, etc.)?
 
 The built-in datasource adapters share row scanning and connection management in `internal/datasource/sql.go`.
 
-The adapter pattern makes it easy - check out the [detailed guide](https://lynq.sh/docs/contribute/datasource-adapter) for step-by-step instructions with code examples.
+The [guide](https://lynq.sh/docs/contribute/datasource-adapter) walks through each step with code examples.
 
 ### Contributing Code
 
 #### Prerequisites
 
-- Go 1.22+
+- Go 1.24+
 - kubectl
 - kind or minikube
 - Docker
@@ -156,7 +154,7 @@ The adapter pattern makes it easy - check out the [detailed guide](https://lynq.
 
 #### Conventional Commits
 
-We use [Conventional Commits](https://www.conventionalcommits.org/) for clear commit history:
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/):
 
 ```
 feat: add new feature
@@ -172,7 +170,7 @@ style: code style changes (formatting, etc.)
 
 **Examples:**
 ```bash
-git commit -m "feat: add PostgreSQL datasource support"
+git commit -m "feat: add MongoDB datasource support"
 git commit -m "fix: resolve template rendering error for missing variables"
 git commit -m "docs: add examples for multi-template setup"
 git commit -m "test: add unit tests for dependency graph"
@@ -264,10 +262,10 @@ Update documentation for:
 - Examples
 
 **Documentation files:**
-- `README.md` - Overview and quick start
-- `docs/*.md` - Detailed guides
-- `CLAUDE.md` - Development guidelines
-- Code comments - Function documentation
+- `README.md`: overview and quick start
+- `website/content/docs/`: guides, concepts and reference ([lynq.sh](https://lynq.sh))
+- `CLAUDE.md`: development guidelines
+- Code comments: function documentation
 
 ### Pull Request Guidelines
 
@@ -275,7 +273,7 @@ Update documentation for:
 
 Use conventional commit format:
 ```
-feat: add PostgreSQL datasource support
+feat: add MongoDB datasource support
 fix: resolve template rendering error
 docs: add multi-template examples
 ```
@@ -302,7 +300,7 @@ Related to #456
 - [ ] Unit tests
 - [ ] Integration tests
 - [ ] Manual testing on kind cluster
-- [ ] Tested with MySQL 8.0
+- [ ] Tested on each affected datasource (MySQL, PostgreSQL, SQLite)
 
 ## Checklist
 - [ ] Code follows style guidelines
@@ -330,6 +328,10 @@ Related to #456
 - Full review: 3-7 days
 - Large PRs may take longer
 
+### Database E2E tests
+
+`make test-e2e-all` runs the E2E suite once per datasource (MySQL, PostgreSQL, SQLite). To run one datasource, set `LYNQ_E2E_DATASOURCE`: for example, `LYNQ_E2E_DATASOURCE=postgresql make test-e2e` runs the full suite on an isolated Kind cluster against PostgreSQL. The default is `mysql`. CI runs every Kubernetes version and test group against all three.
+
 ## Development Setup
 
 See [Development Guide](https://lynq.sh/docs/contribute/development) for detailed setup instructions.
@@ -353,9 +355,9 @@ make run
 
 ### Communication Channels
 
-- 💬 **Discussions**: https://github.com/k8s-lynq/lynq/discussions
-- 🐛 **Issues**: https://github.com/k8s-lynq/lynq/issues
-- 📧 **Email**: rationlunas@gmail.com
+- **Discussions**: https://github.com/k8s-lynq/lynq/discussions
+- **Issues**: https://github.com/k8s-lynq/lynq/issues
+- **Email**: rationlunas@gmail.com
 
 ### Getting Help
 
@@ -370,22 +372,12 @@ make run
 
 ## Recognition
 
-Contributors are recognized in:
-- Release notes
-- CONTRIBUTORS file
-- Project README
+Contributors are credited in the release notes.
 
 ## License
 
 By contributing, you agree that your contributions will be licensed under the Apache License 2.0.
 
-## Questions?
+## Questions
 
-Feel free to reach out:
-- Open a [discussion](https://github.com/k8s-lynq/lynq/discussions)
-
-Thank you for contributing to Lynq! 🎉
-
-### Database E2E tests
-
-Run `make test-e2e-all` for all three databases. Run the full suite on an isolated Kind cluster with `LYNQ_E2E_DATASOURCE=postgresql make test-e2e`. Select `sqlite` or `mysql` to run the same specs against that backend. The default is `mysql`. CI runs every Kubernetes version and test group against all three.
+Open a [discussion](https://github.com/k8s-lynq/lynq/discussions).

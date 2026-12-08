@@ -1,24 +1,20 @@
-# 🎉 Congratulations!
+# Scenario Complete
 
-You've successfully completed the Lynq "Adopt Existing Resources" tutorial!
+You have finished the Lynq "Adopt Existing Resources" scenario.
 
 ## What You Accomplished
 
-✅ **Created existing resources** (ConfigMaps) simulating production infrastructure
+- Created three ConfigMaps that stood in for existing resources
+- Set up a MySQL table as the one place their values are set
+- Installed the Lynq Operator
+- Used `conflictPolicy: Force` to adopt the ConfigMaps in place, without deleting them
+- Changed rows and watched the cluster follow:
+  - A changed value: the ConfigMap was updated on the next sync
+  - A new row: a new ConfigMap was created
+  - A deactivated row: its ConfigMap was deleted
+  - A manual edit: reverted on the periodic re-apply (at most 10 minutes), for fields in the template
 
-✅ **Set up MySQL database** as the central configuration store
-
-✅ **Deployed Lynq Operator** to manage resources
-
-✅ **Used `conflictPolicy: Force`** to adopt existing resources without disruption
-
-✅ **Tested automated workflows**:
-- Database value changes → ConfigMaps auto-updated
-- New database rows → New resources created
-- Deactivated rows → Resources automatically cleaned up
-- Manual edits → Automatically reverted (drift correction)
-
-## Key Takeaways
+## Recap
 
 ### The Force Policy
 
@@ -26,14 +22,14 @@ You've successfully completed the Lynq "Adopt Existing Resources" tutorial!
 configMaps:
   - id: config
     nameTemplate: "{{ .uid }}-config"
-    conflictPolicy: Force    # <-- This is the magic!
+    conflictPolicy: Force    # adopt the existing ConfigMap
 ```
 
-The `Force` policy enables Lynq to:
-1. **Adopt existing resources** without deleting them
-2. **Update values** to match the database
-3. **Take ownership** via Server-Side Apply (SSA)
-4. **Protect against drift** by continuous reconciliation
+With `Force`, Lynq:
+1. Adopts an existing resource without deleting it
+2. Takes ownership of the template's fields with Server-Side Apply (SSA)
+3. Sets those fields to the values from the database
+4. Re-applies them on later reconciles, which reverts manual edits to those fields
 
 ### Before vs After
 
@@ -76,40 +72,39 @@ The `Force` policy enables Lynq to:
 
 ## Use Cases for Force Policy
 
-1. **Legacy Migration**: Adopt manually-created resources
-2. **Tool Migration**: Move from Helm/Kustomize to database-driven
-3. **Configuration Centralization**: Unify scattered ConfigMaps
-4. **Multi-cluster Sync**: Same database drives multiple clusters
-5. **Disaster Recovery**: Recreate resources from database backup
+1. **Legacy migration**: adopt resources that were created by hand
+2. **Tool migration**: move resources from Helm or Kustomize to a table
+3. **Configuration in one place**: replace ConfigMaps that are edited one by one
+4. **Several clusters**: point a Lynq in each cluster at the same database
+5. **Disaster recovery**: recreate resources from a database backup
 
 ## Important Considerations
 
-⚠️ **When using Force policy**:
-- Ensure your `nameTemplate` matches existing resource names exactly
-- Database values will **overwrite** existing resource values
-- Consider backing up existing resources before adoption
-- Test in non-production environment first
+**Before you use `Force`**:
+- The `nameTemplate` must render to the existing resource's exact name
+- Database values overwrite the existing values of the template's fields
+- Back up the existing resources before adoption
+- Try it in a non-production environment first
 
 ## Next Steps
 
-📚 **Learn More**:
+**Learn more**:
 - [Full Documentation](https://lynq.sh/)
 - [Policy Reference](https://lynq.sh/policies)
+- [Datasource Configuration](https://lynq.sh/docs/guides/datasource): connect PostgreSQL or SQLite instead of MySQL
 - [Template Functions](https://lynq.sh/templates)
 - [Cross-Namespace Resources](https://lynq.sh/advanced-use-cases)
 
-🔧 **Advanced Features**:
+**More features**:
 - [Resource Dependencies](https://lynq.sh/dependencies)
 - [Deletion Policies](https://lynq.sh/policies#deletion-policy)
 - [Monitoring & Alerts](https://lynq.sh/monitoring)
 
-🤝 **Get Involved**:
+**Get involved**:
 - [GitHub Repository](https://github.com/k8s-lynq/lynq)
 - [Report Issues](https://github.com/k8s-lynq/lynq/issues)
 - [Contribute](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)
 
 ---
 
-**Thank you for trying Lynq!** 🙏
-
-Make your database the single source of truth for Kubernetes resources.
+Thank you for trying Lynq.

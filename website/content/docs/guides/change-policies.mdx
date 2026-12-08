@@ -2,17 +2,17 @@
 title: "Policy Operations"
 description: "Runbooks for policy operations: cascade deletion protection, conflict resolution, and migrating between policy types."
 ---
-Operational runbooks for common policy scenarios: protecting resources from cascade deletion, resolving conflicts, and migrating policy settings on existing resources.
+A policy change on running resources needs its steps in a set order. The runbooks below protect resources from cascade deletion, resolve conflicts, and migrate policy settings on existing resources.
 
 For the reference (what each policy does), see [Policies](/docs/concepts/policies).
 
 ## Protecting Resources from Cascade Deletion
 
-Deleting a LynqHub or LynqForm cascades to all LynqNode CRs, which triggers cleanup for every managed resource. If you need to delete or recreate a Hub/Form without losing the underlying resources, set `deletionPolicy: Retain` **before** making structural changes.
+Deleting a LynqHub or LynqForm cascades to all LynqNode CRs, which triggers cleanup for every managed resource. To delete or recreate a Hub or Form and keep the resources underneath, set `deletionPolicy: Retain` before you make the change.
 
 <Callout type="warn" title="DeletionPolicy is evaluated at creation time">
 
-`ownerReference` is set (or not) when a resource is first created. If you're about to delete a Hub or Form and want to preserve the resources underneath, you must update the policy and trigger a reconcile *first*, then delete.
+`ownerReference` is set (or not) when a resource is first created. To keep the resources under a Hub or Form you are about to delete, update the policy and wait until every LynqNode has applied it. Delete after that.
 
 </Callout>
 
@@ -39,17 +39,21 @@ spec:
       spec: ...
 ```
 
-**Step 2: Apply the updated form and trigger reconciliation**
+**Step 2: Apply the updated form and wait for the LynqNodes to pick it up**
+
+A LynqForm change enqueues its LynqHub. The hub writes the new form into each LynqNode and records the form's generation in the `lynq.sh/template-generation` annotation. That update starts the LynqNode's reconcile, which re-applies the changed resources. A `rollout.maxSkew` on the form limits how many LynqNodes are updated at once.
 
 ```bash
 kubectl apply -f updated-lynqform.yaml
 
-# Force reconciliation on all nodes for this form
+# The form's current generation
+kubectl get lynqform my-form -n lynq-system -o jsonpath='{.metadata.generation}'
+
+# Each LynqNode of this form and the form generation it has picked up
 # (LynqNode has no lynq.sh/form label; filter by spec.templateRef instead.)
 kubectl get lynqnodes -n lynq-system -o json | \
-  jq -r '.items[] | select(.spec.templateRef == "my-form") | .metadata.name' | \
-  xargs -I{} kubectl annotate lynqnode {} -n lynq-system \
-    lynq.sh/force-reconcile=$(date +%s) --overwrite
+  jq -r '.items[] | select(.spec.templateRef == "my-form")
+    | "\(.metadata.name) \(.metadata.annotations["lynq.sh/template-generation"])"'
 ```
 
 **Step 3: Verify resources are no longer using ownerReferences**
@@ -59,7 +63,7 @@ kubectl get lynqnodes -n lynq-system -o json | \
 kubectl get deployment acme-app -o jsonpath='{.metadata.ownerReferences}'
 ```
 
-**Step 4: Now it's safe to delete the Hub or Form**
+**Step 4: Delete the Hub or Form**
 
 ```bash
 kubectl delete lynqhub my-hub
@@ -89,26 +93,27 @@ kubectl apply -f updated-hub.yaml
 
 ### Step-by-Step: Resolving a Stuck Conflict
 
-**Symptom:** LynqNode shows `DEGRADED=true`
+**Symptom:** the LynqNode's `CONFLICTED` column is `True`
 
 ```bash
 kubectl get lynqnodes -n lynq-system
-NAME                      READY   DESIRED   FAILED   DEGRADED   AGE
-acme-web-my-form          2/3     3         0        true       10m
+NAME               UID        FORM      READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS            AGE
+acme-web-my-form   acme-web   my-form   2       3         0         True         ResourcesConflicted   10m
 ```
 
 **Step 1: Identify the conflicted resource**
 
+The `Degraded` condition only counts conflicts (`LynqNode has 1 conflicted resources`). The `ResourceConflict` event names the resource:
+
 ```bash
-kubectl get lynqnode acme-web-my-form -n lynq-system \
-  -o jsonpath='{.status.conditions[?(@.type=="Degraded")].message}'
-# Deployment default/acme-app managed by 'helm', not 'lynq'
+kubectl get events -n lynq-system --field-selector involvedObject.name=acme-web-my-form,reason=ResourceConflict
+# Resource conflict detected for default/acme-app (Kind: Deployment, Policy: Stuck). Another controller or user may be managing this resource. ...
 ```
 
 **Step 2: Find who owns the resource**
 
 ```bash
-kubectl get deployment acme-app -o yaml | grep -A10 managedFields
+kubectl get deployment acme-app -o yaml --show-managed-fields | grep -A10 managedFields
 # Look for: manager: helm (or whatever tool owns it)
 ```
 
@@ -121,14 +126,13 @@ kubectl get deployment acme-app -o yaml | grep -A10 managedFields
 | Rename the resource | Keep both managed independently | Change `nameTemplate` to a unique name |
 | Remove from LynqForm | Keep existing, stop Lynq managing it | Remove the resource block from the form |
 
-**Step 4: Trigger reconciliation and verify**
+**Step 4: Verify**
+
+A LynqNode with a conflict is reconciled again every 30 seconds, and each reconcile retries the conflicted resource. A form change reaches the LynqNode through the hub, as in the cascade-deletion steps above.
 
 ```bash
-kubectl annotate lynqnode acme-web-my-form -n lynq-system \
-  lynq.sh/force-reconcile=$(date +%s) --overwrite
-
 kubectl get lynqnode acme-web-my-form -n lynq-system
-# DEGRADED should now be false
+# CONFLICTED should now be False
 ```
 
 ### Bulk Conflict Check
@@ -146,13 +150,13 @@ kubectl get events -A --field-selector reason=ResourceConflict
 
 <Callout type="warn">
 
-Policy changes affect future behavior only — not the current state of existing resources. Follow these steps to safely transition existing managed resources.
+A policy change affects future behavior only. It does not change existing resources by itself. Follow these steps to move existing managed resources to the new policy.
 
 </Callout>
 
 ### Delete → Retain
 
-**Goal:** Preserve resources that were previously set to auto-delete.
+**Goal:** Keep resources that would otherwise be deleted with their LynqNode.
 
 **Step 1: Update the LynqForm**
 
@@ -162,12 +166,11 @@ deployments:
     deletionPolicy: Retain  # was: Delete
 ```
 
-**Step 2: Apply and trigger reconciliation**
+**Step 2: Apply the form**
 
 ```bash
 kubectl apply -f updated-lynqform.yaml
-kubectl annotate lynqnode <node-name> -n lynq-system \
-  lynq.sh/force-reconcile=$(date +%s) --overwrite
+# The hub writes the change into each LynqNode; check lynq.sh/template-generation as above
 ```
 
 **Step 3: Verify ownerReference is removed**
@@ -179,11 +182,11 @@ kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences}'
 
 ### Retain → Delete
 
-**Goal:** Enable automatic cleanup for resources that were previously retained.
+**Goal:** Delete previously retained resources together with their LynqNode.
 
 <Callout type="warn">
 
-Resources will be deleted automatically when LynqNode is deleted after this change.
+After this change, deleting the LynqNode also deletes these resources.
 
 </Callout>
 
@@ -201,12 +204,11 @@ deployments:
     deletionPolicy: Delete  # was: Retain
 ```
 
-**Step 3: Apply and trigger reconciliation**
+**Step 3: Apply the form**
 
 ```bash
 kubectl apply -f updated-lynqform.yaml
-kubectl annotate lynqnode <node-name> -n lynq-system \
-  lynq.sh/force-reconcile=$(date +%s) --overwrite
+# The hub writes the change into each LynqNode; check lynq.sh/template-generation as above
 ```
 
 **Step 4: Verify ownerReference is restored**
@@ -235,18 +237,20 @@ deployments:
     conflictPolicy: Force  # was: Stuck
 ```
 
-**Step 3: Apply and watch for ForceApply events**
+**Step 3: Apply and watch the conflict clear**
+
+Lynq emits no event for a forced apply. The LynqNode's `Conflicted` condition turns `False` once the apply succeeds:
 
 ```bash
 kubectl apply -f updated-lynqform.yaml
-kubectl get events -n <namespace> --field-selector reason=ForceApply -w
+kubectl get lynqnode <node-name> -n lynq-system -w
 ```
 
 **Step 4: Verify ownership transferred**
 
 ```bash
-kubectl get deployment <resource-name> -o yaml | grep -A5 managedFields
-# manager should now be: lynq
+kubectl get deployment <resource-name> -o yaml --show-managed-fields | grep -B2 -A3 "manager: lynq-operator"
+# lynq-operator should now own the fields it applies
 ```
 
 ### Once → WhenNeeded
@@ -287,6 +291,6 @@ Before any policy migration:
 
 ## See Also
 
-- [Policies](/docs/concepts/policies) — policy reference (what each policy does)
-- [Policy Examples](/docs/guides/policy-recipes) — worked examples with diagrams
-- [Field-Level Ignore](/docs/guides/field-ignore) — ignore specific fields during reconciliation
+- [Policies](/docs/concepts/policies): policy reference (what each policy does)
+- [Policy Examples](/docs/guides/policy-recipes): worked examples with diagrams
+- [Field-Level Ignore](/docs/guides/field-ignore): ignore specific fields during reconciliation

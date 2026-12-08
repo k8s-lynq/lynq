@@ -2,7 +2,7 @@
 title: "Monitoring & Observability"
 description: "Set up Prometheus metrics, Grafana dashboards, and structured logging for Lynq. Includes metrics catalog, events reference, and alerting overview."
 ---
-Lynq exposes 15 Prometheus metrics at `:8443/metrics`, emits structured Kubernetes events per reconciliation, and ships a pre-built Grafana dashboard.
+Lynq exposes 15 Prometheus metrics at `:8443/metrics`, emits Kubernetes events on lifecycle transitions, and includes a Grafana dashboard.
 
 ## Setup
 
@@ -20,7 +20,7 @@ Then redeploy:
 kubectl apply -k config/default
 ```
 
-**Manual scrape config:**
+**Manual scrape config**:
 
 ```yaml
 # prometheus.yml
@@ -39,14 +39,14 @@ scrape_configs:
     regex: https
 ```
 
-**Test the endpoint:**
+**Test the endpoint**:
 
 ```bash
 kubectl port-forward -n lynq-system deployment/lynq-controller-manager 8443:8443
 curl -k https://localhost:8443/metrics | grep lynqnode_
 ```
 
-**Troubleshoot no metrics data:**
+**If no metrics appear**, check the flag, the Service and the ServiceMonitor:
 
 ```bash
 # Check flag is set
@@ -62,7 +62,7 @@ kubectl get servicemonitor -n lynq-system
 
 ### Grafana Dashboard
 
-Import `config/monitoring/grafana-dashboard.json` via **Dashboards → Import** in the Grafana UI. Select your Prometheus datasource. The dashboard ships 17 panels grouped into four categories:
+Import `config/monitoring/grafana-dashboard.json` with **Dashboards → Import** in the Grafana UI, and select your Prometheus datasource. The dashboard has 17 panels in four groups:
 
 - **Top-line stat panels**: Total Desired / Ready / Failed Nodes, Total Conflicted Resources
 - **Reconciliation health**: Reconciliation Duration percentiles, Reconciliation Rate, Error Rate, LynqNode Ready Status, Degraded Nodes
@@ -73,13 +73,13 @@ Import `config/monitoring/grafana-dashboard.json` via **Dashboards → Import** 
 
 <MetricsTable />
 
-`hub_ready` counts LynqNodes with `Ready=True`; `hub_failed` counts nodes that need an operator (failed or conflicted resources, or `Degraded`). A node that is rolling out or recovering lost pods is in neither, so `hub_desired - hub_ready - hub_failed` is the number still progressing. The `lynqform_rollout_*` metrics exist since v1.1.16.
+`hub_ready` counts LynqNodes with `Ready=True`. `hub_failed` counts nodes that need an operator: failed or conflicted resources, or `Degraded`. A node that is rolling out or recovering lost pods is in neither, so `hub_desired - hub_ready - hub_failed` is the number still progressing. The `lynqform_rollout_*` metrics exist since v1.1.16.
 
 For PromQL queries using these metrics, see [Prometheus Query Examples](/docs/operate/prometheus-queries).
 
 ## Events
 
-Kubernetes events are emitted for key lifecycle transitions.
+The controllers emit Kubernetes events on lifecycle transitions. List them with:
 
 ```bash
 # Events for a specific node
@@ -93,9 +93,9 @@ kubectl get events -A --field-selector involvedObject.kind=LynqNode --sort-by='.
 
 ## Logging
 
-Configure log level via the `--zap-log-level` flag: `debug`, `info` (default), `error`.
+Set the log level with the `--zap-log-level` flag: `debug`, `info` (default) or `error`.
 
-All logs are structured JSON:
+Logs are structured JSON:
 
 ```json
 {"level":"info","ts":"2025-01-15T10:30:00Z","msg":"Reconciliation completed","lynqnode":"acme-web","ready":10,"failed":0}
@@ -126,7 +126,7 @@ For per-alert diagnosis and resolution steps, see [Alert Runbooks](/docs/operate
 
 ## See Also
 
-- [Prometheus Query Examples](/docs/operate/prometheus-queries) — PromQL cookbook (50+ queries)
-- [Alert Runbooks](/docs/operate/runbooks) — per-alert diagnosis and resolution
-- [Troubleshooting](/docs/operate/troubleshooting) — symptom-based diagnosis
-- [Performance](/docs/operate/performance) — scaling and optimization
+- [Prometheus Query Examples](/docs/operate/prometheus-queries): PromQL cookbook (50+ queries)
+- [Alert Runbooks](/docs/operate/runbooks): diagnosis and resolution for each alert
+- [Troubleshooting](/docs/operate/troubleshooting): diagnosis by symptom
+- [Performance](/docs/operate/performance): scaling and tuning

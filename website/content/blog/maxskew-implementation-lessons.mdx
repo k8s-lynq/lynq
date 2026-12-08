@@ -1,6 +1,6 @@
 ---
 title: "Implementing maxSkew: How to Safely Update Nodes at Scale"
-description: Lessons learned from implementing maxSkew to safely control large-scale rolling updates in a Kubernetes Operator.
+description: What we learned implementing maxSkew, which limits how many LynqNodes a LynqForm change updates at once.
 date: 2025-12-18
 author: Tim Kang
 tags:
@@ -9,7 +9,7 @@ tags:
   - Rolling Update
   - maxSkew
 ---
-One of the most challenging aspects of developing a Kubernetes Operator was handling large-scale rolling updates. What happens when modifying a single template triggers updates across hundreds of nodes simultaneously? This post shares the lessons learned from implementing Lynq Operator's `maxSkew` feature.
+One of the hardest parts of developing Lynq Operator was rolling updates across many nodes: a change to a single template can trigger updates on hundreds of nodes at once. These are the lessons from implementing Lynq Operator's `maxSkew` feature.
 
 ## The Problem: Blast Radius
 
@@ -20,25 +20,30 @@ In the RecordOps pattern, a single LynqForm (template) applies to hundreds or th
 apiVersion: operator.lynq.sh/v1
 kind: LynqForm
 spec:
+  hubId: production-hub
   deployments:
     - id: app
       spec:
-        template:
-          spec:
-            containers:
-              - image: app:v2  # Changed from v1 to v2
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          template:
+            spec:
+              containers:
+                - name: app
+                  image: app:v2  # Changed from v1 to v2
 ```
 
-What if `app:v2` has a bug? All Pods would simultaneously enter CrashLoopBackOff. The entire cluster would be paralyzed.
+If `app:v2` has a bug, the Pods of every node enter CrashLoopBackOff at the same time.
 
-Even without bugs, updating all nodes at once creates serious problems:
+Even without bugs, updating all nodes at once causes problems:
 
 - **Image pull storm**: Hundreds of nodes pulling the same container image simultaneously saturates network bandwidth and can overload the container registry
 - **Resource contention**: Old and new Pods running concurrently during rollout doubles CPU and memory consumption, potentially triggering OOM kills
-- **API server overload**: Massive concurrent updates flood the Kubernetes API server with requests, slowing down the entire cluster
+- **API server overload**: Many concurrent updates flood the Kubernetes API server with requests, slowing down the entire cluster
 - **Cascading failures**: If new Pods fail readiness probes, traffic still routes to terminating old Pods, causing request failures across all services
 
-And if there's a bug in the new version, you have no time to react. By the time you notice something is wrong, every single node is already affected.
+And if there's a bug in the new version, you have no time to react. By the time you notice something is wrong, every node is already affected.
 
 <Illustration id="blast-radius" />
 
@@ -56,7 +61,7 @@ spec:
   # ... resource arrays
 ```
 
-The implementation logic is simple: only start the next node update when the current updating node count is below maxSkew. This is essentially a sliding window approach.
+The rule is simple: start the next node update only when the number of nodes currently updating is below maxSkew. This is a sliding window.
 
 <Callout type="info" title="Feedback Welcome">
 
@@ -80,7 +85,7 @@ func (r *LynqHubReconciler) countUpdatingNodes(nodes []LynqNode) int {
 }
 ```
 
-But this implementation had a critical flaw.
+This implementation had a flaw.
 
 ## Discovering the Problem: StatusManager's Batch Processing
 
@@ -199,7 +204,7 @@ func (r *LynqHubReconciler) isNodeResourcesActuallyReady(ctx context.Context, no
 }
 ```
 
-The key insight is the Deployment's Progressing condition:
+The Deployment's Progressing condition tells the two apart:
 
 | Reason | Meaning |
 |--------|---------|
@@ -249,15 +254,15 @@ func (r *LynqHubReconciler) countUpdatingNodes(ctx context.Context, nodes []Lynq
 
 ### 1. Recognize Asynchronous Characteristics in Your Implementation
 
-This problem wasn't a Kubernetes characteristic but a Lynq StatusManager design choice. The race condition arose from batching Status updates for performance. If Status were updated synchronously, this problem wouldn't exist. The time-based Safety Margin is a workaround, not a perfect solution. We need to keep exploring better approaches.
+The race came from a design choice in Lynq's StatusManager: batching Status updates for performance. If Status were updated synchronously, this problem wouldn't exist. The time-based Safety Margin is a workaround, and we are still looking for a better approach.
 
 ### 2. Define "Ready" Clearly
 
-LynqNode being Ready and Pod being Ready are different things. Clearly define what "Ready" means at each layer, and check the appropriate layer's state for your purpose.
+LynqNode being Ready and Pod being Ready are different things. Define what "Ready" means at each layer, and check the appropriate layer's state for your purpose.
 
 ### 3. Find the Source of Truth
 
-Sometimes you need to directly query the actual resources, not cached Status, events, or inferences. There's a performance cost, but it's essential for decisions where accuracy matters.
+Sometimes you need to directly query the actual resources, not cached Status, events, or inferences. There's a performance cost, and it is worth paying for decisions where accuracy matters.
 
 ### 4. Understand Deployment Status Conditions
 
@@ -270,18 +275,19 @@ status.AvailableReplicas >= spec.Replicas AND
 status.UpdatedReplicas == spec.Replicas
 ```
 
-### 5. E2E Tests Are Essential
+### 5. E2E Tests Catch What Unit Tests Miss
 
 Asynchronous behavior, timing issues, and multi-component interactions are hard to catch with unit tests. Some problems only surface when testing actual rollouts in a real Kubernetes cluster.
 
 ## Remaining Challenge: Custom Resource Ready Detection
 
-Deployment, StatefulSet, and DaemonSet have standardized status fields provided by Kubernetes. But what about Custom Resources (CRs)?
+Deployment, StatefulSet, and DaemonSet have standardized status fields provided by Kubernetes. Custom Resources (CRs) do not.
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
 kind: LynqForm
 spec:
+  hubId: production-hub
   manifests:
     - id: mysql-cluster
       spec:
@@ -290,7 +296,7 @@ spec:
         # ...
 ```
 
-Countless CRs exist: MySQL Operator's `InnoDBCluster`, Prometheus Operator's `ServiceMonitor`, Cert-Manager's `Certificate`, etc. The problem is there's no standardized Ready state for them. Each Operator provider decides their own status representation, making universal Ready detection impossible.
+Many CRs exist: MySQL Operator's `InnoDBCluster`, Prometheus Operator's `ServiceMonitor`, Cert-Manager's `Certificate`, etc. The problem is there's no standardized Ready state for them. Each Operator provider decides their own status representation, making universal Ready detection impossible.
 
 ### Problem: Non-Standardized Status Representation
 
@@ -332,7 +338,7 @@ spec:
 
 Even without knowing the exact Ready state, most resources stabilize after sufficient time. The advantage is simple implementation and applicability to all resource types.
 
-The downside is clear: even resources that only need 10 seconds must wait 60 seconds. It's a trade-off between efficiency and safety.
+The downside is that even resources that only need 10 seconds must wait 60 seconds. It's a trade-off between efficiency and safety.
 
 #### 2. Custom Ready Probe
 
@@ -353,9 +359,9 @@ spec:
         expectedValue: "ONLINE"
 ```
 
-Flexible, but users need to know each CR's status structure.
+This is flexible, but users need to know each CR's status structure.
 
-#### 3. Leverage Conditions Convention
+#### 3. Use the Conditions Convention
 
 Many CRs follow Kubernetes' [Conditions convention](https://github.com/kubernetes/community/blob/master/contributors/devel/sig-architecture/api-conventions.md#typical-status-properties):
 
@@ -386,6 +392,7 @@ In practice, we'll likely need to combine multiple strategies:
 3. Override: User-defined readyProbe for custom logic
 
 ```yaml
+# Hypothetical future API, not yet implemented
 spec:
   rollout:
     maxSkew: 10
@@ -396,12 +403,12 @@ If you have good ideas for this problem, please share them on [GitHub Issues](ht
 
 ## Conclusion
 
-Implementing maxSkew seemed simple but hid unexpected complexity. To answer "how many nodes are currently updating?", we had to dig deep into race conditions from StatusManager's batch processing, Deployment rollout states, and the multi-layered definition of Ready.
+Implementing maxSkew was more complex than it looked. Answering "how many nodes are currently updating?" meant working through race conditions from StatusManager's batch processing, Deployment rollout states, and what Ready means at each layer.
 
-And there's still the unresolved challenge of Custom Resource Ready detection. Due to non-standardized status representations, there's no perfect solution, but a practical approach combining time-based safety measures and user-defined probes should be viable.
+And there's still the unresolved challenge of Custom Resource Ready detection. Because status representations are not standardized, no single check covers every CR. We think combining time-based safety measures with user-defined probes is a practical approach.
 
-The most important lesson from this experience: **Performance optimization (batch processing) creates new complexity (race conditions), and "Ready" is defined differently depending on context.** Always keep these two things in mind.
+The two lessons we took from it: a performance optimization (batch processing) can create new complexity (race conditions), and "Ready" means different things depending on context.
 
 ---
 
-The `maxSkew` feature is available starting from **Lynq v1.1.16**. For more details, see the [rollout configuration documentation](/docs/reference/lynqform#rollout-configuration-v1116).
+The `maxSkew` feature is available starting from Lynq v1.1.16. For more details, see the [rollout configuration documentation](/docs/reference/lynqform#rollout-configuration-v1116).

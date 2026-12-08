@@ -1,14 +1,10 @@
 # Step 5: Create LynqForm Template
 
-Now let's create a **LynqForm** that defines what Kubernetes resources to create for each tenant.
+Create a LynqForm that lists the Kubernetes resources to create for each active row.
 
 ## Understanding LynqForm
 
-A LynqForm:
-- Defines resource blueprints (Deployments, Services, etc.)
-- Uses Go templates with 200+ Sprig functions
-- Supports resource dependencies
-- Controls lifecycle policies (creation, deletion, conflict handling)
+A LynqForm holds resource templates (Deployments, Services and other kinds) written as Go templates with the Sprig functions (200+). Each resource can depend on others through `dependIds` and carries its own creation, deletion and conflict policies.
 
 ## Create the LynqForm
 
@@ -102,29 +98,29 @@ EOF
 
 ## Watch Resources Being Created
 
-The operator will now create resources for each active tenant. Watch the magic happen:
+The LynqHub creates a LynqNode for each active row, and each LynqNode applies its resources. Watch the LynqNodes appear:
 
 ```bash
 kubectl get lynqnodes -n lynq-demo -w
 ```{{exec}}
 
-> Press `Ctrl+C` to stop watching
+> Press `Ctrl+C` to stop watching.
 
 ## Verify Created Resources
 
-Check the LynqNode CRs (one per active tenant):
+List the LynqNodes (one per active row):
 
 ```bash
 kubectl get lynqnodes -n lynq-demo
 ```{{exec}}
 
-Check the tenant resources:
+List the resources they created:
 
 ```bash
 kubectl get configmaps,deployments,services -n lynq-demo -l lynq.sh/tenant
 ```{{exec}}
 
-You should see resources for `acme-corp` and `beta-inc`, but **not** for `gamma-ltd` (inactive).
+Resources exist for `acme-corp` and `beta-inc`. There are none for `gamma-ltd`, which is inactive.
 
 ## View Tenant Deployment Details
 
@@ -132,11 +128,11 @@ You should see resources for `acme-corp` and `beta-inc`, but **not** for `gamma-
 kubectl get deployments -n lynq-demo -l lynq.sh/tenant -o wide
 ```{{exec}}
 
-Each tenant has 1 replica running.
+Each Deployment runs one replica.
 
-✅ **Checkpoint**:
-- LynqForm template created
-- Resources automatically provisioned for 2 active tenants
-- Inactive tenant (`gamma-ltd`) was skipped
+**Checkpoint**:
+- The LynqForm exists
+- The two active rows each have a ConfigMap, Deployment and Service
+- The inactive row (`gamma-ltd`) has none
 
 Click **Continue** to test the lifecycle.
