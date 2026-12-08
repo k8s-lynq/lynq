@@ -4,6 +4,9 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+### Fixed
+- Helm chart: `helm uninstall` no longer deletes the CRDs, and with them every LynqHub, LynqForm and LynqNode in the cluster. `crds.keep` (default `true`) was never read, so the CRDs were ordinary release resources. They now carry `helm.sh/resource-policy: keep` and `argocd.argoproj.io/sync-options: Prune=false,Delete=false`, so neither `helm uninstall` nor an Argo CD application deletion removes them, and a later `helm install` takes them over again. The policy takes effect once a release has been upgraded to this chart: uninstalling a release still on 1.2.0 or earlier deletes the CRDs. `crds.keep=false` restores the deleting behavior. `crds.annotations` is now applied too. The chart also stopped rendering the CRDs as templates, which had blanked the `{{ .uid }}` example out of the `targetNamespace` field description (`kubectl explain`). Verified on kind. ([#66](https://github.com/k8s-lynq/lynq/pull/66))
+
 ## [1.2.0] - 2026-12-07
 
 ### Added

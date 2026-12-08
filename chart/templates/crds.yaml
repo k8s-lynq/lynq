@@ -1,0 +1,32 @@
+{{- /*
+The three CRDs. files/crds holds controller-gen's output verbatim (`make sync-helm-crds` copies it
+from config/crd/bases); this template only adds annotations.
+
+The CRDs are ordinary release resources, so `helm upgrade` updates them. Helm would also delete
+them on uninstall, and with them every LynqHub, LynqForm and LynqNode in the cluster. crds.keep
+(the default) prevents that: helm.sh/resource-policy: keep stops Helm from deleting them, on
+uninstall or when an upgrade leaves them out, and argocd.argoproj.io/sync-options:
+Prune=false,Delete=false does the same for Argo CD. crds.annotations are added to each CRD.
+*/}}
+{{- range $path, $_ := .Files.Glob "files/crds/*.yaml" }}
+{{- $crd := $.Files.Get $path | fromYaml }}
+{{- if hasKey $crd "Error" }}
+{{- fail (printf "%s: %s" $path $crd.Error) }}
+{{- end }}
+{{- $annotations := merge (dict) ($.Values.crds.annotations | default dict) ($crd.metadata.annotations | default dict) }}
+{{- if $.Values.crds.keep }}
+{{- $syncOptions := list }}
+{{- with get $annotations "argocd.argoproj.io/sync-options" }}
+{{- range splitList "," . }}
+{{- if and (ne (trim .) "") (not (hasPrefix "Prune=" (trim .))) (not (hasPrefix "Delete=" (trim .))) }}
+{{- $syncOptions = append $syncOptions (trim .) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- $_ := set $annotations "argocd.argoproj.io/sync-options" (join "," (concat $syncOptions (list "Prune=false" "Delete=false"))) }}
+{{- $_ := set $annotations "helm.sh/resource-policy" "keep" }}
+{{- end }}
+{{- $_ := set $crd.metadata "annotations" $annotations }}
+---
+{{ toYaml $crd }}
+{{- end }}
