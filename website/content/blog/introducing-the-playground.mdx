@@ -22,9 +22,11 @@ It runs in the browser tab; nothing is installed and nothing leaves the tab.
 - **The rendering is Lynq's.** The Go code that turns a LynqForm and a row into objects is compiled
   to WebAssembly and runs in the tab. It is the same code the controllers and `lynq render` use.
   Every build checks that it produces the same output as the Go tests (`check-wasm`).
-- **The cluster is simulated.** A Kubernetes emulator in the tab stores what Lynq rendered and
-  answers `kubectl get`, `describe` and `apply`. For the sample app it also starts pods that answer
-  HTTP requests, so you can open a customer's app. Their start-up time is modeled, not measured.
+- **The cluster is simulated.** The Playground stores what Lynq rendered and answers `kubectl get`,
+  `describe` and `apply` itself. The sample app's Deployments and Services run on
+  [Webernetes](https://github.com/ngrok/webernetes), ngrok's port of part of Kubernetes to the
+  browser: it creates the ReplicaSets and pods and routes Service traffic to them, so you can open
+  a customer's app. Their start-up time is modeled, not measured.
 
 So what you see is what the controller would apply for those rows. How it then behaves on a cluster,
 you see on a real one.
@@ -76,5 +78,11 @@ No. The table, the engine and the simulated cluster all run in the tab.
 
 Yes. Open `lynqform.yaml`, replace it with yours and apply it. Its variables must be columns the hub
 maps; a missing one fails to render, as it would on a cluster.
+
+## Thanks
+
+The Playground stands on two open-source projects: [Webernetes](https://github.com/ngrok/webernetes)
+by ngrok, which runs the sample app's workloads in the tab, and [sql.js](https://github.com/sql-js/sql.js),
+which runs the table. Thank you to their authors.
 
 Open the [Playground](/playground).
