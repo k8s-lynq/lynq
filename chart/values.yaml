@@ -140,9 +140,14 @@ rbac:
 
 # CRD configuration
 crds:
-  # -- Whether to install CRDs
+  # -- Not read: the chart always installs and upgrades the CRDs. Turning it into a switch would
+  # make Helm delete the CRDs (and every LynqHub, LynqForm and LynqNode) on the upgrade that sets
+  # it to false, for any release installed before crds.keep took effect.
   install: true
-  # -- Whether to keep CRDs when the chart is deleted
+  # -- Keep the CRDs, and with them every LynqHub, LynqForm and LynqNode, when the release is
+  # uninstalled or an Argo CD application is deleted (helm.sh/resource-policy: keep and
+  # argocd.argoproj.io/sync-options: Prune=false,Delete=false). false lets `helm uninstall`
+  # delete them all.
   keep: true
   # -- Annotations to add to CRDs
   annotations: {}
