@@ -8,12 +8,12 @@ Annotations:  lynq.sh/activate: 1
               lynq.sh/hostOrUrl: 
               lynq.sh/hubId: customers
               lynq.sh/rollout-completed-generation: 
-              lynq.sh/rollout-update-start: 2026-12-08T02:15:56.324815814Z
+              lynq.sh/rollout-update-start: 2026-12-08T02:33:59.270512604Z
               lynq.sh/template-generation: 1
 API Version:  operator.lynq.sh/v1
 Kind:         LynqNode
 Metadata:
-  Creation Timestamp:  2026-12-08T02:15:56Z
+  Creation Timestamp:  2026-12-08T02:33:59Z
   Finalizers:
     lynqnode.operator.lynq.sh/finalizer
   Generation:  1
@@ -23,9 +23,9 @@ Metadata:
     Controller:            true
     Kind:                  LynqHub
     Name:                  customers
-    UID:                   4b74b827-1370-4472-b0b6-09d25fd17d42
-  Resource Version:        1039
-  UID:                     3e0bb2fd-a53a-4c41-bda1-6d2246bc60ee
+    UID:                   4532588f-c3cc-455a-8699-3ec78ac3e716
+  Resource Version:        1046
+  UID:                     e3034e4b-eb37-47dc-a6ab-7fd109d257c0
 Spec:
   Deployments:
     Conflict Policy:             Stuck
@@ -81,31 +81,31 @@ Status:
     Deployment/troubleshoot/acme-slow@app
     Service/troubleshoot/acme-slow@svc
   Conditions:
-    Last Transition Time:  2026-12-08T02:15:57Z
-    Message:               Reconciliation completed
-    Reason:                ReconcileComplete
-    Status:                False
-    Type:                  Progressing
-    Last Transition Time:  2026-12-08T02:15:57Z
+    Last Transition Time:  2026-12-08T02:33:59Z
     Message:               Not all resources are ready: 0/2 ready
     Reason:                NotAllResourcesReady
     Status:                False
     Type:                  Ready
-    Last Transition Time:  2026-12-08T02:15:57Z
+    Last Transition Time:  2026-12-08T02:33:59Z
     Message:               No resource conflicts detected
     Reason:                NoConflict
     Status:                False
     Type:                  Conflicted
-    Last Transition Time:  2026-12-08T02:15:57Z
+    Last Transition Time:  2026-12-08T02:33:59Z
     Message:               No failed or conflicted resources; waiting for resources to become ready
     Reason:                Healthy
     Status:                False
     Type:                  Degraded
+    Last Transition Time:  2026-12-08T02:33:59Z
+    Message:               Reconciliation completed
+    Reason:                ReconcileComplete
+    Status:                False
+    Type:                  Progressing
   Desired Resources:       2
-  Last Full Reconcile At:  2026-12-08T02:15:57Z
+  Last Full Reconcile At:  2026-12-08T02:33:59Z
   Observed Generation:     1
 Events:
   Type    Reason                     Age   From                 Message
   ----    ------                     ----  ----                 -------
-  Normal  TemplateResourcesApplying  2s    lynqnode-controller  Applying resources from LynqForm 'slow' (generation: 1). Reconciling 2 total resources: 1 Deployment(s), 1 Service(s). Hub: customers, LynqNode UID: acme, Namespace: troubleshoot. Resources will be applied in dependency order with readiness checks.
-  Normal  TemplateAppliedSuccess     2s    lynqnode-controller  Successfully applied LynqForm 'slow' (generation: 1). All 2 resources reconciled successfully (1 changed, 0 ready). Hub: customers, LynqNode UID: acme, Namespace: troubleshoot. All resources are now in desired state.
+  Normal  TemplateResourcesApplying  4s    lynqnode-controller  Applying resources from LynqForm 'slow' (generation: 1). Reconciling 2 total resources: 1 Deployment(s), 1 Service(s). Hub: customers, LynqNode UID: acme, Namespace: troubleshoot. Resources will be applied in dependency order with readiness checks.
+  Normal  TemplateAppliedSuccess     4s    lynqnode-controller  Successfully applied LynqForm 'slow' (generation: 1). All 2 resources reconciled successfully (1 changed, 0 ready). Hub: customers, LynqNode UID: acme, Namespace: troubleshoot. All resources are now in desired state.

@@ -1,0 +1,2 @@
+$ kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -m1 'Reconciliation completed with changes'
+{"level":"info","ts":"2026-12-08T02:33:58Z","msg":"Reconciliation completed with changes","controller":"lynqnode","controllerGroup":"operator.lynq.sh","controllerKind":"LynqNode","LynqNode":{"name":"acme-web","namespace":"customers"},"namespace":"customers","name":"acme-web","reconcileID":"accc470c-7c4f-46bf-8dc3-b766cae78af4","changed":1,"ready":0,"failed":0,"conflicted":0}

@@ -1,0 +1,35 @@
+# Two resources that depend on each other. A cycle has no apply order, so the validating
+# webhook rejects this LynqForm before it is stored.
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: cycle
+spec:
+  hubId: customers
+  deployments:
+    - id: db
+      nameTemplate: "{{ .uid }}-db"
+      dependIds: [app-config]
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: 1
+          selector:
+            matchLabels: { app: "{{ .uid }}-db" }
+          template:
+            metadata:
+              labels: { app: "{{ .uid }}-db" }
+            spec:
+              containers:
+                - name: db
+                  image: nginx:1.27
+  configMaps:
+    - id: app-config
+      nameTemplate: "{{ .uid }}-app-config"
+      dependIds: [db]
+      spec:
+        apiVersion: v1
+        kind: ConfigMap
+        data:
+          database_host: "{{ .uid }}-db"

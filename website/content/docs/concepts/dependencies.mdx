@@ -45,7 +45,7 @@ Circular dependencies are rejected:
 
 <Callout type="warn" title="Why it fails">
 
-Dependency resolution uses a DAG, so a cycle has no apply order and nothing in the LynqNode is applied. The LynqNode reports `Ready=False` (reason `DependencyError`) and `Degraded=True` (reason `DependencyCycle`), and the LynqForm emits a `DependencyValidationFailed` event. With the admission webhook installed, the LynqForm is rejected before it is stored.
+Dependency resolution uses a DAG, so a cycle has no apply order. The LynqForm validating webhook rejects a LynqForm with a cycle, and its `failurePolicy` is `Fail`, so such a LynqForm is never stored. If one is stored anyway (it predates the webhook, or the webhook configuration was removed), nothing in the LynqNode is applied: the LynqNode reports `Ready=False` (reason `DependencyError`) and `Degraded=True` (reason `DependencyCycle`), and the LynqForm controller emits a `DependencyValidationFailed` event.
 
 </Callout>
 
@@ -57,7 +57,7 @@ Dependency resolution uses a DAG, so a cycle has no apply order and nothing in t
   dependIds: ["a"]
 ```
 
-The `Ready` condition message (reason `DependencyError`) names one edge of the cycle, for example `circular dependency detected: b -> a`.
+The webhook error, and the `Ready` condition message (reason `DependencyError`) on a LynqNode, name one edge of the cycle, for example `circular dependency detected: b -> a`.
 
 #### Refactoring Circular Dependencies
 
@@ -87,21 +87,9 @@ configMaps:
         max_connections: "100"
 ```
 
-The LynqNode reports the cycle in its conditions (abbreviated):
+Applying it fails at admission, and the error names one edge of the cycle. `examples/troubleshooting/lynqform-cycle.yaml` has the same cycle in a LynqForm you can apply:
 
-```bash
-kubectl describe lynqnode acme-customer-web-app
-Status:
-  Conditions:
-    Message:  circular dependency detected: app-config -> db
-    Reason:   DependencyError
-    Status:   False
-    Type:     Ready
-    Message:  Dependency cycle detected in resource graph
-    Reason:   DependencyCycle
-    Status:   True
-    Type:     Degraded
-```
+<Captured name="ts-10-apply-cycle" />
 
 Break the cycle by removing the dependency that is not needed:
 

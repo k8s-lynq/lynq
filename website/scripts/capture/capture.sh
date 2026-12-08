@@ -117,6 +117,13 @@ sc() {
   k -n "$DB_NS" exec deploy/mysql -- mysql -uroot -p"$DB_PASSWORD" -vvv lynq_demo -e "$stmt" 2>/dev/null >"$OUT/$name.txt"
 }
 
+# allow_fail CMD… — run CMD and keep going when it fails (for captures of an expected error).
+allow_fail() { "$@" || true; }
+# in_dir DIR CMD… — run CMD from DIR, so an error that names the file shows a relative path.
+in_dir() { local d="$1"; shift; pushd "$d" >/dev/null; "$@"; local rc=$?; popd >/dev/null; return $rc; }
+# log_line TEXT — the first controller log line containing TEXT.
+log_line() { { k -n lynq-system logs deployment/lynq-controller-manager || true; } | grep -m1 -F "$1"; }
+
 run() { [[ -z "${ONLY:-}" || " $ONLY " == *" $1 "* ]]; }
 
 # until SECONDS CMD… — retry CMD every 3s until it succeeds or SECONDS pass.
@@ -185,6 +192,16 @@ kn ts-06-events-timeout events --for lynqnode/acme-slow
 kn ts-07-degraded-reasons get lynqnodes -o 'custom-columns=NAME:.metadata.name,DEGRADED:.status.conditions[?(@.type=="Degraded")].reason'
 # Failed: app timed out and svc was skipped (docs: concepts/dependencies).
 kn ts-09-describe-failed describe lynqnode acme-slow
+# A dependency cycle is rejected at admission (docs: concepts/dependencies). The apply fails.
+capture ts-10-apply-cycle "kubectl apply -f lynqform-cycle.yaml -n $NS2" -- \
+  allow_fail in_dir "$TS" k -n "$NS2" apply -f lynqform-cycle.yaml
+# The controller's log lines for a render error and a reconcile that changed resources
+# (docs: guides/debug-templates). The first matching line of each.
+LOGS="kubectl logs -n lynq-system deployment/lynq-controller-manager"
+capture ts-11-log-render-error "$LOGS | grep -m1 'Failed to render resource'" -- \
+  log_line "Failed to render resource"
+capture ts-12-log-reconciled "$LOGS | grep -m1 'Reconciliation completed with changes'" -- \
+  log_line "Reconciliation completed with changes"
 fi
 
 # --- dashboard: the Lynq Dashboard on this cluster, light and dark (docs: operate/dashboard) -----

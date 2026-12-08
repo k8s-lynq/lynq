@@ -38,17 +38,19 @@ kubectl get deployment acme-corp-web -n lynq-system \
 
 ### Method 2: Watch Operator Logs
 
-The operator logs in JSON. A spec that fails to render logs `Failed to render resource` with the resource ID:
+The operator logs in JSON. A spec that fails to render logs `Failed to render resource` with the LynqNode, the resource `id` and the template error:
+
+<Captured name="ts-11-log-render-error" />
+
+A reconcile that applied changes logs `Reconciliation completed with changes` with its counts:
+
+<Captured name="ts-12-log-reconciled" />
+
+To follow both as they happen:
 
 ```bash
 kubectl logs -n lynq-system deployment/lynq-controller-manager -f \
-    | grep -E "Failed to render|Reconciliation completed"
-
-# Spec render error (abbreviated)
-# {"level":"error","msg":"Failed to render resource","id":"web","error":"... function \"unknownFunc\" not defined"}
-
-# Reconcile that changed resources (abbreviated)
-# {"level":"info","msg":"Reconciliation completed with changes","changed":1,"ready":3,"failed":0,"conflicted":0}
+    | grep -E "Failed to render resource|Reconciliation completed"
 ```
 
 ### Method 3: Check LynqNode Events
