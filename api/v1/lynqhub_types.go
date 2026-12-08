@@ -129,7 +129,7 @@ type DataSource struct {
 	// +optional
 	PostgreSQL *PostgreSQLSource `json:"postgresql,omitempty"`
 
-	// SQLite contains SQLite-specific configuration
+	// SQLite reads an operator-mounted file under /var/lib/lynq/sqlite/<hub namespace>/.
 	// +optional
 	SQLite *SQLiteSource `json:"sqlite,omitempty"`
 }

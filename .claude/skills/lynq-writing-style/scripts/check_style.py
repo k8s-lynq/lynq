@@ -64,7 +64,8 @@ def blank(match: re.Match) -> str:
 
 
 def prose_of_markdown(text: str) -> str:
-    text = re.sub(r"^(```|~~~).*?^\1[^\n]*$", blank, text, flags=re.S | re.M)
+    # Fences may be indented (code under a list item); the closing fence has the same indent.
+    text = re.sub(r"^([ \t]*)(```|~~~).*?^\1\2[^\n]*$", blank, text, flags=re.S | re.M)
     text = re.sub(r"<!--.*?-->", blank, text, flags=re.S)
     text = re.sub(r"\{/\*.*?\*/\}", blank, text, flags=re.S)
     text = re.sub(r"^(import|export) .*$", blank, text, flags=re.M)
@@ -146,7 +147,8 @@ def main() -> int:
     for path in files:
         counts = results[path]
         total = sum(counts.values())
-        if total == 0 and not args.files:
+        cleaned = args.compare and any(baseline.get(path, {}).values())
+        if total == 0 and not args.files and not cleaned:
             continue
         cells = ""
         for g in group_ids:

@@ -118,6 +118,19 @@
       ]
     },
     {
+      "name": "Troubleshooting examples",
+      "code": [
+        "examples/troubleshooting/**",
+        "website/scripts/capture/capture.sh"
+      ],
+      "docs": [
+        "website/content/docs/concepts/dependencies.mdx",
+        "website/content/docs/guides/debug-templates.mdx",
+        "website/content/docs/guides/change-policies.mdx",
+        "website/content/blog/debug-degraded-lynqnode.mdx"
+      ]
+    },
+    {
       "name": "Rollout (maxSkew, progressDeadlineSeconds)",
       "code": [
         "internal/controller/rollout_progress.go",
@@ -174,7 +187,8 @@
         "internal/datasource/**",
         "api/v1/lynqhub_types.go",
         "internal/webhook/v1/lynqhub_webhook.go",
-        "internal/controller/lynqhub_controller.go"
+        "internal/controller/lynqhub_controller.go",
+        "examples/datasources/**"
       ],
       "docs": [
         "website/content/docs/guides/datasource.mdx",

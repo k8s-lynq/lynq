@@ -175,7 +175,8 @@ spec:
                     - username
                     type: object
                   sqlite:
-                    description: SQLite contains SQLite-specific configuration
+                    description: SQLite reads an operator-mounted file under /var/lib/lynq/sqlite/<hub
+                      namespace>/.
                     properties:
                       file:
                         description: File is a single file name within the namespace's

@@ -122,7 +122,12 @@ allow_fail() { "$@" || true; }
 # in_dir DIR CMD… — run CMD from DIR, so an error that names the file shows a relative path.
 in_dir() { local d="$1"; shift; pushd "$d" >/dev/null; "$@"; local rc=$?; popd >/dev/null; return $rc; }
 # log_line TEXT — the first controller log line containing TEXT.
-log_line() { { k -n lynq-system logs deployment/lynq-controller-manager || true; } | grep -m1 -F "$1"; }
+# Reads every manager pod, so a leader on another replica is covered. A missing line stops the
+# run with a message instead of capturing an empty file.
+log_line() {
+  { k -n lynq-system logs -l control-plane=controller-manager --tail=-1 || true; } | grep -m1 -F "$1" \
+    || { echo "no controller log line contains: $1" >&2; return 1; }
+}
 
 run() { [[ -z "${ONLY:-}" || " $ONLY " == *" $1 "* ]]; }
 

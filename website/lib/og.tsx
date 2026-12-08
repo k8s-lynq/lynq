@@ -17,7 +17,12 @@ async function readMark(file: string, type: 'png' | 'svg') {
     bytes = Buffer.from(bytes.toString().replaceAll('#00618A', teal));
   } else if (type === 'svg') {
     // The card is always dark: apply the mark's own dark-scheme rules unconditionally.
-    bytes = Buffer.from(bytes.toString().replace(/@media \(prefers-color-scheme: dark\) \{(.*)\}/g, '$1'));
+    const svg = bytes.toString();
+    const dark = svg.replace(/@media \(prefers-color-scheme: dark\) \{\s*((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1');
+    if (dark.includes('prefers-color-scheme')) {
+      throw new Error(`OG card: could not apply the dark-scheme rules in ${file}`);
+    }
+    bytes = Buffer.from(dark);
   }
   return `data:image/${type === 'svg' ? 'svg+xml' : type};base64,${bytes.toString('base64')}`;
 }
