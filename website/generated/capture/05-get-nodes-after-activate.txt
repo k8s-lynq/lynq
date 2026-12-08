@@ -1,5 +1,5 @@
 $ kubectl get lynqnodes -n customers
 NAME        UID     FORM   READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS   AGE
-acme-web    acme    web    2       2                   False        Reconciled   63s
-beta-web    beta    web    2       2                   False        Reconciled   3s
-gamma-web   gamma   web    2       2                   False        Reconciled   63s
+acme-web    acme    web    2       2                   False        Reconciled   32s
+beta-web    beta    web    2       2                   False        Reconciled   2s
+gamma-web   gamma   web    2       2                   False        Reconciled   32s

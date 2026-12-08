@@ -57,16 +57,14 @@ kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
 helm install lynq lynq/lynq \
   -f https://raw.githubusercontent.com/k8s-lynq/lynq/main/chart/values-local.yaml \
   --namespace lynq-system \
-  --create-namespace \
-  --set namespace.create=false
+  --create-namespace
 
 # or pin a specific release (add --devel to allow -alpha pre-releases)
 helm install lynq lynq/lynq \
-  -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.1.23/chart/values-local.yaml \
-  --version 1.1.23 \
+  -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.0/chart/values-local.yaml \
+  --version 1.2.0 \
   --namespace lynq-system \
-  --create-namespace \
-  --set namespace.create=false
+  --create-namespace
 ```
 
 **Note**: Local values use lower resource requirements and self-signed certificates, but webhooks remain enabled for consistency with production.
@@ -91,8 +89,7 @@ kubectl get pods -n cert-manager
 helm install lynq lynq/lynq \
   -f https://raw.githubusercontent.com/k8s-lynq/lynq/main/chart/values-prod.yaml \
   --namespace lynq-system \
-  --create-namespace \
-  --set namespace.create=false
+  --create-namespace
 ```
 
 **⚠️ CRITICAL**: If you skip Step 1, the installation will fail because webhook certificates cannot be provisioned.
@@ -105,8 +102,7 @@ helm install lynq lynq/lynq \
   --set webhook.enabled=true \
   --set monitoring.enabled=true \
   --namespace lynq-system \
-  --create-namespace \
-  --set namespace.create=false
+  --create-namespace
 ```
 
 ## Uninstallation
@@ -152,7 +148,7 @@ helm upgrade lynq lynq/lynq \
 | `rbac.create` | Create RBAC resources | `true` |
 | `serviceAccount.create` | Create ServiceAccount | `true` |
 | `namespace.name` | Namespace the operator is installed into (empty: the release namespace) | `lynq-system` |
-| `namespace.create` | Whether the chart creates `namespace.name`; see [Namespace](#namespace). Pass `false` with `--create-namespace`, as the install commands here do (it also works with charts up to 1.1.23, which default to `true`) | unset |
+| `namespace.create` | Whether the chart creates `namespace.name`; see [Namespace](#namespace). Leave unset with `--create-namespace`; pass `false` if Helm cannot read namespaces, or with a chart up to 1.1.23 (which defaults to `true` and fails without it) | unset |
 
 ### Manager Configuration
 
@@ -200,8 +196,9 @@ helm upgrade lynq lynq/lynq \
 ### Namespace
 
 The chart installs into `namespace.name` (`lynq-system`), whatever `--namespace` says. Install
-with `--namespace lynq-system --create-namespace --set namespace.create=false`: Helm creates the
-namespace and the chart neither renders nor looks it up.
+with `--namespace lynq-system --create-namespace`: Helm creates the namespace and the chart
+leaves it to Helm. If the identity running Helm cannot read namespaces, add
+`--set namespace.create=false`: the chart then neither renders nor looks it up.
 
 `namespace.create` for the release namespace (the one given to `--namespace`):
 
@@ -250,8 +247,7 @@ helm install lynq lynq/lynq \
   --set resources.limits.cpu=1000m \
   --set resources.limits.memory=256Mi \
   --namespace lynq-system \
-  --create-namespace \
-  --set namespace.create=false
+  --create-namespace
 ```
 
 ### Example 2: Production with Monitoring
@@ -265,8 +261,7 @@ helm install lynq lynq/lynq \
   --set resources.limits.cpu=1000m \
   --set resources.limits.memory=512Mi \
   --namespace lynq-system \
-  --create-namespace \
-  --set namespace.create=false
+  --create-namespace
 ```
 
 ### Example 3: High Availability
@@ -277,8 +272,7 @@ helm install lynq lynq/lynq \
   --set affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].weight=100 \
   --set affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].podAffinityTerm.topologyKey=kubernetes.io/hostname \
   --namespace lynq-system \
-  --create-namespace \
-  --set namespace.create=false
+  --create-namespace
 ```
 
 ### Example 4: Custom Image
@@ -289,8 +283,7 @@ helm install lynq lynq/lynq \
   --set image.repository=my-org/lynq \
   --set image.tag=custom-v1.0.0 \
   --namespace lynq-system \
-  --create-namespace \
-  --set namespace.create=false
+  --create-namespace
 ```
 
 ## Environment-Specific Values
@@ -313,8 +306,7 @@ kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment
 helm install lynq lynq/lynq \
   -f values-local.yaml \
   --namespace lynq-system \
-  --create-namespace \
-  --set namespace.create=false
+  --create-namespace
 ```
 
 ### Production (`values-prod.yaml`)
@@ -336,8 +328,7 @@ kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment
 helm install lynq lynq/lynq \
   -f values-prod.yaml \
   --namespace lynq-system \
-  --create-namespace \
-  --set namespace.create=false
+  --create-namespace
 ```
 
 ## Troubleshooting

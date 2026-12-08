@@ -1,6 +1,6 @@
 {
   "$comment": "Single source of truth for which user-facing docs depend on which code. Edit this file when a doc moves or a new code area appears. Paths are repo-relative; globs use fnmatch (** matches across directories).",
-  "reviewed_through": "v1.1.20",
+  "reviewed_through": "v1.2.0",
   "always_review": [
     {
       "doc": "website/content/pages/roadmap.mdx",
@@ -79,14 +79,16 @@
     {
       "name": "Template engine",
       "code": [
-        "internal/template/**"
+        "internal/template/**",
+        "internal/render/**"
       ],
       "docs": [
         "website/content/docs/guides/template-functions.mdx",
         "website/content/docs/guides/typed-values.mdx",
         "website/content/docs/guides/debug-templates.mdx",
         "website/content/docs/tools/form-builder.mdx",
-        "website/components/tools/form-builder.tsx"
+        "website/components/tools/form-builder.tsx",
+        "website/content/docs/reference/cli.mdx"
       ]
     },
     {
@@ -181,7 +183,8 @@
     {
       "name": "Metrics",
       "code": [
-        "internal/metrics/**"
+        "internal/metrics/**",
+        "config/monitoring/**"
       ],
       "docs": [
         "website/content/docs/operate/monitoring.mdx",
@@ -236,7 +239,8 @@
       "code": [
         "config/webhook/**",
         "config/rbac/**",
-        "api/v1/*_webhook.go"
+        "api/v1/*_webhook.go",
+        "internal/webhook/**"
       ],
       "docs": [
         "website/content/docs/operate/security.mdx",

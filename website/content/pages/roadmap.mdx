@@ -2,7 +2,7 @@
 title: "Roadmap"
 description: "Lynq roadmap: completed milestones in v1.0–v1.1, datasource support and planned observability features for v1.2 and v1.3 (node sharding, advanced multi-tenancy) and beyond."
 ---
-Completed milestones (v1.0, v1.1) and planned features for v1.2 and beyond.
+Completed milestones (v1.0, v1.1, v1.2.0) and planned features for v1.2 and beyond.
 
 ## v1.0 ✅
 
@@ -123,9 +123,17 @@ Additional datasources and enhanced observability
 
 ### New Features
 
-- [x] **PostgreSQL and SQLite datasources** (unreleased)
+- ✅ **PostgreSQL and SQLite datasources** (v1.2.0)
   - PostgreSQL connection pooling and TLS verification
   - Read-only SQLite files scoped to the Hub namespace
+
+- ✅ **Honest Status & Safe Installs** (v1.2.0)
+  - `lynq render` CLI: see what a LynqForm creates for each row, with no cluster or database
+  - A Deployment whose rolling update cannot finish is no longer Ready on its old pods
+  - A conflict is reported as a conflict, not also as a failure, and a conflict found by the periodic re-apply stays visible until it is resolved
+  - A templated `targetNamespace` is recorded in the LynqNode, so its resources are found and counted
+  - Helm chart installs with `--create-namespace` alone and never deletes the namespace it created
+
 - [ ] PostgreSQL query optimization
 
 - [ ] **Enhanced Metrics Dashboard**

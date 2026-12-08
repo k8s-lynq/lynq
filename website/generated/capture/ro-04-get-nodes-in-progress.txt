@@ -1,0 +1,12 @@
+$ kubectl get lynqnodes -n rollout
+NAME          UID       FORM   READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS             AGE
+shop-01-web   shop-01   web    1       1                   False        Reconciled             51s
+shop-02-web   shop-02   web    1       1                   False        Reconciled             63s
+shop-03-web   shop-03   web    1       1                   False        Reconciled             27s
+shop-04-web   shop-04   web    1       1                   False        Reconciled             26s
+shop-05-web   shop-05   web    1       1                   False        Reconciled             38s
+shop-06-web   shop-06   web    1       1                   False        Reconciled             63s
+shop-07-web   shop-07   web    1       1                   False        Reconciled             50s
+shop-08-web   shop-08   web            1                   False        NotAllResourcesReady   39s
+shop-09-web   shop-09   web    1       1                   False        Reconciled             13s
+shop-10-web   shop-10   web    1       1                   False        Reconciled             16s
