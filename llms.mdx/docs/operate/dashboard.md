@@ -21,7 +21,7 @@ and the three deliberately broken LynqForms of
 
 **Overview** counts every LynqHub, LynqForm, LynqNode and resource by status.
 
-<DashboardShot name="overview" alt="Lynq Dashboard Overview: 2 LynqHubs, both ready; 4 LynqForms, 1 ready and 3 failed; 8 LynqNodes, 3 ready and 5 failed; 14 resources, 5 ready, 5 failed and 4 pending. Below, a bar chart of status by type, a ring of node status, and the most recent hubs, forms and nodes in the customers and troubleshoot namespaces." />
+<DashboardShot name="overview" alt="Lynq Dashboard Overview: 2 LynqHubs, both ready; 4 LynqForms, 1 ready and 3 failed; 8 LynqNodes, 3 ready and 5 failed; 14 resources, 5 ready, 4 failed and 5 pending. Below, a bar chart of status by type, a ring of node status, and the most recent hubs, forms and nodes in the customers and troubleshoot namespaces." />
 
 **Topology** draws Hub → Form → Node. A node's color is its status.
 
