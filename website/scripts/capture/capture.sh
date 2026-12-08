@@ -19,7 +19,7 @@
 #
 # Needs docker, kind, kubectl and helm; the dashboard part also node and Playwright's Chromium
 # (cd website && npx playwright install chromium).
-set -euo pipefail
+set -Eeuo pipefail # -E: the ERR trap below also fires inside functions (k, sql, ...)
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 OUT="$ROOT/website/generated/capture"
@@ -37,6 +37,7 @@ mkdir -p "$OUT"
 # --- cluster -------------------------------------------------------------------------------
 # On failure, print what the cluster was doing: in CI the runner, and the cluster, are gone after.
 diagnose() {
+  trap - ERR
   log "failed; cluster state follows"
   k get pods -A -o wide >&2 || true
   k get events -A --sort-by=.lastTimestamp >&2 || true
