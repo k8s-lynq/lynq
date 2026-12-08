@@ -287,78 +287,23 @@ T=20s: Deployment fails (ImagePullBackOff, timeout exceeded)
 
 ### Concrete kubectl Output: Blocked vs Failed
 
-The example is a chain of four resources: a Secret `db-creds`, a database Deployment `db` that depends on it, an app Deployment `app` that depends on `db`, and a Service `svc` that depends on `app`.
+The example is `examples/troubleshooting/lynqform-timeout.yaml`: a Deployment `app` with an image that does not exist and `timeoutSeconds: 60`, and a Service `svc` with `dependIds: [app]`. Both outputs are from the same LynqNode, a few seconds after it was created and after the timeout.
 
 #### State 1: Blocked (Waiting for dependency to become ready)
 
-```bash
-kubectl describe lynqnode acme-customer-web-app -n lynq-system
-# (abbreviated; describe leaves out fields that are 0, here failedResources and skippedResources)
-Status:
-  Conditions:
-    Message:  Not all resources are ready: 1/4 ready
-    Reason:   NotAllResourcesReady
-    Status:   False
-    Type:     Ready
-  Desired Resources:  4
-  Ready Resources:    1    # only db-creds is ready
-Events:
-  Type    Reason                     Age   Message
-  ----    ------                     ----  -------
-  Normal  TemplateResourcesApplying  30s   Applying resources from LynqForm ...
-  # No event for app or svc: they wait without one
+<Captured name="ts-08-describe-blocked" from="Status:" />
 
-# Check the blocking dependency
-kubectl get deployment acme-db -o jsonpath='{.status.conditions[*].type}'
-Progressing Available
-
-kubectl get deployment acme-db -o jsonpath='{.status.availableReplicas}'
-0  # ← Still starting up, not yet available
-```
-
-There are no `DependencySkipped` events, and `skippedResources` is 0.
+`Ready` is `False` with `NotAllResourcesReady`, `Degraded` is `False`, and there is no `DependencySkipped` event: `svc` waits for `app` without one. `status.appliedResources` lists every resource in the desired set, so `svc` appears there while it waits.
 
 #### State 2: Failed (Dependency encountered an error)
 
+<Captured name="ts-09-describe-failed" from="Status:" />
+
+After `timeoutSeconds`, `app` is failed (`ReadinessTimeout`), `Degraded` is `True` with `ResourceFailures`, and `svc` is skipped: `DependencySkipped` events, `skippedResources: 1`, `skippedResourceIds: [svc]`. To see why `app` never became ready, look at its pods:
+
 ```bash
-kubectl describe lynqnode acme-customer-web-app -n lynq-system
-# (abbreviated)
-Status:
-  Conditions:
-    Message:  1 resources failed
-    Reason:   ResourcesFailed
-    Status:   False
-    Type:     Ready
-    Message:  LynqNode has 1 failed resources
-    Reason:   ResourceFailures
-    Status:   True
-    Type:     Degraded
-  Desired Resources:  4
-  Failed Resources:   1     # db timed out
-  Ready Resources:    1     # db-creds
-  Skipped Resource Ids:
-    app
-    svc
-  Skipped Resources:  2     # app and svc were skipped
-Events:
-  Type     Reason                     Age   Message
-  ----     ------                     ----  -------
-  Normal   TemplateResourcesApplying  2m    Applying resources from LynqForm ...
-  Warning  ReadinessTimeout           60s   Resource 'db' not ready after 1m0s (timeout: 1m0s)
-  Warning  DependencySkipped          60s   Resource 'app' skipped because dependency 'db' failed. Set skipOnDependencyFailure=false to create anyway.
-  Warning  DependencySkipped          60s   Resource 'svc' skipped because dependency 'app' failed. Set skipOnDependencyFailure=false to create anyway.
-
-# Check the failed dependency
-kubectl get deployment acme-db
-NAME      READY   UP-TO-DATE   AVAILABLE   AGE
-acme-db   0/1     1            0           2m
-
-kubectl get pods -l app=acme-db
-NAME                      READY   STATUS             RESTARTS   AGE
-acme-db-5f8b7c9d4-xyz12   0/1     ImagePullBackOff   0          2m
+kubectl get pods -l app=acme-slow -n troubleshoot
 ```
-
-`DependencySkipped` events are present, and `skippedResources` is greater than 0.
 
 #### Quick Diagnosis Table
 

@@ -174,6 +174,8 @@ until_ok 120 has "$NS2" lynqnode/gamma-settings '{.status.conditions[?(@.type=="
 # The image does not exist: not ready, but not failed until timeoutSeconds (60s) has passed.
 until_ok 60 has "$NS2" lynqnode/acme-slow '{.status.conditions[?(@.type=="Ready")].reason}' NotAllResourcesReady
 kn ts-02-get-nodes-early get lynqnodes
+# Blocked: svc waits on app without an event (docs: concepts/dependencies).
+kn ts-08-describe-blocked describe lynqnode acme-slow
 until_ok 240 has "$NS2" lynqnode/acme-slow '{.status.conditions[?(@.type=="Degraded")].status}' True
 until_ok 240 has "$NS2" lynqnode/gamma-slow '{.status.conditions[?(@.type=="Degraded")].status}' True
 kn ts-03-get-nodes get lynqnodes
@@ -181,6 +183,8 @@ kn ts-04-events-typo events --for lynqnode/acme-typo
 kn ts-05-events-conflict events --for lynqnode/acme-settings
 kn ts-06-events-timeout events --for lynqnode/acme-slow
 kn ts-07-degraded-reasons get lynqnodes -o 'custom-columns=NAME:.metadata.name,DEGRADED:.status.conditions[?(@.type=="Degraded")].reason'
+# Failed: app timed out and svc was skipped (docs: concepts/dependencies).
+kn ts-09-describe-failed describe lynqnode acme-slow
 fi
 
 # --- dashboard: the Lynq Dashboard on this cluster, light and dark (docs: operate/dashboard) -----

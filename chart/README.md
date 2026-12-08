@@ -391,13 +391,9 @@ kubectl get secret -n lynq-system | grep cert
    kubectl logs -n cert-manager -l app=cert-manager
    ```
 
-3. If you don't want to use cert-manager, disable webhooks:
-   ```bash
-   helm upgrade lynq lynq/lynq \
-     --set webhook.enabled=false \
-     --set certManager.enabled=false \
-     --namespace lynq-system
-   ```
+cert-manager cannot be skipped by setting `webhook.enabled=false`. The manager always registers its
+webhooks (`cmd/main.go`), and the webhook server exits at startup when it finds no certificate, so a
+release without the certificate never becomes Ready.
 
 ### CRDs Not Installed
 

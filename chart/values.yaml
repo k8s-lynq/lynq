@@ -154,7 +154,7 @@ webhook:
   # -- Enable webhooks (requires cert-manager pre-installed in cluster)
   # cert-manager MUST be installed before installing this chart
   # Install cert-manager: kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-  # Disabling webhooks is NOT SUPPORTED and will remove important validation
+  # Disabling webhooks is NOT SUPPORTED: the manager always serves its webhooks and exits at startup without a certificate
   enabled: true
   # -- Webhook service port
   port: 9443

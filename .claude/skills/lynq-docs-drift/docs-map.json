@@ -331,7 +331,16 @@
   ],
   "e2e_matrix": {
     "workflow": ".github/workflows/test-e2e.yml",
-    "readme_regex": "E2E-tested on Kubernetes v(\\d+\\.\\d+)–v(\\d+\\.\\d+)"
+    "claims": [
+      {
+        "file": "README.md",
+        "regex": "E2E-tested on Kubernetes v(\\d+\\.\\d+)–v(\\d+\\.\\d+)"
+      },
+      {
+        "file": "website/content/docs/install.mdx",
+        "regex": "E2E-tested on v(\\d+\\.\\d+)–v(\\d+\\.\\d+)"
+      }
+    ]
   },
   "unshipped_features": []
 }

@@ -116,12 +116,11 @@ containers:
 
 ## Scaling Projection
 
-Project usage from the total managed objects: the sum, over all LynqForms, of the form's LynqNodes × the resources the form defines.
+Memory follows the total managed objects: the sum, over all LynqForms, of the form's LynqNodes × the resources the form defines.
 
 ```
 total_managed = Σ (node_count_per_form × resources_per_form)
 
-CPU (steady state)  ≈ total_managed × 0.55 m
 Memory (warm cache) ≈ 30 MB + (total_managed × 0.1 MB)
 ```
 
@@ -129,35 +128,40 @@ The benchmark checked against this model:
 ```
 total_managed = (74 × 9) + (73 × 3) + (73 × 2) = 666 + 219 + 146 = 1,031
 
-CPU  ≈ 1,031 × 0.55 = 567 m  → observed 500–600 m ✓
-Mem  ≈ 30 + 1,031 × 0.1 = 133 MB → observed 100–140 MB ✓
+Mem ≈ 30 + 1,031 × 0.1 = 133 MB → observed 100–140 MB ✓
 ```
 
 Projection at the benchmark density (3 LynqForms, about 4.7 resources per node):
 
-| Active rows | LynqNodes (×3 forms) | Total managed | CPU (steady) | Memory (warm) |
-|-------------|---------------------|---------------|-------------|--------------|
-| ~1 | 5 | ~23 | ~13 m | ~32 MB |
-| ~17 | 50 | ~235 | ~130 m | ~54 MB |
-| ~73 | 220 | ~1,025 | ~565 m | ~133 MB |
-| ~170 | 500 | ~2,345 | ~1,290 m | ~265 MB |
-| ~335 | 1,000 | ~4,690 | ~2,580 m | ~499 MB |
+| Active rows | LynqNodes (×3 forms) | Total managed | Memory (warm) |
+|-------------|---------------------|---------------|--------------|
+| ~1 | 5 | ~23 | ~32 MB |
+| ~17 | 50 | ~235 | ~54 MB |
+| ~73 | 220 | ~1,025 | ~133 MB |
+| ~170 | 500 | ~2,345 | ~265 MB |
+| ~335 | 1,000 | ~4,690 | ~499 MB |
 
-These are steady-state estimates. Add 50–100% headroom for bursts.
+These are warm-cache estimates. Add 50–100% headroom.
+
+<Callout type="warn" title="No CPU formula">
+
+An earlier version of this page projected CPU as `total_managed × 0.55 m` (about 565m at 220 nodes). That coefficient was measured before the current annotation-driven skip path. With it, a steady-state reconcile makes no child write, and the 300+ node environment above uses under 100m. Steady-state CPU now follows how often resources change, not how many exist; `total_managed` still sets the size of each force-reapply burst. Measure CPU with `kubectl top` instead of projecting it.
+
+</Callout>
 
 ## Adjusting for Different Resource Densities
 
-If your LynqForms define many more or fewer resources per node than the benchmark (about 4.7), use the `total_managed` formula.
+If your LynqForms define many more or fewer resources per node than the benchmark (about 4.7), use the `total_managed` formula for memory.
 
 A heavier setup:
 > 2 LynqForms, each with 15 resources per node. 100 active rows = 200 LynqNodes.
 > `total_managed = 2 × 100 × 15 = 3,000`
-> `CPU ≈ 3,000 × 0.55 = 1,650 m`, over 1.5 cores. An estimate from node count alone gives about 250 m.
+> `Memory ≈ 30 + 3,000 × 0.1 = 330 MB`.
 
 A lighter setup:
 > 1 LynqForm with 3 resources per node. 500 active rows = 500 LynqNodes.
 > `total_managed = 500 × 3 = 1,500`
-> `CPU ≈ 1,500 × 0.55 = 825 m`, less than the 500-node row in the table above.
+> `Memory ≈ 30 + 1,500 × 0.1 = 180 MB`, less than the 500-node row in the table above.
 
 Run `kubectl top pod -n lynq-system` early in your rollout to compare with the model.
 

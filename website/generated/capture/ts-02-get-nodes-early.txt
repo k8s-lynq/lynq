@@ -4,5 +4,5 @@ acme-settings    acme    settings           1                   True         Res
 acme-slow        acme    slow               2                   False        NotAllResourcesReady   3s
 acme-typo        acme    typo               2         1         False        ResourcesFailed        3s
 gamma-settings   gamma   settings   1       1                   False        Reconciled             3s
-gamma-slow       gamma   slow               2                   False        NotAllResourcesReady   3s
+gamma-slow       gamma   slow               2                   False        NotAllResourcesReady   2s
 gamma-typo       gamma   typo               2         1         False        ResourcesFailed        3s

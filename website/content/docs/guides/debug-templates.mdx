@@ -53,13 +53,9 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f \
 
 ### Method 3: Check LynqNode Events
 
-```bash
-kubectl describe lynqnode acme-corp-customer-web-app -n lynq-system
-# Events (abbreviated):
-#   Normal   TemplateResourcesApplying  5m  Applying resources from LynqForm 'customer-web-app' (generation: ...). Reconciling 3 total resources: ...
-#   Normal   TemplateAppliedSuccess     5m  Successfully applied LynqForm 'customer-web-app' (generation: ...). All 3 resources reconciled successfully (...)
-#   Warning  TemplateRenderError        5m  Failed to render resource web: ...
-```
+A spec that fails to render is a `TemplateRenderError` event on the LynqNode. Here the LynqForm uses `.tier`, which the hub does not map (`examples/troubleshooting/lynqform-typo.yaml`), and the Service that depends on the Deployment is skipped:
+
+<CapturedEvents name="ts-04-events-typo" />
 
 `TemplateRenderError` is a spec that failed at apply time. A name, label or annotation template that fails is reported earlier, on the LynqHub, as `TemplateRenderFailed`.
 

@@ -93,35 +93,31 @@ kubectl apply -f updated-hub.yaml
 
 ### Step-by-Step: Resolving a Stuck Conflict
 
+The example is the conflict scenario in `examples/troubleshooting/lynqform-conflict.yaml`: someone created the ConfigMap `acme-settings` with `kubectl create` before the LynqForm that renders it was applied.
+
 **Symptom:** the LynqNode's `CONFLICTED` column is `True`
 
-```bash
-kubectl get lynqnodes -n lynq-system
-NAME               UID        FORM      READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS            AGE
-acme-web-my-form   acme-web   my-form   2       3         0         True         ResourcesConflicted   10m
-```
+<Captured name="ts-03-get-nodes" />
 
 **Step 1: Identify the conflicted resource**
 
-The `Degraded` condition only counts conflicts (`LynqNode has 1 conflicted resources`). The `ResourceConflict` event names the resource:
+The `Degraded` condition only counts conflicts (`LynqNode has 1 conflicted resources`). The `ResourceConflict` event names the resource, and its error names the field manager that owns the conflicting field:
 
-```bash
-kubectl get events -n lynq-system --field-selector involvedObject.name=acme-web-my-form,reason=ResourceConflict
-# Resource conflict detected for default/acme-app (Kind: Deployment, Policy: Stuck). Another controller or user may be managing this resource. ...
-```
+<CapturedEvents name="ts-05-events-conflict" />
 
 **Step 2: Find who owns the resource**
 
+The event above already names the manager (`kubectl-create`, field `.data.plan`). To see every manager and the fields it owns:
+
 ```bash
-kubectl get deployment acme-app -o yaml --show-managed-fields | grep -A10 managedFields
-# Look for: manager: helm (or whatever tool owns it)
+kubectl get configmap acme-settings -n troubleshoot -o yaml --show-managed-fields
 ```
 
 **Step 3: Choose a resolution strategy**
 
 | Strategy | When to use | Action |
 |----------|-------------|--------|
-| Delete and let Lynq recreate | Resource should be Lynq-managed | `kubectl delete deployment acme-app` |
+| Delete and let Lynq recreate | Resource should be Lynq-managed | `kubectl delete configmap acme-settings -n troubleshoot` |
 | Switch to `Force` policy | Lynq should take ownership | Update LynqForm `conflictPolicy: Force` |
 | Rename the resource | Keep both managed independently | Change `nameTemplate` to a unique name |
 | Remove from LynqForm | Keep existing, stop Lynq managing it | Remove the resource block from the form |
@@ -131,7 +127,7 @@ kubectl get deployment acme-app -o yaml --show-managed-fields | grep -A10 manage
 A LynqNode with a conflict is reconciled again every 30 seconds, and each reconcile retries the conflicted resource. A form change reaches the LynqNode through the hub, as in the cascade-deletion steps above.
 
 ```bash
-kubectl get lynqnode acme-web-my-form -n lynq-system
+kubectl get lynqnode acme-settings -n troubleshoot
 # CONFLICTED should now be False
 ```
 

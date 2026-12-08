@@ -231,6 +231,14 @@ Argo CD's `prune: true` removes only the resources it manages from Git. Resource
 
 Lynq manages only the `Application` object. Argo CD sync failures (a wrong Git path, missing manifests) are outside Lynq's scope. Run `argocd app get <name>` for details.
 
+**LynqNode not Ready while the Application has a condition**
+
+For a custom resource, Lynq's readiness check reads `status.conditions` (`hasReadyCondition` in `internal/readiness/checker.go`). With no conditions, the resource is Ready. With any conditions, it is Ready only if one of them has `type: Ready` and `status: "True"`. An `Application` never sets a `Ready` condition; Argo CD records errors and warnings there instead (for example `ComparisonError` or `SyncError`). So an `Application` with any condition is not ready, and with the default `waitForReady: true` it fails after `timeoutSeconds`, skips its dependents and degrades the LynqNode. Fix the condition in Argo CD, or set `waitForReady: false` on the `argocd-app` entry if the LynqNode should not wait on the `Application`.
+
+```bash
+kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
+```
+
 ## Caveats
 
 - **Namespace**: Lynq sets each resource's namespace to its `targetNamespace`, or to the LynqNode's namespace when `targetNamespace` is empty. A `metadata.namespace` written inside `spec` is replaced. To create the `Application` in `argocd`, set `targetNamespace: argocd` on the manifest entry.
