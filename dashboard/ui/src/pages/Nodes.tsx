@@ -25,14 +25,8 @@ import {
 } from '@/components/ui/select'
 import { useNodes, useNodePolling } from '@/contexts/NodeContext'
 import type { LynqNode, ResourceStatus } from '@/types/lynq'
+import { getNodeStatus } from '@/lib/node-status'
 
-function getNodeStatus(node: LynqNode): ResourceStatus {
-  const readyCondition = node.status?.conditions?.find((c) => c.type === 'Ready')
-  if (!readyCondition) return 'pending'
-  if (readyCondition.status === 'True') return 'ready'
-  if (readyCondition.status === 'False') return 'failed'
-  return 'pending'
-}
 
 function StatusIcon({ status }: { status: ResourceStatus }) {
   switch (status) {

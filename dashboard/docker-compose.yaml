@@ -23,6 +23,4 @@ services:
       - "8080:8080"
     volumes:
       - ~/.kube/config:/root/.kube/config:ro
-    environment:
-      - APP_MODE=local
     command: ["/app/bff", "-mode", "local"]

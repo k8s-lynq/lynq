@@ -187,6 +187,7 @@ const en = {
     skippedColon: "Skipped:",
     resourcesSkippedDueToDependencyFailure:
       "Resources skipped due to dependency failure",
+    dependencyFailure: "dependency failure",
     statusReflectsReconciliationState:
       "Note: Status reflects reconciliation state, not K8s Ready condition",
     noResourcesAppliedYet: "No resources applied yet.",
