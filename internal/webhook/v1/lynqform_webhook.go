@@ -20,6 +20,8 @@ import (
 	"context"
 	"fmt"
 
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -155,6 +157,57 @@ func (v *LynqFormValidator) validateLynqForm(ctx context.Context, tmpl *lynqv1.L
 		return warnings, fmt.Errorf("ignoreFields validation failed: %w", err)
 	}
 
+	// 7. Validate lifecycle hooks
+	hookWarnings, err := v.validateHooks(tmpl)
+	warnings = append(warnings, hookWarnings...)
+	if err != nil {
+		return warnings, fmt.Errorf("hooks validation failed: %w", err)
+	}
+
+	return warnings, nil
+}
+
+// validateHooks checks the lifecycle hooks: each is a batch/v1 Job, and its ID is unique across
+// every hook and resource of the form (hook and resource IDs share events and status messages).
+func (v *LynqFormValidator) validateHooks(tmpl *lynqv1.LynqForm) (admission.Warnings, error) {
+	hooks := tmpl.Spec.Hooks
+	if hooks == nil {
+		return nil, nil
+	}
+	var warnings admission.Warnings
+	seen := make(map[string]string)
+	for _, res := range v.collectAllResources(tmpl) {
+		seen[res.ID] = "resource"
+	}
+	stages := []lynqv1.HookStage{lynqv1.HookStagePreApply, lynqv1.HookStagePostApply, lynqv1.HookStagePreDelete, lynqv1.HookStagePostDelete}
+	for _, stage := range stages {
+		for _, hook := range hooks.ForStage(stage) {
+			if hook.ID == "" {
+				return warnings, fmt.Errorf("%s hook must have a non-empty ID", stage)
+			}
+			if prev, dup := seen[hook.ID]; dup {
+				return warnings, fmt.Errorf("%s hook ID '%s' is already used by a %s", stage, hook.ID, prev)
+			}
+			seen[hook.ID] = fmt.Sprintf("%s hook", stage)
+
+			kind := hook.Spec.GetKind()
+			apiVersion := hook.Spec.GetAPIVersion()
+			if kind != "" && kind != "Job" {
+				return warnings, fmt.Errorf("%s hook '%s': spec must be a Job, got %s", stage, hook.ID, kind)
+			}
+			if apiVersion != "" && apiVersion != "batch/v1" {
+				return warnings, fmt.Errorf("%s hook '%s': spec must be batch/v1, got %s", stage, hook.ID, apiVersion)
+			}
+			if _, found, _ := unstructured.NestedMap(hook.Spec.Object, "spec", "template"); !found {
+				return warnings, fmt.Errorf("%s hook '%s': spec.spec.template is required", stage, hook.ID)
+			}
+			if hook.Spec.GetName() != "" || hook.Spec.GetGenerateName() != "" || hook.Spec.GetNamespace() != "" {
+				warnings = append(warnings, fmt.Sprintf(
+					"%s hook '%s': metadata name and namespace are ignored; Lynq names the Job and runs it in the LynqNode's namespace",
+					stage, hook.ID))
+			}
+		}
+	}
 	return warnings, nil
 }
 

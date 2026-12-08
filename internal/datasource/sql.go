@@ -125,9 +125,18 @@ type sqlAdapter struct {
 	db         *sql.DB
 }
 
-// QueryNodes queries active nodes from a SQL table or view. The query and the row mapping are
-// internal/datasource/query's, shared with the website playground.
+// QueryNodes queries active nodes from a SQL table or view.
 func (a *sqlAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
+	result, err := a.QueryRows(ctx, config)
+	if err != nil {
+		return nil, err
+	}
+	return result.Active, nil
+}
+
+// QueryRows queries a SQL table or view and splits its rows by activation. The query and the row
+// mapping are internal/datasource/query's, shared with the website playground.
+func (a *sqlAdapter) QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error) {
 	plan := query.NewPlan(query.Mappings{
 		Table:     config.Table,
 		UID:       config.ValueMappings.UID,
@@ -142,13 +151,13 @@ func (a *sqlAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]Node
 	}
 	rows, err := a.db.QueryContext(ctx, statement)
 	if err != nil {
-		return nil, fmt.Errorf("failed to query nodes: %w", err)
+		return QueryResult{}, fmt.Errorf("failed to query nodes: %w", err)
 	}
 	defer func() {
 		_ = rows.Close() // Best effort close
 	}()
 
-	var nodes []NodeRow
+	var result QueryResult
 	for rows.Next() {
 		// NullString so a NULL column reads as "" instead of failing the scan.
 		raw := make([]sql.NullString, len(plan.Columns()))
@@ -157,7 +166,7 @@ func (a *sqlAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]Node
 			dest[i] = &raw[i]
 		}
 		if err := rows.Scan(dest...); err != nil {
-			return nil, fmt.Errorf("failed to scan row: %w", err)
+			return QueryResult{}, fmt.Errorf("failed to scan row: %w", err)
 		}
 		values := make([]*string, len(raw))
 		for i := range raw {
@@ -168,15 +177,17 @@ func (a *sqlAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]Node
 		row := plan.Row(values)
 		// Only active rows; HostOrURL is deprecated since v1.1.11 and no longer required.
 		if isActive(row.Activate) {
-			nodes = append(nodes, NodeRow{UID: row.UID, HostOrURL: row.HostOrURL, Activate: row.Activate, Extra: row.Extra})
+			result.Active = append(result.Active, NodeRow{UID: row.UID, HostOrURL: row.HostOrURL, Activate: row.Activate, Extra: row.Extra})
+		} else {
+			result.InactiveUIDs = append(result.InactiveUIDs, row.UID)
 		}
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating rows: %w", err)
+		return QueryResult{}, fmt.Errorf("error iterating rows: %w", err)
 	}
 
-	return nodes, nil
+	return result, nil
 }
 
 // Close closes the database connection

@@ -98,6 +98,10 @@ type LynqNodeSpec struct {
 	// Manifests are the resolved arbitrary resources
 	// +optional
 	Manifests []TResource `json:"manifests,omitempty"`
+
+	// Hooks are the LynqForm's lifecycle hooks, copied when the node is created or updated
+	// +optional
+	Hooks *LifecycleHooks `json:"hooks,omitempty"`
 }
 
 // LynqNodeStatus defines the observed state of LynqNode.
@@ -154,6 +158,10 @@ type LynqNodeStatus struct {
 	// forcing on nil would cause a re-apply storm on every controller restart.
 	// +optional
 	LastFullReconcileAt *metav1.Time `json:"lastFullReconcileAt,omitempty"`
+
+	// Hooks records the node's lifecycle hook state. Absent on nodes without hooks.
+	// +optional
+	Hooks *HookStatus `json:"hooks,omitempty"`
 }
 
 // +kubebuilder:object:root=true
@@ -165,6 +173,7 @@ type LynqNodeStatus struct {
 // +kubebuilder:printcolumn:name="Skipped",type="integer",JSONPath=".status.skippedResources",description="Resources skipped due to dependency failures"
 // +kubebuilder:printcolumn:name="Conflicted",type="string",JSONPath=".status.conditions[?(@.type=='Conflicted')].status",description="Conflict status"
 // +kubebuilder:printcolumn:name="Conditions",type="string",JSONPath=".status.conditions[?(@.type=='Ready')].reason",description="Condition reason"
+// +kubebuilder:printcolumn:name="Hook",type="string",JSONPath=".status.hooks.phase",description="Lifecycle hook phase"
 // +kubebuilder:printcolumn:name="Age",type="date",JSONPath=".metadata.creationTimestamp"
 
 // LynqNode is the Schema for the lynqnodes API.

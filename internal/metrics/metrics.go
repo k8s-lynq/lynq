@@ -159,7 +159,83 @@ var (
 		},
 		[]string{"form", "namespace"},
 	)
+
+	// LynqNodeHookFailed is 1 while a hook of a LynqNode has failed and not been retried or
+	// superseded. It is the signal a retry pipeline alerts on.
+	LynqNodeHookFailed = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "lynqnode_hook_failed",
+			Help: "1 while a lifecycle hook of a LynqNode has failed (0 otherwise)",
+		},
+		[]string{"lynqnode", "namespace", "stage", "hook"},
+	)
+
+	// LynqNodeHookRunning is 1 while a hook Job of a LynqNode is running.
+	LynqNodeHookRunning = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "lynqnode_hook_running",
+			Help: "1 while a lifecycle hook Job of a LynqNode is running (0 otherwise)",
+		},
+		[]string{"lynqnode", "namespace", "stage", "hook"},
+	)
+
+	// LynqNodeHookStartedTimestamp is when the running or last hook Job started (unix seconds).
+	LynqNodeHookStartedTimestamp = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "lynqnode_hook_started_timestamp_seconds",
+			Help: "Unix time the current or last run of a LynqNode lifecycle hook started",
+		},
+		[]string{"lynqnode", "namespace", "stage", "hook"},
+	)
+
+	// LynqNodeHookAttempt is the attempt number of the current or last run of a hook.
+	LynqNodeHookAttempt = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "lynqnode_hook_attempt",
+			Help: "Attempt number of the current or last run of a LynqNode lifecycle hook",
+		},
+		[]string{"lynqnode", "namespace", "stage", "hook"},
+	)
+
+	// HookRunsTotal counts finished hook runs by result: succeeded, failed or timeout.
+	HookRunsTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "lynqnode_hook_runs_total",
+			Help: "Finished LynqNode lifecycle hook runs by result (succeeded, failed, timeout)",
+		},
+		[]string{"namespace", "stage", "hook", "result"},
+	)
+
+	// HookDuration measures how long hook Jobs take, by stage and result.
+	HookDuration = prometheus.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Name:    "lynqnode_hook_duration_seconds",
+			Help:    "Duration of LynqNode lifecycle hook runs in seconds",
+			Buckets: []float64{1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600},
+		},
+		[]string{"stage", "result"},
+	)
+
+	// HookSkippedTotal counts hooks that did not run or whose failure was let through, by reason:
+	// namespace-terminating, skip-annotation, never-applied or ignore-policy.
+	HookSkippedTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "lynqnode_hook_skipped_total",
+			Help: "LynqNode lifecycle hooks skipped or whose failure was ignored, by reason",
+		},
+		[]string{"namespace", "stage", "reason"},
+	)
 )
+
+// ForgetNodeHooks drops a LynqNode's per-node hook series once it is gone, so a deleted node does
+// not keep a failed hook firing.
+func ForgetNodeHooks(node, namespace string) {
+	labels := prometheus.Labels{"lynqnode": node, "namespace": namespace}
+	LynqNodeHookFailed.DeletePartialMatch(labels)
+	LynqNodeHookRunning.DeletePartialMatch(labels)
+	LynqNodeHookStartedTimestamp.DeletePartialMatch(labels)
+	LynqNodeHookAttempt.DeletePartialMatch(labels)
+}
 
 func init() {
 	// Register custom metrics with the global prometheus registry
@@ -180,6 +256,14 @@ func init() {
 		FormRolloutUpdatingNodes,
 		FormRolloutPhase,
 		FormRolloutProgress,
+		// Lifecycle hook metrics
+		LynqNodeHookFailed,
+		LynqNodeHookRunning,
+		LynqNodeHookStartedTimestamp,
+		LynqNodeHookAttempt,
+		HookRunsTotal,
+		HookDuration,
+		HookSkippedTotal,
 	)
 }
 

@@ -39,6 +39,10 @@ func (f *fakeDatasource) QueryNodes(context.Context, QueryConfig) ([]NodeRow, er
 	return nil, nil
 }
 
+func (f *fakeDatasource) QueryRows(context.Context, QueryConfig) (QueryResult, error) {
+	return QueryResult{}, nil
+}
+
 func (f *fakeDatasource) Close() error {
 	f.closed.Store(true)
 	return nil

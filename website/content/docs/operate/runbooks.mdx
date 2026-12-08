@@ -724,6 +724,149 @@ kubectl describe lynqnode <lynqnode-name> | grep -A 5 Conflict
 
 If conflicts persist, escalate to LynqNodeResourcesConflicted or LynqNodeHighConflictRate resolution procedures.
 
+## Lifecycle Hook Alerts
+
+These alerts cover [lifecycle hooks](/docs/concepts/lifecycle-hooks). Lynq does not retry a failed
+apply hook by itself; `LynqHookFailed` is the signal to build a retry pipeline on.
+
+### LynqHookFailed
+
+**Alert Name:** `LynqHookFailed`
+**Severity:** Critical
+**Threshold:** `lynqnode_hook_failed > 0` for 1+ minute
+
+#### Description
+
+A hook Job of a LynqNode failed or timed out under `failurePolicy: Fail`, and no new revision or
+retry has replaced it.
+
+- `preapply`: the node's new revision is not applied. The node is `Degraded` (`HookFailed`).
+- `postapply`: the revision is applied but the node is not `Ready`, so a LynqForm rollout with
+  `maxSkew` keeps its slot and stalls.
+- `predelete`, `postdelete`: the node keeps its finalizer; Lynq retries the hook with backoff.
+  `LynqDeletionBlockedByHook` fires if it keeps failing.
+
+#### Diagnosis
+
+```bash
+# The Job of the failed run
+kubectl get lynqnode <node-name> -n <namespace> -o jsonpath='{.status.hooks.current.job}'
+
+# Its logs and the node's hook events
+kubectl logs -n <namespace> job/<job-name>
+kubectl describe lynqnode <node-name> -n <namespace>
+```
+
+#### Resolution
+
+- Fix what made the Job fail (image, credentials, the migration itself).
+- Run it again: push a fix to the LynqForm or the row (a new revision runs from `preApply`), or
+  request a retry of the same revision:
+
+  ```bash
+  kubectl annotate lynqnode <node-name> -n <namespace> lynq.sh/retry-hooks="$(date +%s)" --overwrite
+  ```
+
+#### Verification
+
+```bash
+kubectl get lynqnode <node-name> -n <namespace> -o jsonpath='{.status.hooks.phase}'
+# Should return: Synced (apply hooks), or the node is gone (delete hooks)
+```
+
+---
+
+### LynqDeletionBlockedByHook
+
+**Alert Name:** `LynqDeletionBlockedByHook`
+**Severity:** Critical
+**Threshold:** a `preDelete` or `postDelete` hook has not succeeded for 15+ minutes
+
+#### Description
+
+A LynqNode is being deleted and keeps its finalizer because a delete hook is still running or keeps
+failing. Until it succeeds, the node, and anything waiting on it (its namespace, its LynqHub), is
+not deleted.
+
+#### Diagnosis
+
+```bash
+kubectl get lynqnode <node-name> -n <namespace> -o jsonpath='{.status.hooks}'
+kubectl logs -n <namespace> job/<job-name>
+```
+
+#### Resolution
+
+- Fix the hook; the next attempt starts after the backoff (at most 5 minutes).
+- If what the hook removes is already gone or will be removed by hand, let the deletion finish
+  without it:
+
+  ```bash
+  kubectl annotate lynqnode <node-name> -n <namespace> lynq.sh/skip-hooks=true
+  ```
+
+  The skip is recorded as `HookSkipped` and in `lynqnode_hook_skipped_total{reason="skip-annotation"}`.
+
+#### Verification
+
+```bash
+kubectl get lynqnode <node-name> -n <namespace>
+# Should return: NotFound
+```
+
+---
+
+### LynqHookRunningLong
+
+**Alert Name:** `LynqHookRunningLong`
+**Severity:** Warning
+**Threshold:** a `preApply` or `postApply` hook has been running for 30+ minutes
+
+#### Description
+
+An apply hook Job is still running. A running `preApply` hook holds the node's revision back, and a
+newer revision waits for it: Lynq never interrupts a running hook. The hook's `timeoutSeconds`
+(default 600) ends it as a failure, so this alert usually means a hook with a long timeout.
+
+#### Diagnosis
+
+```bash
+kubectl get lynqnode <node-name> -n <namespace> -o jsonpath='{.status.hooks.current}'
+kubectl get pods -n <namespace> -l job-name=<job-name>
+```
+
+#### Resolution
+
+- If the Job is stuck (image pull, scheduling), fix the cause or delete its pod.
+- If it is slow by design, raise the alert threshold rather than the timeout.
+
+---
+
+### LynqHookSkipped
+
+**Alert Name:** `LynqHookSkipped`
+**Severity:** Warning
+**Threshold:** `increase(lynqnode_hook_skipped_total[10m]) > 0`
+
+#### Description
+
+A hook did not run, or its failure was let through. The `reason` label says why:
+
+| Reason | Meaning |
+|---|---|
+| `namespace-terminating` | The node's namespace was being deleted, so no Job could be created |
+| `skip-annotation` | Someone set `lynq.sh/skip-hooks: "true"` |
+| `never-applied` | The node was deleted before it applied anything |
+| `ignore-policy` | A hook with `failurePolicy: Ignore` failed |
+
+#### Resolution
+
+Check that whatever the hook should have done was done another way, for example that a skipped
+`postDelete` hook left no database branch or DNS record behind. To keep delete hooks running when a
+namespace is deleted, delete the LynqNodes (or remove the rows) first.
+
+---
+
 ## See Also
 
 - [Monitoring](/docs/operate/monitoring) — metrics catalog, events reference, alert overview

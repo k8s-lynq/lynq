@@ -62,3 +62,28 @@ func TestSQLiteReadsLatestSnapshotAndRejectsMissingColumns(t *testing.T) {
 	_, err = os.Stat(filename)
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
+
+func TestQueryRowsReportsInactiveUIDsNextToActiveRows(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "rows.db")
+	db, err := sql.Open("sqlite", filename)
+	require.NoError(t, err)
+	_, err = db.Exec(`CREATE TABLE nodes(uid TEXT, active INTEGER);
+        INSERT INTO nodes VALUES ('acme',1),('globex',0),('initech',1),('umbrella',0);`)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+
+	ds, err := NewDatasource(SourceTypeSQLite, Config{Database: filename})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ds.Close() })
+
+	result, err := ds.QueryRows(context.Background(), QueryConfig{Table: "nodes", ValueMappings: ValueMappings{UID: "uid", Activate: "active"}})
+	require.NoError(t, err)
+
+	active := make([]string, 0, len(result.Active))
+	for _, row := range result.Active {
+		active = append(active, row.UID)
+	}
+	require.ElementsMatch(t, []string{"acme", "initech"}, active)
+	require.ElementsMatch(t, []string{"globex", "umbrella"}, result.InactiveUIDs,
+		"the hub tells a deactivated row from a deleted one by these")
+}

@@ -54,6 +54,11 @@ The LynqHub controller stamps these annotations on every LynqNode CR it creates.
 | `lynq.sh/extra` | JSON-encoded object | All `extraValueMappings` keys/values packed into a single annotation |
 | `lynq.sh/template-generation` | int (from `LynqForm.metadata.generation`) | Used by rollout tracking to detect template changes |
 | `lynq.sh/rollout-update-start` | RFC3339 timestamp | Stamped each time the hub re-renders the node spec |
+| `lynq.sh/delete-reason` | `row-deleted`, `deactivated` or `form-unlinked` | Written right before the hub deletes the node; [delete hooks](/docs/concepts/lifecycle-hooks) read it as `.deleteReason` |
+
+You can set two annotations yourself, both for [lifecycle hooks](/docs/concepts/lifecycle-hooks):
+`lynq.sh/retry-hooks` (a new value re-runs a failed hook) and `lynq.sh/skip-hooks: "true"` (a node
+being deleted skips its delete hooks).
 
 (The `.uid` template variable comes from the LynqNode's `lynq.sh/uid` **label**, not an annotation.)
 
@@ -143,12 +148,14 @@ Lynq uses finalizers to ensure proper resource cleanup before Kubernetes deletes
 
 1. User deletes LynqNode CR (or operator marks it for deletion)
 2. Kubernetes sets `deletionTimestamp` but does NOT delete yet (finalizer present)
-3. LynqNode controller runs `cleanupLynqNodeResources()`:
+3. LynqNode controller runs the LynqForm's `preDelete` [hooks](/docs/concepts/lifecycle-hooks), if any, and waits for them
+4. LynqNode controller runs `cleanupLynqNodeResources()`:
    - For each managed resource, checks `lynq.sh/deletion-policy` annotation
    - `Delete`: removes resource from cluster
    - `Retain`: removes tracking labels, adds orphan markers, leaves resource in place
-4. Controller removes the finalizer
-5. Kubernetes garbage collects the LynqNode CR
+5. LynqNode controller runs the `postDelete` hooks, if any, and waits for them
+6. Controller removes the finalizer
+7. Kubernetes garbage collects the LynqNode CR
 
 **LynqHub finalizer flow:**
 

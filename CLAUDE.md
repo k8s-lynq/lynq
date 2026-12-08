@@ -137,6 +137,9 @@ LynqNode Controller -> Reconciles each LynqNode -> SSA applies resources
   the rollout `Complete` (same `completionTime`) and is named only in the message. maxSkew still
   counts it as updating (see the progressDeadlineSeconds pitfall)
 - All `*Template` fields support Go `text/template` + sprig functions
+- `spec.hooks` (`preApply`, `postApply`, `preDelete`, `postDelete`) runs Jobs around each
+  LynqNode's apply and deletion (see "Lifecycle hooks" in Common Pitfalls and
+  `docs/design/lifecycle-hooks.md`)
 
 **Template Variables Available**:
 - Required: `.uid`, `.activate`
@@ -336,6 +339,8 @@ spec:
 
 1. **Handle Deletion with Finalizer** ✅ (Implemented):
    - Check if `DeletionTimestamp` is set
+   - If the node has delete hooks: `driveDeleteHooks` runs `preDelete`, the cleanup below, then
+     `postDelete`, over as many reconciles as the Jobs take; the finalizer stays until they are done
    - If finalizer present: Run `cleanupLynqNodeResources()`
      - Respect `DeletionPolicy` per resource:
        - `Delete`: Remove resource from cluster
@@ -863,9 +868,11 @@ Deadline` because each scenario waits out a 60s `progressDeadlineSeconds` plus a
 ### Important Invariants
 
 1. `LynqHub.status.desired` MUST equal active row count
-2. `LynqNode` is Ready IFF all resources are Ready. It is Degraded IFF something needs an
-   operator: failed or conflicted resources, or template/variables/dependency errors. Not-ready
-   alone is `Ready=False` (`NotAllResourcesReady`) with `Degraded=False`.
+2. `LynqNode` is Ready IFF all resources are Ready and, when it has apply hooks, its current
+   revision's hooks succeeded (`status.hooks.phase=Synced`). It is Degraded IFF something needs an
+   operator: failed or conflicted resources, a failed hook, or template/variables/dependency
+   errors. Not-ready alone is `Ready=False` (`NotAllResourcesReady`, or `HookRunning`) with
+   `Degraded=False`.
 3. SSA fieldManager MUST be `lynq-operator` (`apply.FieldManager`)
 4. Dependency cycles MUST be rejected
 5. Naming MUST respect 63-char K8s limit
@@ -1006,6 +1013,30 @@ Deadline` because each scenario waits out a 60s `progressDeadlineSeconds` plus a
     generation are not written if the form has moved on by the status write
     (`errFormChangedDuringStatus`): the reconcile requeues instead of reporting the previous
     rollout's stall against the new one.
+- **Lifecycle hooks run once per revision; their state lives only in `status.hooks`.**
+  (`internal/controller/lynqnode_hooks.go`, design in `docs/design/lifecycle-hooks.md`)
+  - The unit of change is the desired revision (`render.Revision`): resources, apply hooks and
+    the row-value annotations. Row values do not move `metadata.generation`, so generation is NOT
+    the trigger. Delete hooks are left out so editing one never re-runs a migration. The
+    force-reapply, drift correction and readiness regressions do not change it and never run a hook.
+  - `status.hooks` is patched directly on transitions only (not through the batched
+    StatusManager): the next reconcile must act on it, and an unchanged phase writes nothing
+    (invariant 6). Do not move hook state into memory: a restart would run a migration twice.
+  - Job names are deterministic (`render.HookJobName`), so a stale cache gets `AlreadyExists` or
+    finds the finished Job; it never runs a hook twice for one revision and attempt.
+  - While `preApply` runs or failed, nothing of the revision is applied, orphan cleanup included.
+    A running hook is never interrupted: a newer revision waits, and the superseded one is never
+    applied (`superseded` in `runHookStage`).
+  - Apply hooks are never retried by Lynq (a new revision or `lynq.sh/retry-hooks` re-runs them);
+    delete hooks are, with backoff, because a stuck finalizer blocks the namespace and hub.
+  - Delete hook Jobs have no ownerReference: foreground deletion would delete them with the node,
+    mid-run. They expire by `ttlSecondsAfterFinished`.
+  - Delete hooks are skipped (event + `lynqnode_hook_skipped_total`) when the node never applied
+    anything, has `lynq.sh/skip-hooks: "true"`, or its namespace is terminating (a Job cannot be
+    created there, and retrying would hold the namespace's deletion forever).
+  - The hub records `lynq.sh/delete-reason` with a patch, then deletes with a resourceVersion
+    precondition from that patch: a Delete cannot carry an object change. It tells `deactivated`
+    from `row-deleted` by `QueryResult.InactiveUIDs` from the same query.
 - **Skip-decision is annotation-driven only — there is no in-memory cache.**
   - `shouldSkipApply` reads `lynq.sh/applied-hash` from the live resource. If it matches the
     desired hash, the apply is elided. There is no fast-path / slow-path divergence and no
