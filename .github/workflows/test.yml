@@ -1,8 +1,15 @@
 name: Tests
 
 on:
+  # A PR runs these on pull_request; pushing its branch used to run them a second time.
   push:
+    branches: [main]
   pull_request:
+
+# A newer commit on the same PR or branch makes an older run moot; main keeps every run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   test:

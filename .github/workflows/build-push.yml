@@ -10,6 +10,11 @@ on:
     branches:
       - main
 
+# A newer commit on the same PR or branch makes an older run moot; main keeps every run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 env:
   REGISTRY: ghcr.io
 

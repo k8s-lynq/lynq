@@ -2,7 +2,17 @@ name: E2E Tests
 
 on:
   push:
+    # Site and doc changes cannot change what the operator does.
+    paths-ignore:
+      - 'website/**'
+      - '**/*.md'
+      - '.claude/**'
   # pull_request:
+
+# A newer commit on the same PR or branch makes an older run moot; main keeps every run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   test-e2e:
