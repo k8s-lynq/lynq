@@ -161,6 +161,10 @@
 <priority>0.8</priority>
 </url>
 <url>
+<loc>https://lynq.sh/docs/upgrade</loc>
+<priority>0.8</priority>
+</url>
+<url>
 <loc>https://lynq.sh/docs/why</loc>
 <priority>0.8</priority>
 </url>

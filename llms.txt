@@ -6,6 +6,7 @@
 - [Try Lynq in your browser](/llms.mdx/docs/try.md): Run Lynq in a disposable Kubernetes cluster in your browser — nothing to install. Insert a row, watch resources appear, deactivate it and watch them go.
 - [Quick Start](/llms.mdx/docs/quickstart.md): Run Lynq on a local kind cluster with a small MySQL table, then change rows and watch each customer's Deployment and Service appear and go. About 10 minutes; every output on this page is real.
 - [Installation](/llms.mdx/docs/install.md): Install Lynq on a Kubernetes cluster using Helm (recommended), Kustomize, or from source. Covers cert-manager setup, verification, and upgrades.
+- [Upgrade](/llms.mdx/docs/upgrade.md): Upgrade Lynq with Helm or with plain manifests (Kustomize, kubectl): the steps, what to check before and after, how to roll back, and what changes from 1.1.x to 1.2.0.
 
 - **Concepts**
 - [Architecture](/llms.mdx/docs/concepts/how-it-works.md): Three controllers, three CRDs, one SSA apply engine. Lynq's reconciliation flow, design patterns, and performance model.
