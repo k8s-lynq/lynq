@@ -196,10 +196,21 @@ log "dashboard $DASH_IMAGE on http://localhost:$DASH_PORT"
 # cluster mode, so the command sets the mode; it runs as a non-root user, so the path is explicit.
 KCFG="$(mktemp)"
 kind get kubeconfig --internal --name "$CLUSTER" >"$KCFG"
+# mktemp creates the file 0600; on Linux the image's non-root user cannot read that through the
+# bind mount (Docker Desktop on macOS does not enforce it, so this only fails on CI).
+chmod 644 "$KCFG"
 docker rm -f lynq-capture-dashboard >/dev/null 2>&1 || true
-docker run -d --rm --name lynq-capture-dashboard --network kind -p "$DASH_PORT:8080" \
+# No --rm: if the server exits, its logs are still there to print.
+docker run -d --name lynq-capture-dashboard --network kind -p "$DASH_PORT:8080" \
   -v "$KCFG:/kubeconfig:ro" "$DASH_IMAGE" /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig >/dev/null
-for _ in $(seq 1 60); do curl -fsS "http://localhost:$DASH_PORT/" >/dev/null 2>&1 && break; sleep 2; done
+dash_up=false
+for _ in $(seq 1 60); do curl -fsS "http://localhost:$DASH_PORT/" >/dev/null 2>&1 && { dash_up=true; break; }; sleep 2; done
+if [ "$dash_up" != true ]; then
+  log "dashboard did not answer on :$DASH_PORT; container state and log follow"
+  docker ps -a --filter name=lynq-capture-dashboard >&2 || true
+  docker logs lynq-capture-dashboard >&2 || true
+  false
+fi
 node "$ROOT/website/scripts/capture/dashboard.mjs" "http://localhost:$DASH_PORT" "$ROOT/website/public/captures/dashboard"
 docker rm -f lynq-capture-dashboard >/dev/null
 rm -f "$KCFG"
