@@ -1,0 +1,80 @@
+---
+title: "Try Lynq in your browser: the Playground"
+description: The Playground runs Lynq's rendering engine and a SQLite table in a browser tab. Change rows with SQL, apply a LynqForm with kubectl, and see the objects the controller would create.
+date: 2026-12-08
+author: Lynq Team
+draft: true
+tags: [playground]
+---
+{/* verified against: website/lib/i18n/playground/en.ts, website/components/repl, scripts/check-wasm.mjs */}
+
+The [Playground](/playground) lets you try Lynq without a cluster. You change a table with SQL, edit
+and apply a LynqForm with kubectl, and see the LynqNodes and the objects Lynq renders for each row.
+It runs in the browser tab; nothing is installed and nothing leaves the tab.
+
+<Illustration id="playground-engine" />
+
+## What is real and what is simulated?
+
+- **The table is real SQLite.** It runs in the tab as WebAssembly, loaded from the example's
+  `rows.sql`. The LynqHub reads it with Lynq's own query code, so mappings and the `activate` filter
+  behave as they do against your database.
+- **The rendering is Lynq's.** The Go code that turns a LynqForm and a row into objects is compiled
+  to WebAssembly and runs in the tab. It is the same code the controllers and `lynq render` use.
+  Every build checks that it produces the same output as the Go tests (`check-wasm`).
+- **The cluster is simulated.** A Kubernetes emulator in the tab stores what Lynq rendered and
+  answers `kubectl get`, `describe` and `apply`. For the sample app it also starts pods that answer
+  HTTP requests, so you can open a customer's app. Their start-up time is modeled, not measured.
+
+So what you see is what the controller would apply for those rows. How it then behaves on a cluster,
+you see on a real one.
+
+## What does the guided session cover?
+
+The session follows the `customer-web` example: one Deployment and one Service per active customer.
+Each step can run its commands for you:
+
+1. **A table drives the cluster.** Look at the rows and the LynqNodes side by side.
+2. **Turn a customer on.** Activate a row; its LynqNode and resources appear on the next sync.
+3. **Add a customer.** Insert a row; the engine renders it the way the controller would.
+4. **Change the blueprint.** Add a ConfigMap to the LynqForm and apply it; every node gets one.
+5. **Break it on purpose.** Use a variable the hub does not map. The resource fails to render, its
+   dependents are skipped and the node turns Degraded, with the engine's own error.
+6. **Fix it, then turn a customer off.** Its LynqNode and resources are removed.
+
+After that, **Presets & data** switches the LynqForm to other blueprints on the same rows: a
+database per customer, a preview environment, scheduled jobs, an Argo CD Application.
+
+## What else can I do there?
+
+- Type any SQL or kubectl command in the terminal. `help` lists what works.
+- Edit `lynqform.yaml` or `lynqhub.yaml`, save, and apply them as you would on a cluster.
+- Click a row in the topology view to activate or deactivate it, or a card to see its YAML.
+- Use it in English, Korean, Japanese, Chinese, Spanish, German, French or Portuguese.
+
+## What does this not cover?
+
+- **Your own database.** The table lives in the tab. To read yours, [install Lynq](/docs/install).
+- **Cluster behavior.** Readiness timeouts, `maxSkew` pacing, conflicts with other field managers
+  and drift correction need a real cluster. Start with the [Quick Start](/docs/quickstart), or the
+  Killercoda scenarios on [Try Lynq](/docs/try).
+- **Scale.** The Playground is for a handful of rows.
+
+## FAQ
+
+### How is this different from `lynq render`?
+
+They render with the same code. `lynq render` runs on your machine against rows from a CSV or JSON
+file and prints the objects, which suits CI. The Playground adds a table you can change and a
+session that shows how LynqNodes follow it. See the [CLI reference](/docs/reference/cli).
+
+### Is anything sent to a server?
+
+No. The table, the engine and the simulated cluster all run in the tab.
+
+### Can I start from my own LynqForm?
+
+Yes. Open `lynqform.yaml`, replace it with yours and apply it. Its variables must be columns the hub
+maps; a missing one fails to render, as it would on a cluster.
+
+Open the [Playground](/playground).
