@@ -7,7 +7,7 @@ kind: tutorial
 draft: true
 tags: [troubleshooting, operations]
 ---
-{/* verified against: Lynq 1.1.23 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "troubleshoot") */}
+{/* verified against: Lynq 1.2.0 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "troubleshoot") */}
 
 A Degraded LynqNode tells you two things: its **reason** says what kind of problem it is, and its
 **Warning events** name the resource and the error. Read both, fix the resource, and Lynq picks
@@ -16,7 +16,7 @@ with the output Lynq printed on a real cluster.
 
 <Cards>
   <Card title="A template typo" href="#what-does-a-template-typo-look-like" description="ResourceFailures · TemplateRenderError — the template names a column the hub does not map." />
-  <Card title="A conflict" href="#what-does-a-conflict-look-like" description="ResourceConflicts (ResourceFailuresAndConflicts in 1.1.23) · ResourceConflict — the object already exists and someone else owns its fields." />
+  <Card title="A conflict" href="#what-does-a-conflict-look-like" description="ResourceConflicts · ResourceConflict — the object already exists and someone else owns its fields." />
   <Card title="Never becomes Ready" href="#what-does-a-resource-that-never-becomes-ready-look-like" description="ResourceFailures · ReadinessTimeout — applied, but not Ready within timeoutSeconds." />
 </Cards>
 
@@ -107,7 +107,7 @@ rendering the form against sample rows with [`lynq render`](/docs/reference/cli)
 
 ## What does a conflict look like?
 
-**Symptom.** `ResourceFailuresAndConflicts`, `CONFLICTED=True`, and a `ResourceConflict` that names
+**Symptom.** `ResourceConflicts`, `CONFLICTED=True`, and a `ResourceConflict` that names
 the field and its owner:
 
 <Tabs items={['Events', 'LynqForm']}>
@@ -121,9 +121,8 @@ the field and its owner:
 
 **Cause.** `acme-settings` already exists, and its `.data.plan` belongs to `kubectl-create`. With
 the default `conflictPolicy: Stuck`, Lynq does not overwrite a field another manager owns: it
-leaves the object alone and reports it. In Lynq 1.1.23, which this output is from, a conflicting
-resource also counts as failed, hence `ResourceFailuresAndConflicts`; from 1.2.0 a
-conflict alone reports `ResourceConflicts` and leaves `failedResources` at 0.
+leaves the object alone and reports it. A conflict is not a failure: `failedResources` stays at 0,
+and a node with both a conflict and a failed resource reports `ResourceFailuresAndConflicts`.
 
 <Illustration id="conflict-policy" />
 
@@ -193,7 +192,7 @@ The short version below; every reason the controller reports, generated from its
 | Reason | Look at | Usual fix |
 |---|---|---|
 | `ResourceFailures` | `TemplateRenderError`, `ApplyFailed`, `ReadinessTimeout` events | Fix the template, the row, or the workload |
-| `ResourceConflicts` (`ResourceFailuresAndConflicts` in 1.1.23) | `ResourceConflict` event | Delete, rename, or `conflictPolicy: Force` |
+| `ResourceConflicts` | `ResourceConflict` event | Delete, rename, or `conflictPolicy: Force` |
 | `DependencyCycle` | The condition message | Fix `dependIds` |
 | `VariablesBuildError` | The condition message | Stop editing LynqNodes by hand; the hub rewrites them |
 

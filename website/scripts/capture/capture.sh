@@ -10,6 +10,7 @@
 #   website/scripts/capture/capture.sh            # create or reuse the cluster, capture
 #   KEEP=0 website/scripts/capture/capture.sh     # also delete the cluster afterwards
 #   LYNQ_VERSION=1.1.23 …                         # pin a chart version (default: latest)
+#   KIND_IMAGE=kindest/node:v1.33.0 …              # node image for a new cluster (default: v1.34.0)
 #   ONLY="troubleshoot rollout" …                  # run some parts: hero, troubleshoot, rollout, dashboard
 #
 # The dashboard part screenshots the Lynq Dashboard (light and dark) into
@@ -34,9 +35,22 @@ log() { printf '\n==> %s\n' "$*" >&2; }
 mkdir -p "$OUT"
 
 # --- cluster -------------------------------------------------------------------------------
+# On failure, print what the cluster was doing: in CI the runner, and the cluster, are gone after.
+diagnose() {
+  log "failed; cluster state follows"
+  k get pods -A -o wide >&2 || true
+  k get events -A --sort-by=.lastTimestamp >&2 || true
+  k -n "$DB_NS" describe pods >&2 || true
+  k -n "$DB_NS" logs deployment/mysql --tail=50 >&2 || true
+}
+trap diagnose ERR
+
+# A Kubernetes version the E2E suite covers (README, .github/workflows/test-e2e.yml), not
+# whatever kind defaults to: output captured on an untested version would document it.
+KIND_IMAGE="${KIND_IMAGE:-kindest/node:v1.34.0}"
 if ! kind get clusters | grep -qx "$CLUSTER"; then
-  log "creating kind cluster $CLUSTER"
-  kind create cluster --name "$CLUSTER" --wait 120s
+  log "creating kind cluster $CLUSTER ($KIND_IMAGE)"
+  kind create cluster --name "$CLUSTER" --image "$KIND_IMAGE" --wait 120s
 fi
 
 log "installing cert-manager $CERT_MANAGER"

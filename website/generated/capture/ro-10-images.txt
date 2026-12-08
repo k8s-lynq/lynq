@@ -1,0 +1,12 @@
+$ kubectl get deployments -o 'custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image,READY:.status.readyReplicas' -n rollout
+NAME      IMAGE                  READY
+shop-01   nginx:1.28             1
+shop-02   nginx:1.28             1
+shop-03   nginx:1.28             1
+shop-04   nginx:1.28             1
+shop-05   nginx:1.28             1
+shop-06   nginx:1.28             1
+shop-07   nginx:does-not-exist   1
+shop-08   nginx:does-not-exist   1
+shop-09   nginx:1.28             1
+shop-10   nginx:1.28             1
