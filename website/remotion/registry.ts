@@ -13,6 +13,7 @@ import { DependencyWaitForReady, dependencyWaitForReadyMeta } from './compositio
 import { FieldIgnore, fieldIgnoreMeta } from './compositions/field-ignore';
 import { LynqLoop, lynqLoopMeta } from './compositions/lynq-loop';
 import { PlaygroundEngine, playgroundEngineMeta } from './compositions/playground-engine';
+import { ReleaseDatasources, releaseDatasourcesMeta } from './compositions/release-datasources';
 import { RolloutContrast, rolloutContrastMeta } from './compositions/rollout-contrast';
 import { RolloutMaxskew, rolloutMaxskewMeta } from './compositions/rollout-maxskew';
 import type { ThemeName } from './theme';
@@ -61,6 +62,7 @@ export const illustrations: Record<string, IllustrationEntry> = {
   [fieldIgnoreMeta.id]: { meta: fieldIgnoreMeta, component: FieldIgnore },
   [lynqLoopMeta.id]: { meta: lynqLoopMeta, component: LynqLoop },
   [playgroundEngineMeta.id]: { meta: playgroundEngineMeta, component: PlaygroundEngine },
+  [releaseDatasourcesMeta.id]: { meta: releaseDatasourcesMeta, component: ReleaseDatasources },
   [rolloutContrastMeta.id]: { meta: rolloutContrastMeta, component: RolloutContrast },
   [rolloutMaxskewMeta.id]: { meta: rolloutMaxskewMeta, component: RolloutMaxskew },
 };
