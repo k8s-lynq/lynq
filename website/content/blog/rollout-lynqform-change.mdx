@@ -1,13 +1,12 @@
 ---
 title: Roll out a LynqForm change to hundreds of rows one batch at a time
-description: Set spec.rollout.maxSkew on a LynqForm and a template change updates at most that many LynqNodes at once; progressDeadlineSeconds stops the rollout and reports it when an update never becomes Ready. Walked through on a real cluster, including a broken image.
-date: 2026-11-30
+description: Set spec.rollout.maxSkew and a LynqForm change updates at most that many LynqNodes at once. progressDeadlineSeconds stops a rollout that stalls. Walked through on a real cluster.
+date: 2026-12-08
 author: Lynq Team
 kind: tutorial
-draft: true
 tags: [rollout, operations]
 ---
-{/* verified against: Lynq 1.1.23 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "rollout") */}
+{/* verified against: Lynq 1.2.0 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "rollout") */}
 
 Set `spec.rollout.maxSkew` on the LynqForm. When you change the template, Lynq then updates at
 most that many LynqNodes at a time and starts the next one only when an updated node is Ready
@@ -48,10 +47,10 @@ Add `spec.rollout` to the LynqForm:
 
 <RepoFile path="examples/rollout/lynqform.yaml" />
 
-- `maxSkew: 2` — at most two LynqNodes are updating at any moment. A node counts as updating from
+- `maxSkew: 2`: at most two LynqNodes are updating at any moment. A node counts as updating from
   the moment Lynq updates it until it is Ready for the new template. `0`, the default, means no
   limit.
-- `progressDeadlineSeconds: 120` — an updated node that is not Ready within 120 seconds stops the
+- `progressDeadlineSeconds: 120`: an updated node that is not Ready within 120 seconds stops the
   rollout. The default is 600; the minimum is 60.
 
 The `readinessProbe` delay only slows each pod down so there is something to watch. Apply it and
@@ -69,7 +68,7 @@ The LynqForm shows the rollout in its `Rollout` and `Updating` columns:
 
 <Captured name="ro-03-get-form-in-progress" />
 
-Two LynqNodes are updating; the rest still run the previous template and are Ready:
+Each LynqNode shows its own state. Here `shop-08` is still starting its new pod; the others are Ready, on the old template or already on the new one:
 
 <Captured name="ro-04-get-nodes-in-progress" />
 
@@ -133,7 +132,7 @@ Lynq does not roll back by itself: a `Failed` rollout waits for you.
 - **Row changes.** A change to a row's data (an `UPDATE` to its image column, say) is not a
   LynqForm rollout and is not timed by `progressDeadlineSeconds`. A row update that breaks its
   resources shows up on that LynqNode as Degraded: see
-  [Debug a LynqNode stuck in Degraded](/blog/debug-degraded-lynqnode).
+  [Troubleshooting](/docs/operate/troubleshooting).
 - **Pods inside one Deployment.** `maxSkew` paces LynqNodes. How each Deployment replaces its own
   pods is still its `strategy`.
 
@@ -141,7 +140,7 @@ Lynq does not roll back by itself: a `Failed` rollout waits for you.
 
 ### Does a node that loses a pod after the rollout fail it again?
 
-No. A node that completed its update and later drops out of Ready — a drained node, a lost pod — is
+No. A node that completed its update and later drops out of Ready (a drained node, a lost pod) is
 counted as recovering. The rollout stays `Complete` and the node keeps its `maxSkew` slot until it
 is Ready again.
 
