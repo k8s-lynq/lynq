@@ -145,9 +145,9 @@ Upgrading such a release with a chart up to 1.1.23 **deletes `lynq-system`**, th
 ## Uninstall [#uninstall]
 
 ```bash
-# Remove operator. The chart installs the CRDs as part of the release,
-# so this also deletes the CRDs and every LynqHub, LynqForm and LynqNode.
-# Back them up first (see the warning below).
+# Remove operator (keeps CRDs and node data; crds.keep, the default).
+# A release still on a chart up to 1.2.0 deletes the CRDs and every LynqHub,
+# LynqForm and LynqNode instead: upgrade it first (see the warning below).
 helm uninstall lynq --namespace lynq-system
 # lynq-system stays (Helm does not delete the namespace); remove it when nothing else lives there:
 # kubectl delete namespace lynq-system
@@ -159,7 +159,9 @@ make uninstall
 ```
 
 <Callout type="warn" title="CRD deletion is destructive">
-Deleting the CRDs deletes all custom resources. Back up your LynqHub and LynqForm manifests before running `make uninstall`.
+Deleting the CRDs deletes all custom resources. Back up your LynqHub and LynqForm manifests before running `make uninstall` or `kubectl delete -k`, both of which delete them.
+
+Helm charts up to 1.2.0 ignore `crds.keep`, so `helm uninstall` of such a release deletes the CRDs too. Later charts keep them, once the release has been upgraded to one.
 </Callout>
 
 ## Troubleshooting Installation [#troubleshooting-installation]
