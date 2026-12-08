@@ -74,7 +74,7 @@ k create namespace "$DB_NS" --dry-run=client -o yaml | k apply -f - >/dev/null
 k -n "$DB_NS" create configmap customers-sql --from-file=rows.sql="$EXAMPLE/rows.sql" --dry-run=client -o yaml | k apply -f - >/dev/null
 k apply -f "$EXAMPLE/mysql.yaml" >/dev/null
 k -n "$DB_NS" rollout status deployment/mysql --timeout=300s >/dev/null
-sql() { k -n "$DB_NS" exec deploy/mysql -- mysql -uroot -p"$DB_PASSWORD" lynq_demo -e "$1" 2>/dev/null; }
+sql() { k -n "$DB_NS" exec deploy/mysql -- mysql -h127.0.0.1 -uroot -p"$DB_PASSWORD" lynq_demo -e "$1" 2>/dev/null; }
 # The pod is Available before MySQL accepts connections (it initializes from rows.sql first).
 for _ in $(seq 1 60); do sql "SELECT 1" >/dev/null && break; sleep 3; done
 
@@ -115,7 +115,7 @@ kc() { local name="$1"; shift; capture "$name" "kubectl $*" -- k "$@"; }
 # -vvv makes the mysql client echo the statement and print its own "Query OK" line.
 sc() {
   local name="$1" stmt="$2"; log "sql $stmt"
-  k -n "$DB_NS" exec deploy/mysql -- mysql -uroot -p"$DB_PASSWORD" -vvv lynq_demo -e "$stmt" 2>/dev/null >"$OUT/$name.txt"
+  k -n "$DB_NS" exec deploy/mysql -- mysql -h127.0.0.1 -uroot -p"$DB_PASSWORD" -vvv lynq_demo -e "$stmt" 2>/dev/null >"$OUT/$name.txt"
 }
 
 run() { [[ -z "${ONLY:-}" || " $ONLY " == *" $1 "* ]]; }
