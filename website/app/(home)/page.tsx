@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { Fragment } from 'react';
 import { Illustration } from '@/components/illustration';
+import { IllustrationSequence } from '@/components/illustration-sequence';
 import { JsonLd } from '@/components/json-ld';
 import { LandingDemo } from '@/components/landing/landing-demo';
 import { CopyCommand } from '@/components/landing/copy-command';
@@ -210,9 +211,25 @@ export default async function HomePage() {
         id="scale"
         eyebrow="Rollouts"
         title="Roll out template changes gradually."
-        lede="maxSkew limits how many LynqNodes can update at once. Each LynqNode holds its slot until it is Ready."
+        lede="maxSkew limits how many LynqNodes take a template change at once, so a change across hundreds of them does not land on the cluster all at the same moment."
       >
-        <Illustration id="rollout-maxskew" inline />
+        <IllustrationSequence
+          label="maxSkew: why and how"
+          items={[
+            {
+              id: 'rollout-contrast',
+              tab: 'Why',
+              scenario: '500 LynqNodes, maxSkew: 30',
+              caption: 'Without a limit, one template change reaches every LynqNode at once and outgrows the cluster.',
+            },
+            {
+              id: 'rollout-maxskew',
+              tab: 'How',
+              scenario: '9 LynqNodes, maxSkew: 3',
+              caption: 'Each LynqNode holds its slot until it is Ready; then the next one starts.',
+            },
+          ]}
+        />
         <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm">
           <Link href="/docs/concepts/policies" className="text-lynq-primary underline-offset-4 hover:underline">Lifecycle policies →</Link>
           <Link href="/docs/reference/lynqform" className="text-lynq-primary underline-offset-4 hover:underline">Rollout settings →</Link>

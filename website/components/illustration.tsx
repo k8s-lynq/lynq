@@ -30,7 +30,7 @@ export function useSiteTheme(): 'light' | 'dark' {
 // The Player renders differently on the server (no Player environment), so it mounts on the
 // client only; the server sends a box of the same size, so nothing shifts.
 const noopSubscribe = () => () => {};
-function useMounted() {
+export function useMounted() {
   return useSyncExternalStore(noopSubscribe, () => true, () => false);
 }
 

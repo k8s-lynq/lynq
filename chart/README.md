@@ -111,7 +111,10 @@ helm install lynq lynq/lynq \
 helm uninstall lynq -n lynq-system
 ```
 
-**Note**: `helm uninstall` does not delete the CRDs. To remove them:
+**Warning**: the chart installs the CRDs as part of the release (`chart/templates/crds/`, with no
+`helm.sh/resource-policy: keep`), so `helm uninstall` deletes them, and with them every LynqHub,
+LynqForm and LynqNode. Back up your LynqHubs and LynqForms first
+(`kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml`). If a CRD is left behind, remove it with:
 
 ```bash
 kubectl delete crd lynqhubs.operator.lynq.sh
@@ -121,14 +124,22 @@ kubectl delete crd lynqnodes.operator.lynq.sh
 
 ## Upgrading
 
-```bash
-# Update repository
-helm repo update
+The chart ships the CRDs as templates, so `helm upgrade` updates them along with the operator.
+Pass the values you installed with rather than `--reuse-values`, which keeps the old chart's
+defaults:
 
-# Upgrade release
+```bash
+helm get values lynq -n lynq-system -o yaml > lynq-values.yaml
+helm repo update
 helm upgrade lynq lynq/lynq \
-  --namespace lynq-system
+  --namespace lynq-system \
+  --version 1.2.0 \
+  -f lynq-values.yaml
 ```
+
+Never upgrade by uninstalling and reinstalling: `helm uninstall` deletes the CRDs and, with them,
+every LynqHub, LynqForm and LynqNode. See the [upgrade guide](https://lynq.sh/docs/upgrade) for
+what to check before and after, rollback, and the changes from 1.1.x to 1.2.0.
 
 ## Configuration
 
