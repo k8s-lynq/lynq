@@ -13,6 +13,7 @@ import { DependencyWaitForReady, dependencyWaitForReadyMeta } from './compositio
 import { FieldIgnore, fieldIgnoreMeta } from './compositions/field-ignore';
 import { LynqLoop, lynqLoopMeta } from './compositions/lynq-loop';
 import { PlaygroundEngine, playgroundEngineMeta } from './compositions/playground-engine';
+import { RolloutContrast, rolloutContrastMeta } from './compositions/rollout-contrast';
 import { RolloutMaxskew, rolloutMaxskewMeta } from './compositions/rollout-maxskew';
 import type { ThemeName } from './theme';
 
@@ -31,6 +32,8 @@ export interface IllustrationMeta {
   durationInSeconds: number;
   /** The single most explanatory moment: the reduced-motion frame and the rendered poster. */
   posterSeconds: number;
+  /** A stacked layout for narrow screens (inline only), passed as `layout: 'portrait'`. */
+  portrait?: { width: number; height: number };
   /** Variants of one concept, shown as tabs; the selected id is passed as the `scenario` prop. */
   scenarios?: { id: string; label: string }[];
 }
@@ -39,6 +42,7 @@ export interface IllustrationProps {
   themeName?: ThemeName;
   scenario?: string;
   transparent?: boolean;
+  layout?: 'portrait';
 }
 
 export interface IllustrationEntry {
@@ -57,6 +61,7 @@ export const illustrations: Record<string, IllustrationEntry> = {
   [fieldIgnoreMeta.id]: { meta: fieldIgnoreMeta, component: FieldIgnore },
   [lynqLoopMeta.id]: { meta: lynqLoopMeta, component: LynqLoop },
   [playgroundEngineMeta.id]: { meta: playgroundEngineMeta, component: PlaygroundEngine },
+  [rolloutContrastMeta.id]: { meta: rolloutContrastMeta, component: RolloutContrast },
   [rolloutMaxskewMeta.id]: { meta: rolloutMaxskewMeta, component: RolloutMaxskew },
 };
 
