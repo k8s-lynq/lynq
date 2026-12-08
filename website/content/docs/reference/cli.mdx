@@ -32,7 +32,7 @@ From `examples/customer-web` in the repository, with the table as a CSV file:
 |---|---|
 | CSV cell | the string as written |
 | JSON `true` / `false` | `"1"` / `"0"` |
-| JSON number | its decimal form |
+| JSON number | Go's default form: `123456` and `1.5` as written, `1000000` and larger as `1e+06`. Quote a large number to keep its digits |
 | JSON `null` | `""` |
 
 A row is active when its `activate` column is `1`, `true`, `TRUE`, `True`, `yes`, `YES` or `Yes` — the same rule the LynqHub applies.
@@ -51,6 +51,7 @@ A row is active when its `activate` column is `1`, `true`, `TRUE`, `True`, `yes`
 
 - **Apply-time metadata.** On apply Lynq adds an ownerReference (or tracking labels for cross-namespace resources and Namespaces) and its own annotations such as `lynq.sh/applied-hash`. `lynq render` shows the object before that.
 - **Cluster state.** Readiness, conflicts with existing objects, and policy behavior (`creationPolicy`, `conflictPolicy`) need a cluster.
+- **Lifecycle hooks.** `spec.hooks` Jobs are not rendered; a template error in a hook (including `.hook.*` or `.deleteReason`) only shows when the hook runs, as a `HookFailed` event on the LynqNode.
 - **Admission.** The LynqForm is not run through the validating webhook, so a form the webhook would reject can still render here. Cycles and unknown `dependIds` are reported, because rendering builds the dependency graph.
 
 ## Exit status

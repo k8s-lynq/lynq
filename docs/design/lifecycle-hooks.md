@@ -66,7 +66,7 @@ as before and writes no hook status.
 stateDiagram-v2
   [*] --> PreApply: revision R differs from completedRevision
   PreApply --> Applying: every preApply hook succeeded (or none)
-  PreApply --> Failed: a Job failed or timed out (failurePolicy Fail)
+  PreApply --> Failed: a Job failed or timed out, or could not be rendered (failurePolicy Fail)
   Applying --> PostApply: every resource of R is Ready
   PostApply --> Synced: every postApply hook succeeded → completedRevision = R
   PostApply --> Failed
@@ -80,6 +80,9 @@ stateDiagram-v2
   Job to finish, then starts from its own PreApply; the superseded revision is never applied.
 - **A failed apply hook stays failed for that revision.** Lynq does not re-create the Job. A new
   revision, or a retry request, runs it again (see Observability).
+- **A hook that cannot be rendered is a failed run**, recorded with result `render-error` and no
+  Job. Returning the error to the workqueue instead would retry it forever with the node stuck in
+  `HookRunning`, since rendering the same template again fails the same way.
 - **postApply runs once per revision**, the first time every resource is Ready. A node that times
   out and recovers later runs it then; a regression after Synced does not run it again.
 - **Ready** requires the current revision to be Synced. A running hook is `Progressing`

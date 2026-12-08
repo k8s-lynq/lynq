@@ -40,7 +40,7 @@ Quick-reference definitions. For deeper explanations, follow the linked pages.
 
 **DeletionPolicy** — Per-resource policy controlling lifecycle on LynqNode deletion. `Delete` (default) uses `ownerReference` for automatic GC; `Retain` uses label-based tracking and leaves the resource in the cluster. Evaluated at creation time — not deletion time. → [Policies](/docs/concepts/policies)
 
-**drift detection** — The process of detecting and correcting manual changes to managed resources. Lynq uses event-driven watches (immediate) plus a 30-second periodic requeue for eventual consistency.
+**drift detection** — The process of detecting and correcting manual changes to managed resources. Lynq uses event-driven watches (immediate) plus a periodic force-reapply every 10 minutes. The 30-second requeue refreshes status.
 
 ---
 
@@ -54,11 +54,13 @@ Quick-reference definitions. For deeper explanations, follow the linked pages.
 
 **fieldManager** — SSA identifier marking which controller owns which fields. Lynq uses `lynq-operator` as its field manager. Other controllers retain ownership of their own fields.
 
-**finalizer** — Kubernetes mechanism preventing resource deletion until cleanup completes. Lynq adds `lynqnode.operator.lynq.sh/finalizer` to every LynqNode CR to ensure managed resources are cleaned up before the CR is removed.
+**finalizer** — Kubernetes mechanism preventing resource deletion until cleanup completes. Lynq adds `lynqnode.operator.lynq.sh/finalizer` to every LynqNode CR to ensure managed resources are cleaned up before the CR is removed, and, when the LynqForm has delete hooks, until they finish.
 
 ---
 
 ## H
+
+**hook (lifecycle hook)** — A Job a LynqForm runs at one point of each LynqNode's life: `preApply` before a new revision is applied, `postApply` after it is Ready, `preDelete` and `postDelete` around the node's deletion. Runs once per revision. → [Lifecycle hooks](/docs/concepts/lifecycle-hooks)
 
 **hub** — Short for LynqHub. See [LynqHub](/docs/reference/lynqhub).
 
@@ -124,6 +126,8 @@ Quick-reference definitions. For deeper explanations, follow the linked pages.
 **RecordOps** — Lynq's term for the practice of using database record operations (INSERT/UPDATE/DELETE) as the primary mechanism for infrastructure change. See [Infrastructure as Data](#i).
 
 **reconciliation** — The control loop where the operator compares desired state (templates + DB rows) with actual cluster state and applies changes to converge them. Triggered by DB sync, CRD changes, child resource changes, and a 30-second periodic requeue.
+
+**revision** — A LynqNode's desired state: its resources, its apply hooks and its row values. A LynqForm change or a row change makes a new revision; the periodic force-reapply and drift correction do not. Apply hooks run once per revision. → [Lifecycle hooks](/docs/concepts/lifecycle-hooks)
 
 ---
 

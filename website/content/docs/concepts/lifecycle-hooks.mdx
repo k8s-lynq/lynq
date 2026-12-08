@@ -59,8 +59,8 @@ variables are available, plus:
 |---|---|
 | `.hook.stage` | `PreApply`, `PostApply`, `PreDelete` or `PostDelete` |
 | `.hook.id` | The hook's `id` |
-| `.hook.revision` | The revision the hook runs for (apply hooks) |
-| `.deleteReason` | Why the node is deleted: `row-deleted`, `deactivated`, `form-unlinked`, or `manual` for a `kubectl delete`. Empty in apply hooks |
+| `.hook.revision` | The revision the hook runs for (apply hooks), or the LynqNode's UID (delete hooks) |
+| `.deleteReason` | Why the node is deleted: `row-deleted`, `deactivated`, `form-unlinked`, or `manual` when the LynqHub did not record one (a `kubectl delete`, or the LynqHub itself was deleted). Empty in apply hooks |
 
 ## What happens when a hook fails?
 
@@ -69,6 +69,9 @@ variables are available, plus:
 | `preApply` | The node is `Degraded` (`HookFailed`) and the revision is never applied. Lynq does not run the hook again by itself | Recorded; the revision is applied |
 | `postApply` | The node stays `Ready=False` (`HookFailed`) and `Degraded`. A LynqForm rollout with `maxSkew` keeps the node's slot and stalls | Recorded; the node becomes Ready |
 | `preDelete`, `postDelete` | The finalizer stays. Lynq runs the hook again after a backoff (30 seconds, doubling to 5 minutes) | Recorded; the deletion continues |
+
+A hook whose template cannot be rendered (for example, it names a column the hub does not map) fails the
+same way, without creating a Job: its `HookFailed` event says it could not be rendered.
 
 To run a failed apply hook again, push a fix (a new revision), or annotate the node with a new
 value:
@@ -102,8 +105,9 @@ The node is still cleaned up, and Lynq records a `HookSkipped` event and
 
 ## Where do hook Jobs live?
 
-In the LynqNode's namespace, named `{node}-{stage}-{id}-{revision}`, with a `-2`, `-3`… suffix for
-later attempts.
+In the LynqNode's namespace, named `{node}-{stage}-{id}-{revision}`: the stage lower-cased and the
+first 8 characters of the revision, with a `-2`, `-3`… suffix for later attempts. A name longer than
+63 characters is cut and ends with a hash of the full name.
 
 - Apply hook Jobs are owned by the LynqNode. Lynq keeps the latest Job of each hook and deletes the
   older ones, so you can read the last run's logs.

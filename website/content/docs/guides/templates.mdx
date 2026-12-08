@@ -34,6 +34,7 @@ Add your first variable substitution in 2 minutes. No new syntax to learn if you
 
 - Every `nameTemplate`, `spec`, `labelsTemplate`, and `annotationsTemplate` field in a LynqForm is a Go `text/template` string.
 - Variables come from the LynqHub row (`uid`, `activate`, plus anything in `extraValueMappings`).
+- The Job `spec` of each hook in `spec.hooks` is a template too. It gets every node variable plus the hook variables (`.hook.stage`, `.hook.id`, `.hook.revision`, `.deleteReason`); see [Lifecycle hooks](/docs/concepts/lifecycle-hooks).
 - 200+ [Sprig functions](https://masterminds.github.io/sprig/) plus Lynq-specific helpers (`trunc63`, `toHost`, `sha1sum`) are available.
 
 ## Template Syntax
@@ -141,3 +142,4 @@ env:
 | [Resource Lifecycle](/docs/concepts/lifecycle) | Adding, removing, and re-adopting resources at runtime |
 | [Policies](/docs/concepts/policies) | `creationPolicy`, `deletionPolicy`, `conflictPolicy` |
 | [Dependencies](/docs/concepts/dependencies) | Resource ordering with `dependIds` |
+| [Lifecycle hooks](/docs/concepts/lifecycle-hooks) | Jobs before/after apply and delete |

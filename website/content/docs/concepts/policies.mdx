@@ -51,7 +51,7 @@ jobs:
     spec: ...
 ```
 
-Lynq adds annotation `lynq.sh/created-once: "true"` to track creation. Use for init Jobs, database migrations, bootstrap scripts — anything that must run exactly once.
+Lynq adds annotation `lynq.sh/created-once: "true"` to track creation. Use for init Jobs and bootstrap scripts that must run once per node. For a migration that must run before every change of the node, use a [`preApply` hook](/docs/concepts/lifecycle-hooks); for cleanup outside the cluster when the row goes away, a `postDelete` hook.
 
 ## DeletionPolicy
 
@@ -207,6 +207,7 @@ Key events:
 - `ResourceConflict` — conflict detected (Stuck policy)
 - `DependencySkipped` — resource skipped due to failed dependency
 - `NodeDeleting` / `NodeDeleted` (on the LynqHub) and `LynqNodeDeleted` (on the LynqNode) — deletion lifecycle
+- `HookStarted` / `HookSucceeded` / `HookFailed` — a [lifecycle hook](/docs/concepts/lifecycle-hooks) Job ran
 
 Every reason is listed in [Monitoring → Events](/docs/operate/monitoring#events).
 

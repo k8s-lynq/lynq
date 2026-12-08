@@ -8,7 +8,7 @@ This guide covers deploying Lynq to a production or staging cluster. To try it o
 
 | Component | Minimum version | Notes |
 |-----------|----------------|-------|
-| Kubernetes | v1.28+ | v1.31+ for latest test coverage |
+| Kubernetes | v1.28+ | E2E-tested versions are listed in the [E2E workflow matrix](https://github.com/k8s-lynq/lynq/blob/main/.github/workflows/test-e2e.yml) |
 | kubectl | Matches cluster | |
 | cert-manager | **v1.13.0+** | **Required.** Manages webhook TLS automatically. |
 
@@ -142,6 +142,12 @@ kubectl rollout undo -n lynq-system deployment/lynq-controller-manager
 ```
 
 ## Uninstall
+
+If your LynqForms use [lifecycle hooks](/docs/concepts/lifecycle-hooks), deleting LynqNodes or the CRDs while the operator runs fires the `preDelete` and `postDelete` hooks of every node. Delete LynqNodes and CRDs before the operator: once it is gone, nodes keep their finalizer, hooks or not, and are not deleted. To uninstall without running delete hooks, mark every node first, while the operator still runs:
+
+```bash
+kubectl annotate lynqnodes --all -A lynq.sh/skip-hooks=true
+```
 
 ```bash
 # Remove operator (keeps CRDs and node data)

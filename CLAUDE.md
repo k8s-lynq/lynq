@@ -123,7 +123,7 @@ LynqNode Controller -> Reconciles each LynqNode -> SSA applies resources
 
 **Key Points**:
 - References a `hubId`
-- Contains arrays of resource types: `serviceAccounts`, `deployments`, `statefulSets`, `daemonSets`, `services`, `ingresses`, `configMaps`, `secrets`, `persistentVolumeClaims`, `jobs`, `cronJobs`, `podDisruptionBudgets`, `networkPolicies`, `horizontalPodAutoscalers`, `manifests` (raw)
+- Contains arrays of resource types: `namespaces`, `serviceAccounts`, `deployments`, `statefulSets`, `daemonSets`, `services`, `ingresses`, `configMaps`, `secrets`, `persistentVolumeClaims`, `jobs`, `cronJobs`, `podDisruptionBudgets`, `networkPolicies`, `horizontalPodAutoscalers`, `manifests` (raw)
 - Each resource follows `TResource` structure (see api/v1/common_types.go:58)
 - `spec.rollout.maxSkew` throttles how many LynqNodes are updating at once; a node that is not
   Ready (failed or recovering included) keeps its slot. `spec.rollout.progressDeadlineSeconds`
@@ -180,7 +180,7 @@ Every resource in a template is a `TResource` with:
 ```go
 type TResource struct {
     ID                      string              // Unique within template (for dependencies)
-    Spec                    runtime.RawExtension // K8s resource spec
+    Spec                    unstructured.Unstructured // K8s resource spec
     DependIds               []string            // IDs of resources to wait for
     SkipOnDependencyFailure *bool               // Skip this resource if dependency fails (default: true)
     CreationPolicy          CreationPolicy      // Once | WhenNeeded (default)
@@ -193,6 +193,7 @@ type TResource struct {
     WaitForReady            *bool               // Default: true
     TimeoutSeconds          int32               // Default: 300, max: 3600
     PatchStrategy           PatchStrategy       // apply (default) | merge | replace
+    IgnoreFields            []string            // JSONPaths left out of synchronization
 }
 ```
 
@@ -433,14 +434,17 @@ spec:
    - `desired \ current` -> Create new LynqNodes (naming: `{uid}-{template-name}`)
    - `current \ desired` -> Delete LynqNodes (respect `deletionPolicy`)
 3. **Drift Detection** ✅ (two channels):
-   - **Watch-driven (immediate)**: `Owns()` watches on 11 resource types + `Watches()` on
+   - **Watch-driven (immediate)**: `Owns()` watches on 14 resource types + `Watches()` on
      Namespaces fire when a child resource's `metadata.generation` changes.
      - ServiceAccounts, Deployments, StatefulSets, DaemonSets
      - Services, ConfigMaps, Secrets, PersistentVolumeClaims
      - Jobs, CronJobs, Ingresses
+     - PodDisruptionBudgets, NetworkPolicies, HorizontalPodAutoscalers
      - **Namespaces**: Tracked via labels (cannot use ownerReferences)
-   - **Watch Predicates**: Only trigger on Generation/Annotation changes (not status-only
-     updates). Reduces unnecessary reconciliation overhead. The watch correctly fires on
+   - **Watch Predicates**: Trigger on generation changes, on annotation changes outside the
+     `lynq.sh/` prefix, and on readiness-relevant status changes (Deployment, StatefulSet,
+     DaemonSet replicas and conditions, Job succeeded/failed, Ingress load balancer, HPA). Other
+     status-only updates are dropped. Hook Jobs rely on the Job case. The watch correctly fires on
      external edits that change spec; `shouldSkipApply` then sees `applied-hash` either
      stripped or stale and re-applies. If the external editor preserved `applied-hash`,
      drift correction defers to the second channel.
@@ -455,7 +459,7 @@ spec:
      of the 10-minute force-reapply cycle).
    - **Location**: `internal/controller/lynqnode_controller.go` (`reconcileSpec`,
      `SetupWithManager`); `internal/apply/ssa.go` (`shouldSkipApply`).
-4. **Naming/Scope**: Use `nameTemplate` (63-char limit via `trunc63`). All resources are created in the same namespace as the LynqNode CR.
+4. **Naming/Scope**: Use `nameTemplate` (63-char limit via `trunc63`). Resources are created in the LynqNode's namespace unless `targetNamespace` is set.
 5. **Ordering**: Topological sort by `dependIds`, `waitForReady` enforces readiness gates
 
 ---
@@ -499,6 +503,11 @@ spec:
 - `.templateRef`: Template name
 
 **From extraValueMappings**: Any custom mappings (e.g., `.deployImage`, `.planId`)
+
+**Hook Jobs only** (`spec.hooks[*].spec`): `.hook.stage`, `.hook.id`, `.hook.revision` (the
+revision for apply hooks, the LynqNode UID for delete hooks) and `.deleteReason` (`row-deleted`,
+`deactivated`, `form-unlinked`, or `manual` when no reason was recorded). They are undefined in
+resource templates, which render with `missingkey=error`.
 
 ### Template Functions
 
@@ -570,8 +579,11 @@ value: "{{ .uid }}"
 - Workload resources: Required native resources (Deployments, Services, etc.) - namespace-scoped permissions
 - `events`, `leases` for leader election
 - `secrets` (read-only) for hub credentials
+- batch `jobs`: node resources and lifecycle hook Jobs; `namespaces` get: delete hooks are skipped
+  in a terminating namespace
 
-**Principle**: Least privilege, namespace-scoped permissions. All node resources are created in the same namespace as the LynqNode CR.
+**Principle**: Least privilege. Node resources are created in the LynqNode's namespace unless
+`targetNamespace` is set, so the ClusterRole covers every namespace.
 
 ---
 
@@ -588,6 +600,8 @@ Emit events for:
 - Dependency cycle detected
 - **DependencySkipped** ✅: Resource skipped because a dependency failed (includes failed dependency ID)
 - **DependencyFailedButProceeding** ✅: Resource created despite dependency failure (when `skipOnDependencyFailure=false`)
+- **Lifecycle hooks**: `HookStarted`, `HookSucceeded`, `HookFailed`, `HookTimedOut`, `HookSkipped`,
+  `HookRetryRequested`
 
 ### Metrics (Prometheus)
 
@@ -604,6 +618,16 @@ hub_desired{hub, namespace}
 hub_ready{hub, namespace}
 hub_failed{hub, namespace}
 apply_attempts_total{kind, result, conflict_policy}
+lynqform_rollout_updating_nodes{form, namespace}
+lynqform_rollout_phase{form, namespace}  # 0=Idle, 1=InProgress, 2=Failed, 3=Complete
+lynqform_rollout_progress{form, namespace}
+lynqnode_hook_failed{lynqnode, namespace, stage, hook}
+lynqnode_hook_running{lynqnode, namespace, stage, hook}
+lynqnode_hook_started_timestamp_seconds{lynqnode, namespace, stage, hook}
+lynqnode_hook_attempt{lynqnode, namespace, stage, hook}
+lynqnode_hook_runs_total{namespace, stage, hook, result}  # succeeded | failed | timeout | render-error
+lynqnode_hook_duration_seconds{stage, result}
+lynqnode_hook_skipped_total{namespace, stage, reason}
 ```
 
 **Key Metrics for Monitoring Conflicts and Failures:**
@@ -633,9 +657,13 @@ apply_attempts_total{kind, result, conflict_policy}
 
 ### ValidatingWebhook
 
-- `LynqForm.spec.hubId` must reference existing LynqHub
-- `valueMappings` must include required keys: `uid`, `hostOrUrl`, `activate`
-- `TResource.id` must be unique within template
+- `LynqForm.spec.hubId` must be non-empty (and is immutable); a missing LynqHub is reported by
+  the LynqForm controller (`HubNotFound`), not rejected
+- `valueMappings` must include required keys: `uid`, `activate` (`hostOrUrl` is deprecated and
+  warns)
+- `TResource.id` must be unique across every resource and hook of the form
+- Hooks: a `batch/v1` Job with `spec.template`; a Job `name`, `generateName` or `namespace` is
+  ignored with a warning
 - `dependIds` must not form cycles
 - Templates must be valid Go templates
 
@@ -724,7 +752,7 @@ All CRDs have comprehensive OpenAPI v3 schemas with:
 
 - SSA batching for bulk applies
 - Resource-type worker pools
-- Optional sharding: `--shard=N/M` or namespace partitioning
+- Sharding is planned (roadmap v1.3); there is no `--shard` flag yet
 - Cache frequently accessed resources (registries, templates)
 
 ---
@@ -867,7 +895,7 @@ Deadline` because each scenario waits out a 60s `progressDeadlineSeconds` plus a
 
 ### Important Invariants
 
-1. `LynqHub.status.desired` MUST equal active row count
+1. `LynqHub.status.desired` MUST equal `referencingTemplates * activeRows`
 2. `LynqNode` is Ready IFF all resources are Ready and, when it has apply hooks, its current
    revision's hooks succeeded (`status.hooks.phase=Synced`). It is Degraded IFF something needs an
    operator: failed or conflicted resources, a failed hook, or template/variables/dependency
@@ -1022,6 +1050,9 @@ Deadline` because each scenario waits out a 60s `progressDeadlineSeconds` plus a
   - `status.hooks` is patched directly on transitions only (not through the batched
     StatusManager): the next reconcile must act on it, and an unchanged phase writes nothing
     (invariant 6). Do not move hook state into memory: a restart would run a migration twice.
+  - A hook whose Job cannot be rendered is a failed run (result `render-error`), never a
+    reconcile error: the workqueue would retry the same template error forever with the node
+    stuck in `HookRunning`.
   - Job names are deterministic (`render.HookJobName`), so a stale cache gets `AlreadyExists` or
     finds the finished Job; it never runs a hook twice for one revision and attempt.
   - While `preApply` runs or failed, nothing of the revision is applied, orphan cleanup included.
@@ -1193,7 +1224,7 @@ Deadline` because each scenario waits out a 60s `progressDeadlineSeconds` plus a
    - LynqNode controller reconciles:
      - Renders templates with row data
      - Builds dependency graph
-     - Applies all resources in the same namespace as the LynqNode CR
+     - Applies all resources in the LynqNode's namespace (or `targetNamespace`)
      - Waits for readiness
      - Updates status
 5. Users observe:

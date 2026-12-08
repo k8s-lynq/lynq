@@ -29,7 +29,7 @@ LynqNode CR has entered a degraded state, indicating the operator cannot success
 #### Symptoms
 
 - LynqNode's `Ready` condition is `False`
-- `status.degraded` shows specific degradation reason
+- The `Degraded` condition's reason names the cause: `kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Degraded")].reason}'`
 - Resources may be partially applied or stuck
 - Events show template, conflict, or dependency errors
 
@@ -40,6 +40,7 @@ LynqNode CR has entered a degraded state, indicating the operator cannot success
 3. **Resource Conflicts** - Resources exist with different owners (`ConflictPolicy: Stuck`)
 4. **External Dependencies** - Missing ConfigMaps, Secrets, or Namespaces
 5. **RBAC Issues** - Operator lacks permissions
+6. **Failed Lifecycle Hook** - A hook Job failed under `failurePolicy: Fail` (reason `HookFailed`); see [LynqHookFailed](#lynqhookfailed)
 
 #### Diagnosis
 
@@ -134,7 +135,7 @@ kubectl get events --field-selector involvedObject.kind=LynqNode,involvedObject.
 **For Apply Failures:**
 ```bash
 # Check RBAC permissions
-kubectl auth can-i create <resource-type> --as=system:serviceaccount:lynq-system:lynq
+kubectl auth can-i create <resource-type> --as=system:serviceaccount:lynq-system:lynq-controller-manager
 
 # Review resource spec in template
 kubectl get lynqform <template-name> -o yaml
@@ -174,6 +175,7 @@ Node has not reached Ready state for an extended period, indicating persistent p
 - `Ready` condition is `False` for 15+ minutes
 - Resources may be pending, creating, or failing health checks
 - LynqNode status shows ongoing reconciliation
+- `Ready` reason is `HookRunning`: an apply hook Job is still running; see [LynqHookRunningLong](#lynqhookrunninglong)
 
 #### Diagnosis
 
@@ -185,7 +187,7 @@ kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type==
 kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
 
 # Identify slow resources
-kubectl get all -l lynq.sh/lynqnode=<lynqnode-name>
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.appliedResources}'
 ```
 
 #### Resolution
@@ -274,7 +276,8 @@ kubectl get pods -n lynq-system
 Hub has widespread node failures (>5 lynqnodes or >50% failure rate), indicating systemic issue affecting multiple lynqnodes.
 
 `hub_failed` (and `status.failed`) counts only nodes that need an operator: nodes with failed or
-conflicted resources, or with `Degraded=True` (template, variables or dependency errors). Nodes
+conflicted resources, or with `Degraded=True` (template, variables or dependency errors, or a
+failed lifecycle hook, `HookFailed`). Nodes
 that are rolling out or recovering lost pods (`Ready=False`, `Degraded=False`) are counted in
 neither `hub_ready` nor `hub_failed`, so a spot drain does not raise this alert.
 
@@ -290,9 +293,8 @@ neither `hub_ready` nor `hub_failed`, so a spot drain does not raise this alert.
 # Check hub status
 kubectl get lynqhub <hub-name> -o yaml
 
-# List failed nodes
-kubectl get lynqnodes -l operator.lynq.sh/hub=<hub-name> \
-  --field-selector status.phase=Failed
+# List the hub's nodes; failed ones show Conflicted=True or a failure reason under CONDITIONS
+kubectl get lynqnodes -l lynq.sh/hub=<hub-name>
 
 # Check database connectivity
 kubectl logs -n lynq-system -l control-plane=controller-manager | grep -Ei "database|datasource"
@@ -315,8 +317,8 @@ kubectl get lynqhub <hub-name> -o jsonpath='{.spec.source.syncInterval}'
 
 **For Template Issues:**
 ```bash
-# Check template validity
-kubectl get lynqform -l operator.lynq.sh/hub=<hub-name>
+# List the forms that reference this hub
+kubectl get lynqforms -o jsonpath='{range .items[?(@.spec.hubId=="<hub-name>")]}{.metadata.name}{"\n"}{end}'
 
 # Review template syntax
 kubectl get lynqform <template-name> -o yaml
@@ -355,7 +357,7 @@ LynqNode's ready resource count doesn't match desired count, but no failures or 
 kubectl get lynqnode <lynqnode-name> -o jsonpath='Ready: {.status.readyResources}, Desired: {.status.desiredResources}, Failed: {.status.failedResources}'
 
 # Check if resources are progressing
-kubectl get all -l lynq.sh/lynqnode=<lynqnode-name>
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.appliedResources}'
 ```
 
 #### Resolution
@@ -509,7 +511,7 @@ the node; otherwise sync may be delayed.
 kubectl get lynqhub <hub-name> -o jsonpath='Desired: {.status.desired}, Ready: {.status.ready}, Failed: {.status.failed}'
 
 # List all lynqnodes
-kubectl get lynqnodes -l operator.lynq.sh/hub=<hub-name>
+kubectl get lynqnodes -l lynq.sh/hub=<hub-name>
 
 # Check sync interval
 kubectl get lynqhub <hub-name> -o jsonpath='{.spec.source.syncInterval}'
@@ -632,9 +634,6 @@ Slow reconciliation detected (P95 > 30s), indicating performance issues, resourc
 # Check reconciliation duration
 kubectl get --raw /metrics | grep lynqnode_reconcile_duration_seconds
 
-# Identify slow nodes
-kubectl get lynqnodes --sort-by='.status.lastReconcileTime'
-
 # Check for large templates
 kubectl get lynqforms -o json | jq '.items[] | {name: .metadata.name, resources: (.spec | [.deployments, .services, .configMaps] | flatten | length)}'
 ```
@@ -677,17 +676,17 @@ kubectl get --raw /metrics | grep apply_attempts_total
 kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Failed to apply"
 
 # Check RBAC for resource types
-kubectl auth can-i create deployment --as=system:serviceaccount:lynq-system:lynq
+kubectl auth can-i create deployment --as=system:serviceaccount:lynq-system:lynq-controller-manager
 ```
 
 #### Resolution
 
 ```bash
 # Verify RBAC permissions
-kubectl describe clusterrole lynq-role
+kubectl describe clusterrole lynq-manager-role
 
 # Add missing permissions
-kubectl edit clusterrole lynq-role
+kubectl edit clusterrole lynq-manager-role
 
 # Validate resource templates
 kubectl get lynqform <template-name> -o yaml
@@ -741,8 +740,8 @@ A hook Job of a LynqNode failed or timed out under `failurePolicy: Fail`, and no
 retry has replaced it.
 
 - `preapply`: the node's new revision is not applied. The node is `Degraded` (`HookFailed`).
-- `postapply`: the revision is applied but the node is not `Ready`, so a LynqForm rollout with
-  `maxSkew` keeps its slot and stalls.
+- `postapply`: the revision is applied but the node is not `Ready` and is `Degraded`
+  (`HookFailed`), so a LynqForm rollout with `maxSkew` keeps its slot and stalls.
 - `predelete`, `postdelete`: the node keeps its finalizer; Lynq retries the hook with backoff.
   `LynqDeletionBlockedByHook` fires if it keeps failing.
 

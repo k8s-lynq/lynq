@@ -1,8 +1,8 @@
 ---
 title: "Roadmap"
-description: "Lynq roadmap: completed milestones in v1.0–v1.1, datasource support and planned observability features for v1.2 and v1.3 (node sharding, advanced multi-tenancy) and beyond."
+description: "Lynq roadmap: completed milestones in v1.0–v1.2 (datasources, lynq render), lifecycle hooks, and planned features for v1.3 (node sharding, advanced multi-tenancy) and beyond."
 ---
-Completed milestones (v1.0, v1.1, v1.2.0) and planned features for v1.2 and beyond.
+Completed milestones (v1.0, v1.1, v1.2.0) and planned features for the next releases.
 
 ## v1.0 ✅
 
@@ -33,7 +33,7 @@ Released
 - ✅ Label-based namespace tracking
 - ✅ Efficient database querying
 
-## v1.1 (Current) ✅
+## v1.1 ✅
 
 <Callout type="info" title="Focus">
 
@@ -156,6 +156,11 @@ Scalability and advanced multi-tenancy features
 
 ### New Features
 
+- ✅ **Lifecycle Hooks** (unreleased)
+  - `spec.hooks` on a LynqForm runs a Job `preApply`, `postApply`, `preDelete` and `postDelete` for each LynqNode
+  - `preApply` blocks a revision until it succeeds, `postApply` gates `Ready`, and delete hooks hold the finalizer and are retried with backoff
+  - `.deleteReason` tells a delete hook why its row went away; `lynq.sh/retry-hooks` and `lynq.sh/skip-hooks` let an operator re-run or skip a hook
+
 - [ ] **Node Sharding for Large-Scale Deployments**
   - Horizontal sharding of node workloads across multiple operator instances
   - Shard key-based node distribution
@@ -170,7 +175,6 @@ Scalability and advanced multi-tenancy features
 - [ ] **Advanced Multi-Tenancy Isolation**
   - Node priority and resource quotas
   - Per-node rate limiting
-  - Node lifecycle hooks
   - Custom node tagging and filtering
 
 ### Breaking Changes

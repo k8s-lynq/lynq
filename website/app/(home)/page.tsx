@@ -76,7 +76,7 @@ const LOOP = [
 const CONTRASTS = [
   { title: 'Scripts and CI jobs', body: 'A script or CI job acts once. Lynq keeps reconciling, reversing drift and cleaning up resources when rows are deleted.' },
   { title: 'Helm per customer', body: 'Helm gives you one release per row to install, upgrade and delete. With Lynq the row drives that lifecycle, and maxSkew paces template changes.' },
-  { title: 'Your own operator', body: 'You maintain the controller, CRDs, RBAC and upgrades. Lynq ships with lifecycle policies, metrics and runbooks.' },
+  { title: 'Your own operator', body: 'You maintain the controller, CRDs, RBAC and upgrades. Lynq ships with lifecycle policies and hooks, metrics and runbooks.' },
 ];
 
 const LANDING_EXAMPLE_SUMMARIES: Record<string, string> = {

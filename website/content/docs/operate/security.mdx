@@ -14,6 +14,7 @@ Before going to production:
 - [ ] Container images scanned for vulnerabilities
 - [ ] Node isolation strategy chosen (namespace-per-node recommended)
 - [ ] NetworkPolicies applied if nodes should not communicate with each other
+- [ ] LynqForm write access limited to people allowed to run workloads in the LynqNode namespaces ([lifecycle hook Jobs](#lifecycle-hook-jobs))
 
 ## Credentials Management
 
@@ -70,11 +71,22 @@ The operator service account (`lynq-controller-manager`) requires:
 |----------|-------|-------|
 | `lynqhubs`, `lynqforms`, `lynqnodes` | `*` | Cluster |
 | `lynqhubs/status`, `lynqforms/status`, `lynqnodes/status` | `get`, `update`, `patch` | Cluster |
-| `namespaces` | `get`, `list`, `watch`, `create` | Cluster |
-| Managed resources (Deployments, Services, etc.) | `*` | Target namespaces |
+| `namespaces` | `get`, `list`, `watch`, `create`, `update`, `patch`, `delete` | Cluster |
+| Managed resources (Deployments, Services, etc.) | `*` | Cluster (ClusterRole + ClusterRoleBinding) |
+| `jobs` (`batch`) | `*` | Cluster; also used for [lifecycle hook Jobs](#lifecycle-hook-jobs) |
 | `events` | `create`, `patch` | All namespaces |
 | `leases` | `get`, `create`, `update` | `lynq-system` |
 | `secrets` | `*` | Namespaces with node credentials |
+
+### Lifecycle hook Jobs
+
+A LynqForm with `spec.hooks` makes the operator create Jobs with the image, command and `serviceAccountName` the form gives, in the LynqNode's namespace. Anyone who can edit a LynqForm can therefore run a pod as any ServiceAccount in those namespaces, through the operator's Job permission. Grant LynqForm write access only to people allowed to run workloads there.
+
+- Pod Security Admission and ResourceQuotas of the namespace apply to hook pods.
+- Delete hook Jobs have no ownerReference. They expire by `ttlSecondsAfterFinished` (3600 seconds unless the hook sets it).
+- The operator reads Namespaces to skip delete hooks when the node's namespace is terminating.
+
+See [Lifecycle hooks](/docs/concepts/lifecycle-hooks).
 
 ### Minimal Single-Namespace Role
 

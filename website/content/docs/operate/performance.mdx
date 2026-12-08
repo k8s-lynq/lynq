@@ -35,8 +35,8 @@ spec:
 ```
 
 **Recommendations:**
-- **High-frequency changes**: `30s` - Faster node provisioning, higher DB load
-- **Normal usage**: `1m` (default) - Balanced performance
+- **High-frequency changes**: `10s` - Faster node provisioning, higher DB load
+- **Normal usage**: `30s` (default) - Balanced performance
 - **Stable nodes**: `5m` - Lower DB load, slower updates
 
 ### 2. Resource Wait Timeouts
@@ -171,6 +171,14 @@ CREATE INDEX idx_node_id ON node_configs(node_id);
 
 3. **Connection pooling**: Operator uses persistent connections
 
+### Lifecycle Hooks
+
+[Lifecycle hook](/docs/concepts/lifecycle-hooks) Jobs add their runtime to every revision of a node:
+
+- `preApply` hooks run before the revision is applied; `postApply` hooks run before the node turns Ready. A node in `postApply` keeps its `maxSkew` slot, so a rollout takes at least (nodes ÷ `maxSkew`) × the `postApply` duration.
+- While a hook Job runs, Lynq reconciles its node every 5 seconds to read the Job's state. Deleting many nodes with delete hooks at once raises the reconcile rate for as long as their Jobs run.
+- Hook pods run in the LynqNode's namespace, not on the controller pod, so they do not add to the controller's CPU or memory.
+
 ## Monitoring Performance
 
 ### Key Metrics with Thresholds
@@ -279,11 +287,11 @@ Performance Issue?
 │  ├─ > 15s? → Check dependency depth, waitForReady timeouts
 │  └─ < 5s? → Continue to Step 2
 │
-├─ Step 2: Check Hub Sync Duration
-│  $ kubectl get lynqhub -o jsonpath='{range .items[*]}{.metadata.name}: {.status.lastSyncDuration}{"\n"}{end}'
+├─ Step 2: Check Hub Sync
+│  $ kubectl get lynqhub -o jsonpath='{range .items[*]}{.metadata.name}: {.status.conditions[?(@.type=="Ready")].reason}{"\n"}{end}'
 │  │
-│  ├─ > 5s? → Optimize DB query, add indexes
-│  └─ < 1s? → Continue to Step 3
+│  ├─ DatabaseConnectionFailed? → Check datasource reachability, optimize DB query, add indexes
+│  └─ DatabaseConnected? → Continue to Step 3
 │
 ├─ Step 3: Check Resource Usage
 │  $ kubectl top pods -n lynq-system
@@ -335,7 +343,7 @@ kubectl edit deployment -n lynq-system lynq-controller-manager
 ### Symptom: Memory Growth
 
 **Possible causes:**
-1. Controller-runtime informer caches scale with total watched-resource count (12 native kinds × cluster-wide scope) — proportional to node count and template breadth
+1. Controller-runtime informer caches scale with total watched-resource count (15 native kinds — 14 owned kinds plus Namespaces — × cluster-wide scope) — proportional to node count and template breadth
 2. Large rendered template outputs held briefly during reconcile
 3. Memory leak (file an issue)
 

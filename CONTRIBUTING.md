@@ -93,7 +93,7 @@ The adapter pattern makes it easy - check out the [detailed guide](https://lynq.
 
 #### Prerequisites
 
-- Go 1.22+
+- Go 1.24+
 - kubectl
 - kind or minikube
 - Docker

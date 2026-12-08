@@ -122,6 +122,8 @@ desired = referencingTemplates × activeRows
 
 A hub with 3 active rows and 2 referencing LynqForms has `desired: 6`.
 
+A LynqNode outside that set is deleted. Before it deletes one, the hub records why in the node's `lynq.sh/delete-reason` annotation (`row-deleted`, `deactivated` or `form-unlinked`), which [delete hooks](/docs/concepts/lifecycle-hooks) read as `.deleteReason`.
+
 ### Ready condition reasons
 
 | Reason | Status | Meaning |

@@ -355,6 +355,8 @@ spec:
 
 Flexible, but users need to know each CR's status structure.
 
+> **Update:** a `postApply` [lifecycle hook](/docs/concepts/lifecycle-hooks) now covers this case: the LynqNode is Ready only after your own check, run as a Job, succeeds, and the node keeps its `maxSkew` slot until then.
+
 #### 3. Leverage Conditions Convention
 
 Many CRs follow Kubernetes' [Conditions convention](https://github.com/kubernetes/community/blob/master/contributors/devel/sig-architecture/api-conventions.md#typical-status-properties):

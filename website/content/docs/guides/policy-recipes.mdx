@@ -151,6 +151,11 @@ kubectl annotate pvc acme-data lynq.sh/created-once-
 
 **Use Case:** One-time initialization task that runs once per node and cleans up after node deletion.
 
+To run a migration for every new revision, or to gate the node on its result, use a `preApply`
+[lifecycle hook](/docs/concepts/lifecycle-hooks) instead. A hook runs once per revision, a failed
+hook blocks the revision and marks the node `Degraded`, and its Job is not one of the node's
+resources. Keep this recipe for a Job that runs once per node lifetime.
+
 ### Configuration
 
 ```yaml
@@ -158,7 +163,7 @@ jobs:
   - id: init
     creationPolicy: Once        # Run only once
     deletionPolicy: Delete      # Clean up after node deletion
-    conflictPolicy: Force       # Re-create if needed
+    conflictPolicy: Force       # No effect with patchStrategy: replace
     patchStrategy: replace      # Exact job spec
     nameTemplate: "{{ .uid }}-init"
     spec:
@@ -181,15 +186,14 @@ flowchart TD
     Start([Node Created])
     CheckExists{Job Exists?}
     HasAnnotation{Has created-once<br/>annotation?}
-    CheckConflict{Job owned by<br/>another controller?}
-    ForceApply[Force Take Ownership<br/>SSA with force=true]
+    ReplaceJob[Replace Job<br/>plain Update,<br/>no ownership check]
     CreateJob[Create Job<br/>+ Add annotation<br/>+ ownerReference]
     SkipCreate[Skip Creation<br/>Job Already Completed]
     RunJob[Job Executes Once]
     TemplateChange[Template Updated]
     SkipUpdate[Skip Update<br/>CreationPolicy=Once<br/>Job keeps running]
     ManualDelete[User Manually<br/>Deletes Job]
-    RecreateJob[Recreate Job<br/>on Next Reconcile]
+    RecreateJob[Recreate Job<br/>on Next Reconcile<br/>Job runs again]
     NodeDelete[Node Deleted]
     AutoDelete[Kubernetes GC<br/>Deletes Job<br/>via ownerReference]
     Cleanup[Cleanup Complete]
@@ -199,13 +203,10 @@ flowchart TD
     CheckExists -->|Yes| HasAnnotation
 
     HasAnnotation -->|Yes| SkipCreate
-    HasAnnotation -->|No| CheckConflict
-
-    CheckConflict -->|Yes| ForceApply
-    CheckConflict -->|No| CreateJob
+    HasAnnotation -->|No| ReplaceJob
 
     CreateJob --> RunJob
-    ForceApply --> RunJob
+    ReplaceJob --> RunJob
     SkipCreate --> TemplateChange
 
     RunJob --> TemplateChange
@@ -221,22 +222,22 @@ flowchart TD
     class SkipCreate,SkipUpdate skip
     class Cleanup ok
     class AutoDelete k8s
-    class ForceApply key
+    class ReplaceJob key
 ```
 
 ### Rationale
 
 - **`Once`**: Initialization runs only once - even if template changes, job won't re-run
 - **`Delete`**: No need to keep job history after node deletion
-- **`Force`**: Operator owns this resource exclusively - takes ownership if conflict
+- **`Force`**: No effect here. With `replace`, Lynq creates or updates the Job with a plain Create or Update and checks no field ownership; `conflictPolicy` applies only to `apply` (SSA)
 - **`replace`**: Ensures exact job spec match
 
 ### Key Behaviors
 
-- ✅ Runs once per node lifetime
+- ✅ Runs once per node lifetime, unless the Job is deleted
 - ✅ Automatically cleaned up on node deletion
-- ✅ Force takes ownership from conflicts
-- 🔄 Re-creates if manually deleted (but still runs only once due to created-once annotation)
+- ⚠️ `replace` overwrites an existing Job without an ownership check; `conflictPolicy` has no effect
+- 🔄 Re-created and run again if deleted: the created-once annotation lives on the Job, so a deleted Job takes it with it
 
 ---
 
@@ -485,7 +486,7 @@ Quick reference comparing all four examples:
 | **Survives Deletion** | ✅ Yes | ❌ No | ❌ No | ✅ Yes |
 | **Auto-Cleanup** | ❌ Manual | ✅ Auto (GC) | ✅ Auto (GC) | ❌ Manual |
 | **Drift Correction** | N/A (Once) | N/A (Once) | ✅ Yes | ✅ Yes |
-| **Conflict Handling** | ⚠️ Stop | 💪 Force | ⚠️ Stop | 💪 Force |
+| **Conflict Handling** | ⚠️ Stop | None (`replace`) | ⚠️ Stop | 💪 Force |
 
 **Legend:**
 - ✅ Enabled / Yes

@@ -27,6 +27,7 @@ package controller
 
 import (
 	"context"
+	stderrors "errors"
 	"fmt"
 	"strings"
 	"time"
@@ -61,6 +62,9 @@ const (
 	hookResultSucceeded = "succeeded"
 	hookResultFailed    = "failed"
 	hookResultTimeout   = "timeout"
+	// hookResultRenderError is a hook whose Job could not be rendered: no Job ran, and none will
+	// until the hook or the row changes.
+	hookResultRenderError = "render-error"
 
 	hookSkipNamespaceTerminating = "namespace-terminating"
 	hookSkipAnnotation           = "skip-annotation"
@@ -326,7 +330,23 @@ func (r *LynqNodeReconciler) runHookStage(ctx context.Context, node *lynqv1.Lynq
 				return stageDone, 0, nil
 			}
 			if err := r.startHookJob(ctx, node, hs, hook, stage, vars, revision, deleteReason); err != nil {
-				return stageWaiting, 0, err
+				var renderErr *hookRenderError
+				if !stderrors.As(err, &renderErr) {
+					return stageWaiting, 0, err
+				}
+				// A template error is not transient: retrying the reconcile renders the same error
+				// forever. Record it as a failed run, so failurePolicy, the Degraded condition and
+				// the alerts treat it like a Job that failed.
+				now := metav1.Now()
+				run.StartedAt, run.FinishedAt = &now, &now
+				r.Recorder.Eventf(node, corev1.EventTypeWarning, "HookFailed",
+					"%s hook '%s' could not be rendered (attempt %d): %v", stage, hook.ID, run.Attempt, renderErr.err)
+				logger.Info("Hook could not be rendered", "stage", stage, "hook", hook.ID, "error", renderErr.err)
+				outcome, requeue, next := r.recordHookFailure(node, hs, hook, stage, hookResultRenderError, 0, autoRetry, superseded)
+				if next {
+					continue
+				}
+				return outcome, requeue, nil
 			}
 			return stageWaiting, hookPollInterval, nil
 		}
@@ -377,31 +397,52 @@ func (r *LynqNodeReconciler) runHookStage(ctx context.Context, node *lynqv1.Lynq
 				"%s hook '%s' failed (Job %s, attempt %d). Read its logs: kubectl logs -n %s job/%s",
 				stage, hook.ID, run.Job, run.Attempt, node.Namespace, run.Job)
 		}
-		metrics.HookRunsTotal.WithLabelValues(node.Namespace, strings.ToLower(string(stage)), hook.ID, result).Inc()
-		metrics.HookDuration.WithLabelValues(strings.ToLower(string(stage)), result).Observe(duration)
 		logger.Info("Hook did not succeed", "stage", stage, "hook", hook.ID, "job", run.Job, "result", result)
-
-		if hook.FailurePolicy == lynqv1.HookFailurePolicyIgnore {
-			metrics.HookSkippedTotal.WithLabelValues(node.Namespace, strings.ToLower(string(stage)), hookSkipIgnorePolicy).Inc()
-			metrics.LynqNodeHookFailed.WithLabelValues(labels...).Set(0)
-			hs.Current = nil
-			if superseded {
-				return stageDone, 0, nil
-			}
+		outcome, requeue, next := r.recordHookFailure(node, hs, hook, stage, result, duration, autoRetry, superseded)
+		if next {
 			continue
 		}
-
-		metrics.LynqNodeHookFailed.WithLabelValues(labels...).Set(1)
-		hs.Message = fmt.Sprintf("%s hook '%s' %s (Job %s, attempt %d)", stage, hook.ID, result, run.Job, run.Attempt)
-		if autoRetry {
-			return stageWaiting, deleteHookBackoff(run.Attempt), nil
-		}
-		return stageFailed, 0, nil
+		return outcome, requeue, nil
 	}
 
 	hs.Current = nil
 	return stageDone, 0, nil
 }
+
+// recordHookFailure records a run of hs.Current that did not succeed and applies the hook's
+// failurePolicy. next is true when the stage goes on with its next hook (failurePolicy Ignore).
+func (r *LynqNodeReconciler) recordHookFailure(node *lynqv1.LynqNode, hs *lynqv1.HookStatus, hook lynqv1.THook,
+	stage lynqv1.HookStage, result string, duration float64, autoRetry, superseded bool) (outcome stageOutcome, requeue time.Duration, next bool) {
+	run := hs.Current
+	stageLabel := strings.ToLower(string(stage))
+	labels := []string{node.Name, node.Namespace, stageLabel, hook.ID}
+	metrics.LynqNodeHookRunning.WithLabelValues(labels...).Set(0)
+	metrics.HookRunsTotal.WithLabelValues(node.Namespace, stageLabel, hook.ID, result).Inc()
+	metrics.HookDuration.WithLabelValues(stageLabel, result).Observe(duration)
+
+	if hook.FailurePolicy == lynqv1.HookFailurePolicyIgnore {
+		metrics.HookSkippedTotal.WithLabelValues(node.Namespace, stageLabel, hookSkipIgnorePolicy).Inc()
+		metrics.LynqNodeHookFailed.WithLabelValues(labels...).Set(0)
+		hs.Current = nil
+		if superseded {
+			return stageDone, 0, false
+		}
+		return stageWaiting, 0, true
+	}
+
+	metrics.LynqNodeHookFailed.WithLabelValues(labels...).Set(1)
+	hs.Message = fmt.Sprintf("%s hook '%s' %s (Job %s, attempt %d)", stage, hook.ID, result, run.Job, run.Attempt)
+	if autoRetry {
+		return stageWaiting, deleteHookBackoff(run.Attempt), false
+	}
+	return stageFailed, 0, false
+}
+
+// hookRenderError is a hook whose Job could not be rendered from its template.
+type hookRenderError struct{ err error }
+
+func (e *hookRenderError) Error() string { return e.err.Error() }
+func (e *hookRenderError) Unwrap() error { return e.err }
 
 // startHookJob renders and creates the Job of hs.Current. An apply hook Job is owned by the node
 // and replaces the hook's Jobs of earlier revisions; a delete hook Job has no owner (foreground
@@ -412,7 +453,7 @@ func (r *LynqNodeReconciler) startHookJob(ctx context.Context, node *lynqv1.Lynq
 	hookVars := render.HookVariables(vars, stage, hook.ID, revision, deleteReason)
 	obj, err := render.HookJob(r.getTemplateEngine(), hook, stage, hookVars, run.Job, revision, node.Name, node.Namespace)
 	if err != nil {
-		return fmt.Errorf("failed to render %s hook %s: %w", stage, hook.ID, err)
+		return &hookRenderError{err: fmt.Errorf("failed to render %s hook %s: %w", stage, hook.ID, err)}
 	}
 
 	applyStage := stage == lynqv1.HookStagePreApply || stage == lynqv1.HookStagePostApply

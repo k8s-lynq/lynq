@@ -80,6 +80,8 @@ With `Once`, Lynq creates the resource on first reconciliation and marks it with
 | Bootstrap script | `Once` | Initialization is one-time |
 | Certificate Secret | `Once` | Don't regenerate existing certs |
 
+> **Update:** Lynq now has [lifecycle hooks](/docs/concepts/lifecycle-hooks). Run a migration as a `preApply` hook: it runs once per revision of the node, so the next release's migration runs too, and nothing of that revision is applied until it succeeds. Keep `Once` for one-time bootstrap resources.
+
 ## Problem 2: The Customer Data That Vanished
 
 ### What Happened

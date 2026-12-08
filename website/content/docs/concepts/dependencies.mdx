@@ -295,8 +295,8 @@ Status:
   Conditions:
     - Type: Ready
       Status: "False"
-      Reason: WaitingForDependencies
-      Message: "Waiting for 1 resource(s) to become ready"
+      Reason: NotAllResourcesReady
+      Message: "Not all resources are ready: 1/3 ready"
   Desired Resources: 3
   Ready Resources:   1    # Only db-creds is ready
   Failed Resources:  0    # Nothing failed!
@@ -305,9 +305,6 @@ Status:
 Events:
   Type    Reason           Age   Message
   ----    ------           ----  -------
-  Normal  Reconciling      30s   Starting reconciliation
-  Normal  ResourceApplied  28s   Applied Secret/acme-db-creds
-  Normal  ResourceApplied  25s   Applied Deployment/acme-db
   # Note: NO events for app or svc - they're silently blocked
 
 # Check the blocking dependency
@@ -329,11 +326,11 @@ Status:
   Conditions:
     - Type: Ready
       Status: "False"
-      Reason: DependencyFailed
+      Reason: ResourcesFailed
     - Type: Degraded
       Status: "True"
-      Reason: ResourceFailed
-      Message: "Deployment acme-db failed: ImagePullBackOff"
+      Reason: ResourceFailures
+      Message: "LynqNode has 1 failed resources"
   Desired Resources: 3
   Ready Resources:   1
   Failed Resources:  1     # DB failed!
@@ -345,12 +342,9 @@ Status:
 Events:
   Type     Reason             Age   Message
   ----     ------             ----  -------
-  Normal   Reconciling        2m    Starting reconciliation
-  Normal   ResourceApplied    2m    Applied Secret/acme-db-creds
-  Warning  ResourceFailed     90s   Deployment acme-db failed: ImagePullBackOff
-  Warning  ReadinessTimeout   60s   Resource db not ready within 60s, marking as failed
-  Warning  DependencySkipped  60s   Resource 'app' skipped because dependency 'db' failed
-  Warning  DependencySkipped  60s   Resource 'svc' skipped because dependency 'app' skipped
+  Warning  ReadinessTimeout   60s   Resource 'db' not ready after 1m0s (timeout: 1m0s)
+  Warning  DependencySkipped  60s   Resource 'app' skipped because dependency 'db' failed. Set skipOnDependencyFailure=false to create anyway.
+  Warning  DependencySkipped  60s   Resource 'svc' skipped because dependency 'app' failed. Set skipOnDependencyFailure=false to create anyway.
 
 # Check the failed dependency
 kubectl get deployment acme-db

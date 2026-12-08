@@ -6,7 +6,7 @@ description: "Isolated Kubernetes sandbox environments per developer account —
 
 Stripe gives every account a test-mode environment that's completely isolated from production. Twilio does the same. The challenge isn't building the first one — it's keeping up as you scale to thousands of accounts, handling plan upgrades that change resource limits, and cleaning up without leaving orphaned resources.
 
-With Lynq, your accounts table drives the sandboxes. A new row provisions a namespace with an API server and mock webhook sink. Upgrading a plan updates the replica count and rate limits automatically. Closing an account removes everything.
+With Lynq, your accounts table drives the sandboxes. A new row provisions a namespace with an API server and mock webhook sink. Upgrading a plan updates the replica count and rate limits automatically. Closing an account exports the sandbox's data, removes everything in the cluster, then revokes the account's sandbox keys.
 
 <Callout type="info" title="Time to working">
 
@@ -18,7 +18,7 @@ With Lynq, your accounts table drives the sandboxes. A new row provisions a name
 
 - Each account row maps to one sandbox: an isolated namespace, API server Deployment, mock webhook sink, and per-account config.
 - When `plan_type` changes, the hub re-reads the pre-computed resource columns and Lynq reconciles the Deployment on the next sync.
-- Setting `is_active = FALSE` or deleting the row removes the namespace and all resources inside it.
+- Setting `is_active = FALSE` or deleting the row removes the namespace and all resources inside it. A `preDelete` hook exports the sandbox's data first, and a `postDelete` hook revokes its API keys after.
 
 <ExampleStage id="schema" />
 
@@ -26,7 +26,7 @@ With Lynq, your accounts table drives the sandboxes. A new row provisions a name
 
 ```sql
 CREATE TABLE developer_accounts (
-  account_id     VARCHAR(63)   PRIMARY KEY,   -- e.g. 'acct_1234abc'
+  account_id     VARCHAR(63)   PRIMARY KEY,   -- e.g. 'acct-1234abc'; must be a valid Kubernetes name (lowercase, digits, '-')
   plan_type      VARCHAR(20)   NOT NULL DEFAULT 'free',  -- free | starter | growth | enterprise
   region         VARCHAR(20)   NOT NULL DEFAULT 'us-east-1',
   is_active      BOOLEAN       DEFAULT TRUE,
@@ -279,6 +279,59 @@ spec:
                           number: 80
 ```
 
+## Export and Revoke on Account Closure
+
+A closed account still owns things the namespace does not hold: data a developer may ask for later, and API keys your auth service issued. Add [lifecycle hooks](/docs/concepts/lifecycle-hooks) to the LynqForm so both are handled by the same deletion that removes the sandbox:
+
+```yaml
+spec:
+  # ... namespaces, configMaps, deployments, services and ingresses as above
+  hooks:
+    # Runs while the sandbox still exists, before Lynq removes its resources.
+    preDelete:
+      - id: export
+        timeoutSeconds: 900
+        spec:
+          apiVersion: batch/v1
+          kind: Job
+          spec:
+            backoffLimit: 2
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: export
+                    image: curlimages/curl:8.11.1
+                    command: ["curl", "-fsS", "-X", "POST", "http://{{ .uid }}-api.sandbox-{{ .uid }}.svc/admin/export"]
+    # Runs after the sandbox's resources are removed.
+    postDelete:
+      - id: revoke-keys
+        spec:
+          apiVersion: batch/v1
+          kind: Job
+          spec:
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: revoke
+                    image: curlimages/curl:8.11.1
+                    env:
+                      - name: TOKEN
+                        valueFrom: { secretKeyRef: { name: sandbox-admin, key: token } }
+                    command:
+                      - sh
+                      - -c
+                      - >-
+                        curl -fsS -X DELETE -H "Authorization: Bearer $TOKEN"
+                        "https://auth.example.com/api/sandboxes/{{ .uid }}/keys"
+```
+
+- **The deletion waits for both.** The LynqNode keeps its finalizer until `postDelete` succeeds; a failed delete hook is retried with backoff (30 seconds, doubling to 5 minutes), and the `LynqDeletionBlockedByHook` alert fires if it is still blocked after 15 minutes.
+- **Hook Jobs run in the LynqNode's namespace** (`lynq-system` here), so the export calls the API Service by its full name, and the `sandbox-admin` Secret lives in `lynq-system`.
+- **Closed accounts look deleted.** The hub reads a view that leaves closed accounts out, so `.deleteReason` is `row-deleted` for them, not `deactivated`.
+- **An account that never got a sandbox runs no delete hook.** If the LynqNode never applied anything, Lynq skips its delete hooks and records `HookSkipped`.
+
 <ExampleStage id="sandbox-signup" />
 
 ## Account Lifecycle
@@ -286,7 +339,7 @@ spec:
 ```sql
 -- New signup → sandbox provisioned automatically
 INSERT INTO developer_accounts (account_id, plan_type, region, owner_email)
-VALUES ('acct_1234abc', 'starter', 'us-east-1', 'dev@example.com');
+VALUES ('acct-1234abc', 'starter', 'us-east-1', 'dev@example.com');
 ```
 
 <ExampleStage id="sandbox-upgrade" />
@@ -295,7 +348,7 @@ VALUES ('acct_1234abc', 'starter', 'us-east-1', 'dev@example.com');
 -- Plan upgrade → api_replicas and rate_limit_rps update on next sync
 UPDATE developer_accounts
 SET plan_type = 'growth'
-WHERE account_id = 'acct_1234abc';
+WHERE account_id = 'acct-1234abc';
 ```
 
 <ExampleStage id="sandbox-close" />
@@ -304,7 +357,7 @@ WHERE account_id = 'acct_1234abc';
 -- Account closes → namespace and all resources deleted
 UPDATE developer_accounts
 SET is_active = FALSE, closed_at = NOW()
-WHERE account_id = 'acct_1234abc';
+WHERE account_id = 'acct-1234abc';
 ```
 
 When `plan_type` changes, the view re-computes `api_replicas` and `rate_limit_rps`. On the next hub sync, Lynq updates the Deployment and ConfigMap. Kubernetes rolls out new pods automatically.
@@ -314,21 +367,21 @@ When `plan_type` changes, the view re-computes `api_replicas` and `rate_limit_rp
 ```bash
 # Sandbox provisioned for a new account
 kubectl get lynqnodes -n lynq-system -l lynq.sh/hub=sandbox-hub
-# NAME                       READY   DESIRED   AGE
-# acct_1234abc-sandbox-stack True    5/5       2m
+# NAME                         UID            FORM            READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS   HOOK   AGE
+# acct-1234abc-sandbox-stack   acct-1234abc   sandbox-stack   7       7                   False        Reconciled          2m
 
 # All resources in the account's namespace
-kubectl get all -n sandbox-acct_1234abc
-# pod/acct_1234abc-api-...           Running
-# pod/acct_1234abc-webhook-sink-...  Running
-# deployment/acct_1234abc-api
-# deployment/acct_1234abc-webhook-sink
-# service/acct_1234abc-api
-# service/acct_1234abc-webhook-sink
-# ingress/acct_1234abc-ingress  → acct_1234abc.sandbox.example.com
+kubectl get all -n sandbox-acct-1234abc
+# pod/acct-1234abc-api-...           Running
+# pod/acct-1234abc-webhook-sink-...  Running
+# deployment/acct-1234abc-api
+# deployment/acct-1234abc-webhook-sink
+# service/acct-1234abc-api
+# service/acct-1234abc-webhook-sink
+# ingress/acct-1234abc-ingress  → acct-1234abc.sandbox.example.com
 
 # After plan upgrade: replica count updated
-kubectl get deployment acct_1234abc-api -n sandbox-acct_1234abc \
+kubectl get deployment acct-1234abc-api -n sandbox-acct-1234abc \
   -o jsonpath='{.spec.replicas}'
 # 2  ← growth plan = 2 replicas
 ```
@@ -344,4 +397,5 @@ kubectl get deployment acct_1234abc-api -n sandbox-acct_1234abc \
 - [Per-PR Preview Environments](/examples/preview-environments) — short-lived environments driven by CI, same isolation pattern
 - [Feature Flags](/examples/feature-flags) — add per-account feature toggles on top of this pattern
 - [Policies](/docs/concepts/policies) — `deletionPolicy`, `creationPolicy`, `conflictPolicy`
+- [Lifecycle hooks](/docs/concepts/lifecycle-hooks) — run a Job before or after an account's sandbox is removed
 - [Datasource Configuration](/docs/guides/datasource) — using a database view as the hub source

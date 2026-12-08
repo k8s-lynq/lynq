@@ -282,6 +282,36 @@ func TestApplyHooks_FailedPreApplyHoldsTheRevisionUntilRetried(t *testing.T) {
 	assert.Equal(t, lynqv1.HookPhaseFailed, h.node().Status.Hooks.Phase)
 }
 
+func TestApplyHooks_TemplateErrorFailsTheHookInsteadOfRetryingForever(t *testing.T) {
+	h := newHookHarness(t, hookTestNode(&lynqv1.LifecycleHooks{
+		PreApply: []lynqv1.THook{{ID: "migrate", Spec: hookJobSpec("migrate {{ .noSuchColumn }}")}},
+	}))
+
+	// A template error is not transient: the hook fails at once, without a Job.
+	verdict := h.drive(false, false)
+
+	assert.False(t, verdict.allowApply)
+	assert.True(t, verdict.failed, "a hook that cannot be rendered degrades the node like a failed Job")
+	assert.Empty(t, h.jobs())
+	hs := h.node().Status.Hooks
+	assert.Equal(t, lynqv1.HookPhaseFailed, hs.Phase)
+	assert.Contains(t, hs.Message, hookResultRenderError)
+	assert.Contains(t, drainEvents(h.recorder), "could not be rendered")
+	assert.Equal(t, 1.0, testutil.ToFloat64(metrics.LynqNodeHookFailed.WithLabelValues("acme-web", "default", "preapply", "migrate")))
+}
+
+func TestDeleteHooks_TemplateErrorIsRetriedWithBackoff(t *testing.T) {
+	h := newHookHarness(t, deletingNode(&lynqv1.LifecycleHooks{
+		PostDelete: []lynqv1.THook{{ID: "drop", Spec: hookJobSpec("drop {{ .noSuchColumn }}")}},
+	}))
+
+	done, requeue := h.driveDelete(func(context.Context) error { return nil })
+
+	assert.False(t, done, "the finalizer stays while the delete hook cannot run")
+	assert.Equal(t, deleteHookBackoffBase, requeue)
+	assert.Empty(t, h.jobs())
+}
+
 func TestApplyHooks_TimeoutIsReportedAsTimedOut(t *testing.T) {
 	h := newHookHarness(t, hookTestNode(&lynqv1.LifecycleHooks{
 		PreApply: []lynqv1.THook{{ID: "migrate", Spec: hookJobSpec("sleep 9999"), TimeoutSeconds: 5}},

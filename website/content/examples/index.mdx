@@ -15,6 +15,7 @@ Seven reference patterns. Each has a full guide with working YAML.
 | Web, API, worker, data tiers independently scaled | [Multi-Tier Application Stack](#multi-tier-application-stack) |
 | Complete data isolation per node (compliance) | [Database-per-Node](#database-per-node) |
 | Enable/disable features per plan without redeployment | [Dynamic Feature Flags](#dynamic-feature-flags) |
+| A migration before each change, a smoke test before Ready, cleanup outside the cluster when a row goes away | [Lifecycle hooks](/docs/concepts/lifecycle-hooks), used in [Preview Environments](#preview-environments) and [Sandbox Environments](#sandbox-environments) |
 
 ## Preview Environments
 
@@ -86,4 +87,5 @@ A boolean column in your database maps to a Kubernetes resource. Set the column 
 - [Templates](/docs/guides/templates) — All template variables and functions.
 - [Policies](/docs/concepts/policies) — DeletionPolicy for safe teardown, CreationPolicy for one-time resources.
 - [Dependencies](/docs/concepts/dependencies) — Ordered provisioning for multi-resource patterns.
+- [Lifecycle hooks](/docs/concepts/lifecycle-hooks) — Jobs before and after each change and around deletion.
 - [Multi-Tenant Isolation](/docs/operate/security#multi-tenant-isolation) — Namespace-per-node and NetworkPolicy.

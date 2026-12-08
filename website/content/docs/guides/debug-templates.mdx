@@ -34,50 +34,40 @@ kubectl get lynqnode acme-corp-customer-web-app -n lynq-system \
 ### Method 2: Watch Operator Logs
 
 ```bash
-kubectl logs -n lynq-system deployment/lynq-controller-manager -f \
-    | grep -E "(render|template|error)"
-
-# Successful rendering
-# INFO  controller.lynqnode  Rendered template successfully  {"lynqnode": "acme-corp-customer-web-app", "resources": 3}
-
-# Template error
-# ERROR controller.lynqnode  Template rendering failed  {"error": "function \"unknownFunc\" not defined"}
+kubectl logs -n lynq-system deployment/lynq-controller-manager -f
 ```
+
+A resource that fails to render logs `Failed to render resource` with its `id` and the template error. A LynqForm the LynqHub cannot render for a row logs `Failed to render template resources` with the row's `node`.
 
 ### Method 3: Check LynqNode Events
 
 ```bash
-kubectl describe lynqnode acme-corp-customer-web-app -n lynq-system
-# Events:
-#   Normal  TemplateRendered  5m  Successfully rendered 3 resources
-#   Normal  ResourceApplied   5m  Applied Deployment/acme-corp-web
-#   Normal  Ready             5m  All resources are ready
+kubectl get events -n lynq-system --field-selector involvedObject.name=acme-corp-customer-web-app
 ```
 
-### Method 4: Simulate Rendering Locally
+The reasons to look for:
 
-For quick iteration before deploying:
+| Reason | Meaning |
+|---|---|
+| `TemplateRenderError` | A resource failed to render; the message names the resource and the error |
+| `TemplateAppliedSuccess` | Every resource rendered and was applied |
+| `ApplyFailed` | A rendered resource was rejected by the API server |
+| `DependencySkipped` | A resource was not applied because a dependency failed |
+| `ReadinessTimeout` | A resource did not become Ready within its `timeoutSeconds` |
 
-```go
-// test_template.go
-package main
+The LynqHub records `TemplateRenderFailed` on itself when it cannot render a LynqForm for a row.
 
-import (
-    "os"
-    "text/template"
-    "github.com/Masterminds/sprig/v3"
-)
+### Method 4: Render Locally with `lynq render`
 
-func main() {
-    tmpl := `{{ .uid }}-{{ .planType | default "basic" }}`
-    t := template.Must(template.New("test").Funcs(sprig.TxtFuncMap()).Parse(tmpl))
-    t.Execute(os.Stdout, map[string]string{
-        "uid":      "acme-corp",
-        "planType": "enterprise",
-    })
-    // Output: acme-corp-enterprise
-}
+Render a LynqForm against rows from a CSV or JSON file, without a cluster:
+
+```bash
+lynq render --hub hub.yaml -f form.yaml --rows rows.csv
 ```
+
+`lynq render` runs the same rendering code as the controllers, so it has Lynq's functions (`toHost`, `trunc63`, ...) and fails on an undefined variable the same way. See [`lynq render`](/docs/reference/cli) for the flags, or paste the form into the [Playground](/playground).
+
+`lynq render` does not render [lifecycle hook](/docs/concepts/lifecycle-hooks) Jobs: they are rendered when they run. A hook template error fails that hook without creating a Job: Lynq emits a `HookFailed` event that says the hook could not be rendered, and records the run with result `render-error` in `lynqnode_hook_runs_total`. Under `failurePolicy: Fail` an apply hook then marks the node `Degraded` (`HookFailed`), and a delete hook is retried with backoff until you fix the template or skip the hooks.
 
 ---
 

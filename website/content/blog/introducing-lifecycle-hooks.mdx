@@ -1,0 +1,145 @@
+---
+title: "Lifecycle hooks: run a Job before a change lands and after a row goes away"
+description: A LynqForm can now run a Job before a LynqNode change is applied, after it is Ready, and around its deletion, for migrations, smoke tests and cleanup outside the cluster.
+date: 2026-12-08
+author: Lynq Team
+draft: true
+tags: [hooks, lifecycle, operations]
+---
+{/* Draft. Not yet verified on a cluster: add captured output (scripts/capture/capture.sh) before publishing. */}
+
+A LynqForm can now run a Job at four points of every LynqNode's life: before a change is applied
+(`preApply`), after it is Ready (`postApply`), and before and after its resources are cleaned up
+(`preDelete`, `postDelete`). That covers the work a Kubernetes object cannot express: a schema
+migration that must finish before the new image starts, a smoke test that decides when a node is
+Ready, and removing a database branch, a DNS record or an account when the row goes away.
+
+## What problem do hooks solve?
+
+Until now a LynqForm could only describe objects. Anything else had two workarounds, and both
+leaked:
+
+- **A Job as one of the node's resources.** With `creationPolicy: Once` it ran once, at creation,
+  and never again: the next image's migration had no place to run. Without it, it ran whenever
+  its spec changed, in parallel with the Deployment it was meant to prepare, unless every
+  resource listed it in `dependIds`.
+- **Cleanup outside Lynq.** A row's Kubernetes objects went away with its LynqNode, but its
+  database, bucket or DNS record did not. Something else had to notice the row was gone, which
+  is the reconciliation loop Lynq exists to replace.
+
+Hooks put both inside the LynqNode's own lifecycle, with one rule: **nothing of a change is
+applied until its `preApply` hooks succeed, and the LynqNode is not deleted until its delete hooks
+do.**
+
+## When does each hook run?
+
+```mermaid
+stateDiagram-v2
+  [*] --> PreApply: new revision
+  PreApply --> Applying: preApply hooks succeeded
+  Applying --> PostApply: every resource Ready
+  PostApply --> Synced: postApply hooks succeeded
+  Synced --> PreApply: next revision
+  PreApply --> Failed
+  PostApply --> Failed
+  Failed --> PreApply: next revision, or a retry request
+```
+
+A **revision** is the node's desired state: its resources, its apply hooks and its row values.
+Changing the LynqForm or the row is a new revision and runs the apply hooks once. The periodic
+re-apply that corrects drift, and a Deployment that loses a pod, are not, so they never run a
+hook.
+
+| Hook | Runs | Blocks |
+|---|---|---|
+| `preApply` | Before a revision is applied | The whole revision, orphan cleanup included |
+| `postApply` | Once every resource of the revision is Ready | The node's `Ready` condition |
+| `preDelete` | When the LynqNode is deleted | The resource cleanup |
+| `postDelete` | After the resources are cleaned up | The LynqNode's finalizer |
+
+## What does a LynqForm with hooks look like?
+
+Each hook is a `batch/v1` Job, written as a template like the form's resources. This form
+migrates before each revision, smoke-tests after it and says goodbye when the row goes away:
+
+<RepoFile path="examples/lifecycle-hooks/lynqform.yaml" />
+
+Hooks see the node's variables, plus `.hook.stage`, `.hook.id`, `.hook.revision` and, in delete
+hooks, `.deleteReason`. The LynqHub records why it deleted a node (`row-deleted`, `deactivated`,
+`form-unlinked`; `manual` for a `kubectl delete`), so a `postDelete` hook can archive a customer
+who was deactivated and drop one whose row was deleted.
+
+## What happens when a hook fails?
+
+Apply hooks and delete hooks fail differently, because their failures cost different things.
+
+- **An apply hook is never retried by Lynq.** A migration that failed halfway and then ran again
+  on its own can do more damage than one that waits. The node becomes `Degraded` with reason
+  `HookFailed`, and `lynqnode_hook_failed` turns 1. Push a fix, which is a new revision, or ask for
+  a retry: `kubectl annotate lynqnode <name> lynq.sh/retry-hooks="$(date +%s)" --overwrite`.
+- **A delete hook is retried** with a backoff from 30 seconds to 5 minutes, because a stuck
+  finalizer also holds the namespace and the hub. When the hook cannot succeed, annotate the node
+  with `lynq.sh/skip-hooks: "true"` and the deletion finishes without it.
+
+Either way, `failurePolicy: Ignore` records the failure and carries on.
+
+A `postApply` failure also reaches the rollout: a LynqForm with `maxSkew` counts the node as failed,
+keeps its slot and stops, the same way it does for a Deployment that never becomes Ready. A smoke
+test is therefore a rollout gate as well.
+
+## How do I see what a hook is doing?
+
+`kubectl get lynqnodes` has a `HOOK` column, and `status.hooks` names the Job a node is on. Every
+run emits `HookStarted` and `HookSucceeded`, `HookFailed` or `HookTimedOut`. The metrics say the
+same thing per node and hook:
+
+| Signal | Use |
+|---|---|
+| `lynqnode_hook_failed`, `lynqnode_hook_running` | Current state per node and hook |
+| `lynqnode_hook_started_timestamp_seconds`, `lynqnode_hook_attempt` | How long a run has taken, and which attempt it is |
+| `lynqnode_hook_runs_total`, `lynqnode_hook_duration_seconds` | Results and durations over time |
+| `lynqnode_hook_skipped_total` | Delete hooks that did not run, and failures that were ignored |
+
+The bundled alert rules add `LynqHookFailed`, `LynqDeletionBlockedByHook`, `LynqHookRunningLong`
+and `LynqHookSkipped`, each with a [runbook](/docs/operate/runbooks#lifecycle-hook-alerts).
+
+## Why are hooks designed this way?
+
+- **State lives in `status.hooks`, and Job names are deterministic.** A controller restart reads
+  the same status and finds the same Job, so it never runs a migration twice for one revision.
+- **A running hook is never interrupted.** A revision that arrives mid-migration waits for that Job;
+  the revision it replaced is then never applied.
+- **Delete-hook Jobs have no owner.** With foreground deletion the garbage collector would delete
+  them together with the node, mid-run. They expire through `ttlSecondsAfterFinished` instead.
+
+The full design, including both state machines, is in
+[`docs/design/lifecycle-hooks.md`](https://github.com/k8s-lynq/lynq/blob/main/docs/design/lifecycle-hooks.md).
+
+## What do hooks not do?
+
+- **They run per LynqNode.** A migration of a database every node shares runs once per node. Make
+  it idempotent, or run it outside Lynq.
+- **There is no LynqForm-level hook.** Nothing runs once per rollout across all nodes.
+- **A hook only sees Secrets that already exist.** On a node's first `preApply`, a Secret that is
+  one of its own resources has not been created yet.
+- **A hook under `failurePolicy: Fail` blocks** until it succeeds, is retried or skipped, or is set
+  to `Ignore`. That is the point of it, and it is also how a broken hook stops a rollout.
+
+## FAQ
+
+### Can a hook run something other than a Job?
+
+No. A hook is a `batch/v1` Job, and the webhook rejects any other kind. A Job gives Lynq a
+completion, a failure and a deadline to act on.
+
+### Do hooks run again every ten minutes when Lynq re-applies to correct drift?
+
+No. Hooks run once per revision, and the re-apply does not change the revision.
+
+### What if a delete hook removes something that is already gone?
+
+Write each hook so it succeeds when there is nothing left to do. A delete hook can run after its
+target is gone, and any hook can run again if the controller restarted before it recorded the
+result.
+
+Read [Lifecycle Hooks](/docs/concepts/lifecycle-hooks) for every field and default.

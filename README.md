@@ -82,7 +82,9 @@ it is activated. Full files: [`examples/customer-web/`](examples/customer-web).
 
 Lifecycle policies decide what happens on creation, deletion and conflicts with other tools
 ([policies](https://lynq.sh/docs/concepts/policies)); `dependIds` and readiness gates order the
-apply ([dependencies](https://lynq.sh/docs/concepts/dependencies)).
+apply ([dependencies](https://lynq.sh/docs/concepts/dependencies)). `spec.hooks` on a LynqForm runs
+Jobs before and after each LynqNode is applied or deleted, for migrations or external cleanup
+([lifecycle hooks](https://lynq.sh/docs/concepts/lifecycle-hooks)).
 
 ## Safe to change at scale
 
@@ -111,7 +113,7 @@ request costs you.
 
 **What Lynq does not do:**
 
-- Read tables or views from your datasource. See the [PostgreSQL manifest](examples/datasources/postgresql.yaml), [SQLite manifest](examples/datasources/sqlite.yaml), and [datasource guide](https://lynq.sh/docs/guides/datasource).
+- **Tables and views only**: a LynqHub reads one table or view from MySQL, PostgreSQL or SQLite, not arbitrary queries. See the [datasource guide](https://lynq.sh/docs/guides/datasource).
 - **Polling, not change capture**: a row change is applied within `syncInterval`, not instantly.
 - **Kubernetes resources only**: cloud resources go through a Kubernetes API such as
   [Crossplane](https://lynq.sh/docs/integrations/crossplane), which a LynqForm can template.

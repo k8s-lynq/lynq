@@ -42,7 +42,16 @@ spec:
   horizontalPodAutoscalers: []
   namespaces: []                     # Cluster-scoped; tracked via labels (no ownerReference)
   manifests: []                      # Raw unstructured resources (CRDs, custom kinds)
+
+  hooks:                             # Optional — lifecycle hook Jobs, see below
+    preApply: []                     # Each entry:
+    postApply: []                    #   id: string               (required)
+    preDelete: []                    #   spec: object             (batch/v1 Job, required)
+    postDelete: []                   #   timeoutSeconds: 600      (1–86400)
+                                     #   failurePolicy: Fail      (Fail | Ignore)
 ```
+
+`hooks` runs a Job before or after each LynqNode's change is applied, and before or after its resources are cleaned up. See [Lifecycle hooks](/docs/concepts/lifecycle-hooks).
 
 ## TResource Structure
 
@@ -50,7 +59,7 @@ Every entry in any resource array is a `TResource`:
 
 ```yaml
 id: string                           # Unique ID within this form (required)
-nameTemplate: string                 # Go template for metadata.name (required)
+nameTemplate: string                 # Go template for metadata.name (optional; defaults to the spec's metadata.name)
 spec: object                         # Kubernetes resource spec (required)
 
 # Optional — templates
@@ -148,9 +157,10 @@ newly created nodes). The rollout status reports `phase: Failed` when an updated
 already on the form's current generation) either:
 
 - is **failed** — it has failed or conflicted resources, or is `Degraded` (template, variables or
-  dependency errors), or
+  dependency errors, or a failed lifecycle hook), or
 - has **not become Ready since it was updated to that generation** and its update started more
-  than `progressDeadlineSeconds` ago.
+  than `progressDeadlineSeconds` ago. A running `postApply` hook keeps the node not Ready, so it
+  counts toward the deadline.
 
 An update that only changes the node's data from the hub (row values such as `hostOrUrl`,
 `activate` or extra mappings, under the same form generation) is not a LynqForm rollout and is
@@ -214,7 +224,7 @@ status:
   conditions:
   - type: Valid
     status: "True" | "False"
-    reason: ValidationSucceeded | ValidationFailed
+    reason: ValidationPassed | ValidationFailed
     message: string
   - type: Applied
     status: "True" | "False"
@@ -225,11 +235,13 @@ status:
 ## Validation
 
 The admission webhook enforces:
-- `spec.hubId` must reference an existing LynqHub in the same namespace
-- Each `TResource.id` must be unique within the form
+- `spec.hubId` must not be empty. Whether the LynqHub exists is reported by the LynqForm controller (`HubNotFound` event); `hubId` cannot be changed after creation
+- Each `TResource.id` must be non-empty and unique across every resource and hook of the form
 - `dependIds` must reference IDs that exist within the same form
 - `dependIds` must not form cycles
 - `nameTemplate` and `labelsTemplate`/`annotationsTemplate` must be valid Go templates
+- Each hook `id` must be non-empty and unique; the CRD also requires lowercase letters, digits and `-`, starting and ending with a letter or digit, at most 40 characters
+- Each hook `spec` must be a `batch/v1` `Job` with `spec.template` set. A Job that sets `metadata.name`, `generateName` or `namespace` is accepted with a warning: Lynq names the Job and runs it in the LynqNode's namespace
 
 ## Example
 

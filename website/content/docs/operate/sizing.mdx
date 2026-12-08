@@ -181,7 +181,7 @@ If the memory limit is too close to the working set, the pod is killed and resta
 memory limit ≥ 30 MB + (total_managed × 0.15 MB)
 ```
 
-For the benchmark at ~1,025 managed objects: `30 + 1,025 × 0.15 ≈ 184 MB` — which explains why the 200–500 node tier uses `256Mi` as the request.
+For the benchmark at ~1,025 managed objects: `30 + 1,025 × 0.15 ≈ 184 MB` — which explains why the 200–500 node tier uses `256Mi` as the limit.
 
 ## How to Verify Current Usage
 

@@ -386,6 +386,7 @@ manifests:
 |----------|-----|
 | `waitForReady: false` on CloudFront | 5-minute node readiness instead of 30+ minutes |
 | `deletionPolicy: Retain` on databases | Prevent data loss when node is deactivated |
+| `preDelete` [lifecycle hook](/docs/concepts/lifecycle-hooks) for a final dump or snapshot | Runs before the node's database is deleted; `.deleteReason` tells a deactivation from a deleted row |
 | `writeConnectionSecretToRef` for credentials | Avoid hardcoding in templates |
 | Tag all cloud resources with `lynq.sh/uid` | Cost allocation and orphan detection |
 

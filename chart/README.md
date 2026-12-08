@@ -8,7 +8,7 @@ The Lynq Operator is a Kubernetes operator that automates database-driven infras
 
 ## Prerequisites
 
-- **Kubernetes** 1.23+
+- **Kubernetes** 1.28+
 - **Helm** 3.8+
 - **cert-manager v1.13+** ⚠️ **REQUIRED for all environments** (webhook certificates)
   - Webhooks provide validation and defaulting for CRDs
@@ -388,7 +388,7 @@ kubectl get crd | grep operator.lynq.sh
 
 If missing, manually install:
 ```bash
-kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/main/config/crd/bases/
+kubectl apply -k https://github.com/k8s-lynq/lynq/config/crd
 ```
 
 ## Development

@@ -46,8 +46,8 @@ make install
 # Run controller locally (uses ~/.kube/config)
 make run
 
-# Run with debug logging
-LOG_LEVEL=debug make run
+# Run with debug logging (make run takes no flags; this skips its generate steps)
+go run ./cmd/main.go --zap-log-level=debug
 ```
 
 <Callout type="warn" title="Local Run Limitations">
@@ -321,31 +321,38 @@ goimports -w .
 ### Generate Code
 
 ```bash
-# Generate CRD manifests, RBAC, etc.
-make generate
+# Generate CRD manifests, RBAC, webhook configurations
+make manifests
 
 # Generate DeepCopy methods
-make manifests
+make generate
 ```
 
 ## Project Structure
 
 ```
 lynq/
-├── api/v1/                    # CRD types
+├── api/v1/                    # CRD types only; no webhooks, no client imports
 │   ├── lynqnode_types.go
 │   ├── lynqhub_types.go
 │   ├── lynqform_types.go
+│   ├── hook_types.go
 │   └── common_types.go
 ├── internal/controller/       # Controllers
 │   ├── lynqnode_controller.go
+│   ├── lynqnode_hooks.go      # Lifecycle hooks
 │   ├── lynqhub_controller.go
 │   └── lynqform_controller.go
+├── internal/webhook/v1/       # Defaulting/validating webhooks for LynqHub and LynqForm
+├── internal/render/           # LynqForm + row → objects; shared by controllers, lynq render, Playground
+├── internal/template/         # Template engine (text/template + sprig + Lynq functions)
+├── internal/graph/            # Dependency graph (dependIds, topological sort)
 ├── internal/apply/            # SSA apply engine
-├── internal/database/         # Database connectors
-├── internal/graph/            # Dependency graph
+├── internal/datasource/       # External datasource integrations
+│   └── query/                 # The hub's SELECT and row mapping; shared with the Playground
 ├── internal/readiness/        # Readiness checks
-├── internal/template/         # Template engine
+├── internal/status/           # Batched LynqNode status writes
+├── internal/fieldfilter/      # JSONPath field filtering for field-level ignore
 ├── internal/metrics/          # Prometheus metrics
 ├── config/                    # Kustomize configs
 │   ├── crd/                   # CRD manifests
@@ -356,7 +363,10 @@ lynq/
 │   ├── e2e/                   # E2E tests
 │   └── utils/                 # Test utilities
 ├── docs/                      # Documentation
-└── cmd/                       # Entry point
+└── cmd/
+    ├── main.go                # Operator entry point
+    ├── lynq/                  # lynq render CLI
+    └── playground-wasm/       # internal/render compiled to WebAssembly
 ```
 
 ## Adding Features

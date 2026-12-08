@@ -19,6 +19,7 @@ package v1
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -109,4 +110,29 @@ func TestLifecycleHooksExampleIsAValidForm(t *testing.T) {
 	assert.Len(t, form.Spec.Hooks.PreApply, 1)
 	assert.Len(t, form.Spec.Hooks.PostApply, 1)
 	assert.Len(t, form.Spec.Hooks.PostDelete, 1)
+}
+
+// Every example LynqForm that runs hooks must pass the webhook: the website shows these files as
+// they are, and the Playground offers the customer-web forms as presets.
+func TestExampleFormsWithHooksAreValid(t *testing.T) {
+	paths, err := filepath.Glob("../../../examples/*/forms/*.yaml")
+	assert.NoError(t, err)
+	more, err := filepath.Glob("../../../examples/*/lynqform*.yaml")
+	assert.NoError(t, err)
+	paths = append(paths, more...)
+
+	withHooks := 0
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		assert.NoError(t, err)
+		form := &lynqv1.LynqForm{}
+		if err := yaml.Unmarshal(raw, form); err != nil || form.Kind != "LynqForm" || form.Spec.Hooks == nil {
+			continue
+		}
+		withHooks++
+		warnings, err := (&LynqFormValidator{}).validateLynqForm(context.Background(), form)
+		assert.NoError(t, err, path)
+		assert.Empty(t, warnings, path)
+	}
+	assert.GreaterOrEqual(t, withHooks, 3, "the lifecycle-hooks, database and preview examples run hooks")
 }

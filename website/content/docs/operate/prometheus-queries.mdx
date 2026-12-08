@@ -63,6 +63,9 @@ lynqnode_degraded_status{reason="ResourceConflicts"} == 1
 
 # Nodes with both failures and conflicts
 lynqnode_degraded_status{reason="ResourceFailuresAndConflicts"} == 1
+
+# Nodes with a failed lifecycle hook
+lynqnode_degraded_status{reason="HookFailed"} == 1
 ```
 
 ### Resource Health by Node
@@ -287,6 +290,49 @@ sum(hub_failed)
 (hub_ready / hub_desired) < 0.8
 ```
 
+## Rollouts
+
+`lynqform_rollout_phase` encodes the phase as a number: 0 Idle, 1 InProgress, 2 Failed, 3 Complete.
+
+```promql
+# LynqForms whose rollout is stalled
+lynqform_rollout_phase == 2
+
+# Rollout progress per LynqForm (percent of nodes that completed the update)
+lynqform_rollout_progress
+
+# Nodes updating now, per LynqForm (compare with maxSkew)
+lynqform_rollout_updating_nodes
+```
+
+## Lifecycle Hooks
+
+Queries for [lifecycle hooks](/docs/concepts/lifecycle-hooks). The `stage` label is lowercase: `preapply`, `postapply`, `predelete`, `postdelete`.
+
+```promql
+# Hooks that failed and were not retried or superseded
+max by (lynqnode, namespace, stage, hook) (lynqnode_hook_failed) > 0
+
+# Hook Jobs running now, by namespace and stage
+sum by (namespace, stage) (lynqnode_hook_running)
+
+# Seconds each running hook has been running
+(time() - lynqnode_hook_started_timestamp_seconds)
+  and on (lynqnode, namespace, stage, hook) lynqnode_hook_running == 1
+
+# Hook results in the last hour (succeeded, failed, timeout)
+sum by (stage, hook, result) (increase(lynqnode_hook_runs_total[1h]))
+
+# p95 hook duration by stage
+histogram_quantile(0.95, sum by (le, stage) (rate(lynqnode_hook_duration_seconds_bucket[1h])))
+
+# Hooks skipped or whose failure was ignored, by reason
+sum by (namespace, stage, reason) (increase(lynqnode_hook_skipped_total[1h]))
+
+# Delete hooks on their third or later attempt
+lynqnode_hook_attempt{stage=~"predelete|postdelete"} >= 3
+```
+
 ## Capacity Planning
 
 ### Resource Counts
@@ -468,7 +514,7 @@ lynqnode_condition_status{type="Ready"} != 1 and lynqnode_condition_status{type=
 
 # Query node annotations for reason details (requires external tooling)
 # Reasons: ResourcesFailedAndConflicted, ResourcesConflicted,
-#          ResourcesFailed, NotAllResourcesReady
+#          ResourcesFailed, NotAllResourcesReady, HookRunning, HookFailed
 ```
 
 ### Smart Reconciliation Monitoring

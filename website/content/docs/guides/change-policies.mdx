@@ -10,6 +10,8 @@ For the reference (what each policy does), see [Policies](/docs/concepts/policie
 
 Deleting a LynqHub or LynqForm cascades to all LynqNode CRs, which triggers cleanup for every managed resource. If you need to delete or recreate a Hub/Form without losing the underlying resources, set `deletionPolicy: Retain` **before** making structural changes.
 
+Deleting the nodes also runs the form's delete hooks. Deleting a LynqHub deletes its LynqNodes through their ownerReference, so their [lifecycle hooks](/docs/concepts/lifecycle-hooks) see `.deleteReason` = `manual`. Deleting a LynqForm makes the hub delete its nodes with `.deleteReason` = `form-unlinked`. `Retain` keeps the Kubernetes resources, but a `preDelete` or `postDelete` hook still runs its cleanup outside the cluster.
+
 <Callout type="warn" title="DeletionPolicy is evaluated at creation time">
 
 `ownerReference` is set (or not) when a resource is first created. If you're about to delete a Hub or Form and want to preserve the resources underneath, you must update the policy and trigger a reconcile *first*, then delete.
@@ -59,14 +61,22 @@ kubectl get lynqnodes -n lynq-system -o json | \
 kubectl get deployment acme-app -o jsonpath='{.metadata.ownerReferences}'
 ```
 
-**Step 4: Now it's safe to delete the Hub or Form**
+**Step 4: If the form has `preDelete` or `postDelete` hooks, skip them**
+
+The hub labels its LynqNodes with `lynq.sh/hub`. Annotate them so their deletion skips the delete hooks:
+
+```bash
+kubectl annotate lynqnodes -n <namespace> -l lynq.sh/hub=my-hub lynq.sh/skip-hooks=true
+```
+
+**Step 5: Now it's safe to delete the Hub or Form**
 
 ```bash
 kubectl delete lynqhub my-hub
 # LynqNode CRs are deleted; resources remain in cluster
 ```
 
-**Step 5: Find retained resources**
+**Step 6: Find retained resources**
 
 ```bash
 kubectl get all -A -l lynq.sh/orphaned=true
@@ -89,13 +99,7 @@ kubectl apply -f updated-hub.yaml
 
 ### Step-by-Step: Resolving a Stuck Conflict
 
-**Symptom:** LynqNode shows `DEGRADED=true`
-
-```bash
-kubectl get lynqnodes -n lynq-system
-NAME                      READY   DESIRED   FAILED   DEGRADED   AGE
-acme-web-my-form          2/3     3         0        true       10m
-```
+**Symptom:** `kubectl get lynqnodes -n lynq-system` shows `True` in the `CONFLICTED` column, and the node's `Degraded` condition is `True`.
 
 **Step 1: Identify the conflicted resource**
 

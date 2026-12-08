@@ -41,6 +41,8 @@ Same-namespace resources with `deletionPolicy: Delete` (the default) use Kuberne
 |-----------|-------|---------|
 | `lynq.sh/deletion-policy` | `"Delete"` or `"Retain"` | Stored at creation time; used during orphan cleanup |
 | `lynq.sh/created-once` | `"true"` | Set when `creationPolicy: Once` resource is created; prevents re-application |
+| `lynq.sh/applied-hash` | Hash of the desired spec | Written with each apply; an equal hash on the next reconcile skips the apply |
+| `lynq.sh/apply-start-time` | RFC3339 timestamp | Written when a changed spec is applied; the readiness timeout is measured from it |
 
 ### Annotations Set on LynqNode CRs
 
@@ -54,13 +56,14 @@ The LynqHub controller stamps these annotations on every LynqNode CR it creates.
 | `lynq.sh/extra` | JSON-encoded object | All `extraValueMappings` keys/values packed into a single annotation |
 | `lynq.sh/template-generation` | int (from `LynqForm.metadata.generation`) | Used by rollout tracking to detect template changes |
 | `lynq.sh/rollout-update-start` | RFC3339 timestamp | Stamped each time the hub re-renders the node spec |
+| `lynq.sh/rollout-completed-generation` | Form generation, or `""` | `""` while the node's LynqForm rollout is pending; set to the generation once the hub sees the node Ready for it |
 | `lynq.sh/delete-reason` | `row-deleted`, `deactivated` or `form-unlinked` | Written right before the hub deletes the node; [delete hooks](/docs/concepts/lifecycle-hooks) read it as `.deleteReason` |
 
 You can set two annotations yourself, both for [lifecycle hooks](/docs/concepts/lifecycle-hooks):
 `lynq.sh/retry-hooks` (a new value re-runs a failed hook) and `lynq.sh/skip-hooks: "true"` (a node
 being deleted skips its delete hooks).
 
-(The `.uid` template variable comes from the LynqNode's `lynq.sh/uid` **label**, not an annotation.)
+(The `.uid` template variable comes from the LynqNode's `spec.uid`, not an annotation.)
 
 ---
 
@@ -160,9 +163,10 @@ Lynq uses finalizers to ensure proper resource cleanup before Kubernetes deletes
 **LynqHub finalizer flow:**
 
 1. Hub is deleted → finalizer prevents immediate GC
-2. Hub controller deletes all LynqNode CRs owned by this hub
-3. Each LynqNode runs its own finalizer cleanup (above)
-4. Hub finalizer is removed
+2. Hub controller removes the ownerReference from each node's `Retain` resources
+3. Hub controller removes its finalizer
+4. The garbage collector deletes the LynqNode CRs through their ownerReference to the hub
+5. Each LynqNode runs its own finalizer flow (above), delete hooks included. The hub records no `lynq.sh/delete-reason` on these nodes, so their hooks see `.deleteReason` as `manual`
 
 ---
 
