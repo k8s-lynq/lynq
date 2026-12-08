@@ -1,0 +1,6 @@
+$ kubectl events --for lynqnode/delta-tenant -n tenants
+LAST SEEN         TYPE      REASON                      OBJECT                  MESSAGE
+1s                Normal    TemplateResourcesApplying   LynqNode/delta-tenant   Applying resources from LynqForm 'tenant' (generation: 1). Reconciling 4 total resources: 1 Deployment(s), 1 Manifest(s). Hub: tenants, LynqNode UID: delta, Namespace: tenants. Resources will be applied in dependency order with readiness checks.
+1s                Warning   TemplateAppliedPartial      LynqNode/delta-tenant   Applied LynqForm 'tenant' (generation: 1) with partial success. Changed: 2, Ready: 2, Failed: 0, Conflicted: 1 out of 4 total resources. Hub: tenants, LynqNode UID: delta. Failed or conflicted resources require attention.
+0s (x3 over 1s)   Warning   ResourceConflict            LynqNode/delta-tenant   Resource conflict detected for delta/quota (Kind: ResourceQuota, Policy: Stuck). Another controller or user may be managing this resource. Consider using ConflictPolicy=Force to take ownership or resolve the conflict manually. Error: Apply failed with 1 conflict: conflict with "kubectl-create" using v1: .spec.hard.pods
+0s (x3 over 1s)   Warning   DependencySkipped           LynqNode/delta-tenant   Resource 'app' skipped because dependency 'quota' failed. Set skipOnDependencyFailure=false to create anyway.

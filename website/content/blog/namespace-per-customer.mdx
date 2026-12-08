@@ -1,0 +1,182 @@
+---
+title: Provision a namespace per customer from a MySQL table without writing a controller
+description: A LynqForm with a Namespace and resources whose targetNamespace comes from the row. Lynq creates the namespace for each active row and removes it when the row goes. Walked through on a real cluster.
+date: 2026-12-08
+author: Lynq Team
+kind: tutorial
+draft: true
+tags: [multi-tenancy, namespaces]
+---
+{/* verified against: Lynq 1.2.0 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
+
+Write one LynqForm that declares a Namespace named after the row, and give every other resource
+`targetNamespace: "{{ .uid }}"`. Lynq creates the namespace and its contents for each active row
+in your table, and deletes them when the row is deactivated or removed.
+
+**In this tutorial**
+
+- [What do you need?](#what-do-you-need)
+- [How do I describe one customer's namespace?](#how-do-i-describe-one-customers-namespace)
+- [What does Lynq create?](#what-does-lynq-create)
+- [What happens when the namespace already exists?](#what-happens-when-the-namespace-already-exists)
+- [What happens when a customer leaves?](#what-happens-when-a-customer-leaves)
+- [How do I keep the namespace when a customer leaves?](#how-do-i-keep-the-namespace-when-a-customer-leaves)
+- [What does this not cover?](#what-does-this-not-cover)
+- [FAQ](#faq)
+
+## What do you need?
+
+A cluster running Lynq and the MySQL database from the [Quick Start](/docs/quickstart). This
+tutorial adds a table of three customers, each with a plan:
+
+<RepoFile path="examples/namespace-per-customer/rows.sql" />
+
+The LynqHub reads it from a namespace of its own, `tenants`, and passes `plan` to the template:
+
+<RepoFile path="examples/namespace-per-customer/lynqhub.yaml" />
+
+Lynq's role covers the kinds that have a field of their own in a LynqForm. The ResourceQuota below
+goes in `manifests`, so grant it first. Without this, its apply fails with `resourcequotas "quota"
+is forbidden` and everything that depends on it is skipped:
+
+<RepoFile path="examples/namespace-per-customer/rbac.yaml" />
+
+## How do I describe one customer's namespace?
+
+One LynqForm holds the Namespace and everything that goes in it:
+
+<RepoFile path="examples/namespace-per-customer/lynqform.yaml" />
+
+- The **Namespace** is named after the row's `uid`.
+- The **ResourceQuota** comes from `manifests`, the field for any kind without a field of its own.
+  Its limits depend on `.plan`.
+- The **NetworkPolicy** admits traffic only from pods in the same namespace. Whether it is enforced
+  depends on your network plugin; Lynq only creates it.
+- The **Deployment** is the customer's app. Its pod sets resource requests, because a quota on
+  `requests.cpu` rejects pods that do not.
+
+Every resource but the Namespace has `targetNamespace: "{{ .uid }}"` and `dependIds: [ns]`, so it
+is created in the customer's namespace, and only after that namespace exists.
+
+## What does Lynq create?
+
+Apply the LynqHub and LynqForm in `tenants`. One LynqNode appears per active row:
+
+<Captured name="ns-01-get-nodes" />
+
+Each has its namespace. Lynq labels it with the LynqNode that manages it:
+
+<Captured name="ns-02-get-namespaces" />
+
+Inside one of them are the quota, the network policy and the app:
+
+<Captured name="ns-03-get-acme" />
+
+The quotas follow the plan column:
+
+<Captured name="ns-04-quotas" />
+
+## What happens when the namespace already exists?
+
+Lynq takes over an existing namespace, but not fields that someone else manages. Here the namespace
+`delta` already exists, with a quota someone set by hand:
+
+<Captured name="ns-05-existing-namespace" />
+
+Then a row for `delta` is added:
+
+<Captured name="ns-06-insert-delta" />
+
+Nothing in the namespace itself conflicts, so Lynq adopts it. The quota's limits belong to
+`kubectl`, so the new LynqNode reports a conflict instead of overwriting them:
+
+<Captured name="ns-07-get-nodes-conflict" />
+
+Its events name the field and who owns it. The app depends on the quota, so it is skipped until the
+conflict is resolved:
+
+<CapturedEvents name="ns-08-events-conflict" />
+
+To let Lynq manage the quota, remove the hand-made one:
+
+<Captured name="ns-09-delete-quota" />
+
+On its next reconcile Lynq creates its own, and the node is Ready:
+
+<Captured name="ns-10-delta-resolved" />
+
+Adopting the namespace also means Lynq deletes it when the `delta` row goes, as it does for `beta`
+below. Use a
+`nameTemplate` that cannot match namespaces you created yourself, or set `deletionPolicy: Retain`.
+
+To take such fields over without touching the namespace by hand, set `conflictPolicy: Force` on
+the resource. [Troubleshooting](/docs/operate/troubleshooting) covers conflicts in general.
+
+## What happens when a customer leaves?
+
+Deactivate the row:
+
+<Captured name="ns-11-deactivate-beta" />
+
+On its next sync the LynqHub deletes the LynqNode, and Lynq deletes the namespace with everything in
+it. `beta` is gone:
+
+<Captured name="ns-12-after-deactivate" />
+
+## How do I keep the namespace when a customer leaves?
+
+Set `deletionPolicy: Retain` on the Namespace. Only that line differs from `lynqform.yaml`:
+
+<Captured name="ns-13-apply-retain" />
+
+Deactivate another customer:
+
+<Captured name="ns-14-deactivate-gamma" />
+
+The namespace stays, marked as orphaned, so you can find it later with
+`kubectl get ns -l lynq.sh/orphaned=true`:
+
+<Captured name="ns-15-retained" />
+
+What was inside it still followed its own policy, `Delete`:
+
+<Captured name="ns-16-retained-contents" />
+
+To keep the contents too, set `deletionPolicy: Retain` on those resources as well. If the row comes
+back, Lynq adopts the retained objects again and removes the orphan markers.
+
+## What does this not cover?
+
+- **Cluster-scoped access per customer.** RBAC that spans namespaces (ClusterRoles, bindings for
+  a customer's own users) is not something one row should create for itself. Keep it in your
+  platform configuration.
+- **Nested namespaces.** Lynq creates flat namespaces. It has no notion of a parent namespace whose
+  policies flow down.
+- **Instant reaction to a row change.** The LynqHub polls the table every `syncInterval` (30 seconds
+  here). A new or deactivated row takes effect on the next sync, not on commit.
+- **Ownership across namespaces.** Kubernetes owner references do not cross namespaces, so Lynq
+  tracks the namespace and its contents with labels (`lynq.sh/node`, `lynq.sh/node-namespace`).
+  Cleanup is done by the LynqNode's finalizer, not by Kubernetes garbage collection, so Lynq has
+  to be running when a LynqNode is deleted.
+
+## FAQ
+
+### Can the namespace name come from a column other than the id?
+
+Yes. Map the column in `extraValueMappings` and use it in `nameTemplate` and every `targetNamespace`.
+Namespace names must be valid DNS labels; `trunc63` keeps a long value within the length limit.
+
+### Does adding a resource to the LynqForm update every customer?
+
+Yes. The new resource is created in each customer's namespace on the next reconcile. With
+`spec.rollout.maxSkew`, that happens a few customers at a time: see
+[Roll out a LynqForm change](/blog/rollout-lynqform-change).
+
+### What RBAC does Lynq need for this?
+
+Permission to create and delete namespaces, and to manage each kind you put in them, cluster-wide.
+The chart's role includes namespaces and every kind with a field of its own in a LynqForm
+(Deployments, NetworkPolicies and so on). A kind you add through `manifests` needs its own grant,
+like `rbac.yaml` above.
+
+Try the template against your own rows before it reaches a cluster: open the [Playground](/playground).

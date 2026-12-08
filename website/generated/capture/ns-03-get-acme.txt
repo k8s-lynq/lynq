@@ -1,0 +1,9 @@
+$ kubectl get resourcequota,networkpolicy,deployment -n acme
+NAME                  REQUEST                                                       LIMIT   AGE
+resourcequota/quota   pods: 1/20, requests.cpu: 100m/2, requests.memory: 64Mi/2Gi           16s
+
+NAME                                                  POD-SELECTOR   AGE
+networkpolicy.networking.k8s.io/same-namespace-only   <none>         16s
+
+NAME                  READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/app   1/1     1            1           16s

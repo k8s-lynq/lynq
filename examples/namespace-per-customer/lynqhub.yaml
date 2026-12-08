@@ -1,0 +1,23 @@
+# Reads the tenants table every 30 seconds. `plan` is passed to the template as .plan.
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: tenants
+spec:
+  source:
+    type: mysql
+    syncInterval: 30s
+    mysql:
+      host: mysql.lynq-demo.svc
+      port: 3306
+      database: lynq_demo
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+      table: tenants
+  valueMappings:
+    uid: id
+    activate: active
+  extraValueMappings:
+    plan: plan
