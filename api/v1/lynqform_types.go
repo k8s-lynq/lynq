@@ -60,7 +60,23 @@ type RolloutConfig struct {
 	// +kubebuilder:validation:Minimum=60
 	// +kubebuilder:validation:Maximum=3600
 	ProgressDeadlineSeconds int32 `json:"progressDeadlineSeconds,omitempty"`
+
+	// RestartedAt restarts the pods of every node's Deployments, StatefulSets and DaemonSets,
+	// like `kubectl rollout restart`, but as a LynqForm rollout: throttled by maxSkew and timed by
+	// progressDeadlineSeconds. Set it to a new value (a timestamp, a build number) to start a
+	// restart; Lynq copies it into each workload's pod template as the lynq.sh/restarted-at
+	// annotation. Use it to redeploy a mutable image tag (e.g. latest with imagePullPolicy:
+	// Always) without changing the LynqForm's resources. Clearing it removes the annotation,
+	// which is one more restart.
+	// +optional
+	// +kubebuilder:validation:MaxLength=128
+	// +kubebuilder:validation:Pattern=`^[^{}]*$`
+	RestartedAt string `json:"restartedAt,omitempty"`
 }
+
+// AnnotationRestartedAt is the pod template annotation that carries rollout.restartedAt into
+// each workload of a LynqNode. Changing it changes the pod template, which restarts the pods.
+const AnnotationRestartedAt = "lynq.sh/restarted-at"
 
 // RolloutStatus tracks the progress of a template rollout
 type RolloutStatus struct {
