@@ -1,2 +1,2 @@
 $ kubectl get lynqform web -o 'jsonpath={.status.rollout}' -n rollout
-{"message":"Updating: 2/10 nodes updated (2 updating, 0 ready)","phase":"InProgress","startTime":"2026-12-07T11:14:13Z","targetGeneration":2,"totalNodes":10,"updatedNodes":2,"updatingNodes":2}
+{"message":"Updating: 2/10 nodes updated (2 updating, 0 ready)","phase":"InProgress","startTime":"2026-12-09T11:52:22Z","targetGeneration":2,"totalNodes":10,"updatedNodes":2,"updatingNodes":2}

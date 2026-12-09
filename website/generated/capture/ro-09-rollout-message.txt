@@ -1,2 +1,2 @@
 $ kubectl get lynqform web -o 'jsonpath={.status.rollout.message}' -n rollout
-Rollout stalled: 2 updated node(s) failed or did not become Ready within progressDeadlineSeconds=120: shop-07-web (not Ready within 120s), shop-08-web (not Ready within 120s)
+Rollout stalled: 2 updated node(s) failed or did not become Ready within progressDeadlineSeconds=120: shop-04-web (not Ready within 120s), shop-09-web (not Ready within 120s)

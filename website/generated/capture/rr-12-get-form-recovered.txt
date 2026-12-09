@@ -1,3 +1,3 @@
 $ kubectl get lynqform web -n redeploy
 NAME   HUB     TOTAL   READY   ROLLOUT    UPDATING   APPLIED   AGE
-web    shops   10      10      Complete              True      6m12s
+web    shops   10      10      Complete              True      6m8s

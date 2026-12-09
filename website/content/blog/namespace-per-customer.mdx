@@ -6,7 +6,7 @@ author: Lynq Team
 kind: tutorial
 tags: [multi-tenancy, namespaces]
 ---
-{/* verified against: Lynq 1.2.0 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
 
 Write one LynqForm that declares a Namespace named after the row, and give every other resource
 `targetNamespace: "{{ .uid }}"`. Lynq creates the namespace and its contents for each active row
