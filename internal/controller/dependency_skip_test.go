@@ -252,14 +252,8 @@ func TestDependencySkip_FailedDependencyAndSkipOnDependencyFailure(t *testing.T)
 			assertNodeCondition(t, node, ConditionTypeReady, metav1.ConditionTrue, "Reconciled")
 			assertNodeCondition(t, node, ConditionTypeDegraded, metav1.ConditionFalse, "Healthy")
 			assert.Empty(t, eventsWithReason(s.drainEvents(), "DependencySkipped"))
-
-			// Known bug, reported and not fixed here: once nothing is skipped, applyResources
-			// returns nil skippedIds, and status.Manager.applyUpdate only writes
-			// SkippedResourceIds when the update's slice is non-nil, so the stale list stays
-			// next to skippedResources=0. This row passes on its own once that is fixed.
-			if len(node.Status.SkippedResourceIds) > 0 {
-				t.Skipf("known bug: status.skippedResourceIds not cleared after recovery (still %v)", node.Status.SkippedResourceIds)
-			}
+			// The IDs skipped before the recovery must not outlive it.
+			assert.Empty(t, node.Status.SkippedResourceIds)
 		})
 	}
 }

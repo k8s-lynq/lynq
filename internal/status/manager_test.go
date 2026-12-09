@@ -738,3 +738,38 @@ func TestManager_PublishedPayloadSetsGauges(t *testing.T) {
 		})
 	}
 }
+
+// TestManager_NothingSkippedClearsStoredSkippedIds guards the recovery path: once a
+// dependency recovers, the controller publishes a zero count with nil IDs, and the IDs
+// skipped before must not stay next to skippedResources=0.
+func TestManager_NothingSkippedClearsStoredSkippedIds(t *testing.T) {
+	ctx := context.Background()
+	scheme := runtime.NewScheme()
+	require.NoError(t, lynqv1.AddToScheme(scheme))
+
+	node := &lynqv1.LynqNode{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-node", Namespace: "default"},
+		Spec:       lynqv1.LynqNodeSpec{UID: "node1"},
+	}
+	fakeClient := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(node).
+		WithStatusSubresource(node).
+		Build()
+	m := NewManager(fakeClient, WithSyncMode())
+	key := types.NamespacedName{Name: node.Name, Namespace: node.Namespace}
+
+	// Given a node with two resources skipped
+	m.PublishSkippedResources(node, 2, []string{"a", "b"})
+	current := &lynqv1.LynqNode{}
+	require.NoError(t, fakeClient.Get(ctx, key, current))
+	require.Equal(t, []string{"a", "b"}, current.Status.SkippedResourceIds)
+
+	// When nothing is skipped any more
+	m.PublishSkippedResources(node, 0, nil)
+
+	// Then both the count and the IDs are cleared
+	require.NoError(t, fakeClient.Get(ctx, key, current))
+	assert.Zero(t, current.Status.SkippedResources)
+	assert.Empty(t, current.Status.SkippedResourceIds)
+}
