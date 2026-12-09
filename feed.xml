@@ -15,6 +15,14 @@
       <description>CI pushes a new latest, then sets spec.rollout.restartedAt on the LynqForm. Lynq restarts each tenant's Deployment maxSkew at a time and stops when a restart is not Ready.</description>
     </item>
     <item>
+      <title>Lifecycle hooks: run a Job before a change lands and after a row goes away</title>
+      <link>https://lynq.sh/blog/introducing-lifecycle-hooks</link>
+      <guid isPermaLink="true">https://lynq.sh/blog/introducing-lifecycle-hooks</guid>
+      <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
+      <author>Lynq Team</author>
+      <description>A LynqForm can now run a Job before a LynqNode change is applied, after it is Ready, and around its deletion, for migrations, smoke tests and cleanup outside the cluster.</description>
+    </item>
+    <item>
       <title>Try Lynq in your browser: the Playground</title>
       <link>https://lynq.sh/blog/introducing-the-playground</link>
       <guid isPermaLink="true">https://lynq.sh/blog/introducing-the-playground</guid>

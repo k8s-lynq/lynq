@@ -133,4 +133,8 @@ The [alert rules](/docs/operate/monitoring#alerting) include `LynqHookFailed`,
   hooks) until it succeeds, is retried or skipped, or is set to `Ignore`.
 - **A running hook is never interrupted.** A revision that arrives while one runs waits for that
   Job to finish; the revision it replaced is then never applied.
+- **`postApply` can start while the old pod is still terminating.** Ready means the new pods are
+  Ready, not that every Service has stopped routing to the old ones. A smoke test needs its own
+  timeout (`wget -T 5`); without one, a request to the dying pod can use up the hook's
+  `timeoutSeconds`. The Job's `backoffLimit` then retries it.
 - **There is no LynqForm-level hook.** Nothing runs once per rollout across all nodes.

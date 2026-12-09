@@ -6,4 +6,4 @@
 3:[["children",{"s":{"n":"slug","t":"d","k":"why-i-built-lynq","s":[]},"h":96,"c":"$Q4"}]]
 2:[["children",{"s":"blog","h":96,"c":"$Q3"}]]
 1:[["children",{"s":"(home)","h":96,"c":"$Q2"}]]
-0:{"b":"aZPtbvhj6YuLEQFWy0RiF","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"4DmUuF7mWiF5QImnf4WP3","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
