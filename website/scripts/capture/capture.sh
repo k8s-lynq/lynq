@@ -11,7 +11,7 @@
 #   KEEP=0 website/scripts/capture/capture.sh     # also delete the cluster afterwards
 #   LYNQ_VERSION=1.1.23 …                         # pin a chart version (default: latest)
 #   KIND_IMAGE=kindest/node:v1.33.0 …              # node image for a new cluster (default: v1.34.0)
-#   ONLY="troubleshoot rollout" …                  # run some parts: hero, troubleshoot, rollout, dashboard
+#   ONLY="troubleshoot rollout" …                  # run some parts: hero, troubleshoot, rollout, dashboard, namespaces
 #
 # The dashboard part screenshots the Lynq Dashboard (light and dark) into
 # website/public/captures/dashboard/; it shows what the other parts left, so run it after them:
@@ -130,6 +130,8 @@ until_ok() {
 }
 # has NS KIND/NAME JSONPATH VALUE — the field at JSONPATH equals VALUE.
 has() { [[ "$(k -n "$1" get "$2" -o jsonpath="$3" 2>/dev/null)" == "$4" ]]; }
+# hasc KIND/NAME JSONPATH VALUE — the same for a cluster-scoped object.
+hasc() { [[ "$(k get "$1" -o jsonpath="$2" 2>/dev/null)" == "$3" ]]; }
 # Capture in namespace $NS2 (shown with -n).
 # Arguments with shell metacharacters are shown single-quoted, so the command can be copied.
 kn() {
@@ -250,6 +252,54 @@ kn ro-11-events get events --field-selector involvedObject.kind=LynqForm
 capture ro-12-apply-fix "kubectl apply -f lynqform-1.28.yaml -n $NS2" -- k -n "$NS2" apply -f "$RO/lynqform-1.28.yaml"
 until_ok 600 has "$NS2" lynqform/web '{.status.rollout.phase}' Complete
 kn ro-13-get-form-recovered get lynqform web
+fi
+
+# --- namespaces: one namespace per customer row (blog: provision a namespace per customer) ----
+if run namespaces; then
+NS2=tenants
+NSX="$ROOT/examples/namespace-per-customer"
+log "namespace-per-customer scenario in namespace $NS2"
+sql "DROP TABLE IF EXISTS tenants; $(cat "$NSX/rows.sql")"
+for n in acme beta gamma delta; do k delete namespace "$n" --ignore-not-found --wait >/dev/null; done
+k delete namespace "$NS2" --ignore-not-found --wait >/dev/null
+k create namespace "$NS2" >/dev/null
+k -n "$NS2" create secret generic mysql-credentials --from-literal=password="$DB_PASSWORD" >/dev/null
+# ResourceQuota is not in Lynq's default role: grant it (examples/namespace-per-customer/rbac.yaml).
+k apply -f "$NSX/rbac.yaml" >/dev/null
+k -n "$NS2" apply -f "$NSX/lynqhub.yaml" -f "$NSX/lynqform.yaml" >/dev/null
+until_ok 300 has "$NS2" lynqhub/tenants '{.status.ready}' 3
+kn ns-01-get-nodes get lynqnodes
+kc ns-02-get-namespaces get namespaces -L lynq.sh/node -l lynq.sh/node-namespace="$NS2"
+kc ns-03-get-acme get resourcequota,networkpolicy,deployment -n acme
+kc ns-04-quotas get resourcequota -A -l lynq.sh/node-namespace="$NS2" \
+  -o 'custom-columns=NAMESPACE:.metadata.namespace,CPU:.spec.hard.requests\.cpu,MEMORY:.spec.hard.requests\.memory,PODS:.spec.hard.pods'
+
+# A customer whose namespace already exists, with a quota someone set by hand. Lynq takes over the
+# namespace (nothing in it conflicts), but does not overwrite the quota's limits, which another
+# manager owns (conflictPolicy: Stuck), so the new row's node reports a conflict.
+k create namespace delta >/dev/null
+capture ns-05-existing-namespace "kubectl create quota quota --hard=pods=3 -n delta" -- k create quota quota --hard=pods=3 -n delta
+sc ns-06-insert-delta "INSERT INTO tenants (id, plan) VALUES ('delta', 'pro');"
+until_ok 180 has "$NS2" lynqnode/delta-tenant '{.status.conditions[?(@.type=="Conflicted")].status}' True
+kn ns-07-get-nodes-conflict get lynqnodes
+kn ns-08-events-conflict events --for lynqnode/delta-tenant
+# Deleting the hand-made quota hands the fields back; the next reconcile creates Lynq's.
+capture ns-09-delete-quota "kubectl delete resourcequota quota -n delta" -- k delete resourcequota quota -n delta
+until_ok 180 has "$NS2" lynqnode/delta-tenant '{.status.conditions[?(@.type=="Ready")].status}' True
+kc ns-10-delta-resolved get resourcequota quota -n delta -o 'custom-columns=NAME:.metadata.name,PODS:.spec.hard.pods,MANAGED-BY:.metadata.labels.lynq\.sh/node'
+
+# A row that goes away: its namespace and everything in it are deleted (deletionPolicy: Delete).
+sc ns-11-deactivate-beta "UPDATE tenants SET active = FALSE WHERE id = 'beta';"
+until_ok 240 bash -c "! kubectl --context $CTX get namespace beta"
+kc ns-12-after-deactivate get namespaces -L lynq.sh/node -l lynq.sh/node-namespace="$NS2"
+
+# The same with deletionPolicy: Retain on the Namespace: it stays, marked as orphaned.
+capture ns-13-apply-retain "kubectl apply -f lynqform-retain.yaml -n $NS2" -- k -n "$NS2" apply -f "$NSX/lynqform-retain.yaml"
+until_ok 120 hasc namespace/gamma '{.metadata.annotations.lynq\.sh/deletion-policy}' Retain
+sc ns-14-deactivate-gamma "UPDATE tenants SET active = FALSE WHERE id = 'gamma';"
+until_ok 180 hasc namespace/gamma '{.metadata.labels.lynq\.sh/orphaned}' true
+kc ns-15-retained get namespace gamma --show-labels
+kc ns-16-retained-contents get resourcequota,networkpolicy,deployment -n gamma
 fi
 
 cat >"$OUT/meta.json" <<EOF

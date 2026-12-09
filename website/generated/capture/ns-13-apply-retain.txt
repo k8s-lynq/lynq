@@ -1,0 +1,2 @@
+$ kubectl apply -f lynqform-retain.yaml -n tenants
+lynqform.operator.lynq.sh/tenant configured

@@ -1,0 +1,24 @@
+# Lynq's role covers the kinds with a field of their own in a LynqForm. A ResourceQuota goes in
+# `manifests`, so Lynq needs permission for it. The subject is the service account the chart
+# creates; adjust it if you installed Lynq under another release name or namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: lynq-resourcequotas
+rules:
+  - apiGroups: [""]
+    resources: [resourcequotas]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: lynq-resourcequotas
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: lynq-resourcequotas
+subjects:
+  - kind: ServiceAccount
+    name: lynq-controller-manager
+    namespace: lynq-system

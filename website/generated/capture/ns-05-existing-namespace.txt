@@ -1,0 +1,2 @@
+$ kubectl create quota quota --hard=pods=3 -n delta
+resourcequota/quota created

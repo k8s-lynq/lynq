@@ -1,0 +1,3 @@
+$ kubectl get resourcequota quota -n delta -o custom-columns=NAME:.metadata.name,PODS:.spec.hard.pods,MANAGED-BY:.metadata.labels.lynq\.sh/node
+NAME    PODS   MANAGED-BY
+quota   20     delta-tenant

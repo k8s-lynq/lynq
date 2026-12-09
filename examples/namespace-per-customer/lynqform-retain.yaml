@@ -1,0 +1,65 @@
+# lynqform.yaml, except that a customer's namespace stays when its row goes: deletionPolicy: Retain
+# on the Namespace. What is inside it is still removed (Delete is the default), so it stays empty
+# unless those resources are retained too.
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: tenant
+spec:
+  hubId: tenants
+  namespaces:
+    - id: ns
+      nameTemplate: "{{ .uid }}"
+      deletionPolicy: Retain
+      spec:
+        apiVersion: v1
+        kind: Namespace
+  manifests:
+    - id: quota
+      nameTemplate: quota
+      targetNamespace: "{{ .uid }}"
+      dependIds: [ns]
+      spec:
+        apiVersion: v1
+        kind: ResourceQuota
+        spec:
+          hard:
+            requests.cpu: '{{ if eq .plan "pro" }}2{{ else }}500m{{ end }}'
+            requests.memory: '{{ if eq .plan "pro" }}2Gi{{ else }}512Mi{{ end }}'
+            pods: '{{ if eq .plan "pro" }}20{{ else }}5{{ end }}'
+  networkPolicies:
+    - id: same-namespace-only
+      nameTemplate: same-namespace-only
+      targetNamespace: "{{ .uid }}"
+      dependIds: [ns]
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        spec:
+          podSelector: {}
+          policyTypes: [Ingress]
+          ingress:
+            - from:
+                - podSelector: {}
+  deployments:
+    - id: app
+      nameTemplate: app
+      targetNamespace: "{{ .uid }}"
+      dependIds: [ns, quota]
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: 1
+          selector:
+            matchLabels: { app: web }
+          template:
+            metadata:
+              labels: { app: web }
+            spec:
+              containers:
+                - name: web
+                  image: nginx:1.28
+                  # A quota on requests.cpu/memory rejects pods that do not set them.
+                  resources:
+                    requests: { cpu: 100m, memory: 64Mi }

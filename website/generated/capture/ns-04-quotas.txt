@@ -1,0 +1,5 @@
+$ kubectl get resourcequota -A -l lynq.sh/node-namespace=tenants -o custom-columns=NAMESPACE:.metadata.namespace,CPU:.spec.hard.requests\.cpu,MEMORY:.spec.hard.requests\.memory,PODS:.spec.hard.pods
+NAMESPACE   CPU    MEMORY   PODS
+acme        2      2Gi      20
+beta        500m   512Mi    5
+gamma       2      2Gi      20
