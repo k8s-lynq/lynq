@@ -34,3 +34,6 @@ public/engine/
 public/sqlite/
 # Rendered by scripts/render-examples.mjs before every build.
 generated/render/
+# Licenses of redistributed third-party code, written by scripts/gen-notices.mjs before every build.
+generated/notices.json
+public/third-party-notices.txt
