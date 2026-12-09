@@ -810,6 +810,13 @@ approaches the timeout, move the slow scenarios to their own top-level `Describe
 that focuses on it, and add the same name to `other`'s skip list and to the branch `exclude`
 entries for PostgreSQL and SQLite.
 
+Only `main`, tags and a manual run (`workflow_dispatch`) run the full matrix: three datasources ×
+three Kubernetes versions × every group. Any other branch runs every group on MySQL and only
+`core` on PostgreSQL and SQLite, all on the newest Kubernetes version. A test that depends on the
+datasource therefore belongs in a `core` `Describe`, or a branch never runs it on PostgreSQL or
+SQLite. When adding a Kubernetes version, put it last in `k8s-version` and move the branch
+`exclude` entries to the versions before it.
+
 **Critical Rules**:
 1. **Always use 60-minute timeout minimum**: E2E tests build Docker images, create Kind clusters, install cert-manager, and deploy the operator. This takes significant time.
    ```bash

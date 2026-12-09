@@ -8,6 +8,8 @@ on:
       - '**/*.md'
       - '.claude/**'
   # pull_request:
+  # Runs the full matrix on any branch, for a change that needs it before main.
+  workflow_dispatch:
 
 # A newer commit on the same PR or branch makes an older run moot; main keeps every run.
 concurrency:
