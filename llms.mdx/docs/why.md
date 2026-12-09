@@ -45,7 +45,7 @@ Lynq works alongside GitOps: keep cluster-level configuration (operators, CRDs, 
 
 - **Datasource polling**: each hub reads a table or view at its configured sync interval. See [Configure a datasource](/docs/guides/datasource).
 - **Polling, not change capture.** Rows are read every `syncInterval`, so a change is applied within that interval.
-- **Kubernetes resources only.** Cloud resources (databases, buckets, DNS) go through a Kubernetes API such as [Crossplane](/docs/integrations/crossplane) or [ExternalDNS](/docs/integrations/external-dns), which a LynqForm can template.
+- **Kubernetes resources only.** Cloud resources (databases, buckets, DNS) go through a Kubernetes API such as [Crossplane](/docs/integrations/crossplane) or [ExternalDNS](/docs/integrations/external-dns), which a LynqForm can template. A [lifecycle hook](/docs/concepts/lifecycle-hooks) Job can run a step against outside state, such as a migration or removing an account. Lynq runs it but does not track what it created.
 - **No approval step per change.** A row change is applied. If every change needs a human sign-off, a Git-based workflow fits better.
 - **Not a replacement for GitOps** for cluster-level configuration.
 - **One active controller.** Leader election provides it; two simultaneously active leaders are not fenced.

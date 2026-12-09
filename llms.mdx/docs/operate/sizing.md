@@ -20,7 +20,7 @@ Usage observed in two environments:
 - Several thousand managed Kubernetes objects in cache
 - The annotation-driven skip path active: most reconciles make no child-resource API write, because `lynq.sh/applied-hash` matches the hash of the desired spec
 
-CPU spikes briefly during each force-reapply (every `ForceReapplyInterval`, 10 minutes) and after a LynqForm change, then drops to near idle. In steady state, most CPU goes to processing watch events, not to reconciles. See [Architecture › Drift Correction](/docs/concepts/how-it-works#drift-correction).
+CPU spikes briefly during each force-reapply (every `ForceReapplyInterval`, 10 minutes) and after a LynqForm change, then drops to near idle. Between those bursts, a reconcile usually applies nothing: the hash matches, so it makes no write and costs little. See [Architecture › Drift Correction](/docs/concepts/how-it-works#drift-correction).
 
 Memory grows with the number of managed objects in the controller-runtime informer cache. It stays roughly flat while that number does not change.
 

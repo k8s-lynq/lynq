@@ -21,7 +21,7 @@ flowchart LR
     class Custom ext
 ```
 
-The interface requires two methods: `QueryNodes` (query active rows) and `Close` (release connections). The production SQL adapters share the implementation in `internal/datasource/sql.go`.
+The interface requires three methods: `QueryRows` (one query, split into active rows and the UIDs of inactive ones), `QueryNodes` (the active rows only) and `Close` (release connections). The production SQL adapters share the implementation in `internal/datasource/sql.go`.
 
 ## Prerequisites [#prerequisites]
 
@@ -41,15 +41,28 @@ type Datasource interface {
     // QueryNodes retrieves active node rows from the datasource
     QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error)
 
+    // QueryRows retrieves active node rows and the UIDs of the inactive ones, from one query.
+    QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error)
+
     // Close closes the datasource connection
     io.Closer
+}
+
+// QueryResult is one query's rows, split by activation.
+type QueryResult struct {
+    Active       []NodeRow // rows whose activate value is truthy
+    InactiveUIDs []string  // UIDs of the other rows
 }
 ```
 
 Implement two methods:
 
-1. **`QueryNodes()`**: read the rows from your datasource.
-2. **`Close()`**: release resources (connections, files).
+1. **`QueryRows()`**: read the rows from your datasource. The LynqHub controller calls this one.
+   It uses `InactiveUIDs` to tell a deactivated row from a deleted one when it records why it
+   deletes a LynqNode (`lynq.sh/delete-reason`, which [delete hooks](/docs/concepts/lifecycle-hooks)
+   read as `.deleteReason`).
+2. **`QueryNodes()`**: the active rows only. Return `QueryRows(...).Active`.
+3. **`Close()`**: release resources (connections, files).
 
 ### Step 2: Study the Shared Datasource Implementation [#step-2-study-the-shared-datasource-implementation]
 
@@ -105,8 +118,8 @@ func NewYourAdapter(config Config) (*YourAdapter, error) {
     return &YourAdapter{conn: conn}, nil
 }
 
-// QueryNodes queries active nodes from [YourDatasource]
-func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
+// QueryRows queries every row from [YourDatasource] and splits it by activation
+func (a *YourAdapter) QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error) {
     // 1. Build query/request
     //    Use config.Table for table/collection name
     //    Use config.ValueMappings for required columns
@@ -114,8 +127,8 @@ func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]Nod
 
     // 2. Execute query
 
-    // 3. Scan results into []NodeRow
-    var nodes []NodeRow
+    // 3. Scan results into a QueryResult
+    var result QueryResult
     for /* iterate results */ {
         row := NodeRow{
             UID:       "", // Required
@@ -129,13 +142,24 @@ func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]Nod
             row.Extra[key] = "" // Get value from result
         }
 
-        // Filter: only include active nodes
+        // Split: active rows are provisioned, inactive UIDs are reported
         if isActive(row.Activate) {
-            nodes = append(nodes, row)
+            result.Active = append(result.Active, row)
+        } else {
+            result.InactiveUIDs = append(result.InactiveUIDs, row.UID)
         }
     }
 
-    return nodes, nil
+    return result, nil
+}
+
+// QueryNodes returns the active rows only
+func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
+    result, err := a.QueryRows(ctx, config)
+    if err != nil {
+        return nil, err
+    }
+    return result.Active, nil
 }
 
 // Close closes the datasource connection
@@ -166,8 +190,10 @@ Every `NodeRow` has these fields:
 - `Extra`: a map of the additional mapped columns.
 </Callout>
 
-<Callout type="warn" title="Filtering">
-Filter out inactive rows (`activate` is false or 0). Keep an active row whose `hostOrUrl` is empty or unmapped.
+<Callout type="warn" title="Inactive rows">
+Return an inactive row's UID (`activate` is false or 0) in `InactiveUIDs`, never in `Active`. If you drop it instead, every deactivation is reported to delete hooks as `row-deleted`.
+
+Keep an active row whose `hostOrUrl` is empty or unmapped.
 </Callout>
 
 ### Step 5: Register Your Adapter [#step-5-register-your-adapter]
@@ -187,18 +213,24 @@ const (
 
 // NewDatasource creates a new datasource adapter based on the source type
 func NewDatasource(sourceType SourceType, config Config) (Datasource, error) {
+    var adapter *sqlAdapter
+    var err error
     switch sourceType {
     case SourceTypeMySQL:
-        return NewMySQLAdapter(config)
+        adapter, err = NewMySQLAdapter(config)
     case SourceTypePostgreSQL:
-        return newPostgreSQLAdapter(config)
+        adapter, err = newPostgreSQLAdapter(config)
     case SourceTypeSQLite:
-        return newSQLiteAdapter(config)
-    case SourceTypeYours: // Add your case
+        adapter, err = newSQLiteAdapter(config)
+    case SourceTypeYours: // Add your case: it is not a *sqlAdapter, so return it here
         return NewYourAdapter(config)
     default:
         return nil, fmt.Errorf("unsupported datasource type: %s", sourceType)
     }
+    if err != nil {
+        return nil, err
+    }
+    return adapter, nil
 }
 ```
 
@@ -208,6 +240,7 @@ Add your source to the API types in `api/v1/lynqhub_types.go`:
 
 ```go
 // SourceType defines the type of external data source
+// +kubebuilder:validation:Enum=mysql;postgresql;sqlite;yourdatasource
 type SourceType string
 
 const (
@@ -217,30 +250,23 @@ const (
     SourceTypeYours      SourceType = "yourdatasource" // Add
 )
 
-// LynqHubSourceSpec defines the data source configuration
-type LynqHubSourceSpec struct {
-    // Type of the data source
-    // +kubebuilder:validation:Enum=mysql;postgresql;sqlite;yourdatasource
+// DataSource defines the external data source configuration
+// +kubebuilder:validation:XValidation:rule="(self.type == 'mysql') == has(self.mysql) && (self.type == 'postgresql') == has(self.postgresql) && (self.type == 'sqlite') == has(self.sqlite) && (self.type == 'yourdatasource') == has(self.yourdatasource)",message="configure exactly the selected datasource"
+type DataSource struct {
+    // Type is the type of data source
     // +kubebuilder:validation:Required
     Type SourceType `json:"type"`
 
-    // MySQL database configuration
-    // +optional
-    MySQL *MySQLSourceSpec `json:"mysql,omitempty"`
+    // ... syncInterval
 
-    // PostgreSQL database configuration
-    // +optional
-    PostgreSQL *PostgreSQLSourceSpec `json:"postgresql,omitempty"`
-
-    // Your datasource configuration
-    // +optional
-    YourDatasource *YourDatasourceSpec `json:"yourdatasource,omitempty"` // Add
-
-    // ... rest of spec
+    MySQL          *MySQLSource          `json:"mysql,omitempty"`
+    PostgreSQL     *PostgreSQLSource     `json:"postgresql,omitempty"`
+    SQLite         *SQLiteSource         `json:"sqlite,omitempty"`
+    YourDatasource *YourDatasourceSource `json:"yourdatasource,omitempty"` // Add
 }
 
-// YourDatasourceSpec defines [YourDatasource] configuration
-type YourDatasourceSpec struct {
+// YourDatasourceSource defines [YourDatasource] configuration
+type YourDatasourceSource struct {
     // Host address
     // +kubebuilder:validation:Required
     Host string `json:"host"`
@@ -251,9 +277,12 @@ type YourDatasourceSpec struct {
     Port int32 `json:"port,omitempty"`
 
     // Add your configuration fields
-    // Follow same pattern as MySQLSourceSpec
+    // Follow same pattern as MySQLSource
 }
 ```
+
+Extend the `XValidation` rule on `DataSource` as shown, or the API server rejects every hub of your
+type. Then run `make manifests generate`.
 
 ### Step 7: Update Controller Logic [#step-7-update-controller-logic]
 
@@ -288,23 +317,20 @@ func (r *LynqHubReconciler) buildDatasourceConfig(registry *lynqv1.LynqHub, pass
 }
 ```
 
-If your datasource uses password secrets, update `queryDatabase()`:
+If your datasource uses password secrets, `queryDatabase()` picks the Secret reference by source
+type and reads it once. Add your type next to the others:
 
 ```go
-// Get password from Secret (MySQL/PostgreSQL/YourDatasource)
-password := ""
-if registry.Spec.Source.MySQL != nil && registry.Spec.Source.MySQL.PasswordRef != nil {
-    // ... MySQL password logic
-} else if registry.Spec.Source.YourDatasource != nil && registry.Spec.Source.YourDatasource.PasswordRef != nil {
-    // Add your password logic
-    secret := &corev1.Secret{}
-    if err := r.Get(ctx, types.NamespacedName{
-        Name:      registry.Spec.Source.YourDatasource.PasswordRef.Name,
-        Namespace: registry.Namespace,
-    }, secret); err != nil {
-        return nil, fmt.Errorf("failed to get password secret: %w", err)
-    }
-    password = string(secret.Data[registry.Spec.Source.YourDatasource.PasswordRef.Key])
+var ref *lynqv1.SecretRef
+source := registry.Spec.Source
+if source.Type == lynqv1.SourceTypeMySQL && source.MySQL != nil {
+    ref = source.MySQL.PasswordRef
+}
+if source.Type == lynqv1.SourceTypePostgreSQL && source.PostgreSQL != nil {
+    ref = source.PostgreSQL.PasswordRef
+}
+if source.Type == lynqv1.SourceTypeYours && source.YourDatasource != nil { // Add
+    ref = source.YourDatasource.PasswordRef
 }
 ```
 
@@ -320,7 +346,7 @@ import (
     "testing"
 )
 
-func TestYourAdapter_QueryNodes(t *testing.T) {
+func TestYourAdapter_QueryRows(t *testing.T) {
     // Test setup
     adapter, err := NewYourAdapter(Config{
         Host:     "localhost",
@@ -333,7 +359,7 @@ func TestYourAdapter_QueryNodes(t *testing.T) {
     defer adapter.Close()
 
     // Test query
-    nodes, err := adapter.QueryNodes(context.Background(), QueryConfig{
+    result, err := adapter.QueryRows(context.Background(), QueryConfig{
         Table: "nodes",
         ValueMappings: ValueMappings{
             UID:       "id",
@@ -343,12 +369,15 @@ func TestYourAdapter_QueryNodes(t *testing.T) {
     })
 
     if err != nil {
-        t.Fatalf("QueryNodes failed: %v", err)
+        t.Fatalf("QueryRows failed: %v", err)
     }
 
-    // Verify results
-    if len(nodes) == 0 {
-        t.Error("Expected nodes, got none")
+    // Verify results: seed one active and one inactive row
+    if len(result.Active) == 0 {
+        t.Error("Expected active rows, got none")
+    }
+    if len(result.InactiveUIDs) == 0 {
+        t.Error("Expected the inactive row's UID, got none")
     }
 }
 
@@ -362,127 +391,30 @@ func TestYourAdapter_Close(t *testing.T) {
 }
 ```
 
-Cover connection setup, query execution, row mapping, error handling, filtering and cleanup.
+Cover connection setup, query execution, row mapping, error handling, the split between active rows and inactive UIDs, and cleanup.
 
 ### Step 9: Add Documentation [#step-9-add-documentation]
 
-Add a page for your datasource under `website/content/docs/guides/`:
+User documentation lives on the website, not in `docs/`:
 
-```markdown
-# [YourDatasource] Datasource Configuration
+- Add a section for your datasource to `website/content/docs/guides/datasource.mdx`: prerequisites,
+  connection fields, defaults and limits.
+- Add the datasource to the supported list in `README.md`.
+- Add one bullet under `## [Unreleased]` → `### Added` in `CHANGELOG.md`.
 
-This guide covers configuring Lynq with [YourDatasource].
+Follow `website/CONTENT.md`: examples are shown from `examples/` with `<RepoFile>`, never pasted.
 
-## Prerequisites
+### Step 10: Create an Example [#step-10-create-an-example]
 
-- [YourDatasource] version X.X+
-- Network connectivity from operator to datasource
-- Read-only credentials
+Add an example hub at `examples/datasources/yourdatasource.yaml`, next to `postgresql.yaml` and
+`sqlite.yaml`, and show it on the datasource page with
+`<RepoFile path="examples/datasources/yourdatasource.yaml" />`.
 
-## Basic Configuration
+### Step 11: Add an E2E Fixture [#step-11-add-an-e2e-fixture]
 
-\```yaml
-apiVersion: operator.lynq.sh/v1
-kind: LynqHub
-metadata:
-  name: my-hub
-spec:
-  source:
-    type: yourdatasource
-    yourdatasource:
-      host: your-host.example.com
-      port: 5432
-      username: node_reader
-      passwordRef:
-        name: yourdatasource-credentials
-        key: password
-      database: nodes_db
-      table: nodes
-    syncInterval: 1m
-  valueMappings:
-    uid: node_id
-    hostOrUrl: node_url
-    activate: is_active
-\```
-
-## Configuration Reference
-
-[Document all configuration options...]
-```
-
-Add it to the datasource guide (`website/content/docs/guides/datasource.mdx`):
-
-```markdown
-## Supported Datasources
-
-| Datasource | Connection | Configuration block |
-|------------|--------|-------|
-| MySQL | TCP | `source.mysql` |
-| PostgreSQL | TCP | `source.postgresql` |
-| SQLite | Read-only mounted file | `source.sqlite` |
-| [Yours] | [Connection] | `source.yourdatasource` |
-```
-
-Then add a `## [Yours] Connection` section next to the existing PostgreSQL, SQLite and MySQL sections.
-
-### Step 10: Update Release Documentation [#step-10-update-release-documentation]
-
-Add the datasource to the limits list in `README.md`:
-```markdown
-- **MySQL, PostgreSQL, SQLite and [YourDatasource] only**: rows are read from a table or view. ...
-```
-
-And to the roadmap (`website/content/pages/roadmap.mdx`):
-```markdown
-## v1.X
-
-### New Features
-- ✅ **[YourDatasource] Support**
-  - Full [YourDatasource] integration
-  - Connection pooling
-  - SSL/TLS support
-```
-
-### Step 11: Create Examples [#step-11-create-examples]
-
-Add sample manifests under `examples/datasources/`, next to `postgresql.yaml` and `sqlite.yaml`.
-
-`examples/datasources/yourdatasource-secret.yaml`:
-```yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: yourdatasource-credentials
-  namespace: default
-type: Opaque
-stringData:
-  password: "your-password-here"
-```
-
-`examples/datasources/yourdatasource.yaml`:
-```yaml
-apiVersion: operator.lynq.sh/v1
-kind: LynqHub
-metadata:
-  name: yourdatasource-hub
-  namespace: default
-spec:
-  source:
-    type: yourdatasource
-    yourdatasource:
-      host: your-host.example.com
-      port: 5432
-      username: tenant_reader
-      passwordRef:
-        name: yourdatasource-credentials
-        key: password
-      database: tenants_db
-      table: nodes
-    syncInterval: 1m
-  valueMappings:
-    uid: id
-    activate: active
-```
+The E2E suite runs the same scenarios on every datasource (`test/e2e/datasource_test_adapter.go`,
+selected with `LYNQ_E2E_DATASOURCE`). Add a fixture for yours and a value to the `datasource`
+matrix in `.github/workflows/test-e2e.yml`.
 
 ### Step 12: Test End-to-End [#step-12-test-end-to-end]
 
@@ -504,20 +436,19 @@ make install
 # 5. Run locally
 make run
 
-# 6. Apply examples
-kubectl apply -f examples/datasources/yourdatasource-secret.yaml
+# 6. Apply the example
 kubectl apply -f examples/datasources/yourdatasource.yaml
 
 # 7. Verify
 kubectl get lynqhubs
-kubectl describe lynqhub yourdatasource-hub
+kubectl describe lynqhub <hub-name>
 kubectl get lynqnodes
 ```
 
 Check that:
 - [ ] Connection succeeds
 - [ ] Query returns expected rows
-- [ ] Active filtering works
+- [ ] Inactive rows are reported in `InactiveUIDs`
 - [ ] Extra mappings work
 - [ ] LynqNode CRs are created
 - [ ] Status updates correctly
@@ -549,7 +480,6 @@ Before submitting your PR:
 - [ ] Configuration reference complete
 - [ ] Examples added
 - [ ] README updated
-- [ ] Roadmap updated
 - [ ] CHANGELOG entry added
 
 ### Quality [#quality]

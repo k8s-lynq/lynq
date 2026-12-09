@@ -13,6 +13,7 @@ Check these before you run Lynq in production:
 - [ ] Container images are scanned for vulnerabilities.
 - [ ] A node isolation model is chosen (namespace-per-node is recommended).
 - [ ] NetworkPolicies are applied if nodes should not reach each other.
+- [ ] LynqForm write access is limited to people allowed to run workloads in the LynqNode namespaces ([lifecycle hook Jobs](#lifecycle-hook-jobs)).
 
 ## Credentials Management [#credentials-management]
 
@@ -65,6 +66,8 @@ env:
 
 ### Operator Permissions [#operator-permissions]
 
+The names on this page (`lynq-controller-manager`, `lynq-manager-role`) are those of the plain manifests and of a Helm release named `lynq`, as in [Install](/docs/install). The chart derives them from the release name: a release named `ops` creates `ops-lynq-controller-manager`. The controller Deployment names its service account: `kubectl get deployment -n lynq-system -o jsonpath='{.items[*].spec.template.spec.serviceAccountName}'`.
+
 The default RBAC in `config/rbac/` grants the operator service account (`lynq-controller-manager`):
 
 | Resource | Verbs | Scope |
@@ -73,9 +76,20 @@ The default RBAC in `config/rbac/` grants the operator service account (`lynq-co
 | `lynqhubs/status`, `lynqforms/status`, `lynqnodes/status` | `get`, `update`, `patch` | Cluster |
 | `namespaces` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
 | Managed resources (Deployments, Services, etc.) | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
+| `jobs` (`batch`) | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster. Also used for [lifecycle hook Jobs](#lifecycle-hook-jobs) |
 | `events` | `create`, `patch` | Cluster |
 | `leases` | `get`, `list`, `watch`, `create`, `update`, `patch`, `delete` | `lynq-system` |
 | `secrets` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
+
+### Lifecycle hook Jobs [#lifecycle-hook-jobs]
+
+A LynqForm with `spec.hooks` makes the operator create Jobs with the image, command and `serviceAccountName` the form gives, in the LynqNode's namespace. Anyone who can edit a LynqForm can therefore run a pod as any ServiceAccount in those namespaces, through the operator's Job permission. Grant LynqForm write access only to people allowed to run workloads there.
+
+- Pod Security Admission and ResourceQuotas of the namespace apply to hook pods.
+- Delete hook Jobs have no ownerReference. They expire by `ttlSecondsAfterFinished` (3600 seconds unless the hook sets it).
+- The operator reads Namespaces to skip delete hooks when the node's namespace is terminating.
+
+See [Lifecycle hooks](/docs/concepts/lifecycle-hooks).
 
 ### Minimal Single-Namespace Role [#minimal-single-namespace-role]
 

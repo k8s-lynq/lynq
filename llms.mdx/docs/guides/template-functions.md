@@ -28,6 +28,19 @@ Lynq adds the names of the LynqHub and the LynqForm:
 .templateRef  # LynqForm name
 ```
 
+### Hook variables (hook Jobs only) [#hook-variables-hook-jobs-only]
+
+Available in the Job `spec` of a [lifecycle hook](/docs/concepts/lifecycle-hooks), on top of every variable above:
+
+```yaml
+.hook.stage     # PreApply, PostApply, PreDelete or PostDelete
+.hook.id        # The hook's id
+.hook.revision  # Apply hooks: the revision the hook runs for. Delete hooks: the LynqNode UID
+.deleteReason   # row-deleted, deactivated, form-unlinked or manual. Empty in apply hooks
+```
+
+They are not defined in resource templates. Templates render with `missingkey=error`, so `{{ .hook.id }}` in a resource is a render error, not an empty string.
+
 ### Custom Variables [#custom-variables]
 
 From `extraValueMappings` in LynqHub:

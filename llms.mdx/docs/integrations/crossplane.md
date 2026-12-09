@@ -172,7 +172,7 @@ For a full setup with RDS, S3, CloudFront, Deployments and an Ingress, see the [
 ## Caveats [#caveats]
 
 - **Provider install time**: Crossplane providers are OCI packages that are pulled and started after `kubectl apply`. Allow 2 to 5 minutes before they report Healthy.
-- **Cloud costs**: Crossplane provisions real infrastructure, which is billed. Set `deletionPolicy: Retain` on databases, so deactivating a row does not delete its data.
+- **Cloud costs**: Crossplane provisions real infrastructure, which is billed. Set `deletionPolicy: Retain` on databases, so deactivating a row does not delete its data. To take a final dump or snapshot before a node's database is deleted, add a `preDelete` [lifecycle hook](/docs/concepts/lifecycle-hooks). Its `.deleteReason` tells a deactivated row from a deleted one.
 - **Timeout sizing**: an RDS instance takes 10 to 20 minutes. Set `timeoutSeconds: 1200` on dedicated instances (the default is 300). Set `waitForReady: false` on CloudFront (15 to 30 minutes): Lynq then counts the resource as ready once it is applied, and the LynqNode does not wait for it.
 - **Provider credentials**: each Crossplane provider needs its own `ProviderConfig`. If it is missing or wrong, every managed resource of that provider stays `NotSynced`.
 

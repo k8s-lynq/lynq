@@ -1,8 +1,9 @@
 # LynqNode condition reasons (/docs/reference/conditions)
 
 A LynqNode reports trouble on two conditions. `Degraded=True` means something needs you: a
-resource failed or conflicts, or the node's template could not be used. `Ready=False` without
-`Degraded` means resources are still on their way, and usually needs nothing.
+resource failed or conflicts, the node's template could not be used, or a lifecycle hook failed.
+`Ready=False` without `Degraded` means resources are still on their way or a lifecycle hook is
+running, and usually needs nothing.
 
 Read a node's conditions with:
 

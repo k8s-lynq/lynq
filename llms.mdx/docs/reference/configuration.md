@@ -64,6 +64,7 @@ Increase memory before scaling beyond a few hundred LynqNodes — the controller
 | Database connection, sync interval, column mappings | `LynqHub` spec | [Datasource](/docs/guides/datasource) |
 | Resource blueprints, rollout settings | `LynqForm` spec | [Templates](/docs/guides/templates) |
 | CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy | Per-resource in `LynqForm` | [Policies](/docs/concepts/policies) |
+| Lifecycle hooks (migrations, smoke tests, external cleanup) | `LynqForm` `spec.hooks` | [Lifecycle hooks](/docs/concepts/lifecycle-hooks) |
 | Prometheus metrics, alerting | Operator flags + Prometheus config | [Monitoring](/docs/operate/monitoring) |
 | RBAC, network policies, credentials | Cluster config + SecretRef | [Security](/docs/operate/security) |
 

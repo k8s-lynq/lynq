@@ -58,6 +58,26 @@ DeletionPolicy is evaluated at **creation time**. The tracking mechanism (ownerR
 | `lynq.sh/hub` | Hub name |
 | `lynq.sh/uid` | Row UID |
 
+### Annotations on LynqNode CRs [#annotations-on-lynqnode-crs]
+
+The row values and rollout annotations the hub writes are listed in [Resource lifecycle](/docs/concepts/lifecycle). These control [lifecycle hooks](/docs/concepts/lifecycle-hooks):
+
+| Annotation | Set by | Value |
+|-----------|--------|-------|
+| `lynq.sh/delete-reason` | LynqHub controller, right before it deletes the node | `row-deleted`, `deactivated` or `form-unlinked`; hooks read it as `.deleteReason` |
+| `lynq.sh/retry-hooks` | You | Any new value re-runs a failed apply hook |
+| `lynq.sh/skip-hooks` | You | `"true"` skips the delete hooks of a node being deleted |
+
+### On hook Jobs (set by LynqNode controller) [#on-hook-jobs-set-by-lynqnode-controller]
+
+| Label | Value |
+|-------|-------|
+| `lynq.sh/node` | LynqNode name |
+| `lynq.sh/node-namespace` | LynqNode namespace |
+| `lynq.sh/hook-stage` | `preapply`, `postapply`, `predelete` or `postdelete` |
+| `lynq.sh/hook-id` | The hook's `id` |
+| `lynq.sh/hook-revision` | First 8 characters of the revision |
+
 ### On managed resources (set by LynqNode controller) [#on-managed-resources-set-by-lynqnode-controller]
 
 | Label | Set when | Value |
@@ -72,6 +92,8 @@ DeletionPolicy is evaluated at **creation time**. The tracking mechanism (ownerR
 |-----------|-------|---------|
 | `lynq.sh/deletion-policy` | `"Delete"` or `"Retain"` | Stored at creation; used during orphan cleanup |
 | `lynq.sh/created-once` | `"true"` | Marks resources created with `creationPolicy: Once` |
+| `lynq.sh/applied-hash` | Hash of the desired spec | Written with each apply; an equal hash on the next reconcile skips the apply |
+| `lynq.sh/apply-start-time` | RFC3339 timestamp | Written when a changed spec is applied; the readiness timeout is measured from it |
 | `lynq.sh/orphaned-at` | RFC3339 timestamp | When orphaned |
 | `lynq.sh/orphaned-reason` | `"RemovedFromTemplate"` or `"LynqNodeDeleted"` | Why orphaned |
 
@@ -123,7 +145,8 @@ kubectl get lynqnodes -l lynq.sh/hub=<hub-name>
 ### Operations [#operations]
 
 ```bash
-# Force reconciliation
+# Trigger a reconcile. No code reads this annotation: any annotation change
+# fires the LynqNode watch
 kubectl annotate lynqnode <name> lynq.sh/force-reconcile=$(date +%s) --overwrite
 
 # Describe (shows events)

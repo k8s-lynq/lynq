@@ -13,6 +13,7 @@
 - [Resource Lifecycle](/llms.mdx/docs/concepts/lifecycle.md): Lynq resource lifecycle internals: tracking labels, orphan markers, finalizers, cross-namespace resources, and watch predicates.
 - [Policies](/llms.mdx/docs/concepts/policies.md): Control resource lifecycle with Lynq's four policy types: CreationPolicy, DeletionPolicy, ConflictPolicy, and PatchStrategy.
 - [Dependency Management](/llms.mdx/docs/concepts/dependencies.md): Define resource ordering with dependency graphs in Lynq. Learn about DAG-based topological sorting, cycle detection, and the interactive dependency visualizer.
+- [Lifecycle Hooks](/llms.mdx/docs/concepts/lifecycle-hooks.md): Run a Job before or after a LynqNode's change is applied, and before or after its resources are cleaned up: migrations, smoke tests, and removing state outside the cluster.
 - [Glossary](/llms.mdx/docs/concepts/glossary.md): Definitions for Lynq-specific terms: CRDs, labels, annotations, policy types, template functions, and core Kubernetes concepts used throughout the docs.
 
 - **Guides**

@@ -569,7 +569,7 @@ Definitions of the terms these docs use. Each links to the page that explains it
 
 **DeletionPolicy**: the per-resource policy for LynqNode deletion. `Delete` (default) sets an `ownerReference`, so Kubernetes garbage collection removes the resource. `Retain` uses label-based tracking and leaves the resource in the cluster. The policy is evaluated at creation time, not at deletion time. → [Policies](/docs/concepts/policies)
 
-**drift detection**: finding and correcting manual changes to managed resources. Lynq reacts to watch events on child resources and also requeues each LynqNode every 30 seconds.
+**drift detection**: finding and correcting manual changes to managed resources. Lynq reacts to watch events on child resources, re-applies every resource every 10 minutes (the force-reapply), and requeues each LynqNode every 30 seconds to refresh its status.
 
 ---
 
@@ -583,11 +583,13 @@ Definitions of the terms these docs use. Each links to the page that explains it
 
 **fieldManager**: the SSA identifier that records which client owns which fields. Lynq's field manager is `lynq-operator`. Other controllers keep ownership of their own fields.
 
-**finalizer**: a Kubernetes mechanism that blocks deletion until cleanup completes. Lynq adds `lynqnode.operator.lynq.sh/finalizer` to every LynqNode CR, so its resources are cleaned up before the CR is removed.
+**finalizer**: a Kubernetes mechanism that blocks deletion until cleanup completes. Lynq adds `lynqnode.operator.lynq.sh/finalizer` to every LynqNode CR, so its resources are cleaned up, and its delete hooks finish, before the CR is removed.
 
 ---
 
 ## H [#h]
+
+**hook (lifecycle hook)**: a Job a LynqForm runs at one point of each LynqNode's life: `preApply` before a new revision is applied, `postApply` after it is Ready, `preDelete` and `postDelete` around the node's deletion. It runs once per revision. See [Lifecycle Hooks](/docs/concepts/lifecycle-hooks).
 
 **hub**: short for LynqHub. See [LynqHub](/docs/reference/lynqhub).
 
@@ -653,6 +655,8 @@ Definitions of the terms these docs use. Each links to the page that explains it
 **RecordOps**: Lynq's term for changing infrastructure through database record operations (INSERT, UPDATE, DELETE). See [Infrastructure as Data](#i).
 
 **reconciliation**: the control loop that compares desired state (templates and database rows) with cluster state and applies the difference. A database sync, a CRD change, a child resource change or the 30-second periodic requeue triggers it.
+
+**revision**: a LynqNode's desired state: its resources, its apply hooks and its row values. A LynqForm change or a row change makes a new revision. The periodic force-reapply and drift correction do not. Apply hooks run once per revision. See [Lifecycle Hooks](/docs/concepts/lifecycle-hooks).
 
 ---
 
@@ -787,11 +791,12 @@ sequenceDiagram
 
     Note over DB,SSA: Hub Sync Cycle (default: every 30 seconds)
 
-    RC->>DB: SELECT * FROM nodes WHERE activate=TRUE
-    DB-->>RC: Active node rows
+    RC->>DB: SELECT uid, activate, extra columns FROM nodes
+    DB-->>RC: Rows
+    RC->>RC: Keep rows where activate is truthy
 
     RC->>API: Create/Update LynqNode CRs (desired set)
-    RC->>API: Delete LynqNodes not in desired set
+    RC->>API: Record lynq.sh/delete-reason, delete LynqNodes not in desired set
 
     TC->>API: Validate Form-Hub linkage
 
@@ -799,6 +804,9 @@ sequenceDiagram
         TNC->>API: Get LynqNode spec
         TNC->>TNC: Build dependency graph (dependIds)
         TNC->>TNC: Topological sort resources
+        opt New revision with preApply hooks
+            TNC->>API: Run preApply hook Jobs, wait for success
+        end
 
         loop For Each Resource (in dependency order)
             TNC->>TNC: Render template (name, namespace, spec)
@@ -809,6 +817,10 @@ sequenceDiagram
                 TNC->>API: Wait for Ready condition
                 API-->>TNC: Ready (or timeout after timeoutSeconds)
             end
+        end
+
+        opt New revision with postApply hooks, every resource Ready
+            TNC->>API: Run postApply hook Jobs, wait for success
         end
 
         TNC->>API: Update LynqNode status
@@ -825,7 +837,7 @@ Syncs the database on `spec.source.syncInterval` (default: 30s):
 
 1. Queries external datasource; filters rows where `activate` is truthy
 2. Calculates desired LynqNode set: `referencingForms × activeRows`
-3. Creates missing LynqNode CRs, updates existing ones, deletes excess
+3. Creates missing LynqNode CRs, updates existing ones, deletes excess. Before it deletes a LynqNode, it records why in `lynq.sh/delete-reason` (`row-deleted`, `deactivated` or `form-unlinked`), which delete hooks read as `.deleteReason`
 4. Records events on the LynqHub: `NodeDeleting`, `NodeDeleted`, `NodeDeletionFailed`
 5. Updates `status.{referencingTemplates, desired, ready, failed}`
 
@@ -842,14 +854,18 @@ Go template syntax is checked earlier, by the LynqForm validating webhook, when 
 
 This controller creates and updates the resources. It runs when a LynqNode is created or updated, when a child resource changes (`Owns()` watches), and every 30 seconds:
 
-1. **Finalizer handling.** On deletion, run cleanup, then remove the finalizer (`lynqnode.operator.lynq.sh/finalizer`).
+1. **Finalizer handling.** On deletion, run the `preDelete` hooks, clean up the resources, run the `postDelete` hooks, then remove the finalizer (`lynqnode.operator.lynq.sh/finalizer`). See [Lifecycle Hooks](/docs/concepts/lifecycle-hooks).
 2. **Template evaluation.** Render every resource spec with the node's data.
 3. **Orphan detection.** Compare `status.appliedResources` with the current desired set, and handle each orphan by its `DeletionPolicy`.
 4. **Dependency resolution.** Build a DAG from `dependIds`. A cycle fails the reconcile at once.
-5. **Force-reapply gating.** If `time.Since(status.lastFullReconcileAt) >= ForceReapplyInterval` (default 10 minutes), set `forceReapply=true`, so this pass skips the per-resource skip check. A nil `lastFullReconcileAt` is stamped with the current time and the first forced pass waits one full interval. This prevents a re-apply storm on every controller restart.
-6. **Resource application.** Apply in topological order. A resource is skipped when `lynq.sh/applied-hash` on the live object matches the desired hash and `forceReapply` is false, or when a dependency failed and `skipOnDependencyFailure` is true.
-7. **Readiness gate.** With `waitForReady: true` (the default), wait for the resource to become Ready. The timeout (`timeoutSeconds`, default 300) is measured from the `lynq.sh/apply-start-time` annotation, which is stamped when a changed spec is applied and kept while the spec is unchanged.
-8. **Status update.** Write `readyResources`, `failedResources`, `desiredResources` and `appliedResources`. After a successful force-reapply, set `lastFullReconcileAt` to now.
+5. **`preApply` hooks.** For a new revision, run the `preApply` hook Jobs. Nothing of the revision is applied, orphan cleanup included, until they succeed.
+6. **Force-reapply gating.** If `time.Since(status.lastFullReconcileAt) >= ForceReapplyInterval` (default 10 minutes), set `forceReapply=true`, so this pass skips the per-resource skip check. A nil `lastFullReconcileAt` is stamped with the current time and the first forced pass waits one full interval. This prevents a re-apply storm on every controller restart.
+7. **Resource application.** Apply in topological order. A resource is skipped when `lynq.sh/applied-hash` on the live object matches the desired hash and `forceReapply` is false, or when a dependency failed and `skipOnDependencyFailure` is true.
+8. **Readiness gate.** With `waitForReady: true` (the default), wait for the resource to become Ready. The timeout (`timeoutSeconds`, default 300) is measured from the `lynq.sh/apply-start-time` annotation, which is stamped when a changed spec is applied and kept while the spec is unchanged.
+9. **`postApply` hooks.** Once every resource of a new revision is Ready, run the `postApply` hook Jobs. The node is Ready only after they succeed.
+10. **Status update.** Write `readyResources`, `failedResources`, `desiredResources` and `appliedResources`. After a successful force-reapply, set `lastFullReconcileAt` to now.
+
+Hooks run once per revision: a LynqForm change or a row change. The force-reapply, drift correction and readiness regressions do not change the revision and never run a hook.
 
 ## Key Design Patterns [#key-design-patterns]
 
@@ -933,6 +949,143 @@ Each LynqNode is also requeued every 30 seconds (`RequeueAfter: 30s`), so a chil
 - [Policies](/docs/concepts/policies): creation, deletion and conflict policies
 - [Dependencies](/docs/concepts/dependencies): the dependency graph, ordering and failure handling
 
+# Lifecycle Hooks (/docs/concepts/lifecycle-hooks)
+
+A lifecycle hook is a Job that a LynqForm runs at one point of each LynqNode's life: before a
+change is applied (`preApply`), after it is Ready (`postApply`), and around the node's deletion
+(`preDelete`, `postDelete`). Use hooks for the work a Kubernetes resource cannot express: a schema
+migration before a new image rolls out, a smoke test that gates a rollout, or removing a database
+branch, a DNS record or an account when the row goes away.
+
+## When does each hook run? [#when-does-each-hook-run]
+
+| Hook | Runs | Blocks until it succeeds | Typical use |
+|---|---|---|---|
+| `preApply` | Before a new revision of the node is applied | The revision is not applied, not even partly | Schema migration, creating an external dependency |
+| `postApply` | Once every resource of the revision is Ready | The node is not `Ready` | Smoke test, registering the node somewhere |
+| `preDelete` | When the LynqNode is deleted, before its resources are cleaned up | The cleanup | Backup, data export |
+| `postDelete` | After the resources are cleaned up | The LynqNode's finalizer | Removing state outside the cluster |
+
+A **revision** is the node's desired state: its resources, its apply hooks and its row values. A
+LynqForm change and a row change are both new revisions, and so is a restart with
+`spec.rollout.restartedAt`, so `preApply` runs before the pods restart and `postApply` after. The periodic re-apply that corrects
+drift (every 10 minutes) and a resource that loses its pods are not, so they never run a hook.
+
+```mermaid
+stateDiagram-v2
+  [*] --> PreApply: new revision
+  PreApply --> Applying: preApply hooks succeeded
+  Applying --> PostApply: every resource Ready
+  PostApply --> Synced: postApply hooks succeeded
+  Synced --> PreApply: next revision
+  PreApply --> Failed
+  PostApply --> Failed
+  Failed --> PreApply: next revision, or a retry request
+```
+
+`kubectl get lynqnodes` shows the phase in the `HOOK` column, and `status.hooks` records the Job
+the node is on.
+
+## How do I add hooks to a LynqForm? [#how-do-i-add-hooks-to-a-lynqform]
+
+Add a `hooks` section. Each hook is a `batch/v1` Job, written as a template like the form's
+resources:
+
+<RepoFile path="examples/lifecycle-hooks/lynqform.yaml" />
+
+| Field | Default | Meaning |
+|---|---|---|
+| `id` | required | Unique across every hook and resource of the form |
+| `spec` | required | A `batch/v1` Job. Lynq names it, puts it in the LynqNode's namespace and labels it |
+| `timeoutSeconds` | `600` | Becomes the Job's `activeDeadlineSeconds`, unless the Job sets one |
+| `failurePolicy` | `Fail` | `Fail` blocks (see below); `Ignore` records the failure and continues |
+
+Hooks of one stage run one at a time, in the order you list them. Inside a hook, the node's
+variables are available, plus:
+
+| Variable | Value |
+|---|---|
+| `.hook.stage` | `PreApply`, `PostApply`, `PreDelete` or `PostDelete` |
+| `.hook.id` | The hook's `id` |
+| `.hook.revision` | The revision the hook runs for (apply hooks), or the LynqNode's UID (delete hooks) |
+| `.deleteReason` | Why the node is deleted: `row-deleted`, `deactivated`, `form-unlinked`, or `manual` when the LynqHub did not record one (a `kubectl delete`, or the LynqHub itself was deleted). Empty in apply hooks |
+
+## What happens when a hook fails? [#what-happens-when-a-hook-fails]
+
+| Hook | `failurePolicy: Fail` | `failurePolicy: Ignore` |
+|---|---|---|
+| `preApply` | The node is `Degraded` (`HookFailed`) and the revision is never applied. Lynq does not run the hook again by itself | Recorded; the revision is applied |
+| `postApply` | The node stays `Ready=False` (`HookFailed`) and `Degraded`. A LynqForm rollout with `maxSkew` keeps the node's slot and stalls | Recorded; the node becomes Ready |
+| `preDelete`, `postDelete` | The finalizer stays. Lynq runs the hook again after a backoff (30 seconds, doubling to 5 minutes) | Recorded; the deletion continues |
+
+A hook whose template cannot be rendered (for example, it names a column the hub does not map) fails the
+same way, without creating a Job: its `HookFailed` event says it could not be rendered.
+
+To run a failed apply hook again, push a fix (a new revision), or annotate the node with a new
+value:
+
+```bash
+kubectl annotate lynqnode <name> lynq.sh/retry-hooks="$(date +%s)" --overwrite
+```
+
+Lynq exposes the state for a retry pipeline instead of retrying on its own: a migration that ran
+twice by itself can do more damage than one that waits for you. `lynqnode_hook_failed` is 1 while a
+hook is failed, and the `LynqHookFailed` alert fires on it ([runbook](/docs/operate/runbooks#lynqhookfailed)).
+
+<Callout type="warning" title="Write hooks that can run twice">
+A delete hook can run after what it removes is already gone, and any hook can run again if the
+controller restarted before it recorded the result. Make each hook succeed when there is nothing
+left to do.
+</Callout>
+
+## When are delete hooks skipped? [#when-are-delete-hooks-skipped]
+
+The node is still cleaned up, and Lynq records a `HookSkipped` event and
+`lynqnode_hook_skipped_total`, when:
+
+- the node never applied anything, so there is nothing outside the cluster to remove;
+- the node has the annotation `lynq.sh/skip-hooks: "true"` (use it to let a deletion stuck on a
+  broken hook finish);
+- the node's namespace is being deleted: a Job cannot be created there, and waiting would hold
+  the namespace's deletion forever.
+
+## Where do hook Jobs live? [#where-do-hook-jobs-live]
+
+In the LynqNode's namespace, named `{node}-{stage}-{id}-{revision}`: the stage lower-cased and the
+first 8 characters of the revision, with a `-2`, `-3`… suffix for later attempts. A name longer than
+63 characters is cut and ends with a hash of the full name.
+
+- Apply hook Jobs are owned by the LynqNode. Lynq keeps the latest Job of each hook and deletes the
+  older ones, so you can read the last run's logs.
+- Delete hook Jobs have no owner: with foreground deletion the garbage collector would delete them
+  together with the node, mid-run. They are removed by `ttlSecondsAfterFinished`, one hour after
+  they finish unless the Job sets its own.
+
+## How do I watch hooks? [#how-do-i-watch-hooks]
+
+| Signal | Use |
+|---|---|
+| `lynqnode_hook_failed`, `lynqnode_hook_running` | Current state per node and hook |
+| `lynqnode_hook_started_timestamp_seconds`, `lynqnode_hook_attempt` | How long a run has taken, which attempt it is |
+| `lynqnode_hook_runs_total`, `lynqnode_hook_duration_seconds` | Results and durations over time |
+| `lynqnode_hook_skipped_total` | Hooks that did not run or whose failure was ignored |
+| Events `HookStarted`, `HookSucceeded`, `HookFailed`, `HookTimedOut`, `HookSkipped`, `HookRetryRequested` | `kubectl describe lynqnode <name>` |
+
+The [alert rules](/docs/operate/monitoring#alerting) include `LynqHookFailed`,
+`LynqDeletionBlockedByHook`, `LynqHookRunningLong` and `LynqHookSkipped`.
+
+## Limits [#limits]
+
+- **Hooks run per LynqNode.** A migration of a database every node shares runs once per node. Make
+  it idempotent, or run it outside Lynq.
+- **A hook only sees Secrets that already exist.** For a first `preApply`, a Secret that is one of
+  the node's own resources has not been created yet.
+- **A hook under `failurePolicy: Fail` blocks** the revision (apply hooks) or the deletion (delete
+  hooks) until it succeeds, is retried or skipped, or is set to `Ignore`.
+- **A running hook is never interrupted.** A revision that arrives while one runs waits for that
+  Job to finish; the revision it replaced is then never applied.
+- **There is no LynqForm-level hook.** Nothing runs once per rollout across all nodes.
+
 # Resource Lifecycle (/docs/concepts/lifecycle)
 
 Lynq tracks managed resources with labels, annotations, owner references and finalizers. It uses them to clean up, retain and re-adopt resources, including resources in other namespaces.
@@ -972,6 +1125,8 @@ Same-namespace resources with `deletionPolicy: Delete` (the default) use Kuberne
 |-----------|-------|---------|
 | `lynq.sh/deletion-policy` | `"Delete"` or `"Retain"` | Stored at creation time; used during orphan cleanup |
 | `lynq.sh/created-once` | `"true"` | Set when `creationPolicy: Once` resource is created; prevents re-application |
+| `lynq.sh/applied-hash` | Hash of the desired spec | Written with each apply; an equal hash on the next reconcile skips the apply |
+| `lynq.sh/apply-start-time` | RFC3339 timestamp | Written when a changed spec is applied; the readiness timeout is measured from it |
 
 ### Annotations Set on LynqNode CRs [#annotations-set-on-lynqnode-crs]
 
@@ -985,8 +1140,14 @@ The LynqHub controller stamps these annotations on every LynqNode CR it creates.
 | `lynq.sh/extra` | JSON-encoded object | All `extraValueMappings` keys/values packed into a single annotation |
 | `lynq.sh/template-generation` | int (from `LynqForm.metadata.generation`) | Used by rollout tracking to detect template changes |
 | `lynq.sh/rollout-update-start` | RFC3339 timestamp | Stamped each time the hub re-renders the node spec |
+| `lynq.sh/rollout-completed-generation` | Form generation, or `""` | `""` while the node's LynqForm rollout is pending; set to the generation once the hub sees the node Ready for it |
+| `lynq.sh/delete-reason` | `row-deleted`, `deactivated` or `form-unlinked` | Written right before the hub deletes the node; [delete hooks](/docs/concepts/lifecycle-hooks) read it as `.deleteReason` |
 
-(The `.uid` template variable comes from the LynqNode's `lynq.sh/uid` label, not an annotation.)
+You can set two annotations yourself, both for [lifecycle hooks](/docs/concepts/lifecycle-hooks):
+`lynq.sh/retry-hooks` (a new value re-runs a failed hook) and `lynq.sh/skip-hooks: "true"` (a node
+being deleted skips its delete hooks).
+
+(The `.uid` template variable comes from the LynqNode's `spec.uid`, not an annotation.)
 
 ---
 
@@ -1074,18 +1235,20 @@ The LynqNode finalizer runs in this order:
 
 1. A user or the operator deletes the LynqNode CR.
 2. Kubernetes sets `deletionTimestamp` but does not delete the CR while the finalizer is present.
-3. The LynqNode controller runs `cleanupLynqNodeResources()`, which reads the `lynq.sh/deletion-policy` annotation of each managed resource:
+3. If the LynqForm has `preDelete` [hooks](/docs/concepts/lifecycle-hooks), the LynqNode controller runs them and waits for them.
+4. The LynqNode controller runs `cleanupLynqNodeResources()`, which reads the `lynq.sh/deletion-policy` annotation of each managed resource:
    - `Delete`: removes the resource from the cluster.
    - `Retain`: removes the tracking labels, adds orphan markers and leaves the resource in place.
-4. The controller removes the finalizer.
-5. Kubernetes deletes the LynqNode CR.
+5. If the LynqForm has `postDelete` hooks, the controller runs them and waits for them.
+6. The controller removes the finalizer.
+7. Kubernetes deletes the LynqNode CR.
 
 The LynqHub finalizer runs in this order:
 
 1. The hub is deleted. The finalizer holds it until cleanup finishes.
 2. The hub controller runs `cleanupRetainResources()`: for each of its LynqNodes, it removes the `ownerReferences` from resources with `deletionPolicy: Retain`.
 3. The hub controller removes the finalizer.
-4. Each LynqNode has the hub as its controller owner, so Kubernetes garbage collection deletes the LynqNode CRs. Each LynqNode then runs its own finalizer (above).
+4. Each LynqNode has the hub as its controller owner, so Kubernetes garbage collection deletes the LynqNode CRs. Each LynqNode then runs its own finalizer (above), delete hooks included. The hub records no `lynq.sh/delete-reason` on these nodes, so their hooks see `.deleteReason` as `manual`.
 
 ---
 
@@ -1282,7 +1445,7 @@ jobs:
     spec: ...
 ```
 
-Lynq adds the annotation `lynq.sh/created-once: "true"` to track creation. Use `Once` for anything that must run exactly once, such as init Jobs, database migrations and bootstrap scripts.
+Lynq adds the annotation `lynq.sh/created-once: "true"` to track creation. Use `Once` for anything that must run exactly once per node, such as init Jobs and bootstrap scripts. A migration that must run before every change of the node belongs in a [`preApply` hook](/docs/concepts/lifecycle-hooks), and cleanup outside the cluster when the row goes away in a `postDelete` hook.
 
 ## DeletionPolicy [#deletionpolicy]
 
@@ -1438,6 +1601,7 @@ The policy-related events:
 - `ResourceConflict`: a conflict under the `Stuck` policy.
 - `DependencySkipped`: a resource skipped because a dependency failed.
 - `NodeDeleting` and `NodeDeleted` (on the LynqHub) and `LynqNodeDeleted` (on the LynqNode): deletion.
+- `HookStarted`, `HookSucceeded` and `HookFailed`: a [lifecycle hook](/docs/concepts/lifecycle-hooks) Job ran.
 
 Every reason is listed in [Monitoring → Events](/docs/operate/monitoring#events).
 
@@ -1486,7 +1650,7 @@ flowchart LR
     class Custom ext
 ```
 
-The interface requires two methods: `QueryNodes` (query active rows) and `Close` (release connections). The production SQL adapters share the implementation in `internal/datasource/sql.go`.
+The interface requires three methods: `QueryRows` (one query, split into active rows and the UIDs of inactive ones), `QueryNodes` (the active rows only) and `Close` (release connections). The production SQL adapters share the implementation in `internal/datasource/sql.go`.
 
 ## Prerequisites [#prerequisites]
 
@@ -1506,15 +1670,28 @@ type Datasource interface {
     // QueryNodes retrieves active node rows from the datasource
     QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error)
 
+    // QueryRows retrieves active node rows and the UIDs of the inactive ones, from one query.
+    QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error)
+
     // Close closes the datasource connection
     io.Closer
+}
+
+// QueryResult is one query's rows, split by activation.
+type QueryResult struct {
+    Active       []NodeRow // rows whose activate value is truthy
+    InactiveUIDs []string  // UIDs of the other rows
 }
 ```
 
 Implement two methods:
 
-1. **`QueryNodes()`**: read the rows from your datasource.
-2. **`Close()`**: release resources (connections, files).
+1. **`QueryRows()`**: read the rows from your datasource. The LynqHub controller calls this one.
+   It uses `InactiveUIDs` to tell a deactivated row from a deleted one when it records why it
+   deletes a LynqNode (`lynq.sh/delete-reason`, which [delete hooks](/docs/concepts/lifecycle-hooks)
+   read as `.deleteReason`).
+2. **`QueryNodes()`**: the active rows only. Return `QueryRows(...).Active`.
+3. **`Close()`**: release resources (connections, files).
 
 ### Step 2: Study the Shared Datasource Implementation [#step-2-study-the-shared-datasource-implementation]
 
@@ -1570,8 +1747,8 @@ func NewYourAdapter(config Config) (*YourAdapter, error) {
     return &YourAdapter{conn: conn}, nil
 }
 
-// QueryNodes queries active nodes from [YourDatasource]
-func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
+// QueryRows queries every row from [YourDatasource] and splits it by activation
+func (a *YourAdapter) QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error) {
     // 1. Build query/request
     //    Use config.Table for table/collection name
     //    Use config.ValueMappings for required columns
@@ -1579,8 +1756,8 @@ func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]Nod
 
     // 2. Execute query
 
-    // 3. Scan results into []NodeRow
-    var nodes []NodeRow
+    // 3. Scan results into a QueryResult
+    var result QueryResult
     for /* iterate results */ {
         row := NodeRow{
             UID:       "", // Required
@@ -1594,13 +1771,24 @@ func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]Nod
             row.Extra[key] = "" // Get value from result
         }
 
-        // Filter: only include active nodes
+        // Split: active rows are provisioned, inactive UIDs are reported
         if isActive(row.Activate) {
-            nodes = append(nodes, row)
+            result.Active = append(result.Active, row)
+        } else {
+            result.InactiveUIDs = append(result.InactiveUIDs, row.UID)
         }
     }
 
-    return nodes, nil
+    return result, nil
+}
+
+// QueryNodes returns the active rows only
+func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
+    result, err := a.QueryRows(ctx, config)
+    if err != nil {
+        return nil, err
+    }
+    return result.Active, nil
 }
 
 // Close closes the datasource connection
@@ -1631,8 +1819,10 @@ Every `NodeRow` has these fields:
 - `Extra`: a map of the additional mapped columns.
 </Callout>
 
-<Callout type="warn" title="Filtering">
-Filter out inactive rows (`activate` is false or 0). Keep an active row whose `hostOrUrl` is empty or unmapped.
+<Callout type="warn" title="Inactive rows">
+Return an inactive row's UID (`activate` is false or 0) in `InactiveUIDs`, never in `Active`. If you drop it instead, every deactivation is reported to delete hooks as `row-deleted`.
+
+Keep an active row whose `hostOrUrl` is empty or unmapped.
 </Callout>
 
 ### Step 5: Register Your Adapter [#step-5-register-your-adapter]
@@ -1652,18 +1842,24 @@ const (
 
 // NewDatasource creates a new datasource adapter based on the source type
 func NewDatasource(sourceType SourceType, config Config) (Datasource, error) {
+    var adapter *sqlAdapter
+    var err error
     switch sourceType {
     case SourceTypeMySQL:
-        return NewMySQLAdapter(config)
+        adapter, err = NewMySQLAdapter(config)
     case SourceTypePostgreSQL:
-        return newPostgreSQLAdapter(config)
+        adapter, err = newPostgreSQLAdapter(config)
     case SourceTypeSQLite:
-        return newSQLiteAdapter(config)
-    case SourceTypeYours: // Add your case
+        adapter, err = newSQLiteAdapter(config)
+    case SourceTypeYours: // Add your case: it is not a *sqlAdapter, so return it here
         return NewYourAdapter(config)
     default:
         return nil, fmt.Errorf("unsupported datasource type: %s", sourceType)
     }
+    if err != nil {
+        return nil, err
+    }
+    return adapter, nil
 }
 ```
 
@@ -1673,6 +1869,7 @@ Add your source to the API types in `api/v1/lynqhub_types.go`:
 
 ```go
 // SourceType defines the type of external data source
+// +kubebuilder:validation:Enum=mysql;postgresql;sqlite;yourdatasource
 type SourceType string
 
 const (
@@ -1682,30 +1879,23 @@ const (
     SourceTypeYours      SourceType = "yourdatasource" // Add
 )
 
-// LynqHubSourceSpec defines the data source configuration
-type LynqHubSourceSpec struct {
-    // Type of the data source
-    // +kubebuilder:validation:Enum=mysql;postgresql;sqlite;yourdatasource
+// DataSource defines the external data source configuration
+// +kubebuilder:validation:XValidation:rule="(self.type == 'mysql') == has(self.mysql) && (self.type == 'postgresql') == has(self.postgresql) && (self.type == 'sqlite') == has(self.sqlite) && (self.type == 'yourdatasource') == has(self.yourdatasource)",message="configure exactly the selected datasource"
+type DataSource struct {
+    // Type is the type of data source
     // +kubebuilder:validation:Required
     Type SourceType `json:"type"`
 
-    // MySQL database configuration
-    // +optional
-    MySQL *MySQLSourceSpec `json:"mysql,omitempty"`
+    // ... syncInterval
 
-    // PostgreSQL database configuration
-    // +optional
-    PostgreSQL *PostgreSQLSourceSpec `json:"postgresql,omitempty"`
-
-    // Your datasource configuration
-    // +optional
-    YourDatasource *YourDatasourceSpec `json:"yourdatasource,omitempty"` // Add
-
-    // ... rest of spec
+    MySQL          *MySQLSource          `json:"mysql,omitempty"`
+    PostgreSQL     *PostgreSQLSource     `json:"postgresql,omitempty"`
+    SQLite         *SQLiteSource         `json:"sqlite,omitempty"`
+    YourDatasource *YourDatasourceSource `json:"yourdatasource,omitempty"` // Add
 }
 
-// YourDatasourceSpec defines [YourDatasource] configuration
-type YourDatasourceSpec struct {
+// YourDatasourceSource defines [YourDatasource] configuration
+type YourDatasourceSource struct {
     // Host address
     // +kubebuilder:validation:Required
     Host string `json:"host"`
@@ -1716,9 +1906,12 @@ type YourDatasourceSpec struct {
     Port int32 `json:"port,omitempty"`
 
     // Add your configuration fields
-    // Follow same pattern as MySQLSourceSpec
+    // Follow same pattern as MySQLSource
 }
 ```
+
+Extend the `XValidation` rule on `DataSource` as shown, or the API server rejects every hub of your
+type. Then run `make manifests generate`.
 
 ### Step 7: Update Controller Logic [#step-7-update-controller-logic]
 
@@ -1753,23 +1946,20 @@ func (r *LynqHubReconciler) buildDatasourceConfig(registry *lynqv1.LynqHub, pass
 }
 ```
 
-If your datasource uses password secrets, update `queryDatabase()`:
+If your datasource uses password secrets, `queryDatabase()` picks the Secret reference by source
+type and reads it once. Add your type next to the others:
 
 ```go
-// Get password from Secret (MySQL/PostgreSQL/YourDatasource)
-password := ""
-if registry.Spec.Source.MySQL != nil && registry.Spec.Source.MySQL.PasswordRef != nil {
-    // ... MySQL password logic
-} else if registry.Spec.Source.YourDatasource != nil && registry.Spec.Source.YourDatasource.PasswordRef != nil {
-    // Add your password logic
-    secret := &corev1.Secret{}
-    if err := r.Get(ctx, types.NamespacedName{
-        Name:      registry.Spec.Source.YourDatasource.PasswordRef.Name,
-        Namespace: registry.Namespace,
-    }, secret); err != nil {
-        return nil, fmt.Errorf("failed to get password secret: %w", err)
-    }
-    password = string(secret.Data[registry.Spec.Source.YourDatasource.PasswordRef.Key])
+var ref *lynqv1.SecretRef
+source := registry.Spec.Source
+if source.Type == lynqv1.SourceTypeMySQL && source.MySQL != nil {
+    ref = source.MySQL.PasswordRef
+}
+if source.Type == lynqv1.SourceTypePostgreSQL && source.PostgreSQL != nil {
+    ref = source.PostgreSQL.PasswordRef
+}
+if source.Type == lynqv1.SourceTypeYours && source.YourDatasource != nil { // Add
+    ref = source.YourDatasource.PasswordRef
 }
 ```
 
@@ -1785,7 +1975,7 @@ import (
     "testing"
 )
 
-func TestYourAdapter_QueryNodes(t *testing.T) {
+func TestYourAdapter_QueryRows(t *testing.T) {
     // Test setup
     adapter, err := NewYourAdapter(Config{
         Host:     "localhost",
@@ -1798,7 +1988,7 @@ func TestYourAdapter_QueryNodes(t *testing.T) {
     defer adapter.Close()
 
     // Test query
-    nodes, err := adapter.QueryNodes(context.Background(), QueryConfig{
+    result, err := adapter.QueryRows(context.Background(), QueryConfig{
         Table: "nodes",
         ValueMappings: ValueMappings{
             UID:       "id",
@@ -1808,12 +1998,15 @@ func TestYourAdapter_QueryNodes(t *testing.T) {
     })
 
     if err != nil {
-        t.Fatalf("QueryNodes failed: %v", err)
+        t.Fatalf("QueryRows failed: %v", err)
     }
 
-    // Verify results
-    if len(nodes) == 0 {
-        t.Error("Expected nodes, got none")
+    // Verify results: seed one active and one inactive row
+    if len(result.Active) == 0 {
+        t.Error("Expected active rows, got none")
+    }
+    if len(result.InactiveUIDs) == 0 {
+        t.Error("Expected the inactive row's UID, got none")
     }
 }
 
@@ -1827,127 +2020,30 @@ func TestYourAdapter_Close(t *testing.T) {
 }
 ```
 
-Cover connection setup, query execution, row mapping, error handling, filtering and cleanup.
+Cover connection setup, query execution, row mapping, error handling, the split between active rows and inactive UIDs, and cleanup.
 
 ### Step 9: Add Documentation [#step-9-add-documentation]
 
-Add a page for your datasource under `website/content/docs/guides/`:
+User documentation lives on the website, not in `docs/`:
 
-```markdown
-# [YourDatasource] Datasource Configuration
+- Add a section for your datasource to `website/content/docs/guides/datasource.mdx`: prerequisites,
+  connection fields, defaults and limits.
+- Add the datasource to the supported list in `README.md`.
+- Add one bullet under `## [Unreleased]` → `### Added` in `CHANGELOG.md`.
 
-This guide covers configuring Lynq with [YourDatasource].
+Follow `website/CONTENT.md`: examples are shown from `examples/` with `<RepoFile>`, never pasted.
 
-## Prerequisites
+### Step 10: Create an Example [#step-10-create-an-example]
 
-- [YourDatasource] version X.X+
-- Network connectivity from operator to datasource
-- Read-only credentials
+Add an example hub at `examples/datasources/yourdatasource.yaml`, next to `postgresql.yaml` and
+`sqlite.yaml`, and show it on the datasource page with
+`<RepoFile path="examples/datasources/yourdatasource.yaml" />`.
 
-## Basic Configuration
+### Step 11: Add an E2E Fixture [#step-11-add-an-e2e-fixture]
 
-\```yaml
-apiVersion: operator.lynq.sh/v1
-kind: LynqHub
-metadata:
-  name: my-hub
-spec:
-  source:
-    type: yourdatasource
-    yourdatasource:
-      host: your-host.example.com
-      port: 5432
-      username: node_reader
-      passwordRef:
-        name: yourdatasource-credentials
-        key: password
-      database: nodes_db
-      table: nodes
-    syncInterval: 1m
-  valueMappings:
-    uid: node_id
-    hostOrUrl: node_url
-    activate: is_active
-\```
-
-## Configuration Reference
-
-[Document all configuration options...]
-```
-
-Add it to the datasource guide (`website/content/docs/guides/datasource.mdx`):
-
-```markdown
-## Supported Datasources
-
-| Datasource | Connection | Configuration block |
-|------------|--------|-------|
-| MySQL | TCP | `source.mysql` |
-| PostgreSQL | TCP | `source.postgresql` |
-| SQLite | Read-only mounted file | `source.sqlite` |
-| [Yours] | [Connection] | `source.yourdatasource` |
-```
-
-Then add a `## [Yours] Connection` section next to the existing PostgreSQL, SQLite and MySQL sections.
-
-### Step 10: Update Release Documentation [#step-10-update-release-documentation]
-
-Add the datasource to the limits list in `README.md`:
-```markdown
-- **MySQL, PostgreSQL, SQLite and [YourDatasource] only**: rows are read from a table or view. ...
-```
-
-And to the roadmap (`website/content/pages/roadmap.mdx`):
-```markdown
-## v1.X
-
-### New Features
-- ✅ **[YourDatasource] Support**
-  - Full [YourDatasource] integration
-  - Connection pooling
-  - SSL/TLS support
-```
-
-### Step 11: Create Examples [#step-11-create-examples]
-
-Add sample manifests under `examples/datasources/`, next to `postgresql.yaml` and `sqlite.yaml`.
-
-`examples/datasources/yourdatasource-secret.yaml`:
-```yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: yourdatasource-credentials
-  namespace: default
-type: Opaque
-stringData:
-  password: "your-password-here"
-```
-
-`examples/datasources/yourdatasource.yaml`:
-```yaml
-apiVersion: operator.lynq.sh/v1
-kind: LynqHub
-metadata:
-  name: yourdatasource-hub
-  namespace: default
-spec:
-  source:
-    type: yourdatasource
-    yourdatasource:
-      host: your-host.example.com
-      port: 5432
-      username: tenant_reader
-      passwordRef:
-        name: yourdatasource-credentials
-        key: password
-      database: tenants_db
-      table: nodes
-    syncInterval: 1m
-  valueMappings:
-    uid: id
-    activate: active
-```
+The E2E suite runs the same scenarios on every datasource (`test/e2e/datasource_test_adapter.go`,
+selected with `LYNQ_E2E_DATASOURCE`). Add a fixture for yours and a value to the `datasource`
+matrix in `.github/workflows/test-e2e.yml`.
 
 ### Step 12: Test End-to-End [#step-12-test-end-to-end]
 
@@ -1969,20 +2065,19 @@ make install
 # 5. Run locally
 make run
 
-# 6. Apply examples
-kubectl apply -f examples/datasources/yourdatasource-secret.yaml
+# 6. Apply the example
 kubectl apply -f examples/datasources/yourdatasource.yaml
 
 # 7. Verify
 kubectl get lynqhubs
-kubectl describe lynqhub yourdatasource-hub
+kubectl describe lynqhub <hub-name>
 kubectl get lynqnodes
 ```
 
 Check that:
 - [ ] Connection succeeds
 - [ ] Query returns expected rows
-- [ ] Active filtering works
+- [ ] Inactive rows are reported in `InactiveUIDs`
 - [ ] Extra mappings work
 - [ ] LynqNode CRs are created
 - [ ] Status updates correctly
@@ -2014,7 +2109,6 @@ Before submitting your PR:
 - [ ] Configuration reference complete
 - [ ] Examples added
 - [ ] README updated
-- [ ] Roadmap updated
 - [ ] CHANGELOG entry added
 
 ### Quality [#quality]
@@ -2137,8 +2231,8 @@ make install
 # Run controller locally (uses ~/.kube/config)
 make run
 
-# Run with debug logging
-LOG_LEVEL=debug make run
+# Run with debug logging (make run takes no flags; this skips its generate steps)
+go run ./cmd/main.go --zap-log-level=debug
 ```
 
 <Callout type="warn" title="Local Run Limitations">
@@ -2395,31 +2489,38 @@ goimports -w .
 ### Generate Code [#generate-code]
 
 ```bash
-# Generate CRD manifests, RBAC, etc.
-make generate
+# Generate CRD manifests, RBAC, webhook configurations
+make manifests
 
 # Generate DeepCopy methods
-make manifests
+make generate
 ```
 
 ## Project Structure [#project-structure]
 
 ```
 lynq/
-├── api/v1/                    # CRD types
+├── api/v1/                    # CRD types only; no webhooks, no client imports
 │   ├── lynqnode_types.go
 │   ├── lynqhub_types.go
 │   ├── lynqform_types.go
+│   ├── hook_types.go
 │   └── common_types.go
 ├── internal/controller/       # Controllers
 │   ├── lynqnode_controller.go
+│   ├── lynqnode_hooks.go      # Lifecycle hooks
 │   ├── lynqhub_controller.go
 │   └── lynqform_controller.go
+├── internal/webhook/v1/       # Defaulting/validating webhooks for LynqHub and LynqForm
+├── internal/render/           # LynqForm + row → objects; shared by controllers, lynq render, Playground
+├── internal/template/         # Template engine (text/template + sprig + Lynq functions)
+├── internal/graph/            # Dependency graph (dependIds, topological sort)
 ├── internal/apply/            # SSA apply engine
-├── internal/database/         # Database connectors
-├── internal/graph/            # Dependency graph
+├── internal/datasource/       # External datasource integrations
+│   └── query/                 # The hub's SELECT and row mapping; shared with the Playground
 ├── internal/readiness/        # Readiness checks
-├── internal/template/         # Template engine
+├── internal/status/           # Batched LynqNode status writes
+├── internal/fieldfilter/      # JSONPath field filtering for field-level ignore
 ├── internal/metrics/          # Prometheus metrics
 ├── config/                    # Kustomize configs
 │   ├── crd/                   # CRD manifests
@@ -2430,7 +2531,10 @@ lynq/
 │   ├── e2e/                   # E2E tests
 │   └── utils/                 # Test utilities
 ├── docs/                      # Documentation
-└── cmd/                       # Entry point
+└── cmd/
+    ├── main.go                # Operator entry point
+    ├── lynq/                  # lynq render CLI
+    └── playground-wasm/       # internal/render compiled to WebAssembly
 ```
 
 ## Adding Features [#adding-features]
@@ -3173,6 +3277,8 @@ For the reference (what each policy does), see [Policies](/docs/concepts/policie
 
 Deleting a LynqHub or LynqForm cascades to all LynqNode CRs, which triggers cleanup for every managed resource. To delete or recreate a Hub or Form and keep the resources underneath, set `deletionPolicy: Retain` before you make the change.
 
+Deleting the nodes also runs the form's delete hooks. Deleting a LynqHub deletes its LynqNodes through their ownerReference, so their [lifecycle hooks](/docs/concepts/lifecycle-hooks) see `.deleteReason` = `manual`. Deleting a LynqForm makes the hub delete its nodes with `.deleteReason` = `form-unlinked`. `Retain` keeps the Kubernetes resources, but a `preDelete` or `postDelete` hook still runs its cleanup outside the cluster.
+
 <Callout type="warn" title="DeletionPolicy is evaluated at creation time">
 `ownerReference` is set (or not) when a resource is first created. To keep the resources under a Hub or Form you are about to delete, update the policy and wait until every LynqNode has applied it. Delete after that.
 </Callout>
@@ -3224,14 +3330,22 @@ kubectl get lynqnodes -n lynq-system -o json | \
 kubectl get deployment acme-app -o jsonpath='{.metadata.ownerReferences}'
 ```
 
-**Step 4: Delete the Hub or Form**
+**Step 4: If the form has `preDelete` or `postDelete` hooks, skip them**
+
+The hub labels its LynqNodes with `lynq.sh/hub`. Annotate them so their deletion skips the delete hooks:
+
+```bash
+kubectl annotate lynqnodes -n <namespace> -l lynq.sh/hub=my-hub lynq.sh/skip-hooks=true
+```
+
+**Step 5: Delete the Hub or Form**
 
 ```bash
 kubectl delete lynqhub my-hub
 # LynqNode CRs are deleted; resources remain in cluster
 ```
 
-**Step 5: Find retained resources**
+**Step 6: Find retained resources**
 
 ```bash
 kubectl get all -A -l lynq.sh/orphaned=true
@@ -3743,6 +3857,8 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f \
     | grep -E "Failed to render resource|Reconciliation completed"
 ```
 
+A resource that fails to render logs `Failed to render resource` with its `id` and the template error. A LynqForm the LynqHub cannot render for a row logs `Failed to render template resources` with the row's `node`.
+
 ### Method 3: Check LynqNode Events [#method-3-check-lynqnode-events]
 
 A spec that fails to render is a `TemplateRenderError` event on the LynqNode. Here the LynqForm uses `.tier`, which the hub does not map (`examples/troubleshooting/lynqform-typo.yaml`), and the Service that depends on the Deployment is skipped:
@@ -3751,7 +3867,7 @@ A spec that fails to render is a `TemplateRenderError` event on the LynqNode. He
 
 `TemplateRenderError` is a spec that failed at apply time. A name, label or annotation template that fails is reported earlier, on the LynqHub, as `TemplateRenderFailed`.
 
-### Method 4: Simulate Rendering Locally [#method-4-simulate-rendering-locally]
+The reasons to look for:
 
 [`lynq render`](/docs/reference/cli) renders a LynqForm against rows from a CSV or JSON file with the same code as the controllers, so it uses the same functions and fails on the same missing variables:
 
@@ -3760,6 +3876,8 @@ lynq render --hub hub.yaml -f form.yaml --rows rows.csv
 ```
 
 It prints each object it would apply. A resource that fails to render is printed as a `# LynqNode ..., resource ...: <error>` comment, and the command exits with status 1.
+
+`lynq render` does not render [lifecycle hook](/docs/concepts/lifecycle-hooks) Jobs: they are rendered when they run. A hook template error fails that hook without creating a Job. Lynq emits a `HookFailed` event that says the hook could not be rendered, and records the run with result `render-error` in `lynqnode_hook_runs_total`. Under `failurePolicy: Fail`, an apply hook then marks the node `Degraded` (`HookFailed`), and a delete hook is retried with backoff until you fix the template or skip the hooks.
 
 ---
 
@@ -4750,6 +4868,11 @@ kubectl annotate pvc acme-data lynq.sh/created-once-
 
 **Use case:** an initialization task that runs once per node and is deleted with the node.
 
+To run a migration for every new revision, or to gate the node on its result, use a `preApply`
+[lifecycle hook](/docs/concepts/lifecycle-hooks) instead. A hook runs once per revision, a failed
+hook blocks the revision and marks the node `Degraded`, and its Job is not one of the node's
+resources. Keep this recipe for a Job that runs once per node lifetime.
+
 ### Configuration [#configuration-1]
 
 ```yaml
@@ -4787,7 +4910,7 @@ flowchart TD
     TemplateChange[Template Updated]
     SkipUpdate[Skip Update<br/>CreationPolicy=Once<br/>Job keeps running]
     ManualDelete[User Manually<br/>Deletes Job]
-    RecreateJob[Recreate Job<br/>on Next Reconcile]
+    RecreateJob[Recreate Job<br/>on Next Reconcile<br/>Job runs again]
     NodeDelete[Node Deleted]
     AutoDelete[Kubernetes GC<br/>Deletes Job<br/>via ownerReference]
     Cleanup[Cleanup Complete]
@@ -5142,6 +5265,19 @@ Lynq adds the names of the LynqHub and the LynqForm:
 .templateRef  # LynqForm name
 ```
 
+### Hook variables (hook Jobs only) [#hook-variables-hook-jobs-only]
+
+Available in the Job `spec` of a [lifecycle hook](/docs/concepts/lifecycle-hooks), on top of every variable above:
+
+```yaml
+.hook.stage     # PreApply, PostApply, PreDelete or PostDelete
+.hook.id        # The hook's id
+.hook.revision  # Apply hooks: the revision the hook runs for. Delete hooks: the LynqNode UID
+.deleteReason   # row-deleted, deactivated, form-unlinked or manual. Empty in apply hooks
+```
+
+They are not defined in resource templates. Templates render with `missingkey=error`, so `{{ .hook.id }}` in a resource is a render error, not an empty string.
+
 ### Custom Variables [#custom-variables]
 
 From `extraValueMappings` in LynqHub:
@@ -5443,6 +5579,7 @@ If you know Go templates, you know the syntax. Lynq adds variables and functions
 
 - Every `nameTemplate`, `spec`, `labelsTemplate` and `annotationsTemplate` field in a LynqForm is a Go `text/template` string.
 - Variables come from the LynqHub row: `uid`, `activate`, and every key in `extraValueMappings`.
+- The Job `spec` of each hook in `spec.hooks` is a template too. It gets every node variable plus the hook variables (`.hook.stage`, `.hook.id`, `.hook.revision`, `.deleteReason`). See [Lifecycle Hooks](/docs/concepts/lifecycle-hooks).
 - Templates can call the 200+ [Sprig functions](https://masterminds.github.io/sprig/) and the Lynq functions (`trunc63`, `toHost`, `sha1sum`, among others).
 
 ## Template Syntax [#template-syntax]
@@ -5550,6 +5687,7 @@ env:
 | [Resource Lifecycle](/docs/concepts/lifecycle) | Adding, removing, and re-adopting resources at runtime |
 | [Policies](/docs/concepts/policies) | `creationPolicy`, `deletionPolicy`, `conflictPolicy` |
 | [Dependencies](/docs/concepts/dependencies) | Resource ordering with `dependIds` |
+| [Lifecycle hooks](/docs/concepts/lifecycle-hooks) | Jobs before/after apply and delete |
 
 # Template Type Conversion (/docs/guides/typed-values)
 
@@ -5894,6 +6032,12 @@ Upgrading such a release with a chart up to 1.1.23 **deletes `lynq-system`**, th
 </Callout>
 
 ## Uninstall [#uninstall]
+
+If your LynqForms use [lifecycle hooks](/docs/concepts/lifecycle-hooks), deleting LynqNodes or the CRDs while the operator runs fires the `preDelete` and `postDelete` hooks of every node. Delete LynqNodes and CRDs before the operator: once it is gone, nodes keep their finalizer, hooks or not, and are not deleted. To uninstall without running delete hooks, mark every node first, while the operator still runs:
+
+```bash
+kubectl annotate lynqnodes --all -A lynq.sh/skip-hooks=true
+```
 
 ```bash
 # Remove operator (keeps CRDs and node data; crds.keep, the default).
@@ -6597,6 +6741,7 @@ manifests:
 |----------|-----|
 | `waitForReady: false` on CloudFront | The LynqNode is Ready in about 5 minutes instead of more than 30 |
 | `deletionPolicy: Retain` on databases | Deactivating a row does not delete its data |
+| A `preDelete` [lifecycle hook](/docs/concepts/lifecycle-hooks) that takes a final dump or snapshot | It runs before the node's database is deleted, and `.deleteReason` tells a deactivated row from a deleted one |
 | `writeConnectionSecretToRef` for credentials | Avoid hardcoding in templates |
 | Tag all cloud resources with `lynq.sh/uid` | Cost allocation and orphan detection |
 
@@ -6830,7 +6975,7 @@ For a full setup with RDS, S3, CloudFront, Deployments and an Ingress, see the [
 ## Caveats [#caveats]
 
 - **Provider install time**: Crossplane providers are OCI packages that are pulled and started after `kubectl apply`. Allow 2 to 5 minutes before they report Healthy.
-- **Cloud costs**: Crossplane provisions real infrastructure, which is billed. Set `deletionPolicy: Retain` on databases, so deactivating a row does not delete its data.
+- **Cloud costs**: Crossplane provisions real infrastructure, which is billed. Set `deletionPolicy: Retain` on databases, so deactivating a row does not delete its data. To take a final dump or snapshot before a node's database is deleted, add a `preDelete` [lifecycle hook](/docs/concepts/lifecycle-hooks). Its `.deleteReason` tells a deactivated row from a deleted one.
 - **Timeout sizing**: an RDS instance takes 10 to 20 minutes. Set `timeoutSeconds: 1200` on dedicated instances (the default is 300). Set `waitForReady: false` on CloudFront (15 to 30 minutes): Lynq then counts the resource as ready once it is applied, and the LynqNode does not wait for it.
 - **Provider credentials**: each Crossplane provider needs its own `ProviderConfig`. If it is missing or wrong, every managed resource of that provider stays `NotSynced`.
 
@@ -8350,6 +8495,7 @@ Lynq Dashboard is a web UI that shows the Hub → Form → Node topology and res
 - The Dashboard reads LynqHub, LynqForm, and LynqNode CRs via the Kubernetes API.
 - It renders the Hub → Form → Node hierarchy and shows resource status (Ready, Degraded, Failed counts) per node.
 - It stores no data. It is a read-only view of cluster state, and the UI refetches it every 30 seconds.
+- For a LynqNode whose LynqForm has [lifecycle hooks](/docs/concepts/lifecycle-hooks), it shows `status.hooks`: the phase on the node's card, and on the node's page the hook run, its Job and attempt, and the command that retries a failed apply hook or skips a stuck delete hook.
 
 ## What It Shows [#what-it-shows]
 
@@ -8892,7 +9038,7 @@ kubectl cluster-info
 
 # Monitoring & Observability (/docs/operate/monitoring)
 
-Lynq exposes 15 Prometheus metrics at `:8443/metrics`, emits Kubernetes events on lifecycle transitions, and includes a Grafana dashboard.
+Lynq exposes 22 Prometheus metrics at `:8443/metrics`, emits Kubernetes events on lifecycle transitions, and includes a Grafana dashboard.
 
 ## Setup [#setup]
 
@@ -8952,12 +9098,13 @@ kubectl get servicemonitor -n lynq-system
 
 ### Grafana Dashboard [#grafana-dashboard]
 
-Import `config/monitoring/grafana-dashboard.json` with **Dashboards → Import** in the Grafana UI, and select your Prometheus datasource. The dashboard has 17 panels in four groups:
+Import `config/monitoring/grafana-dashboard.json` with **Dashboards → Import** in the Grafana UI, and select your Prometheus datasource. The dashboard has 22 panels in five groups:
 
 - **Top-line stat panels**: Total Desired / Ready / Failed Nodes, Total Conflicted Resources
 - **Reconciliation health**: Reconciliation Duration percentiles, Reconciliation Rate, Error Rate, LynqNode Ready Status, Degraded Nodes
 - **Resource & conflict breakdowns**: Resource Counts by Node and Total, Conflicted Resources by Node and Total, Conflicts Rate by Node
 - **Hub & runtime internals**: Hub Health, Apply Rate by Kind, Work Queue Depth
+- **Lifecycle Hooks** (a row of its own): Failed Hooks, Running Hooks with the time since each started, Hook Runs by Result, Hook Duration (p95), Skipped or Ignored Hooks
 
 ## Metrics Catalog [#metrics-catalog]
 
@@ -9185,6 +9332,14 @@ CREATE INDEX idx_node_id ON node_configs(node_id);
 
 3. **Connection pooling**: the operator keeps one datasource connection pool per LynqHub across syncs.
 
+### Lifecycle Hooks [#lifecycle-hooks]
+
+[Lifecycle hook](/docs/concepts/lifecycle-hooks) Jobs add their runtime to every revision of a node:
+
+- `preApply` hooks run before the revision is applied; `postApply` hooks run before the node turns Ready. A node in `postApply` keeps its `maxSkew` slot, so a rollout takes at least (nodes ÷ `maxSkew`) × the `postApply` duration.
+- While a hook Job runs, Lynq reconciles its node every 5 seconds to read the Job's state. Deleting many nodes with delete hooks at once raises the reconcile rate for as long as their Jobs run.
+- Hook pods run in the LynqNode's namespace, not on the controller pod, so they do not add to the controller's CPU or memory.
+
 ## Monitoring Performance [#monitoring-performance]
 
 ### Key Metrics with Thresholds [#key-metrics-with-thresholds]
@@ -9293,11 +9448,11 @@ Performance Issue?
 │  ├─ > 15s? → Check dependency depth, waitForReady timeouts
 │  └─ < 5s? → Continue to Step 2
 │
-├─ Step 2: Check Hub Sync Duration
-│  $ kubectl get lynqhub -o jsonpath='{range .items[*]}{.metadata.name}: {.status.lastSyncDuration}{"\n"}{end}'
+├─ Step 2: Check Hub Sync
+│  $ kubectl get lynqhub -o jsonpath='{range .items[*]}{.metadata.name}: {.status.conditions[?(@.type=="Ready")].reason}{"\n"}{end}'
 │  │
-│  ├─ > 5s? → Optimize DB query, add indexes
-│  └─ < 1s? → Continue to Step 3
+│  ├─ DatabaseConnectionFailed? → Check datasource reachability, optimize DB query, add indexes
+│  └─ DatabaseConnected? → Continue to Step 3
 │
 ├─ Step 3: Check Resource Usage
 │  $ kubectl top pods -n lynq-system
@@ -9434,6 +9589,9 @@ lynqnode_degraded_status{reason="ResourceConflicts"} == 1
 
 # Nodes with both failures and conflicts
 lynqnode_degraded_status{reason="ResourceFailuresAndConflicts"} == 1
+
+# Nodes with a failed lifecycle hook
+lynqnode_degraded_status{reason="HookFailed"} == 1
 ```
 
 ### Resource Health by Node [#resource-health-by-node]
@@ -9658,6 +9816,49 @@ sum(hub_failed)
 (hub_ready / hub_desired) < 0.8
 ```
 
+## Rollouts [#rollouts]
+
+`lynqform_rollout_phase` encodes the phase as a number: 0 Idle, 1 InProgress, 2 Failed, 3 Complete.
+
+```promql
+# LynqForms whose rollout is stalled
+lynqform_rollout_phase == 2
+
+# Rollout progress per LynqForm (percent of nodes that completed the update)
+lynqform_rollout_progress
+
+# Nodes updating now, per LynqForm (compare with maxSkew)
+lynqform_rollout_updating_nodes
+```
+
+## Lifecycle Hooks [#lifecycle-hooks]
+
+Queries for [lifecycle hooks](/docs/concepts/lifecycle-hooks). The `stage` label is lowercase: `preapply`, `postapply`, `predelete`, `postdelete`.
+
+```promql
+# Hooks that failed and were not retried or superseded
+max by (lynqnode, namespace, stage, hook) (lynqnode_hook_failed) > 0
+
+# Hook Jobs running now, by namespace and stage
+sum by (namespace, stage) (lynqnode_hook_running)
+
+# Seconds each running hook has been running
+(time() - lynqnode_hook_started_timestamp_seconds)
+  and on (lynqnode, namespace, stage, hook) lynqnode_hook_running == 1
+
+# Hook results in the last hour (succeeded, failed, timeout)
+sum by (stage, hook, result) (increase(lynqnode_hook_runs_total[1h]))
+
+# p95 hook duration by stage
+histogram_quantile(0.95, sum by (le, stage) (rate(lynqnode_hook_duration_seconds_bucket[1h])))
+
+# Hooks skipped or whose failure was ignored, by reason
+sum by (namespace, stage, reason) (increase(lynqnode_hook_skipped_total[1h]))
+
+# Delete hooks on their third or later attempt
+lynqnode_hook_attempt{stage=~"predelete|postdelete"} >= 3
+```
+
 ## Capacity Planning [#capacity-planning]
 
 ### Resource Counts [#resource-counts]
@@ -9835,7 +10036,7 @@ lynqnode_condition_status{type="Ready"} != 1 and lynqnode_condition_status{type=
 
 # Query node annotations for reason details (requires external tooling)
 # Reasons: ResourcesFailedAndConflicted, ResourcesConflicted,
-#          ResourcesFailed, NotAllResourcesReady
+#          ResourcesFailed, NotAllResourcesReady, HookRunning, HookFailed
 ```
 
 ### Requeue Monitoring [#requeue-monitoring]
@@ -9929,7 +10130,7 @@ The LynqNode has `Degraded=True`: the operator cannot reconcile some of its reso
 #### Symptoms [#symptoms]
 
 - LynqNode's `Ready` condition is `False`
-- The `Degraded` condition's `reason` names the cause
+- The `Degraded` condition's `reason` names the cause: `kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Degraded")].reason}'`
 - Resources may be partially applied or stuck
 - Events show template, conflict, or dependency errors
 
@@ -9940,6 +10141,7 @@ The LynqNode has `Degraded=True`: the operator cannot reconcile some of its reso
 3. **Resource conflicts**: a resource exists with a different owner (`ConflictPolicy: Stuck`).
 4. **External dependencies**: missing ConfigMaps, Secrets or Namespaces.
 5. **RBAC**: the operator lacks a permission.
+6. **Failed lifecycle hook**: a hook Job failed under `failurePolicy: Fail` (reason `HookFailed`). See [LynqHookFailed](#lynqhookfailed).
 
 #### Diagnosis [#diagnosis]
 
@@ -10034,7 +10236,7 @@ kubectl get events --field-selector involvedObject.kind=LynqNode,involvedObject.
 **For Apply Failures**:
 ```bash
 # Check RBAC permissions
-kubectl auth can-i create <resource-type> --as=system:serviceaccount:lynq-system:lynq
+kubectl auth can-i create <resource-type> --as=system:serviceaccount:lynq-system:lynq-controller-manager
 
 # Review resource spec in template
 kubectl get lynqform <template-name> -o yaml
@@ -10074,6 +10276,7 @@ The node has had `Ready=False` for 15 minutes.
 - `Ready` condition is `False`
 - Resources may be pending, creating, or failing health checks
 - LynqNode status shows ongoing reconciliation
+- `Ready` reason is `HookRunning`: an apply hook Job is still running; see [LynqHookRunningLong](#lynqhookrunninglong)
 
 #### Diagnosis [#diagnosis-2]
 
@@ -10085,7 +10288,7 @@ kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type==
 kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
 
 # Identify slow resources
-kubectl get all -l lynq.sh/lynqnode=<lynqnode-name>
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.appliedResources}'
 ```
 
 #### Resolution [#resolution-2]
@@ -10174,7 +10377,8 @@ kubectl get pods -n lynq-system
 More than 5 of the hub's LynqNodes, or more than half of them, are failed. A cause shared by many nodes is likely, such as the datasource or the LynqForm.
 
 `hub_failed` (and `status.failed`) counts only nodes that need an operator: nodes with failed or
-conflicted resources, or with `Degraded=True` (template, variables or dependency errors). Nodes
+conflicted resources, or with `Degraded=True` (template, variables or dependency errors, or a
+failed lifecycle hook, `HookFailed`). Nodes
 that are rolling out or recovering lost pods (`Ready=False`, `Degraded=False`) are counted in
 neither `hub_ready` nor `hub_failed`, so a spot drain does not raise this alert.
 
@@ -10189,9 +10393,8 @@ neither `hub_ready` nor `hub_failed`, so a spot drain does not raise this alert.
 # Check hub status
 kubectl get lynqhub <hub-name> -o yaml
 
-# List failed nodes
-kubectl get lynqnodes -l operator.lynq.sh/hub=<hub-name> \
-  --field-selector status.phase=Failed
+# List the hub's nodes; failed ones show Conflicted=True or a failure reason under CONDITIONS
+kubectl get lynqnodes -l lynq.sh/hub=<hub-name>
 
 # Check database connectivity
 kubectl logs -n lynq-system -l control-plane=controller-manager | grep -Ei "database|datasource"
@@ -10214,8 +10417,8 @@ kubectl get lynqhub <hub-name> -o jsonpath='{.spec.source.syncInterval}'
 
 **For Template Issues**:
 ```bash
-# Check template validity
-kubectl get lynqform -l operator.lynq.sh/hub=<hub-name>
+# List the forms that reference this hub
+kubectl get lynqforms -o jsonpath='{range .items[?(@.spec.hubId=="<hub-name>")]}{.metadata.name}{"\n"}{end}'
 
 # Review template syntax
 kubectl get lynqform <template-name> -o yaml
@@ -10254,7 +10457,7 @@ The LynqNode's ready resource count differs from its desired count, with no fail
 kubectl get lynqnode <lynqnode-name> -o jsonpath='Ready: {.status.readyResources}, Desired: {.status.desiredResources}, Failed: {.status.failedResources}'
 
 # Check if resources are progressing
-kubectl get all -l lynq.sh/lynqnode=<lynqnode-name>
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.appliedResources}'
 ```
 
 #### Resolution [#resolution-5]
@@ -10407,7 +10610,7 @@ node. Otherwise the sync may be delayed.
 kubectl get lynqhub <hub-name> -o jsonpath='Desired: {.status.desired}, Ready: {.status.ready}, Failed: {.status.failed}'
 
 # List all lynqnodes
-kubectl get lynqnodes -l operator.lynq.sh/hub=<hub-name>
+kubectl get lynqnodes -l lynq.sh/hub=<hub-name>
 
 # Check sync interval
 kubectl get lynqhub <hub-name> -o jsonpath='{.spec.source.syncInterval}'
@@ -10534,9 +10737,6 @@ The 95th percentile of successful LynqNode reconciles takes more than 30 seconds
 # Check reconciliation duration
 kubectl get --raw /metrics | grep lynqnode_reconcile_duration_seconds
 
-# Identify slow nodes
-kubectl get lynqnodes --sort-by='.status.lastReconcileTime'
-
 # Check for large templates
 kubectl get lynqforms -o json | jq '.items[] | {name: .metadata.name, resources: (.spec | [.deployments, .services, .configMaps] | flatten | length)}'
 ```
@@ -10579,17 +10779,17 @@ kubectl get --raw /metrics | grep apply_attempts_total
 kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Failed to apply"
 
 # Check RBAC for resource types
-kubectl auth can-i create deployment --as=system:serviceaccount:lynq-system:lynq
+kubectl auth can-i create deployment --as=system:serviceaccount:lynq-system:lynq-controller-manager
 ```
 
 #### Resolution [#resolution-13]
 
 ```bash
 # Verify RBAC permissions
-kubectl describe clusterrole lynq-role
+kubectl describe clusterrole lynq-manager-role
 
 # Add missing permissions
-kubectl edit clusterrole lynq-role
+kubectl edit clusterrole lynq-manager-role
 
 # Validate resource templates
 kubectl get lynqform <template-name> -o yaml
@@ -10626,6 +10826,149 @@ kubectl describe lynqnode <lynqnode-name> | grep -A 5 Conflict
 
 If conflicts persist, follow the [LynqNodeResourcesConflicted](#lynqnoderesourcesconflicted) or [LynqNodeHighConflictRate](#lynqnodehighconflictrate) runbook.
 
+## Lifecycle Hook Alerts [#lifecycle-hook-alerts]
+
+These alerts cover [lifecycle hooks](/docs/concepts/lifecycle-hooks). Lynq does not retry a failed
+apply hook by itself; `LynqHookFailed` is the signal to build a retry pipeline on.
+
+### LynqHookFailed [#lynqhookfailed]
+
+**Alert Name:** `LynqHookFailed`
+**Severity:** Critical
+**Threshold:** `lynqnode_hook_failed > 0` for 1+ minute
+
+#### Description [#description-15]
+
+A hook Job of a LynqNode failed or timed out under `failurePolicy: Fail`, and no new revision or
+retry has replaced it.
+
+- `preapply`: the node's new revision is not applied. The node is `Degraded` (`HookFailed`).
+- `postapply`: the revision is applied but the node is not `Ready` and is `Degraded`
+  (`HookFailed`), so a LynqForm rollout with `maxSkew` keeps its slot and stalls.
+- `predelete`, `postdelete`: the node keeps its finalizer; Lynq retries the hook with backoff.
+  `LynqDeletionBlockedByHook` fires if it keeps failing.
+
+#### Diagnosis [#diagnosis-15]
+
+```bash
+# The Job of the failed run
+kubectl get lynqnode <node-name> -n <namespace> -o jsonpath='{.status.hooks.current.job}'
+
+# Its logs and the node's hook events
+kubectl logs -n <namespace> job/<job-name>
+kubectl describe lynqnode <node-name> -n <namespace>
+```
+
+#### Resolution [#resolution-15]
+
+- Fix what made the Job fail (image, credentials, the migration itself).
+- Run it again: push a fix to the LynqForm or the row (a new revision runs from `preApply`), or
+  request a retry of the same revision:
+
+  ```bash
+  kubectl annotate lynqnode <node-name> -n <namespace> lynq.sh/retry-hooks="$(date +%s)" --overwrite
+  ```
+
+#### Verification [#verification-6]
+
+```bash
+kubectl get lynqnode <node-name> -n <namespace> -o jsonpath='{.status.hooks.phase}'
+# Should return: Synced (apply hooks), or the node is gone (delete hooks)
+```
+
+---
+
+### LynqDeletionBlockedByHook [#lynqdeletionblockedbyhook]
+
+**Alert Name:** `LynqDeletionBlockedByHook`
+**Severity:** Critical
+**Threshold:** a `preDelete` or `postDelete` hook has not succeeded for 15+ minutes
+
+#### Description [#description-16]
+
+A LynqNode is being deleted and keeps its finalizer because a delete hook is still running or keeps
+failing. Until it succeeds, the node, and anything waiting on it (its namespace, its LynqHub), is
+not deleted.
+
+#### Diagnosis [#diagnosis-16]
+
+```bash
+kubectl get lynqnode <node-name> -n <namespace> -o jsonpath='{.status.hooks}'
+kubectl logs -n <namespace> job/<job-name>
+```
+
+#### Resolution [#resolution-16]
+
+- Fix the hook; the next attempt starts after the backoff (at most 5 minutes).
+- If what the hook removes is already gone or will be removed by hand, let the deletion finish
+  without it:
+
+  ```bash
+  kubectl annotate lynqnode <node-name> -n <namespace> lynq.sh/skip-hooks=true
+  ```
+
+  The skip is recorded as `HookSkipped` and in `lynqnode_hook_skipped_total{reason="skip-annotation"}`.
+
+#### Verification [#verification-7]
+
+```bash
+kubectl get lynqnode <node-name> -n <namespace>
+# Should return: NotFound
+```
+
+---
+
+### LynqHookRunningLong [#lynqhookrunninglong]
+
+**Alert Name:** `LynqHookRunningLong`
+**Severity:** Warning
+**Threshold:** a `preApply` or `postApply` hook has been running for 30+ minutes
+
+#### Description [#description-17]
+
+An apply hook Job is still running. A running `preApply` hook holds the node's revision back, and a
+newer revision waits for it: Lynq never interrupts a running hook. The hook's `timeoutSeconds`
+(default 600) ends it as a failure, so this alert usually means a hook with a long timeout.
+
+#### Diagnosis [#diagnosis-17]
+
+```bash
+kubectl get lynqnode <node-name> -n <namespace> -o jsonpath='{.status.hooks.current}'
+kubectl get pods -n <namespace> -l job-name=<job-name>
+```
+
+#### Resolution [#resolution-17]
+
+- If the Job is stuck (image pull, scheduling), fix the cause or delete its pod.
+- If it is slow by design, raise the alert threshold rather than the timeout.
+
+---
+
+### LynqHookSkipped [#lynqhookskipped]
+
+**Alert Name:** `LynqHookSkipped`
+**Severity:** Warning
+**Threshold:** `increase(lynqnode_hook_skipped_total[10m]) > 0`
+
+#### Description [#description-18]
+
+A hook did not run, or its failure was let through. The `reason` label says why:
+
+| Reason | Meaning |
+|---|---|
+| `namespace-terminating` | The node's namespace was being deleted, so no Job could be created |
+| `skip-annotation` | Someone set `lynq.sh/skip-hooks: "true"` |
+| `never-applied` | The node was deleted before it applied anything |
+| `ignore-policy` | A hook with `failurePolicy: Ignore` failed |
+
+#### Resolution [#resolution-18]
+
+Check that whatever the hook should have done was done another way, for example that a skipped
+`postDelete` hook left no database branch or DNS record behind. To keep delete hooks running when a
+namespace is deleted, delete the LynqNodes (or remove the rows) first.
+
+---
+
 ## See Also [#see-also]
 
 - [Monitoring](/docs/operate/monitoring): metrics catalog, events and alerts
@@ -10648,6 +10991,7 @@ Check these before you run Lynq in production:
 - [ ] Container images are scanned for vulnerabilities.
 - [ ] A node isolation model is chosen (namespace-per-node is recommended).
 - [ ] NetworkPolicies are applied if nodes should not reach each other.
+- [ ] LynqForm write access is limited to people allowed to run workloads in the LynqNode namespaces ([lifecycle hook Jobs](#lifecycle-hook-jobs)).
 
 ## Credentials Management [#credentials-management]
 
@@ -10700,6 +11044,8 @@ env:
 
 ### Operator Permissions [#operator-permissions]
 
+The names on this page (`lynq-controller-manager`, `lynq-manager-role`) are those of the plain manifests and of a Helm release named `lynq`, as in [Install](/docs/install). The chart derives them from the release name: a release named `ops` creates `ops-lynq-controller-manager`. The controller Deployment names its service account: `kubectl get deployment -n lynq-system -o jsonpath='{.items[*].spec.template.spec.serviceAccountName}'`.
+
 The default RBAC in `config/rbac/` grants the operator service account (`lynq-controller-manager`):
 
 | Resource | Verbs | Scope |
@@ -10708,9 +11054,20 @@ The default RBAC in `config/rbac/` grants the operator service account (`lynq-co
 | `lynqhubs/status`, `lynqforms/status`, `lynqnodes/status` | `get`, `update`, `patch` | Cluster |
 | `namespaces` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
 | Managed resources (Deployments, Services, etc.) | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
+| `jobs` (`batch`) | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster. Also used for [lifecycle hook Jobs](#lifecycle-hook-jobs) |
 | `events` | `create`, `patch` | Cluster |
 | `leases` | `get`, `list`, `watch`, `create`, `update`, `patch`, `delete` | `lynq-system` |
 | `secrets` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
+
+### Lifecycle hook Jobs [#lifecycle-hook-jobs]
+
+A LynqForm with `spec.hooks` makes the operator create Jobs with the image, command and `serviceAccountName` the form gives, in the LynqNode's namespace. Anyone who can edit a LynqForm can therefore run a pod as any ServiceAccount in those namespaces, through the operator's Job permission. Grant LynqForm write access only to people allowed to run workloads there.
+
+- Pod Security Admission and ResourceQuotas of the namespace apply to hook pods.
+- Delete hook Jobs have no ownerReference. They expire by `ttlSecondsAfterFinished` (3600 seconds unless the hook sets it).
+- The operator reads Namespaces to skip delete hooks when the node's namespace is terminating.
+
+See [Lifecycle hooks](/docs/concepts/lifecycle-hooks).
 
 ### Minimal Single-Namespace Role [#minimal-single-namespace-role]
 
@@ -11185,7 +11542,7 @@ Usage observed in two environments:
 - Several thousand managed Kubernetes objects in cache
 - The annotation-driven skip path active: most reconciles make no child-resource API write, because `lynq.sh/applied-hash` matches the hash of the desired spec
 
-CPU spikes briefly during each force-reapply (every `ForceReapplyInterval`, 10 minutes) and after a LynqForm change, then drops to near idle. In steady state, most CPU goes to processing watch events, not to reconciles. See [Architecture › Drift Correction](/docs/concepts/how-it-works#drift-correction).
+CPU spikes briefly during each force-reapply (every `ForceReapplyInterval`, 10 minutes) and after a LynqForm change, then drops to near idle. Between those bursts, a reconcile usually applies nothing: the hash matches, so it makes no write and costs little. See [Architecture › Drift Correction](/docs/concepts/how-it-works#drift-correction).
 
 Memory grows with the number of managed objects in the controller-runtime informer cache. It stays roughly flat while that number does not change.
 
@@ -11418,6 +11775,9 @@ What do you see?
 ├─ Resources exist but not ready
 │  └─ → Readiness / degraded nodes
 │
+├─ Ready=False with reason HookRunning or HookFailed
+│  └─ → Lifecycle hooks
+│
 ├─ LynqNode stuck Terminating
 │  └─ → Stuck finalizer
 │
@@ -11567,7 +11927,7 @@ kubectl get lynqnode <name> -o jsonpath='{.metadata.annotations}' | jq
 
 ## Conflict Resolution [#conflict-resolution]
 
-**Symptom**: the LynqNode shows `DEGRADED=true`, with a `ResourceConflict` event.
+**Symptom**: the LynqNode shows `CONFLICTED=True`, with a `ResourceConflict` event.
 
 ```bash
 kubectl describe lynqnode <name>
@@ -11620,9 +11980,9 @@ A dependent resource is in one of two states:
 
 **Symptom**: `readyResources < desiredResources`, and `Ready=False` with reason `NotAllResourcesReady`.
 
-Not-ready alone does not degrade a node. `Degraded` stays `False` (reason `Healthy`) while resources roll out or recover lost pods.
+Not-ready alone does not degrade a node. `Degraded` stays `False` (reason `Healthy`) while resources roll out or recover lost pods. A running hook is `Ready=False` with reason `HookRunning`, and `Degraded=False`.
 
-`Degraded=True` means something needs an operator: failed or conflicted resources, or template, variable or dependency errors. A node that stays not ready raises the `LynqNodeNotReady` alert (`Ready` false for 15 minutes), not `LynqNodeDegraded`. The `ResourcesNotReady` degraded reason is no longer emitted.
+`Degraded=True` means something needs an operator: failed or conflicted resources, a failed lifecycle hook (`HookFailed`), or template, variable or dependency errors. A node that stays not ready raises the `LynqNodeNotReady` alert (`Ready` false for 15 minutes), not `LynqNodeDegraded`. The `ResourcesNotReady` degraded reason is no longer emitted.
 
 ```bash
 kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
@@ -11723,6 +12083,25 @@ An edit that removes or changes `lynq.sh/applied-hash` is re-applied on the next
 kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash- --overwrite
 ```
 
+## Lifecycle Hooks [#lifecycle-hooks]
+
+**Symptom:** the `HOOK` column of `kubectl get lynqnode` shows `PreApply`, `PostApply` or `Failed`; `Ready=False` with reason `HookRunning` or `HookFailed`.
+
+A LynqForm with [lifecycle hooks](/docs/concepts/lifecycle-hooks) runs a Job per hook around each revision. A running or failed `preApply` hook holds the revision: nothing of it is applied. A `postApply` hook runs after the resources are applied and keeps the node not Ready until it succeeds.
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{.status.hooks}'
+kubectl logs -n <namespace> job/<job-name>   # job name from .status.hooks.current.job
+```
+
+Lynq never retries a failed apply hook. Fix the cause, then push a new revision (change the LynqForm or the row), or retry the same revision:
+
+```bash
+kubectl annotate lynqnode <name> lynq.sh/retry-hooks="$(date +%s)" --overwrite
+```
+
+See the [LynqHookFailed runbook](/docs/operate/runbooks#lynqhookfailed).
+
 ## Stuck Finalizer [#stuck-finalizer]
 
 **Symptom**: a LynqNode is stuck in `Terminating`.
@@ -11732,9 +12111,17 @@ kubectl get lynqnode <name> -o jsonpath='{.metadata.finalizers}'
 kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Failed to delete"
 ```
 
-Lynq's finalizer (`lynqnode.operator.lynq.sh/finalizer`) cleans up resources before the LynqNode is removed. If the operator is crashing or the cleanup fails, read the logs first.
+Lynq's finalizer (`lynqnode.operator.lynq.sh/finalizer`) runs the `preDelete` hooks, cleans up resources, then runs the `postDelete` hooks before the LynqNode is removed. If the operator is crashing or the cleanup fails, read the logs first.
 
-Remove the finalizer by hand only as a last resort. It can leave orphaned resources:
+If `.status.hooks.phase` is `PreDelete` or `PostDelete`, a delete hook holds the deletion. Lynq retries a failed delete hook with backoff (30s, up to 5 minutes). Read the Job's logs (`.status.hooks.current.job`) and fix the hook, or let the deletion finish without it:
+
+```bash
+kubectl annotate lynqnode <name> lynq.sh/skip-hooks=true
+```
+
+See the [LynqDeletionBlockedByHook runbook](/docs/operate/runbooks#lynqdeletionblockedbyhook).
+
+Remove the finalizer by hand only as a last resort. It skips the delete hooks and the resource cleanup, and can leave orphaned resources:
 
 ```bash
 kubectl patch lynqnode <name> -p '{"metadata":{"finalizers":[]}}' --type=merge
@@ -11819,8 +12206,8 @@ args:
 # All errors
 kubectl logs -n lynq-system deployment/lynq-controller-manager --tail=100 | grep -i error
 
-# Failed reconciliations
-kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Reconciliation failed"
+# Failed applies
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Failed to apply resource"
 
 # Template errors
 kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(map has no entry|failed to render)"
@@ -11840,7 +12227,7 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f --timestamps
 | `map has no entry for key "X"` | The template uses an undefined variable | Add `X` to `extraValueMappings` |
 | `circular dependency detected: A -> B` | Circular dependency | Break the cycle in `dependIds` |
 | `conflict: field manager lynq conflicts` | Another controller owns this field | Use `conflictPolicy: Force` or delete resource |
-| `timeout waiting for resource to be ready` | The resource did not become Ready in time | Check pod logs, raise `timeoutSeconds` |
+| `Resource '<id>' not ready after <elapsed>` (`ReadinessTimeout`) | The resource did not become Ready within `timeoutSeconds` | Check pod logs, raise `timeoutSeconds` |
 | `DependencySkipped` | A dependency failed, so the resource was skipped | Fix the failing dependency |
 | `failed to parse template` | Go template syntax error | Check for unmatched `{{}}`, missing `end` |
 
@@ -12092,6 +12479,26 @@ DeletionPolicy is evaluated at **creation time**. The tracking mechanism (ownerR
 | `lynq.sh/hub` | Hub name |
 | `lynq.sh/uid` | Row UID |
 
+### Annotations on LynqNode CRs [#annotations-on-lynqnode-crs]
+
+The row values and rollout annotations the hub writes are listed in [Resource lifecycle](/docs/concepts/lifecycle). These control [lifecycle hooks](/docs/concepts/lifecycle-hooks):
+
+| Annotation | Set by | Value |
+|-----------|--------|-------|
+| `lynq.sh/delete-reason` | LynqHub controller, right before it deletes the node | `row-deleted`, `deactivated` or `form-unlinked`; hooks read it as `.deleteReason` |
+| `lynq.sh/retry-hooks` | You | Any new value re-runs a failed apply hook |
+| `lynq.sh/skip-hooks` | You | `"true"` skips the delete hooks of a node being deleted |
+
+### On hook Jobs (set by LynqNode controller) [#on-hook-jobs-set-by-lynqnode-controller]
+
+| Label | Value |
+|-------|-------|
+| `lynq.sh/node` | LynqNode name |
+| `lynq.sh/node-namespace` | LynqNode namespace |
+| `lynq.sh/hook-stage` | `preapply`, `postapply`, `predelete` or `postdelete` |
+| `lynq.sh/hook-id` | The hook's `id` |
+| `lynq.sh/hook-revision` | First 8 characters of the revision |
+
 ### On managed resources (set by LynqNode controller) [#on-managed-resources-set-by-lynqnode-controller]
 
 | Label | Set when | Value |
@@ -12106,6 +12513,8 @@ DeletionPolicy is evaluated at **creation time**. The tracking mechanism (ownerR
 |-----------|-------|---------|
 | `lynq.sh/deletion-policy` | `"Delete"` or `"Retain"` | Stored at creation; used during orphan cleanup |
 | `lynq.sh/created-once` | `"true"` | Marks resources created with `creationPolicy: Once` |
+| `lynq.sh/applied-hash` | Hash of the desired spec | Written with each apply; an equal hash on the next reconcile skips the apply |
+| `lynq.sh/apply-start-time` | RFC3339 timestamp | Written when a changed spec is applied; the readiness timeout is measured from it |
 | `lynq.sh/orphaned-at` | RFC3339 timestamp | When orphaned |
 | `lynq.sh/orphaned-reason` | `"RemovedFromTemplate"` or `"LynqNodeDeleted"` | Why orphaned |
 
@@ -12157,7 +12566,8 @@ kubectl get lynqnodes -l lynq.sh/hub=<hub-name>
 ### Operations [#operations]
 
 ```bash
-# Force reconciliation
+# Trigger a reconcile. No code reads this annotation: any annotation change
+# fires the LynqNode watch
 kubectl annotate lynqnode <name> lynq.sh/force-reconcile=$(date +%s) --overwrite
 
 # Describe (shows events)
@@ -12211,7 +12621,7 @@ From `examples/customer-web` in the repository, with the table as a CSV file:
 |---|---|
 | CSV cell | the string as written |
 | JSON `true` / `false` | `"1"` / `"0"` |
-| JSON number | its decimal form |
+| JSON number | Go's default form: `123456` and `1.5` as written, `1000000` and larger as `1e+06`. Quote a large number to keep its digits |
 | JSON `null` | `""` |
 
 A row is active when its `activate` column is `1`, `true`, `TRUE`, `True`, `yes`, `YES` or `Yes` — the same rule the LynqHub applies.
@@ -12230,6 +12640,7 @@ A row is active when its `activate` column is `1`, `true`, `TRUE`, `True`, `yes`
 
 - **Apply-time metadata.** On apply Lynq adds an ownerReference (or tracking labels for cross-namespace resources and Namespaces) and its own annotations such as `lynq.sh/applied-hash`. `lynq render` shows the object before that.
 - **Cluster state.** Readiness, conflicts with existing objects, and policy behavior (`creationPolicy`, `conflictPolicy`) need a cluster.
+- **Lifecycle hooks.** `spec.hooks` Jobs are not rendered; a template error in a hook (including `.hook.*` or `.deleteReason`) only shows when the hook runs, as a `HookFailed` event on the LynqNode.
 - **Admission.** The LynqForm is not run through the validating webhook, so a form the webhook would reject can still render here. Cycles and unknown `dependIds` are reported, because rendering builds the dependency graph.
 
 ## Exit status [#exit-status]
@@ -12243,8 +12654,9 @@ Either way, `1` when an input cannot be read (the error goes to stderr as `lynq 
 # LynqNode condition reasons (/docs/reference/conditions)
 
 A LynqNode reports trouble on two conditions. `Degraded=True` means something needs you: a
-resource failed or conflicts, or the node's template could not be used. `Ready=False` without
-`Degraded` means resources are still on their way, and usually needs nothing.
+resource failed or conflicts, the node's template could not be used, or a lifecycle hook failed.
+`Ready=False` without `Degraded` means resources are still on their way or a lifecycle hook is
+running, and usually needs nothing.
 
 Read a node's conditions with:
 
@@ -12344,6 +12756,7 @@ Increase memory before scaling beyond a few hundred LynqNodes — the controller
 | Database connection, sync interval, column mappings | `LynqHub` spec | [Datasource](/docs/guides/datasource) |
 | Resource blueprints, rollout settings | `LynqForm` spec | [Templates](/docs/guides/templates) |
 | CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy | Per-resource in `LynqForm` | [Policies](/docs/concepts/policies) |
+| Lifecycle hooks (migrations, smoke tests, external cleanup) | `LynqForm` `spec.hooks` | [Lifecycle hooks](/docs/concepts/lifecycle-hooks) |
 | Prometheus metrics, alerting | Operator flags + Prometheus config | [Monitoring](/docs/operate/monitoring) |
 | RBAC, network policies, credentials | Cluster config + SecretRef | [Security](/docs/operate/security) |
 
@@ -12396,7 +12809,16 @@ spec:
   horizontalPodAutoscalers: []
   namespaces: []                     # Cluster-scoped; tracked via labels (no ownerReference)
   manifests: []                      # Raw unstructured resources (CRDs, custom kinds)
+
+  hooks:                             # Optional — lifecycle hook Jobs, see below
+    preApply: []                     # Each entry:
+    postApply: []                    #   id: string               (required)
+    preDelete: []                    #   spec: object             (batch/v1 Job, required)
+    postDelete: []                   #   timeoutSeconds: 600      (1–86400)
+                                     #   failurePolicy: Fail      (Fail | Ignore)
 ```
+
+`hooks` runs a Job before or after each LynqNode's change is applied, and before or after its resources are cleaned up. See [Lifecycle hooks](/docs/concepts/lifecycle-hooks).
 
 ## TResource Structure [#tresource-structure]
 
@@ -12404,7 +12826,7 @@ Every entry in any resource array is a `TResource`:
 
 ```yaml
 id: string                           # Unique ID within this form (required)
-nameTemplate: string                 # Go template for metadata.name (required)
+nameTemplate: string                 # Go template for metadata.name (optional; defaults to the spec's metadata.name)
 spec: object                         # Kubernetes resource spec (required)
 
 # Optional — templates
@@ -12503,6 +12925,8 @@ into each workload's pod template as the `lynq.sh/restarted-at` annotation. The 
 LynqForm's generation, so the restart is a LynqForm rollout: `maxSkew` paces it and
 `progressDeadlineSeconds` applies. An unchanged value restarts nothing; clearing it removes the
 annotation, which is one more restart. It does not restart a workload with `creationPolicy: Once`.
+A restart is also a new revision for [lifecycle hooks](/docs/concepts/lifecycle-hooks): `preApply`
+runs before the pods restart and `postApply` after.
 The value cannot contain `{` or `}` and is at most 128 characters. Use it to redeploy a mutable
 image tag such as `latest`; see [Redeploy a latest image from CI](/blog/redeploy-latest-from-ci).
 
@@ -12513,9 +12937,10 @@ newly created nodes). The rollout status reports `phase: Failed` when an updated
 already on the form's current generation) either:
 
 - is **failed** — it has failed or conflicted resources, or is `Degraded` (template, variables or
-  dependency errors), or
+  dependency errors, or a failed lifecycle hook), or
 - has **not become Ready since it was updated to that generation** and its update started more
-  than `progressDeadlineSeconds` ago.
+  than `progressDeadlineSeconds` ago. A running `postApply` hook keeps the node not Ready, so it
+  counts toward the deadline.
 
 An update that only changes the node's data from the hub (row values such as `hostOrUrl`,
 `activate` or extra mappings, under the same form generation) is not a LynqForm rollout and is
@@ -12579,7 +13004,7 @@ status:
   conditions:
   - type: Valid
     status: "True" | "False"
-    reason: ValidationSucceeded | ValidationFailed
+    reason: ValidationPassed | ValidationFailed
     message: string
   - type: Applied
     status: "True" | "False"
@@ -12590,11 +13015,13 @@ status:
 ## Validation [#validation]
 
 The admission webhook enforces:
-- `spec.hubId` must reference an existing LynqHub in the same namespace
-- Each `TResource.id` must be unique within the form
+- `spec.hubId` must not be empty. Whether the LynqHub exists is reported by the LynqForm controller (`HubNotFound` event); `hubId` cannot be changed after creation
+- Each `TResource.id` must be non-empty and unique across every resource and hook of the form
 - `dependIds` must reference IDs that exist within the same form
 - `dependIds` must not form cycles
 - `nameTemplate` and `labelsTemplate`/`annotationsTemplate` must be valid Go templates that call only defined functions. They are parsed, not executed, so they may use any `extraValueMappings` variable; a variable a row does not supply fails that LynqNode when it renders
+- Each hook `id` must be non-empty and unique; the CRD also requires lowercase letters, digits and `-`, starting and ending with a letter or digit, at most 40 characters
+- Each hook `spec` must be a `batch/v1` `Job` with `spec.template` set. A Job that sets `metadata.name`, `generateName` or `namespace` is accepted with a warning: Lynq names the Job and runs it in the LynqNode's namespace
 
 ## Example [#example]
 
@@ -12803,6 +13230,8 @@ desired = referencingTemplates × activeRows
 
 A hub with 3 active rows and 2 referencing LynqForms has `desired: 6`.
 
+A LynqNode outside that set is deleted. Before it deletes one, the hub records why in the node's `lynq.sh/delete-reason` annotation (`row-deleted`, `deactivated` or `form-unlinked`), which [delete hooks](/docs/concepts/lifecycle-hooks) read as `.deleteReason`.
+
 ### Ready condition reasons [#ready-condition-reasons]
 
 | Reason | Status | Meaning |
@@ -12887,11 +13316,15 @@ kind: LynqNode
 metadata:
   name: acme-corp-web-app            # format: {uid}-{form-name}
   namespace: lynq-system
-  annotations:
-    lynq.sh/uid: "acme-corp"         # resolved .uid variable
-    lynq.sh/activate: "true"         # resolved .activate variable
-    lynq.sh/planId: "enterprise"     # from extraValueMappings
-    lynq.sh/nodeUrl: "https://..."   # from extraValueMappings
+  annotations:                       # written by the LynqHub from the row
+    lynq.sh/hostOrUrl: "https://acme.example.com"  # deprecated hostOrUrl mapping
+    lynq.sh/activate: "true"                       # .activate
+    lynq.sh/extra: '{"planId":"enterprise"}'       # extraValueMappings, as JSON
+    lynq.sh/hubId: production-nodes
+    lynq.sh/template-generation: "3"               # LynqForm generation this node was rendered from
+    lynq.sh/rollout-update-start: "2025-01-15T10:30:00Z"
+    lynq.sh/rollout-completed-generation: "3"      # "" until the update completes
+    # lynq.sh/delete-reason is written just before the LynqHub deletes the node
   labels:
     lynq.sh/hub: production-nodes    # source hub
     lynq.sh/uid: acme-corp
@@ -12903,6 +13336,12 @@ spec:
   deployments: []
   services: []
   # ... (all resource types)
+
+  hooks:                             # LynqForm spec.hooks, copied when the node is created or updated
+    preApply: []
+    postApply: []
+    preDelete: []
+    postDelete: []
 ```
 
 ## Status [#status]
@@ -12924,6 +13363,21 @@ status:
                                      # periodic force-reapply (drift correction).
                                      # See "lastFullReconcileAt" below.
 
+  hooks:                             # Lifecycle hook state; absent on nodes without hooks
+    phase: string                    # PreApply | Applying | PostApply | Synced | Failed |
+                                     # PreDelete | Cleanup | PostDelete
+    revision: string                 # Revision the apply hooks are working on
+    completedRevision: string        # Last revision whose apply hooks all succeeded
+    current:                         # Hook run in progress, or the one that failed
+      stage: string                  # PreApply | PostApply | PreDelete | PostDelete
+      id: string
+      job: string                    # Job name of this run
+      attempt: int32                 # Runs of this hook for this revision, from 1
+      startedAt: timestamp
+      finishedAt: timestamp
+    retryToken: string               # Last lynq.sh/retry-hooks value acted on
+    message: string
+
   conditions:
   - type: Ready
     status: "True" | "False" | "Unknown"
@@ -12942,13 +13396,15 @@ status:
     reason: string
 ```
 
+`kubectl get lynqnodes` shows `status.hooks.phase` in the `Hook` column. See [Lifecycle hooks](/docs/concepts/lifecycle-hooks).
+
 ## Conditions [#conditions]
 
 What each reason means and what to do about it: [LynqNode condition reasons](/docs/reference/conditions).
 
 ### Ready [#ready]
 
-`True` when all desired resources are applied and ready.
+`True` when all desired resources are Ready and, if the LynqForm has `preApply`/`postApply` hooks, the current revision's hooks have succeeded (`status.hooks.phase: Synced`).
 
 | Reason | Status | Meaning |
 |--------|--------|---------|
@@ -12957,10 +13413,15 @@ What each reason means and what to do about it: [LynqNode condition reasons](/do
 | `ResourcesConflicted` | False | One or more resources in ownership conflict |
 | `ResourcesFailed` | False | One or more resources failed to apply |
 | `NotAllResourcesReady` | False | Resources exist but haven't reached ready state |
+| `HookRunning` | False | A lifecycle hook of the current revision is running or has yet to run. Not degraded |
+| `HookFailed` | False | A lifecycle hook failed (also `Degraded=True`) |
+| `VariablesBuildError` | False | Template variables could not be read from the annotations (also `Degraded=True`) |
+| `DependencyError` | False | The dependency graph could not be built (`Degraded=True`, `DependencyCycle`) |
+| `SortError` | False | The resources could not be ordered (`Degraded=True`, `DependencyCycle`) |
 
 ### Degraded [#degraded]
 
-`True` when the node needs an operator — failed or conflicted resources, or template/variables/dependency errors — even if reconciliation has completed. Resources that are merely not ready yet (rolling out, or recovering lost pods) do not degrade a node; they show as `Ready=False` with reason `NotAllResourcesReady`.
+`True` when the node needs an operator — failed or conflicted resources, a failed lifecycle hook, or template/variables/dependency errors — even if reconciliation has completed. Resources that are merely not ready yet (rolling out, or recovering lost pods) do not degrade a node; they show as `Ready=False` with reason `NotAllResourcesReady`. A running hook does not degrade it either: it shows as `Ready=False` with reason `HookRunning`.
 
 | Reason | Status | Meaning |
 |--------|--------|---------|
@@ -12968,6 +13429,9 @@ What each reason means and what to do about it: [LynqNode condition reasons](/do
 | `ResourceFailuresAndConflicts` | True | Both failed and conflicted resources |
 | `ResourceFailures` | True | Failed resources |
 | `ResourceConflicts` | True | Conflicted resources |
+| `HookFailed` | True | A lifecycle hook failed under `failurePolicy: Fail` |
+| `VariablesBuildError` | True | Template variables could not be read from the annotations |
+| `DependencyCycle` | True | `dependIds` form a cycle; nothing is applied |
 | `ResourcesNotReady` | — | No longer emitted: not-ready alone does not degrade a node (see `NotAllResourcesReady` under Ready) |
 
 ### Progressing [#progressing]
@@ -13008,17 +13472,22 @@ LynqHub creates a LynqNode for each `activeRow × referencingForm` combination. 
 1. Adds finalizer `lynqnode.operator.lynq.sh/finalizer`
 2. Renders templates with variables from `metadata.annotations`
 3. Builds dependency graph from `dependIds`
-4. Applies resources in topological order
-5. Waits for readiness (per `waitForReady` / `timeoutSeconds`)
-6. Updates status
+4. Runs `preApply` hooks for a new revision; nothing of the revision is applied until they succeed
+5. Applies resources in topological order
+6. Waits for readiness (per `waitForReady` / `timeoutSeconds`)
+7. Runs `postApply` hooks once every resource is Ready; the node is Ready only after they succeed
+8. Updates status
 
 ### Deletion [#deletion]
 
-When the LynqNode is deleted, the finalizer runs cleanup:
-- Resources with `deletionPolicy: Delete` — removed from cluster
-- Resources with `deletionPolicy: Retain` — orphan markers added, resource stays
+When the LynqNode is deleted, the finalizer runs:
+1. `preDelete` hooks
+2. Cleanup:
+   - Resources with `deletionPolicy: Delete` — removed from cluster
+   - Resources with `deletionPolicy: Retain` — orphan markers added, resource stays
+3. `postDelete` hooks
 
-After cleanup, the finalizer is removed and Kubernetes deletes the CR.
+After that, the finalizer is removed and Kubernetes deletes the CR. A delete hook that fails under `failurePolicy: Fail` keeps the finalizer and is run again after a backoff (30 seconds, doubling to 5 minutes). See [when delete hooks are skipped](/docs/concepts/lifecycle-hooks#when-are-delete-hooks-skipped).
 
 ### Periodic reconciliation [#periodic-reconciliation]
 
@@ -13042,7 +13511,7 @@ kubectl get all -l lynq.sh/node=<name>
 # Find skipped resources (dependency failures)
 kubectl get lynqnode <name> -o jsonpath='{.status.skippedResourceIds}'
 
-# Force reconciliation
+# Trigger a reconcile (no code reads this annotation; any annotation change fires the watch)
 kubectl annotate lynqnode <name> lynq.sh/force-reconcile=$(date +%s) --overwrite
 
 # Watch ready count
@@ -13421,7 +13890,7 @@ Lynq works alongside GitOps: keep cluster-level configuration (operators, CRDs, 
 
 - **Datasource polling**: each hub reads a table or view at its configured sync interval. See [Configure a datasource](/docs/guides/datasource).
 - **Polling, not change capture.** Rows are read every `syncInterval`, so a change is applied within that interval.
-- **Kubernetes resources only.** Cloud resources (databases, buckets, DNS) go through a Kubernetes API such as [Crossplane](/docs/integrations/crossplane) or [ExternalDNS](/docs/integrations/external-dns), which a LynqForm can template.
+- **Kubernetes resources only.** Cloud resources (databases, buckets, DNS) go through a Kubernetes API such as [Crossplane](/docs/integrations/crossplane) or [ExternalDNS](/docs/integrations/external-dns), which a LynqForm can template. A [lifecycle hook](/docs/concepts/lifecycle-hooks) Job can run a step against outside state, such as a migration or removing an account. Lynq runs it but does not track what it created.
 - **No approval step per change.** A row change is applied. If every change needs a human sign-off, a Git-based workflow fits better.
 - **Not a replacement for GitOps** for cluster-level configuration.
 - **One active controller.** Leader election provides it; two simultaneously active leaders are not fenced.

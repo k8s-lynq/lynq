@@ -146,6 +146,12 @@ Upgrading such a release with a chart up to 1.1.23 **deletes `lynq-system`**, th
 
 ## Uninstall [#uninstall]
 
+If your LynqForms use [lifecycle hooks](/docs/concepts/lifecycle-hooks), deleting LynqNodes or the CRDs while the operator runs fires the `preDelete` and `postDelete` hooks of every node. Delete LynqNodes and CRDs before the operator: once it is gone, nodes keep their finalizer, hooks or not, and are not deleted. To uninstall without running delete hooks, mark every node first, while the operator still runs:
+
+```bash
+kubectl annotate lynqnodes --all -A lynq.sh/skip-hooks=true
+```
+
 ```bash
 # Remove operator (keeps CRDs and node data; crds.keep, the default).
 # A release still on a chart up to 1.2.0 deletes the CRDs and every LynqHub,

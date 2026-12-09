@@ -8,6 +8,8 @@ For the reference (what each policy does), see [Policies](/docs/concepts/policie
 
 Deleting a LynqHub or LynqForm cascades to all LynqNode CRs, which triggers cleanup for every managed resource. To delete or recreate a Hub or Form and keep the resources underneath, set `deletionPolicy: Retain` before you make the change.
 
+Deleting the nodes also runs the form's delete hooks. Deleting a LynqHub deletes its LynqNodes through their ownerReference, so their [lifecycle hooks](/docs/concepts/lifecycle-hooks) see `.deleteReason` = `manual`. Deleting a LynqForm makes the hub delete its nodes with `.deleteReason` = `form-unlinked`. `Retain` keeps the Kubernetes resources, but a `preDelete` or `postDelete` hook still runs its cleanup outside the cluster.
+
 <Callout type="warn" title="DeletionPolicy is evaluated at creation time">
 `ownerReference` is set (or not) when a resource is first created. To keep the resources under a Hub or Form you are about to delete, update the policy and wait until every LynqNode has applied it. Delete after that.
 </Callout>
@@ -59,14 +61,22 @@ kubectl get lynqnodes -n lynq-system -o json | \
 kubectl get deployment acme-app -o jsonpath='{.metadata.ownerReferences}'
 ```
 
-**Step 4: Delete the Hub or Form**
+**Step 4: If the form has `preDelete` or `postDelete` hooks, skip them**
+
+The hub labels its LynqNodes with `lynq.sh/hub`. Annotate them so their deletion skips the delete hooks:
+
+```bash
+kubectl annotate lynqnodes -n <namespace> -l lynq.sh/hub=my-hub lynq.sh/skip-hooks=true
+```
+
+**Step 5: Delete the Hub or Form**
 
 ```bash
 kubectl delete lynqhub my-hub
 # LynqNode CRs are deleted; resources remain in cluster
 ```
 
-**Step 5: Find retained resources**
+**Step 6: Find retained resources**
 
 ```bash
 kubectl get all -A -l lynq.sh/orphaned=true
