@@ -1,6 +1,6 @@
 $ kubectl get jobs -L lynq.sh/hook-stage,lynq.sh/hook-id -n hooks
 NAME                                  STATUS     COMPLETIONS   DURATION   AGE   HOOK-STAGE   HOOK-ID
-acme-web-postapply-smoke-df754477     Complete   1/1           4s         20s   postapply    smoke
-acme-web-preapply-migrate-df754477    Complete   1/1           4s         25s   preapply     migrate
-gamma-web-postapply-smoke-36ed9e67    Complete   1/1           18s        20s   postapply    smoke
-gamma-web-preapply-migrate-36ed9e67   Complete   1/1           4s         25s   preapply     migrate
+acme-web-postapply-smoke-df754477     Complete   1/1           4s         19s   postapply    smoke
+acme-web-preapply-migrate-df754477    Complete   1/1           4s         24s   preapply     migrate
+gamma-web-postapply-smoke-36ed9e67    Complete   1/1           19s        19s   postapply    smoke
+gamma-web-preapply-migrate-36ed9e67   Complete   1/1           4s         24s   preapply     migrate

@@ -1,19 +1,19 @@
 $ kubectl get events --field-selector involvedObject.name=acme-web --sort-by=.lastTimestamp -n hooks
 LAST SEEN   TYPE     REASON                      OBJECT                MESSAGE
-66s         Normal   HookStarted                 lynqnode/acme-web     PreApply hook 'migrate' started (Job acme-web-preapply-migrate-df754477, attempt 1)
-62s         Normal   HookSucceeded               lynqnode/acme-web     PreApply hook 'migrate' succeeded (Job acme-web-preapply-migrate-df754477, attempt 1)
-62s         Normal   ScalingReplicaSet           deployment/acme-web   Scaled up replica set acme-web-56b786bcdb from 0 to 1
-61s         Normal   HookStarted                 lynqnode/acme-web     PostApply hook 'smoke' started (Job acme-web-postapply-smoke-df754477, attempt 1)
-61s         Normal   TemplateAppliedSuccess      lynqnode/acme-web     Successfully applied LynqForm 'web' (generation: 1). All 2 resources reconciled successfully (1 changed, 2 ready). Hub: customers, LynqNode UID: acme, Namespace: hooks. All resources are now in desired state.
-57s         Normal   HookSucceeded               lynqnode/acme-web     PostApply hook 'smoke' succeeded (Job acme-web-postapply-smoke-df754477, attempt 1)
-36s         Normal   HookStarted                 lynqnode/acme-web     PreApply hook 'migrate' started (Job acme-web-preapply-migrate-597d8cb0, attempt 1)
-33s         Normal   TemplateAppliedSuccess      lynqnode/acme-web     Successfully applied LynqForm 'web' (generation: 1). All 2 resources reconciled successfully (1 changed, 0 ready). Hub: customers, LynqNode UID: acme, Namespace: hooks. All resources are now in desired state.
-33s         Normal   TemplateResourcesApplying   lynqnode/acme-web     Applying resources from LynqForm 'web' (generation: 1). Reconciling 2 total resources: 1 Deployment(s), 1 Service(s). Hub: customers, LynqNode UID: acme, Namespace: hooks. Resources will be applied in dependency order with readiness checks.
-33s         Normal   HookSucceeded               lynqnode/acme-web     PreApply hook 'migrate' succeeded (Job acme-web-preapply-migrate-597d8cb0, attempt 1)
-33s         Normal   ScalingReplicaSet           deployment/acme-web   Scaled up replica set acme-web-74bdd559f7 from 0 to 1
-32s         Normal   ScalingReplicaSet           deployment/acme-web   Scaled down replica set acme-web-56b786bcdb from 1 to 0
-32s         Normal   HookStarted                 lynqnode/acme-web     PostApply hook 'smoke' started (Job acme-web-postapply-smoke-597d8cb0, attempt 1)
-14s         Normal   HookSucceeded               lynqnode/acme-web     PostApply hook 'smoke' succeeded (Job acme-web-postapply-smoke-597d8cb0, attempt 1)
-6s          Normal   HookStarted                 lynqnode/acme-web     PostDelete hook 'farewell' started (Job acme-web-postdelete-farewell-82d527d3, attempt 1)
-3s          Normal   HookSucceeded               lynqnode/acme-web     PostDelete hook 'farewell' succeeded (Job acme-web-postdelete-farewell-82d527d3, attempt 1)
-3s          Normal   LynqNodeDeleted             lynqnode/acme-web     LynqNode acme-web deleted successfully. Resources will be cleaned up by Kubernetes garbage collector.
+65s         Normal   HookStarted                 lynqnode/acme-web     PreApply hook 'migrate' started (Job acme-web-preapply-migrate-df754477, attempt 1)
+61s         Normal   HookSucceeded               lynqnode/acme-web     PreApply hook 'migrate' succeeded (Job acme-web-preapply-migrate-df754477, attempt 1)
+61s         Normal   ScalingReplicaSet           deployment/acme-web   Scaled up replica set acme-web-56b786bcdb from 0 to 1
+60s         Normal   TemplateAppliedSuccess      lynqnode/acme-web     Successfully applied LynqForm 'web' (generation: 1). All 2 resources reconciled successfully (1 changed, 2 ready). Hub: customers, LynqNode UID: acme, Namespace: hooks. All resources are now in desired state.
+60s         Normal   HookStarted                 lynqnode/acme-web     PostApply hook 'smoke' started (Job acme-web-postapply-smoke-df754477, attempt 1)
+56s         Normal   HookSucceeded               lynqnode/acme-web     PostApply hook 'smoke' succeeded (Job acme-web-postapply-smoke-df754477, attempt 1)
+35s         Normal   HookStarted                 lynqnode/acme-web     PreApply hook 'migrate' started (Job acme-web-preapply-migrate-597d8cb0, attempt 1)
+32s         Normal   TemplateAppliedSuccess      lynqnode/acme-web     Successfully applied LynqForm 'web' (generation: 1). All 2 resources reconciled successfully (1 changed, 0 ready). Hub: customers, LynqNode UID: acme, Namespace: hooks. All resources are now in desired state.
+32s         Normal   TemplateResourcesApplying   lynqnode/acme-web     Applying resources from LynqForm 'web' (generation: 1). Reconciling 2 total resources: 1 Deployment(s), 1 Service(s). Hub: customers, LynqNode UID: acme, Namespace: hooks. Resources will be applied in dependency order with readiness checks.
+32s         Normal   HookSucceeded               lynqnode/acme-web     PreApply hook 'migrate' succeeded (Job acme-web-preapply-migrate-597d8cb0, attempt 1)
+32s         Normal   ScalingReplicaSet           deployment/acme-web   Scaled up replica set acme-web-74bdd559f7 from 0 to 1
+30s         Normal   ScalingReplicaSet           deployment/acme-web   Scaled down replica set acme-web-56b786bcdb from 1 to 0
+30s         Normal   HookStarted                 lynqnode/acme-web     PostApply hook 'smoke' started (Job acme-web-postapply-smoke-597d8cb0, attempt 1)
+12s         Normal   HookSucceeded               lynqnode/acme-web     PostApply hook 'smoke' succeeded (Job acme-web-postapply-smoke-597d8cb0, attempt 1)
+5s          Normal   HookStarted                 lynqnode/acme-web     PostDelete hook 'farewell' started (Job acme-web-postdelete-farewell-079d11f1, attempt 1)
+2s          Normal   HookSucceeded               lynqnode/acme-web     PostDelete hook 'farewell' succeeded (Job acme-web-postdelete-farewell-079d11f1, attempt 1)
+2s          Normal   LynqNodeDeleted             lynqnode/acme-web     LynqNode acme-web deleted successfully. Resources will be cleaned up by Kubernetes garbage collector.

@@ -5,8 +5,8 @@ shop-02   <none>         1
 shop-03   <none>         1
 shop-04   <none>         1
 shop-05   <none>         1
-shop-06   <none>         1
-shop-07   build-42       1
+shop-06   build-42       1
+shop-07   <none>         1
 shop-08   build-42       1
 shop-09   <none>         1
 shop-10   <none>         1

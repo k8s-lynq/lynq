@@ -2,6 +2,6 @@
 INSERT INTO tenants (id, plan) VALUES ('delta', 'pro')
 --------------
 
-Query OK, 1 row affected (0.02 sec)
+Query OK, 1 row affected (0.00 sec)
 
 Bye

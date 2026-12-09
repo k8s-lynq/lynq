@@ -1,2 +1,2 @@
 $ kubectl delete resourcequota quota -n delta
-resourcequota "quota" deleted
+resourcequota "quota" deleted from delta namespace

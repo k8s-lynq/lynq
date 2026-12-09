@@ -1,4 +1,4 @@
 $ kubectl get lynqnodes -n hooks
 NAME        UID     FORM   READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS   HOOK     AGE
-acme-web    acme    web    2       2                   False        Reconciled   Synced   25s
-gamma-web   gamma   web    2       2                   False        Reconciled   Synced   25s
+acme-web    acme    web    2       2                   False        Reconciled   Synced   24s
+gamma-web   gamma   web    2       2                   False        Reconciled   Synced   24s

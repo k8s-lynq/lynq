@@ -2,7 +2,7 @@
 UPDATE tenants SET active = FALSE WHERE id = 'gamma'
 --------------
 
-Query OK, 1 row affected (0.01 sec)
+Query OK, 1 row affected (0.00 sec)
 Rows matched: 1  Changed: 1  Warnings: 0
 
 Bye

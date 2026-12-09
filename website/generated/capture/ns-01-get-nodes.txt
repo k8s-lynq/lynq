@@ -1,5 +1,5 @@
 $ kubectl get lynqnodes -n tenants
-NAME           UID     FORM     READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS   AGE
-acme-tenant    acme    tenant   4       4                   False        Reconciled   15s
-beta-tenant    beta    tenant   4       4                   False        Reconciled   15s
-gamma-tenant   gamma   tenant   4       4                   False        Reconciled   15s
+NAME           UID     FORM     READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS   HOOK   AGE
+acme-tenant    acme    tenant   4       4                   False        Reconciled          3s
+beta-tenant    beta    tenant   4       4                   False        Reconciled          3s
+gamma-tenant   gamma   tenant   4       4                   False        Reconciled          3s

@@ -1,5 +1,4 @@
 $ ./restart.sh redeploy web build-43
 lynqform.operator.lynq.sh/web patched
-Idle: 0/10 nodes restarted
 InProgress: 0/10 nodes restarted
-Failed: Rollout stalled: 2 updated node(s) failed or did not become Ready within progressDeadlineSeconds=120: shop-01-web (not Ready within 120s), shop-04-web (not Ready within 120s)
+Failed: Rollout stalled: 2 updated node(s) failed or did not become Ready within progressDeadlineSeconds=120: shop-07-web (not Ready within 120s), shop-10-web (not Ready within 120s)
