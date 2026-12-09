@@ -85,7 +85,7 @@ export function Scene({ t, frame, steps, caption, total, children, transparent =
   return (
     <AbsoluteFill
       style={{
-        background: transparent ? 'transparent' : t.bg,
+        backgroundColor: transparent ? 'transparent' : t.bg,
         backgroundImage: transparent ? undefined : `radial-gradient(${t.grid} 1.5px, transparent 1.5px)`,
         backgroundSize: '28px 28px',
         fontFamily: t.font.sans,
