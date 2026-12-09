@@ -1,10 +1,10 @@
 # Step 3: Setup MySQL Database
 
-Now let's deploy a MySQL database that will become the **single source of truth** for our application configurations.
+Deploy a MySQL database. Its `app_configs` table becomes the one place the configuration values are set.
 
 ## Deploy MySQL
 
-Create the MySQL deployment with a configuration table:
+Create the MySQL Deployment, its init script and Service:
 
 ```bash
 cat <<'EOF' | kubectl apply -f -
@@ -114,7 +114,7 @@ EOF
 
 ## Wait for MySQL
 
-Wait for MySQL pod to be fully ready:
+Wait for the MySQL pod to become ready:
 
 ```bash
 kubectl wait --for=condition=Ready --timeout=120s -n lynq-demo pod -l app=mysql
@@ -122,7 +122,7 @@ kubectl wait --for=condition=Ready --timeout=120s -n lynq-demo pod -l app=mysql
 
 ## View Database Configuration
 
-Check the configuration data in MySQL:
+Query the configuration rows:
 
 ```bash
 kubectl exec -n lynq-demo deployment/mysql -- \
@@ -132,7 +132,7 @@ kubectl exec -n lynq-demo deployment/mysql -- \
 
 ## Compare: Database vs Current ConfigMaps
 
-Notice the differences:
+The table holds different values from the ConfigMaps:
 
 | Field | Current ConfigMap | Database (New) |
 |-------|-------------------|----------------|
@@ -141,8 +141,8 @@ Notice the differences:
 | `MAX_CONNECTIONS` | Varies | Updated values |
 | `LOG_LEVEL` | Varies | Standardized |
 
-The database contains the **desired state**. Lynq will sync these values to the ConfigMaps!
+The table holds the desired values. After adoption, Lynq writes them into the ConfigMaps.
 
-✅ **Checkpoint**: MySQL is running with configuration data that will be synced to existing ConfigMaps.
+**Checkpoint**: MySQL is running with the rows that Lynq will apply to the existing ConfigMaps.
 
 Click **Continue** to install the Lynq operator.

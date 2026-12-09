@@ -1,0 +1,82 @@
+{
+  "note": "Phrases check_style.py flags in prose. Each group maps to a section of SKILL.md 'Patterns to remove'. Add a phrase only when it is almost always a tell in Lynq docs; a pattern that is usually fine makes the report noise.",
+  "groups": [
+    {
+      "id": "dash",
+      "why": "Em-dash, and en-dash or double hyphen used as one. Rewrite as a period, comma, colon or parentheses.",
+      "caseSensitive": true,
+      "patterns": ["—", " – ", "\\s--\\s"]
+    },
+    {
+      "id": "notXbutY",
+      "why": "Contrast set up only to knock down. State the positive claim.",
+      "patterns": [
+        "\\bnot (just|only|merely|simply)\\b[^.]{0,80}\\bbut\\b",
+        "\\b(isn't|is not|aren't|are not|wasn't) (just|only|merely|simply) (a|an|about)\\b",
+        "\\bit'?s not about\\b",
+        "\\bnot because\\b[^.]{0,80}\\bbut because\\b",
+        "\\bmore than (just )?a\\b"
+      ]
+    },
+    {
+      "id": "hype",
+      "why": "Strength adjectives and marketing verbs. Replace with the mechanism or the proof.",
+      "patterns": [
+        "\\bseamless(ly)?\\b", "\\beffortless(ly)?\\b", "\\bpowerful\\b", "\\brobust\\b",
+        "\\bblazing(ly)?\\b", "\\blightning[- ]fast\\b", "\\bbattle[- ]tested\\b",
+        "\\bproduction[- ]ready\\b", "\\benterprise[- ]grade\\b", "\\bcutting[- ]edge\\b",
+        "\\bstate[- ]of[- ]the[- ]art\\b", "\\bgame[- ]chang", "\\brevolution(ary|ize|ise)", "\\bsupercharg",
+        "\\bunlock(s|ing)?\\b", "\\bunleash", "\\belevate", "\\bempower", "\\bworld[- ]class\\b",
+        "\\bbest[- ]in[- ]class\\b", "\\bmagic(al|ally)?\\b", "\\bbulletproof\\b", "\\brock[- ]solid\\b",
+        "\\bpainless(ly)?\\b", "\\bdead simple\\b", "\\bincredibl[ey]\\b", "\\bstunning\\b"
+      ]
+    },
+    {
+      "id": "vague",
+      "why": "Says it happens without saying how or when. Name the mechanism and the interval (CONTENT.md Voice).",
+      "patterns": [
+        "\\bautomatically\\b", "\\binstant(ly)?\\b", "\\breal[- ]time\\b", "\\bout of the box\\b",
+        "\\bjust works\\b", "\\bat scale\\b", "\\bzero[- ](config|downtime|effort)\\b", "\\bwithout downtime\\b",
+        "\\bany (scale|size)\\b"
+      ]
+    },
+    {
+      "id": "intensify",
+      "why": "Empty intensifiers and AI-favored words. Delete, or replace with the fact they gesture at.",
+      "patterns": [
+        "\\btruly\\b", "\\breally\\b", "\\bvery\\b", "\\bextremely\\b", "\\bhighly\\b", "\\bsimply\\b",
+        "\\bcrucial(ly)?\\b", "\\bvital\\b", "\\bpivotal\\b", "\\bessential(ly)?\\b", "\\bcomprehensive\\b",
+        "\\bleverag(e|es|ed|ing)\\b", "\\bharness(es|ing)?\\b", "\\bdelve", "\\btapestry\\b", "\\blandscape\\b",
+        "\\bstreamlin", "\\bsignificantly\\b", "\\bdramatically\\b", "\\bfundamentally\\b"
+      ]
+    },
+    {
+      "id": "filler",
+      "why": "Throat-clearing and signposting. Start with the content instead.",
+      "patterns": [
+        "\\bit'?s worth (noting|mentioning)\\b", "\\bit is worth (noting|mentioning)\\b",
+        "\\b(importantly|notably|interestingly),", "\\blet'?s (dive|take a look|explore)\\b",
+        "\\b(deep )?dive into\\b", "\\bhere'?s the (thing|catch|kicker)\\b", "\\bthe best part\\b",
+        "\\bin today'?s\\b", "\\bneedless to say\\b", "\\bat the end of the day\\b",
+        "\\bwhen it comes to\\b", "\\bin order to\\b", "\\bthe fact that\\b", "\\bas (we|you) can see\\b"
+      ]
+    },
+    {
+      "id": "summary",
+      "why": "Unearned summary or restated conclusion. End on the last fact or the next step.",
+      "patterns": [
+        "\\bin (short|summary|conclusion|a nutshell)\\b", "\\bto (sum up|summarize|recap)\\b",
+        "\\bthe (bottom line|takeaway)\\b", "^\\s*ultimately,", "\\bkey takeaways?\\b",
+        "\\bthat'?s (it|all)[.!]"
+      ]
+    },
+    {
+      "id": "rhetoric",
+      "why": "Rhetorical question answered by the next sentence, or an exclamation. State the answer.",
+      "patterns": [
+        "\\b(the|and the) (result|answer|catch|problem|twist)\\?", "\\bwhy does this matter\\?",
+        "\\bsound familiar\\?", "\\bwhat if\\b[^.?]{0,80}\\?", "[a-z]!(\\s|$)"
+      ]
+    }
+  ]
+}

@@ -124,12 +124,15 @@ def check_e2e_matrix(cfg: dict) -> list[str]:
     if not block:
         return [f"{spec['workflow']}: could not find the k8s-version matrix"]
     versions = sorted(re.findall(r"([\d]+\.[\d]+)", block.group(1)), key=lambda v: tuple(map(int, v.split("."))))
-    m = re.search(spec["readme_regex"], read("README.md"))
-    if not m:
-        return ["README.md: tested Kubernetes range line not found (expected 'E2E-tested on Kubernetes vX–vY')"]
-    if (m.group(1), m.group(2)) != (versions[0], versions[-1]):
-        return [f"README.md: says v{m.group(1)}–v{m.group(2)}, E2E matrix tests v{versions[0]}–v{versions[-1]}"]
-    return []
+    errs = []
+    for claim in spec["claims"]:
+        m = re.search(claim["regex"], read(claim["file"]))
+        if not m:
+            errs.append(f"{claim['file']}: tested Kubernetes range not found (regex {claim['regex']!r})")
+        elif (m.group(1), m.group(2)) != (versions[0], versions[-1]):
+            errs.append(f"{claim['file']}: says v{m.group(1)}–v{m.group(2)}, "
+                        f"E2E matrix tests v{versions[0]}–v{versions[-1]}")
+    return errs
 
 
 def check_roadmap(latest: str) -> list[str]:

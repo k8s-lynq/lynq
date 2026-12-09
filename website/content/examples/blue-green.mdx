@@ -1,24 +1,24 @@
 ---
 title: "Blue-Green Deployments"
-description: "Zero-downtime blue-green deployments per node, controlled by a single database column. One SQL UPDATE switches traffic; another reverts it."
+description: "Blue and green Deployments per node, with the Service selector set by one database column. One SQL UPDATE switches traffic and another reverts it."
 ---
 <ExampleStage id="start" />
 
-A deployment goes wrong at 2am. Your rollback is one SQL statement: `UPDATE nodes SET active_color = 'blue'`. Traffic switches within the next sync interval — no YAML edits, no `helm rollback`, no kubectl involved.
+Each node runs a blue and a green Deployment, and the `active_color` column decides which one its Service sends traffic to. A deploy and a rollback are the same SQL statement: `UPDATE nodes SET active_color = 'blue'`.
 
-The `active_color` column in your database determines which environment is live. Lynq keeps both deployments running; the Service selector follows the column value.
+Lynq keeps both Deployments running. The Service selector follows the column value, and nothing else is edited.
 
-<Callout type="info" title="Time to working">
+<Callout type="info" title="When traffic switches">
 
-~5 minutes to configure. Traffic switches within 1 minute of a column update.
+The LynqHub below reads the table every minute (`syncInterval: 1m`). The Service waits for both Deployments (`dependIds`), so its selector changes after that sync and after both Deployments are ready at their new replica counts.
 
 </Callout>
 
 ## How It Works
 
-- Each node has two Deployments (`blue` and `green`) always running — the active one at full replicas, the inactive one at 1.
+- Each node has two Deployments, `blue` and `green`, that always run. The active one has 3 replicas and the inactive one has 1.
 - The Service selector is a template expression: `color: "{{ .activeColor }}"`. When the column changes, Lynq updates the selector and traffic shifts.
-- Rollback is the same operation as a deploy: update `active_color` and the Service re-points to the previous environment.
+- Rollback is the same operation as a deploy: update `active_color`, and the Service points back at the previous color.
 
 <ExampleStage id="schema" />
 
@@ -358,7 +358,7 @@ SET green_version = 'v2.0.0',
 WHERE node_id = 'acme-corp';
 ```
 
-Lynq updates the green Deployment image. The blue Service selector is unchanged — production traffic is unaffected.
+Lynq updates the green Deployment image. The Service selector still says `blue`, so production traffic stays on blue.
 
 <ExampleStage id="blue-test" />
 
@@ -381,7 +381,7 @@ SET active_color = 'green',
 WHERE node_id = 'acme-corp';
 ```
 
-Lynq updates the Service selector. Green scales to 3 replicas; blue scales to 1.
+Green scales to 3 replicas and blue scales to 1. Once both Deployments are ready, Lynq changes the Service selector to `green`.
 
 <ExampleStage id="blue-rollback" />
 
@@ -406,7 +406,7 @@ WHERE node_id = 'acme-corp';
 | T+21m | `active_color = 'blue'` | **Blue (v1.0.0)** |
 | T+22m | Traffic restored | Blue (v1.0.0) |
 
-**Total rollback time: ~1–2 minutes.**
+A rollback takes up to one sync interval (1m here) for Lynq to read the change, plus the time blue takes to scale back to 3 ready replicas before the selector moves.
 
 ## Verify It Works
 
@@ -428,12 +428,12 @@ kubectl get deployment -l app=acme-corp
 
 ## Caveats
 
-- **Schema changes must be backward compatible** during the transition window — both colors run simultaneously and share the same database.
-- **Stateful applications** (session affinity, in-flight requests) need additional handling; the Service selector switch is instant but in-flight connections to the old pods drain naturally.
-- **Double resource usage** during deployments. The inactive environment runs at 1 replica to minimize cost, not 0 — scaling to 0 would add pod start latency to the deploy.
+- Schema changes must be backward compatible during the switch. Both colors run at the same time and share the same database.
+- Stateful applications (session affinity, in-flight requests) need their own handling. The selector change sends new connections to the other color; connections already open to the old pods are not moved.
+- Both colors use resources during a deploy. The inactive color runs 1 replica, not 0, because scaling from 0 would add pod start time to the switch.
 
 ## See Also
 
-- [Feature Flags](/examples/feature-flags) — use the same column-as-switch pattern for application-level feature toggles
-- [Policies](/docs/concepts/policies) — `deletionPolicy`, `creationPolicy` for controlling resource lifecycle
-- [Templates](/docs/guides/templates) — `ternary` and conditional template expressions
+- [Feature Flags](/examples/feature-flags): the same column-as-switch pattern for application feature toggles.
+- [Policies](/docs/concepts/policies): `deletionPolicy` and `creationPolicy` for resource lifecycle.
+- [Templates](/docs/guides/templates): `ternary` and conditional template expressions.

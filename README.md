@@ -6,9 +6,9 @@
 
 ### Infrastructure as Data for Kubernetes
 
-**Your database already knows what should run.** Lynq turns each row into a complete set of
-Kubernetes resources, keeps it in sync as the row changes, and cleans it up when the row goes
-away — without writing a controller.
+Your database already lists what should run. Lynq turns each row into a set of Kubernetes
+resources, keeps them in sync as the row changes, and removes them when the row goes away. You do
+not write a controller.
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/lynq)](https://artifacthub.io/packages/search?repo=lynq)
@@ -84,7 +84,7 @@ Lifecycle policies decide what happens on creation, deletion and conflicts with 
 ([policies](https://lynq.sh/docs/concepts/policies)); `dependIds` and readiness gates order the
 apply ([dependencies](https://lynq.sh/docs/concepts/dependencies)).
 
-## Safe to change at scale
+## Rolling out a template change
 
 A template change does not hit every row at once. `maxSkew` lets only a few LynqNodes update at a
 time; one that is not Ready holds its slot, so the rollout waits for it.
@@ -111,8 +111,8 @@ request costs you.
 
 **What Lynq does not do:**
 
-- Read tables or views from your datasource. See the [PostgreSQL manifest](examples/datasources/postgresql.yaml), [SQLite manifest](examples/datasources/sqlite.yaml), and [datasource guide](https://lynq.sh/docs/guides/datasource).
-- **Polling, not change capture**: a row change is applied within `syncInterval`, not instantly.
+- **MySQL, PostgreSQL and SQLite only**: rows are read from a table or view. See the [PostgreSQL manifest](examples/datasources/postgresql.yaml), [SQLite manifest](examples/datasources/sqlite.yaml), and [datasource guide](https://lynq.sh/docs/guides/datasource).
+- **Polling, not change capture**: a row change is applied within `syncInterval`.
 - **Kubernetes resources only**: cloud resources go through a Kubernetes API such as
   [Crossplane](https://lynq.sh/docs/integrations/crossplane), which a LynqForm can template.
 - **No approval step per change**: if every change needs a human sign-off, a Git-based workflow fits better.
@@ -129,10 +129,10 @@ helm install lynq lynq/lynq --namespace lynq-system --create-namespace
 
 cert-manager is required ([installation](https://lynq.sh/docs/install)).
 
-- **[Try it in your browser](https://lynq.sh/docs/try)** — a disposable cluster, nothing to install (about 10 minutes).
-- **[Quick Start](https://lynq.sh/docs/quickstart)** — the same flow on a local cluster.
-- **[Playground](https://lynq.sh/playground)** or **[`lynq render`](https://lynq.sh/docs/reference/cli)** — see what a LynqForm creates for each row, with no cluster.
-- **[Examples](https://lynq.sh/examples)** — preview environments, database per tenant, blue-green, custom domains and more.
+- **[Try it in your browser](https://lynq.sh/docs/try)**: a disposable cluster, nothing to install (about 10 minutes).
+- **[Quick Start](https://lynq.sh/docs/quickstart)**: the same flow on a local cluster.
+- **[Playground](https://lynq.sh/playground)** or **[`lynq render`](https://lynq.sh/docs/reference/cli)**: see what a LynqForm creates for each row, with no cluster.
+- **[Examples](https://lynq.sh/examples)**: preview environments, database per tenant, blue-green, custom domains and more.
 
 ## Documentation
 
@@ -147,7 +147,7 @@ Everything is at **[lynq.sh](https://lynq.sh)**:
 
 ## Contributing
 
-Contributions are welcome — bug fixes, features, docs, datasource adapters and use cases.
+Contributions are welcome: bug fixes, features, docs, datasource adapters and use cases.
 
 ```bash
 git clone https://github.com/k8s-lynq/lynq.git && cd lynq

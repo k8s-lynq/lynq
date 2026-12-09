@@ -26,6 +26,10 @@ Use **datasource** (데이터소스 in Korean) for the source a LynqHub reads. N
 
 ## Voice
 
+Sentence-level style (punctuation, sentence and paragraph shape, the phrases to cut) is in the
+`lynq-writing-style` skill (`.claude/skills/lynq-writing-style/SKILL.md`). The rules below decide
+what a page says; that skill decides how its sentences read.
+
 - Second person, present tense, short imperative sentences. "Insert a row." not "The user can
   insert a row."
 - Say what happens, with the mechanism: "is applied within the sync interval (default 30s)", not
@@ -173,14 +177,14 @@ the site hides. Pages offer "Copy page" as Markdown.
 
 ## How content ships
 
-1. **Brief** — title, reader, the question it answers, outline of H2s, which examples it needs.
+1. **Brief**: title, reader, the question it answers, outline of H2s, which examples it needs.
    Kept in `briefs/` and approved by the owner before writing.
-2. **Draft with real output** — examples added under `examples/`, output captured, page written
+2. **Draft with real output**: examples added under `examples/`, output captured, page written
    with `draft: true` in its frontmatter.
-3. **Preview** — the owner reviews the rendered page. Drafts render in `npm run dev` and in preview
+3. **Preview**: the owner reviews the rendered page. Drafts render in `npm run dev` and in preview
    builds (`LYNQ_PREVIEW=1 npm run build`; the Website Check workflow uploads one per PR), never in
    production. Approval removes `draft: true`.
-4. **PR** — the body says how each claim was checked and lists anything not verified.
+4. **PR**: the body says how each claim was checked and lists anything not verified.
 5. **Merge** publishes. Nothing is published from a branch.
 
 A feature PR that changes user-visible behavior includes its docs, or links the follow-up issue

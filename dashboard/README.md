@@ -1,13 +1,13 @@
 # Lynq Dashboard
 
-React-based dashboard for visualizing and monitoring the Lynq Operator's Hub/Form/Node pipeline.
+A React dashboard that shows the Lynq Operator's LynqHubs, LynqForms and LynqNodes and their status.
 
 ## Overview
 
-The Lynq Dashboard provides:
-- **Overview**: KPI cards showing Hub/Form/Node counts and status
-- **Topology View**: Visual representation of Hub → Form → Node relationships (coming soon)
-- **Resource Pages**: Detailed views for Hubs, Forms, and Nodes
+The dashboard has three kinds of page:
+- **Overview**: cards with Hub, Form and Node counts and status
+- **Topology**: a graph of Hub → Form → Node relationships
+- **Resource pages**: detail views for Hubs, Forms and Nodes
 
 ## Architecture
 
@@ -23,7 +23,7 @@ The Lynq Dashboard provides:
 
 ### Components
 
-- **UI** (`/ui`): React 18 + TypeScript + Vite + shadcn/ui
+- **UI** (`/ui`): React 19 + TypeScript + Vite + shadcn/ui
 - **BFF** (`/bff`): Go backend-for-frontend with Kubernetes client
 
 ## Prerequisites
@@ -147,7 +147,7 @@ dashboard/
 ## Technology Stack
 
 ### Frontend
-- React 18 + TypeScript
+- React 19 + TypeScript
 - Vite (bundler)
 - shadcn/ui (Radix + Tailwind)
 - TanStack Query (data fetching)
@@ -178,7 +178,7 @@ make docker-push       # Push image to registry
 
 ### Local Development Setup
 
-**Terminal 1 - BFF Server:**
+**Terminal 1, BFF server:**
 ```bash
 # Install Go dependencies
 make install-bff
@@ -190,7 +190,7 @@ make dev-bff
 cd bff && go run ./cmd/server -mode local -context my-cluster
 ```
 
-**Terminal 2 - UI Dev Server:**
+**Terminal 2, UI dev server:**
 ```bash
 # Install Node dependencies
 make install-ui
@@ -260,7 +260,7 @@ Then open http://localhost:8080
 
 ### Adding shadcn/ui Components
 
-Components are manually implemented following shadcn/ui patterns. To add new components:
+Components are written by hand, following shadcn/ui patterns. To add one:
 
 1. Create component in `ui/src/components/ui/`
 2. Use `cn()` utility from `lib/utils`
@@ -272,7 +272,7 @@ Components are manually implemented following shadcn/ui patterns. To add new com
 - [x] **Phase 2**: Canvas-based topology visualization
 - [x] **Phase 3**: Detailed resource views with events
 - [x] **Phase 4**: Production Docker image
-- [ ] **Phase 5**: Helm chart for cluster deployment
+- [x] **Phase 5**: Helm chart for cluster deployment (`dashboard.enabled` in the Lynq chart)
 
 ## License
 

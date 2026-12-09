@@ -2,7 +2,7 @@
 title: "Policies"
 description: "Control resource lifecycle with Lynq's four policy types: CreationPolicy, DeletionPolicy, ConflictPolicy, and PatchStrategy."
 ---
-Four policy types control how Lynq creates, updates, and deletes managed resources. Each is set per-resource in the LynqForm spec.
+Four policy types control how Lynq creates, updates and deletes managed resources. Each is set per resource in the LynqForm spec.
 
 ## Overview
 
@@ -17,7 +17,7 @@ All four default to the safest option. Set only the policies that need to differ
 
 <Callout type="info" title="Field-level control">
 
-To ignore specific fields during reconciliation (e.g., HPA-managed `replicas`) while still using `WhenNeeded`, see [Field-Level Ignore Control](/docs/guides/field-ignore).
+To ignore specific fields during reconciliation (for example, HPA-managed `replicas`) while still using `WhenNeeded`, see [Field-Level Ignore Control](/docs/guides/field-ignore).
 
 </Callout>
 
@@ -27,7 +27,7 @@ Controls when a resource is created or re-applied.
 
 ### `WhenNeeded` (Default)
 
-Resource is created on first reconcile and updated whenever the spec changes.
+The resource is created on the first reconcile and updated whenever the spec changes.
 
 ```yaml
 deployments:
@@ -37,11 +37,11 @@ deployments:
     spec: ...
 ```
 
-Use when resources should stay synchronized with the template (standard for Deployments, Services, ConfigMaps).
+Use it for resources that should stay in sync with the template. This is the usual choice for Deployments, Services and ConfigMaps.
 
 ### `Once`
 
-Resource is created once and never updated by Lynq, even if the template changes. Re-created if manually deleted.
+The resource is created once and Lynq never updates it, even if the template changes. If someone deletes it, Lynq creates it again.
 
 ```yaml
 jobs:
@@ -51,7 +51,7 @@ jobs:
     spec: ...
 ```
 
-Lynq adds annotation `lynq.sh/created-once: "true"` to track creation. Use for init Jobs, database migrations, bootstrap scripts — anything that must run exactly once.
+Lynq adds the annotation `lynq.sh/created-once: "true"` to track creation. Use `Once` for anything that must run exactly once, such as init Jobs, database migrations and bootstrap scripts.
 
 ## DeletionPolicy
 
@@ -59,7 +59,7 @@ Controls what happens to resources when the LynqNode CR is deleted.
 
 ### `Delete` (Default)
 
-Resource is removed when the LynqNode is deleted. Kubernetes uses `ownerReference` for automatic garbage collection.
+The resource is removed when the LynqNode is deleted. Lynq sets an `ownerReference`, and Kubernetes garbage collection deletes the resource with its LynqNode.
 
 ```yaml
 deployments:
@@ -67,11 +67,11 @@ deployments:
     deletionPolicy: Delete  # default
 ```
 
-Use for stateless resources (Deployments, Services, ConfigMaps) that have no value after the node is gone.
+Use it for stateless resources (Deployments, Services, ConfigMaps) that have no value after the node is gone.
 
 ### `Retain`
 
-Resource **stays in the cluster** when the LynqNode is deleted. Label-based tracking is used instead of `ownerReference` — this is what prevents the Kubernetes GC from auto-deleting the resource.
+The resource stays in the cluster when the LynqNode is deleted. Lynq tracks it with labels instead of an `ownerReference`, so Kubernetes garbage collection does not delete it.
 
 ```yaml
 persistentVolumeClaims:
@@ -91,12 +91,12 @@ metadata:
     lynq.sh/orphaned-reason: "LynqNodeDeleted"   # or "RemovedFromTemplate"
 ```
 
-Find retained resources:
+To find retained resources, run:
 ```bash
 kubectl get all -A -l lynq.sh/orphaned=true
 ```
 
-Use for PVCs, audit logs, database instances — resources where data must survive node deletion.
+Use it for resources whose data must survive node deletion, such as PVCs, audit logs and database instances.
 
 <Callout type="warn" title="DeletionPolicy is evaluated at creation time">
 
@@ -106,7 +106,7 @@ Use for PVCs, audit logs, database instances — resources where data must survi
 
 ### Orphan Re-adoption
 
-If a retained resource is re-added to the LynqForm template, Lynq removes all orphan markers and resumes management. No manual cleanup needed.
+If a retained resource is added back to the LynqForm template, Lynq removes its orphan markers during the apply and manages it again. You do not need to clean it up by hand.
 
 ## ConflictPolicy
 
@@ -114,7 +114,7 @@ Controls what happens when a resource already exists with a different SSA field 
 
 ### `Stuck` (Default)
 
-Reconciliation stops on conflict. LynqNode is marked `Degraded`. A `ResourceConflict` event is emitted.
+Lynq does not apply the conflicting resource and skips its dependents. The LynqNode is marked `Degraded`, and a `ResourceConflict` event is emitted. Other resources in the LynqNode are still applied.
 
 ```yaml
 services:
@@ -122,11 +122,11 @@ services:
     conflictPolicy: Stuck  # default
 ```
 
-Use when safety matters more than availability, or when resources might be managed by other controllers.
+Use it when safety matters more than availability, or when other controllers might manage the resource.
 
 ### `Force`
 
-Lynq takes ownership using SSA with `force=true`. No event is recorded for a successful takeover; `apply_attempts_total{conflict_policy="Force"}` counts these applies.
+Lynq takes ownership with an SSA apply that sets `force=true`. A successful takeover records no event. `apply_attempts_total{conflict_policy="Force"}` counts these applies.
 
 ```yaml
 deployments:
@@ -134,15 +134,15 @@ deployments:
     conflictPolicy: Force
 ```
 
-Use when Lynq should be the sole source of truth, or when migrating from another management system. This **can overwrite** fields owned by other controllers.
+Use it when Lynq should be the only source of truth, or when you migrate from another management system. It can overwrite fields that other controllers own.
 
 ## PatchStrategy
 
 Controls how resources are updated.
 
-### `apply` (Default — Server-Side Apply)
+### `apply` (Default, Server-Side Apply)
 
-Declarative, field-manager-aware updates. Lynq's `fieldManager` is `lynq-operator`. Fields owned by other managers (HPA `replicas`, ESO `data`, Kyverno mutate webhooks, etc.) are preserved automatically — Lynq only writes the fields its template declares. **Recommended for any resource that is co-managed with another controller.**
+SSA records which field manager owns each field. Lynq's `fieldManager` is `lynq-operator`, and Lynq writes only the fields its template declares. Fields that other managers own (HPA `replicas`, ESO `data`, fields set by Kyverno mutate webhooks) are left as they are. Use `apply` for any resource that another controller also manages.
 
 ```yaml
 deployments:
@@ -150,21 +150,21 @@ deployments:
     patchStrategy: apply  # default; fieldManager: "lynq-operator"
 ```
 
-`ConflictPolicy: Force` (SSA-only) overrides another manager's ownership of a conflicting field. Use sparingly — it silently strips the other manager's intent.
+`ConflictPolicy: Force` (SSA only) overrides another manager's ownership of a conflicting field. Use it sparingly: it overwrites the other manager's value without an event.
 
 ### `merge` (Strategic Merge Patch)
 
-Merges changes with the existing resource. Preserves unspecified fields (so external annotations/labels added by other controllers are kept), but has no per-field ownership tracking — multiple controllers writing to the same map can fight back.
+Lynq merges its changes into the existing resource. Fields the template does not set are kept, including labels and annotations that other controllers added. There is no per-field ownership, so two controllers that write the same map can keep overwriting each other.
 
-Use for partial updates or compatibility with legacy systems. `ConflictPolicy: Force` has no effect on this strategy.
+Use it for partial updates or for compatibility with older systems. `ConflictPolicy: Force` has no effect on this strategy.
 
 ### `replace` (Full Replacement)
 
-Completely replaces the resource via `client.Update()`. Removes any fields not in the template.
+Lynq replaces the whole resource with `client.Update()`. Any field not in the template is removed.
 
-Use only when exact resource state is required and **no other controller manages the resource** — Replace will wipe externally-added labels, annotations, or spec fields on every apply, which may trigger a fight-back cycle with controllers like ESO, Kyverno (mutate webhooks), or admission injectors. `ConflictPolicy: Force` has no effect on Replace.
+Use it only when you need the exact resource state and no other controller manages the resource. Each apply removes labels, annotations and spec fields added from outside. Controllers such as ESO, Kyverno mutate webhooks or admission injectors then add them back, and the two keep overwriting each other. `ConflictPolicy: Force` has no effect on `replace`.
 
-Lynq's `replace` path uses optimistic concurrency: the live `resourceVersion` is copied into the submitted object so benign external RV bumps (status writes, finalizers) do not cause spurious 409 retries.
+The `replace` path copies the live `resourceVersion` into the submitted object. A `resourceVersion` change from a status write or a finalizer therefore does not cause a 409 conflict and retry.
 
 ## Defaults
 
@@ -190,10 +190,11 @@ resources:
 | Init Job | Once | Delete | Force | replace |
 | Namespace | WhenNeeded | Retain | Force | apply |
 
-Key reasoning:
-- **PVC**: `Once` because PVC spec is immutable; `Retain` because storage holds data.
-- **Init Job**: `Once` to run exactly once; `replace` because Job specs are immutable.
-- **Namespace**: `Retain` because deleting a namespace cascades to all its contents.
+The reasons for the less common choices:
+
+- **PVC**: `Once` because the PVC spec is immutable, and `Retain` because the storage holds data.
+- **Init Job**: `Once` so it runs exactly once, and `replace` because Job specs are immutable.
+- **Namespace**: `Retain` because deleting a namespace deletes everything in it.
 - **Secret**: `Force` because secrets are often pre-created by external systems (Vault, External Secrets Operator).
 
 ## Events
@@ -203,10 +204,11 @@ Key reasoning:
 kubectl describe lynqnode <name> -n lynq-system
 ```
 
-Key events:
-- `ResourceConflict` — conflict detected (Stuck policy)
-- `DependencySkipped` — resource skipped due to failed dependency
-- `NodeDeleting` / `NodeDeleted` (on the LynqHub) and `LynqNodeDeleted` (on the LynqNode) — deletion lifecycle
+The policy-related events:
+
+- `ResourceConflict`: a conflict under the `Stuck` policy.
+- `DependencySkipped`: a resource skipped because a dependency failed.
+- `NodeDeleting` and `NodeDeleted` (on the LynqHub) and `LynqNodeDeleted` (on the LynqNode): deletion.
 
 Every reason is listed in [Monitoring → Events](/docs/operate/monitoring#events).
 
@@ -227,7 +229,7 @@ See [Monitoring](/docs/operate/monitoring) for the full metrics reference.
 
 ## See Also
 
-- [Policy Operations](/docs/guides/change-policies) — conflict resolution, cascade deletion protection, and policy migration runbooks
-- [Policy Examples](/docs/guides/policy-recipes) — worked examples with diagrams
-- [Field-Level Ignore](/docs/guides/field-ignore) — ignore specific fields during reconciliation
-- [Dependencies](/docs/concepts/dependencies) — `skipOnDependencyFailure` and dependency failure behavior
+- [Policy Operations](/docs/guides/change-policies): conflict resolution, cascade deletion protection, and policy migration runbooks
+- [Policy Examples](/docs/guides/policy-recipes): worked examples with diagrams
+- [Field-Level Ignore](/docs/guides/field-ignore): ignore specific fields during reconciliation
+- [Dependencies](/docs/concepts/dependencies): `skipOnDependencyFailure` and dependency failure behavior

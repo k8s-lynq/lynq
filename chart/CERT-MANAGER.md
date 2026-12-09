@@ -2,36 +2,31 @@
 
 ## Why is cert-manager Required?
 
-The Lynq Operator uses **Kubernetes Admission Webhooks** to provide:
+The Lynq Operator uses Kubernetes admission webhooks for two jobs.
 
-1. **Validation Webhooks**
-   - Prevents invalid LynqHub/LynqForm configurations
-   - Validates template syntax at admission time (before reconciliation)
-   - Ensures referential integrity (LynqForm references valid LynqHub)
-   - Validates value mappings (uid, hostOrUrl, activate are required)
+1. **Validation webhooks**
+   - Reject an invalid LynqHub or LynqForm when it is created or updated
+   - Check template syntax at admission time, before any reconcile
+   - Check references inside a LynqForm: `hubId` must be set, and every `dependIds` entry must name a resource in the form with no cycle. Whether the LynqHub exists is checked by the LynqForm controller, not the webhook
+   - Check value mappings: `uid` and `activate` are required; `hostOrUrl` is deprecated and returns a warning
 
-2. **Mutating Webhooks (Defaulting)**
-   - Automatically sets default values for optional fields
-   - Simplifies user experience (less boilerplate)
-   - Ensures consistent behavior across resources
+2. **Mutating webhooks (defaulting)**
+   - Set default values for optional fields, so manifests can leave them out
 
 ## Why Webhooks Need TLS Certificates
 
-Kubernetes API server **requires** all admission webhooks to use TLS (HTTPS) for security:
-- Prevents man-in-the-middle attacks
-- Ensures authenticity of webhook server
-- Required by Kubernetes admission controller architecture
+The Kubernetes API server calls admission webhooks only over TLS (HTTPS). The certificate lets the API server verify that it is talking to the webhook server.
 
-**cert-manager** automates:
-- Certificate provisioning (CSR, CA signing)
-- Automatic certificate renewal before expiration
-- CA bundle injection into webhook configurations
+cert-manager handles the certificate:
+- Issues it (CSR and CA signing)
+- Renews it before it expires
+- Injects the CA bundle into the webhook configurations
 
 ## Installation Options
 
-### Standard Installation (cert-manager Required) ✅
+### Standard Installation (cert-manager Required)
 
-**cert-manager is now REQUIRED for all installations** to ensure consistency and validation across all environments.
+cert-manager is required for every installation, so the same validation runs in every environment.
 
 ```bash
 # Step 1: Install cert-manager
@@ -54,11 +49,11 @@ helm install lynq lynq/lynq \
   --create-namespace
 ```
 
-**Result**: Full validation, defaulting, consistent behavior across all environments
+**Result**: validation and defaulting run as they do in every other environment.
 
 ### Local Development
 
-Use the same steps as above, but with `values-local.yaml` for optimized resource settings:
+Use the same steps with `values-local.yaml`, which sets smaller resource limits and shorter probe delays:
 
 ```bash
 # Install cert-manager (same as above)
@@ -72,17 +67,17 @@ helm install lynq lynq/lynq \
   --create-namespace
 ```
 
-**Benefits**:
-- ✅ Validation at admission time (catches errors early)
-- ✅ Automatic defaulting (less boilerplate)
-- ✅ Consistent behavior with production
-- ✅ Lower resource requirements for local clusters
+With these values:
+- Invalid objects are rejected at admission time
+- Optional fields get their defaults from the webhook
+- Behavior matches production
+- The operator uses a lower CPU limit (`200m`)
 
 ---
 
 ## What Happens Without cert-manager?
 
-### Scenario: Webhooks Enabled, cert-manager Not Installed ❌
+### Scenario: Webhooks Enabled, cert-manager Not Installed
 
 ```bash
 # This configuration will FAIL
@@ -123,20 +118,19 @@ kubectl rollout restart deployment -n lynq-system
 
 ## Why We Require cert-manager for All Environments
 
-Previously, we allowed disabling webhooks for local development. **We no longer support this** because:
+Earlier versions allowed disabling webhooks for local development. We no longer support this, for these reasons:
 
-1. **Consistency**: Development should match production behavior
-2. **Early Detection**: Validation catches errors at admission time (faster feedback)
-3. **Best Practices**: Encourages proper configuration from the start
-4. **Simplified Support**: One deployment path reduces confusion
-5. **cert-manager is Standard**: Most Kubernetes clusters already have cert-manager installed
+1. **Consistency**: development behaves like production.
+2. **Early detection**: validation rejects errors at admission time, before a reconcile fails.
+3. **One install path**: one supported configuration is easier to support.
+4. **Common dependency**: most Kubernetes clusters already run cert-manager.
 
 ### What You Would Lose Without Webhooks
 
-**Example of invalid config that would be accepted without webhooks:**
+The CRD schema already rejects a LynqHub with a missing field or a datasource block that does not match `source.type`. It accepts empty strings, though, so without webhooks this invalid LynqHub is accepted:
 
 ```yaml
-# This INVALID config would be accepted (missing required fields)
+# This INVALID config would be accepted (empty required fields)
 apiVersion: operator.lynq.sh/v1
 kind: LynqHub
 metadata:
@@ -144,16 +138,21 @@ metadata:
 spec:
   source:
     type: mysql
-  # Missing: host, username, database, valueMappings
+    mysql:
+      host: ""
+      username: ""
+      database: nodes
+      table: nodes
+  valueMappings:
+    uid: id
+    activate: active
   # Operator will fail at reconciliation time (not admission time)
 ```
 
-**With webhooks (properly rejected):**
+With webhooks, it is rejected:
 ```
 Error from server (Forbidden): error when creating "broken-registry.yaml":
-admission webhook "vlynqhub.kb.io" denied the request:
-spec.source.mysql: Required value
-spec.valueMappings: Required value
+admission webhook "vlynqhub.kb.io" denied the request: mysql.host is required
 ```
 
 ---
@@ -162,11 +161,11 @@ spec.valueMappings: Required value
 
 ### Q: Can I use my own certificate instead of cert-manager?
 
-**A: Technically yes, but strongly discouraged**. You would need to:
-1. Manually create TLS secret with your certificate
-2. Manually inject CA bundle into webhook configurations
-3. Manually renew certificates before expiration
-4. Set `certManager.enabled=false` to skip Certificate resource creation
+**A:** Yes, but we do not recommend it. You need to:
+1. Create the TLS secret with your certificate
+2. Inject the CA bundle into the webhook configurations
+3. Renew the certificate before it expires
+4. Set `certManager.enabled=false` so the chart creates no Certificate resource
 
 ```bash
 # Create secret manually
@@ -182,33 +181,26 @@ helm install lynq lynq/lynq \
   --set certManager.enabled=false
 ```
 
-**⚠️ Not recommended**:
-- Manual certificate renewal is error-prone
-- cert-manager is the Kubernetes standard
-- Adds unnecessary operational overhead
+We do not recommend this because a missed manual renewal breaks admission for every LynqHub and LynqForm, and cert-manager does the renewal for you.
 
 ---
 
 ### Q: Can I disable webhooks for local development?
 
-**A: Not supported anymore**. We require webhooks in all environments for consistency.
+**A:** No. Webhooks are required in every environment.
 
-cert-manager is lightweight and easy to install in local clusters (minikube, kind, k3d):
+cert-manager installs in a local cluster (minikube, kind, k3d) with one command:
 ```bash
 kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
 ```
 
-**Benefits of always using webhooks:**
-- Catches configuration errors immediately
-- Consistent behavior across all environments
-- Validates template syntax before reconciliation
-- Enforces best practices from day one
+With webhooks, configuration and template syntax errors are rejected when you apply the object, in every environment.
 
 ---
 
 ### Q: What if cert-manager is already installed in my cluster?
 
-**A: Perfect!** Just install the operator normally:
+**A:** Install the operator as usual:
 
 ```bash
 # Verify cert-manager is present
@@ -219,15 +211,15 @@ helm install lynq lynq/lynq \
   --namespace lynq-system --create-namespace
 ```
 
-The chart **does not install cert-manager** as a dependency (by design). It assumes cert-manager is pre-installed.
+The chart does not install cert-manager as a dependency. It expects cert-manager to be installed already.
 
 ---
 
 ### Q: Can I use a different cert-manager version?
 
-**A: Yes**, but ensure compatibility:
-- cert-manager v1.0+ (API version `cert-manager.io/v1`)
-- Recommended: v1.13+ (latest stable)
+**A:** Yes, if it serves the `cert-manager.io/v1` API:
+- cert-manager v1.0 or later (API version `cert-manager.io/v1`)
+- Recommended: v1.13 or later
 
 The operator's Certificate resource uses `cert-manager.io/v1` API.
 
@@ -235,7 +227,7 @@ The operator's Certificate resource uses `cert-manager.io/v1` API.
 
 ### Q: What about clusters without internet access (air-gapped)?
 
-**A: You need to**:
+**A:** You need to:
 1. Pre-load cert-manager images into your private registry
 2. Install cert-manager from your registry
 3. Install lynq
@@ -256,7 +248,7 @@ helm install lynq lynq/lynq \
 
 ## Verification Checklist
 
-After installation, verify everything is working:
+After installation, run these checks:
 
 ```bash
 # 1. Check cert-manager pods
@@ -288,7 +280,7 @@ EOF
 # Expected: Error from server (admission webhook denied the request)
 ```
 
-If any step fails, see [Troubleshooting](#troubleshooting) in the main README.
+If any step fails, see [Troubleshooting](./README.md#troubleshooting) in the chart README.
 
 ---
 
@@ -296,7 +288,7 @@ If any step fails, see [Troubleshooting](#troubleshooting) in the main README.
 
 | Scenario | cert-manager | webhook.enabled | Result | Use Case |
 |----------|--------------|-----------------|--------|----------|
-| **Standard (All Environments)** ✅ | Installed | true | Full validation & defaulting | All deployments (prod, dev, test) |
-| **Broken Configuration** ❌ | Not installed | true | Installation fails | Misconfiguration - must install cert-manager first |
+| **Standard (All Environments)** | Installed | true | Full validation & defaulting | All deployments (prod, dev, test) |
+| **Broken Configuration** | Not installed | true | Installation fails | Misconfiguration: install cert-manager first |
 
-**Policy**: cert-manager is **required** for all installations to ensure consistency and validation across all environments.
+**Policy**: cert-manager is required for every installation, so the same validation runs in every environment.

@@ -15,6 +15,14 @@ async function readMark(file: string, type: 'png' | 'svg') {
   if (file === 'mysql-icon.svg') {
     // Keep the mark's silhouette and lift its contrast on the charcoal tile.
     bytes = Buffer.from(bytes.toString().replaceAll('#00618A', teal));
+  } else if (type === 'svg') {
+    // The card is always dark: apply the mark's own dark-scheme rules unconditionally.
+    const svg = bytes.toString();
+    const dark = svg.replace(/@media \(prefers-color-scheme: dark\) \{\s*((?:[^{}]*\{[^{}]*\})*)\s*\}/g, '$1');
+    if (dark.includes('prefers-color-scheme')) {
+      throw new Error(`OG card: could not apply the dark-scheme rules in ${file}`);
+    }
+    bytes = Buffer.from(dark);
   }
   return `data:image/${type === 'svg' ? 'svg+xml' : type};base64,${bytes.toString('base64')}`;
 }
@@ -29,13 +37,18 @@ export async function lynqOgImage({ title, description, section }: {
   if (description && description.length > MAX_DESCRIPTION) {
     throw new Error(`OG card: description is ${description.length} chars (max ${MAX_DESCRIPTION}) for "${title}". Shorten the frontmatter description.`);
   }
-  const [lynq, mysql, kubernetes] = await Promise.all([
+  const [lynq, postgresql, mysql, sqlite, kubernetes] = await Promise.all([
     readMark('logo-128.png', 'png'),
+    readMark('hero/postgresql.svg', 'svg'),
     readMark('mysql-icon.svg', 'svg'),
+    readMark('hero/sqlite.svg', 'svg'),
     readMark('k8s-logo.svg', 'svg'),
   ]);
+  // The three supported datasources share the source slot, centered where the row path starts.
   const nodes = [
-    { image: mysql, x: 894, y: 175, size: 88, mark: 52, color: teal },
+    { image: postgresql, x: 832, y: 187, size: 64, mark: 38, color: teal },
+    { image: mysql, x: 906, y: 187, size: 64, mark: 38, color: teal },
+    { image: sqlite, x: 980, y: 187, size: 64, mark: 38, color: teal },
     { image: lynq, x: 954, y: 278, size: 106, mark: 72, color: teal },
     { image: kubernetes, x: 887, y: 425, size: 82, mark: 56, color: blue },
   ];

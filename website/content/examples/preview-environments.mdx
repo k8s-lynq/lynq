@@ -1,23 +1,23 @@
 ---
 title: "Per-PR Preview Environments"
-description: "Per-PR preview environments provisioned from CI with a single SQL INSERT. The row exists while the PR is open; deleting it cleans up every resource."
+description: "Per-PR preview environments created from CI with one SQL INSERT. The row exists while the PR is open, and deleting it deletes every resource."
 ---
 <ExampleStage id="start" />
 
-Every team that has tried per-PR preview environments has hit the same wall: cleanup. The `helm install` on PR open is easy. The teardown CI job fails silently, gets skipped when someone force-merges, or simply doesn't run when a branch is deleted. Stale environments pile up. Someone has to clean them manually.
+The hard part of per-PR preview environments is cleanup. The teardown job can fail, be skipped on a force-merge or never run when a branch is deleted, and stale environments pile up until someone removes them by hand.
 
-With Lynq, the cleanup problem doesn't exist. Deleting the row is the teardown. The CI job that runs `DELETE FROM preview_environments` is the only cleanup you need — and if it fails, the environment stays provisioned rather than getting orphaned.
+In this example, deleting the row is the teardown. CI runs `DELETE FROM preview_environments` when the PR closes. If that job fails, the row is still there and the environment stays tracked, so running the DELETE again removes it.
 
-<Callout type="info" title="Time to working">
+<Callout type="info" title="When an environment appears">
 
-~5 minutes to configure. Each PR gets a namespace, Deployment, Service, and TLS Ingress within ~60 seconds of the INSERT.
+The LynqHub reads the table every 30 seconds (`syncInterval: 30s`). Each PR gets a Namespace, Deployment, Service and TLS Ingress on the first sync after the INSERT.
 
 </Callout>
 
 ## How It Works
 
-- CI inserts one row per open PR. Lynq provisions a full isolated environment — Namespace, Deployment, Service, and Ingress with TLS.
-- Each environment is reachable at `pr-<number>.<base_domain>` within ~60 seconds of the INSERT.
+- CI inserts one row per open PR. Lynq creates a Namespace, a Deployment, a Service and an Ingress with TLS for it.
+- Each environment is served at `pr-<number>.<base_domain>` once its Ingress and certificate are ready.
 - When the PR closes, CI runs `DELETE`. Lynq removes the namespace and all resources inside it on the next sync.
 
 <ExampleStage id="schema" />
@@ -212,7 +212,7 @@ When a commit is pushed, the same upsert changes the image tag and commit SHA on
 
 <ExampleStage id="preview-expire" />
 
-## Automatic TTL Cleanup
+## Cleanup and TTL
 
 CI deletes the row when a PR closes or merges:
 
@@ -255,12 +255,12 @@ kubectl get lynqnodes -n lynq-system -w
 
 ## Caveats
 
-- **cert-manager must be installed** for TLS to work. Without it, the Ingress will be created but the certificate will never issue. For non-TLS previews, remove the `tls:` block and the cert-manager annotation.
-- **Image must be pushed before the INSERT** — Lynq will attempt to start the pod immediately. If the image doesn't exist yet, the pod will fail with `ImagePullBackOff` until it appears.
-- **`syncInterval: 30s`** matches the default cadence. If you tune it lower (e.g. `10s`) for faster PR-environment provisioning, factor in the increased database query rate when your connection pool is small.
+- TLS needs cert-manager. Without it, the Ingress is created but no certificate is issued. For previews without TLS, remove the `tls:` block and the cert-manager annotation.
+- Push the image before the INSERT. Lynq creates the Deployment on the next sync, and if the image does not exist yet, the pod stays in `ImagePullBackOff` until it appears.
+- `syncInterval: 30s` is the field's default. A lower value (for example `10s`) creates environments sooner and queries the database more often, which matters when your connection pool is small.
 
 ## See Also
 
-- [Developer Sandbox Environments](/examples/developer-sandboxes) — longer-lived isolated environments per developer account
-- [Custom Domains](/examples/custom-domains) — add per-PR subdomains via ExternalDNS
-- [Policies](/docs/concepts/policies) — `deletionPolicy`, `creationPolicy`, `maxSkew`
+- [Developer Sandbox Environments](/examples/developer-sandboxes): longer-lived environments per developer account.
+- [Custom Domains](/examples/custom-domains): per-PR subdomains through ExternalDNS.
+- [Policies](/docs/concepts/policies): `deletionPolicy`, `creationPolicy` and `maxSkew`.

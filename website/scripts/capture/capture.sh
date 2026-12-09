@@ -118,6 +118,18 @@ sc() {
   k -n "$DB_NS" exec deploy/mysql -- mysql -h127.0.0.1 -uroot -p"$DB_PASSWORD" -vvv lynq_demo -e "$stmt" 2>/dev/null >"$OUT/$name.txt"
 }
 
+# allow_fail CMD… — run CMD and keep going when it fails (for captures of an expected error).
+allow_fail() { "$@" || true; }
+# in_dir DIR CMD… — run CMD from DIR, so an error that names the file shows a relative path.
+in_dir() { local d="$1"; shift; pushd "$d" >/dev/null; "$@"; local rc=$?; popd >/dev/null; return $rc; }
+# log_line TEXT — the first controller log line containing TEXT.
+# Reads every manager pod, so a leader on another replica is covered. A missing line stops the
+# run with a message instead of capturing an empty file.
+log_line() {
+  { k -n lynq-system logs -l control-plane=controller-manager --tail=-1 || true; } | grep -m1 -F "$1" \
+    || { echo "no controller log line contains: $1" >&2; return 1; }
+}
+
 run() { [[ -z "${ONLY:-}" || " $ONLY " == *" $1 "* ]]; }
 
 # until SECONDS CMD… — retry CMD every 3s until it succeeds or SECONDS pass.
@@ -177,6 +189,8 @@ until_ok 120 has "$NS2" lynqnode/gamma-settings '{.status.conditions[?(@.type=="
 # The image does not exist: not ready, but not failed until timeoutSeconds (60s) has passed.
 until_ok 60 has "$NS2" lynqnode/acme-slow '{.status.conditions[?(@.type=="Ready")].reason}' NotAllResourcesReady
 kn ts-02-get-nodes-early get lynqnodes
+# Blocked: svc waits on app without an event (docs: concepts/dependencies).
+kn ts-08-describe-blocked describe lynqnode acme-slow
 until_ok 240 has "$NS2" lynqnode/acme-slow '{.status.conditions[?(@.type=="Degraded")].status}' True
 until_ok 240 has "$NS2" lynqnode/gamma-slow '{.status.conditions[?(@.type=="Degraded")].status}' True
 kn ts-03-get-nodes get lynqnodes
@@ -184,6 +198,18 @@ kn ts-04-events-typo events --for lynqnode/acme-typo
 kn ts-05-events-conflict events --for lynqnode/acme-settings
 kn ts-06-events-timeout events --for lynqnode/acme-slow
 kn ts-07-degraded-reasons get lynqnodes -o 'custom-columns=NAME:.metadata.name,DEGRADED:.status.conditions[?(@.type=="Degraded")].reason'
+# Failed: app timed out and svc was skipped (docs: concepts/dependencies).
+kn ts-09-describe-failed describe lynqnode acme-slow
+# A dependency cycle is rejected at admission (docs: concepts/dependencies). The apply fails.
+capture ts-10-apply-cycle "kubectl apply -f lynqform-cycle.yaml -n $NS2" -- \
+  allow_fail in_dir "$TS" k -n "$NS2" apply -f lynqform-cycle.yaml
+# The controller's log lines for a render error and a reconcile that changed resources
+# (docs: guides/debug-templates). The first matching line of each.
+LOGS="kubectl logs -n lynq-system deployment/lynq-controller-manager"
+capture ts-11-log-render-error "$LOGS | grep -m1 'Failed to render resource'" -- \
+  log_line "Failed to render resource"
+capture ts-12-log-reconciled "$LOGS | grep -m1 'Reconciliation completed with changes'" -- \
+  log_line "Reconciliation completed with changes"
 fi
 
 # --- dashboard: the Lynq Dashboard on this cluster, light and dark (docs: operate/dashboard) -----

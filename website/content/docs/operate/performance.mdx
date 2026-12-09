@@ -1,28 +1,28 @@
 ---
 title: "Performance Tuning Guide"
-description: "Tuning guide for Lynq at scale. Covers concurrency flags, requeue intervals, watch predicates, and large node count recommendations."
+description: "Tune Lynq for hundreds of LynqNodes: sync interval, readiness timeouts, creation policy, template shape, resource limits and the metrics to watch."
 ---
-Practical optimization strategies for scaling Lynq to hundreds of nodes.
+Tune Lynq for hundreds of LynqNodes by adjusting the sync interval, readiness timeouts, template shape and controller resources.
 
 ## Understanding Performance
 
 Lynq uses four reconciliation layers:
 
-1. **Event-Driven (Immediate)**: Reacts to spec or non-`lynq.sh/*` annotation changes on watched child resources via `Owns()` watches, and to LynqNode CR changes.
-2. **Periodic (30 seconds)**: Refreshes child-resource status into LynqNode status (so `readyResources` / `failedResources` reflect cluster reality quickly).
-3. **Force-Reapply (`ForceReapplyInterval`, default 10 minutes)**: Per-LynqNode periodic resync that bypasses the per-resource skip check and re-applies every child resource unconditionally. This is Lynq's drift-correction backstop.
-4. **Database Sync (Configurable)**: Syncs node data at defined intervals (default: 30 seconds).
+1. **Event-driven**: `Owns()` watches fire on a spec change or a non-`lynq.sh/*` annotation change of a child resource, and on a change to the LynqNode.
+2. **Periodic (30 seconds)**: each LynqNode is requeued every 30 seconds, so child-resource status reaches `readyResources` and `failedResources` within 30 seconds.
+3. **Force-reapply (`ForceReapplyInterval`, 10 minutes)**: each LynqNode re-applies every child resource without the per-resource skip check. This corrects drift the watches missed.
+4. **Datasource sync (`syncInterval`, default 30 seconds)**: the LynqHub reads rows and updates its LynqNodes.
 
-Drift correction operates on two channels:
+Drift is corrected on two channels:
 
-- **Immediate (watch-driven)** — external mutations that bump `metadata.generation` or alter the `lynq.sh/applied-hash` annotation are caught on the next reconcile cycle (sub-30s typical).
-- **~10 minute (periodic force-reapply)** — external mutations that preserved `applied-hash` are caught on the next `ForceReapplyInterval`-gated cycle. This trades a longer correction window for a structurally race-free apply path (no post-apply MergePatch).
+- **Watch-driven**: an external edit that bumps `metadata.generation` or changes the `lynq.sh/applied-hash` annotation is corrected on the next reconcile, usually within 30 seconds.
+- **Periodic force-reapply (about 10 minutes)**: an external edit that kept `applied-hash` is corrected on the next force-reapply. The longer window keeps every apply to one API write, with no follow-up MergePatch.
 
 ## Configuration Tuning
 
 ### 1. Database Sync Interval
 
-Adjust how frequently the operator checks your database:
+Set how often the LynqHub reads the datasource:
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -34,14 +34,15 @@ spec:
     syncInterval: 1m  # Default: 30 seconds
 ```
 
-**Recommendations:**
-- **High-frequency changes**: `30s` - Faster node provisioning, higher DB load
-- **Normal usage**: `1m` (default) - Balanced performance
-- **Stable nodes**: `5m` - Lower DB load, slower updates
+Suggested values:
+
+- **Frequent row changes**: `30s` (the default). Rows reach the cluster sooner, and the database gets more queries.
+- **Normal usage**: `1m`.
+- **Rows that rarely change**: `5m`. Less database load, and changes take up to 5 minutes to appear.
 
 ### 2. Resource Wait Timeouts
 
-Control how long to wait for resources to become ready:
+Set how long a resource may take to become Ready before it is marked failed:
 
 ```yaml
 deployments:
@@ -50,15 +51,16 @@ deployments:
     timeoutSeconds: 300  # Default: 5 minutes (max: 3600)
 ```
 
-**Recommendations:**
-- **Fast services**: `60s` - Quick deployments (&lt; 1 min)
-- **Normal apps**: `300s` (default) - Standard deployments
-- **Heavy apps**: `600s` - Database migrations, complex initialization
-- **Skip waiting**: Set `waitForReady: false` for non-critical resources
+Suggested values:
+
+- **Services that start in under a minute**: `60s`.
+- **Typical apps**: `300s` (the default).
+- **Slow starts** (database migrations, long initialization): `600s`.
+- **No wait**: set `waitForReady: false` on resources nothing needs to wait for.
 
 ### 3. Creation Policy Optimization
 
-Reduce unnecessary reconciliations:
+Apply a resource once and never re-apply it:
 
 ```yaml
 configMaps:
@@ -66,34 +68,31 @@ configMaps:
     creationPolicy: Once  # Create once, never reapply
 ```
 
-**Use Cases:**
-- `Once`: Init scripts, immutable configs, security resources
-- `WhenNeeded` (default): Normal resources that may need updates
+When to use each:
+
+- `Once`: init scripts, immutable configs, security resources.
+- `WhenNeeded` (default): resources whose spec may change.
 
 ## Template Optimization
 
 ### 1. Keep Templates Simple
 
-**✅ Good - Efficient template:**
+Prefer a template with plain variable substitution:
 ```yaml
 nameTemplate: "{{ .uid }}-app"
 ```
 
-**❌ Bad - Complex template:**
+Avoid nested logic and non-deterministic functions:
 ```yaml
 nameTemplate: "{{ .uid }}-{{ .region }}-{{ .planId }}-{{ now | date \"20060102\" }}"
 # Avoid: timestamps, random values, complex logic
 ```
 
-**Tips:**
-- Keep templates simple and predictable
-- Avoid `now`, `randAlphaNum`, or other non-deterministic functions
-- Use consistent naming patterns
-- Cache-friendly templates improve performance
+Avoid `now`, `randAlphaNum` and other non-deterministic functions: their output changes from one render to the next.
 
 ### 2. Dependency Graph Optimization
 
-**✅ Good - Shallow dependency tree:**
+Prefer a shallow dependency tree:
 ```yaml
 resources:
   - id: namespace      # No dependencies
@@ -102,7 +101,7 @@ resources:
 # Depth: 3 - Resources can be created in parallel groups
 ```
 
-**❌ Bad - Deep dependency tree:**
+Avoid a deep chain:
 ```yaml
 resources:
   - id: a              # No dependencies
@@ -113,14 +112,11 @@ resources:
 # Depth: 5 - Fully sequential, slow
 ```
 
-**Impact:**
-- Shallow trees enable parallel execution
-- Deep trees force sequential execution
-- Each level adds wait time
+The LynqNode controller applies resources one at a time in dependency order. A resource waits until its dependencies are Ready, so each level of a chain adds a readiness wait. Resources with no dependency between them do not wait for each other.
 
 ### 3. Minimize Resource Count
 
-**Example:** Create 5 essential resources per node instead of 15
+For example, create the 5 resources each node needs instead of 15:
 
 ```yaml
 # Essential only
@@ -133,19 +129,16 @@ spec:
 # Total: 5 resources
 ```
 
-**Impact:**
-- Fewer resources = Faster reconciliation
-- Less API server load
-- Lower memory usage
+Fewer resources per node means shorter reconciles, fewer API server calls and a smaller informer cache.
 
 ## Scaling Considerations
 
 ### Resource Limits
 
-Quick reference based on real benchmark data:
+Measured usage (see [Resource Sizing](/docs/operate/sizing) for the benchmark environment):
 
-- 5 nodes: **0 – 5 m** CPU / 10 – 60 MB RAM
-- **300+ nodes: &lt; 100 m CPU / &lt; 120 MB RAM** — annotation-driven skip path eliminates the per-reconcile API-write cost; the vast majority of reconciles are no-op (hash match ⇒ skip)
+- 5 nodes: 0–5m CPU, 10–60 MB RAM.
+- 300+ nodes: under 100m CPU, under 120 MB RAM. Most reconciles find the `applied-hash` unchanged and skip the apply, so they make no API write.
 
 | Node count | CPU request | CPU limit | Memory request | Memory limit |
 |-----------|------------|-----------|----------------|--------------|
@@ -155,27 +148,27 @@ Quick reference based on real benchmark data:
 | 500–1000 | `200m` | `500m` | `256Mi` | `512Mi` |
 | 1000+ | `500m` | `1000m` | `512Mi` | `1Gi` |
 
-CPU is bursty: steady-state is near-idle, with brief spikes during periodic force-reapply (every `ForceReapplyInterval`, default 10 min) and template-change events. Memory is stable once the controller-runtime informer cache warms up.
+CPU is near idle in steady state. It spikes briefly during the force-reapply (every 10 minutes) and after a LynqForm change. Memory stays flat once the informer cache is filled.
 
-For the explanation of *why* resources scale this way (cache model, reconciliation burst pattern, concurrency trade-offs), see [Resource Sizing](/docs/operate/sizing).
+[Resource Sizing](/docs/operate/sizing) explains why usage scales this way: the cache model, the reconcile bursts and the concurrency trade-offs.
 
 ### Database Optimization
 
-1. **Add indexes** to node table:
+1. **Add indexes** to the node table:
 ```sql
 CREATE INDEX idx_is_active ON node_configs(is_active);
 CREATE INDEX idx_node_id ON node_configs(node_id);
 ```
 
-2. **Use read replicas** for high-frequency syncs
+2. **Use a read replica** for short sync intervals.
 
-3. **Connection pooling**: Operator uses persistent connections
+3. **Connection pooling**: the operator keeps one datasource connection pool per LynqHub across syncs.
 
 ## Monitoring Performance
 
 ### Key Metrics with Thresholds
 
-Monitor these Prometheus metrics with specific thresholds:
+Suggested thresholds for the Prometheus metrics:
 
 | Metric | Target | Warning | Critical | Action |
 |--------|--------|---------|----------|--------|
@@ -189,7 +182,7 @@ Monitor these Prometheus metrics with specific thresholds:
 | Memory Usage | &lt; 70% | 70-90% | > 90% | Increase limits or restart operator |
 | Hub Sync Duration | &lt; 1s | 1-5s | > 5s | Optimize DB query, add indexes |
 
-**Prometheus Queries:**
+The queries behind the table:
 
 ```promql
 # Reconciliation duration P95 (target: < 5s)
@@ -264,11 +257,11 @@ groups:
           description: "Memory usage: {{ $value | humanizePercentage }}"
 ```
 
-See [Monitoring Guide](/docs/operate/monitoring) for complete metrics reference.
+The full metrics list is in [Monitoring](/docs/operate/monitoring).
 
 ## Bottleneck Identification Priority
 
-When performance degrades, identify bottlenecks in this order:
+When reconciles slow down, check for bottlenecks in this order:
 
 ```
 Performance Issue?
@@ -302,12 +295,12 @@ Performance Issue?
 
 ### Symptom: Slow Node Creation
 
-**Check:**
+**Check**:
 1. Database query performance
 2. `waitForReady` timeouts
 3. Dependency chain depth
 
-**Solution:**
+**Solution**:
 ```bash
 # Check reconciliation times
 kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Reconciliation completed"
@@ -318,12 +311,12 @@ kubectl patch lynqhub my-hub --type=merge -p '{"spec":{"source":{"syncInterval":
 
 ### Symptom: High CPU Usage
 
-**Check:**
+**Check**:
 1. Reconciliation frequency
 2. Template complexity
 3. Total node count
 
-**Solution:**
+**Solution**:
 ```bash
 # Check CPU usage
 kubectl top pods -n lynq-system
@@ -334,14 +327,14 @@ kubectl edit deployment -n lynq-system lynq-controller-manager
 
 ### Symptom: Memory Growth
 
-**Possible causes:**
-1. Controller-runtime informer caches scale with total watched-resource count (12 native kinds × cluster-wide scope) — proportional to node count and template breadth
-2. Large rendered template outputs held briefly during reconcile
-3. Memory leak (file an issue)
+**Possible causes**:
+1. The controller-runtime informer cache grows with the number of watched objects: 15 native kinds, cluster-wide. That number grows with node count and with the resources per LynqForm.
+2. Large rendered objects held during a reconcile.
+3. A memory leak (file an issue).
 
-Note: Lynq's apply path itself holds **no in-memory per-resource cache** — skip decisions read the `lynq.sh/applied-hash` annotation on each live resource. Restarting the operator does not free any Lynq-specific cache.
+The apply skip decision keeps no state in memory: it reads the `lynq.sh/applied-hash` annotation on the live resource. The LynqNode controller does keep two in-memory maps per resource, a render cache (`renderCache`) and readiness history (`readinessTracker`). A restart clears both.
 
-**Solution:**
+**Solution**:
 ```bash
 # Monitor memory over time
 kubectl top pods -n lynq-system --watch
@@ -350,19 +343,9 @@ kubectl top pods -n lynq-system --watch
 #   --node-concurrency=N  (lower = lower steady-state memory)
 ```
 
-## Best Practices Summary
-
-1. **✅ Start with defaults** - Only optimize if you see issues
-2. **✅ Keep templates simple** - Avoid complex logic and non-deterministic functions
-3. **✅ Use shallow dependency trees** - Enable parallel resource creation
-4. **✅ Set appropriate timeouts** - Balance speed vs reliability
-5. **✅ Monitor key metrics** - Watch reconciliation duration and error rates
-6. **✅ Index your database** - Improve sync query performance
-7. **✅ Use `CreationPolicy: Once`** - For immutable resources
-
 ## See Also
 
-- [Monitoring Guide](/docs/operate/monitoring) - Complete metrics reference and dashboards
-- [Prometheus Queries](/docs/operate/prometheus-queries) - Ready-to-use queries
-- [Configuration Guide](/docs/reference/configuration) - All operator settings
-- [Troubleshooting Guide](/docs/operate/troubleshooting) - Common issues and solutions
+- [Monitoring](/docs/operate/monitoring): metrics catalog and dashboards
+- [Prometheus Queries](/docs/operate/prometheus-queries): PromQL examples
+- [Configuration](/docs/reference/configuration): every operator flag
+- [Troubleshooting](/docs/operate/troubleshooting): common issues and fixes

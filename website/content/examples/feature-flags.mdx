@@ -1,26 +1,26 @@
 ---
 title: "Feature Flags"
-description: "Database boolean columns as infrastructure switches — flip a column to provision or remove Kubernetes resources per node."
+description: "Boolean database columns as feature switches per node: change a column to set an environment variable or to create or remove Kubernetes resources."
 ---
 <ExampleStage id="start" />
 
-Enabling a feature for 50 customers the traditional way means 50 Helm upgrades or 50 kubectl edits. With Lynq, a feature flag is a database column. Update the column and the infrastructure follows — resources appear for nodes where the flag is on, disappear when it's off.
+Turning a feature on for 50 customers usually means 50 Helm upgrades or 50 kubectl edits. In this example a feature flag is a database column, and Lynq creates or removes each node's resources to match it.
 
-<Callout type="info" title="Time to working">
+<Callout type="info" title="When a flag change applies">
 
-~5 minutes to configure. Flag changes propagate within the hub's `syncInterval` (default: 30 seconds).
+Lynq reads a flag change on the hub's next sync. Both LynqHubs below use `syncInterval: 1m` (the field defaults to 30s).
 
 </Callout>
 
 ## How It Works
 
-- **Application-level flags**: feature values are passed as environment variables. The Deployment is the same for all nodes; the application enables or disables features based on env vars.
-- **Infrastructure-level flags**: a separate LynqHub reads from a filtered database view. Nodes where the flag is on get additional Kubernetes resources (GPU workload, background worker, etc.). Nodes where it's off have no such resources at all.
+- **Application-level flags**: flag values are passed to the Deployment as environment variables. Every node runs the same Deployment, and the application turns features on or off from those variables.
+- **Infrastructure-level flags**: a separate LynqHub reads a filtered database view. Nodes with the flag on get extra Kubernetes resources, such as a GPU workload or a background worker. Nodes with the flag off have none of them.
 
 <Callout type="info" title="Which pattern should I use?">
 
-- **Application-level** — the feature is code-only (toggle a UI element, enable an API endpoint, change a rate limit). No dedicated infrastructure needed.
-- **Infrastructure-level** — the feature requires dedicated compute (GPU pod, webhook worker, cache cluster). Cost and resource usage should be zero when the feature is off.
+- **Application-level**: the feature is in code only (a UI element, an API endpoint, a rate limit) and needs no infrastructure of its own.
+- **Infrastructure-level**: the feature needs its own compute (a GPU pod, a webhook worker, a cache cluster), and those resources should not exist when the feature is off.
 
 </Callout>
 
@@ -52,7 +52,7 @@ CREATE TABLE nodes (
 
 ## Pattern 1: Application-Level Flags
 
-One LynqForm, one Deployment per node. Feature flags arrive as environment variables.
+One LynqForm creates one Deployment per node, and the flags arrive as environment variables.
 
 ### LynqHub
 
@@ -181,7 +181,7 @@ Lynq updates the Deployment env vars on the next sync. Kubernetes rolls out new 
 
 ## Pattern 2: Infrastructure-Level Flags
 
-A separate LynqHub reads from a filtered view. Nodes where the flag is on have dedicated infrastructure; nodes where it's off have none.
+A separate LynqHub reads a filtered view. Only nodes with the flag on are in the view, so only they get the extra resources.
 
 ### Database View
 
@@ -328,12 +328,12 @@ kubectl get deployment acme-corp-ai
 
 ## Caveats
 
-- **Pattern 1 causes a pod restart** when a flag changes — Kubernetes rolls the Deployment when env vars change. If your app can't tolerate a brief rollout, use a ConfigMap or remote config system for runtime flags.
-- **Pattern 2 has a 1-minute lag** (hub sync interval) before infrastructure appears or disappears. For immediate provisioning, reduce `syncInterval` — but watch your database query load.
-- **Database views must stay in sync** with the flag column names. If you rename a flag column, update the view and the `extraValueMappings` together.
+- Pattern 1 restarts pods when a flag changes, because Kubernetes rolls a Deployment when its environment variables change. If your app cannot take a rollout, read runtime flags from a ConfigMap or a remote config system.
+- In Pattern 2, resources appear or disappear on the next hub sync, up to one `syncInterval` (1m) after the change. A lower `syncInterval` shortens that and adds database queries.
+- The views depend on the flag column names. If you rename a flag column, update the view and the `extraValueMappings` together.
 
 ## See Also
 
-- [Blue-Green Deployments](/examples/blue-green) — column-as-switch pattern applied to traffic routing
-- [Datasource Configuration](/docs/guides/datasource) — using database views as hub sources
-- [Templates](/docs/guides/templates) — `toJson` and other template functions for complex config values
+- [Blue-Green Deployments](/examples/blue-green): the column-as-switch pattern for traffic routing.
+- [Datasource Configuration](/docs/guides/datasource): database views as hub sources.
+- [Templates](/docs/guides/templates): `toJson` and other template functions for structured config values.

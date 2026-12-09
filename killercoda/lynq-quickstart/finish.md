@@ -1,24 +1,19 @@
-# 🎉 Congratulations!
+# Quick Start Complete
 
-You've successfully completed the Lynq Operator Quick Start!
+You have finished the Lynq Operator Quick Start.
 
 ## What You Accomplished
 
-✅ **Installed Lynq Operator** with cert-manager for webhook support
+- Installed the Lynq Operator, with cert-manager for the webhook certificate
+- Set up a MySQL database with sample tenant rows
+- Created a LynqHub that reads the table
+- Defined a LynqForm with a ConfigMap, Deployment and Service per row
+- Changed rows and watched the cluster follow on the next sync:
+  - Inserted a row: its resources were created
+  - Deactivated a row: its resources were deleted
+  - Activated an inactive row: its resources were created
 
-✅ **Set up MySQL Database** with sample tenant data
-
-✅ **Created LynqHub** to sync database rows
-
-✅ **Defined LynqForm Template** for automatic resource provisioning
-
-✅ **Tested Full Lifecycle**:
-- Adding new tenants → Resources created automatically
-- Deactivating tenants → Resources cleaned up automatically
-- Reactivating tenants → Resources restored automatically
-- Updating configuration → Changes applied automatically
-
-## Key Takeaways
+## Recap
 
 ### Architecture
 
@@ -52,30 +47,29 @@ LynqHub (syncs every 30s)
 ### Template Variables
 
 Use database columns as template variables:
-- `.uid` - Unique identifier (required)
-- `.activate` - Activation flag (required)
-- Custom mappings via `extraValueMappings`
+- `.uid`: unique identifier (required)
+- `.activate`: activation flag (required)
+- Any other column, mapped through `extraValueMappings`
 
 ## Next Steps
 
-📚 **Learn More**:
+**Learn more**:
 - [Full Documentation](https://lynq.sh/)
 - [Architecture Guide](https://lynq.sh/architecture)
+- [Datasource Configuration](https://lynq.sh/docs/guides/datasource): connect PostgreSQL or SQLite instead of MySQL
 - [Template Reference](https://lynq.sh/templates)
 - [Policy Configuration](https://lynq.sh/policies)
 
-🔧 **Advanced Features**:
+**More features**:
 - [Resource Dependencies](https://lynq.sh/dependencies)
 - [Cross-Namespace Resources](https://lynq.sh/advanced-use-cases)
 - [Monitoring & Metrics](https://lynq.sh/monitoring)
 
-🤝 **Get Involved**:
+**Get involved**:
 - [GitHub Repository](https://github.com/k8s-lynq/lynq)
 - [Report Issues](https://github.com/k8s-lynq/lynq/issues)
 - [Contribute](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)
 
 ---
 
-**Thank you for trying Lynq!** 🙏
-
-Turn your database rows into production-ready infrastructure. Automatically.
+Thank you for trying Lynq.

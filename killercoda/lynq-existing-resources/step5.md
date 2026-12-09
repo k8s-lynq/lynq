@@ -1,14 +1,10 @@
 # Step 5: Create LynqHub
 
-Now let's create a **LynqHub** that connects to our MySQL database and syncs the configuration data.
+Create a LynqHub that reads the `app_configs` table.
 
 ## Understanding LynqHub
 
-A LynqHub:
-- Connects to the configured datasource
-- Periodically syncs data (configurable interval)
-- Maps database columns to template variables
-- Creates LynqNode CRs for each active row
+A LynqHub connects to the datasource and reads the table every `syncInterval` (30s here). It maps columns to template variables and creates one LynqNode for each active row and each LynqForm that references the hub.
 
 ## Create the LynqHub
 
@@ -50,13 +46,13 @@ EOF
 
 ## Verify LynqHub Status
 
-Check that the hub is syncing:
+Show the hub:
 
 ```bash
 kubectl get lynqhub config-hub -n lynq-demo
 ```{{exec}}
 
-View detailed status:
+Show its status and events:
 
 ```bash
 kubectl describe lynqhub config-hub -n lynq-demo
@@ -74,10 +70,10 @@ kubectl describe lynqhub config-hub -n lynq-demo
 | `max_connections` | `.maxConnections` | Connection pool size |
 | `log_level` | `.logLevel` | Logging verbosity |
 
-These variables will be used in our LynqForm template!
+The LynqForm in the next step uses these variables.
 
-✅ **Checkpoint**: LynqHub is created and connected to MySQL.
+**Checkpoint**: The LynqHub exists and reads from MySQL.
 
-> **Note**: No LynqNodes are created yet because we haven't defined a template (LynqForm).
+> **Note**: No LynqNodes exist yet. The hub creates them only for a LynqForm that references it, and there is none yet.
 
 Click **Continue** to create the LynqForm with the Force policy.

@@ -1,10 +1,10 @@
 # Step 2: Create Existing Resources
 
-Let's simulate a common scenario: you already have ConfigMaps deployed that contain application configuration. These were created manually or by another automation tool.
+Create three ConfigMaps with application configuration. They stand in for resources that were created by hand or by another tool.
 
 ## Create Existing ConfigMaps
 
-These ConfigMaps represent your current production configuration, manually managed until now:
+Apply the ConfigMaps:
 
 ```bash
 cat <<'EOF' | kubectl apply -f -
@@ -57,13 +57,13 @@ EOF
 
 ## Verify Existing Resources
 
-Check that the ConfigMaps were created:
+List the ConfigMaps:
 
 ```bash
 kubectl get configmaps -n lynq-demo -l team=platform
 ```{{exec}}
 
-View the current configuration values:
+Show the values in one of them:
 
 ```bash
 kubectl get configmap app-alpha-config -n lynq-demo -o yaml
@@ -71,13 +71,9 @@ kubectl get configmap app-alpha-config -n lynq-demo -o yaml
 
 ## Note the Current State
 
-These ConfigMaps have:
-- ❌ No central source of truth
-- ❌ No audit trail for changes
-- ❌ Manual update process required
-- ❌ Risk of configuration drift
+Each ConfigMap is its own source of truth, is updated by hand, and can drift from the others.
 
-**Key observation**: Look at the `metadata` - there's no `ownerReferences`. These resources are **unmanaged**.
+They have no `ownerReferences`, so no controller manages them. Check one:
 
 ```bash
 kubectl get configmap app-alpha-config -n lynq-demo -o jsonpath='{.metadata.ownerReferences}' ; echo "[empty = unmanaged]"
@@ -85,18 +81,11 @@ kubectl get configmap app-alpha-config -n lynq-demo -o jsonpath='{.metadata.owne
 
 ## Current Pain Points
 
-Imagine you need to update `DATABASE_URL` for all apps to point to a new database server:
+To point every app's `DATABASE_URL` at a new database server, you would edit each ConfigMap by hand and check that you did not miss one. In the next steps the values move to one database table.
 
-1. 😫 Edit each ConfigMap manually
-2. 😫 Restart each application to pick up changes
-3. 😫 Hope you didn't miss any ConfigMap
-4. 😫 No record of who changed what and when
-
-**Lynq will solve this** by making the database the single source of truth!
-
-✅ **Checkpoint**: You now have 3 existing ConfigMaps that we'll adopt with Lynq:
+**Checkpoint**: Three ConfigMaps exist, and Lynq will adopt them:
 - `app-alpha-config`
 - `app-beta-config`
 - `app-gamma-config`
 
-Click **Continue** to set up the MySQL database as the central configuration store.
+Click **Continue** to set up the MySQL database.

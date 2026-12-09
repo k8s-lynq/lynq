@@ -2014,7 +2014,7 @@ spec:
                 description: TemplateRef references the LynqForm to use
                 type: string
               uid:
-                description: UID is the unique identifier from the hub data source
+                description: UID is the unique identifier from the hub's datasource
                 type: string
             required:
             - templateRef

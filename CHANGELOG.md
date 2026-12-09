@@ -229,7 +229,7 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ### Added
 - The LynqForm's hub reference is immutable (CEL validation, requires Kubernetes 1.25+), and every resource list is a map keyed by `id`, so tools such as Terraform update individual resources in place instead of recreating the LynqForm. ([#5](https://github.com/k8s-lynq/lynq/pull/5))
-- A retained orphan that is added back to the LynqForm is re-adopted automatically: its orphan label and annotations are removed on the next apply. ([#5](https://github.com/k8s-lynq/lynq/pull/5))
+- A retained orphan that is added back to the LynqForm is re-adopted on the next apply, which removes its orphan label and annotations. ([#5](https://github.com/k8s-lynq/lynq/pull/5))
 
 ### Fixed
 - `deletionPolicy: Retain` is honored at creation: such resources get tracking labels instead of an owner reference, so the garbage collector no longer deletes them with the LynqNode. Orphan cleanup reads the policy stored on the resource, so it stays correct after the LynqForm changes. ([#5](https://github.com/k8s-lynq/lynq/pull/5))

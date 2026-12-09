@@ -8,15 +8,17 @@ here changes, change it here first.
 
 > **Your database already knows what should run. Lynq turns each row into a complete set of
 > Kubernetes resources, keeps it in sync as the row changes, and cleans it up when the row goes
-> away — without writing a controller.**
+> away. You do not write a controller.**
 
 It names the reader's existing asset (a database that describes what should exist), the input (a
 row), the output (a resource set), the ongoing payoff (sync and cleanup), and the cost avoided (a
 controller of your own).
 
 - **Tagline** (kept): *Infrastructure as Data.*
-- **Hero headline:** "Your database already knows what should run."
-- **Hero subheadline:** the rest of the sentence.
+- **Hero headline:** "Provision Kubernetes resources from rows in your datasource." It says what
+  Lynq does and covers every supported datasource.
+- **Hero subheadline:** "Define a template once. Lynq creates, updates and removes each
+  customer's stack as their database row changes."
 - **One-line definition** (README, `<meta description>`, llms.txt): "Lynq is a Kubernetes operator
   that provisions and reconciles a set of Kubernetes resources for every active row in your
   database."

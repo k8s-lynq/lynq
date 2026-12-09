@@ -1,10 +1,10 @@
 # Step 3: Setup MySQL Database
 
-Now let's deploy a MySQL database with sample tenant data. This simulates your production database containing customer/tenant information.
+Deploy a MySQL database with sample tenant rows. It stands in for the database that lists your customers.
 
 ## Deploy MySQL
 
-Create the MySQL deployment with initial data:
+Create the MySQL Deployment, its init script and Service:
 
 ```bash
 cat <<'EOF' | kubectl apply -f -
@@ -110,7 +110,7 @@ EOF
 
 ## Wait for MySQL
 
-Wait for MySQL pod to be fully ready (this may take 30-60 seconds):
+Wait for the MySQL pod to become ready. This can take 30 to 60 seconds:
 
 ```bash
 kubectl wait --for=condition=Ready --timeout=120s -n lynq-demo pod -l app=mysql
@@ -118,20 +118,18 @@ kubectl wait --for=condition=Ready --timeout=120s -n lynq-demo pod -l app=mysql
 
 ## Verify Database
 
-Check the sample data in MySQL:
+Query the sample rows:
 
 ```bash
 kubectl exec -n lynq-demo deployment/mysql -- \
   mysql -h 127.0.0.1 -u root -prootpass123 -e "SELECT tenant_id, is_active, plan FROM tenants.tenant_configs;"
 ```{{exec}}
 
-You should see three tenants:
-- `acme-corp` - Active (enterprise plan)
-- `beta-inc` - Active (basic plan)
-- `gamma-ltd` - **Inactive** (won't be provisioned)
+Three rows are returned:
+- `acme-corp`: active, enterprise plan
+- `beta-inc`: active, basic plan
+- `gamma-ltd`: inactive, so Lynq creates nothing for it
 
-✅ **Checkpoint**: MySQL is running with:
-- 2 active tenants (acme-corp, beta-inc)
-- 1 inactive tenant (gamma-ltd)
+**Checkpoint**: MySQL is running with two active rows (`acme-corp`, `beta-inc`) and one inactive row (`gamma-ltd`).
 
 Click **Continue** to create the LynqHub.

@@ -110,7 +110,7 @@ matrix:
               - ".   - id: app"
               - "|     nameTemplate: \"{{ .uid }}-web\""
             result: "yes"
-            note: Lynq applies the objects itself — including, if you like, an Argo CD Application.
+            note: Lynq applies the objects itself. One of them can be an Argo CD Application.
         - id: templates
           topic: Per-item values
           verdict: same
@@ -307,12 +307,12 @@ the revision:
 </Accordion>
 </Accordions>
 
-- **`waitForReady: false`** — an `Application` has no `Ready` condition for Lynq to wait on; Argo CD
+- **`waitForReady: false`**: an `Application` has no `Ready` condition for Lynq to wait on. Argo CD
   reports its health.
-- **Namespace** — Argo CD reconciles Applications in its own namespace (usually `argocd`) unless
+- **Namespace**: Argo CD reconciles Applications in its own namespace (usually `argocd`) unless
   [Applications in any namespace](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/app-any-namespace/)
   is enabled. Put the LynqHub and LynqForm there, or set `targetNamespace: argocd` on the resource.
-- **Deletion** — deleting or deactivating a row deletes its Application. Argo CD prunes what it
+- **Deletion**: deleting or deactivating a row deletes its Application. Argo CD prunes what it
   deployed only if the Application has the `resources-finalizer.argocd.argoproj.io` finalizer; the
   example does not set it, so its deployed resources stay. Add the finalizer under the resource's
   `metadata` to have them pruned, or set `deletionPolicy: Retain` to keep the Application.

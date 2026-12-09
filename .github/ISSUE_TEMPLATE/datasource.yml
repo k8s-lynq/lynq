@@ -80,7 +80,7 @@ body:
         - label: Written unit tests (>80% coverage)
         - label: Added integration tests
         - label: Documented the adapter in the datasource configuration guide
-        - label: Added example manifests in `config/samples/<datasource>/`
+        - label: Added example manifests in `examples/datasources/`
         - label: Updated datasource dropdown in issue templates (if needed)
         - label: Updated README and roadmap
 

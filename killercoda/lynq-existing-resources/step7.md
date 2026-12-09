@@ -1,10 +1,10 @@
 # Step 7: Test Database-Driven Updates
 
-Now let's see the real power of Lynq - **automatic synchronization** when database values change!
+Change rows in the table and watch the ConfigMaps follow. The LynqHub reads the table every 30 seconds, and the LynqNodes apply the new values.
 
 ## Scenario 1: Update Configuration in Database
 
-Let's update the `max_connections` and `log_level` for `app-alpha` in the database:
+Update `max_connections` and `log_level` for `app-alpha`:
 
 ```bash
 kubectl exec -n lynq-demo deployment/mysql -- \
@@ -12,26 +12,26 @@ kubectl exec -n lynq-demo deployment/mysql -- \
   "UPDATE config_db.app_configs SET max_connections = 500, log_level = 'debug' WHERE app_id = 'app-alpha';"
 ```{{exec}}
 
-Wait for Lynq to sync (30 seconds):
+Wait one sync interval (30 seconds):
 
 ```bash
 echo "Waiting for sync..." && sleep 35
 ```{{exec}}
 
-Check the ConfigMap - it should reflect the new values:
+Show the two values in the ConfigMap:
 
 ```bash
 kubectl get configmap app-alpha-config -n lynq-demo -o jsonpath='{.data.MAX_CONNECTIONS}' && echo " (was 100, now 500)"
 kubectl get configmap app-alpha-config -n lynq-demo -o jsonpath='{.data.LOG_LEVEL}' && echo " (was info, now debug)"
 ```{{exec}}
 
-**The ConfigMap was automatically updated!** 🔄
+The ConfigMap holds the new values.
 
 ---
 
 ## Scenario 2: Add a New Application
 
-Add a new application to the database:
+Insert a row for a new application:
 
 ```bash
 kubectl exec -n lynq-demo deployment/mysql -- \
@@ -39,13 +39,13 @@ kubectl exec -n lynq-demo deployment/mysql -- \
   "INSERT INTO config_db.app_configs (app_id, app_name, database_url, feature_flag, max_connections, log_level, is_active) VALUES ('app-delta', 'Delta Application v1.0', 'postgres://new-db.prod:5432/delta', true, 150, 'info', true);"
 ```{{exec}}
 
-Wait for sync and check:
+Wait one sync interval, then list the managed ConfigMaps:
 
 ```bash
 sleep 35 && kubectl get configmaps -n lynq-demo -l managed-by=lynq
 ```{{exec}}
 
-A new ConfigMap `app-delta-config` should appear!
+A new ConfigMap, `app-delta-config`, appears. Show its data:
 
 ```bash
 kubectl get configmap app-delta-config -n lynq-demo -o jsonpath='{.data}'  | jq .
@@ -63,27 +63,25 @@ kubectl exec -n lynq-demo deployment/mysql -- \
   "UPDATE config_db.app_configs SET is_active = false WHERE app_id = 'app-gamma';"
 ```{{exec}}
 
-Wait and check:
+Wait one sync interval, then list the LynqNodes:
 
 ```bash
 sleep 35 && kubectl get lynqnodes -n lynq-demo
 ```{{exec}}
 
-The `app-gamma` LynqNode should be deleted!
-
-Check ConfigMaps:
+The `app-gamma` LynqNode is gone. List the ConfigMaps:
 
 ```bash
 kubectl get configmaps -n lynq-demo -l team=platform
 ```{{exec}}
 
-**`app-gamma-config` is gone!** Lynq automatically cleaned up the resource.
+`app-gamma-config` is gone: Lynq deleted it with the LynqNode.
 
 ---
 
 ## Scenario 4: Bulk Update (Database Migration)
 
-Simulate a database server migration - update all apps to use a new database server:
+Point every app at a new database server with one UPDATE:
 
 ```bash
 kubectl exec -n lynq-demo deployment/mysql -- \
@@ -91,48 +89,51 @@ kubectl exec -n lynq-demo deployment/mysql -- \
   "UPDATE config_db.app_configs SET database_url = REPLACE(database_url, 'new-db.prod', 'db-cluster.prod');"
 ```{{exec}}
 
-Wait and verify all ConfigMaps updated:
+Wait one sync interval, then show `DATABASE_URL` in every managed ConfigMap:
 
 ```bash
 sleep 35 && \
 kubectl get configmaps -n lynq-demo -l managed-by=lynq -o jsonpath='{range .items[*]}{.metadata.name}: {.data.DATABASE_URL}{"\n"}{end}'
 ```{{exec}}
 
-All ConfigMaps now point to `db-cluster.prod`!
+Every ConfigMap points to `db-cluster.prod`.
 
 ---
 
 ## Scenario 5: Manual Change Protection (Drift Correction)
 
-Try to manually edit a ConfigMap:
+Edit a ConfigMap by hand, and remove Lynq's `lynq.sh/applied-hash` annotation the way a `kubectl replace` from an old copy would:
 
 ```bash
 kubectl patch configmap app-alpha-config -n lynq-demo \
   --type merge -p '{"data":{"LOG_LEVEL":"manual-override","HACKED":"true"}}'
+kubectl annotate configmap app-alpha-config -n lynq-demo lynq.sh/applied-hash-
 ```{{exec}}
 
-Check the immediate result:
+Show the two keys:
 
 ```bash
 kubectl get configmap app-alpha-config -n lynq-demo -o jsonpath='{.data.LOG_LEVEL}' && echo ""
 kubectl get configmap app-alpha-config -n lynq-demo -o jsonpath='{.data.HACKED}' && echo ""
 ```{{exec}}
 
-Wait for Lynq's reconciliation:
+Wait for the next LynqNode requeue (every 30 seconds), then show them again:
 
 ```bash
-sleep 35 && \
-kubectl get configmap app-alpha-config -n lynq-demo -o jsonpath='{.data.LOG_LEVEL}' && echo " (reverted to database value)"
-kubectl get configmap app-alpha-config -n lynq-demo -o jsonpath='{.data.HACKED}' && echo " (removed - not in template)"
+sleep 35
+kubectl get configmap app-alpha-config -n lynq-demo -o jsonpath='{.data.LOG_LEVEL}' && echo ""
+kubectl get configmap app-alpha-config -n lynq-demo -o jsonpath='{.data.HACKED}' && echo ""
 ```{{exec}}
 
-**Lynq automatically corrects drift!** The database remains the source of truth.
+`LOG_LEVEL` is back to the value from the database. With the hash annotation gone, the requeued reconcile cannot skip the apply, and `conflictPolicy: Force` takes the field back from `kubectl patch`. `HACKED` stays: Server-Side Apply sets only the fields in the template and does not remove a key that another field manager added.
+
+An edit that keeps `lynq.sh/applied-hash` (a plain `kubectl patch` of `data`) is not reverted on the requeue, because the hash still matches. Lynq corrects it on its periodic full re-apply, at most 10 minutes (`ForceReapplyInterval`) after the previous one.
 
 ---
 
 ## View Final State
 
-Current database state:
+Show the rows:
 
 ```bash
 kubectl exec -n lynq-demo deployment/mysql -- \
@@ -140,23 +141,23 @@ kubectl exec -n lynq-demo deployment/mysql -- \
   "SELECT app_id, app_name, is_active FROM config_db.app_configs;"
 ```{{exec}}
 
-Current LynqNodes:
+List the LynqNodes:
 
 ```bash
 kubectl get lynqnodes -n lynq-demo
 ```{{exec}}
 
-Current ConfigMaps:
+List the managed ConfigMaps:
 
 ```bash
 kubectl get configmaps -n lynq-demo -l managed-by=lynq
 ```{{exec}}
 
-✅ **Checkpoint**: You've tested:
-- Configuration updates from database
-- Adding new applications
-- Deactivating applications (automatic cleanup)
-- Bulk updates (database migration)
-- Drift correction (manual change protection)
+**Checkpoint**: You have:
+- Updated a row, and its ConfigMap changed
+- Inserted a row, and a new ConfigMap was created
+- Deactivated a row, and its ConfigMap was deleted
+- Updated every row at once, and every ConfigMap changed
+- Edited a ConfigMap by hand, which Lynq reverts on its periodic re-apply
 
-Click **Continue** to see what you've learned!
+Click **Continue** for a summary.

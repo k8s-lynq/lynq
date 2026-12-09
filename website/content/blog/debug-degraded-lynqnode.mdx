@@ -15,9 +15,9 @@ the fix up on its next reconcile. This tutorial breaks three nodes on purpose an
 with the output Lynq printed on a real cluster.
 
 <Cards>
-  <Card title="A template typo" href="#what-does-a-template-typo-look-like" description="ResourceFailures · TemplateRenderError — the template names a column the hub does not map." />
-  <Card title="A conflict" href="#what-does-a-conflict-look-like" description="ResourceConflicts · ResourceConflict — the object already exists and someone else owns its fields." />
-  <Card title="Never becomes Ready" href="#what-does-a-resource-that-never-becomes-ready-look-like" description="ResourceFailures · ReadinessTimeout — applied, but not Ready within timeoutSeconds." />
+  <Card title="A template typo" href="#what-does-a-template-typo-look-like" description="ResourceFailures · TemplateRenderError: the template names a column the hub does not map." />
+  <Card title="A conflict" href="#what-does-a-conflict-look-like" description="ResourceConflicts · ResourceConflict: the object already exists and someone else owns its fields." />
+  <Card title="Never becomes Ready" href="#what-does-a-resource-that-never-becomes-ready-look-like" description="ResourceFailures · ReadinessTimeout: applied, but not Ready within timeoutSeconds." />
 </Cards>
 
 ## How do I find out what is wrong?
@@ -76,7 +76,7 @@ resources needs you:
 
 <Captured name="ts-03-get-nodes" />
 
-Five of six nodes need attention. `gamma-settings` is fine — the collision only exists for `acme`.
+Five of six nodes need attention. `gamma-settings` is fine, because the collision only exists for `acme`.
 The Degraded reason groups them by kind of problem:
 
 <Captured name="ts-07-degraded-reasons" />
@@ -156,7 +156,7 @@ skipped the Service that depends on it.
 <Illustration id="dependency-wait-for-ready" />
 
 <Callout type="success" title="Fix">
-Find out why the workload does not start — `kubectl describe pod` shows the image pull error —
+Find out why the workload does not start (`kubectl describe pod` shows the image pull error),
 and fix the LynqForm or the row that supplies the image. Raise `timeoutSeconds` only for workloads
 that legitimately take longer to start.
 </Callout>
@@ -164,7 +164,7 @@ that legitimately take longer to start.
 ## Why is my node not Ready but not Degraded?
 
 Because nothing has failed yet. Three seconds after the apply, the nodes that later timed out
-looked like this — `NotAllResourcesReady`, no failure:
+looked like this, with `NotAllResourcesReady` and no failure:
 
 <Captured name="ts-02-get-nodes-early" />
 
