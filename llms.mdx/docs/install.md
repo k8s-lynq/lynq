@@ -55,11 +55,11 @@ See the [Helm Chart README](https://github.com/k8s-lynq/lynq/blob/main/chart/REA
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.2.0
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.2.1
 images:
   - name: lynq
     newName: ghcr.io/k8s-lynq/lynq
-    newTag: 1.2.0
+    newTag: 1.2.1
 ```
 
 ```bash
@@ -129,15 +129,15 @@ Images are published for `linux/amd64` and `linux/arm64` as one multi-arch tag. 
 
 ## Upgrade [#upgrade]
 
-See [Upgrade](/docs/upgrade) for the Helm and the non-Helm steps, rollback, and what changes from 1.1.x to 1.2.0. The commands for each path:
+See [Upgrade](/docs/upgrade) for the Helm and the non-Helm steps, rollback, and what changes from 1.1.x to 1.2.0 and from 1.2.0 to 1.2.1. The commands for each path:
 
 ```bash
 # Helm: the chart updates the CRDs too
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.0 -f lynq-values.yaml
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 -f lynq-values.yaml
 
 # Without Helm: CRDs first, then the rest (image tags have no "v")
-kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.2.0"
-kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.2.0 and ghcr.io/k8s-lynq/lynq:1.2.0
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.2.1"
+kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.2.1 and ghcr.io/k8s-lynq/lynq:1.2.1
 ```
 
 <Callout type="warn" title="Installed into another namespace with a chart up to 1.1.23?">

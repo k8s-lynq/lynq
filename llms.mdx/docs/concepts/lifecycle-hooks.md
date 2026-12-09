@@ -1,6 +1,6 @@
 # Lifecycle Hooks (/docs/concepts/lifecycle-hooks)
 
-A lifecycle hook is a Job that a LynqForm runs at one point of each LynqNode's life: before a
+Since Lynq 1.2.1, a lifecycle hook is a Job that a LynqForm runs at one point of each LynqNode's life: before a
 change is applied (`preApply`), after it is Ready (`postApply`), and around the node's deletion
 (`preDelete`, `postDelete`). Use hooks for the work a Kubernetes resource cannot express: a schema
 migration before a new image rolls out, a smoke test that gates a rollout, or removing a database

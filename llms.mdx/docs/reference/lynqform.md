@@ -22,7 +22,7 @@ spec:
   rollout:                           # Optional — controls update rollout (v1.1.16+)
     maxSkew: 0                       # Max simultaneous node updates (0 = unlimited)
     progressDeadlineSeconds: 600     # Per-node update timeout in seconds
-    restartedAt: ""                  # Change to restart every node's workloads (like kubectl rollout restart)
+    restartedAt: ""                  # v1.2.1+: change to restart every node's workloads (like kubectl rollout restart)
 
   # Resource arrays — each entry follows the TResource structure (see below)
   serviceAccounts: []
@@ -42,7 +42,7 @@ spec:
   namespaces: []                     # Cluster-scoped; tracked via labels (no ownerReference)
   manifests: []                      # Raw unstructured resources (CRDs, custom kinds)
 
-  hooks:                             # Optional — lifecycle hook Jobs, see below
+  hooks:                             # Optional (v1.2.1+) — lifecycle hook Jobs, see below
     preApply: []                     # Each entry:
     postApply: []                    #   id: string               (required)
     preDelete: []                    #   spec: object             (batch/v1 Job, required)
@@ -149,7 +149,7 @@ rollout:
 
 Each LynqForm's rollout is independent; multiple forms pointing at the same hub do not interfere.
 
-**`restartedAt` behavior:**
+**`restartedAt` behavior (v1.2.1+):**
 
 Setting `restartedAt` to a new value restarts the pods of every node's Deployments, StatefulSets and
 DaemonSets (`apps/v1`), as `kubectl rollout restart` does for one workload. Lynq copies the value
