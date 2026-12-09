@@ -34,9 +34,11 @@ spec:
             - { name: MYSQL_USER, value: lynq_reader }
           ports:
             - containerPort: 3306
+          # Over TCP, as Lynq connects: on some runners the server's socket path differs from
+          # the client's default, and a socket probe never succeeds.
           readinessProbe:
             exec:
-              command: [sh, -c, 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT 1 FROM lynq_demo.customers LIMIT 1"']
+              command: [sh, -c, 'mysql -h127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT 1 FROM lynq_demo.customers LIMIT 1"']
             periodSeconds: 3
           volumeMounts:
             - { name: init, mountPath: /docker-entrypoint-initdb.d }

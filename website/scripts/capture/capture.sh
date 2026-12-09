@@ -19,7 +19,7 @@
 #
 # Needs docker, kind, kubectl and helm; the dashboard part also node and Playwright's Chromium
 # (cd website && npx playwright install chromium).
-set -euo pipefail
+set -Eeuo pipefail # -E: the ERR trap below also fires inside functions (k, sql, ...)
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 OUT="$ROOT/website/generated/capture"
@@ -37,6 +37,7 @@ mkdir -p "$OUT"
 # --- cluster -------------------------------------------------------------------------------
 # On failure, print what the cluster was doing: in CI the runner, and the cluster, are gone after.
 diagnose() {
+  trap - ERR
   log "failed; cluster state follows"
   k get pods -A -o wide >&2 || true
   k get events -A --sort-by=.lastTimestamp >&2 || true
@@ -73,7 +74,7 @@ k create namespace "$DB_NS" --dry-run=client -o yaml | k apply -f - >/dev/null
 k -n "$DB_NS" create configmap customers-sql --from-file=rows.sql="$EXAMPLE/rows.sql" --dry-run=client -o yaml | k apply -f - >/dev/null
 k apply -f "$EXAMPLE/mysql.yaml" >/dev/null
 k -n "$DB_NS" rollout status deployment/mysql --timeout=300s >/dev/null
-sql() { k -n "$DB_NS" exec deploy/mysql -- mysql -uroot -p"$DB_PASSWORD" lynq_demo -e "$1" 2>/dev/null; }
+sql() { k -n "$DB_NS" exec deploy/mysql -- mysql -h127.0.0.1 -uroot -p"$DB_PASSWORD" lynq_demo -e "$1" 2>/dev/null; }
 # The pod is Available before MySQL accepts connections (it initializes from rows.sql first).
 for _ in $(seq 1 60); do sql "SELECT 1" >/dev/null && break; sleep 3; done
 
@@ -114,7 +115,7 @@ kc() { local name="$1"; shift; capture "$name" "kubectl $*" -- k "$@"; }
 # -vvv makes the mysql client echo the statement and print its own "Query OK" line.
 sc() {
   local name="$1" stmt="$2"; log "sql $stmt"
-  k -n "$DB_NS" exec deploy/mysql -- mysql -uroot -p"$DB_PASSWORD" -vvv lynq_demo -e "$stmt" 2>/dev/null >"$OUT/$name.txt"
+  k -n "$DB_NS" exec deploy/mysql -- mysql -h127.0.0.1 -uroot -p"$DB_PASSWORD" -vvv lynq_demo -e "$stmt" 2>/dev/null >"$OUT/$name.txt"
 }
 
 run() { [[ -z "${ONLY:-}" || " $ONLY " == *" $1 "* ]]; }
@@ -195,10 +196,21 @@ log "dashboard $DASH_IMAGE on http://localhost:$DASH_PORT"
 # cluster mode, so the command sets the mode; it runs as a non-root user, so the path is explicit.
 KCFG="$(mktemp)"
 kind get kubeconfig --internal --name "$CLUSTER" >"$KCFG"
+# mktemp creates the file 0600; on Linux the image's non-root user cannot read that through the
+# bind mount (Docker Desktop on macOS does not enforce it, so this only fails on CI).
+chmod 644 "$KCFG"
 docker rm -f lynq-capture-dashboard >/dev/null 2>&1 || true
-docker run -d --rm --name lynq-capture-dashboard --network kind -p "$DASH_PORT:8080" \
+# No --rm: if the server exits, its logs are still there to print.
+docker run -d --name lynq-capture-dashboard --network kind -p "$DASH_PORT:8080" \
   -v "$KCFG:/kubeconfig:ro" "$DASH_IMAGE" /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig >/dev/null
-for _ in $(seq 1 60); do curl -fsS "http://localhost:$DASH_PORT/" >/dev/null 2>&1 && break; sleep 2; done
+dash_up=false
+for _ in $(seq 1 60); do curl -fsS "http://localhost:$DASH_PORT/" >/dev/null 2>&1 && { dash_up=true; break; }; sleep 2; done
+if [ "$dash_up" != true ]; then
+  log "dashboard did not answer on :$DASH_PORT; container state and log follow"
+  docker ps -a --filter name=lynq-capture-dashboard >&2 || true
+  docker logs lynq-capture-dashboard >&2 || true
+  false
+fi
 node "$ROOT/website/scripts/capture/dashboard.mjs" "http://localhost:$DASH_PORT" "$ROOT/website/public/captures/dashboard"
 docker rm -f lynq-capture-dashboard >/dev/null
 rm -f "$KCFG"
