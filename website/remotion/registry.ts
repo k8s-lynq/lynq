@@ -14,6 +14,9 @@ import { FieldIgnore, fieldIgnoreMeta } from './compositions/field-ignore';
 import { LynqLoop, lynqLoopMeta } from './compositions/lynq-loop';
 import { PlaygroundEngine, playgroundEngineMeta } from './compositions/playground-engine';
 import { ReleaseDatasources, releaseDatasourcesMeta } from './compositions/release-datasources';
+import { RestartLoop, restartLoopMeta } from './compositions/restart-loop';
+import { RestartPaced, restartPacedMeta } from './compositions/restart-paced';
+import { RestartStall, restartStallMeta } from './compositions/restart-stall';
 import { RolloutContrast, rolloutContrastMeta } from './compositions/rollout-contrast';
 import { RolloutMaxskew, rolloutMaxskewMeta } from './compositions/rollout-maxskew';
 import type { ThemeName } from './theme';
@@ -63,6 +66,9 @@ export const illustrations: Record<string, IllustrationEntry> = {
   [lynqLoopMeta.id]: { meta: lynqLoopMeta, component: LynqLoop },
   [playgroundEngineMeta.id]: { meta: playgroundEngineMeta, component: PlaygroundEngine },
   [releaseDatasourcesMeta.id]: { meta: releaseDatasourcesMeta, component: ReleaseDatasources },
+  [restartLoopMeta.id]: { meta: restartLoopMeta, component: RestartLoop },
+  [restartPacedMeta.id]: { meta: restartPacedMeta, component: RestartPaced },
+  [restartStallMeta.id]: { meta: restartStallMeta, component: RestartStall },
   [rolloutContrastMeta.id]: { meta: rolloutContrastMeta, component: RolloutContrast },
   [rolloutMaxskewMeta.id]: { meta: rolloutMaxskewMeta, component: RolloutMaxskew },
 };

@@ -20,7 +20,8 @@ branch, a DNS record or an account when the row goes away.
 | `postDelete` | After the resources are cleaned up | The LynqNode's finalizer | Removing state outside the cluster |
 
 A **revision** is the node's desired state: its resources, its apply hooks and its row values. A
-LynqForm change and a row change are both new revisions. The periodic re-apply that corrects
+LynqForm change and a row change are both new revisions, and so is a restart with
+`spec.rollout.restartedAt`, so `preApply` runs before the pods restart and `postApply` after. The periodic re-apply that corrects
 drift (every 10 minutes) and a resource that loses its pods are not, so they never run a hook.
 
 ```mermaid

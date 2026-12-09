@@ -159,10 +159,20 @@ func ResolveForm(engine *template.Engine, form *lynqv1.LynqForm, vars template.V
 	add("namespaces", form.Spec.Namespaces, &spec.Namespaces)
 	add("manifests", form.Spec.Manifests, &spec.Manifests)
 
+	var restartedAt string
+	if form.Spec.Rollout != nil {
+		restartedAt = form.Spec.Rollout.RestartedAt
+	}
+
 	for _, l := range lists {
 		rendered, err := resolveList(engine, l.in, vars)
 		if err != nil {
 			return nil, fmt.Errorf("failed to render %s: %w", l.name, err)
+		}
+		if restartedAt != "" {
+			for i := range rendered {
+				stampRestart(&rendered[i], restartedAt)
+			}
 		}
 		*l.out = rendered
 	}
@@ -171,6 +181,38 @@ func ResolveForm(engine *template.Engine, form *lynqv1.LynqForm, vars template.V
 		spec.Hooks = form.Spec.Hooks.DeepCopy()
 	}
 	return spec, nil
+}
+
+// restartableKinds are the apps/v1 workloads whose pods rollout.restartedAt restarts: the kinds
+// `kubectl rollout restart` supports.
+var restartableKinds = map[string]bool{
+	"Deployment":  true,
+	"StatefulSet": true,
+	"DaemonSet":   true,
+}
+
+// stampRestart writes rollout.restartedAt into a workload's pod template annotations, wherever
+// the workload is declared (its typed list or manifests). The resource's spec is shared with the
+// LynqForm, so it is copied before it is changed. Other kinds are left alone.
+func stampRestart(resource *lynqv1.TResource, restartedAt string) {
+	if !restartableKinds[resource.Spec.GetKind()] || resource.Spec.GroupVersionKind().Group != "apps" {
+		return
+	}
+	spec := resource.Spec.DeepCopy()
+	path := []string{"spec", "template", "metadata", "annotations"}
+	annotations, _, err := unstructured.NestedStringMap(spec.Object, path...)
+	if err != nil {
+		// Annotations that are not a string map are invalid anyway; the API server rejects them.
+		return
+	}
+	if annotations == nil {
+		annotations = map[string]string{}
+	}
+	annotations[lynqv1.AnnotationRestartedAt] = restartedAt
+	if err := unstructured.SetNestedStringMap(spec.Object, annotations, path...); err != nil {
+		return
+	}
+	resource.Spec = *spec
 }
 
 func resolveList(engine *template.Engine, resources []lynqv1.TResource, vars template.Variables) ([]lynqv1.TResource, error) {

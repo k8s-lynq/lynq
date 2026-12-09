@@ -1,0 +1,27 @@
+# What a CI job needs to restart the shops: read and patch the LynqForm. It needs no access to the
+# Deployments; Lynq restarts those.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ci
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: lynqform-restart
+rules:
+  - apiGroups: [operator.lynq.sh]
+    resources: [lynqforms]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ci-lynqform-restart
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: lynqform-restart
+subjects:
+  - kind: ServiceAccount
+    name: ci

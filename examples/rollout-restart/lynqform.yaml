@@ -1,0 +1,35 @@
+# One Deployment per shop, all running the mutable tag shop:latest. CI pushes a new latest, then
+# sets rollout.restartedAt: Lynq restarts the shops two at a time, and a restart that is not Ready
+# within 120 seconds stops the rollout and marks it Failed.
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: web
+spec:
+  hubId: shops
+  rollout:
+    maxSkew: 2
+    progressDeadlineSeconds: 120
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: 1
+          selector:
+            matchLabels: { app: "{{ .uid }}" }
+          template:
+            metadata:
+              labels: { app: "{{ .uid }}" }
+            spec:
+              containers:
+                - name: web
+                  image: localhost:5001/shop:latest
+                  # Every new pod pulls latest again, so a restart picks up the new build.
+                  imagePullPolicy: Always
+                  # Holds each pod out of Ready for 10 seconds, so the rollout is slow enough to watch.
+                  readinessProbe:
+                    httpGet: { path: /, port: 80 }
+                    initialDelaySeconds: 10

@@ -1,0 +1,12 @@
+$ kubectl get deployments -o custom-columns=NAME:.metadata.name,RESTARTED-AT:.spec.template.metadata.annotations.lynq\.sh/restarted-at,READY:.status.readyReplicas -n redeploy
+NAME      RESTARTED-AT   READY
+shop-01   build-42       1
+shop-02   build-42       1
+shop-03   build-42       1
+shop-04   build-42       1
+shop-05   build-42       1
+shop-06   build-42       1
+shop-07   build-42       1
+shop-08   build-42       1
+shop-09   build-42       1
+shop-10   build-42       1
