@@ -54,6 +54,8 @@ spec:
                     image: busybox:1.36
                     command: ["sh", "-c", "echo migrating {{ .uid }} to revision {{ .hook.revision }}"]
     # Runs once every resource of the revision is Ready. The LynqNode is Ready only after it.
+    # -T 5: right after a rolling update the Service can still route to the old, terminating pod,
+    # and busybox wget has no timeout of its own. A failed try ends in 5s and backoffLimit retries.
     postApply:
       - id: smoke
         timeoutSeconds: 120
@@ -68,7 +70,7 @@ spec:
                 containers:
                   - name: smoke
                     image: busybox:1.36
-                    command: ["sh", "-c", "wget -q -O /dev/null http://{{ .uid }}-web"]
+                    command: ["sh", "-c", "wget -q -T 5 -O /dev/null http://{{ .uid }}-web"]
     # Runs after the customer's resources are cleaned up, before the LynqNode goes away.
     postDelete:
       - id: farewell
@@ -83,4 +85,4 @@ spec:
                 containers:
                   - name: farewell
                     image: busybox:1.36
-                    command: ["sh", "-c", "echo removing external state of {{ .uid }} ({{ .deleteReason }})"]
+                    command: ["sh", "-c", "echo 'removing external state of {{ .uid }} ({{ .deleteReason }})'"]

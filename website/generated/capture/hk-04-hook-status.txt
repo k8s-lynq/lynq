@@ -1,0 +1,2 @@
+$ kubectl get lynqnode acme-web -o 'jsonpath={.status.hooks}' -n hooks
+{"completedRevision":"df754477e4dc53a78cc43b0ed0206320c1787435fd66f64a70180ea5bc766dab","phase":"Synced","revision":"df754477e4dc53a78cc43b0ed0206320c1787435fd66f64a70180ea5bc766dab"}
