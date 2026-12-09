@@ -132,6 +132,12 @@ LynqNode Controller -> Reconciles each LynqNode -> SSA applies resources
   that changes the node's template generation) is timed; a data-only update is caught by the
   LynqNode turning failed. The node keeps its slot — the rollout stops and says so, it does not
   skip the node
+- `spec.rollout.restartedAt` is the LynqForm's `kubectl rollout restart`: `render.ResolveForm`
+  stamps it on the pod template of every apps/v1 Deployment/StatefulSet/DaemonSet (any resource
+  list, manifests included) as `lynq.sh/restarted-at`. It changes the LynqForm generation, so a
+  restart is an ordinary LynqForm rollout (maxSkew, progressDeadlineSeconds, status.rollout). The
+  key must not be `kubectl.kubernetes.io/restartedAt`: users' existing `kubectl rollout restart`
+  writes own that one (Update), and Lynq's SSA of it would conflict under `conflictPolicy: Stuck`
 - `status.rollout` counts and phase follow the completion marker, not current readiness: an
   updated node that completed its LynqForm rollout and regressed since is *recovering* — it keeps
   the rollout `Complete` (same `completionTime`) and is named only in the message. maxSkew still

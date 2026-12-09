@@ -553,3 +553,61 @@ export function Chevron({ t, x, y, appear = 1, dir = 'right' }: {
     </svg>
   );
 }
+
+/** One stop on a tile's path: from `at` seconds the tile springs to `pos` and shows `state`. */
+export interface TileKey {
+  at: number;
+  pos: { x: number; y: number };
+  state: TileState;
+}
+
+/** Where a tile is, and what state it shows, along its path of keys (sorted by `at`). */
+export function tileAlong(frame: number, keys: readonly TileKey[]) {
+  let x = keys[0].pos.x;
+  let y = keys[0].pos.y;
+  let state = keys[0].state;
+  for (let k = 1; k < keys.length; k++) {
+    const p = springIn(frame, keys[k].at, 0.7);
+    x += (keys[k].pos.x - keys[k - 1].pos.x) * p;
+    y += (keys[k].pos.y - keys[k - 1].pos.y) * p;
+    if (p > 0.5) state = keys[k].state;
+  }
+  return { x, y, state };
+}
+
+/**
+ * A pill centered at the top of the world saying what just changed: the first part names the
+ * thing and sets the border color, the rest is its new value. Each part is [text, color].
+ */
+export function Badge({ t, frame, fromSec, toSec, parts, x = 640, y = 40 }: {
+  t: Theme; frame: number; fromSec: number; toSec?: number; parts: readonly [string, string][]; x?: number; y?: number;
+}) {
+  const p = springIn(frame, fromSec) * (toSec === undefined ? 1 : 1 - springIn(frame, toSec, 0.4));
+  if (p <= 0.01) return null;
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: x,
+        top: y,
+        translate: '-50% 0',
+        opacity: p,
+        scale: String(0.9 + 0.1 * p),
+        display: 'flex',
+        alignItems: 'center',
+        gap: 14,
+        padding: '10px 22px',
+        borderRadius: 999,
+        border: `2px solid ${parts[0][1]}`,
+        fontFamily: t.font.mono,
+        fontSize: 26,
+        fontWeight: 700,
+        whiteSpace: 'nowrap',
+      }}
+    >
+      {parts.map(([text, color], i) => (
+        <span key={i} style={{ color }}>{text}</span>
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,8 @@
+$ ./restart.sh redeploy web build-44
+lynqform.operator.lynq.sh/web patched
+InProgress: 0/10 nodes restarted
+InProgress: 2/10 nodes restarted
+InProgress: 4/10 nodes restarted
+InProgress: 6/10 nodes restarted
+InProgress: 8/10 nodes restarted
+Complete: 10/10 nodes restarted
