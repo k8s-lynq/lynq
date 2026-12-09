@@ -223,7 +223,7 @@ About 10 minutes to apply the complete isolation template. A new node gets its i
 
 #### Namespace-per-Node (Recommended) [#namespace-per-node-recommended]
 
-Each node gets a namespace of its own:
+Each node gets a namespace of its own. The examples on this page mark a node's namespace and pods with a `node-id` label. Do not use `lynq.sh/node` for this: Lynq sets it to the LynqNode's name on every resource it tracks by label, a Namespace included, and overwrites any value you give it.
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -236,9 +236,12 @@ spec:
     - id: node-ns
       nameTemplate: "{{ .uid }}"
       spec:
-        labels:
-          lynq.sh/node: "{{ .uid }}"
-          environment: production
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+            environment: production
   deployments:
     - id: app
       targetNamespace: "{{ .uid }}"
@@ -257,13 +260,13 @@ deployments:
   - id: app
     nameTemplate: "{{ .uid }}-app"
     labelsTemplate:
-      lynq.sh/node: "{{ .uid }}"
+      node-id: "{{ .uid }}"
       tenant: "{{ .uid }}"
     spec:
       template:
         metadata:
           labels:
-            lynq.sh/node: "{{ .uid }}"
+            node-id: "{{ .uid }}"
 ```
 
 ### Network Isolation with NetworkPolicy [#network-isolation-with-networkpolicy]
@@ -287,7 +290,7 @@ networkPolicies:
 
 #### Allow Internal Communication [#allow-internal-communication]
 
-Let pods in the same node namespace reach each other:
+Let pods in the same node namespace reach each other. The policy selects pods by their `node-id` label, so the node's Deployments must set it in `spec.template.metadata.labels`:
 
 ```yaml
 networkPolicies:
@@ -298,18 +301,18 @@ networkPolicies:
     spec:
       podSelector:
         matchLabels:
-          lynq.sh/node: "{{ .uid }}"
+          node-id: "{{ .uid }}"
       policyTypes: [Ingress, Egress]
       ingress:
         - from:
             - podSelector:
                 matchLabels:
-                  lynq.sh/node: "{{ .uid }}"
+                  node-id: "{{ .uid }}"
       egress:
         - to:
             - podSelector:
                 matchLabels:
-                  lynq.sh/node: "{{ .uid }}"
+                  node-id: "{{ .uid }}"
 ```
 
 #### Allow DNS Resolution [#allow-dns-resolution]
@@ -353,7 +356,7 @@ networkPolicies:
     spec:
       podSelector:
         matchLabels:
-          lynq.sh/node: "{{ .uid }}"
+          node-id: "{{ .uid }}"
       policyTypes: [Ingress]
       ingress:
         - from:
@@ -410,8 +413,11 @@ spec:
     - id: node-ns
       nameTemplate: "{{ .uid }}"
       spec:
-        labels:
-          lynq.sh/node: "{{ .uid }}"
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
 
   networkPolicies:
     - id: default-deny
@@ -445,18 +451,18 @@ spec:
       spec:
         podSelector:
           matchLabels:
-            lynq.sh/node: "{{ .uid }}"
+            node-id: "{{ .uid }}"
         policyTypes: [Ingress, Egress]
         ingress:
           - from:
               - podSelector:
                   matchLabels:
-                    lynq.sh/node: "{{ .uid }}"
+                    node-id: "{{ .uid }}"
         egress:
           - to:
               - podSelector:
                   matchLabels:
-                    lynq.sh/node: "{{ .uid }}"
+                    node-id: "{{ .uid }}"
 
   manifests:
     - id: quota

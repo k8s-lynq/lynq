@@ -6184,7 +6184,7 @@ kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
 ## Caveats [#caveats]
 
 - **Namespace**: Lynq sets each resource's namespace to its `targetNamespace`, or to the LynqNode's namespace when `targetNamespace` is empty. A `metadata.namespace` written inside `spec` is replaced. To create the `Application` in `argocd`, set `targetNamespace: argocd` on the manifest entry.
-- **Labels and annotations**: put them in `labelsTemplate` and `annotationsTemplate`, not in `spec.metadata`. Lynq always replaces `spec.metadata.annotations`. It replaces `spec.metadata.labels` when the entry has a `labelsTemplate` or is tracked by label, which is the case for an `Application` in `argocd`.
+- **Labels and annotations**: set them in `spec.metadata`, in `labelsTemplate` and `annotationsTemplate`, or both. Lynq merges them: a key in `labelsTemplate` or `annotationsTemplate` wins over the same key in `spec.metadata`. Lynq's own keys win over both: the `lynq.sh/node` and `lynq.sh/node-namespace` tracking labels on an `Application` in `argocd`, and the `lynq.sh/deletion-policy` annotation.
 - **RBAC across namespaces**: the operator ClusterRole must allow the `argoproj.io` API group with the verbs `create`, `update`, `patch`, `delete`, `get`, `list` and `watch`.
 - **Deletion cascade**: when a LynqNode is deleted, Lynq deletes the `Application`. Argo CD then prunes the downstream workloads, only if `prune: true` is set. Set `deletionPolicy: Retain` on the `argocd-app` entry to keep the `Application` for inspection afterwards.
 - **Application name length**: Argo CD `Application` names must be 63 characters or fewer. Use `trunc63` in `nameTemplate`.
@@ -10858,7 +10858,7 @@ About 10 minutes to apply the complete isolation template. A new node gets its i
 
 #### Namespace-per-Node (Recommended) [#namespace-per-node-recommended]
 
-Each node gets a namespace of its own:
+Each node gets a namespace of its own. The examples on this page mark a node's namespace and pods with a `node-id` label. Do not use `lynq.sh/node` for this: Lynq sets it to the LynqNode's name on every resource it tracks by label, a Namespace included, and overwrites any value you give it.
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -10871,9 +10871,12 @@ spec:
     - id: node-ns
       nameTemplate: "{{ .uid }}"
       spec:
-        labels:
-          lynq.sh/node: "{{ .uid }}"
-          environment: production
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+            environment: production
   deployments:
     - id: app
       targetNamespace: "{{ .uid }}"
@@ -10892,13 +10895,13 @@ deployments:
   - id: app
     nameTemplate: "{{ .uid }}-app"
     labelsTemplate:
-      lynq.sh/node: "{{ .uid }}"
+      node-id: "{{ .uid }}"
       tenant: "{{ .uid }}"
     spec:
       template:
         metadata:
           labels:
-            lynq.sh/node: "{{ .uid }}"
+            node-id: "{{ .uid }}"
 ```
 
 ### Network Isolation with NetworkPolicy [#network-isolation-with-networkpolicy]
@@ -10922,7 +10925,7 @@ networkPolicies:
 
 #### Allow Internal Communication [#allow-internal-communication]
 
-Let pods in the same node namespace reach each other:
+Let pods in the same node namespace reach each other. The policy selects pods by their `node-id` label, so the node's Deployments must set it in `spec.template.metadata.labels`:
 
 ```yaml
 networkPolicies:
@@ -10933,18 +10936,18 @@ networkPolicies:
     spec:
       podSelector:
         matchLabels:
-          lynq.sh/node: "{{ .uid }}"
+          node-id: "{{ .uid }}"
       policyTypes: [Ingress, Egress]
       ingress:
         - from:
             - podSelector:
                 matchLabels:
-                  lynq.sh/node: "{{ .uid }}"
+                  node-id: "{{ .uid }}"
       egress:
         - to:
             - podSelector:
                 matchLabels:
-                  lynq.sh/node: "{{ .uid }}"
+                  node-id: "{{ .uid }}"
 ```
 
 #### Allow DNS Resolution [#allow-dns-resolution]
@@ -10988,7 +10991,7 @@ networkPolicies:
     spec:
       podSelector:
         matchLabels:
-          lynq.sh/node: "{{ .uid }}"
+          node-id: "{{ .uid }}"
       policyTypes: [Ingress]
       ingress:
         - from:
@@ -11045,8 +11048,11 @@ spec:
     - id: node-ns
       nameTemplate: "{{ .uid }}"
       spec:
-        labels:
-          lynq.sh/node: "{{ .uid }}"
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
 
   networkPolicies:
     - id: default-deny
@@ -11080,18 +11086,18 @@ spec:
       spec:
         podSelector:
           matchLabels:
-            lynq.sh/node: "{{ .uid }}"
+            node-id: "{{ .uid }}"
         policyTypes: [Ingress, Egress]
         ingress:
           - from:
               - podSelector:
                   matchLabels:
-                    lynq.sh/node: "{{ .uid }}"
+                    node-id: "{{ .uid }}"
         egress:
           - to:
               - podSelector:
                   matchLabels:
-                    lynq.sh/node: "{{ .uid }}"
+                    node-id: "{{ .uid }}"
 
   manifests:
     - id: quota
@@ -12401,9 +12407,9 @@ nameTemplate: string                 # Go template for metadata.name (required)
 spec: object                         # Kubernetes resource spec (required)
 
 # Optional — templates
-labelsTemplate:                      # Template-enabled labels applied to the resource
+labelsTemplate:                      # Template-enabled labels, merged over spec.metadata.labels
   key: "{{ .uid }}-value"
-annotationsTemplate:                 # Template-enabled annotations
+annotationsTemplate:                 # Template-enabled annotations, merged over spec.metadata.annotations
   key: value
 targetNamespace: string              # Target namespace; defaults to LynqNode's namespace
 
@@ -12576,7 +12582,7 @@ The admission webhook enforces:
 - Each `TResource.id` must be unique within the form
 - `dependIds` must reference IDs that exist within the same form
 - `dependIds` must not form cycles
-- `nameTemplate` and `labelsTemplate`/`annotationsTemplate` must be valid Go templates
+- `nameTemplate` and `labelsTemplate`/`annotationsTemplate` must be valid Go templates that call only defined functions. They are parsed, not executed, so they may use any `extraValueMappings` variable; a variable a row does not supply fails that LynqNode when it renders
 
 ## Example [#example]
 
