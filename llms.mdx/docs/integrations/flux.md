@@ -1,10 +1,10 @@
 # Flux Integration Guide (/docs/integrations/flux)
 
-Use Lynq with Flux to give each database row its own GitOps scope: a `GitRepository` and `Kustomization` provisioned automatically when a node activates, removed when it deactivates.
+Use Lynq with Flux to give each database row its own GitOps scope: a `GitRepository` and a `Kustomization`. Lynq creates them when the row is activated and deletes them when it is deactivated.
 
 ## Overview [#overview]
 
-**Flux** is a GitOps toolkit for Kubernetes that keeps clusters in sync with configuration sources (Git repositories, Helm repositories, OCI artifacts). When integrated with Lynq, each node can automatically deploy and manage its own set of applications and configurations using GitOps principles.
+Flux is a set of GitOps controllers for Kubernetes that keeps a cluster in sync with configuration sources (Git repositories, Helm repositories, OCI artifacts). With Lynq, each row gets its own Flux sources, and Flux deploys that row's applications from them.
 
 ```mermaid
 flowchart LR
@@ -35,7 +35,7 @@ flowchart LR
 
 ### 1. Install Flux [#1-install-flux]
 
-Flux provides multiple installation methods. Choose the one that fits your workflow.
+Install Flux with its CLI or with its manifests.
 
 #### Installation via Flux CLI (Recommended) [#installation-via-flux-cli-recommended]
 
@@ -85,7 +85,7 @@ flux check
 
 ### 2. Prepare Git Repository [#2-prepare-git-repository]
 
-Create a Git repository structure for your node configurations:
+Create a Git repository with one directory per row:
 
 ```bash
 my-fleet/
@@ -122,7 +122,7 @@ kubectl create secret generic git-ssh-credentials \
 
 ## Basic Example: GitOps Deployment per Node [#basic-example-gitops-deployment-per-node]
 
-Here's a complete example showing how to deploy applications using GitOps for each node:
+This LynqForm creates a `GitRepository` and a `Kustomization` for each row:
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -189,25 +189,26 @@ spec:
           namespace: default
 ```
 
-**What happens:**
-1. Lynq creates GitRepository CR for each active node
-2. Flux syncs from Git repository at specified interval
-3. Kustomization applies manifests from node-specific path
-4. Variables substituted via `postBuild.substitute`
-5. Flux monitors health checks and reports readiness
-6. When node is deleted, Flux resources are cleaned up automatically
+What happens:
+
+1. Lynq creates a `GitRepository` for each active row.
+2. Flux fetches the repository at the `interval` set on it.
+3. The `Kustomization` applies the manifests from the row's path.
+4. Flux substitutes the variables listed in `postBuild.substitute`.
+5. Flux runs the health checks and reports readiness.
+6. When the LynqNode is deleted, Lynq deletes the Flux resources (with the default `deletionPolicy: Delete`).
 
 ## How It Works [#how-it-works]
 
 ### Workflow [#workflow]
 
-1. **Node Created**: LynqHub creates LynqNode CR from database
-2. **Flux Sources Created**: LynqNode controller creates GitRepository/HelmRepository/OCIRepository CRs
-3. **Flux Controllers Process**: Source controllers fetch artifacts, Kustomize/Helm controllers apply
-4. **Applications Deployed**: Kubernetes resources created from Git/Helm/OCI sources
-5. **Continuous Sync**: Flux polls sources at `interval` and reconciles drift
-6. **Health Monitoring**: Flux health checks ensure resources are ready
-7. **Node Deleted**: Flux resources deleted (if `deletionPolicy=Delete`)
+1. **LynqNode created**: the LynqHub controller creates a LynqNode for the row.
+2. **Flux sources created**: the LynqNode controller applies `GitRepository`, `HelmRepository` or `OCIRepository` objects.
+3. **Flux fetches and applies**: the source controller fetches artifacts, and the kustomize or helm controller applies them.
+4. **Applications deployed**: Flux creates the Kubernetes resources from the Git, Helm or OCI source.
+5. **Ongoing sync**: Flux polls the sources at `interval` and reverts drift.
+6. **Health checks**: Flux reports a `Kustomization` ready when its health checks pass.
+7. **LynqNode deleted**: Lynq deletes the Flux resources if `deletionPolicy` is `Delete`.
 
 ### Reconciliation Loop [#reconciliation-loop]
 
@@ -233,29 +234,35 @@ sequenceDiagram
 
 ### State Management [#state-management]
 
-- **Git as Source of Truth**: All configuration stored in Git
-- **Flux State**: Stored in Kubernetes CRs (GitRepository, Kustomization status)
-- **No Local State**: Flux is stateless, can be redeployed without data loss
+- **Git**: holds all application configuration.
+- **Flux state**: kept in the status of Kubernetes objects (`GitRepository`, `Kustomization`).
+- **No local state**: the Flux controllers keep no state of their own, so they can be redeployed without losing data.
 
 ### Co-Management Rules (Lynq + Flux on the same resource) [#co-management-rules-lynq--flux-on-the-same-resource]
 
-When Lynq and Flux apply to the same resource, follow these rules to avoid drift fights:
+When Lynq and Flux both apply the same resource, follow these rules so they do not revert each other:
 
-1. **Use `patchStrategy: apply` (SSA)** on Lynq's template. Lynq's `fieldManager` is `lynq-operator`; Flux's Kustomization controller uses its own field manager. SSA preserves each manager's owned fields automatically.
-2. **Never delete Lynq's tracking annotations from a Flux-managed manifest.** The following are Lynq-owned and must not be stripped or overridden by Flux Kustomization:
-   - `lynq.sh/applied-hash` — removing this triggers a re-apply on every reconcile.
-   - `lynq.sh/apply-start-time` — removing this resets the readiness-timeout clock.
-   - `lynq.sh/deletion-policy`, `lynq.sh/node`, `lynq.sh/node-namespace` — internal tracking.
-3. **Partition fields explicitly.** Decide which controller owns which fields and reflect that in templates. For fields you intentionally cede to Flux, list them in Lynq's `ignoreFields` so Lynq preserves the existing live value instead of asserting its own.
-4. **Avoid `patchStrategy: replace`** on co-managed resources — it wipes every field not in Lynq's template, including Flux-added labels/annotations and any other manager's spec fields, on every apply.
+1. **Use `patchStrategy: apply` (SSA)** on Lynq's template. Lynq's field manager is `lynq-operator`, and Flux's kustomize controller uses its own. SSA keeps the fields each manager owns.
+2. **Do not let a Flux `Kustomization` strip or override Lynq's tracking metadata.** Lynq owns these keys:
+   - `lynq.sh/applied-hash` (annotation): removing it triggers a re-apply on every reconcile.
+   - `lynq.sh/apply-start-time` (annotation): removing it resets the readiness-timeout clock.
+   - `lynq.sh/deletion-policy` (annotation), `lynq.sh/node` and `lynq.sh/node-namespace` (labels): internal tracking.
+3. **Decide which controller owns which fields**, and write the templates to match. List the fields you leave to Flux in Lynq's `ignoreFields`, so Lynq keeps the live value instead of applying its own.
+4. **Do not use `patchStrategy: replace`** on resources both tools manage. On every apply it wipes each field not in Lynq's template, including labels and annotations Flux added and spec fields of any other manager.
 
-If you see oscillation (Flux and Lynq alternately reverting each other), check `kubectl get <resource> -o yaml --show-managed-fields` to see which manager owns the disputed field, then adjust ownership boundaries in the templates.
+If Flux and Lynq keep reverting each other, find the manager that owns the disputed field:
+
+```bash
+kubectl get <resource> -o yaml --show-managed-fields
+```
+
+Then move the field to one side in the templates.
 
 ## Advanced Examples [#advanced-examples]
 
 ### Example 1: Helm Chart Deployment per Node [#example-1-helm-chart-deployment-per-node]
 
-Deploy Helm charts with per-node custom values:
+Deploy a Helm chart with values from each row:
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -386,7 +393,7 @@ spec:
 
 ### 1. Use Branch-per-Node Strategy [#1-use-branch-per-node-strategy]
 
-Isolate node configurations in separate branches:
+Keep each row's configuration on its own branch:
 
 ```yaml
 spec:
@@ -402,7 +409,7 @@ spec:
 
 ### 2. Implement Progressive Rollouts [#2-implement-progressive-rollouts]
 
-Deploy to staging nodes first, then production:
+Deploy to staging rows first, then production:
 
 ```yaml
 # LynqForm for staging nodes
@@ -441,7 +448,7 @@ spec:
 
 ### 3. Use Kustomize for Environment-Specific Configuration [#3-use-kustomize-for-environment-specific-configuration]
 
-Structure your repository with base + overlays:
+Lay out the repository as a base and overlays:
 
 ```
 my-fleet/
@@ -460,7 +467,7 @@ my-fleet/
 
 ### 4. Set Appropriate Sync Intervals [#4-set-appropriate-sync-intervals]
 
-Balance freshness vs. load:
+A shorter interval picks up changes sooner and puts more load on Git and the API server:
 
 ```yaml
 spec:
@@ -476,7 +483,7 @@ spec:
 
 ### 5. Use Health Checks [#5-use-health-checks]
 
-Ensure resources are truly ready before marking complete:
+Have Flux check that the resources are ready before it reports the `Kustomization` ready:
 
 ```yaml
 spec:
@@ -495,9 +502,9 @@ spec:
           namespace: default
 ```
 
-### 6. Use Webhook Receivers for Instant Updates [#6-use-webhook-receivers-for-instant-updates]
+### 6. Use Webhook Receivers [#6-use-webhook-receivers]
 
-Avoid polling delays with Git webhooks:
+A Git webhook tells Flux to fetch on each push, instead of waiting for the next `interval`:
 
 ```bash
 # Install Flux webhook receiver
@@ -532,7 +539,7 @@ flux logs --follow --level=info
 
 ## Verification Commands [#verification-commands]
 
-After deploying, verify the integration works correctly:
+After deploying, check each side:
 
 ```bash
 # 1. Check LynqNodes created Flux resources
@@ -574,7 +581,7 @@ flux events --for Kustomization/acme-kustomization
 kubectl logs -n flux-system deploy/source-controller --tail=50
 ```
 
-**Monitor Both Systems:**
+Check both systems together:
 
 ```bash
 # Combined health check
@@ -590,7 +597,7 @@ kubectl get kustomization acme-kustomization -o jsonpath='{.status.conditions[?(
 # Expected: True / True / True (all Ready)
 ```
 
-**Diagnose Sync Issues:**
+Find why a row is not syncing:
 
 ```bash
 # Compare revisions across all node GitRepositories
@@ -739,7 +746,7 @@ flux resume kustomization node-alpha-kustomization
 
 ### Sealed Secrets [#sealed-secrets]
 
-Encrypt secrets before committing to Git:
+Encrypt Secrets before you commit them to Git:
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -780,7 +787,7 @@ spec:
 
 ### External Secrets Operator [#external-secrets-operator]
 
-Sync secrets from external vaults:
+Sync Secrets from an external vault:
 
 ```yaml
 # In your Git repository
@@ -818,15 +825,15 @@ gotk_reconcile_condition{type="Ready",status="True"}
 
 ### Optimize Git Repository Structure [#optimize-git-repository-structure]
 
-- **Use shallow clones**: Flux automatically uses shallow clones
-- **Split large repositories**: Use multiple GitRepository CRs for large monorepos
-- **Use sparse checkout** (Flux v2.2+): Only clone specific paths
+- **Shallow clones**: Flux clones Git repositories shallowly by default.
+- **Split large repositories**: use several `GitRepository` objects for a large monorepo.
+- **Sparse checkout** (Flux v2.2 or later): clone only the paths you need.
 
 ### Reduce API Load [#reduce-api-load]
 
-- **Increase sync intervals** for stable environments
-- **Use webhook receivers** instead of polling
-- **Enable persistent storage** for source-controller cache:
+- **Longer sync intervals** for environments that rarely change.
+- **Webhook receivers** instead of polling.
+- **Persistent storage** for the source-controller cache:
   ```yaml
   source-controller:
     persistence:
@@ -851,8 +858,8 @@ kustomize-controller:
 
 ## See Also [#see-also]
 
-- [Templates](/docs/guides/templates) — Template variables and functions for Flux resource names.
-- [Policies](/docs/concepts/policies) — DeletionPolicy Retain to keep Flux resources after node deletion.
-- [ExternalDNS Integration](/docs/integrations/external-dns) — DNS automation alongside Flux deployments.
-- [Flux OCI Sources](https://fluxcd.io/docs/components/source/ocirepositories/) — Deploy from OCI registries (OCIRepository + Kustomization).
-- [Flux Image Automation](https://fluxcd.io/docs/components/image/) — Auto-update image tags in Git when new versions are pushed.
+- [Templates](/docs/guides/templates): template variables and functions for Flux resource names.
+- [Policies](/docs/concepts/policies): `deletionPolicy: Retain` keeps Flux resources after a LynqNode is deleted.
+- [ExternalDNS Integration](/docs/integrations/external-dns): a DNS record per row, next to the Flux deployments.
+- [Flux OCI Sources](https://fluxcd.io/docs/components/source/ocirepositories/): deploy from OCI registries (`OCIRepository` and `Kustomization`).
+- [Flux Image Automation](https://fluxcd.io/docs/components/image/): Flux updates image tags in Git when a new version is pushed.

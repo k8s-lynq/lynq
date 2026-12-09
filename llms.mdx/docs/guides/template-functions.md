@@ -1,18 +1,18 @@
 # Template Syntax Reference (/docs/guides/template-functions)
 
-Complete reference for template variables, custom functions, the Sprig library, and advanced techniques.
+Lynq templates are Go `text/template` with the Sprig library and a few Lynq functions. A template reads the row's mapped columns and the LynqHub and LynqForm names as variables.
 
 <Callout type="info" title="Related pages">
-- [Templates Overview](/docs/guides/templates) — Quick start and best practices
-- [Type Conversion](/docs/guides/typed-values) — `int`, `float`, `bool` for Kubernetes fields
-- [Debugging & Migration](/docs/guides/debug-templates) — Errors and template evolution
+- [Templates Overview](/docs/guides/templates): quick start and best practices
+- [Type Conversion](/docs/guides/typed-values): `int`, `float`, `bool` for Kubernetes fields
+- [Debugging & Migration](/docs/guides/debug-templates): errors and template migration
 </Callout>
 
 ## Available Variables [#available-variables]
 
 ### Required Variables [#required-variables]
 
-These are always available from the template context:
+Every template has these two:
 
 ```yaml
 .uid         # Node unique identifier (from uid mapping)
@@ -21,7 +21,7 @@ These are always available from the template context:
 
 ### Context Variables [#context-variables]
 
-Automatically provided:
+Lynq adds the names of the LynqHub and the LynqForm:
 
 ```yaml
 .hubId        # LynqHub name
@@ -40,7 +40,7 @@ spec:
     dbHost: database_host
 ```
 
-Access in templates:
+Templates read them by the variable name:
 
 ```yaml
 .planId   # Maps to subscription_plan column
@@ -51,14 +51,14 @@ Access in templates:
 ### Deprecated Variables [#deprecated-variables]
 
 <Callout type="error" title="DEPRECATED">
-The following variables are **deprecated since v1.1.11** and will be **removed in v1.3.0**:
+These variables are deprecated since v1.1.11 and scheduled for removal in v1.3.0:
 
 ```yaml
 .hostOrUrl   # Original URL/host from hub (from hostOrUrl mapping)
 .host        # Auto-extracted host from .hostOrUrl
 ```
 
-**Migration:** Use `extraValueMappings` + the `toHost()` function instead. See [Debugging & Migration](/docs/guides/debug-templates#migration-from-hostorurlhost).
+**Migration:** map the column in `extraValueMappings` and use the `toHost()` function instead. See [Debugging & Migration](/docs/guides/debug-templates#migration-from-hostorurlhost).
 </Callout>
 
 ---
@@ -71,7 +71,7 @@ Every function Lynq adds to sprig. `int`, `float` and `bool` keep a value's type
 
 ### `toHost(url)` [#tohosturl]
 
-Extract hostname from URL:
+Extracts the host name from a URL:
 
 ```yaml
 # Input: https://acme.example.com:8080/path
@@ -83,7 +83,7 @@ env:
 
 ### `trunc63(s)` [#trunc63s]
 
-Truncate to 63 characters (Kubernetes name limit):
+Truncates to 63 characters, the Kubernetes name limit:
 
 ```yaml
 nameTemplate: "{{ printf \"%s-%s-deployment\" .uid .region | trunc63 }}"
@@ -91,7 +91,7 @@ nameTemplate: "{{ printf \"%s-%s-deployment\" .uid .region | trunc63 }}"
 
 ### `sha1sum(s)` [#sha1sums]
 
-Generate SHA1 hash — useful for short, stable, unique resource names:
+Returns the SHA-1 hash of a string. A truncated hash makes a short name that stays the same for the same input:
 
 ```yaml
 nameTemplate: "app-{{ .uid | sha1sum | trunc 8 }}"
@@ -99,7 +99,7 @@ nameTemplate: "app-{{ .uid | sha1sum | trunc 8 }}"
 
 ### `fromJson(s)` [#fromjsons]
 
-Parse JSON string from a database column:
+Parses a JSON string from a database column:
 
 ```yaml
 # Database column: config = '{"apiKey":"sk-abc","endpoint":"https://api.example.com"}'
@@ -114,7 +114,7 @@ env:
 
 ## Sprig Functions (200+) [#sprig-functions-200]
 
-Full documentation: [https://masterminds.github.io/sprig/](https://masterminds.github.io/sprig/)
+The Sprig documentation lists every function: [https://masterminds.github.io/sprig/](https://masterminds.github.io/sprig/).
 
 ### String Functions [#string-functions]
 
@@ -137,25 +137,27 @@ value: "{{ .data | sha256sum }}"
 
 ### Default Values [#default-values]
 
+`default` replaces an empty value. A variable that is not mapped at all is an error, because Lynq renders with `missingkey=error`. Read a variable that may not be mapped with `index`:
+
 ```yaml
-image: "{{ .deployImage | default \"nginx:stable\" }}"
-port: "{{ .appPort | default \"8080\" }}"
-region: "{{ .region | default \"us-east-1\" }}"
+image: "{{ index . \"deployImage\" | default \"nginx:stable\" }}"  # deployImage may be unmapped
+port: "{{ index . \"appPort\" | default \"8080\" }}"              # appPort may be unmapped
+region: "{{ .region | default \"us-east-1\" }}"                     # region is mapped, may be empty
 ```
 
 ### Conditionals [#conditionals]
 
-Prefer `ternary` for binary switches — it stays on one line and reads left-to-right:
+Use `ternary` for a choice between two values. It fits on one line:
 
 ```yaml
 # ternary vTrue vFalse condition
 env:
 - name: DEBUG
   value: "{{ ternary \"true\" \"false\" (eq .planId \"enterprise\") }}"
-replicas: {{ ternary 5 2 (eq .planId "enterprise") | int }}
+replicas: "{{ ternary 5 2 (eq .planId \"enterprise\") | int }}"
 ```
 
-Use `if/else` when constructing strings from multiple variables or when the condition is compound:
+Use `if`/`else` when the string is built from several variables or the condition is compound:
 
 ```yaml
 - name: HOST
@@ -183,11 +185,11 @@ value: "{{ max .minReplicas 3 }}"
 
 ### 1. Variable Collection [#1-variable-collection]
 
-The hub controller collects variables from the database row and merges them with context:
+The LynqHub controller builds the variables from the database row and adds the context variables:
 
 ```
 uid       = "acme-corp"
-activate  = true
+activate  = "true"
 planId    = "enterprise"           # from extraValueMappings
 domainUrl = "https://acme.ex.com"  # from extraValueMappings
 hubId     = "customer-hub"         # context
@@ -196,12 +198,14 @@ templateRef = "customer-web-app"   # context
 
 ### 2. Template Evaluation [#2-template-evaluation]
 
-For each resource in the LynqForm:
+Rendering happens in two places. When the LynqHub controller creates or updates a LynqNode, it renders each resource's metadata and stores the result in the LynqNode spec (`render.ResolveForm`):
 
-1. Render `nameTemplate` → resource name
-2. Render `labelsTemplate` → labels map
-3. Render `annotationsTemplate` → annotations map
-4. Render `spec` → recursively render all string values
+1. `nameTemplate` becomes the resource name.
+2. `targetNamespace` becomes the namespace.
+3. `labelsTemplate` becomes the labels map.
+4. `annotationsTemplate` becomes the annotations map.
+
+The resource `spec` stays a template in the LynqNode. The LynqNode controller renders every string value in it when it applies the resource, with variables rebuilt from the LynqNode's annotations.
 
 ### 3. Resource Application [#3-resource-application]
 
@@ -213,38 +217,40 @@ The rendered resource is applied to Kubernetes using Server-Side Apply with `fie
 
 ### Local Variables [#local-variables]
 
-Define a local variable to avoid repeating complex expressions:
+A local variable holds an expression you would otherwise repeat. Lynq renders each string value on its own, so a variable lasts only within the string that declares it:
 
 ```yaml
-nameTemplate: |
+nameTemplate: |-
   {{- $base := printf "%s-%s" .uid (.region | default "default") -}}
   {{ $base | trunc63 }}-web
 ```
 
 ### Multi-Tier with Shared Variable [#multi-tier-with-shared-variable]
 
+Both names are built from the same `$base` expression. Each string declares it again, because a variable does not carry over to another field:
+
 ```yaml
 deployments:
   - id: web
-    nameTemplate: |
+    nameTemplate: |-
       {{- $base := printf "%s-%s" .uid (.region | default "default") -}}
       {{ $base | trunc63 }}-web
     spec:
       apiVersion: apps/v1
       kind: Deployment
       spec:
-        replicas: "{{ .webReplicas | default \"2\" | int }}"
+        replicas: "{{ index . \"webReplicas\" | default \"2\" | int }}"
         template:
           spec:
             containers:
               - name: web
-                image: "{{ .webImage | default \"nginx:stable\" }}"
+                image: "{{ index . \"webImage\" | default \"nginx:stable\" }}"
                 env:
-                  {{- $apiHost := printf "%s-api-svc.%s.svc.cluster.local" .uid .namespace }}
                   - name: API_ENDPOINT
-                    value: "http://{{ $apiHost }}"
+                    # A Service named like the api Deployment, in the same namespace
+                    value: "{{ $base := printf \"%s-%s\" .uid (.region | default \"default\") }}http://{{ $base | trunc63 }}-api"
   - id: api
-    nameTemplate: |
+    nameTemplate: |-
       {{- $base := printf "%s-%s" .uid (.region | default "default") -}}
       {{ $base | trunc63 }}-api
     dependIds: [web]
@@ -252,16 +258,15 @@ deployments:
       apiVersion: apps/v1
       kind: Deployment
       spec:
-        replicas: "{{ .apiReplicas | default \"3\" | int }}"
+        replicas: "{{ index . \"apiReplicas\" | default \"3\" | int }}"
         template:
           spec:
             containers:
               - name: api
-                image: "{{ .apiImage | default \"api:latest\" }}"
+                image: "{{ index . \"apiImage\" | default \"api:latest\" }}"
                 env:
-                  {{- $dbHost := printf "%s-db.%s.svc.cluster.local" .uid .namespace }}
                   - name: DATABASE_URL
-                    value: "postgres://{{ $dbHost }}:5432/{{ .uid }}"
+                    value: "postgres://{{ .dbHost }}:5432/{{ .uid }}"
 ```
 
 ### Range Over Lists [#range-over-lists]
@@ -287,7 +292,7 @@ env:
 
 ## See Also [#see-also]
 
-- [Templates Overview](/docs/guides/templates) — Quick start examples and best practices
-- [Type Conversion](/docs/guides/typed-values) — `int`, `float`, `bool` for numeric/boolean Kubernetes fields
-- [Debugging & Migration](/docs/guides/debug-templates) — Common errors, debugging tools, and template evolution
-- [API Reference](/docs/reference/api) — LynqForm CRD schema
+- [Templates Overview](/docs/guides/templates): quick start examples and best practices
+- [Type Conversion](/docs/guides/typed-values): `int`, `float`, `bool` for numeric and boolean Kubernetes fields
+- [Debugging & Migration](/docs/guides/debug-templates): common errors and debugging tools
+- [API Reference](/docs/reference/api): LynqForm CRD schema

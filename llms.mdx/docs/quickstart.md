@@ -21,7 +21,7 @@ The [Killercoda scenario](https://killercoda.com/lynq-operator/course/killercoda
 <Step>
 ### Create a cluster and install Lynq [#create-a-cluster-and-install-lynq]
 
-Lynq's admission webhooks get their TLS certificates from cert-manager, so it goes first.
+Lynq's admission webhooks get their TLS certificates from cert-manager, so install cert-manager first:
 
 ```bash
 kind create cluster --name lynq
@@ -33,7 +33,7 @@ helm repo add lynq https://k8s-lynq.github.io/lynq
 helm install lynq lynq/lynq -n lynq-system --create-namespace --wait
 ```
 
-`--create-namespace` creates `lynq-system`, and the chart leaves it to Helm. A chart up to 1.1.23 also needs `--set namespace.create=false`, or it fails with `namespaces "lynq-system" already exists`.
+`--create-namespace` creates `lynq-system`, and the chart leaves the namespace to Helm. A chart up to 1.1.23 also needs `--set namespace.create=false`, or it fails with `namespaces "lynq-system" already exists`.
 </Step>
 
 <Step>
@@ -46,7 +46,7 @@ git clone --depth 1 https://github.com/k8s-lynq/lynq
 cd lynq/examples/customer-web
 ```
 
-`rows.sql` is the table. `acme` and `gamma` are active; `beta` is not.
+`rows.sql` is the table. `acme` and `gamma` are active, and `beta` is not:
 
 <RepoFile path="examples/customer-web/rows.sql" />
 
@@ -145,7 +145,7 @@ The hub counts what it wants and what is Ready:
 
 ## If something is stuck [#if-something-is-stuck]
 
-**No LynqNodes after a minute.** Check the hub's conditions; a wrong password or host shows here:
+**No LynqNodes after a minute.** Check the hub's conditions. A wrong password or host shows here:
 
 ```bash
 kubectl describe lynqhub customers -n customers
@@ -174,7 +174,7 @@ kind delete cluster --name lynq
 
 ## Next [#next]
 
-- [Installation](/docs/install) — a production or staging cluster
-- [Datasources](/docs/guides/datasource) — connect your own database
-- [Templates](/docs/guides/templates) — what a LynqForm can render
-- [Policies](/docs/concepts/policies) — keep resources on delete, take over existing ones, and more
+- [Installation](/docs/install): a production or staging cluster
+- [Datasources](/docs/guides/datasource): connect your own database
+- [Templates](/docs/guides/templates): what a LynqForm can render
+- [Policies](/docs/concepts/policies): keep resources on delete, take over existing ones, and the other policies

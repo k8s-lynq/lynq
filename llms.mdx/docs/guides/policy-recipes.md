@@ -1,10 +1,8 @@
 # Policy Combinations - Practical Examples (/docs/guides/policy-recipes)
 
-Real-world examples showing how to combine CreationPolicy, DeletionPolicy, ConflictPolicy, and PatchStrategy for different resource types.
+Each resource type needs its own combination of `creationPolicy`, `deletionPolicy`, `conflictPolicy` and `patchStrategy`. The four examples below cover a PVC, an init Job, an application Deployment and a ConfigMap that outlives its node.
 
 ## Overview [#overview]
-
-This guide demonstrates how policies work together through four common scenarios:
 
 | Example | Use Case | Key Pattern | Policies |
 |---------|----------|-------------|----------|
@@ -15,7 +13,7 @@ This guide demonstrates how policies work together through four common scenarios
 
 ## Example 1: Stateful Data (PVC) [#example-1-stateful-data-pvc]
 
-**Use Case:** Persistent storage that must survive node lifecycle changes and never lose data.
+**Use case:** storage that stays when its LynqNode is deleted.
 
 ### Configuration [#configuration]
 
@@ -79,30 +77,30 @@ flowchart TD
 
 ### Rationale [#rationale]
 
-- **`Once`**: PVC spec shouldn't change (size immutable in many storage classes)
-- **`Retain`**: Data survives node deletion - **NO ownerReference** set to prevent automatic deletion
-- **`Stuck`**: Safety - don't overwrite someone else's PVC on initial creation
-- **`apply`**: Standard SSA for declarative management
+- **`Once`**: the PVC spec should not change after creation. Many storage classes do not allow a size change.
+- **`Retain`**: the PVC is created without an ownerReference, so the garbage collector does not delete it with the LynqNode.
+- **`Stuck`**: Lynq does not overwrite a PVC that another manager owns when it first creates this one.
+- **`apply`**: Server-Side Apply, the default.
 
 ### Key Behaviors [#key-behaviors]
 
-- ✅ Created once, never updated (even if template changes)
-- ✅ Survives node deletion (label-based tracking)
-- ✅ Safe conflict detection on initial creation
-- 📊 Data persists indefinitely
-- ⚠️ **Important**: Once `created-once` annotation is set, `ApplyResource` is never called again
+- Created once and not updated, even when the template changes.
+- Stays when the LynqNode is deleted. Lynq tracks it by label.
+- A conflict is detected only when Lynq first creates it.
+- Once the `created-once` annotation is set, `ApplyResource` is not called for it again.
 
 ### Delete and Recreate Scenario [#delete-and-recreate-scenario]
 
 <Callout type="warn" title="CreationPolicy=Once Limitation">
-With `CreationPolicy: Once`, the operator **SKIPS** resources that have the `created-once` annotation. This means on Node recreation:
-- **NO re-adoption** occurs
-- **Orphan markers remain** on the resource
-- **NO conflict detection** (ApplyResource is not called)
-- Resource is **counted as Ready** but not actively managed
+With `creationPolicy: Once`, the operator skips any resource that has the `created-once` annotation. When the LynqNode is recreated:
+
+- The resource is not re-adopted.
+- The orphan markers stay on it.
+- No conflict is detected, because `ApplyResource` is not called.
+- The resource counts as Ready, but Lynq does not manage it.
 </Callout>
 
-**Scenario Timeline:**
+The sequence for a PVC named `acme-data`:
 
 ```mermaid
 sequenceDiagram
@@ -132,7 +130,7 @@ sequenceDiagram
     Note over PVC: STILL ORPHANED<br/>orphaned: true remains<br/>created-once: true remains
 ```
 
-**Manual Recovery:**
+To recover, remove the annotation by hand:
 
 ```bash
 # Remove the created-once annotation to allow re-adoption
@@ -145,7 +143,7 @@ kubectl annotate pvc acme-data lynq.sh/created-once-
 
 ## Example 2: Init Job [#example-2-init-job]
 
-**Use Case:** One-time initialization task that runs once per node and cleans up after node deletion.
+**Use case:** an initialization task that runs once per node and is deleted with the node.
 
 ### Configuration [#configuration-1]
 
@@ -154,7 +152,7 @@ jobs:
   - id: init
     creationPolicy: Once        # Run only once
     deletionPolicy: Delete      # Clean up after node deletion
-    conflictPolicy: Force       # Re-create if needed
+    conflictPolicy: Force       # No effect with patchStrategy: replace
     patchStrategy: replace      # Exact job spec
     nameTemplate: "{{ .uid }}-init"
     spec:
@@ -177,8 +175,7 @@ flowchart TD
     Start([Node Created])
     CheckExists{Job Exists?}
     HasAnnotation{Has created-once<br/>annotation?}
-    CheckConflict{Job owned by<br/>another controller?}
-    ForceApply[Force Take Ownership<br/>SSA with force=true]
+    ReplaceJob[Overwrite Job<br/>Update with resourceVersion<br/>no ownership check]
     CreateJob[Create Job<br/>+ Add annotation<br/>+ ownerReference]
     SkipCreate[Skip Creation<br/>Job Already Completed]
     RunJob[Job Executes Once]
@@ -195,13 +192,10 @@ flowchart TD
     CheckExists -->|Yes| HasAnnotation
 
     HasAnnotation -->|Yes| SkipCreate
-    HasAnnotation -->|No| CheckConflict
-
-    CheckConflict -->|Yes| ForceApply
-    CheckConflict -->|No| CreateJob
+    HasAnnotation -->|No| ReplaceJob
 
     CreateJob --> RunJob
-    ForceApply --> RunJob
+    ReplaceJob --> RunJob
     SkipCreate --> TemplateChange
 
     RunJob --> TemplateChange
@@ -217,28 +211,27 @@ flowchart TD
     class SkipCreate,SkipUpdate skip
     class Cleanup ok
     class AutoDelete k8s
-    class ForceApply key
+    class ReplaceJob key
 ```
 
 ### Rationale [#rationale-1]
 
-- **`Once`**: Initialization runs only once - even if template changes, job won't re-run
-- **`Delete`**: No need to keep job history after node deletion
-- **`Force`**: Operator owns this resource exclusively - takes ownership if conflict
-- **`replace`**: Ensures exact job spec match
+- **`Once`**: a template change does not re-run the Job.
+- **`Delete`**: the Job's history is not needed after the node is deleted.
+- **`Force`**: has no effect in this combination. Force applies only to Server-Side Apply (`patchStrategy: apply`); with `replace`, Lynq writes the Job with a plain Update.
+- **`replace`**: the live Job matches the template spec exactly.
 
 ### Key Behaviors [#key-behaviors-1]
 
-- ✅ Runs once per node lifetime
-- ✅ Automatically cleaned up on node deletion
-- ✅ Force takes ownership from conflicts
-- 🔄 Re-creates if manually deleted (but still runs only once due to created-once annotation)
+- Runs once while the Job exists.
+- Deleted by the Kubernetes garbage collector when the LynqNode is deleted (ownerReference).
+- Re-created if someone deletes it, and the re-created Job runs again. The `created-once` annotation is on the Job, so it is deleted with it.
 
 ---
 
 ## Example 3: Application Deployment [#example-3-application-deployment]
 
-**Use Case:** Main application that should stay synchronized with template changes and clean up completely on deletion.
+**Use case:** the main application, which follows every template change and is deleted with the node.
 
 ### Configuration [#configuration-2]
 
@@ -314,24 +307,24 @@ flowchart TD
 
 ### Rationale [#rationale-2]
 
-- **`WhenNeeded`**: Always keep deployment in sync with template and database
-- **`Delete`**: Standard cleanup via ownerReference
-- **`Stuck`**: Safe default - investigate conflicts rather than force override
-- **`apply`**: SSA best practice - preserves fields from other controllers (e.g., HPA)
+- **`WhenNeeded`**: the Deployment follows the template and the row data.
+- **`Delete`**: the garbage collector deletes it through its ownerReference.
+- **`Stuck`**: a conflict stops the apply so that someone looks at it, instead of overriding the other manager.
+- **`apply`**: Server-Side Apply leaves fields that the template does not set to their other managers.
 
 ### Key Behaviors [#key-behaviors-2]
 
-- ✅ Continuously synchronized with template
-- ✅ Auto-corrects manual drift
-- ✅ Plays well with other controllers (HPA, VPA)
-- ✅ Complete cleanup on deletion
-- ⚠️ Stops on conflicts for safety
+- Re-applied whenever the template or the row changes.
+- Manual drift is reverted on the next apply, on fields that no other field manager owns. A field another manager owns is a conflict under `Stuck`.
+- Fields the template does not set stay with other controllers.
+- Deleted, with its ReplicaSets and Pods, when the LynqNode is deleted.
+- Stops on a conflict.
 
 ---
 
 ## Example 4: Shared Infrastructure [#example-4-shared-infrastructure]
 
-**Use Case:** Configuration data that should stay updated but survive node deletion for debugging or shared resource references.
+**Use case:** configuration that follows the template but stays after the node is deleted, for debugging or because other resources reference it.
 
 ### Configuration [#configuration-3]
 
@@ -400,22 +393,21 @@ flowchart TD
 
 ### Rationale [#rationale-3]
 
-- **`WhenNeeded`**: Keep configmap data updated as template/database changes
-- **`Retain`**: ConfigMap might be referenced by other resources or needed for debugging - **NO ownerReference** to prevent deletion
-- **`Force`**: Operator is authoritative for this config - takes ownership if conflict exists
-- **`apply`**: SSA for declarative configuration management
+- **`WhenNeeded`**: the ConfigMap data follows the template and the row.
+- **`Retain`**: other resources may reference it, or you may need it for debugging. It is created without an ownerReference, so it is not deleted with the node.
+- **`Force`**: Lynq takes ownership of conflicting fields.
+- **`apply`**: Server-Side Apply, which `Force` needs.
 
 ### Key Behaviors [#key-behaviors-3]
 
-- ✅ Continuously synchronized with changes
-- ✅ Force takes ownership from conflicts
-- ✅ Survives node deletion (label-based tracking)
-- 📊 Available for investigation post-deletion
-- 🔗 Can be referenced by non-node resources
+- Re-applied whenever the template or the row changes.
+- Takes ownership of conflicting fields.
+- Stays when the LynqNode is deleted. Lynq tracks it by label.
+- Resources outside the node can reference it.
 
 ### Delete and Recreate with WhenNeeded [#delete-and-recreate-with-whenneeded]
 
-Unlike Example 1 (PVC with `Once`), resources with `WhenNeeded` automatically re-adopt on recreation:
+Unlike the `Once` PVC in Example 1, a `WhenNeeded` resource is re-adopted when the LynqNode is recreated. The next apply removes its orphan markers:
 
 ```mermaid
 sequenceDiagram
@@ -455,20 +447,18 @@ sequenceDiagram
     Note over ConfigMap: Syncs continuously
 ```
 
-**Key Differences from Example 1:**
+How Example 4 differs from Example 1:
 
 | Aspect | Example 1 (PVC)<br />Once + Retain | Example 4 (ConfigMap)<br />WhenNeeded + Retain |
 |--------|-----------------------------------|-----------------------------------------------|
-| **Updates** | 🚫 Never (frozen after creation) | ✅ Always (syncs with template) |
-| **Retention** | ✅ Yes (orphaned on delete) | ✅ Yes (orphaned on delete) |
-| **Re-adoption** | ❌ No (skipped due to created-once) | ✅ Yes (automatic on recreate) |
-| **Force Ownership** | ❌ No (Stuck policy) | ✅ Yes (Force policy) |
+| **Updates** | Never after creation | On every template or row change |
+| **Retention** | Yes, orphaned on delete | Yes, orphaned on delete |
+| **Re-adoption** | No, skipped because of `created-once` | Yes, on the next apply after recreation |
+| **Force ownership** | No (`Stuck`) | Yes (`Force`) |
 
 ---
 
 ## Policy Combinations Summary [#policy-combinations-summary]
-
-Quick reference comparing all four examples:
 
 | Aspect | PVC (Stateful) | Init Job | App Deployment | Shared Config |
 |--------|----------------|----------|----------------|---------------|
@@ -476,64 +466,43 @@ Quick reference comparing all four examples:
 | **DeletionPolicy** | `Retain` | `Delete` | `Delete` | `Retain` |
 | **ConflictPolicy** | `Stuck` | `Force` | `Stuck` | `Force` |
 | **PatchStrategy** | `apply` | `replace` | `apply` | `apply` |
-| **ownerReference** | ❌ No | ✅ Yes | ✅ Yes | ❌ No |
-| **Updates** | 🚫 Never | 🚫 Never | ✅ Always | ✅ Always |
-| **Survives Deletion** | ✅ Yes | ❌ No | ❌ No | ✅ Yes |
-| **Auto-Cleanup** | ❌ Manual | ✅ Auto (GC) | ✅ Auto (GC) | ❌ Manual |
-| **Drift Correction** | N/A (Once) | N/A (Once) | ✅ Yes | ✅ Yes |
-| **Conflict Handling** | ⚠️ Stop | 💪 Force | ⚠️ Stop | 💪 Force |
-
-**Legend:**
-- ✅ Enabled / Yes
-- ❌ Disabled / No
-- 🚫 Never updates
-- ⚠️ Safe mode (stops on conflict)
-- 💪 Aggressive (forces ownership)
-- N/A: Not applicable
+| **ownerReference** | No | Yes | Yes | No |
+| **Updates** | Never | Never | On every change | On every change |
+| **Survives deletion** | Yes | No | No | Yes |
+| **Cleanup** | Manual | Garbage collector | Garbage collector | Manual |
+| **Drift correction** | No (`Once`) | No (`Once`) | Yes | Yes |
+| **On conflict** | Stops | No effect with `replace` | Stops | Takes ownership |
 
 ## Decision Tree [#decision-tree]
 
-Choose the right policy combination for your use case:
+Pick a combination by answering these questions:
 
 ```mermaid
 flowchart TD
     Start([Choose Policy Combination])
     Q1{Resource holds<br/>persistent data?}
-    Q2{Needs continuous<br/>updates?}
-    Q3{Runs only once?}
-    Q4{Should survive<br/>node deletion?}
-    Q5{Conflict<br/>tolerance?}
+    Q2{Runs only once?}
+    Q3{Should survive<br/>node deletion?}
 
     Result1[Example 1: PVC<br/>Once + Retain + Stuck]
-    Result2[Example 2: Init Job<br/>Once + Delete + Force]
+    Result2[Example 2: Init Job<br/>Once + Delete + replace]
     Result3[Example 3: App Deployment<br/>WhenNeeded + Delete + Stuck]
     Result4[Example 4: Shared Config<br/>WhenNeeded + Retain + Force]
 
     Start --> Q1
-    Q1 -->|Yes| Q4
+    Q1 -->|Yes| Result1
     Q1 -->|No| Q2
-
-    Q4 -->|Yes| Result1
-    Q4 -->|No| Q3
-
-    Q3 -->|Yes| Q5
-    Q3 -->|No| Q2
-
-    Q5 -->|Force| Result2
-    Q5 -->|Stuck| Result1
-
-    Q2 -->|Yes| Q4
+    Q2 -->|Yes| Result2
     Q2 -->|No| Q3
-
-    Q4 -->|Yes| Result4
-    Q4 -->|No| Result3
+    Q3 -->|Yes| Result4
+    Q3 -->|No| Result3
 
     class Result1,Result2,Result3,Result4 ok
 ```
 
 ## See Also [#see-also]
 
-- [Policies Guide](/docs/concepts/policies) - Core concepts and policy types
-- [Field-Level Ignore Control](/docs/guides/field-ignore) - Fine-grained field management
-- [Dependencies Guide](/docs/concepts/dependencies) - Resource ordering
-- [Troubleshooting](/docs/operate/troubleshooting) - Common policy issues
+- [Policies](/docs/concepts/policies): what each policy does
+- [Field-Level Ignore](/docs/guides/field-ignore): ignore single fields
+- [Dependencies](/docs/concepts/dependencies): resource ordering
+- [Troubleshooting](/docs/operate/troubleshooting): common policy issues

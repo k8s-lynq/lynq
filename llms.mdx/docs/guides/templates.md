@@ -1,6 +1,6 @@
 # Templates (/docs/guides/templates)
 
-LynqForm resource specs are Go `text/template` strings rendered at reconciliation time. Variables come from the LynqHub row; 200+ Sprig functions plus a handful of Lynq-specific helpers are available.
+LynqForm resource fields are Go `text/template` strings that Lynq renders for each row. Variables come from the LynqHub row. Templates can call the 200+ Sprig functions and a few Lynq functions.
 
 ```mermaid
 flowchart LR
@@ -22,15 +22,15 @@ flowchart LR
     class K8s k8s
 ```
 
-<Callout type="info" title="Time to working">
-Add your first variable substitution in 2 minutes. No new syntax to learn if you know Go templates.
+<Callout type="info" title="No new syntax">
+If you know Go templates, you know the syntax. Lynq adds variables and functions, not syntax.
 </Callout>
 
 ## How It Works [#how-it-works]
 
-- Every `nameTemplate`, `spec`, `labelsTemplate`, and `annotationsTemplate` field in a LynqForm is a Go `text/template` string.
-- Variables come from the LynqHub row (`uid`, `activate`, plus anything in `extraValueMappings`).
-- 200+ [Sprig functions](https://masterminds.github.io/sprig/) plus Lynq-specific helpers (`trunc63`, `toHost`, `sha1sum`) are available.
+- Every `nameTemplate`, `spec`, `labelsTemplate` and `annotationsTemplate` field in a LynqForm is a Go `text/template` string.
+- Variables come from the LynqHub row: `uid`, `activate`, and every key in `extraValueMappings`.
+- Templates can call the 200+ [Sprig functions](https://masterminds.github.io/sprig/) and the Lynq functions (`trunc63`, `toHost`, `sha1sum`, among others).
 
 ## Template Syntax [#template-syntax]
 
@@ -99,7 +99,7 @@ nameTemplate: "{{ .uid | sha1sum | trunc 8 }}-app"
 
 ### Conditional Resource Config [#conditional-resource-config]
 
-Use `ternary` for binary switches — it keeps template expressions readable inline:
+Use `ternary` for a choice between two values. It fits on one line:
 
 ```yaml
 env:
@@ -109,7 +109,7 @@ env:
   value: "{{ ternary \"5\" \"2\" (eq .planId \"enterprise\") }}"
 ```
 
-For multi-tier values (e.g., `enterprise`/`pro`/`basic` each getting different limits), use `extraValueMappings` to map a pre-computed column and keep the template to a simple lookup:
+When each tier (`enterprise`, `pro`, `basic`) gets its own limits, store the computed value in a column and map it with `extraValueMappings`. The template then reads one variable:
 
 ```yaml
 # LynqHub extraValueMappings:
@@ -121,17 +121,17 @@ env:
 
 ## Best Practices [#best-practices]
 
-1. **Always quote template expressions** — `"{{ .uid }}"` — YAML parser requires it
-2. **Use `default` for optional variables** — `{{ .image | default "nginx:stable" }}`
-3. **Truncate long names** — `{{ .uid | trunc63 }}` — Kubernetes 63-char limit
-4. **Use type conversion for numeric/boolean Kubernetes fields** — `{{ .replicas | int }}`, `{{ .enabled | bool }}`
-5. **Chain `default` before type conversion** — `{{ .replicas | default "2" | int }}`
+1. **Quote template expressions**: `"{{ .uid }}"`. Without quotes, the YAML parser rejects the braces.
+2. **Use `default` for a column that may be empty**: `{{ .image | default "nginx:stable" }}`. A mapped column that is `NULL` renders as an empty string, so `default` applies. A variable that is not mapped at all fails rendering before `default` runs, because the engine uses `missingkey=error`.
+3. **Truncate long names**: `{{ .uid | trunc63 }}` keeps a name within the 63-character Kubernetes limit.
+4. **Convert types for numeric and boolean Kubernetes fields**: `{{ .replicas | int }}`, `{{ .enabled | bool }}`.
+5. **Put `default` before the type conversion**: `{{ .replicas | default "2" | int }}`.
 
 ## See Also [#see-also]
 
 | Page | Contents |
 |------|----------|
-| [Syntax Reference](/docs/guides/template-functions) | Variables, custom functions, Sprig library, advanced techniques |
+| [Syntax Reference](/docs/guides/template-functions) | Variables, custom functions, the Sprig library, longer templates |
 | [Type Conversion](/docs/guides/typed-values) | `int`, `float`, `bool` for Kubernetes fields |
 | [Debugging & Migration](/docs/guides/debug-templates) | Common errors, debugging tools |
 | [Resource Lifecycle](/docs/concepts/lifecycle) | Adding, removing, and re-adopting resources at runtime |

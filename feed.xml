@@ -52,7 +52,7 @@
       <guid isPermaLink="true">https://lynq.sh/blog/ai-agent-era-infrastructure</guid>
       <pubDate>Mon, 23 Feb 2026 00:00:00 GMT</pubDate>
       <author>Tim Kang</author>
-      <description>The era of AI Agents autonomously managing infrastructure is coming. But do we have an answer to the question, 'When AI decides, who executes?'</description>
+      <description>Notes from connecting an AI Agent to Lynq. The Agent writes rows through MCP and Lynq turns them into Kubernetes resources, which is one answer to 'When AI decides, who executes?'</description>
     </item>
     <item>
       <title>Introducing Lynq Dashboard</title>
@@ -60,7 +60,7 @@
       <guid isPermaLink="true">https://lynq.sh/blog/introducing-lynq-dashboard</guid>
       <pubDate>Mon, 22 Dec 2025 00:00:00 GMT</pubDate>
       <author>Tim Kang</author>
-      <description>Lynq Dashboard is now available. A web UI to visualize Hub-Form-Node relationships and quickly identify problematic resources.</description>
+      <description>Lynq Dashboard is now available. It is a web UI that shows Hub-Form-Node relationships as a tree and can filter it down to the Nodes with problems.</description>
     </item>
     <item>
       <title>5 Kubernetes Lifecycle Mistakes and How Lynq Policies Prevent Them</title>
@@ -68,7 +68,7 @@
       <guid isPermaLink="true">https://lynq.sh/blog/managing-resource-lifecycle</guid>
       <pubDate>Thu, 18 Dec 2025 00:00:00 GMT</pubDate>
       <author>Tim Kang</author>
-      <description>Real-world problems that occur when managing Kubernetes resources at scale, and how Lynq's policy system prevents them.</description>
+      <description>Five problems that show up when you manage hundreds of similar Kubernetes resources, and the Lynq policy that prevents each one.</description>
     </item>
     <item>
       <title>Implementing maxSkew: How to Safely Update Nodes at Scale</title>
@@ -76,7 +76,7 @@
       <guid isPermaLink="true">https://lynq.sh/blog/maxskew-implementation-lessons</guid>
       <pubDate>Thu, 18 Dec 2025 00:00:00 GMT</pubDate>
       <author>Tim Kang</author>
-      <description>Lessons learned from implementing maxSkew to safely control large-scale rolling updates in a Kubernetes Operator.</description>
+      <description>What we learned implementing maxSkew, which limits how many LynqNodes a LynqForm change updates at once.</description>
     </item>
     <item>
       <title>Why I Built Lynq: From Internal Tool to Open Source 👶</title>
@@ -84,7 +84,7 @@
       <guid isPermaLink="true">https://lynq.sh/blog/why-i-built-lynq</guid>
       <pubDate>Wed, 17 Dec 2025 00:00:00 GMT</pubDate>
       <author>Tim Kang</author>
-      <description>The journey of building Lynq - from solving internal provisioning challenges to discovering a new paradigm called Infrastructure as Data.</description>
+      <description>How an internal provisioning operator became Lynq, and where the idea of Infrastructure as Data came from.</description>
     </item>
   </channel>
 </rss>

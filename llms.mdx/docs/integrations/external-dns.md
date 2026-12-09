@@ -1,10 +1,10 @@
 # ExternalDNS Integration Guide (/docs/integrations/external-dns)
 
-Use ExternalDNS with Lynq to manage DNS records per node. When Lynq provisions an Ingress or Service for a node, ExternalDNS creates the corresponding DNS record; when the node is removed, the record is deleted.
+Use ExternalDNS with Lynq to give each row its own DNS record. Lynq creates an annotated Ingress or Service for the row, and ExternalDNS creates the matching record. When Lynq deletes the Ingress or Service, ExternalDNS deletes the record if it runs with `policy=sync`. With `policy=upsert-only` (used in the Route53 install below), records are never deleted.
 
 ## Overview [#overview]
 
-**ExternalDNS** synchronizes exposed Kubernetes Services and Ingresses with DNS providers like AWS Route53, Google Cloud DNS, Cloudflare, and more. When integrated with Lynq, each node's DNS records are automatically created and deleted as nodes are provisioned.
+ExternalDNS synchronizes exposed Kubernetes Services and Ingresses with DNS providers such as AWS Route53, Google Cloud DNS and Cloudflare. With Lynq, a row's DNS record follows the row's Ingress or Service: created with it, deleted with it.
 
 ```mermaid
 flowchart LR
@@ -24,19 +24,19 @@ flowchart LR
 
 ### Use Cases [#use-cases]
 
-- **Multi-node SaaS**: Automatic subdomain creation per node (e.g., `node-a.example.com`, `node-b.example.com`)
-- **Dynamic environments**: DNS records follow node lifecycle (created/deleted with node)
-- **Multiple domains**: Different nodes on different domains or subdomains
-- **SSL/TLS automation**: Combined with cert-manager for automatic certificate provisioning
+- **Multi-customer SaaS**: one subdomain per row (`node-a.example.com`, `node-b.example.com`).
+- **Short-lived environments**: a record is created and deleted with its LynqNode.
+- **Multiple domains**: rows on different domains or subdomains.
+- **TLS certificates**: with cert-manager, each row's hostname also gets a certificate.
 
 ## How It Works [#how-it-works]
 
-1. **Node Created**: LynqHub creates LynqNode CR from database row.
-2. **Resources Applied**: LynqNode controller creates Ingress/Service with `external-dns.alpha.kubernetes.io/hostname` annotation.
-3. **IP Assignment**: Kubernetes assigns LoadBalancer IP or Ingress IP.
-4. **DNS Sync**: ExternalDNS detects the annotated resource and creates the DNS record.
-5. **Propagation**: DNS record propagates through the provider (seconds to minutes).
-6. **Node Deleted**: LynqNode resources deleted → ExternalDNS removes the DNS record.
+1. **LynqNode created**: the LynqHub controller creates a LynqNode for the row.
+2. **Resources applied**: the LynqNode controller applies an Ingress or Service with the `external-dns.alpha.kubernetes.io/hostname` annotation.
+3. **Address assigned**: the load balancer or Ingress controller gives it an IP address.
+4. **DNS sync**: ExternalDNS finds the annotated resource and creates the record.
+5. **Propagation**: the provider propagates the record (seconds to minutes).
+6. **LynqNode deleted**: Lynq deletes the Ingress or Service, and ExternalDNS deletes the record.
 
 ```mermaid
 sequenceDiagram
@@ -114,9 +114,9 @@ kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns
 
 ## Integration with Lynq [#integration-with-lynq]
 
-### Basic Example: Ingress with Automatic DNS [#basic-example-ingress-with-automatic-dns]
+### Basic Example: Ingress with a DNS Record [#basic-example-ingress-with-a-dns-record]
 
-**LynqForm with ExternalDNS annotations:**
+This LynqForm sets the ExternalDNS annotations on each row's Ingress:
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -189,19 +189,20 @@ spec:
                     number: 80
 ```
 
-**What happens:**
-1. Lynq creates Ingress for each node (e.g., `acme-corp-ingress`)
-2. ExternalDNS detects Ingress with `external-dns.alpha.kubernetes.io/hostname` annotation
-3. ExternalDNS creates DNS A/AAAA record pointing to Ingress LoadBalancer IP
-4. When node is deleted, DNS record is automatically removed
+What happens:
 
-**Result:** Each node gets automatic DNS:
+1. Lynq creates an Ingress for each row (for example `acme-corp-ingress`).
+2. ExternalDNS finds the Ingress by its `external-dns.alpha.kubernetes.io/hostname` annotation.
+3. ExternalDNS creates an A or AAAA record that points at the Ingress load balancer IP.
+4. When the LynqNode is deleted, Lynq deletes the Ingress and ExternalDNS deletes the record.
+
+Each row gets its own record:
 - `acme-corp.example.com` → 1.2.3.4
 - `beta-inc.example.com` → 1.2.3.4
 
 ### LoadBalancer Service Example [#loadbalancer-service-example]
 
-For LoadBalancer Services (instead of Ingress):
+For a LoadBalancer Service instead of an Ingress:
 
 ```yaml
 services:
@@ -255,7 +256,7 @@ annotations:
 
 ## Multi-Domain Example [#multi-domain-example]
 
-Support different domains per node using template variables:
+Put each row on its own domain with a template variable:
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -289,7 +290,7 @@ spec:
                     number: 80
 ```
 
-**Database rows:**
+The rows:
 ```sql
 node_id      node_url                       is_active
 ---------    --------------------------     ---------
@@ -298,14 +299,15 @@ beta-inc     https://beta.example.io        1
 gamma-co     https://custom.domain.net      1
 ```
 
-**Result:**
+The resulting records:
+
 - `acme.example.com` → acme-corp node
 - `beta.example.io` → beta-inc node
 - `custom.domain.net` → gamma-co node
 
 ## Verification Commands [#verification-commands]
 
-After deploying, verify the integration works correctly:
+After deploying, check each side:
 
 ```bash
 # 1. Check Ingress has annotation and IP assigned
@@ -339,7 +341,7 @@ dig TXT acme.example.com +short
 # Expected: "heritage=external-dns,external-dns/owner=my-cluster-id,..."
 ```
 
-**Verify with Cloud Provider CLIs:**
+Check the records with your provider's CLI:
 
 ```bash tab="AWS Route53"
 # List hosted zones
@@ -396,7 +398,7 @@ curl -X GET "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/dns_records?nam
 # }]
 ```
 
-**Monitor Both Systems:**
+Check both systems together:
 
 ```bash
 # Combined health check
@@ -418,7 +420,7 @@ dig +short acme.example.com @8.8.8.8
 # 10.0.0.50
 ```
 
-**Verify DNS for All Nodes:**
+Resolve the hostname of every LynqNode:
 
 ```bash
 # Get all node hostnames and verify DNS
@@ -437,7 +439,7 @@ done
 # ❌ gamma.example.com → NOT RESOLVED (propagating...)
 ```
 
-**Check DNS Propagation Globally:**
+Check propagation from several public resolvers:
 
 ```bash
 # Online tools
@@ -498,7 +500,7 @@ done
    ```bash
    dig TXT <node-domain>
    ```
-   TXT records track ownership - if owner doesn't match, record won't be deleted.
+   ExternalDNS records ownership in TXT records. If the owner does not match, it does not delete the record.
 
 ### DNS Propagation Delays [#dns-propagation-delays]
 
@@ -526,7 +528,7 @@ done
 
 ### 1. Use Separate Hosted Zones [#1-use-separate-hosted-zones]
 
-Use dedicated DNS zones for node subdomains:
+Use a dedicated DNS zone for row subdomains:
 
 ```bash
 # Production nodes
@@ -546,7 +548,7 @@ annotations:
 
 ### 3. Use Policy: upsert-only for Safety [#3-use-policy-upsert-only-for-safety]
 
-Prevent ExternalDNS from deleting existing records:
+With `upsert-only`, ExternalDNS creates and updates records but never deletes them. Records of deleted LynqNodes then stay until you remove them:
 
 ```bash
 helm install external-dns bitnami/external-dns \
@@ -561,7 +563,7 @@ kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns -f
 
 ### 5. Combine with cert-manager [#5-combine-with-cert-manager]
 
-Auto-provision SSL certificates with DNS challenge:
+Have cert-manager issue a certificate per row with the DNS-01 challenge:
 
 ```yaml
 ingresses:

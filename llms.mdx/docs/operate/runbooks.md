@@ -1,10 +1,8 @@
 # Alert Runbooks (/docs/operate/runbooks)
 
-Diagnosis and resolution steps for every Lynq Prometheus alert. Each runbook identifies the root cause, lists confirmation commands, and provides a remediation path.
+Each Lynq Prometheus alert has a runbook here with its likely causes, the commands that confirm the cause, and the steps that resolve it.
 
 ## Overview [#overview]
-
-Runbooks for all Lynq alerts, organized by severity. Each runbook includes diagnosis commands, resolution steps, and a verification check to confirm the alert has cleared.
 
 Every alert in `config/prometheus/alerts.yaml`, with the expression that fires it. Each name links to its runbook below.
 
@@ -16,28 +14,28 @@ Every alert in `config/prometheus/alerts.yaml`, with the expression that fires i
 
 ### LynqNodeDegraded [#lynqnodedegraded]
 
-**Alert Name:** `LynqNodeDegraded`
-**Severity:** Critical
-**Threshold:** `lynqnode_degraded_status > 0` for 5+ minutes
+**Alert Name**: `LynqNodeDegraded`
+**Severity**: Critical
+**Threshold**: `lynqnode_degraded_status > 0` for 5+ minutes
 
 #### Description [#description]
 
-LynqNode CR has entered a degraded state, indicating the operator cannot successfully reconcile the node's resources. This is a critical condition preventing normal node operation.
+The LynqNode has `Degraded=True`: the operator cannot reconcile some of its resources without your help.
 
 #### Symptoms [#symptoms]
 
 - LynqNode's `Ready` condition is `False`
-- `status.degraded` shows specific degradation reason
+- The `Degraded` condition's `reason` names the cause
 - Resources may be partially applied or stuck
 - Events show template, conflict, or dependency errors
 
 #### Possible Causes [#possible-causes]
 
-1. **Template Rendering Errors** - Missing variables, syntax errors, type conversion failures
-2. **Dependency Cycles** - Circular dependencies between resources
-3. **Resource Conflicts** - Resources exist with different owners (`ConflictPolicy: Stuck`)
-4. **External Dependencies** - Missing ConfigMaps, Secrets, or Namespaces
-5. **RBAC Issues** - Operator lacks permissions
+1. **Template rendering errors**: missing variables, syntax errors, type conversion failures.
+2. **Dependency cycles**: resources that depend on each other in a loop.
+3. **Resource conflicts**: a resource exists with a different owner (`ConflictPolicy: Stuck`).
+4. **External dependencies**: missing ConfigMaps, Secrets or Namespaces.
+5. **RBAC**: the operator lacks a permission.
 
 #### Diagnosis [#diagnosis]
 
@@ -57,7 +55,7 @@ kubectl get lynqnode <lynqnode-name> -n <namespace> -o jsonpath='{.metadata.anno
 
 #### Resolution [#resolution]
 
-**For Template Errors:**
+**For Template Errors**:
 ```bash
 # Check LynqHub extraValueMappings
 kubectl get lynqhub <hub-name> -o yaml
@@ -66,7 +64,7 @@ kubectl get lynqhub <hub-name> -o yaml
 kubectl get lynqform <template-name> -o yaml
 ```
 
-**For Dependency Cycles:**
+**For Dependency Cycles**:
 ```bash
 # Review dependIds configuration
 kubectl get lynqnode <lynqnode-name> -o jsonpath='{.spec.*.dependIds}'
@@ -75,7 +73,7 @@ kubectl get lynqnode <lynqnode-name> -o jsonpath='{.spec.*.dependIds}'
 kubectl edit lynqform <template-name>
 ```
 
-**For Resource Conflicts:**
+**For Resource Conflicts**:
 ```bash
 # Check conflicting resources
 kubectl get <resource-type> <resource-name> -o yaml | grep -A 10 metadata
@@ -100,13 +98,13 @@ kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.readyResources}/{.sta
 
 ### LynqNodeResourcesFailed [#lynqnoderesourcesfailed]
 
-**Alert Name:** `LynqNodeResourcesFailed`
-**Severity:** Critical
-**Threshold:** `lynqnode_resources_failed > 0` for 5+ minutes
+**Alert Name**: `LynqNodeResourcesFailed`
+**Severity**: Critical
+**Threshold**: `lynqnode_resources_failed > 0` for 5+ minutes
 
 #### Description [#description-1]
 
-Node has one or more resources that failed to apply or became unhealthy, indicating critical provisioning failure.
+One or more of the node's resources failed: the apply was rejected, or the resource did not become Ready within its `timeoutSeconds`.
 
 #### Symptoms [#symptoms-1]
 
@@ -129,7 +127,7 @@ kubectl get events --field-selector involvedObject.kind=LynqNode,involvedObject.
 
 #### Resolution [#resolution-1]
 
-**For Apply Failures:**
+**For Apply Failures**:
 ```bash
 # Check RBAC permissions
 kubectl auth can-i create <resource-type> --as=system:serviceaccount:lynq-system:lynq
@@ -138,7 +136,7 @@ kubectl auth can-i create <resource-type> --as=system:serviceaccount:lynq-system
 kubectl get lynqform <template-name> -o yaml
 ```
 
-**For Readiness Timeouts:**
+**For Readiness Timeouts**:
 ```bash
 # Increase timeout
 kubectl edit lynqform <template-name>
@@ -159,17 +157,17 @@ kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.failedResources}'
 
 ### LynqNodeNotReady [#lynqnodenotready]
 
-**Alert Name:** `LynqNodeNotReady`
-**Severity:** Critical
-**Threshold:** `lynqnode_condition_status{type="Ready"} == 0` for 15+ minutes
+**Alert Name**: `LynqNodeNotReady`
+**Severity**: Critical
+**Threshold**: `lynqnode_condition_status{type="Ready"} == 0` for 15+ minutes
 
 #### Description [#description-2]
 
-Node has not reached Ready state for an extended period, indicating persistent provisioning issues.
+The node has had `Ready=False` for 15 minutes.
 
 #### Symptoms [#symptoms-2]
 
-- `Ready` condition is `False` for 15+ minutes
+- `Ready` condition is `False`
 - Resources may be pending, creating, or failing health checks
 - LynqNode status shows ongoing reconciliation
 
@@ -210,13 +208,13 @@ kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type==
 
 ### LynqNodeStatusUnknown [#lynqnodestatusunknown]
 
-**Alert Name:** `LynqNodeStatusUnknown`
-**Severity:** Critical
-**Threshold:** `lynqnode_condition_status{type="Ready"} == 2` for 10+ minutes
+**Alert Name**: `LynqNodeStatusUnknown`
+**Severity**: Critical
+**Threshold**: `lynqnode_condition_status{type="Ready"} == 2` for 10+ minutes
 
 #### Description [#description-3]
 
-LynqNode status is Unknown, indicating potential controller or API server communication issues.
+The node's `Ready` condition is `Unknown`. Possible causes: the controller is not running, or it cannot reach the API server.
 
 #### Symptoms [#symptoms-3]
 
@@ -263,13 +261,13 @@ kubectl get pods -n lynq-system
 
 ### HubManyNodesFailure [#hubmanynodesfailure]
 
-**Alert Name:** `HubManyNodesFailure`
-**Severity:** Critical
-**Threshold:** `hub_failed > 5` or `hub_failed / hub_desired > 0.5` for 5+ minutes
+**Alert Name**: `HubManyNodesFailure`
+**Severity**: Critical
+**Threshold**: `hub_failed > 5` or `hub_failed / hub_desired > 0.5` for 5+ minutes
 
 #### Description [#description-4]
 
-Hub has widespread node failures (>5 lynqnodes or >50% failure rate), indicating systemic issue affecting multiple lynqnodes.
+More than 5 of the hub's LynqNodes, or more than half of them, are failed. A cause shared by many nodes is likely, such as the datasource or the LynqForm.
 
 `hub_failed` (and `status.failed`) counts only nodes that need an operator: nodes with failed or
 conflicted resources, or with `Degraded=True` (template, variables or dependency errors). Nodes
@@ -278,9 +276,8 @@ neither `hub_ready` nor `hub_failed`, so a spot drain does not raise this alert.
 
 #### Symptoms [#symptoms-4]
 
-- High number of failed lynqnodes in hub
-- Multiple lynqnodes showing similar errors
-- Pattern of failures across all lynqnodes
+- Many failed LynqNodes in one hub
+- The failed nodes show the same error
 
 #### Diagnosis [#diagnosis-4]
 
@@ -298,12 +295,12 @@ kubectl logs -n lynq-system -l control-plane=controller-manager | grep -Ei "data
 
 #### Resolution [#resolution-4]
 
-**For Database Issues:**
+**For Database Issues**:
 ```bash
 # Verify database connectivity
 kubectl get secret <db-secret> -o yaml
 
-# Check database availability
+# Check database availability (MySQL example; see the datasource guide for the others)
 kubectl run mysql-test --rm -it --image=mysql:8 -- \
   mysql -h <db-host> -u <db-user> -p<db-password> -e "SELECT 1"
 
@@ -311,7 +308,7 @@ kubectl run mysql-test --rm -it --image=mysql:8 -- \
 kubectl get lynqhub <hub-name> -o jsonpath='{.spec.source.syncInterval}'
 ```
 
-**For Template Issues:**
+**For Template Issues**:
 ```bash
 # Check template validity
 kubectl get lynqform -l operator.lynq.sh/hub=<hub-name>
@@ -338,13 +335,13 @@ kubectl get lynqhub <hub-name> -o jsonpath='{.status.ready}/{.status.desired}'
 
 ### LynqNodeResourcesMismatch [#lynqnoderesourcesmismatch]
 
-**Alert Name:** `LynqNodeResourcesMismatch`
-**Severity:** Warning
-**Threshold:** `lynqnode_resources_ready != lynqnode_resources_desired` (no failures, no conflicts) for 15+ minutes
+**Alert Name**: `LynqNodeResourcesMismatch`
+**Severity**: Warning
+**Threshold**: `lynqnode_resources_ready != lynqnode_resources_desired` (no failures, no conflicts) for 15+ minutes
 
 #### Description [#description-5]
 
-LynqNode's ready resource count doesn't match desired count, but no failures or conflicts are detected (a conflict raises `LynqNodeResourcesConflicted` instead). Reconciliation may be stuck or slow.
+The LynqNode's ready resource count differs from its desired count, with no failed or conflicted resources. (A conflict raises `LynqNodeResourcesConflicted` instead.) Reconciliation may be stuck or slow.
 
 #### Diagnosis [#diagnosis-5]
 
@@ -373,13 +370,13 @@ kubectl annotate lynqnode <lynqnode-name> operator.lynq.sh/reconcile="$(date +%s
 
 ### LynqNodeResourcesConflicted [#lynqnoderesourcesconflicted]
 
-**Alert Name:** `LynqNodeResourcesConflicted`
-**Severity:** Warning
-**Threshold:** `lynqnode_resources_conflicted > 0` for 10+ minutes
+**Alert Name**: `LynqNodeResourcesConflicted`
+**Severity**: Warning
+**Threshold**: `lynqnode_resources_conflicted > 0` for 10+ minutes
 
 #### Description [#description-6]
 
-Node has resources in conflict state, usually indicating ownership conflicts with existing resources.
+The node has resources in conflict: a resource with the same name exists and another owner or field manager holds it.
 
 #### Diagnosis [#diagnosis-6]
 
@@ -416,13 +413,13 @@ kubectl edit lynqform <template-name>
 
 ### LynqNodeHighConflictRate [#lynqnodehighconflictrate]
 
-**Alert Name:** `LynqNodeHighConflictRate`
-**Severity:** Warning
-**Threshold:** `rate(lynqnode_conflicts_total[5m]) > 0.1` for 10+ minutes
+**Alert Name**: `LynqNodeHighConflictRate`
+**Severity**: Warning
+**Threshold**: `rate(lynqnode_conflicts_total[5m]) > 0.1` for 10+ minutes
 
 #### Description [#description-7]
 
-High rate of conflicts detected, indicating recurring ownership or naming issues.
+Conflicts recur at more than 0.1 per second, which points to a standing ownership or naming problem.
 
 #### Diagnosis [#diagnosis-7]
 
@@ -451,15 +448,14 @@ kubectl patch lynqform <template-name> --type=merge -p '{"spec":{"deployments":[
 
 ### HubNodesFailure [#hubnodesfailure]
 
-**Alert Name:** `HubNodesFailure`
-**Severity:** Warning
-**Threshold:** `0 < hub_failed <= 5` for 10+ minutes
+**Alert Name**: `HubNodesFailure`
+**Severity**: Warning
+**Threshold**: `0 < hub_failed <= 5` for 10+ minutes
 
 #### Description [#description-8]
 
-Hub has some failed nodes (1-5), indicating isolated provisioning issues. A node counts as
-failed when it has failed or conflicted resources or is `Degraded`; see
-[HubManyNodesFailure](#hubmanynodesfailure).
+Between 1 and 5 of the hub's nodes are failed. A node counts as failed when it has failed or
+conflicted resources or is `Degraded` (see [HubManyNodesFailure](#hubmanynodesfailure)).
 
 #### Diagnosis [#diagnosis-8]
 
@@ -489,16 +485,16 @@ kubectl get lynqnode <failed-lynqnode-name> -o yaml
 
 ### HubDesiredCountMismatch [#hubdesiredcountmismatch]
 
-**Alert Name:** `HubDesiredCountMismatch`
-**Severity:** Warning
-**Threshold:** `hub_ready != hub_desired` (no failures) for 20+ minutes
+**Alert Name**: `HubDesiredCountMismatch`
+**Severity**: Warning
+**Threshold**: `hub_ready != hub_desired` (no failures) for 20+ minutes
 
 #### Description [#description-9]
 
-Hub's ready node count doesn't match desired count, but no failures detected. The gap is nodes
+The hub's ready node count differs from its desired count, with no failed nodes. The gap is nodes
 that are rolling out, recovering lost pods, held back by a LynqForm `maxSkew`, or not created yet.
-If a LynqForm rollout is stalled on one of them, `LynqFormRolloutFailed` fires as well and names
-the node; otherwise sync may be delayed.
+If a LynqForm rollout is stalled on one of them, `LynqFormRolloutFailed` also fires and names the
+node. Otherwise the sync may be delayed.
 
 #### Diagnosis [#diagnosis-9]
 
@@ -530,18 +526,22 @@ kubectl logs -n lynq-system -l control-plane=controller-manager | grep "registry
 
 ### LynqFormRolloutFailed [#lynqformrolloutfailed]
 
-**Alert Name:** `LynqFormRolloutFailed`
-**Severity:** Warning
-**Threshold:** `lynqform_rollout_phase == 2` (Failed) for 5+ minutes
+**Alert Name**: `LynqFormRolloutFailed`
+**Severity**: Warning
+**Threshold**: `lynqform_rollout_phase == 2` (Failed) for 5+ minutes
 
 #### Description [#description-10]
 
 A LynqForm rollout (`rollout.maxSkew > 0`) is stalled. An updated node either failed (failed or
-conflicted resources, `Degraded`) or has not become Ready since it was updated to the form's new
-generation, for longer than `rollout.progressDeadlineSeconds`. The deadline only times LynqForm
-changes; a node stuck on a data-only update from the hub (row values changed) raises this alert
-once the LynqNode reports it failed, after its resources' `timeoutSeconds`. The node keeps its `maxSkew` slot, so no further node is
-updated. Nodes not yet updated keep running the previous template.
+conflicted resources, `Degraded`), or has not become Ready within `rollout.progressDeadlineSeconds`
+of its update to the form's new generation.
+
+The deadline times only LynqForm changes. A node stuck on a data-only update from the hub (row
+values changed) raises this alert once the LynqNode reports it failed, after its resources'
+`timeoutSeconds`.
+
+The node keeps its `maxSkew` slot, so no further node is updated. Nodes not yet updated keep
+running the previous template.
 
 A node that completed its update and later regressed (drain, lost pod, `kubectl rollout restart`)
 does not cause this alert, including across operator restarts: the operator records a completed
@@ -560,11 +560,11 @@ kubectl get events --field-selector involvedObject.name=<form-name>
 
 #### Resolution [#resolution-10]
 
-- Fix what keeps the node from becoming Ready (image, config, capacity), or
-- Revert the LynqForm change; the hub updates the stalled node to the new generation and the
+- Fix what keeps the node from becoming Ready (image, config, capacity).
+- Or revert the LynqForm change. The hub updates the stalled node to the new generation, and the
   deadline restarts for it.
 
-The rollout resumes on its own once the node is Ready, and a `RolloutRecovered` event is emitted.
+Once the node is Ready, the rollout resumes and the LynqForm controller emits a `RolloutRecovered` event.
 
 #### Verification [#verification-5]
 
@@ -577,13 +577,13 @@ kubectl get lynqform <form-name> -o jsonpath='{.status.rollout.phase}'
 
 ### LynqNodeReconciliationErrors [#lynqnodereconciliationerrors]
 
-**Alert Name:** `LynqNodeReconciliationErrors`
-**Severity:** Warning
-**Threshold:** Error rate `> 10%` for 10+ minutes
+**Alert Name**: `LynqNodeReconciliationErrors`
+**Severity**: Warning
+**Threshold**: Error rate `> 10%` for 10+ minutes
 
 #### Description [#description-11]
 
-High error rate in node reconciliations, indicating controller issues, API problems, or resource contention.
+More than 10% of LynqNode reconciles return an error. Possible causes are controller problems, API server errors or resource contention.
 
 #### Diagnosis [#diagnosis-11]
 
@@ -616,13 +616,13 @@ kubectl get deployment -n lynq-system lynq-controller-manager -o yaml | grep con
 
 ### LynqNodeReconciliationSlow [#lynqnodereconciliationslow]
 
-**Alert Name:** `LynqNodeReconciliationSlow`
-**Severity:** Warning
-**Threshold:** P95 duration `> 30s` for 15+ minutes
+**Alert Name**: `LynqNodeReconciliationSlow`
+**Severity**: Warning
+**Threshold**: P95 duration `> 30s` for 15+ minutes
 
 #### Description [#description-12]
 
-Slow reconciliation detected (P95 > 30s), indicating performance issues, resource contention, or complex configurations.
+The 95th percentile of successful LynqNode reconciles takes more than 30 seconds. Possible causes are resource contention or LynqForms with many resources.
 
 #### Diagnosis [#diagnosis-12]
 
@@ -657,13 +657,13 @@ kubectl patch deployment -n lynq-system lynq-controller-manager \
 
 ### HighApplyFailureRate [#highapplyfailurerate]
 
-**Alert Name:** `HighApplyFailureRate`
-**Severity:** Warning
-**Threshold:** Apply failure rate `> 20%` for 10+ minutes
+**Alert Name**: `HighApplyFailureRate`
+**Severity**: Warning
+**Threshold**: Apply failure rate `> 20%` for 10+ minutes
 
 #### Description [#description-13]
 
-High failure rate for resource applies, indicating template issues or RBAC permission problems.
+More than 20% of applies for a resource kind fail. Possible causes are template errors or a missing RBAC permission.
 
 #### Diagnosis [#diagnosis-13]
 
@@ -700,13 +700,13 @@ kubectl api-resources | grep <resource-kind>
 
 ### LynqNodeNewConflictsDetected [#lynqnodenewconflictsdetected]
 
-**Alert Name:** `LynqNodeNewConflictsDetected`
-**Severity:** Info
-**Threshold:** `increase(lynqnode_conflicts_total[5m]) > 0` for 2+ minutes
+**Alert Name**: `LynqNodeNewConflictsDetected`
+**Severity**: Info
+**Threshold**: `increase(lynqnode_conflicts_total[5m]) > 0` for 2+ minutes
 
 #### Description [#description-14]
 
-New conflicts detected in the last 5 minutes. Informational alert for conflict awareness.
+A conflict occurred in the last 5 minutes. This alert is informational.
 
 #### Diagnosis [#diagnosis-14]
 
@@ -720,11 +720,11 @@ kubectl describe lynqnode <lynqnode-name> | grep -A 5 Conflict
 
 #### Resolution [#resolution-14]
 
-If conflicts persist, escalate to LynqNodeResourcesConflicted or LynqNodeHighConflictRate resolution procedures.
+If conflicts persist, follow the [LynqNodeResourcesConflicted](#lynqnoderesourcesconflicted) or [LynqNodeHighConflictRate](#lynqnodehighconflictrate) runbook.
 
 ## See Also [#see-also]
 
-- [Monitoring](/docs/operate/monitoring) — metrics catalog, events reference, alert overview
-- [Troubleshooting](/docs/operate/troubleshooting) — symptom-based diagnosis (non-alert issues)
-- [Performance](/docs/operate/performance) — scaling and tuning
+- [Monitoring](/docs/operate/monitoring): metrics catalog, events and alerts
+- [Troubleshooting](/docs/operate/troubleshooting): diagnosis by symptom, for issues no alert covers
+- [Performance](/docs/operate/performance): scaling and tuning
 - [Prometheus alerts config](https://github.com/k8s-lynq/lynq/blob/main/config/prometheus/alerts.yaml)

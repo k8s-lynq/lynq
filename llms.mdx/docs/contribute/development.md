@@ -1,9 +1,9 @@
 # Development Guide (/docs/contribute/development)
 
-Build, test, and iterate on Lynq locally. Covers prerequisites, cluster setup, `make` targets, and E2E test execution against a live Kind cluster.
+Build and test Lynq on your machine with `make`, against a local cluster. The E2E suite runs on a Kind cluster that it creates.
 
 <Callout type="info" title="First time here?">
-Start with the [Quick Start guide](/docs/quickstart) to get familiar with the system before diving into development tooling.
+Start with the [Quick Start guide](/docs/quickstart) to see Lynq run before you change it.
 </Callout>
 
 ## Setup [#setup]
@@ -12,7 +12,7 @@ Start with the [Quick Start guide](/docs/quickstart) to get familiar with the sy
 
 | Tool | Version / Notes |
 | --- | --- |
-| Go | 1.22+ |
+| Go | 1.24+ |
 | kubectl | Matches target cluster |
 | kind or minikube | Local cluster for testing |
 | Docker | Required for image builds |
@@ -47,26 +47,20 @@ LOG_LEVEL=debug make run
 ```
 
 <Callout type="warn" title="Local Run Limitations">
-`make run` runs the operator outside the cluster, which means:
-- ⚠️ **Webhooks are NOT available** (no TLS certificates)
-- ⚠️ **No validation** at admission time (invalid configs will only fail at reconciliation)
-- ⚠️ **No defaulting** (all fields must be specified explicitly)
+`make run` runs the operator outside the cluster, so the webhooks do not run (there are no TLS certificates):
 
-**For complete testing with webhooks**, deploy to cluster with cert-manager:
+- **No webhook validation**: an invalid LynqForm is accepted and fails only at reconciliation. CRD schema validation still applies.
+- **No webhook defaulting**: defaults set in the CRD schema (`+kubebuilder:default` in `api/v1/common_types.go`) still apply. Defaults set only by the defaulting webhook do not.
+
+To test with webhooks, deploy to the cluster with cert-manager:
 ```bash
 # See Local Development with Minikube guide
 ./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
 ```
 
-**When to use `make run`**:
-- Quick iteration on controller logic
-- Testing reconciliation loops
-- Debugging without webhook complications
+Use `make run` to iterate on controller logic and reconciliation, and to debug without webhooks.
 
-**When to deploy to cluster**:
-- Testing webhooks (validation/defaulting)
-- Final testing before committing
-- Verifying production-like behavior
+Deploy to the cluster to test the webhooks, and for a final test before you commit.
 </Callout>
 
 ### Testing Against Local Cluster [#testing-against-local-cluster]
@@ -141,22 +135,18 @@ Integration and E2E suites create and mutate Kubernetes resources. Run them agai
 
 ### E2E Tests [#e2e-tests]
 
-End-to-End tests run against a real Kubernetes cluster (Kind) to validate complete scenarios.
+End-to-end tests run complete scenarios against a real Kubernetes cluster (Kind).
 
 <Callout type="info" title="Test Strategy">
-Lynq uses a 3-tier testing approach:
+Lynq has three kinds of tests:
 
 | Test Type | Environment | Speed | Use Case |
 |-----------|-------------|-------|----------|
-| **Unit** | fake client | Very Fast (seconds) | Logic validation, TDD |
-| **Integration** | envtest | Fast (seconds-minutes) | Controller behavior |
-| **E2E** | Kind cluster | Slower (minutes) | Real scenarios, policies |
+| **Unit** | fake client | Seconds | Logic, TDD |
+| **Integration** | envtest | Seconds to minutes | Controller behavior |
+| **E2E** | Kind cluster | Minutes | Real scenarios, policies |
 
-**When to use E2E tests:**
-- Testing actual Kubernetes behavior (ownerReferences, labels, etc.)
-- Validating policy behaviors (CreationPolicy, DeletionPolicy)
-- End-to-end workflows with multiple resources
-- CI/CD validation before release
+Write an E2E test for behavior that needs a real cluster: ownerReferences and labels, policies (`creationPolicy`, `deletionPolicy`), workflows with several resources, and CI validation before a release.
 </Callout>
 
 #### Prerequisites [#prerequisites-1]
@@ -206,7 +196,7 @@ make cleanup-test-e2e
 
 #### Development Workflow (Fast Iteration) [#development-workflow-fast-iteration]
 
-For rapid development cycles, reuse the cluster:
+Reuse the cluster between runs to skip cluster setup:
 
 ```bash
 # 1. Create cluster once
@@ -228,7 +218,7 @@ make cleanup-test-e2e
 
 #### Writing BDD E2E Tests [#writing-bdd-e2e-tests]
 
-Policy E2E tests use Ginkgo BDD framework with Given-When-Then pattern:
+Policy E2E tests use Ginkgo with the Given-When-Then pattern:
 
 ```go
 // test/e2e/policy_e2e_test.go
@@ -259,11 +249,10 @@ var _ = Describe("Policy Behaviors", func() {
 })
 ```
 
-**Key patterns:**
-- Use `By()` for clear test steps (Given-When-Then)
-- Use `Eventually()` for async operations (resource creation, updates)
-- Use `Consistently()` to verify state doesn't change
-- Use `BeforeEach/AfterEach` for setup/cleanup
+- `By()` marks each step (Given, When, Then).
+- `Eventually()` waits for asynchronous results (a resource created or updated).
+- `Consistently()` checks that a state does not change.
+- `BeforeEach` and `AfterEach` set up and clean up.
 
 #### Troubleshooting E2E Tests [#troubleshooting-e2e-tests]
 
@@ -405,7 +394,7 @@ if err = (&controller.MyResourceReconciler{
 
 ## Adding a New Datasource [#adding-a-new-datasource]
 
-Lynq uses a pluggable adapter pattern. To add support for a new database, implement the `Datasource` interface in `internal/datasource/`, register it in the factory, and add API types in `api/v1/lynqhub_types.go`. See the shared datasource implementation in `internal/datasource/sql.go`.
+Each datasource is an adapter. To add one, implement the `Datasource` interface in `internal/datasource/`, register it in the factory, and add its API types in `api/v1/lynqhub_types.go`. The SQL adapters share `internal/datasource/sql.go`.
 
 For the full step-by-step guide, see [Contributing a New Datasource](/docs/contribute/datasource-adapter).
 
@@ -525,44 +514,39 @@ make generate manifests
 
 ## Local Development with Minikube [#local-development-with-minikube]
 
-Covers building Lynq from source, running against a live Minikube cluster with webhooks enabled, and wiring up a local MySQL datasource for end-to-end testing.
+This section builds Lynq from source and runs it on a Minikube cluster with webhooks enabled, with a local MySQL datasource for end-to-end tests.
 
 <Callout type="info" title="Just trying it out?">
-Follow the [Quick Start guide](/docs/quickstart) instead — it uses pre-built images and takes 5 minutes.
+Follow the [Quick Start guide](/docs/quickstart) instead. It uses pre-built images and takes about 5 minutes.
 </Callout>
 
 ### Overview [#overview]
 
-This guide covers the **development workflow** for making code changes to Lynq and testing them locally on Minikube.
+Use this workflow to change Lynq's code, test the change on Minikube before you commit, and debug the operator with breakpoints.
 
-**Use this guide when you want to:**
-- ✅ Modify Lynq source code
-- ✅ Add new features or fix bugs
-- ✅ Test code changes locally before committing
-- ✅ Debug the operator with breakpoints
-- ✅ Iterate quickly on code changes
-
-**For initial setup:** Follow the [Quick Start guide](/docs/quickstart) first to set up your Minikube environment.
+Set up the Minikube environment with the [Quick Start guide](/docs/quickstart) first.
 
 ### Prerequisites [#prerequisites-2]
 
 <Callout type="info" title="Prerequisites">
-Complete the [Quick Start guide](/docs/quickstart) first. You should have:
-- ✅ Minikube cluster running (`lynq` profile)
-- ✅ **cert-manager installed** (automatically by setup script)
-- ✅ Lynq deployed with webhooks enabled
-- ✅ MySQL test database (optional, for full testing)
+Complete the [Quick Start guide](/docs/quickstart) first. You then have:
+
+- a Minikube cluster running (`lynq` profile);
+- cert-manager, installed by the setup script;
+- Lynq deployed with webhooks enabled;
+- a MySQL test database (optional, for full testing).
 </Callout>
 
 <Callout type="warn" title="cert-manager Required">
-cert-manager is **REQUIRED** for all installations. The automated setup scripts install it automatically. If setting up manually, install cert-manager before deploying the operator.
+cert-manager is required for every installation. The setup scripts install it. If you set up by hand, install cert-manager before you deploy the operator.
 </Callout>
 
-Additional development tools:
-- **Go** 1.22+
-- **make**
-- **golangci-lint** (optional, for linting)
-- **delve** (optional, for debugging)
+You also need:
+
+- Go 1.24 or later
+- make
+- golangci-lint (optional, for linting)
+- Delve (optional, for debugging)
 
 ### Development Workflow [#development-workflow]
 
@@ -595,7 +579,7 @@ kubectl get all -n node-<uid>
 ```
 
 <Callout type="info" title="Iteration speed">
-Expect roughly 1–2 minutes per build + deploy cycle when using the provided scripts.
+Expect roughly 1 to 2 minutes per build and deploy cycle with the provided scripts.
 </Callout>
 
 ### Code Changes & Rebuilding [#code-changes--rebuilding]
@@ -609,17 +593,18 @@ After making code changes:
 ./scripts/deploy-to-minikube.sh
 ```
 
-This script:
-1. Builds new Docker image with timestamp tag
-2. Loads image into Minikube's internal registry
-3. Updates operator deployment
-4. Waits for readiness
+The script:
 
-**Why timestamp tags?** Each deployment gets a unique tag, preventing Kubernetes from using cached old images.
+1. Builds a Docker image with a timestamp tag.
+2. Loads the image into Minikube (`minikube image load`).
+3. Updates the operator Deployment.
+4. Waits for it to become ready.
+
+Each deployment gets a unique tag, so Kubernetes does not reuse a cached older image.
 
 #### Custom Image Tag [#custom-image-tag]
 
-Use a custom tag for easier identification:
+Set your own tag to recognize the image:
 
 ```bash
 IMG=lynq:my-feature ./scripts/deploy-to-minikube.sh
@@ -640,7 +625,7 @@ minikube -p lynq image load lynq:dev
 
 ### Running Operator Locally (Outside Cluster) [#running-operator-locally-outside-cluster]
 
-For fastest iteration, run the operator locally on your machine while connecting to the Minikube cluster:
+For the shortest loop, run the operator on your machine against the Minikube cluster:
 
 ```bash
 # Ensure CRDs are installed
@@ -651,38 +636,31 @@ make run
 ```
 
 <Callout type="info" title="Benefits">
-- ✅ Instant restarts (no image build/load)
-- ✅ Direct Go debugging with breakpoints
-- ✅ Real-time logs in your terminal
-- ✅ Fast feedback loop (~5 seconds)
+- Restarts without an image build or load.
+- Go debugging with breakpoints.
+- Logs in your terminal as they are written.
+- About 5 seconds from change to running code.
 </Callout>
 
 <Callout type="warn" title="Limitations">
-- ⚠️ **Webhooks unavailable** (TLS certificates require in-cluster deployment with cert-manager)
-- ⚠️ **No validation at admission time** (changes are only validated at reconciliation)
-- ⚠️ **No automatic defaulting** (must specify all fields manually)
-- ⚠️ Runtime differs from production environment
+- The webhooks do not run: their TLS certificates need an in-cluster deployment with cert-manager.
+- No webhook validation at admission time. CRD schema validation still applies; the rest fails only at reconciliation.
+- No webhook defaulting. CRD schema defaults still apply.
+- The runtime differs from an in-cluster deployment.
 </Callout>
 
-**When to use:**
-- Controller logic changes
-- Quick iteration on reconciliation loops
-- Debugging with delve
+Use it for controller logic, reconciliation loops and debugging with Delve.
 
-**When NOT to use:**
-- Testing webhooks (requires full deployment with cert-manager)
-- Testing validation/defaulting behavior
-- Verifying in-cluster networking
-- Final testing before PR
+Do not use it to test webhooks, validation or defaulting, in-cluster networking, or for the final test before a PR.
 
 <Callout type="info" title="Testing with Webhooks">
-For complete testing including webhooks, always deploy to cluster:
+To test with webhooks, deploy to the cluster:
 ```bash
 ./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
 ```
 </Callout>
 
-**Testing with local run:**
+To test with a local run:
 ```bash
 # Terminal 1: Run operator
 make run
@@ -701,7 +679,7 @@ kubectl exec -it deployment/mysql -n lynq-test -- \
 
 #### Debug with Delve [#debug-with-delve]
 
-Run operator with debugger:
+Run the operator under the debugger:
 
 ```bash
 # Install delve if needed
@@ -711,7 +689,7 @@ go install github.com/go-delve/delve/cmd/dlv@latest
 dlv debug ./cmd/main.go -- --zap-devel=true
 ```
 
-Then in delve:
+Then, in Delve:
 ```
 (dlv) break internal/controller/lynqnode_controller.go:123
 (dlv) continue
@@ -719,7 +697,7 @@ Then in delve:
 
 #### Debug Operator Logs [#debug-operator-logs]
 
-View operator logs with different verbosity:
+View operator logs at different verbosity levels:
 
 ```bash
 # Default logs
@@ -737,7 +715,7 @@ kubectl logs -n lynq-system -l control-plane=controller-manager --previous
 
 #### Debug Test Resources [#debug-test-resources]
 
-View what the operator sees:
+Inspect the objects the operator reads and writes:
 
 ```bash
 # Check LynqNode CR status
@@ -783,7 +761,7 @@ make test-integration
 
 #### E2E Testing [#e2e-testing]
 
-Test complete workflow:
+Test the whole workflow:
 
 ```bash
 # 1. Deploy fresh operator
@@ -822,14 +800,14 @@ kubectl get lynqnode acme-corp-test-template
 
 #### 1. Skip Image Build for Controller Changes [#1-skip-image-build-for-controller-changes]
 
-If only changing controller logic (not CRDs, RBAC, etc.):
+If you change only controller logic (not CRDs or RBAC), run locally instead of deploying:
 
 ```bash
 # Run locally instead of deploying
 make run
 ```
 
-**~10x faster** than full build/deploy cycle.
+This is about 10 times faster than a full build and deploy cycle.
 
 #### 2. Keep Logs Open [#2-keep-logs-open]
 
@@ -850,7 +828,7 @@ watch kubectl get lynqnode acme-corp-test-template -o yaml
 
 #### 4. Quick MySQL Queries [#4-quick-mysql-queries]
 
-Create aliases:
+Create shell aliases:
 
 ```bash
 alias mysql-test='kubectl exec -it deployment/mysql -n lynq-test -- mysql -u node_reader -p$(kubectl get secret mysql-credentials -n lynq-test -o jsonpath="{.data.password}" | base64 -d) lynq_demo'
@@ -1013,7 +991,7 @@ kubectl get crd | grep lynq
 ```
 
 <Callout type="error" title="cert-manager is Critical">
-If the operator pod fails to start with webhook certificate errors, cert-manager is likely not installed or not ready. Check:
+If the operator pod fails to start with webhook certificate errors, cert-manager is probably not installed or not ready. Check it:
 
 ```bash
 # Verify cert-manager installation
@@ -1059,7 +1037,7 @@ kubectl rollout restart deployment -n lynq-system lynq-controller-manager
 
 #### Multiple Minikube Profiles [#multiple-minikube-profiles]
 
-Work on multiple features simultaneously:
+Run one Minikube profile per feature:
 
 ```bash
 # Feature A cluster
@@ -1086,25 +1064,6 @@ MINIKUBE_MEMORY=16384 \
 
 ### See Also [#see-also-1]
 
-- [Quick Start](/docs/quickstart) - Initial setup guide
-- [Development Guide](/docs/contribute/development) - General development practices
-- [Contributing](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md) - Contribution guidelines
-- [Troubleshooting](/docs/operate/troubleshooting) - Common issues
-
-### Summary [#summary]
-
-**Fast iteration workflow:**
-1. Make code changes
-2. Run `make run` for controller changes (5s feedback)
-3. Or run `./scripts/deploy-to-minikube.sh` for full testing (2min)
-4. Test with `kubectl apply -f config/samples/`
-5. Iterate
-
-**Key takeaways:**
-- Use `make run` for fastest iteration (no webhooks)
-- Use `./scripts/deploy-to-minikube.sh` for full testing (with webhooks)
-- Keep logs open in a separate terminal
-- Run the same E2E suite against each supported datasource
-- Clean up and reset when needed
-
-Happy coding! 🚀
+- [Quick Start](/docs/quickstart): initial setup.
+- [Contributing](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md): contribution guidelines.
+- [Troubleshooting](/docs/operate/troubleshooting): common issues.

@@ -1,9 +1,9 @@
 # Try Lynq in your browser (/docs/try)
 
-Two ways, nothing to install:
+There are two ways to try Lynq without installing anything:
 
-- **[Playground](/playground)** — starts instantly on this site. A guided scenario with SQL and kubectl against a simulated table and cluster, where every object is rendered by Lynq's own engine. Best for seeing how rows, LynqForms and LynqNodes relate, and what a template error looks like.
-- **Killercoda** — a real single-node Kubernetes cluster in your browser, with the actual operator running. Takes a minute to start; each step gives you the commands. Best for seeing real pods, events and timing. The cluster is thrown away when you close the tab.
+- **[Playground](/playground)**: runs on this site, with no cluster to start. It is a guided scenario with SQL and kubectl against a simulated table and cluster, and Lynq's own engine renders every object. Use it to see how rows, LynqForms and LynqNodes relate, and what a template error looks like.
+- **Killercoda**: a real single-node Kubernetes cluster in your browser, running the actual operator. It takes about a minute to start, and each step gives you the commands. Use it to see real pods, events and timing. The cluster is thrown away when you close the tab.
 
 <Cards>
 <Card title="Quick Start (about 10 minutes)" href="https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart" description="Install Lynq, connect a MySQL table, apply a LynqForm, then add and deactivate rows and watch the resources follow." />
@@ -13,12 +13,12 @@ Two ways, nothing to install:
 
 ## What does the Quick Start scenario cover? [#what-does-the-quick-start-scenario-cover]
 
-1. **Install prerequisites** — cert-manager.
+1. **Install prerequisites**: cert-manager.
 2. **Deploy Lynq Operator.**
 3. **Set up a MySQL database** with sample rows.
 4. **Create a LynqHub** that reads the table.
-5. **Create a LynqForm** — the resources to create for each row.
-6. **Test the node lifecycle** — insert, deactivate and update rows and watch LynqNodes and their resources change.
+5. **Create a LynqForm**: the resources to create for each row.
+6. **Test the node lifecycle**: insert, deactivate and update rows, and watch LynqNodes and their resources change.
 
 <Illustration id="lynq-loop" />
 
@@ -26,7 +26,7 @@ Two ways, nothing to install:
 
 It starts with resources that already exist in the cluster, creates a LynqHub and a LynqForm that
 match them, and uses `conflictPolicy: Force` so Lynq takes ownership instead of stopping with a
-conflict. Then it changes rows and shows the existing resources follow. Read
+conflict. Then it changes rows and shows that the existing resources follow. Read
 [Conflict policy](/docs/concepts/policies) before using `Force` on a real cluster.
 
 ## What does this not show? [#what-does-this-not-show]

@@ -2,16 +2,16 @@
 
 &lt;Badge type="tip" text="^1.1.15" />
 
-How to produce correctly-typed integers, floats, and booleans in Lynq templates.
+The `int`, `float` and `bool` template functions render a quoted template expression as an integer, a float or a boolean in the applied resource.
 
 <Callout type="info" title="Related pages">
-- [Templates Overview](/docs/guides/templates) — Quick start
-- [Template Syntax Reference](/docs/guides/template-functions) — Variables and functions
+- [Templates Overview](/docs/guides/templates): quick start
+- [Template Syntax Reference](/docs/guides/template-functions): variables and functions
 </Callout>
 
 ## The YAML Quoting Problem [#the-yaml-quoting-problem]
 
-When writing LynqForm CRDs in YAML, template expressions **must** be quoted because the YAML parser requires it:
+In a LynqForm written in YAML, template expressions must be quoted, or the YAML parser rejects them:
 
 ```yaml
 # INVALID YAML — parser error
@@ -21,7 +21,7 @@ containerPort: {{ .appPort }}
 containerPort: "{{ .appPort }}"
 ```
 
-**The problem:** Quotes make the YAML valid, but the rendered output remains a string, causing Kubernetes API validation to fail for numeric and boolean fields:
+The quotes make the YAML valid, but the rendered value is then a string. The Kubernetes API rejects a string in a numeric or boolean field:
 
 ```yaml
 # After rendering without type functions
@@ -41,24 +41,25 @@ enabled: true          # boolean
 
 ### `int(value)` [#intvalue]
 
-Convert to integer:
+Converts to an integer:
 
 ```yaml
 replicas: "{{ .maxReplicas | int }}"                   # "3" → 3
 containerPort: "{{ .appPort | int }}"                  # "8080" → 8080
-replicas: "{{ .replicas | default \"2\" | int }}"      # chain with default
+replicas: "{{ index . \"replicas\" | default \"2\" | int }}"  # default when the column is unmapped or empty
 value: "{{ .cpuCount | int }}"                         # 2.8 → 2 (truncates)
 ```
 
-**Conversion rules:**
+Conversion rules:
+
 - String `"123"` → `123`
-- Float `2.8` → `2` (truncates)
-- Already int → returns as-is
-- Invalid input → `0` (graceful fallback)
+- Float `2.8` → `2` (truncated)
+- An integer is returned as it is.
+- Input that does not parse → `0`
 
 ### `float(value)` [#floatvalue]
 
-Convert to float64:
+Converts to a float64:
 
 ```yaml
 resources:
@@ -67,15 +68,16 @@ resources:
 targetCPUUtilization: "{{ .threshold | float }}" # "75.5" → 75.5
 ```
 
-**Conversion rules:**
+Conversion rules:
+
 - String `"1.5"` → `1.5`
 - Int `2` → `2.0`
-- Already float → returns as-is
-- Invalid input → `0.0`
+- A float is returned as it is.
+- Input that does not parse → `0.0`
 
 ### `bool(value)` [#boolvalue]
 
-Convert to boolean:
+Converts to a boolean:
 
 ```yaml
 enabled: "{{ .featureEnabled | bool }}"                     # "true" → true
@@ -83,15 +85,13 @@ readOnly: "{{ .isReadOnly | bool }}"                        # "false" → false
 automountServiceAccountToken: "{{ .autoMount | bool }}"    # 1 → true, 0 → false
 ```
 
-**Truthy values** → `true`:
-- Strings: `"true"`, `"True"`, `"TRUE"`, `"1"`, `"yes"`, `"Yes"`, `"YES"`, `"y"`, `"Y"`
-- Numbers: any non-zero integer (`1`, `42`, `-5`)
+These values become `true`:
+
+- Strings, in any letter case: `"true"`, `"1"`, `"yes"`, `"on"`, `"t"`, `"y"`
+- Numbers: any non-zero number (`1`, `42`, `-5`)
 - Boolean: `true`
 
-**Falsy values** → `false`:
-- Strings: `"false"`, `"False"`, `"FALSE"`, `"0"`, `"no"`, `"No"`, `"NO"`, `"n"`, `"N"`, `""` (empty)
-- Numbers: `0`
-- Boolean: `false`
+Everything else becomes `false`, including `"false"`, `"0"`, `"no"`, `"n"`, the empty string, `0` and `false`.
 
 ---
 
@@ -104,11 +104,11 @@ automountServiceAccountToken: "{{ .autoMount | bool }}"    # 1 → true, 0 → f
 </Callout>
 
 <Callout type="info" title="Don't use type conversion for">
-- Environment variable values — always strings in containers
-- Labels and annotations — always strings
-- Command arguments — always strings
-- ConfigMap/Secret data values — always strings
-- Image tags — always strings even if numeric-looking (`"1.2.3"`)
+- Environment variable values: always strings in containers
+- Labels and annotations: always strings
+- Command arguments: always strings
+- ConfigMap and Secret data values: always strings
+- Image tags: always strings, even when they look numeric (`"1.2.3"`)
 </Callout>
 
 ---
@@ -161,21 +161,21 @@ spec:
 
 ## How It Works [#how-it-works]
 
-The `int`/`float`/`bool` functions use **type markers** internally to survive the template rendering boundary:
+Go templates render to strings, so the `int`, `float` and `bool` functions carry the type in a marker inside the string:
 
-1. **Template function wraps the result:**
+1. The template function wraps the result:
    ```go
    int("42") → "__LYNQ_TYPE_INT__42"  // internal representation
    ```
 
-2. **Go template engine processes normally** — the marker is treated as a string and survives evaluation.
+2. The Go template engine treats the marker as part of a string, so it survives rendering.
 
-3. **Controller detects and restores the type:**
+3. `render.Unstructured` passes each rendered string to `template.ParseTypedValue`, which strips a leading marker and restores the native type. In labels, annotations, `matchLabels`, `nodeSelector` and ConfigMap or Secret data (`render.KeepString`), the marker is stripped and the value stays a string:
    ```go
-   renderUnstructured() detects marker → converts to native Go int → 42
+   template.ParseTypedValue("__LYNQ_TYPE_INT__42") → int64(42)
    ```
 
-4. **Kubernetes receives a correctly-typed value:**
+4. Kubernetes receives a typed value:
    ```yaml
    containerPort: 42  # pure integer, no quotes
    ```
@@ -183,13 +183,13 @@ The `int`/`float`/`bool` functions use **type markers** internally to survive th
 <details>
 <summary>Why not use Sprig's `atoi`?</summary>
 
-Go's `text/template` engine always returns rendered results as **strings**, regardless of what type a function returns internally. Sprig's `atoi` returns an integer during template execution, but the final output is still a string.
+Go's `text/template` engine returns the rendered result as a string, whatever type a function returns. Sprig's `atoi` returns an integer during template execution, but the output is still a string.
 
-The type marker approach is the only way to preserve type information across the template rendering boundary.
+The marker keeps the type through rendering, so the value can be converted back after it.
 
 </details>
 
 ## See Also [#see-also]
 
-- [Template Syntax Reference](/docs/guides/template-functions) — All variables and functions
-- [Debugging & Migration](/docs/guides/debug-templates) — Type-related error messages and fixes
+- [Template Syntax Reference](/docs/guides/template-functions): all variables and functions
+- [Debugging & Migration](/docs/guides/debug-templates): type-related error messages and fixes

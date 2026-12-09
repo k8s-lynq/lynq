@@ -1,8 +1,6 @@
 # Contributing a New Datasource (/docs/contribute/datasource-adapter)
 
-Each built-in datasource adapter reads rows for LynqHub. You can register another adapter to read from a new datasource.
-
-This guide walks through implementing a new datasource adapter. Each datasource implements a common interface and registers with the factory.
+A datasource adapter reads rows for a LynqHub. To support a new datasource, implement the `Datasource` interface and register the adapter in the factory.
 
 ## Architecture [#architecture]
 
@@ -27,14 +25,9 @@ The interface requires two methods: `QueryNodes` (query active rows) and `Close`
 
 ## Prerequisites [#prerequisites]
 
-Before starting:
-
-- **Go 1.24+** installed
-- **Familiarity with**:
-  - Go interfaces
-  - SQL or your target datasource
-  - Kubernetes operator patterns (helpful)
-- **Development environment** setup ([see Development Guide](/docs/contribute/development))
+- Go 1.24 or later.
+- Working knowledge of Go interfaces and of SQL or your target datasource. Kubernetes operator patterns help.
+- A development environment (see the [Development Guide](/docs/contribute/development)).
 
 ## Step-by-Step Guide [#step-by-step-guide]
 
@@ -53,10 +46,10 @@ type Datasource interface {
 }
 ```
 
-**You need to implement:**
+Implement two methods:
 
-1. **`QueryNodes()`** - Query node data from your datasource
-2. **`Close()`** - Clean up resources (connections, files, etc.)
+1. **`QueryNodes()`**: read the rows from your datasource.
+2. **`Close()`**: release resources (connections, files).
 
 ### Step 2: Study the Shared Datasource Implementation [#step-2-study-the-shared-datasource-implementation]
 
@@ -76,7 +69,7 @@ touch internal/datasource/rest.go
 
 ### Step 4: Implement the Adapter [#step-4-implement-the-adapter]
 
-Use this template:
+Start from this skeleton:
 
 ```go
 /*
@@ -164,26 +157,22 @@ func isActive(value string) bool {
 }
 ```
 
-**Important Details:**
-
 <Callout type="info" title="Required Fields">
-Every `NodeRow` must have:
-- `UID` - Unique node identifier
-- Optional legacy `HostOrURL` mapping when configured
-- `Activate` - Activation status (truthy/falsy)
-- `Extra` - Map for additional fields
+Every `NodeRow` has these fields:
+
+- `UID`: the row's unique identifier.
+- `HostOrURL`: the legacy mapping, set only when it is configured.
+- `Activate`: the activation value (truthy or falsy).
+- `Extra`: a map of the additional mapped columns.
 </Callout>
 
 <Callout type="warn" title="Filtering">
-Always filter out:
-- Inactive nodes (`activate` is false/0)
-
-An empty or unmapped `hostOrUrl` preserves an active row.
+Filter out inactive rows (`activate` is false or 0). Keep an active row whose `hostOrUrl` is empty or unmapped.
 </Callout>
 
 ### Step 5: Register Your Adapter [#step-5-register-your-adapter]
 
-Update the factory function in `internal/datasource/interface.go`:
+Add your type to the factory function `NewDatasource` in `internal/datasource/interface.go`:
 
 ```go
 // SourceType represents the type of datasource
@@ -215,7 +204,7 @@ func NewDatasource(sourceType SourceType, config Config) (Datasource, error) {
 
 ### Step 6: Add API Support [#step-6-add-api-support]
 
-Update the CRD API types in `api/v1/lynqhub_types.go`:
+Add your source to the API types in `api/v1/lynqhub_types.go`:
 
 ```go
 // SourceType defines the type of external data source
@@ -268,7 +257,7 @@ type YourDatasourceSpec struct {
 
 ### Step 7: Update Controller Logic [#step-7-update-controller-logic]
 
-The controller (`internal/controller/lynqhub_controller.go`) may need updates for password extraction:
+If your datasource reads a password, the LynqHub controller (`internal/controller/lynqhub_controller.go`) needs to extract it:
 
 ```go
 // buildDatasourceConfig builds datasource configuration from LynqHub spec
@@ -321,7 +310,7 @@ if registry.Spec.Source.MySQL != nil && registry.Spec.Source.MySQL.PasswordRef !
 
 ### Step 8: Write Tests [#step-8-write-tests]
 
-Create comprehensive tests in `internal/datasource/your_test.go`:
+Add tests in `internal/datasource/your_test.go`:
 
 ```go
 package datasource
@@ -373,17 +362,11 @@ func TestYourAdapter_Close(t *testing.T) {
 }
 ```
 
-**Test Coverage Goals:**
-- ✅ Connection establishment
-- ✅ Query execution
-- ✅ Result mapping
-- ✅ Error handling
-- ✅ Filtering logic
-- ✅ Resource cleanup
+Cover connection setup, query execution, row mapping, error handling, filtering and cleanup.
 
 ### Step 9: Add Documentation [#step-9-add-documentation]
 
-Create documentation in `docs/datasource-[yours].md`:
+Add a page for your datasource under `website/content/docs/guides/`:
 
 ```markdown
 # [YourDatasource] Datasource Configuration
@@ -427,30 +410,29 @@ spec:
 [Document all configuration options...]
 ```
 
-Update main datasource docs (`docs/datasource.md`):
+Add it to the datasource guide (`website/content/docs/guides/datasource.mdx`):
 
 ```markdown
 ## Supported Datasources
 
-| Datasource | Status | Version | Guide |
-|------------|--------|---------|-------|
-| MySQL | ✅ Stable | v1.0+ | [MySQL Guide](#mysql-connection) |
-| [Yours] | ✅ Stable | vX.Y+ | [[Yours] Guide](datasource-yours.md) |
+| Datasource | Connection | Configuration block |
+|------------|--------|-------|
+| MySQL | TCP | `source.mysql` |
+| PostgreSQL | TCP | `source.postgresql` |
+| SQLite | Read-only mounted file | `source.sqlite` |
+| [Yours] | [Connection] | `source.yourdatasource` |
 ```
+
+Then add a `## [Yours] Connection` section next to the existing PostgreSQL, SQLite and MySQL sections.
 
 ### Step 10: Update Release Documentation [#step-10-update-release-documentation]
 
-Update relevant documentation files:
-
-**README.md:**
+Add the datasource to the limits list in `README.md`:
 ```markdown
-## Supported Datasources
-
-- ✅ MySQL 5.7+ / 8.0+
-- ✅ [YourDatasource] X.X+
+- **MySQL, PostgreSQL, SQLite and [YourDatasource] only**: rows are read from a table or view. ...
 ```
 
-**docs/roadmap.md:**
+And to the roadmap (`website/content/pages/roadmap.mdx`):
 ```markdown
 ## v1.X
 
@@ -463,21 +445,9 @@ Update relevant documentation files:
 
 ### Step 11: Create Examples [#step-11-create-examples]
 
-Add example manifests in `config/samples/`:
+Add sample manifests under `examples/datasources/`, next to `postgresql.yaml` and `sqlite.yaml`.
 
-```bash
-# Create example directory
-mkdir -p config/samples/yourdatasource
-
-# Add example files
-touch config/samples/yourdatasource/hub.yaml
-touch config/samples/yourdatasource/secret.yaml
-touch config/samples/yourdatasource/template.yaml
-```
-
-**Example files:**
-
-`config/samples/yourdatasource/secret.yaml`:
+`examples/datasources/yourdatasource-secret.yaml`:
 ```yaml
 apiVersion: v1
 kind: Secret
@@ -489,7 +459,7 @@ stringData:
   password: "your-password-here"
 ```
 
-`config/samples/yourdatasource/hub.yaml`:
+`examples/datasources/yourdatasource.yaml`:
 ```yaml
 apiVersion: operator.lynq.sh/v1
 kind: LynqHub
@@ -511,13 +481,12 @@ spec:
     syncInterval: 1m
   valueMappings:
     uid: id
-    hostOrUrl: url
     activate: active
 ```
 
 ### Step 12: Test End-to-End [#step-12-test-end-to-end]
 
-Test your implementation thoroughly:
+Build, deploy and test against a real cluster:
 
 ```bash
 # 1. Build
@@ -536,8 +505,8 @@ make install
 make run
 
 # 6. Apply examples
-kubectl apply -f config/samples/yourdatasource/secret.yaml
-kubectl apply -f config/samples/yourdatasource/hub.yaml
+kubectl apply -f examples/datasources/yourdatasource-secret.yaml
+kubectl apply -f examples/datasources/yourdatasource.yaml
 
 # 7. Verify
 kubectl get lynqhubs
@@ -545,14 +514,14 @@ kubectl describe lynqhub yourdatasource-hub
 kubectl get lynqnodes
 ```
 
-**Test Checklist:**
+Check that:
 - [ ] Connection succeeds
 - [ ] Query returns expected rows
 - [ ] Active filtering works
 - [ ] Extra mappings work
 - [ ] LynqNode CRs are created
 - [ ] Status updates correctly
-- [ ] Errors are handled gracefully
+- [ ] Errors are returned, not swallowed
 - [ ] Resource cleanup works
 
 ## Pull Request Checklist [#pull-request-checklist]
@@ -564,7 +533,7 @@ Before submitting your PR:
 - [ ] Factory function updated
 - [ ] API types added with validation tags
 - [ ] Controller logic updated
-- [ ] Error handling comprehensive
+- [ ] Errors are returned with context
 - [ ] Code follows Go conventions
 - [ ] Comments added for exported functions
 
@@ -594,26 +563,23 @@ Before submitting your PR:
 
 ### Issue: Connection Fails [#issue-connection-fails]
 
-**Symptoms:** Adapter returns connection error
+The adapter returns a connection error. Check, in order:
 
-**Solutions:**
-1. Check network connectivity
-2. Verify credentials
-3. Test connection outside operator
-4. Check firewall rules
-5. Review connection string format
+1. Network connectivity and firewall rules.
+2. Credentials.
+3. The connection string format.
+4. A connection from outside the operator, with the same settings.
 
 ### Issue: No Nodes Returned [#issue-no-nodes-returned]
 
-**Symptoms:** Query succeeds but returns empty array
+The query succeeds but returns no rows. The usual causes:
 
-**Causes:**
-1. All rows have `activate=false`
-2. Incorrect activation mapping
-3. Wrong table name
-4. Wrong column mappings
+1. Every row has `activate=false`.
+2. The `activate` mapping points at the wrong column.
+3. The table name is wrong.
+4. A column mapping is wrong.
 
-**Debug:**
+Log the row counts and the table:
 ```go
 // Add debug logging
 logger.Info("Query results",
@@ -624,9 +590,7 @@ logger.Info("Query results",
 
 ### Issue: Extra Mappings Not Working [#issue-extra-mappings-not-working]
 
-**Symptoms:** Extra fields not populating in LynqNode annotations
-
-**Solution:** Ensure column mapping is stable:
+Extra fields do not appear in the LynqNode annotations. Build a column index first, then look up each extra mapping by column name:
 ```go
 // Build column index map first
 colIndex := make(map[string]int)
@@ -643,21 +607,14 @@ for key, col := range config.ExtraMappings {
 
 ## Getting Help [#getting-help]
 
-If you need assistance:
-
-1. **Check Examples**: Review the built-in datasource adapters
-2. **Ask Questions**: Open a [GitHub Discussion](https://github.com/k8s-lynq/lynq/discussions)
-3. **Report Issues**: File a [bug report](https://github.com/k8s-lynq/lynq/issues)
-4. **Contributing**: See [Contributing Guidelines](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)
+- Read the built-in adapters in `internal/datasource/`.
+- Ask in [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions).
+- File a [bug report](https://github.com/k8s-lynq/lynq/issues).
+- Read the [Contributing Guidelines](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md).
 
 ## Recognition [#recognition]
 
-Your contribution will be:
-- ✅ Listed in release notes
-- ✅ Added to CONTRIBUTORS file
-- ✅ Mentioned in README
-- ✅ Included in documentation
-- ✅ Appreciated by the community! 🎉
+A merged adapter is listed in the release notes, the README and the documentation.
 
 ## SQL reference implementation [#sql-reference-implementation]
 
@@ -667,10 +624,6 @@ The production SQL adapters share connection lifecycle and row scanning in `inte
 
 After your PR is merged:
 
-1. **Announce**: Share your contribution in [discussions](https://github.com/k8s-lynq/lynq/discussions)
-2. **Blog**: Consider writing a blog post about your datasource
-3. **Maintain**: Help maintain and improve your adapter
-4. **Support**: Answer questions from users
-5. **Evolve**: Propose enhancements
-
-Thank you for contributing to Lynq! Your datasource adapter will help the community build database-driven applications with their preferred data sources. 🚀
+1. Announce the adapter in [Discussions](https://github.com/k8s-lynq/lynq/discussions).
+2. Write a blog post about it, if you like.
+3. Help maintain the adapter and answer questions about it.

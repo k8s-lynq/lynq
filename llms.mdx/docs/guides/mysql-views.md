@@ -1,6 +1,6 @@
 # Datasource Views (/docs/guides/mysql-views)
 
-When your database schema doesn't match the format Lynq expects, create a view in your datasource to transform the data. The examples below use MySQL syntax. The hub points at the view name instead of the raw table — Lynq sees the transformed output.
+When your schema does not match the columns Lynq expects, create a view in your datasource that transforms the data. Set the hub's `table` to the view name, and Lynq reads the view's output instead of the raw table. The examples use MySQL syntax. A PostgreSQL or SQLite LynqHub reads a view the same way: set `table` to the view name (and, for PostgreSQL, `schema` to the schema that holds it).
 
 ```
 Your table (any schema)  →  MySQL VIEW (normalized)  →  LynqHub
@@ -8,17 +8,17 @@ Your table (any schema)  →  MySQL VIEW (normalized)  →  LynqHub
 
 ## When to Use a VIEW [#when-to-use-a-view]
 
-- Your activate column holds strings like `"active"` / `"inactive"` (not `"1"` / `"0"`)
-- The node ID needs to be constructed from multiple columns
-- You want to apply business logic (only paying customers, only non-expired nodes)
-- You need derived data in templates (computed strings, mapped values)
-- You want to expose only specific columns to Lynq for security
+- The activate column holds strings such as `"active"` and `"inactive"` instead of `"1"` and `"0"`.
+- The node ID is built from several columns.
+- Only some rows should count, such as paying customers or nodes that have not expired.
+- Templates need derived values, such as computed strings or mapped values.
+- Lynq should see only some columns.
 
 ## Patterns [#patterns]
 
 ### Pattern 1: Transform a Status String [#pattern-1-transform-a-status-string]
 
-**Problem:** `status` column has values like `"active"`, `"inactive"`, `"suspended"`.
+**Problem:** the `status` column holds values such as `"active"`, `"inactive"` and `"suspended"`.
 
 ```sql
 CREATE VIEW node_configs AS
@@ -36,7 +36,7 @@ WHERE status IN ('active', 'inactive');  -- exclude 'suspended' entirely
 
 ### Pattern 2: Combine Columns into a Node ID [#pattern-2-combine-columns-into-a-node-id]
 
-**Problem:** No single column works as a unique identifier.
+**Problem:** no single column is a unique identifier.
 
 ```sql
 CREATE VIEW node_configs AS
@@ -50,7 +50,7 @@ FROM customers;
 
 ### Pattern 3: Filter with Business Logic [#pattern-3-filter-with-business-logic]
 
-**Problem:** Active nodes require a paid, non-expired subscription.
+**Problem:** a node is active only with a paid subscription that has not expired.
 
 ```sql
 CREATE VIEW active_paying_nodes AS
@@ -70,7 +70,7 @@ GROUP BY n.node_id, s.subscription_tier;
 
 ### Pattern 4: Add Computed Columns [#pattern-4-add-computed-columns]
 
-**Problem:** Templates need derived values — CDN URLs, replica counts based on plan, etc.
+**Problem:** templates need derived values, such as a CDN URL or a replica count per plan.
 
 ```sql
 CREATE VIEW node_configs AS
@@ -109,7 +109,7 @@ spec:
 
 ## Pre-Deployment Verification Checklist [#pre-deployment-verification-checklist]
 
-Before pointing a LynqHub at your VIEW, run these checks.
+Run these checks before you point a LynqHub at the view.
 
 ### Step 1: Verify structure [#step-1-verify-structure]
 
@@ -244,6 +244,6 @@ GRANT SELECT ON nodes.node_configs TO 'node_reader'@'%';
 
 ## See Also [#see-also]
 
-- [Datasource](/docs/guides/datasource) — connection setup, column mappings, basic schema examples
-- [Templates](/docs/guides/templates) — using mapped variables in LynqForm templates
-- [Contributing a Datasource](/docs/contribute/datasource-adapter) — add support for PostgreSQL or other sources
+- [Datasource](/docs/guides/datasource): connection setup, column mappings, basic schema examples
+- [Templates](/docs/guides/templates): using mapped variables in LynqForm templates
+- [Contributing a Datasource](/docs/contribute/datasource-adapter): add support for another datasource

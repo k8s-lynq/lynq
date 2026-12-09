@@ -1,6 +1,6 @@
 # Dashboard (/docs/operate/dashboard)
 
-Lynq Dashboard is a web UI that shows the Hub → Form → Node topology and resource status. Use it to inspect reconciliation state, identify degraded nodes, and drill into individual resources.
+Lynq Dashboard is a web UI that shows the Hub → Form → Node topology and resource status. Use it to find degraded nodes and open the resources behind them.
 
 <Callout type="info" title="Time to working">
 ~2 minutes with Docker. ~10 minutes for an in-cluster Kubernetes deployment.
@@ -10,7 +10,7 @@ Lynq Dashboard is a web UI that shows the Hub → Form → Node topology and res
 
 - The Dashboard reads LynqHub, LynqForm, and LynqNode CRs via the Kubernetes API.
 - It renders the Hub → Form → Node hierarchy and shows resource status (Ready, Degraded, Failed counts) per node.
-- No data is persisted — it's a read-only view of cluster state.
+- It stores no data. It is a read-only view of cluster state, and the UI refetches it every 30 seconds.
 
 ## What It Shows [#what-it-shows]
 
@@ -42,7 +42,7 @@ and the three deliberately broken LynqForms of
 | [Docker (Local)](#docker-local) | Quick local testing | Easy |
 | [Local Dev Server](#local-dev-server) | Dashboard development | Easy |
 | [Kubernetes Deployment](#kubernetes-deployment) | Running in cluster | Medium |
-| [Helm Chart](#helm-chart) | Production deployment | Medium |
+| [Helm Chart](#helm-chart) | Managed in-cluster install | Medium |
 
 ## Docker (Local) [#docker-local]
 
@@ -63,7 +63,7 @@ The image starts in cluster mode (for running inside Kubernetes), so the command
 switches it to `-mode local`. The container runs as a non-root user, so `-kubeconfig` gives the
 mounted file's path.
 
-Open `http://localhost:8080` in your browser
+Open `http://localhost:8080` in your browser.
 
 ### Using a Specific Context [#using-a-specific-context]
 
@@ -80,9 +80,9 @@ docker run -d \
 
 ### EKS or Exec-Plugin Clusters (AWS, GKE, etc.) [#eks-or-exec-plugin-clusters-aws-gke-etc]
 
-If your kubeconfig uses an exec-based credential plugin (e.g. `aws-iam-authenticator`, `gke-gcloud-auth-plugin`), the plugin binary won't be available inside the Docker container. Use `kubectl proxy` to handle authentication on the host side instead.
+If your kubeconfig uses an exec-based credential plugin (such as `aws-iam-authenticator` or `gke-gcloud-auth-plugin`), the plugin binary is not available inside the Docker container. Run `kubectl proxy` on the host to handle authentication instead.
 
-**Terminal 1** — start the proxy with host access enabled:
+**Terminal 1**: start the proxy with host access enabled:
 
 ```bash
 kubectl proxy --port=8001 \
@@ -90,7 +90,7 @@ kubectl proxy --port=8001 \
   --accept-hosts='.*'
 ```
 
-**Terminal 2** — create a simple kubeconfig pointing to the proxy and run the Dashboard:
+**Terminal 2**: create a kubeconfig that points to the proxy, and run the Dashboard:
 
 ```bash
 cat > /tmp/lynq-proxy.kubeconfig << 'EOF'
@@ -116,7 +116,7 @@ docker run --rm -p 8080:8080 \
   /app/bff-server -mode local -addr :8080 -context proxy
 ```
 
-Open `http://localhost:8080` in your browser. `kubectl proxy` handles all cluster authentication transparently — no credentials enter the container.
+Open `http://localhost:8080` in your browser. `kubectl proxy` handles cluster authentication, so no credentials enter the container.
 
 <Callout type="info">
 `--accept-hosts='.*'` is required because Docker containers connect via `host.docker.internal`, not `127.0.0.1`. Without it, kubectl proxy rejects the requests with `403 Forbidden`.
@@ -135,7 +135,7 @@ The server (`/app/bff-server`) takes flags; the image runs it with `-mode cluste
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `KUBECONFIG` | — | Kubeconfig path when `-kubeconfig` is not given |
+| `KUBECONFIG` | (none) | Kubeconfig path when `-kubeconfig` is not given |
 | `STATIC_DIR` | `/app/public` | Path to UI static files |
 
 ### Stop and Cleanup [#stop-and-cleanup]
@@ -147,25 +147,25 @@ docker rm lynq-dashboard
 
 ## Local Dev Server [#local-dev-server]
 
-Run the BFF and UI dev server directly from source. Best for dashboard development or when you want hot-reload.
+Run the BFF and the UI dev server from source. Use this to work on the Dashboard itself, with hot reload.
 
 ### Prerequisites [#prerequisites]
 
-- Go 1.21+
+- Go 1.25+
 - Node.js 20+
 - Source code cloned: `git clone https://github.com/k8s-lynq/lynq && cd lynq/dashboard`
 
 ### EKS or Exec-Plugin Clusters [#eks-or-exec-plugin-clusters]
 
-If your cluster uses an exec-based credential plugin (`aws-iam-authenticator`, `gke-gcloud-auth-plugin`, etc.), use `kubectl proxy` to handle authentication on the host side.
+If your cluster uses an exec-based credential plugin (such as `aws-iam-authenticator` or `gke-gcloud-auth-plugin`), run `kubectl proxy` on the host to handle authentication.
 
-**Terminal 1** — start kubectl proxy:
+**Terminal 1**: start kubectl proxy:
 
 ```bash
 kubectl proxy --port=8001 --context=<your-context>
 ```
 
-**Terminal 2** — create a kubeconfig pointing to the proxy and start the BFF:
+**Terminal 2**: create a kubeconfig that points to the proxy, and start the BFF:
 
 ```bash
 cat > /tmp/lynq-proxy.kubeconfig << 'EOF'
@@ -188,7 +188,7 @@ cd dashboard
 KUBECONFIG=/tmp/lynq-proxy.kubeconfig go run ./bff/cmd/server -mode local -addr :8080 -context proxy
 ```
 
-**Terminal 3** — start the UI dev server:
+**Terminal 3**: start the UI dev server:
 
 ```bash
 cd dashboard
@@ -203,9 +203,9 @@ Unlike the Docker method, `kubectl proxy` does not need `--accept-hosts='.*'` he
 
 ### Standard Clusters (kubeconfig with certificates) [#standard-clusters-kubeconfig-with-certificates]
 
-If your kubeconfig uses standard certificate-based auth:
+If your kubeconfig uses certificate-based auth:
 
-**Terminal 1** — start the BFF:
+**Terminal 1**: start the BFF:
 
 ```bash
 cd dashboard
@@ -213,7 +213,7 @@ make dev-bff
 # or: go run ./bff/cmd/server -mode local -context <your-context>
 ```
 
-**Terminal 2** — start the UI dev server:
+**Terminal 2**: start the UI dev server:
 
 ```bash
 cd dashboard
@@ -224,7 +224,7 @@ Open `http://localhost:5173`.
 
 ## Kubernetes Deployment [#kubernetes-deployment]
 
-Run the Dashboard as a Deployment within the cluster. It uses in-cluster authentication, so no separate kubeconfig is needed.
+Run the Dashboard as a Deployment in the cluster. It authenticates with its ServiceAccount, so it needs no kubeconfig.
 
 ### 1. Create Namespace (Optional) [#1-create-namespace-optional]
 
@@ -236,7 +236,7 @@ kubectl create namespace lynq-system --dry-run=client -o yaml | kubectl apply -f
 
 ### 2. RBAC Setup [#2-rbac-setup]
 
-Grant permissions for the Dashboard to read Lynq CRDs and related resources:
+Grant the Dashboard permission to read Lynq resources and the related Kubernetes resources:
 
 ```yaml
 # dashboard-rbac.yaml
@@ -501,7 +501,7 @@ env:
 
 ### Custom Links [#custom-links]
 
-Change external links to custom URLs:
+Point the external links to your own URLs:
 
 ```yaml
 env:
@@ -517,12 +517,12 @@ env:
 
 If the Dashboard shows "No resources found":
 
-1. Verify Lynq Operator CRDs are installed:
+1. Check that the Lynq CRDs are installed:
 ```bash
 kubectl get crd | grep lynq
 ```
 
-2. Verify RBAC permissions are correct:
+2. Check the RBAC permissions:
 ```bash
 kubectl auth can-i list lynqhubs --as=system:serviceaccount:lynq-system:lynq-dashboard
 ```
@@ -538,8 +538,8 @@ kubectl describe clusterrolebinding lynq-dashboard
 
 If Docker local mode cannot connect to the cluster:
 
-1. Verify the kubeconfig file is mounted correctly
-2. Verify the current context points to an accessible cluster:
+1. Check that the kubeconfig file is mounted.
+2. Check that the current context points to an accessible cluster:
 ```bash
 kubectl config current-context
 kubectl cluster-info
@@ -547,6 +547,6 @@ kubectl cluster-info
 
 ## See Also [#see-also]
 
-- [Quickstart](/docs/quickstart) — Getting started with Lynq Operator.
-- [Monitoring](/docs/operate/monitoring) — Prometheus/Grafana integration alongside the Dashboard.
-- [Architecture](/docs/concepts/how-it-works) — Hub → Form → Node data model the Dashboard visualizes.
+- [Quickstart](/docs/quickstart): get started with Lynq.
+- [Monitoring](/docs/operate/monitoring): Prometheus metrics and the Grafana dashboard.
+- [Architecture](/docs/concepts/how-it-works): the Hub → Form → Node model the Dashboard draws.

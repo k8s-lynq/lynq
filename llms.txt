@@ -3,13 +3,13 @@
 
 - **Start**
 - [Why Lynq](/llms.mdx/docs/why.md): Lynq turns every active row in your database into a set of Kubernetes resources and keeps it in sync. What problem it solves, when it fits, and what it does not do.
-- [Try Lynq in your browser](/llms.mdx/docs/try.md): Run Lynq in a disposable Kubernetes cluster in your browser — nothing to install. Insert a row, watch resources appear, deactivate it and watch them go.
-- [Quick Start](/llms.mdx/docs/quickstart.md): Run Lynq on a local kind cluster with a small MySQL table, then change rows and watch each customer's Deployment and Service appear and go. About 10 minutes; every output on this page is real.
-- [Installation](/llms.mdx/docs/install.md): Install Lynq on a Kubernetes cluster using Helm (recommended), Kustomize, or from source. Covers cert-manager setup, verification, and upgrades.
+- [Try Lynq in your browser](/llms.mdx/docs/try.md): Run Lynq in your browser with nothing to install: a Playground on this site, or a disposable Kubernetes cluster on Killercoda. Insert a row, watch resources appear, deactivate it and watch them go.
+- [Quick Start](/llms.mdx/docs/quickstart.md): Run Lynq on a local kind cluster with a small MySQL table, then change rows and watch each customer's Deployment and Service appear and go. Every output on this page is captured.
+- [Installation](/llms.mdx/docs/install.md): Install Lynq on a Kubernetes cluster with Helm (recommended), Kustomize or from source, after cert-manager. Also covers verification, configuration, upgrade and uninstall.
 - [Upgrade](/llms.mdx/docs/upgrade.md): Upgrade Lynq with Helm or with plain manifests (Kustomize, kubectl): the steps, what to check before and after, how to roll back, and what changes from 1.1.x to 1.2.0.
 
 - **Concepts**
-- [Architecture](/llms.mdx/docs/concepts/how-it-works.md): Three controllers, three CRDs, one SSA apply engine. Lynq's reconciliation flow, design patterns, and performance model.
+- [Architecture](/llms.mdx/docs/concepts/how-it-works.md): Lynq runs one controller per CRD and writes every resource with Server-Side Apply. The reconciliation flow, drift correction, resource tracking and performance settings.
 - [Resource Lifecycle](/llms.mdx/docs/concepts/lifecycle.md): Lynq resource lifecycle internals: tracking labels, orphan markers, finalizers, cross-namespace resources, and watch predicates.
 - [Policies](/llms.mdx/docs/concepts/policies.md): Control resource lifecycle with Lynq's four policy types: CreationPolicy, DeletionPolicy, ConflictPolicy, and PatchStrategy.
 - [Dependency Management](/llms.mdx/docs/concepts/dependencies.md): Define resource ordering with dependency graphs in Lynq. Learn about DAG-based topological sorting, cycle detection, and the interactive dependency visualizer.
@@ -18,20 +18,20 @@
 - **Guides**
 - [Datasource Configuration](/llms.mdx/docs/guides/datasource.md): Connect a LynqHub to your datasource and map columns to template variables using valueMappings and extraValueMappings.
 - [Datasource Views](/llms.mdx/docs/guides/mysql-views.md): MySQL VIEW patterns for Lynq: transform status strings, combine columns, filter rows, add computed fields, and verify your VIEW before deployment.
-- [Templates](/llms.mdx/docs/guides/templates.md): Master Lynq's template system powered by Go text/template and 200+ Sprig functions. Learn template syntax, custom functions, variables, and best practices.
-- [Template Syntax Reference](/llms.mdx/docs/guides/template-functions.md): Template syntax reference for Lynq: available variables, custom functions (toHost, trunc63, sha1sum, fromJson), Sprig library, and advanced techniques.
-- [Template Type Conversion](/llms.mdx/docs/guides/typed-values.md): Type conversion in Lynq templates: use int, float, and bool functions to produce correctly-typed values for Kubernetes resource fields.
-- [Template Debugging & Migration](/llms.mdx/docs/guides/debug-templates.md): Debug Lynq templates: preview rendering, interpret error messages, and safely evolve templates over time with orphan cleanup and re-adoption.
-- [Policy Combinations - Practical Examples](/llms.mdx/docs/guides/policy-recipes.md): Practical examples of combining CreationPolicy, DeletionPolicy, ConflictPolicy, and PatchStrategy in real-world LynqForms.
+- [Templates](/llms.mdx/docs/guides/templates.md): Lynq templates are Go text/template strings with 200+ Sprig functions and a few Lynq functions. Template syntax, variables, examples and best practices.
+- [Template Syntax Reference](/llms.mdx/docs/guides/template-functions.md): Template syntax reference for Lynq: available variables, custom functions (toHost, trunc63, sha1sum, fromJson), the Sprig library, and techniques for longer templates.
+- [Template Type Conversion](/llms.mdx/docs/guides/typed-values.md): Type conversion in Lynq templates: the int, float and bool functions render typed values for numeric and boolean Kubernetes fields.
+- [Template Debugging & Migration](/llms.mdx/docs/guides/debug-templates.md): Debug Lynq templates: inspect what a LynqNode stores, read operator logs and events, fix common error messages, and migrate off the deprecated .hostOrUrl variable.
+- [Policy Combinations - Practical Examples](/llms.mdx/docs/guides/policy-recipes.md): Four examples of combining creationPolicy, deletionPolicy, conflictPolicy and patchStrategy in a LynqForm: a PVC, an init Job, an application Deployment and a retained ConfigMap.
 - [Policy Operations](/llms.mdx/docs/guides/change-policies.md): Runbooks for policy operations: cascade deletion protection, conflict resolution, and migrating between policy types.
-- [Field-Level Ignore](/llms.mdx/docs/guides/field-ignore.md): How to use field-level ignore control to prevent Lynq from overwriting fields managed by other controllers.
+- [Field-Level Ignore](/llms.mdx/docs/guides/field-ignore.md): Use ignoreFields to keep Lynq from overwriting fields that an HPA, another controller or a person manages.
 
 - **Integrations**
 - [Argo CD Integration Guide](/llms.mdx/docs/integrations/argocd.md): Integrate Lynq with Argo CD for GitOps-driven node provisioning. Create and sync Argo CD Applications from database records.
 - [Flux Integration Guide](/llms.mdx/docs/integrations/flux.md): Use Lynq with Flux for GitOps-style node provisioning. Manage GitRepositories and Kustomizations per node from database records.
 - [Crossplane Integration](/llms.mdx/docs/integrations/crossplane.md): Combine Lynq with Crossplane to provision cloud infrastructure per node. Covers database-per-node and cloud resource templates.
 - [Crossplane Full-Stack Production Walkthrough](/llms.mdx/docs/integrations/crossplane-fullstack.md): Production full-stack Crossplane + Lynq walkthrough: RDS database, S3 bucket, CloudFront CDN, and Kubernetes workloads provisioned per node.
-- [ExternalDNS Integration Guide](/llms.mdx/docs/integrations/external-dns.md): Automatically manage DNS records per node using ExternalDNS with Route53, Cloudflare, and other providers.
+- [ExternalDNS Integration Guide](/llms.mdx/docs/integrations/external-dns.md): Create and delete a DNS record per row with ExternalDNS and Lynq, on Route53, Cloudflare and other providers.
 
 - **Reference**
 - [API Reference](/llms.mdx/docs/reference/api.md): Lynq Kubernetes CRD reference index — LynqHub, LynqForm, LynqNode overview, common types, shared labels/annotations, and kubectl commands.
@@ -44,14 +44,14 @@
 
 - **Operate**
 - [Monitoring & Observability](/llms.mdx/docs/operate/monitoring.md): Set up Prometheus metrics, Grafana dashboards, and structured logging for Lynq. Includes metrics catalog, events reference, and alerting overview.
-- [Prometheus Query Examples](/llms.mdx/docs/operate/prometheus-queries.md): Production-ready Prometheus query examples for Lynq: health, performance, conflicts, rollouts, and hub metrics.
-- [Alert Runbooks](/llms.mdx/docs/operate/runbooks.md): Step-by-step runbooks for each Lynq Prometheus alert. Covers diagnosis, root cause analysis, and resolution for every alert rule.
+- [Prometheus Query Examples](/llms.mdx/docs/operate/prometheus-queries.md): PromQL queries for Lynq metrics: node health, conflicts, failures, reconciliation performance, hub status and capacity.
+- [Alert Runbooks](/llms.mdx/docs/operate/runbooks.md): A runbook for each Lynq Prometheus alert: what fires it, how to diagnose it, how to resolve it and how to confirm it cleared.
 - [Troubleshooting](/llms.mdx/docs/operate/troubleshooting.md): Diagnose Lynq issues by symptom: TLS errors, hub sync failures, nodes not provisioning, resource lifecycle problems, and performance.
-- [Security Guide](/llms.mdx/docs/operate/security.md): Security hardening for Lynq: credential management with SecretRef, RBAC least-privilege roles, audit logging, and namespace isolation practices.
-- [Performance Tuning Guide](/llms.mdx/docs/operate/performance.md): Tuning guide for Lynq at scale. Covers concurrency flags, requeue intervals, watch predicates, and large node count recommendations.
-- [Controller Resource Sizing](/llms.mdx/docs/operate/sizing.md): Right-size the Lynq controller pod with real observed data — sub-100m CPU and sub-120MB memory at 300+ LynqNodes — and understand why resources scale the way they do.
-- [Dashboard](/llms.mdx/docs/operate/dashboard.md): Install and configure the Lynq Dashboard web UI. Visualize Hub, Form, and Node topology, and monitor operator status in real-time.
+- [Security Guide](/llms.mdx/docs/operate/security.md): Secure a Lynq installation: datasource credentials in Secrets, operator RBAC, audit logging, and per-node isolation with namespaces, NetworkPolicy and ResourceQuota.
+- [Performance Tuning Guide](/llms.mdx/docs/operate/performance.md): Tune Lynq for hundreds of LynqNodes: sync interval, readiness timeouts, creation policy, template shape, resource limits and the metrics to watch.
+- [Controller Resource Sizing](/llms.mdx/docs/operate/sizing.md): Set CPU and memory for the Lynq controller pod from observed usage (under 100m CPU and 120 MB memory at 300+ LynqNodes), and see why usage scales with managed objects.
+- [Dashboard](/llms.mdx/docs/operate/dashboard.md): Install and configure the Lynq Dashboard, a read-only web UI that shows the Hub, Form and Node topology and resource status, refreshed every 30 seconds.
 
 - **Contribute**
-- [Development Guide](/llms.mdx/docs/contribute/development.md): Developer guide for building and testing Lynq locally. Covers prerequisites, local cluster setup, build commands, and E2E tests.
-- [Contributing a New Datasource](/llms.mdx/docs/contribute/datasource-adapter.md): Guide for implementing a new datasource adapter for Lynq. Covers the Datasource interface, factory registration, API types, and testing.
+- [Development Guide](/llms.mdx/docs/contribute/development.md): Build and test Lynq locally: prerequisites, a local cluster, make targets and E2E tests on kind.
+- [Contributing a New Datasource](/llms.mdx/docs/contribute/datasource-adapter.md): How to add a datasource adapter to Lynq: the Datasource interface, factory registration, API types and tests.

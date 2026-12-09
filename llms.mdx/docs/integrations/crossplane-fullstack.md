@@ -1,15 +1,15 @@
 # Crossplane Full-Stack Production Walkthrough (/docs/integrations/crossplane-fullstack)
 
-This guide deploys a complete production application per node:
+This walkthrough deploys one application per row, with these resources:
 
-- **PostgreSQL Database** — isolated database on a shared RDS instance
-- **S3 Bucket** — static asset storage
-- **CloudFront CDN** — global CDN (provisioned async; does not block node readiness)
-- **Backend API** — Deployment with database and S3 access
-- **Frontend** — Nginx with CDN acceleration
+- **PostgreSQL database**: a database of its own on a shared RDS instance.
+- **S3 bucket**: storage for static assets.
+- **CloudFront distribution**: a CDN in front of the bucket. It has `waitForReady: false`, so the LynqNode does not wait for it.
+- **Backend API**: a Deployment with access to the database and the bucket.
+- **Frontend**: Nginx, served through the CDN.
 
 <Callout type="info" title="Time to working">
-Node becomes ready in ~5 minutes. CloudFront takes 15-30 minutes and provisions in the background.
+A LynqNode becomes Ready in about 5 minutes. CloudFront takes 15 to 30 minutes and finishes after that.
 </Callout>
 
 For the minimal setup, see [Crossplane Integration](/docs/integrations/crossplane).
@@ -17,11 +17,11 @@ For the minimal setup, see [Crossplane Integration](/docs/integrations/crossplan
 ## Prerequisites [#prerequisites]
 
 - Crossplane installed with AWS providers (RDS, S3, CloudFront, SQL). See [Crossplane Integration](/docs/integrations/crossplane#installation).
-- Shared RDS instance already running (see Step 1 below).
+- A shared RDS instance (Step 1 creates it).
 
 ## Step 1: Shared RDS Instance [#step-1-shared-rds-instance]
 
-Create a single shared RDS instance once. Each node gets its own database within it.
+Create one shared RDS instance. Each row gets its own database inside it:
 
 ```yaml
 apiVersion: rds.aws.upbound.io/v1beta1
@@ -56,7 +56,7 @@ spec:
 
 ## Step 2: Full-Stack LynqForm [#step-2-full-stack-lynqform]
 
-The LynqForm provisions all resources in dependency order. CloudFront is non-blocking (`waitForReady: false`) so nodes become ready in ~5 minutes instead of 30+.
+The LynqForm applies the resources in `dependIds` order. CloudFront has `waitForReady: false`, so a LynqNode is Ready in about 5 minutes instead of more than 30:
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -300,13 +300,13 @@ spec:
 | 8 | Frontend Deployment | 1 min | Yes |
 | 9 | Services + Ingress | 30s | Yes |
 
-**Node ready time: ~5 minutes.** CloudFront finishes in the background.
+A LynqNode is Ready after about 5 minutes. CloudFront finishes later.
 
 ## Advanced Examples [#advanced-examples]
 
 ### Schema-Based Multi-Node (Cost-Effective) [#schema-based-multi-node-cost-effective]
 
-Create isolated schemas within a single database — fastest provisioning (seconds), lowest cost:
+Create one schema per row inside a single database. A schema is created in seconds, and all rows share the cost of one database:
 
 ```yaml
 manifests:
@@ -343,7 +343,7 @@ manifests:
 
 ### Dedicated RDS Instance (Premium Tier) [#dedicated-rds-instance-premium-tier]
 
-Full database isolation for high-value nodes:
+Give a row its own RDS instance, for example for a premium plan:
 
 ```yaml
 manifests:
@@ -380,8 +380,8 @@ manifests:
 
 | Practice | Why |
 |----------|-----|
-| `waitForReady: false` on CloudFront | 5-minute node readiness instead of 30+ minutes |
-| `deletionPolicy: Retain` on databases | Prevent data loss when node is deactivated |
+| `waitForReady: false` on CloudFront | The LynqNode is Ready in about 5 minutes instead of more than 30 |
+| `deletionPolicy: Retain` on databases | Deactivating a row does not delete its data |
 | `writeConnectionSecretToRef` for credentials | Avoid hardcoding in templates |
 | Tag all cloud resources with `lynq.sh/uid` | Cost allocation and orphan detection |
 
@@ -409,7 +409,7 @@ curl https://acme.example.com/api/health
 
 **CloudFront stuck in InProgress > 45 minutes**
 
-This is abnormal — 15-30 minutes is expected. Check the AWS CloudFront console. The application should still be working via the S3 fallback URL.
+15 to 30 minutes is expected, so check the AWS CloudFront console. The application should still respond through the S3 fallback URL.
 
 **Database connection error**
 
@@ -421,7 +421,7 @@ kubectl get secret acme-db-creds  # Verify credentials were written
 
 **S3 access denied**
 
-Verify the CloudFront OAI is referenced correctly in the bucket policy. Check:
+Check that the bucket policy references the CloudFront OAI, then check the bucket's Ready condition:
 ```bash
 kubectl get bucket acme-assets -o jsonpath='{.status.conditions[?(@.type=="Ready")]}'
 ```
@@ -436,7 +436,7 @@ kubectl delete pod -n crossplane-system -l pkg.crossplane.io/provider=provider-a
 
 ## See Also [#see-also]
 
-- [Crossplane Integration](/docs/integrations/crossplane) — Overview, minimal example, prerequisites.
-- [Dependencies](/docs/concepts/dependencies) — `waitForReady` and `dependIds` for ordered provisioning.
-- [Policies](/docs/concepts/policies) — `deletionPolicy: Retain` for stateful cloud resources.
-- [Crossplane Docs](https://docs.crossplane.io/) — Provider-specific CRD reference.
+- [Crossplane Integration](/docs/integrations/crossplane): installation and a minimal example.
+- [Dependencies](/docs/concepts/dependencies): `waitForReady` and `dependIds` for ordered provisioning.
+- [Policies](/docs/concepts/policies): `deletionPolicy: Retain` for stateful cloud resources.
+- [Crossplane Docs](https://docs.crossplane.io/): provider CRD reference.

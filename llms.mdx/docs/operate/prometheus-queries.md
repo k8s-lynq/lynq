@@ -1,8 +1,8 @@
 # Prometheus Query Examples (/docs/operate/prometheus-queries)
 
-Ready-to-use PromQL queries for Lynq — node health, reconciliation performance, conflict detection, rollout progress, and hub-level aggregates.
+These PromQL queries cover node health, conflicts, failures, reconciliation performance, hub status and capacity.
 
-All metrics are exposed at `:8443/metrics`. See [Monitoring](/docs/operate/monitoring) for setup and the full metrics catalog.
+Lynq exposes its metrics at `:8443/metrics`. See [Monitoring](/docs/operate/monitoring) for setup and the full metrics catalog.
 
 ## Node Health [#node-health]
 
@@ -427,13 +427,11 @@ min_over_time(lynqnode_condition_status{type="Ready"}[15m]) == 0
 lynqnode_degraded_status{reason="ResourceFailuresAndConflicts"} > 0
 ```
 
-## v1.1.4 Enhanced Status Queries [#v114-enhanced-status-queries]
+## Condition Reason Queries [#condition-reason-queries]
 
-<Callout type="info" title="New in v1.1.4">
-v1.1.4 introduces more granular degraded condition reasons and smart reconciliation with 30-second requeue interval.
-</Callout>
+These queries use the `reason` label on `lynqnode_degraded_status` and the 30-second LynqNode requeue.
 
-### New Degraded Reasons [#new-degraded-reasons]
+### Degraded Reasons [#degraded-reasons]
 
 `ResourcesNotReady` is no longer emitted: not-ready alone is `Ready=False` (`NotAllResourcesReady`), not Degraded. Query not-ready nodes with `lynqnode_condition_status{type="Ready"} == 0`.
 
@@ -451,9 +449,9 @@ lynqnode_degraded_status{reason="ResourceFailuresAndConflicts"} == 1
 sum(lynqnode_degraded_status == 1) by (reason)
 ```
 
-### Ready Condition Granularity [#ready-condition-granularity]
+### Ready Condition [#ready-condition]
 
-Check why nodes are not ready:
+Find nodes that are not ready:
 
 ```promql
 # All not-ready nodes with detailed reason
@@ -467,9 +465,9 @@ lynqnode_condition_status{type="Ready"} != 1 and lynqnode_condition_status{type=
 #          ResourcesFailed, NotAllResourcesReady
 ```
 
-### Smart Reconciliation Monitoring [#smart-reconciliation-monitoring]
+### Requeue Monitoring [#requeue-monitoring]
 
-Monitor the 30-second requeue behavior:
+Each LynqNode is requeued every 30 seconds (`RequeueAfter: 30s`). Watch the reconcile rate and latency:
 
 ```promql
 # Reconciliation frequency (should show ~2 per minute per node in v1.1.4+)
@@ -490,7 +488,7 @@ rate(lynqnode_reconcile_duration_seconds_count{result="status_only"}[5m])
 
 ### Readiness Tracking [#readiness-tracking]
 
-Track how quickly resources become ready:
+Track how many resources are ready:
 
 ```promql
 # Percentage of resources ready
@@ -506,14 +504,16 @@ avg(rate(lynqnode_reconcile_duration_seconds_sum{result="success"}[5m]) /
 
 ## Tips for Using These Queries [#tips-for-using-these-queries]
 
-1. **Adjust Time Windows**: Change `[5m]`, `[1h]`, `[24h]` based on your needs
-2. **Filter by Namespace**: Add `{namespace="default"}` to filter
-3. **Filter by Node**: Add `{lynqnode="my-node"}` to focus on specific nodes
-4. **Combine Queries**: Use `and`, `or`, `unless` for complex conditions
-5. **Aggregation**: Use `sum`, `avg`, `max`, `min` for aggregations
-6. **Top/Bottom N**: Use `topk(N, ...)` or `bottomk(N, ...)`
+- **Time window**: change `[5m]`, `[1h]` or `[24h]` to fit the question.
+- **Namespace**: add `{namespace="default"}`.
+- **Node**: add `{lynqnode="my-node"}`.
+- **Combining**: join conditions with `and`, `or` or `unless`.
+- **Aggregation**: use `sum`, `avg`, `max` or `min`.
+- **Top or bottom N**: use `topk(N, ...)` or `bottomk(N, ...)`.
 
 ### Example: Filter by Namespace and Time [#example-filter-by-namespace-and-time]
+
+Both filters together:
 
 ```promql
 # Failed resources in default namespace, last 1 hour
@@ -525,6 +525,6 @@ rate(lynqnode_conflicts_total{lynqnode="acme-prod-template", namespace="default"
 
 ## See Also [#see-also]
 
-- [Monitoring Guide](/docs/operate/monitoring) - Complete monitoring documentation
-- [Alert Rules](https://github.com/k8s-lynq/lynq/blob/main/config/prometheus/alerts.yaml) - Prometheus alert rules
-- [Troubleshooting](/docs/operate/troubleshooting) - Common issues and solutions
+- [Monitoring](/docs/operate/monitoring): setup, metrics catalog, events and alerts
+- [Alert Rules](https://github.com/k8s-lynq/lynq/blob/main/config/prometheus/alerts.yaml): the Prometheus alert rules
+- [Troubleshooting](/docs/operate/troubleshooting): common issues and fixes

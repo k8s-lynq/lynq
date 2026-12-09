@@ -1,6 +1,6 @@
 # Datasource Configuration (/docs/guides/datasource)
 
-LynqHub polls your database at a configured interval, reads active rows, and reconciles the corresponding LynqNode CRs. This page covers connecting a datasource, mapping columns to template variables, and handling common schema shapes.
+A LynqHub polls your datasource every `syncInterval` (default 30s), reads the active rows, and reconciles the corresponding LynqNode CRs. You connect the datasource in `spec.source` and map its columns to template variables in `valueMappings` and `extraValueMappings`.
 
 ## Supported Datasources [#supported-datasources]
 
@@ -9,17 +9,23 @@ LynqHub polls your database at a configured interval, reads active rows, and rec
 | MySQL | TCP | `source.mysql` |
 | PostgreSQL | TCP | `source.postgresql` |
 | SQLite | Read-only mounted file | `source.sqlite` |
-| Custom | [Contribute](/docs/contribute/datasource-adapter) | — |
+| Custom | [Contribute](/docs/contribute/datasource-adapter) | none |
 
-## PostgreSQL connection [#postgresql-connection]
+## PostgreSQL Connection [#postgresql-connection]
 
-Set `source.type` to `postgresql`. Under `source.postgresql`, set `host`, `database`, `username`, and `table`. The port defaults to 5432. Use `passwordRef.name` and `passwordRef.key` for the password Secret in the Hub namespace. Use `schema` to qualify a table or view, for example schema `public` and table `nodes`. Names are case-sensitive. The default `sslMode` is `verify-full`, which checks the host name and certificate against the manager's trust store. Use `disable` for a local test server without TLS.
+Set `source.type` to `postgresql`. Under `source.postgresql`, set `host`, `database`, `username`, and `table`. The port defaults to 5432. Use `passwordRef.name` and `passwordRef.key` for the password Secret in the Hub namespace. Use `schema` to qualify a table or view, for example schema `public` and table `nodes`. Lynq quotes the schema, table and column names, so they are case-sensitive.
 
-## SQLite connection [#sqlite-connection]
+`sslMode` accepts `disable`, `require`, `verify-ca` and `verify-full`. The default `verify-full` checks the certificate chain and the host name against the manager's system trust store. Use `disable` for a local test server without TLS.
 
-Set `source.type` to `sqlite`. Under `source.sqlite`, set `file` to a file name such as `nodes.db` and `table` to a table or view. For a Hub in namespace `production`, mount its directory at `/var/lib/lynq/sqlite/production` in the manager. Helm accepts volumes and read-only mounts through `manager.volumes` and `manager.volumeMounts`. Provision trusted dataset directories separately for each namespace and mount them on every eligible manager replica. Keep control of file names and links with the volume administrator. Any Hub in the same namespace can query the files in its directory.
+<RepoFile path="examples/datasources/postgresql.yaml" />
 
-The manager opens the file read-only on each sync. For snapshots, publish a complete SQLite backup by atomic replacement in the mounted directory. For a live WAL database, readers and the writer must share a host and have access to the WAL and shared-memory files. A missing file or failed query leaves existing LynqNodes in place.
+## SQLite Connection [#sqlite-connection]
+
+Set `source.type` to `sqlite`. Under `source.sqlite`, set `file` to a file name such as `nodes.db` (no directory part) and `table` to a table or view. There is no Secret. For a Hub in namespace `production`, mount its directory at `/var/lib/lynq/sqlite/production` in the manager. Helm accepts volumes and read-only mounts through `manager.volumes` and `manager.volumeMounts`. Provision trusted dataset directories separately for each namespace and mount them on every eligible manager replica. Keep control of file names and links with the volume administrator. Any Hub in the same namespace can query the files in its directory.
+
+The manager runs as UID 65532 (the distroless `nonroot` user), so the directory and files must be readable by it. It opens the file read-only on each sync. For snapshots, publish a complete SQLite backup by atomic replacement in the mounted directory. For a live WAL database, readers and the writer must share a host and have access to the WAL and shared-memory files. A missing file or failed query leaves existing LynqNodes in place.
+
+<RepoFile path="examples/datasources/sqlite.yaml" />
 
 ## MySQL Connection [#mysql-connection]
 
@@ -46,15 +52,17 @@ spec:
 
 | Field | Description | Default |
 |-------|-------------|---------|
-| `host` | MySQL hostname or IP | — |
+| `host` | MySQL hostname or IP | none |
 | `port` | MySQL port | `3306` |
-| `username` | Database user (use read-only) | — |
-| `passwordRef` | Secret containing the password | — |
-| `database` | Database name | — |
-| `table` | Table or view name | — |
+| `username` | Database user (use read-only) | none |
+| `passwordRef` | Secret containing the password | none |
+| `database` | Database name | none |
+| `table` | Table or view name | none |
 | `syncInterval` | Poll frequency (`30s`, `1m`, `5m`) | `30s` |
 
-**Kubernetes Secret:**
+The MySQL block has no TLS setting.
+
+The password comes from a Secret:
 
 ```yaml
 apiVersion: v1
@@ -71,7 +79,7 @@ stringData:
 
 ### Required [#required]
 
-Every LynqHub needs exactly two required mappings:
+Every LynqHub needs these two mappings:
 
 ```yaml
 valueMappings:
@@ -79,13 +87,13 @@ valueMappings:
   activate: is_active  # activation flag
 ```
 
-**`uid`** — Unique string identifier per row. Used in resource naming and labels.
+**`uid`**: a unique string identifier per row. It is used in resource names and labels.
 
-**`activate`** — Controls whether a row is provisioned. Accepted truthy values: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Everything else (including `NULL`) is treated as inactive.
+**`activate`**: decides whether a row is provisioned. The truthy values are `1`, `true`, `TRUE`, `True`, `yes`, `YES` and `Yes`. Every other value, `NULL` included, is inactive.
 
 ### Extra Mappings [#extra-mappings]
 
-Any additional columns can be mapped to template variables:
+Map any other column to a template variable:
 
 ```yaml
 extraValueMappings:
@@ -94,11 +102,13 @@ extraValueMappings:
   maxUsers: max_user_count
 ```
 
-These become available in all templates as `{{ .planId }}`, `{{ .region }}`, etc.
+Templates read them as `{{ .planId }}`, `{{ .region }}` and so on.
 
 ## Schema Examples [#schema-examples]
 
 ### Simple table [#simple-table]
+
+In MySQL:
 
 ```sql
 CREATE TABLE node_configs (
@@ -120,7 +130,7 @@ extraValueMappings:
 
 ### TINYINT activate column [#tinyint-activate-column]
 
-Filtering accepts each datasource's truthy values. Templates receive the string representation of the column. For example, an active PostgreSQL `boolean` renders as `"true"`, while a MySQL `TINYINT(1)` or a SQLite integer flag renders as `"1"`. If another application needs a particular spelling, normalize the column in a view.
+The same truthy values apply to every datasource. Templates receive the string representation of the column. For example, an active PostgreSQL `boolean` renders as `"true"`, while a MySQL `TINYINT(1)` or a SQLite integer flag renders as `"1"`. If another application needs a particular spelling, normalize the column in a view.
 
 ```sql
 CREATE TABLE nodes (
@@ -137,7 +147,7 @@ valueMappings:
 
 ### Status string (requires a VIEW) [#status-string-requires-a-view]
 
-If your activate column holds strings like `"active"` / `"inactive"`, those aren't directly valid. Create a view to transform them. For example, in MySQL:
+Strings such as `"active"` and `"inactive"` are not truthy values, so every such row is inactive. Create a view that maps them to `1` and `0`. In MySQL:
 
 ```sql
 CREATE VIEW node_configs AS
@@ -151,11 +161,11 @@ SELECT
 FROM nodes;
 ```
 
-Then point the hub at the view name instead of the raw table. See [Datasource Views](/docs/guides/mysql-views) for more VIEW patterns.
+Then set the hub's `table` to the view name. [Datasource Views](/docs/guides/mysql-views) has more view patterns.
 
 ## Best Practices [#best-practices]
 
-**Use a read-only database user.** Lynq only needs SELECT on the target table/view.
+**Use a read-only database user.** Lynq needs only SELECT on the target table or view. In MySQL:
 
 ```sql
 CREATE USER 'node_reader'@'%' IDENTIFIED BY 'secure_password';
@@ -163,15 +173,17 @@ GRANT SELECT ON nodes.node_configs TO 'node_reader'@'%';
 FLUSH PRIVILEGES;
 ```
 
+In PostgreSQL, grant `USAGE` on the schema and `SELECT` on the table or view. SQLite has no users: the manager opens the file read-only.
+
 **Use a VIEW to isolate sensitive columns.** Grant SELECT only on the view, not the underlying table.
 
-**Index the activate column** for faster filtering at scale:
+**An index on the activate column does not speed up the sync.** The sync query has no `WHERE` clause: it reads every row and the manager filters on `activate`. An index helps only your own queries on the column:
 
 ```sql
 CREATE INDEX idx_active ON nodes(is_active);
 ```
 
-**Set syncInterval based on scale:**
+**Set `syncInterval` by the number of rows.** A longer interval means fewer queries and a later reaction to a row change:
 
 ```yaml
 syncInterval: 30s  # development
@@ -181,7 +193,7 @@ syncInterval: 5m   # large deployments (1000+ nodes)
 
 ## Troubleshooting [#troubleshooting]
 
-**Nodes not created — check activate values:**
+**No nodes created.** Check the activate values (MySQL):
 
 ```sql
 SELECT node_id, is_active FROM node_configs
@@ -189,20 +201,20 @@ WHERE is_active NOT IN ('0', '1', 'true', 'false', 'yes', 'no', 'TRUE', 'FALSE')
 -- Any rows here have invalid activate values
 ```
 
-**Check operator logs for sync errors:**
+**Sync errors.** A failed connection or query emits a `DatabaseQueryFailed` event on the hub and sets its `Ready` condition to `False` with reason `DatabaseConnectionFailed`. Check the operator logs for the error:
 
 ```bash
 kubectl logs -n lynq-system -l control-plane=controller-manager | grep -i "hub\|sync\|query"
 ```
 
-**Connection errors — test from inside the cluster:**
+**Connection errors.** Test the connection from inside the cluster. This example is for MySQL; for PostgreSQL, run `psql` with the same host, user and `sslmode`:
 
 ```bash
 kubectl run mysql-test --rm -it --image=mysql:8 -- \
   mysql -h mysql.default.svc.cluster.local -u node_reader -p
 ```
 
-**Verify the Secret:**
+**Wrong password.** Check the Secret:
 
 ```bash
 kubectl get secret mysql-credentials -n lynq-system -o jsonpath='{.data.password}' | base64 -d
@@ -225,7 +237,7 @@ extraValueMappings:
 
 ## See Also [#see-also]
 
-- [Datasource Views](/docs/guides/mysql-views) — VIEW patterns and a complete pre-deployment verification checklist
-- [Templates](/docs/guides/templates) — using datasource variables in templates
-- [Security](/docs/operate/security) — credential management
-- [Contributing a Datasource](/docs/contribute/datasource-adapter) — implement another source
+- [Datasource Views](/docs/guides/mysql-views): view patterns and a verification checklist before deployment
+- [Templates](/docs/guides/templates): using datasource variables in templates
+- [Security](/docs/operate/security): credential management
+- [Contributing a Datasource](/docs/contribute/datasource-adapter): implement another source

@@ -2,20 +2,21 @@
 
 ## Security Checklist [#security-checklist]
 
-Before going to production:
+Check these before you run Lynq in production:
 
-- [ ] Server datasource passwords are stored in Secrets in the hub namespace and referenced via `passwordRef`.
+- [ ] MySQL and PostgreSQL passwords are stored in Secrets in the hub namespace and referenced via `passwordRef`.
+- [ ] PostgreSQL hubs keep `sslMode: verify-full` (the default) unless the server is a local test instance. The MySQL block has no TLS setting.
 - [ ] For SQLite, only trusted administrators can populate or replace files in the namespace directory. Mount it read-only on eligible manager replicas. All hubs in the namespace can query its files.
-- [ ] Operator ClusterRole scoped to only the API groups your nodes need
-- [ ] `secrets` verb limited to the namespaces where node Secrets are created
-- [ ] Kubernetes audit policy captures changes to `operator.lynq.sh` resources
-- [ ] Container images scanned for vulnerabilities
-- [ ] Node isolation strategy chosen (namespace-per-node recommended)
-- [ ] NetworkPolicies applied if nodes should not communicate with each other
+- [ ] The operator ClusterRole covers only the API groups your nodes need.
+- [ ] Access to `secrets` is limited to the namespaces where node Secrets are created.
+- [ ] The Kubernetes audit policy records changes to `operator.lynq.sh` resources.
+- [ ] Container images are scanned for vulnerabilities.
+- [ ] A node isolation model is chosen (namespace-per-node is recommended).
+- [ ] NetworkPolicies are applied if nodes should not reach each other.
 
 ## Credentials Management [#credentials-management]
 
-Always use Kubernetes Secrets for sensitive data. Never hardcode credentials in CRDs or templates.
+Keep credentials in Kubernetes Secrets, never in CRDs or templates. Create the Secret:
 
 ```yaml
 apiVersion: v1
@@ -28,7 +29,7 @@ stringData:
   password: your-secure-password
 ```
 
-Reference in LynqHub:
+Reference it from the LynqHub:
 
 ```yaml
 spec:
@@ -39,9 +40,11 @@ spec:
         key: password
 ```
 
-**Rotating credentials:** Update the Secret — the operator detects the change and reconnects automatically. No pod restart required.
+A `postgresql` block takes the same `passwordRef`. A SQLite hub has no credentials: access is controlled by who can write to the mounted directory.
 
-**Sensitive data in templates:** Store only references in database columns, not actual secrets.
+**Rotating credentials**: update the Secret. On its next sync, the LynqHub sees the changed password and rebuilds its datasource connection. No pod restart is needed.
+
+**Sensitive data in templates**: store only references in database columns, never the secrets themselves.
 
 ```sql
 -- Store a reference, not the value
@@ -62,17 +65,17 @@ env:
 
 ### Operator Permissions [#operator-permissions]
 
-The operator service account (`lynq-controller-manager`) requires:
+The default RBAC in `config/rbac/` grants the operator service account (`lynq-controller-manager`):
 
 | Resource | Verbs | Scope |
 |----------|-------|-------|
-| `lynqhubs`, `lynqforms`, `lynqnodes` | `*` | Cluster |
+| `lynqhubs`, `lynqforms`, `lynqnodes` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
 | `lynqhubs/status`, `lynqforms/status`, `lynqnodes/status` | `get`, `update`, `patch` | Cluster |
-| `namespaces` | `get`, `list`, `watch`, `create` | Cluster |
-| Managed resources (Deployments, Services, etc.) | `*` | Target namespaces |
-| `events` | `create`, `patch` | All namespaces |
-| `leases` | `get`, `create`, `update` | `lynq-system` |
-| `secrets` | `*` | Namespaces with node credentials |
+| `namespaces` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
+| Managed resources (Deployments, Services, etc.) | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
+| `events` | `create`, `patch` | Cluster |
+| `leases` | `get`, `list`, `watch`, `create`, `update`, `patch`, `delete` | `lynq-system` |
+| `secrets` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
 
 ### Minimal Single-Namespace Role [#minimal-single-namespace-role]
 
@@ -144,7 +147,7 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager | grep forbidden
 
 ## Audit Logging [#audit-logging]
 
-Configure Kubernetes audit policy to capture all changes to Lynq CRDs:
+Configure the Kubernetes audit policy to record every change to Lynq resources:
 
 ```yaml
 # audit-policy.yaml
@@ -157,17 +160,17 @@ rules:
     resources: ["lynqhubs", "lynqforms", "lynqnodes"]
 ```
 
-Monitor events for lifecycle changes:
+Watch events for lifecycle changes:
 
 ```bash
 kubectl get events --all-namespaces --field-selector involvedObject.kind=LynqNode
 ```
 
-## Multi-Tenant Isolation [#multi-tenant-isolation]
+## Compliance Patterns [#compliance-patterns]
 
-To isolate node resources using namespace-per-node, NetworkPolicy, and ResourceQuota, see [Multi-Tenant Isolation](/docs/operate/security#multi-tenant-isolation).
+To isolate node resources with namespace-per-node, NetworkPolicy and ResourceQuota, see [Multi-Tenant Isolation](/docs/operate/security#multi-tenant-isolation).
 
-Key compliance patterns using Lynq policies:
+Lynq policies that support common compliance requirements:
 
 ```yaml
 # Retain PVC data after node deletion (compliance/audit)
@@ -193,34 +196,34 @@ go list -json -m all | nancy sleuth
 
 ## See Also [#see-also]
 
-- [Multi-Tenant Isolation](/docs/operate/security#multi-tenant-isolation) — namespace isolation, NetworkPolicy, ResourceQuota.
-- [Configuration](/docs/reference/configuration) — controller flags and resource limits.
-- [Installation](/docs/install) — initial RBAC setup via Helm or Kustomize.
+- [Multi-Tenant Isolation](/docs/operate/security#multi-tenant-isolation): namespace isolation, NetworkPolicy, ResourceQuota.
+- [Configuration](/docs/reference/configuration): controller flags and resource limits.
+- [Installation](/docs/install): initial RBAC setup with Helm or Kustomize.
 
-## Multi-Tenant Isolation [#multi-tenant-isolation-1]
+## Multi-Tenant Isolation [#multi-tenant-isolation]
 
-Each node gets its own namespace, network boundary, and resource quota — enforced by Lynq automatically from database rows. Add a customer; isolation follows.
+Each node can get its own namespace, NetworkPolicies and ResourceQuota from the same LynqForm. When a row is added, the LynqHub creates its LynqNode on the next sync, and the node's namespace, policies and quota are applied with its other resources.
 
 <Callout type="info" title="Time to working">
-~10 minutes to apply the complete isolation template. New nodes are isolated automatically from the first sync.
+About 10 minutes to apply the complete isolation template. A new node gets its isolation resources on the first sync that sees its row.
 </Callout>
 
 ### How It Works [#how-it-works]
 
-- **Namespace-per-node** — `targetNamespace: "{{ .uid }}"` creates a dedicated namespace for every node.
-- **NetworkPolicy** — default-deny plus allow-internal rules confine traffic to the node's own namespace.
-- **ResourceQuota** — CPU/memory/pod limits prevent any single node from exhausting cluster resources.
+- **Namespace-per-node**: `targetNamespace: "{{ .uid }}"` puts each node's resources in a namespace of its own.
+- **NetworkPolicy**: default-deny plus allow-internal rules keep traffic inside the node's namespace.
+- **ResourceQuota**: CPU, memory and pod limits keep one node from using up cluster resources.
 
 ### Prerequisites [#prerequisites]
 
 - A CNI that enforces NetworkPolicy (Calico, Cilium, Weave Net, or similar). Flannel does not enforce policies by default.
-- Operator RBAC must include `namespaces` create/delete and `networkpolicies` all verbs.
+- Operator RBAC must allow `create` and `delete` on `namespaces` and all verbs on `networkpolicies`. The default `config/rbac/role.yaml` does.
 
 ### Isolation Models [#isolation-models]
 
 #### Namespace-per-Node (Recommended) [#namespace-per-node-recommended]
 
-Each node gets its own namespace for complete isolation:
+Each node gets a namespace of its own:
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -247,7 +250,7 @@ spec:
 
 #### Shared Namespace with Labels [#shared-namespace-with-labels]
 
-Multiple nodes share namespaces, isolated by label selectors. Simpler but provides weaker security boundaries:
+Several nodes share a namespace and are separated by label selectors. This is simpler, and the security boundary is weaker:
 
 ```yaml
 deployments:
@@ -284,7 +287,7 @@ networkPolicies:
 
 #### Allow Internal Communication [#allow-internal-communication]
 
-Pods within the same node namespace can communicate:
+Let pods in the same node namespace reach each other:
 
 ```yaml
 networkPolicies:
@@ -311,7 +314,7 @@ networkPolicies:
 
 #### Allow DNS Resolution [#allow-dns-resolution]
 
-Required for any pod that resolves service names:
+Any pod that resolves service names needs this:
 
 ```yaml
 networkPolicies:
@@ -339,7 +342,7 @@ networkPolicies:
 
 #### Allow External Ingress [#allow-external-ingress]
 
-Permit traffic from your ingress controller:
+Allow traffic from your ingress controller:
 
 ```yaml
 networkPolicies:
@@ -367,7 +370,7 @@ networkPolicies:
 
 ### Resource Quotas per Node [#resource-quotas-per-node]
 
-Prevent resource exhaustion by scoping CPU, memory, and object counts per namespace:
+Limit CPU, memory and object counts per namespace:
 
 ```yaml
 manifests:
@@ -393,7 +396,7 @@ manifests:
 
 ### Complete Isolation Template [#complete-isolation-template]
 
-Combine namespace, network policies, and quota into a single LynqForm:
+The namespace, network policies and quota in one LynqForm:
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -508,13 +511,13 @@ kubectl describe resourcequota node-quota -n acme-corp
 ### Caveats [#caveats]
 
 - **CNI requirement**: NetworkPolicy enforcement requires a compatible CNI plugin. Flannel does not enforce policies without an additional plugin.
-- **Namespace deletion lag**: When a node is deactivated, Lynq deletes the namespace. Kubernetes namespace deletion is asynchronous — the namespace enters `Terminating` state while child resources are cleaned up. This can take 30–60 seconds for namespaces with many resources.
-- **ResourceQuota is not a hard wall**: CPU limits only apply when pods specify `resources.limits`. Pods without limits can still exhaust node CPU.
-- **NetworkPolicy scope**: Policies only apply within the cluster. They do not control traffic to/from external services unless you add explicit egress rules for those CIDRs.
+- **Namespace deletion lag**: when a node is deactivated, Lynq deletes the namespace. Kubernetes deletes namespaces asynchronously: the namespace stays `Terminating` while its resources are cleaned up. This can take 30–60 seconds for namespaces with many resources.
+- **ResourceQuota limits only what pods declare**: CPU limits apply only when pods set `resources.limits`. Pods without limits can still use up node CPU.
+- **NetworkPolicy scope**: policies apply only within the cluster. They do not control traffic to or from external services unless you add egress rules for those CIDRs.
 
 ### See Also [#see-also-1]
 
-- [Security Guide](/docs/operate/security) — RBAC, credentials, and audit logging.
-- [Dependencies](/docs/concepts/dependencies) — Order namespace creation before deploying workloads into it.
-- [Policies](/docs/concepts/policies) — DeletionPolicy Retain for keeping namespaces after node deactivation.
-- [Templates](/docs/guides/templates) — Dynamic namespace naming and targetNamespace.
+- [Security Guide](/docs/operate/security): RBAC, credentials and audit logging.
+- [Dependencies](/docs/concepts/dependencies): create the namespace before the workloads in it.
+- [Policies](/docs/concepts/policies): `deletionPolicy: Retain` keeps namespaces after a node is deactivated.
+- [Templates](/docs/guides/templates): namespace names from templates, and `targetNamespace`.

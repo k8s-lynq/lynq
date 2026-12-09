@@ -6,4 +6,4 @@
 3:[["children",{"s":{"n":"slug","t":"d","k":"introducing-lynq-dashboard","s":[]},"h":96,"c":"$Q4"}]]
 2:[["children",{"s":"blog","h":96,"c":"$Q3"}]]
 1:[["children",{"s":"(home)","h":96,"c":"$Q2"}]]
-0:{"b":"WbZfSbmgLEz3EnTgk3WTd","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"J9OgT4uKV1BP4OoMNz7zt","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

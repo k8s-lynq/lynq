@@ -1,6 +1,6 @@
 # Why Lynq (/docs/why)
 
-Lynq is a Kubernetes operator that provisions and reconciles a set of Kubernetes resources for every active row in your database. Insert a row and its resources appear; change the row and they follow; deactivate or delete it and they are cleaned up — without writing a controller.
+Lynq is a Kubernetes operator that provisions and reconciles a set of Kubernetes resources for every active row in your database. Insert a row and its resources appear. Change the row and they follow. Deactivate or delete it and they are cleaned up. You do not write a controller.
 
 <Illustration id="lynq-loop" />
 
@@ -16,7 +16,7 @@ Lynq is that operator, written once: the table says what should exist, and Lynq 
 
 ## How does it work? [#how-does-it-work]
 
-Three custom resources:
+Lynq has three custom resources:
 
 - **LynqHub** connects to the database, reads the rows every `syncInterval` (default 30s), and maps columns to template variables.
 - **LynqForm** is the blueprint: the Deployments, Services, Ingresses, Jobs and other resources to create for each active row, written as Go templates.
@@ -44,7 +44,7 @@ Lynq works alongside GitOps: keep cluster-level configuration (operators, CRDs, 
 ## What does Lynq not do? [#what-does-lynq-not-do]
 
 - **Datasource polling**: each hub reads a table or view at its configured sync interval. See [Configure a datasource](/docs/guides/datasource).
-- **Polling, not change capture.** Rows are read every `syncInterval`; a change is applied within that interval, not instantly.
+- **Polling, not change capture.** Rows are read every `syncInterval`, so a change is applied within that interval.
 - **Kubernetes resources only.** Cloud resources (databases, buckets, DNS) go through a Kubernetes API such as [Crossplane](/docs/integrations/crossplane) or [ExternalDNS](/docs/integrations/external-dns), which a LynqForm can template.
 - **No approval step per change.** A row change is applied. If every change needs a human sign-off, a Git-based workflow fits better.
 - **Not a replacement for GitOps** for cluster-level configuration.
