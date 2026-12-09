@@ -254,7 +254,8 @@
       "code": [
         "chart/values*.yaml",
         "chart/templates/**",
-        "chart/Chart.yaml"
+        "chart/Chart.yaml",
+        "chart/files/**"
       ],
       "docs": [
         "website/content/docs/install.mdx",
@@ -312,6 +313,24 @@
       "docs": [
         "README.md",
         "website/content/docs/install.mdx"
+      ]
+    },
+    {
+      "name": "Example manifests",
+      "code": [
+        "examples/customer-web/**",
+        "examples/developer-sandboxes/**",
+        "examples/preview-environments/**",
+        "examples/namespace-per-customer/**",
+        "examples/rollout-restart/**"
+      ],
+      "docs": [
+        "website/content/docs/quickstart.mdx",
+        "website/content/examples/developer-sandboxes.mdx",
+        "website/content/examples/preview-environments.mdx",
+        "website/content/examples/custom-domains.mdx",
+        "website/content/blog/namespace-per-customer.mdx",
+        "website/content/blog/redeploy-latest-from-ci.mdx"
       ]
     }
   ],

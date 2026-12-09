@@ -89,7 +89,9 @@ Jobs before and after each LynqNode is applied or deleted, for migrations or ext
 ## Rolling out a template change
 
 A template change does not hit every row at once. `maxSkew` lets only a few LynqNodes update at a
-time; one that is not Ready holds its slot, so the rollout waits for it.
+time; one that is not Ready holds its slot, so the rollout waits for it. To redeploy a mutable tag such as
+`latest` the same way, set `spec.rollout.restartedAt` on the LynqForm
+([guide](https://lynq.sh/blog/redeploy-latest-from-ci)).
 
 <p align="center">
   <picture>

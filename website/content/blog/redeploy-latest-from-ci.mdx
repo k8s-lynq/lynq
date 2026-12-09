@@ -6,7 +6,7 @@ author: Lynq Team
 kind: tutorial
 tags: [rollout, operations, ci]
 ---
-{/* verified against: Lynq built from this branch (rollout.restartedAt, unreleased) on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "restart", LYNQ_IMAGE) */}
+{/* verified against: Lynq built from main before the v1.2.1 tag (rollout.restartedAt) on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "restart", LYNQ_IMAGE) */}
 
 Keep pushing `latest` from CI, and replace the loop that restarts every tenant's Deployment with
 one patch: set `spec.rollout.restartedAt` on the LynqForm. Lynq then restarts the tenants
@@ -27,7 +27,7 @@ the rest.
 
 ## What do you need?
 
-A cluster running Lynq and the MySQL database from the [Quick Start](/docs/quickstart), and a
+A cluster running Lynq 1.2.1 or later and the MySQL database from the [Quick Start](/docs/quickstart), and a
 registry your nodes pull from. This tutorial reuses the ten shops and the LynqHub of
 [Roll out a LynqForm change](/blog/rollout-lynqform-change), in a namespace of its own,
 `redeploy`:
