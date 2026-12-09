@@ -6,7 +6,7 @@ author: Lynq Team
 kind: tutorial
 tags: [rollout, operations]
 ---
-{/* verified against: Lynq 1.2.0 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "rollout") */}
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "rollout") */}
 
 Set `spec.rollout.maxSkew` on the LynqForm. When you change the template, Lynq then updates at
 most that many LynqNodes at a time and starts the next one only when an updated node is Ready
@@ -68,7 +68,7 @@ The LynqForm shows the rollout in its `Rollout` and `Updating` columns:
 
 <Captured name="ro-03-get-form-in-progress" />
 
-Each LynqNode shows its own state. Here `shop-08` is still starting its new pod; the others are Ready, on the old template or already on the new one:
+Each LynqNode shows its own state. Here `shop-10` is still starting its new pod; the others are Ready, on the old template or already on the new one:
 
 <Captured name="ro-04-get-nodes-in-progress" />
 

@@ -6,7 +6,7 @@ author: Lynq Team
 kind: tutorial
 tags: [rollout, operations, ci]
 ---
-{/* verified against: Lynq built from main before the v1.2.1 tag (rollout.restartedAt) on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "restart", LYNQ_IMAGE) */}
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "restart") */}
 
 Keep pushing `latest` from CI, and replace the loop that restarts every tenant's Deployment with
 one patch: set `spec.rollout.restartedAt` on the LynqForm. Lynq then restarts the tenants
