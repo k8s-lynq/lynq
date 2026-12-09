@@ -268,6 +268,10 @@ type TResource struct {
   - `lynq.sh/node`: LynqNode CR name
   - `lynq.sh/node-namespace`: LynqNode CR namespace
 - **Automatic Detection**: Operator automatically detects cross-namespace resources and applies appropriate tracking method
+- **Labels and annotations merge** (`render.Object`): `spec.metadata` first, then
+  `labelsTemplate`/`annotationsTemplate`, then Lynq's own keys (tracking labels,
+  `lynq.sh/deletion-policy`). Never `SetLabels`/`SetAnnotations` with only the templates: that
+  dropped every label and annotation written in `spec.metadata`
 - **Namespace Resources**: Always use label-based tracking (cannot have ownerReferences)
 
 **Usage**:

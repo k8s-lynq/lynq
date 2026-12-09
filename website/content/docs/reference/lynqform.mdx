@@ -54,9 +54,9 @@ nameTemplate: string                 # Go template for metadata.name (required)
 spec: object                         # Kubernetes resource spec (required)
 
 # Optional — templates
-labelsTemplate:                      # Template-enabled labels applied to the resource
+labelsTemplate:                      # Template-enabled labels, merged over spec.metadata.labels
   key: "{{ .uid }}-value"
-annotationsTemplate:                 # Template-enabled annotations
+annotationsTemplate:                 # Template-enabled annotations, merged over spec.metadata.annotations
   key: value
 targetNamespace: string              # Target namespace; defaults to LynqNode's namespace
 
@@ -229,7 +229,7 @@ The admission webhook enforces:
 - Each `TResource.id` must be unique within the form
 - `dependIds` must reference IDs that exist within the same form
 - `dependIds` must not form cycles
-- `nameTemplate` and `labelsTemplate`/`annotationsTemplate` must be valid Go templates
+- `nameTemplate` and `labelsTemplate`/`annotationsTemplate` must be valid Go templates that call only defined functions. They are parsed, not executed, so they may use any `extraValueMappings` variable; a variable a row does not supply fails that LynqNode when it renders
 
 ## Example
 

@@ -242,7 +242,7 @@ kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
 ## Caveats
 
 - **Namespace**: Lynq sets each resource's namespace to its `targetNamespace`, or to the LynqNode's namespace when `targetNamespace` is empty. A `metadata.namespace` written inside `spec` is replaced. To create the `Application` in `argocd`, set `targetNamespace: argocd` on the manifest entry.
-- **Labels and annotations**: put them in `labelsTemplate` and `annotationsTemplate`, not in `spec.metadata`. Lynq always replaces `spec.metadata.annotations`. It replaces `spec.metadata.labels` when the entry has a `labelsTemplate` or is tracked by label, which is the case for an `Application` in `argocd`.
+- **Labels and annotations**: set them in `spec.metadata`, in `labelsTemplate` and `annotationsTemplate`, or both. Lynq merges them: a key in `labelsTemplate` or `annotationsTemplate` wins over the same key in `spec.metadata`. Lynq's own keys win over both: the `lynq.sh/node` and `lynq.sh/node-namespace` tracking labels on an `Application` in `argocd`, and the `lynq.sh/deletion-policy` annotation.
 - **RBAC across namespaces**: the operator ClusterRole must allow the `argoproj.io` API group with the verbs `create`, `update`, `patch`, `delete`, `get`, `list` and `watch`.
 - **Deletion cascade**: when a LynqNode is deleted, Lynq deletes the `Application`. Argo CD then prunes the downstream workloads, only if `prune: true` is set. Set `deletionPolicy: Retain` on the `argocd-app` entry to keep the `Application` for inspection afterwards.
 - **Application name length**: Argo CD `Application` names must be 63 characters or fewer. Use `trunc63` in `nameTemplate`.
