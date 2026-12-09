@@ -1,6 +1,6 @@
 ---
 title: "Upgrade"
-description: "Upgrade Lynq with Helm or with plain manifests (Kustomize, kubectl): the steps, what to check before and after, how to roll back, and what changes from 1.1.x to 1.2.0."
+description: "Upgrade Lynq with Helm or with plain manifests (Kustomize, kubectl): the steps, what to check before and after, how to roll back, and what changes from 1.1.x to 1.2.0 and from 1.2.0 to 1.2.1."
 ---
 An upgrade replaces two things: the three CRDs and the controller Deployment. Your LynqHubs, LynqForms and LynqNodes stay where they are, and so do the resources the LynqNodes created. The new controller picks them up and reconciles them. Most resources need no re-apply, because their `lynq.sh/applied-hash` still matches.
 
@@ -8,7 +8,7 @@ Always upgrade the CRDs before the controller. The API server drops any field th
 
 ## Before you upgrade
 
-1. **Read the release notes** for every version between yours and the target in the [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md). For 1.1.x to 1.2.0, see [Upgrading from 1.1.x to 1.2.0](#upgrading-from-11x-to-120) below.
+1. **Read the release notes** for every version between yours and the target in the [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md). For 1.2.0 to 1.2.1, see [Upgrading from 1.2.0 to 1.2.1](#upgrading-from-120-to-121), and for 1.1.x to 1.2.0, [Upgrading from 1.1.x to 1.2.0](#upgrading-from-11x-to-120), below.
 2. **Back up your LynqHubs and LynqForms.** LynqNodes are created from them, so these two are enough to rebuild:
    ```bash
    kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml
@@ -68,7 +68,7 @@ helm search repo lynq/lynq --versions
 ### Preview the upgrade (optional)
 
 ```bash
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.0 \
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
   -f lynq-values.yaml --dry-run=server
 ```
 
@@ -80,7 +80,7 @@ helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.0 \
 ### Upgrade
 
 ```bash
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.0 \
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
   -f lynq-values.yaml
 ```
 
@@ -113,7 +113,7 @@ Use this path if you installed with `kubectl apply -k` (Kustomize) or `make depl
 
 <Callout type="warn" title="Always set the image">
 
-`config/default` on its own points the controller at the image `lynq:latest`, which no registry serves, so the pod ends up in `ImagePullBackOff`. Always set the image to a release tag. Image tags have **no** `v` prefix (`ghcr.io/k8s-lynq/lynq:1.2.0`), but Git refs **do** (`?ref=v1.2.0`).
+`config/default` on its own points the controller at the image `lynq:latest`, which no registry serves, so the pod ends up in `ImagePullBackOff`. Always set the image to a release tag. Image tags have **no** `v` prefix (`ghcr.io/k8s-lynq/lynq:1.2.1`), but Git refs **do** (`?ref=v1.2.1`).
 
 </Callout>
 
@@ -130,11 +130,11 @@ Keep this file somewhere version-controlled. Each later upgrade then changes two
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.2.0
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.2.1
 images:
   - name: lynq
     newName: ghcr.io/k8s-lynq/lynq
-    newTag: 1.2.0
+    newTag: 1.2.1
 ```
 
 If you changed the live Deployment (flags, resources, replicas) with `kubectl edit`, move those changes into this overlay as `patches`. Otherwise `kubectl apply` puts the manifest's values back.
@@ -145,7 +145,7 @@ If you changed the live Deployment (flags, resources, replicas) with `kubectl ed
 ### Upgrade the CRDs first
 
 ```bash
-kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.2.0"
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.2.1"
 ```
 
 The output says `configured` or `unchanged`: the apply updates the CRDs in place and keeps your resources.
@@ -174,9 +174,9 @@ See [After the upgrade](#after-the-upgrade).
 
 ```bash
 git fetch --tags
-git checkout v1.2.0
+git checkout v1.2.1
 make install                                  # CRDs
-make deploy IMG=ghcr.io/k8s-lynq/lynq:1.2.0   # everything else
+make deploy IMG=ghcr.io/k8s-lynq/lynq:1.2.1   # everything else
 ```
 
 `make deploy` runs `kustomize edit set image`, which changes `config/manager/kustomization.yaml` in your working tree. Do not commit that change.
@@ -187,10 +187,10 @@ Changing only the image is enough when the CRDs, RBAC and webhooks did not chang
 
 ```bash
 kubectl set image -n lynq-system deployment/lynq-controller-manager \
-  manager=ghcr.io/k8s-lynq/lynq:1.2.0
+  manager=ghcr.io/k8s-lynq/lynq:1.2.1
 ```
 
-From 1.1.23 to 1.2.0, only the LynqHub CRD changed. Run the CRD step above first, then `kubectl set image`. From an earlier 1.1.x, apply the whole overlay. RBAC or webhook changes between your version and the target are missed by an image-only upgrade. The controller then fails at runtime with `Forbidden` or webhook errors.
+From 1.2.0 to 1.2.1, the LynqForm and LynqNode CRDs changed. From 1.1.23 to 1.2.0, only the LynqHub CRD changed. In both cases, run the CRD step above first, then `kubectl set image`. From an earlier 1.1.x, apply the whole overlay. RBAC or webhook changes between your version and the target are missed by an image-only upgrade. The controller then fails at runtime with `Forbidden` or webhook errors.
 
 ## After the upgrade
 
@@ -210,7 +210,7 @@ kubectl get lynqnodes -A
 kubectl logs -n lynq-system deployment/lynq-controller-manager --tail=100
 ```
 
-Compare each LynqHub's `READY` and `FAILED` counts with what they were before the upgrade. A jump in `FAILED` right after an upgrade is usually one of the behavior changes listed in the release notes, not a broken upgrade. For 1.2.0, see below.
+Compare each LynqHub's `READY` and `FAILED` counts with what they were before the upgrade. A jump in `FAILED` right after an upgrade is usually one of the behavior changes listed in the release notes, not a broken upgrade. For 1.2.1 and 1.2.0, see below.
 
 ## Rolling back
 
@@ -220,7 +220,36 @@ Compare each LynqHub's `READY` and `FAILED` counts with what they were before th
 | Kustomize | Set `ref` and `newTag` back, then `kubectl apply -k lynq/` | The old controller **and** CRDs |
 | Image only | `kubectl rollout undo -n lynq-system deployment/lynq-controller-manager` | The controller only. The CRDs stay new |
 
-Before you roll back past a release that added CRD fields, remove what the older version cannot read. From 1.2.0 to 1.1.x, move every LynqHub with `source.type: postgresql` or `sqlite` back to MySQL, or delete it. The 1.1.x CRD has no such fields, so the API server drops them and the 1.1.x controller cannot sync such a hub. Keeping the new CRDs under an old controller (image-only rollback) is safe for everything else: the 1.2.0 CRDs are a superset of the 1.1.23 ones.
+Before you roll back past a release that added CRD fields, remove what the older version cannot read. From 1.2.1 to 1.2.0, remove `spec.hooks` and `spec.rollout.restartedAt` from every LynqForm: the 1.2.0 CRD has no such fields, so the API server drops them, hooks stop running, and the next restart never happens. From 1.2.0 to 1.1.x, move every LynqHub with `source.type: postgresql` or `sqlite` back to MySQL, or delete it. The 1.1.x CRD has no such fields, so the API server drops them and the 1.1.x controller cannot sync such a hub. Keeping the new CRDs under an old controller (image-only rollback) is safe for everything else: the 1.2.0 CRDs are a superset of the 1.1.23 ones.
+
+## Upgrading from 1.2.0 to 1.2.1
+
+The Kubernetes minimum is unchanged (v1.28), and RBAC and webhook configuration did not change. The changes below are the ones an operator running 1.2.0 notices. The full list is in the [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md).
+
+### LynqForm and LynqNode CRDs: lifecycle hooks and `restartedAt`
+
+A LynqForm gains `spec.hooks` ([Lifecycle hooks](/docs/concepts/lifecycle-hooks)) and `spec.rollout.restartedAt` ([LynqForm reference](/docs/reference/lynqform#rollout-configuration-v1116)), and a LynqNode gains `spec.hooks` and `status.hooks`. Apply the CRDs before the controller (Helm does this for you). Until then, the API server rejects or drops both fields (strict field validation rejects them; otherwise they are pruned). ([#68](https://github.com/k8s-lynq/lynq/pull/68), [#78](https://github.com/k8s-lynq/lynq/pull/78))
+
+### Helm: the CRDs survive `helm uninstall`
+
+The 1.2.1 chart marks the CRDs `helm.sh/resource-policy: keep` (`crds.keep`, default `true`), so `helm uninstall` no longer deletes every LynqHub, LynqForm and LynqNode. The policy takes effect only once the release has been upgraded to 1.2.1: until then, uninstalling deletes the CRDs. ([#66](https://github.com/k8s-lynq/lynq/pull/66))
+
+### Labels and annotations from `spec.metadata` reach the cluster
+
+Labels and annotations written in a resource's `spec.metadata` are now applied, merged under `labelsTemplate` and `annotationsTemplate`. 1.2.0 dropped them. **Resources that set them are re-applied once after the upgrade**, with the labels and annotations added. Check that nothing selects on a label that is about to appear, such as a Service selector or a NetworkPolicy. ([#76](https://github.com/k8s-lynq/lynq/pull/76))
+
+### Removed NetworkPolicies, HPAs and PDBs are cleaned up
+
+A NetworkPolicy, HorizontalPodAutoscaler or PodDisruptionBudget removed from a LynqForm under 1.2.0 or earlier stayed in the cluster, and its LynqNode forgot it. 1.2.1 cleans up only the ones still listed in `status.appliedResources`. Delete the others yourself. ([#75](https://github.com/k8s-lynq/lynq/pull/75))
+
+### Alert rules and the Grafana dashboard
+
+1.2.1 adds four alert rules for lifecycle hooks and a Lifecycle Hooks row to the Grafana dashboard. Re-apply them:
+
+```bash
+kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.1/config/prometheus/alerts.yaml
+# Grafana: re-import config/monitoring/grafana-dashboard.json from the v1.2.1 tag
+```
 
 ## Upgrading from 1.1.x to 1.2.0
 
@@ -247,8 +276,8 @@ If your own alerts, dashboards or scripts match on `ResourceFailuresAndConflicts
 Neither install method updates the alert rules or the Grafana dashboard. Re-apply them yourself. In 1.2.0, the alerts' `runbook_url` also moved to `/docs/operate/runbooks`.
 
 ```bash
-kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.0/config/prometheus/alerts.yaml
-# Grafana: re-import config/monitoring/grafana-dashboard.json from the v1.2.0 tag
+kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.1/config/prometheus/alerts.yaml
+# Grafana: re-import config/monitoring/grafana-dashboard.json from the v1.2.1 tag
 ```
 
 ### A conflict found by the periodic force-reapply now stays visible

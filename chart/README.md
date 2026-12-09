@@ -61,8 +61,8 @@ helm install lynq lynq/lynq \
 
 # or pin a specific release (add --devel to allow -alpha pre-releases)
 helm install lynq lynq/lynq \
-  -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.0/chart/values-local.yaml \
-  --version 1.2.0 \
+  -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.1/chart/values-local.yaml \
+  --version 1.2.1 \
   --namespace lynq-system \
   --create-namespace
 ```
@@ -140,13 +140,13 @@ helm get values lynq -n lynq-system -o yaml > lynq-values.yaml
 helm repo update
 helm upgrade lynq lynq/lynq \
   --namespace lynq-system \
-  --version 1.2.0 \
+  --version 1.2.1 \
   -f lynq-values.yaml
 ```
 
 Never upgrade by uninstalling and reinstalling: with a chart up to 1.2.0, `helm uninstall` deletes
 the CRDs and, with them, every LynqHub, LynqForm and LynqNode. See the [upgrade guide](https://lynq.sh/docs/upgrade) for
-what to check before and after, rollback, and the changes from 1.1.x to 1.2.0.
+what to check before and after, rollback, and the changes from 1.1.x to 1.2.0 and from 1.2.0 to 1.2.1.
 
 ## Configuration
 

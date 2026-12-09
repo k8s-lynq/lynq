@@ -1,8 +1,8 @@
 ---
 title: "Roadmap"
-description: "Lynq roadmap: completed milestones in v1.0–v1.2 (datasources, lynq render), lifecycle hooks, and planned features for v1.3 (node sharding, advanced multi-tenancy) and beyond."
+description: "Lynq roadmap: completed milestones in v1.0–v1.2 (datasources, lynq render, lifecycle hooks), and planned features for v1.3 (node sharding, advanced multi-tenancy) and beyond."
 ---
-Completed milestones (v1.0, v1.1, v1.2.0) and planned features for the next releases.
+Completed milestones (v1.0, v1.1, v1.2.1) and planned features for the next releases.
 
 ## v1.0 ✅
 
@@ -134,6 +134,17 @@ Additional datasources and more observability
   - A templated `targetNamespace` is recorded in the LynqNode, so its resources are found and counted
   - Helm chart installs with `--create-namespace` alone and never deletes the namespace it created
 
+- ✅ **Lifecycle Hooks** (v1.2.1)
+  - `spec.hooks` on a LynqForm runs a Job `preApply`, `postApply`, `preDelete` and `postDelete` for each LynqNode
+  - `preApply` blocks a revision until it succeeds, `postApply` gates `Ready`, and delete hooks hold the finalizer and are retried with backoff
+  - `.deleteReason` tells a delete hook why its row went away; `lynq.sh/retry-hooks` and `lynq.sh/skip-hooks` let an operator re-run or skip a hook
+
+- ✅ **CI Restarts & Safer Uninstalls** (v1.2.1)
+  - `spec.rollout.restartedAt` restarts every node's workloads as a paced LynqForm rollout, for a CI that pushes a mutable tag such as `latest`
+  - `helm uninstall` keeps the CRDs, and with them every LynqHub, LynqForm and LynqNode
+  - NetworkPolicies, HPAs and PDBs removed from a LynqForm are cleaned up
+  - Labels and annotations in a resource's `spec.metadata` reach the cluster, and the webhook accepts mapping variables in name and metadata templates
+
 - [ ] PostgreSQL query optimization
 
 - [ ] **Enhanced Metrics Dashboard**
@@ -155,11 +166,6 @@ Scalability and advanced multi-tenancy features
 </Callout>
 
 ### New Features
-
-- ✅ **Lifecycle Hooks** (unreleased)
-  - `spec.hooks` on a LynqForm runs a Job `preApply`, `postApply`, `preDelete` and `postDelete` for each LynqNode
-  - `preApply` blocks a revision until it succeeds, `postApply` gates `Ready`, and delete hooks hold the finalizer and are retried with backoff
-  - `.deleteReason` tells a delete hook why its row went away; `lynq.sh/retry-hooks` and `lynq.sh/skip-hooks` let an operator re-run or skip a hook
 
 - [ ] **Node Sharding for Large-Scale Deployments**
   - Horizontal sharding of node workloads across multiple operator instances

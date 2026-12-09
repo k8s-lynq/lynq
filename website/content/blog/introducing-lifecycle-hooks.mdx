@@ -5,9 +5,9 @@ date: 2026-12-08
 author: Lynq Team
 tags: [hooks, lifecycle, operations]
 ---
-{/* verified against: Lynq built from main (lifecycle hooks, unreleased) on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "hooks", LYNQ_IMAGE) */}
+{/* verified against: Lynq built from main before the v1.2.1 tag (lifecycle hooks) on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "hooks", LYNQ_IMAGE) */}
 
-A LynqForm can now run a Job at four points of every LynqNode's life: before a change is applied
+Since Lynq 1.2.1, a LynqForm can run a Job at four points of every LynqNode's life: before a change is applied
 (`preApply`), after it is Ready (`postApply`), and before and after its resources are cleaned up
 (`preDelete`, `postDelete`). That covers the work a Kubernetes object cannot express: a schema
 migration that must finish before the new image starts, a smoke test that decides when a node is
