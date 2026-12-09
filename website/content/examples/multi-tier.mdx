@@ -633,6 +633,7 @@ kubectl get all -n node-acme-corp
 ## Caveats
 
 - Lynq does not express dependencies between tiers, because each LynqForm is independent. The API Deployment starts and retries its PostgreSQL connection. If your app has no retry logic and crashes on startup, add an `initContainer` that waits for the database port.
+- The same holds for a schema migration run as a `preApply` [lifecycle hook](/docs/concepts/lifecycle-hooks) in the API tier's LynqForm: nothing orders it after the data tier. Make the Job wait for PostgreSQL (for example `until pg_isready -h <host>; do sleep 2; done`) within its `timeoutSeconds`.
 - To scale one tier, update its column: `UPDATE nodes SET api_replicas = 5 WHERE node_id = 'acme-corp'`. Lynq updates the Deployment's replicas on the next sync.
 - The Secret's `password` comes from `randAlphaNum`, but its `connection-string` holds the placeholder `REPLACE_WITH_PASSWORD`, not that password. For production, use External Secrets Operator or manage credentials separately.
 
@@ -641,3 +642,4 @@ kubectl get all -n node-acme-corp
 - [Database per Node with Crossplane](/examples/database-per-tenant): managed RDS instead of in-cluster PostgreSQL.
 - [Feature Flags](/examples/feature-flags): the `enable_analytics` and `enable_notifications` columns as switches for optional tiers.
 - [Dependencies](/docs/concepts/dependencies): `dependIds` and `waitForReady` within one LynqForm.
+- [Lifecycle Hooks](/docs/concepts/lifecycle-hooks): run a schema migration before each change of a tier.

@@ -6,7 +6,7 @@ description: "Per-PR preview environments created from CI with one SQL INSERT. T
 
 The hard part of per-PR preview environments is cleanup. The teardown job can fail, be skipped on a force-merge or never run when a branch is deleted, and stale environments pile up until someone removes them by hand.
 
-In this example, deleting the row is the teardown. CI runs `DELETE FROM preview_environments` when the PR closes. If that job fails, the row is still there and the environment stays tracked, so running the DELETE again removes it.
+In this example, deleting the row is the teardown. CI runs `DELETE FROM preview_environments` when the PR closes. If that job fails, the row is still there and the environment stays tracked, so running the DELETE again removes it. State the preview keeps outside the cluster, such as a database branch or a DNS record, is removed by a `postDelete` [lifecycle hook](/docs/concepts/lifecycle-hooks) before the LynqNode goes away.
 
 <Callout type="info" title="When an environment appears">
 
@@ -18,175 +18,33 @@ The LynqHub reads the table every 30 seconds (`syncInterval: 30s`). Each PR gets
 
 - CI inserts one row per open PR. Lynq creates a Namespace, a Deployment, a Service and an Ingress with TLS for it.
 - Each environment is served at `pr-<number>.<base_domain>` once its Ingress and certificate are ready.
-- When the PR closes, CI runs `DELETE`. Lynq removes the namespace and all resources inside it on the next sync.
+- A `postApply` hook smoke-tests the preview, so the LynqNode is `Ready` only once the app answers.
+- When the PR closes, CI runs `DELETE`. Lynq removes the namespace and all resources inside it on the next sync, then runs the `postDelete` hook.
 
 <ExampleStage id="schema" />
 
 ## Database Schema
 
-```sql
-CREATE TABLE preview_environments (
-  env_id       VARCHAR(63)   PRIMARY KEY,    -- e.g. 'pr-1234'
-  repo         VARCHAR(255)  NOT NULL,
-  branch       VARCHAR(255)  NOT NULL,
-  commit_sha   VARCHAR(40)   NOT NULL,
-  image_tag    VARCHAR(255)  NOT NULL,        -- fully-qualified Docker image
-  base_domain  VARCHAR(255)  NOT NULL,        -- e.g. 'preview.company.com'
-  ttl_hours    INT           DEFAULT 48,
-  opened_by    VARCHAR(100),
-  is_active    BOOLEAN       DEFAULT TRUE,
-  created_at   TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
-  updated_at   TIMESTAMP     DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-);
-```
+<RepoFile path="examples/preview-environments/schema.sql" />
 
 <ExampleStage id="preview-before" />
 
 ## LynqHub
 
-```yaml
-apiVersion: operator.lynq.sh/v1
-kind: LynqHub
-metadata:
-  name: preview-hub
-  namespace: lynq-system
-spec:
-  source:
-    type: mysql
-    syncInterval: 30s    # fast polling — new PRs should get environments quickly
-    mysql:
-      host: mysql.internal.svc.cluster.local
-      port: 3306
-      database: ci_db
-      table: preview_environments
-      username: lynq_reader
-      passwordRef:
-        name: mysql-credentials
-        key: password
-  valueMappings:
-    uid: env_id
-    activate: is_active
-  extraValueMappings:
-    imageTag: image_tag
-    branch: branch
-    commitSha: commit_sha
-    baseDomain: base_domain
-    openedBy: opened_by
-```
+<RepoFile path="examples/preview-environments/lynqhub.yaml" />
 
 ## LynqForm
 
-```yaml
-apiVersion: operator.lynq.sh/v1
-kind: LynqForm
-metadata:
-  name: preview-stack
-  namespace: lynq-system
-spec:
-  hubId: preview-hub
+<RepoFile path="examples/preview-environments/lynqform.yaml" />
 
-  namespaces:
-    - id: ns
-      nameTemplate: "preview-{{ .uid }}"
-      spec:
-        apiVersion: v1
-        kind: Namespace
-        metadata:
-          labels:
-            preview-env: "{{ .uid }}"
-            opened-by: "{{ .openedBy }}"
+## Smoke Test and External Cleanup
 
-  deployments:
-    - id: app
-      nameTemplate: "{{ .uid }}-app"
-      targetNamespace: "preview-{{ .uid }}"
-      dependIds: ["ns"]
-      deletionPolicy: Delete
-      waitForReady: true
-      timeoutSeconds: 300
-      spec:
-        apiVersion: apps/v1
-        kind: Deployment
-        metadata:
-          labels:
-            app: "{{ .uid }}"
-            commit: "{{ .commitSha }}"
-        spec:
-          replicas: 1
-          selector:
-            matchLabels:
-              app: "{{ .uid }}"
-          template:
-            metadata:
-              labels:
-                app: "{{ .uid }}"
-                commit: "{{ .commitSha }}"
-            spec:
-              containers:
-                - name: app
-                  image: "{{ .imageTag }}"
-                  ports:
-                    - containerPort: 8080
-                  env:
-                    - name: PREVIEW_ENV_ID
-                      value: "{{ .uid }}"
-                    - name: BRANCH
-                      value: "{{ .branch }}"
-                  resources:
-                    requests:
-                      cpu: 200m
-                      memory: 256Mi
-                    limits:
-                      cpu: 500m
-                      memory: 512Mi
+The `hooks` section at the end of the LynqForm runs two Jobs. `smoke` (`postApply`) runs once every resource of a revision is Ready, and the LynqNode is Ready only after it succeeds. `release` (`postDelete`) runs after the preview's resources are removed and tells the CI API that the preview is gone. Lynq retries it with backoff until it succeeds.
 
-  services:
-    - id: svc
-      nameTemplate: "{{ .uid }}-svc"
-      targetNamespace: "preview-{{ .uid }}"
-      dependIds: ["app"]
-      deletionPolicy: Delete
-      spec:
-        apiVersion: v1
-        kind: Service
-        spec:
-          selector:
-            app: "{{ .uid }}"
-          ports:
-            - port: 80
-              targetPort: 8080
-
-  ingresses:
-    - id: ingress
-      nameTemplate: "{{ .uid }}-ingress"
-      targetNamespace: "preview-{{ .uid }}"
-      dependIds: ["svc"]
-      deletionPolicy: Delete
-      spec:
-        apiVersion: networking.k8s.io/v1
-        kind: Ingress
-        metadata:
-          annotations:
-            cert-manager.io/cluster-issuer: letsencrypt-prod
-            nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
-        spec:
-          ingressClassName: nginx
-          tls:
-            - hosts:
-                - "{{ .uid }}.{{ .baseDomain }}"
-              secretName: "{{ .uid }}-tls"
-          rules:
-            - host: "{{ .uid }}.{{ .baseDomain }}"
-              http:
-                paths:
-                  - path: /
-                    pathType: Prefix
-                    backend:
-                      service:
-                        name: "{{ .uid }}-svc"
-                        port:
-                          number: 80
-```
+- **The smoke test calls the Service by its full name.** Lynq runs hook Jobs in the LynqNode's namespace (`lynq-system` here), not in the preview's.
+- **CI can wait for a working preview.** `kubectl wait lynqnode/pr-1234-preview-stack -n lynq-system --for=condition=Ready` returns once the smoke test passed, not when the pod started. A failed smoke test marks the LynqNode `Degraded` with reason `HookFailed`; the next push is a new revision and runs it again.
+- **The hook knows why the preview went away.** `.deleteReason` is `row-deleted` when CI deletes the row on PR close, and `deactivated` when the TTL job sets `is_active = FALSE`.
+- **Make the cleanup succeed when there is nothing left to remove.** A delete hook can run again after a controller restart, so a `404` from your API should count as done.
 
 <ExampleStage id="preview-open" />
 
@@ -240,9 +98,9 @@ WHERE created_at < NOW() - INTERVAL ttl_hours HOUR;
 ```bash
 # List all active preview environments
 kubectl get lynqnodes -n lynq-system -l lynq.sh/hub=preview-hub
-# NAME                    READY   DESIRED   AGE
-# pr-1234-preview-stack   True    3/3       2m
-# pr-1235-preview-stack   True    3/3       5m
+# NAME                    UID       FORM            READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS   HOOK     AGE
+# pr-1234-preview-stack   pr-1234   preview-stack   4       4                   False        Reconciled   Synced   2m
+# pr-1235-preview-stack   pr-1235   preview-stack   4       4                   False        Reconciled   Synced   5m
 
 # Get the URL for PR 1234
 kubectl get ingress -n preview-pr-1234
@@ -264,3 +122,4 @@ kubectl get lynqnodes -n lynq-system -w
 - [Developer Sandbox Environments](/examples/developer-sandboxes): longer-lived environments per developer account.
 - [Custom Domains](/examples/custom-domains): per-PR subdomains through ExternalDNS.
 - [Policies](/docs/concepts/policies): `deletionPolicy`, `creationPolicy` and `maxSkew`.
+- [Lifecycle Hooks](/docs/concepts/lifecycle-hooks): smoke tests and cleanup outside the cluster.

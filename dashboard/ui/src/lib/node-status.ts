@@ -1,4 +1,4 @@
-import type { Condition, LynqNode, ResourceStatus } from '@/types/lynq'
+import type { Condition, HookPhase, LynqNode, ResourceStatus } from '@/types/lynq'
 
 const condition = (node: LynqNode, type: string) => node.status?.conditions?.find((c) => c.type === type)
 
@@ -29,4 +29,14 @@ export function conditionHealth(c: Condition): 'good' | 'bad' | 'unknown' {
   if (NEGATIVE_CONDITIONS.has(c.type)) return isTrue ? 'bad' : 'good'
   if (IN_PROGRESS_CONDITIONS.has(c.type)) return isTrue ? 'unknown' : 'good'
   return isTrue ? 'good' : 'bad'
+}
+
+/**
+ * How a hook phase reads at a glance: Synced is done, Failed needs an operator (the node is
+ * Degraded with reason HookFailed), and every other phase is a hook or cleanup in progress.
+ */
+export function hookPhaseStatus(phase: HookPhase): ResourceStatus {
+  if (phase === 'Synced') return 'ready'
+  if (phase === 'Failed') return 'failed'
+  return 'pending'
 }

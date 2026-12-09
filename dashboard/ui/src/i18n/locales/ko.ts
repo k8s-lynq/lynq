@@ -334,6 +334,31 @@ const ko = {
     namespace: "네임스페이스",
   },
 
+  // Lifecycle hooks (status.hooks)
+  hooks: {
+    title: "라이프사이클 훅",
+    hook: "훅",
+    job: "Job",
+    attempt: "시도",
+    startedAt: "시작",
+    duration: "소요 시간",
+    seconds: "{{count}}초",
+    revision: "리비전",
+    completed: "마지막 완료",
+    retryHint: "Job 로그를 확인하고 훅을 고친 뒤 다시 실행하세요:",
+    skipHint: "Lynq가 이 삭제 훅을 backoff로 재시도합니다. 훅 없이 삭제를 끝내려면:",
+    phase: {
+      PreApply: "적용 전 훅",
+      Applying: "적용 중",
+      PostApply: "적용 후 훅",
+      Synced: "훅 완료",
+      Failed: "훅 실패",
+      PreDelete: "삭제 전 훅",
+      Cleanup: "정리 중",
+      PostDelete: "삭제 후 훅",
+    },
+  },
+
   // Charts
   charts: {
     ready: "준비됨",

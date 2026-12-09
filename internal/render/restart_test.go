@@ -169,3 +169,29 @@ func TestRestartedAtChangesTheAppliedObject(t *testing.T) {
 		t.Fatalf("rendered restarted-at = %q then %q, want build-41 then build-42", first, second)
 	}
 }
+
+// A restart is a new hook revision: preApply and postApply run again for it, as they do for any
+// LynqForm change, because the stamped pod template is part of the node's resources.
+func TestRestartedAtIsANewHookRevision(t *testing.T) {
+	var form lynqv1.LynqForm
+	if err := yaml.Unmarshal([]byte(restartForm), &form); err != nil {
+		t.Fatal(err)
+	}
+	vars := HubVariables("acme", "", "1", nil, "h", "web")
+	revision := func(restartedAt string) string {
+		f := form.DeepCopy()
+		f.Spec.Rollout = &lynqv1.RolloutConfig{RestartedAt: restartedAt}
+		spec, err := ResolveForm(template.NewEngine(), f, vars)
+		if err != nil {
+			t.Fatal(err)
+		}
+		spec.UID, spec.TemplateRef = "acme", "web"
+		return Revision(NodeRevisionInputs{Spec: spec, Activate: "1", HubID: "h"})
+	}
+	if revision("build-41") == revision("build-42") {
+		t.Fatal("a new restartedAt value must be a new revision")
+	}
+	if revision("build-41") != revision("build-41") {
+		t.Fatal("an unchanged restartedAt value must keep the revision")
+	}
+}

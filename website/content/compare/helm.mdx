@@ -241,6 +241,30 @@ matrix:
               - "|   dependIds: [app]"
             result: "yes"
             note: "A resource waits until its dependencies are Ready (`waitForReady`, `timeoutSeconds`)."
+        - id: hooks
+          topic: Run a Job around a change
+          verdict: same
+          chip: Different way
+          source: examples/lifecycle-hooks/lynqform.yaml
+          tool:
+            glyph: auto
+            title: Hook annotations
+            sub: helm.sh/hook
+            code:
+              - ". annotations:"
+              - "|   helm.sh/hook: pre-upgrade"
+            result: "yes"
+            note: Runs on install, upgrade, rollback, delete or test, ordered by weight.
+          lynq:
+            glyph: auto
+            title: spec.hooks
+            sub: preApply, postApply, preDelete, postDelete
+            code:
+              - ". hooks:"
+              - "+   preApply:"
+              - "+     - id: migrate"
+            result: "yes"
+            note: Runs once per revision of each row (a form or row change); preApply blocks the apply, postApply gates Ready.
     - title: Use them together
       rows:
         - id: install
@@ -339,6 +363,14 @@ in the LynqHub's `extraValueMappings`. Values that are the same everywhere go in
 built-ins do not exist: `.Values.image` becomes `.image`, and `.Release`, `include`, `tpl` and
 `required` are not available. A nested value can come from a JSON column with `fromJson`. Check
 the result with [`lynq render`](/docs/reference/cli) or the [Playground](/playground).
+
+</Step>
+<Step>
+
+**Port the chart's hooks.** `pre-install` and `pre-upgrade` become `preApply`, `post-install` and
+`post-upgrade` become `postApply`, `pre-delete` becomes `preDelete` and `post-delete` becomes
+`postDelete` ([lifecycle hooks](/docs/concepts/lifecycle-hooks)). Order them by list position
+instead of `hook-weight`. There is no `test` or `rollback` hook.
 
 </Step>
 <Step>

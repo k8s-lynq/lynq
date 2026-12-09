@@ -253,3 +253,65 @@ spec:
             description: "LynqNode {{ $labels.lynqnode }} in namespace {{ $labels.namespace }} encountered {{ printf \"%.0f\" $value }} new conflict(s) in the last 5 minutes for {{ $labels.resource_kind }}. Conflict policy: {{ $labels.conflict_policy }}."
             dashboard: "https://grafana.example.com/d/lynq/node-details?var-lynqnode={{ $labels.lynqnode }}&var-namespace={{ $labels.namespace }}"
             runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqnodenewconflictsdetected"
+
+    # ========================================
+    # Lifecycle hook alerts
+    # ========================================
+    # Apply hooks are never retried by Lynq: these alerts are the trigger for a retry pipeline
+    # (kubectl annotate lynqnode <name> lynq.sh/retry-hooks="$(date +%s)" --overwrite).
+    - name: lynq.hooks
+      interval: 30s
+      rules:
+        # Critical: a hook failed and nothing superseded or retried it
+        - alert: LynqHookFailed
+          expr: max by (lynqnode, namespace, stage, hook) (lynqnode_hook_failed) > 0
+          for: 1m
+          labels:
+            severity: critical
+            component: lynq
+          annotations:
+            summary: "{{ $labels.stage }} hook {{ $labels.hook }} of LynqNode {{ $labels.lynqnode }} failed"
+            description: "The {{ $labels.stage }} hook {{ $labels.hook }} of LynqNode {{ $labels.lynqnode }} in namespace {{ $labels.namespace }} failed. A failed preApply hook keeps the new revision from being applied, a failed postApply hook keeps the node not Ready (and stalls a LynqForm rollout), and a failed delete hook holds the node's finalizer and is retried with backoff. Read the Job named in `kubectl get lynqnode {{ $labels.lynqnode }} -n {{ $labels.namespace }} -o jsonpath='{.status.hooks.current.job}'`, fix the cause, then annotate the node with lynq.sh/retry-hooks."
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqhookfailed"
+
+        # Critical: a delete hook has held a node's deletion for 15+ minutes
+        - alert: LynqDeletionBlockedByHook
+          expr: |
+            (time() - max by (lynqnode, namespace, stage, hook) (lynqnode_hook_started_timestamp_seconds{stage=~"predelete|postdelete"})) > 900
+            and on (lynqnode, namespace, stage, hook)
+            (max by (lynqnode, namespace, stage, hook) (lynqnode_hook_running{stage=~"predelete|postdelete"}) == 1
+             or max by (lynqnode, namespace, stage, hook) (lynqnode_hook_failed{stage=~"predelete|postdelete"}) == 1)
+          for: 1m
+          labels:
+            severity: critical
+            component: lynq
+          annotations:
+            summary: "Deletion of LynqNode {{ $labels.lynqnode }} is blocked by its {{ $labels.stage }} hook"
+            description: "The {{ $labels.stage }} hook {{ $labels.hook }} of LynqNode {{ $labels.lynqnode }} in namespace {{ $labels.namespace }} has not succeeded for 15+ minutes, so the node keeps its finalizer. Fix the hook, set failurePolicy: Ignore, or annotate the node with lynq.sh/skip-hooks=true to let the deletion finish without it."
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqdeletionblockedbyhook"
+
+        # Warning: an apply hook has been running for 30+ minutes
+        - alert: LynqHookRunningLong
+          expr: |
+            (time() - max by (lynqnode, namespace, stage, hook) (lynqnode_hook_started_timestamp_seconds{stage=~"preapply|postapply"})) > 1800
+            and on (lynqnode, namespace, stage, hook)
+            max by (lynqnode, namespace, stage, hook) (lynqnode_hook_running{stage=~"preapply|postapply"}) == 1
+          for: 1m
+          labels:
+            severity: warning
+            component: lynq
+          annotations:
+            summary: "{{ $labels.stage }} hook {{ $labels.hook }} of LynqNode {{ $labels.lynqnode }} is running for 30+ minutes"
+            description: "The {{ $labels.stage }} hook {{ $labels.hook }} of LynqNode {{ $labels.lynqnode }} in namespace {{ $labels.namespace }} has been running for more than 30 minutes. The node's revision is held back until it finishes; its timeoutSeconds ends it as a failure."
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqhookrunninglong"
+
+        # Warning: hooks were skipped or their failure ignored
+        - alert: LynqHookSkipped
+          expr: sum by (namespace, stage, reason) (increase(lynqnode_hook_skipped_total[10m])) > 0
+          labels:
+            severity: warning
+            component: lynq
+          annotations:
+            summary: "{{ $labels.stage }} hooks were skipped in {{ $labels.namespace }} ({{ $labels.reason }})"
+            description: "{{ printf \"%.0f\" $value }} {{ $labels.stage }} hook run(s) in namespace {{ $labels.namespace }} did not run or had their failure ignored in the last 10 minutes. Reason: {{ $labels.reason }} (namespace-terminating, skip-annotation, never-applied or ignore-policy). Check that nothing the hook should have removed was left behind."
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqhookskipped"

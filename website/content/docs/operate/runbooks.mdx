@@ -27,7 +27,7 @@ The LynqNode has `Degraded=True`: the operator cannot reconcile some of its reso
 #### Symptoms
 
 - LynqNode's `Ready` condition is `False`
-- The `Degraded` condition's `reason` names the cause
+- The `Degraded` condition's `reason` names the cause: `kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Degraded")].reason}'`
 - Resources may be partially applied or stuck
 - Events show template, conflict, or dependency errors
 
@@ -38,6 +38,7 @@ The LynqNode has `Degraded=True`: the operator cannot reconcile some of its reso
 3. **Resource conflicts**: a resource exists with a different owner (`ConflictPolicy: Stuck`).
 4. **External dependencies**: missing ConfigMaps, Secrets or Namespaces.
 5. **RBAC**: the operator lacks a permission.
+6. **Failed lifecycle hook**: a hook Job failed under `failurePolicy: Fail` (reason `HookFailed`). See [LynqHookFailed](#lynqhookfailed).
 
 #### Diagnosis
 
@@ -132,7 +133,7 @@ kubectl get events --field-selector involvedObject.kind=LynqNode,involvedObject.
 **For Apply Failures**:
 ```bash
 # Check RBAC permissions
-kubectl auth can-i create <resource-type> --as=system:serviceaccount:lynq-system:lynq
+kubectl auth can-i create <resource-type> --as=system:serviceaccount:lynq-system:lynq-controller-manager
 
 # Review resource spec in template
 kubectl get lynqform <template-name> -o yaml
@@ -172,6 +173,7 @@ The node has had `Ready=False` for 15 minutes.
 - `Ready` condition is `False`
 - Resources may be pending, creating, or failing health checks
 - LynqNode status shows ongoing reconciliation
+- `Ready` reason is `HookRunning`: an apply hook Job is still running; see [LynqHookRunningLong](#lynqhookrunninglong)
 
 #### Diagnosis
 
@@ -183,7 +185,7 @@ kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type==
 kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
 
 # Identify slow resources
-kubectl get all -l lynq.sh/lynqnode=<lynqnode-name>
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.appliedResources}'
 ```
 
 #### Resolution
@@ -272,7 +274,8 @@ kubectl get pods -n lynq-system
 More than 5 of the hub's LynqNodes, or more than half of them, are failed. A cause shared by many nodes is likely, such as the datasource or the LynqForm.
 
 `hub_failed` (and `status.failed`) counts only nodes that need an operator: nodes with failed or
-conflicted resources, or with `Degraded=True` (template, variables or dependency errors). Nodes
+conflicted resources, or with `Degraded=True` (template, variables or dependency errors, or a
+failed lifecycle hook, `HookFailed`). Nodes
 that are rolling out or recovering lost pods (`Ready=False`, `Degraded=False`) are counted in
 neither `hub_ready` nor `hub_failed`, so a spot drain does not raise this alert.
 
@@ -287,9 +290,8 @@ neither `hub_ready` nor `hub_failed`, so a spot drain does not raise this alert.
 # Check hub status
 kubectl get lynqhub <hub-name> -o yaml
 
-# List failed nodes
-kubectl get lynqnodes -l operator.lynq.sh/hub=<hub-name> \
-  --field-selector status.phase=Failed
+# List the hub's nodes; failed ones show Conflicted=True or a failure reason under CONDITIONS
+kubectl get lynqnodes -l lynq.sh/hub=<hub-name>
 
 # Check database connectivity
 kubectl logs -n lynq-system -l control-plane=controller-manager | grep -Ei "database|datasource"
@@ -312,8 +314,8 @@ kubectl get lynqhub <hub-name> -o jsonpath='{.spec.source.syncInterval}'
 
 **For Template Issues**:
 ```bash
-# Check template validity
-kubectl get lynqform -l operator.lynq.sh/hub=<hub-name>
+# List the forms that reference this hub
+kubectl get lynqforms -o jsonpath='{range .items[?(@.spec.hubId=="<hub-name>")]}{.metadata.name}{"\n"}{end}'
 
 # Review template syntax
 kubectl get lynqform <template-name> -o yaml
@@ -352,7 +354,7 @@ The LynqNode's ready resource count differs from its desired count, with no fail
 kubectl get lynqnode <lynqnode-name> -o jsonpath='Ready: {.status.readyResources}, Desired: {.status.desiredResources}, Failed: {.status.failedResources}'
 
 # Check if resources are progressing
-kubectl get all -l lynq.sh/lynqnode=<lynqnode-name>
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.appliedResources}'
 ```
 
 #### Resolution
@@ -505,7 +507,7 @@ node. Otherwise the sync may be delayed.
 kubectl get lynqhub <hub-name> -o jsonpath='Desired: {.status.desired}, Ready: {.status.ready}, Failed: {.status.failed}'
 
 # List all lynqnodes
-kubectl get lynqnodes -l operator.lynq.sh/hub=<hub-name>
+kubectl get lynqnodes -l lynq.sh/hub=<hub-name>
 
 # Check sync interval
 kubectl get lynqhub <hub-name> -o jsonpath='{.spec.source.syncInterval}'
@@ -632,9 +634,6 @@ The 95th percentile of successful LynqNode reconciles takes more than 30 seconds
 # Check reconciliation duration
 kubectl get --raw /metrics | grep lynqnode_reconcile_duration_seconds
 
-# Identify slow nodes
-kubectl get lynqnodes --sort-by='.status.lastReconcileTime'
-
 # Check for large templates
 kubectl get lynqforms -o json | jq '.items[] | {name: .metadata.name, resources: (.spec | [.deployments, .services, .configMaps] | flatten | length)}'
 ```
@@ -677,17 +676,17 @@ kubectl get --raw /metrics | grep apply_attempts_total
 kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Failed to apply"
 
 # Check RBAC for resource types
-kubectl auth can-i create deployment --as=system:serviceaccount:lynq-system:lynq
+kubectl auth can-i create deployment --as=system:serviceaccount:lynq-system:lynq-controller-manager
 ```
 
 #### Resolution
 
 ```bash
 # Verify RBAC permissions
-kubectl describe clusterrole lynq-role
+kubectl describe clusterrole lynq-manager-role
 
 # Add missing permissions
-kubectl edit clusterrole lynq-role
+kubectl edit clusterrole lynq-manager-role
 
 # Validate resource templates
 kubectl get lynqform <template-name> -o yaml
@@ -723,6 +722,149 @@ kubectl describe lynqnode <lynqnode-name> | grep -A 5 Conflict
 #### Resolution
 
 If conflicts persist, follow the [LynqNodeResourcesConflicted](#lynqnoderesourcesconflicted) or [LynqNodeHighConflictRate](#lynqnodehighconflictrate) runbook.
+
+## Lifecycle Hook Alerts
+
+These alerts cover [lifecycle hooks](/docs/concepts/lifecycle-hooks). Lynq does not retry a failed
+apply hook by itself; `LynqHookFailed` is the signal to build a retry pipeline on.
+
+### LynqHookFailed
+
+**Alert Name:** `LynqHookFailed`
+**Severity:** Critical
+**Threshold:** `lynqnode_hook_failed > 0` for 1+ minute
+
+#### Description
+
+A hook Job of a LynqNode failed or timed out under `failurePolicy: Fail`, and no new revision or
+retry has replaced it.
+
+- `preapply`: the node's new revision is not applied. The node is `Degraded` (`HookFailed`).
+- `postapply`: the revision is applied but the node is not `Ready` and is `Degraded`
+  (`HookFailed`), so a LynqForm rollout with `maxSkew` keeps its slot and stalls.
+- `predelete`, `postdelete`: the node keeps its finalizer; Lynq retries the hook with backoff.
+  `LynqDeletionBlockedByHook` fires if it keeps failing.
+
+#### Diagnosis
+
+```bash
+# The Job of the failed run
+kubectl get lynqnode <node-name> -n <namespace> -o jsonpath='{.status.hooks.current.job}'
+
+# Its logs and the node's hook events
+kubectl logs -n <namespace> job/<job-name>
+kubectl describe lynqnode <node-name> -n <namespace>
+```
+
+#### Resolution
+
+- Fix what made the Job fail (image, credentials, the migration itself).
+- Run it again: push a fix to the LynqForm or the row (a new revision runs from `preApply`), or
+  request a retry of the same revision:
+
+  ```bash
+  kubectl annotate lynqnode <node-name> -n <namespace> lynq.sh/retry-hooks="$(date +%s)" --overwrite
+  ```
+
+#### Verification
+
+```bash
+kubectl get lynqnode <node-name> -n <namespace> -o jsonpath='{.status.hooks.phase}'
+# Should return: Synced (apply hooks), or the node is gone (delete hooks)
+```
+
+---
+
+### LynqDeletionBlockedByHook
+
+**Alert Name:** `LynqDeletionBlockedByHook`
+**Severity:** Critical
+**Threshold:** a `preDelete` or `postDelete` hook has not succeeded for 15+ minutes
+
+#### Description
+
+A LynqNode is being deleted and keeps its finalizer because a delete hook is still running or keeps
+failing. Until it succeeds, the node, and anything waiting on it (its namespace, its LynqHub), is
+not deleted.
+
+#### Diagnosis
+
+```bash
+kubectl get lynqnode <node-name> -n <namespace> -o jsonpath='{.status.hooks}'
+kubectl logs -n <namespace> job/<job-name>
+```
+
+#### Resolution
+
+- Fix the hook; the next attempt starts after the backoff (at most 5 minutes).
+- If what the hook removes is already gone or will be removed by hand, let the deletion finish
+  without it:
+
+  ```bash
+  kubectl annotate lynqnode <node-name> -n <namespace> lynq.sh/skip-hooks=true
+  ```
+
+  The skip is recorded as `HookSkipped` and in `lynqnode_hook_skipped_total{reason="skip-annotation"}`.
+
+#### Verification
+
+```bash
+kubectl get lynqnode <node-name> -n <namespace>
+# Should return: NotFound
+```
+
+---
+
+### LynqHookRunningLong
+
+**Alert Name:** `LynqHookRunningLong`
+**Severity:** Warning
+**Threshold:** a `preApply` or `postApply` hook has been running for 30+ minutes
+
+#### Description
+
+An apply hook Job is still running. A running `preApply` hook holds the node's revision back, and a
+newer revision waits for it: Lynq never interrupts a running hook. The hook's `timeoutSeconds`
+(default 600) ends it as a failure, so this alert usually means a hook with a long timeout.
+
+#### Diagnosis
+
+```bash
+kubectl get lynqnode <node-name> -n <namespace> -o jsonpath='{.status.hooks.current}'
+kubectl get pods -n <namespace> -l job-name=<job-name>
+```
+
+#### Resolution
+
+- If the Job is stuck (image pull, scheduling), fix the cause or delete its pod.
+- If it is slow by design, raise the alert threshold rather than the timeout.
+
+---
+
+### LynqHookSkipped
+
+**Alert Name:** `LynqHookSkipped`
+**Severity:** Warning
+**Threshold:** `increase(lynqnode_hook_skipped_total[10m]) > 0`
+
+#### Description
+
+A hook did not run, or its failure was let through. The `reason` label says why:
+
+| Reason | Meaning |
+|---|---|
+| `namespace-terminating` | The node's namespace was being deleted, so no Job could be created |
+| `skip-annotation` | Someone set `lynq.sh/skip-hooks: "true"` |
+| `never-applied` | The node was deleted before it applied anything |
+| `ignore-policy` | A hook with `failurePolicy: Ignore` failed |
+
+#### Resolution
+
+Check that whatever the hook should have done was done another way, for example that a skipped
+`postDelete` hook left no database branch or DNS record behind. To keep delete hooks running when a
+namespace is deleted, delete the LynqNodes (or remove the rows) first.
+
+---
 
 ## See Also
 

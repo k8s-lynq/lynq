@@ -149,6 +149,11 @@ kubectl annotate pvc acme-data lynq.sh/created-once-
 
 **Use case:** an initialization task that runs once per node and is deleted with the node.
 
+To run a migration for every new revision, or to gate the node on its result, use a `preApply`
+[lifecycle hook](/docs/concepts/lifecycle-hooks) instead. A hook runs once per revision, a failed
+hook blocks the revision and marks the node `Degraded`, and its Job is not one of the node's
+resources. Keep this recipe for a Job that runs once per node lifetime.
+
 ### Configuration
 
 ```yaml
@@ -186,7 +191,7 @@ flowchart TD
     TemplateChange[Template Updated]
     SkipUpdate[Skip Update<br/>CreationPolicy=Once<br/>Job keeps running]
     ManualDelete[User Manually<br/>Deletes Job]
-    RecreateJob[Recreate Job<br/>on Next Reconcile]
+    RecreateJob[Recreate Job<br/>on Next Reconcile<br/>Job runs again]
     NodeDelete[Node Deleted]
     AutoDelete[Kubernetes GC<br/>Deletes Job<br/>via ownerReference]
     Cleanup[Cleanup Complete]

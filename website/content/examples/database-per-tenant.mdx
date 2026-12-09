@@ -336,6 +336,7 @@ kubectl get deployment acme-corp-app -n node-acme-corp
 - RDS provisioning takes 15 to 30 minutes. Set `timeoutSeconds: 1800` on the `rds-instance` resource, or Lynq marks it failed (default timeout 300s) before the instance is ready.
 - With `creationPolicy: Once`, Lynq never applies the `RDSInstance` again, even if `db_instance_class` changes. To resize an instance, change it in the AWS Console or through Crossplane.
 - AWS account limits cap the number of RDS instances per region. Check your limit before adding many nodes.
+- Run schema migrations in a `preApply` [lifecycle hook](/docs/concepts/lifecycle-hooks). It runs before each new revision is applied, so the app never starts on an old schema. On a node's first revision the RDS instance and its connection Secret do not exist yet: reference the Secret with `optional: true` and exit 0 when it is empty. Create the first schema in a `postApply` hook, which runs once every resource, the instance included, is Ready.
 
 ## See Also
 

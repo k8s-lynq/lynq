@@ -1,4 +1,6 @@
 # A preview environment per customer: the app, plus an Ingress on its own hostname.
+# A postApply smoke test keeps the node not Ready until the app answers on its Service, so
+# whatever waits for Ready gets a preview that works.
 apiVersion: operator.lynq.sh/v1
 kind: LynqForm
 metadata:
@@ -60,3 +62,19 @@ spec:
                     pathType: Prefix
                     backend:
                       service: { name: "{{ .uid }}-preview", port: { number: 80 } }
+  hooks:
+    postApply:
+      - id: smoke
+        timeoutSeconds: 120
+        spec:
+          apiVersion: batch/v1
+          kind: Job
+          spec:
+            backoffLimit: 3
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: smoke
+                    image: busybox:1.36
+                    command: ["wget", "-q", "-O", "/dev/null", "http://{{ .uid }}-preview"]

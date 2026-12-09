@@ -15,6 +15,7 @@ Lynq Dashboard is a web UI that shows the Hub → Form → Node topology and res
 - The Dashboard reads LynqHub, LynqForm, and LynqNode CRs via the Kubernetes API.
 - It renders the Hub → Form → Node hierarchy and shows resource status (Ready, Degraded, Failed counts) per node.
 - It stores no data. It is a read-only view of cluster state, and the UI refetches it every 30 seconds.
+- For a LynqNode whose LynqForm has [lifecycle hooks](/docs/concepts/lifecycle-hooks), it shows `status.hooks`: the phase on the node's card, and on the node's page the hook run, its Job and attempt, and the command that retries a failed apply hook or skips a stuck delete hook.
 
 ## What It Shows
 

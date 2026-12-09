@@ -20,11 +20,15 @@ kind: LynqNode
 metadata:
   name: acme-corp-web-app            # format: {uid}-{form-name}
   namespace: lynq-system
-  annotations:
-    lynq.sh/uid: "acme-corp"         # resolved .uid variable
-    lynq.sh/activate: "true"         # resolved .activate variable
-    lynq.sh/planId: "enterprise"     # from extraValueMappings
-    lynq.sh/nodeUrl: "https://..."   # from extraValueMappings
+  annotations:                       # written by the LynqHub from the row
+    lynq.sh/hostOrUrl: "https://acme.example.com"  # deprecated hostOrUrl mapping
+    lynq.sh/activate: "true"                       # .activate
+    lynq.sh/extra: '{"planId":"enterprise"}'       # extraValueMappings, as JSON
+    lynq.sh/hubId: production-nodes
+    lynq.sh/template-generation: "3"               # LynqForm generation this node was rendered from
+    lynq.sh/rollout-update-start: "2025-01-15T10:30:00Z"
+    lynq.sh/rollout-completed-generation: "3"      # "" until the update completes
+    # lynq.sh/delete-reason is written just before the LynqHub deletes the node
   labels:
     lynq.sh/hub: production-nodes    # source hub
     lynq.sh/uid: acme-corp
@@ -36,6 +40,12 @@ spec:
   deployments: []
   services: []
   # ... (all resource types)
+
+  hooks:                             # LynqForm spec.hooks, copied when the node is created or updated
+    preApply: []
+    postApply: []
+    preDelete: []
+    postDelete: []
 ```
 
 ## Status
@@ -57,6 +67,21 @@ status:
                                      # periodic force-reapply (drift correction).
                                      # See "lastFullReconcileAt" below.
 
+  hooks:                             # Lifecycle hook state; absent on nodes without hooks
+    phase: string                    # PreApply | Applying | PostApply | Synced | Failed |
+                                     # PreDelete | Cleanup | PostDelete
+    revision: string                 # Revision the apply hooks are working on
+    completedRevision: string        # Last revision whose apply hooks all succeeded
+    current:                         # Hook run in progress, or the one that failed
+      stage: string                  # PreApply | PostApply | PreDelete | PostDelete
+      id: string
+      job: string                    # Job name of this run
+      attempt: int32                 # Runs of this hook for this revision, from 1
+      startedAt: timestamp
+      finishedAt: timestamp
+    retryToken: string               # Last lynq.sh/retry-hooks value acted on
+    message: string
+
   conditions:
   - type: Ready
     status: "True" | "False" | "Unknown"
@@ -75,13 +100,15 @@ status:
     reason: string
 ```
 
+`kubectl get lynqnodes` shows `status.hooks.phase` in the `Hook` column. See [Lifecycle hooks](/docs/concepts/lifecycle-hooks).
+
 ## Conditions
 
 What each reason means and what to do about it: [LynqNode condition reasons](/docs/reference/conditions).
 
 ### Ready
 
-`True` when all desired resources are applied and ready.
+`True` when all desired resources are Ready and, if the LynqForm has `preApply`/`postApply` hooks, the current revision's hooks have succeeded (`status.hooks.phase: Synced`).
 
 | Reason | Status | Meaning |
 |--------|--------|---------|
@@ -90,10 +117,15 @@ What each reason means and what to do about it: [LynqNode condition reasons](/do
 | `ResourcesConflicted` | False | One or more resources in ownership conflict |
 | `ResourcesFailed` | False | One or more resources failed to apply |
 | `NotAllResourcesReady` | False | Resources exist but haven't reached ready state |
+| `HookRunning` | False | A lifecycle hook of the current revision is running or has yet to run. Not degraded |
+| `HookFailed` | False | A lifecycle hook failed (also `Degraded=True`) |
+| `VariablesBuildError` | False | Template variables could not be read from the annotations (also `Degraded=True`) |
+| `DependencyError` | False | The dependency graph could not be built (`Degraded=True`, `DependencyCycle`) |
+| `SortError` | False | The resources could not be ordered (`Degraded=True`, `DependencyCycle`) |
 
 ### Degraded
 
-`True` when the node needs an operator — failed or conflicted resources, or template/variables/dependency errors — even if reconciliation has completed. Resources that are merely not ready yet (rolling out, or recovering lost pods) do not degrade a node; they show as `Ready=False` with reason `NotAllResourcesReady`.
+`True` when the node needs an operator — failed or conflicted resources, a failed lifecycle hook, or template/variables/dependency errors — even if reconciliation has completed. Resources that are merely not ready yet (rolling out, or recovering lost pods) do not degrade a node; they show as `Ready=False` with reason `NotAllResourcesReady`. A running hook does not degrade it either: it shows as `Ready=False` with reason `HookRunning`.
 
 | Reason | Status | Meaning |
 |--------|--------|---------|
@@ -101,6 +133,9 @@ What each reason means and what to do about it: [LynqNode condition reasons](/do
 | `ResourceFailuresAndConflicts` | True | Both failed and conflicted resources |
 | `ResourceFailures` | True | Failed resources |
 | `ResourceConflicts` | True | Conflicted resources |
+| `HookFailed` | True | A lifecycle hook failed under `failurePolicy: Fail` |
+| `VariablesBuildError` | True | Template variables could not be read from the annotations |
+| `DependencyCycle` | True | `dependIds` form a cycle; nothing is applied |
 | `ResourcesNotReady` | — | No longer emitted: not-ready alone does not degrade a node (see `NotAllResourcesReady` under Ready) |
 
 ### Progressing
@@ -141,17 +176,22 @@ LynqHub creates a LynqNode for each `activeRow × referencingForm` combination. 
 1. Adds finalizer `lynqnode.operator.lynq.sh/finalizer`
 2. Renders templates with variables from `metadata.annotations`
 3. Builds dependency graph from `dependIds`
-4. Applies resources in topological order
-5. Waits for readiness (per `waitForReady` / `timeoutSeconds`)
-6. Updates status
+4. Runs `preApply` hooks for a new revision; nothing of the revision is applied until they succeed
+5. Applies resources in topological order
+6. Waits for readiness (per `waitForReady` / `timeoutSeconds`)
+7. Runs `postApply` hooks once every resource is Ready; the node is Ready only after they succeed
+8. Updates status
 
 ### Deletion
 
-When the LynqNode is deleted, the finalizer runs cleanup:
-- Resources with `deletionPolicy: Delete` — removed from cluster
-- Resources with `deletionPolicy: Retain` — orphan markers added, resource stays
+When the LynqNode is deleted, the finalizer runs:
+1. `preDelete` hooks
+2. Cleanup:
+   - Resources with `deletionPolicy: Delete` — removed from cluster
+   - Resources with `deletionPolicy: Retain` — orphan markers added, resource stays
+3. `postDelete` hooks
 
-After cleanup, the finalizer is removed and Kubernetes deletes the CR.
+After that, the finalizer is removed and Kubernetes deletes the CR. A delete hook that fails under `failurePolicy: Fail` keeps the finalizer and is run again after a backoff (30 seconds, doubling to 5 minutes). See [when delete hooks are skipped](/docs/concepts/lifecycle-hooks#when-are-delete-hooks-skipped).
 
 ### Periodic reconciliation
 
@@ -175,7 +215,7 @@ kubectl get all -l lynq.sh/node=<name>
 # Find skipped resources (dependency failures)
 kubectl get lynqnode <name> -o jsonpath='{.status.skippedResourceIds}'
 
-# Force reconciliation
+# Trigger a reconcile (no code reads this annotation; any annotation change fires the watch)
 kubectl annotate lynqnode <name> lynq.sh/force-reconcile=$(date +%s) --overwrite
 
 # Watch ready count

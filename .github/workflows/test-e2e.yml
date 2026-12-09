@@ -34,10 +34,11 @@ jobs:
           - other
         include:
           # Core: the manager, its metrics and pprof endpoints, the admission webhook, a real
-          # Deployment becoming Ready, and the hub reading the datasource. The only group whose
-          # result depends on the datasource.
+          # Deployment becoming Ready, the hub reading the datasource, and lifecycle hook Jobs
+          # (a delete hook's reason comes from the row). The only group whose result depends on
+          # the datasource.
           - test-group: core
-            focus: "Manager|Pprof Endpoint|Resource Health Check|Datasource Behavior|Dependency Graph"
+            focus: "Manager|Pprof Endpoint|Resource Health Check|Datasource Behavior|Dependency Graph|Lifecycle Hooks"
             skip: ""
           # Workloads: scenarios that need the real Deployment controller's timing (rolling
           # updates, slow pods, an external rollout restart) or a real controller restart.
@@ -47,7 +48,7 @@ jobs:
           # Other: Catch-all for any tests not in other groups (prevents missing new tests)
           - test-group: other
             focus: ""
-            skip: "Manager|Pprof Endpoint|Resource Health Check|Datasource Behavior|Dependency Graph|Rollout maxSkew Feature|Rollout Progress Deadline|Readiness Regression|Bottleneck Regression"
+            skip: "Manager|Pprof Endpoint|Resource Health Check|Datasource Behavior|Dependency Graph|Lifecycle Hooks|Rollout maxSkew Feature|Rollout Progress Deadline|Readiness Regression|Bottleneck Regression"
         # main, tags and manual runs keep the full matrix (27 jobs). Any other branch runs 5:
         # every group on MySQL, and only the core group, which reads the datasource, on
         # PostgreSQL and SQLite, all on the newest Kubernetes version. The rest of the suite

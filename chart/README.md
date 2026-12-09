@@ -8,7 +8,7 @@ The Lynq Operator reads rows from a datasource and creates, updates and deletes 
 
 ## Prerequisites
 
-- **Kubernetes** 1.23+
+- **Kubernetes** 1.28+
 - **Helm** 3.8+
 - **cert-manager** v1.13+, required in every environment for the webhook certificates
   - The webhooks validate and default the CRDs
@@ -424,7 +424,7 @@ kubectl get crd | grep operator.lynq.sh
 
 If missing, manually install:
 ```bash
-kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/main/config/crd/bases/
+kubectl apply -k https://github.com/k8s-lynq/lynq/config/crd
 ```
 
 ## Development

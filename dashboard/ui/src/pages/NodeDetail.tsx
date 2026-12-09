@@ -24,6 +24,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { nodeApi } from "@/lib/api";
 import type { LynqNode, Condition } from "@/types/lynq";
 import { conditionHealth, getNodeStatus } from "@/lib/node-status";
+import { HookStatusCard } from "@/components/HookStatus";
 
 function ConditionBadge({ condition }: { condition: Condition }) {
   // Degraded/Conflicted are bad when True; Progressing=True is work in progress.
@@ -304,6 +305,15 @@ export function NodeDetail() {
           <span className="font-mono text-sm">{node.spec.templateRef}</span>
         </Link>
       </div>
+
+      {/* Lifecycle hooks: only nodes whose LynqForm has hooks have status.hooks */}
+      {node.status?.hooks?.phase && (
+        <HookStatusCard
+          hooks={node.status.hooks}
+          nodeName={node.metadata.name}
+          namespace={node.metadata.namespace}
+        />
+      )}
 
       {/* Stats Cards */}
       <div className="grid gap-4 md:grid-cols-4">

@@ -176,6 +176,10 @@ func ResolveForm(engine *template.Engine, form *lynqv1.LynqForm, vars template.V
 		}
 		*l.out = rendered
 	}
+	// Hook specs stay templates, like resource specs: HookJob renders them when they run.
+	if form.Spec.Hooks != nil {
+		spec.Hooks = form.Spec.Hooks.DeepCopy()
+	}
 	return spec, nil
 }
 

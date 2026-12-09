@@ -16,6 +16,19 @@ export interface ConditionAction {
 }
 
 export const CONDITION_ACTIONS: Record<string, ConditionAction> = {
+  HookFailed: {
+    condition: 'Degraded=True',
+    meaning:
+      'A [lifecycle hook](/docs/concepts/lifecycle-hooks) Job failed or timed out under `failurePolicy: Fail`. A failed `preApply` hook keeps the new revision from being applied; a failed `postApply` hook keeps the node not Ready, which stalls a LynqForm rollout. The node is also `Ready=False` with this reason.',
+    action:
+      'Read the Job in `status.hooks.current.job` (`kubectl logs -n <namespace> job/<job>`) and fix the cause. Lynq does not retry an apply hook by itself: push a new revision, or annotate the node with `lynq.sh/retry-hooks` set to a new value to run it again.',
+  },
+  HookRunning: {
+    condition: 'Ready=False',
+    meaning:
+      'A [lifecycle hook](/docs/concepts/lifecycle-hooks) of the current revision is running or has yet to run: a `preApply` hook (nothing of the new revision is applied yet) or a `postApply` hook (the resources are applied and Ready). The node is `Progressing`, not degraded.',
+    action: 'None while it runs. The hook Job ends on its own or at its `timeoutSeconds`; `LynqHookRunningLong` fires after 30 minutes.',
+  },
   ResourceFailures: {
     condition: 'Degraded=True',
     meaning:

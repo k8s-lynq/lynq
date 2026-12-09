@@ -193,6 +193,8 @@ The short version below; every reason the controller reports, generated from its
 |---|---|---|
 | `ResourceFailures` | `TemplateRenderError`, `ApplyFailed`, `ReadinessTimeout` events | Fix the template, the row, or the workload |
 | `ResourceConflicts` | `ResourceConflict` event | Delete, rename, or `conflictPolicy: Force` |
+| `ResourceFailuresAndConflicts` | Both kinds of event above | Fix each resource as above |
+| `HookFailed` | `HookFailed` or `HookTimedOut` events, and the logs of the Job in `status.hooks.current.job` | Fix the hook, then push a new revision or set a new `lynq.sh/retry-hooks` value ([lifecycle hooks](/docs/concepts/lifecycle-hooks)) |
 | `DependencyCycle` | The condition message | Fix `dependIds` |
 | `VariablesBuildError` | The condition message | Stop editing LynqNodes by hand; the hub rewrites them |
 

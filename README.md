@@ -82,7 +82,9 @@ it is activated. Full files: [`examples/customer-web/`](examples/customer-web).
 
 Lifecycle policies decide what happens on creation, deletion and conflicts with other tools
 ([policies](https://lynq.sh/docs/concepts/policies)); `dependIds` and readiness gates order the
-apply ([dependencies](https://lynq.sh/docs/concepts/dependencies)).
+apply ([dependencies](https://lynq.sh/docs/concepts/dependencies)). `spec.hooks` on a LynqForm runs
+Jobs before and after each LynqNode is applied or deleted, for migrations or external cleanup
+([lifecycle hooks](https://lynq.sh/docs/concepts/lifecycle-hooks)).
 
 ## Rolling out a template change
 

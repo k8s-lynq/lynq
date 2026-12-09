@@ -2,7 +2,7 @@
 title: "Monitoring & Observability"
 description: "Set up Prometheus metrics, Grafana dashboards, and structured logging for Lynq. Includes metrics catalog, events reference, and alerting overview."
 ---
-Lynq exposes 15 Prometheus metrics at `:8443/metrics`, emits Kubernetes events on lifecycle transitions, and includes a Grafana dashboard.
+Lynq exposes 22 Prometheus metrics at `:8443/metrics`, emits Kubernetes events on lifecycle transitions, and includes a Grafana dashboard.
 
 ## Setup
 
@@ -62,12 +62,13 @@ kubectl get servicemonitor -n lynq-system
 
 ### Grafana Dashboard
 
-Import `config/monitoring/grafana-dashboard.json` with **Dashboards → Import** in the Grafana UI, and select your Prometheus datasource. The dashboard has 17 panels in four groups:
+Import `config/monitoring/grafana-dashboard.json` with **Dashboards → Import** in the Grafana UI, and select your Prometheus datasource. The dashboard has 22 panels in five groups:
 
 - **Top-line stat panels**: Total Desired / Ready / Failed Nodes, Total Conflicted Resources
 - **Reconciliation health**: Reconciliation Duration percentiles, Reconciliation Rate, Error Rate, LynqNode Ready Status, Degraded Nodes
 - **Resource & conflict breakdowns**: Resource Counts by Node and Total, Conflicted Resources by Node and Total, Conflicts Rate by Node
 - **Hub & runtime internals**: Hub Health, Apply Rate by Kind, Work Queue Depth
+- **Lifecycle Hooks** (a row of its own): Failed Hooks, Running Hooks with the time since each started, Hook Runs by Result, Hook Duration (p95), Skipped or Ignored Hooks
 
 ## Metrics Catalog
 

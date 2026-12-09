@@ -188,7 +188,8 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	}
 
 	// Connect to database and query nodes
-	nodeRows, err := r.queryDatabase(ctx, registry)
+	queryResult, err := r.queryDatabase(ctx, registry)
+	nodeRows := queryResult.Active
 	if err != nil {
 		logger.Error(err, "Failed to query database")
 		r.Recorder.Eventf(registry, corev1.EventTypeWarning, "DatabaseQueryFailed",
@@ -317,22 +318,27 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	// 1. Rows deleted from database
 	// 2. Rows with activate=false
 	// 3. Templates deleted/changed
+	inactiveUIDs := make(map[string]struct{}, len(queryResult.InactiveUIDs))
+	for _, uid := range queryResult.InactiveUIDs {
+		inactiveUIDs[uid] = struct{}{}
+	}
 	deletedCount := 0
 	for key, node := range existing {
 		if _, stillExists := desired[key]; !stillExists {
+			reason := nodeDeleteReason(key.TemplateName, key.UID, templateMap, inactiveUIDs)
+
 			logger.Info("Deleting LynqNode (no longer in desired set)",
 				"node", node.Name,
 				"template", key.TemplateName,
 				"uid", key.UID,
-				"reason", "row removed from database or activate=false or template changed")
+				"reason", reason)
 
 			// Emit detailed deletion event
 			r.Recorder.Eventf(registry, corev1.EventTypeNormal, "NodeDeleting",
-				"Deleting LynqNode '%s' (template: %s, uid: %s) - no longer in active dataset. "+
-					"This could be due to: row deletion, activate=false, or template change.",
-				node.Name, key.TemplateName, key.UID)
+				"Deleting LynqNode '%s' (template: %s, uid: %s, reason: %s)",
+				node.Name, key.TemplateName, key.UID, reason)
 
-			if err := r.Delete(ctx, node); err != nil {
+			if err := r.deleteLynqNodeWithReason(ctx, node, reason); err != nil {
 				if !errors.IsNotFound(err) {
 					logger.Error(err, "Failed to delete LynqNode", "node", node.Name, "template", key.TemplateName, "uid", key.UID)
 					r.Recorder.Eventf(registry, corev1.EventTypeWarning, "NodeDeletionFailed",
@@ -341,8 +347,8 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 			} else {
 				deletedCount++
 				r.Recorder.Eventf(registry, corev1.EventTypeNormal, "NodeDeleted",
-					"Successfully deleted LynqNode '%s' (template: %s, uid: %s)",
-					node.Name, key.TemplateName, key.UID)
+					"Successfully deleted LynqNode '%s' (template: %s, uid: %s, reason: %s)",
+					node.Name, key.TemplateName, key.UID, reason)
 			}
 		}
 	}
@@ -359,8 +365,46 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	return ctrl.Result{RequeueAfter: syncInterval}, nil
 }
 
+// nodeDeleteReason says why a LynqNode left the desired set: its LynqForm no longer references
+// the hub, its row is still there but inactive, or its row is gone.
+func nodeDeleteReason(formName, uid string, forms map[string]*lynqv1.LynqForm, inactiveUIDs map[string]struct{}) string {
+	if _, linked := forms[formName]; !linked {
+		return lynqv1.DeleteReasonFormUnlinked
+	}
+	if _, inactive := inactiveUIDs[uid]; inactive {
+		return lynqv1.DeleteReasonDeactivated
+	}
+	return lynqv1.DeleteReasonRowDeleted
+}
+
+// deleteLynqNodeWithReason records why the hub deletes a LynqNode in lynq.sh/delete-reason, where
+// its delete hooks read it, then deletes it. A Delete request cannot carry an object change, so
+// this is an annotation patch followed by a Delete preconditioned on the resourceVersion the patch
+// returned: the node deleted is the one that carries this reason. If the patch fails, the node is
+// not deleted in this sync; the next sync tries again.
+func (r *LynqHubReconciler) deleteLynqNodeWithReason(ctx context.Context, node *lynqv1.LynqNode, reason string) error {
+	if !node.DeletionTimestamp.IsZero() {
+		return nil
+	}
+	target := node
+	if node.Annotations[lynqv1.AnnotationDeleteReason] != reason {
+		patched := node.DeepCopy()
+		if patched.Annotations == nil {
+			patched.Annotations = map[string]string{}
+		}
+		patched.Annotations[lynqv1.AnnotationDeleteReason] = reason
+		if err := r.Patch(ctx, patched, client.MergeFrom(node)); err != nil {
+			return fmt.Errorf("failed to record delete reason: %w", err)
+		}
+		target = patched
+	}
+	uid := target.UID
+	resourceVersion := target.ResourceVersion
+	return r.Delete(ctx, target, client.Preconditions{UID: &uid, ResourceVersion: &resourceVersion})
+}
+
 // queryDatabase connects to database and retrieves node rows
-func (r *LynqHubReconciler) queryDatabase(ctx context.Context, registry *lynqv1.LynqHub) ([]datasource.NodeRow, error) {
+func (r *LynqHubReconciler) queryDatabase(ctx context.Context, registry *lynqv1.LynqHub) (datasource.QueryResult, error) {
 	// Determine datasource type
 	sourceType := datasource.SourceType(registry.Spec.Source.Type)
 
@@ -380,11 +424,11 @@ func (r *LynqHubReconciler) queryDatabase(ctx context.Context, registry *lynqv1.
 			Name:      ref.Name,
 			Namespace: registry.Namespace,
 		}, secret); err != nil {
-			return nil, fmt.Errorf("failed to get password secret: %w", err)
+			return datasource.QueryResult{}, fmt.Errorf("failed to get password secret: %w", err)
 		}
 		value, ok := secret.Data[ref.Key]
 		if !ok {
-			return nil, fmt.Errorf("password key %q missing from Secret %q", ref.Key, ref.Name)
+			return datasource.QueryResult{}, fmt.Errorf("password key %q missing from Secret %q", ref.Key, ref.Name)
 		}
 		password = string(value)
 	}
@@ -392,7 +436,7 @@ func (r *LynqHubReconciler) queryDatabase(ctx context.Context, registry *lynqv1.
 	// Build datasource config
 	config, table, err := r.buildDatasourceConfig(registry, password)
 	if err != nil {
-		return nil, err
+		return datasource.QueryResult{}, err
 	}
 
 	// Acquire this hub's datasource. The pool reuses the connection across syncs and rebuilds
@@ -402,7 +446,7 @@ func (r *LynqHubReconciler) queryDatabase(ctx context.Context, registry *lynqv1.
 	ds, err := r.getDatasourcePool().Acquire(
 		datasourceKey(registry.Namespace, registry.Name), sourceType, config)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create datasource: %w", err)
+		return datasource.QueryResult{}, fmt.Errorf("failed to create datasource: %w", err)
 	}
 
 	// Query nodes
@@ -436,7 +480,7 @@ func (r *LynqHubReconciler) queryDatabase(ctx context.Context, registry *lynqv1.
 	queryCtx, cancel := context.WithTimeout(ctx, queryTimeoutFor(registry))
 	defer cancel()
 
-	return ds.QueryNodes(queryCtx, queryConfig)
+	return ds.QueryRows(queryCtx, queryConfig)
 }
 
 // queryTimeoutFor returns how long a single datasource query may take before the hub is

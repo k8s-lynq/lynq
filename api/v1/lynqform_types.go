@@ -235,6 +235,10 @@ type LynqFormSpec struct {
 	// all nodes from updating simultaneously
 	// +optional
 	Rollout *RolloutConfig `json:"rollout,omitempty"`
+
+	// Hooks are Jobs that run around each LynqNode's apply and deletion
+	// +optional
+	Hooks *LifecycleHooks `json:"hooks,omitempty"`
 }
 
 // LynqFormStatus defines the observed state of LynqForm.

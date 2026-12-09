@@ -1,4 +1,6 @@
 # A database per customer: same rows, a MySQL StatefulSet each, with its own password and volume.
+# A postApply hook creates the app schema once the database answers, so the node is Ready only
+# when the database can be used.
 apiVersion: operator.lynq.sh/v1
 kind: LynqForm
 metadata:
@@ -55,3 +57,24 @@ spec:
           clusterIP: None
           selector: { app: "{{ .uid }}-db" }
           ports: [{ port: 3306 }]
+  hooks:
+    # Runs after every resource of a revision is Ready. CREATE ... IF NOT EXISTS makes a re-run
+    # harmless; backoffLimit covers the seconds mysqld needs after its pod starts.
+    postApply:
+      - id: schema
+        timeoutSeconds: 300
+        spec:
+          apiVersion: batch/v1
+          kind: Job
+          spec:
+            backoffLimit: 6
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: schema
+                    image: mysql:8.4
+                    env:
+                      - name: MYSQL_PWD
+                        valueFrom: { secretKeyRef: { name: "{{ .uid }}-db", key: password } }
+                    command: ["mysql", "-h", "{{ .uid }}-db", "-uroot", "-e", "CREATE DATABASE IF NOT EXISTS app"]

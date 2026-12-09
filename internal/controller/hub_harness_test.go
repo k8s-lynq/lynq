@@ -123,15 +123,22 @@ func (t *fakeTable) factory(datasource.SourceType, datasource.Config) (datasourc
 type fakeDatasource struct{ table *fakeTable }
 
 func (d *fakeDatasource) QueryNodes(ctx context.Context, cfg datasource.QueryConfig) ([]datasource.NodeRow, error) {
+	res, err := d.QueryRows(ctx, cfg)
+	return res.Active, err
+}
+
+// QueryRows is what the LynqHub controller calls: the active rows, plus the UIDs of the
+// inactive ones it uses to record a deactivated row's delete reason.
+func (d *fakeDatasource) QueryRows(ctx context.Context, cfg datasource.QueryConfig) (datasource.QueryResult, error) {
 	t := d.table
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.queries++
 	if _, ok := ctx.Deadline(); !ok {
-		return nil, fmt.Errorf("query issued without a deadline")
+		return datasource.QueryResult{}, fmt.Errorf("query issued without a deadline")
 	}
 	if t.queryErr != nil {
-		return nil, t.queryErr
+		return datasource.QueryResult{}, t.queryErr
 	}
 	plan := query.NewPlan(query.Mappings{
 		Table:     cfg.Table,
@@ -142,10 +149,10 @@ func (d *fakeDatasource) QueryNodes(ctx context.Context, cfg datasource.QueryCon
 	})
 	for _, col := range plan.Columns() {
 		if !t.columns[col] {
-			return nil, fmt.Errorf("failed to query nodes: Error 1054 (42S22): Unknown column '%s' in 'field list'", col)
+			return datasource.QueryResult{}, fmt.Errorf("failed to query nodes: Error 1054 (42S22): Unknown column '%s' in 'field list'", col)
 		}
 	}
-	var out []datasource.NodeRow
+	var out datasource.QueryResult
 	for _, stored := range t.rows {
 		values := make([]*string, len(plan.Columns()))
 		for i, col := range plan.Columns() {
@@ -153,7 +160,9 @@ func (d *fakeDatasource) QueryNodes(ctx context.Context, cfg datasource.QueryCon
 		}
 		r := plan.Row(values)
 		if render.IsActive(r.Activate) {
-			out = append(out, datasource.NodeRow{UID: r.UID, HostOrURL: r.HostOrURL, Activate: r.Activate, Extra: r.Extra})
+			out.Active = append(out.Active, datasource.NodeRow{UID: r.UID, HostOrURL: r.HostOrURL, Activate: r.Activate, Extra: r.Extra})
+		} else {
+			out.InactiveUIDs = append(out.InactiveUIDs, r.UID)
 		}
 	}
 	return out, nil

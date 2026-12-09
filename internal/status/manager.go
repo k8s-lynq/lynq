@@ -441,4 +441,5 @@ var knownDegradedReasons = []string{
 	"TemplateRenderError",
 	"DependencyCycle",
 	"VariablesBuildError",
+	"HookFailed",
 }

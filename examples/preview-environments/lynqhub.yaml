@@ -1,0 +1,27 @@
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: preview-hub
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    syncInterval: 30s    # a new PR gets its environment within one sync
+    mysql:
+      host: mysql.internal.svc.cluster.local
+      port: 3306
+      database: ci_db
+      table: preview_environments
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+  valueMappings:
+    uid: env_id
+    activate: is_active
+  extraValueMappings:
+    imageTag: image_tag
+    branch: branch
+    commitSha: commit_sha
+    baseDomain: base_domain
+    openedBy: opened_by

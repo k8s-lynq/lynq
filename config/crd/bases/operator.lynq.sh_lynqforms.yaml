@@ -567,6 +567,189 @@ spec:
                 x-kubernetes-list-map-keys:
                 - id
                 x-kubernetes-list-type: map
+              hooks:
+                description: Hooks are Jobs that run around each LynqNode's apply
+                  and deletion
+                properties:
+                  postApply:
+                    description: |-
+                      PostApply hooks run once per revision, after every resource of it is Ready. The LynqNode is
+                      Ready only once they succeed.
+                    items:
+                      description: THook is a Job that runs at one point of a LynqNode's
+                        lifecycle.
+                      properties:
+                        failurePolicy:
+                          default: Fail
+                          description: FailurePolicy decides what a failed run does.
+                            Fail (default) blocks; Ignore continues.
+                          enum:
+                          - Fail
+                          - Ignore
+                          type: string
+                        id:
+                          description: ID is unique across every hook and resource
+                            of the LynqForm.
+                          maxLength: 40
+                          pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                          type: string
+                        spec:
+                          description: |-
+                            Spec is a batch/v1 Job. Its fields are templates, rendered with the node's variables plus
+                            .hook.stage, .hook.revision and .deleteReason. Lynq sets its name, namespace and labels.
+                          type: object
+                          x-kubernetes-preserve-unknown-fields: true
+                        timeoutSeconds:
+                          default: 600
+                          description: |-
+                            TimeoutSeconds bounds one run. It becomes the Job's activeDeadlineSeconds unless the Job
+                            sets one.
+                          format: int32
+                          maximum: 86400
+                          minimum: 1
+                          type: integer
+                      required:
+                      - id
+                      - spec
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - id
+                    x-kubernetes-list-type: map
+                  postDelete:
+                    description: PostDelete hooks run after the resources are cleaned
+                      up, before the finalizer is removed.
+                    items:
+                      description: THook is a Job that runs at one point of a LynqNode's
+                        lifecycle.
+                      properties:
+                        failurePolicy:
+                          default: Fail
+                          description: FailurePolicy decides what a failed run does.
+                            Fail (default) blocks; Ignore continues.
+                          enum:
+                          - Fail
+                          - Ignore
+                          type: string
+                        id:
+                          description: ID is unique across every hook and resource
+                            of the LynqForm.
+                          maxLength: 40
+                          pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                          type: string
+                        spec:
+                          description: |-
+                            Spec is a batch/v1 Job. Its fields are templates, rendered with the node's variables plus
+                            .hook.stage, .hook.revision and .deleteReason. Lynq sets its name, namespace and labels.
+                          type: object
+                          x-kubernetes-preserve-unknown-fields: true
+                        timeoutSeconds:
+                          default: 600
+                          description: |-
+                            TimeoutSeconds bounds one run. It becomes the Job's activeDeadlineSeconds unless the Job
+                            sets one.
+                          format: int32
+                          maximum: 86400
+                          minimum: 1
+                          type: integer
+                      required:
+                      - id
+                      - spec
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - id
+                    x-kubernetes-list-type: map
+                  preApply:
+                    description: |-
+                      PreApply hooks run before a new desired revision is applied. Nothing is applied until they
+                      succeed.
+                    items:
+                      description: THook is a Job that runs at one point of a LynqNode's
+                        lifecycle.
+                      properties:
+                        failurePolicy:
+                          default: Fail
+                          description: FailurePolicy decides what a failed run does.
+                            Fail (default) blocks; Ignore continues.
+                          enum:
+                          - Fail
+                          - Ignore
+                          type: string
+                        id:
+                          description: ID is unique across every hook and resource
+                            of the LynqForm.
+                          maxLength: 40
+                          pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                          type: string
+                        spec:
+                          description: |-
+                            Spec is a batch/v1 Job. Its fields are templates, rendered with the node's variables plus
+                            .hook.stage, .hook.revision and .deleteReason. Lynq sets its name, namespace and labels.
+                          type: object
+                          x-kubernetes-preserve-unknown-fields: true
+                        timeoutSeconds:
+                          default: 600
+                          description: |-
+                            TimeoutSeconds bounds one run. It becomes the Job's activeDeadlineSeconds unless the Job
+                            sets one.
+                          format: int32
+                          maximum: 86400
+                          minimum: 1
+                          type: integer
+                      required:
+                      - id
+                      - spec
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - id
+                    x-kubernetes-list-type: map
+                  preDelete:
+                    description: PreDelete hooks run when the LynqNode is deleted,
+                      before its resources are cleaned up.
+                    items:
+                      description: THook is a Job that runs at one point of a LynqNode's
+                        lifecycle.
+                      properties:
+                        failurePolicy:
+                          default: Fail
+                          description: FailurePolicy decides what a failed run does.
+                            Fail (default) blocks; Ignore continues.
+                          enum:
+                          - Fail
+                          - Ignore
+                          type: string
+                        id:
+                          description: ID is unique across every hook and resource
+                            of the LynqForm.
+                          maxLength: 40
+                          pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                          type: string
+                        spec:
+                          description: |-
+                            Spec is a batch/v1 Job. Its fields are templates, rendered with the node's variables plus
+                            .hook.stage, .hook.revision and .deleteReason. Lynq sets its name, namespace and labels.
+                          type: object
+                          x-kubernetes-preserve-unknown-fields: true
+                        timeoutSeconds:
+                          default: 600
+                          description: |-
+                            TimeoutSeconds bounds one run. It becomes the Job's activeDeadlineSeconds unless the Job
+                            sets one.
+                          format: int32
+                          maximum: 86400
+                          minimum: 1
+                          type: integer
+                      required:
+                      - id
+                      - spec
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - id
+                    x-kubernetes-list-type: map
+                type: object
               horizontalPodAutoscalers:
                 description: HorizontalPodAutoscalers defines HPA resources to create
                 items:

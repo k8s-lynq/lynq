@@ -26,6 +26,7 @@ import {
 import { useNodes, useNodePolling } from '@/contexts/NodeContext'
 import type { LynqNode, ResourceStatus } from '@/types/lynq'
 import { getNodeStatus } from '@/lib/node-status'
+import { HookPhaseBadge } from '@/components/HookStatus'
 
 
 function StatusIcon({ status }: { status: ResourceStatus }) {
@@ -83,6 +84,12 @@ function NodeCard({ node }: { node: LynqNode }) {
             <span className="text-muted-foreground">{t('nodes.form')}</span>
             <span>{node.spec.templateRef}</span>
           </div>
+          {node.status?.hooks?.phase && (
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-muted-foreground">{t('hooks.hook')}</span>
+              <HookPhaseBadge phase={node.status.hooks.phase} />
+            </div>
+          )}
 
           {/* Resource Stats */}
           <div className="grid grid-cols-4 gap-2 pt-2 text-center">

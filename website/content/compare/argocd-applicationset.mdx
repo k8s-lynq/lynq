@@ -208,7 +208,7 @@ matrix:
             code:
               - "> UPDATE customers SET active = FALSE WHERE id = 'acme';"
             result: "yes"
-            note: "Its resources are removed; a retained one is labelled `lynq.sh/orphaned=true`."
+            note: "Its resources are removed; a retained one is labelled `lynq.sh/orphaned=true`. A `preDelete` or `postDelete` hook runs around the removal if the LynqForm has one."
         - id: manual-edits
           topic: Correct manual edits
           verdict: tool

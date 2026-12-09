@@ -53,6 +53,8 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f \
     | grep -E "Failed to render resource|Reconciliation completed"
 ```
 
+A resource that fails to render logs `Failed to render resource` with its `id` and the template error. A LynqForm the LynqHub cannot render for a row logs `Failed to render template resources` with the row's `node`.
+
 ### Method 3: Check LynqNode Events
 
 A spec that fails to render is a `TemplateRenderError` event on the LynqNode. Here the LynqForm uses `.tier`, which the hub does not map (`examples/troubleshooting/lynqform-typo.yaml`), and the Service that depends on the Deployment is skipped:
@@ -61,7 +63,7 @@ A spec that fails to render is a `TemplateRenderError` event on the LynqNode. He
 
 `TemplateRenderError` is a spec that failed at apply time. A name, label or annotation template that fails is reported earlier, on the LynqHub, as `TemplateRenderFailed`.
 
-### Method 4: Simulate Rendering Locally
+The reasons to look for:
 
 [`lynq render`](/docs/reference/cli) renders a LynqForm against rows from a CSV or JSON file with the same code as the controllers, so it uses the same functions and fails on the same missing variables:
 
@@ -70,6 +72,8 @@ lynq render --hub hub.yaml -f form.yaml --rows rows.csv
 ```
 
 It prints each object it would apply. A resource that fails to render is printed as a `# LynqNode ..., resource ...: <error>` comment, and the command exits with status 1.
+
+`lynq render` does not render [lifecycle hook](/docs/concepts/lifecycle-hooks) Jobs: they are rendered when they run. A hook template error fails that hook without creating a Job. Lynq emits a `HookFailed` event that says the hook could not be rendered, and records the run with result `render-error` in `lynqnode_hook_runs_total`. Under `failurePolicy: Fail`, an apply hook then marks the node `Degraded` (`HookFailed`), and a delete hook is retried with backoff until you fix the template or skip the hooks.
 
 ---
 

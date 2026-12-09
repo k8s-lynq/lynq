@@ -1,0 +1,86 @@
+# The customer-web form with lifecycle hooks: a migration before each revision, a smoke test
+# after it, and a cleanup step after the customer's row goes away. Reads the customers hub from
+# examples/customer-web.
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: web
+spec:
+  hubId: customers
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-web"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: 1
+          selector:
+            matchLabels: { app: "{{ .uid }}-web" }
+          template:
+            metadata:
+              labels: { app: "{{ .uid }}-web", plan: "{{ .plan }}" }
+            spec:
+              containers:
+                - name: web
+                  image: "{{ .image }}"
+                  ports: [{ containerPort: 80 }]
+  services:
+    - id: svc
+      nameTemplate: "{{ .uid }}-web"
+      dependIds: [app]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector: { app: "{{ .uid }}-web" }
+          ports: [{ port: 80, targetPort: 80 }]
+  hooks:
+    # Runs before a new revision (a form change or a row change) is applied. Nothing of the
+    # revision is applied until it succeeds.
+    preApply:
+      - id: migrate
+        timeoutSeconds: 300
+        spec:
+          apiVersion: batch/v1
+          kind: Job
+          spec:
+            backoffLimit: 2
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: migrate
+                    image: busybox:1.36
+                    command: ["sh", "-c", "echo migrating {{ .uid }} to revision {{ .hook.revision }}"]
+    # Runs once every resource of the revision is Ready. The LynqNode is Ready only after it.
+    postApply:
+      - id: smoke
+        timeoutSeconds: 120
+        spec:
+          apiVersion: batch/v1
+          kind: Job
+          spec:
+            backoffLimit: 3
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: smoke
+                    image: busybox:1.36
+                    command: ["sh", "-c", "wget -q -O /dev/null http://{{ .uid }}-web"]
+    # Runs after the customer's resources are cleaned up, before the LynqNode goes away.
+    postDelete:
+      - id: farewell
+        failurePolicy: Fail
+        spec:
+          apiVersion: batch/v1
+          kind: Job
+          spec:
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: farewell
+                    image: busybox:1.36
+                    command: ["sh", "-c", "echo removing external state of {{ .uid }} ({{ .deleteReason }})"]

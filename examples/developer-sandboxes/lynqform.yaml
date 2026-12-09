@@ -1,0 +1,216 @@
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: sandbox-stack
+  namespace: lynq-system
+spec:
+  hubId: sandbox-hub
+
+  namespaces:
+    - id: ns
+      nameTemplate: "sandbox-{{ .uid }}"
+      spec:
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            sandbox-account: "{{ .uid }}"
+            plan-type: "{{ .planType }}"
+
+  configMaps:
+    - id: config
+      nameTemplate: "{{ .uid }}-config"
+      targetNamespace: "sandbox-{{ .uid }}"
+      dependIds: ["ns"]
+      spec:
+        apiVersion: v1
+        kind: ConfigMap
+        data:
+          ACCOUNT_ID: "{{ .uid }}"
+          PLAN_TYPE: "{{ .planType }}"
+          REGION: "{{ .region }}"
+          RATE_LIMIT_RPS: "{{ .rateLimitRps }}"
+          OWNER_EMAIL: "{{ .ownerEmail }}"
+          SANDBOX_MODE: "true"
+
+  deployments:
+    - id: api
+      nameTemplate: "{{ .uid }}-api"
+      targetNamespace: "sandbox-{{ .uid }}"
+      dependIds: ["config"]
+      deletionPolicy: Delete
+      waitForReady: true
+      timeoutSeconds: 120
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}-api"
+        spec:
+          replicas: '{{ .apiReplicas | int }}'
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-api"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-api"
+            spec:
+              containers:
+                - name: api
+                  image: registry.example.com/sandbox-api:latest
+                  ports:
+                    - containerPort: 8080
+                  envFrom:
+                    - configMapRef:
+                        name: "{{ .uid }}-config"
+                  resources:
+                    requests:
+                      cpu: 200m
+                      memory: 256Mi
+                    limits:
+                      cpu: 500m
+                      memory: 512Mi
+                  readinessProbe:
+                    httpGet:
+                      path: /healthz
+                      port: 8080
+                    initialDelaySeconds: 5
+                    periodSeconds: 10
+
+    - id: webhook-sink
+      nameTemplate: "{{ .uid }}-webhook-sink"
+      targetNamespace: "sandbox-{{ .uid }}"
+      dependIds: ["ns"]
+      deletionPolicy: Delete
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}-webhook-sink"
+        spec:
+          replicas: 1
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-webhook-sink"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-webhook-sink"
+            spec:
+              containers:
+                - name: sink
+                  image: registry.example.com/webhook-sink:latest
+                  ports:
+                    - containerPort: 9000
+                  env:
+                    - name: ACCOUNT_ID
+                      value: "{{ .uid }}"
+                  resources:
+                    requests:
+                      cpu: 50m
+                      memory: 64Mi
+
+  services:
+    - id: api-svc
+      nameTemplate: "{{ .uid }}-api"
+      targetNamespace: "sandbox-{{ .uid }}"
+      dependIds: ["api"]
+      deletionPolicy: Delete
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}-api"
+          ports:
+            - port: 80
+              targetPort: 8080
+
+    - id: webhook-svc
+      nameTemplate: "{{ .uid }}-webhook-sink"
+      targetNamespace: "sandbox-{{ .uid }}"
+      dependIds: ["webhook-sink"]
+      deletionPolicy: Delete
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}-webhook-sink"
+          ports:
+            - port: 80
+              targetPort: 9000
+
+  ingresses:
+    - id: ingress
+      nameTemplate: "{{ .uid }}-ingress"
+      targetNamespace: "sandbox-{{ .uid }}"
+      dependIds: ["api-svc"]
+      deletionPolicy: Delete
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        metadata:
+          annotations:
+            cert-manager.io/cluster-issuer: letsencrypt-prod
+            nginx.ingress.kubernetes.io/proxy-read-timeout: "30"
+        spec:
+          ingressClassName: nginx
+          tls:
+            - hosts:
+                - "{{ .uid }}.sandbox.example.com"
+              secretName: "{{ .uid }}-tls"
+          rules:
+            - host: "{{ .uid }}.sandbox.example.com"
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: "{{ .uid }}-api"
+                        port:
+                          number: 80
+
+  hooks:
+    # Runs while the sandbox still exists, before Lynq removes its resources.
+    preDelete:
+      - id: export
+        timeoutSeconds: 900
+        spec:
+          apiVersion: batch/v1
+          kind: Job
+          spec:
+            backoffLimit: 2
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: export
+                    image: curlimages/curl:8.11.1
+                    command: ["curl", "-fsS", "-X", "POST", "http://{{ .uid }}-api.sandbox-{{ .uid }}.svc/admin/export"]
+    # Runs after the sandbox's resources are removed.
+    postDelete:
+      - id: revoke-keys
+        spec:
+          apiVersion: batch/v1
+          kind: Job
+          spec:
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: revoke
+                    image: curlimages/curl:8.11.1
+                    env:
+                      - name: TOKEN
+                        valueFrom: { secretKeyRef: { name: sandbox-admin, key: token } }
+                    command:
+                      - sh
+                      - -c
+                      - >-
+                        curl -fsS -X DELETE -H "Authorization: Bearer $TOKEN"
+                        "https://auth.example.com/api/sandboxes/{{ .uid }}/keys"

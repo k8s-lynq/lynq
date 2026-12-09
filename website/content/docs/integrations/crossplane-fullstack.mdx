@@ -386,6 +386,7 @@ manifests:
 |----------|-----|
 | `waitForReady: false` on CloudFront | The LynqNode is Ready in about 5 minutes instead of more than 30 |
 | `deletionPolicy: Retain` on databases | Deactivating a row does not delete its data |
+| A `preDelete` [lifecycle hook](/docs/concepts/lifecycle-hooks) that takes a final dump or snapshot | It runs before the node's database is deleted, and `.deleteReason` tells a deactivated row from a deleted one |
 | `writeConnectionSecretToRef` for credentials | Avoid hardcoding in templates |
 | Tag all cloud resources with `lynq.sh/uid` | Cost allocation and orphan detection |
 

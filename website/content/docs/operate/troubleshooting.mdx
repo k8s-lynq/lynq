@@ -29,6 +29,9 @@ What do you see?
 ├─ Resources exist but not ready
 │  └─ → Readiness / degraded nodes
 │
+├─ Ready=False with reason HookRunning or HookFailed
+│  └─ → Lifecycle hooks
+│
 ├─ LynqNode stuck Terminating
 │  └─ → Stuck finalizer
 │
@@ -178,7 +181,7 @@ kubectl get lynqnode <name> -o jsonpath='{.metadata.annotations}' | jq
 
 ## Conflict Resolution
 
-**Symptom**: the LynqNode shows `DEGRADED=true`, with a `ResourceConflict` event.
+**Symptom**: the LynqNode shows `CONFLICTED=True`, with a `ResourceConflict` event.
 
 ```bash
 kubectl describe lynqnode <name>
@@ -231,9 +234,9 @@ A dependent resource is in one of two states:
 
 **Symptom**: `readyResources < desiredResources`, and `Ready=False` with reason `NotAllResourcesReady`.
 
-Not-ready alone does not degrade a node. `Degraded` stays `False` (reason `Healthy`) while resources roll out or recover lost pods.
+Not-ready alone does not degrade a node. `Degraded` stays `False` (reason `Healthy`) while resources roll out or recover lost pods. A running hook is `Ready=False` with reason `HookRunning`, and `Degraded=False`.
 
-`Degraded=True` means something needs an operator: failed or conflicted resources, or template, variable or dependency errors. A node that stays not ready raises the `LynqNodeNotReady` alert (`Ready` false for 15 minutes), not `LynqNodeDegraded`. The `ResourcesNotReady` degraded reason is no longer emitted.
+`Degraded=True` means something needs an operator: failed or conflicted resources, a failed lifecycle hook (`HookFailed`), or template, variable or dependency errors. A node that stays not ready raises the `LynqNodeNotReady` alert (`Ready` false for 15 minutes), not `LynqNodeDegraded`. The `ResourcesNotReady` degraded reason is no longer emitted.
 
 ```bash
 kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
@@ -334,6 +337,25 @@ An edit that removes or changes `lynq.sh/applied-hash` is re-applied on the next
 kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash- --overwrite
 ```
 
+## Lifecycle Hooks
+
+**Symptom:** the `HOOK` column of `kubectl get lynqnode` shows `PreApply`, `PostApply` or `Failed`; `Ready=False` with reason `HookRunning` or `HookFailed`.
+
+A LynqForm with [lifecycle hooks](/docs/concepts/lifecycle-hooks) runs a Job per hook around each revision. A running or failed `preApply` hook holds the revision: nothing of it is applied. A `postApply` hook runs after the resources are applied and keeps the node not Ready until it succeeds.
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{.status.hooks}'
+kubectl logs -n <namespace> job/<job-name>   # job name from .status.hooks.current.job
+```
+
+Lynq never retries a failed apply hook. Fix the cause, then push a new revision (change the LynqForm or the row), or retry the same revision:
+
+```bash
+kubectl annotate lynqnode <name> lynq.sh/retry-hooks="$(date +%s)" --overwrite
+```
+
+See the [LynqHookFailed runbook](/docs/operate/runbooks#lynqhookfailed).
+
 ## Stuck Finalizer
 
 **Symptom**: a LynqNode is stuck in `Terminating`.
@@ -343,9 +365,17 @@ kubectl get lynqnode <name> -o jsonpath='{.metadata.finalizers}'
 kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Failed to delete"
 ```
 
-Lynq's finalizer (`lynqnode.operator.lynq.sh/finalizer`) cleans up resources before the LynqNode is removed. If the operator is crashing or the cleanup fails, read the logs first.
+Lynq's finalizer (`lynqnode.operator.lynq.sh/finalizer`) runs the `preDelete` hooks, cleans up resources, then runs the `postDelete` hooks before the LynqNode is removed. If the operator is crashing or the cleanup fails, read the logs first.
 
-Remove the finalizer by hand only as a last resort. It can leave orphaned resources:
+If `.status.hooks.phase` is `PreDelete` or `PostDelete`, a delete hook holds the deletion. Lynq retries a failed delete hook with backoff (30s, up to 5 minutes). Read the Job's logs (`.status.hooks.current.job`) and fix the hook, or let the deletion finish without it:
+
+```bash
+kubectl annotate lynqnode <name> lynq.sh/skip-hooks=true
+```
+
+See the [LynqDeletionBlockedByHook runbook](/docs/operate/runbooks#lynqdeletionblockedbyhook).
+
+Remove the finalizer by hand only as a last resort. It skips the delete hooks and the resource cleanup, and can leave orphaned resources:
 
 ```bash
 kubectl patch lynqnode <name> -p '{"metadata":{"finalizers":[]}}' --type=merge
@@ -430,8 +460,8 @@ args:
 # All errors
 kubectl logs -n lynq-system deployment/lynq-controller-manager --tail=100 | grep -i error
 
-# Failed reconciliations
-kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Reconciliation failed"
+# Failed applies
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Failed to apply resource"
 
 # Template errors
 kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(map has no entry|failed to render)"
@@ -451,7 +481,7 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f --timestamps
 | `map has no entry for key "X"` | The template uses an undefined variable | Add `X` to `extraValueMappings` |
 | `circular dependency detected: A -> B` | Circular dependency | Break the cycle in `dependIds` |
 | `conflict: field manager lynq conflicts` | Another controller owns this field | Use `conflictPolicy: Force` or delete resource |
-| `timeout waiting for resource to be ready` | The resource did not become Ready in time | Check pod logs, raise `timeoutSeconds` |
+| `Resource '<id>' not ready after <elapsed>` (`ReadinessTimeout`) | The resource did not become Ready within `timeoutSeconds` | Check pod logs, raise `timeoutSeconds` |
 | `DependencySkipped` | A dependency failed, so the resource was skipped | Fix the failing dependency |
 | `failed to parse template` | Go template syntax error | Check for unmatched `{{}}`, missing `end` |
 

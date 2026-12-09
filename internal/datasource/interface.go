@@ -27,6 +27,9 @@ type Datasource interface {
 	// QueryNodes retrieves active node rows from the datasource
 	QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error)
 
+	// QueryRows retrieves active node rows and the UIDs of the inactive ones, from one query.
+	QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error)
+
 	// Close closes the datasource connection
 	io.Closer
 }
@@ -39,6 +42,15 @@ type NodeRow struct {
 	HostOrURL string
 	Activate  string
 	Extra     map[string]string
+}
+
+// QueryResult is one query's rows, split by activation.
+type QueryResult struct {
+	// Active are the rows whose activate value is truthy.
+	Active []NodeRow
+	// InactiveUIDs are the UIDs of the other rows. The LynqHub controller uses them to tell a
+	// deactivated row from a deleted one when it records why it deletes a LynqNode.
+	InactiveUIDs []string
 }
 
 // QueryConfig holds configuration for querying nodes

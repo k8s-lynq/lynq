@@ -5,6 +5,7 @@
     "lifecycle",
     "policies",
     "dependencies",
+    "lifecycle-hooks",
     "glossary"
   ]
 }

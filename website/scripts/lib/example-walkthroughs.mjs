@@ -7,7 +7,7 @@ const preview = {
   branch: 'feature/login', commit_sha: 'abc123', base_domain: 'preview.company.com', opened_by: 'alice',
 };
 const sandbox = {
-  account_id: 'acct_1234abc', is_active: '1', plan_type: 'starter', region: 'us-east-1',
+  account_id: 'acct-1234abc', is_active: '1', plan_type: 'starter', region: 'us-east-1',
   api_replicas: '1', rate_limit_rps: '300', storage_gb: '5', owner_email: 'dev@example.com',
 };
 const domain = {
@@ -206,7 +206,11 @@ function stageCue(stage, previous, stages, definition, resources) {
 
 export function renderExampleWalkthroughs(read, render, parse, stringify, slugs) {
   return Object.fromEntries(slugs.map((slug) => {
-    const mdx = read(`website/content/examples/${slug}.mdx`);
+    // A page shows its example files with <RepoFile>; read them as if they were inline blocks.
+    const mdx = read(`website/content/examples/${slug}.mdx`).replace(
+      /<RepoFile path="([^"]+\.(sql|yaml))"[^>]*\/>/g,
+      (_, path, lang) => `\`\`\`${lang}\n${read(path).replace(/\n*$/, '\n')}\`\`\``,
+    );
     if (!walkthroughs[slug]) throw new Error(`${slug}: missing walkthrough`);
     const sql = [...mdx.matchAll(/^```sql\n([\s\S]*?)^```$/gm)]
       .find(([, block]) => /^CREATE TABLE\b/im.test(block))?.[1] ?? '';

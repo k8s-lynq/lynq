@@ -146,6 +146,10 @@ const (
 	ReasonResourcesConflicted          = "ResourcesConflicted"
 	ReasonResourcesFailed              = "ResourcesFailed"
 	ReasonNotAllResourcesReady         = "NotAllResourcesReady"
+	// ReasonHookRunning: a lifecycle hook of the current revision is running or has yet to run.
+	ReasonHookRunning = "HookRunning"
+	// ReasonHookFailed: a lifecycle hook failed (also a Degraded reason).
+	ReasonHookFailed = "HookFailed"
 
 	// Resource kinds used in template rendering and readiness checks
 	resourceKindConfigMap  = "ConfigMap"
@@ -1799,12 +1803,24 @@ func (r *LynqNodeReconciler) reconcileCleanup(ctx context.Context, node *lynqv1.
 	if controllerutil.ContainsFinalizer(node, LynqNodeFinalizer) {
 		logger.Info("LynqNode deletion requested, starting cleanup", "node", node.Name)
 
-		// Create a timeout context for cleanup (30 seconds max)
-		cleanupCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
+		// Perform best-effort cleanup with deletion policies (30 seconds max)
+		cleanup := func(ctx context.Context) error {
+			cleanupCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			return r.cleanupLynqNodeResources(cleanupCtx, node)
+		}
 
-		// Perform best-effort cleanup with deletion policies
-		if err := r.cleanupLynqNodeResources(cleanupCtx, node); err != nil {
+		if node.Spec.Hooks.HasDeleteHooks() {
+			// preDelete hooks, the cleanup and postDelete hooks run over several reconciles; the
+			// finalizer stays until they are done.
+			done, requeue, err := r.driveDeleteHooks(ctx, node, cleanup)
+			if !done {
+				if requeue <= 0 {
+					requeue = hookPollInterval
+				}
+				return ctrl.Result{RequeueAfter: requeue}, err
+			}
+		} else if err := cleanup(ctx); err != nil {
 			logger.Error(err, "Cleanup encountered errors (will proceed with deletion)",
 				"node", node.Name)
 			r.Recorder.Eventf(node, corev1.EventTypeWarning, "CleanupPartialFailure",
@@ -1812,6 +1828,7 @@ func (r *LynqNodeReconciler) reconcileCleanup(ctx context.Context, node *lynqv1.
 		}
 
 		r.readyTracker.forgetNode(node.UID)
+		metrics.ForgetNodeHooks(node.Name, node.Namespace)
 
 		// ALWAYS remove finalizer after cleanup attempt
 		controllerutil.RemoveFinalizer(node, LynqNodeFinalizer)
@@ -1888,6 +1905,17 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 			{Type: "Degraded", Status: metav1.ConditionTrue, Reason: "DependencyCycle"},
 		}, true, "DependencyCycle")
 		return ctrl.Result{}, err
+	}
+
+	// Lifecycle hooks gate the revision: nothing is applied (orphans included) while a preApply
+	// hook runs or failed, or while a superseded revision's hook finishes. A node without apply
+	// hooks gets an inactive verdict and is reconciled exactly as before.
+	hookVerdict, hookErr := r.driveApplyHooks(ctx, node, vars, false, false)
+	if hookErr != nil {
+		logger.Error(hookErr, "Failed to advance lifecycle hooks")
+	}
+	if hookVerdict.active && !hookVerdict.allowApply {
+		return r.publishHookHold(node, hookVerdict, startTime, hookErr)
 	}
 
 	// Detect and cleanup orphaned resources
@@ -1975,6 +2003,16 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 		false, // not progressing after reconciliation completes
 	)
 
+	// postApply hooks run once every resource of the revision is Ready, and the node is Ready
+	// only once they succeeded.
+	if hookVerdict.active {
+		hookVerdict, hookErr = r.driveApplyHooks(ctx, node, vars, true, statusUpdate.IsReady)
+		if hookErr != nil {
+			logger.Error(hookErr, "Failed to advance lifecycle hooks")
+		}
+		applyHookVerdictToStatus(statusUpdate, hookVerdict)
+	}
+
 	// Update ObservedGeneration to mark this generation as reconciled
 	// This is critical to prevent repeated full reconciles
 	r.StatusManager.PublishObservedGeneration(node, node.Generation)
@@ -2025,8 +2063,47 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 	}
 	metrics.LynqNodeReconcileDuration.WithLabelValues(result).Observe(time.Since(startTime).Seconds())
 
-	// Requeue after 30 seconds for faster resource status reflection
-	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+	// Requeue after 30 seconds for faster resource status reflection, sooner while a hook runs.
+	requeue := 30 * time.Second
+	if hookVerdict.requeue > 0 && hookVerdict.requeue < requeue {
+		requeue = hookVerdict.requeue
+	}
+	return ctrl.Result{RequeueAfter: requeue}, hookErr
+}
+
+// publishHookHold publishes the status of a reconcile that applied nothing because a lifecycle
+// hook holds the revision back.
+func (r *LynqNodeReconciler) publishHookHold(node *lynqv1.LynqNode, verdict applyHookVerdict, startTime time.Time, hookErr error) (ctrl.Result, error) {
+	update := hookOnlyStatus(node, verdict)
+	r.StatusManager.PublishObservedGeneration(node, node.Generation)
+	degradedReason := ""
+	for _, cond := range update.Conditions {
+		switch cond.Type {
+		case ConditionTypeReady:
+			r.StatusManager.PublishReadyCondition(node, false, cond.Reason, cond.Message)
+		case ConditionTypeProgressing:
+			r.StatusManager.PublishProgressingCondition(node, cond.Status == metav1.ConditionTrue, cond.Reason, cond.Message)
+		case ConditionTypeDegraded:
+			r.StatusManager.PublishDegradedCondition(node, update.IsDegraded, cond.Reason, cond.Message)
+			if update.IsDegraded {
+				degradedReason = cond.Reason
+			}
+		}
+	}
+	r.StatusManager.PublishMetrics(node, update.ReadyResources, update.FailedResources, update.DesiredResources, 0,
+		update.Conditions, update.IsDegraded, degradedReason)
+
+	result := ResultSuccess
+	if verdict.failed {
+		result = ResultPartialFailure
+	}
+	metrics.LynqNodeReconcileDuration.WithLabelValues(result).Observe(time.Since(startTime).Seconds())
+
+	requeue := verdict.requeue
+	if requeue <= 0 {
+		requeue = 30 * time.Second
+	}
+	return ctrl.Result{RequeueAfter: requeue}, hookErr
 }
 
 // reconcileStatus handles status-only reconciliation (fast path)
