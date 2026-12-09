@@ -12377,6 +12377,7 @@ spec:
   rollout:                           # Optional — controls update rollout (v1.1.16+)
     maxSkew: 0                       # Max simultaneous node updates (0 = unlimited)
     progressDeadlineSeconds: 600     # Per-node update timeout in seconds
+    restartedAt: ""                  # Change to restart every node's workloads (like kubectl rollout restart)
 
   # Resource arrays — each entry follows the TResource structure (see below)
   serviceAccounts: []
@@ -12493,6 +12494,17 @@ rollout:
 - `N`: Sliding window — up to N nodes updating in parallel
 
 Each LynqForm's rollout is independent; multiple forms pointing at the same hub do not interfere.
+
+**`restartedAt` behavior:**
+
+Setting `restartedAt` to a new value restarts the pods of every node's Deployments, StatefulSets and
+DaemonSets (`apps/v1`), as `kubectl rollout restart` does for one workload. Lynq copies the value
+into each workload's pod template as the `lynq.sh/restarted-at` annotation. The change moves the
+LynqForm's generation, so the restart is a LynqForm rollout: `maxSkew` paces it and
+`progressDeadlineSeconds` applies. An unchanged value restarts nothing; clearing it removes the
+annotation, which is one more restart. It does not restart a workload with `creationPolicy: Once`.
+The value cannot contain `{` or `}` and is at most 128 characters. Use it to redeploy a mutable
+image tag such as `latest`; see [Redeploy a latest image from CI](/blog/redeploy-latest-from-ci).
 
 **`progressDeadlineSeconds` behavior** (default `600`, range `60`–`3600`):
 

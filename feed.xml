@@ -7,6 +7,14 @@
     <language>en</language>
     <atom:link href="https://lynq.sh/feed.xml" rel="self" type="application/rss+xml" />
     <item>
+      <title>Redeploy a latest image from CI one batch of tenants at a time, without changing the tag</title>
+      <link>https://lynq.sh/blog/redeploy-latest-from-ci</link>
+      <guid isPermaLink="true">https://lynq.sh/blog/redeploy-latest-from-ci</guid>
+      <pubDate>Wed, 09 Dec 2026 00:00:00 GMT</pubDate>
+      <author>Lynq Team</author>
+      <description>CI pushes a new latest, then sets spec.rollout.restartedAt on the LynqForm. Lynq restarts each tenant's Deployment maxSkew at a time and stops when a restart is not Ready.</description>
+    </item>
+    <item>
       <title>Try Lynq in your browser: the Playground</title>
       <link>https://lynq.sh/blog/introducing-the-playground</link>
       <guid isPermaLink="true">https://lynq.sh/blog/introducing-the-playground</guid>
