@@ -30,7 +30,7 @@ Footer: Docs · Examples · Compare (one link per comparison) · Blog · Changel
 ### Start
 | URL | Page | Source |
 |---|---|---|
-| `/docs/why` | Why Lynq — the problem, the idea, when it fits, **what it does not do** | ← `introduction` (rewritten against POSITIONING.md) |
+| `/docs/why` | Why Lynq: the problem, the idea, when it fits, and what it does not do | ← `introduction` (rewritten against POSITIONING.md) |
 | `/docs/try` | Try Lynq in your browser (Killercoda now; Playground in Phase 4) | NEW |
 | `/docs/quickstart` | Quick Start on a local cluster | ← `quickstart` |
 | `/docs/install` | Install on your cluster (Helm, Kustomize, upgrades) | ← `installation` |
@@ -50,7 +50,7 @@ Footer: Docs · Examples · Compare (one link per comparison) · Blog · Changel
 | URL | Page | Source |
 |---|---|---|
 | `/docs/guides/datasource` | Configure a datasource | ← `datasource` |
-| `/docs/guides/mysql-views` | Shape rows with MySQL views | ← `datasource-views` |
+| `/docs/guides/mysql-views` | Shape rows with views (MySQL examples) | ← `datasource-views` |
 | `/docs/guides/templates` | Write a LynqForm | ← `templates` |
 | `/docs/guides/template-functions` | Template variables and functions | ← `templates-syntax` |
 | `/docs/guides/typed-values` | Typed values (ints, bools, JSON) | ← `templates-typed-values` |

@@ -1,7 +1,6 @@
 $ kubectl events --for lynqnode/acme-slow -n troubleshoot
 LAST SEEN         TYPE      REASON                      OBJECT               MESSAGE
-62s               Normal    TemplateResourcesApplying   LynqNode/acme-slow   Applying resources from LynqForm 'slow' (generation: 1). Reconciling 2 total resources: 1 Deployment(s), 1 Service(s). Hub: customers, LynqNode UID: acme, Namespace: troubleshoot. Resources will be applied in dependency order with readiness checks.
-62s               Normal    TemplateAppliedSuccess      LynqNode/acme-slow   Successfully applied LynqForm 'slow' (generation: 1). All 2 resources reconciled successfully (1 changed, 0 ready). Hub: customers, LynqNode UID: acme, Namespace: troubleshoot. All resources are now in desired state.
-2s                Warning   ReadinessTimeout            LynqNode/acme-slow   Resource 'app' not ready after 1m0s (timeout: 1m0s)
-1s (x2 over 2s)   Warning   DependencySkipped           LynqNode/acme-slow   Resource 'svc' skipped because dependency 'app' failed. Set skipOnDependencyFailure=false to create anyway.
-1s                Warning   ReadinessTimeout            LynqNode/acme-slow   Resource 'app' not ready after 1m1s (timeout: 1m0s)
+63s               Normal    TemplateResourcesApplying   LynqNode/acme-slow   Applying resources from LynqForm 'slow' (generation: 1). Reconciling 2 total resources: 1 Deployment(s), 1 Service(s). Hub: customers, LynqNode UID: acme, Namespace: troubleshoot. Resources will be applied in dependency order with readiness checks.
+63s               Normal    TemplateAppliedSuccess      LynqNode/acme-slow   Successfully applied LynqForm 'slow' (generation: 1). All 2 resources reconciled successfully (1 changed, 0 ready). Hub: customers, LynqNode UID: acme, Namespace: troubleshoot. All resources are now in desired state.
+3s (x2 over 3s)   Warning   ReadinessTimeout            LynqNode/acme-slow   Resource 'app' not ready after 1m0s (timeout: 1m0s)
+3s (x2 over 3s)   Warning   DependencySkipped           LynqNode/acme-slow   Resource 'svc' skipped because dependency 'app' failed. Set skipOnDependencyFailure=false to create anyway.

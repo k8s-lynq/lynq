@@ -5,7 +5,7 @@ description: "Lynq turns every active row in your database into a set of Kuberne
 
 {/* Written from website/POSITIONING.md. Limits verified against api/v1 and internal/datasource. */}
 
-Lynq is a Kubernetes operator that provisions and reconciles a set of Kubernetes resources for every active row in your database. Insert a row and its resources appear; change the row and they follow; deactivate or delete it and they are cleaned up — without writing a controller.
+Lynq is a Kubernetes operator that provisions and reconciles a set of Kubernetes resources for every active row in your database. Insert a row and its resources appear. Change the row and they follow. Deactivate or delete it and they are cleaned up. You do not write a controller.
 
 <Illustration id="lynq-loop" />
 
@@ -21,7 +21,7 @@ Lynq is that operator, written once: the table says what should exist, and Lynq 
 
 ## How does it work?
 
-Three custom resources:
+Lynq has three custom resources:
 
 - **LynqHub** connects to the database, reads the rows every `syncInterval` (default 30s), and maps columns to template variables.
 - **LynqForm** is the blueprint: the Deployments, Services, Ingresses, Jobs and other resources to create for each active row, written as Go templates.
@@ -48,8 +48,9 @@ Lynq works alongside GitOps: keep cluster-level configuration (operators, CRDs, 
 
 ## What does Lynq not do?
 
-- **Polling, not change capture.** Rows are read every `syncInterval`; a change is applied within that interval, not instantly.
-- **Kubernetes resources only.** Cloud resources (databases, buckets, DNS) go through a Kubernetes API such as [Crossplane](/docs/integrations/crossplane) or [ExternalDNS](/docs/integrations/external-dns), which a LynqForm can template. A [lifecycle hook](/docs/concepts/lifecycle-hooks) Job can run a step against outside state, such as a migration or removing an account; Lynq runs it but does not track what it created.
+- **Datasource polling**: each hub reads a table or view at its configured sync interval. See [Configure a datasource](/docs/guides/datasource).
+- **Polling, not change capture.** Rows are read every `syncInterval`, so a change is applied within that interval.
+- **Kubernetes resources only.** Cloud resources (databases, buckets, DNS) go through a Kubernetes API such as [Crossplane](/docs/integrations/crossplane) or [ExternalDNS](/docs/integrations/external-dns), which a LynqForm can template. A [lifecycle hook](/docs/concepts/lifecycle-hooks) Job can run a step against outside state, such as a migration or removing an account. Lynq runs it but does not track what it created.
 - **No approval step per change.** A row change is applied. If every change needs a human sign-off, a Git-based workflow fits better.
 - **Not a replacement for GitOps** for cluster-level configuration.
 - **One active controller.** Leader election provides it; two simultaneously active leaders are not fenced.

@@ -1,6 +1,6 @@
 ---
 title: "Why I Built Lynq: From Internal Tool to Open Source 👶"
-description: The journey of building Lynq - from solving internal provisioning challenges to discovering a new paradigm called Infrastructure as Data.
+description: How an internal provisioning operator became Lynq, and where the idea of Infrastructure as Data came from.
 date: 2025-12-17
 author: Tim Kang
 tags:
@@ -14,9 +14,9 @@ This post was written during early development and uses the original internal te
 
 </Callout>
 
-What started as a solution to my own Terraform scaling pains became an open source project exploring a different approach to infrastructure management.
+Lynq began as an internal operator I wrote when Terraform became too slow for per-customer provisioning. It is now an open source project.
 
-This post shares the journey from building an internal "Tenant Operator" to discovering what I now call Infrastructure as Data, including a thought-provoking conversation with Ansible creator Michael DeHaan about the complexity trap in modern infrastructure.
+This post covers how that internal "Tenant Operator" became Lynq, why I call the approach Infrastructure as Data, and a conversation with Ansible creator Michael DeHaan about complexity in modern infrastructure.
 
 ## The Beginning: Hitting Terraform's Limits
 
@@ -33,7 +33,7 @@ terraform plan -out=tfplan  # ... wait 10 minutes
 terraform apply tfplan      # ... wait again
 ```
 
-It was stable and not bad. But isn't reducing these small, repetitive tasks what engineers do best?
+It was stable. It was also a small, repetitive task, and repetitive tasks are what engineers automate.
 
 "The customer data is already in the database. Why do I have to sync it manually every time?"
 
@@ -47,7 +47,7 @@ The first version was simple:
 
 1. Periodically query the MySQL database for active customers
 2. Create Kubernetes resources for each customer using predefined templates
-3. Automatically clean up resources for deactivated customers
+3. Clean up resources for deactivated customers
 
 ```yaml
 # Early TenantRegistry (now LynqHub)
@@ -59,11 +59,11 @@ spec:
       query: "SELECT id, domain, plan FROM customers WHERE active = 1"
 ```
 
-After a few weeks of development, the first version was complete, and over 200 customer resources started syncing automatically. When a new customer signed up, all resources were created within seconds. When a contract expired, I just set `is_active` to `false` in the database and resources were cleaned up automatically. No more waiting for `terraform apply`.
+After a few weeks of development, the first version was complete, and over 200 customer resources were syncing from the database. When a new customer signed up, all resources were created within seconds. When a contract expired, I set `is_active` to `false` in the database and the resources were cleaned up. No more waiting for `terraform apply`.
 
 ## "Could This Be Used Elsewhere?"
 
-While using Tenant Operator, I realized this wasn't just a tool for tenant provisioning. The core pattern was simple: **"Automatically provision Kubernetes resources based on data from somewhere"**
+While using Tenant Operator, I realized the pattern was more general than tenant provisioning: **provision Kubernetes resources from rows in a database, whatever the rows describe.**
 
 That's when I decided to open source it. This seemed like a problem others were facing too, not just me.
 
@@ -94,14 +94,14 @@ The name "Tenant" no longer fit. This tool could link all kinds of entities, not
 
 So I chose the name "Lynq," a variation of "link," meaning connecting external data with Kubernetes.
 
-## Infrastructure as Data: A New Paradigm
+## Infrastructure as Data
 
 While developing Lynq, I realized I was using a different approach from traditional Infrastructure as Code (IaC).
 
 **Infrastructure as Code** defines infrastructure as code. Terraform, Pulumi, CDK are prime examples. But IaC has limitations:
 
 - Hard to respond to dynamic requirements (modify code every time a new customer comes?)
-- Hard to reflect external system state in real-time
+- Hard to follow changes in external systems as they happen
 - Inefficient for managing large-scale similar resources
 
 Lynq's approach is different. Define the "structure" of infrastructure in templates, but let data determine "what" to provision.
@@ -141,13 +141,13 @@ Through the conversation, Lynq's goal became clear. Help manage large-scale repe
 
 I baked insights from operating Tenant Operator into Lynq.
 
-Data-driven sync creates various situations. When you need to manually modify already-synced resources. When you need to force sync. When resources created once shouldn't be recreated. Engineers needed to control the full lifecycle of resources to their liking. Monitoring, logging, events. Basic features, but tricky to implement systematically.
+Data-driven sync creates various situations. When you need to manually modify already-synced resources. When you need to force sync. When resources created once shouldn't be recreated. Engineers needed to control the full lifecycle of resources. Monitoring, logging and events are basic features, but they are hard to build systematically.
 
-The most recent feature I built was [maxSkew](/blog/maxskew-implementation-lessons). It prevents cluster meltdown when a single template change gets applied to hundreds of already-provisioned tenants all at once.
+The most recent feature I built was [maxSkew](/blog/maxskew-implementation-lessons). It limits how many nodes update at once, so a single template change does not hit hundreds of already-provisioned tenants at the same time.
 
 <Illustration id="rollout-maxskew" />
 
-Building these safety features one by one brought it to production-ready level.
+These safety features, added one at a time, are what made me comfortable running it in production.
 
 ## Lynq's Vision
 
@@ -164,7 +164,7 @@ When I wrote this, Lynq polled a single kind of datasource. These were my goals 
 - **Cross-cluster sync**: Consistent provisioning across multiple Kubernetes clusters
 - **Bidirectional sync**: Reflect Kubernetes state back to external systems
 
-Ultimately, I want to simplify infrastructure deployment and operations that have become overly complex. So people can say "With Lynq, I don't worry about deployment" or "Lynq handles zero-downtime automatically."
+Behind all of it, I want deployment and operations to be simpler than they have become.
 
 ## Closing
 

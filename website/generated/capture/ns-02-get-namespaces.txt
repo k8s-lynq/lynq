@@ -1,0 +1,5 @@
+$ kubectl get namespaces -L lynq.sh/node -l lynq.sh/node-namespace=tenants
+NAME    STATUS   AGE   NODE
+acme    Active   16s   acme-tenant
+beta    Active   16s   beta-tenant
+gamma   Active   16s   gamma-tenant

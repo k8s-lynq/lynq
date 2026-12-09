@@ -136,9 +136,9 @@ completion, a failure and a deadline to act on.
 
 No. Hooks run once per revision, and the re-apply does not change the revision.
 
-### What if a delete hook removes something that is already gone?
+### Does a delete hook run when its target is already gone?
 
-Write each hook so it succeeds when there is nothing left to do. A delete hook can run after its
+It can. Write each hook so it succeeds when there is nothing left to do. A delete hook can run after its
 target is gone, and any hook can run again if the controller restarted before it recorded the
 result.
 

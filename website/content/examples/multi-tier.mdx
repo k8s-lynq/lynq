@@ -1,24 +1,24 @@
 ---
 title: "Multi-Tier Application Stack"
-description: "Full-stack application stacks (web, API, worker, database) provisioned per node from a single database row, with dependency-ordered startup."
+description: "A web, API, worker and database stack per node from one database row, with one LynqForm per tier and dependency ordering inside each tier."
 ---
 <ExampleStage id="start" />
 
-Provisioning an isolated full-stack environment per customer — web frontend, API backend, background worker, and database — used to mean writing orchestration scripts or Helm umbrella charts that someone has to maintain. With Lynq, each tier is a separate LynqForm. One database row activates all of them.
+A full stack per customer (web frontend, API, background worker and database) usually means orchestration scripts or a Helm umbrella chart that someone maintains. In this example each tier is its own LynqForm, and one database row turns on all four.
 
-Add a row to your `nodes` table and four LynqNodes come to life: data tier first (PostgreSQL + Redis), then API and worker (both depend on data), then web frontend (depends on API). Remove the row and all four are cleaned up.
+A row in the `nodes` table makes Lynq create four LynqNodes on the same sync, one per tier. The tiers do not wait for each other: the API and worker retry their database connection until PostgreSQL is up. Removing the row deletes all four LynqNodes.
 
-<Callout type="info" title="Time to working">
+<Callout type="info" title="When the stack appears">
 
-~10 minutes to configure. Full stack provisions in ~2–3 minutes per node.
+The LynqHub reads the table every minute (`syncInterval: 1m`). After that, each tier is ready when its own pods are.
 
 </Callout>
 
 ## How It Works
 
-- One LynqHub, four LynqForms. Each form manages one tier independently — different resource configs, policies, and scaling rules.
-- `dependIds` within each LynqForm enforce resource ordering inside a tier. Cross-tier ordering is handled by Kubernetes-native service discovery (the API tier connects to PostgreSQL via DNS once it's running).
-- The data tier uses `creationPolicy: Once` and `deletionPolicy: Retain` on the PostgreSQL StatefulSet — the database survives node deletion.
+- One LynqHub feeds four LynqForms. Each LynqForm manages one tier with its own resources, policies and replica count.
+- `dependIds` order the resources inside a tier. Lynq does not order the tiers against each other: the API tier finds PostgreSQL by its Service DNS name and connects once it is running.
+- The PostgreSQL StatefulSet has `creationPolicy: Once` and `deletionPolicy: Retain`, so Lynq does not delete it with the node. It lives in the node's Namespace, though, and the data tier deletes that Namespace (default `deletionPolicy: Delete`), which removes the StatefulSet with it. To keep the database, also retain the Namespace or move the StatefulSet to a namespace that outlives the node.
 
 <ExampleStage id="schema" />
 
@@ -84,7 +84,7 @@ spec:
 
 ## Minimal Setup
 
-Two tiers (data + API) to demonstrate the cross-tier dependency pattern before adding the full stack.
+Two tiers, data and API, show how one tier reaches another before you add the rest. The API tier has no Lynq dependency on the data tier; it connects to PostgreSQL by Service name:
 
 ```yaml
 # LynqForm: data-tier — PostgreSQL + headless Service
@@ -207,7 +207,7 @@ spec:
 
 ## Full Example
 
-All four tiers with complete resource configurations.
+All four tiers with their full resource configuration.
 
 <ExampleStage id="tiers-data" />
 
@@ -374,7 +374,7 @@ spec:
 
 <Callout type="info" title="Secret generation">
 
-`randAlphaNum 32` generates a random password at first creation. Use `creationPolicy: Once` so it's generated once and never overwritten. In production, consider [External Secrets Operator](https://external-secrets.io) to pull credentials from a vault.
+`randAlphaNum 32` produces a new random value each time the template renders. `creationPolicy: Once` makes Lynq create the Secret once and never apply it again, so the password is not overwritten. For production credentials, consider [External Secrets Operator](https://external-secrets.io) to read them from a vault.
 
 </Callout>
 
@@ -606,15 +606,11 @@ spec:
 
 ## Startup Timeline
 
-| Time | Data Tier | API + Worker | Web |
-|------|-----------|--------------|-----|
-| T+0 | Creating namespace, secrets... | Waiting | Waiting |
-| T+30s | PostgreSQL starting, Redis starting... | Waiting | Waiting |
-| T+60s | All ready | Starting... | Waiting |
-| T+90s | Ready | Ready | Starting... |
-| T+120s | Ready | Ready | Ready + Ingress live |
+Lynq creates the four LynqNodes on the same hub sync and reconciles each one on its own. Inside each tier, `dependIds` set the order: the data tier creates the Namespace and Secret, then PostgreSQL, Redis and their Services.
 
-**Total: ~2–3 minutes per node.** Cross-tier ordering is managed by Kubernetes service discovery — the API Deployment starts when it's created and will retry the database connection until PostgreSQL is ready.
+The other tiers apply into the data tier's Namespace, so an apply that runs before the Namespace exists fails and is retried on a later reconcile. Once created, the API and worker pods retry their database connection until PostgreSQL is ready. The web tier creates its Ingress after its own Service, without waiting for the API.
+
+How long this takes depends on image pulls and on how fast PostgreSQL starts in your cluster.
 
 ## Verify It Works
 
@@ -636,13 +632,14 @@ kubectl get all -n node-acme-corp
 
 ## Caveats
 
-- **Cross-tier dependencies aren't expressed in Lynq** — each LynqForm is independent. The API tier Deployment will start and retry connecting to PostgreSQL. If your app has no retry logic and crashes on startup, add an `initContainer` that waits for the DB port. The same holds for a schema migration run as a `preApply` [lifecycle hook](/docs/concepts/lifecycle-hooks) in the API tier's LynqForm: nothing orders it after the data tier, so make the Job wait for PostgreSQL (for example `until pg_isready -h <host>; do sleep 2; done`) within its `timeoutSeconds`.
-- **Scaling a specific tier** is a database column update: `UPDATE nodes SET api_replicas = 5 WHERE node_id = 'acme-corp'`. Lynq updates the Deployment replicas on the next sync.
-- **The PostgreSQL Secret uses `randAlphaNum`**, which means the `connection-string` value stores a placeholder — not the actual password. For production, use External Secrets Operator or manage credentials separately.
+- Lynq does not express dependencies between tiers, because each LynqForm is independent. The API Deployment starts and retries its PostgreSQL connection. If your app has no retry logic and crashes on startup, add an `initContainer` that waits for the database port.
+- The same holds for a schema migration run as a `preApply` [lifecycle hook](/docs/concepts/lifecycle-hooks) in the API tier's LynqForm: nothing orders it after the data tier. Make the Job wait for PostgreSQL (for example `until pg_isready -h <host>; do sleep 2; done`) within its `timeoutSeconds`.
+- To scale one tier, update its column: `UPDATE nodes SET api_replicas = 5 WHERE node_id = 'acme-corp'`. Lynq updates the Deployment's replicas on the next sync.
+- The Secret's `password` comes from `randAlphaNum`, but its `connection-string` holds the placeholder `REPLACE_WITH_PASSWORD`, not that password. For production, use External Secrets Operator or manage credentials separately.
 
 ## See Also
 
-- [Database per Node with Crossplane](/examples/database-per-tenant) — managed RDS instead of in-cluster PostgreSQL
-- [Feature Flags](/examples/feature-flags) — use the `enable_analytics` / `enable_notifications` columns as infrastructure switches for optional tiers
-- [Dependencies](/docs/concepts/dependencies) — `dependIds` and `waitForReady` within a single LynqForm
-- [Lifecycle hooks](/docs/concepts/lifecycle-hooks) — run a schema migration before each change of a tier
+- [Database per Node with Crossplane](/examples/database-per-tenant): managed RDS instead of in-cluster PostgreSQL.
+- [Feature Flags](/examples/feature-flags): the `enable_analytics` and `enable_notifications` columns as switches for optional tiers.
+- [Dependencies](/docs/concepts/dependencies): `dependIds` and `waitForReady` within one LynqForm.
+- [Lifecycle Hooks](/docs/concepts/lifecycle-hooks): run a schema migration before each change of a tier.

@@ -1,0 +1,83 @@
+---
+title: "Lynq 1.2: PostgreSQL and SQLite datasources"
+description: Lynq 1.2 reads PostgreSQL tables and views and SQLite files, with the same mappings and node lifecycle as MySQL. It also adds lynq render and fixes how conflicts and stalled rollouts are reported.
+date: 2026-12-08
+author: Lynq Team
+tags: [release, datasources]
+---
+{/* verified against: CHANGELOG.md [1.2.0], examples/datasources, docs/guides/datasource.mdx */}
+
+Lynq 1.2 can read your rows from PostgreSQL or from a SQLite file, not only from MySQL. A LynqHub on
+either one maps columns the same way and drives the same LynqNode lifecycle. The release also adds
+`lynq render`, a CLI that renders a LynqForm against rows on your machine, and changes how conflicts
+and stalled rollouts are reported. The full list is in the [changelog](/changelog).
+
+<Illustration id="release-datasources" />
+
+## How do I read rows from PostgreSQL?
+
+Set `source.type` to `postgresql`:
+
+<RepoFile path="examples/datasources/postgresql.yaml" />
+
+- The port defaults to 5432. The password comes from a Secret in the LynqHub's namespace.
+- `schema` qualifies the table or view. Names are case-sensitive.
+- The connection uses TLS and checks the server's hostname and certificate (`sslMode: verify-full`)
+  unless you say otherwise. Set `sslMode: disable` only for a local test server.
+
+`valueMappings` and `extraValueMappings` work as they do for MySQL. A view is the usual way to turn
+an existing schema into the columns Lynq expects.
+
+## How do I read rows from a SQLite file?
+
+Set `source.type` to `sqlite` and name the file and table:
+
+<RepoFile path="examples/datasources/sqlite.yaml" />
+
+Lynq does not fetch the file. You mount it into the manager, read-only, at
+`/var/lib/lynq/sqlite/<namespace>`, where `<namespace>` is the LynqHub's namespace. The chart takes
+the volume and mount through `manager.volumes` and `manager.volumeMounts`. Lynq opens the file
+read-only on each sync.
+
+Any LynqHub in that namespace can read the files in its directory, so give each namespace its own
+directory and control what goes into it. Mount it on every manager replica that can become leader.
+
+## What else changed?
+
+- **`lynq render`.** Renders a LynqForm against rows from a CSV or JSON file and prints the objects
+  Lynq would apply, in apply order, with no cluster or database. It runs the controllers' rendering
+  code, so its output and errors are what a LynqNode would get. See the [CLI reference](/docs/reference/cli).
+- **A conflict is no longer also a failure.** A LynqNode whose only problem is a conflict reports
+  `ResourceConflicts` with `failedResources: 0`. The `LynqNodeResourcesFailed` alert leaves pure
+  conflicts out; `LynqNodeResourcesConflicted` still fires for them.
+- **A broken rollout now stops.** A Deployment whose new pods crash while the old ones keep serving
+  is no longer counted Ready. A broken LynqForm change now fails after `timeoutSeconds` and stops the
+  rollout after `progressDeadlineSeconds`, instead of staying `InProgress`.
+  [Roll out a LynqForm change](/blog/rollout-lynqform-change) walks through it.
+- **Drift conflicts stay visible.** A conflict found by the periodic re-apply now stays on the
+  LynqNode until it is resolved, instead of being cleared on the next reconcile.
+- **Templated `targetNamespace` works end to end.** The LynqNode spec stores the rendered namespace,
+  so status checks look in the right place.
+- **Installing the chart is simpler.** `helm install ... --namespace lynq-system --create-namespace`
+  works without `--set namespace.create=false`.
+
+## How do I upgrade?
+
+Upgrade the chart as usual; the [install page](/docs/install) has the commands.
+
+One case needs care. If you installed the chart into a namespace other than `lynq-system` (so the
+chart created `lynq-system` for you), upgrade straight to this release. Earlier charts deleted
+`lynq-system`, operator included, on the next `helm upgrade` in that setup. From this release, a
+namespace the chart created is always kept.
+
+If you alert on `LynqNodeResourcesFailed`, note that pure conflicts no longer raise it. Make sure
+`LynqNodeResourcesConflicted` is routed too.
+
+## What does this not cover?
+
+- **Other databases.** MySQL, PostgreSQL and SQLite are the datasources in this release. Another one
+  needs an adapter: see [Contribute a datasource adapter](/docs/contribute/datasource-adapter).
+- **Change data capture.** Every datasource is polled at `syncInterval`. A row change takes effect
+  on the next sync, not on commit.
+
+Try a LynqForm against your own rows before it reaches a cluster: open the [Playground](/playground).

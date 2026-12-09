@@ -1,6 +1,6 @@
 # Killercoda Scenarios for Lynq
 
-This directory contains interactive tutorial scenarios for [Killercoda](https://killercoda.com/).
+Interactive scenarios for [Killercoda](https://killercoda.com/). Each one runs in a disposable cluster in the browser.
 
 ## Available Scenarios
 
@@ -8,12 +8,12 @@ This directory contains interactive tutorial scenarios for [Killercoda](https://
 
 **Database-Driven Kubernetes Automation in 10 Minutes**
 
-A hands-on tutorial that walks users through:
-1. Installing Lynq Operator with cert-manager
-2. Setting up a MySQL database with sample node data
-3. Creating a LynqHub to sync database rows
-4. Defining a LynqForm template
-5. Testing the full node lifecycle (add, deactivate, reactivate, update)
+Steps:
+1. Install the Lynq Operator with cert-manager
+2. Set up a MySQL database with sample rows
+3. Create a LynqHub that reads the rows
+4. Define a LynqForm
+5. Insert, deactivate and reactivate rows, and watch the resources follow
 
 **Duration**: ~10 minutes
 **Environment**: Kubernetes (kubeadm 1-node)
@@ -24,20 +24,20 @@ A hands-on tutorial that walks users through:
 
 **Adopt Existing Resources with Database Sync**
 
-An advanced tutorial demonstrating how to use Lynq to take over management of existing Kubernetes resources:
-1. Creating existing ConfigMaps (simulating pre-existing infrastructure)
-2. Setting up a MySQL database as the central configuration store
-3. Installing Lynq Operator
-4. Using `conflictPolicy: Force` to adopt existing resources
-5. Testing automatic synchronization when database values change
-6. Verifying drift correction when resources are manually modified
+Lynq takes over Kubernetes resources that already exist. Steps:
+1. Create three ConfigMaps that stand in for existing resources
+2. Set up a MySQL table that holds their values
+3. Install the Lynq Operator
+4. Use `conflictPolicy: Force` to adopt the ConfigMaps
+5. Change rows and watch the ConfigMaps update on the next sync
+6. Edit a ConfigMap by hand and see when Lynq reverts it
 
-**Key Concept**: The `Force` conflict policy enables Lynq to adopt existing resources using Server-Side Apply (SSA), making the database the single source of truth without disrupting running workloads.
+**Key concept**: with `conflictPolicy: Force`, Lynq applies with Server-Side Apply and `force=true`. It takes ownership of the template's fields and updates the resource in place instead of deleting and recreating it.
 
-**Use Cases**:
-- Migrating from manual kubectl management to database-driven automation
-- Centralizing configuration management across multiple apps
-- Implementing configuration drift protection
+**Use cases**:
+- Moving resources managed with `kubectl` by hand to a database table
+- Keeping configuration for several apps in one table
+- Reverting manual edits to managed fields
 
 **Duration**: ~15 minutes
 **Environment**: Kubernetes (kubeadm 1-node)
@@ -91,9 +91,9 @@ scenario-name/
 
 ### Available Backend Images
 
-- `kubernetes-kubeadm-1node` - Single node Kubernetes cluster
-- `kubernetes-kubeadm-2nodes` - Two node Kubernetes cluster
-- `ubuntu` - Plain Ubuntu environment
+- `kubernetes-kubeadm-1node`: single-node Kubernetes cluster
+- `kubernetes-kubeadm-2nodes`: two-node Kubernetes cluster
+- `ubuntu`: plain Ubuntu environment
 
 ## Contributing
 
@@ -113,7 +113,7 @@ kubectl get pods
 ```{{exec}}
 ```
 
-This renders as a clickable command that users can execute.
+Killercoda renders this as a command the reader can click to run.
 
 ## Links
 

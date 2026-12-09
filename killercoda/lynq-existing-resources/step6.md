@@ -1,6 +1,6 @@
 # Step 6: Create LynqForm with Force Policy
 
-This is the key step! We'll create a **LynqForm** that uses `conflictPolicy: Force` to adopt existing ConfigMaps.
+Create a LynqForm that uses `conflictPolicy: Force` to adopt the existing ConfigMaps.
 
 ## Understanding ConflictPolicy: Force
 
@@ -8,17 +8,17 @@ When Lynq encounters an existing resource:
 
 | Policy | Behavior |
 |--------|----------|
-| `Stuck` (default) | Fail with error, don't modify existing resource |
-| **`Force`** | **Take ownership via SSA, update to match template** |
+| `Stuck` (default) | Fail with an error and leave the existing resource unchanged |
+| `Force` | Take ownership with Server-Side Apply and update the resource to match the template |
 
-The `Force` policy uses Kubernetes Server-Side Apply (SSA) with `force=true`, which:
-1. Takes over field ownership from the original manager
-2. Updates the resource to match the template
-3. Preserves any fields not managed by Lynq
+`Force` applies with Server-Side Apply (SSA) and `force=true`. The apply:
+1. Takes ownership of the template's fields from their previous manager
+2. Sets those fields to the template's values
+3. Leaves fields that are not in the template as they are
 
 ## Create the LynqForm
 
-**Important**: Notice the `conflictPolicy: Force` setting!
+Note the `conflictPolicy: Force` line:
 
 ```bash
 cat <<'EOF' | kubectl apply -f -
@@ -62,19 +62,19 @@ spec:
 EOF
 ```{{exec}}
 
-## Watch the Adoption Happen!
+## Watch the Adoption
 
-Watch as Lynq creates LynqNodes and adopts the existing ConfigMaps:
+Watch the LynqHub create one LynqNode per row:
 
 ```bash
 kubectl get lynqnodes -n lynq-demo -w
 ```{{exec}}
 
-> Press `Ctrl+C` after you see all three nodes
+> Press `Ctrl+C` once all three LynqNodes are listed.
 
 ## Verify LynqNodes Created
 
-Check the LynqNode CRs:
+List the LynqNodes:
 
 ```bash
 kubectl get lynqnodes -n lynq-demo
@@ -82,21 +82,21 @@ kubectl get lynqnodes -n lynq-demo
 
 ## Verify ConfigMaps Were Adopted
 
-Now check the ConfigMaps - they should have **new values from the database**:
+Show one ConfigMap. It now holds the values from the database:
 
 ```bash
 kubectl get configmap app-alpha-config -n lynq-demo -o yaml
 ```{{exec}}
 
-Key changes to observe:
-1. **`DATABASE_URL`** → Now `postgres://new-db.prod:5432/alpha`
-2. **`FEATURE_FLAG`** → Now `true` (was `false`)
-3. **`LYNQ_MANAGED`** → New field added
-4. **`ownerReferences`** → Now owned by LynqNode!
+What changed:
+1. `DATABASE_URL` is `postgres://new-db.prod:5432/alpha`
+2. `FEATURE_FLAG` is `true` (was `false`)
+3. `LYNQ_MANAGED` is a new key
+4. `ownerReferences` names the LynqNode
 
 ## Compare All ConfigMaps
 
-See the updated values across all apps:
+Show the data of all three ConfigMaps:
 
 ```bash
 echo "=== app-alpha-config ===" && \
@@ -109,23 +109,23 @@ kubectl get configmap app-gamma-config -n lynq-demo -o jsonpath='{.data}' | jq .
 
 ## Verify Ownership Transfer
 
-Check that Lynq now owns the ConfigMaps:
+Show the kind of the ConfigMap's owner:
 
 ```bash
 kubectl get configmap app-alpha-config -n lynq-demo -o jsonpath='{.metadata.ownerReferences[0].kind}' ; echo " (owned by LynqNode)"
 ```{{exec}}
 
-**The adoption is complete!** 🎉
+The output is `LynqNode`. The adoption is complete.
 
 | Before | After |
 |--------|-------|
 | Unmanaged ConfigMaps | Lynq-managed ConfigMaps |
 | Manual updates | Database-driven updates |
-| No audit trail | Database as source of truth |
+| Values set in each ConfigMap | Values set in one table |
 
-✅ **Checkpoint**:
-- LynqForm created with `conflictPolicy: Force`
-- Existing ConfigMaps adopted by Lynq
-- Values updated from database
+**Checkpoint**:
+- The LynqForm exists with `conflictPolicy: Force`
+- Lynq owns the three ConfigMaps
+- Their values come from the database
 
-Click **Continue** to test database-driven updates!
+Click **Continue** to change rows in the database.

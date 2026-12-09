@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { Fragment } from 'react';
 import { Illustration } from '@/components/illustration';
+import { IllustrationSequence } from '@/components/illustration-sequence';
 import { JsonLd } from '@/components/json-ld';
 import { LandingDemo } from '@/components/landing/landing-demo';
 import { CopyCommand } from '@/components/landing/copy-command';
@@ -80,11 +81,11 @@ const CONTRASTS = [
 ];
 
 const LANDING_EXAMPLE_SUMMARIES: Record<string, string> = {
-  'blue-green': 'Switch traffic per node without downtime using one SQL UPDATE. Revert it with another.',
+  'blue-green': 'Run blue and green Deployments per node and point the Service at one with a SQL UPDATE. Revert it with another.',
   'custom-domains': 'Set a domain per node in a database column. ExternalDNS and cert-manager handle DNS and TLS.',
-  'developer-sandboxes': 'Give each developer an isolated Kubernetes sandbox. Lynq creates, updates and removes it as the account changes.',
+  'developer-sandboxes': 'Give each developer a namespace of their own. Lynq creates, updates and removes it as the account changes.',
   'feature-flags': 'Flip a database flag to provision or remove Kubernetes resources per node.',
-  'multi-tier': 'Use one database row per node to provision a web, API, worker and database stack in dependency order.',
+  'multi-tier': 'Use one database row per node to provision a web, API, worker and database stack.',
 };
 
 export default async function HomePage() {
@@ -208,11 +209,27 @@ export default async function HomePage() {
       {/* 5. Safe at hundreds of rows */}
       <Section
         id="scale"
-        eyebrow="Safe at scale"
+        eyebrow="Rollouts"
         title="Roll out template changes gradually."
-        lede="maxSkew limits how many LynqNodes can update at once. Each LynqNode holds its slot until it is Ready."
+        lede="maxSkew limits how many LynqNodes take a template change at once, so a change across hundreds of them does not land on the cluster all at the same moment."
       >
-        <Illustration id="rollout-maxskew" inline />
+        <IllustrationSequence
+          label="maxSkew: why and how"
+          items={[
+            {
+              id: 'rollout-contrast',
+              tab: 'Why',
+              scenario: '500 LynqNodes, maxSkew: 30',
+              caption: 'Without a limit, one template change reaches every LynqNode at once and outgrows the cluster.',
+            },
+            {
+              id: 'rollout-maxskew',
+              tab: 'How',
+              scenario: '9 LynqNodes, maxSkew: 3',
+              caption: 'Each LynqNode holds its slot until it is Ready; then the next one starts.',
+            },
+          ]}
+        />
         <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm">
           <Link href="/docs/concepts/policies" className="text-lynq-primary underline-offset-4 hover:underline">Lifecycle policies →</Link>
           <Link href="/docs/reference/lynqform" className="text-lynq-primary underline-offset-4 hover:underline">Rollout settings →</Link>
@@ -225,7 +242,7 @@ export default async function HomePage() {
         id="observe"
         eyebrow="Operate it"
         title="See what failed and how to fix it."
-        lede="Every failure state has a metric, an alert and a runbook. The Lynq Dashboard shows every Hub, Form and Node and highlights what needs attention."
+        lede="Failed, conflicted and degraded LynqNodes show up in metrics, and each alert rule links to a runbook. The Lynq Dashboard shows every Hub, Form and Node and marks the ones that need attention."
       >
         <div className="grid gap-4 md:grid-cols-2">
           {DASHBOARD_SHOTS.map((shot) => (

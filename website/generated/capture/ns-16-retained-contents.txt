@@ -1,0 +1,2 @@
+$ kubectl get resourcequota,networkpolicy,deployment -n gamma
+No resources found in gamma namespace.

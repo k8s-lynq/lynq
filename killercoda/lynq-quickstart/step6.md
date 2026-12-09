@@ -1,10 +1,10 @@
 # Step 6: Test Tenant Lifecycle
 
-Let's see how Lynq automatically responds to database changes!
+Change rows in the table and watch the LynqHub pick up each change on its next sync (every 30 seconds).
 
 ## Scenario 1: Add a New Tenant
 
-Insert a new tenant into the database:
+Insert a new row:
 
 ```bash
 kubectl exec -n lynq-demo deployment/mysql -- \
@@ -12,15 +12,15 @@ kubectl exec -n lynq-demo deployment/mysql -- \
   "INSERT INTO tenants.tenant_configs (tenant_id, tenant_url, is_active, plan) VALUES ('delta-co', 'https://delta.example.com', true, 'pro');"
 ```{{exec}}
 
-Wait about 30 seconds (sync interval), then check:
+Wait one sync interval (30 seconds), then list the LynqNodes:
 
 ```bash
 sleep 35 && kubectl get lynqnodes -n lynq-demo
 ```{{exec}}
 
-You should see a new `delta-co-webapp-template` LynqNode!
+A new LynqNode, `delta-co-webapp-template`, appears.
 
-Verify the resources:
+List its resources:
 
 ```bash
 kubectl get configmaps,deployments,services -n lynq-demo -l app=delta-co
@@ -30,7 +30,7 @@ kubectl get configmaps,deployments,services -n lynq-demo -l app=delta-co
 
 ## Scenario 2: Deactivate a Tenant
 
-Let's deactivate `beta-inc`:
+Deactivate `beta-inc`:
 
 ```bash
 kubectl exec -n lynq-demo deployment/mysql -- \
@@ -38,25 +38,25 @@ kubectl exec -n lynq-demo deployment/mysql -- \
   "UPDATE tenants.tenant_configs SET is_active = false WHERE tenant_id = 'beta-inc';"
 ```{{exec}}
 
-Wait for sync and check:
+Wait one sync interval, then list the LynqNodes:
 
 ```bash
 sleep 35 && kubectl get lynqnodes -n lynq-demo
 ```{{exec}}
 
-`beta-inc` should be gone! Verify resources are cleaned up:
+The `beta-inc-webapp-template` LynqNode is gone. Check its resources:
 
 ```bash
 kubectl get all -n lynq-demo -l app=beta-inc
 ```{{exec}}
 
-**No resources found** - Lynq automatically cleaned up!
+The output is `No resources found`: Lynq deleted them with the LynqNode.
 
 ---
 
 ## Scenario 3: Reactivate a Tenant
 
-Reactivate the previously inactive `gamma-ltd`:
+Activate `gamma-ltd`, which was inactive from the start:
 
 ```bash
 kubectl exec -n lynq-demo deployment/mysql -- \
@@ -64,40 +64,40 @@ kubectl exec -n lynq-demo deployment/mysql -- \
   "UPDATE tenants.tenant_configs SET is_active = true WHERE tenant_id = 'gamma-ltd';"
 ```{{exec}}
 
-Wait and verify:
+Wait one sync interval, then list the LynqNodes and Deployments:
 
 ```bash
 sleep 35 && kubectl get lynqnodes,deployments -n lynq-demo
 ```{{exec}}
 
-`gamma-ltd` is now provisioned!
+A LynqNode and a Deployment for `gamma-ltd` appear.
 
 ---
 
 ## View Final State
 
-See all active tenants:
+Show every row:
 
 ```bash
 kubectl exec -n lynq-demo deployment/mysql -- \
   mysql -h 127.0.0.1 -u root -prootpass123 -e "SELECT tenant_id, is_active, plan FROM tenants.tenant_configs;"
 ```{{exec}}
 
-See all LynqNodes:
+List the LynqNodes:
 
 ```bash
 kubectl get lynqnodes -n lynq-demo -o wide
 ```{{exec}}
 
-See all tenant resources:
+List the resources:
 
 ```bash
 kubectl get configmaps,deployments,services -n lynq-demo -l lynq.sh/tenant
 ```{{exec}}
 
-✅ **Checkpoint**: You've successfully tested:
-- Adding new tenants
-- Deactivating tenants (automatic cleanup)
-- Reactivating tenants
+**Checkpoint**: You have:
+- Inserted a row, and its resources were created
+- Deactivated a row, and its resources were deleted
+- Activated an inactive row, and its resources were created
 
-Click **Continue** to see what you've learned!
+Click **Continue** for a summary.

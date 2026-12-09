@@ -184,6 +184,7 @@ const ko = {
     resourcesActivelyReconciled: "활발하게 조정되는 리소스 (현재 템플릿)",
     skippedColon: "건너뜀:",
     resourcesSkippedDueToDependencyFailure: "의존성 실패로 인해 건너뛴 리소스",
+    dependencyFailure: "의존성 실패",
     statusReflectsReconciliationState:
       "참고: 상태는 조정 상태를 반영하며, K8s Ready 상태는 아닙니다",
     noResourcesAppliedYet: "아직 적용된 리소스가 없습니다.",

@@ -1,28 +1,28 @@
 ---
 title: "Custom Domain Provisioning"
-description: "Per-node custom domains with automatic DNS records (ExternalDNS) and TLS certificates (cert-manager), driven by a database column. No manual DNS ops."
+description: "Per-node custom domains driven by database columns: Lynq creates the Ingress, ExternalDNS creates the DNS record and cert-manager issues the TLS certificate."
 ---
 <ExampleStage id="start" />
 
-Your users want `app.theirdomain.com` instead of `acme-corp.yourplatform.com`. The challenge: issuing TLS certificates, creating DNS records, and tearing it all down when a customer churns — multiplied by every customer.
+Customers want their own domain, such as `app.theirdomain.com`, instead of `acme-corp.yourplatform.com`. Each domain needs an Ingress, a DNS record and a TLS certificate, and all three must go away when the customer leaves.
 
-Set `domain_verified = TRUE` in your database and Lynq creates the Ingress. ExternalDNS creates the DNS record. cert-manager issues the certificate. All three happen automatically.
+In this example Lynq creates the Ingress from the `custom_domain` and `domain_verified` columns. ExternalDNS creates the DNS record from the Ingress annotations, and cert-manager issues the certificate.
 
-<Callout type="info" title="Time to working">
+<Callout type="info" title="When the domain goes live">
 
-~10 minutes to configure (includes cert-manager and ExternalDNS setup). Custom domain goes live within 2–5 minutes of `domain_verified = TRUE`.
+The LynqHub below reads the table every minute (`syncInterval: 1m`), so Lynq creates the Ingress on the first sync after the row changes. The DNS record and the certificate then take as long as ExternalDNS and cert-manager take; Lynq does not wait for them.
 
 </Callout>
 
 ## How It Works
 
-- Each node has a default subdomain (`acme-corp.yourplatform.com`) provisioned unconditionally.
-- When `domain_verified = TRUE`, Lynq also creates a second Ingress for the custom domain — ExternalDNS and cert-manager pick it up automatically via annotations.
-- Setting `domain_verified = FALSE` or removing the row deletes the custom-domain Ingress and its certificate.
+- Every node gets a default subdomain (`acme-corp.yourplatform.com`).
+- A second Ingress serves the custom domain. ExternalDNS and cert-manager act on it through its annotations. The LynqForm below creates it for every node; to create it only when `domain_verified = TRUE`, use the view described in "Filtering unverified domains".
+- With that view, setting `domain_verified = FALSE` or removing the row deletes the custom-domain Ingress and its certificate.
 
 ## Prerequisites
 
-cert-manager and ExternalDNS must be installed in your cluster. See [ExternalDNS Integration](/docs/integrations/external-dns) for a complete setup guide.
+Install cert-manager and ExternalDNS in your cluster first. [ExternalDNS Integration](/docs/integrations/external-dns) has the setup steps.
 
 ```bash
 # Verify both are running before proceeding
@@ -55,7 +55,7 @@ CREATE TABLE nodes (
 
 ## Minimal Setup
 
-Default subdomain for every node — no prerequisites beyond nginx-ingress.
+A default subdomain for every node. It needs an nginx Ingress controller, and cert-manager with a `letsencrypt-prod` ClusterIssuer for the TLS certificate:
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -161,7 +161,7 @@ spec:
 
 ## Full Example
 
-Full production setup: default subdomain + custom domain (when verified), with ExternalDNS annotations, resource limits from DB, and per-node namespace.
+The full setup adds the custom-domain Ingress, ExternalDNS annotations, resource limits from the database and a namespace per node.
 
 ### LynqHub
 
@@ -345,7 +345,7 @@ spec:
 
 <Callout type="info" title="Filtering unverified domains">
 
-The custom-ingress above is always created. To avoid creating Ingress for nodes with no `customDomain`, use a database view as the hub's table:
+The LynqForm above creates `custom-ingress` for every node. To create it only for verified domains, use a database view as the hub's table:
 
 ```sql
 CREATE VIEW nodes_with_verified_domains AS
@@ -365,15 +365,15 @@ By default, the base Ingress serves the node under `yourplatform.com`.
 
 ## Domain Verification Workflow
 
-1. User enters `app.acme.com` in your portal → `custom_domain = 'app.acme.com'`, `domain_verified = FALSE`
-2. Show user: "Point CNAME for `app.acme.com` to `acme-corp.yourplatform.com`"
-3. Your background job checks DNS periodically
+1. The user enters `app.acme.com` in your portal. Your application sets `custom_domain = 'app.acme.com'` and `domain_verified = FALSE`.
+2. Your portal tells the user: "Point a CNAME for `app.acme.com` to `acme-corp.yourplatform.com`."
+3. A background job of yours checks DNS periodically.
 <ExampleStage id="domain-verify" />
 
-4. CNAME confirmed → `domain_verified = TRUE`
-5. Lynq creates the custom-domain Ingress on the next sync
-6. ExternalDNS creates the Route53/Cloudflare record
-7. cert-manager issues the Let's Encrypt certificate
+4. When the CNAME is confirmed, the job sets `domain_verified = TRUE`.
+5. Lynq creates the custom-domain Ingress on the next sync of the view's LynqHub.
+6. ExternalDNS creates the Route53 or Cloudflare record.
+7. cert-manager issues the Let's Encrypt certificate.
 
 ## Verify It Works
 
@@ -399,12 +399,12 @@ dig app.acme.com CNAME +short
 
 ## Caveats
 
-- **DNS propagation takes time** even after the Ingress is created. TTL `300` (5 minutes) is a good starting point; lower values help during initial setup.
-- **HTTP-01 challenge requires the domain to resolve to your ingress** before the certificate can be issued. If the CNAME isn't set correctly, cert-manager will retry but the certificate will remain in `pending` state.
-- **Wildcard domains** (`*.acme.com`) require DNS-01 challenge — configure your DNS provider plugin for cert-manager before attempting this.
+- DNS propagation takes time after the Ingress is created. A TTL of `300` (5 minutes) is a reasonable start, and a lower value helps during initial setup.
+- The HTTP-01 challenge needs the domain to resolve to your Ingress controller before the certificate can be issued. If the CNAME is wrong, cert-manager retries and the certificate stays pending.
+- Wildcard domains (`*.acme.com`) need the DNS-01 challenge. Configure cert-manager's DNS provider for it first.
 
 ## See Also
 
-- [ExternalDNS Integration](/docs/integrations/external-dns) — full DNS provider setup (Route53, Cloudflare, etc.)
-- [Preview Environments](/examples/preview-environments) — same Ingress + TLS pattern applied to per-PR environments
-- [Policies](/docs/concepts/policies) — `deletionPolicy: Retain` if you need to keep certificates during node transitions
+- [ExternalDNS Integration](/docs/integrations/external-dns): DNS provider setup (Route53, Cloudflare and others).
+- [Preview Environments](/examples/preview-environments): the same Ingress and TLS pattern for per-PR environments.
+- [Policies](/docs/concepts/policies): `deletionPolicy: Retain` to keep certificates when a node is removed.

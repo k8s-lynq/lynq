@@ -11,7 +11,7 @@
 #   KEEP=0 website/scripts/capture/capture.sh     # also delete the cluster afterwards
 #   LYNQ_VERSION=1.1.23 …                         # pin a chart version (default: latest)
 #   KIND_IMAGE=kindest/node:v1.33.0 …              # node image for a new cluster (default: v1.34.0)
-#   ONLY="troubleshoot rollout" …                  # run some parts: hero, troubleshoot, rollout, dashboard
+#   ONLY="troubleshoot rollout" …                  # run some parts: hero, troubleshoot, rollout, dashboard, namespaces
 #
 # The dashboard part screenshots the Lynq Dashboard (light and dark) into
 # website/public/captures/dashboard/; it shows what the other parts left, so run it after them:
@@ -19,7 +19,7 @@
 #
 # Needs docker, kind, kubectl and helm; the dashboard part also node and Playwright's Chromium
 # (cd website && npx playwright install chromium).
-set -euo pipefail
+set -Eeuo pipefail # -E: the ERR trap below also fires inside functions (k, sql, ...)
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 OUT="$ROOT/website/generated/capture"
@@ -37,6 +37,7 @@ mkdir -p "$OUT"
 # --- cluster -------------------------------------------------------------------------------
 # On failure, print what the cluster was doing: in CI the runner, and the cluster, are gone after.
 diagnose() {
+  trap - ERR
   log "failed; cluster state follows"
   k get pods -A -o wide >&2 || true
   k get events -A --sort-by=.lastTimestamp >&2 || true
@@ -73,7 +74,7 @@ k create namespace "$DB_NS" --dry-run=client -o yaml | k apply -f - >/dev/null
 k -n "$DB_NS" create configmap customers-sql --from-file=rows.sql="$EXAMPLE/rows.sql" --dry-run=client -o yaml | k apply -f - >/dev/null
 k apply -f "$EXAMPLE/mysql.yaml" >/dev/null
 k -n "$DB_NS" rollout status deployment/mysql --timeout=300s >/dev/null
-sql() { k -n "$DB_NS" exec deploy/mysql -- mysql -uroot -p"$DB_PASSWORD" lynq_demo -e "$1" 2>/dev/null; }
+sql() { k -n "$DB_NS" exec deploy/mysql -- mysql -h127.0.0.1 -uroot -p"$DB_PASSWORD" lynq_demo -e "$1" 2>/dev/null; }
 # The pod is Available before MySQL accepts connections (it initializes from rows.sql first).
 for _ in $(seq 1 60); do sql "SELECT 1" >/dev/null && break; sleep 3; done
 
@@ -114,7 +115,19 @@ kc() { local name="$1"; shift; capture "$name" "kubectl $*" -- k "$@"; }
 # -vvv makes the mysql client echo the statement and print its own "Query OK" line.
 sc() {
   local name="$1" stmt="$2"; log "sql $stmt"
-  k -n "$DB_NS" exec deploy/mysql -- mysql -uroot -p"$DB_PASSWORD" -vvv lynq_demo -e "$stmt" 2>/dev/null >"$OUT/$name.txt"
+  k -n "$DB_NS" exec deploy/mysql -- mysql -h127.0.0.1 -uroot -p"$DB_PASSWORD" -vvv lynq_demo -e "$stmt" 2>/dev/null >"$OUT/$name.txt"
+}
+
+# allow_fail CMD… — run CMD and keep going when it fails (for captures of an expected error).
+allow_fail() { "$@" || true; }
+# in_dir DIR CMD… — run CMD from DIR, so an error that names the file shows a relative path.
+in_dir() { local d="$1"; shift; pushd "$d" >/dev/null; "$@"; local rc=$?; popd >/dev/null; return $rc; }
+# log_line TEXT — the first controller log line containing TEXT.
+# Reads every manager pod, so a leader on another replica is covered. A missing line stops the
+# run with a message instead of capturing an empty file.
+log_line() {
+  { k -n lynq-system logs -l control-plane=controller-manager --tail=-1 || true; } | grep -m1 -F "$1" \
+    || { echo "no controller log line contains: $1" >&2; return 1; }
 }
 
 run() { [[ -z "${ONLY:-}" || " $ONLY " == *" $1 "* ]]; }
@@ -129,6 +142,8 @@ until_ok() {
 }
 # has NS KIND/NAME JSONPATH VALUE — the field at JSONPATH equals VALUE.
 has() { [[ "$(k -n "$1" get "$2" -o jsonpath="$3" 2>/dev/null)" == "$4" ]]; }
+# hasc KIND/NAME JSONPATH VALUE — the same for a cluster-scoped object.
+hasc() { [[ "$(k get "$1" -o jsonpath="$2" 2>/dev/null)" == "$3" ]]; }
 # Capture in namespace $NS2 (shown with -n).
 # Arguments with shell metacharacters are shown single-quoted, so the command can be copied.
 kn() {
@@ -174,6 +189,8 @@ until_ok 120 has "$NS2" lynqnode/gamma-settings '{.status.conditions[?(@.type=="
 # The image does not exist: not ready, but not failed until timeoutSeconds (60s) has passed.
 until_ok 60 has "$NS2" lynqnode/acme-slow '{.status.conditions[?(@.type=="Ready")].reason}' NotAllResourcesReady
 kn ts-02-get-nodes-early get lynqnodes
+# Blocked: svc waits on app without an event (docs: concepts/dependencies).
+kn ts-08-describe-blocked describe lynqnode acme-slow
 until_ok 240 has "$NS2" lynqnode/acme-slow '{.status.conditions[?(@.type=="Degraded")].status}' True
 until_ok 240 has "$NS2" lynqnode/gamma-slow '{.status.conditions[?(@.type=="Degraded")].status}' True
 kn ts-03-get-nodes get lynqnodes
@@ -181,6 +198,18 @@ kn ts-04-events-typo events --for lynqnode/acme-typo
 kn ts-05-events-conflict events --for lynqnode/acme-settings
 kn ts-06-events-timeout events --for lynqnode/acme-slow
 kn ts-07-degraded-reasons get lynqnodes -o 'custom-columns=NAME:.metadata.name,DEGRADED:.status.conditions[?(@.type=="Degraded")].reason'
+# Failed: app timed out and svc was skipped (docs: concepts/dependencies).
+kn ts-09-describe-failed describe lynqnode acme-slow
+# A dependency cycle is rejected at admission (docs: concepts/dependencies). The apply fails.
+capture ts-10-apply-cycle "kubectl apply -f lynqform-cycle.yaml -n $NS2" -- \
+  allow_fail in_dir "$TS" k -n "$NS2" apply -f lynqform-cycle.yaml
+# The controller's log lines for a render error and a reconcile that changed resources
+# (docs: guides/debug-templates). The first matching line of each.
+LOGS="kubectl logs -n lynq-system deployment/lynq-controller-manager"
+capture ts-11-log-render-error "$LOGS | grep -m1 'Failed to render resource'" -- \
+  log_line "Failed to render resource"
+capture ts-12-log-reconciled "$LOGS | grep -m1 'Reconciliation completed with changes'" -- \
+  log_line "Reconciliation completed with changes"
 fi
 
 # --- dashboard: the Lynq Dashboard on this cluster, light and dark (docs: operate/dashboard) -----
@@ -195,10 +224,21 @@ log "dashboard $DASH_IMAGE on http://localhost:$DASH_PORT"
 # cluster mode, so the command sets the mode; it runs as a non-root user, so the path is explicit.
 KCFG="$(mktemp)"
 kind get kubeconfig --internal --name "$CLUSTER" >"$KCFG"
+# mktemp creates the file 0600; on Linux the image's non-root user cannot read that through the
+# bind mount (Docker Desktop on macOS does not enforce it, so this only fails on CI).
+chmod 644 "$KCFG"
 docker rm -f lynq-capture-dashboard >/dev/null 2>&1 || true
-docker run -d --rm --name lynq-capture-dashboard --network kind -p "$DASH_PORT:8080" \
+# No --rm: if the server exits, its logs are still there to print.
+docker run -d --name lynq-capture-dashboard --network kind -p "$DASH_PORT:8080" \
   -v "$KCFG:/kubeconfig:ro" "$DASH_IMAGE" /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig >/dev/null
-for _ in $(seq 1 60); do curl -fsS "http://localhost:$DASH_PORT/" >/dev/null 2>&1 && break; sleep 2; done
+dash_up=false
+for _ in $(seq 1 60); do curl -fsS "http://localhost:$DASH_PORT/" >/dev/null 2>&1 && { dash_up=true; break; }; sleep 2; done
+if [ "$dash_up" != true ]; then
+  log "dashboard did not answer on :$DASH_PORT; container state and log follow"
+  docker ps -a --filter name=lynq-capture-dashboard >&2 || true
+  docker logs lynq-capture-dashboard >&2 || true
+  false
+fi
 node "$ROOT/website/scripts/capture/dashboard.mjs" "http://localhost:$DASH_PORT" "$ROOT/website/public/captures/dashboard"
 docker rm -f lynq-capture-dashboard >/dev/null
 rm -f "$KCFG"
@@ -238,6 +278,54 @@ kn ro-11-events get events --field-selector involvedObject.kind=LynqForm
 capture ro-12-apply-fix "kubectl apply -f lynqform-1.28.yaml -n $NS2" -- k -n "$NS2" apply -f "$RO/lynqform-1.28.yaml"
 until_ok 600 has "$NS2" lynqform/web '{.status.rollout.phase}' Complete
 kn ro-13-get-form-recovered get lynqform web
+fi
+
+# --- namespaces: one namespace per customer row (blog: provision a namespace per customer) ----
+if run namespaces; then
+NS2=tenants
+NSX="$ROOT/examples/namespace-per-customer"
+log "namespace-per-customer scenario in namespace $NS2"
+sql "DROP TABLE IF EXISTS tenants; $(cat "$NSX/rows.sql")"
+for n in acme beta gamma delta; do k delete namespace "$n" --ignore-not-found --wait >/dev/null; done
+k delete namespace "$NS2" --ignore-not-found --wait >/dev/null
+k create namespace "$NS2" >/dev/null
+k -n "$NS2" create secret generic mysql-credentials --from-literal=password="$DB_PASSWORD" >/dev/null
+# ResourceQuota is not in Lynq's default role: grant it (examples/namespace-per-customer/rbac.yaml).
+k apply -f "$NSX/rbac.yaml" >/dev/null
+k -n "$NS2" apply -f "$NSX/lynqhub.yaml" -f "$NSX/lynqform.yaml" >/dev/null
+until_ok 300 has "$NS2" lynqhub/tenants '{.status.ready}' 3
+kn ns-01-get-nodes get lynqnodes
+kc ns-02-get-namespaces get namespaces -L lynq.sh/node -l lynq.sh/node-namespace="$NS2"
+kc ns-03-get-acme get resourcequota,networkpolicy,deployment -n acme
+kc ns-04-quotas get resourcequota -A -l lynq.sh/node-namespace="$NS2" \
+  -o 'custom-columns=NAMESPACE:.metadata.namespace,CPU:.spec.hard.requests\.cpu,MEMORY:.spec.hard.requests\.memory,PODS:.spec.hard.pods'
+
+# A customer whose namespace already exists, with a quota someone set by hand. Lynq takes over the
+# namespace (nothing in it conflicts), but does not overwrite the quota's limits, which another
+# manager owns (conflictPolicy: Stuck), so the new row's node reports a conflict.
+k create namespace delta >/dev/null
+capture ns-05-existing-namespace "kubectl create quota quota --hard=pods=3 -n delta" -- k create quota quota --hard=pods=3 -n delta
+sc ns-06-insert-delta "INSERT INTO tenants (id, plan) VALUES ('delta', 'pro');"
+until_ok 180 has "$NS2" lynqnode/delta-tenant '{.status.conditions[?(@.type=="Conflicted")].status}' True
+kn ns-07-get-nodes-conflict get lynqnodes
+kn ns-08-events-conflict events --for lynqnode/delta-tenant
+# Deleting the hand-made quota hands the fields back; the next reconcile creates Lynq's.
+capture ns-09-delete-quota "kubectl delete resourcequota quota -n delta" -- k delete resourcequota quota -n delta
+until_ok 180 has "$NS2" lynqnode/delta-tenant '{.status.conditions[?(@.type=="Ready")].status}' True
+kc ns-10-delta-resolved get resourcequota quota -n delta -o 'custom-columns=NAME:.metadata.name,PODS:.spec.hard.pods,MANAGED-BY:.metadata.labels.lynq\.sh/node'
+
+# A row that goes away: its namespace and everything in it are deleted (deletionPolicy: Delete).
+sc ns-11-deactivate-beta "UPDATE tenants SET active = FALSE WHERE id = 'beta';"
+until_ok 240 bash -c "! kubectl --context $CTX get namespace beta"
+kc ns-12-after-deactivate get namespaces -L lynq.sh/node -l lynq.sh/node-namespace="$NS2"
+
+# The same with deletionPolicy: Retain on the Namespace: it stays, marked as orphaned.
+capture ns-13-apply-retain "kubectl apply -f lynqform-retain.yaml -n $NS2" -- k -n "$NS2" apply -f "$NSX/lynqform-retain.yaml"
+until_ok 120 hasc namespace/gamma '{.metadata.annotations.lynq\.sh/deletion-policy}' Retain
+sc ns-14-deactivate-gamma "UPDATE tenants SET active = FALSE WHERE id = 'gamma';"
+until_ok 180 hasc namespace/gamma '{.metadata.labels.lynq\.sh/orphaned}' true
+kc ns-15-retained get namespace gamma --show-labels
+kc ns-16-retained-contents get resourcequota,networkpolicy,deployment -n gamma
 fi
 
 cat >"$OUT/meta.json" <<EOF

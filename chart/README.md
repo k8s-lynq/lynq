@@ -1,32 +1,32 @@
 # Lynq Operator Helm Chart
 
-Official Helm chart for deploying the Lynq Operator to Kubernetes clusters.
+The official Helm chart for installing the Lynq Operator.
 
 ## Overview
 
-The Lynq Operator is a Kubernetes operator that automates database-driven infrastructure provisioning and lifecycle management. This Helm chart provides a simple and configurable way to deploy the operator to your cluster.
+The Lynq Operator reads rows from a datasource and creates, updates and deletes a set of Kubernetes resources for each row. This chart installs the operator, its CRDs, RBAC and admission webhooks.
 
 ## Prerequisites
 
 - **Kubernetes** 1.28+
 - **Helm** 3.8+
-- **cert-manager v1.13+** ⚠️ **REQUIRED for all environments** (webhook certificates)
-  - Webhooks provide validation and defaulting for CRDs
+- **cert-manager** v1.13+, required in every environment for the webhook certificates
+  - The webhooks validate and default the CRDs
   - Installation: `kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml`
-  - **Must be installed BEFORE installing lynq**
+  - Install it before installing lynq
 
 ### Why cert-manager is Required
 
-The Lynq Operator uses **admission webhooks** for:
-- ✅ **Validation**: Prevents invalid configurations at admission time
-- ✅ **Defaulting**: Automatically sets sensible defaults for CRDs
-- ✅ **Integrity**: Ensures referential integrity (e.g., LynqForm → LynqHub)
+The Lynq Operator uses admission webhooks for:
+- **Validation**: rejects an invalid LynqHub or LynqForm when it is created or updated (for example duplicate resource IDs, dependency cycles, template syntax errors)
+- **Defaulting**: sets default values on LynqHub and LynqForm objects
+- **References**: checks that every `dependIds` entry names a resource in the same LynqForm. `hubId` must be set; whether that LynqHub exists is checked by the LynqForm controller, not the webhook
 
-Webhooks require **TLS certificates** for secure communication with the Kubernetes API server. cert-manager automates certificate provisioning and renewal.
+The API server calls the webhooks over TLS, so they need a certificate. cert-manager issues and renews it.
 
-**cert-manager is now REQUIRED in all environments** (including local development) to ensure consistency and prevent invalid configurations from being applied.
+cert-manager is required in every environment, local development included, so that the same validation runs everywhere.
 
-**📚 For detailed information**, see [CERT-MANAGER.md](./CERT-MANAGER.md) - Comprehensive guide on cert-manager dependency, troubleshooting, and FAQ.
+[CERT-MANAGER.md](./CERT-MANAGER.md) covers the dependency in detail, with troubleshooting and an FAQ.
 
 ## Installation
 
@@ -67,7 +67,7 @@ helm install lynq lynq/lynq \
   --create-namespace
 ```
 
-**Note**: Local values use lower resource requirements and self-signed certificates, but webhooks remain enabled for consistency with production.
+**Note**: The local values use a lower CPU limit and a self-signed certificate issuer. Webhooks stay enabled, as in production.
 
 #### Production Installation
 
@@ -92,7 +92,7 @@ helm install lynq lynq/lynq \
   --create-namespace
 ```
 
-**⚠️ CRITICAL**: If you skip Step 1, the installation will fail because webhook certificates cannot be provisioned.
+**Important**: Without cert-manager the installation fails, because the webhook certificate cannot be issued.
 
 #### Custom Installation
 
@@ -111,7 +111,17 @@ helm install lynq lynq/lynq \
 helm uninstall lynq -n lynq-system
 ```
 
-**Note**: CRDs are not deleted automatically. To remove them:
+The CRDs, and every LynqHub, LynqForm and LynqNode, stay: with `crds.keep` (the default) they
+carry `helm.sh/resource-policy: keep`, and `helm uninstall` lists them as kept. A later
+`helm install` takes them over again.
+
+**Charts up to 1.2.0 delete them.** Those charts ignored `crds.keep`, so `helm uninstall` of a
+release still on one deletes the CRDs and every LynqHub, LynqForm and LynqNode. Upgrade the release
+to a later chart first: the policy takes effect once a release has been upgraded to a chart that
+sets it. Back up your LynqHubs and LynqForms either way
+(`kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml`).
+
+To remove the CRDs, and with them every LynqHub, LynqForm and LynqNode:
 
 ```bash
 kubectl delete crd lynqhubs.operator.lynq.sh
@@ -121,14 +131,22 @@ kubectl delete crd lynqnodes.operator.lynq.sh
 
 ## Upgrading
 
-```bash
-# Update repository
-helm repo update
+The chart ships the CRDs as templates, so `helm upgrade` updates them along with the operator.
+Pass the values you installed with rather than `--reuse-values`, which keeps the old chart's
+defaults:
 
-# Upgrade release
+```bash
+helm get values lynq -n lynq-system -o yaml > lynq-values.yaml
+helm repo update
 helm upgrade lynq lynq/lynq \
-  --namespace lynq-system
+  --namespace lynq-system \
+  --version 1.2.0 \
+  -f lynq-values.yaml
 ```
+
+Never upgrade by uninstalling and reinstalling: with a chart up to 1.2.0, `helm uninstall` deletes
+the CRDs and, with them, every LynqHub, LynqForm and LynqNode. See the [upgrade guide](https://lynq.sh/docs/upgrade) for
+what to check before and after, rollback, and the changes from 1.1.x to 1.2.0.
 
 ## Configuration
 
@@ -149,6 +167,8 @@ helm upgrade lynq lynq/lynq \
 | `serviceAccount.create` | Create ServiceAccount | `true` |
 | `namespace.name` | Namespace the operator is installed into (empty: the release namespace) | `lynq-system` |
 | `namespace.create` | Whether the chart creates `namespace.name`; see [Namespace](#namespace). Leave unset with `--create-namespace`; pass `false` if Helm cannot read namespaces, or with a chart up to 1.1.23 (which defaults to `true` and fails without it) | unset |
+| `crds.keep` | Keep the CRDs, and every LynqHub, LynqForm and LynqNode, on `helm uninstall` and Argo CD application deletion; see [Uninstallation](#uninstallation). Charts up to 1.2.0 ignored it | `true` |
+| `crds.annotations` | Annotations added to each CRD | `{}` |
 
 ### Manager Configuration
 
@@ -160,6 +180,8 @@ helm upgrade lynq lynq/lynq \
 | `manager.logLevel` | Log verbosity level | `info` |
 | `manager.args` | Additional command-line arguments | `[]` |
 | `manager.env` | Additional environment variables | `[]` |
+| `manager.volumes` | Additional volumes for the manager pod, for example a SQLite datasource directory | `[]` |
+| `manager.volumeMounts` | Additional volume mounts for the manager container | `[]` |
 
 **Log Levels:**
 - `info` (default): Shows important events (creation, deletion, errors)
@@ -275,7 +297,25 @@ helm install lynq lynq/lynq \
   --create-namespace
 ```
 
-### Example 4: Custom Image
+### Example 4: SQLite Datasource Directory
+
+A LynqHub with `source.type: sqlite` in namespace `production` reads files from `/var/lib/lynq/sqlite/production` in the manager container. Mount that directory read-only, from a volume in the operator's namespace:
+
+```yaml
+manager:
+  volumes:
+    - name: sqlite-production
+      persistentVolumeClaim:
+        claimName: lynq-sqlite-production
+  volumeMounts:
+    - name: sqlite-production
+      mountPath: /var/lib/lynq/sqlite/production
+      readOnly: true
+```
+
+The manager runs as UID 65532, so the files must be readable by that user. See the [datasource guide](https://lynq.sh/docs/guides/datasource#sqlite-connection) for snapshots and WAL files.
+
+### Example 5: Custom Image
 
 ```bash
 helm install lynq lynq/lynq \
@@ -290,12 +330,12 @@ helm install lynq lynq/lynq \
 
 ### Local Development (`values-local.yaml`)
 
-Optimized for minikube, kind, or k3d:
-- ✅ Webhooks enabled (validation & defaulting)
-- ✅ cert-manager required (must be pre-installed)
-- Lower resource requirements
-- Faster probe settings
-- Self-signed certificates
+For minikube, kind or k3d:
+- Webhooks enabled (validation and defaulting)
+- cert-manager required (install it first)
+- Lower CPU limit (`200m`)
+- Shorter probe delays and periods
+- Self-signed certificate issuer
 
 ```bash
 # Install cert-manager first (REQUIRED)
@@ -311,13 +351,13 @@ helm install lynq lynq/lynq \
 
 ### Production (`values-prod.yaml`)
 
-Production-ready configuration:
-- ✅ Webhooks enabled
-- ✅ cert-manager required (must be pre-installed)
-- ✅ Prometheus monitoring enabled
-- ✅ Network policies enabled
+For production clusters:
+- Webhooks enabled, with a `ClusterIssuer` (`letsencrypt-prod`; change it to your issuer)
+- cert-manager required (install it first)
+- Prometheus ServiceMonitor enabled
+- NetworkPolicy enabled
 - Higher resource limits
-- Pod anti-affinity for HA
+- Two replicas with pod anti-affinity
 
 ```bash
 # Install cert-manager first
@@ -371,13 +411,9 @@ kubectl get secret -n lynq-system | grep cert
    kubectl logs -n cert-manager -l app=cert-manager
    ```
 
-3. If you don't want to use cert-manager, disable webhooks:
-   ```bash
-   helm upgrade lynq lynq/lynq \
-     --set webhook.enabled=false \
-     --set certManager.enabled=false \
-     --namespace lynq-system
-   ```
+cert-manager cannot be skipped by setting `webhook.enabled=false`. The manager always registers its
+webhooks (`cmd/main.go`), and the webhook server exits at startup when it finds no certificate, so a
+release without the certificate never becomes Ready.
 
 ### CRDs Not Installed
 

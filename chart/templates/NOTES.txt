@@ -61,7 +61,8 @@ CONFIGURATION:
 
 {{- if not .Values.webhook.enabled }}
 ⚠️  WEBHOOKS DISABLED
-    Webhooks are currently disabled. For production use, enable webhooks for validation and defaulting:
+    The manager always serves its webhooks and exits at startup without a certificate.
+    Enable webhooks and cert-manager:
 
     helm upgrade {{ .Release.Name }} lynq/lynq \
       --set webhook.enabled=true \
@@ -88,11 +89,6 @@ CONFIGURATION:
     To install cert-manager:
     kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
 
-    Or disable webhooks (not recommended for production):
-    helm upgrade {{ .Release.Name }} lynq/lynq \
-      --set webhook.enabled=false \
-      --set certManager.enabled=false \
-      -n {{ .Release.Namespace }}
 
 {{- end }}
 

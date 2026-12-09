@@ -99,17 +99,17 @@ manifests: controller-gen ## Generate WebhookConfiguration, ClusterRole and Cust
 
 .PHONY: sync-helm-crds
 sync-helm-crds: ## Sync helm chart CRDs from config/crd/bases (single source of truth).
-	@# Keep chart/templates/crds/ identical to config/crd/bases/. This prevents the
+	@# Keep chart/files/crds/ identical to config/crd/bases/. This prevents the
 	@# helm chart from drifting behind controller-gen output (a v1.1.14-era drift
 	@# bug that caused multiple Status fields to be silently missing from helm-
 	@# installed clusters). controller-gen does not write to chart/, so we copy
 	@# after every regeneration. Always runs as part of `make manifests`; can also
 	@# be invoked standalone (e.g., after a hand-edit to config/crd/bases/).
 	@echo "Syncing helm chart CRDs from config/crd/bases/..."
-	@mkdir -p chart/templates/crds
-	@cp config/crd/bases/operator.lynq.sh_lynqhubs.yaml chart/templates/crds/operator.lynq.sh_lynqhubs.yaml
-	@cp config/crd/bases/operator.lynq.sh_lynqforms.yaml chart/templates/crds/operator.lynq.sh_lynqforms.yaml
-	@cp config/crd/bases/operator.lynq.sh_lynqnodes.yaml chart/templates/crds/operator.lynq.sh_lynqnodes.yaml
+	@mkdir -p chart/files/crds
+	@cp config/crd/bases/operator.lynq.sh_lynqhubs.yaml chart/files/crds/operator.lynq.sh_lynqhubs.yaml
+	@cp config/crd/bases/operator.lynq.sh_lynqforms.yaml chart/files/crds/operator.lynq.sh_lynqforms.yaml
+	@cp config/crd/bases/operator.lynq.sh_lynqnodes.yaml chart/files/crds/operator.lynq.sh_lynqnodes.yaml
 
 .PHONY: generate
 generate: controller-gen ## Generate code containing DeepCopy, DeepCopyInto, and DeepCopyObject method implementations.
@@ -125,7 +125,7 @@ vet: ## Run go vet against code.
 
 .PHONY: test
 test: manifests generate fmt vet setup-envtest ## Run tests.
-	KUBEBUILDER_ASSETS="$(shell $(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" go test $$(go list ./... | grep -v /e2e) -coverprofile cover.out
+	KUBEBUILDER_ASSETS="$(shell $(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(ENVTEST_BIN_DIR) -p path)" go test $$(go list ./... | grep -v /e2e) -coverprofile cover.out
 
 # TODO(user): To use a different vendor for e2e tests, modify the setup under 'tests/e2e'.
 # The default setup assumes Kind is pre-installed and builds/loads the Manager Docker image locally.
@@ -296,6 +296,11 @@ CONTROLLER_GEN ?= $(LOCALBIN)/controller-gen
 ENVTEST ?= $(LOCALBIN)/setup-envtest
 GOLANGCI_LINT = $(LOCALBIN)/golangci-lint
 
+## envtest binaries are kept outside the worktree and linked in as $(LOCALBIN)/k8s.
+## setup-envtest makes their directory read-only, which made deleting a worktree fail,
+## and one shared copy saves a ~180 MB download per worktree.
+ENVTEST_BIN_DIR ?= $(or $(XDG_CACHE_HOME),$(HOME)/.cache)/lynq/envtest
+
 ## Tool Versions
 KUSTOMIZE_VERSION ?= v5.6.0
 CONTROLLER_TOOLS_VERSION ?= v0.18.0
@@ -316,12 +321,16 @@ $(CONTROLLER_GEN): $(LOCALBIN)
 	$(call go-install-tool,$(CONTROLLER_GEN),sigs.k8s.io/controller-tools/cmd/controller-gen,$(CONTROLLER_TOOLS_VERSION))
 
 .PHONY: setup-envtest
-setup-envtest: envtest ## Download the binaries required for ENVTEST in the local bin directory.
+setup-envtest: envtest ## Download the binaries required for ENVTEST into ENVTEST_BIN_DIR and link them as bin/k8s.
 	@echo "Setting up envtest binaries for Kubernetes version $(ENVTEST_K8S_VERSION)..."
-	@$(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path || { \
+	@$(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(ENVTEST_BIN_DIR)" -p path || { \
 		echo "Error: Failed to set up envtest binaries for version $(ENVTEST_K8S_VERSION)."; \
 		exit 1; \
 	}
+	@if [ -d "$(LOCALBIN)/k8s" ] && [ ! -L "$(LOCALBIN)/k8s" ]; then \
+		chmod -R u+w "$(LOCALBIN)/k8s" && rm -rf "$(LOCALBIN)/k8s"; \
+	fi
+	@ln -sfn "$(ENVTEST_BIN_DIR)/k8s" "$(LOCALBIN)/k8s"
 
 .PHONY: envtest
 envtest: $(ENVTEST) ## Download setup-envtest locally if necessary.

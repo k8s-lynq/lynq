@@ -1,10 +1,10 @@
 # Lynq Operator: Database-Driven Kubernetes Automation
 
-Welcome to the Lynq Operator interactive tutorial! 🚀
+In this scenario you install Lynq on a one-node cluster, point it at a MySQL table, and watch it create and remove Kubernetes resources as rows change.
 
 ## What is Lynq?
 
-**Lynq** is a Kubernetes operator that automatically provisions infrastructure based on your database rows. Think of it as a bridge between your business data and Kubernetes resources.
+Lynq is a Kubernetes operator that reads rows from a datasource (MySQL, PostgreSQL or SQLite; this scenario uses MySQL) and creates a set of Kubernetes resources for each active row. When a row changes, it updates the resources; when a row is deactivated or deleted, it removes them.
 
 ```
 Database Row ──► Lynq Operator ──► Kubernetes Resources
@@ -13,13 +13,13 @@ Database Row ──► Lynq Operator ──► Kubernetes Resources
 
 ## What You'll Learn
 
-In this hands-on scenario, you will:
+You will:
 
-1. ✅ Install **Lynq Operator** on a Kubernetes cluster
-2. ✅ Set up a **MySQL database** with sample tenant data
-3. ✅ Create a **LynqHub** to connect to your database
-4. ✅ Define a **LynqForm** template for resource provisioning
-5. ✅ Watch **automatic provisioning** as database rows change
+1. Install the Lynq Operator on a Kubernetes cluster
+2. Set up a MySQL database with sample tenant rows
+3. Create a LynqHub that reads the table
+4. Define a LynqForm that says what to create for each row
+5. Insert, deactivate and reactivate rows, and watch the resources follow
 
 ## Architecture Overview
 
@@ -44,9 +44,9 @@ In this hands-on scenario, you will:
 
 ## Use Cases
 
-- **Multi-Tenant SaaS**: Provision isolated infrastructure per customer
-- **Development Environments**: Create dev/staging environments from config
-- **Feature Flags**: Enable/disable infrastructure based on feature toggles
-- **Blue-Green Deployments**: Manage deployment strategies via database
+- **Multi-tenant SaaS**: a set of resources per customer
+- **Development environments**: dev or staging environments listed in a table
+- **Feature flags**: resources that exist only while a column is set
+- **Blue-green deployments**: a column that picks which Deployment receives traffic
 
-Let's get started! Click **Start** to begin.
+Click **Start** to begin.

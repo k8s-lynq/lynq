@@ -324,16 +324,16 @@ matrix:
   <Card title="A few installs, changed by hand" description="A handful of releases that someone upgrades a few times a month do not need a controller watching a table." />
   <Card title="You distribute the app to others" description="Charts, repositories, OCI registries and provenance are built for that. A LynqForm is not a package anyone else can install." />
   <Card title="Per-installation history and rollback" description="Helm keeps a revision history per release and rolls one back with helm rollback. Lynq has neither per row." />
-  <Card title="Copies configured very differently" description="Values that do not fit in the columns of one table belong in values files." />
+  <Card title="Copies configured differently from each other" description="Values that do not fit in the columns of one table belong in values files." />
 </Cards>
 
-Lynq also has limits a Helm loop does not: it polls its datasource rather than reacting
-instantly, and it applies a row change with no approval step. See
+Lynq also has limits a Helm loop does not. It polls its datasource, so a row change is applied
+within `syncInterval`, and it applies that change with no approval step. See
 [What does Lynq not do?](/docs/why#what-does-lynq-not-do).
 
 ## How do I use them together?
 
-A LynqForm can template the custom resource a GitOps tool installs charts from — an Argo CD
+A LynqForm can template the custom resource a GitOps tool installs charts from: an Argo CD
 `Application` whose source is a Helm chart, or a Flux `HelmRelease`. Lynq cannot render a Helm
 chart itself; a LynqForm holds the templates directly. The GitOps example creates one Argo CD
 Application per row; its source is a Git directory, and a chart source (`chart:` with

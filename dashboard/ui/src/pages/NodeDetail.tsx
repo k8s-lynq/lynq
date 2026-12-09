@@ -23,16 +23,17 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { nodeApi } from "@/lib/api";
 import type { LynqNode, Condition } from "@/types/lynq";
+import { conditionHealth, getNodeStatus } from "@/lib/node-status";
 
 function ConditionBadge({ condition }: { condition: Condition }) {
-  const isTrue = condition.status === "True";
-  const isFalse = condition.status === "False";
+  // Degraded/Conflicted are bad when True; Progressing=True is work in progress.
+  const health = conditionHealth(condition);
 
   return (
     <div className="flex items-center gap-2 p-3 rounded-lg border bg-card">
-      {isTrue ? (
+      {health === "good" ? (
         <IconCircleCheck size={16} className="text-emerald-500" />
-      ) : isFalse ? (
+      ) : health === "bad" ? (
         <IconCircleX size={16} className="text-rose-500" />
       ) : (
         <IconClock size={16} className="text-amber-500" />
@@ -40,7 +41,7 @@ function ConditionBadge({ condition }: { condition: Condition }) {
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <span className="font-medium text-sm">{condition.type}</span>
-          <Badge variant={isTrue ? "ready" : isFalse ? "failed" : "pending"}>
+          <Badge variant={health === "good" ? "ready" : health === "bad" ? "failed" : "pending"}>
             {condition.status}
           </Badge>
         </div>
@@ -206,9 +207,7 @@ export function NodeDetail() {
     );
   }
 
-  const isReady = node.status?.conditions?.some(
-    (c) => c.type === "Ready" && c.status === "True"
-  );
+  const nodeStatus = getNodeStatus(node);
   // hubRef is stored in labels, not spec
   const hubRef = node.metadata.labels?.["lynq.sh/hub"];
   const nodeSpec = node.spec;
@@ -263,8 +262,8 @@ export function NodeDetail() {
             <div className="flex items-center gap-2">
               <IconBox size={20} />
               <h1 className="text-2xl font-bold">{node.metadata.name}</h1>
-              <Badge variant={isReady ? "ready" : "pending"}>
-                {isReady ? t("status.ready") : t("status.pending")}
+              <Badge variant={nodeStatus}>
+                {t(`status.${nodeStatus}`)}
               </Badge>
             </div>
             <p className="text-muted-foreground">{node.metadata.namespace}</p>

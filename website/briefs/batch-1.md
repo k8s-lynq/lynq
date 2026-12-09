@@ -13,18 +13,13 @@ Shared rules for every page below:
 
 ## Blockers found while writing these briefs
 
-1. **`targetNamespace` is not rendered as a template.** `internal/render.ResolveResource` renders
-   `nameTemplate`, `labelsTemplate` and `annotationsTemplate`, but `Object` uses
-   `resource.TargetNamespace` as written. `targetNamespace: "{{ .uid }}"` creates objects in a
-   namespace literally named `{{ .uid }}`, which the API server rejects. Brief T1 depends on the
-   fix. The docs already show the broken form: `docs/operate/security.mdx` (11 places),
-   `docs/concepts/lifecycle.mdx`, `examples/custom-domains.mdx`. Fix: render it in
-   `ResolveResource` next to `nameTemplate`, add a golden case, CHANGELOG `Fixed` entry.
-2. **T3 is on hold.** On 1.1.23, a broken image under a RollingUpdate Deployment never fails the
-   rollout: `internal/readiness` counts the node Ready while the old pod still serves, the hub's
-   own check does not, so the rollout stays `InProgress` with its slots held and no alert. The
-   draft is parked in `briefs/drafts/rollout-lynqform-change.mdx` until the fix is released and
-   the rollout part of the capture is re-run on that version.
+1. **`targetNamespace` was not rendered as a template.** Fixed: `internal/render.ResolveResource`
+   renders it (`render.TargetNamespace`, `TestResolveResourceRendersTargetNamespace`), so T1 is
+   unblocked. Before writing T1, re-check the `targetNamespace` examples in
+   `docs/operate/security.mdx`, `docs/concepts/lifecycle.mdx` and `examples/custom-domains.mdx`.
+2. **T3 is published** as `content/blog/rollout-lynqform-change.mdx`. It was on hold because on
+   1.1.23 a broken image under a RollingUpdate Deployment never failed the rollout. 1.2.0 fixed
+   that (`readiness.DeploymentRolledOut`), and the rollout captures were re-run on 1.2.0.
 3. Brief T6 makes claims about how Argo CD and Flux treat resources Lynq creates. They are
    verified on kind before the page is written; if they do not hold, the page says what does.
 

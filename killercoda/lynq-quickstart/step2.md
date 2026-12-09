@@ -1,6 +1,6 @@
 # Step 2: Deploy Lynq Operator
 
-Now let's deploy the Lynq operator using Helm.
+Install the Lynq Operator with Helm.
 
 ## Add the Helm Repository
 
@@ -11,13 +11,13 @@ helm repo update
 
 ## Install Lynq Operator
 
-Deploy the operator with Helm:
+Install the chart into `lynq-system`:
 
 ```bash
 helm install lynq lynq/lynq --namespace lynq-system
 ```{{exec}}
 
-Wait for the operator to be ready:
+Wait for the operator Deployment to become available:
 
 ```bash
 kubectl wait --for=condition=Available --timeout=300s -n lynq-system \
@@ -26,35 +26,35 @@ kubectl wait --for=condition=Available --timeout=300s -n lynq-system \
 
 ## Verify Installation
 
-Check that the operator is running:
+List the pods in `lynq-system`:
 
 ```bash
 kubectl get pods -n lynq-system
 ```{{exec}}
 
-You should see the `lynq-controller-manager` pod in `Running` state.
+The `lynq-controller-manager` pod is `Running`.
 
 ## Verify CRDs
 
-Lynq installs three Custom Resource Definitions:
+The chart installs three Custom Resource Definitions:
 
 ```bash
 kubectl get crds | grep lynq
 ```{{exec}}
 
-You should see:
-- `lynqhubs.operator.lynq.sh` - Database connection configuration
-- `lynqforms.operator.lynq.sh` - Resource templates
-- `lynqnodes.operator.lynq.sh` - Individual node instances
+Three CRDs are listed:
+- `lynqhubs.operator.lynq.sh`: the datasource connection and column mappings
+- `lynqforms.operator.lynq.sh`: the resource templates
+- `lynqnodes.operator.lynq.sh`: one object per active row and LynqForm
 
 ## View Operator Logs (Optional)
 
-You can watch the operator logs to see what it's doing:
+Show the last 20 lines of the operator log:
 
 ```bash
 kubectl logs -n lynq-system -l control-plane=controller-manager --tail=20
 ```{{exec}}
 
-✅ **Checkpoint**: The Lynq operator is now running and ready to manage your infrastructure!
+**Checkpoint**: The Lynq operator is running.
 
 Click **Continue** to set up the MySQL database.

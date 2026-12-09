@@ -1,23 +1,23 @@
 ---
 title: "Developer Sandbox Environments"
-description: "Isolated Kubernetes sandbox environments per developer account — provisioned on account creation, updated on plan change, torn down on account closure. No manual ops."
+description: "A Kubernetes sandbox per developer account, read from an accounts table: created when the account opens, updated when its plan changes and deleted when it closes."
 ---
 <ExampleStage id="start" />
 
-Stripe gives every account a test-mode environment that's completely isolated from production. Twilio does the same. The challenge isn't building the first one — it's keeping up as you scale to thousands of accounts, handling plan upgrades that change resource limits, and cleaning up without leaving orphaned resources.
+A developer platform often gives each account a test environment separate from production. With thousands of accounts, the work is keeping each sandbox in step with its plan and removing it when the account closes.
 
-With Lynq, your accounts table drives the sandboxes. A new row provisions a namespace with an API server and mock webhook sink. Upgrading a plan updates the replica count and rate limits automatically. Closing an account exports the sandbox's data, removes everything in the cluster, then revokes the account's sandbox keys.
+In this example the accounts table drives the sandboxes. A new row gets a namespace with an API server and a mock webhook sink. A plan change updates the replica count and the rate limit setting. Closing the account exports the sandbox's data, deletes the sandbox, then revokes the account's sandbox keys.
 
-<Callout type="info" title="Time to working">
+<Callout type="info" title="When a sandbox appears">
 
-~5 minutes to configure. Each account gets a fully isolated sandbox within ~60 seconds of INSERT.
+The LynqHub reads the accounts view every minute (`syncInterval: 1m`), so Lynq creates the sandbox on the first sync after the INSERT.
 
 </Callout>
 
 ## How It Works
 
-- Each account row maps to one sandbox: an isolated namespace, API server Deployment, mock webhook sink, and per-account config.
-- When `plan_type` changes, the hub re-reads the pre-computed resource columns and Lynq reconciles the Deployment on the next sync.
+- Each account row becomes one sandbox: a namespace, an API server Deployment, a mock webhook sink and a per-account ConfigMap.
+- When `plan_type` changes, the hub reads the new limits from the view on the next sync, and Lynq updates the Deployment.
 - Setting `is_active = FALSE` or deleting the row removes the namespace and all resources inside it. A `preDelete` hook exports the sandbox's data first, and a `postDelete` hook revokes its API keys after.
 
 <ExampleStage id="schema" />
@@ -360,7 +360,9 @@ SET is_active = FALSE, closed_at = NOW()
 WHERE account_id = 'acct-1234abc';
 ```
 
-When `plan_type` changes, the view re-computes `api_replicas` and `rate_limit_rps`. On the next hub sync, Lynq updates the Deployment and ConfigMap. Kubernetes rolls out new pods automatically.
+When `plan_type` changes, the view computes new `api_replicas` and `rate_limit_rps` values. On the next hub sync, Lynq updates the Deployment's replica count and the ConfigMap.
+
+The API pods read the ConfigMap through `envFrom`, which Kubernetes resolves only when a container starts. Running pods keep the old `RATE_LIMIT_RPS` until they restart.
 
 ## Verify It Works
 
@@ -388,14 +390,14 @@ kubectl get deployment acct-1234abc-api -n sandbox-acct-1234abc \
 
 ## Caveats
 
-- **The database view defines who has a sandbox.** If `closed_at IS NOT NULL` or `is_active = FALSE`, the account is excluded from the view and its sandbox is deleted. Make sure your application writes these fields consistently.
-- **Plan upgrades have a ~1-minute lag** (hub sync interval) before the Deployment reflects new replica counts. This is usually acceptable for plan tier changes, but reduce `syncInterval` if you need faster propagation.
-- **cert-manager must be installed** for TLS to work. Without it, ingresses are created without valid certificates. See [Custom Domain Provisioning](/examples/custom-domains) for cert-manager setup.
+- The database view decides who has a sandbox. If `closed_at IS NOT NULL` or `is_active = FALSE`, the view leaves the account out and Lynq deletes its sandbox. Your application must write these fields consistently.
+- A plan change reaches the Deployment on the next hub sync, up to one `syncInterval` (1m) later. Lower `syncInterval` if that is too slow.
+- TLS needs cert-manager. Without it, the Ingresses are created but have no valid certificate. [Custom Domain Provisioning](/examples/custom-domains) covers cert-manager.
 
 ## See Also
 
-- [Per-PR Preview Environments](/examples/preview-environments) — short-lived environments driven by CI, same isolation pattern
-- [Feature Flags](/examples/feature-flags) — add per-account feature toggles on top of this pattern
-- [Policies](/docs/concepts/policies) — `deletionPolicy`, `creationPolicy`, `conflictPolicy`
-- [Lifecycle hooks](/docs/concepts/lifecycle-hooks) — run a Job before or after an account's sandbox is removed
-- [Datasource Configuration](/docs/guides/datasource) — using a database view as the hub source
+- [Per-PR Preview Environments](/examples/preview-environments): short-lived environments driven by CI, with the same namespace-per-row pattern.
+- [Feature Flags](/examples/feature-flags): per-account feature toggles on top of this pattern.
+- [Policies](/docs/concepts/policies): `deletionPolicy`, `creationPolicy` and `conflictPolicy`.
+- [Lifecycle Hooks](/docs/concepts/lifecycle-hooks): run a Job before or after an account's sandbox is removed.
+- [Datasource Configuration](/docs/guides/datasource): a database view as the hub source.

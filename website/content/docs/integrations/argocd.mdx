@@ -2,11 +2,11 @@
 title: "Argo CD Integration Guide"
 description: "Integrate Lynq with Argo CD for GitOps-driven node provisioning. Create and sync Argo CD Applications from database records."
 ---
-Map each **LynqNode** to an **Argo CD Application**. Lynq renders the Application manifests from database rows; Argo CD handles GitOps sync and progressive delivery.
+Map each LynqNode to one Argo CD `Application`. Lynq renders the `Application` from a database row, and Argo CD syncs the workloads it points at from Git.
 
 ## Overview
 
-Lynq can render Argo CD `Application` manifests for every active node row. Each LynqNode becomes the canonical source of truth for a corresponding Argo CD Application, enabling GitOps workflows, progressive delivery, and automated cleanup.
+Lynq renders an Argo CD `Application` for every active row, through the LynqForm's `manifests` list. The LynqNode for that row owns the `Application`. Argo CD then deploys what the `Application` points at.
 
 ```mermaid
 flowchart LR
@@ -29,21 +29,21 @@ flowchart LR
 
 ### Core Benefits
 
-- **1:1 Mapping** – Every LynqNode owns exactly one Argo CD Application (`LynqNode` ↔️ `Application`).
-- **Automatic Sync** – Application source paths follow node metadata (UID, plan, region).
-- **Declarative Cleanup** – When a LynqNode is deleted (or deactivated), the Argo CD Application and downstream workloads are removed.
-- **GitOps Alignment** – Teams keep delivery pipelines in Git, while Lynq handles orchestration and lifecycle.
+- **One Application per LynqNode**: the template below renders exactly one `Application` for each LynqNode.
+- **Paths from row data**: the `Application` source path is built from row values (UID, plan, region).
+- **Cleanup**: when a LynqNode is deleted (the row is deleted or deactivated), Lynq deletes the `Application`. Argo CD removes the downstream workloads if the `Application` has `prune: true` (see [Caveats](#caveats)).
+- **Delivery stays in Git**: the manifests for each row's workloads live in Git. Lynq creates, updates and deletes the `Application` that points at them.
 
 ## Prerequisites
 
-- Argo CD installed (v2.8+ recommended) and accessible from the node namespace.
+- Argo CD installed (v2.8 or later recommended) and reachable from the LynqNode namespace.
 - ServiceAccount and RBAC granting Lynq permission to create Argo CD `Application` objects in the Argo CD namespace (often `argocd`).
 - Lynq chart deployed with namespace permissions covering the Argo CD API group.
-- Git repository that hosts node application configuration.
+- A Git repository that holds each row's application configuration.
 
 ## Baseline Template (1 LynqNode ➝ 1 Application)
 
-The following template renders an Argo CD Application per LynqNode. Each `Application` points to a unique Git path derived from node metadata.
+This template renders one `Application` per LynqNode. Each `Application` points at its own Git path, built from the row's UID:
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -56,14 +56,13 @@ spec:
   manifests:
     - id: argocd-app
       nameTemplate: "{{ printf \"%s-app\" (.uid | trunc63) }}"
+      targetNamespace: argocd
+      labelsTemplate:
+        lynq.sh/uid: "{{ .uid }}"
+        lynq.sh/region: "{{ index . \"region\" | default \"global\" }}"
       spec:
         apiVersion: argoproj.io/v1alpha1
         kind: Application
-        metadata:
-          namespace: argocd
-          labels:
-            lynq.sh/uid: "{{ .uid }}"
-            lynq.sh/region: "{{ .region | default \"global\" }}"
         spec:
           project: nodes
           source:
@@ -109,29 +108,26 @@ sequenceDiagram
 | **Dynamic Paths** | Compose repo paths from UID segments (`path: "nodes/{{ .region }}/{{ .uid }}"`). | Use Sprig `splitList`, `join`, `default`. |
 | **App-of-Apps** | Point each node to an `Application` that references node-specific sub-apps. | Render Application with `path: nodes/{{ .uid }}/apps`. |
 | **Multi-Cluster Delivery** | Route nodes to dedicated clusters using Argo CD credentials (`destination.server`). | Map datasource columns to `clusterServer`, `clusterName`. |
-| **Progressive Rollouts** | Annotate Applications for Argo Rollouts or Progressive Sync plugins. | Add `metadata.annotations` via templates. |
+| **Progressive Rollouts** | Annotate Applications for Argo Rollouts or Progressive Sync plugins. | Add them with `annotationsTemplate`. |
 
 ## Additional Use Cases
 
 ### 1. AppSet Fan-Out per Node Plan
 
-- Combine Lynq with Argo CD ApplicationSet.
-- Lynq renders a control-plane Application that references an ApplicationSet generator.
-- Generator reads node metadata (via ConfigMap/Secret) to produce feature-specific Applications per plan tier.
+Lynq renders one control-plane `Application` per row that references an Argo CD ApplicationSet. The ApplicationSet generator reads row data (from a ConfigMap or Secret) and produces one `Application` per feature for each plan tier.
 
 ### 2. Multi-Cluster Nodes with Cluster Secrets
 
-- Add `extraValueMappings` for cluster credentials.
-- LynqForm template creates:
-  1. An Argo CD `ClusterSecret` (with kubeconfig) in the Argo CD namespace.
-  2. An `Application` targeting that cluster secret.
-- Enables dedicated clusters per enterprise node.
+Map the cluster credentials with `extraValueMappings`. The LynqForm then creates two resources per row:
+
+1. An Argo CD cluster Secret in the Argo CD namespace (a Secret labeled `argocd.argoproj.io/secret-type: cluster`).
+2. An `Application` whose destination is that cluster.
+
+Each enterprise row gets its own cluster.
 
 ### 3. Canary and Blue/Green Releases
 
-- Render two Applications per node (`node-app-canary`, `node-app-stable`) with different `targetRevision`.
-- Use `creationPolicy: Once` on the stable Application and `WhenNeeded` on the canary for rapid rollback.
-- Combine with Argo Rollouts by templating `analysis` and promotion hooks.
+Render two `Application` objects per row (`node-app-canary`, `node-app-stable`) with different `targetRevision` values. Set `creationPolicy: Once` on the stable one, so Lynq creates it once and never re-applies it. Leave the canary on `WhenNeeded`, so it follows template changes. To add Argo Rollouts, template its `analysis` and promotion hooks.
 
 ```mermaid
 flowchart TD
@@ -152,7 +148,7 @@ flowchart TD
 
 ## Verification Commands
 
-After deploying, verify the integration works correctly:
+After deploying, check each side:
 
 ```bash
 # 1. Check LynqNodes created Argo CD Applications
@@ -188,7 +184,7 @@ kubectl get all -n acme-corp-workspace
 kubectl describe application acme-corp-app -n argocd | tail -20
 ```
 
-**Monitor Both Systems:**
+Check both systems in one command:
 
 ```bash
 # Combined health check
@@ -229,32 +225,48 @@ argocd repo list
 
 **Application deleted but workloads remain**
 
-Argo CD's `prune: true` only removes resources it manages in Git. Resources created outside the Git path persist. Use `argocd app sync --prune` to force cleanup.
+Argo CD's `prune: true` removes only the resources it manages from Git. Resources created outside the Git path stay. Run `argocd app sync --prune` to clean them up.
 
 **LynqNode Ready but Application Degraded**
 
-Lynq only manages the `Application` object lifecycle. Argo CD sync failures (wrong Git path, missing manifests) are outside Lynq's scope — check `argocd app get <name>` for details.
+Lynq manages only the `Application` object. Argo CD sync failures (a wrong Git path, missing manifests) are outside Lynq's scope. Run `argocd app get <name>` for details.
+
+**LynqNode not Ready while the Application has a condition**
+
+For a custom resource, Lynq's readiness check reads `status.conditions` (`hasReadyCondition` in `internal/readiness/checker.go`). With no conditions, the resource is Ready. With any conditions, it is Ready only if one of them has `type: Ready` and `status: "True"`. An `Application` never sets a `Ready` condition; Argo CD records errors and warnings there instead (for example `ComparisonError` or `SyncError`). So an `Application` with any condition is not ready, and with the default `waitForReady: true` it fails after `timeoutSeconds`, skips its dependents and degrades the LynqNode. Fix the condition in Argo CD, or set `waitForReady: false` on the `argocd-app` entry if the LynqNode should not wait on the `Application`.
+
+```bash
+kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
+```
 
 ## Caveats
 
-- **RBAC is cross-namespace**: The Argo CD `Application` CR lives in the `argocd` namespace, not the LynqNode namespace. The operator ClusterRole must include `argoproj.io` API group with verbs `create`, `update`, `patch`, `delete`, `get`, `list`, `watch`.
-- **Deletion cascade**: When a LynqNode is deleted, Lynq deletes the `Application` CR. Argo CD then prunes the downstream workloads (only if `prune: true`). Use `deletionPolicy: Retain` on the `argocd-app` manifest entry to keep the Application for post-mortem inspection.
-- **Application name length**: Argo CD Application names must be ≤ 63 characters. Always use `trunc63` in `nameTemplate`.
-- **Cross-namespace tracking**: Because the `Application` lives in `argocd` (not the LynqNode namespace), Lynq uses label-based tracking (`lynq.sh/node`, `lynq.sh/node-namespace`) rather than ownerReferences.
+- **Namespace**: Lynq sets each resource's namespace to its `targetNamespace`, or to the LynqNode's namespace when `targetNamespace` is empty. A `metadata.namespace` written inside `spec` is replaced. To create the `Application` in `argocd`, set `targetNamespace: argocd` on the manifest entry.
+- **Labels and annotations**: put them in `labelsTemplate` and `annotationsTemplate`, not in `spec.metadata`. Lynq always replaces `spec.metadata.annotations`. It replaces `spec.metadata.labels` when the entry has a `labelsTemplate` or is tracked by label, which is the case for an `Application` in `argocd`.
+- **RBAC across namespaces**: the operator ClusterRole must allow the `argoproj.io` API group with the verbs `create`, `update`, `patch`, `delete`, `get`, `list` and `watch`.
+- **Deletion cascade**: when a LynqNode is deleted, Lynq deletes the `Application`. Argo CD then prunes the downstream workloads, only if `prune: true` is set. Set `deletionPolicy: Retain` on the `argocd-app` entry to keep the `Application` for inspection afterwards.
+- **Application name length**: Argo CD `Application` names must be 63 characters or fewer. Use `trunc63` in `nameTemplate`.
+- **Tracking across namespaces**: when the `Application` is in another namespace than the LynqNode, Lynq tracks it with the labels `lynq.sh/node` and `lynq.sh/node-namespace` instead of an ownerReference.
 
 ## Co-Management Rules (Lynq + Argo CD on the same resource)
 
-When Lynq manages the `Application` CR and Argo CD writes back to it (e.g., `status.sync`, `status.health`, operationState), follow these rules:
+Lynq manages the `Application`, and Argo CD writes back to it (`status.sync`, `status.health`, `operationState`). Follow these rules:
 
-1. **Use `patchStrategy: apply` (SSA)** on Lynq's template for the `Application` resource. Lynq's `fieldManager` is `lynq-operator`; Argo CD writes status as its own manager. SSA preserves each manager's owned fields automatically.
-2. **Argo CD's status updates are status-subresource writes** and do not bump `metadata.generation`. Lynq's watch predicate ignores status-only and `lynq.sh/*` annotation-only changes, so Argo CD's normal activity does not trigger spurious Lynq reconciles.
-3. **Never strip Lynq's tracking annotations** from the `Application` resource — `lynq.sh/applied-hash`, `lynq.sh/apply-start-time`, `lynq.sh/deletion-policy`, `lynq.sh/node`, `lynq.sh/node-namespace`. These are written atomically with the spec and removing them forces Lynq to re-apply on every reconcile.
-4. **Do NOT use `patchStrategy: replace`** for the `Application` resource — it wipes every field not in Lynq's template, including Argo CD's `operation` and `status` blocks, on every apply.
+1. **Use `patchStrategy: apply` (SSA)** for the `Application`. Lynq's field manager is `lynq-operator`, and Argo CD writes status as its own manager. SSA keeps the fields each manager owns.
+2. **Argo CD's status updates do not trigger Lynq.** They are status-subresource writes and do not bump `metadata.generation`. Lynq does not watch `Application` objects at all: it reads them when it reconciles the LynqNode.
+3. **Do not strip Lynq's tracking metadata** from the `Application`: the annotations `lynq.sh/applied-hash`, `lynq.sh/apply-start-time` and `lynq.sh/deletion-policy`, and the labels `lynq.sh/node` and `lynq.sh/node-namespace`. They are written in the same apply as the spec. Removing them makes Lynq re-apply on every reconcile.
+4. **Do not use `patchStrategy: replace`** for the `Application`. On every apply it wipes each field not in Lynq's template, including Argo CD's `operation` and `status` blocks.
 
-If Lynq and Argo CD appear to fight over the same field, run `kubectl get application <name> -n argocd -o yaml --show-managed-fields` to identify the owner and update Lynq's template to either declare the field (Lynq owns it) or omit it and list it in `ignoreFields` (Argo CD owns it).
+If Lynq and Argo CD keep reverting the same field, find its owner:
+
+```bash
+kubectl get application <name> -n argocd -o yaml --show-managed-fields
+```
+
+Then change Lynq's template. Declare the field if Lynq owns it. If Argo CD owns it, omit it and list it in `ignoreFields`.
 
 ## See Also
 
-- [Templates](/docs/guides/templates) – Advanced templating and function usage.
-- [Policies](/docs/concepts/policies) – Control resource lifecycle (Retain vs. Delete).
-- [Monitoring](/docs/operate/monitoring) – Capture Argo CD and Lynq metrics together.
+- [Templates](/docs/guides/templates): template syntax and functions.
+- [Policies](/docs/concepts/policies): `deletionPolicy` (Retain or Delete).
+- [Monitoring](/docs/operate/monitoring): Lynq metrics, to watch alongside Argo CD's.

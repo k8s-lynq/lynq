@@ -19,13 +19,13 @@ Released
 - ✅ Dependency management with DAG
 - ✅ Policy-based lifecycle (Creation/Deletion/Conflict)
 - ✅ Patch strategies (apply/merge/replace)
-- ✅ Fast reconciliation (30s requeue)
-- ✅ Smart watch predicates
+- ✅ 30-second periodic requeue
+- ✅ Watch predicates on child resources
 - ✅ Multi-template support
 - ✅ Webhook validation
 - ✅ Prometheus metrics
 - ✅ Grafana dashboard and AlertManager alert rules
-- ✅ Comprehensive documentation
+- ✅ Documentation
 
 ### Performance
 - ✅ Event-driven architecture
@@ -51,15 +51,15 @@ Cross-namespace support and operational improvements
 - ✅ **Cross-Namespace Resource Provisioning**
   - Support creating node resources in different namespaces using `targetNamespace` field
   - Uses label-based tracking (`lynq.sh/node`, `lynq.sh/node-namespace`) for cross-namespace resources
-  - Automatic detection: same-namespace uses ownerReferences, cross-namespace uses labels
+  - Tracking picked per resource: same-namespace uses ownerReferences, cross-namespace uses labels
   - Dual watch system: `Owns()` for same-namespace + `Watches()` with label selectors for cross-namespace
   - Enables multi-namespace node isolation and organizational boundaries
 
 - ✅ **Orphan Resource Cleanup**
-  - Automatic detection and cleanup of resources removed from templates
+  - Resources removed from a template are detected and cleaned up on the next reconcile
   - Status-based tracking with `appliedResources` field
   - Respects DeletionPolicy (Delete/Retain)
-  - Orphan labels for retained resources for easy identification
+  - Orphan labels on retained resources, so a label selector finds them
 
 - ✅ **Terraform Compatibility** (v1.1.2)
   - Immutable `hubId` enforced via `x-kubernetes-validations`
@@ -81,7 +81,7 @@ Cross-namespace support and operational improvements
   - `ignoreFields` handling fixes
 
 - ✅ **Gradual Rollout with maxSkew** (v1.1.16)
-  - Limits concurrent LynqNode updates for safer large-scale rollouts
+  - Limits how many LynqNodes a LynqForm change updates at once
   - Configurable log level with reduced default verbosity
 
 - ✅ **Lynq Dashboard v1.0** (v1.1.17)
@@ -117,7 +117,7 @@ Cross-namespace support and operational improvements
 
 <Callout type="info" title="Focus">
 
-Additional datasources and enhanced observability
+Additional datasources and more observability
 
 </Callout>
 
@@ -181,7 +181,7 @@ Scalability and advanced multi-tenancy features
 
 <Callout type="error" title="Breaking Changes in v1.3.0">
 
-The following deprecated features will be **removed** in v1.3.0:
+The following deprecated features will be removed in v1.3.0:
 
 </Callout>
 
@@ -207,7 +207,7 @@ The following deprecated features will be **removed** in v1.3.0:
 
     # In templates: {{ .nodeUrl | toHost }}
     ```
-  - **Rationale**: Lynq is a general database-driven automation platform; removing the hardcoded host/URL requirement provides flexibility for diverse use cases beyond web-hosting scenarios
+  - **Rationale**: a required host/URL mapping assumes web hosting. Without it, a hub maps only the columns its templates use
 
 ### Improvements
 - [ ] Enhanced reconciliation performance for large node counts
@@ -217,7 +217,7 @@ The following deprecated features will be **removed** in v1.3.0:
 
 ## Contributing to Roadmap
 
-Want to influence the roadmap?
+To influence the roadmap:
 
 1. **Open a Discussion**: Share your use case
 2. **Vote on Features**: Upvote existing requests

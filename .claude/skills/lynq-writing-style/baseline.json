@@ -1,0 +1,29 @@
+{
+  "files": {
+    "chart/CERT-MANAGER.md": {
+      "rhetoric": 1
+    },
+    "website/CONTENT.md": {
+      "hype": 6,
+      "vague": 2
+    },
+    "website/POSITIONING.md": {
+      "hype": 4,
+      "vague": 5
+    },
+    "website/content/blog/managing-resource-lifecycle.mdx": {
+      "vague": 1
+    },
+    "website/content/blog/maxskew-implementation-lessons.mdx": {
+      "vague": 1
+    },
+    "website/content/blog/why-i-built-lynq.mdx": {
+      "hype": 1,
+      "vague": 1
+    },
+    "website/content/docs/contribute/development.mdx": {
+      "intensify": 4
+    }
+  },
+  "note": "Written by check_style.py --write-baseline. Counts per file and group."
+}

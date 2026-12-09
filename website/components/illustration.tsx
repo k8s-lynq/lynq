@@ -30,7 +30,7 @@ export function useSiteTheme(): 'light' | 'dark' {
 // The Player renders differently on the server (no Player environment), so it mounts on the
 // client only; the server sends a box of the same size, so nothing shifts.
 const noopSubscribe = () => () => {};
-function useMounted() {
+export function useMounted() {
   return useSyncExternalStore(noopSubscribe, () => true, () => false);
 }
 
@@ -154,7 +154,7 @@ export function Illustration({ id, inline = false }: { id: string; inline?: bool
           // Narrated videos start at the beginning when they scroll into view; with reduced motion the
           // most explanatory frame is shown instead, and the description is printed below.
           initialFrame={reduced ? posterFrame(meta, inline) : 0}
-          style={{ width: '100%', aspectRatio: `${WIDTH} / ${HEIGHT}` }}
+          style={{ width: '100%', lineHeight: 'normal', aspectRatio: `${WIDTH} / ${HEIGHT}` }}
           controls={!inline}
           loop
           clickToPlay={!inline}

@@ -25,7 +25,7 @@ export default function TourVisual() {
         initialFrame={reduced ? Math.round(meta.posterSeconds * FPS) : 0}
         autoPlay={!reduced}
         loop
-        style={{ width: '100%', aspectRatio: `${WIDTH} / ${HEIGHT}` }}
+        style={{ width: '100%', lineHeight: 'normal', aspectRatio: `${WIDTH} / ${HEIGHT}` }}
         // Lynq is maintained by one individual, which the free Remotion license covers (remotion.dev/license).
         acknowledgeRemotionLicense
       />

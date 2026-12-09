@@ -140,9 +140,14 @@ rbac:
 
 # CRD configuration
 crds:
-  # -- Whether to install CRDs
+  # -- Not read: the chart always installs and upgrades the CRDs. Turning it into a switch would
+  # make Helm delete the CRDs (and every LynqHub, LynqForm and LynqNode) on the upgrade that sets
+  # it to false, for any release installed before crds.keep took effect.
   install: true
-  # -- Whether to keep CRDs when the chart is deleted
+  # -- Keep the CRDs, and with them every LynqHub, LynqForm and LynqNode, when the release is
+  # uninstalled or an Argo CD application is deleted (helm.sh/resource-policy: keep and
+  # argocd.argoproj.io/sync-options: Prune=false,Delete=false). false lets `helm uninstall`
+  # delete them all.
   keep: true
   # -- Annotations to add to CRDs
   annotations: {}
@@ -154,7 +159,7 @@ webhook:
   # -- Enable webhooks (requires cert-manager pre-installed in cluster)
   # cert-manager MUST be installed before installing this chart
   # Install cert-manager: kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-  # Disabling webhooks is NOT SUPPORTED and will remove important validation
+  # Disabling webhooks is NOT SUPPORTED: the manager always serves its webhooks and exits at startup without a certificate
   enabled: true
   # -- Webhook service port
   port: 9443

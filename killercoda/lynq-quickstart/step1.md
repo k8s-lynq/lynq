@@ -1,26 +1,26 @@
 # Step 1: Install Prerequisites
 
-First, let's verify our Kubernetes cluster and install **cert-manager**, which is required for Lynq's webhook certificates.
+Check the cluster and install cert-manager. Lynq's admission webhooks need the certificate that cert-manager issues.
 
 ## Verify Kubernetes Cluster
 
-Check that your cluster is ready:
+Check that the node is ready:
 
 ```bash
 kubectl get nodes
 ```{{exec}}
 
-You should see a node with `Ready` status.
+One node is listed with status `Ready`.
 
 ## Install cert-manager
 
-Lynq requires cert-manager for managing webhook TLS certificates:
+Install cert-manager:
 
 ```bash
 kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
 ```{{exec}}
 
-Wait for cert-manager pods to be ready:
+Wait for the cert-manager Deployments to become available:
 
 ```bash
 kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
@@ -29,7 +29,7 @@ kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
   deployment/cert-manager-cainjector
 ```{{exec}}
 
-Verify cert-manager is running:
+List the cert-manager pods:
 
 ```bash
 kubectl get pods -n cert-manager
@@ -37,16 +37,16 @@ kubectl get pods -n cert-manager
 
 ## Create Namespaces
 
-Create the namespaces we'll use:
+Create the two namespaces this scenario uses:
 
 ```bash
 kubectl create namespace lynq-system
 kubectl create namespace lynq-demo
 ```{{exec}}
 
-✅ **Checkpoint**: You should have:
-- A running Kubernetes cluster
-- cert-manager pods running in `cert-manager` namespace
-- `lynq-system` and `lynq-demo` namespaces created
+**Checkpoint**:
+- The node is `Ready`
+- The cert-manager pods are running in the `cert-manager` namespace
+- The `lynq-system` and `lynq-demo` namespaces exist
 
 Click **Continue** to deploy the Lynq operator.

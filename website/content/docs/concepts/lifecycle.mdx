@@ -2,12 +2,12 @@
 title: "Resource Lifecycle"
 description: "Lynq resource lifecycle internals: tracking labels, orphan markers, finalizers, cross-namespace resources, and watch predicates."
 ---
-How Lynq tracks, cleans up, and re-adopts resources — covering labels, annotations, finalizers, cross-namespace support, and reconciliation triggers.
+Lynq tracks managed resources with labels, annotations, owner references and finalizers. It uses them to clean up, retain and re-adopt resources, including resources in other namespaces.
 
 <Callout type="info" title="Related">
 
-- [API Reference](/docs/reference/api) — CRD schema (fields, types, defaults)
-- [Policies Guide](/docs/concepts/policies) — `deletionPolicy`, `creationPolicy`, `conflictPolicy`
+- [API Reference](/docs/reference/api): CRD schema (fields, types, defaults)
+- [Policies Guide](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`
 
 </Callout>
 
@@ -31,9 +31,9 @@ The operator sets these on resources it creates, depending on the tracking mecha
 | Label | Value | When set |
 |-------|-------|---------|
 | `lynq.sh/node` | LynqNode name | Cross-namespace resources; Retain resources; Namespaces |
-| `lynq.sh/node-namespace` | LynqNode namespace | Same — paired with `lynq.sh/node` |
+| `lynq.sh/node-namespace` | LynqNode namespace | Same as `lynq.sh/node`, always paired with it |
 
-Same-namespace resources with `deletionPolicy: Delete` (the default) use Kubernetes `ownerReferences` instead of these labels. The garbage collector then handles cleanup automatically.
+Same-namespace resources with `deletionPolicy: Delete` (the default) use Kubernetes `ownerReferences` instead of these labels. The Kubernetes garbage collector deletes them when their LynqNode is deleted.
 
 ### Annotations Set on Managed Resources
 
@@ -69,18 +69,18 @@ being deleted skips its delete hooks).
 
 ## Orphan Markers
 
-When a resource is removed from a LynqForm but its `deletionPolicy` is `Retain`, the operator:
-1. Removes tracking labels (`lynq.sh/node`, `lynq.sh/node-namespace`)
-2. Adds orphan markers
+When a resource with `deletionPolicy: Retain` is removed from a LynqForm, the operator does two things:
+
+1. Removes the tracking labels (`lynq.sh/node`, `lynq.sh/node-namespace`).
+2. Adds orphan markers.
 
 | Field | Key | Value |
 |-------|-----|-------|
-| Label | `lynq.sh/orphaned` | `"true"` — for label selector queries |
+| Label | `lynq.sh/orphaned` | `"true"`, for label selector queries |
 | Annotation | `lynq.sh/orphaned-at` | RFC3339 timestamp |
 | Annotation | `lynq.sh/orphaned-reason` | `"RemovedFromTemplate"` or `"LynqNodeDeleted"` |
 
-**Why split label/annotation?**
-Kubernetes label values must be short and RFC 1123 compliant, so the label carries only `"true"` for selector use. Annotations hold the richer metadata (timestamp, reason).
+Kubernetes label values must be short and RFC 1123 compliant, so the label carries only `"true"` for selectors. The annotations hold the timestamp and the reason.
 
 ### Finding Orphaned Resources
 
@@ -98,9 +98,9 @@ kubectl get all -A -l lynq.sh/orphaned=true,lynq.sh/node=my-node
 
 ### Orphan Marker Lifecycle
 
-1. Resource removed from LynqForm → orphan markers added
-2. Resource re-added to LynqForm → orphan markers automatically removed on next reconcile
-3. LynqNode deleted (with `deletionPolicy: Retain`) → orphan markers added with reason `LynqNodeDeleted`
+1. A resource is removed from the LynqForm: orphan markers are added.
+2. The resource is added back to the LynqForm: the LynqNode controller removes the orphan markers on the next reconcile.
+3. The LynqNode is deleted (with `deletionPolicy: Retain`): orphan markers are added with reason `LynqNodeDeleted`.
 
 **Before (orphaned):**
 
@@ -140,33 +140,31 @@ kubectl get deployment acme-worker \
 
 ## Finalizers
 
-Lynq uses finalizers to ensure proper resource cleanup before Kubernetes deletes objects.
+Lynq uses finalizers so that cleanup finishes before Kubernetes deletes an object.
 
 | Resource | Finalizer |
 |----------|-----------|
 | LynqNode | `lynqnode.operator.lynq.sh/finalizer` |
 | LynqHub | `lynq.sh/hub-finalizer` |
 
-**LynqNode finalizer flow:**
+The LynqNode finalizer runs in this order:
 
-1. User deletes LynqNode CR (or operator marks it for deletion)
-2. Kubernetes sets `deletionTimestamp` but does NOT delete yet (finalizer present)
-3. LynqNode controller runs the LynqForm's `preDelete` [hooks](/docs/concepts/lifecycle-hooks), if any, and waits for them
-4. LynqNode controller runs `cleanupLynqNodeResources()`:
-   - For each managed resource, checks `lynq.sh/deletion-policy` annotation
-   - `Delete`: removes resource from cluster
-   - `Retain`: removes tracking labels, adds orphan markers, leaves resource in place
-5. LynqNode controller runs the `postDelete` hooks, if any, and waits for them
-6. Controller removes the finalizer
-7. Kubernetes garbage collects the LynqNode CR
+1. A user or the operator deletes the LynqNode CR.
+2. Kubernetes sets `deletionTimestamp` but does not delete the CR while the finalizer is present.
+3. If the LynqForm has `preDelete` [hooks](/docs/concepts/lifecycle-hooks), the LynqNode controller runs them and waits for them.
+4. The LynqNode controller runs `cleanupLynqNodeResources()`, which reads the `lynq.sh/deletion-policy` annotation of each managed resource:
+   - `Delete`: removes the resource from the cluster.
+   - `Retain`: removes the tracking labels, adds orphan markers and leaves the resource in place.
+5. If the LynqForm has `postDelete` hooks, the controller runs them and waits for them.
+6. The controller removes the finalizer.
+7. Kubernetes deletes the LynqNode CR.
 
-**LynqHub finalizer flow:**
+The LynqHub finalizer runs in this order:
 
-1. Hub is deleted → finalizer prevents immediate GC
-2. Hub controller removes the ownerReference from each node's `Retain` resources
-3. Hub controller removes its finalizer
-4. The garbage collector deletes the LynqNode CRs through their ownerReference to the hub
-5. Each LynqNode runs its own finalizer flow (above), delete hooks included. The hub records no `lynq.sh/delete-reason` on these nodes, so their hooks see `.deleteReason` as `manual`
+1. The hub is deleted. The finalizer holds it until cleanup finishes.
+2. The hub controller runs `cleanupRetainResources()`: for each of its LynqNodes, it removes the `ownerReferences` from resources with `deletionPolicy: Retain`.
+3. The hub controller removes the finalizer.
+4. Each LynqNode has the hub as its controller owner, so Kubernetes garbage collection deletes the LynqNode CRs. Each LynqNode then runs its own finalizer (above), delete hooks included. The hub records no `lynq.sh/delete-reason` on these nodes, so their hooks see `.deleteReason` as `manual`.
 
 ---
 
@@ -184,11 +182,11 @@ deployments:
       # ...
 ```
 
-**Tracking difference:** Kubernetes `ownerReferences` only work within a single namespace. For cross-namespace resources (and for Namespace resources, which are cluster-scoped), the operator uses label-based tracking (`lynq.sh/node` + `lynq.sh/node-namespace`) instead.
+Kubernetes `ownerReferences` work only within one namespace. For cross-namespace resources, and for Namespace resources (which are cluster-scoped), the operator tracks with the labels `lynq.sh/node` and `lynq.sh/node-namespace` instead.
 
-**Reconciliation trigger:** The operator watches labeled resources across all namespaces. Any change to a resource bearing `lynq.sh/node` triggers reconciliation of the owning LynqNode.
+The operator watches labeled resources in all namespaces. A change to a resource with `lynq.sh/node` that passes the watch predicate (see [Watch Predicates](#watch-predicates)) reconciles the LynqNode it names.
 
-**Deletion:** On LynqNode deletion, the operator queries for all resources with `lynq.sh/node=<name>` across all namespaces and deletes or retains them per their `lynq.sh/deletion-policy` annotation.
+When a LynqNode is deleted, the operator finds the resources with `lynq.sh/node=<name>` in all namespaces. It deletes or retains each one according to its `lynq.sh/deletion-policy` annotation.
 
 ---
 
@@ -201,9 +199,21 @@ The LynqNode controller uses two watch mechanisms:
 | `Owns()` | Same namespace | Any generation or annotation change |
 | `Watches()` (label selector) | All namespaces | Generation or annotation change on labeled resources |
 
-**Smart filtering:** Both watches use a predicate that fires on (a) `metadata.generation` changes, (b) annotation changes outside the `lynq.sh/*` namespace, and (c) targeted status fields needed for real-time readiness propagation — `availableReplicas` / `readyReplicas` / conditions on Deployments, StatefulSets, DaemonSets, Jobs, the load-balancer status on Ingresses, and `currentReplicas` / `desiredReplicas` on HPAs. Updates that don't touch any of those (pure `resourceVersion` bumps, internal `lynq.sh/*` annotation rewrites, status fields on resource types not enumerated above) are filtered.
+Both watches use one predicate. It passes an update when one of these changes:
 
-**Requeue interval:** In addition to event-driven reconciliation, LynqNodes are requeued every 30 seconds to pick up status changes in child resources (e.g., a Deployment becoming ready).
+- `metadata.generation`.
+- An annotation outside the `lynq.sh/*` prefix.
+- A status field that readiness depends on:
+  - Deployment: `readyReplicas`, `availableReplicas`, conditions.
+  - StatefulSet: `readyReplicas`, `currentReplicas`, conditions.
+  - DaemonSet: `numberReady`, `desiredNumberScheduled`, conditions.
+  - Job: `succeeded`, `failed`, conditions.
+  - Ingress: load-balancer status.
+  - HPA: `currentReplicas`, `desiredReplicas`, conditions.
+
+Other updates are dropped: a `resourceVersion` change alone, a rewrite of a `lynq.sh/*` annotation, or a status change on any other kind.
+
+Each LynqNode is also requeued every 30 seconds. A status change in a child resource that no watch event reported (a Deployment becoming ready, for example) reaches the LynqNode within 30 seconds.
 
 ---
 
@@ -224,11 +234,11 @@ During reconciliation, the controller compares this list against the current tem
 
 ## Template Evolution
 
-Lynq handles template changes at runtime. Resources are added, updated, or removed automatically on the next reconcile.
+When a LynqForm changes, the LynqNode controller adds, updates or removes resources on the next reconcile of each LynqNode.
 
 ### Adding Resources
 
-New resources are created for all existing LynqNodes using this template:
+A resource added to the template is created for every existing LynqNode that uses it:
 
 ```yaml
 # Add a new service — created for all existing nodes on next sync
@@ -243,14 +253,14 @@ services:
 
 ### Modifying Resources
 
-Resources are updated according to their `patchStrategy` (default: SSA — only managed fields are changed).
+Resources are updated according to their `patchStrategy`. The default is SSA, which changes only the fields Lynq manages.
 
 ### Removing Resources
 
 When a resource is removed from the template, Lynq checks its `deletionPolicy`:
 
-- `Delete` (default): resource is deleted from the cluster
-- `Retain`: resource is kept with orphan markers added
+- `Delete` (default): the resource is deleted from the cluster.
+- `Retain`: the resource is kept, and orphan markers are added.
 
 ```yaml
 # Before: worker and cache exist alongside web
@@ -268,14 +278,15 @@ deployments:
     deletionPolicy: Delete
 ```
 
-**Result:**
-- `worker` — retained with orphan labels
-- `cache` — deleted from cluster
-- `web` — continues managed normally
+After the change:
+
+- `worker` is retained with orphan markers.
+- `cache` is deleted from the cluster.
+- `web` is managed as before.
 
 ### Re-adopting Orphaned Resources
 
-When you re-add a previously removed resource back to the template, Lynq automatically removes orphan markers and restores management.
+When you add a removed resource back to the template, Lynq removes its orphan markers on the next apply and manages it again:
 
 ```bash
 # Confirm re-adoption
@@ -296,7 +307,7 @@ kubectl get lynqnode <name> -o jsonpath='{.status.appliedResources}' | jq .
 
 ## See Also
 
-- [API Reference](/docs/reference/api) — CRD schema, field types, validation rules
-- [Policies](/docs/concepts/policies) — `deletionPolicy`, `creationPolicy`, `conflictPolicy`
-- [Templates](/docs/guides/templates) — Using labels and annotations in templates
-- [Templates Troubleshooting](/docs/guides/debug-templates) — Debug template errors and rendering issues
+- [API Reference](/docs/reference/api): CRD schema, field types, validation rules
+- [Policies](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`
+- [Templates](/docs/guides/templates): using labels and annotations in templates
+- [Templates Troubleshooting](/docs/guides/debug-templates): debug template errors and rendering issues

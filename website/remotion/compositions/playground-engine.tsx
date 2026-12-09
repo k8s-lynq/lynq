@@ -26,7 +26,7 @@ export const playgroundEngineMeta = {
   title: 'How the Playground runs Lynq in your browser',
   caption: 'SQLite and Lynq’s engine run as WebAssembly in the tab; only the cluster is simulated',
   alt:
-    'A browser window holds three parts, left to right. A SQLite table, drawn solid and tagged WASM because it is real SQLite compiled to WebAssembly, holds two rows; a third row is inserted. It travels to a solid box, Lynq, running Go compiled to WebAssembly: the same query and rendering code the controller runs. The box renders the row, and the result travels to a dashed Kubernetes cluster, a JavaScript simulation, where a LynqNode and its two resources appear next to the two that were already there.',
+    'A browser window holds three parts, left to right. A SQLite table, drawn solid and tagged WASM because it is real SQLite compiled to WebAssembly, holds two rows; a third row is inserted between them. It travels to a solid box, Lynq, running Go compiled to WebAssembly: the same query and rendering code the controller runs. The box renders the row, and the result travels to a dashed Kubernetes cluster, a JavaScript simulation, where a LynqNode and its two resources appear between the two that were already there.',
   durationInSeconds: TOTAL,
   posterSeconds: 4.6,
 };
@@ -34,16 +34,24 @@ export const playgroundEngineMeta = {
 // World: 1280×720, no narration band (the card's title and text carry the words). Everything sits
 // inside a browser window: the tab is where all of it runs.
 const WINDOW = { x: 24, y: 24, w: 1232, h: 672, bar: 64 };
-const TABLE = { x: 72, y: 130, w: 330, h: 500 };
-const ENGINE = { x: 500, y: 260, w: 280, h: 240 };
-const CLUSTER = { x: 878, y: 130, w: 330, h: 500 };
+const TABLE = { x: 64, y: 130, w: 320, h: 500 };
+const CLUSTER = { x: 896, y: 130, w: 320, h: 500 };
+// Rows, the engine and the LynqNodes share one centre line, so the new row's path is straight.
+// Content sits between a frame's title (top) and its tag (bottom).
+const CONTENT_TOP = TABLE.y + 92;
+const CONTENT_BOTTOM = TABLE.y + TABLE.h - 92;
+const MID = (CONTENT_TOP + CONTENT_BOTTOM) / 2;
+const ENGINE = { x: 510, y: MID - 120, w: 260, h: 240 };
 const ROW_H = 58;
-const ROW_GAP = 26;
-const rowY = (i: number) => TABLE.y + 110 + i * (ROW_H + ROW_GAP);
-const TILE = 64;
+const PITCH = ROW_H + 26;
+/** Slot centres, top to bottom; the new row and its LynqNode take the middle slot (sorted by id). */
+const slotY = (i: number) => MID + (i - 1) * PITCH;
+const NEW = 1;
+const TILE = 58;
 const TILE_GAP = 28;
 const GROUP_X = CLUSTER.x + (CLUSTER.w - 3 * TILE - 2 * TILE_GAP) / 2;
-const groupY = (i: number) => CLUSTER.y + 106 + i * (TILE + 32);
+/** A packet that stops short of the arrowhead and is gone when it arrives. */
+const packetAt = (p: number) => (p > 0 && p < 1 ? p * 0.82 : p >= 1 ? 1 : 0);
 
 export function PlaygroundEngine({ themeName = 'dark' }: { themeName?: ThemeName }) {
   const t = theme(themeName);
@@ -58,7 +66,9 @@ export function PlaygroundEngine({ themeName = 'dark' }: { themeName?: ThemeName
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
-  const midY = ENGINE.y + ENGINE.h / 2;
+  const midY = MID;
+  // The new row is highlighted while it travels, then looks like the others.
+  const settled = springIn(frame, CREATED + 0.4, 0.6);
 
   return (
     <AbsoluteFill
@@ -91,26 +101,31 @@ export function PlaygroundEngine({ themeName = 'dark' }: { themeName?: ThemeName
 
         {/* simulated: the table */}
         <Frame t={t} {...TABLE} label="SQLite" tag="WASM" real />
-        {[0, 1, 2].map((i) => (
-          <div
-            key={i}
-            style={{
-              position: 'absolute',
-              left: TABLE.x + 40,
-              top: rowY(i),
-              width: TABLE.w - 80,
-              height: ROW_H,
-              borderRadius: 12,
-              background: `${t.kind.row}${i === 2 ? '' : '55'}`,
-              border: `3px solid ${t.kind.row}`,
-              opacity: i === 2 ? inserted : 1,
-              scale: String(i === 2 ? 0.8 + 0.2 * inserted : 1),
-            }}
-          />
-        ))}
+        {[0, 1, 2].map((i) => {
+          const isNew = i === NEW;
+          return (
+            <div
+              key={i}
+              style={{
+                position: 'absolute',
+                left: TABLE.x + 40,
+                top: slotY(i) - ROW_H / 2,
+                width: TABLE.w - 80,
+                height: ROW_H,
+                borderRadius: 12,
+                background: isNew
+                  ? `color-mix(in srgb, ${t.kind.row} ${Math.round(100 - 67 * settled)}%, transparent)`
+                  : `${t.kind.row}55`,
+                border: `3px solid ${t.kind.row}`,
+                opacity: isNew ? inserted : 1,
+                scale: String(isNew ? 0.8 + 0.2 * inserted : 1),
+              }}
+            />
+          );
+        })}
 
-        <Wire t={t} from={{ x: TABLE.x + TABLE.w + 14, y: midY }} to={{ x: ENGINE.x - 16, y: midY }} color={t.muted} packet={between(frame, ...TO_ENGINE)} />
-        <Wire t={t} from={{ x: ENGINE.x + ENGINE.w + 14, y: midY }} to={{ x: CLUSTER.x - 16, y: midY }} color={t.muted} packet={between(frame, ...TO_CLUSTER)} />
+        <Wire t={t} from={{ x: TABLE.x + TABLE.w + 14, y: midY }} to={{ x: ENGINE.x - 16, y: midY }} color={t.muted} packet={packetAt(between(frame, ...TO_ENGINE))} />
+        <Wire t={t} from={{ x: ENGINE.x + ENGINE.w + 14, y: midY }} to={{ x: CLUSTER.x - 16, y: midY }} color={t.muted} packet={packetAt(between(frame, ...TO_CLUSTER))} />
 
         {/* real: Lynq's engine */}
         <div
@@ -139,12 +154,12 @@ export function PlaygroundEngine({ themeName = 'dark' }: { themeName?: ThemeName
         {/* simulated: the cluster */}
         <Frame t={t} {...CLUSTER} label="Kubernetes" tag="JS" />
         {[0, 1, 2].map((i) => {
-          const appear = i === 2 ? created : 1;
+          const appear = i === NEW ? created : 1;
           return (
             <div key={i}>
               {/* a LynqNode (teal) and its two resources */}
               {[0, 1, 2].map((k) => (
-                <Tile key={k} t={t} x={GROUP_X + k * (TILE + TILE_GAP)} y={groupY(i)} size={TILE} state={k === 0 ? 'ready' : 'idle'} appear={appear} />
+                <Tile key={k} t={t} x={GROUP_X + k * (TILE + TILE_GAP)} y={slotY(i) - TILE / 2} size={TILE} state={k === 0 ? 'ready' : 'idle'} appear={appear} />
               ))}
             </div>
           );

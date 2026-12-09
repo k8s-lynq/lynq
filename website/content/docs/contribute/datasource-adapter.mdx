@@ -1,10 +1,8 @@
 ---
 title: "Contributing a New Datasource"
-description: "Guide for implementing a new datasource adapter for Lynq. Covers the Datasource interface, factory registration, API types, and testing."
+description: "How to add a datasource adapter to Lynq: the Datasource interface, factory registration, API types and tests."
 ---
-Each built-in datasource adapter reads rows for LynqHub. You can register another adapter to read from a new datasource.
-
-This guide walks through implementing a new datasource adapter. Each datasource implements a common interface and registers with the factory.
+A datasource adapter reads rows for a LynqHub. To support a new datasource, implement the `Datasource` interface and register the adapter in the factory.
 
 ## Architecture
 
@@ -29,14 +27,9 @@ The interface requires three methods: `QueryRows` (one query, split into active 
 
 ## Prerequisites
 
-Before starting:
-
-- **Go 1.24+** installed
-- **Familiarity with**:
-  - Go interfaces
-  - SQL or your target datasource
-  - Kubernetes operator patterns (helpful)
-- **Development environment** setup ([see Development Guide](/docs/contribute/development))
+- Go 1.24 or later.
+- Working knowledge of Go interfaces and of SQL or your target datasource. Kubernetes operator patterns help.
+- A development environment (see the [Development Guide](/docs/contribute/development)).
 
 ## Step-by-Step Guide
 
@@ -64,14 +57,14 @@ type QueryResult struct {
 }
 ```
 
-**You need to implement:**
+Implement two methods:
 
-1. **`QueryRows()`** - Query node data from your datasource. The LynqHub controller calls this one.
+1. **`QueryRows()`**: read the rows from your datasource. The LynqHub controller calls this one.
    It uses `InactiveUIDs` to tell a deactivated row from a deleted one when it records why it
    deletes a LynqNode (`lynq.sh/delete-reason`, which [delete hooks](/docs/concepts/lifecycle-hooks)
-   read as `.deleteReason`)
-2. **`QueryNodes()`** - The active rows only: return `QueryRows(...).Active`
-3. **`Close()`** - Clean up resources (connections, files, etc.)
+   read as `.deleteReason`).
+2. **`QueryNodes()`**: the active rows only. Return `QueryRows(...).Active`.
+3. **`Close()`**: release resources (connections, files).
 
 ### Step 2: Study the Shared Datasource Implementation
 
@@ -91,7 +84,7 @@ touch internal/datasource/rest.go
 
 ### Step 4: Implement the Adapter
 
-Use this template:
+Start from this skeleton:
 
 ```go
 /*
@@ -190,30 +183,28 @@ func isActive(value string) bool {
 }
 ```
 
-**Important Details:**
-
 <Callout type="info" title="Required Fields">
 
-Every `NodeRow` must have:
-- `UID` - Unique node identifier
-- Optional legacy `HostOrURL` mapping when configured
-- `Activate` - Activation status (truthy/falsy)
-- `Extra` - Map for additional fields
+Every `NodeRow` has these fields:
+
+- `UID`: the row's unique identifier.
+- `HostOrURL`: the legacy mapping, set only when it is configured.
+- `Activate`: the activation value (truthy or falsy).
+- `Extra`: a map of the additional mapped columns.
 
 </Callout>
 
 <Callout type="warn" title="Inactive rows">
 
-Return an inactive row's UID in `InactiveUIDs`, never in `Active`. If you drop it instead, every
-deactivation is reported to delete hooks as `row-deleted`.
+Return an inactive row's UID (`activate` is false or 0) in `InactiveUIDs`, never in `Active`. If you drop it instead, every deactivation is reported to delete hooks as `row-deleted`.
 
-An empty or unmapped `hostOrUrl` preserves an active row.
+Keep an active row whose `hostOrUrl` is empty or unmapped.
 
 </Callout>
 
 ### Step 5: Register Your Adapter
 
-Update the factory function in `internal/datasource/interface.go`:
+Add your type to the factory function `NewDatasource` in `internal/datasource/interface.go`:
 
 ```go
 // SourceType represents the type of datasource
@@ -251,7 +242,7 @@ func NewDatasource(sourceType SourceType, config Config) (Datasource, error) {
 
 ### Step 6: Add API Support
 
-Update the CRD API types in `api/v1/lynqhub_types.go`:
+Add your source to the API types in `api/v1/lynqhub_types.go`:
 
 ```go
 // SourceType defines the type of external data source
@@ -301,7 +292,7 @@ type. Then run `make manifests generate`.
 
 ### Step 7: Update Controller Logic
 
-The controller (`internal/controller/lynqhub_controller.go`) may need updates for password extraction:
+If your datasource reads a password, the LynqHub controller (`internal/controller/lynqhub_controller.go`) needs to extract it:
 
 ```go
 // buildDatasourceConfig builds datasource configuration from LynqHub spec
@@ -351,7 +342,7 @@ if source.Type == lynqv1.SourceTypeYours && source.YourDatasource != nil { // Ad
 
 ### Step 8: Write Tests
 
-Create comprehensive tests in `internal/datasource/your_test.go`:
+Add tests in `internal/datasource/your_test.go`:
 
 ```go
 package datasource
@@ -406,13 +397,7 @@ func TestYourAdapter_Close(t *testing.T) {
 }
 ```
 
-**Test Coverage Goals:**
-- ✅ Connection establishment
-- ✅ Query execution
-- ✅ Result mapping
-- ✅ Error handling
-- ✅ Active rows and inactive UIDs split
-- ✅ Resource cleanup
+Cover connection setup, query execution, row mapping, error handling, the split between active rows and inactive UIDs, and cleanup.
 
 ### Step 9: Add Documentation
 
@@ -439,7 +424,7 @@ matrix in `.github/workflows/test-e2e.yml`.
 
 ### Step 12: Test End-to-End
 
-Test your implementation thoroughly:
+Build, deploy and test against a real cluster:
 
 ```bash
 # 1. Build
@@ -466,14 +451,14 @@ kubectl describe lynqhub <hub-name>
 kubectl get lynqnodes
 ```
 
-**Test Checklist:**
+Check that:
 - [ ] Connection succeeds
 - [ ] Query returns expected rows
 - [ ] Inactive rows are reported in `InactiveUIDs`
 - [ ] Extra mappings work
 - [ ] LynqNode CRs are created
 - [ ] Status updates correctly
-- [ ] Errors are handled gracefully
+- [ ] Errors are returned, not swallowed
 - [ ] Resource cleanup works
 
 ## Pull Request Checklist
@@ -485,7 +470,7 @@ Before submitting your PR:
 - [ ] Factory function updated
 - [ ] API types added with validation tags
 - [ ] Controller logic updated
-- [ ] Error handling comprehensive
+- [ ] Errors are returned with context
 - [ ] Code follows Go conventions
 - [ ] Comments added for exported functions
 
@@ -514,26 +499,23 @@ Before submitting your PR:
 
 ### Issue: Connection Fails
 
-**Symptoms:** Adapter returns connection error
+The adapter returns a connection error. Check, in order:
 
-**Solutions:**
-1. Check network connectivity
-2. Verify credentials
-3. Test connection outside operator
-4. Check firewall rules
-5. Review connection string format
+1. Network connectivity and firewall rules.
+2. Credentials.
+3. The connection string format.
+4. A connection from outside the operator, with the same settings.
 
 ### Issue: No Nodes Returned
 
-**Symptoms:** Query succeeds but returns empty array
+The query succeeds but returns no rows. The usual causes:
 
-**Causes:**
-1. All rows have `activate=false`
-2. Incorrect activation mapping
-3. Wrong table name
-4. Wrong column mappings
+1. Every row has `activate=false`.
+2. The `activate` mapping points at the wrong column.
+3. The table name is wrong.
+4. A column mapping is wrong.
 
-**Debug:**
+Log the row counts and the table:
 ```go
 // Add debug logging
 logger.Info("Query results",
@@ -544,9 +526,7 @@ logger.Info("Query results",
 
 ### Issue: Extra Mappings Not Working
 
-**Symptoms:** Extra fields not populating in LynqNode annotations
-
-**Solution:** Ensure column mapping is stable:
+Extra fields do not appear in the LynqNode annotations. Build a column index first, then look up each extra mapping by column name:
 ```go
 // Build column index map first
 colIndex := make(map[string]int)
@@ -563,20 +543,14 @@ for key, col := range config.ExtraMappings {
 
 ## Getting Help
 
-If you need assistance:
-
-1. **Check Examples**: Review the built-in datasource adapters
-2. **Ask Questions**: Open a [GitHub Discussion](https://github.com/k8s-lynq/lynq/discussions)
-3. **Report Issues**: File a [bug report](https://github.com/k8s-lynq/lynq/issues)
-4. **Contributing**: See [Contributing Guidelines](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)
+- Read the built-in adapters in `internal/datasource/`.
+- Ask in [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions).
+- File a [bug report](https://github.com/k8s-lynq/lynq/issues).
+- Read the [Contributing Guidelines](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md).
 
 ## Recognition
 
-Your contribution will be:
-- ✅ Listed in release notes
-- ✅ Mentioned in README
-- ✅ Included in documentation
-- ✅ Appreciated by the community! 🎉
+A merged adapter is listed in the release notes, the README and the documentation.
 
 ## SQL reference implementation
 
@@ -586,10 +560,6 @@ The production SQL adapters share connection lifecycle and row scanning in `inte
 
 After your PR is merged:
 
-1. **Announce**: Share your contribution in [discussions](https://github.com/k8s-lynq/lynq/discussions)
-2. **Blog**: Consider writing a blog post about your datasource
-3. **Maintain**: Help maintain and improve your adapter
-4. **Support**: Answer questions from users
-5. **Evolve**: Propose enhancements
-
-Thank you for contributing to Lynq! Your datasource adapter will help the community build database-driven applications with their preferred data sources. 🚀
+1. Announce the adapter in [Discussions](https://github.com/k8s-lynq/lynq/discussions).
+2. Write a blog post about it, if you like.
+3. Help maintain the adapter and answer questions about it.
