@@ -141,6 +141,23 @@ func (e *Engine) Render(templateStr string, vars Variables) (string, error) {
 	return buf.String(), nil
 }
 
+// Parse reports whether templateStr is a valid template: its syntax, and that every function it
+// calls exists. It does not execute it, so it does not need, or check, the variables a node will
+// supply. Which variables exist depends on the hub's extraValueMappings and on each row; a
+// missing one is reported when the node renders.
+func (e *Engine) Parse(templateStr string) error {
+	if !strings.Contains(templateStr, "{{") {
+		return nil
+	}
+	if _, ok := globalTemplateCache.Load(templateStr); ok {
+		return nil
+	}
+	if _, err := template.New("template").Option("missingkey=error").Funcs(e.funcMap).Parse(templateStr); err != nil {
+		return fmt.Errorf("failed to parse template: %w", err)
+	}
+	return nil
+}
+
 // RenderMap renders all values in a map
 func (e *Engine) RenderMap(m map[string]string, vars Variables) (map[string]string, error) {
 	if m == nil {

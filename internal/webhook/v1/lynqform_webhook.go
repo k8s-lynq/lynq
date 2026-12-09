@@ -275,41 +275,35 @@ func (v *LynqFormValidator) collectAllResources(tmpl *lynqv1.LynqForm) []lynqv1.
 	return resources
 }
 
-// validateTemplateSyntax validates that all template strings are valid Go templates
+// validateTemplateSyntax validates that all template strings are valid Go templates.
+//
+// It parses them and does not execute them. Executing them against a fixed set of sample
+// variables rejected every form that used an extraValueMappings variable (e.g. {{ .plan }}) in
+// a nameTemplate, labelsTemplate or annotationsTemplate, since the sample set cannot know the
+// hub's mappings. A variable a row does not supply is reported when that node renders.
 func (v *LynqFormValidator) validateTemplateSyntax(tmpl *lynqv1.LynqForm) error {
-	engine := template.NewEngine()
-
-	// Sample variables for validation
-	// Include all documented template variables: required, deprecated, and context variables
-	sampleVars := template.Variables{
-		"uid":         "test-node",
-		"hostOrUrl":   "https://example.com",
-		"host":        "example.com",
-		"activate":    "true",
-		"hubId":       "test-hub",
-		"templateRef": "test-template",
-	}
+	engine := template.SharedEngine()
 
 	allResources := v.collectAllResources(tmpl)
 
 	for _, res := range allResources {
 		// Validate NameTemplate
 		if res.NameTemplate != "" {
-			if _, err := engine.Render(res.NameTemplate, sampleVars); err != nil {
+			if err := engine.Parse(res.NameTemplate); err != nil {
 				return fmt.Errorf("invalid NameTemplate in resource '%s': %w", res.ID, err)
 			}
 		}
 
 		// Validate LabelsTemplate
 		for key, tmplStr := range res.LabelsTemplate {
-			if _, err := engine.Render(tmplStr, sampleVars); err != nil {
+			if err := engine.Parse(tmplStr); err != nil {
 				return fmt.Errorf("invalid LabelsTemplate[%s] in resource '%s': %w", key, res.ID, err)
 			}
 		}
 
 		// Validate AnnotationsTemplate
 		for key, tmplStr := range res.AnnotationsTemplate {
-			if _, err := engine.Render(tmplStr, sampleVars); err != nil {
+			if err := engine.Parse(tmplStr); err != nil {
 				return fmt.Errorf("invalid AnnotationsTemplate[%s] in resource '%s': %w", key, res.ID, err)
 			}
 		}

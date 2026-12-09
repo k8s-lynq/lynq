@@ -17,6 +17,7 @@ limitations under the License.
 package template
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -500,6 +501,37 @@ func TestBuildVariables(t *testing.T) {
 			// host should be auto-extracted
 			if result["host"] != "example.com" {
 				t.Errorf("BuildVariables() host = %v, want example.com", result["host"])
+			}
+		})
+	}
+}
+
+func TestEngine_ParseChecksSyntaxAndFunctionsButNotVariables(t *testing.T) {
+	e := NewEngine()
+	tests := []struct {
+		name    string
+		tmpl    string
+		wantErr string
+	}{
+		{name: "static string", tmpl: "web"},
+		{name: "known variable", tmpl: "{{ .uid }}-web"},
+		{name: "variable only a mapping supplies", tmpl: `{{ .plan | default "basic" }}`},
+		{name: "custom and sprig functions", tmpl: "{{ .uid | trunc63 | lower }}"},
+		{name: "unknown function", tmpl: "{{ .uid | nosuchfunc }}", wantErr: `function "nosuchfunc" not defined`},
+		{name: "unclosed action", tmpl: "{{ .uid ", wantErr: "failed to parse template"},
+		{name: "unclosed if", tmpl: "{{ if .uid }}x", wantErr: "failed to parse template"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := e.Parse(tt.tmpl)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Parse(%q) = %v, want nil", tt.tmpl, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("Parse(%q) = %v, want error containing %q", tt.tmpl, err, tt.wantErr)
 			}
 		})
 	}
