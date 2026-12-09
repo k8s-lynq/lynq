@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -588,4 +589,32 @@ func TestNodeDeleteReason(t *testing.T) {
 			assert.Equal(t, tt.want, nodeDeleteReason(tt.form, tt.uid, forms, inactive))
 		})
 	}
+}
+
+func TestApplyHooks_StaleNodeDoesNotRecordAFinishedHookTwice(t *testing.T) {
+	h := newHookHarness(t, hookTestNode(&lynqv1.LifecycleHooks{
+		PostApply: []lynqv1.THook{{ID: "smoke", Spec: hookJobSpec("smoke")}},
+	}))
+	h.drive(false, false)
+	h.drive(true, true)
+	smokeJob := h.node().Status.Hooks.Current.Job
+	succeeded := metrics.HookRunsTotal.WithLabelValues("default", "postapply", "smoke", hookResultSucceeded)
+	before := testutil.ToFloat64(succeeded)
+
+	// Given a cache that still shows the smoke run in flight after it was recorded,
+	stale := h.node()
+	h.finishJob(smokeJob, batchv1.JobComplete, "")
+	drainEvents(h.recorder)
+	require.True(t, h.drive(true, true).ready)
+
+	// when a reconcile reads that stale node,
+	vars, err := nodeTemplateVariables(stale)
+	require.NoError(t, err)
+	verdict, err := h.r.driveApplyHooks(h.ctx, stale, vars, true, true)
+	require.NoError(t, err)
+
+	// then it reaches the same verdict, but the success is counted and announced once.
+	assert.True(t, verdict.ready)
+	assert.Equal(t, before+1, testutil.ToFloat64(succeeded))
+	assert.Equal(t, 1, strings.Count(drainEvents(h.recorder), "HookSucceeded"))
 }
