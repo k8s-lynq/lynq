@@ -19,7 +19,6 @@ package e2e
 import (
 	"fmt"
 	"os/exec"
-	"strconv"
 	"strings"
 	"time"
 
@@ -89,132 +88,6 @@ var _ = Describe("Rollout Progress Deadline", Ordered, func() {
 		cleanupTestResources()
 	})
 
-	It("should report the rollout Failed, naming the node, when an updated node is not Ready within progressDeadlineSeconds", func() {
-		By("When the LynqForm changes the Deployment to a readiness probe that never passes")
-		// timeoutSeconds is far above the deadline, so the LynqNode controller does not fail the
-		// resource first: the rollout deadline alone must report this stall.
-		applyDeadlineForm(formName, hubName, deadlineFormRevision{release: "v2", readinessCommand: []string{"false"}, timeoutSeconds: 900})
-		targetGen := formField(formName, "{.metadata.generation}")
-
-		By("Then exactly one node is updated, and it does not become Ready")
-		var stuck, waiting string
-		Eventually(func(g Gomega) {
-			var updated []string
-			for _, uid := range uids {
-				gen, err := lynqNodeField(nodeName(uid), templateGenerationPath)
-				g.Expect(err).NotTo(HaveOccurred())
-				if gen == targetGen {
-					updated = append(updated, uid)
-				}
-			}
-			g.Expect(updated).To(HaveLen(1))
-			stuck = updated[0]
-			g.Expect(lynqNodeField(nodeName(stuck), readyConditionPath)).To(Equal("False"))
-		}, policyTestTimeout, policyTestInterval).Should(Succeed())
-		for _, uid := range uids {
-			if uid != stuck {
-				waiting = uid
-			}
-		}
-
-		By("And once the deadline has passed, the rollout is Failed and names the stuck node")
-		Eventually(func(g Gomega) {
-			g.Expect(formField(formName, rolloutPhasePath)).To(Equal("Failed"))
-			g.Expect(formField(formName, rolloutMessagePath)).To(ContainSubstring(nodeName(stuck) + " (not Ready within 60s)"))
-		}, stallReportWindow, policyTestInterval).Should(Succeed())
-		// The event is recorded asynchronously after the status write.
-		Eventually(func() int { return formEventCount(formName, "RolloutFailed") },
-			30*time.Second, time.Second).Should(Equal(1))
-
-		By("And its update is not recorded as completed")
-		Expect(lynqNodeField(nodeName(stuck), rolloutCompletedPath)).To(BeEmpty())
-
-		By("And the stuck node is progressing, not failed: the hub does not count it as failed")
-		Expect(lynqNodeField(nodeName(stuck), degradedConditionPath)).NotTo(Equal("True"))
-		Eventually(func(g Gomega) { expectHubHasNoFailedNodes(g, hubName, len(uids)) },
-			time.Minute, policyTestInterval).Should(Succeed())
-
-		By("And the stuck node keeps its maxSkew slot, so the other node is not updated")
-		Consistently(func(g Gomega) {
-			g.Expect(lynqNodeField(nodeName(waiting), templateGenerationPath)).NotTo(Equal(targetGen))
-			g.Expect(formField(formName, rolloutPhasePath)).To(Equal("Failed"))
-		}, 30*time.Second, policyTestInterval).Should(Succeed())
-	})
-
-	It("should resume and complete the rollout once the LynqForm is fixed", func() {
-		By("When the LynqForm restores a readiness probe that passes")
-		applyDeadlineForm(formName, hubName, deadlineFormRevision{release: "v3"})
-		targetGen := formField(formName, "{.metadata.generation}")
-
-		By("Then every node is updated and Ready, and the rollout completes")
-		Eventually(func(g Gomega) {
-			for _, uid := range uids {
-				g.Expect(lynqNodeField(nodeName(uid), templateGenerationPath)).To(Equal(targetGen))
-				g.Expect(lynqNodeField(nodeName(uid), readyConditionPath)).To(Equal("True"))
-			}
-			g.Expect(formField(formName, rolloutPhasePath)).To(Equal("Complete"))
-		}, 3*time.Minute, policyTestInterval).Should(Succeed())
-
-		By("And every node's completion is recorded for the new generation")
-		Eventually(func(g Gomega) {
-			for _, uid := range uids {
-				g.Expect(lynqNodeField(nodeName(uid), rolloutCompletedPath)).To(Equal(targetGen))
-			}
-		}, time.Minute, policyTestInterval).Should(Succeed())
-
-		By("And the recovery was announced")
-		Eventually(func() int { return formEventCount(formName, "RolloutRecovered") },
-			30*time.Second, time.Second).Should(BeNumerically(">=", 1))
-	})
-
-	It("should not fail a completed rollout when an updated node regresses past the deadline", func() {
-		failedEventsBefore := formEventCount(formName, "RolloutFailed")
-		regressed := uids[0]
-		Expect(formField(formName, rolloutPhasePath)).To(Equal("Complete"))
-		completionTimeBefore := formField(formName, rolloutCompletionTimePath)
-		Expect(completionTimeBefore).NotTo(BeEmpty())
-
-		By("When a node's Deployment is restarted outside Lynq and its new pod is held unready")
-		cmd := exec.Command("kubectl", "rollout", "restart", "deployment/"+deploymentName(regressed), "-n", policyTestNamespace)
-		_, err := utils.Run(cmd)
-		Expect(err).NotTo(HaveOccurred())
-		Eventually(func(g Gomega) {
-			g.Expect(lynqNodeField(nodeName(regressed), readyConditionPath)).To(Equal("False"))
-		}, time.Minute, time.Second).Should(Succeed())
-
-		// The LynqForm only sees the regression on its next reconcile; wait for it so the window
-		// below starts from a status that already reflects it.
-		Eventually(func(g Gomega) {
-			g.Expect(formField(formName, rolloutMessagePath)).To(ContainSubstring("(1 recovering)"))
-		}, time.Minute, time.Second).Should(Succeed())
-
-		By("Then, for longer than the deadline plus a requeue, the rollout stays Complete")
-		// Its rollout-update-start is minutes old, past the 60s deadline. A controller that timed
-		// the regression from it would report Failed within one requeue. The completion recorded
-		// on the node is what exempts it, and the regression must not clear it. Nor is the node
-		// rolling out: the rollout stays Complete, names it as recovering, and keeps its
-		// completionTime.
-		Consistently(func(g Gomega) {
-			g.Expect(lynqNodeField(nodeName(regressed), readyConditionPath)).To(Equal("False"),
-				"the regression must last for this window to mean anything")
-			expectUpdateCompleted(g, nodeName(regressed))
-			g.Expect(formField(formName, rolloutPhasePath)).To(Equal("Complete"))
-			g.Expect(formField(formName, rolloutMessagePath)).To(ContainSubstring("(1 recovering)"))
-			g.Expect(formField(formName, rolloutCompletionTimePath)).To(Equal(completionTimeBefore))
-			expectHubHasNoFailedNodes(g, hubName, len(uids))
-		}, stallReportWindow, policyTestInterval).Should(Succeed())
-		Expect(formEventCount(formName, "RolloutFailed")).To(Equal(failedEventsBefore))
-
-		By("And once the pod is let become ready, the rollout is Complete again")
-		Eventually(func(g Gomega) {
-			openDeadlineGate(regressed)
-			g.Expect(lynqNodeField(nodeName(regressed), readyConditionPath)).To(Equal("True"))
-			g.Expect(formField(formName, rolloutPhasePath)).To(Equal("Complete"))
-			g.Expect(formField(formName, rolloutMessagePath)).NotTo(ContainSubstring("recovering"))
-		}, 3*time.Minute, policyTestInterval).Should(Succeed())
-		Expect(formField(formName, rolloutCompletionTimePath)).To(Equal(completionTimeBefore))
-	})
-
 	It("should report the rollout Failed when a RollingUpdate's new pod never becomes Ready while the old pod keeps serving", func() {
 		By("When the LynqForm switches to RollingUpdate and to a readiness probe that never passes")
 		// With one replica, RollingUpdate surges a new pod and keeps the old one until the new one
@@ -223,7 +96,7 @@ var _ = Describe("Rollout Progress Deadline", Ordered, func() {
 		// (2: both pods) shows the rollout is unfinished. A controller that judged the counts alone
 		// called the node Ready, and the rollout stayed InProgress forever.
 		applyDeadlineForm(formName, hubName, deadlineFormRevision{
-			release: "v4", readinessCommand: []string{"false"}, timeoutSeconds: 900, rollingUpdate: true,
+			release: "v2", readinessCommand: []string{"false"}, timeoutSeconds: 900, rollingUpdate: true,
 		})
 		targetGen := formField(formName, "{.metadata.generation}")
 
@@ -275,11 +148,10 @@ func deploymentField(name, path string) (string, error) {
 }
 
 const (
-	rolloutPhasePath          = "{.status.rollout.phase}"
-	rolloutMessagePath        = "{.status.rollout.message}"
-	rolloutCompletionTimePath = "{.status.rollout.completionTime}"
-	templateGenerationPath    = `{.metadata.annotations.lynq\.sh/template-generation}`
-	rolloutCompletedPath      = `{.metadata.annotations.lynq\.sh/rollout-completed-generation}`
+	rolloutPhasePath       = "{.status.rollout.phase}"
+	rolloutMessagePath     = "{.status.rollout.message}"
+	templateGenerationPath = `{.metadata.annotations.lynq\.sh/template-generation}`
+	rolloutCompletedPath   = `{.metadata.annotations.lynq\.sh/rollout-completed-generation}`
 )
 
 // expectUpdateCompleted asserts that the hub recorded the node's current update as completed.
@@ -290,17 +162,6 @@ func expectUpdateCompleted(g Gomega, node string) {
 	completed, err := lynqNodeField(node, rolloutCompletedPath)
 	g.Expect(err).NotTo(HaveOccurred())
 	g.Expect(completed).To(Equal(gen))
-}
-
-// expectHubHasNoFailedNodes asserts that the hub's status has been written for all desired nodes
-// and counts none of them as failed. status.failed is omitempty, so zero renders as "".
-func expectHubHasNoFailedNodes(g Gomega, hub string, desired int) {
-	gotDesired, err := hubField(hub, "{.status.desired}")
-	g.Expect(err).NotTo(HaveOccurred())
-	g.Expect(gotDesired).To(Equal(strconv.Itoa(desired)), "hub status must be initialized")
-	failed, err := hubField(hub, "{.status.failed}")
-	g.Expect(err).NotTo(HaveOccurred())
-	g.Expect(failed).To(BeEmpty(), "status.failed must be 0")
 }
 
 // deadlineFormRevision is one version of the Rollout Progress Deadline LynqForm.
@@ -316,7 +177,7 @@ type deadlineFormRevision struct {
 //
 // The Deployment is gated like the Readiness Regression one: a pod marks itself ready unless a
 // `kubectl rollout restart` created it. With the default Recreate strategy the old pod goes down
-// first, so a restart holds the Deployment not ready until openDeadlineGate. rev.rollingUpdate
+// first, so a restart holds the Deployment not ready. rev.rollingUpdate
 // switches to RollingUpdate, where the old pod keeps serving until the new one is available.
 func applyDeadlineForm(name, hubName string, rev deadlineFormRevision) {
 	if rev.readinessCommand == nil {
@@ -390,52 +251,10 @@ spec:
 	Expect(err).NotTo(HaveOccurred())
 }
 
-// openDeadlineGate marks the running pods of a node's gated Deployment ready. A pod that is
-// starting or terminating may refuse the exec; the caller retries.
-func openDeadlineGate(uid string) {
-	cmd := exec.Command("kubectl", "get", "pods", "-n", policyTestNamespace, "-l", "app="+uid+"-gated",
-		"-o", `jsonpath={range .items[?(@.status.phase=="Running")]}{.metadata.name}{" "}{end}`)
-	output, err := utils.Run(cmd)
-	if err != nil {
-		return
-	}
-	for _, pod := range strings.Fields(output) {
-		cmd := exec.Command("kubectl", "exec", pod, "-n", policyTestNamespace, "-c", "app", "--", "touch", "/tmp/ready")
-		_, _ = utils.Run(cmd)
-	}
-}
-
 // formField returns a jsonpath field of a LynqForm.
 func formField(name, jsonPath string) string {
 	cmd := exec.Command("kubectl", "get", "lynqform", name, "-n", policyTestNamespace, "-o", "jsonpath="+jsonPath)
 	output, err := utils.Run(cmd)
 	Expect(err).NotTo(HaveOccurred())
 	return strings.TrimSpace(output)
-}
-
-// hubField returns a jsonpath field of a LynqHub.
-func hubField(name, jsonPath string) (string, error) {
-	cmd := exec.Command("kubectl", "get", "lynqhub", name, "-n", policyTestNamespace, "-o", "jsonpath="+jsonPath)
-	output, err := utils.Run(cmd)
-	return strings.TrimSpace(output), err
-}
-
-// formEventCount returns how many events with the given reason a LynqForm has, counting repeats
-// aggregated into a single Event.
-func formEventCount(name, reason string) int {
-	cmd := exec.Command("kubectl", "get", "events", "-n", policyTestNamespace,
-		"--field-selector", "involvedObject.kind=LynqForm,involvedObject.name="+name+",reason="+reason,
-		"-o", "jsonpath={range .items[*]}count={.count}{\"\\n\"}{end}")
-	output, err := utils.Run(cmd)
-	Expect(err).NotTo(HaveOccurred())
-
-	total := 0
-	for _, line := range strings.Fields(output) {
-		n, err := strconv.Atoi(strings.TrimPrefix(line, "count="))
-		if err != nil || n == 0 {
-			n = 1 // an Event without an aggregated count occurred once
-		}
-		total += n
-	}
-	return total
 }

@@ -53,14 +53,8 @@ type TestDatasourceAdapter interface {
 	// InsertRow inserts a row into the table
 	InsertRow(namespace, tableName string, values map[string]string) error
 
-	// UpdateRow updates a row in the table
-	UpdateRow(namespace, tableName, idColumn, idValue string, values map[string]string) error
-
 	// DeleteRow deletes a row from the table
 	DeleteRow(namespace, tableName, idColumn, idValue string) error
-
-	// GetHubYAML returns the LynqHub YAML configuration for this datasource
-	GetHubYAML(hubName, namespace string, syncInterval string, tableName string, valueMappings, extraValueMappings map[string]string) string
 
 	HubYAML(hubName, hubNamespace, dbNamespace, syncInterval, tableName string, valueMappings, extraValueMappings map[string]string) string
 
@@ -173,31 +167,10 @@ func (m *sqlTestAdapter) InsertRow(namespace, tableName string, values map[strin
 	return err
 }
 
-func (m *sqlTestAdapter) UpdateRow(namespace, tableName, idColumn, idValue string, values map[string]string) error {
-	updates := ""
-	first := true
-	for col, val := range values {
-		val = strings.ReplaceAll(val, "'", "''")
-		if !first {
-			updates += ", "
-		}
-		updates += col + "='" + val + "'"
-		first = false
-	}
-
-	sql := fmt.Sprintf("UPDATE %s SET %s WHERE %s='%s';", tableName, updates, idColumn, idValue)
-	_, err := m.ExecSQL(namespace, sql)
-	return err
-}
-
 func (m *sqlTestAdapter) DeleteRow(namespace, tableName, idColumn, idValue string) error {
 	sql := fmt.Sprintf("DELETE FROM %s WHERE %s='%s';", tableName, idColumn, idValue)
 	_, err := m.ExecSQL(namespace, sql)
 	return err
-}
-
-func (m *sqlTestAdapter) GetHubYAML(hubName, namespace string, syncInterval string, tableName string, valueMappings, extraValueMappings map[string]string) string {
-	return m.HubYAML(hubName, namespace, namespace, syncInterval, tableName, valueMappings, extraValueMappings)
 }
 
 func (m *sqlTestAdapter) HubYAML(hubName, hubNamespace, dbNamespace, syncInterval, tableName string, valueMappings, extraValueMappings map[string]string) string {
@@ -254,105 +227,10 @@ func (m *sqlTestAdapter) ExecSQL(namespace, sql string) (string, error) {
 
 // Helper functions for common test operations using the adapter
 
-// CreateStandardNodesTable creates the standard nodes table used in most tests
-func CreateStandardNodesTable(adapter TestDatasourceAdapter, namespace string) error {
-	return adapter.CreateTable(namespace, "nodes", []ColumnDef{
-		{Name: "id", Type: "VARCHAR(255)", PrimaryKey: true},
-		{Name: "active", Type: "BOOLEAN", NotNull: true, Default: "TRUE"},
-	})
-}
-
-// CreateVarcharActivateTable creates a nodes table with VARCHAR activate column (for truthy value tests)
-func CreateVarcharActivateTable(adapter TestDatasourceAdapter, namespace string) error {
-	return adapter.CreateTable(namespace, "nodes", []ColumnDef{
-		{Name: "id", Type: "VARCHAR(255)", PrimaryKey: true},
-		{Name: "active", Type: "VARCHAR(10)", NotNull: true},
-	})
-}
-
-// RecreateNodesTableWithVarchar drops and recreates the nodes table with VARCHAR activate column
-func RecreateNodesTableWithVarchar(adapter TestDatasourceAdapter, namespace string) error {
-	if err := adapter.DropTable(namespace, "nodes"); err != nil {
-		return err
-	}
-	return CreateVarcharActivateTable(adapter, namespace)
-}
-
-// RecreateNodesTableWithBoolean drops and recreates the nodes table with BOOLEAN activate column
-func RecreateNodesTableWithBoolean(adapter TestDatasourceAdapter, namespace string) error {
-	if err := adapter.DropTable(namespace, "nodes"); err != nil {
-		return err
-	}
-	return CreateStandardNodesTable(adapter, namespace)
-}
-
-// InsertTestNode inserts a test node with the given uid and active status
-func InsertTestNode(adapter TestDatasourceAdapter, namespace, uid string, active bool) error {
-	activeStr := "0"
-	if active {
-		activeStr = "1"
-	}
-	return adapter.InsertRow(namespace, "nodes", map[string]string{
-		"id":     uid,
-		"active": activeStr,
-	})
-}
-
-// InsertTestNodeWithValue inserts a test node with the given uid and activate value (string)
-func InsertTestNodeWithValue(adapter TestDatasourceAdapter, namespace, uid, activeValue string) error {
-	return adapter.InsertRow(namespace, "nodes", map[string]string{
-		"id":     uid,
-		"active": activeValue,
-	})
-}
-
-// InsertTestNodeWithValueToTable inserts a test node with a custom active value to a specific table
-func InsertTestNodeWithValueToTable(adapter TestDatasourceAdapter, namespace, tableName, uid, activeValue string) error {
-	return adapter.InsertRow(namespace, tableName, map[string]string{
-		"id":     uid,
-		"active": activeValue,
-	})
-}
-
-// DeleteTestNode deletes a test node by uid
-func DeleteTestNode(adapter TestDatasourceAdapter, namespace, uid string) error {
-	return adapter.DeleteRow(namespace, "nodes", "id", uid)
-}
-
-// ApplyHub applies a LynqHub configuration
-func ApplyHub(adapter TestDatasourceAdapter, hubName, namespace, syncInterval string) error {
-	yaml := adapter.GetHubYAML(hubName, namespace, syncInterval, "nodes",
-		map[string]string{"uid": "id", "activate": "active"}, nil)
-	cmd := exec.Command("kubectl", "apply", "-f", "-")
-	cmd.Stdin = utils.StringReader(yaml)
-	_, err := utils.Run(cmd)
-	return err
-}
-
-// ApplyHubWithExtraMappings applies a LynqHub configuration with extra value mappings
-func ApplyHubWithExtraMappings(adapter TestDatasourceAdapter, hubName, namespace, syncInterval string, extraMappings map[string]string) error {
-	yaml := adapter.GetHubYAML(hubName, namespace, syncInterval, "nodes",
-		map[string]string{"uid": "id", "activate": "active"}, extraMappings)
-	cmd := exec.Command("kubectl", "apply", "-f", "-")
-	cmd.Stdin = utils.StringReader(yaml)
-	_, err := utils.Run(cmd)
-	return err
-}
-
 // ApplyHubWithTable applies a LynqHub configuration with MySQL in a different namespace
 func ApplyHubWithTable(adapter TestDatasourceAdapter, hubName, hubNamespace, mysqlNamespace, syncInterval, tableName string) error {
 	yaml := adapter.HubYAML(hubName, hubNamespace, mysqlNamespace, syncInterval, tableName,
 		map[string]string{"uid": "id", "activate": "active"}, nil)
-	cmd := exec.Command("kubectl", "apply", "-f", "-")
-	cmd.Stdin = utils.StringReader(yaml)
-	_, err := utils.Run(cmd)
-	return err
-}
-
-// ApplyHubWithTableAndMappings applies a LynqHub with custom table and extra mappings
-func ApplyHubWithTableAndMappings(adapter TestDatasourceAdapter, hubName, hubNamespace, mysqlNamespace, syncInterval, tableName string, extraMappings map[string]string) error {
-	yaml := adapter.HubYAML(hubName, hubNamespace, mysqlNamespace, syncInterval, tableName,
-		map[string]string{"uid": "id", "activate": "active"}, extraMappings)
 	cmd := exec.Command("kubectl", "apply", "-f", "-")
 	cmd.Stdin = utils.StringReader(yaml)
 	_, err := utils.Run(cmd)
@@ -365,9 +243,4 @@ var testDatasource TestDatasourceAdapter = newSQLTestAdapter()
 // GetTestDatasource returns the current test datasource adapter
 func GetTestDatasource() TestDatasourceAdapter {
 	return testDatasource
-}
-
-// SetTestDatasource sets the test datasource adapter (useful for testing different datasources)
-func SetTestDatasource(adapter TestDatasourceAdapter) {
-	testDatasource = adapter
 }

@@ -761,9 +761,21 @@ against.
 
 ### Testing Strategy
 
-- Unit tests: Template rendering, policy logic, dependency graph
-- Integration tests: Controller reconciliation against real API server
-- E2E tests: The same workflow runs on each supported datasource. Select the fixture with `LYNQ_E2E_DATASOURCE` or run all three with `make test-e2e-all`.
+- Unit tests: Template rendering, policy logic, dependency graph, webhook validation, metrics
+- Controller tests (`internal/controller`): reconciliation, on the fake client or envtest.
+  - Fake client (`testing.T`): status, conditions, events, readiness and dependency rules
+    (`newReadinessScenario`, `nodeSpecScenario`), and LynqHub sync over a fake datasource
+    (`hub_harness_test.go`, through `datasource.NewPoolWithFactory`).
+  - envtest (Ginkgo, `envtest_harness_test.go`): anything that needs a real API server: SSA
+    field managers and conflicts, patch strategies, ignoreFields, finalizers, orphan cleanup
+    and cross-namespace tracking. envtest has no kube-controller-manager: no ownerReference GC,
+    no pods, and a namespace never finishes deleting.
+  - Prefer one table that covers a behavior's cases and edge cases over one test per case.
+- E2E tests (kind): only what needs a real cluster: the manager's wiring (metrics, pprof,
+  webhook admission), a real database per datasource, and real Deployment controller timing or a
+  controller restart. A scenario that envtest or the fake client can express belongs there, not in
+  E2E. The same workflow runs on each supported datasource. Select the fixture with
+  `LYNQ_E2E_DATASOURCE` or run all three with `make test-e2e-all`.
 
 #### E2E Test Execution Guidelines
 
@@ -790,12 +802,13 @@ make test-e2e
 
 **CI Groups**: `.github/workflows/test-e2e.yml` splits the suite into matrix groups by
 focusing on top-level `Describe` names, and each group runs under a 30-minute `go test`
-timeout. A new top-level `Describe` that matches no group's focus falls into `other`. When a
-group's runtime approaches the timeout, move the slow scenarios to their own top-level
-`Describe`, add a group that focuses on it, and add the same name to `other`'s skip list.
-For example, `Readiness Regression` runs on its own because its gated-restart scenarios hold a
-Deployment not ready for longer than one timeout plus one periodic requeue, and `Rollout Progress
-Deadline` because each scenario waits out a 60s `progressDeadlineSeconds` plus a LynqForm requeue.
+timeout. `core` holds what depends on the datasource or on the manager's wiring (Manager, Pprof
+Endpoint, Resource Health Check, Datasource Behavior, Dependency Graph); `workloads` holds the
+scenarios that need the real Deployment controller's timing or a real controller restart. A new
+top-level `Describe` that matches no group's focus falls into `other`. When a group's runtime
+approaches the timeout, move the slow scenarios to their own top-level `Describe`, add a group
+that focuses on it, and add the same name to `other`'s skip list and to the branch `exclude`
+entries for PostgreSQL and SQLite.
 
 **Critical Rules**:
 1. **Always use 60-minute timeout minimum**: E2E tests build Docker images, create Kind clusters, install cert-manager, and deploy the operator. This takes significant time.

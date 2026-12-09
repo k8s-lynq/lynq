@@ -20,9 +20,8 @@ limitations under the License.
 //
 // A failed dependency (apply error or readiness timeout) skips its dependents unless they set
 // skipOnDependencyFailure=false; a dependency that is merely not ready yet blocks them
-// silently. These rows replace test/e2e/dependency_skip_e2e_test.go: the upstream Deployment
-// there never became available (non-existent image), which the fake cluster models by never
-// reporting it available, with a 1s timeoutSeconds instead of 20s.
+// silently. A failing upstream Deployment (for example a non-existent image) is modeled by never
+// reporting it available, with a 1s timeoutSeconds.
 
 package controller
 

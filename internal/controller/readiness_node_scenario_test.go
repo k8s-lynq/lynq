@@ -224,7 +224,7 @@ func assertNodeCondition(t *testing.T, node *lynqv1.LynqNode, condType string, w
 // waitForReady=false
 // =============================================================================
 
-// Replaces test/e2e/resource_readiness_e2e_test.go "waitForReady=false Behavior".
+// A waitForReady=false resource counts as Ready as soon as it is applied.
 func TestLynqNodeStatus_WaitForReadyFalseCountsResourceReadyAtOnce(t *testing.T) {
 	const deployName = "skip-wait-deploy"
 
@@ -312,7 +312,7 @@ func TestLynqNodeStatus_WaitForReadyFalseCountsResourceReadyAtOnce(t *testing.T)
 // Recovery of a timed-out Deployment
 // =============================================================================
 
-// Replaces test/e2e/resource_timeout_e2e_test.go "Recovery after fixing failing resource".
+// A Deployment that timed out recovers once its spec is fixed and it rolls out.
 func TestLynqNodeStatus_TimedOutDeploymentRecovers(t *testing.T) {
 	const (
 		deployID   = "recoverable-deployment"
@@ -426,7 +426,7 @@ func TestLynqNodeStatus_TimedOutDeploymentRecovers(t *testing.T) {
 // Template rendering errors
 // =============================================================================
 
-// Replaces test/e2e/template_error_e2e_test.go "non-existent variable reference".
+// A template that references a missing variable degrades the node and applies nothing.
 func TestLynqNodeStatus_TemplateReferencingMissingVariable(t *testing.T) {
 	cases := []struct {
 		name          string

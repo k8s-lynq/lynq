@@ -49,8 +49,7 @@ type crdManifest struct {
 	} `json:"spec"`
 }
 
-// Replaces test/e2e/dependency_skip_e2e_test.go "kubectl get lynqnodes shows Skipped column":
-// kubectl prints exactly the CRD's additionalPrinterColumns, so the column is checked here,
+// `kubectl get lynqnodes` shows a SKIPPED column. kubectl prints exactly the CRD's additionalPrinterColumns, so the column is checked here,
 // together with the schema field its jsonPath reads (the count itself is covered by
 // internal/controller TestDependencySkip_FailedDependencyAndSkipOnDependencyFailure).
 func TestLynqNodeCRD_PrinterColumns(t *testing.T) {
