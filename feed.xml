@@ -7,6 +7,38 @@
     <language>en</language>
     <atom:link href="https://lynq.sh/feed.xml" rel="self" type="application/rss+xml" />
     <item>
+      <title>Try Lynq in your browser: the Playground</title>
+      <link>https://lynq.sh/blog/introducing-the-playground</link>
+      <guid isPermaLink="true">https://lynq.sh/blog/introducing-the-playground</guid>
+      <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
+      <author>Lynq Team</author>
+      <description>The Playground runs Lynq's rendering engine and a SQLite table in a browser tab. Change rows with SQL, apply a LynqForm with kubectl, and see the objects the controller would create.</description>
+    </item>
+    <item>
+      <title>Lynq 1.2: PostgreSQL and SQLite datasources</title>
+      <link>https://lynq.sh/blog/lynq-1-2-postgresql-sqlite</link>
+      <guid isPermaLink="true">https://lynq.sh/blog/lynq-1-2-postgresql-sqlite</guid>
+      <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
+      <author>Lynq Team</author>
+      <description>Lynq 1.2 reads PostgreSQL tables and views and SQLite files, with the same mappings and node lifecycle as MySQL. It also adds lynq render and fixes how conflicts and stalled rollouts are reported.</description>
+    </item>
+    <item>
+      <title>Provision a namespace per customer from a MySQL table without writing a controller</title>
+      <link>https://lynq.sh/blog/namespace-per-customer</link>
+      <guid isPermaLink="true">https://lynq.sh/blog/namespace-per-customer</guid>
+      <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
+      <author>Lynq Team</author>
+      <description>A LynqForm with a Namespace and resources whose targetNamespace comes from the row. Lynq creates the namespace for each active row and removes it when the row goes. Walked through on a real cluster.</description>
+    </item>
+    <item>
+      <title>Roll out a LynqForm change to hundreds of rows one batch at a time</title>
+      <link>https://lynq.sh/blog/rollout-lynqform-change</link>
+      <guid isPermaLink="true">https://lynq.sh/blog/rollout-lynqform-change</guid>
+      <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
+      <author>Lynq Team</author>
+      <description>Set spec.rollout.maxSkew and a LynqForm change updates at most that many LynqNodes at once. progressDeadlineSeconds stops a rollout that stalls. Walked through on a real cluster.</description>
+    </item>
+    <item>
       <title>Is It Okay to Delegate Business Logic to Infrastructure?</title>
       <link>https://lynq.sh/blog/business-logic-in-infrastructure</link>
       <guid isPermaLink="true">https://lynq.sh/blog/business-logic-in-infrastructure</guid>
