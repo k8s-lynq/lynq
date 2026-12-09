@@ -154,7 +154,7 @@ export function Illustration({ id, inline = false }: { id: string; inline?: bool
           // Narrated videos start at the beginning when they scroll into view; with reduced motion the
           // most explanatory frame is shown instead, and the description is printed below.
           initialFrame={reduced ? posterFrame(meta, inline) : 0}
-          style={{ width: '100%', aspectRatio: `${WIDTH} / ${HEIGHT}` }}
+          style={{ width: '100%', lineHeight: 'normal', aspectRatio: `${WIDTH} / ${HEIGHT}` }}
           controls={!inline}
           loop
           clickToPlay={!inline}

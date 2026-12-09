@@ -188,7 +188,7 @@ export function IllustrationSequence({ items, label }: { items: SequenceItem[]; 
             compositionWidth={portrait?.width ?? WIDTH}
             compositionHeight={portrait?.height ?? HEIGHT}
             initialFrame={reduced ? posterFrame(meta, true) : 0}
-            style={{ width: '100%', height: '100%' }}
+            style={{ width: '100%', height: '100%', lineHeight: 'normal' }}
             controls={false}
             loop={false}
             clickToPlay={false}
