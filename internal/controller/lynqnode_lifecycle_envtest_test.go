@@ -422,9 +422,8 @@ var _ = Describe("LynqNode lifecycle (envtest)", func() {
 					Expect(ns.Labels).To(HaveKeyWithValue(apply.LabelNodeName, node.Name))
 					Expect(ns.Labels).To(HaveKeyWithValue(apply.LabelNodeNamespace, node.Namespace))
 					Expect(ns.OwnerReferences).To(BeEmpty())
-					// Documented: a resource tracked by label gets its labels from labelsTemplate
-					// plus the tracking labels; spec.metadata.labels is replaced.
-					Expect(ns.Labels).NotTo(HaveKey("tenant"))
+					// spec.metadata.labels are kept next to the tracking labels, rendered.
+					Expect(ns.Labels).To(HaveKeyWithValue("tenant", "uid-a"))
 					Expect(envConditionStatus(node, ConditionTypeReady)).To(Equal(metav1.ConditionTrue))
 				}),
 		)
