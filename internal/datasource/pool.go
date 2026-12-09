@@ -54,6 +54,7 @@ type Pool struct {
 
 	// newDatasource is the constructor used to build entries. It exists so tests can
 	// substitute a fake without opening real connections; production uses NewDatasource.
+	// Set through NewPoolWithFactory.
 	newDatasource func(SourceType, Config) (Datasource, error)
 }
 
@@ -64,9 +65,16 @@ type poolEntry struct {
 
 // NewPool creates an empty Pool backed by the real datasource constructor.
 func NewPool() *Pool {
+	return NewPoolWithFactory(NewDatasource)
+}
+
+// NewPoolWithFactory creates an empty Pool that builds its datasources with factory instead of
+// NewDatasource. It exists for tests (a fake datasource whose rows the test controls) and for
+// alternative drivers; the pooling, fingerprinting and release behavior are the same.
+func NewPoolWithFactory(factory func(SourceType, Config) (Datasource, error)) *Pool {
 	return &Pool{
 		entries:       make(map[PoolKey]*poolEntry),
-		newDatasource: NewDatasource,
+		newDatasource: factory,
 	}
 }
 

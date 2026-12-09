@@ -174,7 +174,12 @@ func (u *StatusUpdate) Apply(event StatusEvent) {
 	case EventSkippedResourcesUpdated:
 		payload := event.Payload.(SkippedResourcesPayload)
 		u.SkippedResources = &payload.Count
+		// The event carries the whole skipped set, so "none skipped" must clear the stored
+		// list. A nil slice reads as "not published" in applyUpdate and would keep it.
 		u.SkippedResourceIds = payload.Ids
+		if u.SkippedResourceIds == nil {
+			u.SkippedResourceIds = []string{}
+		}
 
 	case EventObservedGenerationUpdated:
 		payload := event.Payload.(ObservedGenerationPayload)

@@ -1712,10 +1712,16 @@ func (r *LynqNodeReconciler) getAPIVersionForKind(kind string) string {
 		return "apps/v1"
 	case "Job", "CronJob":
 		return "batch/v1"
-	case "Ingress":
+	case "Ingress", "NetworkPolicy":
 		return "networking.k8s.io/v1"
+	case "HorizontalPodAutoscaler":
+		return "autoscaling/v2"
+	case "PodDisruptionBudget":
+		return "policy/v1"
 	default:
-		// For unknown kinds, return v1 as default
+		// An applied-resource key records no group, so a raw manifest's kind outside the
+		// list above cannot be resolved here. Its cleanup fails and is retried, with an
+		// OrphanCleanupFailed event, rather than silently forgotten.
 		return "v1"
 	}
 }
@@ -1918,11 +1924,18 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 	previousKeys := renderTemplateKeys(node, node.Status.AppliedResources)
 	orphanedKeys := r.findOrphanedResources(previousKeys, currentKeys)
 
+	// An orphan whose cleanup failed stays in status.appliedResources, so the next reconcile
+	// retries it. Dropping its key would leave the object in the cluster for good, with no
+	// record that Lynq ever created it.
+	var pendingOrphanKeys []string
 	if len(orphanedKeys) > 0 {
 		logger.Info("Found orphaned resources", "count", len(orphanedKeys))
 		for _, orphanKey := range orphanedKeys {
 			if err := r.deleteOrphanedResource(ctx, node, orphanKey); err != nil {
 				logger.Error(err, "Failed to delete orphaned resource", "key", orphanKey)
+				r.Recorder.Eventf(node, corev1.EventTypeWarning, "OrphanCleanupFailed",
+					"Failed to clean up %s, removed from the template; retrying: %v", orphanKey, err)
+				pendingOrphanKeys = append(pendingOrphanKeys, orphanKey)
 			}
 		}
 	}
@@ -1973,10 +1986,11 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 	//
 	// Order is not otherwise observable: appliedResources is consumed as a set by
 	// findOrphanedResources and parsed per-element by parseAppliedResource.
-	appliedResourceKeys := make([]string, 0, len(currentKeys))
+	appliedResourceKeys := make([]string, 0, len(currentKeys)+len(pendingOrphanKeys))
 	for key := range currentKeys {
 		appliedResourceKeys = append(appliedResourceKeys, key)
 	}
+	appliedResourceKeys = append(appliedResourceKeys, pendingOrphanKeys...)
 	sort.Strings(appliedResourceKeys)
 
 	// Calculate complete status using centralized logic

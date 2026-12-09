@@ -30,62 +30,35 @@ jobs:
           - "1.34"
         test-group:
           - core
-          - policies
-          - templates
-          - resources
-          - readiness-regression
-          - rollout-deadline
-          - advanced
+          - workloads
           - other
         include:
-          # Core: Manager setup, datasource, garbage collection, finalizer, lifecycle hooks
+          # Core: the manager, its metrics and pprof endpoints, the admission webhook, a real
+          # Deployment becoming Ready, the hub reading the datasource, and lifecycle hook Jobs
+          # (a delete hook's reason comes from the row). The only group whose result depends on
+          # the datasource.
           - test-group: core
-            focus: "Manager|Datasource Behavior|LynqHub Garbage Collection|Finalizer Behavior|Lifecycle Hooks"
+            focus: "Manager|Pprof Endpoint|Resource Health Check|Datasource Behavior|Dependency Graph|Lifecycle Hooks"
             skip: ""
-          # Policies: Creation, deletion, conflict policies
-          - test-group: policies
-            focus: "CreationPolicy|DeletionPolicy|ConflictPolicy|PatchStrategy"
-            skip: ""
-          # Templates: Template functions, error handling, field ignore
-          - test-group: templates
-            focus: "Template Functions|Template Error Handling|Field-Level Ignore Control"
-            skip: ""
-          # Resources: Readiness, timeout, health check, orphan cleanup
-          - test-group: resources
-            focus: "Resource Readiness|Resource Timeout|Resource Health Check|Orphan Resource Cleanup"
-            skip: ""
-          # Readiness regression: external restarts and edits of a long-Ready Deployment
-          - test-group: readiness-regression
-            focus: "Readiness Regression"
-            skip: ""
-          # Rollout deadline: each scenario waits out a 60s progressDeadlineSeconds plus a requeue
-          - test-group: rollout-deadline
-            focus: "Rollout Progress Deadline"
-            skip: ""
-          # Advanced: Dependencies, cross-namespace, multi-template, metrics
-          - test-group: advanced
-            focus: "Dependency Graph|SkipOnDependencyFailure|Cross-Namespace|Multi-Template|Metrics Collection"
+          # Workloads: scenarios that need the real Deployment controller's timing (rolling
+          # updates, slow pods, an external rollout restart) or a real controller restart.
+          - test-group: workloads
+            focus: "Rollout maxSkew Feature|Rollout Progress Deadline|Readiness Regression|Bottleneck Regression"
             skip: ""
           # Other: Catch-all for any tests not in other groups (prevents missing new tests)
           - test-group: other
             focus: ""
-            skip: "Manager|Datasource Behavior|LynqHub Garbage Collection|Finalizer Behavior|Lifecycle Hooks|CreationPolicy|DeletionPolicy|ConflictPolicy|PatchStrategy|Template Functions|Template Error Handling|Field-Level Ignore Control|Resource Readiness|Resource Timeout|Resource Health Check|Orphan Resource Cleanup|Readiness Regression|Rollout Progress Deadline|Dependency Graph|SkipOnDependencyFailure|Cross-Namespace|Multi-Template|Metrics Collection"
-        # main, tags and manual runs keep the full matrix (72 jobs). Any other branch runs
-        # 10: every group on MySQL, and only the core group, which reads the datasource, on
+            skip: "Manager|Pprof Endpoint|Resource Health Check|Datasource Behavior|Dependency Graph|Lifecycle Hooks|Rollout maxSkew Feature|Rollout Progress Deadline|Readiness Regression|Bottleneck Regression"
+        # main, tags and manual runs keep the full matrix (27 jobs). Any other branch runs 5:
+        # every group on MySQL, and only the core group, which reads the datasource, on
         # PostgreSQL and SQLite, all on the newest Kubernetes version. The rest of the suite
         # does not depend on the datasource or the Kubernetes version.
         exclude: ${{ fromJSON(
           (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch')
           && '[]'
           || '[{"k8s-version":"1.32"},{"k8s-version":"1.33"},
-          {"datasource":"postgresql","test-group":"policies"},{"datasource":"postgresql","test-group":"templates"},
-          {"datasource":"postgresql","test-group":"resources"},{"datasource":"postgresql","test-group":"readiness-regression"},
-          {"datasource":"postgresql","test-group":"rollout-deadline"},{"datasource":"postgresql","test-group":"advanced"},
-          {"datasource":"postgresql","test-group":"other"},
-          {"datasource":"sqlite","test-group":"policies"},{"datasource":"sqlite","test-group":"templates"},
-          {"datasource":"sqlite","test-group":"resources"},{"datasource":"sqlite","test-group":"readiness-regression"},
-          {"datasource":"sqlite","test-group":"rollout-deadline"},{"datasource":"sqlite","test-group":"advanced"},
-          {"datasource":"sqlite","test-group":"other"}]'
+          {"datasource":"postgresql","test-group":"workloads"},{"datasource":"postgresql","test-group":"other"},
+          {"datasource":"sqlite","test-group":"workloads"},{"datasource":"sqlite","test-group":"other"}]'
           ) }}
     env:
       LYNQ_E2E_DATASOURCE: ${{ matrix.datasource }}

@@ -18,6 +18,7 @@ package status
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -575,4 +576,200 @@ func TestManager_DegradedReasonTransitionClearsPreviousReasonSeries(t *testing.T
 	for _, reason := range knownDegradedReasons {
 		assert.Equal(t, float64(0), degradedStatus(reason), "reason %s must be cleared after recovery", reason)
 	}
+}
+
+// TestManager_PublishedPayloadSetsGauges drives PublishFullStatus through a sync-mode
+// manager and reads the resulting Prometheus gauges. It replaces the metrics E2E scenarios,
+// which scraped the operator's /metrics endpoint after a Deployment became ready or failed.
+func TestManager_PublishedPayloadSetsGauges(t *testing.T) {
+	type publish struct {
+		ready, failed, desired, conflicted int32
+		conditions                         []metav1.Condition
+		degraded                           bool
+		reason                             string
+	}
+	cond := func(typ string, s metav1.ConditionStatus) metav1.Condition {
+		return metav1.Condition{Type: typ, Status: s, Reason: "Test"}
+	}
+	allReady := publish{
+		ready: 2, desired: 2,
+		conditions: []metav1.Condition{cond("Ready", metav1.ConditionTrue), cond("Degraded", metav1.ConditionFalse)},
+		reason:     "Healthy",
+	}
+	failing := publish{
+		ready: 0, failed: 1, desired: 1,
+		conditions: []metav1.Condition{cond("Ready", metav1.ConditionFalse), cond("Degraded", metav1.ConditionTrue)},
+		degraded:   true, reason: "ResourceFailures",
+	}
+
+	tests := []struct {
+		name          string
+		nodeExists    bool
+		steps         []publish
+		wantReady     float64
+		wantDesired   float64
+		wantFailed    float64
+		wantConflict  float64
+		wantCondition map[string]float64 // condition type -> gauge value
+		wantDegraded  string             // reason expected at 1; "" means every reason is 0
+	}{
+		{
+			name:          "all resources ready",
+			nodeExists:    true,
+			steps:         []publish{allReady},
+			wantReady:     2,
+			wantDesired:   2,
+			wantFailed:    0,
+			wantCondition: map[string]float64{"Ready": 1, "Degraded": 0},
+		},
+		{
+			name:          "failed resource degrades the node",
+			nodeExists:    true,
+			steps:         []publish{failing},
+			wantReady:     0,
+			wantDesired:   1,
+			wantFailed:    1,
+			wantCondition: map[string]float64{"Ready": 0, "Degraded": 1},
+			wantDegraded:  "ResourceFailures",
+		},
+		{
+			name:       "conflict only reports the conflict reason",
+			nodeExists: true,
+			steps: []publish{{
+				ready: 1, desired: 2, conflicted: 1,
+				conditions: []metav1.Condition{cond("Ready", metav1.ConditionFalse), cond("Conflicted", metav1.ConditionTrue)},
+				degraded:   true, reason: "ResourceConflicts",
+			}},
+			wantReady:     1,
+			wantDesired:   2,
+			wantConflict:  1,
+			wantCondition: map[string]float64{"Ready": 0, "Conflicted": 1},
+			wantDegraded:  "ResourceConflicts",
+		},
+		{
+			name:          "ready node that starts failing flips every gauge",
+			nodeExists:    true,
+			steps:         []publish{allReady, failing},
+			wantReady:     0,
+			wantDesired:   1,
+			wantFailed:    1,
+			wantCondition: map[string]float64{"Ready": 0, "Degraded": 1},
+			wantDegraded:  "ResourceFailures",
+		},
+		{
+			name:          "failing node that recovers clears the degraded series",
+			nodeExists:    true,
+			steps:         []publish{failing, allReady},
+			wantReady:     2,
+			wantDesired:   2,
+			wantFailed:    0,
+			wantCondition: map[string]float64{"Ready": 1, "Degraded": 0},
+		},
+		{
+			name:       "unknown condition status maps to 2",
+			nodeExists: true,
+			steps: []publish{{
+				desired:    3,
+				conditions: []metav1.Condition{cond("Ready", metav1.ConditionUnknown)},
+				reason:     "Healthy",
+			}},
+			wantDesired:   3,
+			wantCondition: map[string]float64{"Ready": 2},
+		},
+		{
+			name:          "metrics are set even when the LynqNode is gone",
+			nodeExists:    false,
+			steps:         []publish{failing},
+			wantReady:     0,
+			wantDesired:   1,
+			wantFailed:    1,
+			wantCondition: map[string]float64{"Ready": 0, "Degraded": 1},
+			wantDegraded:  "ResourceFailures",
+		},
+		{
+			name:          "republishing an unchanged status keeps the gauges",
+			nodeExists:    true,
+			steps:         []publish{allReady, allReady},
+			wantReady:     2,
+			wantDesired:   2,
+			wantCondition: map[string]float64{"Ready": 1, "Degraded": 0},
+		},
+	}
+
+	scheme := runtime.NewScheme()
+	require.NoError(t, lynqv1.AddToScheme(scheme))
+
+	for i, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			node := &lynqv1.LynqNode{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:       fmt.Sprintf("gauge-node-%d", i),
+					Namespace:  "metrics-ns",
+					Generation: 1,
+				},
+			}
+			builder := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(node)
+			if tt.nodeExists {
+				builder = builder.WithObjects(node)
+			}
+			m := NewManager(builder.Build(), WithSyncMode())
+
+			for _, p := range tt.steps {
+				m.PublishFullStatus(node, p.ready, p.failed, p.desired, p.conflicted, p.conditions, nil, p.degraded, p.reason)
+			}
+
+			n, ns := node.Name, node.Namespace
+			assert.Equal(t, tt.wantReady, testutil.ToFloat64(metrics.LynqNodeResourcesReady.WithLabelValues(n, ns)), "lynqnode_resources_ready")
+			assert.Equal(t, tt.wantDesired, testutil.ToFloat64(metrics.LynqNodeResourcesDesired.WithLabelValues(n, ns)), "lynqnode_resources_desired")
+			assert.Equal(t, tt.wantFailed, testutil.ToFloat64(metrics.LynqNodeResourcesFailed.WithLabelValues(n, ns)), "lynqnode_resources_failed")
+			assert.Equal(t, tt.wantConflict, testutil.ToFloat64(metrics.LynqNodeResourcesConflicted.WithLabelValues(n, ns)), "lynqnode_resources_conflicted")
+			for typ, want := range tt.wantCondition {
+				assert.Equal(t, want, testutil.ToFloat64(metrics.LynqNodeConditionStatus.WithLabelValues(n, ns, typ)),
+					"lynqnode_condition_status{type=%s}", typ)
+			}
+			for _, reason := range knownDegradedReasons {
+				want := 0.0
+				if reason == tt.wantDegraded {
+					want = 1
+				}
+				assert.Equal(t, want, testutil.ToFloat64(metrics.LynqNodeDegradedStatus.WithLabelValues(n, ns, reason)),
+					"lynqnode_degraded_status{reason=%s}", reason)
+			}
+		})
+	}
+}
+
+// TestManager_NothingSkippedClearsStoredSkippedIds guards the recovery path: once a
+// dependency recovers, the controller publishes a zero count with nil IDs, and the IDs
+// skipped before must not stay next to skippedResources=0.
+func TestManager_NothingSkippedClearsStoredSkippedIds(t *testing.T) {
+	ctx := context.Background()
+	scheme := runtime.NewScheme()
+	require.NoError(t, lynqv1.AddToScheme(scheme))
+
+	node := &lynqv1.LynqNode{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-node", Namespace: "default"},
+		Spec:       lynqv1.LynqNodeSpec{UID: "node1"},
+	}
+	fakeClient := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(node).
+		WithStatusSubresource(node).
+		Build()
+	m := NewManager(fakeClient, WithSyncMode())
+	key := types.NamespacedName{Name: node.Name, Namespace: node.Namespace}
+
+	// Given a node with two resources skipped
+	m.PublishSkippedResources(node, 2, []string{"a", "b"})
+	current := &lynqv1.LynqNode{}
+	require.NoError(t, fakeClient.Get(ctx, key, current))
+	require.Equal(t, []string{"a", "b"}, current.Status.SkippedResourceIds)
+
+	// When nothing is skipped any more
+	m.PublishSkippedResources(node, 0, nil)
+
+	// Then both the count and the IDs are cleared
+	require.NoError(t, fakeClient.Get(ctx, key, current))
+	assert.Zero(t, current.Status.SkippedResources)
+	assert.Empty(t, current.Status.SkippedResourceIds)
 }
