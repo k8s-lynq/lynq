@@ -91,13 +91,34 @@ def review_items(cfg: dict, since: str, until: str) -> list[dict]:
 
 # ---------------------------------------------------------------- drift (checkable facts)
 
+def preparing_release(latest: str) -> str | None:
+    """The version of the newest dated CHANGELOG section, if it is newer than the latest tag.
+
+    A release-prep PR cuts the changelog and moves the pins before the tag exists, so its pins
+    name the release being prepared.
+    """
+    m = re.search(r"^## \[(\d+)\.(\d+)\.(\d+)\] - \d{4}-\d{2}-\d{2}", read("CHANGELOG.md"), re.M)
+    if not m:
+        return None
+    tag = STABLE_TAG.match(latest)
+    newest = tuple(int(x) for x in m.groups())
+    if tag and newest <= tuple(int(x) for x in tag.groups()):
+        return None
+    return ".".join(m.groups())
+
+
 def check_pins(cfg: dict, latest: str) -> list[str]:
+    allowed = {latest.lstrip("v")}
+    preparing = preparing_release(latest)
+    if preparing:
+        allowed.add(preparing)
     errs = []
     for pin in cfg["pins"]:
         for m in re.finditer(pin["pattern"], read(pin["file"])):
             found = m.group(1)
-            if found.lstrip("v") != latest.lstrip("v"):
-                errs.append(f"{pin['file']}: pins {found}, latest stable release is {latest}")
+            if found.lstrip("v") not in allowed:
+                want = f"{latest} (or {preparing}, being prepared)" if preparing else latest
+                errs.append(f"{pin['file']}: pins {found}, latest stable release is {want}")
     return errs
 
 
