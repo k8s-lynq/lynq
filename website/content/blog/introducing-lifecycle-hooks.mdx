@@ -6,7 +6,7 @@ author: Lynq Team
 draft: true
 tags: [hooks, lifecycle, operations]
 ---
-{/* Draft. Not yet verified on a cluster: add captured output (scripts/capture/capture.sh) before publishing. */}
+{/* Draft. Publish after the release that ships hooks: run the Website Capture workflow (capture.sh part "hooks", files hk-01 to hk-09), then show the HOOK column (hk-01), the hook events (hk-03) and the postDelete log with its .deleteReason (hk-08) with <Captured />. */}
 
 A LynqForm can now run a Job at four points of every LynqNode's life: before a change is applied
 (`preApply`), after it is Ready (`postApply`), and before and after its resources are cleaned up

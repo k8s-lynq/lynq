@@ -1,0 +1,28 @@
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: sandbox-hub
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    syncInterval: 1m
+    mysql:
+      host: mysql.internal.svc.cluster.local
+      port: 3306
+      database: accounts_db
+      table: developer_accounts_with_limits
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+  valueMappings:
+    uid: account_id
+    activate: is_active
+  extraValueMappings:
+    planType: plan_type
+    region: region
+    apiReplicas: api_replicas
+    rateLimitRps: rate_limit_rps
+    storageGb: storage_gb
+    ownerEmail: owner_email

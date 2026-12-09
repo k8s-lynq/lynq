@@ -197,11 +197,12 @@ var (
 		[]string{"lynqnode", "namespace", "stage", "hook"},
 	)
 
-	// HookRunsTotal counts finished hook runs by result: succeeded, failed or timeout.
+	// HookRunsTotal counts finished hook runs by result: succeeded, failed, timeout or
+	// render-error (the hook's Job could not be rendered, so no Job was created).
 	HookRunsTotal = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "lynqnode_hook_runs_total",
-			Help: "Finished LynqNode lifecycle hook runs by result (succeeded, failed, timeout)",
+			Help: "Finished LynqNode lifecycle hook runs by result (succeeded, failed, timeout, render-error)",
 		},
 		[]string{"namespace", "stage", "hook", "result"},
 	)

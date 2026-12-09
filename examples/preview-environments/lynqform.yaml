@@ -1,0 +1,149 @@
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: preview-stack
+  namespace: lynq-system
+spec:
+  hubId: preview-hub
+
+  namespaces:
+    - id: ns
+      nameTemplate: "preview-{{ .uid }}"
+      spec:
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            preview-env: "{{ .uid }}"
+            opened-by: "{{ .openedBy }}"
+
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-app"
+      targetNamespace: "preview-{{ .uid }}"
+      dependIds: ["ns"]
+      deletionPolicy: Delete
+      waitForReady: true
+      timeoutSeconds: 300
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}"
+            commit: "{{ .commitSha }}"
+        spec:
+          replicas: 1
+          selector:
+            matchLabels:
+              app: "{{ .uid }}"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}"
+                commit: "{{ .commitSha }}"
+            spec:
+              containers:
+                - name: app
+                  image: "{{ .imageTag }}"
+                  ports:
+                    - containerPort: 8080
+                  env:
+                    - name: PREVIEW_ENV_ID
+                      value: "{{ .uid }}"
+                    - name: BRANCH
+                      value: "{{ .branch }}"
+                  resources:
+                    requests:
+                      cpu: 200m
+                      memory: 256Mi
+                    limits:
+                      cpu: 500m
+                      memory: 512Mi
+
+  services:
+    - id: svc
+      nameTemplate: "{{ .uid }}-svc"
+      targetNamespace: "preview-{{ .uid }}"
+      dependIds: ["app"]
+      deletionPolicy: Delete
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}"
+          ports:
+            - port: 80
+              targetPort: 8080
+
+  ingresses:
+    - id: ingress
+      nameTemplate: "{{ .uid }}-ingress"
+      targetNamespace: "preview-{{ .uid }}"
+      dependIds: ["svc"]
+      deletionPolicy: Delete
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        metadata:
+          annotations:
+            cert-manager.io/cluster-issuer: letsencrypt-prod
+            nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+        spec:
+          ingressClassName: nginx
+          tls:
+            - hosts:
+                - "{{ .uid }}.{{ .baseDomain }}"
+              secretName: "{{ .uid }}-tls"
+          rules:
+            - host: "{{ .uid }}.{{ .baseDomain }}"
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: "{{ .uid }}-svc"
+                        port:
+                          number: 80
+
+  hooks:
+    # Runs once every resource of a revision is Ready. The LynqNode is Ready only after it succeeds.
+    postApply:
+      - id: smoke
+        timeoutSeconds: 120
+        spec:
+          apiVersion: batch/v1
+          kind: Job
+          spec:
+            backoffLimit: 3
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: smoke
+                    image: busybox:1.36
+                    command: ["wget", "-q", "-O", "/dev/null", "http://{{ .uid }}-svc.preview-{{ .uid }}.svc"]
+    # Runs after the preview's resources are removed. Lynq retries it with backoff until it succeeds.
+    postDelete:
+      - id: release
+        spec:
+          apiVersion: batch/v1
+          kind: Job
+          spec:
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: release
+                    image: curlimages/curl:8.11.1
+                    env:
+                      - name: TOKEN
+                        valueFrom: { secretKeyRef: { name: preview-cleanup, key: token } }
+                    command:
+                      - sh
+                      - -c
+                      - >-
+                        curl -fsS -X DELETE -H "Authorization: Bearer $TOKEN"
+                        "https://ci.company.com/api/previews/{{ .uid }}?reason={{ .deleteReason }}"

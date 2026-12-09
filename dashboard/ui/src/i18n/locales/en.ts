@@ -339,6 +339,31 @@ const en = {
     namespace: "Namespace",
   },
 
+  // Lifecycle hooks (status.hooks)
+  hooks: {
+    title: "Lifecycle Hooks",
+    hook: "Hook",
+    job: "Job",
+    attempt: "Attempt",
+    startedAt: "Started",
+    duration: "Duration",
+    seconds: "{{count}}s",
+    revision: "Revision",
+    completed: "last completed",
+    retryHint: "Read the Job's logs, fix the hook, then run it again:",
+    skipHint: "Lynq retries this delete hook with backoff. To finish the deletion without it:",
+    phase: {
+      PreApply: "Pre-apply hook",
+      Applying: "Applying",
+      PostApply: "Post-apply hook",
+      Synced: "Hooks done",
+      Failed: "Hook failed",
+      PreDelete: "Pre-delete hook",
+      Cleanup: "Cleaning up",
+      PostDelete: "Post-delete hook",
+    },
+  },
+
   // Charts
   charts: {
     ready: "Ready",

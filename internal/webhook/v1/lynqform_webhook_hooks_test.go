@@ -134,5 +134,6 @@ func TestExampleFormsWithHooksAreValid(t *testing.T) {
 		assert.NoError(t, err, path)
 		assert.Empty(t, warnings, path)
 	}
-	assert.GreaterOrEqual(t, withHooks, 3, "the lifecycle-hooks, database and preview examples run hooks")
+	assert.GreaterOrEqual(t, withHooks, 5,
+		"the lifecycle-hooks, customer-web database and preview, preview-environments and developer-sandboxes examples run hooks")
 }

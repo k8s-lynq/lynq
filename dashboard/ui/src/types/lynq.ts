@@ -141,6 +141,38 @@ export interface LynqNodeSpec {
   data?: Record<string, unknown>
 }
 
+// Lifecycle hooks (api/v1/hook_types.go)
+export type HookStage = 'PreApply' | 'PostApply' | 'PreDelete' | 'PostDelete'
+export type HookPhase =
+  | 'PreApply'
+  | 'Applying'
+  | 'PostApply'
+  | 'Synced'
+  | 'Failed'
+  | 'PreDelete'
+  | 'Cleanup'
+  | 'PostDelete'
+
+/** The hook run a LynqNode is on, or the last one that failed. */
+export interface HookRun {
+  stage: HookStage
+  id: string
+  job: string
+  attempt: number
+  startedAt?: string
+  finishedAt?: string
+}
+
+/** status.hooks: written by the controller on hook transitions only. */
+export interface HookStatus {
+  phase?: HookPhase
+  revision?: string
+  completedRevision?: string
+  current?: HookRun
+  retryToken?: string
+  message?: string
+}
+
 export interface LynqNodeStatus {
   desiredResources: number
   readyResources: number
@@ -149,6 +181,7 @@ export interface LynqNodeStatus {
   skippedResourceIds?: string[]
   appliedResources?: string[]
   conditions: Condition[]
+  hooks?: HookStatus
 }
 
 export interface LynqNode {

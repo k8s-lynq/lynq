@@ -68,6 +68,8 @@ env:
 
 ### Operator Permissions
 
+The names on this page (`lynq-controller-manager`, `lynq-manager-role`) are those of the plain manifests and of a Helm release named `lynq`, as in [Install](/docs/install). The chart derives them from the release name: a release named `ops` creates `ops-lynq-controller-manager`. The controller Deployment names its service account: `kubectl get deployment -n lynq-system -o jsonpath='{.items[*].spec.template.spec.serviceAccountName}'`.
+
 The default RBAC in `config/rbac/` grants the operator service account (`lynq-controller-manager`):
 
 | Resource | Verbs | Scope |

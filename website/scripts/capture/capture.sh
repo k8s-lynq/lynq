@@ -11,7 +11,7 @@
 #   KEEP=0 website/scripts/capture/capture.sh     # also delete the cluster afterwards
 #   LYNQ_VERSION=1.1.23 …                         # pin a chart version (default: latest)
 #   KIND_IMAGE=kindest/node:v1.33.0 …              # node image for a new cluster (default: v1.34.0)
-#   ONLY="troubleshoot rollout" …                  # run some parts: hero, troubleshoot, rollout, dashboard, namespaces
+#   ONLY="troubleshoot rollout" …                  # run some parts: hero, troubleshoot, rollout, dashboard, namespaces, hooks
 #
 # The dashboard part screenshots the Lynq Dashboard (light and dark) into
 # website/public/captures/dashboard/; it shows what the other parts left, so run it after them:
@@ -326,6 +326,38 @@ sc ns-14-deactivate-gamma "UPDATE tenants SET active = FALSE WHERE id = 'gamma';
 until_ok 180 hasc namespace/gamma '{.metadata.labels.lynq\.sh/orphaned}' true
 kc ns-15-retained get namespace gamma --show-labels
 kc ns-16-retained-contents get resourcequota,networkpolicy,deployment -n gamma
+fi
+
+# --- hooks: lifecycle hooks around a row's life (docs: concepts/lifecycle-hooks, blog) ----------
+# Needs a chart with lifecycle hooks (1.3.0 or later).
+if run hooks; then
+NS2=hooks
+HK="$ROOT/examples/lifecycle-hooks"
+log "lifecycle hooks scenario in namespace $NS2"
+sql "DELETE FROM customers; $(sed -n '/^INSERT/,$p' "$EXAMPLE/rows.sql")"
+k delete namespace "$NS2" --ignore-not-found --wait >/dev/null
+k create namespace "$NS2" >/dev/null
+k -n "$NS2" create secret generic mysql-credentials --from-literal=password="$DB_PASSWORD" >/dev/null
+k -n "$NS2" apply -f "$EXAMPLE/lynqhub.yaml" -f "$HK/lynqform.yaml" >/dev/null
+# A new row: migrate runs before anything is applied, smoke once the Deployment is Ready.
+until_ok 300 has "$NS2" lynqnode/acme-web '{.status.hooks.phase}' Synced
+until_ok 300 has "$NS2" lynqnode/gamma-web '{.status.hooks.phase}' Synced
+kn hk-01-get-nodes get lynqnodes
+kn hk-02-get-jobs get jobs -L lynq.sh/hook-stage,lynq.sh/hook-id
+kn hk-03-events events --for lynqnode/acme-web
+kn hk-04-hook-status get lynqnode acme-web -o 'jsonpath={.status.hooks}'
+
+# A row change is a new revision: both apply hooks run again, once.
+sc hk-05-update-image "UPDATE customers SET image = 'nginx:1.28' WHERE id = 'acme';"
+until_ok 300 bash -c "[ \$(kubectl --context $CTX -n $NS2 get jobs -l lynq.sh/node=acme-web,lynq.sh/hook-id=smoke -o name | wc -l) -ge 2 ]"
+until_ok 300 has "$NS2" lynqnode/acme-web '{.status.hooks.phase}' Synced
+kn hk-06-jobs-after-update get jobs -l lynq.sh/node=acme-web -L lynq.sh/hook-id,lynq.sh/hook-revision
+
+# A deactivated row: the postDelete hook runs after cleanup and reads .deleteReason.
+sc hk-07-deactivate-acme "UPDATE customers SET active = FALSE WHERE id = 'acme';"
+until_ok 300 bash -c "! kubectl --context $CTX -n $NS2 get lynqnode acme-web"
+kn hk-08-farewell-logs logs -l lynq.sh/hook-id=farewell
+kn hk-09-delete-events get events --field-selector involvedObject.name=acme-web --sort-by=.lastTimestamp
 fi
 
 cat >"$OUT/meta.json" <<EOF
