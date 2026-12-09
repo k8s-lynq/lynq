@@ -180,6 +180,26 @@ func TestLynqFormValidator_Validate(t *testing.T) {
 			}(),
 		},
 		{
+			// The webhook cannot know the hub's extraValueMappings, so a variable only a mapping
+			// supplies must not be rejected here; a row that lacks it fails when its node renders.
+			name: "extraValueMappings variables in name, labels and annotations templates are accepted",
+			form: func() *lynqv1.LynqForm {
+				r := cm("a", `{{ .uid }}-{{ .planId | default "basic" }}`)
+				r.LabelsTemplate = map[string]string{"plan": "{{ .plan }}"}
+				r.AnnotationsTemplate = map[string]string{"region": "{{ .region | upper }}"}
+				return formWith(r)
+			}(),
+		},
+		{
+			name: "unknown function in labelsTemplate is still rejected without executing it",
+			form: func() *lynqv1.LynqForm {
+				r := cm("a", "{{ .uid }}-a")
+				r.LabelsTemplate = map[string]string{"plan": "{{ .plan | nosuchfunc }}"}
+				return formWith(r)
+			}(),
+			wantErr: []string{"invalid LabelsTemplate[plan]", `function "nosuchfunc" not defined`},
+		},
+		{
 			name: "form without resources is accepted",
 			form: formWith(),
 		},

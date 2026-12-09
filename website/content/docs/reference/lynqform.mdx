@@ -63,9 +63,9 @@ nameTemplate: string                 # Go template for metadata.name (optional; 
 spec: object                         # Kubernetes resource spec (required)
 
 # Optional — templates
-labelsTemplate:                      # Template-enabled labels applied to the resource
+labelsTemplate:                      # Template-enabled labels, merged over spec.metadata.labels
   key: "{{ .uid }}-value"
-annotationsTemplate:                 # Template-enabled annotations
+annotationsTemplate:                 # Template-enabled annotations, merged over spec.metadata.annotations
   key: value
 targetNamespace: string              # Target namespace; defaults to LynqNode's namespace
 
@@ -239,7 +239,7 @@ The admission webhook enforces:
 - Each `TResource.id` must be non-empty and unique across every resource and hook of the form
 - `dependIds` must reference IDs that exist within the same form
 - `dependIds` must not form cycles
-- `nameTemplate` and `labelsTemplate`/`annotationsTemplate` must be valid Go templates
+- `nameTemplate` and `labelsTemplate`/`annotationsTemplate` must be valid Go templates that call only defined functions. They are parsed, not executed, so they may use any `extraValueMappings` variable; a variable a row does not supply fails that LynqNode when it renders
 - Each hook `id` must be non-empty and unique; the CRD also requires lowercase letters, digits and `-`, starting and ending with a letter or digit, at most 40 characters
 - Each hook `spec` must be a `batch/v1` `Job` with `spec.template` set. A Job that sets `metadata.name`, `generateName` or `namespace` is accepted with a warning: Lynq names the Job and runs it in the LynqNode's namespace
 

@@ -267,10 +267,10 @@ func Object(engine *template.Engine, resource lynqv1.TResource, vars template.Va
 	}
 	obj.SetNamespace(targetNamespace)
 
-	labels := resource.LabelsTemplate
-	if labels == nil {
-		labels = make(map[string]string)
-	}
+	// Labels and annotations merge, in rising precedence: the ones written in the resource's
+	// spec.metadata, then labelsTemplate / annotationsTemplate, then Lynq's own keys. Setting
+	// only the latter two used to drop everything written in spec.metadata.
+	labels := mergeMetadata(obj.GetLabels(), resource.LabelsTemplate)
 
 	// Cross-namespace resources and Namespaces cannot have ownerReferences: track them by label.
 	isCrossNamespace := targetNamespace != nodeNamespace
@@ -284,10 +284,7 @@ func Object(engine *template.Engine, resource lynqv1.TResource, vars template.Va
 		obj.SetLabels(labels)
 	}
 
-	annotations := resource.AnnotationsTemplate
-	if annotations == nil {
-		annotations = make(map[string]string)
-	}
+	annotations := mergeMetadata(obj.GetAnnotations(), resource.AnnotationsTemplate)
 
 	// Record the DeletionPolicy: an orphaned resource is no longer in the template, so the
 	// annotation is the only place left to read it from.
@@ -400,4 +397,17 @@ func KeepString(resourceKind string, fieldPath []string) bool {
 	default:
 		return false
 	}
+}
+
+// mergeMetadata returns a new map with base's entries overridden by override's. Neither input is
+// modified: override is the resource's own labelsTemplate / annotationsTemplate.
+func mergeMetadata(base, override map[string]string) map[string]string {
+	merged := make(map[string]string, len(base)+len(override))
+	for k, v := range base {
+		merged[k] = v
+	}
+	for k, v := range override {
+		merged[k] = v
+	}
+	return merged
 }

@@ -4,9 +4,9 @@
   "private": true,
   "scripts": {
     "tokens": "node scripts/gen-tokens.mjs",
-    "predev": "node scripts/gen-tokens.mjs && node scripts/render-examples.mjs && node scripts/copy-sqlite.mjs",
+    "predev": "node scripts/gen-tokens.mjs && node scripts/render-examples.mjs && node scripts/copy-sqlite.mjs && node scripts/gen-notices.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/gen-tokens.mjs && node scripts/render-examples.mjs && node scripts/copy-sqlite.mjs",
+    "prebuild": "node scripts/gen-tokens.mjs && node scripts/render-examples.mjs && node scripts/copy-sqlite.mjs && node scripts/gen-notices.mjs",
     "build": "next build",
     "postbuild": "node scripts/postbuild.mjs",
     "check": "node scripts/check-content.mjs && node scripts/check-links.mjs && node scripts/check-wasm.mjs",

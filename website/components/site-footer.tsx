@@ -32,6 +32,7 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
       { label: 'Contribute', href: '/docs/contribute/development' },
       { label: 'RSS', href: '/feed.xml' },
       { label: 'llms.txt', href: '/llms.txt' },
+      { label: 'Third-party notices', href: '/notices' },
     ],
   },
 ];
