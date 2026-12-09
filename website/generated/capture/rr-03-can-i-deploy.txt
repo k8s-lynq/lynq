@@ -1,0 +1,2 @@
+$ kubectl auth can-i patch deployments --as=system:serviceaccount:redeploy:ci -n redeploy
+no

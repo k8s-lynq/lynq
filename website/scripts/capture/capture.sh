@@ -11,7 +11,8 @@
 #   KEEP=0 website/scripts/capture/capture.sh     # also delete the cluster afterwards
 #   LYNQ_VERSION=1.1.23 …                         # pin a chart version (default: latest)
 #   KIND_IMAGE=kindest/node:v1.33.0 …              # node image for a new cluster (default: v1.34.0)
-#   ONLY="troubleshoot rollout" …                  # run some parts: hero, troubleshoot, rollout, dashboard, namespaces
+#   ONLY="troubleshoot rollout" …                  # run some parts: hero, troubleshoot, rollout, restart, dashboard, namespaces
+#   LYNQ_IMAGE=ghcr.io/k8s-lynq/lynq:dev …         # install ./chart with a locally built image instead (make docker-build IMG=…)
 #
 # The dashboard part screenshots the Lynq Dashboard (light and dark) into
 # website/public/captures/dashboard/; it shows what the other parts left, so run it after them:
@@ -51,7 +52,15 @@ trap diagnose ERR
 KIND_IMAGE="${KIND_IMAGE:-kindest/node:v1.34.0}"
 if ! kind get clusters | grep -qx "$CLUSTER"; then
   log "creating kind cluster $CLUSTER ($KIND_IMAGE)"
-  kind create cluster --name "$CLUSTER" --image "$KIND_IMAGE" --wait 120s
+  # containerd reads registry hosts from certs.d, so the restart part can add a local registry.
+  kind create cluster --name "$CLUSTER" --image "$KIND_IMAGE" --wait 120s --config - <<'KIND'
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+containerdConfigPatches:
+  - |-
+    [plugins."io.containerd.grpc.v1.cri".registry]
+      config_path = "/etc/containerd/certs.d"
+KIND
 fi
 
 log "installing cert-manager $CERT_MANAGER"
@@ -59,11 +68,21 @@ k apply -f "https://github.com/cert-manager/cert-manager/releases/download/$CERT
 k wait --for=condition=Available --timeout=300s -n cert-manager \
   deployment/cert-manager deployment/cert-manager-webhook deployment/cert-manager-cainjector >/dev/null
 
-log "installing Lynq from the published chart"
-helm repo add lynq https://k8s-lynq.github.io/lynq --force-update >/dev/null
-helm repo update lynq >/dev/null
-helm upgrade --install lynq lynq/lynq --kube-context "$CTX" -n lynq-system --create-namespace \
-  ${LYNQ_VERSION:+--version "$LYNQ_VERSION"} --wait --timeout 5m >/dev/null
+if [[ -n "${LYNQ_IMAGE:-}" ]]; then
+  # A build that is not released yet: output captured this way documents unreleased behavior.
+  log "installing Lynq from ./chart with $LYNQ_IMAGE"
+  kind load docker-image "$LYNQ_IMAGE" --name "$CLUSTER" >/dev/null
+  repo="${LYNQ_IMAGE%:*}"
+  helm upgrade --install lynq "$ROOT/chart" --kube-context "$CTX" -n lynq-system --create-namespace \
+    --set image.registry="${repo%%/*}" --set image.repository="${repo#*/}" --set image.tag="${LYNQ_IMAGE##*:}" \
+    --set image.pullPolicy=IfNotPresent --wait --timeout 5m >/dev/null
+else
+  log "installing Lynq from the published chart"
+  helm repo add lynq https://k8s-lynq.github.io/lynq --force-update >/dev/null
+  helm repo update lynq >/dev/null
+  helm upgrade --install lynq lynq/lynq --kube-context "$CTX" -n lynq-system --create-namespace \
+    ${LYNQ_VERSION:+--version "$LYNQ_VERSION"} --wait --timeout 5m >/dev/null
+fi
 CHART_VERSION="$(helm list --kube-context "$CTX" -n lynq-system -f '^lynq$' -o json | sed -E 's/.*"chart":"lynq-([^"]+)".*"app_version":"([^"]*)".*/\1 \2/')"
 
 # --- database ------------------------------------------------------------------------------
@@ -280,6 +299,63 @@ until_ok 600 has "$NS2" lynqform/web '{.status.rollout.phase}' Complete
 kn ro-13-get-form-recovered get lynqform web
 fi
 
+# --- restart: rollout.restartedAt redeploys a mutable tag (blog: redeploy latest from CI) ------
+if run restart; then
+NS2=redeploy
+RR="$ROOT/examples/rollout-restart"
+REG=lynq-capture-registry
+log "restart scenario in namespace $NS2"
+# A registry the nodes pull localhost:5001/... from, standing in for the one CI pushes to.
+if [[ "$(docker inspect -f '{{.State.Running}}' "$REG" 2>/dev/null)" != true ]]; then
+  docker rm -f "$REG" >/dev/null 2>&1 || true
+  docker run -d --restart=always -p 127.0.0.1:5001:5000 --network bridge --name "$REG" registry:2 >/dev/null
+fi
+docker network connect kind "$REG" 2>/dev/null || true
+for node in $(kind get nodes --name "$CLUSTER"); do
+  docker exec "$node" mkdir -p /etc/containerd/certs.d/localhost:5001
+  printf '[host."http://%s:5000"]\n' "$REG" | docker exec -i "$node" cp /dev/stdin /etc/containerd/certs.d/localhost:5001/hosts.toml
+done
+# A good build is nginx; a broken one is busybox, which exits at once and never serves.
+push() { docker pull -q "$1" >/dev/null; docker tag "$1" localhost:5001/shop:latest; docker push -q localhost:5001/shop:latest >/dev/null; }
+push nginx:1.27
+
+sql "DROP TABLE IF EXISTS shops; $(cat "$ROOT/examples/rollout/rows.sql")"
+k delete namespace "$NS2" --ignore-not-found --wait >/dev/null
+k create namespace "$NS2" >/dev/null
+k -n "$NS2" create secret generic mysql-credentials --from-literal=password="$DB_PASSWORD" >/dev/null
+k -n "$NS2" apply -f "$ROOT/examples/rollout/lynqhub.yaml" -f "$RR/lynqform.yaml" -f "$RR/ci-rbac.yaml" >/dev/null
+until_ok 300 has "$NS2" lynqhub/shops '{.status.ready}' 10
+kn rr-01-get-form get lynqform web
+ci="system:serviceaccount:$NS2:ci"
+kc rr-02-can-i-patch auth can-i patch lynqforms --as="$ci" -n "$NS2"
+# "no" exits 1: that is the point.
+capture rr-03-can-i-deploy "kubectl auth can-i patch deployments --as=$ci -n $NS2" -- allow_fail k auth can-i patch deployments --as="$ci" -n "$NS2"
+restarted() { kn "$1" get deployments -o 'custom-columns=NAME:.metadata.name,RESTARTED-AT:.spec.template.metadata.annotations.lynq\.sh/restarted-at,READY:.status.readyReplicas'; }
+
+# CI pushed a new latest and runs restart.sh as the ci ServiceAccount, in the background so the
+# rollout can be watched while it waits.
+push nginx:1.28
+rr() { KUBECTL="kubectl --context $CTX --as=$ci" in_dir "$RR" ./restart.sh "$NS2" web "$1"; }
+capture rr-04-restart "./restart.sh $NS2 web build-42" -- rr build-42 &
+waiter=$!
+until_ok 120 has "$NS2" lynqform/web '{.status.rollout.phase}' InProgress
+kn rr-05-get-form-in-progress get lynqform web
+restarted rr-06-deployments-in-progress
+wait "$waiter"
+restarted rr-07-deployments-complete
+
+# A broken build: the first two shops never become Ready, the rollout stops after 120s.
+push busybox:1.36
+capture rr-08-restart-broken "./restart.sh $NS2 web build-43" -- allow_fail rr build-43
+kn rr-09-get-form-failed get lynqform web
+kn rr-10-pods get pods
+
+# The fix is a new build: push it and restart again.
+push nginx:1.28
+capture rr-11-restart-fix "./restart.sh $NS2 web build-44" -- rr build-44
+kn rr-12-get-form-recovered get lynqform web
+fi
+
 # --- namespaces: one namespace per customer row (blog: provision a namespace per customer) ----
 if run namespaces; then
 NS2=tenants
@@ -328,9 +404,14 @@ kc ns-15-retained get namespace gamma --show-labels
 kc ns-16-retained-contents get resourcequota,networkpolicy,deployment -n gamma
 fi
 
+# meta.json labels every capture on the site; output from an unreleased build must not relabel them.
+if [[ -n "${LYNQ_IMAGE:-}" ]]; then
+  log "LYNQ_IMAGE set: meta.json left as it is"
+else
 cat >"$OUT/meta.json" <<EOF
 { "chart": "${CHART_VERSION% *}", "appVersion": "${CHART_VERSION#* }", "kubernetes": "$(k version -o json | sed -n 's/.*"gitVersion": "\(v[^"]*\)".*/\1/p' | tail -1)" }
 EOF
+fi
 log "wrote $(ls "$OUT" | wc -l | xargs) files to ${OUT#$ROOT/}"
 
 if [[ "${KEEP:-1}" == 0 ]]; then kind delete cluster --name "$CLUSTER"; fi

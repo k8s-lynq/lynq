@@ -153,6 +153,12 @@ New rows create new LynqNodes, and creating one counts against the same budget a
 The rollout state is in the LynqNodes' annotations and the LynqForm's status, not in memory. A
 restarted controller reads them and continues with the same verdict.
 
+### How do I redeploy a mutable tag such as `latest`?
+
+The image line does not change, so there is no template change to roll out. Set
+`spec.rollout.restartedAt` to a new value instead: Lynq restarts the Deployments, StatefulSets
+and DaemonSets under the same budget. See [Redeploy a latest image from CI](/blog/redeploy-latest-from-ci).
+
 ### Does each LynqForm have its own budget?
 
 Yes. Two LynqForms on the same hub roll out independently, each under its own `maxSkew`.

@@ -1,0 +1,14 @@
+$ kubectl get pods -n redeploy
+NAME                       READY   STATUS             RESTARTS      AGE
+shop-01-7545b679f6-q9mtx   1/1     Running            0             3m23s
+shop-01-c4dbccdd9-64vfh    0/1     CrashLoopBackOff   4 (52s ago)   2m29s
+shop-02-d5f99657f-b9bln    1/1     Running            0             3m37s
+shop-03-8d6b9f4c8-xkk5b    1/1     Running            0             3m36s
+shop-04-7cccf95df7-tx99t   1/1     Running            0             3m23s
+shop-04-7dd4788796-m4x9j   0/1     CrashLoopBackOff   4 (48s ago)   2m29s
+shop-05-58787f8d-7x4h6     1/1     Running            0             2m54s
+shop-06-865f56dc79-r8mgt   1/1     Running            0             3m9s
+shop-07-7987b875c8-44clx   1/1     Running            0             3m51s
+shop-08-549d896b8f-bpxmx   1/1     Running            0             3m51s
+shop-09-6c8bf465b4-djf56   1/1     Running            0             2m54s
+shop-10-558d95bc98-mdz5s   1/1     Running            0             3m9s
