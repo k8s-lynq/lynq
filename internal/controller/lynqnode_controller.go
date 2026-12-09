@@ -73,6 +73,8 @@ type LynqNodeReconciler struct {
 	// readyTracker separates "never became Ready after apply" (times out) from "was Ready,
 	// then regressed" (does not). See readinessTracker.
 	readyTracker readinessTracker
+	// hookOutcomes remembers the hook Jobs whose outcome was recorded. See recordedHookJobs.
+	hookOutcomes recordedHookJobs
 }
 
 // renderCacheEntry holds a cached rendered resource to skip expensive re-rendering

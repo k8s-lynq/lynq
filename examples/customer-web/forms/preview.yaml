@@ -63,6 +63,8 @@ spec:
                     backend:
                       service: { name: "{{ .uid }}-preview", port: { number: 80 } }
   hooks:
+    # -T 5: right after a rolling update the Service can still route to the old, terminating pod,
+    # and busybox wget has no timeout of its own. A failed try ends in 5s and backoffLimit retries.
     postApply:
       - id: smoke
         timeoutSeconds: 120
@@ -77,4 +79,4 @@ spec:
                 containers:
                   - name: smoke
                     image: busybox:1.36
-                    command: ["wget", "-q", "-O", "/dev/null", "http://{{ .uid }}-preview"]
+                    command: ["wget", "-q", "-T", "5", "-O", "/dev/null", "http://{{ .uid }}-preview"]

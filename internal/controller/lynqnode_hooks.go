@@ -30,6 +30,7 @@ import (
 	stderrors "errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -342,7 +343,7 @@ func (r *LynqNodeReconciler) runHookStage(ctx context.Context, node *lynqv1.Lynq
 				r.Recorder.Eventf(node, corev1.EventTypeWarning, "HookFailed",
 					"%s hook '%s' could not be rendered (attempt %d): %v", stage, hook.ID, run.Attempt, renderErr.err)
 				logger.Info("Hook could not be rendered", "stage", stage, "hook", hook.ID, "error", renderErr.err)
-				outcome, requeue, next := r.recordHookFailure(node, hs, hook, stage, hookResultRenderError, 0, autoRetry, superseded)
+				outcome, requeue, next := r.recordHookFailure(node, hs, hook, stage, hookResultRenderError, 0, autoRetry, superseded, true)
 				if next {
 					continue
 				}
@@ -371,13 +372,19 @@ func (r *LynqNodeReconciler) runHookStage(ctx context.Context, node *lynqv1.Lynq
 		duration := finishedAt.Sub(run.StartedAt.Time).Seconds()
 		metrics.LynqNodeHookRunning.WithLabelValues(labels...).Set(0)
 
+		// A reconcile that reads the node from a cache the outcome's status write has not reached
+		// yet sees the same finished Job again. The status it writes is the same; the event and
+		// the counters are not, so they are recorded once per Job.
+		record := r.hookOutcomes.first(job)
 		if state == jobSucceeded {
-			metrics.HookRunsTotal.WithLabelValues(node.Namespace, strings.ToLower(string(stage)), hook.ID, hookResultSucceeded).Inc()
-			metrics.HookDuration.WithLabelValues(strings.ToLower(string(stage)), hookResultSucceeded).Observe(duration)
 			metrics.LynqNodeHookFailed.WithLabelValues(labels...).Set(0)
-			r.Recorder.Eventf(node, corev1.EventTypeNormal, "HookSucceeded",
-				"%s hook '%s' succeeded (Job %s, attempt %d)", stage, hook.ID, run.Job, run.Attempt)
-			logger.Info("Hook succeeded", "stage", stage, "hook", hook.ID, "job", run.Job)
+			if record {
+				metrics.HookRunsTotal.WithLabelValues(node.Namespace, strings.ToLower(string(stage)), hook.ID, hookResultSucceeded).Inc()
+				metrics.HookDuration.WithLabelValues(strings.ToLower(string(stage)), hookResultSucceeded).Observe(duration)
+				r.Recorder.Eventf(node, corev1.EventTypeNormal, "HookSucceeded",
+					"%s hook '%s' succeeded (Job %s, attempt %d)", stage, hook.ID, run.Job, run.Attempt)
+				logger.Info("Hook succeeded", "stage", stage, "hook", hook.ID, "job", run.Job)
+			}
 			hs.Current = nil
 			hs.Message = ""
 			if superseded {
@@ -389,16 +396,20 @@ func (r *LynqNodeReconciler) runHookStage(ctx context.Context, node *lynqv1.Lynq
 		result := hookResultFailed
 		if state == jobTimedOut {
 			result = hookResultTimeout
-			r.Recorder.Eventf(node, corev1.EventTypeWarning, "HookTimedOut",
-				"%s hook '%s' did not finish within its timeout (Job %s, attempt %d). Read its logs: kubectl logs -n %s job/%s",
-				stage, hook.ID, run.Job, run.Attempt, node.Namespace, run.Job)
-		} else {
-			r.Recorder.Eventf(node, corev1.EventTypeWarning, "HookFailed",
-				"%s hook '%s' failed (Job %s, attempt %d). Read its logs: kubectl logs -n %s job/%s",
-				stage, hook.ID, run.Job, run.Attempt, node.Namespace, run.Job)
 		}
-		logger.Info("Hook did not succeed", "stage", stage, "hook", hook.ID, "job", run.Job, "result", result)
-		outcome, requeue, next := r.recordHookFailure(node, hs, hook, stage, result, duration, autoRetry, superseded)
+		if record {
+			if state == jobTimedOut {
+				r.Recorder.Eventf(node, corev1.EventTypeWarning, "HookTimedOut",
+					"%s hook '%s' did not finish within its timeout (Job %s, attempt %d). Read its logs: kubectl logs -n %s job/%s",
+					stage, hook.ID, run.Job, run.Attempt, node.Namespace, run.Job)
+			} else {
+				r.Recorder.Eventf(node, corev1.EventTypeWarning, "HookFailed",
+					"%s hook '%s' failed (Job %s, attempt %d). Read its logs: kubectl logs -n %s job/%s",
+					stage, hook.ID, run.Job, run.Attempt, node.Namespace, run.Job)
+			}
+			logger.Info("Hook did not succeed", "stage", stage, "hook", hook.ID, "job", run.Job, "result", result)
+		}
+		outcome, requeue, next := r.recordHookFailure(node, hs, hook, stage, result, duration, autoRetry, superseded, record)
 		if next {
 			continue
 		}
@@ -412,16 +423,20 @@ func (r *LynqNodeReconciler) runHookStage(ctx context.Context, node *lynqv1.Lynq
 // recordHookFailure records a run of hs.Current that did not succeed and applies the hook's
 // failurePolicy. next is true when the stage goes on with its next hook (failurePolicy Ignore).
 func (r *LynqNodeReconciler) recordHookFailure(node *lynqv1.LynqNode, hs *lynqv1.HookStatus, hook lynqv1.THook,
-	stage lynqv1.HookStage, result string, duration float64, autoRetry, superseded bool) (outcome stageOutcome, requeue time.Duration, next bool) {
+	stage lynqv1.HookStage, result string, duration float64, autoRetry, superseded, record bool) (outcome stageOutcome, requeue time.Duration, next bool) {
 	run := hs.Current
 	stageLabel := strings.ToLower(string(stage))
 	labels := []string{node.Name, node.Namespace, stageLabel, hook.ID}
 	metrics.LynqNodeHookRunning.WithLabelValues(labels...).Set(0)
-	metrics.HookRunsTotal.WithLabelValues(node.Namespace, stageLabel, hook.ID, result).Inc()
-	metrics.HookDuration.WithLabelValues(stageLabel, result).Observe(duration)
+	if record {
+		metrics.HookRunsTotal.WithLabelValues(node.Namespace, stageLabel, hook.ID, result).Inc()
+		metrics.HookDuration.WithLabelValues(stageLabel, result).Observe(duration)
+	}
 
 	if hook.FailurePolicy == lynqv1.HookFailurePolicyIgnore {
-		metrics.HookSkippedTotal.WithLabelValues(node.Namespace, stageLabel, hookSkipIgnorePolicy).Inc()
+		if record {
+			metrics.HookSkippedTotal.WithLabelValues(node.Namespace, stageLabel, hookSkipIgnorePolicy).Inc()
+		}
 		metrics.LynqNodeHookFailed.WithLabelValues(labels...).Set(0)
 		hs.Current = nil
 		if superseded {
@@ -756,4 +771,43 @@ func (r *LynqNodeReconciler) joinErr(err, perr error) error {
 		return err
 	}
 	return perr
+}
+
+// recordedHookJobs is the set of hook Jobs whose outcome (event, run counter, duration) was
+// recorded, keyed by Job UID. A Job's outcome is recorded when a reconcile first sees it finished;
+// the status write that follows moves hs.Current past it, but a reconcile that reads the node from
+// a cache the write has not reached yet sees the finished Job again. Kept in memory like
+// readinessTracker: after a restart the cache starts from the API server, so the race needs a
+// write this process made. Entries expire after recordedHookJobsTTL.
+type recordedHookJobs struct {
+	mu   sync.Mutex
+	seen map[string]time.Time
+}
+
+const recordedHookJobsTTL = time.Hour
+
+// first reports whether job's outcome is seen for the first time, and remembers it. The key is
+// the Job's UID, or its namespace and name when it has none (a fake client): a name is unique per
+// node, stage, hook, revision and attempt.
+func (s *recordedHookJobs) first(job *batchv1.Job) bool {
+	key := string(job.UID)
+	if key == "" {
+		key = job.Namespace + "/" + job.Name
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	if s.seen == nil {
+		s.seen = map[string]time.Time{}
+	}
+	for k, at := range s.seen {
+		if now.Sub(at) > recordedHookJobsTTL {
+			delete(s.seen, k)
+		}
+	}
+	if _, ok := s.seen[key]; ok {
+		return false
+	}
+	s.seen[key] = now
+	return true
 }

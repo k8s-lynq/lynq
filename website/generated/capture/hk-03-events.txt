@@ -1,0 +1,9 @@
+$ kubectl events --for lynqnode/acme-web -n hooks
+LAST SEEN           TYPE     REASON                      OBJECT              MESSAGE
+25s                 Normal   HookStarted                 LynqNode/acme-web   PreApply hook 'migrate' started (Job acme-web-preapply-migrate-df754477, attempt 1)
+21s                 Normal   HookSucceeded               LynqNode/acme-web   PreApply hook 'migrate' succeeded (Job acme-web-preapply-migrate-df754477, attempt 1)
+21s                 Normal   TemplateAppliedSuccess      LynqNode/acme-web   Successfully applied LynqForm 'web' (generation: 1). All 2 resources reconciled successfully (1 changed, 0 ready). Hub: customers, LynqNode UID: acme, Namespace: hooks. All resources are now in desired state.
+20s (x2 over 21s)   Normal   TemplateResourcesApplying   LynqNode/acme-web   Applying resources from LynqForm 'web' (generation: 1). Reconciling 2 total resources: 1 Deployment(s), 1 Service(s). Hub: customers, LynqNode UID: acme, Namespace: hooks. Resources will be applied in dependency order with readiness checks.
+20s                 Normal   HookStarted                 LynqNode/acme-web   PostApply hook 'smoke' started (Job acme-web-postapply-smoke-df754477, attempt 1)
+20s                 Normal   TemplateAppliedSuccess      LynqNode/acme-web   Successfully applied LynqForm 'web' (generation: 1). All 2 resources reconciled successfully (1 changed, 2 ready). Hub: customers, LynqNode UID: acme, Namespace: hooks. All resources are now in desired state.
+16s                 Normal   HookSucceeded               LynqNode/acme-web   PostApply hook 'smoke' succeeded (Job acme-web-postapply-smoke-df754477, attempt 1)

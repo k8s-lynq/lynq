@@ -3,10 +3,9 @@ title: "Lifecycle hooks: run a Job before a change lands and after a row goes aw
 description: A LynqForm can now run a Job before a LynqNode change is applied, after it is Ready, and around its deletion, for migrations, smoke tests and cleanup outside the cluster.
 date: 2026-12-08
 author: Lynq Team
-draft: true
 tags: [hooks, lifecycle, operations]
 ---
-{/* Draft. Publish after the release that ships hooks: run the Website Capture workflow (capture.sh part "hooks", files hk-01 to hk-09), then show the HOOK column (hk-01), the hook events (hk-03) and the postDelete log with its .deleteReason (hk-08) with <Captured />. */}
+{/* verified against: Lynq built from main (lifecycle hooks, unreleased) on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "hooks", LYNQ_IMAGE) */}
 
 A LynqForm can now run a Job at four points of every LynqNode's life: before a change is applied
 (`preApply`), after it is Ready (`postApply`), and before and after its resources are cleaned up
@@ -46,7 +45,8 @@ stateDiagram-v2
 ```
 
 A **revision** is the node's desired state: its resources, its apply hooks and its row values.
-Changing the LynqForm or the row is a new revision and runs the apply hooks once. The periodic
+Changing the LynqForm or the row is a new revision and runs the apply hooks once, and so does a
+restart with `spec.rollout.restartedAt`. The periodic
 re-apply that corrects drift, and a Deployment that loses a pod, are not, so they never run a
 hook.
 
@@ -68,6 +68,32 @@ Hooks see the node's variables, plus `.hook.stage`, `.hook.id`, `.hook.revision`
 hooks, `.deleteReason`. The LynqHub records why it deleted a node (`row-deleted`, `deactivated`,
 `form-unlinked`; `manual` for a `kubectl delete`), so a `postDelete` hook can archive a customer
 who was deactivated and drop one whose row was deleted.
+
+## What does it look like on a cluster?
+
+We applied that form to the `customer-web` example's hub, on kind. Each new row ran `migrate`
+before its Deployment was created and `smoke` once it was Ready, and the `HOOK` column shows the
+revision done:
+
+<Captured name="hk-01-get-nodes" />
+
+The node's events give the order. Nothing was applied until `migrate` succeeded, and `smoke`
+started after the resources were Ready:
+
+<Captured name="hk-03-events" />
+
+Changing acme's `image` in its row is a new revision, so both apply hooks ran again, once. Lynq
+keeps one Job per hook, labeled with the revision it ran for:
+
+<Captured name="hk-06-jobs-after-update" />
+
+Setting acme's `active` to false removed the LynqNode. The `postDelete` hook ran after its
+resources were cleaned up and read why the node went away:
+
+<Captured name="hk-08-farewell-logs" />
+
+This shows the order and the delete reason on one node. It does not show a failing hook. The
+[runbooks](/docs/operate/runbooks#lifecycle-hook-alerts) cover that.
 
 ## What happens when a hook fails?
 
@@ -120,6 +146,10 @@ The full design, including both state machines, is in
 - **They run per LynqNode.** A migration of a database every node shares runs once per node. Make
   it idempotent, or run it outside Lynq.
 - **There is no LynqForm-level hook.** Nothing runs once per rollout across all nodes.
+- **`postApply` can start while an old pod is still terminating.** A smoke test needs its own
+  timeout. Our first smoke test called `wget` without one, reached the dying pod after an image
+  change, and used up the hook's 120 seconds. The example now uses `wget -T 5`, and the Job's
+  `backoffLimit` retries.
 - **A hook only sees Secrets that already exist.** On a node's first `preApply`, a Secret that is
   one of its own resources has not been created yet.
 - **A hook under `failurePolicy: Fail` blocks** until it succeeds, is retried or skipped, or is set

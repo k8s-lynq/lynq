@@ -1,0 +1,2 @@
+$ kubectl logs job.batch/acme-web-postdelete-farewell-82d527d3 -n hooks
+removing external state of acme (deactivated)

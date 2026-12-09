@@ -423,16 +423,19 @@ kn hk-02-get-jobs get jobs -L lynq.sh/hook-stage,lynq.sh/hook-id
 kn hk-03-events events --for lynqnode/acme-web
 kn hk-04-hook-status get lynqnode acme-web -o 'jsonpath={.status.hooks}'
 
-# A row change is a new revision: both apply hooks run again, once.
+# A row change is a new revision: both apply hooks run again, once. Lynq keeps one Job per hook,
+# so the first revision's Jobs are gone afterwards; wait for the new revision to complete.
+REV1="$(k -n "$NS2" get lynqnode acme-web -o jsonpath='{.status.hooks.completedRevision}')"
 sc hk-05-update-image "UPDATE customers SET image = 'nginx:1.28' WHERE id = 'acme';"
-until_ok 300 bash -c "[ \$(kubectl --context $CTX -n $NS2 get jobs -l lynq.sh/node=acme-web,lynq.sh/hook-id=smoke -o name | wc -l) -ge 2 ]"
+until_ok 300 bash -c "rev=\$(kubectl --context $CTX -n $NS2 get lynqnode acme-web -o jsonpath='{.status.hooks.completedRevision}'); [ -n \"\$rev\" ] && [ \"\$rev\" != $REV1 ]"
 until_ok 300 has "$NS2" lynqnode/acme-web '{.status.hooks.phase}' Synced
 kn hk-06-jobs-after-update get jobs -l lynq.sh/node=acme-web -L lynq.sh/hook-id,lynq.sh/hook-revision
 
 # A deactivated row: the postDelete hook runs after cleanup and reads .deleteReason.
 sc hk-07-deactivate-acme "UPDATE customers SET active = FALSE WHERE id = 'acme';"
 until_ok 300 bash -c "! kubectl --context $CTX -n $NS2 get lynqnode acme-web"
-kn hk-08-farewell-logs logs -l lynq.sh/hook-id=farewell
+# The lynq.sh/ labels are on the Job, not its pods: read the logs through the Job.
+kn hk-08-farewell-logs logs "$(k -n "$NS2" get jobs -l lynq.sh/node=acme-web,lynq.sh/hook-id=farewell -o name)"
 kn hk-09-delete-events get events --field-selector involvedObject.name=acme-web --sort-by=.lastTimestamp
 fi
 

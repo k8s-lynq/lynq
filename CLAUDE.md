@@ -1091,6 +1091,9 @@ SQLite. When adding a Kubernetes version, put it last in `k8s-version` and move 
     stuck in `HookRunning`.
   - Job names are deterministic (`render.HookJobName`), so a stale cache gets `AlreadyExists` or
     finds the finished Job; it never runs a hook twice for one revision and attempt.
+  - A finished Job's event, `lynqnode_hook_runs_total` and duration are recorded once per Job
+    (`recordedHookJobs`, in memory): a reconcile on a cache the outcome's status write has not
+    reached sees the same finished Job again and writes the same status, but must not count it twice.
   - While `preApply` runs or failed, nothing of the revision is applied, orphan cleanup included.
     A running hook is never interrupted: a newer revision waits, and the superseded one is never
     applied (`superseded` in `runHookStage`).
