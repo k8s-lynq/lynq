@@ -428,6 +428,9 @@ func TestGetAPIVersionForKind(t *testing.T) {
 		{kind: "Job", want: "batch/v1"},
 		{kind: "CronJob", want: "batch/v1"},
 		{kind: "Ingress", want: "networking.k8s.io/v1"},
+		{kind: "NetworkPolicy", want: "networking.k8s.io/v1"},
+		{kind: "HorizontalPodAutoscaler", want: "autoscaling/v2"},
+		{kind: "PodDisruptionBudget", want: "policy/v1"},
 		{kind: "UnknownKind", want: "v1"}, // Default
 	}
 

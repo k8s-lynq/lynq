@@ -382,6 +382,11 @@ spec:
      - Resource transitions cleanly back to managed state
      - No manual cleanup required
    - Runs before applying new resources to prevent conflicts
+   - **Failed cleanup is retried**: an orphan whose delete or retain fails keeps its key in
+     `status.appliedResources` and gets an `OrphanCleanupFailed` event, so the next reconcile
+     tries again. The key records no API group: the object is looked up through
+     `getAPIVersionForKind`, which must name every typed resource kind. A raw manifest of any
+     other kind cannot be resolved and stays pending (reported, never silently forgotten)
    - Enables dynamic template evolution without manual cleanup
    - Easy identification of retained orphan resources via label selectors
 

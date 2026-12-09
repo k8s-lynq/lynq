@@ -259,27 +259,59 @@ var _ = Describe("LynqNode lifecycle (envtest)", func() {
 			Entry("Retain, cross namespace", lynqv1.DeletionPolicyRetain, true),
 		)
 
-		// Pending on a production bug: deleteOrphanedResource builds the object's apiVersion with
-		// getAPIVersionForKind, which knows no group for NetworkPolicy, HorizontalPodAutoscaler,
-		// PodDisruptionBudget or a raw manifest's kind and falls back to "v1". The delete fails
-		// with `no matches for kind "NetworkPolicy" in version "v1"`, and the key leaves
-		// status.appliedResources in the same pass, so the object is never cleaned up.
-		PIt("deletes a NetworkPolicy removed from the template", func() {
-			netpol := func(id, name string) lynqv1.TResource {
+		DescribeTable("deletes a removed resource of a kind outside the core and apps groups",
+			func(apiVersion, kind string, set func(*lynqv1.LynqNodeSpec, []lynqv1.TResource), spec map[string]interface{}) {
+				res := func(id, name string) lynqv1.TResource {
+					return envResource(id, name, map[string]interface{}{"apiVersion": apiVersion, "kind": kind, "spec": spec})
+				}
+				h.createNode(nodeName, uid, func(s *lynqv1.LynqNodeSpec) {
+					set(s, []lynqv1.TResource{res("res-a", "uid-a-res-a"), res("res-b", "uid-a-res-b")})
+				})
+				node := h.updateNode(nodeName, func(s *lynqv1.LynqNodeSpec) {
+					set(s, []lynqv1.TResource{res("res-a", "uid-a-res-a")})
+				})
+
+				_, err := getUnstructured(h.ctx, apiVersion, kind, h.ns, "uid-a-res-b")
+				Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the removed %s must be deleted, got %v", kind, err)
+				_, err = getUnstructured(h.ctx, apiVersion, kind, h.ns, "uid-a-res-a")
+				Expect(err).NotTo(HaveOccurred())
+				Expect(node.Status.AppliedResources).To(ConsistOf(envAppliedKey(kind, h.ns, "uid-a-res-a", "res-a")))
+				Expect(h.recorder.count("OrphanCleanupFailed")).To(BeZero())
+			},
+			Entry("NetworkPolicy", "networking.k8s.io/v1", "NetworkPolicy",
+				func(s *lynqv1.LynqNodeSpec, r []lynqv1.TResource) { s.NetworkPolicies = r },
+				map[string]interface{}{"podSelector": map[string]interface{}{}}),
+			Entry("HorizontalPodAutoscaler", "autoscaling/v2", "HorizontalPodAutoscaler",
+				func(s *lynqv1.LynqNodeSpec, r []lynqv1.TResource) { s.HorizontalPodAutoscalers = r },
+				map[string]interface{}{
+					"scaleTargetRef": map[string]interface{}{"apiVersion": "apps/v1", "kind": "Deployment", "name": "web"},
+					"maxReplicas":    int64(3),
+				}),
+			Entry("PodDisruptionBudget", "policy/v1", "PodDisruptionBudget",
+				func(s *lynqv1.LynqNodeSpec, r []lynqv1.TResource) { s.PodDisruptionBudgets = r },
+				map[string]interface{}{"minAvailable": int64(1), "selector": map[string]interface{}{}}),
+		)
+
+		// An applied-resource key records no API group, so a raw manifest of a kind Lynq does not
+		// know cannot be looked up once it leaves the template. Its key must stay in
+		// status.appliedResources, so the cleanup is retried and stays visible, rather than the
+		// object being forgotten in the cluster.
+		It("keeps retrying, and reports, the cleanup of a removed manifest whose kind it cannot resolve", func() {
+			role := func(id, name string) lynqv1.TResource {
 				return envResource(id, name, map[string]interface{}{
-					"apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy",
-					"spec": map[string]interface{}{"podSelector": map[string]interface{}{}},
+					"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "Role", "rules": []interface{}{},
 				})
 			}
 			h.createNode(nodeName, uid, func(s *lynqv1.LynqNodeSpec) {
-				s.NetworkPolicies = []lynqv1.TResource{netpol("netpol-a", "uid-a-netpol-a"), netpol("netpol-b", "uid-a-netpol-b")}
+				s.Manifests = []lynqv1.TResource{role("role-a", "uid-a-role-a"), role("role-b", "uid-a-role-b")}
 			})
-			h.updateNode(nodeName, func(s *lynqv1.LynqNodeSpec) { s.NetworkPolicies = s.NetworkPolicies[:1] })
+			node := h.updateNode(nodeName, func(s *lynqv1.LynqNodeSpec) { s.Manifests = s.Manifests[:1] })
 
-			_, err := getUnstructured(h.ctx, "networking.k8s.io/v1", "NetworkPolicy", h.ns, "uid-a-netpol-b")
-			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the removed NetworkPolicy must be deleted, got %v", err)
-			_, err = getUnstructured(h.ctx, "networking.k8s.io/v1", "NetworkPolicy", h.ns, "uid-a-netpol-a")
-			Expect(err).NotTo(HaveOccurred())
+			removedKey := envAppliedKey("Role", h.ns, "uid-a-role-b", "role-b")
+			Expect(node.Status.AppliedResources).To(ContainElement(removedKey))
+			Expect(h.recorder.count("OrphanCleanupFailed")).To(BeNumerically(">=", 1))
+			_, err := getUnstructured(h.ctx, "rbac.authorization.k8s.io/v1", "Role", h.ns, "uid-a-role-b")
+			Expect(err).NotTo(HaveOccurred(), "the object is still there; the key is how Lynq remembers it")
 		})
 	})
 
