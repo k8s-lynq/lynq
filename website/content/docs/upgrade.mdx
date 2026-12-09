@@ -33,7 +33,7 @@ If you upgrade a Helm release with `kubectl apply`, the live objects drift away 
 
 <Callout type="warn" title="Never upgrade by uninstalling and reinstalling">
 
-The CRDs are part of the install in both methods. `helm uninstall`, `kubectl delete -k` and `make undeploy` all delete the CRDs. Deleting a CRD deletes every LynqHub, LynqForm and LynqNode in the cluster. Upgrade in place.
+The CRDs are part of the install in both methods. `kubectl delete -k` and `make undeploy` delete them, and so does `helm uninstall` with a chart up to 1.2.0. Deleting a CRD deletes every LynqHub, LynqForm and LynqNode in the cluster. Later charts keep the CRDs on uninstall (`crds.keep`, the default), but only once the release has been upgraded to one. Upgrade in place.
 
 </Callout>
 
@@ -105,7 +105,7 @@ See [After the upgrade](#after-the-upgrade).
   If this prints a release name, the chart manages it.
 - **Namespace permissions.** Unless `namespace.create` is `false`, the 1.2.0 chart looks namespaces up, so the identity running Helm needs `get` on namespaces. To re-apply a namespace the release created, it also needs `patch`. If the release lives in `lynq-system` and Helm cannot read namespaces, add `--set namespace.create=false`.
 - **Argo CD and `helm template`.** Rendered without a cluster, the chart still renders the namespace unless `namespace.create` is `false`, so an Argo CD application keeps it across the upgrade. You need to change nothing.
-- **Rolling back.** `helm rollback lynq <REVISION> -n lynq-system` restores the old chart, **including its CRDs**. See [Rolling back](#rolling-back) before you roll back past a release that added CRD fields.
+- **Rolling back.** `helm rollback lynq <REVISION> -n lynq-system` restores the old chart, **including its CRDs**. A rollback to a chart up to 1.2.0 also drops the CRDs' keep policy, so `helm uninstall` would delete them again. See [Rolling back](#rolling-back) before you roll back past a release that added CRD fields.
 
 ## Upgrade without Helm
 

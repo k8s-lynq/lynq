@@ -111,10 +111,17 @@ helm install lynq lynq/lynq \
 helm uninstall lynq -n lynq-system
 ```
 
-**Warning**: the chart installs the CRDs as part of the release (`chart/templates/crds/`, with no
-`helm.sh/resource-policy: keep`), so `helm uninstall` deletes them, and with them every LynqHub,
-LynqForm and LynqNode. Back up your LynqHubs and LynqForms first
-(`kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml`). If a CRD is left behind, remove it with:
+The CRDs, and every LynqHub, LynqForm and LynqNode, stay: with `crds.keep` (the default) they
+carry `helm.sh/resource-policy: keep`, and `helm uninstall` lists them as kept. A later
+`helm install` takes them over again.
+
+**Charts up to 1.2.0 delete them.** Those charts ignored `crds.keep`, so `helm uninstall` of a
+release still on one deletes the CRDs and every LynqHub, LynqForm and LynqNode. Upgrade the release
+to a later chart first: the policy takes effect once a release has been upgraded to a chart that
+sets it. Back up your LynqHubs and LynqForms either way
+(`kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml`).
+
+To remove the CRDs, and with them every LynqHub, LynqForm and LynqNode:
 
 ```bash
 kubectl delete crd lynqhubs.operator.lynq.sh
@@ -137,8 +144,8 @@ helm upgrade lynq lynq/lynq \
   -f lynq-values.yaml
 ```
 
-Never upgrade by uninstalling and reinstalling: `helm uninstall` deletes the CRDs and, with them,
-every LynqHub, LynqForm and LynqNode. See the [upgrade guide](https://lynq.sh/docs/upgrade) for
+Never upgrade by uninstalling and reinstalling: with a chart up to 1.2.0, `helm uninstall` deletes
+the CRDs and, with them, every LynqHub, LynqForm and LynqNode. See the [upgrade guide](https://lynq.sh/docs/upgrade) for
 what to check before and after, rollback, and the changes from 1.1.x to 1.2.0.
 
 ## Configuration
@@ -160,6 +167,8 @@ what to check before and after, rollback, and the changes from 1.1.x to 1.2.0.
 | `serviceAccount.create` | Create ServiceAccount | `true` |
 | `namespace.name` | Namespace the operator is installed into (empty: the release namespace) | `lynq-system` |
 | `namespace.create` | Whether the chart creates `namespace.name`; see [Namespace](#namespace). Leave unset with `--create-namespace`; pass `false` if Helm cannot read namespaces, or with a chart up to 1.1.23 (which defaults to `true` and fails without it) | unset |
+| `crds.keep` | Keep the CRDs, and every LynqHub, LynqForm and LynqNode, on `helm uninstall` and Argo CD application deletion; see [Uninstallation](#uninstallation). Charts up to 1.2.0 ignored it | `true` |
+| `crds.annotations` | Annotations added to each CRD | `{}` |
 
 ### Manager Configuration
 
