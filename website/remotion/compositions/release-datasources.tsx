@@ -52,7 +52,7 @@ export function ReleaseDatasources({ themeName = 'dark' }: { themeName?: ThemeNa
   return (
     <AbsoluteFill
       style={{
-        background: t.bg,
+        backgroundColor: t.bg,
         backgroundImage: `radial-gradient(${t.grid} 1.5px, transparent 1.5px)`,
         backgroundSize: '28px 28px',
         fontFamily: t.font.sans,
