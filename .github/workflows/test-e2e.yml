@@ -8,6 +8,8 @@ on:
       - '**/*.md'
       - '.claude/**'
   # pull_request:
+  # Runs the full matrix on any branch, for a change that needs it before main.
+  workflow_dispatch:
 
 # A newer commit on the same PR or branch makes an older run moot; main keeps every run.
 concurrency:
@@ -68,6 +70,23 @@ jobs:
           - test-group: other
             focus: ""
             skip: "Manager|Datasource Behavior|LynqHub Garbage Collection|Finalizer Behavior|Lifecycle Hooks|CreationPolicy|DeletionPolicy|ConflictPolicy|PatchStrategy|Template Functions|Template Error Handling|Field-Level Ignore Control|Resource Readiness|Resource Timeout|Resource Health Check|Orphan Resource Cleanup|Readiness Regression|Rollout Progress Deadline|Dependency Graph|SkipOnDependencyFailure|Cross-Namespace|Multi-Template|Metrics Collection"
+        # main, tags and manual runs keep the full matrix (72 jobs). Any other branch runs
+        # 10: every group on MySQL, and only the core group, which reads the datasource, on
+        # PostgreSQL and SQLite, all on the newest Kubernetes version. The rest of the suite
+        # does not depend on the datasource or the Kubernetes version.
+        exclude: ${{ fromJSON(
+          (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch')
+          && '[]'
+          || '[{"k8s-version":"1.32"},{"k8s-version":"1.33"},
+          {"datasource":"postgresql","test-group":"policies"},{"datasource":"postgresql","test-group":"templates"},
+          {"datasource":"postgresql","test-group":"resources"},{"datasource":"postgresql","test-group":"readiness-regression"},
+          {"datasource":"postgresql","test-group":"rollout-deadline"},{"datasource":"postgresql","test-group":"advanced"},
+          {"datasource":"postgresql","test-group":"other"},
+          {"datasource":"sqlite","test-group":"policies"},{"datasource":"sqlite","test-group":"templates"},
+          {"datasource":"sqlite","test-group":"resources"},{"datasource":"sqlite","test-group":"readiness-regression"},
+          {"datasource":"sqlite","test-group":"rollout-deadline"},{"datasource":"sqlite","test-group":"advanced"},
+          {"datasource":"sqlite","test-group":"other"}]'
+          ) }}
     env:
       LYNQ_E2E_DATASOURCE: ${{ matrix.datasource }}
     steps:
