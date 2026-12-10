@@ -49,10 +49,12 @@ directory and control what goes into it. Mount it on every manager replica that 
   code, so its output and errors are what a LynqNode would get. See the [CLI reference](/docs/reference/cli).
 - **A conflict is no longer also a failure.** A LynqNode whose only problem is a conflict reports
   `ResourceConflicts` with `failedResources: 0`. The `LynqNodeResourcesFailed` alert leaves pure
-  conflicts out; `LynqNodeResourcesConflicted` still fires for them.
+  conflicts out; `LynqNodeDegraded`, `LynqNodeNotReady` and `LynqNodeResourcesConflicted` still fire
+  for them.
 - **A broken rollout now stops.** A Deployment whose new pods crash while the old ones keep serving
-  is no longer counted Ready. A broken LynqForm change now fails after `timeoutSeconds` and stops the
-  rollout after `progressDeadlineSeconds`, instead of staying `InProgress`.
+  is no longer counted Ready. A broken LynqForm change now stops the rollout once
+  `timeoutSeconds` or `progressDeadlineSeconds` passes, whichever is shorter, instead of leaving it
+  `InProgress`.
   [Roll out a LynqForm change](/blog/rollout-lynqform-change) walks through it.
 - **Drift conflicts stay visible.** A conflict found by the periodic re-apply now stays on the
   LynqNode until it is resolved, instead of being cleared on the next reconcile.
