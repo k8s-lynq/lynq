@@ -12,6 +12,9 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - Helm chart: `certManager.enabled` is unset by default instead of `true`, and `certManager.install`, which did nothing, is gone. `values-local.yaml` and `values-prod.yaml` no longer configure cert-manager.
 - The removal of `valueMappings.hostOrUrl` and the `.hostOrUrl` / `.host` template variables moves from 1.3.0 to 1.4.0. They stay deprecated and still work in 1.3.0. The webhook warning and the CRD field description name the new version.
 
+### Fixed
+- Helm chart: `webhook.port` now works with a port other than 9443. The manager ignored it and kept listening on 9443, so every LynqHub and LynqForm write was rejected. New manager flag: `--webhook-port`.
+
 ## [1.2.1] - 2026-12-09
 
 ### Added

@@ -196,4 +196,8 @@ kubectl apply -f "$CERT_MANAGER/cert-manager.crds.yaml" >/dev/null
 upgrade_new --set certManager.enabled=false
 uses_operator
 
+step "10. webhook.port moves the webhook server"
+upgrade_new --set webhook.port=10443
+uses_operator
+
 step "Done"

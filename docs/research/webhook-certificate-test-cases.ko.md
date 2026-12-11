@@ -118,7 +118,7 @@ E4와 C6은 **매번 새로 연결해서** 확인한다. API 서버는 웹훅 �
 | H8 | `helm upgrade`를 반복함 → 인증서가 바뀌지 않는다 | 필수 | E2E | [cilium-helm] |
 | H9 | 이름을 바꿔 설치함 → 플래그, RBAC `resourceNames`, 웹훅 설정 이름이 모두 일치 | 필수 | 렌더 | [cnpg#10405] |
 | H10 | `kustomize build config/default` → cert-manager 객체와 **Secret 볼륨·마운트**가 없음. 유지용 오버레이 → 둘 다 있음 | 필수 | 렌더 | Lynq |
-| H11 | `webhook.port`를 9443이 아닌 값으로 설정 → 웹훅이 동작한다. 기존 버그이며 별도 작업에서 다룬다 | 권장 | 렌더 | [eso#1306] |
+| H11 | `webhook.port`를 9443이 아닌 값으로 설정 → 웹훅이 동작한다. | 권장 | 렌더 | [eso#1306] |
 
 ## I. 설치와 전환
 

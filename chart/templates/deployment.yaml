@@ -54,6 +54,9 @@ spec:
         {{- if .Values.manager.logLevel }}
         - --zap-log-level={{ .Values.manager.logLevel }}
         {{- end }}
+        {{- if ne (int .Values.webhook.port) 9443 }}
+        - --webhook-port={{ int .Values.webhook.port }}
+        {{- end }}
         {{- if and .Values.webhook.enabled (not $useCertManager) }}
         - --webhook-cert-secret={{ include "lynq-operator.webhookSecretName" . }}
         - --webhook-validating-config={{ include "lynq-operator.validatingWebhookName" . }}

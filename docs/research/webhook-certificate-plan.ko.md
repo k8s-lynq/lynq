@@ -94,4 +94,3 @@ kubectl rollout status -n lynq-system deployment/lynq-controller-manager
 ## 범위 밖
 
 - 사용자가 직접 만든 인증서. 필요하면 cert-manager를 쓴다.
-- `webhook.port` 버그. 별도 작업이다.
