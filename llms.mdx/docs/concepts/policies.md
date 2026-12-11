@@ -21,6 +21,8 @@ To ignore specific fields during reconciliation (for example, HPA-managed `repli
 
 Controls when a resource is created or re-applied.
 
+<Illustration id="creation-policy" />
+
 ### `WhenNeeded` (Default) [#whenneeded-default]
 
 The resource is created on the first reconcile and updated whenever the spec changes.
@@ -52,6 +54,8 @@ Lynq adds the annotation `lynq.sh/created-once: "true"` to track creation. Use `
 ## DeletionPolicy [#deletionpolicy]
 
 Controls what happens to resources when the LynqNode CR is deleted.
+
+<Illustration id="deletion-policy" />
 
 ### `Delete` (Default) [#delete-default]
 
@@ -100,11 +104,13 @@ Use it for resources whose data must survive node deletion, such as PVCs, audit 
 
 ### Orphan Re-adoption [#orphan-re-adoption]
 
-If a retained resource is added back to the LynqForm template, Lynq removes its orphan markers during the apply and manages it again. You do not need to clean it up by hand.
+If a retained resource is added back to the LynqForm template, or its LynqNode comes back, Lynq removes its orphan markers during the apply and manages it again. You do not need to clean it up by hand.
 
 ## ConflictPolicy [#conflictpolicy]
 
 Controls what happens when a resource already exists with a different SSA field manager.
+
+<Illustration id="conflict-policy" />
 
 ### `Stuck` (Default) [#stuck-default]
 
@@ -120,7 +126,7 @@ Use it when safety matters more than availability, or when other controllers mig
 
 ### `Force` [#force]
 
-Lynq takes ownership with an SSA apply that sets `force=true`. A successful takeover records no event. `apply_attempts_total{conflict_policy="Force"}` counts these applies.
+Lynq takes ownership with an SSA apply that sets `force=true`. It takes only the fields the template sets; the others stay with their manager. A successful takeover records no event. `apply_attempts_total{conflict_policy="Force"}` counts these applies.
 
 ```yaml
 deployments:

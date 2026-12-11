@@ -25,12 +25,9 @@ deployments:
 
 Resources are applied in dependency order:
 
-```
-secret (no dependencies)
-  ↓
-app (depends on: secret)
-  ↓
-svc (depends on: app)
+```mermaid
+flowchart LR
+    secret --> app --> svc
 ```
 
 ### Cycle Detection [#cycle-detection]
@@ -113,18 +110,7 @@ deployments:
 
 The ConfigMap holds the database Service name as a string (`{{ .uid }}-db-svc`). The name comes from the template, so the database does not have to exist first.
 
-The order after the fix:
-
-```
-+-------------+
-| app-config  |  ← Order: 1
-+-------------+
-      |
-      v
-+-------------+
-| db          |  ← Order: 2
-+-------------+
-```
+After the fix, `app-config` is applied first and `db` second.
 
 ## Common Patterns [#common-patterns]
 
@@ -235,31 +221,6 @@ Lynq treats a dependency that is not ready yet (still progressing) differently f
 A Deployment that is starting up (pulling images, scheduling pods) is not ready yet, but it has not failed. Its dependents are held back until it becomes ready. They get no `DependencySkipped` event and are not counted in `status.skippedResources`.
 
 This avoids an event such as "DependencySkipped: app skipped because db failed" while `db` is still starting up.
-
-A dependency that becomes ready:
-
-```
-T=0s:  Deployment created, status: Progressing
-       ConfigMap blocked (dependency not ready yet)
-       NO DependencySkipped event
-
-T=30s: Reconcile runs, Deployment still Progressing
-       ConfigMap still blocked
-       NO DependencySkipped event
-
-T=45s: Deployment becomes Ready
-       Reconcile runs, ConfigMap created
-       SUCCESS - no skip events emitted
-```
-
-A dependency that fails:
-
-```
-T=0s:  Deployment created with invalid image
-T=20s: Deployment fails (ImagePullBackOff, timeout exceeded)
-       DependencySkipped event emitted for ConfigMap
-       skippedResources: 1
-```
 
 ### Concrete kubectl Output: Blocked vs Failed [#concrete-kubectl-output-blocked-vs-failed]
 
@@ -418,17 +379,16 @@ deployments:
 Prefer shallow dependency trees. Each level can hold up the levels after it.
 
 **Good (depth: 2):**
-```
-secret
-  ├─ app
-  │   └─ svc
-  └─ db
-      └─ db-svc
+```mermaid
+flowchart LR
+    secret --> app --> svc
+    secret --> db --> dbsvc["db-svc"]
 ```
 
 **Bad (depth: 5):**
-```
-secret → config → pvc → db → db-svc → app
+```mermaid
+flowchart LR
+    secret --> config --> pvc --> db --> dbsvc["db-svc"] --> app
 ```
 
 ### 2. Independent Resources [#2-independent-resources]

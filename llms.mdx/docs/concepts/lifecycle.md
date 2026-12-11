@@ -87,12 +87,11 @@ kubectl get all -A -l lynq.sh/orphaned=true
 # Filter by reason
 kubectl get all -A -l lynq.sh/orphaned=true \
   -o jsonpath='{range .items[?(@.metadata.annotations.lynq\.sh/orphaned-reason=="RemovedFromTemplate")]}{.kind}/{.metadata.name}{"\n"}{end}'
-
-# Orphaned resources from a specific node
-kubectl get all -A -l lynq.sh/orphaned=true,lynq.sh/node=my-node
 ```
 
 ### Orphan Marker Lifecycle [#orphan-marker-lifecycle]
+
+<Illustration id="orphan-lifecycle" />
 
 1. A resource is removed from the LynqForm: orphan markers are added.
 2. The resource is added back to the LynqForm: the LynqNode controller removes the orphan markers on the next reconcile.

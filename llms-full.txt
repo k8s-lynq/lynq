@@ -25,12 +25,9 @@ deployments:
 
 Resources are applied in dependency order:
 
-```
-secret (no dependencies)
-  ↓
-app (depends on: secret)
-  ↓
-svc (depends on: app)
+```mermaid
+flowchart LR
+    secret --> app --> svc
 ```
 
 ### Cycle Detection [#cycle-detection]
@@ -113,18 +110,7 @@ deployments:
 
 The ConfigMap holds the database Service name as a string (`{{ .uid }}-db-svc`). The name comes from the template, so the database does not have to exist first.
 
-The order after the fix:
-
-```
-+-------------+
-| app-config  |  ← Order: 1
-+-------------+
-      |
-      v
-+-------------+
-| db          |  ← Order: 2
-+-------------+
-```
+After the fix, `app-config` is applied first and `db` second.
 
 ## Common Patterns [#common-patterns]
 
@@ -235,31 +221,6 @@ Lynq treats a dependency that is not ready yet (still progressing) differently f
 A Deployment that is starting up (pulling images, scheduling pods) is not ready yet, but it has not failed. Its dependents are held back until it becomes ready. They get no `DependencySkipped` event and are not counted in `status.skippedResources`.
 
 This avoids an event such as "DependencySkipped: app skipped because db failed" while `db` is still starting up.
-
-A dependency that becomes ready:
-
-```
-T=0s:  Deployment created, status: Progressing
-       ConfigMap blocked (dependency not ready yet)
-       NO DependencySkipped event
-
-T=30s: Reconcile runs, Deployment still Progressing
-       ConfigMap still blocked
-       NO DependencySkipped event
-
-T=45s: Deployment becomes Ready
-       Reconcile runs, ConfigMap created
-       SUCCESS - no skip events emitted
-```
-
-A dependency that fails:
-
-```
-T=0s:  Deployment created with invalid image
-T=20s: Deployment fails (ImagePullBackOff, timeout exceeded)
-       DependencySkipped event emitted for ConfigMap
-       skippedResources: 1
-```
 
 ### Concrete kubectl Output: Blocked vs Failed [#concrete-kubectl-output-blocked-vs-failed]
 
@@ -418,17 +379,16 @@ deployments:
 Prefer shallow dependency trees. Each level can hold up the levels after it.
 
 **Good (depth: 2):**
-```
-secret
-  ├─ app
-  │   └─ svc
-  └─ db
-      └─ db-svc
+```mermaid
+flowchart LR
+    secret --> app --> svc
+    secret --> db --> dbsvc["db-svc"]
 ```
 
 **Bad (depth: 5):**
-```
-secret → config → pvc → db → db-svc → app
+```mermaid
+flowchart LR
+    secret --> config --> pvc --> db --> dbsvc["db-svc"] --> app
 ```
 
 ### 2. Independent Resources [#2-independent-resources]
@@ -708,60 +668,22 @@ Lynq is three controllers, one for each of its CRDs, and an apply engine that wr
 ## System Overview [#system-overview]
 
 ```mermaid
-flowchart TB
-    subgraph External["External Datasource"]
-        DB[(Datasource)]
-    end
+flowchart LR
+    DB[(Rows)]
+    Hub["LynqHub"]
+    Form["LynqForm"]
+    Node["LynqNode"]
+    Res["Resources"]
 
-    subgraph Cluster["Kubernetes Cluster"]
-        direction TB
+    DB -->|every 30s| Hub
+    Hub -->|one per row| Node
+    Form -->|template| Node
+    Node -->|applies| Res
 
-        subgraph Controllers["Operator Controllers"]
-            RC[LynqHub Controller]
-            TC[LynqForm Controller]
-            TNC[LynqNode Controller]
-        end
-
-        subgraph CRDs["Custom Resources"]
-            TR[LynqHub]
-            TT[LynqForm]
-            T[LynqNode CRs]
-        end
-
-        subgraph Engine["Apply Engine"]
-            SSA["SSA Apply Engine<br/>(fieldManager: lynq-operator)"]
-        end
-
-        subgraph Resources["Kubernetes Resources"]
-            DEP[Deployments]
-            SVC[Services]
-            ING[Ingresses]
-            etc[ConfigMaps, Secrets, ...]
-        end
-
-        API[(etcd / K8s API Server)]
-    end
-
-    DB -->|"syncInterval"| RC
-    RC -->|"Creates/Updates/Deletes<br/>LynqNode CRs"| API
-    API -->|"Stores"| TR
-    API -->|"Stores"| TT
-    API -->|"Stores"| T
-
-    TC -->|"Validates Form-Hub linkage"| API
-    TNC -->|"Reconciles each LynqNode"| SSA
-    SSA -->|"Server-Side Apply"| API
-
-    API -->|"Creates"| DEP
-    API -->|"Creates"| SVC
-    API -->|"Creates"| ING
-    API -->|"Creates"| etc
-
-    class RC,TR hub
-    class TC,TT form
-    class TNC,T node
-    class SSA key
-    class API,DEP,SVC,ING,etc k8s
+    class Hub hub
+    class Form form
+    class Node node
+    class Res k8s
 ```
 
 <Callout type="info" title="Datasource support">
@@ -780,53 +702,45 @@ Choose a datasource and configure its table or view in the [datasource guide](/d
 
 ## Reconciliation Flow [#reconciliation-flow]
 
+Two loops run independently. The LynqHub controller keeps the set of LynqNodes equal to the active rows:
+
 ```mermaid
 sequenceDiagram
     participant DB as Datasource
-    participant RC as LynqHub Controller
-    participant API as K8s API Server
-    participant TC as LynqForm Controller
-    participant TNC as LynqNode Controller
-    participant SSA as SSA Engine
+    participant Hub as LynqHub Controller
+    participant API as Kubernetes API
 
-    Note over DB,SSA: Hub Sync Cycle (default: every 30 seconds)
-
-    RC->>DB: SELECT uid, activate, extra columns FROM nodes
-    DB-->>RC: Rows
-    RC->>RC: Keep rows where activate is truthy
-
-    RC->>API: Create/Update LynqNode CRs (desired set)
-    RC->>API: Record lynq.sh/delete-reason, delete LynqNodes not in desired set
-
-    TC->>API: Validate Form-Hub linkage
-
-    loop For Each LynqNode
-        TNC->>API: Get LynqNode spec
-        TNC->>TNC: Build dependency graph (dependIds)
-        TNC->>TNC: Topological sort resources
-        opt New revision with preApply hooks
-            TNC->>API: Run preApply hook Jobs, wait for success
-        end
-
-        loop For Each Resource (in dependency order)
-            TNC->>TNC: Render template (name, namespace, spec)
-            TNC->>SSA: Apply with conflict policy
-            SSA->>API: Server-Side Apply (force or standard)
-
-            alt waitForReady = true
-                TNC->>API: Wait for Ready condition
-                API-->>TNC: Ready (or timeout after timeoutSeconds)
-            end
-        end
-
-        opt New revision with postApply hooks, every resource Ready
-            TNC->>API: Run postApply hook Jobs, wait for success
-        end
-
-        TNC->>API: Update LynqNode status
+    loop Every syncInterval (default 30s)
+        Hub->>DB: SELECT the mapped columns
+        DB-->>Hub: Rows
+        Hub->>Hub: Keep the active rows
+        Hub->>API: Create or update LynqNodes
+        Hub->>API: Delete LynqNodes no longer wanted
+        Hub->>API: Update LynqHub status
     end
+```
 
-    RC->>API: Update Hub status (desired/ready/failed)
+The LynqNode controller brings each LynqNode's resources to their desired state. A resource that is not Ready yet does not block the controller: its dependents are checked again on the next reconcile.
+
+```mermaid
+sequenceDiagram
+    participant Node as LynqNode Controller
+    participant API as Kubernetes API
+
+    Node->>API: Read the LynqNode
+    opt New revision
+        Node->>API: Run preApply hook Jobs
+    end
+    Node->>Node: Order resources by dependIds
+    loop Each resource whose dependencies are Ready
+        Node->>Node: Render the spec
+        Node->>API: Server-Side Apply, if changed
+        API-->>Node: Ready, or not yet
+    end
+    opt New revision, every resource Ready
+        Node->>API: Run postApply hook Jobs
+    end
+    Node->>API: Update LynqNode status
 ```
 
 ## Three-Controller Design [#three-controller-design]
@@ -1181,12 +1095,11 @@ kubectl get all -A -l lynq.sh/orphaned=true
 # Filter by reason
 kubectl get all -A -l lynq.sh/orphaned=true \
   -o jsonpath='{range .items[?(@.metadata.annotations.lynq\.sh/orphaned-reason=="RemovedFromTemplate")]}{.kind}/{.metadata.name}{"\n"}{end}'
-
-# Orphaned resources from a specific node
-kubectl get all -A -l lynq.sh/orphaned=true,lynq.sh/node=my-node
 ```
 
 ### Orphan Marker Lifecycle [#orphan-marker-lifecycle]
+
+<Illustration id="orphan-lifecycle" />
 
 1. A resource is removed from the LynqForm: orphan markers are added.
 2. The resource is added back to the LynqForm: the LynqNode controller removes the orphan markers on the next reconcile.
@@ -1425,6 +1338,8 @@ To ignore specific fields during reconciliation (for example, HPA-managed `repli
 
 Controls when a resource is created or re-applied.
 
+<Illustration id="creation-policy" />
+
 ### `WhenNeeded` (Default) [#whenneeded-default]
 
 The resource is created on the first reconcile and updated whenever the spec changes.
@@ -1456,6 +1371,8 @@ Lynq adds the annotation `lynq.sh/created-once: "true"` to track creation. Use `
 ## DeletionPolicy [#deletionpolicy]
 
 Controls what happens to resources when the LynqNode CR is deleted.
+
+<Illustration id="deletion-policy" />
 
 ### `Delete` (Default) [#delete-default]
 
@@ -1504,11 +1421,13 @@ Use it for resources whose data must survive node deletion, such as PVCs, audit 
 
 ### Orphan Re-adoption [#orphan-re-adoption]
 
-If a retained resource is added back to the LynqForm template, Lynq removes its orphan markers during the apply and manages it again. You do not need to clean it up by hand.
+If a retained resource is added back to the LynqForm template, or its LynqNode comes back, Lynq removes its orphan markers during the apply and manages it again. You do not need to clean it up by hand.
 
 ## ConflictPolicy [#conflictpolicy]
 
 Controls what happens when a resource already exists with a different SSA field manager.
+
+<Illustration id="conflict-policy" />
 
 ### `Stuck` (Default) [#stuck-default]
 
@@ -1524,7 +1443,7 @@ Use it when safety matters more than availability, or when other controllers mig
 
 ### `Force` [#force]
 
-Lynq takes ownership with an SSA apply that sets `force=true`. A successful takeover records no event. `apply_attempts_total{conflict_policy="Force"}` counts these applies.
+Lynq takes ownership with an SSA apply that sets `force=true`. It takes only the fields the template sets; the others stay with their manager. A successful takeover records no event. `apply_attempts_total{conflict_policy="Force"}` counts these applies.
 
 ```yaml
 deployments:
@@ -4740,6 +4659,33 @@ Each resource type needs its own combination of `creationPolicy`, `deletionPolic
 | [Example 3](#example-3-application-deployment) | Main Application | Sync + Cleanup | `WhenNeeded + Delete + Stuck` |
 | [Example 4](#example-4-shared-infrastructure) | Shared Config | Sync + Retained | `WhenNeeded + Retain + Force` |
 
+## Decision Tree [#decision-tree]
+
+Pick a combination by answering these questions:
+
+```mermaid
+flowchart TD
+    Start([Choose Policy Combination])
+    Q1{Resource holds<br/>persistent data?}
+    Q2{Runs only once?}
+    Q3{Should survive<br/>node deletion?}
+
+    Result1[Example 1: PVC<br/>Once + Retain + Stuck]
+    Result2[Example 2: Init Job<br/>Once + Delete + replace]
+    Result3[Example 3: App Deployment<br/>WhenNeeded + Delete + Stuck]
+    Result4[Example 4: Shared Config<br/>WhenNeeded + Retain + Force]
+
+    Start --> Q1
+    Q1 -->|Yes| Result1
+    Q1 -->|No| Q2
+    Q2 -->|Yes| Result2
+    Q2 -->|No| Q3
+    Q3 -->|Yes| Result4
+    Q3 -->|No| Result3
+
+    class Result1,Result2,Result3,Result4 ok
+```
+
 ## Example 1: Stateful Data (PVC) [#example-1-stateful-data-pvc]
 
 **Use case:** storage that stays when its LynqNode is deleted.
@@ -4762,46 +4708,6 @@ persistentVolumeClaims:
         resources:
           requests:
             storage: 10Gi
-```
-
-### Lifecycle Flow [#lifecycle-flow]
-
-```mermaid
-flowchart TD
-    Start([Node Created])
-    CheckExists{PVC Exists?}
-    HasAnnotation{Has created-once<br/>annotation?}
-    CreatePVC[Create PVC<br/>+ Add annotation<br/>+ Label tracking only<br/>NO ownerReference]
-    SkipCreate[Skip Creation<br/>Count as Ready]
-    TemplateChange[Template Updated]
-    SkipUpdate[Skip Update<br/>CreationPolicy=Once]
-    NodeDelete[Node Deleted]
-    RemoveLabels[Remove Tracking Labels<br/>Add Orphan Labels]
-    PVCRetained[PVC Retained in Cluster<br/>Data Preserved]
-    ConflictDetect{PVC owned by<br/>another controller?}
-    MarkDegraded[Mark Node Degraded<br/>Emit ResourceConflict Event]
-
-    Start --> CheckExists
-    CheckExists -->|No| ConflictDetect
-    CheckExists -->|Yes| HasAnnotation
-
-    ConflictDetect -->|No| CreatePVC
-    ConflictDetect -->|Yes| MarkDegraded
-
-    HasAnnotation -->|Yes| SkipCreate
-    HasAnnotation -->|No| CreatePVC
-
-    CreatePVC --> TemplateChange
-    SkipCreate --> TemplateChange
-    TemplateChange --> SkipUpdate
-
-    SkipUpdate --> NodeDelete
-    NodeDelete --> RemoveLabels
-    RemoveLabels --> PVCRetained
-
-    class SkipCreate,SkipUpdate skip
-    class PVCRetained ok
-    class MarkDegraded fail
 ```
 
 ### Rationale [#rationale]
@@ -4902,52 +4808,6 @@ jobs:
             restartPolicy: Never
 ```
 
-### Lifecycle Flow [#lifecycle-flow-1]
-
-```mermaid
-flowchart TD
-    Start([Node Created])
-    CheckExists{Job Exists?}
-    HasAnnotation{Has created-once<br/>annotation?}
-    ReplaceJob[Overwrite Job<br/>Update with resourceVersion<br/>no ownership check]
-    CreateJob[Create Job<br/>+ Add annotation<br/>+ ownerReference]
-    SkipCreate[Skip Creation<br/>Job Already Completed]
-    RunJob[Job Executes Once]
-    TemplateChange[Template Updated]
-    SkipUpdate[Skip Update<br/>CreationPolicy=Once<br/>Job keeps running]
-    ManualDelete[User Manually<br/>Deletes Job]
-    RecreateJob[Recreate Job<br/>on Next Reconcile<br/>Job runs again]
-    NodeDelete[Node Deleted]
-    AutoDelete[Kubernetes GC<br/>Deletes Job<br/>via ownerReference]
-    Cleanup[Cleanup Complete]
-
-    Start --> CheckExists
-    CheckExists -->|No| CreateJob
-    CheckExists -->|Yes| HasAnnotation
-
-    HasAnnotation -->|Yes| SkipCreate
-    HasAnnotation -->|No| ReplaceJob
-
-    CreateJob --> RunJob
-    ReplaceJob --> RunJob
-    SkipCreate --> TemplateChange
-
-    RunJob --> TemplateChange
-    TemplateChange --> SkipUpdate
-    SkipUpdate --> ManualDelete
-    ManualDelete --> RecreateJob
-    RecreateJob --> NodeDelete
-
-    SkipUpdate --> NodeDelete
-    NodeDelete --> AutoDelete
-    AutoDelete --> Cleanup
-
-    class SkipCreate,SkipUpdate skip
-    class Cleanup ok
-    class AutoDelete k8s
-    class ReplaceJob key
-```
-
 ### Rationale [#rationale-1]
 
 - **`Once`**: a template change does not re-run the Job.
@@ -4995,50 +4855,6 @@ deployments:
               image: "nginx:latest"
 ```
 
-### Lifecycle Flow [#lifecycle-flow-2]
-
-```mermaid
-flowchart TD
-    Start([Node Created])
-    CheckExists{Deployment<br/>Exists?}
-    CheckConflict{Owned by another<br/>controller?}
-    MarkDegraded[Mark Node Degraded<br/>Stop Reconciliation<br/>Emit ResourceConflict]
-    CreateDeploy[Create Deployment<br/>SSA with fieldManager<br/>+ ownerReference]
-    DeployRunning[Deployment Running]
-    TemplateChange[Template Updated<br/>DB Data Changed]
-    ApplyUpdate[Apply Changes<br/>SSA updates only<br/>managed fields]
-    DriftDetect[Manual Change<br/>Detected]
-    AutoCorrect[Auto-Correct Drift<br/>Revert to desired state]
-    NodeDelete[Node Deleted]
-    AutoDelete[Kubernetes GC<br/>Deletes Deployment<br/>+ Pods + ReplicaSets]
-    Cleanup[Complete Cleanup]
-
-    Start --> CheckExists
-    CheckExists -->|No| CreateDeploy
-    CheckExists -->|Yes| CheckConflict
-
-    CheckConflict -->|Yes| MarkDegraded
-    CheckConflict -->|No| DeployRunning
-
-    CreateDeploy --> DeployRunning
-    DeployRunning --> TemplateChange
-    TemplateChange --> ApplyUpdate
-    ApplyUpdate --> DeployRunning
-
-    DeployRunning --> DriftDetect
-    DriftDetect --> AutoCorrect
-    AutoCorrect --> DeployRunning
-
-    DeployRunning --> NodeDelete
-    NodeDelete --> AutoDelete
-    AutoDelete --> Cleanup
-
-    class MarkDegraded,DriftDetect fail
-    class DeployRunning,Cleanup ok
-    class AutoCorrect key
-    class AutoDelete k8s
-```
-
 ### Rationale [#rationale-2]
 
 - **`WhenNeeded`**: the Deployment follows the template and the row data.
@@ -5080,49 +4896,6 @@ configMaps:
             "environment": "production",
             "version": "1.0"
           }
-```
-
-### Lifecycle Flow [#lifecycle-flow-3]
-
-```mermaid
-flowchart TD
-    Start([Node Created])
-    CheckExists{ConfigMap<br/>Exists?}
-    CheckConflict{Owned by another<br/>controller?}
-    ForceTake[Force Take Ownership<br/>SSA with force=true<br/>+ Label tracking only<br/>NO ownerReference]
-    CreateCM[Create ConfigMap<br/>SSA apply<br/>+ Label tracking only<br/>NO ownerReference]
-    CMActive[ConfigMap Active]
-    TemplateChange[Template Updated<br/>DB Data Changed]
-    ApplyUpdate[Apply Changes<br/>SSA updates config data<br/>Force if conflict]
-    OtherPodRef[Other Pods/Services<br/>Reference ConfigMap]
-    NodeDelete[Node Deleted]
-    RemoveLabels[Remove Tracking Labels<br/>Add Orphan Labels<br/>+ Timestamp + Reason]
-    CMRetained[ConfigMap Retained<br/>Available for Investigation<br/>or Shared Use]
-
-    Start --> CheckExists
-    CheckExists -->|No| CreateCM
-    CheckExists -->|Yes| CheckConflict
-
-    CheckConflict -->|Yes| ForceTake
-    CheckConflict -->|No| CMActive
-
-    CreateCM --> CMActive
-    ForceTake --> CMActive
-
-    CMActive --> TemplateChange
-    TemplateChange --> ApplyUpdate
-    ApplyUpdate --> CMActive
-
-    CMActive --> OtherPodRef
-    OtherPodRef --> CMActive
-
-    CMActive --> NodeDelete
-    NodeDelete --> RemoveLabels
-    RemoveLabels --> CMRetained
-
-    class CMActive,CMRetained ok
-    class ForceTake key
-    class OtherPodRef ext
 ```
 
 ### Rationale [#rationale-3]
@@ -5206,33 +4979,6 @@ How Example 4 differs from Example 1:
 | **Cleanup** | Manual | Garbage collector | Garbage collector | Manual |
 | **Drift correction** | No (`Once`) | No (`Once`) | Yes | Yes |
 | **On conflict** | Stops | No effect with `replace` | Stops | Takes ownership |
-
-## Decision Tree [#decision-tree]
-
-Pick a combination by answering these questions:
-
-```mermaid
-flowchart TD
-    Start([Choose Policy Combination])
-    Q1{Resource holds<br/>persistent data?}
-    Q2{Runs only once?}
-    Q3{Should survive<br/>node deletion?}
-
-    Result1[Example 1: PVC<br/>Once + Retain + Stuck]
-    Result2[Example 2: Init Job<br/>Once + Delete + replace]
-    Result3[Example 3: App Deployment<br/>WhenNeeded + Delete + Stuck]
-    Result4[Example 4: Shared Config<br/>WhenNeeded + Retain + Force]
-
-    Start --> Q1
-    Q1 -->|Yes| Result1
-    Q1 -->|No| Q2
-    Q2 -->|Yes| Result2
-    Q2 -->|No| Q3
-    Q3 -->|Yes| Result4
-    Q3 -->|No| Result3
-
-    class Result1,Result2,Result3,Result4 ok
-```
 
 ## See Also [#see-also]
 
@@ -5559,21 +5305,17 @@ LynqForm resource fields are Go `text/template` strings that Lynq renders for ea
 
 ```mermaid
 flowchart LR
-    Hub["LynqHub<br/>Row Data"]
-    Template["LynqForm<br/>TResource"]
-    Renderer["Template Renderer<br/>(text/template + Sprig)"]
-    Node["LynqNode CR<br/>resolved spec"]
-    K8s["Kubernetes Resources"]
+    Form["LynqForm<br/>+ row"]
+    Names["LynqHub controller<br/>renders names"]
+    Node["LynqNode"]
+    Spec["LynqNode controller<br/>renders specs"]
+    K8s["Resources"]
 
-    Hub -- variables --> Template
-    Template -- inputs --> Renderer
-    Renderer -- renders --> Node
-    Node -- SSA apply --> K8s
+    Form --> Names --> Node --> Spec --> K8s
 
-    class Hub hub
-    class Template form
-    class Renderer key
-    class Node node
+    class Form form
+    class Names hub
+    class Node,Spec node
     class K8s k8s
 ```
 
@@ -5586,6 +5328,7 @@ If you know Go templates, you know the syntax. Lynq adds variables and functions
 - Every `nameTemplate`, `spec`, `labelsTemplate` and `annotationsTemplate` field in a LynqForm is a Go `text/template` string.
 - Variables come from the LynqHub row: `uid`, `activate`, and every key in `extraValueMappings`.
 - The Job `spec` of each hook in `spec.hooks` is a template too. It gets every node variable plus the hook variables (`.hook.stage`, `.hook.id`, `.hook.revision`, `.deleteReason`). See [Lifecycle Hooks](/docs/concepts/lifecycle-hooks).
+- Rendering happens twice. The LynqHub controller renders names, labels and annotations into the LynqNode. The LynqNode controller renders each `spec` when it applies the resource.
 - Templates can call the 200+ [Sprig functions](https://masterminds.github.io/sprig/) and the Lynq functions (`trunc63`, `toHost`, `sha1sum`, among others).
 
 ## Template Syntax [#template-syntax]
@@ -6102,20 +5845,19 @@ Lynq renders an Argo CD `Application` for every active row, through the LynqForm
 
 ```mermaid
 flowchart LR
-    Hub["LynqHub<br/>DB rows"]
-    Template["LynqForm<br/>Argo CD manifest"]
-    Node["LynqNode CR"]
-    ArgoApp["Argo CD Application"]
-    ArgoCD["Argo CD Controller"]
-    Targets["Target Cluster / Namespace"]
+    Row[(Row)]
+    Node["LynqNode"]
+    ArgoApp["Argo CD<br/>Application"]
+    ArgoCD["Argo CD"]
+    Git["Git repository"]
+    Targets["Workloads"]
 
-    Hub --> Template --> Node --> ArgoApp --> ArgoCD --> Targets
+    Row --> Node --> ArgoApp --> ArgoCD --> Targets
+    Git --> ArgoCD
 
-    class Hub hub
-    class Template form
     class Node node
     class ArgoApp k8s
-    class ArgoCD ext
+    class ArgoCD,Git ext
     class Targets ok
 ```
 
@@ -6171,25 +5913,6 @@ spec:
             syncOptions:
               - CreateNamespace=true
               - ApplyOutOfSyncOnly=true
-```
-
-### Flow [#flow]
-
-```mermaid
-sequenceDiagram
-    participant DB as Datasource (Node Data)
-    participant Hub as LynqHub Controller
-    participant Node as LynqNode CR
-    participant Operator as LynqNode Controller
-    participant Argo as Argo CD Controller
-
-    Hub->>DB: SELECT active nodes
-    DB-->>Hub: Node rows
-    Hub->>Node: Create/Update LynqNode CR
-    Operator->>Node: Render Argo CD manifest
-    Operator->>Argo: Apply Application (SSA)
-    Argo->>Argo: Sync Git repo
-    Argo->>Argo: Deploy node workloads
 ```
 
 ## Advanced Sync Patterns [#advanced-sync-patterns]
@@ -6825,29 +6548,19 @@ The two operators do not call each other. Lynq writes Kubernetes objects; Crossp
 
 ```mermaid
 flowchart LR
-    subgraph Lynq
-        Form["LynqForm<br/>(defines what to create)"]
-        Node["LynqNode CR<br/>(per node)"]
-    end
+    Node["LynqNode"]
+    MR["Crossplane<br/>managed resources"]
+    K8s["Deployments,<br/>Services"]
+    XP["Crossplane"]
+    Infra["RDS, S3, CDN"]
 
-    subgraph Crossplane
-        MR["Managed Resources<br/>(Database, S3, CloudFront)"]
-    end
+    Node --> MR --> XP --> Infra
+    Node --> K8s
 
-    subgraph Cloud
-        Infra["Actual Infrastructure<br/>(RDS, S3, CDN)"]
-    end
-
-    Form -->|defines| Node
-    Node -->|creates| MR
-    Node -->|creates| K8s["K8s Resources<br/>(Deployments, Services)"]
-    MR -->|provisions| Infra
-
-    class Form form
     class Node node
-    class MR ext
+    class MR,K8s k8s
+    class XP ext
     class Infra ok
-    class K8s k8s
 ```
 
 ## Prerequisites [#prerequisites]
@@ -7025,28 +6738,27 @@ Use ExternalDNS with Lynq to give each row its own DNS record. Lynq creates an a
 
 ## Overview [#overview]
 
-ExternalDNS synchronizes exposed Kubernetes Services and Ingresses with DNS providers such as AWS Route53, Google Cloud DNS and Cloudflare. With Lynq, a row's DNS record follows the row's Ingress or Service: created with it, deleted with it.
+ExternalDNS synchronizes exposed Kubernetes Services and Ingresses with DNS providers such as AWS Route53, Google Cloud DNS and Cloudflare. With Lynq, a row's DNS record follows the row's Ingress or Service: created with it and, with `policy=sync`, deleted with it.
 
 ```mermaid
 flowchart LR
-    Node["LynqNode CR<br/>(Ingress/Service templates)"]
-    Resource["Kubernetes Ingress/Service"]
-    ExternalDNS["ExternalDNS Controller"]
-    Provider["DNS Provider<br/>(Route53, Cloudflare, ...)"]
-    DNS["DNS Records<br/>(node.example.com)"]
+    Node["LynqNode"]
+    Resource["Ingress<br/>or Service"]
+    ExternalDNS["ExternalDNS"]
+    DNS["DNS record<br/>(Route53, ...)"]
 
-    Node --> Resource --> ExternalDNS --> Provider --> DNS
+    Node --> Resource --> ExternalDNS --> DNS
 
     class Node node
     class Resource k8s
-    class ExternalDNS,Provider ext
+    class ExternalDNS ext
     class DNS ok
 ```
 
 ### Use Cases [#use-cases]
 
 - **Multi-customer SaaS**: one subdomain per row (`node-a.example.com`, `node-b.example.com`).
-- **Short-lived environments**: a record is created and deleted with its LynqNode.
+- **Short-lived environments**: a record is created and, with `policy=sync`, deleted with its LynqNode.
 - **Multiple domains**: rows on different domains or subdomains.
 - **TLS certificates**: with cert-manager, each row's hostname also gets a certificate.
 
@@ -7057,7 +6769,7 @@ flowchart LR
 3. **Address assigned**: the load balancer or Ingress controller gives it an IP address.
 4. **DNS sync**: ExternalDNS finds the annotated resource and creates the record.
 5. **Propagation**: the provider propagates the record (seconds to minutes).
-6. **LynqNode deleted**: Lynq deletes the Ingress or Service, and ExternalDNS deletes the record.
+6. **LynqNode deleted**: Lynq deletes the Ingress or Service, and ExternalDNS deletes the record if it runs with `policy=sync`.
 
 ```mermaid
 sequenceDiagram
@@ -7076,7 +6788,9 @@ sequenceDiagram
 
     Lynq->>K8s: Delete Ingress
     ED->>K8s: Detect deletion
-    ED->>DNS: Delete DNS record
+    opt policy=sync
+        ED->>DNS: Delete DNS record
+    end
 ```
 
 ## Prerequisites [#prerequisites]
@@ -7632,16 +7346,17 @@ Flux is a set of GitOps controllers for Kubernetes that keeps a cluster in sync 
 
 ```mermaid
 flowchart LR
-    Node["LynqNode CR"]
-    Template["Flux<br/>manifests"]
-    Flux["Flux Controllers<br/>(GitRepository, Kustomization)"]
-    Git["Git Repository<br/>(Source of Truth)"]
-    Apps["Applications<br/>(Deployed per node)"]
+    Node["LynqNode"]
+    Sources["GitRepository<br/>Kustomization"]
+    Flux["Flux controllers"]
+    Git["Git repository"]
+    Apps["Workloads"]
 
-    Node --> Template --> Flux --> Git --> Apps
+    Node --> Sources --> Flux --> Apps
+    Git --> Flux
 
     class Node node
-    class Template k8s
+    class Sources k8s
     class Flux,Git ext
     class Apps ok
 ```
@@ -7833,28 +7548,6 @@ What happens:
 5. **Ongoing sync**: Flux polls the sources at `interval` and reverts drift.
 6. **Health checks**: Flux reports a `Kustomization` ready when its health checks pass.
 7. **LynqNode deleted**: Lynq deletes the Flux resources if `deletionPolicy` is `Delete`.
-
-### Reconciliation Loop [#reconciliation-loop]
-
-```mermaid
-sequenceDiagram
-    participant DB as Database
-    participant Hub as LynqHub
-    participant Node as LynqNode
-    participant Flux as Flux Controllers
-    participant Git as Git Repository
-    participant K8s as Kubernetes
-
-    DB->>Hub: Sync (every interval)
-    Hub->>Node: Create/Update LynqNode
-    Node->>Flux: Create GitRepository CR
-    Flux->>Git: Poll for changes
-    Git->>Flux: Return manifests
-    Flux->>K8s: Apply manifests
-    K8s->>Flux: Report status
-    Flux->>Node: Update readiness
-    Node->>Hub: Aggregate status
-```
 
 ### State Management [#state-management]
 
@@ -11758,38 +11451,18 @@ Find the section that matches what you see, then follow its diagnosis steps.
 
 ## Quick Diagnosis [#quick-diagnosis]
 
-```
-What do you see?
-│
-├─ Operator pod not starting / crashing
-│  └─ → TLS / cert-manager
-│
-├─ Operator running, but no LynqNodes created
-│  ├─ Hub status empty or desired=0
-│  │  └─ → Hub sync failures
-│  └─ Hub looks right, no nodes anyway
-│     └─ → Hub sync failures (activate column)
-│
-├─ LynqNodes exist, resources not created
-│  ├─ TemplateRenderError event
-│  │  └─ → Template errors
-│  ├─ ResourceConflict event
-│  │  └─ → Conflict resolution
-│  └─ DependencySkipped event
-│     └─ → Dependency failures
-│
-├─ Resources exist but not ready
-│  └─ → Readiness / degraded nodes
-│
-├─ Ready=False with reason HookRunning or HookFailed
-│  └─ → Lifecycle hooks
-│
-├─ LynqNode stuck Terminating
-│  └─ → Stuck finalizer
-│
-└─ Slow provisioning / OOMKilled
-   └─ → Performance
-```
+| What you see | Go to |
+|---|---|
+| The operator pod does not start, or crashes | [TLS / cert-manager](#tls--cert-manager) |
+| No LynqNodes, and the LynqHub has an empty status or `desired: 0` | [Hub Sync Failures](#hub-sync-failures) |
+| No LynqNodes, and the LynqHub looks right | [The activate column](#active-rows-exist-but-desired0) |
+| `TemplateRenderError` event | [Template Errors](#template-errors) |
+| `ResourceConflict` event | [Conflict Resolution](#conflict-resolution) |
+| `DependencySkipped` event | [Dependency Failures](#dependency-failures) |
+| Resources exist but are not ready | [Readiness / Degraded Nodes](#readiness--degraded-nodes) |
+| `Ready=False` with reason `HookRunning` or `HookFailed` | [Lifecycle Hooks](#lifecycle-hooks) |
+| A LynqNode stuck in `Terminating` | [Stuck Finalizer](#stuck-finalizer) |
+| Slow provisioning, or `OOMKilled` | [Performance](#performance) |
 
 ## TLS / cert-manager [#tls--cert-manager]
 
@@ -12916,6 +12589,8 @@ rollout:
   progressDeadlineSeconds: 600 # report a node update that is not Ready within 10 minutes
 ```
 
+<Illustration id="rollout-maxskew" />
+
 **`maxSkew` behavior:**
 - `0` (default): No limit — all nodes update simultaneously
 - `1`: Serial — one node at a time
@@ -13551,6 +13226,12 @@ There are two ways to try Lynq without installing anything:
 - **[Playground](/playground)**: runs on this site, with no cluster to start. It is a guided scenario with SQL and kubectl against a simulated table and cluster, and Lynq's own engine renders every object. Use it to see how rows, LynqForms and LynqNodes relate, and what a template error looks like.
 - **Killercoda**: a real single-node Kubernetes cluster in your browser, running the actual operator. It takes about a minute to start, and each step gives you the commands. Use it to see real pods, events and timing. The cluster is thrown away when you close the tab.
 
+<figure className="not-prose my-6">
+  <img src="/captures/playground-light.png" alt="The Lynq Playground. On the left, a customers table in which acme and gamma are active and beta is not. On the right, the simulated cluster with a LynqNode, Deployment, Service and Pod for acme and for gamma." width={1440} height={900} loading="lazy" className="w-full rounded-lg border border-fd-border dark:hidden" />
+  <img src="/captures/playground-dark.png" alt="The Lynq Playground. On the left, a customers table in which acme and gamma are active and beta is not. On the right, the simulated cluster with a LynqNode, Deployment, Service and Pod for acme and for gamma." width={1440} height={900} loading="lazy" className="hidden w-full rounded-lg border border-fd-border dark:block" />
+  <figcaption className="mt-2 text-sm text-fd-muted-foreground">The Playground</figcaption>
+</figure>
+
 <Cards>
 <Card title="Quick Start (about 10 minutes)" href="https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart" description="Install Lynq, connect a MySQL table, apply a LynqForm, then add and deactivate rows and watch the resources follow." />
 
@@ -13565,8 +13246,6 @@ There are two ways to try Lynq without installing anything:
 4. **Create a LynqHub** that reads the table.
 5. **Create a LynqForm**: the resources to create for each row.
 6. **Test the node lifecycle**: insert, deactivate and update rows, and watch LynqNodes and their resources change.
-
-<Illustration id="lynq-loop" />
 
 ## What does the adoption scenario cover? [#what-does-the-adoption-scenario-cover]
 
@@ -13882,19 +13561,23 @@ One case changes tracking. A templated `targetNamespace` that renders to the Lyn
 
 Lynq is a Kubernetes operator that provisions and reconciles a set of Kubernetes resources for every active row in your database. Insert a row and its resources appear. Change the row and they follow. Deactivate or delete it and they are cleaned up. You do not write a controller.
 
-<Illustration id="lynq-loop" />
-
 ## What problem does it solve? [#what-problem-does-it-solve]
+
+<video controls playsInline preload="none" poster="/visuals/paper-sign-up.jpg" width={1280} height={720} className="w-full rounded-lg border border-fd-border" aria-label="Silent two-minute paper cut-out story. A company signs up and its workspace should appear. An architect starts with a script. It stops halfway, so they add retries, a queue, an updater and a cleaner, until one broken part stops the whole machine. A single Lynq card then replaces the machine, and the same sign-ups lead to the same workspaces.">
+  <source src="/visuals/paper-sign-up.mp4" type="video/mp4" />
+</video>
 
 You run one stack per customer, device, project or preview branch, and the list of what should exist is already in a database table. Getting the cluster to match it usually takes one of three things:
 
-- **A script or CI job per change.** It runs once and forgets: nobody reverts a manual edit, and a deleted row leaves its resources behind.
+- **A script or CI job per change.** It stops halfway, so you add retries, then a queue, then an updater for every customer, then a cleaner for the ones who left. Each is one more part that can break.
 - **A Helm release per row.** Every row is a release to install, upgrade and delete, and a chart change means upgrading every release, usually in a loop you write.
 - **A custom operator.** It works, but you now own a controller, its CRDs, RBAC, metrics and upgrades.
 
 Lynq is that operator, written once: the table says what should exist, and Lynq keeps the cluster matching it.
 
 ## How does it work? [#how-does-it-work]
+
+<Illustration id="lynq-loop" />
 
 Lynq has three custom resources:
 
@@ -13923,8 +13606,7 @@ Lynq works alongside GitOps: keep cluster-level configuration (operators, CRDs, 
 
 ## What does Lynq not do? [#what-does-lynq-not-do]
 
-- **Datasource polling**: each hub reads a table or view at its configured sync interval. See [Configure a datasource](/docs/guides/datasource).
-- **Polling, not change capture.** Rows are read every `syncInterval`, so a change is applied within that interval.
+- **Polling, not change capture.** Each hub reads its table or view every `syncInterval`, so a change is picked up within that interval. See [Configure a datasource](/docs/guides/datasource).
 - **Kubernetes resources only.** Cloud resources (databases, buckets, DNS) go through a Kubernetes API such as [Crossplane](/docs/integrations/crossplane) or [ExternalDNS](/docs/integrations/external-dns), which a LynqForm can template. A [lifecycle hook](/docs/concepts/lifecycle-hooks) Job can run a step against outside state, such as a migration or removing an account. Lynq runs it but does not track what it created.
 - **No approval step per change.** A row change is applied. If every change needs a human sign-off, a Git-based workflow fits better.
 - **Not a replacement for GitOps** for cluster-level configuration.

@@ -5,60 +5,22 @@ Lynq is three controllers, one for each of its CRDs, and an apply engine that wr
 ## System Overview [#system-overview]
 
 ```mermaid
-flowchart TB
-    subgraph External["External Datasource"]
-        DB[(Datasource)]
-    end
+flowchart LR
+    DB[(Rows)]
+    Hub["LynqHub"]
+    Form["LynqForm"]
+    Node["LynqNode"]
+    Res["Resources"]
 
-    subgraph Cluster["Kubernetes Cluster"]
-        direction TB
+    DB -->|every 30s| Hub
+    Hub -->|one per row| Node
+    Form -->|template| Node
+    Node -->|applies| Res
 
-        subgraph Controllers["Operator Controllers"]
-            RC[LynqHub Controller]
-            TC[LynqForm Controller]
-            TNC[LynqNode Controller]
-        end
-
-        subgraph CRDs["Custom Resources"]
-            TR[LynqHub]
-            TT[LynqForm]
-            T[LynqNode CRs]
-        end
-
-        subgraph Engine["Apply Engine"]
-            SSA["SSA Apply Engine<br/>(fieldManager: lynq-operator)"]
-        end
-
-        subgraph Resources["Kubernetes Resources"]
-            DEP[Deployments]
-            SVC[Services]
-            ING[Ingresses]
-            etc[ConfigMaps, Secrets, ...]
-        end
-
-        API[(etcd / K8s API Server)]
-    end
-
-    DB -->|"syncInterval"| RC
-    RC -->|"Creates/Updates/Deletes<br/>LynqNode CRs"| API
-    API -->|"Stores"| TR
-    API -->|"Stores"| TT
-    API -->|"Stores"| T
-
-    TC -->|"Validates Form-Hub linkage"| API
-    TNC -->|"Reconciles each LynqNode"| SSA
-    SSA -->|"Server-Side Apply"| API
-
-    API -->|"Creates"| DEP
-    API -->|"Creates"| SVC
-    API -->|"Creates"| ING
-    API -->|"Creates"| etc
-
-    class RC,TR hub
-    class TC,TT form
-    class TNC,T node
-    class SSA key
-    class API,DEP,SVC,ING,etc k8s
+    class Hub hub
+    class Form form
+    class Node node
+    class Res k8s
 ```
 
 <Callout type="info" title="Datasource support">
@@ -77,53 +39,45 @@ Choose a datasource and configure its table or view in the [datasource guide](/d
 
 ## Reconciliation Flow [#reconciliation-flow]
 
+Two loops run independently. The LynqHub controller keeps the set of LynqNodes equal to the active rows:
+
 ```mermaid
 sequenceDiagram
     participant DB as Datasource
-    participant RC as LynqHub Controller
-    participant API as K8s API Server
-    participant TC as LynqForm Controller
-    participant TNC as LynqNode Controller
-    participant SSA as SSA Engine
+    participant Hub as LynqHub Controller
+    participant API as Kubernetes API
 
-    Note over DB,SSA: Hub Sync Cycle (default: every 30 seconds)
-
-    RC->>DB: SELECT uid, activate, extra columns FROM nodes
-    DB-->>RC: Rows
-    RC->>RC: Keep rows where activate is truthy
-
-    RC->>API: Create/Update LynqNode CRs (desired set)
-    RC->>API: Record lynq.sh/delete-reason, delete LynqNodes not in desired set
-
-    TC->>API: Validate Form-Hub linkage
-
-    loop For Each LynqNode
-        TNC->>API: Get LynqNode spec
-        TNC->>TNC: Build dependency graph (dependIds)
-        TNC->>TNC: Topological sort resources
-        opt New revision with preApply hooks
-            TNC->>API: Run preApply hook Jobs, wait for success
-        end
-
-        loop For Each Resource (in dependency order)
-            TNC->>TNC: Render template (name, namespace, spec)
-            TNC->>SSA: Apply with conflict policy
-            SSA->>API: Server-Side Apply (force or standard)
-
-            alt waitForReady = true
-                TNC->>API: Wait for Ready condition
-                API-->>TNC: Ready (or timeout after timeoutSeconds)
-            end
-        end
-
-        opt New revision with postApply hooks, every resource Ready
-            TNC->>API: Run postApply hook Jobs, wait for success
-        end
-
-        TNC->>API: Update LynqNode status
+    loop Every syncInterval (default 30s)
+        Hub->>DB: SELECT the mapped columns
+        DB-->>Hub: Rows
+        Hub->>Hub: Keep the active rows
+        Hub->>API: Create or update LynqNodes
+        Hub->>API: Delete LynqNodes no longer wanted
+        Hub->>API: Update LynqHub status
     end
+```
 
-    RC->>API: Update Hub status (desired/ready/failed)
+The LynqNode controller brings each LynqNode's resources to their desired state. A resource that is not Ready yet does not block the controller: its dependents are checked again on the next reconcile.
+
+```mermaid
+sequenceDiagram
+    participant Node as LynqNode Controller
+    participant API as Kubernetes API
+
+    Node->>API: Read the LynqNode
+    opt New revision
+        Node->>API: Run preApply hook Jobs
+    end
+    Node->>Node: Order resources by dependIds
+    loop Each resource whose dependencies are Ready
+        Node->>Node: Render the spec
+        Node->>API: Server-Side Apply, if changed
+        API-->>Node: Ready, or not yet
+    end
+    opt New revision, every resource Ready
+        Node->>API: Run postApply hook Jobs
+    end
+    Node->>API: Update LynqNode status
 ```
 
 ## Three-Controller Design [#three-controller-design]

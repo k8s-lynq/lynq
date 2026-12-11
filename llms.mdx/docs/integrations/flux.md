@@ -8,16 +8,17 @@ Flux is a set of GitOps controllers for Kubernetes that keeps a cluster in sync 
 
 ```mermaid
 flowchart LR
-    Node["LynqNode CR"]
-    Template["Flux<br/>manifests"]
-    Flux["Flux Controllers<br/>(GitRepository, Kustomization)"]
-    Git["Git Repository<br/>(Source of Truth)"]
-    Apps["Applications<br/>(Deployed per node)"]
+    Node["LynqNode"]
+    Sources["GitRepository<br/>Kustomization"]
+    Flux["Flux controllers"]
+    Git["Git repository"]
+    Apps["Workloads"]
 
-    Node --> Template --> Flux --> Git --> Apps
+    Node --> Sources --> Flux --> Apps
+    Git --> Flux
 
     class Node node
-    class Template k8s
+    class Sources k8s
     class Flux,Git ext
     class Apps ok
 ```
@@ -209,28 +210,6 @@ What happens:
 5. **Ongoing sync**: Flux polls the sources at `interval` and reverts drift.
 6. **Health checks**: Flux reports a `Kustomization` ready when its health checks pass.
 7. **LynqNode deleted**: Lynq deletes the Flux resources if `deletionPolicy` is `Delete`.
-
-### Reconciliation Loop [#reconciliation-loop]
-
-```mermaid
-sequenceDiagram
-    participant DB as Database
-    participant Hub as LynqHub
-    participant Node as LynqNode
-    participant Flux as Flux Controllers
-    participant Git as Git Repository
-    participant K8s as Kubernetes
-
-    DB->>Hub: Sync (every interval)
-    Hub->>Node: Create/Update LynqNode
-    Node->>Flux: Create GitRepository CR
-    Flux->>Git: Poll for changes
-    Git->>Flux: Return manifests
-    Flux->>K8s: Apply manifests
-    K8s->>Flux: Report status
-    Flux->>Node: Update readiness
-    Node->>Hub: Aggregate status
-```
 
 ### State Management [#state-management]
 

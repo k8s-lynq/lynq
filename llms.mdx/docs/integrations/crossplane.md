@@ -16,29 +16,19 @@ The two operators do not call each other. Lynq writes Kubernetes objects; Crossp
 
 ```mermaid
 flowchart LR
-    subgraph Lynq
-        Form["LynqForm<br/>(defines what to create)"]
-        Node["LynqNode CR<br/>(per node)"]
-    end
+    Node["LynqNode"]
+    MR["Crossplane<br/>managed resources"]
+    K8s["Deployments,<br/>Services"]
+    XP["Crossplane"]
+    Infra["RDS, S3, CDN"]
 
-    subgraph Crossplane
-        MR["Managed Resources<br/>(Database, S3, CloudFront)"]
-    end
+    Node --> MR --> XP --> Infra
+    Node --> K8s
 
-    subgraph Cloud
-        Infra["Actual Infrastructure<br/>(RDS, S3, CDN)"]
-    end
-
-    Form -->|defines| Node
-    Node -->|creates| MR
-    Node -->|creates| K8s["K8s Resources<br/>(Deployments, Services)"]
-    MR -->|provisions| Infra
-
-    class Form form
     class Node node
-    class MR ext
+    class MR,K8s k8s
+    class XP ext
     class Infra ok
-    class K8s k8s
 ```
 
 ## Prerequisites [#prerequisites]

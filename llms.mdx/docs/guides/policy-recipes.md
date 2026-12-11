@@ -11,6 +11,33 @@ Each resource type needs its own combination of `creationPolicy`, `deletionPolic
 | [Example 3](#example-3-application-deployment) | Main Application | Sync + Cleanup | `WhenNeeded + Delete + Stuck` |
 | [Example 4](#example-4-shared-infrastructure) | Shared Config | Sync + Retained | `WhenNeeded + Retain + Force` |
 
+## Decision Tree [#decision-tree]
+
+Pick a combination by answering these questions:
+
+```mermaid
+flowchart TD
+    Start([Choose Policy Combination])
+    Q1{Resource holds<br/>persistent data?}
+    Q2{Runs only once?}
+    Q3{Should survive<br/>node deletion?}
+
+    Result1[Example 1: PVC<br/>Once + Retain + Stuck]
+    Result2[Example 2: Init Job<br/>Once + Delete + replace]
+    Result3[Example 3: App Deployment<br/>WhenNeeded + Delete + Stuck]
+    Result4[Example 4: Shared Config<br/>WhenNeeded + Retain + Force]
+
+    Start --> Q1
+    Q1 -->|Yes| Result1
+    Q1 -->|No| Q2
+    Q2 -->|Yes| Result2
+    Q2 -->|No| Q3
+    Q3 -->|Yes| Result4
+    Q3 -->|No| Result3
+
+    class Result1,Result2,Result3,Result4 ok
+```
+
 ## Example 1: Stateful Data (PVC) [#example-1-stateful-data-pvc]
 
 **Use case:** storage that stays when its LynqNode is deleted.
@@ -33,46 +60,6 @@ persistentVolumeClaims:
         resources:
           requests:
             storage: 10Gi
-```
-
-### Lifecycle Flow [#lifecycle-flow]
-
-```mermaid
-flowchart TD
-    Start([Node Created])
-    CheckExists{PVC Exists?}
-    HasAnnotation{Has created-once<br/>annotation?}
-    CreatePVC[Create PVC<br/>+ Add annotation<br/>+ Label tracking only<br/>NO ownerReference]
-    SkipCreate[Skip Creation<br/>Count as Ready]
-    TemplateChange[Template Updated]
-    SkipUpdate[Skip Update<br/>CreationPolicy=Once]
-    NodeDelete[Node Deleted]
-    RemoveLabels[Remove Tracking Labels<br/>Add Orphan Labels]
-    PVCRetained[PVC Retained in Cluster<br/>Data Preserved]
-    ConflictDetect{PVC owned by<br/>another controller?}
-    MarkDegraded[Mark Node Degraded<br/>Emit ResourceConflict Event]
-
-    Start --> CheckExists
-    CheckExists -->|No| ConflictDetect
-    CheckExists -->|Yes| HasAnnotation
-
-    ConflictDetect -->|No| CreatePVC
-    ConflictDetect -->|Yes| MarkDegraded
-
-    HasAnnotation -->|Yes| SkipCreate
-    HasAnnotation -->|No| CreatePVC
-
-    CreatePVC --> TemplateChange
-    SkipCreate --> TemplateChange
-    TemplateChange --> SkipUpdate
-
-    SkipUpdate --> NodeDelete
-    NodeDelete --> RemoveLabels
-    RemoveLabels --> PVCRetained
-
-    class SkipCreate,SkipUpdate skip
-    class PVCRetained ok
-    class MarkDegraded fail
 ```
 
 ### Rationale [#rationale]
@@ -173,52 +160,6 @@ jobs:
             restartPolicy: Never
 ```
 
-### Lifecycle Flow [#lifecycle-flow-1]
-
-```mermaid
-flowchart TD
-    Start([Node Created])
-    CheckExists{Job Exists?}
-    HasAnnotation{Has created-once<br/>annotation?}
-    ReplaceJob[Overwrite Job<br/>Update with resourceVersion<br/>no ownership check]
-    CreateJob[Create Job<br/>+ Add annotation<br/>+ ownerReference]
-    SkipCreate[Skip Creation<br/>Job Already Completed]
-    RunJob[Job Executes Once]
-    TemplateChange[Template Updated]
-    SkipUpdate[Skip Update<br/>CreationPolicy=Once<br/>Job keeps running]
-    ManualDelete[User Manually<br/>Deletes Job]
-    RecreateJob[Recreate Job<br/>on Next Reconcile<br/>Job runs again]
-    NodeDelete[Node Deleted]
-    AutoDelete[Kubernetes GC<br/>Deletes Job<br/>via ownerReference]
-    Cleanup[Cleanup Complete]
-
-    Start --> CheckExists
-    CheckExists -->|No| CreateJob
-    CheckExists -->|Yes| HasAnnotation
-
-    HasAnnotation -->|Yes| SkipCreate
-    HasAnnotation -->|No| ReplaceJob
-
-    CreateJob --> RunJob
-    ReplaceJob --> RunJob
-    SkipCreate --> TemplateChange
-
-    RunJob --> TemplateChange
-    TemplateChange --> SkipUpdate
-    SkipUpdate --> ManualDelete
-    ManualDelete --> RecreateJob
-    RecreateJob --> NodeDelete
-
-    SkipUpdate --> NodeDelete
-    NodeDelete --> AutoDelete
-    AutoDelete --> Cleanup
-
-    class SkipCreate,SkipUpdate skip
-    class Cleanup ok
-    class AutoDelete k8s
-    class ReplaceJob key
-```
-
 ### Rationale [#rationale-1]
 
 - **`Once`**: a template change does not re-run the Job.
@@ -266,50 +207,6 @@ deployments:
               image: "nginx:latest"
 ```
 
-### Lifecycle Flow [#lifecycle-flow-2]
-
-```mermaid
-flowchart TD
-    Start([Node Created])
-    CheckExists{Deployment<br/>Exists?}
-    CheckConflict{Owned by another<br/>controller?}
-    MarkDegraded[Mark Node Degraded<br/>Stop Reconciliation<br/>Emit ResourceConflict]
-    CreateDeploy[Create Deployment<br/>SSA with fieldManager<br/>+ ownerReference]
-    DeployRunning[Deployment Running]
-    TemplateChange[Template Updated<br/>DB Data Changed]
-    ApplyUpdate[Apply Changes<br/>SSA updates only<br/>managed fields]
-    DriftDetect[Manual Change<br/>Detected]
-    AutoCorrect[Auto-Correct Drift<br/>Revert to desired state]
-    NodeDelete[Node Deleted]
-    AutoDelete[Kubernetes GC<br/>Deletes Deployment<br/>+ Pods + ReplicaSets]
-    Cleanup[Complete Cleanup]
-
-    Start --> CheckExists
-    CheckExists -->|No| CreateDeploy
-    CheckExists -->|Yes| CheckConflict
-
-    CheckConflict -->|Yes| MarkDegraded
-    CheckConflict -->|No| DeployRunning
-
-    CreateDeploy --> DeployRunning
-    DeployRunning --> TemplateChange
-    TemplateChange --> ApplyUpdate
-    ApplyUpdate --> DeployRunning
-
-    DeployRunning --> DriftDetect
-    DriftDetect --> AutoCorrect
-    AutoCorrect --> DeployRunning
-
-    DeployRunning --> NodeDelete
-    NodeDelete --> AutoDelete
-    AutoDelete --> Cleanup
-
-    class MarkDegraded,DriftDetect fail
-    class DeployRunning,Cleanup ok
-    class AutoCorrect key
-    class AutoDelete k8s
-```
-
 ### Rationale [#rationale-2]
 
 - **`WhenNeeded`**: the Deployment follows the template and the row data.
@@ -351,49 +248,6 @@ configMaps:
             "environment": "production",
             "version": "1.0"
           }
-```
-
-### Lifecycle Flow [#lifecycle-flow-3]
-
-```mermaid
-flowchart TD
-    Start([Node Created])
-    CheckExists{ConfigMap<br/>Exists?}
-    CheckConflict{Owned by another<br/>controller?}
-    ForceTake[Force Take Ownership<br/>SSA with force=true<br/>+ Label tracking only<br/>NO ownerReference]
-    CreateCM[Create ConfigMap<br/>SSA apply<br/>+ Label tracking only<br/>NO ownerReference]
-    CMActive[ConfigMap Active]
-    TemplateChange[Template Updated<br/>DB Data Changed]
-    ApplyUpdate[Apply Changes<br/>SSA updates config data<br/>Force if conflict]
-    OtherPodRef[Other Pods/Services<br/>Reference ConfigMap]
-    NodeDelete[Node Deleted]
-    RemoveLabels[Remove Tracking Labels<br/>Add Orphan Labels<br/>+ Timestamp + Reason]
-    CMRetained[ConfigMap Retained<br/>Available for Investigation<br/>or Shared Use]
-
-    Start --> CheckExists
-    CheckExists -->|No| CreateCM
-    CheckExists -->|Yes| CheckConflict
-
-    CheckConflict -->|Yes| ForceTake
-    CheckConflict -->|No| CMActive
-
-    CreateCM --> CMActive
-    ForceTake --> CMActive
-
-    CMActive --> TemplateChange
-    TemplateChange --> ApplyUpdate
-    ApplyUpdate --> CMActive
-
-    CMActive --> OtherPodRef
-    OtherPodRef --> CMActive
-
-    CMActive --> NodeDelete
-    NodeDelete --> RemoveLabels
-    RemoveLabels --> CMRetained
-
-    class CMActive,CMRetained ok
-    class ForceTake key
-    class OtherPodRef ext
 ```
 
 ### Rationale [#rationale-3]
@@ -477,33 +331,6 @@ How Example 4 differs from Example 1:
 | **Cleanup** | Manual | Garbage collector | Garbage collector | Manual |
 | **Drift correction** | No (`Once`) | No (`Once`) | Yes | Yes |
 | **On conflict** | Stops | No effect with `replace` | Stops | Takes ownership |
-
-## Decision Tree [#decision-tree]
-
-Pick a combination by answering these questions:
-
-```mermaid
-flowchart TD
-    Start([Choose Policy Combination])
-    Q1{Resource holds<br/>persistent data?}
-    Q2{Runs only once?}
-    Q3{Should survive<br/>node deletion?}
-
-    Result1[Example 1: PVC<br/>Once + Retain + Stuck]
-    Result2[Example 2: Init Job<br/>Once + Delete + replace]
-    Result3[Example 3: App Deployment<br/>WhenNeeded + Delete + Stuck]
-    Result4[Example 4: Shared Config<br/>WhenNeeded + Retain + Force]
-
-    Start --> Q1
-    Q1 -->|Yes| Result1
-    Q1 -->|No| Q2
-    Q2 -->|Yes| Result2
-    Q2 -->|No| Q3
-    Q3 -->|Yes| Result4
-    Q3 -->|No| Result3
-
-    class Result1,Result2,Result3,Result4 ok
-```
 
 ## See Also [#see-also]
 

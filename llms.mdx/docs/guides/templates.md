@@ -4,21 +4,17 @@ LynqForm resource fields are Go `text/template` strings that Lynq renders for ea
 
 ```mermaid
 flowchart LR
-    Hub["LynqHub<br/>Row Data"]
-    Template["LynqForm<br/>TResource"]
-    Renderer["Template Renderer<br/>(text/template + Sprig)"]
-    Node["LynqNode CR<br/>resolved spec"]
-    K8s["Kubernetes Resources"]
+    Form["LynqForm<br/>+ row"]
+    Names["LynqHub controller<br/>renders names"]
+    Node["LynqNode"]
+    Spec["LynqNode controller<br/>renders specs"]
+    K8s["Resources"]
 
-    Hub -- variables --> Template
-    Template -- inputs --> Renderer
-    Renderer -- renders --> Node
-    Node -- SSA apply --> K8s
+    Form --> Names --> Node --> Spec --> K8s
 
-    class Hub hub
-    class Template form
-    class Renderer key
-    class Node node
+    class Form form
+    class Names hub
+    class Node,Spec node
     class K8s k8s
 ```
 
@@ -31,6 +27,7 @@ If you know Go templates, you know the syntax. Lynq adds variables and functions
 - Every `nameTemplate`, `spec`, `labelsTemplate` and `annotationsTemplate` field in a LynqForm is a Go `text/template` string.
 - Variables come from the LynqHub row: `uid`, `activate`, and every key in `extraValueMappings`.
 - The Job `spec` of each hook in `spec.hooks` is a template too. It gets every node variable plus the hook variables (`.hook.stage`, `.hook.id`, `.hook.revision`, `.deleteReason`). See [Lifecycle Hooks](/docs/concepts/lifecycle-hooks).
+- Rendering happens twice. The LynqHub controller renders names, labels and annotations into the LynqNode. The LynqNode controller renders each `spec` when it applies the resource.
 - Templates can call the 200+ [Sprig functions](https://masterminds.github.io/sprig/) and the Lynq functions (`trunc63`, `toHost`, `sha1sum`, among others).
 
 ## Template Syntax [#template-syntax]
