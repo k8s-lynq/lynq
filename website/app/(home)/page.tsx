@@ -106,7 +106,7 @@ export default async function HomePage() {
               <div>
                 <p className="font-medium">Run it on your cluster</p>
                 <p className="mt-1 text-sm text-lynq-muted">
-                  Kubernetes 1.28+ with <Link href="/docs/install" className="text-lynq-fg underline-offset-2 hover:underline">cert-manager</Link>.
+                  <Link href="/docs/install" className="text-lynq-fg underline-offset-2 hover:underline">Kubernetes 1.28+</Link>.
                 </p>
               </div>
               <Link href="/docs/quickstart" className="text-sm font-medium text-lynq-primary underline-offset-2 hover:underline">

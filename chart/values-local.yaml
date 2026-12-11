@@ -3,12 +3,8 @@
 #
 # ℹ️  LOCAL DEVELOPMENT CONFIGURATION
 # - Webhooks are ENABLED (same as production for consistency)
-# - cert-manager is REQUIRED (must be installed first)
 # - Lower resource requirements
 # - Faster probe settings
-#
-# PREREQUISITE: Install cert-manager before using this configuration
-# kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
 
 # Use local image tag for faster iteration
 image:
@@ -23,21 +19,6 @@ resources:
   requests:
     cpu: 50m
     memory: 64Mi
-
-# ✅ ENABLE cert-manager integration (REQUIRED)
-# cert-manager must be installed in your local cluster
-certManager:
-  enabled: true
-
-# ✅ ENABLE webhooks (provides validation & defaulting)
-# Uses self-signed certificates via cert-manager
-webhook:
-  enabled: true
-  certificate:
-    issuerName: selfsigned-issuer
-    issuerKind: Issuer
-    duration: 2160h  # 90 days
-    renewBefore: 360h  # 15 days
 
 # Disable monitoring for local development
 monitoring:

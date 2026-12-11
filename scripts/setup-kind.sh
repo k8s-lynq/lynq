@@ -15,7 +15,6 @@ echo ""
 # Default values
 CLUSTER_NAME="${KIND_CLUSTER:-lynq-test-e2e}"
 K8S_VERSION="${KIND_K8S_VERSION:-v1.28.3}"
-CERT_MANAGER_VERSION="${CERT_MANAGER_VERSION:-v1.16.3}"
 
 # Check if kind is installed
 if ! command -v kind &> /dev/null; then
@@ -41,7 +40,6 @@ fi
 echo -e "${YELLOW}Configuration:${NC}"
 echo "  Cluster Name:   $CLUSTER_NAME"
 echo "  K8s Version:    $K8S_VERSION"
-echo "  Cert-Manager:   $CERT_MANAGER_VERSION"
 echo ""
 
 # Check if cluster already exists
@@ -85,49 +83,6 @@ echo -e "${GREEN}✓ Kubectl context set to 'kind-${CLUSTER_NAME}'${NC}"
 echo -e "${YELLOW}Waiting for cluster to be ready...${NC}"
 kubectl wait --for=condition=Ready nodes --all --timeout=300s
 echo -e "${GREEN}✓ Cluster is ready${NC}"
-
-# Install cert-manager
-echo ""
-echo -e "${YELLOW}Installing cert-manager...${NC}"
-kubectl apply -f "https://github.com/cert-manager/cert-manager/releases/download/${CERT_MANAGER_VERSION}/cert-manager.yaml"
-echo -e "${GREEN}✓ cert-manager manifests applied${NC}"
-
-# Wait for cert-manager to be ready
-echo -e "${YELLOW}Waiting for cert-manager to be ready...${NC}"
-kubectl wait --namespace cert-manager \
-    --for=condition=ready pod \
-    --selector=app.kubernetes.io/instance=cert-manager \
-    --timeout=300s
-echo -e "${GREEN}✓ cert-manager is ready${NC}"
-
-# Wait for cert-manager webhook to be fully functional
-echo -e "${YELLOW}Waiting for cert-manager webhook to be fully ready...${NC}"
-kubectl wait pod \
-    -l app.kubernetes.io/name=webhook \
-    --for condition=Ready \
-    --namespace cert-manager \
-    --timeout=2m
-
-kubectl wait pod \
-    -l app.kubernetes.io/name=cainjector \
-    --for condition=Ready \
-    --namespace cert-manager \
-    --timeout=2m
-
-# Wait for caBundle injection
-echo -e "${YELLOW}Waiting for cert-manager webhook caBundle injection...${NC}"
-for i in {1..60}; do
-    CA_BUNDLE=$(kubectl get validatingwebhookconfiguration cert-manager-webhook -o jsonpath='{.webhooks[0].clientConfig.caBundle}' 2>/dev/null || echo "")
-    if [ -n "$CA_BUNDLE" ]; then
-        echo -e "${GREEN}✓ caBundle injected${NC}"
-        break
-    fi
-    if [ $i -eq 60 ]; then
-        echo -e "${RED}Error: caBundle was not injected${NC}"
-        exit 1
-    fi
-    sleep 2
-done
 
 echo ""
 echo -e "${GREEN}=== Kind Cluster Setup Complete ===${NC}"

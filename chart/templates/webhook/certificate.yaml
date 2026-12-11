@@ -1,4 +1,4 @@
-{{- if and .Values.webhook.enabled .Values.certManager.enabled }}
+{{- if and .Values.webhook.enabled (include "lynq-operator.useCertManager" .) }}
 ---
 # Self-signed Issuer for webhook certificates
 apiVersion: cert-manager.io/v1

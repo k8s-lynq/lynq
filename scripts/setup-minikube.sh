@@ -114,20 +114,6 @@ kubectl wait --namespace ingress-nginx \
     --selector=app.kubernetes.io/component=controller \
     --timeout=300s 2>/dev/null || echo -e "${YELLOW}Ingress controller not ready yet${NC}"
 
-# Install cert-manager for webhook certificates
-echo ""
-echo -e "${YELLOW}Installing cert-manager...${NC}"
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.2/cert-manager.yaml
-echo -e "${GREEN}✓ cert-manager manifests applied${NC}"
-
-# Wait for cert-manager to be ready
-echo -e "${YELLOW}Waiting for cert-manager to be ready...${NC}"
-kubectl wait --namespace cert-manager \
-    --for=condition=ready pod \
-    --selector=app.kubernetes.io/instance=cert-manager \
-    --timeout=300s
-echo -e "${GREEN}✓ cert-manager is ready${NC}"
-
 # Install CRDs
 echo ""
 echo -e "${YELLOW}Installing Lynq CRDs...${NC}"

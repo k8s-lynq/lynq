@@ -271,6 +271,23 @@
       ]
     },
     {
+      "name": "Webhook certificate",
+      "code": [
+        "internal/webhookcert/**",
+        "config/certmanager/**",
+        "config/default/**"
+      ],
+      "docs": [
+        "website/content/docs/install.mdx",
+        "website/content/docs/upgrade.mdx",
+        "website/content/docs/operate/troubleshooting.mdx",
+        "website/content/docs/operate/runbooks.mdx",
+        "website/content/docs/operate/security.mdx",
+        "website/content/docs/reference/configuration.mdx",
+        "chart/CERT-MANAGER.md"
+      ]
+    },
+    {
       "name": "Webhooks and RBAC",
       "code": [
         "config/webhook/**",

@@ -10,23 +10,7 @@ The Lynq Operator reads rows from a datasource and creates, updates and deletes 
 
 - **Kubernetes** 1.28+
 - **Helm** 3.8+
-- **cert-manager** v1.13+, required in every environment for the webhook certificates
-  - The webhooks validate and default the CRDs
-  - Installation: `kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml`
-  - Install it before installing lynq
-
-### Why cert-manager is Required
-
-The Lynq Operator uses admission webhooks for:
-- **Validation**: rejects an invalid LynqHub or LynqForm when it is created or updated (for example duplicate resource IDs, dependency cycles, template syntax errors)
-- **Defaulting**: sets default values on LynqHub and LynqForm objects
-- **References**: checks that every `dependIds` entry names a resource in the same LynqForm. `hubId` must be set; whether that LynqHub exists is checked by the LynqForm controller, not the webhook
-
-The API server calls the webhooks over TLS, so they need a certificate. cert-manager issues and renews it.
-
-cert-manager is required in every environment, local development included, so that the same validation runs everywhere.
-
-[CERT-MANAGER.md](./CERT-MANAGER.md) covers the dependency in detail, with troubleshooting and an FAQ.
+- **cert-manager** v1.13+, only if it should issue the webhook certificate ([CERT-MANAGER.md](./CERT-MANAGER.md)). By default the operator issues its own.
 
 ## Installation
 
@@ -44,16 +28,7 @@ helm repo update
 For local development with minikube or kind:
 
 ```bash
-# Step 1: Install cert-manager (REQUIRED)
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-
-# Wait for cert-manager to be ready
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
-  deployment/cert-manager \
-  deployment/cert-manager-webhook \
-  deployment/cert-manager-cainjector
-
-# Step 2: Install lynq with local values
+# Install lynq with local values
 helm install lynq lynq/lynq \
   -f https://raw.githubusercontent.com/k8s-lynq/lynq/main/chart/values-local.yaml \
   --namespace lynq-system \
@@ -61,38 +36,24 @@ helm install lynq lynq/lynq \
 
 # or pin a specific release (add --devel to allow -alpha pre-releases)
 helm install lynq lynq/lynq \
-  -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.1/chart/values-local.yaml \
-  --version 1.2.1 \
+  -f https://raw.githubusercontent.com/k8s-lynq/lynq/v<version>/chart/values-local.yaml \
+  --version <version> \
   --namespace lynq-system \
   --create-namespace
 ```
 
-**Note**: The local values use a lower CPU limit and a self-signed certificate issuer. Webhooks stay enabled, as in production.
+**Note**: The local values use a lower CPU limit. Webhooks stay enabled, as in production.
 
 #### Production Installation
 
 For production environments with webhooks and monitoring:
 
 ```bash
-# ⚠️  STEP 1: Install cert-manager FIRST (REQUIRED)
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-
-# Wait for cert-manager to be ready (IMPORTANT: Do not proceed until ready)
-kubectl wait --for=condition=Available --timeout=300s deployment/cert-manager -n cert-manager
-kubectl wait --for=condition=Available --timeout=300s deployment/cert-manager-webhook -n cert-manager
-kubectl wait --for=condition=Available --timeout=300s deployment/cert-manager-cainjector -n cert-manager
-
-# Verify cert-manager is working
-kubectl get pods -n cert-manager
-
-# STEP 2: Install lynq
 helm install lynq lynq/lynq \
   -f https://raw.githubusercontent.com/k8s-lynq/lynq/main/chart/values-prod.yaml \
   --namespace lynq-system \
   --create-namespace
 ```
-
-**Important**: Without cert-manager the installation fails, because the webhook certificate cannot be issued.
 
 #### Custom Installation
 
@@ -140,13 +101,13 @@ helm get values lynq -n lynq-system -o yaml > lynq-values.yaml
 helm repo update
 helm upgrade lynq lynq/lynq \
   --namespace lynq-system \
-  --version 1.2.1 \
+  --version <version> \
   -f lynq-values.yaml
 ```
 
 Never upgrade by uninstalling and reinstalling: with a chart up to 1.2.0, `helm uninstall` deletes
 the CRDs and, with them, every LynqHub, LynqForm and LynqNode. See the [upgrade guide](https://lynq.sh/docs/upgrade) for
-what to check before and after, rollback, and the changes from 1.1.23 to 1.2.0 and from 1.2.0 to 1.2.1.
+what to check before and after, rollback, and the changes in 1.2.0, 1.2.1 and 1.3.0.
 
 ## Configuration
 
@@ -161,7 +122,6 @@ what to check before and after, rollback, and the changes from 1.1.23 to 1.2.0 a
 | `image.pullPolicy` | Image pull policy | `IfNotPresent` |
 | `manager.logLevel` | Log level (debug, info, error) | `info` |
 | `webhook.enabled` | Enable admission webhooks | `true` |
-| `certManager.enabled` | Enable cert-manager integration | `true` |
 | `monitoring.enabled` | Enable Prometheus ServiceMonitor | `false` |
 | `rbac.create` | Create RBAC resources | `true` |
 | `serviceAccount.create` | Create ServiceAccount | `true` |
@@ -203,9 +163,10 @@ what to check before and after, rollback, and the changes from 1.1.23 to 1.2.0 a
 |-----------|-------------|---------|
 | `webhook.enabled` | Enable webhooks | `true` |
 | `webhook.port` | Webhook server port | `9443` |
-| `webhook.certificate.issuerName` | Certificate issuer name | `selfsigned-issuer` |
-| `webhook.certificate.issuerKind` | Certificate issuer kind | `Issuer` |
-| `webhook.certificate.duration` | Certificate duration | `2160h` (90 days) |
+| `certManager.enabled` | Who issues the webhook certificate: `true` cert-manager, `false` the operator. Unset: the operator, unless the release already uses cert-manager | unset |
+| `webhook.certificate.issuerName` | With cert-manager: certificate issuer name | `selfsigned-issuer` |
+| `webhook.certificate.issuerKind` | With cert-manager: certificate issuer kind | `Issuer` |
+| `webhook.certificate.duration` | With cert-manager: certificate duration | `2160h` (90 days) |
 
 ### Monitoring Configuration
 
@@ -261,9 +222,6 @@ See [values.yaml](./values.yaml) for all available configuration options.
 ### Example 1: Custom Resource Limits
 
 ```bash
-# Install cert-manager first (if not already installed)
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-
 # Install with custom resource limits
 helm install lynq lynq/lynq \
   --set resources.limits.cpu=1000m \
@@ -277,7 +235,6 @@ helm install lynq lynq/lynq \
 ```bash
 helm install lynq lynq/lynq \
   --set webhook.enabled=true \
-  --set certManager.enabled=true \
   --set monitoring.enabled=true \
   --set monitoring.labels.prometheus=kube-prometheus \
   --set resources.limits.cpu=1000m \
@@ -332,16 +289,10 @@ helm install lynq lynq/lynq \
 
 For minikube, kind or k3d:
 - Webhooks enabled (validation and defaulting)
-- cert-manager required (install it first)
 - Lower CPU limit (`200m`)
 - Shorter probe delays and periods
-- Self-signed certificate issuer
 
 ```bash
-# Install cert-manager first (REQUIRED)
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment/cert-manager-webhook
-
 # Install lynq
 helm install lynq lynq/lynq \
   -f values-local.yaml \
@@ -352,17 +303,12 @@ helm install lynq lynq/lynq \
 ### Production (`values-prod.yaml`)
 
 For production clusters:
-- Webhooks enabled, with a `ClusterIssuer` (`letsencrypt-prod`; change it to your issuer)
-- cert-manager required (install it first)
+- Webhooks enabled
 - Prometheus ServiceMonitor enabled
 - Higher resource limits
 - Two replicas with pod anti-affinity
 
 ```bash
-# Install cert-manager first
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment/cert-manager-webhook
-
 # Install lynq
 helm install lynq lynq/lynq \
   -f values-prod.yaml \
@@ -381,38 +327,12 @@ kubectl logs -n lynq-system -l control-plane=controller-manager
 
 ### Webhook Certificate Issues
 
-**Symptom**: Operator pod fails to start with webhook certificate errors, or ValidatingWebhookConfiguration shows no CA bundle.
+**Symptom**: the operator pod is never Ready, or LynqHub and LynqForm writes fail with `x509` or `failed calling webhook`.
 
-**Diagnosis**:
-```bash
-# Check if cert-manager is installed
-kubectl get pods -n cert-manager
+See [Webhook certificate](https://lynq.sh/docs/operate/troubleshooting#webhook-certificate).
 
-# Check if certificate is created
-kubectl get certificate -n lynq-system
-
-# Check certificate details
-kubectl describe certificate -n lynq-system
-
-# Check if secret is created
-kubectl get secret -n lynq-system | grep cert
-```
-
-**Solution**:
-1. If cert-manager is not installed:
-   ```bash
-   kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-   kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment/cert-manager-webhook
-   ```
-
-2. If certificate is not ready, check cert-manager logs:
-   ```bash
-   kubectl logs -n cert-manager -l app=cert-manager
-   ```
-
-cert-manager cannot be skipped by setting `webhook.enabled=false`. The manager always registers its
-webhooks (`cmd/main.go`), and the webhook server exits at startup when it finds no certificate, so a
-release without the certificate never becomes Ready.
+Setting `webhook.enabled=false` does not help. The manager always registers its webhooks
+(`cmd/main.go`), and the webhook server exits at startup when it finds no certificate.
 
 ### CRDs Not Installed
 

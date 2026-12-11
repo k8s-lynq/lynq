@@ -76,8 +76,6 @@ updates at once ([maxSkew](https://lynq.sh/docs/reference/lynqform)).
 
 ## Install
 
-Lynq needs [cert-manager](https://lynq.sh/docs/install) in the cluster.
-
 ```bash
 helm repo add lynq https://k8s-lynq.github.io/lynq
 helm install lynq lynq/lynq --namespace lynq-system --create-namespace

@@ -7,7 +7,7 @@
     },
     "steps": [
       {
-        "title": "Install Prerequisites",
+        "title": "Prepare the Cluster",
         "text": "step1.md"
       },
       {

@@ -20,6 +20,7 @@ import { RestartPaced, restartPacedMeta } from './compositions/restart-paced';
 import { RestartStall, restartStallMeta } from './compositions/restart-stall';
 import { RolloutContrast, rolloutContrastMeta } from './compositions/rollout-contrast';
 import { RolloutMaxskew, rolloutMaxskewMeta } from './compositions/rollout-maxskew';
+import { WebhookCertificate, webhookCertificateMeta } from './compositions/webhook-certificate';
 import type { ThemeName } from './theme';
 
 export interface IllustrationMeta {
@@ -73,6 +74,7 @@ export const illustrations: Record<string, IllustrationEntry> = {
   [restartStallMeta.id]: { meta: restartStallMeta, component: RestartStall },
   [rolloutContrastMeta.id]: { meta: rolloutContrastMeta, component: RolloutContrast },
   [rolloutMaxskewMeta.id]: { meta: rolloutMaxskewMeta, component: RolloutMaxskew },
+  [webhookCertificateMeta.id]: { meta: webhookCertificateMeta, component: WebhookCertificate },
 };
 
 export const durationInFrames = (m: IllustrationMeta, inline = false) =>

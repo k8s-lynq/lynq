@@ -1,8 +1,13 @@
 ---
 title: "Roadmap"
-description: "Lynq roadmap: completed milestones in v1.0–v1.2 (datasources, lynq render, lifecycle hooks), and planned features for v1.3 (node sharding, advanced multi-tenancy) and beyond."
+description: "Lynq roadmap: completed milestones in v1.0–v1.3 (datasources, lynq render, lifecycle hooks, no cert-manager required), and what is planned later (node sharding, advanced multi-tenancy)."
 ---
-Completed milestones (v1.0, v1.1, v1.2.1) and planned features for the next releases.
+Completed milestones (v1.0, v1.1, v1.2, v1.3.0) and planned features for the next releases.
+
+## Where Lynq is going
+
+- **Autopilot.** Upgrading the version should be the only thing you do for Lynq. The first step is a Lynq that needs only Kubernetes and your database, which is why it no longer requires cert-manager.
+- **Infrastructure that AI can run safely.** We are designing a platform on top of Lynq for running complex systems with AI, without Kubernetes expertise. If you only use Lynq, you do not need it.
 
 ## v1.0 ✅
 
@@ -73,7 +78,7 @@ Cross-namespace support and operational improvements
 
 - ✅ **Deprecation of `.hostOrUrl` / `.host` Variables** (v1.1.11)
   - Deprecated in favor of `extraValueMappings` + `toHost()` template function
-  - Scheduled for removal in v1.3.0 (see Breaking Changes below)
+  - Scheduled for removal in v1.4.0 (see Breaking Changes below)
 
 - ✅ **Dependency Skip Control and Strict Rendering** (v1.1.14)
   - `skipOnDependencyFailure` field controls whether resources are created when dependencies fail
@@ -113,7 +118,7 @@ Cross-namespace support and operational improvements
   - Lynq-started rollouts detected by live spec change
   - Stalled rollouts reported via `progressDeadlineSeconds`; recovering nodes no longer counted as failed
 
-## v1.2
+## v1.2 ✅
 
 <Callout type="info" title="Focus">
 
@@ -145,27 +150,57 @@ Additional datasources and more observability
   - NetworkPolicies, HPAs and PDBs removed from a LynqForm are cleaned up
   - Labels and annotations in a resource's `spec.metadata` reach the cluster, and the webhook accepts mapping variables in name and metadata templates
 
-- [ ] PostgreSQL query optimization
-
-- [ ] **Enhanced Metrics Dashboard**
-  - Multi-node metrics visualization
-  - Performance analytics
-
-### Improvements
-- [ ] Improved error messages
-- [ ] Performance optimizations
-- [ ] Extended template functions
-- [ ] Better documentation examples
-
 ## v1.3
 
 <Callout type="info" title="Focus">
 
-Scalability and advanced multi-tenancy features
+Fewer dependencies: the first step toward autopilot
 
 </Callout>
 
 ### New Features
+
+- ✅ **No cert-manager required** (v1.3.0)
+  - The operator issues and renews its own webhook certificate
+  - Existing Helm installs keep cert-manager until they choose to move
+
+## v1.4
+
+### Breaking Changes
+
+<Callout type="error" title="Breaking Changes in v1.4.0">
+
+The following deprecated features will be removed in v1.4.0:
+
+</Callout>
+
+- [ ] **Removal of Deprecated `.hostOrUrl` and `.host` Variables**
+  - **Deprecated since**: v1.1.11
+  - **Removed in**: v1.4.0
+  - **Migration required**: Use `extraValueMappings` + `toHost()` template function
+  - **Impact**: LynqHub configurations using `valueMappings.hostOrUrl` will fail validation
+  - **Migration guide**:
+    ```yaml
+    # Before (deprecated - will fail in v1.4.0)
+    valueMappings:
+      uid: node_id
+      hostOrUrl: domain_url  # ❌ Removed
+      activate: is_active
+
+    # After (v1.4.0+)
+    valueMappings:
+      uid: node_id
+      activate: is_active
+    extraValueMappings:
+      nodeUrl: domain_url    # ✅ Use extraValueMappings
+
+    # In templates: {{ .nodeUrl | toHost }}
+    ```
+  - **Rationale**: a required host/URL mapping assumes web hosting. Without it, a hub maps only the columns its templates use
+
+## Later
+
+Planned, with no version yet.
 
 - [ ] **Node Sharding for Large-Scale Deployments**
   - Horizontal sharding of node workloads across multiple operator instances
@@ -183,43 +218,14 @@ Scalability and advanced multi-tenancy features
   - Per-node rate limiting
   - Custom node tagging and filtering
 
-### Breaking Changes
+- [ ] **Name the resources that failed** ([#29](https://github.com/k8s-lynq/lynq/issues/29))
+  - A LynqNode's status lists the IDs of its failed resources, not only how many there are
 
-<Callout type="error" title="Breaking Changes in v1.3.0">
+- [ ] **Optional `activate` column** ([#21](https://github.com/k8s-lynq/lynq/issues/21))
+  - Without it, every row is active
 
-The following deprecated features will be removed in v1.3.0:
-
-</Callout>
-
-- [ ] **Removal of Deprecated `.hostOrUrl` and `.host` Variables**
-  - **Deprecated since**: v1.1.11
-  - **Removed in**: v1.3.0
-  - **Migration required**: Use `extraValueMappings` + `toHost()` template function
-  - **Impact**: LynqHub configurations using `valueMappings.hostOrUrl` will fail validation
-  - **Migration guide**:
-    ```yaml
-    # Before (deprecated - will fail in v1.3.0)
-    valueMappings:
-      uid: node_id
-      hostOrUrl: domain_url  # ❌ Removed
-      activate: is_active
-
-    # After (v1.3.0+)
-    valueMappings:
-      uid: node_id
-      activate: is_active
-    extraValueMappings:
-      nodeUrl: domain_url    # ✅ Use extraValueMappings
-
-    # In templates: {{ .nodeUrl | toHost }}
-    ```
-  - **Rationale**: a required host/URL mapping assumes web hosting. Without it, a hub maps only the columns its templates use
-
-### Improvements
-- [ ] Enhanced reconciliation performance for large node counts
-- [ ] Improved status reporting and aggregation
-- [ ] Optimized database query batching
-- [ ] Better scaling metrics and recommendations
+- [ ] **Activate rows by date** ([#31](https://github.com/k8s-lynq/lynq/issues/31))
+  - A template expression decides whether a row is active, for example until its trial ends
 
 ## Contributing to Roadmap
 
