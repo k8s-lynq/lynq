@@ -802,7 +802,7 @@ func TestMySQLDataSource_FetchNodes(t *testing.T) {
 - Resource creation/update/deletion
 - Status management
 
-**E2E Tests** (full cluster):
+**E2E Tests** (full cluster; CI runs them, never run them locally, see `CLAUDE.md` "Testing"):
 - Complete operator workflows
 - External datasource integration
 - Multi-controller coordination

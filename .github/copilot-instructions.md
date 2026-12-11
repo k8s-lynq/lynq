@@ -35,7 +35,6 @@ LynqNode Controller → Applies K8s resources via SSA
 ```bash
 make install && make run    # Install CRDs and run locally
 make test                   # Unit tests (envtest-based)
-make test-e2e               # E2E tests (requires Kind)
 make lint && make fmt       # Lint and format
 make generate manifests     # After CRD changes
 ```
@@ -95,7 +94,7 @@ K8s names max 63 chars → `{{ .uid | trunc63 }}`
 |------|----------|-----------|
 | Unit tests | `*_test.go` | envtest |
 | Behavior tests | `*_behavior_test.go` | envtest |
-| E2E tests | `test/e2e/` | Ginkgo + Kind |
+| E2E tests | `test/e2e/` | Ginkgo + Kind, run by CI. Do not run them locally (see `CLAUDE.md`) |
 | SQL mocks | `internal/datasource/*_test.go` | `go-sqlmock` |
 
 ## Documentation & Samples
@@ -104,10 +103,3 @@ K8s names max 63 chars → `{{ .uid | trunc63 }}`
 - **Helm chart**: `chart/`
 - **Sample CRs**: `config/samples/`
 - **Prometheus alerts**: `config/prometheus/alerts.yaml`
-
-## ⚠️ Renaming Convention
-
-Project renamed from `tenant-operator` to `lynq`. Convert old names:
-- `TenantRegistry` → `LynqHub`, `TenantTemplate` → `LynqForm`, `Tenant` → `LynqNode`
-- `kubernetes-tenants.org` → `lynq.sh`
-- Image/repo: `k8s-lynq/lynq`

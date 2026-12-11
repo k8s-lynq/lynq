@@ -1,0 +1,108 @@
+# Apply, drift and cleanup
+
+How the LynqNode controller writes child objects, why it usually skips the write, and how it
+removes what a LynqForm no longer names. Code: `internal/apply/ssa.go`, `reconcileSpec` and
+`applyResources` in `internal/controller/lynqnode_controller.go`.
+
+## One write per apply
+
+- Every successful apply issues exactly one API write. `lynq.sh/applied-hash` and
+  `lynq.sh/apply-start-time` travel inside it. A follow-up patch races the status subresource,
+  finalizers, admission webhooks and the watch: a reconcile in between sees the new spec with the
+  old hash and applies again. This class of bug came back several times.
+  `TestRegression_ExactlyOneApiWritePerReconcile` guards it. The one exception comes before the
+  apply: removing orphan markers from a re-adopted object.
+- For the same reason the live `metadata.generation` is not recorded in an annotation: it is only
+  known after the write. A drift window of about 10 minutes costs less than a second write.
+
+## When the apply is skipped
+
+- `shouldSkipApply` compares the live object's `lynq.sh/applied-hash` with the desired hash. That is
+  the only skip path. There is no in-memory copy, so a restarted controller decides the same way.
+- Do not treat a `resourceVersion` or `generation` change as drift. Under `patchStrategy: replace`
+  each Update drops API-server defaults (`strategy`, `imagePullPolicy`, …) and bumps the
+  Deployment's generation, so the watch would fire, the next reconcile would update again, and the
+  node would never become Ready.
+- A resource whose last apply failed is applied again instead of skipped. `readinessTracker` keeps
+  the failure (`recordApply`, `lastApplyFailure`). A skip learns nothing, so otherwise a conflict
+  found by the force-reapply would read as healthy 30 seconds later. Retrying clears a transient
+  error on the next reconcile and keeps a standing conflict visible (one event and one
+  `lynqnode_conflicts_total` per attempt). Do not replay the recorded verdict on a skipped apply
+  instead: that holds an already resolved error until the next force-reapply. A restart forgets
+  the failure until the next attempt.
+- A resource held back by a not-ready dependency is not retried in that pass. It counts as
+  conflicted only if its recorded conflict is from the current LynqNode generation.
+- Every reconcile of a live node is a full spec reconcile: row changes arrive as annotations, which
+  do not move the generation. `determineReconcileType` never returns `ReconcileTypeStatus`, so
+  `reconcileStatus` is unreachable today.
+
+## Drift
+
+| Channel | Corrects | When |
+|---|---|---|
+| Watch on child objects | An edit that moves the generation and also removes or changes `applied-hash` | On the watch event |
+| Force-reapply (`ForceReapplyInterval`, 10 min) | An edit that keeps `applied-hash` (most `kubectl edit`s) | Next cycle, from `status.lastFullReconcileAt` |
+
+- The watches cover every typed resource kind, by ownerReference (`Owns`) and by tracking label
+  (`Watches`). They fire on generation changes, on annotation changes outside `lynq.sh/`, and on
+  readiness-relevant status of Deployments, StatefulSets, DaemonSets, Jobs, Ingresses and HPAs.
+  Hook Jobs rely on the Job case. Other status updates are dropped.
+- The force-reapply is an SSA apply. Under `conflictPolicy: Stuck` it takes back only fields no
+  other manager owns. `kubectl scale` records no field manager on the Deployment and is reverted;
+  `kubectl patch` and `kubectl edit` record their own, so the re-apply conflicts and the edit stays
+  until `conflictPolicy: Force` or someone gives the field back. Observed on kind with v1.1.23.
+- A nil `lastFullReconcileAt` means "stamp now, force one interval later". It is nil on a new node
+  or one that predates the field, so forcing at once would re-apply every node after that upgrade.
+
+## Conflicts
+
+- A conflict is a 409 from server-side apply under `conflictPolicy: Stuck`: another field manager
+  owns a field Lynq sets. Nothing checks ownerReferences before applying. `merge` (a JSON merge
+  patch) and `replace` (Create or Update) never report one, and `conflictPolicy: Force` affects only
+  `apply`.
+- A conflict counts as conflicted, not failed: `Conflicted=True`, and Degraded reason
+  `ResourceConflicts` alone or `ResourceFailuresAndConflicts` with a failure. Counting it as failed
+  too made the conflict-only reasons unreachable. Its dependents are still skipped, and
+  `classifyNode` still calls the node failed.
+
+## Ownership and metadata
+
+- Same namespace with `deletionPolicy: Delete`: ownerReference, so Kubernetes collects the object.
+- Another namespace, a Namespace object, or `deletionPolicy: Retain`: the labels `lynq.sh/node` and
+  `lynq.sh/node-namespace` instead. This is decided when the object is created. Removing an
+  ownerReference during deletion is too late: the garbage collector has already chosen the object.
+- Labels and annotations merge in `render.Object`: `spec.metadata`, then
+  `labelsTemplate`/`annotationsTemplate`, then Lynq's own keys. Setting only the templates drops
+  what the user wrote in `spec.metadata`.
+- `creationPolicy: Once` marks the object `lynq.sh/created-once`; from then on it counts as Ready
+  and is never applied again.
+
+## Cleanup
+
+- `status.appliedResources` holds `kind/namespace/name@id` keys. A key the LynqForm no longer
+  produces is an orphan, removed before new resources are applied.
+- The deletion policy of an orphan comes from its `lynq.sh/deletion-policy` annotation: the resource
+  is gone from the LynqForm, so nothing else records it.
+- `Retain` removes the tracking and adds `lynq.sh/orphaned: "true"`, `lynq.sh/orphaned-at` and
+  `lynq.sh/orphaned-reason` (`RemovedFromTemplate` or `LynqNodeDeleted`). Adding the resource back
+  to the LynqForm removes the markers.
+- A failed cleanup keeps its key, emits `OrphanCleanupFailed` and is retried on the next reconcile.
+  Keys record no API group: `getAPIVersionForKind` must name every typed resource kind. A raw
+  manifest of any other kind stays pending, reported but not removed.
+- Deleting a LynqNode cleans up each resource by its deletion policy, for at most 30 seconds, then
+  removes the finalizer even if some cleanup failed. Delete hooks run around it
+  ([lifecycle-hooks.md](lifecycle-hooks.md)).
+
+## Status writes must settle
+
+A LynqNode status write is a watch event and therefore another reconcile. Anything that makes an
+unchanged status serialize differently closes a loop that never ends.
+
+- Sort every slice published into status. `appliedResources` is built by ranging over a map, and
+  `skippedResourceIds` follows `TopologicalSort`. Unsorted, they rewrote most LynqNodes of an idle
+  production cluster every minute and held the manager at about 2.7 times its CPU request.
+  Guards: `TestRegression_SteadyStateReconcileDoesNotWriteStatus`,
+  `TestRegression_AppliedResourcesIsSorted`.
+- Publishing a field is not changing it. Reconcilers publish their whole status on every pass, so
+  `StatusManager.applyUpdate` compares each field with the stored value first.
+  Guards: `TestManager_NoWriteWhenValuesUnchanged`, `TestManager_WritesWhenValueActuallyChanges`.
