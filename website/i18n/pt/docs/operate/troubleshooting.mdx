@@ -248,7 +248,7 @@ deployments:
     timeoutSeconds: 600  # default is 300
 ```
 
-A condition `Ready` volta a `True` assim que todos os recursos ficam Ready. O status do LynqNode é atualizado a cada 30 segundos e a cada mudança observada em um recurso filho.
+A condição `Ready` volta a `True` assim que todos os recursos ficam Ready. O status do LynqNode é atualizado a cada 30 segundos e a cada mudança observada em um recurso filho.
 
 ### Sintoma: `Resource not ready after timeout` [#symptom-resource-not-ready-after-timeout]
 
@@ -261,7 +261,7 @@ O `timeoutSeconds` mede uma coisa só: uma mudança aplicada pelo Lynq que nunca
 
 A contagem começa em `lynq.sh/apply-start-time`, no recurso filho. O Lynq grava esse horário quando aplica um objeto desejado que mudou e o mantém entre as reconciliações, então o tempo vai se acumulando durante um rolling update. A contagem nunca começa antes da última escrita do Lynq que mudou a `.spec` do recurso.
 
-- **Um recurso que ficou Ready depois da última mudança do Lynq e mais tarde deixou de estar** (pod perdido, drain de um node, eviction, `kubectl rollout restart` externo) é reportado como não Ready (`Ready=False`, `Degraded=False`) e nunca estoura o timeout. O controller do workload já está cuidando da recuperação. Nesse caso, só ele pode declarar a falha: um Deployment com a condition `Progressing` em `False` e motivo `ProgressDeadlineExceeded` é marcado como falha (evento `ProgressDeadlineExceeded`). Os dependentes desse recurso continuam sendo aplicados e tendo o drift corrigido.
+- **Um recurso que ficou Ready depois da última mudança do Lynq e mais tarde deixou de estar** (pod perdido, drain de um node, eviction, `kubectl rollout restart` externo) é reportado como não Ready (`Ready=False`, `Degraded=False`) e nunca estoura o timeout. O controller do workload já está cuidando da recuperação. Nesse caso, só ele pode declarar a falha: um Deployment com a condição `Progressing` em `False` e motivo `ProgressDeadlineExceeded` é marcado como falha (evento `ProgressDeadlineExceeded`). Os dependentes desse recurso continuam sendo aplicados e tendo o drift corrigido.
 - **Um rollout iniciado pelo Lynq recomeça a contagem.** Isso inclui uma reaplicação forçada periódica que reverte drift externo em um recurso cujo `applied-hash` não mudou. Se essa escrita muda a `.spec` do recurso, o fato de ele já ter ficado Ready antes deixa de contar, o `timeoutSeconds` passa a valer a partir dela e os dependentes esperam por ele de novo. Uma reaplicação forçada que não muda nada mantém a avaliação anterior.
 
   O Lynq compara com a cópia do recurso que tem em cache. Se o recurso mudou depois dessa cópia (o `metadata.generation` avançou dois ou mais), a escrita também é tratada como um rollout novo. Como o Lynq não tem como descartar essa possibilidade, ele prefere contar o tempo a correr o risco de nunca contar.
@@ -304,7 +304,7 @@ O Lynq pula o apply enquanto a annotation `lynq.sh/applied-hash` do objeto bate 
 
 Uma edição feita com `kubectl patch` (ou qualquer escrita que registre o próprio field manager em `managedFields`) é outro caso: esse field manager passa a ser o dono do campo. Com o `conflictPolicy: Stuck` padrão, a reaplicação periódica falha com um evento `ResourceConflict` (`conflict with "kubectl-patch" … .spec.replicas`). A edição permanece, e o LynqNode mostra o recurso em conflito (`Conflicted=True`, `Degraded=True`).
 
-Enquanto o apply falha, o Lynq tenta de novo a cada reconciliação (mais ou menos a cada 30 segundos), então a condition some uma reconciliação depois da correção. Até lá, vale o mesmo que para qualquer conflito pendente:
+Enquanto o apply falha, o Lynq tenta de novo a cada reconciliação (mais ou menos a cada 30 segundos), então a condição some uma reconciliação depois da correção. Até lá, vale o mesmo que para qualquer conflito pendente:
 
 - cada tentativa emite um evento `ResourceConflict` e conta em `lynqnode_conflicts_total`;
 - os dependentes do recurso são pulados (`DependencySkipped`);

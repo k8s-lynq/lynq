@@ -476,7 +476,7 @@ min_over_time(lynqnode_condition_status{type="Ready"}[15m]) == 0
 lynqnode_degraded_status{reason="ResourceFailuresAndConflicts"} > 0
 ```
 
-## Consultas por motivo da condition [#condition-reason-queries]
+## Consultas por motivo da condição [#condition-reason-queries]
 
 Estas consultas usam a label `reason` de `lynqnode_degraded_status` e se apoiam no fato de que cada LynqNode volta à fila a cada 30 segundos.
 
@@ -498,7 +498,7 @@ lynqnode_degraded_status{reason="ResourceFailuresAndConflicts"} == 1
 sum(lynqnode_degraded_status == 1) by (reason)
 ```
 
-### Condition Ready [#ready-condition]
+### Condição Ready [#ready-condition]
 
 Para achar os LynqNodes que não estão Ready:
 

@@ -364,9 +364,9 @@ spec:
 
 > **Atualização:** hoje, um [hook de ciclo de vida](/docs/concepts/lifecycle-hooks) `postApply` resolve esse caso: o LynqNode só fica Ready depois que a sua própria verificação, rodada como um Job, termina com sucesso. Até lá, ele continua ocupando a vaga do `maxSkew`.
 
-#### 3. A convenção de conditions [#3-use-the-conditions-convention]
+#### 3. A convenção de condições [#3-use-the-conditions-convention]
 
-Muitos CRs seguem a [convenção de conditions](https://github.com/kubernetes/community/blob/master/contributors/devel/sig-architecture/api-conventions.md#typical-status-properties) do Kubernetes:
+Muitos CRs seguem a [convenção de condições](https://github.com/kubernetes/community/blob/master/contributors/devel/sig-architecture/api-conventions.md#typical-status-properties) do Kubernetes:
 
 ```go
 // Common logic to find type=Ready, status=True
@@ -390,7 +390,7 @@ Mas nem todos.
 
 Na prática, é provável que precisemos combinar várias estratégias:
 
-1. Padrão: verificar a convenção de conditions (type=Ready)
+1. Padrão: verificar a convenção de condições (type=Ready)
 2. Alternativa: segurança por tempo, com minDelay
 3. Personalização: um readyProbe definido por quem usa, para lógica própria
 

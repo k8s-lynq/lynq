@@ -204,12 +204,12 @@ Os dois usam o mesmo predicate, que deixa passar uma atualização quando muda u
 - `metadata.generation`.
 - Uma annotation fora do prefixo `lynq.sh/*`.
 - Um campo de status que decide se o recurso está Ready:
-  - Deployment: `readyReplicas`, `availableReplicas`, conditions.
-  - StatefulSet: `readyReplicas`, `currentReplicas`, conditions.
-  - DaemonSet: `numberReady`, `desiredNumberScheduled`, conditions.
-  - Job: `succeeded`, `failed`, conditions.
+  - Deployment: `readyReplicas`, `availableReplicas`, condições.
+  - StatefulSet: `readyReplicas`, `currentReplicas`, condições.
+  - DaemonSet: `numberReady`, `desiredNumberScheduled`, condições.
+  - Job: `succeeded`, `failed`, condições.
   - Ingress: status do load balancer.
-  - HPA: `currentReplicas`, `desiredReplicas`, conditions.
+  - HPA: `currentReplicas`, `desiredReplicas`, condições.
 
 As outras atualizações são descartadas: só o `resourceVersion` mudou, uma annotation `lynq.sh/*` foi regravada ou o status de qualquer outro tipo mudou.
 

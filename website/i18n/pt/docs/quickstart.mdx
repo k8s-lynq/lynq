@@ -162,13 +162,13 @@ O hub conta quantos LynqNodes deveriam existir e quantos estão Ready:
 
 ## Se algo travar [#if-something-is-stuck]
 
-**Nenhum LynqNode depois de um minuto.** Veja as conditions do hub. Uma senha ou um host errado aparece aqui:
+**Nenhum LynqNode depois de um minuto.** Veja as condições do hub. Uma senha ou um host errado aparece aqui:
 
 ```bash
 kubectl describe lynqhub customers -n customers
 ```
 
-**Um LynqNode não fica Ready.** As conditions e os eventos dele dizem qual recurso falhou:
+**Um LynqNode não fica Ready.** As condições e os eventos dele dizem qual recurso falhou:
 
 ```bash
 kubectl describe lynqnode acme-web -n customers

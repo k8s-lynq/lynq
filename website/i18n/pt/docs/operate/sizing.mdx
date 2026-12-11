@@ -39,7 +39,7 @@ Cada reconciliação de um LynqNode tem quatro etapas:
 1. **Renderização dos templates**: avalia os templates Go de cada recurso gerenciado.
 2. **Grafo de dependências**: ordena os recursos topologicamente pelo `dependIds`.
 3. **Chamadas à API do Kubernetes**: uma chamada de server-side apply (SSA) para cada recurso cujo hash desejado mudou ou, em uma reaplicação forçada, para todos os recursos. Um recurso com o mesmo `lynq.sh/applied-hash` é pulado (`shouldSkipApply` em `internal/apply/ssa.go`).
-4. **Atualização do status**: grava o status e as conditions do LynqNode, só quando algum valor mudou.
+4. **Atualização do status**: grava o status e as condições do LynqNode, só quando algum valor mudou.
 
 As etapas 3 e 4 pesam mais. Um LynqNode com 9 recursos faz até 9 chamadas SSA em uma reconciliação que aplica mudanças, cerca de 9 vezes o trabalho de um LynqNode com 1 recurso. Por isso, o total de recursos gerenciados em todos os LynqNodes pesa mais na CPU do que o número de LynqNodes.
 

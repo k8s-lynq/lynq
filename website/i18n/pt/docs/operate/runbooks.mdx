@@ -27,8 +27,8 @@ O LynqNode está com `Degraded=True`: o operator não consegue reconciliar algun
 
 #### Sintomas [#symptoms]
 
-- A condition `Ready` do LynqNode está `False`
-- O `reason` da condition `Degraded` aponta a causa: `kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Degraded")].reason}'`
+- A condição `Ready` do LynqNode está `False`
+- O `reason` da condição `Degraded` aponta a causa: `kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Degraded")].reason}'`
 - Pode haver recursos aplicados só em parte ou travados
 - Os eventos mostram erros de template, conflito ou dependência
 
@@ -171,7 +171,7 @@ O LynqNode está com `Ready=False` há 15 minutos.
 
 #### Sintomas [#symptoms-2]
 
-- A condition `Ready` está `False`
+- A condição `Ready` está `False`
 - Pode haver recursos pendentes, em criação ou falhando nos health checks
 - O status do LynqNode mostra uma reconciliação em andamento
 - O motivo de `Ready` é `HookRunning`: um Job de hook de apply ainda está rodando; veja [LynqHookRunningLong](#lynqhookrunninglong)
@@ -219,11 +219,11 @@ kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type==
 
 #### Descrição [#description-3]
 
-A condition `Ready` do LynqNode está `Unknown`. Causas possíveis: o controller não está rodando ou não consegue acessar o API server.
+A condição `Ready` do LynqNode está `Unknown`. Causas possíveis: o controller não está rodando ou não consegue acessar o API server.
 
 #### Sintomas [#symptoms-3]
 
-- O status da condition `Ready` é `Unknown`
+- O status da condição `Ready` é `Unknown`
 - As atualizações de status não chegam
 - O controller pode estar inacessível ou ter caído
 

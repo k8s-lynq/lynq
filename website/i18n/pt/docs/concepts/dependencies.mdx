@@ -55,7 +55,7 @@ As dependências precisam formar um DAG: com um ciclo, não existe ordem de appl
   dependIds: ["a"]
 ```
 
-O erro do webhook e a mensagem da condition `Ready` do LynqNode (reason `DependencyError`) citam uma aresta do ciclo, por exemplo `circular dependency detected: b -> a`.
+O erro do webhook e a mensagem da condição `Ready` do LynqNode (reason `DependencyError`) citam uma aresta do ciclo, por exemplo `circular dependency detected: b -> a`.
 
 #### Como desfazer uma dependência circular [#refactoring-circular-dependencies]
 
@@ -479,7 +479,7 @@ Este evento só é emitido quando uma dependência falha (por erro de apply ou p
 
 <Callout type="info" title="Bloqueado por uma dependência (espera silenciosa)">
 
-Se um recurso dependente não é criado e não há evento `DependencySkipped`, a dependência provavelmente ainda está subindo. O Lynq segura os dependentes, sem gerar evento, até as dependências ficarem Ready. Veja as conditions da dependência:
+Se um recurso dependente não é criado e não há evento `DependencySkipped`, a dependência provavelmente ainda está subindo. O Lynq segura os dependentes, sem gerar evento, até as dependências ficarem Ready. Veja as condições da dependência:
 ```bash
 # Check if dependency is still progressing
 kubectl get deployment <dep-name> -o jsonpath='{.status.conditions}'
