@@ -391,7 +391,7 @@ volver a crear los objetos. Consulta [ConflictPolicy](/docs/concepts/policies#fo
 <Step>
 
 **Desinstala las releases.** Los objetos conservados siguen ahí y ahora los gestiona Lynq. También se quedan
-los labels y las anotaciones de Helm (`meta.helm.sh/release-name`), salvo que tu LynqForm los defina. Y en los
+las etiquetas y las anotaciones de Helm (`meta.helm.sh/release-name`), salvo que tu LynqForm las defina. Y en los
 campos donde ambos pusieron el mismo valor, la entrada de Helm sigue en el `managedFields` de cada objeto: con
 `conflictPolicy: Stuck`, si después cambias uno de esos campos en el LynqForm, habrá un conflicto. Deja
 `Force` en estos recursos o quita la entrada de Helm de `managedFields` antes de volver a `Stuck`.

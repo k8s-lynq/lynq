@@ -64,6 +64,7 @@ namespace, log, chart, stack, commit · **la** CRD, CLI, CI, API, URL, NetworkPo
 | apply / re-apply | aplicar / reaplicar; "aplicación" only if it cannot read as *app* | |
 | rollout | rollout (m.); verb: desplegar (poco a poco) | despliegue alone (reads as Deployment) |
 | drift | desviación, cambio externo; "corregir desviaciones" | deriva |
+| label (metadata.labels) | etiqueta / etiquetas (f.) | label in prose |
 | orphan | recurso huérfano | |
 | retain | conservar | retener |
 | owner | propietario | dueño |

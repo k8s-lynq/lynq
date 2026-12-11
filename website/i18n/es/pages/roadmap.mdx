@@ -52,7 +52,7 @@ Recursos en otros namespaces y mejoras de operación
 - ✅ **Recursos en otros namespaces**
   - El campo `targetNamespace` crea los recursos de un nodo en otro namespace
   - Los recursos de otros namespaces se siguen con etiquetas (`lynq.sh/node`, `lynq.sh/node-namespace`)
-  - El seguimiento se elige por recurso: ownerReferences en el mismo namespace, labels en los demás
+  - El seguimiento se elige por recurso: ownerReferences en el mismo namespace, etiquetas en los demás
   - Dos formas de observar los recursos: `Owns()` en el mismo namespace y `Watches()` con selectores de etiquetas en los demás
   - Permite aislar los nodos en varios namespaces y separarlos por equipo u organización
 
@@ -60,7 +60,7 @@ Recursos en otros namespaces y mejoras de operación
   - Los recursos que se quitan de una plantilla se detectan y se limpian en la siguiente reconciliación
   - Seguimiento en el status con el campo `appliedResources`
   - Respeta la DeletionPolicy (Delete/Retain)
-  - Labels de huérfano en los recursos conservados, para encontrarlos con un selector
+  - Etiquetas de huérfano en los recursos conservados, para encontrarlos con un selector
 
 - ✅ **Compatibilidad con Terraform** (v1.1.2)
   - `hubId` inmutable, validado con `x-kubernetes-validations`
@@ -144,7 +144,7 @@ Más fuentes de datos y más observabilidad
   - `spec.rollout.restartedAt` reinicia las cargas de trabajo de todos los nodos como un rollout gradual del LynqForm, para una CI que sube siempre el mismo tag, como `latest`
   - `helm uninstall` conserva las CRD y, con ellas, todos los LynqHubs, LynqForms y LynqNodes
   - Se limpian las NetworkPolicies, los HPA y los PDB que se quitan de un LynqForm
-  - Los labels y las anotaciones del `spec.metadata` de un recurso llegan al clúster, y el webhook acepta en las plantillas de nombre y metadatos las variables que asigna el LynqHub
+  - Las etiquetas y las anotaciones del `spec.metadata` de un recurso llegan al clúster, y el webhook acepta en las plantillas de nombre y metadatos las variables que asigna el LynqHub
 
 - [ ] Optimización de las consultas a PostgreSQL
 
