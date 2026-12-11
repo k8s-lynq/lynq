@@ -15,7 +15,8 @@
     "lint": "oxlint",
     "visuals:studio": "remotion studio remotion/index.ts",
     "visuals:render": "node scripts/render-visuals.mjs",
-    "visuals:readme": "node scripts/render-readme-gifs.mjs"
+    "visuals:paper": "node scripts/render-paper.mjs",
+    "visuals:readme": "node scripts/render-paper.mjs paper-sign-up --gif 23.5-77.5"
   },
   "dependencies": {
     "@codemirror/lang-yaml": "6.1.3",

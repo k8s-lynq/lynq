@@ -13,9 +13,9 @@ import { examplesSource } from '@/lib/source';
 import { appName, definition, githubUrl, siteUrl } from '@/lib/shared';
 
 // Copy comes from website/POSITIONING.md. Inputs come from examples/customer-web.
-const HEADLINE = 'Provision Kubernetes resources from rows in your datasource.';
+const HEADLINE = 'New customer? Just add a row.';
 const SUBHEADLINE =
-  'Define a template once. Lynq creates, updates and removes each customer’s stack as their database row changes.';
+  'Lynq gives every active row in your database its own Kubernetes stack, and removes the stack when the row goes away.';
 
 /**
  * What the landing terminal types by itself. Every row state it reaches is prerendered by
