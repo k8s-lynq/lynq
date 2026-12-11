@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { render } from 'pele';
 
 /**
@@ -7,6 +8,6 @@ import { render } from 'pele';
  * site theme without re-rendering. A chart pele cannot parse fails the build: fix the source.
  */
 export function Mermaid({ chart }: { chart: string }) {
-  const { svg } = render(chart, { responsive: true });
-  return <figure className="lynq-diagram not-prose my-6" dangerouslySetInnerHTML={{ __html: svg }} />;
+  const { svg, width } = render(chart, { responsive: true });
+  return <figure className="lynq-diagram not-prose my-6" style={{ '--diagram-width': `${width}px` } as CSSProperties} dangerouslySetInnerHTML={{ __html: svg }} />;
 }

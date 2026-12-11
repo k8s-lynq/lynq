@@ -11,6 +11,7 @@ import { DependencyCycle, dependencyCycleMeta } from './compositions/dependency-
 import { DependencyParallel, dependencyParallelMeta } from './compositions/dependency-parallel';
 import { DependencyWaitForReady, dependencyWaitForReadyMeta } from './compositions/dependency-wait-for-ready';
 import { FieldIgnore, fieldIgnoreMeta } from './compositions/field-ignore';
+import { LifecycleHooks, lifecycleHooksMeta } from './compositions/lifecycle-hooks';
 import { LynqLoop, lynqLoopMeta } from './compositions/lynq-loop';
 import { PlaygroundEngine, playgroundEngineMeta } from './compositions/playground-engine';
 import { ReleaseDatasources, releaseDatasourcesMeta } from './compositions/release-datasources';
@@ -63,6 +64,7 @@ export const illustrations: Record<string, IllustrationEntry> = {
   [dependencyParallelMeta.id]: { meta: dependencyParallelMeta, component: DependencyParallel },
   [dependencyWaitForReadyMeta.id]: { meta: dependencyWaitForReadyMeta, component: DependencyWaitForReady },
   [fieldIgnoreMeta.id]: { meta: fieldIgnoreMeta, component: FieldIgnore },
+  [lifecycleHooksMeta.id]: { meta: lifecycleHooksMeta, component: LifecycleHooks },
   [lynqLoopMeta.id]: { meta: lynqLoopMeta, component: LynqLoop },
   [playgroundEngineMeta.id]: { meta: playgroundEngineMeta, component: PlaygroundEngine },
   [releaseDatasourcesMeta.id]: { meta: releaseDatasourcesMeta, component: ReleaseDatasources },

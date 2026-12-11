@@ -162,7 +162,7 @@ html > body[data-scroll-locked] {
   --pele-series-7: var(--lynq-status-skipped);
   --pele-series-8: var(--lynq-brand-teal-deep);
   display: flex;
-  justify-content: center;
+  justify-content: safe center;
   overflow-x: auto;
   padding: 1.5rem;
   border: 1px solid var(--lynq-border);
@@ -172,6 +172,8 @@ html > body[data-scroll-locked] {
   background-size: 22px 22px;
 }
 .lynq-diagram svg {
+  /* Shrink to fit down to 65% (9px labels), then scroll. */
+  min-width: calc(var(--diagram-width) * 0.65);
   max-width: 100%;
   height: auto;
   background: transparent !important;
@@ -227,9 +229,10 @@ html > body[data-scroll-locked] {
   fill: color-mix(in srgb, var(--lynq-foreground) 55%, transparent);
 }
 .lynq-diagram .pele-edge-label text {
+  /* Not mono, and slightly tight: pele sizes the chip and spaces the labels for a narrow sans. */
   fill: var(--lynq-foreground);
-  font-family: var(--font-jetbrains), ui-monospace, monospace;
-  font-weight: 500;
+  font-weight: 400;
+  letter-spacing: -0.025em;
 }
 .lynq-diagram .pele-edge-label rect {
   fill: var(--lynq-surface);

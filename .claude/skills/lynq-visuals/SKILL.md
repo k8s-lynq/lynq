@@ -1,6 +1,6 @@
 ---
 name: lynq-visuals
-description: Create or change Lynq concept videos and illustrations — narrated, skeleton-style Remotion compositions in website/remotion/. Use whenever a docs page, blog post, landing section or OG image needs a picture or animation that explains an idea (Hub/Form/Node flow, policies, dependencies, rollouts, drift, cleanup), when porting an old animation, or when asked for a "diagram", "animation", "video", "illustration", "개념 이미지", "설명 영상". Not for real output (terminal, YAML, screenshots) — that is captured, never drawn.
+description: Create or change Lynq concept videos and illustrations — silent animated state diagrams and narrated skeleton-style scenes, as Remotion compositions in website/remotion/. Use whenever a docs page, blog post, landing section or OG image needs a picture or animation that explains an idea (Hub/Form/Node flow, policies, dependencies, rollouts, drift, cleanup), when writing or editing a docs page that describes states, ordering, waiting or a failure path, when porting an old animation, or when asked for a "diagram", "animation", "video", "illustration", "개념 이미지", "설명 영상". Not for real output (terminal, YAML, screenshots) — that is captured, never drawn.
 ---
 
 # Lynq visuals
@@ -20,6 +20,8 @@ Read before starting:
   value is the point of the step.
 - `website/remotion/compositions/rollout-maxskew.tsx` — **the reference** for the style (the user
   chose it): unlabeled tinted tiles, one metaphor, a short contrast first, 4–6 word narration, open space.
+- `website/remotion/compositions/lifecycle-hooks.tsx` — **the reference for docs pages**: a silent state
+  diagram (see "Silent state diagram").
 - `website/tokens/lynq.json` — every color. Never write a hex value in a composition.
 
 ## Illustration or capture?
@@ -37,7 +39,7 @@ Field names, condition reasons and event reasons shown must be real (`Ready`, `D
 1. **Write the script first.** A list of steps; each step is one plain sentence (the narration)
    and exactly **one change** on screen. 4–8 steps, 2.5–4 s each. If a step needs two changes,
    it is two steps.
-2. **Narration carries the meaning.** The `Scene` shows the current step's sentence at the top in
+2. **Narration carries the meaning**, except in a silent state diagram (below). The `Scene` shows the current step's sentence at the top in
    large type. Write it as the viewer's question answered: "Each active row becomes a LynqNode."
    Not "Reconciliation".
 3. **One world, moving camera.** Lay out all objects once, in world coordinates, left → right in
@@ -62,6 +64,63 @@ Field names, condition reasons and event reasons shown must be real (`Ready`, `D
    what the picture already shows.
 9. **Leave room.** At most ~40% of the world should be covered by objects. If a scene feels full,
    remove objects or split the step — never shrink text to fit.
+
+## Silent state diagram
+
+The owner's preferred style for docs pages. The reference is
+`website/remotion/compositions/lifecycle-hooks.tsx`: the page's Mermaid diagram, animated, with no
+narration. The parts are in `website/remotion/state-diagram.tsx`.
+
+### When to use it
+
+| The page explains… | Use |
+|---|---|
+| States and the order they happen in, what waits for what, what a feature adds to a flow, where a failure goes | Silent state diagram |
+| Many objects of one kind at once (a rollout, slots, a blast radius) | Tiles and a gate (`rollout-maxskew`) |
+| Values, rows or fields changing | Narrated scene with `Table` / `Field` |
+| A flow with one path and no waiting, or a lookup | Static Mermaid or a table; no video |
+
+While writing or editing a docs page, look at every Mermaid `stateDiagram` or `flowchart`, and every
+passage of "only after", "waits until", "blocks" or "instead of". If a reader must simulate it in
+their head, propose one of these next to it. One video explains one mechanism; a page may have
+several, each beside the paragraph it explains. Keep the Mermaid diagram: it is the still version
+that can be read at the reader's own pace and copied as text.
+
+### The three acts
+
+1. **Without the feature** (3–4 s). Only the states that exist anyway, in close-up, run once.
+2. **The diagram grows** (about 4 s). The camera pulls back to scale 1, the states spread apart
+   (`before` → position, `growAt`), and each state the feature adds (`added`) pops into its gap, 0.4 s
+   apart. Hold the whole diagram for a second.
+3. **One close-up per added state** (about 3 s each). The dot arrives, the state fills amber, turns
+   teal, and only then does the next state light up. Show the most useful failure once, zoomed out so
+   its whole path is visible. End zoomed out.
+
+A feature that adds no state (a policy, a timeout) skips act 2: run the same diagram once per
+outcome.
+
+### How it speaks without words
+
+- **Color**: teal outline = the normal Mermaid look; dimmed = not reached yet; amber = running;
+  purple = added by the feature; red = failed, on the state and the edge that led to it.
+- **The dot is the cause.** Nothing lights up before a dot reaches it. A state that must wait stays
+  dimmed while the previous one fills; that contrast is the message.
+- **Words allowed**: state names as the code and the Mermaid source spell them, the event that starts
+  a flow (edge `label`), and one or two words of example under an added state (`sub`). No sentences,
+  conditions or callouts. If the video needs one, split it or change the picture.
+- The sentence goes in `meta.caption` (under the player), and the whole story in `meta.alt`: a silent
+  video says nothing to a screen reader.
+
+### Building it
+
+- `<Scene … silent>` around one `<StateDiagram nodes edges growAt />`; every `say` is `''`. All timing
+  and layout is data: `appear`, `states`, `packets`, `until`.
+- Top to bottom like Mermaid, 140 px between rows, at most five rows and two columns. A second flow
+  (deletion) is a second column with its own start circle.
+- Close-ups use scale about 1.75, which shows 731×411 of the world. Pick a focus where no label is cut.
+- Name each scene's start as a constant and write times relative to it (`PRE + 0.9`), so one scene
+  can be lengthened without touching the rest.
+- Check it at 390 px wide as well: labels are 34 and 26 px because the whole frame is 358 px there.
 
 ## Visual grammar (skeleton style)
 
@@ -101,7 +160,7 @@ Adapted from [unslop](https://x.com/heydamir) by Damir Sokolovsky (@heydamir), C
   changes (spring, damping 200, no bounce), `between(frame, a, b)` for packets, `pop(frame, s)`
   for emphasis. Follow `remotion-best-practices` → `remotion-markup/timing.md`.
 - A change takes ~0.5 s; hold its result ≥ 1 s before the next change.
-- No spins, bounces, letter-by-letter text, or number count-ups. No CSS transitions or
+- No spins, bounces (except a silent diagram's added states popping in), letter-by-letter text, or number count-ups. No CSS transitions or
   animations (they do not render — Remotion rule).
 
 ## Writing a composition
