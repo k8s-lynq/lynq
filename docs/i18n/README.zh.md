@@ -31,7 +31,7 @@ https://github.com/user-attachments/assets/813c7dbc-f757-4366-a85e-f88c99b4d84a
 | 换一个镜像标签，得挨个客户循环更新一遍。 | 改一个模板。[maxSkew](https://lynq.sh/docs/reference/lynqform) 控制同时更新多少套。 |
 | 客户几个月前就退订了，Pod 还在跑。 | 停用那一行，Lynq 就会[清理整套资源](https://lynq.sh/docs/concepts/policies)。 |
 
-Lynq 是一个 Kubernetes Operator。除了客户环境，预览分支、开发者沙箱等，只要在数据库里一行对应一个，都可以这样管理。
+Lynq 是一个 Kubernetes Operator。除了客户环境，预览分支、开发者沙箱等，只要每个都对应数据库里的一行，都可以这样管理。
 
 ## 示例
 

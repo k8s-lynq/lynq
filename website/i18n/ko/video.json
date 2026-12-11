@@ -142,14 +142,14 @@
     "added back": "다시 추가"
   },
   "paper-sign-up": {
-    "What builds a workspace for every sign-up?": "가입할 때마다 작업 공간는 누가 만들까요?",
+    "What builds a workspace for every sign-up?": "가입할 때마다 작업 공간은 누가 만들까요?",
     "a script for one sign-up grows into a machine, until a single Lynq card replaces it": "가입 하나를 처리하던 스크립트가 거대한 기계로 자라고, 결국 Lynq 카드 한 장이 그 자리를 대신합니다",
-    "Silent two-minute paper cut-out story. A company signs up and its workspace should appear. An architect starts with a script. It stops halfway, so they add retries, a queue, an updater and a cleaner, until one broken part stops the whole machine. A single Lynq card then replaces the machine, and the same sign-ups lead to the same workspaces.": "소리 없는 2분짜리 종이 오리기 애니메이션입니다. 회사가 가입하면 작업 공간가 생겨야 합니다. 설계를 맡은 사람은 스크립트 하나로 시작합니다. 스크립트가 중간에 멈추자 재시도, 큐, 업데이터, 청소기를 차례로 붙입니다. 그러다 부품 하나가 고장 나면서 기계 전체가 멈춥니다. 그때 Lynq 카드 한 장이 기계를 대신하고, 똑같이 가입하면 똑같은 작업 공간가 생깁니다.",
+    "Silent two-minute paper cut-out story. A company signs up and its workspace should appear. An architect starts with a script. It stops halfway, so they add retries, a queue, an updater and a cleaner, until one broken part stops the whole machine. A single Lynq card then replaces the machine, and the same sign-ups lead to the same workspaces.": "소리 없는 2분짜리 종이 오리기 애니메이션입니다. 회사가 가입하면 작업 공간이 생겨야 합니다. 설계를 맡은 사람은 스크립트 하나로 시작합니다. 스크립트가 중간에 멈추자 재시도, 큐, 업데이터, 청소기를 차례로 붙입니다. 그러다 부품 하나가 고장 나면서 기계 전체가 멈춥니다. 그때 Lynq 카드 한 장이 기계를 대신하고, 똑같이 가입하면 똑같은 작업 공간이 생깁니다.",
     "Say you make an app for teams.": "협업 서비스를 만든다고 해 볼까요?",
-    "Every company gets its own private workspace.": "회사마다 전용 작업 공간가 필요합니다.",
+    "Every company gets its own private workspace.": "회사마다 전용 작업 공간이 필요합니다.",
     "And today, this lands on your desk.": "그리고 오늘, 이런 티켓이 떨어집니다.",
     "On one side, a company signs up.": "이쪽에서 회사가 가입하면",
-    "On the other, their workspace is ready.": "저쪽에 작업 공간가 짠, 생겨야 합니다.",
+    "On the other, their workspace is ready.": "저쪽에 작업 공간이 짠, 생겨야 합니다.",
     "So what goes in the middle?": "그럼 가운데엔 뭘 넣을까요?",
     "You start small. A script does the job.": "일단 가볍게, 스크립트 하나.",
     "It stops halfway. So you add retries.": "돌다가 죽습니다. 재시도를 붙입니다.",

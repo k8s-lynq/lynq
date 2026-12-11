@@ -366,7 +366,7 @@ kubectl patch lynqnode <name> -p '{"metadata":{"finalizers":[]}}' --type=merge
 
 **症状**：LynqForm から外したリソースが残っています。
 
-`deletionPolicy: Retain` の場合は、正常な動作です。残したリソースには孤立を示すマーカーが付き、クラスターに残ります。
+`deletionPolicy: Retain` の場合は、正常な動作です。リソースはクラスターに残り、孤立リソースの目印が付きます。
 
 ```bash
 # Find all retained resources

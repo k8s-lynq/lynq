@@ -50,6 +50,7 @@
 | rollout | déploiement progressif in general prose; un rollout for a LynqForm's `status.rollout` | déroulement |
 | drift | dérive | écart, drift |
 | orphan | ressource orpheline | orphelin alone |
+| re-adopt, re-adoption | reprendre en charge, reprise en charge | réadopter, réadoption |
 | retain | conserver, garder | retenir |
 | owner | propriétaire; "appartient à" | |
 | field manager | field manager | gestionnaire de champs |

@@ -85,7 +85,7 @@ persistentVolumeClaims:
 
 Avec `creationPolicy: Once`, l’opérateur ignore toute ressource qui porte l’annotation `created-once`. Quand le LynqNode est recréé :
 
-- La ressource n’est pas réadoptée.
+- La ressource n’est pas reprise en charge.
 - Elle garde ses marqueurs de ressource orpheline.
 - Aucun conflit n’est détecté, car `ApplyResource` n’est pas appelé.
 - Elle compte comme Ready, mais Lynq ne la gère pas.
@@ -272,7 +272,7 @@ configMaps:
 
 ### Supprimer puis recréer avec WhenNeeded [#delete-and-recreate-with-whenneeded]
 
-Contrairement au PVC `Once` de l’exemple 1, une ressource `WhenNeeded` est réadoptée quand le LynqNode est recréé. L’apply suivant retire ses marqueurs de ressource orpheline :
+Contrairement au PVC `Once` de l’exemple 1, une ressource `WhenNeeded` est reprise en charge quand le LynqNode est recréé. L’apply suivant retire ses marqueurs de ressource orpheline :
 
 ```mermaid
 sequenceDiagram
@@ -298,12 +298,12 @@ sequenceDiagram
     Operator->>ConfigMap: Retire les labels de suivi<br/>Ajoute ceux d’orphelin
     Note over ConfigMap: Orpheline, mais présente<br/>Dernières données gardées
 
-    Note over Node,ConfigMap: Phase 3 : réadoption et reprise
+    Note over Node,ConfigMap: Phase 3 : reprise en charge
     User->>Node: Crée le LynqNode (uid: acme)
     Node->>Operator: Réconciliation
     Operator->>ConfigMap: Existe et orpheline ?
     ConfigMap-->>Operator: Oui, orpheline
-    Operator->>ConfigMap: Réadopte et met à jour
+    Operator->>ConfigMap: Reprend en charge et met à jour
     Note over ConfigMap: De nouveau gérée<br/>Les mises à jour reprennent
 
     User->>Node: Modifie le template<br/>(à nouveau)
@@ -318,7 +318,7 @@ Les différences entre les exemples 4 et 1 :
 |--------|-----------------------------------|-----------------------------------------------|
 | **Mises à jour** | Jamais après la création | À chaque changement du template ou de la ligne |
 | **Conservation** | Oui, orpheline à la suppression | Oui, orpheline à la suppression |
-| **Réadoption** | Non, ignorée à cause de `created-once` | Oui, au premier apply après la recréation |
+| **Reprise en charge** | Non, ignorée à cause de `created-once` | Oui, au premier apply après la recréation |
 | **Prise de propriété forcée** | Non (`Stuck`) | Oui (`Force`) |
 
 ---
