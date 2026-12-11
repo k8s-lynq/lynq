@@ -150,18 +150,6 @@ Additional datasources and more observability
   - NetworkPolicies, HPAs and PDBs removed from a LynqForm are cleaned up
   - Labels and annotations in a resource's `spec.metadata` reach the cluster, and the webhook accepts mapping variables in name and metadata templates
 
-- [ ] PostgreSQL query optimization
-
-- [ ] **Enhanced Metrics Dashboard**
-  - Multi-node metrics visualization
-  - Performance analytics
-
-### Improvements
-- [ ] Improved error messages
-- [ ] Performance optimizations
-- [ ] Extended template functions
-- [ ] Better documentation examples
-
 ## v1.3
 
 <Callout type="info" title="Focus">
@@ -208,12 +196,6 @@ The following deprecated features will be removed in v1.4.0:
     ```
   - **Rationale**: a required host/URL mapping assumes web hosting. Without it, a hub maps only the columns its templates use
 
-### Improvements
-- [ ] Enhanced reconciliation performance for large node counts
-- [ ] Improved status reporting and aggregation
-- [ ] Optimized database query batching
-- [ ] Better scaling metrics and recommendations
-
 ## Later
 
 Planned, with no version yet.
@@ -233,6 +215,15 @@ Planned, with no version yet.
   - Node priority and resource quotas
   - Per-node rate limiting
   - Custom node tagging and filtering
+
+- [ ] **Name the resources that failed** ([#29](https://github.com/k8s-lynq/lynq/issues/29))
+  - A LynqNode's status lists the IDs of its failed resources, not only how many there are
+
+- [ ] **Optional `activate` column** ([#21](https://github.com/k8s-lynq/lynq/issues/21))
+  - Without it, every row is active
+
+- [ ] **Activate rows by date** ([#31](https://github.com/k8s-lynq/lynq/issues/31))
+  - A template expression decides whether a row is active, for example until its trial ends
 
 ## Contributing to Roadmap
 
