@@ -194,7 +194,7 @@ Le délai ne mesure que **les mises à jour qui n’ont jamais abouti**. Un Lynq
 sa mise à jour, puis qui ne l’est plus (drain d’un nœud, pod perdu, `kubectl rollout restart`), est en
 cours de rétablissement et non bloqué : il ne fait jamais échouer le rollout par dépassement du délai,
 même si la mise à jour est ancienne. Il ne compte pas non plus comme en cours de mise à jour : les compteurs et
-la phase du rollout suivent l’annotation de fin de mise à jour décrite plus bas : un rollout `Complete` reste donc
+la phase du rollout suivent l’annotation de fin de mise à jour décrite plus bas. Un rollout `Complete` reste donc
 `Complete`, avec le même `completionTime`, pendant que ce LynqNode se rétablit. Le message le
 signale : `All 126 nodes updated (1 recovering)`. `updatingNodes` et
 `lynqform_rollout_updating_nodes` ne comptent que les LynqNodes dont la mise à jour n’a pas abouti. Si

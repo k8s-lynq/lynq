@@ -211,7 +211,7 @@ selben Schreibzugriff auf `""` zurück. Ändern sich nur die Daten, bleibt sie u
 oder einen Leader-Wechsel: Für einen fertigen LynqNode läuft danach keine Deadline, und bei einem unfertigen zählt weiter der
 Beginn seiner Aktualisierung, nicht der Neustart. LynqNodes aus einer Operator-Version ohne diese
 Annotation gelten als fertig. Den Rollout halten sie nur auf, wenn sie scheitern. Gehst du auf eine solche
-Version zurück und danach wieder hoch, tragen LynqNodes, die die alte Version auf eine neuere Generation gebracht hat, noch den Vermerk der
+Version zurück und danach wieder hoch, tragen LynqNodes, die unter der alten Version auf eine neuere Generation gewechselt sind, noch den Vermerk der
 älteren Generation. Dieser Rollout gilt dann als nicht fertig, und die Deadline läuft.
 
 Das prüft der Operator bei jedem Sync des Hubs (`syncInterval`). Ist ein LynqNode nach der Aktualisierung nur kurz Ready
