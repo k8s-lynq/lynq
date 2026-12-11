@@ -132,7 +132,7 @@ Lynq が自動で前の状態に戻すことはありません。`Failed` にな
 
 ### `latest` のように中身が入れ替わるタグを再デプロイするには？ [#how-do-i-redeploy-a-mutable-tag-such-as-latest]
 
-イメージの行が変わらないので、反映するテンプレートの変更がありません。代わりに、`spec.rollout.restartedAt` に新しい値を設定します。Lynq が同じ上限を守りながら、Deployment、StatefulSet、DaemonSet を再起動します。詳しくは [CI から latest を再デプロイする記事](/blog/redeploy-latest-from-ci)を参照してください。
+イメージの行が変わらないので、反映するテンプレートの変更がありません。代わりに、`spec.rollout.restartedAt` に新しい値を設定します。Lynq が同じ上限を守りながら、Deployment、StatefulSet、DaemonSet を再起動します。詳しくは [CI から latest イメージを再デプロイする記事](/blog/redeploy-latest-from-ci)を参照してください。
 
 ### 上限は LynqForm ごとに別？ [#does-each-lynqform-have-its-own-budget]
 
