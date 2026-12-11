@@ -144,6 +144,8 @@ rollout:
   progressDeadlineSeconds: 600 # report a node update that is not Ready within 10 minutes
 ```
 
+<Illustration id="rollout-maxskew" />
+
 **`maxSkew` behavior:**
 - `0` (default): No limit — all nodes update simultaneously
 - `1`: Serial — one node at a time

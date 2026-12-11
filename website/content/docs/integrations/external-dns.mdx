@@ -6,28 +6,27 @@ Use ExternalDNS with Lynq to give each row its own DNS record. Lynq creates an a
 
 ## Overview
 
-ExternalDNS synchronizes exposed Kubernetes Services and Ingresses with DNS providers such as AWS Route53, Google Cloud DNS and Cloudflare. With Lynq, a row's DNS record follows the row's Ingress or Service: created with it, deleted with it.
+ExternalDNS synchronizes exposed Kubernetes Services and Ingresses with DNS providers such as AWS Route53, Google Cloud DNS and Cloudflare. With Lynq, a row's DNS record follows the row's Ingress or Service: created with it and, with `policy=sync`, deleted with it.
 
 ```mermaid
 flowchart LR
-    Node["LynqNode CR<br/>(Ingress/Service templates)"]
-    Resource["Kubernetes Ingress/Service"]
-    ExternalDNS["ExternalDNS Controller"]
-    Provider["DNS Provider<br/>(Route53, Cloudflare, ...)"]
-    DNS["DNS Records<br/>(node.example.com)"]
+    Node["LynqNode"]
+    Resource["Ingress<br/>or Service"]
+    ExternalDNS["ExternalDNS"]
+    DNS["DNS record<br/>(Route53, ...)"]
 
-    Node --> Resource --> ExternalDNS --> Provider --> DNS
+    Node --> Resource --> ExternalDNS --> DNS
 
     class Node node
     class Resource k8s
-    class ExternalDNS,Provider ext
+    class ExternalDNS ext
     class DNS ok
 ```
 
 ### Use Cases
 
 - **Multi-customer SaaS**: one subdomain per row (`node-a.example.com`, `node-b.example.com`).
-- **Short-lived environments**: a record is created and deleted with its LynqNode.
+- **Short-lived environments**: a record is created and, with `policy=sync`, deleted with its LynqNode.
 - **Multiple domains**: rows on different domains or subdomains.
 - **TLS certificates**: with cert-manager, each row's hostname also gets a certificate.
 
@@ -38,7 +37,7 @@ flowchart LR
 3. **Address assigned**: the load balancer or Ingress controller gives it an IP address.
 4. **DNS sync**: ExternalDNS finds the annotated resource and creates the record.
 5. **Propagation**: the provider propagates the record (seconds to minutes).
-6. **LynqNode deleted**: Lynq deletes the Ingress or Service, and ExternalDNS deletes the record.
+6. **LynqNode deleted**: Lynq deletes the Ingress or Service, and ExternalDNS deletes the record if it runs with `policy=sync`.
 
 ```mermaid
 sequenceDiagram
@@ -57,7 +56,9 @@ sequenceDiagram
 
     Lynq->>K8s: Delete Ingress
     ED->>K8s: Detect deletion
-    ED->>DNS: Delete DNS record
+    opt policy=sync
+        ED->>DNS: Delete DNS record
+    end
 ```
 
 ## Prerequisites

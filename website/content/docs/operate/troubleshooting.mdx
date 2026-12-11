@@ -6,38 +6,18 @@ Find the section that matches what you see, then follow its diagnosis steps.
 
 ## Quick Diagnosis
 
-```
-What do you see?
-│
-├─ Operator pod not starting / crashing
-│  └─ → TLS / cert-manager
-│
-├─ Operator running, but no LynqNodes created
-│  ├─ Hub status empty or desired=0
-│  │  └─ → Hub sync failures
-│  └─ Hub looks right, no nodes anyway
-│     └─ → Hub sync failures (activate column)
-│
-├─ LynqNodes exist, resources not created
-│  ├─ TemplateRenderError event
-│  │  └─ → Template errors
-│  ├─ ResourceConflict event
-│  │  └─ → Conflict resolution
-│  └─ DependencySkipped event
-│     └─ → Dependency failures
-│
-├─ Resources exist but not ready
-│  └─ → Readiness / degraded nodes
-│
-├─ Ready=False with reason HookRunning or HookFailed
-│  └─ → Lifecycle hooks
-│
-├─ LynqNode stuck Terminating
-│  └─ → Stuck finalizer
-│
-└─ Slow provisioning / OOMKilled
-   └─ → Performance
-```
+| What you see | Go to |
+|---|---|
+| The operator pod does not start, or crashes | [TLS / cert-manager](#tls--cert-manager) |
+| No LynqNodes, and the LynqHub has an empty status or `desired: 0` | [Hub Sync Failures](#hub-sync-failures) |
+| No LynqNodes, and the LynqHub looks right | [The activate column](#active-rows-exist-but-desired0) |
+| `TemplateRenderError` event | [Template Errors](#template-errors) |
+| `ResourceConflict` event | [Conflict Resolution](#conflict-resolution) |
+| `DependencySkipped` event | [Dependency Failures](#dependency-failures) |
+| Resources exist but are not ready | [Readiness / Degraded Nodes](#readiness--degraded-nodes) |
+| `Ready=False` with reason `HookRunning` or `HookFailed` | [Lifecycle Hooks](#lifecycle-hooks) |
+| A LynqNode stuck in `Terminating` | [Stuck Finalizer](#stuck-finalizer) |
+| Slow provisioning, or `OOMKilled` | [Performance](#performance) |
 
 ## TLS / cert-manager
 

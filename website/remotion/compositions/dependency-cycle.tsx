@@ -1,8 +1,6 @@
 // A dependency cycle, told as a flow: "a" waits for "b" and "b" waits for "a". The two dashed
-// arrows close into a loop that turns red; neither tile ever moves into the LynqNode (the frame,
-// whose color is its state), and the LynqNode turns red: Degraded. Minimal by design, like
-// rollout-maxskew.tsx. This is the path without the admission webhook; with the webhook installed
-// the LynqForm is rejected before it is stored (said in the alt).
+// arrows close into a loop that turns red; the admission webhook rejects the LynqForm, and neither
+// tile ever moves into the cluster. Minimal by design, like rollout-maxskew.tsx.
 // Verified against internal/graph/dependency.go (BuildGraph → Validate → detectCycles ~88–115:
 // "circular dependency detected"), internal/controller/lynqnode_controller.go (~1969–1980:
 // BuildGraph error → Ready=False/DependencyError, Degraded=True/DependencyCycle, return before any
@@ -11,7 +9,7 @@
 // condition, so nodes are still created) and api/v1/lynqform_webhook.go (~141, ~213–240: cycle
 // check on admission).
 import { useCurrentFrame } from 'remotion';
-import { Callout, Scene, Tile, edge, ink, pop, sec, springIn, type Step, type TileState } from '../kit';
+import { Callout, Scene, Tile, edge, pop, sec, springIn, type Step, type TileState } from '../kit';
 import { theme, type Theme, type ThemeName } from '../theme';
 
 const TOTAL = 16;
@@ -21,20 +19,18 @@ const STEPS: Step[] = [
   { at: 0, say: 'a waits for b.', focus: FULL },
   { at: 3, say: '…and b waits for a.', focus: FULL },
   { at: 6, say: 'A loop: neither can go first.', focus: FULL },
-  { at: 9.5, say: 'Nothing is applied.', focus: FULL },
-  { at: 12.5, say: 'The LynqNode is Degraded.', focus: FULL },
+  { at: 9.5, say: 'The LynqForm is rejected.', focus: FULL },
+  { at: 12.5, say: 'Nothing reaches the cluster.', focus: FULL },
 ];
 
 export const dependencyCycleMeta = {
   id: 'dependency-cycle',
   title: 'A dependency cycle is rejected',
-  caption: 'a cycle in dependIds has no apply order, so nothing is applied and the LynqNode is Degraded',
+  caption: 'a cycle in dependIds has no apply order, so the LynqForm is rejected',
   alt:
     'A LynqForm declares two resources: a with dependIds [b], and b with dependIds [a]. ' +
     'Step by step: a waits for b; then b waits for a, which closes a loop. Both arrows turn red: there is no order to apply the resources in, so neither can go first. ' +
-    'Nothing is applied: neither resource enters the LynqNode. The LynqForm fails validation (Valid False, DependencyValidationFailed: circular dependency detected). ' +
-    'The LynqNode turns Degraded: Ready False with reason DependencyError, and Degraded True with reason DependencyCycle. ' +
-    'This shows a cluster without the admission webhook; with the webhook installed, the LynqForm is rejected when it is created or updated and is never stored.',
+    'The admission webhook rejects the LynqForm when it is created or updated, so it is never stored and nothing reaches the cluster.',
   durationInSeconds: TOTAL,
   posterSeconds: 14,
 };
@@ -56,19 +52,17 @@ export function DependencyCycle({ themeName = 'dark' }: { themeName?: ThemeName 
   const baIn = springIn(frame, 3.3, 0.9);
   const loopAt = 6.3;
   const offAt = 9.8;
-  const degradedAt = 12.8;
 
   const loopColor = at(loopAt) ? t.status.failed : t.muted;
   const tileState: TileState = at(offAt) ? 'off' : 'waiting';
   const ring = at(loopAt) && !at(offAt) ? t.status.failed : undefined;
-  const nodeColor = at(degradedAt) ? t.status.failed : t.border;
 
   const yTop = A.y + S - 26; // arcs leave/enter the tiles near their facing corners
   const yBot = B.y + 26;
 
   return (
     <Scene t={t} frame={frame} steps={STEPS} caption={dependencyCycleMeta.caption} total={TOTAL}>
-      <NodeZone t={t} color={nodeColor} appear={appear} scale={pop(frame, degradedAt)} />
+      <ClusterZone t={t} appear={appear} />
 
       {/* a → b on the right, b → a on the left: together a loop */}
       <Arc from={{ x: A.x + S, y: yTop }} to={{ x: B.x + S, y: yBot }} side={1} draw={abIn} color={loopColor} />
@@ -77,14 +71,14 @@ export function DependencyCycle({ themeName = 'dark' }: { themeName?: ThemeName 
       <Named t={t} x={A.x} y={A.y} state={tileState} label="a" appear={appear} scale={pop(frame, loopAt)} ring={ring} />
       <Named t={t} x={B.x} y={B.y} state={tileState} label="b" appear={appear} scale={pop(frame, loopAt)} ring={ring} />
 
-      <Callout t={t} x={ZONE.x + ZONE.w / 2} y={ZONE.y + ZONE.h / 2} text="nothing applied" color={t.muted} frame={frame} fromSec={10.0} toSec={TOTAL} />
-      <Callout t={t} x={ZONE.x + ZONE.w / 2} y={ZONE.y + ZONE.h + 44} text="Degraded" color={t.status.failed} frame={frame} fromSec={13.0} toSec={TOTAL} />
+      <Callout t={t} x={A.x + S / 2} y={ZONE.y + ZONE.h + 44} text="rejected" color={t.status.failed} frame={frame} fromSec={10.0} toSec={TOTAL} />
+      <Callout t={t} x={ZONE.x + ZONE.w / 2} y={ZONE.y + ZONE.h / 2} text="nothing stored" color={t.muted} frame={frame} fromSec={13.0} toSec={TOTAL} />
     </Scene>
   );
 }
 
-/** The LynqNode as a frame around the resources it has applied. Its border color is its state. */
-function NodeZone({ t, color, appear, scale }: { t: Theme; color: string; appear: number; scale: number }) {
+/** The cluster, which the resources never reach. */
+function ClusterZone({ t, appear }: { t: Theme; appear: number }) {
   return (
     <>
       <div
@@ -95,8 +89,8 @@ function NodeZone({ t, color, appear, scale }: { t: Theme; color: string; appear
           width: ZONE.w,
           height: ZONE.h,
           borderRadius: 26,
-          border: `1.5px solid ${edge(color, color === t.border ? 100 : 40)}`,
-          background: edge(color, 5),
+          border: `1.5px solid ${t.border}`,
+          background: edge(t.border, 5),
           opacity: appear,
         }}
       />
@@ -106,16 +100,15 @@ function NodeZone({ t, color, appear, scale }: { t: Theme; color: string; appear
           left: ZONE.x + ZONE.w / 2,
           top: ZONE.y - 46,
           translate: '-50% 0',
-          scale: String(scale),
           opacity: appear,
           fontFamily: t.font.mono,
           fontSize: 28,
           fontWeight: 600,
-          color: color === t.border ? t.muted : ink(t, color),
+          color: t.muted,
           whiteSpace: 'nowrap',
         }}
       >
-        LynqNode
+        cluster
       </div>
     </>
   );

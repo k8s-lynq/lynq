@@ -13,6 +13,7 @@ import { DependencyWaitForReady, dependencyWaitForReadyMeta } from './compositio
 import { FieldIgnore, fieldIgnoreMeta } from './compositions/field-ignore';
 import { LifecycleHooks, lifecycleHooksMeta } from './compositions/lifecycle-hooks';
 import { LynqLoop, lynqLoopMeta } from './compositions/lynq-loop';
+import { OrphanLifecycle, orphanLifecycleMeta } from './compositions/orphan-lifecycle';
 import { PlaygroundEngine, playgroundEngineMeta } from './compositions/playground-engine';
 import { ReleaseDatasources, releaseDatasourcesMeta } from './compositions/release-datasources';
 import { RestartLoop, restartLoopMeta } from './compositions/restart-loop';
@@ -66,6 +67,7 @@ export const illustrations: Record<string, IllustrationEntry> = {
   [fieldIgnoreMeta.id]: { meta: fieldIgnoreMeta, component: FieldIgnore },
   [lifecycleHooksMeta.id]: { meta: lifecycleHooksMeta, component: LifecycleHooks },
   [lynqLoopMeta.id]: { meta: lynqLoopMeta, component: LynqLoop },
+  [orphanLifecycleMeta.id]: { meta: orphanLifecycleMeta, component: OrphanLifecycle },
   [playgroundEngineMeta.id]: { meta: playgroundEngineMeta, component: PlaygroundEngine },
   [releaseDatasourcesMeta.id]: { meta: releaseDatasourcesMeta, component: ReleaseDatasources },
   [restartLoopMeta.id]: { meta: restartLoopMeta, component: RestartLoop },

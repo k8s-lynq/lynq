@@ -25,6 +25,8 @@ To ignore specific fields during reconciliation (for example, HPA-managed `repli
 
 Controls when a resource is created or re-applied.
 
+<Illustration id="creation-policy" />
+
 ### `WhenNeeded` (Default)
 
 The resource is created on the first reconcile and updated whenever the spec changes.
@@ -56,6 +58,8 @@ Lynq adds the annotation `lynq.sh/created-once: "true"` to track creation. Use `
 ## DeletionPolicy
 
 Controls what happens to resources when the LynqNode CR is deleted.
+
+<Illustration id="deletion-policy" />
 
 ### `Delete` (Default)
 
@@ -111,6 +115,8 @@ If a retained resource is added back to the LynqForm template, Lynq removes its 
 ## ConflictPolicy
 
 Controls what happens when a resource already exists with a different SSA field manager.
+
+<Illustration id="conflict-policy" />
 
 ### `Stuck` (Default)
 
