@@ -21,7 +21,7 @@ source: "7726c5bfa168"
 
 ## C [#c]
 
-**cascade deletion（级联删除）**：删除父对象时，子对象一并删除。删除 LynqHub 会移除它的所有 LynqNode CR，随后各 LynqNode 的 finalizer 按 `deletionPolicy` 清理资源。→ [修改策略](/docs/guides/change-policies)
+**cascade deletion（级联删除）**：删除父资源时，子资源一并删除。删除 LynqHub 会移除它的所有 LynqNode CR，随后各 LynqNode 的 finalizer 按 `deletionPolicy` 清理资源。→ [修改策略](/docs/guides/change-policies)
 
 **cert-manager**：必需的 Kubernetes 组件（v1.13.0+），为 Lynq 的准入 Webhook 签发 TLS 证书。→ [安装](/docs/install)
 

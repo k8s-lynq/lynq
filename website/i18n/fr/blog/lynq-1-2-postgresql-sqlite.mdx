@@ -62,7 +62,7 @@ leader.
   [Déployer un changement de LynqForm](/blog/rollout-lynqform-change) le montre pas à pas.
 - **Les conflits de dérive restent visibles.** Un conflit découvert par la réapplication périodique reste
   sur le LynqNode jusqu’à sa résolution, au lieu d’être effacé à la réconciliation suivante.
-- **Un template dans `targetNamespace` fonctionne de bout en bout.** La spec du LynqNode garde le namespace
+- **Un template dans `targetNamespace` fonctionne de bout en bout.** Le spec du LynqNode garde le namespace
   une fois généré : l’état des ressources est vérifié au bon endroit.
 - **Le chart est plus simple à installer.** `helm install ... --namespace lynq-system --create-namespace`
   fonctionne sans `--set namespace.create=false`.

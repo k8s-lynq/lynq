@@ -57,7 +57,7 @@ A consistência eventual do GitOps também não combina com mudanças urgentes. 
 
 Tentei conectar um agente de IA ao Lynq.
 
-O cenário: um administrador pede pelo chat "aumente os recursos do Tenant X". O agente analisa o pedido e aprova ou recusa. Se aprovar, insere um novo registro de tenant no MySQL, via MCP.
+O cenário: um administrador pede pelo chat "aumente os recursos do Tenant X". O agente analisa o pedido e aprova ou recusa. Se aprovar, insere uma nova linha de tenant no MySQL, via MCP.
 
 Daí em diante é com o Lynq.
 
@@ -111,7 +111,7 @@ Por isso, o Lynq tem controle por políticas entre os registros do banco e os re
 
 - **Detecção de conflitos** (`conflictPolicy`): se outro operator ou uma pessoa já gerencia o recurso, o Lynq avisa o administrador em vez de sobrescrever às cegas. Você escolhe entre forçar e recuar.
 - **Rollout gradual** (`maxSkew`): evita que uma mudança no template atinja centenas de tenants de uma vez. Aplique de 10 em 10 e pare se der problema.
-- **Proteção de dados** (`deletionPolicy`): mesmo que alguém exclua um registro por acidente, recursos críticos como PVCs podem ficar a salvo da exclusão automática.
+- **Proteção de dados** (`deletionPolicy`): mesmo que alguém exclua uma linha por acidente, recursos críticos como PVCs podem ficar a salvo da exclusão automática.
 
 Toda tentativa de mudança (bem-sucedida, com falha ou barrada) vira um evento do Kubernetes. Sempre dá para rastrear o que aconteceu. (O monitoramento ainda tem lacunas, mas a estrutura para rastrear já existe.)
 
@@ -151,7 +151,7 @@ Algumas coisas ficaram claras com o experimento. Outras, não.
 
 **Separar decisão e execução** funcionou bem aqui. O agente decidiu o quê, e o Lynq cuidou do como. Ficou mais fácil de gerenciar e de depurar. Serviria para qualquer cenário? Provavelmente não.
 
-**O banco como camada intermediária** fez o papel de "contrato" entre a intenção da IA e o estado da infraestrutura: o schema era a interface, e cada registro, um contrato. Em alguns casos, filas de mensagens ou streams de eventos podem se encaixar melhor.
+**O banco como camada intermediária** fez o papel de "contrato" entre a intenção da IA e o estado da infraestrutura: o schema era a interface, e cada linha, um contrato. Em alguns casos, filas de mensagens ou streams de eventos podem se encaixar melhor.
 
 **Os mecanismos de segurança** precisam morar em algum lugar quando a IA cuida da infraestrutura. As políticas do Lynq foram um lugar natural para eles. Outras arquiteturas pediriam outras soluções.
 

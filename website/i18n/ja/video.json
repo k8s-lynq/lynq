@@ -273,7 +273,7 @@
     "+ nodes": "+ ノード",
     "− nodes": "− ノード",
     "Rollout storm": "更新が集中",
-    "Paced by maxSkew": "maxSkew で調整",
+    "Paced by maxSkew": "maxSkew で制限",
     "Updating": "更新中",
     "Pending pods": "待機中の Pod",
     "timeout": "時間切れ",

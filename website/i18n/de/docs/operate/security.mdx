@@ -230,7 +230,7 @@ Etwa 10 Minuten, um das vollständige Template anzuwenden. Ein neuer Node ist ab
 ### So funktioniert es [#how-it-works]
 
 - **Ein Namespace pro Node**: Mit `targetNamespace: "{{ .uid }}"` liegen die Ressourcen jedes Nodes in einem eigenen Namespace.
-- **NetworkPolicy**: Eine Default-Deny-Regel und eine Regel für internen Traffic halten den Datenverkehr im Namespace des Nodes.
+- **NetworkPolicy**: Eine Regel, die alles verbietet, und eine Regel für internen Traffic halten den Datenverkehr im Namespace des Nodes.
 - **ResourceQuota**: Limits für CPU, Speicher und Pods verhindern, dass ein Node die Ressourcen des Clusters aufbraucht.
 
 ### Voraussetzungen [#prerequisites]
