@@ -54,6 +54,7 @@ internal/render/           LynqForm + row → objects; shared by controllers, `l
 internal/template/         text/template + sprig + Lynq functions
 internal/graph/            dependIds graph and topological order
 internal/apply/            Apply engine
+internal/webhookcert/      Issues the webhook certificate and injects its CA (no cert-manager)
 internal/readiness/        When a resource is Ready
 internal/status/           Batched LynqNode status writes
 internal/datasource/       Adapters and connection pool; query/ is the driver-free SELECT and row mapping
@@ -127,6 +128,12 @@ goes wrong.
   setting must be in its fingerprint, or a rotated password is ignored.
 - `queryTimeoutFor` is the only bound on noticing an unreachable database. Keep a deadline.
 - The pool is not a `manager.Runnable`: it would close under in-flight reconciles.
+
+**Webhook certificate** (`internal/webhookcert`)
+- It runs on every replica, not only the leader, and replaces a certificate in use only after its CA
+  is in both webhook configurations. Keep every unexpired certificate already in `caBundle`, CA or
+  not: cert-manager's is a non-CA leaf, and dropping it breaks the migration.
+- `test/e2e/webhook-migration.sh` (CI) moves a Helm release between cert-manager and the operator.
 
 **Templates**
 - Two renders: the hub renders names, labels and annotations (an error keeps the node from being

@@ -194,12 +194,36 @@ ServiceMonitor name
 {{- end }}
 
 {{/*
-Validate webhook configuration
+"true" when cert-manager issues the webhook certificate, empty when the operator does.
+
+certManager.enabled decides. Unset, an installation that already uses cert-manager (its webhook
+configurations ask cainjector for the CA) keeps it, and any other leaves it to the operator. Without
+a cluster to look in (helm template, Argo CD) that means the operator.
 */}}
-{{- define "lynq-operator.validateWebhook" -}}
-{{- if and .Values.webhook.enabled (not .Values.certManager.enabled) }}
-{{- fail "webhook.enabled requires certManager.enabled to be true" }}
+{{- define "lynq-operator.useCertManager" -}}
+{{- $enabled := (.Values.certManager | default dict).enabled }}
+{{- if kindIs "invalid" $enabled }}
+{{- range $kind, $name := dict "ValidatingWebhookConfiguration" (include "lynq-operator.validatingWebhookName" .) "MutatingWebhookConfiguration" (include "lynq-operator.mutatingWebhookName" .) }}
+{{- $annotations := dig "metadata" "annotations" dict (lookup "admissionregistration.k8s.io/v1" $kind "" $name | default dict) }}
+{{- if hasKey ($annotations | default dict) "cert-manager.io/inject-ca-from" }}
+{{- $enabled = true }}
 {{- end }}
+{{- end }}
+{{- $enabled = $enabled | default false }}
+{{- end }}
+{{- $word := lower (trim (toString $enabled)) }}
+{{- if not (has $word (list "true" "false")) }}
+{{- fail (printf "certManager.enabled must be true, false or unset, not %q" $word) }}
+{{- end }}
+{{- if eq $word "true" }}true{{ end }}
+{{- end }}
+
+{{/*
+Secret in which the operator keeps the webhook certificate it issues. Not webhookCertificateName,
+which is cert-manager's.
+*/}}
+{{- define "lynq-operator.webhookSecretName" -}}
+{{- include "lynq-operator.fullname" . }}-webhook-cert
 {{- end }}
 
 {{/*

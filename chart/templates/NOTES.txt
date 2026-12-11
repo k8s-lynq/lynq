@@ -31,7 +31,7 @@ INSTALLED COMPONENTS:
   ✓ Metrics Service
 {{- if .Values.webhook.enabled }}
   ✓ Webhook Server
-  ✓ Webhook Certificates (cert-manager)
+  ✓ Webhook Certificates ({{ if include "lynq-operator.useCertManager" . }}cert-manager{{ else }}issued by the operator{{ end }})
 {{- end }}
 {{- if .Values.monitoring.enabled }}
   ✓ Prometheus ServiceMonitor
@@ -62,11 +62,10 @@ CONFIGURATION:
 {{- if not .Values.webhook.enabled }}
 ⚠️  WEBHOOKS DISABLED
     The manager always serves its webhooks and exits at startup without a certificate.
-    Enable webhooks and cert-manager:
+    Enable webhooks:
 
     helm upgrade {{ .Release.Name }} lynq/lynq \
       --set webhook.enabled=true \
-      --set certManager.enabled=true \
       -n {{ .Release.Namespace }}
 
 {{- end }}
@@ -81,27 +80,15 @@ CONFIGURATION:
 
 {{- end }}
 
-{{- if and .Values.webhook.enabled (not .Values.certManager.enabled) }}
-⚠️  CRITICAL: WEBHOOK REQUIRES CERT-MANAGER
-    Webhooks are enabled but cert-manager integration is disabled.
-    This configuration will FAIL unless cert-manager is already installed in the cluster.
+{{- if and .Values.webhook.enabled (include "lynq-operator.useCertManager" .) }}
+ℹ️  WEBHOOK CERTIFICATE FROM CERT-MANAGER
+    cert-manager v1.13+ must be running in the cluster. Lynq can issue the certificate itself:
 
-    To install cert-manager:
-    kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+    helm upgrade {{ .Release.Name }} lynq/lynq \
+      --set certManager.enabled=false \
+      -n {{ .Release.Namespace }}
 
-
-{{- end }}
-
-{{- if and .Values.webhook.enabled .Values.certManager.enabled }}
-✅ WEBHOOKS ENABLED (cert-manager required)
-    Admission webhooks are enabled for validation and defaulting.
-    Ensure cert-manager v1.13+ is installed in the cluster.
-
-    Verify cert-manager:
-    kubectl get pods -n cert-manager
-
-    Check webhook certificates:
-    kubectl get certificate -n {{ include "lynq-operator.namespace" . }}
+    See https://lynq.sh/docs/upgrade#stop-using-cert-manager
 
 {{- end }}
 

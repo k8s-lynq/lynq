@@ -3,14 +3,10 @@
 #
 # ✅ PRODUCTION BEST PRACTICES:
 # - Webhooks ENABLED (validation & defaulting)
-# - cert-manager REQUIRED (must be pre-installed)
 # - Monitoring enabled (Prometheus ServiceMonitor)
 # - Network policies enabled
 # - High availability configuration
 # - Proper resource limits
-#
-# ⚠️  PREREQUISITE: cert-manager must be installed first
-# kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
 
 # Use specific image tags in production (not latest)
 image:
@@ -26,22 +22,6 @@ resources:
   requests:
     cpu: 100m
     memory: 128Mi
-
-# ✅ ENABLE cert-manager integration for webhook certificates
-# cert-manager MUST be pre-installed in the cluster
-certManager:
-  enabled: true
-  install: false  # cert-manager should be pre-installed as a cluster-wide resource
-
-# ✅ ENABLE webhooks for validation and defaulting (PRODUCTION REQUIREMENT)
-webhook:
-  enabled: true
-  certificate:
-    # Change this to your production certificate issuer
-    issuerName: letsencrypt-prod  # Or use "selfsigned-issuer" for testing
-    issuerKind: ClusterIssuer      # Or "Issuer" for namespace-scoped
-    duration: 2160h  # 90 days
-    renewBefore: 720h  # 30 days
 
 # Enable Prometheus monitoring
 monitoring:

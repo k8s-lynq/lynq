@@ -3,9 +3,6 @@ name: lynq
 description: |
   Lynq - Kubernetes-Native Database-Driven Automation.
   Automates infrastructure provisioning from database to production with template-based resource generation.
-
-  IMPORTANT: Requires cert-manager for ALL installations (including local development).
-  Install cert-manager before installing this chart. See chart/CERT-MANAGER.md for details.
 type: application
 
 # This is the chart version. This version number should be incremented each time you make changes
@@ -63,10 +60,6 @@ annotations:
     - kind: added
       description: Prometheus metrics and ServiceMonitor support
 
-  # Recommendations
-  artifacthub.io/recommendations: |
-    - url: https://cert-manager.io
-
   # Links
   artifacthub.io/links: |
     - name: Documentation
@@ -85,18 +78,6 @@ annotations:
 
   # Installation notes
   artifacthub.io/install: |
-    # Prerequisites
-
-    ## cert-manager (REQUIRED)
-
-    This chart requires cert-manager to be installed in your cluster:
-
-    ```bash
-    kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-    ```
-
-    ## Installation
-
     ```bash
     helm repo add lynq https://k8s-lynq.github.io/lynq
     helm repo update
@@ -109,10 +90,6 @@ annotations:
   # artifacthub.io/screenshots: |
   #   - title: Dashboard
   #     url: https://example.com/screenshot.png
-  # CRITICAL: cert-manager is REQUIRED for ALL installations (production and development)
-  # Webhooks (validation/defaulting) require cert-manager for TLS certificate management
-  # cert-manager must be installed BEFORE installing this chart
-  # Installation: kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
   artifacthub.io/crds: |
     - kind: LynqHub
       version: v1
@@ -129,12 +106,3 @@ annotations:
       name: lynqnodes.operator.lynq.sh
       displayName: Lynq Node
       description: Represents a single node instance with its resources
-
-# Dependencies (optional)
-# cert-manager is recommended but not required
-# Users can install cert-manager separately if needed
-# dependencies:
-#   - name: cert-manager
-#     version: "~1.13.0"
-#     repository: https://charts.jetstack.io
-#     condition: certManager.install

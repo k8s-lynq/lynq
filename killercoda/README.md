@@ -9,7 +9,7 @@ Interactive scenarios for [Killercoda](https://killercoda.com/). Each one runs i
 **Database-Driven Kubernetes Automation in 10 Minutes**
 
 Steps:
-1. Install the Lynq Operator with cert-manager
+1. Install the Lynq Operator
 2. Set up a MySQL database with sample rows
 3. Create a LynqHub that reads the rows
 4. Define a LynqForm

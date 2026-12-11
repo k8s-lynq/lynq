@@ -226,6 +226,16 @@ var (
 		},
 		[]string{"namespace", "stage", "reason"},
 	)
+
+	// WebhookCertExpiryTimestamp is when the webhook certificate in use expires. Absent when
+	// cert-manager issues it. A Vec without labels, so the website's metrics reference finds it.
+	WebhookCertExpiryTimestamp = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "lynq_webhook_cert_expiry_timestamp_seconds",
+			Help: "Unix time at which the webhook certificate in use expires. Not reported when cert-manager issues it",
+		},
+		[]string{},
+	)
 )
 
 // ForgetNodeHooks drops a LynqNode's per-node hook series once it is gone, so a deleted node does
@@ -265,6 +275,8 @@ func init() {
 		HookRunsTotal,
 		HookDuration,
 		HookSkippedTotal,
+		// Webhook certificate metrics
+		WebhookCertExpiryTimestamp,
 	)
 }
 

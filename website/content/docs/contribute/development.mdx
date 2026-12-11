@@ -57,10 +57,10 @@ go run ./cmd/main.go --zap-log-level=debug
 - **No webhook validation**: an invalid LynqForm is accepted and fails only at reconciliation. CRD schema validation still applies.
 - **No webhook defaulting**: defaults set in the CRD schema (`+kubebuilder:default` in `api/v1/common_types.go`) still apply. Defaults set only by the defaulting webhook do not.
 
-To test with webhooks, deploy to the cluster with cert-manager:
+To test with webhooks, deploy to the cluster:
 ```bash
 # See Local Development with Minikube guide
-./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
+./scripts/deploy-to-minikube.sh  # Includes webhooks
 ```
 
 Use `make run` to iterate on controller logic and reconciliation, and to debug without webhooks.
@@ -559,15 +559,8 @@ Set up the Minikube environment with the [Quick Start guide](/docs/quickstart) f
 Complete the [Quick Start guide](/docs/quickstart) first. You then have:
 
 - a Minikube cluster running (`lynq` profile);
-- cert-manager, installed by the setup script;
 - Lynq deployed with webhooks enabled;
 - a MySQL test database (optional, for full testing).
-
-</Callout>
-
-<Callout type="warn" title="cert-manager Required">
-
-cert-manager is required for every installation. The setup scripts install it. If you set up by hand, install cert-manager before you deploy the operator.
 
 </Callout>
 
@@ -678,7 +671,7 @@ make run
 
 <Callout type="warn" title="Limitations">
 
-- The webhooks do not run: their TLS certificates need an in-cluster deployment with cert-manager.
+- The webhooks do not run: their TLS certificates need an in-cluster deployment.
 - No webhook validation at admission time. CRD schema validation still applies; the rest fails only at reconciliation.
 - No webhook defaulting. CRD schema defaults still apply.
 - The runtime differs from an in-cluster deployment.
@@ -693,7 +686,7 @@ Do not use it to test webhooks, validation or defaulting, in-cluster networking,
 
 To test with webhooks, deploy to the cluster:
 ```bash
-./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
+./scripts/deploy-to-minikube.sh  # Includes webhooks
 ```
 
 </Callout>
@@ -1012,40 +1005,15 @@ kubectl logs -n lynq-system -l control-plane=controller-manager
 
 # Common issues:
 
-# 1. cert-manager not ready
-kubectl get pods -n cert-manager
-# If pods are not running, wait or check:
-kubectl describe pods -n cert-manager
+# 1. Webhook certificate not issued
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep webhook-cert
 
-# 2. Webhook certificates not ready
-kubectl get certificate -n lynq-system
-# Should show "Ready=True"
-
-# 3. Image not loaded
+# 2. Image not loaded
 minikube -p lynq image ls | grep lynq
 
-# 4. CRDs not installed
+# 3. CRDs not installed
 kubectl get crd | grep lynq
 ```
-
-<Callout type="error" title="cert-manager is Critical">
-
-If the operator pod fails to start with webhook certificate errors, cert-manager is probably not installed or not ready. Check it:
-
-```bash
-# Verify cert-manager installation
-kubectl get pods -n cert-manager
-
-# Check certificate status
-kubectl get certificate -n lynq-system
-kubectl describe certificate -n lynq-system
-
-# If missing, install cert-manager:
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment/cert-manager-webhook
-```
-
-</Callout>
 
 #### Tests Failing
 

@@ -10,7 +10,7 @@ Find the section that matches what you see, then follow its diagnosis steps.
 What do you see?
 │
 ├─ Operator pod not starting / crashing
-│  └─ → TLS / cert-manager
+│  └─ → Webhook certificate
 │
 ├─ Operator running, but no LynqNodes created
 │  ├─ Hub status empty or desired=0
@@ -39,39 +39,35 @@ What do you see?
    └─ → Performance
 ```
 
-## TLS / cert-manager
+## Webhook Certificate
 
-**Symptom**: Operator pod crashes with:
+**Symptom**: the operator pod runs but is never Ready, or LynqHub and LynqForm writes fail with `x509`, `no endpoints available` or `failed calling webhook`.
+
+Find out who issues the webhook certificate:
+
+```bash
+kubectl get validatingwebhookconfiguration lynq-validating-webhook-configuration \
+  -o jsonpath='{.metadata.annotations.cert-manager\.io/inject-ca-from}{"\n"}'
 ```
-open /tmp/k8s-webhook-server/serving-certs/tls.crt: no such file or directory
+
+**An empty line: the operator.** Its log names the request that fails:
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
 ```
 
-cert-manager is required: it issues the TLS certificates for Lynq's admission webhooks.
+- `forbidden`: the operator's ClusterRole may not `get` and `patch` its two webhook configurations. The chart and `config/default` grant this. With `rbac.create=false`, grant it yourself.
+- `exists without the label lynq.sh/webhook-cert`: another Secret has that name. Delete it.
 
-**Check cert-manager status**:
+**A name: cert-manager.** It must be running, and the Certificate must be Ready:
 
 ```bash
 kubectl get pods -n cert-manager
 kubectl get certificate -n lynq-system
-kubectl describe certificate -n lynq-system
-```
-
-**Fix A: cert-manager is not installed**:
-
-```bash
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
-  deployment/cert-manager \
-  deployment/cert-manager-webhook \
-  deployment/cert-manager-cainjector
-```
-
-**Fix B: cert-manager is installed but the certificate is not ready**:
-
-```bash
 kubectl logs -n cert-manager -l app=cert-manager | tail -30
-kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
 ```
+
+After a fix, run `kubectl rollout restart -n lynq-system deployment/lynq-controller-manager`.
 
 ## Hub Sync Failures
 

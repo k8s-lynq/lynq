@@ -22,7 +22,7 @@ Definitions of the terms these docs use. Each links to the page that explains it
 
 **cascade deletion**: deleting a parent deletes its children. Deleting a LynqHub removes all its LynqNode CRs. Each LynqNode's finalizer then cleans up its resources according to their `deletionPolicy`. → [Policy Operations](/docs/guides/change-policies)
 
-**cert-manager**: a required Kubernetes add-on (v1.13.0+) that issues the TLS certificates for Lynq's admission webhooks. → [Installation](/docs/install)
+**cert-manager**: an optional Kubernetes add-on (v1.13.0+) that can issue the TLS certificate of Lynq's admission webhooks. Without it, the operator issues its own. → [Installation](/docs/install)
 
 **ConflictPolicy**: the per-resource policy for a field owner conflict during SSA. `Stuck` (default) stops reconciliation and marks the node Degraded; `Force` takes ownership with `force=true`. → [Policies](/docs/concepts/policies)
 

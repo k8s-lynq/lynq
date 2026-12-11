@@ -8,8 +8,6 @@ This directory contains scripts for managing kind (Kubernetes IN Docker) cluster
 
 Creates and configures a kind cluster for E2E testing with:
 - Kubernetes cluster with configurable version
-- cert-manager installation
-- Proper webhook configuration
 - Port mappings for ingress
 
 **Usage:**
@@ -20,14 +18,12 @@ Creates and configures a kind cluster for E2E testing with:
 # Customize settings with environment variables
 KIND_CLUSTER=my-test-cluster \
 KIND_K8S_VERSION=v1.29.0 \
-CERT_MANAGER_VERSION=v1.16.3 \
 ./scripts/setup-kind.sh
 ```
 
 **Environment Variables:**
 - `KIND_CLUSTER`: Cluster name (default: `lynq-test-e2e`)
 - `KIND_K8S_VERSION`: Kubernetes version (default: `v1.28.3`)
-- `CERT_MANAGER_VERSION`: cert-manager version (default: `v1.16.3`)
 
 ### cleanup-kind.sh
 

@@ -105,3 +105,33 @@ jobs:
             SKIP_ARGS+=("-ginkgo.skip=${{ matrix.skip }}")
           fi
           KIND_CLUSTER=kind go test ./test/e2e/ -v -ginkgo.v "${FOCUS_ARGS[@]}" "${SKIP_ARGS[@]}" -timeout 30m
+
+  webhook-migration:
+    name: Webhook certificate migration
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+
+      - name: Install the latest version of kind
+        run: |
+          curl -Lo ./kind https://kind.sigs.k8s.io/dl/latest/kind-linux-amd64
+          chmod +x ./kind
+          sudo mv ./kind /usr/local/bin/kind
+
+      - name: Create kind cluster
+        run: kind create cluster --image kindest/node:v1.34.0 --wait 120s
+
+      - name: Build and load the image
+        run: |
+          make docker-build IMG=example.com/lynq:v0.0.1
+          kind load docker-image example.com/lynq:v0.0.1
+
+      - name: Migrate from cert-manager and back
+        run: test/e2e/webhook-migration.sh

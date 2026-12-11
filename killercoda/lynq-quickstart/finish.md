@@ -4,7 +4,7 @@ You have finished the Lynq Operator Quick Start.
 
 ## What You Accomplished
 
-- Installed the Lynq Operator, with cert-manager for the webhook certificate
+- Installed the Lynq Operator
 - Set up a MySQL database with sample tenant rows
 - Created a LynqHub that reads the table
 - Defined a LynqForm with a ConfigMap, Deployment and Service per row
