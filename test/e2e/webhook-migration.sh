@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Moves one Helm release from cert-manager to the operator's own webhook certificate, back, and
-# forth again, while LynqHub writes keep going. A write may fail while a pod is being replaced; it
-# may never fail on a certificate.
+# Installs Lynq on a cluster that never had cert-manager. Then moves one Helm release from
+# cert-manager to the operator's own webhook certificate, back, and forth again, while LynqHub
+# writes keep going. A write may fail while a pod is being replaced; it may never fail on a
+# certificate.
 #
 # CI only (.github/workflows/test-e2e.yml): it takes over the current kubectl context. $IMAGE must
 # already be loaded into the cluster.
@@ -117,12 +118,9 @@ spec:
 YAML
 }
 
-step "1. Lynq $OLD with cert-manager"
-cert_manager_up
-helm repo add lynq https://k8s-lynq.github.io/lynq --force-update >/dev/null
-helm install lynq lynq/lynq --version "$OLD" -n "$NS" --create-namespace --set replicaCount=2 --wait --timeout 5m >/dev/null
-for _ in $(seq 1 60); do hub probe mysql.invalid | kubectl apply -f - >/dev/null 2>&1 && break; sleep 2; done
-kubectl apply -f - >/dev/null <<'YAML'
+create_probe() {
+  for _ in $(seq 1 60); do hub probe mysql.invalid | kubectl apply -f - >/dev/null 2>&1 && break; sleep 2; done
+  kubectl apply -f - >/dev/null <<'YAML'
 apiVersion: operator.lynq.sh/v1
 kind: LynqNode
 metadata: {name: probe}
@@ -134,9 +132,51 @@ spec:
       nameTemplate: probe
       spec: {apiVersion: v1, kind: ConfigMap, data: {k: v}}
 YAML
-for _ in $(seq 1 60); do kubectl get configmap probe >/dev/null 2>&1 && break; sleep 2; done
-NODE="$(kubectl get lynqnode probe -o jsonpath='{.metadata.uid}')"
-CONFIGMAP="$(kubectl get configmap probe -o jsonpath='{.metadata.uid}')"
+  for _ in $(seq 1 60); do kubectl get configmap probe >/dev/null 2>&1 && break; sleep 2; done
+  NODE="$(kubectl get lynqnode probe -o jsonpath='{.metadata.uid}')"
+  CONFIGMAP="$(kubectl get configmap probe -o jsonpath='{.metadata.uid}')"
+}
+delete_probe() {
+  kubectl delete lynqnode/probe lynqhub/probe --timeout=2m >/dev/null
+  kubectl wait --for=delete configmap/probe --timeout=2m >/dev/null
+}
+
+step "0a. A new install on a cluster that never had cert-manager"
+if kubectl get crd -o name | grep -q cert-manager; then fail "the cluster has cert-manager"; fi
+helm install lynq "$CHART" "${IMAGE_VALUES[@]}" -n "$NS" --create-namespace --set replicaCount=2 --wait --timeout 5m >/dev/null
+start=$SECONDS
+create_probe
+echo "the first LynqHub and its LynqNode work $((SECONDS - start))s after the install"
+uses_operator
+
+step "0b. A deleted certificate is replaced, and no write fails on a certificate"
+CERT="$(crt lynq-webhook-cert)"
+probe_start
+kubectl -n "$NS" delete secret lynq-webhook-cert >/dev/null
+for _ in $(seq 1 60); do kubectl -n "$NS" get secret lynq-webhook-cert >/dev/null 2>&1 && break; sleep 1; done
+NEW="$(crt lynq-webhook-cert)"
+[[ -n "$NEW" && "$NEW" != "$CERT" ]] || fail "the certificate was not replaced"
+sleep 30 # three syncs
+# Trust only the new CA: from here on, a pod that still serves the old certificate fails.
+CA="$(kubectl -n "$NS" get secret lynq-webhook-cert -o jsonpath='{.data.ca\.crt}')"
+for kind in validating mutating; do
+  kubectl patch "${kind}webhookconfiguration" "lynq-$kind-webhook-configuration" --type=json -p "[
+    {\"op\":\"replace\",\"path\":\"/webhooks/0/clientConfig/caBundle\",\"value\":\"$CA\"},
+    {\"op\":\"replace\",\"path\":\"/webhooks/1/clientConfig/caBundle\",\"value\":\"$CA\"}]" >/dev/null
+done
+uses_operator
+probe_stop
+
+delete_probe
+helm uninstall lynq -n "$NS" --wait --timeout 5m >/dev/null
+kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh --timeout=2m >/dev/null
+kubectl delete namespace "$NS" --timeout=2m >/dev/null
+
+step "1. Lynq $OLD with cert-manager"
+cert_manager_up
+helm repo add lynq https://k8s-lynq.github.io/lynq --force-update >/dev/null
+helm install lynq lynq/lynq --version "$OLD" -n "$NS" --create-namespace --set replicaCount=2 --wait --timeout 5m >/dev/null
+create_probe
 uses_cert_manager
 CERT="$(crt lynq-serving-cert)"
 probe_start

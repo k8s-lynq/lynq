@@ -133,5 +133,5 @@ jobs:
           make docker-build IMG=example.com/lynq:v0.0.1
           kind load docker-image example.com/lynq:v0.0.1
 
-      - name: Migrate from cert-manager and back
+      - name: Install without cert-manager, then migrate from it and back
         run: test/e2e/webhook-migration.sh
