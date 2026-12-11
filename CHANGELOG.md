@@ -4,6 +4,9 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+### Changed
+- Helm chart: the `networkPolicy` values are gone. No template ever read them, so `networkPolicy.enabled: true`, which `values-prod.yaml` set, created no NetworkPolicy. Values files that still set them keep working. ([#90](https://github.com/k8s-lynq/lynq/pull/90))
+
 ## [1.2.1] - 2026-12-09
 
 ### Added

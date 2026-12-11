@@ -355,7 +355,6 @@ For production clusters:
 - Webhooks enabled, with a `ClusterIssuer` (`letsencrypt-prod`; change it to your issuer)
 - cert-manager required (install it first)
 - Prometheus ServiceMonitor enabled
-- NetworkPolicy enabled
 - Higher resource limits
 - Two replicas with pod anti-affinity
 
