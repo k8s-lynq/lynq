@@ -19,7 +19,7 @@ Read before starting:
   `Zone`, `Gate`, `Chevron`, `Callout`. Use `Box`/`Field`/`Table`/`StatusPill` only when a name or
   value is the point of the step.
 - `website/remotion/compositions/rollout-maxskew.tsx` — **the reference** for the style (the user
-  chose it): unlabeled tiles, one metaphor, a short contrast first, 4–6 word narration, open space.
+  chose it): unlabeled tinted tiles, one metaphor, a short contrast first, 4–6 word narration, open space.
 - `website/tokens/lynq.json` — every color. Never write a hex value in a composition.
 
 ## Illustration or capture?
@@ -69,13 +69,31 @@ Field names, condition reasons and event reasons shown must be real (`Ready`, `D
 |---|---|
 | Canvas | 1280×720 at 30 fps. Narration band on top (128 px); world below. |
 | Objects | `Box` for Lynq objects and Kubernetes resources; `Table` for rows. 3–6 objects visible at a time. |
-| Color = kind | Hub blue, Form purple, Node teal, Row amber, resource slate (`t.kind`) on the rail and tag only. |
+| Color = kind | Hub blue, Form purple, Node teal, Row amber, resource slate (`t.kind`) on tags and borders only. |
 | Color = status | Only via `StatusPill` / `Field` tone / `Callout`: ready green, progressing amber, failed rose, skipped slate. |
 | Text | Real text is mono: kinds, names, fields, values, reasons. Everything else is a `Skel` bar. |
 | Type sizes | Narration 50 px. Names 32 px. Fields 26 px. Tags, pills, labels 22 px. **Nothing under 22 px** inside the world. (The video shows at ~60% in the docs column.) |
 | Relations | `Wire`: solid = flow (read, apply); dashed = reference. Packets only while something moves. |
 | Layout | Keep 40 px clear at world edges; never let a pill or value overflow its box — widen the box. |
 | Camera | A focus may leave other objects partly out of frame, but never cut through text, a pill or a value: if it would, zoom out or recenter. |
+
+## Tone: match the landing hero
+
+A video sits on the page next to the hero, so it uses the hero's quiet surfaces. The kit's
+helpers carry the values; use them instead of writing a fill or border by hand.
+
+- **Tint, never solid.** A colored surface is `tint(t, color)`, an opaque pale mix over the page
+  color, with an `edge(color)` border. State tiles come from `Tile` / `tileColors`: they are tinted
+  more strongly so red, amber and teal read apart at a glance.
+- **Thin lines.** Borders 1.5–2 px, wires and chevrons 2–2.5 px. Tile corners are 22% of the size.
+- **Colored text is `ink(t, color)`**, so amber and teal stay readable in the light theme.
+- **No glow, colored shadow, colored side rail or gradient.** Focus is one faint ring (`ring`), on
+  one object at a time.
+- **Weight 600 at most.** Hierarchy comes from size and color.
+- **Small motion.** Emphasis scales by 6% or less; nothing pulses unless it shows that work is
+  stuck or in progress.
+
+Adapted from [unslop](https://x.com/heydamir) by Damir Sokolovsky (@heydamir), CC BY 4.0.
 
 ## Motion
 
@@ -103,8 +121,8 @@ Field names, condition reasons and event reasons shown must be real (`Ready`, `D
      each. Nothing overlaps or overflows; the change in that step is obvious at a glance.
    - Watch it in the site (`npm run dev`) or Remotion Studio (`npm run visuals:studio`).
    - `npm run check` (fails on unregistered ids).
-5. If you changed `lynq-loop` or `rollout-maxskew`, run `npm run visuals:readme`: the repository
-   README embeds them as GIFs (GitHub cannot run the Player), light and dark.
+5. If you changed `lynq-loop`, run `npm run visuals:readme`: the repository
+   README embeds it as a GIF (GitHub cannot run the Player), light and dark.
 
 ## Interactive scenarios
 

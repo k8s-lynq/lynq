@@ -29,9 +29,9 @@ export function between(frame: number, fromSec: number, toSec: number) {
   });
 }
 
-/** A short pop (1 → 1.12 → 1) at `atSec` — draws the eye to a change. */
+/** A short pop (1 → 1.06 → 1) at `atSec` — draws the eye to a change. */
 export function pop(frame: number, atSec: number) {
-  return interpolate(frame, [sec(atSec), sec(atSec + 0.18), sec(atSec + 0.5)], [1, 1.12, 1], {
+  return interpolate(frame, [sec(atSec), sec(atSec + 0.18), sec(atSec + 0.5)], [1, 1.06, 1], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
@@ -52,6 +52,18 @@ export function stepAt(frame: number, steps: readonly Step[]) {
   for (let k = 0; k < steps.length; k++) if (frame >= sec(steps[k].at)) i = k;
   return { index: i, enter: springIn(frame, steps[i].at, 0.7) };
 }
+
+// ---------------------------------------------------------------- surfaces
+// The landing hero's look: a pale tint of the hue, a thin border of it, no solid fills or glows.
+
+/** A pale, opaque fill of `color`. */
+export const tint = (t: Theme, color: string, percent = 12) => `color-mix(in srgb, ${color} ${percent}%, ${t.bg})`;
+
+/** A thin border color for a tinted surface. */
+export const edge = (color: string, percent = 60) => `color-mix(in srgb, ${color} ${percent}%, transparent)`;
+
+/** `color` as text: mixed toward the foreground so amber and teal stay readable in both themes. */
+export const ink = (t: Theme, color: string) => `color-mix(in srgb, ${color} 50%, ${t.fg})`;
 
 // ---------------------------------------------------------------- stage
 
@@ -126,7 +138,7 @@ function Narration({ t, steps, index, enter }: { t: Theme; steps: readonly Step[
     right: 56,
     top: 34,
     fontSize: 50,
-    fontWeight: 650,
+    fontWeight: 600,
     letterSpacing: -1,
     lineHeight: 1.1,
     whiteSpace: 'nowrap',
@@ -183,7 +195,7 @@ export function StatusPill({ t, status, frame, changedAt, label }: {
         color: c,
         fontFamily: t.font.mono,
         fontSize: 22,
-        fontWeight: 650,
+        fontWeight: 600,
         whiteSpace: 'nowrap',
         scale: changedAt === undefined ? '1' : String(pop(frame, changedAt)),
       }}
@@ -210,10 +222,10 @@ export function Field({ t, k, v, was, tone = 'change', changeP = 1 }: {
       <span
         style={{
           color: was !== undefined && changeP > 0.5 ? hl : t.fg,
-          fontWeight: 700,
+          fontWeight: 600,
           padding: '0 8px',
           borderRadius: 6,
-          outline: was !== undefined && changeP > 0 ? `3px solid ${hl}` : 'none',
+          outline: was !== undefined && changeP > 0 ? `1.5px solid ${edge(hl)}` : 'none',
           background: was !== undefined ? `${hl}${Math.round(changeP * 0x33).toString(16).padStart(2, '0')}` : 'transparent',
         }}
       >
@@ -255,15 +267,14 @@ export function Box({
         transformOrigin: 'center',
         opacity: Math.min(1, appear * 1.4) * (1 - leave) * (dim ? 0.35 : 1),
         background: t.surface,
-        border: `2px solid ${focus ? hue : t.border}`,
+        border: `1.5px solid ${focus ? edge(hue) : t.border}`,
         borderRadius: 14,
-        boxShadow: focus ? `0 0 0 8px ${hue}26, 0 18px 40px -20px ${hue}` : 'none',
-        padding: '16px 20px 18px 26px',
+        boxShadow: focus ? `0 0 0 6px ${edge(hue, 12)}` : 'none',
+        padding: '16px 20px 18px',
       }}
     >
-      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 7, borderRadius: '14px 0 0 14px', background: hue }} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <span style={{ fontFamily: t.font.mono, fontSize: 22, fontWeight: 700, color: hue }}>{tag}</span>
+        <span style={{ fontFamily: t.font.mono, fontSize: 22, fontWeight: 600, color: hue }}>{tag}</span>
         <div style={{ flex: 1 }} />
         {right}
       </div>
@@ -281,10 +292,9 @@ export function Table({ t, x, y, w, title, rows }: {
   rows: { id: string; active: boolean; appear?: number; highlight?: boolean; changedAt?: number; frame: number }[];
 }) {
   return (
-    <div style={{ position: 'absolute', left: x, top: y, width: w, background: t.surface, border: `2px solid ${t.border}`, borderRadius: 14, overflow: 'hidden' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 20px', borderBottom: `2px solid ${t.border}` }}>
-        <div style={{ width: 7, height: 26, borderRadius: 4, background: t.kind.row }} />
-        <span style={{ fontFamily: t.font.mono, fontSize: 24, fontWeight: 700, color: t.kind.row }}>{title}</span>
+    <div style={{ position: 'absolute', left: x, top: y, width: w, background: t.surface, border: `1.5px solid ${t.border}`, borderRadius: 14, overflow: 'hidden' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 20px', borderBottom: `1px solid ${t.border}` }}>
+        <span style={{ fontFamily: t.font.mono, fontSize: 24, fontWeight: 600, color: t.kind.row }}>{title}</span>
       </div>
       {rows.map((r) => {
         const a = r.appear ?? 1;
@@ -311,7 +321,7 @@ export function Table({ t, x, y, w, title, rows }: {
               style={{
                 fontFamily: t.font.mono,
                 fontSize: 24,
-                fontWeight: 650,
+                fontWeight: 600,
                 color: r.active ? t.status.ready : t.muted,
                 scale: r.changedAt === undefined ? '1' : String(pop(r.frame, r.changedAt)),
                 display: 'inline-block',
@@ -342,7 +352,7 @@ export function Wire({ t, from, to, draw = 1, packet, color, dashed, label }: {
   const hd = 14;
   return (
     <svg style={{ position: 'absolute', inset: 0, overflow: 'visible', pointerEvents: 'none' }} width={1} height={1} aria-hidden>
-      <line x1={from.x} y1={from.y} x2={ex} y2={ey} stroke={c} strokeWidth={3} strokeDasharray={dashed ? '10 10' : undefined} />
+      <line x1={from.x} y1={from.y} x2={ex} y2={ey} stroke={c} strokeWidth={2} strokeDasharray={dashed ? '6 8' : undefined} />
       {draw > 0.98 ? (
         <polygon
           points={`${to.x},${to.y} ${to.x - hd * Math.cos(a - 0.45)},${to.y - hd * Math.sin(a - 0.45)} ${to.x - hd * Math.cos(a + 0.45)},${to.y - hd * Math.sin(a + 0.45)}`}
@@ -350,7 +360,7 @@ export function Wire({ t, from, to, draw = 1, packet, color, dashed, label }: {
         />
       ) : null}
       {packet !== undefined && packet > 0 && packet < 1 ? (
-        <circle cx={from.x + (to.x - from.x) * packet} cy={from.y + (to.y - from.y) * packet} r={11} fill={t.primary} stroke={t.bg} strokeWidth={3} />
+        <circle cx={from.x + (to.x - from.x) * packet} cy={from.y + (to.y - from.y) * packet} r={7} fill={t.primary} stroke={t.bg} strokeWidth={2} />
       ) : null}
       {label && draw > 0.6 ? (
         <text x={(from.x + to.x) / 2} y={(from.y + to.y) / 2 - 14} textAnchor="middle" fontFamily={t.font.mono} fontSize={22} fontWeight={600} fill={c}>
@@ -376,15 +386,16 @@ export function Callout({ t, x, y, text, color, frame, fromSec, toSec }: {
         left: x,
         top: y,
         translate: '-50% -50%',
-        scale: String(0.7 + 0.3 * p),
+        scale: String(0.94 + 0.06 * p),
         opacity: p,
         padding: '8px 18px',
         borderRadius: 999,
-        background: color,
-        color: t.bg,
+        background: tint(t, color),
+        border: `1.5px solid ${edge(color, 45)}`,
+        color: ink(t, color),
         fontFamily: t.font.mono,
         fontSize: 26,
-        fontWeight: 700,
+        fontWeight: 600,
         whiteSpace: 'nowrap',
       }}
     >
@@ -394,7 +405,7 @@ export function Callout({ t, x, y, text, color, frame, fromSec, toSec }: {
 }
 
 // ---------------------------------------------------------------- minimal flow (v3)
-// The style the landing maxSkew video established: plain tiles whose color is their state, a few
+// The style the landing maxSkew video established: tinted tiles whose color is their state, a few
 // zones, a gate. Prefer these over Box/Field whenever a state can be shown without words.
 
 export type TileState = 'idle' | 'v1' | 'updating' | 'stuck' | 'ready' | 'waiting' | 'off';
@@ -403,17 +414,17 @@ export type TileState = 'idle' | 'v1' | 'updating' | 'stuck' | 'ready' | 'waitin
 export function tileColors(t: Theme, state: TileState) {
   switch (state) {
     case 'ready':
-      return { fill: t.primary, border: t.primary };
+      return { fill: tint(t, t.primary, 30), border: edge(t.primary, 85) };
     case 'updating':
-      return { fill: t.status.progressing, border: 'transparent' };
+      return { fill: tint(t, t.status.progressing, 30), border: edge(t.status.progressing, 85) };
     case 'stuck':
-      return { fill: t.status.failed, border: 'transparent' };
+      return { fill: tint(t, t.status.failed, 34), border: edge(t.status.failed, 90) };
     case 'waiting':
-      return { fill: `${t.kind.resource}40`, border: t.muted, dashed: true };
+      return { fill: tint(t, t.kind.resource, 14), border: t.muted, dashed: true };
     case 'off':
       return { fill: 'transparent', border: t.border, dashed: true };
     default:
-      return { fill: `${t.kind.resource}40`, border: `${t.kind.resource}99` };
+      return { fill: tint(t, t.kind.resource, 14), border: edge(t.kind.resource, 50) };
   }
 }
 
@@ -426,7 +437,6 @@ export function Tile({ t, x, y, size = 84, state, appear = 1, scale = 1, label, 
   label?: string; ring?: string;
 }) {
   const c = tileColors(t, state);
-  const solid = state === 'ready' || state === 'updating' || state === 'stuck';
   return (
     <div
       style={{
@@ -435,19 +445,19 @@ export function Tile({ t, x, y, size = 84, state, appear = 1, scale = 1, label, 
         top: y,
         width: size,
         height: size,
-        borderRadius: size * 0.19,
+        borderRadius: size * 0.22,
         opacity: appear,
         scale: String((0.6 + 0.4 * appear) * scale),
         background: c.fill,
-        border: `4px ${'dashed' in c && c.dashed ? 'dashed' : 'solid'} ${c.border}`,
-        boxShadow: ring ? `0 0 0 8px ${ring}33` : 'none',
+        border: `2px ${'dashed' in c && c.dashed ? 'dashed' : 'solid'} ${c.border}`,
+        boxShadow: ring ? `0 0 0 6px ${edge(ring, 14)}` : 'none',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         fontFamily: t.font.mono,
         fontSize: Math.max(22, size * 0.3),
-        fontWeight: 700,
-        color: solid ? t.bg : t.fg,
+        fontWeight: 600,
+        color: t.fg,
       }}
     >
       {label}
@@ -469,8 +479,8 @@ export function Zone({ t, x, y, text, appear = 1, color }: {
         opacity: appear,
         fontFamily: t.font.mono,
         fontSize: 28,
-        fontWeight: 700,
-        color: color ?? t.muted,
+        fontWeight: 600,
+        color: color ? ink(t, color) : t.muted,
         whiteSpace: 'nowrap',
       }}
     >
@@ -495,8 +505,8 @@ export function Gate({ t, x, y, slots, tile = 84, gap = 22, label, appear = 1, c
           width: tile + 52,
           height: h + 52,
           borderRadius: 22,
-          border: `3px solid ${c}`,
-          background: `${c}12`,
+          border: `1.5px solid ${edge(c, 40)}`,
+          background: edge(c, 5),
           opacity: appear,
           scale: String(0.94 + 0.06 * appear),
         }}
@@ -510,8 +520,8 @@ export function Gate({ t, x, y, slots, tile = 84, gap = 22, label, appear = 1, c
             top: y + s * (tile + gap),
             width: tile,
             height: tile,
-            borderRadius: 16,
-            border: `2px dashed ${c}`,
+            borderRadius: tile * 0.22,
+            border: `1.5px dashed ${edge(c)}`,
             opacity: appear * 0.7,
           }}
         />
@@ -526,8 +536,8 @@ export function Gate({ t, x, y, slots, tile = 84, gap = 22, label, appear = 1, c
             opacity: appear,
             fontFamily: t.font.mono,
             fontSize: 26,
-            fontWeight: 700,
-            color: c,
+            fontWeight: 600,
+            color: ink(t, c),
             whiteSpace: 'nowrap',
           }}
         >
@@ -549,7 +559,7 @@ export function Chevron({ t, x, y, appear = 1, dir = 'right' }: {
       height={60}
       aria-hidden
     >
-      <polyline points="4,4 32,30 4,56" fill="none" stroke={t.muted} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
+      <polyline points="4,4 32,30 4,56" fill="none" stroke={t.muted} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -598,15 +608,16 @@ export function Badge({ t, frame, fromSec, toSec, parts, x = 640, y = 40 }: {
         gap: 14,
         padding: '10px 22px',
         borderRadius: 999,
-        border: `2px solid ${parts[0][1]}`,
+        border: `1.5px solid ${edge(parts[0][1], 45)}`,
+        background: tint(t, parts[0][1], 6),
         fontFamily: t.font.mono,
         fontSize: 26,
-        fontWeight: 700,
+        fontWeight: 600,
         whiteSpace: 'nowrap',
       }}
     >
       {parts.map(([text, color], i) => (
-        <span key={i} style={{ color }}>{text}</span>
+        <span key={i} style={{ color: ink(t, color) }}>{text}</span>
       ))}
     </div>
   );

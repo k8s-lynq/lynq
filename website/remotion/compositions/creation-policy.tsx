@@ -10,7 +10,7 @@
 // the annotation, otherwise stamps it and applies (:380-404); checkOnceCreated reports exists=false on
 // NotFound (:875-895). CreationPolicyOnce / CreationPolicyWhenNeeded in api/v1/common_types.go.
 import { interpolate, useCurrentFrame } from 'remotion';
-import { Scene, Zone, between, sec, springIn, type Step } from '../kit';
+import { Scene, Zone, between, edge, ink, sec, springIn, tileColors, type Step } from '../kit';
 import { theme, type Theme, type ThemeName } from '../theme';
 
 const TOTAL = 22.5;
@@ -107,7 +107,7 @@ export function CreationPolicy({ themeName = 'dark', scenario = 'WhenNeeded' }: 
           top: CY - 2,
           width: TRACK.to - TRACK.from,
           height: 0,
-          borderTop: `4px dashed ${t.border}`,
+          borderTop: `2px dashed ${t.border}`,
           opacity: springIn(frame, 0.6),
         }}
       />
@@ -123,7 +123,7 @@ export function CreationPolicy({ themeName = 'dark', scenario = 'WhenNeeded' }: 
           width: TILE,
           height: TILE,
           borderRadius: 26,
-          border: `4px dashed ${t.border}`,
+          border: `2px dashed ${t.border}`,
           opacity: springIn(frame, 0.6) * (1 - resAppear),
         }}
       />
@@ -141,7 +141,7 @@ export function CreationPolicy({ themeName = 'dark', scenario = 'WhenNeeded' }: 
               height: 36,
               borderRadius: 18,
               background: t.status.info,
-              border: `5px solid ${t.bg}`,
+              border: `4px solid ${t.bg}`,
               opacity: pinIn,
               scale: String((0.4 + 0.6 * pinIn) * pinHit),
             }}
@@ -155,8 +155,8 @@ export function CreationPolicy({ themeName = 'dark', scenario = 'WhenNeeded' }: 
               opacity: pinIn,
               fontFamily: t.font.mono,
               fontSize: 26,
-              fontWeight: 700,
-              color: t.status.info,
+              fontWeight: 600,
+              color: ink(t, t.status.info),
               whiteSpace: 'nowrap',
             }}
           >
@@ -174,14 +174,14 @@ export function CreationPolicy({ themeName = 'dark', scenario = 'WhenNeeded' }: 
 
 /** 1 → 1.1 → 1 around `s`: draws the eye to a tile that just changed. */
 function popAt(frame: number, s: number) {
-  return interpolate(frame, [sec(s), sec(s + 0.18), sec(s + 0.5)], [1, 1.1, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+  return interpolate(frame, [sec(s), sec(s + 0.18), sec(s + 0.5)], [1, 1.06, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
 }
 
 /** A big tile whose color is its version: gray v1, teal v2. */
 function VersionTile({ t, x, y, v, scale = 1, appear = 1, ring }: {
   t: Theme; x: number; y: number; v: Version; scale?: number; appear?: number; ring?: string;
 }) {
-  const v2 = v === 'v2';
+  const c = tileColors(t, v === 'v2' ? 'ready' : 'idle');
   return (
     <div
       style={{
@@ -193,16 +193,16 @@ function VersionTile({ t, x, y, v, scale = 1, appear = 1, ring }: {
         borderRadius: 26,
         opacity: appear,
         scale: String((0.6 + 0.4 * appear) * scale),
-        background: v2 ? t.primary : `${t.kind.resource}40`,
-        border: `4px solid ${v2 ? t.primary : `${t.kind.resource}99`}`,
-        boxShadow: ring ? `0 0 0 10px ${ring}33` : 'none',
+        background: c.fill,
+        border: `2px solid ${c.border}`,
+        boxShadow: ring ? `0 0 0 6px ${edge(ring, 14)}` : 'none',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         fontFamily: t.font.mono,
         fontSize: 44,
-        fontWeight: 700,
-        color: v2 ? t.bg : t.fg,
+        fontWeight: 600,
+        color: t.fg,
       }}
     >
       {v}
@@ -223,7 +223,7 @@ function Chip({ t, frame, send, v, bounce = false }: { t: Theme; frame: number; 
   const x = start + (end - start) * go - (bounce ? 260 * ret : 0);
   const fadeIn = interpolate(go, [0, 0.15], [0, 1], { extrapolateRight: 'clamp' });
   const fadeOut = bounce ? 1 - ret : interpolate(go, [0.85, 1], [1, 0], { extrapolateLeft: 'clamp' });
-  const v2 = v === 'v2';
+  const c = tileColors(t, v === 'v2' ? 'ready' : 'idle');
   return (
     <div
       style={{
@@ -234,15 +234,15 @@ function Chip({ t, frame, send, v, bounce = false }: { t: Theme; frame: number; 
         height: CHIP,
         borderRadius: 14,
         opacity: fadeIn * fadeOut,
-        background: v2 ? t.primary : t.surface,
-        border: `4px solid ${v2 ? t.primary : `${t.kind.resource}99`}`,
+        background: c.fill,
+        border: `2px solid ${c.border}`,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         fontFamily: t.font.mono,
         fontSize: 22,
-        fontWeight: 700,
-        color: v2 ? t.bg : t.fg,
+        fontWeight: 600,
+        color: t.fg,
       }}
     >
       {v}

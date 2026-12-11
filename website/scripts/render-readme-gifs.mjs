@@ -1,5 +1,5 @@
 // Renders the GIFs embedded in the repository README (GitHub plays GIFs inline but not the
-// site's Remotion Player). Run after changing lynq-loop or rollout-maxskew:
+// site's Remotion Player). Run after changing lynq-loop:
 //   npm run visuals:readme
 // Output: public/visuals/<id>-<theme>.gif at 640×360, 15 fps (also served on lynq.sh/visuals/).
 import { execFileSync } from 'node:child_process';
@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const README_VIDEOS = ['lynq-loop', 'rollout-maxskew'];
+const README_VIDEOS = ['lynq-loop'];
 const bin = join(root, 'node_modules/.bin/remotion');
 mkdirSync(join(root, 'public/visuals'), { recursive: true });
 

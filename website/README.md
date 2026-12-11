@@ -24,7 +24,7 @@ npm run build               # static export to out/, plus redirect pages
 node scripts/check-links.mjs  # every internal link and #fragment in out/
 npm run visuals:studio      # Remotion Studio for the concept illustrations
 npm run visuals:render      # poster PNGs of every illustration → public/visuals/
-npm run visuals:readme      # GIFs embedded in the repository README (lynq-loop, rollout-maxskew)
+npm run visuals:readme      # GIFs embedded in the repository README (lynq-loop)
 ```
 
 ## Where things live

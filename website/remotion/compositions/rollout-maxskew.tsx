@@ -6,9 +6,9 @@
 //   so a node that is not Ready keeps its slot and the next node waits.
 // - internal/controller/lynqhub_controller.go: the hub admits a node update only while the
 //   updating count is below maxSkew.
-import { interpolate, useCurrentFrame } from 'remotion';
+import { useCurrentFrame } from 'remotion';
 import { LANDING_ROLLOUT, LandingRollout } from '../landing/rollout';
-import { Callout, Scene, sec, springIn, type Step } from '../kit';
+import { Badge, Callout, Chevron, Gate, Scene, Tile, Zone, sec, springIn, type Step, type TileState } from '../kit';
 import { theme, type Theme, type ThemeName } from '../theme';
 
 const TOTAL = 27;
@@ -55,6 +55,7 @@ const DONE_ORDER = [...NODES.keys()].sort((a, b) => NODES[a].exit - NODES[b].exi
 
 const TILE = 84;
 const GAP = 22;
+const GRID_W = 3 * TILE + 2 * GAP;
 const POOL = { x: 96, y: 150 };
 const DONE = { x: 912, y: 150 };
 const GATE = { x: 640 - TILE / 2, y: 150 };
@@ -71,7 +72,6 @@ export function RolloutMaxskew({ themeName = 'dark', transparent }: { themeName?
   const t = theme(themeName);
   const frame = useCurrentFrame();
 
-  const changeIn = springIn(frame, 2.8);
   // "No limit" preview: all nine light up, then return.
   const flood = springIn(frame, 5.4, 0.4) * (1 - springIn(frame, 7.8, 0.5));
   const gateIn = springIn(frame, 8.7);
@@ -79,85 +79,16 @@ export function RolloutMaxskew({ themeName = 'dark', transparent }: { themeName?
 
   return (
     <Scene t={t} frame={frame} steps={STEPS} caption={rolloutMaxskewMeta.caption} total={TOTAL}>
-      <ZoneLabel t={t} x={POOL.x} text="v1" appear={springIn(frame, 0.3)} />
-      <ZoneLabel t={t} x={DONE.x} text="v2" appear={springIn(frame, 0.3)} color={t.primary} />
+      <Zone t={t} x={POOL.x + GRID_W / 2} y={96} text="v1" appear={springIn(frame, 0.3)} />
+      <Zone t={t} x={DONE.x + GRID_W / 2} y={96} text="v2" appear={springIn(frame, 0.3)} color={t.primary} />
 
-      {/* the template change */}
-      <div
-        style={{
-          position: 'absolute',
-          left: 640,
-          top: 46,
-          translate: '-50% 0',
-          opacity: changeIn,
-          scale: String(0.9 + 0.1 * changeIn),
-          display: 'flex',
-          alignItems: 'center',
-          gap: 14,
-          padding: '10px 22px',
-          borderRadius: 999,
-          border: `2px solid ${t.kind.form}`,
-          fontFamily: t.font.mono,
-          fontSize: 26,
-          fontWeight: 700,
-          whiteSpace: 'nowrap',
-        }}
-      >
-        <span style={{ color: t.kind.form }}>template</span>
-        <span style={{ color: t.muted, textDecoration: 'line-through', textDecorationThickness: 3 }}>v1</span>
-        <span style={{ color: t.primary }}>v2</span>
-      </div>
+      <Badge t={t} frame={frame} fromSec={2.8} y={46} parts={[['template', t.kind.form], ['v1 → v2', t.fg]]} />
 
-      {/* the gate */}
-      <div
-        style={{
-          position: 'absolute',
-          left: GATE.x - 26,
-          top: GATE.y - 26,
-          width: TILE + 52,
-          height: 3 * TILE + 2 * GAP + 52,
-          borderRadius: 22,
-          border: `3px solid ${t.status.progressing}`,
-          background: `${t.status.progressing}12`,
-          opacity: gateIn,
-          scale: String(0.94 + 0.06 * gateIn),
-        }}
-      />
-      {[0, 1, 2].map((s) => (
-        <div
-          key={s}
-          style={{
-            position: 'absolute',
-            left: slotPos(s).x,
-            top: slotPos(s).y,
-            width: TILE,
-            height: TILE,
-            borderRadius: 16,
-            border: `2px dashed ${t.status.progressing}`,
-            opacity: gateIn * 0.7,
-          }}
-        />
-      ))}
-      <div
-        style={{
-          position: 'absolute',
-          left: 640,
-          top: GATE.y + 3 * TILE + 2 * GAP + 44,
-          translate: '-50% 0',
-          opacity: gateIn,
-          fontFamily: t.font.mono,
-          fontSize: 26,
-          fontWeight: 700,
-          color: t.status.progressing,
-          whiteSpace: 'nowrap',
-        }}
-      >
-        maxSkew: 3
-      </div>
+      <Gate t={t} x={GATE.x} y={GATE.y} slots={3} tile={TILE} gap={GAP} label="maxSkew: 3" appear={gateIn} />
 
-      {/* arrows: pool → gate → done */}
-      <Chevron t={t} x={455} appear={gateIn} />
-      <Chevron t={t} x={790} appear={gateIn} />
+      {/* pool → gate → done */}
+      <Chevron t={t} x={455} y={255} appear={gateIn} />
+      <Chevron t={t} x={790} y={255} appear={gateIn} />
 
       {NODES.map((n, i) => (
         <NodeTile key={i} t={t} frame={frame} i={i} n={n} doneIndex={DONE_ORDER.indexOf(i)} flood={flood} />
@@ -170,35 +101,7 @@ export function RolloutMaxskew({ themeName = 'dark', transparent }: { themeName?
   );
 }
 
-function ZoneLabel({ t, x, text, appear, color }: { t: Theme; x: number; text: string; appear: number; color?: string }) {
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        left: x + (3 * TILE + 2 * GAP) / 2,
-        top: 96,
-        translate: '-50% 0',
-        opacity: appear,
-        fontFamily: t.font.mono,
-        fontSize: 28,
-        fontWeight: 700,
-        color: color ?? t.muted,
-      }}
-    >
-      {text}
-    </div>
-  );
-}
-
-function Chevron({ t, x, appear }: { t: Theme; x: number; appear: number }) {
-  return (
-    <svg style={{ position: 'absolute', left: x, top: 255, overflow: 'visible', opacity: appear * 0.6 }} width={36} height={60} aria-hidden>
-      <polyline points="4,4 32,30 4,56" fill="none" stroke={t.muted} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-/** A LynqNode as a plain tile: gray on v1, solid amber while updating (red while stuck), teal on v2. */
+/** A LynqNode as a plain tile: gray on v1, amber while updating (red while stuck), teal on v2. */
 function NodeTile({ t, frame, i, n, doneIndex, flood }: {
   t: Theme; frame: number; i: number; n: (typeof NODES)[number]; doneIndex: number; flood: number;
 }) {
@@ -215,30 +118,10 @@ function NodeTile({ t, frame, i, n, doneIndex, flood }: {
   const waiting = toWait > 0.5 && toGate < 0.5;
 
   const updating = toGate > 0.5 && toDone < 0.5;
-  const done = toDone >= 0.5;
   // A slow node pulses while it holds its slot.
   const slow = i === 2 && frame >= sec(15) && frame < sec(n.exit);
-  const pulse = slow ? 0.5 + 0.5 * Math.sin((frame / 30) * Math.PI * 2.2) : 0;
-  const amber = t.status.progressing;
-  const ring = slow ? t.status.failed : updating ? amber : flood > 0.01 ? amber : 'transparent';
+  const pulse = slow ? 0.5 + 0.5 * Math.sin((frame / 30) * Math.PI * 1.2) : 0;
+  const state: TileState = toDone >= 0.5 ? 'ready' : slow ? 'stuck' : updating || flood > 0.5 ? 'updating' : waiting ? 'waiting' : 'idle';
 
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        left: x,
-        top: y,
-        width: TILE,
-        height: TILE,
-        borderRadius: 16,
-        opacity: appear,
-        scale: String((0.6 + 0.4 * appear) * (1 + 0.06 * pulse)),
-        background: done ? t.primary : updating ? (slow ? t.status.failed : amber) : `${t.kind.resource}40`,
-        border: `4px ${waiting ? 'dashed' : 'solid'} ${done ? t.primary : waiting ? t.muted : updating ? 'transparent' : ring === 'transparent' ? `${t.kind.resource}99` : ring}`,
-        boxShadow: updating || flood > 0.01
-          ? `0 0 0 ${interpolate(updating ? 1 : flood, [0, 1], [0, 8]) + pulse * 6}px ${amber}33`
-          : 'none',
-      }}
-    />
-  );
+  return <Tile t={t} x={x} y={y} size={TILE} state={state} appear={appear} scale={1 + 0.02 * pulse} ring={slow ? t.status.failed : undefined} />;
 }

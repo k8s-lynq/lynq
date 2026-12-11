@@ -12,7 +12,7 @@
 // internal/controller/lynqnode_controller.go: cleanupLynqNodeResources uses reason LynqNodeDeleted and
 // emits ResourceRetained (:1366-1388); the finalizer is removed afterwards (:1919-1928).
 import { interpolate, useCurrentFrame } from 'remotion';
-import { Scene, Zone, sec, springIn, type Step } from '../kit';
+import { Scene, Zone, edge, ink, sec, springIn, tint, type Step } from '../kit';
 import { theme, type ThemeName } from '../theme';
 
 const TOTAL = 18;
@@ -69,7 +69,7 @@ export function DeletionPolicy({ themeName = 'dark', scenario = 'Delete' }: { th
   const sc: Scenario = scenario === 'Retain' ? 'Retain' : 'Delete';
   const retain = sc === 'Retain';
   const pop = (s: number) =>
-    interpolate(frame, [sec(s), sec(s + 0.18), sec(s + 0.5)], [1, 1.1, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+    interpolate(frame, [sec(s), sec(s + 0.18), sec(s + 0.5)], [1, 1.06, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
 
   const nodeIn = springIn(frame, 0.2);
   const terminating = springIn(frame, T.del, 0.5);
@@ -117,7 +117,7 @@ export function DeletionPolicy({ themeName = 'dark', scenario = 'Delete' }: { th
                 top: CY - 3,
                 width: s.w,
                 height: 0,
-                borderTop: `6px ${retain ? 'dashed' : 'solid'} ${t.muted}`,
+                borderTop: `2.5px ${retain ? 'dashed' : 'solid'} ${t.muted}`,
                 opacity: tieFade * (1 - stubsFade),
               }}
             />
@@ -137,8 +137,8 @@ export function DeletionPolicy({ themeName = 'dark', scenario = 'Delete' }: { th
             borderRadius: 26,
             opacity: nodeIn * (1 - 0.55 * terminating) * (1 - nodeGone),
             scale: String((0.6 + 0.4 * nodeIn) * (1 - 0.4 * nodeGone)),
-            background: `${nodeColor}${terminating > 0.5 ? '33' : 'ff'}`,
-            border: `5px ${terminating > 0.5 ? 'dashed' : 'solid'} ${nodeColor}`,
+            background: tint(t, nodeColor, terminating > 0.5 ? 10 : 30),
+            border: `2px ${terminating > 0.5 ? 'dashed' : 'solid'} ${edge(nodeColor, 85)}`,
           }}
         />
       ) : null}
@@ -156,8 +156,8 @@ export function DeletionPolicy({ themeName = 'dark', scenario = 'Delete' }: { th
             opacity: pvcIn * (1 - pvcGone),
             scale: String((0.6 + 0.4 * pvcIn) * (1 - 0.4 * pvcGone) * (retain ? pop(T.mark) : 1)),
             translate: `${(NODE.x - PVC.x) * (1 - pvcIn)}px 0`,
-            background: `${t.kind.resource}40`,
-            border: `5px solid ${retain && orphan > 0.5 ? t.status.info : `${t.kind.resource}99`}`,
+            background: tint(t, t.kind.resource, 14),
+            border: `2px solid ${edge(retain && orphan > 0.5 ? t.status.info : t.kind.resource, retain && orphan > 0.5 ? 85 : 50)}`,
           }}
         />
       ) : null}
@@ -171,8 +171,8 @@ export function DeletionPolicy({ themeName = 'dark', scenario = 'Delete' }: { th
             opacity: orphan,
             fontFamily: t.font.mono,
             fontSize: 26,
-            fontWeight: 700,
-            color: t.status.info,
+            fontWeight: 600,
+            color: ink(t, t.status.info),
             whiteSpace: 'nowrap',
           }}
         >
@@ -188,7 +188,7 @@ function Outline({ t, x, y, appear }: { t: ReturnType<typeof theme>; x: number; 
   if (appear <= 0.01) return null;
   return (
     <div
-      style={{ position: 'absolute', left: x, top: y, width: TILE, height: TILE, borderRadius: 26, border: `4px dashed ${t.border}`, opacity: appear }}
+      style={{ position: 'absolute', left: x, top: y, width: TILE, height: TILE, borderRadius: 26, border: `2px dashed ${t.border}`, opacity: appear }}
     />
   );
 }
@@ -207,7 +207,7 @@ function Spark({ t, x, y, p }: { t: ReturnType<typeof theme>; x: number; y: numb
         width: 2 * r,
         height: 2 * r,
         borderRadius: r,
-        border: `4px solid ${t.status.failed}`,
+        border: `2px solid ${t.status.failed}`,
         opacity: a,
       }}
     />

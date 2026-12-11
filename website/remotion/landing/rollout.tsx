@@ -1,7 +1,7 @@
 import { useCurrentFrame } from 'remotion';
-import { between, pop, sec, springIn } from '../kit';
+import { between, ink, pop, sec, springIn } from '../kit';
 import { HEIGHT, WIDTH, type Theme } from '../theme';
-import { BrandBadge, Check, tint } from './diagram';
+import { BrandBadge, Check, tint, useLineStyle } from './diagram';
 
 export const LANDING_ROLLOUT = { duration: 39, poster: 26.3 };
 
@@ -73,6 +73,7 @@ function stackState(frame: number, job: Job): { version: Version; state: State; 
 export function LandingRollout({ t }: { t: Theme }) {
   const frame = useCurrentFrame();
   const view = camera(frame);
+  const line = useLineStyle();
   const latest = frame >= sec(EDIT);
   const gate = springIn(frame, GATE_APPEAR, 0.33);
   const scene = 1 - between(frame, ...FADE_OUT) + between(frame, ...FADE_IN);
@@ -83,7 +84,7 @@ export function LandingRollout({ t }: { t: Theme }) {
   const contextOpacity = 0.025 + 0.975 * (1 - view.close) ** 2.8;
 
   return (
-    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width={WIDTH} height={HEIGHT} aria-hidden data-landing-scene="rollout">
+    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width={WIDTH} height={HEIGHT} aria-hidden data-landing-scene="rollout" style={line}>
       <g
         data-camera-x={view.x} data-camera-scale={view.scale}
         transform={`translate(${WIDTH / 2} ${HEIGHT / 2}) scale(${view.scale}) translate(${-view.x} ${-view.y})`}
@@ -92,9 +93,9 @@ export function LandingRollout({ t }: { t: Theme }) {
         {scene > 0 && <g opacity={scene} data-rollout-scene-content>
           <g opacity={contextOpacity} data-cluster-focus>
             <rect x="793" y="199" width="422" height="427" rx="32"
-              fill={tint(t.kind.hub, 5)} stroke={tint(t.kind.hub, 48)} strokeWidth="4" data-rollout-cluster />
+              fill={tint(t.kind.hub, 5)} stroke={tint(t.kind.hub, 48)} strokeWidth="var(--line)" data-rollout-cluster />
             <BrandBadge t={t} mark="kubernetes" x={1004} y={158} size={88} />
-            <path d="M726 168c0 31 38 61 67 61" fill="none" stroke={tint(t.kind.form, 52)} strokeWidth="4" />
+            <path d="M726 168c0 31 38 61 67 61" fill="none" stroke={tint(t.kind.form, 52)} strokeWidth="var(--line)" />
           </g>
 
           {queue > 0 && (
@@ -103,9 +104,9 @@ export function LandingRollout({ t }: { t: Theme }) {
                 const y = rowY(lane);
                 return (
                   <g key={lane} data-route-lane={lane + 1}>
-                    <path d={`M66 ${y}${gate > 0 ? 'H556m168 0H1168' : 'H1168'}`} stroke={tint(t.kind.hub, 27)} strokeWidth="4" fill="none" />
+                    <path d={`M66 ${y}${gate > 0 ? 'H556m168 0H1168' : 'H1168'}`} stroke={tint(t.kind.hub, 27)} strokeWidth="var(--line)" fill="none" />
                     <path d={`M751 ${y}h34m-11-10 11 10-11 10`} data-route-arrow
-                      stroke={tint(t.primary, 63)} strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                      stroke={tint(t.primary, 63)} strokeWidth="calc(var(--line) * 1.2)" fill="none" strokeLinecap="round" strokeLinejoin="round" />
                   </g>
                 );
               })}
@@ -114,16 +115,16 @@ export function LandingRollout({ t }: { t: Theme }) {
 
           {surge > 0 && (
             <g opacity={surge} data-release-wave>
-              <path d="M726 165v36H57v344" fill="none" stroke={tint(t.kind.form, 69)} strokeWidth="4" strokeDasharray="7 9" strokeLinecap="round" />
+              <path d="M726 165v36H57v344" fill="none" stroke={tint(t.kind.form, 69)} strokeWidth="var(--line)" strokeDasharray="7 9" strokeLinecap="round" />
               {SCHEDULE.map((_, lane) => (
-                <path key={lane} d={`M451 ${rowY(lane)}H790`} stroke={tint(t.status.progressing, 31)} strokeWidth="14" strokeLinecap="round" />
+                <path key={lane} d={`M451 ${rowY(lane)}H790`} stroke={tint(t.status.progressing, 31)} strokeWidth="8" strokeLinecap="round" />
               ))}
             </g>
           )}
 
           {released > 0 && released < 1 && (
             <g opacity={queue} data-ready-handoff>
-              <path d="M842 295H726" stroke={tint(t.primary, 58)} strokeWidth="4" />
+              <path d="M842 295H726" stroke={tint(t.primary, 58)} strokeWidth="var(--line)" />
               <circle cx={842 - 116 * released} cy="295" r="8" fill={t.primary} />
             </g>
           )}
@@ -135,8 +136,8 @@ export function LandingRollout({ t }: { t: Theme }) {
 
           {aftermath > 0 && (
             <g opacity={aftermath} data-rush-outcome>
-              <text x="870" y="601" fill={t.status.progressing} fontFamily={t.font.mono} fontSize="30" fontWeight="700">Pending</text>
-              <text x="1056" y="601" fill={t.status.failed} fontFamily={t.font.mono} fontSize="30" fontWeight="700">Failed</text>
+              <text x="870" y="601" fill={ink(t, t.status.progressing)} fontFamily={t.font.mono} fontSize="30" fontWeight="600">Pending</text>
+              <text x="1056" y="601" fill={ink(t, t.status.failed)} fontFamily={t.font.mono} fontSize="30" fontWeight="600">Failed</text>
             </g>
           )}
           <LynqForm t={t} frame={frame} version={latest ? 'v2' : 'v1'} />
@@ -151,8 +152,8 @@ function Template({ t, latest }: { t: Theme; latest: boolean }) {
   return (
     <g>
       <path d="M-39-54H16l24 24v81h-79Z" fill={latest ? tint(color, 23) : t.surface}
-        stroke={tint(color, latest ? 100 : 69)} strokeWidth="5" strokeLinejoin="round" strokeDasharray={latest ? undefined : '8 7'} />
-      <path d="M16-54v24h24M-21-9h40m-40 19h40m-40 19H4" fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" />
+        stroke={tint(color, latest ? 100 : 69)} strokeWidth="calc(var(--line) * 1.2)" strokeLinejoin="round" strokeDasharray={latest ? undefined : '8 7'} />
+      <path d="M16-54v24h24M-21-9h40m-40 19h40m-40 19H4" fill="none" stroke={color} strokeWidth="calc(var(--line) * 1.2)" strokeLinecap="round" />
     </g>
   );
 }
@@ -169,18 +170,18 @@ function LynqForm({ t, frame, version }: { t: Theme; frame: number; version: Ver
         <g opacity={priorRevision}>
           <g transform="translate(-170 0)" opacity=".64">
             <Template t={t} latest={false} />
-            <path d="M-51 38L51-44" stroke={t.muted} strokeWidth="5" strokeLinecap="round" />
+            <path d="M-51 38L51-44" stroke={t.muted} strokeWidth="calc(var(--line) * 1.2)" strokeLinecap="round" />
           </g>
-          <path d="M-110 0h50m-12-10 12 10-12 10" fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M-110 0h50m-12-10 12 10-12 10" fill="none" stroke={color} strokeWidth="calc(var(--line) * 1.2)" strokeLinecap="round" strokeLinejoin="round" />
         </g>
       )}
       <Template t={t} latest={version === 'v2'} />
-      <text x="59" y="6" fill={color} fontFamily={t.font.mono} fontSize="32" fontWeight="700">{version}</text>
+      <text x="59" y="6" fill={ink(t, color)} fontFamily={t.font.mono} fontSize="32" fontWeight="600">{version}</text>
       {reveal > 0 && (
         <svg x="-85" y="59" width="380" height={139 * reveal} overflow="hidden" data-form-configuration>
-          <path d="M2 0v132" stroke={tint(color, 75)} strokeWidth="4" />
+          <path d="M2 0v132" stroke={tint(color, 75)} strokeWidth="var(--line)" />
           <g transform={`translate(0 ${(1 - reveal) * -24})`} opacity={reveal} fontFamily={t.font.mono} fontSize="25">
-            <text x="18" y="29" fill={t.muted} fontWeight="700">LynqForm</text>
+            <text x="18" y="29" fill={t.muted} fontWeight="600">LynqForm</text>
             <text x="18" y="64" fill={t.muted}>containers:</text>
             <text x="35" y="96" fill={t.muted}>- name: web</text>
             <rect x="241" y="103" width={73 * selected} height="34" rx="6" fill={tint(color, 31)} />
@@ -198,7 +199,7 @@ function LynqForm({ t, frame, version }: { t: Theme; frame: number; version: Ver
 
 function Hourglass({ x, y, color }: { x: number; y: number; color: string }) {
   return (
-    <g transform={`translate(${x} ${y})`} stroke={color} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round">
+    <g transform={`translate(${x} ${y})`} stroke={color} strokeWidth="calc(var(--line) * 1.2)" strokeLinecap="round" strokeLinejoin="round">
       <circle r="17" fill="none" />
       <path d="M-7-8H7M-7 8H7m-13-15c0 5 10 9 12 14M6-7C4-3-6 2-6 7" fill="none" />
     </g>
@@ -208,7 +209,7 @@ function Hourglass({ x, y, color }: { x: number; y: number; color: string }) {
 function Ports({ color, filled }: { color: string; filled: boolean }) {
   return [-31, 0, 31].map((left) => (
     <rect key={left} x={left - 9} y="-9" width="18" height="18" rx={filled ? 5 : 2}
-      fill={filled ? color : 'none'} stroke={color} strokeWidth="3.5" />
+      fill={filled ? color : 'none'} stroke={color} strokeWidth="var(--line)" />
   ));
 }
 
@@ -227,13 +228,13 @@ function Stack({ t, job, version, state, slotted }: {
       data-in-slot={slotted ? job.lane + 1 : undefined}
     >
       <rect x={-TILE_WIDTH / 2} y="-33" width={TILE_WIDTH} height="66" rx={ready ? 20 : 13}
-        fill={`color-mix(in srgb, ${accent} ${version === 'v2' ? 21 : 10}%, ${t.surface})`}
+        fill={`color-mix(in srgb, ${accent} ${version === 'v2' ? 24 : 10}%, ${t.bg})`}
         stroke={tint(accent, ready && version === 'v1' ? 69 : 93)}
-        strokeWidth={ready ? 5 : 4} strokeDasharray={state === 'pending' ? '9 6' : undefined}
+        strokeWidth="var(--line)" strokeDasharray={state === 'pending' ? '9 6' : undefined}
       />
       <Ports color={tint(accent, ready && version === 'v1' ? 76 : 95)} filled={ready} />
       {ready && <Check x={45} y={-25} color={accent} />}
-      {state === 'failed' && <path d="M36-31l17 17m0-17L36-14" stroke={accent} strokeWidth="5" strokeLinecap="round" />}
+      {state === 'failed' && <path d="M36-31l17 17m0-17L36-14" stroke={accent} strokeWidth="calc(var(--line) * 1.2)" strokeLinecap="round" />}
       {state === 'pending' && <Hourglass x={50} y={-24} color={accent} />}
     </g>
   );
@@ -244,8 +245,8 @@ function Capacity({ t, frame, opacity, context }: { t: Theme; frame: number; opa
   const scale = (0.73 + 0.27 * opacity) * pop(frame, GATE_APPEAR);
   return (
     <g opacity={opacity} transform={`translate(${GATE_X} 418) scale(${scale}) translate(${-GATE_X} -418)`} data-rollout-gate>
-      <path d="M726 166c0 56-86 23-86 82" stroke={tint(t.kind.form, 73)} strokeWidth="5" fill="none" opacity={context} />
-      <text x={GATE_X} y="622" textAnchor="middle" fill={t.fg} fontFamily={t.font.mono} fontSize="29" fontWeight="700" opacity={titled}>maxSkew: 3</text>
+      <path d="M726 166c0 56-86 23-86 82" stroke={tint(t.kind.form, 73)} strokeWidth="calc(var(--line) * 1.2)" fill="none" opacity={context} />
+      <text x={GATE_X} y="622" textAnchor="middle" fill={t.fg} fontFamily={t.font.mono} fontSize="29" fontWeight="600" opacity={titled}>maxSkew: 3</text>
       {SCHEDULE.map((_, lane) => {
         const occupant = JOBS.find((job) => job.lane === lane && frame >= sec(job.start) && frame < sec(job.ready));
         const held = lane === 2 && occupant?.rank === 0 && frame >= sec(25.6);
@@ -256,7 +257,7 @@ function Capacity({ t, frame, opacity, context }: { t: Theme; frame: number; opa
           <g key={lane} data-rollout-slot={lane + 1} data-occupied={!!occupant} data-held={held || undefined}>
             <rect x={GATE_X - SLOT_WIDTH / 2} y={y - 46} width={SLOT_WIDTH} height="92" rx="22"
               fill={tint(t.kind.hub, 8 + 8 * (1 - context))} stroke={tint(border, occupant ? 81 : 55 + 27 * (1 - context))}
-              strokeWidth={occupant ? 5 : 4} strokeDasharray={occupant ? undefined : '10 8'} />
+              strokeWidth="var(--line)" strokeDasharray={occupant ? undefined : '10 8'} />
             {reservation > 0 && (
               <g transform={`translate(${GATE_X} ${y})`} opacity={reservation * 0.62}>
                 <Ports color={t.status.progressing} filled />
@@ -264,7 +265,7 @@ function Capacity({ t, frame, opacity, context }: { t: Theme; frame: number; opa
             )}
             {held && (
               <>
-                <path d={`M445 ${y - 16}v32m11-32v32`} stroke={t.status.progressing} strokeWidth="7" strokeLinecap="round" />
+                <path d={`M445 ${y - 16}v32m11-32v32`} stroke={t.status.progressing} strokeWidth="calc(var(--line) * 2)" strokeLinecap="round" />
                 <Hourglass x={GATE_X + 63} y={y - 29} color={t.status.progressing} />
               </>
             )}
@@ -280,7 +281,7 @@ function Ticket({ t, active }: { t: Theme; active: boolean }) {
   return (
     <>
       <rect x={-TILE_WIDTH / 2} y="-33" width={TILE_WIDTH} height="66" rx="13"
-        fill={t.surface} stroke={tint(accent, active ? 92 : 60)} strokeWidth="4" strokeDasharray="10 7" />
+        fill={t.surface} stroke={tint(accent, active ? 92 : 60)} strokeWidth="var(--line)" strokeDasharray="10 7" />
       <Ports color={tint(accent, active ? 95 : 70)} filled={active} />
     </>
   );

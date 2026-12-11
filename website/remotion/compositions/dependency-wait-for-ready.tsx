@@ -12,7 +12,7 @@
 // api/v1/common_types.go: waitForReady default true, timeoutSeconds default 300,
 // skipOnDependencyFailure default true.
 import { useCurrentFrame } from 'remotion';
-import { Callout, Scene, Tile, pop, sec, springIn, type Step, type TileState } from '../kit';
+import { Callout, Scene, Tile, edge, ink, pop, sec, springIn, type Step, type TileState } from '../kit';
 import { theme, type Theme, type ThemeName } from '../theme';
 
 const TOTAL = 20.5;
@@ -150,8 +150,8 @@ function NodeZone({ t, color, appear, scale }: { t: Theme; color: string; appear
           width: ZONE.w,
           height: ZONE.h,
           borderRadius: 26,
-          border: `3px solid ${color}`,
-          background: `${color}12`,
+          border: `1.5px solid ${edge(color, color === t.border ? 100 : 40)}`,
+          background: edge(color, 5),
           opacity: appear,
         }}
       />
@@ -165,8 +165,8 @@ function NodeZone({ t, color, appear, scale }: { t: Theme; color: string; appear
           opacity: appear,
           fontFamily: t.font.mono,
           fontSize: 28,
-          fontWeight: 700,
-          color: color === t.border ? t.muted : color,
+          fontWeight: 600,
+          color: color === t.border ? t.muted : ink(t, color),
           whiteSpace: 'nowrap',
         }}
       >
@@ -180,7 +180,6 @@ function NodeZone({ t, color, appear, scale }: { t: Theme; color: string; appear
 function Named({ t, x, y, state, label, appear, scale = 1, ring, struck }: {
   t: Theme; x: number; y: number; state: TileState; label: string; appear: number; scale?: number; ring?: string; struck?: boolean;
 }) {
-  const solid = state === 'ready' || state === 'updating' || state === 'stuck';
   return (
     <>
       <Tile t={t} x={x} y={y} size={S} state={state} appear={appear} scale={scale} ring={ring} />
@@ -200,8 +199,8 @@ function Named({ t, x, y, state, label, appear, scale = 1, ring, struck }: {
           textDecorationThickness: 4,
           fontFamily: t.font.mono,
           fontSize: 28,
-          fontWeight: 700,
-          color: solid ? t.bg : t.fg,
+          fontWeight: 600,
+          color: t.fg,
         }}
       >
         {label}
@@ -223,10 +222,10 @@ function Link({ from, to, draw, color }: {
   const y2 = to.y - pad * Math.sin(a);
   const ex = x1 + (x2 - x1) * draw;
   const ey = y1 + (y2 - y1) * draw;
-  const hd = 18;
+  const hd = 14;
   return (
     <svg style={{ position: 'absolute', inset: 0, overflow: 'visible' }} width={1} height={1} aria-hidden>
-      <line x1={x1} y1={y1} x2={ex} y2={ey} stroke={color} strokeWidth={4} strokeDasharray="10 10" strokeLinecap="round" />
+      <line x1={x1} y1={y1} x2={ex} y2={ey} stroke={color} strokeWidth={2.5} strokeDasharray="6 8" strokeLinecap="round" />
       {draw > 0.98 ? (
         <polygon
           points={`${x2},${y2} ${x2 - hd * Math.cos(a - 0.45)},${y2 - hd * Math.sin(a - 0.45)} ${x2 - hd * Math.cos(a + 0.45)},${y2 - hd * Math.sin(a + 0.45)}`}

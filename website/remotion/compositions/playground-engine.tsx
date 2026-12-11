@@ -11,7 +11,7 @@
 //   engine's lynqSync runs internal/datasource/query's statement on it.
 // - lib/sim/customers.ts: the cluster (kubectl get, describe, apply -f) is JavaScript.
 import { AbsoluteFill, interpolate, useCurrentFrame } from 'remotion';
-import { between, pop, sec, springIn, Tile, Wire } from '../kit';
+import { Tile, Wire, between, edge, pop, sec, springIn, tint } from '../kit';
 import { theme, type Theme, type ThemeName } from '../theme';
 
 const TOTAL = 6;
@@ -62,10 +62,6 @@ export function PlaygroundEngine({ themeName = 'dark' }: { themeName?: ThemeName
   });
   const inserted = springIn(frame, INSERT);
   const created = springIn(frame, CREATED);
-  const glow = interpolate(frame, [sec(RENDER), sec(RENDER + 0.25), sec(RENDER + 0.9)], [0, 1, 0], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-  });
   const midY = MID;
   // The new row is highlighted while it travels, then looks like the others.
   const settled = springIn(frame, CREATED + 0.4, 0.6);
@@ -90,11 +86,11 @@ export function PlaygroundEngine({ themeName = 'dark' }: { themeName?: ThemeName
             width: WINDOW.w,
             height: WINDOW.h,
             borderRadius: 26,
-            border: `4px solid ${t.border}`,
+            border: `3px solid ${t.border}`,
             background: t.surface,
           }}
         />
-        <div style={{ position: 'absolute', left: WINDOW.x, top: WINDOW.y + WINDOW.bar, width: WINDOW.w, height: 4, background: t.border }} />
+        <div style={{ position: 'absolute', left: WINDOW.x, top: WINDOW.y + WINDOW.bar, width: WINDOW.w, height: 3, background: t.border }} />
         {[0, 1, 2].map((i) => (
           <div key={i} style={{ position: 'absolute', left: WINDOW.x + 30 + i * 34, top: WINDOW.y + 22, width: 20, height: 20, borderRadius: 10, background: t.border }} />
         ))}
@@ -114,9 +110,9 @@ export function PlaygroundEngine({ themeName = 'dark' }: { themeName?: ThemeName
                 height: ROW_H,
                 borderRadius: 12,
                 background: isNew
-                  ? `color-mix(in srgb, ${t.kind.row} ${Math.round(100 - 67 * settled)}%, transparent)`
-                  : `${t.kind.row}55`,
-                border: `3px solid ${t.kind.row}`,
+                  ? `color-mix(in srgb, ${t.kind.row} ${Math.round(60 - 38 * settled)}%, transparent)`
+                  : edge(t.kind.row, 22),
+                border: `3px solid ${edge(t.kind.row)}`,
                 opacity: isNew ? inserted : 1,
                 scale: String(isNew ? 0.8 + 0.2 * inserted : 1),
               }}
@@ -136,9 +132,8 @@ export function PlaygroundEngine({ themeName = 'dark' }: { themeName?: ThemeName
             width: ENGINE.w,
             height: ENGINE.h,
             borderRadius: 24,
-            border: `6px solid ${t.primary}`,
-            background: `${t.primary}1a`,
-            boxShadow: `0 0 ${24 + 40 * glow}px ${t.primary}${glow > 0.05 ? '88' : '33'}`,
+            border: `4px solid ${edge(t.primary)}`,
+            background: tint(t, t.primary),
             scale: String(pop(frame, RENDER)),
             display: 'flex',
             flexDirection: 'column',
@@ -147,8 +142,8 @@ export function PlaygroundEngine({ themeName = 'dark' }: { themeName?: ThemeName
             gap: 14,
           }}
         >
-          <span style={{ fontSize: 76, fontWeight: 750, letterSpacing: -1.5, color: t.primary }}>Lynq</span>
-          <span style={{ fontFamily: t.font.mono, fontSize: 34, fontWeight: 650, color: t.fg }}>Go → WASM</span>
+          <span style={{ fontSize: 76, fontWeight: 600, letterSpacing: -1.5, color: t.primary }}>Lynq</span>
+          <span style={{ fontFamily: t.font.mono, fontSize: 34, fontWeight: 600, color: t.fg }}>Go → WASM</span>
         </div>
 
         {/* simulated: the cluster */}
@@ -183,7 +178,7 @@ function Frame({ t, x, y, w, h, label, tag, real }: { t: Theme; x: number; y: nu
           width: w,
           height: h,
           borderRadius: 28,
-          border: `5px ${line} ${real ? t.fg : t.muted}`,
+          border: `4px ${line} ${edge(t.muted)}`,
         }}
       />
       <div
@@ -194,10 +189,10 @@ function Frame({ t, x, y, w, h, label, tag, real }: { t: Theme; x: number; y: nu
           translate: '-50% 0',
           padding: '4px 18px',
           borderRadius: 999,
-          border: `3px ${line} ${real ? t.fg : t.muted}`,
+          border: `4px ${line} ${edge(t.muted)}`,
           fontFamily: t.font.mono,
           fontSize: 34,
-          fontWeight: 700,
+          fontWeight: 600,
           color: real ? t.fg : t.muted,
         }}
       >
@@ -211,7 +206,7 @@ function Frame({ t, x, y, w, h, label, tag, real }: { t: Theme; x: number; y: nu
           translate: '-50% 0',
           fontFamily: t.font.mono,
           fontSize: 44,
-          fontWeight: 700,
+          fontWeight: 600,
           color: t.fg,
           whiteSpace: 'nowrap',
         }}
