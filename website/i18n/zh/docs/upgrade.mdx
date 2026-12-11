@@ -243,7 +243,7 @@ LynqForm 新增 `spec.hooks`（[生命周期钩子](/docs/concepts/lifecycle-hoo
 
 ### `spec.metadata` 中的标签和注解开始生效 [#labels-and-annotations-from-specmetadata-reach-the-cluster]
 
-资源的 `spec.metadata` 里写的标签和注解，现在会一并应用。如果与 `labelsTemplate` 或 `annotationsTemplate` 中的键重复，以模板中的值为准。1.2.0 会丢弃它们。**设置过这些标签或注解的资源，升级后会重新应用一次**，把标签和注解补上。请检查有没有选择器会匹配到即将出现的标签，例如 Service 的 selector 或 NetworkPolicy。（[#76](https://github.com/k8s-lynq/lynq/pull/76)）
+资源的 `spec.metadata` 里写的标签和注解，现在会一并应用。如果与 `labelsTemplate` 或 `annotationsTemplate` 中的键重复，以模板中的值为准。此前，1.2.0 会丢弃这些标签和注解。**设置过这些标签或注解的资源，升级后会重新应用一次**，把标签和注解补上。请检查有没有选择器会匹配到即将出现的标签，例如 Service 的 selector 或 NetworkPolicy。（[#76](https://github.com/k8s-lynq/lynq/pull/76)）
 
 ### 从模板中移除的 NetworkPolicy、HPA 和 PDB 会被清理 [#removed-networkpolicies-hpas-and-pdbs-are-cleaned-up]
 

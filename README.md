@@ -109,7 +109,7 @@ stack with different values. Before you choose it:
 
 | I want to… | Go to |
 |---|---|
-| Understand the idea | [Why Lynq](https://lynq.sh/docs/why), [How it works](https://lynq.sh/docs/concepts/how-it-works) |
+| Understand the idea | [Why Lynq](https://lynq.sh/docs/why), [Architecture](https://lynq.sh/docs/concepts/how-it-works) |
 | See a template's output without a cluster | [Playground](https://lynq.sh/playground), [`lynq render`](https://lynq.sh/docs/reference/cli) |
 | Copy a working setup | [Examples](https://lynq.sh/examples) |
 | Write templates | [Template guide](https://lynq.sh/docs/guides/templates), [LynqForm reference](https://lynq.sh/docs/reference/lynqform) |

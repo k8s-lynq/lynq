@@ -1,4 +1,4 @@
-<!-- source: 135a4d2ad030 -->
+<!-- source: 9a6f0c39989a -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
@@ -102,7 +102,7 @@ helm install lynq lynq/lynq --namespace lynq-system --create-namespace
 
 | 我想…… | 看这里 |
 |---|---|
-| 了解基本思路 | [为什么用 Lynq](https://lynq.sh/docs/why)、[工作原理](https://lynq.sh/docs/concepts/how-it-works) |
+| 了解基本思路 | [为什么用 Lynq](https://lynq.sh/docs/why)、[架构](https://lynq.sh/docs/concepts/how-it-works) |
 | 没有集群，先看模板的渲染结果 | [Playground](https://lynq.sh/playground)、[`lynq render`](https://lynq.sh/docs/reference/cli) |
 | 找一个现成的配置 | [示例](https://lynq.sh/examples) |
 | 编写模板 | [模板指南](https://lynq.sh/docs/guides/templates)、[LynqForm 参考](https://lynq.sh/docs/reference/lynqform) |

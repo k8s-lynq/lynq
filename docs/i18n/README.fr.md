@@ -1,4 +1,4 @@
-<!-- source: 135a4d2ad030 -->
+<!-- source: 9a6f0c39989a -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
@@ -108,7 +108,7 @@ stack avec des valeurs différentes. Avant de le choisir, sachez que :
 
 | Je veux… | Voir |
 |---|---|
-| Comprendre l’idée | [Pourquoi Lynq](https://lynq.sh/docs/why), [Comment ça marche](https://lynq.sh/docs/concepts/how-it-works) |
+| Comprendre l’idée | [Pourquoi Lynq](https://lynq.sh/docs/why), [Architecture](https://lynq.sh/docs/concepts/how-it-works) |
 | Voir le résultat d’un template sans cluster | [Playground](https://lynq.sh/playground), [`lynq render`](https://lynq.sh/docs/reference/cli) |
 | Partir d’une configuration qui marche | [Exemples](https://lynq.sh/examples) |
 | Écrire des templates | [Guide des templates](https://lynq.sh/docs/guides/templates), [référence LynqForm](https://lynq.sh/docs/reference/lynqform) |
