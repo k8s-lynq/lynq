@@ -43,10 +43,6 @@ webhook:
 monitoring:
   enabled: false
 
-# Disable network policies for local development
-networkPolicy:
-  enabled: false
-
 # Faster probe settings for local development
 livenessProbe:
   initialDelaySeconds: 5
