@@ -14,6 +14,7 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ### Fixed
 - Helm chart: `webhook.port` now works with a port other than 9443. The manager ignored it and kept listening on 9443, so every LynqHub and LynqForm write was rejected. New manager flag: `--webhook-port`.
+- Helm chart: the upgrade commands printed after an install or upgrade now keep your values. Run as printed before, they reset every other value to the chart's default.
 
 ## [1.2.1] - 2026-12-09
 

@@ -58,13 +58,16 @@ NEXT STEPS:
    $ kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/main/config/samples/operator_v1_lynqform.yaml
 
 CONFIGURATION:
+    An upgrade with --set drops the values you set before. Save them first, for the commands below:
+
+    helm get values {{ .Release.Name }} -n {{ .Release.Namespace }} -o yaml > lynq-values.yaml
 
 {{- if not .Values.webhook.enabled }}
 ⚠️  WEBHOOKS DISABLED
     The manager always serves its webhooks and exits at startup without a certificate.
     Enable webhooks:
 
-    helm upgrade {{ .Release.Name }} lynq/lynq \
+    helm upgrade {{ .Release.Name }} lynq/lynq -f lynq-values.yaml \
       --set webhook.enabled=true \
       -n {{ .Release.Namespace }}
 
@@ -74,7 +77,7 @@ CONFIGURATION:
 ℹ️  MONITORING DISABLED
     Prometheus monitoring is currently disabled. To enable:
 
-    helm upgrade {{ .Release.Name }} lynq/lynq \
+    helm upgrade {{ .Release.Name }} lynq/lynq -f lynq-values.yaml \
       --set monitoring.enabled=true \
       -n {{ .Release.Namespace }}
 
@@ -84,7 +87,7 @@ CONFIGURATION:
 ℹ️  WEBHOOK CERTIFICATE FROM CERT-MANAGER
     cert-manager v1.13+ must be running in the cluster. Lynq can issue the certificate itself:
 
-    helm upgrade {{ .Release.Name }} lynq/lynq \
+    helm upgrade {{ .Release.Name }} lynq/lynq -f lynq-values.yaml \
       --set certManager.enabled=false \
       -n {{ .Release.Namespace }}
 
@@ -112,7 +115,7 @@ CONFIGURATION:
 ℹ️  DASHBOARD DISABLED
     The Lynq Dashboard is not installed. To enable:
 
-    helm upgrade {{ .Release.Name }} lynq/lynq \
+    helm upgrade {{ .Release.Name }} lynq/lynq -f lynq-values.yaml \
       --set dashboard.enabled=true \
       -n {{ .Release.Namespace }}
 
