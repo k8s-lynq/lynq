@@ -1,215 +1,113 @@
-// deletionPolicy, told with two tiles and the tie between them: the LynqNode (left) and the PVC it
-// created (right). The LynqNode is deleted; its finalizer decides what happens to the PVC.
-// - Delete (default): the PVC carries an ownerReference to the node (a solid tie); the finalizer
-//   deletes it, then the node is gone. Nothing is left.
-// - Retain: the PVC was created with tracking labels and no ownerReference (a dashed tie); the
-//   finalizer removes the tracking labels (the tie breaks) and marks it lynq.sh/orphaned: "true".
-//   The node goes, the PVC stays.
-// Verified against internal/apply/ssa.go: ApplyResource tracks a Retain resource with labels instead
-// of an ownerReference (:193-217); DeleteResource deletes for Delete and calls
-// removeOwnerReferencesAndLabels for Retain (:550-572), which clears ownerReferences, deletes the
-// tracking labels and sets lynq.sh/orphaned plus the orphaned-at/-reason annotations (:593-640).
-// internal/controller/lynqnode_controller.go: cleanupLynqNodeResources uses reason LynqNodeDeleted and
-// emits ResourceRetained (:1366-1388); the finalizer is removed afterwards (:1919-1928).
-import { interpolate, useCurrentFrame } from 'remotion';
-import { Scene, Zone, edge, ink, sec, springIn, tint, type Step } from '../kit';
-import { theme, type ThemeName } from '../theme';
+// deletionPolicy, Delete above and Retain below (the look and the opening are policy.tsx's). A
+// LynqNode manages a PVC and is deleted. Delete: the PVC goes with it. Retain: the line snaps and
+// the PVC stays with its data, orphaned and gray again: nobody manages it. Then the LynqNode
+// comes back: Delete starts with a new, empty PVC, Retain adopts the old one.
+// Verified against internal/apply/ssa.go (DeleteResource; removeOwnerReferencesAndLabels sets
+// lynq.sh/orphaned) and internal/controller/lynqnode_controller.go (cleanupLynqNodeResources runs
+// before the finalizer is removed, so the PVC is handled before the LynqNode goes). Coming back:
+// ApplyResource finds the resource by name and removes its orphan markers.
+import { useCurrentFrame } from 'remotion';
+import { Callout, Scene, Zone, between, pop, sec, springIn } from '../kit';
+import { CENTER, FIELD_H, Field, Lane, Lanes, Line, ManifestCard, OPEN, SIDE, Square, laneY, openingSteps } from '../policy';
+import { theme, type Theme, type ThemeName } from '../theme';
 
-const TOTAL = 18;
-const FULL = { x: 640, y: 296, scale: 1 };
+const TOTAL = 24.5;
+/** The LynqNodes are deleted; each lane's PVC is handled, then its LynqNode goes. Both come back and link to a PVC again. */
+const T = { del: 9.6, cleanup: { Delete: 10.9, Retain: 12.9 }, gone: { Delete: 11.8, Retain: 14.2 }, back: 16.8, link: 17.4, linked: 18.2, policy: 20.8 };
 
-type Scenario = 'Delete' | 'Retain';
-
-const STEPS: Record<Scenario, Step[]> = {
-  Delete: [
-    { at: 0, say: 'A LynqNode makes a PVC.', focus: FULL },
-    { at: 3.5, say: 'You delete the LynqNode.', focus: FULL },
-    { at: 7, say: 'Delete: the PVC goes too.', focus: FULL },
-    { at: 10.5, say: 'Then the LynqNode is gone.', focus: FULL },
-    { at: 14, say: 'Nothing is left.', focus: FULL },
-  ],
-  Retain: [
-    { at: 0, say: 'A LynqNode makes a PVC.', focus: FULL },
-    { at: 3.5, say: 'You delete the LynqNode.', focus: FULL },
-    { at: 7, say: 'Retain: the tie breaks.', focus: FULL },
-    { at: 10.5, say: 'The PVC is marked orphaned.', focus: FULL },
-    { at: 14, say: 'The LynqNode goes. The PVC stays.', focus: FULL },
-  ],
+const MANIFEST = {
+  lines: ['apiVersion: v1', 'kind: PersistentVolumeClaim', 'metadata:', '  name: ', 'spec:', '  accessModes:', '    - ReadWriteOnce', '  resources:', '    requests:', '      storage: 10Gi'],
+  at: 3,
+  word: 'acme-data',
 };
-
-const T = { make: 0.8, del: 3.8, cleanup: 7.3, mark: 10.8, gone: { Delete: 10.8, Retain: 14.3 }, clear: 14.3 };
+const STEPS = openingSteps(MANIFEST, { x: 490, y: 360, scale: 1.3 }, { x: 480, y: 360, scale: 1.1 });
 
 export const deletionPolicyMeta = {
   id: 'deletion-policy',
   title: 'DeletionPolicy: Delete vs Retain',
-  caption: 'deletionPolicy decides whether a resource outlives its LynqNode',
+  caption: 'Delete removes the resource with its LynqNode; Retain keeps it, data included',
   alt:
-    'Two scenarios. A LynqNode creates a PersistentVolumeClaim. Then someone deletes the LynqNode; its finalizer runs before it goes. ' +
-    'Delete (the default): the PVC carries an ownerReference to the LynqNode, drawn as a solid tie. The finalizer deletes the PVC, then the LynqNode is gone. Nothing is left. ' +
-    'Retain: the PVC was created with the tracking labels lynq.sh/node and lynq.sh/node-namespace and no ownerReference, drawn as a dashed tie. The finalizer removes the tracking labels, so the tie breaks, adds the label lynq.sh/orphaned: "true" and the annotations lynq.sh/orphaned-at and lynq.sh/orphaned-reason: LynqNodeDeleted, and emits a ResourceRetained event. The LynqNode is gone and the PVC stays in the cluster.',
+    'A PersistentVolumeClaim is shown as YAML. The view closes in on its name, acme-data, which is boxed while the other lines fade. A line from a LynqNode reaches the box, and the PVC is marked managed. This splits into two lanes to compare. ' +
+    'In both lanes, Delete above and Retain below, the LynqNode is deleted. ' +
+    'Delete: the PVC and the data in it are deleted, then the LynqNode is gone, and nothing is left. ' +
+    'Retain: the line to the PVC snaps, and the PVC turns gray and is marked orphaned: no LynqNode. The LynqNode is gone; the PVC stays with its data. ' +
+    'Then the LynqNode comes back in both lanes. Delete: it creates a PVC that is new and empty. Retain: it links to the PVC that stayed, with the same data. ' +
+    'At the end the two settings stand out: deletionPolicy: Delete and deletionPolicy: Retain.',
   durationInSeconds: TOTAL,
-  posterSeconds: 12.5,
-  scenarios: [
-    { id: 'Delete', label: 'Delete' },
-    { id: 'Retain', label: 'Retain' },
-  ],
+  posterSeconds: 16.3,
 };
 
-// ---------------------------------------------------------------- world (1280 × 592)
+const NODE_X = 180;
+const FIELD_W = 290;
+const LEFT = CENTER.x - FIELD_W / 2;
 
-const TILE = 140;
-const CY = 296;
-const NODE = { x: 400 - TILE / 2, y: CY - TILE / 2 };
-const PVC = { x: 880 - TILE / 2, y: CY - TILE / 2 };
-const TIE = { from: NODE.x + TILE + 10, to: PVC.x - 10 };
-
-export function DeletionPolicy({ themeName = 'dark', scenario = 'Delete' }: { themeName?: ThemeName; scenario?: string }) {
+export function DeletionPolicy({ themeName = 'dark' }: { themeName?: ThemeName }) {
   const t = theme(themeName);
   const frame = useCurrentFrame();
-  const sc: Scenario = scenario === 'Retain' ? 'Retain' : 'Delete';
-  const retain = sc === 'Retain';
-  const pop = (s: number) =>
-    interpolate(frame, [sec(s), sec(s + 0.18), sec(s + 0.5)], [1, 1.06, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
-
-  const nodeIn = springIn(frame, 0.2);
-  const terminating = springIn(frame, T.del, 0.5);
-  const nodeGone = springIn(frame, T.gone[sc], 0.6);
-  const pvcIn = springIn(frame, T.make, 0.7);
-  const pvcGone = retain ? 0 : springIn(frame, T.cleanup, 0.6);
-  // Delete: the tie goes with the PVC. Retain: it splits in the middle and both halves retract.
-  const tieDraw = springIn(frame, T.make + 0.3, 0.6);
-  const tieBreak = retain ? springIn(frame, T.cleanup, 0.7) : 0;
-  const tieFade = retain ? 1 : 1 - pvcGone;
-  const orphan = retain ? springIn(frame, T.mark, 0.5) : 0;
-  // Retain: once broken, the two stubs fade away.
-  const stubsFade = retain ? springIn(frame, T.cleanup + 1.4, 0.6) : 0;
-  // "Nothing is left": the outlines where the objects were fade too.
-  const clear = retain ? 0 : springIn(frame, T.clear, 0.8);
-
-  const nodeColor = t.kind.node;
-  const mid = (TIE.from + TIE.to) / 2;
-  const half = (TIE.to - TIE.from) / 2;
-  const seg = half * (1 - tieBreak * 0.75);
-
   return (
-    <Scene t={t} frame={frame} steps={STEPS[sc]} caption={deletionPolicyMeta.caption} total={TOTAL}>
-      <Zone t={t} x={NODE.x + TILE / 2} y={NODE.y - 64} text="LynqNode" color={nodeColor} appear={nodeIn * (1 - clear) * (retain ? 1 - nodeGone : 1)} />
-      <Zone t={t} x={PVC.x + TILE / 2} y={PVC.y - 64} text="PVC" appear={pvcIn * (1 - clear)} />
-
-      {/* outlines where the objects were */}
-      <Outline t={t} x={NODE.x} y={NODE.y} appear={nodeGone * (1 - clear) * (retain ? 1 - springIn(frame, T.gone.Retain + 1.2, 0.6) : 1)} />
-      <Outline t={t} x={PVC.x} y={PVC.y} appear={pvcGone * (1 - clear)} />
-
-      {/* the tie: ownerReference (solid) or tracking labels (dashed) */}
-      {tieDraw > 0.01 && tieFade > 0.01
-        ? (retain
-            ? [
-                { x: TIE.from, w: seg * tieDraw },
-                { x: TIE.to - seg * tieDraw, w: seg * tieDraw },
-              ]
-            : [{ x: TIE.from, w: 2 * half * tieDraw }]
-          ).map((s, k) => (
-            <div
-              key={k}
-              style={{
-                position: 'absolute',
-                left: s.x,
-                top: CY - 3,
-                width: s.w,
-                height: 0,
-                borderTop: `2.5px ${retain ? 'dashed' : 'solid'} ${t.muted}`,
-                opacity: tieFade * (1 - stubsFade),
-              }}
-            />
-          ))
-        : null}
-      {retain ? <Spark t={t} x={mid} y={CY} p={tieBreak} /> : null}
-
-      {/* the LynqNode: solid while it lives, a faded dashed tile while its finalizer runs */}
-      {nodeGone < 0.99 ? (
-        <div
-          style={{
-            position: 'absolute',
-            left: NODE.x,
-            top: NODE.y,
-            width: TILE,
-            height: TILE,
-            borderRadius: 26,
-            opacity: nodeIn * (1 - 0.55 * terminating) * (1 - nodeGone),
-            scale: String((0.6 + 0.4 * nodeIn) * (1 - 0.4 * nodeGone)),
-            background: tint(t, nodeColor, terminating > 0.5 ? 10 : 30),
-            border: `2px ${terminating > 0.5 ? 'dashed' : 'solid'} ${edge(nodeColor, 85)}`,
-          }}
-        />
-      ) : null}
-
-      {/* the PVC */}
-      {pvcIn > 0.01 && pvcGone < 0.99 ? (
-        <div
-          style={{
-            position: 'absolute',
-            left: PVC.x,
-            top: PVC.y,
-            width: TILE,
-            height: TILE,
-            borderRadius: 26,
-            opacity: pvcIn * (1 - pvcGone),
-            scale: String((0.6 + 0.4 * pvcIn) * (1 - 0.4 * pvcGone) * (retain ? pop(T.mark) : 1)),
-            translate: `${(NODE.x - PVC.x) * (1 - pvcIn)}px 0`,
-            background: tint(t, t.kind.resource, 14),
-            border: `2px solid ${edge(retain && orphan > 0.5 ? t.status.info : t.kind.resource, retain && orphan > 0.5 ? 85 : 50)}`,
-          }}
-        />
-      ) : null}
-      {orphan > 0.01 ? (
-        <div
-          style={{
-            position: 'absolute',
-            left: PVC.x + TILE / 2,
-            top: PVC.y + TILE + 28,
-            translate: '-50% 0',
-            opacity: orphan,
-            fontFamily: t.font.mono,
-            fontSize: 26,
-            fontWeight: 600,
-            color: ink(t, t.status.info),
-            whiteSpace: 'nowrap',
-          }}
-        >
-          orphaned
-        </div>
-      ) : null}
+    <Scene t={t} frame={frame} steps={STEPS} caption={deletionPolicyMeta.caption} total={TOTAL} silent>
+      <ManifestCard t={t} frame={frame} manifest={MANIFEST} />
+      <Lanes t={t} frame={frame}>{(y, i) => <Outcome t={t} frame={frame} y={y} policy={i ? 'Retain' : 'Delete'} />}</Lanes>
     </Scene>
   );
 }
 
-/** Dashed outline where an object used to be. */
-function Outline({ t, x, y, appear }: { t: ReturnType<typeof theme>; x: number; y: number; appear: number }) {
-  if (appear <= 0.01) return null;
+function Outcome({ t, frame, y, policy }: { t: Theme; frame: number; y: number; policy: 'Delete' | 'Retain' }) {
+  const retain = policy === 'Retain';
+  const lynq = t.primary;
+  const failed = t.status.failed;
+  const nodeIn = springIn(frame, OPEN.actor, 0.6);
+  const cy = laneY(frame, y);
+  const cleanup = T.cleanup[policy];
+  const gone = T.gone[policy];
+  const back = springIn(frame, T.back, 0.6);
+  const linked = springIn(frame, T.linked, 0.4);
+  const nodeLeft = 1 - springIn(frame, gone, 0.6) + back;
+  const pvcLeft = retain ? 1 : 1 - springIn(frame, cleanup, 0.6) + linked;
+  const deleting = frame >= sec(T.del) && frame < sec(T.back);
+  const orphaned = retain && frame >= sec(cleanup) && frame < sec(T.linked);
+
+  const from = NODE_X + SIDE / 2;
+  const gap = LEFT - from;
+  // The LynqNode's hold reaches the PVC, lets go when the PVC is handled, and reaches it again at the end.
+  // Retain: it snaps in the middle, and the PVC keeps a loose end.
+  const snap = springIn(frame, cleanup, 0.6);
+  const snapped = frame >= sec(cleanup);
+  const hold = between(frame, OPEN.line, OPEN.owned) * (snapped ? (retain ? 0.5 : 1) * (1 - snap) : 1) + between(frame, T.link, T.linked);
+
   return (
-    <div
-      style={{ position: 'absolute', left: x, top: y, width: TILE, height: TILE, borderRadius: 26, border: `2px dashed ${t.border}`, opacity: appear }}
-    />
+    <Lane t={t} frame={frame} y={y} policy="deletionPolicy" value={policy} at={T.policy}>
+      <Outline t={t} x={NODE_X} y={y} w={SIDE} h={SIDE} opacity={1 - nodeLeft} />
+      {retain ? null : <Outline t={t} x={CENTER.x} y={y} w={FIELD_W} h={FIELD_H} opacity={1 - pvcLeft} />}
+
+      <Zone t={t} x={NODE_X} y={cy - 106} text="LynqNode" color={t.kind.node} appear={nodeIn * (0.4 + 0.6 * nodeLeft)} />
+      <Line x1={from} x2={from + (LEFT - from) * hold} y={cy} color={deleting ? failed : lynq} />
+      {orphaned ? <Line x1={LEFT - gap * (0.5 - 0.22 * snap)} x2={LEFT} y={y} color={t.muted} /> : null}
+      <Square t={t} x={NODE_X} y={cy} color={deleting ? failed : t.kind.node} appear={nodeIn * nodeLeft} scale={pop(frame, T.del)} />
+      <Callout t={t} x={NODE_X} y={y + SIDE / 2 + 40} text="deleting" color={failed} frame={frame} fromSec={T.del + 0.2} toSec={gone} />
+
+      <Field t={t} frame={frame} y={cy} w={FIELD_W} textLength={MANIFEST.word.length} color={orphaned ? t.muted : lynq} opacity={pvcLeft} scale={(0.6 + 0.4 * pvcLeft) * (retain ? pop(frame, cleanup) * pop(frame, T.linked) : 1)}>
+        acme-data
+        <Data opacity={springIn(frame, OPEN.actor)} full={retain || frame < sec(T.linked)} color={orphaned ? t.muted : lynq} />
+      </Field>
+      <Zone t={t} x={CENTER.x + FIELD_W / 2 + 60} y={cy - 18} text="PVC" appear={springIn(frame, OPEN.fade) * pvcLeft} />
+      <Callout t={t} x={CENTER.x} y={cy + FIELD_H / 2 + 40} text="managed" color={lynq} frame={frame} fromSec={OPEN.owned + 0.2} toSec={cleanup} />
+      {retain ? <Callout t={t} x={CENTER.x} y={y + FIELD_H / 2 + 40} text="orphaned: no LynqNode" color={t.muted} frame={frame} fromSec={cleanup + 0.3} toSec={T.linked} /> : null}
+      <Callout t={t} x={CENTER.x} y={y + FIELD_H / 2 + 40} text={retain ? 'same data' : 'new, empty'} color={retain ? lynq : t.muted} frame={frame} fromSec={T.linked + 0.2} toSec={TOTAL} />
+    </Lane>
   );
 }
 
-/** A short flash where the tie breaks. */
-function Spark({ t, x, y, p }: { t: ReturnType<typeof theme>; x: number; y: number; p: number }) {
-  const a = p > 0 && p < 1 ? Math.sin(p * Math.PI) : 0;
-  if (a <= 0.01) return null;
-  const r = 14 + 26 * p;
+/** Where something was. */
+function Outline({ t, x, y, w, h, opacity }: { t: Theme; x: number; y: number; w: number; h: number; opacity: number }) {
+  return <div style={{ position: 'absolute', boxSizing: 'border-box', left: x - w / 2, top: y - h / 2, width: w, height: h, borderRadius: 20, border: `2px dashed ${t.muted}`, opacity: 0.4 * opacity }} />;
+}
+
+/** The data in the PVC: a row of blocks along its bottom edge, hollow when it is empty. */
+function Data({ opacity, full, color }: { opacity: number; full: boolean; color: string }) {
   return (
-    <div
-      style={{
-        position: 'absolute',
-        left: x - r,
-        top: y - r,
-        width: 2 * r,
-        height: 2 * r,
-        borderRadius: r,
-        border: `2px solid ${t.status.failed}`,
-        opacity: a,
-      }}
-    />
+    <div style={{ position: 'absolute', left: 0, right: 0, bottom: 9, display: 'flex', justifyContent: 'center', gap: 6, opacity }}>
+      {Array.from({ length: 6 }, (_, i) => <div key={i} style={{ boxSizing: 'border-box', width: 30, height: 10, borderRadius: 3, border: `1.5px solid ${color}`, background: full ? color : undefined, opacity: full ? 1 : 0.5 }} />)}
+    </div>
   );
 }
