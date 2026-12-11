@@ -62,14 +62,13 @@ git diff v1.2.1 v1.3.0 -- internal/controller internal/render internal/apply
 
 ## Can the move break writes?
 
-This is the risky moment. If Lynq switched to a certificate that the API server does not trust yet, every
-LynqHub and LynqForm write would fail. So Lynq adds trust first, and switches second:
+Not because of the certificate. Kubernetes gets Lynq's new certificate before Lynq starts to use it:
 
 <Illustration id="webhook-certificate" />
 
-1. The new pod adds its CA next to the certificate already trusted. Nothing is removed.
-2. Only then does it become Ready, and Kubernetes stops an old pod.
-3. Old and new pods serve different certificates for a while. The API server trusts both.
+1. **Lynq makes its own certificate**, and Kubernetes now trusts two: cert-manager's and Lynq's.
+2. **Lynq switches.** Its pods are replaced, and calls work with either certificate meanwhile.
+3. **cert-manager can go.** Nothing uses its certificate any more.
 
 A write can still fail to connect in the moment a pod stops, as in any upgrade of Lynq. Retry it.
 
@@ -119,8 +118,9 @@ certificate works:
 kubectl annotate lynqhub <name> -n <namespace> lynq-check=1 --dry-run=server
 ```
 
-**3. Remove cert-manager, if nothing else uses it.** Wait as long as you want: it is your way back.
-Never remove it before step 2. [Stop using cert-manager](/docs/upgrade#stop-using-cert-manager) has the
+**3. Remove cert-manager, if nothing else uses it.** Check the Ingresses your LynqForms create: their TLS
+certificates may come from it. Wait as long as you want: it is your way back. Never remove it before
+step 2. [Stop using cert-manager](/docs/upgrade#stop-using-cert-manager) has the
 cleanup, and the Kustomize commands.
 
 ## How do I go back?

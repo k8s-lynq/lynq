@@ -193,7 +193,9 @@ Scenarios share the world and differ in steps.
 
 - Hard-code colors, fonts or sizes outside `theme()` and the kit. If a building block is missing,
   add it to `kit.tsx` for everyone, in the same style.
-- Use icons, logos, emoji, photos, 3D or decorative gradients.
+- Use decorative icons or logos, emoji, photos, 3D or decorative gradients. When the actors are real
+  products, do show their logos (`BrandBadge`) instead of a metaphor: the owner chose them over a
+  bridge and over abstract tiles in `webhook-certificate.tsx`.
 - Show a number (count, latency, scale) that is not true and sourced.
 - Present an illustration as real output. The in-frame caption strip is hidden inside the site's
   Player (the page shows "Illustration:" under the figure); renders keep it.
