@@ -105,7 +105,7 @@ Use em recursos cujos dados precisam sobreviver à exclusão do LynqNode, como P
 
 <Callout type="warn" title="A DeletionPolicy é avaliada na criação">
 
-A `ownerReference` é definida (ou não) quando o recurso é criado. Se depois você mudar um recurso de `Delete` para `Retain`, dispare uma reconciliação para que ele passe a ser rastreado por labels. O passo a passo está em [Mudança de políticas](/docs/guides/change-policies).
+A `ownerReference` é definida (ou não) quando o recurso é criado. Se depois você mudar um recurso de `Delete` para `Retain`, dispare uma reconciliação para que ele passe a ser rastreado por labels. O passo a passo está em [Como mudar políticas](/docs/guides/change-policies).
 
 </Callout>
 
@@ -237,7 +237,7 @@ Todas as métricas estão em [Monitoramento](/docs/operate/monitoring).
 
 ## Veja também [#see-also]
 
-- [Mudança de políticas](/docs/guides/change-policies): resolução de conflitos, proteção contra exclusão em cascata e runbooks de migração de políticas
+- [Como mudar políticas](/docs/guides/change-policies): resolução de conflitos, proteção contra exclusão em cascata e runbooks de migração de políticas
 - [Exemplos de políticas](/docs/guides/policy-recipes): exemplos completos com diagramas
 - [Como ignorar campos](/docs/guides/field-ignore): como ignorar campos específicos na reconciliação
 - [Dependências](/docs/concepts/dependencies): `skipOnDependencyFailure` e o que acontece quando uma dependência falha

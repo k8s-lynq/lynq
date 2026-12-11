@@ -9,7 +9,7 @@ Lynq を本番で使う前に確認してください。
 
 - [ ] MySQL と PostgreSQL のパスワードを LynqHub の Namespace の Secret に保存し、`passwordRef` で参照している。
 - [ ] PostgreSQL を使う LynqHub は、ローカルのテスト用サーバーを除き、`sslMode: verify-full`（デフォルト）のままにしている。なお、MySQL のブロックには TLS の設定はない。
-- [ ] SQLite を使う場合、Namespace のディレクトリにファイルを置いたり差し替えたりできるのは、信頼できる管理者だけである。対象となる manager のレプリカには、読み取り専用でマウントしている。なお、同じ Namespace の LynqHub は、どれもこのファイルにクエリを実行できる。
+- [ ] SQLite を使う場合、Namespace のディレクトリにファイルを置いたり差し替えたりできるのは、信頼できる管理者だけである。LynqHub を処理する可能性のあるマネージャーレプリカには、読み取り専用でマウントしている。なお、同じ Namespace の LynqHub は、どれもこのファイルにクエリを実行できる。
 - [ ] オペレーターの ClusterRole を、LynqNode に必要な API グループだけに絞っている。
 - [ ] `secrets` へのアクセスを、LynqNode の Secret を作成する Namespace だけに絞っている。
 - [ ] Kubernetes の監査ポリシーで、`operator.lynq.sh` のリソースの変更を記録している。
