@@ -150,7 +150,7 @@ O time B passou horas tentando entender por que as mudanças sumiam.
 
 ### A causa [#the-root-cause-2]
 
-No comportamento padrão do server-side apply, quem aplica um recurso vira dono dos campos que especificou. Se outro sistema tinha valores diferentes nesses campos, valem os seus.
+No comportamento padrão do server-side apply, quem aplica um recurso vira dono dos campos que especificou. Se outro sistema tinha valores diferentes nesses campos, valem os de quem aplicou.
 
 ### A solução: `conflictPolicy: Stuck` [#the-solution-conflictpolicy-stuck]
 
