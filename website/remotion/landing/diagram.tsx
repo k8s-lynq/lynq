@@ -1,10 +1,19 @@
-import type { ReactNode } from 'react';
-import { staticFile } from 'remotion';
+import type { CSSProperties, ReactNode } from 'react';
+import { staticFile, useCurrentScale } from 'remotion';
 import { between } from '../kit';
 import { HEIGHT, WIDTH, type Theme } from '../theme';
 
 export function tint(color: string, opacity: number) {
   return `color-mix(in srgb, ${color} ${opacity}%, transparent)`;
+}
+
+/**
+ * The hero's thin lines at any size: the canvas is scaled to the page, so the width that stays
+ * ~1.5 px on screen depends on the player's scale. Set on the svg; strokes use `var(--line)`.
+ */
+export function useLineStyle() {
+  const scale = useCurrentScale({ dontThrowIfOutsideOfRemotion: true });
+  return { '--line': `${Math.min(4, Math.max(2, 1.5 / scale))}px` } as CSSProperties;
 }
 
 export function Diagram({ frame, duration, name, children }: {
@@ -13,6 +22,7 @@ export function Diagram({ frame, duration, name, children }: {
   name: string;
   children: ReactNode;
 }) {
+  const line = useLineStyle();
   return (
     <svg
       viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
@@ -20,7 +30,7 @@ export function Diagram({ frame, duration, name, children }: {
       height={HEIGHT}
       aria-hidden
       data-landing-scene={name}
-      style={{ opacity: 1 - between(frame, duration - 0.45, duration) }}
+      style={{ ...line, opacity: 1 - between(frame, duration - 0.45, duration) }}
     >
       {children}
     </svg>
@@ -50,11 +60,14 @@ export function BrandBadge({ t, mark, x, y, size = 96, opacity = 1, depth = 0 }:
   return (
     <g transform={`translate(${x} ${y})${depth ? ` rotate(${5 * depth})` : ''}`} opacity={opacity} data-brand={mark}
       style={depth > 0 ? { filter: `grayscale(${muted})` } : undefined}>
+      {mark === 'lynq' && (
+        <rect x={-size / 2 - 5} y={-size / 2 - 5} width={size + 10} height={size + 10} rx={size * 0.23 + 5} fill="none" stroke={tint(t.muted, 12)} strokeWidth="10" />
+      )}
       <rect
         x={-size / 2} y={-size / 2} width={size} height={size} rx={size * 0.23}
-        fill={depth ? `color-mix(in srgb, ${t.surfaceMuted} ${muted * 100}%, ${t.surface})` : t.surface}
+        fill={mark === 'lynq' ? `color-mix(in srgb, ${t.primary} 10%, ${t.bg})` : depth ? `color-mix(in srgb, ${t.surfaceMuted} ${muted * 100}%, ${t.surface})` : t.surface}
         stroke={depth ? `color-mix(in srgb, ${tint(t.muted, 42)} ${muted * 100}%, ${border})` : border}
-        strokeWidth={3}
+        strokeWidth="var(--line)"
       />
       <image
         href={staticFile(MARKS[mark])}
@@ -93,7 +106,7 @@ export function Check({ x, y, color }: { x: number; y: number; color: string }) 
     <path
       d="M-8 0l5 5 11-12"
       transform={`translate(${x} ${y})`}
-      fill="none" stroke={color} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"
+      fill="none" stroke={color} strokeWidth="calc(var(--line) * 1.2)" strokeLinecap="round" strokeLinejoin="round"
     />
   );
 }

@@ -12,7 +12,7 @@
 // ResourceConflict) and Degraded are set from the counts (:1261-1297). Under SSA force=true only the
 // conflicting fields change manager.
 import { interpolate, useCurrentFrame } from 'remotion';
-import { Callout, Scene, Zone, between, sec, springIn, type Step } from '../kit';
+import { Callout, Scene, Zone, between, edge, sec, springIn, tint, type Step } from '../kit';
 import { theme, type Theme, type ThemeName } from '../theme';
 
 const TOTAL = 18;
@@ -73,7 +73,7 @@ export function ConflictPolicy({ themeName = 'dark', scenario = 'Stuck' }: { the
   const force = sc === 'Force';
   const after = (s: number) => frame >= sec(s);
   const pop = (s: number) =>
-    interpolate(frame, [sec(s), sec(s + 0.18), sec(s + 0.5)], [1, 1.1, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+    interpolate(frame, [sec(s), sec(s + 0.18), sec(s + 0.5)], [1, 1.06, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
 
   const helm = t.status.info;
   const lynq = t.primary;
@@ -119,7 +119,7 @@ export function ConflictPolicy({ themeName = 'dark', scenario = 'Stuck' }: { the
           width: CARD.w,
           height: CARD.h,
           borderRadius: 22,
-          border: `3px solid ${t.border}`,
+          border: `1.5px solid ${t.border}`,
           background: t.surface,
           opacity: appear(1),
         }}
@@ -141,15 +141,15 @@ export function ConflictPolicy({ themeName = 'dark', scenario = 'Stuck' }: { the
               borderRadius: 12,
               opacity: appear(1),
               scale: String(keep * (i === 0 && taken ? pop(T.hit) : 1)),
-              background: `${owner}${i === 0 ? '55' : '33'}`,
-              border: `4px solid ${flash > 0.05 ? t.status.failed : owner}`,
-              boxShadow: flash > 0.05 ? `0 0 0 ${10 * flash}px ${t.status.failed}33` : ringed ? `0 0 0 8px ${owner}33` : 'none',
+              background: tint(t, owner, i === 0 ? 26 : 12),
+              border: `1.5px solid ${edge(flash > 0.05 ? t.status.failed : owner, 70)}`,
+              boxShadow: flash > 0.05 ? `0 0 0 ${6 * flash}px ${edge(t.status.failed, 14)}` : ringed ? `0 0 0 6px ${edge(owner, 14)}` : 'none',
               display: 'flex',
               alignItems: 'center',
               paddingLeft: 18,
               fontFamily: t.font.mono,
               fontSize: 26,
-              fontWeight: 700,
+              fontWeight: 600,
               color: t.fg,
               whiteSpace: 'nowrap',
             }}
@@ -174,14 +174,16 @@ export function ConflictPolicy({ themeName = 'dark', scenario = 'Stuck' }: { the
             borderRadius: 12,
             opacity: chipOpacity,
             scale: String(0.6 + 0.4 * chipIn),
-            background: lynq,
+            boxSizing: 'border-box',
+            background: tint(t, lynq, 30),
+            border: `2px solid ${edge(lynq, 85)}`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             fontFamily: t.font.mono,
             fontSize: 26,
-            fontWeight: 700,
-            color: t.bg,
+            fontWeight: 600,
+            color: t.fg,
           }}
         >
           8080
@@ -197,7 +199,7 @@ export function ConflictPolicy({ themeName = 'dark', scenario = 'Stuck' }: { the
   );
 }
 
-/** A solid square in one color (an actor: the LynqNode or another field manager). */
+/** A tinted square in one color (an actor: the LynqNode or another field manager). */
 function Square({ t, x, y, color, appear, scale = 1, ring }: {
   t: Theme; x: number; y: number; color: string; appear: number; scale?: number; ring?: string | null;
 }) {
@@ -212,9 +214,10 @@ function Square({ t, x, y, color, appear, scale = 1, ring }: {
         borderRadius: 24,
         opacity: appear,
         scale: String((0.6 + 0.4 * appear) * scale),
-        background: color,
-        boxShadow: ring ? `0 0 0 10px ${ring}33` : 'none',
-        border: `2px solid ${t.bg}`,
+        boxSizing: 'border-box',
+        background: tint(t, color, 30),
+        boxShadow: ring ? `0 0 0 6px ${edge(ring, 14)}` : 'none',
+        border: `2px solid ${edge(color, 85)}`,
       }}
     />
   );

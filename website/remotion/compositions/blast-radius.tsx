@@ -16,8 +16,8 @@
 //   rollout at once; internal/controller/lynqform_controller.go:438-439,475-519 — phase Failed and
 //   the RolloutFailed event. With maxSkew 0 there is no status.rollout (:450), so no phase is shown.
 import { interpolate, useCurrentFrame } from 'remotion';
-import { Callout, Chevron, Scene, Zone, between, sec, springIn, type Step } from '../kit';
-import { theme, type Theme, type ThemeName } from '../theme';
+import { Badge, Callout, Chevron, Gate, Scene, Tile, Zone, between, ink, sec, springIn, type Step, type TileState } from '../kit';
+import { theme, type ThemeName } from '../theme';
 
 const TOTAL = 25;
 const FULL = { x: 640, y: 296, scale: 1 };
@@ -104,11 +104,11 @@ export function BlastRadius({ themeName = 'dark', scenario = 'unbounded' }: { th
   return (
     <Scene t={t} frame={frame} steps={STEPS[sc]} caption={blastRadiusMeta.caption} total={TOTAL}>
       <Zone t={t} x={pool.x + SPAN / 2} y={96} text="v1" appear={springIn(frame, 0.3)} />
-      <TemplateChange t={t} frame={frame} at={T.change} />
+      <Badge t={t} frame={frame} fromSec={T.change} y={18} parts={[['image', t.kind.form], ['v1 → v2', t.status.failed], ['strategy: Recreate', t.muted]]} />
 
       {bounded ? (
         <>
-          <GateFrame t={t} appear={gateIn} stopped={T.stop !== undefined ? springIn(frame, T.stop, 0.5) : 0} />
+          <Gate t={t} x={GATE.x} y={GATE.y} slots={3} tile={TILE} gap={GAP} label="maxSkew: 3" appear={gateIn} color={T.stop !== undefined && springIn(frame, T.stop, 0.5) > 0.5 ? t.status.failed : undefined} />
           <Chevron t={t} x={pool.x + SPAN + 40} y={255} appear={gateIn} />
         </>
       ) : null}
@@ -116,10 +116,10 @@ export function BlastRadius({ themeName = 'dark', scenario = 'unbounded' }: { th
       {/* the readiness timeout running out: one bar under whatever is updating */}
       {timerIn > 0.01 ? (
         <div style={{ position: 'absolute', left: timer.x, top: timer.y, width: timer.w, opacity: timerIn }}>
-          <div style={{ height: 10, borderRadius: 5, background: `${t.status.progressing}33` }}>
-            <div style={{ width: `${timerP * 100}%`, height: 10, borderRadius: 5, background: t.status.progressing }} />
+          <div style={{ height: 6, borderRadius: 3, background: `${t.status.progressing}33` }}>
+            <div style={{ width: `${timerP * 100}%`, height: 6, borderRadius: 3, background: t.status.progressing }} />
           </div>
-          <div style={{ marginTop: 10, textAlign: 'center', fontFamily: t.font.mono, fontSize: 24, fontWeight: 700, color: t.status.progressing }}>
+          <div style={{ marginTop: 10, textAlign: 'center', fontFamily: t.font.mono, fontSize: 24, fontWeight: 600, color: ink(t, t.status.progressing) }}>
             5 min
           </div>
         </div>
@@ -172,117 +172,9 @@ export function BlastRadius({ themeName = 'dark', scenario = 'unbounded' }: { th
     // While v2 is starting, the updating tiles breathe; after the timeout they hold, red.
     const breathe = updating && !failed && frame >= sec(T.timer[0]) ? 0.5 + 0.5 * Math.sin((frame / 30) * Math.PI * 2) : 0;
     const keepPop = bounded && !hit && T.keep !== undefined
-      ? interpolate(frame, [sec(T.keep), sec(T.keep + 0.18), sec(T.keep + 0.5)], [1, 1.1, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+      ? interpolate(frame, [sec(T.keep), sec(T.keep + 0.18), sec(T.keep + 0.5)], [1, 1.06, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
       : 1;
-    const amber = t.status.progressing;
-    const red = t.status.failed;
-    const fill = failed ? red : updating ? amber : `${t.kind.resource}40`;
-    const border = failed || updating ? 'transparent' : waiting ? t.muted : `${t.kind.resource}99`;
-    const glow = failed ? red : updating ? amber : null;
-    return (
-      <div
-        key={i}
-        style={{
-          position: 'absolute',
-          left: x,
-          top: y,
-          width: TILE,
-          height: TILE,
-          borderRadius: 16,
-          opacity: appear,
-          scale: String((0.6 + 0.4 * appear) * (1 + 0.05 * breathe) * keepPop),
-          background: fill,
-          border: `4px ${waiting ? 'dashed' : 'solid'} ${border}`,
-          boxShadow: glow ? `0 0 0 ${8 + breathe * 5}px ${glow}33` : 'none',
-        }}
-      />
-    );
+    const state: TileState = failed ? 'stuck' : updating ? 'updating' : waiting ? 'waiting' : 'idle';
+    return <Tile key={i} t={t} x={x} y={y} size={TILE} state={state} appear={appear} scale={(1 + 0.02 * breathe) * keepPop} />;
   }
-}
-
-/** The template change, as in rollout-maxskew: one pill, the bad version in red, and the strategy. */
-function TemplateChange({ t, frame, at }: { t: Theme; frame: number; at: number }) {
-  const p = springIn(frame, at);
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        left: 640,
-        top: 18,
-        translate: '-50% 0',
-        opacity: p,
-        scale: String(0.9 + 0.1 * p),
-        display: 'flex',
-        alignItems: 'center',
-        gap: 14,
-        padding: '10px 22px',
-        borderRadius: 999,
-        border: `2px solid ${t.kind.form}`,
-        fontFamily: t.font.mono,
-        fontSize: 26,
-        fontWeight: 700,
-        whiteSpace: 'nowrap',
-      }}
-    >
-      <span style={{ color: t.kind.form }}>image</span>
-      <span style={{ color: t.muted, textDecoration: 'line-through', textDecorationThickness: 3 }}>v1</span>
-      <span style={{ color: t.status.failed }}>v2</span>
-      <span style={{ color: t.border }}>|</span>
-      <span style={{ color: t.muted }}>strategy: Recreate</span>
-    </div>
-  );
-}
-
-/** The maxSkew gate (three slots). It turns red when the rollout stops. */
-function GateFrame({ t, appear, stopped }: { t: Theme; appear: number; stopped: number }) {
-  const c = stopped > 0.5 ? t.status.failed : t.status.progressing;
-  return (
-    <>
-      <div
-        style={{
-          position: 'absolute',
-          left: GATE.x - 26,
-          top: GATE.y - 26,
-          width: TILE + 52,
-          height: SPAN + 52,
-          borderRadius: 22,
-          border: `3px solid ${c}`,
-          background: `${c}12`,
-          opacity: appear,
-          scale: String(0.94 + 0.06 * appear),
-        }}
-      />
-      {[0, 1, 2].map((s) => (
-        <div
-          key={s}
-          style={{
-            position: 'absolute',
-            left: slotPos(s).x,
-            top: slotPos(s).y,
-            width: TILE,
-            height: TILE,
-            borderRadius: 16,
-            border: `2px dashed ${c}`,
-            opacity: appear * 0.7,
-          }}
-        />
-      ))}
-      <div
-        style={{
-          position: 'absolute',
-          left: GATE.x + TILE / 2,
-          top: GATE.y + SPAN + 44,
-          translate: '-50% 0',
-          opacity: appear,
-          fontFamily: t.font.mono,
-          fontSize: 26,
-          fontWeight: 700,
-          color: c,
-          whiteSpace: 'nowrap',
-        }}
-      >
-        maxSkew: 3
-      </div>
-    </>
-  );
 }

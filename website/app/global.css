@@ -45,6 +45,11 @@
   --font-mono: var(--font-jetbrains), ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
+/* neutral.css sets its own dark page color; keep the page on Lynq's, like the illustrations. */
+.dark {
+  --color-fd-background: var(--lynq-background);
+}
+
 /* neutral.css darkens the sidebar with its own values; keep it on Lynq tokens. */
 .dark #nd-sidebar {
   --color-fd-muted: var(--lynq-surface-muted);

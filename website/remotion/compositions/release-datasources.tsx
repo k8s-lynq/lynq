@@ -4,7 +4,7 @@
 // - api/v1 LynqHub source types mysql, postgresql, sqlite (CHANGELOG [1.2.0] "Added").
 // - The same valueMappings and node lifecycle apply to every datasource (docs/guides/datasource).
 import { AbsoluteFill, interpolate, useCurrentFrame } from 'remotion';
-import { between, pop, sec, springIn, Tile, Wire } from '../kit';
+import { Tile, Wire, between, edge, ink, pop, sec, springIn, tint } from '../kit';
 import { theme, type Theme, type ThemeName } from '../theme';
 
 const TOTAL = 8;
@@ -90,16 +90,16 @@ export function ReleaseDatasources({ themeName = 'dark' }: { themeName?: ThemeNa
             width: HUB.w,
             height: HUB.h,
             borderRadius: 22,
-            border: `6px solid ${t.kind.hub}`,
-            background: `${t.kind.hub}1a`,
+            border: `2px solid ${edge(t.kind.hub)}`,
+            background: tint(t, t.kind.hub),
             scale: String(SOURCES.reduce((s, _, k) => s * pop(frame, turn(k) + 0.9), 1)),
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             fontFamily: t.font.mono,
             fontSize: 40,
-            fontWeight: 700,
-            color: t.kind.hub,
+            fontWeight: 600,
+            color: ink(t, t.kind.hub),
           }}
         >
           LynqHub
@@ -114,10 +114,10 @@ export function ReleaseDatasources({ themeName = 'dark' }: { themeName?: ThemeNa
             width: CLUSTER.w,
             height: CLUSTER.h,
             borderRadius: 28,
-            border: `5px solid ${t.border}`,
+            border: `2px solid ${t.border}`,
           }}
         />
-        <div style={{ position: 'absolute', left: CLUSTER.x + CLUSTER.w / 2, top: CLUSTER.y + 22, translate: '-50% 0', fontFamily: t.font.mono, fontSize: 34, fontWeight: 700, whiteSpace: 'nowrap' }}>
+        <div style={{ position: 'absolute', left: CLUSTER.x + CLUSTER.w / 2, top: CLUSTER.y + 22, translate: '-50% 0', fontFamily: t.font.mono, fontSize: 34, fontWeight: 600, whiteSpace: 'nowrap' }}>
           Kubernetes
         </div>
         {SOURCES.map((_, i) => {
@@ -145,9 +145,8 @@ function SourceCard({ t, x, y, label, isNew, active }: {
         width: CARD.w,
         height: CARD.h,
         borderRadius: 22,
-        border: `5px solid ${active > 0.05 ? t.kind.row : t.border}`,
+        border: `2px solid ${active > 0.05 ? edge(t.kind.row, 85) : t.border}`,
         background: t.surface,
-        boxShadow: active > 0.05 ? `0 0 ${28 * active}px ${t.kind.row}55` : 'none',
         padding: '20px 26px',
         boxSizing: 'border-box',
         display: 'flex',
@@ -156,15 +155,15 @@ function SourceCard({ t, x, y, label, isNew, active }: {
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <span style={{ fontFamily: t.font.mono, fontSize: 34, fontWeight: 700 }}>{label}</span>
+        <span style={{ fontFamily: t.font.mono, fontSize: 34, fontWeight: 600 }}>{label}</span>
         {isNew ? (
-          <span style={{ fontFamily: t.font.mono, fontSize: 22, fontWeight: 700, color: t.bg, background: t.primary, borderRadius: 999, padding: '2px 14px' }}>
+          <span style={{ fontFamily: t.font.mono, fontSize: 22, fontWeight: 600, color: ink(t, t.primary), background: tint(t, t.primary), borderRadius: 999, padding: '2px 14px' }}>
             new
           </span>
         ) : null}
       </div>
       {[0, 1].map((r) => (
-        <div key={r} style={{ height: 22, borderRadius: 8, background: `${t.kind.row}${r === 0 ? 'cc' : '55'}`, border: `2px solid ${t.kind.row}` }} />
+        <div key={r} style={{ height: 22, borderRadius: 8, background: edge(t.kind.row, r === 0 ? 40 : 16), border: `1.5px solid ${edge(t.kind.row)}` }} />
       ))}
     </div>
   );

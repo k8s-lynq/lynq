@@ -7,7 +7,7 @@
 // removed.
 import { useCurrentFrame } from 'remotion';
 import { LandingLifecycle } from '../landing/lifecycle';
-import { Chevron, Scene, Tile, Zone, sec, springIn, type Step, type TileState } from '../kit';
+import { Chevron, Scene, Tile, Zone, edge, sec, springIn, tint, type Step, type TileState } from '../kit';
 import { theme, type Theme, type ThemeName } from '../theme';
 
 const TOTAL = 23;
@@ -93,14 +93,14 @@ function RowAndStack({ t, frame, row, i }: { t: Theme; frame: number; row: Row; 
           borderRadius: 16,
           translate: `${(1 - appear) * -40}px 0`,
           opacity: appear,
-          border: `4px ${active ? 'solid' : 'dashed'} ${active ? t.kind.row : t.border}`,
-          background: active ? `${t.kind.row}1f` : 'transparent',
+          border: `2px ${active ? 'solid' : 'dashed'} ${active ? edge(t.kind.row) : t.border}`,
+          background: active ? tint(t, t.kind.row) : 'transparent',
           display: 'flex',
           alignItems: 'center',
           paddingLeft: 24,
           fontFamily: t.font.mono,
           fontSize: 30,
-          fontWeight: 700,
+          fontWeight: 600,
           color: active ? t.fg : t.muted,
         }}
       >
@@ -112,11 +112,11 @@ function RowAndStack({ t, frame, row, i }: { t: Theme; frame: number; row: Row; 
           style={{
             position: 'absolute',
             left: ROW_X + ROW_W + 16,
-            top: y + ROW_H / 2 - 2,
+            top: y + ROW_H / 2 - 1,
             width: (STACK_X - 16 - (ROW_X + ROW_W + 16)) * born,
-            height: 4,
-            borderRadius: 2,
-            background: `${t.kind.row}80`,
+            height: 2,
+            borderRadius: 1,
+            background: edge(t.kind.row, 45),
             opacity: 1 - gone,
           }}
         />
@@ -129,7 +129,7 @@ function RowAndStack({ t, frame, row, i }: { t: Theme; frame: number; row: Row; 
             // A hand edit on acme's middle resource, then reverted by Lynq.
             const edited = row.id === 'acme' && k === 1 && frame >= sec(11.6) && frame < sec(13.6);
             if (edited) state = 'stuck';
-            const shake = row.id === 'acme' && k === 1 && frame >= sec(11.6) && frame < sec(12.2) ? Math.sin(frame * 2.4) * 6 : 0;
+            const shake = row.id === 'acme' && k === 1 && frame >= sec(11.6) && frame < sec(12.2) ? Math.sin(frame * 2.4) * 3 : 0;
             return (
               <Tile
                 key={k}

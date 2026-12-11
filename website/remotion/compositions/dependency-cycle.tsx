@@ -11,7 +11,7 @@
 // condition, so nodes are still created) and api/v1/lynqform_webhook.go (~141, ~213–240: cycle
 // check on admission).
 import { useCurrentFrame } from 'remotion';
-import { Callout, Scene, Tile, pop, sec, springIn, type Step, type TileState } from '../kit';
+import { Callout, Scene, Tile, edge, ink, pop, sec, springIn, type Step, type TileState } from '../kit';
 import { theme, type Theme, type ThemeName } from '../theme';
 
 const TOTAL = 16;
@@ -95,8 +95,8 @@ function NodeZone({ t, color, appear, scale }: { t: Theme; color: string; appear
           width: ZONE.w,
           height: ZONE.h,
           borderRadius: 26,
-          border: `3px solid ${color}`,
-          background: `${color}12`,
+          border: `1.5px solid ${edge(color, color === t.border ? 100 : 40)}`,
+          background: edge(color, 5),
           opacity: appear,
         }}
       />
@@ -110,8 +110,8 @@ function NodeZone({ t, color, appear, scale }: { t: Theme; color: string; appear
           opacity: appear,
           fontFamily: t.font.mono,
           fontSize: 28,
-          fontWeight: 700,
-          color: color === t.border ? t.muted : color,
+          fontWeight: 600,
+          color: color === t.border ? t.muted : ink(t, color),
           whiteSpace: 'nowrap',
         }}
       >
@@ -142,7 +142,7 @@ function Named({ t, x, y, state, label, appear, scale = 1, ring }: {
           opacity: appear * (state === 'off' ? 0.6 : 1),
           fontFamily: t.font.mono,
           fontSize: 34,
-          fontWeight: 700,
+          fontWeight: 600,
           color: t.fg,
         }}
       >
@@ -164,15 +164,15 @@ function Arc({ from, to, side, draw, color }: {
   const c1 = l(from, { x: cx, y: cy });
   const end = l(c1, l({ x: cx, y: cy }, to));
   const a = Math.atan2(to.y - cy, to.x - cx);
-  const hd = 18;
+  const hd = 14;
   return (
     <svg style={{ position: 'absolute', inset: 0, overflow: 'visible' }} width={1} height={1} aria-hidden>
       <path
         d={`M ${from.x} ${from.y} Q ${c1.x} ${c1.y} ${end.x} ${end.y}`}
         fill="none"
         stroke={color}
-        strokeWidth={4}
-        strokeDasharray="10 10"
+        strokeWidth={2.5}
+        strokeDasharray="6 8"
         strokeLinecap="round"
       />
       {draw > 0.98 ? (

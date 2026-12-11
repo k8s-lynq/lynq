@@ -16,7 +16,7 @@
 // pulls its image (~40s). Spare room is tight, so the unpaced queue runs past 300s. Removing
 // unneeded nodes is compressed: the Cluster Autoscaler waits ~10 min (scale-down-unneeded-time).
 import { AbsoluteFill, interpolate, useCurrentFrame } from 'remotion';
-import { Scene, sec, springIn, type Step } from '../kit';
+import { Scene, edge, ink, sec, springIn, tint, type Step } from '../kit';
 import { theme, type Theme, type ThemeName } from '../theme';
 
 const TOTAL = 21;
@@ -255,9 +255,9 @@ function cellStyle(t: Theme, st: NodeState): { fill: string; stroke?: string } {
     case 'pending':
       return { fill: 'none', stroke: t.status.progressing };
     case 'notReady':
-      return { fill: t.status.progressing };
+      return { fill: tint(t, t.status.progressing, 75) };
     case 'ready':
-      return { fill: t.primary };
+      return { fill: tint(t, t.primary, 55) };
     case 'degraded':
       return { fill: t.status.failed };
     default:
@@ -306,7 +306,7 @@ function Panel({ t, frame, x, side, plans, capped, label, setting }: {
 
   return (
     <div style={{ position: 'absolute', left: 0, top: 0, opacity: appear }}>
-      <div style={{ position: 'absolute', left: x, top: 0, fontSize: 28, fontWeight: 650, whiteSpace: 'nowrap' }}>{label}</div>
+      <div style={{ position: 'absolute', left: x, top: 0, fontSize: 28, fontWeight: 600, whiteSpace: 'nowrap' }}>{label}</div>
       <div style={{ position: 'absolute', left: x + PANEL_W, top: 4, translate: '-100% 0', fontFamily: t.font.mono, fontSize: 22, color: t.muted, whiteSpace: 'nowrap' }}>
         {setting}
       </div>
@@ -327,7 +327,7 @@ function Panel({ t, frame, x, side, plans, capped, label, setting }: {
           {/* the closing danger zone: diagonal hazard hatch */}
           <pattern id={`${id}-hazard`} width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="12" height="12" fill={`${red}2e`} />
-            <rect width="5" height="12" fill={red} opacity={0.75} />
+            <rect width="5" height="12" fill={red} opacity={0.45} />
           </pattern>
           <clipPath id={`${id}-under`}>
             <polygon points={under} />
@@ -343,16 +343,16 @@ function Panel({ t, frame, x, side, plans, capped, label, setting }: {
         {/* LynqNodes rolling out: amber within the cluster's capacity, red beyond it */}
         <g clipPath={`url(#${id}-under)`} opacity={dim}>
           <path d={area} fill={`url(#${id}-dots-a)`} />
-          <path d={line} fill="none" stroke={amber} strokeWidth={4} strokeLinejoin="round" />
+          <path d={line} fill="none" stroke={amber} strokeWidth={2.5} strokeLinejoin="round" />
         </g>
         <g clipPath={`url(#${id}-over)`}>
           <path d={area} fill={`url(#${id}-dots-r)`} />
-          <path d={line} fill="none" stroke={red} strokeWidth={4} strokeLinejoin="round" />
+          <path d={line} fill="none" stroke={red} strokeWidth={2.5} strokeLinejoin="round" />
         </g>
         {s <= RUN_END && <circle cx={head[0]} cy={head[1]} r={7} fill={over ? red : amber} />}
         {/* the spike is taller than the chart: say how tall */}
         {scales && s >= START + 0.3 && (
-          <text x={xOf(x, START) - 10} y={PLOT.top + 22} textAnchor="end" fill={red} fontFamily={t.font.mono} fontSize={22} fontWeight={700}
+          <text x={xOf(x, START) - 10} y={PLOT.top + 22} textAnchor="end" fill={red} fontFamily={t.font.mono} fontSize={22} fontWeight={600}
             opacity={springIn(frame, START + 0.3, 0.3) * dim}>
             ↑ {NODES}
           </text>
@@ -381,11 +381,11 @@ function Panel({ t, frame, x, side, plans, capped, label, setting }: {
             {/* the storm: the real shape of the stretch above capacity */}
             <g clipPath={`url(#${id}-over)`}>
               <path d={area} fill={`url(#${id}-hazard)`} />
-              <path d={area} fill="none" stroke={red} strokeWidth={3 + 5 * pulse} strokeOpacity={0.6 + 0.4 * pulse} strokeLinejoin="round" />
+              <path d={area} fill="none" stroke={red} strokeWidth={2 + 2 * pulse} strokeOpacity={0.6 + 0.4 * pulse} strokeLinejoin="round" />
             </g>
             {/* the Degraded stretch, in the same hatch, along the baseline */}
             <rect x={xOf(x, TIMEOUT_AT)} y={yOf(0) + 6} width={xOf(x, UNPACED_DONE) - xOf(x, TIMEOUT_AT)} height={12} rx={3}
-              fill={`url(#${id}-hazard)`} stroke={red} strokeWidth={2 + 3 * pulse} strokeOpacity={0.6 + 0.4 * pulse} />
+              fill={`url(#${id}-hazard)`} stroke={red} strokeWidth={1.5 + 1.5 * pulse} strokeOpacity={0.6 + 0.4 * pulse} />
           </g>
         ) : (
           <rect x={xOf(x, START)} y={yOf(SKEW) - 8} width={xOf(x, PACED_DONE) - xOf(x, START)} height={yOf(0) - yOf(SKEW) + 8}
@@ -482,12 +482,12 @@ function Tag({ t, frame, at, until, x, y, text, color, solid }: {
         opacity: p,
         padding: '4px 12px',
         borderRadius: 999,
-        background: solid ? color : t.surface,
-        border: `2px solid ${color}`,
-        color: solid ? t.bg : color,
+        background: tint(t, color, solid ? 20 : 8),
+        border: `1.5px solid ${edge(color, 45)}`,
+        color: ink(t, color),
         fontFamily: t.font.mono,
         fontSize: 22,
-        fontWeight: 700,
+        fontWeight: 600,
         whiteSpace: 'nowrap',
       }}
     >
@@ -549,14 +549,14 @@ function Box({ t, tone, title, rows }: { t: Theme; tone: string; title: string; 
         fontSize: 22,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, color: t.fg, fontWeight: 700 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, color: t.fg, fontWeight: 600 }}>
         <span style={{ width: 14, height: 14, borderRadius: 999, background: tone, flex: 'none' }} />
         {title}
       </div>
       {rows.map(([k, v, c]) => (
         <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 24, lineHeight: 1.55 }}>
           <span style={{ color: t.muted }}>{k}:</span>
-          <span style={{ color: c, fontWeight: 700 }}>{v}</span>
+          <span style={{ color: c, fontWeight: 600 }}>{v}</span>
         </div>
       ))}
     </div>

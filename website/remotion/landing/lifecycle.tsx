@@ -53,17 +53,17 @@ export function LandingLifecycle({ t, duration }: { t: Theme; duration: number }
         <rect
           x="65" y="156" width="403" height="485" rx="34"
           fill={tint(t.primary, 3)} fillOpacity={outline}
-          stroke={tint(t.primary, 48)} strokeWidth="4"
+          stroke={tint(t.primary, 48)} strokeWidth="var(--line)"
           pathLength="1" strokeDasharray="1" strokeDashoffset={1 - outline}
           data-table-outline
         />
-        <g opacity={heading} stroke={tint(t.muted, 61)} strokeWidth="5" strokeLinecap="round">
+        <g opacity={heading} stroke={tint(t.muted, 61)} strokeWidth="calc(var(--line) * 1.2)" strokeLinecap="round">
           <path d="M106 214h325" stroke={tint(t.primary, 27)} />
           <path d="M161 191h74m38 0h52m40 0h27" />
         </g>
         <rect
           x="799" y="156" width="416" height="485" rx="34"
-          fill={tint(t.kind.hub, 5)} stroke={tint(t.kind.hub, 51)} strokeWidth="4"
+          fill={tint(t.kind.hub, 5)} stroke={tint(t.kind.hub, 51)} strokeWidth="var(--line)"
           opacity={cluster} data-cluster-boundary
         />
 
@@ -127,7 +127,7 @@ function RecordAndStack({ t, frame, row, index }: {
   return (
     <g>
       {out > 0 && withdrawn < 1 && (
-        <g opacity={1 - withdrawn} fill="none" strokeWidth="5" strokeLinecap="round">
+        <g opacity={1 - withdrawn} fill="none" strokeWidth="calc(var(--line) * 1.2)" strokeLinecap="round">
           <path d={stroke(inlet)} pathLength="1" strokeDasharray="1" strokeDashoffset={1 - out} stroke={tint(rowColor, 48)} />
           <path d={stroke(outlet)} pathLength="1" strokeDasharray="1" strokeDashoffset={1 - back} stroke={tint(rowColor, 48)} />
         </g>
@@ -142,12 +142,12 @@ function RecordAndStack({ t, frame, row, index }: {
       >
         <rect
           x="101" y="-31" width="333" height="62" rx="15" fill={t.surface}
-          stroke={tint(active ? rowColor : t.muted, active ? 73 : 49)} strokeWidth="4"
+          stroke={tint(active ? rowColor : t.muted, active ? 73 : 49)} strokeWidth="var(--line)"
           strokeDasharray={active ? undefined : '10 9'}
         />
         <Identity shape={row.shape} x={132} y={0} color={active ? rowColor : tint(rowColor, 54)} />
-        <path d="M171 0h69m23 0h44" stroke={tint(t.muted, active ? 60 : 36)} strokeWidth="6" strokeLinecap="round" />
-        <rect x="346" y="-14" width="58" height="28" rx="14" fill={tint(active ? rowColor : t.muted, 19)} stroke={tint(active ? rowColor : t.muted, 60)} strokeWidth="3" />
+        <path d="M171 0h69m23 0h44" stroke={tint(t.muted, active ? 60 : 36)} strokeWidth="calc(var(--line) * 1.6)" strokeLinecap="round" />
+        <rect x="346" y="-14" width="58" height="28" rx="14" fill={tint(active ? rowColor : t.muted, 19)} stroke={tint(active ? rowColor : t.muted, 60)} strokeWidth="var(--line)" />
         <circle cx={active ? 389 : 362} r="7.5" fill={active ? rowColor : t.muted} />
       </g>
 
@@ -158,7 +158,7 @@ function RecordAndStack({ t, frame, row, index }: {
           data-stack={row.id}
         >
           <Identity shape={row.shape} x={849} y={0} color={rowColor} />
-          <path d="M872 0h298" stroke={tint(rowColor, 28)} strokeWidth="4" />
+          <path d="M872 0h298" stroke={tint(rowColor, 28)} strokeWidth="var(--line)" />
           {RESOURCES.map((kind, i) => {
             if (row.publishes === null) return null;
             const birth = springIn(frame, row.publishes + 0.9 + i * 0.15, 0.5);
@@ -198,18 +198,18 @@ function Resource({ t, kind, state, color, x, opacity, drift, withdrawal }: {
     >
       <rect
         x="-37" y="-30" width="74" height="60" rx="14"
-        fill={ready ? `color-mix(in srgb, ${outline} 14%, ${t.surface})` : t.surface}
-        stroke={tint(outline, 82)} strokeWidth="4"
+        fill={ready ? `color-mix(in srgb, ${outline} 18%, ${t.bg})` : t.bg}
+        stroke={tint(outline, 82)} strokeWidth="var(--line)"
         strokeDasharray={ready ? undefined : '9 6'}
       />
-      <g fill="none" stroke={ready ? t.fg : outline} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+      <g fill="none" stroke={ready ? t.fg : outline} strokeWidth="var(--line)" strokeLinecap="round" strokeLinejoin="round">
         {kind === 'deployment' && <><rect x="-16" y="-13" width="19" height="19" rx="3" /><path d="M0 12h14V-2" /></>}
         {kind === 'service' && <><path d="M-15 0h30" /><circle cx="-13" r="4" fill={t.surface} /><circle r="5" fill={t.surface} /><circle cx="13" r="4" fill={t.surface} /></>}
         {kind === 'ingress' && <path d="M-13-10v17h27m-6-7 7 7-7 7" />}
       </g>
       {ready && <Check x={25} y={-19} color={color} />}
       {state === 'drift' && (
-        <path d="M17-28l17 17m0-17L17-11" stroke={outline} strokeWidth="5" strokeLinecap="round" />
+        <path d="M17-28l17 17m0-17L17-11" stroke={outline} strokeWidth="calc(var(--line) * 1.2)" strokeLinecap="round" />
       )}
     </g>
   );

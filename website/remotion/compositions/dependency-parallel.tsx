@@ -11,7 +11,7 @@
 // in the same pass) and internal/readiness/checker.go (~97: ConfigMap/Secret/ServiceAccount are
 // Ready once they exist).
 import { useCurrentFrame } from 'remotion';
-import { Callout, Scene, Tile, pop, sec, springIn, type Step, type TileState } from '../kit';
+import { Callout, Scene, Tile, edge, ink, pop, sec, springIn, type Step, type TileState } from '../kit';
 import { theme, type Theme, type ThemeName } from '../theme';
 
 const TOTAL = 21.5;
@@ -82,7 +82,7 @@ export function DependencyParallel({ themeName = 'dark' }: { themeName?: ThemeNa
 
   const mid = (p: { x: number; y: number }) => ({ x: p.x + S / 2, y: p.y + S / 2 });
   /** Center to center, trimmed where the line leaves each tile, so it never crosses a tile. */
-  const edge = (from: { x: number; y: number }, to: { x: number; y: number }) => {
+  const trim = (from: { x: number; y: number }, to: { x: number; y: number }) => {
     const c1 = mid(from);
     const c2 = mid(to);
     const a = Math.atan2(c2.y - c1.y, c2.x - c1.x);
@@ -92,8 +92,8 @@ export function DependencyParallel({ themeName = 'dark' }: { themeName?: ThemeNa
       to: { x: c2.x - r * Math.cos(a), y: c2.y - r * Math.sin(a) },
     };
   };
-  const ea = edge(a, secret);
-  const eb = edge(b, secret);
+  const ea = trim(a, secret);
+  const eb = trim(b, secret);
 
   return (
     <Scene t={t} frame={frame} steps={STEPS} caption={dependencyParallelMeta.caption} total={TOTAL}>
@@ -125,8 +125,8 @@ function NodeZone({ t, color, appear, scale }: { t: Theme; color: string; appear
           width: ZONE.w,
           height: ZONE.h,
           borderRadius: 26,
-          border: `3px solid ${color}`,
-          background: `${color}12`,
+          border: `1.5px solid ${edge(color, color === t.border ? 100 : 40)}`,
+          background: edge(color, 5),
           opacity: appear,
         }}
       />
@@ -140,8 +140,8 @@ function NodeZone({ t, color, appear, scale }: { t: Theme; color: string; appear
           opacity: appear,
           fontFamily: t.font.mono,
           fontSize: 28,
-          fontWeight: 700,
-          color: color === t.border ? t.muted : color,
+          fontWeight: 600,
+          color: color === t.border ? t.muted : ink(t, color),
           whiteSpace: 'nowrap',
         }}
       >
@@ -155,7 +155,6 @@ function NodeZone({ t, color, appear, scale }: { t: Theme; color: string; appear
 function Named({ t, x, y, state, label, appear, scale = 1 }: {
   t: Theme; x: number; y: number; state: TileState; label: string; appear: number; scale?: number;
 }) {
-  const solid = state === 'ready' || state === 'updating' || state === 'stuck';
   return (
     <>
       <Tile t={t} x={x} y={y} size={S} state={state} appear={appear} scale={scale} />
@@ -173,8 +172,8 @@ function Named({ t, x, y, state, label, appear, scale = 1 }: {
           opacity: appear,
           fontFamily: t.font.mono,
           fontSize: 28,
-          fontWeight: 700,
-          color: solid ? t.bg : t.fg,
+          fontWeight: 600,
+          color: t.fg,
         }}
       >
         {label}
@@ -192,10 +191,10 @@ function Link({ t, from, to, draw }: { t: Theme; from: { x: number; y: number };
   const y1 = from.y + pad * Math.sin(a);
   const x2 = to.x - pad * Math.cos(a);
   const y2 = to.y - pad * Math.sin(a);
-  const hd = 18;
+  const hd = 14;
   return (
     <svg style={{ position: 'absolute', inset: 0, overflow: 'visible' }} width={1} height={1} aria-hidden>
-      <line x1={x1} y1={y1} x2={x1 + (x2 - x1) * draw} y2={y1 + (y2 - y1) * draw} stroke={t.muted} strokeWidth={4} strokeDasharray="10 10" strokeLinecap="round" />
+      <line x1={x1} y1={y1} x2={x1 + (x2 - x1) * draw} y2={y1 + (y2 - y1) * draw} stroke={t.muted} strokeWidth={2.5} strokeDasharray="6 8" strokeLinecap="round" />
       {draw > 0.98 ? (
         <polygon
           points={`${x2},${y2} ${x2 - hd * Math.cos(a - 0.45)},${y2 - hd * Math.sin(a - 0.45)} ${x2 - hd * Math.cos(a + 0.45)},${y2 - hd * Math.sin(a + 0.45)}`}
@@ -213,9 +212,9 @@ function NoLink({ t, x, top, bottom, p }: { t: Theme; x: number; top: number; bo
   const r = 20;
   return (
     <svg style={{ position: 'absolute', inset: 0, overflow: 'visible', opacity: p }} width={1} height={1} aria-hidden>
-      <line x1={x} y1={top + 12} x2={x} y2={bottom - 12} stroke={t.muted} strokeWidth={4} strokeDasharray="8 8" strokeLinecap="round" />
-      <line x1={x - r} y1={my - r} x2={x + r} y2={my + r} stroke={t.status.failed} strokeWidth={6} strokeLinecap="round" />
-      <line x1={x + r} y1={my - r} x2={x - r} y2={my + r} stroke={t.status.failed} strokeWidth={6} strokeLinecap="round" />
+      <line x1={x} y1={top + 12} x2={x} y2={bottom - 12} stroke={t.muted} strokeWidth={2.5} strokeDasharray="8 8" strokeLinecap="round" />
+      <line x1={x - r} y1={my - r} x2={x + r} y2={my + r} stroke={t.status.failed} strokeWidth={3} strokeLinecap="round" />
+      <line x1={x + r} y1={my - r} x2={x - r} y2={my + r} stroke={t.status.failed} strokeWidth={3} strokeLinecap="round" />
     </svg>
   );
 }

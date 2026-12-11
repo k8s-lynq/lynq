@@ -10,7 +10,7 @@
 // Once) and api/v1/common_types.go (~140: IgnoreFields, "only effective when CreationPolicy is
 // WhenNeeded", HPA-controlled replicas as the example).
 import { useCurrentFrame } from 'remotion';
-import { Scene, Tile, Zone, between, pop, sec, springIn, type Step } from '../kit';
+import { Scene, Tile, Zone, between, edge, ink, pop, sec, springIn, tint, type Step } from '../kit';
 import { theme, type Theme, type ThemeName } from '../theme';
 
 const TOTAL = 21;
@@ -98,11 +98,12 @@ export function FieldIgnore({ themeName = 'dark' }: { themeName?: ThemeName }) {
           scale: String(0.8 + 0.2 * ignored),
           padding: '6px 16px',
           borderRadius: 999,
-          border: `2px solid ${t.kind.form}`,
+          border: `1.5px solid ${edge(t.kind.form, 45)}`,
+          background: tint(t, t.kind.form),
           fontFamily: t.font.mono,
           fontSize: 24,
-          fontWeight: 700,
-          color: t.kind.form,
+          fontWeight: 600,
+          color: ink(t, t.kind.form),
           whiteSpace: 'nowrap',
         }}
       >
@@ -158,9 +159,9 @@ function Dial({ t, x, y, label, value, color, appear, empty, scale = 1, mark, st
         width: DW,
         height: DH,
         borderRadius: 20,
-        border: `4px ${empty ? 'dashed' : 'solid'} ${empty ? t.border : color}`,
-        background: empty ? 'transparent' : `${color}1a`,
-        boxShadow: mark ? `0 0 0 8px ${mark}59` : 'none',
+        border: `2px ${empty ? 'dashed' : 'solid'} ${empty ? t.border : edge(color)}`,
+        background: empty ? 'transparent' : tint(t, color),
+        boxShadow: mark ? `0 0 0 6px ${edge(mark, 22)}` : 'none',
         opacity: appear,
         scale: String((0.6 + 0.4 * appear) * scale),
         display: 'flex',
@@ -175,7 +176,7 @@ function Dial({ t, x, y, label, value, color, appear, empty, scale = 1, mark, st
       <div
         style={{
           fontSize: 46,
-          fontWeight: 700,
+          fontWeight: 600,
           color: struck ? t.muted : t.fg,
           opacity: empty ? 0 : 1,
           textDecoration: struck ? 'line-through' : 'none',
@@ -192,9 +193,9 @@ function Dial({ t, x, y, label, value, color, appear, empty, scale = 1, mark, st
 function Flow({ t, x1, x2, y, packet, appear }: { t: Theme; x1: number; x2: number; y: number; packet?: number; appear: number }) {
   return (
     <svg style={{ position: 'absolute', inset: 0, overflow: 'visible', opacity: appear }} width={1} height={1} aria-hidden>
-      <line x1={x1} y1={y} x2={x2 - 6} y2={y} stroke={t.border} strokeWidth={4} strokeLinecap="round" />
-      <polyline points={`${x2 - 22},${y - 16} ${x2},${y} ${x2 - 22},${y + 16}`} fill="none" stroke={t.border} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
-      {packet !== undefined ? <circle cx={x1 + (x2 - x1) * packet} cy={y} r={13} fill={t.primary} stroke={t.bg} strokeWidth={3} /> : null}
+      <line x1={x1} y1={y} x2={x2 - 6} y2={y} stroke={t.border} strokeWidth={2.5} strokeLinecap="round" />
+      <polyline points={`${x2 - 22},${y - 16} ${x2},${y} ${x2 - 22},${y + 16}`} fill="none" stroke={t.border} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+      {packet !== undefined ? <circle cx={x1 + (x2 - x1) * packet} cy={y} r={7} fill={t.primary} stroke={t.bg} strokeWidth={2} /> : null}
     </svg>
   );
 }
@@ -206,9 +207,9 @@ function UpArrow({ t, x, y1, y2, draw }: { t: Theme; x: number; y1: number; y2: 
   const c = t.muted;
   return (
     <svg style={{ position: 'absolute', inset: 0, overflow: 'visible' }} width={1} height={1} aria-hidden>
-      <line x1={x} y1={y1} x2={x} y2={ey} stroke={c} strokeWidth={4} strokeLinecap="round" />
+      <line x1={x} y1={y1} x2={x} y2={ey} stroke={c} strokeWidth={2.5} strokeLinecap="round" />
       {draw > 0.98 ? (
-        <polyline points={`${x - 16},${y2 + 20} ${x},${y2} ${x + 16},${y2 + 20}`} fill="none" stroke={c} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+        <polyline points={`${x - 16},${y2 + 20} ${x},${y2} ${x + 16},${y2 + 20}`} fill="none" stroke={c} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
       ) : null}
     </svg>
   );
