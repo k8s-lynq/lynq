@@ -1,6 +1,6 @@
 ---
 title: "Hooks de ciclo de vida: ejecuta un Job antes de aplicar un cambio y después de borrar una fila"
-description: Un LynqForm ya puede ejecutar un Job antes de aplicar un cambio en un LynqNode, cuando está Ready y antes y después de eliminarlo. Sirve para migraciones, pruebas de humo y limpieza fuera del clúster.
+description: Un LynqForm ya puede ejecutar un Job antes de aplicar un cambio en un LynqNode, cuando está Ready y antes y después de eliminarlo. Sirve para migraciones, smoke tests y limpieza fuera del clúster.
 date: 2026-12-08
 author: Lynq Team
 tags: [hooks, lifecycle, operations]
@@ -8,7 +8,7 @@ source: "86b3b0288e2d"
 ---
 {/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "hooks") */}
 
-Desde Lynq 1.2.1, un LynqForm puede ejecutar un Job en cuatro momentos de la vida de cada LynqNode: antes de aplicar un cambio (`preApply`), cuando ya está Ready (`postApply`), y antes y después de limpiar sus recursos (`preDelete`, `postDelete`). Así puedes hacer lo que un objeto de Kubernetes no sabe expresar: una migración de esquema que tiene que terminar antes de que arranque la imagen nueva, una prueba de humo que decide cuándo un nodo está Ready, o borrar una rama de base de datos, un registro DNS o una cuenta cuando desaparece la fila.
+Desde Lynq 1.2.1, un LynqForm puede ejecutar un Job en cuatro momentos de la vida de cada LynqNode: antes de aplicar un cambio (`preApply`), cuando ya está Ready (`postApply`), y antes y después de limpiar sus recursos (`preDelete`, `postDelete`). Así puedes hacer lo que un objeto de Kubernetes no sabe expresar: una migración de esquema que tiene que terminar antes de que arranque la imagen nueva, un smoke test que decide cuándo un nodo está Ready, o borrar una rama de base de datos, un registro DNS o una cuenta cuando desaparece la fila.
 
 ## ¿Qué problema resuelven los hooks? [#what-problem-do-hooks-solve]
 
@@ -44,7 +44,7 @@ Una **revisión** es el estado deseado del nodo: sus recursos, sus hooks `preApp
 
 ## ¿Cómo es un LynqForm con hooks? [#what-does-a-lynqform-with-hooks-look-like]
 
-Cada hook es un Job de `batch/v1`, escrito como plantilla igual que los recursos del LynqForm. Este migra antes de cada revisión, hace una prueba de humo después y se despide cuando la fila desaparece:
+Cada hook es un Job de `batch/v1`, escrito como plantilla igual que los recursos del LynqForm. Este migra antes de cada revisión, hace un smoke test después y se despide cuando la fila desaparece:
 
 <RepoFile path="examples/lifecycle-hooks/lynqform.yaml" />
 
@@ -79,7 +79,7 @@ Los hooks `preApply` y `postApply` no fallan igual que los de eliminación, porq
 
 En ambos casos, con `failurePolicy: Ignore` el fallo se registra y todo continúa.
 
-Un fallo en `postApply` también afecta al rollout: en un LynqForm con `maxSkew`, el nodo cuenta como fallido, conserva su cupo y el rollout se detiene, igual que con un Deployment que nunca llega a Ready. Por eso una prueba de humo también sirve de control del rollout.
+Un fallo en `postApply` también afecta al rollout: en un LynqForm con `maxSkew`, el nodo cuenta como fallido, conserva su cupo y el rollout se detiene, igual que con un Deployment que nunca llega a Ready. Por eso un smoke test también sirve de control del rollout.
 
 ## ¿Cómo veo qué está haciendo un hook? [#how-do-i-see-what-a-hook-is-doing]
 
@@ -106,7 +106,7 @@ El diseño completo, con las dos máquinas de estados, está en [`docs/design/li
 
 - **Se ejecutan por LynqNode.** Una migración de una base de datos que comparten todos los nodos se ejecuta una vez por nodo. Hazla idempotente o ejecútala fuera de Lynq.
 - **No hay hooks a nivel de LynqForm.** Nada se ejecuta una sola vez por rollout para todos los nodos.
-- **`postApply` puede empezar mientras un pod antiguo todavía se está cerrando.** Una prueba de humo necesita su propio tiempo máximo. La primera que escribimos llamaba a `wget` sin ninguno: tras un cambio de imagen dio con el pod que se estaba cerrando y agotó los 120 segundos del hook. Ahora el ejemplo usa `wget -T 5`, y el `backoffLimit` del Job se encarga de reintentar.
+- **`postApply` puede empezar mientras un pod antiguo todavía se está cerrando.** Un smoke test necesita su propio tiempo máximo. El primero que escribimos llamaba a `wget` sin ninguno: tras un cambio de imagen dio con el pod que se estaba cerrando y agotó los 120 segundos del hook. Ahora el ejemplo usa `wget -T 5`, y el `backoffLimit` del Job se encarga de reintentar.
 - **Un hook solo ve los Secrets que ya existen.** En el primer `preApply` de un nodo, un Secret que es uno de sus propios recursos todavía no se ha creado.
 - **Un hook con `failurePolicy: Fail` bloquea** hasta que termina bien, se reintenta, se omite o se cambia a `Ignore`. Para eso está, y por eso mismo un hook roto detiene un rollout.
 

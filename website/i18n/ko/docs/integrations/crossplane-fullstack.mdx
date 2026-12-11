@@ -427,7 +427,7 @@ kubectl get secret acme-db-creds  # Verify credentials were written
 
 **S3 접근 거부**
 
-버킷 정책이 CloudFront OAI를 참조하는지 확인한 다음, 버킷의 Ready condition을 확인하세요.
+버킷 정책이 CloudFront OAI를 참조하는지 확인한 다음, 버킷의 Ready 컨디션을 확인하세요.
 ```bash
 kubectl get bucket acme-assets -o jsonpath='{.status.conditions[?(@.type=="Ready")]}'
 ```

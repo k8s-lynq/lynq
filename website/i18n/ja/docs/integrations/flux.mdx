@@ -209,7 +209,7 @@ spec:
 ### 処理の流れ [#workflow]
 
 1. **LynqNode の作成**：LynqHub コントローラーが、行に対応する LynqNode を作ります。
-2. **Flux ソースの作成**：LynqNode コントローラーが、`GitRepository`、`HelmRepository`、`OCIRepository` を適用します。
+2. **Flux ソースの作成**：LynqNode コントローラーが、`GitRepository`、`HelmRepository`、`OCIRepository` のいずれかを適用します。
 3. **Flux による取得と適用**：source-controller がアーティファクトを取得し、kustomize-controller または helm-controller が適用します。
 4. **アプリケーションのデプロイ**：Flux が、Git、Helm、OCI のソースから Kubernetes リソースを作ります。
 5. **継続的な同期**：Flux が `interval` ごとにソースをポーリングし、ドリフトを元に戻します。

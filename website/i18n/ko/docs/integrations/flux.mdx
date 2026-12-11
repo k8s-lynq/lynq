@@ -209,7 +209,7 @@ spec:
 ### 흐름 [#workflow]
 
 1. **LynqNode 생성**: LynqHub 컨트롤러가 행의 LynqNode를 만듭니다.
-2. **Flux 소스 생성**: LynqNode 컨트롤러가 `GitRepository`, `HelmRepository`, `OCIRepository` 오브젝트를 적용합니다.
+2. **Flux 소스 생성**: LynqNode 컨트롤러가 `GitRepository`나 `HelmRepository`, `OCIRepository` 오브젝트를 적용합니다.
 3. **Flux가 가져와 적용**: 소스 컨트롤러가 아티팩트를 가져오고, kustomize 컨트롤러나 helm 컨트롤러가 적용합니다.
 4. **애플리케이션 배포**: Flux가 Git, Helm, OCI 소스로 Kubernetes 리소스를 만듭니다.
 5. **지속적인 동기화**: Flux가 `interval`마다 소스를 확인하고 드리프트를 되돌립니다.
@@ -846,4 +846,4 @@ kustomize-controller:
 - [정책](/docs/concepts/policies): LynqNode를 삭제해도 Flux 리소스를 남겨 두는 `deletionPolicy: Retain`.
 - [ExternalDNS 연동](/docs/integrations/external-dns): Flux 배포와 함께 쓰는 행별 DNS 레코드.
 - [Flux OCI 소스](https://fluxcd.io/docs/components/source/ocirepositories/): OCI 레지스트리에서 배포하기(`OCIRepository`, `Kustomization`).
-- [Flux 이미지 자동화](https://fluxcd.io/docs/components/image/): 새 버전이 푸시되면 Git의 이미지 태그 자동 업데이트하기.
+- [Flux 이미지 자동화](https://fluxcd.io/docs/components/image/): 새 버전이 푸시되면 Git의 이미지 태그를 자동으로 업데이트하기.
