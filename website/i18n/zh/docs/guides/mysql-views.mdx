@@ -1,0 +1,252 @@
+---
+title: "数据源视图"
+description: "适用于 Lynq 的 MySQL 视图写法：转换状态字符串、合并列、筛选行、添加计算列，以及部署前的检查。"
+source: "7f07f0235eb3"
+---
+如果表结构和 Lynq 需要的列对不上，可以在数据源中创建视图来转换数据。把 LynqHub 的 `table` 设为视图名，Lynq 就会读取视图，而不是原表。本文的例子使用 MySQL 语法。PostgreSQL 和 SQLite 的用法相同：将 `table` 设为视图名即可，PostgreSQL 还可用 `schema` 指定视图所在的 schema。
+
+```
+Your table (any schema)  →  MySQL VIEW (normalized)  →  LynqHub
+```
+
+## 什么时候用视图 [#when-to-use-a-view]
+
+- 启用状态列存的是 `"active"`、`"inactive"` 这类字符串，而不是 `"1"` 和 `"0"`。
+- 唯一标识要由多列拼成。
+- 只有部分行有效，例如付费客户，或尚未过期的行。
+- 模板需要计算或转换得到的值。
+- 只想让 Lynq 看到部分列。
+
+## 常用写法 [#patterns]
+
+### 写法 1：转换状态字符串 [#pattern-1-transform-a-status-string]
+
+**问题：** `status` 列的值是 `"active"`、`"inactive"`、`"suspended"` 等字符串。
+
+```sql
+CREATE VIEW node_configs AS
+SELECT
+    id           AS node_id,
+    CASE
+        WHEN status = 'active' THEN '1'
+        ELSE '0'
+    END          AS is_active,
+    plan         AS subscription_plan,
+    region       AS deployment_region
+FROM nodes
+WHERE status IN ('active', 'inactive');  -- exclude 'suspended' entirely
+```
+
+### 写法 2：用多列拼出唯一标识 [#pattern-2-combine-columns-into-a-node-id]
+
+**问题：** 没有哪一列能单独作为唯一标识。
+
+```sql
+CREATE VIEW node_configs AS
+SELECT
+    CONCAT('customer-', customer_id) AS node_id,
+    CONCAT('https://', subdomain, '.', domain) AS node_url,
+    IF(enabled = 1, '1', '0')        AS is_active,
+    plan
+FROM customers;
+```
+
+### 写法 3：按业务规则筛选 [#pattern-3-filter-with-business-logic]
+
+**问题：** 只有已付费且未过期的订阅才算启用。
+
+```sql
+CREATE VIEW active_paying_nodes AS
+SELECT
+    n.node_id,
+    '1'                    AS is_active,
+    s.subscription_tier    AS plan,
+    MAX(s.license_count)   AS max_users
+FROM nodes n
+JOIN subscriptions s ON n.id = s.node_id
+WHERE
+    s.status         = 'active'
+    AND s.payment_status = 'paid'
+    AND s.expiry_date     > NOW()
+GROUP BY n.node_id, s.subscription_tier;
+```
+
+### 写法 4：添加计算列 [#pattern-4-add-computed-columns]
+
+**问题：** 模板需要计算得到的值，例如 CDN 地址，或各套餐对应的副本数。
+
+```sql
+CREATE VIEW node_configs AS
+SELECT
+    node_id,
+    is_active,
+    subscription_plan,
+    CONCAT('https://cdn-', deployment_region, '.example.com') AS cdn_url,
+    CASE subscription_plan
+        WHEN 'enterprise' THEN '100'
+        WHEN 'business'   THEN '50'
+        ELSE                       '10'
+    END AS max_replicas
+FROM nodes;
+```
+
+LynqHub 中的配置：
+
+```yaml
+extraValueMappings:
+  cdnUrl: cdn_url
+  maxReplicas: max_replicas
+```
+
+模板中的写法：
+
+```yaml
+spec:
+  replicas: {{ .maxReplicas }}
+  containers:
+  - name: app
+    env:
+    - name: CDN_URL
+      value: "{{ .cdnUrl }}"
+```
+
+## 部署前的检查清单 [#pre-deployment-verification-checklist]
+
+让 LynqHub 使用视图之前，先完成以下检查。
+
+### 第 1 步：检查结构 [#step-1-verify-structure]
+
+```sql
+DESCRIBE node_configs;
+-- Check that uid and activate columns are present with expected names
+```
+
+### 第 2 步：检查启用状态的值 [#step-2-check-activate-values]
+
+```sql
+SELECT
+    is_active,
+    COUNT(*) AS count,
+    CASE
+        WHEN is_active IN ('1', 'true', 'TRUE', 'yes', 'YES') THEN 'active'
+        WHEN is_active IN ('0', 'false', 'FALSE', 'no', 'NO', '') THEN 'inactive'
+        ELSE 'INVALID'
+    END AS status
+FROM node_configs
+GROUP BY is_active;
+-- "INVALID" rows will be ignored by Lynq; no error is raised
+```
+
+### 第 3 步：检查重复的 UID [#step-3-check-for-duplicate-uids]
+
+```sql
+-- Must return empty
+SELECT node_id, COUNT(*) AS count
+FROM node_configs
+GROUP BY node_id
+HAVING count > 1;
+```
+
+### 第 4 步：检查为 NULL 的 UID [#step-4-check-for-null-uids]
+
+```sql
+-- Must return empty
+SELECT * FROM node_configs WHERE node_id IS NULL OR node_id = '';
+```
+
+### 第 5 步：预览 Lynq 会读到的数据 [#step-5-preview-what-lynq-will-read]
+
+```sql
+SELECT * FROM node_configs LIMIT 10;
+-- Verify UIDs, activate values, and extra columns look correct
+```
+
+### 第 6 步：用只读用户测试 [#step-6-test-as-the-read-only-user]
+
+```bash
+mysql -h mysql-server -u node_reader -p
+# Then:
+mysql> SELECT * FROM mydb.node_configs LIMIT 5;
+```
+
+### 第 7 步：从集群内部测试 [#step-7-test-from-inside-the-cluster]
+
+```bash
+kubectl run mysql-test --rm -it --image=mysql:8 -- \
+  mysql -h mysql.default.svc.cluster.local \
+        -u node_reader \
+        -p'your-password' \
+        -e "SELECT * FROM mydb.node_configs LIMIT 5"
+```
+
+### 第 8 步：计算 LynqNode 的预期数量 [#step-8-count-expected-lynqnodes]
+
+```sql
+SELECT COUNT(*) AS expected_lynqnodes
+FROM node_configs
+WHERE is_active IN ('1', 'true', 'TRUE', 'yes', 'YES');
+-- This count × number of LynqForms = total LynqNodes that will be created
+```
+
+### 自动检查脚本 [#automated-script]
+
+保存为 `verify_view.sql`，然后运行 `mysql -u root < verify_view.sql`：
+
+```sql
+USE mydb;
+
+SELECT '=== Structure ===' AS step;
+DESCRIBE node_configs;
+
+SELECT '=== Required columns ===' AS step;
+SELECT
+    MAX(CASE WHEN COLUMN_NAME = 'node_id'   THEN 'FOUND' ELSE 'MISSING' END) AS uid_column,
+    MAX(CASE WHEN COLUMN_NAME = 'is_active' THEN 'FOUND' ELSE 'MISSING' END) AS activate_column
+FROM INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA = 'mydb' AND TABLE_NAME = 'node_configs';
+
+SELECT '=== Activate distribution ===' AS step;
+SELECT is_active, COUNT(*) AS count FROM node_configs GROUP BY is_active;
+
+SELECT '=== Duplicate UIDs (must be empty) ===' AS step;
+SELECT node_id, COUNT(*) FROM node_configs GROUP BY node_id HAVING COUNT(*) > 1;
+
+SELECT '=== NULL UIDs (must be empty) ===' AS step;
+SELECT * FROM node_configs WHERE node_id IS NULL OR node_id = '';
+
+SELECT '=== Sample rows ===' AS step;
+SELECT * FROM node_configs LIMIT 10;
+
+SELECT '=== Expected LynqNodes ===' AS step;
+SELECT COUNT(*) AS active_rows
+FROM node_configs
+WHERE is_active IN ('1', 'true', 'TRUE', 'yes', 'YES');
+```
+
+### 部署 LynqHub 之后 [#after-deploying-the-hub]
+
+```bash
+kubectl get lynqhub my-hub -n lynq-system -o jsonpath='{.status}'
+# "desired" should match the active_rows count from Step 8 (times number of forms)
+
+kubectl get lynqnodes -n lynq-system
+# One LynqNode per active row per LynqForm
+```
+
+## 安全：限制可访问的列 [#security-restrict-column-access]
+
+只授予只读用户视图的权限，不授予原表的权限：
+
+```sql
+-- ❌ Too broad
+GRANT SELECT ON nodes.* TO 'node_reader'@'%';
+
+-- ✅ View only (sensitive columns never exposed)
+GRANT SELECT ON nodes.node_configs TO 'node_reader'@'%';
+```
+
+## 另请参阅 [#see-also]
+
+- [配置数据源](/docs/guides/datasource)：连接配置、列映射和基本的表结构示例
+- [模板](/docs/guides/templates)：在 LynqForm 模板中使用映射的变量
+- [贡献数据源适配器](/docs/contribute/datasource-adapter)：支持其他数据源

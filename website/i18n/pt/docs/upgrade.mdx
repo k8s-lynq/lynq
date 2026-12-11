@@ -1,0 +1,313 @@
+---
+title: "Upgrade"
+description: "Como atualizar o Lynq com Helm ou com manifestos (Kustomize, kubectl): o passo a passo, o que conferir antes e depois, como fazer rollback e o que muda da 1.1.23 para a 1.2.0 e da 1.2.0 para a 1.2.1."
+source: "267cd8376c01"
+---
+Um upgrade troca duas coisas: os três CRDs e o Deployment do controller. Seus LynqHubs, LynqForms e LynqNodes ficam onde estão, assim como os recursos que os LynqNodes criaram. O novo controller assume tudo e reconcilia. A maioria dos recursos nem precisa ser reaplicada, porque o `lynq.sh/applied-hash` continua igual.
+
+Atualize sempre os CRDs antes do controller. O API server descarta qualquer campo que os CRDs instalados não definem. Com CRDs antigos, um controller novo lê objetos com configurações faltando. O Helm cuida dessa ordem. Sem Helm, ela fica por sua conta.
+
+## Antes do upgrade [#before-you-upgrade]
+
+1. **Leia as notas de release** de todas as versões entre a sua e a de destino no [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md). Mais abaixo nesta página: da 1.2.0 para a 1.2.1, veja [Upgrade da 1.2.0 para a 1.2.1](#upgrading-from-120-to-121); da 1.1.23 para a 1.2.0, veja [Upgrade da 1.1.23 para a 1.2.0](#upgrading-from-11x-to-120).
+2. **Faça backup dos LynqHubs e LynqForms.** Os LynqNodes são criados a partir deles, então esses dois bastam para reconstruir tudo:
+   ```bash
+   kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml
+   ```
+3. **Confira se o cert-manager está rodando.** Os webhooks precisam dele no upgrade, assim como na instalação:
+   ```bash
+   kubectl get pods -n cert-manager
+   ```
+4. **Descubra como o Lynq foi instalado** e use o mesmo método no upgrade:
+   ```bash
+   helm list -A --filter '^lynq$'
+   kubectl get deployment -n lynq-system lynq-controller-manager \
+     -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-name}'
+   ```
+   Se algum dos comandos mostrar uma release, siga [Upgrade com Helm](#upgrade-with-helm). Senão, siga [Upgrade sem Helm](#upgrade-without-helm).
+
+<Callout type="warn" title="Não misture os dois métodos">
+
+Se você atualiza uma release do Helm com `kubectl apply`, os objetos no cluster passam a divergir da release, e o próximo `helm upgrade` sobrescreve o que você mudou ou dá conflito. Já um `helm install` por cima de uma instalação feita com kubectl falha nos objetos que já existem. Continue com o método que usou para instalar.
+
+</Callout>
+
+<Callout type="warn" title="Nunca desinstale e reinstale para atualizar">
+
+Os CRDs fazem parte da instalação nos dois métodos. `kubectl delete -k` e `make undeploy` excluem os CRDs, e `helm uninstall` também, com um chart até a 1.2.0. Excluir um CRD apaga todos os LynqHubs, LynqForms e LynqNodes do cluster. Os charts mais novos mantêm os CRDs ao desinstalar (`crds.keep`, o padrão), mas só depois que a release já foi atualizada para um deles. Atualize a instalação existente.
+
+</Callout>
+
+## Upgrade com Helm [#upgrade-with-helm]
+
+No chart, os CRDs são templates comuns, então `helm upgrade` atualiza os CRDs junto com o controller. Não há um passo separado para eles.
+
+<Steps>
+<Step>
+
+### Salve os values usados na instalação [#save-the-values-you-installed-with]
+
+```bash
+helm get values lynq -n lynq-system -o yaml > lynq-values.yaml
+```
+
+Passe esse arquivo no upgrade em vez de `--reuse-values`. Com `--reuse-values`, o Helm mantém os values da release antiga e nunca pega os novos padrões do chart, como a mudança de `namespace.create` na 1.2.0.
+
+</Step>
+<Step>
+
+### Baixe o novo chart [#fetch-the-new-chart]
+
+```bash
+helm repo update
+helm search repo lynq/lynq --versions
+```
+
+</Step>
+<Step>
+
+### Simule o upgrade (opcional) [#preview-the-upgrade-optional]
+
+```bash
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
+  -f lynq-values.yaml --dry-run=server
+```
+
+`--dry-run=server` (Helm 3.13+) renderiza o chart contra o cluster, incluindo as consultas de namespace. Veja se a saída traz algum `kind: Namespace` inesperado.
+
+</Step>
+<Step>
+
+### Faça o upgrade [#upgrade]
+
+```bash
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
+  -f lynq-values.yaml
+```
+
+Fixe a versão com `--version`. Sem isso, o Helm instala o chart mais recente, que pode ser mais novo que as notas de release que você leu.
+
+</Step>
+<Step>
+
+### Confira [#verify]
+
+Veja [Depois do upgrade](#after-the-upgrade).
+
+</Step>
+</Steps>
+
+### Helm: pontos de atenção [#helm-things-to-watch]
+
+- **Release em um namespace diferente de `lynq-system`.** Rode `helm list -A` e olhe a coluna `NAMESPACE`. Se a release está em outro namespace (por exemplo, porque foi instalada sem `--namespace`), foi o próprio chart que criou o `lynq-system`. Atualizar uma release assim com um chart até a 1.1.23 **apaga o `lynq-system` e o operator que está nele**. Vá direto para a 1.2.0 ou posterior. A partir da 1.2.0, o chart preserva o namespace que criou (`helm.sh/resource-policy: keep`) em todo upgrade e na desinstalação. Para saber se o chart gerencia o namespace:
+  ```bash
+  kubectl get ns lynq-system -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-name}'
+  ```
+  Se o comando imprimir o nome de uma release, o chart gerencia o namespace.
+- **Permissões de namespace.** A menos que `namespace.create` seja `false`, o chart da 1.2.0 consulta os namespaces, então a identidade que roda o Helm precisa de `get` em namespaces. Para reaplicar um namespace criado pela release, ela também precisa de `patch`. Se a release está em `lynq-system` e o Helm não pode ler namespaces, adicione `--set namespace.create=false`.
+- **Argo CD e `helm template`.** Renderizado sem cluster, o chart continua incluindo o namespace, a menos que `namespace.create` seja `false`. Assim, uma Application do Argo CD mantém o namespace durante o upgrade. Não é preciso mudar nada.
+- **Rollback.** `helm rollback lynq <REVISION> -n lynq-system` restaura o chart antigo, **incluindo os CRDs dele**. Um rollback para um chart até a 1.2.0 também tira dos CRDs a proteção que os mantém, e `helm uninstall` voltaria a apagá-los. Leia [Rollback](#rolling-back) antes de voltar para uma versão anterior a uma release que adicionou campos nos CRDs.
+
+## Upgrade sem Helm [#upgrade-without-helm]
+
+Siga este caminho se você instalou com `kubectl apply -k` (Kustomize) ou com `make deploy` a partir do código-fonte. O `config/default` contém tudo: os CRDs, o RBAC, os webhooks, o `Issuer` e o `Certificate` do cert-manager, o namespace `lynq-system` e o Deployment do controller.
+
+<Callout type="warn" title="Sempre defina a imagem">
+
+Sozinho, o `config/default` aponta o controller para a imagem `lynq:latest`, que não existe em nenhum registry, e o pod acaba em `ImagePullBackOff`. Sempre defina a imagem com a tag de uma release. As tags de imagem **não** têm o prefixo `v` (`ghcr.io/k8s-lynq/lynq:1.2.1`), mas as refs do Git **têm** (`?ref=v1.2.1`).
+
+</Callout>
+
+### Kustomize [#kustomize]
+
+<Steps>
+<Step>
+
+### Crie um overlay com a release fixada [#write-an-overlay-that-pins-the-release]
+
+Guarde este arquivo em um repositório versionado. Cada upgrade seguinte muda só duas linhas: `ref` e `newTag`.
+
+```yaml title="lynq/kustomization.yaml"
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.2.1
+images:
+  - name: lynq
+    newName: ghcr.io/k8s-lynq/lynq
+    newTag: 1.2.1
+```
+
+Se você alterou o Deployment direto no cluster (flags, recursos, réplicas) com `kubectl edit`, leve essas mudanças para o overlay como `patches`. Senão, o `kubectl apply` volta tudo para os valores do manifesto.
+
+</Step>
+<Step>
+
+### Atualize os CRDs primeiro [#upgrade-the-crds-first]
+
+```bash
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.2.1"
+```
+
+A saída mostra `configured` ou `unchanged`: o apply atualiza os CRDs existentes e mantém seus recursos.
+
+</Step>
+<Step>
+
+### Simule e aplique o resto [#preview-and-apply-the-rest]
+
+```bash
+kubectl diff -k lynq/
+kubectl apply -k lynq/
+```
+
+</Step>
+<Step>
+
+### Confira [#verify-1]
+
+Veja [Depois do upgrade](#after-the-upgrade).
+
+</Step>
+</Steps>
+
+### A partir do código-fonte [#from-a-source-checkout]
+
+```bash
+git fetch --tags
+git checkout v1.2.1
+make install                                  # CRDs
+make deploy IMG=ghcr.io/k8s-lynq/lynq:1.2.1   # everything else
+```
+
+O `make deploy` roda `kustomize edit set image`, que altera o `config/manager/kustomization.yaml` no seu diretório de trabalho. Não faça commit dessa mudança.
+
+### Só a imagem [#image-only]
+
+Trocar só a imagem basta quando CRDs, RBAC e webhooks não mudaram entre as duas versões:
+
+```bash
+kubectl set image -n lynq-system deployment/lynq-controller-manager \
+  manager=ghcr.io/k8s-lynq/lynq:1.2.1
+```
+
+Da 1.2.0 para a 1.2.1, mudaram os CRDs de LynqForm e LynqNode. Da 1.1.23 para a 1.2.0, só o CRD de LynqHub. Nos dois casos, atualize primeiro os CRDs, como mostrado acima, e depois rode `kubectl set image`. Se você está em uma 1.1.x mais antiga, aplique o overlay inteiro: trocar só a imagem deixa de fora as mudanças de RBAC ou de webhook entre a sua versão e a de destino, e o controller falha em execução com `Forbidden` ou erros de webhook.
+
+## Depois do upgrade [#after-the-upgrade]
+
+```bash
+# The controller rolled out and runs the new image
+kubectl rollout status -n lynq-system deployment/lynq-controller-manager
+kubectl get deployment -n lynq-system lynq-controller-manager \
+  -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
+
+# The CRDs are the new ones (1.2.1 prints "object", 1.2.0 and earlier print an empty line)
+kubectl get crd lynqforms.operator.lynq.sh \
+  -o jsonpath='{.spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.hooks.type}{"\n"}'
+
+# Hubs keep syncing and nodes stay Ready
+kubectl get lynqhubs,lynqforms -A
+kubectl get lynqnodes -A
+kubectl logs -n lynq-system deployment/lynq-controller-manager --tail=100
+```
+
+Compare os números de `READY` e `FAILED` de cada LynqHub com os de antes do upgrade. Um salto em `FAILED` logo depois costuma ser uma das mudanças de comportamento descritas nas notas de release, e não um upgrade quebrado. As da 1.2.1 e da 1.2.0 estão mais abaixo.
+
+## Rollback [#rolling-back]
+
+| Método | Comando | O que é restaurado |
+|---|---|---|
+| Helm | `helm history lynq -n lynq-system` e depois `helm rollback lynq <REVISION> -n lynq-system` | O chart antigo: controller **e** CRDs |
+| Kustomize | Volte `ref` e `newTag` e rode `kubectl apply -k lynq/` | O controller **e** os CRDs antigos |
+| Só a imagem | `kubectl rollout undo -n lynq-system deployment/lynq-controller-manager` | Só o controller. Os CRDs continuam novos |
+
+Antes de voltar para uma versão anterior a uma release que adicionou campos nos CRDs, remova o que a versão antiga não consegue ler:
+
+Da 1.2.1 para a 1.2.0, remova `spec.hooks` e `spec.rollout.restartedAt` de todos os LynqForms. O CRD da 1.2.0 não tem esses campos, então o API server os descarta: os hooks param de rodar e o próximo restart não acontece. Da 1.2.0 para a 1.1.x, volte para MySQL ou exclua todo LynqHub com `source.type: postgresql` ou `sqlite`. O CRD da 1.1.x não tem esses campos, o API server os descarta e o controller da 1.1.x não consegue sincronizar um hub assim. Para todo o resto, manter os CRDs novos com um controller antigo (rollback só da imagem) é seguro: os CRDs da 1.2.0 são um superconjunto dos da 1.1.23.
+
+## Upgrade da 1.2.0 para a 1.2.1 [#upgrading-from-120-to-121]
+
+A versão mínima do Kubernetes é a mesma (v1.28), e nada mudou no RBAC nem na configuração dos webhooks. Abaixo está o que quem opera a 1.2.0 vai notar. A lista completa está no [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md).
+
+### CRDs de LynqForm e LynqNode: hooks de ciclo de vida e `restartedAt` [#lynqform-and-lynqnode-crds-lifecycle-hooks-and-restartedat]
+
+O LynqForm ganha `spec.hooks` ([Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks)) e `spec.rollout.restartedAt` ([referência do LynqForm](/docs/reference/lynqform#rollout-configuration-v1116)), e o LynqNode ganha `spec.hooks` e `status.hooks`. Aplique os CRDs antes do controller (o Helm faz isso por você). Até lá, o API server rejeita os dois campos (com validação estrita de campos) ou os descarta (sem ela). ([#68](https://github.com/k8s-lynq/lynq/pull/68), [#78](https://github.com/k8s-lynq/lynq/pull/78))
+
+### Helm: os CRDs sobrevivem ao `helm uninstall` [#helm-the-crds-survive-helm-uninstall]
+
+O chart da 1.2.1 marca os CRDs com `helm.sh/resource-policy: keep` (`crds.keep`, `true` por padrão), então `helm uninstall` não apaga mais todos os LynqHubs, LynqForms e LynqNodes. A proteção só vale depois que a release é atualizada para a 1.2.1: até lá, desinstalar exclui os CRDs. ([#66](https://github.com/k8s-lynq/lynq/pull/66))
+
+### Labels e annotations de `spec.metadata` chegam ao cluster [#labels-and-annotations-from-specmetadata-reach-the-cluster]
+
+As labels e annotations escritas no `spec.metadata` de um recurso agora são aplicadas, combinadas com `labelsTemplate` e `annotationsTemplate`, que têm precedência. A 1.2.0 as descartava. **Os recursos que as definem são reaplicados uma vez depois do upgrade**, já com essas labels e annotations. Confira se nada seleciona por uma label que está prestes a aparecer, como o selector de um Service ou uma NetworkPolicy. ([#76](https://github.com/k8s-lynq/lynq/pull/76))
+
+### NetworkPolicies, HPAs e PDBs removidos são limpos [#removed-networkpolicies-hpas-and-pdbs-are-cleaned-up]
+
+Até a 1.2.0, uma NetworkPolicy, um HorizontalPodAutoscaler ou um PodDisruptionBudget removido do LynqForm continuava no cluster, e o LynqNode se esquecia dele. A 1.2.1 limpa só os que ainda aparecem em `status.appliedResources`. Exclua os outros manualmente. ([#75](https://github.com/k8s-lynq/lynq/pull/75))
+
+### Regras de alerta e dashboard do Grafana [#alert-rules-and-the-grafana-dashboard]
+
+A 1.2.1 traz quatro regras de alerta para hooks de ciclo de vida e uma seção Lifecycle Hooks no dashboard do Grafana. Reaplique os dois:
+
+```bash
+kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.1/config/prometheus/alerts.yaml
+# Grafana: re-import config/monitoring/grafana-dashboard.json from the v1.2.1 tag
+```
+
+## Upgrade da 1.1.23 para a 1.2.0 [#upgrading-from-11x-to-120]
+
+A versão mínima do Kubernetes é a mesma (v1.28). Abaixo está o que quem opera a 1.1.23 vai notar, com o link de cada pull request. Se você está em uma 1.1.x mais antiga, leia também o [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md) até a 1.1.23. Por exemplo, o `progressDeadlineSeconds` não tinha efeito antes da 1.1.23, que também trouxe o alerta `LynqFormRolloutFailed`.
+
+### CRD de LynqHub: PostgreSQL e SQLite [#lynqhub-crd-postgresql-and-sqlite]
+
+O `spec.source` ganha `postgresql` e `sqlite`, e o `type` passa a aceitar `postgresql` e `sqlite`, além de `mysql`. Uma nova regra de validação exige o bloco correspondente ao `type`, e nenhum outro. Os hubs MySQL existentes já atendem à regra. Aplique os CRDs antes do controller (o Helm faz isso por você). Para SQLite, o manager precisa de um volume montado como somente leitura para cada namespace (no Helm: `manager.volumes` e `manager.volumeMounts`). Veja [Fonte de dados](/docs/guides/datasource). ([#56](https://github.com/k8s-lynq/lynq/pull/56))
+
+### Helm: `namespace.create` não tem mais valor padrão [#helm-namespacecreate-defaults-to-unset]
+
+`helm install ... --namespace lynq-system --create-namespace` agora funciona sem `--set namespace.create=false`. Um namespace criado pelo chart nunca é excluído em um upgrade ou na desinstalação. Em [Helm: pontos de atenção](#helm-things-to-watch) estão as permissões de namespace necessárias e o caso das releases fora de `lynq-system`. ([#55](https://github.com/k8s-lynq/lynq/pull/55))
+
+### Conflitos não contam mais como falhas [#conflicts-are-no-longer-counted-as-failures]
+
+Um LynqNode cujo único problema é um conflito agora mostra `Degraded=True` / `ResourceConflicts` e `failedResources: 0`. A 1.1.x mostrava `ResourceFailuresAndConflicts` para qualquer conflito. Com isso:
+
+- `lynqnode_resources_failed` e o alerta crítico `LynqNodeResourcesFailed` deixam de fora os recursos que só têm conflito. Esses conflitos continuam disparando o alerta de warning `LynqNodeResourcesConflicted` e os críticos `LynqNodeDegraded` e `LynqNodeNotReady`, porque o LynqNode fica `Degraded=True` e `Ready=False`.
+- `LynqNodeResourcesMismatch` agora também exige `lynqnode_resources_conflicted == 0`.
+- O `failed` do LynqHub, o `maxSkew` e o rollout do LynqForm continuam contando esse LynqNode como falha, e os dependentes continuam sendo pulados.
+
+Se os seus alertas, dashboards ou scripts procuram por `ResourceFailuresAndConflicts`, ou tratam `failedResources > 0` como "há um conflito", atualize-os. ([#54](https://github.com/k8s-lynq/lynq/pull/54))
+
+Nenhum dos métodos de instalação atualiza as regras de alerta nem o dashboard do Grafana. Reaplique os dois manualmente. Na 1.2.0, o `runbook_url` dos alertas também mudou para `/docs/operate/runbooks`.
+
+```bash
+kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.1/config/prometheus/alerts.yaml
+# Grafana: re-import config/monitoring/grafana-dashboard.json from the v1.2.1 tag
+```
+
+### Conflito encontrado na reaplicação forçada agora continua visível [#a-conflict-found-by-the-periodic-force-reapply-now-stays-visible]
+
+Na 1.1.x, um `kubectl patch` externo que tomava um campo gerenciado pelo Lynq aparecia como um único evento `ResourceConflict`, e a reconciliação seguinte já voltava a mostrar o LynqNode como saudável. Na 1.2.0, o conflito fica no LynqNode até ser resolvido. Ele aparece em até cerca de 10 minutos após o upgrade (um intervalo da reaplicação forçada), e cada alerta dispara quando o conflito passa do tempo definido no `for` dele. **Espere o alerta crítico `LynqNodeDegraded` em até cerca de 15 minutos após o upgrade, o `LynqNodeResourcesConflicted` em até cerca de 20 e o crítico `LynqNodeNotReady` em até cerca de 25.** Esses conflitos já existiam na 1.1.x. Para resolver cada um, devolva o campo ao Lynq ou defina `conflictPolicy: Force` naquele recurso. ([#51](https://github.com/k8s-lynq/lynq/pull/51))
+
+### Critério mais rígido para um Deployment ficar Ready [#stricter-deployment-readiness]
+
+Um Deployment só fica Ready quando não resta nenhum pod de um ReplicaSet antigo, a mesma condição que `kubectl rollout status` espera. Um Deployment com um RollingUpdate que não consegue terminar (os pods novos caem enquanto os antigos seguem atendendo) parecia Ready na 1.1.x. Depois do upgrade, ele deixa de ficar Ready e falha após `timeoutSeconds`. Se o LynqForm define `maxSkew` e o LynqNode já está na geração atual do LynqForm, o rollout passa a `Failed` assim que o LynqNode falha. Ele não espera o `progressDeadlineSeconds`, que só limita os LynqNodes que ainda não falharam nem terminaram de atualizar. Para achar esses Deployments antes do upgrade:
+
+```bash
+kubectl get deployments -A -o json | jq -r '.items[]
+  | select((.status.replicas // 0) > (.status.updatedReplicas // 0))
+  | "\(.metadata.namespace)/\(.metadata.name)"'
+```
+
+Todo Deployment que não sai dessa lista vai aparecer com falha na 1.2.0. Corrija o rollout ou conte com isso. ([#48](https://github.com/k8s-lynq/lynq/pull/48))
+
+### `targetNamespace` com template é renderizado no LynqNode [#templated-targetnamespace-is-rendered-into-the-lynqnode]
+
+Na primeira sincronização depois do upgrade, cada LynqHub reescreve os LynqNodes que ainda guardam um `targetNamespace` em forma de template (como `"{{ .uid }}-ns"`). Ele grava o namespace já renderizado, que é onde os objetos já estão. Essa escrita não passa pelo `maxSkew` nem inicia um rollout. Os recursos que estavam em falha por causa disso se recuperam sozinhos.
+
+Em um caso, o rastreamento muda. Um `targetNamespace` com template que resulta no próprio namespace do LynqNode agora gera um recurso do mesmo namespace: ele ganha uma ownerReference e perde as labels `lynq.sh/node` e `lynq.sh/node-namespace`. Se você seleciona esses recursos por essas labels, passe a usar a ownerReference. ([#50](https://github.com/k8s-lynq/lynq/pull/50))
+
+## Veja também [#see-also]
+
+- [Instalação](/docs/install): primeira instalação e desinstalação
+- [README do Helm chart](https://github.com/k8s-lynq/lynq/blob/main/chart/README.md): todos os values do chart, incluindo `namespace.create`
+- [Runbooks](/docs/operate/runbooks): o que fazer quando um alerta dispara depois do upgrade
+- [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md): as mudanças de cada release

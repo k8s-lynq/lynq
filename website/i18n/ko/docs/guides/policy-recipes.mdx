@@ -1,0 +1,342 @@
+---
+title: "정책 조합 예제"
+description: "LynqForm에서 creationPolicy, deletionPolicy, conflictPolicy, patchStrategy를 조합하는 네 가지 예제입니다. PVC, 초기화 Job, 애플리케이션 Deployment, 남겨 두는 ConfigMap을 다룹니다."
+source: "1dd1c2a2a24a"
+---
+리소스의 성격에 따라 알맞은 `creationPolicy`, `deletionPolicy`, `conflictPolicy`, `patchStrategy` 조합이 다릅니다. PVC, 초기화 Job, 애플리케이션 Deployment, LynqNode가 삭제돼도 남는 ConfigMap까지 네 가지 예제로 설명합니다.
+
+## 개요 [#overview]
+
+| 예제 | 용도 | 특징 | 정책 |
+|---------|----------|-------------|----------|
+| [예제 1](#example-1-stateful-data-pvc) | 영구 데이터 | 바꾸지 않고 남겨 둠 | `Once + Retain + Stuck` |
+| [예제 2](#example-2-init-job) | 최초 설정 | 한 번 실행하고 정리 | `Once + Delete + Force` |
+| [예제 3](#example-3-application-deployment) | 주 애플리케이션 | 계속 동기화하고 정리 | `WhenNeeded + Delete + Stuck` |
+| [예제 4](#example-4-shared-infrastructure) | 공유 설정 | 계속 동기화하고 남겨 둠 | `WhenNeeded + Retain + Force` |
+
+## 정책 고르기 [#decision-tree]
+
+다음 질문을 따라가면 알맞은 조합을 고를 수 있습니다.
+
+```mermaid
+flowchart TD
+    Start([정책 조합 고르기])
+    Q1{영구 데이터를<br/>담는 리소스인가?}
+    Q2{한 번만 실행하나?}
+    Q3{LynqNode가 삭제돼도<br/>남아야 하나?}
+
+    Result1[예제 1: PVC<br/>Once + Retain + Stuck]
+    Result2[예제 2: 초기화 Job<br/>Once + Delete + replace]
+    Result3[예제 3: 앱 Deployment<br/>WhenNeeded + Delete + Stuck]
+    Result4[예제 4: 공유 설정<br/>WhenNeeded + Retain + Force]
+
+    Start --> Q1
+    Q1 -->|예| Result1
+    Q1 -->|아니요| Q2
+    Q2 -->|예| Result2
+    Q2 -->|아니요| Q3
+    Q3 -->|예| Result4
+    Q3 -->|아니요| Result3
+
+    class Result1,Result2,Result3,Result4 ok
+```
+
+## 예제 1: 영구 데이터(PVC) [#example-1-stateful-data-pvc]
+
+**용도:** LynqNode를 삭제해도 남아야 하는 스토리지입니다.
+
+### 설정 [#configuration]
+
+```yaml
+persistentVolumeClaims:
+  - id: data
+    creationPolicy: Once        # Create only once
+    deletionPolicy: Retain      # Keep data after node deletion
+    conflictPolicy: Stuck       # Don't overwrite existing PVCs
+    patchStrategy: apply        # Standard SSA
+    nameTemplate: "{{ .uid }}-data"
+    spec:
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 10Gi
+```
+
+### 이렇게 고른 이유 [#rationale]
+
+- **`Once`**: PVC spec은 만든 뒤에 바뀌지 않아야 합니다. 크기 변경을 허용하지 않는 스토리지 클래스도 많습니다.
+- **`Retain`**: PVC를 ownerReference 없이 만들므로, LynqNode를 삭제해도 가비지 컬렉터가 PVC를 지우지 않습니다.
+- **`Stuck`**: 처음 만들려 할 때 다른 매니저가 소유한 PVC가 이미 있으면 덮어쓰지 않습니다.
+- **`apply`**: 기본값인 Server-Side Apply를 씁니다.
+
+### 주요 동작 [#key-behaviors]
+
+- 한 번만 만들고, 템플릿이 바뀌어도 업데이트하지 않습니다.
+- LynqNode를 삭제해도 남습니다. Lynq는 레이블로 추적합니다.
+- 처음 만들 때만 충돌을 감지합니다.
+- `created-once` 어노테이션이 붙으면 이 리소스에는 `ApplyResource`를 다시 호출하지 않습니다.
+
+### LynqNode를 삭제하고 다시 만들면 [#delete-and-recreate-scenario]
+
+<Callout type="warn" title="CreationPolicy=Once의 한계">
+
+`creationPolicy: Once`이면 오퍼레이터는 `created-once` 어노테이션이 있는 리소스를 건너뜁니다. 그래서 LynqNode를 다시 만들면 다음과 같이 됩니다.
+
+- 리소스를 다시 관리하지 않습니다.
+- 고아 표시가 그대로 남습니다.
+- `ApplyResource`를 호출하지 않으므로 충돌을 감지하지 못합니다.
+- Ready로 집계되지만 Lynq가 관리하지는 않습니다.
+
+</Callout>
+
+PVC `acme-data`를 예로 들면 다음과 같습니다.
+
+```mermaid
+sequenceDiagram
+    participant User as 사용자
+    participant Node as LynqNode CR
+    participant Operator as 오퍼레이터
+    participant PVC as PVC (acme-data)
+
+    Note over Node,PVC: 1단계: 최초 생성
+    User->>Node: LynqNode 생성 (uid: acme)
+    Node->>Operator: Reconcile
+    Operator->>PVC: PVC 생성<br/>+ created-once: true<br/>+ ownerReference 없음
+    Note over PVC: 한 번만 적용되고 관리 중
+
+    Note over Node,PVC: 2단계: 삭제
+    User->>Node: LynqNode 삭제
+    Node->>Operator: finalizer 실행
+    Operator->>PVC: 고아 레이블 추가<br/>(created-once: true는 그대로)
+    Note over PVC: 고아 상태로 남음<br/>orphaned: true<br/>created-once: true
+
+    Note over Node,PVC: 3단계: 같은 UID로 다시 생성
+    User->>Node: LynqNode 생성 (uid: acme)
+    Node->>Operator: Reconcile
+    Operator->>PVC: 이미 있고 created-once도 있나?
+    PVC-->>Operator: 있음
+    Operator->>Operator: 건너뜀<br/>Ready로 집계<br/>ApplyResource 호출 안 함
+    Note over PVC: 여전히 고아 상태<br/>orphaned: true 그대로<br/>created-once: true 그대로
+```
+
+다시 관리하게 하려면 어노테이션을 직접 제거하세요.
+
+```bash
+# Remove the created-once annotation to allow re-adoption
+kubectl annotate pvc acme-data lynq.sh/created-once-
+
+# Next reconciliation will call ApplyResource and remove orphan markers
+```
+
+---
+
+## 예제 2: 초기화 Job [#example-2-init-job]
+
+**용도:** LynqNode마다 한 번 실행하고 LynqNode와 함께 삭제하는 초기화 작업입니다.
+
+새 리비전마다 마이그레이션을 실행하거나, 마이그레이션에 성공해야 LynqNode가 Ready가 되게 하려면 `preApply` [라이프사이클 훅](/docs/concepts/lifecycle-hooks)을 쓰세요. 훅은 리비전마다 한 번 실행됩니다. 실패하면 그 리비전을 적용하지 않고 LynqNode를 `Degraded`로 표시하며, 훅 Job은 LynqNode의 리소스로 세지 않습니다. 이 예제는 LynqNode가 있는 동안 한 번만 실행하면 되는 Job에 쓰세요.
+
+### 설정 [#configuration-1]
+
+```yaml
+jobs:
+  - id: init
+    creationPolicy: Once        # Run only once
+    deletionPolicy: Delete      # Clean up after node deletion
+    conflictPolicy: Force       # No effect with patchStrategy: replace
+    patchStrategy: replace      # Exact job spec
+    nameTemplate: "{{ .uid }}-init"
+    spec:
+      apiVersion: batch/v1
+      kind: Job
+      spec:
+        template:
+          spec:
+            containers:
+            - name: init
+              image: busybox
+              command: ["sh", "-c", "echo Initializing {{ .uid }}"]
+            restartPolicy: Never
+```
+
+### 이렇게 고른 이유 [#rationale-1]
+
+- **`Once`**: 템플릿이 바뀌어도 Job을 다시 실행하지 않습니다.
+- **`Delete`**: LynqNode를 삭제한 뒤에는 Job 기록이 필요 없습니다.
+- **`Force`**: 이 조합에서는 효과가 없습니다. Force는 Server-Side Apply(`patchStrategy: apply`)에만 적용되며, `replace`에서는 일반 Update로 Job을 씁니다.
+- **`replace`**: 클러스터의 Job이 템플릿의 spec과 정확히 일치합니다.
+
+### 주요 동작 [#key-behaviors-1]
+
+- Job이 있는 동안 한 번만 실행합니다.
+- LynqNode를 삭제하면 Kubernetes 가비지 컬렉터가 ownerReference를 따라 삭제합니다.
+- 누군가 Job을 삭제하면 다시 만들고, 다시 만든 Job은 또 실행됩니다. `created-once` 어노테이션이 Job에 붙어 있어 함께 삭제되기 때문입니다.
+
+---
+
+## 예제 3: 애플리케이션 Deployment [#example-3-application-deployment]
+
+**용도:** 템플릿이 바뀔 때마다 업데이트하고, LynqNode와 함께 삭제하는 주 애플리케이션입니다.
+
+### 설정 [#configuration-2]
+
+```yaml
+deployments:
+  - id: app
+    creationPolicy: WhenNeeded  # Keep updated
+    deletionPolicy: Delete      # Clean up on deletion
+    conflictPolicy: Stuck       # Safe default
+    patchStrategy: apply        # Kubernetes best practice
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: 2
+        selector:
+          matchLabels:
+            app: "{{ .uid }}"
+        template:
+          metadata:
+            labels:
+              app: "{{ .uid }}"
+          spec:
+            containers:
+            - name: app
+              image: "nginx:latest"
+```
+
+### 이렇게 고른 이유 [#rationale-2]
+
+- **`WhenNeeded`**: 템플릿이나 행 데이터가 바뀌면 Deployment도 바뀝니다.
+- **`Delete`**: 가비지 컬렉터가 ownerReference를 따라 삭제합니다.
+- **`Stuck`**: 충돌하면 다른 매니저의 값을 덮어쓰지 않고 적용을 멈춰 사람이 확인하게 합니다.
+- **`apply`**: Server-Side Apply는 템플릿에 없는 필드를 다른 매니저의 값 그대로 둡니다.
+
+### 주요 동작 [#key-behaviors-2]
+
+- 템플릿이나 행이 바뀔 때마다 다시 적용합니다.
+- 직접 수정한 필드는 다른 필드 매니저가 소유하지 않았다면 다음 적용 때 되돌립니다. 다른 필드 매니저가 소유한 필드는 `Stuck`에서 충돌이 됩니다.
+- 템플릿에 없는 필드는 다른 컨트롤러가 계속 관리합니다.
+- LynqNode를 삭제하면 ReplicaSet, Pod와 함께 삭제됩니다.
+- 충돌하면 멈춥니다.
+
+---
+
+## 예제 4: 공유 설정 [#example-4-shared-infrastructure]
+
+**용도:** 템플릿을 따라 업데이트하되, 디버깅에 필요하거나 다른 리소스가 참조하므로 LynqNode를 삭제해도 남기는 설정입니다.
+
+### 설정 [#configuration-3]
+
+```yaml
+configMaps:
+  - id: shared-config
+    creationPolicy: WhenNeeded  # Maintain config
+    deletionPolicy: Retain      # Keep config for investigation
+    conflictPolicy: Force       # Operator manages configs
+    patchStrategy: apply        # SSA
+    nameTemplate: "{{ .uid }}-shared-config"
+    spec:
+      apiVersion: v1
+      kind: ConfigMap
+      data:
+        config.json: |
+          {
+            "tenantId": "{{ .uid }}",
+            "environment": "production",
+            "version": "1.0"
+          }
+```
+
+### 이렇게 고른 이유 [#rationale-3]
+
+- **`WhenNeeded`**: 템플릿이나 행이 바뀌면 ConfigMap 데이터도 바뀝니다.
+- **`Retain`**: 다른 리소스가 참조하거나 디버깅에 쓸 수 있습니다. ownerReference 없이 만들므로 LynqNode를 삭제해도 남습니다.
+- **`Force`**: 충돌한 필드를 Lynq가 넘겨받습니다.
+- **`apply`**: `Force`를 쓰려면 Server-Side Apply여야 합니다.
+
+### 주요 동작 [#key-behaviors-3]
+
+- 템플릿이나 행이 바뀔 때마다 다시 적용합니다.
+- 충돌한 필드를 넘겨받습니다.
+- LynqNode를 삭제해도 남습니다. Lynq는 레이블로 추적합니다.
+- LynqNode에 속하지 않은 리소스도 이 ConfigMap을 참조할 수 있습니다.
+
+### WhenNeeded에서 삭제하고 다시 만들면 [#delete-and-recreate-with-whenneeded]
+
+예제 1의 `Once` PVC와 달리, `WhenNeeded` 리소스는 LynqNode를 다시 만들면 다시 관리합니다. 다음 적용 때 고아 표시도 사라집니다.
+
+```mermaid
+sequenceDiagram
+    participant User as 사용자
+    participant Node as LynqNode CR
+    participant Operator as 오퍼레이터
+    participant ConfigMap as ConfigMap<br/>(acme-shared-config)
+
+    Note over Node,ConfigMap: 1단계: 계속 업데이트
+    User->>Node: LynqNode 생성 (uid: acme)
+    Node->>Operator: Reconcile
+    Operator->>ConfigMap: ConfigMap 생성<br/>레이블: lynqnode=acme-web<br/>ownerReference 없음
+    Note over ConfigMap: 관리 중<br/>템플릿과 동기화
+
+    User->>Node: 템플릿 변경<br/>(설정 데이터 수정)
+    Node->>Operator: Reconcile
+    Operator->>ConfigMap: 변경 적용<br/>충돌하면 강제 적용
+    Note over ConfigMap: 새 데이터로 업데이트됨
+
+    Note over Node,ConfigMap: 2단계: 삭제해도 남음
+    User->>Node: LynqNode 삭제
+    Node->>Operator: finalizer 실행
+    Operator->>ConfigMap: 추적 레이블 제거<br/>고아 레이블 추가
+    Note over ConfigMap: 고아 상태로 남음<br/>마지막 데이터 유지
+
+    Note over Node,ConfigMap: 3단계: 다시 관리하고 업데이트 재개
+    User->>Node: LynqNode 생성 (uid: acme)
+    Node->>Operator: Reconcile
+    Operator->>ConfigMap: 이미 있는 고아 리소스인가?
+    ConfigMap-->>Operator: 고아 리소스 발견
+    Operator->>ConfigMap: 다시 관리하고 변경 적용
+    Note over ConfigMap: 다시 관리 중<br/>업데이트 재개
+
+    User->>Node: 템플릿 변경<br/>(추가 수정)
+    Node->>Operator: Reconcile
+    Operator->>ConfigMap: 변경 적용
+    Note over ConfigMap: 계속 동기화
+```
+
+예제 1과 예제 4는 다음과 같이 다릅니다.
+
+| 항목 | 예제 1(PVC)<br />Once + Retain | 예제 4(ConfigMap)<br />WhenNeeded + Retain |
+|--------|-----------------------------------|-----------------------------------------------|
+| **업데이트** | 만든 뒤에는 안 함 | 템플릿이나 행이 바뀔 때마다 |
+| **삭제 후 남음** | 예, 고아로 표시 | 예, 고아로 표시 |
+| **다시 관리** | 아니요, `created-once` 때문에 건너뜀 | 예, LynqNode를 다시 만든 뒤 다음 적용 때 |
+| **필드 넘겨받기** | 아니요(`Stuck`) | 예(`Force`) |
+
+---
+
+## 정책 조합 요약 [#policy-combinations-summary]
+
+| 항목 | PVC(영구 데이터) | 초기화 Job | 앱 Deployment | 공유 설정 |
+|--------|----------------|----------|----------------|---------------|
+| **CreationPolicy** | `Once` | `Once` | `WhenNeeded` | `WhenNeeded` |
+| **DeletionPolicy** | `Retain` | `Delete` | `Delete` | `Retain` |
+| **ConflictPolicy** | `Stuck` | `Force` | `Stuck` | `Force` |
+| **PatchStrategy** | `apply` | `replace` | `apply` | `apply` |
+| **ownerReference** | 없음 | 있음 | 있음 | 없음 |
+| **업데이트** | 안 함 | 안 함 | 바뀔 때마다 | 바뀔 때마다 |
+| **삭제 후 남음** | 예 | 아니요 | 아니요 | 예 |
+| **정리** | 직접 삭제 | 가비지 컬렉터 | 가비지 컬렉터 | 직접 삭제 |
+| **드리프트 교정** | 안 함(`Once`) | 안 함(`Once`) | 함 | 함 |
+| **충돌하면** | 멈춤 | `replace`에서는 해당 없음 | 멈춤 | 필드를 넘겨받음 |
+
+## 함께 보기 [#see-also]
+
+- [정책](/docs/concepts/policies): 정책별 동작
+- [필드 단위 무시](/docs/guides/field-ignore): 특정 필드만 무시하는 방법
+- [의존성](/docs/concepts/dependencies): 리소스 적용 순서
+- [문제 해결](/docs/operate/troubleshooting): 자주 생기는 정책 문제

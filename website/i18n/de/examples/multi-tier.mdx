@@ -1,0 +1,646 @@
+---
+title: "Multi-Tier-Stack"
+description: "Web, API, Worker und Datenbank pro Node aus einer einzigen Datenbankzeile: mit einer LynqForm pro Schicht und fester Reihenfolge innerhalb jeder Schicht."
+source: "5c41bec52543"
+---
+<ExampleStage id="start" />
+
+Ein kompletter Stack pro Kunde (Web-Frontend, API, Hintergrund-Worker und Datenbank) bedeutet meist Orchestrierungsskripte oder ein Helm-Umbrella-Chart, um das sich jemand kümmern muss. In diesem Beispiel ist jede Schicht eine eigene LynqForm, und eine einzige Datenbankzeile schaltet alle vier ein.
+
+Steht eine neue Zeile in der Tabelle `nodes`, legt Lynq im selben Sync vier LynqNodes an, einen pro Schicht. Die Schichten warten nicht aufeinander: API und Worker versuchen so lange, die Datenbank zu erreichen, bis PostgreSQL läuft. Entfernst du die Zeile, löscht Lynq alle vier LynqNodes.
+
+<Callout type="info" title="Wann der Stack läuft">
+
+Der LynqHub liest die Tabelle jede Minute (`syncInterval: 1m`). Danach ist jede Schicht Ready, sobald ihre eigenen Pods es sind.
+
+</Callout>
+
+## So funktioniert es [#how-it-works]
+
+- Ein LynqHub versorgt vier LynqForms. Jede verwaltet eine Schicht mit eigenen Ressourcen, Policies und einer eigenen Anzahl an Replicas.
+- `dependIds` legen die Reihenfolge innerhalb einer Schicht fest. Zwischen den Schichten gibt Lynq keine vor: Die API findet PostgreSQL über den DNS-Namen des Service und verbindet sich, sobald es läuft.
+- Das StatefulSet für PostgreSQL hat `creationPolicy: Once` und `deletionPolicy: Retain`, Lynq löscht es also nicht mit dem Node. Es liegt allerdings im Namespace des Nodes. Den löscht die Datenschicht (Standard: `deletionPolicy: Delete`), und damit verschwindet auch das StatefulSet. Soll die Datenbank bleiben, behalte auch den Namespace oder leg das StatefulSet in einen Namespace, der den Node überdauert.
+
+<ExampleStage id="schema" />
+
+## Datenbankschema [#database-schema]
+
+```sql
+CREATE TABLE nodes (
+  node_id          VARCHAR(63)  PRIMARY KEY,
+  is_active        BOOLEAN      DEFAULT TRUE,
+
+  -- Per-tier replica counts
+  web_replicas     INT          DEFAULT 2,
+  api_replicas     INT          DEFAULT 3,
+  worker_replicas  INT          DEFAULT 2,
+
+  -- Database tier sizing (pre-computed by application layer or DB view)
+  db_cpu_request   VARCHAR(10)  DEFAULT '500m',   -- '500m' | '1000m' | '2000m'
+  db_memory_request VARCHAR(10) DEFAULT '1Gi',    -- '1Gi'  | '2Gi'   | '4Gi'
+  db_storage_size  VARCHAR(10)  DEFAULT '20Gi',   -- '20Gi' | '50Gi'  | '100Gi'
+
+  -- Feature flags consumed by API tier
+  enable_analytics      BOOLEAN DEFAULT FALSE,
+  enable_notifications  BOOLEAN DEFAULT TRUE
+);
+```
+
+<ExampleStage id="tiers-setup" />
+
+## LynqHub [#lynqhub]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: multi-tier-nodes
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    syncInterval: 1m
+    mysql:
+      host: mysql.internal.svc.cluster.local
+      port: 3306
+      database: nodes_db
+      table: nodes
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    webReplicas: web_replicas
+    apiReplicas: api_replicas
+    workerReplicas: worker_replicas
+    dbCpu: db_cpu_request
+    dbMemory: db_memory_request
+    dbStorage: db_storage_size
+    enableAnalytics: enable_analytics
+    enableNotifications: enable_notifications
+```
+
+## Minimales Setup [#minimal-setup]
+
+Zunächst nur zwei Schichten: Daten und API. Sie zeigen, wie eine Schicht die andere erreicht. Die API hat in Lynq keine Abhängigkeit zur Datenschicht. Sie verbindet sich über den Namen des Service mit PostgreSQL:
+
+```yaml
+# LynqForm: data-tier — PostgreSQL + headless Service
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: data-tier
+  namespace: lynq-system
+spec:
+  hubId: multi-tier-nodes
+
+  namespaces:
+    - id: ns
+      nameTemplate: "node-{{ .uid }}"
+      spec:
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+
+  statefulSets:
+    - id: postgres
+      nameTemplate: "{{ .uid }}-postgres"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["ns"]
+      creationPolicy: Once
+      deletionPolicy: Retain
+      waitForReady: true
+      timeoutSeconds: 600
+      spec:
+        apiVersion: apps/v1
+        kind: StatefulSet
+        spec:
+          serviceName: "{{ .uid }}-postgres"
+          replicas: 1
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-postgres"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-postgres"
+            spec:
+              containers:
+                - name: postgres
+                  image: postgres:15-alpine
+                  env:
+                    - name: POSTGRES_DB
+                      value: "{{ .uid }}"
+                    - name: POSTGRES_USER
+                      value: "{{ .uid }}"
+                    - name: POSTGRES_PASSWORD
+                      valueFrom:
+                        secretKeyRef:
+                          name: "{{ .uid }}-db-credentials"
+                          key: password
+                  ports:
+                    - containerPort: 5432
+                      name: postgres
+
+  services:
+    - id: postgres-svc
+      nameTemplate: "{{ .uid }}-postgres"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["postgres"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          clusterIP: None  # headless for StatefulSet
+          selector:
+            app: "{{ .uid }}-postgres"
+          ports:
+            - port: 5432
+              targetPort: postgres
+```
+
+```yaml
+# LynqForm: api-tier — connects to PostgreSQL via service discovery
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: api-tier
+  namespace: lynq-system
+spec:
+  hubId: multi-tier-nodes
+
+  deployments:
+    - id: api
+      nameTemplate: "{{ .uid }}-api"
+      targetNamespace: "node-{{ .uid }}"
+      waitForReady: true
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: '{{ .apiReplicas | int }}'
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-api"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-api"
+            spec:
+              containers:
+                - name: api
+                  image: registry.example.com/node-api:v2.0.0
+                  env:
+                    - name: DATABASE_URL
+                      valueFrom:
+                        secretKeyRef:
+                          name: "{{ .uid }}-db-credentials"
+                          key: connection-string
+                  ports:
+                    - containerPort: 8080
+                      name: http
+```
+
+## Vollständiges Beispiel [#full-example]
+
+Alle vier Schichten mit ihrer gesamten Konfiguration.
+
+<ExampleStage id="tiers-data" />
+
+### Datenschicht [#data-tier]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: data-tier
+  namespace: lynq-system
+spec:
+  hubId: multi-tier-nodes
+
+  namespaces:
+    - id: ns
+      nameTemplate: "node-{{ .uid }}"
+      spec:
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+
+  secrets:
+    - id: db-credentials
+      nameTemplate: "{{ .uid }}-db-credentials"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["ns"]
+      creationPolicy: Once
+      spec:
+        apiVersion: v1
+        kind: Secret
+        stringData:
+          password: "{{ randAlphaNum 32 }}"
+          connection-string: "postgresql://{{ .uid }}:REPLACE_WITH_PASSWORD@{{ .uid }}-postgres:5432/{{ .uid }}"
+
+  statefulSets:
+    - id: postgres
+      nameTemplate: "{{ .uid }}-postgres"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["ns", "db-credentials"]
+      creationPolicy: Once
+      deletionPolicy: Retain
+      waitForReady: true
+      timeoutSeconds: 600
+      spec:
+        apiVersion: apps/v1
+        kind: StatefulSet
+        metadata:
+          labels:
+            app: "{{ .uid }}-postgres"
+        spec:
+          serviceName: "{{ .uid }}-postgres"
+          replicas: 1
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-postgres"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-postgres"
+            spec:
+              containers:
+                - name: postgres
+                  image: postgres:15-alpine
+                  env:
+                    - name: POSTGRES_DB
+                      value: "{{ .uid }}"
+                    - name: POSTGRES_USER
+                      value: "{{ .uid }}"
+                    - name: POSTGRES_PASSWORD
+                      valueFrom:
+                        secretKeyRef:
+                          name: "{{ .uid }}-db-credentials"
+                          key: password
+                    - name: PGDATA
+                      value: /var/lib/postgresql/data/pgdata
+                  ports:
+                    - containerPort: 5432
+                      name: postgres
+                  resources:
+                    requests:
+                      cpu: "{{ .dbCpu | default \"500m\" }}"
+                      memory: "{{ .dbMemory | default \"1Gi\" }}"
+                  volumeMounts:
+                    - name: data
+                      mountPath: /var/lib/postgresql/data
+          volumeClaimTemplates:
+            - metadata:
+                name: data
+              spec:
+                accessModes: ["ReadWriteOnce"]
+                resources:
+                  requests:
+                    storage: "{{ .dbStorage | default \"20Gi\" }}"
+
+  deployments:
+    - id: redis
+      nameTemplate: "{{ .uid }}-redis"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["ns"]
+      waitForReady: true
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}-redis"
+        spec:
+          replicas: 1
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-redis"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-redis"
+            spec:
+              containers:
+                - name: redis
+                  image: redis:7-alpine
+                  ports:
+                    - containerPort: 6379
+                      name: redis
+                  resources:
+                    requests:
+                      cpu: 200m
+                      memory: 512Mi
+                    limits:
+                      cpu: 400m
+                      memory: 1Gi
+
+  services:
+    - id: postgres-svc
+      nameTemplate: "{{ .uid }}-postgres"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["postgres"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          clusterIP: None
+          selector:
+            app: "{{ .uid }}-postgres"
+          ports:
+            - port: 5432
+              targetPort: postgres
+
+    - id: redis-svc
+      nameTemplate: "{{ .uid }}-redis"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["redis"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}-redis"
+          ports:
+            - port: 6379
+              targetPort: redis
+```
+
+<Callout type="info" title="Wie das Secret entsteht">
+
+`randAlphaNum 32` erzeugt bei jedem Rendern einen neuen Zufallswert. Durch `creationPolicy: Once` legt Lynq das Secret einmal an und wendet es nie wieder an. So wird das Passwort nicht überschrieben. Für die Produktion bietet sich der [External Secrets Operator](https://external-secrets.io) an, der Zugangsdaten aus einem Vault liest.
+
+</Callout>
+
+<ExampleStage id="tiers-api" />
+
+### API-Schicht [#api-tier]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: api-tier
+  namespace: lynq-system
+spec:
+  hubId: multi-tier-nodes
+
+  deployments:
+    - id: api
+      nameTemplate: "{{ .uid }}-api"
+      targetNamespace: "node-{{ .uid }}"
+      waitForReady: true
+      timeoutSeconds: 300
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}-api"
+        spec:
+          replicas: '{{ .apiReplicas | int }}'
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-api"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-api"
+            spec:
+              containers:
+                - name: api
+                  image: registry.example.com/node-api:v2.0.0
+                  env:
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    - name: DATABASE_URL
+                      valueFrom:
+                        secretKeyRef:
+                          name: "{{ .uid }}-db-credentials"
+                          key: connection-string
+                    - name: REDIS_URL
+                      value: "redis://{{ .uid }}-redis:6379"
+                    - name: ENABLE_ANALYTICS
+                      value: "{{ .enableAnalytics }}"
+                  ports:
+                    - containerPort: 8080
+                      name: http
+                  resources:
+                    requests:
+                      cpu: 500m
+                      memory: 1Gi
+                    limits:
+                      cpu: 1000m
+                      memory: 2Gi
+                  readinessProbe:
+                    httpGet:
+                      path: /ready
+                      port: http
+                    initialDelaySeconds: 10
+                    periodSeconds: 5
+
+  services:
+    - id: api-svc
+      nameTemplate: "{{ .uid }}-api"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["api"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}-api"
+          ports:
+            - port: 8080
+              targetPort: http
+```
+
+<ExampleStage id="tiers-web" />
+
+### Web-Schicht [#web-tier]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: web-tier
+  namespace: lynq-system
+spec:
+  hubId: multi-tier-nodes
+
+  deployments:
+    - id: web
+      nameTemplate: "{{ .uid }}-web"
+      targetNamespace: "node-{{ .uid }}"
+      waitForReady: true
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}-web"
+        spec:
+          replicas: '{{ .webReplicas | int }}'
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-web"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-web"
+            spec:
+              containers:
+                - name: web
+                  image: registry.example.com/node-web:v2.0.0
+                  env:
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    - name: API_URL
+                      value: "http://{{ .uid }}-api:8080"
+                  ports:
+                    - containerPort: 3000
+                      name: http
+                  resources:
+                    requests:
+                      cpu: 200m
+                      memory: 512Mi
+
+  services:
+    - id: web-svc
+      nameTemplate: "{{ .uid }}-web"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["web"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}-web"
+          ports:
+            - port: 80
+              targetPort: http
+
+  ingresses:
+    - id: ingress
+      nameTemplate: "{{ .uid }}-ingress"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["web-svc"]
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        spec:
+          ingressClassName: nginx
+          rules:
+            - host: "{{ .uid }}.example.com"
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: "{{ .uid }}-web"
+                        port:
+                          number: 80
+```
+
+<ExampleStage id="tiers-worker" />
+
+### Worker-Schicht [#worker-tier]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: worker-tier
+  namespace: lynq-system
+spec:
+  hubId: multi-tier-nodes
+
+  deployments:
+    - id: worker
+      nameTemplate: "{{ .uid }}-worker"
+      targetNamespace: "node-{{ .uid }}"
+      waitForReady: true
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}-worker"
+        spec:
+          replicas: '{{ .workerReplicas | int }}'
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-worker"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-worker"
+            spec:
+              containers:
+                - name: worker
+                  image: registry.example.com/node-worker:v2.0.0
+                  env:
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    - name: DATABASE_URL
+                      valueFrom:
+                        secretKeyRef:
+                          name: "{{ .uid }}-db-credentials"
+                          key: connection-string
+                    - name: REDIS_URL
+                      value: "redis://{{ .uid }}-redis:6379"
+                    - name: ENABLE_NOTIFICATIONS
+                      value: "{{ .enableNotifications }}"
+                  resources:
+                    requests:
+                      cpu: 300m
+                      memory: 768Mi
+```
+
+## Ablauf beim Start [#startup-timeline]
+
+Lynq legt die vier LynqNodes im selben Sync an und gleicht jeden für sich ab. Innerhalb einer Schicht bestimmen `dependIds` die Reihenfolge: In der Datenschicht kommen erst Namespace und Secret, dann PostgreSQL, Redis und ihre Services.
+
+Die anderen Schichten legen ihre Ressourcen im Namespace der Datenschicht an. Gibt es ihn noch nicht, schlägt das Apply fehl, und Lynq versucht es bei einem späteren Reconcile erneut. Laufen die Pods von API und Worker erst einmal, versuchen sie so lange, die Datenbank zu erreichen, bis PostgreSQL Ready ist. Die Web-Schicht legt ihren Ingress nach dem eigenen Service an, ohne auf die API zu warten.
+
+Wie lange das dauert, hängt davon ab, wie schnell dein Cluster Images lädt und PostgreSQL startet.
+
+## Ergebnis prüfen [#verify-it-works]
+
+```bash
+# All 4 LynqNodes ready
+kubectl get lynqnodes -n lynq-system | grep acme-corp
+# acme-corp-data-tier      True    5/5   0   10m
+# acme-corp-api-tier       True    2/2   0   10m
+# acme-corp-web-tier       True    3/3   0   10m
+# acme-corp-worker-tier    True    2/2   0   10m
+
+# All resources in node namespace
+kubectl get all -n node-acme-corp
+# Deployments: acme-corp-redis, acme-corp-api, acme-corp-web, acme-corp-worker
+# StatefulSets: acme-corp-postgres
+# Services: acme-corp-postgres, acme-corp-redis, acme-corp-api, acme-corp-web
+# Ingress: acme-corp-ingress → acme-corp.example.com
+```
+
+## Zu beachten [#caveats]
+
+- Abhängigkeiten zwischen Schichten kennt Lynq nicht, denn jede LynqForm ist eigenständig. Das Deployment der API startet und versucht immer wieder, PostgreSQL zu erreichen. Kann deine Anwendung das nicht und stürzt beim Start ab, ergänze einen `initContainer`, der auf den Port der Datenbank wartet.
+- Dasselbe gilt für eine Schemamigration als [Lifecycle-Hook](/docs/concepts/lifecycle-hooks) vom Typ `preApply` in der LynqForm der API: Nichts sorgt dafür, dass er erst nach der Datenschicht läuft. Lass den Job innerhalb seiner `timeoutSeconds` auf PostgreSQL warten, zum Beispiel mit `until pg_isready -h <host>; do sleep 2; done`.
+- Zum Skalieren einer Schicht änderst du ihre Spalte: `UPDATE nodes SET api_replicas = 5 WHERE node_id = 'acme-corp'`. Beim nächsten Sync passt Lynq die Replicas im Deployment an.
+- Das `password` im Secret stammt aus `randAlphaNum`. Im `connection-string` steht dagegen nur der Platzhalter `REPLACE_WITH_PASSWORD`, nicht dieses Passwort. Nimm in Produktion den External Secrets Operator oder verwalte die Zugangsdaten separat.
+
+## Siehe auch [#see-also]
+
+- [Datenbank pro Node mit Crossplane](/examples/database-per-tenant): verwaltetes RDS statt PostgreSQL im Cluster
+- [Feature-Flags](/examples/feature-flags): die Spalten `enable_analytics` und `enable_notifications` als Schalter für optionale Schichten
+- [Abhängigkeiten](/docs/concepts/dependencies): `dependIds` und `waitForReady` innerhalb einer LynqForm
+- [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks): vor jeder Änderung einer Schicht eine Schemamigration ausführen

@@ -3,6 +3,7 @@
 import { Player, type PlayerRef } from '@remotion/player';
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { durationInFrames, illustrations, posterFrame } from '@/remotion/registry';
+import { StringsProvider, type Strings } from '@/remotion/strings';
 import { FPS, HEIGHT, WIDTH } from '@/remotion/theme';
 import { useMounted, usePrefersReducedMotion, useSiteTheme } from '@/components/illustration';
 
@@ -15,7 +16,11 @@ export interface SequenceItem {
   scenario: string;
   /** One sentence under the video: what it shows. */
   caption: string;
+  /** The video's text in the page's locale (components/localized-illustration.tsx). */
+  strings?: Strings;
 }
+
+const NONE: Strings = {};
 
 const NARROW = '(max-width: 639px)';
 function subscribeNarrow(onChange: () => void) {
@@ -178,7 +183,7 @@ export function IllustrationSequence({ items, label }: { items: SequenceItem[]; 
         style={{ aspectRatio: portrait ? `${portrait.width} / ${portrait.height}` : `${WIDTH} / ${HEIGHT}` }}
       >
         {mounted ? (
-          <Player
+          <StringsProvider value={item.strings ?? NONE}><Player
             key={`${item.id}-${portrait ? 'portrait' : 'landscape'}`}
             ref={attachPlayer}
             component={component}
@@ -198,7 +203,7 @@ export function IllustrationSequence({ items, label }: { items: SequenceItem[]; 
             numberOfSharedAudioTags={0}
             // Lynq is maintained by one individual, which the free Remotion license covers (remotion.dev/license).
             acknowledgeRemotionLicense
-          />
+          /></StringsProvider>
         ) : (
           <div style={{ width: '100%', height: '100%' }} />
         )}
@@ -206,7 +211,7 @@ export function IllustrationSequence({ items, label }: { items: SequenceItem[]; 
       <figcaption className="mt-2 text-sm text-lynq-muted">
         <span>{item.caption}</span>
         <span id={descId} className={reduced ? 'mt-1 block' : 'sr-only'}>
-          {meta.inlineAlt ?? meta.alt}
+          {item.strings?.[meta.inlineAlt ?? meta.alt] ?? meta.inlineAlt ?? meta.alt}
         </span>
       </figcaption>
     </figure>

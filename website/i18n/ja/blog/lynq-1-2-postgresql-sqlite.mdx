@@ -1,0 +1,59 @@
+---
+title: "Lynq 1.2：PostgreSQL と SQLite のデータソースに対応"
+description: "Lynq 1.2 では、PostgreSQL のテーブルやビュー、SQLite ファイルも読み込めます。列の対応づけや LynqNode のライフサイクルは MySQL と同じです。lynq render の追加と、競合や止まったロールアウトの報告の改善も含みます。"
+date: 2026-12-08
+author: Lynq Team
+tags: [release, datasources]
+source: "963a6f9ea53a"
+---
+{/* verified against: CHANGELOG.md [1.2.0], examples/datasources, docs/guides/datasource.mdx */}
+
+Lynq 1.2 では、MySQL だけでなく、PostgreSQL や SQLite ファイルからも行を読み込めます。どちらを使っても、LynqHub での列の対応づけと LynqNode のライフサイクルは変わりません。手元で LynqForm を行に対してレンダリングする CLI `lynq render` も加わり、競合や進まなくなったロールアウトの報告も変わりました。すべての変更点は[変更履歴](/changelog)にあります。
+
+<Illustration id="release-datasources" />
+
+## PostgreSQL から行を読み込む [#how-do-i-read-rows-from-postgresql]
+
+`source.type` を `postgresql` にします。
+
+<RepoFile path="examples/datasources/postgresql.yaml" />
+
+- ポートのデフォルトは 5432 です。パスワードは、LynqHub の Namespace にある Secret から読みます。
+- `schema` で、テーブルやビューのスキーマを指定します。名前は大文字と小文字を区別します。
+- 接続には TLS を使い、サーバーのホスト名と証明書を検証します（デフォルトは `sslMode: verify-full`）。`sslMode: disable` を使うのは、手元のテスト用サーバーだけにしてください。
+
+`valueMappings` と `extraValueMappings` の使い方は MySQL と同じです。既存のスキーマを Lynq に合う列にそろえるときは、ビューを使うのが一般的です。
+
+## SQLite ファイルから行を読み込む [#how-do-i-read-rows-from-a-sqlite-file]
+
+`source.type` を `sqlite` にして、ファイルとテーブルを指定します。
+
+<RepoFile path="examples/datasources/sqlite.yaml" />
+
+Lynq がファイルを取りに行くことはありません。ファイルは自分で、マネージャーの `/var/lib/lynq/sqlite/<namespace>` に読み取り専用でマウントします。`<namespace>` は LynqHub の Namespace です。ボリュームとマウントは、チャートの `manager.volumes` と `manager.volumeMounts` で指定します。Lynq は同期のたびに、ファイルを読み取り専用で開きます。
+
+同じ Namespace の LynqHub なら、どれでもそのディレクトリのファイルを読めます。ディレクトリは Namespace ごとに分け、中に置くものを管理してください。リーダーになりうるマネージャーのレプリカすべてにマウントします。
+
+## そのほかの変更 [#what-else-changed]
+
+- **`lynq render` を追加**：CSV や JSON ファイルの行に対して LynqForm をレンダリングし、Lynq が適用するオブジェクトを適用順に出力します。クラスターもデータベースも要りません。コントローラーと同じレンダリングのコードを使うので、出力もエラーも LynqNode のものと一致します。詳しくは [CLI リファレンス](/docs/reference/cli)を参照してください。
+- **競合を失敗として数えない**：問題が競合だけの LynqNode は、`ResourceConflicts` と `failedResources: 0` を報告します。`LynqNodeResourcesFailed` アラートは、競合だけの場合には発報しません。`LynqNodeDegraded`、`LynqNodeNotReady`、`LynqNodeResourcesConflicted` は、これまでどおり発報します。
+- **壊れたロールアウトが止まる**：新しい Pod がクラッシュしているのに、古い Pod が動いているだけで Deployment が Ready と数えられることはなくなりました。LynqForm の変更が壊れていると、ロールアウトは `InProgress` のまま残らず、`timeoutSeconds` と `progressDeadlineSeconds` のうち短いほうを過ぎた時点で止まります。実際の流れは [LynqForm の変更を反映する記事](/blog/rollout-lynqform-change)で紹介しています。
+- **ドリフトの競合が見えたままになる**：定期的な再適用で見つかった競合は、次のリコンサイルで消えず、解消するまで LynqNode に残ります。
+- **`targetNamespace` のテンプレートが正しく動く**：LynqNode の spec にレンダリング済みの Namespace を保存するので、状態の確認でも正しい場所を見ます。
+- **チャートのインストールが簡単に**：`--set namespace.create=false` を付けなくても、`helm install ... --namespace lynq-system --create-namespace` で動きます。
+
+## アップグレードの方法 [#how-do-i-upgrade]
+
+いつもどおりチャートをアップグレードします。コマンドは[インストールのページ](/docs/install)にあります。
+
+1つだけ注意が必要なケースがあります。`lynq-system` 以外の Namespace にチャートをインストールした場合です（このとき `lynq-system` はチャートが作っています）。途中のバージョンを挟まず、このリリースに直接アップグレードしてください。以前のチャートはこの構成だと、次の `helm upgrade` でオペレーターごと `lynq-system` を削除していました。このリリースからは、チャートが作った Namespace を必ず残します。
+
+`LynqNodeResourcesFailed` でアラートを受けている場合、競合だけでは発報しなくなります。`LynqNodeResourcesConflicted` も通知先に届くか確認してください。
+
+## 対応していないもの [#what-does-this-not-cover]
+
+- **ほかのデータベース**：このリリースで使えるデータソースは、MySQL、PostgreSQL、SQLite です。ほかのデータベースにはアダプターが必要です。[データソースアダプターの作り方](/docs/contribute/datasource-adapter)を参照してください。
+- **変更データキャプチャ（CDC）**：どのデータソースも `syncInterval` ごとにポーリングします。行の変更が反映されるのは、コミット時ではなく次の同期のときです。
+
+LynqForm をクラスターに適用する前に、自分の行で試せます。[Playground](/playground) を開いてみてください。

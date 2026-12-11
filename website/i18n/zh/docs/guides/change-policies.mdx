@@ -1,0 +1,303 @@
+---
+title: "修改策略"
+description: "修改策略的操作步骤：防止级联删除、解决冲突，以及为已有资源切换策略。"
+source: "3251ec0015f4"
+---
+给运行中的资源修改策略，步骤要按顺序来。本文介绍如何防止资源被级联删除、如何解决冲突，以及如何为已有资源切换策略。
+
+各项策略的含义见[策略](/docs/concepts/policies)。
+
+## 防止资源被级联删除 [#protecting-resources-from-cascade-deletion]
+
+删除 LynqHub 或 LynqForm，它的所有 LynqNode 也会一并删除，随后开始清理托管的全部资源。如果要删除或重建 LynqHub 或 LynqForm，又想留下这些资源，请事先设置 `deletionPolicy: Retain`。
+
+删除 LynqNode 还会触发 LynqForm 的删除钩子。删除 LynqHub 时，LynqNode 因 ownerReference 一起删除，[生命周期钩子](/docs/concepts/lifecycle-hooks)中的 `.deleteReason` 为 `manual`。删除 LynqForm 时，由 LynqHub 删除 LynqNode，`.deleteReason` 为 `form-unlinked`。`Retain` 只保留 Kubernetes 资源，`preDelete` 和 `postDelete` 钩子照常运行，集群外的清理仍会执行。
+
+<Callout type="warn" title="deletionPolicy 在创建资源时生效">
+
+是否设置 `ownerReference`，在首次创建资源时就决定了。要在删除 LynqHub 或 LynqForm 后留下资源，请先修改策略，等所有 LynqNode 都应用了新策略，再执行删除。
+
+</Callout>
+
+### 删除前设置 Retain [#setting-up-retain-before-deletion]
+
+**第 1 步：修改 LynqForm，把要留下的资源都设为 Retain**
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: my-form
+spec:
+  hubId: my-hub
+  deployments:
+    - id: app
+      deletionPolicy: Retain
+      nameTemplate: "{{ .uid }}-app"
+      spec: ...
+  persistentVolumeClaims:
+    - id: data
+      deletionPolicy: Retain
+      nameTemplate: "{{ .uid }}-data"
+      spec: ...
+```
+
+**第 2 步：应用修改后的 LynqForm，等待 LynqNode 更新**
+
+LynqForm 变更后，对应的 LynqHub 会重新调谐：把新的 LynqForm 写入每个 LynqNode，并将 LynqForm 的 generation 记录到注解 `lynq.sh/template-generation`。LynqNode 随之开始调谐，重新应用有变化的资源。如果 LynqForm 设置了 `rollout.maxSkew`，同时更新的 LynqNode 数量以它为上限。
+
+```bash
+kubectl apply -f updated-lynqform.yaml
+
+# The form's current generation
+kubectl get lynqform my-form -n lynq-system -o jsonpath='{.metadata.generation}'
+
+# Each LynqNode of this form and the form generation it has picked up
+# (LynqNode has no lynq.sh/form label; filter by spec.templateRef instead.)
+kubectl get lynqnodes -n lynq-system -o json | \
+  jq -r '.items[] | select(.spec.templateRef == "my-form")
+    | "\(.metadata.name) \(.metadata.annotations["lynq.sh/template-generation"])"'
+```
+
+**第 3 步：确认资源已没有 ownerReference**
+
+```bash
+# ownerReferences should be empty for Retain resources
+kubectl get deployment acme-app -o jsonpath='{.metadata.ownerReferences}'
+```
+
+**第 4 步：如果 LynqForm 有 `preDelete` 或 `postDelete` 钩子，跳过它们**
+
+LynqHub 给自己的 LynqNode 都打了 `lynq.sh/hub` 标签。按这个标签给它们加上注解，删除时就会跳过删除钩子：
+
+```bash
+kubectl annotate lynqnodes -n <namespace> -l lynq.sh/hub=my-hub lynq.sh/skip-hooks=true
+```
+
+**第 5 步：删除 LynqHub 或 LynqForm**
+
+```bash
+kubectl delete lynqhub my-hub
+# LynqNode CRs are deleted; resources remain in cluster
+```
+
+**第 6 步：查看留下的资源**
+
+```bash
+kubectl get all -A -l lynq.sh/orphaned=true
+```
+
+### 能更新就不要删除 [#instead-of-delete-update-in-place]
+
+可以原地更新时，不要先删除再创建：
+
+```bash
+# ❌ Avoid: triggers cascade deletion
+kubectl delete lynqhub my-hub
+kubectl apply -f updated-hub.yaml
+
+# ✅ Prefer: in-place update, no cascade
+kubectl apply -f updated-hub.yaml
+```
+
+## 解决冲突 [#conflict-resolution]
+
+### 分步解决 Stuck 冲突 [#step-by-step-resolving-a-stuck-conflict]
+
+这里以 `examples/troubleshooting/lynqform-conflict.yaml` 中的场景为例：LynqForm 要创建 ConfigMap `acme-settings`，但在应用 LynqForm 之前，有人已经用 `kubectl create` 创建了它。
+
+**现象：** LynqNode 的 `CONFLICTED` 列为 `True`
+
+<Captured name="ts-03-get-nodes" />
+
+**第 1 步：找出冲突的资源**
+
+`Degraded` condition 只给出冲突数量（`LynqNode has 1 conflicted resources`）。具体是哪个资源，要看 `ResourceConflict` 事件，其中的错误信息还会指出冲突字段归哪个字段管理器所有：
+
+<CapturedEvents name="ts-05-events-conflict" />
+
+**第 2 步：查看资源归谁管**
+
+上面的事件已经指出了字段管理器（`kubectl-create`，字段 `.data.plan`）。要查看所有字段管理器及各自管理的字段，运行：
+
+```bash
+kubectl get configmap acme-settings -n troubleshoot -o yaml --show-managed-fields
+```
+
+**第 3 步：选择处理方式**
+
+| 方式 | 适用情况 | 操作 |
+|----------|-------------|--------|
+| 删除后由 Lynq 重建 | 资源应归 Lynq 管理 | `kubectl delete configmap acme-settings -n troubleshoot` |
+| 改用 `Force` 策略 | 由 Lynq 接管字段 | 在 LynqForm 中设置 `conflictPolicy: Force` |
+| 给资源改名 | 两个资源都保留，分别管理 | 修改 `nameTemplate`，换一个不重复的名称 |
+| 从 LynqForm 中移除 | 保留已有资源，不再由 Lynq 管理 | 从 LynqForm 中删除该资源的配置 |
+
+**第 4 步：确认结果**
+
+有冲突的 LynqNode 每 30 秒重新调谐一次，每次都会重试冲突的资源。LynqForm 的改动则经由 LynqHub 写入 LynqNode，过程与上文防止级联删除的第 2 步相同。
+
+```bash
+kubectl get lynqnode acme-settings -n troubleshoot
+# CONFLICTED should now be False
+```
+
+### 批量检查冲突 [#bulk-conflict-check]
+
+```bash
+# Find all degraded nodes
+kubectl get lynqnodes -A -o json | \
+  jq -r '.items[] | select(.status.conditions[]?.type=="Degraded" and .status.conditions[]?.status=="True") | .metadata.name'
+
+# Watch for conflict events
+kubectl get events -A --field-selector reason=ResourceConflict
+```
+
+## 切换策略 [#policy-migration-runbooks]
+
+<Callout type="warn">
+
+修改策略只影响之后的行为，不会直接改动已有资源。要让已有资源也使用新策略，请按以下步骤操作。
+
+</Callout>
+
+### Delete → Retain [#delete--retain]
+
+**目标：** 删除 LynqNode 后，资源留在集群里。
+
+**第 1 步：修改 LynqForm**
+
+```yaml
+deployments:
+  - id: app
+    deletionPolicy: Retain  # was: Delete
+```
+
+**第 2 步：应用 LynqForm**
+
+```bash
+kubectl apply -f updated-lynqform.yaml
+# The hub writes the change into each LynqNode; check lynq.sh/template-generation as above
+```
+
+**第 3 步：确认 ownerReference 已移除**
+
+```bash
+kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences}'
+# Should be empty
+```
+
+### Retain → Delete [#retain--delete]
+
+**目标：** 让之前保留的资源随 LynqNode 一起删除。
+
+<Callout type="warn">
+
+改完之后，删除 LynqNode 也会删除这些资源。
+
+</Callout>
+
+**第 1 步：查看哪些资源会受影响**
+
+```bash
+kubectl get all -l lynq.sh/node=<lynqnode-name> -n <namespace>
+```
+
+**第 2 步：修改 LynqForm**
+
+```yaml
+deployments:
+  - id: app
+    deletionPolicy: Delete  # was: Retain
+```
+
+**第 3 步：应用 LynqForm**
+
+```bash
+kubectl apply -f updated-lynqform.yaml
+# The hub writes the change into each LynqNode; check lynq.sh/template-generation as above
+```
+
+**第 4 步：确认 ownerReference 已恢复**
+
+```bash
+kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences[0].name}'
+# Should show the LynqNode name
+```
+
+### Stuck → Force [#stuck--force]
+
+**目标：** 让 Lynq 接管有冲突的资源。
+
+**第 1 步：查看当前有冲突的资源**
+
+```bash
+kubectl get lynqnode <node-name> -n lynq-system \
+  -o jsonpath='{.status.conditions[?(@.type=="Degraded")].message}'
+```
+
+**第 2 步：修改 LynqForm**
+
+```yaml
+deployments:
+  - id: app
+    conflictPolicy: Force  # was: Stuck
+```
+
+**第 3 步：应用，并等待冲突消除**
+
+强制应用不会产生事件。应用成功后，LynqNode 的 `Conflicted` condition 变为 `False`：
+
+```bash
+kubectl apply -f updated-lynqform.yaml
+kubectl get lynqnode <node-name> -n lynq-system -w
+```
+
+**第 4 步：确认 Lynq 已接管**
+
+```bash
+kubectl get deployment <resource-name> -o yaml --show-managed-fields | grep -B2 -A3 "manager: lynq-operator"
+# lynq-operator should now own the fields it applies
+```
+
+### Once → WhenNeeded [#once--whenneeded]
+
+**目标：** 让用 `Once` 创建的资源可以更新。
+
+**第 1 步：移除已有资源上的 Once 注解**
+
+```bash
+kubectl patch deployment <resource-name> --type=json \
+  -p='[{"op":"remove","path":"/metadata/annotations/lynq.sh~1created-once"}]'
+```
+
+**第 2 步：修改 LynqForm**
+
+```yaml
+deployments:
+  - id: app
+    creationPolicy: WhenNeeded  # was: Once
+```
+
+**第 3 步：应用 LynqForm，确认资源能正常更新**
+
+```bash
+kubectl apply -f updated-lynqform.yaml
+# Make a template change and confirm the resource is updated
+```
+
+### 切换前的检查清单 [#pre-migration-checklist]
+
+切换任何策略之前：
+
+- [ ] 备份资源的当前状态：`kubectl get <resource> -o yaml > backup.yaml`
+- [ ] 列出受影响的 LynqNode：`kubectl get lynqnodes -l lynq.sh/hub=<hub-name>`
+- [ ] 如有需要，安排停机时间（尤其是改动 Delete 策略时）
+- [ ] 先在非生产环境中测试
+- [ ] 切换期间观察 Operator 日志：`kubectl logs -n lynq-system -l control-plane=controller-manager -f`
+
+## 另请参阅 [#see-also]
+
+- [策略](/docs/concepts/policies)：各项策略的作用
+- [策略组合示例](/docs/guides/policy-recipes)：带图解的实际例子
+- [忽略指定字段](/docs/guides/field-ignore)：调谐时跳过某些字段

@@ -1,0 +1,243 @@
+---
+title: "策略"
+description: "用 Lynq 的四种策略控制资源生命周期：CreationPolicy、DeletionPolicy、ConflictPolicy 和 PatchStrategy。"
+source: "8808f8640261"
+---
+Lynq 用四种策略控制受管资源的创建、更新和删除，在 LynqForm 的 spec 中按资源设置。
+
+## 概览 [#overview]
+
+| 策略 | 控制什么 | 默认值 | 可选值 |
+|--------|----------|---------|---------|
+| `creationPolicy` | 何时创建或重新应用资源 | `WhenNeeded` | `Once`、`WhenNeeded` |
+| `deletionPolicy` | 删除 LynqNode 时如何处理资源 | `Delete` | `Delete`、`Retain` |
+| `conflictPolicy` | 如何处理所有权冲突 | `Stuck` | `Stuck`、`Force` |
+| `patchStrategy` | 如何更新资源 | `apply` | `apply`、`merge`、`replace` |
+
+四种策略的默认值都是最安全的选项，只需设置与默认值不同的策略。
+
+<Callout type="info" title="字段级控制">
+
+如果想继续用 `WhenNeeded`，只在调谐时忽略个别字段（例如由 HPA 管理的 `replicas`），见[忽略指定字段](/docs/guides/field-ignore)。
+
+</Callout>
+
+## CreationPolicy [#creationpolicy]
+
+控制何时创建或重新应用资源。
+
+<Illustration id="creation-policy" />
+
+### `WhenNeeded`（默认） [#whenneeded-default]
+
+第一次调谐时创建资源，之后 spec 一变就更新。
+
+```yaml
+deployments:
+  - id: app
+    creationPolicy: WhenNeeded  # default
+    nameTemplate: "{{ .uid }}-app"
+    spec: ...
+```
+
+适合需要与模板保持同步的资源，Deployment、Service 和 ConfigMap 通常都用它。
+
+### `Once` [#once]
+
+资源只创建一次，即使模板变了，Lynq 也不会更新它。如果有人删除了它，Lynq 会重新创建。
+
+```yaml
+jobs:
+  - id: init-job
+    creationPolicy: Once
+    nameTemplate: "{{ .uid }}-init"
+    spec: ...
+```
+
+Lynq 会加上注解 `lynq.sh/created-once: "true"`，记录资源已创建。初始化 Job、引导脚本等每个 LynqNode 只能运行一次的任务，适合用 `Once`。如果每次变更前都要执行迁移，应使用 [`preApply` 钩子](/docs/concepts/lifecycle-hooks)；停用或删除一行后要清理集群外的内容，应使用 `postDelete` 钩子。
+
+## DeletionPolicy [#deletionpolicy]
+
+控制删除 LynqNode CR 时如何处理资源。
+
+<Illustration id="deletion-policy" />
+
+### `Delete`（默认） [#delete-default]
+
+删除 LynqNode 时，资源一并删除。Lynq 会设置 `ownerReference`，由 Kubernetes 垃圾回收完成删除。
+
+```yaml
+deployments:
+  - id: app
+    deletionPolicy: Delete  # default
+```
+
+适合无状态资源（Deployment、Service、ConfigMap），LynqNode 没了，它们也没有保留的必要。
+
+### `Retain` [#retain]
+
+删除 LynqNode 时，资源留在集群里。Lynq 用标签跟踪它，不设置 `ownerReference`，所以 Kubernetes 垃圾回收不会删除它。
+
+```yaml
+persistentVolumeClaims:
+  - id: data-pvc
+    deletionPolicy: Retain
+    nameTemplate: "{{ .uid }}-data"
+    spec: ...
+```
+
+删除 LynqNode 时，Lynq 会给资源加上孤儿标记：
+```yaml
+metadata:
+  labels:
+    lynq.sh/orphaned: "true"
+  annotations:
+    lynq.sh/orphaned-at: "2025-01-15T10:30:00Z"
+    lynq.sh/orphaned-reason: "LynqNodeDeleted"   # or "RemovedFromTemplate"
+```
+
+查找保留下来的资源：
+```bash
+kubectl get all -A -l lynq.sh/orphaned=true
+```
+
+适合删除 LynqNode 后仍要保留数据的资源，例如 PVC、审计日志和数据库实例。
+
+<Callout type="warn" title="DeletionPolicy 在创建资源时确定">
+
+是否设置 `ownerReference`，在首次创建资源时就已确定。如果后来把资源从 `Delete` 改成 `Retain`，需要触发一次调谐，改用标签跟踪。迁移步骤见[修改策略](/docs/guides/change-policies)。
+
+</Callout>
+
+### 重新接管孤儿资源 [#orphan-re-adoption]
+
+如果把保留的资源加回 LynqForm 模板，或者它的 LynqNode 重新出现，Lynq 会在应用时清除孤儿标记，重新管理这个资源，不用手动清理。
+
+## ConflictPolicy [#conflictpolicy]
+
+资源已经存在，且由另一个 SSA 字段管理器管理时，由这个策略决定如何处理。
+
+<Illustration id="conflict-policy" />
+
+### `Stuck`（默认） [#stuck-default]
+
+Lynq 不应用有冲突的资源，并跳过依赖它的资源。LynqNode 标记为 `Degraded`，同时发出 `ResourceConflict` 事件。LynqNode 的其他资源照常应用。
+
+```yaml
+services:
+  - id: svc
+    conflictPolicy: Stuck  # default
+```
+
+适合安全比可用性更重要，或者其他控制器可能也在管理该资源的场景。
+
+### `Force` [#force]
+
+Lynq 用设置了 `force=true` 的 SSA 接管资源。它只接管模板里设置的字段，其余字段仍归原来的管理器。接管成功不会产生事件，次数计入 `apply_attempts_total{conflict_policy="Force"}`。
+
+```yaml
+deployments:
+  - id: app
+    conflictPolicy: Force
+```
+
+适合以 Lynq 为唯一事实来源，或者从其他管理系统迁移过来的场景。它可能覆盖其他控制器管理的字段。
+
+## PatchStrategy [#patchstrategy]
+
+控制如何更新资源。
+
+### `apply`（默认，Server-Side Apply） [#apply-default-server-side-apply]
+
+SSA 会记录每个字段归哪个字段管理器。Lynq 的 `fieldManager` 是 `lynq-operator`，只写模板里声明的字段。其他管理器的字段（HPA 的 `replicas`、ESO 的 `data`、Kyverno mutate Webhook 设置的字段）保持不变。只要资源同时由其他控制器管理，就应使用 `apply`。
+
+```yaml
+deployments:
+  - id: app
+    patchStrategy: apply  # default; fieldManager: "lynq-operator"
+```
+
+`ConflictPolicy: Force`（仅限 SSA）会从其他管理器手中夺走有冲突的字段。请谨慎使用：它会覆盖对方的值，而且不产生事件。
+
+### `merge`（Strategic Merge Patch） [#merge-strategic-merge-patch]
+
+Lynq 把改动合并到现有资源中。模板没有设置的字段会保留，包括其他控制器添加的标签和注解。这种方式不区分每个字段归谁管，如果两个控制器写同一个 map，可能会一直互相覆盖。
+
+适合部分更新，或需要兼容旧系统的场景。`ConflictPolicy: Force` 对这种方式无效。
+
+### `replace`（整体替换） [#replace-full-replacement]
+
+Lynq 用 `client.Update()` 替换整个资源，模板里没有的字段都会删除。
+
+只有需要资源与模板完全一致，且没有其他控制器管理它时，才使用这种方式。每次应用都会删掉外部添加的标签、注解和 spec 字段，ESO、Kyverno mutate Webhook 或准入注入器等控制器又会把它们加回来，于是双方不断互相覆盖。`ConflictPolicy: Force` 对 `replace` 无效。
+
+使用 `replace` 时，Lynq 会把集群中对象的 `resourceVersion` 复制到提交的对象中，因此状态写入或 finalizer 引起的 `resourceVersion` 变化不会导致 409 冲突和重试。
+
+## 默认值 [#defaults]
+
+```yaml
+resources:
+  - id: example
+    creationPolicy: WhenNeeded  # default
+    deletionPolicy: Delete      # default
+    conflictPolicy: Stuck       # default
+    patchStrategy: apply        # default
+```
+
+## 推荐组合 [#recommended-combinations]
+
+| 资源类型 | creationPolicy | deletionPolicy | conflictPolicy | patchStrategy |
+|---------------|----------------|----------------|----------------|---------------|
+| Deployment | WhenNeeded | Delete | Stuck | apply |
+| Service | WhenNeeded | Delete | Stuck | apply |
+| ConfigMap | WhenNeeded | Delete | Stuck | apply |
+| Ingress | WhenNeeded | Delete | Stuck | apply |
+| Secret | WhenNeeded | Delete | Force | apply |
+| PVC | Once | Retain | Stuck | apply |
+| 初始化 Job | Once | Delete | Force | replace |
+| Namespace | WhenNeeded | Retain | Force | apply |
+
+其中不太常见的选择，原因如下：
+
+- **PVC**：PVC 的 spec 不可变，所以用 `Once`；存储里有数据，所以用 `Retain`。
+- **初始化 Job**：只运行一次，所以用 `Once`；Job 的 spec 不可变，所以用 `replace`。
+- **Namespace**：删除命名空间会删掉里面的所有内容，所以用 `Retain`。
+- **Secret**：Secret 往往由外部系统（Vault、External Secrets Operator）预先创建，所以用 `Force`。
+
+## 事件 [#events]
+
+```bash
+# Watch policy-related events
+kubectl describe lynqnode <name> -n lynq-system
+```
+
+与策略有关的事件：
+
+- `ResourceConflict`：`Stuck` 策略下发生冲突。
+- `DependencySkipped`：依赖失败，资源被跳过。
+- `NodeDeleting` 和 `NodeDeleted`（在 LynqHub 上）、`LynqNodeDeleted`（在 LynqNode 上）：删除过程。
+- `HookStarted`、`HookSucceeded` 和 `HookFailed`：[生命周期钩子](/docs/concepts/lifecycle-hooks)的 Job 运行情况。
+
+所有事件原因见[监控 → 事件](/docs/operate/monitoring#events)。
+
+## 指标 [#metrics]
+
+```promql
+# Apply attempts by policy
+apply_attempts_total{kind="Deployment", conflict_policy="Stuck"}
+
+# Current conflicts
+lynqnode_conflicts_total{lynqnode="acme-web", conflict_policy="Stuck"}
+
+# Degraded nodes
+lynqnode_degraded_status{reason="ResourceConflicts"}
+```
+
+完整的指标参考见[监控](/docs/operate/monitoring)。
+
+## 另请参阅 [#see-also]
+
+- [修改策略](/docs/guides/change-policies)：解决冲突、防止级联删除、迁移策略
+- [策略组合示例](/docs/guides/policy-recipes)：带图示的完整示例
+- [忽略指定字段](/docs/guides/field-ignore)：调谐时忽略指定字段
+- [依赖](/docs/concepts/dependencies)：`skipOnDependencyFailure` 和依赖失败时的处理

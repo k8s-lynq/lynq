@@ -1,0 +1,211 @@
+---
+title: "テンプレートのデバッグと移行"
+description: "Lynq のテンプレートをデバッグする方法です。LynqNode に保存された値、オペレーターのログとイベントの確認方法、よくあるエラーの直し方、非推奨の .hostOrUrl 変数からの移行を説明します。"
+source: "13fb61304e16"
+---
+テンプレートをデバッグするには、LynqNode に保存された値、オペレーターのログ、記録されたイベントを確認します。このページでは、よくあるエラーの直し方と、非推奨の変数 `.hostOrUrl`、`.host` からの移行も説明します。
+
+<Callout type="info" title="関連ページ">
+
+- [テンプレート](/docs/guides/templates)：基本的な使い方
+- [テンプレート構文リファレンス](/docs/guides/template-functions)：変数と関数
+- [型変換](/docs/guides/typed-values)：`int`、`float`、`bool`
+
+</Callout>
+
+---
+
+## テンプレートをデバッグする [#debugging-templates]
+
+### 方法1：LynqNode でレンダリング後の値を確認する [#method-1-check-rendered-values-in-an-existing-lynqnode]
+
+LynqNode に保存される各リソースは、名前、作成先の Namespace、ラベル、アノテーションがレンダリング済みです。一方、リソースの `spec` は LynqForm に書いたまま保存され、LynqNode コントローラーが適用時にレンダリングします。レンダリング後の spec の値は、適用されたオブジェクトで確認します。
+
+```bash
+# View a stored resource: nameTemplate, labelsTemplate and annotationsTemplate are rendered
+kubectl get lynqnode acme-corp-customer-web-app -n lynq-system \
+    -o jsonpath='{.spec.deployments[0]}' | jq .
+
+# The stored spec still holds the template text
+kubectl get lynqnode acme-corp-customer-web-app -n lynq-system \
+    -o jsonpath='{.spec.deployments[0].spec.spec.replicas}'
+# Output: {{ .maxReplicas | int }}
+
+# The applied Deployment holds the rendered value
+kubectl get deployment acme-corp-web -n lynq-system \
+    -o jsonpath='{.spec.replicas}'
+# Output: 3
+```
+
+### 方法2：オペレーターのログを確認する [#method-2-watch-operator-logs]
+
+オペレーターのログは JSON 形式です。spec のレンダリングに失敗すると、`Failed to render resource` というログに、LynqNode、リソースの `id`、テンプレートのエラーが出力されます。
+
+<Captured name="ts-11-log-render-error" />
+
+リコンサイルで変更を適用すると、`Reconciliation completed with changes` というログに件数が出力されます。
+
+<Captured name="ts-12-log-reconciled" />
+
+両方のログをリアルタイムで見るには、次のコマンドを使います。
+
+```bash
+kubectl logs -n lynq-system deployment/lynq-controller-manager -f \
+    | grep -E "Failed to render resource|Reconciliation completed"
+```
+
+LynqHub が行の値で LynqForm をレンダリングできなかった場合は、`Failed to render template resources` というログになり、`node` に対象の行が出力されます。
+
+### 方法3：LynqNode のイベントを確認する [#method-3-check-lynqnode-events]
+
+spec のレンダリングに失敗すると、LynqNode に `TemplateRenderError` イベントが記録されます。次の例では、LynqHub でマッピングしていない `.tier` を LynqForm が使っています（`examples/troubleshooting/lynqform-typo.yaml`）。Deployment に依存する Service はスキップされています。
+
+<CapturedEvents name="ts-04-events-typo" />
+
+`TemplateRenderError` は、適用時に spec のレンダリングに失敗したことを表します。名前、ラベル、アノテーションのテンプレートの失敗はその前の段階でわかり、LynqHub に `TemplateRenderFailed` として記録されます。
+
+クラスターなしで確認するには [`lynq render`](/docs/reference/cli) を使います。CSV または JSON ファイルの行を使い、コントローラーと同じコードで LynqForm をレンダリングします。使える関数は同じで、未定義の変数があれば同じように失敗します。
+
+```bash
+lynq render --hub hub.yaml -f form.yaml --rows rows.csv
+```
+
+適用されるオブジェクトが順に出力されます。レンダリングに失敗したリソースは `# LynqNode ..., resource ...: <error>` というコメントになり、コマンドはステータス1で終了します。
+
+`lynq render` は、[ライフサイクルフック](/docs/concepts/lifecycle-hooks)の Job をレンダリングしません。フックの Job は実行時にレンダリングされます。フックのテンプレートにエラーがあると、Job は作成されず、そのフックは失敗します。Lynq は、フックをレンダリングできなかったことを `HookFailed` イベントで知らせ、`lynqnode_hook_runs_total` に結果 `render-error` として記録します。`failurePolicy: Fail` の場合、適用時のフックなら LynqNode が `Degraded`（`HookFailed`）になります。削除時のフックなら、テンプレートを直すかフックをスキップするまで、間隔を延ばしながら再試行します。
+
+---
+
+## 原因の切り分け [#debugging-decision-tree]
+
+```
+Template not working?
+│
+├─ YAML parse error?
+│  └─ Are template expressions quoted? → "{{ .value }}"
+│
+├─ Function not defined?
+│  └─ Check Sprig docs or custom functions (toHost, sha1sum, etc.)
+│
+├─ Variable not found?
+│  └─ Is it in valueMappings or extraValueMappings?
+│
+├─ Type error (string vs int/bool)?
+│  └─ Use int/float/bool for Kubernetes fields → see Type Conversion
+│
+├─ Resource not created?
+│  └─ Check LynqNode events and operator logs
+│
+└─ Resource in wrong state?
+   └─ Are dependencies satisfied? Are policies correct?
+```
+
+---
+
+## よくあるエラー [#common-errors]
+
+**`function "unknownFunc" not defined`**
+
+- 関数が存在しません。[Sprig のドキュメント](https://masterminds.github.io/sprig/)か [Lynq の関数](/docs/guides/template-functions#built-in-custom-functions)を確認してください。
+
+---
+
+**`map has no entry for key "missingVar"`**
+
+- 未定義の変数を参照しています。`extraValueMappings` で列をマッピングしてください。テンプレートは `missingkey=error` でレンダリングされるため、`.missingVar | default "x"` と書いても `default` の前に失敗します。未定義かもしれない変数は `index . "missingVar" | default "x"` で読み取ります。
+
+```yaml
+# Fix: read the optional variable with index, then default it
+value: "{{ index . \"optionalField\" | default \"default-value\" }}"
+```
+
+---
+
+**`yaml: invalid map key: map[interface {}]interface {}{".uid":interface {}(nil)}`**
+
+- テンプレートの式が引用符で囲まれていません。
+
+```yaml
+# Wrong
+value: {{ .uid }}
+
+# Correct
+value: "{{ .uid }}"
+```
+
+---
+
+**`spec.replicas in body must be of type integer`**
+
+- 整数のフィールドに文字列が渡されています。
+
+```yaml
+# Wrong
+replicas: "{{ .maxReplicas }}"       # renders as string "3"
+
+# Correct
+replicas: "{{ .maxReplicas | int }}" # renders as integer 3
+```
+
+---
+
+**`cannot unmarshal string into Go struct field ... of type bool`**
+
+- 真偽値のフィールドに文字列が渡されています。
+
+```yaml
+automountServiceAccountToken: "{{ .autoMount | bool }}"
+readOnlyRootFilesystem: "{{ .readOnly | bool }}"
+```
+
+---
+
+## `.hostOrUrl`/`.host` からの移行 [#migration-from-hostorurlhost]
+
+<Callout type="error" title="v1.3.0 で削除予定">
+
+変数 `.hostOrUrl` と `.host` は v1.1.11 で非推奨になり、v1.3.0 で削除される予定です。
+
+</Callout>
+
+**変更前（非推奨）**
+
+```yaml
+# In LynqHub
+spec:
+  valueMappings:
+    uid: node_id
+    hostOrUrl: domain_url   # deprecated
+    activate: is_active
+
+# In LynqForm
+env:
+  - name: HOST
+    value: "{{ .host }}"    # deprecated
+```
+
+**変更後（v1.1.11 以降）**
+
+```yaml
+# In LynqHub
+spec:
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    domainUrl: domain_url   # map column to custom variable
+
+# In LynqForm
+env:
+  - name: HOST
+    value: "{{ .domainUrl | toHost }}"  # use toHost() function
+```
+
+---
+
+## 関連ページ [#see-also]
+
+- [リソースのライフサイクル](/docs/concepts/lifecycle)：テンプレートのリソースの追加、変更、削除と、孤立リソースを管理対象に戻す方法
+- [ポリシー](/docs/concepts/policies)：`deletionPolicy`、`creationPolicy`、`conflictPolicy`
+- [テンプレート構文リファレンス](/docs/guides/template-functions)：変数と関数
+- [型変換](/docs/guides/typed-values)：`int`、`float`、`bool`

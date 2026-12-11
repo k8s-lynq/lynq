@@ -1,0 +1,164 @@
+---
+title: "Wie muss sich Infrastruktur im Zeitalter der KI-Agenten ändern?"
+description: "Ich habe einen KI-Agenten an Lynq angeschlossen. Der Agent schreibt per MCP Zeilen, und Lynq macht daraus Kubernetes-Ressourcen. Das ist eine mögliche Antwort auf die Frage: Wenn die KI entscheidet, wer führt dann aus?"
+date: 2026-02-23
+author: Tim Kang
+tags:
+  - Agentic AI
+  - AI Infrastructure
+  - Infrastructure as Data
+source: "b070abf3586d"
+---
+2026 soll das Jahr werden, in dem KI-Agenten anfangen, Infrastruktur eigenständig zu verwalten.
+
+[Gartner](https://www.gartner.com/en/newsroom/press-releases/2025-08-26-gartner-predicts-40-percent-of-enterprise-apps-will-feature-task-specific-ai-agents-by-2026-up-from-less-than-5-percent-in-2025) erwartet, dass bis 2026 in 40 % aller Unternehmensanwendungen KI-Agenten stecken. [Deloitte](https://www.deloitte.com/us/en/insights/topics/technology-management/tech-trends/2026/agentic-ai-strategy.html) rechnet damit, dass Agentic AI 10 bis 15 % der IT-Ausgaben ausmachen wird. Keine Keynote kommt mehr ohne „AI SRE“ oder „autonome Infrastruktur“ aus.
+
+Eine Frage lässt mich dabei nicht los.
+
+**Wenn die KI entscheidet, wer führt dann aus?**
+
+Angenommen, ein KI-Agent kommt zu dem Schluss: „Tenant A braucht 3 GPU-Instanzen.“ Wie wird daraus echte Infrastruktur? Ruft der Agent direkt die Kubernetes-API auf? Committet er in Git? Oder etwas ganz anderes?
+
+Ich entwickle [Lynq](/), einen Kubernetes-Operator, der aus Datenbankeinträgen Ressourcen macht. Vor Kurzem habe ich einen KI-Agenten daran angeschlossen. Das hier sind meine Notizen aus diesem Experiment.
+
+## Wo die üblichen Ansätze an Grenzen stoßen [#limitations-of-current-approaches]
+
+Wenn KI-Agenten Infrastruktur verwalten sollen, liegen zwei Ansätze nahe.
+
+### 1. Der Agent ruft APIs direkt auf [#1-agent-calls-apis-directly]
+
+Der naheliegende Weg: Der KI-Agent darf die Kubernetes-API aufrufen und legt Ressourcen an, wann immer er sie braucht. Mit MCP (Model Context Protocol) von Anthropic ist das noch einfacher geworden.
+
+Sicherheitsforscher schlagen allerdings Alarm:
+
+> „APIs werden zum wertvollsten und zugleich verwundbarsten Teil der digitalen Infrastruktur. Wenn KI-Agenten eigenständig Daten austauschen und handeln, wächst der API-Verkehr so stark, dass ihn kein Mensch mehr überblickt. Das öffnet neue Wege für Angriffe.“
+>
+> [SecurityWeek: Cyber Insights 2026](https://www.securityweek.com/cyber-insights-2026-api-security/)
+
+Laut dem Huntress-Report 2025 wächst kein Angriffsvektor so schnell wie kompromittierte NHIs (Non-Human Identities): API-Keys, die fest in Konfigurationsdateien stehen, oder Zugangsdaten, die in Git-Repositorys liegen geblieben sind. Geraten die Zugangsdaten eines Agenten in falsche Hände, steht alles offen, was dieser Agent darf.
+
+Das größere Problem ist **Shadow MCP**. MCP-Server, die ohne Freigabe der IT laufen, werden zur neuen Angriffsfläche. Direkte API-Aufrufe von KI-Agenten verschärfen dieses Risiko.
+
+### 2. GitOps [#2-use-gitops]
+
+Die KI committet in ein Git-Repository, und ArgoCD oder Flux synchronisiert die Änderungen in den Cluster. Die Historie liegt in Git und lässt sich später prüfen.
+
+Mit dynamischer Infrastruktur tut sich GitOps aber schwer:
+
+> „GitOps setzt voraus, dass Infrastruktur vorab in Git definiert ist. Kurzlebige Umgebungen sind aber von Natur aus dynamisch. Niemand will einen neuen Commit pushen, nur um einen Preview-Stack zu bekommen.“
+>
+> [Firefly: Infrastructure Orchestration Guide](https://www.firefly.ai/academy/beyond-provisioning-a-2025-guide-to-infrastructure-orchestration-with-iac-and-gitops)
+
+KI-Agenten entscheiden in dem Moment, in dem eine Anfrage kommt. Für jede Änderung einen Commit zu schreiben, einen PR zu öffnen und zu mergen, ist da unrealistisch. Bei 10 Tenants geht das noch. Bei 1.000 Tenants, die laufend entstehen und verschwinden, wird das Git-Repository zum Commit-Friedhof.
+
+Auch die Eventual Consistency von GitOps passt nicht zu Änderungen, die sofort wirken sollen. Selbst wenn die KI die Ressourcen „jetzt sofort“ braucht, warten sie auf den nächsten Git-Sync.
+
+## KI-Agent + MCP + Lynq [#connecting-ai-agent--mcp--lynq]
+
+Also habe ich einen KI-Agenten an Lynq angeschlossen.
+
+Das Szenario: Jemand aus dem Admin-Team schreibt im Chat „Mehr Ressourcen für Tenant X“. Der KI-Agent prüft die Anfrage und nimmt sie an oder lehnt sie ab. Nimmt er sie an, fügt er per MCP einen neuen Tenant-Datensatz in MySQL ein.
+
+Ab da übernimmt Lynq.
+
+```
+[Admin] --chat--> [AI Agent] --MCP--> [MySQL] <--sync-- [Lynq] --> [K8s Resources]
+```
+
+Lynq fragt die Datenquelle in Intervallen ab. Findet es neue Datensätze, legt es nach vorgegebenen Templates Kubernetes-Ressourcen an. Der Agent hält in der Datenbank fest, was er will. Um die eigentliche Infrastruktur kümmert sich Lynq.
+
+Jetzt könntest du fragen: „Wozu die Datenbank dazwischen? Das ist doch nur eine Schicht mehr.“
+
+Ich habe Lynq so gebaut, dass es Änderungen prüft und steuert, bevor aus Datenbankeinträgen Kubernetes-Ressourcen werden:
+
+- Ist die Änderung gewollt? (Verwaltet schon ein anderer Operator diese Ressource?)
+- Passieren gerade zu viele Änderungen gleichzeitig?
+- Was passiert bei einem Konflikt?
+
+Die Policies von Lynq bilden ein „Gateway“ zwischen Datenbankeinträgen und K8s-Ressourcen. Du kannst alles ungeprüft durchlassen oder bei bestimmten Bedingungen anhalten, bis jemand eingreift. Jeder Änderungsversuch wird als Event festgehalten.
+
+## Was diese Architektur bringt [#what-this-architecture-enables]
+
+Erst im Betrieb habe ich gemerkt, warum die Datenbankschicht für KI-gesteuerte Infrastruktur so wichtig ist.
+
+### 1. Klare Aufteilung: Die KI sagt was, Lynq weiß wie [#1-separation-of-concerns-ai-is-what-lynq-is-how]
+
+Der KI-Agent muss nichts von Kubernetes wissen. Er konzentriert sich auf die Geschäftslogik: „Braucht dieser Tenant eine GPU?“, „Passt die Resource Quota?“
+
+Um Kubernetes kümmert sich Lynq. Readiness Probes und Service-Ports stehen einmal im Template.
+
+So lassen sich der KI-Agent und die Infrastruktur-Templates unabhängig voneinander entwickeln. Änderst du die Logik des Agenten, bleiben die Kubernetes-Manifeste unberührt. Änderst du die Templates, merkt der Agent nichts davon.
+
+### 2. Nachvollziehbarkeit: Entscheidungen hinterlassen Spuren [#2-auditability-decisions-leave-a-trail]
+
+Jedes INSERT wird zum Audit-Log.
+
+- Wann kam der Tenant dazu?
+- Mit welchen Werten wurde er angelegt?
+- Wer (oder welcher Agent) hat das entschieden?
+
+Bei direkten API-Aufrufen ist diese Historie erstaunlich schwer zu rekonstruieren. Mit einer Datenbank dazwischen ist jede „Entscheidung“ des Agenten ein Datensatz.
+
+Geht etwas kaputt, musst du nicht rätseln, was die KI getan hat. Du fragst die Datenbank.
+
+### 3. Kontrolle durch Policies: Ein Gateway zwischen Datensätzen und Ressourcen [#3-policy-based-control-a-gateway-between-records-and-resources]
+
+„Wenn du nur Datenbankänderungen nach K8s überträgst, ist das dann nicht bloß eine Schicht mehr?“
+
+Ruft ein Agent die Kubernetes-API direkt auf, treffen falsche Entscheidungen den Cluster sofort. Er löscht versehentlich ein Deployment in Produktion oder rollt alle Pods mit dem falschen Image aus.
+
+Deshalb sitzen bei Lynq Policies zwischen Datenbankeinträgen und K8s-Ressourcen:
+
+- **Konflikte erkennen** (`conflictPolicy`): Verwaltet schon ein anderer Operator oder ein Mensch die Ressource, überschreibt Lynq sie nicht blind, sondern meldet sich. Du entscheidest, ob Lynq sich durchsetzt oder zurückzieht.
+- **Schrittweise ausrollen** (`maxSkew`): Eine Template-Änderung trifft nicht Hunderte Tenants auf einmal. Lynq aktualisiert zum Beispiel 10 gleichzeitig und hält an, wenn es Probleme gibt.
+- **Daten schützen** (`deletionPolicy`): Selbst wenn jemand aus Versehen einen Datensatz löscht, lassen sich wichtige Ressourcen wie PVCs vor dem automatischen Löschen schützen.
+
+Jeder Änderungsversuch, ob erfolgreich, fehlgeschlagen oder blockiert, wird zu einem Kubernetes-Event. Du kannst also immer nachvollziehen, was passiert ist. (Beim Monitoring gibt es noch Lücken. Aber das Gerüst dafür steht.)
+
+## Einwände, die ich erwarte [#anticipated-objections]
+
+Ein paar Einwände liegen auf der Hand.
+
+### „Warum nicht gleich die K8s-API aufrufen?“ [#why-not-just-call-the-k8s-api-directly]
+
+Klar, das ist direkter. Und manchmal ist direkter auch besser.
+
+[Gartner](https://www.gartner.com/en/newsroom/press-releases/2025-06-25-gartner-predicts-over-40-percent-of-agentic-ai-projects-will-be-canceled-by-end-of-2027) erwartet allerdings, dass bis 2027 über 40 % der Agentic-AI-Projekte eingestellt werden, oft wegen Problemen bei der Integration. Direkte API-Aufrufe sind schnell. Kompliziert wird es bei Berechtigungen, Audit-Trails und der Frage, wie sich Fehler eingrenzen lassen.
+
+Die Kubernetes-API kann alles. Gibst du einem KI-Agenten Rechte auf `kubectl`-Niveau, kann er auch *alles*. Ein Datenbankschema grenzt ein, was er tun kann. Ob sich dieser Tausch lohnt, hängt von deiner Situation ab.
+
+### „Reicht GitOps nicht?“ [#isnt-gitops-enough]
+
+Für deklarative Infrastruktur funktioniert GitOps gut: Der Sollzustand liegt in Git und wird laufend synchronisiert. Damit ist vieles abgedeckt.
+
+Wenn Tenants aber nach Bedarf entstehen und verschwinden und Ressourcen mit der Last skalieren, ist ein Commit pro Änderung zu viel Aufwand.
+
+Das sieht auch [der Guide von Firefly](https://www.firefly.ai/academy/beyond-provisioning-a-2025-guide-to-infrastructure-orchestration-with-iac-and-gitops) so: Die „Eventual Consistency“ von GitOps kann mit dynamischen Umgebungen kollidieren.
+
+Trotzdem schließen sich GitOps und datengetriebene Ansätze nicht aus. Meine Templates (LynqForm) versioniere ich in Git, die dynamischen Daten (Tenant-Listen) liegen in einer Datenbank. Die Struktur steht im Code, die Daten stehen in der Datenbank.
+
+### „Wird die Datenbank nicht zum Flaschenhals?“ [#wont-the-database-become-a-bottleneck]
+
+Bei KI-Inferenz, die in Millisekunden antworten muss: ja, vermutlich.
+
+Lynq ist für die Bereitstellung gedacht, und da sind ein paar Sekunden Wartezeit in Ordnung. Ob ein neuer Tenant nach 5 oder nach 30 Sekunden steht, spielt keine Rolle. Das Standardintervall von 30 Sekunden reicht dafür.
+
+Für Inferenz-Routing oder Autoscaling sind Tools wie KEDA oder Knative die bessere Wahl. Lynq löst ein anderes Problem: die Basis-Infrastruktur deklarativ aus Daten zu verwalten.
+
+## Offene Fragen [#open-questions]
+
+Manches ist mir bei dem Experiment klar geworden, anderes nicht.
+
+**Entscheiden und Ausführen zu trennen** hat hier gut funktioniert. Der KI-Agent bestimmte, was passieren soll, und Lynq kümmerte sich um das Wie. Das machte Verwaltung und Fehlersuche einfacher. Klappt das in jedem Szenario? Wahrscheinlich nicht.
+
+**Die Datenbank in der Mitte** wurde zum „Vertrag“ zwischen dem, was die KI will, und dem Zustand der Infrastruktur. Das Schema war die Schnittstelle, jeder Datensatz ein Vertrag. Für manche Fälle passen Message Queues oder Event-Streams vielleicht besser.
+
+**Sicherheitsmechanismen** müssen irgendwo sitzen, wenn KI Infrastruktur verwaltet. Bei mir waren die Policies von Lynq der natürliche Ort dafür. Andere Architekturen brauchen andere Lösungen.
+
+## Fazit [#closing]
+
+Ich behaupte nicht, dass Lynq *die* Antwort für KI-Infrastruktur ist. Aber das Experiment hat mir eine mögliche Antwort auf meine Frage gezeigt: Wenn die KI entscheidet, wer führt dann aus?
+
+Im Zeitalter der KI-Agenten braucht es wohl irgendeine „Ausführungsschicht“. Agenten entscheiden, etwas anderes führt aus. Ob das direkte API-Aufrufe, Git-Commits oder Datenbank plus Operator sind? Kommt darauf an.
+
+Wenn du an ähnlichen Problemen sitzt oder andere Ansätze ausprobiert hast, erzähl mir davon in den [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions).

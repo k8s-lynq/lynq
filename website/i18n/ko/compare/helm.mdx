@@ -1,0 +1,378 @@
+---
+title: "Lynq vs Helm: 행마다 Kubernetes 리소스를 만들 때 Helm의 대안"
+description: "Helm은 명령을 실행할 때 차트를 설치합니다. Lynq는 데이터베이스의 활성 행마다 리소스를 한 벌씩 유지하고, 행이 사라지면 제거합니다. 각각 언제 쓰면 좋은지, 어떻게 함께 쓰는지 알아봅니다."
+draft: true
+matrix:
+  versions: { tool: "4.3", lynq: "1.1.23" }
+  groups:
+    - title: "설치본의 라이프사이클"
+      rows:
+        - id: create
+          topic: "설치본 만들기"
+          verdict: lynq
+          chip: "Lynq가 자동 처리"
+          source: examples/customer-web/rows.sql
+          tool:
+            glyph: script
+            title: "설치본마다 직접 실행"
+            sub: helm upgrade --install
+            code:
+              - "# 스크립트나 CI 작업으로 행마다 한 번씩"
+              - "$ helm upgrade --install acme ./chart \\"
+              - "|   --set image=nginx:1.27 --set plan=pro"
+            result: manual
+            note: "사람이나 직접 만든 작업이 행마다 한 번씩 실행합니다."
+          lynq:
+            glyph: auto
+            title: "행으로 자동 생성"
+            sub: "syncInterval 이내"
+            code:
+              - "> INSERT INTO customers (id, active, image, plan)"
+              - "> VALUES ('acme', TRUE, 'nginx:1.27', 'pro');"
+              - "~ 설치 명령 없음"
+            result: "yes"
+            note: "`syncInterval`(여기서는 30초) 안에 LynqNode `acme-web`을 만들고 적용합니다."
+        - id: remove
+          topic: "설치본 제거하기"
+          verdict: lynq
+          chip: "Lynq가 자동 처리"
+          tool:
+            glyph: script
+            title: "설치본마다 직접 실행"
+            sub: helm uninstall
+            code:
+              - "# 행이 사라진 것을 다른 작업이 감지"
+              - "$ helm uninstall acme"
+            result: manual
+            note: "누군가 실행할 때까지 남아 있습니다."
+          lynq:
+            glyph: auto
+            title: "행이 사라지면 자동 제거"
+            sub: "남기려면 deletionPolicy: Retain"
+            code:
+              - "> UPDATE customers SET active = FALSE WHERE id = 'acme';"
+              - "~ 제거 명령 없음"
+            result: "yes"
+            note: "LynqNode를 삭제하고 리소스를 제거합니다. `deletionPolicy: Retain`을 지정한 리소스는 남겨 둡니다."
+        - id: manual-edits
+          topic: "수동 변경 교정"
+          verdict: lynq
+          chip: "Lynq가 일부 처리"
+          tool:
+            glyph: none
+            title: "업그레이드 사이에는 안 함"
+            sub: "그동안 실행되는 것 없음"
+            code:
+              - "$ kubectl scale deploy acme-web --replicas=0"
+            result: "no"
+            note: "다음 `helm upgrade`나 `helm rollback` 때까지 그대로 남습니다."
+          lynq:
+            glyph: auto
+            title: "일부만, 10분마다"
+            sub: "다른 필드 매니저의 변경은 충돌"
+            code:
+              - "$ kubectl scale deploy acme-web --replicas=0"
+            result: "yes"
+            note: "`kubectl scale`로 바꾼 값은 [10분마다](/docs/operate/troubleshooting#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately) 실행되는 재적용 때 되돌아옵니다. `kubectl patch`는 자기 필드 매니저를 기록합니다. 그래서 기본값인 `conflictPolicy: Stuck`에서는 재적용이 충돌해 변경이 남고, `Force`에서는 되돌아옵니다. 둘 다 kind에서 Lynq 1.1.23으로 확인한 결과입니다."
+    - title: "모든 설치본 바꾸기"
+      rows:
+        - id: template-change
+          topic: "모든 설치본에 템플릿 변경 반영"
+          verdict: lynq
+          chip: "Lynq가 나눠서 반영"
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: script
+            title: "직접 짜고 속도를 조절하는 반복문"
+            sub: "릴리스마다 helm upgrade"
+            code:
+              - "$ for r in $(cat releases.txt); do"
+              - "|   helm upgrade \"$r\" ./chart --reuse-values"
+              - "| done"
+            result: manual
+            note: "릴리스마다 한 번씩 업그레이드합니다. 어떤 릴리스를 몇 개씩 올리고 실패하면 언제 멈출지는 직접 정해야 합니다."
+          lynq:
+            glyph: auto
+            title: "한 번 바꾸면 나눠서 반영"
+            sub: spec.rollout.maxSkew
+            code:
+              - ". spec:"
+              - ".   hubId: customers"
+              - "+   rollout:"
+              - "+     maxSkew: 5"
+            result: "yes"
+            note: "LynqNode를 동시에 최대 5개까지 업데이트합니다. 롤아웃이 멈추면 `progressDeadlineSeconds`에 따라 알려 줍니다."
+        - id: review
+          topic: "적용 전 리뷰"
+          verdict: tool
+          chip: "Lynq에는 승인 단계 없음"
+          tool:
+            glyph: script
+            title: "기존 CI·PR 절차"
+            sub: "사람이 실행해야 시작"
+            code:
+              - "# PR이 승인되면 CI가 실행"
+              - "$ helm upgrade acme ./chart -f values/acme.yaml"
+            result: "yes"
+            note: "담당자가 승인해야 변경이 적용됩니다."
+          lynq:
+            glyph: none
+            title: "없음"
+            sub: "행을 바꾸면 그대로 적용"
+            code:
+              - "> UPDATE customers SET plan = 'basic' WHERE id = 'acme';"
+            result: "no"
+            note: "다음 동기화 때 적용됩니다. 테이블 쓰기 권한을 관리하세요."
+    - title: "롤백과 배포"
+      rows:
+        - id: rollback
+          topic: "롤백"
+          verdict: tool
+          chip: "Helm 쪽이 유리"
+          tool:
+            glyph: auto
+            title: "최근 리비전"
+            sub: helm rollback
+            code:
+              - "$ helm history acme"
+              - "$ helm rollback acme 3"
+            result: "yes"
+            note: "릴리스 기록에 남은 리비전이면 어느 것으로든 되돌립니다. 기본은 최근 10개입니다(`--history-max`)."
+          lynq:
+            glyph: none
+            title: "행별 기록 없음"
+            sub: "LynqForm이나 행을 되돌림"
+            code:
+              - "~ 롤백 명령 없음"
+            result: "no"
+            note: "LynqForm이나 행을 되돌리면 Lynq가 이전 상태를 적용합니다."
+        - id: packaging
+          topic: "패키징과 공유"
+          verdict: tool
+          chip: "Helm 쪽이 유리"
+          tool:
+            glyph: auto
+            title: "차트, 저장소, OCI"
+            sub: "서명 가능"
+            code:
+              - "$ helm package ./chart"
+              - "$ helm push web-0.1.0.tgz oci://registry.example.com/charts"
+            result: "yes"
+            note: "차트에 버전을 붙이고 다이제스트로 설치합니다. `helm package --sign`은 provenance 파일을 추가합니다."
+          lynq:
+            glyph: none
+            title: "패키지 형식 없음"
+            sub: "일반 커스텀 리소스"
+            code:
+              - "$ kubectl apply -f lynqform.yaml"
+            result: "no"
+            note: "LynqForm에는 패키지 형식, 버전 관리, 레지스트리가 없습니다."
+    - title: "설치본 내부"
+      rows:
+        - id: templates
+          topic: "템플릿"
+          verdict: same
+          chip: "같은 엔진"
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: auto
+            title: "Go 템플릿 + Sprig"
+            sub: .Values, .Release, include, tpl
+            code:
+              - "| name: {{ .Release.Name }}-web"
+              - "| image: {{ .Values.image }}"
+            result: "yes"
+            note: "차트 내장 객체와 함수를 모두 씁니다."
+          lynq:
+            glyph: auto
+            title: "Go 템플릿 + Sprig"
+            sub: "행의 컬럼을 변수로"
+            code:
+              - "| nameTemplate: \"{{ .uid }}-web\""
+              - "| image: \"{{ .image }}\""
+            result: "yes"
+            note: "`.Values`, `.Release`, `include`, `tpl`, `required`는 없습니다."
+        - id: values
+          topic: "설치본별 값"
+          verdict: same
+          chip: "방식이 다름"
+          source: examples/customer-web/lynqhub.yaml
+          tool:
+            glyph: auto
+            title: "values 파일과 --set"
+            sub: "중첩 YAML"
+            code:
+              - "# values/acme.yaml"
+              - "| image: nginx:1.27"
+              - "| plan: pro"
+            result: "yes"
+            note: "구조가 자유롭고, 얼마든지 깊게 중첩할 수 있습니다."
+          lynq:
+            glyph: auto
+            title: "행의 컬럼"
+            sub: "LynqHub가 매핑"
+            code:
+              - ". extraValueMappings:"
+              - "|   image: image"
+              - "|   plan: plan"
+            result: "yes"
+            note: "컬럼 하나에 값 하나입니다. 중첩된 값은 JSON 컬럼에 넣고 `fromJson`으로 읽습니다."
+        - id: ordering
+          topic: "적용 순서"
+          verdict: same
+          chip: "방식이 다름"
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: auto
+            title: "kind 순서와 훅"
+            sub: helm.sh/hook-weight
+            code:
+              - ". annotations:"
+              - "|   helm.sh/hook: pre-install"
+              - "|   helm.sh/hook-weight: \"-5\""
+            result: "yes"
+            note: "kind별로 정해진 순서에 따라 설치하고, 그 전후에 훅을 weight 순으로 실행합니다."
+          lynq:
+            glyph: auto
+            title: "의존성 그래프"
+            sub: dependIds, waitForReady
+            code:
+              - ". - id: svc"
+              - "|   dependIds: [app]"
+            result: "yes"
+            note: "의존 리소스가 Ready가 될 때까지 기다립니다(`waitForReady`, `timeoutSeconds`)."
+        - id: hooks
+          topic: "변경 전후에 Job 실행"
+          verdict: same
+          chip: "방식이 다름"
+          source: examples/lifecycle-hooks/lynqform.yaml
+          tool:
+            glyph: auto
+            title: "훅 어노테이션"
+            sub: helm.sh/hook
+            code:
+              - ". annotations:"
+              - "|   helm.sh/hook: pre-upgrade"
+            result: "yes"
+            note: "설치, 업그레이드, 롤백, 삭제, 테스트 때 weight 순으로 실행합니다."
+          lynq:
+            glyph: auto
+            title: spec.hooks
+            sub: preApply, postApply, preDelete, postDelete
+            code:
+              - ". hooks:"
+              - "+   preApply:"
+              - "+     - id: migrate"
+            result: "yes"
+            note: "행마다 리비전당 한 번(LynqForm이나 행이 바뀔 때) 실행합니다. preApply가 성공해야 적용하고, postApply가 성공해야 Ready가 됩니다."
+    - title: "함께 쓰기"
+      rows:
+        - id: install
+          topic: "Helm으로 Lynq 설치"
+          verdict: together
+          chip: "함께 사용"
+          source: content/docs/install.mdx
+          tool:
+            glyph: together
+            title: "Lynq를 설치"
+            sub: "lynq/lynq 차트"
+            code:
+              - "$ helm repo add lynq https://k8s-lynq.github.io/lynq"
+              - "$ helm install lynq lynq/lynq \\"
+              - "|   --namespace lynq-system --create-namespace"
+            result: "yes"
+            note: "Lynq도 다른 릴리스처럼 업그레이드합니다."
+          lynq:
+            glyph: together
+            title: "차트로 제공"
+            sub: "설치 후에는 오퍼레이터로 동작"
+            code:
+              - "~ 행마다 실행할 명령 없음"
+            result: "yes"
+            note: "설치한 뒤에는 행만 바꾸면 됩니다."
+        - id: release-per-row
+          topic: "행 하나로 릴리스 만들기"
+          verdict: together
+          chip: "함께 사용"
+          source: examples/customer-web/forms/gitops.yaml
+          tool:
+            glyph: together
+            title: "Argo CD나 Flux가 차트 설치"
+            sub: "Lynq가 만든 오브젝트로"
+            code:
+              - "~ 행마다 실행할 명령 없음"
+            result: "yes"
+            note: "GitOps 도구가 차트를 설치하고 업그레이드합니다."
+          lynq:
+            glyph: together
+            title: "행마다 릴리스 오브젝트 하나"
+            sub: "Argo CD Application 또는 Flux HelmRelease"
+            code:
+              - ". manifests:"
+              - ".   - id: app"
+              - "|     spec:"
+              - "|       kind: Application"
+            result: "yes"
+            note: "무엇을 어떤 값으로 설치할지는 Lynq가 정합니다."
+source: "7704ba89d9cd"
+---
+
+{/* checked against: Helm 4.3 (helm.sh/docs, current docs), Lynq 1.1.23 */}
+
+## Helm이 더 나은 경우 [#when-helm-is-the-better-choice]
+
+<Cards>
+  <Card title="몇 개만 설치하고 손으로 바꿀 때" description="릴리스 몇 개를 한 달에 몇 번 업그레이드하는 정도라면, 테이블을 지켜보는 컨트롤러까지는 필요 없습니다." />
+  <Card title="앱을 다른 사람에게 배포할 때" description="Helm에는 배포에 쓰는 차트, 저장소, OCI 레지스트리, provenance가 있습니다. LynqForm은 다른 사람이 설치할 수 있는 패키지가 아닙니다." />
+  <Card title="설치본별 기록과 롤백이 필요할 때" description="Helm은 릴리스마다 리비전 기록을 남기고 helm rollback으로 되돌립니다. Lynq에는 행별 기록도 롤백도 없습니다." />
+  <Card title="설치본마다 설정이 크게 다를 때" description="테이블 하나의 컬럼에 담기 어려운 값은 values 파일에 두는 편이 낫습니다." />
+</Cards>
+
+Helm을 반복 실행하는 스크립트에는 없는 제약이 Lynq에는 있습니다. 데이터소스를 폴링하므로 행 변경은 `syncInterval` 안에 적용되고, 승인 단계도 없습니다. [Lynq가 하지 않는 일](/docs/why#what-does-lynq-not-do)을 참고하세요.
+
+## 함께 쓰려면? [#how-do-i-use-them-together]
+
+GitOps 도구가 차트를 설치할 때 읽는 커스텀 리소스를 LynqForm으로 만들면 됩니다. Helm 차트를 소스로 쓰는 Argo CD `Application`이나 Flux `HelmRelease`가 그런 리소스입니다. Lynq는 Helm 차트를 직접 렌더링하지 못하므로, 템플릿은 LynqForm 안에 작성합니다. 아래 GitOps 예제는 행마다 Argo CD Application을 하나씩 만듭니다. 예제의 소스는 Git 디렉터리이지만, 차트 소스(`chart:`와 `helm.valuesObject`)도 같은 방식으로 템플릿을 작성합니다.
+
+<Accordions>
+<Accordion title="행마다 Argo CD Application을 만드는 LynqForm">
+<RepoFile path="examples/customer-web/forms/gitops.yaml" />
+</Accordion>
+</Accordions>
+
+행마다 어떤 Application이 만들어지는지 [플레이그라운드의 GitOps 프리셋](/playground?preset=gitops)에서 확인해 보세요.
+
+## 행별 Helm 릴리스에서 옮겨 오려면? [#how-do-i-migrate-from-a-helm-release-per-row]
+
+<Steps>
+<Step>
+
+**릴리스마다 행을 하나씩 만드세요.** 릴리스마다 다른 값은 컬럼에 넣고 LynqHub의 `extraValueMappings`로 매핑합니다. 모든 릴리스에서 같은 값은 LynqForm에 넣습니다.
+
+</Step>
+<Step>
+
+**차트의 템플릿을 LynqForm으로 옮기세요.** 둘 다 Go 템플릿과 Sprig를 쓰지만, Helm의 내장 객체와 함수는 LynqForm에 없습니다. `.Values.image`는 `.image`로 바꾸세요. `.Release`, `include`, `tpl`, `required`는 쓸 수 없습니다. 중첩된 값은 JSON 컬럼에 넣고 `fromJson`으로 읽습니다. 결과는 [`lynq render`](/docs/reference/cli)나 [플레이그라운드](/playground)에서 확인하세요.
+
+</Step>
+<Step>
+
+**차트의 훅을 옮기세요.** `pre-install`과 `pre-upgrade`는 `preApply`로, `post-install`과 `post-upgrade`는 `postApply`로, `pre-delete`는 `preDelete`로, `post-delete`는 `postDelete`로 바꿉니다([라이프사이클 훅](/docs/concepts/lifecycle-hooks)). 실행 순서는 `hook-weight` 대신 목록 순서로 정합니다. `test`와 `rollback` 훅은 없습니다.
+
+</Step>
+<Step>
+
+**Helm이 손을 떼도 오브젝트가 남게 하세요.** 차트 템플릿에 `helm.sh/resource-policy: keep`을 추가하고 릴리스마다 `helm upgrade`를 실행합니다. 그러면 Helm이 [이 리소스를 삭제하지 않습니다](https://helm.sh/docs/howto/charts_tips_and_tricks#tell-helm-not-to-uninstall-a-resource).
+
+</Step>
+<Step>
+
+**Lynq가 넘겨받게 하세요.** LynqForm의 리소스 이름을 기존과 똑같이 맞추고 `conflictPolicy: Force`를 지정합니다. Lynq는 오브젝트를 다시 만들지 않고, Server-Side Apply로 설정하는 필드만 넘겨받습니다. 자세한 내용은 [ConflictPolicy](/docs/concepts/policies#force)를 참고하세요.
+
+</Step>
+<Step>
+
+**릴리스를 제거하세요.** 앞에서 남기기로 한 오브젝트는 그대로 있고 이제 Lynq가 관리합니다. Helm의 레이블과 어노테이션(`meta.helm.sh/release-name`)은 LynqForm에서 설정하지 않으면 그대로 남습니다. 양쪽이 같은 값으로 설정한 필드에는 오브젝트의 `managedFields`에 Helm의 항목도 남습니다. 그래서 `conflictPolicy: Stuck`에서는 나중에 LynqForm에서 이런 필드를 바꿀 때 충돌합니다. 이 리소스에는 `Force`를 계속 쓰거나, `managedFields`에서 Helm의 항목을 지운 다음 `Stuck`으로 되돌리세요.
+
+</Step>
+</Steps>

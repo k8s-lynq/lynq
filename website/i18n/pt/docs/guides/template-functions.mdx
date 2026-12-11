@@ -1,0 +1,318 @@
+---
+title: "Sintaxe dos templates"
+description: "Referência da sintaxe dos templates do Lynq: variáveis disponíveis, funções próprias (toHost, trunc63, sha1sum, fromJson), a biblioteca Sprig e técnicas para templates maiores."
+source: "f734ee7b5df1"
+---
+Os templates do Lynq são `text/template` do Go, com a biblioteca Sprig e algumas funções próprias. As variáveis são as colunas mapeadas da linha e os nomes do LynqHub e do LynqForm.
+
+<Callout type="info" title="Páginas relacionadas">
+
+- [Visão geral dos templates](/docs/guides/templates): primeiros passos e boas práticas
+- [Conversão de tipos](/docs/guides/typed-values): `int`, `float`, `bool` para campos do Kubernetes
+- [Depuração e migração](/docs/guides/debug-templates): erros e migração de templates
+
+</Callout>
+
+## Variáveis disponíveis [#available-variables]
+
+### Variáveis obrigatórias [#required-variables]
+
+Todo template tem estas duas:
+
+```yaml
+.uid         # Node unique identifier (from uid mapping)
+.activate    # Activation status (from activate mapping)
+```
+
+### Variáveis de contexto [#context-variables]
+
+O Lynq acrescenta os nomes do LynqHub e do LynqForm:
+
+```yaml
+.hubId        # LynqHub name
+.templateRef  # LynqForm name
+```
+
+### Variáveis de hook (só em Jobs de hook) [#hook-variables-hook-jobs-only]
+
+Na `spec` do Job de um [hook de ciclo de vida](/docs/concepts/lifecycle-hooks), além de todas as variáveis acima, você tem:
+
+```yaml
+.hook.stage     # PreApply, PostApply, PreDelete or PostDelete
+.hook.id        # The hook's id
+.hook.revision  # Apply hooks: the revision the hook runs for. Delete hooks: the LynqNode UID
+.deleteReason   # row-deleted, deactivated, form-unlinked or manual. Empty in apply hooks
+```
+
+Elas não existem nos templates de recursos. A renderização usa `missingkey=error`, então `{{ .hook.id }}` em um recurso gera um erro, e não uma string vazia.
+
+### Variáveis personalizadas [#custom-variables]
+
+Vêm do `extraValueMappings` do LynqHub:
+
+```yaml
+spec:
+  extraValueMappings:
+    planId: subscription_plan
+    region: deployment_region
+    dbHost: database_host
+```
+
+Nos templates, use o nome da variável:
+
+```yaml
+.planId   # Maps to subscription_plan column
+.region   # Maps to deployment_region column
+.dbHost   # Maps to database_host column
+```
+
+### Variáveis descontinuadas [#deprecated-variables]
+
+<Callout type="error" title="Descontinuadas">
+
+Estas variáveis estão descontinuadas desde a v1.1.11 e devem ser removidas na v1.3.0:
+
+```yaml
+.hostOrUrl   # Original URL/host from hub (from hostOrUrl mapping)
+.host        # Auto-extracted host from .hostOrUrl
+```
+
+**Migração:** mapeie a coluna em `extraValueMappings` e use a função `toHost()`. Veja [Depuração e migração](/docs/guides/debug-templates#migration-from-hostorurlhost).
+
+</Callout>
+
+---
+
+## Funções próprias do Lynq [#built-in-custom-functions]
+
+Estas são todas as funções que o Lynq acrescenta às do Sprig. `int`, `float` e `bool` preservam o tipo do valor no manifesto renderizado; veja [Conversão de tipos](/docs/guides/typed-values).
+
+<TemplateFunctions />
+
+### `toHost(url)` [#tohosturl]
+
+Extrai o hostname de uma URL:
+
+```yaml
+# Input: https://acme.example.com:8080/path
+# Output: acme.example.com
+env:
+- name: HOST
+  value: "{{ .domainUrl | toHost }}"  # Use with extraValueMappings
+```
+
+### `trunc63(s)` [#trunc63s]
+
+Corta a string em 63 caracteres, o limite de nomes do Kubernetes:
+
+```yaml
+nameTemplate: "{{ printf \"%s-%s-deployment\" .uid .region | trunc63 }}"
+```
+
+### `sha1sum(s)` [#sha1sums]
+
+Devolve o hash SHA-1 de uma string. Com o hash cortado, você tem um nome curto que é sempre o mesmo para a mesma entrada:
+
+```yaml
+nameTemplate: "app-{{ .uid | sha1sum | trunc 8 }}"
+```
+
+### `fromJson(s)` [#fromjsons]
+
+Interpreta uma string JSON vinda de uma coluna do banco:
+
+```yaml
+# Database column: config = '{"apiKey":"sk-abc","endpoint":"https://api.example.com"}'
+env:
+- name: API_KEY
+  value: "{{ (.config | fromJson).apiKey }}"
+- name: ENDPOINT
+  value: "{{ (.config | fromJson).endpoint }}"
+```
+
+---
+
+## Funções do Sprig (mais de 200) [#sprig-functions-200]
+
+A lista completa está na documentação do Sprig: [https://masterminds.github.io/sprig/](https://masterminds.github.io/sprig/).
+
+### Strings [#string-functions]
+
+```yaml
+nameTemplate: "{{ .uid | upper }}"
+nameTemplate: "{{ .uid | lower }}"
+value: "{{ .name | trim }}"
+value: "{{ .uid | replace \".\" \"-\" }}"
+value: "{{ .name | quote }}"
+```
+
+### Codificação [#encoding-functions]
+
+```yaml
+value: "{{ .secret | b64enc }}"
+value: "{{ .encoded | b64dec }}"
+value: "{{ .param | urlquery }}"
+value: "{{ .data | sha256sum }}"
+```
+
+### Valores padrão [#default-values]
+
+`default` substitui um valor vazio. Já uma variável que não foi mapeada gera erro, porque o Lynq renderiza com `missingkey=error`. Se a variável pode não estar mapeada, leia com `index`:
+
+```yaml
+image: "{{ index . \"deployImage\" | default \"nginx:stable\" }}"  # deployImage may be unmapped
+port: "{{ index . \"appPort\" | default \"8080\" }}"              # appPort may be unmapped
+region: "{{ .region | default \"us-east-1\" }}"                     # region is mapped, may be empty
+```
+
+### Condicionais [#conditionals]
+
+Para escolher entre dois valores, use `ternary`. Cabe em uma linha:
+
+```yaml
+# ternary vTrue vFalse condition
+env:
+- name: DEBUG
+  value: "{{ ternary \"true\" \"false\" (eq .planId \"enterprise\") }}"
+replicas: "{{ ternary 5 2 (eq .planId \"enterprise\") | int }}"
+```
+
+Use `if`/`else` quando a string combina várias variáveis ou a condição é composta:
+
+```yaml
+- name: HOST
+  value: "{{ if and .customDomain (eq .domainVerified \"true\") }}{{ .customDomain }}{{ else }}{{ .uid }}.default.svc{{ end }}"
+```
+
+### Listas e iteração [#lists-and-iteration]
+
+```yaml
+annotations:
+  tags: "{{ list \"app\" .uid .region | join \",\" }}"
+```
+
+### Matemática [#math-functions]
+
+```yaml
+value: "{{ add .basePort 1000 }}"
+value: "{{ mul .cpuLimit 2 }}"
+value: "{{ max .minReplicas 3 }}"
+```
+
+---
+
+## Como um template é renderizado [#template-rendering-process]
+
+### 1. Coleta das variáveis [#1-variable-collection]
+
+O controller do LynqHub monta as variáveis a partir da linha do banco e acrescenta as de contexto:
+
+```
+uid       = "acme-corp"
+activate  = "true"
+planId    = "enterprise"           # from extraValueMappings
+domainUrl = "https://acme.ex.com"  # from extraValueMappings
+hubId     = "customer-hub"         # context
+templateRef = "customer-web-app"   # context
+```
+
+### 2. Renderização [#2-template-evaluation]
+
+Acontece em dois lugares. Quando cria ou atualiza um LynqNode, o controller do LynqHub renderiza os metadados de cada recurso e guarda o resultado na spec do LynqNode (`render.ResolveForm`):
+
+1. `nameTemplate` vira o nome do recurso.
+2. `targetNamespace` vira o namespace.
+3. `labelsTemplate` vira o mapa de labels.
+4. `annotationsTemplate` vira o mapa de annotations.
+
+A `spec` do recurso continua como template no LynqNode. Na hora de aplicar o recurso, o controller do LynqNode renderiza cada string dela, com as variáveis lidas das annotations do LynqNode.
+
+### 3. Apply [#3-resource-application]
+
+O recurso renderizado é aplicado no Kubernetes com server-side apply e `fieldManager: lynq-operator`.
+
+---
+
+## Técnicas avançadas [#advanced-template-techniques]
+
+### Variáveis locais [#local-variables]
+
+Uma variável local guarda uma expressão que você teria de repetir. O Lynq renderiza cada string separadamente, então a variável só existe dentro da string em que foi declarada:
+
+```yaml
+nameTemplate: |-
+  {{- $base := printf "%s-%s" .uid (.region | default "default") -}}
+  {{ $base | trunc63 }}-web
+```
+
+### Várias camadas com a mesma variável [#multi-tier-with-shared-variable]
+
+Os dois nomes vêm da mesma expressão `$base`. Ela é declarada em cada string porque uma variável não passa de um campo para outro:
+
+```yaml
+deployments:
+  - id: web
+    nameTemplate: |-
+      {{- $base := printf "%s-%s" .uid (.region | default "default") -}}
+      {{ $base | trunc63 }}-web
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: "{{ index . \"webReplicas\" | default \"2\" | int }}"
+        template:
+          spec:
+            containers:
+              - name: web
+                image: "{{ index . \"webImage\" | default \"nginx:stable\" }}"
+                env:
+                  - name: API_ENDPOINT
+                    # A Service named like the api Deployment, in the same namespace
+                    value: "{{ $base := printf \"%s-%s\" .uid (.region | default \"default\") }}http://{{ $base | trunc63 }}-api"
+  - id: api
+    nameTemplate: |-
+      {{- $base := printf "%s-%s" .uid (.region | default "default") -}}
+      {{ $base | trunc63 }}-api
+    dependIds: [web]
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: "{{ index . \"apiReplicas\" | default \"3\" | int }}"
+        template:
+          spec:
+            containers:
+              - name: api
+                image: "{{ index . \"apiImage\" | default \"api:latest\" }}"
+                env:
+                  - name: DATABASE_URL
+                    value: "postgres://{{ .dbHost }}:5432/{{ .uid }}"
+```
+
+### Range em listas [#range-over-lists]
+
+```yaml
+data:
+  endpoints.txt: |
+    {{- range $i, $region := list "us-east-1" "us-west-2" "eu-west-1" }}
+    {{ $region }}.example.com
+    {{- end }}
+```
+
+### JSON aninhado [#complex-json-parsing]
+
+```yaml
+# Database column: config = '{"db":{"host":"localhost","port":5432}}'
+env:
+- name: DB_HOST
+  value: "{{ ((.config | fromJson).db).host }}"
+- name: DB_PORT
+  value: "{{ ((.config | fromJson).db).port }}"
+```
+
+## Veja também [#see-also]
+
+- [Visão geral dos templates](/docs/guides/templates): primeiros exemplos e boas práticas
+- [Conversão de tipos](/docs/guides/typed-values): `int`, `float`, `bool` para campos numéricos e booleanos do Kubernetes
+- [Depuração e migração](/docs/guides/debug-templates): erros comuns e ferramentas de depuração
+- [Referência da API](/docs/reference/api): schema do CRD LynqForm

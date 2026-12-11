@@ -1,0 +1,206 @@
+---
+title: "Intégrer Crossplane"
+description: "Associez Lynq et Crossplane pour créer l’infrastructure cloud de chaque LynqNode : une base de données par ligne, et des templates de ressources cloud."
+source: "1b1953c87244"
+---
+Associez Lynq à Crossplane pour créer des ressources cloud (bases RDS, buckets S3, distributions CloudFront) à côté des workloads Kubernetes de chaque ligne. Lynq crée les ressources personnalisées de Crossplane à partir des lignes de la base, et Crossplane crée les ressources cloud qu’elles décrivent.
+
+<Callout type="info" title="Temps nécessaire">
+
+Comptez environ 15 minutes pour installer Crossplane et créer la première base de données d’une ligne.
+
+</Callout>
+
+## Fonctionnement [#how-it-works]
+
+1. Le contrôleur LynqHub crée un LynqNode par ligne active.
+2. Le contrôleur LynqNode applique les ressources gérées de Crossplane (`Database`, `Bucket`…) à côté des ressources Kubernetes de la ligne, à partir de la liste `manifests` du LynqForm.
+3. Crossplane surveille ses ressources gérées et crée les ressources cloud.
+
+Les deux opérateurs ne s’appellent jamais. Lynq écrit des objets Kubernetes ; Crossplane traite les siens.
+
+```mermaid
+flowchart LR
+    Node["LynqNode"]
+    MR["Ressources gérées<br/>Crossplane"]
+    K8s["Deployments,<br/>Services"]
+    XP["Crossplane"]
+    Infra["RDS, S3, CDN"]
+
+    Node --> MR --> XP --> Infra
+    Node --> K8s
+
+    class Node node
+    class MR,K8s k8s
+    class XP ext
+    class Infra ok
+```
+
+## Prérequis [#prerequisites]
+
+- Un cluster Kubernetes v1.20+
+- Lynq installé
+- Crossplane v1.14+ installé
+- Un compte AWS, GCP ou Azure et ses identifiants
+
+## Installation [#installation]
+
+### 1. Installer Crossplane [#1-install-crossplane]
+
+```bash
+helm repo add crossplane-stable https://charts.crossplane.io/stable
+helm repo update
+helm install crossplane crossplane-stable/crossplane \
+  --namespace crossplane-system \
+  --create-namespace \
+  --wait
+```
+
+### 2. Installer les providers AWS [#2-install-aws-providers]
+
+```bash
+cat <<EOF | kubectl apply -f -
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-aws-rds
+spec:
+  package: xpkg.upbound.io/upbound/provider-aws-rds:v1.1.0
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-sql
+spec:
+  package: xpkg.upbound.io/crossplane-contrib/provider-sql:v0.9.0
+EOF
+
+kubectl wait --for=condition=Healthy provider.pkg.crossplane.io --all --timeout=5m
+```
+
+### 3. Configurer les identifiants [#3-configure-credentials]
+
+```bash
+cat > aws-creds.txt <<EOF
+[default]
+aws_access_key_id = YOUR_ACCESS_KEY
+aws_secret_access_key = YOUR_SECRET_KEY
+EOF
+
+kubectl create secret generic aws-credentials \
+  --namespace crossplane-system \
+  --from-file=credentials=aws-creds.txt
+rm aws-creds.txt
+
+kubectl apply -f - <<EOF
+apiVersion: aws.upbound.io/v1beta1
+kind: ProviderConfig
+metadata:
+  name: default
+spec:
+  credentials:
+    source: Secret
+    secretRef:
+      namespace: crossplane-system
+      name: aws-credentials
+      key: credentials
+EOF
+```
+
+## Configuration minimale : une base par LynqNode [#minimal-setup-database-per-node]
+
+Ce LynqForm crée un schéma PostgreSQL par ligne dans une base partagée. C’est le moins cher des montages présentés dans ces pages, puisque toutes les lignes partagent une même base :
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: node-database
+spec:
+  hubId: customer-hub
+
+  manifests:
+    - id: postgres-schema
+      nameTemplate: "{{ .uid }}-schema"
+      waitForReady: true
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Schema
+        metadata:
+          annotations:
+            crossplane.io/external-name: "node_{{ .uid | replace \"-\" \"_\" }}"
+        spec:
+          forProvider:
+            database: shared_db
+          providerConfigRef:
+            name: postgres-provider
+
+    - id: schema-grant
+      nameTemplate: "{{ .uid }}-grant"
+      dependIds: ["postgres-schema"]
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Grant
+        spec:
+          forProvider:
+            privileges: ["ALL"]
+            schema: "node_{{ .uid | replace \"-\" \"_\" }}"
+            database: shared_db
+            role: "{{ .uid }}_user"
+          providerConfigRef:
+            name: postgres-provider
+```
+
+Pour un exemple complet avec RDS, S3, CloudFront, des Deployments et un Ingress, suivez le [guide full-stack](/docs/integrations/crossplane-fullstack).
+
+## Crossplane ou Terraform Operator ? [#crossplane-vs-terraform-operator]
+
+| Critère | Crossplane | Terraform Operator |
+|---------|------------|--------------------|
+| Style d’API | CR Kubernetes natives | HCL dans du YAML |
+| GitOps | Natif | Demande une couche d’abstraction |
+| Stockage de l’état | etcd de Kubernetes | Backend séparé |
+| Nombre de providers | Plus de 80 | Plus de 3 000 |
+| Composition | XRD intégrées | Modules Terraform |
+| Idéal pour | Les équipes centrées sur Kubernetes | Les organisations qui utilisent déjà beaucoup Terraform |
+
+## Points d’attention [#caveats]
+
+- **Installation des providers** : les providers Crossplane sont des paquets OCI, téléchargés et démarrés après le `kubectl apply`. Comptez 2 à 5 minutes avant qu’ils passent en Healthy.
+- **Coûts cloud** : Crossplane crée une infrastructure réelle, donc facturée. Mettez `deletionPolicy: Retain` sur les bases de données, pour que désactiver une ligne n’efface pas ses données. Pour prendre un dernier dump ou une capture avant la suppression d’une base, ajoutez un [hook de cycle de vie](/docs/concepts/lifecycle-hooks) `preDelete`. Sa variable `.deleteReason` distingue une ligne désactivée d’une ligne supprimée.
+- **Réglage des délais** : une instance RDS demande 10 à 20 minutes. Mettez `timeoutSeconds: 1200` sur les instances dédiées (300 par défaut). Pour CloudFront (15 à 30 minutes), mettez `waitForReady: false` : Lynq considère la ressource comme prête dès qu’elle est appliquée, et le LynqNode ne l’attend pas.
+- **Identifiants des providers** : chaque provider Crossplane a besoin de son propre `ProviderConfig`. S’il manque ou s’il est incorrect, toutes les ressources gérées de ce provider restent en `NotSynced`.
+
+## Dépannage [#troubleshooting]
+
+**Un provider ne passe pas en Healthy**
+
+```bash
+kubectl get providers
+kubectl describe provider provider-aws-rds
+kubectl logs -n crossplane-system -l pkg.crossplane.io/provider=provider-aws-rds
+```
+
+**Une ressource gérée ne se synchronise pas**
+
+```bash
+# Check provider config reference
+kubectl describe database <name> | grep -A 5 "Conditions"
+# "cannot get provider config" → ProviderConfig is missing or named incorrectly
+```
+
+**Un LynqNode ne passe pas en Ready**
+
+```bash
+kubectl describe lynqnode <name>
+# Look for: ReadinessTimeout on Crossplane resources
+# Fix: increase timeoutSeconds, or set waitForReady: false for slow resources (CloudFront)
+```
+
+## Voir aussi [#see-also]
+
+- [Guide full-stack](/docs/integrations/crossplane-fullstack) : RDS, S3, CloudFront et les workloads Kubernetes de chaque ligne.
+- [Dépendances](/docs/concepts/dependencies) : `waitForReady` et `dependIds`, pour créer les ressources dans l’ordre.
+- [Politiques](/docs/concepts/policies) : `deletionPolicy: Retain`, pour les ressources cloud qui contiennent des données.
+- [Documentation de Crossplane](https://docs.crossplane.io/) : référence des CRD des providers.
+- [Marketplace Upbound](https://marketplace.upbound.io/) : la liste des providers disponibles.

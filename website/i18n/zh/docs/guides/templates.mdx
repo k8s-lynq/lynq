@@ -1,0 +1,143 @@
+---
+title: "模板"
+description: "Lynq 模板是 Go text/template 字符串，可使用 200 多个 Sprig 函数和若干 Lynq 函数。本文介绍模板的语法、变量、示例和最佳实践。"
+source: "6f53d3fb98a2"
+---
+LynqForm 中的资源字段是 Go `text/template` 字符串，Lynq 为每一行分别渲染。变量来自 LynqHub 读到的数据行，函数可以用 200 多个 Sprig 函数和若干 Lynq 函数。
+
+```mermaid
+flowchart LR
+    Form["LynqForm<br/>+ 一行数据"]
+    Names["LynqHub 控制器<br/>渲染名称"]
+    Node["LynqNode"]
+    Spec["LynqNode 控制器<br/>渲染 spec"]
+    K8s["资源"]
+
+    Form --> Names --> Node --> Spec --> K8s
+
+    class Form form
+    class Names hub
+    class Node,Spec node
+    class K8s k8s
+```
+
+<Callout type="info" title="没有新语法">
+
+会写 Go 模板，就会写 Lynq 模板。Lynq 只增加了变量和函数，没有增加语法。
+
+</Callout>
+
+## 工作原理 [#how-it-works]
+
+- LynqForm 中的 `nameTemplate`、`spec`、`labelsTemplate` 和 `annotationsTemplate` 都是 Go `text/template` 字符串。
+- 变量来自 LynqHub 读到的数据行：`uid`、`activate`，以及 `extraValueMappings` 中的每个键。
+- `spec.hooks` 中每个钩子的 Job `spec` 也是模板。除了上述变量，还可以使用钩子变量（`.hook.stage`、`.hook.id`、`.hook.revision`、`.deleteReason`）。详见[生命周期钩子](/docs/concepts/lifecycle-hooks)。
+- 渲染分两次进行：LynqHub 控制器把名称、标签和注解渲染到 LynqNode 中，LynqNode 控制器在应用资源时渲染 `spec`。
+- 模板可以使用 200 多个 [Sprig 函数](https://masterminds.github.io/sprig/)，以及 `trunc63`、`toHost`、`sha1sum` 等 Lynq 函数。
+
+## 模板语法 [#template-syntax]
+
+```yaml
+# Variable substitution
+nameTemplate: "{{ .uid }}-app"
+
+# Pipeline (function applied to variable)
+nameTemplate: "{{ .uid | trunc63 }}"
+
+# Conditional
+nameTemplate: "{{ if .region }}{{ .region }}-{{ end }}{{ .uid }}"
+
+# Default value
+nameTemplate: "{{ .uid }}-{{ .planId | default \"basic\" }}"
+```
+
+## 示例 [#examples]
+
+### 带类型转换的 Deployment [#deployment-with-type-safe-fields]
+
+```yaml
+deployments:
+  - id: app
+    nameTemplate: "{{ .uid }}-{{ .region | default \"default\" }}"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: "{{ .maxReplicas | default \"2\" | int }}"
+        template:
+          spec:
+            automountServiceAccountToken: "{{ .autoMount | default \"true\" | bool }}"
+            containers:
+            - name: app
+              image: "{{ .deployImage | default \"myapp:latest\" }}"
+              ports:
+              - containerPort: "{{ .appPort | default \"8080\" | int }}"
+              env:
+              - name: NODE_ID
+                value: "{{ .uid }}"
+              - name: REGION
+                value: "{{ .region | default \"us-east-1\" }}"
+              resources:
+                limits:
+                  cpu: "{{ .cpuLimit | default \"1.0\" | float }}"
+                  memory: "{{ .memoryLimit | default \"512\" }}Mi"
+```
+
+### 动态标签 [#dynamic-labels]
+
+```yaml
+labelsTemplate:
+  app: "{{ .uid }}"
+  plan: "{{ .planId | default \"basic\" }}"
+  region: "{{ .region | default \"global\" }}"
+  managed-by: "lynq"
+```
+
+### 稳定的短名称 [#stable-short-names]
+
+```yaml
+# SHA1 hash → 8 chars → unique, stable, URL-safe
+nameTemplate: "{{ .uid | sha1sum | trunc 8 }}-app"
+```
+
+### 按条件配置资源 [#conditional-resource-config]
+
+二选一时用 `ternary`，一行就能写完：
+
+```yaml
+env:
+- name: DEBUG
+  value: "{{ ternary \"true\" \"false\" (eq .planId \"enterprise\") }}"
+- name: REPLICAS
+  value: "{{ ternary \"5\" \"2\" (eq .planId \"enterprise\") }}"
+```
+
+如果各档套餐（`enterprise`、`pro`、`basic`）的限额不同，可以把算好的值存入一列，再用 `extraValueMappings` 映射。这样模板只需读取一个变量：
+
+```yaml
+# LynqHub extraValueMappings:
+#   cpuLimit: cpu_limit_column  # DB stores "1000m", "500m", "200m"
+env:
+- name: CPU_LIMIT
+  value: "{{ .cpuLimit | default \"200m\" }}"
+```
+
+## 最佳实践 [#best-practices]
+
+1. **给模板表达式加引号**：`"{{ .uid }}"`。不加引号，YAML 解析器会因花括号报错。
+2. **可能为空的列要设默认值**：`{{ .image | default "nginx:stable" }}`。已映射的列为 `NULL` 时渲染成空字符串，`default` 会生效。如果变量根本没有映射，由于引擎使用 `missingkey=error`，还没执行到 `default` 就会报错。
+3. **截断过长的名称**：`{{ .uid | trunc63 }}` 让名称不超过 Kubernetes 的 63 字符上限。
+4. **数值和布尔字段要转换类型**：`{{ .replicas | int }}`、`{{ .enabled | bool }}`。
+5. **先设默认值，再转换类型**：`{{ .replicas | default "2" | int }}`。
+
+## 另请参阅 [#see-also]
+
+| 页面 | 内容 |
+|------|----------|
+| [模板语法参考](/docs/guides/template-functions) | 变量、自定义函数、Sprig 库、较长模板的写法 |
+| [模板类型转换](/docs/guides/typed-values) | 用 `int`、`float`、`bool` 处理 Kubernetes 字段 |
+| [模板调试与迁移](/docs/guides/debug-templates) | 常见错误、调试工具 |
+| [资源生命周期](/docs/concepts/lifecycle) | 在运行中添加、移除和重新接管资源 |
+| [策略](/docs/concepts/policies) | `creationPolicy`、`deletionPolicy`、`conflictPolicy` |
+| [依赖](/docs/concepts/dependencies) | 用 `dependIds` 控制资源顺序 |
+| [生命周期钩子](/docs/concepts/lifecycle-hooks) | 在应用和删除前后运行 Job |

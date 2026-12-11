@@ -1,0 +1,340 @@
+---
+title: "行ごとのリソース作成に使う Argo CD ApplicationSet の代替：Lynq と ApplicationSet の比較"
+description: "ApplicationSet は、Git、クラスター、SCM の一覧から、項目ごとに Argo CD Application を作ります。Lynq は、データソースの行ごとにリソース一式を作ります。一覧がすでにある場所に合わせて選んでください。"
+draft: true
+matrix:
+  versions: { tool: "Argo CD 3.6", lynq: "1.1.23" }
+  groups:
+    - title: "一覧の取得元"
+      rows:
+        - id: list-source
+          topic: "項目の一覧"
+          verdict: same
+          chip: "取得元が違う"
+          source: examples/customer-web/rows.sql
+          tool:
+            glyph: auto
+            title: "ジェネレーター"
+            sub: "Git、Cluster、List、SCM、Plugin など"
+            code:
+              - ". generators:"
+              - "|   - git:"
+              - "|       repoURL: https://github.com/example/tenants"
+              - "|       revision: HEAD"
+              - "|       files:"
+              - "|         - path: \"customers/*.json\""
+            result: "yes"
+            note: "一覧の取得元は、Git、Argo CD のクラスター一覧、SCM プロバイダー、カスタムリソース（Cluster Decision Resource）、自作のサービスのいずれかです。Matrix と Merge で組み合わせることもできます。詳細は[ジェネレーター](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators/)を参照してください。"
+          lynq:
+            glyph: auto
+            title: "データソースの行"
+            sub: "テーブルまたはビュー"
+            code:
+              - "> INSERT INTO customers (id, active, image, plan)"
+              - "> VALUES ('acme', TRUE, 'nginx:1.27', 'pro');"
+            result: "yes"
+            note: "アプリケーション、管理ツール、CI ジョブから書き込みます。"
+        - id: database
+          topic: "データベースにある一覧"
+          verdict: lynq
+          chip: "Lynq は直接読み取る"
+          tool:
+            glyph: script
+            title: "自分で運用する Plugin ジェネレーター"
+            sub: "自作の HTTP サービス"
+            code:
+              - ". generators:"
+              - "|   - plugin:"
+              - "|       configMapRef: { name: customers-plugin }"
+              - "|       requeueAfterSeconds: 1800"
+            result: manual
+            note: "コントローラーが自作のサービスに POST し、サービスが別のデータソースを読み取ります。サービスの運用は自分で行います。また、[Argo CD のドキュメント](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/)は、データを Git の外に出して GitOps を損なわないよう求めています。"
+          lynq:
+            glyph: auto
+            title: "LynqHub が読み取る"
+            sub: "間にサービスは不要"
+            code:
+              - ". source:"
+              - ".   type: mysql"
+              - "|   mysql:"
+              - "|     table: customers"
+            result: "yes"
+            note: "LynqHub が、データソースの列をテンプレート変数に対応付けます。"
+        - id: noticing
+          topic: "変更の検知"
+          verdict: same
+          chip: "方法が違う"
+          source: examples/customer-web/lynqhub.yaml
+          tool:
+            glyph: auto
+            title: "ポーリングまたは Webhook"
+            sub: "Git と OCI は3分ごと"
+            code:
+              - "# Git と OCI：3分ごとのポーリング、または Webhook"
+              - "# Plugin：requeueAfterSeconds ごと（デフォルトは30分）"
+            result: "yes"
+            note: "Webhook を使えば、Git の変更をすぐに検知できます（OCI では GitHub Container Registry のみ）。間隔の詳細：[Git](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Git/)、[Plugin](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/)。"
+          lynq:
+            glyph: auto
+            title: "ポーリングのみ"
+            sub: "syncInterval ごと"
+            code:
+              - ". source:"
+              - "|   syncInterval: 30s"
+            result: "yes"
+            note: "Webhook や変更データキャプチャ（CDC）には対応していません。行の変更は、同期間隔のうちに検知します。"
+    - title: "作成するもの"
+      rows:
+        - id: output
+          topic: "項目ごとに作るもの"
+          verdict: same
+          chip: "作る対象が違う"
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: auto
+            title: "Argo CD Application"
+            sub: "オブジェクトはソースから作成"
+            code:
+              - ". template:"
+              - ".   spec:"
+              - "|     source:"
+              - "|       path: 'tenants/{{.id}}'"
+            result: "yes"
+            note: "各 Application が、Git のマニフェスト、Helm チャート、OCI アーティファクトのいずれかを同期します。"
+          lynq:
+            glyph: auto
+            title: "Kubernetes オブジェクト"
+            sub: "Server-Side Apply で適用"
+            code:
+              - ". deployments:"
+              - ".   - id: app"
+              - "|     nameTemplate: \"{{ .uid }}-web\""
+            result: "yes"
+            note: "Lynq がオブジェクトを直接適用します。その1つを Argo CD Application にすることもできます。"
+        - id: templates
+          topic: "項目ごとの値"
+          verdict: same
+          chip: "同じエンジン"
+          tool:
+            glyph: auto
+            title: "Go テンプレート + Sprig"
+            sub: "goTemplate: true、または fasttemplate"
+            code:
+              - "| goTemplate: true"
+              - ". template:"
+              - ".   metadata:"
+              - "|     name: '{{.id}}-web'"
+            result: "yes"
+            note: "ジェネレーターのパラメーターが、テンプレートの値になります。"
+          lynq:
+            glyph: auto
+            title: "Go テンプレート + Sprig"
+            sub: "LynqHub が列を対応付け"
+            code:
+              - ". extraValueMappings:"
+              - "|   image: image"
+              - "|   plan: plan"
+            result: "yes"
+            note: "列がテンプレート変数になります。"
+        - id: clusters
+          topic: "複数のクラスター"
+          verdict: tool
+          chip: "ApplicationSet が有利"
+          tool:
+            glyph: auto
+            title: "登録済みの全クラスター"
+            sub: "Cluster ジェネレーター"
+            code:
+              - ". generators:"
+              - "|   - clusters: {}"
+            result: "yes"
+            note: "Argo CD のクラスター一覧にあるクラスターごとに、Application を1つ作ります。"
+          lynq:
+            glyph: none
+            title: "1つのクラスター"
+            sub: "Lynq が動くクラスターのみ"
+            code:
+              - "~ 複数クラスターへの適用は非対応"
+            result: "no"
+            note: "Lynq は、自身が動いているクラスターにだけ適用します。"
+    - title: "変更と削除"
+      rows:
+        - id: rollout
+          topic: "全項目へのテンプレート変更の反映"
+          verdict: same
+          chip: "どちらも段階的"
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: auto
+            title: Progressive Syncs
+            sub: "ベータ版、コントローラーで有効化"
+            code:
+              - ". strategy:"
+              - "|   type: RollingSync"
+              - "|   rollingSync:"
+              - "|     steps:"
+              - "|       - matchExpressions: [...]"
+              - "|         maxUpdate: 10%"
+            result: "yes"
+            note: "ラベルで分けたグループを段階的に同期します。使うと、Application の自動同期は無効になります。詳細は [Progressive Syncs](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Progressive-Syncs/) を参照してください。"
+          lynq:
+            glyph: auto
+            title: maxSkew
+            sub: "LynqForm の spec.rollout"
+            code:
+              - ". spec:"
+              - "+   rollout:"
+              - "+     maxSkew: 5"
+            result: "yes"
+            note: "同時に更新する LynqNode の数を制限します。停滞は `progressDeadlineSeconds` で報告します。"
+        - id: removal
+          topic: "項目がなくなったとき"
+          verdict: same
+          chip: "方法が違う"
+          tool:
+            glyph: auto
+            title: "Application を削除"
+            sub: "preserveResourcesOnDeletion でリソースを残せる"
+            code:
+              - "$ git rm customers/acme.json"
+              - ". syncPolicy:"
+              - "|   preserveResourcesOnDeletion: true"
+            result: "yes"
+            note: "Application を削除します。`preserveResourcesOnDeletion` を設定していなければ、リソースも一緒に削除します。コントローラーが[ポリシーの上書き](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Controlling-Resource-Modification/)を許可していれば、`applicationsSync: create-only` か `create-update` で Application を残せます。"
+          lynq:
+            glyph: auto
+            title: "LynqNode を削除"
+            sub: "残すなら deletionPolicy: Retain"
+            code:
+              - "> UPDATE customers SET active = FALSE WHERE id = 'acme';"
+            result: "yes"
+            note: "リソースも削除します。残したリソースには `lynq.sh/orphaned=true` ラベルを付けます。LynqForm に `preDelete` や `postDelete` のフックがあれば、削除の前後に実行します。"
+        - id: manual-edits
+          topic: "手動の変更を元に戻す"
+          verdict: tool
+          chip: "ApplicationSet が有利"
+          tool:
+            glyph: auto
+            title: selfHeal
+            sub: "自動同期ポリシーで設定"
+            code:
+              - ". syncPolicy:"
+              - "|   automated:"
+              - "|     selfHeal: true"
+            result: "yes"
+            note: "Argo CD が Application を同期し、ソースの状態に戻します。"
+          lynq:
+            glyph: auto
+            title: "一部のみ、10分ごと"
+            sub: "ほかのフィールドマネージャーの変更は競合"
+            code:
+              - "$ kubectl scale deploy acme-web --replicas=0"
+            result: "yes"
+            note: "`kubectl scale` による変更は、[10分ごと](/docs/operate/troubleshooting#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately)の定期的な再適用で元に戻ります。`kubectl patch` の場合は、別のフィールドマネージャーが記録されます。デフォルトの `conflictPolicy: Stuck` では再適用が競合し、変更が残ります。`Force` なら元に戻ります。どちらも Lynq 1.1.23 を使い、kind 上で確認した結果です。"
+        - id: review
+          topic: "適用前のレビュー"
+          verdict: tool
+          chip: "ApplicationSet が有利"
+          tool:
+            glyph: auto
+            title: "プルリクエストでレビュー"
+            sub: "一覧が Git にある場合"
+            code:
+              - "$ git commit -am \"Add acme\""
+              - "# レビューとマージのあとに同期"
+            result: "yes"
+            note: "Git または OCI ジェネレーターなら、項目の追加や変更も、ほかの変更と同じようにレビューできます。クラスター、SCM プロバイダー、プラグインから取得した一覧は対象外です。"
+          lynq:
+            glyph: none
+            title: "なし"
+            sub: "行の変更はそのまま適用"
+            code:
+              - "> UPDATE customers SET plan = 'basic' WHERE id = 'acme';"
+            result: "no"
+            note: "次の同期で適用されます。テーブルに書き込める人を制限してください。"
+    - title: "組み合わせて使う"
+      rows:
+        - id: application-per-row
+          topic: "行から Application を作る"
+          verdict: together
+          chip: "併用"
+          source: examples/customer-web/forms/gitops.yaml
+          tool:
+            glyph: together
+            title: "Argo CD が Application を同期"
+            sub: "Git のパスから"
+            code:
+              - "~ ApplicationSet は不要"
+            result: "yes"
+            note: "Argo CD が Git からデプロイし、ヘルスと差分を表示します。"
+          lynq:
+            glyph: together
+            title: "行ごとに Application を1つ"
+            sub: "LynqForm の manifests"
+            code:
+              - ". manifests:"
+              - ".   - id: app"
+              - "|     waitForReady: false"
+              - "|     spec:"
+              - "|       kind: Application"
+              - "|       path: \"tenants/{{ .uid }}\""
+            result: "yes"
+            note: "Git のパスとリビジョンは、行の値で決まります。"
+source: "910f06b276cf"
+---
+
+{/* checked against: Argo CD 3.6 (argo-cd.readthedocs.io/en/release-3.6, docs at v3.6.3), Lynq 1.1.23 */}
+
+## ApplicationSet が適しているケース [#when-applicationset-is-the-better-choice]
+
+<Cards>
+  <Card title="一覧がすでに Git にある" description="Argo CD のクラスター一覧を使う場合も同じです。Git、Cluster、List ジェネレーターなら、一覧をその場所から直接読み取れます。テーブルにしても、同期し続けるコピーが1つ増えるだけです。" />
+  <Card title="すべての変更にプルリクエストが必要" description="Lynq は、承認の手順なしで行の変更を適用します。項目の追加や変更にレビューが必要なら、一覧は Git に置いてください。" />
+  <Card title="複数のクラスターにデプロイする" description="ApplicationSet は、Argo CD に登録したクラスターにデプロイできます。Lynq は、自身が動いているクラスターにだけ適用します。" />
+  <Card title="一覧を SCM から取得する" description="リポジトリやオープン中のプルリクエストごとに Application を作るなら、SCM Provider ジェネレーターや Pull Request ジェネレーターが適しています。" />
+</Cards>
+
+すでに Argo CD でアプリケーションを運用していて、項目ごとに Argo CD の UI、差分表示、sync window、sync hook を使いたい場合も、ApplicationSet が向いています。
+
+## 組み合わせて使う [#how-do-i-use-them-together]
+
+どの Application を作るかは Lynq が決め、それぞれの同期は Argo CD に任せます。Git のパスとリビジョンは、行の値で決まります。
+
+<Accordions>
+<Accordion title="行ごとに Application を1つ作る LynqForm">
+<RepoFile path="examples/customer-web/forms/gitops.yaml" />
+</Accordion>
+</Accordions>
+
+- **`waitForReady: false`**：`Application` には、Lynq が待つための `Ready` コンディションがありません。ヘルスは Argo CD で確認します。
+- **Namespace**：[任意の Namespace の Application](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/app-any-namespace/) を有効にしていない限り、Argo CD がリコンサイルするのは、自身の Namespace（通常は `argocd`）にある Application だけです。LynqHub と LynqForm をその Namespace に置くか、リソースに `targetNamespace: argocd` を設定してください。
+- **削除**：行を削除または無効にすると、その Application も削除されます。ただし、Application に `resources-finalizer.argocd.argoproj.io` ファイナライザーがなければ、Argo CD がデプロイしたリソースは残ります。このサンプルでは設定していないため、リソースは残ります。一緒に削除するには、リソースの `metadata` にファイナライザーを追加してください。Application 自体を残すには、`deletionPolicy: Retain` を設定します。
+
+[Playground の GitOps プリセット](/playground?preset=gitops)を開くと、行ごとにレンダリングされる Application を確認できます。
+Argo CD と Lynq が同じオブジェクトを管理しないようにする方法は、[Argo CD](/docs/integrations/argocd) を参照してください。
+
+## ApplicationSet から移行する [#how-do-i-migrate-from-an-applicationset]
+
+<Steps>
+<Step>
+
+**生成される Application ごとに、行を1つ作ります**。ジェネレーターの要素を行に、パラメーターを列にして、`extraValueMappings` で対応付けます。この方法は、List ジェネレーターや、データベースを参照する Plugin ジェネレーターに向いています。Git で管理している一覧は、そのまま Git に置いておくのがよいでしょう。
+
+</Step>
+<Step>
+
+**ApplicationSet の `template` を、LynqForm の `manifests` に移します**。`nameTemplate` は、Application の名前が今と同じになるように設定します。`{{.param}}` の参照を列の変数に書き換え、[`lynq render`](/docs/reference/cli) か [Playground](/playground) で結果を確認してください。
+
+</Step>
+<Step>
+
+**Application を残したまま、ApplicationSet を削除します**。
+`kubectl delete applicationset <name> --cascade=orphan` を実行します。Application には削除用のファイナライザーが残るため、あとで Application を削除すると、そのリソースも削除されます（[ドキュメント](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Application-Deletion/)）。
+
+</Step>
+<Step>
+
+**`conflictPolicy: Force` で、Lynq に管理を移します**。ApplicationSet コントローラーが設定したフィールドの所有権を、Lynq が引き継ぎます。詳細は [ConflictPolicy](/docs/concepts/policies#force) を参照してください。両者が同じ値を設定したフィールドについては、各 Application の `managedFields` にコントローラーの記録が残ります。そのため、`conflictPolicy: Stuck` に戻したあと、LynqForm でそのフィールドを変更すると競合します。`Force` のまま使うか、記録を削除してから `Stuck` に戻してください。
+
+</Step>
+</Steps>

@@ -1,0 +1,69 @@
+---
+title: "ブラウザで Lynq を試せる Playground"
+description: "Playground では、Lynq のレンダリングエンジンと SQLite のテーブルがブラウザのタブで動きます。SQL で行を変え、kubectl で LynqForm を適用し、コントローラーが作るオブジェクトを確かめられます。"
+date: 2026-12-08
+author: Lynq Team
+tags: [playground]
+source: "7670458d6e8b"
+---
+{/* verified against: website/lib/i18n/playground/en.ts, website/components/repl, scripts/check-wasm.mjs */}
+
+[Playground](/playground) を使うと、クラスターがなくても Lynq を試せます。SQL でテーブルを書き換え、LynqForm を編集して kubectl で適用すると、行ごとにできる LynqNode とオブジェクトを確かめられます。すべてブラウザのタブの中で動くので、何もインストールせず、データが外に出ることもありません。
+
+<Illustration id="playground-engine" />
+
+## 本物の部分とシミュレーションの部分 [#what-is-real-and-what-is-simulated]
+
+- **テーブルは本物の SQLite です。** WebAssembly としてタブの中で動き、サンプルの `rows.sql` を読み込みます。LynqHub は Lynq 自身のクエリのコードでテーブルを読むので、列の対応づけも `activate` による絞り込みも、実際のデータベースと同じように動きます。
+- **レンダリングは Lynq そのものです。** LynqForm と行からオブジェクトを作る Go のコードを、WebAssembly にコンパイルしてタブの中で動かしています。コントローラーや `lynq render` と同じコードです。Go のテストと同じ出力になることを、ビルドのたびに確認しています（`check-wasm`）。
+- **クラスターはシミュレーションです。** Playground は Lynq がレンダリングしたものを保存し、`kubectl get`、`describe`、`apply` に自分で応答します。サンプルアプリの Deployment と Service は、ngrok が Kubernetes の一部をブラウザに移植した [Webernetes](https://github.com/ngrok/webernetes) の上で動きます。ReplicaSet と Pod を作り、Service へのトラフィックを Pod に届けるので、顧客のアプリを開けます。起動にかかる時間は実測ではなく、想定した値です。
+
+つまり、Playground で見えるのは、その行に対してコントローラーが適用するものです。クラスターでその後どう動くかは、実際のクラスターで確かめます。
+
+## ガイドの内容 [#what-does-the-guided-session-cover]
+
+ガイドでは `customer-web` サンプルを使います。有効な顧客ごとに Deployment と Service を1つずつ作る例です。各ステップのコマンドは、自動で実行することもできます。
+
+1. **テーブルがクラスターを動かす**：行と LynqNode を並べて見ます。
+2. **顧客を有効にする**：行を有効にすると、次の同期で LynqNode とリソースが現れます。
+3. **顧客を追加する**：行を追加すると、コントローラーと同じようにエンジンがレンダリングします。
+4. **ひな形を変える**：LynqForm に ConfigMap を足して適用すると、すべての LynqNode に1つずつ作られます。
+5. **わざと壊す**：LynqHub が対応づけていない変数を使います。リソースのレンダリングが失敗し、依存するリソースはスキップされ、LynqNode は Degraded になります。表示されるのは、エンジンが実際に出すエラーです。
+6. **直してから、顧客を無効にする**：その顧客の LynqNode とリソースが削除されます。
+
+終わったら **Presets & data** で、同じ行のまま別のひな形に切り替えられます。顧客ごとのデータベース、プレビュー環境、定期実行のジョブ、Argo CD の Application があります。
+
+## ほかにできること [#what-else-can-i-do-there]
+
+- ターミナルに好きな SQL や kubectl のコマンドを入力できます。使えるものは `help` で一覧できます。
+- `lynqform.yaml` や `lynqhub.yaml` を編集して保存し、クラスターと同じように適用できます。
+- トポロジービューの行をクリックすると、有効と無効を切り替えられます。カードをクリックすると YAML を見られます。
+- 英語、韓国語、日本語、中国語、スペイン語、ドイツ語、フランス語、ポルトガル語で使えます。
+
+## Playground で試せないこと [#what-does-this-not-cover]
+
+- **自分のデータベース**：テーブルはタブの中だけにあります。自分のデータベースを読むには、[Lynq をインストール](/docs/install)します。
+- **クラスターでの動作**：Ready のタイムアウト、`maxSkew` による段階的な反映、ほかのフィールドマネージャーとの競合、ドリフトの修正には、実際のクラスターが必要です。[クイックスタート](/docs/quickstart)か、[Lynq を試す](/docs/try)にある Killercoda のシナリオから始めてください。
+- **大量の行**：Playground で扱えるのは数行程度です。
+
+## よくある質問 [#faq]
+
+### `lynq render` との違いは？ [#how-is-this-different-from-lynq-render]
+
+レンダリングのコードは同じです。`lynq render` は手元のマシンで動き、CSV か JSON ファイルの行からオブジェクトを出力するので、CI に向いています。Playground ではさらに、テーブルを書き換え、それに合わせて LynqNode が変わる様子をガイドに沿って見られます。詳しくは [CLI リファレンス](/docs/reference/cli)を参照してください。
+
+### サーバーに何か送られる？ [#is-anything-sent-to-a-server]
+
+いいえ。テーブルもエンジンもシミュレーションのクラスターも、すべてタブの中で動きます。
+
+### 自分の LynqForm から始められる？ [#can-i-start-from-my-own-lynqform]
+
+はい。`lynqform.yaml` を開き、自分のものに置き換えて適用します。使える変数は、LynqHub が対応づけている列だけです。存在しない変数を使うと、クラスターと同じようにレンダリングが失敗します。
+
+## 謝辞 [#thanks]
+
+Playground は、2つのオープンソースプロジェクトに支えられています。サンプルアプリのワークロードをタブの中で動かす ngrok の [Webernetes](https://github.com/ngrok/webernetes) と、テーブルを動かす [sql.js](https://github.com/sql-js/sql.js) です。作者の皆さんに感謝します。
+
+Webernetes は Apache-2.0 ライセンスで、Kubernetes から派生したコードを含みます（Copyright The Kubernetes Authors）。Webernetes も Lynq も、Kubernetes プロジェクト、CNCF、Linux Foundation とは提携しておらず、推奨も受けていません。sql.js は MIT ライセンスです。それぞれのライセンス全文、Webernetes の NOTICE ファイル、このサイトが配信するほかのパッケージのライセンスは、[サードパーティの表示](/notices)に掲載しています。
+
+[Playground](/playground) を開いて、さっそく試してみてください。

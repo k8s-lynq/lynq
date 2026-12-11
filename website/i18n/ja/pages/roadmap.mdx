@@ -1,0 +1,256 @@
+---
+title: "ロードマップ"
+description: "Lynq のロードマップです。v1.0〜v1.2 で完了した項目（データソース、lynq render、ライフサイクルフック）と、v1.3（LynqNode のシャーディング、高度なマルチテナント機能）以降の計画を紹介します。"
+source: "21264319d6fd"
+---
+完了したマイルストーン（v1.0、v1.1、v1.2.1）と、今後のリリースで予定している機能を紹介します。
+
+## v1.0 ✅ [#v10-]
+
+<Callout type="info" title="ステータス">
+
+リリース済み
+
+</Callout>
+
+### 機能 [#features]
+- ✅ 最初のデータソースアダプター
+- ✅ テンプレートによるリソースの生成
+- ✅ Server-Side Apply（SSA）
+- ✅ DAG による依存関係の管理
+- ✅ ポリシーによるライフサイクル管理（作成、削除、競合）
+- ✅ パッチ戦略（apply/merge/replace）
+- ✅ 30秒ごとの定期的な再キュー
+- ✅ 子リソースの Watch 述語
+- ✅ 複数テンプレートのサポート
+- ✅ Webhook による検証
+- ✅ Prometheus メトリクス
+- ✅ Grafana ダッシュボードと AlertManager のアラートルール
+- ✅ ドキュメント
+
+### パフォーマンス [#performance]
+- ✅ イベント駆動アーキテクチャ
+- ✅ リコンサイルの最適化
+- ✅ ラベルによる Namespace の追跡
+- ✅ データベースクエリの効率化
+
+## v1.1 ✅ [#v11-]
+
+<Callout type="info" title="重点">
+
+Namespace をまたぐリソースのサポートと、運用の改善
+
+</Callout>
+
+### 新機能 [#new-features]
+
+- ✅ **Helm チャートの配布**
+  - GitHub Releases で Helm チャートを公開
+  - 公開リポジトリ：https://k8s-lynq.github.io/lynq
+  - values をカスタマイズでき、`helm upgrade` でアップグレード可能
+
+- ✅ **Namespace をまたぐリソースの作成**
+  - `targetNamespace` フィールドで、LynqNode とは別の Namespace にリソースを作成可能
+  - 別の Namespace のリソースはラベル（`lynq.sh/node`、`lynq.sh/node-namespace`）で追跡
+  - 追跡方法はリソースごとに選択：同じ Namespace なら ownerReference、別の Namespace ならラベル
+  - 2種類の監視：同じ Namespace には `Owns()`、別の Namespace にはラベルセレクター付きの `Watches()`
+  - LynqNode を複数の Namespace に分離し、組織の境界に合わせた構成が可能
+
+- ✅ **孤立リソースの片付け**
+  - テンプレートから外したリソースを検出し、次のリコンサイルで片付け
+  - ステータスの `appliedResources` フィールドで追跡
+  - DeletionPolicy（Delete/Retain）に従って処理
+  - 残したリソースに孤立リソースのラベルを付け、ラベルセレクターで検索可能
+
+- ✅ **Terraform との互換性**（v1.1.2）
+  - `x-kubernetes-validations` により、`hubId` の変更を禁止
+  - リソースの配列に `x-kubernetes-list-type: map` を指定し、全体を作り直さずに更新可能
+  - `DeletionPolicy=Retain` のリソースはラベルで追跡し、削除ポリシーは作成時に評価
+
+- ✅ **Lynq への名称変更**（v1.1.9）
+  - プロジェクト名を tenant-operator から Lynq に変更
+  - CRD の名称を変更：TenantRegistry → LynqHub、TenantTemplate → LynqForm、Tenant → LynqNode
+  - API グループを `*.lynq.sh` に移行
+
+- ✅ **変数 `.hostOrUrl` / `.host` の非推奨化**（v1.1.11）
+  - 代わりに `extraValueMappings` とテンプレート関数 `toHost()` を使用
+  - v1.3.0 で削除予定（後述の「破壊的変更」を参照）
+
+- ✅ **依存先の失敗時の制御と、厳密なレンダリング**（v1.1.14）
+  - 依存先が失敗したときにリソースを作成するかどうかを、`skipOnDependencyFailure` フィールドで指定可能
+  - 変数がないとき、空の値でレンダリングせずにエラーを表示
+  - `ignoreFields` の処理を修正
+
+- ✅ **maxSkew による段階的なロールアウト**（v1.1.16）
+  - LynqForm の変更時に、同時に更新する LynqNode の数を制限
+  - ログレベルを設定可能にし、デフォルトのログ出力を削減
+
+- ✅ **Lynq Dashboard v1.0**（v1.1.17）
+  - オペレーターの状態を可視化し、監視するための Web UI
+  - LynqHub → LynqForm → LynqNode の関係を示すトポロジー画面と、問題箇所を強調するProblem Mode
+  - 概要ページ、コンディション、イベント、YAML を確認できる詳細ページ、全体検索
+  - 多言語対応（英語、韓国語）、ダークモードとライトモード、間隔を設定できる自動更新
+
+- ✅ **パフォーマンスの最適化**（v1.1.19）
+  - テンプレートのレンダリング結果のキャッシュと、不要な SSA 適用の省略
+  - リコンサイルループの CPU 負荷とメモリ割り当てを削減
+
+- ✅ **ドリフト修正の再設計**（v1.1.20）
+  - 適用を省略するかどうかをアノテーションだけで判定し、1回の適用で API に書き込むのは必ず1回
+  - 外部からの編集に備え、定期的に強制再適用（約10分ごと、変更可能）
+  - maxSkew のデッドロックを修正（Ready のタイムアウトを適用の開始時刻から計測）
+
+- ✅ **定常状態の効率化**（v1.1.21）
+  - 変更のないリコンサイルではステータスを書き込まないようにし、リコンサイルが終わりなく続く問題を解消
+  - テンプレートエンジンを共有（レンダリングのたびに sprig の FuncMap を作り直さない）
+
+- ✅ **データソース接続の再利用**（v1.1.22）
+  - LynqHub ごとに1つの接続プールを同期をまたいで使い、接続設定が変わったときだけ作り直し
+  - クエリに期限を設け、データベースに接続できない状態が見過ごされる時間を制限
+  - ロールアウトの maxSkew を、informer のキャッシュではなく API サーバーの状態で判定
+
+- ✅ **Ready の判定とロールアウトの精度向上**（v1.1.23）
+  - 一度 Ready になったあとで Ready でなくなったリソース（Pod が失われた場合や、Kubernetes ノードをドレインした場合）を、タイムアウトによる失敗とみなさないように変更
+  - Lynq が始めたロールアウトを、クラスター上の spec の変化から検出
+  - 停滞したロールアウトを `progressDeadlineSeconds` で報告し、復旧中の LynqNode は失敗に数えないように変更
+
+## v1.2 [#v12]
+
+<Callout type="info" title="重点">
+
+データソースの追加と、可観測性の向上
+
+</Callout>
+
+### 新機能 [#new-features-1]
+
+- ✅ **PostgreSQL と SQLite のデータソース**（v1.2.0）
+  - PostgreSQL のコネクションプールと TLS 検証
+  - LynqHub の Namespace 内に限定した、読み取り専用の SQLite ファイル
+
+- ✅ **正確なステータスと安全なインストール**（v1.2.0）
+  - `lynq render` CLI：LynqForm が行ごとに作成するリソースを、クラスターもデータベースもなしで確認可能
+  - ローリングアップデートを完了できない Deployment を、古い Pod が動いているだけでは Ready としないように変更
+  - 競合を失敗としては数えず、競合としてだけ報告。定期的な再適用で見つかった競合は、解消するまで表示し続ける
+  - テンプレート式で書いた `targetNamespace` の値を LynqNode に記録し、そのリソースを検出、集計できるように修正
+  - `--create-namespace` だけで Helm チャートをインストールでき、チャートが作った Namespace をチャートが削除することはない
+
+- ✅ **ライフサイクルフック**（v1.2.1）
+  - LynqForm の `spec.hooks` で、LynqNode ごとに `preApply`、`postApply`、`preDelete`、`postDelete` の Job を実行
+  - `preApply` は成功するまでリビジョンの適用を止め、`postApply` は成功するまで `Ready` にしない。削除時のフックはファイナライザーを残し、間隔を空けて再試行
+  - 削除時のフックは、行がなくなった理由を `.deleteReason` で確認可能。`lynq.sh/retry-hooks` と `lynq.sh/skip-hooks` で、フックを手動で再実行またはスキップ可能
+
+- ✅ **CI からの再起動と、より安全なアンインストール**（v1.2.1）
+  - `spec.rollout.restartedAt` で、すべての LynqNode のワークロードを LynqForm のロールアウトとして少しずつ再起動。`latest` のような可変タグをプッシュする CI 向け
+  - `helm uninstall` を実行しても CRD を残し、LynqHub、LynqForm、LynqNode もすべて残す
+  - LynqForm から外した NetworkPolicy、HPA、PDB を片付け
+  - リソースの `spec.metadata` にあるラベルとアノテーションをクラスターに反映。Webhook は、名前とメタデータのテンプレートで、マッピングした変数の使用を許可
+
+- [ ] PostgreSQL クエリの最適化
+
+- [ ] **メトリクスダッシュボードの強化**
+  - 複数の LynqNode にわたるメトリクスの可視化
+  - パフォーマンス分析
+
+### 改善 [#improvements]
+- [ ] エラーメッセージの改善
+- [ ] パフォーマンスの最適化
+- [ ] テンプレート関数の追加
+- [ ] ドキュメントのサンプルの改善
+
+## v1.3 [#v13]
+
+<Callout type="info" title="重点">
+
+スケーラビリティと高度なマルチテナント機能
+
+</Callout>
+
+### 新機能 [#new-features-2]
+
+- [ ] **大規模環境向けの LynqNode シャーディング**
+  - LynqNode の処理を複数のオペレーターに水平分割
+  - シャードキーによる LynqNode の振り分け
+  - シャード間の負荷分散
+  - シャードの再配置と移行のサポート
+  - 主な用途：
+    - クラスターあたり10,000個以上の LynqNode をサポート
+    - LynqNode の障害を特定のシャードに限定
+    - コントローラーのリソース消費を削減
+    - オペレーターのレプリカを個別にスケール
+
+- [ ] **高度なマルチテナント分離**
+  - LynqNode の優先度とリソースクォータ
+  - LynqNode ごとのレート制限
+  - LynqNode のカスタムタグと絞り込み
+
+### 破壊的変更 [#breaking-changes]
+
+<Callout type="error" title="v1.3.0 の破壊的変更">
+
+次の非推奨機能は、v1.3.0 で削除されます。
+
+</Callout>
+
+- [ ] **非推奨の変数 `.hostOrUrl` と `.host` の削除**
+  - **非推奨になったバージョン**：v1.1.11
+  - **削除されるバージョン**：v1.3.0
+  - **必要な対応**：`extraValueMappings` とテンプレート関数 `toHost()` に移行
+  - **影響**：`valueMappings.hostOrUrl` を使う LynqHub の設定は検証エラーになります
+  - **移行方法**：
+    ```yaml
+    # Before (deprecated - will fail in v1.3.0)
+    valueMappings:
+      uid: node_id
+      hostOrUrl: domain_url  # ❌ Removed
+      activate: is_active
+
+    # After (v1.3.0+)
+    valueMappings:
+      uid: node_id
+      activate: is_active
+    extraValueMappings:
+      nodeUrl: domain_url    # ✅ Use extraValueMappings
+
+    # In templates: {{ .nodeUrl | toHost }}
+    ```
+  - **理由**：ホストや URL のマッピングが必須だと、Web ホスティングで使うことが前提になります。必須でなくなれば、テンプレートで使う列だけをマッピングできます
+
+### 改善 [#improvements-1]
+- [ ] LynqNode が多い環境でのリコンサイルの高速化
+- [ ] ステータスの報告と集計の改善
+- [ ] データベースクエリのバッチ処理の最適化
+- [ ] スケーリングに関するメトリクスと推奨値の改善
+
+## ロードマップへの参加 [#contributing-to-roadmap]
+
+ロードマップへの要望は、次の方法で届けられます。
+
+1. **Discussion を始める**：自分のユースケースを共有します
+2. **機能に投票する**：既存のリクエストに賛成票を入れます
+3. **PR を送る**：機能を自分で実装します
+4. **コミュニティに参加する**：議論に加わります
+
+## 安定性に関する約束 [#stability-commitments]
+
+### API の安定性 [#api-stability]
+- v1 API：安定版。破壊的変更はありません
+- 今後のバージョン：移行ガイドを提供します
+- 非推奨ポリシー：6か月前に告知します
+
+### 後方互換性 [#backwards-compatibility]
+- データベースのスキーマ変更：自動で移行します
+- テンプレートの構文：後方互換性を保ちます
+- メトリクス：予告なしに破壊的変更を加えません
+
+## プロジェクトに参加する [#getting-involved]
+
+- 💬 Discussions：https://github.com/k8s-lynq/lynq/discussions
+- 🐛 Issues：https://github.com/k8s-lynq/lynq/issues
+- 🔔 リリースの通知：リポジトリを Watch してください
+
+## 関連ページ [#see-also]
+
+- [コントリビューションガイド](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)
+- [開発ガイド](/docs/contribute/development)
+- [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions)

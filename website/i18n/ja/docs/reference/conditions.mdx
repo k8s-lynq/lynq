@@ -1,0 +1,37 @@
+---
+title: LynqNode のコンディションの理由
+description: LynqNode の Degraded と Ready コンディションに表示される理由の一覧です。それぞれの原因と対処を説明します。内容はコントローラーのコードから生成しています。
+source: "265140097ba3"
+---
+
+LynqNode の問題は、2つのコンディションでわかります。`Degraded=True` なら対応が必要です。リソースの失敗や競合、テンプレートの問題、ライフサイクルフックの失敗が考えられます。`Degraded` にならずに `Ready=False` の場合は、リソースが Ready になるのを待っているか、ライフサイクルフックが実行中です。通常は何もする必要がありません。
+
+LynqNode のコンディションは次のコマンドで確認できます。
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}{"\n"}{end}'
+```
+
+失敗の原因になったリソースの名前は、LynqNode のイベントに出ます：`kubectl describe lynqnode <name>`
+
+## 理由の一覧 [#reasons]
+
+<ConditionsTable />
+
+## 失敗の原因がわかるイベント [#events-behind-a-failure]
+
+リソースが失敗すると、必ず LynqNode に Warning イベントが記録され、そのリソースの名前がわかります。よく見るイベントは次のとおりです。
+
+| イベント | 意味 |
+|---|---|
+| `TemplateRenderError` | リソースのテンプレートをレンダリングできなかった（LynqHub でマッピングしていない変数を使った場合など） |
+| `ApplyFailed` | API サーバーがオブジェクトを拒否した |
+| `ReadinessTimeout` | 適用したが、`timeoutSeconds` 以内に Ready にならなかった |
+| `ResourceConflict` | オブジェクトがすでにあり、Lynq が設定するフィールドを別のフィールドマネージャーが所有している |
+| `DependencySkipped` | `dependIds` のリソースが失敗したため、適用しなかった |
+
+Lynq が記録するすべてのイベントは[監視](/docs/operate/monitoring#events)にまとめています。
+
+## アラート [#alerts]
+
+`lynqnode_degraded_status` は、LynqNode の現在の理由を示す時系列で1になり、その値をもとに `LynqNodeDegraded` アラートが発報します。各アラートの対処は[アラートのランブック](/docs/operate/runbooks)を参照してください。

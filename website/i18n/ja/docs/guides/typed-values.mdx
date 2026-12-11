@@ -1,0 +1,204 @@
+---
+title: "テンプレートの型変換"
+description: "テンプレート関数 int、float、bool を使って、Kubernetes の数値や真偽値のフィールドに正しい型の値を渡す方法を説明します。"
+source: "0783df7ed804"
+---
+Lynq 1.1.15 以降で使えます。
+
+テンプレート関数の `int`、`float`、`bool` を使うと、引用符で囲んだテンプレートの式を、整数、浮動小数点数、真偽値としてリソースに適用できます。
+
+<Callout type="info" title="関連ページ">
+
+- [テンプレート](/docs/guides/templates)：基本的な使い方
+- [テンプレート構文リファレンス](/docs/guides/template-functions)：変数と関数
+
+</Callout>
+
+## YAML の引用符の問題 [#the-yaml-quoting-problem]
+
+LynqForm を YAML で書くとき、テンプレートの式は引用符で囲みます。囲まないと、YAML パーサーがエラーを返します。
+
+```yaml
+# INVALID YAML — parser error
+containerPort: {{ .appPort }}
+
+# Valid YAML — must quote template expressions
+containerPort: "{{ .appPort }}"
+```
+
+ただし、引用符で囲むと、レンダリング後の値は文字列になります。Kubernetes API は、数値や真偽値のフィールドに文字列を受け付けません。
+
+```yaml
+# After rendering without type functions
+containerPort: "8080"  # Kubernetes rejects — expected integer
+replicas: "3"          # Kubernetes rejects — expected integer
+enabled: "true"        # Kubernetes rejects — expected boolean
+
+# What Kubernetes expects
+containerPort: 8080    # integer
+replicas: 3            # integer
+enabled: true          # boolean
+```
+
+---
+
+## 型変換の関数 [#type-conversion-functions]
+
+### `int(value)` [#intvalue]
+
+整数に変換します。
+
+```yaml
+replicas: "{{ .maxReplicas | int }}"                   # "3" → 3
+containerPort: "{{ .appPort | int }}"                  # "8080" → 8080
+replicas: "{{ index . \"replicas\" | default \"2\" | int }}"  # default when the column is unmapped or empty
+value: "{{ .cpuCount | int }}"                         # 2.8 → 2 (truncates)
+```
+
+変換のルールは次のとおりです。
+
+- 文字列 `"123"` → `123`
+- 浮動小数点数 `2.8` → `2`（切り捨て）
+- 整数はそのまま返します。
+- 解釈できない値 → `0`
+
+### `float(value)` [#floatvalue]
+
+float64 に変換します。
+
+```yaml
+resources:
+  limits:
+    cpu: "{{ .cpuLimit | float }}"              # "1.5" → 1.5
+targetCPUUtilization: "{{ .threshold | float }}" # "75.5" → 75.5
+```
+
+変換のルールは次のとおりです。
+
+- 文字列 `"1.5"` → `1.5`
+- 整数 `2` → `2.0`
+- 浮動小数点数はそのまま返します。
+- 解釈できない値 → `0.0`
+
+### `bool(value)` [#boolvalue]
+
+真偽値に変換します。
+
+```yaml
+enabled: "{{ .featureEnabled | bool }}"                     # "true" → true
+readOnly: "{{ .isReadOnly | bool }}"                        # "false" → false
+automountServiceAccountToken: "{{ .autoMount | bool }}"    # 1 → true, 0 → false
+```
+
+次の値は `true` になります。
+
+- 文字列（大文字と小文字は区別しない）：`"true"`、`"1"`、`"yes"`、`"on"`、`"t"`、`"y"`
+- 数値：0以外のすべて（`1`、`42`、`-5` など）
+- 真偽値：`true`
+
+それ以外は `false` になります。`"false"`、`"0"`、`"no"`、`"n"`、空文字列、`0`、`false` も含みます。
+
+---
+
+## 型変換を使う場面 [#when-to-use-type-conversion]
+
+<Callout type="info" title="型変換が必要なもの">
+
+- **整数**：`replicas`、`containerPort`、`targetPort`、`minReplicas`、`maxReplicas`
+- **浮動小数点数**：`cpu` の limits と requests、`targetCPUUtilizationPercentage`
+- **真偽値**：`automountServiceAccountToken`、`readOnlyRootFilesystem`、`privileged`
+
+</Callout>
+
+<Callout type="info" title="型変換が不要なもの">
+
+- 環境変数の値：コンテナでは常に文字列
+- ラベルとアノテーション：常に文字列
+- コマンドの引数：常に文字列
+- ConfigMap と Secret のデータの値：常に文字列
+- イメージのタグ：数値に見えても常に文字列（`"1.2.3"` など）
+
+</Callout>
+
+---
+
+## 全体の例 [#complete-example]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: typed-app
+spec:
+  hubId: production-db
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-api"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: "{{ .maxReplicas | default \"2\" | int }}"
+          template:
+            spec:
+              automountServiceAccountToken: "{{ .mountToken | bool }}"
+              containers:
+                - name: app
+                  image: "{{ .image }}"
+                  ports:
+                    - containerPort: "{{ .appPort | int }}"
+                      protocol: TCP
+                  env:
+                    # String fields — no conversion needed
+                    - name: APP_ENV
+                      value: "{{ .environment }}"
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    # Integer env var — keep as string (env values are always strings)
+                    - name: MAX_CONNECTIONS
+                      value: "{{ .maxConns }}"
+                  resources:
+                    limits:
+                      cpu: "{{ .cpuLimit | float }}"
+                      memory: "{{ .memoryLimit }}Mi"
+                    requests:
+                      cpu: "{{ .cpuRequest | float }}"
+                      memory: "{{ .memoryRequest }}Mi"
+```
+
+---
+
+## 仕組み [#how-it-works]
+
+Go のテンプレートの出力は文字列です。そこで `int`、`float`、`bool` は、文字列に目印を付けて型の情報を渡します。
+
+1. テンプレート関数が、結果に目印を付けます。
+   ```go
+   int("42") → "__LYNQ_TYPE_INT__42"  // internal representation
+   ```
+
+2. Go のテンプレートエンジンにとって、目印はただの文字列です。レンダリングしても消えません。
+
+3. `render.Unstructured` は、レンダリングした文字列を `template.ParseTypedValue` に渡します。先頭に目印があれば、それを取り除いて元の型に戻します。ラベル、アノテーション、`matchLabels`、`nodeSelector`、ConfigMap や Secret のデータでは（`render.KeepString`）、目印だけを取り除き、値は文字列のままにします。
+   ```go
+   template.ParseTypedValue("__LYNQ_TYPE_INT__42") → int64(42)
+   ```
+
+4. Kubernetes には、型の付いた値が渡ります。
+   ```yaml
+   containerPort: 42  # pure integer, no quotes
+   ```
+
+<details>
+<summary>Sprig の `atoi` を使わない理由</summary>
+
+Go の `text/template` エンジンは、関数が返す型にかかわらず、結果を文字列として出力します。Sprig の `atoi` も、テンプレートの実行中は整数を返しますが、出力は文字列になります。
+
+Lynq は、目印を使って型の情報をレンダリング後まで残し、そこで値を元の型に戻します。
+
+</details>
+
+## 関連ページ [#see-also]
+
+- [テンプレート構文リファレンス](/docs/guides/template-functions)：すべての変数と関数
+- [デバッグと移行](/docs/guides/debug-templates)：型に関するエラーと直し方

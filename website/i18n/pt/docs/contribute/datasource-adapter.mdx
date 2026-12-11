@@ -1,0 +1,566 @@
+---
+title: "Como adicionar uma fonte de dados"
+description: "Como criar um adapter de fonte de dados para o Lynq: a interface Datasource, o registro na factory, os tipos da API e os testes."
+source: "3d6f9efee1e7"
+---
+Um adapter de fonte de dados lê as linhas para um LynqHub. Para o Lynq ler de uma fonte nova, implemente a interface `Datasource` e registre o adapter na factory.
+
+## Arquitetura [#architecture]
+
+```mermaid
+flowchart LR
+    Controller[Controller do LynqHub]
+    Interface[Interface Datasource]
+    SQL[Adapters SQL do Lynq]
+    Custom[Seu adapter]
+
+    Controller --> Interface
+    Interface -.implementada por.-> SQL
+    Interface -.implementada por.-> Custom
+
+    class Controller hub
+    class Interface key
+    class SQL ok
+    class Custom ext
+```
+
+A interface tem três métodos: `QueryRows` (uma única consulta, que separa as linhas ativas dos UIDs das inativas), `QueryNodes` (só as linhas ativas) e `Close` (libera as conexões). Os adapters SQL de produção compartilham a implementação em `internal/datasource/sql.go`.
+
+## Pré-requisitos [#prerequisites]
+
+- Go 1.24 ou mais recente.
+- Familiaridade com interfaces em Go e com SQL ou com a fonte que você vai adicionar. Conhecer os padrões de operators do Kubernetes ajuda.
+- Um ambiente de desenvolvimento (veja o [guia de desenvolvimento](/docs/contribute/development)).
+
+## Passo a passo [#step-by-step-guide]
+
+### Passo 1: entenda a interface [#step-1-understand-the-interface]
+
+A interface `Datasource` está em `internal/datasource/interface.go`:
+
+```go
+// Datasource defines the interface that all datasource adapters must implement
+type Datasource interface {
+    // QueryNodes retrieves active node rows from the datasource
+    QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error)
+
+    // QueryRows retrieves active node rows and the UIDs of the inactive ones, from one query.
+    QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error)
+
+    // Close closes the datasource connection
+    io.Closer
+}
+
+// QueryResult is one query's rows, split by activation.
+type QueryResult struct {
+    Active       []NodeRow // rows whose activate value is truthy
+    InactiveUIDs []string  // UIDs of the other rows
+}
+```
+
+Implemente os métodos:
+
+1. **`QueryRows()`**: lê as linhas da fonte de dados. É o método que o controller do LynqHub chama.
+   O controller usa `InactiveUIDs` para saber se a linha de um LynqNode foi desativada ou excluída.
+   Ele registra o motivo em `lynq.sh/delete-reason`, que os
+   [hooks de exclusão](/docs/concepts/lifecycle-hooks) leem como `.deleteReason`.
+2. **`QueryNodes()`**: só as linhas ativas. Retorne `QueryRows(...).Active`.
+3. **`Close()`**: libera os recursos (conexões, arquivos).
+
+### Passo 2: estude a implementação compartilhada [#step-2-study-the-shared-datasource-implementation]
+
+Comece por `internal/datasource/sql.go`, que cuida das conexões e da leitura das linhas. O planejador de consultas em `internal/datasource/query` seleciona as colunas mapeadas e coloca aspas nos identificadores conforme a fonte configurada. Como exemplo de construtor, veja `NewMySQLAdapter` em `internal/datasource/mysql.go`: ele monta a string de conexão e delega o resto a `openSQLAdapter`.
+
+### Passo 3: crie o arquivo do adapter [#step-3-create-your-adapter-file]
+
+Crie um arquivo para o seu adapter em `internal/datasource/`:
+
+```bash
+# Example: MongoDB
+touch internal/datasource/mongodb.go
+
+# Example: REST API
+touch internal/datasource/rest.go
+```
+
+### Passo 4: implemente o adapter [#step-4-implement-the-adapter]
+
+Parta deste esqueleto:
+
+```go
+/*
+Copyright 2025.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+...
+*/
+
+package datasource
+
+import (
+    "context"
+    "fmt"
+    // Import your datasource driver
+    // _ "github.com/lib/pq" // PostgreSQL
+)
+
+// YourAdapter implements the Datasource interface for [YourDatasource]
+type YourAdapter struct {
+    // Connection handle (e.g., *sql.DB, *mongo.Client, *http.Client)
+    conn interface{} // Replace with actual type
+}
+
+// NewYourAdapter creates a new [YourDatasource] datasource adapter
+func NewYourAdapter(config Config) (*YourAdapter, error) {
+    // 1. Build connection string/config
+    // 2. Establish connection
+    // 3. Configure connection pool/settings
+    // 4. Test connection
+    // 5. Return adapter
+
+    return &YourAdapter{conn: conn}, nil
+}
+
+// QueryRows queries every row from [YourDatasource] and splits it by activation
+func (a *YourAdapter) QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error) {
+    // 1. Build query/request
+    //    Use config.Table for table/collection name
+    //    Use config.ValueMappings for required columns
+    //    Use config.ExtraMappings for extra columns
+
+    // 2. Execute query
+
+    // 3. Scan results into a QueryResult
+    var result QueryResult
+    for /* iterate results */ {
+        row := NodeRow{
+            UID:       "", // Required
+            HostOrURL: "", // Optional legacy mapping
+            Activate:  "", // Required
+            Extra:     make(map[string]string), // Optional extra fields
+        }
+
+        // Map extra columns from config.ExtraMappings
+        for key, col := range config.ExtraMappings {
+            row.Extra[key] = "" // Get value from result
+        }
+
+        // Split: active rows are provisioned, inactive UIDs are reported
+        if isActive(row.Activate) {
+            result.Active = append(result.Active, row)
+        } else {
+            result.InactiveUIDs = append(result.InactiveUIDs, row.UID)
+        }
+    }
+
+    return result, nil
+}
+
+// QueryNodes returns the active rows only
+func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
+    result, err := a.QueryRows(ctx, config)
+    if err != nil {
+        return nil, err
+    }
+    return result.Active, nil
+}
+
+// Close closes the datasource connection
+func (a *YourAdapter) Close() error {
+    // Cleanup resources
+    // Close connections
+    // Release handles
+    return nil
+}
+
+// Helper: check if node is active
+func isActive(value string) bool {
+    switch value {
+    case "1", "true", "TRUE", "True", "yes", "YES", "Yes":
+        return true
+    default:
+        return false
+    }
+}
+```
+
+<Callout type="info" title="Campos obrigatórios">
+
+Todo `NodeRow` tem estes campos:
+
+- `UID`: o identificador único da linha.
+- `HostOrURL`: o mapeamento legado, preenchido só quando está configurado.
+- `Activate`: o valor de ativação (truthy ou falsy).
+- `Extra`: um map com as outras colunas mapeadas.
+
+</Callout>
+
+<Callout type="warn" title="Linhas inativas">
+
+Retorne o UID de uma linha inativa (`activate` é false ou 0) em `InactiveUIDs`, nunca em `Active`. Se você descartar a linha, toda desativação chega aos hooks de exclusão como `row-deleted`.
+
+Não descarte uma linha ativa só porque `hostOrUrl` está vazio ou não mapeado.
+
+</Callout>
+
+### Passo 5: registre o adapter [#step-5-register-your-adapter]
+
+Adicione o seu tipo à factory `NewDatasource`, em `internal/datasource/interface.go`:
+
+```go
+// SourceType represents the type of datasource
+type SourceType string
+
+const (
+    SourceTypeMySQL      SourceType = "mysql"
+    SourceTypePostgreSQL SourceType = "postgresql"
+    SourceTypeSQLite     SourceType = "sqlite"
+    SourceTypeYours      SourceType = "yourdatasource" // Add your type
+)
+
+// NewDatasource creates a new datasource adapter based on the source type
+func NewDatasource(sourceType SourceType, config Config) (Datasource, error) {
+    var adapter *sqlAdapter
+    var err error
+    switch sourceType {
+    case SourceTypeMySQL:
+        adapter, err = NewMySQLAdapter(config)
+    case SourceTypePostgreSQL:
+        adapter, err = newPostgreSQLAdapter(config)
+    case SourceTypeSQLite:
+        adapter, err = newSQLiteAdapter(config)
+    case SourceTypeYours: // Add your case: it is not a *sqlAdapter, so return it here
+        return NewYourAdapter(config)
+    default:
+        return nil, fmt.Errorf("unsupported datasource type: %s", sourceType)
+    }
+    if err != nil {
+        return nil, err
+    }
+    return adapter, nil
+}
+```
+
+### Passo 6: adicione a fonte à API [#step-6-add-api-support]
+
+Adicione a sua fonte aos tipos da API em `api/v1/lynqhub_types.go`:
+
+```go
+// SourceType defines the type of external data source
+// +kubebuilder:validation:Enum=mysql;postgresql;sqlite;yourdatasource
+type SourceType string
+
+const (
+    SourceTypeMySQL      SourceType = "mysql"
+    SourceTypePostgreSQL SourceType = "postgresql"
+    SourceTypeSQLite     SourceType = "sqlite"
+    SourceTypeYours      SourceType = "yourdatasource" // Add
+)
+
+// DataSource defines the external data source configuration
+// +kubebuilder:validation:XValidation:rule="(self.type == 'mysql') == has(self.mysql) && (self.type == 'postgresql') == has(self.postgresql) && (self.type == 'sqlite') == has(self.sqlite) && (self.type == 'yourdatasource') == has(self.yourdatasource)",message="configure exactly the selected datasource"
+type DataSource struct {
+    // Type is the type of data source
+    // +kubebuilder:validation:Required
+    Type SourceType `json:"type"`
+
+    // ... syncInterval
+
+    MySQL          *MySQLSource          `json:"mysql,omitempty"`
+    PostgreSQL     *PostgreSQLSource     `json:"postgresql,omitempty"`
+    SQLite         *SQLiteSource         `json:"sqlite,omitempty"`
+    YourDatasource *YourDatasourceSource `json:"yourdatasource,omitempty"` // Add
+}
+
+// YourDatasourceSource defines [YourDatasource] configuration
+type YourDatasourceSource struct {
+    // Host address
+    // +kubebuilder:validation:Required
+    Host string `json:"host"`
+
+    // Port number
+    // +kubebuilder:default=5432 // Your default port
+    // +optional
+    Port int32 `json:"port,omitempty"`
+
+    // Add your configuration fields
+    // Follow same pattern as MySQLSource
+}
+```
+
+Estenda a regra `XValidation` de `DataSource` como no exemplo. Sem isso, o API server rejeita todo
+hub do seu tipo. Depois, rode `make manifests generate`.
+
+### Passo 7: atualize o controller [#step-7-update-controller-logic]
+
+Se a sua fonte de dados usa senha, o controller do LynqHub (`internal/controller/lynqhub_controller.go`) precisa extraí-la:
+
+```go
+// buildDatasourceConfig builds datasource configuration from LynqHub spec
+func (r *LynqHubReconciler) buildDatasourceConfig(registry *lynqv1.LynqHub, password string) (datasource.Config, string, error) {
+    switch registry.Spec.Source.Type {
+    case lynqv1.SourceTypeMySQL:
+        // ... existing MySQL logic
+
+    case lynqv1.SourceTypeYours: // Add your case
+        yours := registry.Spec.Source.YourDatasource
+        if yours == nil {
+            return datasource.Config{}, "", fmt.Errorf("YourDatasource configuration is nil")
+        }
+
+        config := datasource.Config{
+            Host:     yours.Host,
+            Port:     yours.Port,
+            Username: yours.Username,
+            Password: password,
+            Database: yours.Database,
+        }
+
+        return config, yours.Table, nil
+
+    default:
+        return datasource.Config{}, "", fmt.Errorf("unsupported source type: %s", registry.Spec.Source.Type)
+    }
+}
+```
+
+Se a senha vem de um Secret, `queryDatabase()` escolhe qual Secret usar pelo tipo da fonte
+e o lê uma única vez. Adicione o seu tipo junto aos outros:
+
+```go
+var ref *lynqv1.SecretRef
+source := registry.Spec.Source
+if source.Type == lynqv1.SourceTypeMySQL && source.MySQL != nil {
+    ref = source.MySQL.PasswordRef
+}
+if source.Type == lynqv1.SourceTypePostgreSQL && source.PostgreSQL != nil {
+    ref = source.PostgreSQL.PasswordRef
+}
+if source.Type == lynqv1.SourceTypeYours && source.YourDatasource != nil { // Add
+    ref = source.YourDatasource.PasswordRef
+}
+```
+
+### Passo 8: escreva os testes [#step-8-write-tests]
+
+Adicione os testes em `internal/datasource/your_test.go`:
+
+```go
+package datasource
+
+import (
+    "context"
+    "testing"
+)
+
+func TestYourAdapter_QueryRows(t *testing.T) {
+    // Test setup
+    adapter, err := NewYourAdapter(Config{
+        Host:     "localhost",
+        Port:     5432,
+        // ... test config
+    })
+    if err != nil {
+        t.Fatalf("Failed to create adapter: %v", err)
+    }
+    defer adapter.Close()
+
+    // Test query
+    result, err := adapter.QueryRows(context.Background(), QueryConfig{
+        Table: "nodes",
+        ValueMappings: ValueMappings{
+            UID:       "id",
+            HostOrURL: "url",
+            Activate:  "active",
+        },
+    })
+
+    if err != nil {
+        t.Fatalf("QueryRows failed: %v", err)
+    }
+
+    // Verify results: seed one active and one inactive row
+    if len(result.Active) == 0 {
+        t.Error("Expected active rows, got none")
+    }
+    if len(result.InactiveUIDs) == 0 {
+        t.Error("Expected the inactive row's UID, got none")
+    }
+}
+
+func TestYourAdapter_Close(t *testing.T) {
+    adapter, _ := NewYourAdapter(Config{...})
+
+    err := adapter.Close()
+    if err != nil {
+        t.Errorf("Close failed: %v", err)
+    }
+}
+```
+
+Cubra a abertura da conexão, a execução da consulta, o mapeamento das linhas, o tratamento de erros, a separação entre linhas ativas e UIDs inativos e a limpeza.
+
+### Passo 9: escreva a documentação [#step-9-add-documentation]
+
+A documentação para usuários fica no site, não em `docs/`:
+
+- Adicione uma seção sobre a sua fonte de dados em `website/content/docs/guides/datasource.mdx`:
+  pré-requisitos, campos de conexão, valores padrão e limites.
+- Inclua a fonte na lista de fontes aceitas do `README.md`.
+- Adicione um item em `## [Unreleased]` → `### Added` no `CHANGELOG.md`.
+
+Siga o `website/CONTENT.md`: os exemplos vêm de `examples/` com `<RepoFile>`, nunca colados na página.
+
+### Passo 10: crie um exemplo [#step-10-create-an-example]
+
+Adicione um hub de exemplo em `examples/datasources/yourdatasource.yaml`, junto de `postgresql.yaml` e
+`sqlite.yaml`, e mostre-o na página de fontes de dados com
+`<RepoFile path="examples/datasources/yourdatasource.yaml" />`.
+
+### Passo 11: adicione uma fixture de E2E [#step-11-add-an-e2e-fixture]
+
+A suíte E2E roda os mesmos cenários em todas as fontes de dados (`test/e2e/datasource_test_adapter.go`,
+escolhida com `LYNQ_E2E_DATASOURCE`). Adicione uma fixture para a sua e um valor à matriz `datasource`
+em `.github/workflows/test-e2e.yml`.
+
+### Passo 12: teste de ponta a ponta [#step-12-test-end-to-end]
+
+Faça o build e o deploy e teste em um cluster de verdade:
+
+```bash
+# 1. Build
+make build
+
+# 2. Run tests
+make test
+
+# 3. Run linter
+make lint
+
+# 4. Install CRDs
+make install
+
+# 5. Run locally
+make run
+
+# 6. Apply the example
+kubectl apply -f examples/datasources/yourdatasource.yaml
+
+# 7. Verify
+kubectl get lynqhubs
+kubectl describe lynqhub <hub-name>
+kubectl get lynqnodes
+```
+
+Confira se:
+- [ ] A conexão funciona
+- [ ] A consulta retorna as linhas esperadas
+- [ ] As linhas inativas aparecem em `InactiveUIDs`
+- [ ] Os mapeamentos extras funcionam
+- [ ] Os CRs LynqNode são criados
+- [ ] O status é atualizado corretamente
+- [ ] Os erros são retornados, não engolidos
+- [ ] A limpeza dos recursos funciona
+
+## Checklist do pull request [#pull-request-checklist]
+
+Antes de enviar o PR:
+
+### Código [#code]
+- [ ] O adapter implementa a interface `Datasource`
+- [ ] A factory foi atualizada
+- [ ] Os tipos da API foram adicionados com as tags de validação
+- [ ] O controller foi atualizado
+- [ ] Os erros são retornados com contexto
+- [ ] O código segue as convenções do Go
+- [ ] As funções exportadas têm comentários
+
+### Testes [#tests]
+- [ ] Testes unitários escritos (cobertura >80%)
+- [ ] Testes de integração passando
+- [ ] Teste manual feito
+- [ ] Casos extremos cobertos
+- [ ] Casos de erro testados
+
+### Documentação [#documentation]
+- [ ] Guia da fonte de dados criado
+- [ ] Referência de configuração completa
+- [ ] Exemplos adicionados
+- [ ] README atualizado
+- [ ] Item adicionado ao CHANGELOG
+
+### Qualidade [#quality]
+- [ ] `make test` passa
+- [ ] `make lint` passa
+- [ ] `make build` funciona
+- [ ] Nenhuma breaking change
+- [ ] Compatível com versões anteriores
+
+## Problemas comuns e soluções [#common-issues-and-solutions]
+
+### Problema: a conexão falha [#issue-connection-fails]
+
+O adapter retorna um erro de conexão. Verifique, nesta ordem:
+
+1. A conectividade de rede e as regras de firewall.
+2. As credenciais.
+3. O formato da string de conexão.
+4. Se a conexão funciona fora do operator, com as mesmas configurações.
+
+### Problema: nenhuma linha é retornada [#issue-no-nodes-returned]
+
+A consulta funciona, mas não retorna nada. As causas mais comuns:
+
+1. Todas as linhas têm `activate=false`.
+2. O mapeamento de `activate` aponta para a coluna errada.
+3. O nome da tabela está errado.
+4. O mapeamento de alguma coluna está errado.
+
+Registre no log a tabela e o número de linhas:
+```go
+// Add debug logging
+logger.Info("Query results",
+    "rowCount", len(rows),
+    "activeCount", len(nodes),
+    "table", config.Table)
+```
+
+### Problema: os mapeamentos extras não funcionam [#issue-extra-mappings-not-working]
+
+Os campos extras não aparecem nas annotations do LynqNode. Monte primeiro um índice das colunas e depois busque cada mapeamento extra pelo nome da coluna:
+```go
+// Build column index map first
+colIndex := make(map[string]int)
+for i, col := range extraColumns {
+    colIndex[col] = i
+}
+
+// Then map using stable indices
+for key, col := range config.ExtraMappings {
+    idx := colIndex[col]
+    row.Extra[key] = values[idx]
+}
+```
+
+## Onde pedir ajuda [#getting-help]
+
+- Leia o código dos adapters existentes em `internal/datasource/`.
+- Pergunte no [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions).
+- Abra um [bug report](https://github.com/k8s-lynq/lynq/issues).
+- Leia o [guia de contribuição](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md).
+
+## Reconhecimento [#recognition]
+
+Todo adapter aceito é citado nas notas da release, no README e na documentação.
+
+## Implementação SQL de referência [#sql-reference-implementation]
+
+Os adapters SQL de produção compartilham o ciclo de vida da conexão e a leitura das linhas em `internal/datasource/sql.go`. O plano da consulta e a ordem dos mapeamentos ficam em `internal/datasource/query`. Rode a mesma suíte do Kubernetes em cada backend com `make test-e2e` e `LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite` (escolha um valor).
+
+## Próximos passos [#next-steps]
+
+Depois do merge do seu PR:
+
+1. Anuncie o adapter no [Discussions](https://github.com/k8s-lynq/lynq/discussions).
+2. Se quiser, escreva um post sobre ele.
+3. Ajude a manter o adapter e responda às dúvidas sobre ele.

@@ -1,0 +1,180 @@
+---
+title: "Lynq를 만든 이유: 사내 도구에서 오픈소스까지 👶"
+description: 사내 프로비저닝 오퍼레이터가 Lynq가 되기까지의 과정과 Infrastructure as Data라는 생각의 출발점을 이야기합니다.
+date: 2025-12-17
+author: Tim Kang
+tags:
+  - Infrastructure as Data
+  - RecordOps
+  - Open Source
+source: "3da8d332c3b9"
+---
+<Callout type="info" title="예전에 쓴 글입니다">
+
+개발 초기에 쓴 글이라 당시 사내에서 쓰던 용어("Tenant", "TenantRegistry" 등)가 나옵니다. 지금은 LynqNode, LynqHub, LynqForm으로 이름이 바뀌었지만 개념은 같습니다.
+
+</Callout>
+
+고객별 인프라를 Terraform으로 만들다가 너무 느려져서 사내용 오퍼레이터를 하나 만들었습니다. 그 오퍼레이터가 지금은 Lynq라는 오픈소스 프로젝트가 됐습니다.
+
+이 글에서는 사내 "Tenant Operator"가 Lynq가 되기까지의 과정과, 이 방식을 Infrastructure as Data라고 부르는 이유를 이야기합니다. Ansible을 만든 Michael DeHaan과 요즘 인프라의 복잡성을 두고 나눈 대화도 담았습니다.
+
+## 시작: Terraform의 한계 [#the-beginning-hitting-terraforms-limits]
+
+2023년, 저는 SaaS 플랫폼을 운영하면서 고객별 Kubernetes 리소스를 프로비저닝하고 있었습니다. Deployment, Service, Ingress, ConfigMap... 고객마다 필요한 리소스 구조는 거의 같았고, 고객 ID와 설정값 몇 개만 달랐습니다.
+
+처음에는 Terraform으로 해결했습니다. 모듈로 깔끔하게 추상화해서 고객별 리소스를 관리했습니다. 고객이 사업자라 프로비저닝에 시간이 좀 걸려도 괜찮았고, 한동안은 별문제 없이 돌아갔습니다.
+
+그런데 고객이 늘면서 문제가 드러났습니다. Terraform 상태를 동기화하고 리소스를 만드는 시간이 고객 수에 비례해서 늘어난 겁니다. 나중에는 `terraform apply`를 걸어 두고 다른 일을 하다가, 한참 뒤에 돌아와서 플랜을 확인하고 적용하는 지경이 됐습니다.
+
+```bash
+# This flow repeated every time
+terraform plan -out=tfplan  # ... wait 10 minutes
+# (go do something else, come back)
+terraform apply tfplan      # ... wait again
+```
+
+안정적이긴 했습니다. 하지만 자잘한 반복 작업이었고, 반복 작업을 보면 자동화하고 싶어지는 게 엔지니어입니다.
+
+"고객 데이터는 이미 데이터베이스에 있는데, 왜 매번 손으로 동기화해야 하지?"
+
+Lynq는 이 질문에서 시작됐습니다.
+
+## Tenant Operator의 탄생 [#the-birth-of-tenant-operator]
+
+그래서 Kubernetes 오퍼레이터를 만들기로 했습니다. 당시 목표는 멀티테넌트 SaaS의 고객 프로비저닝이었기 때문에 이름은 "Tenant Operator"라고 지었습니다.
+
+첫 버전은 단순했습니다.
+
+1. MySQL 데이터베이스에서 활성 고객을 주기적으로 조회합니다.
+2. 미리 정의한 템플릿으로 고객마다 Kubernetes 리소스를 만듭니다.
+3. 비활성화된 고객의 리소스를 정리합니다.
+
+```yaml
+# Early TenantRegistry (now LynqHub)
+apiVersion: kubernetes-tenants.org/v1
+kind: TenantRegistry
+spec:
+  source:
+    mysql:
+      query: "SELECT id, domain, plan FROM customers WHERE active = 1"
+```
+
+몇 주 만에 첫 버전을 완성했고, 고객 200곳 이상의 리소스가 데이터베이스를 따라 동기화되기 시작했습니다. 새 고객이 가입하면 몇 초 만에 모든 리소스가 만들어졌습니다. 계약이 끝나면 데이터베이스에서 `is_active`를 `false`로 바꾸기만 하면 리소스가 정리됐습니다. 더는 `terraform apply`를 기다릴 필요가 없었습니다.
+
+## "다른 데도 쓸 수 있지 않을까?" [#could-this-be-used-elsewhere]
+
+Tenant Operator를 쓰다 보니, 이 패턴이 꼭 테넌트 프로비저닝에만 맞는 건 아니라는 생각이 들었습니다. **행이 무엇을 나타내든, 데이터베이스의 행을 보고 Kubernetes 리소스를 만든다.** 이게 본질이었습니다.
+
+오픈소스로 공개하기로 마음먹은 것도 이때입니다. 저만 겪는 문제는 아닐 것 같았습니다.
+
+## 범용으로 다시 만들기 [#refactoring-for-general-use]
+
+공개하기로 하고 가장 먼저 한 일은 인터페이스를 범용으로 바꾸는 것이었습니다. 제가 있던 팀은 데이터소스를 하나만 썼지만, 다른 팀은 자기 데이터소스에 맞는 어댑터를 추가할 수 있어야 했습니다. 그래서 인터페이스를 다시 설계했습니다.
+
+"tenant", "customer" 같은 도메인 용어도 더 추상적인 개념으로 바꿨습니다.
+
+| 이전 | 이후 |
+|--------|-------|
+| TenantRegistry | LynqHub |
+| TenantTemplate | LynqForm |
+| Tenant | LynqNode |
+| customer_id | uid |
+| domain | (extraValueMappings로 일반화) |
+
+활용 사례도 모으기 시작했습니다. 큰 그림 말고도 소소한 아이디어가 떠올랐습니다.
+
+- DB 데이터를 ConfigMap이나 Secret으로 동기화하기
+- DB를 간단한 작업 큐로 쓰기. 데이터를 넣으면 Job 리소스가 자동으로 생기게
+- 엣지 컴퓨팅에서 중앙 DB의 장비 목록을 보고 노드별로 워크로드 배포하기
+- 학습 플랫폼에서 수강 신청에 맞춰 개인 실습 환경 자동으로 만들기
+
+대단히 새로운 건 없습니다. 일하면서 "이게 K8s랑 연동되면 좋겠다" 싶었던 것들입니다.
+
+이쯤 되니 "Tenant"라는 이름이 어울리지 않았습니다. 테넌트뿐 아니라 온갖 대상을 연결할 수 있는 도구가 됐기 때문입니다.
+
+그래서 "link"를 살짝 바꾼 "Lynq"라는 이름을 골랐습니다. 외부 데이터와 Kubernetes를 연결한다는 뜻입니다.
+
+## Infrastructure as Data [#infrastructure-as-data]
+
+Lynq를 개발하면서, 제가 기존의 Infrastructure as Code(IaC)와는 다른 방식을 쓰고 있다는 걸 깨달았습니다.
+
+**Infrastructure as Code**는 인프라를 코드로 정의합니다. Terraform, Pulumi, CDK가 대표적입니다. 그런데 IaC에는 한계가 있습니다.
+
+- 동적인 요구사항에 대응하기 어렵습니다. (새 고객이 올 때마다 코드를 고쳐야 할까요?)
+- 외부 시스템의 변화를 그때그때 따라가기 어렵습니다.
+- 비슷한 리소스를 대량으로 관리하기에는 비효율적입니다.
+
+Lynq는 접근이 다릅니다. 인프라의 "구조"는 템플릿으로 정의하고, "무엇을" 만들지는 데이터가 결정합니다.
+
+```
+IaC: Code → Infrastructure
+IaD: Data + Template → Infrastructure
+```
+
+이렇게 하면 반복되는 구조를 담은 템플릿만 Git으로 관리하면 됩니다. 템플릿에 채울 실제 데이터는 늘 최신으로 관리되는 데이터베이스(단일 진실 공급원)에서 가져옵니다.
+
+저는 이 방식을 **Infrastructure as Data**(IaD)라고 부르기로 했습니다. 운영 관점에서는 **RecordOps**라고도 합니다. 데이터베이스 레코드 하나하나가 인프라 운영의 단위가 된다는 뜻입니다.
+
+(DB 스키마와 레코드도 코드로 관리할 수 있으니 결국 IaC의 부분집합이나 변형이 아니냐고 할 수도 있습니다. 맞는 말이고, 저도 아직 고민하고 있습니다.)
+
+## Michael DeHaan과 나눈 대화 [#a-conversation-with-michael-dehaan]
+
+Infrastructure as Data 개념을 정리하다가 Ansible을 만든 Michael DeHaan이 떠올랐습니다. 2013년에 인프라를 "text-based, middle-ground, data-driven policy"로 모델링한다고 쓴 글이 기억났거든요. 그래서 RecordOps를 어떻게 생각하는지 메일로 물어봤습니다.
+
+답장이 왔는데, 기대한 내용은 아니었습니다. DeHaan은 이 분야를 떠난 지 10년 가까이 됐고, 요즘 인프라 생태계 전반에 회의적이었습니다.
+
+> "YAML이 괴물이 되어 간다는 건 맞는 말입니다. 검증해 주는 도구는 거의 없고, 도구마다 다른 YAML 방언을 일일이 기억하기도 어렵죠."
+
+> "요즘 개발자는 대부분 배포하고 YAML 고치는 데 시간을 씁니다. 거의 모두가 차라리 코딩을 하고 싶어 하지만, 스스로 어떤 함정에 들어왔는지는 모르는 것 같습니다."
+
+> "2000년대 초의 3티어 아키텍처는 괜찮았습니다. ELB, 로드 밸런서, 캐시 계층이면 충분했죠... 지금은 움직이는 부품이 너무 많습니다."
+
+그러고는 날카로운 질문을 던졌습니다. **"이것도 이미 복잡한 생태계에 복잡성을 더하는 것 아닌가요?"**
+
+솔직히 저도 생각해 본 문제였지만, 일에 파묻혀 제대로 고민하지는 못했습니다. DeHaan은 복잡성 자체가 하나의 "경제"가 됐다고 했습니다. 복잡해야 그 복잡성을 해결하는 "솔루션"을 팔 수 있다는 겁니다. IT 인력 두 명이면 될 곳에서 팀 하나가 통째로 클라우드 운영에 매달리는데, 그러고도 장애는 잦다고요.
+
+대부분의 회사에 Kubernetes가 과하다는 말에는 저도 동의합니다. 하지만 Kubernetes가 있으면 스스로 복구되는 대규모 인프라를 아주 적은 인원으로 운영할 수도 있습니다. 적어도 제 경우는 그렇습니다. 단 두 명이 컨테이너 1,000개 이상을 5년 넘게 운영하면서 자다가 깬 적이 거의 없습니다. Kubernetes가 없었다면 테넌트 200곳 이상에 각각 독립된 환경을 제공할 생각은 하지도 못했을 겁니다.
+
+이 대화를 거치면서 Lynq의 목표가 분명해졌습니다. 반복되는 대규모 인프라를 최소한의 복잡성으로 관리하게 돕는 것. 가능하다면 전보다 더 단순하게요. YAML이 끔찍하다는 건 부정할 수 없지만, Kubernetes 생태계에서는 다들 어떻게든 쓰고 있으니까요.
+
+## 운영 경험을 녹이다 [#baking-in-operational-experience]
+
+Tenant Operator를 운영하면서 배운 것을 Lynq에 담았습니다.
+
+데이터를 따라 동기화하다 보면 별별 상황이 생깁니다. 이미 동기화된 리소스를 손으로 고쳐야 할 때, 강제로 동기화해야 할 때, 한 번 만든 리소스를 다시 만들면 안 될 때. 엔지니어가 리소스의 라이프사이클 전체를 제어할 수 있어야 했습니다. 모니터링, 로깅, 이벤트도 기본 기능이지만 체계적으로 갖추기는 쉽지 않습니다.
+
+가장 최근에 만든 기능은 [maxSkew](/blog/maxskew-implementation-lessons)입니다. 동시에 업데이트하는 LynqNode 수를 제한해서, 템플릿을 한 번 바꿨다고 이미 운영 중인 테넌트 수백 곳이 한꺼번에 영향을 받지 않게 합니다.
+
+<Illustration id="rollout-maxskew" />
+
+이런 안전장치를 하나씩 더한 뒤에야 마음 놓고 프로덕션에서 쓸 수 있었습니다.
+
+## Lynq의 비전 [#lynqs-vision]
+
+이 글을 쓸 때 Lynq는 데이터소스를 한 종류만 지원했습니다. 당시 세운 목표는 이랬습니다.
+
+### 단기 목표 (v1.x ~ v2.0) [#short-term-goals-v1x--v20]
+
+- **데이터소스 확대**: PostgreSQL, MongoDB, REST API, GraphQL
+- **고급 롤아웃 전략**: 카나리, 블루-그린 배포 지원
+- **관측 가능성 강화**: 상세한 메트릭과 트레이싱
+
+### 장기 비전 [#long-term-vision]
+
+- **클러스터 간 동기화**: 여러 Kubernetes 클러스터에 일관되게 프로비저닝
+- **양방향 동기화**: Kubernetes의 상태를 외부 시스템에도 반영
+
+이 모든 목표의 바탕에는 같은 바람이 있습니다. 너무 복잡해진 배포와 운영을 다시 단순하게 만들고 싶습니다.
+
+## 마치며 [#closing]
+
+Lynq는 제 문제를 풀려고 만든 도구입니다. 그런데 만들다 보니 생각보다 쓸 곳이 많아서 공유하기로 했습니다.
+
+HR 시스템, CRM, 프로젝트 관리 도구, IoT 플랫폼... 이런 시스템에는 인프라와 연결할 수 있는 데이터가 있습니다. Lynq는 그 연결을 자동화합니다.
+
+비슷한 문제를 겪고 있다면 [Lynq](https://github.com/k8s-lynq/lynq)를 한번 써 보세요. 의견이나 아이디어가 있으면 GitHub Issues나 Discussions에서 기다리겠습니다.
+
+---
+
+*Lynq는 오픈소스 프로젝트입니다. [GitHub](https://github.com/k8s-lynq/lynq)에서 코드를 보고 기여할 수 있습니다.*

@@ -1,0 +1,54 @@
+---
+title: "Essayer Lynq dans le navigateur"
+description: "Essayez Lynq dans le navigateur, sans rien installer : dans le Playground de ce site ou sur un cluster Kubernetes jetable chez Killercoda. Insérez une ligne, des ressources apparaissent ; désactivez-la, elles disparaissent."
+source: "f32f511627da"
+---
+
+{/* Verified against the index.json of both scenarios under killercoda/. Steps are listed from there. */}
+
+Deux façons d’essayer Lynq sans rien installer :
+
+- **[Playground](/playground)** : directement sur ce site, sans cluster à démarrer. Dans un scénario guidé, vous lancez du SQL et des commandes kubectl sur une table et un cluster simulés ; tous les objets sont générés par le vrai moteur de Lynq. Idéal pour comprendre le lien entre lignes, LynqForms et LynqNodes, et voir à quoi ressemble une erreur de template.
+- **Killercoda** : un vrai cluster Kubernetes à un nœud, dans votre navigateur, avec le véritable opérateur. Il démarre en une minute environ, et chaque étape vous donne les commandes. Idéal pour voir de vrais pods, de vrais événements et des durées réelles. Le cluster disparaît quand vous fermez l’onglet.
+
+<figure className="not-prose my-6">
+  <img src="/captures/playground-light.png" alt="Le Playground de Lynq. À gauche, une table customers où acme et gamma sont actifs et beta ne l’est pas. À droite, le cluster simulé, avec un LynqNode, un Deployment, un Service et un pod pour acme et pour gamma." width={1440} height={900} loading="lazy" className="w-full rounded-lg border border-fd-border dark:hidden" />
+  <img src="/captures/playground-dark.png" alt="Le Playground de Lynq. À gauche, une table customers où acme et gamma sont actifs et beta ne l’est pas. À droite, le cluster simulé, avec un LynqNode, un Deployment, un Service et un pod pour acme et pour gamma." width={1440} height={900} loading="lazy" className="hidden w-full rounded-lg border border-fd-border dark:block" />
+  <figcaption className="mt-2 text-sm text-fd-muted-foreground">Le Playground</figcaption>
+</figure>
+
+<Cards>
+  <Card
+    title="Démarrage rapide (environ 10 minutes)"
+    href="https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart"
+    description="Installez Lynq, connectez une table MySQL, appliquez un LynqForm, puis ajoutez et désactivez des lignes : les ressources suivent."
+  />
+  <Card
+    title="Reprendre des ressources existantes"
+    href="https://killercoda.com/lynq-operator/course/killercoda/lynq-existing-resources"
+    description="Prenez le contrôle de Deployments déjà en place avec conflictPolicy: Force, puis pilotez-les depuis la base de données."
+  />
+</Cards>
+
+## Que contient le scénario de démarrage rapide ? [#what-does-the-quick-start-scenario-cover]
+
+1. **Installer le prérequis** : cert-manager.
+2. **Déployer l’opérateur Lynq.**
+3. **Préparer une base MySQL** avec quelques lignes d’exemple.
+4. **Créer un LynqHub** qui lit la table.
+5. **Créer un LynqForm** : les ressources à créer pour chaque ligne.
+6. **Tester le cycle de vie des LynqNodes** : insérez, désactivez et modifiez des lignes, et observez l’effet sur les LynqNodes et leurs ressources.
+
+## Que contient le scénario de reprise ? [#what-does-the-adoption-scenario-cover]
+
+Au départ, des ressources existent déjà dans le cluster. Vous créez un LynqHub et un LynqForm qui leur correspondent, avec `conflictPolicy: Force` pour que Lynq en devienne propriétaire au lieu de s’arrêter sur un conflit. Ensuite, vous modifiez des lignes et constatez que les ressources existantes suivent. Avant d’utiliser `Force` sur un vrai cluster, lisez la [politique de conflit](/docs/concepts/policies).
+
+## Que ne verrez-vous pas ici ? [#what-does-this-not-show]
+
+- Les performances et la montée en charge : le cluster se limite à un petit nœud.
+- Votre propre base : le scénario utilise la sienne, sous MySQL. Pour connecter la vôtre, [installez Lynq](/docs/install) sur votre cluster.
+- Le Lynq Dashboard.
+
+## Pour continuer [#next]
+
+Refaites le même parcours sur votre machine avec le [Démarrage rapide](/docs/quickstart).

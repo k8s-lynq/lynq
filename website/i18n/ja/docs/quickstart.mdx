@@ -1,0 +1,193 @@
+---
+title: "クイックスタート"
+description: "手元の kind クラスターと小さな MySQL のテーブルで Lynq を動かし、行の変更に合わせて顧客ごとの Deployment と Service が作られ、消える様子を確認します。出力はすべて実際のものです。"
+source: "8b99b7f0dd3c"
+---
+このページでは、サンプルの `customer-web` を動かします。顧客を1行ずつ登録した MySQL のテーブルと、有効な顧客ごとに Deployment と Service を用意する LynqForm のサンプルです。動いたら行を変更し、クラスターの変化を確認します。
+
+出力はすべて、`website/scripts/capture/capture.sh` でこのページのコマンドをそのまま実行して得た、実際の出力です。
+
+<Callout type="info" title="クラスターがなくても、ブラウザで試せます">
+
+[Killercoda のシナリオ](https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart)なら、何もインストールせずに、使い捨てのクラスターで同じような流れを試せます。
+
+</Callout>
+
+## 前提条件 [#prerequisites]
+
+| ツール | インストール方法 |
+|------|---------|
+| Docker | Docker Desktop、OrbStack、または Docker Engine |
+| kind | `brew install kind` または [kind.sigs.k8s.io](https://kind.sigs.k8s.io/docs/user/quick-start/#installation) |
+| kubectl | `brew install kubectl` または [kubernetes.io](https://kubernetes.io/docs/tasks/tools/) |
+| Helm | `brew install helm` または [helm.sh](https://helm.sh/docs/intro/install/) |
+
+<Steps>
+
+<Step>
+
+### クラスターを作成して Lynq をインストールする [#create-a-cluster-and-install-lynq]
+
+Lynq の Admission Webhook が使う TLS 証明書は、cert-manager が発行します。先に cert-manager をインストールします。
+
+```bash
+kind create cluster --name lynq
+
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment --all
+
+helm repo add lynq https://k8s-lynq.github.io/lynq
+helm install lynq lynq/lynq -n lynq-system --create-namespace --wait
+```
+
+`--create-namespace` で `lynq-system` を作成します。チャート側では Namespace を作成せず、Helm に任せます。チャート 1.1.23 以前では `--set namespace.create=false` も付けてください。付けないと、`namespaces "lynq-system" already exists` で失敗します。
+
+</Step>
+
+<Step>
+
+### 3件の顧客データが入ったデータベースを起動する [#start-a-database-with-three-customers]
+
+サンプルのファイルを取得します。
+
+```bash
+git clone --depth 1 https://github.com/k8s-lynq/lynq
+cd lynq/examples/customer-web
+```
+
+`rows.sql` がテーブルの内容です。`acme` と `gamma` は有効、`beta` は無効です。
+
+<RepoFile path="examples/customer-web/rows.sql" />
+
+使い捨ての MySQL に読み込みます。
+
+```bash
+kubectl create namespace lynq-demo
+kubectl create configmap customers-sql -n lynq-demo --from-file=rows.sql
+kubectl apply -f mysql.yaml
+kubectl rollout status deployment/mysql -n lynq-demo
+```
+
+別のテーブルから始めることもできます。[`examples/datasets`](https://github.com/k8s-lynq/lynq/tree/main/examples/datasets) にあるものか、[Playground](/playground) からダウンロードした `rows.sql` を、同じ名前で読み込みます。次の手順では、このディレクトリの `lynqhub.yaml` の代わりに、そのテーブルに付属するものを適用してください。テーブルの列と、LynqForm が使う変数との対応が書かれています。
+
+```bash
+kubectl create configmap customers-sql -n lynq-demo --from-file=rows.sql=../datasets/saas-tenants/rows.sql
+```
+
+</Step>
+
+<Step>
+
+### Lynq をテーブルにつなぐ [#point-lynq-at-the-table]
+
+LynqHub には、行がある場所と、ID と有効フラグの列を書きます。
+
+<RepoFile path="examples/customer-web/lynqhub.yaml" />
+
+LynqForm には、有効な行ごとに作成するものを書きます。
+
+<RepoFile path="examples/customer-web/lynqform.yaml" />
+
+専用の Namespace に、LynqHub が使うパスワードと一緒に適用します。
+
+```bash
+kubectl create namespace customers
+kubectl create secret generic mysql-credentials -n customers --from-literal=password=lynq-demo-password
+kubectl apply -n customers -f lynqhub.yaml -f lynqform.yaml
+```
+
+</Step>
+
+<Step>
+
+### 作成されたリソースを確認する [#see-what-lynq-created]
+
+1回の同期（ここでは30秒）のうちに、有効な行ごとに LynqNode ができます。
+
+<Captured name="01-get-lynq" />
+
+各 LynqNode が Deployment と Service を適用しました。`beta` は無効なので、何も作られていません。
+
+<Captured name="02-get-resources" />
+
+適用したものと、Ready かどうかは、LynqNode のステータスでわかります。
+
+<Captured name="03-describe-node" from="Status:" />
+
+</Step>
+
+<Step>
+
+### テーブルを変更する [#change-the-table]
+
+`beta` を有効にします。
+
+```bash
+kubectl exec -n lynq-demo deploy/mysql -- \
+  mysql -uroot -plynq-demo-password -vvv lynq_demo \
+  -e "UPDATE customers SET active = TRUE WHERE id = 'beta';"
+```
+
+<Captured name="04-activate-beta" />
+
+次の同期で `beta-web` ができます。
+
+<Captured name="05-get-nodes-after-activate" />
+
+今度は `acme` を無効にします。
+
+```bash
+kubectl exec -n lynq-demo deploy/mysql -- \
+  mysql -uroot -plynq-demo-password -vvv lynq_demo \
+  -e "UPDATE customers SET active = FALSE WHERE id = 'acme';"
+```
+
+<Captured name="06-deactivate-acme" />
+
+LynqNode が削除され、Deployment と Service も一緒に消えます。
+
+<Captured name="07-get-resources-after-deactivate" />
+
+LynqHub には、必要な LynqNode の数と、Ready の数が表示されます。
+
+<Captured name="08-get-hub" />
+
+</Step>
+
+</Steps>
+
+## うまく動かないとき [#if-something-is-stuck]
+
+**1分待っても LynqNode ができない**：LynqHub のコンディションを確認します。パスワードやホストの誤りは、ここに表示されます。
+
+```bash
+kubectl describe lynqhub customers -n customers
+```
+
+**LynqNode が Ready にならない**：コンディションとイベントで、失敗したリソースの名前がわかります。
+
+```bash
+kubectl describe lynqnode acme-web -n customers
+```
+
+**コントローラーが動いていない**：cert-manager が先に Ready になっている必要があります。
+
+```bash
+kubectl get pods -n cert-manager
+kubectl logs -n lynq-system deploy/lynq-controller-manager
+```
+
+ほかの問題は、[トラブルシューティング](/docs/operate/troubleshooting)をご覧ください。
+
+## 片付ける [#clean-up]
+
+```bash
+kind delete cluster --name lynq
+```
+
+## 次のステップ [#next]
+
+- [インストール](/docs/install)：本番環境やステージング環境のクラスターに入れる
+- [データソース](/docs/guides/datasource)：自分のデータベースをつなぐ
+- [テンプレート](/docs/guides/templates)：LynqForm でレンダリングできるもの
+- [ポリシー](/docs/concepts/policies)：削除時にリソースを残す、既存のリソースを引き継ぐなど

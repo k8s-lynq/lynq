@@ -1,0 +1,360 @@
+---
+title: "Optimizar el rendimiento"
+description: "Ajusta Lynq para cientos de LynqNodes: intervalo de sincronización, tiempos de espera, política de creación, diseño de las plantillas, límites de recursos y métricas que conviene vigilar."
+source: "8c3df138cb62"
+---
+Si gestionas cientos de LynqNodes, puedes ajustar el intervalo de sincronización, los tiempos de espera, el diseño de las plantillas y los recursos del controlador.
+
+## Qué influye en el rendimiento [#understanding-performance]
+
+Lynq reconcilia por cuatro vías:
+
+1. **Por eventos**: los watches de `Owns()` se activan cuando cambia el LynqNode o cuando cambia el spec de un recurso hijo o una de sus anotaciones (salvo las `lynq.sh/*`).
+2. **Periódica (30 segundos)**: cada LynqNode vuelve a la cola cada 30 segundos, así que el estado de sus recursos tarda como mucho 30 segundos en verse en `readyResources` y `failedResources`.
+3. **Reaplicación forzada (`ForceReapplyInterval`, 10 minutos)**: cada LynqNode reaplica todos sus recursos sin comprobar si puede omitir alguno. Así se corrigen las desviaciones que los watches no detectaron.
+4. **Sincronización con la fuente de datos (`syncInterval`, 30 segundos de forma predeterminada)**: el LynqHub lee las filas y actualiza sus LynqNodes.
+
+Las desviaciones se corrigen por dos vías:
+
+- **Por watch**: si un cambio externo incrementa `metadata.generation` o modifica la anotación `lynq.sh/applied-hash`, se corrige en la siguiente reconciliación, normalmente en menos de 30 segundos.
+- **Reaplicación forzada periódica (unos 10 minutos)**: si el cambio externo conserva `applied-hash`, se corrige en la siguiente reaplicación forzada. A cambio de esa espera, Lynq aplica cada recurso con una sola escritura en la API, sin un MergePatch posterior.
+
+## Ajustar la configuración [#configuration-tuning]
+
+### 1. Intervalo de sincronización con la base de datos [#1-database-sync-interval]
+
+Define cada cuánto lee el LynqHub la fuente de datos:
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: my-hub
+spec:
+  source:
+    syncInterval: 1m  # Default: 30 seconds
+```
+
+Valores recomendados:
+
+- **Las filas cambian a menudo**: `30s` (el predeterminado). Los cambios llegan antes al clúster, pero la base de datos recibe más consultas.
+- **Uso normal**: `1m`.
+- **Las filas casi nunca cambian**: `5m`. La base de datos tiene menos carga y los cambios tardan hasta 5 minutos en llegar.
+
+### 2. Tiempo de espera de los recursos [#2-resource-wait-timeouts]
+
+Define cuánto puede tardar un recurso en llegar a Ready antes de darse por fallido:
+
+```yaml
+deployments:
+  - id: app
+    waitForReady: true
+    timeoutSeconds: 300  # Default: 5 minutes (max: 3600)
+```
+
+Valores recomendados:
+
+- **Servicios que arrancan en menos de un minuto**: `60s`.
+- **Aplicaciones normales**: `300s` (el predeterminado).
+- **Arranques lentos** (migraciones de base de datos, inicializaciones largas): `600s`.
+- **Sin espera**: pon `waitForReady: false` en los recursos que no hace falta esperar.
+
+### 3. Política de creación [#3-creation-policy-optimization]
+
+Aplica un recurso una vez y no lo vuelvas a aplicar:
+
+```yaml
+configMaps:
+  - id: init-config
+    creationPolicy: Once  # Create once, never reapply
+```
+
+Cuándo usar cada una:
+
+- `Once`: scripts de inicialización, configuración inmutable, recursos de seguridad.
+- `WhenNeeded` (predeterminada): recursos cuyo spec puede cambiar.
+
+## Optimizar las plantillas [#template-optimization]
+
+### 1. Plantillas sencillas [#1-keep-templates-simple]
+
+Mejor una plantilla que solo sustituya variables:
+```yaml
+nameTemplate: "{{ .uid }}-app"
+```
+
+Evita la lógica anidada y las funciones no deterministas:
+```yaml
+nameTemplate: "{{ .uid }}-{{ .region }}-{{ .planId }}-{{ now | date \"20060102\" }}"
+# Avoid: timestamps, random values, complex logic
+```
+
+El resultado de `now`, `randAlphaNum` y otras funciones no deterministas cambia en cada renderizado. No las uses.
+
+### 2. Grafo de dependencias [#2-dependency-graph-optimization]
+
+Mejor un árbol de dependencias poco profundo:
+```yaml
+resources:
+  - id: namespace      # No dependencies
+  - id: deployment     # Depends on: namespace
+  - id: service        # Depends on: deployment
+# Depth: 3 - Resources can be created in parallel groups
+```
+
+Evita las cadenas largas:
+```yaml
+resources:
+  - id: a              # No dependencies
+  - id: b              # Depends on: a
+  - id: c              # Depends on: b
+  - id: d              # Depends on: c
+  - id: e              # Depends on: d
+# Depth: 5 - Fully sequential, slow
+```
+
+El controlador de LynqNode aplica los recursos de uno en uno, según el orden de las dependencias. Cada recurso espera a que sus dependencias estén en Ready, así que cada nivel de la cadena añade una espera. Los recursos que no dependen entre sí no se esperan.
+
+### 3. Menos recursos por nodo [#3-minimize-resource-count]
+
+Por ejemplo, crea los 5 recursos que cada nodo necesita en lugar de 15:
+
+```yaml
+# Essential only
+spec:
+  namespaces: [1]
+  deployments: [1]
+  services: [1]
+  configMaps: [1]
+  ingresses: [1]
+# Total: 5 resources
+```
+
+Con menos recursos por nodo, las reconciliaciones son más cortas, hay menos llamadas a la API y la caché de los informers ocupa menos.
+
+## Escalado [#scaling-considerations]
+
+### Límites de recursos [#resource-limits]
+
+Consumo medido (el entorno de prueba se describe en [Dimensionar el controlador](/docs/operate/sizing)):
+
+- 5 nodos: 0–5m de CPU, 10–60 MB de RAM.
+- Más de 300 nodos: menos de 100m de CPU y menos de 120 MB de RAM. En la mayoría de las reconciliaciones, `applied-hash` no ha cambiado, así que Lynq omite el recurso y no escribe nada en la API.
+
+| Número de nodos | Request de CPU | Límite de CPU | Request de memoria | Límite de memoria |
+|-----------|------------|-----------|----------------|--------------|
+| &lt; 50 | `25m` | `100m` | `64Mi` | `128Mi` |
+| 50–200 | `50m` | `200m` | `96Mi` | `192Mi` |
+| 200–500 | `100m` | `300m` | `128Mi` | `256Mi` |
+| 500–1000 | `200m` | `500m` | `256Mi` | `512Mi` |
+| Más de 1000 | `500m` | `1000m` | `512Mi` | `1Gi` |
+
+En estado estable casi no se usa CPU. Hay picos breves durante la reaplicación forzada (cada 10 minutos) y después de cambiar un LynqForm. La memoria se mantiene constante cuando la caché de los informers ya está llena.
+
+[Dimensionar el controlador](/docs/operate/sizing) explica por qué el consumo escala así: cómo funciona la caché, de dónde salen los picos de reconciliación y qué se gana y se pierde con la concurrencia.
+
+### Base de datos [#database-optimization]
+
+1. **Añade índices** a la tabla de nodos:
+```sql
+CREATE INDEX idx_is_active ON node_configs(is_active);
+CREATE INDEX idx_node_id ON node_configs(node_id);
+```
+
+2. **Usa una réplica de lectura** si el intervalo de sincronización es corto.
+
+3. **Pool de conexiones**: el operador mantiene un pool por cada LynqHub y lo reutiliza entre sincronizaciones.
+
+### Hooks de ciclo de vida [#lifecycle-hooks]
+
+Cada revisión de un nodo tarda, además, lo que tarden los Jobs de sus [hooks de ciclo de vida](/docs/concepts/lifecycle-hooks):
+
+- Los hooks `preApply` se ejecutan antes de aplicar la revisión. Los `postApply`, antes de que el nodo pase a Ready. Un nodo en `postApply` sigue ocupando un cupo de `maxSkew`, así que un rollout tarda como mínimo (nodos ÷ `maxSkew`) × la duración de `postApply`.
+- Mientras el Job de un hook está en marcha, Lynq reconcilia su nodo cada 5 segundos para consultar el estado del Job. Si borras a la vez muchos nodos con hooks de eliminación, la tasa de reconciliación sube mientras duren sus Jobs.
+- Los pods de los hooks corren en el namespace del LynqNode, no en el pod del controlador, así que no suman CPU ni memoria al controlador.
+
+## Vigilar el rendimiento [#monitoring-performance]
+
+### Métricas clave y umbrales [#key-metrics-with-thresholds]
+
+Umbrales recomendados para las métricas de Prometheus:
+
+| Métrica | Objetivo | Advertencia | Crítico | Qué hacer |
+|--------|--------|---------|----------|--------|
+| P95 de reconciliación | &lt; 5 s | 5–15 s | > 15 s | Simplificar las plantillas, reducir las dependencias |
+| P99 de reconciliación | &lt; 15 s | 15–30 s | > 30 s | Buscar recursos que bloqueen |
+| Nodos en Ready | > 98 % | 95–98 % | &lt; 95 % | Revisar los nodos fallidos y sus recursos |
+| Tasa de errores | &lt; 1 % | 1–5 % | > 5 % | Revisar los logs del operador |
+| Recursos omitidos | 0 | 1–5 | > 5 | Corregir las dependencias que fallan |
+| Conflictos | 0 | 1–3 | > 3 | Revisar a quién pertenecen los recursos |
+| Uso de CPU | &lt; 50 % | 50–80 % | > 80 % | Subir los límites o bajar la concurrencia |
+| Uso de memoria | &lt; 70 % | 70–90 % | > 90 % | Subir los límites o reiniciar el operador |
+| Duración de la sincronización del hub | &lt; 1 s | 1–5 s | > 5 s | Optimizar la consulta, añadir índices |
+
+Estas son las consultas de la tabla:
+
+```promql
+# Reconciliation duration P95 (target: < 5s)
+histogram_quantile(0.95,
+  sum(rate(lynqnode_reconcile_duration_seconds_bucket[5m])) by (le)
+)
+
+# Reconciliation duration P99 (target: < 15s)
+histogram_quantile(0.99,
+  sum(rate(lynqnode_reconcile_duration_seconds_bucket[5m])) by (le)
+)
+
+# Node readiness rate (target: > 98%)
+sum(lynqnode_resources_ready) / sum(lynqnode_resources_desired) * 100
+
+# Error rate (target: < 1%)
+sum(rate(lynqnode_reconcile_duration_seconds_count{result="error"}[5m]))
+/ sum(rate(lynqnode_reconcile_duration_seconds_count[5m])) * 100
+
+# Conflict count by node
+sum by (lynqnode) (lynqnode_resources_conflicted)
+
+# Degraded nodes
+count(lynqnode_degraded_status == 1)
+```
+
+### Ejemplos de reglas de alerta de Prometheus [#sample-prometheus-alert-rules]
+
+```yaml
+# config/prometheus/alerts.yaml
+groups:
+  - name: lynq-performance
+    rules:
+      - alert: LynqSlowReconciliation
+        expr: histogram_quantile(0.95, sum(rate(lynqnode_reconcile_duration_seconds_bucket[5m])) by (le)) > 15
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Lynq reconciliation is slow"
+          description: "P95 reconciliation time is {{ $value | humanizeDuration }}"
+
+      - alert: LynqHighErrorRate
+        expr: |
+          sum(rate(lynqnode_reconcile_duration_seconds_count{result="error"}[5m]))
+          / sum(rate(lynqnode_reconcile_duration_seconds_count[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Lynq error rate above 5%"
+          description: "Current error rate: {{ $value | humanizePercentage }}"
+
+      - alert: LynqLowReadyRate
+        expr: sum(lynqnode_resources_ready) / sum(lynqnode_resources_desired) < 0.95
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Lynq ready rate below 95%"
+          description: "Only {{ $value | humanizePercentage }} resources are ready"
+
+      - alert: LynqHighMemory
+        expr: |
+          container_memory_usage_bytes{container="manager", namespace="lynq-system"}
+          / container_spec_memory_limit_bytes{container="manager", namespace="lynq-system"} > 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Lynq operator memory above 90%"
+          description: "Memory usage: {{ $value | humanizePercentage }}"
+```
+
+La lista completa de métricas está en [Monitorización](/docs/operate/monitoring).
+
+## Dónde buscar el cuello de botella [#bottleneck-identification-priority]
+
+Si las reconciliaciones se vuelven lentas, revisa en este orden:
+
+```
+Performance Issue?
+│
+├─ Step 1: Check Reconciliation Duration
+│  $ kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Reconciliation completed" | tail -20
+│  │
+│  ├─ > 15s? → Check dependency depth, waitForReady timeouts
+│  └─ < 5s? → Continue to Step 2
+│
+├─ Step 2: Check Hub Sync
+│  $ kubectl get lynqhub -o jsonpath='{range .items[*]}{.metadata.name}: {.status.conditions[?(@.type=="Ready")].reason}{"\n"}{end}'
+│  │
+│  ├─ DatabaseConnectionFailed? → Check datasource reachability, optimize DB query, add indexes
+│  └─ DatabaseConnected? → Continue to Step 3
+│
+├─ Step 3: Check Resource Usage
+│  $ kubectl top pods -n lynq-system
+│  │
+│  ├─ CPU > 80%? → Increase limits or reduce concurrency
+│  └─ Memory > 90%? → Increase limits or restart operator
+│
+└─ Step 4: Check Error Rate
+   $ kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -c ERROR
+   │
+   ├─ High error count? → Check specific error messages
+   └─ Low errors? → Performance may be within normal range
+```
+
+## Solucionar la lentitud [#troubleshooting-slow-performance]
+
+### Síntoma: los nodos tardan en crearse [#symptom-slow-node-creation]
+
+**Revisa**:
+1. El rendimiento de la consulta a la base de datos
+2. Los tiempos de espera de los recursos con `waitForReady`
+3. La longitud de la cadena de dependencias
+
+**Solución**:
+```bash
+# Check reconciliation times
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Reconciliation completed"
+
+# Reduce sync interval if database is slow
+kubectl patch lynqhub my-hub --type=merge -p '{"spec":{"source":{"syncInterval":"2m"}}}'
+```
+
+### Síntoma: uso alto de CPU [#symptom-high-cpu-usage]
+
+**Revisa**:
+1. La frecuencia de reconciliación
+2. La complejidad de las plantillas
+3. El número total de nodos
+
+**Solución**:
+```bash
+# Check CPU usage
+kubectl top pods -n lynq-system
+
+# Increase resource limits
+kubectl edit deployment -n lynq-system lynq-controller-manager
+```
+
+### Síntoma: la memoria no deja de crecer [#symptom-memory-growth]
+
+**Posibles causas**:
+1. La caché de los informers de controller-runtime crece con el número de objetos que vigila: 15 kinds nativos en todo el clúster. Ese número aumenta con los nodos y con los recursos de cada LynqForm.
+2. Objetos renderizados muy grandes que se mantienen en memoria durante la reconciliación.
+3. Una fuga de memoria (abre un issue).
+
+Para decidir si omite un recurso, Lynq no guarda nada en memoria: lee la anotación `lynq.sh/applied-hash` del recurso en el clúster. Lo que sí guarda en memoria el controlador de LynqNode son dos mapas por recurso: una caché de renderizado (`renderCache`) y el historial de si ha estado listo (`readinessTracker`). Al reiniciar, los dos se vacían.
+
+**Solución**:
+```bash
+# Monitor memory over time
+kubectl top pods -n lynq-system --watch
+
+# If growth correlates with node count, tune watch scope or shard concurrency
+#   --node-concurrency=N  (lower = lower steady-state memory)
+```
+
+## Ver también [#see-also]
+
+- [Monitorización](/docs/operate/monitoring): catálogo de métricas y dashboards
+- [Consultas de Prometheus](/docs/operate/prometheus-queries): ejemplos de PromQL
+- [Configuración](/docs/reference/configuration): todos los flags del operador
+- [Solución de problemas](/docs/operate/troubleshooting): problemas habituales y cómo resolverlos

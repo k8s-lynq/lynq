@@ -1,0 +1,515 @@
+---
+title: "의존성 관리"
+description: "의존성 그래프로 리소스를 적용하는 순서를 정합니다. DAG 기반 위상 정렬, 순환 검사, 준비 상태 대기, 실패 처리를 설명합니다."
+source: "f707a842eae5"
+---
+Lynq는 LynqNode의 리소스를 위상 정렬 순서로 적용합니다. 순서는 `dependIds`로 정합니다. 의존 리소스에 `waitForReady`를 켜면 그 리소스가 Ready가 된 뒤에 다음 리소스를 적용합니다.
+
+## 의존성 정의하기 [#defining-dependencies]
+
+`dependIds` 필드에 의존성을 적습니다.
+
+<Callout type="info" title="문법">
+
+`dependIds`에 리소스 ID를 배열로 적으세요. LynqNode 컨트롤러는 여기에 적힌 리소스를 먼저 적용합니다. 그중 `waitForReady: true`(기본값)인 리소스가 있으면 Ready가 될 때까지 기다립니다.
+
+</Callout>
+
+```yaml
+deployments:
+  - id: app
+    dependIds: ["secret"]  # Wait for secret first
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ... deployment spec
+```
+
+## 의존성을 처리하는 방법 [#dependency-resolution]
+
+### 위상 정렬 [#topological-sort]
+
+리소스는 의존성 순서대로 적용됩니다.
+
+```mermaid
+flowchart LR
+    secret --> app --> svc
+```
+
+### 순환 검사 [#cycle-detection]
+
+서로 의존하는 순환 관계는 거부합니다.
+
+<Illustration id="dependency-cycle" />
+
+<Callout type="warn" title="실패하는 이유">
+
+Lynq는 DAG로 적용 순서를 정하므로 순환이 있으면 순서를 정할 수 없습니다. 순환이 있는 LynqForm은 검증 웹훅이 거부합니다. 이 웹훅의 `failurePolicy`는 `Fail`이므로 그런 LynqForm은 저장되지 않습니다. 웹훅이 생기기 전에, 또는 웹훅 설정을 지운 상태에서 저장된 LynqForm이라면 LynqNode의 리소스를 하나도 적용하지 않습니다. LynqNode는 `Ready=False`(사유 `DependencyError`), `Degraded=True`(사유 `DependencyCycle`)가 되고, LynqForm 컨트롤러는 `DependencyValidationFailed` 이벤트를 기록합니다.
+
+</Callout>
+
+```yaml
+# ❌ This will fail
+- id: a
+  dependIds: ["b"]
+- id: b
+  dependIds: ["a"]
+```
+
+웹훅 오류와 LynqNode의 `Ready` 컨디션 메시지(사유 `DependencyError`)에는 순환을 이루는 의존 관계 하나가 표시됩니다. 예를 들면 `circular dependency detected: b -> a`입니다.
+
+#### 순환 의존성 해결하기 [#refactoring-circular-dependencies]
+
+이 예제에서는 앱 설정과 데이터베이스가 서로 의존합니다.
+
+```yaml
+# ❌ BEFORE: Circular dependency
+deployments:
+  - id: db
+    dependIds: ["app-config"]  # DB needs app config for connection pooling
+    spec:
+      containers:
+        - name: postgres
+          env:
+            - name: MAX_CONNECTIONS
+              valueFrom:
+                configMapKeyRef:
+                  name: "{{ .uid }}-app-config"
+                  key: max_connections
+
+configMaps:
+  - id: app-config
+    dependIds: ["db"]  # Config needs DB host info (circular!)
+    spec:
+      data:
+        database_host: "{{ .uid }}-db-svc"
+        max_connections: "100"
+```
+
+이 구성을 적용하면 어드미션 단계에서 거부되고, 오류에 순환을 이루는 의존 관계 하나가 표시됩니다. 같은 순환을 직접 적용해 볼 수 있는 LynqForm이 `examples/troubleshooting/lynqform-cycle.yaml`에 있습니다.
+
+<Captured name="ts-10-apply-cycle" />
+
+필요 없는 의존성을 제거하면 순환이 끊어집니다.
+
+```yaml
+# ✅ AFTER: Acyclic graph
+configMaps:
+  - id: app-config
+    # Removed: dependIds: ["db"]  ← Config doesn't actually need DB to exist first!
+    spec:
+      data:
+        database_host: "{{ .uid }}-db-svc"  # This is just a name, not requiring DB to exist
+        max_connections: "100"
+
+deployments:
+  - id: db
+    dependIds: ["app-config"]  # DB still waits for config
+    spec:
+      containers:
+        - name: postgres
+          env:
+            - name: MAX_CONNECTIONS
+              valueFrom:
+                configMapKeyRef:
+                  name: "{{ .uid }}-app-config"
+                  key: max_connections
+```
+
+ConfigMap에는 데이터베이스 Service의 이름(`{{ .uid }}-db-svc`)이 문자열로 들어갑니다. 이름은 템플릿에서 만들어지므로 데이터베이스가 먼저 있을 필요가 없습니다.
+
+이제 `app-config`를 먼저, `db`를 다음으로 적용합니다.
+
+## 자주 쓰는 패턴 [#common-patterns]
+
+### 패턴 1: 앱보다 Secret 먼저 [#pattern-1-secrets-before-apps]
+
+```yaml
+secrets:
+  - id: api-secret
+    nameTemplate: "{{ .uid }}-secret"
+    # No dependencies
+
+deployments:
+  - id: app
+    dependIds: ["api-secret"]  # Wait for secret
+```
+
+### 패턴 2: Deployment보다 ConfigMap 먼저 [#pattern-2-configmap-before-deployment]
+
+```yaml
+configMaps:
+  - id: app-config
+    nameTemplate: "{{ .uid }}-config"
+
+deployments:
+  - id: app
+    dependIds: ["app-config"]  # Wait for configmap
+```
+
+### 패턴 3: Service보다 앱 먼저 [#pattern-3-app-before-service]
+
+```yaml
+deployments:
+  - id: app
+    # No dependencies
+
+services:
+  - id: svc
+    dependIds: ["app"]  # Wait for deployment first
+```
+
+### 패턴 4: StatefulSet보다 PVC 먼저 [#pattern-4-pvc-before-statefulset]
+
+```yaml
+persistentVolumeClaims:
+  - id: data-pvc
+    # No dependencies
+
+statefulSets:
+  - id: stateful-app
+    dependIds: ["data-pvc"]  # Wait for PVC
+```
+
+## 준비될 때까지 기다리기 [#readiness-gates]
+
+`waitForReady`를 쓰면 리소스가 Ready가 될 때까지 이 리소스에 의존하는 리소스를 적용하지 않습니다.
+
+<Illustration id="dependency-wait-for-ready" />
+
+<Callout type="info" title="준비 상태와 의존성 함께 쓰기">
+
+`dependIds`는 적용 순서만 정합니다. 의존 리소스가 Ready가 될 때까지 기다리는 것은 의존 리소스가 `waitForReady: true`(기본값)일 때뿐입니다.
+
+</Callout>
+
+```yaml
+deployments:
+  - id: db
+    waitForReady: true
+    timeoutSeconds: 300
+
+  - id: app
+    dependIds: ["db"]  # Wait for db to exist AND be ready
+    waitForReady: true
+```
+
+## 의존 리소스가 실패했을 때 [#dependency-failure-behavior]
+
+### `skipOnDependencyFailure` (기본값: true) [#skipondependencyfailure-default-true]
+
+의존 리소스가 실패했을 때(적용 오류 또는 준비 제한 시간 초과) 이 리소스를 건너뛸지 정합니다.
+
+<Callout type="info" title="v1.1.14에 추가">
+
+`skipOnDependencyFailure`는 v1.1.14부터 쓸 수 있습니다.
+
+</Callout>
+
+```yaml
+deployments:
+  - id: app
+    dependIds: ["db"]
+    skipOnDependencyFailure: true  # Default: skip if db fails
+```
+
+값은 두 가지입니다.
+
+- `true`(기본값): 의존 리소스가 하나라도 실패하면 리소스를 건너뜁니다.
+- `false`: 의존 리소스가 실패해도 리소스를 만듭니다.
+
+### 대기 중인 의존 리소스와 실패한 의존 리소스 [#understanding-blocking-vs-failed-dependencies]
+
+<Callout type="info" title="아직 준비되지 않은 것은 실패가 아닙니다 (v1.1.14 이상)">
+
+Lynq는 아직 준비 중인 의존 리소스와 적용 오류나 제한 시간 초과로 실패한 의존 리소스를 다르게 처리합니다.
+
+</Callout>
+
+| 의존 리소스의 상태 | 의존하는 리소스 | DependencySkipped 이벤트 | skippedCount |
+|------------------|-------------------|------------------------|--------------|
+| **실패**(적용 오류) | 건너뛰거나 생성(`skipOnDependencyFailure`에 따름) | ✅ 있음(건너뛰었을 때) | +1(건너뛰었을 때) |
+| **제한 시간 초과**(`timeoutSeconds`를 넘김) | 건너뛰거나 생성(`skipOnDependencyFailure`에 따름) | ✅ 있음(건너뛰었을 때) | +1(건너뛰었을 때) |
+| **아직 준비 중**(제한 시간 이내) | 대기(다음 reconcile에서 다시 확인) | ❌ 없음 | 0 |
+
+이미지를 내려받거나 Pod를 스케줄링하면서 시작 중인 Deployment는 아직 준비되지 않았을 뿐 실패한 것이 아닙니다. 이 Deployment에 의존하는 리소스는 Ready가 될 때까지 적용하지 않고 기다립니다. `DependencySkipped` 이벤트는 발생하지 않고 `status.skippedResources`에도 포함되지 않습니다.
+
+덕분에 `db`가 아직 시작 중인데 "DependencySkipped: app skipped because db failed" 같은 이벤트가 나오는 일이 없습니다.
+
+### kubectl 출력으로 비교하기: 대기와 실패 [#concrete-kubectl-output-blocked-vs-failed]
+
+`examples/troubleshooting/lynqform-timeout.yaml` 예제입니다. 존재하지 않는 이미지와 `timeoutSeconds: 60`을 설정한 Deployment `app`, 그리고 `dependIds: [app]`을 설정한 Service `svc`가 있습니다. 아래 두 출력은 같은 LynqNode를 만들고 몇 초 뒤, 그리고 제한 시간이 지난 뒤에 확인한 결과입니다.
+
+#### 상태 1: 대기 (의존 리소스가 Ready가 되기를 기다림) [#state-1-blocked-waiting-for-dependency-to-become-ready]
+
+<Captured name="ts-08-describe-blocked" from="Status:" />
+
+`Ready`는 `False`이고 사유는 `NotAllResourcesReady`입니다. `Degraded`는 `False`이고 `DependencySkipped` 이벤트도 없습니다. `svc`는 이벤트 없이 `app`을 기다립니다. `status.appliedResources`에는 있어야 할 모든 리소스가 나오므로, 기다리는 중인 `svc`도 포함됩니다.
+
+#### 상태 2: 실패 (의존 리소스에 문제가 생김) [#state-2-failed-dependency-encountered-an-error]
+
+<Captured name="ts-09-describe-failed" from="Status:" />
+
+`timeoutSeconds`가 지나면 `app`은 실패로 처리됩니다(`ReadinessTimeout`). `Degraded`는 `True`이고 사유는 `ResourceFailures`입니다. Lynq는 `svc`를 건너뛰고 `DependencySkipped` 이벤트를 남기며, status에 `skippedResources: 1`, `skippedResourceIds: [svc]`를 기록합니다. `app`이 Ready가 되지 않은 이유는 Pod에서 확인하세요.
+
+```bash
+kubectl get pods -l app=acme-slow -n troubleshoot
+```
+
+#### 빠른 진단표 [#quick-diagnosis-table]
+
+| 보이는 내용 | 상태 | 조치 |
+|--------------|-------|------------|
+| `skippedResources: 0`이고 의존하는 리소스의 이벤트가 없음 | 대기 | 기다리세요. 의존 리소스가 아직 시작 중입니다 |
+| `DependencySkipped` 이벤트, `skippedResources > 0` | 실패 | 실패한 의존 리소스부터 고치세요 |
+| 모든 리소스가 `Ready: True` | 성공 | 할 일이 없습니다 |
+
+### 건너뛰어야 할 때 (기본 동작) [#when-to-skip-default-behavior]
+
+대부분의 리소스는 기본값인 `skipOnDependencyFailure: true`를 그대로 두세요.
+
+```yaml
+secrets:
+  - id: db-creds
+    # ... credentials for database
+
+deployments:
+  - id: db
+    dependIds: ["db-creds"]
+    waitForReady: true
+    # skipOnDependencyFailure: true (default)
+
+  - id: app
+    dependIds: ["db"]
+    # skipOnDependencyFailure: true (default)
+    # app waits while db is not ready, and is skipped if db fails
+```
+
+의존 리소스 없이는 동작할 수 없어 만들어도 어차피 실패할 리소스는 건너뛰는 편이 좋습니다.
+
+### 건너뛰지 말아야 할 때 [#when-not-to-skip]
+
+의존 리소스의 상태와 관계없이 만들어야 하는 리소스에는 `skipOnDependencyFailure: false`를 설정하세요.
+
+```yaml
+deployments:
+  - id: main-app
+    dependIds: ["config"]
+    waitForReady: true
+
+jobs:
+  - id: cleanup-job
+    dependIds: ["main-app"]
+    skipOnDependencyFailure: false  # Create even if main-app fails
+    spec:
+      apiVersion: batch/v1
+      kind: Job
+      spec:
+        template:
+          spec:
+            containers:
+            - name: cleanup
+              image: busybox
+              command: ["sh", "-c", "echo 'Performing cleanup...'"]
+            restartPolicy: OnFailure
+```
+
+다음과 같은 리소스에 사용하세요.
+
+- 항상 실행해야 하는 정리 작업이나 대체 리소스
+- 모니터링과 알림 리소스
+- 의존 리소스 없이도 일부 기능이 동작하는 리소스
+- 디버깅과 진단용 리소스
+
+### status에서 확인하기 [#status-tracking]
+
+건너뛴 리소스는 LynqNode status에 기록됩니다.
+
+```yaml
+status:
+  desiredResources: 5
+  readyResources: 2
+  failedResources: 1
+  skippedResources: 2            # Resources skipped due to dependency failures
+  skippedResourceIds:            # Which specific resources were skipped
+    - "app"
+    - "svc"
+```
+
+관련 이벤트는 두 가지입니다.
+
+- `DependencySkipped`: 의존 리소스가 실패해 리소스를 건너뛰었습니다.
+- `DependencyFailedButProceeding`: 의존 리소스가 실패했지만 `skipOnDependencyFailure: false`여서 리소스를 만들었습니다.
+
+### 예제 [#examples]
+
+**예제 1: 데이터베이스, 앱, Service를 차례로 연결하기**
+
+```yaml
+deployments:
+  - id: db
+    waitForReady: true
+
+  - id: app
+    dependIds: ["db"]
+    # If db fails, app is skipped (default behavior)
+
+services:
+  - id: svc
+    dependIds: ["app"]
+    # If app is skipped, svc is also skipped
+```
+
+**예제 2: 항상 실행하는 정리 Job**
+
+```yaml
+deployments:
+  - id: main-app
+    waitForReady: true
+
+jobs:
+  - id: cleanup-job
+    dependIds: ["main-app"]
+    skipOnDependencyFailure: false  # Always create
+    creationPolicy: Once
+```
+
+**예제 3: 앱이 실패해도 만드는 모니터링 리소스**
+
+```yaml
+deployments:
+  - id: app
+    dependIds: ["config"]
+
+  - id: metrics-exporter
+    dependIds: ["app"]
+    skipOnDependencyFailure: false  # Monitor even if app fails
+```
+
+## 권장 사항 [#best-practices]
+
+### 1. 의존성 단계를 얕게 유지하기 [#1-shallow-dependencies]
+
+의존성 트리는 얕을수록 좋습니다. 앞 단계가 늦어지면 뒤 단계가 모두 기다려야 합니다.
+
+**좋은 예(깊이 2):**
+```mermaid
+flowchart LR
+    secret --> app --> svc
+    secret --> db --> dbsvc["db-svc"]
+```
+
+**나쁜 예(깊이 5):**
+```mermaid
+flowchart LR
+    secret --> config --> pvc --> db --> dbsvc["db-svc"] --> app
+```
+
+### 2. 관련 없는 리소스는 독립적으로 두기 [#2-independent-resources]
+
+서로 의존하지 않는 리소스는 같은 단계에 있으므로 서로 Ready가 되기를 기다리지 않습니다. 다만 같은 단계의 리소스도 ID 순서대로 하나씩 적용합니다.
+
+<Illustration id="dependency-parallel" />
+
+```yaml
+deployments:
+  - id: app-a
+    dependIds: ["secret"]  # same level as app-b: neither waits for the other
+
+  - id: app-b
+    dependIds: ["secret"]
+```
+
+### 3. 꼭 필요한 의존성만 적기 [#3-minimal-dependencies]
+
+리소스에 꼭 필요한 의존성만 적으세요. 의존성이 하나 늘면 기다릴 리소스도 하나 늘어납니다.
+
+**좋은 예:**
+```yaml
+- id: app
+  dependIds: ["secret"]  # Only essential dependency
+```
+
+**나쁜 예:**
+```yaml
+- id: app
+  dependIds: ["secret", "unrelated-resource"]  # Unnecessary wait
+```
+
+## 의존성 문제 디버깅하기 [#debugging-dependencies]
+
+### 자주 나오는 오류 [#common-errors]
+
+<Callout type="error" title="순환 의존성 발견">
+
+```
+# LynqNode Ready condition, reason DependencyError (one edge of the cycle)
+circular dependency detected: c -> a
+```
+해결: 의존 관계를 하나 이상 제거하거나 바꿔 순환을 없애세요.
+
+</Callout>
+
+<Callout type="warn" title="존재하지 않는 의존 리소스">
+
+```
+# LynqNode Ready condition, reason DependencyError
+resource app depends on non-existent resource: missing-id
+```
+해결: `dependIds`에는 LynqForm에 정의된 리소스 ID만 적으세요.
+
+</Callout>
+
+<Callout type="warn" title="준비 제한 시간 초과">
+
+```
+ReadinessTimeout: Resource 'db' not ready after 5m0s (timeout: 5m0s)
+```
+해결: `timeoutSeconds`를 늘리세요. 다른 리소스가 이 리소스의 준비를 기다릴 필요가 없다면 `waitForReady: false`로 설정하세요.
+
+</Callout>
+
+<Callout type="info" title="의존 리소스 실패로 건너뜀 (정상 동작)">
+
+```
+DependencySkipped: Resource 'app' skipped because dependency 'db' failed. Set skipOnDependencyFailure=false to create anyway.
+```
+이 이벤트는 의존 리소스가 실패했을 때(적용 오류 또는 준비 제한 시간 초과)만 발생합니다. 아직 준비 중일 때는 발생하지 않습니다. `skipOnDependencyFailure: true`(기본값)에서는 정상 동작입니다. 그래도 리소스를 만들어야 한다면 `false`로 설정하세요.
+
+</Callout>
+
+<Callout type="info" title="의존 리소스 대기 중 (이벤트 없음)">
+
+리소스가 생기지 않았는데 `DependencySkipped` 이벤트도 없다면 의존 리소스가 아직 시작 중일 가능성이 큽니다. Lynq는 의존 리소스가 Ready가 될 때까지 이벤트 없이 기다립니다. 의존 리소스의 컨디션을 확인하세요.
+```bash
+# Check if dependency is still progressing
+kubectl get deployment <dep-name> -o jsonpath='{.status.conditions}'
+```
+의존 리소스가 Ready가 되면 다음 reconcile에서 리소스를 만듭니다.
+
+</Callout>
+
+<Callout type="info" title="의존 리소스가 실패했지만 계속 진행">
+
+```
+DependencyFailedButProceeding: Dependency 'app' failed, but creating resource 'cleanup' anyway (skipOnDependencyFailure=false)
+```
+설정한 대로 리소스를 만들었습니다. 의존 리소스 없이도 동작하는지 확인하세요.
+
+</Callout>
+
+## 배포하기 전에 순서 확인하기 [#check-the-order-before-you-deploy]
+
+[플레이그라운드](/playground)에 LynqForm을 붙여 넣어 보세요. Lynq의 렌더링 코드와 의존성 코드가 브라우저에서 그대로 실행되어 LynqNode마다 다음을 보여 줍니다.
+
+- 의존성 단계별 적용 순서
+- LynqNode에 표시될 순환 오류나 존재하지 않는 의존 리소스 오류
+- Lynq가 렌더링한 각 리소스
+
+명령줄에서는 [`lynq render`](/docs/reference/cli)로 같은 검사를 할 수 있습니다.
+
+## 함께 보기 [#see-also]
+
+- [플레이그라운드](/playground): 브라우저에서 LynqForm의 적용 순서와 의존성 오류 확인하기
+- [템플릿](/docs/guides/templates): `nameTemplate`과 리소스 spec에서 쓸 수 있는 템플릿 변수
+- [정책](/docs/concepts/policies): CreationPolicy와 DeletionPolicy, 의존성 순서에 미치는 영향
+- [문제 해결](/docs/operate/troubleshooting): 제거되지 않는 finalizer와 의존성 오류 진단하기

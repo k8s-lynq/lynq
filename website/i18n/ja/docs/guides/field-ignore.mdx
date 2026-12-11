@@ -1,0 +1,460 @@
+---
+title: "フィールド単位の除外"
+description: "ignoreFields を使うと、HPA やほかのコントローラー、手作業で管理しているフィールドを、Lynq が上書きしないようにできます。"
+source: "efaaf193309c"
+---
+`ignoreFields` には、リソースの作成後に Lynq が同期しないフィールドを指定します。HPA やほかのコントローラー、手作業に任せるフィールドだけを同期の対象から外し、残りは引き続き Lynq が管理します。
+
+<Illustration id="field-ignore" />
+
+## ignoreFields が必要な理由 [#why-ignorefields-exists]
+
+`creationPolicy` は、リソース全体に適用されます。
+
+- **`Once`**：リソースを一度だけ作成し、その後はどのフィールドも同期しません。
+- **`WhenNeeded`**（デフォルト）：すべてのフィールドを同期します。
+
+たとえば、Deployment の `spec.replicas` は HPA に任せ、イメージや環境変数などは Lynq で管理したいとします。`creationPolicy` だけでは、どちらの値でも実現できません。
+
+## 使い方 [#usage]
+
+`ignoreFields` に、除外するフィールドの JSONPath 式を1つずつ書きます。
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+spec:
+  deployments:
+    - id: web-app
+      creationPolicy: WhenNeeded  # Default - continues syncing
+      ignoreFields:
+        - "$.spec.replicas"  # Let HPA control this
+        - "$.spec.template.spec.containers[0].resources"  # Allow manual tuning
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: "{{ .uid }}-web"
+        spec:
+          replicas: 3  # Initial value, then ignored
+          template:
+            spec:
+              containers:
+                - name: app
+                  image: "nginx:{{ .version }}"  # Continues to sync
+```
+
+## リコンサイルでの動作 [#reconciliation-behavior]
+
+### 初回の作成時 [#initial-creation]
+
+リソースを作成するときは、除外するフィールドも含めて、すべてのフィールドを適用します。作成直後のリソースは、テンプレートの spec どおりになります。
+
+### 2回目以降のリコンサイル [#subsequent-reconciliations]
+
+リソースがすでにある場合は、適用の前に、適用するオブジェクトを書き換えます（`internal/fieldfilter` の `PreserveIgnoredFields`）。
+
+1. 除外するパスがクラスターにあれば、その値を適用するオブジェクトにコピーします。
+2. 除外するパスがクラスターになければ、適用するオブジェクトからそのパスを削除します。
+3. 書き換えたオブジェクトを SSA で適用します。
+
+除外したフィールドはクラスターの値のまま変わりません。ほかのフィールドは、すべてテンプレートに従います。
+
+## 動作の例 [#example-scenario]
+
+### 手順1：最初のデプロイ [#step-1-initial-deployment]
+
+テンプレートは次のとおりです。
+
+```yaml
+ignoreFields: ["$.spec.replicas"]
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+        - name: app
+          image: nginx:1.20
+```
+
+Lynq は、`replicas: 3` と `image: nginx:1.20` で Deployment を作成します。
+
+### 手順2：HPA がスケールアウトする [#step-2-hpa-scales-up]
+
+HPA が Deployment を `replicas: 5` に増やします。
+
+### 手順3：テンプレートを更新する [#step-3-template-update]
+
+テンプレートのイメージを変更します。
+
+```yaml
+ignoreFields: ["$.spec.replicas"]
+spec:
+  replicas: 3  # Template still shows 3
+  template:
+    spec:
+      containers:
+        - name: app
+          image: nginx:1.21  # Image updated
+```
+
+### 手順4：リコンサイル [#step-4-reconciliation]
+
+1. クラスターの状態は `replicas: 5`、`image: nginx:1.20` です。
+2. テンプレートの値は `replicas: 3`、`image: nginx:1.21` です。
+3. Lynq は、適用するオブジェクトにクラスターの `replicas: 5` をコピーします。
+4. `replicas: 5` と `image: nginx:1.21` を適用します。
+
+その結果、`replicas` は HPA が設定した `5` のままで、イメージだけがテンプレートの `nginx:1.21` に変わります。
+
+## 使える JSONPath 式 [#supported-jsonpath-expressions]
+
+パスは [ojg/jp](https://github.com/ohler55/ojg) ライブラリで解析するため、標準的な JSONPath の構文を使えます。
+
+### 基本のパス [#basic-path-navigation]
+
+```yaml
+ignoreFields:
+  # Simple field
+  - "$.spec.replicas"
+
+  # Nested field
+  - "$.spec.template.spec.securityContext"
+
+  # Deeply nested field
+  - "$.spec.template.spec.containers[0].image"
+```
+
+### 配列の要素 [#array-element-access]
+
+```yaml
+ignoreFields:
+  # First container's image
+  - "$.spec.template.spec.containers[0].image"
+
+  # Second container's resources
+  - "$.spec.template.spec.containers[1].resources"
+
+  # Init container resources
+  - "$.spec.template.spec.initContainers[0].resources"
+```
+
+### ワイルドカード [#wildcard-support]
+
+```yaml
+ignoreFields:
+  # All containers' images
+  - "$.spec.template.spec.containers[*].image"
+
+  # All containers' environment variables
+  - "$.spec.template.spec.containers[*].env"
+
+  # All init containers' resources
+  - "$.spec.template.spec.initContainers[*].resources"
+```
+
+### 特殊文字を含むキー [#map-keys-with-special-characters]
+
+```yaml
+ignoreFields:
+  # Annotation with dots and slashes
+  - "$.metadata.annotations['app.kubernetes.io/version']"
+
+  # Label with special chars
+  - "$.metadata.labels['app.kubernetes.io/managed-by']"
+
+  # ConfigMap data key
+  - "$.data['application.properties']"
+```
+
+## よくある使い方 [#common-use-cases]
+
+### 1. レプリカ数を HPA に任せる [#1-hpa-controlled-replicas]
+
+レプリカ数は HPA が設定し、ほかは Lynq が管理します。
+
+```yaml
+deployments:
+  - id: api-server
+    ignoreFields:
+      - "$.spec.replicas"
+    spec:
+      replicas: 3  # Initial/default value
+      # ... rest of spec
+```
+
+### 2. CPU とメモリを手動で調整する [#2-manual-resource-tuning]
+
+コンテナの CPU とメモリの設定は手動で調整し、イメージは引き続き Lynq が同期します。
+
+```yaml
+deployments:
+  - id: backend
+    ignoreFields:
+      - "$.spec.template.spec.containers[0].resources"
+    spec:
+      template:
+        spec:
+          containers:
+            - name: app
+              image: "backend:{{ .version }}"  # Syncs
+              resources:  # Ignored after creation
+                limits:
+                  memory: "2Gi"
+```
+
+### 3. コンテナごとに別のフィールドを除外する [#3-multiple-containers]
+
+コンテナごとに、異なるフィールドを除外します。
+
+```yaml
+deployments:
+  - id: multi-container-app
+    ignoreFields:
+      # Main app: ignore resources
+      - "$.spec.template.spec.containers[0].resources"
+      # Sidecar: ignore image (updated separately)
+      - "$.spec.template.spec.containers[1].image"
+    spec:
+      template:
+        spec:
+          containers:
+            - name: app
+              image: "app:latest"
+            - name: sidecar
+              image: "sidecar:stable"
+```
+
+### 4. ワイルドカードでまとめて除外する [#4-bulk-ignoring-with-wildcards]
+
+ワイルドカードを使うと、すべてのコンテナで同じフィールドを除外できます。
+
+```yaml
+deployments:
+  - id: microservice
+    ignoreFields:
+      # All containers can be manually scaled
+      - "$.spec.template.spec.containers[*].resources.limits"
+      # All containers' liveness probes can be tuned
+      - "$.spec.template.spec.containers[*].livenessProbe"
+```
+
+## バリデーション [#validation]
+
+### Admission Webhook [#admission-webhook]
+
+LynqForm の検証用 Webhook は、解析できない式を拒否します。
+
+```bash
+# Valid
+ignoreFields: ["$.spec.replicas"]  ✅
+
+# Invalid - missing $ prefix
+ignoreFields: ["spec.replicas"]  ❌
+Error: invalid JSONPath "spec.replicas"
+
+# Invalid - malformed bracket
+ignoreFields: ["$[invalid"]  ❌
+Error: invalid JSONPath "$[invalid"
+```
+
+### 実行時の動作 [#runtime-behavior]
+
+クラスター上のオブジェクトに一致するフィールドがなくても、エラーにはなりません。フィールドがない場合も、配列の範囲外を指している場合も、型が合わない場合も同じです。Lynq はそのパスを適用するオブジェクトから外し、残りを適用します。
+
+## ポリシーとの関係 [#interaction-with-policies]
+
+### CreationPolicy: Once [#creationpolicy-once]
+
+`creationPolicy: Once` のリソースでは、`ignoreFields` は効果がありません。
+
+```yaml
+deployments:
+  - id: init-job
+    creationPolicy: Once
+    ignoreFields: ["$.spec.replicas"]  # No effect - resource never reconciled
+```
+
+`Once` のリソースは一度作成すると適用し直されないため、除外するものがありません。LynqNode コントローラーは、このリソースの `ignoreFields` を無視します。
+
+### ConflictPolicy [#conflictpolicy]
+
+除外したフィールドは、競合の原因になりません。
+
+```yaml
+deployments:
+  - id: app
+    conflictPolicy: Stuck
+    ignoreFields: ["$.spec.replicas"]
+```
+
+ほかのコントローラーが `replicas` を変更しても、Lynq はクラスターの値をそのまま適用するため、競合しません。
+
+### DeletionPolicy [#deletionpolicy]
+
+`ignoreFields` は、削除時の動作に影響しません。
+
+```yaml
+deployments:
+  - id: app
+    deletionPolicy: Retain
+    ignoreFields: ["$.spec.replicas"]
+```
+
+LynqNode を削除したときの扱いは、`deletionPolicy` で決まります。この例では Deployment が残ります。
+
+## ベストプラクティス [#best-practices]
+
+### 1. 除外する理由を書いておく [#1-document-why-fields-are-ignored]
+
+```yaml
+deployments:
+  - id: api-server
+    # Replicas controlled by HPA based on CPU/memory
+    ignoreFields: ["$.spec.replicas"]
+```
+
+### 2. ワイルドカードより具体的なパスを使う [#2-use-specific-paths-over-wildcards]
+
+```yaml
+# ✅ Good - explicit and clear
+ignoreFields:
+  - "$.spec.template.spec.containers[0].resources"
+
+# ⚠️ Use with caution - affects all containers
+ignoreFields:
+  - "$.spec.template.spec.containers[*].resources"
+```
+
+### 3. ステージング環境でテストする [#3-test-ignored-fields-in-staging]
+
+本番で使う前に、次の3点を確認します。
+
+1. 作成されたリソースに、除外したフィールドも含まれている。
+2. 除外したフィールドを手動で変更しても、その値が残る。
+3. テンプレートのほかのフィールドを変更すると、反映される。
+
+### 4. ドリフトを監視する [#4-monitor-drift]
+
+Lynq は除外したフィールドのドリフトを直さないため、独自のメトリクスで監視します。
+
+```promql
+# Alert if replicas drift significantly from template
+# Compare cluster state against the desired replicas value carried in the
+# rendered LynqNode spec (kube-state-metrics on Deployments + an exporter
+# that surfaces the LynqForm's templated replica count).
+abs(
+  kube_deployment_spec_replicas - 3
+) > 10
+```
+
+## トラブルシューティング [#troubleshooting]
+
+### 除外したフィールドが上書きされる [#issue-ignored-field-still-being-overwritten]
+
+次の点を確認します。
+
+1. `creationPolicy` が `WhenNeeded`（デフォルト）になっている。
+2. JSONPath 式が正しい。
+3. パスがフィールドの構造と完全に一致している。
+
+```bash
+# Verify JSONPath
+kubectl get lynqnode -o yaml
+# Check ignoreFields syntax
+```
+
+### テンプレートの変更が反映されない [#issue-template-changes-not-applying]
+
+よくある原因は2つです。
+
+1. 対象のフィールドを、誤って `ignoreFields` に指定している。
+2. JSONPath を書き間違えている。
+
+```yaml
+# Wrong
+ignoreFields: ["$.spec.template.spec.container[0].image"]
+                                          # ^^^ missing 's'
+
+# Correct
+ignoreFields: ["$.spec.template.spec.containers[0].image"]
+```
+
+### 適用時にバリデーションエラーになる [#issue-validation-error-on-admission]
+
+JSONPath の構文を確認します。
+
+```bash
+# Test JSONPath locally
+echo '{"spec":{"replicas":3}}' | jq '.spec.replicas'
+
+# Valid JSONPath must start with $
+ignoreFields: ["$.spec.replicas"]  ✅
+ignoreFields: ["spec.replicas"]    ❌
+```
+
+## パフォーマンスへの影響 [#performance-considerations]
+
+`ignoreFields` を設定した既存のリソースを適用するたびに、Lynq は式を解析し（`internal/apply/ssa.go` の `fieldfilter.NewFilter`）、式ごとに値を1回参照します。この処理のベンチマークはリポジトリにないため、具体的な数値は示していません。
+
+## 移行ガイド [#migration-guide]
+
+### 既存のリソースに ignoreFields を追加する [#adding-ignorefields-to-existing-resources]
+
+**手順1**：除外するフィールドを確認します。
+
+```bash
+# Check what's being managed
+kubectl get deployment myapp -o yaml | grep replicas
+```
+
+**手順2**：テンプレートに追加します。
+
+```yaml
+deployments:
+  - id: myapp
+    ignoreFields: ["$.spec.replicas"]
+    # ... existing spec
+```
+
+**手順3**：テンプレートを適用します。
+
+```bash
+kubectl apply -f lynqnode-template.yaml
+```
+
+**手順4**：結果を確認します。
+
+```bash
+# Make a manual change
+kubectl scale deployment myapp --replicas=10
+
+# Update template (change something else)
+# Apply template
+
+# Verify replicas unchanged
+kubectl get deployment myapp -o jsonpath='{.spec.replicas}'
+# Should still show 10
+```
+
+### ignoreFields を削除する [#removing-ignorefields]
+
+`ignoreFields` を削除すると、次のリコンサイルで、クラスターの値がテンプレートの値で上書きされます。
+
+```yaml
+# Before
+ignoreFields: ["$.spec.replicas"]  # replicas=10 in cluster
+spec:
+  replicas: 3  # template value
+
+# After removal
+ignoreFields: []  # ← Removed
+
+# Next reconciliation: replicas will be reset to 3
+```
+
+## 関連ページ [#related-features]
+
+- [ポリシー](/docs/concepts/policies)：リソースの管理ポリシー
+- [依存関係](/docs/concepts/dependencies)：リソースを作成する順序
+- [テンプレート](/docs/guides/templates)：テンプレート変数

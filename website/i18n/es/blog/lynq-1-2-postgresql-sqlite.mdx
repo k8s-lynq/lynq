@@ -1,0 +1,59 @@
+---
+title: "Lynq 1.2: PostgreSQL y SQLite como fuentes de datos"
+description: Lynq 1.2 lee tablas y vistas de PostgreSQL y archivos SQLite, con los mismos mapeos y el mismo ciclo de vida de los nodos que con MySQL. Además, estrena lynq render y corrige cómo se notifican los conflictos y los rollouts atascados.
+date: 2026-12-08
+author: Lynq Team
+tags: [release, datasources]
+source: "963a6f9ea53a"
+---
+{/* verified against: CHANGELOG.md [1.2.0], examples/datasources, docs/guides/datasource.mdx */}
+
+Lynq 1.2 ya no lee solo MySQL: tus filas también pueden estar en PostgreSQL o en un archivo SQLite. Con cualquiera de ellos, el LynqHub mapea las columnas igual y el ciclo de vida de los LynqNodes es el mismo. Esta versión también trae `lynq render`, una CLI que renderiza un LynqForm con tus filas en tu propio equipo, y cambia la forma de notificar los conflictos y los rollouts atascados. La lista completa está en el [registro de cambios](/changelog).
+
+<Illustration id="release-datasources" />
+
+## ¿Cómo leo filas de PostgreSQL? [#how-do-i-read-rows-from-postgresql]
+
+Pon `source.type` en `postgresql`:
+
+<RepoFile path="examples/datasources/postgresql.yaml" />
+
+- El puerto predeterminado es el 5432. La contraseña sale de un Secret del namespace del LynqHub.
+- `schema` indica el esquema de la tabla o vista. Los nombres distinguen mayúsculas y minúsculas.
+- La conexión usa TLS y comprueba el nombre de host y el certificado del servidor (`sslMode: verify-full`), salvo que indiques otra cosa. Usa `sslMode: disable` solo con un servidor local de pruebas.
+
+`valueMappings` y `extraValueMappings` funcionan como con MySQL. Lo habitual es usar una vista para convertir un esquema que ya tienes en las columnas que espera Lynq.
+
+## ¿Cómo leo filas de un archivo SQLite? [#how-do-i-read-rows-from-a-sqlite-file]
+
+Pon `source.type` en `sqlite` e indica el archivo y la tabla:
+
+<RepoFile path="examples/datasources/sqlite.yaml" />
+
+Lynq no descarga el archivo. Tienes que montarlo en el manager, en solo lectura, en `/var/lib/lynq/sqlite/<namespace>`, donde `<namespace>` es el namespace del LynqHub. En el chart, el volumen y el montaje se configuran con `manager.volumes` y `manager.volumeMounts`. Lynq abre el archivo en solo lectura en cada sincronización.
+
+Cualquier LynqHub de ese namespace puede leer los archivos de su directorio, así que dale a cada namespace el suyo y controla qué pones dentro. Móntalo en todas las réplicas del manager que puedan ser líder.
+
+## ¿Qué más cambia? [#what-else-changed]
+
+- **`lynq render`.** Renderiza un LynqForm con las filas de un archivo CSV o JSON e imprime los objetos que Lynq aplicaría, en orden de aplicación, sin clúster ni base de datos. Ejecuta el mismo código que los controladores, así que la salida y los errores son los que tendría un LynqNode. Consulta la [referencia de la CLI](/docs/reference/cli).
+- **Un conflicto ya no cuenta también como fallo.** Si el único problema de un LynqNode es un conflicto, se muestra `ResourceConflicts` con `failedResources: 0`. La alerta `LynqNodeResourcesFailed` ya no incluye los nodos que solo tienen conflictos. `LynqNodeDegraded`, `LynqNodeNotReady` y `LynqNodeResourcesConflicted` se siguen disparando para ellos.
+- **Un rollout roto ahora se detiene.** Un Deployment cuyos pods nuevos fallan mientras los antiguos siguen atendiendo ya no cuenta como Ready. Un cambio roto en un LynqForm detiene el rollout cuando se cumple `timeoutSeconds` o `progressDeadlineSeconds`, el que sea más corto, en vez de dejarlo en `InProgress`. Lo explicamos paso a paso en [Desplegar un cambio de LynqForm](/blog/rollout-lynqform-change).
+- **Los conflictos por cambios externos siguen a la vista.** Un conflicto detectado en la reaplicación periódica permanece en el LynqNode hasta que se resuelve. Antes se borraba en la siguiente reconciliación.
+- **`targetNamespace` con plantillas funciona de principio a fin.** La spec del LynqNode guarda el namespace ya renderizado, así que las comprobaciones de estado miran en el lugar correcto.
+- **Instalar el chart es más sencillo.** `helm install ... --namespace lynq-system --create-namespace` funciona sin `--set namespace.create=false`.
+
+## ¿Cómo actualizo? [#how-do-i-upgrade]
+
+Actualiza el chart como siempre. Los comandos están en la [página de instalación](/docs/install).
+
+Hay un caso en el que conviene tener cuidado. Si instalaste el chart en un namespace distinto de `lynq-system` (y por eso el chart te creó `lynq-system`), actualiza directamente a esta versión. Con esa instalación, los charts anteriores borraban `lynq-system`, con el operador incluido, en el siguiente `helm upgrade`. Desde esta versión, un namespace creado por el chart se conserva siempre.
+
+Si tienes alertas sobre `LynqNodeResourcesFailed`, ten en cuenta que un conflicto por sí solo ya no la dispara. Comprueba que `LynqNodeResourcesConflicted` también le llegue a alguien.
+
+## ¿Qué no incluye? [#what-does-this-not-cover]
+
+- **Otras bases de datos.** Las fuentes de datos de esta versión son MySQL, PostgreSQL y SQLite. Para añadir otra hace falta un adaptador: consulta [Contribuir con un adaptador de fuente de datos](/docs/contribute/datasource-adapter).
+- **Captura de cambios (CDC).** Todas las fuentes de datos se consultan cada `syncInterval`. Un cambio en una fila surte efecto en la siguiente sincronización, no al hacer commit.
+
+Prueba un LynqForm con tus propias filas antes de que llegue a un clúster: abre el [Playground](/playground).

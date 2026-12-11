@@ -1,0 +1,252 @@
+---
+title: "Views als Datenquelle"
+description: "Muster für MySQL-Views mit Lynq: Statustexte umwandeln, Spalten verbinden, Zeilen filtern, Werte berechnen und die View vor dem Einsatz prüfen."
+source: "7f07f0235eb3"
+---
+Passt dein Schema nicht zu den Spalten, die Lynq erwartet, bringt eine View die Daten in die richtige Form. Trage im Hub als `table` den Namen der View ein. Lynq liest dann die View statt der Tabelle dahinter. Die Beispiele sind für MySQL geschrieben. Mit PostgreSQL oder SQLite geht es genauso: `table` ist der Name der View, bei PostgreSQL gibst du in `schema` zusätzlich ihr Schema an.
+
+```
+Your table (any schema)  →  MySQL VIEW (normalized)  →  LynqHub
+```
+
+## Wann sich eine View lohnt [#when-to-use-a-view]
+
+- In der activate-Spalte stehen Texte wie `"active"` und `"inactive"` statt `"1"` und `"0"`.
+- Die Node-ID setzt sich aus mehreren Spalten zusammen.
+- Nur bestimmte Zeilen sollen zählen, etwa zahlende Kunden oder Nodes, die noch nicht abgelaufen sind.
+- Templates brauchen abgeleitete Werte, zum Beispiel zusammengesetzte Texte oder umgeschlüsselte Werte.
+- Lynq soll nur einen Teil der Spalten sehen.
+
+## Muster [#patterns]
+
+### Muster 1: Statustext umwandeln [#pattern-1-transform-a-status-string]
+
+**Problem:** In der Spalte `status` stehen Werte wie `"active"`, `"inactive"` und `"suspended"`.
+
+```sql
+CREATE VIEW node_configs AS
+SELECT
+    id           AS node_id,
+    CASE
+        WHEN status = 'active' THEN '1'
+        ELSE '0'
+    END          AS is_active,
+    plan         AS subscription_plan,
+    region       AS deployment_region
+FROM nodes
+WHERE status IN ('active', 'inactive');  -- exclude 'suspended' entirely
+```
+
+### Muster 2: Node-ID aus mehreren Spalten [#pattern-2-combine-columns-into-a-node-id]
+
+**Problem:** Keine Spalte ist allein eindeutig.
+
+```sql
+CREATE VIEW node_configs AS
+SELECT
+    CONCAT('customer-', customer_id) AS node_id,
+    CONCAT('https://', subdomain, '.', domain) AS node_url,
+    IF(enabled = 1, '1', '0')        AS is_active,
+    plan
+FROM customers;
+```
+
+### Muster 3: Nach Geschäftsregeln filtern [#pattern-3-filter-with-business-logic]
+
+**Problem:** Ein Node ist nur mit einem bezahlten Abo aktiv, das noch läuft.
+
+```sql
+CREATE VIEW active_paying_nodes AS
+SELECT
+    n.node_id,
+    '1'                    AS is_active,
+    s.subscription_tier    AS plan,
+    MAX(s.license_count)   AS max_users
+FROM nodes n
+JOIN subscriptions s ON n.id = s.node_id
+WHERE
+    s.status         = 'active'
+    AND s.payment_status = 'paid'
+    AND s.expiry_date     > NOW()
+GROUP BY n.node_id, s.subscription_tier;
+```
+
+### Muster 4: Berechnete Spalten ergänzen [#pattern-4-add-computed-columns]
+
+**Problem:** Templates brauchen abgeleitete Werte, etwa eine CDN-URL oder die Zahl der Replicas je Tarif.
+
+```sql
+CREATE VIEW node_configs AS
+SELECT
+    node_id,
+    is_active,
+    subscription_plan,
+    CONCAT('https://cdn-', deployment_region, '.example.com') AS cdn_url,
+    CASE subscription_plan
+        WHEN 'enterprise' THEN '100'
+        WHEN 'business'   THEN '50'
+        ELSE                       '10'
+    END AS max_replicas
+FROM nodes;
+```
+
+Dazu im Hub:
+
+```yaml
+extraValueMappings:
+  cdnUrl: cdn_url
+  maxReplicas: max_replicas
+```
+
+Und in den Templates:
+
+```yaml
+spec:
+  replicas: {{ .maxReplicas }}
+  containers:
+  - name: app
+    env:
+    - name: CDN_URL
+      value: "{{ .cdnUrl }}"
+```
+
+## Checkliste vor dem Einsatz [#pre-deployment-verification-checklist]
+
+Geh diese Schritte durch, bevor ein LynqHub die View liest.
+
+### Schritt 1: Struktur prüfen [#step-1-verify-structure]
+
+```sql
+DESCRIBE node_configs;
+-- Check that uid and activate columns are present with expected names
+```
+
+### Schritt 2: Werte der activate-Spalte prüfen [#step-2-check-activate-values]
+
+```sql
+SELECT
+    is_active,
+    COUNT(*) AS count,
+    CASE
+        WHEN is_active IN ('1', 'true', 'TRUE', 'yes', 'YES') THEN 'active'
+        WHEN is_active IN ('0', 'false', 'FALSE', 'no', 'NO', '') THEN 'inactive'
+        ELSE 'INVALID'
+    END AS status
+FROM node_configs
+GROUP BY is_active;
+-- "INVALID" rows will be ignored by Lynq; no error is raised
+```
+
+### Schritt 3: Nach doppelten UIDs suchen [#step-3-check-for-duplicate-uids]
+
+```sql
+-- Must return empty
+SELECT node_id, COUNT(*) AS count
+FROM node_configs
+GROUP BY node_id
+HAVING count > 1;
+```
+
+### Schritt 4: Nach UIDs ohne Wert suchen [#step-4-check-for-null-uids]
+
+```sql
+-- Must return empty
+SELECT * FROM node_configs WHERE node_id IS NULL OR node_id = '';
+```
+
+### Schritt 5: Ansehen, was Lynq lesen wird [#step-5-preview-what-lynq-will-read]
+
+```sql
+SELECT * FROM node_configs LIMIT 10;
+-- Verify UIDs, activate values, and extra columns look correct
+```
+
+### Schritt 6: Als Benutzer mit Leserechten testen [#step-6-test-as-the-read-only-user]
+
+```bash
+mysql -h mysql-server -u node_reader -p
+# Then:
+mysql> SELECT * FROM mydb.node_configs LIMIT 5;
+```
+
+### Schritt 7: Aus dem Cluster heraus testen [#step-7-test-from-inside-the-cluster]
+
+```bash
+kubectl run mysql-test --rm -it --image=mysql:8 -- \
+  mysql -h mysql.default.svc.cluster.local \
+        -u node_reader \
+        -p'your-password' \
+        -e "SELECT * FROM mydb.node_configs LIMIT 5"
+```
+
+### Schritt 8: Erwartete LynqNodes zählen [#step-8-count-expected-lynqnodes]
+
+```sql
+SELECT COUNT(*) AS expected_lynqnodes
+FROM node_configs
+WHERE is_active IN ('1', 'true', 'TRUE', 'yes', 'YES');
+-- This count × number of LynqForms = total LynqNodes that will be created
+```
+
+### Alles in einem Skript [#automated-script]
+
+Speichere das Skript als `verify_view.sql` und starte es mit `mysql -u root < verify_view.sql`:
+
+```sql
+USE mydb;
+
+SELECT '=== Structure ===' AS step;
+DESCRIBE node_configs;
+
+SELECT '=== Required columns ===' AS step;
+SELECT
+    MAX(CASE WHEN COLUMN_NAME = 'node_id'   THEN 'FOUND' ELSE 'MISSING' END) AS uid_column,
+    MAX(CASE WHEN COLUMN_NAME = 'is_active' THEN 'FOUND' ELSE 'MISSING' END) AS activate_column
+FROM INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA = 'mydb' AND TABLE_NAME = 'node_configs';
+
+SELECT '=== Activate distribution ===' AS step;
+SELECT is_active, COUNT(*) AS count FROM node_configs GROUP BY is_active;
+
+SELECT '=== Duplicate UIDs (must be empty) ===' AS step;
+SELECT node_id, COUNT(*) FROM node_configs GROUP BY node_id HAVING COUNT(*) > 1;
+
+SELECT '=== NULL UIDs (must be empty) ===' AS step;
+SELECT * FROM node_configs WHERE node_id IS NULL OR node_id = '';
+
+SELECT '=== Sample rows ===' AS step;
+SELECT * FROM node_configs LIMIT 10;
+
+SELECT '=== Expected LynqNodes ===' AS step;
+SELECT COUNT(*) AS active_rows
+FROM node_configs
+WHERE is_active IN ('1', 'true', 'TRUE', 'yes', 'YES');
+```
+
+### Nachdem der Hub läuft [#after-deploying-the-hub]
+
+```bash
+kubectl get lynqhub my-hub -n lynq-system -o jsonpath='{.status}'
+# "desired" should match the active_rows count from Step 8 (times number of forms)
+
+kubectl get lynqnodes -n lynq-system
+# One LynqNode per active row per LynqForm
+```
+
+## Sicherheit: Zugriff auf Spalten begrenzen [#security-restrict-column-access]
+
+Gib dem Benutzer mit Leserechten nur Zugriff auf die View, nicht auf die Tabelle dahinter:
+
+```sql
+-- ❌ Too broad
+GRANT SELECT ON nodes.* TO 'node_reader'@'%';
+
+-- ✅ View only (sensitive columns never exposed)
+GRANT SELECT ON nodes.node_configs TO 'node_reader'@'%';
+```
+
+## Siehe auch [#see-also]
+
+- [Datenquelle](/docs/guides/datasource): Verbindung, Spaltenzuordnung, einfache Beispiele
+- [Templates](/docs/guides/templates): zugeordnete Variablen in einer LynqForm verwenden
+- [Datenquelle beisteuern](/docs/contribute/datasource-adapter): eine weitere Datenquelle unterstützen

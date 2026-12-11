@@ -199,7 +199,7 @@ What happens:
 1. Lynq creates an Ingress for each row (for example `acme-corp-ingress`).
 2. ExternalDNS finds the Ingress by its `external-dns.alpha.kubernetes.io/hostname` annotation.
 3. ExternalDNS creates an A or AAAA record that points at the Ingress load balancer IP.
-4. When the LynqNode is deleted, Lynq deletes the Ingress and ExternalDNS deletes the record.
+4. When the LynqNode is deleted, Lynq deletes the Ingress, and ExternalDNS deletes the record if it runs with `policy=sync`.
 
 Each row gets its own record:
 - `acme-corp.example.com` → 1.2.3.4

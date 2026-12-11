@@ -1,0 +1,256 @@
+---
+title: "Roadmap"
+description: "Die Roadmap von Lynq: was in v1.0 bis v1.2 fertig ist (Datenquellen, lynq render, Lifecycle-Hooks) und was für v1.3 (Node-Sharding, mehr Multi-Tenancy) und danach geplant ist."
+source: "21264319d6fd"
+---
+Was in v1.0, v1.1 und v1.2.1 fertig wurde und was für die nächsten Releases geplant ist.
+
+## v1.0 ✅ [#v10-]
+
+<Callout type="info" title="Status">
+
+Veröffentlicht
+
+</Callout>
+
+### Features [#features]
+- ✅ Erster Adapter für Datenquellen
+- ✅ Ressourcen aus Templates
+- ✅ Server-Side Apply (SSA)
+- ✅ Abhängigkeiten als DAG
+- ✅ Lebenszyklus über Policies (Creation/Deletion/Conflict)
+- ✅ Patch-Strategien (apply/merge/replace)
+- ✅ Periodischer Requeue alle 30 Sekunden
+- ✅ Watch-Predicates für untergeordnete Ressourcen
+- ✅ Mehrere Templates pro Hub
+- ✅ Validierung per Webhook
+- ✅ Prometheus-Metriken
+- ✅ Grafana-Dashboard und Alert-Regeln für den AlertManager
+- ✅ Dokumentation
+
+### Performance [#performance]
+- ✅ Ereignisgesteuerte Architektur
+- ✅ Optimierter Reconcile
+- ✅ Namespaces über Labels verfolgen
+- ✅ Effiziente Datenbankabfragen
+
+## v1.1 ✅ [#v11-]
+
+<Callout type="info" title="Schwerpunkt">
+
+Ressourcen in mehreren Namespaces und ein leichterer Betrieb
+
+</Callout>
+
+### Neue Features [#new-features]
+
+- ✅ **Helm-Chart**
+  - Helm-Chart über GitHub Releases
+  - Öffentliches Repository: https://k8s-lynq.github.io/lynq
+  - Anpassbare Values und Upgrades mit `helm upgrade`
+
+- ✅ **Ressourcen in anderen Namespaces**
+  - Mit `targetNamespace` legt Lynq Ressourcen eines Nodes in einem anderen Namespace an
+  - Labels (`lynq.sh/node`, `lynq.sh/node-namespace`) ordnen diese Ressourcen ihrem Node zu
+  - Die Zuordnung gilt pro Ressource: Owner References im selben Namespace, Labels in anderen
+  - Zwei Watches: `Owns()` für denselben Namespace und `Watches()` mit Label-Selector für andere
+  - So lassen sich Nodes und Teams über Namespaces trennen
+
+- ✅ **Verwaiste Ressourcen aufräumen**
+  - Ressourcen, die aus einem Template verschwinden, räumt der nächste Reconcile auf
+  - Grundlage ist das Statusfeld `appliedResources`
+  - Berücksichtigt die DeletionPolicy (Delete/Retain)
+  - Behaltene Ressourcen bekommen Labels, damit ein Label-Selector sie findet
+
+- ✅ **Kompatibel mit Terraform** (v1.1.2)
+  - `hubId` ist unveränderlich, durchgesetzt über `x-kubernetes-validations`
+  - Durch `x-kubernetes-list-type: map` werden Ressourcen-Arrays direkt aktualisiert statt komplett neu angelegt
+  - Ressourcen mit `DeletionPolicy=Retain` werden über Labels verfolgt. Lynq wertet die Deletion Policy schon beim Anlegen aus
+
+- ✅ **Neuer Name: Lynq** (v1.1.9)
+  - Aus tenant-operator wird Lynq
+  - Neue CRD-Namen: TenantRegistry → LynqHub, TenantTemplate → LynqForm, Tenant → LynqNode
+  - Die API-Gruppe heißt jetzt `*.lynq.sh`
+
+- ✅ **Variablen `.hostOrUrl` / `.host` veraltet** (v1.1.11)
+  - Ersatz: `extraValueMappings` und die Template-Funktion `toHost()`
+  - Entfällt mit v1.3.0 (siehe unten „Breaking Changes“)
+
+- ✅ **Überspringen bei Fehlern und striktes Rendern** (v1.1.14)
+  - Das Feld `skipOnDependencyFailure` legt fest, ob Lynq eine Ressource anlegt, wenn ihre Abhängigkeiten fehlschlagen
+  - Fehlende Variablen im Template sind jetzt ein Fehler, bisher wurden sie unbemerkt zu leeren Werten
+  - Bugfixes bei `ignoreFields`
+
+- ✅ **Schrittweiser Rollout mit maxSkew** (v1.1.16)
+  - Begrenzt, wie viele LynqNodes eine LynqForm-Änderung gleichzeitig aktualisiert
+  - Log-Level konfigurierbar, standardmäßig weniger Ausgaben
+
+- ✅ **Lynq Dashboard v1.0** (v1.1.17)
+  - Web-UI, die den Status des Operators zeigt und überwacht
+  - Topologieansicht von Hub → Form → Node, der Problemmodus hebt Fehler hervor
+  - Übersicht, Detailseiten mit Conditions, Events und YAML, globale Suche
+  - Englisch und Koreanisch, Dark und Light Mode, einstellbare automatische Aktualisierung
+
+- ✅ **Bessere Performance** (v1.1.19)
+  - Cache für gerenderte Templates, unnötige SSA-Applies entfallen
+  - Weniger CPU-Last und Allokationen in Reconcile-Schleifen
+
+- ✅ **Neue Drift-Korrektur** (v1.1.20)
+  - Nur noch eine Annotation entscheidet über das Überspringen: genau ein API-Schreibvorgang pro erfolgreichem Apply
+  - Periodischer Force-Reapply (ca. 10 min, konfigurierbar) als Sicherheitsnetz gegen externe Änderungen
+  - Deadlock bei maxSkew behoben (der Readiness-Timeout zählt ab dem Start des Apply)
+
+- ✅ **Effizienter im Leerlauf** (v1.1.21)
+  - Ein Reconcile ohne Änderungen schreibt keinen Status mehr und löst so nicht endlos neue Reconciles aus
+  - Gemeinsame Template-Engine (die sprig-FuncMap wird nicht mehr bei jedem Rendern neu gebaut)
+
+- ✅ **Datenbankverbindungen wiederverwenden** (v1.1.22)
+  - Pro LynqHub ein Connection-Pool über alle Syncs, neu aufgebaut nur bei geänderten Verbindungseinstellungen
+  - Eine Deadline für Abfragen begrenzt, wie lange eine unerreichbare Datenbank unbemerkt bleibt
+  - maxSkew richtet sich nach dem Stand im API-Server, nicht nach dem Informer-Cache
+
+- ✅ **Genauere Readiness und Rollouts** (v1.1.23)
+  - Ressourcen, die schon Ready waren und es nicht mehr sind (Pod verloren, Node-Drain), gelten nicht mehr nach einem Timeout als fehlgeschlagen
+  - Von Lynq gestartete Rollouts werden an der Spec-Änderung im Cluster erkannt
+  - `progressDeadlineSeconds` meldet stockende Rollouts, sich erholende Nodes zählen nicht mehr als fehlgeschlagen
+
+## v1.2 [#v12]
+
+<Callout type="info" title="Schwerpunkt">
+
+Weitere Datenquellen und mehr Observability
+
+</Callout>
+
+### Neue Features [#new-features-1]
+
+- ✅ **PostgreSQL und SQLite als Datenquellen** (v1.2.0)
+  - Connection-Pooling und TLS-Prüfung für PostgreSQL
+  - SQLite-Dateien schreibgeschützt, beschränkt auf den Namespace des Hubs
+
+- ✅ **Verlässlicher Status, sichere Installation** (v1.2.0)
+  - `lynq render` in der CLI zeigt ohne Cluster und Datenbank, was eine LynqForm pro Zeile anlegt
+  - Ein Deployment, dessen Rolling Update hängt, gilt nicht mehr wegen seiner alten Pods als Ready
+  - Ein Konflikt wird nur noch als Konflikt gemeldet, nicht zusätzlich als Fehler. Findet ihn das periodische Apply, bleibt er sichtbar, bis er gelöst ist
+  - Ein `targetNamespace` mit Template steht jetzt im LynqNode, so findet und zählt Lynq seine Ressourcen
+  - Für das Helm-Chart genügt `--create-namespace`, und es löscht den selbst angelegten Namespace nie
+
+- ✅ **Lifecycle-Hooks** (v1.2.1)
+  - `spec.hooks` in einer LynqForm führt für jeden LynqNode einen Job aus: `preApply`, `postApply`, `preDelete` und `postDelete`
+  - `preApply` hält eine Revision auf, bis er erfolgreich war, `postApply` entscheidet über `Ready`. Lösch-Hooks halten den Finalizer und werden in wachsenden Abständen wiederholt
+  - `.deleteReason` sagt einem Lösch-Hook, warum die Zeile wegfiel. Mit `lynq.sh/retry-hooks` und `lynq.sh/skip-hooks` lässt sich ein Hook wiederholen oder überspringen
+
+- ✅ **Neustarts aus der CI, sicheres Deinstallieren** (v1.2.1)
+  - `spec.rollout.restartedAt` startet die Workloads aller Nodes neu, schrittweise wie jeder LynqForm-Rollout. Gedacht für CIs, die ein veränderliches Tag wie `latest` pushen
+  - `helm uninstall` behält die CRDs und damit jeden LynqHub, jede LynqForm und jeden LynqNode
+  - NetworkPolicies, HPAs und PDBs, die du aus einer LynqForm entfernst, räumt Lynq auf
+  - Labels und Annotations aus `spec.metadata` einer Ressource kommen im Cluster an, und der Webhook akzeptiert Mapping-Variablen in Templates für Namen und Metadaten
+
+- [ ] PostgreSQL-Abfragen optimieren
+
+- [ ] **Erweitertes Metriken-Dashboard**
+  - Metriken mehrerer Nodes im Blick
+  - Performance-Analysen
+
+### Verbesserungen [#improvements]
+- [ ] Bessere Fehlermeldungen
+- [ ] Bessere Performance
+- [ ] Mehr Template-Funktionen
+- [ ] Bessere Beispiele in der Dokumentation
+
+## v1.3 [#v13]
+
+<Callout type="info" title="Schwerpunkt">
+
+Skalierung und mehr Multi-Tenancy
+
+</Callout>
+
+### Neue Features [#new-features-2]
+
+- [ ] **Node-Sharding für große Installationen**
+  - Nodes horizontal auf mehrere Operator-Instanzen verteilen
+  - Verteilung über einen Shard-Key
+  - Lastverteilung zwischen Shards
+  - Shards neu verteilen und migrieren
+  - Wofür:
+    - 10.000 Nodes und mehr pro Cluster
+    - Fehler von Nodes auf einzelne Shards begrenzen
+    - Weniger Ressourcenverbrauch im Controller
+    - Operator-Replicas unabhängig skalieren
+
+- [ ] **Stärkere Isolation zwischen Tenants**
+  - Prioritäten und Ressourcenquoten für Nodes
+  - Rate-Limits pro Node
+  - Nodes mit eigenen Tags versehen und filtern
+
+### Breaking Changes [#breaking-changes]
+
+<Callout type="error" title="Breaking Changes in v1.3.0">
+
+Diese veralteten Features entfallen mit v1.3.0:
+
+</Callout>
+
+- [ ] **Variablen `.hostOrUrl` und `.host` entfallen**
+  - **Veraltet seit**: v1.1.11
+  - **Entfernt in**: v1.3.0
+  - **Was zu tun ist**: auf `extraValueMappings` und die Template-Funktion `toHost()` umstellen
+  - **Auswirkung**: LynqHubs mit `valueMappings.hostOrUrl` bestehen die Validierung nicht mehr
+  - **Migration**:
+    ```yaml
+    # Before (deprecated - will fail in v1.3.0)
+    valueMappings:
+      uid: node_id
+      hostOrUrl: domain_url  # ❌ Removed
+      activate: is_active
+
+    # After (v1.3.0+)
+    valueMappings:
+      uid: node_id
+      activate: is_active
+    extraValueMappings:
+      nodeUrl: domain_url    # ✅ Use extraValueMappings
+
+    # In templates: {{ .nodeUrl | toHost }}
+    ```
+  - **Grund**: Ein Pflichtfeld für Host oder URL setzt Webhosting voraus. Ohne dieses Feld ordnet ein Hub nur die Spalten zu, die seine Templates verwenden
+
+### Verbesserungen [#improvements-1]
+- [ ] Schnellerer Reconcile bei vielen Nodes
+- [ ] Status besser melden und zusammenfassen
+- [ ] Datenbankabfragen besser bündeln
+- [ ] Bessere Metriken und Empfehlungen zur Skalierung
+
+## An der Roadmap mitwirken [#contributing-to-roadmap]
+
+So beeinflusst du die Roadmap:
+
+1. **Diskussion starten**: Beschreibe deinen Anwendungsfall
+2. **Für Features stimmen**: Unterstütze vorhandene Vorschläge
+3. **PRs einreichen**: Setze Features selbst um
+4. **Mitreden**: Beteilige dich an Diskussionen
+
+## Was stabil bleibt [#stability-commitments]
+
+### API [#api-stability]
+- v1-API: stabil, keine Breaking Changes
+- Künftige Versionen: mit Migrationsanleitung
+- Veraltete Features: 6 Monate Vorlauf
+
+### Abwärtskompatibilität [#backwards-compatibility]
+- Änderungen am Datenbankschema: automatische Migration
+- Template-Syntax: abwärtskompatibel
+- Metriken: keine Breaking Changes ohne Ankündigung
+
+## Mitmachen [#getting-involved]
+
+- 💬 Diskussionen: https://github.com/k8s-lynq/lynq/discussions
+- 🐛 Issues: https://github.com/k8s-lynq/lynq/issues
+- 🔔 Neue Releases: Repository beobachten (Watch)
+
+## Siehe auch [#see-also]
+
+- [Contributing Guide](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)
+- [Entwicklung](/docs/contribute/development)
+- [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions)

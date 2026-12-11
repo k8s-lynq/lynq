@@ -1,0 +1,207 @@
+---
+title: "Installation"
+description: "Lynq mit Helm (empfohlen), Kustomize oder aus dem Quellcode auf einem Kubernetes-Cluster mit cert-manager installieren. Außerdem: prüfen, konfigurieren, aktualisieren und deinstallieren."
+source: "2c4d1c9ef0f2"
+---
+Auf einem Produktions- oder Staging-Cluster installierst du Lynq mit Helm, mit Kustomize oder aus dem Quellcode. Willst du Lynq erst auf einem lokalen kind-Cluster ausprobieren, starte mit dem [Quickstart](/docs/quickstart).
+
+## Voraussetzungen [#prerequisites]
+
+| Komponente | Mindestversion | Hinweise |
+|-----------|----------------|-------|
+| Kubernetes | v1.28 | Ab v1.28 in Produktion im Einsatz. E2E-Tests auf v1.32 bis v1.34 |
+| kubectl | passend zum Cluster | |
+| cert-manager | v1.13.0 | Erforderlich. Stellt die TLS-Zertifikate der Webhooks aus und erneuert sie. |
+
+### cert-manager installieren [#install-cert-manager]
+
+Bevor du Lynq installierst, muss cert-manager laufen. Er stellt die TLS-Zertifikate für die Admission-Webhooks von Lynq aus und erneuert sie:
+
+```bash
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+
+# Wait for all three cert-manager components to be ready
+kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
+  deployment/cert-manager \
+  deployment/cert-manager-webhook \
+  deployment/cert-manager-cainjector
+```
+
+Läuft cert-manager schon (ab v1.13.0), überspringe diesen Schritt.
+
+## Lynq installieren [#install]
+
+### Helm (empfohlen) [#helm-recommended]
+
+```bash
+helm repo add lynq https://k8s-lynq.github.io/lynq
+helm repo update
+
+helm install lynq lynq/lynq \
+  --namespace lynq-system \
+  --create-namespace
+```
+
+`--create-namespace` legt `lynq-system` an. Um den Namespace kümmert sich dann Helm und nicht das Chart. Damit das Chart das erkennt, liest es die Namespaces (`get` auf Namespaces). Darf der Account, unter dem Helm läuft, das nicht, ergänze `--set namespace.create=false`. Dann fragt das Chart nichts ab.
+
+Dasselbe Flag brauchst du, wenn du das Chart mit `--version` auf eine Version bis 1.1.23 festlegst. Sonst bricht die Installation mit `namespaces "lynq-system" already exists` ab.
+
+Das Chart installiert in `namespace.name` (`lynq-system`), nicht in den Namespace aus `--namespace`. Gib also bei beiden denselben an. Weicht der Namespace des Releases ab, legt das Chart `lynq-system` selbst an.
+
+Alle Werte stehen in der [README des Helm-Charts](https://github.com/k8s-lynq/lynq/blob/main/chart/README.md).
+
+### Kustomize [#kustomize]
+
+`config/default` allein setzt das Image auf `lynq:latest`, und das gibt es in keiner Registry. Installiere deshalb über ein kleines Overlay, das Release und Image festlegt (Image-Tags haben kein `v`):
+
+```yaml title="lynq/kustomization.yaml"
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.2.1
+images:
+  - name: lynq
+    newName: ghcr.io/k8s-lynq/lynq
+    newTag: 1.2.1
+```
+
+```bash
+kubectl apply -k lynq/
+```
+
+Behalte das Overlay: Beim [Upgrade](/docs/upgrade#kustomize) änderst du darin `ref` und `newTag`.
+
+### Aus dem Quellcode [#from-source]
+
+```bash
+git clone https://github.com/k8s-lynq/lynq.git
+cd lynq
+make install                                    # install CRDs
+make deploy IMG=ghcr.io/k8s-lynq/lynq:latest  # deploy operator
+```
+
+## Installation prüfen [#verify]
+
+```bash
+kubectl get deployment -n lynq-system lynq-controller-manager
+kubectl get crd | grep operator.lynq.sh
+```
+
+Diese CRDs sollten erscheinen:
+```
+lynqhubs.operator.lynq.sh
+lynqforms.operator.lynq.sh
+lynqnodes.operator.lynq.sh
+```
+
+Startet der Operator-Pod immer wieder neu, prüf zuerst die TLS-Zertifikate der Webhooks:
+```bash
+kubectl describe pod -n lynq-system -l control-plane=controller-manager
+```
+
+## Konfiguration [#configuration]
+
+### Ressourcenlimits [#resource-limits]
+
+```yaml
+# config/manager/manager.yaml (shipped defaults)
+resources:
+  limits:
+    cpu: 500m
+    memory: 128Mi
+  requests:
+    cpu: 10m
+    memory: 64Mi
+```
+
+Gib dem Operator mehr Speicher, bevor du über ein paar Hundert LynqNodes hinausgehst. Benchmarks und ein Modell für CPU und Speicher findest du unter [Ressourcenbedarf](/docs/operate/sizing).
+
+### Parallelität [#concurrency]
+
+```yaml
+args:
+  - --hub-concurrency=3    # concurrent hub syncs (default: 3)
+  - --form-concurrency=5   # concurrent form reconciliations (default: 5)
+  - --node-concurrency=10  # concurrent node reconciliations (default: 10)
+  - --leader-elect
+```
+
+### Mehrere Architekturen [#multi-architecture]
+
+Die Images gibt es für `linux/amd64` und `linux/arm64` unter einem gemeinsamen Multi-Arch-Tag. Jeder Kubernetes-Node zieht das Image für seine Architektur.
+
+## Upgrade [#upgrade]
+
+Die Schritte mit und ohne Helm, der Weg zurück und alles, was sich von 1.1.23 zu 1.2.0 und von 1.2.0 zu 1.2.1 ändert, stehen unter [Upgrade](/docs/upgrade). Das sind die Befehle:
+
+```bash
+# Helm: the chart updates the CRDs too
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 -f lynq-values.yaml
+
+# Without Helm: CRDs first, then the rest (image tags have no "v")
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.2.1"
+kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.2.1 and ghcr.io/k8s-lynq/lynq:1.2.1
+```
+
+<Callout type="warn" title="Mit einem Chart bis 1.1.23 in einen anderen Namespace installiert?">
+
+Aktualisierst du so ein Release mit einem Chart bis 1.1.23, **löscht Helm `lynq-system`** und damit den Operator. Geh direkt auf 1.2.0 oder neuer. Siehe [Helm: worauf du achten solltest](/docs/upgrade#helm-things-to-watch).
+
+</Callout>
+
+## Deinstallieren [#uninstall]
+
+Verwenden deine LynqForms [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks)? Löschst du LynqNodes oder die CRDs, während der Operator läuft, starten die Hooks `preDelete` und `postDelete` jedes LynqNodes. Lösche LynqNodes und CRDs vor dem Operator. Ist er weg, behalten die LynqNodes ihren Finalizer und werden nicht mehr gelöscht, ob mit oder ohne Hooks. Sollen beim Deinstallieren keine Delete-Hooks laufen, markiere vorher alle LynqNodes, solange der Operator noch läuft:
+
+```bash
+kubectl annotate lynqnodes --all -A lynq.sh/skip-hooks=true
+```
+
+```bash
+# Remove operator (keeps CRDs and node data; crds.keep, the default).
+# A release still on a chart up to 1.2.0 deletes the CRDs and every LynqHub,
+# LynqForm and LynqNode instead: upgrade it first (see the warning below).
+helm uninstall lynq --namespace lynq-system
+# lynq-system stays (Helm does not delete the namespace); remove it when nothing else lives there:
+# kubectl delete namespace lynq-system
+# or: kubectl delete -k config/default
+
+# Remove CRDs — this deletes all LynqHub, LynqForm, and LynqNode resources
+make uninstall
+# or: kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
+```
+
+<Callout type="warn" title="CRDs löschen heißt Daten löschen">
+
+Mit den CRDs löschst du alle LynqHubs, LynqForms und LynqNodes. Sichere die Manifeste deiner LynqHubs und LynqForms, bevor du `make uninstall` oder `kubectl delete -k` ausführst. Beide löschen die CRDs.
+
+Helm-Charts bis 1.2.0 ignorieren `crds.keep`. Bei so einem Release löscht auch `helm uninstall` die CRDs. Neuere Charts behalten sie, aber erst, wenn das Release auf ein solches Chart aktualisiert ist.
+
+</Callout>
+
+## Probleme bei der Installation [#troubleshooting-installation]
+
+**`no such file or directory: tls.crt`**: cert-manager ist nicht installiert oder nicht Ready.
+```bash
+kubectl get pods -n cert-manager
+# If missing: install cert-manager (see Prerequisites above)
+kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
+```
+
+**`AlreadyExists` bei CRDs**: bei Upgrades normal. Das Apply ist idempotent.
+
+**`namespaces "lynq-system" already exists`**: Die Installation lief mit `--create-namespace` und einem Chart bis 1.1.23. Dort steht `namespace.create` standardmäßig auf `true`. Ergänze `--set namespace.create=false`. Hat `helm install` ein fehlgeschlagenes Release hinterlassen, führe vorher `helm uninstall lynq -n lynq-system` aus.
+
+**`ImagePullBackOff`**: Der Cluster erreicht `ghcr.io` nicht. Prüfe die Network Policies oder hinterlege ein Image-Pull-Secret.
+
+**`Forbidden: cannot create resource`**: Die RBAC-Regeln fehlen.
+```bash
+kubectl apply -f config/rbac/
+```
+
+## Siehe auch [#see-also]
+
+- [Quickstart](/docs/quickstart): das Beispiel customer-web auf einem lokalen kind-Cluster
+- [Konfiguration](/docs/reference/configuration): alle Flags und Einstellungen des Operators
+- [Sicherheit](/docs/operate/security): RBAC, Zugangsdaten und Audit-Logs
+- [Monitoring](/docs/operate/monitoring): Prometheus-Metriken und Alerts

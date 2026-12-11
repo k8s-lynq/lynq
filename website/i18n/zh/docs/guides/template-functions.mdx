@@ -1,0 +1,318 @@
+---
+title: "模板语法参考"
+description: "Lynq 模板语法参考：可用变量、自定义函数（toHost、trunc63、sha1sum、fromJson）、Sprig 函数库，以及较长模板的写法。"
+source: "f734ee7b5df1"
+---
+Lynq 模板使用 Go `text/template`，可以调用 Sprig 函数和若干 Lynq 函数。模板中的变量包括数据行映射的各列，以及 LynqHub 和 LynqForm 的名称。
+
+<Callout type="info" title="相关页面">
+
+- [模板](/docs/guides/templates)：快速入门和最佳实践
+- [模板类型转换](/docs/guides/typed-values)：用 `int`、`float`、`bool` 处理 Kubernetes 字段
+- [模板调试与迁移](/docs/guides/debug-templates)：常见错误和模板迁移
+
+</Callout>
+
+## 可用变量 [#available-variables]
+
+### 必需变量 [#required-variables]
+
+每个模板都有这两个变量：
+
+```yaml
+.uid         # Node unique identifier (from uid mapping)
+.activate    # Activation status (from activate mapping)
+```
+
+### 上下文变量 [#context-variables]
+
+Lynq 会加入 LynqHub 和 LynqForm 的名称：
+
+```yaml
+.hubId        # LynqHub name
+.templateRef  # LynqForm name
+```
+
+### 钩子变量（仅限钩子 Job） [#hook-variables-hook-jobs-only]
+
+在[生命周期钩子](/docs/concepts/lifecycle-hooks)的 Job `spec` 中，除了以上变量，还可以使用：
+
+```yaml
+.hook.stage     # PreApply, PostApply, PreDelete or PostDelete
+.hook.id        # The hook's id
+.hook.revision  # Apply hooks: the revision the hook runs for. Delete hooks: the LynqNode UID
+.deleteReason   # row-deleted, deactivated, form-unlinked or manual. Empty in apply hooks
+```
+
+资源模板中没有这些变量。模板渲染启用了 `missingkey=error`，所以在资源中写 `{{ .hook.id }}` 会报渲染错误，而不是得到空字符串。
+
+### 自定义变量 [#custom-variables]
+
+来自 LynqHub 的 `extraValueMappings`：
+
+```yaml
+spec:
+  extraValueMappings:
+    planId: subscription_plan
+    region: deployment_region
+    dbHost: database_host
+```
+
+在模板中按变量名读取：
+
+```yaml
+.planId   # Maps to subscription_plan column
+.region   # Maps to deployment_region column
+.dbHost   # Maps to database_host column
+```
+
+### 已弃用的变量 [#deprecated-variables]
+
+<Callout type="error" title="已弃用">
+
+以下变量从 v1.1.11 起弃用，计划在 v1.3.0 中移除：
+
+```yaml
+.hostOrUrl   # Original URL/host from hub (from hostOrUrl mapping)
+.host        # Auto-extracted host from .hostOrUrl
+```
+
+**迁移方法：** 在 `extraValueMappings` 中映射该列，并改用 `toHost()` 函数。详见[模板调试与迁移](/docs/guides/debug-templates#migration-from-hostorurlhost)。
+
+</Callout>
+
+---
+
+## 自定义函数 [#built-in-custom-functions]
+
+下面是 Lynq 在 Sprig 之外增加的全部函数。`int`、`float` 和 `bool` 让值在渲染后的清单中保持对应的类型，详见[模板类型转换](/docs/guides/typed-values)。
+
+<TemplateFunctions />
+
+### `toHost(url)` [#tohosturl]
+
+从 URL 中提取主机名：
+
+```yaml
+# Input: https://acme.example.com:8080/path
+# Output: acme.example.com
+env:
+- name: HOST
+  value: "{{ .domainUrl | toHost }}"  # Use with extraValueMappings
+```
+
+### `trunc63(s)` [#trunc63s]
+
+截断到 63 个字符，即 Kubernetes 名称的长度上限：
+
+```yaml
+nameTemplate: "{{ printf \"%s-%s-deployment\" .uid .region | trunc63 }}"
+```
+
+### `sha1sum(s)` [#sha1sums]
+
+返回字符串的 SHA-1 哈希值。截取一段用作短名称，输入不变，名称就不变：
+
+```yaml
+nameTemplate: "app-{{ .uid | sha1sum | trunc 8 }}"
+```
+
+### `fromJson(s)` [#fromjsons]
+
+解析数据库列中的 JSON 字符串：
+
+```yaml
+# Database column: config = '{"apiKey":"sk-abc","endpoint":"https://api.example.com"}'
+env:
+- name: API_KEY
+  value: "{{ (.config | fromJson).apiKey }}"
+- name: ENDPOINT
+  value: "{{ (.config | fromJson).endpoint }}"
+```
+
+---
+
+## Sprig 函数（200+） [#sprig-functions-200]
+
+全部函数见 Sprig 文档：[https://masterminds.github.io/sprig/](https://masterminds.github.io/sprig/)。
+
+### 字符串函数 [#string-functions]
+
+```yaml
+nameTemplate: "{{ .uid | upper }}"
+nameTemplate: "{{ .uid | lower }}"
+value: "{{ .name | trim }}"
+value: "{{ .uid | replace \".\" \"-\" }}"
+value: "{{ .name | quote }}"
+```
+
+### 编码函数 [#encoding-functions]
+
+```yaml
+value: "{{ .secret | b64enc }}"
+value: "{{ .encoded | b64dec }}"
+value: "{{ .param | urlquery }}"
+value: "{{ .data | sha256sum }}"
+```
+
+### 默认值 [#default-values]
+
+`default` 用来替换空值。如果变量根本没有映射，则会直接报错，因为 Lynq 渲染时使用 `missingkey=error`。对于可能没有映射的变量，请用 `index` 读取：
+
+```yaml
+image: "{{ index . \"deployImage\" | default \"nginx:stable\" }}"  # deployImage may be unmapped
+port: "{{ index . \"appPort\" | default \"8080\" }}"              # appPort may be unmapped
+region: "{{ .region | default \"us-east-1\" }}"                     # region is mapped, may be empty
+```
+
+### 条件判断 [#conditionals]
+
+二选一时用 `ternary`，一行就能写完：
+
+```yaml
+# ternary vTrue vFalse condition
+env:
+- name: DEBUG
+  value: "{{ ternary \"true\" \"false\" (eq .planId \"enterprise\") }}"
+replicas: "{{ ternary 5 2 (eq .planId \"enterprise\") | int }}"
+```
+
+字符串由多个变量拼成，或条件比较复杂时，用 `if`/`else`：
+
+```yaml
+- name: HOST
+  value: "{{ if and .customDomain (eq .domainVerified \"true\") }}{{ .customDomain }}{{ else }}{{ .uid }}.default.svc{{ end }}"
+```
+
+### 列表 [#lists-and-iteration]
+
+```yaml
+annotations:
+  tags: "{{ list \"app\" .uid .region | join \",\" }}"
+```
+
+### 数学函数 [#math-functions]
+
+```yaml
+value: "{{ add .basePort 1000 }}"
+value: "{{ mul .cpuLimit 2 }}"
+value: "{{ max .minReplicas 3 }}"
+```
+
+---
+
+## 模板渲染过程 [#template-rendering-process]
+
+### 1. 收集变量 [#1-variable-collection]
+
+LynqHub 控制器从数据行中取得变量，再加上上下文变量：
+
+```
+uid       = "acme-corp"
+activate  = "true"
+planId    = "enterprise"           # from extraValueMappings
+domainUrl = "https://acme.ex.com"  # from extraValueMappings
+hubId     = "customer-hub"         # context
+templateRef = "customer-web-app"   # context
+```
+
+### 2. 渲染模板 [#2-template-evaluation]
+
+渲染在两处进行。LynqHub 控制器创建或更新 LynqNode 时，先渲染各资源的元数据，再写入 LynqNode 的 spec（`render.ResolveForm`）：
+
+1. `nameTemplate` 渲染为资源名称。
+2. `targetNamespace` 渲染为命名空间。
+3. `labelsTemplate` 渲染为标签。
+4. `annotationsTemplate` 渲染为注解。
+
+资源的 `spec` 在 LynqNode 中仍是模板。LynqNode 控制器应用资源时，根据 LynqNode 的注解重新得到变量，再渲染其中的每个字符串。
+
+### 3. 应用资源 [#3-resource-application]
+
+用 Server-Side Apply 把渲染好的资源应用到 Kubernetes，字段管理器设为 Lynq 自己（`fieldManager: lynq-operator`）。
+
+---
+
+## 进阶写法 [#advanced-template-techniques]
+
+### 局部变量 [#local-variables]
+
+重复的表达式可以存入局部变量。Lynq 逐个渲染字符串，所以变量只在声明它的字符串内有效：
+
+```yaml
+nameTemplate: |-
+  {{- $base := printf "%s-%s" .uid (.region | default "default") -}}
+  {{ $base | trunc63 }}-web
+```
+
+### 多层应用程序共用表达式 [#multi-tier-with-shared-variable]
+
+下面两个名称都来自同一个 `$base` 表达式。变量不能跨字段使用，所以每个字符串都要重新声明：
+
+```yaml
+deployments:
+  - id: web
+    nameTemplate: |-
+      {{- $base := printf "%s-%s" .uid (.region | default "default") -}}
+      {{ $base | trunc63 }}-web
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: "{{ index . \"webReplicas\" | default \"2\" | int }}"
+        template:
+          spec:
+            containers:
+              - name: web
+                image: "{{ index . \"webImage\" | default \"nginx:stable\" }}"
+                env:
+                  - name: API_ENDPOINT
+                    # A Service named like the api Deployment, in the same namespace
+                    value: "{{ $base := printf \"%s-%s\" .uid (.region | default \"default\") }}http://{{ $base | trunc63 }}-api"
+  - id: api
+    nameTemplate: |-
+      {{- $base := printf "%s-%s" .uid (.region | default "default") -}}
+      {{ $base | trunc63 }}-api
+    dependIds: [web]
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: "{{ index . \"apiReplicas\" | default \"3\" | int }}"
+        template:
+          spec:
+            containers:
+              - name: api
+                image: "{{ index . \"apiImage\" | default \"api:latest\" }}"
+                env:
+                  - name: DATABASE_URL
+                    value: "postgres://{{ .dbHost }}:5432/{{ .uid }}"
+```
+
+### 用 range 遍历列表 [#range-over-lists]
+
+```yaml
+data:
+  endpoints.txt: |
+    {{- range $i, $region := list "us-east-1" "us-west-2" "eu-west-1" }}
+    {{ $region }}.example.com
+    {{- end }}
+```
+
+### 解析嵌套 JSON [#complex-json-parsing]
+
+```yaml
+# Database column: config = '{"db":{"host":"localhost","port":5432}}'
+env:
+- name: DB_HOST
+  value: "{{ ((.config | fromJson).db).host }}"
+- name: DB_PORT
+  value: "{{ ((.config | fromJson).db).port }}"
+```
+
+## 另请参阅 [#see-also]
+
+- [模板](/docs/guides/templates)：入门示例和最佳实践
+- [模板类型转换](/docs/guides/typed-values)：用 `int`、`float`、`bool` 处理 Kubernetes 的数值和布尔字段
+- [模板调试与迁移](/docs/guides/debug-templates)：常见错误和调试工具
+- [API 参考](/docs/reference/api)：LynqForm CRD 结构

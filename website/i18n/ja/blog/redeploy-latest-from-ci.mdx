@@ -1,0 +1,154 @@
+---
+title: "タグを変えずに、CI から latest イメージを数テナントずつ再デプロイする"
+description: "CI が新しい latest を push し、LynqForm の spec.rollout.restartedAt を設定します。Lynq は各テナントの Deployment を maxSkew 個ずつ再起動し、Ready にならなければそこで止まります。"
+date: 2026-12-09
+author: Lynq Team
+kind: tutorial
+tags: [rollout, operations, ci]
+source: "ec8cdd33bd82"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "restart") */}
+
+CI から `latest` を push するやり方はそのままで、全テナントの Deployment を再起動するループだけを、パッチ1回に置き換えます。LynqForm の `spec.rollout.restartedAt` を設定すると、Lynq がテナントを `maxSkew` 個ずつ再起動します。再起動後に Ready にならないものがあれば、残りに広がる前にロールアウトが止まります。
+
+**この記事の内容**
+
+- [準備するもの](#what-do-you-need)
+- [CI の再起動ループの問題点](#what-goes-wrong-with-a-restart-loop-in-ci)
+- [Lynq にテナントを再起動させる](#how-do-i-let-lynq-restart-the-tenants)
+- [CI ジョブに必要なもの](#what-does-the-ci-job-need)
+- [再起動の流れ](#what-does-a-restart-look-like)
+- [新しいビルドが壊れていたとき](#what-happens-when-the-new-build-is-broken)
+- [壊れたビルドから復旧する](#how-do-i-recover-from-a-broken-build)
+- [この記事で扱わないこと](#what-does-this-not-cover)
+- [よくある質問](#faq)
+
+## 準備するもの [#what-do-you-need]
+
+Lynq 1.2.1 以降が動いているクラスターと、[クイックスタート](/docs/quickstart)の MySQL データベース、Kubernetes ノードからプルできるレジストリを使います。10店舗のテーブルと LynqHub は [LynqForm の変更を反映する記事](/blog/rollout-lynqform-change)のものを使い、専用の Namespace `redeploy` に置きます。
+
+<RepoFile path="examples/rollout/lynqhub.yaml" />
+
+ここでは、CI の push 先の代わりに、ローカルのレジストリ `localhost:5001` を使います。正常なビルドは `nginx`、壊れたビルドは `busybox` です。`busybox` はすぐに終了するので、リクエストに応答することはありません。
+
+## CI の再起動ループの問題点 [#what-goes-wrong-with-a-restart-loop-in-ci]
+
+よくあるパイプラインは、イメージをビルドして `latest` として push し、テナントの一覧を取得して、各テナントの Deployment を再起動します（`kubectl rollout restart` か、`kubectl.kubernetes.io/restartedAt` のパッチ）。`imagePullPolicy: Always` なら、新しい Pod は必ず新しい `latest` をプルします。
+
+<Illustration id="restart-loop" />
+
+再起動のコマンドは、API サーバーが受け付けた時点で終わります。そのため、ループは数秒で全テナントを再起動してしまいます。壊れたビルドでも、失敗が表に出る前に全テナントへ届きます。Lynq もこれを止められません。Lynq が始めたものではない再起動は、Lynq から見れば、Ready だったリソースが一時的に Pod を失っただけだからです。`maxSkew` も `progressDeadlineSeconds` も効きません。しかも CI ジョブには、全 Deployment への書き込み権限と、独自のテナント一覧が必要になります。
+
+## Lynq にテナントを再起動させる [#how-do-i-let-lynq-restart-the-tenants]
+
+LynqForm に、同時に更新する数の上限、中身が入れ替わるタグ、`imagePullPolicy: Always` を設定します。
+
+<RepoFile path="examples/rollout-restart/lynqform.yaml" />
+
+再デプロイするには、`spec.rollout.restartedAt` にビルド番号などの新しい値を設定します。Lynq はその値を、LynqForm にあるすべての Deployment、StatefulSet、DaemonSet の Pod テンプレートに、`lynq.sh/restarted-at` アノテーションとして書き込みます。Pod テンプレートが変わるので、各ワークロードの Pod が入れ替わり、新しい Pod が `latest` をプルし直します。
+
+<Illustration id="restart-paced" />
+
+このフィールドは LynqForm の spec の一部なので、値を変えると、イメージの変更と同じように LynqForm のロールアウトになります。同時に再起動する LynqNode は最大 `maxSkew` 個で、LynqNode が Ready になると更新枠が空きます。再起動後に Ready にならなければ、`progressDeadlineSeconds` でロールアウトが止まります。ほかのリソース（Service や ConfigMap）には影響しません。
+
+LynqForm を適用し、10店舗すべてがそろうのを待ちます。
+
+<Captured name="rr-01-get-form" />
+
+## CI ジョブに必要なもの [#what-does-the-ci-job-need]
+
+必要なのは、LynqForm 1つを読み取り、パッチする権限だけです。
+
+<RepoFile path="examples/rollout-restart/ci-rbac.yaml" />
+
+Deployment への権限は要らなくなり、テナントの一覧を取得する必要もありません。
+
+<Captured name="rr-02-can-i-patch" />
+
+<Captured name="rr-03-can-i-deploy" />
+
+CI で実行するのは、スクリプト1つです。`restartedAt` をパッチし、LynqForm コントローラーが新しい generation を認識して、ロールアウトが `Complete`（終了コード 0）か `Failed`（終了コード 1）になるまで待ちます。
+
+<RepoFile path="examples/rollout-restart/restart.sh" />
+
+Jenkins のパイプラインなら、push のあとのデプロイステージは呼び出し1行になります。
+
+```groovy
+stage("Deploy") {
+    sh "./restart.sh shops web build-${env.BUILD_NUMBER}"
+}
+```
+
+## 再起動の流れ [#what-does-a-restart-look-like]
+
+新しい `latest` を push したあと、CI は ServiceAccount `ci` でスクリプトを実行します。
+
+<Captured name="rr-04-restart" />
+
+待っている間に LynqForm を見ると、`maxSkew` のとおり2つの LynqNode が更新中です。
+
+<Captured name="rr-05-get-form-in-progress" />
+
+新しい値が付いている Deployment は2つで、残りの8つはまだ再起動していません。
+
+<Captured name="rr-06-deployments-in-progress" />
+
+スクリプトが終了コード 0 で終わったときには、全店舗が新しいビルドで再起動し、Ready になっています。
+
+<Captured name="rr-07-deployments-complete" />
+
+## 新しいビルドが壊れていたとき [#what-happens-when-the-new-build-is-broken]
+
+CI が壊れたビルドを `latest` として push し、次のビルド番号でスクリプトを実行したとします。
+
+<Illustration id="restart-stall" />
+
+<Captured name="rr-08-restart-broken" />
+
+最初の2店舗は壊れたビルドで再起動し、Ready になりませんでした。この2つが `maxSkew` の更新枠を使い切っているので、ほかの店舗は再起動されません。`progressDeadlineSeconds` を過ぎるとロールアウトは `Failed` になります。スクリプトは止まった LynqNode を表示して終了コード 1 で終わり、CI はビルドを失敗とします。
+
+<Captured name="rr-09-get-form-failed" />
+
+止まった Deployment では、起動できない新しい Pod の横で、古い Pod が動き続けています（Deployment 自体のローリングアップデートによるものです）。ほかの8店舗は、前のビルドのままです。
+
+<Captured name="rr-10-pods" />
+
+## 壊れたビルドから復旧する [#how-do-i-recover-from-a-broken-build]
+
+直したビルドを `latest` として push し、新しい値でスクリプトをもう一度実行します。
+
+<Captured name="rr-11-restart-fix" />
+
+新しい値を設定すると LynqForm の generation が変わり、同じ上限のもとで新しいロールアウトが始まります。止まっていた2店舗が直ったビルドで再起動し、残りも続きます。
+
+<Captured name="rr-12-get-form-recovered" />
+
+Lynq が自動で前の状態に戻すことはありません。ロールバックするには、以前のイメージを `latest` として push し、再起動します。
+
+## この記事で扱わないこと [#what-does-this-not-cover]
+
+- **Pod がどのビルドで動いているか**：`latest` と `imagePullPolicy: Always` の組み合わせでは、新しい Pod は必ず、その時点の `latest` をプルします。再起動の順番が来る前に、ノードのドレインや Pod の退避で入れ替わった Pod も同じです。これを避けるには、変更されないタグを LynqForm に書き、ビルドごとに変えます。その場合も[同じロールアウト](/blog/rollout-lynqform-change)になります。
+- **一度だけ作るリソース**：`creationPolicy: Once` のワークロードは適用し直されないので、`restartedAt` でも再起動しません。
+- **Job と CronJob**：再起動するのは Deployment、StatefulSet、DaemonSet（`apps/v1`）だけです。
+- **上限なしでの待機**：`maxSkew: 0` ではすべての LynqNode が一斉に再起動し、LynqForm に `status.rollout` が出ません。`restart.sh` が待つ対象がないので、`maxSkew` を 1 以上にしてください。
+- **起動の遅い Pod**：再起動も Lynq による適用なので、各 Deployment の `timeoutSeconds`（デフォルトは300）が効きます。この時間内に Ready にならないと失敗になり、ロールアウトはその時点で止まります。いちばん起動の遅いものに合わせて、余裕のある値にしてください。
+
+## よくある質問 [#faq]
+
+### 同じ値でスクリプトを2回実行すると、また再起動する？ [#does-running-the-script-twice-with-the-same-value-restart-again]
+
+いいえ。値が同じなら LynqForm は変わらないので、何も起きず、スクリプトは前回のロールアウトの結果を返します。ビルド番号のように、毎回変わる値を使います。
+
+### 以前のループが残した `kubectl.kubernetes.io/restartedAt` アノテーションはどうなる？ [#what-about-the-kubectlkubernetesiorestartedat-annotation-an-earlier-loop-left]
+
+そのまま残り、競合もしません。Lynq は `lynq.sh/restarted-at` という独自のキーに書き込みます。以前のキーは書き込んだツールが所有していて、Lynq が引き継ごうとすると競合するためです。
+
+### LynqForm を適用するツールに、このフィールドを消されない？ [#will-the-tool-that-applies-my-lynqform-remove-the-field-again]
+
+`kubectl apply` は、クライアントサイドでもサーバーサイドでも、マニフェストで一度も設定していないフィールドを残します。`restartedAt` も消えません。ほかのデプロイツールを使う場合は、外部で設定されたフィールドをどう扱うか、先に確認してください。
+
+### CI のイメージに curl はあるが kubectl がない場合も設定できる？ [#my-ci-image-has-curl-but-no-kubectl-can-it-set-the-field]
+
+はい。LynqForm に JSON merge patch を送ります。`PATCH /apis/operator.lynq.sh/v1/namespaces/<namespace>/lynqforms/<name>` に、`Content-Type: application/merge-patch+json` と本文 `{"spec":{"rollout":{"restartedAt":"build-42"}}}` を付けます。完了を待つには、同じ URL をポーリングして `status.rollout` を確認します。
+
+イメージの変更も少しずつ反映するには、[LynqForm の変更を反映する記事](/blog/rollout-lynqform-change)を参照してください。

@@ -1,0 +1,204 @@
+---
+title: "Conversão de tipos em templates"
+description: "Conversão de tipos nos templates do Lynq: as funções int, float e bool geram valores com o tipo certo para campos numéricos e booleanos do Kubernetes."
+source: "0783df7ed804"
+---
+Disponível a partir do Lynq 1.1.15.
+
+As funções `int`, `float` e `bool` fazem uma expressão de template entre aspas virar um inteiro, um float ou um booleano no recurso aplicado.
+
+<Callout type="info" title="Páginas relacionadas">
+
+- [Visão geral dos templates](/docs/guides/templates): primeiros passos
+- [Sintaxe dos templates](/docs/guides/template-functions): variáveis e funções
+
+</Callout>
+
+## O problema das aspas no YAML [#the-yaml-quoting-problem]
+
+Em um LynqForm escrito em YAML, as expressões de template precisam de aspas; sem elas, o parser rejeita o arquivo:
+
+```yaml
+# INVALID YAML — parser error
+containerPort: {{ .appPort }}
+
+# Valid YAML — must quote template expressions
+containerPort: "{{ .appPort }}"
+```
+
+Com aspas o YAML é válido, mas o valor renderizado vira uma string. E a API do Kubernetes rejeita uma string em um campo numérico ou booleano:
+
+```yaml
+# After rendering without type functions
+containerPort: "8080"  # Kubernetes rejects — expected integer
+replicas: "3"          # Kubernetes rejects — expected integer
+enabled: "true"        # Kubernetes rejects — expected boolean
+
+# What Kubernetes expects
+containerPort: 8080    # integer
+replicas: 3            # integer
+enabled: true          # boolean
+```
+
+---
+
+## Funções de conversão [#type-conversion-functions]
+
+### `int(value)` [#intvalue]
+
+Converte para inteiro:
+
+```yaml
+replicas: "{{ .maxReplicas | int }}"                   # "3" → 3
+containerPort: "{{ .appPort | int }}"                  # "8080" → 8080
+replicas: "{{ index . \"replicas\" | default \"2\" | int }}"  # default when the column is unmapped or empty
+value: "{{ .cpuCount | int }}"                         # 2.8 → 2 (truncates)
+```
+
+Regras de conversão:
+
+- String `"123"` → `123`
+- Float `2.8` → `2` (truncado)
+- Um inteiro volta como está.
+- Entrada que não dá para interpretar → `0`
+
+### `float(value)` [#floatvalue]
+
+Converte para float64:
+
+```yaml
+resources:
+  limits:
+    cpu: "{{ .cpuLimit | float }}"              # "1.5" → 1.5
+targetCPUUtilization: "{{ .threshold | float }}" # "75.5" → 75.5
+```
+
+Regras de conversão:
+
+- String `"1.5"` → `1.5`
+- Inteiro `2` → `2.0`
+- Um float volta como está.
+- Entrada que não dá para interpretar → `0.0`
+
+### `bool(value)` [#boolvalue]
+
+Converte para booleano:
+
+```yaml
+enabled: "{{ .featureEnabled | bool }}"                     # "true" → true
+readOnly: "{{ .isReadOnly | bool }}"                        # "false" → false
+automountServiceAccountToken: "{{ .autoMount | bool }}"    # 1 → true, 0 → false
+```
+
+Estes valores viram `true`:
+
+- Strings, em maiúsculas ou minúsculas: `"true"`, `"1"`, `"yes"`, `"on"`, `"t"`, `"y"`
+- Números: qualquer um diferente de zero (`1`, `42`, `-5`)
+- Booleano: `true`
+
+Todo o resto vira `false`, inclusive `"false"`, `"0"`, `"no"`, `"n"`, a string vazia, `0` e `false`.
+
+---
+
+## Quando converter [#when-to-use-type-conversion]
+
+<Callout type="info" title="Converta nestes campos">
+
+- **Inteiros**: `replicas`, `containerPort`, `targetPort`, `minReplicas`, `maxReplicas`
+- **Floats**: limits e requests de `cpu`, `targetCPUUtilizationPercentage`
+- **Booleanos**: `automountServiceAccountToken`, `readOnlyRootFilesystem`, `privileged`
+
+</Callout>
+
+<Callout type="info" title="Não converta nestes">
+
+- Valores de variáveis de ambiente: sempre strings nos containers
+- Labels e annotations: sempre strings
+- Argumentos de comando: sempre strings
+- Dados de ConfigMap e Secret: sempre strings
+- Tags de imagem: sempre strings, mesmo quando parecem números (`"1.2.3"`)
+
+</Callout>
+
+---
+
+## Exemplo completo [#complete-example]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: typed-app
+spec:
+  hubId: production-db
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-api"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: "{{ .maxReplicas | default \"2\" | int }}"
+          template:
+            spec:
+              automountServiceAccountToken: "{{ .mountToken | bool }}"
+              containers:
+                - name: app
+                  image: "{{ .image }}"
+                  ports:
+                    - containerPort: "{{ .appPort | int }}"
+                      protocol: TCP
+                  env:
+                    # String fields — no conversion needed
+                    - name: APP_ENV
+                      value: "{{ .environment }}"
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    # Integer env var — keep as string (env values are always strings)
+                    - name: MAX_CONNECTIONS
+                      value: "{{ .maxConns }}"
+                  resources:
+                    limits:
+                      cpu: "{{ .cpuLimit | float }}"
+                      memory: "{{ .memoryLimit }}Mi"
+                    requests:
+                      cpu: "{{ .cpuRequest | float }}"
+                      memory: "{{ .memoryRequest }}Mi"
+```
+
+---
+
+## Como funciona [#how-it-works]
+
+O resultado de um template do Go é sempre uma string. Por isso, `int`, `float` e `bool` guardam o tipo em um marcador dentro dela:
+
+1. A função põe um marcador na frente do resultado:
+   ```go
+   int("42") → "__LYNQ_TYPE_INT__42"  // internal representation
+   ```
+
+2. Para o motor de templates do Go, o marcador é só parte de uma string, então ele passa intacto pela renderização.
+
+3. `render.Unstructured` passa cada string renderizada para `template.ParseTypedValue`, que tira o marcador do início e devolve o tipo original. Em labels, annotations, `matchLabels`, `nodeSelector` e dados de ConfigMap ou Secret (`render.KeepString`), o marcador sai e o valor continua sendo string:
+   ```go
+   template.ParseTypedValue("__LYNQ_TYPE_INT__42") → int64(42)
+   ```
+
+4. O Kubernetes recebe o valor com o tipo certo:
+   ```yaml
+   containerPort: 42  # pure integer, no quotes
+   ```
+
+<details>
+<summary>Por que não usar o `atoi` do Sprig?</summary>
+
+O `text/template` do Go devolve o resultado como string, seja qual for o tipo que a função retorna. O `atoi` do Sprig retorna um inteiro durante a execução do template, mas a saída ainda é uma string.
+
+O marcador leva o tipo até o fim da renderização, e aí o valor pode ser convertido de volta.
+
+</details>
+
+## Veja também [#see-also]
+
+- [Sintaxe dos templates](/docs/guides/template-functions): todas as variáveis e funções
+- [Depuração e migração](/docs/guides/debug-templates): mensagens de erro de tipo e como corrigir

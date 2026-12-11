@@ -1,0 +1,569 @@
+---
+title: "Dashboard"
+description: "安装和配置 Lynq Dashboard：只读的 Web 界面，展示 Hub、Form、Node 的拓扑和资源状态，每 30 秒刷新一次。"
+source: "86d007261a12"
+---
+Lynq Dashboard 是一个 Web 界面，展示 Hub → Form → Node 的拓扑和资源状态。可以用它找出 Degraded 的 LynqNode，再查看背后具体是哪些资源出了问题。
+
+<Callout type="info" title="预计用时">
+
+用 Docker 约 2 分钟，部署到 Kubernetes 集群约 10 分钟。
+
+</Callout>
+
+## 工作原理 [#how-it-works]
+
+- Dashboard 通过 Kubernetes API 读取 LynqHub、LynqForm 和 LynqNode。
+- 按 Hub → Form → Node 的层级展示，并显示每个 LynqNode 的资源状态，即 Ready、Degraded 和 Failed 的数量。
+- Dashboard 只读取集群状态，不存储任何数据，界面每 30 秒刷新一次。
+- 如果 LynqForm 配置了[生命周期钩子](/docs/concepts/lifecycle-hooks)，Dashboard 会展示 LynqNode 的 `status.hooks`。卡片上显示当前阶段；详情页显示钩子的运行情况、对应的 Job 和尝试次数，并给出命令，用来重试失败的 apply 钩子，或跳过卡住的删除钩子。
+
+## 界面一览 [#what-it-shows]
+
+以下截图来自真实集群：`customers` 命名空间里是 `customer-web` 示例，`troubleshoot` 命名空间里是 [`examples/troubleshooting`](https://github.com/k8s-lynq/lynq/tree/main/examples/troubleshooting) 中 3 个故意写错的 LynqForm。
+
+**Overview** 按状态统计所有 LynqHub、LynqForm、LynqNode 和资源。
+
+<DashboardShot
+  name="overview"
+  alt="Lynq Dashboard 的 Overview 页面：2 个 LynqHub，全部就绪；4 个 LynqForm，1 个就绪、3 个失败；8 个 LynqNode，3 个就绪、5 个失败；14 个资源，5 个就绪、4 个失败、5 个等待中。下方是按类型统计状态的柱状图、LynqNode 状态环形图，以及 customers 和 troubleshoot 命名空间中最近的 LynqHub、LynqForm 和 LynqNode。"
+/>
+
+**Topology** 画出 Hub → Form → Node 的关系，LynqNode 的颜色代表状态。
+
+<DashboardShot
+  name="topology"
+  alt="Lynq Dashboard 的拓扑视图。两个 LynqHub 都叫 customers：customers 命名空间中的那个有 2 个 LynqNode，全部就绪，即 LynqForm web 下的 acme-web 和 gamma-web；troubleshoot 命名空间中的那个有 6 个 LynqNode，分属 LynqForm typo、slow 和 settings，只有 1 个就绪，失败的以红色显示。"
+/>
+
+**Problems** 把正常的部分全部淡化，只突出需要处理的。
+
+<DashboardShot
+  name="topology-problems"
+  alt="处于 Problem Mode 的拓扑视图，共显示 8 个问题：LynqForm typo、slow、settings，以及失败的 LynqNode acme-typo、gamma-typo、acme-slow、gamma-slow、acme-settings 以红框标出；正常的 LynqHub、LynqForm web 及其 LynqNode 则淡化显示。"
+/>
+
+**Nodes** 列出所有 LynqNode 及其资源数量，可按状态、LynqHub、LynqForm 或命名空间筛选。
+
+<DashboardShot
+  name="nodes"
+  alt="Lynq Dashboard 的 Nodes 列表：共 8 个 LynqNode，3 个就绪、5 个失败、0 个等待中。customers 中的 acme-web、gamma-web 和 troubleshoot 中的 gamma-settings 为 Ready；troubleshoot 中的 acme-settings、acme-slow、acme-typo、gamma-slow、gamma-typo 为 Failed。每张卡片显示期望、就绪、失败和跳过的资源数。"
+/>
+
+## 选择安装方式 [#choose-installation-method]
+
+| 方式 | 适用场景 | 难度 |
+|--------|----------|------------|
+| [Docker（本地）](#docker-local) | 在本地快速试用 | 简单 |
+| [本地开发服务器](#local-dev-server) | 开发 Dashboard | 简单 |
+| [部署到 Kubernetes](#kubernetes-deployment) | 在集群中运行 | 中等 |
+| [Helm Chart](#helm-chart) | 在集群中运行，由 Helm 管理 | 中等 |
+
+## Docker（本地） [#docker-local]
+
+在本机运行 Dashboard，用现有的 kubeconfig 连接集群。
+
+### 基本用法 [#basic-usage]
+
+```bash
+docker run -d \
+  --name lynq-dashboard \
+  -p 8080:8080 \
+  -v ~/.kube/config:/kubeconfig:ro \
+  ghcr.io/k8s-lynq/lynq-dashboard:latest \
+  /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig
+```
+
+镜像默认以集群模式启动，供 Pod 内运行，所以要在镜像名后面加上命令，切换到 `-mode local`。容器以非 root 用户运行，因此用 `-kubeconfig` 指定挂载文件的路径。
+
+在浏览器中打开 `http://localhost:8080`。
+
+### 指定 context [#using-a-specific-context]
+
+kubeconfig 里有多个集群时，可以指定要用的 context：
+
+```bash
+docker run -d \
+  --name lynq-dashboard \
+  -p 8080:8080 \
+  -v ~/.kube/config:/kubeconfig:ro \
+  ghcr.io/k8s-lynq/lynq-dashboard:latest \
+  /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig -context my-cluster-context
+```
+
+### 使用 exec 插件的集群（AWS EKS、GKE 等） [#eks-or-exec-plugin-clusters-aws-gke-etc]
+
+如果 kubeconfig 用 exec 插件获取凭据（例如 `aws-iam-authenticator` 或 `gke-gcloud-auth-plugin`），Docker 容器里没有这个插件，需要改为在宿主机上运行 `kubectl proxy`，由它负责认证。
+
+**终端 1**：启动代理，并允许容器访问：
+
+```bash
+kubectl proxy --port=8001 \
+  --context=<your-context> \
+  --accept-hosts='.*'
+```
+
+**终端 2**：创建指向代理的 kubeconfig，再运行 Dashboard：
+
+```bash
+cat > /tmp/lynq-proxy.kubeconfig << 'EOF'
+apiVersion: v1
+kind: Config
+clusters:
+- cluster:
+    server: http://host.docker.internal:8001
+  name: proxy
+contexts:
+- context:
+    cluster: proxy
+    user: ""
+  name: proxy
+current-context: proxy
+users: []
+EOF
+
+docker run --rm -p 8080:8080 \
+  -v /tmp/lynq-proxy.kubeconfig:/app/.kube/config:ro \
+  -e KUBECONFIG=/app/.kube/config \
+  ghcr.io/k8s-lynq/lynq-dashboard:latest \
+  /app/bff-server -mode local -addr :8080 -context proxy
+```
+
+在浏览器中打开 `http://localhost:8080`。集群认证由 `kubectl proxy` 完成，凭据不会进入容器。
+
+<Callout type="info">
+
+必须加上 `--accept-hosts='.*'`，因为 Docker 容器是通过 `host.docker.internal` 连接的，而不是 `127.0.0.1`。不加的话，kubectl proxy 会返回 `403 Forbidden`。
+
+</Callout>
+
+### 启动参数和环境变量 [#flags-and-environment-variables]
+
+服务端程序（`/app/bff-server`）通过启动参数配置，镜像默认使用 `-mode cluster -addr :8080`。
+
+| 参数 | 默认值 | 说明 |
+|------|---------|-------------|
+| `-mode` | `local`（镜像中为 `cluster`） | `local` 读取 kubeconfig，`cluster` 使用 Pod 的 ServiceAccount |
+| `-addr` | `:8080` | 监听地址 |
+| `-kubeconfig` | 先取 `$KUBECONFIG`，再取 `~/.kube/config` | kubeconfig 路径（本地模式） |
+| `-context` | 当前 context | 使用的 context（本地模式） |
+
+| 环境变量 | 默认值 | 说明 |
+|----------|---------|-------------|
+| `KUBECONFIG` | （无） | 未指定 `-kubeconfig` 时使用的 kubeconfig 路径 |
+| `STATIC_DIR` | `/app/public` | 前端静态文件的路径 |
+
+### 停止和清理 [#stop-and-cleanup]
+
+```bash
+docker stop lynq-dashboard
+docker rm lynq-dashboard
+```
+
+## 本地开发服务器 [#local-dev-server]
+
+从源码运行 BFF 和前端开发服务器，支持热更新，适合开发 Dashboard 本身。
+
+### 前提条件 [#prerequisites]
+
+- Go 1.25+
+- Node.js 20+
+- 已克隆源码：`git clone https://github.com/k8s-lynq/lynq && cd lynq/dashboard`
+
+### 使用 exec 插件的集群（EKS 等） [#eks-or-exec-plugin-clusters]
+
+如果集群用 exec 插件获取凭据（例如 `aws-iam-authenticator` 或 `gke-gcloud-auth-plugin`），在本机运行 `kubectl proxy`，由它负责认证。
+
+**终端 1**：启动 kubectl proxy：
+
+```bash
+kubectl proxy --port=8001 --context=<your-context>
+```
+
+**终端 2**：创建指向代理的 kubeconfig，再启动 BFF：
+
+```bash
+cat > /tmp/lynq-proxy.kubeconfig << 'EOF'
+apiVersion: v1
+kind: Config
+clusters:
+- cluster:
+    server: http://localhost:8001
+  name: proxy
+contexts:
+- context:
+    cluster: proxy
+    user: ""
+  name: proxy
+current-context: proxy
+users: []
+EOF
+
+cd dashboard
+KUBECONFIG=/tmp/lynq-proxy.kubeconfig go run ./bff/cmd/server -mode local -addr :8080 -context proxy
+```
+
+**终端 3**：启动前端开发服务器：
+
+```bash
+cd dashboard
+npm --prefix ui run dev
+```
+
+打开 `http://localhost:5173`。如果 5173 端口被占用，会自动使用下一个可用端口。
+
+<Callout type="info">
+
+与 Docker 方式不同，这里的 `kubectl proxy` 不需要 `--accept-hosts='.*'`，因为 BFF 就在本机运行，直接连接 `localhost:8001`。
+
+</Callout>
+
+### 普通集群（kubeconfig 使用证书） [#standard-clusters-kubeconfig-with-certificates]
+
+如果 kubeconfig 使用证书认证：
+
+**终端 1**：启动 BFF：
+
+```bash
+cd dashboard
+make dev-bff
+# or: go run ./bff/cmd/server -mode local -context <your-context>
+```
+
+**终端 2**：启动前端开发服务器：
+
+```bash
+cd dashboard
+make dev-ui
+```
+
+打开 `http://localhost:5173`。
+
+## 部署到 Kubernetes [#kubernetes-deployment]
+
+在集群中以 Deployment 的形式运行 Dashboard。它使用 ServiceAccount 认证，不需要 kubeconfig。
+
+### 1. 创建命名空间（可选） [#1-create-namespace-optional]
+
+如果已经安装了 Lynq Operator，`lynq-system` 命名空间就已存在：
+
+```bash
+kubectl create namespace lynq-system --dry-run=client -o yaml | kubectl apply -f -
+```
+
+### 2. 配置 RBAC [#2-rbac-setup]
+
+授予 Dashboard 读取 Lynq 资源和相关 Kubernetes 资源的权限：
+
+```yaml
+# dashboard-rbac.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: lynq-dashboard
+  namespace: lynq-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: lynq-dashboard
+rules:
+  # Lynq CRDs
+  - apiGroups: ["operator.lynq.sh"]
+    resources: ["lynqhubs", "lynqforms", "lynqnodes"]
+    verbs: ["get", "list", "watch"]
+  # Managed resources (read-only)
+  - apiGroups: [""]
+    resources: ["services", "configmaps", "secrets", "persistentvolumeclaims", "serviceaccounts", "events", "namespaces"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["policy"]
+    resources: ["poddisruptionbudgets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: lynq-dashboard
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: lynq-dashboard
+subjects:
+  - kind: ServiceAccount
+    name: lynq-dashboard
+    namespace: lynq-system
+```
+
+```bash
+kubectl apply -f dashboard-rbac.yaml
+```
+
+### 3. Deployment 和 Service [#3-deployment-and-service]
+
+```yaml
+# dashboard-deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lynq-dashboard
+  namespace: lynq-system
+  labels:
+    app.kubernetes.io/name: lynq-dashboard
+    app.kubernetes.io/component: dashboard
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: lynq-dashboard
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: lynq-dashboard
+    spec:
+      serviceAccountName: lynq-dashboard
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+      containers:
+        - name: dashboard
+          image: ghcr.io/k8s-lynq/lynq-dashboard:latest
+          args:
+            - "-mode"
+            - "cluster"
+            - "-addr"
+            - ":8080"
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lynq-dashboard
+  namespace: lynq-system
+  labels:
+    app.kubernetes.io/name: lynq-dashboard
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    app.kubernetes.io/name: lynq-dashboard
+```
+
+```bash
+kubectl apply -f dashboard-deployment.yaml
+```
+
+### 4. 访问方式 [#4-access-methods]
+
+#### 端口转发（开发和测试） [#port-forward-developmenttesting]
+
+```bash
+kubectl port-forward -n lynq-system svc/lynq-dashboard 8080:80
+# Open http://localhost:8080 in browser
+```
+
+#### Ingress（生产环境） [#ingress-production]
+
+```yaml
+# dashboard-ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: lynq-dashboard
+  namespace: lynq-system
+  annotations:
+    # Modify according to your Ingress Controller
+    kubernetes.io/ingress.class: nginx
+spec:
+  rules:
+    - host: lynq.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: lynq-dashboard
+                port:
+                  number: 80
+  tls:
+    - hosts:
+        - lynq.example.com
+      secretName: lynq-dashboard-tls
+```
+
+```bash
+kubectl apply -f dashboard-ingress.yaml
+```
+
+## Helm Chart [#helm-chart]
+
+Lynq 的 Helm Chart 自带 Dashboard。
+
+### 安装 [#installation]
+
+```bash
+# Add Helm repo
+helm repo add lynq https://k8s-lynq.github.io/lynq
+helm repo update
+
+# Install with Dashboard
+helm install lynq lynq/lynq \
+  --namespace lynq-system \
+  --create-namespace \
+  --set dashboard.enabled=true
+```
+
+### 主要配置项 [#key-configuration-options]
+
+```yaml
+# values.yaml
+dashboard:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: ghcr.io/k8s-lynq/lynq-dashboard
+    tag: latest
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+  service:
+    type: ClusterIP
+    port: 80
+  ingress:
+    enabled: false
+    className: nginx
+    hosts:
+      - host: lynq.example.com
+        paths:
+          - path: /
+            pathType: Prefix
+    tls: []
+```
+
+### 启用 Ingress [#enable-ingress]
+
+```bash
+helm upgrade lynq lynq/lynq \
+  --namespace lynq-system \
+  --set dashboard.enabled=true \
+  --set dashboard.ingress.enabled=true \
+  --set dashboard.ingress.hosts[0].host=lynq.example.com
+```
+
+## 自定义 [#feature-customization]
+
+### 隐藏外部链接 [#hide-external-links]
+
+隐藏 Dashboard 底部的 Documentation 和 GitHub 链接：
+
+```yaml
+# Add environment variables to Deployment
+env:
+  - name: VITE_HIDE_DOCS_LINK
+    value: "true"
+  - name: VITE_HIDE_GITHUB_LINK
+    value: "true"
+```
+
+### 替换链接 [#custom-links]
+
+把外部链接换成你自己的地址：
+
+```yaml
+env:
+  - name: VITE_DOCS_URL
+    value: "https://internal-docs.company.com/lynq"
+  - name: VITE_GITHUB_URL
+    value: "https://github.internal.company.com/platform/lynq"
+```
+
+## 故障排查 [#troubleshooting]
+
+### 找不到 CRD [#crds-not-found]
+
+如果 Dashboard 显示 “No resources found”：
+
+1. 检查是否已安装 Lynq 的 CRD：
+```bash
+kubectl get crd | grep lynq
+```
+
+2. 检查 RBAC 权限：
+```bash
+kubectl auth can-i list lynqhubs --as=system:serviceaccount:lynq-system:lynq-dashboard
+```
+
+### 权限错误 [#permission-errors]
+
+```bash
+# Check if ServiceAccount has correct permissions
+kubectl describe clusterrolebinding lynq-dashboard
+```
+
+### 连接错误 [#connection-errors]
+
+如果 Docker 本地模式连不上集群：
+
+1. 检查 kubeconfig 文件是否已挂载。
+2. 检查当前 context 指向的集群能否访问：
+```bash
+kubectl config current-context
+kubectl cluster-info
+```
+
+## 另请参阅 [#see-also]
+
+- [快速开始](/docs/quickstart)：上手 Lynq。
+- [监控](/docs/operate/monitoring)：Prometheus 指标和 Grafana 仪表盘。
+- [架构](/docs/concepts/how-it-works)：Dashboard 所展示的 Hub → Form → Node 模型。

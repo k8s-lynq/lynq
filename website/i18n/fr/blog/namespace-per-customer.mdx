@@ -1,0 +1,184 @@
+---
+title: "Un namespace par client à partir d’une table MySQL, sans écrire de contrôleur"
+description: "Un LynqForm avec un Namespace et des ressources dont le targetNamespace vient de la ligne. Lynq crée le namespace de chaque ligne active et le supprime quand la ligne disparaît. Pas à pas, sur un vrai cluster."
+date: 2026-12-08
+author: Lynq Team
+kind: tutorial
+tags: [multi-tenancy, namespaces]
+source: "bbab4d755d2b"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
+
+Écrivez un LynqForm qui déclare un Namespace au nom de la ligne, et donnez à toutes les autres ressources
+`targetNamespace: "{{ .uid }}"`. Pour chaque ligne active de votre table, Lynq crée le namespace et son
+contenu ; il les supprime quand la ligne est désactivée ou retirée.
+
+**Dans ce tutoriel**
+
+- [De quoi avez-vous besoin ?](#what-do-you-need)
+- [Comment décrire le namespace d’un client ?](#how-do-i-describe-one-customers-namespace)
+- [Que crée Lynq ?](#what-does-lynq-create)
+- [Et si le namespace existe déjà ?](#what-happens-when-the-namespace-already-exists)
+- [Que se passe-t-il quand un client s’en va ?](#what-happens-when-a-customer-leaves)
+- [Comment garder le namespace d’un client qui s’en va ?](#how-do-i-keep-the-namespace-when-a-customer-leaves)
+- [Ce que ce tutoriel ne couvre pas](#what-does-this-not-cover)
+- [FAQ](#faq)
+
+## De quoi avez-vous besoin ? [#what-do-you-need]
+
+D’un cluster avec Lynq et de la base MySQL du [Démarrage rapide](/docs/quickstart). Ce tutoriel y ajoute
+une table de trois clients, chacun avec son offre :
+
+<RepoFile path="examples/namespace-per-customer/rows.sql" />
+
+Le LynqHub la lit depuis son propre namespace, `tenants`, et transmet `plan` au template :
+
+<RepoFile path="examples/namespace-per-customer/lynqhub.yaml" />
+
+Le rôle de Lynq couvre les kinds qui ont leur propre champ dans un LynqForm. Le ResourceQuota utilisé ici
+passe par `manifests` : donnez d’abord à Lynq le droit de le gérer. Sinon, l’apply échoue avec `resourcequotas "quota"
+is forbidden`, et tout ce qui en dépend est ignoré :
+
+<RepoFile path="examples/namespace-per-customer/rbac.yaml" />
+
+## Comment décrire le namespace d’un client ? [#how-do-i-describe-one-customers-namespace]
+
+Un seul LynqForm contient le Namespace et tout ce qui va dedans :
+
+<RepoFile path="examples/namespace-per-customer/lynqform.yaml" />
+
+- Le **Namespace** prend pour nom l’`uid` de la ligne.
+- Le **ResourceQuota** passe par `manifests`, le champ des kinds qui n’ont pas le leur. Ses limites
+  dépendent de `.plan`.
+- La **NetworkPolicy** n’accepte que le trafic des pods du même namespace. Qu’elle soit appliquée ou non
+  dépend de votre plugin réseau ; Lynq se contente de la créer.
+- Le **Deployment** est l’application du client. Son pod déclare des requests, car un quota sur
+  `requests.cpu` refuse les pods qui n’en ont pas.
+
+Toutes les ressources, sauf le Namespace, ont `targetNamespace: "{{ .uid }}"` et `dependIds: [ns]` : elles
+sont créées dans le namespace du client, et seulement une fois que ce namespace existe.
+
+## Que crée Lynq ? [#what-does-lynq-create]
+
+Appliquez le LynqHub et le LynqForm dans `tenants`. Un LynqNode apparaît pour chaque ligne active :
+
+<Captured name="ns-01-get-nodes" />
+
+Chacun a son namespace. Lynq lui donne un label avec le nom du LynqNode qui le gère :
+
+<Captured name="ns-02-get-namespaces" />
+
+Dans l’un d’eux, on trouve le quota, la NetworkPolicy et l’application :
+
+<Captured name="ns-03-get-acme" />
+
+Les quotas suivent la colonne de l’offre :
+
+<Captured name="ns-04-quotas" />
+
+## Et si le namespace existe déjà ? [#what-happens-when-the-namespace-already-exists]
+
+Lynq reprend un namespace existant, mais pas les champs que quelqu’un d’autre gère. Ici, le namespace
+`delta` existe déjà, avec un quota posé à la main :
+
+<Captured name="ns-05-existing-namespace" />
+
+On ajoute ensuite une ligne pour `delta` :
+
+<Captured name="ns-06-insert-delta" />
+
+Le namespace lui-même ne pose aucun conflit : Lynq l’adopte. Les limites du quota, en revanche,
+appartiennent à `kubectl`. Le nouveau LynqNode signale donc un conflit au lieu de les écraser :
+
+<Captured name="ns-07-get-nodes-conflict" />
+
+Ses événements nomment le champ et son propriétaire. L’application dépend du quota : elle est ignorée
+jusqu’à la résolution du conflit.
+
+<CapturedEvents name="ns-08-events-conflict" />
+
+Pour que Lynq gère le quota, supprimez celui qui a été créé à la main :
+
+<Captured name="ns-09-delete-quota" />
+
+À la réconciliation suivante, Lynq crée le sien et le LynqNode est Ready :
+
+<Captured name="ns-10-delta-resolved" />
+
+Adopter le namespace a une conséquence : Lynq le supprimera aussi quand la ligne `delta` disparaîtra,
+comme pour `beta` plus bas. Choisissez un `nameTemplate` qui ne peut pas tomber sur un namespace que vous
+avez créé vous-même, ou mettez `deletionPolicy: Retain`.
+
+Pour que Lynq reprenne ces champs sans toucher au namespace à la main, mettez `conflictPolicy: Force` sur la
+ressource. Les conflits en général sont traités dans [Dépannage](/docs/operate/troubleshooting).
+
+## Que se passe-t-il quand un client s’en va ? [#what-happens-when-a-customer-leaves]
+
+Désactivez la ligne :
+
+<Captured name="ns-11-deactivate-beta" />
+
+À la synchronisation suivante, le LynqHub supprime le LynqNode, et Lynq supprime le namespace avec tout ce
+qu’il contient. `beta` n’existe plus :
+
+<Captured name="ns-12-after-deactivate" />
+
+## Comment garder le namespace d’un client qui s’en va ? [#how-do-i-keep-the-namespace-when-a-customer-leaves]
+
+Mettez `deletionPolicy: Retain` sur le Namespace. C’est la seule ligne qui change par rapport à
+`lynqform.yaml` :
+
+<Captured name="ns-13-apply-retain" />
+
+Désactivez un autre client :
+
+<Captured name="ns-14-deactivate-gamma" />
+
+Le namespace reste, marqué comme orphelin. Vous pouvez le retrouver plus tard avec
+`kubectl get ns -l lynq.sh/orphaned=true` :
+
+<Captured name="ns-15-retained" />
+
+Son contenu, lui, a suivi sa propre politique, `Delete` :
+
+<Captured name="ns-16-retained-contents" />
+
+Pour garder aussi le contenu, mettez `deletionPolicy: Retain` sur ces ressources. Si la ligne revient, Lynq
+adopte à nouveau les objets conservés et retire les marques d’orphelin.
+
+## Ce que ce tutoriel ne couvre pas [#what-does-this-not-cover]
+
+- **Des droits à l’échelle du cluster pour chaque client.** Un RBAC qui s’étend sur plusieurs namespaces
+  (des ClusterRoles, des bindings pour les utilisateurs du client) n’a pas à être créé par une ligne
+  pour elle-même. Gardez-le dans la configuration de votre plateforme.
+- **Les namespaces imbriqués.** Les namespaces que crée Lynq sont tous au même niveau. Il n’y a pas de
+  namespace parent dont les règles s’appliqueraient aux enfants.
+- **Une réaction instantanée.** Le LynqHub interroge la table à chaque `syncInterval` (30 secondes ici). Une
+  ligne ajoutée ou désactivée est prise en compte à la synchronisation suivante, pas au commit.
+- **Les ownerReferences d’un namespace à l’autre.** Dans Kubernetes, elles ne traversent pas les namespaces.
+  Lynq suit donc le namespace et son contenu avec des labels (`lynq.sh/node`, `lynq.sh/node-namespace`).
+  C’est le finalizer du LynqNode qui fait le nettoyage, pas le garbage collector de Kubernetes : Lynq doit
+  donc tourner quand un LynqNode est supprimé.
+
+## FAQ [#faq]
+
+### Le nom du namespace peut-il venir d’une autre colonne que l’identifiant ? [#can-the-namespace-name-come-from-a-column-other-than-the-id]
+
+Oui. Mappez la colonne dans `extraValueMappings`, puis utilisez-la dans `nameTemplate` et dans chaque
+`targetNamespace`. Un nom de namespace doit être un label DNS valide ; `trunc63` tronque les valeurs trop
+longues.
+
+### Ajouter une ressource au LynqForm met-il à jour tous les clients ? [#does-adding-a-resource-to-the-lynqform-update-every-customer]
+
+Oui. La nouvelle ressource est créée dans le namespace de chaque client à la réconciliation suivante. Avec
+`spec.rollout.maxSkew`, quelques clients à la fois : voir
+[Déployer un changement de LynqForm](/blog/rollout-lynqform-change).
+
+### De quels droits RBAC Lynq a-t-il besoin ? [#what-rbac-does-lynq-need-for-this]
+
+Il doit pouvoir créer et supprimer des namespaces, et gérer chacun des kinds que vous y mettez, dans tout le
+cluster. Le rôle du chart comprend les namespaces et tous les kinds qui ont leur propre champ dans un
+LynqForm (Deployments, NetworkPolicies, etc.). Pour un kind ajouté par `manifests`, accordez le droit
+vous-même, comme dans le `rbac.yaml` ci-dessus.
+
+Testez le template sur vos propres lignes avant qu’il n’arrive sur un cluster : ouvrez le [Playground](/playground).

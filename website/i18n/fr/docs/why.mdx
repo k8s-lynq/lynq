@@ -1,0 +1,71 @@
+---
+title: "Pourquoi Lynq"
+description: "Lynq transforme chaque ligne active de votre base de données en un ensemble de ressources Kubernetes, puis les garde synchronisées. Quel problème il résout, quand l’utiliser et ce qu’il ne fait pas."
+source: "77af22fea4b3"
+---
+
+{/* Written from website/POSITIONING.md. Limits verified against api/v1 and internal/datasource. */}
+
+Lynq est un opérateur Kubernetes qui crée et réconcilie un ensemble de ressources Kubernetes pour chaque ligne active de votre base de données. Insérez une ligne : ses ressources apparaissent. Modifiez-la : elles suivent. Désactivez-la ou supprimez-la : Lynq les nettoie. Vous n’avez aucun contrôleur à écrire.
+
+## Quel problème Lynq résout-il ? [#what-problem-does-it-solve]
+
+<Illustration id="paper-sign-up" />
+
+Vous exploitez une stack par client, par appareil, par projet ou par branche de préversion, et la liste de ce qui doit exister se trouve déjà dans une table. Pour que le cluster corresponde à cette table, on a en général le choix entre trois solutions :
+
+- **Un script ou un job de CI à chaque changement.** Un jour, il s’arrête en plein milieu. Vous ajoutez alors des relances, puis une file d’attente, puis de quoi mettre à jour tous les clients, puis de quoi nettoyer après ceux qui sont partis. Autant de pièces qui peuvent casser.
+- **Une release Helm par ligne.** Chaque ligne devient une release à installer, à mettre à jour et à supprimer. Et quand le chart change, il faut mettre à jour toutes les releases, le plus souvent dans une boucle écrite à la main.
+- **Un opérateur maison.** Ça marche, mais vous voilà responsable d’un contrôleur, de ses CRD, de son RBAC, de ses métriques et de ses montées de version.
+
+Lynq est cet opérateur, écrit une fois pour toutes : la table dit ce qui doit exister, et Lynq veille à ce que le cluster y corresponde.
+
+## Comment ça marche ? [#how-does-it-work]
+
+<Illustration id="lynq-loop" />
+
+Lynq repose sur trois ressources personnalisées :
+
+- **LynqHub** se connecte à la base de données, lit les lignes à chaque `syncInterval` (30 s par défaut) et associe les colonnes aux variables de template.
+- **LynqForm** est le plan : les Deployments, Services, Ingress, Jobs et autres ressources à créer pour chaque ligne active, sous forme de templates Go.
+- **LynqNode** est créé pour chaque couple ligne active × LynqForm. Un hub avec 3 lignes actives et 2 LynqForms compte 6 LynqNodes. Chacun applique ses ressources avec Server-Side Apply, dans l’ordre des dépendances, et indique si elles sont Ready.
+
+Exploiter vos stacks revient à modifier des données :
+
+```sql title="examples/customer-web/rows.sql (excerpt)"
+INSERT INTO customers (id, active, image, plan) VALUES ('delta', TRUE, 'nginx:1.27', 'pro');  -- provision
+UPDATE customers SET image = 'nginx:1.28' WHERE id = 'delta';                               -- roll out
+UPDATE customers SET active = FALSE WHERE id = 'delta';                                     -- clean up
+```
+
+Les contrôleurs et la boucle de réconciliation sont décrits dans [Architecture](/docs/concepts/how-it-works).
+
+## Quand utiliser Lynq ? [#when-is-lynq-a-good-fit]
+
+- Une table décrit déjà ce qui doit exister, à raison d’une ligne par stack.
+- Les stacks ont la même structure et ne diffèrent que par des valeurs (image, offre, domaine, taille).
+- Vous créez, modifiez ou supprimez des stacks assez souvent pour que le faire à la main ou par pull request vous coûte cher.
+- Vous voulez que le cluster soit corrigé quand quelqu’un modifie une ressource à la main, et nettoyé quand une ligne disparaît.
+
+Lynq cohabite avec GitOps : gardez dans Git la configuration du cluster (opérateurs, CRD, politiques) et laissez à Lynq ce qui dépend de chaque ligne. Voir [Argo CD](/docs/integrations/argocd) et [Flux](/docs/integrations/flux).
+
+## Que ne fait pas Lynq ? [#what-does-lynq-not-do]
+
+- **Capter les changements en temps réel (CDC).** Lynq interroge la base à intervalle régulier : chaque hub lit sa table ou sa vue à chaque `syncInterval`, et un changement est pris en compte dans cet intervalle. Voir [Configurer la source de données](/docs/guides/datasource).
+- **Gérer autre chose que des ressources Kubernetes.** Les ressources cloud (bases de données, buckets, DNS) passent par une API Kubernetes comme [Crossplane](/docs/integrations/crossplane) ou [ExternalDNS](/docs/integrations/external-dns), qu’un LynqForm peut décrire en template. Le Job d’un [hook de cycle de vie](/docs/concepts/lifecycle-hooks) peut aussi agir hors du cluster : lancer une migration, supprimer un compte. Lynq l’exécute, mais ne suit pas ce qu’il a créé.
+- **Demander une validation à chaque changement.** Une ligne modifiée est appliquée. Si chaque changement doit être approuvé par quelqu’un, un workflow fondé sur Git convient mieux.
+- **Remplacer GitOps** pour la configuration du cluster.
+- **Faire tourner plusieurs contrôleurs actifs.** Un seul l’est à la fois, grâce à l’élection de leader. Si deux leaders devenaient actifs en même temps, rien ne les isolerait l’un de l’autre.
+
+## Quand choisir autre chose ? [#when-is-something-else-the-better-choice]
+
+| Si… | Préférez |
+|---|---|
+| L’infrastructure change rarement (tous les mois) et chaque changement doit être relu | Terraform, ou GitOps avec des pull requests |
+| Vos ressources sont surtout des services cloud, pas des objets Kubernetes | Terraform, ou Crossplane seul |
+| Chaque stack est différente : pas de template commun dont seules les valeurs changent | Helm ou Kustomize, stack par stack |
+| Aucune table ne dit ce qui doit exister | GitOps : sans lignes, Lynq n’a rien à lire |
+
+## Pour continuer [#next]
+
+Voyez Lynq à l’œuvre dans un cluster jetable avec [Essayer Lynq dans le navigateur](/docs/try), ou suivez le [Démarrage rapide](/docs/quickstart) sur votre machine.

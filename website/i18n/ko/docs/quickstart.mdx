@@ -1,0 +1,197 @@
+---
+title: "빠른 시작"
+description: "로컬 kind 클러스터와 작은 MySQL 테이블로 Lynq를 실행합니다. 행을 바꾸면 고객별 Deployment와 Service가 생기고 사라지는 것을 확인해 보세요. 이 페이지의 출력은 모두 실제로 캡처한 것입니다."
+source: "8b99b7f0dd3c"
+---
+이 페이지에서는 `customer-web` 예제를 실행합니다. 고객마다 행이 하나씩 있는 MySQL 테이블과, 활성 고객마다 Deployment와 Service를 만드는 LynqForm을 사용합니다. 그런 다음 행을 바꿔 클러스터가 어떻게 바뀌는지 봅니다.
+
+이 페이지의 출력은 모두 아래 명령을 `website/scripts/capture/capture.sh`로 실행해 얻은 결과입니다.
+
+<Callout type="info" title="클러스터가 없다면 브라우저에서 실행해 보세요">
+
+[Killercoda 시나리오](https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart)에서 비슷한 과정을 일회용 클러스터로 실행할 수 있습니다. 아무것도 설치하지 않아도 됩니다.
+
+</Callout>
+
+## 사전 준비 [#prerequisites]
+
+| 도구 | 설치 |
+|------|---------|
+| Docker | Docker Desktop, OrbStack 또는 Docker Engine |
+| kind | `brew install kind` 또는 [kind.sigs.k8s.io](https://kind.sigs.k8s.io/docs/user/quick-start/#installation) |
+| kubectl | `brew install kubectl` 또는 [kubernetes.io](https://kubernetes.io/docs/tasks/tools/) |
+| Helm | `brew install helm` 또는 [helm.sh](https://helm.sh/docs/intro/install/) |
+
+<Steps>
+
+<Step>
+
+### 클러스터를 만들고 Lynq 설치하기 [#create-a-cluster-and-install-lynq]
+
+Lynq의 어드미션 웹훅은 cert-manager가 발급한 TLS 인증서를 사용합니다. cert-manager부터 설치하세요.
+
+```bash
+kind create cluster --name lynq
+
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment --all
+
+helm repo add lynq https://k8s-lynq.github.io/lynq
+helm install lynq lynq/lynq -n lynq-system --create-namespace --wait
+```
+
+`--create-namespace`가 `lynq-system`을 만들고, 차트는 네임스페이스 관리를 Helm에 맡깁니다. 차트 1.1.23 이하에서는 `--set namespace.create=false`도 지정해야 합니다. 지정하지 않으면 `namespaces "lynq-system" already exists` 오류로 실패합니다.
+
+</Step>
+
+<Step>
+
+### 고객이 3명 있는 데이터베이스 띄우기 [#start-a-database-with-three-customers]
+
+예제 파일을 받습니다.
+
+```bash
+git clone --depth 1 https://github.com/k8s-lynq/lynq
+cd lynq/examples/customer-web
+```
+
+`rows.sql`이 테이블입니다. `acme`와 `gamma`는 활성이고 `beta`는 비활성입니다.
+
+<RepoFile path="examples/customer-web/rows.sql" />
+
+연습용 MySQL에 불러옵니다.
+
+```bash
+kubectl create namespace lynq-demo
+kubectl create configmap customers-sql -n lynq-demo --from-file=rows.sql
+kubectl apply -f mysql.yaml
+kubectl rollout status deployment/mysql -n lynq-demo
+```
+
+다른 테이블로 시작하려면 다른 `rows.sql`을 같은 이름으로 불러오세요.
+[`examples/datasets`](https://github.com/k8s-lynq/lynq/tree/main/examples/datasets)에서 하나를 고르거나,
+[플레이그라운드](/playground)에서 내려받은 `rows.sql`을 써도 됩니다. 이때 다음 단계에서는 이 디렉터리의
+`lynqhub.yaml` 대신 그 `rows.sql`과 함께 받은 `lynqhub.yaml`을 적용하세요. 그 파일이 테이블의 컬럼을
+LynqForm에서 쓰는 변수에 매핑합니다.
+
+```bash
+kubectl create configmap customers-sql -n lynq-demo --from-file=rows.sql=../datasets/saas-tenants/rows.sql
+```
+
+</Step>
+
+<Step>
+
+### Lynq를 테이블에 연결하기 [#point-lynq-at-the-table]
+
+LynqHub에는 행을 어디서 읽을지, 어떤 컬럼이 ID이고 어떤 컬럼이 활성 여부인지 적습니다.
+
+<RepoFile path="examples/customer-web/lynqhub.yaml" />
+
+LynqForm에는 활성 행마다 무엇을 만들지 적습니다.
+
+<RepoFile path="examples/customer-web/lynqform.yaml" />
+
+별도 네임스페이스를 만들어 두 파일을 적용합니다. LynqHub가 읽을 비밀번호는 Secret으로 만듭니다.
+
+```bash
+kubectl create namespace customers
+kubectl create secret generic mysql-credentials -n customers --from-literal=password=lynq-demo-password
+kubectl apply -n customers -f lynqhub.yaml -f lynqform.yaml
+```
+
+</Step>
+
+<Step>
+
+### Lynq가 만든 리소스 확인하기 [#see-what-lynq-created]
+
+동기화가 한 번 끝나면(여기서는 30초 이내) 활성 행마다 LynqNode가 생깁니다.
+
+<Captured name="01-get-lynq" />
+
+각 LynqNode가 Deployment와 Service를 적용했습니다. `beta`는 비활성이라 아무것도 없습니다.
+
+<Captured name="02-get-resources" />
+
+LynqNode의 status를 보면 무엇을 적용했고 Ready인지 알 수 있습니다.
+
+<Captured name="03-describe-node" from="Status:" />
+
+</Step>
+
+<Step>
+
+### 테이블 바꾸기 [#change-the-table]
+
+`beta`를 활성화합니다.
+
+```bash
+kubectl exec -n lynq-demo deploy/mysql -- \
+  mysql -uroot -plynq-demo-password -vvv lynq_demo \
+  -e "UPDATE customers SET active = TRUE WHERE id = 'beta';"
+```
+
+<Captured name="04-activate-beta" />
+
+다음 동기화 때 `beta-web`이 생깁니다.
+
+<Captured name="05-get-nodes-after-activate" />
+
+이번에는 `acme`를 비활성화합니다.
+
+```bash
+kubectl exec -n lynq-demo deploy/mysql -- \
+  mysql -uroot -plynq-demo-password -vvv lynq_demo \
+  -e "UPDATE customers SET active = FALSE WHERE id = 'acme';"
+```
+
+<Captured name="06-deactivate-acme" />
+
+LynqNode가 삭제되고 Deployment와 Service도 함께 사라집니다.
+
+<Captured name="07-get-resources-after-deactivate" />
+
+LynqHub는 있어야 할 LynqNode 수와 그중 Ready인 수를 보여 줍니다.
+
+<Captured name="08-get-hub" />
+
+</Step>
+
+</Steps>
+
+## 문제가 생겼다면 [#if-something-is-stuck]
+
+**1분이 지나도 LynqNode가 없을 때.** LynqHub의 컨디션을 확인하세요. 비밀번호나 호스트가 틀렸다면 여기에 나옵니다.
+
+```bash
+kubectl describe lynqhub customers -n customers
+```
+
+**LynqNode가 Ready가 되지 않을 때.** 컨디션과 이벤트에서 실패한 리소스의 이름을 확인하세요.
+
+```bash
+kubectl describe lynqnode acme-web -n customers
+```
+
+**컨트롤러가 실행되지 않을 때.** cert-manager부터 Ready여야 합니다.
+
+```bash
+kubectl get pods -n cert-manager
+kubectl logs -n lynq-system deploy/lynq-controller-manager
+```
+
+더 많은 해결 방법은 [문제 해결](/docs/operate/troubleshooting)에 있습니다.
+
+## 정리하기 [#clean-up]
+
+```bash
+kind delete cluster --name lynq
+```
+
+## 다음 단계 [#next]
+
+- [설치](/docs/install): 운영 또는 스테이징 클러스터에 설치하기
+- [데이터소스](/docs/guides/datasource): 내 데이터베이스 연결하기
+- [템플릿](/docs/guides/templates): LynqForm으로 렌더링할 수 있는 것
+- [정책](/docs/concepts/policies): 삭제할 때 리소스 남겨 두기, 기존 리소스 넘겨받기 등

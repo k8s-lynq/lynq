@@ -1,0 +1,190 @@
+---
+title: "LynqHub API リファレンス"
+description: "LynqHub CRD の API リファレンスです。spec.source のデータベース接続、syncInterval、valueMappings、status のフィールド、複数の LynqForm との関係を説明します。"
+source: "66ea98e0d3b0"
+---
+**Kind**：`LynqHub`  
+**API バージョン**：`operator.lynq.sh/v1`  
+**グループ**：`operator.lynq.sh`
+
+LynqHub はデータベースに接続し、設定した間隔で有効な行を問い合わせます。その結果に合わせて、LynqNode を作成または削除します。1つの LynqHub を、複数の LynqForm から参照できます。
+
+→ [データソースの設定](/docs/guides/datasource) · [API リファレンス](/docs/reference/api)
+
+## Spec [#spec]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: my-hub
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql                      # mysql, postgresql, or sqlite
+    mysql:
+      host: string                   # MySQL hostname or IP (required)
+      port: 3306                     # MySQL port (default: 3306)
+      username: string               # Database username (required)
+      passwordRef:
+        name: string                 # Kubernetes Secret name (optional; omit for passwordless)
+        key: string                  # Secret key containing password
+      database: string               # Database name (required)
+      table: string                  # Table or view name (required)
+    syncInterval: "1m"               # Poll frequency, e.g. 30s, 1m, 5m (required)
+
+  valueMappings:
+    uid: string                      # Column mapping for unique node ID (required)
+    activate: string                 # Column mapping for activation flag (required)
+    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.3.0
+
+  extraValueMappings:                # Optional additional column → variable mappings
+    planId: subscription_plan        # Available as {{ .planId }} in templates
+    region: deployment_region        # Available as {{ .region }} in templates
+```
+
+### `spec.source.mysql` のフィールド [#specsourcemysql-fields]
+
+| フィールド | 型 | 必須 | 説明 |
+|-------|------|----------|-------------|
+| `host` | string | ✓ | MySQL のホスト名または IP アドレス |
+| `port` | integer | | MySQL のポート（デフォルト：`3306`） |
+| `username` | string | ✓ | データベースのユーザー名 |
+| `passwordRef.name` | string | | Kubernetes の Secret の名前（パスワードなしで接続する場合は省略） |
+| `passwordRef.key` | string | | Secret 内のキー |
+| `database` | string | ✓ | データベース名 |
+| `table` | string | ✓ | 問い合わせるテーブルまたはビュー |
+
+### `spec.source.postgresql` のフィールド [#specsourcepostgresql-fields]
+
+`host`、`username`、`database`、`table` を設定します。ポートのデフォルトは `5432` です。テーブルやビューのスキーマは `schema` で指定します。名前はそれぞれ引用符で囲まれるため、大文字と小文字が区別されます。パスワードを使う場合は、LynqHub と同じ Namespace の Secret を `passwordRef.name` と `passwordRef.key` で指定します。
+
+`sslMode` のデフォルトは `verify-full` で、証明書チェーンとホスト名をマネージャーのトラストストアで検証します。ほかに `verify-ca`、`require`、`disable` を指定できます。
+
+### `spec.source.sqlite` のフィールド [#specsourcesqlite-fields]
+
+`file` にファイル名を1つ、`table` にテーブルまたはビューの名前を設定します。マネージャーは `/var/lib/lynq/sqlite/<hub namespace>/` にあるファイルを読み取ります。このディレクトリは、LynqHub を処理する可能性のあるすべてのマネージャーレプリカに、管理者がマウントしておく必要があります。詳しくは[マウントとスナップショットの手順](/docs/guides/datasource#sqlite-connection)を参照してください。
+
+### `spec.source.syncInterval` [#specsourcesyncinterval]
+
+`<number><unit>` 形式の文字列です。単位は `s`、`m`、`h` のいずれかです。省略すると `30s` になります。
+
+| 値 | 意味 |
+|-------|---------|
+| `30s` | 30秒ごと（デフォルト） |
+| `1m` | 1分ごと（本番環境で推奨） |
+| `5m` | 5分ごと（大規模な環境向け） |
+
+### `spec.valueMappings` [#specvaluemappings]
+
+必須の2つのテンプレート変数に、データベースの列を割り当てます。
+
+| キー | 必須 | 用途 |
+|-----|----------|---------|
+| `uid` | ✓ | `.uid` に割り当てる列。行を一意に識別し、リソースの名前に使う |
+| `activate` | ✓ | `.activate` に割り当てる列。行が有効かどうかを表す |
+| `hostOrUrl` | 非推奨 | v1.3.0 で削除予定。代わりに `extraValueMappings` と `toHost()` を使う |
+
+**`activate` で有効とみなす値**：`1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes`。`NULL` を含め、ほかの値はすべて無効になります。
+
+### `spec.extraValueMappings` [#specextravaluemappings]
+
+`templateVariable: databaseColumn` の形式で、列を変数に割り当てます（任意）。ここで定義した変数は、この LynqHub を参照するすべてのテンプレートで使えます。
+
+```yaml
+extraValueMappings:
+  planId: subscription_plan   # → {{ .planId }}
+  region: aws_region          # → {{ .region }}
+  nodeUrl: node_url           # → {{ .nodeUrl | toHost }} for hostname extraction
+```
+
+## Status [#status]
+
+```yaml
+status:
+  observedGeneration: int64
+  referencingTemplates: int32        # Number of LynqForms referencing this hub
+  desired: int32                     # referencingTemplates × activeRows
+  ready: int32                       # LynqNodes with Ready=True
+  failed: int32                      # LynqNodes with reconciliation failures
+  conditions:
+  - type: Ready
+    status: "True" | "False" | "Unknown"
+    reason: string
+    message: string
+    lastTransitionTime: timestamp
+```
+
+### `status.desired` の計算 [#statusdesired-calculation]
+
+```
+desired = referencingTemplates × activeRows
+```
+
+たとえば、有効な行が3行あり、2つの LynqForm がこの LynqHub を参照していれば、`desired: 6` になります。
+
+この組み合わせに含まれない LynqNode は削除されます。削除の前に、LynqHub はその理由（`row-deleted`、`deactivated`、`form-unlinked`）を LynqNode の `lynq.sh/delete-reason` アノテーションに記録します。[削除時のフック](/docs/concepts/lifecycle-hooks)では `.deleteReason` で参照できます。
+
+### Ready コンディションの理由 [#ready-condition-reasons]
+
+| 理由 | ステータス | 意味 |
+|--------|--------|---------|
+| `DatabaseConnected` | True | データソースへのクエリに成功した |
+| `DatabaseConnectionFailed` | False | 接続できなかった、またはクエリを完了できなかった |
+
+読み取りに失敗すると、`DatabaseQueryFailed` の Warning イベントが記録され、既存の LynqNode はそのまま残ります。読み取りに成功して有効な行が0行だった場合は、LynqNode が削除されることがあります。
+
+## バリデーション [#validation]
+
+Admission Webhook が次の点を検証します。
+- `spec.valueMappings` に `uid` と `activate` があること
+- `spec.source.syncInterval` が `^\d+(s|m|h)$` に一致すること
+- `spec.source.type` に対応する接続ブロックだけが、1つ設定されていること
+
+## 例 [#example]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: production-nodes
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    mysql:
+      host: mysql.default.svc.cluster.local
+      port: 3306
+      username: node_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+      database: saas_db
+      table: node_configs
+    syncInterval: 1m
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    planId: subscription_plan
+    region: deployment_region
+```
+
+## すべてのフィールド [#all-fields]
+
+CRD に設定できるすべてのフィールドです。実際の CRD のスキーマから生成しています。補足が必要なフィールドは、上のセクションで説明しています。
+
+### Spec [#spec-1]
+
+<CrdFields kind="LynqHub" root="spec" />
+
+### Status [#status-1]
+
+<CrdFields kind="LynqHub" root="status" />
+
+## 関連ページ [#see-also]
+
+- [データソースの設定](/docs/guides/datasource)：接続の設定、列のマッピング、ビューのパターン
+- [LynqForm API](/docs/reference/lynqform)：リソースのひな形
+- [LynqNode API](/docs/reference/lynqnode)：インスタンスの状態
+- [API リファレンス](/docs/reference/api)：共通の型と kubectl のコマンド

@@ -1,0 +1,411 @@
+---
+title: "Domínios personalizados"
+description: "O domínio de cada cliente a partir de colunas do banco: o Lynq cria o Ingress, o ExternalDNS cria o registro DNS e o cert-manager emite o certificado TLS."
+source: "37a703835527"
+---
+<ExampleStage id="start" />
+
+O cliente quer o próprio domínio, como `app.theirdomain.com`, no lugar de `acme-corp.yourplatform.com`. Cada domínio precisa de um Ingress, um registro DNS e um certificado TLS, e os três têm que sumir quando o cliente sai.
+
+Neste exemplo, o Lynq cria o Ingress a partir das colunas `custom_domain` e `domain_verified`. O ExternalDNS cria o registro DNS com base nas annotations do Ingress, e o cert-manager emite o certificado.
+
+<Callout type="info" title="Quando o domínio entra no ar">
+
+O LynqHub abaixo lê a tabela a cada minuto (`syncInterval: 1m`), então o Lynq cria o Ingress na primeira sincronização depois que a linha muda. A partir daí, o registro DNS e o certificado dependem do tempo do ExternalDNS e do cert-manager; o Lynq não espera por eles.
+
+</Callout>
+
+## Como funciona [#how-it-works]
+
+- Todo cliente ganha um subdomínio padrão (`acme-corp.yourplatform.com`).
+- Um segundo Ingress atende o domínio personalizado, e o ExternalDNS e o cert-manager agem a partir das annotations dele. O LynqForm abaixo cria esse Ingress para todos os clientes. Para criá-lo só quando `domain_verified = TRUE`, use a view descrita em "Como filtrar domínios não verificados".
+- Com essa view, mudar para `domain_verified = FALSE` ou remover a linha exclui o Ingress do domínio personalizado e o certificado dele.
+
+## Pré-requisitos [#prerequisites]
+
+Antes de começar, instale o cert-manager e o ExternalDNS no cluster. O passo a passo está em [Integração com o ExternalDNS](/docs/integrations/external-dns).
+
+```bash
+# Verify both are running before proceeding
+kubectl get pods -n cert-manager
+kubectl get pods -l app.kubernetes.io/name=external-dns
+```
+
+<ExampleStage id="schema" />
+
+## Schema do banco [#database-schema]
+
+```sql
+CREATE TABLE nodes (
+  node_id         VARCHAR(63)   PRIMARY KEY,
+  is_active       BOOLEAN       DEFAULT TRUE,
+  subdomain       VARCHAR(255)  NOT NULL,           -- default: <node_id>.yourplatform.com
+  custom_domain   VARCHAR(255),                     -- e.g. 'app.acme.com'
+  domain_verified BOOLEAN       DEFAULT FALSE,
+  cname_target    VARCHAR(255),                     -- shown to the customer for CNAME setup
+
+  -- Pre-computed resource limits; set by application layer when plan changes.
+  cpu_request     VARCHAR(10)   DEFAULT '200m',
+  memory_request  VARCHAR(10)   DEFAULT '512Mi',
+  cpu_limit       VARCHAR(10)   DEFAULT '400m',
+  memory_limit    VARCHAR(10)   DEFAULT '1Gi'
+);
+```
+
+<ExampleStage id="domain-setup" />
+
+## Configuração mínima [#minimal-setup]
+
+Um subdomínio padrão para cada cliente. Precisa de um Ingress controller nginx e, para o certificado TLS, do cert-manager com um ClusterIssuer `letsencrypt-prod`:
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: domain-nodes
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    syncInterval: 1m
+    mysql:
+      host: mysql.internal.svc.cluster.local
+      port: 3306
+      database: nodes_db
+      table: nodes
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    customDomain: custom_domain
+    domainVerified: domain_verified
+```
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: domain-stack
+  namespace: lynq-system
+spec:
+  hubId: domain-nodes
+
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-web"
+      waitForReady: true
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: 2
+          selector:
+            matchLabels:
+              app: "{{ .uid }}"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}"
+            spec:
+              containers:
+                - name: app
+                  image: registry.example.com/app:latest
+                  ports:
+                    - containerPort: 8080
+
+  services:
+    - id: svc
+      nameTemplate: "{{ .uid }}-web"
+      dependIds: ["app"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}"
+          ports:
+            - port: 80
+              targetPort: 8080
+
+  ingresses:
+    - id: default-ingress
+      nameTemplate: "{{ .uid }}-default"
+      dependIds: ["svc"]
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        metadata:
+          annotations:
+            cert-manager.io/cluster-issuer: letsencrypt-prod
+        spec:
+          ingressClassName: nginx
+          tls:
+            - hosts:
+                - "{{ .uid }}.yourplatform.com"
+              secretName: "{{ .uid }}-default-tls"
+          rules:
+            - host: "{{ .uid }}.yourplatform.com"
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: "{{ .uid }}-web"
+                        port:
+                          number: 80
+```
+
+## Exemplo completo [#full-example]
+
+A configuração completa acrescenta o Ingress do domínio personalizado, as annotations do ExternalDNS, limites de recursos vindos do banco e um namespace por cliente.
+
+### LynqHub [#lynqhub]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: domain-nodes
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    syncInterval: 1m
+    mysql:
+      host: mysql.internal.svc.cluster.local
+      port: 3306
+      database: nodes_db
+      table: nodes
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    customDomain: custom_domain
+    domainVerified: domain_verified
+    cnameTarget: cname_target
+    cpuRequest: cpu_request
+    memoryRequest: memory_request
+    cpuLimit: cpu_limit
+    memoryLimit: memory_limit
+```
+
+### LynqForm [#lynqform]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: domain-stack
+  namespace: lynq-system
+spec:
+  hubId: domain-nodes
+
+  namespaces:
+    - id: ns
+      nameTemplate: "node-{{ .uid }}"
+      spec:
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-web"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["ns"]
+      waitForReady: true
+      timeoutSeconds: 300
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}-web"
+        spec:
+          replicas: 2
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-web"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-web"
+            spec:
+              containers:
+                - name: app
+                  image: registry.example.com/app:latest
+                  env:
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    - name: NODE_DOMAIN
+                      value: "{{ if and .customDomain (eq .domainVerified \"true\") }}{{ .customDomain }}{{ else }}{{ .uid }}.yourplatform.com{{ end }}"
+                  ports:
+                    - containerPort: 8080
+                      name: http
+                  resources:
+                    requests:
+                      cpu: "{{ .cpuRequest | default \"200m\" }}"
+                      memory: "{{ .memoryRequest | default \"512Mi\" }}"
+                    limits:
+                      cpu: "{{ .cpuLimit | default \"400m\" }}"
+                      memory: "{{ .memoryLimit | default \"1Gi\" }}"
+                  readinessProbe:
+                    httpGet:
+                      path: /ready
+                      port: http
+                    initialDelaySeconds: 5
+                    periodSeconds: 5
+
+  services:
+    - id: svc
+      nameTemplate: "{{ .uid }}-web"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["app"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}-web"
+          ports:
+            - port: 80
+              targetPort: http
+
+  ingresses:
+    - id: default-ingress
+      nameTemplate: "{{ .uid }}-default"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["svc"]
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        metadata:
+          annotations:
+            cert-manager.io/cluster-issuer: letsencrypt-prod
+            external-dns.alpha.kubernetes.io/hostname: "{{ .uid }}.yourplatform.com"
+            external-dns.alpha.kubernetes.io/ttl: "300"
+        spec:
+          ingressClassName: nginx
+          tls:
+            - hosts:
+                - "{{ .uid }}.yourplatform.com"
+              secretName: "{{ .uid }}-default-tls"
+          rules:
+            - host: "{{ .uid }}.yourplatform.com"
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: "{{ .uid }}-web"
+                        port:
+                          number: 80
+
+    - id: custom-ingress
+      nameTemplate: "{{ .uid }}-custom"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["svc"]
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        metadata:
+          annotations:
+            cert-manager.io/cluster-issuer: letsencrypt-prod
+            external-dns.alpha.kubernetes.io/hostname: "{{ .customDomain }}"
+            external-dns.alpha.kubernetes.io/ttl: "300"
+        spec:
+          ingressClassName: nginx
+          tls:
+            - hosts:
+                - "{{ .customDomain }}"
+              secretName: "{{ .uid }}-custom-tls"
+          rules:
+            - host: "{{ .customDomain }}"
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: "{{ .uid }}-web"
+                        port:
+                          number: 80
+```
+
+<Callout type="info" title="Como filtrar domínios não verificados">
+
+O LynqForm acima cria `custom-ingress` para todos os clientes. Para criar só para domínios verificados, use uma view do banco como tabela do hub:
+
+```sql
+CREATE VIEW nodes_with_verified_domains AS
+SELECT * FROM nodes
+WHERE custom_domain IS NOT NULL AND domain_verified = TRUE AND is_active = TRUE;
+```
+
+Crie um LynqHub separado que leia essa view e faça o LynqForm do custom-ingress apontar para ele. O passo a passo mostra o plano já com esse filtro.
+
+</Callout>
+
+<ExampleStage id="domain-default" />
+
+Por padrão, o Ingress base atende o cliente em `yourplatform.com`.
+
+<ExampleStage id="domain-request" />
+
+## Fluxo de verificação do domínio [#domain-verification-workflow]
+
+1. O usuário informa `app.acme.com` no seu portal. A aplicação grava `custom_domain = 'app.acme.com'` e `domain_verified = FALSE`.
+2. O portal avisa: "Aponte um CNAME de `app.acme.com` para `acme-corp.yourplatform.com`."
+3. Um job seu, em segundo plano, consulta o DNS de tempos em tempos.
+<ExampleStage id="domain-verify" />
+
+4. Quando o CNAME é confirmado, o job grava `domain_verified = TRUE`.
+5. O Lynq cria o Ingress do domínio personalizado na próxima sincronização do LynqHub que lê a view.
+6. O ExternalDNS cria o registro no Route53 ou no Cloudflare.
+7. O cert-manager emite o certificado da Let's Encrypt.
+
+## Confira o resultado [#verify-it-works]
+
+```bash
+# Default subdomain has Ingress and certificate
+kubectl get ingress -n node-acme-corp
+# NAME                CLASS   HOSTS                         ADDRESS      PORTS     AGE
+# acme-corp-default   nginx   acme-corp.yourplatform.com    10.0.0.50    80, 443   5m
+
+kubectl get certificate -n node-acme-corp
+# NAME                    READY   SECRET                    AGE
+# acme-corp-default-tls   True    acme-corp-default-tls     5m
+
+# After setting domain_verified = TRUE:
+kubectl get ingress acme-corp-custom -n node-acme-corp
+# NAME               CLASS   HOSTS         ADDRESS      PORTS     AGE
+# acme-corp-custom   nginx   app.acme.com  10.0.0.50    80, 443   2m
+
+# DNS resolves correctly
+dig app.acme.com CNAME +short
+# acme-corp.yourplatform.com.
+```
+
+## Pontos de atenção [#caveats]
+
+- Depois que o Ingress é criado, a propagação do DNS leva um tempo. Um TTL de `300` (5 minutos) é um bom começo, e um valor menor ajuda durante a configuração inicial.
+- No desafio HTTP-01, o domínio precisa resolver para o seu Ingress controller antes de o certificado ser emitido. Se o CNAME estiver errado, o cert-manager continua tentando e o certificado fica pendente.
+- Domínios wildcard (`*.acme.com`) exigem o desafio DNS-01. Configure antes o provedor de DNS no cert-manager.
+
+## Veja também [#see-also]
+
+- [Integração com o ExternalDNS](/docs/integrations/external-dns): configuração dos provedores de DNS (Route53, Cloudflare e outros).
+- [Ambientes de preview](/examples/preview-environments): o mesmo padrão de Ingress e TLS em ambientes por PR.
+- [Políticas](/docs/concepts/policies): `deletionPolicy: Retain` para manter os certificados quando um LynqNode é removido.

@@ -1,0 +1,234 @@
+---
+title: "컨트롤러 리소스 산정"
+description: "실측 사용량(LynqNode 300개 이상에서 CPU 100m 미만, 메모리 120 MB 미만)을 기준으로 Lynq 컨트롤러 Pod의 CPU와 메모리를 정하고, 사용량이 관리하는 오브젝트 수를 따라 늘어나는 이유를 알아봅니다."
+source: "505fc7047794"
+---
+컨트롤러 Pod의 `requests`와 `limits`는 Lynq가 관리하는 오브젝트 수에 맞춰 정합니다. 이 문서에서는 CPU와 메모리를 좌우하는 요인을 설명하고 권장값을 표로 제시합니다.
+
+<Callout type="info" title="소요 시간">
+
+표에서 권장값을 골라 Helm values나 매니저 YAML을 수정하는 데 5분이면 됩니다.
+
+</Callout>
+
+## 실측 사용량 [#observed-usage-real-data]
+
+두 환경에서 측정한 값입니다.
+
+| 환경 | LynqNode 수 | CPU(실측) | 메모리(실측) |
+|-------------|-----------|---------------|-------------------|
+| 소규모 | 5 | 0\~5m | 10\~60 MB |
+| 대규모 | 300 이상 | &lt; 100m | &lt; 120 MB |
+
+**LynqNode 300개 이상을 측정한 환경**:
+- LynqHub 1개, 활성 행 수백 개, 여러 LynqForm
+- 캐시에 있는 관리 대상 Kubernetes 오브젝트 수천 개
+- 어노테이션을 비교해 적용을 건너뛰는 버전. `lynq.sh/applied-hash`가 적용하려는 spec의 hash와 같으므로 reconcile 대부분이 하위 리소스에 API 쓰기를 하지 않음
+
+CPU는 강제 재적용 때(`ForceReapplyInterval`, 10분마다)와 LynqForm이 바뀐 직후에 잠깐 치솟았다가 유휴 수준으로 돌아옵니다. 그 사이의 reconcile은 hash가 같아 쓰기를 하지 않으므로 비용이 거의 들지 않습니다. [아키텍처 › 드리프트 교정](/docs/concepts/how-it-works#drift-correction)을 참고하세요.
+
+메모리는 controller-runtime의 informer 캐시에 있는 관리 대상 오브젝트 수에 비례합니다. 오브젝트 수가 그대로면 메모리도 거의 일정합니다.
+
+## 리소스를 이렇게 쓰는 이유 [#why-lynq-uses-resources-this-way]
+
+### CPU: reconcile 작업 [#cpu-reconcile-work]
+
+Lynq가 쓰는 CPU는 대부분 reconcile에 들어갑니다. 컨트롤러는 평소 쉬고 있다가 reconcile할 일이 생기면 최대 `--node-concurrency`개(기본값 10)를 동시에 처리합니다.
+
+LynqNode를 reconcile하는 과정은 네 단계입니다.
+1. **템플릿 렌더링**: 관리하는 리소스마다 Go 템플릿을 렌더링합니다.
+2. **의존성 그래프**: `dependIds`에 따라 리소스를 위상 정렬합니다.
+3. **Kubernetes API 호출**: hash가 바뀐 리소스마다 Server-Side Apply(SSA)를 한 번 호출합니다. 강제 재적용 때는 모든 리소스에 호출합니다. 그 외에는 `lynq.sh/applied-hash`가 같은 리소스를 건너뜁니다(`internal/apply/ssa.go`의 `shouldSkipApply`).
+4. **상태 업데이트**: 값이 바뀌었을 때만 LynqNode의 status와 컨디션을 기록합니다.
+
+3단계와 4단계가 비용의 대부분을 차지합니다. 리소스 9개를 관리하는 LynqNode는 적용할 때 SSA를 최대 9번 호출하므로, 리소스가 1개인 LynqNode보다 작업량이 약 9배 많습니다. 그래서 CPU 사용량은 LynqNode 수보다 전체 LynqNode가 관리하는 리소스의 합계에 더 크게 좌우됩니다.
+
+CPU 사용량은 순간적으로 치솟습니다. LynqHub가 동기화할 때(`syncInterval`마다) 업데이트할 LynqNode가 한꺼번에 큐에 들어옵니다. 이때 CPU가 최고치까지 올라갔다가 큐가 비면서 유휴 수준으로 내려옵니다.
+
+### 메모리: 컨트롤러 캐시 [#memory-the-controller-cache]
+
+controller-runtime은 컨트롤러가 watch하는 Kubernetes 오브젝트를 모두 메모리에 캐시합니다. 덕분에 읽기는 대부분 API 호출 없이 처리됩니다. 메모리의 대부분은 이 캐시가 차지하며, LynqNode 수가 아니라 관리하는 전체 오브젝트 수에 비례해 커집니다.
+
+벤치마크 환경(LynqNode 220개, 관리 대상 오브젝트 약 1,025개)의 캐시 내용은 다음과 같습니다.
+
+| 캐시 내용 | LynqNode 5개(추정) | LynqNode 220개(실측) |
+|----------------|-----------------|---------------------|
+| LynqNode CR | 약 75 KB | 약 3.3 MB |
+| 관리하는 리소스(오브젝트 약 1,025개) | 약 0.1 MB | 약 70~110 MB |
+| LynqHub와 LynqForm CR | 약 50 KB | 약 50 KB |
+| Go 런타임과 컨트롤러 오버헤드 | 약 20\~30 MB | 약 20\~30 MB |
+| **합계** | **약 20\~30 MB** | **약 100\~140 MB** |
+
+캐시에 있는 Kubernetes 오브젝트는 역직렬화된 Go 구조체이고, 하나에 약 70~110 KB입니다. 1,025개 × 약 100 KB는 약 100 MB로, 실측 범위와 일치합니다.
+
+메모리는 순간적으로 치솟지 않습니다. 캐시가 다 채워지면 일정하게 유지되고, 관리하는 오브젝트가 늘어날 때만 함께 늘어납니다.
+
+## 권장값 [#sizing-table]
+
+`requests`는 예상 규모의 실측 사용량으로 정하세요. `limits`는 순간적인 증가, 특히 CPU가 치솟는 구간을 감당하도록 requests의 2~3배로 잡으세요.
+
+표는 벤치마크와 같이 LynqNode당 관리하는 리소스가 약 4.7개라고 가정합니다. LynqForm이 정의하는 리소스가 이보다 훨씬 많거나 적으면 [LynqNode당 리소스 수가 다를 때](#adjusting-for-different-resource-densities)를 참고하세요.
+
+| LynqNode 수 | CPU request | CPU limit | 메모리 request | 메모리 limit |
+|-----------|------------|-----------|----------------|--------------|
+| &lt; 50 | `25m` | `100m` | `64Mi` | `128Mi` |
+| 50~200 | `50m` | `200m` | `96Mi` | `192Mi` |
+| 200~500 | `100m` | `300m` | `128Mi` | `256Mi` |
+| 500~1000 | `200m` | `500m` | `256Mi` | `512Mi` |
+| 1000 이상 | `500m` | `1000m` | `512Mi` | `1Gi` |
+
+이 값은 LynqNode 300개 이상인 프로덕션 환경에서 평상시 CPU 100m 미만, 메모리 120 MB 미만으로 측정된 결과를 기준으로 합니다. limit은 강제 재적용(10분마다)과 LynqForm 변경 때 부하가 늘어나는 점을 감안해 평상시의 2~3배로 잡았습니다.
+
+<Callout type="warn" title="메모리 limit을 request보다 낮게 잡지 마세요">
+
+OOMKilled된 Pod는 재시작하면서 캐시를 잃습니다. 그러면 전체를 다시 동기화하느라 CPU가 치솟고 한동안 reconcile이 늦어집니다. 실측 메모리의 최소 2배로 여유를 두세요.
+
+</Callout>
+
+### 설정 적용하기 [#applying-the-limits]
+
+**Helm**:
+
+```yaml
+# values.yaml
+resources:
+  requests:
+    cpu: 500m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 512Mi
+```
+
+**Kustomize 또는 일반 매니페스트**:
+
+```yaml
+# config/manager/manager.yaml
+containers:
+  - name: manager
+    resources:
+      requests:
+        cpu: 500m
+        memory: 256Mi
+      limits:
+        cpu: 1000m
+        memory: 512Mi
+```
+
+## 규모별 예상 사용량 [#scaling-projection]
+
+메모리는 관리하는 전체 오브젝트 수를 따라갑니다. 이 수는 LynqForm마다 LynqNode 수와 정의한 리소스 수를 곱한 뒤 모두 더한 값입니다.
+
+```
+total_managed = Σ (node_count_per_form × resources_per_form)
+
+Memory (warm cache) ≈ 30 MB + (total_managed × 0.1 MB)
+```
+
+벤치마크 값을 이 식에 넣어 확인한 결과입니다.
+```
+total_managed = (74 × 9) + (73 × 3) + (73 × 2) = 666 + 219 + 146 = 1,031
+
+Mem ≈ 30 + 1,031 × 0.1 = 133 MB → observed 100–140 MB ✓
+```
+
+벤치마크 조건(LynqForm 3개, LynqNode당 리소스 약 4.7개)에서 예상한 값입니다.
+
+| 활성 행 | LynqNode(LynqForm 3개) | 전체 관리 대상 | 메모리(캐시가 채워진 뒤) |
+|-------------|---------------------|---------------|--------------|
+| 약 1 | 5 | 약 23 | 약 32 MB |
+| 약 17 | 50 | 약 235 | 약 54 MB |
+| 약 73 | 220 | 약 1,025 | 약 133 MB |
+| 약 170 | 500 | 약 2,345 | 약 265 MB |
+| 약 335 | 1,000 | 약 4,690 | 약 499 MB |
+
+캐시가 다 채워진 상태의 추정치이므로 50~100% 여유를 더하세요.
+
+<Callout type="warn" title="CPU는 계산식이 없습니다">
+
+이 문서의 이전 버전에서는 CPU를 `total_managed × 0.55 m`으로 예상했습니다(LynqNode 220개에서 약 565m). 이 계수는 어노테이션을 비교해 적용을 건너뛰는 지금의 방식이 도입되기 전에 측정한 값입니다. 지금은 평상시 reconcile이 하위 리소스에 쓰기를 하지 않으며, 위의 LynqNode 300개 이상 환경에서도 100m 미만을 씁니다. 평상시 CPU는 리소스가 몇 개인지가 아니라 얼마나 자주 바뀌는지에 달려 있습니다. 다만 강제 재적용 때의 부하는 여전히 `total_managed`가 결정합니다. CPU는 예측하지 말고 `kubectl top`으로 측정하세요.
+
+</Callout>
+
+## LynqNode당 리소스 수가 다를 때 [#adjusting-for-different-resource-densities]
+
+LynqNode당 리소스 수가 벤치마크(약 4.7개)와 크게 다르면 `total_managed` 식으로 메모리를 계산하세요.
+
+리소스가 많은 예:
+> LynqForm 2개, LynqNode당 리소스는 각각 15개. 활성 행 100개면 LynqNode는 200개입니다.
+> `total_managed = 2 × 100 × 15 = 3,000`
+> `Memory ≈ 30 + 3,000 × 0.1 = 330 MB`.
+
+리소스가 적은 예:
+> LynqForm 1개, LynqNode당 리소스 3개. 활성 행 500개면 LynqNode는 500개입니다.
+> `total_managed = 500 × 3 = 1,500`
+> `Memory ≈ 30 + 1,500 × 0.1 = 180 MB`. 위 표의 LynqNode 500개 행보다 적습니다.
+
+도입 초기에 `kubectl top pod -n lynq-system`을 실행해 계산값과 비교해 보세요.
+
+## 리소스가 부족하면 생기는 문제 [#what-goes-wrong-with-under-sized-resources]
+
+### CPU 스로틀링 [#cpu-throttling]
+
+CPU limit이 너무 낮으면 커널이 컨테이너의 CPU 사용을 제한합니다. 오류 없이 `lynqnode_reconcile_duration_seconds`만 늘어납니다. 모든 기능이 동작하지만 느려집니다.
+
+**징후**: `container_cpu_cfs_throttled_seconds_total`이 늘고 reconcile P95가 15초를 넘습니다.
+
+**해결**: CPU limit을 올리거나, `--node-concurrency`를 낮춰 순간 최고치를 줄이세요.
+
+### 메모리 OOMKill [#memory-oomkill]
+
+메모리 limit이 실제 사용량에 너무 가까우면, 캐시가 채워질 때 Pod가 종료되고 재시작합니다. 재시작한 컨트롤러는 캐시를 처음부터 다시 만들고 모든 LynqNode를 reconcile하므로 한동안 CPU가 치솟습니다.
+
+**징후**: Pod 재시작 횟수(`kube_pod_container_status_restarts_total`)가 늘고 `kubectl describe pod`에 `OOMKilled`가 나타납니다.
+
+**해결**: 메모리 limit을 올리세요. 안전한 최솟값은 다음과 같습니다.
+
+```
+memory limit ≥ 30 MB + (total_managed × 0.15 MB)
+```
+
+관리 대상 오브젝트가 약 1,025개인 벤치마크에서는 `30 + 1,025 × 0.15 ≈ 184 MB`입니다. LynqNode 200~500개 구간의 메모리 limit이 `256Mi`인 이유입니다.
+
+## 현재 사용량 확인하기 [#how-to-verify-current-usage]
+
+```bash
+# Live resource usage
+kubectl top pod -n lynq-system
+
+# See configured limits and requests
+kubectl get pod -n lynq-system -l control-plane=controller-manager \
+  -o jsonpath='{range .items[*]}{.spec.containers[*].resources}{"\n"}{end}'
+
+# Count total managed objects as a sizing check
+kubectl get lynqnodes -A --no-headers | wc -l   # LynqNode count
+```
+
+메모리 여유를 확인하는 Prometheus 쿼리입니다.
+
+```promql
+# Memory usage as % of limit (alert if > 80%)
+container_memory_working_set_bytes{container="manager", namespace="lynq-system"}
+/ container_spec_memory_limit_bytes{container="manager", namespace="lynq-system"} * 100
+```
+
+## 동시성과 리소스 사용량 [#concurrency-and-resource-trade-off]
+
+`--node-concurrency`를 높이면 순간 CPU 사용량이 늘고 reconcile이 빨라집니다. 낮추면 순간 최고치는 줄지만 많은 LynqNode를 한꺼번에 reconcile하는 데 시간이 더 걸립니다.
+
+표는 벤치마크 환경(LynqNode 220개, 관리 대상 오브젝트 약 1,025개)에서 추정한 값입니다. 실제 값은 LynqNode당 리소스 수와 API 서버 지연 시간에 따라 달라집니다.
+
+| `--node-concurrency` | LynqNode 220개의 CPU(추정) | LynqNode 220개를 모두 reconcile하는 시간(추정) |
+|---------------------|----------------------|--------------------------------------|
+| 5 | 약 300m | 약 60~90초 |
+| 10(기본값) | 약 550m | 약 30~45초 |
+| 20 | 약 900m | 약 15~25초 |
+
+LynqNode가 자주 바뀌지 않는데도 CPU 사용량이 높다면 limit을 올리기 전에 동시성부터 낮추세요.
+
+## 함께 보기 [#see-also]
+
+- [성능 튜닝](/docs/operate/performance): 동기화 주기, 의존성 깊이, 템플릿 구성
+- [설정](/docs/reference/configuration): `--node-concurrency`, `--hub-concurrency`, `--form-concurrency` 플래그
+- [모니터링](/docs/operate/monitoring): reconcile 소요 시간과 리소스 사용량을 보는 Prometheus 메트릭
+- [Prometheus 쿼리](/docs/operate/prometheus-queries): 리소스를 산정할 때 쓰는 PromQL

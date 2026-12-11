@@ -1,0 +1,119 @@
+---
+title: "Entwickler-Sandboxes"
+description: "Eine Kubernetes-Sandbox pro Entwickler-Account, gesteuert über eine Account-Tabelle: Sie entsteht mit dem Account, folgt dessen Tarif und verschwindet mit ihm."
+source: "ee32b57ed7d8"
+---
+<ExampleStage id="start" />
+
+Entwicklerplattformen geben oft jedem Account eine Testumgebung, getrennt von der Produktion. Bei Tausenden Accounts macht vor allem die Pflege Arbeit: Jede Sandbox muss zum Tarif passen und verschwinden, wenn der Account geschlossen wird.
+
+In diesem Beispiel steuert die Account-Tabelle die Sandboxes. Eine neue Zeile bekommt einen Namespace mit einem API-Server und einem Mock-Empfänger für Webhooks. Ein Tarifwechsel ändert die Anzahl der Replicas und das Rate-Limit. Schließt jemand den Account, werden erst die Daten der Sandbox exportiert, dann die Sandbox gelöscht und zum Schluss ihre Schlüssel widerrufen.
+
+<Callout type="info" title="Wann die Sandbox entsteht">
+
+Der LynqHub liest die View mit den Accounts jede Minute (`syncInterval: 1m`). Lynq legt die Sandbox also beim ersten Sync nach dem INSERT an.
+
+</Callout>
+
+## So funktioniert es [#how-it-works]
+
+- Aus jeder Account-Zeile wird eine Sandbox: ein Namespace, ein Deployment für den API-Server, ein Mock-Empfänger für Webhooks und eine eigene ConfigMap.
+- Ändert sich `plan_type`, liest der Hub beim nächsten Sync die neuen Limits aus der View, und Lynq aktualisiert das Deployment.
+- Setzt du `is_active = FALSE` oder löschst die Zeile, verschwindet der Namespace mit allen Ressourcen darin. Vorher exportiert ein `preDelete`-Hook die Daten der Sandbox, danach widerruft ein `postDelete`-Hook ihre API-Schlüssel.
+
+<ExampleStage id="schema" />
+
+## Datenbankschema [#database-schema]
+
+Die Tabelle enthält eine Zeile pro Account. Eine View berechnet aus `plan_type` die Limits, die Templates kommen deshalb ohne Bedingungen aus. Geschlossene Accounts lässt sie weg. Der Hub liest diese View:
+
+<RepoFile path="examples/developer-sandboxes/schema.sql" />
+
+<ExampleStage id="sandbox-before" />
+
+## LynqHub [#lynqhub]
+
+<RepoFile path="examples/developer-sandboxes/lynqhub.yaml" />
+
+## LynqForm [#lynqform]
+
+<RepoFile path="examples/developer-sandboxes/lynqform.yaml" />
+
+## Daten exportieren, Schlüssel widerrufen [#export-and-revoke-on-account-closure]
+
+Zu einem geschlossenen Account gehört mehr als der Inhalt des Namespace: Daten, nach denen später jemand fragt, und API-Schlüssel, die dein Auth-Service ausgestellt hat. Um beides kümmern sich die [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks) der LynqForm, während die Sandbox gelöscht wird. `export` (`preDelete`) lässt die API die Daten exportieren, solange die Sandbox noch läuft. `revoke-keys` (`postDelete`) widerruft die API-Schlüssel, sobald die Ressourcen entfernt sind.
+
+- **Das Löschen wartet auf beide.** Der LynqNode behält seinen Finalizer, bis `postDelete` erfolgreich war. Schlägt ein Lösch-Hook fehl, versucht Lynq es erneut, zuerst nach 30 Sekunden, dann mit jeweils verdoppelter Wartezeit bis maximal 5 Minuten. Blockiert er nach 15 Minuten immer noch, feuert der Alert `LynqDeletionBlockedByHook`.
+- **Hook-Jobs laufen im Namespace des LynqNodes**, hier `lynq-system`. Der Export ruft den API-Service deshalb über seinen vollständigen Namen auf, und das Secret `sandbox-admin` liegt in `lynq-system`.
+- **Geschlossene Accounts gelten als gelöscht.** Der Hub liest eine View, in der sie fehlen. Deshalb steht bei ihnen in `.deleteReason` der Wert `row-deleted` und nicht `deactivated`.
+- **Ohne Sandbox kein Lösch-Hook.** Hat der LynqNode nie etwas angewendet, überspringt Lynq seine Lösch-Hooks und meldet `HookSkipped`.
+
+<ExampleStage id="sandbox-signup" />
+
+## Lebenszyklus eines Accounts [#account-lifecycle]
+
+```sql
+-- New signup → sandbox provisioned automatically
+INSERT INTO developer_accounts (account_id, plan_type, region, owner_email)
+VALUES ('acct-1234abc', 'starter', 'us-east-1', 'dev@example.com');
+```
+
+<ExampleStage id="sandbox-upgrade" />
+
+```sql
+-- Plan upgrade → api_replicas and rate_limit_rps update on next sync
+UPDATE developer_accounts
+SET plan_type = 'growth'
+WHERE account_id = 'acct-1234abc';
+```
+
+<ExampleStage id="sandbox-close" />
+
+```sql
+-- Account closes → namespace and all resources deleted
+UPDATE developer_accounts
+SET is_active = FALSE, closed_at = NOW()
+WHERE account_id = 'acct-1234abc';
+```
+
+Ändert sich `plan_type`, berechnet die View neue Werte für `api_replicas` und `rate_limit_rps`. Beim nächsten Sync passt Lynq die Anzahl der Replicas im Deployment und die ConfigMap an.
+
+Die API-Pods lesen die ConfigMap über `envFrom`. Kubernetes wertet das nur beim Start eines Containers aus. Laufende Pods behalten deshalb das alte `RATE_LIMIT_RPS`, bis sie neu starten.
+
+## Ergebnis prüfen [#verify-it-works]
+
+```bash
+# Sandbox provisioned for a new account
+kubectl get lynqnodes -n lynq-system -l lynq.sh/hub=sandbox-hub
+# NAME                         UID            FORM            READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS   HOOK   AGE
+# acct-1234abc-sandbox-stack   acct-1234abc   sandbox-stack   7       7                   False        Reconciled          2m
+
+# All resources in the account's namespace
+kubectl get all -n sandbox-acct-1234abc
+# pod/acct-1234abc-api-...           Running
+# pod/acct-1234abc-webhook-sink-...  Running
+# deployment/acct-1234abc-api
+# deployment/acct-1234abc-webhook-sink
+# service/acct-1234abc-api
+# service/acct-1234abc-webhook-sink
+# ingress/acct-1234abc-ingress  → acct-1234abc.sandbox.example.com
+
+# After plan upgrade: replica count updated
+kubectl get deployment acct-1234abc-api -n sandbox-acct-1234abc \
+  -o jsonpath='{.spec.replicas}'
+# 2  ← growth plan = 2 replicas
+```
+
+## Zu beachten [#caveats]
+
+- Die View entscheidet, wer eine Sandbox hat. Bei `closed_at IS NOT NULL` oder `is_active = FALSE` fehlt der Account in der View, und Lynq löscht seine Sandbox. Deine Anwendung muss diese Felder also konsistent schreiben.
+- Ein Tarifwechsel erreicht das Deployment mit dem nächsten Sync, spätestens nach einem `syncInterval` (1 min). Ist das zu langsam, verkürze `syncInterval`.
+- TLS braucht cert-manager. Ohne ihn entstehen die Ingresses zwar, haben aber kein gültiges Zertifikat. Mehr zu cert-manager steht unter [Eigene Domains](/examples/custom-domains).
+
+## Siehe auch [#see-also]
+
+- [Preview-Umgebungen pro PR](/examples/preview-environments): kurzlebige Umgebungen aus der CI, ebenfalls mit einem Namespace pro Zeile
+- [Feature-Flags](/examples/feature-flags): Features pro Account ein- und ausschalten, aufbauend auf diesem Beispiel
+- [Policies](/docs/concepts/policies): `deletionPolicy`, `creationPolicy` und `conflictPolicy`
+- [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks): einen Job ausführen, bevor oder nachdem eine Sandbox entfernt wird
+- [Datenquelle konfigurieren](/docs/guides/datasource): eine Datenbank-View als Quelle für den Hub

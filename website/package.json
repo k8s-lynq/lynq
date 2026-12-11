@@ -9,7 +9,7 @@
     "prebuild": "node scripts/gen-tokens.mjs && node scripts/render-examples.mjs && node scripts/copy-sqlite.mjs && node scripts/gen-notices.mjs",
     "build": "next build",
     "postbuild": "node scripts/postbuild.mjs",
-    "check": "node scripts/check-content.mjs && node scripts/check-links.mjs && node scripts/check-wasm.mjs",
+    "check": "node scripts/check-content.mjs && node scripts/check-video-strings.mjs && node scripts/check-links.mjs && node scripts/check-wasm.mjs",
     "start": "serve out",
     "types:check": "next typegen && tsc --noEmit",
     "lint": "oxlint",

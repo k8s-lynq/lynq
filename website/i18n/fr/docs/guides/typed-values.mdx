@@ -1,0 +1,204 @@
+---
+title: "Conversion de types dans les templates"
+description: "Dans les templates Lynq, les fonctions int, float et bool produisent des valeurs typées pour les champs Kubernetes numériques et booléens."
+source: "0783df7ed804"
+---
+Disponible depuis Lynq 1.1.15.
+
+Les fonctions `int`, `float` et `bool` transforment une expression de template entre guillemets en entier, en flottant ou en booléen dans la ressource appliquée.
+
+<Callout type="info" title="Pages liées">
+
+- [Templates](/docs/guides/templates) : l’essentiel pour démarrer
+- [Syntaxe des templates](/docs/guides/template-functions) : variables et fonctions
+
+</Callout>
+
+## Le problème des guillemets en YAML [#the-yaml-quoting-problem]
+
+Dans un LynqForm écrit en YAML, les expressions de template doivent être entre guillemets, sinon l’analyseur YAML les rejette :
+
+```yaml
+# INVALID YAML — parser error
+containerPort: {{ .appPort }}
+
+# Valid YAML — must quote template expressions
+containerPort: "{{ .appPort }}"
+```
+
+Avec les guillemets, le YAML est valide, mais la valeur générée devient une chaîne. Or l’API Kubernetes refuse une chaîne dans un champ numérique ou booléen :
+
+```yaml
+# After rendering without type functions
+containerPort: "8080"  # Kubernetes rejects — expected integer
+replicas: "3"          # Kubernetes rejects — expected integer
+enabled: "true"        # Kubernetes rejects — expected boolean
+
+# What Kubernetes expects
+containerPort: 8080    # integer
+replicas: 3            # integer
+enabled: true          # boolean
+```
+
+---
+
+## Fonctions de conversion [#type-conversion-functions]
+
+### `int(value)` [#intvalue]
+
+Convertit en entier :
+
+```yaml
+replicas: "{{ .maxReplicas | int }}"                   # "3" → 3
+containerPort: "{{ .appPort | int }}"                  # "8080" → 8080
+replicas: "{{ index . \"replicas\" | default \"2\" | int }}"  # default when the column is unmapped or empty
+value: "{{ .cpuCount | int }}"                         # 2.8 → 2 (truncates)
+```
+
+Règles de conversion :
+
+- Chaîne `"123"` → `123`
+- Flottant `2.8` → `2` (tronqué)
+- Un entier est renvoyé tel quel.
+- Entrée illisible → `0`
+
+### `float(value)` [#floatvalue]
+
+Convertit en float64 :
+
+```yaml
+resources:
+  limits:
+    cpu: "{{ .cpuLimit | float }}"              # "1.5" → 1.5
+targetCPUUtilization: "{{ .threshold | float }}" # "75.5" → 75.5
+```
+
+Règles de conversion :
+
+- Chaîne `"1.5"` → `1.5`
+- Entier `2` → `2.0`
+- Un flottant est renvoyé tel quel.
+- Entrée illisible → `0.0`
+
+### `bool(value)` [#boolvalue]
+
+Convertit en booléen :
+
+```yaml
+enabled: "{{ .featureEnabled | bool }}"                     # "true" → true
+readOnly: "{{ .isReadOnly | bool }}"                        # "false" → false
+automountServiceAccountToken: "{{ .autoMount | bool }}"    # 1 → true, 0 → false
+```
+
+Ces valeurs deviennent `true` :
+
+- Chaînes, en majuscules ou minuscules : `"true"`, `"1"`, `"yes"`, `"on"`, `"t"`, `"y"`
+- Nombres : tout nombre non nul (`1`, `42`, `-5`)
+- Booléen : `true`
+
+Tout le reste devient `false`, y compris `"false"`, `"0"`, `"no"`, `"n"`, la chaîne vide, `0` et `false`.
+
+---
+
+## Quand convertir [#when-to-use-type-conversion]
+
+<Callout type="info" title="À convertir">
+
+- **Entiers** : `replicas`, `containerPort`, `targetPort`, `minReplicas`, `maxReplicas`
+- **Flottants** : `cpu` dans `limits` et `requests`, `targetCPUUtilizationPercentage`
+- **Booléens** : `automountServiceAccountToken`, `readOnlyRootFilesystem`, `privileged`
+
+</Callout>
+
+<Callout type="info" title="À ne pas convertir">
+
+- Variables d’environnement : toujours des chaînes dans un conteneur
+- Labels et annotations : toujours des chaînes
+- Arguments de commande : toujours des chaînes
+- Données des ConfigMaps et des Secrets : toujours des chaînes
+- Tags d’image : toujours des chaînes, même quand ils ressemblent à des nombres (`"1.2.3"`)
+
+</Callout>
+
+---
+
+## Exemple complet [#complete-example]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: typed-app
+spec:
+  hubId: production-db
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-api"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: "{{ .maxReplicas | default \"2\" | int }}"
+          template:
+            spec:
+              automountServiceAccountToken: "{{ .mountToken | bool }}"
+              containers:
+                - name: app
+                  image: "{{ .image }}"
+                  ports:
+                    - containerPort: "{{ .appPort | int }}"
+                      protocol: TCP
+                  env:
+                    # String fields — no conversion needed
+                    - name: APP_ENV
+                      value: "{{ .environment }}"
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    # Integer env var — keep as string (env values are always strings)
+                    - name: MAX_CONNECTIONS
+                      value: "{{ .maxConns }}"
+                  resources:
+                    limits:
+                      cpu: "{{ .cpuLimit | float }}"
+                      memory: "{{ .memoryLimit }}Mi"
+                    requests:
+                      cpu: "{{ .cpuRequest | float }}"
+                      memory: "{{ .memoryRequest }}Mi"
+```
+
+---
+
+## Fonctionnement [#how-it-works]
+
+Un template Go ne produit que des chaînes. Les fonctions `int`, `float` et `bool` glissent donc le type dans la chaîne, sous la forme d’un marqueur :
+
+1. La fonction entoure le résultat :
+   ```go
+   int("42") → "__LYNQ_TYPE_INT__42"  // internal representation
+   ```
+
+2. Pour le moteur de templates Go, le marqueur n’est qu’un bout de chaîne : il traverse le rendu intact.
+
+3. `render.Unstructured` passe chaque chaîne générée à `template.ParseTypedValue`, qui retire le marqueur placé en tête et rétablit le type natif. Dans les labels, les annotations, `matchLabels`, `nodeSelector` et les données des ConfigMaps ou des Secrets (`render.KeepString`), le marqueur est retiré mais la valeur reste une chaîne :
+   ```go
+   template.ParseTypedValue("__LYNQ_TYPE_INT__42") → int64(42)
+   ```
+
+4. Kubernetes reçoit une valeur typée :
+   ```yaml
+   containerPort: 42  # pure integer, no quotes
+   ```
+
+<details>
+<summary>Pourquoi ne pas utiliser `atoi` de Sprig ?</summary>
+
+Le moteur `text/template` de Go renvoie toujours une chaîne, quel que soit le type renvoyé par une fonction. `atoi` renvoie bien un entier pendant l’exécution du template, mais la sortie reste une chaîne.
+
+Le marqueur conserve le type pendant le rendu, et la valeur est reconvertie ensuite.
+
+</details>
+
+## Voir aussi [#see-also]
+
+- [Syntaxe des templates](/docs/guides/template-functions) : toutes les variables et fonctions
+- [Déboguer et migrer les templates](/docs/guides/debug-templates) : erreurs de type et solutions

@@ -1,0 +1,311 @@
+---
+title: "资源生命周期"
+description: "Lynq 资源生命周期的内部机制：跟踪标签、孤儿标记、finalizer、跨命名空间资源和 watch 谓词。"
+source: "5077c65d7938"
+---
+Lynq 用标签、注解、ownerReference 和 finalizer 跟踪受管资源，据此完成清理、保留和重新接管，其他命名空间里的资源也不例外。
+
+<Callout type="info" title="相关文档">
+
+- [API 参考](/docs/reference/api)：CRD 定义（字段、类型、默认值）
+- [策略](/docs/concepts/policies)：`deletionPolicy`、`creationPolicy`、`conflictPolicy`
+
+</Callout>
+
+---
+
+## 跟踪标签和注解 [#tracking-labels-and-annotations]
+
+### LynqNode CR 上的标签 [#labels-set-on-lynqnode-crs]
+
+LynqHub 控制器创建 LynqNode CR 时，会加上这些标签：
+
+| 标签 | 值 | 用途 |
+|-------|-------|---------|
+| `lynq.sh/hub` | LynqHub 名称 | 标明该 LynqNode 属于哪个 LynqHub |
+| `lynq.sh/uid` | 行的 UID | 标明该 LynqNode 对应数据库中的哪一行 |
+
+### 受管资源上的标签 [#labels-set-on-managed-resources]
+
+Operator 创建资源时，会根据跟踪方式加上这些标签：
+
+| 标签 | 值 | 何时设置 |
+|-------|-------|---------|
+| `lynq.sh/node` | LynqNode 名称 | 跨命名空间资源、Retain 资源、Namespace |
+| `lynq.sh/node-namespace` | LynqNode 所在的命名空间 | 与 `lynq.sh/node` 相同，两者始终一起设置 |
+
+与 LynqNode 在同一命名空间、且 `deletionPolicy: Delete`（默认）的资源不用这些标签，而是用 Kubernetes 的 `ownerReferences`。LynqNode 被删除时，Kubernetes 垃圾回收器会一并删除这些资源。
+
+### 受管资源上的注解 [#annotations-set-on-managed-resources]
+
+| 注解 | 值 | 用途 |
+|-----------|-------|---------|
+| `lynq.sh/deletion-policy` | `"Delete"` 或 `"Retain"` | 创建时写入，清理孤儿资源时使用 |
+| `lynq.sh/created-once` | `"true"` | 创建 `creationPolicy: Once` 的资源时设置，防止重新应用 |
+| `lynq.sh/applied-hash` | 期望 spec 的哈希 | 每次应用时写入；下一次调谐时哈希相同就跳过应用 |
+| `lynq.sh/apply-start-time` | RFC3339 时间戳 | 应用有变化的 spec 时写入，就绪超时从这时算起 |
+
+### LynqNode CR 上的注解 [#annotations-set-on-lynqnode-crs]
+
+LynqHub 控制器会给它创建的每个 LynqNode CR 加上这些注解，LynqNode 控制器渲染模板时读取。
+
+| 注解 | 值 | 用途 |
+|-----------|-------|---------|
+| `lynq.sh/hubId` | LynqHub 名称 | 该 LynqNode 来自哪个 LynqHub |
+| `lynq.sh/activate` | `"true"`/`"false"` | activate 列的值（字符串形式） |
+| `lynq.sh/hostOrUrl` | URL 或主机列 | 已弃用的模板变量 `.hostOrUrl`（计划在 v1.3.0 移除） |
+| `lynq.sh/extra` | JSON 编码的对象 | 把 `extraValueMappings` 的所有键值放进同一个注解 |
+| `lynq.sh/template-generation` | 整数（取自 `LynqForm.metadata.generation`） | 跟踪滚动更新时，用于发现模板变化 |
+| `lynq.sh/rollout-update-start` | RFC3339 时间戳 | LynqHub 每次重新渲染 LynqNode 的 spec 时写入 |
+| `lynq.sh/rollout-completed-generation` | LynqForm 的 generation，或 `""` | LynqNode 的 LynqForm 滚动更新未完成时为 `""`；LynqHub 看到 LynqNode 在该 generation 就绪后，设为该 generation |
+| `lynq.sh/delete-reason` | `row-deleted`、`deactivated` 或 `form-unlinked` | LynqHub 删除 LynqNode 之前写入，[删除钩子](/docs/concepts/lifecycle-hooks)可通过 `.deleteReason` 读取 |
+
+有两个注解可以由你自己设置，都与[生命周期钩子](/docs/concepts/lifecycle-hooks)有关：`lynq.sh/retry-hooks`（设置新值，就会重新运行失败的钩子）和 `lynq.sh/skip-hooks: "true"`（删除 LynqNode 时跳过删除钩子）。
+
+（模板变量 `.uid` 来自 LynqNode 的 `spec.uid`，不是注解。）
+
+---
+
+## 孤儿标记 [#orphan-markers]
+
+从 LynqForm 中移除 `deletionPolicy: Retain` 的资源时，Operator 会做两件事：
+
+1. 去掉跟踪标签（`lynq.sh/node`、`lynq.sh/node-namespace`）。
+2. 加上孤儿标记。
+
+| 类型 | 键 | 值 |
+|-------|-----|-------|
+| 标签 | `lynq.sh/orphaned` | `"true"`，供标签选择器查询 |
+| 注解 | `lynq.sh/orphaned-at` | RFC3339 时间戳 |
+| 注解 | `lynq.sh/orphaned-reason` | `"RemovedFromTemplate"` 或 `"LynqNodeDeleted"` |
+
+Kubernetes 标签的值必须简短，且符合 RFC 1123，所以标签只写 `"true"` 供选择器使用，时间戳和原因写在注解里。
+
+### 查找孤儿资源 [#finding-orphaned-resources]
+
+```bash
+# All orphaned resources across all namespaces
+kubectl get all -A -l lynq.sh/orphaned=true
+
+# Filter by reason
+kubectl get all -A -l lynq.sh/orphaned=true \
+  -o jsonpath='{range .items[?(@.metadata.annotations.lynq\.sh/orphaned-reason=="RemovedFromTemplate")]}{.kind}/{.metadata.name}{"\n"}{end}'
+```
+
+### 孤儿标记的变化过程 [#orphan-marker-lifecycle]
+
+<Illustration id="orphan-lifecycle" />
+
+1. 从 LynqForm 中移除资源：加上孤儿标记。
+2. 把资源加回 LynqForm：LynqNode 控制器在下一次调谐时清除孤儿标记。
+3. 删除 LynqNode（资源为 `deletionPolicy: Retain`）：加上孤儿标记，原因为 `LynqNodeDeleted`。
+
+**重新接管前（孤儿资源）：**
+
+```yaml
+metadata:
+  labels:
+    lynq.sh/orphaned: "true"
+  annotations:
+    lynq.sh/orphaned-at: "2025-01-15T10:30:00Z"
+    lynq.sh/orphaned-reason: "RemovedFromTemplate"
+    lynq.sh/deletion-policy: "Retain"
+  # No ownerReferences — never set for Retain resources
+```
+
+**重新接管后：**
+
+```yaml
+metadata:
+  labels:
+    lynq.sh/node: "acme-customer-web-app"
+    lynq.sh/node-namespace: "lynq-system"
+    # lynq.sh/orphaned removed
+  annotations:
+    lynq.sh/deletion-policy: "Retain"
+    # lynq.sh/orphaned-at removed
+    # lynq.sh/orphaned-reason removed
+```
+
+```bash
+# Verify re-adoption
+kubectl get deployment acme-worker \
+  -o jsonpath='{.metadata.labels.lynq\.sh/orphaned}'
+# (empty output = re-adopted)
+```
+
+---
+
+## Finalizer [#finalizers]
+
+Lynq 用 finalizer 保证清理完成后，Kubernetes 才删除对象。
+
+| 资源 | Finalizer |
+|----------|-----------|
+| LynqNode | `lynqnode.operator.lynq.sh/finalizer` |
+| LynqHub | `lynq.sh/hub-finalizer` |
+
+LynqNode 的 finalizer 按以下顺序执行：
+
+1. 用户或 Operator 删除 LynqNode CR。
+2. Kubernetes 设置 `deletionTimestamp`，但只要 finalizer 还在，就不会删除 CR。
+3. 如果 LynqForm 有 `preDelete` [钩子](/docs/concepts/lifecycle-hooks)，LynqNode 控制器会运行钩子并等它们完成。
+4. LynqNode 控制器运行 `cleanupLynqNodeResources()`，读取每个受管资源的 `lynq.sh/deletion-policy` 注解：
+   - `Delete`：从集群中删除资源。
+   - `Retain`：去掉跟踪标签，加上孤儿标记，资源留在原处。
+5. 如果 LynqForm 有 `postDelete` 钩子，控制器会运行钩子并等它们完成。
+6. 控制器移除 finalizer。
+7. Kubernetes 删除 LynqNode CR。
+
+LynqHub 的 finalizer 按以下顺序执行：
+
+1. LynqHub 被删除。清理完成之前，finalizer 会阻止它真正删除。
+2. LynqHub 控制器运行 `cleanupRetainResources()`：在它的每个 LynqNode 中，去掉 `deletionPolicy: Retain` 资源的 `ownerReferences`。
+3. LynqHub 控制器移除 finalizer。
+4. LynqNode 的 controller owner 是 LynqHub，所以 Kubernetes 垃圾回收会删除这些 LynqNode CR。每个 LynqNode 再执行自己的 finalizer（见上文），包括删除钩子。LynqHub 没有给这些 LynqNode 记录 `lynq.sh/delete-reason`，所以钩子看到的 `.deleteReason` 是 `manual`。
+
+---
+
+## 跨命名空间资源 [#cross-namespace-resources]
+
+资源通常创建在 LynqNode CR 所在的命名空间。在 TResource 上设置 `targetNamespace`，可以放到别的命名空间。
+
+```yaml
+# In LynqForm
+deployments:
+  - id: app
+    targetNamespace: "{{ .uid }}-ns"   # different namespace
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ...
+```
+
+Kubernetes 的 `ownerReferences` 只在同一命名空间内有效。对于跨命名空间资源和 Namespace 资源（属于集群级），Operator 改用标签 `lynq.sh/node` 和 `lynq.sh/node-namespace` 跟踪。
+
+Operator 会 watch 所有命名空间里带这些标签的资源。带有 `lynq.sh/node` 的资源发生变化，并通过 watch 谓词（见 [Watch 谓词](#watch-predicates)）后，会触发对应 LynqNode 的调谐。
+
+删除 LynqNode 时，Operator 在所有命名空间中查找带有 `lynq.sh/node=<name>` 的资源，按各自的 `lynq.sh/deletion-policy` 注解删除或保留。
+
+---
+
+## Watch 谓词 [#watch-predicates]
+
+LynqNode 控制器使用两种 watch 机制：
+
+| 机制 | 范围 | 触发条件 |
+|-----------|-------|-------------------|
+| `Owns()` | 同一命名空间 | generation 或注解有变化 |
+| `Watches()`（标签选择器） | 所有命名空间 | 带标签的资源，其 generation 或注解有变化 |
+
+两种 watch 使用同一个谓词。以下任一内容变化时，更新才会通过：
+
+- `metadata.generation`。
+- 前缀不是 `lynq.sh/*` 的注解。
+- 影响就绪判断的状态字段：
+  - Deployment：`readyReplicas`、`availableReplicas`、condition。
+  - StatefulSet：`readyReplicas`、`currentReplicas`、condition。
+  - DaemonSet：`numberReady`、`desiredNumberScheduled`、condition。
+  - Job：`succeeded`、`failed`、condition。
+  - Ingress：负载均衡器状态。
+  - HPA：`currentReplicas`、`desiredReplicas`、condition。
+
+其他更新一律忽略：只有 `resourceVersion` 变化、改写 `lynq.sh/*` 注解，或者其他类型资源的状态变化。
+
+每个 LynqNode 还会每 30 秒重新入队一次。即使 watch 没有上报某个子资源的状态变化（例如 Deployment 就绪），LynqNode 也会在 30 秒内得知。
+
+---
+
+## appliedResources 格式 [#appliedresources-format]
+
+`LynqNode.status.appliedResources` 记录所有成功应用的资源，用于查找孤儿资源。
+
+每个条目的格式：`Kind/Namespace/Name@id`
+
+示例：
+```
+Deployment/default/acme-app@deploy-main
+Service/default/acme-svc@svc-main
+Namespace/acme-ns@ns-main
+```
+
+调谐时，控制器把这份列表与当前模板对比。状态里有、模板里没有的条目，就是孤儿资源。
+
+## 模板变更 [#template-evolution]
+
+LynqForm 变更后，LynqNode 控制器会在每个 LynqNode 的下一次调谐时添加、更新或移除资源。
+
+### 添加资源 [#adding-resources]
+
+在模板中新增的资源，会为使用该模板的所有现有 LynqNode 创建：
+
+```yaml
+# Add a new service — created for all existing nodes on next sync
+services:
+  - id: api-service
+    nameTemplate: "{{ .uid }}-api"
+    spec:
+      apiVersion: v1
+      kind: Service
+      # ...
+```
+
+### 修改资源 [#modifying-resources]
+
+资源按各自的 `patchStrategy` 更新。默认是 SSA，只改动 Lynq 管理的字段。
+
+### 移除资源 [#removing-resources]
+
+从模板中移除资源时，Lynq 按其 `deletionPolicy` 处理：
+
+- `Delete`（默认）：从集群中删除资源。
+- `Retain`：保留资源，并加上孤儿标记。
+
+```yaml
+# Before: worker and cache exist alongside web
+deployments:
+  - id: web
+    deletionPolicy: Delete
+  - id: worker
+    deletionPolicy: Retain
+  - id: cache
+    deletionPolicy: Delete
+
+# After: only web in template
+deployments:
+  - id: web
+    deletionPolicy: Delete
+```
+
+变更后：
+
+- `worker` 保留，并带有孤儿标记。
+- `cache` 从集群中删除。
+- `web` 照常管理。
+
+### 重新接管孤儿资源 [#re-adopting-orphaned-resources]
+
+把移除的资源加回模板后，Lynq 会在下一次应用时清除孤儿标记，重新管理这个资源：
+
+```bash
+# Confirm re-adoption
+kubectl get deployment acme-worker -o jsonpath='{.metadata.labels.lynq\.sh/orphaned}'
+# (empty output = successfully re-adopted)
+```
+
+### 修改模板的最佳实践 [#best-practices-for-template-changes]
+
+- 先在非生产环境测试，确认资源会按预期清理。
+- 从模板中移除有状态资源（PVC、数据库）之前，先设置 `deletionPolicy: Retain`。
+- 初始化资源（一次性 Job、提供初始数据的 ConfigMap）使用 `creationPolicy: Once`。
+
+```bash
+# Check current tracked resources before changing a template
+kubectl get lynqnode <name> -o jsonpath='{.status.appliedResources}' | jq .
+```
+
+## 另请参阅 [#see-also]
+
+- [API 参考](/docs/reference/api)：CRD 定义、字段类型、校验规则
+- [策略](/docs/concepts/policies)：`deletionPolicy`、`creationPolicy`、`conflictPolicy`
+- [模板](/docs/guides/templates)：在模板中使用标签和注解
+- [模板调试与迁移](/docs/guides/debug-templates)：调试模板错误和渲染问题

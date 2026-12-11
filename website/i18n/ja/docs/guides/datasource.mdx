@@ -1,0 +1,246 @@
+---
+title: "データソースの設定"
+description: "LynqHub をデータソースに接続し、valueMappings と extraValueMappings で列をテンプレート変数に割り当てる方法を説明します。"
+source: "716680e4d57d"
+---
+LynqHub は `syncInterval`（デフォルトは30秒）ごとにデータソースをポーリングし、有効な行に合わせて LynqNode をリコンサイルします。データソースへの接続は `spec.source` に設定し、列とテンプレート変数の対応は `valueMappings` と `extraValueMappings` に設定します。
+
+## 対応しているデータソース [#supported-datasources]
+
+| データソース | 接続方法 | 設定ブロック |
+|------------|--------|-------|
+| MySQL | TCP | `source.mysql` |
+| PostgreSQL | TCP | `source.postgresql` |
+| SQLite | 読み取り専用でマウントしたファイル | `source.sqlite` |
+| その他 | [アダプターを開発する](/docs/contribute/datasource-adapter) | なし |
+
+## PostgreSQL に接続する [#postgresql-connection]
+
+`source.type` に `postgresql` を指定し、`source.postgresql` に `host`、`database`、`username`、`table` を設定します。ポートのデフォルトは5432です。パスワードは LynqHub と同じ Namespace の Secret に入れ、`passwordRef.name` と `passwordRef.key` で参照します。テーブルやビューのスキーマは `schema` で指定できます（例：スキーマ `public` のテーブル `nodes`）。スキーマ、テーブル、列の名前は Lynq が引用符で囲むため、大文字と小文字が区別されます。
+
+`sslMode` には `disable`、`require`、`verify-ca`、`verify-full` を指定できます。デフォルトの `verify-full` では、証明書チェーンとホスト名を、マネージャーのシステムトラストストアで検証します。TLS のないローカルのテスト用サーバーには `disable` を使います。
+
+<RepoFile path="examples/datasources/postgresql.yaml" />
+
+## SQLite に接続する [#sqlite-connection]
+
+`source.type` に `sqlite` を指定し、`source.sqlite` の `file` に `nodes.db` のようなファイル名（ディレクトリは含めない）、`table` にテーブルまたはビューの名前を設定します。Secret は不要です。たとえば Namespace `production` の LynqHub で使うには、ファイルを置いたディレクトリを、マネージャーの `/var/lib/lynq/sqlite/production` にマウントします。Helm では、ボリュームと読み取り専用のマウントを `manager.volumes` と `manager.volumeMounts` で指定できます。信頼できるデータだけを入れたディレクトリを Namespace ごとに用意し、LynqHub を処理する可能性のあるすべてのマネージャーレプリカにマウントしてください。同じ Namespace の LynqHub は、そのディレクトリのどのファイルも読み取れます。ファイル名やリンクを変更できるのは、ボリュームの管理者だけにしてください。
+
+マネージャーは UID 65532（distroless の `nonroot` ユーザー）で動くため、このユーザーがディレクトリとファイルを読み取れるようにします。ファイルは同期のたびに読み取り専用で開かれます。スナップショットを使う場合は、SQLite の完全なバックアップを、マウントしたディレクトリにアトミックな置き換えで配置してください。書き込み中の WAL データベースを使う場合は、読み取り側と書き込み側が同じホスト上にあり、どちらも WAL ファイルと共有メモリファイルにアクセスできる必要があります。ファイルがない場合やクエリに失敗した場合も、既存の LynqNode はそのまま残ります。
+
+<RepoFile path="examples/datasources/sqlite.yaml" />
+
+## MySQL に接続する [#mysql-connection]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: my-hub
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    mysql:
+      host: mysql.default.svc.cluster.local
+      port: 3306
+      username: node_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+      database: nodes
+      table: node_configs
+    syncInterval: 1m
+```
+
+| フィールド | 説明 | デフォルト |
+|-------|-------------|---------|
+| `host` | MySQL のホスト名または IP アドレス | なし |
+| `port` | MySQL のポート | `3306` |
+| `username` | データベースのユーザー（読み取り専用を推奨） | なし |
+| `passwordRef` | パスワードを格納した Secret | なし |
+| `database` | データベース名 | なし |
+| `table` | テーブルまたはビューの名前 | なし |
+| `syncInterval` | ポーリングの間隔（`30s`、`1m`、`5m`） | `30s` |
+
+MySQL には TLS の設定項目がありません。
+
+パスワードは Secret から読み込みます。
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mysql-credentials
+  namespace: lynq-system
+type: Opaque
+stringData:
+  password: your-password-here
+```
+
+## 列のマッピング [#column-mappings]
+
+### 必須のマッピング [#required]
+
+どの LynqHub にも、次の2つが必要です。
+
+```yaml
+valueMappings:
+  uid: node_id       # unique node identifier
+  activate: is_active  # activation flag
+```
+
+**`uid`**：行を一意に識別する文字列です。リソースの名前やラベルに使います。
+
+**`activate`**：その行のリソースを作るかどうかを決めます。`1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes` なら有効です。`NULL` を含め、ほかの値はすべて無効になります。
+
+### 追加のマッピング [#extra-mappings]
+
+ほかの列も、テンプレート変数に割り当てられます。
+
+```yaml
+extraValueMappings:
+  planId: subscription_plan   # column → template variable
+  region: deployment_region
+  maxUsers: max_user_count
+```
+
+テンプレートでは `{{ .planId }}` や `{{ .region }}` のように参照します。
+
+## スキーマの例 [#schema-examples]
+
+### シンプルなテーブル [#simple-table]
+
+MySQL の例です。
+
+```sql
+CREATE TABLE node_configs (
+    node_id         VARCHAR(255) PRIMARY KEY,
+    is_active       TINYINT(1)  DEFAULT 0,
+    subscription_plan VARCHAR(50),
+    deployment_region VARCHAR(50)
+);
+```
+
+```yaml
+valueMappings:
+  uid: node_id
+  activate: is_active
+extraValueMappings:
+  planId: subscription_plan
+  region: deployment_region
+```
+
+### TINYINT 型の activate 列 [#tinyint-activate-column]
+
+有効とみなす値は、どのデータソースでも同じです。テンプレートには、列の値が文字列で渡されます。たとえば有効な行の値は、PostgreSQL の `boolean` なら `"true"`、MySQL の `TINYINT(1)` や SQLite の整数フラグなら `"1"` になります。ほかのアプリケーションの都合で表記を揃えたい場合は、ビューで変換してください。
+
+```sql
+CREATE TABLE nodes (
+    id      VARCHAR(255) PRIMARY KEY,
+    enabled TINYINT(1) DEFAULT 0
+);
+```
+
+```yaml
+valueMappings:
+  uid: id
+  activate: enabled  # "1" = active, "0" = inactive
+```
+
+### ステータスを表す文字列（ビューが必要） [#status-string-requires-a-view]
+
+`"active"` や `"inactive"` のような文字列は有効な値とみなされないため、どの行も無効になります。値を `1` と `0` に変換するビューを作ってください。MySQL の例です。
+
+```sql
+CREATE VIEW node_configs AS
+SELECT
+    id           AS node_id,
+    CASE status
+        WHEN 'active' THEN '1'
+        ELSE '0'
+    END          AS is_active,
+    plan         AS subscription_plan
+FROM nodes;
+```
+
+作成したら、LynqHub の `table` にビューの名前を設定します。ほかのパターンは[データソースのビュー](/docs/guides/mysql-views)にまとめています。
+
+## ベストプラクティス [#best-practices]
+
+**読み取り専用のユーザーを使う**：Lynq に必要なのは、対象のテーブルまたはビューに対する SELECT 権限だけです。MySQL では次のように設定します。
+
+```sql
+CREATE USER 'node_reader'@'%' IDENTIFIED BY 'secure_password';
+GRANT SELECT ON nodes.node_configs TO 'node_reader'@'%';
+FLUSH PRIVILEGES;
+```
+
+PostgreSQL では、スキーマに `USAGE`、テーブルまたはビューに `SELECT` の権限を付与します。SQLite にはユーザーの仕組みがなく、マネージャーがファイルを読み取り専用で開きます。
+
+**機密データの列はビューで隠す**：SELECT 権限をビューにだけ付与し、元のテーブルには付与しないでください。
+
+**activate 列にインデックスを付けても、同期は速くならない**：同期のクエリには `WHERE` 句がありません。すべての行を読み取り、マネージャーが `activate` の値で絞り込みます。インデックスが役立つのは、この列を使う自分のクエリだけです。
+
+```sql
+CREATE INDEX idx_active ON nodes(is_active);
+```
+
+**行数に合わせて `syncInterval` を設定する**：間隔を長くするとクエリは減りますが、行の変更が反映されるまでの時間は長くなります。
+
+```yaml
+syncInterval: 30s  # development
+syncInterval: 1m   # production (recommended)
+syncInterval: 5m   # large deployments (1000+ nodes)
+```
+
+## トラブルシューティング [#troubleshooting]
+
+**LynqNode が作成されない場合**：activate 列の値を確認します（MySQL の例）。
+
+```sql
+SELECT node_id, is_active FROM node_configs
+WHERE is_active NOT IN ('0', '1', 'true', 'false', 'yes', 'no', 'TRUE', 'FALSE');
+-- Any rows here have invalid activate values
+```
+
+**同期エラーの場合**：接続やクエリに失敗すると、LynqHub に `DatabaseQueryFailed` イベントが記録されます。`Ready` コンディションは `False` になり、理由は `DatabaseConnectionFailed` です。エラーの内容は、オペレーターのログで確認できます。
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep -i "hub\|sync\|query"
+```
+
+**接続エラーの場合**：クラスターの中から接続を試します。次の例は MySQL 用です。PostgreSQL では、同じホスト、ユーザー、`sslmode` で `psql` を実行します。
+
+```bash
+kubectl run mysql-test --rm -it --image=mysql:8 -- \
+  mysql -h mysql.default.svc.cluster.local -u node_reader -p
+```
+
+**パスワードが違う場合**：Secret の内容を確認します。
+
+```bash
+kubectl get secret mysql-credentials -n lynq-system -o jsonpath='{.data.password}' | base64 -d
+```
+
+## 注意点 [#caveats]
+
+**`hostOrUrl` マッピングは非推奨**：v1.1.11 で非推奨になり、v1.3.0 で削除予定です。使用している場合は、次のように移行してください。
+
+```yaml
+# Deprecated
+valueMappings:
+  hostOrUrl: node_url
+
+# Migrate to:
+extraValueMappings:
+  nodeUrl: node_url
+# Then use {{ .nodeUrl | toHost }} in templates instead of {{ .host }}
+```
+
+## 関連ページ [#see-also]
+
+- [データソースのビュー](/docs/guides/mysql-views)：ビューのパターンと、デプロイ前のチェックリスト
+- [テンプレート](/docs/guides/templates)：データソースの変数をテンプレートで使う方法
+- [セキュリティ](/docs/operate/security)：認証情報の管理
+- [データソースを追加する](/docs/contribute/datasource-adapter)：別のデータソースに対応させる方法

@@ -1,0 +1,608 @@
+---
+title: "集成 ExternalDNS"
+description: "Lynq 与 ExternalDNS 配合，为每行数据创建和删除 DNS 记录，支持 Route53、Cloudflare 等服务商。"
+source: "7a668ca2fa14"
+---
+Lynq 与 ExternalDNS 配合，可以让每行数据都有自己的 DNS 记录。Lynq 为该行创建带注解的 Ingress 或 Service，ExternalDNS 据此创建 DNS 记录。Lynq 删除 Ingress 或 Service 后，如果 ExternalDNS 以 `policy=sync` 运行，就会删除对应的记录；如果用 `policy=upsert-only`（下文 Route53 安装示例的设置），则从不删除记录。
+
+## 概览 [#overview]
+
+ExternalDNS 把对外暴露的 Kubernetes Service 和 Ingress 同步到 AWS Route53、Google Cloud DNS、Cloudflare 等 DNS 服务商。与 Lynq 配合时，每行的 DNS 记录与该行的 Ingress 或 Service 一起创建，在 `policy=sync` 下也一起删除。
+
+```mermaid
+flowchart LR
+    Node["LynqNode"]
+    Resource["Ingress<br/>或 Service"]
+    ExternalDNS["ExternalDNS"]
+    DNS["DNS 记录<br/>（Route53 等）"]
+
+    Node --> Resource --> ExternalDNS --> DNS
+
+    class Node node
+    class Resource k8s
+    class ExternalDNS ext
+    class DNS ok
+```
+
+### 适用场景 [#use-cases]
+
+- **多客户 SaaS**：每行一个子域名（`node-a.example.com`、`node-b.example.com`）。
+- **短期环境**：DNS 记录随 LynqNode 创建，在 `policy=sync` 下也随之删除。
+- **多个域名**：不同的行使用不同的域名或子域名。
+- **TLS 证书**：配合 cert-manager，每行的主机名还能获得证书。
+
+## 工作原理 [#how-it-works]
+
+1. **创建 LynqNode**：LynqHub 控制器为该行创建 LynqNode。
+2. **应用资源**：LynqNode 控制器应用带有 `external-dns.alpha.kubernetes.io/hostname` 注解的 Ingress 或 Service。
+3. **分配地址**：负载均衡器或 Ingress 控制器为它分配 IP 地址。
+4. **同步 DNS**：ExternalDNS 发现带注解的资源，创建 DNS 记录。
+5. **DNS 生效**：DNS 服务商把记录传播出去，需要几秒到几分钟。
+6. **删除 LynqNode**：Lynq 删除 Ingress 或 Service；如果 ExternalDNS 以 `policy=sync` 运行，就会删除记录。
+
+```mermaid
+sequenceDiagram
+    participant Lynq as Lynq
+    participant K8s as Kubernetes API
+    participant ED as ExternalDNS
+    participant DNS as DNS 服务商
+
+    Lynq->>K8s: 创建带主机名注解的 Ingress
+    K8s->>K8s: 分配 LoadBalancer IP
+    ED->>K8s: watch Ingress
+    ED->>DNS: 创建 DNS A 记录
+    DNS-->>ED: 记录已创建
+
+    Note over Lynq,DNS: LynqNode 运行中
+
+    Lynq->>K8s: 删除 Ingress
+    ED->>K8s: 发现 Ingress 已删除
+    opt policy=sync
+        ED->>DNS: 删除 DNS 记录
+    end
+```
+
+## 前提条件 [#prerequisites]
+
+<Callout type="info" title="环境要求">
+
+- Kubernetes 集群 v1.11+
+- 已安装 Lynq，并且调谐正常
+- DNS 服务商账号（AWS Route53、Cloudflare 等）
+- 已在服务商处创建 DNS 区域
+
+</Callout>
+
+## 安装 [#installation]
+
+### 1. 安装 ExternalDNS [#1-install-externaldns]
+
+#### 使用 Helm（推荐） [#using-helm-recommended]
+
+```bash
+# Add bitnami repo
+helm repo add bitnami https://charts.bitnami.com/bitnami
+helm repo update
+
+# Install ExternalDNS for AWS Route53
+helm install external-dns bitnami/external-dns \
+  --namespace kube-system \
+  --set provider=aws \
+  --set aws.zoneType=public \
+  --set domainFilters[0]=example.com \
+  --set policy=upsert-only \
+  --set txtOwnerId=my-cluster-id
+
+# Or for Cloudflare
+helm install external-dns bitnami/external-dns \
+  --namespace kube-system \
+  --set provider=cloudflare \
+  --set cloudflare.apiToken=<your-api-token> \
+  --set domainFilters[0]=example.com
+```
+
+#### 使用清单 [#using-manifests]
+
+详细的 YAML 清单和各服务商的配置，见：
+- [在 AWS 上配置 ExternalDNS](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/aws.md)
+- [在 Cloudflare 上配置 ExternalDNS](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/cloudflare.md)
+- [在 GCP 上配置 ExternalDNS](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/gcp.md)
+
+### 2. 验证安装 [#2-verify-installation]
+
+```bash
+# Check ExternalDNS pod
+kubectl get pods -n kube-system -l app.kubernetes.io/name=external-dns
+
+# Check logs
+kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns
+```
+
+## 与 Lynq 配合使用 [#integration-with-lynq]
+
+### 基础示例：带 DNS 记录的 Ingress [#basic-example-ingress-with-a-dns-record]
+
+下面的 LynqForm 给每行的 Ingress 加上 ExternalDNS 注解：
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: web-app-with-dns
+  namespace: default
+spec:
+  hubId: my-hub
+
+  # Deployment
+  deployments:
+  - id: app
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: 2
+        selector:
+          matchLabels:
+            app: "{{ .uid }}"
+        template:
+          metadata:
+            labels:
+              app: "{{ .uid }}"
+          spec:
+            containers:
+            - name: app
+              image: nginx:alpine
+              ports:
+              - containerPort: 80
+
+  # Service
+  services:
+  - id: app-service
+    nameTemplate: "{{ .uid }}-svc"
+    spec:
+      apiVersion: v1
+      kind: Service
+      spec:
+        selector:
+          app: "{{ .uid }}"
+        ports:
+        - port: 80
+          targetPort: 80
+
+  # Ingress with ExternalDNS annotation
+  ingresses:
+  - id: web-ingress
+    nameTemplate: "{{ .uid }}-ingress"
+    annotationsTemplate:
+      external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+      external-dns.alpha.kubernetes.io/ttl: "300"
+    spec:
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      spec:
+        ingressClassName: nginx
+        rules:
+        - host: "{{ .host }}"
+          http:
+            paths:
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: "{{ .uid }}-svc"
+                  port:
+                    number: 80
+```
+
+运行过程：
+
+1. Lynq 为每行创建一个 Ingress（例如 `acme-corp-ingress`）。
+2. ExternalDNS 通过 `external-dns.alpha.kubernetes.io/hostname` 注解找到这个 Ingress。
+3. ExternalDNS 创建 A 或 AAAA 记录，指向 Ingress 负载均衡器的 IP。
+4. LynqNode 删除时，Lynq 删除 Ingress；如果 ExternalDNS 以 `policy=sync` 运行，还会删除记录。
+
+每行都有自己的记录：
+- `acme-corp.example.com` → 1.2.3.4
+- `beta-inc.example.com` → 1.2.3.4
+
+### LoadBalancer Service 示例 [#loadbalancer-service-example]
+
+也可以用 LoadBalancer Service 代替 Ingress：
+
+```yaml
+services:
+- id: lb-service
+  nameTemplate: "{{ .uid }}-lb"
+  annotationsTemplate:
+    external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+    external-dns.alpha.kubernetes.io/ttl: "300"
+  spec:
+    apiVersion: v1
+    kind: Service
+    type: LoadBalancer
+    spec:
+      selector:
+        app: "{{ .uid }}"
+      ports:
+      - port: 80
+        targetPort: 80
+```
+
+## 常用注解 [#common-annotations]
+
+### 必需 [#required]
+
+| 注解 | 说明 | 示例 |
+|------------|-------------|---------|
+| `external-dns.alpha.kubernetes.io/hostname` | 要创建的 DNS 主机名 | `node.example.com` |
+
+### 可选 [#optional]
+
+| 注解 | 说明 | 默认值 | 示例 |
+|------------|-------------|---------|---------|
+| `external-dns.alpha.kubernetes.io/ttl` | DNS TTL（秒） | `300` | `600` |
+| `external-dns.alpha.kubernetes.io/target` | 覆盖目标 IP 或 CNAME | 自动检测 | `1.2.3.4` |
+| `external-dns.alpha.kubernetes.io/alias` | 使用 DNS 别名（AWS Route53） | `false` | `true` |
+
+### 各服务商专用 [#provider-specific]
+
+**AWS Route53：**
+```yaml
+annotations:
+  external-dns.alpha.kubernetes.io/aws-weight: "100"
+  external-dns.alpha.kubernetes.io/set-identifier: "primary"
+```
+
+**Cloudflare：**
+```yaml
+annotations:
+  external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"
+```
+
+## 多域名示例 [#multi-domain-example]
+
+用模板变量让每行使用自己的域名：
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: multi-domain-template
+spec:
+  hubId: my-hub
+
+  ingresses:
+  - id: node-ingress
+    nameTemplate: "{{ .uid }}-ingress"
+    annotationsTemplate:
+      # Use .host which is auto-extracted from .hostOrUrl
+      external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+    spec:
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      spec:
+        ingressClassName: nginx
+        rules:
+        - host: "{{ .host }}"
+          http:
+            paths:
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: "{{ .uid }}-svc"
+                  port:
+                    number: 80
+```
+
+数据库里的行：
+```sql
+node_id      node_url                       is_active
+---------    --------------------------     ---------
+acme-corp    https://acme.example.com       1
+beta-inc     https://beta.example.io        1
+gamma-co     https://custom.domain.net      1
+```
+
+生成的记录：
+
+- `acme.example.com` → acme-corp 的 LynqNode
+- `beta.example.io` → beta-inc 的 LynqNode
+- `custom.domain.net` → gamma-co 的 LynqNode
+
+## 验证命令 [#verification-commands]
+
+部署完成后，分别检查 Lynq 和 ExternalDNS：
+
+```bash
+# 1. Check Ingress has annotation and IP assigned
+kubectl get ingress -l lynq.sh/node=acme-corp-web-app-with-dns
+
+# Example output:
+# NAME                    CLASS   HOSTS                    ADDRESS       PORTS   AGE
+# acme-corp-ingress       nginx   acme.example.com         10.0.0.50     80      5m
+
+# 2. Verify ExternalDNS annotation is present
+kubectl get ingress acme-corp-ingress -o jsonpath='{.metadata.annotations.external-dns\.alpha\.kubernetes\.io/hostname}'
+# Expected: acme.example.com
+
+# 3. Check ExternalDNS logs for record creation
+kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns --tail=50 | grep acme.example.com
+
+# Expected log entries:
+# time="..." level=info msg="Desired change: CREATE acme.example.com A [Id: /hostedzone/Z...]"
+# time="..." level=info msg="Desired change: CREATE acme.example.com TXT [Id: /hostedzone/Z...]"
+# time="..." level=info msg="Record in target zone: acme.example.com. 300 IN A 10.0.0.50"
+
+# 4. Verify DNS record with dig (global DNS servers)
+dig acme.example.com @8.8.8.8 +short
+# Expected: 10.0.0.50 (the LoadBalancer IP)
+
+dig acme.example.com @1.1.1.1 +short
+# Expected: 10.0.0.50
+
+# 5. Check TXT ownership record
+dig TXT acme.example.com +short
+# Expected: "heritage=external-dns,external-dns/owner=my-cluster-id,..."
+```
+
+用服务商的 CLI 检查记录：
+
+```bash tab="AWS Route53"
+# List hosted zones
+aws route53 list-hosted-zones
+
+# Get all records in zone
+aws route53 list-resource-record-sets --hosted-zone-id Z1234567890 | jq '.ResourceRecordSets[] | select(.Name | contains("acme"))'
+
+# Example output:
+# {
+#   "Name": "acme.example.com.",
+#   "Type": "A",
+#   "TTL": 300,
+#   "ResourceRecords": [{"Value": "10.0.0.50"}]
+# }
+
+# Check specific record
+aws route53 test-dns-answer --hosted-zone-id Z1234567890 --record-name acme.example.com --record-type A
+# Expected: "ResponseCode": "NOERROR", "RecordData": ["10.0.0.50"]
+```
+
+```bash tab="Google Cloud DNS"
+# List managed zones
+gcloud dns managed-zones list
+
+# List records in zone
+gcloud dns record-sets list --zone=example-zone --filter="name=acme.example.com."
+
+# Example output:
+# NAME                  TYPE  TTL  DATA
+# acme.example.com.     A     300  10.0.0.50
+# acme.example.com.     TXT   300  "heritage=external-dns..."
+
+# Describe specific record
+gcloud dns record-sets describe acme.example.com. --zone=example-zone --type=A
+```
+
+```bash tab="Cloudflare"
+# Get zone ID
+curl -X GET "https://api.cloudflare.com/client/v4/zones?name=example.com" \
+  -H "Authorization: Bearer $CF_API_TOKEN" | jq '.result[0].id'
+
+# List DNS records
+curl -X GET "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/dns_records?name=acme.example.com" \
+  -H "Authorization: Bearer $CF_API_TOKEN" | jq '.result'
+
+# Example output:
+# [{
+#   "name": "acme.example.com",
+#   "type": "A",
+#   "content": "10.0.0.50",
+#   "ttl": 300,
+#   "proxied": false
+# }]
+```
+
+同时检查两边：
+
+```bash
+# Combined health check
+echo "=== LynqNode Status ===" && \
+kubectl get lynqnode acme-corp-web-app-with-dns -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' && \
+echo "" && \
+echo "=== Ingress IP ===" && \
+kubectl get ingress acme-corp-ingress -o jsonpath='{.status.loadBalancer.ingress[0].ip}' && \
+echo "" && \
+echo "=== DNS Resolution ===" && \
+dig +short acme.example.com @8.8.8.8
+
+# Expected:
+# === LynqNode Status ===
+# True
+# === Ingress IP ===
+# 10.0.0.50
+# === DNS Resolution ===
+# 10.0.0.50
+```
+
+解析每个 LynqNode 的主机名：
+
+```bash
+# Get all node hostnames and verify DNS
+kubectl get ingress -l lynq.sh/hub=customer-hub -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\n"}{end}' | while read host; do
+  ip=$(dig +short $host @8.8.8.8 | head -1)
+  if [ -n "$ip" ]; then
+    echo "✅ $host → $ip"
+  else
+    echo "❌ $host → NOT RESOLVED"
+  fi
+done
+
+# Example output:
+# ✅ acme.example.com → 10.0.0.50
+# ✅ beta.example.com → 10.0.0.50
+# ❌ gamma.example.com → NOT RESOLVED (propagating...)
+```
+
+用多个公共 DNS 服务器检查记录是否生效：
+
+```bash
+# Online tools
+# - https://dnschecker.org/#A/acme.example.com
+# - https://www.whatsmydns.net/#A/acme.example.com
+
+# Multiple DNS servers check
+for ns in 8.8.8.8 1.1.1.1 208.67.222.222 9.9.9.9; do
+  echo "DNS Server $ns: $(dig +short acme.example.com @$ns)"
+done
+
+# Example output:
+# DNS Server 8.8.8.8: 10.0.0.50
+# DNS Server 1.1.1.1: 10.0.0.50
+# DNS Server 208.67.222.222: 10.0.0.50
+# DNS Server 9.9.9.9: 10.0.0.50
+```
+
+## 故障排查 [#troubleshooting]
+
+### 没有创建 DNS 记录 [#dns-records-not-created]
+
+**问题：** DNS 服务商那里看不到记录。
+
+**解决办法：**
+
+1. **检查 ExternalDNS 日志：**
+   ```bash
+   kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns
+   ```
+
+2. **确认 Ingress 有 IP：**
+   ```bash
+   kubectl get ingress <lynqnode-ingress> -o jsonpath='{.status.loadBalancer.ingress[0].ip}'
+   ```
+
+3. **检查注解写法：**
+   ```bash
+   kubectl get ingress <lynqnode-ingress> -o yaml | grep external-dns
+   ```
+
+4. **检查域名过滤器：**
+   ```bash
+   kubectl get deployment external-dns -n kube-system -o yaml | grep domain-filter
+   ```
+
+### 没有删除 DNS 记录 [#dns-records-not-deleted]
+
+**问题：** LynqNode 删除后，DNS 记录还在。
+
+**解决办法：**
+
+1. **检查 ExternalDNS 的 policy：**
+   - `policy=upsert-only` 不会删除记录（改为 `policy=sync`）
+   - `policy=sync` 允许 ExternalDNS 删除记录
+
+2. **检查 TXT 记录：**
+   ```bash
+   dig TXT <node-domain>
+   ```
+   ExternalDNS 用 TXT 记录标明 DNS 记录的归属。归属不匹配时，不会删除记录。
+
+### DNS 生效太慢 [#dns-propagation-delays]
+
+**问题：** DNS 变更很久才生效。
+
+**解决办法：**
+
+1. **缩短 TTL：**
+   ```yaml
+   annotations:
+     external-dns.alpha.kubernetes.io/ttl: "60"  # 1 minute
+   ```
+
+2. **检查 DNS 是否生效：**
+   ```bash
+   dig <node-domain> @8.8.8.8
+   dig <node-domain> @1.1.1.1
+   ```
+
+3. **使用在线检查工具：**
+   - https://dnschecker.org
+   - https://www.whatsmydns.net
+
+## 最佳实践 [#best-practices]
+
+### 1. 使用独立的 DNS 区域 [#1-use-separate-hosted-zones]
+
+为各行的子域名准备专用的 DNS 区域：
+
+```bash
+# Production nodes
+--domain-filter=example.com
+
+# Staging nodes
+--domain-filter=staging.example.com
+```
+
+### 2. 设置合适的 TTL [#2-set-appropriate-ttls]
+
+```yaml
+annotations:
+  external-dns.alpha.kubernetes.io/ttl: "300"  # 5 minutes (good for production)
+  # external-dns.alpha.kubernetes.io/ttl: "60"  # 1 minute (good for testing)
+```
+
+### 3. 用 upsert-only 防止误删 [#3-use-policy-upsert-only-for-safety]
+
+使用 `upsert-only` 时，ExternalDNS 只创建和更新记录，从不删除。LynqNode 删除后，它的记录会一直留着，需要手动移除：
+
+```bash
+helm install external-dns bitnami/external-dns \
+  --set policy=upsert-only
+```
+
+### 4. 关注 ExternalDNS 日志 [#4-monitor-externaldns-logs]
+
+```bash
+kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns -f
+```
+
+### 5. 配合 cert-manager 使用 [#5-combine-with-cert-manager]
+
+让 cert-manager 通过 DNS-01 质询为每行签发证书：
+
+```yaml
+ingresses:
+- id: secure-ingress
+  nameTemplate: "{{ .uid }}-ingress"
+  annotationsTemplate:
+    external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+  spec:
+    apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    spec:
+      tls:
+      - hosts:
+        - "{{ .host }}"
+        secretName: "{{ .uid }}-tls"
+      rules:
+      - host: "{{ .host }}"
+        http:
+          paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: "{{ .uid }}-svc"
+                port:
+                  number: 80
+```
+
+## 另请参阅 [#see-also]
+
+- [ExternalDNS 文档](https://github.com/kubernetes-sigs/external-dns)
+- [ExternalDNS 支持的服务商](https://github.com/kubernetes-sigs/external-dns#status-of-providers)
+- [Lynq 模板指南](/docs/guides/templates)
+- [cert-manager 文档](https://cert-manager.io/docs/)
+- [集成 Flux](/docs/integrations/flux)

@@ -1,0 +1,71 @@
+---
+title: "Por qué Lynq"
+description: "Lynq convierte cada fila activa de tu base de datos en un conjunto de recursos de Kubernetes y los mantiene sincronizados. Qué problema resuelve, cuándo te conviene y qué no hace."
+source: "77af22fea4b3"
+---
+
+{/* Written from website/POSITIONING.md. Limits verified against api/v1 and internal/datasource. */}
+
+Lynq es un operador de Kubernetes que crea y reconcilia un conjunto de recursos por cada fila activa de tu base de datos. Insertas una fila y aparecen sus recursos. La cambias y se actualizan. La desactivas o la borras y se limpian. Y no tienes que escribir un controlador.
+
+## ¿Qué problema resuelve? [#what-problem-does-it-solve]
+
+<Illustration id="paper-sign-up" />
+
+Tienes un stack por cliente, dispositivo, proyecto o rama de preview, y la lista de lo que debería existir ya está en una tabla. Para que el clúster coincida con ella se suele recurrir a una de estas tres opciones:
+
+- **Un script o job de CI por cada cambio.** Se queda a medias, así que añades reintentos, después una cola, después algo que actualice a todos los clientes y después algo que limpie lo de los que se fueron. Cada pieza es una más que puede fallar.
+- **Una release de Helm por fila.** Cada fila es una release que instalar, actualizar y borrar, y un cambio en el chart obliga a actualizarlas todas, normalmente con un bucle que escribes tú.
+- **Un operador propio.** Funciona, pero ahora te toca mantener un controlador, sus CRD, sus permisos RBAC, sus métricas y sus actualizaciones.
+
+Lynq es ese operador, ya escrito: la tabla dice qué debe existir y Lynq hace que el clúster coincida.
+
+## ¿Cómo funciona? [#how-does-it-work]
+
+<Illustration id="lynq-loop" />
+
+Lynq tiene tres recursos personalizados:
+
+- El **LynqHub** se conecta a la base de datos, lee las filas cada `syncInterval` (30 s de forma predeterminada) y asigna columnas a variables de plantilla.
+- El **LynqForm** es la definición: los Deployments, Services, Ingresses, Jobs y demás recursos que se crean por cada fila activa, escritos como plantillas de Go.
+- Hay un **LynqNode** por cada combinación de fila activa × LynqForm. Un hub con 3 filas activas y 2 forms tiene 6 LynqNodes. Cada uno aplica sus recursos con Server-Side Apply, en el orden de sus dependencias, e informa de si están Ready.
+
+Operar se reduce a cambiar datos:
+
+```sql title="examples/customer-web/rows.sql (excerpt)"
+INSERT INTO customers (id, active, image, plan) VALUES ('delta', TRUE, 'nginx:1.27', 'pro');  -- provision
+UPDATE customers SET image = 'nginx:1.28' WHERE id = 'delta';                               -- roll out
+UPDATE customers SET active = FALSE WHERE id = 'delta';                                     -- clean up
+```
+
+En [Cómo funciona](/docs/concepts/how-it-works) se explican los controladores y el ciclo de reconciliación.
+
+## ¿Cuándo te conviene Lynq? [#when-is-lynq-a-good-fit]
+
+- Ya tienes una tabla que dice qué debe existir, con una fila por stack.
+- Los stacks comparten estructura y solo cambian los valores (imagen, plan, dominio, tamaño).
+- Se crean, cambian o eliminan stacks tan a menudo que hacerlo a mano o con un pull request cada vez sale caro.
+- Quieres que el clúster se corrija cuando alguien edita un recurso a mano y que se limpie cuando desaparece una fila.
+
+Lynq convive bien con GitOps: deja en Git la configuración del clúster (operadores, CRD, políticas) y que Lynq gestione lo que hay por cada fila. Consulta [Argo CD](/docs/integrations/argocd) y [Flux](/docs/integrations/flux).
+
+## ¿Qué no hace Lynq? [#what-does-lynq-not-do]
+
+- **Consulta la tabla periódicamente, no captura cambios.** Cada hub lee su tabla o vista cada `syncInterval`, así que un cambio se detecta dentro de ese intervalo. Consulta [Configurar una fuente de datos](/docs/guides/datasource).
+- **Solo gestiona recursos de Kubernetes.** Los recursos en la nube (bases de datos, buckets, DNS) pasan por una API de Kubernetes como [Crossplane](/docs/integrations/crossplane) o [ExternalDNS](/docs/integrations/external-dns), que sí puedes incluir en un LynqForm. El Job de un [hook de ciclo de vida](/docs/concepts/lifecycle-hooks) puede hacer algo fuera del clúster, como una migración o eliminar una cuenta. Lynq lo ejecuta, pero no hace seguimiento de lo que creó.
+- **No pide aprobación.** Si cambias una fila, el cambio se aplica. Si alguien tiene que dar el visto bueno a cada uno, te irá mejor un flujo basado en Git.
+- **No sustituye a GitOps** para la configuración del clúster.
+- **Solo hay un controlador activo.** Lo decide la elección de líder. Si llegara a haber dos líderes activos a la vez, nada impide que actúen los dos.
+
+## ¿Cuándo es mejor otra herramienta? [#when-is-something-else-the-better-choice]
+
+| Si… | Te conviene más |
+|---|---|
+| La infraestructura cambia poco (cada mes) y cada cambio se revisa | Terraform o GitOps con pull requests |
+| Casi todo son servicios en la nube, no objetos de Kubernetes | Terraform, o Crossplane por sí solo |
+| Cada stack es distinto, en vez de una plantilla con otros valores | Helm o Kustomize para cada stack |
+| No hay una tabla que diga qué debe existir | GitOps; Lynq necesita las filas |
+
+## Siguientes pasos [#next]
+
+Míralo en acción en un clúster desechable con [Prueba Lynq en el navegador](/docs/try), o sigue el [inicio rápido](/docs/quickstart) en tu máquina.

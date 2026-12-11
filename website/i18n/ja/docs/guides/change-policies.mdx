@@ -1,0 +1,303 @@
+---
+title: "ポリシーの変更と運用"
+description: "稼働中のリソースのポリシーを変更する手順です。カスケード削除からの保護、競合の解決、ポリシーの移行を説明します。"
+source: "3251ec0015f4"
+---
+稼働中のリソースのポリシーを変えるときは、作業の順序が重要です。このページでは、カスケード削除からリソースを守る手順、競合を解決する手順、既存のリソースを別のポリシーに移行する手順を説明します。
+
+各ポリシーの動作は[ポリシー](/docs/concepts/policies)を参照してください。
+
+## カスケード削除からリソースを守る [#protecting-resources-from-cascade-deletion]
+
+LynqHub や LynqForm を削除すると、配下の LynqNode がすべて削除され、Lynq が管理するリソースも片付けられます。リソースを残したまま LynqHub や LynqForm を削除または作り直したい場合は、先に `deletionPolicy: Retain` を設定します。
+
+LynqNode が削除されると、LynqForm に設定した削除時のフックも実行されます。LynqHub を削除した場合、LynqNode は ownerReference により削除され、[ライフサイクルフック](/docs/concepts/lifecycle-hooks)の `.deleteReason` は `manual` になります。LynqForm を削除した場合は LynqHub が LynqNode を削除し、`.deleteReason` は `form-unlinked` になります。`Retain` で残るのは Kubernetes リソースだけです。`preDelete` や `postDelete` のフックによるクラスター外の後始末は、`Retain` でも実行されます。
+
+<Callout type="warn" title="DeletionPolicy はリソースの作成時に決まる">
+
+`ownerReference` を付けるかどうかは、リソースを最初に作成するときに決まります。LynqHub や LynqForm を削除してもリソースを残したい場合は、先にポリシーを変更し、すべての LynqNode に反映されてから削除してください。
+
+</Callout>
+
+### 削除の前に Retain を設定する [#setting-up-retain-before-deletion]
+
+**手順1：残したいリソースすべてに Retain を設定する**
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: my-form
+spec:
+  hubId: my-hub
+  deployments:
+    - id: app
+      deletionPolicy: Retain
+      nameTemplate: "{{ .uid }}-app"
+      spec: ...
+  persistentVolumeClaims:
+    - id: data
+      deletionPolicy: Retain
+      nameTemplate: "{{ .uid }}-data"
+      spec: ...
+```
+
+**手順2：LynqForm を適用し、LynqNode に反映されるのを待つ**
+
+LynqForm を変更すると、参照先の LynqHub が新しい内容を各 LynqNode に書き込み、LynqForm の generation を `lynq.sh/template-generation` アノテーションに記録します。この更新をきっかけに LynqNode のリコンサイルが始まり、変更のあったリソースが適用し直されます。LynqForm に `rollout.maxSkew` を設定していれば、同時に更新される LynqNode の数はその値までに制限されます。
+
+```bash
+kubectl apply -f updated-lynqform.yaml
+
+# The form's current generation
+kubectl get lynqform my-form -n lynq-system -o jsonpath='{.metadata.generation}'
+
+# Each LynqNode of this form and the form generation it has picked up
+# (LynqNode has no lynq.sh/form label; filter by spec.templateRef instead.)
+kubectl get lynqnodes -n lynq-system -o json | \
+  jq -r '.items[] | select(.spec.templateRef == "my-form")
+    | "\(.metadata.name) \(.metadata.annotations["lynq.sh/template-generation"])"'
+```
+
+**手順3：ownerReference がなくなったことを確認する**
+
+```bash
+# ownerReferences should be empty for Retain resources
+kubectl get deployment acme-app -o jsonpath='{.metadata.ownerReferences}'
+```
+
+**手順4：`preDelete` や `postDelete` のフックがある場合はスキップする**
+
+LynqHub は、自分が作成した LynqNode に `lynq.sh/hub` ラベルを付けます。このラベルで絞り込んでアノテーションを付けると、削除時のフックがスキップされます。
+
+```bash
+kubectl annotate lynqnodes -n <namespace> -l lynq.sh/hub=my-hub lynq.sh/skip-hooks=true
+```
+
+**手順5：LynqHub または LynqForm を削除する**
+
+```bash
+kubectl delete lynqhub my-hub
+# LynqNode CRs are deleted; resources remain in cluster
+```
+
+**手順6：残ったリソースを確認する**
+
+```bash
+kubectl get all -A -l lynq.sh/orphaned=true
+```
+
+### 削除せずに更新する [#instead-of-delete-update-in-place]
+
+できるだけ、削除せずにそのまま更新してください。
+
+```bash
+# ❌ Avoid: triggers cascade deletion
+kubectl delete lynqhub my-hub
+kubectl apply -f updated-hub.yaml
+
+# ✅ Prefer: in-place update, no cascade
+kubectl apply -f updated-hub.yaml
+```
+
+## 競合を解決する [#conflict-resolution]
+
+### Stuck で止まった競合を解決する手順 [#step-by-step-resolving-a-stuck-conflict]
+
+ここでは `examples/troubleshooting/lynqform-conflict.yaml` の競合を例にします。LynqForm を適用する前に、LynqForm が作るはずの ConfigMap `acme-settings` を、誰かが `kubectl create` で作成してしまったケースです。
+
+**症状**：LynqNode の `CONFLICTED` 列が `True` になっている
+
+<Captured name="ts-03-get-nodes" />
+
+**手順1：競合しているリソースを特定する**
+
+`Degraded` コンディションからわかるのは、競合の件数だけです（`LynqNode has 1 conflicted resources`）。リソースの名前は `ResourceConflict` イベントで確認できます。イベントのエラーには、競合したフィールドを所有するフィールドマネージャーの名前も含まれます。
+
+<CapturedEvents name="ts-05-events-conflict" />
+
+**手順2：所有者を確認する**
+
+所有者は上のイベントにも表示されています（`kubectl-create`、フィールドは `.data.plan`）。すべてのフィールドマネージャーと、それぞれが所有するフィールドは、次のコマンドで確認できます。
+
+```bash
+kubectl get configmap acme-settings -n troubleshoot -o yaml --show-managed-fields
+```
+
+**手順3：解決方法を選ぶ**
+
+| 方法 | 適しているケース | 操作 |
+|----------|-------------|--------|
+| 削除して Lynq に作り直させる | Lynq で管理したい | `kubectl delete configmap acme-settings -n troubleshoot` |
+| `Force` に変更する | 所有権を Lynq に移したい | LynqForm に `conflictPolicy: Force` を設定する |
+| リソースの名前を変える | 両方を別々に管理したい | `nameTemplate` を重複しない名前に変える |
+| LynqForm から外す | 既存のリソースを残し、Lynq では管理しない | LynqForm から該当リソースの定義を削除する |
+
+**手順4：解決したことを確認する**
+
+競合している LynqNode は30秒ごとにリコンサイルされ、そのたびに競合したリソースの適用を試みます。LynqForm を変更した場合は、カスケード削除の手順と同じく、LynqHub を経由して LynqNode に反映されます。
+
+```bash
+kubectl get lynqnode acme-settings -n troubleshoot
+# CONFLICTED should now be False
+```
+
+### 競合をまとめて確認する [#bulk-conflict-check]
+
+```bash
+# Find all degraded nodes
+kubectl get lynqnodes -A -o json | \
+  jq -r '.items[] | select(.status.conditions[]?.type=="Degraded" and .status.conditions[]?.status=="True") | .metadata.name'
+
+# Watch for conflict events
+kubectl get events -A --field-selector reason=ResourceConflict
+```
+
+## ポリシーを移行する [#policy-migration-runbooks]
+
+<Callout type="warn">
+
+ポリシーの変更は、その後の動作にだけ影響します。変更しただけでは、既存のリソースは変わりません。管理中のリソースを新しいポリシーに移行するには、次の手順に従ってください。
+
+</Callout>
+
+### Delete → Retain [#delete--retain]
+
+**目的**：LynqNode と一緒に削除されるリソースを、残すようにします。
+
+**手順1：LynqForm を更新する**
+
+```yaml
+deployments:
+  - id: app
+    deletionPolicy: Retain  # was: Delete
+```
+
+**手順2：LynqForm を適用する**
+
+```bash
+kubectl apply -f updated-lynqform.yaml
+# The hub writes the change into each LynqNode; check lynq.sh/template-generation as above
+```
+
+**手順3：ownerReference がなくなったことを確認する**
+
+```bash
+kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences}'
+# Should be empty
+```
+
+### Retain → Delete [#retain--delete]
+
+**目的**：残す設定だったリソースを、LynqNode と一緒に削除されるようにします。
+
+<Callout type="warn">
+
+この変更の後に LynqNode を削除すると、対象のリソースも削除されます。
+
+</Callout>
+
+**手順1：影響を受けるリソースを確認する**
+
+```bash
+kubectl get all -l lynq.sh/node=<lynqnode-name> -n <namespace>
+```
+
+**手順2：LynqForm を更新する**
+
+```yaml
+deployments:
+  - id: app
+    deletionPolicy: Delete  # was: Retain
+```
+
+**手順3：LynqForm を適用する**
+
+```bash
+kubectl apply -f updated-lynqform.yaml
+# The hub writes the change into each LynqNode; check lynq.sh/template-generation as above
+```
+
+**手順4：ownerReference が付いたことを確認する**
+
+```bash
+kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences[0].name}'
+# Should show the LynqNode name
+```
+
+### Stuck → Force [#stuck--force]
+
+**目的**：競合しているリソースの所有権を Lynq に移します。
+
+**手順1：競合しているリソースを確認する**
+
+```bash
+kubectl get lynqnode <node-name> -n lynq-system \
+  -o jsonpath='{.status.conditions[?(@.type=="Degraded")].message}'
+```
+
+**手順2：LynqForm を更新する**
+
+```yaml
+deployments:
+  - id: app
+    conflictPolicy: Force  # was: Stuck
+```
+
+**手順3：適用して、競合の解消を確認する**
+
+強制的に適用しても、Lynq はイベントを記録しません。適用に成功すると、LynqNode の `Conflicted` コンディションが `False` になります。
+
+```bash
+kubectl apply -f updated-lynqform.yaml
+kubectl get lynqnode <node-name> -n lynq-system -w
+```
+
+**手順4：所有権が移ったことを確認する**
+
+```bash
+kubectl get deployment <resource-name> -o yaml --show-managed-fields | grep -B2 -A3 "manager: lynq-operator"
+# lynq-operator should now own the fields it applies
+```
+
+### Once → WhenNeeded [#once--whenneeded]
+
+**目的**：`Once` で作成したリソースを、更新されるようにします。
+
+**手順1：既存のリソースから Once のアノテーションを削除する**
+
+```bash
+kubectl patch deployment <resource-name> --type=json \
+  -p='[{"op":"remove","path":"/metadata/annotations/lynq.sh~1created-once"}]'
+```
+
+**手順2：LynqForm を更新する**
+
+```yaml
+deployments:
+  - id: app
+    creationPolicy: WhenNeeded  # was: Once
+```
+
+**手順3：適用して、更新されることを確認する**
+
+```bash
+kubectl apply -f updated-lynqform.yaml
+# Make a template change and confirm the resource is updated
+```
+
+### 移行前のチェックリスト [#pre-migration-checklist]
+
+ポリシーを移行する前に確認してください。
+
+- [ ] リソースの現在の状態をバックアップする：`kubectl get <resource> -o yaml > backup.yaml`
+- [ ] 影響を受ける LynqNode をすべて洗い出す：`kubectl get lynqnodes -l lynq.sh/hub=<hub-name>`
+- [ ] 必要に応じてダウンタイムを計画する（特に Delete ポリシーを変更する場合）
+- [ ] 先に本番以外の環境で試す
+- [ ] 移行中はオペレーターのログを監視する：`kubectl logs -n lynq-system -l control-plane=controller-manager -f`
+
+## 関連ページ [#see-also]
+
+- [ポリシー](/docs/concepts/policies)：各ポリシーの動作
+- [ポリシーの組み合わせ例](/docs/guides/policy-recipes)：図で見る設定例
+- [フィールド単位の除外](/docs/guides/field-ignore)：特定のフィールドをリコンサイルの対象から外す方法

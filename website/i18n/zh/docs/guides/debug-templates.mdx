@@ -1,0 +1,211 @@
+---
+title: "模板调试与迁移"
+description: "调试 Lynq 模板：查看 LynqNode 中的内容、Operator 日志和事件，解决常见错误，并迁移已弃用的 .hostOrUrl 变量。"
+source: "13fb61304e16"
+---
+模板出了问题，可以从三处入手：LynqNode 中保存的内容、Operator 的日志，以及记录的事件。本文还列出了常见错误及解决方法，最后说明如何迁移已弃用的 `.hostOrUrl` 和 `.host` 变量。
+
+<Callout type="info" title="相关页面">
+
+- [模板](/docs/guides/templates)：快速入门
+- [模板语法参考](/docs/guides/template-functions)：变量和函数
+- [模板类型转换](/docs/guides/typed-values)：`int`、`float`、`bool`
+
+</Callout>
+
+---
+
+## 调试模板 [#debugging-templates]
+
+### 方法 1：查看 LynqNode 中的渲染结果 [#method-1-check-rendered-values-in-an-existing-lynqnode]
+
+LynqNode 保存了每个资源。其中名称、目标命名空间、标签和注解已经渲染好；资源的 `spec` 仍是 LynqForm 中的原文，到应用资源时才由 LynqNode 控制器渲染。要看 `spec` 渲染后的值，请查看实际应用的对象：
+
+```bash
+# View a stored resource: nameTemplate, labelsTemplate and annotationsTemplate are rendered
+kubectl get lynqnode acme-corp-customer-web-app -n lynq-system \
+    -o jsonpath='{.spec.deployments[0]}' | jq .
+
+# The stored spec still holds the template text
+kubectl get lynqnode acme-corp-customer-web-app -n lynq-system \
+    -o jsonpath='{.spec.deployments[0].spec.spec.replicas}'
+# Output: {{ .maxReplicas | int }}
+
+# The applied Deployment holds the rendered value
+kubectl get deployment acme-corp-web -n lynq-system \
+    -o jsonpath='{.spec.replicas}'
+# Output: 3
+```
+
+### 方法 2：查看 Operator 日志 [#method-2-watch-operator-logs]
+
+Operator 日志为 JSON 格式。`spec` 渲染失败时会记录 `Failed to render resource`，其中包含 LynqNode、资源的 `id` 和模板错误：
+
+<Captured name="ts-11-log-render-error" />
+
+调谐应用了改动时，会记录 `Reconciliation completed with changes` 和各项计数：
+
+<Captured name="ts-12-log-reconciled" />
+
+实时查看这两类日志：
+
+```bash
+kubectl logs -n lynq-system deployment/lynq-controller-manager -f \
+    | grep -E "Failed to render resource|Reconciliation completed"
+```
+
+如果出错的是 LynqHub（无法为某一行渲染 LynqForm），日志则是 `Failed to render template resources`，其中的 `node` 指出是哪一行。
+
+### 方法 3：查看 LynqNode 事件 [#method-3-check-lynqnode-events]
+
+`spec` 渲染失败时，LynqNode 上会有 `TemplateRenderError` 事件。下面的例子中，LynqForm 用到了 LynqHub 没有映射的 `.tier`（`examples/troubleshooting/lynqform-typo.yaml`），依赖这个 Deployment 的 Service 也因此跳过：
+
+<CapturedEvents name="ts-04-events-typo" />
+
+`TemplateRenderError` 表示应用资源时 `spec` 渲染失败。名称、标签或注解的模板更早渲染，失败时记录在 LynqHub 上，原因为 `TemplateRenderFailed`。
+
+也可以在本地排查。[`lynq render`](/docs/reference/cli) 从 CSV 或 JSON 文件读取数据行来渲染 LynqForm。它与控制器使用同一套代码，函数相同，缺少变量时报的错也相同：
+
+```bash
+lynq render --hub hub.yaml -f form.yaml --rows rows.csv
+```
+
+它会输出将要应用的每个对象。渲染失败的资源输出为 `# LynqNode ..., resource ...: <error>` 注释，命令以状态码 1 退出。
+
+`lynq render` 不渲染[生命周期钩子](/docs/concepts/lifecycle-hooks)的 Job，它们在运行时才渲染。钩子模板出错时，钩子直接失败，不会创建 Job。Lynq 产生 `HookFailed` 事件，说明钩子无法渲染，并在 `lynqnode_hook_runs_total` 中记录一次结果为 `render-error` 的运行。在 `failurePolicy: Fail` 下，apply 钩子失败会让 LynqNode 变为 `Degraded`（`HookFailed`）；删除钩子则按退避间隔重试，直到你修好模板或跳过钩子。
+
+---
+
+## 排查流程 [#debugging-decision-tree]
+
+```
+Template not working?
+│
+├─ YAML parse error?
+│  └─ Are template expressions quoted? → "{{ .value }}"
+│
+├─ Function not defined?
+│  └─ Check Sprig docs or custom functions (toHost, sha1sum, etc.)
+│
+├─ Variable not found?
+│  └─ Is it in valueMappings or extraValueMappings?
+│
+├─ Type error (string vs int/bool)?
+│  └─ Use int/float/bool for Kubernetes fields → see Type Conversion
+│
+├─ Resource not created?
+│  └─ Check LynqNode events and operator logs
+│
+└─ Resource in wrong state?
+   └─ Are dependencies satisfied? Are policies correct?
+```
+
+---
+
+## 常见错误 [#common-errors]
+
+**`function "unknownFunc" not defined`**
+
+- 函数不存在。请查阅 [Sprig 文档](https://masterminds.github.io/sprig/)或[自定义函数](/docs/guides/template-functions#built-in-custom-functions)。
+
+---
+
+**`map has no entry for key "missingVar"`**
+
+- 模板用到了未定义的变量，需要在 `extraValueMappings` 中映射对应的列。模板引擎启用了 `missingkey=error`，所以 `.missingVar | default "x"` 还没执行到 `default` 就会报错。可选变量请写成 `index . "missingVar" | default "x"`。
+
+```yaml
+# Fix: read the optional variable with index, then default it
+value: "{{ index . \"optionalField\" | default \"default-value\" }}"
+```
+
+---
+
+**`yaml: invalid map key: map[interface {}]interface {}{".uid":interface {}(nil)}`**
+
+- 模板表达式没有加引号。
+
+```yaml
+# Wrong
+value: {{ .uid }}
+
+# Correct
+value: "{{ .uid }}"
+```
+
+---
+
+**`spec.replicas in body must be of type integer`**
+
+- Kubernetes 需要整数，收到的却是字符串。
+
+```yaml
+# Wrong
+replicas: "{{ .maxReplicas }}"       # renders as string "3"
+
+# Correct
+replicas: "{{ .maxReplicas | int }}" # renders as integer 3
+```
+
+---
+
+**`cannot unmarshal string into Go struct field ... of type bool`**
+
+- 布尔字段收到了字符串。
+
+```yaml
+automountServiceAccountToken: "{{ .autoMount | bool }}"
+readOnlyRootFilesystem: "{{ .readOnly | bool }}"
+```
+
+---
+
+## 迁移 `.hostOrUrl` 和 `.host` [#migration-from-hostorurlhost]
+
+<Callout type="error" title="计划在 v1.3.0 中移除">
+
+`.hostOrUrl` 和 `.host` 变量从 v1.1.11 起弃用，计划在 v1.3.0 中移除。
+
+</Callout>
+
+**迁移前（已弃用）：**
+
+```yaml
+# In LynqHub
+spec:
+  valueMappings:
+    uid: node_id
+    hostOrUrl: domain_url   # deprecated
+    activate: is_active
+
+# In LynqForm
+env:
+  - name: HOST
+    value: "{{ .host }}"    # deprecated
+```
+
+**迁移后（v1.1.11+）：**
+
+```yaml
+# In LynqHub
+spec:
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    domainUrl: domain_url   # map column to custom variable
+
+# In LynqForm
+env:
+  - name: HOST
+    value: "{{ .domainUrl | toHost }}"  # use toHost() function
+```
+
+---
+
+## 另请参阅 [#see-also]
+
+- [资源生命周期](/docs/concepts/lifecycle)：在模板中添加、修改和移除资源，以及重新接管孤儿资源
+- [策略](/docs/concepts/policies)：`deletionPolicy`、`creationPolicy`、`conflictPolicy`
+- [模板语法参考](/docs/guides/template-functions)：变量和函数
+- [模板类型转换](/docs/guides/typed-values)：`int`、`float`、`bool`

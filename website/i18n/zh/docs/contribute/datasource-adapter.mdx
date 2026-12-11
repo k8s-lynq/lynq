@@ -1,0 +1,556 @@
+---
+title: "贡献新数据源"
+description: "为 Lynq 添加数据源适配器：Datasource 接口、工厂注册、API 类型和测试。"
+source: "3d6f9efee1e7"
+---
+数据源适配器负责从数据源读取行，供 LynqHub 使用。要支持新的数据源，需要实现 `Datasource` 接口，并在工厂函数里注册适配器。
+
+## 架构 [#architecture]
+
+```mermaid
+flowchart LR
+    Controller[LynqHub 控制器]
+    Interface[Datasource 接口]
+    SQL[内置 SQL 适配器]
+    Custom[你的适配器]
+
+    Controller --> Interface
+    Interface -.实现.-> SQL
+    Interface -.实现.-> Custom
+
+    class Controller hub
+    class Interface key
+    class SQL ok
+    class Custom ext
+```
+
+接口要求三个方法：`QueryRows`（执行一次查询，把结果分成启用的行和未启用行的 UID）、`QueryNodes`（只返回启用的行）和 `Close`（释放连接）。生产环境使用的 SQL 适配器共用 `internal/datasource/sql.go` 里的实现。
+
+## 前提条件 [#prerequisites]
+
+- Go 1.24 或更高版本。
+- 熟悉 Go 接口，以及 SQL 或目标数据源；最好也了解 Kubernetes Operator 的常见模式。
+- 已搭建开发环境（见[开发指南](/docs/contribute/development)）。
+
+## 分步指南 [#step-by-step-guide]
+
+### 第 1 步：了解接口 [#step-1-understand-the-interface]
+
+`Datasource` 接口定义在 `internal/datasource/interface.go`：
+
+```go
+// Datasource defines the interface that all datasource adapters must implement
+type Datasource interface {
+    // QueryNodes retrieves active node rows from the datasource
+    QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error)
+
+    // QueryRows retrieves active node rows and the UIDs of the inactive ones, from one query.
+    QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error)
+
+    // Close closes the datasource connection
+    io.Closer
+}
+
+// QueryResult is one query's rows, split by activation.
+type QueryResult struct {
+    Active       []NodeRow // rows whose activate value is truthy
+    InactiveUIDs []string  // UIDs of the other rows
+}
+```
+
+需要实现以下方法：
+
+1. **`QueryRows()`**：从数据源读取行，LynqHub 控制器调用的就是它。删除 LynqNode 时，控制器根据 `InactiveUIDs` 判断该行是被停用还是被删除，并记录删除原因（`lynq.sh/delete-reason`，[删除钩子](/docs/concepts/lifecycle-hooks)通过 `.deleteReason` 读取）。
+2. **`QueryNodes()`**：只返回启用的行，直接返回 `QueryRows(...).Active` 即可。
+3. **`Close()`**：释放资源（连接、文件）。
+
+### 第 2 步：阅读共用实现 [#step-2-study-the-shared-datasource-implementation]
+
+先看 `internal/datasource/sql.go`，了解如何处理连接和扫描行。`internal/datasource/query` 里的查询规划器负责选择映射的列，并按数据源类型给标识符加引号。构造函数可以参考 `internal/datasource/mysql.go` 里的 `NewMySQLAdapter`：它拼出连接字符串，其余交给 `openSQLAdapter`。
+
+### 第 3 步：创建适配器文件 [#step-3-create-your-adapter-file]
+
+在 `internal/datasource/` 下为适配器新建文件：
+
+```bash
+# Example: MongoDB
+touch internal/datasource/mongodb.go
+
+# Example: REST API
+touch internal/datasource/rest.go
+```
+
+### 第 4 步：实现适配器 [#step-4-implement-the-adapter]
+
+从这个骨架开始：
+
+```go
+/*
+Copyright 2025.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+...
+*/
+
+package datasource
+
+import (
+    "context"
+    "fmt"
+    // Import your datasource driver
+    // _ "github.com/lib/pq" // PostgreSQL
+)
+
+// YourAdapter implements the Datasource interface for [YourDatasource]
+type YourAdapter struct {
+    // Connection handle (e.g., *sql.DB, *mongo.Client, *http.Client)
+    conn interface{} // Replace with actual type
+}
+
+// NewYourAdapter creates a new [YourDatasource] datasource adapter
+func NewYourAdapter(config Config) (*YourAdapter, error) {
+    // 1. Build connection string/config
+    // 2. Establish connection
+    // 3. Configure connection pool/settings
+    // 4. Test connection
+    // 5. Return adapter
+
+    return &YourAdapter{conn: conn}, nil
+}
+
+// QueryRows queries every row from [YourDatasource] and splits it by activation
+func (a *YourAdapter) QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error) {
+    // 1. Build query/request
+    //    Use config.Table for table/collection name
+    //    Use config.ValueMappings for required columns
+    //    Use config.ExtraMappings for extra columns
+
+    // 2. Execute query
+
+    // 3. Scan results into a QueryResult
+    var result QueryResult
+    for /* iterate results */ {
+        row := NodeRow{
+            UID:       "", // Required
+            HostOrURL: "", // Optional legacy mapping
+            Activate:  "", // Required
+            Extra:     make(map[string]string), // Optional extra fields
+        }
+
+        // Map extra columns from config.ExtraMappings
+        for key, col := range config.ExtraMappings {
+            row.Extra[key] = "" // Get value from result
+        }
+
+        // Split: active rows are provisioned, inactive UIDs are reported
+        if isActive(row.Activate) {
+            result.Active = append(result.Active, row)
+        } else {
+            result.InactiveUIDs = append(result.InactiveUIDs, row.UID)
+        }
+    }
+
+    return result, nil
+}
+
+// QueryNodes returns the active rows only
+func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
+    result, err := a.QueryRows(ctx, config)
+    if err != nil {
+        return nil, err
+    }
+    return result.Active, nil
+}
+
+// Close closes the datasource connection
+func (a *YourAdapter) Close() error {
+    // Cleanup resources
+    // Close connections
+    // Release handles
+    return nil
+}
+
+// Helper: check if node is active
+func isActive(value string) bool {
+    switch value {
+    case "1", "true", "TRUE", "True", "yes", "YES", "Yes":
+        return true
+    default:
+        return false
+    }
+}
+```
+
+<Callout type="info" title="必需字段">
+
+每个 `NodeRow` 都有以下字段：
+
+- `UID`：行的唯一标识。
+- `HostOrURL`：旧版映射，仅在配置后才有值。
+- `Activate`：启用列的值（真值或假值）。
+- `Extra`：其他映射列组成的 map。
+
+</Callout>
+
+<Callout type="warn" title="未启用的行">
+
+把未启用的行（`activate` 为 false 或 0）的 UID 放进 `InactiveUIDs`，不要放进 `Active`。如果直接丢弃，每次停用一行，删除钩子收到的原因都会是 `row-deleted`。
+
+启用的行即使 `hostOrUrl` 为空或没有映射，也要保留。
+
+</Callout>
+
+### 第 5 步：注册适配器 [#step-5-register-your-adapter]
+
+在 `internal/datasource/interface.go` 的工厂函数 `NewDatasource` 里加上你的类型：
+
+```go
+// SourceType represents the type of datasource
+type SourceType string
+
+const (
+    SourceTypeMySQL      SourceType = "mysql"
+    SourceTypePostgreSQL SourceType = "postgresql"
+    SourceTypeSQLite     SourceType = "sqlite"
+    SourceTypeYours      SourceType = "yourdatasource" // Add your type
+)
+
+// NewDatasource creates a new datasource adapter based on the source type
+func NewDatasource(sourceType SourceType, config Config) (Datasource, error) {
+    var adapter *sqlAdapter
+    var err error
+    switch sourceType {
+    case SourceTypeMySQL:
+        adapter, err = NewMySQLAdapter(config)
+    case SourceTypePostgreSQL:
+        adapter, err = newPostgreSQLAdapter(config)
+    case SourceTypeSQLite:
+        adapter, err = newSQLiteAdapter(config)
+    case SourceTypeYours: // Add your case: it is not a *sqlAdapter, so return it here
+        return NewYourAdapter(config)
+    default:
+        return nil, fmt.Errorf("unsupported datasource type: %s", sourceType)
+    }
+    if err != nil {
+        return nil, err
+    }
+    return adapter, nil
+}
+```
+
+### 第 6 步：添加 API 支持 [#step-6-add-api-support]
+
+在 `api/v1/lynqhub_types.go` 的 API 类型里加上你的数据源：
+
+```go
+// SourceType defines the type of external data source
+// +kubebuilder:validation:Enum=mysql;postgresql;sqlite;yourdatasource
+type SourceType string
+
+const (
+    SourceTypeMySQL      SourceType = "mysql"
+    SourceTypePostgreSQL SourceType = "postgresql"
+    SourceTypeSQLite     SourceType = "sqlite"
+    SourceTypeYours      SourceType = "yourdatasource" // Add
+)
+
+// DataSource defines the external data source configuration
+// +kubebuilder:validation:XValidation:rule="(self.type == 'mysql') == has(self.mysql) && (self.type == 'postgresql') == has(self.postgresql) && (self.type == 'sqlite') == has(self.sqlite) && (self.type == 'yourdatasource') == has(self.yourdatasource)",message="configure exactly the selected datasource"
+type DataSource struct {
+    // Type is the type of data source
+    // +kubebuilder:validation:Required
+    Type SourceType `json:"type"`
+
+    // ... syncInterval
+
+    MySQL          *MySQLSource          `json:"mysql,omitempty"`
+    PostgreSQL     *PostgreSQLSource     `json:"postgresql,omitempty"`
+    SQLite         *SQLiteSource         `json:"sqlite,omitempty"`
+    YourDatasource *YourDatasourceSource `json:"yourdatasource,omitempty"` // Add
+}
+
+// YourDatasourceSource defines [YourDatasource] configuration
+type YourDatasourceSource struct {
+    // Host address
+    // +kubebuilder:validation:Required
+    Host string `json:"host"`
+
+    // Port number
+    // +kubebuilder:default=5432 // Your default port
+    // +optional
+    Port int32 `json:"port,omitempty"`
+
+    // Add your configuration fields
+    // Follow same pattern as MySQLSource
+}
+```
+
+按示例扩展 `DataSource` 上的 `XValidation` 规则，否则 API 服务器会拒绝所有使用该类型的 LynqHub。然后运行 `make manifests generate`。
+
+### 第 7 步：更新控制器逻辑 [#step-7-update-controller-logic]
+
+如果数据源需要密码，LynqHub 控制器（`internal/controller/lynqhub_controller.go`）要能取出密码：
+
+```go
+// buildDatasourceConfig builds datasource configuration from LynqHub spec
+func (r *LynqHubReconciler) buildDatasourceConfig(registry *lynqv1.LynqHub, password string) (datasource.Config, string, error) {
+    switch registry.Spec.Source.Type {
+    case lynqv1.SourceTypeMySQL:
+        // ... existing MySQL logic
+
+    case lynqv1.SourceTypeYours: // Add your case
+        yours := registry.Spec.Source.YourDatasource
+        if yours == nil {
+            return datasource.Config{}, "", fmt.Errorf("YourDatasource configuration is nil")
+        }
+
+        config := datasource.Config{
+            Host:     yours.Host,
+            Port:     yours.Port,
+            Username: yours.Username,
+            Password: password,
+            Database: yours.Database,
+        }
+
+        return config, yours.Table, nil
+
+    default:
+        return datasource.Config{}, "", fmt.Errorf("unsupported source type: %s", registry.Spec.Source.Type)
+    }
+}
+```
+
+如果密码存放在 Secret 里，`queryDatabase()` 会按数据源类型选择 Secret 引用，并且只读取一次。在现有类型旁边加上你的类型：
+
+```go
+var ref *lynqv1.SecretRef
+source := registry.Spec.Source
+if source.Type == lynqv1.SourceTypeMySQL && source.MySQL != nil {
+    ref = source.MySQL.PasswordRef
+}
+if source.Type == lynqv1.SourceTypePostgreSQL && source.PostgreSQL != nil {
+    ref = source.PostgreSQL.PasswordRef
+}
+if source.Type == lynqv1.SourceTypeYours && source.YourDatasource != nil { // Add
+    ref = source.YourDatasource.PasswordRef
+}
+```
+
+### 第 8 步：编写测试 [#step-8-write-tests]
+
+在 `internal/datasource/your_test.go` 里添加测试：
+
+```go
+package datasource
+
+import (
+    "context"
+    "testing"
+)
+
+func TestYourAdapter_QueryRows(t *testing.T) {
+    // Test setup
+    adapter, err := NewYourAdapter(Config{
+        Host:     "localhost",
+        Port:     5432,
+        // ... test config
+    })
+    if err != nil {
+        t.Fatalf("Failed to create adapter: %v", err)
+    }
+    defer adapter.Close()
+
+    // Test query
+    result, err := adapter.QueryRows(context.Background(), QueryConfig{
+        Table: "nodes",
+        ValueMappings: ValueMappings{
+            UID:       "id",
+            HostOrURL: "url",
+            Activate:  "active",
+        },
+    })
+
+    if err != nil {
+        t.Fatalf("QueryRows failed: %v", err)
+    }
+
+    // Verify results: seed one active and one inactive row
+    if len(result.Active) == 0 {
+        t.Error("Expected active rows, got none")
+    }
+    if len(result.InactiveUIDs) == 0 {
+        t.Error("Expected the inactive row's UID, got none")
+    }
+}
+
+func TestYourAdapter_Close(t *testing.T) {
+    adapter, _ := NewYourAdapter(Config{...})
+
+    err := adapter.Close()
+    if err != nil {
+        t.Errorf("Close failed: %v", err)
+    }
+}
+```
+
+测试应覆盖建立连接、执行查询、行映射、错误处理、启用的行与未启用行 UID 的划分，以及清理。
+
+### 第 9 步：编写文档 [#step-9-add-documentation]
+
+用户文档放在网站里，不在 `docs/` 下：
+
+- 在 `website/content/docs/guides/datasource.mdx` 里为你的数据源添加一节：前提条件、连接字段、默认值和限制。
+- 在 `README.md` 的支持列表里加上这个数据源。
+- 在 `CHANGELOG.md` 的 `## [Unreleased]` → `### Added` 下添加一条说明。
+
+遵循 `website/CONTENT.md`：示例一律用 `<RepoFile>` 从 `examples/` 引用，不要直接粘贴。
+
+### 第 10 步：添加示例 [#step-10-create-an-example]
+
+在 `postgresql.yaml` 和 `sqlite.yaml` 旁边添加示例 LynqHub：`examples/datasources/yourdatasource.yaml`，并在数据源页面上用 `<RepoFile path="examples/datasources/yourdatasource.yaml" />` 展示。
+
+### 第 11 步：添加 E2E fixture [#step-11-add-an-e2e-fixture]
+
+E2E 测试在每种数据源上运行相同的场景（`test/e2e/datasource_test_adapter.go`，用 `LYNQ_E2E_DATASOURCE` 选择）。为你的数据源添加 fixture，并在 `.github/workflows/test-e2e.yml` 的 `datasource` 矩阵里加上对应的值。
+
+### 第 12 步：端到端测试 [#step-12-test-end-to-end]
+
+构建、部署，并在真实集群上测试：
+
+```bash
+# 1. Build
+make build
+
+# 2. Run tests
+make test
+
+# 3. Run linter
+make lint
+
+# 4. Install CRDs
+make install
+
+# 5. Run locally
+make run
+
+# 6. Apply the example
+kubectl apply -f examples/datasources/yourdatasource.yaml
+
+# 7. Verify
+kubectl get lynqhubs
+kubectl describe lynqhub <hub-name>
+kubectl get lynqnodes
+```
+
+检查以下各项：
+- [ ] 连接成功
+- [ ] 查询返回预期的行
+- [ ] 未启用的行出现在 `InactiveUIDs` 里
+- [ ] 额外的值映射生效
+- [ ] 创建了 LynqNode CR
+- [ ] status 更新正确
+- [ ] 错误会返回，没有被吞掉
+- [ ] 资源清理正常
+
+## PR 检查清单 [#pull-request-checklist]
+
+提交 PR 前，请确认：
+
+### 代码 [#code]
+- [ ] 适配器实现了 `Datasource` 接口
+- [ ] 已更新工厂函数
+- [ ] 已添加带校验标记的 API 类型
+- [ ] 已更新控制器逻辑
+- [ ] 返回的错误带有上下文
+- [ ] 代码符合 Go 惯例
+- [ ] 导出的函数有注释
+
+### 测试 [#tests]
+- [ ] 已编写单元测试（覆盖率 >80%）
+- [ ] 集成测试通过
+- [ ] 已完成手动测试
+- [ ] 覆盖了边界情况
+- [ ] 测试了错误情况
+
+### 文档 [#documentation]
+- [ ] 已编写数据源指南
+- [ ] 配置参考完整
+- [ ] 已添加示例
+- [ ] 已更新 README
+- [ ] 已添加 CHANGELOG 条目
+
+### 质量 [#quality]
+- [ ] `make test` 通过
+- [ ] `make lint` 通过
+- [ ] `make build` 成功
+- [ ] 没有破坏性变更
+- [ ] 向后兼容
+
+## 常见问题与解决办法 [#common-issues-and-solutions]
+
+### 问题：连接失败 [#issue-connection-fails]
+
+适配器返回连接错误。依次检查：
+
+1. 网络连通性和防火墙规则。
+2. 凭据。
+3. 连接字符串的格式。
+4. 在 Operator 之外，用相同的设置能否连接。
+
+### 问题：没有返回任何行 [#issue-no-nodes-returned]
+
+查询成功，结果却是空的。常见原因：
+
+1. 所有行都是 `activate=false`。
+2. `activate` 映射到了错误的列。
+3. 表名错误。
+4. 某个列映射错误。
+
+把行数和表名写进日志：
+```go
+// Add debug logging
+logger.Info("Query results",
+    "rowCount", len(rows),
+    "activeCount", len(nodes),
+    "table", config.Table)
+```
+
+### 问题：额外的值映射不生效 [#issue-extra-mappings-not-working]
+
+LynqNode 的注解里没有出现额外字段。先建立列索引，再按列名查找每个额外的值映射：
+```go
+// Build column index map first
+colIndex := make(map[string]int)
+for i, col := range extraColumns {
+    colIndex[col] = i
+}
+
+// Then map using stable indices
+for key, col := range config.ExtraMappings {
+    idx := colIndex[col]
+    row.Extra[key] = values[idx]
+}
+```
+
+## 获取帮助 [#getting-help]
+
+- 阅读 `internal/datasource/` 里的内置适配器。
+- 在 [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions) 提问。
+- 提交 [Bug 报告](https://github.com/k8s-lynq/lynq/issues)。
+- 阅读[贡献指南](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)。
+
+## 贡献署名 [#recognition]
+
+合并后的适配器会列在发布说明、README 和文档里。
+
+## SQL 参考实现 [#sql-reference-implementation]
+
+生产环境使用的 SQL 适配器共用 `internal/datasource/sql.go` 里的连接生命周期管理和行扫描逻辑，查询计划和映射顺序则在 `internal/datasource/query`。用 `LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite`（选一个值）和 `make test-e2e`，可以对每种后端运行同一套 Kubernetes 测试。
+
+## 下一步 [#next-steps]
+
+PR 合并后：
+
+1. 在 [Discussions](https://github.com/k8s-lynq/lynq/discussions) 里公布这个适配器。
+2. 如果愿意，可以写一篇博客介绍它。
+3. 参与维护这个适配器，并解答相关问题。

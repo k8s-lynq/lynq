@@ -1,0 +1,208 @@
+---
+title: "아키텍처"
+description: "Lynq는 CRD마다 컨트롤러를 하나씩 실행하고, 모든 리소스를 Server-Side Apply로 적용합니다. reconcile 과정, 드리프트 교정, 리소스 추적, 성능 설정을 설명합니다."
+source: "5387ff496eba"
+---
+Lynq는 CRD마다 하나씩 있는 컨트롤러 3개와, 모든 리소스를 Server-Side Apply로 적용하는 엔진으로 이루어집니다. LynqHub 컨트롤러는 행으로 LynqNode를 만들고, LynqNode 컨트롤러는 각 LynqNode의 리소스를 만듭니다.
+
+## 시스템 개요 [#system-overview]
+
+```mermaid
+flowchart LR
+    DB[(행)]
+    Hub["LynqHub"]
+    Form["LynqForm"]
+    Node["LynqNode"]
+    Res["리소스"]
+
+    DB -->|30초마다| Hub
+    Hub -->|행마다 하나| Node
+    Form -->|템플릿| Node
+    Node -->|적용| Res
+
+    class Hub hub
+    class Form form
+    class Node node
+    class Res k8s
+```
+
+<Callout type="info" title="지원하는 데이터소스">
+
+데이터소스를 고르고 테이블이나 뷰를 설정하는 방법은 [데이터소스 가이드](/docs/guides/datasource)에 있습니다.
+
+</Callout>
+
+## 구성 요소 한눈에 보기 [#components-at-a-glance]
+
+| 구성 요소 | 역할 | 예 |
+|-----------|---------|---------|
+| **LynqHub** | 데이터소스를 주기적으로 조회해 LynqNode 생성 | 활성 행 3개 × LynqForm 2개 → LynqNode 6개 |
+| **LynqForm** | 행마다 만들 리소스의 블루프린트 | LynqNode마다 Deployment + Service |
+| **LynqNode** | 행 하나 × LynqForm 하나의 인스턴스 | `acme-corp-web-app` → Kubernetes 리소스 5개 |
+
+**이름 규칙**: LynqNode의 이름은 `{uid}-{form-name}`입니다. 활성 행 3개(`acme`, `beta`, `corp`)와 LynqForm 2개(`web-app`, `worker`)가 있으면 `acme-web-app`, `acme-worker`, `beta-web-app`, `beta-worker`, `corp-web-app`, `corp-worker`까지 LynqNode 6개가 생깁니다.
+
+## reconcile 과정 [#reconciliation-flow]
+
+루프 두 개가 서로 독립적으로 돕니다. LynqHub 컨트롤러는 LynqNode를 활성 행에 맞춥니다.
+
+```mermaid
+sequenceDiagram
+    participant DB as 데이터소스
+    participant Hub as LynqHub 컨트롤러
+    participant API as Kubernetes API
+
+    loop syncInterval마다 (기본값 30초)
+        Hub->>DB: 매핑된 컬럼 SELECT
+        DB-->>Hub: 행
+        Hub->>Hub: 활성 행만 선택
+        Hub->>API: LynqNode 생성 또는 업데이트
+        Hub->>API: 필요 없어진 LynqNode 삭제
+        Hub->>API: LynqHub status 업데이트
+    end
+```
+
+LynqNode 컨트롤러는 각 LynqNode의 리소스를 원하는 상태로 맞춥니다. 아직 Ready가 아닌 리소스가 있어도 컨트롤러는 멈추지 않습니다. 이 리소스에 의존하는 리소스는 다음 reconcile에서 다시 확인합니다.
+
+```mermaid
+sequenceDiagram
+    participant Node as LynqNode 컨트롤러
+    participant API as Kubernetes API
+
+    Node->>API: LynqNode 읽기
+    opt 새 리비전
+        Node->>API: preApply 훅 Job 실행
+    end
+    Node->>Node: dependIds로 리소스 순서 결정
+    loop 의존 리소스가 모두 Ready인 리소스마다
+        Node->>Node: spec 렌더링
+        Node->>API: 바뀌었으면 Server-Side Apply
+        API-->>Node: Ready 여부
+    end
+    opt 새 리비전이고 모든 리소스가 Ready
+        Node->>API: postApply 훅 Job 실행
+    end
+    Node->>API: LynqNode status 업데이트
+```
+
+## 세 컨트롤러 [#three-controller-design]
+
+### LynqHub 컨트롤러 [#lynqhub-controller]
+
+`spec.source.syncInterval`(기본값 30초)마다 데이터베이스와 동기화합니다.
+
+1. 외부 데이터소스를 조회해 `activate` 값이 참인 행만 고릅니다.
+2. `referencingForms × activeRows`로 있어야 할 LynqNode를 계산합니다.
+3. 없는 LynqNode는 만들고, 있는 것은 업데이트하고, 남는 것은 삭제합니다. 삭제하기 전에는 삭제 사유를 `lynq.sh/delete-reason`에 기록합니다(`row-deleted`, `deactivated`, `form-unlinked`). 삭제 훅에서는 이 값을 `.deleteReason`으로 읽습니다.
+4. LynqHub에 `NodeDeleting`, `NodeDeleted`, `NodeDeletionFailed` 이벤트를 기록합니다.
+5. `status.{referencingTemplates, desired, ready, failed}`를 업데이트합니다.
+
+### LynqForm 컨트롤러 [#lynqform-controller]
+
+LynqForm을 사용할 수 있는지 검사하고, 문제가 있으면 이벤트를 기록합니다.
+- `spec.hubId`에 적힌 LynqHub가 있어야 합니다(`HubNotFound`).
+- 리소스 ID는 LynqForm 안에서 겹치지 않아야 합니다(`DuplicateResourceIDs`).
+- `dependIds`에 순환이 없어야 합니다(`DependencyValidationFailed`).
+
+Go 템플릿 문법은 그보다 앞서, LynqForm을 만들거나 수정할 때 검증 웹훅이 검사합니다.
+
+### LynqNode 컨트롤러 [#lynqnode-controller]
+
+리소스를 실제로 만들고 업데이트하는 컨트롤러입니다. LynqNode가 생성되거나 수정될 때, 하위 리소스가 바뀔 때(`Owns()` watch), 그리고 30초마다 실행됩니다.
+
+1. **finalizer 처리.** LynqNode가 삭제되면 `preDelete` 훅 실행, 리소스 정리, `postDelete` 훅 실행을 차례로 마친 뒤 finalizer(`lynqnode.operator.lynq.sh/finalizer`)를 제거합니다. [라이프사이클 훅](/docs/concepts/lifecycle-hooks)을 참고하세요.
+2. **템플릿 렌더링.** LynqNode의 데이터로 모든 리소스의 spec을 렌더링합니다.
+3. **고아 리소스 찾기.** `status.appliedResources`를 지금 있어야 할 리소스와 비교해, 고아 리소스를 각각의 `DeletionPolicy`에 따라 처리합니다.
+4. **의존성 계산.** `dependIds`로 DAG를 만듭니다. 순환이 있으면 reconcile이 바로 실패합니다.
+5. **`preApply` 훅.** 새 리비전이면 `preApply` 훅 Job을 실행합니다. 훅이 성공할 때까지 고아 리소스 정리를 포함해 새 리비전의 어떤 것도 적용하지 않습니다.
+6. **강제 재적용 판단.** `time.Since(status.lastFullReconcileAt) >= ForceReapplyInterval`(기본값 10분)이면 `forceReapply=true`로 설정해, 이번에는 리소스별 건너뛰기 검사를 하지 않습니다. `lastFullReconcileAt`이 비어 있으면 현재 시각을 기록하고, 한 주기가 지난 뒤 첫 강제 재적용을 합니다. 그래야 컨트롤러를 재시작할 때마다 재적용이 한꺼번에 몰리지 않습니다.
+7. **리소스 적용.** 위상 정렬 순서대로 적용합니다. 실제 오브젝트의 `lynq.sh/applied-hash`가 원하는 상태의 hash와 같고 `forceReapply`가 false이면 건너뜁니다. 의존 리소스가 실패했고 `skipOnDependencyFailure`가 true일 때도 건너뜁니다.
+8. **준비 상태 대기.** `waitForReady: true`(기본값)이면 리소스가 Ready가 될 때까지 기다립니다. 제한 시간(`timeoutSeconds`, 기본값 300)은 `lynq.sh/apply-start-time` 어노테이션의 시각부터 잽니다. 이 시각은 바뀐 spec을 적용할 때 기록되고, spec이 그대로면 유지됩니다.
+9. **`postApply` 훅.** 새 리비전의 모든 리소스가 Ready가 되면 `postApply` 훅 Job을 실행합니다. 이 훅까지 성공해야 LynqNode가 Ready가 됩니다.
+10. **status 업데이트.** `readyResources`, `failedResources`, `desiredResources`, `appliedResources`를 기록합니다. 강제 재적용에 성공했으면 `lastFullReconcileAt`을 현재 시각으로 바꿉니다.
+
+훅은 리비전마다 한 번 실행됩니다. LynqForm이나 행이 바뀌면 새 리비전입니다. 강제 재적용, 드리프트 교정, Ready였던 리소스가 Ready를 잃는 경우는 리비전이 바뀌지 않으므로 훅도 실행하지 않습니다.
+
+## 핵심 설계 [#key-design-patterns]
+
+### Server-Side Apply (SSA) [#server-side-apply-ssa]
+
+모든 리소스는 `fieldManager: lynq-operator`로 Server-Side Apply합니다. 덕분에 다음과 같이 동작합니다.
+- Lynq는 자신이 설정한 필드만 소유합니다. HPA, ESO, Kyverno 변형 웹훅 같은 다른 컨트롤러가 소유한 필드는 건드리지 않습니다.
+- Lynq가 바꾸려는 필드를 다른 매니저가 소유하고 있으면 충돌이 발생합니다.
+- `ConflictPolicy: Force`는 `force=true`로 적용합니다. SSA에서만 동작하며, `patchStrategy: merge`나 `replace`에서는 동작하지 않습니다.
+- 드리프트는 아래의 두 가지 방법으로 교정합니다.
+
+### 드리프트 교정 [#drift-correction]
+
+1. **watch 기반(즉시).** 하위 리소스의 `metadata.generation`이나 `lynq.sh/*`가 아닌 어노테이션이 바뀌면 `Owns()` watch가 이를 감지합니다. 외부 변경으로 `lynq.sh/applied-hash`까지 바뀌거나 지워졌다면 다음 reconcile에서 hash가 달라 재적용합니다. `applied-hash`가 그대로라면 이때는 건너뛰고, 다음 방법으로 교정합니다.
+2. **주기적 강제 재적용(약 10분마다, `lastFullReconcileAt` 기준).** `ForceReapplyInterval`마다 리소스별 건너뛰기 검사 없이 모든 하위 리소스를 재적용합니다. `applied-hash`를 그대로 둔 외부 변경은 이때 교정됩니다.
+
+`lynq.sh/applied-hash`와 `lynq.sh/apply-start-time`은 리소스와 같은 SSA 또는 Update 요청에 함께 기록합니다. 나중에 MergePatch를 따로 보내지 않습니다. 한 번에 쓰기 때문에 어노테이션만 보고 건너뛰어도 경쟁 상태가 생기지 않습니다.
+
+### 리소스 추적 [#resource-tracking]
+
+Lynq는 리소스의 네임스페이스와 삭제 정책에 따라 두 가지 추적 방법 중 하나를 씁니다.
+
+| 대상 | 방법 | 이유 |
+|----------|-----------|-----|
+| 같은 네임스페이스, `DeletionPolicy: Delete` | ownerReference | LynqNode를 삭제하면 Kubernetes 가비지 컬렉터가 리소스도 함께 삭제 |
+| 다른 네임스페이스, Namespace 리소스, `DeletionPolicy: Retain` | 레이블 `lynq.sh/node` + `lynq.sh/node-namespace` | ownerReference는 다른 네임스페이스를 가리킬 수 없고, Retain은 Lynq가 직접 라이프사이클을 관리해야 함 |
+
+### 의존성 관리 [#dependency-management]
+
+```yaml
+deployments:
+  - id: app
+    # ...
+services:
+  - id: svc
+    dependIds: ["app"]   # applies only after app is ready
+    waitForReady: true
+```
+
+Lynq는 `dependIds`로 DAG를 만듭니다. 순환이 있으면 거부하고, 없으면 리소스를 위상 정렬해 그 순서대로 적용합니다. 의존 리소스가 아직 Ready가 아니면 이벤트 없이 기다립니다. 의존 리소스가 실패하면 `skipOnDependencyFailure` 설정을 따릅니다.
+
+### 고아 리소스 관리 [#orphan-resource-management]
+
+LynqForm에서 리소스를 제거하면, Lynq는 마지막으로 적용한 리소스 목록(`status.appliedResources`)을 지금 있어야 할 리소스와 비교해 그 리소스를 찾아냅니다. 그다음 처리는 리소스에 저장된 `lynq.sh/deletion-policy` 어노테이션에 따릅니다.
+
+- **`DeletionPolicy: Delete`**: 리소스를 삭제합니다.
+- **`DeletionPolicy: Retain`**: 리소스를 남겨 두고 고아로 표시합니다.
+  - 레이블: `lynq.sh/orphaned: "true"`
+  - 어노테이션: `lynq.sh/orphaned-at: "<RFC3339>"`
+  - 어노테이션: `lynq.sh/orphaned-reason: "RemovedFromTemplate"`
+
+템플릿에 리소스를 다시 추가하면 고아 표시를 모두 지우고 다시 관리합니다.
+
+```bash
+# Find all orphaned resources cluster-wide
+kubectl get all -A -l lynq.sh/orphaned=true
+```
+
+## 성능 [#performance]
+
+### 컨트롤러 동시 처리 수 [#controller-concurrency]
+
+```bash
+--hub-concurrency=3    # default
+--form-concurrency=5   # default
+--node-concurrency=10  # default
+```
+
+### watch 조건 [#watch-predicates]
+
+Lynq는 같은 네임스페이스의 리소스 14종을 `Owns()`로 감시합니다. 다른 네임스페이스의 리소스는 같은 14종과 Namespace를 레이블 기반 `Watches()`로 감시합니다.
+
+두 watch는 같은 조건(predicate)을 씁니다. generation이나 `lynq.sh/*`가 아닌 어노테이션이 바뀌거나, 준비 상태를 결정하는 status 필드가 바뀌면 반응합니다. 여기에는 Deployment·StatefulSet·DaemonSet의 레플리카 수와 컨디션 수, Job의 성공·실패 횟수, Ingress의 로드 밸런서 상태, HPA의 현재·목표 레플리카 수가 해당합니다. 그래서 준비 상태가 바뀌면 30초 주기를 기다리지 않고 바로 LynqNode에 반영됩니다. 그 밖의 status 변경이나 Lynq가 자신의 `lynq.sh/*` 어노테이션을 다시 쓴 경우는 무시합니다.
+
+### 재확인 주기 [#requeue-strategy]
+
+LynqNode는 30초마다 다시 큐에 들어갑니다(`RequeueAfter: 30s`). Deployment가 Ready가 되는 것 같은 하위 리소스의 status 변경을 watch 이벤트가 놓치더라도 30초 안에 LynqNode status에 반영됩니다.
+
+## 함께 보기 [#see-also]
+
+- [Lynq를 쓰는 이유](/docs/why): Lynq가 무엇이고 언제 쓰는지
+- [API 레퍼런스](/docs/reference/api): LynqHub, LynqForm, LynqNode의 CRD 스키마
+- [정책](/docs/concepts/policies): 생성, 삭제, 충돌 정책
+- [의존성](/docs/concepts/dependencies): 의존성 그래프, 적용 순서, 실패 처리

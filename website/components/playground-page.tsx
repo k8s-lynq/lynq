@@ -3,7 +3,7 @@ import { Rich } from '@/components/i18n/rich';
 import { LocaleSuggest } from '@/components/i18n/locale-suggest';
 import { LocaleSwitcher } from '@/components/i18n/locale-switcher';
 import { Scenario } from '@/components/repl/scenario';
-import { defaultLocale, locales, localeInfo, localePath, type Locale } from '@/lib/i18n/config';
+import { locales, localeInfo, localePath, type Locale } from '@/lib/i18n/config';
 import { playgroundMessages, workbenchMessages } from '@/lib/i18n/playground';
 import { datasets, formPresets, replProps, rowsSql } from '@/lib/rendered';
 import { siteUrl } from '@/lib/shared';
@@ -26,7 +26,7 @@ export function playgroundMetadata(locale: Locale): Metadata {
   };
 }
 
-/** The Playground in one locale. Docs are English-only for now; links into them say so. */
+/** The Playground in one locale. */
 export function PlaygroundPage({ locale }: { locale: Locale }) {
   const m = playgroundMessages[locale];
   return (
@@ -43,7 +43,6 @@ export function PlaygroundPage({ locale }: { locale: Locale }) {
         intro={
           <>
             <Rich text={m.page.intro} />
-            {locale !== defaultLocale && <span className="ml-1">({m.page.docsNote})</span>}
           </>
         }
         actions={

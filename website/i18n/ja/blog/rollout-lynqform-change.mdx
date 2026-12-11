@@ -1,0 +1,141 @@
+---
+title: "LynqForm の変更を、数百行に少しずつ反映する"
+description: "spec.rollout.maxSkew を設定すると、LynqForm の変更で同時に更新する LynqNode の数を制限できます。進まなくなったロールアウトは progressDeadlineSeconds で止まります。実際のクラスターで試します。"
+date: 2026-12-08
+author: Lynq Team
+kind: tutorial
+tags: [rollout, operations]
+source: "d5c08884b398"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "rollout") */}
+
+LynqForm に `spec.rollout.maxSkew` を設定すると、テンプレートを変えたときに同時に更新する LynqNode の数を、その値までに抑えられます。更新した LynqNode が再び Ready になってから、次に進みます。さらに `progressDeadlineSeconds` を設定すると、更新後に Ready にならないものがあれば、全行に広がる前にロールアウトが止まり、`Failed` になります。
+
+**この記事の内容**
+
+- [準備するもの](#what-do-you-need)
+- [上限を決めずにテンプレートを変えると](#what-happens-to-a-template-change-without-a-rollout-budget)
+- [同時に更新する数の上限を設定する](#how-do-i-set-a-rollout-budget)
+- [ロールアウトの進み具合を見る](#how-do-i-watch-a-rollout)
+- [更新しても Ready にならないとき](#what-happens-when-an-update-never-becomes-ready)
+- [止まったロールアウトを再開する](#how-do-i-recover-a-stalled-rollout)
+- [この記事で扱わないこと](#what-does-this-not-cover)
+- [よくある質問](#faq)
+
+## 準備するもの [#what-do-you-need]
+
+Lynq が動いているクラスターと、[クイックスタート](/docs/quickstart)の MySQL データベースを使います。専用の Namespace `rollout` を用意し、10店舗のテーブルを追加します。
+
+<RepoFile path="examples/rollout/rows.sql" />
+
+<RepoFile path="examples/rollout/lynqhub.yaml" />
+
+10行あれば、少しずつ反映される様子がわかります。数百行でも仕組みは同じです。
+
+## 上限を決めずにテンプレートを変えると [#what-happens-to-a-template-change-without-a-rollout-budget]
+
+LynqForm を変えると、それを使うすべての LynqNode がレンダリングし直されます。デフォルトでは、そのまま一斉に更新されます。イメージを変えれば、全行の Deployment が同時にロールアウトします。そのイメージが壊れていれば、全行が壊れます。
+
+## 同時に更新する数の上限を設定する [#how-do-i-set-a-rollout-budget]
+
+LynqForm に `spec.rollout` を追加します。
+
+<RepoFile path="examples/rollout/lynqform.yaml" />
+
+- `maxSkew: 2`：同時に更新する LynqNode は最大2個です。Lynq が更新してから、新しいテンプレートで Ready になるまでを更新中と数えます。デフォルトの `0` は無制限です。
+- `progressDeadlineSeconds: 120`：更新した LynqNode が120秒以内に Ready にならないと、ロールアウトを止めます。デフォルトは600、最小値は60です。
+
+`readinessProbe` の遅延は、変化を見やすいように Pod の起動を遅くしているだけです。適用して、10店舗すべてがそろうのを待ちます。
+
+<Captured name="ro-01-get-form" />
+
+## ロールアウトの進み具合を見る [#how-do-i-watch-a-rollout]
+
+イメージを `nginx:1.28` に変えて適用します。`lynqform.yaml` との違いは、イメージの行だけです。
+
+<Captured name="ro-02-apply-update" />
+
+ロールアウトの状況は、LynqForm の `Rollout` 列と `Updating` 列に表示されます。
+
+<Captured name="ro-03-get-form-in-progress" />
+
+各 LynqNode には、それぞれの状態が表示されます。ここでは `shop-10` が新しい Pod を起動している最中です。ほかはすべて Ready で、古いテンプレートのものと、新しいテンプレートに変わったものがあります。
+
+<Captured name="ro-04-get-nodes-in-progress" />
+
+詳しい記録は `status.rollout` にあります。
+
+<Captured name="ro-05-rollout-status" />
+
+`updatedNodes` は新しいテンプレートに更新した LynqNode、`updatingNodes` はそのうちまだ Ready でないもの、`readyUpdatedNodes` は完了したものの数です。すべての LynqNode が更新されて Ready になると、フェーズは `Complete` になります。
+
+<Captured name="ro-06-get-form-complete" />
+
+同じ内容は `lynqform_rollout_progress`、`lynqform_rollout_updating_nodes`、`lynqform_rollout_phase` メトリクスでも確認できます。
+
+## 更新しても Ready にならないとき [#what-happens-when-an-update-never-becomes-ready]
+
+存在しないイメージを指定したテンプレートを適用します。
+
+<Captured name="ro-07-apply-broken" />
+
+最初の2店舗は更新されたものの、Ready になりません。2つある `maxSkew` の更新枠を使ったままなので、3店舗目には進みません。`progressDeadlineSeconds` を過ぎると、ロールアウトは `Failed` になります。
+
+<Captured name="ro-08-get-form-failed" />
+
+メッセージには、原因となった LynqNode の名前が出ます。
+
+<Captured name="ro-09-rollout-message" />
+
+壊れたイメージになったのは、この2つの Deployment だけです。ほかの8つは `nginx:1.28` のまま動いています。
+
+<Captured name="ro-10-images" />
+
+理由は、LynqForm のイベントにも記録されます。
+
+<Captured name="ro-11-events" />
+
+フェーズが5分間 `Failed` のままだと、`LynqFormRolloutFailed` アラートが発報します。対処は[アラートのランブック](/docs/operate/runbooks#lynqformrolloutfailed)にあります。
+
+## 止まったロールアウトを再開する [#how-do-i-recover-a-stalled-rollout]
+
+LynqForm を直して適用します。ここでは、動いていたイメージに戻します。
+
+<Captured name="ro-12-apply-fix" />
+
+修正もテンプレートの変更なので、同じ上限のもとで新しいロールアウトが始まり、今度は完了します。
+
+<Captured name="ro-13-get-form-recovered" />
+
+Lynq が自動で前の状態に戻すことはありません。`Failed` になったロールアウトは、修正されるまで止まったままです。
+
+## この記事で扱わないこと [#what-does-this-not-cover]
+
+- **自動ロールバック**：進まなくなったロールアウトは止まって報告するだけで、LynqForm を元に戻しません。Git か `kubectl apply` で戻します。
+- **先に更新する行の指定**：カナリアとして先に更新する行は選べません。一部の行で先に試すには、その行だけの [MySQL のビュー](/docs/guides/mysql-views)を読む LynqHub と、専用の LynqForm を用意して、そちらを先に変えます。
+- **行の変更**：行のデータの変更（イメージの列を `UPDATE` するなど）は、LynqForm のロールアウトではなく、`progressDeadlineSeconds` も効きません。行の更新でリソースが壊れると、その LynqNode が Degraded になります。[トラブルシューティング](/docs/operate/troubleshooting)を参照してください。
+- **Deployment の中の Pod**：`maxSkew` が制限するのは LynqNode の数です。各 Deployment が Pod をどう入れ替えるかは、これまでどおり `strategy` で決まります。
+
+## よくある質問 [#faq]
+
+### ロールアウトのあとに Pod を失うと、また失敗になる？ [#does-a-node-that-loses-a-pod-after-the-rollout-fail-it-again]
+
+いいえ。一度更新を終えた LynqNode が、ノードのドレインや Pod の消失で Ready でなくなった場合は、回復中と数えます。ロールアウトは `Complete` のままですが、その LynqNode は再び Ready になるまで `maxSkew` の更新枠を使います。
+
+### 行を追加したときも `maxSkew` は効く？ [#does-maxskew-apply-when-rows-are-added]
+
+はい。行を追加すると LynqNode が作られますが、作成も更新と同じ上限で数えます。
+
+### ロールアウト中にコントローラーが再起動したら？ [#what-happens-if-the-controller-restarts-mid-rollout]
+
+ロールアウトの状態はメモリではなく、LynqNode のアノテーションと LynqForm の status に保存されています。再起動したコントローラーはそれを読み、同じ判定のまま続けます。
+
+### `latest` のように中身が入れ替わるタグを再デプロイするには？ [#how-do-i-redeploy-a-mutable-tag-such-as-latest]
+
+イメージの行が変わらないので、反映するテンプレートの変更がありません。代わりに、`spec.rollout.restartedAt` に新しい値を設定します。Lynq が同じ上限を守りながら、Deployment、StatefulSet、DaemonSet を再起動します。詳しくは [CI から latest を再デプロイする記事](/blog/redeploy-latest-from-ci)を参照してください。
+
+### 上限は LynqForm ごとに別？ [#does-each-lynqform-have-its-own-budget]
+
+はい。同じ LynqHub を使う2つの LynqForm でも、ロールアウトは別々に進み、それぞれの `maxSkew` に従います。
+
+テンプレートの変更をクラスターに適用する前に、自分の行で試せます。[Playground](/playground) を開いてみてください。

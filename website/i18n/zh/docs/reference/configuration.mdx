@@ -1,0 +1,78 @@
+---
+title: "配置"
+description: "Lynq Operator 配置参考：控制器启动参数、并发数（LynqNode、LynqHub、LynqForm）和资源限制。"
+source: "728b16f45615"
+---
+本文介绍 controller manager 的启动参数。资源层面的配置（LynqHub 连接、LynqForm 策略、模板）见文中各节的链接。
+
+## 控制器参数 [#controller-flags]
+
+在 `config/manager/manager.yaml` 的 `spec.template.spec.containers[].args` 中设置：
+
+```yaml
+args:
+  # Leader election
+  - --leader-elect=true                        # required in HA deployments
+
+  # Concurrency (tune for cluster scale)
+  - --hub-concurrency=3                        # concurrent hub syncs (default: 3)
+  - --form-concurrency=5                       # concurrent form reconciliations (default: 5)
+  - --node-concurrency=10                      # concurrent node reconciliations (default: 10)
+
+  # Metrics and health
+  - --metrics-bind-address=:8443               # Prometheus scrape endpoint (0 = disabled)
+  - --health-probe-bind-address=:8081          # liveness/readiness probes
+  - --metrics-secure=true                      # serve metrics over HTTPS
+
+  # TLS (cert-manager provisions these automatically)
+  - --webhook-cert-path=/tmp/k8s-webhook-server/serving-certs
+  - --metrics-cert-path=/tmp/k8s-metrics-server/serving-certs
+
+  # Logging
+  - --zap-log-level=info                       # debug | info | error
+  - --zap-encoder=json                         # json | console
+  - --zap-devel=false                          # true enables development mode
+```
+
+**并发数建议：**
+
+| 集群规模 | hub | form | node |
+|---------------|-----|------|------|
+| 小（少于 50 个 LynqNode） | 3 | 5 | 10 |
+| 中（50–500 个） | 5 | 8 | 20 |
+| 大（超过 500 个） | 8 | 10 | 30 |
+
+更多调优方法见[性能](/docs/operate/performance)。
+
+## 资源限制 [#resource-limits]
+
+随附的清单和 Chart 使用较保守的默认值：
+
+```yaml
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 128Mi
+```
+
+controller-runtime 的缓存随托管对象的总数增长，所以 LynqNode 超过几百个之前，请先调大内存。实测数据、规格对照表和 CPU/内存估算方法见[资源规划](/docs/operate/sizing)。
+
+## 按主题查找配置 [#configuration-by-topic]
+
+| 主题 | 配置位置 | 参考 |
+|-------|--------------------|-----------|
+| 数据库连接、同步间隔、列映射 | `LynqHub` 的 spec | [配置数据源](/docs/guides/datasource) |
+| 资源模板、滚动更新设置 | `LynqForm` 的 spec | [模板](/docs/guides/templates) |
+| CreationPolicy、DeletionPolicy、ConflictPolicy、PatchStrategy | `LynqForm` 中的各个资源 | [策略](/docs/concepts/policies) |
+| 生命周期钩子（迁移、冒烟测试、外部清理） | `LynqForm` 的 `spec.hooks` | [生命周期钩子](/docs/concepts/lifecycle-hooks) |
+| Prometheus 指标、告警 | Operator 参数和 Prometheus 配置 | [监控](/docs/operate/monitoring) |
+| RBAC、网络策略、凭据 | 集群配置和 SecretRef | [安全](/docs/operate/security) |
+
+## 另请参阅 [#see-also]
+
+- [安装](/docs/install)：部署 Operator
+- [性能](/docs/operate/performance)：扩容和优化
+- [安全](/docs/operate/security)：RBAC 和凭据管理

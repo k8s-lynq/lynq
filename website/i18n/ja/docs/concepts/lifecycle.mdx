@@ -1,0 +1,311 @@
+---
+title: "リソースのライフサイクル"
+description: "Lynq がリソースを管理する仕組みです。追跡用のラベル、孤立リソースの目印、ファイナライザー、Namespace をまたぐリソース、監視の条件を説明します。"
+source: "5077c65d7938"
+---
+Lynq は、管理するリソースをラベル、アノテーション、ownerReference、ファイナライザーで追跡します。リソースを片付ける、残す、管理に戻すといった処理は、別の Namespace にあるものも含めて、これらをもとに行います。
+
+<Callout type="info" title="関連ページ">
+
+- [API リファレンス](/docs/reference/api)：CRD スキーマ（フィールド、型、デフォルト）
+- [ポリシー](/docs/concepts/policies)：`deletionPolicy`、`creationPolicy`、`conflictPolicy`
+
+</Callout>
+
+---
+
+## 追跡用のラベルとアノテーション [#tracking-labels-and-annotations]
+
+### LynqNode CR に付くラベル [#labels-set-on-lynqnode-crs]
+
+LynqHub コントローラーが LynqNode CR を作成するときに、次のラベルを付けます。
+
+| ラベル | 値 | 用途 |
+|-------|-------|---------|
+| `lynq.sh/hub` | LynqHub の名前 | この LynqNode を所有する LynqHub |
+| `lynq.sh/uid` | 行の UID | この LynqNode に対応するデータベースの行 |
+
+### 管理するリソースに付くラベル [#labels-set-on-managed-resources]
+
+オペレーターは、作成するリソースの追跡方法に応じて、次のラベルを付けます。
+
+| ラベル | 値 | 付く場合 |
+|-------|-------|---------|
+| `lynq.sh/node` | LynqNode の名前 | 別の Namespace にあるリソース、Retain のリソース、Namespace |
+| `lynq.sh/node-namespace` | LynqNode の Namespace | `lynq.sh/node` と同じ。必ず一緒に付く |
+
+LynqNode と同じ Namespace にあり、`deletionPolicy: Delete`（デフォルト）のリソースには、これらのラベルの代わりに Kubernetes の `ownerReferences` を使います。LynqNode を削除すると、Kubernetes のガベージコレクターがリソースも削除します。
+
+### 管理するリソースに付くアノテーション [#annotations-set-on-managed-resources]
+
+| アノテーション | 値 | 用途 |
+|-----------|-------|---------|
+| `lynq.sh/deletion-policy` | `"Delete"` または `"Retain"` | 作成時に保存し、孤立リソースを片付けるときに使う |
+| `lynq.sh/created-once` | `"true"` | `creationPolicy: Once` のリソースを作成したときに付き、再適用を防ぐ |
+| `lynq.sh/applied-hash` | あるべき spec のハッシュ | 適用のたびに書き込む。次のリコンサイルで一致すれば、適用をスキップする |
+| `lynq.sh/apply-start-time` | RFC3339 形式の時刻 | 変更された spec を適用したときに書き込む。Ready までのタイムアウトは、ここから数える |
+
+### LynqNode CR に付くアノテーション [#annotations-set-on-lynqnode-crs]
+
+LynqHub コントローラーは、作成するすべての LynqNode CR に次のアノテーションを付けます。LynqNode コントローラーは、テンプレートをレンダリングするときにこれを読み取ります。
+
+| アノテーション | 値 | 用途 |
+|-----------|-------|---------|
+| `lynq.sh/hubId` | LynqHub の名前 | この LynqNode の作成元の LynqHub |
+| `lynq.sh/activate` | `"true"`/`"false"` | 有効かどうかを示す列の値（文字列） |
+| `lynq.sh/hostOrUrl` | URL またはホストの列 | 非推奨のテンプレート変数 `.hostOrUrl`（v1.3.0 で削除予定） |
+| `lynq.sh/extra` | JSON 形式のオブジェクト | `extraValueMappings` のすべてのキーと値を、1つのアノテーションにまとめたもの |
+| `lynq.sh/template-generation` | 整数（`LynqForm.metadata.generation` の値） | ロールアウトの追跡で、テンプレートの変更を検出する |
+| `lynq.sh/rollout-update-start` | RFC3339 形式の時刻 | LynqHub が LynqNode の spec をレンダリングし直すたびに記録する |
+| `lynq.sh/rollout-completed-generation` | LynqForm の世代、または `""` | LynqForm のロールアウトがこの LynqNode で完了するまでは `""`。その世代で Ready になったことを LynqHub が確認すると、世代の番号が入る |
+| `lynq.sh/delete-reason` | `row-deleted`、`deactivated`、`form-unlinked` のいずれか | LynqHub が LynqNode を削除する直前に書き込む。[削除時のフック](/docs/concepts/lifecycle-hooks)では `.deleteReason` として参照できる |
+
+自分で設定できるアノテーションも2つあります。どちらも[ライフサイクルフック](/docs/concepts/lifecycle-hooks)用です。`lynq.sh/retry-hooks` は、新しい値を設定すると、失敗したフックを再実行します。`lynq.sh/skip-hooks: "true"` を付けると、LynqNode の削除時にフックをスキップします。
+
+なお、テンプレート変数 `.uid` の値は、アノテーションではなく LynqNode の `spec.uid` から取得します。
+
+---
+
+## 孤立リソースの目印 [#orphan-markers]
+
+`deletionPolicy: Retain` のリソースを LynqForm から外すと、オペレーターは次の2つを行います。
+
+1. 追跡用のラベル（`lynq.sh/node`、`lynq.sh/node-namespace`）を外す。
+2. 孤立リソースの目印を付ける。
+
+| 種類 | キー | 値 |
+|-------|-----|-------|
+| ラベル | `lynq.sh/orphaned` | `"true"`。ラベルセレクターでの検索用 |
+| アノテーション | `lynq.sh/orphaned-at` | RFC3339 形式の時刻 |
+| アノテーション | `lynq.sh/orphaned-reason` | `"RemovedFromTemplate"` または `"LynqNodeDeleted"` |
+
+Kubernetes のラベルの値には、長さの制限と RFC 1123 の形式があります。そのため、ラベルにはセレクター用の `"true"` だけを入れ、時刻と理由はアノテーションに記録します。
+
+### 孤立リソースを探す [#finding-orphaned-resources]
+
+```bash
+# All orphaned resources across all namespaces
+kubectl get all -A -l lynq.sh/orphaned=true
+
+# Filter by reason
+kubectl get all -A -l lynq.sh/orphaned=true \
+  -o jsonpath='{range .items[?(@.metadata.annotations.lynq\.sh/orphaned-reason=="RemovedFromTemplate")]}{.kind}/{.metadata.name}{"\n"}{end}'
+```
+
+### 目印が付くとき、外れるとき [#orphan-marker-lifecycle]
+
+<Illustration id="orphan-lifecycle" />
+
+1. リソースを LynqForm から外すと、孤立リソースの目印が付きます。
+2. リソースを LynqForm に戻すと、次のリコンサイルで LynqNode コントローラーが目印を外します。
+3. `deletionPolicy: Retain` のリソースがある LynqNode を削除すると、理由が `LynqNodeDeleted` の目印が付きます。
+
+**管理に戻す前（孤立した状態）**
+
+```yaml
+metadata:
+  labels:
+    lynq.sh/orphaned: "true"
+  annotations:
+    lynq.sh/orphaned-at: "2025-01-15T10:30:00Z"
+    lynq.sh/orphaned-reason: "RemovedFromTemplate"
+    lynq.sh/deletion-policy: "Retain"
+  # No ownerReferences — never set for Retain resources
+```
+
+**管理に戻した後**
+
+```yaml
+metadata:
+  labels:
+    lynq.sh/node: "acme-customer-web-app"
+    lynq.sh/node-namespace: "lynq-system"
+    # lynq.sh/orphaned removed
+  annotations:
+    lynq.sh/deletion-policy: "Retain"
+    # lynq.sh/orphaned-at removed
+    # lynq.sh/orphaned-reason removed
+```
+
+```bash
+# Verify re-adoption
+kubectl get deployment acme-worker \
+  -o jsonpath='{.metadata.labels.lynq\.sh/orphaned}'
+# (empty output = re-adopted)
+```
+
+---
+
+## ファイナライザー [#finalizers]
+
+Lynq はファイナライザーを使い、片付けが終わるまで Kubernetes がオブジェクトを削除しないようにします。
+
+| リソース | ファイナライザー |
+|----------|-----------|
+| LynqNode | `lynqnode.operator.lynq.sh/finalizer` |
+| LynqHub | `lynq.sh/hub-finalizer` |
+
+LynqNode のファイナライザーは、次の順に処理します。
+
+1. ユーザーまたはオペレーターが LynqNode CR を削除します。
+2. Kubernetes は `deletionTimestamp` を設定しますが、ファイナライザーがある間は CR を削除しません。
+3. LynqForm に `preDelete` [フック](/docs/concepts/lifecycle-hooks)があれば、LynqNode コントローラーが実行し、終わるのを待ちます。
+4. LynqNode コントローラーが `cleanupLynqNodeResources()` を実行します。各リソースのアノテーション `lynq.sh/deletion-policy` を読み取り、次のように処理します。
+   - `Delete`：リソースをクラスターから削除します。
+   - `Retain`：追跡用のラベルを外し、孤立リソースの目印を付けて、リソースを残します。
+5. LynqForm に `postDelete` フックがあれば、コントローラーが実行し、終わるのを待ちます。
+6. コントローラーがファイナライザーを外します。
+7. Kubernetes が LynqNode CR を削除します。
+
+LynqHub のファイナライザーは、次の順に処理します。
+
+1. LynqHub が削除されます。片付けが終わるまで、ファイナライザーが削除を止めます。
+2. LynqHub コントローラーが `cleanupRetainResources()` を実行します。各 LynqNode について、`deletionPolicy: Retain` のリソースから `ownerReferences` を外します。
+3. LynqHub コントローラーがファイナライザーを外します。
+4. LynqNode のコントローラー所有者は LynqHub なので、Kubernetes のガベージコレクションが LynqNode CR を削除します。各 LynqNode は、削除時のフックも含めて、前述のファイナライザーの処理を実行します。この場合、LynqHub は `lynq.sh/delete-reason` を記録しないので、フックから見た `.deleteReason` は `manual` になります。
+
+---
+
+## Namespace をまたぐリソース [#cross-namespace-resources]
+
+通常、リソースは LynqNode CR と同じ Namespace に作成されます。TResource に `targetNamespace` を設定すると、別の Namespace に作成されます。
+
+```yaml
+# In LynqForm
+deployments:
+  - id: app
+    targetNamespace: "{{ .uid }}-ns"   # different namespace
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ...
+```
+
+Kubernetes の `ownerReferences` が使えるのは、同じ Namespace の中だけです。別の Namespace にあるリソースと、クラスタースコープの Namespace リソースは、代わりに `lynq.sh/node` と `lynq.sh/node-namespace` のラベルで追跡します。
+
+オペレーターは、ラベルの付いたリソースをすべての Namespace で監視します。`lynq.sh/node` の付いたリソースに、[監視の条件](#watch-predicates)を満たす変更があると、ラベルの値が示す LynqNode をリコンサイルします。
+
+LynqNode を削除すると、オペレーターはすべての Namespace から `lynq.sh/node=<name>` のリソースを探します。リソースを削除するか残すかは、それぞれの `lynq.sh/deletion-policy` アノテーションで決まります。
+
+---
+
+## 監視の条件 [#watch-predicates]
+
+LynqNode コントローラーは、2つの方法でリソースを監視します。
+
+| 方法 | 範囲 | 反応する変更 |
+|-----------|-------|-------------------|
+| `Owns()` | 同じ Namespace | generation またはアノテーションの変更 |
+| `Watches()`（ラベルセレクター） | すべての Namespace | ラベルの付いたリソースの generation またはアノテーションの変更 |
+
+どちらも同じ条件（Predicate）を使い、次のいずれかが変わったときに反応します。
+
+- `metadata.generation`
+- `lynq.sh/*` 以外のアノテーション
+- Ready の判定に使うステータスのフィールド
+  - Deployment：`readyReplicas`、`availableReplicas`、コンディション
+  - StatefulSet：`readyReplicas`、`currentReplicas`、コンディション
+  - DaemonSet：`numberReady`、`desiredNumberScheduled`、コンディション
+  - Job：`succeeded`、`failed`、コンディション
+  - Ingress：ロードバランサーの状態
+  - HPA：`currentReplicas`、`desiredReplicas`、コンディション
+
+それ以外の更新は無視します。`resourceVersion` だけの変更、`lynq.sh/*` アノテーションの書き換え、ほかの種類のリソースのステータス変更などです。
+
+各 LynqNode は、30秒ごとにもリコンサイルされます。監視イベントで届かなかった子リソースのステータスの変化（Deployment が Ready になったなど）も、30秒以内に LynqNode に反映されます。
+
+---
+
+## appliedResources の形式 [#appliedresources-format]
+
+`LynqNode.status.appliedResources` は、適用に成功したすべてのリソースを記録し、孤立リソースの検出に使われます。
+
+各項目の形式は `Kind/Namespace/Name@id` です。
+
+例：
+```
+Deployment/default/acme-app@deploy-main
+Service/default/acme-svc@svc-main
+Namespace/acme-ns@ns-main
+```
+
+リコンサイルのたびに、コントローラーはこの一覧を現在のテンプレートと比べます。ステータスにあってテンプレートにないものは、孤立リソースとして扱います。
+
+## テンプレートを変更したときの動作 [#template-evolution]
+
+LynqForm を変更すると、LynqNode コントローラーは、各 LynqNode の次のリコンサイルでリソースを追加、更新、削除します。
+
+### リソースを追加する [#adding-resources]
+
+テンプレートにリソースを追加すると、そのテンプレートを使う既存の LynqNode すべてに作成されます。
+
+```yaml
+# Add a new service — created for all existing nodes on next sync
+services:
+  - id: api-service
+    nameTemplate: "{{ .uid }}-api"
+    spec:
+      apiVersion: v1
+      kind: Service
+      # ...
+```
+
+### リソースを変更する [#modifying-resources]
+
+リソースは `patchStrategy` に従って更新されます。デフォルトの SSA では、Lynq が管理するフィールドだけが変わります。
+
+### リソースを削除する [#removing-resources]
+
+テンプレートからリソースを外すと、Lynq は `deletionPolicy` に従って処理します。
+
+- `Delete`（デフォルト）：リソースをクラスターから削除します。
+- `Retain`：リソースを残し、孤立リソースの目印を付けます。
+
+```yaml
+# Before: worker and cache exist alongside web
+deployments:
+  - id: web
+    deletionPolicy: Delete
+  - id: worker
+    deletionPolicy: Retain
+  - id: cache
+    deletionPolicy: Delete
+
+# After: only web in template
+deployments:
+  - id: web
+    deletionPolicy: Delete
+```
+
+この変更の結果は次のとおりです。
+
+- `worker` は、孤立リソースの目印が付いて残ります。
+- `cache` は、クラスターから削除されます。
+- `web` は、これまでどおり管理されます。
+
+### 孤立リソースを管理に戻す [#re-adopting-orphaned-resources]
+
+外したリソースをテンプレートに戻すと、Lynq は次の適用時に孤立リソースの目印を外し、管理を再開します。
+
+```bash
+# Confirm re-adoption
+kubectl get deployment acme-worker -o jsonpath='{.metadata.labels.lynq\.sh/orphaned}'
+# (empty output = successfully re-adopted)
+```
+
+### テンプレートを変更するときのベストプラクティス [#best-practices-for-template-changes]
+
+- 先に本番以外の環境で、リソースがどう片付くかを確認します。
+- ステートフルなリソース（PVC、データベース）をテンプレートから外すときは、先に `deletionPolicy: Retain` を設定します。
+- 初期化用のリソース（一度だけ実行する Job、初期データの ConfigMap）には、`creationPolicy: Once` を使います。
+
+```bash
+# Check current tracked resources before changing a template
+kubectl get lynqnode <name> -o jsonpath='{.status.appliedResources}' | jq .
+```
+
+## 関連ページ [#see-also]
+
+- [API リファレンス](/docs/reference/api)：CRD スキーマ、フィールドの型、検証ルール
+- [ポリシー](/docs/concepts/policies)：`deletionPolicy`、`creationPolicy`、`conflictPolicy`
+- [テンプレート](/docs/guides/templates)：テンプレートでラベルとアノテーションを使う
+- [テンプレートのトラブルシューティング](/docs/guides/debug-templates)：テンプレートのエラーとレンダリングの問題を調べる

@@ -1,0 +1,64 @@
+---
+title: "lynq render (CLI)"
+description: "Eine LynqForm mit Zeilen aus einer CSV- oder JSON-Datei rendern und sehen, welche Objekte Lynq anwenden würde. Ohne Cluster, ohne Datenbank, mit demselben Code wie die Controller."
+source: "57d2a55c06c6"
+---
+`lynq render` zeigt, was Lynq für jede aktive Zeile anlegen würde: alle Objekte mit ausgefüllten Templates, in der Reihenfolge des Anwendens. Einen Cluster oder eine Datenbank brauchst du dafür nicht. Der Befehl verwendet denselben Code wie die Controller (`internal/render`). Ausgabe und Fehler sind also dieselben wie bei einem echten LynqNode.
+
+Damit prüfst du eine LynqForm vor dem Anwenden oder in der CI, oder du siehst dir an, was eine neue Spalte bewirkt. Im Browser geht dasselbe im [Playground](/playground).
+
+## Installation [#install]
+
+`lynq render` gibt es ab Lynq 1.2.0. Installiere es mit Go:
+
+```bash
+go install github.com/k8s-lynq/lynq/cmd/lynq@latest
+```
+
+## Beispiel [#example]
+
+Aus `examples/customer-web` im Repository, mit der Tabelle als CSV-Datei:
+
+<CliExample part="csv" />
+
+<CliExample part="output" />
+
+`beta` ist inaktiv und bekommt deshalb nichts. Über jedem Objekt stehen als Kommentar der LynqNode und die ID der Ressource.
+
+## Zeilen [#rows]
+
+`--rows` nimmt eine CSV-Datei mit Kopfzeile oder ein JSON-Array aus Objekten. Die Schlüssel sind **Spaltennamen** wie in der Datenbank. `valueMappings` und `extraValueMappings` des LynqHubs machen daraus Template-Variablen, genau wie beim Lesen aus der Datenquelle.
+
+| In der Datei | Wird gelesen als |
+|---|---|
+| CSV-Zelle | String, wie er dasteht |
+| JSON `true` / `false` | `"1"` / `"0"` |
+| JSON-Zahl | Standardformat von Go: `123456` und `1.5` unverändert, ab `1000000` als `1e+06`. Setze große Zahlen in Anführungszeichen, damit alle Ziffern erhalten bleiben |
+| JSON `null` | `""` |
+
+Eine Zeile ist aktiv, wenn in ihrer `activate`-Spalte `1`, `true`, `TRUE`, `True`, `yes`, `YES` oder `Yes` steht. Dieselbe Regel gilt im LynqHub.
+
+## Flags [#flags]
+
+| Flag | Bedeutung |
+|---|---|
+| `--hub` | Manifest des LynqHubs (Pflicht) |
+| `-f` | Manifest der LynqForm, bei mehreren mehrfach angeben (Pflicht) |
+| `--rows` | Datei mit den Zeilen, `.csv` oder `.json` (Pflicht) |
+| `--namespace` | Namespace des LynqHubs, falls sein Manifest keinen nennt (Standard `default`). Dort landen LynqNodes und Ressourcen ohne `targetNamespace` |
+| `-o` | `yaml` (Standard): die Objekte. `json`: das ganze Ergebnis mit Abhängigkeitsebenen, inaktiven Zeilen und Fehlern |
+
+## Was die Ausgabe nicht zeigt [#what-it-does-not-show]
+
+- **Metadaten vom Anwenden.** Beim Anwenden ergänzt Lynq eine Owner Reference (oder Tracking-Labels bei Namespaces und Ressourcen in anderen Namespaces) und eigene Annotationen wie `lynq.sh/applied-hash`. `lynq render` zeigt das Objekt davor.
+- **Zustand des Clusters.** Readiness, Konflikte mit vorhandenen Objekten und die Wirkung von Policies (`creationPolicy`, `conflictPolicy`) gibt es nur im Cluster.
+- **Lifecycle-Hooks.** Die Jobs aus `spec.hooks` werden nicht gerendert. Ein Fehler in ihrem Template, auch bei `.hook.*` oder `.deleteReason`, zeigt sich erst, wenn der Hook läuft: als Event `HookFailed` am LynqNode.
+- **Admission.** Der validierende Webhook prüft die LynqForm hier nicht. Was er ablehnen würde, lässt sich also trotzdem rendern. Zyklen und unbekannte `dependIds` meldet der Befehl, weil er den Abhängigkeitsgraphen aufbaut.
+
+## Exit-Status [#exit-status]
+
+Mit `-o yaml` (Standard): `0`, wenn sich jedes Objekt rendern ließ. `1`, wenn eine Ressource scheiterte oder Lynq sie wegen einer gescheiterten Abhängigkeit überspringen würde (`skipOnDependencyFailure`, standardmäßig true). Statt des Objekts steht dann ein `#`-Kommentar in der Ausgabe.
+
+Mit `-o json`: `0`, sobald das Ergebnis ausgegeben wurde. Fehler stehen als Felder im Ergebnis, prüfe sie in der CI also selbst.
+
+In beiden Fällen: `1`, wenn sich eine Eingabe nicht lesen lässt (der Fehler steht auf stderr als `lynq render: …`), und `2`, wenn der Unterbefehl `render` fehlt.

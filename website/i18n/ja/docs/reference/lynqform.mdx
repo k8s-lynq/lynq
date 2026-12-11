@@ -1,0 +1,314 @@
+---
+title: "LynqForm API リファレンス"
+description: "LynqForm CRD の API リファレンスです。hubId、リソースの配列、TResource のフィールド、依存関係、creationPolicy、deletionPolicy を説明します。"
+source: "7b0dd6fc01c7"
+---
+**Kind**：`LynqForm`  
+**API バージョン**：`operator.lynq.sh/v1`  
+**グループ**：`operator.lynq.sh`
+
+LynqForm は、リソースのひな形です。LynqHub を参照し、有効な行ごとにどの Kubernetes リソースを作成するかを Go のテンプレートで定義します。1つの LynqForm が参照できる LynqHub は1つですが、1つの LynqHub は複数の LynqForm から参照できます。
+
+→ [テンプレートのガイド](/docs/guides/templates) · [ポリシー](/docs/concepts/policies) · [API リファレンス](/docs/reference/api)
+
+## Spec [#spec]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: my-form
+  namespace: lynq-system
+spec:
+  hubId: string                      # LynqHub name (required)
+
+  rollout:                           # Optional — controls update rollout (v1.1.16+)
+    maxSkew: 0                       # Max simultaneous node updates (0 = unlimited)
+    progressDeadlineSeconds: 600     # Per-node update timeout in seconds
+    restartedAt: ""                  # v1.2.1+: change to restart every node's workloads (like kubectl rollout restart)
+
+  # Resource arrays — each entry follows the TResource structure (see below)
+  serviceAccounts: []
+  deployments: []
+  statefulSets: []
+  daemonSets: []
+  services: []
+  configMaps: []
+  secrets: []
+  persistentVolumeClaims: []
+  jobs: []
+  cronJobs: []
+  ingresses: []
+  podDisruptionBudgets: []
+  networkPolicies: []
+  horizontalPodAutoscalers: []
+  namespaces: []                     # Cluster-scoped; tracked via labels (no ownerReference)
+  manifests: []                      # Raw unstructured resources (CRDs, custom kinds)
+
+  hooks:                             # Optional (v1.2.1+) — lifecycle hook Jobs, see below
+    preApply: []                     # Each entry:
+    postApply: []                    #   id: string               (required)
+    preDelete: []                    #   spec: object             (batch/v1 Job, required)
+    postDelete: []                   #   timeoutSeconds: 600      (1–86400)
+                                     #   failurePolicy: Fail      (Fail | Ignore)
+```
+
+`hooks` を使うと、LynqNode に変更を適用する前後や、リソースを片付ける前後に Job を実行できます。詳しくは[ライフサイクルフック](/docs/concepts/lifecycle-hooks)を参照してください。
+
+## TResource の構造 [#tresource-structure]
+
+リソースの配列の要素は、すべて `TResource` です。
+
+```yaml
+id: string                           # Unique ID within this form (required)
+nameTemplate: string                 # Go template for metadata.name (optional; defaults to the spec's metadata.name)
+spec: object                         # Kubernetes resource spec (required)
+
+# Optional — templates
+labelsTemplate:                      # Template-enabled labels, merged over spec.metadata.labels
+  key: "{{ .uid }}-value"
+annotationsTemplate:                 # Template-enabled annotations, merged over spec.metadata.annotations
+  key: value
+targetNamespace: string              # Target namespace; defaults to LynqNode's namespace
+
+# Optional — dependencies
+dependIds: []string                  # IDs of resources that must be applied first
+skipOnDependencyFailure: true        # Skip this resource if any dependency failed (default: true)
+
+# Optional — lifecycle policies (all have defaults)
+creationPolicy: WhenNeeded           # WhenNeeded | Once
+deletionPolicy: Delete               # Delete | Retain
+conflictPolicy: Stuck                # Stuck | Force  (SSA-only — no effect on merge/replace)
+patchStrategy: apply                 # apply | merge | replace
+
+# Optional — readiness
+waitForReady: true                   # Wait for resource ready condition (default: true)
+timeoutSeconds: 300                  # Readiness timeout in seconds (default: 300, max: 3600)
+                                     # Measured from lynq.sh/apply-start-time annotation
+                                     # (preserved across reconciles when spec is unchanged)
+```
+
+### ポリシーのデフォルト [#policy-defaults]
+
+どのポリシーも、デフォルトは最も安全な値です。変えたいものだけを指定します。
+
+| ポリシー | デフォルト | 選択肢 | 補足 |
+|--------|---------|---------|-------|
+| `creationPolicy` | `WhenNeeded` | `WhenNeeded`、`Once` | |
+| `deletionPolicy` | `Delete` | `Delete`、`Retain` | |
+| `conflictPolicy` | `Stuck` | `Stuck`、`Force` | `Force` が効くのは SSA だけ。`merge` / `replace` では無視される |
+| `patchStrategy` | `apply` | `apply`、`merge`、`replace` | ほかのコントローラーが所有するフィールドを残せるのは `apply`（SSA）だけ |
+
+→ 詳しい動作は[ポリシー](/docs/concepts/policies)を参照してください。
+
+### `nameTemplate` [#nametemplate]
+
+`metadata.name` を生成する Go のテンプレートです。結果は Kubernetes の名前として有効で（小文字の英数字と `-`）、63文字以内である必要があります。
+
+```yaml
+nameTemplate: "{{ .uid }}-app"
+nameTemplate: "{{ .uid | trunc63 }}"
+nameTemplate: "{{ .uid }}-{{ .planId | default \"basic\" }}"
+```
+
+### `dependIds` [#dependids]
+
+このリソースより先に適用するリソースの `id` を並べます。`waitForReady: true` なら、Ready になるまで待ちます。Lynq はすべての `dependIds` から DAG を作り、トポロジカルソートで決めた順に適用します。循環があると、LynqForm の適用時に拒否されます。
+
+```yaml
+- id: configmap
+  nameTemplate: "{{ .uid }}-config"
+  spec: ...
+
+- id: deployment
+  dependIds: [configmap]    # applied only after configmap is ready
+  nameTemplate: "{{ .uid }}-app"
+  spec: ...
+```
+
+### `skipOnDependencyFailure` [#skipondependencyfailure]
+
+依存先が**失敗**したときの動作を決めます。失敗とは適用エラーまたはタイムアウトのことで、まだ Ready になっていないだけの状態は含みません。
+
+- `true`（デフォルト）：このリソースをスキップし、`DependencySkipped` イベントを記録します。
+- `false`：このリソースを適用し、`DependencyFailedButProceeding` イベントを記録します。
+
+依存先が起動中で、まだ Ready でない間は、依存するリソースを適用せずに**待ちます**。このときスキップのイベントは記録されません。`skipOnDependencyFailure` が効くのは、依存先が失敗してからです。
+
+## ロールアウトの設定（v1.1.16 以降） [#rollout-configuration-v1116]
+
+LynqForm のテンプレートを変更したときに、同時に更新する LynqNode の数を制御します。
+
+```yaml
+rollout:
+  maxSkew: 5                   # update at most 5 nodes at a time
+  progressDeadlineSeconds: 600 # report a node update that is not Ready within 10 minutes
+```
+
+<Illustration id="rollout-maxskew" />
+
+**`maxSkew` の動作**
+- `0`（デフォルト）：制限なし。すべての LynqNode を一斉に更新します。
+- `1`：LynqNode を1個ずつ順に更新します。
+- `N`：最大 N 個を並行して更新します。1個終わるたびに次へ進みます。
+
+ロールアウトは LynqForm ごとに独立しています。複数の LynqForm が同じ LynqHub を参照していても、互いに影響しません。
+
+**`restartedAt` の動作（v1.2.1 以降）**
+
+`restartedAt` に新しい値を設定すると、すべての LynqNode の Deployment、StatefulSet、DaemonSet（`apps/v1`）の Pod が再起動します。`kubectl rollout restart` を、すべてのワークロードにまとめて実行するようなものです。Lynq は、この値を各ワークロードの Pod テンプレートに `lynq.sh/restarted-at` アノテーションとしてコピーします。LynqForm の generation が変わるため、再起動も LynqForm のロールアウトとして扱われます。`maxSkew` で少しずつ進み、`progressDeadlineSeconds` も適用されます。
+
+値を変えなければ、何も再起動しません。値を空にするとアノテーションが削除され、これも再起動になります。`creationPolicy: Once` のワークロードは再起動しません。[ライフサイクルフック](/docs/concepts/lifecycle-hooks)にとっても新しいリビジョンになるため、`preApply` は Pod の再起動の前に、`postApply` は後に実行されます。
+
+値には `{` と `}` を使えず、長さは128文字までです。`latest` のように中身が変わるイメージタグを再デプロイするときに使えます。詳しくは [CI から latest イメージを再デプロイする](/blog/redeploy-latest-from-ci)を参照してください。
+
+**`progressDeadlineSeconds` の動作**（デフォルト `600`、範囲 `60`〜`3600`）
+
+制限時間の対象は **LynqForm のロールアウト**です。つまり、LynqNode を LynqForm の新しい generation に更新する場合と、LynqNode を新しく作成する場合です。更新済みの LynqNode（LynqForm の現在の generation になっているもの）が次のどちらかになると、ロールアウトは `phase: Failed` になります。
+
+- **失敗している**：失敗または競合したリソースがあるか、`Degraded` になっている（テンプレート、変数、依存関係のエラー、またはライフサイクルフックの失敗）。
+- **その generation に更新されてから一度も Ready になっておらず**、更新の開始から `progressDeadlineSeconds` を過ぎた。`postApply` フックの実行中は LynqNode が Ready にならないため、その時間も含まれます。
+
+LynqForm の generation は変わらず、行の値（`hostOrUrl`、`activate`、追加のマッピングなど）だけが変わる更新は、LynqForm のロールアウトではないため、この制限時間の対象になりません。Ready にならないままリソースが `timeoutSeconds` を超えると、LynqNode は失敗を報告し、その時点でロールアウトも `Failed` になります。
+
+`status.rollout.message` には、該当する LynqNode（最大5個。残りは件数）とそれぞれの理由が表示されます。`phase` が `Failed` に変わると、`RolloutFailed` の Warning イベントが一度だけ記録され、`lynqform_rollout_phase` は `2` になります。該当する LynqNode が Ready になるか、LynqForm を変更して直すと、自動で `Failed` から抜け、`RolloutRecovered` イベントが記録されます。
+
+制限時間で失敗になるのは、**一度も完了していない更新**だけです。更新後に Ready になった LynqNode が、後から Ready でなくなることがあります（Kubernetes ノードのドレイン、Pod の消失、`kubectl rollout restart` など）。これは停滞ではなく復旧中とみなされ、更新からどれだけ時間がたっていても、制限時間によってロールアウトが失敗することはありません。
+
+復旧中の LynqNode は、更新中としても数えられません。ロールアウトの件数と `phase` は、後述の完了の記録に基づいて決まります。そのため、LynqNode が復旧中になっても、`Complete` のロールアウトは `Complete` のままで、`completionTime` も変わりません。復旧中の LynqNode の数は、メッセージに `All 126 nodes updated (1 recovering)` のように表示されます。`updatingNodes` と `lynqform_rollout_updating_nodes` が数えるのは、更新が完了していない LynqNode だけです。ただし、復旧中の LynqNode が失敗すると、ロールアウトはすぐに `Failed` になります。
+
+`Failed` は停滞を知らせるだけで、その LynqNode を飛ばして先に進むわけではありません。失敗または停滞した LynqNode は `maxSkew` の枠を使い続けるため、`maxSkew: 1` では、復旧するまで次の LynqNode が更新されません。復旧中の LynqNode も枠を使います。そのため、`updatingNodes: 0` なのに `InProgress` になることがあります。これは、メッセージに表示された LynqNode の復旧を待っている状態です。ロールアウトを進めるには、LynqNode の問題を解決するか、LynqForm の変更を元に戻します。
+
+更新の完了は、LynqNode 自体に記録されます。更新した LynqNode が新しい spec で Ready になったことを確認すると、オペレーターは `lynq.sh/rollout-completed-generation` アノテーションに LynqForm の generation を書き込みます。書き込みは、ロールアウトごと、LynqNode ごとに1回です。次に新しい generation に更新するときは、その更新と同じ書き込みで `""` に戻します。データだけの更新では変わりません。記録が LynqNode にあるため、オペレーターの再起動やリーダーの交代があっても判定は変わりません。完了した LynqNode の時間を再起動後に計り直すことはなく、完了していない LynqNode の時間は、再起動ではなく元の更新から数えます。
+
+このアノテーションに対応していないバージョンのオペレーターが作成した LynqNode は、完了済みとみなされます。ロールアウトが止まるのは、その LynqNode が失敗した場合だけです。そのバージョンにロールバックしてから再びアップグレードした場合、ロールバック中に新しい generation に更新された LynqNode には、古い generation の記録が残っています。このロールアウトは未完了とみなされ、制限時間の対象になります。
+
+完了したかどうかは、LynqHub の同期（`syncInterval`）のたびに確認します。更新から同期1回分の間に Ready になり、オペレーターが確認する前に再び Ready でなくなった LynqNode は、未完了とみなされます。
+
+## Status [#status]
+
+```yaml
+status:
+  observedGeneration: int64
+  totalNodes: int32            # Total LynqNodes using this form
+  readyNodes: int32            # LynqNodes with Ready=True
+
+  rollout:                     # Only populated when maxSkew > 0
+    phase: string              # Idle | InProgress | Failed | Complete (Failed: see progressDeadlineSeconds)
+    targetGeneration: int64
+    totalNodes: int32
+    updatedNodes: int32        # Updated to target generation
+    updatingNodes: int32       # Updated, update not completed yet (not counting recovering nodes)
+    readyUpdatedNodes: int32   # Updated AND ready for the updated spec now (observedGeneration caught up)
+                               # updatedNodes - updatingNodes - readyUpdatedNodes = recovering nodes:
+                               # completed the update, not Ready now. Complete counts them as done.
+    startTime: timestamp
+    completionTime: timestamp  # When the rollout completed, or when it turned Failed
+    message: string            # On Failed: the stalled nodes and why; otherwise counts, incl. recovering
+
+  conditions:
+  - type: Valid
+    status: "True" | "False"
+    reason: ValidationPassed | ValidationFailed
+    message: string
+  - type: Applied
+    status: "True" | "False"
+    reason: string
+    message: string
+```
+
+## バリデーション [#validation]
+
+Admission Webhook が次の点を検証します。
+- `spec.hubId` は空にできません。LynqHub が存在するかどうかは LynqForm コントローラーが確認し、なければ `HubNotFound` イベントを記録します。`hubId` は作成後に変更できません。
+- `TResource.id` は空にできず、LynqForm のすべてのリソースとフックの中で一意である必要があります。
+- `dependIds` には、同じ LynqForm にある ID だけを指定できます。
+- `dependIds` が循環してはいけません。
+- `nameTemplate` と `labelsTemplate`/`annotationsTemplate` は、有効な Go のテンプレートで、定義済みの関数だけを使う必要があります。この時点では解析するだけで実行はしないため、`extraValueMappings` のどの変数でも使えます。行にない変数を使っていると、その LynqNode のレンダリング時に失敗します。
+- フックの `id` は空にできず、一意である必要があります。CRD の制約により、使えるのは小文字の英数字と `-` で、先頭と末尾は英数字、長さは40文字までです。
+- フックの `spec` は、`spec.template` を設定した `batch/v1` の `Job` である必要があります。`metadata.name`、`generateName`、`namespace` を設定しても受け付けますが、警告が出ます。Job の名前は Lynq が付け、LynqNode の Namespace で実行するためです。
+
+## 例 [#example]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: web-app
+  namespace: lynq-system
+spec:
+  hubId: production-nodes
+
+  configMaps:
+  - id: config
+    nameTemplate: "{{ .uid }}-config"
+    spec:
+      apiVersion: v1
+      kind: ConfigMap
+      data:
+        PLAN: "{{ .planId }}"
+        REGION: "{{ .region }}"
+
+  deployments:
+  - id: app
+    dependIds: [config]
+    nameTemplate: "{{ .uid }}-app"
+    creationPolicy: WhenNeeded
+    deletionPolicy: Delete
+    waitForReady: true
+    timeoutSeconds: 300
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: 1
+        selector:
+          matchLabels:
+            app: "{{ .uid }}"
+        template:
+          metadata:
+            labels:
+              app: "{{ .uid }}"
+          spec:
+            containers:
+            - name: app
+              image: myapp:latest
+              envFrom:
+              - configMapRef:
+                  name: "{{ .uid }}-config"
+
+  services:
+  - id: svc
+    nameTemplate: "{{ .uid }}-svc"
+    waitForReady: false
+    spec:
+      apiVersion: v1
+      kind: Service
+      spec:
+        selector:
+          app: "{{ .uid }}"
+        ports:
+        - port: 80
+          targetPort: 8080
+```
+
+## すべてのフィールド [#all-fields]
+
+CRD に設定できるすべてのフィールドです。実際の CRD のスキーマから生成しています。補足が必要なフィールドは、上のセクションで説明しています。
+
+### Spec [#spec-1]
+
+<CrdFields kind="LynqForm" root="spec" />
+
+### Status [#status-1]
+
+<CrdFields kind="LynqForm" root="status" />
+
+## 関連ページ [#see-also]
+
+- [テンプレート](/docs/guides/templates)：テンプレートの構文、関数、変数
+- [ポリシー](/docs/concepts/policies)：ポリシーの動作とおすすめの組み合わせ
+- [依存関係](/docs/concepts/dependencies)：適用の順序と失敗時の動作
+- [LynqHub API](/docs/reference/lynqhub)：データソースと同期の設定
+- [LynqNode API](/docs/reference/lynqnode)：インスタンスの状態とライフサイクル
+- [API リファレンス](/docs/reference/api)：共通の型と kubectl のコマンド

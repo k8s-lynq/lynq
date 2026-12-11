@@ -1,0 +1,359 @@
+---
+title: "Alternativa a Argo CD ApplicationSet para crear recursos por fila: Lynq frente a ApplicationSet"
+description: "ApplicationSet crea una Application de Argo CD por cada elemento de Git, de tus clústeres o del SCM; Lynq crea un conjunto de recursos por cada fila de una fuente de datos. Elige la herramienta que pueda leer la lista desde donde ya está."
+draft: true
+matrix:
+  versions: { tool: "Argo CD 3.6", lynq: "1.1.23" }
+  groups:
+    - title: "De dónde sale la lista"
+      rows:
+        - id: list-source
+          topic: "La lista de elementos"
+          verdict: same
+          chip: "Otro origen"
+          source: examples/customer-web/rows.sql
+          tool:
+            glyph: auto
+            title: "Generadores"
+            sub: "Git, Cluster, List, SCM, Plugin y más"
+            code:
+              - ". generators:"
+              - "|   - git:"
+              - "|       repoURL: https://github.com/example/tenants"
+              - "|       revision: HEAD"
+              - "|       files:"
+              - "|         - path: \"customers/*.json\""
+            result: "yes"
+            note: "La lista está en Git, en los clústeres registrados en Argo CD, en tu proveedor de SCM, en un recurso personalizado (Cluster Decision Resource) o en un servicio que escribes tú; Matrix y Merge los combinan. Consulta [Generators](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators/)."
+          lynq:
+            glyph: auto
+            title: "Filas de una fuente de datos"
+            sub: "una tabla o una vista"
+            code:
+              - "> INSERT INTO customers (id, active, image, plan)"
+              - "> VALUES ('acme', TRUE, 'nginx:1.27', 'pro');"
+            result: "yes"
+            note: "Las escribe tu aplicación, una herramienta de administración o un job de CI."
+        - id: database
+          topic: "Una lista que está en una base de datos"
+          verdict: lynq
+          chip: "Lynq la lee directamente"
+          tool:
+            glyph: script
+            title: "Un generador Plugin a tu cargo"
+            sub: "un servicio HTTP que escribes tú"
+            code:
+              - ". generators:"
+              - "|   - plugin:"
+              - "|       configMapRef: { name: customers-plugin }"
+              - "|       requeueAfterSeconds: 1800"
+            result: manual
+            note: "El controlador envía un POST a tu servicio, que puede leer otra fuente de datos. Ese servicio corre por tu cuenta, y la [documentación de Argo CD](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/) pide que no debilite GitOps sacando datos fuera de Git."
+          lynq:
+            glyph: auto
+            title: "La lee el LynqHub"
+            sub: "sin ningún servicio intermedio"
+            code:
+              - ". source:"
+              - ".   type: mysql"
+              - "|   mysql:"
+              - "|     table: customers"
+            result: "yes"
+            note: "El hub asigna las columnas de la fuente de datos a variables de plantilla."
+        - id: noticing
+          topic: "Detectar un cambio"
+          verdict: same
+          chip: "De otra forma"
+          source: examples/customer-web/lynqhub.yaml
+          tool:
+            glyph: auto
+            title: "Consulta periódica o webhook"
+            sub: "Git y OCI, cada 3 minutos"
+            code:
+              - "# Git y OCI: cada 3 minutos o con un webhook"
+              - "# Plugin: cada requeueAfterSeconds (30 minutos si no lo cambias)"
+            result: "yes"
+            note: "Con un webhook, un cambio en Git se ve al momento (con OCI, solo en GitHub Container Registry). Intervalos: [Git](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Git/), [Plugin](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/)."
+          lynq:
+            glyph: auto
+            title: "Solo consulta periódica"
+            sub: "cada syncInterval"
+            code:
+              - ". source:"
+              - "|   syncInterval: 30s"
+            result: "yes"
+            note: "Sin webhooks ni captura de cambios: un cambio en una fila se ve dentro del intervalo."
+    - title: "Qué crea cada uno"
+      rows:
+        - id: output
+          topic: "Qué crea por elemento"
+          verdict: same
+          chip: "Otra capa"
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: auto
+            title: "Una Application de Argo CD"
+            sub: "los objetos salen de su origen"
+            code:
+              - ". template:"
+              - ".   spec:"
+              - "|     source:"
+              - "|       path: 'tenants/{{.id}}'"
+            result: "yes"
+            note: "Cada Application sincroniza después los manifiestos de Git, de un chart de Helm o de un artefacto OCI."
+          lynq:
+            glyph: auto
+            title: "Los objetos de Kubernetes"
+            sub: "aplicados con Server-Side Apply"
+            code:
+              - ". deployments:"
+              - ".   - id: app"
+              - "|     nameTemplate: \"{{ .uid }}-web\""
+            result: "yes"
+            note: "Lynq aplica los objetos directamente. Uno de ellos puede ser una Application de Argo CD."
+        - id: templates
+          topic: "Valores por elemento"
+          verdict: same
+          chip: "Mismo motor"
+          tool:
+            glyph: auto
+            title: "Plantillas de Go + Sprig"
+            sub: "goTemplate: true, o fasttemplate"
+            code:
+              - "| goTemplate: true"
+              - ". template:"
+              - ".   metadata:"
+              - "|     name: '{{.id}}-web'"
+            result: "yes"
+            note: "Los parámetros del generador pasan a ser valores de la plantilla."
+          lynq:
+            glyph: auto
+            title: "Plantillas de Go + Sprig"
+            sub: "columnas que asigna el LynqHub"
+            code:
+              - ". extraValueMappings:"
+              - "|   image: image"
+              - "|   plan: plan"
+            result: "yes"
+            note: "Las columnas pasan a ser variables de plantilla."
+        - id: clusters
+          topic: "Varios clústeres"
+          verdict: tool
+          chip: "Mejor: ApplicationSet"
+          tool:
+            glyph: auto
+            title: "Todos los clústeres registrados"
+            sub: "el generador Cluster"
+            code:
+              - ". generators:"
+              - "|   - clusters: {}"
+            result: "yes"
+            note: "Una Application por cada clúster registrado en Argo CD."
+          lynq:
+            glyph: none
+            title: "Un clúster"
+            sub: "en el que se ejecuta Lynq"
+            code:
+              - "~ no despliega en varios clústeres"
+            result: "no"
+            note: "Lynq aplica los recursos en el clúster donde se ejecuta."
+    - title: "Cambiar y eliminar"
+      rows:
+        - id: rollout
+          topic: "Un cambio de plantilla en todos los elementos"
+          verdict: same
+          chip: "Ambos, de forma gradual"
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: auto
+            title: "Progressive Syncs"
+            sub: "beta, se activa en el controlador"
+            code:
+              - ". strategy:"
+              - "|   type: RollingSync"
+              - "|   rollingSync:"
+              - "|     steps:"
+              - "|       - matchExpressions: [...]"
+              - "|         maxUpdate: 10%"
+            result: "yes"
+            note: "Sincroniza por pasos los grupos definidos con labels y desactiva la sincronización automática de las Applications. Consulta [Progressive Syncs](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Progressive-Syncs/)."
+          lynq:
+            glyph: auto
+            title: "maxSkew"
+            sub: "spec.rollout en el LynqForm"
+            code:
+              - ". spec:"
+              - "+   rollout:"
+              - "+     maxSkew: 5"
+            result: "yes"
+            note: "Limita cuántos LynqNodes se actualizan a la vez; `progressDeadlineSeconds` avisa si el rollout se atasca."
+        - id: removal
+          topic: "Cuando desaparece un elemento"
+          verdict: same
+          chip: "De otra forma"
+          tool:
+            glyph: auto
+            title: "Se elimina la Application"
+            sub: "preserveResourcesOnDeletion conserva los recursos"
+            code:
+              - "$ git rm customers/acme.json"
+              - ". syncPolicy:"
+              - "|   preserveResourcesOnDeletion: true"
+            result: "yes"
+            note: "Se elimina la Application y, con ella, sus recursos, salvo que actives `preserveResourcesOnDeletion`. `applicationsSync: create-only` o `create-update` conservan la Application si el controlador permite [cambiar la política](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Controlling-Resource-Modification/)."
+          lynq:
+            glyph: auto
+            title: "Se elimina el LynqNode"
+            sub: "para conservar: deletionPolicy: Retain"
+            code:
+              - "> UPDATE customers SET active = FALSE WHERE id = 'acme';"
+            result: "yes"
+            note: "Se eliminan sus recursos; los que se conservan reciben el label `lynq.sh/orphaned=true`. Si el LynqForm tiene un hook `preDelete` o `postDelete`, se ejecuta antes o después de la eliminación."
+        - id: manual-edits
+          topic: "Corregir cambios manuales"
+          verdict: tool
+          chip: "Mejor: ApplicationSet"
+          tool:
+            glyph: auto
+            title: "selfHeal"
+            sub: "con sincronización automática"
+            code:
+              - ". syncPolicy:"
+              - "|   automated:"
+              - "|     selfHeal: true"
+            result: "yes"
+            note: "Argo CD vuelve a sincronizar la Application con su origen."
+          lynq:
+            glyph: auto
+            title: "En parte, cada 10 minutos"
+            sub: "si lo hizo otro field manager, hay conflicto"
+            code:
+              - "$ kubectl scale deploy acme-web --replicas=0"
+            result: "yes"
+            note: "Lo que cambia `kubectl scale` se corrige la siguiente vez que Lynq reaplica los recursos, [cada 10 minutos](/docs/operate/troubleshooting#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately). `kubectl patch` registra su propio field manager: con `conflictPolicy: Stuck`, el valor predeterminado, al reaplicar hay conflicto y el cambio se queda; con `Force`, se corrige. Ambos casos se comprobaron en kind con Lynq 1.1.23."
+        - id: review
+          topic: "Revisar antes de aplicar"
+          verdict: tool
+          chip: "Mejor: ApplicationSet"
+          tool:
+            glyph: auto
+            title: "Tu proceso de pull requests"
+            sub: "si la lista está en Git"
+            code:
+              - "$ git commit -am \"Add acme\""
+              - "# se revisa, se fusiona y se sincroniza"
+            result: "yes"
+            note: "Con el generador Git u OCI, añadir o cambiar un elemento se revisa como cualquier otro cambio. Las listas que vienen de clústeres, de un proveedor de SCM o de un plugin no se revisan."
+          lynq:
+            glyph: none
+            title: "No hay"
+            sub: "los cambios de la fila se aplican"
+            code:
+              - "> UPDATE customers SET plan = 'basic' WHERE id = 'acme';"
+            result: "no"
+            note: "Se aplica en la siguiente sincronización. Controla quién puede escribir en la tabla."
+    - title: "Usarlos juntos"
+      rows:
+        - id: application-per-row
+          topic: "Una fila crea una Application"
+          verdict: together
+          chip: "Juntos"
+          source: examples/customer-web/forms/gitops.yaml
+          tool:
+            glyph: together
+            title: "Argo CD sincroniza cada Application"
+            sub: "desde su ruta de Git"
+            code:
+              - "~ no hace falta un ApplicationSet"
+            result: "yes"
+            note: "Argo CD informa del estado, muestra las diferencias y despliega desde Git."
+          lynq:
+            glyph: together
+            title: "Una Application por fila"
+            sub: "un manifiesto del LynqForm"
+            code:
+              - ". manifests:"
+              - ".   - id: app"
+              - "|     waitForReady: false"
+              - "|     spec:"
+              - "|       kind: Application"
+              - "|       path: \"tenants/{{ .uid }}\""
+            result: "yes"
+            note: "La fila decide la ruta y la revisión de Git."
+source: "910f06b276cf"
+---
+
+{/* checked against: Argo CD 3.6 (argo-cd.readthedocs.io/en/release-3.6, docs at v3.6.3), Lynq 1.1.23 */}
+
+## Cuándo conviene más ApplicationSet [#when-applicationset-is-the-better-choice]
+
+<Cards>
+  <Card title="La lista ya está en Git" description="O son tus clústeres. Los generadores Git, Cluster y List la leen donde está; una tabla sería una segunda copia que mantener al día." />
+  <Card title="Cada cambio necesita un pull request" description="Lynq aplica los cambios de una fila sin pedir aprobación. Si hay que revisar cada elemento que se añade o se cambia, deja la lista en Git." />
+  <Card title="Despliegas en varios clústeres" description="ApplicationSet despliega en los clústeres registrados en Argo CD; Lynq, solo en el clúster donde se ejecuta." />
+  <Card title="La lista sale de tu SCM" description="Para crear una Application por repositorio o por pull request abierto ya existen los generadores SCM Provider y Pull Request." />
+</Cards>
+
+Si ya usas Argo CD con estas aplicaciones, quizá también quieras que cada elemento tenga su interfaz, sus diferencias
+y sus ventanas y hooks de sincronización.
+
+## ¿Cómo los uso juntos? [#how-do-i-use-them-together]
+
+Deja que Lynq decida qué Applications existen y que Argo CD sincronice cada una. La fila decide la ruta y
+la revisión de Git:
+
+<Accordions>
+<Accordion title="El LynqForm que crea una Application por fila">
+<RepoFile path="examples/customer-web/forms/gitops.yaml" />
+</Accordion>
+</Accordions>
+
+- **`waitForReady: false`**: una `Application` no tiene una condición `Ready` a la que Lynq pueda esperar.
+  De su estado informa Argo CD.
+- **Namespace**: Argo CD reconcilia las Applications de su propio namespace (normalmente `argocd`), salvo que
+  actives las [Applications en cualquier namespace](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/app-any-namespace/).
+  Crea ahí el LynqHub y el LynqForm, o pon `targetNamespace: argocd` en el recurso.
+- **Eliminación**: al borrar o desactivar una fila, se elimina su Application. Argo CD solo elimina lo que
+  desplegó si la Application tiene el finalizer `resources-finalizer.argocd.argoproj.io`; el ejemplo no lo
+  incluye, así que los recursos desplegados se quedan. Para que se eliminen, añade el finalizer en el
+  `metadata` del recurso. Para conservar la Application, usa `deletionPolicy: Retain`.
+
+Abre el [ejemplo de GitOps en el Playground](/playground?preset=gitops) para ver qué Applications genera por cada fila.
+Para que Argo CD y Lynq no gestionen los mismos objetos, consulta [Argo CD](/docs/integrations/argocd).
+
+## ¿Cómo migro desde un ApplicationSet? [#how-do-i-migrate-from-an-applicationset]
+
+<Steps>
+<Step>
+
+**Crea una fila por cada Application generada.** Cada elemento del generador pasa a ser una fila y cada
+parámetro, una columna que se asigna en `extraValueMappings`. Esto encaja con un generador List o con un
+Plugin que lee una base de datos; si la lista está en Git, es mejor dejarla ahí.
+
+</Step>
+<Step>
+
+**Convierte el `template` del ApplicationSet en un recurso del LynqForm**, dentro de `manifests`, con un
+`nameTemplate` que produzca los mismos nombres de Application. Cambia las referencias `{{.param}}` por las
+variables de las columnas y revisa el resultado con [`lynq render`](/docs/reference/cli) o en el
+[Playground](/playground).
+
+</Step>
+<Step>
+
+**Elimina el ApplicationSet, pero conserva sus Applications:**
+`kubectl delete applicationset <name> --cascade=orphan`. Las Applications conservan su finalizer de
+eliminación, así que, si más adelante eliminas una, también se eliminan sus recursos
+([documentación](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Application-Deletion/)).
+
+</Step>
+<Step>
+
+**Deja que Lynq las gestione** con `conflictPolicy: Force`: Lynq pasa a ser propietario de los campos que
+escribió el controlador de ApplicationSet. Consulta [ConflictPolicy](/docs/concepts/policies#force). En los
+campos donde ambos pusieron el mismo valor, la entrada del controlador sigue en el `managedFields` de cada
+Application. Por eso, con `conflictPolicy: Stuck`, si después cambias uno de esos campos en el LynqForm,
+habrá un conflicto. Deja `Force` o quita esa entrada antes de volver a `Stuck`.
+
+</Step>
+</Steps>

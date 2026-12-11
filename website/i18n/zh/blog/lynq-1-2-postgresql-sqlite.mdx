@@ -1,0 +1,59 @@
+---
+title: "Lynq 1.2：支持 PostgreSQL 和 SQLite 数据源"
+description: "Lynq 1.2 可以读取 PostgreSQL 的表和视图，以及 SQLite 文件，映射方式和 LynqNode 的生命周期都与 MySQL 相同。这个版本还新增了 lynq render，并改进了冲突和停滞滚动更新的报告方式。"
+date: 2026-12-08
+author: Lynq Team
+tags: [release, datasources]
+source: "963a6f9ea53a"
+---
+{/* verified against: CHANGELOG.md [1.2.0], examples/datasources, docs/guides/datasource.mdx */}
+
+除了 MySQL，Lynq 1.2 还能从 PostgreSQL 或 SQLite 文件读取数据行。不管 LynqHub 连的是哪一种，列的映射方式和 LynqNode 的生命周期都一样。这个版本还新增了命令行工具 `lynq render`，可以在本机用数据行渲染 LynqForm；冲突和停滞滚动更新的报告方式也有变化。全部改动见[更新日志](/changelog)。
+
+<Illustration id="release-datasources" />
+
+## 怎么从 PostgreSQL 读取数据？ [#how-do-i-read-rows-from-postgresql]
+
+把 `source.type` 设为 `postgresql`：
+
+<RepoFile path="examples/datasources/postgresql.yaml" />
+
+- 端口默认为 5432。密码来自 LynqHub 所在命名空间里的 Secret。
+- `schema` 指定表或视图所在的 schema。名称区分大小写。
+- 连接默认使用 TLS，并校验服务器的主机名和证书（`sslMode: verify-full`）。只有连接本地测试服务器时，才应该设 `sslMode: disable`。
+
+`valueMappings` 和 `extraValueMappings` 的用法与 MySQL 相同。已有的表结构和 Lynq 需要的列对不上时，通常建一个视图来转换。
+
+## 怎么从 SQLite 文件读取数据？ [#how-do-i-read-rows-from-a-sqlite-file]
+
+把 `source.type` 设为 `sqlite`，再指定文件和表：
+
+<RepoFile path="examples/datasources/sqlite.yaml" />
+
+Lynq 不会替你获取文件，你需要把它以只读方式挂载到 manager 的 `/var/lib/lynq/sqlite/<namespace>`，其中 `<namespace>` 是 LynqHub 所在的命名空间。在 Chart 里，用 `manager.volumes` 和 `manager.volumeMounts` 配置卷和挂载点。每次同步时，Lynq 以只读方式打开文件。
+
+同一命名空间里的任何 LynqHub，都能读取对应目录下的文件。所以，请给每个命名空间单独一个目录，并管好放进去的文件。凡是可能成为 leader 的 manager 副本，都要挂载这个目录。
+
+## 还有哪些变化？ [#what-else-changed]
+
+- **`lynq render`**：用 CSV 或 JSON 文件里的数据行渲染 LynqForm，按应用顺序输出 Lynq 会应用的对象，不需要集群，也不需要数据库。它运行的就是控制器的渲染代码，所以输出和报错都与 LynqNode 实际得到的一致。见 [CLI 参考](/docs/reference/cli)。
+- **冲突不再同时算作失败**：如果 LynqNode 只有冲突、没有别的问题，现在会报告 `ResourceConflicts`，且 `failedResources: 0`。`LynqNodeResourcesFailed` 告警不再包含单纯的冲突；`LynqNodeDegraded`、`LynqNodeNotReady` 和 `LynqNodeResourcesConflicted` 仍会触发。
+- **出问题的滚动更新现在会停下来**：Deployment 的新 Pod 崩溃、只靠旧 Pod 提供服务时，不再算作就绪。LynqForm 改错了，滚动更新会在 `timeoutSeconds` 或 `progressDeadlineSeconds`（取较短的一个）到期后停止，不再一直停在 `InProgress`。[分批更新 LynqForm](/blog/rollout-lynqform-change) 一文有完整演示。
+- **漂移引起的冲突会一直显示**：定期重新应用时发现的冲突，现在会保留在 LynqNode 上，直到解决为止，不再到下次调谐就消失。
+- **`targetNamespace` 完整支持模板**：LynqNode 的 spec 里存的是渲染后的命名空间，所以状态检查会到正确的命名空间里去查。
+- **安装 Chart 更简单**：直接运行 `helm install ... --namespace lynq-system --create-namespace` 即可，不需要再加 `--set namespace.create=false`。
+
+## 怎么升级？ [#how-do-i-upgrade]
+
+照常升级 Chart 就行，命令见[安装页面](/docs/install)。
+
+有一种情况要留意：如果你当初把 Chart 装到了 `lynq-system` 以外的命名空间（`lynq-system` 由 Chart 代为创建），请直接升级到这个版本。在这种部署方式下，旧版 Chart 会在下一次 `helm upgrade` 时删掉 `lynq-system`，连同里面的 Operator。从这个版本开始，Chart 创建的命名空间会一直保留。
+
+如果你在用 `LynqNodeResourcesFailed` 告警，请注意单纯的冲突不会再触发它。记得把 `LynqNodeResourcesConflicted` 也接入告警通知。
+
+## 本文不涉及 [#what-does-this-not-cover]
+
+- **其他数据库**：这个版本支持的数据源是 MySQL、PostgreSQL 和 SQLite。要支持其他数据库，需要编写适配器，见[贡献数据源适配器](/docs/contribute/datasource-adapter)。
+- **变更数据捕获（CDC）**：所有数据源都按 `syncInterval` 轮询。数据行的变更要到下次同步才生效，而不是一提交就生效。
+
+部署到集群之前，想先用自己的数据试试 LynqForm？打开 [Playground](/playground)。

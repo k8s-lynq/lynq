@@ -1,0 +1,174 @@
+---
+title: "术语表"
+description: "Lynq 相关术语的定义：CRD、标签、注解、策略类型、模板函数，以及文档中用到的 Kubernetes 核心概念。"
+source: "7726c5bfa168"
+---
+本文档所用术语的定义，各条目附有详细说明页面的链接。
+
+## 索引 [#index]
+
+[A](#a) · [C](#c) · [D](#d) · [E](#e) · [F](#f) · [H](#h) · [I](#i) · [L](#l) · [M](#m) · [N](#n) · [O](#o) · [P](#p) · [R](#r) · [S](#s) · [T](#t) · [V](#v) · [W](#w)
+
+---
+
+## A [#a]
+
+**activate**：决定一行是否要部署资源的列。以下值视为启用：`1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes`。其他值（包括 `NULL`）一律视为未启用。→ [数据源](/docs/guides/datasource)
+
+**appliedResources**：LynqNode 的 `status` 字段，以 `kind/namespace/name@id` 的形式列出所有受管资源。Lynq 用它查找孤儿资源：在 `appliedResources` 里、但当前模板中已经没有的资源，就是孤儿资源。
+
+---
+
+## C [#c]
+
+**cascade deletion（级联删除）**：删除父对象时，子对象一并删除。删除 LynqHub 会移除它的所有 LynqNode CR，随后各 LynqNode 的 finalizer 按 `deletionPolicy` 清理资源。→ [修改策略](/docs/guides/change-policies)
+
+**cert-manager**：必需的 Kubernetes 组件（v1.13.0+），为 Lynq 的准入 Webhook 签发 TLS 证书。→ [安装](/docs/install)
+
+**ConflictPolicy**：资源级策略，决定 SSA 出现字段归属冲突时怎么办。`Stuck`（默认）停止调谐，并把 LynqNode 标记为 Degraded；`Force` 用 `force=true` 夺取字段的管理权。→ [策略](/docs/concepts/policies)
+
+**CreationPolicy**：资源级策略，决定资源是否随模板更新。`WhenNeeded`（默认）只在渲染出的 spec 有变化时重新应用（定期修正漂移时也会）；`Once` 只创建一次，之后不再更新。→ [策略](/docs/concepts/policies)
+
+**CRD（Custom Resource Definition，自定义资源定义）**：为 Kubernetes 增加资源类型的扩展机制。Lynq 会安装三个：`lynqhubs.operator.lynq.sh`、`lynqforms.operator.lynq.sh`、`lynqnodes.operator.lynq.sh`。
+
+---
+
+## D [#d]
+
+**DAG（Directed Acyclic Graph，有向无环图）**：由各资源的 `dependIds` 构成的依赖图。如果存在环，准入 Webhook 会拒绝。对图做拓扑排序，就得到应用顺序。
+
+**dependIds**：`TResource` 的数组字段，列出处理当前资源之前必须先应用的资源 ID（如果那个资源设置了 `waitForReady: true`，还必须已就绪）。→ [依赖](/docs/concepts/dependencies)
+
+**DeletionPolicy**：资源级策略，决定删除 LynqNode 时资源如何处理。`Delete`（默认）会设置 `ownerReference`，由 Kubernetes 垃圾回收删除资源；`Retain` 改用标签跟踪，资源留在集群里。采用哪种方式在创建资源时确定，而不是删除时。→ [策略](/docs/concepts/policies)
+
+**drift detection（漂移检测）**：发现并修正对受管资源的手动改动。Lynq 会响应子资源的 watch 事件，每 10 分钟重新应用一次全部资源（强制重新应用），并让每个 LynqNode 每 30 秒重新入队一次，刷新状态。
+
+---
+
+## E [#e]
+
+**extraValueMappings**：LynqHub 的可选字段，把更多数据库列映射成模板变量。例如设置 `extraValueMappings: planId: subscription_plan` 后，所有模板都能使用 `.planId`。→ [数据源](/docs/guides/datasource)
+
+---
+
+## F [#f]
+
+**fieldManager（字段管理器）**：SSA 用来记录各字段归哪个客户端管理的标识。Lynq 的字段管理器是 `lynq-operator`。其他控制器的字段仍归它们自己管理。
+
+**finalizer**：Kubernetes 的一种机制，清理完成之前阻止对象被删除。Lynq 会给每个 LynqNode CR 加上 `lynqnode.operator.lynq.sh/finalizer`，等资源清理完、删除钩子运行结束后，CR 才会移除。
+
+---
+
+## H [#h]
+
+**hook（lifecycle hook，生命周期钩子）**：LynqForm 在 LynqNode 生命周期的某个时间点运行的 Job。`preApply` 在应用新的修订版本之前运行，`postApply` 在就绪之后运行，`preDelete` 和 `postDelete` 在删除前后运行。每个修订版本只运行一次。参见[生命周期钩子](/docs/concepts/lifecycle-hooks)。
+
+**hub**：LynqHub 的简称。参见 [LynqHub](/docs/reference/lynqhub)。
+
+---
+
+## I [#i]
+
+**Infrastructure as Data（IaD，基础设施即数据）**：以数据库中的行作为基础设施的唯一事实来源。插入、更新或删除一行，对应的 Kubernetes 资源就随之创建、变更或移除。→ [为什么用 Lynq](/docs/why)
+
+---
+
+## L [#l]
+
+**LynqForm**：定义每个启用的行要创建哪些资源的 CRD。每个 LynqForm 引用一个 LynqHub，并用 Go 模板列出资源（Deployment、Service 等）。→ [API 参考](/docs/reference/lynqform)
+
+**LynqHub**：定义数据源连接、同步间隔和列映射的 CRD。LynqHub 查询数据库，并创建或删除 LynqNode CR，使其与启用的行一致。→ [API 参考](/docs/reference/lynqhub)
+
+**LynqNode**：对应一个启用的行和一个 LynqForm 的 CRD。由 LynqHub 控制器创建，LynqNode 控制器负责调谐它的资源，并把资源状态记录在上面。→ [API 参考](/docs/reference/lynqnode)
+
+**`lynq.sh/node`**：跨命名空间资源和 Namespace 资源上的标签，值为 LynqNode CR 的名称。在不能用 `ownerReference` 的地方，Lynq 用它跟踪资源。
+
+**`lynq.sh/node-namespace`**：跨命名空间资源上的标签，值为 LynqNode 所在的命名空间。
+
+**`lynq.sh/orphaned`**：LynqNode 被删除，或资源从模板中移除后，加在保留资源上的标签，值为 `"true"`。查找孤儿资源：`kubectl get all -A -l lynq.sh/orphaned=true`。
+
+---
+
+## M [#m]
+
+**multi-form（多 LynqForm）**：多个 LynqForm 引用同一个 LynqHub。每个启用的行与每个 LynqForm 的组合对应一个 LynqNode。一个 LynqHub 有 5 个启用的行和 3 个 LynqForm，就会创建 15 个 LynqNode。
+
+---
+
+## N [#n]
+
+**nameTemplate**：生成资源 `metadata.name` 的 Go 模板。结果必须是合法的 Kubernetes 名称（小写字母、数字、`-`），且不超过 63 个字符。可以用 `trunc63` 截断超长的名称。
+
+---
+
+## O [#o]
+
+**orphan（孤儿资源）**：Lynq 曾经管理、但已从模板中移除，或其 LynqNode 已被删除的资源。设置了 `DeletionPolicy: Retain` 的资源会成为孤儿资源，而不会被删除。
+
+**orphan markers（孤儿标记）**：加在保留资源上的标签和注解：
+- `lynq.sh/orphaned: "true"`
+- `lynq.sh/orphaned-at: (RFC3339 timestamp)`
+- `lynq.sh/orphaned-reason: "RemovedFromTemplate"` 或 `"LynqNodeDeleted"`
+
+**ownerReference**：Kubernetes 元数据，让一个资源随另一个资源一起被垃圾回收。`DeletionPolicy: Delete` 的资源有指向其 LynqNode 的 `ownerReference`，`DeletionPolicy: Retain` 的资源没有。
+
+---
+
+## P [#p]
+
+**PatchStrategy**：资源级策略，决定用什么方式更新资源。可选 `apply`（默认，SSA）、`merge`（strategic merge patch）、`replace`（整体替换）。→ [策略](/docs/concepts/policies)
+
+**Playground**：本站的一个页面，在浏览器里用 Lynq 自己的引擎，基于示例数据渲染 LynqForm。→ [Playground](/playground)
+
+---
+
+## R [#r]
+
+**RecordOps**：Lynq 的用语，指通过数据库操作（INSERT、UPDATE、DELETE）变更基础设施。参见[基础设施即数据](#i)。
+
+**reconciliation（调谐）**：控制循环，把期望状态（模板和数据库中的行）与集群状态做比较，再应用差异。数据库同步、CRD 变更、子资源变更，或每 30 秒一次的定期重新入队都会触发。
+
+**revision（修订版本）**：LynqNode 的期望状态，包括资源、apply 钩子和行中的值。LynqForm 或行有变更，就产生新的修订版本；定期强制重新应用和漂移修正不会。apply 钩子在每个修订版本只运行一次。参见[生命周期钩子](/docs/concepts/lifecycle-hooks)。
+
+---
+
+## S [#s]
+
+**Server-Side Apply（SSA）**：Kubernetes API 的声明式更新机制，会记录每个字段由哪个字段管理器管理。Lynq 默认用 SSA 应用资源。每个控制器只管理自己设置的字段。
+
+**skipOnDependencyFailure**：`TResource` 的布尔字段（默认 `true`）。为 `true` 时，任何一个依赖失败，就跳过该资源；为 `false` 时，照常应用。
+
+**syncInterval**：LynqHub 字段，设置多久轮询一次数据库。格式为 Go duration（`30s`、`1m`、`5m`），默认 `30s`。→ [数据源](/docs/guides/datasource)
+
+---
+
+## T [#t]
+
+**`toHost`**：自定义模板函数。`{{ .nodeUrl | toHost }}` 从 URL 字符串中提取主机名。
+
+**topological sort（拓扑排序）**：把依赖图转换成应用顺序的算法。先应用没有依赖的资源，再应用依赖它们的资源。
+
+**TResource**：LynqForm 中每个资源条目的结构，包含 `id`、`spec`、`nameTemplate`、`dependIds`、四种策略和就绪设置。→ [API 参考](/docs/reference/lynqform)
+
+**`trunc63`**：自定义模板函数，把字符串截断到 63 个字符（Kubernetes 名称的长度上限）。UID 可能很长时，在 `nameTemplate` 中使用。
+
+---
+
+## V [#v]
+
+**valueMappings**：LynqHub 的必填字段，把数据库列映射到两个必需的模板变量：`uid` 和 `activate`。→ [数据源](/docs/guides/datasource)
+
+---
+
+## W [#w]
+
+**waitForReady**：`TResource` 的布尔字段（默认 `true`）。为 `true` 时，等该资源就绪后，Lynq 才应用依赖它的资源。→ [依赖](/docs/concepts/dependencies)
+
+---
+
+## 另请参阅 [#see-also]
+
+- [为什么用 Lynq](/docs/why)：Lynq 是什么、什么时候用
+- [架构](/docs/concepts/how-it-works)：三个控制器的设计
+- [策略](/docs/concepts/policies)：CreationPolicy、DeletionPolicy、ConflictPolicy、PatchStrategy
+- [模板](/docs/guides/templates)：模板语法和可用函数

@@ -1,0 +1,252 @@
+---
+title: "데이터소스 뷰"
+description: "Lynq에 맞는 MySQL VIEW를 만드는 패턴입니다. 상태 문자열 변환, 컬럼 결합, 행 필터링, 계산 컬럼 추가와 배포 전 확인 방법을 다룹니다."
+source: "7f07f0235eb3"
+---
+스키마가 Lynq에 필요한 컬럼과 맞지 않으면, 데이터소스에 데이터를 변환하는 뷰를 만드세요. 허브의 `table`에 뷰 이름을 적으면 Lynq는 원본 테이블 대신 뷰를 읽습니다. 예제는 MySQL 문법으로 썼습니다. PostgreSQL이나 SQLite에서도 똑같이 `table`에 뷰 이름을 적으면 됩니다. PostgreSQL이라면 `schema`에 뷰가 있는 스키마도 적으세요.
+
+```
+Your table (any schema)  →  MySQL VIEW (normalized)  →  LynqHub
+```
+
+## 뷰가 필요한 경우 [#when-to-use-a-view]
+
+- 활성 컬럼의 값이 `"1"`, `"0"`이 아니라 `"active"`, `"inactive"` 같은 문자열일 때
+- 여러 컬럼을 합쳐 UID를 만들어야 할 때
+- 유료 고객이나 만료되지 않은 고객처럼 일부 행만 써야 할 때
+- 조합한 문자열이나 변환한 값처럼 계산된 값이 템플릿에 필요할 때
+- Lynq에 일부 컬럼만 보여 줘야 할 때
+
+## 패턴 [#patterns]
+
+### 패턴 1: 상태 문자열 변환하기 [#pattern-1-transform-a-status-string]
+
+**문제:** `status` 컬럼의 값이 `"active"`, `"inactive"`, `"suspended"` 같은 문자열입니다.
+
+```sql
+CREATE VIEW node_configs AS
+SELECT
+    id           AS node_id,
+    CASE
+        WHEN status = 'active' THEN '1'
+        ELSE '0'
+    END          AS is_active,
+    plan         AS subscription_plan,
+    region       AS deployment_region
+FROM nodes
+WHERE status IN ('active', 'inactive');  -- exclude 'suspended' entirely
+```
+
+### 패턴 2: 여러 컬럼으로 UID 만들기 [#pattern-2-combine-columns-into-a-node-id]
+
+**문제:** 행을 고유하게 식별하는 컬럼이 없습니다.
+
+```sql
+CREATE VIEW node_configs AS
+SELECT
+    CONCAT('customer-', customer_id) AS node_id,
+    CONCAT('https://', subdomain, '.', domain) AS node_url,
+    IF(enabled = 1, '1', '0')        AS is_active,
+    plan
+FROM customers;
+```
+
+### 패턴 3: 비즈니스 조건으로 거르기 [#pattern-3-filter-with-business-logic]
+
+**문제:** 유료 구독이 있고 아직 만료되지 않은 행만 활성으로 봐야 합니다.
+
+```sql
+CREATE VIEW active_paying_nodes AS
+SELECT
+    n.node_id,
+    '1'                    AS is_active,
+    s.subscription_tier    AS plan,
+    MAX(s.license_count)   AS max_users
+FROM nodes n
+JOIN subscriptions s ON n.id = s.node_id
+WHERE
+    s.status         = 'active'
+    AND s.payment_status = 'paid'
+    AND s.expiry_date     > NOW()
+GROUP BY n.node_id, s.subscription_tier;
+```
+
+### 패턴 4: 계산 컬럼 추가하기 [#pattern-4-add-computed-columns]
+
+**문제:** CDN URL이나 요금제별 레플리카 수처럼 계산된 값이 템플릿에 필요합니다.
+
+```sql
+CREATE VIEW node_configs AS
+SELECT
+    node_id,
+    is_active,
+    subscription_plan,
+    CONCAT('https://cdn-', deployment_region, '.example.com') AS cdn_url,
+    CASE subscription_plan
+        WHEN 'enterprise' THEN '100'
+        WHEN 'business'   THEN '50'
+        ELSE                       '10'
+    END AS max_replicas
+FROM nodes;
+```
+
+허브에는 이렇게 매핑합니다.
+
+```yaml
+extraValueMappings:
+  cdnUrl: cdn_url
+  maxReplicas: max_replicas
+```
+
+템플릿에서는 이렇게 씁니다.
+
+```yaml
+spec:
+  replicas: {{ .maxReplicas }}
+  containers:
+  - name: app
+    env:
+    - name: CDN_URL
+      value: "{{ .cdnUrl }}"
+```
+
+## 배포 전 체크리스트 [#pre-deployment-verification-checklist]
+
+LynqHub가 뷰를 읽게 하기 전에 다음을 확인하세요.
+
+### 1단계: 구조 확인하기 [#step-1-verify-structure]
+
+```sql
+DESCRIBE node_configs;
+-- Check that uid and activate columns are present with expected names
+```
+
+### 2단계: 활성 컬럼의 값 확인하기 [#step-2-check-activate-values]
+
+```sql
+SELECT
+    is_active,
+    COUNT(*) AS count,
+    CASE
+        WHEN is_active IN ('1', 'true', 'TRUE', 'yes', 'YES') THEN 'active'
+        WHEN is_active IN ('0', 'false', 'FALSE', 'no', 'NO', '') THEN 'inactive'
+        ELSE 'INVALID'
+    END AS status
+FROM node_configs
+GROUP BY is_active;
+-- "INVALID" rows will be ignored by Lynq; no error is raised
+```
+
+### 3단계: 중복된 UID 확인하기 [#step-3-check-for-duplicate-uids]
+
+```sql
+-- Must return empty
+SELECT node_id, COUNT(*) AS count
+FROM node_configs
+GROUP BY node_id
+HAVING count > 1;
+```
+
+### 4단계: NULL인 UID 확인하기 [#step-4-check-for-null-uids]
+
+```sql
+-- Must return empty
+SELECT * FROM node_configs WHERE node_id IS NULL OR node_id = '';
+```
+
+### 5단계: Lynq가 읽을 데이터 미리 보기 [#step-5-preview-what-lynq-will-read]
+
+```sql
+SELECT * FROM node_configs LIMIT 10;
+-- Verify UIDs, activate values, and extra columns look correct
+```
+
+### 6단계: 읽기 전용 사용자로 조회하기 [#step-6-test-as-the-read-only-user]
+
+```bash
+mysql -h mysql-server -u node_reader -p
+# Then:
+mysql> SELECT * FROM mydb.node_configs LIMIT 5;
+```
+
+### 7단계: 클러스터 안에서 조회하기 [#step-7-test-from-inside-the-cluster]
+
+```bash
+kubectl run mysql-test --rm -it --image=mysql:8 -- \
+  mysql -h mysql.default.svc.cluster.local \
+        -u node_reader \
+        -p'your-password' \
+        -e "SELECT * FROM mydb.node_configs LIMIT 5"
+```
+
+### 8단계: 만들어질 LynqNode 수 세기 [#step-8-count-expected-lynqnodes]
+
+```sql
+SELECT COUNT(*) AS expected_lynqnodes
+FROM node_configs
+WHERE is_active IN ('1', 'true', 'TRUE', 'yes', 'YES');
+-- This count × number of LynqForms = total LynqNodes that will be created
+```
+
+### 한 번에 확인하는 스크립트 [#automated-script]
+
+`verify_view.sql`로 저장하고 `mysql -u root < verify_view.sql`을 실행하세요.
+
+```sql
+USE mydb;
+
+SELECT '=== Structure ===' AS step;
+DESCRIBE node_configs;
+
+SELECT '=== Required columns ===' AS step;
+SELECT
+    MAX(CASE WHEN COLUMN_NAME = 'node_id'   THEN 'FOUND' ELSE 'MISSING' END) AS uid_column,
+    MAX(CASE WHEN COLUMN_NAME = 'is_active' THEN 'FOUND' ELSE 'MISSING' END) AS activate_column
+FROM INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA = 'mydb' AND TABLE_NAME = 'node_configs';
+
+SELECT '=== Activate distribution ===' AS step;
+SELECT is_active, COUNT(*) AS count FROM node_configs GROUP BY is_active;
+
+SELECT '=== Duplicate UIDs (must be empty) ===' AS step;
+SELECT node_id, COUNT(*) FROM node_configs GROUP BY node_id HAVING COUNT(*) > 1;
+
+SELECT '=== NULL UIDs (must be empty) ===' AS step;
+SELECT * FROM node_configs WHERE node_id IS NULL OR node_id = '';
+
+SELECT '=== Sample rows ===' AS step;
+SELECT * FROM node_configs LIMIT 10;
+
+SELECT '=== Expected LynqNodes ===' AS step;
+SELECT COUNT(*) AS active_rows
+FROM node_configs
+WHERE is_active IN ('1', 'true', 'TRUE', 'yes', 'YES');
+```
+
+### 허브 배포 후 확인하기 [#after-deploying-the-hub]
+
+```bash
+kubectl get lynqhub my-hub -n lynq-system -o jsonpath='{.status}'
+# "desired" should match the active_rows count from Step 8 (times number of forms)
+
+kubectl get lynqnodes -n lynq-system
+# One LynqNode per active row per LynqForm
+```
+
+## 보안: 컬럼 접근 제한하기 [#security-restrict-column-access]
+
+읽기 전용 사용자에게는 원본 테이블이 아니라 뷰의 권한만 주세요.
+
+```sql
+-- ❌ Too broad
+GRANT SELECT ON nodes.* TO 'node_reader'@'%';
+
+-- ✅ View only (sensitive columns never exposed)
+GRANT SELECT ON nodes.node_configs TO 'node_reader'@'%';
+```
+
+## 함께 보기 [#see-also]
+
+- [데이터소스](/docs/guides/datasource): 연결 설정, 컬럼 매핑, 기본 스키마 예제
+- [템플릿](/docs/guides/templates): LynqForm 템플릿에서 매핑한 변수 쓰기
+- [데이터소스 기여하기](/docs/contribute/datasource-adapter): 새 데이터소스 지원 추가

@@ -1,0 +1,193 @@
+---
+title: Como refazer o deploy de uma imagem latest pela CI, um lote de tenants por vez, sem mudar a tag
+description: A CI publica um novo latest e muda spec.rollout.restartedAt no LynqForm. O Lynq reinicia os Deployments dos tenants, até maxSkew por vez, e interrompe o rollout se um deles não ficar Ready.
+date: 2026-12-09
+author: Lynq Team
+kind: tutorial
+tags: [rollout, operations, ci]
+source: "ec8cdd33bd82"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "restart") */}
+
+Continue publicando `latest` pela CI e troque o loop que reinicia o Deployment de cada tenant por
+um único patch: defina `spec.rollout.restartedAt` no LynqForm. O Lynq reinicia os tenants, até
+`maxSkew` por vez, e, se algum nunca ficar Ready, o rollout é interrompido antes de chegar aos
+demais.
+
+**Neste tutorial**
+
+- [Do que você precisa?](#what-do-you-need)
+- [O que há de errado com um loop de restart na CI?](#what-goes-wrong-with-a-restart-loop-in-ci)
+- [Como deixo o Lynq reiniciar os tenants?](#how-do-i-let-lynq-restart-the-tenants)
+- [Do que o job da CI precisa?](#what-does-the-ci-job-need)
+- [Como é um restart?](#what-does-a-restart-look-like)
+- [E se o novo build estiver quebrado?](#what-happens-when-the-new-build-is-broken)
+- [Como me recupero de um build quebrado?](#how-do-i-recover-from-a-broken-build)
+- [O que fica de fora?](#what-does-this-not-cover)
+- [FAQ](#faq)
+
+## Do que você precisa? [#what-do-you-need]
+
+Um cluster com o Lynq 1.2.1 ou mais recente, o banco MySQL do [Quick Start](/docs/quickstart) e um
+registry de onde os nodes baixem imagens. Este tutorial reaproveita as dez lojas e o LynqHub de
+[Como fazer o rollout de uma mudança no LynqForm](/blog/rollout-lynqform-change), em um namespace só para isso,
+`redeploy`:
+
+<RepoFile path="examples/rollout/lynqhub.yaml" />
+
+Aqui, um registry local em `localhost:5001` faz o papel daquele em que a sua CI publica.
+O build bom é `nginx`; o quebrado é `busybox`, que encerra na hora e nunca atende.
+
+## O que há de errado com um loop de restart na CI? [#what-goes-wrong-with-a-restart-loop-in-ci]
+
+Um pipeline comum gera a imagem, publica como `latest`, lista os tenants e reinicia o
+Deployment de cada um (`kubectl rollout restart` ou um patch em `kubectl.kubernetes.io/restartedAt`).
+Com `imagePullPolicy: Always`, todo pod novo baixa o novo `latest`.
+
+<Illustration id="restart-loop" />
+
+Cada restart retorna assim que o API server o aceita, então o loop reinicia todos os tenants em
+segundos. Um build quebrado chega a todos antes que qualquer coisa tenha tempo de falhar. O Lynq também
+não impede: para ele, um restart que ele não iniciou é só um recurso Ready que perdeu os pods por um tempo,
+e nem `maxSkew` nem `progressDeadlineSeconds` se aplicam. Além disso, o job da CI precisa de permissão de escrita em
+todos os Deployments e da própria cópia da lista de tenants.
+
+## Como deixo o Lynq reiniciar os tenants? [#how-do-i-let-lynq-restart-the-tenants]
+
+Coloque no LynqForm um limite de rollout, a tag mutável e `imagePullPolicy: Always`:
+
+<RepoFile path="examples/rollout-restart/lynqform.yaml" />
+
+Para refazer o deploy, dê a `spec.rollout.restartedAt` um valor novo, como o número do build. O Lynq copia
+o valor para o pod template de cada Deployment, StatefulSet e DaemonSet do LynqForm, na
+annotation `lynq.sh/restarted-at`. Com o pod template mudado, cada workload troca os
+pods, e os novos baixam `latest` outra vez.
+
+<Illustration id="restart-paced" />
+
+O campo faz parte da spec do LynqForm, então mudá-lo é um rollout do LynqForm, como uma troca de
+imagem: no máximo `maxSkew` LynqNodes reiniciam por vez, cada um libera a vaga quando fica Ready, e
+`progressDeadlineSeconds` interrompe um restart que nunca fica Ready. Nos outros recursos (Services,
+ConfigMaps) nada muda.
+
+Aplique o LynqForm e espere as dez lojas ficarem prontas:
+
+<Captured name="rr-01-get-form" />
+
+## Do que o job da CI precisa? [#what-does-the-ci-job-need]
+
+Só de permissão para ler e fazer patch em um LynqForm:
+
+<RepoFile path="examples/rollout-restart/ci-rbac.yaml" />
+
+Ele não precisa mais de acesso aos Deployments nem de listar os tenants:
+
+<Captured name="rr-02-can-i-patch" />
+
+<Captured name="rr-03-can-i-deploy" />
+
+A etapa da CI é um script só. Ele faz o patch em `restartedAt` e espera até o controller do LynqForm
+reportar a nova geração e o rollout ficar `Complete` (exit 0) ou `Failed` (exit 1):
+
+<RepoFile path="examples/rollout-restart/restart.sh" />
+
+Em um pipeline do Jenkins, a etapa de deploy vira uma única chamada depois do push:
+
+```groovy
+stage("Deploy") {
+    sh "./restart.sh shops web build-${env.BUILD_NUMBER}"
+}
+```
+
+## Como é um restart? [#what-does-a-restart-look-like]
+
+Depois de publicar um novo `latest`, a CI roda o script com a ServiceAccount `ci`:
+
+<Captured name="rr-04-restart" />
+
+Enquanto ele espera, o LynqForm mostra dois LynqNodes em atualização, o valor de `maxSkew`:
+
+<Captured name="rr-05-get-form-in-progress" />
+
+Dois Deployments já têm o valor novo; os outros oito ainda não foram reiniciados:
+
+<Captured name="rr-06-deployments-in-progress" />
+
+Quando o script termina com exit 0, todas as lojas já reiniciaram com o novo build e estão Ready:
+
+<Captured name="rr-07-deployments-complete" />
+
+## E se o novo build estiver quebrado? [#what-happens-when-the-new-build-is-broken]
+
+A CI publica um build quebrado como `latest` e roda o script com o próximo número de build:
+
+<Illustration id="restart-stall" />
+
+<Captured name="rr-08-restart-broken" />
+
+As duas primeiras lojas reiniciaram com o build quebrado e nunca ficaram Ready. Elas ocupam as duas
+vagas do `maxSkew`, então nenhuma outra foi reiniciada. Depois de `progressDeadlineSeconds`, o rollout fica
+`Failed`, o script imprime os LynqNodes travados e termina com exit 1, e a CI marca o build como falho:
+
+<Captured name="rr-09-get-form-failed" />
+
+Em cada Deployment travado, o pod antigo continua atendendo ao lado do novo, que nunca sobe (é o
+rolling update do próprio Deployment). As outras oito lojas seguem com o build anterior:
+
+<Captured name="rr-10-pods" />
+
+## Como me recupero de um build quebrado? [#how-do-i-recover-from-a-broken-build]
+
+Publique um build corrigido como `latest` e rode o script de novo, com outro valor:
+
+<Captured name="rr-11-restart-fix" />
+
+O valor novo é uma nova geração do LynqForm, então começa outro rollout, com o mesmo limite. As duas
+lojas travadas reiniciam já com a correção, e as demais vêm em seguida:
+
+<Captured name="rr-12-get-form-recovered" />
+
+O Lynq não faz rollback sozinho. O rollback é publicar a imagem anterior como `latest` e
+reiniciar.
+
+## O que fica de fora? [#what-does-this-not-cover]
+
+- **Qual build cada pod roda.** Com `latest` e `imagePullPolicy: Always`, todo pod novo baixa
+  o que for `latest` naquele momento, inclusive um pod substituído por um drain de node ou um eviction
+  antes de o restart chegar ao tenant dele. Uma tag imutável no LynqForm (uma troca de imagem por
+  build) evita isso, e o [mesmo rollout](/blog/rollout-lynqform-change) vale para ela.
+- **Recursos criados uma vez.** Um workload com `creationPolicy: Once` nunca é aplicado de novo, então
+  `restartedAt` não o reinicia.
+- **Jobs e CronJobs.** Só Deployments, StatefulSets e DaemonSets (`apps/v1`) são reiniciados.
+- **Esperar sem um limite.** Com `maxSkew: 0`, todos os LynqNodes reiniciam de uma vez e o LynqForm
+  não reporta `status.rollout`, então `restart.sh` não tem o que esperar. Use `maxSkew` de 1 para cima.
+- **Pods lentos.** Agora quem aplica o restart é o Lynq, então o `timeoutSeconds` de cada Deployment (300 por
+  padrão) vale para ele: um Deployment que não fica Ready nesse tempo conta como falha e trava o
+  rollout na hora. Use um valor maior do que a sua inicialização mais lenta.
+
+## FAQ [#faq]
+
+### Rodar o script duas vezes com o mesmo valor reinicia de novo? [#does-running-the-script-twice-with-the-same-value-restart-again]
+
+Não. Um valor igual não muda o LynqForm, então nada acontece e o script reporta o
+rollout anterior. Use um valor que mude a cada build, como o número dele.
+
+### E a annotation `kubectl.kubernetes.io/restartedAt` que um loop antigo deixou? [#what-about-the-kubectlkubernetesiorestartedat-annotation-an-earlier-loop-left]
+
+Ela fica como está e não gera conflito. O Lynq grava a própria chave, `lynq.sh/restarted-at`, porque
+a antiga é da ferramenta que a gravou, e assumi-la geraria um conflito.
+
+### A ferramenta que aplica meu LynqForm vai remover o campo de novo? [#will-the-tool-that-applies-my-lynqform-remove-the-field-again]
+
+O `kubectl apply`, client-side ou server-side, mantém um campo que o manifesto nunca definiu. Por isso, não mexe em
+`restartedAt`. Antes de contar com isso, confira como a sua ferramenta de deploy trata campos
+definidos por outros.
+
+### A imagem da minha CI tem curl, mas não tem kubectl. Ela consegue definir o campo? [#my-ci-image-has-curl-but-no-kubectl-can-it-set-the-field]
+
+Consegue. É um JSON merge patch no LynqForm:
+`PATCH /apis/operator.lynq.sh/v1/namespaces/<namespace>/lynqforms/<name>` com
+`Content-Type: application/merge-patch+json` e o corpo
+`{"spec":{"rollout":{"restartedAt":"build-42"}}}`. Para esperar, consulte `status.rollout` na mesma URL.
+
+Para controlar também o ritmo das trocas de imagem, veja [Como fazer o rollout de uma mudança no LynqForm](/blog/rollout-lynqform-change).

@@ -1,0 +1,440 @@
+---
+title: "Despliegues blue-green"
+description: "Dos Deployments por LynqNode, blue y green, y un Service cuyo selector sale de una columna. Un UPDATE de SQL mueve el tráfico y otro lo devuelve."
+source: "4cc8120b9ef9"
+---
+<ExampleStage id="start" />
+
+Cada LynqNode mantiene dos Deployments, blue y green, y la columna `active_color` decide a cuál envía el tráfico su Service. Desplegar y volver atrás se hacen con la misma sentencia SQL: `UPDATE nodes SET active_color = 'blue'`.
+
+Lynq mantiene los dos Deployments en marcha. El selector del Service sigue el valor de la columna, y no hay que editar nada más.
+
+<Callout type="info" title="Cuándo cambia el tráfico">
+
+El LynqHub de este ejemplo lee la tabla cada minuto (`syncInterval: 1m`). Como el Service depende de los dos Deployments (`dependIds`), su selector no cambia hasta que, después de esa sincronización, ambos están listos con su nuevo número de réplicas.
+
+</Callout>
+
+## Cómo funciona [#how-it-works]
+
+- Cada nodo tiene dos Deployments, `blue` y `green`, siempre en marcha. El activo tiene 3 réplicas y el inactivo, 1.
+- El selector del Service es una expresión de plantilla: `color: "{{ .activeColor }}"`. Cuando cambia la columna, Lynq actualiza el selector y el tráfico pasa al otro color.
+- Volver atrás es igual que desplegar: actualiza `active_color` y el Service apunta otra vez al color anterior.
+
+<ExampleStage id="schema" />
+
+## Esquema de la base de datos [#database-schema]
+
+```sql
+CREATE TABLE nodes (
+  node_id    VARCHAR(63)  PRIMARY KEY,
+  is_active  BOOLEAN      DEFAULT TRUE,
+
+  -- Blue-green control
+  active_color       VARCHAR(10)  DEFAULT 'blue',  -- 'blue' | 'green'
+  blue_version       VARCHAR(20)  DEFAULT 'v1.0.0',
+  green_version      VARCHAR(20)  DEFAULT 'v1.0.0',
+  deployment_status  VARCHAR(20)  DEFAULT 'stable' -- stable | deploying | testing | rolled-back
+);
+```
+
+<ExampleStage id="blue-setup" />
+
+## Configuración mínima [#minimal-setup]
+
+Lo esencial: dos Deployments cuyas réplicas dependen del color activo y un Service cuyo selector también depende de él.
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: blue-green-nodes
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    syncInterval: 1m
+    mysql:
+      host: mysql.internal.svc.cluster.local
+      port: 3306
+      database: nodes_db
+      table: nodes
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    activeColor: active_color
+    blueVersion: blue_version
+    greenVersion: green_version
+```
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: blue-green-app
+  namespace: lynq-system
+spec:
+  hubId: blue-green-nodes
+
+  deployments:
+    - id: blue
+      nameTemplate: "{{ .uid }}-blue"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: '{{ ternary 3 1 (eq .activeColor "blue") | int }}'
+          selector:
+            matchLabels:
+              app: "{{ .uid }}"
+              color: blue
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}"
+                color: blue
+            spec:
+              containers:
+                - name: app
+                  image: "registry.example.com/app:{{ .blueVersion }}"
+                  ports:
+                    - containerPort: 8080
+
+    - id: green
+      nameTemplate: "{{ .uid }}-green"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: '{{ ternary 3 1 (eq .activeColor "green") | int }}'
+          selector:
+            matchLabels:
+              app: "{{ .uid }}"
+              color: green
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}"
+                color: green
+            spec:
+              containers:
+                - name: app
+                  image: "registry.example.com/app:{{ .greenVersion }}"
+                  ports:
+                    - containerPort: 8080
+
+  services:
+    - id: main
+      nameTemplate: "{{ .uid }}-app"
+      dependIds: ["blue", "green"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}"
+            color: "{{ .activeColor }}"
+          ports:
+            - port: 80
+              targetPort: 8080
+```
+
+## Ejemplo completo [#full-example]
+
+Añade un Service y un Ingress de prueba por color para hacer smoke tests antes de cambiar el tráfico.
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: blue-green-app
+  namespace: lynq-system
+spec:
+  hubId: blue-green-nodes
+
+  deployments:
+    - id: blue
+      nameTemplate: "{{ .uid }}-blue"
+      labelsTemplate:
+        app: "{{ .uid }}"
+        color: blue
+        active: "{{ ternary \"true\" \"false\" (eq .activeColor \"blue\") }}"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}"
+            color: blue
+        spec:
+          replicas: '{{ ternary 3 1 (eq .activeColor "blue") | int }}'
+          selector:
+            matchLabels:
+              app: "{{ .uid }}"
+              color: blue
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}"
+                color: blue
+                version: "{{ .blueVersion }}"
+            spec:
+              containers:
+                - name: app
+                  image: "registry.example.com/app:{{ .blueVersion }}"
+                  env:
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    - name: ENVIRONMENT_COLOR
+                      value: blue
+                  ports:
+                    - containerPort: 8080
+                  resources:
+                    requests:
+                      cpu: 500m
+                      memory: 1Gi
+
+    - id: green
+      nameTemplate: "{{ .uid }}-green"
+      labelsTemplate:
+        app: "{{ .uid }}"
+        color: green
+        active: "{{ ternary \"true\" \"false\" (eq .activeColor \"green\") }}"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}"
+            color: green
+        spec:
+          replicas: '{{ ternary 3 1 (eq .activeColor "green") | int }}'
+          selector:
+            matchLabels:
+              app: "{{ .uid }}"
+              color: green
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}"
+                color: green
+                version: "{{ .greenVersion }}"
+            spec:
+              containers:
+                - name: app
+                  image: "registry.example.com/app:{{ .greenVersion }}"
+                  env:
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    - name: ENVIRONMENT_COLOR
+                      value: green
+                  ports:
+                    - containerPort: 8080
+                  resources:
+                    requests:
+                      cpu: 500m
+                      memory: 1Gi
+
+  services:
+    - id: svc-main
+      nameTemplate: "{{ .uid }}-app"
+      dependIds: ["blue", "green"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}"
+            color: "{{ .activeColor }}"
+          ports:
+            - port: 80
+              targetPort: 8080
+
+    - id: blue-test
+      nameTemplate: "{{ .uid }}-blue-test"
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}"
+            color: blue
+          ports:
+            - port: 80
+              targetPort: 8080
+
+    - id: green-test
+      nameTemplate: "{{ .uid }}-green-test"
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}"
+            color: green
+          ports:
+            - port: 80
+              targetPort: 8080
+
+  ingresses:
+    - id: main
+      nameTemplate: "{{ .uid }}-ingress"
+      dependIds: ["svc-main"]
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        spec:
+          ingressClassName: nginx
+          rules:
+            - host: "{{ .uid }}.example.com"
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: "{{ .uid }}-app"
+                        port:
+                          number: 80
+
+    - id: blue-test-ingress
+      nameTemplate: "{{ .uid }}-blue-test"
+      dependIds: ["blue-test"]
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        spec:
+          ingressClassName: nginx
+          rules:
+            - host: "{{ .uid }}-blue.test.example.com"
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: "{{ .uid }}-blue-test"
+                        port:
+                          number: 80
+
+    - id: green-test-ingress
+      nameTemplate: "{{ .uid }}-green-test"
+      dependIds: ["green-test"]
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        spec:
+          ingressClassName: nginx
+          rules:
+            - host: "{{ .uid }}-green.test.example.com"
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: "{{ .uid }}-green-test"
+                        port:
+                          number: 80
+```
+
+<ExampleStage id="blue-live" />
+
+## Cómo desplegar una versión [#deployment-workflow]
+
+<ExampleStage id="blue-stage" />
+
+### 1. Prepara la nueva versión en el entorno inactivo [#1-stage-the-new-version-on-the-inactive-environment]
+
+```sql
+-- Blue is active. Deploy v2.0.0 to green without affecting production.
+UPDATE nodes
+SET green_version = 'v2.0.0',
+    deployment_status = 'deploying'
+WHERE node_id = 'acme-corp';
+```
+
+Lynq actualiza la imagen del Deployment green. El selector del Service sigue en `blue`, así que el tráfico de producción no se mueve.
+
+<ExampleStage id="blue-test" />
+
+### 2. Prueba el entorno inactivo [#2-test-against-the-inactive-environment]
+
+```bash
+# Green is accessible via its dedicated test Service/Ingress
+curl https://acme-corp-green.test.example.com/healthz
+# {"status":"healthy","version":"v2.0.0"}
+```
+
+<ExampleStage id="blue-switch" />
+
+### 3. Cambia el tráfico [#3-switch-traffic]
+
+```sql
+UPDATE nodes
+SET active_color = 'green',
+    deployment_status = 'stable'
+WHERE node_id = 'acme-corp';
+```
+
+Green sube a 3 réplicas y blue baja a 1. Cuando los dos Deployments están listos, Lynq cambia el selector del Service a `green`.
+
+<ExampleStage id="blue-rollback" />
+
+### 4. Vuelve atrás [#4-roll-back]
+
+```sql
+UPDATE nodes
+SET active_color = 'blue',
+    deployment_status = 'rolled-back'
+WHERE node_id = 'acme-corp';
+```
+
+### Cronología del despliegue [#deployment-timeline]
+
+| Tiempo | Acción | Tráfico |
+|------|--------|---------|
+| T+0 | `green_version = 'v2.0.0'` | Blue (v1.0.0) |
+| T+1m | Lynq actualiza el Deployment green | Blue (v1.0.0) |
+| T+5m | Los pods de green están listos; smoke tests | Blue (v1.0.0) |
+| T+15m | `active_color = 'green'` | **Green (v2.0.0)** |
+| T+20m | Se detecta un problema | Green (v2.0.0) |
+| T+21m | `active_color = 'blue'` | **Blue (v1.0.0)** |
+| T+22m | Tráfico restablecido | Blue (v1.0.0) |
+
+Al volver atrás, Lynq tarda como máximo un intervalo de sincronización (aquí, 1m) en leer el cambio. A eso se suma lo que tarda blue en volver a tener 3 réplicas listas, porque el selector no cambia hasta entonces.
+
+## Comprobar que funciona [#verify-it-works]
+
+```bash
+# Service selector follows active_color
+kubectl get svc acme-corp-app -o jsonpath='{.spec.selector.color}'
+# blue
+
+# After switching active_color to green:
+kubectl get svc acme-corp-app -o jsonpath='{.spec.selector.color}'
+# green
+
+# Replica counts reflect active/inactive
+kubectl get deployment -l app=acme-corp
+# NAME              READY   REPLICAS
+# acme-corp-blue    1/1     1        ← inactive (scaled down)
+# acme-corp-green   3/3     3        ← active (scaled up)
+```
+
+## Ten en cuenta [#caveats]
+
+- Durante el cambio, el esquema debe ser compatible con la versión anterior. Los dos colores funcionan a la vez y comparten la misma base de datos.
+- Las aplicaciones con estado (afinidad de sesión, peticiones en curso) necesitan un tratamiento propio. El cambio de selector envía las conexiones nuevas al otro color; las que ya están abiertas con los pods anteriores no se mueven.
+- Los dos colores consumen recursos durante un despliegue. El inactivo mantiene 1 réplica, no 0, porque escalar desde 0 sumaría al cambio el tiempo de arranque del pod.
+
+## Ver también [#see-also]
+
+- [Feature flags](/examples/feature-flags): la misma idea de usar una columna como interruptor, para las funciones de la aplicación.
+- [Políticas](/docs/concepts/policies): `deletionPolicy` y `creationPolicy` para el ciclo de vida de los recursos.
+- [Plantillas](/docs/guides/templates): `ternary` y las expresiones condicionales.

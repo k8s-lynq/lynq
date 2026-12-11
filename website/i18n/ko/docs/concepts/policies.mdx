@@ -1,0 +1,243 @@
+---
+title: "정책"
+description: "Lynq의 네 가지 정책인 CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy로 리소스의 라이프사이클을 제어합니다."
+source: "8808f8640261"
+---
+Lynq가 리소스를 만들고, 업데이트하고, 삭제하는 방식은 네 가지 정책으로 정합니다. 정책은 LynqForm spec에서 리소스별로 설정합니다.
+
+## 개요 [#overview]
+
+| 정책 | 정하는 것 | 기본값 | 선택지 |
+|--------|----------|---------|---------|
+| `creationPolicy` | 리소스를 언제 만들고 재적용할지 | `WhenNeeded` | `Once`, `WhenNeeded` |
+| `deletionPolicy` | LynqNode를 삭제하면 리소스를 어떻게 할지 | `Delete` | `Delete`, `Retain` |
+| `conflictPolicy` | 소유권이 충돌하면 어떻게 할지 | `Stuck` | `Stuck`, `Force` |
+| `patchStrategy` | 리소스를 어떻게 업데이트할지 | `apply` | `apply`, `merge`, `replace` |
+
+네 정책 모두 가장 안전한 값이 기본값입니다. 기본값과 달라야 하는 정책만 설정하세요.
+
+<Callout type="info" title="필드 단위로 제어하기">
+
+`WhenNeeded`를 쓰면서 HPA가 관리하는 `replicas` 같은 특정 필드만 reconcile에서 제외하려면 [특정 필드 무시하기](/docs/guides/field-ignore)를 참고하세요.
+
+</Callout>
+
+## CreationPolicy [#creationpolicy]
+
+리소스를 언제 만들고 재적용할지 정합니다.
+
+<Illustration id="creation-policy" />
+
+### `WhenNeeded` (기본값) [#whenneeded-default]
+
+첫 reconcile에서 리소스를 만들고, spec이 바뀔 때마다 업데이트합니다.
+
+```yaml
+deployments:
+  - id: app
+    creationPolicy: WhenNeeded  # default
+    nameTemplate: "{{ .uid }}-app"
+    spec: ...
+```
+
+템플릿과 계속 일치해야 하는 리소스에 사용하세요. Deployment, Service, ConfigMap에는 보통 이 값을 씁니다.
+
+### `Once` [#once]
+
+리소스를 한 번 만든 뒤에는 템플릿이 바뀌어도 업데이트하지 않습니다. 누군가 리소스를 삭제하면 다시 만듭니다.
+
+```yaml
+jobs:
+  - id: init-job
+    creationPolicy: Once
+    nameTemplate: "{{ .uid }}-init"
+    spec: ...
+```
+
+생성 여부는 `lynq.sh/created-once: "true"` 어노테이션으로 기록합니다. 초기화 Job이나 부트스트랩 스크립트처럼 LynqNode마다 정확히 한 번 실행해야 하는 작업에 사용하세요. LynqNode의 변경을 적용할 때마다 그보다 먼저 실행해야 하는 마이그레이션에는 [`preApply` 훅](/docs/concepts/lifecycle-hooks)이 맞습니다. 행이 사라졌을 때 클러스터 밖을 정리하려면 `postDelete` 훅을 쓰세요.
+
+## DeletionPolicy [#deletionpolicy]
+
+LynqNode를 삭제했을 때 리소스를 어떻게 할지 정합니다.
+
+<Illustration id="deletion-policy" />
+
+### `Delete` (기본값) [#delete-default]
+
+LynqNode를 삭제하면 리소스도 제거됩니다. Lynq가 `ownerReference`를 설정해 두므로 Kubernetes 가비지 컬렉션이 LynqNode와 함께 리소스를 삭제합니다.
+
+```yaml
+deployments:
+  - id: app
+    deletionPolicy: Delete  # default
+```
+
+Deployment, Service, ConfigMap처럼 LynqNode가 사라지면 남겨 둘 필요가 없는 상태 없는 리소스에 사용하세요.
+
+### `Retain` [#retain]
+
+LynqNode를 삭제해도 리소스를 클러스터에 남겨 둡니다. `ownerReference` 대신 레이블로 추적하므로 Kubernetes 가비지 컬렉션이 삭제하지 않습니다.
+
+```yaml
+persistentVolumeClaims:
+  - id: data-pvc
+    deletionPolicy: Retain
+    nameTemplate: "{{ .uid }}-data"
+    spec: ...
+```
+
+LynqNode를 삭제하면 리소스를 고아로 표시합니다.
+```yaml
+metadata:
+  labels:
+    lynq.sh/orphaned: "true"
+  annotations:
+    lynq.sh/orphaned-at: "2025-01-15T10:30:00Z"
+    lynq.sh/orphaned-reason: "LynqNodeDeleted"   # or "RemovedFromTemplate"
+```
+
+남겨 둔 리소스를 찾으려면 다음 명령을 실행하세요.
+```bash
+kubectl get all -A -l lynq.sh/orphaned=true
+```
+
+PVC, 감사 로그, 데이터베이스 인스턴스처럼 LynqNode를 삭제해도 데이터가 남아야 하는 리소스에 사용하세요.
+
+<Callout type="warn" title="DeletionPolicy는 리소스를 만들 때 정해집니다">
+
+`ownerReference`를 설정할지는 리소스를 처음 만들 때 결정됩니다. 나중에 `Delete`를 `Retain`으로 바꿨다면 reconcile을 한 번 일으켜 레이블로 다시 추적하게 하세요. 전환 절차는 [정책 운영](/docs/guides/change-policies)에 있습니다.
+
+</Callout>
+
+### 고아 리소스를 다시 관리하기 [#orphan-re-adoption]
+
+남겨 둔 리소스를 LynqForm 템플릿에 다시 추가하거나 LynqNode가 다시 생기면, Lynq는 적용하면서 고아 표시를 지우고 다시 관리합니다. 직접 정리할 필요가 없습니다.
+
+## ConflictPolicy [#conflictpolicy]
+
+다른 SSA 필드 매니저가 관리하는 리소스가 이미 있을 때 어떻게 할지 정합니다.
+
+<Illustration id="conflict-policy" />
+
+### `Stuck` (기본값) [#stuck-default]
+
+충돌한 리소스는 적용하지 않고, 이 리소스에 의존하는 리소스도 건너뜁니다. LynqNode는 `Degraded`가 되고 `ResourceConflict` 이벤트가 발생합니다. LynqNode의 나머지 리소스는 그대로 적용합니다.
+
+```yaml
+services:
+  - id: svc
+    conflictPolicy: Stuck  # default
+```
+
+가용성보다 안전이 중요하거나 다른 컨트롤러가 리소스를 관리할 수 있을 때 사용하세요.
+
+### `Force` [#force]
+
+`force=true`로 SSA를 실행해 소유권을 넘겨받습니다. 템플릿에서 설정한 필드만 넘겨받고, 나머지는 기존 매니저가 계속 관리합니다. 넘겨받는 데 성공하면 이벤트를 남기지 않습니다. 이렇게 적용한 횟수는 `apply_attempts_total{conflict_policy="Force"}`에서 확인하세요.
+
+```yaml
+deployments:
+  - id: app
+    conflictPolicy: Force
+```
+
+Lynq만 리소스를 관리해야 하거나 다른 관리 시스템에서 옮겨 올 때 사용하세요. 다른 컨트롤러가 소유한 필드를 덮어쓸 수 있습니다.
+
+## PatchStrategy [#patchstrategy]
+
+리소스를 어떻게 업데이트할지 정합니다.
+
+### `apply` (기본값, Server-Side Apply) [#apply-default-server-side-apply]
+
+SSA는 필드마다 어떤 필드 매니저가 소유하는지 기록합니다. Lynq의 `fieldManager`는 `lynq-operator`이며, 템플릿에 선언한 필드만 씁니다. HPA의 `replicas`, ESO의 `data`, Kyverno 변형 웹훅이 설정한 필드처럼 다른 매니저가 소유한 필드는 그대로 둡니다. 다른 컨트롤러도 함께 관리하는 리소스에는 `apply`를 사용하세요.
+
+```yaml
+deployments:
+  - id: app
+    patchStrategy: apply  # default; fieldManager: "lynq-operator"
+```
+
+`ConflictPolicy: Force`(SSA 전용)를 쓰면 충돌한 필드를 다른 매니저로부터 넘겨받습니다. 이벤트 없이 다른 매니저의 값을 덮어쓰므로 꼭 필요할 때만 사용하세요.
+
+### `merge` (Strategic Merge Patch) [#merge-strategic-merge-patch]
+
+변경 사항을 기존 리소스에 병합합니다. 다른 컨트롤러가 추가한 레이블과 어노테이션처럼 템플릿에 없는 필드는 그대로 남습니다. 필드별 소유권이 없으므로 두 컨트롤러가 같은 맵에 값을 쓰면 서로 계속 덮어쓸 수 있습니다.
+
+리소스의 일부만 업데이트하거나 기존 시스템과 호환해야 할 때 사용하세요. 이 방식에서는 `ConflictPolicy: Force`가 동작하지 않습니다.
+
+### `replace` (전체 교체) [#replace-full-replacement]
+
+`client.Update()`로 리소스 전체를 교체합니다. 템플릿에 없는 필드는 모두 제거됩니다.
+
+리소스가 템플릿과 완전히 같아야 하고 다른 컨트롤러가 관리하지 않을 때만 사용하세요. 적용할 때마다 외부에서 추가한 레이블, 어노테이션, spec 필드를 제거합니다. 그러면 ESO나 Kyverno 변형 웹훅, 어드미션 인젝터 같은 컨트롤러가 다시 추가하고, 서로 계속 덮어쓰게 됩니다. `replace`에서는 `ConflictPolicy: Force`가 동작하지 않습니다.
+
+교체할 때는 실제 오브젝트의 `resourceVersion`을 요청에 복사합니다. 따라서 status나 finalizer 변경으로 `resourceVersion`이 바뀌어도 409 충돌이나 재시도가 발생하지 않습니다.
+
+## 기본값 [#defaults]
+
+```yaml
+resources:
+  - id: example
+    creationPolicy: WhenNeeded  # default
+    deletionPolicy: Delete      # default
+    conflictPolicy: Stuck       # default
+    patchStrategy: apply        # default
+```
+
+## 권장 조합 [#recommended-combinations]
+
+| 리소스 종류 | creationPolicy | deletionPolicy | conflictPolicy | patchStrategy |
+|---------------|----------------|----------------|----------------|---------------|
+| Deployment | WhenNeeded | Delete | Stuck | apply |
+| Service | WhenNeeded | Delete | Stuck | apply |
+| ConfigMap | WhenNeeded | Delete | Stuck | apply |
+| Ingress | WhenNeeded | Delete | Stuck | apply |
+| Secret | WhenNeeded | Delete | Force | apply |
+| PVC | Once | Retain | Stuck | apply |
+| 초기화 Job | Once | Delete | Force | replace |
+| Namespace | WhenNeeded | Retain | Force | apply |
+
+기본값과 다른 조합을 권장하는 이유는 다음과 같습니다.
+
+- **PVC**: PVC의 spec은 변경할 수 없으므로 `Once`, 데이터가 들어 있으므로 `Retain`을 씁니다.
+- **초기화 Job**: 정확히 한 번만 실행하려면 `Once`, Job의 spec은 변경할 수 없으므로 `replace`를 씁니다.
+- **Namespace**: 네임스페이스를 삭제하면 안에 있는 것도 모두 삭제되므로 `Retain`을 씁니다.
+- **Secret**: Vault나 External Secrets Operator 같은 외부 시스템이 먼저 만드는 경우가 많으므로 `Force`를 씁니다.
+
+## 이벤트 [#events]
+
+```bash
+# Watch policy-related events
+kubectl describe lynqnode <name> -n lynq-system
+```
+
+정책과 관련된 이벤트는 다음과 같습니다.
+
+- `ResourceConflict`: `Stuck` 정책에서 충돌이 발생했습니다.
+- `DependencySkipped`: 의존 리소스가 실패해 리소스를 건너뛰었습니다.
+- LynqHub의 `NodeDeleting`, `NodeDeleted`와 LynqNode의 `LynqNodeDeleted`: LynqNode 삭제 과정을 나타냅니다.
+- `HookStarted`, `HookSucceeded`, `HookFailed`: [라이프사이클 훅](/docs/concepts/lifecycle-hooks) Job을 실행했습니다.
+
+모든 이벤트 사유는 [모니터링의 이벤트](/docs/operate/monitoring#events)에 있습니다.
+
+## 메트릭 [#metrics]
+
+```promql
+# Apply attempts by policy
+apply_attempts_total{kind="Deployment", conflict_policy="Stuck"}
+
+# Current conflicts
+lynqnode_conflicts_total{lynqnode="acme-web", conflict_policy="Stuck"}
+
+# Degraded nodes
+lynqnode_degraded_status{reason="ResourceConflicts"}
+```
+
+전체 메트릭은 [모니터링](/docs/operate/monitoring)을 참고하세요.
+
+## 함께 보기 [#see-also]
+
+- [정책 운영](/docs/guides/change-policies): 충돌 해결, 연쇄 삭제 방지, 정책 변경 절차
+- [정책 예제](/docs/guides/policy-recipes): 다이어그램으로 보는 예제
+- [특정 필드 무시하기](/docs/guides/field-ignore): reconcile에서 특정 필드 제외하기
+- [의존성](/docs/concepts/dependencies): `skipOnDependencyFailure`와 의존 리소스 실패 처리

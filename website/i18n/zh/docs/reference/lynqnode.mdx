@@ -1,0 +1,244 @@
+---
+title: "LynqNode API 参考"
+description: "LynqNode CRD 的 API 参考：自动生成的 spec、status condition、readyResources、appliedResources 和生命周期注解。"
+source: "2ef27c0f1681"
+---
+**Kind：** `LynqNode`  
+**API 版本：** `operator.lynq.sh/v1`  
+**组：** `operator.lynq.sh`
+
+每个启用的行与每个 LynqForm 的组合，对应一个 LynqNode。LynqNode 由 LynqHub 控制器自动创建和删除，一般不需要手动创建或编辑。
+
+→ [资源生命周期](/docs/concepts/lifecycle) · [API 索引](/docs/reference/api)
+
+## Spec [#spec]
+
+LynqNode 的 spec 由 LynqHub 控制器生成，结构与 LynqForm 相同，模板变量写入 `metadata.annotations`。通常不需要直接修改。
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqNode
+metadata:
+  name: acme-corp-web-app            # format: {uid}-{form-name}
+  namespace: lynq-system
+  annotations:                       # written by the LynqHub from the row
+    lynq.sh/hostOrUrl: "https://acme.example.com"  # deprecated hostOrUrl mapping
+    lynq.sh/activate: "true"                       # .activate
+    lynq.sh/extra: '{"planId":"enterprise"}'       # extraValueMappings, as JSON
+    lynq.sh/hubId: production-nodes
+    lynq.sh/template-generation: "3"               # LynqForm generation this node was rendered from
+    lynq.sh/rollout-update-start: "2025-01-15T10:30:00Z"
+    lynq.sh/rollout-completed-generation: "3"      # "" until the update completes
+    # lynq.sh/delete-reason is written just before the LynqHub deletes the node
+  labels:
+    lynq.sh/hub: production-nodes    # source hub
+    lynq.sh/uid: acme-corp
+spec:
+  uid: string                        # Node unique identifier
+  templateRef: string                # LynqForm name that generated this node
+
+  # Rendered resource arrays — same structure as LynqForm
+  deployments: []
+  services: []
+  # ... (all resource types)
+
+  hooks:                             # LynqForm spec.hooks, copied when the node is created or updated
+    preApply: []
+    postApply: []
+    preDelete: []
+    postDelete: []
+```
+
+## Status [#status]
+
+```yaml
+status:
+  observedGeneration: int64
+  desiredResources: int32            # Total resources in the form
+  readyResources: int32              # Resources with ready condition met
+  failedResources: int32             # Resources that failed to apply or timed out (conflicts are counted in conflictedResources only)
+  skippedResources: int32            # Resources skipped due to dependency failures
+  skippedResourceIds: []string       # IDs of skipped resources
+
+  appliedResources: []string         # Current set of tracked resources
+                                     # Format: "Kind/namespace/name@id"
+                                     # Example: "Deployment/default/acme-app@app"
+
+  lastFullReconcileAt: timestamp     # Baseline used to schedule the next
+                                     # periodic force-reapply (drift correction).
+                                     # See "lastFullReconcileAt" below.
+
+  hooks:                             # Lifecycle hook state; absent on nodes without hooks
+    phase: string                    # PreApply | Applying | PostApply | Synced | Failed |
+                                     # PreDelete | Cleanup | PostDelete
+    revision: string                 # Revision the apply hooks are working on
+    completedRevision: string        # Last revision whose apply hooks all succeeded
+    current:                         # Hook run in progress, or the one that failed
+      stage: string                  # PreApply | PostApply | PreDelete | PostDelete
+      id: string
+      job: string                    # Job name of this run
+      attempt: int32                 # Runs of this hook for this revision, from 1
+      startedAt: timestamp
+      finishedAt: timestamp
+    retryToken: string               # Last lynq.sh/retry-hooks value acted on
+    message: string
+
+  conditions:
+  - type: Ready
+    status: "True" | "False" | "Unknown"
+    reason: string
+    message: string
+    lastTransitionTime: timestamp
+  - type: Progressing
+    status: "True" | "False"
+    reason: string
+  - type: Degraded
+    status: "True" | "False"
+    reason: string
+    message: string
+  - type: Conflicted
+    status: "True" | "False"
+    reason: string
+```
+
+`kubectl get lynqnodes` 的 `Hook` 列显示 `status.hooks.phase`。详见[生命周期钩子](/docs/concepts/lifecycle-hooks)。
+
+## Condition [#conditions]
+
+每个原因的含义和处理方法见 [LynqNode condition 原因](/docs/reference/conditions)。
+
+### Ready [#ready]
+
+所有期望的资源都就绪时为 `True`。如果 LynqForm 有 `preApply`/`postApply` 钩子，还要求当前修订版本的钩子全部成功（`status.hooks.phase: Synced`）。
+
+| 原因 | 状态 | 含义 |
+|--------|--------|---------|
+| `Reconciled` | True | 所有资源都已就绪 |
+| `ResourcesFailedAndConflicted` | False | 既有失败的资源，也有冲突的资源 |
+| `ResourcesConflicted` | False | 至少一个资源存在归属冲突 |
+| `ResourcesFailed` | False | 至少一个资源应用失败 |
+| `NotAllResourcesReady` | False | 资源已存在，但尚未就绪 |
+| `HookRunning` | False | 当前修订版本的生命周期钩子正在运行或尚未运行，不算 Degraded |
+| `HookFailed` | False | 生命周期钩子失败（同时 `Degraded=True`） |
+| `VariablesBuildError` | False | 无法从注解中读取模板变量（同时 `Degraded=True`） |
+| `DependencyError` | False | 无法构建依赖图（`Degraded=True`，`DependencyCycle`） |
+| `SortError` | False | 无法确定资源顺序（`Degraded=True`，`DependencyCycle`） |
+
+### Degraded [#degraded]
+
+需要人工处理时为 `True`：有资源失败或冲突、生命周期钩子失败，或者模板、变量、依赖出错，即使调谐已经完成也是如此。资源只是尚未就绪（正在更新，或 Pod 丢失后正在恢复）不算 Degraded，而是 `Ready=False`，原因为 `NotAllResourcesReady`。钩子正在运行也不算，此时为 `Ready=False`，原因为 `HookRunning`。
+
+| 原因 | 状态 | 含义 |
+|--------|--------|---------|
+| `Healthy` | False | 没有问题 |
+| `ResourceFailuresAndConflicts` | True | 既有失败的资源，也有冲突的资源 |
+| `ResourceFailures` | True | 有失败的资源 |
+| `ResourceConflicts` | True | 有冲突的资源 |
+| `HookFailed` | True | 在 `failurePolicy: Fail` 下，生命周期钩子失败 |
+| `VariablesBuildError` | True | 无法从注解中读取模板变量 |
+| `DependencyCycle` | True | `dependIds` 形成循环，不会应用任何资源 |
+| `ResourcesNotReady` | 不适用 | 已不再使用：仅仅未就绪不算 Degraded（见上文 Ready 的 `NotAllResourcesReady`） |
+
+### Progressing [#progressing]
+
+正在调谐时为 `True`。
+
+### Conflicted [#conflicted]
+
+有资源发生 SSA 字段管理器冲突时为 `True`。
+
+## `appliedResources` [#appliedresources]
+
+记录当前管理的所有资源，格式为 `Kind/namespace/name@id`。
+
+```
+["Deployment/default/acme-app@app", "Service/default/acme-svc@svc"]
+```
+
+每次调谐时，Lynq 会把它与当前模板对比。在 `appliedResources` 中但不在当前模板中的资源视为孤儿资源，按资源上的 `deletionPolicy` 注解处理。
+
+## `lastFullReconcileAt` [#lastfullreconcileat]
+
+控制器根据这个时间戳安排下一次定期强制重新应用，用来修正漂移。当 `time.Since(lastFullReconcileAt) >= ForceReapplyInterval`（默认 10 分钟）时，下一次调谐不再判断各资源能否跳过，直接重新应用所有子资源。有些外部改动不会改变子资源上的 `lynq.sh/applied-hash`，只检查注解发现不了，要靠这一步来修正。
+
+该字段为空，说明控制器还没有为这个 LynqNode 建立基准时间：可能是 LynqNode 刚创建，也可能是控制器刚重启，首次看到它。这时控制器会把 `now` 记为基准，第一次强制重新应用推迟一整个间隔。这样，控制器每次重启时，就不会同时重新应用所有 LynqNode。
+
+子资源上还有两个相关的注解：
+- `lynq.sh/applied-hash`：上次成功应用时期望 spec 的哈希值。与新算出的哈希值相同，就跳过应用。
+- `lynq.sh/apply-start-time`：最近一次应用的时间，spec 不变则调谐时保持不变。就绪超时以它为起点，而不是 `creationTimestamp`。
+
+两个注解都随 SSA / Update 的请求一起原子写入，没有后续的 MergePatch，所以判断能否跳过时，不会读到只写了一半的状态。
+
+## 生命周期 [#lifecycle]
+
+### 创建 [#creation]
+
+LynqHub 为每个 `activeRow × referencingForm` 组合创建一个 LynqNode。然后 LynqNode 控制器：
+1. 添加 finalizer `lynqnode.operator.lynq.sh/finalizer`
+2. 用 `metadata.annotations` 中的变量渲染模板
+3. 根据 `dependIds` 构建依赖图
+4. 如果是新修订版本，运行 `preApply` 钩子；钩子成功之前，不会应用该修订版本的任何资源
+5. 按拓扑顺序应用资源
+6. 等待资源就绪（取决于 `waitForReady` / `timeoutSeconds`）
+7. 所有资源就绪后运行 `postApply` 钩子；钩子成功后，LynqNode 才算就绪
+8. 更新 status
+
+### 删除 [#deletion]
+
+删除 LynqNode 时，finalizer 依次执行：
+1. `preDelete` 钩子
+2. 清理：
+   - `deletionPolicy: Delete` 的资源：从集群中删除
+   - `deletionPolicy: Retain` 的资源：加上孤儿标记，保留在集群中
+3. `postDelete` 钩子
+
+完成后移除 finalizer，Kubernetes 删除 LynqNode。在 `failurePolicy: Fail` 下，删除钩子失败时 finalizer 会保留，并按退避间隔重试（从 30 秒开始，每次翻倍，最长 5 分钟）。另见[什么情况下会跳过删除钩子](/docs/concepts/lifecycle-hooks#when-are-delete-hooks-skipped)。
+
+### 定期调谐 [#periodic-reconciliation]
+
+LynqNode 控制器每 30 秒重新入队一次，检查子资源的状态变化，例如 Deployment 是否就绪。再加上对 14 种资源的 watch，status 会在约 30 秒内反映实际状态。
+
+## kubectl 参考 [#kubectl-reference]
+
+```bash
+# List all nodes with status
+kubectl get lynqnodes -n lynq-system
+
+# Check ready/desired ratio
+kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
+
+# View all conditions
+kubectl get lynqnode <name> -o jsonpath='{range .status.conditions[*]}{.type}: {.status} ({.reason}){"\n"}{end}'
+
+# Find resources managed by this node
+kubectl get all -l lynq.sh/node=<name>
+
+# Find skipped resources (dependency failures)
+kubectl get lynqnode <name> -o jsonpath='{.status.skippedResourceIds}'
+
+# Trigger a reconcile (no code reads this annotation; any annotation change fires the watch)
+kubectl annotate lynqnode <name> lynq.sh/force-reconcile=$(date +%s) --overwrite
+
+# Watch ready count
+watch kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
+```
+
+## 全部字段 [#all-fields]
+
+以下是 CRD 接受的所有字段，来自已安装的 schema。需要解释的字段，上文都有说明。
+
+### Spec [#spec-1]
+
+<CrdFields kind="LynqNode" root="spec" />
+
+### Status [#status-1]
+
+<CrdFields kind="LynqNode" root="status" />
+
+## 另请参阅 [#see-also]
+
+- [资源生命周期](/docs/concepts/lifecycle)：跟踪标签、孤儿标记、重新接管和跨命名空间资源
+- [故障排查](/docs/operate/troubleshooting)：排查 Degraded 或卡住的 LynqNode
+- [LynqHub API](/docs/reference/lynqhub)：LynqHub 的配置
+- [LynqForm API](/docs/reference/lynqform)：资源模板
+- [API 索引](/docs/reference/api)：通用类型和 kubectl 速查

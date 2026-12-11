@@ -1,0 +1,515 @@
+---
+title: "依存関係"
+description: "Lynq では、リソースを適用する順序を依存グラフで定義します。DAG のトポロジカルソート、循環の検出、Ready になるまでの待機、依存先が失敗したときの動作を説明します。"
+source: "f707a842eae5"
+---
+Lynq は、LynqNode のリソースをトポロジカル順に適用します。順序は `dependIds` で指定します。依存先に `waitForReady` を設定すると、Ready になるまで、依存するリソースを待たせます。
+
+## 依存関係を定義する [#defining-dependencies]
+
+依存関係は `dependIds` フィールドで指定します。
+
+<Callout type="info" title="書き方">
+
+`dependIds` には、リソース ID の配列を指定します。LynqNode コントローラーは、ここに挙げたリソースを先に適用します。挙げたリソースが `waitForReady: true`（デフォルト）なら、Ready になるのも待ちます。
+
+</Callout>
+
+```yaml
+deployments:
+  - id: app
+    dependIds: ["secret"]  # Wait for secret first
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ... deployment spec
+```
+
+## 依存関係の解決 [#dependency-resolution]
+
+### トポロジカルソート [#topological-sort]
+
+リソースは依存関係の順に適用されます。
+
+```mermaid
+flowchart LR
+    secret --> app --> svc
+```
+
+### 循環の検出 [#cycle-detection]
+
+依存関係が循環していると、拒否されます。
+
+<Illustration id="dependency-cycle" />
+
+<Callout type="warn" title="失敗する理由">
+
+依存関係の解決には DAG を使うため、循環があると適用の順序が決まりません。循環のある LynqForm は、LynqForm の Validating Webhook が拒否します。`failurePolicy` が `Fail` なので、保存されることはありません。Webhook の導入前に作られた場合や、Webhook の設定が削除されていた場合は、保存されていることがあります。そのときは、LynqNode のリソースを1つも適用しません。LynqNode は `Ready=False`（理由は `DependencyError`）、`Degraded=True`（理由は `DependencyCycle`）になり、LynqForm コントローラーが `DependencyValidationFailed` イベントを記録します。
+
+</Callout>
+
+```yaml
+# ❌ This will fail
+- id: a
+  dependIds: ["b"]
+- id: b
+  dependIds: ["a"]
+```
+
+Webhook のエラーと、LynqNode の `Ready` コンディション（理由は `DependencyError`）のメッセージには、循環を作っている依存関係が1つ表示されます。たとえば `circular dependency detected: b -> a` です。
+
+#### 循環を解消する [#refactoring-circular-dependencies]
+
+この例では、アプリの設定とデータベースが互いに依存しています。
+
+```yaml
+# ❌ BEFORE: Circular dependency
+deployments:
+  - id: db
+    dependIds: ["app-config"]  # DB needs app config for connection pooling
+    spec:
+      containers:
+        - name: postgres
+          env:
+            - name: MAX_CONNECTIONS
+              valueFrom:
+                configMapKeyRef:
+                  name: "{{ .uid }}-app-config"
+                  key: max_connections
+
+configMaps:
+  - id: app-config
+    dependIds: ["db"]  # Config needs DB host info (circular!)
+    spec:
+      data:
+        database_host: "{{ .uid }}-db-svc"
+        max_connections: "100"
+```
+
+適用しようとすると Admission で失敗し、エラーには循環を作っている依存関係が1つ表示されます。`examples/troubleshooting/lynqform-cycle.yaml` は、同じ循環を実際に試せる LynqForm です。
+
+<Captured name="ts-10-apply-cycle" />
+
+不要な依存関係を外して、循環を断ち切ります。
+
+```yaml
+# ✅ AFTER: Acyclic graph
+configMaps:
+  - id: app-config
+    # Removed: dependIds: ["db"]  ← Config doesn't actually need DB to exist first!
+    spec:
+      data:
+        database_host: "{{ .uid }}-db-svc"  # This is just a name, not requiring DB to exist
+        max_connections: "100"
+
+deployments:
+  - id: db
+    dependIds: ["app-config"]  # DB still waits for config
+    spec:
+      containers:
+        - name: postgres
+          env:
+            - name: MAX_CONNECTIONS
+              valueFrom:
+                configMapKeyRef:
+                  name: "{{ .uid }}-app-config"
+                  key: max_connections
+```
+
+ConfigMap が持っているのは、データベースの Service 名（`{{ .uid }}-db-svc`）という文字列だけです。名前はテンプレートで決まるので、データベースが先に存在していなくてもかまいません。
+
+修正後は、`app-config`、`db` の順に適用されます。
+
+## よくあるパターン [#common-patterns]
+
+### パターン1：アプリより先に Secret [#pattern-1-secrets-before-apps]
+
+```yaml
+secrets:
+  - id: api-secret
+    nameTemplate: "{{ .uid }}-secret"
+    # No dependencies
+
+deployments:
+  - id: app
+    dependIds: ["api-secret"]  # Wait for secret
+```
+
+### パターン2：Deployment より先に ConfigMap [#pattern-2-configmap-before-deployment]
+
+```yaml
+configMaps:
+  - id: app-config
+    nameTemplate: "{{ .uid }}-config"
+
+deployments:
+  - id: app
+    dependIds: ["app-config"]  # Wait for configmap
+```
+
+### パターン3：Service より先にアプリ [#pattern-3-app-before-service]
+
+```yaml
+deployments:
+  - id: app
+    # No dependencies
+
+services:
+  - id: svc
+    dependIds: ["app"]  # Wait for deployment first
+```
+
+### パターン4：StatefulSet より先に PVC [#pattern-4-pvc-before-statefulset]
+
+```yaml
+persistentVolumeClaims:
+  - id: data-pvc
+    # No dependencies
+
+statefulSets:
+  - id: stateful-app
+    dependIds: ["data-pvc"]  # Wait for PVC
+```
+
+## Ready になるまで待つ [#readiness-gates]
+
+`waitForReady` を使うと、リソースが Ready になるまで、それに依存するリソースを待たせます。
+
+<Illustration id="dependency-wait-for-ready" />
+
+<Callout type="info" title="Ready の判定と依存関係を組み合わせる">
+
+`dependIds` だけで決まるのは、適用の順序です。依存先が Ready になるのを待つのは、依存先が `waitForReady: true`（デフォルト）のときだけです。
+
+</Callout>
+
+```yaml
+deployments:
+  - id: db
+    waitForReady: true
+    timeoutSeconds: 300
+
+  - id: app
+    dependIds: ["db"]  # Wait for db to exist AND be ready
+    waitForReady: true
+```
+
+## 依存先が失敗したときの動作 [#dependency-failure-behavior]
+
+### `skipOnDependencyFailure`（デフォルト：true） [#skipondependencyfailure-default-true]
+
+依存先が失敗したとき（適用エラー、または Ready にならないままタイムアウト）に、リソースをスキップするかどうかを決めます。
+
+<Callout type="info" title="v1.1.14 で追加">
+
+`skipOnDependencyFailure` は v1.1.14 で追加されました。
+
+</Callout>
+
+```yaml
+deployments:
+  - id: app
+    dependIds: ["db"]
+    skipOnDependencyFailure: true  # Default: skip if db fails
+```
+
+指定できる値は2つです。
+
+- `true`（デフォルト）：依存先が1つでも失敗したら、リソースをスキップします。
+- `false`：依存先が失敗しても、リソースを作成します。
+
+### 待機と失敗の違い [#understanding-blocking-vs-failed-dependencies]
+
+<Callout type="info" title="Ready でないことと失敗は違います（v1.1.14 以降）">
+
+Lynq は、まだ Ready でない（処理が進行中の）依存先と、失敗した（適用エラーまたはタイムアウトの）依存先を区別します。
+
+</Callout>
+
+| 依存先の状態 | 依存するリソース | DependencySkipped イベント | skippedCount |
+|------------------|-------------------|------------------------|--------------|
+| **失敗**（適用エラー） | スキップまたは作成（`skipOnDependencyFailure` による） | ✅ あり（スキップした場合） | +1（スキップした場合） |
+| **タイムアウト**（`timeoutSeconds` を超過） | スキップまたは作成（`skipOnDependencyFailure` による） | ✅ あり（スキップした場合） | +1（スキップした場合） |
+| **まだ Ready でない**（タイムアウト前） | 待機（次のリコンサイルを待つ） | ❌ なし | 0 |
+
+起動中の Deployment（イメージの取得中、Pod のスケジューリング中など）は、まだ Ready ではありませんが、失敗でもありません。依存するリソースは、Ready になるまで待ちます。この間は `DependencySkipped` イベントは記録されず、`status.skippedResources` にも数えられません。
+
+`db` がまだ起動中なのに「DependencySkipped: app skipped because db failed」のようなイベントが出ることはありません。
+
+### kubectl の出力で見る、待機と失敗の違い [#concrete-kubectl-output-blocked-vs-failed]
+
+例に使うのは `examples/troubleshooting/lynqform-timeout.yaml` です。存在しないイメージと `timeoutSeconds: 60` を指定した Deployment の `app` と、`dependIds: [app]` を指定した Service の `svc` があります。2つの出力は同じ LynqNode のもので、作成の数秒後と、タイムアウト後です。
+
+#### 状態1：待機（依存先が Ready になるのを待っている） [#state-1-blocked-waiting-for-dependency-to-become-ready]
+
+<Captured name="ts-08-describe-blocked" from="Status:" />
+
+`Ready` は `False`（理由は `NotAllResourcesReady`）、`Degraded` は `False` です。`svc` は `app` を待っているだけなので、`DependencySkipped` イベントはありません。`status.appliedResources` には適用すべきリソースがすべて入るため、待機中の `svc` も含まれます。
+
+#### 状態2：失敗（依存先でエラーが起きた） [#state-2-failed-dependency-encountered-an-error]
+
+<Captured name="ts-09-describe-failed" from="Status:" />
+
+`timeoutSeconds` を過ぎると、`app` は失敗（`ReadinessTimeout`）、`Degraded` は `True`（理由は `ResourceFailures`）になります。`svc` はスキップされ、`DependencySkipped` イベント、`skippedResources: 1`、`skippedResourceIds: [svc]` が記録されます。`app` が Ready にならなかった原因は、Pod を見て調べます。
+
+```bash
+kubectl get pods -l app=acme-slow -n troubleshoot
+```
+
+#### 状態の見分け方 [#quick-diagnosis-table]
+
+| 表示 | 状態 | 対応 |
+|--------------|-------|------------|
+| `skippedResources: 0` で、依存するリソースのイベントがない | 待機 | 待つ（依存先が起動中） |
+| `DependencySkipped` イベントがあり、`skippedResources > 0` | 失敗 | 先に、失敗した依存先を直す |
+| すべてのリソースが `Ready: True` | 成功 | 対応は不要 |
+
+### スキップする場合（デフォルト） [#when-to-skip-default-behavior]
+
+ほとんどのリソースでは、デフォルトの `skipOnDependencyFailure: true` のままにします。
+
+```yaml
+secrets:
+  - id: db-creds
+    # ... credentials for database
+
+deployments:
+  - id: db
+    dependIds: ["db-creds"]
+    waitForReady: true
+    # skipOnDependencyFailure: true (default)
+
+  - id: app
+    dependIds: ["db"]
+    # skipOnDependencyFailure: true (default)
+    # app waits while db is not ready, and is skipped if db fails
+```
+
+依存先がないと動かず、作っても失敗するだけのリソースは、スキップします。
+
+### スキップしない場合 [#when-not-to-skip]
+
+依存先の状態にかかわらず作成したいリソースには、`skipOnDependencyFailure: false` を設定します。
+
+```yaml
+deployments:
+  - id: main-app
+    dependIds: ["config"]
+    waitForReady: true
+
+jobs:
+  - id: cleanup-job
+    dependIds: ["main-app"]
+    skipOnDependencyFailure: false  # Create even if main-app fails
+    spec:
+      apiVersion: batch/v1
+      kind: Job
+      spec:
+        template:
+          spec:
+            containers:
+            - name: cleanup
+              image: busybox
+              command: ["sh", "-c", "echo 'Performing cleanup...'"]
+            restartPolicy: OnFailure
+```
+
+次のようなリソースに使います。
+
+- 必ず実行したい、後片付けや代替用のリソース
+- 監視やアラート用のリソース
+- 依存先がなくても、一部の機能は動くリソース
+- デバッグや診断用のリソース
+
+### ステータスで確認する [#status-tracking]
+
+スキップしたリソースは、LynqNode のステータスに記録されます。
+
+```yaml
+status:
+  desiredResources: 5
+  readyResources: 2
+  failedResources: 1
+  skippedResources: 2            # Resources skipped due to dependency failures
+  skippedResourceIds:            # Which specific resources were skipped
+    - "app"
+    - "svc"
+```
+
+スキップしたかどうかは、2つのイベントでわかります。
+
+- `DependencySkipped`：依存先が失敗したので、リソースをスキップした。
+- `DependencyFailedButProceeding`：依存先は失敗したが、`skipOnDependencyFailure: false` なのでリソースを作成した。
+
+### 例 [#examples]
+
+**例1：データベース、アプリ、Service を順につなぐ**
+
+```yaml
+deployments:
+  - id: db
+    waitForReady: true
+
+  - id: app
+    dependIds: ["db"]
+    # If db fails, app is skipped (default behavior)
+
+services:
+  - id: svc
+    dependIds: ["app"]
+    # If app is skipped, svc is also skipped
+```
+
+**例2：後片付けの Job を必ず実行する**
+
+```yaml
+deployments:
+  - id: main-app
+    waitForReady: true
+
+jobs:
+  - id: cleanup-job
+    dependIds: ["main-app"]
+    skipOnDependencyFailure: false  # Always create
+    creationPolicy: Once
+```
+
+**例3：アプリの状態にかかわらず監視する**
+
+```yaml
+deployments:
+  - id: app
+    dependIds: ["config"]
+
+  - id: metrics-exporter
+    dependIds: ["app"]
+    skipOnDependencyFailure: false  # Monitor even if app fails
+```
+
+## ベストプラクティス [#best-practices]
+
+### 1. 依存関係を浅くする [#1-shallow-dependencies]
+
+依存関係の階層は浅くします。どの階層も、後ろの階層を待たせる原因になるためです。
+
+**良い例（深さ2）**
+```mermaid
+flowchart LR
+    secret --> app --> svc
+    secret --> db --> dbsvc["db-svc"]
+```
+
+**悪い例（深さ5）**
+```mermaid
+flowchart LR
+    secret --> config --> pvc --> db --> dbsvc["db-svc"] --> app
+```
+
+### 2. 関係のないリソースは独立させる [#2-independent-resources]
+
+互いに依存しないリソースは同じ階層に並び、相手が Ready になるのを待ちません。ただし、適用は同時ではなく、階層の中で ID 順に1つずつ進みます。
+
+<Illustration id="dependency-parallel" />
+
+```yaml
+deployments:
+  - id: app-a
+    dependIds: ["secret"]  # same level as app-b: neither waits for the other
+
+  - id: app-b
+    dependIds: ["secret"]
+```
+
+### 3. 依存関係を必要なものに絞る [#3-minimal-dependencies]
+
+`dependIds` には、本当に必要な依存先だけを書きます。1つ増えるごとに、待つリソースも1つ増えます。
+
+**良い例**
+```yaml
+- id: app
+  dependIds: ["secret"]  # Only essential dependency
+```
+
+**悪い例**
+```yaml
+- id: app
+  dependIds: ["secret", "unrelated-resource"]  # Unnecessary wait
+```
+
+## 依存関係をデバッグする [#debugging-dependencies]
+
+### よくあるエラー [#common-errors]
+
+<Callout type="error" title="循環が見つかった">
+
+```
+# LynqNode Ready condition, reason DependencyError (one edge of the cycle)
+circular dependency detected: c -> a
+```
+対処：依存関係を1つ以上外すか変更して、循環をなくします。
+
+</Callout>
+
+<Callout type="warn" title="依存先が存在しない">
+
+```
+# LynqNode Ready condition, reason DependencyError
+resource app depends on non-existent resource: missing-id
+```
+対処：`dependIds` には、LynqForm で定義したリソース ID だけを書きます。
+
+</Callout>
+
+<Callout type="warn" title="Ready にならずタイムアウトした">
+
+```
+ReadinessTimeout: Resource 'db' not ready after 5m0s (timeout: 5m0s)
+```
+対処：`timeoutSeconds` を長くします。Ready になるまで待たせる必要がなければ、`waitForReady: false` にします。
+
+</Callout>
+
+<Callout type="info" title="依存先の失敗でスキップされた（想定どおりの動作）">
+
+```
+DependencySkipped: Resource 'app' skipped because dependency 'db' failed. Set skipOnDependencyFailure=false to create anyway.
+```
+このイベントが記録されるのは、依存先が失敗したとき（適用エラーまたはタイムアウト）だけです。Ready になるのを待っている間は記録されません。`skipOnDependencyFailure: true`（デフォルト）では想定どおりの動作です。失敗しても作成したい場合は、`false` にします。
+
+</Callout>
+
+<Callout type="info" title="依存先を待っている（イベントなし）">
+
+リソースが作成されず、`DependencySkipped` イベントもないときは、依存先がまだ起動中だと考えられます。依存先が Ready になるまで、Lynq はイベントを出さずに待ちます。依存先のコンディションを確認してください。
+```bash
+# Check if dependency is still progressing
+kubectl get deployment <dep-name> -o jsonpath='{.status.conditions}'
+```
+依存先が Ready になると、次のリコンサイルでリソースが作成されます。
+
+</Callout>
+
+<Callout type="info" title="依存先は失敗したが、作成を続けた">
+
+```
+DependencyFailedButProceeding: Dependency 'app' failed, but creating resource 'cleanup' anyway (skipOnDependencyFailure=false)
+```
+設定どおり、リソースを作成します。依存先がなくても動くことを確認しておいてください。
+
+</Callout>
+
+## デプロイ前に順序を確認する [#check-the-order-before-you-deploy]
+
+LynqForm を [Playground](/playground) に貼り付けると、Lynq 本体と同じレンダリングと依存関係の処理がブラウザで動き、LynqNode ごとに次の内容を確認できます。
+
+- 依存関係の階層ごとにまとめた、適用の順序
+- 循環や、存在しない依存先など、LynqNode に表示されるエラー
+- レンダリング後の各リソース
+
+コマンドラインでは、[`lynq render`](/docs/reference/cli) で同じ確認ができます。
+
+## 関連ページ [#see-also]
+
+- [Playground](/playground)：LynqForm の適用順序と依存関係のエラーを、ブラウザで確認する
+- [テンプレート](/docs/guides/templates)：`nameTemplate` とリソースの spec で使えるテンプレート変数
+- [ポリシー](/docs/concepts/policies)：CreationPolicy、DeletionPolicy と、依存関係の順序との関わり
+- [トラブルシューティング](/docs/operate/troubleshooting)：残ったままのファイナライザーや、依存先の失敗を調べる

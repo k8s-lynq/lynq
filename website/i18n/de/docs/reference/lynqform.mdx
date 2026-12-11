@@ -1,0 +1,346 @@
+---
+title: "LynqForm: API-Referenz"
+description: "API-Referenz der CRD LynqForm: hubId, Ressourcenlisten, Felder von TResource, Abhängigkeiten, creationPolicy und deletionPolicy."
+source: "7b0dd6fc01c7"
+---
+**Kind:** `LynqForm`  
+**API-Version:** `operator.lynq.sh/v1`  
+**Gruppe:** `operator.lynq.sh`
+
+Die LynqForm ist der Bauplan. Sie verweist auf einen LynqHub und legt mit Go-Templates fest, welche Kubernetes-Ressourcen jede aktive Zeile bekommt. Eine LynqForm gehört zu genau einem Hub. Auf einen Hub können viele LynqForms verweisen.
+
+→ [Templates](/docs/guides/templates) · [Policies](/docs/concepts/policies) · [API-Übersicht](/docs/reference/api)
+
+## Spec [#spec]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: my-form
+  namespace: lynq-system
+spec:
+  hubId: string                      # LynqHub name (required)
+
+  rollout:                           # Optional — controls update rollout (v1.1.16+)
+    maxSkew: 0                       # Max simultaneous node updates (0 = unlimited)
+    progressDeadlineSeconds: 600     # Per-node update timeout in seconds
+    restartedAt: ""                  # v1.2.1+: change to restart every node's workloads (like kubectl rollout restart)
+
+  # Resource arrays — each entry follows the TResource structure (see below)
+  serviceAccounts: []
+  deployments: []
+  statefulSets: []
+  daemonSets: []
+  services: []
+  configMaps: []
+  secrets: []
+  persistentVolumeClaims: []
+  jobs: []
+  cronJobs: []
+  ingresses: []
+  podDisruptionBudgets: []
+  networkPolicies: []
+  horizontalPodAutoscalers: []
+  namespaces: []                     # Cluster-scoped; tracked via labels (no ownerReference)
+  manifests: []                      # Raw unstructured resources (CRDs, custom kinds)
+
+  hooks:                             # Optional (v1.2.1+) — lifecycle hook Jobs, see below
+    preApply: []                     # Each entry:
+    postApply: []                    #   id: string               (required)
+    preDelete: []                    #   spec: object             (batch/v1 Job, required)
+    postDelete: []                   #   timeoutSeconds: 600      (1–86400)
+                                     #   failurePolicy: Fail      (Fail | Ignore)
+```
+
+Mit `hooks` startet Lynq einen Job, bevor oder nachdem es die Änderung eines LynqNodes anwendet, und bevor oder nachdem es seine Ressourcen aufräumt. Mehr dazu unter [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks).
+
+## Aufbau von TResource [#tresource-structure]
+
+Jeder Eintrag in einer der Ressourcenlisten ist ein `TResource`:
+
+```yaml
+id: string                           # Unique ID within this form (required)
+nameTemplate: string                 # Go template for metadata.name (optional; defaults to the spec's metadata.name)
+spec: object                         # Kubernetes resource spec (required)
+
+# Optional — templates
+labelsTemplate:                      # Template-enabled labels, merged over spec.metadata.labels
+  key: "{{ .uid }}-value"
+annotationsTemplate:                 # Template-enabled annotations, merged over spec.metadata.annotations
+  key: value
+targetNamespace: string              # Target namespace; defaults to LynqNode's namespace
+
+# Optional — dependencies
+dependIds: []string                  # IDs of resources that must be applied first
+skipOnDependencyFailure: true        # Skip this resource if any dependency failed (default: true)
+
+# Optional — lifecycle policies (all have defaults)
+creationPolicy: WhenNeeded           # WhenNeeded | Once
+deletionPolicy: Delete               # Delete | Retain
+conflictPolicy: Stuck                # Stuck | Force  (SSA-only — no effect on merge/replace)
+patchStrategy: apply                 # apply | merge | replace
+
+# Optional — readiness
+waitForReady: true                   # Wait for resource ready condition (default: true)
+timeoutSeconds: 300                  # Readiness timeout in seconds (default: 300, max: 3600)
+                                     # Measured from lynq.sh/apply-start-time annotation
+                                     # (preserved across reconciles when spec is unchanged)
+```
+
+### Standardwerte der Policies [#policy-defaults]
+
+Standard ist immer die sicherste Option. Gib nur an, was davon abweicht:
+
+| Policy | Standard | Werte | Hinweis |
+|--------|---------|---------|-------|
+| `creationPolicy` | `WhenNeeded` | `WhenNeeded`, `Once` | |
+| `deletionPolicy` | `Delete` | `Delete`, `Retain` | |
+| `conflictPolicy` | `Stuck` | `Stuck`, `Force` | `Force` wirkt nur bei SSA, `merge` und `replace` ignorieren es |
+| `patchStrategy` | `apply` | `apply`, `merge`, `replace` | Nur `apply` (SSA) lässt Felder anderer Controller unberührt |
+
+→ Im Detail unter [Policies](/docs/concepts/policies).
+
+### `nameTemplate` [#nametemplate]
+
+Go-Template für `metadata.name`. Das Ergebnis muss ein gültiger Kubernetes-Name sein (Kleinbuchstaben, Ziffern, `-`) und darf höchstens 63 Zeichen haben.
+
+```yaml
+nameTemplate: "{{ .uid }}-app"
+nameTemplate: "{{ .uid | trunc63 }}"
+nameTemplate: "{{ .uid }}-{{ .planId | default \"basic\" }}"
+```
+
+### `dependIds` [#dependids]
+
+Liste der `id`-Werte, die vor dieser Ressource angewendet sein müssen (und Ready, falls `waitForReady: true`). Aus allen `dependIds` baut Lynq einen DAG, sortiert ihn topologisch und wendet die Ressourcen in dieser Reihenfolge an. Zyklen lehnt der Webhook ab.
+
+```yaml
+- id: configmap
+  nameTemplate: "{{ .uid }}-config"
+  spec: ...
+
+- id: deployment
+  dependIds: [configmap]    # applied only after configmap is ready
+  nameTemplate: "{{ .uid }}-app"
+  spec: ...
+```
+
+### `skipOnDependencyFailure` [#skipondependencyfailure]
+
+Was passiert, wenn eine Abhängigkeit **scheitert**, also ihr Apply fehlschlägt oder sie das Timeout überschreitet. „Noch nicht Ready“ zählt nicht dazu.
+
+- `true` (Standard): Lynq überspringt diese Ressource und meldet das Event `DependencySkipped`.
+- `false`: Lynq wendet sie trotzdem an und meldet `DependencyFailedButProceeding`.
+
+Startet eine Abhängigkeit noch und ist deshalb nicht Ready, **blockiert** sie die abhängigen Ressourcen ohne Meldung. Ein Event gibt es dann nicht, und `skipOnDependencyFailure` greift erst, wenn die Abhängigkeit wirklich scheitert.
+
+## Rollout konfigurieren (ab v1.1.16) [#rollout-configuration-v1116]
+
+Hier legst du fest, wie viele LynqNodes Lynq gleichzeitig aktualisiert, wenn sich das Template der LynqForm ändert.
+
+```yaml
+rollout:
+  maxSkew: 5                   # update at most 5 nodes at a time
+  progressDeadlineSeconds: 600 # report a node update that is not Ready within 10 minutes
+```
+
+<Illustration id="rollout-maxskew" />
+
+**So wirkt `maxSkew`:**
+- `0` (Standard): keine Grenze, alle LynqNodes auf einmal
+- `1`: nacheinander, immer nur ein LynqNode
+- `N`: gleitendes Fenster, bis zu N LynqNodes gleichzeitig
+
+Jede LynqForm hat ihren eigenen Rollout. Mehrere LynqForms am selben Hub stören sich nicht.
+
+**So wirkt `restartedAt` (ab v1.2.1):**
+
+Ein neuer Wert in `restartedAt` startet die Pods aller Deployments, StatefulSets und DaemonSets
+(`apps/v1`) in jedem LynqNode neu, so wie `kubectl rollout restart` bei einem einzelnen Workload. Lynq schreibt
+den Wert als Annotation `lynq.sh/restarted-at` in das Pod-Template jedes Workloads. Dadurch steigt die Generation der
+LynqForm, und der Neustart läuft als Rollout: `maxSkew` gibt das Tempo vor, und auch
+`progressDeadlineSeconds` gilt. Ein unveränderter Wert startet nichts neu. Löschst du ihn, fällt die Annotation weg,
+und das ist noch einmal ein Neustart. Workloads mit `creationPolicy: Once` startet Lynq nicht neu.
+Für [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks) ist ein Neustart außerdem eine neue Revision: `preApply`
+läuft vor dem Neustart der Pods, `postApply` danach.
+Der Wert darf weder `{` noch `}` enthalten und höchstens 128 Zeichen lang sein. So rollst du ein veränderliches
+Image-Tag wie `latest` neu aus, siehe [Ein latest-Image aus der CI neu ausrollen](/blog/redeploy-latest-from-ci).
+
+**So wirkt `progressDeadlineSeconds`** (Standard `600`, Bereich `60`–`3600`):
+
+Die Deadline gilt für **Rollouts einer LynqForm**: wenn ein LynqNode auf eine neue Generation der LynqForm wechselt oder
+neu angelegt wird. Der Rollout meldet `phase: Failed`, wenn ein aktualisierter LynqNode (also einer, der schon auf der
+aktuellen Generation ist) eine dieser Bedingungen erfüllt:
+
+- Er ist **gescheitert**: Ressourcen sind fehlgeschlagen oder haben einen Konflikt, oder er ist `Degraded` (Fehler bei Template, Variablen oder
+  Abhängigkeiten, oder ein fehlgeschlagener Lifecycle-Hook).
+- Er ist **seit dem Wechsel auf diese Generation nicht Ready geworden**, und der Wechsel begann vor mehr als
+  `progressDeadlineSeconds`. Solange ein `postApply`-Hook läuft, ist der LynqNode nicht Ready. Auch diese Zeit
+  zählt also mit.
+
+Ändert der Hub nur die Daten eines LynqNodes (Werte der Zeile wie `hostOrUrl`,
+`activate` oder weitere Zuordnungen, bei gleicher Generation der LynqForm), ist das kein Rollout, und
+die Deadline gilt nicht. Wird der LynqNode dabei nicht Ready, gilt er als gescheitert, sobald seine
+Ressourcen ihr `timeoutSeconds` überschreiten. Erst dann wechselt auch der Rollout auf `Failed`.
+
+In `status.rollout.message` stehen die betroffenen LynqNodes (bis zu 5, dann nur noch die Anzahl) mit dem jeweiligen Grund. Beim
+Wechsel auf Failed meldet Lynq einmal das Warning-Event `RolloutFailed`, und
+`lynqform_rollout_phase` zeigt `2`. Werden die LynqNodes Ready oder behebt eine neue Änderung an der LynqForm das Problem,
+verlässt der Rollout `Failed` von selbst und meldet `RolloutRecovered`.
+
+Die Deadline misst nur **Aktualisierungen, die nie fertig wurden**. War ein LynqNode nach der Aktualisierung Ready
+und ist es später nicht mehr (Node-Drain, verlorener Pod, `kubectl rollout restart`), erholt er sich nur. Er hängt
+nicht, und die Deadline lässt den Rollout seinetwegen nie scheitern, egal wie lange die Aktualisierung her ist. Zum
+laufenden Rollout zählt er auch nicht: Zahlen und Phase richten sich nach dem unten beschriebenen Vermerk. Ein
+Rollout mit `Complete` bleibt also `Complete` (mit derselben `completionTime`), während sich ein solcher LynqNode erholt,
+und die Meldung erwähnt ihn: `All 126 nodes updated (1 recovering)`. `updatingNodes` und
+`lynqform_rollout_updating_nodes` zählen nur LynqNodes, deren Aktualisierung noch nicht fertig ist. Scheitert ein
+LynqNode, während er sich erholt, wechselt der Rollout trotzdem sofort auf `Failed`.
+
+`Failed` macht den Stillstand sichtbar, überspringt den LynqNode aber nicht. Ein gescheiterter oder hängender LynqNode behält seinen
+`maxSkew`-Slot. Bei `maxSkew: 1` aktualisiert Lynq also keinen weiteren, bis er sich erholt hat. Auch ein LynqNode, der sich
+gerade erholt, behält seinen Slot. Deshalb kann ein Rollout auf `InProgress` stehen und `updatingNodes: 0` zeigen: Er wartet
+auf die LynqNodes aus der Meldung. Repariere den LynqNode oder nimm
+die Änderung an der LynqForm zurück, dann geht der Rollout weiter.
+
+Ob eine Aktualisierung fertig ist, steht am LynqNode selbst. Sieht der Operator ihn mit der neuen
+Spec Ready, setzt er die Annotation `lynq.sh/rollout-completed-generation` auf die Generation der LynqForm.
+Das ist ein Schreibzugriff pro LynqNode und Rollout. Wechselt der LynqNode auf die nächste Generation, setzt Lynq sie im
+selben Schreibzugriff auf `""` zurück. Ändern sich nur die Daten, bleibt sie unverändert. Dieser Vermerk übersteht deshalb auch einen Neustart des Operators
+oder einen Leader-Wechsel: Für einen fertigen LynqNode läuft danach keine Deadline, und bei einem unfertigen zählt weiter der
+Beginn seiner Aktualisierung, nicht der Neustart. LynqNodes aus einer Operator-Version ohne diese
+Annotation gelten als fertig. Den Rollout halten sie nur auf, wenn sie scheitern. Gehst du auf eine solche
+Version zurück und danach wieder hoch, tragen LynqNodes, die die alte Version auf eine neuere Generation gebracht hat, noch den Vermerk der
+älteren Generation. Dieser Rollout gilt dann als nicht fertig, und die Deadline läuft.
+
+Das prüft der Operator bei jedem Sync des Hubs (`syncInterval`). Ist ein LynqNode nach der Aktualisierung nur kurz Ready
+und fällt vor dem nächsten Sync wieder zurück, sieht der Operator das nicht. Die Aktualisierung gilt dann als nicht fertig.
+
+## Status [#status]
+
+```yaml
+status:
+  observedGeneration: int64
+  totalNodes: int32            # Total LynqNodes using this form
+  readyNodes: int32            # LynqNodes with Ready=True
+
+  rollout:                     # Only populated when maxSkew > 0
+    phase: string              # Idle | InProgress | Failed | Complete (Failed: see progressDeadlineSeconds)
+    targetGeneration: int64
+    totalNodes: int32
+    updatedNodes: int32        # Updated to target generation
+    updatingNodes: int32       # Updated, update not completed yet (not counting recovering nodes)
+    readyUpdatedNodes: int32   # Updated AND ready for the updated spec now (observedGeneration caught up)
+                               # updatedNodes - updatingNodes - readyUpdatedNodes = recovering nodes:
+                               # completed the update, not Ready now. Complete counts them as done.
+    startTime: timestamp
+    completionTime: timestamp  # When the rollout completed, or when it turned Failed
+    message: string            # On Failed: the stalled nodes and why; otherwise counts, incl. recovering
+
+  conditions:
+  - type: Valid
+    status: "True" | "False"
+    reason: ValidationPassed | ValidationFailed
+    message: string
+  - type: Applied
+    status: "True" | "False"
+    reason: string
+    message: string
+```
+
+## Validierung [#validation]
+
+Der Admission-Webhook prüft:
+- `spec.hubId` darf nicht leer sein. Ob es den LynqHub gibt, prüft der LynqForm-Controller (Event `HubNotFound`). Nach dem Anlegen lässt sich `hubId` nicht mehr ändern
+- Jede `TResource.id` muss gesetzt und unter allen Ressourcen und Hooks der LynqForm eindeutig sein
+- `dependIds` darf nur IDs aus derselben LynqForm nennen
+- `dependIds` darf keine Zyklen bilden
+- `nameTemplate` und `labelsTemplate`/`annotationsTemplate` müssen gültige Go-Templates sein und nur vorhandene Funktionen aufrufen. Der Webhook parst sie, führt sie aber nicht aus. Deshalb ist jede Variable aus `extraValueMappings` erlaubt. Fehlt sie in einer Zeile, scheitert deren LynqNode beim Rendern
+- Jede Hook-`id` muss gesetzt und eindeutig sein. Die CRD erlaubt zudem nur Kleinbuchstaben, Ziffern und `-`, mit einem Buchstaben oder einer Ziffer am Anfang und Ende, höchstens 40 Zeichen
+- Jede Hook-`spec` muss ein `Job` aus `batch/v1` mit gesetztem `spec.template` sein. Setzt der Job `metadata.name`, `generateName` oder `namespace`, gibt es nur eine Warnung: Den Namen vergibt Lynq, und der Job läuft im Namespace des LynqNodes
+
+## Beispiel [#example]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: web-app
+  namespace: lynq-system
+spec:
+  hubId: production-nodes
+
+  configMaps:
+  - id: config
+    nameTemplate: "{{ .uid }}-config"
+    spec:
+      apiVersion: v1
+      kind: ConfigMap
+      data:
+        PLAN: "{{ .planId }}"
+        REGION: "{{ .region }}"
+
+  deployments:
+  - id: app
+    dependIds: [config]
+    nameTemplate: "{{ .uid }}-app"
+    creationPolicy: WhenNeeded
+    deletionPolicy: Delete
+    waitForReady: true
+    timeoutSeconds: 300
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: 1
+        selector:
+          matchLabels:
+            app: "{{ .uid }}"
+        template:
+          metadata:
+            labels:
+              app: "{{ .uid }}"
+          spec:
+            containers:
+            - name: app
+              image: myapp:latest
+              envFrom:
+              - configMapRef:
+                  name: "{{ .uid }}-config"
+
+  services:
+  - id: svc
+    nameTemplate: "{{ .uid }}-svc"
+    waitForReady: false
+    spec:
+      apiVersion: v1
+      kind: Service
+      spec:
+        selector:
+          app: "{{ .uid }}"
+        ports:
+        - port: 80
+          targetPort: 8080
+```
+
+## Alle Felder [#all-fields]
+
+Alle Felder der CRD, direkt aus dem Schema gelesen. Was mehr Erklärung braucht, steht in den Abschnitten oben.
+
+### Spec [#spec-1]
+
+<CrdFields kind="LynqForm" root="spec" />
+
+### Status [#status-1]
+
+<CrdFields kind="LynqForm" root="status" />
+
+## Siehe auch [#see-also]
+
+- [Templates](/docs/guides/templates): Syntax, Funktionen und Variablen
+- [Policies](/docs/concepts/policies): Verhalten und empfohlene Kombinationen
+- [Abhängigkeiten](/docs/concepts/dependencies): Reihenfolge und Umgang mit Fehlern
+- [LynqHub-API](/docs/reference/lynqhub): Datenquelle und Sync
+- [LynqNode-API](/docs/reference/lynqnode): Status und Lebenszyklus der LynqNodes
+- [API-Übersicht](/docs/reference/api): gemeinsame Typen und kubectl-Befehle

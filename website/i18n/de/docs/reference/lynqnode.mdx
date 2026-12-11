@@ -1,0 +1,244 @@
+---
+title: "LynqNode: API-Referenz"
+description: "API-Referenz der CRD LynqNode: automatisch erzeugte Spec, Conditions, readyResources, appliedResources und Annotationen für den Lebenszyklus."
+source: "2ef27c0f1681"
+---
+**Kind:** `LynqNode`  
+**API-Version:** `operator.lynq.sh/v1`  
+**Gruppe:** `operator.lynq.sh`
+
+Ein LynqNode steht für eine aktive Datenbankzeile × eine LynqForm. Der LynqHub-Controller legt ihn an und löscht ihn wieder. Selbst anlegen oder bearbeiten musst du LynqNodes normalerweise nicht.
+
+→ [Lebenszyklus der Ressourcen](/docs/concepts/lifecycle) · [API-Übersicht](/docs/reference/api)
+
+## Spec [#spec]
+
+Die Spec erzeugt der Hub-Controller. Sie ist aufgebaut wie die der LynqForm, und die Werte der Template-Variablen stehen in `metadata.annotations`. Von Hand bearbeitet sie kaum jemand.
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqNode
+metadata:
+  name: acme-corp-web-app            # format: {uid}-{form-name}
+  namespace: lynq-system
+  annotations:                       # written by the LynqHub from the row
+    lynq.sh/hostOrUrl: "https://acme.example.com"  # deprecated hostOrUrl mapping
+    lynq.sh/activate: "true"                       # .activate
+    lynq.sh/extra: '{"planId":"enterprise"}'       # extraValueMappings, as JSON
+    lynq.sh/hubId: production-nodes
+    lynq.sh/template-generation: "3"               # LynqForm generation this node was rendered from
+    lynq.sh/rollout-update-start: "2025-01-15T10:30:00Z"
+    lynq.sh/rollout-completed-generation: "3"      # "" until the update completes
+    # lynq.sh/delete-reason is written just before the LynqHub deletes the node
+  labels:
+    lynq.sh/hub: production-nodes    # source hub
+    lynq.sh/uid: acme-corp
+spec:
+  uid: string                        # Node unique identifier
+  templateRef: string                # LynqForm name that generated this node
+
+  # Rendered resource arrays — same structure as LynqForm
+  deployments: []
+  services: []
+  # ... (all resource types)
+
+  hooks:                             # LynqForm spec.hooks, copied when the node is created or updated
+    preApply: []
+    postApply: []
+    preDelete: []
+    postDelete: []
+```
+
+## Status [#status]
+
+```yaml
+status:
+  observedGeneration: int64
+  desiredResources: int32            # Total resources in the form
+  readyResources: int32              # Resources with ready condition met
+  failedResources: int32             # Resources that failed to apply or timed out (conflicts are counted in conflictedResources only)
+  skippedResources: int32            # Resources skipped due to dependency failures
+  skippedResourceIds: []string       # IDs of skipped resources
+
+  appliedResources: []string         # Current set of tracked resources
+                                     # Format: "Kind/namespace/name@id"
+                                     # Example: "Deployment/default/acme-app@app"
+
+  lastFullReconcileAt: timestamp     # Baseline used to schedule the next
+                                     # periodic force-reapply (drift correction).
+                                     # See "lastFullReconcileAt" below.
+
+  hooks:                             # Lifecycle hook state; absent on nodes without hooks
+    phase: string                    # PreApply | Applying | PostApply | Synced | Failed |
+                                     # PreDelete | Cleanup | PostDelete
+    revision: string                 # Revision the apply hooks are working on
+    completedRevision: string        # Last revision whose apply hooks all succeeded
+    current:                         # Hook run in progress, or the one that failed
+      stage: string                  # PreApply | PostApply | PreDelete | PostDelete
+      id: string
+      job: string                    # Job name of this run
+      attempt: int32                 # Runs of this hook for this revision, from 1
+      startedAt: timestamp
+      finishedAt: timestamp
+    retryToken: string               # Last lynq.sh/retry-hooks value acted on
+    message: string
+
+  conditions:
+  - type: Ready
+    status: "True" | "False" | "Unknown"
+    reason: string
+    message: string
+    lastTransitionTime: timestamp
+  - type: Progressing
+    status: "True" | "False"
+    reason: string
+  - type: Degraded
+    status: "True" | "False"
+    reason: string
+    message: string
+  - type: Conflicted
+    status: "True" | "False"
+    reason: string
+```
+
+`kubectl get lynqnodes` zeigt `status.hooks.phase` in der Spalte `Hook`. Mehr dazu unter [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks).
+
+## Conditions [#conditions]
+
+Was jeder Grund bedeutet und was du tun kannst: [Gründe in den Conditions](/docs/reference/conditions).
+
+### Ready [#ready]
+
+`True`, wenn alle gewünschten Ressourcen Ready sind. Hat die LynqForm `preApply`- oder `postApply`-Hooks, müssen auch die Hooks der aktuellen Revision erfolgreich gewesen sein (`status.hooks.phase: Synced`).
+
+| Grund | Status | Bedeutung |
+|--------|--------|---------|
+| `Reconciled` | True | Alle Ressourcen sind Ready |
+| `ResourcesFailedAndConflicted` | False | Es gibt gescheiterte Ressourcen und solche mit Konflikt |
+| `ResourcesConflicted` | False | Mindestens eine Ressource hat einen Konflikt |
+| `ResourcesFailed` | False | Mindestens eine Ressource ließ sich nicht anwenden |
+| `NotAllResourcesReady` | False | Die Ressourcen sind da, aber noch nicht alle Ready |
+| `HookRunning` | False | Ein Lifecycle-Hook der aktuellen Revision läuft oder steht noch aus. Nicht Degraded |
+| `HookFailed` | False | Ein Lifecycle-Hook ist fehlgeschlagen (auch `Degraded=True`) |
+| `VariablesBuildError` | False | Die Template-Variablen ließen sich nicht aus den Annotationen lesen (auch `Degraded=True`) |
+| `DependencyError` | False | Der Abhängigkeitsgraph ließ sich nicht aufbauen (`Degraded=True`, `DependencyCycle`) |
+| `SortError` | False | Für die Ressourcen ergab sich keine Reihenfolge (`Degraded=True`, `DependencyCycle`) |
+
+### Degraded [#degraded]
+
+`True`, wenn jemand eingreifen muss: bei gescheiterten Ressourcen, Konflikten, einem fehlgeschlagenen Lifecycle-Hook oder Fehlern bei Templates, Variablen und Abhängigkeiten. Das gilt auch, wenn der Reconcile durchgelaufen ist. Sind Ressourcen nur noch nicht Ready, weil sie ausgerollt werden oder verlorene Pods ersetzen, ist der LynqNode nicht Degraded. Er zeigt dann `Ready=False` mit dem Grund `NotAllResourcesReady`. Dasselbe gilt für einen laufenden Hook: `Ready=False` mit dem Grund `HookRunning`.
+
+| Grund | Status | Bedeutung |
+|--------|--------|---------|
+| `Healthy` | False | Alles in Ordnung |
+| `ResourceFailuresAndConflicts` | True | Gescheiterte Ressourcen und Konflikte |
+| `ResourceFailures` | True | Gescheiterte Ressourcen |
+| `ResourceConflicts` | True | Ressourcen mit Konflikt |
+| `HookFailed` | True | Ein Lifecycle-Hook mit `failurePolicy: Fail` ist fehlgeschlagen |
+| `VariablesBuildError` | True | Die Template-Variablen ließen sich nicht aus den Annotationen lesen |
+| `DependencyCycle` | True | `dependIds` bilden einen Zyklus, Lynq wendet nichts an |
+| `ResourcesNotReady` | – | Wird nicht mehr gemeldet. Dass Ressourcen nicht Ready sind, macht einen LynqNode allein nicht Degraded (siehe `NotAllResourcesReady` unter Ready) |
+
+### Progressing [#progressing]
+
+`True`, solange ein Reconcile läuft.
+
+### Conflicted [#conflicted]
+
+`True`, wenn eine Ressource einen SSA-Konflikt mit einem anderen Field Manager hat.
+
+## `appliedResources` [#appliedresources]
+
+Liste aller Ressourcen, die Lynq gerade verwaltet. Format: `Kind/namespace/name@id`.
+
+```
+["Deployment/default/acme-app@app", "Service/default/acme-svc@svc"]
+```
+
+Bei jedem Reconcile vergleicht Lynq diese Liste mit dem aktuellen Template. Steht eine Ressource in `appliedResources`, aber nicht mehr im Template, gilt sie als verwaist. Was dann passiert, bestimmt die `deletionPolicy`, die an ihr als Annotation gespeichert ist.
+
+## `lastFullReconcileAt` [#lastfullreconcileat]
+
+Nach diesem Zeitstempel plant der Controller den nächsten Force-Reapply, also die regelmäßige Drift-Korrektur. Sobald `time.Since(lastFullReconcileAt) >= ForceReapplyInterval` gilt (standardmäßig 10 Minuten), wendet der nächste Reconcile jede untergeordnete Ressource an, ohne vorher zu prüfen, ob er sie überspringen kann. Das fängt externe Änderungen auf, die `lynq.sh/applied-hash` an einer Ressource unverändert lassen. Der Vergleich der Annotation allein würde sie nicht bemerken.
+
+Fehlt das Feld (nil), hat der Controller für diesen LynqNode noch keinen Ausgangspunkt. Entweder ist der LynqNode ganz neu, oder der Controller wurde neu gestartet und sieht ihn zum ersten Mal. Dann trägt er `now` ein und wartet bis zum ersten Force-Reapply ein volles Intervall. Sonst würde jeder Neustart des Controllers alle LynqNodes auf einmal neu anwenden.
+
+Dazu gehören zwei Annotationen an den untergeordneten Ressourcen:
+- `lynq.sh/applied-hash`: Hash der Soll-Spec vom letzten erfolgreichen Apply. Stimmt er mit dem neu berechneten Hash überein, überspringt Lynq die Ressource.
+- `lynq.sh/apply-start-time`: Zeitpunkt des letzten Apply. Bleibt die Spec gleich, bleibt auch dieser Wert. Ab hier läuft das Readiness-Timeout, nicht ab `creationTimestamp`.
+
+Beide Annotationen schreibt Lynq im selben SSA- oder Update-Aufruf wie die Ressource, ohne nachgeschobenen MergePatch. So trifft die Prüfung nie auf einen halb geschriebenen Stand.
+
+## Lebenszyklus [#lifecycle]
+
+### Anlegen [#creation]
+
+Für jede Kombination `activeRow × referencingForm` legt der LynqHub einen LynqNode an. Danach arbeitet der LynqNode-Controller diese Schritte ab:
+1. Finalizer `lynqnode.operator.lynq.sh/finalizer` setzen
+2. Templates mit den Variablen aus `metadata.annotations` rendern
+3. Abhängigkeitsgraph aus `dependIds` aufbauen
+4. Bei einer neuen Revision die `preApply`-Hooks ausführen. Erst wenn sie erfolgreich waren, wendet Lynq etwas von der Revision an
+5. Ressourcen in topologischer Reihenfolge anwenden
+6. Warten, bis sie Ready sind (je nach `waitForReady` / `timeoutSeconds`)
+7. Sobald alle Ressourcen Ready sind, die `postApply`-Hooks ausführen. Erst wenn sie erfolgreich waren, ist der LynqNode Ready
+8. Status aktualisieren
+
+### Löschen [#deletion]
+
+Wird der LynqNode gelöscht, übernimmt der Finalizer:
+1. `preDelete`-Hooks
+2. Aufräumen:
+   - Ressourcen mit `deletionPolicy: Delete`: aus dem Cluster entfernen
+   - Ressourcen mit `deletionPolicy: Retain`: als verwaist markieren und behalten
+3. `postDelete`-Hooks
+
+Danach wird der Finalizer entfernt, und Kubernetes löscht den LynqNode. Scheitert ein Delete-Hook mit `failurePolicy: Fail`, bleibt der Finalizer, und der Hook läuft nach einer Wartezeit erneut. Die Wartezeit beginnt bei 30 Sekunden und verdoppelt sich auf bis zu 5 Minuten. Siehe auch [Wann Delete-Hooks übersprungen werden](/docs/concepts/lifecycle-hooks#when-are-delete-hooks-skipped).
+
+### Regelmäßiger Abgleich [#periodic-reconciliation]
+
+Alle 30 Sekunden gleicht der LynqNode-Controller jeden LynqNode erneut ab und erkennt so, wenn sich der Status einer Ressource geändert hat, etwa weil ein Deployment Ready wurde. Zusätzlich beobachtet er 14 Ressourcentypen. Der Status ist dadurch höchstens etwa 30 Sekunden alt.
+
+## kubectl-Befehle [#kubectl-reference]
+
+```bash
+# List all nodes with status
+kubectl get lynqnodes -n lynq-system
+
+# Check ready/desired ratio
+kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
+
+# View all conditions
+kubectl get lynqnode <name> -o jsonpath='{range .status.conditions[*]}{.type}: {.status} ({.reason}){"\n"}{end}'
+
+# Find resources managed by this node
+kubectl get all -l lynq.sh/node=<name>
+
+# Find skipped resources (dependency failures)
+kubectl get lynqnode <name> -o jsonpath='{.status.skippedResourceIds}'
+
+# Trigger a reconcile (no code reads this annotation; any annotation change fires the watch)
+kubectl annotate lynqnode <name> lynq.sh/force-reconcile=$(date +%s) --overwrite
+
+# Watch ready count
+watch kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
+```
+
+## Alle Felder [#all-fields]
+
+Alle Felder der CRD, direkt aus dem Schema gelesen. Was mehr Erklärung braucht, steht in den Abschnitten oben.
+
+### Spec [#spec-1]
+
+<CrdFields kind="LynqNode" root="spec" />
+
+### Status [#status-1]
+
+<CrdFields kind="LynqNode" root="status" />
+
+## Siehe auch [#see-also]
+
+- [Lebenszyklus der Ressourcen](/docs/concepts/lifecycle): Tracking-Labels, verwaiste Ressourcen, wieder übernehmen, andere Namespaces
+- [Troubleshooting](/docs/operate/troubleshooting): LynqNodes, die Degraded sind oder hängen
+- [LynqHub-API](/docs/reference/lynqhub): der Hub dahinter
+- [LynqForm-API](/docs/reference/lynqform): Bauplan der Ressourcen
+- [API-Übersicht](/docs/reference/api): gemeinsame Typen und kubectl-Befehle

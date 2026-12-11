@@ -1,0 +1,206 @@
+---
+title: "Architecture"
+description: "Lynq exécute un contrôleur par CRD et écrit chaque ressource avec Server-Side Apply. Réconciliation, correction de la dérive, suivi des ressources et réglages de performance."
+source: "5387ff496eba"
+---
+Lynq se compose de trois contrôleurs, un par CRD, et d’un moteur d’apply qui écrit chaque ressource avec Server-Side Apply. Le contrôleur LynqHub transforme les lignes en LynqNodes, et le contrôleur LynqNode transforme chaque LynqNode en ressources.
+
+## Vue d’ensemble [#system-overview]
+
+```mermaid
+flowchart LR
+    DB[(Lignes)]
+    Hub["LynqHub"]
+    Form["LynqForm"]
+    Node["LynqNode"]
+    Res["Ressources"]
+
+    DB -->|toutes les 30 s| Hub
+    Hub -->|un par ligne| Node
+    Form -->|template| Node
+    Node -->|applique| Res
+
+    class Hub hub
+    class Form form
+    class Node node
+    class Res k8s
+```
+
+<Callout type="info" title="Sources de données prises en charge">
+
+Pour choisir une source de données et configurer sa table ou sa vue, suivez le [guide des sources de données](/docs/guides/datasource).
+
+</Callout>
+
+## Les composants en bref [#components-at-a-glance]
+
+| Composant | Rôle | Exemple |
+|-----------|---------|---------|
+| **LynqHub** | Lit la source de données et crée les LynqNodes | 3 lignes actives × 2 LynqForms → 6 LynqNodes |
+| **LynqForm** | Décrit les ressources à créer pour chaque ligne | Deployment + Service par LynqNode actif |
+| **LynqNode** | Représente une ligne × un LynqForm | `acme-corp-web-app` → 5 ressources Kubernetes |
+
+**Nommage** : un LynqNode s’appelle `{uid}-{form-name}`. Un hub avec 3 lignes actives (`acme`, `beta`, `corp`) et 2 LynqForms (`web-app`, `worker`) crée 6 LynqNodes : `acme-web-app`, `acme-worker`, `beta-web-app`, `beta-worker`, `corp-web-app`, `corp-worker`.
+
+## Déroulement de la réconciliation [#reconciliation-flow]
+
+Deux boucles tournent indépendamment. Le contrôleur LynqHub aligne l’ensemble des LynqNodes sur les lignes actives :
+
+```mermaid
+sequenceDiagram
+    participant DB as Source de données
+    participant Hub as Contrôleur LynqHub
+    participant API as API Kubernetes
+
+    loop À chaque syncInterval (30 s par défaut)
+        Hub->>DB: SELECT des colonnes mappées
+        DB-->>Hub: Lignes
+        Hub->>Hub: Garde les lignes actives
+        Hub->>API: Crée ou met à jour les LynqNodes
+        Hub->>API: Supprime les LynqNodes en trop
+        Hub->>API: Met à jour le status du LynqHub
+    end
+```
+
+Le contrôleur LynqNode amène les ressources de chaque LynqNode à l’état voulu. Une ressource qui n’est pas encore Ready ne le bloque pas : celles qui en dépendent sont réexaminées à la réconciliation suivante.
+
+```mermaid
+sequenceDiagram
+    participant Node as Contrôleur LynqNode
+    participant API as API Kubernetes
+
+    Node->>API: Lit le LynqNode
+    opt Nouvelle révision
+        Node->>API: Lance les Jobs des hooks preApply
+    end
+    Node->>Node: Trie les ressources selon dependIds
+    loop Chaque ressource dont les dépendances sont Ready
+        Node->>Node: Génère le spec
+        Node->>API: Server-Side Apply, si changement
+        API-->>Node: Ready ou pas encore
+    end
+    opt Nouvelle révision, toutes les ressources Ready
+        Node->>API: Lance les Jobs des hooks postApply
+    end
+    Node->>API: Met à jour le status du LynqNode
+```
+
+## Les trois contrôleurs [#three-controller-design]
+
+### Contrôleur LynqHub [#lynqhub-controller]
+
+Il se synchronise avec la base à chaque `spec.source.syncInterval` (30 s par défaut) :
+
+1. Il interroge la source de données externe et ne garde que les lignes où `activate` est vrai.
+2. Il calcule l’ensemble de LynqNodes voulu : `referencingForms × activeRows`.
+3. Il crée les LynqNodes manquants, met à jour les existants et supprime ceux en trop. Avant de supprimer un LynqNode, il en inscrit la raison dans `lynq.sh/delete-reason` (`row-deleted`, `deactivated` ou `form-unlinked`), que les hooks de suppression lisent dans `.deleteReason`.
+4. Il enregistre des événements sur le LynqHub : `NodeDeleting`, `NodeDeleted`, `NodeDeletionFailed`.
+5. Il met à jour `status.{referencingTemplates, desired, ready, failed}`.
+
+### Contrôleur LynqForm [#lynqform-controller]
+
+Il vérifie qu’un LynqForm est utilisable, et enregistre un événement quand il ne l’est pas :
+- `spec.hubId` désigne un LynqHub existant (`HubNotFound`)
+- Les ID de ressources sont uniques dans le LynqForm (`DuplicateResourceIDs`)
+- `dependIds` ne forme aucun cycle (`DependencyValidationFailed`)
+
+La syntaxe des templates Go est vérifiée plus tôt, par le webhook de validation du LynqForm, à sa création ou à sa modification.
+
+### Contrôleur LynqNode [#lynqnode-controller]
+
+C’est lui qui crée et met à jour les ressources. Il s’exécute quand un LynqNode est créé ou modifié, quand une ressource enfant change (watches `Owns()`), et toutes les 30 secondes :
+
+1. **Finalizer.** Lors d’une suppression, il exécute les hooks `preDelete`, nettoie les ressources, exécute les hooks `postDelete`, puis retire le finalizer (`lynqnode.operator.lynq.sh/finalizer`). Voir [Hooks de cycle de vie](/docs/concepts/lifecycle-hooks).
+2. **Rendu des templates.** Il génère le spec de chaque ressource avec les données du LynqNode.
+3. **Détection des ressources orphelines.** Il compare `status.appliedResources` à l’ensemble de ressources voulu et traite chaque ressource orpheline selon sa `DeletionPolicy`.
+4. **Résolution des dépendances.** Il construit un DAG à partir de `dependIds`. Un cycle fait échouer la réconciliation aussitôt.
+5. **Hooks `preApply`.** Pour une nouvelle révision, il lance les Jobs des hooks `preApply`. Tant qu’ils n’ont pas réussi, rien de la révision n’est appliqué, pas même le nettoyage des ressources orphelines.
+6. **Faut-il une réapplication forcée ?** Si `time.Since(status.lastFullReconcileAt) >= ForceReapplyInterval` (10 minutes par défaut), il met `forceReapply=true` : ce passage réapplique toutes les ressources sans vérifier si elles ont changé. Si `lastFullReconcileAt` est vide, il y inscrit l’heure courante et la première réapplication forcée attend un intervalle complet. Un redémarrage du contrôleur ne provoque donc pas une avalanche de réapplications.
+7. **Apply des ressources.** Il les applique dans l’ordre topologique. Une ressource est ignorée si le `lynq.sh/applied-hash` de l’objet en place correspond au hash voulu et que `forceReapply` vaut false, ou si une dépendance a échoué et que `skipOnDependencyFailure` vaut true.
+8. **Attente de la readiness.** Avec `waitForReady: true` (par défaut), il attend que la ressource soit Ready. Le délai (`timeoutSeconds`, 300 par défaut) court à partir de l’annotation `lynq.sh/apply-start-time`, inscrite quand un spec modifié est appliqué et gardée tant que le spec ne change pas.
+9. **Hooks `postApply`.** Une fois toutes les ressources d’une nouvelle révision Ready, il lance les Jobs des hooks `postApply`. Le LynqNode n’est Ready qu’après leur succès.
+10. **Mise à jour du status.** Il écrit `readyResources`, `failedResources`, `desiredResources` et `appliedResources`. Après une réapplication forcée réussie, il met `lastFullReconcileAt` à l’heure courante.
+
+Les hooks s’exécutent une fois par révision, c’est-à-dire à chaque changement du LynqForm ou de la ligne. La réapplication forcée, la correction de la dérive et la perte de l’état Ready ne changent pas la révision et ne lancent jamais de hook.
+
+## Principes de conception [#key-design-patterns]
+
+### Server-Side Apply (SSA) [#server-side-apply-ssa]
+
+Chaque ressource est appliquée avec SSA et `fieldManager: lynq-operator`. Conséquences :
+- Lynq ne possède que les champs qu’il définit. D’autres contrôleurs (HPA, ESO, webhooks de mutation Kyverno) peuvent en posséder d’autres, et Lynq n’y touche pas.
+- Quand un champ que Lynq veut modifier appartient à un autre field manager, l’apply signale un conflit.
+- `ConflictPolicy: Force` applique avec `force=true`. Cela ne marche qu’avec SSA, pas avec `patchStrategy: merge` ou `replace`.
+- La dérive est corrigée de deux façons, décrites ci-dessous.
+
+### Correction de la dérive [#drift-correction]
+
+1. **Par les watches (immédiate).** Les watches `Owns()` sur les ressources enfants se déclenchent quand `metadata.generation` ou une annotation hors `lynq.sh/*` change. Si la modification externe a aussi changé ou supprimé `lynq.sh/applied-hash`, la réconciliation suivante constate que le hash diffère et réapplique la ressource. Si elle a laissé `applied-hash` intact, l’apply est sauté et la seconde voie prend le relais.
+2. **Par la réapplication forcée périodique (toutes les 10 minutes environ, selon `lastFullReconcileAt`).** À chaque `ForceReapplyInterval`, le contrôleur réapplique toutes les ressources enfants sans vérifier si elles ont changé. Il rattrape ainsi les modifications externes qui ont laissé `applied-hash` intact.
+
+`lynq.sh/applied-hash` et `lynq.sh/apply-start-time` sont écrits dans la même requête SSA ou Update que la ressource, sans MergePatch ensuite. Comme tout part en une seule écriture, Lynq peut décider de sauter un apply sur la seule foi des annotations, sans risque de race condition.
+
+### Suivi des ressources [#resource-tracking]
+
+Lynq choisit entre deux mécanismes, selon le namespace de la ressource et sa politique de suppression :
+
+| Cas | Mécanisme | Raison |
+|----------|-----------|-----|
+| Même namespace, `DeletionPolicy: Delete` | OwnerReference | Le garbage collector de Kubernetes supprime la ressource avec son LynqNode |
+| Autre namespace, ressources Namespace, `DeletionPolicy: Retain` | Labels `lynq.sh/node` + `lynq.sh/node-namespace` | Une OwnerReference ne peut pas traverser les namespaces ; avec Retain, le cycle de vie se gère à la main |
+
+### Gestion des dépendances [#dependency-management]
+
+```yaml
+deployments:
+  - id: app
+    # ...
+services:
+  - id: svc
+    dependIds: ["app"]   # applies only after app is ready
+    waitForReady: true
+```
+
+Lynq construit un DAG à partir de `dependIds`, refuse les cycles, trie les ressources dans l’ordre topologique et les applique dans cet ordre. Une ressource dont une dépendance n’est pas encore Ready attend, sans événement. Si une dépendance a échoué, c’est `skipOnDependencyFailure` qui décide.
+
+### Gestion des ressources orphelines [#orphan-resource-management]
+
+Quand une ressource est retirée d’un LynqForm, Lynq la repère en comparant `status.appliedResources` (ce qu’il a appliqué la dernière fois) à l’ensemble de ressources voulu. L’annotation `lynq.sh/deletion-policy` inscrite sur la ressource décide de la suite :
+
+- **`DeletionPolicy: Delete`** : la ressource est supprimée.
+- **`DeletionPolicy: Retain`** : la ressource reste, marquée comme orpheline :
+  - Label : `lynq.sh/orphaned: "true"`
+  - Annotation : `lynq.sh/orphaned-at: "<RFC3339>"`
+  - Annotation : `lynq.sh/orphaned-reason: "RemovedFromTemplate"`
+
+Si vous remettez la ressource dans le template, Lynq retire toutes ces marques et la reprend en charge.
+
+```bash
+# Find all orphaned resources cluster-wide
+kubectl get all -A -l lynq.sh/orphaned=true
+```
+
+## Performances [#performance]
+
+### Concurrence des contrôleurs [#controller-concurrency]
+
+```bash
+--hub-concurrency=3    # default
+--form-concurrency=5   # default
+--node-concurrency=10  # default
+```
+
+### Prédicats des watches [#watch-predicates]
+
+Dans le même namespace, Lynq surveille 14 types de ressources avec `Owns()`. Dans les autres, il surveille les mêmes types, plus les Namespaces, avec des `Watches()` fondés sur les labels. Le prédicat commun se déclenche quand changent la génération, une annotation hors `lynq.sh/*` ou un champ de status qui détermine la readiness (nombre de réplicas et de conditions des Deployments, StatefulSets et DaemonSets, nombre de succès et d’échecs des Jobs, état du load balancer des Ingress, nombre de réplicas actuel et voulu des HPA). Un changement de readiness atteint donc le LynqNode sans attendre sa remise en file. Les autres mises à jour qui ne touchent que le status et les réécritures des annotations `lynq.sh/*` de Lynq sont filtrées.
+
+### Remise en file [#requeue-strategy]
+
+Chaque LynqNode est aussi remis en file toutes les 30 secondes (`RequeueAfter: 30s`). Un changement de status qu’aucun événement de watch n’a signalé (un Deployment qui devient Ready) atteint donc le status du LynqNode en 30 secondes au plus.
+
+## Voir aussi [#see-also]
+
+- [Pourquoi Lynq](/docs/why) : ce qu’est Lynq et quand l’utiliser
+- [Référence de l’API](/docs/reference/api) : les schémas des CRD LynqHub, LynqForm et LynqNode
+- [Politiques](/docs/concepts/policies) : création, suppression et conflits
+- [Dépendances](/docs/concepts/dependencies) : graphe, ordre d’apply et gestion des échecs

@@ -3,7 +3,7 @@
 import { stringify } from 'yaml';
 import { localizedProvisioningReason, useWorkbenchText } from './workbench-i18n';
 import { Hexagon } from 'lucide-react';
-import Link from 'next/link';
+import Link from '@/components/i18n/locale';
 import { useMemo, useState } from 'react';
 import type { RenderedNode } from '@/lib/lynq-engine';
 import type { FileName, View } from '@/lib/sim/customers';
@@ -178,11 +178,11 @@ export function CustomerWorkloads({ supported, starting, observed, row: selected
       <p className="min-w-0 break-words text-xs text-lynq-muted">{localizedProvisioningReason(ui, unprovisioned.reason)}</p>
       {editImage && <button type="button" onClick={editImage}
         className="ml-auto min-h-9 rounded-md px-2 text-xs font-semibold text-lynq-primary hover:bg-lynq-surface-muted focus-visible:outline-2 focus-visible:outline-lynq-primary">
-        Edit image
+        {ui('Edit image')}
       </button>}
       {!unprovisioned.image && openConfig && <button type="button" onClick={() => openConfig('lynqform.yaml')}
         className="ml-auto min-h-9 rounded-md px-2 text-xs font-semibold text-lynq-primary hover:bg-lynq-surface-muted focus-visible:outline-2 focus-visible:outline-lynq-primary">
-        Edit LynqForm
+        {ui('Edit LynqForm')}
       </button>}
     </div>
   );

@@ -1,0 +1,342 @@
+---
+title: "策略组合示例"
+description: "在 LynqForm 中组合使用 creationPolicy、deletionPolicy、conflictPolicy 和 patchStrategy 的四个示例：PVC、初始化 Job、应用程序 Deployment 和需要保留的 ConfigMap。"
+source: "1dd1c2a2a24a"
+---
+不同类型的资源，适合不同的 `creationPolicy`、`deletionPolicy`、`conflictPolicy` 和 `patchStrategy` 组合。本文给出四个示例：PVC、初始化 Job、应用程序 Deployment，以及 LynqNode 删除后仍要保留的 ConfigMap。
+
+## 概览 [#overview]
+
+| 示例 | 用途 | 特点 | 策略 |
+|---------|----------|-------------|----------|
+| [示例 1](#example-1-stateful-data-pvc) | 持久化数据 | 创建后不变，删除后保留 | `Once + Retain + Stuck` |
+| [示例 2](#example-2-init-job) | 一次性初始化 | 只运行一次，随 LynqNode 清理 | `Once + Delete + Force` |
+| [示例 3](#example-3-application-deployment) | 主应用程序 | 持续同步，随 LynqNode 清理 | `WhenNeeded + Delete + Stuck` |
+| [示例 4](#example-4-shared-infrastructure) | 共享配置 | 持续同步，删除后保留 | `WhenNeeded + Retain + Force` |
+
+## 如何选择 [#decision-tree]
+
+依次回答下面的问题：
+
+```mermaid
+flowchart TD
+    Start([选择策略组合])
+    Q1{资源是否保存<br/>持久化数据？}
+    Q2{是否只运行一次？}
+    Q3{LynqNode 删除后<br/>是否保留？}
+
+    Result1[示例 1：PVC<br/>Once + Retain + Stuck]
+    Result2[示例 2：初始化 Job<br/>Once + Delete + replace]
+    Result3[示例 3：应用程序 Deployment<br/>WhenNeeded + Delete + Stuck]
+    Result4[示例 4：共享配置<br/>WhenNeeded + Retain + Force]
+
+    Start --> Q1
+    Q1 -->|是| Result1
+    Q1 -->|否| Q2
+    Q2 -->|是| Result2
+    Q2 -->|否| Q3
+    Q3 -->|是| Result4
+    Q3 -->|否| Result3
+
+    class Result1,Result2,Result3,Result4 ok
+```
+
+## 示例 1：有状态数据（PVC） [#example-1-stateful-data-pvc]
+
+**用途：** LynqNode 删除后仍要保留的存储。
+
+### 配置 [#configuration]
+
+```yaml
+persistentVolumeClaims:
+  - id: data
+    creationPolicy: Once        # Create only once
+    deletionPolicy: Retain      # Keep data after node deletion
+    conflictPolicy: Stuck       # Don't overwrite existing PVCs
+    patchStrategy: apply        # Standard SSA
+    nameTemplate: "{{ .uid }}-data"
+    spec:
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 10Gi
+```
+
+### 这样选的原因 [#rationale]
+
+- **`Once`**：PVC 创建后 spec 不应再变，很多 StorageClass 也不支持修改容量。
+- **`Retain`**：创建 PVC 时不设置 ownerReference，所以 LynqNode 删除后，垃圾回收不会删掉它。
+- **`Stuck`**：首次创建时，如果同名 PVC 已由其他字段管理器管理，Lynq 不会覆盖它。
+- **`apply`**：默认的 Server-Side Apply。
+
+### 主要行为 [#key-behaviors]
+
+- 只创建一次，模板改了也不更新。
+- LynqNode 删除后仍保留，Lynq 用标签跟踪它。
+- 只在首次创建时检测冲突。
+- 带有 `created-once` 注解后，不再对它调用 `ApplyResource`。
+
+### 删除后重建 [#delete-and-recreate-scenario]
+
+<Callout type="warn" title="CreationPolicy=Once 的限制">
+
+设置 `creationPolicy: Once` 后，Operator 会跳过所有带 `created-once` 注解的资源。因此重建 LynqNode 时：
+
+- Lynq 不会重新接管该资源。
+- 孤儿标记仍留在资源上。
+- 不会检测冲突，因为没有调用 `ApplyResource`。
+- 资源计为就绪，但并不由 Lynq 管理。
+
+</Callout>
+
+以名为 `acme-data` 的 PVC 为例，过程如下：
+
+```mermaid
+sequenceDiagram
+    participant User as 用户
+    participant Node as LynqNode
+    participant Operator
+    participant PVC as PVC（acme-data）
+
+    Note over Node,PVC: 阶段 1：初始状态
+    User->>Node: 创建 LynqNode（uid: acme）
+    Node->>Operator: 调谐
+    Operator->>PVC: 创建 PVC<br/>+ created-once: true<br/>+ 无 ownerReference
+    Note over PVC: 使用中，只创建一次
+
+    Note over Node,PVC: 阶段 2：删除
+    User->>Node: 删除 LynqNode
+    Node->>Operator: 执行 finalizer
+    Operator->>PVC: 添加孤儿标签<br/>（保留 created-once: true）
+    Note over PVC: 成为孤儿资源，但仍存在<br/>orphaned: true<br/>created-once: true
+
+    Note over Node,PVC: 阶段 3：重建（UID 相同）
+    User->>Node: 创建 LynqNode（uid: acme）
+    Node->>Operator: 调谐
+    Operator->>PVC: 是否存在且带 created-once？
+    PVC-->>Operator: 是，带有 created-once
+    Operator->>Operator: 跳过<br/>计为就绪<br/>不调用 ApplyResource
+    Note over PVC: 仍是孤儿资源<br/>orphaned: true 未移除<br/>created-once: true 未移除
+```
+
+要恢复管理，请手动移除该注解：
+
+```bash
+# Remove the created-once annotation to allow re-adoption
+kubectl annotate pvc acme-data lynq.sh/created-once-
+
+# Next reconciliation will call ApplyResource and remove orphan markers
+```
+
+---
+
+## 示例 2：初始化 Job [#example-2-init-job]
+
+**用途：** 每个 LynqNode 只运行一次的初始化任务，随 LynqNode 一起删除。
+
+如果每个新修订版本都要运行一次迁移，或者 LynqNode 能否就绪取决于任务结果，请改用 `preApply` [生命周期钩子](/docs/concepts/lifecycle-hooks)。钩子对每个修订版本运行一次，失败时会阻止该修订版本应用，并让 LynqNode 变为 `Degraded`，而且钩子的 Job 不计入 LynqNode 的资源。只有在 LynqNode 的整个生命周期内只需运行一次的 Job，才适合用本示例。
+
+### 配置 [#configuration-1]
+
+```yaml
+jobs:
+  - id: init
+    creationPolicy: Once        # Run only once
+    deletionPolicy: Delete      # Clean up after node deletion
+    conflictPolicy: Force       # No effect with patchStrategy: replace
+    patchStrategy: replace      # Exact job spec
+    nameTemplate: "{{ .uid }}-init"
+    spec:
+      apiVersion: batch/v1
+      kind: Job
+      spec:
+        template:
+          spec:
+            containers:
+            - name: init
+              image: busybox
+              command: ["sh", "-c", "echo Initializing {{ .uid }}"]
+            restartPolicy: Never
+```
+
+### 这样选的原因 [#rationale-1]
+
+- **`Once`**：模板改了也不会重新运行 Job。
+- **`Delete`**：LynqNode 删除后，不再需要 Job 的历史记录。
+- **`Force`**：在这个组合中不起作用。Force 只用于 Server-Side Apply（`patchStrategy: apply`）；用 `replace` 时，Lynq 以普通的 Update 写入 Job。
+- **`replace`**：集群中的 Job 与模板的 spec 完全一致。
+
+### 主要行为 [#key-behaviors-1]
+
+- Job 存在期间只运行一次。
+- LynqNode 删除后，由 Kubernetes 垃圾回收删除（通过 ownerReference）。
+- 如果有人删了 Job，Lynq 会重新创建，Job 也会再运行一次：`created-once` 注解在 Job 上，已随 Job 一起删除。
+
+---
+
+## 示例 3：应用程序 Deployment [#example-3-application-deployment]
+
+**用途：** 主应用程序，始终与模板保持同步，随 LynqNode 一起删除。
+
+### 配置 [#configuration-2]
+
+```yaml
+deployments:
+  - id: app
+    creationPolicy: WhenNeeded  # Keep updated
+    deletionPolicy: Delete      # Clean up on deletion
+    conflictPolicy: Stuck       # Safe default
+    patchStrategy: apply        # Kubernetes best practice
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: 2
+        selector:
+          matchLabels:
+            app: "{{ .uid }}"
+        template:
+          metadata:
+            labels:
+              app: "{{ .uid }}"
+          spec:
+            containers:
+            - name: app
+              image: "nginx:latest"
+```
+
+### 这样选的原因 [#rationale-2]
+
+- **`WhenNeeded`**：Deployment 随模板和数据行更新。
+- **`Delete`**：垃圾回收根据 ownerReference 删除它。
+- **`Stuck`**：遇到冲突就停止应用，等待人工处理，而不是覆盖其他字段管理器的值。
+- **`apply`**：使用 Server-Side Apply，模板没有设置的字段仍归其他字段管理器所有。
+
+### 主要行为 [#key-behaviors-2]
+
+- 模板或数据行有变化，就重新应用。
+- 手动修改的字段，如果没有其他字段管理器，会在下一次应用时还原；如果归其他字段管理器所有，在 `Stuck` 下会发生冲突。
+- 模板没有设置的字段，仍由其他控制器管理。
+- LynqNode 删除后，Deployment 连同 ReplicaSet 和 Pod 一起删除。
+- 遇到冲突时停止应用。
+
+---
+
+## 示例 4：共享基础设施 [#example-4-shared-infrastructure]
+
+**用途：** 与模板保持同步的配置。LynqNode 删除后仍要保留，供排查问题或其他资源引用。
+
+### 配置 [#configuration-3]
+
+```yaml
+configMaps:
+  - id: shared-config
+    creationPolicy: WhenNeeded  # Maintain config
+    deletionPolicy: Retain      # Keep config for investigation
+    conflictPolicy: Force       # Operator manages configs
+    patchStrategy: apply        # SSA
+    nameTemplate: "{{ .uid }}-shared-config"
+    spec:
+      apiVersion: v1
+      kind: ConfigMap
+      data:
+        config.json: |
+          {
+            "tenantId": "{{ .uid }}",
+            "environment": "production",
+            "version": "1.0"
+          }
+```
+
+### 这样选的原因 [#rationale-3]
+
+- **`WhenNeeded`**：ConfigMap 的内容随模板和数据行更新。
+- **`Retain`**：其他资源可能引用它，排查问题时也可能用到。创建时不设置 ownerReference，因此不会随 LynqNode 删除。
+- **`Force`**：由 Lynq 接管冲突的字段。
+- **`apply`**：使用 Server-Side Apply，这也是 `Force` 生效的前提。
+
+### 主要行为 [#key-behaviors-3]
+
+- 模板或数据行有变化，就重新应用。
+- 接管冲突的字段。
+- LynqNode 删除后仍保留，Lynq 用标签跟踪它。
+- 其他资源也可以引用它。
+
+### WhenNeeded 资源的删除与重建 [#delete-and-recreate-with-whenneeded]
+
+与示例 1 中的 `Once` PVC 不同，重建 LynqNode 后，Lynq 会重新接管 `WhenNeeded` 资源，孤儿标记在下一次应用时移除：
+
+```mermaid
+sequenceDiagram
+    participant User as 用户
+    participant Node as LynqNode
+    participant Operator
+    participant ConfigMap as ConfigMap<br/>（acme-shared-config）
+
+    Note over Node,ConfigMap: 阶段 1：持续更新
+    User->>Node: 创建 LynqNode（uid: acme）
+    Node->>Operator: 调谐
+    Operator->>ConfigMap: 创建 ConfigMap<br/>标签：lynqnode=acme-web<br/>无 ownerReference
+    Note over ConfigMap: 使用中，由 Lynq 管理<br/>与模板同步
+
+    User->>Node: 修改模板<br/>（更改配置数据）
+    Node->>Operator: 调谐
+    Operator->>ConfigMap: 应用改动<br/>有冲突则强制接管
+    Note over ConfigMap: 已更新为新数据
+
+    Note over Node,ConfigMap: 阶段 2：删除与保留
+    User->>Node: 删除 LynqNode
+    Node->>Operator: 执行 finalizer
+    Operator->>ConfigMap: 移除跟踪标签<br/>添加孤儿标签
+    Note over ConfigMap: 成为孤儿资源，但仍存在<br/>保留最后的数据
+
+    Note over Node,ConfigMap: 阶段 3：重新接管，恢复更新
+    User->>Node: 创建 LynqNode（uid: acme）
+    Node->>Operator: 调谐
+    Operator->>ConfigMap: 是否存在且为孤儿资源？
+    ConfigMap-->>Operator: 是，孤儿资源
+    Operator->>ConfigMap: 重新接管并应用改动
+    Note over ConfigMap: 重新由 Lynq 管理<br/>恢复更新
+
+    User->>Node: 修改模板<br/>（更多改动）
+    Node->>Operator: 调谐
+    Operator->>ConfigMap: 应用改动
+    Note over ConfigMap: 持续同步
+```
+
+示例 4 与示例 1 的区别：
+
+| 对比项 | 示例 1（PVC）<br />Once + Retain | 示例 4（ConfigMap）<br />WhenNeeded + Retain |
+|--------|-----------------------------------|-----------------------------------------------|
+| **更新** | 创建后不再更新 | 模板或数据行每次变化都更新 |
+| **保留** | 是，删除后成为孤儿资源 | 是，删除后成为孤儿资源 |
+| **重新接管** | 否，因 `created-once` 而跳过 | 是，重建后的下一次应用 |
+| **强制接管字段** | 否（`Stuck`） | 是（`Force`） |
+
+---
+
+## 策略组合汇总 [#policy-combinations-summary]
+
+| 对比项 | PVC（有状态） | 初始化 Job | 应用程序 Deployment | 共享配置 |
+|--------|----------------|----------|----------------|---------------|
+| **CreationPolicy** | `Once` | `Once` | `WhenNeeded` | `WhenNeeded` |
+| **DeletionPolicy** | `Retain` | `Delete` | `Delete` | `Retain` |
+| **ConflictPolicy** | `Stuck` | `Force` | `Stuck` | `Force` |
+| **PatchStrategy** | `apply` | `replace` | `apply` | `apply` |
+| **ownerReference** | 无 | 有 | 有 | 无 |
+| **更新** | 从不 | 从不 | 每次变化 | 每次变化 |
+| **LynqNode 删除后保留** | 是 | 否 | 否 | 是 |
+| **清理** | 手动 | 垃圾回收 | 垃圾回收 | 手动 |
+| **修正漂移** | 否（`Once`） | 否（`Once`） | 是 | 是 |
+| **遇到冲突** | 停止 | 用 `replace` 时不起作用 | 停止 | 接管 |
+
+## 另请参阅 [#see-also]
+
+- [策略](/docs/concepts/policies)：各项策略的作用
+- [忽略指定字段](/docs/guides/field-ignore)：忽略单个字段
+- [依赖](/docs/concepts/dependencies)：资源顺序
+- [故障排查](/docs/operate/troubleshooting)：常见的策略问题

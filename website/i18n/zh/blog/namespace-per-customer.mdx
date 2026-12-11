@@ -1,0 +1,151 @@
+---
+title: "不写控制器，用一张 MySQL 表为每个客户创建命名空间"
+description: "在 LynqForm 里声明一个 Namespace，其他资源的 targetNamespace 取自数据行。每启用一行，Lynq 就创建一个命名空间；停用或删除这一行，命名空间也随之删除。在真实集群上完整演示。"
+date: 2026-12-08
+author: Lynq Team
+kind: tutorial
+tags: [multi-tenancy, namespaces]
+source: "bbab4d755d2b"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
+
+写一个 LynqForm，声明一个以数据行命名的 Namespace，再给其他资源都加上 `targetNamespace: "{{ .uid }}"`。表里每启用一行，Lynq 就创建一个命名空间和里面的资源；停用或删除这一行，它们也会随之删除。
+
+**本文内容**
+
+- [准备工作](#what-do-you-need)
+- [怎么定义一个客户的命名空间？](#how-do-i-describe-one-customers-namespace)
+- [Lynq 会创建什么？](#what-does-lynq-create)
+- [命名空间已经存在会怎样？](#what-happens-when-the-namespace-already-exists)
+- [客户离开后会怎样？](#what-happens-when-a-customer-leaves)
+- [客户离开后，怎么保留命名空间？](#how-do-i-keep-the-namespace-when-a-customer-leaves)
+- [本文不涉及](#what-does-this-not-cover)
+- [常见问题](#faq)
+
+## 准备工作 [#what-do-you-need]
+
+需要一个运行 Lynq 的集群，以及[快速开始](/docs/quickstart)里的 MySQL 数据库。本教程会新建一张表，里面有三个客户，每个客户对应一种套餐：
+
+<RepoFile path="examples/namespace-per-customer/rows.sql" />
+
+LynqHub 放在单独的命名空间 `tenants` 里，读取这张表，并把 `plan` 传给模板：
+
+<RepoFile path="examples/namespace-per-customer/lynqhub.yaml" />
+
+Lynq 自带的 RBAC 角色只覆盖在 LynqForm 里有专属字段的资源类型。下面的 ResourceQuota 写在 `manifests` 里，所以要先授权。否则它会应用失败，报错 `resourcequotas "quota" is forbidden`，依赖它的资源也都会跳过：
+
+<RepoFile path="examples/namespace-per-customer/rbac.yaml" />
+
+## 怎么定义一个客户的命名空间？ [#how-do-i-describe-one-customers-namespace]
+
+Namespace 和里面的所有资源，都写在同一个 LynqForm 里：
+
+<RepoFile path="examples/namespace-per-customer/lynqform.yaml" />
+
+- **Namespace** 以数据行的 `uid` 命名。
+- **ResourceQuota** 写在 `manifests` 里，没有专属字段的资源类型都放在这里。配额大小取决于 `.plan`。
+- **NetworkPolicy** 只放行同一命名空间内 Pod 的流量。Lynq 只负责创建，是否真正生效取决于你的网络插件。
+- **Deployment** 是客户的应用程序。它的 Pod 设了资源请求，因为一旦配额限制了 `requests.cpu`，没设请求的 Pod 就会被拒绝。
+
+除了 Namespace，每个资源都设了 `targetNamespace: "{{ .uid }}"` 和 `dependIds: [ns]`，所以会等客户的命名空间建好之后，再创建到里面。
+
+## Lynq 会创建什么？ [#what-does-lynq-create]
+
+在 `tenants` 里应用 LynqHub 和 LynqForm，每个启用的行都会对应一个 LynqNode：
+
+<Captured name="ns-01-get-nodes" />
+
+每个 LynqNode 都有自己的命名空间。Lynq 给命名空间打上标签，标明由哪个 LynqNode 管理：
+
+<Captured name="ns-02-get-namespaces" />
+
+随便看一个，里面有配额、网络策略和应用程序：
+
+<Captured name="ns-03-get-acme" />
+
+配额大小跟着 plan 列走：
+
+<Captured name="ns-04-quotas" />
+
+## 命名空间已经存在会怎样？ [#what-happens-when-the-namespace-already-exists]
+
+Lynq 会接管已有的命名空间，但不会动别人管理的字段。假设命名空间 `delta` 已经存在，里面有人手动设过配额：
+
+<Captured name="ns-05-existing-namespace" />
+
+这时，表里新增了一行 `delta`：
+
+<Captured name="ns-06-insert-delta" />
+
+命名空间本身没有冲突，所以 Lynq 接管了它。但配额的上限归 `kubectl` 管，于是新的 LynqNode 没有覆盖，而是报告冲突：
+
+<Captured name="ns-07-get-nodes-conflict" />
+
+它的事件会指出是哪个字段、归谁管。应用程序依赖这个配额，所以冲突解决之前会一直跳过：
+
+<CapturedEvents name="ns-08-events-conflict" />
+
+想让 Lynq 管理配额，就删掉手动创建的那个：
+
+<Captured name="ns-09-delete-quota" />
+
+下次调谐时，Lynq 会创建自己的配额，LynqNode 随之就绪：
+
+<Captured name="ns-10-delta-resolved" />
+
+接管命名空间也意味着，`delta` 这一行停用或删除时，Lynq 会把这个命名空间一并删掉，就像下面的 `beta` 那样。所以，`nameTemplate` 生成的名称不要和你自己创建的命名空间重名，或者设置 `deletionPolicy: Retain`。
+
+如果不想手动去改命名空间，又想让 Lynq 接管这类字段，可以在资源上设 `conflictPolicy: Force`。冲突的一般处理方法见[故障排查](/docs/operate/troubleshooting)。
+
+## 客户离开后会怎样？ [#what-happens-when-a-customer-leaves]
+
+停用这一行：
+
+<Captured name="ns-11-deactivate-beta" />
+
+下次同步时，LynqHub 会删除对应的 LynqNode，Lynq 再删除命名空间和里面的所有资源。`beta` 就这样清理干净了：
+
+<Captured name="ns-12-after-deactivate" />
+
+## 客户离开后，怎么保留命名空间？ [#how-do-i-keep-the-namespace-when-a-customer-leaves]
+
+在 Namespace 上设 `deletionPolicy: Retain`。和 `lynqform.yaml` 相比，只有这一行不同：
+
+<Captured name="ns-13-apply-retain" />
+
+再停用一个客户：
+
+<Captured name="ns-14-deactivate-gamma" />
+
+命名空间留了下来，并标记为孤儿资源，之后可以用 `kubectl get ns -l lynq.sh/orphaned=true` 找到：
+
+<Captured name="ns-15-retained" />
+
+里面的资源仍按各自的策略 `Delete` 删除了：
+
+<Captured name="ns-16-retained-contents" />
+
+想把里面的资源也留下来，就在这些资源上同样设 `deletionPolicy: Retain`。如果之后重新启用或添加这一行，Lynq 会重新接管保留下来的对象，并去掉孤儿标记。
+
+## 本文不涉及 [#what-does-this-not-cover]
+
+- **客户的集群级权限**：跨命名空间的 RBAC（ClusterRole、给客户自己的用户做的绑定）不应该由一行数据自己创建。请放在你的平台配置里管理。
+- **嵌套命名空间**：Lynq 创建的命名空间都是平级的，没有父命名空间，也就没有从上往下继承的策略。
+- **数据行变更立即生效**：LynqHub 每隔 `syncInterval`（这里是 30 秒）轮询一次表。新增或停用一行，要到下次同步才生效，而不是一提交就生效。
+- **跨命名空间的属主关系**：Kubernetes 的 ownerReference 不能跨命名空间，所以 Lynq 用标签（`lynq.sh/node`、`lynq.sh/node-namespace`）跟踪命名空间和里面的资源。清理由 LynqNode 的 finalizer 完成，而不是靠 Kubernetes 的垃圾回收，因此删除 LynqNode 时，Lynq 必须在运行。
+
+## 常见问题 [#faq]
+
+### 命名空间的名称可以不用 id，改用别的列吗？ [#can-the-namespace-name-come-from-a-column-other-than-the-id]
+
+可以。在 `extraValueMappings` 里映射这一列，然后用在 `nameTemplate` 和每个 `targetNamespace` 里。命名空间的名称必须是合法的 DNS 标签；值太长时，可以用 `trunc63` 截断。
+
+### 在 LynqForm 里加一个资源，所有客户都会更新吗？ [#does-adding-a-resource-to-the-lynqform-update-every-customer]
+
+会。下次调谐时，每个客户的命名空间里都会创建这个新资源。设了 `spec.rollout.maxSkew`，就会分批进行，见[分批更新 LynqForm](/blog/rollout-lynqform-change)。
+
+### Lynq 需要哪些 RBAC 权限？ [#what-rbac-does-lynq-need-for-this]
+
+需要在整个集群范围内创建和删除命名空间，并管理放进去的每种资源。Chart 自带的角色已经包含命名空间，以及在 LynqForm 里有专属字段的所有类型（Deployment、NetworkPolicy 等）。通过 `manifests` 添加的类型需要另外授权，参考上面的 `rbac.yaml`。
+
+部署到集群之前，想先用自己的数据试试这个模板？打开 [Playground](/playground)。

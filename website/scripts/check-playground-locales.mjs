@@ -10,12 +10,12 @@ const fixtures = process.env.LYNQ_DIAGNOSTIC_FIXTURES;
 const locales = [
   ['en', 'en', 'Database rows', 'Browser cluster', 'Activate beta', 'Presets & data', 'Local case files', 'Fit to view'],
   ['ko', 'ko', '데이터베이스 행', '브라우저 클러스터', 'beta 활성화', '프리셋 및 데이터', '로컬 케이스 파일', '화면에 맞춤'],
-  ['ja', 'ja', 'データベースの行', 'ブラウザークラスター', 'beta を有効にする', 'プリセットとデータ', 'ローカルケースファイル', '画面に合わせる'],
-  ['zh', 'zh-Hans', '数据库记录', '浏览器集群', '启用 beta', '预设与数据', '本地案例文件', '适应视图'],
-  ['es', 'es', 'Filas de la base de datos', 'Clúster del navegador', 'Activar beta', 'Preajustes y datos', 'Archivos de casos locales', 'Ajustar a la vista'],
-  ['de', 'de', 'Datenbankzeilen', 'Browsercluster', 'beta aktivieren', 'Vorlagen und Daten', 'Lokale Falldateien', 'An Ansicht anpassen'],
-  ['fr', 'fr', 'Lignes de la base de données', 'Cluster du navigateur', 'Activer beta', 'Préréglages et données', 'Fichiers de cas locaux', 'Ajuster à la vue'],
-  ['pt', 'pt-BR', 'Linhas do banco de dados', 'Cluster do navegador', 'Ativar beta', 'Predefinições e dados', 'Arquivos de casos locais', 'Ajustar à vista'],
+  ['ja', 'ja', 'データベースの行', 'ブラウザ内のクラスター', 'beta を有効にする', 'プリセットとデータ', 'ローカルの作業ファイル', '画面に合わせる'],
+  ['zh', 'zh-Hans', '数据库行', '浏览器集群', '启用 beta', '预设和数据', '本地会话文件', '适应窗口'],
+  ['es', 'es', 'Filas de la base de datos', 'Clúster del navegador', 'Activar beta', 'Plantillas y datos', 'Sesiones guardadas', 'Ajustar a la vista'],
+  ['de', 'de', 'Datenbankzeilen', 'Browsercluster', 'beta aktivieren', 'Presets und Daten', 'Lokale Session-Dateien', 'An Ansicht anpassen'],
+  ['fr', 'fr', 'Lignes de la base de données', 'Cluster du navigateur', 'Activer beta', 'Préréglages et données', 'Sessions locales', 'Ajuster à la vue'],
+  ['pt', 'pt-BR', 'Linhas do banco de dados', 'Cluster do navegador', 'Ativar beta', 'Presets e dados', 'Arquivos de casos locais', 'Ajustar à tela'],
 ];
 
 const browser = await chromium.launch();
@@ -134,7 +134,7 @@ try {
   const narrow = await open('fr', 320);
   await narrow.page.getByRole('button', { name: 'Activer beta', exact: true }).waitFor();
   await narrow.page.getByRole('button', { name: 'Préréglages et données', exact: true }).click();
-  await narrow.page.getByRole('region', { name: 'Fichiers de cas locaux' }).waitFor();
+  await narrow.page.getByRole('region', { name: 'Sessions locales' }).waitFor();
   assert.equal(await noOverflow(narrow.page), true, 'French controls at 320px');
   await screenshot(narrow.page, 'fr-320-tools');
   await narrow.context.close();

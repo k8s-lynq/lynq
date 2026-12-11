@@ -1,0 +1,78 @@
+---
+title: "설정"
+description: "Lynq 오퍼레이터 설정 레퍼런스입니다. 컨트롤러 실행 플래그, 동시성(LynqNode, 허브, LynqForm), 리소스 제한을 정리했습니다."
+source: "728b16f45615"
+---
+컨트롤러 매니저의 실행 플래그를 설명합니다. 허브 연결, LynqForm 정책, 템플릿 같은 리소스별 설정은 각 절의 링크를 참고하세요.
+
+## 컨트롤러 플래그 [#controller-flags]
+
+`config/manager/manager.yaml`의 `spec.template.spec.containers[].args`에 설정합니다.
+
+```yaml
+args:
+  # Leader election
+  - --leader-elect=true                        # required in HA deployments
+
+  # Concurrency (tune for cluster scale)
+  - --hub-concurrency=3                        # concurrent hub syncs (default: 3)
+  - --form-concurrency=5                       # concurrent form reconciliations (default: 5)
+  - --node-concurrency=10                      # concurrent node reconciliations (default: 10)
+
+  # Metrics and health
+  - --metrics-bind-address=:8443               # Prometheus scrape endpoint (0 = disabled)
+  - --health-probe-bind-address=:8081          # liveness/readiness probes
+  - --metrics-secure=true                      # serve metrics over HTTPS
+
+  # TLS (cert-manager provisions these automatically)
+  - --webhook-cert-path=/tmp/k8s-webhook-server/serving-certs
+  - --metrics-cert-path=/tmp/k8s-metrics-server/serving-certs
+
+  # Logging
+  - --zap-log-level=info                       # debug | info | error
+  - --zap-encoder=json                         # json | console
+  - --zap-devel=false                          # true enables development mode
+```
+
+**동시성 권장값:**
+
+| 클러스터 규모 | 허브 | LynqForm | LynqNode |
+|---------------|-----|------|------|
+| 소규모(LynqNode 50개 미만) | 3 | 5 | 10 |
+| 중규모(50~500개) | 5 | 8 | 20 |
+| 대규모(500개 이상) | 8 | 10 | 30 |
+
+다른 튜닝 방법은 [성능](/docs/operate/performance)에 있습니다.
+
+## 리소스 제한 [#resource-limits]
+
+기본 매니페스트와 차트의 리소스 설정은 낮게 잡혀 있습니다.
+
+```yaml
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 128Mi
+```
+
+LynqNode를 수백 개 넘게 운영하려면 먼저 메모리를 늘리세요. 관리하는 오브젝트가 많아질수록 controller-runtime 캐시가 커집니다. 실제로 측정한 벤치마크와 규모별 권장값, CPU와 메모리 산정 방법은 [리소스 산정](/docs/operate/sizing)에 있습니다.
+
+## 주제별 설정 [#configuration-by-topic]
+
+| 주제 | 설정하는 곳 | 레퍼런스 |
+|-------|--------------------|-----------|
+| 데이터베이스 연결, 동기화 주기, 컬럼 매핑 | `LynqHub` spec | [데이터소스](/docs/guides/datasource) |
+| 리소스 템플릿, 롤아웃 설정 | `LynqForm` spec | [템플릿](/docs/guides/templates) |
+| CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy | `LynqForm`의 각 리소스 | [정책](/docs/concepts/policies) |
+| 라이프사이클 훅(마이그레이션, 스모크 테스트, 외부 정리) | `LynqForm`의 `spec.hooks` | [라이프사이클 훅](/docs/concepts/lifecycle-hooks) |
+| Prometheus 메트릭, 알림 | 오퍼레이터 플래그와 Prometheus 설정 | [모니터링](/docs/operate/monitoring) |
+| RBAC, 네트워크 정책, 자격 증명 | 클러스터 설정과 SecretRef | [보안](/docs/operate/security) |
+
+## 함께 보기 [#see-also]
+
+- [설치](/docs/install): 오퍼레이터 배포
+- [성능](/docs/operate/performance): 확장과 최적화
+- [보안](/docs/operate/security): RBAC와 자격 증명 관리

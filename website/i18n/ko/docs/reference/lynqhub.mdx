@@ -1,0 +1,190 @@
+---
+title: "LynqHub API 레퍼런스"
+description: "LynqHub CRD 레퍼런스입니다. spec.source의 데이터베이스 연결, syncInterval, valueMappings, status 필드, 여러 LynqForm을 연결하는 방식을 설명합니다."
+source: "66ea98e0d3b0"
+---
+**Kind:** `LynqHub`  
+**API 버전:** `operator.lynq.sh/v1`  
+**그룹:** `operator.lynq.sh`
+
+LynqHub는 데이터베이스에 연결해 설정한 주기마다 활성 행을 조회하고, 그 결과에 맞춰 LynqNode CR을 만들거나 삭제합니다. 여러 LynqForm이 허브 하나를 함께 참조할 수 있습니다.
+
+→ [데이터소스 설정 가이드](/docs/guides/datasource) · [API 목록](/docs/reference/api)
+
+## Spec [#spec]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: my-hub
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql                      # mysql, postgresql, or sqlite
+    mysql:
+      host: string                   # MySQL hostname or IP (required)
+      port: 3306                     # MySQL port (default: 3306)
+      username: string               # Database username (required)
+      passwordRef:
+        name: string                 # Kubernetes Secret name (optional; omit for passwordless)
+        key: string                  # Secret key containing password
+      database: string               # Database name (required)
+      table: string                  # Table or view name (required)
+    syncInterval: "1m"               # Poll frequency, e.g. 30s, 1m, 5m (required)
+
+  valueMappings:
+    uid: string                      # Column mapping for unique node ID (required)
+    activate: string                 # Column mapping for activation flag (required)
+    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.3.0
+
+  extraValueMappings:                # Optional additional column → variable mappings
+    planId: subscription_plan        # Available as {{ .planId }} in templates
+    region: deployment_region        # Available as {{ .region }} in templates
+```
+
+### `spec.source.mysql` 필드 [#specsourcemysql-fields]
+
+| 필드 | 타입 | 필수 | 설명 |
+|-------|------|----------|-------------|
+| `host` | string | ✓ | MySQL 호스트 이름 또는 IP 주소 |
+| `port` | integer | | MySQL 포트(기본값 `3306`) |
+| `username` | string | ✓ | 데이터베이스 사용자 이름 |
+| `passwordRef.name` | string | | Kubernetes Secret 이름(비밀번호 없이 연결하면 생략) |
+| `passwordRef.key` | string | | Secret 안의 키 |
+| `database` | string | ✓ | 데이터베이스 이름 |
+| `table` | string | ✓ | 조회할 테이블 또는 뷰 |
+
+### `spec.source.postgresql` 필드 [#specsourcepostgresql-fields]
+
+`host`, `username`, `database`, `table`을 설정하세요. 포트 기본값은 `5432`입니다. 테이블이나 뷰의 스키마는 `schema`로 지정합니다. 각 이름은 따로 따옴표로 감싸므로 대소문자가 유지됩니다. 비밀번호가 필요하면 허브와 같은 네임스페이스의 Secret을 `passwordRef.name`과 `passwordRef.key`로 지정하세요.
+
+`sslMode`의 기본값인 `verify-full`은 매니저의 신뢰 저장소를 기준으로 인증서 체인과 호스트 이름을 검증합니다. 그 밖에 `verify-ca`, `require`, `disable`을 쓸 수 있습니다.
+
+### `spec.source.sqlite` 필드 [#specsourcesqlite-fields]
+
+`file`에는 파일 이름 하나를, `table`에는 테이블이나 뷰를 설정하세요. 매니저는 `/var/lib/lynq/sqlite/<hub namespace>/` 아래에서 파일을 읽습니다. 관리자는 리더가 될 수 있는 모든 매니저 레플리카에 이 디렉터리를 마운트해야 합니다. [마운트와 스냅샷 설정 방법](/docs/guides/datasource#sqlite-connection)을 참고하세요.
+
+### `spec.source.syncInterval` [#specsourcesyncinterval]
+
+`<number><unit>` 형식의 문자열이며, 단위는 `s`, `m`, `h` 중 하나입니다. 생략하면 `30s`입니다.
+
+| 값 | 의미 |
+|-------|---------|
+| `30s` | 30초마다(기본값) |
+| `1m` | 1분마다(운영 환경 권장) |
+| `5m` | 5분마다(대규모 환경) |
+
+### `spec.valueMappings` [#specvaluemappings]
+
+데이터베이스의 컬럼 이름을 두 필수 템플릿 변수에 매핑합니다.
+
+| 키 | 필수 | 용도 |
+|-----|----------|---------|
+| `uid` | ✓ | `.uid`에 매핑할 컬럼. LynqNode의 고유 식별자이며 리소스 이름에 사용 |
+| `activate` | ✓ | `.activate`에 매핑할 컬럼. 활성 여부 |
+| `hostOrUrl` | 지원 중단 예정 | v1.3.0에서 제거할 예정. `extraValueMappings`와 `toHost()`로 대체 |
+
+**`activate`에서 활성으로 인정하는 값:** `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. `NULL`을 포함한 나머지 값은 모두 비활성입니다.
+
+### `spec.extraValueMappings` [#specextravaluemappings]
+
+`templateVariable: databaseColumn` 형식의 선택 항목입니다. 여기에 추가한 변수는 이 허브의 LynqNode를 만드는 모든 템플릿에서 쓸 수 있습니다.
+
+```yaml
+extraValueMappings:
+  planId: subscription_plan   # → {{ .planId }}
+  region: aws_region          # → {{ .region }}
+  nodeUrl: node_url           # → {{ .nodeUrl | toHost }} for hostname extraction
+```
+
+## Status [#status]
+
+```yaml
+status:
+  observedGeneration: int64
+  referencingTemplates: int32        # Number of LynqForms referencing this hub
+  desired: int32                     # referencingTemplates × activeRows
+  ready: int32                       # LynqNodes with Ready=True
+  failed: int32                      # LynqNodes with reconciliation failures
+  conditions:
+  - type: Ready
+    status: "True" | "False" | "Unknown"
+    reason: string
+    message: string
+    lastTransitionTime: timestamp
+```
+
+### `status.desired` 계산 [#statusdesired-calculation]
+
+```
+desired = referencingTemplates × activeRows
+```
+
+활성 행이 3개이고 참조하는 LynqForm이 2개인 허브는 `desired: 6`입니다.
+
+이 조합에 해당하지 않는 LynqNode는 허브가 삭제합니다. 삭제하기 전에 허브는 사유를 `lynq.sh/delete-reason` 어노테이션에 기록합니다. 값은 `row-deleted`, `deactivated`, `form-unlinked` 중 하나이며, [삭제 훅](/docs/concepts/lifecycle-hooks)에서는 `.deleteReason`으로 읽습니다.
+
+### Ready 컨디션 사유 [#ready-condition-reasons]
+
+| 사유 | 상태 | 의미 |
+|--------|--------|---------|
+| `DatabaseConnected` | True | 매니저가 데이터소스를 조회했습니다 |
+| `DatabaseConnectionFailed` | False | 매니저가 데이터소스에 연결하거나 쿼리를 끝내지 못했습니다 |
+
+조회에 실패하면 `DatabaseQueryFailed` 경고 이벤트를 남기고 기존 LynqNode를 그대로 둡니다. 조회에 성공했는데 활성 행이 하나도 없으면 LynqNode를 삭제합니다.
+
+## 검증 [#validation]
+
+Admission 웹훅은 다음을 검사합니다.
+- `spec.valueMappings`에는 `uid`와 `activate`가 있어야 합니다.
+- `spec.source.syncInterval`은 `^\d+(s|m|h)$`와 일치해야 합니다.
+- 연결 블록은 `spec.source.type`과 일치하는 것 하나만 설정해야 합니다.
+
+## 예제 [#example]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: production-nodes
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    mysql:
+      host: mysql.default.svc.cluster.local
+      port: 3306
+      username: node_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+      database: saas_db
+      table: node_configs
+    syncInterval: 1m
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    planId: subscription_plan
+    region: deployment_region
+```
+
+## 전체 필드 [#all-fields]
+
+설치된 스키마에서 읽은 CRD의 모든 필드입니다. 설명이 더 필요한 필드는 위에서 다뤘습니다.
+
+### Spec [#spec-1]
+
+<CrdFields kind="LynqHub" root="spec" />
+
+### Status [#status-1]
+
+<CrdFields kind="LynqHub" root="status" />
+
+## 함께 보기 [#see-also]
+
+- [데이터소스](/docs/guides/datasource): 연결 설정, 컬럼 매핑, 뷰 패턴
+- [LynqForm API](/docs/reference/lynqform): 리소스 템플릿
+- [LynqNode API](/docs/reference/lynqnode): LynqNode의 상태
+- [API 목록](/docs/reference/api): 공통 타입과 kubectl 명령

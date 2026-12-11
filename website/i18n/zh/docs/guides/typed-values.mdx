@@ -1,0 +1,204 @@
+---
+title: "模板类型转换"
+description: "用 int、float 和 bool 函数，把模板表达式渲染成 Kubernetes 数值字段和布尔字段需要的类型。"
+source: "0783df7ed804"
+---
+Lynq 1.1.15 及以上版本可用。
+
+模板表达式要加引号，渲染结果默认是字符串。用 `int`、`float` 和 `bool` 函数，可以让它在应用的资源中变成整数、浮点数或布尔值。
+
+<Callout type="info" title="相关页面">
+
+- [模板](/docs/guides/templates)：快速入门
+- [模板语法参考](/docs/guides/template-functions)：变量和函数
+
+</Callout>
+
+## YAML 引号带来的问题 [#the-yaml-quoting-problem]
+
+LynqForm 是 YAML，其中的模板表达式必须加引号，否则 YAML 解析会报错：
+
+```yaml
+# INVALID YAML — parser error
+containerPort: {{ .appPort }}
+
+# Valid YAML — must quote template expressions
+containerPort: "{{ .appPort }}"
+```
+
+加了引号，YAML 就合法了，但渲染出来的值也成了字符串。数值或布尔字段如果收到字符串，Kubernetes API 会拒绝：
+
+```yaml
+# After rendering without type functions
+containerPort: "8080"  # Kubernetes rejects — expected integer
+replicas: "3"          # Kubernetes rejects — expected integer
+enabled: "true"        # Kubernetes rejects — expected boolean
+
+# What Kubernetes expects
+containerPort: 8080    # integer
+replicas: 3            # integer
+enabled: true          # boolean
+```
+
+---
+
+## 类型转换函数 [#type-conversion-functions]
+
+### `int(value)` [#intvalue]
+
+转换为整数：
+
+```yaml
+replicas: "{{ .maxReplicas | int }}"                   # "3" → 3
+containerPort: "{{ .appPort | int }}"                  # "8080" → 8080
+replicas: "{{ index . \"replicas\" | default \"2\" | int }}"  # default when the column is unmapped or empty
+value: "{{ .cpuCount | int }}"                         # 2.8 → 2 (truncates)
+```
+
+转换规则：
+
+- 字符串 `"123"` → `123`
+- 浮点数 `2.8` → `2`（截断小数）
+- 整数保持不变
+- 无法解析 → `0`
+
+### `float(value)` [#floatvalue]
+
+转换为 float64：
+
+```yaml
+resources:
+  limits:
+    cpu: "{{ .cpuLimit | float }}"              # "1.5" → 1.5
+targetCPUUtilization: "{{ .threshold | float }}" # "75.5" → 75.5
+```
+
+转换规则：
+
+- 字符串 `"1.5"` → `1.5`
+- 整数 `2` → `2.0`
+- 浮点数保持不变
+- 无法解析 → `0.0`
+
+### `bool(value)` [#boolvalue]
+
+转换为布尔值：
+
+```yaml
+enabled: "{{ .featureEnabled | bool }}"                     # "true" → true
+readOnly: "{{ .isReadOnly | bool }}"                        # "false" → false
+automountServiceAccountToken: "{{ .autoMount | bool }}"    # 1 → true, 0 → false
+```
+
+以下值转换为 `true`：
+
+- 字符串：`"true"`、`"1"`、`"yes"`、`"on"`、`"t"`、`"y"`，不区分大小写
+- 数值：任何非零数（`1`、`42`、`-5`）
+- 布尔值：`true`
+
+其他值一律转换为 `false`，包括 `"false"`、`"0"`、`"no"`、`"n"`、空字符串、`0` 和 `false`。
+
+---
+
+## 哪些字段需要转换 [#when-to-use-type-conversion]
+
+<Callout type="info" title="需要转换">
+
+- **整数**：`replicas`、`containerPort`、`targetPort`、`minReplicas`、`maxReplicas`
+- **浮点数**：`cpu` 的 limits 和 requests、`targetCPUUtilizationPercentage`
+- **布尔值**：`automountServiceAccountToken`、`readOnlyRootFilesystem`、`privileged`
+
+</Callout>
+
+<Callout type="info" title="不需要转换">
+
+- 环境变量的值：在容器里始终是字符串
+- 标签和注解：始终是字符串
+- 命令参数：始终是字符串
+- ConfigMap 和 Secret 的 data 值：始终是字符串
+- 镜像标签：始终是字符串，即使看起来像数字（`"1.2.3"`）
+
+</Callout>
+
+---
+
+## 完整示例 [#complete-example]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: typed-app
+spec:
+  hubId: production-db
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-api"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: "{{ .maxReplicas | default \"2\" | int }}"
+          template:
+            spec:
+              automountServiceAccountToken: "{{ .mountToken | bool }}"
+              containers:
+                - name: app
+                  image: "{{ .image }}"
+                  ports:
+                    - containerPort: "{{ .appPort | int }}"
+                      protocol: TCP
+                  env:
+                    # String fields — no conversion needed
+                    - name: APP_ENV
+                      value: "{{ .environment }}"
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    # Integer env var — keep as string (env values are always strings)
+                    - name: MAX_CONNECTIONS
+                      value: "{{ .maxConns }}"
+                  resources:
+                    limits:
+                      cpu: "{{ .cpuLimit | float }}"
+                      memory: "{{ .memoryLimit }}Mi"
+                    requests:
+                      cpu: "{{ .cpuRequest | float }}"
+                      memory: "{{ .memoryRequest }}Mi"
+```
+
+---
+
+## 工作原理 [#how-it-works]
+
+Go 模板的渲染结果都是字符串，因此 `int`、`float` 和 `bool` 用字符串中的标记来携带类型：
+
+1. 模板函数给结果加上标记：
+   ```go
+   int("42") → "__LYNQ_TYPE_INT__42"  // internal representation
+   ```
+
+2. 在 Go 模板引擎看来，标记只是字符串的一部分，渲染后仍会保留。
+
+3. `render.Unstructured` 把每个渲染后的字符串交给 `template.ParseTypedValue`，由它去掉开头的标记并还原类型。标签、注解、`matchLabels`、`nodeSelector` 以及 ConfigMap 和 Secret 的 data（`render.KeepString`）只去掉标记，值仍是字符串：
+   ```go
+   template.ParseTypedValue("__LYNQ_TYPE_INT__42") → int64(42)
+   ```
+
+4. Kubernetes 收到类型正确的值：
+   ```yaml
+   containerPort: 42  # pure integer, no quotes
+   ```
+
+<details>
+<summary>为什么不用 Sprig 的 `atoi`？</summary>
+
+无论函数返回什么类型，Go 的 `text/template` 引擎最终输出的都是字符串。Sprig 的 `atoi` 在模板执行时返回整数，但输出后仍是字符串。
+
+加上标记，类型信息就能保留到渲染之后，再还原成对应的值。
+
+</details>
+
+## 另请参阅 [#see-also]
+
+- [模板语法参考](/docs/guides/template-functions)：全部变量和函数
+- [模板调试与迁移](/docs/guides/debug-templates)：类型相关的错误和解决方法

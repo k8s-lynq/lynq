@@ -1,0 +1,849 @@
+---
+title: "Integração com o Flux"
+description: "Use o Lynq com o Flux em um fluxo GitOps: um GitRepository e uma Kustomization por LynqNode, criados a partir das linhas do banco."
+source: "cf1b40c40c7e"
+---
+Com o Lynq e o Flux, cada linha do banco ganha o próprio escopo de GitOps: um `GitRepository` e uma `Kustomization`. O Lynq cria os dois quando a linha é ativada e os exclui quando ela é desativada.
+
+## Visão geral [#overview]
+
+O Flux é um conjunto de controllers de GitOps que mantém o cluster Kubernetes em sincronia com as fontes de configuração (repositórios Git, repositórios Helm, artefatos OCI). Com o Lynq, cada linha ganha as próprias fontes, e é delas que o Flux faz o deploy das aplicações da linha.
+
+```mermaid
+flowchart LR
+    Node["LynqNode"]
+    Sources["GitRepository<br/>Kustomization"]
+    Flux["Controllers do Flux"]
+    Git["Repositório Git"]
+    Apps["Workloads"]
+
+    Node --> Sources --> Flux --> Apps
+    Git --> Flux
+
+    class Node node
+    class Sources k8s
+    class Flux,Git ext
+    class Apps ok
+```
+
+## Pré-requisitos [#prerequisites]
+
+<Callout type="info" title="Requisitos">
+
+- Cluster Kubernetes v1.20+
+- Lynq instalado
+- Repositório Git para guardar os manifestos
+- CLI do Flux v2.0+ (opcional, para a instalação)
+
+</Callout>
+
+## Instalação [#installation]
+
+### 1. Instale o Flux [#1-install-flux]
+
+Instale o Flux pela CLI ou com os manifestos.
+
+#### Pela CLI do Flux (recomendado) [#installation-via-flux-cli-recommended]
+
+```bash
+# Install Flux CLI
+curl -s https://fluxcd.io/install.sh | sudo bash
+
+# Bootstrap Flux (creates GitOps repository structure)
+flux bootstrap github \
+  --owner=myorg \
+  --repository=fleet-infra \
+  --branch=main \
+  --path=clusters/my-cluster \
+  --personal
+
+# Or bootstrap with GitLab
+flux bootstrap gitlab \
+  --owner=myorg \
+  --repository=fleet-infra \
+  --branch=main \
+  --path=clusters/my-cluster \
+  --personal
+```
+
+#### Com manifestos [#installation-via-manifests]
+
+```bash
+# Install Flux controllers directly
+kubectl apply -f https://github.com/fluxcd/flux2/releases/latest/download/install.yaml
+```
+
+#### Verifique a instalação [#verify-installation]
+
+```bash
+# Check Flux controllers
+kubectl get pods -n flux-system
+
+# Check Flux CRDs
+kubectl get crd | grep fluxcd
+
+# Check Flux version
+flux --version
+
+# Check cluster status
+flux check
+```
+
+### 2. Prepare o repositório Git [#2-prepare-git-repository]
+
+Crie um repositório Git com um diretório por linha:
+
+```bash
+my-fleet/
+├── base/                    # Shared base configurations
+│   ├── deployment.yaml
+│   ├── service.yaml
+│   └── kustomization.yaml
+├── nodes/                   # Per-node overlays
+│   ├── node-alpha/
+│   │   ├── kustomization.yaml
+│   │   └── patches.yaml
+│   ├── node-beta/
+│   │   ├── kustomization.yaml
+│   │   └── patches.yaml
+└── README.md
+```
+
+### 3. Crie as credenciais do Git (se o repositório for privado) [#3-create-git-credentials-if-private-repository]
+
+```bash
+# Create Git credentials secret
+kubectl create secret generic git-credentials \
+  --namespace default \
+  --from-literal=username=git \
+  --from-literal=password=your-personal-access-token
+
+# Or use SSH key
+kubectl create secret generic git-ssh-credentials \
+  --namespace default \
+  --from-file=identity=/path/to/private-key \
+  --from-file=identity.pub=/path/to/public-key \
+  --from-literal=known_hosts="$(ssh-keyscan github.com)"
+```
+
+## Exemplo básico: deploy GitOps por LynqNode [#basic-example-gitops-deployment-per-node]
+
+Este LynqForm cria um `GitRepository` e uma `Kustomization` para cada linha:
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: node-with-gitops
+  namespace: default
+spec:
+  hubId: my-hub
+
+  # Flux GitRepository for source
+  manifests:
+  - id: git-source
+    nameTemplate: "{{ .uid }}-gitrepo"
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      metadata:
+        annotations:
+          lynq.sh/uid: "{{ .uid }}"
+      spec:
+        interval: 1m
+        url: https://github.com/myorg/my-fleet
+        ref:
+          branch: main
+        secretRef:
+          name: git-credentials  # Optional, for private repos
+
+  # Flux Kustomization for deployment
+  - id: kustomization
+    nameTemplate: "{{ .uid }}-kustomization"
+    dependIds: ["git-source"]
+    waitForReady: true
+    timeoutSeconds: 600
+    spec:
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        annotations:
+          lynq.sh/uid: "{{ .uid }}"
+      spec:
+        interval: 5m
+        path: "./nodes/{{ .uid }}"  # Node-specific path
+        prune: true
+        wait: true
+        timeout: 5m
+        sourceRef:
+          kind: GitRepository
+          name: "{{ .uid }}-gitrepo"
+
+        # Post-build variable substitution
+        postBuild:
+          substitute:
+            NODE_ID: "{{ .uid }}"
+            # Use extraValueMappings for custom variables
+            NODE_URL: "{{ index . \"nodeUrl\" }}"
+            PLAN_ID: "{{ index . \"planId\" | default \"basic\" }}"
+
+        # Health checks
+        healthChecks:
+        - apiVersion: apps/v1
+          kind: Deployment
+          name: "{{ .uid }}-app"
+          namespace: default
+```
+
+O que acontece:
+
+1. O Lynq cria um `GitRepository` para cada linha ativa.
+2. O Flux busca o repositório no `interval` definido nele.
+3. A `Kustomization` aplica os manifestos do caminho daquela linha.
+4. O Flux substitui as variáveis listadas em `postBuild.substitute`.
+5. O Flux roda os health checks e informa se está tudo pronto.
+6. Quando o LynqNode é excluído, o Lynq exclui os recursos do Flux (com o padrão `deletionPolicy: Delete`).
+
+## Como funciona [#how-it-works]
+
+### Fluxo [#workflow]
+
+1. **O LynqNode é criado**: o controller do LynqHub cria um LynqNode para a linha.
+2. **As fontes do Flux são criadas**: o controller do LynqNode aplica objetos `GitRepository`, `HelmRepository` ou `OCIRepository`.
+3. **O Flux busca e aplica**: o source controller baixa os artefatos, e o kustomize controller ou o helm controller os aplica.
+4. **As aplicações sobem**: o Flux cria os recursos do Kubernetes a partir da fonte Git, Helm ou OCI.
+5. **A sincronização continua**: o Flux consulta as fontes a cada `interval` e reverte o drift.
+6. **Os health checks rodam**: o Flux marca a `Kustomization` como pronta quando os health checks dela passam.
+7. **O LynqNode é excluído**: o Lynq exclui os recursos do Flux se `deletionPolicy` for `Delete`.
+
+### Onde fica o estado [#state-management]
+
+- **Git**: guarda toda a configuração das aplicações.
+- **Estado do Flux**: fica no status dos objetos do Kubernetes (`GitRepository`, `Kustomization`).
+- **Sem estado local**: os controllers do Flux não guardam estado próprio, então você pode reinstalá-los sem perder dados.
+
+### Regras de convivência (Lynq e Flux no mesmo recurso) [#co-management-rules-lynq--flux-on-the-same-resource]
+
+Quando o Lynq e o Flux aplicam o mesmo recurso, siga estas regras para que um não desfaça o que o outro fez:
+
+1. **Use `patchStrategy: apply` (SSA)** no template do Lynq. O field manager do Lynq é `lynq-operator`, e o kustomize controller do Flux usa o dele. O SSA preserva os campos de cada um.
+2. **Não deixe uma `Kustomization` do Flux remover ou sobrescrever os metadados de rastreamento do Lynq.** Estas chaves são do Lynq:
+   - `lynq.sh/applied-hash` (annotation): sem ela, o Lynq reaplica a cada reconciliação.
+   - `lynq.sh/apply-start-time` (annotation): sem ela, a contagem do timeout de readiness recomeça.
+   - `lynq.sh/deletion-policy` (annotation), `lynq.sh/node` e `lynq.sh/node-namespace` (labels): rastreamento interno.
+3. **Decida qual controller é dono de quais campos** e escreva os templates de acordo. Liste em `ignoreFields`, no Lynq, os campos que ficam com o Flux. Assim o Lynq mantém o valor que está no cluster em vez de aplicar o dele.
+4. **Não use `patchStrategy: replace`** em recursos que as duas ferramentas gerenciam. Cada apply apagaria todos os campos que não estão no template do Lynq, inclusive as labels e annotations que o Flux adicionou e os campos da spec de qualquer outro manager.
+
+Se o Flux e o Lynq ficam desfazendo as mudanças um do outro, descubra qual manager é dono do campo em disputa:
+
+```bash
+kubectl get <resource> -o yaml --show-managed-fields
+```
+
+Depois, ajuste os templates para que só um dos lados cuide desse campo.
+
+## Exemplos avançados [#advanced-examples]
+
+### Exemplo 1: um chart do Helm por LynqNode [#example-1-helm-chart-deployment-per-node]
+
+Faça o deploy de um chart do Helm com os valores de cada linha:
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: node-with-helm
+  namespace: default
+spec:
+  hubId: my-hub
+
+  # Helm repository source
+  manifests:
+  - id: helm-repo
+    nameTemplate: "{{ .uid }}-helmrepo"
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1beta2
+      kind: HelmRepository
+      spec:
+        interval: 10m
+        url: https://charts.bitnami.com/bitnami
+
+  # Helm release with custom values
+  - id: helm-release
+    nameTemplate: "{{ .uid }}-app-release"
+    dependIds: ["helm-repo"]
+    waitForReady: true
+    timeoutSeconds: 900
+    spec:
+      apiVersion: helm.toolkit.fluxcd.io/v2beta1
+      kind: HelmRelease
+      spec:
+        interval: 5m
+        chart:
+          spec:
+            chart: postgresql
+            version: "12.x.x"
+            sourceRef:
+              kind: HelmRepository
+              name: "{{ .uid }}-helmrepo"
+
+        # Per-node values
+        values:
+          auth:
+            username: "{{ .uid }}"
+            database: "{{ .uid }}_db"
+          primary:
+            persistence:
+              size: 10Gi
+          metrics:
+            enabled: true
+
+        # Override with ConfigMap/Secret
+        valuesFrom:
+        - kind: ConfigMap
+          name: "{{ .uid }}-helm-values"
+          optional: true
+```
+
+### Exemplo 2: Kustomization com várias fontes [#example-2-multi-source-kustomization]
+
+Combine a configuração base de um repositório com os overlays de outro:
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: node-multi-source
+  namespace: default
+spec:
+  hubId: my-hub
+
+  manifests:
+  # Base configuration source
+  - id: base-source
+    nameTemplate: "{{ .uid }}-base-gitrepo"
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      spec:
+        interval: 5m
+        url: https://github.com/myorg/app-base
+        ref:
+          tag: v1.0.0
+
+  # Node-specific overlays source
+  - id: overlay-source
+    nameTemplate: "{{ .uid }}-overlay-gitrepo"
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      spec:
+        interval: 1m
+        url: https://github.com/myorg/node-configs
+        ref:
+          branch: "nodes/{{ .uid }}"
+
+  # Kustomization combining both sources
+  - id: multi-kustomization
+    nameTemplate: "{{ .uid }}-multi-kustomization"
+    dependIds: ["base-source", "overlay-source"]
+    spec:
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      spec:
+        interval: 5m
+        path: "./base"
+        sourceRef:
+          kind: GitRepository
+          name: "{{ .uid }}-base-gitrepo"
+
+        # Apply overlays from second source
+        patches:
+        - patch: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata:
+              name: app
+            spec:
+              template:
+                metadata:
+                  labels:
+                    lynq.sh/uid: "{{ .uid }}"
+          target:
+            kind: Deployment
+```
+
+## Boas práticas [#best-practices]
+
+### 1. Use uma branch por LynqNode [#1-use-branch-per-node-strategy]
+
+Mantenha a configuração de cada linha na própria branch:
+
+```yaml
+spec:
+  manifests:
+  - id: git-source
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      spec:
+        ref:
+          branch: "nodes/{{ .uid }}"  # Per-node branch
+```
+
+### 2. Faça rollouts progressivos [#2-implement-progressive-rollouts]
+
+Faça o deploy primeiro nas linhas de staging e depois nas de produção:
+
+```yaml
+# LynqForm for staging nodes
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: staging-nodes
+spec:
+  hubId: my-hub
+  manifests:
+  - id: git-source
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      spec:
+        ref:
+          branch: staging  # Staging branch
+
+---
+# LynqForm for production nodes
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: production-nodes
+spec:
+  hubId: my-hub
+  manifests:
+  - id: git-source
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      spec:
+        ref:
+          branch: production  # Production branch (stable)
+```
+
+### 3. Use o Kustomize para a configuração de cada ambiente [#3-use-kustomize-for-environment-specific-configuration]
+
+Organize o repositório em uma base e overlays:
+
+```
+my-fleet/
+├── base/
+│   ├── deployment.yaml
+│   ├── service.yaml
+│   └── kustomization.yaml
+└── overlays/
+    ├── staging/
+    │   ├── kustomization.yaml
+    │   └── patches.yaml
+    └── production/
+        ├── kustomization.yaml
+        └── patches.yaml
+```
+
+### 4. Escolha intervalos de sincronização adequados [#4-set-appropriate-sync-intervals]
+
+Um intervalo menor detecta as mudanças antes, mas pesa mais no Git e no API server:
+
+```yaml
+spec:
+  manifests:
+  - id: git-source
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      spec:
+        interval: 1m  # Fast sync for development
+        # interval: 10m  # Slower sync for production (reduce API calls)
+```
+
+### 5. Use health checks [#5-use-health-checks]
+
+Faça o Flux verificar se os recursos estão prontos antes de marcar a `Kustomization` como pronta:
+
+```yaml
+spec:
+  manifests:
+  - id: kustomization
+    spec:
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      spec:
+        wait: true  # Wait for resources to be ready
+        timeout: 5m
+        healthChecks:
+        - apiVersion: apps/v1
+          kind: Deployment
+          name: app
+          namespace: default
+```
+
+### 6. Use webhook receivers [#6-use-webhook-receivers]
+
+Um webhook do Git avisa o Flux a cada push, sem esperar o próximo `interval`:
+
+```bash
+# Install Flux webhook receiver
+flux create receiver github-receiver \
+  --type github \
+  --event ping \
+  --event push \
+  --secret-ref webhook-token \
+  --resource GitRepository/my-gitrepo
+
+# Configure GitHub webhook to POST to receiver URL
+```
+
+### 7. Monitore os recursos do Flux [#7-monitor-flux-resources]
+
+```bash
+# Check Flux sources
+kubectl get gitrepositories,helmrepositories,ocirepositories -A
+
+# Check Flux deployments
+kubectl get kustomizations,helmreleases -A
+
+# Check specific node's Flux resources
+kubectl get gitrepository,kustomization -l lynq.sh/uid=node-alpha
+
+# View Flux events
+flux events --for Kustomization/node-alpha-kustomization
+
+# View Flux logs
+flux logs --follow --level=info
+```
+
+## Comandos de verificação [#verification-commands]
+
+Depois do deploy, confira cada lado:
+
+```bash
+# 1. Check LynqNodes created Flux resources
+kubectl get gitrepositories,kustomizations -l lynq.sh/uid
+
+# Example output:
+# NAME                                              URL                                      READY   STATUS
+# gitrepository.source.toolkit.fluxcd.io/acme-gitrepo   https://github.com/myorg/my-fleet   True    Fetched revision: main@sha1:abc123
+# gitrepository.source.toolkit.fluxcd.io/beta-gitrepo   https://github.com/myorg/my-fleet   True    Fetched revision: main@sha1:abc123
+
+# NAME                                                  READY   STATUS
+# kustomization.kustomize.toolkit.fluxcd.io/acme-kustomization   True    Applied revision: main@sha1:abc123
+# kustomization.kustomize.toolkit.fluxcd.io/beta-kustomization   True    Applied revision: main@sha1:abc123
+
+# 2. Verify GitRepository is fetching
+kubectl get gitrepository acme-gitrepo -o jsonpath='{.status.conditions[?(@.type=="Ready")].message}'
+# Expected: stored artifact for revision 'main@sha1:abc123def456...'
+
+# 3. Verify Kustomization is applied
+kubectl get kustomization acme-kustomization -o jsonpath='{.status.conditions[?(@.type=="Ready")].message}'
+# Expected: Applied revision: main@sha1:abc123def456...
+
+# 4. Check last applied revision
+flux get kustomizations acme-kustomization
+# Expected output:
+# NAME                  REVISION            SUSPENDED   READY   MESSAGE
+# acme-kustomization    main@sha1:abc123    False       True    Applied revision: main@sha1:abc123
+
+# 5. Force reconciliation
+flux reconcile kustomization acme-kustomization --with-source
+
+# 6. Check deployed resources by node
+kubectl get all -l node-id=acme
+
+# 7. View Flux events for a specific Kustomization
+flux events --for Kustomization/acme-kustomization
+
+# 8. View source-controller logs
+kubectl logs -n flux-system deploy/source-controller --tail=50
+```
+
+Confira os dois sistemas juntos:
+
+```bash
+# Combined health check
+echo "=== LynqNode Status ===" && \
+kubectl get lynqnode acme-node-with-gitops -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' && \
+echo "" && \
+echo "=== Flux GitRepository Status ===" && \
+kubectl get gitrepository acme-gitrepo -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' && \
+echo "" && \
+echo "=== Flux Kustomization Status ===" && \
+kubectl get kustomization acme-kustomization -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
+
+# Expected: True / True / True (all Ready)
+```
+
+Descubra por que uma linha não sincroniza:
+
+```bash
+# Compare revisions across all node GitRepositories
+kubectl get gitrepositories -o custom-columns='NAME:.metadata.name,REVISION:.status.artifact.revision,READY:.status.conditions[?(@.type=="Ready")].status'
+
+# Example output (healthy):
+# NAME              REVISION                        READY
+# acme-gitrepo      main@sha1:abc123def456...      True
+# beta-gitrepo      main@sha1:abc123def456...      True
+# gamma-gitrepo     main@sha1:abc123def456...      True
+
+# Example output (unhealthy - one node out of sync):
+# NAME              REVISION                        READY
+# acme-gitrepo      main@sha1:abc123def456...      True
+# beta-gitrepo      main@sha1:old789xyz...         False   # ← Sync failed
+# gamma-gitrepo     main@sha1:abc123def456...      True
+```
+
+## Solução de problemas [#troubleshooting]
+
+### A sincronização do GitRepository falha [#gitrepository-sync-fails]
+
+**Problema:** o Flux não consegue sincronizar a partir do repositório Git.
+
+**Solução:**
+
+1. **Veja o status do GitRepository:**
+   ```bash
+   kubectl describe gitrepository node-alpha-gitrepo
+   ```
+
+2. **Confira as credenciais do Git:**
+   ```bash
+   kubectl get secret git-credentials -o yaml
+   ```
+
+3. **Teste a conexão com o Git:**
+   ```bash
+   flux reconcile source git node-alpha-gitrepo --with-source
+   ```
+
+4. **Veja os logs do Flux:**
+   ```bash
+   kubectl logs -n flux-system deploy/source-controller
+   ```
+
+### O apply da Kustomization falha [#kustomization-apply-fails]
+
+**Problema:** o Flux não consegue aplicar os manifestos do Git.
+
+**Solução:**
+
+1. **Veja o status da Kustomization:**
+   ```bash
+   kubectl describe kustomization node-alpha-kustomization
+   ```
+
+2. **Veja a última revisão aplicada:**
+   ```bash
+   flux get kustomizations node-alpha-kustomization
+   ```
+
+3. **Reconcilie manualmente:**
+   ```bash
+   flux reconcile kustomization node-alpha-kustomization --with-source
+   ```
+
+4. **Procure manifestos inválidos:**
+   ```bash
+   # Clone repo and validate
+   kustomize build ./path/to/manifests
+   ```
+
+### O health check estoura o timeout [#health-check-timeout]
+
+**Problema:** a Kustomization falha porque o health check estourou o timeout.
+
+**Solução:**
+
+1. **Veja o status dos recursos diretamente:**
+   ```bash
+   kubectl get deployment node-alpha-app -o wide
+   kubectl describe deployment node-alpha-app
+   ```
+
+2. **Aumente o timeout:**
+   ```yaml
+   spec:
+     timeout: 10m  # Increase from 5m
+   ```
+
+3. **Desative o wait enquanto investiga:**
+   ```yaml
+   spec:
+     wait: false  # Temporarily disable
+   ```
+
+### Recursos do Flux suspensos [#suspended-flux-resources]
+
+**Problema:** os recursos do Flux estão suspensos e não reconciliam.
+
+**Solução:**
+
+```bash
+# Check if suspended
+flux get sources git
+flux get kustomizations
+
+# Resume reconciliation
+flux resume source git node-alpha-gitrepo
+flux resume kustomization node-alpha-kustomization
+```
+
+### A substituição de variáveis (postBuild) falha [#post-build-substitution-fails]
+
+**Problema:** as variáveis não são substituídas nos manifestos.
+
+**Solução:**
+
+1. **Confira a sintaxe das variáveis nos manifestos:**
+   ```yaml
+   # Correct syntax
+   value: ${NODE_ID}
+
+   # NOT this
+   value: {{ .NODE_ID }}
+   ```
+
+2. **Confira a configuração de substituição:**
+   ```yaml
+   spec:
+     postBuild:
+       substitute:
+         NODE_ID: "node-alpha"
+       substituteFrom:  # Optional: Load from ConfigMap/Secret
+       - kind: ConfigMap
+         name: cluster-vars
+   ```
+
+3. **Veja os logs da Kustomization:**
+   ```bash
+   kubectl logs -n flux-system deploy/kustomize-controller | grep node-alpha
+   ```
+
+## Integração com outras ferramentas [#integration-with-other-tools]
+
+### Sealed Secrets [#sealed-secrets]
+
+Criptografe os Secrets antes de fazer commit no Git:
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: node-with-sealed-secrets
+spec:
+  hubId: my-hub
+  manifests:
+  - id: git-source
+    nameTemplate: "{{ .uid }}-gitrepo"
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      spec:
+        url: https://github.com/myorg/my-fleet
+        ref:
+          branch: main
+
+  - id: kustomization
+    nameTemplate: "{{ .uid }}-kustomization"
+    dependIds: ["git-source"]
+    spec:
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      spec:
+        path: "./nodes/{{ .uid }}"
+        sourceRef:
+          kind: GitRepository
+          name: "{{ .uid }}-gitrepo"
+
+        # Decrypt SealedSecrets
+        decryption:
+          provider: sops
+          secretRef:
+            name: sops-gpg
+```
+
+### External Secrets Operator [#external-secrets-operator]
+
+Sincronize Secrets a partir de um cofre externo:
+
+```yaml
+# In your Git repository
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: ${NODE_ID}-db-credentials
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: vault-backend
+    kind: SecretStore
+  target:
+    name: ${NODE_ID}-db-credentials
+  data:
+  - secretKey: password
+    remoteRef:
+      key: nodes/${NODE_ID}/db-password
+```
+
+### Monitoramento com o Prometheus [#prometheus-monitoring]
+
+Monitore os recursos do Flux com o Prometheus:
+
+```bash
+# Flux exports metrics on :8080/metrics
+kubectl port-forward -n flux-system deploy/source-controller 8080:8080
+
+# Sample metrics
+gotk_reconcile_duration_seconds_bucket
+gotk_reconcile_condition{type="Ready",status="True"}
+```
+
+## Desempenho [#performance-considerations]
+
+### Otimize a estrutura do repositório Git [#optimize-git-repository-structure]
+
+- **Shallow clones**: o Flux já faz shallow clone dos repositórios Git por padrão.
+- **Divida repositórios grandes**: use vários objetos `GitRepository` para um monorepo grande.
+- **Sparse checkout** (Flux v2.2 ou mais recente): clone só os caminhos de que precisa.
+
+### Reduza a carga na API [#reduce-api-load]
+
+- **Intervalos de sincronização maiores** em ambientes que mudam pouco.
+- **Webhook receivers** em vez de polling.
+- **Armazenamento persistente** para o cache do source-controller:
+  ```yaml
+  source-controller:
+    persistence:
+      enabled: true
+      size: 10Gi
+  ```
+
+### Escale os controllers do Flux [#scale-flux-controllers]
+
+```yaml
+# Increase controller replicas (requires leader election)
+kustomize-controller:
+  replicas: 2
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+```
+
+## Veja também [#see-also]
+
+- [Templates](/docs/guides/templates): variáveis e funções de template para os nomes dos recursos do Flux.
+- [Políticas](/docs/concepts/policies): `deletionPolicy: Retain` mantém os recursos do Flux depois que um LynqNode é excluído.
+- [Integração com o ExternalDNS](/docs/integrations/external-dns): um registro DNS por linha, junto com os deploys do Flux.
+- [Fontes OCI do Flux](https://fluxcd.io/docs/components/source/ocirepositories/): deploy a partir de registries OCI (`OCIRepository` e `Kustomization`).
+- [Automação de imagens do Flux](https://fluxcd.io/docs/components/image/): o Flux atualiza as tags das imagens no Git quando sai uma versão nova.

@@ -1,0 +1,172 @@
+---
+title: "Referência da API"
+description: "Referência dos CRDs do Lynq: visão geral de LynqHub, LynqForm e LynqNode, tipos comuns, labels e annotations e comandos do kubectl."
+source: "596079b69547"
+---
+O Lynq adiciona três Custom Resource Definitions ao cluster.
+
+| CRD | Grupo de API | Para que serve |
+|-----|-----------|---------|
+| [LynqHub](/docs/reference/lynqhub) | `operator.lynq.sh/v1` | Conexão com o banco + configuração da sincronização |
+| [LynqForm](/docs/reference/lynqform) | `operator.lynq.sh/v1` | Definição dos recursos (o que criar para cada linha ativa) |
+| [LynqNode](/docs/reference/lynqnode) | `operator.lynq.sh/v1` | Uma linha × um form; guarda o status da reconciliação |
+
+**Nomes:** os LynqNodes seguem o formato `{uid}-{form-name}`. Um hub com 3 linhas ativas e 2 forms cria 6 LynqNodes: `acme-web-app`, `acme-worker`, `beta-web-app`, `beta-worker`, `corp-web-app`, `corp-worker`.
+
+## Tipos comuns [#common-types]
+
+### Duration [#duration]
+
+String com sufixo de unidade. Padrão: `^\d+(s|m|h)$`.
+
+Exemplos: `30s`, `1m`, `2h`
+
+### CreationPolicy [#creationpolicy]
+
+| Valor | Comportamento |
+|-------|----------|
+| `WhenNeeded` (padrão) | Cria e só reaplica quando a spec renderizada muda (a verificação usa uma annotation) ou na correção periódica de drift |
+| `Once` | Cria uma vez e nunca atualiza, mesmo que a spec mude |
+
+### DeletionPolicy [#deletionpolicy]
+
+| Valor | Comportamento |
+|-------|----------|
+| `Delete` (padrão) | Define a `ownerReference` → o garbage collector do Kubernetes remove o recurso quando o LynqNode é excluído |
+| `Retain` | Rastreia só por labels (sem `ownerReference`) → o recurso fica depois que o LynqNode é excluído |
+
+Vale a DeletionPolicy do **momento da criação**: é na criação que se define se o recurso é rastreado por ownerReference ou por labels.
+
+### ConflictPolicy [#conflictpolicy]
+
+| Valor | Comportamento |
+|-------|----------|
+| `Stuck` (padrão) | Interrompe a reconciliação se houver conflito de field manager no SSA; o LynqNode fica Degraded |
+| `Force` | Aplica com `force=true` e assume os campos de outros field managers |
+
+### PatchStrategy [#patchstrategy]
+
+| Valor | Comportamento |
+|-------|----------|
+| `apply` (padrão) | Server-side apply (SSA): leva em conta os field managers e preserva os campos de outros controllers |
+| `merge` | Strategic merge patch: preserva os campos não informados |
+| `replace` | Substituição completa: remove os campos que não estão no template |
+
+## Labels e annotations [#labels-reference]
+
+### Em LynqNodes (definidas pelo controller do hub) [#on-lynqnode-crs-set-by-hub-controller]
+
+| Label | Valor |
+|-------|-------|
+| `lynq.sh/hub` | Nome do hub |
+| `lynq.sh/uid` | UID da linha |
+
+### Annotations em LynqNodes [#annotations-on-lynqnode-crs]
+
+As annotations que o hub grava, com os valores da linha e o estado do rollout, estão em [Ciclo de vida dos recursos](/docs/concepts/lifecycle). Estas controlam os [hooks de ciclo de vida](/docs/concepts/lifecycle-hooks):
+
+| Annotation | Quem define | Valor |
+|-----------|--------|-------|
+| `lynq.sh/delete-reason` | O controller do LynqHub, logo antes de excluir o LynqNode | `row-deleted`, `deactivated` ou `form-unlinked`; os hooks leem esse valor em `.deleteReason` |
+| `lynq.sh/retry-hooks` | Você | Qualquer valor novo roda de novo um hook de apply que falhou |
+| `lynq.sh/skip-hooks` | Você | `"true"` pula os hooks de exclusão de um LynqNode que está sendo excluído |
+
+### Em Jobs de hook (definidas pelo controller do LynqNode) [#on-hook-jobs-set-by-lynqnode-controller]
+
+| Label | Valor |
+|-------|-------|
+| `lynq.sh/node` | Nome do LynqNode |
+| `lynq.sh/node-namespace` | Namespace do LynqNode |
+| `lynq.sh/hook-stage` | `preapply`, `postapply`, `predelete` ou `postdelete` |
+| `lynq.sh/hook-id` | O `id` do hook |
+| `lynq.sh/hook-revision` | Primeiros 8 caracteres da revisão |
+
+### Em recursos gerenciados (definidas pelo controller do LynqNode) [#on-managed-resources-set-by-lynqnode-controller]
+
+| Label | Quando | Valor |
+|-------|----------|-------|
+| `lynq.sh/node` | Recursos em outro namespace, com política Retain ou do tipo Namespace | Nome do LynqNode |
+| `lynq.sh/node-namespace` | Sempre junto com `lynq.sh/node` | Namespace do LynqNode |
+| `lynq.sh/orphaned` | Recurso removido do template ou LynqNode excluído (Retain) | `"true"` |
+
+### Annotations em recursos gerenciados [#annotations-on-managed-resources]
+
+| Annotation | Valor | Para que serve |
+|-----------|-------|---------|
+| `lynq.sh/deletion-policy` | `"Delete"` ou `"Retain"` | Gravada na criação; usada na limpeza de órfãos |
+| `lynq.sh/created-once` | `"true"` | Marca recursos criados com `creationPolicy: Once` |
+| `lynq.sh/applied-hash` | Hash da spec desejada | Gravada a cada apply; se o hash for igual na próxima reconciliação, o apply é pulado |
+| `lynq.sh/apply-start-time` | Timestamp RFC3339 | Gravada quando uma spec alterada é aplicada; o timeout de readiness conta a partir dela |
+| `lynq.sh/orphaned-at` | Timestamp RFC3339 | Quando o recurso ficou órfão |
+| `lynq.sh/orphaned-reason` | `"RemovedFromTemplate"` ou `"LynqNodeDeleted"` | Por que ficou órfão |
+
+## Comandos do kubectl [#kubectl-quick-reference]
+
+### Listar recursos [#listing-resources]
+
+```bash
+kubectl get lynqhubs -n lynq-system
+kubectl get lynqforms -n lynq-system
+kubectl get lynqnodes -n lynq-system
+
+# All namespaces
+kubectl get lynqnodes -A
+
+# Wide output (shows more columns)
+kubectl get lynqnodes -A -o wide
+```
+
+### Ver o status [#checking-status]
+
+```bash
+# Hub sync status
+kubectl get lynqhub <name> -o jsonpath='{.status}'
+
+# Node readiness
+kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
+
+# Node conditions
+kubectl get lynqnode <name> -o jsonpath='{range .status.conditions[*]}{.type}: {.status} ({.reason}){"\n"}{end}'
+
+# Applied resources list
+kubectl get lynqnode <name> -o jsonpath='{.status.appliedResources}'
+```
+
+### Buscar por label [#querying-by-labels]
+
+```bash
+# Resources managed by a specific node
+kubectl get all -l lynq.sh/node=<lynqnode-name>
+
+# Orphaned resources cluster-wide
+kubectl get all -A -l lynq.sh/orphaned=true
+
+# Nodes from a specific hub
+kubectl get lynqnodes -l lynq.sh/hub=<hub-name>
+```
+
+### Operações [#operations]
+
+```bash
+# Trigger a reconcile. No code reads this annotation: any annotation change
+# fires the LynqNode watch
+kubectl annotate lynqnode <name> lynq.sh/force-reconcile=$(date +%s) --overwrite
+
+# Describe (shows events)
+kubectl describe lynqnode <name>
+
+# Custom columns output
+kubectl get lynqnodes -o custom-columns='NAME:.metadata.name,READY:.status.readyResources,DESIRED:.status.desiredResources,FAILED:.status.failedResources'
+
+# JSON for scripting
+kubectl get lynqnodes -o json | jq '.items[] | {name: .metadata.name, ready: .status.readyResources}'
+```
+
+## Veja também [#see-also]
+
+- [API do LynqHub](/docs/reference/lynqhub): spec e status completos do hub
+- [API do LynqForm](/docs/reference/lynqform): spec completa do form, estrutura do TResource, rollout
+- [API do LynqNode](/docs/reference/lynqnode): status completo do LynqNode, condições, ciclo de vida
+- [Ciclo de vida dos recursos](/docs/concepts/lifecycle): marcadores de órfão, finalizers, rastreamento entre namespaces
+- [Políticas](/docs/concepts/policies): o comportamento das políticas em detalhes
+- [Templates](/docs/guides/templates): sintaxe e variáveis disponíveis

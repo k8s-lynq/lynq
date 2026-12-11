@@ -1,0 +1,234 @@
+---
+title: "Dimensionar el controlador"
+description: "Asigna CPU y memoria al pod del controlador de Lynq según el consumo medido (menos de 100m de CPU y 120 MB de memoria con más de 300 LynqNodes) y entiende por qué depende de los objetos gestionados."
+source: "505fc7047794"
+---
+Los `requests` y `limits` del pod del controlador dependen de cuántos objetos gestiona Lynq. Esta página explica qué consume CPU y memoria, y después da una tabla con los valores recomendados.
+
+<Callout type="info" title="Tiempo estimado">
+
+5 minutos para elegir el tramo adecuado y actualizar los valores de Helm o el YAML del manager.
+
+</Callout>
+
+## Consumo medido (datos reales) [#observed-usage-real-data]
+
+Las mediciones son de dos entornos:
+
+| Entorno | LynqNodes | CPU (medida) | Memoria (medida) |
+|-------------|-----------|---------------|-------------------|
+| Pequeño | 5 | 0–5m | 10–60 MB |
+| Grande | Más de 300 | &lt; 100m | &lt; 120 MB |
+
+**Entorno de prueba con más de 300 nodos**:
+- 1 LynqHub y varios LynqForms para unos cientos de filas activas
+- Varios miles de objetos de Kubernetes gestionados en la caché
+- Lynq omite los recursos según su anotación: la mayoría de las reconciliaciones no escribe ningún recurso hijo en la API, porque `lynq.sh/applied-hash` coincide con el hash del spec deseado
+
+La CPU tiene picos breves en cada reaplicación forzada (cada `ForceReapplyInterval`, 10 minutos) y después de cambiar un LynqForm. Luego baja casi a cero. Entre un pico y otro, una reconciliación normalmente no aplica nada: el hash coincide, así que no escribe y apenas consume. Más detalles en [Arquitectura › Corrección de desviaciones](/docs/concepts/how-it-works#drift-correction).
+
+La memoria crece con el número de objetos gestionados que hay en la caché de los informers de controller-runtime. Si ese número no cambia, se mantiene casi constante.
+
+## Por qué Lynq consume así [#why-lynq-uses-resources-this-way]
+
+### CPU: el trabajo de reconciliar [#cpu-reconcile-work]
+
+Casi toda la CPU de Lynq se va en reconciliar. El controlador está inactivo hasta que algo lo despierta; entonces ejecuta hasta `--node-concurrency` reconciliaciones a la vez (10 de forma predeterminada).
+
+La reconciliación de un LynqNode tiene cuatro pasos:
+1. **Renderizar las plantillas**: evalúa las plantillas Go de cada recurso gestionado.
+2. **Resolver el grafo de dependencias**: ordena los recursos según `dependIds`.
+3. **Llamar a la API de Kubernetes**: hace una llamada Server-Side Apply (SSA) por cada recurso cuyo hash deseado cambió o, en una reaplicación forzada, una por cada recurso. Si `lynq.sh/applied-hash` coincide, omite el recurso (`shouldSkipApply` en `internal/apply/ssa.go`).
+4. **Actualizar el estado**: escribe el estado y las condiciones del LynqNode, solo si algún valor cambió.
+
+Los pasos 3 y 4 son los que más pesan. Un LynqNode con 9 recursos hace hasta 9 llamadas SSA cuando tiene que aplicar, unas 9 veces el trabajo de uno con 1 recurso. Por eso la CPU depende más del total de recursos gestionados entre todos los LynqNodes que del número de nodos.
+
+La CPU se consume a picos. En cada sincronización del hub (cada `syncInterval`), todos los nodos desactualizados entran en la cola a la vez. La CPU sube al máximo y vuelve casi a cero a medida que la cola se vacía.
+
+### Memoria: la caché del controlador [#memory-the-controller-cache]
+
+controller-runtime guarda en memoria una copia de todos los objetos de Kubernetes que vigila, para que la mayoría de las lecturas no tenga que llamar a la API. Esa caché ocupa la mayor parte de la memoria y crece con el total de objetos gestionados, no con el número de LynqNodes.
+
+Esto es lo que contiene en el entorno de prueba (220 nodos, unos 1025 objetos gestionados):
+
+| Contenido de la caché | 5 nodos (estimado) | 220 nodos (medido) |
+|----------------|-----------------|---------------------|
+| LynqNodes | ~75 KB | ~3.3 MB |
+| Recursos gestionados (~1025 objetos) | ~0.1 MB | ~70–110 MB |
+| LynqHubs y LynqForms | ~50 KB | ~50 KB |
+| Runtime de Go y el propio controlador | ~20–30 MB | ~20–30 MB |
+| **Total** | **~20–30 MB** | **~100–140 MB** |
+
+Cada objeto de Kubernetes en la caché es un struct de Go deserializado de unos 70–110 KB. 1025 objetos × unos 100 KB son unos 100 MB, dentro de lo medido.
+
+La memoria no tiene picos. Cuando la caché está llena, se mantiene constante y solo crece si hay más objetos gestionados.
+
+## Tabla de valores recomendados [#sizing-table]
+
+Pon en `requests` el consumo medido para la escala que esperas. En `limits`, entre 2 y 3 veces los requests para absorber los picos, sobre todo los de CPU.
+
+La tabla parte de la densidad del entorno de prueba: unos 4.7 recursos gestionados por LynqNode. Si tus LynqForms definen muchos más o muchos menos, consulta [Ajustar según la densidad](#adjusting-for-different-resource-densities).
+
+| LynqNodes | Request de CPU | Límite de CPU | Request de memoria | Límite de memoria |
+|-----------|------------|-----------|----------------|--------------|
+| &lt; 50 | `25m` | `100m` | `64Mi` | `128Mi` |
+| 50–200 | `50m` | `200m` | `96Mi` | `192Mi` |
+| 200–500 | `100m` | `300m` | `128Mi` | `256Mi` |
+| 500–1000 | `200m` | `500m` | `256Mi` | `512Mi` |
+| Más de 1000 | `500m` | `1000m` | `512Mi` | `1Gi` |
+
+Los números salen de lo medido en producción con más de 300 nodos: menos de 100m de CPU en estado estable y menos de 120 MB de memoria. Los límites son entre 2 y 3 veces ese consumo, para absorber los picos de la reaplicación forzada (cada 10 minutos) y de los cambios en un LynqForm.
+
+<Callout type="warn" title="El límite de memoria nunca debe ser menor que el request">
+
+Un pod que muere por OOMKilled se reinicia y pierde la caché. Entonces vuelve a sincronizarlo todo, lo que dispara la CPU y retrasa las reconciliaciones durante un rato. Deja al menos el doble de la memoria medida.
+
+</Callout>
+
+### Aplicar los límites [#applying-the-limits]
+
+**Helm**:
+
+```yaml
+# values.yaml
+resources:
+  requests:
+    cpu: 500m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 512Mi
+```
+
+**Kustomize o un manifiesto normal**:
+
+```yaml
+# config/manager/manager.yaml
+containers:
+  - name: manager
+    resources:
+      requests:
+        cpu: 500m
+        memory: 256Mi
+      limits:
+        cpu: 1000m
+        memory: 512Mi
+```
+
+## Proyección al escalar [#scaling-projection]
+
+La memoria depende del total de objetos gestionados. Para calcularlo, multiplica en cada LynqForm sus LynqNodes × los recursos que define, y suma los resultados.
+
+```
+total_managed = Σ (node_count_per_form × resources_per_form)
+
+Memory (warm cache) ≈ 30 MB + (total_managed × 0.1 MB)
+```
+
+El modelo, comprobado con el entorno de prueba:
+```
+total_managed = (74 × 9) + (73 × 3) + (73 × 2) = 666 + 219 + 146 = 1,031
+
+Mem ≈ 30 + 1,031 × 0.1 = 133 MB → observed 100–140 MB ✓
+```
+
+Proyección con la densidad del entorno de prueba (3 LynqForms, unos 4.7 recursos por nodo):
+
+| Filas activas | LynqNodes (×3 forms) | Total gestionado | Memoria (caché llena) |
+|-------------|---------------------|---------------|--------------|
+| ~1 | 5 | ~23 | ~32 MB |
+| ~17 | 50 | ~235 | ~54 MB |
+| ~73 | 220 | ~1025 | ~133 MB |
+| ~170 | 500 | ~2345 | ~265 MB |
+| ~335 | 1000 | ~4690 | ~499 MB |
+
+Son estimaciones con la caché ya llena. Añade un margen del 50–100 %.
+
+<Callout type="warn" title="No hay fórmula para la CPU">
+
+Una versión anterior de esta página calculaba la CPU como `total_managed × 0.55 m` (unos 565m con 220 nodos). Ese coeficiente se midió antes de que Lynq omitiera recursos según la anotación. Ahora, en estado estable, una reconciliación no escribe ningún recurso hijo, y el entorno anterior de más de 300 nodos usa menos de 100m. La CPU en estado estable depende de la frecuencia con la que cambian los recursos, no de cuántos hay; `total_managed` solo determina el tamaño de cada pico de reaplicación forzada. En vez de calcularla, mídela con `kubectl top`.
+
+</Callout>
+
+## Ajustar según la densidad de recursos [#adjusting-for-different-resource-densities]
+
+Si tus LynqForms definen por nodo muchos más o muchos menos recursos que el entorno de prueba (unos 4.7), calcula la memoria con la fórmula de `total_managed`.
+
+Un caso con más recursos:
+> 2 LynqForms, cada uno con 15 recursos por nodo. 100 filas activas = 200 LynqNodes.
+> `total_managed = 2 × 100 × 15 = 3,000`
+> `Memory ≈ 30 + 3,000 × 0.1 = 330 MB`.
+
+Un caso con menos recursos:
+> 1 LynqForm con 3 recursos por nodo. 500 filas activas = 500 LynqNodes.
+> `total_managed = 500 × 3 = 1,500`
+> `Memory ≈ 30 + 1,500 × 0.1 = 180 MB`, menos que la fila de 500 nodos de la tabla anterior.
+
+Ejecuta `kubectl top pod -n lynq-system` en cuanto empieces a usar Lynq para comparar el consumo con el modelo.
+
+## Qué pasa si te quedas corto [#what-goes-wrong-with-under-sized-resources]
+
+### CPU limitada (throttling) [#cpu-throttling]
+
+Si el límite de CPU es muy bajo, el kernel frena el contenedor. `lynqnode_reconcile_duration_seconds` muestra reconciliaciones más largas, pero sin errores. Todo sigue funcionando, solo que más lento.
+
+**Cómo se nota**: `container_cpu_cfs_throttled_seconds_total` sube y el P95 de reconciliación supera los 15 s.
+
+**Solución**: sube el límite de CPU o baja `--node-concurrency` para reducir los picos.
+
+### Falta de memoria (OOMKill) [#memory-oomkill]
+
+Si el límite de memoria está muy cerca de lo que el controlador usa, el pod muere cuando la caché se llena y vuelve a arrancar. Después del reinicio, el controlador reconstruye la caché desde cero y reconcilia todos los nodos, lo que dispara la CPU durante un rato.
+
+**Cómo se nota**: aumentan los reinicios del pod (`kube_pod_container_status_restarts_total`) y `kubectl describe pod` muestra `OOMKilled`.
+
+**Solución**: sube el límite de memoria. Un mínimo seguro es:
+
+```
+memory limit ≥ 30 MB + (total_managed × 0.15 MB)
+```
+
+Para el entorno de prueba, con unos 1025 objetos gestionados, son `30 + 1,025 × 0.15 ≈ 184 MB`. Por eso el tramo de 200–500 nodos tiene un límite de memoria de `256Mi`.
+
+## Comprobar el consumo actual [#how-to-verify-current-usage]
+
+```bash
+# Live resource usage
+kubectl top pod -n lynq-system
+
+# See configured limits and requests
+kubectl get pod -n lynq-system -l control-plane=controller-manager \
+  -o jsonpath='{range .items[*]}{.spec.containers[*].resources}{"\n"}{end}'
+
+# Count total managed objects as a sizing check
+kubectl get lynqnodes -A --no-headers | wc -l   # LynqNode count
+```
+
+Consulta de Prometheus para ver cuánto margen de memoria queda:
+
+```promql
+# Memory usage as % of limit (alert if > 80%)
+container_memory_working_set_bytes{container="manager", namespace="lynq-system"}
+/ container_spec_memory_limit_bytes{container="manager", namespace="lynq-system"} * 100
+```
+
+## Concurrencia y consumo [#concurrency-and-resource-trade-off]
+
+Un `--node-concurrency` más alto sube los picos de CPU y acorta las reconciliaciones. Uno más bajo reduce los picos, pero reconciliar muchos nodos a la vez tarda más.
+
+La tabla es una estimación para el entorno de prueba (220 LynqNodes, unos 1025 objetos gestionados). Los valores reales dependen de la densidad de recursos y de la latencia del API server.
+
+| `--node-concurrency` | CPU estimada con 220 nodos | Tiempo estimado para reconciliar los 220 nodos |
+|---------------------|----------------------|--------------------------------------|
+| 5 | ~300m | ~60–90 s |
+| 10 (predeterminado) | ~550m | ~30–45 s |
+| 20 | ~900m | ~15–25 s |
+
+Si la CPU está alta pero los nodos cambian poco, baja la concurrencia antes de subir los límites.
+
+## Ver también [#see-also]
+
+- [Optimizar el rendimiento](/docs/operate/performance): intervalos de sincronización, profundidad de las dependencias y diseño de las plantillas
+- [Configuración](/docs/reference/configuration): los flags `--node-concurrency`, `--hub-concurrency` y `--form-concurrency`
+- [Monitorización](/docs/operate/monitoring): métricas de Prometheus sobre duración de las reconciliaciones y consumo de recursos
+- [Consultas de Prometheus](/docs/operate/prometheus-queries): PromQL para decidir el tamaño

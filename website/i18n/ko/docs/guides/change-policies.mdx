@@ -1,0 +1,303 @@
+---
+title: "정책 변경"
+description: "연쇄 삭제 방지, 충돌 해결, 정책 전환 런북입니다. 이미 만들어진 리소스의 정책을 안전하게 바꾸는 순서를 정리했습니다."
+source: "3251ec0015f4"
+---
+운영 중인 리소스의 정책은 정해진 순서대로 바꿔야 안전합니다. 이 페이지에는 연쇄 삭제를 막고, 충돌을 해결하고, 기존 리소스의 정책을 바꾸는 런북이 있습니다.
+
+정책별 동작은 [정책](/docs/concepts/policies)에서 설명합니다.
+
+## 연쇄 삭제 막기 [#protecting-resources-from-cascade-deletion]
+
+LynqHub나 LynqForm을 삭제하면 거기서 만들어진 LynqNode CR이 모두 삭제되고, LynqNode가 관리하던 리소스도 정리됩니다. 허브나 LynqForm을 삭제하거나 다시 만들면서 리소스는 남기려면 먼저 `deletionPolicy: Retain`으로 바꾸세요.
+
+LynqNode가 삭제되면 LynqForm의 삭제 훅도 실행됩니다. LynqHub를 삭제하면 ownerReference에 따라 LynqNode가 함께 삭제되며, 이때 [라이프사이클 훅](/docs/concepts/lifecycle-hooks)이 받는 `.deleteReason` 값은 `manual`입니다. LynqForm을 삭제하면 허브가 LynqNode를 삭제하고, `.deleteReason` 값은 `form-unlinked`입니다. `Retain`은 Kubernetes 리소스만 남깁니다. `preDelete`와 `postDelete` 훅은 그대로 실행되어 클러스터 밖까지 정리합니다.
+
+<Callout type="warn" title="DeletionPolicy는 생성 시점에 결정됩니다">
+
+`ownerReference`를 붙일지는 리소스를 처음 만들 때 정해집니다. 허브나 LynqForm을 삭제하되 리소스는 남기려면, 먼저 정책을 바꾸고 모든 LynqNode에 적용될 때까지 기다린 다음 삭제하세요.
+
+</Callout>
+
+### 삭제하기 전에 Retain으로 바꾸기 [#setting-up-retain-before-deletion]
+
+**1단계: LynqForm에서 남길 리소스를 모두 Retain으로 바꾸기**
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: my-form
+spec:
+  hubId: my-hub
+  deployments:
+    - id: app
+      deletionPolicy: Retain
+      nameTemplate: "{{ .uid }}-app"
+      spec: ...
+  persistentVolumeClaims:
+    - id: data
+      deletionPolicy: Retain
+      nameTemplate: "{{ .uid }}-data"
+      spec: ...
+```
+
+**2단계: 바꾼 LynqForm을 적용하고 LynqNode에 반영될 때까지 기다리기**
+
+LynqForm이 바뀌면 그 LynqForm의 LynqHub가 reconcile됩니다. 허브는 바뀐 LynqForm 내용을 각 LynqNode에 쓰고, LynqForm의 generation을 `lynq.sh/template-generation` 어노테이션에 기록합니다. 이 업데이트로 LynqNode가 reconcile되면서 바뀐 리소스를 다시 적용합니다. LynqForm에 `rollout.maxSkew`를 설정했다면 그 수만큼만 동시에 업데이트합니다.
+
+```bash
+kubectl apply -f updated-lynqform.yaml
+
+# The form's current generation
+kubectl get lynqform my-form -n lynq-system -o jsonpath='{.metadata.generation}'
+
+# Each LynqNode of this form and the form generation it has picked up
+# (LynqNode has no lynq.sh/form label; filter by spec.templateRef instead.)
+kubectl get lynqnodes -n lynq-system -o json | \
+  jq -r '.items[] | select(.spec.templateRef == "my-form")
+    | "\(.metadata.name) \(.metadata.annotations["lynq.sh/template-generation"])"'
+```
+
+**3단계: 리소스의 ownerReference가 사라졌는지 확인하기**
+
+```bash
+# ownerReferences should be empty for Retain resources
+kubectl get deployment acme-app -o jsonpath='{.metadata.ownerReferences}'
+```
+
+**4단계: LynqForm에 `preDelete`나 `postDelete` 훅이 있으면 건너뛰게 하기**
+
+허브는 자신이 만든 LynqNode에 `lynq.sh/hub` 레이블을 붙입니다. 이 레이블로 LynqNode를 골라 삭제 훅을 건너뛰는 어노테이션을 추가하세요.
+
+```bash
+kubectl annotate lynqnodes -n <namespace> -l lynq.sh/hub=my-hub lynq.sh/skip-hooks=true
+```
+
+**5단계: 허브 또는 LynqForm 삭제하기**
+
+```bash
+kubectl delete lynqhub my-hub
+# LynqNode CRs are deleted; resources remain in cluster
+```
+
+**6단계: 남은 리소스 확인하기**
+
+```bash
+kubectl get all -A -l lynq.sh/orphaned=true
+```
+
+### 삭제하지 않고 수정하기 [#instead-of-delete-update-in-place]
+
+가능하면 삭제하지 말고 기존 리소스를 수정하세요.
+
+```bash
+# ❌ Avoid: triggers cascade deletion
+kubectl delete lynqhub my-hub
+kubectl apply -f updated-hub.yaml
+
+# ✅ Prefer: in-place update, no cascade
+kubectl apply -f updated-hub.yaml
+```
+
+## 충돌 해결하기 [#conflict-resolution]
+
+### Stuck 충돌 해결하기 [#step-by-step-resolving-a-stuck-conflict]
+
+`examples/troubleshooting/lynqform-conflict.yaml`의 충돌 상황을 예로 듭니다. LynqForm이 만들 ConfigMap `acme-settings`를 누군가 먼저 `kubectl create`로 만들어 둔 경우입니다.
+
+**증상:** LynqNode의 `CONFLICTED` 컬럼이 `True`입니다.
+
+<Captured name="ts-03-get-nodes" />
+
+**1단계: 충돌한 리소스 찾기**
+
+`Degraded` 컨디션에는 충돌한 리소스의 수만 나옵니다(`LynqNode has 1 conflicted resources`). 어떤 리소스인지는 `ResourceConflict` 이벤트에 있고, 이벤트의 오류 메시지에는 충돌한 필드를 소유한 필드 매니저가 나옵니다.
+
+<CapturedEvents name="ts-05-events-conflict" />
+
+**2단계: 리소스의 소유자 확인하기**
+
+위 이벤트에 이미 필드 매니저(`kubectl-create`)와 필드(`.data.plan`)가 나와 있습니다. 모든 필드 매니저와 각각이 소유한 필드를 보려면 다음 명령을 실행하세요.
+
+```bash
+kubectl get configmap acme-settings -n troubleshoot -o yaml --show-managed-fields
+```
+
+**3단계: 해결 방법 고르기**
+
+| 방법 | 이럴 때 | 조치 |
+|----------|-------------|--------|
+| 삭제하고 Lynq가 다시 만들게 하기 | Lynq가 관리해야 하는 리소스일 때 | `kubectl delete configmap acme-settings -n troubleshoot` |
+| `Force` 정책으로 바꾸기 | Lynq가 필드를 넘겨받아야 할 때 | LynqForm에 `conflictPolicy: Force` 설정 |
+| 리소스 이름 바꾸기 | 둘 다 두고 따로 관리할 때 | `nameTemplate`을 겹치지 않는 이름으로 변경 |
+| LynqForm에서 제거하기 | 기존 리소스를 두고 Lynq 관리에서 뺄 때 | LynqForm에서 해당 리소스 블록 삭제 |
+
+**4단계: 결과 확인하기**
+
+충돌이 있는 LynqNode는 30초마다 reconcile하며, 그때마다 충돌한 리소스를 다시 적용해 봅니다. LynqForm을 바꿨다면 앞의 연쇄 삭제 절차에서처럼 허브를 거쳐 LynqNode에 반영됩니다.
+
+```bash
+kubectl get lynqnode acme-settings -n troubleshoot
+# CONFLICTED should now be False
+```
+
+### 충돌 한꺼번에 찾기 [#bulk-conflict-check]
+
+```bash
+# Find all degraded nodes
+kubectl get lynqnodes -A -o json | \
+  jq -r '.items[] | select(.status.conditions[]?.type=="Degraded" and .status.conditions[]?.status=="True") | .metadata.name'
+
+# Watch for conflict events
+kubectl get events -A --field-selector reason=ResourceConflict
+```
+
+## 정책 전환 런북 [#policy-migration-runbooks]
+
+<Callout type="warn">
+
+정책을 바꿔도 기존 리소스가 바로 달라지지는 않으며, 이후 동작에만 영향을 줍니다. 이미 관리 중인 리소스를 새 정책으로 옮기려면 아래 순서를 따르세요.
+
+</Callout>
+
+### Delete → Retain [#delete--retain]
+
+**목표:** LynqNode가 삭제돼도 리소스를 남깁니다.
+
+**1단계: LynqForm 수정하기**
+
+```yaml
+deployments:
+  - id: app
+    deletionPolicy: Retain  # was: Delete
+```
+
+**2단계: LynqForm 적용하기**
+
+```bash
+kubectl apply -f updated-lynqform.yaml
+# The hub writes the change into each LynqNode; check lynq.sh/template-generation as above
+```
+
+**3단계: ownerReference가 사라졌는지 확인하기**
+
+```bash
+kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences}'
+# Should be empty
+```
+
+### Retain → Delete [#retain--delete]
+
+**목표:** 남겨 두던 리소스를 LynqNode와 함께 삭제합니다.
+
+<Callout type="warn">
+
+이렇게 바꾸고 나서 LynqNode를 삭제하면 이 리소스도 삭제됩니다.
+
+</Callout>
+
+**1단계: 영향을 받는 리소스 확인하기**
+
+```bash
+kubectl get all -l lynq.sh/node=<lynqnode-name> -n <namespace>
+```
+
+**2단계: LynqForm 수정하기**
+
+```yaml
+deployments:
+  - id: app
+    deletionPolicy: Delete  # was: Retain
+```
+
+**3단계: LynqForm 적용하기**
+
+```bash
+kubectl apply -f updated-lynqform.yaml
+# The hub writes the change into each LynqNode; check lynq.sh/template-generation as above
+```
+
+**4단계: ownerReference가 다시 생겼는지 확인하기**
+
+```bash
+kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences[0].name}'
+# Should show the LynqNode name
+```
+
+### Stuck → Force [#stuck--force]
+
+**목표:** 충돌한 리소스의 필드를 Lynq가 넘겨받습니다.
+
+**1단계: 지금 충돌한 리소스 확인하기**
+
+```bash
+kubectl get lynqnode <node-name> -n lynq-system \
+  -o jsonpath='{.status.conditions[?(@.type=="Degraded")].message}'
+```
+
+**2단계: LynqForm 수정하기**
+
+```yaml
+deployments:
+  - id: app
+    conflictPolicy: Force  # was: Stuck
+```
+
+**3단계: 적용하고 충돌이 풀리는지 지켜보기**
+
+강제로 적용해도 이벤트는 남지 않습니다. 적용에 성공하면 LynqNode의 `Conflicted` 컨디션이 `False`로 바뀝니다.
+
+```bash
+kubectl apply -f updated-lynqform.yaml
+kubectl get lynqnode <node-name> -n lynq-system -w
+```
+
+**4단계: 소유자가 바뀌었는지 확인하기**
+
+```bash
+kubectl get deployment <resource-name> -o yaml --show-managed-fields | grep -B2 -A3 "manager: lynq-operator"
+# lynq-operator should now own the fields it applies
+```
+
+### Once → WhenNeeded [#once--whenneeded]
+
+**목표:** `Once`로 만든 리소스도 업데이트되게 합니다.
+
+**1단계: 기존 리소스에서 Once 어노테이션 제거하기**
+
+```bash
+kubectl patch deployment <resource-name> --type=json \
+  -p='[{"op":"remove","path":"/metadata/annotations/lynq.sh~1created-once"}]'
+```
+
+**2단계: LynqForm 수정하기**
+
+```yaml
+deployments:
+  - id: app
+    creationPolicy: WhenNeeded  # was: Once
+```
+
+**3단계: 적용하고 업데이트되는지 확인하기**
+
+```bash
+kubectl apply -f updated-lynqform.yaml
+# Make a template change and confirm the resource is updated
+```
+
+### 전환 전 체크리스트 [#pre-migration-checklist]
+
+어떤 정책을 바꾸든 먼저 확인하세요.
+
+- [ ] 현재 리소스 상태 백업하기: `kubectl get <resource> -o yaml > backup.yaml`
+- [ ] 영향을 받는 LynqNode 모두 확인하기: `kubectl get lynqnodes -l lynq.sh/hub=<hub-name>`
+- [ ] 필요하면 다운타임 계획하기(특히 Delete 정책을 바꿀 때)
+- [ ] 운영 환경이 아닌 곳에서 먼저 테스트하기
+- [ ] 전환하는 동안 오퍼레이터 로그 지켜보기: `kubectl logs -n lynq-system -l control-plane=controller-manager -f`
+
+## 함께 보기 [#see-also]
+
+- [정책](/docs/concepts/policies): 정책별 동작
+- [정책 조합 예제](/docs/guides/policy-recipes): 다이어그램으로 보는 실제 예제
+- [필드 단위 무시](/docs/guides/field-ignore): 특정 필드를 reconcile 대상에서 제외하는 방법

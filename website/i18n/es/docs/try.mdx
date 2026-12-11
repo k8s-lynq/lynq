@@ -1,0 +1,58 @@
+---
+title: "Prueba Lynq en el navegador"
+description: "Prueba Lynq en el navegador sin instalar nada: con el Playground de este sitio o con un clúster de Kubernetes desechable en Killercoda. Inserta una fila y mira cómo aparecen sus recursos; desactívala y mira cómo desaparecen."
+source: "f32f511627da"
+---
+
+{/* Verified against the index.json of both scenarios under killercoda/. Steps are listed from there. */}
+
+Hay dos formas de probar Lynq sin instalar nada:
+
+- **[Playground](/playground)**: funciona en este mismo sitio, sin arrancar ningún clúster. Es un escenario guiado en el que usas SQL y kubectl sobre una tabla y un clúster simulados, y el propio motor de Lynq renderiza cada objeto. Sirve para ver cómo se relacionan las filas, los LynqForms y los LynqNodes, y cómo se ve un error de plantilla.
+- **Killercoda**: un clúster de Kubernetes real, de un solo nodo, en tu navegador y con el operador de verdad. Tarda alrededor de un minuto en arrancar, y en cada paso tienes los comandos. Sirve para ver pods, eventos y tiempos reales. El clúster se descarta al cerrar la pestaña.
+
+<figure className="not-prose my-6">
+  <img src="/captures/playground-light.png" alt="El Playground de Lynq. A la izquierda, una tabla customers en la que acme y gamma están activos y beta no. A la derecha, el clúster simulado, con un LynqNode, un Deployment, un Service y un Pod para acme y los mismos para gamma." width={1440} height={900} loading="lazy" className="w-full rounded-lg border border-fd-border dark:hidden" />
+  <img src="/captures/playground-dark.png" alt="El Playground de Lynq. A la izquierda, una tabla customers en la que acme y gamma están activos y beta no. A la derecha, el clúster simulado, con un LynqNode, un Deployment, un Service y un Pod para acme y los mismos para gamma." width={1440} height={900} loading="lazy" className="hidden w-full rounded-lg border border-fd-border dark:block" />
+  <figcaption className="mt-2 text-sm text-fd-muted-foreground">El Playground</figcaption>
+</figure>
+
+<Cards>
+  <Card
+    title="Inicio rápido (unos 10 minutos)"
+    href="https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart"
+    description="Instala Lynq, conecta una tabla MySQL y aplica un LynqForm. Después añade y desactiva filas y mira cómo cambian los recursos."
+  />
+  <Card
+    title="Adoptar recursos existentes"
+    href="https://killercoda.com/lynq-operator/course/killercoda/lynq-existing-resources"
+    description="Toma el control de Deployments que ya existen con conflictPolicy: Force y gestiónalos desde la base de datos."
+  />
+</Cards>
+
+## ¿Qué incluye el escenario de inicio rápido? [#what-does-the-quick-start-scenario-cover]
+
+1. **Instalar los requisitos**: cert-manager.
+2. **Desplegar Lynq Operator.**
+3. **Preparar una base de datos MySQL** con filas de ejemplo.
+4. **Crear un LynqHub** que lee la tabla.
+5. **Crear un LynqForm**: los recursos que se crean por cada fila.
+6. **Probar el ciclo de vida de un nodo**: inserta, desactiva y actualiza filas, y mira cómo cambian los LynqNodes y sus recursos.
+
+## ¿Qué incluye el escenario de adopción? [#what-does-the-adoption-scenario-cover]
+
+Parte de recursos que ya existen en el clúster, crea un LynqHub y un LynqForm que coinciden con
+ellos y usa `conflictPolicy: Force` para que Lynq pase a ser el propietario en lugar de detenerse
+por un conflicto. Después cambia algunas filas y muestra que los recursos existentes se actualizan. Lee
+[Política de conflictos](/docs/concepts/policies) antes de usar `Force` en un clúster real.
+
+## ¿Qué no muestran estos escenarios? [#what-does-this-not-show]
+
+- Rendimiento ni escala: el clúster es un solo nodo pequeño.
+- Tu base de datos: el escenario usa su propio MySQL. [Instala Lynq](/docs/install) en tu
+  clúster para conectar la tuya.
+- El Dashboard de Lynq.
+
+## Siguientes pasos [#next]
+
+Repite el recorrido en tu máquina con el [inicio rápido](/docs/quickstart).

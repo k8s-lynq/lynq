@@ -1,0 +1,213 @@
+---
+title: "템플릿 디버깅과 마이그레이션"
+description: "Lynq 템플릿을 디버깅하는 방법입니다. LynqNode에 저장된 값과 오퍼레이터 로그, 이벤트를 확인하고, 자주 나는 오류를 고치고, 지원 중단 예정인 .hostOrUrl 변수를 다른 방식으로 바꿉니다."
+source: "13fb61304e16"
+---
+템플릿에 문제가 있으면 LynqNode에 저장된 값, 오퍼레이터 로그, 이벤트를 확인하세요. 이 페이지에는 자주 나는 오류의 해결 방법과, 지원 중단 예정인 `.hostOrUrl`, `.host` 변수를 대체하는 방법도 있습니다.
+
+<Callout type="info" title="관련 페이지">
+
+- [템플릿](/docs/guides/templates): 기본 사용법
+- [템플릿 문법 레퍼런스](/docs/guides/template-functions): 변수와 함수
+- [타입 변환](/docs/guides/typed-values): `int`, `float`, `bool`
+
+</Callout>
+
+---
+
+## 템플릿 디버깅 [#debugging-templates]
+
+### 방법 1: LynqNode에서 렌더링된 값 확인하기 [#method-1-check-rendered-values-in-an-existing-lynqnode]
+
+LynqNode CR에는 각 리소스의 이름, 대상 네임스페이스, 레이블, 어노테이션이 렌더링된 상태로 저장됩니다. 리소스의 `spec`은 LynqForm에 적힌 그대로 저장되고, LynqNode 컨트롤러가 리소스를 적용할 때 렌더링합니다. 렌더링된 spec 값은 클러스터에 적용된 오브젝트에서 확인하세요.
+
+```bash
+# View a stored resource: nameTemplate, labelsTemplate and annotationsTemplate are rendered
+kubectl get lynqnode acme-corp-customer-web-app -n lynq-system \
+    -o jsonpath='{.spec.deployments[0]}' | jq .
+
+# The stored spec still holds the template text
+kubectl get lynqnode acme-corp-customer-web-app -n lynq-system \
+    -o jsonpath='{.spec.deployments[0].spec.spec.replicas}'
+# Output: {{ .maxReplicas | int }}
+
+# The applied Deployment holds the rendered value
+kubectl get deployment acme-corp-web -n lynq-system \
+    -o jsonpath='{.spec.replicas}'
+# Output: 3
+```
+
+### 방법 2: 오퍼레이터 로그 보기 [#method-2-watch-operator-logs]
+
+오퍼레이터는 JSON 형식으로 로그를 남깁니다. spec 렌더링에 실패하면 `Failed to render resource` 로그에 LynqNode, 리소스 `id`, 템플릿 오류가 함께 기록됩니다.
+
+<Captured name="ts-11-log-render-error" />
+
+reconcile에서 변경을 적용했으면 `Reconciliation completed with changes` 로그에 리소스 수가 함께 기록됩니다.
+
+<Captured name="ts-12-log-reconciled" />
+
+두 로그를 실시간으로 보려면 다음 명령을 실행하세요.
+
+```bash
+kubectl logs -n lynq-system deployment/lynq-controller-manager -f \
+    | grep -E "Failed to render resource|Reconciliation completed"
+```
+
+두 렌더링 실패 로그는 남기는 쪽이 다릅니다. 리소스 하나를 렌더링하지 못하면 `Failed to render resource` 로그에 `id`와 템플릿 오류가 남고, LynqHub가 어떤 행의 LynqForm을 렌더링하지 못하면 `Failed to render template resources` 로그에 그 행의 `node`가 남습니다.
+
+### 방법 3: LynqNode 이벤트 확인하기 [#method-3-check-lynqnode-events]
+
+spec 렌더링에 실패하면 LynqNode에 `TemplateRenderError` 이벤트가 생깁니다. 아래는 LynqForm이 허브에 매핑되지 않은 `.tier`를 쓴 예입니다(`examples/troubleshooting/lynqform-typo.yaml`). 이 Deployment에 의존하는 Service는 적용하지 않고 건너뜁니다.
+
+<CapturedEvents name="ts-04-events-typo" />
+
+`TemplateRenderError`는 리소스를 적용할 때 spec 렌더링이 실패했다는 뜻입니다. 이름, 레이블, 어노테이션 템플릿이 실패하면 그보다 앞서 LynqHub에 `TemplateRenderFailed` 이벤트가 생깁니다.
+
+클러스터에 적용하지 않고도 렌더링 결과를 확인할 수 있습니다.
+
+[`lynq render`](/docs/reference/cli)는 CSV나 JSON 파일의 행으로 LynqForm을 렌더링합니다. 컨트롤러와 같은 코드를 쓰므로 쓸 수 있는 함수가 같고, 변수가 없을 때도 똑같이 실패합니다.
+
+```bash
+lynq render --hub hub.yaml -f form.yaml --rows rows.csv
+```
+
+이 명령은 적용할 오브젝트를 모두 출력합니다. 렌더링하지 못한 리소스는 `# LynqNode ..., resource ...: <error>` 주석으로 표시하고, 종료 코드 1로 끝납니다.
+
+`lynq render`는 [라이프사이클 훅](/docs/concepts/lifecycle-hooks) Job을 렌더링하지 않습니다. 훅 Job은 실행할 때 렌더링되기 때문입니다. 훅 템플릿에 오류가 있으면 Job을 만들지 않고 훅이 실패합니다. 이때 훅을 렌더링하지 못했다는 `HookFailed` 이벤트가 생기고, `lynqnode_hook_runs_total` 메트릭에 결과가 `render-error`로 기록됩니다. `failurePolicy: Fail`이면 그다음 동작은 훅 종류에 따라 다릅니다. 적용 훅은 LynqNode를 `Degraded`(`HookFailed`) 상태로 만들고, 삭제 훅은 템플릿을 고치거나 훅을 건너뛰도록 설정할 때까지 간격을 늘려 가며 재시도합니다.
+
+---
+
+## 원인 찾는 순서 [#debugging-decision-tree]
+
+```
+Template not working?
+│
+├─ YAML parse error?
+│  └─ Are template expressions quoted? → "{{ .value }}"
+│
+├─ Function not defined?
+│  └─ Check Sprig docs or custom functions (toHost, sha1sum, etc.)
+│
+├─ Variable not found?
+│  └─ Is it in valueMappings or extraValueMappings?
+│
+├─ Type error (string vs int/bool)?
+│  └─ Use int/float/bool for Kubernetes fields → see Type Conversion
+│
+├─ Resource not created?
+│  └─ Check LynqNode events and operator logs
+│
+└─ Resource in wrong state?
+   └─ Are dependencies satisfied? Are policies correct?
+```
+
+---
+
+## 자주 나는 오류 [#common-errors]
+
+**`function "unknownFunc" not defined`**
+
+- 없는 함수를 호출했습니다. [Sprig 문서](https://masterminds.github.io/sprig/)나 [Lynq 함수](/docs/guides/template-functions#built-in-custom-functions)를 확인하세요.
+
+---
+
+**`map has no entry for key "missingVar"`**
+
+- 정의되지 않은 변수를 썼습니다. `extraValueMappings`에 컬럼을 매핑하세요. 템플릿은 `missingkey=error`로 렌더링하므로 `.missingVar | default "x"`는 `default`가 실행되기 전에 실패합니다. 없을 수도 있는 변수는 `index . "missingVar" | default "x"`로 읽으세요.
+
+```yaml
+# Fix: read the optional variable with index, then default it
+value: "{{ index . \"optionalField\" | default \"default-value\" }}"
+```
+
+---
+
+**`yaml: invalid map key: map[interface {}]interface {}{".uid":interface {}(nil)}`**
+
+- 템플릿 표현식을 따옴표로 감싸지 않았습니다.
+
+```yaml
+# Wrong
+value: {{ .uid }}
+
+# Correct
+value: "{{ .uid }}"
+```
+
+---
+
+**`spec.replicas in body must be of type integer`**
+
+- 정수가 필요한 필드에 문자열이 들어갔습니다.
+
+```yaml
+# Wrong
+replicas: "{{ .maxReplicas }}"       # renders as string "3"
+
+# Correct
+replicas: "{{ .maxReplicas | int }}" # renders as integer 3
+```
+
+---
+
+**`cannot unmarshal string into Go struct field ... of type bool`**
+
+- 불리언 필드에 문자열이 들어갔습니다.
+
+```yaml
+automountServiceAccountToken: "{{ .autoMount | bool }}"
+readOnlyRootFilesystem: "{{ .readOnly | bool }}"
+```
+
+---
+
+## `.hostOrUrl`/`.host` 변수 바꾸기 [#migration-from-hostorurlhost]
+
+<Callout type="error" title="v1.3.0에서 제거할 예정">
+
+`.hostOrUrl`과 `.host` 변수는 v1.1.11부터 지원 중단 예정이며, v1.3.0에서 제거할 예정입니다.
+
+</Callout>
+
+**변경 전(지원 중단 예정):**
+
+```yaml
+# In LynqHub
+spec:
+  valueMappings:
+    uid: node_id
+    hostOrUrl: domain_url   # deprecated
+    activate: is_active
+
+# In LynqForm
+env:
+  - name: HOST
+    value: "{{ .host }}"    # deprecated
+```
+
+**변경 후(v1.1.11 이상):**
+
+```yaml
+# In LynqHub
+spec:
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    domainUrl: domain_url   # map column to custom variable
+
+# In LynqForm
+env:
+  - name: HOST
+    value: "{{ .domainUrl | toHost }}"  # use toHost() function
+```
+
+---
+
+## 함께 보기 [#see-also]
+
+- [리소스 라이프사이클](/docs/concepts/lifecycle): 템플릿에서 리소스를 추가, 변경, 제거할 때의 동작과 고아 리소스를 다시 관리하는 방법
+- [정책](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`
+- [템플릿 문법 레퍼런스](/docs/guides/template-functions): 변수와 함수
+- [타입 변환](/docs/guides/typed-values): `int`, `float`, `bool`

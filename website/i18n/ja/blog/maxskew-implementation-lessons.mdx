@@ -1,0 +1,417 @@
+---
+title: "maxSkew の実装：大量の LynqNode を安全に更新するには"
+description: "LynqForm の変更で同時に更新する LynqNode の数を制限する maxSkew。その実装で学んだこと。"
+date: 2025-12-18
+author: Tim Kang
+tags:
+  - Kubernetes
+  - Operator
+  - Rolling Update
+  - maxSkew
+source: "40fadf7ebdb7"
+---
+Lynq Operator の開発で特に難しかったのが、多数の LynqNode にわたるローリングアップデートです。テンプレートを1つ変えるだけで、何百もの LynqNode が一斉に更新されることがあります。この記事では、Lynq Operator の `maxSkew` 機能を実装して学んだことを紹介します。
+
+## 問題：影響範囲 [#the-problem-blast-radius]
+
+RecordOps では、1つの LynqForm（テンプレート）を数百から数千の LynqNode に適用します。テンプレートを変えれば、すべての LynqNode の Deployment を更新することになります。
+
+```yaml
+# What if this single template applies to hundreds of nodes?
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+spec:
+  hubId: production-hub
+  deployments:
+    - id: app
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          template:
+            spec:
+              containers:
+                - name: app
+                  image: app:v2  # Changed from v1 to v2
+```
+
+もし `app:v2` にバグがあれば、すべての LynqNode の Pod が同時に CrashLoopBackOff になります。
+
+バグがなくても、一斉に更新すると問題が起きます。
+
+- **イメージプルの集中**：何百もの LynqNode が同じコンテナイメージを一斉に取得するので、ネットワーク帯域が埋まり、コンテナレジストリにも負荷が集中します
+- **リソースの奪い合い**：ロールアウト中は新旧の Pod が並んで動くため、CPU とメモリの消費が倍になり、OOM kill が起きることがあります
+- **API サーバーの過負荷**：大量の更新リクエストが Kubernetes の API サーバーに殺到し、クラスター全体が遅くなります
+- **障害の連鎖**：新しい Pod が readiness probe に失敗しても、終了中の古い Pod にトラフィックが流れ続け、あらゆるサービスでリクエストが失敗します
+
+そして新しいバージョンにバグがあれば、対応する時間はありません。おかしいと気づいたときには、すべての LynqNode に影響が出ています。
+
+<Illustration id="blast-radius" />
+
+## 解決策：maxSkew [#the-solution-maxskew]
+
+Kubernetes の Deployment は、`maxSurge` と `maxUnavailable` でローリングアップデートを制御します。同じように、Lynq では `maxSkew` で同時に更新する LynqNode の数を制限します。
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+spec:
+  hubId: production-hub
+  rollout:
+    maxSkew: 10  # Update at most 10 nodes simultaneously
+  # ... resource arrays
+```
+
+ルールは単純です。更新中の LynqNode が maxSkew より少ないときだけ、次の LynqNode の更新を始めます。つまりスライディングウィンドウです。
+
+<Callout type="info" title="ご意見をお待ちしています">
+
+いま Lynq が対応しているのは、このスライディングウィンドウ方式だけです。カナリアや Blue-Green のようなほかの戦略が必要かどうかは、まだ決めていません。ほかの方式が役立ちそうな使いみちやご意見があれば、[GitHub Issues](https://github.com/k8s-lynq/lynq/issues) で教えてください。
+
+</Callout>
+
+## 最初の実装：Status を見て数える [#first-implementation-status-based-counting]
+
+いちばん素直なのは、各 LynqNode の Status を見る方法です。
+
+```go
+func (r *LynqHubReconciler) countUpdatingNodes(nodes []LynqNode) int {
+    count := 0
+    for _, node := range nodes {
+        if !meta.IsStatusConditionTrue(node.Status.Conditions, "Ready") {
+            count++  // Not Ready means updating
+        }
+    }
+    return count
+}
+```
+
+この実装には欠陥がありました。
+
+## 問題の発見：StatusManager のバッチ処理 [#discovering-the-problem-statusmanagers-batch-processing]
+
+テスト中に、おかしな動きに気づきました。`maxSkew: 1` にしているのに、ときどき2〜3個の LynqNode が同時に更新されるのです。
+
+原因は、Lynq の StatusManager が行うバッチ処理でした。
+
+```mermaid
+sequenceDiagram
+    participant Node1 as Node1 コントローラー
+    participant SM as StatusManager
+    participant Hub as Hub コントローラー
+
+    Node1->>Node1: リコンサイルを開始
+    Node1->>Node1: リソースを適用
+    Node1->>SM: Status の更新を依頼（Ready=False）
+    Note over SM: バッチを待機中（最大1秒）
+    Hub->>SM: countUpdatingNodes を呼ぶ
+    SM-->>Hub: Node1 の Status：Ready=True（古い値）
+    Note over Hub: count = 0 → Node2 の更新を開始
+    SM->>SM: バッチを書き込む
+    Note over SM: ここでようやく Ready=False が反映される
+```
+
+StatusManager は、性能のために Status の更新をまとめて書き込みます。Node1 のリコンサイルが始まってリソースを適用しても、Status が `Ready=False` になるまでには間があります。その間に Hub コントローラーが `countUpdatingNodes` を呼ぶと、Node1 はまだ Ready に見えてしまいます。
+
+## Safety Margin を入れる [#introducing-safety-margin]
+
+この競合状態を解決するため、時間で区切る Safety Margin を入れました。更新を始めた時刻をアノテーションに記録し、一定の時間は Status に関係なく「更新中」とみなします。
+
+```go
+const safetyMargin = 2 * time.Second
+
+func (r *LynqHubReconciler) countUpdatingNodes(nodes []LynqNode) int {
+    count := 0
+    for _, node := range nodes {
+        // Safety Margin: Handle async Status update delay
+        startTime := node.Annotations["rollout-update-start-time"]
+        if time.Since(startTime) < safetyMargin {
+            count++
+            continue
+        }
+
+        // Check Status
+        if !meta.IsStatusConditionTrue(node.Status.Conditions, "Ready") {
+            count++
+        }
+    }
+    return count
+}
+```
+
+StatusManager がバッチを書き込む間隔（最大1秒）に余裕を足して、2秒にしました。これで、更新を始めた LynqNode は少なくとも2秒間、更新中と数えられます。
+
+## 2つ目の問題：「Ready」の定義 [#second-problem-the-definition-of-ready]
+
+Safety Margin で競合状態は解決しましたが、E2E テストで別の問題が見つかりました。
+
+```go
+It("should wait for Pod readiness before updating next node", func() {
+    // Deployment configured with initialDelaySeconds: 15
+    // maxSkew: 1
+
+    // Monitor after template update
+    // Expected: Wait for Pod Ready before updating next node
+    // Actual: Next node update starts as soon as LynqNode Status becomes Ready=True!
+})
+```
+
+LynqNode の `Ready` コンディションが表していたのは、リソースの適用に成功したかどうかでした。しかし、Deployment を適用できても、Pod が Ready になったとは限りません。
+
+```mermaid
+sequenceDiagram
+    participant Node1 as Node1 コントローラー
+    participant K8s as Kubernetes
+    participant Hub as Hub コントローラー
+
+    Node1->>K8s: Deployment を適用
+    K8s-->>Node1: 適用に成功
+    Node1->>Node1: LynqNode Ready=True
+    Note over K8s: Pod：initialDelaySeconds を待機中
+    Hub->>Node1: Node1 の Ready を確認
+    Node1-->>Hub: Ready=True
+    Note over Hub: Node2 の更新を開始
+    Note over K8s: （15秒後）Pod が Ready になる
+    Note over Hub: この時点では、Pod はまだ Ready でない
+```
+
+`maxSkew` の目的は「同時に更新する LynqNode の数を制限する」ことです。ところが私たちの実装は、「同時にリソースを適用する LynqNode の数を制限する」ものになっていました。Pod が Ready になる前に次の LynqNode の更新が始まるなら、影響範囲を抑える意味がありません。
+
+## 解決策：リソースの実際の状態を見る [#solution-check-actual-resource-state]
+
+そこで、LynqNode の Status ではなく、Kubernetes リソースの実際の状態を直接確認することにしました。
+
+```go
+func (r *LynqHubReconciler) isNodeResourcesActuallyReady(ctx context.Context, node *LynqNode) bool {
+    for _, resource := range node.Status.AppliedResources {
+        switch resource.Kind {
+        case "Deployment":
+            var deploy appsv1.Deployment
+            r.Client.Get(ctx, resource.NamespacedName(), &deploy)
+
+            // Key: Check Progressing condition
+            progressing := meta.FindStatusCondition(deploy.Status.Conditions, "Progressing")
+            if progressing == nil || progressing.Reason != "NewReplicaSetAvailable" {
+                return false  // Rollout still in progress
+            }
+
+            // Check Available replicas
+            if deploy.Status.AvailableReplicas < *deploy.Spec.Replicas {
+                return false
+            }
+        }
+    }
+    return true
+}
+```
+
+ロールアウト中か完了したかは、Deployment の Progressing コンディションで見分けられます。
+
+| 理由 | 意味 |
+|--------|---------|
+| `ReplicaSetUpdated` | ロールアウト中 |
+| `NewReplicaSetAvailable` | ロールアウト完了 |
+| `ProgressDeadlineExceeded` | タイムアウト（失敗） |
+
+`AvailableReplicas` だけを見ても足りません。前の ReplicaSet の Pod が、まだ Running かもしれないからです。新しいバージョンが完全に行き渡ったと言えるのは、`Progressing.Reason == "NewReplicaSetAvailable"` のときだけです。
+
+## 最終的な実装 [#final-implementation]
+
+<Callout type="info" title="Lynq 1.2.0 以降">
+
+いまは、LynqHub と LynqNode コントローラーが、Deployment の Ready を同じルール（`readiness.DeploymentRolledOut`）で判定します。すべてのレプリカが更新済み、Ready、利用可能で、古い ReplicaSet の Pod が残っていないことが条件です。そのため、ローリングアップデートで新しい Pod がクラッシュしていれば、古い Pod が動いていても Ready にはなりません。以下のコードは、この記事を書いた当時のものです。
+
+</Callout>
+
+最終的な実装では、3つの条件を組み合わせています。
+
+```go
+func (r *LynqHubReconciler) countUpdatingNodes(ctx context.Context, nodes []LynqNode) int {
+    count := 0
+    for _, node := range nodes {
+        // 1. Safety Margin (Handle async Status updates)
+        if time.Since(node.UpdateStartTime()) < safetyMargin {
+            count++
+            continue
+        }
+
+        // 2. Check LynqNode Status
+        if !meta.IsStatusConditionTrue(node.Status.Conditions, "Ready") {
+            count++
+            continue
+        }
+
+        // 3. Check actual resource state (Key!)
+        if !r.isNodeResourcesActuallyReady(ctx, &node) {
+            count++
+            continue
+        }
+    }
+    return count
+}
+```
+
+## 学んだこと [#lessons-learned]
+
+### 1. 実装の非同期性を意識する [#1-recognize-asynchronous-characteristics-in-your-implementation]
+
+この競合状態は、Lynq の StatusManager の設計から生まれたものでした。性能のために Status の更新をまとめる、という選択です。同期的に更新していれば、起きなかった問題です。時間で区切る Safety Margin は回避策にすぎず、もっとよい方法をいまも探しています。
+
+### 2. 「Ready」をはっきり定義する [#2-define-ready-clearly]
+
+LynqNode の Ready と Pod の Ready は別物です。各層で「Ready」が何を意味するのかを決め、目的に合った層の状態を確認しましょう。
+
+### 3. 正しい情報源を見る [#3-find-the-source-of-truth]
+
+キャッシュされた Status やイベント、推測に頼らず、実際のリソースを直接確認しなければならないこともあります。性能の面ではコストがかかりますが、正確さが大事な判断なら、払う価値があります。
+
+### 4. Deployment のステータスコンディションを理解する [#4-understand-deployment-status-conditions]
+
+ロールアウトの完了を正確に判断するには、`Progressing` コンディションを確認します。
+
+```go
+// Rollout completion check
+conditions.Progressing.Reason == "NewReplicaSetAvailable" AND
+status.AvailableReplicas >= spec.Replicas AND
+status.UpdatedReplicas == spec.Replicas
+```
+
+### 5. E2E テストでしか見つからない問題がある [#5-e2e-tests-catch-what-unit-tests-miss]
+
+非同期の動き、タイミングの問題、複数のコンポーネントのやり取りは、ユニットテストでは見つけにくいものです。実際の Kubernetes クラスターでロールアウトを試して、初めて表に出る問題もあります。
+
+## 残った課題：カスタムリソースの Ready の判定 [#remaining-challenge-custom-resource-ready-detection]
+
+Deployment、StatefulSet、DaemonSet には、Kubernetes が定めた標準の status フィールドがあります。カスタムリソース（CR）には、それがありません。
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+spec:
+  hubId: production-hub
+  manifests:
+    - id: mysql-cluster
+      spec:
+        apiVersion: mysql.oracle.com/v2
+        kind: InnoDBCluster
+        # ...
+```
+
+CR にはさまざまなものがあります。MySQL Operator の `InnoDBCluster`、Prometheus Operator の `ServiceMonitor`、Cert-Manager の `Certificate` などです。問題は、標準の Ready 状態がないことです。status の表し方はオペレーターの提供元ごとに違うので、どの CR にも使える判定方法は作れません。
+
+### 問題：status の表し方がバラバラ [#problem-non-standardized-status-representation]
+
+CR の status の表し方は、オペレーターによって違います。
+
+```yaml
+# MySQL Operator - uses status.cluster.status
+status:
+  cluster:
+    status: ONLINE
+
+# Cert-Manager - uses conditions but different type
+status:
+  conditions:
+    - type: Ready
+      status: "True"
+
+# Some Operators - no status at all
+status: {}
+```
+
+いまの Lynq は、CR を「適用に成功したら Ready」として扱います。でも、これは危険です。`InnoDBCluster` を適用できたからといって、MySQL クラスターが実際に使えるとは限りません。クラスターの準備には数分かかることもあります。
+
+### 解決策の候補 [#potential-solutions]
+
+#### 1. 最低限の待ち時間 [#1-minimum-delay]
+
+いちばん簡単なのは、LynqNode の更新と更新の間に、最低限の待ち時間を入れることです。
+
+```yaml
+# Hypothetical future API — not yet implemented
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+spec:
+  rollout:
+    maxSkew: 10
+    minDelay: 60s  # Wait at least 60 seconds before next node update
+```
+
+正確な Ready の状態がわからなくても、十分に時間をおけば、たいていのリソースは落ち着きます。実装が簡単で、どの種類のリソースにも使えるのが利点です。
+
+欠点は、10秒で済むリソースでも60秒待たされることです。効率と安全のトレードオフになります。
+
+#### 2. カスタムの Ready プローブ [#2-custom-ready-probe]
+
+Ready の判定方法を、利用者に定義してもらいます。
+
+```yaml
+# Hypothetical future API — not yet implemented
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+spec:
+  manifests:
+    - id: mysql-cluster
+      spec:
+        apiVersion: mysql.oracle.com/v2
+        kind: InnoDBCluster
+      readyProbe:
+        jsonPath: ".status.cluster.status"
+        expectedValue: "ONLINE"
+```
+
+柔軟ですが、利用者が CR ごとの status の構造を知っている必要があります。
+
+> **追記**：いまは `postApply` [ライフサイクルフック](/docs/concepts/lifecycle-hooks)で対応できます。自分で書いた確認処理を Job として実行し、それが成功するまで LynqNode は Ready になりません。その間、`maxSkew` の更新枠も使ったままになります。
+
+#### 3. Conditions の規約を使う [#3-use-the-conditions-convention]
+
+多くの CR は、Kubernetes の [Conditions の規約](https://github.com/kubernetes/community/blob/master/contributors/devel/sig-architecture/api-conventions.md#typical-status-properties)に従っています。
+
+```go
+// Common logic to find type=Ready, status=True
+func isCustomResourceReady(cr *unstructured.Unstructured) bool {
+    conditions, found, _ := unstructured.NestedSlice(cr.Object, "status", "conditions")
+    if !found {
+        return false  // Unknown without conditions
+    }
+    for _, c := range conditions {
+        if c["type"] == "Ready" && c["status"] == "True" {
+            return true
+        }
+    }
+    return false
+}
+```
+
+ただし、すべての CR がこの規約に従っているわけではありません。
+
+### 現実的な方法：組み合わせる [#practical-approach-combined-strategy]
+
+実際には、いくつかの方法を組み合わせることになりそうです。
+
+1. 基本：Conditions の規約（type=Ready）を確認する
+2. 代替：minDelay による時間ベースの安全策
+3. 上書き：独自のロジックを書ける、利用者定義の readyProbe
+
+```yaml
+# Hypothetical future API, not yet implemented
+spec:
+  rollout:
+    maxSkew: 10
+    minDelay: 30s  # Fallback: Minimum wait when Ready detection fails
+```
+
+よいアイデアがあれば、ぜひ [GitHub Issues](https://github.com/k8s-lynq/lynq/issues) で教えてください。
+
+## おわりに [#conclusion]
+
+maxSkew の実装は、見た目よりずっと複雑でした。「いま何個の LynqNode が更新中か」に答えるだけで、StatusManager のバッチ処理による競合状態、Deployment のロールアウトの状態、各層での Ready の意味に、1つずつ向き合うことになりました。
+
+カスタムリソースの Ready の判定という課題も残っています。status の表し方が標準化されていないので、1つの方法ですべての CR をカバーすることはできません。時間ベースの安全策と、利用者が定義するプローブを組み合わせるのが現実的だと考えています。
+
+私たちが得た教訓は2つです。性能の最適化（バッチ処理）が、新しい複雑さ（競合状態）を生むことがある。そして、「Ready」の意味は文脈によって変わる。
+
+---
+
+`maxSkew` は Lynq v1.1.16 から使えます。詳しくは[ロールアウトの設定のドキュメント](/docs/reference/lynqform#rollout-configuration-v1116)を参照してください。

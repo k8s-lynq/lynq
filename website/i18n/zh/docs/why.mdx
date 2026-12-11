@@ -1,0 +1,69 @@
+---
+title: "为什么用 Lynq"
+description: "Lynq 把数据库里每个启用的行变成一套 Kubernetes 资源，并保持同步。本页介绍它解决什么问题、适合哪些场景、不做哪些事。"
+source: "77af22fea4b3"
+---
+
+Lynq 是一个 Kubernetes Operator：数据库里每启用一行，它就部署一套 Kubernetes 资源，并持续调谐。插入一行，资源随之创建；修改这一行，资源跟着更新；停用或删除这一行，资源随之清理。你不用自己写控制器。
+
+## 解决什么问题？ [#what-problem-does-it-solve]
+
+<Illustration id="paper-sign-up" />
+
+你要为每个客户、每台设备、每个项目或每个预览分支各运行一套资源，而这份名单早就存在数据库表里。想让集群和这张表保持一致，通常有三种做法：
+
+- **每次变更跑一个脚本或 CI 任务**：脚本会中途失败，于是加重试，再加队列，接着要写一个程序给所有客户做更新，再写一个程序清理已经离开的客户。每加一样，就多一个可能出错的环节。
+- **每行一个 Helm release**：每一行都要安装、升级、删除一个 release。Chart 一改，所有 release 都得升级，往往还要自己写循环。
+- **自研 Operator**：能解决问题，但控制器、CRD、RBAC、指标和升级从此都要自己维护。
+
+Lynq 就是这样一个已经写好的 Operator：表里写明该有什么，Lynq 让集群与它保持一致。
+
+## 工作原理 [#how-does-it-work]
+
+<Illustration id="lynq-loop" />
+
+Lynq 有三种自定义资源：
+
+- **LynqHub** 连接数据库，每隔 `syncInterval`（默认 30 秒）读取一次数据，并把列映射成模板变量。
+- **LynqForm** 是资源模板，用 Go 模板定义要为每个启用的行创建哪些资源，例如 Deployment、Service、Ingress、Job。
+- **LynqNode** 对应一个启用的行和一个 LynqForm 的组合。3 个启用的行和 2 个 LynqForm，就有 6 个 LynqNode。每个 LynqNode 按依赖顺序，用 Server-Side Apply 应用自己的资源，并报告这些资源是否就绪。
+
+运维操作变成了改数据：
+
+```sql title="examples/customer-web/rows.sql (excerpt)"
+INSERT INTO customers (id, active, image, plan) VALUES ('delta', TRUE, 'nginx:1.27', 'pro');  -- provision
+UPDATE customers SET image = 'nginx:1.28' WHERE id = 'delta';                               -- roll out
+UPDATE customers SET active = FALSE WHERE id = 'delta';                                     -- clean up
+```
+
+控制器和调谐循环的细节见[架构](/docs/concepts/how-it-works)。
+
+## 什么时候适合用 Lynq？ [#when-is-lynq-a-good-fit]
+
+- 已经有一张表记录了该有哪些环境，每行对应一套资源。
+- 各套资源结构相同，只是取值不同，例如镜像、套餐、域名、规格。
+- 创建、变更和移除都很频繁，手工操作或逐个提 PR 成本太高。
+- 希望资源被人手动改动后能自动恢复，停用或删除一行后能自动清理。
+
+Lynq 可以和 GitOps 搭配使用：集群级配置（Operator、CRD、策略）放在 Git 里，逐行变化的资源交给 Lynq。参见 [Argo CD](/docs/integrations/argocd) 和 [Flux](/docs/integrations/flux)。
+
+## Lynq 不做什么？ [#what-does-lynq-not-do]
+
+- **靠轮询，不做变更捕获（CDC）**：LynqHub 每隔 `syncInterval` 读取一次表或视图，因此最多过一个间隔就能发现变更。参见[配置数据源](/docs/guides/datasource)。
+- **只管理 Kubernetes 资源**：数据库、存储桶、DNS 等云资源需要经由 Kubernetes API 管理，例如在 LynqForm 里定义 [Crossplane](/docs/integrations/crossplane) 或 [ExternalDNS](/docs/integrations/external-dns) 的资源。[生命周期钩子](/docs/concepts/lifecycle-hooks)的 Job 可以操作集群外的状态，例如执行数据库迁移、删除账号。Lynq 只负责运行 Job，不跟踪它创建了什么。
+- **变更没有审批环节**：行一改，变更就直接生效。如果每次改动都要人工批准，基于 Git 的工作流更合适。
+- **不能代替 GitOps** 管理集群级配置。
+- **同一时间只有一个控制器在工作**：由 Leader 选举保证。万一同时出现两个 Leader，没有隔离（fencing）机制。
+
+## 什么时候其他方案更合适？ [#when-is-something-else-the-better-choice]
+
+| 如果…… | 建议选择 |
+|---|---|
+| 基础设施很少变动（例如每月一次），而且每次都要审核 | Terraform，或基于 PR 的 GitOps |
+| 资源主要是云服务，不是 Kubernetes 对象 | Terraform，或单独使用 Crossplane |
+| 每套资源都不一样，无法用同一个模板加不同取值来描述 | 每套资源各用一份 Helm 或 Kustomize 配置 |
+| 没有一张表记录该有什么 | GitOps；Lynq 必须有行数据才能工作 |
+
+## 下一步 [#next]
+
+想先在一次性集群里看看效果，可以[在浏览器里试用 Lynq](/docs/try)；想在自己的电脑上运行，请看[快速开始](/docs/quickstart)。

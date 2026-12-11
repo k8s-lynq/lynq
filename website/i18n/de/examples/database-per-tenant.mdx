@@ -1,0 +1,346 @@
+---
+title: "Datenbank pro Node mit Crossplane"
+description: "Mit Lynq und Crossplane bekommt jeder Node seine eigene Cloud-Datenbank (RDS, Cloud SQL), gesteuert über eine Datenbankzeile."
+source: "03e6975fd7ae"
+---
+<ExampleStage id="start" />
+
+Manche Verträge und Compliance-Vorgaben verlangen eine eigene Datenbankinstanz pro Kunde: eine vollständige RDS-Instanz, nicht nur ein eigenes Schema oder ein Tabellenpräfix. Sie für jeden Kunden von Hand anzulegen und zu entfernen, ist langsam und fehleranfällig.
+
+In diesem Beispiel genügt eine Zeile in der Tabelle `nodes`: Lynq legt eine Crossplane-Ressource vom Typ `RDSInstance` und die zugehörige Anwendung an. Crossplane erstellt die Instanz in AWS. Löschst oder deaktivierst du die Zeile, löscht Lynq die Anwendung. Die `RDSInstance` löscht es nicht, es verwaltet sie nur nicht mehr.
+
+<Callout type="info" title="Wie lange es dauert">
+
+Der LynqHub liest die Tabelle jede Minute (`syncInterval: 1m`). Danach braucht AWS 15 bis 30 Minuten für die RDS-Instanz. Darauf hat Lynq keinen Einfluss.
+
+</Callout>
+
+## So funktioniert es [#how-it-works]
+
+- Für jede aktive Zeile legt Lynq eine Crossplane-`RDSInstance` und das Deployment der Anwendung an.
+- Das Deployment hat `dependIds: ["rds-instance"]`. Lynq legt es also erst an, wenn die `RDSInstance` Ready ist.
+- Durch `creationPolicy: Once` legt Lynq die `RDSInstance` einmal an und wendet sie nie wieder an, auch wenn sich die Zeile ändert. Durch `deletionPolicy: Retain` bleibt sie erhalten, wenn der Node gelöscht wird.
+
+## Voraussetzungen [#prerequisites]
+
+Crossplane muss installiert und sein AWS-Provider konfiguriert sein. Die Schritte stehen unter [Crossplane-Integration](/docs/integrations/crossplane).
+
+```bash
+# Verify Crossplane and AWS provider are ready
+kubectl get providers
+# NAME           INSTALLED   HEALTHY   PACKAGE                                    AGE
+# provider-aws   True        True      xpkg.upbound.io/upbound/provider-aws:...   5m
+```
+
+<ExampleStage id="schema" />
+
+## Datenbankschema [#database-schema]
+
+```sql
+CREATE TABLE nodes (
+  node_id           VARCHAR(63)   PRIMARY KEY,
+  is_active         BOOLEAN       DEFAULT TRUE,
+
+  -- RDS configuration; set once when the node is onboarded
+  db_instance_class VARCHAR(30)   DEFAULT 'db.t3.micro',  -- db.t3.micro | db.t3.small | db.m5.large
+  db_storage_gb     INT           DEFAULT 20,
+  db_multi_az       BOOLEAN       DEFAULT FALSE,
+  plan_type         VARCHAR(20)   DEFAULT 'basic'          -- basic | pro | enterprise
+);
+```
+
+<ExampleStage id="db-before" />
+
+## Minimales Setup [#minimal-setup]
+
+Der Kern: ein Namespace und eine Crossplane-`RDSInstance` pro Node:
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: database-per-node
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    syncInterval: 1m
+    mysql:
+      host: mysql.internal.svc.cluster.local
+      port: 3306
+      database: nodes_db
+      table: nodes
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    dbInstanceClass: db_instance_class
+    dbStorageGb: db_storage_gb
+    dbMultiAz: db_multi_az
+    planType: plan_type
+```
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: database-provisioning
+  namespace: lynq-system
+spec:
+  hubId: database-per-node
+
+  namespaces:
+    - id: ns
+      nameTemplate: "node-{{ .uid }}"
+      spec:
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+
+  manifests:
+    - id: rds-instance
+      nameTemplate: "{{ .uid }}-postgres"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["ns"]
+      creationPolicy: Once    # create once, never replace
+      deletionPolicy: Retain  # keep the database when the node is deleted
+      waitForReady: true
+      timeoutSeconds: 1800    # RDS provisioning takes 15-30 minutes
+      spec:
+        apiVersion: database.aws.crossplane.io/v1beta1
+        kind: RDSInstance
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+        spec:
+          forProvider:
+            region: us-west-2
+            dbInstanceClass: "{{ .dbInstanceClass }}"
+            engine: postgres
+            engineVersion: "15.3"
+            masterUsername: "{{ .uid }}"
+            allocatedStorage: '{{ .dbStorageGb | int }}'
+            storageEncrypted: true
+            multiAZ: '{{ .dbMultiAz | bool }}'
+            publiclyAccessible: false
+            skipFinalSnapshot: false
+            finalDBSnapshotIdentifier: "{{ .uid }}-final-{{ now | date \"20060102150405\" }}"
+          writeConnectionSecretToRef:
+            name: "{{ .uid }}-db-conn"
+            namespace: "node-{{ .uid }}"
+          providerConfigRef:
+            name: default
+```
+
+## Vollständiges Beispiel [#full-example]
+
+Hier kommt das Deployment der Anwendung dazu. Es wartet, bis die `RDSInstance` Ready ist, und liest die Zugangsdaten aus dem Secret, das Crossplane schreibt.
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: database-provisioning
+  namespace: lynq-system
+spec:
+  hubId: database-per-node
+
+  namespaces:
+    - id: ns
+      nameTemplate: "node-{{ .uid }}"
+      spec:
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+
+  manifests:
+    - id: rds-instance
+      nameTemplate: "{{ .uid }}-postgres"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["ns"]
+      creationPolicy: Once
+      deletionPolicy: Retain
+      waitForReady: true
+      timeoutSeconds: 1800
+      spec:
+        apiVersion: database.aws.crossplane.io/v1beta1
+        kind: RDSInstance
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+            plan-type: "{{ .planType }}"
+        spec:
+          forProvider:
+            region: us-west-2
+            dbInstanceClass: "{{ .dbInstanceClass }}"
+            engine: postgres
+            engineVersion: "15.3"
+            masterUsername: "{{ .uid }}"
+            allocatedStorage: '{{ .dbStorageGb | int }}'
+            storageType: gp3
+            storageEncrypted: true
+            multiAZ: '{{ .dbMultiAz | bool }}'
+            publiclyAccessible: false
+            vpcSecurityGroupIds:
+              - sg-0123456789abcdef0
+            dbSubnetGroupName: node-db-subnet-group
+            skipFinalSnapshot: false
+            finalDBSnapshotIdentifier: "{{ .uid }}-final-{{ now | date \"20060102150405\" }}"
+            tags:
+              - key: node-id
+                value: "{{ .uid }}"
+              - key: managed-by
+                value: lynq
+          writeConnectionSecretToRef:
+            name: "{{ .uid }}-db-conn"
+            namespace: "node-{{ .uid }}"
+          providerConfigRef:
+            name: default
+
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-app"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["rds-instance"]
+      waitForReady: true
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}"
+        spec:
+          replicas: '{{ ternary 2 1 (eq .planType "enterprise") | int }}'
+          selector:
+            matchLabels:
+              app: "{{ .uid }}"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}"
+            spec:
+              containers:
+                - name: app
+                  image: registry.example.com/node-app:v1.0.0
+                  env:
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    - name: DATABASE_HOST
+                      valueFrom:
+                        secretKeyRef:
+                          name: "{{ .uid }}-db-conn"
+                          key: endpoint
+                    - name: DATABASE_PORT
+                      valueFrom:
+                        secretKeyRef:
+                          name: "{{ .uid }}-db-conn"
+                          key: port
+                    - name: DATABASE_USER
+                      valueFrom:
+                        secretKeyRef:
+                          name: "{{ .uid }}-db-conn"
+                          key: username
+                    - name: DATABASE_PASSWORD
+                      valueFrom:
+                        secretKeyRef:
+                          name: "{{ .uid }}-db-conn"
+                          key: password
+                    - name: DATABASE_NAME
+                      value: "{{ .uid }}"
+                  ports:
+                    - containerPort: 8080
+                  resources:
+                    requests:
+                      cpu: "{{ ternary \"1000m\" \"500m\" (eq .planType \"enterprise\") }}"
+                      memory: "{{ ternary \"2Gi\" \"1Gi\" (eq .planType \"enterprise\") }}"
+```
+
+<Callout type="info" title="Das Verbindungs-Secret von Crossplane">
+
+Crossplane schreibt `endpoint`, `port`, `username` und `password` in das Secret, das in `writeConnectionSecretToRef` steht. Die Anwendung liest ihre Zugangsdaten von dort. Du musst selbst kein Secret anlegen oder kopieren.
+
+</Callout>
+
+## Ablauf der Bereitstellung [#provisioning-workflow]
+
+<ExampleStage id="db-insert" />
+
+### 1. Zeile für den Node einfügen [#1-insert-a-node-record]
+
+```sql
+INSERT INTO nodes (node_id, is_active, db_instance_class, db_storage_gb, plan_type)
+VALUES ('acme-corp', TRUE, 'db.t3.small', 50, 'pro');
+```
+
+<ExampleStage id="db-provision" />
+
+### 2. Lynq legt den LynqNode an und startet die Bereitstellung [#2-lynq-creates-the-lynqnode-and-starts-provisioning]
+
+```bash
+# After ~1 minute (hub sync interval):
+kubectl get lynqnode -n lynq-system | grep acme-corp
+# NAME                               READY   DESIRED   FAILED   AGE
+# acme-corp-database-provisioning    False   2/3       0        1m
+# ↑ RDS is pending, app is waiting (dependIds)
+
+# Watch RDS provisioning (takes 15-30 minutes)
+kubectl get rdsinstance -l node-id=acme-corp -w
+# NAME               READY   SYNCED   STATE       AGE
+# acme-corp-postgres False   True     creating    1m
+# acme-corp-postgres False   True     backing-up  10m
+# acme-corp-postgres True    True     available   20m
+```
+
+<ExampleStage id="db-remove" />
+
+### 3. Node außer Betrieb nehmen [#3-decommission-a-node]
+
+```sql
+-- Soft delete: preserves RDS instance (deletionPolicy: Retain)
+UPDATE nodes SET is_active = FALSE WHERE node_id = 'acme-corp';
+-- Or hard delete:
+DELETE FROM nodes WHERE node_id = 'acme-corp';
+```
+
+Lynq löscht das Deployment der Anwendung. Die `RDSInstance` löscht es wegen `deletionPolicy: Retain` nicht, es verwaltet sie nur nicht mehr.
+
+Die `RDSInstance` liegt aber in einem Namespace und verschwindet, wenn dieser gelöscht wird. Soll sie bleiben, leg sie in einen Namespace, der die Anwendung überdauert. Die Einstellungen für den finalen Snapshot greifen, wenn Crossplane die AWS-Instanz löscht.
+
+## Ergebnis prüfen [#verify-it-works]
+
+```bash
+# LynqNode ready after RDS is available
+kubectl get lynqnode acme-corp-database-provisioning -n lynq-system
+# NAME                               READY   DESIRED   FAILED
+# acme-corp-database-provisioning    True    3/3       0
+
+# Connection secret populated by Crossplane
+kubectl get secret acme-corp-db-conn -n node-acme-corp -o jsonpath='{.data}' | jq 'keys'
+# ["endpoint","password","port","username"]
+
+# App is running and connected
+kubectl get deployment acme-corp-app -n node-acme-corp
+# NAME            READY   UP-TO-DATE   AVAILABLE
+# acme-corp-app   1/1     1            1
+```
+
+## Zu beachten [#caveats]
+
+- RDS braucht 15 bis 30 Minuten. Setze an der Ressource `rds-instance` deshalb `timeoutSeconds: 1800`. Sonst gilt sie nach dem Standard-Timeout von 300 s als fehlgeschlagen, bevor die Instanz fertig ist.
+- Mit `creationPolicy: Once` wendet Lynq die `RDSInstance` nie wieder an, auch wenn sich `db_instance_class` ändert. Die Größe der Instanz änderst du in der AWS-Konsole oder über Crossplane.
+- AWS begrenzt die Zahl der RDS-Instanzen pro Account und Region. Prüfe dein Limit, bevor du viele Nodes anlegst.
+- Führe Schemamigrationen in einem [Lifecycle-Hook](/docs/concepts/lifecycle-hooks) vom Typ `preApply` aus. Er läuft vor jeder neuen Revision, die Anwendung startet also nie mit einem alten Schema. Bei der ersten Revision eines Nodes gibt es die RDS-Instanz und ihr Verbindungs-Secret noch nicht: Binde das Secret mit `optional: true` ein und beende den Job mit Exit-Code 0, wenn es leer ist. Das erste Schema legst du in einem `postApply`-Hook an. Er läuft, sobald alle Ressourcen samt Instanz Ready sind.
+
+## Siehe auch [#see-also]
+
+- [Crossplane-Integration](/docs/integrations/crossplane): Provider, ProviderConfig und VPC einrichten
+- [Policies](/docs/concepts/policies): `creationPolicy: Once` und `deletionPolicy: Retain`
+- [Multi-Tier-Stack](/examples/multi-tier): PostgreSQL als StatefulSet im Cluster, wenn du kein verwaltetes RDS brauchst

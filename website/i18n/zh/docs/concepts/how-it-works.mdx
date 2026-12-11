@@ -1,0 +1,206 @@
+---
+title: "架构"
+description: "Lynq 的每个 CRD 对应一个控制器，所有资源都通过 Server-Side Apply 写入。本页介绍调谐流程、漂移修正、资源跟踪和性能设置。"
+source: "5387ff496eba"
+---
+Lynq 由三个控制器和一个应用引擎组成。每个 CRD 对应一个控制器，应用引擎用 Server-Side Apply 写入所有资源。LynqHub 控制器把行变成 LynqNode，LynqNode 控制器再把 LynqNode 变成资源。
+
+## 系统概览 [#system-overview]
+
+```mermaid
+flowchart LR
+    DB[(数据行)]
+    Hub["LynqHub"]
+    Form["LynqForm"]
+    Node["LynqNode"]
+    Res["资源"]
+
+    DB -->|每 30 秒| Hub
+    Hub -->|每行一个| Node
+    Form -->|模板| Node
+    Node -->|应用| Res
+
+    class Hub hub
+    class Form form
+    class Node node
+    class Res k8s
+```
+
+<Callout type="info" title="支持的数据源">
+
+如何选择数据源、配置表或视图，见[数据源指南](/docs/guides/datasource)。
+
+</Callout>
+
+## 组件一览 [#components-at-a-glance]
+
+| 组件 | 作用 | 示例 |
+|-----------|---------|---------|
+| **LynqHub** | 轮询数据源，创建 LynqNode CR | 3 个启用的行 × 2 个 LynqForm → 6 个 LynqNode CR |
+| **LynqForm** | 每一行的资源模板 | 每个 LynqNode 一个 Deployment 和一个 Service |
+| **LynqNode** | 一行 × 一个 LynqForm 的实例 | `acme-corp-web-app` → 5 个 K8s 资源 |
+
+**命名规则**：LynqNode CR 的名称为 `{uid}-{form-name}`。一个 LynqHub 有 3 个启用的行（`acme`、`beta`、`corp`）和 2 个 LynqForm（`web-app`、`worker`），就会创建 6 个 LynqNode：`acme-web-app`、`acme-worker`、`beta-web-app`、`beta-worker`、`corp-web-app`、`corp-worker`。
+
+## 调谐流程 [#reconciliation-flow]
+
+两个循环各自独立运行。LynqHub 控制器让 LynqNode 始终与启用的行一致：
+
+```mermaid
+sequenceDiagram
+    participant DB as 数据源
+    participant Hub as LynqHub 控制器
+    participant API as Kubernetes API
+
+    loop 每隔 syncInterval（默认 30 秒）
+        Hub->>DB: SELECT 映射的列
+        DB-->>Hub: 数据行
+        Hub->>Hub: 筛选启用的行
+        Hub->>API: 创建或更新 LynqNode
+        Hub->>API: 删除多余的 LynqNode
+        Hub->>API: 更新 LynqHub 状态
+    end
+```
+
+LynqNode 控制器让每个 LynqNode 的资源达到期望状态。某个资源还没就绪时，控制器不会停下来等，而是在下一次调谐时再检查依赖它的资源。
+
+```mermaid
+sequenceDiagram
+    participant Node as LynqNode 控制器
+    participant API as Kubernetes API
+
+    Node->>API: 读取 LynqNode
+    opt 新的修订版本
+        Node->>API: 运行 preApply 钩子 Job
+    end
+    Node->>Node: 按 dependIds 排序资源
+    loop 依赖已就绪的每个资源
+        Node->>Node: 渲染 spec
+        Node->>API: 有变化时执行 Server-Side Apply
+        API-->>Node: 已就绪或未就绪
+    end
+    opt 新的修订版本，且资源全部就绪
+        Node->>API: 运行 postApply 钩子 Job
+    end
+    Node->>API: 更新 LynqNode 状态
+```
+
+## 三个控制器 [#three-controller-design]
+
+### LynqHub 控制器 [#lynqhub-controller]
+
+按 `spec.source.syncInterval`（默认 30 秒）同步数据库：
+
+1. 查询外部数据源，筛选 `activate` 为真的行
+2. 计算应有的 LynqNode：`referencingForms × activeRows`
+3. 创建缺少的 LynqNode CR，更新已有的，删除多余的。删除之前，先把原因（`row-deleted`、`deactivated` 或 `form-unlinked`）写入 `lynq.sh/delete-reason`，删除钩子可通过 `.deleteReason` 读取
+4. 在 LynqHub 上记录事件：`NodeDeleting`、`NodeDeleted`、`NodeDeletionFailed`
+5. 更新 `status.{referencingTemplates, desired, ready, failed}`
+
+### LynqForm 控制器 [#lynqform-controller]
+
+检查 LynqForm 能否使用，不满足以下条件时记录事件：
+- `spec.hubId` 指向的 LynqHub 存在（`HubNotFound`）
+- 同一个 LynqForm 内资源 ID 不重复（`DuplicateResourceIDs`）
+- `dependIds` 没有形成环（`DependencyValidationFailed`）
+
+Go 模板语法检查得更早：创建或更新 LynqForm 时，由它的校验 Webhook 完成。
+
+### LynqNode 控制器 [#lynqnode-controller]
+
+负责创建和更新资源。LynqNode 创建或更新时、子资源变化时（`Owns()` watch），以及每隔 30 秒，它都会运行：
+
+1. **处理 finalizer**：删除时，先运行 `preDelete` 钩子，清理资源，再运行 `postDelete` 钩子，最后移除 finalizer（`lynqnode.operator.lynq.sh/finalizer`）。参见[生命周期钩子](/docs/concepts/lifecycle-hooks)。
+2. **渲染模板**：用 LynqNode 的数据渲染每个资源的 spec。
+3. **查找孤儿资源**：对比 `status.appliedResources` 和当前应有的资源，按 `DeletionPolicy` 处理每个孤儿资源。
+4. **解析依赖**：根据 `dependIds` 构建 DAG。如果有环，这次调谐立即失败。
+5. **运行 `preApply` 钩子**：遇到新的修订版本，运行 `preApply` 钩子 Job。钩子成功之前，不会应用这个修订版本的任何内容，也不清理孤儿资源。
+6. **判断是否强制重新应用**：如果 `time.Since(status.lastFullReconcileAt) >= ForceReapplyInterval`（默认 10 分钟），就设置 `forceReapply=true`，本轮不再逐个资源判断能否跳过。如果 `lastFullReconcileAt` 为空，先填入当前时间，等一个完整的间隔后再做第一次强制重新应用，以免控制器每次重启都把所有资源重新应用一遍。
+7. **应用资源**：按拓扑顺序应用。以下情况会跳过：集群中对象的 `lynq.sh/applied-hash` 与期望值一致且 `forceReapply` 为 false，或者依赖失败且 `skipOnDependencyFailure` 为 true。
+8. **等待就绪**：`waitForReady: true`（默认）时，等待资源就绪。超时时间（`timeoutSeconds`，默认 300 秒）从 `lynq.sh/apply-start-time` 注解记录的时间算起。应用有变化的 spec 时写入这个注解，spec 不变则保持不变。
+9. **运行 `postApply` 钩子**：新修订版本的资源全部就绪后，运行 `postApply` 钩子 Job。钩子成功后，LynqNode 才算就绪。
+10. **更新状态**：写入 `readyResources`、`failedResources`、`desiredResources` 和 `appliedResources`。强制重新应用成功后，把 `lastFullReconcileAt` 设为当前时间。
+
+每个修订版本只运行一次钩子，修改 LynqForm 或行都会产生新的修订版本。强制重新应用、漂移修正，以及资源从就绪变为未就绪，都不会改变修订版本，也就不会运行钩子。
+
+## 关键设计 [#key-design-patterns]
+
+### Server-Side Apply（SSA） [#server-side-apply-ssa]
+
+所有资源都用 SSA 应用，`fieldManager: lynq-operator`。这意味着：
+- Lynq 只管理自己设置的字段。其他控制器（HPA、ESO、Kyverno 的 mutating Webhook）可以管理别的字段，Lynq 不会改动。
+- 如果 Lynq 要改的字段归其他管理器所有，应用时会报告冲突。
+- `ConflictPolicy: Force` 用 `force=true` 应用。它只对 SSA 有效，对 `patchStrategy: merge` 或 `replace` 无效。
+- 漂移由两种机制修正，见下一节。
+
+### 漂移修正 [#drift-correction]
+
+1. **由 watch 触发（立即）**：`metadata.generation` 或 `lynq.sh/*` 以外的注解变化时，子资源上的 `Owns()` watch 就会触发。如果外部改动同时修改或删除了 `lynq.sh/applied-hash`，下一次调谐会发现哈希不一致，重新应用。如果 `applied-hash` 没变，这次应用会跳过，留给第二种机制修正。
+2. **定期强制重新应用（约每 10 分钟一次，由 `lastFullReconcileAt` 控制）**：每隔 `ForceReapplyInterval`，控制器会重新应用所有子资源，不再逐个判断能否跳过。没有改动 `applied-hash` 的外部修改，就在这时修正。
+
+`lynq.sh/applied-hash` 和 `lynq.sh/apply-start-time` 与资源在同一次 SSA 或 Update 请求中写入，之后不再发 MergePatch。正因为只写一次，仅凭注解判断能否跳过才不会出现竞态。
+
+### 资源跟踪 [#resource-tracking]
+
+Lynq 根据资源的命名空间和删除策略，从两种机制中选一种：
+
+| 场景 | 机制 | 原因 |
+|----------|-----------|-----|
+| 同一命名空间，`DeletionPolicy: Delete` | OwnerReference | 删除 LynqNode 时，Kubernetes 垃圾回收器会一并删除资源 |
+| 跨命名空间、Namespace 资源、`DeletionPolicy: Retain` | 标签 `lynq.sh/node` + `lynq.sh/node-namespace` | OwnerReference 不能跨命名空间；Retain 的资源由你自行决定何时删除 |
+
+### 依赖管理 [#dependency-management]
+
+```yaml
+deployments:
+  - id: app
+    # ...
+services:
+  - id: svc
+    dependIds: ["app"]   # applies only after app is ready
+    waitForReady: true
+```
+
+Lynq 根据 `dependIds` 构建 DAG，拒绝有环的依赖，再对资源做拓扑排序，依次应用。依赖尚未就绪的资源会等待，不产生事件；依赖失败的资源按 `skipOnDependencyFailure` 处理。
+
+### 孤儿资源管理 [#orphan-resource-management]
+
+从 LynqForm 中移除资源后，Lynq 会对比 `status.appliedResources`（上一次应用的资源）和当前应有的资源，找出被移除的部分。如何处理，取决于资源上的 `lynq.sh/deletion-policy` 注解：
+
+- **`DeletionPolicy: Delete`**：删除资源。
+- **`DeletionPolicy: Retain`**：保留资源，并加上孤儿标记：
+  - 标签：`lynq.sh/orphaned: "true"`
+  - 注解：`lynq.sh/orphaned-at: "<RFC3339>"`
+  - 注解：`lynq.sh/orphaned-reason: "RemovedFromTemplate"`
+
+把资源加回模板，所有孤儿标记都会清除，资源重新由 Lynq 接管。
+
+```bash
+# Find all orphaned resources cluster-wide
+kubectl get all -A -l lynq.sh/orphaned=true
+```
+
+## 性能 [#performance]
+
+### 控制器并发数 [#controller-concurrency]
+
+```bash
+--hub-concurrency=3    # default
+--form-concurrency=5   # default
+--node-concurrency=10  # default
+```
+
+### Watch 谓词 [#watch-predicates]
+
+Lynq 用 `Owns()` watch 同一命名空间内的 14 种资源，用基于标签的 `Watches()` watch 其他命名空间的这 14 种资源和 Namespace。两者使用同一个谓词，在以下内容变化时触发：generation、`lynq.sh/*` 以外的注解，以及决定就绪与否的状态字段（Deployment、StatefulSet、DaemonSet 的副本数和 condition 数，Job 的成功和失败次数，Ingress 的负载均衡器状态，HPA 的当前和期望副本数）。因此就绪状态一变，LynqNode 就能得知，不用等到重新入队。其他单纯的状态更新，以及 Lynq 对自己 `lynq.sh/*` 注解的改写，都会被过滤掉。
+
+### 重新入队 [#requeue-strategy]
+
+每个 LynqNode 还会每 30 秒重新入队一次（`RequeueAfter: 30s`）。即使 watch 没有上报某个子资源的状态变化（例如 Deployment 就绪），LynqNode 的状态也会在 30 秒内更新。
+
+## 另请参阅 [#see-also]
+
+- [为什么用 Lynq](/docs/why)：Lynq 是什么、什么时候用
+- [API 参考](/docs/reference/api)：LynqHub、LynqForm 和 LynqNode 的 CRD 定义
+- [策略](/docs/concepts/policies)：创建、删除和冲突策略
+- [依赖](/docs/concepts/dependencies)：依赖图、应用顺序和失败处理

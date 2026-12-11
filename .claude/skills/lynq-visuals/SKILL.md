@@ -176,7 +176,9 @@ Adapted from [unslop](https://x.com/heydamir) by Damir Sokolovsky (@heydamir), C
      - `posterSeconds`: the single most explanatory moment (reduced-motion fallback, renders).
    - The component `({ themeName = 'dark', scenario })`: `const t = theme(themeName)`, a `STEPS`
      array, a `<Scene>` with the world inside.
-2. Register it in `website/remotion/registry.ts` (alphabetical).
+2. Register it in `website/remotion/registry.ts` (alphabetical). Text the video draws goes through
+   the kit or `useTr()`, and is listed in `website/i18n/video.en.json` (`check-video-strings.mjs`),
+   with room for words 40% longer: the site shows it in eight languages (`lynq-translate` skill).
 3. Use it in MDX/TSX: `<Illustration id="<id>" />`.
 4. Check it — required, not optional:
    - Render stills at the middle of **every** step, in **both** themes

@@ -2,7 +2,8 @@
 // app/global.css), for videos without narration: <Scene silent><StateDiagram /></Scene>.
 // How to tell a story with it: .claude/skills/lynq-visuals/SKILL.md, "Silent state diagram".
 import { interpolate, spring } from 'remotion';
-import { between, edge, sec, springIn, tint } from './kit';
+import { between, edge, fit, sec, springIn, tint } from './kit';
+import { useTr } from './strings';
 import { FPS, type Theme } from './theme';
 
 export interface Point { x: number; y: number }
@@ -95,6 +96,7 @@ const along = ([a, b, c, d]: Curve, p: number): Point => {
 function Edge({ t, curve, draw, packet, color, label }: {
   t: Theme; curve: Curve; draw: number; packet?: number; color?: string; label?: string;
 }) {
+  const text = useTr()(label);
   if (draw <= 0) return null;
   const [a, b, c, d] = curve;
   const stroke = color ?? `color-mix(in srgb, ${t.fg} 55%, ${t.bg})`;
@@ -110,15 +112,15 @@ function Edge({ t, curve, draw, packet, color, label }: {
         />
         {draw > 0.95 ? <polygon points="0,0 -13,-6 -13,6" transform={`translate(${d.x} ${d.y}) rotate(${turn})`} fill={stroke} /> : null}
       </svg>
-      {label ? (
+      {text ? (
         <div
           style={{
             position: 'absolute', left: chip.x, top: chip.y, translate: '-50% -50%', opacity: draw,
             padding: '0 12px', borderRadius: 8, background: t.bg, border: `1px solid ${t.border}`,
-            fontSize: 26, lineHeight: 1.3, whiteSpace: 'nowrap',
+            fontSize: fit(text, 26, 172, 0.55), lineHeight: 1.3, whiteSpace: 'nowrap',
           }}
         >
-          {label}
+          {text}
         </div>
       ) : null}
       {dot ? (
@@ -131,6 +133,9 @@ function Edge({ t, curve, draw, packet, color, label }: {
 }
 
 function Node({ t, frame, n, at }: { t: Theme; frame: number; n: DiagramNode; at: Point }) {
+  const tr = useTr();
+  const label = tr(n.label);
+  const sub = tr(n.sub);
   const local = frame - sec(n.appear);
   if (local < 0) return null;
   const p = n.added ? spring({ frame: local, fps: FPS, config: { damping: 11, stiffness: 180 } }) : springIn(frame, n.appear);
@@ -159,8 +164,8 @@ function Node({ t, frame, n, at }: { t: Theme; frame: number; n: DiagramNode; at
       >
         {fill > 0 ? <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${fill}%`, background: edge(color, 30) }} /> : null}
         {n.circle === 'end' ? <div style={{ width: 14, height: 14, borderRadius: 14, background: color }} /> : null}
-        {n.label ? <span style={{ position: 'relative' }}>{n.label}</span> : null}
-        {n.sub ? <span style={{ position: 'relative', fontFamily: t.font.mono, fontSize: 26, fontWeight: 400, color: t.muted }}>{n.sub}</span> : null}
+        {label ? <span style={{ position: 'relative', fontSize: fit(label, 34, W - 24, 0.55) }}>{label}</span> : null}
+        {sub ? <span style={{ position: 'relative', fontFamily: t.font.mono, fontSize: fit(sub, 26, W - 24), fontWeight: 400, color: t.muted }}>{sub}</span> : null}
       </div>
     </div>
   );

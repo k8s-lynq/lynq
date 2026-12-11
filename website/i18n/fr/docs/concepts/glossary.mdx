@@ -1,0 +1,174 @@
+---
+title: "Glossaire"
+description: "Les termes propres à Lynq et les notions Kubernetes employées dans cette documentation : CRD, labels, annotations, politiques et fonctions de template."
+source: "7726c5bfa168"
+---
+Les termes employés dans cette documentation, dans l’ordre alphabétique de leur nom anglais. Chacun renvoie à la page qui l’explique en détail.
+
+## Index [#index]
+
+[A](#a) · [C](#c) · [D](#d) · [E](#e) · [F](#f) · [H](#h) · [I](#i) · [L](#l) · [M](#m) · [N](#n) · [O](#o) · [P](#p) · [R](#r) · [S](#s) · [T](#t) · [V](#v) · [W](#w)
+
+---
+
+## A [#a]
+
+**activate** : la colonne qui détermine si Lynq crée des ressources pour une ligne. Valeurs reconnues comme vraies : `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Toute autre valeur, y compris `NULL`, rend la ligne inactive. → [Source de données](/docs/guides/datasource)
+
+**appliedResources** : champ du `status` d’un LynqNode qui liste chaque ressource gérée sous la forme `kind/namespace/name@id`. Lynq s’en sert pour repérer les ressources orphelines : celles qui figurent dans `appliedResources` mais plus dans le template actuel.
+
+---
+
+## C [#c]
+
+**cascade deletion (suppression en cascade)** : supprimer un parent supprime ses enfants. Supprimer un LynqHub supprime tous ses LynqNodes. Le finalizer de chaque LynqNode nettoie ensuite ses ressources selon leur `deletionPolicy`. → [Changer de politique](/docs/guides/change-policies)
+
+**cert-manager** : composant Kubernetes obligatoire (v1.13.0+) qui émet les certificats TLS des webhooks d’admission de Lynq. → [Installation](/docs/install)
+
+**ConflictPolicy** : ce que fait Lynq, pour une ressource donnée, quand un champ appartient déjà à un autre field manager lors d’un apply SSA. `Stuck` (par défaut) arrête la réconciliation et passe le LynqNode en Degraded ; `Force` prend le champ avec `force=true`. → [Politiques](/docs/concepts/policies)
+
+**CreationPolicy** : quand Lynq met à jour une ressource donnée. `WhenNeeded` (par défaut) ne la réapplique que si le spec généré change (et lors de la correction périodique de la dérive) ; `Once` la crée une fois et ne la met plus jamais à jour. → [Politiques](/docs/concepts/policies)
+
+**CRD (Custom Resource Definition)** : extension de Kubernetes qui ajoute un type de ressource. Lynq en installe trois : `lynqhubs.operator.lynq.sh`, `lynqforms.operator.lynq.sh`, `lynqnodes.operator.lynq.sh`.
+
+---
+
+## D [#d]
+
+**DAG (graphe orienté acyclique)** : le graphe de dépendances construit à partir du champ `dependIds` de chaque ressource. Le webhook d’admission refuse les cycles. Un tri topologique du graphe donne l’ordre d’apply.
+
+**dependIds** : champ de `TResource`, sous forme de tableau. Il liste les ID des ressources à appliquer avant celle-ci (et qui doivent être prêtes, si `waitForReady: true`). → [Dépendances](/docs/concepts/dependencies)
+
+**DeletionPolicy** : ce que devient une ressource donnée quand son LynqNode est supprimé. Avec `Delete` (par défaut), Lynq pose une `ownerReference` et le garbage collector de Kubernetes supprime la ressource. Avec `Retain`, Lynq la suit par des labels et la laisse dans le cluster. La politique est évaluée à la création, pas à la suppression. → [Politiques](/docs/concepts/policies)
+
+**drift detection (détection de la dérive)** : repérer et corriger les modifications faites à la main sur les ressources gérées. Lynq réagit aux événements de watch des ressources enfants, réapplique toutes les ressources toutes les 10 minutes (la réapplication forcée) et remet chaque LynqNode en file toutes les 30 secondes pour rafraîchir son status.
+
+---
+
+## E [#e]
+
+**extraValueMappings** : champ facultatif du LynqHub qui met d’autres colonnes à disposition des templates. Avec `extraValueMappings: planId: subscription_plan`, `.planId` est disponible dans tous les templates. → [Source de données](/docs/guides/datasource)
+
+---
+
+## F [#f]
+
+**fieldManager** : l’identifiant SSA qui indique quel client possède quels champs. Celui de Lynq est `lynq-operator`. Les autres contrôleurs restent propriétaires de leurs champs.
+
+**finalizer** : mécanisme de Kubernetes qui bloque une suppression jusqu’à la fin du nettoyage. Lynq ajoute `lynqnode.operator.lynq.sh/finalizer` à chaque LynqNode : ses ressources sont nettoyées et ses hooks de suppression terminés avant qu’il ne disparaisse.
+
+---
+
+## H [#h]
+
+**hook (hook de cycle de vie)** : Job qu’un LynqForm lance à un moment de la vie de chaque LynqNode : `preApply` avant l’apply d’une nouvelle révision, `postApply` une fois qu’elle est Ready, `preDelete` et `postDelete` quand le LynqNode est supprimé, avant et après le nettoyage. Un hook s’exécute une fois par révision. Voir [Hooks de cycle de vie](/docs/concepts/lifecycle-hooks).
+
+**hub** : raccourci pour LynqHub. Voir [LynqHub](/docs/reference/lynqhub).
+
+---
+
+## I [#i]
+
+**Infrastructure as Data (IaD)** : faire des lignes d’une base de données la source de vérité de l’infrastructure. Insérer, modifier ou supprimer une ligne crée, modifie ou supprime ses ressources Kubernetes. → [Pourquoi Lynq](/docs/why)
+
+---
+
+## L [#l]
+
+**LynqForm** : la CRD qui définit les ressources à créer pour chaque ligne active. Chaque LynqForm référence un LynqHub et liste ses ressources (Deployments, Services, etc.) sous forme de templates Go. → [Référence de l’API](/docs/reference/lynqform)
+
+**LynqHub** : la CRD qui définit la connexion à la source de données, l’intervalle de synchronisation et les correspondances de colonnes. Le hub interroge la base et crée ou supprime des LynqNodes pour refléter les lignes actives. → [Référence de l’API](/docs/reference/lynqhub)
+
+**LynqNode** : la CRD qui représente une ligne active combinée à un LynqForm. Le contrôleur LynqHub crée le LynqNode ; le contrôleur LynqNode réconcilie ses ressources et y inscrit leur état. → [Référence de l’API](/docs/reference/lynqnode)
+
+**`lynq.sh/node`** : label posé sur les ressources d’un autre namespace et sur les Namespaces. Sa valeur est le nom du LynqNode. Lynq s’en sert pour suivre une ressource là où une `ownerReference` est impossible.
+
+**`lynq.sh/node-namespace`** : label posé sur les ressources d’un autre namespace. Sa valeur est le namespace du LynqNode.
+
+**`lynq.sh/orphaned`** : label mis à `"true"` sur une ressource conservée, une fois son LynqNode supprimé ou la ressource retirée du template. Pour trouver les ressources orphelines, lancez `kubectl get all -A -l lynq.sh/orphaned=true`.
+
+---
+
+## M [#m]
+
+**multi-form** : un même LynqHub référencé par plusieurs LynqForms. Chaque couple ligne active et LynqForm donne un LynqNode. Un hub avec 5 lignes actives et 3 LynqForms crée 15 LynqNodes.
+
+---
+
+## N [#n]
+
+**nameTemplate** : le template Go qui génère le `metadata.name` d’une ressource. Le résultat doit être un nom Kubernetes valide (minuscules, chiffres, `-`) de 63 caractères au plus. Utilisez `trunc63` pour respecter cette limite.
+
+---
+
+## O [#o]
+
+**orphan (ressource orpheline)** : ressource que Lynq gérait, mais qui n’est plus dans le template ou dont le LynqNode a été supprimé. Avec `DeletionPolicy: Retain`, une ressource devient orpheline au lieu d’être supprimée.
+
+**orphan markers (marqueurs de ressource orpheline)** : les labels et annotations ajoutés aux ressources conservées :
+- `lynq.sh/orphaned: "true"`
+- `lynq.sh/orphaned-at: (RFC3339 timestamp)`
+- `lynq.sh/orphaned-reason: "RemovedFromTemplate"` ou `"LynqNodeDeleted"`
+
+**ownerReference** : métadonnée Kubernetes qui rattache une ressource à une autre, si bien que le garbage collector les supprime ensemble. Les ressources avec `DeletionPolicy: Delete` ont une `ownerReference` vers leur LynqNode. Celles avec `DeletionPolicy: Retain` n’en ont pas.
+
+---
+
+## P [#p]
+
+**PatchStrategy** : la façon dont Lynq met à jour une ressource donnée. `apply` (par défaut, SSA), `merge` (strategic merge patch) ou `replace` (remplacement complet). → [Politiques](/docs/concepts/policies)
+
+**Playground** : page de ce site qui génère les ressources d’un LynqForm à partir de lignes d’exemple, dans le navigateur, avec le vrai moteur de Lynq. → [Playground](/playground)
+
+---
+
+## R [#r]
+
+**RecordOps** : le nom que donne Lynq au fait de modifier l’infrastructure par des opérations sur les lignes d’une base (INSERT, UPDATE, DELETE). Voir [Infrastructure as Data](#i).
+
+**reconciliation (réconciliation)** : la boucle qui compare l’état voulu (templates et lignes de la base) à celui du cluster et applique la différence. Elle est déclenchée par une synchronisation avec la base, un changement de CRD, un changement d’une ressource enfant ou la remise en file périodique, toutes les 30 secondes.
+
+**revision (révision)** : l’état voulu d’un LynqNode : ses ressources, ses hooks d’apply et les valeurs de sa ligne. Modifier le LynqForm ou la ligne crée une nouvelle révision ; la réapplication forcée périodique et la correction de la dérive, non. Les hooks d’apply s’exécutent une fois par révision. Voir [Hooks de cycle de vie](/docs/concepts/lifecycle-hooks).
+
+---
+
+## S [#s]
+
+**Server-Side Apply (SSA)** : le mécanisme de mise à jour déclarative de l’API Kubernetes, qui suit le field manager de chaque champ. C’est la méthode d’apply par défaut de Lynq. Chaque contrôleur ne possède que les champs qu’il définit.
+
+**skipOnDependencyFailure** : champ booléen de `TResource` (`true` par défaut). À `true`, la ressource est ignorée si l’une de ses dépendances a échoué. À `false`, elle est appliquée quand même.
+
+**syncInterval** : champ du LynqHub qui règle la fréquence de lecture de la base. Format : durée Go (`30s`, `1m`, `5m`). Par défaut : `30s`. → [Source de données](/docs/guides/datasource)
+
+---
+
+## T [#t]
+
+**`toHost`** : fonction de template propre à Lynq. `{{ .nodeUrl | toHost }}` extrait le nom d’hôte d’une URL.
+
+**topological sort (tri topologique)** : l’algorithme qui déduit l’ordre d’apply du graphe de dépendances. Les ressources sans dépendance passent en premier, puis celles qui en dépendent.
+
+**TResource** : la structure de chaque ressource d’un LynqForm. Elle contient `id`, `spec`, `nameTemplate`, `dependIds`, les quatre politiques et les réglages de readiness. → [Référence de l’API](/docs/reference/lynqform)
+
+**`trunc63`** : fonction de template propre à Lynq. Tronque une chaîne à 63 caractères, la longueur maximale d’un nom Kubernetes. À utiliser dans `nameTemplate` quand les UID peuvent être longs.
+
+---
+
+## V [#v]
+
+**valueMappings** : champ obligatoire du LynqHub qui associe des colonnes de la base aux deux variables de template requises : `uid` et `activate`. → [Source de données](/docs/guides/datasource)
+
+---
+
+## W [#w]
+
+**waitForReady** : champ booléen de `TResource` (`true` par défaut). À `true`, Lynq attend que la ressource soit prête avant d’appliquer celles qui en dépendent. → [Dépendances](/docs/concepts/dependencies)
+
+---
+
+## Voir aussi [#see-also]
+
+- [Pourquoi Lynq](/docs/why) : ce qu’est Lynq et quand l’utiliser
+- [Architecture](/docs/concepts/how-it-works) : les trois contrôleurs
+- [Politiques](/docs/concepts/policies) : CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy
+- [Templates](/docs/guides/templates) : syntaxe et fonctions disponibles

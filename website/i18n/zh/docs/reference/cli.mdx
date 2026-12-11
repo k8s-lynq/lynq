@@ -1,0 +1,64 @@
+---
+title: "lynq render（CLI）"
+description: "用 CSV 或 JSON 文件中的数据渲染 LynqForm，输出 Lynq 将要应用的对象。不需要集群和数据库，渲染代码与控制器相同。"
+source: "57d2a55c06c6"
+---
+`lynq render` 按应用顺序输出 Lynq 为每个启用的行创建的对象，其中的模板都已渲染。它不需要集群，也不需要数据库。渲染代码（`internal/render`）与控制器相同，因此输出和报错都与 LynqNode 的实际结果一致。
+
+可以用它在应用之前检查 LynqForm，也可以放进 CI，或者看看新增一列会有什么效果。如果想在浏览器里做同样的事，请用 [Playground](/playground)。
+
+## 安装 [#install]
+
+`lynq render` 从 Lynq 1.2.0 起提供，用 Go 安装：
+
+```bash
+go install github.com/k8s-lynq/lynq/cmd/lynq@latest
+```
+
+## 示例 [#example]
+
+以仓库中的 `examples/customer-web` 为例，表的内容存为 CSV 文件：
+
+<CliExample part="csv" />
+
+<CliExample part="output" />
+
+`beta` 未启用，所以没有输出。每个对象前都有注释，标明所属的 LynqNode 和资源 ID。
+
+## 数据行 [#rows]
+
+`--rows` 接受带表头的 CSV 文件，或由对象组成的 JSON 数组。键是**列名**，和数据库中的一样。LynqHub 的 `valueMappings` 和 `extraValueMappings` 会把它们映射为模板变量，规则与读取数据源时完全相同。
+
+| 文件中的值 | 读取结果 |
+|---|---|
+| CSV 单元格 | 原样的字符串 |
+| JSON `true` / `false` | `"1"` / `"0"` |
+| JSON 数字 | Go 的默认格式：`123456` 和 `1.5` 保持原样，`1000000` 及更大的数变为 `1e+06` 这样的写法。大数请加引号，以保留全部数字 |
+| JSON `null` | `""` |
+
+`activate` 列为 `1`、`true`、`TRUE`、`True`、`yes`、`YES` 或 `Yes` 时，这一行为启用，规则与 LynqHub 相同。
+
+## 参数 [#flags]
+
+| 参数 | 含义 |
+|---|---|
+| `--hub` | LynqHub 清单（必填） |
+| `-f` | LynqForm 清单，有多个时可重复指定（必填） |
+| `--rows` | 数据文件，`.csv` 或 `.json`（必填） |
+| `--namespace` | LynqHub 清单未指定命名空间时使用的命名空间（默认 `default`）。LynqNode 和未设置 `targetNamespace` 的资源都会放在这里 |
+| `-o` | `yaml`（默认）：输出对象。`json`：输出完整结果，包括依赖层级、未启用的行和错误 |
+
+## 不包含的内容 [#what-it-does-not-show]
+
+- **应用时添加的元数据。** 应用资源时，Lynq 会加上 ownerReference（跨命名空间资源和 Namespace 则加跟踪标签），以及 `lynq.sh/applied-hash` 等注解。`lynq render` 显示的是添加之前的对象。
+- **集群状态。** 就绪状态、与已有对象的冲突，以及策略（`creationPolicy`、`conflictPolicy`）的效果，都要在集群中才能看到。
+- **生命周期钩子。** 不渲染 `spec.hooks` 中的 Job。钩子里的模板错误（包括 `.hook.*` 或 `.deleteReason`）要到钩子运行时才会暴露，表现为 LynqNode 上的 `HookFailed` 事件。
+- **准入校验。** LynqForm 不经过校验 Webhook，所以 Webhook 会拒绝的 LynqForm，在这里可能仍能渲染。不过渲染时会构建依赖图，循环依赖和不存在的 `dependIds` 仍会报错。
+
+## 退出状态码 [#exit-status]
+
+使用 `-o yaml`（默认）时：所有对象都渲染成功则为 `0`；有资源渲染失败，或因依赖失败而跳过（`skipOnDependencyFailure`，默认为 true），则为 `1`。这些资源的位置会输出一行 `#` 注释。
+
+使用 `-o json` 时：只要输出了结果就是 `0`。错误写在结果的字段里，在 CI 中需要自行检查。
+
+无论哪种格式，输入无法读取时都为 `1`（错误以 `lynq render: …` 的形式输出到 stderr），没有写 `render` 子命令时为 `2`。

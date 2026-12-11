@@ -1,0 +1,64 @@
+---
+title: "lynq render（CLI）"
+description: "CSV または JSON ファイルの行で LynqForm をレンダリングし、Lynq が適用するオブジェクトを出力します。クラスターもデータベースも不要で、コントローラーと同じコードで動きます。"
+source: "57d2a55c06c6"
+---
+`lynq render` は、有効な行ごとに Lynq が何を作成するかを出力します。テンプレートに値を埋めたオブジェクトが、適用する順に並びます。クラスターもデータベースも不要です。コントローラーと同じレンダリングのコード（`internal/render`）を使うため、出力もエラーも実際の LynqNode と同じです。
+
+LynqForm を適用する前の確認や CI でのチェック、新しい列を追加したときの動作の確認に使えます。ブラウザで試すなら [Playground](/playground) を使ってください。
+
+## インストール [#install]
+
+`lynq render` は Lynq 1.2.0 以降で使えます。Go でインストールします。
+
+```bash
+go install github.com/k8s-lynq/lynq/cmd/lynq@latest
+```
+
+## 例 [#example]
+
+リポジトリの `examples/customer-web` の例です。テーブルの代わりに CSV ファイルを使います。
+
+<CliExample part="csv" />
+
+<CliExample part="output" />
+
+`beta` は無効な行なので、何も作成されません。各オブジェクトには、LynqNode とリソースの ID がコメントで付きます。
+
+## 行データのファイル [#rows]
+
+`--rows` には、ヘッダー行のある CSV ファイルか、オブジェクトを並べた JSON 配列を指定します。キーには、データベースと同じ**列の名前**を使います。実際のデータソースを読み取るときと同じく、LynqHub の `valueMappings` と `extraValueMappings` に従ってテンプレート変数に割り当てられます。
+
+| ファイル内の値 | 読み取り結果 |
+|---|---|
+| CSV のセル | 書いたとおりの文字列 |
+| JSON の `true` / `false` | `"1"` / `"0"` |
+| JSON の数値 | Go のデフォルトの形式。`123456` や `1.5` はそのまま、`1000000` 以上は `1e+06` のようになる。大きな数値の桁を保つには引用符で囲む |
+| JSON の `null` | `""` |
+
+`activate` の列が `1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes` のいずれかなら、有効な行です。LynqHub と同じルールです。
+
+## フラグ [#flags]
+
+| フラグ | 説明 |
+|---|---|
+| `--hub` | LynqHub のマニフェスト（必須） |
+| `-f` | LynqForm のマニフェスト。複数ある場合は繰り返し指定する（必須） |
+| `--rows` | 行データのファイル。`.csv` または `.json`（必須） |
+| `--namespace` | マニフェストで指定がない場合の、LynqHub の Namespace（デフォルトは `default`）。LynqNode と、`targetNamespace` のないリソースもこの Namespace になる |
+| `-o` | `yaml`（デフォルト）はオブジェクトを出力する。`json` は、依存関係の段階、無効な行、エラーを含むすべての結果を出力する |
+
+## 確認できないもの [#what-it-does-not-show]
+
+- **適用時のメタデータ**：Lynq は適用時に、ownerReference（別の Namespace にあるリソースと Namespace リソースでは追跡用のラベル）と、`lynq.sh/applied-hash` などのアノテーションを付けます。`lynq render` が出力するのは、その前のオブジェクトです。
+- **クラスターの状態**：Ready の判定、既存のオブジェクトとの競合、ポリシー（`creationPolicy`、`conflictPolicy`）の動作は、クラスターがないと確認できません。
+- **ライフサイクルフック**：`spec.hooks` の Job はレンダリングされません。フックのテンプレートのエラー（`.hook.*` や `.deleteReason` を含む）は、フックの実行時に初めて、LynqNode の `HookFailed` イベントとして現れます。
+- **Admission Webhook の検証**：LynqForm は検証用の Webhook を通らないため、Webhook なら拒否する LynqForm でもレンダリングできることがあります。ただし、循環や存在しない `dependIds` は報告されます。レンダリング時に依存関係のグラフを作るためです。
+
+## 終了ステータス [#exit-status]
+
+`-o yaml`（デフォルト）では、すべてのオブジェクトをレンダリングできれば `0` です。レンダリングに失敗したリソースか、依存先の失敗によりスキップされるリソース（`skipOnDependencyFailure`、デフォルトは true）があれば `1` になります。該当するリソースは、オブジェクトの代わりに `#` で始まるコメントで出力されます。
+
+`-o json` では、結果を出力できれば常に `0` です。エラーは結果のフィールドに含まれるため、CI では別途チェックしてください。
+
+どちらの形式でも、入力ファイルを読み取れない場合は `1` になり、エラーが標準エラー出力に `lynq render: …` と表示されます。`render` サブコマンドを付けなかった場合は `2` です。

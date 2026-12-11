@@ -1,0 +1,204 @@
+---
+title: "템플릿 타입 변환"
+description: "Lynq 템플릿의 int, float, bool 함수로 숫자와 불리언 Kubernetes 필드에 알맞은 타입의 값을 넣는 방법입니다."
+source: "0783df7ed804"
+---
+Lynq 1.1.15부터 쓸 수 있습니다.
+
+템플릿 표현식을 따옴표로 감싸도 `int`, `float`, `bool` 함수를 쓰면 적용된 리소스에는 정수, 실수, 불리언 값이 들어갑니다.
+
+<Callout type="info" title="관련 페이지">
+
+- [템플릿](/docs/guides/templates): 기본 사용법
+- [템플릿 문법 레퍼런스](/docs/guides/template-functions): 변수와 함수
+
+</Callout>
+
+## YAML 따옴표 문제 [#the-yaml-quoting-problem]
+
+YAML로 쓰는 LynqForm에서는 템플릿 표현식을 따옴표로 감싸야 합니다. 그러지 않으면 YAML 파서가 오류를 냅니다.
+
+```yaml
+# INVALID YAML — parser error
+containerPort: {{ .appPort }}
+
+# Valid YAML — must quote template expressions
+containerPort: "{{ .appPort }}"
+```
+
+따옴표로 감싸면 YAML 문법은 맞지만 렌더링된 값은 문자열이 됩니다. 그런데 Kubernetes API는 숫자나 불리언 필드에 문자열이 들어오면 거부합니다.
+
+```yaml
+# After rendering without type functions
+containerPort: "8080"  # Kubernetes rejects — expected integer
+replicas: "3"          # Kubernetes rejects — expected integer
+enabled: "true"        # Kubernetes rejects — expected boolean
+
+# What Kubernetes expects
+containerPort: 8080    # integer
+replicas: 3            # integer
+enabled: true          # boolean
+```
+
+---
+
+## 타입 변환 함수 [#type-conversion-functions]
+
+### `int(value)` [#intvalue]
+
+정수로 변환합니다.
+
+```yaml
+replicas: "{{ .maxReplicas | int }}"                   # "3" → 3
+containerPort: "{{ .appPort | int }}"                  # "8080" → 8080
+replicas: "{{ index . \"replicas\" | default \"2\" | int }}"  # default when the column is unmapped or empty
+value: "{{ .cpuCount | int }}"                         # 2.8 → 2 (truncates)
+```
+
+변환 규칙은 다음과 같습니다.
+
+- 문자열 `"123"` → `123`
+- 실수 `2.8` → `2`(소수점 이하 버림)
+- 정수 → 그대로
+- 해석할 수 없는 값 → `0`
+
+### `float(value)` [#floatvalue]
+
+float64로 변환합니다.
+
+```yaml
+resources:
+  limits:
+    cpu: "{{ .cpuLimit | float }}"              # "1.5" → 1.5
+targetCPUUtilization: "{{ .threshold | float }}" # "75.5" → 75.5
+```
+
+변환 규칙은 다음과 같습니다.
+
+- 문자열 `"1.5"` → `1.5`
+- 정수 `2` → `2.0`
+- 실수 → 그대로
+- 해석할 수 없는 값 → `0.0`
+
+### `bool(value)` [#boolvalue]
+
+불리언으로 변환합니다.
+
+```yaml
+enabled: "{{ .featureEnabled | bool }}"                     # "true" → true
+readOnly: "{{ .isReadOnly | bool }}"                        # "false" → false
+automountServiceAccountToken: "{{ .autoMount | bool }}"    # 1 → true, 0 → false
+```
+
+다음 값은 `true`가 됩니다.
+
+- 문자열(대소문자 무관): `"true"`, `"1"`, `"yes"`, `"on"`, `"t"`, `"y"`
+- 숫자: 0이 아닌 모든 수(`1`, `42`, `-5`)
+- 불리언: `true`
+
+나머지는 모두 `false`가 됩니다. `"false"`, `"0"`, `"no"`, `"n"`, 빈 문자열, `0`, `false`도 여기에 해당합니다.
+
+---
+
+## 타입 변환을 쓰는 곳 [#when-to-use-type-conversion]
+
+<Callout type="info" title="타입 변환이 필요한 필드">
+
+- **정수**: `replicas`, `containerPort`, `targetPort`, `minReplicas`, `maxReplicas`
+- **실수**: `cpu` 리소스의 limits/requests, `targetCPUUtilizationPercentage`
+- **불리언**: `automountServiceAccountToken`, `readOnlyRootFilesystem`, `privileged`
+
+</Callout>
+
+<Callout type="info" title="타입 변환을 쓰면 안 되는 값">
+
+- 환경 변수 값: 컨테이너에서는 항상 문자열
+- 레이블과 어노테이션: 항상 문자열
+- 명령 인자: 항상 문자열
+- ConfigMap과 Secret의 데이터 값: 항상 문자열
+- 이미지 태그: 숫자처럼 보여도(`"1.2.3"`) 항상 문자열
+
+</Callout>
+
+---
+
+## 전체 예제 [#complete-example]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: typed-app
+spec:
+  hubId: production-db
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-api"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: "{{ .maxReplicas | default \"2\" | int }}"
+          template:
+            spec:
+              automountServiceAccountToken: "{{ .mountToken | bool }}"
+              containers:
+                - name: app
+                  image: "{{ .image }}"
+                  ports:
+                    - containerPort: "{{ .appPort | int }}"
+                      protocol: TCP
+                  env:
+                    # String fields — no conversion needed
+                    - name: APP_ENV
+                      value: "{{ .environment }}"
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    # Integer env var — keep as string (env values are always strings)
+                    - name: MAX_CONNECTIONS
+                      value: "{{ .maxConns }}"
+                  resources:
+                    limits:
+                      cpu: "{{ .cpuLimit | float }}"
+                      memory: "{{ .memoryLimit }}Mi"
+                    requests:
+                      cpu: "{{ .cpuRequest | float }}"
+                      memory: "{{ .memoryRequest }}Mi"
+```
+
+---
+
+## 동작 방식 [#how-it-works]
+
+Go 템플릿의 렌더링 결과는 문자열입니다. 그래서 `int`, `float`, `bool` 함수는 문자열 안에 타입을 나타내는 표시를 넣어 둡니다.
+
+1. 템플릿 함수가 결과 앞에 표시를 붙입니다.
+   ```go
+   int("42") → "__LYNQ_TYPE_INT__42"  // internal representation
+   ```
+
+2. Go 템플릿 엔진은 이 표시를 문자열의 일부로 취급하므로, 렌더링한 뒤에도 표시가 남습니다.
+
+3. `render.Unstructured`가 렌더링한 문자열을 하나씩 `template.ParseTypedValue`에 넘기면, 앞에 붙은 표시를 떼고 원래 타입으로 되돌립니다. 레이블, 어노테이션, `matchLabels`, `nodeSelector`, ConfigMap이나 Secret의 데이터(`render.KeepString`)에서는 표시만 떼고 값은 문자열로 둡니다.
+   ```go
+   template.ParseTypedValue("__LYNQ_TYPE_INT__42") → int64(42)
+   ```
+
+4. Kubernetes는 타입이 맞는 값을 받습니다.
+   ```yaml
+   containerPort: 42  # pure integer, no quotes
+   ```
+
+<details>
+<summary>Sprig의 `atoi`로는 왜 안 되나요?</summary>
+
+Go의 `text/template` 엔진은 함수가 어떤 타입을 반환하든 렌더링 결과를 문자열로 만듭니다. Sprig의 `atoi`도 템플릿을 실행하는 동안에는 정수를 반환하지만, 최종 결과는 문자열입니다.
+
+Lynq의 표시는 렌더링한 뒤에도 남으므로, 그때 값을 원래 타입으로 되돌릴 수 있습니다.
+
+</details>
+
+## 함께 보기 [#see-also]
+
+- [템플릿 문법 레퍼런스](/docs/guides/template-functions): 모든 변수와 함수
+- [디버깅과 마이그레이션](/docs/guides/debug-templates): 타입 관련 오류와 해결 방법

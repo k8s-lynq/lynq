@@ -1,0 +1,119 @@
+---
+title: "개발자 샌드박스 환경"
+description: "계정 테이블을 읽어 개발자 계정마다 Kubernetes 샌드박스를 만듭니다. 계정이 생기면 만들고, 요금제가 바뀌면 업데이트하고, 계정이 해지되면 삭제합니다."
+source: "ee32b57ed7d8"
+---
+<ExampleStage id="start" />
+
+개발자 플랫폼은 계정마다 운영 환경과 분리된 테스트 환경을 제공하곤 합니다. 하지만 계정이 수천 개가 되면 샌드박스를 요금제에 맞게 유지하고, 해지된 계정의 샌드박스를 지우는 일이 만만치 않습니다.
+
+이 예제에서는 계정 테이블로 샌드박스를 관리합니다. 행을 추가하면 API 서버와 웹훅을 받는 목(mock) 서버가 든 네임스페이스가 생깁니다. 요금제를 바꾸면 레플리카 수와 요청 한도 설정이 바뀝니다. 계정을 해지하면 샌드박스의 데이터를 내보내고, 샌드박스를 삭제한 다음, 계정의 샌드박스 키를 폐기합니다.
+
+<Callout type="info" title="샌드박스가 생기는 시점">
+
+LynqHub는 계정 뷰를 1분마다 읽습니다(`syncInterval: 1m`). INSERT 후 첫 동기화 때 Lynq가 샌드박스를 만듭니다.
+
+</Callout>
+
+## 동작 방식 [#how-it-works]
+
+- 계정 행 하나가 샌드박스 하나입니다. 샌드박스는 네임스페이스, API 서버 Deployment, 웹훅 목 서버, 계정별 ConfigMap으로 구성됩니다.
+- `plan_type`이 바뀌면 다음 동기화 때 허브가 뷰에서 새 한도를 읽고, Lynq가 Deployment를 업데이트합니다.
+- `is_active = FALSE`로 바꾸거나 행을 삭제하면 네임스페이스와 그 안의 리소스가 모두 제거됩니다. 제거하기 전에는 `preDelete` 훅이 샌드박스 데이터를 내보내고, 제거한 뒤에는 `postDelete` 훅이 API 키를 폐기합니다.
+
+<ExampleStage id="schema" />
+
+## 데이터베이스 스키마 [#database-schema]
+
+테이블에는 계정마다 행이 하나씩 있습니다. 허브는 테이블 대신 뷰를 읽습니다. 뷰가 `plan_type`으로 한도를 계산하므로 템플릿에 조건문이 필요 없고, 해지된 계정은 뷰에서 걸러집니다.
+
+<RepoFile path="examples/developer-sandboxes/schema.sql" />
+
+<ExampleStage id="sandbox-before" />
+
+## LynqHub [#lynqhub]
+
+<RepoFile path="examples/developer-sandboxes/lynqhub.yaml" />
+
+## LynqForm [#lynqform]
+
+<RepoFile path="examples/developer-sandboxes/lynqform.yaml" />
+
+## 계정을 해지할 때 데이터 내보내기와 키 폐기 [#export-and-revoke-on-account-closure]
+
+계정을 해지할 때 네임스페이스만 지워서는 처리되지 않는 것이 두 가지 있습니다. 개발자가 나중에 요청할 수 있는 데이터와 인증 서비스가 발급한 API 키입니다. LynqForm의 [라이프사이클 훅](/docs/concepts/lifecycle-hooks)은 샌드박스를 삭제하면서 두 가지를 함께 처리합니다. `export`(`preDelete`)는 샌드박스가 아직 동작할 때 API에 계정 데이터를 내보내라고 요청합니다. `revoke-keys`(`postDelete`)는 리소스가 제거된 뒤 계정의 API 키를 폐기합니다.
+
+- **두 훅이 모두 성공해야 삭제가 끝납니다.** LynqNode의 finalizer는 `postDelete`가 성공해야 제거됩니다. 실패한 삭제 훅은 30초부터 최대 5분까지 간격을 두 배씩 늘려 가며 재시도합니다. 15분이 지나도 막혀 있으면 `LynqDeletionBlockedByHook` 알림이 발생합니다.
+- **훅 Job은 LynqNode의 네임스페이스에서 실행됩니다.** 여기서는 `lynq-system`입니다. 그래서 `export`는 API Service를 전체 이름으로 호출하고, `sandbox-admin` Secret도 `lynq-system`에 있습니다.
+- **해지된 계정은 삭제된 행으로 보입니다.** 허브가 읽는 뷰에서 해지된 계정이 빠지므로 `.deleteReason`은 `deactivated`가 아니라 `row-deleted`입니다.
+- **샌드박스가 만들어진 적 없는 계정은 삭제 훅을 실행하지 않습니다.** LynqNode가 아무것도 적용한 적이 없으면 Lynq는 삭제 훅을 건너뛰고 `HookSkipped`를 기록합니다.
+
+<ExampleStage id="sandbox-signup" />
+
+## 계정 라이프사이클 [#account-lifecycle]
+
+```sql
+-- New signup → sandbox provisioned automatically
+INSERT INTO developer_accounts (account_id, plan_type, region, owner_email)
+VALUES ('acct-1234abc', 'starter', 'us-east-1', 'dev@example.com');
+```
+
+<ExampleStage id="sandbox-upgrade" />
+
+```sql
+-- Plan upgrade → api_replicas and rate_limit_rps update on next sync
+UPDATE developer_accounts
+SET plan_type = 'growth'
+WHERE account_id = 'acct-1234abc';
+```
+
+<ExampleStage id="sandbox-close" />
+
+```sql
+-- Account closes → namespace and all resources deleted
+UPDATE developer_accounts
+SET is_active = FALSE, closed_at = NOW()
+WHERE account_id = 'acct-1234abc';
+```
+
+`plan_type`이 바뀌면 뷰가 `api_replicas`와 `rate_limit_rps`를 새로 계산합니다. 다음 동기화 때 Lynq가 Deployment의 레플리카 수와 ConfigMap을 업데이트합니다.
+
+API Pod는 `envFrom`으로 ConfigMap을 읽는데, Kubernetes는 컨테이너가 시작할 때만 이 값을 가져옵니다. 실행 중인 Pod는 재시작할 때까지 이전 `RATE_LIMIT_RPS`를 씁니다.
+
+## 동작 확인 [#verify-it-works]
+
+```bash
+# Sandbox provisioned for a new account
+kubectl get lynqnodes -n lynq-system -l lynq.sh/hub=sandbox-hub
+# NAME                         UID            FORM            READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS   HOOK   AGE
+# acct-1234abc-sandbox-stack   acct-1234abc   sandbox-stack   7       7                   False        Reconciled          2m
+
+# All resources in the account's namespace
+kubectl get all -n sandbox-acct-1234abc
+# pod/acct-1234abc-api-...           Running
+# pod/acct-1234abc-webhook-sink-...  Running
+# deployment/acct-1234abc-api
+# deployment/acct-1234abc-webhook-sink
+# service/acct-1234abc-api
+# service/acct-1234abc-webhook-sink
+# ingress/acct-1234abc-ingress  → acct-1234abc.sandbox.example.com
+
+# After plan upgrade: replica count updated
+kubectl get deployment acct-1234abc-api -n sandbox-acct-1234abc \
+  -o jsonpath='{.spec.replicas}'
+# 2  ← growth plan = 2 replicas
+```
+
+## 주의할 점 [#caveats]
+
+- 누구에게 샌드박스를 줄지는 데이터베이스 뷰가 정합니다. `closed_at IS NOT NULL`이거나 `is_active = FALSE`이면 뷰에서 계정이 빠지고, Lynq가 샌드박스를 삭제합니다. 애플리케이션이 두 필드를 일관되게 기록해야 합니다.
+- 요금제 변경은 다음 동기화 때 Deployment에 반영됩니다. 최대 `syncInterval`(1m)만큼 걸립니다. 너무 느리면 `syncInterval`을 줄이세요.
+- TLS를 쓰려면 cert-manager가 필요합니다. cert-manager가 없으면 Ingress는 생기지만 유효한 인증서가 없습니다. cert-manager 설정은 [커스텀 도메인](/examples/custom-domains)에서 다룹니다.
+
+## 함께 보기 [#see-also]
+
+- [PR별 프리뷰 환경](/examples/preview-environments): 같은 방식으로 행마다 네임스페이스를 만들고, CI로 관리하는 단기 환경.
+- [기능 플래그](/examples/feature-flags): 이 패턴에 계정별 기능 스위치 더하기.
+- [정책](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`.
+- [라이프사이클 훅](/docs/concepts/lifecycle-hooks): 계정의 샌드박스를 제거하기 전후에 실행하는 Job.
+- [데이터소스 설정](/docs/guides/datasource): 데이터베이스 뷰를 허브의 데이터소스로 쓰기.

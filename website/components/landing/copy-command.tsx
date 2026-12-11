@@ -1,10 +1,12 @@
 'use client';
 
 import { Check, Copy } from 'lucide-react';
+import { useT } from '@/components/i18n/locale';
 import { useState } from 'react';
 
 /** Shell commands (one per line) with a copy button. The status is announced to screen readers. */
 export function CopyCommand({ command, label, className = '' }: { command: string; label: string; className?: string }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   return (
     <div className={`flex items-start gap-2 rounded-lg border border-lynq-border bg-lynq-surface-muted px-3 py-2 ${className}`}>
@@ -31,7 +33,7 @@ export function CopyCommand({ command, label, className = '' }: { command: strin
         {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
       </button>
       <span role="status" className="sr-only">
-        {copied ? 'Copied to clipboard' : ''}
+        {copied ? t('Copied to clipboard') : ''}
       </span>
     </div>
   );

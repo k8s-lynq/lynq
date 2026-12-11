@@ -1,0 +1,234 @@
+---
+title: "控制器资源规格"
+description: "根据实测用量设置 Lynq 控制器 Pod 的 CPU 和内存（300 个以上 LynqNode 时，CPU 低于 100m、内存低于 120 MB），并了解用量为什么随受管对象数量增长。"
+source: "505fc7047794"
+---
+控制器 Pod 的 `requests` 和 `limits` 取决于 Lynq 管理的对象数量。下面先说明 CPU 和内存用在哪里，再给出规格表。
+
+<Callout type="info" title="预计用时">
+
+选好规格并更新 Helm values 或 manager 的 YAML，约需 5 分钟。
+
+</Callout>
+
+## 实测用量 [#observed-usage-real-data]
+
+在两个环境中观测到的用量：
+
+| 环境 | LynqNode 数 | CPU（实测） | 内存（实测） |
+|-------------|-----------|---------------|-------------------|
+| 小型 | 5 | 0–5m | 10–60 MB |
+| 大型 | 300+ | &lt; 100m | &lt; 120 MB |
+
+**300 个以上 LynqNode 的测试环境**：
+- 1 个 LynqHub、多个 LynqForm，共几百行启用的数据
+- 缓存中有数千个受管的 Kubernetes 对象
+- 已启用基于注解的跳过机制：`lynq.sh/applied-hash` 与期望 spec 的哈希一致时不会写子资源，多数调谐都属于这种情况
+
+每次强制重新应用（间隔为 `ForceReapplyInterval`，即 10 分钟）和 LynqForm 改动后，CPU 会短暂升高，随后回落到接近空闲。其余时间，调谐通常不需要应用任何资源：哈希一致就不写入，开销很小。见[架构 › 漂移修正](/docs/concepts/how-it-works#drift-correction)。
+
+内存随 controller-runtime informer 缓存中的受管对象数量增长。对象数量不变，内存就基本平稳。
+
+## 用量由什么决定 [#why-lynq-uses-resources-this-way]
+
+### CPU：调谐 [#cpu-reconcile-work]
+
+Lynq 的 CPU 大部分用在调谐上。控制器平时空闲，有事件触发时才调谐，最多同时执行 `--node-concurrency` 个（默认 10）。
+
+每次 LynqNode 调谐分四步：
+1. **渲染模板**：计算每个受管资源的 Go 模板。
+2. **处理依赖关系**：按 `dependIds` 对资源做拓扑排序。
+3. **调用 Kubernetes API**：期望哈希有变化的资源，各调用一次 Server-Side Apply（SSA）；强制重新应用时，每个资源都调用一次。`lynq.sh/applied-hash` 一致的资源会跳过（`internal/apply/ssa.go` 中的 `shouldSkipApply`）。
+4. **更新状态**：写入 LynqNode 的 status 和 condition，只在值有变化时才写。
+
+开销主要在第 3、4 步。管理 9 个资源的 LynqNode，需要应用时最多发起 9 次 SSA 调用，工作量约为只有 1 个资源的 LynqNode 的 9 倍。所以 CPU 用量主要看所有 LynqNode 的受管资源总数，而不是 LynqNode 的数量。
+
+CPU 用量呈脉冲式。LynqHub 每次同步（间隔为 `syncInterval`）时，所有需要更新的 LynqNode 一起入队，CPU 冲到峰值；随着队列处理完，又回落到接近空闲。
+
+### 内存：控制器缓存 [#memory-the-controller-cache]
+
+controller-runtime 把控制器 watch 的所有 Kubernetes 对象都缓存在内存里，多数读取因此不用调用 API。内存主要用在这份缓存上，大小取决于受管对象总数，而不是 LynqNode 的数量。
+
+测试环境（220 个 LynqNode，约 1,025 个受管对象）的缓存内容：
+
+| 缓存内容 | 5 个 LynqNode（估算） | 220 个 LynqNode（实测） |
+|----------------|-----------------|---------------------|
+| LynqNode | ~75 KB | ~3.3 MB |
+| 受管资源（约 1,025 个对象） | ~0.1 MB | ~70–110 MB |
+| LynqHub 和 LynqForm | ~50 KB | ~50 KB |
+| Go 运行时和控制器开销 | ~20–30 MB | ~20–30 MB |
+| **合计** | **~20–30 MB** | **~100–140 MB** |
+
+缓存中的每个 Kubernetes 对象都是反序列化后的 Go 结构体，约 70–110 KB。1,025 个对象 × 约 100 KB，约为 100 MB，与实测范围吻合。
+
+内存不会突然升高。缓存填满后就保持平稳，只有受管对象变多时才会增长。
+
+## 规格表 [#sizing-table]
+
+`requests` 按预期规模下的实测用量设置，`limits` 设为 requests 的 2–3 倍，留出应对峰值（尤其是 CPU 峰值）的余量。
+
+表中数据以测试环境的密度为准，即每个 LynqNode 约 4.7 个受管资源。如果你的 LynqForm 资源数与此相差较大，见[按资源密度调整](#adjusting-for-different-resource-densities)。
+
+| LynqNode 数 | CPU request | CPU limit | 内存 request | 内存 limit |
+|-----------|------------|-----------|----------------|--------------|
+| &lt; 50 | `25m` | `100m` | `64Mi` | `128Mi` |
+| 50–200 | `50m` | `200m` | `96Mi` | `192Mi` |
+| 200–500 | `100m` | `300m` | `128Mi` | `256Mi` |
+| 500–1000 | `200m` | `500m` | `256Mi` | `512Mi` |
+| 1000+ | `500m` | `1000m` | `512Mi` | `1Gi` |
+
+这些数值以 300 个以上 LynqNode 的生产环境实测为基础：稳定运行时 CPU 低于 100m，内存低于 120 MB。limit 为稳定用量的 2–3 倍，用来应对强制重新应用（每 10 分钟一次）和 LynqForm 改动带来的峰值。
+
+<Callout type="warn" title="内存 limit 不要低于内存 request">
+
+Pod 一旦 OOMKilled，重启后缓存就没了，所有数据都要重新同步，一段时间内 CPU 升高、调谐变慢。内存 limit 至少设为实测用量的 2 倍。
+
+</Callout>
+
+### 设置方法 [#applying-the-limits]
+
+**Helm**：
+
+```yaml
+# values.yaml
+resources:
+  requests:
+    cpu: 500m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 512Mi
+```
+
+**Kustomize 或普通清单**：
+
+```yaml
+# config/manager/manager.yaml
+containers:
+  - name: manager
+    resources:
+      requests:
+        cpu: 500m
+        memory: 256Mi
+      limits:
+        cpu: 1000m
+        memory: 512Mi
+```
+
+## 按规模估算 [#scaling-projection]
+
+内存取决于受管对象总数：把每个 LynqForm 的 LynqNode 数 × 该 LynqForm 定义的资源数相加。
+
+```
+total_managed = Σ (node_count_per_form × resources_per_form)
+
+Memory (warm cache) ≈ 30 MB + (total_managed × 0.1 MB)
+```
+
+用测试环境的数据验证：
+```
+total_managed = (74 × 9) + (73 × 3) + (73 × 2) = 666 + 219 + 146 = 1,031
+
+Mem ≈ 30 + 1,031 × 0.1 = 133 MB → observed 100–140 MB ✓
+```
+
+按测试环境的密度（3 个 LynqForm，每个 LynqNode 约 4.7 个资源）估算：
+
+| 启用的行 | LynqNode 数（×3 个 LynqForm） | 受管对象总数 | 内存（缓存填满后） |
+|-------------|---------------------|---------------|--------------|
+| ~1 | 5 | ~23 | ~32 MB |
+| ~17 | 50 | ~235 | ~54 MB |
+| ~73 | 220 | ~1,025 | ~133 MB |
+| ~170 | 500 | ~2,345 | ~265 MB |
+| ~335 | 1,000 | ~4,690 | ~499 MB |
+
+以上是缓存填满后的估算值，请再留 50–100% 的余量。
+
+<Callout type="warn" title="CPU 没有估算公式">
+
+本页的旧版本曾用 `total_managed × 0.55 m` 估算 CPU（220 个 LynqNode 时约 565m）。这个系数是在采用基于注解的跳过机制之前测得的。现在，稳定运行时的调谐不写子资源，上述 300 个以上 LynqNode 的环境 CPU 用量还不到 100m。稳定时的 CPU 取决于资源变化的频率，而不是资源的数量；`total_managed` 只决定每次强制重新应用的峰值。CPU 请用 `kubectl top` 实测，不要估算。
+
+</Callout>
+
+## 按资源密度调整 [#adjusting-for-different-resource-densities]
+
+如果你的 LynqForm 为每个 LynqNode 定义的资源数与测试环境（约 4.7）相差较大，用 `total_managed` 公式估算内存。
+
+资源较多的情况：
+> 2 个 LynqForm，各为每个 LynqNode 定义 15 个资源。100 行启用的数据 = 200 个 LynqNode。
+> `total_managed = 2 × 100 × 15 = 3,000`
+> `Memory ≈ 30 + 3,000 × 0.1 = 330 MB`。
+
+资源较少的情况：
+> 1 个 LynqForm，为每个 LynqNode 定义 3 个资源。500 行启用的数据 = 500 个 LynqNode。
+> `total_managed = 500 × 3 = 1,500`
+> `Memory ≈ 30 + 1,500 × 0.1 = 180 MB`，低于上表中 500 个 LynqNode 的估算值。
+
+上线初期就用 `kubectl top pod -n lynq-system` 查看实际用量，与估算值对比。
+
+## 资源不足的后果 [#what-goes-wrong-with-under-sized-resources]
+
+### CPU 限流 [#cpu-throttling]
+
+CPU limit 过低时，内核会对容器限流。`lynqnode_reconcile_duration_seconds` 显示调谐变慢，但不会报错。一切仍能工作，只是更慢。
+
+**表现**：`container_cpu_cfs_throttled_seconds_total` 上升，调谐 P95 超过 15 秒。
+
+**处理**：提高 CPU limit，或调低 `--node-concurrency` 以降低峰值。
+
+### 内存 OOMKill [#memory-oomkill]
+
+内存 limit 太接近实际用量时，缓存填满后 Pod 会被杀掉并重启。重启后，控制器要从头建立缓存，并调谐所有 LynqNode，CPU 会升高一段时间。
+
+**表现**：Pod 重启次数增加（`kube_pod_container_status_restarts_total`），`kubectl describe pod` 显示 `OOMKilled`。
+
+**处理**：提高内存 limit。安全的下限是：
+
+```
+memory limit ≥ 30 MB + (total_managed × 0.15 MB)
+```
+
+测试环境约有 1,025 个受管对象，算下来是 `30 + 1,025 × 0.15 ≈ 184 MB`。因此 200–500 这一档的内存 limit 设为 `256Mi`。
+
+## 查看当前用量 [#how-to-verify-current-usage]
+
+```bash
+# Live resource usage
+kubectl top pod -n lynq-system
+
+# See configured limits and requests
+kubectl get pod -n lynq-system -l control-plane=controller-manager \
+  -o jsonpath='{range .items[*]}{.spec.containers[*].resources}{"\n"}{end}'
+
+# Count total managed objects as a sizing check
+kubectl get lynqnodes -A --no-headers | wc -l   # LynqNode count
+```
+
+用 Prometheus 查看内存余量：
+
+```promql
+# Memory usage as % of limit (alert if > 80%)
+container_memory_working_set_bytes{container="manager", namespace="lynq-system"}
+/ container_spec_memory_limit_bytes{container="manager", namespace="lynq-system"} * 100
+```
+
+## 并发数与资源的取舍 [#concurrency-and-resource-trade-off]
+
+`--node-concurrency` 越高，CPU 峰值越高，调谐延迟越短；并发数越低，CPU 峰值越低，但同时调谐大量 LynqNode 时耗时更长。
+
+下表是测试环境（220 个 LynqNode，约 1,025 个受管对象）的估算值。实际数值取决于资源密度和 API Server 的延迟。
+
+| `--node-concurrency` | CPU 估算（220 个 LynqNode） | 调谐全部 220 个 LynqNode 的估算时间 |
+|---------------------|----------------------|--------------------------------------|
+| 5 | ~300 m | ~60–90 s |
+| 10（默认） | ~550 m | ~30–45 s |
+| 20 | ~900 m | ~15–25 s |
+
+如果 CPU 很高，但 LynqNode 很少变化，请先降低并发数，再考虑提高 limit。
+
+## 另请参阅 [#see-also]
+
+- [性能调优](/docs/operate/performance)：同步间隔、依赖层级、模板结构
+- [配置](/docs/reference/configuration)：`--node-concurrency`、`--hub-concurrency` 和 `--form-concurrency` 参数
+- [监控](/docs/operate/monitoring)：调谐耗时和资源用量的 Prometheus 指标
+- [Prometheus 查询](/docs/operate/prometheus-queries)：确定资源规格用的 PromQL
