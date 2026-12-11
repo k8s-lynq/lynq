@@ -1,6 +1,7 @@
 import type { RenderedNode, RenderedObject } from '@/lib/lynq-engine';
 
-export const RESOURCE_KINDS = ['Deployment', 'Service', 'Ingress'] as const;
+/** The kinds the demo's LynqForm (examples/customer-web) renders: one box each, so none stays empty. */
+export const RESOURCE_KINDS = ['Deployment', 'Service'] as const;
 type ResourceKind = (typeof RESOURCE_KINDS)[number];
 export type ResourceAction = 'create' | 'update' | 'delete';
 
@@ -18,7 +19,7 @@ function resources(nodes: RenderedNode[]) {
 }
 
 export function resourceCounts(nodes: RenderedNode[]) {
-  const counts: Record<ResourceKind, number> = { Deployment: 0, Service: 0, Ingress: 0 };
+  const counts: Record<ResourceKind, number> = { Deployment: 0, Service: 0 };
   for (const object of resources(nodes).values()) {
     const kind = RESOURCE_KINDS.find((kind) => kind === object.kind);
     if (kind) counts[kind]++;

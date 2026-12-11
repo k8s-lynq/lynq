@@ -24,7 +24,6 @@ try {
   const source = art.locator('[data-source="mysql"]');
   const deployment = art.locator('[data-resource="deployment"]');
   const service = art.locator('[data-resource="service"]');
-  const ingress = art.locator('[data-resource="ingress"]');
   const output = page.getByRole('log').first();
   const waitUntil = (locator, name, value) =>
     locator.evaluate((element, { name, value }) => {
@@ -114,7 +113,8 @@ try {
   await waitUntil(source, 'data-row-signal', 'true');
   await waitUntil(service, 'data-change', 'create');
   await waitUntil(deployment, 'data-count', '3');
-  assert.equal(await ingress.getAttribute('data-count'), '0');
+  // Every box stands for a kind the demo's LynqForm renders; one that never fills looks broken.
+  assert.equal(await art.locator('[data-resource]:is(:not([data-count]), [data-count="0"])').count(), 0);
   assert.equal(await input.evaluate((element) => element === document.activeElement), true);
   assert.equal(await page.evaluate(() => scrollY), scroll);
   await settled();

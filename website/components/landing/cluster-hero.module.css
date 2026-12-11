@@ -168,7 +168,7 @@
   z-index: 2;
   top: var(--kubernetes-top);
   left: var(--kubernetes-x);
-  width: clamp(151px, 44%, 318px);
+  width: clamp(121px, 32%, 230px);
   height: 107px;
   transform: translateX(-50%);
   border: 1px solid color-mix(in srgb, var(--cluster-accent) 37%, transparent);
@@ -212,7 +212,7 @@
   position: absolute;
   inset: auto 7% 12%;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7%;
 }
 
@@ -270,11 +270,6 @@
   border-radius: 50%;
   box-shadow: 6px 0 currentColor, -6px 0 currentColor;
   content: '';
-}
-
-.ingress::before {
-  font: 700 18px/1 system-ui, sans-serif;
-  content: '↳';
 }
 
 .control {

@@ -412,7 +412,6 @@ export function ClusterHero({ ref, datasource, onSelectDatasource }: {
       </div>
       <figcaption className="sr-only">
         Solid curves connect the supported datasources to Lynq. The moving signal follows the current terminal example.
-        Faint resource symbols show kinds the demo has not applied.
         Dashed curves indicate potential integrations.
       </figcaption>
     </figure>
