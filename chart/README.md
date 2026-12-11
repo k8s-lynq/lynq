@@ -305,7 +305,6 @@ helm install lynq lynq/lynq \
 For production clusters:
 - Webhooks enabled
 - Prometheus ServiceMonitor enabled
-- NetworkPolicy enabled
 - Higher resource limits
 - Two replicas with pod anti-affinity
 

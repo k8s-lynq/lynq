@@ -4,7 +4,6 @@
 # ✅ PRODUCTION BEST PRACTICES:
 # - Webhooks ENABLED (validation & defaulting)
 # - Monitoring enabled (Prometheus ServiceMonitor)
-# - Network policies enabled
 # - High availability configuration
 # - Proper resource limits
 
@@ -30,18 +29,6 @@ monitoring:
   scrapeTimeout: 10s
   labels:
     prometheus: kube-prometheus
-
-# Enable network policies for security
-networkPolicy:
-  enabled: true
-  metrics:
-    namespaceSelector:
-      matchLabels:
-        monitoring: enabled
-  webhook:
-    namespaceSelector:
-      matchLabels:
-        webhooks: enabled
 
 # High availability setup
 replicaCount: 2

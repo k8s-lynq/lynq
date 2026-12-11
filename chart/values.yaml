@@ -200,25 +200,6 @@ monitoring:
   # -- ServiceMonitor metric relabelings
   metricRelabelings: []
 
-# Network Policy configuration
-networkPolicy:
-  # -- Enable network policies
-  enabled: false
-  # -- Ingress rules for the metrics endpoint
-  metrics:
-    # -- Pod selectors allowed to access metrics
-    podSelector: {}
-    # -- Namespace selectors allowed to access metrics
-    namespaceSelector:
-      matchLabels:
-        metrics: enabled
-  # -- Ingress rules for the webhook server
-  webhook:
-    # -- Namespace selectors allowed to access webhook
-    namespaceSelector:
-      matchLabels:
-        webhooks: enabled
-
 # Additional labels to add to all resources
 commonLabels: {}
 

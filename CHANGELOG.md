@@ -11,6 +11,7 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - The operator pod is Ready only once its webhook server answers TLS connections, whoever issues the certificate. Before, the Service could route webhook calls to a pod that had no certificate yet.
 - Helm chart: `certManager.enabled` is unset by default instead of `true`, and `certManager.install`, which did nothing, is gone. `values-local.yaml` and `values-prod.yaml` no longer configure cert-manager.
 - The removal of `valueMappings.hostOrUrl` and the `.hostOrUrl` / `.host` template variables moves from 1.3.0 to 1.4.0. They stay deprecated and still work in 1.3.0. The webhook warning and the CRD field description name the new version.
+- Helm chart: the `networkPolicy` values are gone. No template ever read them, so `networkPolicy.enabled: true`, which `values-prod.yaml` set, created no NetworkPolicy. Values files that still set them keep working. ([#90](https://github.com/k8s-lynq/lynq/pull/90))
 
 ### Fixed
 - Helm chart: `webhook.port` now works with a port other than 9443. The manager ignored it and kept listening on 9443, so every LynqHub and LynqForm write was rejected. New manager flag: `--webhook-port`.
