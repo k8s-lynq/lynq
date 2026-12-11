@@ -4,7 +4,6 @@ description: Lynq can now issue its own webhook certificate. What stays the same
 date: 2026-12-11
 author: Lynq Team
 tags: [release, operations, upgrade]
-draft: true
 ---
 {/* verified against: internal/webhookcert/webhookcert.go, chart/templates, test/e2e/webhook-migration.sh, git diff v1.2.1..HEAD */}
 
@@ -35,8 +34,15 @@ The webhook certificate is the first example. Lynq issues it, renews it and repl
 about it only if that keeps failing. Other upgrades still have manual steps, such as re-applying the alert
 rules. Those are what autopilot has to remove.
 
-A Lynq that stands on its own is also something to build on. We are planning software that uses it to make
-complex platforms easier to build and run. There is nothing to install yet.
+### What will be built on it?
+
+We are designing an infrastructure platform on top of Lynq. If you only use Lynq, you do not need it, and
+nothing changes for you.
+
+It is for running complex systems with AI, without being a Kubernetes expert first. Today, an AI agent
+usually does that by running `kubectl` commands. One wrong command can take down production, so it is
+hard to leave an agent alone with a cluster. We want to make that safe enough to automate. It is still a
+design, and there is nothing to install yet.
 
 ## What changes inside Lynq?
 

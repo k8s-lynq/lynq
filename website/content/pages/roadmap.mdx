@@ -1,13 +1,13 @@
 ---
 title: "Roadmap"
-description: "Lynq roadmap: completed milestones in v1.0–v1.2 (datasources, lynq render, lifecycle hooks), and planned features for v1.3 (node sharding, advanced multi-tenancy) and beyond."
+description: "Lynq roadmap: completed milestones in v1.0–v1.2 (datasources, lynq render, lifecycle hooks), v1.3 (no cert-manager required), and what is planned later (node sharding, advanced multi-tenancy)."
 ---
 Completed milestones (v1.0, v1.1, v1.2.1) and planned features for the next releases.
 
 ## Where Lynq is going
 
 - **Autopilot.** Upgrading the version should be the only thing you do for Lynq. The first step is a Lynq that needs only Kubernetes and your database, which is why it no longer requires cert-manager.
-- **A base for platforms.** We are planning software on top of Lynq that makes complex platforms easier to build and run.
+- **Infrastructure that AI can run safely.** We are designing a platform on top of Lynq for running complex systems with AI, without Kubernetes expertise. If you only use Lynq, you do not need it.
 
 ## v1.0 ✅
 
@@ -166,7 +166,7 @@ Additional datasources and more observability
 
 <Callout type="info" title="Focus">
 
-Scalability and advanced multi-tenancy features
+Fewer dependencies: the first step toward autopilot
 
 </Callout>
 
@@ -175,22 +175,6 @@ Scalability and advanced multi-tenancy features
 - ✅ **No cert-manager required** (v1.3.0)
   - The operator issues and renews its own webhook certificate
   - Existing Helm installs keep cert-manager until they choose to move
-
-- [ ] **Node Sharding for Large-Scale Deployments**
-  - Horizontal sharding of node workloads across multiple operator instances
-  - Shard key-based node distribution
-  - Load balancing across shards
-  - Shard rebalancing and migration support
-  - Use cases:
-    - Supporting 10,000+ nodes per cluster
-    - Isolating node failures to specific shards
-    - Reducing controller resource consumption
-    - Enabling independent scaling of operator replicas
-
-- [ ] **Advanced Multi-Tenancy Isolation**
-  - Node priority and resource quotas
-  - Per-node rate limiting
-  - Custom node tagging and filtering
 
 ### Breaking Changes
 
@@ -229,6 +213,26 @@ The following deprecated features will be removed in v1.4.0:
 - [ ] Improved status reporting and aggregation
 - [ ] Optimized database query batching
 - [ ] Better scaling metrics and recommendations
+
+## Later
+
+Planned, with no version yet.
+
+- [ ] **Node Sharding for Large-Scale Deployments**
+  - Horizontal sharding of node workloads across multiple operator instances
+  - Shard key-based node distribution
+  - Load balancing across shards
+  - Shard rebalancing and migration support
+  - Use cases:
+    - Supporting 10,000+ nodes per cluster
+    - Isolating node failures to specific shards
+    - Reducing controller resource consumption
+    - Enabling independent scaling of operator replicas
+
+- [ ] **Advanced Multi-Tenancy Isolation**
+  - Node priority and resource quotas
+  - Per-node rate limiting
+  - Custom node tagging and filtering
 
 ## Contributing to Roadmap
 
