@@ -240,6 +240,8 @@ The operator can now issue and renew its own webhook certificate. Who issues it 
 | Kustomize `config/default` | The operator. To keep cert-manager, use `config/certmanager` in your overlay. |
 | Image only | cert-manager, as before |
 
+LynqHubs, LynqForms, LynqNodes and the resources they created do not change, and neither do the CRD fields or what the webhooks accept.
+
 The operator's ClusterRole gains `get` and `patch` on Lynq's two webhook configurations. With `rbac.create=false`, grant them yourself before you move. A Kustomize patch that replaces the manager's whole `args` list drops the three new `--webhook-*` flags, and the new pod never becomes Ready: add the flags to the patch ([Configuration](/docs/reference/configuration#controller-flags)). The operator pod is now Ready only once its webhook server answers, with cert-manager too.
 
 ### Alert rules
@@ -278,7 +280,12 @@ If `lynq-values.yaml` sets `certManager.enabled: true`, change it there. Both th
 ```bash
 kubectl rollout status -n lynq-system deployment/lynq-controller-manager
 kubectl get secret -n lynq-system lynq-webhook-cert
+
+# Calls the webhook and saves nothing: no error means that the certificate works
+kubectl annotate lynqhub <name> -n <namespace> lynq-check=1 --dry-run=server
 ```
+
+To go back, see [Rolling back](#rolling-back). It needs cert-manager, so uninstall that last.
 
 </Step>
 <Step>
