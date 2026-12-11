@@ -39,7 +39,7 @@ Lynq가 파일을 가져오지는 않습니다. 매니저의 `/var/lib/lynq/sqli
 - **`lynq render` 추가.** CSV나 JSON 파일의 행으로 LynqForm을 렌더링해 Lynq가 적용할 오브젝트를 적용 순서대로 출력합니다. 클러스터도 데이터베이스도 필요 없습니다. 컨트롤러의 렌더링 코드를 그대로 쓰기 때문에 출력과 오류가 LynqNode에서 보는 것과 같습니다. 자세한 내용은 [CLI 레퍼런스](/docs/reference/cli)를 참고하세요.
 - **이제 충돌을 실패로 세지 않습니다.** 문제가 충돌뿐인 LynqNode는 `ResourceConflicts`와 `failedResources: 0`으로 나타납니다. `LynqNodeResourcesFailed` 알림은 충돌만 있을 때는 울리지 않습니다. `LynqNodeDegraded`, `LynqNodeNotReady`, `LynqNodeResourcesConflicted`는 그대로 울립니다.
 - **망가진 롤아웃은 이제 멈춥니다.** 이전 Pod가 트래픽을 받고 있어도 새 Pod가 크래시하는 Deployment는 더 이상 Ready로 보지 않습니다. LynqForm을 잘못 바꾸면 롤아웃이 `InProgress`로 계속 남지 않고, `timeoutSeconds`와 `progressDeadlineSeconds` 중 짧은 쪽이 지나면 멈춥니다. 자세한 과정은 [LynqForm 변경 롤아웃하기](/blog/rollout-lynqform-change)에서 다룹니다.
-- **드리프트 충돌이 사라지지 않습니다.** 주기적 재적용에서 발견한 충돌이 다음 reconcile 때 지워지지 않고, 해결될 때까지 LynqNode에 남습니다.
+- **드리프트 충돌이 이제 계속 표시됩니다.** 주기적 재적용에서 발견한 충돌이 다음 reconcile 때 지워지지 않고, 해결될 때까지 LynqNode에 남습니다.
 - **템플릿으로 정한 `targetNamespace`가 모든 단계에서 동작합니다.** 렌더링한 네임스페이스를 LynqNode spec에 저장하므로 상태를 확인할 때도 올바른 네임스페이스를 봅니다.
 - **차트 설치가 간단해졌습니다.** `--set namespace.create=false` 없이 `helm install ... --namespace lynq-system --create-namespace`만으로 설치됩니다.
 
