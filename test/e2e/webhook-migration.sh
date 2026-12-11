@@ -160,6 +160,9 @@ start=$SECONDS
 create_probe
 echo "the first LynqHub and its LynqNode work $((SECONDS - start))s after the install"
 uses_operator
+# A pod without a working webhook server must not get any webhook call.
+POD="$(kubectl -n "$NS" get pod -l control-plane=controller-manager -o jsonpath='{.items[0].metadata.name}')"
+kubectl get --raw "/api/v1/namespaces/$NS/pods/$POD:8081/proxy/readyz?verbose" | grep -F '[+]webhook ok' || fail "readiness does not check the webhook server"
 
 step "0b. A deleted certificate is replaced, and no write fails on a certificate"
 CERT="$(crt lynq-webhook-cert)"
