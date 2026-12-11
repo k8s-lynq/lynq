@@ -2,16 +2,10 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 63% 38% at 45% 61%, var(--hero-teal), transparent 100%),
-    radial-gradient(ellipse 43% 32% at 67% 76%, var(--hero-blue), transparent 100%);
-  --hero-teal: #c0eee75c;
-  --hero-blue: #ccdefc65;
   --row-line: #1b7c7c8c;
   --row-halo: #249d961c;
   --row-signal: #147d78;
   --muted-line: #588d876d;
-  --overlap-line: #588d87a6;
   --apply-line: #4b7ead97;
   --apply-halo: #547fbd1e;
   --apply-signal: #477fb9;
@@ -23,13 +17,10 @@
 }
 
 :global(.dark) .figure {
-  --hero-teal: #12493f6e;
-  --hero-blue: #17426971;
   --row-line: #80ead0b3;
   --row-halo: #79e4ce24;
   --row-signal: #a0ffe0;
   --muted-line: #709e9775;
-  --overlap-line: #709e97a6;
   --apply-line: #8dcaf5a0;
   --apply-halo: #69baf524;
   --apply-signal: #b1d8ff;
@@ -37,7 +28,7 @@
   --branch-line: #8dcaf556;
   --tile-accent: #86d4c6;
   --cluster-accent: #8bc1f0;
-  --glyph-color: var(--glyph-color);
+  --glyph-color: #8bc1f0;
 }
 
 .art {
@@ -94,12 +85,13 @@
   object-fit: contain;
 }
 
-.tile[data-source='sql-server'] { --x: 5%; --y: 41%; }
-.tile[data-source='postgresql'] { --x: 9%; --y: 29%; }
-.tile[data-source='mysql'] { --x: 24%; --y: calc(100% - 314px); }
-.tile[data-source='mongodb'] { --x: 91%; --y: 31%; }
-.tile[data-source='sqlite'] { --x: 84%; --y: 19%; }
-.tile[data-source='oracle-database'] { --x: 94%; --y: 48%; }
+/* The copy is as wide as the page here, so the tiles sit in the section's bottom padding, below it. */
+.tile[data-source='sql-server'] { --x: 8%; --y: calc(100% - 220px); }
+.tile[data-source='postgresql'] { --x: 10%; --y: calc(100% - 306px); }
+.tile[data-source='mysql'] { --x: 27%; --y: calc(100% - 314px); }
+.tile[data-source='mongodb'] { --x: 66%; --y: calc(100% - 314px); }
+.tile[data-source='sqlite'] { --x: 84%; --y: calc(100% - 306px); }
+.tile[data-source='oracle-database'] { --x: 93%; --y: calc(100% - 220px); }
 
 .supported {
   --size: clamp(38px, 6cqw, 58px);
@@ -108,7 +100,6 @@
   color-scheme: light;
   background: var(--lynq-surface);
   border-color: color-mix(in srgb, var(--tile-accent) 63%, transparent);
-  box-shadow: 0 0 30px color-mix(in srgb, var(--tile-accent) 21%, transparent);
 }
 
 .supported[aria-pressed='true'], .supported:hover {
@@ -150,8 +141,7 @@
   --y: calc(100% - 242px);
   --size: clamp(62px, 7cqw, 99px);
   border-color: color-mix(in srgb, var(--tile-accent) 67%, transparent);
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--tile-accent) 9%, transparent),
-    0 0 42px color-mix(in srgb, var(--tile-accent) 21%, transparent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--tile-accent) 9%, transparent);
 }
 
 .lynq img {
@@ -188,27 +178,21 @@
 
 @media (min-width: 80rem) {
   .art {
-    --copy-overlap: 1;
     --kubernetes-x: 62%;
     --kubernetes-top: calc(100% - 149px);
-  }
-
-  .figure {
-    background:
-      radial-gradient(ellipse 49% 49% at 42% 51%, var(--hero-teal), transparent 100%),
-      radial-gradient(ellipse 41% 35% at 65% 72%, var(--hero-blue), transparent 100%);
   }
 
   .paths {
     mask-image: radial-gradient(ellipse 36% 39% at 50% 34%, #0007, #000 100%);
   }
 
-  .tile[data-source='sql-server'] { --x: 8%; --y: 45%; }
-  .tile[data-source='postgresql'] { --x: 19%; --y: 21%; }
-  .tile[data-source='mysql'] { --x: 24%; --y: 42%; }
-  .tile[data-source='mongodb'] { --x: 76%; --y: 28%; }
-  .tile[data-source='sqlite'] { --x: 86%; --y: 18%; }
-  .tile[data-source='oracle-database'] { --x: 91%; --y: 44%; }
+  /* Beside the copy: outside the headline's 896px, or below its lines. */
+  .tile[data-source='sql-server'] { --x: 6%; --y: 50%; }
+  .tile[data-source='postgresql'] { --x: 10%; --y: 24%; }
+  .tile[data-source='mysql'] { --x: 22%; --y: 46%; }
+  .tile[data-source='mongodb'] { --x: 79%; --y: 34%; }
+  .tile[data-source='sqlite'] { --x: 90%; --y: 20%; }
+  .tile[data-source='oracle-database'] { --x: 94%; --y: 52%; }
 
   .lynq { --y: calc(100% - 266px); }
   .cluster { height: 123px; }
@@ -222,10 +206,6 @@
   border-radius: inherit;
   opacity: var(--reveal, 1);
   content: '';
-}
-
-.cluster::before {
-  box-shadow: inset 0 0 28px color-mix(in srgb, var(--cluster-accent) 13%, transparent);
 }
 
 .resources {
@@ -248,7 +228,6 @@
 
 .resource::before {
   background: color-mix(in srgb, var(--cluster-accent) 18%, var(--lynq-background));
-  box-shadow: 0 0 13px color-mix(in srgb, var(--cluster-accent) 16%, transparent);
 }
 
 .resource::after {
@@ -341,31 +320,6 @@
   }
 }
 
-@keyframes lynq-ambient-halo {
-  from, to { opacity: 0.25; }
-  50% { opacity: 0.65; }
-}
-
-.lynq::before {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: 0 0 52px color-mix(in srgb, var(--tile-accent) 32%, transparent);
-  animation: lynq-ambient-halo 7s ease-in-out infinite;
-  pointer-events: none;
-  content: '';
-}
-
-.figure[data-paused='true'] .lynq::before {
-  animation-play-state: paused;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lynq::before {
-    animation: none;
-  }
-}
-
 .supported[data-row-signal='true'] {
   border-color: var(--tile-accent);
 }
@@ -384,6 +338,5 @@
 
 .resource[data-change]::before {
   border-color: color-mix(in srgb, var(--change-accent) calc(var(--activity) * 100%), var(--cluster-accent));
-  box-shadow: 0 0 16px color-mix(in srgb, var(--change-accent) calc(var(--activity) * 48%), transparent);
   opacity: max(var(--activity), var(--reveal));
 }

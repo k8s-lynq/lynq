@@ -330,7 +330,7 @@ function columns(header: string[], rows: string[][]): string[] {
 const ip = (name: string) => {
   let h = 0;
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return `10.96.${(h >> 8) % 255}.${(h % 254) + 1}`;
+  return `10.96.${(h >>> 8) % 255}.${(h % 254) + 1}`;
 };
 
 const applied = (o: RenderedObject) => !o.error && !o.skippedFor;

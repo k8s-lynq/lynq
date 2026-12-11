@@ -56,6 +56,22 @@ try {
     }
   }
   await checkDatasources(page);
+  // No datasource tile may cover the hero copy or leave the hero, at any width.
+  await art.evaluate((hero) => Promise.all(hero.getAnimations({ subtree: true }).map((a) => a.finished)));
+  for (const width of [360, 390, 640, 768, 1024, 1279, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const hits = await art.evaluate((hero) => {
+      const boxes = (selector) => [...hero.querySelectorAll(selector)].map((e) => [e.dataset.source ?? e.textContent, e.getBoundingClientRect()]);
+      const box = hero.getBoundingClientRect();
+      const copy = boxes('.hero-word, p, a');
+      return boxes('[data-source]').flatMap(([tile, t]) => [
+        ...copy.filter(([, c]) => t.left < c.right && c.left < t.right && t.top < c.bottom && c.top < t.bottom).map(([text]) => `${tile} covers "${text}"`),
+        ...(t.left < box.left || t.right > box.right || t.bottom > box.bottom ? [`${tile} leaves the hero`] : []),
+      ]);
+    });
+    assert.deepEqual(hits, [], `at ${width}px`);
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
   for (const name of ['SQLite', 'PostgreSQL', 'MySQL']) {
     const button = page.getByRole('button', { name: `Play ${name} example` });
     if (name === 'PostgreSQL') {

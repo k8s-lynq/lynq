@@ -43,7 +43,6 @@ function pathPalette(art: HTMLElement) {
     rowHalo: styles.getPropertyValue('--row-halo'),
     rowSignal: styles.getPropertyValue('--row-signal'),
     muted: styles.getPropertyValue('--muted-line'),
-    overlap: styles.getPropertyValue('--overlap-line'),
     apply: styles.getPropertyValue('--apply-line'),
     applyHalo: styles.getPropertyValue('--apply-halo'),
     applySignal: styles.getPropertyValue('--apply-signal'),
@@ -155,7 +154,7 @@ export function ClusterHero({ ref, datasource, onSelectDatasource }: {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let width = 0;
     let height = 0;
-    let fanIn: { curve: Curve; active: boolean; demo: boolean; behindCopy: boolean }[] = [];
+    let fanIn: { curve: Curve; active: boolean; demo: boolean }[] = [];
     let applyPath: Curve;
     let fanOut: Curve[] = [];
     let frame = 0;
@@ -176,7 +175,7 @@ export function ClusterHero({ ref, datasource, onSelectDatasource }: {
       if (source.dataset.rowSignal !== rowActivity) source.dataset.rowSignal = rowActivity;
 
       context.clearRect(0, 0, width, height);
-      for (const { curve, active, demo, behindCopy } of fanIn) {
+      for (const { curve, active, demo } of fanIn) {
         if (active) {
           drawCurve(context, curve, colors.rowHalo, 6);
           drawCurve(context, curve, colors.row, 1.4);
@@ -185,7 +184,7 @@ export function ClusterHero({ ref, datasource, onSelectDatasource }: {
             drawSignal(context, curve, (now - start) / ROW_MS, 'row', colors.rowSignal);
           }
         } else {
-          drawCurve(context, curve, behindCopy ? colors.overlap : colors.muted, 1, true);
+          drawCurve(context, curve, colors.muted, 1, true);
         }
       }
 
@@ -246,22 +245,18 @@ export function ClusterHero({ ref, datasource, onSelectDatasource }: {
       const lynq = center(lynqTile, bounds);
       const lynqRadius = lynqTile.getBoundingClientRect().width / 2;
       const kubernetes = center(kubernetesTile, bounds);
-      const overlapCopy = getComputedStyle(art).getPropertyValue('--copy-overlap') === '1';
       fanIn = sourceTiles.map((tile) => {
         const id = tile.getAttribute('data-source');
         const source = center(tile, bounds);
         const active = tile.hasAttribute('data-supported');
         const bend = source.x < lynq.x ? -0.045 : 0.045;
-        const behindCopy = overlapCopy && id === 'mongodb';
-        const firstBend = behindCopy
-          ? { x: lynq.x + (source.x - lynq.x) * 0.48, y: source.y + (lynq.y - source.y) * 0.1 }
-          : { x: source.x + bend * width, y: source.y + (lynq.y - source.y) * 0.49 };
+        const firstBend = { x: source.x + bend * width, y: source.y + (lynq.y - source.y) * 0.49 };
         const lastBend = { x: (lynq.x + source.x) / 2, y: lynq.y - (lynq.y - source.y) * 0.18 };
         const dx = lastBend.x - lynq.x;
         const dy = lastBend.y - lynq.y;
         const offset = (lynqRadius + 12) / (Math.max(Math.abs(dx), Math.abs(dy)) || 1);
         const endpoint = active ? lynq : { x: lynq.x + dx * offset, y: lynq.y + dy * offset };
-        return { active, demo: id === datasource, behindCopy, curve: [source, firstBend, lastBend, endpoint] };
+        return { active, demo: id === datasource, curve: [source, firstBend, lastBend, endpoint] };
       });
       const drop = kubernetes.y - lynq.y;
       applyPath = [
