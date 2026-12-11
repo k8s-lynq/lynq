@@ -124,7 +124,7 @@ kubectl exec -it deployment/mysql -n <ns> -- \
   mysql -u node_reader -p -e "SELECT node_id, is_active FROM node_configs LIMIT 10"
 ```
 
-Ces valeurs d’`activate` comptent comme actives : `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Toute autre valeur, y compris la chaîne `"active"`, compte comme inactive. Pour normaliser les valeurs, passez par une vue dans votre source de données. Voir [Vues de la source de données](/docs/guides/mysql-views).
+Ces valeurs d’`activate` comptent comme actives : `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Toute autre valeur, y compris la chaîne `"active"`, compte comme inactive. Pour normaliser les valeurs, passez par une vue dans votre source de données. Voir [Vues SQL](/docs/guides/mysql-views).
 
 ### Nombre de LynqNodes voulus incorrect (plusieurs LynqForms) [#wrong-desired-count-multi-form]
 

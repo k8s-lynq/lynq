@@ -44,7 +44,7 @@ La section `hooks`, à la fin du LynqForm, lance deux Jobs. `smoke` (`postApply`
 
 - **Le smoke test appelle le Service par son nom complet.** Lynq lance les Jobs des hooks dans le namespace du LynqNode (ici `lynq-system`), et non dans celui de la preview.
 - **La CI peut attendre une preview qui marche.** `kubectl wait lynqnode/pr-1234-preview-stack -n lynq-system --for=condition=Ready` rend la main quand le smoke test a réussi, et non au démarrage du pod. S’il échoue, le LynqNode passe en `Degraded` avec la raison `HookFailed` ; le push suivant crée une nouvelle révision et relance le test.
-- **Le hook sait pourquoi la preview disparaît.** `.deleteReason` vaut `row-deleted` quand la CI supprime la ligne à la fermeture de la PR, et `deactivated` quand le job de TTL passe à `is_active = FALSE`.
+- **Le hook sait pourquoi la preview disparaît.** `.deleteReason` vaut `row-deleted` quand la CI supprime la ligne à la fermeture de la PR, et `deactivated` quand le job de TTL écrit `is_active = FALSE`.
 - **Le nettoyage doit réussir même s’il ne reste rien à supprimer.** Un hook de suppression peut s’exécuter de nouveau après un redémarrage du contrôleur : un `404` de votre API doit compter comme un succès.
 
 <ExampleStage id="preview-open" />

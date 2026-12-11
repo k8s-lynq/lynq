@@ -1,6 +1,6 @@
 ---
 title: "Vues SQL"
-description: "Vues MySQL pour Lynq : convertir un statut en texte, combiner des colonnes, filtrer des lignes, ajouter des champs calculés et vérifier la vue avant de la mettre en service."
+description: "Vues MySQL pour Lynq : convertir un statut textuel, combiner des colonnes, filtrer des lignes, ajouter des champs calculés et vérifier la vue avant de la mettre en service."
 source: "7f07f0235eb3"
 ---
 Si votre schéma n’a pas les colonnes que Lynq attend, créez dans votre source de données une vue qui transforme les données. Indiquez son nom dans le champ `table` du hub : Lynq lit la vue plutôt que la table brute. Les exemples sont en MySQL. Avec PostgreSQL ou SQLite, un LynqHub lit une vue de la même façon : mettez son nom dans `table` (et, pour PostgreSQL, son schéma dans `schema`).
@@ -19,7 +19,7 @@ Your table (any schema)  →  MySQL VIEW (normalized)  →  LynqHub
 
 ## Exemples [#patterns]
 
-### Exemple 1 : convertir un statut en texte [#pattern-1-transform-a-status-string]
+### Exemple 1 : convertir un statut textuel [#pattern-1-transform-a-status-string]
 
 **Problème :** la colonne `status` contient des valeurs comme `"active"`, `"inactive"` et `"suspended"`.
 

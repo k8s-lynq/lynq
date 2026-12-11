@@ -124,7 +124,7 @@ kubectl exec -it deployment/mysql -n <ns> -- \
   mysql -u node_reader -p -e "SELECT node_id, is_active FROM node_configs LIMIT 10"
 ```
 
-Diese Werte von `activate` gelten als aktiv: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Alles andere gilt als inaktiv, auch der String `"active"`. Andere Werte übersetzt du mit einer View in der Datenquelle, siehe [Views](/docs/guides/mysql-views).
+Diese Werte von `activate` gelten als aktiv: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Alles andere gilt als inaktiv, auch der String `"active"`. Andere Werte übersetzt du mit einer View in der Datenquelle, siehe [Views als Datenquelle](/docs/guides/mysql-views).
 
 ### Falscher desired-Wert (mehrere LynqForms) [#wrong-desired-count-multi-form]
 
