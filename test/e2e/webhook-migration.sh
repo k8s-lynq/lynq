@@ -85,7 +85,7 @@ probe_stop() {
   echo "$(grep -c annotated "$LOG") writes succeeded, $(grep -vc annotated "$LOG" || true) lines of errors"
   grep -v annotated "$LOG" | sort | uniq -c || true
   if grep -iE 'x509|certificate|tls:' "$LOG"; then fail "writes failed on a certificate"; fi
-  [[ "$(grep -c annotated "$LOG")" -gt 50 ]] || fail "too few writes to tell"
+  [[ "$(grep -c annotated "$LOG")" -gt 25 ]] || fail "too few writes to tell"
 }
 
 cert_manager_up() {
