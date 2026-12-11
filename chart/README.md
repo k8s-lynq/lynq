@@ -107,7 +107,7 @@ helm upgrade lynq lynq/lynq \
 
 Never upgrade by uninstalling and reinstalling: with a chart up to 1.2.0, `helm uninstall` deletes
 the CRDs and, with them, every LynqHub, LynqForm and LynqNode. See the [upgrade guide](https://lynq.sh/docs/upgrade) for
-what to check before and after, rollback, and the changes from 1.1.23 to 1.2.0 and from 1.2.0 to 1.2.1.
+what to check before and after, rollback, and the changes in 1.2.0, 1.2.1 and 1.3.0.
 
 ## Configuration
 

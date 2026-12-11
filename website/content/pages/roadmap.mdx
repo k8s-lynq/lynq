@@ -1,8 +1,8 @@
 ---
 title: "Roadmap"
-description: "Lynq roadmap: completed milestones in v1.0–v1.2 (datasources, lynq render, lifecycle hooks), v1.3 (no cert-manager required), and what is planned later (node sharding, advanced multi-tenancy)."
+description: "Lynq roadmap: completed milestones in v1.0–v1.3 (datasources, lynq render, lifecycle hooks, no cert-manager required), and what is planned later (node sharding, advanced multi-tenancy)."
 ---
-Completed milestones (v1.0, v1.1, v1.2.1) and planned features for the next releases.
+Completed milestones (v1.0, v1.1, v1.2, v1.3.0) and planned features for the next releases.
 
 ## Where Lynq is going
 
@@ -118,7 +118,7 @@ Cross-namespace support and operational improvements
   - Lynq-started rollouts detected by live spec change
   - Stalled rollouts reported via `progressDeadlineSeconds`; recovering nodes no longer counted as failed
 
-## v1.2
+## v1.2 ✅
 
 <Callout type="info" title="Focus">
 
@@ -163,6 +163,8 @@ Fewer dependencies: the first step toward autopilot
 - ✅ **No cert-manager required** (v1.3.0)
   - The operator issues and renews its own webhook certificate
   - Existing Helm installs keep cert-manager until they choose to move
+
+## v1.4
 
 ### Breaking Changes
 
