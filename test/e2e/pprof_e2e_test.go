@@ -35,10 +35,11 @@ var _ = Describe("Pprof Endpoint", Ordered, func() {
 
 	BeforeAll(func() {
 		By("enabling pprof on the controller manager deployment")
-		// Patch the deployment to add --enable-pprof arg and port 6060
-		patchJSON := `{"spec":{"template":{"spec":{"containers":[{"name":"manager","args":["--leader-elect","--health-probe-bind-address=:8081","--metrics-bind-address=:8443","--enable-pprof"],"ports":[{"containerPort":8443,"name":"https","protocol":"TCP"},{"containerPort":6060,"name":"pprof","protocol":"TCP"}]}]}}}}`
+		// Append, so that the manager keeps its other flags. Same as config/default/manager_pprof_patch.yaml.
+		patchJSON := `[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--enable-pprof"},` +
+			`{"op":"add","path":"/spec/template/spec/containers/0/ports/-","value":{"containerPort":6060,"name":"pprof","protocol":"TCP"}}]`
 		cmd := exec.Command("kubectl", "patch", "deployment", deploymentName,
-			"-n", namespace, "--type=strategic", "-p", patchJSON)
+			"-n", namespace, "--type=json", "-p", patchJSON)
 		_, err := utils.Run(cmd)
 		Expect(err).NotTo(HaveOccurred(), "Failed to patch deployment for pprof")
 
