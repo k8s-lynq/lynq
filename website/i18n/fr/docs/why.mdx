@@ -12,7 +12,7 @@ Lynq est un opérateur Kubernetes qui crée et réconcilie un ensemble de ressou
 
 <Illustration id="paper-sign-up" />
 
-Vous exploitez une stack par client, par appareil, par projet ou par branche de préversion, et la liste de ce qui doit exister se trouve déjà dans une table. Pour que le cluster corresponde à cette table, on a en général le choix entre trois solutions :
+Vous exploitez une stack par client, par appareil, par projet ou par branche de preview, et la liste de ce qui doit exister se trouve déjà dans une table. Pour que le cluster corresponde à cette table, on a en général le choix entre trois solutions :
 
 - **Un script ou un job de CI à chaque changement.** Un jour, il s’arrête en plein milieu. Vous ajoutez alors des relances, puis une file d’attente, puis de quoi mettre à jour tous les clients, puis de quoi nettoyer après ceux qui sont partis. Autant de pièces qui peuvent casser.
 - **Une release Helm par ligne.** Chaque ligne devient une release à installer, à mettre à jour et à supprimer. Et quand le chart change, il faut mettre à jour toutes les releases, le plus souvent dans une boucle écrite à la main.

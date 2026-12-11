@@ -48,7 +48,7 @@
   "dependency-cycle": {
     "A dependency cycle is rejected": "依存関係が循環すると拒否される",
     "a cycle in dependIds has no apply order, so the LynqForm is rejected": "dependIds が循環すると適用順が決まらないため、LynqForm は拒否される",
-    "A LynqForm declares two resources: a with dependIds [b], and b with dependIds [a]. Step by step: a waits for b; then b waits for a, which closes a loop. Both arrows turn red: there is no order to apply the resources in, so neither can go first. The admission webhook rejects the LynqForm when it is created or updated, so it is never stored and nothing reaches the cluster.": "LynqForm に2つのリソースがあります。a は dependIds [b]、b は dependIds [a] です。まず a が b を待ち、次に b が a を待って、輪ができます。2本の矢印が赤くなります。どちらも先に適用できず、順番を決められません。LynqForm の作成時や更新時に、アドミッション Webhook がこれを拒否します。そのため、LynqForm は保存されず、クラスターには何も届きません。",
+    "A LynqForm declares two resources: a with dependIds [b], and b with dependIds [a]. Step by step: a waits for b; then b waits for a, which closes a loop. Both arrows turn red: there is no order to apply the resources in, so neither can go first. The admission webhook rejects the LynqForm when it is created or updated, so it is never stored and nothing reaches the cluster.": "LynqForm に2つのリソースがあります。a は dependIds [b]、b は dependIds [a] です。まず a が b を待ち、次に b が a を待って、輪ができます。2本の矢印が赤くなります。どちらも先に適用できず、順番を決められません。LynqForm の作成時や更新時に、Admission Webhook がこれを拒否します。そのため、LynqForm は保存されず、クラスターには何も届きません。",
     "a waits for b.": "a は b を待つ。",
     "…and b waits for a.": "b は a を待つ。",
     "A loop: neither can go first.": "お見合い状態。どちらも動けない。",
