@@ -13,7 +13,7 @@ LynqHub や LynqForm を削除すると、配下の LynqNode がすべて削除�
 
 LynqNode が削除されると、LynqForm に設定した削除時のフックも実行されます。LynqHub を削除した場合、LynqNode は ownerReference により削除され、[ライフサイクルフック](/docs/concepts/lifecycle-hooks)の `.deleteReason` は `manual` になります。LynqForm を削除した場合は LynqHub が LynqNode を削除し、`.deleteReason` は `form-unlinked` になります。`Retain` で残るのは Kubernetes リソースだけです。`preDelete` や `postDelete` のフックによるクラスター外の後始末は、`Retain` でも実行されます。
 
-<Callout type="warn" title="DeletionPolicy はリソースの作成時に決まる">
+<Callout type="warn" title="DeletionPolicy はリソースの作成時に決まります">
 
 `ownerReference` を付けるかどうかは、リソースを最初に作成するときに決まります。LynqHub や LynqForm を削除してもリソースを残したい場合は、先にポリシーを変更し、すべての LynqNode に反映されてから削除してください。
 

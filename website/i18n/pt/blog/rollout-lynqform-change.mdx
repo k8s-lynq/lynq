@@ -133,7 +133,7 @@ O Lynq não faz rollback sozinho: um rollout `Failed` espera por você.
 - **Mudanças na linha.** Uma mudança nos dados de uma linha (um `UPDATE` na coluna da imagem, por exemplo) não é um
   rollout do LynqForm, e `progressDeadlineSeconds` não vale para ela. Se uma atualização de linha quebra os
   recursos dela, o LynqNode fica Degraded: veja
-  [Troubleshooting](/docs/operate/troubleshooting).
+  [Solução de problemas](/docs/operate/troubleshooting).
 - **Os pods de um Deployment.** `maxSkew` dita o ritmo dos LynqNodes. Quem decide como cada Deployment troca os próprios
   pods continua sendo a `strategy` dele.
 

@@ -13,7 +13,7 @@ Supprimer un LynqHub ou un LynqForm supprime aussi tous ses LynqNodes, ce qui d�
 
 La suppression des LynqNodes déclenche aussi les hooks de suppression du LynqForm. Si vous supprimez un LynqHub, ses LynqNodes disparaissent via leur ownerReference : leurs [hooks de cycle de vie](/docs/concepts/lifecycle-hooks) reçoivent `.deleteReason` = `manual`. Si vous supprimez un LynqForm, c’est le hub qui supprime les LynqNodes, avec `.deleteReason` = `form-unlinked`. `Retain` conserve les ressources Kubernetes, mais un hook `preDelete` ou `postDelete` effectue quand même son nettoyage hors du cluster.
 
-<Callout type="warn" title="La deletionPolicy est prise en compte à la création">
+<Callout type="warn" title="La DeletionPolicy est évaluée à la création">
 
 L’`ownerReference` est posée, ou non, à la création de la ressource. Pour conserver les ressources d’un hub ou d’un LynqForm que vous allez supprimer, changez la politique, attendez que tous les LynqNodes l’aient appliquée, puis supprimez.
 

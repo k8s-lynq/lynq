@@ -13,7 +13,7 @@ LynqHub나 LynqForm을 삭제하면 거기서 만들어진 LynqNode CR이 모두
 
 LynqNode가 삭제되면 LynqForm의 삭제 훅도 실행됩니다. LynqHub를 삭제하면 ownerReference에 따라 LynqNode가 함께 삭제되며, 이때 [라이프사이클 훅](/docs/concepts/lifecycle-hooks)이 받는 `.deleteReason` 값은 `manual`입니다. LynqForm을 삭제하면 허브가 LynqNode를 삭제하고, `.deleteReason` 값은 `form-unlinked`입니다. `Retain`은 Kubernetes 리소스만 남깁니다. `preDelete`와 `postDelete` 훅은 그대로 실행되어 클러스터 밖까지 정리합니다.
 
-<Callout type="warn" title="DeletionPolicy는 생성 시점에 결정됩니다">
+<Callout type="warn" title="DeletionPolicy는 리소스를 만들 때 정해집니다">
 
 `ownerReference`를 붙일지는 리소스를 처음 만들 때 정해집니다. 허브나 LynqForm을 삭제하되 리소스는 남기려면, 먼저 정책을 바꾸고 모든 LynqNode에 적용될 때까지 기다린 다음 삭제하세요.
 

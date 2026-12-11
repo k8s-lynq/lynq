@@ -103,7 +103,7 @@ kubectl get all -A -l lynq.sh/orphaned=true
 
 À utiliser quand les données doivent survivre au LynqNode : PVC, logs d’audit, instances de base de données.
 
-<Callout type="warn" title="DeletionPolicy est évaluée à la création">
+<Callout type="warn" title="La DeletionPolicy est évaluée à la création">
 
 C’est à la création de la ressource que Lynq pose, ou non, l’`ownerReference`. Si vous passez plus tard une ressource de `Delete` à `Retain`, déclenchez une réconciliation pour que Lynq la suive par des labels. Les étapes sont dans [Changer de politique](/docs/guides/change-policies).
 

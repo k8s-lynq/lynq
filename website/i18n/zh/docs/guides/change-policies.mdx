@@ -13,7 +13,7 @@ source: "3251ec0015f4"
 
 删除 LynqNode 还会触发 LynqForm 的删除钩子。删除 LynqHub 时，LynqNode 因 ownerReference 一起删除，[生命周期钩子](/docs/concepts/lifecycle-hooks)中的 `.deleteReason` 为 `manual`。删除 LynqForm 时，由 LynqHub 删除 LynqNode，`.deleteReason` 为 `form-unlinked`。`Retain` 只保留 Kubernetes 资源，`preDelete` 和 `postDelete` 钩子照常运行，集群外的清理仍会执行。
 
-<Callout type="warn" title="deletionPolicy 在创建资源时生效">
+<Callout type="warn" title="DeletionPolicy 在创建资源时确定">
 
 是否设置 `ownerReference`，在首次创建资源时就决定了。要在删除 LynqHub 或 LynqForm 后留下资源，请先修改策略，等所有 LynqNode 都应用了新策略，再执行删除。
 
