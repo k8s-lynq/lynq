@@ -107,7 +107,7 @@ kubectl get deployment acct-1234abc-api -n sandbox-acct-1234abc \
 
 - The database view decides who has a sandbox. If `closed_at IS NOT NULL` or `is_active = FALSE`, the view leaves the account out and Lynq deletes its sandbox. Your application must write these fields consistently.
 - A plan change reaches the Deployment on the next hub sync, up to one `syncInterval` (1m) later. Lower `syncInterval` if that is too slow.
-- TLS needs cert-manager. Without it, the Ingresses are created but have no valid certificate. [Custom Domain Provisioning](/examples/custom-domains) covers cert-manager.
+- TLS for the Ingresses needs cert-manager, which Lynq itself does not. Without it, the Ingresses are created but have no valid certificate. [Custom Domain Provisioning](/examples/custom-domains) covers cert-manager.
 
 ## See Also
 

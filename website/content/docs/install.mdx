@@ -11,6 +11,8 @@ Install Lynq on a production or staging cluster with Helm, Kustomize or from sou
 | Kubernetes | v1.28+ | Run in production from v1.28. E2E-tested on v1.32–v1.34 |
 | kubectl | Matches cluster | |
 
+cert-manager is not required. A release up to 1.2.1 does require it.
+
 ## Install
 
 ### Helm (Recommended)
@@ -57,12 +59,15 @@ Keep the overlay: [upgrading](/docs/upgrade#kustomize) changes its `ref` and `ne
 
 The API server calls Lynq's admission webhooks over TLS. The operator issues the certificate itself, keeps it in Secret `lynq-webhook-cert`, and renews it 120 days before it expires.
 
-To use [cert-manager](https://cert-manager.io) (v1.13+) instead, install it first. Then:
+What you do depends on your cluster:
 
-- **Helm**: add `--set certManager.enabled=true`. Set it explicitly when Argo CD or `helm template` renders the chart.
-- **Kustomize**: use `config/certmanager` in place of `config/default` in the overlay.
+| Your cluster | What to do |
+|---|---|
+| New to Lynq, with or without cert-manager | Nothing. The operator issues the certificate. |
+| New to Lynq, and cert-manager must issue the certificate | Install [cert-manager](https://cert-manager.io) v1.13+ first. Then add `--set certManager.enabled=true` (Helm), or use `config/certmanager` in place of `config/default` (Kustomize). |
+| Already runs Lynq 1.2.1 or earlier | Read [who issues the certificate after the upgrade](/docs/upgrade#cert-manager-is-optional). Do not remove cert-manager first. |
 
-A cluster that already runs Lynq with cert-manager keeps it on upgrade. [Stop using cert-manager](/docs/upgrade#stop-using-cert-manager) has the steps to move.
+This is about the certificate of Lynq's own webhooks. If your LynqForms create Ingresses whose certificates come from cert-manager, as in [Custom Domain Provisioning](/examples/custom-domains), you still need it for those.
 
 ### From Source
 
@@ -87,7 +92,7 @@ lynqforms.operator.lynq.sh
 lynqnodes.operator.lynq.sh
 ```
 
-If the operator pod is crashing, check webhook TLS first:
+If the operator pod is not Ready, look at its events, then see [Webhook certificate](/docs/operate/troubleshooting#webhook-certificate):
 ```bash
 kubectl describe pod -n lynq-system -l control-plane=controller-manager
 ```
@@ -157,8 +162,9 @@ kubectl annotate lynqnodes --all -A lynq.sh/skip-hooks=true
 helm uninstall lynq --namespace lynq-system
 # lynq-system stays (Helm does not delete the namespace); remove it when nothing else lives there:
 # kubectl delete namespace lynq-system
-# Secret lynq-webhook-cert stays too; a later install reuses it.
-# or: kubectl delete -k config/default
+# The webhook certificate's Secret stays too (lynq-webhook-cert, or with cert-manager
+# lynq-serving-cert). A later install reuses lynq-webhook-cert.
+# or, for a Kustomize install: kubectl delete -k lynq/
 
 # Remove CRDs — this deletes all LynqHub, LynqForm, and LynqNode resources
 make uninstall

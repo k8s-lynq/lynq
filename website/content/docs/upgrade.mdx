@@ -13,7 +13,7 @@ Always upgrade the CRDs before the controller. The API server drops any field th
    ```bash
    kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml
    ```
-3. **If Lynq uses cert-manager, check that it is running.** Lynq installed with 1.2.1 or earlier does. Do not remove cert-manager before the upgrade:
+3. **If Lynq uses cert-manager, check that it is running.** Lynq installed with 1.2.1 or earlier does. Do not remove cert-manager before the upgrade, and check [who issues the certificate afterwards](#cert-manager-is-optional): some installs move off cert-manager during it.
    ```bash
    kubectl get pods -n cert-manager
    ```
@@ -72,7 +72,7 @@ helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
   -f lynq-values.yaml --dry-run=server
 ```
 
-`--dry-run=server` (Helm 3.13+) renders the chart against the cluster, including its namespace lookups. Check the output for a `kind: Namespace` you did not expect.
+`--dry-run=server` (Helm 3.13+) renders the chart against the cluster, including its namespace lookups. Check the output for a `kind: Namespace` you did not expect. A `kind: Certificate` in it means that cert-manager keeps issuing the webhook certificate.
 
 </Step>
 <Step>
@@ -137,6 +137,8 @@ images:
     newTag: 1.3.0
 ```
 
+From 1.3.0, `config/default` does not use cert-manager. To keep it, write `config/certmanager` there instead.
+
 If you changed the live Deployment (flags, resources, replicas) with `kubectl edit`, move those changes into this overlay as `patches`. Otherwise `kubectl apply` puts the manifest's values back.
 
 </Step>
@@ -178,6 +180,8 @@ git checkout v1.3.0
 make install                                  # CRDs
 make deploy IMG=ghcr.io/k8s-lynq/lynq:1.3.0   # everything else
 ```
+
+`make deploy` applies `config/default`, so from 1.3.0 the operator issues the webhook certificate.
 
 `make deploy` runs `kustomize edit set image`, which changes `config/manager/kustomization.yaml` in your working tree. Do not commit that change.
 
@@ -234,10 +238,10 @@ The operator can now issue and renew its own webhook certificate. Who issues it 
 
 | Installed with | After the upgrade |
 |---|---|
-| Helm | cert-manager, as before. Move when you want to. |
+| Helm, or a Flux `HelmRelease` | cert-manager, as before. Move when you want to. |
 | Helm, with `certManager.enabled: false` in your values | The operator |
 | Argo CD, or anything else that runs `helm template` | The operator, unless your values say `certManager.enabled: true` |
-| Kustomize `config/default` | The operator. To keep cert-manager, use `config/certmanager` in your overlay. |
+| Kustomize `config/default`, or `make deploy` | The operator. To keep cert-manager, use `config/certmanager` in your overlay. |
 | Image only | cert-manager, as before |
 
 LynqHubs, LynqForms, LynqNodes and the resources they created do not change, and neither do the CRD fields or what the webhooks accept.
@@ -300,7 +304,13 @@ kubectl delete secret -n lynq-system lynq-serving-cert
 kubectl delete -n lynq-system certificate/lynq-serving-cert issuer/lynq-selfsigned-issuer secret/webhook-server-cert
 ```
 
-Uninstall cert-manager only if nothing else in the cluster uses it.
+Uninstall cert-manager only if nothing else in the cluster uses it. That includes the Ingresses your LynqForms create. List what does:
+
+```bash
+kubectl get certificates.cert-manager.io -A
+```
+
+Uninstalling cert-manager with its CRDs deletes every Certificate in this list, and those TLS certificates are no longer renewed.
 
 </Step>
 </Steps>
