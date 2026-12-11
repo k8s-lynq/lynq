@@ -209,7 +209,7 @@
     "MySQL, PostgreSQL and SQLite feed the same LynqHub": "MySQL, PostgreSQL et SQLite alimentent le même LynqHub",
     "three datasources, one LynqHub: each active row becomes a LynqNode": "trois sources de données, un seul LynqHub : chaque ligne active devient un LynqNode",
     "Three datasource cards are stacked on the left: MySQL, PostgreSQL and SQLite, the last two marked new. Each holds two rows. In turn, a row from MySQL, then PostgreSQL, then SQLite travels along a line to a LynqHub box in the middle, which pulses, and on to a Kubernetes cluster on the right, where a LynqNode and its two resources appear for it. After three turns the cluster holds three LynqNodes, one from each datasource.": "Trois cartes de sources de données sont empilées à gauche : MySQL, PostgreSQL et SQLite, les deux dernières marquées comme nouvelles. Chacune contient deux lignes. Tour à tour, une ligne de MySQL, puis de PostgreSQL, puis de SQLite suit un trait jusqu’à un bloc LynqHub au centre, qui pulse, puis jusqu’à un cluster Kubernetes à droite, où apparaissent son LynqNode et ses deux ressources. Après trois tours, le cluster contient trois LynqNodes, un par source de données.",
-    "new": "nouveau"
+    "new": "nouv."
   },
   "restart-loop": {
     "A CI loop restarts every tenant at once": "Une boucle CI redémarre tous les tenants d’un coup",
