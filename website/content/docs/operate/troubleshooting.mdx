@@ -69,6 +69,22 @@ kubectl logs -n cert-manager -l app=cert-manager | tail -30
 
 After a fix, run `kubectl rollout restart -n lynq-system deployment/lynq-controller-manager`.
 
+### Replace a Leaked Key
+
+This applies to a certificate issued by the operator. Deleting its Secret is not enough: the API server trusts the old certificate until it expires, up to a year later. Issue a new one, wait until every replica uses it, then trust only that one:
+
+```bash
+kubectl delete secret -n lynq-system lynq-webhook-cert
+sleep 30
+
+CA=$(kubectl get secret -n lynq-system lynq-webhook-cert -o jsonpath='{.data.ca\.crt}')
+for kind in validating mutating; do
+  kubectl patch "${kind}webhookconfiguration" "lynq-$kind-webhook-configuration" --type=json -p "[
+    {\"op\":\"replace\",\"path\":\"/webhooks/0/clientConfig/caBundle\",\"value\":\"$CA\"},
+    {\"op\":\"replace\",\"path\":\"/webhooks/1/clientConfig/caBundle\",\"value\":\"$CA\"}]"
+done
+```
+
 ## Hub Sync Failures
 
 ### No LynqNodes created at all

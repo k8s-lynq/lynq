@@ -892,7 +892,8 @@ kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep
 The log names the request that fails. A `forbidden` error means that the operator's ClusterRole lacks
 a permission: `get` and `patch` on its two webhook configurations, or access to Secrets. The operator
 retries every 10 seconds, so no restart is needed. If Secret `lynq-webhook-cert` itself is broken,
-delete it and the operator issues a new one.
+delete it and the operator issues a new one. If its key leaked, see
+[Replace a leaked key](/docs/operate/troubleshooting#replace-a-leaked-key).
 
 ---
 

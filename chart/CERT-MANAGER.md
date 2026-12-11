@@ -14,7 +14,7 @@ Helm finds out whether the release uses cert-manager by reading the `cert-manage
 
 The operator issues a self-signed certificate valid for one year, renews it 120 days before it expires, and puts its CA into the `caBundle` of both webhook configurations. Every replica checks this every 10 seconds.
 
-- The certificate is in Secret `<fullname>-webhook-cert`, in the operator's namespace. The CA's private key is not stored. Deleting the Secret makes the operator issue a new certificate.
+- The certificate is in Secret `<fullname>-webhook-cert`, in the operator's namespace. The CA's private key is not stored. Deleting the Secret makes the operator issue a new certificate, but the old one stays trusted until it expires. If its key leaked, see [Replace a leaked key](https://lynq.sh/docs/operate/troubleshooting#replace-a-leaked-key).
 - The operator needs `get` and `patch` on its two webhook configurations. The chart grants this, unless `rbac.create` is `false`.
 - `helm uninstall` leaves the Secret. A later install reuses it.
 - The `lynq_webhook_cert_expiry_timestamp_seconds` metric is the time at which the certificate in use expires. The `LynqWebhookCertExpiring` alert fires when less than 90 days are left.
