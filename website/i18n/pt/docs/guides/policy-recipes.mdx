@@ -10,8 +10,8 @@ Cada tipo de recurso pede a própria combinação de `creationPolicy`, `deletion
 | Exemplo | Caso de uso | Comportamento | Políticas |
 |---------|----------|-------------|----------|
 | [Exemplo 1](#example-1-stateful-data-pvc) | Dados persistentes | Não muda + é mantido | `Once + Retain + Stuck` |
-| [Exemplo 2](#example-2-init-job) | Configuração inicial | Roda uma vez + é limpo | `Once + Delete + Force` |
-| [Exemplo 3](#example-3-application-deployment) | Aplicação principal | Sincroniza + é limpo | `WhenNeeded + Delete + Stuck` |
+| [Exemplo 2](#example-2-init-job) | Configuração inicial | Roda uma vez + é excluído | `Once + Delete + Force` |
+| [Exemplo 3](#example-3-application-deployment) | Aplicação principal | Sincroniza + é excluído | `WhenNeeded + Delete + Stuck` |
 | [Exemplo 4](#example-4-shared-infrastructure) | Configuração compartilhada | Sincroniza + é mantido | `WhenNeeded + Retain + Force` |
 
 ## Árvore de decisão [#decision-tree]
