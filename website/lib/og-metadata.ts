@@ -5,8 +5,8 @@ export const OG_SIZE = { width: 1200, height: 630 };
 
 export const HOME_CARD = {
   path: '/og-image.png',
-  title: 'Provision Kubernetes resources from rows in your datasource.',
-  description: 'Define a template once. Lynq creates, updates and removes each customer’s stack as their database row changes.',
+  title: 'New customer? Just add a row.',
+  description: 'Lynq gives every active row in your database its own Kubernetes stack, and removes the stack when the row goes away.',
   section: 'Infrastructure as Data',
 };
 

@@ -1,6 +1,6 @@
 ---
 name: lynq-visuals
-description: Create or change Lynq concept videos and illustrations — silent animated state diagrams and narrated skeleton-style scenes, as Remotion compositions in website/remotion/. Use whenever a docs page, blog post, landing section or OG image needs a picture or animation that explains an idea (Hub/Form/Node flow, policies, dependencies, rollouts, drift, cleanup), when writing or editing a docs page that describes states, ordering, waiting or a failure path, when porting an old animation, or when asked for a "diagram", "animation", "video", "illustration", "개념 이미지", "설명 영상". Not for real output (terminal, YAML, screenshots) — that is captured, never drawn.
+description: Create or change Lynq concept videos and illustrations — silent animated state diagrams and narrated skeleton-style scenes, as Remotion compositions in website/remotion/. Use whenever a docs page, blog post, landing section or OG image needs a picture or animation that explains an idea (Hub/Form/Node flow, policies, dependencies, rollouts, drift, cleanup), when writing or editing a docs page that describes states, ordering, waiting or a failure path, when porting an old animation, or when asked for a "diagram", "animation", "video", "illustration", "개념 이미지", "설명 영상", or for a paper cut-out / stick-figure / Common Craft style story ("종이 스타일", "졸라맨"). Not for real output (terminal, YAML, screenshots) — that is captured, never drawn.
 ---
 
 # Lynq visuals
@@ -9,6 +9,10 @@ Every concept video on lynq.sh is a Remotion composition built from `website/rem
 in one skeleton style, in both themes. It must be understood **without sound and without
 squinting**: a viewer who glances at it for three seconds at any point should know what is
 happening.
+
+There are two looks. The skeleton style is the default, and everything below is about it. For a story
+that explains *why someone would want Lynq* (README, social posts, talks), use the **paper cut-out
+story** instead: read [references/paper.md](references/paper.md) and follow only that file.
 
 This skill sits on top of the official **`remotion-best-practices`** skill (installed in
 `.claude/skills/`). Load it first for Remotion APIs, timing, transitions and the Player; this
@@ -180,8 +184,6 @@ Adapted from [unslop](https://x.com/heydamir) by Damir Sokolovsky (@heydamir), C
      each. Nothing overlaps or overflows; the change in that step is obvious at a glance.
    - Watch it in the site (`npm run dev`) or Remotion Studio (`npm run visuals:studio`).
    - `npm run check` (fails on unregistered ids).
-5. If you changed `lynq-loop`, run `npm run visuals:readme`: the repository
-   README embeds it as a GIF (GitHub cannot run the Player), light and dark.
 
 ## Interactive scenarios
 
