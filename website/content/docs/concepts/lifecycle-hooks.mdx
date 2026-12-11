@@ -10,6 +10,8 @@ change is applied (`preApply`), after it is Ready (`postApply`), and around the 
 migration before a new image rolls out, a smoke test that gates a rollout, or removing a database
 branch, a DNS record or an account when the row goes away.
 
+<Illustration id="lifecycle-hooks" />
+
 ## When does each hook run?
 
 | Hook | Runs | Blocks until it succeeds | Typical use |

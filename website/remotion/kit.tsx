@@ -74,10 +74,11 @@ export const NARRATION_H = 128;
 
 /**
  * Background, narration and camera. Children are the "world" (absolute positions in a
- * 1280×(720-128) space); the camera eases between the steps' focus targets.
+ * 1280×(720-128) space); the camera eases between the steps' focus targets. `silent` drops the
+ * narration and gives the world the whole frame.
  */
-export function Scene({ t, frame, steps, caption, total, children, transparent = false }: {
-  t: Theme; frame: number; steps: readonly Step[]; caption: string; total: number; children: ReactNode; transparent?: boolean;
+export function Scene({ t, frame, steps, caption, total, children, transparent = false, silent = false }: {
+  t: Theme; frame: number; steps: readonly Step[]; caption: string; total: number; children: ReactNode; transparent?: boolean; silent?: boolean;
 }) {
   const { index, enter } = stepAt(frame, steps);
   const prev = steps[Math.max(0, index - 1)].focus;
@@ -87,7 +88,8 @@ export function Scene({ t, frame, steps, caption, total, children, transparent =
     y: prev.y + (cur.y - prev.y) * enter,
     s: prev.scale + (cur.scale - prev.scale) * enter,
   };
-  const worldH = H - NARRATION_H;
+  const top = silent ? 0 : NARRATION_H;
+  const worldH = H - top;
   // Fade in at the start and out at the end so the loop restarts cleanly.
   const fade = interpolate(frame, [0, sec(0.4), sec(total) - sec(0.6), sec(total)], [0, 1, 1, 0], {
     extrapolateLeft: 'clamp',
@@ -105,8 +107,8 @@ export function Scene({ t, frame, steps, caption, total, children, transparent =
       }}
     >
       <div style={{ position: 'absolute', inset: 0, opacity: fade }}>
-        <Narration t={t} steps={steps} index={index} enter={enter} />
-        <div style={{ position: 'absolute', left: 0, top: NARRATION_H, width: W, height: worldH, overflow: 'hidden' }}>
+        {silent ? null : <Narration t={t} steps={steps} index={index} enter={enter} />}
+        <div style={{ position: 'absolute', left: 0, top, width: W, height: worldH, overflow: 'hidden' }}>
           <div
             style={{
               position: 'absolute',
