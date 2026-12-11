@@ -72,6 +72,8 @@ type Manager struct {
 
 	now     func() time.Time // time.Now when nil
 	serving atomic.Pointer[tls.Certificate]
+	// next is the certificate the last sync found that is to replace the one in use.
+	next []byte
 }
 
 // NeedLeaderElection makes every replica run the manager.
@@ -155,9 +157,11 @@ func (m *Manager) sync(ctx context.Context) error {
 	if current != nil && bytes.Equal(current.Certificate[0], pair.Certificate[0]) {
 		return nil
 	}
-	// A certificate in use is replaced one interval after its CA was injected, so that the API
-	// servers have seen the CA. With none in use there is nothing to protect.
-	if current != nil && injected {
+	// A certificate in use is replaced one sync after this replica first saw the new one, whichever
+	// replica injected its CA, so that the API servers have seen the CA. With none in use there is
+	// nothing to protect.
+	if current != nil && !bytes.Equal(m.next, pair.Certificate[0]) {
+		m.next = pair.Certificate[0]
 		return nil
 	}
 	m.serving.Store(pair)

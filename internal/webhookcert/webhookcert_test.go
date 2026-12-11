@@ -395,6 +395,10 @@ func TestRenewalServesTheNewCertificateOnlyOnceItsCAIsInjected(t *testing.T) {
 	require.NotEqual(t, old, a.serving.Load().Certificate[0])
 	requireTrusted(t, c, a)
 	requireTrusted(t, c, b)
+
+	// b waits as well, although a had already injected the CA.
+	require.NoError(t, b.sync(t.Context()))
+	require.Equal(t, old, b.serving.Load().Certificate[0])
 	require.NoError(t, b.sync(t.Context()))
 	require.Equal(t, a.serving.Load().Certificate[0], b.serving.Load().Certificate[0])
 }
