@@ -133,8 +133,8 @@ goes wrong.
 - It runs on every replica, not only the leader, and replaces a certificate in use only after its CA
   is in both webhook configurations. Keep every unexpired certificate already in `caBundle`, CA or
   not: cert-manager's is a non-CA leaf, and dropping it breaks the migration.
-- `test/e2e/webhook-migration.sh` (CI) installs without cert-manager, then moves a Helm release between
-  cert-manager and the operator.
+- `test/e2e/webhook-migration.sh` (CI) installs without cert-manager, then moves a Helm release and a
+  Kustomize install between cert-manager and the operator.
 
 **Templates**
 - Two renders: the hub renders names, labels and annotations (an error keeps the node from being

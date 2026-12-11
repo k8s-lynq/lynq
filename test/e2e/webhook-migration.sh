@@ -2,7 +2,7 @@
 # Installs Lynq on a cluster that never had cert-manager. Then moves one Helm release from
 # cert-manager to the operator's own webhook certificate, back, and forth again, while LynqHub
 # writes keep going. A write may fail while a pod is being replaced; it may never fail on a
-# certificate.
+# certificate. Then the same for a Kustomize install.
 #
 # CI only (.github/workflows/test-e2e.yml): it takes over the current kubectl context. $IMAGE must
 # already be loaded into the cluster.
@@ -12,7 +12,8 @@ OLD=1.2.1
 IMAGE="${IMAGE:-example.com/lynq:v0.0.1}"
 CERT_MANAGER=https://github.com/cert-manager/cert-manager/releases/download/v1.16.3
 NS=lynq-system
-CHART="$(cd "$(dirname "$0")/../.." && pwd)/chart"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+CHART="$ROOT/chart"
 LOG="$(mktemp)"
 VWC=lynq-validating-webhook-configuration
 image="${IMAGE%:*}"
@@ -136,10 +137,21 @@ YAML
   NODE="$(kubectl get lynqnode probe -o jsonpath='{.metadata.uid}')"
   CONFIGMAP="$(kubectl get configmap probe -o jsonpath='{.metadata.uid}')"
 }
-delete_probe() {
+helm_uninstall() { # and everything it keeps
   kubectl delete lynqnode/probe lynqhub/probe --timeout=2m >/dev/null
   kubectl wait --for=delete configmap/probe --timeout=2m >/dev/null
+  helm uninstall lynq -n "$NS" --wait --timeout 5m >/dev/null
+  kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh --timeout=2m >/dev/null
+  kubectl delete namespace "$NS" --timeout=2m >/dev/null
 }
+rolled_out() { kubectl -n "$NS" rollout status deployment lynq-controller-manager --timeout=5m >/dev/null; }
+restart() { kubectl -n "$NS" rollout restart deployment lynq-controller-manager >/dev/null; rolled_out; }
+kustomize() { # kustomize <directory or URL> <image>
+  kubectl kustomize "$1" | sed "s|image: lynq:latest|image: $2|" | kubectl apply -f - >/dev/null
+  rolled_out
+}
+kustomize_old() { kustomize "https://github.com/k8s-lynq/lynq/config/default?ref=v$OLD" "ghcr.io/k8s-lynq/lynq:$OLD"; }
+kustomize_new() { kustomize "$ROOT/config/$1" "$IMAGE"; }
 
 step "0a. A new install on a cluster that never had cert-manager"
 if kubectl get crd -o name | grep -q cert-manager; then fail "the cluster has cert-manager"; fi
@@ -167,10 +179,7 @@ done
 uses_operator
 probe_stop
 
-delete_probe
-helm uninstall lynq -n "$NS" --wait --timeout 5m >/dev/null
-kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh --timeout=2m >/dev/null
-kubectl delete namespace "$NS" --timeout=2m >/dev/null
+helm_uninstall
 
 step "1. Lynq $OLD with cert-manager"
 cert_manager_up
@@ -203,8 +212,7 @@ step "6. Upgrades without values stay there and keep the certificate"
 CERT="$(crt lynq-webhook-cert)"; BUNDLE="$(bundle)"
 for _ in 1 2; do
   upgrade_new
-  kubectl -n "$NS" rollout restart deployment lynq-controller-manager >/dev/null
-  kubectl -n "$NS" rollout status deployment lynq-controller-manager --timeout=5m >/dev/null
+  restart
   uses_operator
 done
 same "the certificate" "$CERT" "$(crt lynq-webhook-cert)"
@@ -222,8 +230,7 @@ uses_operator
 
 step "8. Nothing is left that needs cert-manager"
 cert_manager_down
-kubectl -n "$NS" rollout restart deployment lynq-controller-manager >/dev/null
-kubectl -n "$NS" rollout status deployment lynq-controller-manager --timeout=5m >/dev/null
+restart
 upgrade_new
 uses_operator
 
@@ -239,6 +246,47 @@ uses_operator
 
 step "10. webhook.port moves the webhook server"
 upgrade_new --set webhook.port=10443
+uses_operator
+
+step "11. Kustomize: config/default moves $OLD with cert-manager to the operator's certificate"
+helm_uninstall
+cert_manager_up
+kustomize_old
+create_probe
+uses_cert_manager
+probe_start
+kustomize_new default
+uses_operator
+restart
+uses_operator
+probe_stop
+
+step "12. Kustomize: applying $OLD again returns to cert-manager"
+start=$SECONDS
+kustomize_old
+for _ in $(seq 1 120); do kubectl annotate lynqhub probe "t=$RANDOM" --overwrite >/dev/null 2>&1 && break; sleep 1; done
+echo "writes work $((SECONDS - start))s after the rollback began"
+uses_cert_manager
+# Both webhooks trust cert-manager's CA and nothing else.
+CA="$(kubectl -n "$NS" get secret webhook-server-cert -o jsonpath='{.data.ca\.crt}')"
+for _ in $(seq 1 60); do [[ "$(bundle)" != "$CA $CA" ]] || break; sleep 2; done
+same "caBundle" "$CA $CA" "$(bundle)"
+
+step "13. Kustomize: config/certmanager keeps cert-manager"
+CERT="$(crt webhook-server-cert)"
+probe_start
+kustomize_new certmanager
+restart
+writes_work
+probe_stop
+[[ -n "$(annotation)" ]] || fail "the webhook configuration does not use cert-manager"
+same "cert-manager's certificate" "$CERT" "$(crt webhook-server-cert)"
+same "caBundle" "$CA $CA" "$(bundle)"
+
+step "14. Kustomize: nothing is left that needs cert-manager after config/default"
+kustomize_new default
+cert_manager_down
+restart
 uses_operator
 
 step "Done"
