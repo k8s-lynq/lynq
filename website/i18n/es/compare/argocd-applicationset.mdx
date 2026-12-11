@@ -176,7 +176,7 @@ matrix:
               - "|       - matchExpressions: [...]"
               - "|         maxUpdate: 10%"
             result: "yes"
-            note: "Sincroniza por pasos los grupos definidos con labels y desactiva la sincronización automática de las Applications. Consulta [Progressive Syncs](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Progressive-Syncs/)."
+            note: "Sincroniza por pasos los grupos definidos con etiquetas y desactiva la sincronización automática de las Applications. Consulta [Progressive Syncs](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Progressive-Syncs/)."
           lynq:
             glyph: auto
             title: "maxSkew"
@@ -208,7 +208,7 @@ matrix:
             code:
               - "> UPDATE customers SET active = FALSE WHERE id = 'acme';"
             result: "yes"
-            note: "Se eliminan sus recursos; los que se conservan reciben el label `lynq.sh/orphaned=true`. Si el LynqForm tiene un hook `preDelete` o `postDelete`, se ejecuta antes o después de la eliminación."
+            note: "Se eliminan sus recursos; los que se conservan reciben la etiqueta `lynq.sh/orphaned=true`. Si el LynqForm tiene un hook `preDelete` o `postDelete`, se ejecuta antes o después de la eliminación."
         - id: manual-edits
           topic: "Corregir cambios manuales"
           verdict: tool

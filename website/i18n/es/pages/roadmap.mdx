@@ -31,7 +31,7 @@ Publicada
 ### Rendimiento [#performance]
 - ✅ Arquitectura basada en eventos
 - ✅ Reconciliación optimizada
-- ✅ Seguimiento de namespaces con labels
+- ✅ Seguimiento de namespaces con etiquetas
 - ✅ Consultas eficientes a la base de datos
 
 ## v1.1 ✅ [#v11-]
@@ -51,9 +51,9 @@ Recursos en otros namespaces y mejoras de operación
 
 - ✅ **Recursos en otros namespaces**
   - El campo `targetNamespace` crea los recursos de un nodo en otro namespace
-  - Los recursos de otros namespaces se siguen con labels (`lynq.sh/node`, `lynq.sh/node-namespace`)
+  - Los recursos de otros namespaces se siguen con etiquetas (`lynq.sh/node`, `lynq.sh/node-namespace`)
   - El seguimiento se elige por recurso: ownerReferences en el mismo namespace, labels en los demás
-  - Dos formas de observar los recursos: `Owns()` en el mismo namespace y `Watches()` con selectores de labels en los demás
+  - Dos formas de observar los recursos: `Owns()` en el mismo namespace y `Watches()` con selectores de etiquetas en los demás
   - Permite aislar los nodos en varios namespaces y separarlos por equipo u organización
 
 - ✅ **Limpieza de recursos huérfanos**
@@ -65,7 +65,7 @@ Recursos en otros namespaces y mejoras de operación
 - ✅ **Compatibilidad con Terraform** (v1.1.2)
   - `hubId` inmutable, validado con `x-kubernetes-validations`
   - `x-kubernetes-list-type: map` en las listas de recursos permite actualizarlos sin volver a crearlos todos
-  - Los recursos con `DeletionPolicy=Retain` se siguen con labels; la política de eliminación se evalúa al crearlos
+  - Los recursos con `DeletionPolicy=Retain` se siguen con etiquetas; la política de eliminación se evalúa al crearlos
 
 - ✅ **Cambio de nombre a Lynq** (v1.1.9)
   - El proyecto tenant-operator pasa a llamarse Lynq
