@@ -111,7 +111,7 @@ Plusieurs namespaces et une exploitation plus simple
 
 - ✅ **Readiness et rollouts plus justes** (v1.1.23)
   - Une ressource qui régresse après avoir été Ready (pod perdu, nœud drainé) n’est plus déclarée en échec pour dépassement de délai
-  - Les rollouts lancés par Lynq sont détectés d’après le changement réel de la spec
+  - Les rollouts lancés par Lynq sont détectés d’après le changement réel du spec
   - Les rollouts bloqués sont signalés avec `progressDeadlineSeconds` ; les LynqNodes en cours de rétablissement ne comptent plus comme en échec
 
 ## v1.2 [#v12]

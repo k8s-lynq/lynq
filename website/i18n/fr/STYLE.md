@@ -46,6 +46,7 @@
 | sync | synchronisation, se synchroniser | synchro in docs |
 | reconcile, reconciliation | réconcilier, réconciliation | rapprochement |
 | apply (verb / noun) | appliquer / un apply | « application » for the act: it reads as "app" |
+| spec (the field) | le spec (masculine, like le status) | la spec |
 | re-apply, force-reapply | réappliquer, réapplication forcée | re-application |
 | rollout | déploiement progressif in general prose; un rollout for a LynqForm's `status.rollout` | déroulement |
 | drift | dérive | écart, drift |

@@ -23,7 +23,7 @@ Consommation relevée dans deux environnements :
 **L’environnement à plus de 300 LynqNodes** :
 - 1 LynqHub et plusieurs LynqForms, pour quelques centaines de lignes actives
 - Plusieurs milliers d’objets Kubernetes gérés, en cache
-- Lynq saute les applies inutiles : la plupart des réconciliations n’écrivent aucune ressource enfant dans l’API, car l’annotation `lynq.sh/applied-hash` correspond au hash de la spec voulue
+- Lynq saute les applies inutiles : la plupart des réconciliations n’écrivent aucune ressource enfant dans l’API, car l’annotation `lynq.sh/applied-hash` correspond au hash du spec voulu
 
 Le CPU monte brièvement à chaque réapplication forcée (tous les `ForceReapplyInterval`, soit 10 minutes) et après une modification de LynqForm, puis redescend presque à zéro. Entre ces pics, le hash correspond le plus souvent : la réconciliation n’écrit rien et coûte très peu. Voir [Architecture › Correction de la dérive](/docs/concepts/how-it-works#drift-correction).
 

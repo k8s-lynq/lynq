@@ -34,7 +34,7 @@ flowchart LR
 ## Fonctionnement [#how-it-works]
 
 1. **Création du LynqNode** : le contrôleur LynqHub crée un LynqNode pour la ligne.
-2. **Application des ressources** : le contrôleur LynqNode applique un Ingress ou un Service avec l’annotation `external-dns.alpha.kubernetes.io/hostname`.
+2. **Apply des ressources** : le contrôleur LynqNode applique un Ingress ou un Service avec l’annotation `external-dns.alpha.kubernetes.io/hostname`.
 3. **Attribution d’une adresse** : le load balancer ou l’Ingress controller lui donne une adresse IP.
 4. **Synchronisation DNS** : ExternalDNS trouve la ressource annotée et crée l’enregistrement.
 5. **Propagation** : le fournisseur propage l’enregistrement (de quelques secondes à quelques minutes).

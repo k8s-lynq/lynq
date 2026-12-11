@@ -235,7 +235,7 @@ Lynq gère l’`Application`, et Argo CD y écrit aussi (`status.sync`, `status.
 
 1. **Utilisez `patchStrategy: apply` (SSA)** pour l’`Application`. Le field manager de Lynq est `lynq-operator`, et Argo CD écrit le status sous le sien. Avec SSA, chacun garde ses champs.
 2. **Les mises à jour de status d’Argo CD ne déclenchent pas Lynq.** Ce sont des écritures sur la sous-ressource status, qui n’incrémentent pas `metadata.generation`. De toute façon, Lynq ne surveille pas les objets `Application` : il les lit quand il réconcilie le LynqNode.
-3. **Ne retirez pas de l’`Application` les métadonnées de suivi de Lynq** : les annotations `lynq.sh/applied-hash`, `lynq.sh/apply-start-time` et `lynq.sh/deletion-policy`, et les labels `lynq.sh/node` et `lynq.sh/node-namespace`. Elles sont écrites dans le même apply que la spec. Sans elles, Lynq réapplique à chaque réconciliation.
+3. **Ne retirez pas de l’`Application` les métadonnées de suivi de Lynq** : les annotations `lynq.sh/applied-hash`, `lynq.sh/apply-start-time` et `lynq.sh/deletion-policy`, et les labels `lynq.sh/node` et `lynq.sh/node-namespace`. Elles sont écrites dans le même apply que le spec. Sans elles, Lynq réapplique à chaque réconciliation.
 4. **N’utilisez pas `patchStrategy: replace`** pour l’`Application`. Chaque apply effacerait tous les champs absents du template de Lynq, y compris les blocs `operation` et `status` d’Argo CD.
 
 Si Lynq et Argo CD se disputent le même champ, cherchez à qui il appartient :

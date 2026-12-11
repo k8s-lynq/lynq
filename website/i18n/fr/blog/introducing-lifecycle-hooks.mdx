@@ -22,7 +22,7 @@ contournements, aucun des deux étanche :
 
 - **Un Job parmi les ressources du LynqNode.** Avec `creationPolicy: Once`, il s’exécutait une fois, à la
   création, et plus jamais ensuite : impossible de lancer la migration de l’image suivante. Sans cela, il
-  s’exécutait à chaque changement de sa spec, en parallèle du Deployment qu’il devait préparer, sauf si
+  s’exécutait à chaque changement de son spec, en parallèle du Deployment qu’il devait préparer, sauf si
   toutes les ressources le citaient dans `dependIds`.
 - **Le nettoyage hors de Lynq.** Les objets Kubernetes d’une ligne disparaissaient avec son LynqNode, mais
   pas sa base de données, son bucket ou son enregistrement DNS. Il fallait un autre outil pour remarquer
