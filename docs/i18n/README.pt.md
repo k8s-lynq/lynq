@@ -113,7 +113,7 @@ mesmo tipo de stack, com valores diferentes. Antes de escolher, saiba que ele:
 | Copiar uma configuração que já funciona | [Exemplos](https://lynq.sh/examples) |
 | Escrever templates | [Guia de templates](https://lynq.sh/docs/guides/templates), [Referência do LynqForm](https://lynq.sh/docs/reference/lynqform) |
 | Usar com Argo CD ou Flux | [Argo CD](https://lynq.sh/docs/integrations/argocd), [Flux](https://lynq.sh/docs/integrations/flux) |
-| Rodar em produção | [Monitoramento](https://lynq.sh/docs/operate/monitoring), [Dashboard](https://lynq.sh/docs/operate/dashboard), [Atualização](https://lynq.sh/docs/upgrade) |
+| Rodar em produção | [Monitoramento](https://lynq.sh/docs/operate/monitoring), [Dashboard](https://lynq.sh/docs/operate/dashboard), [Upgrade](https://lynq.sh/docs/upgrade) |
 | Resolver um problema | [Solução de problemas](https://lynq.sh/docs/operate/troubleshooting), [Discussões](https://github.com/k8s-lynq/lynq/discussions) |
 | Contribuir | [Como contribuir](../../CONTRIBUTING.md), [Guia de desenvolvimento](https://lynq.sh/docs/contribute/development) |
 

@@ -114,7 +114,7 @@ Art von Stack mit anderen Werten braucht. Gut zu wissen:
 | Templates schreiben | [Template-Anleitung](https://lynq.sh/docs/guides/templates), [LynqForm-Referenz](https://lynq.sh/docs/reference/lynqform) |
 | Lynq mit Argo CD oder Flux nutzen | [Argo CD](https://lynq.sh/docs/integrations/argocd), [Flux](https://lynq.sh/docs/integrations/flux) |
 | Lynq produktiv betreiben | [Monitoring](https://lynq.sh/docs/operate/monitoring), [Dashboard](https://lynq.sh/docs/operate/dashboard), [Upgrade](https://lynq.sh/docs/upgrade) |
-| ein Problem lösen | [Troubleshooting](https://lynq.sh/docs/operate/troubleshooting), [Discussions](https://github.com/k8s-lynq/lynq/discussions) |
+| ein Problem lösen | [Fehlerbehebung](https://lynq.sh/docs/operate/troubleshooting), [Discussions](https://github.com/k8s-lynq/lynq/discussions) |
 | mitwirken | [Contributing](../../CONTRIBUTING.md), [Development Guide](https://lynq.sh/docs/contribute/development) |
 
 ## Status
