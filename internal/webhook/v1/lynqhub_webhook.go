@@ -128,7 +128,7 @@ func (v *LynqHubValidator) validateLynqHub(ctx context.Context, registry *lynqv1
 	// Deprecation warning for hostOrUrl
 	if registry.Spec.ValueMappings.HostOrURL != "" {
 		warnings = append(warnings,
-			"valueMappings.hostOrUrl is deprecated since v1.1.11 and will be removed in v1.3.0. "+
+			"valueMappings.hostOrUrl is deprecated since v1.1.11 and will be removed in v1.4.0. "+
 				"Use extraValueMappings with the toHost() template function instead.")
 	}
 

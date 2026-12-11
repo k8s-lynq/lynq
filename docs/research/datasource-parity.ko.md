@@ -51,7 +51,7 @@
 
 | 가이드 예제 | 현재 동작과 설계에 미치는 영향 |
 |---|---|
-| hostOrUrl 필수, 빈 값이면 활성 행도 제외 | 실제 필수 매핑은 uid와 activate 두 개다. valueMappings.hostOrUrl과 자동 템플릿 변수 .hostOrUrl·.host는 v1.1.11에서 deprecated 처리됐고 v1.3.0에서 제거 예정이다. 제거 전에는 기존 매핑을 선택적으로 읽는다. 신규 예제는 extraValueMappings와 toHost()를 사용한다. [변경 이력](../../CHANGELOG.md#1111---2025-11-17) 예제 필터를 복사하면 URL 없는 기존 활성 행이 사라져 GC될 수 있다. |
+| hostOrUrl 필수, 빈 값이면 활성 행도 제외 | 실제 필수 매핑은 uid와 activate 두 개다. valueMappings.hostOrUrl과 자동 템플릿 변수 .hostOrUrl·.host는 v1.1.11에서 deprecated 처리됐고 v1.4.0에서 제거 예정이다. 제거 전에는 기존 매핑을 선택적으로 읽는다. 신규 예제는 extraValueMappings와 toHost()를 사용한다. [변경 이력](../../CHANGELOG.md#1111---2025-11-17) 예제 필터를 복사하면 URL 없는 기존 활성 행이 사라져 GC될 수 있다. |
 | 최대 연결 25개, 유휴 5개, Go 1.22+ | 실제 기본값 3·2·5분과 모듈의 Go 1.24.0 지시문을 기준으로 한다. 새 드라이버의 최소 Go 버전을 확인하고 고정한다. |
 | PostgreSQL 예제의 개별 SELECT 생성과 NULL 처리 | 현재 MySQL은 query.NewPlan으로 선택 필드와 추가 키 순서를 고정하고 sql.NullString으로 모든 컬럼을 읽는다. 같은 컬럼을 여러 변수에 연결하는 경우까지 기존 순서·빈 값 의미를 보존한다. |
 | 문자열로 DSN 조립, PostgreSQL sslmode=disable | 구조화된 접속 설정과 Secret을 사용한다. TLS 인증이 필요한 운영 환경은 CA와 호스트 이름 검증을 지원해야 한다. DB명·암호 특수문자도 테스트한다. |

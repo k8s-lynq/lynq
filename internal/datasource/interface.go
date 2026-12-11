@@ -37,7 +37,7 @@ type Datasource interface {
 // NodeRow represents a row from the node datasource
 type NodeRow struct {
 	UID string
-	// HostOrURL is deprecated since v1.1.11 and will be removed in v1.3.0
+	// HostOrURL is deprecated since v1.1.11 and will be removed in v1.4.0
 	// Use extraValueMappings with toHost() template function instead
 	HostOrURL string
 	Activate  string
@@ -69,7 +69,7 @@ type QueryConfig struct {
 // ValueMappings defines required column mappings
 type ValueMappings struct {
 	UID string
-	// HostOrURL is deprecated since v1.1.11 and will be removed in v1.3.0
+	// HostOrURL is deprecated since v1.1.11 and will be removed in v1.4.0
 	// Use extraValueMappings with toHost() template function instead
 	HostOrURL string
 	Activate  string

@@ -73,7 +73,7 @@ Cross-namespace support and operational improvements
 
 - ✅ **Deprecation of `.hostOrUrl` / `.host` Variables** (v1.1.11)
   - Deprecated in favor of `extraValueMappings` + `toHost()` template function
-  - Scheduled for removal in v1.3.0 (see Breaking Changes below)
+  - Scheduled for removal in v1.4.0 (see Breaking Changes below)
 
 - ✅ **Dependency Skip Control and Strict Rendering** (v1.1.14)
   - `skipOnDependencyFailure` field controls whether resources are created when dependencies fail
@@ -185,26 +185,26 @@ Scalability and advanced multi-tenancy features
 
 ### Breaking Changes
 
-<Callout type="error" title="Breaking Changes in v1.3.0">
+<Callout type="error" title="Breaking Changes in v1.4.0">
 
-The following deprecated features will be removed in v1.3.0:
+The following deprecated features will be removed in v1.4.0:
 
 </Callout>
 
 - [ ] **Removal of Deprecated `.hostOrUrl` and `.host` Variables**
   - **Deprecated since**: v1.1.11
-  - **Removed in**: v1.3.0
+  - **Removed in**: v1.4.0
   - **Migration required**: Use `extraValueMappings` + `toHost()` template function
   - **Impact**: LynqHub configurations using `valueMappings.hostOrUrl` will fail validation
   - **Migration guide**:
     ```yaml
-    # Before (deprecated - will fail in v1.3.0)
+    # Before (deprecated - will fail in v1.4.0)
     valueMappings:
       uid: node_id
       hostOrUrl: domain_url  # ❌ Removed
       activate: is_active
 
-    # After (v1.3.0+)
+    # After (v1.4.0+)
     valueMappings:
       uid: node_id
       activate: is_active

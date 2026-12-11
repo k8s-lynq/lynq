@@ -32,7 +32,7 @@ import (
 type Mappings struct {
 	Table string
 	UID   string
-	// HostOrURL is deprecated since v1.1.11 and will be removed in v1.3.0; empty means not read.
+	// HostOrURL is deprecated since v1.1.11 and will be removed in v1.4.0; empty means not read.
 	HostOrURL string
 	Activate  string
 	// Extra maps template variable → column.
