@@ -1,54 +1,58 @@
 1:"$Sreact.fragment"
 2:"/_next/static/chunks/22uvluxcz_t1m.js"
-3:"/_next/static/chunks/41yx5-tf_q1wa.js"
+3:"/_next/static/chunks/0h3f__g79g5sg.js"
 4:"/_next/static/chunks/039b2uykstso8.js"
-5:"/_next/static/chunks/3u2-b-8rnvt8p.js"
-6:I[98117,["$2","$3","$4","$5"],"Provider"]
-7:I[39756,["$2","$3","$4","$5"],"default"]
-8:I[37457,["$2","$3","$4","$5"],"default"]
-9:"/_next/static/chunks/2culpkbt1p2g2.js"
-a:"/_next/static/chunks/20kwd_gqk3i7x.js"
-b:"/_next/static/chunks/2p8y7gp2ti8n1.js"
-c:I[64345,["$2","$3","$4","$5","$9","$a","$b"],"HomeLayout"]
-d:I[5500,["$2","$3","$4","$5","$9","$a","$b"],"Image"]
-e:I[22016,["$2","$3","$4","$5","$9","$a","$b"],""]
-18:"ViewportBoundary"
-19:I[97367,["$2","$3","$4","$5"],"$18"]
-1a:"MetadataBoundary"
-1b:I[97367,["$2","$3","$4","$5"],"$1a"]
-1c:"$Sreact.suspense"
+5:"/_next/static/chunks/30d4mof6crp7y.js"
+6:"/_next/static/chunks/41yx5-tf_q1wa.js"
+7:I[98117,["$2","$3","$4","$5","$6"],"Provider"]
+8:I[39756,["$2","$3","$4","$5","$6"],"default"]
+9:I[37457,["$2","$3","$4","$5","$6"],"default"]
+a:"/_next/static/chunks/2h9j7nhcmvg18.js"
+b:"/_next/static/chunks/1dbrbjvj49ezu.js"
+c:"/_next/static/chunks/2p8y7gp2ti8n1.js"
+d:I[64345,["$2","$3","$4","$5","$6","$a","$b","$c"],"HomeLayout"]
+e:I[5500,["$2","$3","$4","$5","$6","$a","$b","$c"],"Image"]
+f:I[22016,["$2","$3","$4","$5","$6","$a","$b","$c"],""]
+1a:"ViewportBoundary"
+1b:I[97367,["$2","$3","$4","$5","$6"],"$1a"]
+1c:"MetadataBoundary"
+1d:I[97367,["$2","$3","$4","$5","$6"],"$1c"]
+1e:"$Sreact.suspense"
 :HL["/_next/static/chunks/1a1fsxq4ptzyd.css","style"]
-:HL["/_next/static/chunks/3b_0w78t79ox9.css","style"]
-10:X
-13:X
-13:C
-14:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[[["$","a",null,{"href":"#nd-page","className":"skip-link","children":"Skip to content"}],["$","$Lc",null,{"nav":{"title":["$","span",null,{"className":"inline-flex items-center gap-2 font-semibold","children":[["$","$Ld",null,{"src":"/logo-128.png","alt":"","width":24,"height":24,"priority":true}],"Lynq"]}],"url":"/"},"githubUrl":"https://github.com/k8s-lynq/lynq","links":[{"text":"Docs","url":"/docs/why","active":"nested-url"},{"text":"Examples","url":"/examples","active":"nested-url"},{"text":"Playground","url":"/playground","active":"url"},{"text":"Blog","url":"/blog","active":"nested-url"}],"children":["$","div",null,{"id":"nd-page","className":"mx-auto flex w-full max-w-2xl flex-col items-start px-4 py-24","children":[["$","p",null,{"className":"font-mono text-sm text-lynq-primary","children":"404"}],["$","h1",null,{"className":"mt-2 text-3xl font-semibold tracking-tight","children":"This page does not exist."}],["$","p",null,{"className":"mt-4 text-lynq-muted","children":["It may have moved when the docs were reorganized. Search with ",["$","kbd",null,{"className":"font-mono","children":"⌘K"}],", or start from one of these:"]}],["$","ul",null,{"className":"mt-6 flex flex-col gap-2","children":[["$","li",null,{"children":["$","$Le",null,{"className":"text-lynq-primary underline underline-offset-4","href":"/docs/why","children":"Why Lynq"}]}],["$","li",null,{"children":["$","$Le",null,{"className":"text-lynq-primary underline underline-offset-4","href":"/docs/quickstart","children":"Quick Start"}]}],["$","li",null,{"children":["$","$Le",null,{"className":"text-lynq-primary underline underline-offset-4","href":"/","children":"Home"}]}]]}]]}]}]],[["$","script","script-0",{"src":"/_next/static/chunks/2culpkbt1p2g2.js","async":true}],["$","script","script-1",{"src":"/_next/static/chunks/20kwd_gqk3i7x.js","async":true}],"$L15"],"$L16"]}],"p":"$@17","v":null,"s":"$10"}}]]
-11:[["children",{"s":"/_not-found","h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$L7",null,{"parallelRouterKey":"children","template":["$","$L8",null,{}]}]]}],"p":"$@12","v":"$13","s":"$10"},"c":"$Q14"}]]
-0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/chunks/1a1fsxq4ptzyd.css","precedence":"next"}],["$","link","1",{"rel":"stylesheet","href":"/_next/static/chunks/3b_0w78t79ox9.css","precedence":"next"}],["$","script","script-0",{"src":"/_next/static/chunks/22uvluxcz_t1m.js","async":true}],["$","script","script-1",{"src":"/_next/static/chunks/41yx5-tf_q1wa.js","async":true}],["$","script","script-2",{"src":"/_next/static/chunks/039b2uykstso8.js","async":true}],["$","script","script-3",{"src":"/_next/static/chunks/3u2-b-8rnvt8p.js","async":true}]],["$","html",null,{"lang":"en","className":"ec5Qua_variable lnb74a_variable","suppressHydrationWarning":true,"children":["$","body",null,{"className":"flex min-h-screen flex-col font-sans","children":["$","$L6",null,{"children":["$","$L7",null,{"parallelRouterKey":"children","template":["$","$L8",null,{}],"notFound":[[["$","a",null,{"href":"#nd-page","className":"skip-link","children":"Skip to content"}],["$","$Lc",null,{"nav":{"title":["$","span",null,{"className":"inline-flex items-center gap-2 font-semibold","children":[["$","$Ld",null,{"src":"/logo-128.png","alt":"","width":24,"height":24,"priority":true}],"Lynq"]}],"url":"/"},"githubUrl":"https://github.com/k8s-lynq/lynq","links":[{"text":"Docs","url":"/docs/why","active":"nested-url"},{"text":"Examples","url":"/examples","active":"nested-url"},{"text":"Playground","url":"/playground","active":"url"},{"text":"Blog","url":"/blog","active":"nested-url"}],"children":["$","div",null,{"id":"nd-page","className":"mx-auto flex w-full max-w-2xl flex-col items-start px-4 py-24","children":[["$","p",null,{"className":"font-mono text-sm text-lynq-primary","children":"404"}],["$","h1",null,{"className":"mt-2 text-3xl font-semibold tracking-tight","children":"This page does not exist."}],["$","p",null,{"className":"mt-4 text-lynq-muted","children":["It may have moved when the docs were reorganized. Search with ",["$","kbd",null,{"className":"font-mono","children":"⌘K"}],", or start from one of these:"]}],["$","ul",null,{"className":"mt-6 flex flex-col gap-2","children":[["$","li",null,{"children":["$","$Le",null,{"className":"text-lynq-primary underline underline-offset-4","href":"/docs/why","children":"Why Lynq"}]}],["$","li",null,{"children":["$","$Le",null,{"className":"text-lynq-primary underline underline-offset-4","href":"/docs/quickstart","children":"Quick Start"}]}],["$","li",null,{"children":["$","$Le",null,{"className":"text-lynq-primary underline underline-offset-4","href":"/","children":"Home"}]}]]}]]}]}]],[]]}]}]}]}]]}],"p":"$@f","v":null,"s":"$10"},"c":"$Q11"},"h":{"r":["$","$1","h",{"children":[["$","meta",null,{"name":"robots","content":"noindex"}],["$","$L19",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#fafafa","media":"(prefers-color-scheme: light)"}],["$","meta","3",{"name":"theme-color","content":"#0a0b0d","media":"(prefers-color-scheme: dark)"}]]}],["$","$L1b",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$1c",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"Lynq — Infrastructure as Data"}],["$","meta","1",{"name":"description","content":"Lynq is a Kubernetes operator that provisions and reconciles a set of Kubernetes resources for every active row in your database."}],["$","link","2",{"rel":"manifest","href":"/site.webmanifest"}],["$","meta","3",{"name":"robots","content":"index, follow, max-image-preview:large, max-snippet:-1"}],["$","meta","4",{"name":"google-site-verification","content":"g7LPr3Wcm6hCm-Lm8iP5KVl11KvPv6Chxpjh3oNKHPw"}],["$","link","5",{"rel":"alternate","type":"application/rss+xml","href":"https://lynq.sh/feed.xml","title":"Lynq Blog"}],["$","meta","6",{"property":"og:title","content":"Lynq — Infrastructure as Data"}],["$","meta","7",{"property":"og:description","content":"Lynq is a Kubernetes operator that provisions and reconciles a set of Kubernetes resources for every active row in your database."}],["$","meta","8",{"property":"og:site_name","content":"Lynq"}],["$","meta","9",{"property":"og:locale","content":"en_US"}],["$","meta","10",{"property":"og:image","content":"https://lynq.sh/og-image.png"}],["$","meta","11",{"property":"og:image:type","content":"image/png"}],["$","meta","12",{"property":"og:image:width","content":"1200"}],["$","meta","13",{"property":"og:image:height","content":"630"}],["$","meta","14",{"property":"og:image:alt","content":"Lynq | Provision Kubernetes resources from rows in your datasource."}],"$L1d","$L1e","$L1f","$L20","$L21","$L22","$L23","$L24","$L25","$L26","$L27","$L28","$L29"]}]}],null]}],"$L2a"]}],"p":"$@2b","v":null,"s":"$10"}},"a":"$@2c","u":"$@2d","b":"bn-4MkRB44-2-n5jUzvG4"}
-2e:I[97367,["$2","$3","$4","$5"],"OutletBoundary"]
-30:I[27201,["$2","$3","$4","$5"],"IconMark"]
-15:["$","script","script-2",{"src":"/_next/static/chunks/2p8y7gp2ti8n1.js","async":true}]
-16:["$","$L2e",null,{"children":["$","$1c",null,{"name":"Next.MetadataOutlet","children":"$@2f"}]}]
-1d:["$","meta","15",{"property":"og:type","content":"website"}]
-1e:["$","meta","16",{"name":"twitter:card","content":"summary_large_image"}]
-1f:["$","meta","17",{"name":"twitter:title","content":"Lynq — Infrastructure as Data"}]
-20:["$","meta","18",{"name":"twitter:description","content":"Lynq is a Kubernetes operator that provisions and reconciles a set of Kubernetes resources for every active row in your database."}]
-21:["$","meta","19",{"name":"twitter:image","content":"https://lynq.sh/og-image.png"}]
-22:["$","meta","20",{"name":"twitter:image:alt","content":"Lynq | Provision Kubernetes resources from rows in your datasource."}]
-23:["$","meta","21",{"name":"twitter:image:type","content":"image/png"}]
-24:["$","meta","22",{"name":"twitter:image:width","content":"1200"}]
-25:["$","meta","23",{"name":"twitter:image:height","content":"630"}]
-26:["$","link","24",{"rel":"icon","href":"/favicon-32x32.png","sizes":"32x32","type":"image/png"}]
-27:["$","link","25",{"rel":"icon","href":"/favicon-16x16.png","sizes":"16x16","type":"image/png"}]
-28:["$","link","26",{"rel":"apple-touch-icon","href":"/apple-touch-icon.png"}]
-29:["$","$L30","27",{}]
-2a:["$","meta",null,{"name":"next-size-adjust","content":""}]
-10:300
-2f:null
-2d:true
-10:C
-2c:0
-12:"$undefined"
-f:"$undefined"
-2b:"$undefined"
-17:"$undefined"
+:HL["/_next/static/chunks/1047gwgy7quk8.css","style"]
+11:X
+14:X
+14:C
+15:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[[["$","a",null,{"href":"#nd-page","className":"skip-link","children":"Skip to content"}],["$","$Ld",null,{"nav":{"title":["$","span",null,{"className":"inline-flex items-center gap-2 font-semibold","children":[["$","$Le",null,{"src":"/logo-128.png","alt":"","width":24,"height":24,"priority":true}],"Lynq"]}],"url":"/"},"githubUrl":"https://github.com/k8s-lynq/lynq","links":[{"text":"Docs","url":"/docs/why","active":"nested-url"},{"text":"Examples","url":"/examples","active":"nested-url"},{"text":"Playground","url":"/playground","active":"url"},{"text":"Blog","url":"/blog","active":"nested-url"}],"children":["$","div",null,{"id":"nd-page","className":"mx-auto flex w-full max-w-2xl flex-col items-start px-4 py-24","children":[["$","p",null,{"className":"font-mono text-sm text-lynq-primary","children":"404"}],["$","h1",null,{"className":"mt-2 text-3xl font-semibold tracking-tight","children":"This page does not exist."}],["$","p",null,{"className":"mt-4 text-lynq-muted","children":["It may have moved when the docs were reorganized. Search with ",["$","kbd",null,{"className":"font-mono","children":"⌘K"}],", or start from one of these:"]}],["$","ul",null,{"className":"mt-6 flex flex-col gap-2","children":[["$","li",null,{"children":["$","$Lf",null,{"className":"text-lynq-primary underline underline-offset-4","href":"/docs/why","children":"Why Lynq"}]}],["$","li",null,{"children":["$","$Lf",null,{"className":"text-lynq-primary underline underline-offset-4","href":"/docs/quickstart","children":"Quick Start"}]}],["$","li",null,{"children":["$","$Lf",null,{"className":"text-lynq-primary underline underline-offset-4","href":"/","children":"Home"}]}]]}]]}]}]],[["$","script","script-0",{"src":"/_next/static/chunks/2h9j7nhcmvg18.js","async":true}],"$L16","$L17"],"$L18"]}],"p":"$@19","v":null,"s":"$11"}}]]
+12:[["children",{"s":"/_not-found","h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$L8",null,{"parallelRouterKey":"children","template":["$","$L9",null,{}]}]]}],"p":"$@13","v":"$14","s":"$11"},"c":"$Q15"}]]
+0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/chunks/1a1fsxq4ptzyd.css","precedence":"next"}],["$","link","1",{"rel":"stylesheet","href":"/_next/static/chunks/1047gwgy7quk8.css","precedence":"next"}],["$","script","script-0",{"src":"/_next/static/chunks/22uvluxcz_t1m.js","async":true}],["$","script","script-1",{"src":"/_next/static/chunks/0h3f__g79g5sg.js","async":true}],["$","script","script-2",{"src":"/_next/static/chunks/039b2uykstso8.js","async":true}],["$","script","script-3",{"src":"/_next/static/chunks/30d4mof6crp7y.js","async":true}],["$","script","script-4",{"src":"/_next/static/chunks/41yx5-tf_q1wa.js","async":true}]],["$","html",null,{"lang":"en","className":"ec5Qua_variable lnb74a_variable","suppressHydrationWarning":true,"children":["$","body",null,{"className":"flex min-h-screen flex-col font-sans","children":["$","$L7",null,{"children":["$","$L8",null,{"parallelRouterKey":"children","template":["$","$L9",null,{}],"notFound":[[["$","a",null,{"href":"#nd-page","className":"skip-link","children":"Skip to content"}],["$","$Ld",null,{"nav":{"title":["$","span",null,{"className":"inline-flex items-center gap-2 font-semibold","children":[["$","$Le",null,{"src":"/logo-128.png","alt":"","width":24,"height":24,"priority":true}],"Lynq"]}],"url":"/"},"githubUrl":"https://github.com/k8s-lynq/lynq","links":[{"text":"Docs","url":"/docs/why","active":"nested-url"},{"text":"Examples","url":"/examples","active":"nested-url"},{"text":"Playground","url":"/playground","active":"url"},{"text":"Blog","url":"/blog","active":"nested-url"}],"children":["$","div",null,{"id":"nd-page","className":"mx-auto flex w-full max-w-2xl flex-col items-start px-4 py-24","children":[["$","p",null,{"className":"font-mono text-sm text-lynq-primary","children":"404"}],["$","h1",null,{"className":"mt-2 text-3xl font-semibold tracking-tight","children":"This page does not exist."}],["$","p",null,{"className":"mt-4 text-lynq-muted","children":["It may have moved when the docs were reorganized. Search with ",["$","kbd",null,{"className":"font-mono","children":"⌘K"}],", or start from one of these:"]}],["$","ul",null,{"className":"mt-6 flex flex-col gap-2","children":[["$","li",null,{"children":["$","$Lf",null,{"className":"text-lynq-primary underline underline-offset-4","href":"/docs/why","children":"Why Lynq"}]}],["$","li",null,{"children":["$","$Lf",null,{"className":"text-lynq-primary underline underline-offset-4","href":"/docs/quickstart","children":"Quick Start"}]}],["$","li",null,{"children":["$","$Lf",null,{"className":"text-lynq-primary underline underline-offset-4","href":"/","children":"Home"}]}]]}]]}]}]],[]]}]}]}]}]]}],"p":"$@10","v":null,"s":"$11"},"c":"$Q12"},"h":{"r":["$","$1","h",{"children":[["$","meta",null,{"name":"robots","content":"noindex"}],["$","$L1b",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#fafafa","media":"(prefers-color-scheme: light)"}],["$","meta","3",{"name":"theme-color","content":"#0a0b0d","media":"(prefers-color-scheme: dark)"}]]}],["$","$L1d",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$1e",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"Lynq — Infrastructure as Data"}],["$","meta","1",{"name":"description","content":"Lynq is a Kubernetes operator that provisions and reconciles a set of Kubernetes resources for every active row in your database."}],["$","link","2",{"rel":"manifest","href":"/site.webmanifest"}],["$","meta","3",{"name":"robots","content":"index, follow, max-image-preview:large, max-snippet:-1"}],["$","meta","4",{"name":"google-site-verification","content":"g7LPr3Wcm6hCm-Lm8iP5KVl11KvPv6Chxpjh3oNKHPw"}],["$","link","5",{"rel":"alternate","type":"application/rss+xml","href":"https://lynq.sh/feed.xml","title":"Lynq Blog"}],["$","meta","6",{"property":"og:title","content":"Lynq — Infrastructure as Data"}],["$","meta","7",{"property":"og:description","content":"Lynq is a Kubernetes operator that provisions and reconciles a set of Kubernetes resources for every active row in your database."}],["$","meta","8",{"property":"og:site_name","content":"Lynq"}],["$","meta","9",{"property":"og:locale","content":"en_US"}],["$","meta","10",{"property":"og:image","content":"https://lynq.sh/og-image.png"}],["$","meta","11",{"property":"og:image:type","content":"image/png"}],["$","meta","12",{"property":"og:image:width","content":"1200"}],"$L1f","$L20","$L21","$L22","$L23","$L24","$L25","$L26","$L27","$L28","$L29","$L2a","$L2b","$L2c","$L2d"]}]}],null]}],"$L2e"]}],"p":"$@2f","v":null,"s":"$11"}},"a":"$@30","u":"$@31","b":"ua15qFHOrVzr0C2JtW8CE"}
+32:I[97367,["$2","$3","$4","$5","$6"],"OutletBoundary"]
+34:I[27201,["$2","$3","$4","$5","$6"],"IconMark"]
+16:["$","script","script-1",{"src":"/_next/static/chunks/1dbrbjvj49ezu.js","async":true}]
+17:["$","script","script-2",{"src":"/_next/static/chunks/2p8y7gp2ti8n1.js","async":true}]
+18:["$","$L32",null,{"children":["$","$1e",null,{"name":"Next.MetadataOutlet","children":"$@33"}]}]
+1f:["$","meta","13",{"property":"og:image:height","content":"630"}]
+20:["$","meta","14",{"property":"og:image:alt","content":"Lynq | Provision Kubernetes resources from rows in your datasource."}]
+21:["$","meta","15",{"property":"og:type","content":"website"}]
+22:["$","meta","16",{"name":"twitter:card","content":"summary_large_image"}]
+23:["$","meta","17",{"name":"twitter:title","content":"Lynq — Infrastructure as Data"}]
+24:["$","meta","18",{"name":"twitter:description","content":"Lynq is a Kubernetes operator that provisions and reconciles a set of Kubernetes resources for every active row in your database."}]
+25:["$","meta","19",{"name":"twitter:image","content":"https://lynq.sh/og-image.png"}]
+26:["$","meta","20",{"name":"twitter:image:alt","content":"Lynq | Provision Kubernetes resources from rows in your datasource."}]
+27:["$","meta","21",{"name":"twitter:image:type","content":"image/png"}]
+28:["$","meta","22",{"name":"twitter:image:width","content":"1200"}]
+29:["$","meta","23",{"name":"twitter:image:height","content":"630"}]
+2a:["$","link","24",{"rel":"icon","href":"/favicon-32x32.png","sizes":"32x32","type":"image/png"}]
+2b:["$","link","25",{"rel":"icon","href":"/favicon-16x16.png","sizes":"16x16","type":"image/png"}]
+2c:["$","link","26",{"rel":"apple-touch-icon","href":"/apple-touch-icon.png"}]
+2d:["$","$L34","27",{}]
+2e:["$","meta",null,{"name":"next-size-adjust","content":""}]
+11:300
+33:null
+31:true
+11:C
+30:0
+13:"$undefined"
+10:"$undefined"
+2f:"$undefined"
+19:"$undefined"
