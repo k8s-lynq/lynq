@@ -6,7 +6,7 @@ Always upgrade the CRDs before the controller. The API server drops any field th
 
 ## Before you upgrade [#before-you-upgrade]
 
-1. **Read the release notes** for every version between yours and the target in the [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md). For 1.2.0 to 1.2.1, see [Upgrading from 1.2.0 to 1.2.1](#upgrading-from-120-to-121), and for 1.1.x to 1.2.0, [Upgrading from 1.1.x to 1.2.0](#upgrading-from-11x-to-120), below.
+1. **Read the release notes** for every version between yours and the target in the [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md). For 1.2.0 to 1.2.1, see [Upgrading from 1.2.0 to 1.2.1](#upgrading-from-120-to-121), and for 1.1.23 to 1.2.0, [Upgrading from 1.1.23 to 1.2.0](#upgrading-from-11x-to-120), below.
 2. **Back up your LynqHubs and LynqForms.** LynqNodes are created from them, so these two are enough to rebuild:
    ```bash
    kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml
@@ -181,9 +181,9 @@ kubectl rollout status -n lynq-system deployment/lynq-controller-manager
 kubectl get deployment -n lynq-system lynq-controller-manager \
   -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
 
-# The CRDs are the new ones (1.2.0 lists mysql, postgresql and sqlite)
-kubectl get crd lynqhubs.operator.lynq.sh \
-  -o jsonpath='{.spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.source.properties.type.enum}{"\n"}'
+# The CRDs are the new ones (1.2.1 prints "object", 1.2.0 and earlier print an empty line)
+kubectl get crd lynqforms.operator.lynq.sh \
+  -o jsonpath='{.spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.hooks.type}{"\n"}'
 
 # Hubs keep syncing and nodes stay Ready
 kubectl get lynqhubs,lynqforms -A
@@ -232,9 +232,9 @@ kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.1/config/p
 # Grafana: re-import config/monitoring/grafana-dashboard.json from the v1.2.1 tag
 ```
 
-## Upgrading from 1.1.x to 1.2.0 [#upgrading-from-11x-to-120]
+## Upgrading from 1.1.23 to 1.2.0 [#upgrading-from-11x-to-120]
 
-The Kubernetes minimum is unchanged (v1.28). The changes below are the ones an operator running 1.1.x notices. Each one links to its pull request.
+The Kubernetes minimum is unchanged (v1.28). The changes below are the ones an operator running 1.1.23 notices, each with a link to its pull request. From an earlier 1.1.x, also read the [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md) up to 1.1.23. For example, `progressDeadlineSeconds` had no effect before 1.1.23, which also added the `LynqFormRolloutFailed` alert.
 
 ### LynqHub CRD: PostgreSQL and SQLite [#lynqhub-crd-postgresql-and-sqlite]
 
@@ -248,7 +248,7 @@ The Kubernetes minimum is unchanged (v1.28). The changes below are the ones an o
 
 A LynqNode whose only problem is a conflict now reports `Degraded=True` / `ResourceConflicts` and `failedResources: 0`. 1.1.x reported `ResourceFailuresAndConflicts` for every conflict. As a result:
 
-- `lynqnode_resources_failed` and the critical `LynqNodeResourcesFailed` alert leave out pure conflicts. Those raise the warning `LynqNodeResourcesConflicted`, as before.
+- `lynqnode_resources_failed` and the critical `LynqNodeResourcesFailed` alert leave out pure conflicts. Those still raise the warning `LynqNodeResourcesConflicted`, and the critical `LynqNodeDegraded` and `LynqNodeNotReady`, because the node is `Degraded=True` and `Ready=False`.
 - `LynqNodeResourcesMismatch` now also requires `lynqnode_resources_conflicted == 0`.
 - The LynqHub's `failed` count, `maxSkew` and the LynqForm rollout still count such a node as failed, and its dependents are still skipped.
 
@@ -263,11 +263,11 @@ kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.1/config/p
 
 ### A conflict found by the periodic force-reapply now stays visible [#a-conflict-found-by-the-periodic-force-reapply-now-stays-visible]
 
-In 1.1.x, an external `kubectl patch` that took over a field Lynq manages showed up as a single `ResourceConflict` event, and the next reconcile reported the node as healthy again. In 1.2.0, the conflict stays on the LynqNode until it is resolved. **Expect new `LynqNodeResourcesConflicted` alerts within about 10 minutes of the upgrade** (one force-reapply interval). These conflicts already existed under 1.1.x. Resolve each one by giving the field back, or set `conflictPolicy: Force` on that resource. ([#51](https://github.com/k8s-lynq/lynq/pull/51))
+In 1.1.x, an external `kubectl patch` that took over a field Lynq manages showed up as a single `ResourceConflict` event, and the next reconcile reported the node as healthy again. In 1.2.0, the conflict stays on the LynqNode until it is resolved. A conflict shows on the node within about 10 minutes of the upgrade (one force-reapply interval), and the alerts fire once it has lasted their `for` duration. **Expect the critical `LynqNodeDegraded` within about 15 minutes of the upgrade, `LynqNodeResourcesConflicted` within about 20, and the critical `LynqNodeNotReady` within about 25.** These conflicts already existed under 1.1.x. Resolve each one by giving the field back, or set `conflictPolicy: Force` on that resource. ([#51](https://github.com/k8s-lynq/lynq/pull/51))
 
 ### Stricter Deployment readiness [#stricter-deployment-readiness]
 
-A Deployment is Ready only once no pod of an older ReplicaSet is left, the same condition `kubectl rollout status` waits for. A Deployment whose RollingUpdate cannot finish (new pods crash while old ones keep serving) looked Ready under 1.1.x. After the upgrade, it becomes not ready, fails after `timeoutSeconds`, and can turn the LynqForm rollout `Failed` after `progressDeadlineSeconds`. To find such Deployments before you upgrade:
+A Deployment is Ready only once no pod of an older ReplicaSet is left, the same condition `kubectl rollout status` waits for. A Deployment whose RollingUpdate cannot finish (new pods crash while old ones keep serving) looked Ready under 1.1.x. After the upgrade, it becomes not ready and fails after `timeoutSeconds`. If its LynqForm sets `maxSkew` and the node is already on the current LynqForm generation, the rollout turns `Failed` as soon as the node does. It does not wait for `progressDeadlineSeconds`, which only limits nodes that have neither failed nor finished their update. To find such Deployments before you upgrade:
 
 ```bash
 kubectl get deployments -A -o json | jq -r '.items[]

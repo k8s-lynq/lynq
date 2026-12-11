@@ -129,7 +129,7 @@ Images are published for `linux/amd64` and `linux/arm64` as one multi-arch tag. 
 
 ## Upgrade [#upgrade]
 
-See [Upgrade](/docs/upgrade) for the Helm and the non-Helm steps, rollback, and what changes from 1.1.x to 1.2.0 and from 1.2.0 to 1.2.1. The commands for each path:
+See [Upgrade](/docs/upgrade) for the Helm and the non-Helm steps, rollback, and what changes from 1.1.23 to 1.2.0 and from 1.2.0 to 1.2.1. The commands for each path:
 
 ```bash
 # Helm: the chart updates the CRDs too
