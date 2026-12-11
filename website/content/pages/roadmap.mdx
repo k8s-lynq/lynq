@@ -4,6 +4,11 @@ description: "Lynq roadmap: completed milestones in v1.0–v1.2 (datasources, ly
 ---
 Completed milestones (v1.0, v1.1, v1.2.1) and planned features for the next releases.
 
+## Where Lynq is going
+
+- **Autopilot.** Upgrading the version should be the only thing you do for Lynq. The first step is a Lynq that needs only Kubernetes and your database, which is why it no longer requires cert-manager.
+- **A base for platforms.** We are planning software on top of Lynq that makes complex platforms easier to build and run.
+
 ## v1.0 ✅
 
 <Callout type="info" title="Status">
@@ -166,6 +171,10 @@ Scalability and advanced multi-tenancy features
 </Callout>
 
 ### New Features
+
+- ✅ **No cert-manager required** (v1.3.0)
+  - The operator issues and renews its own webhook certificate
+  - Existing Helm installs keep cert-manager until they choose to move
 
 - [ ] **Node Sharding for Large-Scale Deployments**
   - Horizontal sharding of node workloads across multiple operator instances

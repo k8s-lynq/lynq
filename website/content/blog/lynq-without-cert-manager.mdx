@@ -22,6 +22,22 @@ That made a second operator a requirement of the first. You had to install it be
 cluster that used it for nothing else still had to run and upgrade it. If it was missing, installing
 Lynq failed.
 
+## Why remove it now?
+
+It is the first step toward a Lynq that runs on autopilot. The goal is that **upgrading the version is
+the only thing you do for Lynq**. Lynq does the rest itself.
+
+That cannot work while a part of Lynq belongs to another tool. Every upgrade had to start with a check
+that cert-manager was running, and removing it too early made the next upgrade fail. Now Lynq needs only
+Kubernetes and your database, so what is left to automate is its own.
+
+The webhook certificate is the first example. Lynq issues it, renews it and replaces it, and you hear
+about it only if that keeps failing. Other upgrades still have manual steps, such as re-applying the alert
+rules. Those are what autopilot has to remove.
+
+A Lynq that stands on its own is also something to build on. We are planning software that uses it to make
+complex platforms easier to build and run. There is nothing to install yet.
+
 ## What changes inside Lynq?
 
 Who makes the certificate:
