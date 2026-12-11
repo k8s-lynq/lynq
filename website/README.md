@@ -25,7 +25,6 @@ node scripts/check-links.mjs  # every internal link and #fragment in out/
 npm run visuals:studio      # Remotion Studio for the concept illustrations
 npm run visuals:render      # poster PNGs of every illustration → public/visuals/
 npm run visuals:paper -- <id>  # a paper cut-out video → public/visuals/<id>.mp4 (macOS only)
-npm run visuals:readme      # the video and GIF in the repository README (paper-sign-up)
 ```
 
 ## Where things live

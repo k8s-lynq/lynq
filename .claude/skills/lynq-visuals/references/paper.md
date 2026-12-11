@@ -76,9 +76,9 @@ A machine wired together, a zoom out, a slam and a burst are in `paper-sign-up.t
 2. Render a still in the middle of **every** line and look at each one:
    `npx remotion still remotion/index.ts paper-<id> out.png --frame=<s*30>`. No piece hides a head, a
    word or another piece; no empty half page; every line has its picture.
-3. Render on a Mac, in `website/`:
-   `npm run visuals:paper -- paper-<id>` writes `public/visuals/paper-<id>.mp4`, served at
-   `lynq.sh/visuals/`. Add `--gif <from>-<to>` for a GIF of the best 30 to 60 seconds. Its first frame
-   must ask the question: link previews show only that frame.
-4. Commit the composition and the rendered files together. If you changed `paper-sign-up`, run
-   `npm run visuals:readme`.
+3. Render on a Mac, in `website/`: `npm run visuals:paper -- paper-<id>` writes
+   `public/visuals/paper-<id>.mp4`, served at `lynq.sh/visuals/`. Commit it with the composition.
+4. To play it in the repository README, attach the mp4 (10 MB at most) to a pull request comment on
+   GitHub and put the `https://github.com/user-attachments/assets/…` address on a line of its own in
+   `README.md`. GitHub does not play an mp4 from the repository, and a changed video gets a new
+   address. The comment need not be posted. Orca's browser can do it if the owner is signed in there.

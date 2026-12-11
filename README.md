@@ -18,12 +18,9 @@ and removes the stack when the row goes away.
 
 </div>
 
-<p align="center">
-  <a href="https://lynq.sh/visuals/paper-sign-up.mp4">
-    <img src="website/public/visuals/paper-sign-up.gif" width="760" alt="Animation: a company signs up on the left, and its workspace should appear on the right. An architect starts with a script in the middle. It stops halfway, so they add retries, then a queue, an updater and a cleaner, until the machine fills the page and one broken part turns all of it red. Then a Lynq card lands in the middle and the machine flies off. The same sign-ups lead to the same workspaces, with only Lynq in between.">
-  </a>
-</p>
-<p align="center"><a href="https://lynq.sh/visuals/paper-sign-up.mp4">Watch the full story (2 min, no sound)</a></p>
+<!-- website/public/visuals/paper-sign-up.mp4. GitHub plays only attached files: after changing it,
+     attach it to a pull request comment and put the new address here. -->
+https://github.com/user-attachments/assets/813c7dbc-f757-4366-a85e-f88c99b4d84a
 
 ## Sound familiar?
 
