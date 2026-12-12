@@ -191,7 +191,7 @@
     "cron": "Cron",
     "status": "Status",
     "checker": "Checker",
-    "ordering": "Ablauf",
+    "ordering": "Reihenfolge",
     "queue 2": "Queue 2",
     "script 2": "Skript 2",
     "retries 2": "Retries 2",
