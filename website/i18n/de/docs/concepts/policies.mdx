@@ -103,7 +103,7 @@ kubectl get all -A -l lynq.sh/orphaned=true
 
 Das passt für Ressourcen, deren Daten den LynqNode überleben müssen, etwa PVCs, Audit-Logs und Datenbankinstanzen.
 
-<Callout type="warn" title="Die DeletionPolicy gilt ab dem Anlegen">
+<Callout type="warn" title="Die DeletionPolicy wird beim Anlegen ausgewertet">
 
 Ob es eine `ownerReference` gibt, entscheidet sich, wenn Lynq die Ressource zum ersten Mal anlegt. Stellst du sie später von `Delete` auf `Retain` um, stoß einen Reconcile an, damit Lynq sie auf Labels umstellt. Die Schritte dazu stehen unter [Policies ändern](/docs/guides/change-policies).
 
