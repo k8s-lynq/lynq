@@ -1,13 +1,13 @@
 ---
 title: "Deploy blue-green"
-description: "Um Deployment blue e um green por cliente, com o selector do Service definido por uma coluna do banco. Um UPDATE em SQL muda o tráfego, outro desfaz."
+description: "Um Deployment blue e um green por LynqNode, com o selector do Service definido por uma coluna do banco. Um UPDATE em SQL muda o tráfego, outro desfaz."
 source: "4cc8120b9ef9"
 ---
 <ExampleStage id="start" />
 
-Cada cliente tem um Deployment blue e um green, e a coluna `active_color` decide para qual deles o Service manda o tráfego. Deploy e rollback são o mesmo comando SQL: `UPDATE nodes SET active_color = 'blue'`.
+Cada LynqNode tem um Deployment blue e um green, e a coluna `active_color` decide para qual deles o Service manda o tráfego. Deploy e rollback são o mesmo comando SQL: `UPDATE nodes SET active_color = 'blue'`.
 
-O Lynq mantém os dois Deployments rodando. O selector do Service acompanha o valor da coluna, e você não precisa mexer em mais nada.
+O Lynq mantém os dois Deployments rodando. O selector do Service acompanha o valor da coluna, e nada mais é alterado.
 
 <Callout type="info" title="Quando o tráfego muda">
 
@@ -17,7 +17,7 @@ O LynqHub abaixo lê a tabela a cada minuto (`syncInterval: 1m`). O Service espe
 
 ## Como funciona [#how-it-works]
 
-- Cada cliente tem dois Deployments, `blue` e `green`, sempre rodando. O ativo tem 3 réplicas; o inativo, 1.
+- Cada LynqNode tem dois Deployments, `blue` e `green`, sempre rodando. O ativo tem 3 réplicas; o inativo, 1.
 - O selector do Service é uma expressão de template: `color: "{{ .activeColor }}"`. Quando a coluna muda, o Lynq atualiza o selector e o tráfego vai para o outro lado.
 - O rollback é igual ao deploy: atualize `active_color`, e o Service volta a apontar para a cor anterior.
 

@@ -9,7 +9,7 @@ source: "d16b0adbb3cb"
 
 - [ ] MySQL과 PostgreSQL 비밀번호를 LynqHub와 같은 네임스페이스의 Secret에 저장하고 `passwordRef`로 참조합니다.
 - [ ] PostgreSQL을 쓰는 LynqHub는 로컬 테스트용 서버가 아니라면 `sslMode: verify-full`(기본값)을 유지합니다. MySQL 설정에는 TLS 옵션이 없습니다.
-- [ ] SQLite를 쓴다면 신뢰하는 관리자만 네임스페이스 디렉터리에 파일을 넣거나 바꿀 수 있습니다. 매니저로 동작할 수 있는 모든 레플리카에 이 디렉터리를 읽기 전용으로 마운트합니다. 그 네임스페이스의 모든 LynqHub가 디렉터리 안의 파일을 조회할 수 있습니다.
+- [ ] SQLite를 쓴다면 신뢰하는 관리자만 네임스페이스 디렉터리에 파일을 넣거나 바꿀 수 있습니다. 리더가 될 수 있는 모든 매니저 레플리카에 이 디렉터리를 읽기 전용으로 마운트합니다. 그 네임스페이스의 모든 LynqHub가 디렉터리 안의 파일을 조회할 수 있습니다.
 - [ ] 오퍼레이터의 ClusterRole에는 LynqNode에 필요한 API 그룹만 있습니다.
 - [ ] `secrets` 접근 권한은 LynqNode의 Secret을 만드는 네임스페이스로 제한되어 있습니다.
 - [ ] Kubernetes 감사 정책이 `operator.lynq.sh` 리소스의 변경을 기록합니다.

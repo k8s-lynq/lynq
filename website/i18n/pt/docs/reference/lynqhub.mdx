@@ -63,7 +63,7 @@ O `sslMode` padrão, `verify-full`, confere a cadeia de certificados e o hostnam
 
 ### Campos de `spec.source.sqlite` [#specsourcesqlite-fields]
 
-Preencha `file` com um nome de arquivo e `table` com uma tabela ou view. O manager lê o arquivo em `/var/lib/lynq/sqlite/<hub namespace>/`. Um administrador precisa montar esse diretório em todas as réplicas do manager que podem virar líder. Veja as [instruções de montagem e snapshots](/docs/guides/datasource#sqlite-connection).
+Preencha `file` com um nome de arquivo simples e `table` com uma tabela ou view. O manager lê o arquivo em `/var/lib/lynq/sqlite/<hub namespace>/`. Um administrador precisa montar esse diretório em todas as réplicas do manager que podem virar líder. Veja as [instruções de montagem e snapshots](/docs/guides/datasource#sqlite-connection).
 
 ### `spec.source.syncInterval` [#specsourcesyncinterval]
 
@@ -121,7 +121,7 @@ status:
 desired = referencingTemplates × activeRows
 ```
 
-Um hub com 3 linhas ativas e 2 LynqForms tem `desired: 6`.
+Um hub com 3 linhas ativas e 2 LynqForms que o referenciam tem `desired: 6`.
 
 Um LynqNode fora desse conjunto é excluído. Antes de excluir, o hub registra o motivo na annotation `lynq.sh/delete-reason` do LynqNode (`row-deleted`, `deactivated` ou `form-unlinked`), que os [hooks de exclusão](/docs/concepts/lifecycle-hooks) leem em `.deleteReason`.
 

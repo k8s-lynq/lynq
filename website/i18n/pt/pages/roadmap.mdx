@@ -141,7 +141,7 @@ Mais fontes de dados e mais observabilidade
   - `.deleteReason` diz ao hook de exclusão por que a linha saiu; com `lynq.sh/retry-hooks` e `lynq.sh/skip-hooks`, dá para rodar um hook de novo ou pulá-lo
 
 - ✅ **Reinício pelo CI e desinstalação mais segura** (v1.2.1)
-  - `spec.rollout.restartedAt` reinicia os workloads de todos os LynqNodes aos poucos, como em um rollout do LynqForm; serve para quando o CI publica uma tag mutável, como `latest`
+  - `spec.rollout.restartedAt` reinicia os workloads de todos os LynqNodes em um rollout do LynqForm, aos poucos; serve para quando o CI publica uma tag mutável, como `latest`
   - `helm uninstall` mantém os CRDs e, com eles, todos os LynqHubs, LynqForms e LynqNodes
   - NetworkPolicies, HPAs e PDBs removidos de um LynqForm são limpos
   - Labels e annotations no `spec.metadata` de um recurso chegam ao cluster, e o webhook aceita variáveis mapeadas nos templates de nome e de metadados
