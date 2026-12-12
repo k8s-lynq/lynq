@@ -109,7 +109,7 @@ apply 钩子失败后，Lynq 不会自动重试，只公开失败状态，供你
 
 - **钩子按 LynqNode 运行**：如果所有 LynqNode 共用一个数据库，每个 LynqNode 都会各跑一次迁移。请把迁移写成幂等的，或者放到 Lynq 之外运行。
 - **钩子只能使用已经存在的 Secret**：首次运行 `preApply` 时，如果 Secret 本身就是 LynqNode 的资源，它还没有创建。
-- **设为 `failurePolicy: Fail` 的钩子会阻塞**：apply 钩子阻塞修订版本，删除钩子阻塞删除，直到钩子成功、重试成功、被跳过，或改为 `Ignore`。
+- **设为 `failurePolicy: Fail` 的钩子会阻塞**：apply 钩子阻塞修订版本，删除钩子阻塞删除，直到钩子成功、被重试、被跳过，或改为 `Ignore`。
 - **运行中的钩子不会中断**：钩子运行期间如果出现新的修订版本，它会等当前 Job 结束，被取代的修订版本就不再应用。
 - **`postApply` 开始时，旧 Pod 可能还在终止**：就绪表示新的 Pod 已就绪，不代表所有 Service 都已停止向旧 Pod 转发流量。冒烟测试要自己设置超时（`wget -T 5`），否则一个发往旧 Pod 的请求就可能耗尽钩子的 `timeoutSeconds`。设置超时后，请求一旦超时，Job 就会按 `backoffLimit` 重试。
 - **没有 LynqForm 级别的钩子**：一次滚动更新涉及多个 LynqNode 时，没有办法让钩子总共只运行一次。

@@ -27,7 +27,7 @@ source: "7726c5bfa168"
 
 **ConflictPolicy**：资源级策略，决定 SSA 出现字段归属冲突时怎么办。`Stuck`（默认）停止调谐，并把 LynqNode 标记为 Degraded；`Force` 用 `force=true` 夺取字段的管理权。→ [策略](/docs/concepts/policies)
 
-**CreationPolicy**：资源级策略，决定资源是否随模板更新。`WhenNeeded`（默认）只在渲染出的 spec 有变化时重新应用（定期修正漂移时也会）；`Once` 只创建一次，之后不再更新。→ [策略](/docs/concepts/policies)
+**CreationPolicy**：资源级策略，决定资源之后是否更新。`WhenNeeded`（默认）只在渲染出的 spec 有变化时重新应用（定期修正漂移时也会）；`Once` 只创建一次，之后不再更新。→ [策略](/docs/concepts/policies)
 
 **CRD（Custom Resource Definition，自定义资源定义）**：为 Kubernetes 增加资源类型的扩展机制。Lynq 会安装三个：`lynqhubs.operator.lynq.sh`、`lynqforms.operator.lynq.sh`、`lynqnodes.operator.lynq.sh`。
 

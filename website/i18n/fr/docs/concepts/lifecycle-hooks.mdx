@@ -5,7 +5,7 @@ source: "a94be4b57b29"
 ---
 {/* Design: docs/design/lifecycle-hooks.md */}
 
-Depuis Lynq 1.2.1, un hook de cycle de vie est un Job qu’un LynqForm lance à un moment précis de la vie de chaque LynqNode : avant l’apply d’un changement (`preApply`), une fois le LynqNode Ready (`postApply`), et de part et d’autre du nettoyage quand il est supprimé (`preDelete`, `postDelete`). Les hooks servent à tout ce qu’une ressource Kubernetes ne sait pas exprimer : migrer un schéma avant de déployer une nouvelle image, conditionner un rollout à un smoke test, ou supprimer une branche de base de données, un enregistrement DNS ou un compte quand la ligne disparaît.
+Depuis Lynq 1.2.1, un hook de cycle de vie est un Job qu’un LynqForm lance à un moment précis de la vie de chaque LynqNode : avant l’apply d’un changement (`preApply`), une fois ce changement Ready (`postApply`), et de part et d’autre du nettoyage quand il est supprimé (`preDelete`, `postDelete`). Les hooks servent à tout ce qu’une ressource Kubernetes ne sait pas exprimer : migrer un schéma avant de déployer une nouvelle image, conditionner un rollout à un smoke test, ou supprimer une branche de base de données, un enregistrement DNS ou un compte quand la ligne disparaît.
 
 <Illustration id="lifecycle-hooks" />
 

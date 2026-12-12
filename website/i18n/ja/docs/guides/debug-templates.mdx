@@ -64,7 +64,7 @@ spec のレンダリングに失敗すると、LynqNode に `TemplateRenderError
 
 `TemplateRenderError` は、適用時に spec のレンダリングに失敗したことを表します。名前、ラベル、アノテーションのテンプレートの失敗はその前の段階でわかり、LynqHub に `TemplateRenderFailed` として記録されます。
 
-クラスターなしで確認するには [`lynq render`](/docs/reference/cli) を使います。CSV または JSON ファイルの行を使い、コントローラーと同じコードで LynqForm をレンダリングします。使える関数は同じで、未定義の変数があれば同じように失敗します。
+[`lynq render`](/docs/reference/cli) は、CSV または JSON ファイルの行を使い、コントローラーと同じコードで LynqForm をレンダリングします。使える関数は同じで、未定義の変数があれば同じように失敗します。
 
 ```bash
 lynq render --hub hub.yaml -f form.yaml --rows rows.csv

@@ -48,7 +48,7 @@ matrix:
               - "|       configMapRef: { name: customers-plugin }"
               - "|       requeueAfterSeconds: 1800"
             result: manual
-            note: "컨트롤러가 POST로 호출하면, 직접 만든 서비스가 별도의 데이터소스를 읽어 응답합니다. 서비스는 직접 운영해야 합니다. [Argo CD 문서](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/)는 데이터를 Git 밖으로 빼서 GitOps의 취지를 해치지 말라고 당부합니다."
+            note: "컨트롤러가 직접 만든 서비스에 POST로 요청하고, 이 서비스는 별도의 데이터소스를 읽을 수 있습니다. 서비스는 직접 운영해야 합니다. [Argo CD 문서](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/)는 데이터를 Git 밖으로 빼서 GitOps의 취지를 해치지 말라고 당부합니다."
           lynq:
             glyph: auto
             title: "LynqHub가 직접 읽음"

@@ -110,7 +110,7 @@ Les termes employés dans cette documentation, dans l’ordre alphabétique de l
 - `lynq.sh/orphaned-at: (RFC3339 timestamp)`
 - `lynq.sh/orphaned-reason: "RemovedFromTemplate"` ou `"LynqNodeDeleted"`
 
-**ownerReference** : métadonnée Kubernetes qui rattache une ressource à une autre, si bien que le garbage collector les supprime ensemble. Les ressources avec `DeletionPolicy: Delete` ont une `ownerReference` vers leur LynqNode. Celles avec `DeletionPolicy: Retain` n’en ont pas.
+**ownerReference** : métadonnée Kubernetes qui fait d’une ressource l’enfant d’une autre pour le garbage collector : quand le parent est supprimé, l’enfant l’est aussi. Les ressources avec `DeletionPolicy: Delete` ont une `ownerReference` vers leur LynqNode. Celles avec `DeletionPolicy: Retain` n’en ont pas.
 
 ---
 

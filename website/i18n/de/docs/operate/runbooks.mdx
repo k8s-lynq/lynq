@@ -346,7 +346,7 @@ kubectl get lynqhub <hub-name> -o jsonpath='{.status.ready}/{.status.desired}'
 
 #### Beschreibung [#description-5]
 
-Beim LynqNode sind weniger Ressourcen Ready als gewünscht, obwohl keine fehlgeschlagen ist oder einen Konflikt hat. (Bei einem Konflikt feuert stattdessen `LynqNodeResourcesConflicted`.) Möglicherweise hängt der Reconcile oder ist langsam.
+Beim LynqNode weicht die Zahl der Ready-Ressourcen von der gewünschten ab, obwohl keine fehlgeschlagen ist oder einen Konflikt hat. (Bei einem Konflikt feuert stattdessen `LynqNodeResourcesConflicted`.) Möglicherweise hängt der Reconcile oder ist langsam.
 
 #### Diagnose [#diagnosis-5]
 
@@ -496,9 +496,9 @@ kubectl get lynqnode <failed-lynqnode-name> -o yaml
 
 #### Beschreibung [#description-9]
 
-Beim Hub sind weniger Nodes Ready als gewünscht, obwohl keiner fehlgeschlagen ist. Die übrigen Nodes
-werden gerade ausgerollt, ersetzen verlorene Pods, warten wegen `maxSkew` in der LynqForm oder sind
-noch nicht angelegt. Hängt der Rollout einer LynqForm an einem davon, feuert auch
+Beim Hub weicht die Zahl der Ready-Nodes von der gewünschten ab, obwohl keiner fehlgeschlagen ist. Die Differenz sind Nodes,
+die gerade ausgerollt werden, verlorene Pods ersetzen, wegen `maxSkew` in der LynqForm warten oder
+noch nicht angelegt sind. Hängt der Rollout einer LynqForm an einem davon, feuert auch
 `LynqFormRolloutFailed` und nennt den Node. Sonst verzögert sich möglicherweise der Sync.
 
 #### Diagnose [#diagnosis-9]
@@ -742,7 +742,7 @@ Seitdem hat ihn weder eine neue Revision noch ein neuer Versuch abgelöst.
 
 - `preapply`: Lynq wendet die neue Revision des Nodes nicht an. Der Node ist `Degraded` (`HookFailed`).
 - `postapply`: Die Revision ist angewendet, aber der Node ist nicht `Ready`, sondern `Degraded`
-  (`HookFailed`). Er behält seinen `maxSkew`-Slot, und der Rollout der LynqForm bleibt stehen.
+  (`HookFailed`). Bei einem LynqForm-Rollout mit `maxSkew` behält er seinen Slot, und der Rollout bleibt stehen.
 - `predelete`, `postdelete`: Der Node behält seinen Finalizer, und Lynq wiederholt den Hook mit wachsendem Abstand.
   Scheitert er weiter, feuert `LynqDeletionBlockedByHook`.
 
