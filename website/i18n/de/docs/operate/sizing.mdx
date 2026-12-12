@@ -25,7 +25,7 @@ Messwerte aus zwei Umgebungen:
 - Mehrere Tausend verwaltete Kubernetes-Objekte im Cache
 - Lynq überspringt unveränderte Ressourcen anhand der Annotation: Die meisten Reconciles schreiben keine untergeordnete Ressource, weil `lynq.sh/applied-hash` zum Hash der gewünschten Spec passt
 
-Bei jedem Force-Reapply (alle 10 Minuten, `ForceReapplyInterval`) und nach einer Änderung an der LynqForm steigt die CPU-Last kurz an und fällt dann fast auf null. Dazwischen hat ein Reconcile meist nichts anzuwenden: Der Hash passt, also schreibt er nichts und kostet wenig. Mehr dazu unter [Architektur › Drift korrigieren](/docs/concepts/how-it-works#drift-correction).
+Bei jedem Force-Reapply (alle 10 Minuten, `ForceReapplyInterval`) und nach einer Änderung an der LynqForm steigt die CPU-Last kurz an und fällt dann fast auf null. Dazwischen hat ein Reconcile meist nichts anzuwenden: Der Hash passt, also schreibt er nichts und kostet wenig. Mehr dazu unter [Architektur › Drift-Korrektur](/docs/concepts/how-it-works#drift-correction).
 
 Der Speicherverbrauch wächst mit der Zahl der verwalteten Objekte im Informer-Cache von controller-runtime. Bleibt diese Zahl gleich, bleibt auch der Verbrauch weitgehend konstant.
 

@@ -25,7 +25,7 @@ source: "505fc7047794"
 - キャッシュ上に、管理対象の Kubernetes オブジェクトが数千個
 - アノテーションによるスキップが有効。`lynq.sh/applied-hash` が望ましい spec のハッシュと一致するため、ほとんどのリコンサイルで子リソースへの書き込みなし
 
-CPU は、強制再適用のたび（`ForceReapplyInterval`、10分ごと）と LynqForm を変更した後に短時間だけ上がり、その後はほぼゼロに戻ります。それ以外のリコンサイルは、ハッシュが一致すれば何も適用しません。書き込みがないので、負荷もわずかです。詳しくは[アーキテクチャの「ドリフトを直す仕組み」](/docs/concepts/how-it-works#drift-correction)を参照してください。
+CPU は、強制再適用のたび（`ForceReapplyInterval`、10分ごと）と LynqForm を変更した後に短時間だけ上がり、その後はほぼゼロに戻ります。それ以外のリコンサイルは、ハッシュが一致すれば何も適用しません。書き込みがないので、負荷もわずかです。詳しくは[アーキテクチャの「ドリフトの修正」](/docs/concepts/how-it-works#drift-correction)を参照してください。
 
 メモリは、controller-runtime の informer キャッシュにある管理対象オブジェクトの数に応じて増えます。数が変わらなければ、ほぼ一定です。
 

@@ -54,7 +54,7 @@ En un mois, ce Job s’est exécuté 47 fois, sur plus de 200 tenants.
 
 ### La cause [#the-root-cause]
 
-Par défaut, le `creationPolicy` de Lynq est `WhenNeeded` : les ressources sont réappliquées à chaque changement du template. C’est ce qu’il faut pour un Deployment, qui doit toujours refléter la dernière spec. Pour un Job à exécuter une seule fois, c’est le mauvais comportement.
+Par défaut, le `creationPolicy` de Lynq est `WhenNeeded` : les ressources sont réappliquées à chaque changement du template. C’est ce qu’il faut pour un Deployment, qui doit toujours refléter le dernier spec. Pour un Job à exécuter une seule fois, c’est le mauvais comportement.
 
 ### La solution : `creationPolicy: Once` [#the-solution-creationpolicy-once]
 
