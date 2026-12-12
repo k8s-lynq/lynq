@@ -4,9 +4,7 @@ Lynq is a Kubernetes operator that provisions and reconciles a set of Kubernetes
 
 ## What problem does it solve? [#what-problem-does-it-solve]
 
-<video controls playsInline preload="none" poster="/visuals/paper-sign-up.jpg" width={1280} height={720} className="w-full rounded-lg border border-fd-border" aria-label="Silent two-minute paper cut-out story. A company signs up and its workspace should appear. An architect starts with a script. It stops halfway, so they add retries, a queue, an updater and a cleaner, until one broken part stops the whole machine. A single Lynq card then replaces the machine, and the same sign-ups lead to the same workspaces.">
-  <source src="/visuals/paper-sign-up.mp4" type="video/mp4" />
-</video>
+<Illustration id="paper-sign-up" />
 
 You run one stack per customer, device, project or preview branch, and the list of what should exist is already in a database table. Getting the cluster to match it usually takes one of three things:
 
@@ -34,7 +32,7 @@ UPDATE customers SET image = 'nginx:1.28' WHERE id = 'delta';                   
 UPDATE customers SET active = FALSE WHERE id = 'delta';                                     -- clean up
 ```
 
-Read [How it works](/docs/concepts/how-it-works) for the controllers and the reconcile loop.
+Read [Architecture](/docs/concepts/how-it-works) for the controllers and the reconcile loop.
 
 ## When is Lynq a good fit? [#when-is-lynq-a-good-fit]
 
@@ -47,7 +45,7 @@ Lynq works alongside GitOps: keep cluster-level configuration (operators, CRDs, 
 
 ## What does Lynq not do? [#what-does-lynq-not-do]
 
-- **Polling, not change capture.** Each hub reads its table or view every `syncInterval`, so a change is picked up within that interval. See [Configure a datasource](/docs/guides/datasource).
+- **Polling, not change capture.** Each hub reads its table or view every `syncInterval`, so a change is picked up within that interval. See [Datasource Configuration](/docs/guides/datasource).
 - **Kubernetes resources only.** Cloud resources (databases, buckets, DNS) go through a Kubernetes API such as [Crossplane](/docs/integrations/crossplane) or [ExternalDNS](/docs/integrations/external-dns), which a LynqForm can template. A [lifecycle hook](/docs/concepts/lifecycle-hooks) Job can run a step against outside state, such as a migration or removing an account. Lynq runs it but does not track what it created.
 - **No approval step per change.** A row change is applied. If every change needs a human sign-off, a Git-based workflow fits better.
 - **Not a replacement for GitOps** for cluster-level configuration.

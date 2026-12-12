@@ -23,7 +23,7 @@ flowchart TD
     Q3{Should survive<br/>node deletion?}
 
     Result1[Example 1: PVC<br/>Once + Retain + Stuck]
-    Result2[Example 2: Init Job<br/>Once + Delete + replace]
+    Result2[Example 2: Init Job<br/>Once + Delete + Force]
     Result3[Example 3: App Deployment<br/>WhenNeeded + Delete + Stuck]
     Result4[Example 4: Shared Config<br/>WhenNeeded + Retain + Force]
 

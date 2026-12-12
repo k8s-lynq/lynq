@@ -1,0 +1,128 @@
+4:"$Sreact.fragment"
+5:"/_next/static/chunks/421c_el12128q.js"
+6:I[339756,["$5"],"default"]
+7:I[837457,["$5"],"default"]
+c:"/_next/static/chunks/2netfmstk3f1b.js"
+d:"/_next/static/chunks/38hboiv-q15gq.js"
+e:"/_next/static/chunks/3zsketc5g6m6z.js"
+f:"/_next/static/chunks/3uc5mai-mv_ni.js"
+10:"/_next/static/chunks/3hztpydkle1-1.js"
+11:"/_next/static/chunks/396uc-fkjgo-c.js"
+12:"/_next/static/chunks/1yb_o8_x4906o.js"
+13:"/_next/static/chunks/3170z06zn15o3.js"
+14:"/_next/static/chunks/1qj06d7xk_d9y.js"
+15:"/_next/static/chunks/1l0imner_oc8s.js"
+16:"/_next/static/chunks/15-vpeq4qhm_u.js"
+17:"/_next/static/chunks/1bwr-y-cl4_q7.js"
+18:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsPage"]
+19:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsTitle"]
+1a:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsDescription"]
+1b:"MarkdownCopyButton"
+1c:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"$1b"]
+1d:"ViewOptionsPopover"
+1e:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"$1d"]
+1f:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsBody"]
+20:I[494157,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"Heading"]
+21:I[647873,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"default"]
+72:"ViewportBoundary"
+73:I[897367,["$5"],"$72"]
+74:"MetadataBoundary"
+75:I[897367,["$5"],"$74"]
+76:"$Sreact.suspense"
+77:I[27201,["$5"],"IconMark"]
+9:X
+9:C
+a:X
+b:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$4","c",{"children":[["$","$L18",null,{"toc":[{"depth":2,"url":"#index","title":"색인"},{"depth":2,"url":"#a","title":"A"},{"depth":2,"url":"#c","title":"C"},{"depth":2,"url":"#d","title":"D"},{"depth":2,"url":"#e","title":"E"},{"depth":2,"url":"#f","title":"F"},{"depth":2,"url":"#h","title":"H"},{"depth":2,"url":"#i","title":"I"},{"depth":2,"url":"#l","title":"L"},{"depth":2,"url":"#m","title":"M"},{"depth":2,"url":"#n","title":"N"},{"depth":2,"url":"#o","title":"O"},{"depth":2,"url":"#p","title":"P"},{"depth":2,"url":"#r","title":"R"},{"depth":2,"url":"#s","title":"S"},{"depth":2,"url":"#t","title":"T"},{"depth":2,"url":"#v","title":"V"},{"depth":2,"url":"#w","title":"W"},{"depth":2,"url":"#see-also","title":"함께 보기"}],"children":[["$","script",null,{"type":"application/ld+json","dangerouslySetInnerHTML":{"__html":"{\"@context\":\"https://schema.org\",\"@type\":\"TechArticle\",\"headline\":\"용어집\",\"description\":\"문서에 나오는 용어를 설명합니다. Lynq의 CRD, 레이블, 어노테이션, 정책, 템플릿 함수와 핵심 Kubernetes 개념을 다룹니다.\",\"url\":\"https://lynq.sh/ko/docs/concepts/glossary\",\"image\":\"https://lynq.sh/og/docs/concepts/glossary/image.png\"}"}}],["$","$L19",null,{"children":"용어집"}],["$","$L1a",null,{"className":"mb-0","children":"문서에 나오는 용어를 설명합니다. Lynq의 CRD, 레이블, 어노테이션, 정책, 템플릿 함수와 핵심 Kubernetes 개념을 다룹니다."}],["$","div",null,{"className":"flex flex-row gap-2 items-center border-b pb-6","children":[["$","$L1c",null,{"markdownUrl":"/llms.mdx/docs/concepts/glossary.md"}],["$","$L1e",null,{"markdownUrl":"/llms.mdx/docs/concepts/glossary.md","githubUrl":"https://github.com/k8s-lynq/lynq/blob/main/website/content/docs/concepts/glossary.mdx"}]]}],["$","$L1f",null,{"children":[["$","p",null,{"children":"문서에 나오는 용어를 정리했습니다. 대부분의 항목은 자세히 설명하는 문서로 연결됩니다."}],"\n",["$","$L20",null,{"as":"h2","id":"index","children":"색인"}],"\n",["$","p",null,{"children":[["$","$L21",null,{"href":"#a","children":"A"}]," · ",["$","$L21",null,{"href":"#c","children":"C"}]," · ",["$","$L21",null,{"href":"#d","children":"D"}]," · ",["$","$L21",null,{"href":"#e","children":"E"}]," · ",["$","$L21",null,{"href":"#f","children":"F"}]," · ",["$","$L21",null,{"href":"#h","children":"H"}]," · ",["$","$L21",null,{"href":"#i","children":"I"}]," · ",["$","$L21",null,{"href":"#l","children":"L"}]," · ",["$","$L21",null,{"href":"#m","children":"M"}]," · ",["$","$L21",null,{"href":"#n","children":"N"}]," · ",["$","$L21",null,{"href":"#o","children":"O"}]," · ",["$","$L21",null,{"href":"#p","children":"P"}]," · ",["$","$L21",null,{"href":"#r","children":"R"}]," · ",["$","$L21",null,{"href":"#s","children":"S"}]," · ",["$","$L21",null,{"href":"#t","children":"T"}]," · ",["$","$L21",null,{"href":"#v","children":"V"}]," · ",["$","$L21",null,{"href":"#w","children":"W"}]]}],"\n",["$","hr",null,{}],"\n",["$","$L20",null,{"as":"h2","id":"a","children":"A"}],"\n",["$","p",null,{"children":[["$","strong",null,{"children":"activate"}],": 행의 리소스를 만들지 결정하는 컬럼입니다. ",["$","code",null,{"children":"1"}],", ",["$","code",null,{"children":"true"}],", ",["$","code",null,{"children":"TRUE"}],", ",["$","code",null,{"children":"True"}],", ",["$","code",null,{"children":"yes"}],", ",["$","code",null,{"children":"YES"}],", ",["$","code",null,{"children":"Yes"}],"이면 활성이고, ",["$","code",null,{"children":"NULL"}],"을 포함한 다른 값은 모두 비활성입니다. → ",["$","$L21",null,{"href":"/ko/docs/guides/datasource","children":"데이터소스 설정"}]]}],"\n",["$","p",null,{"children":[["$","strong",null,{"children":"appliedResources"}],": LynqNode가 관리하는 모든 리소스를 ",["$","code",null,{"children":"kind/namespace/name@id"}]," 형식으로 기록하는 ",["$","code",null,{"children":"status"}]," 필드입니다. Lynq는 이 목록으로 고아 리소스를 찾습니다. ",["$","code",null,{"children":"appliedResources"}],"에는 있지만 현재 템플릿에는 없는 리소스가 고아 리소스입니다."]}],"\n",["$","hr",null,{}],"\n",["$","$L20",null,{"as":"h2","id":"c","children":"C"}],"\n",["$","p",null,{"children":[["$","strong",null,{"children":"연쇄 삭제(cascade deletion)"}],": 상위 리소스를 삭제하면 하위 리소스도 함께 삭제되는 것입니다. LynqHub를 삭제하면 LynqHub의 LynqNode가 모두 삭제됩니다. 그러면 각 LynqNode의 finalizer가 ",["$","code",null,{"children":"deletionPolicy"}],"에 따라 리소스를 정리합니다. → ",["$","$L21",null,{"href":"/ko/docs/guides/change-policies","children":"정책 운영"}]]}],"\n",["$","p",null,{"children":[["$","strong",null,{"children":"cert-manager"}],": Lynq를 쓰는 데 필요한 Kubernetes 애드온(v1.13.0 이상)입니다. Lynq 어드미션 웹훅의 TLS 인증서를 발급합니다. → ",["$","$L21",null,{"href":"/ko/docs/install","children":"설치"}]]}],"\n",["$","p",null,{"children":[["$","strong",null,{"children":"ConflictPolicy"}],": SSA에서 필드 소유권이 충돌할 때 어떻게 할지 리소스별로 정하는 정책입니다. ",["$","code",null,{"children":"Stuck"}],"(기본값)은 충돌한 리소스를 적용하지 않고 그 리소스에 의존하는 리소스를 건너뛰며 LynqNode를 Degraded로 표시합니다. ","$L22","는 ","$L23","로 소유권을 넘겨받습니다. → ","$L24"]}],"\n","$L25","\n","$L26","\n","$L27","\n","$L28","\n","$L29","\n","$L2a","\n","$L2b","\n","$L2c","\n","$L2d","\n","$L2e","\n","$L2f","\n","$L30","\n","$L31","\n","$L32","\n","$L33","\n","$L34","\n","$L35","\n","$L36","\n","$L37","\n","$L38","\n","$L39","\n","$L3a","\n","$L3b","\n","$L3c","\n","$L3d","\n","$L3e","\n","$L3f","\n","$L40","\n","$L41","\n","$L42","\n","$L43","\n","$L44","\n","$L45","\n","$L46","\n","$L47","\n","$L48","\n","$L49","\n","$L4a","\n","$L4b","\n","$L4c","\n","$L4d","\n","$L4e","\n","$L4f","\n","$L50","\n","$L51","\n","$L52","\n","$L53","\n","$L54","\n","$L55","\n","$L56","\n","$L57","\n","$L58","\n","$L59","\n","$L5a","\n","$L5b","\n","$L5c","\n","$L5d","\n","$L5e","\n","$L5f","\n","$L60","\n","$L61","\n","$L62","\n","$L63","\n","$L64","\n","$L65","\n","$L66","\n","$L67","\n","$L68","\n","$L69","\n","$L6a","\n","$L6b"]}]]}],["$L6c","$L6d","$L6e","$L6f"],"$L70"]}],"p":"$@71","v":null,"s":"$a"}}]]
+3:[["children",{"s":{"n":"slug","t":"oc","k":"concepts/glossary","s":[]},"h":65600,"d":{"r":["$","$4","c",{"children":[null,["$","$L6",null,{"parallelRouterKey":"children","template":["$","$L7",null,{}]}]]}],"p":"$@8","v":"$9","s":"$a"},"c":"$Qb"}]]
+2:[["children",{"s":"docs","h":131072,"c":"$Q3"}]]
+1:[["children",{"s":{"n":"lang","t":"d","k":"ko","s":["api","blog","changelog","compare","docs","examples","feed.xml","llms-full.txt","llms.mdx","llms.txt","notices","og","og-image.png","playground","roadmap"]},"h":196640,"c":"$Q2"}]]
+0:{"t":{"t":{"s":"","h":131152,"c":"$Q1"},"h":{"r":["$","$4","h",{"children":[null,["$","$L73",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#fafafa","media":"(prefers-color-scheme: light)"}],["$","meta","3",{"name":"theme-color","content":"#0a0b0d","media":"(prefers-color-scheme: dark)"}]]}],["$","$L75",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$76",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"용어집 | Lynq"}],["$","meta","1",{"name":"description","content":"문서에 나오는 용어를 설명합니다. Lynq의 CRD, 레이블, 어노테이션, 정책, 템플릿 함수와 핵심 Kubernetes 개념을 다룹니다."}],["$","link","2",{"rel":"manifest","href":"/site.webmanifest"}],["$","meta","3",{"name":"robots","content":"index, follow, max-image-preview:large, max-snippet:-1"}],["$","meta","4",{"name":"google-site-verification","content":"g7LPr3Wcm6hCm-Lm8iP5KVl11KvPv6Chxpjh3oNKHPw"}],["$","link","5",{"rel":"canonical","href":"https://lynq.sh/ko/docs/concepts/glossary"}],["$","link","6",{"rel":"alternate","hrefLang":"en","href":"https://lynq.sh/docs/concepts/glossary"}],["$","link","7",{"rel":"alternate","hrefLang":"ko","href":"https://lynq.sh/ko/docs/concepts/glossary"}],["$","link","8",{"rel":"alternate","hrefLang":"ja","href":"https://lynq.sh/ja/docs/concepts/glossary"}],["$","link","9",{"rel":"alternate","hrefLang":"zh-Hans","href":"https://lynq.sh/zh/docs/concepts/glossary"}],["$","link","10",{"rel":"alternate","hrefLang":"es","href":"https://lynq.sh/es/docs/concepts/glossary"}],["$","link","11",{"rel":"alternate","hrefLang":"de","href":"https://lynq.sh/de/docs/concepts/glossary"}],["$","link","12",{"rel":"alternate","hrefLang":"fr","href":"https://lynq.sh/fr/docs/concepts/glossary"}],["$","link","13",{"rel":"alternate","hrefLang":"pt-BR","href":"https://lynq.sh/pt/docs/concepts/glossary"}],["$","link","14",{"rel":"alternate","hrefLang":"x-default","href":"https://lynq.sh/docs/concepts/glossary"}],["$","meta","15",{"property":"og:title","content":"용어집 | Lynq"}],["$","meta","16",{"property":"og:description","content":"문서에 나오는 용어를 설명합니다. Lynq의 CRD, 레이블, 어노테이션, 정책, 템플릿 함수와 핵심 Kubernetes 개념을 다룹니다."}],["$","meta","17",{"property":"og:url","content":"https://lynq.sh/ko/docs/concepts/glossary"}],["$","meta","18",{"property":"og:site_name","content":"Lynq"}],["$","meta","19",{"property":"og:locale","content":"ko"}],["$","meta","20",{"property":"og:image","content":"https://lynq.sh/og/docs/concepts/glossary/image.png"}],["$","meta","21",{"property":"og:image:type","content":"image/png"}],["$","meta","22",{"property":"og:image:width","content":"1200"}],["$","meta","23",{"property":"og:image:height","content":"630"}],["$","meta","24",{"property":"og:image:alt","content":"Lynq | 용어집"}],["$","meta","25",{"property":"og:type","content":"website"}],["$","meta","26",{"name":"twitter:card","content":"summary_large_image"}],["$","meta","27",{"name":"twitter:title","content":"용어집 | Lynq"}],["$","meta","28",{"name":"twitter:description","content":"문서에 나오는 용어를 설명합니다. Lynq의 CRD, 레이블, 어노테이션, 정책, 템플릿 함수와 핵심 Kubernetes 개념을 다룹니다."}],["$","meta","29",{"name":"twitter:image","content":"https://lynq.sh/og/docs/concepts/glossary/image.png"}],["$","meta","30",{"name":"twitter:image:alt","content":"Lynq | 용어집"}],["$","meta","31",{"name":"twitter:image:type","content":"image/png"}],["$","meta","32",{"name":"twitter:image:width","content":"1200"}],["$","meta","33",{"name":"twitter:image:height","content":"630"}],["$","link","34",{"rel":"icon","href":"/favicon-32x32.png","sizes":"32x32","type":"image/png"}],["$","link","35",{"rel":"icon","href":"/favicon-16x16.png","sizes":"16x16","type":"image/png"}],["$","link","36",{"rel":"apple-touch-icon","href":"/apple-touch-icon.png"}],["$","$L77","37",{}]]}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":"$@78","v":null,"s":"$a"}},"a":"$@79","u":"$@7a","b":"WCZZ11qfRx2wY9-9pKJkA"}
+7b:I[897367,["$5"],"OutletBoundary"]
+22:["$","code",null,{"children":"Force"}]
+23:["$","code",null,{"children":"force=true"}]
+24:["$","$L21",null,{"href":"/ko/docs/concepts/policies","children":"정책"}]
+25:["$","p",null,{"children":[["$","strong",null,{"children":"CreationPolicy"}],": 리소스를 언제 업데이트할지 리소스별로 정하는 정책입니다. ",["$","code",null,{"children":"WhenNeeded"}],"(기본값)는 렌더링한 spec이 바뀔 때와 주기적으로 드리프트를 교정할 때만 재적용합니다. ",["$","code",null,{"children":"Once"}],"는 리소스를 한 번 만들고 다시는 업데이트하지 않습니다. → ",["$","$L21",null,{"href":"/ko/docs/concepts/policies","children":"정책"}]]}]
+26:["$","p",null,{"children":[["$","strong",null,{"children":"CRD(Custom Resource Definition)"}],": Kubernetes에 새 리소스 타입을 추가하는 확장 기능입니다. Lynq는 ",["$","code",null,{"children":"lynqhubs.operator.lynq.sh"}],", ",["$","code",null,{"children":"lynqforms.operator.lynq.sh"}],", ",["$","code",null,{"children":"lynqnodes.operator.lynq.sh"}]," 세 가지를 설치합니다."]}]
+27:["$","hr",null,{}]
+28:["$","$L20",null,{"as":"h2","id":"d","children":"D"}]
+29:["$","p",null,{"children":[["$","strong",null,{"children":"DAG(Directed Acyclic Graph)"}],": 각 리소스의 ",["$","code",null,{"children":"dependIds"}],"로 만든 의존성 그래프입니다. 순환이 있으면 어드미션 웹훅이 거부합니다. 이 그래프를 위상 정렬해 적용 순서를 정합니다."]}]
+2a:["$","p",null,{"children":[["$","strong",null,{"children":"dependIds"}],": ",["$","code",null,{"children":"TResource"}],"의 배열 필드입니다. 이 리소스보다 먼저 적용할 리소스의 ID를 적습니다. 그 리소스가 ",["$","code",null,{"children":"waitForReady: true"}],"이면 Ready가 될 때까지 기다립니다. → ",["$","$L21",null,{"href":"/ko/docs/concepts/dependencies","children":"의존성"}]]}]
+2b:["$","p",null,{"children":[["$","strong",null,{"children":"DeletionPolicy"}],": LynqNode를 삭제할 때 리소스를 어떻게 할지 리소스별로 정하는 정책입니다. ",["$","code",null,{"children":"Delete"}],"(기본값)는 ",["$","code",null,{"children":"ownerReference"}],"를 설정해 Kubernetes 가비지 컬렉션이 리소스를 제거하게 합니다. ",["$","code",null,{"children":"Retain"}],"은 레이블로 추적하고 리소스를 클러스터에 남겨 둡니다. 정책은 삭제할 때가 아니라 리소스를 만들 때 결정됩니다. → ",["$","$L21",null,{"href":"/ko/docs/concepts/policies","children":"정책"}]]}]
+2c:["$","p",null,{"children":[["$","strong",null,{"children":"드리프트 감지(drift detection)"}],": 관리하는 리소스를 누군가 직접 수정하면 찾아내 교정하는 것입니다. Lynq는 하위 리소스의 watch 이벤트에 반응하고, 10분마다 모든 리소스를 강제로 재적용합니다. 또 30초마다 각 LynqNode를 다시 큐에 넣어 status를 갱신합니다."]}]
+2d:["$","hr",null,{}]
+2e:["$","$L20",null,{"as":"h2","id":"e","children":"E"}]
+2f:["$","p",null,{"children":[["$","strong",null,{"children":"extraValueMappings"}],": 추가 데이터베이스 컬럼을 템플릿 변수로 매핑하는 LynqHub의 선택 필드입니다. ",["$","code",null,{"children":"extraValueMappings: planId: subscription_plan"}],"이라고 적으면 모든 템플릿에서 ",["$","code",null,{"children":".planId"}],"를 쓸 수 있습니다. → ",["$","$L21",null,{"href":"/ko/docs/guides/datasource","children":"데이터소스 설정"}]]}]
+30:["$","hr",null,{}]
+31:["$","$L20",null,{"as":"h2","id":"f","children":"F"}]
+32:["$","p",null,{"children":[["$","strong",null,{"children":"fieldManager"}],": 어떤 클라이언트가 어떤 필드를 소유하는지 SSA가 구분하는 데 쓰는 식별자입니다. Lynq의 필드 매니저는 ",["$","code",null,{"children":"lynq-operator"}],"입니다. 다른 컨트롤러가 소유한 필드는 그대로 유지됩니다."]}]
+33:["$","p",null,{"children":[["$","strong",null,{"children":"finalizer"}],": 정리 작업이 끝날 때까지 삭제를 막는 Kubernetes 기능입니다. Lynq는 모든 LynqNode에 ",["$","code",null,{"children":"lynqnode.operator.lynq.sh/finalizer"}],"를 추가합니다. 리소스 정리와 삭제 훅이 끝난 뒤에 LynqNode가 삭제됩니다."]}]
+34:["$","hr",null,{}]
+35:["$","$L20",null,{"as":"h2","id":"h","children":"H"}]
+36:["$","p",null,{"children":[["$","strong",null,{"children":"훅(hook, 라이프사이클 훅)"}],": LynqForm에 정의해 LynqNode 라이프사이클의 특정 시점에 실행하는 Job입니다. 새 리비전을 적용하기 전에는 ",["$","code",null,{"children":"preApply"}],", Ready가 된 후에는 ",["$","code",null,{"children":"postApply"}],", LynqNode 삭제 전후에는 ",["$","code",null,{"children":"preDelete"}],"와 ",["$","code",null,{"children":"postDelete"}],"가 실행됩니다. 적용 훅은 리비전마다, 삭제 훅은 삭제마다 한 번 실행됩니다. ",["$","$L21",null,{"href":"/ko/docs/concepts/lifecycle-hooks","children":"라이프사이클 훅"}],"을 참고하세요."]}]
+37:["$","p",null,{"children":[["$","strong",null,{"children":"허브(hub)"}],": LynqHub를 줄여 부르는 말입니다. ",["$","$L21",null,{"href":"/ko/docs/reference/lynqhub","children":"LynqHub"}],"를 참고하세요."]}]
+38:["$","hr",null,{}]
+39:["$","$L20",null,{"as":"h2","id":"i","children":"I"}]
+3a:["$","p",null,{"children":[["$","strong",null,{"children":"Infrastructure as Data(IaD)"}],": 데이터베이스의 행을 인프라의 기준(source of truth)으로 삼는 방식입니다. 행을 추가하거나 수정하거나 삭제하면 그에 맞춰 Kubernetes 리소스가 생기고, 바뀌고, 제거됩니다. → ",["$","$L21",null,{"href":"/ko/docs/why","children":"Lynq를 쓰는 이유"}]]}]
+3b:["$","hr",null,{}]
+3c:["$","$L20",null,{"as":"h2","id":"l","children":"L"}]
+3d:["$","p",null,{"children":[["$","strong",null,{"children":"LynqForm"}],": 활성 행마다 만들 리소스를 정의하는 CRD입니다. LynqHub를 하나 참조하고 Deployment, Service 등의 리소스를 Go 템플릿으로 작성합니다. → ",["$","$L21",null,{"href":"/ko/docs/reference/lynqform","children":"API 레퍼런스"}]]}]
+3e:["$","p",null,{"children":[["$","strong",null,{"children":"LynqHub"}],": 데이터소스 연결, 동기화 주기, 컬럼 매핑을 정의하는 CRD입니다. 데이터베이스를 조회해 활성 행에 맞게 LynqNode를 만들거나 삭제합니다. → ",["$","$L21",null,{"href":"/ko/docs/reference/lynqhub","children":"API 레퍼런스"}]]}]
+3f:["$","p",null,{"children":[["$","strong",null,{"children":"LynqNode"}],": 활성 행 하나와 LynqForm 하나의 조합을 나타내는 CRD입니다. LynqHub 컨트롤러가 만들고, LynqNode 컨트롤러가 리소스를 reconcile해 상태를 기록합니다. → ",["$","$L21",null,{"href":"/ko/docs/reference/lynqnode","children":"API 레퍼런스"}]]}]
+40:["$","p",null,{"children":[["$","strong",null,{"children":["$","code",null,{"children":"lynq.sh/node"}]}],": 다른 네임스페이스의 리소스와 Namespace 리소스에 붙는 레이블입니다. 값은 LynqNode의 이름입니다. ",["$","code",null,{"children":"ownerReference"}],"를 쓸 수 없는 리소스를 이 레이블로 추적합니다."]}]
+41:["$","p",null,{"children":[["$","strong",null,{"children":["$","code",null,{"children":"lynq.sh/node-namespace"}]}],": 다른 네임스페이스의 리소스에 붙는 레이블입니다. 값은 LynqNode의 네임스페이스입니다."]}]
+42:["$","p",null,{"children":[["$","strong",null,{"children":["$","code",null,{"children":"lynq.sh/orphaned"}]}],": 남겨 둔 리소스에 붙는 레이블입니다. LynqNode가 삭제되거나 리소스가 템플릿에서 빠지면 ",["$","code",null,{"children":"\"true\""}],"로 설정됩니다. 고아 리소스는 ",["$","code",null,{"children":"kubectl get all -A -l lynq.sh/orphaned=true"}],"로 찾을 수 있습니다."]}]
+43:["$","hr",null,{}]
+44:["$","$L20",null,{"as":"h2","id":"m","children":"M"}]
+45:["$","p",null,{"children":[["$","strong",null,{"children":"multi-form"}],": LynqForm 여러 개가 LynqHub 하나를 참조하는 구성입니다. 활성 행과 LynqForm의 조합마다 LynqNode가 하나씩 생깁니다. 활성 행 5개, LynqForm 3개면 LynqNode는 15개입니다."]}]
+46:["$","hr",null,{}]
+47:["$","$L20",null,{"as":"h2","id":"n","children":"N"}]
+48:["$","p",null,{"children":[["$","strong",null,{"children":"nameTemplate"}],": 리소스의 ",["$","code",null,{"children":"metadata.name"}],"을 만드는 Go 템플릿입니다. 결과는 63자 이하의 올바른 Kubernetes 이름(소문자, 숫자, ",["$","code",null,{"children":"-"}],")이어야 합니다. 길이는 ",["$","code",null,{"children":"trunc63"}],"으로 제한하세요."]}]
+49:["$","hr",null,{}]
+4a:["$","$L20",null,{"as":"h2","id":"o","children":"O"}]
+4b:["$","p",null,{"children":[["$","strong",null,{"children":"고아 리소스(orphan)"}],": Lynq가 관리했지만 지금은 템플릿에 없거나 LynqNode가 삭제된 리소스입니다. ",["$","code",null,{"children":"DeletionPolicy: Retain"}],"인 리소스는 삭제되지 않고 고아 리소스가 됩니다."]}]
+4c:["$","p",null,{"children":[["$","strong",null,{"children":"고아 표시(orphan markers)"}],": 남겨 둔 리소스에 추가되는 레이블과 어노테이션입니다."]}]
+4d:["$","ul",null,{"children":["\n",["$","li",null,{"children":["$","code",null,{"children":"lynq.sh/orphaned: \"true\""}]}],"\n",["$","li",null,{"children":["$","code",null,{"children":"lynq.sh/orphaned-at: (RFC3339 timestamp)"}]}],"\n",["$","li",null,{"children":[["$","code",null,{"children":"lynq.sh/orphaned-reason: \"RemovedFromTemplate\""}]," 또는 ",["$","code",null,{"children":"\"LynqNodeDeleted\""}]]}],"\n"]}]
+4e:["$","p",null,{"children":[["$","strong",null,{"children":"ownerReference"}],": 리소스의 소유자를 지정하는 Kubernetes 메타데이터입니다. 소유자가 삭제되면 리소스도 가비지 컬렉션으로 삭제됩니다. ",["$","code",null,{"children":"DeletionPolicy: Delete"}],"인 리소스에는 LynqNode를 가리키는 ",["$","code",null,{"children":"ownerReference"}],"가 있고, ",["$","code",null,{"children":"DeletionPolicy: Retain"}],"인 리소스에는 없습니다."]}]
+4f:["$","hr",null,{}]
+50:["$","$L20",null,{"as":"h2","id":"p","children":"P"}]
+51:["$","p",null,{"children":[["$","strong",null,{"children":"PatchStrategy"}],": 업데이트를 어떻게 적용할지 리소스별로 정하는 정책입니다. ",["$","code",null,{"children":"apply"}],"(기본값, SSA), ",["$","code",null,{"children":"merge"}],"(Strategic Merge Patch), ",["$","code",null,{"children":"replace"}],"(전체 교체)가 있습니다. → ",["$","$L21",null,{"href":"/ko/docs/concepts/policies","children":"정책"}]]}]
+52:["$","p",null,{"children":[["$","strong",null,{"children":"플레이그라운드(Playground)"}],": 브라우저에서 Lynq 엔진으로 LynqForm과 샘플 행을 렌더링해 볼 수 있는 이 사이트의 페이지입니다. → ",["$","$L21",null,{"href":"/ko/playground","children":"플레이그라운드"}]]}]
+53:["$","hr",null,{}]
+54:["$","$L20",null,{"as":"h2","id":"r","children":"R"}]
+55:["$","p",null,{"children":[["$","strong",null,{"children":"RecordOps"}],": 데이터베이스 레코드를 조작(INSERT, UPDATE, DELETE)해 인프라를 바꾸는 방식을 Lynq에서 부르는 이름입니다. ",["$","$L21",null,{"href":"#i","children":"Infrastructure as Data"}],"를 참고하세요."]}]
+56:["$","p",null,{"children":[["$","strong",null,{"children":"reconcile(reconciliation)"}],": 템플릿과 데이터베이스의 행으로 정한 원하는 상태를 실제 클러스터와 비교해 차이를 맞추는 제어 루프입니다. 데이터베이스를 동기화하거나, CRD나 하위 리소스가 바뀌거나, 30초 주기가 되면 실행됩니다."]}]
+57:["$","p",null,{"children":[["$","strong",null,{"children":"리비전(revision)"}],": LynqNode의 원하는 상태로, 리소스와 적용 훅, 행의 값으로 이루어집니다. LynqForm이나 행이 바뀌면 새 리비전이 생깁니다. 주기적 강제 재적용과 드리프트 교정은 새 리비전을 만들지 않습니다. 적용 훅은 리비전마다 한 번 실행됩니다. ",["$","$L21",null,{"href":"/ko/docs/concepts/lifecycle-hooks","children":"라이프사이클 훅"}],"을 참고하세요."]}]
+58:["$","hr",null,{}]
+59:["$","$L20",null,{"as":"h2","id":"s","children":"S"}]
+5a:["$","p",null,{"children":[["$","strong",null,{"children":"Server-Side Apply(SSA)"}],": 필드마다 필드 매니저를 추적하면서 선언적으로 업데이트하는 Kubernetes API 기능입니다. Lynq는 기본적으로 SSA로 적용합니다. 각 컨트롤러는 자신이 설정한 필드만 소유합니다."]}]
+5b:["$","p",null,{"children":[["$","strong",null,{"children":"skipOnDependencyFailure"}],": ",["$","code",null,{"children":"TResource"}],"의 불리언 필드입니다(기본값 ",["$","code",null,{"children":"true"}],"). ",["$","code",null,{"children":"true"}],"이면 의존 리소스가 하나라도 실패했을 때 이 리소스를 건너뜁니다. ",["$","code",null,{"children":"false"}],"이면 실패해도 적용합니다."]}]
+5c:["$","p",null,{"children":[["$","strong",null,{"children":"syncInterval"}],": 데이터베이스를 얼마나 자주 조회할지 정하는 LynqHub 필드입니다. Go duration 형식(",["$","code",null,{"children":"30s"}],", ",["$","code",null,{"children":"1m"}],", ",["$","code",null,{"children":"5m"}],")으로 적으며 기본값은 ",["$","code",null,{"children":"30s"}],"입니다. → ",["$","$L21",null,{"href":"/ko/docs/guides/datasource","children":"데이터소스 설정"}]]}]
+5d:["$","hr",null,{}]
+5e:["$","$L20",null,{"as":"h2","id":"t","children":"T"}]
+5f:["$","p",null,{"children":[["$","strong",null,{"children":["$","code",null,{"children":"toHost"}]}],": Lynq가 제공하는 템플릿 함수입니다. ",["$","code",null,{"children":"{{ .nodeUrl | toHost }}"}],"처럼 URL 문자열에서 호스트 이름을 추출합니다."]}]
+60:["$","p",null,{"children":[["$","strong",null,{"children":"위상 정렬(topological sort)"}],": 의존성 그래프에서 적용 순서를 구하는 알고리즘입니다. 의존성이 없는 리소스를 먼저 적용하고, 그 리소스에 의존하는 리소스를 다음에 적용합니다."]}]
+61:["$","p",null,{"children":[["$","strong",null,{"children":"TResource"}],": LynqForm에 있는 모든 리소스 항목의 구조입니다. ",["$","code",null,{"children":"id"}],", ",["$","code",null,{"children":"spec"}],", ",["$","code",null,{"children":"nameTemplate"}],", ",["$","code",null,{"children":"dependIds"}],"와 네 가지 정책, 준비 상태 설정을 담습니다. → ",["$","$L21",null,{"href":"/ko/docs/reference/lynqform","children":"API 레퍼런스"}]]}]
+62:["$","p",null,{"children":[["$","strong",null,{"children":["$","code",null,{"children":"trunc63"}]}],": Lynq가 제공하는 템플릿 함수입니다. 문자열을 Kubernetes 이름의 최대 길이인 63자로 자릅니다. UID가 길 수 있다면 ",["$","code",null,{"children":"nameTemplate"}],"에 사용하세요."]}]
+63:["$","hr",null,{}]
+64:["$","$L20",null,{"as":"h2","id":"v","children":"V"}]
+65:["$","p",null,{"children":[["$","strong",null,{"children":"valueMappings"}],": 데이터베이스 컬럼을 필수 템플릿 변수인 ",["$","code",null,{"children":"uid"}],"와 ",["$","code",null,{"children":"activate"}],"에 매핑하는 LynqHub의 필수 필드입니다. → ",["$","$L21",null,{"href":"/ko/docs/guides/datasource","children":"데이터소스 설정"}]]}]
+66:["$","hr",null,{}]
+67:["$","$L20",null,{"as":"h2","id":"w","children":"W"}]
+68:["$","p",null,{"children":[["$","strong",null,{"children":"waitForReady"}],": ",["$","code",null,{"children":"TResource"}],"의 불리언 필드입니다(기본값 ",["$","code",null,{"children":"true"}],"). ",["$","code",null,{"children":"true"}],"이면 리소스가 Ready가 될 때까지 기다린 뒤, 이 리소스에 의존하는 리소스를 적용합니다. → ",["$","$L21",null,{"href":"/ko/docs/concepts/dependencies","children":"의존성"}]]}]
+69:["$","hr",null,{}]
+6a:["$","$L20",null,{"as":"h2","id":"see-also","children":"함께 보기"}]
+6b:["$","ul",null,{"children":["\n",["$","li",null,{"children":[["$","$L21",null,{"href":"/ko/docs/why","children":"Lynq를 쓰는 이유"}],": Lynq가 무엇이고 언제 쓰는지"]}],"\n",["$","li",null,{"children":[["$","$L21",null,{"href":"/ko/docs/concepts/how-it-works","children":"아키텍처"}],": 세 컨트롤러의 구조"]}],"\n",["$","li",null,{"children":[["$","$L21",null,{"href":"/ko/docs/concepts/policies","children":"정책"}],": CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy"]}],"\n",["$","li",null,{"children":[["$","$L21",null,{"href":"/ko/docs/guides/templates","children":"템플릿"}],": 템플릿 문법과 사용할 수 있는 함수"]}],"\n"]}]
+6c:["$","script","script-0",{"src":"/_next/static/chunks/1qj06d7xk_d9y.js","async":true}]
+6d:["$","script","script-1",{"src":"/_next/static/chunks/1l0imner_oc8s.js","async":true}]
+6e:["$","script","script-2",{"src":"/_next/static/chunks/15-vpeq4qhm_u.js","async":true}]
+6f:["$","script","script-3",{"src":"/_next/static/chunks/1bwr-y-cl4_q7.js","async":true}]
+70:["$","$L7b",null,{"children":["$","$76",null,{"name":"Next.MetadataOutlet","children":"$@7c"}]}]
+7a:true
+a:300
+7c:null
+a:C
+79:0
+8:"$undefined"
+78:"$undefined"
+71:"$undefined"

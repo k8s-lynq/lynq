@@ -60,7 +60,7 @@ DeletionPolicy is evaluated at **creation time**. The tracking mechanism (ownerR
 
 ### Annotations on LynqNode CRs [#annotations-on-lynqnode-crs]
 
-The row values and rollout annotations the hub writes are listed in [Resource lifecycle](/docs/concepts/lifecycle). These control [lifecycle hooks](/docs/concepts/lifecycle-hooks):
+The row values and rollout annotations the hub writes are listed in [Resource Lifecycle](/docs/concepts/lifecycle). These control [lifecycle hooks](/docs/concepts/lifecycle-hooks):
 
 | Annotation | Set by | Value |
 |-----------|--------|-------|

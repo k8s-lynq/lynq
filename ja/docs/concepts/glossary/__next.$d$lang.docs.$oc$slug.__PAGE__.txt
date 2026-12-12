@@ -1,0 +1,128 @@
+4:"$Sreact.fragment"
+5:"/_next/static/chunks/421c_el12128q.js"
+6:I[339756,["$5"],"default"]
+7:I[837457,["$5"],"default"]
+c:"/_next/static/chunks/2netfmstk3f1b.js"
+d:"/_next/static/chunks/38hboiv-q15gq.js"
+e:"/_next/static/chunks/3zsketc5g6m6z.js"
+f:"/_next/static/chunks/3uc5mai-mv_ni.js"
+10:"/_next/static/chunks/3hztpydkle1-1.js"
+11:"/_next/static/chunks/396uc-fkjgo-c.js"
+12:"/_next/static/chunks/1yb_o8_x4906o.js"
+13:"/_next/static/chunks/3170z06zn15o3.js"
+14:"/_next/static/chunks/1qj06d7xk_d9y.js"
+15:"/_next/static/chunks/1l0imner_oc8s.js"
+16:"/_next/static/chunks/15-vpeq4qhm_u.js"
+17:"/_next/static/chunks/1bwr-y-cl4_q7.js"
+18:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsPage"]
+19:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsTitle"]
+1a:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsDescription"]
+1b:"MarkdownCopyButton"
+1c:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"$1b"]
+1d:"ViewOptionsPopover"
+1e:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"$1d"]
+1f:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsBody"]
+20:I[494157,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"Heading"]
+21:I[647873,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"default"]
+72:"ViewportBoundary"
+73:I[897367,["$5"],"$72"]
+74:"MetadataBoundary"
+75:I[897367,["$5"],"$74"]
+76:"$Sreact.suspense"
+77:I[27201,["$5"],"IconMark"]
+9:X
+9:C
+a:X
+b:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$4","c",{"children":[["$","$L18",null,{"toc":[{"depth":2,"url":"#index","title":"索引"},{"depth":2,"url":"#a","title":"A"},{"depth":2,"url":"#c","title":"C"},{"depth":2,"url":"#d","title":"D"},{"depth":2,"url":"#e","title":"E"},{"depth":2,"url":"#f","title":"F"},{"depth":2,"url":"#h","title":"H"},{"depth":2,"url":"#i","title":"I"},{"depth":2,"url":"#l","title":"L"},{"depth":2,"url":"#m","title":"M"},{"depth":2,"url":"#n","title":"N"},{"depth":2,"url":"#o","title":"O"},{"depth":2,"url":"#p","title":"P"},{"depth":2,"url":"#r","title":"R"},{"depth":2,"url":"#s","title":"S"},{"depth":2,"url":"#t","title":"T"},{"depth":2,"url":"#v","title":"V"},{"depth":2,"url":"#w","title":"W"},{"depth":2,"url":"#see-also","title":"関連ページ"}],"children":[["$","script",null,{"type":"application/ld+json","dangerouslySetInnerHTML":{"__html":"{\"@context\":\"https://schema.org\",\"@type\":\"TechArticle\",\"headline\":\"用語集\",\"description\":\"Lynq のドキュメントで使う用語の定義です。CRD、ラベル、アノテーション、ポリシー、テンプレート関数と、Kubernetes の基本概念をまとめています。\",\"url\":\"https://lynq.sh/ja/docs/concepts/glossary\",\"image\":\"https://lynq.sh/og/docs/concepts/glossary/image.png\"}"}}],["$","$L19",null,{"children":"用語集"}],["$","$L1a",null,{"className":"mb-0","children":"Lynq のドキュメントで使う用語の定義です。CRD、ラベル、アノテーション、ポリシー、テンプレート関数と、Kubernetes の基本概念をまとめています。"}],["$","div",null,{"className":"flex flex-row gap-2 items-center border-b pb-6","children":[["$","$L1c",null,{"markdownUrl":"/llms.mdx/docs/concepts/glossary.md"}],["$","$L1e",null,{"markdownUrl":"/llms.mdx/docs/concepts/glossary.md","githubUrl":"https://github.com/k8s-lynq/lynq/blob/main/website/content/docs/concepts/glossary.mdx"}]]}],["$","$L1f",null,{"children":[["$","p",null,{"children":"このドキュメントで使う用語の定義です。ほとんどの用語には、詳しい説明のあるページへのリンクを付けています。"}],"\n",["$","$L20",null,{"as":"h2","id":"index","children":"索引"}],"\n",["$","p",null,{"children":[["$","$L21",null,{"href":"#a","children":"A"}]," · ",["$","$L21",null,{"href":"#c","children":"C"}]," · ",["$","$L21",null,{"href":"#d","children":"D"}]," · ",["$","$L21",null,{"href":"#e","children":"E"}]," · ",["$","$L21",null,{"href":"#f","children":"F"}]," · ",["$","$L21",null,{"href":"#h","children":"H"}]," · ",["$","$L21",null,{"href":"#i","children":"I"}]," · ",["$","$L21",null,{"href":"#l","children":"L"}]," · ",["$","$L21",null,{"href":"#m","children":"M"}]," · ",["$","$L21",null,{"href":"#n","children":"N"}]," · ",["$","$L21",null,{"href":"#o","children":"O"}]," · ",["$","$L21",null,{"href":"#p","children":"P"}]," · ",["$","$L21",null,{"href":"#r","children":"R"}]," · ",["$","$L21",null,{"href":"#s","children":"S"}]," · ",["$","$L21",null,{"href":"#t","children":"T"}]," · ",["$","$L21",null,{"href":"#v","children":"V"}]," · ",["$","$L21",null,{"href":"#w","children":"W"}]]}],"\n",["$","hr",null,{}],"\n",["$","$L20",null,{"as":"h2","id":"a","children":"A"}],"\n",["$","p",null,{"children":[["$","strong",null,{"children":"activate"}],"：行のリソースを作成するかどうかを決める列。有効とみなす値は ",["$","code",null,{"children":"1"}],"、",["$","code",null,{"children":"true"}],"、",["$","code",null,{"children":"TRUE"}],"、",["$","code",null,{"children":"True"}],"、",["$","code",null,{"children":"yes"}],"、",["$","code",null,{"children":"YES"}],"、",["$","code",null,{"children":"Yes"}],"。それ以外は、",["$","code",null,{"children":"NULL"}]," も含めて無効。→ ",["$","$L21",null,{"href":"/ja/docs/guides/datasource","children":"データソースの設定"}]]}],"\n",["$","p",null,{"children":[["$","strong",null,{"children":"appliedResources"}],"：LynqNode の ",["$","code",null,{"children":"status"}]," のフィールド。管理しているすべてのリソースを ",["$","code",null,{"children":"kind/namespace/name@id"}]," の形式で並べたもの。孤立リソースを見つけるために使う。",["$","code",null,{"children":"appliedResources"}]," にあって現在のテンプレートにないリソースが、孤立リソースになる。"]}],"\n",["$","hr",null,{}],"\n",["$","$L20",null,{"as":"h2","id":"c","children":"C"}],"\n",["$","p",null,{"children":[["$","strong",null,{"children":"カスケード削除（cascade deletion）"}],"：親を削除すると、子も削除されること。LynqHub を削除すると、その LynqNode CR がすべて削除される。続いて各 LynqNode のファイナライザーが、",["$","code",null,{"children":"deletionPolicy"}]," に従ってリソースを片付ける。→ ",["$","$L21",null,{"href":"/ja/docs/guides/change-policies","children":"ポリシーの運用"}]]}],"\n",["$","p",null,{"children":[["$","strong",null,{"children":"cert-manager"}],"：Lynq の Admission Webhook が使う TLS 証明書を発行する、必須の Kubernetes アドオン（v1.13.0 以降）。→ ",["$","$L21",null,{"href":"/ja/docs/install","children":"インストール"}]]}],"\n",["$","p",null,{"children":[["$","strong",null,{"children":"ConflictPolicy"}],"：SSA でフィールドの所有者が競合したときの動作を、リソースごとに決めるポリシー。",["$","code",null,{"children":"Stuck"}],"（デフォルト）は競合したリソースを適用せず、それに依存するリソースもスキップして、LynqNode を Degraded にする。","$L22"," は ","$L23"," で所有権を引き継ぐ。→ ","$L24"]}],"\n","$L25","\n","$L26","\n","$L27","\n","$L28","\n","$L29","\n","$L2a","\n","$L2b","\n","$L2c","\n","$L2d","\n","$L2e","\n","$L2f","\n","$L30","\n","$L31","\n","$L32","\n","$L33","\n","$L34","\n","$L35","\n","$L36","\n","$L37","\n","$L38","\n","$L39","\n","$L3a","\n","$L3b","\n","$L3c","\n","$L3d","\n","$L3e","\n","$L3f","\n","$L40","\n","$L41","\n","$L42","\n","$L43","\n","$L44","\n","$L45","\n","$L46","\n","$L47","\n","$L48","\n","$L49","\n","$L4a","\n","$L4b","\n","$L4c","\n","$L4d","\n","$L4e","\n","$L4f","\n","$L50","\n","$L51","\n","$L52","\n","$L53","\n","$L54","\n","$L55","\n","$L56","\n","$L57","\n","$L58","\n","$L59","\n","$L5a","\n","$L5b","\n","$L5c","\n","$L5d","\n","$L5e","\n","$L5f","\n","$L60","\n","$L61","\n","$L62","\n","$L63","\n","$L64","\n","$L65","\n","$L66","\n","$L67","\n","$L68","\n","$L69","\n","$L6a","\n","$L6b"]}]]}],["$L6c","$L6d","$L6e","$L6f"],"$L70"]}],"p":"$@71","v":null,"s":"$a"}}]]
+3:[["children",{"s":{"n":"slug","t":"oc","k":"concepts/glossary","s":[]},"h":65600,"d":{"r":["$","$4","c",{"children":[null,["$","$L6",null,{"parallelRouterKey":"children","template":["$","$L7",null,{}]}]]}],"p":"$@8","v":"$9","s":"$a"},"c":"$Qb"}]]
+2:[["children",{"s":"docs","h":131072,"c":"$Q3"}]]
+1:[["children",{"s":{"n":"lang","t":"d","k":"ja","s":["api","blog","changelog","compare","docs","examples","feed.xml","llms-full.txt","llms.mdx","llms.txt","notices","og","og-image.png","playground","roadmap"]},"h":196640,"c":"$Q2"}]]
+0:{"t":{"t":{"s":"","h":131152,"c":"$Q1"},"h":{"r":["$","$4","h",{"children":[null,["$","$L73",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#fafafa","media":"(prefers-color-scheme: light)"}],["$","meta","3",{"name":"theme-color","content":"#0a0b0d","media":"(prefers-color-scheme: dark)"}]]}],["$","$L75",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$76",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"用語集 | Lynq"}],["$","meta","1",{"name":"description","content":"Lynq のドキュメントで使う用語の定義です。CRD、ラベル、アノテーション、ポリシー、テンプレート関数と、Kubernetes の基本概念をまとめています。"}],["$","link","2",{"rel":"manifest","href":"/site.webmanifest"}],["$","meta","3",{"name":"robots","content":"index, follow, max-image-preview:large, max-snippet:-1"}],["$","meta","4",{"name":"google-site-verification","content":"g7LPr3Wcm6hCm-Lm8iP5KVl11KvPv6Chxpjh3oNKHPw"}],["$","link","5",{"rel":"canonical","href":"https://lynq.sh/ja/docs/concepts/glossary"}],["$","link","6",{"rel":"alternate","hrefLang":"en","href":"https://lynq.sh/docs/concepts/glossary"}],["$","link","7",{"rel":"alternate","hrefLang":"ko","href":"https://lynq.sh/ko/docs/concepts/glossary"}],["$","link","8",{"rel":"alternate","hrefLang":"ja","href":"https://lynq.sh/ja/docs/concepts/glossary"}],["$","link","9",{"rel":"alternate","hrefLang":"zh-Hans","href":"https://lynq.sh/zh/docs/concepts/glossary"}],["$","link","10",{"rel":"alternate","hrefLang":"es","href":"https://lynq.sh/es/docs/concepts/glossary"}],["$","link","11",{"rel":"alternate","hrefLang":"de","href":"https://lynq.sh/de/docs/concepts/glossary"}],["$","link","12",{"rel":"alternate","hrefLang":"fr","href":"https://lynq.sh/fr/docs/concepts/glossary"}],["$","link","13",{"rel":"alternate","hrefLang":"pt-BR","href":"https://lynq.sh/pt/docs/concepts/glossary"}],["$","link","14",{"rel":"alternate","hrefLang":"x-default","href":"https://lynq.sh/docs/concepts/glossary"}],["$","meta","15",{"property":"og:title","content":"用語集 | Lynq"}],["$","meta","16",{"property":"og:description","content":"Lynq のドキュメントで使う用語の定義です。CRD、ラベル、アノテーション、ポリシー、テンプレート関数と、Kubernetes の基本概念をまとめています。"}],["$","meta","17",{"property":"og:url","content":"https://lynq.sh/ja/docs/concepts/glossary"}],["$","meta","18",{"property":"og:site_name","content":"Lynq"}],["$","meta","19",{"property":"og:locale","content":"ja"}],["$","meta","20",{"property":"og:image","content":"https://lynq.sh/og/docs/concepts/glossary/image.png"}],["$","meta","21",{"property":"og:image:type","content":"image/png"}],["$","meta","22",{"property":"og:image:width","content":"1200"}],["$","meta","23",{"property":"og:image:height","content":"630"}],["$","meta","24",{"property":"og:image:alt","content":"Lynq | 用語集"}],["$","meta","25",{"property":"og:type","content":"website"}],["$","meta","26",{"name":"twitter:card","content":"summary_large_image"}],["$","meta","27",{"name":"twitter:title","content":"用語集 | Lynq"}],["$","meta","28",{"name":"twitter:description","content":"Lynq のドキュメントで使う用語の定義です。CRD、ラベル、アノテーション、ポリシー、テンプレート関数と、Kubernetes の基本概念をまとめています。"}],["$","meta","29",{"name":"twitter:image","content":"https://lynq.sh/og/docs/concepts/glossary/image.png"}],["$","meta","30",{"name":"twitter:image:alt","content":"Lynq | 用語集"}],["$","meta","31",{"name":"twitter:image:type","content":"image/png"}],["$","meta","32",{"name":"twitter:image:width","content":"1200"}],["$","meta","33",{"name":"twitter:image:height","content":"630"}],["$","link","34",{"rel":"icon","href":"/favicon-32x32.png","sizes":"32x32","type":"image/png"}],["$","link","35",{"rel":"icon","href":"/favicon-16x16.png","sizes":"16x16","type":"image/png"}],["$","link","36",{"rel":"apple-touch-icon","href":"/apple-touch-icon.png"}],["$","$L77","37",{}]]}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":"$@78","v":null,"s":"$a"}},"a":"$@79","u":"$@7a","b":"WCZZ11qfRx2wY9-9pKJkA"}
+7b:I[897367,["$5"],"OutletBoundary"]
+22:["$","code",null,{"children":"Force"}]
+23:["$","code",null,{"children":"force=true"}]
+24:["$","$L21",null,{"href":"/ja/docs/concepts/policies","children":"ポリシー"}]
+25:["$","p",null,{"children":[["$","strong",null,{"children":"CreationPolicy"}],"：更新するかどうかを、リソースごとに決めるポリシー。",["$","code",null,{"children":"WhenNeeded"}],"（デフォルト）は、レンダリング後の spec が変わったとき（と、ドリフトを直す定期処理のとき）だけ適用し直す。",["$","code",null,{"children":"Once"}]," は一度だけ作成し、その後は更新しない。→ ",["$","$L21",null,{"href":"/ja/docs/concepts/policies","children":"ポリシー"}]]}]
+26:["$","p",null,{"children":[["$","strong",null,{"children":"CRD（Custom Resource Definition）"}],"：リソースの種類を追加する、Kubernetes の拡張機能。Lynq は ",["$","code",null,{"children":"lynqhubs.operator.lynq.sh"}],"、",["$","code",null,{"children":"lynqforms.operator.lynq.sh"}],"、",["$","code",null,{"children":"lynqnodes.operator.lynq.sh"}]," の3つをインストールする。"]}]
+27:["$","hr",null,{}]
+28:["$","$L20",null,{"as":"h2","id":"d","children":"D"}]
+29:["$","p",null,{"children":[["$","strong",null,{"children":"DAG（Directed Acyclic Graph、有向非巡回グラフ）"}],"：各リソースの ",["$","code",null,{"children":"dependIds"}]," から作る依存グラフ。循環があると Admission Webhook が拒否する。このグラフをトポロジカルソートすると、適用の順序が決まる。"]}]
+2a:["$","p",null,{"children":[["$","strong",null,{"children":"dependIds"}],"：",["$","code",null,{"children":"TResource"}]," の配列フィールド。先に適用しておくリソースの ID を並べる。そのリソースが ",["$","code",null,{"children":"waitForReady: true"}]," なら、Ready になるのも待つ。→ ",["$","$L21",null,{"href":"/ja/docs/concepts/dependencies","children":"依存関係"}]]}]
+2b:["$","p",null,{"children":[["$","strong",null,{"children":"DeletionPolicy"}],"：LynqNode を削除したときの扱いを、リソースごとに決めるポリシー。",["$","code",null,{"children":"Delete"}],"（デフォルト）は ",["$","code",null,{"children":"ownerReference"}]," を設定し、Kubernetes のガベージコレクションがリソースを削除する。",["$","code",null,{"children":"Retain"}]," はラベルで追跡し、リソースをクラスターに残す。どちらになるかは、削除時ではなく作成時に決まる。→ ",["$","$L21",null,{"href":"/ja/docs/concepts/policies","children":"ポリシー"}]]}]
+2c:["$","p",null,{"children":[["$","strong",null,{"children":"ドリフトの検出（drift detection）"}],"：管理しているリソースへの手動の変更を見つけて直すこと。Lynq は子リソースの監視イベントに反応するほか、10分ごとにすべてのリソースを適用し直す（強制再適用）。また、30秒ごとに各 LynqNode をリコンサイルし、ステータスを更新する。"]}]
+2d:["$","hr",null,{}]
+2e:["$","$L20",null,{"as":"h2","id":"e","children":"E"}]
+2f:["$","p",null,{"children":[["$","strong",null,{"children":"extraValueMappings"}],"：データベースのほかの列もテンプレート変数に対応付ける、LynqHub の任意のフィールド。",["$","code",null,{"children":"extraValueMappings: planId: subscription_plan"}]," と書くと、すべてのテンプレートで ",["$","code",null,{"children":".planId"}]," を使える。→ ",["$","$L21",null,{"href":"/ja/docs/guides/datasource","children":"データソースの設定"}]]}]
+30:["$","hr",null,{}]
+31:["$","$L20",null,{"as":"h2","id":"f","children":"F"}]
+32:["$","p",null,{"children":[["$","strong",null,{"children":"fieldManager"}],"：どのクライアントがどのフィールドを所有しているかを記録する、SSA の識別子。Lynq のフィールドマネージャーは ",["$","code",null,{"children":"lynq-operator"}],"。ほかのコントローラーのフィールドは、そのコントローラーが所有したままになる。"]}]
+33:["$","p",null,{"children":[["$","strong",null,{"children":"ファイナライザー（finalizer）"}],"：片付けが終わるまで削除を止める、Kubernetes の仕組み。Lynq はすべての LynqNode CR に ",["$","code",null,{"children":"lynqnode.operator.lynq.sh/finalizer"}]," を付ける。リソースの片付けと削除時のフックが終わってから、CR が削除される。"]}]
+34:["$","hr",null,{}]
+35:["$","$L20",null,{"as":"h2","id":"h","children":"H"}]
+36:["$","p",null,{"children":[["$","strong",null,{"children":"フック（lifecycle hook）"}],"：LynqNode のライフサイクルの決まった時点で、LynqForm が実行する Job。",["$","code",null,{"children":"preApply"}]," は新しいリビジョンを適用する前、",["$","code",null,{"children":"postApply"}]," は Ready になった後、",["$","code",null,{"children":"preDelete"}]," と ",["$","code",null,{"children":"postDelete"}]," は LynqNode の削除の前後に実行される。適用時のフックはリビジョンごとに1回、削除時のフックは削除ごとに1回実行される。→ ",["$","$L21",null,{"href":"/ja/docs/concepts/lifecycle-hooks","children":"ライフサイクルフック"}]]}]
+37:["$","p",null,{"children":[["$","strong",null,{"children":"hub"}],"：LynqHub の略。→ ",["$","$L21",null,{"href":"/ja/docs/reference/lynqhub","children":"LynqHub"}]]}]
+38:["$","hr",null,{}]
+39:["$","$L20",null,{"as":"h2","id":"i","children":"I"}]
+3a:["$","p",null,{"children":[["$","strong",null,{"children":"Infrastructure as Data（IaD）"}],"：データベースの行を、インフラの信頼できる唯一の情報源とする考え方。行の追加、更新、削除に合わせて、Kubernetes リソースが作成、変更、削除される。→ ",["$","$L21",null,{"href":"/ja/docs/why","children":"Lynq を使う理由"}]]}]
+3b:["$","hr",null,{}]
+3c:["$","$L20",null,{"as":"h2","id":"l","children":"L"}]
+3d:["$","p",null,{"children":[["$","strong",null,{"children":"LynqForm"}],"：有効な行ごとに作成するリソースを定義する CRD。LynqHub を1つ参照し、Deployment や Service などのリソースを Go テンプレートで書く。→ ",["$","$L21",null,{"href":"/ja/docs/reference/lynqform","children":"API リファレンス"}]]}]
+3e:["$","p",null,{"children":[["$","strong",null,{"children":"LynqHub"}],"：データソースへの接続、同期の間隔、列の対応付けを定義する CRD。データベースから行を取得し、有効な行に合わせて LynqNode CR を作成、削除する。→ ",["$","$L21",null,{"href":"/ja/docs/reference/lynqhub","children":"API リファレンス"}]]}]
+3f:["$","p",null,{"children":[["$","strong",null,{"children":"LynqNode"}],"：有効な行1つと LynqForm 1つの組み合わせを表す CRD。LynqHub コントローラーが作成する。LynqNode コントローラーはリソースをリコンサイルし、その状態を LynqNode に記録する。→ ",["$","$L21",null,{"href":"/ja/docs/reference/lynqnode","children":"API リファレンス"}]]}]
+40:["$","p",null,{"children":[["$","strong",null,{"children":["$","code",null,{"children":"lynq.sh/node"}]}],"：別の Namespace にあるリソースと、Namespace リソースに付くラベル。値は LynqNode CR の名前。",["$","code",null,{"children":"ownerReference"}]," を使えないリソースを追跡するために使う。"]}]
+41:["$","p",null,{"children":[["$","strong",null,{"children":["$","code",null,{"children":"lynq.sh/node-namespace"}]}],"：別の Namespace にあるリソースに付くラベル。値は LynqNode の Namespace。"]}]
+42:["$","p",null,{"children":[["$","strong",null,{"children":["$","code",null,{"children":"lynq.sh/orphaned"}]}],"：残したリソースに付くラベル。LynqNode が削除されるか、リソースがテンプレートから外されると、値が ",["$","code",null,{"children":"\"true\""}]," になる。孤立リソースは ",["$","code",null,{"children":"kubectl get all -A -l lynq.sh/orphaned=true"}]," で探せる。"]}]
+43:["$","hr",null,{}]
+44:["$","$L20",null,{"as":"h2","id":"m","children":"M"}]
+45:["$","p",null,{"children":[["$","strong",null,{"children":"マルチフォーム（multi-form）"}],"：1つの LynqHub を複数の LynqForm が参照する構成。有効な行と LynqForm の組み合わせごとに、LynqNode が1つできる。有効な行が5行、LynqForm が3個なら、LynqNode は15個になる。"]}]
+46:["$","hr",null,{}]
+47:["$","$L20",null,{"as":"h2","id":"n","children":"N"}]
+48:["$","p",null,{"children":[["$","strong",null,{"children":"nameTemplate"}],"：リソースの ",["$","code",null,{"children":"metadata.name"}]," を作る Go テンプレート。結果は、63文字以内の有効な Kubernetes の名前（小文字の英数字と ",["$","code",null,{"children":"-"}],"）でなければならない。長さを収めるには ",["$","code",null,{"children":"trunc63"}]," を使う。"]}]
+49:["$","hr",null,{}]
+4a:["$","$L20",null,{"as":"h2","id":"o","children":"O"}]
+4b:["$","p",null,{"children":[["$","strong",null,{"children":"孤立リソース（orphan）"}],"：以前は Lynq が管理していて、テンプレートから外されたか、LynqNode が削除されたリソース。",["$","code",null,{"children":"DeletionPolicy: Retain"}]," のリソースは、削除されずに孤立リソースになる。"]}]
+4c:["$","p",null,{"children":[["$","strong",null,{"children":"孤立リソースの目印（orphan markers）"}],"：残したリソースに付くラベルとアノテーション。"]}]
+4d:["$","ul",null,{"children":["\n",["$","li",null,{"children":["$","code",null,{"children":"lynq.sh/orphaned: \"true\""}]}],"\n",["$","li",null,{"children":["$","code",null,{"children":"lynq.sh/orphaned-at: (RFC3339 timestamp)"}]}],"\n",["$","li",null,{"children":[["$","code",null,{"children":"lynq.sh/orphaned-reason: \"RemovedFromTemplate\""}]," または ",["$","code",null,{"children":"\"LynqNodeDeleted\""}]]}],"\n"]}]
+4e:["$","p",null,{"children":[["$","strong",null,{"children":"ownerReference"}],"：リソースを別のリソースの子とし、ガベージコレクションの対象にする Kubernetes のメタデータ。",["$","code",null,{"children":"DeletionPolicy: Delete"}]," のリソースには、LynqNode を指す ",["$","code",null,{"children":"ownerReference"}]," が付く。",["$","code",null,{"children":"DeletionPolicy: Retain"}]," のリソースには付かない。"]}]
+4f:["$","hr",null,{}]
+50:["$","$L20",null,{"as":"h2","id":"p","children":"P"}]
+51:["$","p",null,{"children":[["$","strong",null,{"children":"PatchStrategy"}],"：更新の適用方法を、リソースごとに決めるポリシー。",["$","code",null,{"children":"apply"}],"（デフォルト、SSA）、",["$","code",null,{"children":"merge"}],"（Strategic Merge Patch）、",["$","code",null,{"children":"replace"}],"（全体の置き換え）がある。→ ",["$","$L21",null,{"href":"/ja/docs/concepts/policies","children":"ポリシー"}]]}]
+52:["$","p",null,{"children":[["$","strong",null,{"children":"Playground"}],"：Lynq 本体のエンジンをブラウザで動かし、サンプルの行で LynqForm をレンダリングできる、このサイトのページ。→ ",["$","$L21",null,{"href":"/ja/playground","children":"Playground"}]]}]
+53:["$","hr",null,{}]
+54:["$","$L20",null,{"as":"h2","id":"r","children":"R"}]
+55:["$","p",null,{"children":[["$","strong",null,{"children":"RecordOps"}],"：データベースのレコード操作（INSERT、UPDATE、DELETE）でインフラを変更することを指す、Lynq の用語。→ ",["$","$L21",null,{"href":"#i","children":"Infrastructure as Data"}]]}]
+56:["$","p",null,{"children":[["$","strong",null,{"children":"リコンサイル（reconciliation）"}],"：あるべき状態（テンプレートとデータベースの行）とクラスターの状態を比べ、差分を適用する制御ループ。データベースの同期、CRD の変更、子リソースの変更をきっかけに実行されるほか、30秒ごとにも実行される。"]}]
+57:["$","p",null,{"children":[["$","strong",null,{"children":"リビジョン（revision）"}],"：LynqNode のあるべき状態。リソース、適用時のフック、行の値で決まる。LynqForm や行を変えると新しいリビジョンになり、定期的な強制再適用やドリフトの修正では変わらない。適用時のフックは、リビジョンごとに1回実行される。→ ",["$","$L21",null,{"href":"/ja/docs/concepts/lifecycle-hooks","children":"ライフサイクルフック"}]]}]
+58:["$","hr",null,{}]
+59:["$","$L20",null,{"as":"h2","id":"s","children":"S"}]
+5a:["$","p",null,{"children":[["$","strong",null,{"children":"Server-Side Apply（SSA）"}],"：フィールドごとにマネージャーを記録する、Kubernetes API の宣言的な更新方法。Lynq のデフォルトの適用方法。各コントローラーが所有するのは、自分が設定したフィールドだけ。"]}]
+5b:["$","p",null,{"children":[["$","strong",null,{"children":"skipOnDependencyFailure"}],"：",["$","code",null,{"children":"TResource"}]," の真偽値フィールド（デフォルトは ",["$","code",null,{"children":"true"}],"）。",["$","code",null,{"children":"true"}]," なら、依存先が1つでも失敗するとリソースをスキップする。",["$","code",null,{"children":"false"}]," なら、失敗しても適用する。"]}]
+5c:["$","p",null,{"children":[["$","strong",null,{"children":"syncInterval"}],"：データベースをポーリングする間隔を決める、LynqHub のフィールド。Go の duration 形式（",["$","code",null,{"children":"30s"}],"、",["$","code",null,{"children":"1m"}],"、",["$","code",null,{"children":"5m"}],"）で書く。デフォルトは ",["$","code",null,{"children":"30s"}],"。→ ",["$","$L21",null,{"href":"/ja/docs/guides/datasource","children":"データソースの設定"}]]}]
+5d:["$","hr",null,{}]
+5e:["$","$L20",null,{"as":"h2","id":"t","children":"T"}]
+5f:["$","p",null,{"children":[["$","strong",null,{"children":["$","code",null,{"children":"toHost"}]}],"：Lynq のテンプレート関数。",["$","code",null,{"children":"{{ .nodeUrl | toHost }}"}]," と書くと、URL の文字列からホスト名を取り出せる。"]}]
+60:["$","p",null,{"children":[["$","strong",null,{"children":"トポロジカルソート（topological sort）"}],"：依存グラフから適用の順序を決めるアルゴリズム。依存先のないリソースを先に適用し、それに依存するリソースを後に適用する。"]}]
+61:["$","p",null,{"children":[["$","strong",null,{"children":"TResource"}],"：LynqForm に書く各リソースの構造。",["$","code",null,{"children":"id"}],"、",["$","code",null,{"children":"spec"}],"、",["$","code",null,{"children":"nameTemplate"}],"、",["$","code",null,{"children":"dependIds"}],"、4つのポリシー、Ready の判定に関する設定を持つ。→ ",["$","$L21",null,{"href":"/ja/docs/reference/lynqform","children":"API リファレンス"}]]}]
+62:["$","p",null,{"children":[["$","strong",null,{"children":["$","code",null,{"children":"trunc63"}]}],"：Lynq のテンプレート関数。文字列を、Kubernetes の名前の上限である63文字に切り詰める。UID が長くなりそうなときに、",["$","code",null,{"children":"nameTemplate"}]," で使う。"]}]
+63:["$","hr",null,{}]
+64:["$","$L20",null,{"as":"h2","id":"v","children":"V"}]
+65:["$","p",null,{"children":[["$","strong",null,{"children":"valueMappings"}],"：データベースの列を、必須のテンプレート変数 ",["$","code",null,{"children":"uid"}]," と ",["$","code",null,{"children":"activate"}]," に対応付ける、LynqHub の必須フィールド。→ ",["$","$L21",null,{"href":"/ja/docs/guides/datasource","children":"データソースの設定"}]]}]
+66:["$","hr",null,{}]
+67:["$","$L20",null,{"as":"h2","id":"w","children":"W"}]
+68:["$","p",null,{"children":[["$","strong",null,{"children":"waitForReady"}],"：",["$","code",null,{"children":"TResource"}]," の真偽値フィールド（デフォルトは ",["$","code",null,{"children":"true"}],"）。",["$","code",null,{"children":"true"}]," なら、リソースが Ready になるのを待ってから、それに依存するリソースを適用する。→ ",["$","$L21",null,{"href":"/ja/docs/concepts/dependencies","children":"依存関係"}]]}]
+69:["$","hr",null,{}]
+6a:["$","$L20",null,{"as":"h2","id":"see-also","children":"関連ページ"}]
+6b:["$","ul",null,{"children":["\n",["$","li",null,{"children":[["$","$L21",null,{"href":"/ja/docs/why","children":"Lynq を使う理由"}],"：Lynq とは何か、どんなときに使うか"]}],"\n",["$","li",null,{"children":[["$","$L21",null,{"href":"/ja/docs/concepts/how-it-works","children":"アーキテクチャ"}],"：3つのコントローラーの設計"]}],"\n",["$","li",null,{"children":[["$","$L21",null,{"href":"/ja/docs/concepts/policies","children":"ポリシー"}],"：CreationPolicy、DeletionPolicy、ConflictPolicy、PatchStrategy"]}],"\n",["$","li",null,{"children":[["$","$L21",null,{"href":"/ja/docs/guides/templates","children":"テンプレート"}],"：テンプレートの構文と使える関数"]}],"\n"]}]
+6c:["$","script","script-0",{"src":"/_next/static/chunks/1qj06d7xk_d9y.js","async":true}]
+6d:["$","script","script-1",{"src":"/_next/static/chunks/1l0imner_oc8s.js","async":true}]
+6e:["$","script","script-2",{"src":"/_next/static/chunks/15-vpeq4qhm_u.js","async":true}]
+6f:["$","script","script-3",{"src":"/_next/static/chunks/1bwr-y-cl4_q7.js","async":true}]
+70:["$","$L7b",null,{"children":["$","$76",null,{"name":"Next.MetadataOutlet","children":"$@7c"}]}]
+7a:true
+a:300
+7c:null
+a:C
+79:0
+8:"$undefined"
+78:"$undefined"
+71:"$undefined"

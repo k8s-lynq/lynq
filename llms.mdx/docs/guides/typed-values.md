@@ -1,11 +1,11 @@
 # Template Type Conversion (/docs/guides/typed-values)
 
-&lt;Badge type="tip" text="^1.1.15" />
+Available since Lynq 1.1.15.
 
 The `int`, `float` and `bool` template functions render a quoted template expression as an integer, a float or a boolean in the applied resource.
 
 <Callout type="info" title="Related pages">
-- [Templates Overview](/docs/guides/templates): quick start
+- [Templates](/docs/guides/templates): quick start
 - [Template Syntax Reference](/docs/guides/template-functions): variables and functions
 </Callout>
 
@@ -192,4 +192,4 @@ The marker keeps the type through rendering, so the value can be converted back 
 ## See Also [#see-also]
 
 - [Template Syntax Reference](/docs/guides/template-functions): all variables and functions
-- [Debugging & Migration](/docs/guides/debug-templates): type-related error messages and fixes
+- [Template Debugging & Migration](/docs/guides/debug-templates): type-related error messages and fixes

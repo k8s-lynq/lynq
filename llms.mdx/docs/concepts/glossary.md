@@ -1,16 +1,16 @@
 # Glossary (/docs/concepts/glossary)
 
-Definitions of the terms these docs use. Each links to the page that explains it in full.
+Definitions of the terms these docs use. Most link to the page that explains them in full.
 
 ## Index [#index]
 
-[A](#a) · [C](#c) · [D](#d) · [E](#e) · [F](#f) · [H](#h) · [L](#l) · [M](#m) · [N](#n) · [O](#o) · [P](#p) · [R](#r) · [S](#s) · [T](#t) · [V](#v) · [W](#w)
+[A](#a) · [C](#c) · [D](#d) · [E](#e) · [F](#f) · [H](#h) · [I](#i) · [L](#l) · [M](#m) · [N](#n) · [O](#o) · [P](#p) · [R](#r) · [S](#s) · [T](#t) · [V](#v) · [W](#w)
 
 ---
 
 ## A [#a]
 
-**activate**: the column that decides whether a row provisions resources. Accepted truthy values: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Everything else (including `NULL`) is inactive. → [Datasource](/docs/guides/datasource)
+**activate**: the column that decides whether a row provisions resources. Accepted truthy values: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Everything else (including `NULL`) is inactive. → [Datasource Configuration](/docs/guides/datasource)
 
 **appliedResources**: a LynqNode `status` field that lists every managed resource as `kind/namespace/name@id`. Lynq uses it to find orphans: resources in `appliedResources` but not in the current template become orphans.
 
@@ -22,7 +22,7 @@ Definitions of the terms these docs use. Each links to the page that explains it
 
 **cert-manager**: a required Kubernetes add-on (v1.13.0+) that issues the TLS certificates for Lynq's admission webhooks. → [Installation](/docs/install)
 
-**ConflictPolicy**: the per-resource policy for a field owner conflict during SSA. `Stuck` (default) stops reconciliation and marks the node Degraded; `Force` takes ownership with `force=true`. → [Policies](/docs/concepts/policies)
+**ConflictPolicy**: the per-resource policy for a field owner conflict during SSA. `Stuck` (default) leaves the conflicting resource unapplied, skips its dependents and marks the node Degraded; `Force` takes ownership with `force=true`. → [Policies](/docs/concepts/policies)
 
 **CreationPolicy**: the per-resource policy for updates. `WhenNeeded` (default) re-applies only when the rendered spec changes (and during periodic drift-correction); `Once` creates the resource once and never updates it again. → [Policies](/docs/concepts/policies)
 
@@ -44,7 +44,7 @@ Definitions of the terms these docs use. Each links to the page that explains it
 
 ## E [#e]
 
-**extraValueMappings**: an optional LynqHub field that maps more database columns to template variables. `extraValueMappings: planId: subscription_plan` makes `.planId` available in all templates. → [Datasource](/docs/guides/datasource)
+**extraValueMappings**: an optional LynqHub field that maps more database columns to template variables. `extraValueMappings: planId: subscription_plan` makes `.planId` available in all templates. → [Datasource Configuration](/docs/guides/datasource)
 
 ---
 
@@ -58,7 +58,7 @@ Definitions of the terms these docs use. Each links to the page that explains it
 
 ## H [#h]
 
-**hook (lifecycle hook)**: a Job a LynqForm runs at one point of each LynqNode's life: `preApply` before a new revision is applied, `postApply` after it is Ready, `preDelete` and `postDelete` around the node's deletion. It runs once per revision. See [Lifecycle Hooks](/docs/concepts/lifecycle-hooks).
+**hook (lifecycle hook)**: a Job a LynqForm runs at one point of each LynqNode's life: `preApply` before a new revision is applied, `postApply` after it is Ready, `preDelete` and `postDelete` around the node's deletion. Apply hooks run once per revision, and delete hooks once per deletion. See [Lifecycle Hooks](/docs/concepts/lifecycle-hooks).
 
 **hub**: short for LynqHub. See [LynqHub](/docs/reference/lynqhub).
 
@@ -135,7 +135,7 @@ Definitions of the terms these docs use. Each links to the page that explains it
 
 **skipOnDependencyFailure**: a boolean field on `TResource` (default `true`). When `true`, the resource is skipped if any of its dependencies failed. When `false`, it is applied anyway.
 
-**syncInterval**: the LynqHub field that sets how often the database is polled. Format: Go duration (`30s`, `1m`, `5m`). Default: `30s`. → [Datasource](/docs/guides/datasource)
+**syncInterval**: the LynqHub field that sets how often the database is polled. Format: Go duration (`30s`, `1m`, `5m`). Default: `30s`. → [Datasource Configuration](/docs/guides/datasource)
 
 ---
 
@@ -153,7 +153,7 @@ Definitions of the terms these docs use. Each links to the page that explains it
 
 ## V [#v]
 
-**valueMappings**: the required LynqHub field that maps database columns to the two required template variables: `uid` and `activate`. → [Datasource](/docs/guides/datasource)
+**valueMappings**: the required LynqHub field that maps database columns to the two required template variables: `uid` and `activate`. → [Datasource Configuration](/docs/guides/datasource)
 
 ---
 

@@ -26,7 +26,7 @@ flowchart LR
 ## Prerequisites [#prerequisites]
 
 <Callout type="info" title="Requirements">
-- Kubernetes cluster v1.20+
+- Kubernetes cluster v1.28+
 - Lynq installed
 - Git repository for storing manifests
 - Flux CLI v2.0+ (optional, for installation)
@@ -723,15 +723,15 @@ flux resume kustomization node-alpha-kustomization
 
 ## Integration with Other Tools [#integration-with-other-tools]
 
-### Sealed Secrets [#sealed-secrets]
+### SOPS [#sops]
 
-Encrypt Secrets before you commit them to Git:
+Encrypt Secrets with SOPS before you commit them to Git, and let Flux decrypt them:
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
 kind: LynqForm
 metadata:
-  name: node-with-sealed-secrets
+  name: node-with-sops
 spec:
   hubId: my-hub
   manifests:
@@ -757,7 +757,7 @@ spec:
           kind: GitRepository
           name: "{{ .uid }}-gitrepo"
 
-        # Decrypt SealedSecrets
+        # Decrypt SOPS-encrypted Secrets
         decryption:
           provider: sops
           secretRef:

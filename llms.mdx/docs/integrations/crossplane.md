@@ -33,7 +33,7 @@ flowchart LR
 
 ## Prerequisites [#prerequisites]
 
-- Kubernetes cluster v1.20+
+- Kubernetes cluster v1.28+
 - Lynq installed
 - Crossplane v1.14+ installed
 - AWS/GCP/Azure account with credentials
@@ -102,7 +102,7 @@ spec:
 EOF
 ```
 
-## Minimal Setup: Database per Node [#minimal-setup-database-per-node]
+## Minimal Setup: Schema per Node [#minimal-setup-schema-per-node]
 
 This LynqForm creates one PostgreSQL schema per row inside a shared database. It is the cheapest of the patterns on these pages, because all rows share one database:
 

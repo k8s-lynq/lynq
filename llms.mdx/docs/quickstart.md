@@ -175,6 +175,6 @@ kind delete cluster --name lynq
 ## Next [#next]
 
 - [Installation](/docs/install): a production or staging cluster
-- [Datasources](/docs/guides/datasource): connect your own database
+- [Datasource Configuration](/docs/guides/datasource): connect your own database
 - [Templates](/docs/guides/templates): what a LynqForm can render
 - [Policies](/docs/concepts/policies): keep resources on delete, take over existing ones, and the other policies

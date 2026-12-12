@@ -13,7 +13,7 @@ Lynq uses four reconciliation layers:
 
 Drift is corrected on two channels:
 
-- **Watch-driven**: an external edit that bumps `metadata.generation` or changes the `lynq.sh/applied-hash` annotation is corrected on the next reconcile, usually within 30 seconds.
+- **Watch-driven**: an external edit that changes or removes the `lynq.sh/applied-hash` annotation is corrected on the next reconcile, usually within 30 seconds. An edit that only bumps `metadata.generation` starts a reconcile, but the apply is skipped because the hash still matches.
 - **Periodic force-reapply (about 10 minutes)**: an external edit that kept `applied-hash` is corrected on the next force-reapply. The longer window keeps every apply to one API write, with no follow-up MergePatch.
 
 ## Configuration Tuning [#configuration-tuning]
@@ -311,7 +311,7 @@ Performance Issue?
 # Check reconciliation times
 kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Reconciliation completed"
 
-# Reduce sync interval if database is slow
+# Sync less often if the database is slow
 kubectl patch lynqhub my-hub --type=merge -p '{"spec":{"source":{"syncInterval":"2m"}}}'
 ```
 
@@ -352,6 +352,6 @@ kubectl top pods -n lynq-system --watch
 ## See Also [#see-also]
 
 - [Monitoring](/docs/operate/monitoring): metrics catalog and dashboards
-- [Prometheus Queries](/docs/operate/prometheus-queries): PromQL examples
+- [Prometheus Query Examples](/docs/operate/prometheus-queries): PromQL examples
 - [Configuration](/docs/reference/configuration): every operator flag
 - [Troubleshooting](/docs/operate/troubleshooting): common issues and fixes

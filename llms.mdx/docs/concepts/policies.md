@@ -219,7 +219,7 @@ Every reason is listed in [Monitoring → Events](/docs/operate/monitoring#event
 # Apply attempts by policy
 apply_attempts_total{kind="Deployment", conflict_policy="Stuck"}
 
-# Current conflicts
+# Conflicts counted so far (a counter)
 lynqnode_conflicts_total{lynqnode="acme-web", conflict_policy="Stuck"}
 
 # Degraded nodes

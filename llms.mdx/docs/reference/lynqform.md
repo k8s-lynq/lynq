@@ -6,7 +6,7 @@
 
 LynqForm is the resource blueprint. It references a LynqHub and defines which Kubernetes resources to create for each active row, using Go templates. One LynqForm can reference one hub; one hub can be referenced by many forms.
 
-→ [Templates guide](/docs/guides/templates) · [Policies reference](/docs/concepts/policies) · [API index](/docs/reference/api)
+→ [Templates](/docs/guides/templates) · [Policies](/docs/concepts/policies) · [API index](/docs/reference/api)
 
 ## Spec [#spec]
 
@@ -96,7 +96,7 @@ All policies default to the safest option. Only specify what differs:
 | `conflictPolicy` | `Stuck` | `Stuck`, `Force` | `Force` is SSA-only; ignored by `merge` / `replace` |
 | `patchStrategy` | `apply` | `apply`, `merge`, `replace` | `apply` (SSA) is the only strategy that preserves fields owned by other controllers |
 
-→ [Policies reference](/docs/concepts/policies) for detailed behavior.
+→ [Policies](/docs/concepts/policies) for detailed behavior.
 
 ### `nameTemplate` [#nametemplate]
 

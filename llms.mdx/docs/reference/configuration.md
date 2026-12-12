@@ -33,11 +33,11 @@ args:
 
 **Concurrency guidance:**
 
-| Cluster scale | hub | form | node |
+| Scale | hub | form | node |
 |---------------|-----|------|------|
-| Small (&lt;50 nodes) | 3 | 5 | 10 |
-| Medium (50–500) | 5 | 8 | 20 |
-| Large (500+) | 8 | 10 | 30 |
+| Small (&lt;50 LynqNodes) | 3 | 5 | 10 |
+| Medium (50–500 LynqNodes) | 5 | 8 | 20 |
+| Large (500+ LynqNodes) | 8 | 10 | 30 |
 
 For more tuning options, see [Performance](/docs/operate/performance).
 
@@ -61,7 +61,7 @@ Increase memory before scaling beyond a few hundred LynqNodes — the controller
 
 | Topic | Where to configure | Reference |
 |-------|--------------------|-----------|
-| Database connection, sync interval, column mappings | `LynqHub` spec | [Datasource](/docs/guides/datasource) |
+| Database connection, sync interval, column mappings | `LynqHub` spec | [Datasource Configuration](/docs/guides/datasource) |
 | Resource blueprints, rollout settings | `LynqForm` spec | [Templates](/docs/guides/templates) |
 | CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy | Per-resource in `LynqForm` | [Policies](/docs/concepts/policies) |
 | Lifecycle hooks (migrations, smoke tests, external cleanup) | `LynqForm` `spec.hooks` | [Lifecycle hooks](/docs/concepts/lifecycle-hooks) |

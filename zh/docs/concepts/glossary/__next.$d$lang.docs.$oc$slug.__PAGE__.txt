@@ -1,0 +1,127 @@
+4:"$Sreact.fragment"
+5:"/_next/static/chunks/421c_el12128q.js"
+6:I[339756,["$5"],"default"]
+7:I[837457,["$5"],"default"]
+c:"/_next/static/chunks/2netfmstk3f1b.js"
+d:"/_next/static/chunks/38hboiv-q15gq.js"
+e:"/_next/static/chunks/3zsketc5g6m6z.js"
+f:"/_next/static/chunks/3uc5mai-mv_ni.js"
+10:"/_next/static/chunks/3hztpydkle1-1.js"
+11:"/_next/static/chunks/396uc-fkjgo-c.js"
+12:"/_next/static/chunks/1yb_o8_x4906o.js"
+13:"/_next/static/chunks/3170z06zn15o3.js"
+14:"/_next/static/chunks/1qj06d7xk_d9y.js"
+15:"/_next/static/chunks/1l0imner_oc8s.js"
+16:"/_next/static/chunks/15-vpeq4qhm_u.js"
+17:"/_next/static/chunks/1bwr-y-cl4_q7.js"
+18:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsPage"]
+19:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsTitle"]
+1a:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsDescription"]
+1b:"MarkdownCopyButton"
+1c:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"$1b"]
+1d:"ViewOptionsPopover"
+1e:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"$1d"]
+1f:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsBody"]
+20:I[494157,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"Heading"]
+21:I[647873,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"default"]
+71:"ViewportBoundary"
+72:I[897367,["$5"],"$71"]
+73:"MetadataBoundary"
+74:I[897367,["$5"],"$73"]
+75:"$Sreact.suspense"
+76:I[27201,["$5"],"IconMark"]
+9:X
+9:C
+a:X
+b:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$4","c",{"children":[["$","$L18",null,{"toc":[{"depth":2,"url":"#index","title":"索引"},{"depth":2,"url":"#a","title":"A"},{"depth":2,"url":"#c","title":"C"},{"depth":2,"url":"#d","title":"D"},{"depth":2,"url":"#e","title":"E"},{"depth":2,"url":"#f","title":"F"},{"depth":2,"url":"#h","title":"H"},{"depth":2,"url":"#i","title":"I"},{"depth":2,"url":"#l","title":"L"},{"depth":2,"url":"#m","title":"M"},{"depth":2,"url":"#n","title":"N"},{"depth":2,"url":"#o","title":"O"},{"depth":2,"url":"#p","title":"P"},{"depth":2,"url":"#r","title":"R"},{"depth":2,"url":"#s","title":"S"},{"depth":2,"url":"#t","title":"T"},{"depth":2,"url":"#v","title":"V"},{"depth":2,"url":"#w","title":"W"},{"depth":2,"url":"#see-also","title":"另请参阅"}],"children":[["$","script",null,{"type":"application/ld+json","dangerouslySetInnerHTML":{"__html":"{\"@context\":\"https://schema.org\",\"@type\":\"TechArticle\",\"headline\":\"术语表\",\"description\":\"Lynq 相关术语的定义：CRD、标签、注解、策略类型、模板函数，以及文档中用到的 Kubernetes 核心概念。\",\"url\":\"https://lynq.sh/zh/docs/concepts/glossary\",\"image\":\"https://lynq.sh/og/docs/concepts/glossary/image.png\"}"}}],["$","$L19",null,{"children":"术语表"}],["$","$L1a",null,{"className":"mb-0","children":"Lynq 相关术语的定义：CRD、标签、注解、策略类型、模板函数，以及文档中用到的 Kubernetes 核心概念。"}],["$","div",null,{"className":"flex flex-row gap-2 items-center border-b pb-6","children":[["$","$L1c",null,{"markdownUrl":"/llms.mdx/docs/concepts/glossary.md"}],["$","$L1e",null,{"markdownUrl":"/llms.mdx/docs/concepts/glossary.md","githubUrl":"https://github.com/k8s-lynq/lynq/blob/main/website/content/docs/concepts/glossary.mdx"}]]}],["$","$L1f",null,{"children":[["$","p",null,{"children":"本文档所用术语的定义。大多数条目附有详细说明页面的链接。"}],"\n",["$","$L20",null,{"as":"h2","id":"index","children":"索引"}],"\n",["$","p",null,{"children":[["$","$L21",null,{"href":"#a","children":"A"}]," · ",["$","$L21",null,{"href":"#c","children":"C"}]," · ",["$","$L21",null,{"href":"#d","children":"D"}]," · ",["$","$L21",null,{"href":"#e","children":"E"}]," · ",["$","$L21",null,{"href":"#f","children":"F"}]," · ",["$","$L21",null,{"href":"#h","children":"H"}]," · ",["$","$L21",null,{"href":"#i","children":"I"}]," · ",["$","$L21",null,{"href":"#l","children":"L"}]," · ",["$","$L21",null,{"href":"#m","children":"M"}]," · ",["$","$L21",null,{"href":"#n","children":"N"}]," · ",["$","$L21",null,{"href":"#o","children":"O"}]," · ",["$","$L21",null,{"href":"#p","children":"P"}]," · ",["$","$L21",null,{"href":"#r","children":"R"}]," · ",["$","$L21",null,{"href":"#s","children":"S"}]," · ",["$","$L21",null,{"href":"#t","children":"T"}]," · ",["$","$L21",null,{"href":"#v","children":"V"}]," · ",["$","$L21",null,{"href":"#w","children":"W"}]]}],"\n",["$","hr",null,{}],"\n",["$","$L20",null,{"as":"h2","id":"a","children":"A"}],"\n",["$","p",null,{"children":[["$","strong",null,{"children":"activate"}],"：决定一行是否要部署资源的列。以下值视为启用：",["$","code",null,{"children":"1"}],"、",["$","code",null,{"children":"true"}],"、",["$","code",null,{"children":"TRUE"}],"、",["$","code",null,{"children":"True"}],"、",["$","code",null,{"children":"yes"}],"、",["$","code",null,{"children":"YES"}],"、",["$","code",null,{"children":"Yes"}],"。其他值（包括 ",["$","code",null,{"children":"NULL"}],"）一律视为未启用。→ ",["$","$L21",null,{"href":"/zh/docs/guides/datasource","children":"配置数据源"}]]}],"\n",["$","p",null,{"children":[["$","strong",null,{"children":"appliedResources"}],"：LynqNode 的 ",["$","code",null,{"children":"status"}]," 字段，以 ",["$","code",null,{"children":"kind/namespace/name@id"}]," 的形式列出所有受管资源。Lynq 用它查找孤儿资源：在 ",["$","code",null,{"children":"appliedResources"}]," 里、但当前模板中已经没有的资源，就是孤儿资源。"]}],"\n",["$","hr",null,{}],"\n",["$","$L20",null,{"as":"h2","id":"c","children":"C"}],"\n",["$","p",null,{"children":[["$","strong",null,{"children":"cascade deletion（级联删除）"}],"：删除父资源时，子资源一并删除。删除 LynqHub 会移除它的所有 LynqNode CR，随后各 LynqNode 的 finalizer 按 ",["$","code",null,{"children":"deletionPolicy"}]," 清理资源。→ ",["$","$L21",null,{"href":"/zh/docs/guides/change-policies","children":"修改策略"}]]}],"\n",["$","p",null,{"children":[["$","strong",null,{"children":"cert-manager"}],"：必需的 Kubernetes 组件（v1.13.0+），为 Lynq 的准入 Webhook 签发 TLS 证书。→ ",["$","$L21",null,{"href":"/zh/docs/install","children":"安装"}]]}],"\n",["$","p",null,{"children":[["$","strong",null,{"children":"ConflictPolicy"}],"：资源级策略，决定 SSA 出现字段归属冲突时怎么办。",["$","code",null,{"children":"Stuck"}],"（默认）不应用冲突的资源，跳过依赖它的资源，并把 LynqNode 标记为 Degraded；",["$","code",null,{"children":"Force"}]," 用 ",["$","code",null,{"children":"force=true"}]," 夺取字段的管理权。→ ",["$","$L21",null,{"href":"/zh/docs/concepts/policies","children":"策略"}]]}],"\n",["$","p",null,{"children":[["$","strong",null,{"children":"CreationPolicy"}],"：资源级策略，决定资源之后是否更新。","$L22","（默认）只在渲染出的 spec 有变化时重新应用（定期修正漂移时也会）；","$L23"," 只创建一次，之后不再更新。→ ","$L24"]}],"\n","$L25","\n","$L26","\n","$L27","\n","$L28","\n","$L29","\n","$L2a","\n","$L2b","\n","$L2c","\n","$L2d","\n","$L2e","\n","$L2f","\n","$L30","\n","$L31","\n","$L32","\n","$L33","\n","$L34","\n","$L35","\n","$L36","\n","$L37","\n","$L38","\n","$L39","\n","$L3a","\n","$L3b","\n","$L3c","\n","$L3d","\n","$L3e","\n","$L3f","\n","$L40","\n","$L41","\n","$L42","\n","$L43","\n","$L44","\n","$L45","\n","$L46","\n","$L47","\n","$L48","\n","$L49","\n","$L4a","\n","$L4b","\n","$L4c","\n","$L4d","\n","$L4e","\n","$L4f","\n","$L50","\n","$L51","\n","$L52","\n","$L53","\n","$L54","\n","$L55","\n","$L56","\n","$L57","\n","$L58","\n","$L59","\n","$L5a","\n","$L5b","\n","$L5c","\n","$L5d","\n","$L5e","\n","$L5f","\n","$L60","\n","$L61","\n","$L62","\n","$L63","\n","$L64","\n","$L65","\n","$L66","\n","$L67","\n","$L68","\n","$L69","\n","$L6a"]}]]}],["$L6b","$L6c","$L6d","$L6e"],"$L6f"]}],"p":"$@70","v":null,"s":"$a"}}]]
+3:[["children",{"s":{"n":"slug","t":"oc","k":"concepts/glossary","s":[]},"h":65600,"d":{"r":["$","$4","c",{"children":[null,["$","$L6",null,{"parallelRouterKey":"children","template":["$","$L7",null,{}]}]]}],"p":"$@8","v":"$9","s":"$a"},"c":"$Qb"}]]
+2:[["children",{"s":"docs","h":131072,"c":"$Q3"}]]
+1:[["children",{"s":{"n":"lang","t":"d","k":"zh","s":["api","blog","changelog","compare","docs","examples","feed.xml","llms-full.txt","llms.mdx","llms.txt","notices","og","og-image.png","playground","roadmap"]},"h":196640,"c":"$Q2"}]]
+0:{"t":{"t":{"s":"","h":131152,"c":"$Q1"},"h":{"r":["$","$4","h",{"children":[null,["$","$L72",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#fafafa","media":"(prefers-color-scheme: light)"}],["$","meta","3",{"name":"theme-color","content":"#0a0b0d","media":"(prefers-color-scheme: dark)"}]]}],["$","$L74",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$75",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"术语表 | Lynq"}],["$","meta","1",{"name":"description","content":"Lynq 相关术语的定义：CRD、标签、注解、策略类型、模板函数，以及文档中用到的 Kubernetes 核心概念。"}],["$","link","2",{"rel":"manifest","href":"/site.webmanifest"}],["$","meta","3",{"name":"robots","content":"index, follow, max-image-preview:large, max-snippet:-1"}],["$","meta","4",{"name":"google-site-verification","content":"g7LPr3Wcm6hCm-Lm8iP5KVl11KvPv6Chxpjh3oNKHPw"}],["$","link","5",{"rel":"canonical","href":"https://lynq.sh/zh/docs/concepts/glossary"}],["$","link","6",{"rel":"alternate","hrefLang":"en","href":"https://lynq.sh/docs/concepts/glossary"}],["$","link","7",{"rel":"alternate","hrefLang":"ko","href":"https://lynq.sh/ko/docs/concepts/glossary"}],["$","link","8",{"rel":"alternate","hrefLang":"ja","href":"https://lynq.sh/ja/docs/concepts/glossary"}],["$","link","9",{"rel":"alternate","hrefLang":"zh-Hans","href":"https://lynq.sh/zh/docs/concepts/glossary"}],["$","link","10",{"rel":"alternate","hrefLang":"es","href":"https://lynq.sh/es/docs/concepts/glossary"}],["$","link","11",{"rel":"alternate","hrefLang":"de","href":"https://lynq.sh/de/docs/concepts/glossary"}],["$","link","12",{"rel":"alternate","hrefLang":"fr","href":"https://lynq.sh/fr/docs/concepts/glossary"}],["$","link","13",{"rel":"alternate","hrefLang":"pt-BR","href":"https://lynq.sh/pt/docs/concepts/glossary"}],["$","link","14",{"rel":"alternate","hrefLang":"x-default","href":"https://lynq.sh/docs/concepts/glossary"}],["$","meta","15",{"property":"og:title","content":"术语表 | Lynq"}],["$","meta","16",{"property":"og:description","content":"Lynq 相关术语的定义：CRD、标签、注解、策略类型、模板函数，以及文档中用到的 Kubernetes 核心概念。"}],["$","meta","17",{"property":"og:url","content":"https://lynq.sh/zh/docs/concepts/glossary"}],["$","meta","18",{"property":"og:site_name","content":"Lynq"}],["$","meta","19",{"property":"og:locale","content":"zh_Hans"}],["$","meta","20",{"property":"og:image","content":"https://lynq.sh/og/docs/concepts/glossary/image.png"}],["$","meta","21",{"property":"og:image:type","content":"image/png"}],["$","meta","22",{"property":"og:image:width","content":"1200"}],["$","meta","23",{"property":"og:image:height","content":"630"}],["$","meta","24",{"property":"og:image:alt","content":"Lynq | 术语表"}],["$","meta","25",{"property":"og:type","content":"website"}],["$","meta","26",{"name":"twitter:card","content":"summary_large_image"}],["$","meta","27",{"name":"twitter:title","content":"术语表 | Lynq"}],["$","meta","28",{"name":"twitter:description","content":"Lynq 相关术语的定义：CRD、标签、注解、策略类型、模板函数，以及文档中用到的 Kubernetes 核心概念。"}],["$","meta","29",{"name":"twitter:image","content":"https://lynq.sh/og/docs/concepts/glossary/image.png"}],["$","meta","30",{"name":"twitter:image:alt","content":"Lynq | 术语表"}],["$","meta","31",{"name":"twitter:image:type","content":"image/png"}],["$","meta","32",{"name":"twitter:image:width","content":"1200"}],["$","meta","33",{"name":"twitter:image:height","content":"630"}],["$","link","34",{"rel":"icon","href":"/favicon-32x32.png","sizes":"32x32","type":"image/png"}],["$","link","35",{"rel":"icon","href":"/favicon-16x16.png","sizes":"16x16","type":"image/png"}],["$","link","36",{"rel":"apple-touch-icon","href":"/apple-touch-icon.png"}],["$","$L76","37",{}]]}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":"$@77","v":null,"s":"$a"}},"a":"$@78","u":"$@79","b":"WCZZ11qfRx2wY9-9pKJkA"}
+7a:I[897367,["$5"],"OutletBoundary"]
+22:["$","code",null,{"children":"WhenNeeded"}]
+23:["$","code",null,{"children":"Once"}]
+24:["$","$L21",null,{"href":"/zh/docs/concepts/policies","children":"策略"}]
+25:["$","p",null,{"children":[["$","strong",null,{"children":"CRD（Custom Resource Definition，自定义资源定义）"}],"：为 Kubernetes 增加资源类型的扩展机制。Lynq 会安装三个：",["$","code",null,{"children":"lynqhubs.operator.lynq.sh"}],"、",["$","code",null,{"children":"lynqforms.operator.lynq.sh"}],"、",["$","code",null,{"children":"lynqnodes.operator.lynq.sh"}],"。"]}]
+26:["$","hr",null,{}]
+27:["$","$L20",null,{"as":"h2","id":"d","children":"D"}]
+28:["$","p",null,{"children":[["$","strong",null,{"children":"DAG（Directed Acyclic Graph，有向无环图）"}],"：由各资源的 ",["$","code",null,{"children":"dependIds"}]," 构成的依赖图。如果存在环，准入 Webhook 会拒绝。对图做拓扑排序，就得到应用顺序。"]}]
+29:["$","p",null,{"children":[["$","strong",null,{"children":"dependIds"}],"：",["$","code",null,{"children":"TResource"}]," 的数组字段，列出处理当前资源之前必须先应用的资源 ID（如果那个资源设置了 ",["$","code",null,{"children":"waitForReady: true"}],"，还必须已就绪）。→ ",["$","$L21",null,{"href":"/zh/docs/concepts/dependencies","children":"依赖"}]]}]
+2a:["$","p",null,{"children":[["$","strong",null,{"children":"DeletionPolicy"}],"：资源级策略，决定删除 LynqNode 时资源如何处理。",["$","code",null,{"children":"Delete"}],"（默认）会设置 ",["$","code",null,{"children":"ownerReference"}],"，由 Kubernetes 垃圾回收删除资源；",["$","code",null,{"children":"Retain"}]," 改用标签跟踪，资源留在集群里。采用哪种方式在创建资源时确定，而不是删除时。→ ",["$","$L21",null,{"href":"/zh/docs/concepts/policies","children":"策略"}]]}]
+2b:["$","p",null,{"children":[["$","strong",null,{"children":"drift detection（漂移检测）"}],"：发现并修正对受管资源的手动改动。Lynq 会响应子资源的 watch 事件，每 10 分钟重新应用一次全部资源（强制重新应用），并让每个 LynqNode 每 30 秒重新入队一次，刷新状态。"]}]
+2c:["$","hr",null,{}]
+2d:["$","$L20",null,{"as":"h2","id":"e","children":"E"}]
+2e:["$","p",null,{"children":[["$","strong",null,{"children":"extraValueMappings"}],"：LynqHub 的可选字段，把更多数据库列映射成模板变量。例如设置 ",["$","code",null,{"children":"extraValueMappings: planId: subscription_plan"}]," 后，所有模板都能使用 ",["$","code",null,{"children":".planId"}],"。→ ",["$","$L21",null,{"href":"/zh/docs/guides/datasource","children":"配置数据源"}]]}]
+2f:["$","hr",null,{}]
+30:["$","$L20",null,{"as":"h2","id":"f","children":"F"}]
+31:["$","p",null,{"children":[["$","strong",null,{"children":"fieldManager（字段管理器）"}],"：SSA 用来记录各字段归哪个客户端管理的标识。Lynq 的字段管理器是 ",["$","code",null,{"children":"lynq-operator"}],"。其他控制器的字段仍归它们自己管理。"]}]
+32:["$","p",null,{"children":[["$","strong",null,{"children":"finalizer"}],"：Kubernetes 的一种机制，清理完成之前阻止对象被删除。Lynq 会给每个 LynqNode CR 加上 ",["$","code",null,{"children":"lynqnode.operator.lynq.sh/finalizer"}],"，等资源清理完、删除钩子运行结束后，CR 才会移除。"]}]
+33:["$","hr",null,{}]
+34:["$","$L20",null,{"as":"h2","id":"h","children":"H"}]
+35:["$","p",null,{"children":[["$","strong",null,{"children":"hook（lifecycle hook，生命周期钩子）"}],"：LynqForm 在 LynqNode 生命周期的某个时间点运行的 Job。",["$","code",null,{"children":"preApply"}]," 在应用新的修订版本之前运行，",["$","code",null,{"children":"postApply"}]," 在就绪之后运行，",["$","code",null,{"children":"preDelete"}]," 和 ",["$","code",null,{"children":"postDelete"}]," 在删除前后运行。apply 钩子每个修订版本只运行一次，删除钩子每次删除只运行一次。参见",["$","$L21",null,{"href":"/zh/docs/concepts/lifecycle-hooks","children":"生命周期钩子"}],"。"]}]
+36:["$","p",null,{"children":[["$","strong",null,{"children":"hub"}],"：LynqHub 的简称。参见 ",["$","$L21",null,{"href":"/zh/docs/reference/lynqhub","children":"LynqHub"}],"。"]}]
+37:["$","hr",null,{}]
+38:["$","$L20",null,{"as":"h2","id":"i","children":"I"}]
+39:["$","p",null,{"children":[["$","strong",null,{"children":"Infrastructure as Data（IaD，基础设施即数据）"}],"：以数据库中的行作为基础设施的唯一事实来源。插入、更新或删除一行，对应的 Kubernetes 资源就随之创建、变更或移除。→ ",["$","$L21",null,{"href":"/zh/docs/why","children":"为什么用 Lynq"}]]}]
+3a:["$","hr",null,{}]
+3b:["$","$L20",null,{"as":"h2","id":"l","children":"L"}]
+3c:["$","p",null,{"children":[["$","strong",null,{"children":"LynqForm"}],"：定义每个启用的行要创建哪些资源的 CRD。每个 LynqForm 引用一个 LynqHub，并用 Go 模板列出资源（Deployment、Service 等）。→ ",["$","$L21",null,{"href":"/zh/docs/reference/lynqform","children":"API 参考"}]]}]
+3d:["$","p",null,{"children":[["$","strong",null,{"children":"LynqHub"}],"：定义数据源连接、同步间隔和列映射的 CRD。LynqHub 查询数据库，并创建或删除 LynqNode CR，使其与启用的行一致。→ ",["$","$L21",null,{"href":"/zh/docs/reference/lynqhub","children":"API 参考"}]]}]
+3e:["$","p",null,{"children":[["$","strong",null,{"children":"LynqNode"}],"：对应一个启用的行和一个 LynqForm 的 CRD。由 LynqHub 控制器创建，LynqNode 控制器负责调谐它的资源，并把资源状态记录在上面。→ ",["$","$L21",null,{"href":"/zh/docs/reference/lynqnode","children":"API 参考"}]]}]
+3f:["$","p",null,{"children":[["$","strong",null,{"children":["$","code",null,{"children":"lynq.sh/node"}]}],"：跨命名空间资源和 Namespace 资源上的标签，值为 LynqNode CR 的名称。在不能用 ",["$","code",null,{"children":"ownerReference"}]," 的地方，Lynq 用它跟踪资源。"]}]
+40:["$","p",null,{"children":[["$","strong",null,{"children":["$","code",null,{"children":"lynq.sh/node-namespace"}]}],"：跨命名空间资源上的标签，值为 LynqNode 所在的命名空间。"]}]
+41:["$","p",null,{"children":[["$","strong",null,{"children":["$","code",null,{"children":"lynq.sh/orphaned"}]}],"：LynqNode 被删除，或资源从模板中移除后，加在保留资源上的标签，值为 ",["$","code",null,{"children":"\"true\""}],"。查找孤儿资源：",["$","code",null,{"children":"kubectl get all -A -l lynq.sh/orphaned=true"}],"。"]}]
+42:["$","hr",null,{}]
+43:["$","$L20",null,{"as":"h2","id":"m","children":"M"}]
+44:["$","p",null,{"children":[["$","strong",null,{"children":"multi-form（多 LynqForm）"}],"：多个 LynqForm 引用同一个 LynqHub。每个启用的行与每个 LynqForm 的组合对应一个 LynqNode。一个 LynqHub 有 5 个启用的行和 3 个 LynqForm，就会创建 15 个 LynqNode。"]}]
+45:["$","hr",null,{}]
+46:["$","$L20",null,{"as":"h2","id":"n","children":"N"}]
+47:["$","p",null,{"children":[["$","strong",null,{"children":"nameTemplate"}],"：生成资源 ",["$","code",null,{"children":"metadata.name"}]," 的 Go 模板。结果必须是合法的 Kubernetes 名称（小写字母、数字、",["$","code",null,{"children":"-"}],"），且不超过 63 个字符。可以用 ",["$","code",null,{"children":"trunc63"}]," 截断超长的名称。"]}]
+48:["$","hr",null,{}]
+49:["$","$L20",null,{"as":"h2","id":"o","children":"O"}]
+4a:["$","p",null,{"children":[["$","strong",null,{"children":"orphan（孤儿资源）"}],"：Lynq 曾经管理、但已从模板中移除，或其 LynqNode 已被删除的资源。设置了 ",["$","code",null,{"children":"DeletionPolicy: Retain"}]," 的资源会成为孤儿资源，而不会被删除。"]}]
+4b:["$","p",null,{"children":[["$","strong",null,{"children":"orphan markers（孤儿标记）"}],"：加在保留资源上的标签和注解："]}]
+4c:["$","ul",null,{"children":["\n",["$","li",null,{"children":["$","code",null,{"children":"lynq.sh/orphaned: \"true\""}]}],"\n",["$","li",null,{"children":["$","code",null,{"children":"lynq.sh/orphaned-at: (RFC3339 timestamp)"}]}],"\n",["$","li",null,{"children":[["$","code",null,{"children":"lynq.sh/orphaned-reason: \"RemovedFromTemplate\""}]," 或 ",["$","code",null,{"children":"\"LynqNodeDeleted\""}]]}],"\n"]}]
+4d:["$","p",null,{"children":[["$","strong",null,{"children":"ownerReference"}],"：Kubernetes 元数据，让一个资源随另一个资源一起被垃圾回收。",["$","code",null,{"children":"DeletionPolicy: Delete"}]," 的资源有指向其 LynqNode 的 ",["$","code",null,{"children":"ownerReference"}],"，",["$","code",null,{"children":"DeletionPolicy: Retain"}]," 的资源没有。"]}]
+4e:["$","hr",null,{}]
+4f:["$","$L20",null,{"as":"h2","id":"p","children":"P"}]
+50:["$","p",null,{"children":[["$","strong",null,{"children":"PatchStrategy"}],"：资源级策略，决定用什么方式更新资源。可选 ",["$","code",null,{"children":"apply"}],"（默认，SSA）、",["$","code",null,{"children":"merge"}],"（strategic merge patch）、",["$","code",null,{"children":"replace"}],"（整体替换）。→ ",["$","$L21",null,{"href":"/zh/docs/concepts/policies","children":"策略"}]]}]
+51:["$","p",null,{"children":[["$","strong",null,{"children":"Playground"}],"：本站的一个页面，在浏览器里用 Lynq 自己的引擎，基于示例数据渲染 LynqForm。→ ",["$","$L21",null,{"href":"/zh/playground","children":"Playground"}]]}]
+52:["$","hr",null,{}]
+53:["$","$L20",null,{"as":"h2","id":"r","children":"R"}]
+54:["$","p",null,{"children":[["$","strong",null,{"children":"RecordOps"}],"：Lynq 的用语，指通过数据库操作（INSERT、UPDATE、DELETE）变更基础设施。参见",["$","$L21",null,{"href":"#i","children":"基础设施即数据"}],"。"]}]
+55:["$","p",null,{"children":[["$","strong",null,{"children":"reconciliation（调谐）"}],"：控制循环，把期望状态（模板和数据库中的行）与集群状态做比较，再应用差异。数据库同步、CRD 变更、子资源变更，或每 30 秒一次的定期重新入队都会触发。"]}]
+56:["$","p",null,{"children":[["$","strong",null,{"children":"revision（修订版本）"}],"：LynqNode 的期望状态，包括资源、apply 钩子和行中的值。LynqForm 或行有变更，就产生新的修订版本；定期强制重新应用和漂移修正不会。apply 钩子在每个修订版本只运行一次。参见",["$","$L21",null,{"href":"/zh/docs/concepts/lifecycle-hooks","children":"生命周期钩子"}],"。"]}]
+57:["$","hr",null,{}]
+58:["$","$L20",null,{"as":"h2","id":"s","children":"S"}]
+59:["$","p",null,{"children":[["$","strong",null,{"children":"Server-Side Apply（SSA）"}],"：Kubernetes API 的声明式更新机制，会记录每个字段由哪个字段管理器管理。Lynq 默认用 SSA 应用资源。每个控制器只管理自己设置的字段。"]}]
+5a:["$","p",null,{"children":[["$","strong",null,{"children":"skipOnDependencyFailure"}],"：",["$","code",null,{"children":"TResource"}]," 的布尔字段（默认 ",["$","code",null,{"children":"true"}],"）。为 ",["$","code",null,{"children":"true"}]," 时，任何一个依赖失败，就跳过该资源；为 ",["$","code",null,{"children":"false"}]," 时，照常应用。"]}]
+5b:["$","p",null,{"children":[["$","strong",null,{"children":"syncInterval"}],"：LynqHub 字段，设置多久轮询一次数据库。格式为 Go duration（",["$","code",null,{"children":"30s"}],"、",["$","code",null,{"children":"1m"}],"、",["$","code",null,{"children":"5m"}],"），默认 ",["$","code",null,{"children":"30s"}],"。→ ",["$","$L21",null,{"href":"/zh/docs/guides/datasource","children":"配置数据源"}]]}]
+5c:["$","hr",null,{}]
+5d:["$","$L20",null,{"as":"h2","id":"t","children":"T"}]
+5e:["$","p",null,{"children":[["$","strong",null,{"children":["$","code",null,{"children":"toHost"}]}],"：自定义模板函数。",["$","code",null,{"children":"{{ .nodeUrl | toHost }}"}]," 从 URL 字符串中提取主机名。"]}]
+5f:["$","p",null,{"children":[["$","strong",null,{"children":"topological sort（拓扑排序）"}],"：把依赖图转换成应用顺序的算法。先应用没有依赖的资源，再应用依赖它们的资源。"]}]
+60:["$","p",null,{"children":[["$","strong",null,{"children":"TResource"}],"：LynqForm 中每个资源条目的结构，包含 ",["$","code",null,{"children":"id"}],"、",["$","code",null,{"children":"spec"}],"、",["$","code",null,{"children":"nameTemplate"}],"、",["$","code",null,{"children":"dependIds"}],"、四种策略和就绪设置。→ ",["$","$L21",null,{"href":"/zh/docs/reference/lynqform","children":"API 参考"}]]}]
+61:["$","p",null,{"children":[["$","strong",null,{"children":["$","code",null,{"children":"trunc63"}]}],"：自定义模板函数，把字符串截断到 63 个字符（Kubernetes 名称的长度上限）。UID 可能很长时，在 ",["$","code",null,{"children":"nameTemplate"}]," 中使用。"]}]
+62:["$","hr",null,{}]
+63:["$","$L20",null,{"as":"h2","id":"v","children":"V"}]
+64:["$","p",null,{"children":[["$","strong",null,{"children":"valueMappings"}],"：LynqHub 的必填字段，把数据库列映射到两个必需的模板变量：",["$","code",null,{"children":"uid"}]," 和 ",["$","code",null,{"children":"activate"}],"。→ ",["$","$L21",null,{"href":"/zh/docs/guides/datasource","children":"配置数据源"}]]}]
+65:["$","hr",null,{}]
+66:["$","$L20",null,{"as":"h2","id":"w","children":"W"}]
+67:["$","p",null,{"children":[["$","strong",null,{"children":"waitForReady"}],"：",["$","code",null,{"children":"TResource"}]," 的布尔字段（默认 ",["$","code",null,{"children":"true"}],"）。为 ",["$","code",null,{"children":"true"}]," 时，等该资源就绪后，Lynq 才应用依赖它的资源。→ ",["$","$L21",null,{"href":"/zh/docs/concepts/dependencies","children":"依赖"}]]}]
+68:["$","hr",null,{}]
+69:["$","$L20",null,{"as":"h2","id":"see-also","children":"另请参阅"}]
+6a:["$","ul",null,{"children":["\n",["$","li",null,{"children":[["$","$L21",null,{"href":"/zh/docs/why","children":"为什么用 Lynq"}],"：Lynq 是什么、什么时候用"]}],"\n",["$","li",null,{"children":[["$","$L21",null,{"href":"/zh/docs/concepts/how-it-works","children":"架构"}],"：三个控制器的设计"]}],"\n",["$","li",null,{"children":[["$","$L21",null,{"href":"/zh/docs/concepts/policies","children":"策略"}],"：CreationPolicy、DeletionPolicy、ConflictPolicy、PatchStrategy"]}],"\n",["$","li",null,{"children":[["$","$L21",null,{"href":"/zh/docs/guides/templates","children":"模板"}],"：模板语法和可用函数"]}],"\n"]}]
+6b:["$","script","script-0",{"src":"/_next/static/chunks/1qj06d7xk_d9y.js","async":true}]
+6c:["$","script","script-1",{"src":"/_next/static/chunks/1l0imner_oc8s.js","async":true}]
+6d:["$","script","script-2",{"src":"/_next/static/chunks/15-vpeq4qhm_u.js","async":true}]
+6e:["$","script","script-3",{"src":"/_next/static/chunks/1bwr-y-cl4_q7.js","async":true}]
+6f:["$","$L7a",null,{"children":["$","$75",null,{"name":"Next.MetadataOutlet","children":"$@7b"}]}]
+79:true
+a:300
+7b:null
+a:C
+78:0
+8:"$undefined"
+77:"$undefined"
+70:"$undefined"

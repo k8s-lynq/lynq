@@ -1,0 +1,62 @@
+4:"$Sreact.fragment"
+5:"/_next/static/chunks/421c_el12128q.js"
+6:I[339756,["$5"],"default"]
+7:I[837457,["$5"],"default"]
+c:"/_next/static/chunks/2netfmstk3f1b.js"
+d:"/_next/static/chunks/38hboiv-q15gq.js"
+e:"/_next/static/chunks/3zsketc5g6m6z.js"
+f:"/_next/static/chunks/3uc5mai-mv_ni.js"
+10:"/_next/static/chunks/3hztpydkle1-1.js"
+11:"/_next/static/chunks/396uc-fkjgo-c.js"
+12:"/_next/static/chunks/1yb_o8_x4906o.js"
+13:"/_next/static/chunks/3170z06zn15o3.js"
+14:"/_next/static/chunks/1qj06d7xk_d9y.js"
+15:"/_next/static/chunks/1l0imner_oc8s.js"
+16:"/_next/static/chunks/15-vpeq4qhm_u.js"
+17:"/_next/static/chunks/1bwr-y-cl4_q7.js"
+18:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsPage"]
+19:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsTitle"]
+1a:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsDescription"]
+1b:"MarkdownCopyButton"
+1c:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"$1b"]
+1d:"ViewOptionsPopover"
+1e:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"$1d"]
+1f:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsBody"]
+20:I[647873,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"default"]
+2f:"ViewportBoundary"
+30:I[897367,["$5"],"$2f"]
+31:"MetadataBoundary"
+32:I[897367,["$5"],"$31"]
+33:"$Sreact.suspense"
+34:I[27201,["$5"],"IconMark"]
+9:X
+9:C
+a:X
+b:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$4","c",{"children":[["$","$L18",null,{"toc":[{"depth":2,"url":"#what-does-the-quick-start-scenario-cover","title":"“快速开始”场景包含哪些步骤？"},{"depth":2,"url":"#what-does-the-adoption-scenario-cover","title":"“接管现有资源”场景包含哪些内容？"},{"depth":2,"url":"#what-does-this-not-show","title":"这里体验不到什么？"},{"depth":2,"url":"#next","title":"下一步"}],"children":[["$","script",null,{"type":"application/ld+json","dangerouslySetInnerHTML":{"__html":"{\"@context\":\"https://schema.org\",\"@type\":\"TechArticle\",\"headline\":\"在浏览器里试用 Lynq\",\"description\":\"不用安装，在浏览器里就能运行 Lynq：可以用本站的 Playground，也可以用 Killercoda 上的一次性 Kubernetes 集群。插入一行，看资源创建出来；停用这一行，看资源被清理。\",\"url\":\"https://lynq.sh/zh/docs/try\",\"image\":\"https://lynq.sh/og/docs/try/image.png\"}"}}],["$","$L19",null,{"children":"在浏览器里试用 Lynq"}],["$","$L1a",null,{"className":"mb-0","children":"不用安装，在浏览器里就能运行 Lynq：可以用本站的 Playground，也可以用 Killercoda 上的一次性 Kubernetes 集群。插入一行，看资源创建出来；停用这一行，看资源被清理。"}],["$","div",null,{"className":"flex flex-row gap-2 items-center border-b pb-6","children":[["$","$L1c",null,{"markdownUrl":"/llms.mdx/docs/try.md"}],["$","$L1e",null,{"markdownUrl":"/llms.mdx/docs/try.md","githubUrl":"https://github.com/k8s-lynq/lynq/blob/main/website/content/docs/try.mdx"}]]}],["$","$L1f",null,{"children":[["$","p",null,{"children":"不用安装，有两种方式可以试用 Lynq："}],"\n",["$","ul",null,{"children":["\n",["$","li",null,{"children":[["$","strong",null,{"children":["$","$L20",null,{"href":"/zh/playground","children":"Playground"}]}],"：直接在本站运行，不用启动集群。跟着引导，用 SQL 和 kubectl 操作模拟的数据表和集群，所有对象都由 Lynq 自己的引擎渲染。适合了解行、LynqForm 和 LynqNode 之间的关系，以及模板出错时是什么样子。"]}],"\n",["$","li",null,{"children":[["$","strong",null,{"children":"Killercoda"}],"：浏览器里的真实单节点 Kubernetes 集群，运行的就是 Lynq Operator。启动大约需要一分钟，每一步都给出了命令。适合观察真实的 Pod、事件和耗时。关闭标签页后，集群随即销毁。"]}],"\n"]}],"\n",["$","figure",null,{"className":"not-prose my-6","children":[["$","img",null,{"src":"/captures/playground-light.png","alt":"Lynq Playground。左侧是 customers 表，acme 和 gamma 已启用，beta 未启用；右侧是模拟集群，acme 和 gamma 各有一个 LynqNode、Deployment、Service 和 Pod。","width":1440,"height":900,"loading":"lazy","className":"w-full rounded-lg border border-fd-border dark:hidden"}],["$","img",null,{"src":"/captures/playground-dark.png","alt":"Lynq Playground。左侧是 customers 表，acme 和 gamma 已启用，beta 未启用；右侧是模拟集群，acme 和 gamma 各有一个 LynqNode、Deployment、Service 和 Pod。","width":1440,"height":900,"loading":"lazy","className":"hidden w-full rounded-lg border border-fd-border dark:block"}],["$","figcaption",null,{"className":"mt-2 text-sm text-fd-muted-foreground","children":"Playground"}]]}],"\n",["$","div",null,{"children":[["$","$L20",null,{"href":"https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart","data-card":true,"className":"block rounded-xl border bg-fd-card p-4 text-fd-card-foreground transition-colors @max-lg:col-span-full hover:bg-fd-accent/80","children":[null,["$","h3",null,{"className":"not-prose mb-1 text-sm font-medium","children":"快速开始（约 10 分钟）"}],["$","p",null,{"className":"my-0! text-sm text-fd-muted-foreground","children":"安装 Lynq，连接 MySQL 表，应用 LynqForm，然后增加和停用几行数据，看资源跟着变化。"}],["$","div",null,{"className":"text-sm text-fd-muted-foreground prose-no-margin empty:hidden"}]]}],["$","$L20",null,{"href":"https://killercoda.com/lynq-operator/course/killercoda/lynq-existing-resources","data-card":true,"className":"block rounded-xl border bg-fd-card p-4 text-fd-card-foreground transition-colors @max-lg:col-span-full hover:bg-fd-accent/80","children":[null,["$","h3",null,{"className":"not-prose mb-1 text-sm font-medium","children":"接管现有资源"}],["$","p",null,{"className":"my-0! text-sm text-fd-muted-foreground","children":"用 conflictPolicy: Force 接管已有的 Deployment，之后由数据库驱动。"}],["$","div",null,{"className":"text-sm text-fd-muted-foreground prose-no-margin empty:hidden"}]]}]],"className":"grid grid-cols-2 gap-3 @container"}],"\n","$L21","\n","$L22","\n","$L23","\n","$L24","\n","$L25","\n","$L26","\n","$L27","\n","$L28"]}]]}],["$L29","$L2a","$L2b","$L2c"],"$L2d"]}],"p":"$@2e","v":null,"s":"$a"}}]]
+3:[["children",{"s":{"n":"slug","t":"oc","k":"try","s":[]},"h":65600,"d":{"r":["$","$4","c",{"children":[null,["$","$L6",null,{"parallelRouterKey":"children","template":["$","$L7",null,{}]}]]}],"p":"$@8","v":"$9","s":"$a"},"c":"$Qb"}]]
+2:[["children",{"s":"docs","h":131072,"c":"$Q3"}]]
+1:[["children",{"s":{"n":"lang","t":"d","k":"zh","s":["api","blog","changelog","compare","docs","examples","feed.xml","llms-full.txt","llms.mdx","llms.txt","notices","og","og-image.png","playground","roadmap"]},"h":196640,"c":"$Q2"}]]
+0:{"t":{"t":{"s":"","h":131152,"c":"$Q1"},"h":{"r":["$","$4","h",{"children":[null,["$","$L30",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#fafafa","media":"(prefers-color-scheme: light)"}],["$","meta","3",{"name":"theme-color","content":"#0a0b0d","media":"(prefers-color-scheme: dark)"}]]}],["$","$L32",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$33",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"在浏览器里试用 Lynq | Lynq"}],["$","meta","1",{"name":"description","content":"不用安装，在浏览器里就能运行 Lynq：可以用本站的 Playground，也可以用 Killercoda 上的一次性 Kubernetes 集群。插入一行，看资源创建出来；停用这一行，看资源被清理。"}],["$","link","2",{"rel":"manifest","href":"/site.webmanifest"}],["$","meta","3",{"name":"robots","content":"index, follow, max-image-preview:large, max-snippet:-1"}],["$","meta","4",{"name":"google-site-verification","content":"g7LPr3Wcm6hCm-Lm8iP5KVl11KvPv6Chxpjh3oNKHPw"}],["$","link","5",{"rel":"canonical","href":"https://lynq.sh/zh/docs/try"}],["$","link","6",{"rel":"alternate","hrefLang":"en","href":"https://lynq.sh/docs/try"}],["$","link","7",{"rel":"alternate","hrefLang":"ko","href":"https://lynq.sh/ko/docs/try"}],["$","link","8",{"rel":"alternate","hrefLang":"ja","href":"https://lynq.sh/ja/docs/try"}],["$","link","9",{"rel":"alternate","hrefLang":"zh-Hans","href":"https://lynq.sh/zh/docs/try"}],["$","link","10",{"rel":"alternate","hrefLang":"es","href":"https://lynq.sh/es/docs/try"}],["$","link","11",{"rel":"alternate","hrefLang":"de","href":"https://lynq.sh/de/docs/try"}],["$","link","12",{"rel":"alternate","hrefLang":"fr","href":"https://lynq.sh/fr/docs/try"}],["$","link","13",{"rel":"alternate","hrefLang":"pt-BR","href":"https://lynq.sh/pt/docs/try"}],["$","link","14",{"rel":"alternate","hrefLang":"x-default","href":"https://lynq.sh/docs/try"}],["$","meta","15",{"property":"og:title","content":"在浏览器里试用 Lynq | Lynq"}],["$","meta","16",{"property":"og:description","content":"不用安装，在浏览器里就能运行 Lynq：可以用本站的 Playground，也可以用 Killercoda 上的一次性 Kubernetes 集群。插入一行，看资源创建出来；停用这一行，看资源被清理。"}],["$","meta","17",{"property":"og:url","content":"https://lynq.sh/zh/docs/try"}],["$","meta","18",{"property":"og:site_name","content":"Lynq"}],["$","meta","19",{"property":"og:locale","content":"zh_Hans"}],["$","meta","20",{"property":"og:image","content":"https://lynq.sh/og/docs/try/image.png"}],["$","meta","21",{"property":"og:image:type","content":"image/png"}],["$","meta","22",{"property":"og:image:width","content":"1200"}],["$","meta","23",{"property":"og:image:height","content":"630"}],["$","meta","24",{"property":"og:image:alt","content":"Lynq | 在浏览器里试用 Lynq"}],["$","meta","25",{"property":"og:type","content":"website"}],["$","meta","26",{"name":"twitter:card","content":"summary_large_image"}],["$","meta","27",{"name":"twitter:title","content":"在浏览器里试用 Lynq | Lynq"}],["$","meta","28",{"name":"twitter:description","content":"不用安装，在浏览器里就能运行 Lynq：可以用本站的 Playground，也可以用 Killercoda 上的一次性 Kubernetes 集群。插入一行，看资源创建出来；停用这一行，看资源被清理。"}],["$","meta","29",{"name":"twitter:image","content":"https://lynq.sh/og/docs/try/image.png"}],["$","meta","30",{"name":"twitter:image:alt","content":"Lynq | 在浏览器里试用 Lynq"}],["$","meta","31",{"name":"twitter:image:type","content":"image/png"}],["$","meta","32",{"name":"twitter:image:width","content":"1200"}],["$","meta","33",{"name":"twitter:image:height","content":"630"}],["$","link","34",{"rel":"icon","href":"/favicon-32x32.png","sizes":"32x32","type":"image/png"}],["$","link","35",{"rel":"icon","href":"/favicon-16x16.png","sizes":"16x16","type":"image/png"}],["$","link","36",{"rel":"apple-touch-icon","href":"/apple-touch-icon.png"}],["$","$L34","37",{}]]}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":"$@35","v":null,"s":"$a"}},"a":"$@36","u":"$@37","b":"WCZZ11qfRx2wY9-9pKJkA"}
+38:I[494157,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"Heading"]
+39:I[897367,["$5"],"OutletBoundary"]
+21:["$","$L38",null,{"as":"h2","id":"what-does-the-quick-start-scenario-cover","children":"“快速开始”场景包含哪些步骤？"}]
+22:["$","ol",null,{"children":["\n",["$","li",null,{"children":[["$","strong",null,{"children":"安装依赖组件"}],"：cert-manager。"]}],"\n",["$","li",null,{"children":[["$","strong",null,{"children":"部署 Lynq Operator"}],"。"]}],"\n",["$","li",null,{"children":[["$","strong",null,{"children":"准备 MySQL 数据库"}],"，并写入示例数据。"]}],"\n",["$","li",null,{"children":[["$","strong",null,{"children":"创建 LynqHub"}],"，读取这张表。"]}],"\n",["$","li",null,{"children":[["$","strong",null,{"children":"创建 LynqForm"}],"，定义每一行要创建哪些资源。"]}],"\n",["$","li",null,{"children":[["$","strong",null,{"children":"体验 LynqNode 的完整生命周期"}],"：插入、停用和更新行，观察 LynqNode 及其资源的变化。"]}],"\n"]}]
+23:["$","$L38",null,{"as":"h2","id":"what-does-the-adoption-scenario-cover","children":"“接管现有资源”场景包含哪些内容？"}]
+24:["$","p",null,{"children":["集群里一开始就有一些资源。你会创建与它们对应的 LynqHub 和 LynqForm，并设置 ",["$","code",null,{"children":"conflictPolicy: Force"}],"，让 Lynq 直接接管，而不是因冲突停下。接着修改行数据，可以看到这些资源跟着变化。在真实集群上使用 ",["$","code",null,{"children":"Force"}]," 之前，请先阅读",["$","$L20",null,{"href":"/zh/docs/concepts/policies","children":"冲突策略"}],"。"]}]
+25:["$","$L38",null,{"as":"h2","id":"what-does-this-not-show","children":"这里体验不到什么？"}]
+26:["$","ul",null,{"children":["\n",["$","li",null,{"children":"性能和规模：集群只有一个小节点。"}],"\n",["$","li",null,{"children":["你自己的数据库：场景使用自带的 MySQL。要连接自己的数据库，请在你的集群上",["$","$L20",null,{"href":"/zh/docs/install","children":"安装 Lynq"}],"。"]}],"\n",["$","li",null,{"children":"Lynq Dashboard。"}],"\n"]}]
+27:["$","$L38",null,{"as":"h2","id":"next","children":"下一步"}]
+28:["$","p",null,{"children":["按照",["$","$L20",null,{"href":"/zh/docs/quickstart","children":"快速开始"}],"，在自己的电脑上完成同样的流程。"]}]
+29:["$","script","script-0",{"src":"/_next/static/chunks/1qj06d7xk_d9y.js","async":true}]
+2a:["$","script","script-1",{"src":"/_next/static/chunks/1l0imner_oc8s.js","async":true}]
+2b:["$","script","script-2",{"src":"/_next/static/chunks/15-vpeq4qhm_u.js","async":true}]
+2c:["$","script","script-3",{"src":"/_next/static/chunks/1bwr-y-cl4_q7.js","async":true}]
+2d:["$","$L39",null,{"children":["$","$33",null,{"name":"Next.MetadataOutlet","children":"$@3a"}]}]
+37:true
+a:300
+3a:null
+a:C
+36:0
+8:"$undefined"
+35:"$undefined"
+2e:"$undefined"

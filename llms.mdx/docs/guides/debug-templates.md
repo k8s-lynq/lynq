@@ -3,7 +3,7 @@
 Debug a template by checking what the LynqNode stores, what the operator logs and which events it records. The error messages below each have a fix, and the last section migrates templates off the deprecated `.hostOrUrl` and `.host` variables.
 
 <Callout type="info" title="Related pages">
-- [Templates Overview](/docs/guides/templates): quick start
+- [Templates](/docs/guides/templates): quick start
 - [Template Syntax Reference](/docs/guides/template-functions): variables and functions
 - [Type Conversion](/docs/guides/typed-values): `int`, `float`, `bool`
 </Callout>
@@ -49,7 +49,7 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f \
     | grep -E "Failed to render resource|Reconciliation completed"
 ```
 
-A resource that fails to render logs `Failed to render resource` with its `id` and the template error. A LynqForm the LynqHub cannot render for a row logs `Failed to render template resources` with the row's `node`.
+A LynqForm the LynqHub cannot render for a row logs `Failed to render template resources` with the row's `node`.
 
 ### Method 3: Check LynqNode Events [#method-3-check-lynqnode-events]
 
@@ -58,8 +58,6 @@ A spec that fails to render is a `TemplateRenderError` event on the LynqNode. He
 <CapturedEvents name="ts-04-events-typo" />
 
 `TemplateRenderError` is a spec that failed at apply time. A name, label or annotation template that fails is reported earlier, on the LynqHub, as `TemplateRenderFailed`.
-
-The reasons to look for:
 
 [`lynq render`](/docs/reference/cli) renders a LynqForm against rows from a CSV or JSON file with the same code as the controllers, so it uses the same functions and fails on the same missing variables:
 

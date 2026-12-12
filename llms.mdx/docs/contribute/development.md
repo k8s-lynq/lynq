@@ -273,7 +273,7 @@ kubectl patch ns policy-test -p '{"metadata":{"finalizers":[]}}' --type=merge
 
 #### CI/CD Integration [#cicd-integration]
 
-On each push, GitHub Actions runs the same suite across three datasource fixtures and Kubernetes versions 1.32, 1.33 and 1.34. Each combination is split into eight test groups. See the [E2E workflow](https://github.com/k8s-lynq/lynq/blob/main/.github/workflows/test-e2e.yml).
+On pushes to main, on tags and on manual runs, GitHub Actions runs the same suite across three datasource fixtures and Kubernetes versions 1.32, 1.33 and 1.34, each combination split into eight test groups. A push to any other branch runs every group on MySQL but only the core group on PostgreSQL and SQLite. See the [E2E workflow](https://github.com/k8s-lynq/lynq/blob/main/.github/workflows/test-e2e.yml).
 
 ## Code Quality [#code-quality]
 
@@ -520,7 +520,7 @@ make generate manifests
 
 - [Contributing Guide](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)
 - [API Reference](/docs/reference/api)
-- [Architecture Overview](/index)
+- [Architecture](/docs/concepts/how-it-works)
 
 ## Local Development with Minikube [#local-development-with-minikube]
 
@@ -707,7 +707,7 @@ Then, in Delve:
 
 #### Debug Operator Logs [#debug-operator-logs]
 
-View operator logs at different verbosity levels:
+View the operator logs, or filter them:
 
 ```bash
 # Default logs
@@ -917,8 +917,8 @@ kubectl apply -f config/samples/
 #### Scenario 4: Testing Webhook Validation [#scenario-4-testing-webhook-validation]
 
 ```bash
-# 1. Modify webhook in api/v1/*_webhook.go
-vim api/v1/lynqform_webhook.go
+# 1. Modify webhook in internal/webhook/v1/*_webhook.go
+vim internal/webhook/v1/lynqform_webhook.go
 
 # 2. Must deploy to cluster (webhooks need TLS)
 ./scripts/deploy-to-minikube.sh
@@ -1075,5 +1075,5 @@ MINIKUBE_MEMORY=16384 \
 ### See Also [#see-also-1]
 
 - [Quick Start](/docs/quickstart): initial setup.
-- [Contributing](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md): contribution guidelines.
+- [Contributing Guide](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md): contribution guidelines.
 - [Troubleshooting](/docs/operate/troubleshooting): common issues.

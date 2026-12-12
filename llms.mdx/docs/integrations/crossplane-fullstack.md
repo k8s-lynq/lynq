@@ -16,7 +16,7 @@ For the minimal setup, see [Crossplane Integration](/docs/integrations/crossplan
 
 ## Prerequisites [#prerequisites]
 
-- Crossplane installed with AWS providers (RDS, S3, CloudFront, SQL). See [Crossplane Integration](/docs/integrations/crossplane#installation).
+- Crossplane installed with the AWS providers (RDS, S3, CloudFront) and the SQL provider. See [Crossplane Integration](/docs/integrations/crossplane#installation).
 - A shared RDS instance (Step 1 creates it).
 
 ## Step 1: Shared RDS Instance [#step-1-shared-rds-instance]

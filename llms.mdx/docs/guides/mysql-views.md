@@ -244,6 +244,6 @@ GRANT SELECT ON nodes.node_configs TO 'node_reader'@'%';
 
 ## See Also [#see-also]
 
-- [Datasource](/docs/guides/datasource): connection setup, column mappings, basic schema examples
+- [Datasource Configuration](/docs/guides/datasource): connection setup, column mappings, basic schema examples
 - [Templates](/docs/guides/templates): using mapped variables in LynqForm templates
 - [Contributing a Datasource](/docs/contribute/datasource-adapter): add support for another datasource

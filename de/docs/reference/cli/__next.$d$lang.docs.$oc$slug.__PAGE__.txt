@@ -1,0 +1,156 @@
+4:"$Sreact.fragment"
+5:"/_next/static/chunks/421c_el12128q.js"
+6:I[339756,["$5"],"default"]
+7:I[837457,["$5"],"default"]
+c:"/_next/static/chunks/2netfmstk3f1b.js"
+d:"/_next/static/chunks/38hboiv-q15gq.js"
+e:"/_next/static/chunks/3zsketc5g6m6z.js"
+f:"/_next/static/chunks/3uc5mai-mv_ni.js"
+10:"/_next/static/chunks/3hztpydkle1-1.js"
+11:"/_next/static/chunks/396uc-fkjgo-c.js"
+12:"/_next/static/chunks/1yb_o8_x4906o.js"
+13:"/_next/static/chunks/3170z06zn15o3.js"
+14:"/_next/static/chunks/1qj06d7xk_d9y.js"
+15:"/_next/static/chunks/1l0imner_oc8s.js"
+16:"/_next/static/chunks/15-vpeq4qhm_u.js"
+17:"/_next/static/chunks/1bwr-y-cl4_q7.js"
+18:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsPage"]
+19:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsTitle"]
+1a:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsDescription"]
+1b:"MarkdownCopyButton"
+1c:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"$1b"]
+1d:"ViewOptionsPopover"
+1e:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"$1d"]
+1f:I[298330,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"DocsBody"]
+20:I[647873,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"default"]
+21:I[494157,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"Heading"]
+22:I[144324,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"CodeBlock"]
+23:I[144324,["$5","$c","$d","$e","$f","$10","$11","$12","$13","$14","$15","$16","$17"],"Pre"]
+3a:"ViewportBoundary"
+3b:I[897367,["$5"],"$3a"]
+3c:"MetadataBoundary"
+3d:I[897367,["$5"],"$3c"]
+3e:"$Sreact.suspense"
+3f:I[27201,["$5"],"IconMark"]
+9:X
+9:C
+a:X
+b:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$4","c",{"children":[["$","$L18",null,{"toc":[{"depth":2,"url":"#install","title":"Installation"},{"depth":2,"url":"#example","title":"Beispiel"},{"depth":2,"url":"#rows","title":"Zeilen"},{"depth":2,"url":"#flags","title":"Flags"},{"depth":2,"url":"#what-it-does-not-show","title":"Was die Ausgabe nicht zeigt"},{"depth":2,"url":"#exit-status","title":"Exit-Status"}],"children":[["$","script",null,{"type":"application/ld+json","dangerouslySetInnerHTML":{"__html":"{\"@context\":\"https://schema.org\",\"@type\":\"TechArticle\",\"headline\":\"lynq render (CLI)\",\"description\":\"Eine LynqForm mit Zeilen aus einer CSV- oder JSON-Datei rendern und sehen, welche Objekte Lynq anwenden würde. Ohne Cluster, ohne Datenbank, mit demselben Code wie die Controller.\",\"url\":\"https://lynq.sh/de/docs/reference/cli\",\"image\":\"https://lynq.sh/og/docs/reference/cli/image.png\"}"}}],["$","$L19",null,{"children":"lynq render (CLI)"}],["$","$L1a",null,{"className":"mb-0","children":"Eine LynqForm mit Zeilen aus einer CSV- oder JSON-Datei rendern und sehen, welche Objekte Lynq anwenden würde. Ohne Cluster, ohne Datenbank, mit demselben Code wie die Controller."}],["$","div",null,{"className":"flex flex-row gap-2 items-center border-b pb-6","children":[["$","$L1c",null,{"markdownUrl":"/llms.mdx/docs/reference/cli.md"}],["$","$L1e",null,{"markdownUrl":"/llms.mdx/docs/reference/cli.md","githubUrl":"https://github.com/k8s-lynq/lynq/blob/main/website/content/docs/reference/cli.mdx"}]]}],["$","$L1f",null,{"children":[["$","p",null,{"children":[["$","code",null,{"children":"lynq render"}]," zeigt, was Lynq für jede aktive Zeile anlegen würde: alle Objekte mit ausgefüllten Templates, in der Reihenfolge des Anwendens. Einen Cluster oder eine Datenbank brauchst du dafür nicht. Der Befehl verwendet denselben Code wie die Controller (",["$","code",null,{"children":"internal/render"}],"). Ausgabe und Fehler sind also dieselben wie bei einem echten LynqNode."]}],"\n",["$","p",null,{"children":["Damit prüfst du eine LynqForm vor dem Anwenden oder in der CI, oder du siehst dir an, was eine neue Spalte bewirkt. Im Browser geht dasselbe im ",["$","$L20",null,{"href":"/de/playground","children":"Playground"}],"."]}],"\n",["$","$L21",null,{"as":"h2","id":"install","children":"Installation"}],"\n",["$","p",null,{"children":[["$","code",null,{"children":"lynq render"}]," gibt es ab Lynq 1.2.0. Installiere es mit Go:"]}],"\n",["$","$L22",null,{"className":"shiki shiki-themes github-light github-dark","style":{"--shiki-light":"#24292e","--shiki-dark":"#e1e4e8","--shiki-light-bg":"#fff","--shiki-dark-bg":"#24292e"},"tabIndex":"0","icon":"<svg viewBox=\"0 0 24 24\"><path d=\"m 4,4 a 1,1 0 0 0 -0.7070312,0.2929687 1,1 0 0 0 0,1.4140625 L 8.5859375,11 3.2929688,16.292969 a 1,1 0 0 0 0,1.414062 1,1 0 0 0 1.4140624,0 l 5.9999998,-6 a 1.0001,1.0001 0 0 0 0,-1.414062 L 4.7070312,4.2929687 A 1,1 0 0 0 4,4 Z m 8,14 a 1,1 0 0 0 -1,1 1,1 0 0 0 1,1 h 8 a 1,1 0 0 0 1,-1 1,1 0 0 0 -1,-1 z\" fill=\"currentColor\" /></svg>","children":["$","$L23",null,{"children":["$","code",null,{"children":["$","span",null,{"className":"line","children":[["$","span",null,{"style":{"--shiki-light":"#6F42C1","--shiki-dark":"#B392F0"},"children":"go"}],["$","span",null,{"style":{"--shiki-light":"#032F62","--shiki-dark":"#9ECBFF"},"children":" install"}],["$","span",null,{"style":{"--shiki-light":"#032F62","--shiki-dark":"#9ECBFF"},"children":" github.com/k8s-lynq/lynq/cmd/lynq@latest"}]]}]}]}]}],"\n",["$","$L21",null,{"as":"h2","id":"example","children":"Beispiel"}],"\n",["$","p",null,{"children":["Aus ",["$","code",null,{"children":"examples/customer-web"}]," im Repository, mit der Tabelle als CSV-Datei:"]}],"\n",[["$","$L22","pre-0",{"className":"my-0 shiki shiki-themes github-light github-dark","style":{"--shiki-light":"#24292e","--shiki-dark":"#e1e4e8","--shiki-light-bg":"#fff","--shiki-dark-bg":"#24292e"},"tabIndex":"0","children":"$L24","title":"rows.csv"}]],"\n",["$L25","$L26"],"\n","$L27","\n","$L28","\n","$L29","\n","$L2a","\n","$L2b","\n","$L2c","\n","$L2d","\n","$L2e","\n","$L2f","\n","$L30","\n","$L31","\n","$L32","\n","$L33"]}]]}],["$L34","$L35","$L36","$L37"],"$L38"]}],"p":"$@39","v":null,"s":"$a"}}]]
+3:[["children",{"s":{"n":"slug","t":"oc","k":"reference/cli","s":[]},"h":65600,"d":{"r":["$","$4","c",{"children":[null,["$","$L6",null,{"parallelRouterKey":"children","template":["$","$L7",null,{}]}]]}],"p":"$@8","v":"$9","s":"$a"},"c":"$Qb"}]]
+2:[["children",{"s":"docs","h":131072,"c":"$Q3"}]]
+1:[["children",{"s":{"n":"lang","t":"d","k":"de","s":["api","blog","changelog","compare","docs","examples","feed.xml","llms-full.txt","llms.mdx","llms.txt","notices","og","og-image.png","playground","roadmap"]},"h":196640,"c":"$Q2"}]]
+0:{"t":{"t":{"s":"","h":131152,"c":"$Q1"},"h":{"r":["$","$4","h",{"children":[null,["$","$L3b",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#fafafa","media":"(prefers-color-scheme: light)"}],["$","meta","3",{"name":"theme-color","content":"#0a0b0d","media":"(prefers-color-scheme: dark)"}]]}],["$","$L3d",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$3e",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"lynq render (CLI) | Lynq"}],["$","meta","1",{"name":"description","content":"Eine LynqForm mit Zeilen aus einer CSV- oder JSON-Datei rendern und sehen, welche Objekte Lynq anwenden würde. Ohne Cluster, ohne Datenbank, mit demselben Code wie die Controller."}],["$","link","2",{"rel":"manifest","href":"/site.webmanifest"}],["$","meta","3",{"name":"robots","content":"index, follow, max-image-preview:large, max-snippet:-1"}],["$","meta","4",{"name":"google-site-verification","content":"g7LPr3Wcm6hCm-Lm8iP5KVl11KvPv6Chxpjh3oNKHPw"}],["$","link","5",{"rel":"canonical","href":"https://lynq.sh/de/docs/reference/cli"}],["$","link","6",{"rel":"alternate","hrefLang":"en","href":"https://lynq.sh/docs/reference/cli"}],["$","link","7",{"rel":"alternate","hrefLang":"ko","href":"https://lynq.sh/ko/docs/reference/cli"}],["$","link","8",{"rel":"alternate","hrefLang":"ja","href":"https://lynq.sh/ja/docs/reference/cli"}],["$","link","9",{"rel":"alternate","hrefLang":"zh-Hans","href":"https://lynq.sh/zh/docs/reference/cli"}],["$","link","10",{"rel":"alternate","hrefLang":"es","href":"https://lynq.sh/es/docs/reference/cli"}],["$","link","11",{"rel":"alternate","hrefLang":"de","href":"https://lynq.sh/de/docs/reference/cli"}],["$","link","12",{"rel":"alternate","hrefLang":"fr","href":"https://lynq.sh/fr/docs/reference/cli"}],["$","link","13",{"rel":"alternate","hrefLang":"pt-BR","href":"https://lynq.sh/pt/docs/reference/cli"}],["$","link","14",{"rel":"alternate","hrefLang":"x-default","href":"https://lynq.sh/docs/reference/cli"}],["$","meta","15",{"property":"og:title","content":"lynq render (CLI) | Lynq"}],["$","meta","16",{"property":"og:description","content":"Eine LynqForm mit Zeilen aus einer CSV- oder JSON-Datei rendern und sehen, welche Objekte Lynq anwenden würde. Ohne Cluster, ohne Datenbank, mit demselben Code wie die Controller."}],["$","meta","17",{"property":"og:url","content":"https://lynq.sh/de/docs/reference/cli"}],["$","meta","18",{"property":"og:site_name","content":"Lynq"}],["$","meta","19",{"property":"og:locale","content":"de"}],["$","meta","20",{"property":"og:image","content":"https://lynq.sh/og/docs/reference/cli/image.png"}],["$","meta","21",{"property":"og:image:type","content":"image/png"}],["$","meta","22",{"property":"og:image:width","content":"1200"}],["$","meta","23",{"property":"og:image:height","content":"630"}],["$","meta","24",{"property":"og:image:alt","content":"Lynq | lynq render (CLI)"}],["$","meta","25",{"property":"og:type","content":"website"}],["$","meta","26",{"name":"twitter:card","content":"summary_large_image"}],["$","meta","27",{"name":"twitter:title","content":"lynq render (CLI) | Lynq"}],["$","meta","28",{"name":"twitter:description","content":"Eine LynqForm mit Zeilen aus einer CSV- oder JSON-Datei rendern und sehen, welche Objekte Lynq anwenden würde. Ohne Cluster, ohne Datenbank, mit demselben Code wie die Controller."}],["$","meta","29",{"name":"twitter:image","content":"https://lynq.sh/og/docs/reference/cli/image.png"}],["$","meta","30",{"name":"twitter:image:alt","content":"Lynq | lynq render (CLI)"}],["$","meta","31",{"name":"twitter:image:type","content":"image/png"}],["$","meta","32",{"name":"twitter:image:width","content":"1200"}],["$","meta","33",{"name":"twitter:image:height","content":"630"}],["$","link","34",{"rel":"icon","href":"/favicon-32x32.png","sizes":"32x32","type":"image/png"}],["$","link","35",{"rel":"icon","href":"/favicon-16x16.png","sizes":"16x16","type":"image/png"}],["$","link","36",{"rel":"apple-touch-icon","href":"/apple-touch-icon.png"}],["$","$L3f","37",{}]]}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":"$@40","v":null,"s":"$a"}},"a":"$@41","u":"$@42","b":"WCZZ11qfRx2wY9-9pKJkA"}
+45:I[897367,["$5"],"OutletBoundary"]
+43:T4c3,<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">id,</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">active,</span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">image,</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">plan</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">acme,</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">1,</span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">nginx:1.27,</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">pro</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">beta,</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">0,</span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">nginx:1.27,</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">basic</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">gamma,</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">1,</span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">nginx:1.27,</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">basic</span></span>24:["$","$L23",null,{"children":["$","code","code-0",{"dangerouslySetInnerHTML":{"__html":"$43"}}]}]
+44:T125c,<span class="line"><span>$ lynq render --hub lynqhub.yaml -f lynqform.yaml --rows rows.csv --namespace customers</span></span>
+<span class="line"><span># LynqNode acme-web, resource app</span></span>
+<span class="line"><span>apiVersion: apps/v1</span></span>
+<span class="line"><span>kind: Deployment</span></span>
+<span class="line"><span>metadata:</span></span>
+<span class="line"><span>  annotations:</span></span>
+<span class="line"><span>    lynq.sh/deletion-policy: Delete</span></span>
+<span class="line"><span>  name: acme-web</span></span>
+<span class="line"><span>  namespace: customers</span></span>
+<span class="line"><span>spec:</span></span>
+<span class="line"><span>  replicas: 1</span></span>
+<span class="line"><span>  selector:</span></span>
+<span class="line"><span>    matchLabels:</span></span>
+<span class="line"><span>      app: acme-web</span></span>
+<span class="line"><span>  template:</span></span>
+<span class="line"><span>    metadata:</span></span>
+<span class="line"><span>      labels:</span></span>
+<span class="line"><span>        app: acme-web</span></span>
+<span class="line"><span>        plan: pro</span></span>
+<span class="line"><span>    spec:</span></span>
+<span class="line"><span>      containers:</span></span>
+<span class="line"><span>      - image: nginx:1.27</span></span>
+<span class="line"><span>        name: web</span></span>
+<span class="line"><span>        ports:</span></span>
+<span class="line"><span>        - containerPort: 80</span></span>
+<span class="line"><span>---</span></span>
+<span class="line"><span># LynqNode acme-web, resource svc</span></span>
+<span class="line"><span>apiVersion: v1</span></span>
+<span class="line"><span>kind: Service</span></span>
+<span class="line"><span>metadata:</span></span>
+<span class="line"><span>  annotations:</span></span>
+<span class="line"><span>    lynq.sh/deletion-policy: Delete</span></span>
+<span class="line"><span>  name: acme-web</span></span>
+<span class="line"><span>  namespace: customers</span></span>
+<span class="line"><span>spec:</span></span>
+<span class="line"><span>  ports:</span></span>
+<span class="line"><span>  - port: 80</span></span>
+<span class="line"><span>    targetPort: 80</span></span>
+<span class="line"><span>  selector:</span></span>
+<span class="line"><span>    app: acme-web</span></span>
+<span class="line"><span>---</span></span>
+<span class="line"><span># LynqNode gamma-web, resource app</span></span>
+<span class="line"><span>apiVersion: apps/v1</span></span>
+<span class="line"><span>kind: Deployment</span></span>
+<span class="line"><span>metadata:</span></span>
+<span class="line"><span>  annotations:</span></span>
+<span class="line"><span>    lynq.sh/deletion-policy: Delete</span></span>
+<span class="line"><span>  name: gamma-web</span></span>
+<span class="line"><span>  namespace: customers</span></span>
+<span class="line"><span>spec:</span></span>
+<span class="line"><span>  replicas: 1</span></span>
+<span class="line"><span>  selector:</span></span>
+<span class="line"><span>    matchLabels:</span></span>
+<span class="line"><span>      app: gamma-web</span></span>
+<span class="line"><span>  template:</span></span>
+<span class="line"><span>    metadata:</span></span>
+<span class="line"><span>      labels:</span></span>
+<span class="line"><span>        app: gamma-web</span></span>
+<span class="line"><span>        plan: basic</span></span>
+<span class="line"><span>    spec:</span></span>
+<span class="line"><span>      containers:</span></span>
+<span class="line"><span>      - image: nginx:1.27</span></span>
+<span class="line"><span>        name: web</span></span>
+<span class="line"><span>        ports:</span></span>
+<span class="line"><span>        - containerPort: 80</span></span>
+<span class="line"><span>---</span></span>
+<span class="line"><span># LynqNode gamma-web, resource svc</span></span>
+<span class="line"><span>apiVersion: v1</span></span>
+<span class="line"><span>kind: Service</span></span>
+<span class="line"><span>metadata:</span></span>
+<span class="line"><span>  annotations:</span></span>
+<span class="line"><span>    lynq.sh/deletion-policy: Delete</span></span>
+<span class="line"><span>  name: gamma-web</span></span>
+<span class="line"><span>  namespace: customers</span></span>
+<span class="line"><span>spec:</span></span>
+<span class="line"><span>  ports:</span></span>
+<span class="line"><span>  - port: 80</span></span>
+<span class="line"><span>    targetPort: 80</span></span>
+<span class="line"><span>  selector:</span></span>
+<span class="line"><span>    app: gamma-web</span></span>
+<span class="line"><span>---</span></span>
+<span class="line"><span># row beta is inactive: no LynqNode</span></span>25:[["$","$L22","pre-0",{"className":"my-0 shiki shiki-themes github-light github-dark","style":{"--shiki-light":"#24292e","--shiki-dark":"#e1e4e8","--shiki-light-bg":"#fff","--shiki-dark-bg":"#24292e"},"tabIndex":"0","children":["$","$L23",null,{"children":["$","code","code-0",{"dangerouslySetInnerHTML":{"__html":"$44"}}]}],"title":"Terminal"}]]
+26:["$","p",null,{"className":"mt-2 mb-6 text-xs text-fd-muted-foreground","children":["Echte Ausgabe der CLI, bei jedem Build der Website neu erzeugt mit"," ",["$","a",null,{"href":"https://github.com/k8s-lynq/lynq/blob/main/website/scripts/render-examples.mjs","className":"font-mono","children":"website/scripts/render-examples.mjs"}]]}]
+27:["$","p",null,{"children":[["$","code",null,{"children":"beta"}]," ist inaktiv und bekommt deshalb nichts. Über jedem Objekt stehen als Kommentar der LynqNode und die ID der Ressource."]}]
+28:["$","$L21",null,{"as":"h2","id":"rows","children":"Zeilen"}]
+29:["$","p",null,{"children":[["$","code",null,{"children":"--rows"}]," nimmt eine CSV-Datei mit Kopfzeile oder ein JSON-Array aus Objekten. Die Schlüssel sind ",["$","strong",null,{"children":"Spaltennamen"}]," wie in der Datenbank. ",["$","code",null,{"children":"valueMappings"}]," und ",["$","code",null,{"children":"extraValueMappings"}]," des LynqHubs machen daraus Template-Variablen, genau wie beim Lesen aus der Datenquelle."]}]
+2a:["$","div",null,{"className":"relative overflow-auto prose-no-margin my-6","tabIndex":0,"children":["$","table",null,{"children":[["$","thead",null,{"children":["$","tr",null,{"children":[["$","th",null,{"children":"In der Datei"}],["$","th",null,{"children":"Wird gelesen als"}]]}]}],["$","tbody",null,{"children":[["$","tr",null,{"children":[["$","td",null,{"children":"CSV-Zelle"}],["$","td",null,{"children":"String, wie er dasteht"}]]}],["$","tr",null,{"children":[["$","td",null,{"children":["JSON ",["$","code",null,{"children":"true"}]," / ",["$","code",null,{"children":"false"}]]}],["$","td",null,{"children":[["$","code",null,{"children":"\"1\""}]," / ",["$","code",null,{"children":"\"0\""}]]}]]}],["$","tr",null,{"children":[["$","td",null,{"children":"JSON-Zahl"}],["$","td",null,{"children":["Standardformat von Go: ",["$","code",null,{"children":"123456"}]," und ",["$","code",null,{"children":"1.5"}]," unverändert, ab ",["$","code",null,{"children":"1000000"}]," als ",["$","code",null,{"children":"1e+06"}],". Setze große Zahlen in Anführungszeichen, damit alle Ziffern erhalten bleiben"]}]]}],["$","tr",null,{"children":[["$","td",null,{"children":["JSON ",["$","code",null,{"children":"null"}]]}],["$","td",null,{"children":["$","code",null,{"children":"\"\""}]}]]}]]}]]}]}]
+2b:["$","p",null,{"children":["Eine Zeile ist aktiv, wenn in ihrer ",["$","code",null,{"children":"activate"}],"-Spalte ",["$","code",null,{"children":"1"}],", ",["$","code",null,{"children":"true"}],", ",["$","code",null,{"children":"TRUE"}],", ",["$","code",null,{"children":"True"}],", ",["$","code",null,{"children":"yes"}],", ",["$","code",null,{"children":"YES"}]," oder ",["$","code",null,{"children":"Yes"}]," steht. Dieselbe Regel gilt im LynqHub."]}]
+2c:["$","$L21",null,{"as":"h2","id":"flags","children":"Flags"}]
+2d:["$","div",null,{"className":"relative overflow-auto prose-no-margin my-6","tabIndex":0,"children":["$","table",null,{"children":[["$","thead",null,{"children":["$","tr",null,{"children":[["$","th",null,{"children":"Flag"}],["$","th",null,{"children":"Bedeutung"}]]}]}],["$","tbody",null,{"children":[["$","tr",null,{"children":[["$","td",null,{"children":["$","code",null,{"children":"--hub"}]}],["$","td",null,{"children":"Manifest des LynqHubs (Pflicht)"}]]}],["$","tr",null,{"children":[["$","td",null,{"children":["$","code",null,{"children":"-f"}]}],["$","td",null,{"children":"Manifest der LynqForm, bei mehreren mehrfach angeben (Pflicht)"}]]}],["$","tr",null,{"children":[["$","td",null,{"children":["$","code",null,{"children":"--rows"}]}],["$","td",null,{"children":["Datei mit den Zeilen, ",["$","code",null,{"children":".csv"}]," oder ",["$","code",null,{"children":".json"}]," (Pflicht)"]}]]}],["$","tr",null,{"children":[["$","td",null,{"children":["$","code",null,{"children":"--namespace"}]}],["$","td",null,{"children":["Namespace des LynqHubs, falls sein Manifest keinen nennt (Standard ",["$","code",null,{"children":"default"}],"). Dort landen LynqNodes und Ressourcen ohne ",["$","code",null,{"children":"targetNamespace"}]]}]]}],["$","tr",null,{"children":[["$","td",null,{"children":["$","code",null,{"children":"-o"}]}],["$","td",null,{"children":[["$","code",null,{"children":"yaml"}]," (Standard): die Objekte. ",["$","code",null,{"children":"json"}],": das ganze Ergebnis mit Abhängigkeitsebenen, inaktiven Zeilen und Fehlern"]}]]}]]}]]}]}]
+2e:["$","$L21",null,{"as":"h2","id":"what-it-does-not-show","children":"Was die Ausgabe nicht zeigt"}]
+2f:["$","ul",null,{"children":["\n",["$","li",null,{"children":[["$","strong",null,{"children":"Metadaten vom Anwenden."}]," Beim Anwenden ergänzt Lynq eine Owner Reference (oder Tracking-Labels bei Namespaces und Ressourcen in anderen Namespaces) und eigene Annotationen wie ",["$","code",null,{"children":"lynq.sh/applied-hash"}],". ",["$","code",null,{"children":"lynq render"}]," zeigt das Objekt davor."]}],"\n",["$","li",null,{"children":[["$","strong",null,{"children":"Zustand des Clusters."}]," Readiness, Konflikte mit vorhandenen Objekten und die Wirkung von Policies (",["$","code",null,{"children":"creationPolicy"}],", ",["$","code",null,{"children":"conflictPolicy"}],") gibt es nur im Cluster."]}],"\n",["$","li",null,{"children":[["$","strong",null,{"children":"Lifecycle-Hooks."}]," Die Jobs aus ",["$","code",null,{"children":"spec.hooks"}]," werden nicht gerendert. Ein Fehler in ihrem Template, auch bei ",["$","code",null,{"children":".hook.*"}]," oder ",["$","code",null,{"children":".deleteReason"}],", zeigt sich erst, wenn der Hook läuft: als Event ",["$","code",null,{"children":"HookFailed"}]," am LynqNode."]}],"\n",["$","li",null,{"children":[["$","strong",null,{"children":"Admission."}]," Der validierende Webhook prüft die LynqForm hier nicht. Was er ablehnen würde, lässt sich also trotzdem rendern. Zyklen und unbekannte ",["$","code",null,{"children":"dependIds"}]," meldet der Befehl, weil er den Abhängigkeitsgraphen aufbaut."]}],"\n"]}]
+30:["$","$L21",null,{"as":"h2","id":"exit-status","children":"Exit-Status"}]
+31:["$","p",null,{"children":["Mit ",["$","code",null,{"children":"-o yaml"}]," (Standard): ",["$","code",null,{"children":"0"}],", wenn sich jedes Objekt rendern ließ. ",["$","code",null,{"children":"1"}],", wenn eine Ressource scheiterte oder Lynq sie wegen einer gescheiterten Abhängigkeit überspringen würde (",["$","code",null,{"children":"skipOnDependencyFailure"}],", standardmäßig true). Statt des Objekts steht dann ein ",["$","code",null,{"children":"#"}],"-Kommentar in der Ausgabe."]}]
+32:["$","p",null,{"children":["Mit ",["$","code",null,{"children":"-o json"}],": ",["$","code",null,{"children":"0"}],", sobald das Ergebnis ausgegeben wurde. Fehler stehen als Felder im Ergebnis, prüfe sie in der CI also selbst."]}]
+33:["$","p",null,{"children":["In beiden Fällen: ",["$","code",null,{"children":"1"}],", wenn sich eine Eingabe nicht lesen lässt (der Fehler steht auf stderr als ",["$","code",null,{"children":"lynq render: …"}],"), und ",["$","code",null,{"children":"2"}],", wenn der Unterbefehl ",["$","code",null,{"children":"render"}]," fehlt."]}]
+34:["$","script","script-0",{"src":"/_next/static/chunks/1qj06d7xk_d9y.js","async":true}]
+35:["$","script","script-1",{"src":"/_next/static/chunks/1l0imner_oc8s.js","async":true}]
+36:["$","script","script-2",{"src":"/_next/static/chunks/15-vpeq4qhm_u.js","async":true}]
+37:["$","script","script-3",{"src":"/_next/static/chunks/1bwr-y-cl4_q7.js","async":true}]
+38:["$","$L45",null,{"children":["$","$3e",null,{"name":"Next.MetadataOutlet","children":"$@46"}]}]
+42:true
+a:300
+46:null
+a:C
+41:0
+8:"$undefined"
+40:"$undefined"
+39:"$undefined"

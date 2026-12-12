@@ -6,7 +6,7 @@
 
 LynqNode represents one active database row × one LynqForm combination. Created and deleted automatically by the LynqHub controller — users typically don't create or edit LynqNodes directly.
 
-→ [Resource lifecycle guide](/docs/concepts/lifecycle) · [API index](/docs/reference/api)
+→ [Resource Lifecycle](/docs/concepts/lifecycle) · [API index](/docs/reference/api)
 
 ## Spec [#spec]
 

@@ -3,9 +3,9 @@
 Lynq templates are Go `text/template` with the Sprig library and a few Lynq functions. A template reads the row's mapped columns and the LynqHub and LynqForm names as variables.
 
 <Callout type="info" title="Related pages">
-- [Templates Overview](/docs/guides/templates): quick start and best practices
+- [Templates](/docs/guides/templates): quick start and best practices
 - [Type Conversion](/docs/guides/typed-values): `int`, `float`, `bool` for Kubernetes fields
-- [Debugging & Migration](/docs/guides/debug-templates): errors and template migration
+- [Template Debugging & Migration](/docs/guides/debug-templates): errors and template migration
 </Callout>
 
 ## Available Variables [#available-variables]
@@ -71,14 +71,14 @@ These variables are deprecated since v1.1.11 and scheduled for removal in v1.3.0
 .host        # Auto-extracted host from .hostOrUrl
 ```
 
-**Migration:** map the column in `extraValueMappings` and use the `toHost()` function instead. See [Debugging & Migration](/docs/guides/debug-templates#migration-from-hostorurlhost).
+**Migration:** map the column in `extraValueMappings` and use the `toHost()` function instead. See [Template Debugging & Migration](/docs/guides/debug-templates#migration-from-hostorurlhost).
 </Callout>
 
 ---
 
 ## Built-in Custom Functions [#built-in-custom-functions]
 
-Every function Lynq adds to sprig. `int`, `float` and `bool` keep a value's type in the rendered manifest; see [Template Type Conversion](/docs/guides/typed-values).
+Every function Lynq adds to sprig. `int`, `float` and `bool` keep a value's type in the rendered manifest; see [Type Conversion](/docs/guides/typed-values).
 
 <TemplateFunctions />
 
@@ -305,7 +305,7 @@ env:
 
 ## See Also [#see-also]
 
-- [Templates Overview](/docs/guides/templates): quick start examples and best practices
+- [Templates](/docs/guides/templates): quick start examples and best practices
 - [Type Conversion](/docs/guides/typed-values): `int`, `float`, `bool` for numeric and boolean Kubernetes fields
-- [Debugging & Migration](/docs/guides/debug-templates): common errors and debugging tools
+- [Template Debugging & Migration](/docs/guides/debug-templates): common errors and debugging tools
 - [API Reference](/docs/reference/api): LynqForm CRD schema

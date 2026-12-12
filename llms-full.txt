@@ -491,17 +491,17 @@ The same check runs from the command line with [`lynq render`](/docs/reference/c
 
 # Glossary (/docs/concepts/glossary)
 
-Definitions of the terms these docs use. Each links to the page that explains it in full.
+Definitions of the terms these docs use. Most link to the page that explains them in full.
 
 ## Index [#index]
 
-[A](#a) · [C](#c) · [D](#d) · [E](#e) · [F](#f) · [H](#h) · [L](#l) · [M](#m) · [N](#n) · [O](#o) · [P](#p) · [R](#r) · [S](#s) · [T](#t) · [V](#v) · [W](#w)
+[A](#a) · [C](#c) · [D](#d) · [E](#e) · [F](#f) · [H](#h) · [I](#i) · [L](#l) · [M](#m) · [N](#n) · [O](#o) · [P](#p) · [R](#r) · [S](#s) · [T](#t) · [V](#v) · [W](#w)
 
 ---
 
 ## A [#a]
 
-**activate**: the column that decides whether a row provisions resources. Accepted truthy values: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Everything else (including `NULL`) is inactive. → [Datasource](/docs/guides/datasource)
+**activate**: the column that decides whether a row provisions resources. Accepted truthy values: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Everything else (including `NULL`) is inactive. → [Datasource Configuration](/docs/guides/datasource)
 
 **appliedResources**: a LynqNode `status` field that lists every managed resource as `kind/namespace/name@id`. Lynq uses it to find orphans: resources in `appliedResources` but not in the current template become orphans.
 
@@ -513,7 +513,7 @@ Definitions of the terms these docs use. Each links to the page that explains it
 
 **cert-manager**: a required Kubernetes add-on (v1.13.0+) that issues the TLS certificates for Lynq's admission webhooks. → [Installation](/docs/install)
 
-**ConflictPolicy**: the per-resource policy for a field owner conflict during SSA. `Stuck` (default) stops reconciliation and marks the node Degraded; `Force` takes ownership with `force=true`. → [Policies](/docs/concepts/policies)
+**ConflictPolicy**: the per-resource policy for a field owner conflict during SSA. `Stuck` (default) leaves the conflicting resource unapplied, skips its dependents and marks the node Degraded; `Force` takes ownership with `force=true`. → [Policies](/docs/concepts/policies)
 
 **CreationPolicy**: the per-resource policy for updates. `WhenNeeded` (default) re-applies only when the rendered spec changes (and during periodic drift-correction); `Once` creates the resource once and never updates it again. → [Policies](/docs/concepts/policies)
 
@@ -535,7 +535,7 @@ Definitions of the terms these docs use. Each links to the page that explains it
 
 ## E [#e]
 
-**extraValueMappings**: an optional LynqHub field that maps more database columns to template variables. `extraValueMappings: planId: subscription_plan` makes `.planId` available in all templates. → [Datasource](/docs/guides/datasource)
+**extraValueMappings**: an optional LynqHub field that maps more database columns to template variables. `extraValueMappings: planId: subscription_plan` makes `.planId` available in all templates. → [Datasource Configuration](/docs/guides/datasource)
 
 ---
 
@@ -549,7 +549,7 @@ Definitions of the terms these docs use. Each links to the page that explains it
 
 ## H [#h]
 
-**hook (lifecycle hook)**: a Job a LynqForm runs at one point of each LynqNode's life: `preApply` before a new revision is applied, `postApply` after it is Ready, `preDelete` and `postDelete` around the node's deletion. It runs once per revision. See [Lifecycle Hooks](/docs/concepts/lifecycle-hooks).
+**hook (lifecycle hook)**: a Job a LynqForm runs at one point of each LynqNode's life: `preApply` before a new revision is applied, `postApply` after it is Ready, `preDelete` and `postDelete` around the node's deletion. Apply hooks run once per revision, and delete hooks once per deletion. See [Lifecycle Hooks](/docs/concepts/lifecycle-hooks).
 
 **hub**: short for LynqHub. See [LynqHub](/docs/reference/lynqhub).
 
@@ -626,7 +626,7 @@ Definitions of the terms these docs use. Each links to the page that explains it
 
 **skipOnDependencyFailure**: a boolean field on `TResource` (default `true`). When `true`, the resource is skipped if any of its dependencies failed. When `false`, it is applied anyway.
 
-**syncInterval**: the LynqHub field that sets how often the database is polled. Format: Go duration (`30s`, `1m`, `5m`). Default: `30s`. → [Datasource](/docs/guides/datasource)
+**syncInterval**: the LynqHub field that sets how often the database is polled. Format: Go duration (`30s`, `1m`, `5m`). Default: `30s`. → [Datasource Configuration](/docs/guides/datasource)
 
 ---
 
@@ -644,7 +644,7 @@ Definitions of the terms these docs use. Each links to the page that explains it
 
 ## V [#v]
 
-**valueMappings**: the required LynqHub field that maps database columns to the two required template variables: `uid` and `activate`. → [Datasource](/docs/guides/datasource)
+**valueMappings**: the required LynqHub field that maps database columns to the two required template variables: `uid` and `activate`. → [Datasource Configuration](/docs/guides/datasource)
 
 ---
 
@@ -779,7 +779,7 @@ This controller creates and updates the resources. It runs when a LynqNode is cr
 9. **`postApply` hooks.** Once every resource of a new revision is Ready, run the `postApply` hook Jobs. The node is Ready only after they succeed.
 10. **Status update.** Write `readyResources`, `failedResources`, `desiredResources` and `appliedResources`. After a successful force-reapply, set `lastFullReconcileAt` to now.
 
-Hooks run once per revision: a LynqForm change or a row change. The force-reapply, drift correction and readiness regressions do not change the revision and never run a hook.
+Apply hooks run once per revision: a LynqForm change or a row change. Delete hooks run once, when the LynqNode is deleted. The force-reapply, drift correction and readiness regressions do not change the revision and never run a hook.
 
 ## Key Design Patterns [#key-design-patterns]
 
@@ -805,7 +805,7 @@ Lynq picks one of two mechanisms from the resource's namespace and deletion poli
 | Scenario | Mechanism | Why |
 |----------|-----------|-----|
 | Same-namespace, `DeletionPolicy: Delete` | OwnerReference | The Kubernetes garbage collector deletes the resource with its LynqNode |
-| Cross-namespace, Namespace resources, `DeletionPolicy: Retain` | Labels `lynq.sh/node` + `lynq.sh/node-namespace` | OwnerReferences can't cross namespaces; Retain requires manual lifecycle |
+| Cross-namespace, Namespace resources, `DeletionPolicy: Retain` | Labels `lynq.sh/node` + `lynq.sh/node-namespace` | OwnerReferences can't cross namespaces; an ownerReference would let the garbage collector delete a Retain resource |
 
 ### Dependency Management [#dependency-management]
 
@@ -1012,7 +1012,7 @@ Lynq tracks managed resources with labels, annotations, owner references and fin
 
 <Callout type="info" title="Related">
 - [API Reference](/docs/reference/api): CRD schema (fields, types, defaults)
-- [Policies Guide](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`
+- [Policies](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`
 </Callout>
 
 ---
@@ -1313,7 +1313,7 @@ kubectl get lynqnode <name> -o jsonpath='{.status.appliedResources}' | jq .
 - [API Reference](/docs/reference/api): CRD schema, field types, validation rules
 - [Policies](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`
 - [Templates](/docs/guides/templates): using labels and annotations in templates
-- [Templates Troubleshooting](/docs/guides/debug-templates): debug template errors and rendering issues
+- [Template Debugging & Migration](/docs/guides/debug-templates): debug template errors and rendering issues
 
 # Policies (/docs/concepts/policies)
 
@@ -1536,7 +1536,7 @@ Every reason is listed in [Monitoring → Events](/docs/operate/monitoring#event
 # Apply attempts by policy
 apply_attempts_total{kind="Deployment", conflict_policy="Stuck"}
 
-# Current conflicts
+# Conflicts counted so far (a counter)
 lynqnode_conflicts_total{lynqnode="acme-web", conflict_policy="Stuck"}
 
 # Degraded nodes
@@ -1609,7 +1609,7 @@ type QueryResult struct {
 }
 ```
 
-Implement two methods:
+Implement three methods:
 
 1. **`QueryRows()`**: read the rows from your datasource. The LynqHub controller calls this one.
    It uses `InactiveUIDs` to tell a deactivated row from a deleted one when it records why it
@@ -1735,7 +1735,7 @@ func isActive(value string) bool {
 }
 ```
 
-<Callout type="info" title="Required Fields">
+<Callout type="info" title="NodeRow Fields">
 Every `NodeRow` has these fields:
 
 - `UID`: the row's unique identifier.
@@ -2094,7 +2094,7 @@ for key, col := range config.ExtraMappings {
 - Read the built-in adapters in `internal/datasource/`.
 - Ask in [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions).
 - File a [bug report](https://github.com/k8s-lynq/lynq/issues).
-- Read the [Contributing Guidelines](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md).
+- Read the [Contributing Guide](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md).
 
 ## Recognition [#recognition]
 
@@ -2102,7 +2102,7 @@ A merged adapter is listed in the release notes, the README and the documentatio
 
 ## SQL reference implementation [#sql-reference-implementation]
 
-The production SQL adapters share connection lifecycle and row scanning in `internal/datasource/sql.go`. The query plan and mapping order live in `internal/datasource/query`. Run the same Kubernetes suite for each backend with `LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite` (choose one value) and `make test-e2e`.
+The production SQL adapters share connection lifecycle and row scanning in `internal/datasource/sql.go`. The query plan and mapping order live in `internal/datasource/query`. CI runs the same Kubernetes suite for each backend (`LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite`): push your branch and read the E2E Tests workflow.
 
 ## Next Steps [#next-steps]
 
@@ -2387,7 +2387,7 @@ kubectl patch ns policy-test -p '{"metadata":{"finalizers":[]}}' --type=merge
 
 #### CI/CD Integration [#cicd-integration]
 
-On each push, GitHub Actions runs the same suite across three datasource fixtures and Kubernetes versions 1.32, 1.33 and 1.34. Each combination is split into eight test groups. See the [E2E workflow](https://github.com/k8s-lynq/lynq/blob/main/.github/workflows/test-e2e.yml).
+On pushes to main, on tags and on manual runs, GitHub Actions runs the same suite across three datasource fixtures and Kubernetes versions 1.32, 1.33 and 1.34, each combination split into eight test groups. A push to any other branch runs every group on MySQL but only the core group on PostgreSQL and SQLite. See the [E2E workflow](https://github.com/k8s-lynq/lynq/blob/main/.github/workflows/test-e2e.yml).
 
 ## Code Quality [#code-quality]
 
@@ -2634,7 +2634,7 @@ make generate manifests
 
 - [Contributing Guide](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)
 - [API Reference](/docs/reference/api)
-- [Architecture Overview](/index)
+- [Architecture](/docs/concepts/how-it-works)
 
 ## Local Development with Minikube [#local-development-with-minikube]
 
@@ -2821,7 +2821,7 @@ Then, in Delve:
 
 #### Debug Operator Logs [#debug-operator-logs]
 
-View operator logs at different verbosity levels:
+View the operator logs, or filter them:
 
 ```bash
 # Default logs
@@ -3031,8 +3031,8 @@ kubectl apply -f config/samples/
 #### Scenario 4: Testing Webhook Validation [#scenario-4-testing-webhook-validation]
 
 ```bash
-# 1. Modify webhook in api/v1/*_webhook.go
-vim api/v1/lynqform_webhook.go
+# 1. Modify webhook in internal/webhook/v1/*_webhook.go
+vim internal/webhook/v1/lynqform_webhook.go
 
 # 2. Must deploy to cluster (webhooks need TLS)
 ./scripts/deploy-to-minikube.sh
@@ -3189,7 +3189,7 @@ MINIKUBE_MEMORY=16384 \
 ### See Also [#see-also-1]
 
 - [Quick Start](/docs/quickstart): initial setup.
-- [Contributing](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md): contribution guidelines.
+- [Contributing Guide](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md): contribution guidelines.
 - [Troubleshooting](/docs/operate/troubleshooting): common issues.
 
 # Policy Operations (/docs/guides/change-policies)
@@ -3736,7 +3736,7 @@ extraValueMappings:
 Debug a template by checking what the LynqNode stores, what the operator logs and which events it records. The error messages below each have a fix, and the last section migrates templates off the deprecated `.hostOrUrl` and `.host` variables.
 
 <Callout type="info" title="Related pages">
-- [Templates Overview](/docs/guides/templates): quick start
+- [Templates](/docs/guides/templates): quick start
 - [Template Syntax Reference](/docs/guides/template-functions): variables and functions
 - [Type Conversion](/docs/guides/typed-values): `int`, `float`, `bool`
 </Callout>
@@ -3782,7 +3782,7 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f \
     | grep -E "Failed to render resource|Reconciliation completed"
 ```
 
-A resource that fails to render logs `Failed to render resource` with its `id` and the template error. A LynqForm the LynqHub cannot render for a row logs `Failed to render template resources` with the row's `node`.
+A LynqForm the LynqHub cannot render for a row logs `Failed to render template resources` with the row's `node`.
 
 ### Method 3: Check LynqNode Events [#method-3-check-lynqnode-events]
 
@@ -3791,8 +3791,6 @@ A spec that fails to render is a `TemplateRenderError` event on the LynqNode. He
 <CapturedEvents name="ts-04-events-typo" />
 
 `TemplateRenderError` is a spec that failed at apply time. A name, label or annotation template that fails is reported earlier, on the LynqHub, as `TemplateRenderFailed`.
-
-The reasons to look for:
 
 [`lynq render`](/docs/reference/cli) renders a LynqForm against rows from a CSV or JSON file with the same code as the controllers, so it uses the same functions and fails on the same missing variables:
 
@@ -4642,7 +4640,7 @@ GRANT SELECT ON nodes.node_configs TO 'node_reader'@'%';
 
 ## See Also [#see-also]
 
-- [Datasource](/docs/guides/datasource): connection setup, column mappings, basic schema examples
+- [Datasource Configuration](/docs/guides/datasource): connection setup, column mappings, basic schema examples
 - [Templates](/docs/guides/templates): using mapped variables in LynqForm templates
 - [Contributing a Datasource](/docs/contribute/datasource-adapter): add support for another datasource
 
@@ -4671,7 +4669,7 @@ flowchart TD
     Q3{Should survive<br/>node deletion?}
 
     Result1[Example 1: PVC<br/>Once + Retain + Stuck]
-    Result2[Example 2: Init Job<br/>Once + Delete + replace]
+    Result2[Example 2: Init Job<br/>Once + Delete + Force]
     Result3[Example 3: App Deployment<br/>WhenNeeded + Delete + Stuck]
     Result4[Example 4: Shared Config<br/>WhenNeeded + Retain + Force]
 
@@ -4992,9 +4990,9 @@ How Example 4 differs from Example 1:
 Lynq templates are Go `text/template` with the Sprig library and a few Lynq functions. A template reads the row's mapped columns and the LynqHub and LynqForm names as variables.
 
 <Callout type="info" title="Related pages">
-- [Templates Overview](/docs/guides/templates): quick start and best practices
+- [Templates](/docs/guides/templates): quick start and best practices
 - [Type Conversion](/docs/guides/typed-values): `int`, `float`, `bool` for Kubernetes fields
-- [Debugging & Migration](/docs/guides/debug-templates): errors and template migration
+- [Template Debugging & Migration](/docs/guides/debug-templates): errors and template migration
 </Callout>
 
 ## Available Variables [#available-variables]
@@ -5060,14 +5058,14 @@ These variables are deprecated since v1.1.11 and scheduled for removal in v1.3.0
 .host        # Auto-extracted host from .hostOrUrl
 ```
 
-**Migration:** map the column in `extraValueMappings` and use the `toHost()` function instead. See [Debugging & Migration](/docs/guides/debug-templates#migration-from-hostorurlhost).
+**Migration:** map the column in `extraValueMappings` and use the `toHost()` function instead. See [Template Debugging & Migration](/docs/guides/debug-templates#migration-from-hostorurlhost).
 </Callout>
 
 ---
 
 ## Built-in Custom Functions [#built-in-custom-functions]
 
-Every function Lynq adds to sprig. `int`, `float` and `bool` keep a value's type in the rendered manifest; see [Template Type Conversion](/docs/guides/typed-values).
+Every function Lynq adds to sprig. `int`, `float` and `bool` keep a value's type in the rendered manifest; see [Type Conversion](/docs/guides/typed-values).
 
 <TemplateFunctions />
 
@@ -5294,9 +5292,9 @@ env:
 
 ## See Also [#see-also]
 
-- [Templates Overview](/docs/guides/templates): quick start examples and best practices
+- [Templates](/docs/guides/templates): quick start examples and best practices
 - [Type Conversion](/docs/guides/typed-values): `int`, `float`, `bool` for numeric and boolean Kubernetes fields
-- [Debugging & Migration](/docs/guides/debug-templates): common errors and debugging tools
+- [Template Debugging & Migration](/docs/guides/debug-templates): common errors and debugging tools
 - [API Reference](/docs/reference/api): LynqForm CRD schema
 
 # Templates (/docs/guides/templates)
@@ -5432,7 +5430,7 @@ env:
 |------|----------|
 | [Syntax Reference](/docs/guides/template-functions) | Variables, custom functions, the Sprig library, longer templates |
 | [Type Conversion](/docs/guides/typed-values) | `int`, `float`, `bool` for Kubernetes fields |
-| [Debugging & Migration](/docs/guides/debug-templates) | Common errors, debugging tools |
+| [Template Debugging & Migration](/docs/guides/debug-templates) | Common errors, debugging tools |
 | [Resource Lifecycle](/docs/concepts/lifecycle) | Adding, removing, and re-adopting resources at runtime |
 | [Policies](/docs/concepts/policies) | `creationPolicy`, `deletionPolicy`, `conflictPolicy` |
 | [Dependencies](/docs/concepts/dependencies) | Resource ordering with `dependIds` |
@@ -5440,12 +5438,12 @@ env:
 
 # Template Type Conversion (/docs/guides/typed-values)
 
-&lt;Badge type="tip" text="^1.1.15" />
+Available since Lynq 1.1.15.
 
 The `int`, `float` and `bool` template functions render a quoted template expression as an integer, a float or a boolean in the applied resource.
 
 <Callout type="info" title="Related pages">
-- [Templates Overview](/docs/guides/templates): quick start
+- [Templates](/docs/guides/templates): quick start
 - [Template Syntax Reference](/docs/guides/template-functions): variables and functions
 </Callout>
 
@@ -5632,7 +5630,7 @@ The marker keeps the type through rendering, so the value can be converted back 
 ## See Also [#see-also]
 
 - [Template Syntax Reference](/docs/guides/template-functions): all variables and functions
-- [Debugging & Migration](/docs/guides/debug-templates): type-related error messages and fixes
+- [Template Debugging & Migration](/docs/guides/debug-templates): type-related error messages and fixes
 
 # Installation (/docs/install)
 
@@ -6104,7 +6102,7 @@ For the minimal setup, see [Crossplane Integration](/docs/integrations/crossplan
 
 ## Prerequisites [#prerequisites]
 
-- Crossplane installed with AWS providers (RDS, S3, CloudFront, SQL). See [Crossplane Integration](/docs/integrations/crossplane#installation).
+- Crossplane installed with the AWS providers (RDS, S3, CloudFront) and the SQL provider. See [Crossplane Integration](/docs/integrations/crossplane#installation).
 - A shared RDS instance (Step 1 creates it).
 
 ## Step 1: Shared RDS Instance [#step-1-shared-rds-instance]
@@ -6565,7 +6563,7 @@ flowchart LR
 
 ## Prerequisites [#prerequisites]
 
-- Kubernetes cluster v1.20+
+- Kubernetes cluster v1.28+
 - Lynq installed
 - Crossplane v1.14+ installed
 - AWS/GCP/Azure account with credentials
@@ -6634,7 +6632,7 @@ spec:
 EOF
 ```
 
-## Minimal Setup: Database per Node [#minimal-setup-database-per-node]
+## Minimal Setup: Schema per Node [#minimal-setup-schema-per-node]
 
 This LynqForm creates one PostgreSQL schema per row inside a shared database. It is the cheapest of the patterns on these pages, because all rows share one database:
 
@@ -6796,7 +6794,7 @@ sequenceDiagram
 ## Prerequisites [#prerequisites]
 
 <Callout type="info" title="Requirements">
-- Kubernetes cluster v1.11+
+- Kubernetes cluster v1.28+
 - Lynq installed and reconciling
 - DNS provider account (AWS Route53, Cloudflare, etc.)
 - DNS zone created in your provider
@@ -6929,7 +6927,7 @@ What happens:
 1. Lynq creates an Ingress for each row (for example `acme-corp-ingress`).
 2. ExternalDNS finds the Ingress by its `external-dns.alpha.kubernetes.io/hostname` annotation.
 3. ExternalDNS creates an A or AAAA record that points at the Ingress load balancer IP.
-4. When the LynqNode is deleted, Lynq deletes the Ingress and ExternalDNS deletes the record.
+4. When the LynqNode is deleted, Lynq deletes the Ingress, and ExternalDNS deletes the record if it runs with `policy=sync`.
 
 Each row gets its own record:
 - `acme-corp.example.com` → 1.2.3.4
@@ -7332,7 +7330,7 @@ ingresses:
 
 - [ExternalDNS Documentation](https://github.com/kubernetes-sigs/external-dns)
 - [ExternalDNS Provider List](https://github.com/kubernetes-sigs/external-dns#status-of-providers)
-- [Lynq Templates Guide](/docs/guides/templates)
+- [Templates](/docs/guides/templates)
 - [cert-manager Integration](https://cert-manager.io/docs/)
 - [Integration with Flux](/docs/integrations/flux)
 
@@ -7364,7 +7362,7 @@ flowchart LR
 ## Prerequisites [#prerequisites]
 
 <Callout type="info" title="Requirements">
-- Kubernetes cluster v1.20+
+- Kubernetes cluster v1.28+
 - Lynq installed
 - Git repository for storing manifests
 - Flux CLI v2.0+ (optional, for installation)
@@ -8061,15 +8059,15 @@ flux resume kustomization node-alpha-kustomization
 
 ## Integration with Other Tools [#integration-with-other-tools]
 
-### Sealed Secrets [#sealed-secrets]
+### SOPS [#sops]
 
-Encrypt Secrets before you commit them to Git:
+Encrypt Secrets with SOPS before you commit them to Git, and let Flux decrypt them:
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
 kind: LynqForm
 metadata:
-  name: node-with-sealed-secrets
+  name: node-with-sops
 spec:
   hubId: my-hub
   manifests:
@@ -8095,7 +8093,7 @@ spec:
           kind: GitRepository
           name: "{{ .uid }}-gitrepo"
 
-        # Decrypt SealedSecrets
+        # Decrypt SOPS-encrypted Secrets
         decryption:
           provider: sops
           secretRef:
@@ -8882,7 +8880,7 @@ Lynq uses four reconciliation layers:
 
 Drift is corrected on two channels:
 
-- **Watch-driven**: an external edit that bumps `metadata.generation` or changes the `lynq.sh/applied-hash` annotation is corrected on the next reconcile, usually within 30 seconds.
+- **Watch-driven**: an external edit that changes or removes the `lynq.sh/applied-hash` annotation is corrected on the next reconcile, usually within 30 seconds. An edit that only bumps `metadata.generation` starts a reconcile, but the apply is skipped because the hash still matches.
 - **Periodic force-reapply (about 10 minutes)**: an external edit that kept `applied-hash` is corrected on the next force-reapply. The longer window keeps every apply to one API write, with no follow-up MergePatch.
 
 ## Configuration Tuning [#configuration-tuning]
@@ -9180,7 +9178,7 @@ Performance Issue?
 # Check reconciliation times
 kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Reconciliation completed"
 
-# Reduce sync interval if database is slow
+# Sync less often if the database is slow
 kubectl patch lynqhub my-hub --type=merge -p '{"spec":{"source":{"syncInterval":"2m"}}}'
 ```
 
@@ -9221,7 +9219,7 @@ kubectl top pods -n lynq-system --watch
 ## See Also [#see-also]
 
 - [Monitoring](/docs/operate/monitoring): metrics catalog and dashboards
-- [Prometheus Queries](/docs/operate/prometheus-queries): PromQL examples
+- [Prometheus Query Examples](/docs/operate/prometheus-queries): PromQL examples
 - [Configuration](/docs/reference/configuration): every operator flag
 - [Troubleshooting](/docs/operate/troubleshooting): common issues and fixes
 
@@ -11443,7 +11441,7 @@ If you see high CPU but nodes change infrequently, reduce concurrency before rai
 - [Performance Tuning](/docs/operate/performance): sync intervals, dependency depth, template shape
 - [Configuration](/docs/reference/configuration): the `--node-concurrency`, `--hub-concurrency` and `--form-concurrency` flags
 - [Monitoring](/docs/operate/monitoring): Prometheus metrics for reconcile duration and resource usage
-- [Prometheus Queries](/docs/operate/prometheus-queries): PromQL for sizing decisions
+- [Prometheus Query Examples](/docs/operate/prometheus-queries): PromQL for sizing decisions
 
 # Troubleshooting (/docs/operate/troubleshooting)
 
@@ -12094,7 +12092,7 @@ kind delete cluster --name lynq
 ## Next [#next]
 
 - [Installation](/docs/install): a production or staging cluster
-- [Datasources](/docs/guides/datasource): connect your own database
+- [Datasource Configuration](/docs/guides/datasource): connect your own database
 - [Templates](/docs/guides/templates): what a LynqForm can render
 - [Policies](/docs/concepts/policies): keep resources on delete, take over existing ones, and the other policies
 
@@ -12160,7 +12158,7 @@ DeletionPolicy is evaluated at **creation time**. The tracking mechanism (ownerR
 
 ### Annotations on LynqNode CRs [#annotations-on-lynqnode-crs]
 
-The row values and rollout annotations the hub writes are listed in [Resource lifecycle](/docs/concepts/lifecycle). These control [lifecycle hooks](/docs/concepts/lifecycle-hooks):
+The row values and rollout annotations the hub writes are listed in [Resource Lifecycle](/docs/concepts/lifecycle). These control [lifecycle hooks](/docs/concepts/lifecycle-hooks):
 
 | Annotation | Set by | Value |
 |-----------|--------|-------|
@@ -12404,11 +12402,11 @@ args:
 
 **Concurrency guidance:**
 
-| Cluster scale | hub | form | node |
+| Scale | hub | form | node |
 |---------------|-----|------|------|
-| Small (&lt;50 nodes) | 3 | 5 | 10 |
-| Medium (50–500) | 5 | 8 | 20 |
-| Large (500+) | 8 | 10 | 30 |
+| Small (&lt;50 LynqNodes) | 3 | 5 | 10 |
+| Medium (50–500 LynqNodes) | 5 | 8 | 20 |
+| Large (500+ LynqNodes) | 8 | 10 | 30 |
 
 For more tuning options, see [Performance](/docs/operate/performance).
 
@@ -12432,7 +12430,7 @@ Increase memory before scaling beyond a few hundred LynqNodes — the controller
 
 | Topic | Where to configure | Reference |
 |-------|--------------------|-----------|
-| Database connection, sync interval, column mappings | `LynqHub` spec | [Datasource](/docs/guides/datasource) |
+| Database connection, sync interval, column mappings | `LynqHub` spec | [Datasource Configuration](/docs/guides/datasource) |
 | Resource blueprints, rollout settings | `LynqForm` spec | [Templates](/docs/guides/templates) |
 | CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy | Per-resource in `LynqForm` | [Policies](/docs/concepts/policies) |
 | Lifecycle hooks (migrations, smoke tests, external cleanup) | `LynqForm` `spec.hooks` | [Lifecycle hooks](/docs/concepts/lifecycle-hooks) |
@@ -12453,7 +12451,7 @@ Increase memory before scaling beyond a few hundred LynqNodes — the controller
 
 LynqForm is the resource blueprint. It references a LynqHub and defines which Kubernetes resources to create for each active row, using Go templates. One LynqForm can reference one hub; one hub can be referenced by many forms.
 
-→ [Templates guide](/docs/guides/templates) · [Policies reference](/docs/concepts/policies) · [API index](/docs/reference/api)
+→ [Templates](/docs/guides/templates) · [Policies](/docs/concepts/policies) · [API index](/docs/reference/api)
 
 ## Spec [#spec]
 
@@ -12543,7 +12541,7 @@ All policies default to the safest option. Only specify what differs:
 | `conflictPolicy` | `Stuck` | `Stuck`, `Force` | `Force` is SSA-only; ignored by `merge` / `replace` |
 | `patchStrategy` | `apply` | `apply`, `merge`, `replace` | `apply` (SSA) is the only strategy that preserves fields owned by other controllers |
 
-→ [Policies reference](/docs/concepts/policies) for detailed behavior.
+→ [Policies](/docs/concepts/policies) for detailed behavior.
 
 ### `nameTemplate` [#nametemplate]
 
@@ -12797,7 +12795,7 @@ Every field the CRD accepts, read from the installed schema. The sections above 
 
 LynqHub connects to a database, queries active rows on a configurable interval, and creates/deletes LynqNode CRs to match the active set. One hub can be referenced by multiple LynqForms.
 
-→ [Datasource configuration guide](/docs/guides/datasource) · [API index](/docs/reference/api)
+→ [Datasource Configuration](/docs/guides/datasource) · [API index](/docs/reference/api)
 
 ## Spec [#spec]
 
@@ -12819,7 +12817,7 @@ spec:
         key: string                  # Secret key containing password
       database: string               # Database name (required)
       table: string                  # Table or view name (required)
-    syncInterval: "1m"               # Poll frequency, e.g. 30s, 1m, 5m (required)
+    syncInterval: "1m"               # Poll frequency, e.g. 30s, 1m, 5m (default 30s)
 
   valueMappings:
     uid: string                      # Column mapping for unique node ID (required)
@@ -12972,7 +12970,7 @@ Every field the CRD accepts, read from the installed schema. The sections above 
 
 ## See Also [#see-also]
 
-- [Datasource](/docs/guides/datasource) — connection setup, column mappings, VIEW patterns
+- [Datasource Configuration](/docs/guides/datasource) — connection setup, column mappings, VIEW patterns
 - [LynqForm API](/docs/reference/lynqform) — resource blueprint
 - [LynqNode API](/docs/reference/lynqnode) — instance status
 - [API index](/docs/reference/api) — common types and kubectl reference
@@ -12985,7 +12983,7 @@ Every field the CRD accepts, read from the installed schema. The sections above 
 
 LynqNode represents one active database row × one LynqForm combination. Created and deleted automatically by the LynqHub controller — users typically don't create or edit LynqNodes directly.
 
-→ [Resource lifecycle guide](/docs/concepts/lifecycle) · [API index](/docs/reference/api)
+→ [Resource Lifecycle](/docs/concepts/lifecycle) · [API index](/docs/reference/api)
 
 ## Spec [#spec]
 
@@ -13505,7 +13503,7 @@ The Kubernetes minimum is unchanged (v1.28). The changes below are the ones an o
 
 ### LynqHub CRD: PostgreSQL and SQLite [#lynqhub-crd-postgresql-and-sqlite]
 
-`spec.source` gains `postgresql` and `sqlite`, and `type` accepts `postgresql` and `sqlite` besides `mysql`. A new validation rule requires the block that matches `type` and no other one. Existing MySQL hubs already satisfy it. Apply the CRDs before the controller (Helm does this for you). For SQLite, the manager needs a read-only mount per namespace (Helm: `manager.volumes` and `manager.volumeMounts`). See [Datasource](/docs/guides/datasource). ([#56](https://github.com/k8s-lynq/lynq/pull/56))
+`spec.source` gains `postgresql` and `sqlite`, and `type` accepts `postgresql` and `sqlite` besides `mysql`. A new validation rule requires the block that matches `type` and no other one. Existing MySQL hubs already satisfy it. Apply the CRDs before the controller (Helm does this for you). For SQLite, the manager needs a read-only mount per namespace (Helm: `manager.volumes` and `manager.volumeMounts`). See [Datasource Configuration](/docs/guides/datasource). ([#56](https://github.com/k8s-lynq/lynq/pull/56))
 
 ### Helm: `namespace.create` defaults to unset [#helm-namespacecreate-defaults-to-unset]
 
@@ -13563,9 +13561,7 @@ Lynq is a Kubernetes operator that provisions and reconciles a set of Kubernetes
 
 ## What problem does it solve? [#what-problem-does-it-solve]
 
-<video controls playsInline preload="none" poster="/visuals/paper-sign-up.jpg" width={1280} height={720} className="w-full rounded-lg border border-fd-border" aria-label="Silent two-minute paper cut-out story. A company signs up and its workspace should appear. An architect starts with a script. It stops halfway, so they add retries, a queue, an updater and a cleaner, until one broken part stops the whole machine. A single Lynq card then replaces the machine, and the same sign-ups lead to the same workspaces.">
-  <source src="/visuals/paper-sign-up.mp4" type="video/mp4" />
-</video>
+<Illustration id="paper-sign-up" />
 
 You run one stack per customer, device, project or preview branch, and the list of what should exist is already in a database table. Getting the cluster to match it usually takes one of three things:
 
@@ -13593,7 +13589,7 @@ UPDATE customers SET image = 'nginx:1.28' WHERE id = 'delta';                   
 UPDATE customers SET active = FALSE WHERE id = 'delta';                                     -- clean up
 ```
 
-Read [How it works](/docs/concepts/how-it-works) for the controllers and the reconcile loop.
+Read [Architecture](/docs/concepts/how-it-works) for the controllers and the reconcile loop.
 
 ## When is Lynq a good fit? [#when-is-lynq-a-good-fit]
 
@@ -13606,7 +13602,7 @@ Lynq works alongside GitOps: keep cluster-level configuration (operators, CRDs, 
 
 ## What does Lynq not do? [#what-does-lynq-not-do]
 
-- **Polling, not change capture.** Each hub reads its table or view every `syncInterval`, so a change is picked up within that interval. See [Configure a datasource](/docs/guides/datasource).
+- **Polling, not change capture.** Each hub reads its table or view every `syncInterval`, so a change is picked up within that interval. See [Datasource Configuration](/docs/guides/datasource).
 - **Kubernetes resources only.** Cloud resources (databases, buckets, DNS) go through a Kubernetes API such as [Crossplane](/docs/integrations/crossplane) or [ExternalDNS](/docs/integrations/external-dns), which a LynqForm can template. A [lifecycle hook](/docs/concepts/lifecycle-hooks) Job can run a step against outside state, such as a migration or removing an account. Lynq runs it but does not track what it created.
 - **No approval step per change.** A row change is applied. If every change needs a human sign-off, a Git-based workflow fits better.
 - **Not a replacement for GitOps** for cluster-level configuration.

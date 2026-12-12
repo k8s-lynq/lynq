@@ -1,0 +1,23 @@
+3:"$Sreact.fragment"
+4:"/_next/static/chunks/421c_el12128q.js"
+5:"/_next/static/chunks/2netfmstk3f1b.js"
+6:"/_next/static/chunks/38hboiv-q15gq.js"
+7:"/_next/static/chunks/3zsketc5g6m6z.js"
+8:"/_next/static/chunks/3uc5mai-mv_ni.js"
+9:"/_next/static/chunks/3hztpydkle1-1.js"
+a:"/_next/static/chunks/396uc-fkjgo-c.js"
+b:"/_next/static/chunks/1yb_o8_x4906o.js"
+c:"/_next/static/chunks/3170z06zn15o3.js"
+d:I[563199,["$4","$5","$6","$7","$8","$9","$a","$b","$c"],"LayoutBody"]
+e:I[605500,["$4","$5","$6","$7","$8","$9","$a","$b","$c"],"Image"]
+f:I[339756,["$4"],"default"]
+10:I[837457,["$4"],"default"]
+12:X
+2:[["children",{"s":"examples","h":131072,"d":{"r":["$","$3","c",{"children":[[["$","script","script-0",{"src":"/_next/static/chunks/396uc-fkjgo-c.js","async":true}],["$","script","script-1",{"src":"/_next/static/chunks/1yb_o8_x4906o.js","async":true}],["$","script","script-2",{"src":"/_next/static/chunks/3170z06zn15o3.js","async":true}]],["$","$Ld",null,{"tree":{"type":"root","$ref":{"folder":""},"$id":"root","name":"Docs","children":[{"$id":"index.mdx","type":"page","name":"活用パターン","description":"Lynq の活用パターン集です。プレビュー環境、開発者用サンドボックス、Blue/Green デプロイ、カスタムドメイン、多層アプリケーション、LynqNode ごとのデータベース、フィーチャーフラグを紹介します。","url":"/ja/examples","$ref":"index.mdx"},{"$id":"blue-green.mdx","type":"page","name":"Blue/Green デプロイ","description":"LynqNode ごとに Blue と Green の Deployment を動かし、Service のセレクターをデータベースの列で決めます。UPDATE 1回でトラフィックを切り替え、もう1回で元に戻せます。","url":"/ja/examples/blue-green","$ref":"blue-green.mdx"},{"$id":"custom-domains.mdx","type":"page","name":"カスタムドメイン","description":"データベースの列で、LynqNode ごとにカスタムドメインを設定します。Ingress は Lynq が、DNS レコードは ExternalDNS が作成し、TLS 証明書は cert-manager が発行します。","url":"/ja/examples/custom-domains","$ref":"custom-domains.mdx"},{"$id":"database-per-tenant.mdx","type":"page","name":"Crossplane で作る LynqNode ごとのデータベース","description":"Lynq と Crossplane を使い、データベースの行から、LynqNode ごとに専用のクラウドデータベース（RDS、Cloud SQL）を用意します。","url":"/ja/examples/database-per-tenant","$ref":"database-per-tenant.mdx"},{"$id":"developer-sandboxes.mdx","type":"page","name":"開発者用サンドボックス","description":"アカウントのテーブルをもとに、開発者アカウントごとの Kubernetes サンドボックスを用意します。アカウントの開設時に作成し、プランの変更時に更新し、閉鎖時に削除します。","url":"/ja/examples/developer-sandboxes","$ref":"developer-sandboxes.mdx"},{"$id":"feature-flags.mdx","type":"page","name":"フィーチャーフラグ","description":"データベースの真偽値の列を、LynqNode ごとの機能スイッチとして使います。列の値を変えるだけで、環境変数を設定したり、Kubernetes リソースを追加したり削除したりできます。","url":"/ja/examples/feature-flags","$ref":"feature-flags.mdx"},{"$id":"multi-tier.mdx","type":"page","name":"多層アプリケーション","description":"データベースの1行から、Web、API、ワーカー、データベースをまとめて用意します。層ごとに LynqForm を分け、層の中では依存関係の順にリソースを作成します。","url":"/ja/examples/multi-tier","$ref":"multi-tier.mdx"},{"$id":"preview-environments.mdx","type":"page","name":"PR ごとのプレビュー環境","description":"CI から INSERT を1回実行して、PR ごとのプレビュー環境を作ります。行があるのは PR が開いている間だけで、行を削除すればリソースもすべて消えます。","url":"/ja/examples/preview-environments","$ref":"preview-environments.mdx"}]},"tabs":[],"sidebar":{},"nav":{"title":["$","span",null,{"className":"inline-flex items-center gap-2 font-semibold","children":[["$","$Le",null,{"src":"/logo-128.png","alt":"","width":24,"height":24,"priority":true}],"Lynq"]}],"url":"/ja"},"githubUrl":"https://github.com/k8s-lynq/lynq","links":[{"text":"ドキュメント","url":"/ja/docs/why","active":"nested-url"},{"text":"サンプル","url":"/ja/examples","active":"nested-url"},{"text":"Playground","url":"/ja/playground","active":"url"},{"text":"ブログ","url":"/ja/blog","active":"nested-url"}],"children":["$","$Lf",null,{"parallelRouterKey":"children","template":["$","$L10",null,{}]}]}]]}],"p":"$@11","v":null,"s":"$12"}}]]
+1:[["children",{"s":{"n":"lang","t":"d","k":"ja","s":["api","blog","changelog","compare","docs","examples","feed.xml","llms-full.txt","llms.mdx","llms.txt","notices","og","og-image.png","playground","roadmap"]},"h":196640,"c":"$Q2"}]]
+0:{"t":{"t":{"s":"","h":131152,"c":"$Q1"}},"a":"$@13","u":"$@14","b":"WCZZ11qfRx2wY9-9pKJkA"}
+14:true
+12:300
+12:C
+13:0
+11:"$undefined"

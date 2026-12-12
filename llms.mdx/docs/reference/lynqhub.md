@@ -6,7 +6,7 @@
 
 LynqHub connects to a database, queries active rows on a configurable interval, and creates/deletes LynqNode CRs to match the active set. One hub can be referenced by multiple LynqForms.
 
-→ [Datasource configuration guide](/docs/guides/datasource) · [API index](/docs/reference/api)
+→ [Datasource Configuration](/docs/guides/datasource) · [API index](/docs/reference/api)
 
 ## Spec [#spec]
 
@@ -28,7 +28,7 @@ spec:
         key: string                  # Secret key containing password
       database: string               # Database name (required)
       table: string                  # Table or view name (required)
-    syncInterval: "1m"               # Poll frequency, e.g. 30s, 1m, 5m (required)
+    syncInterval: "1m"               # Poll frequency, e.g. 30s, 1m, 5m (default 30s)
 
   valueMappings:
     uid: string                      # Column mapping for unique node ID (required)
@@ -181,7 +181,7 @@ Every field the CRD accepts, read from the installed schema. The sections above 
 
 ## See Also [#see-also]
 
-- [Datasource](/docs/guides/datasource) — connection setup, column mappings, VIEW patterns
+- [Datasource Configuration](/docs/guides/datasource) — connection setup, column mappings, VIEW patterns
 - [LynqForm API](/docs/reference/lynqform) — resource blueprint
 - [LynqNode API](/docs/reference/lynqnode) — instance status
 - [API index](/docs/reference/api) — common types and kubectl reference

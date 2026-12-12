@@ -30,7 +30,7 @@
 - **Integrations**
 - [Argo CD Integration Guide](/llms.mdx/docs/integrations/argocd.md): Integrate Lynq with Argo CD for GitOps-driven node provisioning. Create and sync Argo CD Applications from database records.
 - [Flux Integration Guide](/llms.mdx/docs/integrations/flux.md): Use Lynq with Flux for GitOps-style node provisioning. Manage GitRepositories and Kustomizations per node from database records.
-- [Crossplane Integration](/llms.mdx/docs/integrations/crossplane.md): Combine Lynq with Crossplane to provision cloud infrastructure per node. Covers database-per-node and cloud resource templates.
+- [Crossplane Integration](/llms.mdx/docs/integrations/crossplane.md): Combine Lynq with Crossplane to provision cloud infrastructure per node. Covers a schema per node and cloud resource templates.
 - [Crossplane Full-Stack Production Walkthrough](/llms.mdx/docs/integrations/crossplane-fullstack.md): Production full-stack Crossplane + Lynq walkthrough: RDS database, S3 bucket, CloudFront CDN, and Kubernetes workloads provisioned per node.
 - [ExternalDNS Integration Guide](/llms.mdx/docs/integrations/external-dns.md): Create and delete a DNS record per row with ExternalDNS and Lynq, on Route53, Cloudflare and other providers.
 
@@ -40,7 +40,7 @@
 - [LynqForm API Reference](/llms.mdx/docs/reference/lynqform.md): LynqForm CRD API reference — hubId, resource arrays, TResource spec fields, dependency ordering, creationPolicy, and deletionPolicy.
 - [LynqNode API Reference](/llms.mdx/docs/reference/lynqnode.md): LynqNode CRD API reference — auto-generated spec, status conditions, readyResources, appliedResources, and lifecycle annotations.
 - [LynqNode condition reasons](/llms.mdx/docs/reference/conditions.md): Every reason a LynqNode reports on its Degraded and Ready conditions, what caused it, and what to do — generated from the controller's code.
-- [Configuration](/llms.mdx/docs/reference/configuration.md): Lynq operator configuration reference: controller runtime flags, concurrency knobs (node, hub, form), requeue intervals, and feature gates.
+- [Configuration](/llms.mdx/docs/reference/configuration.md): Lynq operator configuration reference: the controller manager's runtime flags, including concurrency (node, hub, form), and its resource limits.
 - [lynq render (CLI)](/llms.mdx/docs/reference/cli.md): Render a LynqForm against rows from a CSV or JSON file and print the objects Lynq would apply, without a cluster or a database. Uses the same rendering code as the controllers.
 
 - **Operate**
