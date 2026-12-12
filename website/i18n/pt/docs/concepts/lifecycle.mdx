@@ -196,8 +196,8 @@ O controller do LynqNode usa dois mecanismos de watch:
 
 | Mecanismo | Escopo | O que dispara |
 |-----------|-------|-------------------|
-| `Owns()` | Mesmo namespace | Qualquer mudança de generation ou de annotation |
-| `Watches()` (label selector) | Todos os namespaces | Mudança de generation ou de annotation em recursos com as labels |
+| `Owns()` | Mesmo namespace | Qualquer mudança de geração ou de annotation |
+| `Watches()` (label selector) | Todos os namespaces | Mudança de geração ou de annotation em recursos com as labels |
 
 Os dois usam o mesmo predicate, que deixa passar uma atualização quando muda um destes:
 
@@ -310,4 +310,4 @@ kubectl get lynqnode <name> -o jsonpath='{.status.appliedResources}' | jq .
 - [Referência da API](/docs/reference/api): schema dos CRDs, tipos dos campos, regras de validação
 - [Políticas](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`
 - [Templates](/docs/guides/templates): labels e annotations nos templates
-- [Problemas com templates](/docs/guides/debug-templates): como investigar erros de template e de renderização
+- [Depuração e migração](/docs/guides/debug-templates): como investigar erros de template e de renderização

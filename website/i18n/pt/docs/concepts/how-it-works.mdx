@@ -192,7 +192,7 @@ kubectl get all -A -l lynq.sh/orphaned=true
 
 ### Predicates dos watches [#watch-predicates]
 
-O Lynq observa 14 tipos de recursos com `Owns()`, para recursos do mesmo namespace. Os mesmos tipos, mais Namespaces, são observados com `Watches()` baseado em labels, para recursos de outros namespaces. O predicate compartilhado dispara em mudanças de generation, em mudanças de annotations fora de `lynq.sh/*` e nos campos de status que decidem se um recurso está Ready: contagens de réplicas e condições de Deployments, StatefulSets e DaemonSets, contagens de sucesso e falha de Jobs, status do load balancer de Ingresses e réplicas atuais e desejadas de HPAs. Assim, essa mudança chega ao LynqNode sem esperar a reconciliação periódica. As outras atualizações que só mexem no status e as regravações das annotations `lynq.sh/*` do próprio Lynq são filtradas.
+O Lynq observa 14 tipos de recursos com `Owns()`, para recursos do mesmo namespace. Os mesmos tipos, mais Namespaces, são observados com `Watches()` baseado em labels, para recursos de outros namespaces. O predicate compartilhado dispara em mudanças de geração, em mudanças de annotations fora de `lynq.sh/*` e nos campos de status que decidem se um recurso está Ready: contagens de réplicas e condições de Deployments, StatefulSets e DaemonSets, contagens de sucesso e falha de Jobs, status do load balancer de Ingresses e réplicas atuais e desejadas de HPAs. Assim, essa mudança chega ao LynqNode sem esperar a reconciliação periódica. As outras atualizações que só mexem no status e as regravações das annotations `lynq.sh/*` do próprio Lynq são filtradas.
 
 ### Reconciliação periódica [#requeue-strategy]
 
