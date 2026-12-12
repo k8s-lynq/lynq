@@ -3,7 +3,7 @@ title: "의존성 관리"
 description: "의존성 그래프로 리소스를 적용하는 순서를 정합니다. DAG 기반 위상 정렬, 순환 검사, 준비 상태 대기, 실패 처리를 설명합니다."
 source: "f707a842eae5"
 ---
-Lynq는 LynqNode의 리소스를 위상 정렬 순서로 적용합니다. 순서는 `dependIds`로 정합니다. 의존 리소스에 `waitForReady`를 켜면 그 리소스가 Ready가 된 뒤에 다음 리소스를 적용합니다.
+Lynq는 LynqNode의 리소스를 위상 정렬 순서로 적용합니다. 순서는 `dependIds`로 정합니다. 의존 리소스에 `waitForReady`를 켜면, 그 리소스에 의존하는 리소스는 그 리소스가 Ready가 된 뒤에 적용합니다.
 
 ## 의존성 정의하기 [#defining-dependencies]
 

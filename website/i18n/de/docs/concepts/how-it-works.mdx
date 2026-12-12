@@ -192,7 +192,7 @@ kubectl get all -A -l lynq.sh/orphaned=true
 
 ### Watch-Prädikate [#watch-predicates]
 
-Im eigenen Namespace beobachtet Lynq 14 Ressourcentypen über `Owns()`. In anderen Namespaces beobachtet es dieselben Typen und zusätzlich Namespaces über Labels mit `Watches()`. Für alle gilt dasselbe Prädikat. Es schlägt an, wenn sich die Generation, eine Annotation außerhalb von `lynq.sh/*` oder ein Statusfeld ändert, das über die Readiness entscheidet.
+Im Namespace des LynqNodes beobachtet Lynq 14 Ressourcentypen über `Owns()`. In anderen Namespaces beobachtet es dieselben Typen und zusätzlich Namespaces über Labels mit `Watches()`. Für alle gilt dasselbe Prädikat. Es schlägt an, wenn sich die Generation, eine Annotation außerhalb von `lynq.sh/*` oder ein Statusfeld ändert, das über die Readiness entscheidet.
 
 Dazu gehören Replica-Zahlen und Conditions bei Deployments, StatefulSets und DaemonSets, Erfolge und Fehler bei Jobs, der Load-Balancer-Status bei Ingresses sowie aktuelle und gewünschte Replicas bei HPAs. So erreicht eine Readiness-Änderung den LynqNode, ohne auf den nächsten Requeue zu warten. Andere reine Status-Änderungen und neu geschriebene `lynq.sh/*`-Annotationen von Lynq selbst filtert es heraus.
 

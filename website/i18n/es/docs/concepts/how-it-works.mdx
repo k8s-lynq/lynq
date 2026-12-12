@@ -121,7 +121,7 @@ Este controlador crea y actualiza los recursos. Se ejecuta cuando se crea o actu
 9. **Hooks `postApply`.** Cuando todos los recursos de una revisión nueva están Ready, ejecuta los Jobs de los hooks `postApply`. El nodo no está Ready hasta que terminan bien.
 10. **Status.** Escribe `readyResources`, `failedResources`, `desiredResources` y `appliedResources`. Tras una reaplicación forzada correcta, guarda la hora actual en `lastFullReconcileAt`.
 
-Los hooks `preApply` y `postApply` se ejecutan una vez por revisión, es decir, por cada cambio en el LynqForm o en la fila. La reaplicación forzada, la corrección de desviaciones y los recursos que dejan de estar listos no cambian la revisión y nunca ejecutan un hook.
+Los hooks se ejecutan una vez por revisión, es decir, por cada cambio en el LynqForm o en la fila. La reaplicación forzada, la corrección de desviaciones y los recursos que dejan de estar listos no cambian la revisión y nunca ejecutan un hook.
 
 ## Claves del diseño [#key-design-patterns]
 
@@ -147,7 +147,7 @@ Lynq elige uno de dos mecanismos según el namespace del recurso y su política 
 | Caso | Mecanismo | Por qué |
 |----------|-----------|-----|
 | Mismo namespace, `DeletionPolicy: Delete` | OwnerReference | El recolector de basura de Kubernetes elimina el recurso junto con su LynqNode |
-| Otro namespace, recursos Namespace, `DeletionPolicy: Retain` | Etiquetas `lynq.sh/node` + `lynq.sh/node-namespace` | Los OwnerReferences no funcionan entre namespaces, y con Retain el recurso no debe eliminarse con el nodo |
+| Otro namespace, recursos Namespace, `DeletionPolicy: Retain` | Etiquetas `lynq.sh/node` + `lynq.sh/node-namespace` | Los OwnerReferences no funcionan entre namespaces, y con Retain el ciclo de vida del recurso se gestiona a mano |
 
 ### Dependencias [#dependency-management]
 

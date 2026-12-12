@@ -147,7 +147,7 @@ Lynq는 리소스의 네임스페이스와 삭제 정책에 따라 두 가지 �
 | 대상 | 방법 | 이유 |
 |----------|-----------|-----|
 | 같은 네임스페이스, `DeletionPolicy: Delete` | ownerReference | LynqNode를 삭제하면 Kubernetes 가비지 컬렉터가 리소스도 함께 삭제 |
-| 다른 네임스페이스, Namespace 리소스, `DeletionPolicy: Retain` | 레이블 `lynq.sh/node` + `lynq.sh/node-namespace` | ownerReference는 다른 네임스페이스를 가리킬 수 없고, Retain은 Lynq가 직접 라이프사이클을 관리해야 함 |
+| 다른 네임스페이스, Namespace 리소스, `DeletionPolicy: Retain` | 레이블 `lynq.sh/node` + `lynq.sh/node-namespace` | ownerReference는 다른 네임스페이스를 가리킬 수 없고, Retain은 라이프사이클을 수동으로 관리해야 함 |
 
 ### 의존성 관리 [#dependency-management]
 

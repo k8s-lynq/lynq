@@ -391,14 +391,14 @@ deployments:
 
 Prefira árvores de dependência rasas. Cada nível pode segurar os seguintes.
 
-**Bom (2 níveis):**
+**Bom (profundidade 2):**
 ```mermaid
 flowchart LR
     secret --> app --> svc
     secret --> db --> dbsvc["db-svc"]
 ```
 
-**Ruim (5 níveis):**
+**Ruim (profundidade 5):**
 ```mermaid
 flowchart LR
     secret --> config --> pvc --> db --> dbsvc["db-svc"] --> app

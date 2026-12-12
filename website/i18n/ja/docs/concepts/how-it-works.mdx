@@ -147,7 +147,7 @@ Lynq は、リソースの Namespace と削除ポリシーに応じて、2つの
 | ケース | 方法 | 理由 |
 |----------|-----------|-----|
 | 同じ Namespace で、`DeletionPolicy: Delete` | ownerReference | Kubernetes のガベージコレクターが、LynqNode と一緒に削除する |
-| 別の Namespace、Namespace リソース、または `DeletionPolicy: Retain` | ラベル `lynq.sh/node` + `lynq.sh/node-namespace` | ownerReference は Namespace をまたげない。Retain のリソースは、LynqNode の削除後も手動で管理する |
+| 別の Namespace、Namespace リソース、または `DeletionPolicy: Retain` | ラベル `lynq.sh/node` + `lynq.sh/node-namespace` | ownerReference は Namespace をまたげない。Retain のリソースは、ライフサイクルを手動で管理する |
 
 ### 依存関係の管理 [#dependency-management]
 
