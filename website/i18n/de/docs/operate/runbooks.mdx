@@ -496,7 +496,7 @@ kubectl get lynqnode <failed-lynqnode-name> -o yaml
 
 #### Beschreibung [#description-9]
 
-Beim Hub weicht die Zahl der Ready-Nodes von der gewünschten ab, obwohl keiner fehlgeschlagen ist. Die Differenz sind Nodes,
+Beim Hub weicht die Zahl der Ready-Nodes von der gewünschten ab, obwohl keiner fehlgeschlagen ist. Die Differenz besteht aus Nodes,
 die gerade ausgerollt werden, verlorene Pods ersetzen, wegen `maxSkew` in der LynqForm warten oder
 noch nicht angelegt sind. Hängt der Rollout einer LynqForm an einem davon, feuert auch
 `LynqFormRolloutFailed` und nennt den Node. Sonst verzögert sich möglicherweise der Sync.
@@ -742,7 +742,7 @@ Seitdem hat ihn weder eine neue Revision noch ein neuer Versuch abgelöst.
 
 - `preapply`: Lynq wendet die neue Revision des Nodes nicht an. Der Node ist `Degraded` (`HookFailed`).
 - `postapply`: Die Revision ist angewendet, aber der Node ist nicht `Ready`, sondern `Degraded`
-  (`HookFailed`). Bei einem LynqForm-Rollout mit `maxSkew` behält er seinen Slot, und der Rollout bleibt stehen.
+  (`HookFailed`). Bei einem LynqForm-Rollout mit `maxSkew` behält der Node seinen Slot, und der Rollout bleibt stehen.
 - `predelete`, `postdelete`: Der Node behält seinen Finalizer, und Lynq wiederholt den Hook mit wachsendem Abstand.
   Scheitert er weiter, feuert `LynqDeletionBlockedByHook`.
 

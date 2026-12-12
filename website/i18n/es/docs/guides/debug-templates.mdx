@@ -54,7 +54,7 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f \
     | grep -E "Failed to render resource|Reconciliation completed"
 ```
 
-Cuando el LynqHub quien no puede renderizar un LynqForm para una fila, el mensaje es `Failed to render template resources` e incluye el `node` de esa fila.
+Cuando el LynqHub no puede renderizar un LynqForm para una fila, el mensaje es `Failed to render template resources` e incluye el `node` de esa fila.
 
 ### Método 3: revisar los eventos del LynqNode [#method-3-check-lynqnode-events]
 

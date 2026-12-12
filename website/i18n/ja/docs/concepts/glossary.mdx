@@ -25,7 +25,7 @@ source: "095d125eaa1f"
 
 **cert-manager**：Lynq の Admission Webhook が使う TLS 証明書を発行する、必須の Kubernetes アドオン（v1.13.0 以降）。→ [インストール](/docs/install)
 
-**ConflictPolicy**：SSA でフィールドの所有者が競合したときの動作を、リソースごとに決めるポリシー。`Stuck`（デフォルト）は競合したリソースを適用せず、それに依存するリソースも飛ばして、LynqNode を Degraded にする。`Force` は `force=true` で所有権を引き継ぐ。→ [ポリシー](/docs/concepts/policies)
+**ConflictPolicy**：SSA でフィールドの所有者が競合したときの動作を、リソースごとに決めるポリシー。`Stuck`（デフォルト）は競合したリソースを適用せず、それに依存するリソースもスキップして、LynqNode を Degraded にする。`Force` は `force=true` で所有権を引き継ぐ。→ [ポリシー](/docs/concepts/policies)
 
 **CreationPolicy**：更新するかどうかを、リソースごとに決めるポリシー。`WhenNeeded`（デフォルト）は、レンダリング後の spec が変わったとき（と、ドリフトを直す定期処理のとき）だけ適用し直す。`Once` は一度だけ作成し、その後は更新しない。→ [ポリシー](/docs/concepts/policies)
 

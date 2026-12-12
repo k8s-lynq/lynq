@@ -147,7 +147,7 @@ Lynq elige uno de dos mecanismos según el namespace del recurso y su política 
 | Caso | Mecanismo | Por qué |
 |----------|-----------|-----|
 | Mismo namespace, `DeletionPolicy: Delete` | OwnerReference | El recolector de basura de Kubernetes elimina el recurso junto con su LynqNode |
-| Otro namespace, recursos Namespace, `DeletionPolicy: Retain` | Etiquetas `lynq.sh/node` + `lynq.sh/node-namespace` | Los OwnerReferences no funcionan entre namespaces, y un ownerReference permitiría que el garbage collector eliminara un recurso con Retain |
+| Otro namespace, recursos Namespace, `DeletionPolicy: Retain` | Etiquetas `lynq.sh/node` + `lynq.sh/node-namespace` | Los OwnerReferences no funcionan entre namespaces, y con un ownerReference el recolector de basura eliminaría un recurso con Retain |
 
 ### Dependencias [#dependency-management]
 

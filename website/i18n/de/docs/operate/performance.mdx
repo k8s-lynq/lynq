@@ -16,7 +16,7 @@ Vier Mechanismen lösen in Lynq Arbeit aus:
 
 Drift korrigiert Lynq auf zwei Wegen:
 
-- **Über Watches**: Ändert oder entfernt eine externe Änderung die Annotation `lynq.sh/applied-hash`, korrigiert Lynq sie beim nächsten Reconcile, meist innerhalb von 30 Sekunden. Erhöht eine Änderung nur `metadata.generation`, startet zwar ein Reconcile. Das Apply entfällt aber, weil der Hash noch passt.
+- **Über Watches**: Ändert oder entfernt jemand von außen die Annotation `lynq.sh/applied-hash`, korrigiert Lynq das beim nächsten Reconcile, meist innerhalb von 30 Sekunden. Erhöht eine Änderung nur `metadata.generation`, startet sie ein Reconcile. Das Apply entfällt aber, weil der Hash noch passt.
 - **Über den Force-Reapply (etwa alle 10 Minuten)**: Blieb `applied-hash` bei der externen Änderung gleich, korrigiert Lynq sie beim nächsten Force-Reapply. Dafür kostet jedes Apply nur einen API-Schreibzugriff, ohne MergePatch hinterher.
 
 ## Konfiguration abstimmen [#configuration-tuning]
