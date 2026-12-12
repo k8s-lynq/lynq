@@ -21,7 +21,7 @@ Fällt die Zeile weg, entfernt Lynq auch den Stack.
 
 </div>
 
-https://github.com/user-attachments/assets/813c7dbc-f757-4366-a85e-f88c99b4d84a
+https://github.com/user-attachments/assets/9b82c724-08e1-4e75-af5b-58c770a45d99
 
 ## Kommt dir das bekannt vor?
 

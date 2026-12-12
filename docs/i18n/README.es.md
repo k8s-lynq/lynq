@@ -21,7 +21,7 @@ y lo elimina cuando la fila desaparece.
 
 </div>
 
-https://github.com/user-attachments/assets/813c7dbc-f757-4366-a85e-f88c99b4d84a
+https://github.com/user-attachments/assets/5f75f7c6-fff7-4ad5-9780-77e4474cc67e
 
 ## ¿Te suena?
 
