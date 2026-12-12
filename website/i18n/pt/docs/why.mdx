@@ -1,7 +1,7 @@
 ---
 title: "Por que o Lynq"
 description: "O Lynq transforma cada linha ativa do seu banco em um conjunto de recursos do Kubernetes e mantém tudo sincronizado. Que problema ele resolve, quando faz sentido e o que ele não faz."
-source: "77af22fea4b3"
+source: "02a5e45ae6ab"
 ---
 
 {/* Written from website/POSITIONING.md. Limits verified against api/v1 and internal/datasource. */}
@@ -51,7 +51,7 @@ O Lynq convive bem com GitOps: deixe no Git a configuração do cluster (operato
 
 ## O que o Lynq não faz? [#what-does-lynq-not-do]
 
-- **Polling, não captura de mudanças.** Cada hub lê sua tabela ou view a cada `syncInterval`, então uma mudança é percebida dentro desse intervalo. Veja [Configure uma fonte de dados](/docs/guides/datasource).
+- **Polling, não captura de mudanças.** Cada hub lê sua tabela ou view a cada `syncInterval`, então uma mudança é percebida dentro desse intervalo. Veja [Configuração da fonte de dados](/docs/guides/datasource).
 - **Só recursos do Kubernetes.** Recursos de nuvem (bancos, buckets, DNS) passam por uma API do Kubernetes, como o [Crossplane](/docs/integrations/crossplane) ou o [ExternalDNS](/docs/integrations/external-dns), que um LynqForm pode usar em seus templates. Um Job de [hook de ciclo de vida](/docs/concepts/lifecycle-hooks) pode executar uma ação fora do cluster, como rodar uma migration ou remover uma conta. O Lynq roda o Job, mas não acompanha o que ele criou.
 - **Sem aprovação a cada mudança.** Mudou a linha, o Lynq aplica. Se toda mudança precisa do aval de alguém, um fluxo baseado em Git serve melhor.
 - **Não substitui GitOps** para a configuração do cluster.

@@ -1,7 +1,7 @@
 ---
 title: "Configuration"
 description: "Configuration de l’opérateur Lynq : options de lancement du contrôleur, concurrence (LynqNode, LynqHub, LynqForm), ressources et où régler le reste."
-source: "728b16f45615"
+source: "1c466bc0f6af"
 ---
 Cette page décrit les options de lancement du controller manager. Pour configurer les ressources elles-mêmes (connexion du hub, politiques du LynqForm, templates), suivez les liens de chaque section.
 
@@ -36,11 +36,11 @@ args:
 
 **Concurrence recommandée :**
 
-| Taille du cluster | hub | form | node |
+| Taille | hub | form | node |
 |---------------|-----|------|------|
 | Petit (&lt;50 LynqNodes) | 3 | 5 | 10 |
-| Moyen (50–500) | 5 | 8 | 20 |
-| Grand (500+) | 8 | 10 | 30 |
+| Moyen (50–500 LynqNodes) | 5 | 8 | 20 |
+| Grand (500+ LynqNodes) | 8 | 10 | 30 |
 
 Pour les autres réglages, voir [Optimiser les performances](/docs/operate/performance).
 

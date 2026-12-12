@@ -1,7 +1,7 @@
 ---
 title: "Lebenszyklus der Ressourcen"
 description: "Wie Lynq Ressourcen im Detail verwaltet: Tracking-Labels, Orphan-Markierungen, Finalizer, Ressourcen in anderen Namespaces und Watch-Prädikate."
-source: "5077c65d7938"
+source: "f088f041768d"
 ---
 Lynq behält seine Ressourcen mit Labels, Annotationen, Owner References und Finalizern im Blick. Damit räumt es sie auf, behält sie oder übernimmt sie wieder, auch in anderen Namespaces.
 
@@ -310,4 +310,4 @@ kubectl get lynqnode <name> -o jsonpath='{.status.appliedResources}' | jq .
 - [API-Referenz](/docs/reference/api): CRD-Schema, Feldtypen, Validierungsregeln
 - [Policies](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`
 - [Templates](/docs/guides/templates): Labels und Annotationen in Templates
-- [Templates debuggen](/docs/guides/debug-templates): Template-Fehlern und Rendering-Problemen auf den Grund gehen
+- [Templates debuggen und migrieren](/docs/guides/debug-templates): Template-Fehlern und Rendering-Problemen auf den Grund gehen

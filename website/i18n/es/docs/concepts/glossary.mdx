@@ -1,7 +1,7 @@
 ---
 title: "Glosario"
 description: "Definiciones de los términos propios de Lynq: CRD, etiquetas, anotaciones, tipos de políticas, funciones de plantilla y los conceptos básicos de Kubernetes que aparecen en la documentación."
-source: "7726c5bfa168"
+source: "095d125eaa1f"
 ---
 Qué significan los términos que usa esta documentación. Muchos enlazan a la página que los explica a fondo.
 
@@ -25,7 +25,7 @@ Qué significan los términos que usa esta documentación. Muchos enlazan a la p
 
 **cert-manager**: complemento de Kubernetes obligatorio (v1.13.0 o posterior) que emite los certificados TLS de los webhooks de admisión de Lynq. → [Instalación](/docs/install)
 
-**ConflictPolicy**: política de cada recurso para cuando, al aplicarlo con SSA, un campo ya tiene otro propietario. `Stuck` (predeterminada) detiene la reconciliación y marca el nodo como Degraded; `Force` toma la propiedad con `force=true`. → [Políticas](/docs/concepts/policies)
+**ConflictPolicy**: política de cada recurso para cuando, al aplicarlo con SSA, un campo ya tiene otro propietario. `Stuck` (predeterminada) deja sin aplicar el recurso en conflicto, omite los que dependen de él y marca el nodo como Degraded; `Force` toma la propiedad con `force=true`. → [Políticas](/docs/concepts/policies)
 
 **CreationPolicy**: política de cada recurso para las actualizaciones. `WhenNeeded` (predeterminada) lo reaplica solo cuando cambia el spec renderizado (y en la corrección periódica de desviaciones); `Once` lo crea una vez y no vuelve a actualizarlo. → [Políticas](/docs/concepts/policies)
 
@@ -61,7 +61,7 @@ Qué significan los términos que usa esta documentación. Muchos enlazan a la p
 
 ## H [#h]
 
-**hook (de ciclo de vida)**: Job que un LynqForm ejecuta en un momento concreto de la vida de cada LynqNode: `preApply` antes de aplicar una revisión nueva, `postApply` cuando ya está Ready, y `preDelete` y `postDelete` antes y después de limpiar sus recursos al eliminar el nodo. Los dos primeros se ejecutan una vez por revisión. Consulta [Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks).
+**hook (de ciclo de vida)**: Job que un LynqForm ejecuta en un momento concreto de la vida de cada LynqNode: `preApply` antes de aplicar una revisión nueva, `postApply` cuando ya está Ready, y `preDelete` y `postDelete` antes y después de limpiar sus recursos al eliminar el nodo. Los hooks de aplicación se ejecutan una vez por revisión, y los de eliminación, una vez por eliminación. Consulta [Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks).
 
 **hub**: forma corta de LynqHub. Consulta [LynqHub](/docs/reference/lynqhub).
 

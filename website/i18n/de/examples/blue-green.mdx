@@ -1,13 +1,13 @@
 ---
 title: "Blue-Green-Deployments"
 description: "Ein Blue- und ein Green-Deployment pro Node. Eine Datenbankspalte bestimmt den Selector des Service: Ein SQL-UPDATE schaltet den Traffic um, ein zweites wieder zurück."
-source: "4cc8120b9ef9"
+source: "cb6738a711c8"
 ---
 <ExampleStage id="start" />
 
 Jeder Node betreibt ein Blue- und ein Green-Deployment. Die Spalte `active_color` legt fest, an welches davon der Service den Traffic schickt. Umschalten und Rollback sind dieselbe SQL-Anweisung: `UPDATE nodes SET active_color = 'blue'`.
 
-Lynq hält beide Deployments am Laufen. Nur der Selector des Service ändert sich: Er folgt dem Wert der Spalte.
+Lynq hält beide Deployments am Laufen. Der Wert der Spalte legt den Selector des Service und die Zahl der Replicas jedes Deployments fest.
 
 <Callout type="info" title="Wann der Traffic umschaltet">
 

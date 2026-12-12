@@ -1,7 +1,7 @@
 ---
 title: "Optimizar el rendimiento"
 description: "Ajusta Lynq para cientos de LynqNodes: intervalo de sincronización, tiempos de espera, política de creación, diseño de las plantillas, límites de recursos y métricas que conviene vigilar."
-source: "8c3df138cb62"
+source: "04764ec32e40"
 ---
 Si gestionas cientos de LynqNodes, puedes ajustar el intervalo de sincronización, los tiempos de espera, el diseño de las plantillas y los recursos del controlador.
 
@@ -16,7 +16,7 @@ Lynq reconcilia por cuatro vías:
 
 Las desviaciones se corrigen por dos vías:
 
-- **Por watch**: si un cambio externo incrementa `metadata.generation` o modifica la anotación `lynq.sh/applied-hash`, se corrige en la siguiente reconciliación, normalmente en menos de 30 segundos.
+- **Por watch**: si un cambio externo modifica o elimina la anotación `lynq.sh/applied-hash`, se corrige en la siguiente reconciliación, normalmente en menos de 30 segundos. Un cambio que solo incrementa `metadata.generation` inicia una reconciliación, pero el apply se omite porque el hash sigue coincidiendo.
 - **Reaplicación forzada periódica (unos 10 minutos)**: si el cambio externo conserva `applied-hash`, se corrige en la siguiente reaplicación forzada. A cambio de esa espera, Lynq aplica cada recurso con una sola escritura en la API, sin un MergePatch posterior.
 
 ## Ajustar la configuración [#configuration-tuning]
@@ -314,7 +314,7 @@ Performance Issue?
 # Check reconciliation times
 kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Reconciliation completed"
 
-# Reduce sync interval if database is slow
+# Sync less often if the database is slow
 kubectl patch lynqhub my-hub --type=merge -p '{"spec":{"source":{"syncInterval":"2m"}}}'
 ```
 
@@ -355,6 +355,6 @@ kubectl top pods -n lynq-system --watch
 ## Ver también [#see-also]
 
 - [Monitorización](/docs/operate/monitoring): catálogo de métricas y dashboards
-- [Consultas de Prometheus](/docs/operate/prometheus-queries): ejemplos de PromQL
+- [Ejemplos de consultas de Prometheus](/docs/operate/prometheus-queries): ejemplos de PromQL
 - [Configuración](/docs/reference/configuration): todos los flags del operador
 - [Solución de problemas](/docs/operate/troubleshooting): problemas habituales y cómo resolverlos

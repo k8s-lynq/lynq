@@ -1,7 +1,7 @@
 ---
 title: "Domínios personalizados"
 description: "O domínio de cada cliente a partir de colunas do banco: o Lynq cria o Ingress, o ExternalDNS cria o registro DNS e o cert-manager emite o certificado TLS."
-source: "37a703835527"
+source: "b17ce663b05d"
 ---
 <ExampleStage id="start" />
 
@@ -407,5 +407,5 @@ dig app.acme.com CNAME +short
 ## Veja também [#see-also]
 
 - [Integração com o ExternalDNS](/docs/integrations/external-dns): configuração dos provedores de DNS (Route53, Cloudflare e outros).
-- [Ambientes de preview](/examples/preview-environments): o mesmo padrão de Ingress e TLS em ambientes por PR.
+- [Ambientes de preview por PR](/examples/preview-environments): o mesmo padrão de Ingress e TLS em ambientes por PR.
 - [Políticas](/docs/concepts/policies): `deletionPolicy: Retain` para manter os certificados quando um LynqNode é removido.

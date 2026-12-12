@@ -1,7 +1,7 @@
 ---
 title: "快速开始"
 description: "在本地 kind 集群上运行 Lynq，配一张简单的 MySQL 表。改几行数据，看每个客户的 Deployment 和 Service 随之创建和删除。本页的输出全部来自真实运行。"
-source: "8b99b7f0dd3c"
+source: "97ea7d00060e"
 ---
 本页使用 `customer-web` 示例：一张 MySQL 表，每个客户一行；一个 LynqForm，为每个启用的客户创建一个 Deployment 和一个 Service。部署好之后修改数据，看集群如何跟着变化。
 
@@ -188,6 +188,6 @@ kind delete cluster --name lynq
 ## 下一步 [#next]
 
 - [安装](/docs/install)：部署到生产或预发布集群
-- [数据源](/docs/guides/datasource)：连接自己的数据库
+- [配置数据源](/docs/guides/datasource)：连接自己的数据库
 - [模板](/docs/guides/templates)：LynqForm 能渲染哪些内容
 - [策略](/docs/concepts/policies)：删除时保留资源、接管现有资源，以及其他策略

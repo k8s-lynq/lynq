@@ -1,7 +1,7 @@
 ---
 title: "Performance-Tuning"
 description: "Lynq auf Hunderte LynqNodes abstimmen: Sync-Intervall, Readiness-Timeouts, Creation-Policy, Aufbau der Templates, Ressourcenlimits und die Metriken, die zählen."
-source: "8c3df138cb62"
+source: "04764ec32e40"
 ---
 Bei Hunderten LynqNodes gibt es vor allem vier Stellschrauben: das Sync-Intervall, die Readiness-Timeouts, den Aufbau der Templates und die Ressourcen des Controllers.
 
@@ -16,7 +16,7 @@ Vier Mechanismen lösen in Lynq Arbeit aus:
 
 Drift korrigiert Lynq auf zwei Wegen:
 
-- **Über Watches**: Erhöht eine externe Änderung `metadata.generation` oder ändert sie die Annotation `lynq.sh/applied-hash`, korrigiert Lynq sie beim nächsten Reconcile, meist innerhalb von 30 Sekunden.
+- **Über Watches**: Ändert oder entfernt eine externe Änderung die Annotation `lynq.sh/applied-hash`, korrigiert Lynq sie beim nächsten Reconcile, meist innerhalb von 30 Sekunden. Erhöht eine Änderung nur `metadata.generation`, startet zwar ein Reconcile. Das Apply entfällt aber, weil der Hash noch passt.
 - **Über den Force-Reapply (etwa alle 10 Minuten)**: Blieb `applied-hash` bei der externen Änderung gleich, korrigiert Lynq sie beim nächsten Force-Reapply. Dafür kostet jedes Apply nur einen API-Schreibzugriff, ohne MergePatch hinterher.
 
 ## Konfiguration abstimmen [#configuration-tuning]
@@ -314,7 +314,7 @@ Performance Issue?
 # Check reconciliation times
 kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Reconciliation completed"
 
-# Reduce sync interval if database is slow
+# Sync less often if the database is slow
 kubectl patch lynqhub my-hub --type=merge -p '{"spec":{"source":{"syncInterval":"2m"}}}'
 ```
 

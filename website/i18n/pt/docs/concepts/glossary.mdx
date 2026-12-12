@@ -1,9 +1,9 @@
 ---
 title: "Glossário"
 description: "Os termos do Lynq: CRDs, labels, annotations, políticas, funções de template e os conceitos do Kubernetes que aparecem nestes docs."
-source: "7726c5bfa168"
+source: "095d125eaa1f"
 ---
-O que significam os termos usados nestes docs. Cada um leva à página que o explica em detalhes.
+O que significam os termos usados nestes docs. A maioria leva à página que o explica em detalhes.
 
 ## Índice [#index]
 
@@ -13,7 +13,7 @@ O que significam os termos usados nestes docs. Cada um leva à página que o exp
 
 ## A [#a]
 
-**activate**: coluna que decide se uma linha cria recursos. Valores que a ativam: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Qualquer outro valor (inclusive `NULL`) deixa a linha inativa. → [Fonte de dados](/docs/guides/datasource)
+**activate**: coluna que decide se uma linha cria recursos. Valores que a ativam: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Qualquer outro valor (inclusive `NULL`) deixa a linha inativa. → [Configuração da fonte de dados](/docs/guides/datasource)
 
 **appliedResources**: campo do `status` do LynqNode que lista cada recurso gerenciado como `kind/namespace/name@id`. O Lynq o usa para achar órfãos: o que está em `appliedResources` mas não está mais no template vira órfão.
 
@@ -25,7 +25,7 @@ O que significam os termos usados nestes docs. Cada um leva à página que o exp
 
 **cert-manager**: add-on obrigatório do Kubernetes (v1.13.0+) que emite os certificados TLS dos admission webhooks do Lynq. → [Instalação](/docs/install)
 
-**ConflictPolicy**: política, por recurso, para quando um campo já tem outro dono no SSA. `Stuck` (padrão) interrompe a reconciliação e deixa o LynqNode Degraded; `Force` assume o campo com `force=true`. → [Políticas](/docs/concepts/policies)
+**ConflictPolicy**: política, por recurso, para quando um campo já tem outro dono no SSA. `Stuck` (padrão) não aplica o recurso em conflito, pula os que dependem dele e deixa o LynqNode Degraded; `Force` assume o campo com `force=true`. → [Políticas](/docs/concepts/policies)
 
 **CreationPolicy**: política de atualização, por recurso. `WhenNeeded` (padrão) só reaplica quando a spec renderizada muda (e na correção periódica de drift); `Once` cria o recurso uma vez e nunca mais o atualiza. → [Políticas](/docs/concepts/policies)
 
@@ -47,7 +47,7 @@ O que significam os termos usados nestes docs. Cada um leva à página que o exp
 
 ## E [#e]
 
-**extraValueMappings**: campo opcional do LynqHub que mapeia outras colunas do banco para variáveis de template. Com `extraValueMappings: planId: subscription_plan`, `.planId` fica disponível em todos os templates. → [Fonte de dados](/docs/guides/datasource)
+**extraValueMappings**: campo opcional do LynqHub que mapeia outras colunas do banco para variáveis de template. Com `extraValueMappings: planId: subscription_plan`, `.planId` fica disponível em todos os templates. → [Configuração da fonte de dados](/docs/guides/datasource)
 
 ---
 
@@ -61,7 +61,7 @@ O que significam os termos usados nestes docs. Cada um leva à página que o exp
 
 ## H [#h]
 
-**hook (hook de ciclo de vida)**: Job que um LynqForm roda em um momento da vida de cada LynqNode: `preApply` antes de aplicar uma nova revisão, `postApply` depois que ela fica Ready, `preDelete` e `postDelete` antes e depois da limpeza na exclusão do LynqNode. Roda uma vez por revisão. Veja [Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks).
+**hook (hook de ciclo de vida)**: Job que um LynqForm roda em um momento da vida de cada LynqNode: `preApply` antes de aplicar uma nova revisão, `postApply` depois que ela fica Ready, `preDelete` e `postDelete` antes e depois da limpeza na exclusão do LynqNode. Os hooks de apply rodam uma vez por revisão, e os de exclusão, uma vez por exclusão. Veja [Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks).
 
 **hub**: o mesmo que LynqHub. Veja [LynqHub](/docs/reference/lynqhub).
 
@@ -138,7 +138,7 @@ O que significam os termos usados nestes docs. Cada um leva à página que o exp
 
 **skipOnDependencyFailure**: campo booleano de `TResource` (padrão `true`). Com `true`, o recurso é pulado se alguma dependência falhou. Com `false`, é aplicado mesmo assim.
 
-**syncInterval**: campo do LynqHub com o intervalo entre as leituras do banco. Formato: duração do Go (`30s`, `1m`, `5m`). Padrão: `30s`. → [Fonte de dados](/docs/guides/datasource)
+**syncInterval**: campo do LynqHub com o intervalo entre as leituras do banco. Formato: duração do Go (`30s`, `1m`, `5m`). Padrão: `30s`. → [Configuração da fonte de dados](/docs/guides/datasource)
 
 ---
 
@@ -156,7 +156,7 @@ O que significam os termos usados nestes docs. Cada um leva à página que o exp
 
 ## V [#v]
 
-**valueMappings**: campo obrigatório do LynqHub que mapeia colunas do banco para as duas variáveis de template obrigatórias: `uid` e `activate`. → [Fonte de dados](/docs/guides/datasource)
+**valueMappings**: campo obrigatório do LynqHub que mapeia colunas do banco para as duas variáveis de template obrigatórias: `uid` e `activate`. → [Configuração da fonte de dados](/docs/guides/datasource)
 
 ---
 

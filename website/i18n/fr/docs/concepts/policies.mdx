@@ -1,7 +1,7 @@
 ---
 title: "Politiques"
 description: "Contrôlez le cycle de vie des ressources avec les quatre politiques de Lynq : CreationPolicy, DeletionPolicy, ConflictPolicy et PatchStrategy."
-source: "8808f8640261"
+source: "6dfb7df66220"
 ---
 Quatre politiques règlent la façon dont Lynq crée, met à jour et supprime les ressources qu’il gère. Chacune se définit ressource par ressource, dans le spec du LynqForm.
 
@@ -226,7 +226,7 @@ Toutes les raisons sont listées dans [Supervision → Événements](/docs/opera
 # Apply attempts by policy
 apply_attempts_total{kind="Deployment", conflict_policy="Stuck"}
 
-# Current conflicts
+# Conflicts counted so far (a counter)
 lynqnode_conflicts_total{lynqnode="acme-web", conflict_policy="Stuck"}
 
 # Degraded nodes

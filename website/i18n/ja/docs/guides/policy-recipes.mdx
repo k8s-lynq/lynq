@@ -1,7 +1,7 @@
 ---
 title: "ポリシーの組み合わせ例"
 description: "LynqForm の creationPolicy、deletionPolicy、conflictPolicy、patchStrategy を組み合わせた4つの例です。PVC、初期化 Job、アプリケーションの Deployment、削除後も残す ConfigMap を扱います。"
-source: "1dd1c2a2a24a"
+source: "6dfdec29c2fb"
 ---
 `creationPolicy`、`deletionPolicy`、`conflictPolicy`、`patchStrategy` の適切な組み合わせは、リソースの種類によって変わります。このページでは、PVC、初期化用の Job、アプリケーションの Deployment、LynqNode を削除しても残す ConfigMap の4つの例を紹介します。
 
@@ -26,7 +26,7 @@ flowchart TD
     Q3{LynqNode の削除後も<br/>残す？}
 
     Result1[例1：PVC<br/>Once + Retain + Stuck]
-    Result2[例2：初期化 Job<br/>Once + Delete + replace]
+    Result2[例2：初期化 Job<br/>Once + Delete + Force]
     Result3[例3：アプリの Deployment<br/>WhenNeeded + Delete + Stuck]
     Result4[例4：共有の設定<br/>WhenNeeded + Retain + Force]
 

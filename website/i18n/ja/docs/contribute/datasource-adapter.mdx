@@ -1,7 +1,7 @@
 ---
 title: "データソースを追加する"
 description: "Lynq にデータソースアダプターを追加する手順。Datasource インターフェース、ファクトリーへの登録、API の型、テスト。"
-source: "3d6f9efee1e7"
+source: "1511e38364f1"
 ---
 データソースアダプターは、LynqHub のために行を読み取ります。新しいデータソースに対応するには、`Datasource` インターフェースを実装し、アダプターをファクトリーに登録します。
 
@@ -538,7 +538,7 @@ for key, col := range config.ExtraMappings {
 - `internal/datasource/` にある組み込みアダプターを読む。
 - [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions) で質問する。
 - [バグを報告](https://github.com/k8s-lynq/lynq/issues)する。
-- [コントリビューションガイドライン](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)を読む。
+- [コントリビューションガイド](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)を読む。
 
 ## 貢献の紹介 [#recognition]
 
@@ -546,7 +546,7 @@ for key, col := range config.ExtraMappings {
 
 ## SQL のリファレンス実装 [#sql-reference-implementation]
 
-本番用の SQL アダプターは、接続のライフサイクルと行の読み取りを `internal/datasource/sql.go` で共有しています。クエリの組み立てとマッピングの順序は `internal/datasource/query` にあります。`LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite`（いずれか1つ）を指定して `make test-e2e` を実行すると、バックエンドごとに同じ Kubernetes テストスイートを実行できます。
+本番用の SQL アダプターは、接続のライフサイクルと行の読み取りを `internal/datasource/sql.go` で共有しています。クエリの組み立てとマッピングの順序は `internal/datasource/query` にあります。CI は、バックエンドごとに同じ Kubernetes テストスイートを実行します（`LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite`）。ブランチをプッシュし、E2E Tests ワークフローの結果を確認します。
 
 ## マージされたら [#next-steps]
 

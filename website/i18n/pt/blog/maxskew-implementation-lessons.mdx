@@ -8,7 +8,7 @@ tags:
   - Operator
   - Rolling Update
   - maxSkew
-source: "40fadf7ebdb7"
+source: "1f94a65c78bb"
 ---
 Uma das partes mais difíceis do desenvolvimento do Lynq Operator foi o rolling update de muitos LynqNodes: uma mudança em um único template pode disparar a atualização de centenas deles ao mesmo tempo. Aqui ficam as lições de quando implementamos o `maxSkew`.
 
@@ -319,7 +319,7 @@ status:
 status: {}
 ```
 
-Por enquanto, o Lynq trata CRs como "apply com sucesso = Ready". Mas isso é arriscado: aplicar um `InnoDBCluster` não significa que o cluster MySQL está pronto de fato. A configuração dele pode levar vários minutos.
+Por enquanto, o Lynq considera Ready um CR sem `status.conditions` assim que o apply dá certo. Mas isso é arriscado: aplicar um `InnoDBCluster` não significa que o cluster MySQL está pronto de fato. A configuração dele pode levar vários minutos.
 
 ### Soluções possíveis [#potential-solutions]
 

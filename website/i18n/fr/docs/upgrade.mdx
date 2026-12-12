@@ -1,7 +1,7 @@
 ---
 title: "Montée de version"
 description: "Montez Lynq de version avec Helm ou avec des manifestes (Kustomize, kubectl) : les étapes, les vérifications avant et après, le retour arrière, et ce qui change de 1.1.23 à 1.2.0 puis de 1.2.0 à 1.2.1."
-source: "267cd8376c01"
+source: "5a7c6dfcde4e"
 ---
 Une montée de version remplace deux choses : les trois CRD et le Deployment du contrôleur. Vos LynqHubs, LynqForms et LynqNodes restent en place, tout comme les ressources créées par les LynqNodes. Le nouveau contrôleur les reprend et les réconcilie. La plupart n’ont pas à être réappliquées, car leur `lynq.sh/applied-hash` correspond toujours.
 

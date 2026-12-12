@@ -1,7 +1,7 @@
 ---
 title: "정책 조합 예제"
 description: "LynqForm에서 creationPolicy, deletionPolicy, conflictPolicy, patchStrategy를 조합하는 네 가지 예제입니다. PVC, 초기화 Job, 애플리케이션 Deployment, 남겨 두는 ConfigMap을 다룹니다."
-source: "1dd1c2a2a24a"
+source: "6dfdec29c2fb"
 ---
 리소스의 성격에 따라 알맞은 `creationPolicy`, `deletionPolicy`, `conflictPolicy`, `patchStrategy` 조합이 다릅니다. PVC, 초기화 Job, 애플리케이션 Deployment, LynqNode가 삭제돼도 남는 ConfigMap까지 네 가지 예제로 설명합니다.
 
@@ -26,7 +26,7 @@ flowchart TD
     Q3{LynqNode가 삭제돼도<br/>남아야 하나?}
 
     Result1[예제 1: PVC<br/>Once + Retain + Stuck]
-    Result2[예제 2: 초기화 Job<br/>Once + Delete + replace]
+    Result2[예제 2: 초기화 Job<br/>Once + Delete + Force]
     Result3[예제 3: 앱 Deployment<br/>WhenNeeded + Delete + Stuck]
     Result4[예제 4: 공유 설정<br/>WhenNeeded + Retain + Force]
 

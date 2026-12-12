@@ -1,7 +1,7 @@
 ---
 title: "Policies kombinieren: Beispiele aus der Praxis"
 description: "Vier Beispiele, wie creationPolicy, deletionPolicy, conflictPolicy und patchStrategy in einer LynqForm zusammenspielen: PVC, Init-Job, Anwendungs-Deployment und eine ConfigMap, die bleibt."
-source: "1dd1c2a2a24a"
+source: "6dfdec29c2fb"
 ---
 Jede Art von Ressource braucht ihre eigene Kombination aus `creationPolicy`, `deletionPolicy`, `conflictPolicy` und `patchStrategy`. Die vier Beispiele zeigen ein PVC, einen Init-Job, das Deployment einer Anwendung und eine ConfigMap, die ihren LynqNode überdauert.
 
@@ -26,7 +26,7 @@ flowchart TD
     Q3{Soll sie den LynqNode<br/>überdauern?}
 
     Result1[Beispiel 1: PVC<br/>Once + Retain + Stuck]
-    Result2[Beispiel 2: Init-Job<br/>Once + Delete + replace]
+    Result2[Beispiel 2: Init-Job<br/>Once + Delete + Force]
     Result3[Beispiel 3: Anwendungs-Deployment<br/>WhenNeeded + Delete + Stuck]
     Result4[Beispiel 4: Gemeinsame Konfiguration<br/>WhenNeeded + Retain + Force]
 

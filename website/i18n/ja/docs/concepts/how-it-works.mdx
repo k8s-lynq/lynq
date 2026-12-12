@@ -1,7 +1,7 @@
 ---
 title: "アーキテクチャ"
 description: "Lynq は CRD ごとにコントローラーを1つ動かし、すべてのリソースを Server-Side Apply で書き込みます。リコンサイルの流れ、ドリフトの修正、リソースの追跡、パフォーマンスの設定を説明します。"
-source: "5387ff496eba"
+source: "2eec69eb5238"
 ---
 Lynq は、3つの CRD に1つずつ対応するコントローラーと、すべてのリソースを Server-Side Apply で書き込む適用エンジンでできています。LynqHub コントローラーが行から LynqNode を作り、LynqNode コントローラーが LynqNode からリソースを作ります。
 
@@ -121,7 +121,7 @@ Go テンプレートの構文は、その前に確認します。LynqForm を�
 9. **`postApply` フック**：新しいリビジョンの全リソースが Ready になったら、`postApply` フックの Job を実行します。成功して初めて、LynqNode が Ready になります。
 10. **ステータスの更新**：`readyResources`、`failedResources`、`desiredResources`、`appliedResources` を書き込みます。強制再適用に成功した場合は、`lastFullReconcileAt` を現在時刻にします。
 
-フックは、リビジョンごとに1回実行されます。LynqForm または行を変えると、新しいリビジョンになります。強制再適用、ドリフトの修正、Ready だったリソースが Ready でなくなった場合は、リビジョンが変わらないため、フックは実行されません。
+適用時のフックは、リビジョンごとに1回実行されます。LynqForm または行を変えると、新しいリビジョンになります。削除時のフックは、LynqNode を削除するときに1回だけ実行されます。強制再適用、ドリフトの修正、Ready だったリソースが Ready でなくなった場合は、リビジョンが変わらないため、フックは実行されません。
 
 ## 設計のポイント [#key-design-patterns]
 
@@ -147,7 +147,7 @@ Lynq は、リソースの Namespace と削除ポリシーに応じて、2つの
 | ケース | 方法 | 理由 |
 |----------|-----------|-----|
 | 同じ Namespace で、`DeletionPolicy: Delete` | ownerReference | Kubernetes のガベージコレクターが、LynqNode と一緒に削除する |
-| 別の Namespace、Namespace リソース、または `DeletionPolicy: Retain` | ラベル `lynq.sh/node` + `lynq.sh/node-namespace` | ownerReference は Namespace をまたげない。Retain のリソースは、ライフサイクルを手動で管理する |
+| 別の Namespace、Namespace リソース、または `DeletionPolicy: Retain` | ラベル `lynq.sh/node` + `lynq.sh/node-namespace` | ownerReference は Namespace をまたげない。ownerReference があると、Retain のリソースもガベージコレクターに削除される |
 
 ### 依存関係の管理 [#dependency-management]
 

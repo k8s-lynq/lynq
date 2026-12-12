@@ -1,7 +1,7 @@
 ---
 title: "Ajouter une source de données"
 description: "Comment ajouter à Lynq un adaptateur de source de données : l’interface Datasource, l’enregistrement dans la factory, les types d’API et les tests."
-source: "3d6f9efee1e7"
+source: "1511e38364f1"
 ---
 Un adaptateur de source de données lit des lignes pour un LynqHub. Pour prendre en charge une nouvelle source, implémentez l’interface `Datasource` et enregistrez l’adaptateur dans la factory.
 
@@ -184,7 +184,7 @@ func isActive(value string) bool {
 }
 ```
 
-<Callout type="info" title="Champs obligatoires">
+<Callout type="info" title="Champs de NodeRow">
 
 Chaque `NodeRow` contient ces champs :
 
@@ -555,7 +555,7 @@ Un adaptateur fusionné est cité dans les notes de version, le README et la doc
 
 ## Implémentation SQL de référence [#sql-reference-implementation]
 
-Les adaptateurs SQL de production partagent la gestion des connexions et la lecture des lignes dans `internal/datasource/sql.go`. Le plan de requête et l’ordre des correspondances sont dans `internal/datasource/query`. Lancez la même suite Kubernetes sur chaque base avec `LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite` (choisissez une valeur) et `make test-e2e`.
+Les adaptateurs SQL de production partagent la gestion des connexions et la lecture des lignes dans `internal/datasource/sql.go`. Le plan de requête et l’ordre des correspondances sont dans `internal/datasource/query`. La CI lance la même suite Kubernetes sur chaque base (`LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite`) : poussez votre branche et lisez le résultat du workflow E2E Tests.
 
 ## Et ensuite [#next-steps]
 

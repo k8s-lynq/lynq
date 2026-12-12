@@ -1,7 +1,7 @@
 ---
 title: "配置"
 description: "Lynq Operator 配置参考：控制器启动参数、并发数（LynqNode、LynqHub、LynqForm）和资源限制。"
-source: "728b16f45615"
+source: "1c466bc0f6af"
 ---
 本文介绍 controller manager 的启动参数。资源层面的配置（LynqHub 连接、LynqForm 策略、模板）见文中各节的链接。
 
@@ -36,11 +36,11 @@ args:
 
 **并发数建议：**
 
-| 集群规模 | hub | form | node |
+| 规模 | hub | form | node |
 |---------------|-----|------|------|
 | 小（少于 50 个 LynqNode） | 3 | 5 | 10 |
-| 中（50–500 个） | 5 | 8 | 20 |
-| 大（超过 500 个） | 8 | 10 | 30 |
+| 中（50–500 个 LynqNode） | 5 | 8 | 20 |
+| 大（超过 500 个 LynqNode） | 8 | 10 | 30 |
 
 更多调优方法见[性能](/docs/operate/performance)。
 

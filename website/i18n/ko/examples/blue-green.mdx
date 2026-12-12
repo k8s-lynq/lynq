@@ -1,13 +1,13 @@
 ---
 title: "블루·그린 배포"
 description: "LynqNode마다 블루와 그린 Deployment를 띄우고, 데이터베이스 컬럼 하나로 Service 셀렉터를 정합니다. 트래픽 전환도 되돌리기도 SQL UPDATE 한 번입니다."
-source: "4cc8120b9ef9"
+source: "cb6738a711c8"
 ---
 <ExampleStage id="start" />
 
 LynqNode마다 블루 Deployment와 그린 Deployment가 하나씩 있고, Service가 어느 쪽으로 트래픽을 보낼지는 `active_color` 컬럼이 정합니다. 배포할 때도 롤백할 때도 SQL 한 줄이면 됩니다. `UPDATE nodes SET active_color = 'blue'`처럼 색만 바꾸세요.
 
-Lynq는 두 Deployment를 모두 띄워 둡니다. Service 셀렉터는 컬럼 값을 따라가므로 따로 수정할 것이 없습니다.
+Lynq는 두 Deployment를 모두 띄워 둡니다. 컬럼 값이 Service 셀렉터와 각 Deployment의 레플리카 수를 정합니다.
 
 <Callout type="info" title="트래픽이 전환되는 시점">
 

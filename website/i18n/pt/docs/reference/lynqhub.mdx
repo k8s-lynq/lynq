@@ -1,7 +1,7 @@
 ---
 title: "Referência da API do LynqHub"
 description: "Referência do CRD LynqHub: conexões de banco em spec.source, syncInterval, valueMappings, campos de status e suporte a vários templates."
-source: "66ea98e0d3b0"
+source: "39cf1cad7065"
 ---
 **Kind:** `LynqHub`  
 **Versão da API:** `operator.lynq.sh/v1`  
@@ -9,7 +9,7 @@ source: "66ea98e0d3b0"
 
 O LynqHub se conecta a um banco de dados, consulta as linhas ativas em um intervalo configurável e cria ou exclui LynqNodes para acompanhá-las. Vários LynqForms podem usar o mesmo hub.
 
-→ [Guia da fonte de dados](/docs/guides/datasource) · [Índice da API](/docs/reference/api)
+→ [Configuração da fonte de dados](/docs/guides/datasource) · [Índice da API](/docs/reference/api)
 
 ## Spec [#spec]
 
@@ -31,7 +31,7 @@ spec:
         key: string                  # Secret key containing password
       database: string               # Database name (required)
       table: string                  # Table or view name (required)
-    syncInterval: "1m"               # Poll frequency, e.g. 30s, 1m, 5m (required)
+    syncInterval: "1m"               # Poll frequency, e.g. 30s, 1m, 5m (default 30s)
 
   valueMappings:
     uid: string                      # Column mapping for unique node ID (required)
@@ -184,7 +184,7 @@ Todos os campos que o CRD aceita, lidos do schema instalado. Os que precisam de 
 
 ## Veja também [#see-also]
 
-- [Fonte de dados](/docs/guides/datasource): conexão, mapeamento de colunas, exemplos de VIEW
+- [Configuração da fonte de dados](/docs/guides/datasource): conexão, mapeamento de colunas, exemplos de VIEW
 - [API do LynqForm](/docs/reference/lynqform): definição dos recursos
 - [API do LynqNode](/docs/reference/lynqnode): status de cada instância
 - [Índice da API](/docs/reference/api): tipos comuns e comandos do kubectl

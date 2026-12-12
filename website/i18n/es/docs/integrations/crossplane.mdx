@@ -1,7 +1,7 @@
 ---
 title: "Integración con Crossplane"
 description: "Combina Lynq con Crossplane para aprovisionar infraestructura en la nube por nodo, con plantillas para bases de datos y otros recursos."
-source: "1b1953c87244"
+source: "5f17ce9b8670"
 ---
 Usa Lynq con Crossplane para aprovisionar recursos en la nube (bases de datos RDS, buckets de S3, distribuciones de CloudFront) junto a las cargas de trabajo de Kubernetes de cada fila. Lynq crea los recursos personalizados de Crossplane a partir de las filas de la base de datos, y Crossplane aprovisiona en la nube lo que describen.
 
@@ -38,7 +38,7 @@ flowchart LR
 
 ## Requisitos [#prerequisites]
 
-- Un clúster de Kubernetes v1.20 o posterior
+- Un clúster de Kubernetes v1.28 o posterior
 - Lynq instalado
 - Crossplane v1.14 o posterior instalado
 - Una cuenta de AWS, GCP o Azure con sus credenciales
@@ -107,7 +107,7 @@ spec:
 EOF
 ```
 
-## Configuración mínima: una base de datos por nodo [#minimal-setup-database-per-node]
+## Configuración mínima: un esquema por nodo [#minimal-setup-schema-per-node]
 
 Este LynqForm crea un esquema de PostgreSQL por fila dentro de una base de datos compartida. Es la opción más barata de las que se muestran en estas páginas, porque todas las filas usan la misma base de datos:
 

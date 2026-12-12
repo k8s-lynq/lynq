@@ -1,7 +1,7 @@
 ---
 title: "クイックスタート"
 description: "手元の kind クラスターと小さな MySQL のテーブルで Lynq を動かし、行の変更に合わせて顧客ごとの Deployment と Service が作られ、消える様子を確認します。出力はすべて実際のものです。"
-source: "8b99b7f0dd3c"
+source: "97ea7d00060e"
 ---
 このページでは、サンプルの `customer-web` を動かします。顧客を1行ずつ登録した MySQL のテーブルと、有効な顧客ごとに Deployment と Service を用意する LynqForm のサンプルです。動いたら行を変更し、クラスターの変化を確認します。
 
@@ -188,6 +188,6 @@ kind delete cluster --name lynq
 ## 次のステップ [#next]
 
 - [インストール](/docs/install)：本番環境やステージング環境のクラスターに入れる
-- [データソース](/docs/guides/datasource)：自分のデータベースをつなぐ
+- [データソースの設定](/docs/guides/datasource)：自分のデータベースをつなぐ
 - [テンプレート](/docs/guides/templates)：LynqForm でレンダリングできるもの
 - [ポリシー](/docs/concepts/policies)：削除時にリソースを残す、既存のリソースを引き継ぐなど

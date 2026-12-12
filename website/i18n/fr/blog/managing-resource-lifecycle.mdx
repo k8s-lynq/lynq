@@ -7,7 +7,7 @@ tags:
   - Policies
   - Resource Lifecycle
   - Kubernetes
-source: "0493bf0def2f"
+source: "300992aeb1a2"
 ---
 Gérer ses ressources Kubernetes à la main, ça va tant qu’il y en a peu. Mais avec des centaines de ressources similaires (une plateforme SaaS multi-tenant, par exemple), les choses cassent de façon inattendue.
 
@@ -324,7 +324,7 @@ Chaque problème, le comportement par défaut qui en est la cause et la politiqu
 |---------|------------------|--------|----------------|
 | Le Job d’initialisation se répète | `WhenNeeded` | `creationPolicy: Once` | Une seule exécution |
 | Les données partent avec le tenant | `Delete` | `deletionPolicy: Retain` | Des données préservées |
-| Une ressource est écrasée en silence | Continuer | `conflictPolicy: Stuck` | Des conflits détectés |
+| Une ressource est écrasée en silence | `Stuck` (déjà la valeur par défaut) | `conflictPolicy: Stuck` | Des conflits détectés |
 | Le HPA se bat avec le template | Tous les champs sont appliqués | `ignoreFields` / `patchStrategy` | Un contrôle champ par champ |
 | Une mise à jour touche tout le monde | Tout d’un coup | `maxSkew` | Un déploiement progressif |
 

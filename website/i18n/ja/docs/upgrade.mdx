@@ -1,7 +1,7 @@
 ---
 title: "アップグレード"
 description: "Helm またはマニフェスト（Kustomize、kubectl）で Lynq をアップグレードする手順です。前後の確認事項、ロールバック、1.1.23 から 1.2.0、1.2.0 から 1.2.1 への変更点も説明します。"
-source: "267cd8376c01"
+source: "5a7c6dfcde4e"
 ---
 アップグレードで入れ替わるのは、3つの CRD とコントローラーの Deployment です。LynqHub、LynqForm、LynqNode と、LynqNode が作成したリソースはそのまま残り、新しいコントローラーが引き継いでリコンサイルします。`lynq.sh/applied-hash` が一致するので、ほとんどのリソースは適用し直されません。
 

@@ -1,13 +1,13 @@
 ---
 title: "蓝绿部署"
 description: "每个 LynqNode 有蓝、绿两个 Deployment，由数据库中的一列决定 Service 选择器。一条 SQL UPDATE 切换流量，再来一条就能切回去。"
-source: "4cc8120b9ef9"
+source: "cb6738a711c8"
 ---
 <ExampleStage id="start" />
 
 每个 LynqNode 同时运行蓝、绿两个 Deployment，由 `active_color` 列决定 Service 把流量发给哪一个。发布和回滚用的是同一种 SQL：`UPDATE nodes SET active_color = 'blue'`。
 
-Lynq 让两个 Deployment 都保持运行。Service 选择器跟随这一列的值，其他地方都不用改。
+Lynq 让两个 Deployment 都保持运行。这一列的值决定 Service 选择器和每个 Deployment 的副本数。
 
 <Callout type="info" title="流量何时切换">
 

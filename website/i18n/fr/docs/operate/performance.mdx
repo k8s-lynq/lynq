@@ -1,7 +1,7 @@
 ---
 title: "Optimiser les performances"
 description: "Régler Lynq pour des centaines de LynqNodes : intervalle de synchronisation, délais de readiness, politique de création, structure des templates, limites de ressources et métriques à surveiller."
-source: "8c3df138cb62"
+source: "04764ec32e40"
 ---
 Pour faire tourner des centaines de LynqNodes, réglez l’intervalle de synchronisation, les délais de readiness, la structure des templates et les ressources du contrôleur.
 
@@ -16,7 +16,7 @@ Quatre mécanismes déclenchent une réconciliation :
 
 La dérive est corrigée de deux façons :
 
-- **Par les watches** : une modification externe qui incrémente `metadata.generation` ou change l’annotation `lynq.sh/applied-hash` est corrigée à la réconciliation suivante, en général en moins de 30 secondes.
+- **Par les watches** : une modification externe qui change ou supprime l’annotation `lynq.sh/applied-hash` est corrigée à la réconciliation suivante, en général en moins de 30 secondes. Une modification qui incrémente seulement `metadata.generation` déclenche une réconciliation, mais l’apply est ignoré, car le hash correspond toujours.
 - **Par la réapplication forcée (toutes les 10 minutes environ)** : une modification externe qui a conservé `applied-hash` est corrigée à la réapplication forcée suivante. En contrepartie de ce délai plus long, chaque apply se fait en une seule écriture dans l’API, sans MergePatch supplémentaire.
 
 ## Réglages de configuration [#configuration-tuning]
@@ -314,7 +314,7 @@ Performance Issue?
 # Check reconciliation times
 kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Reconciliation completed"
 
-# Reduce sync interval if database is slow
+# Sync less often if the database is slow
 kubectl patch lynqhub my-hub --type=merge -p '{"spec":{"source":{"syncInterval":"2m"}}}'
 ```
 
@@ -355,6 +355,6 @@ kubectl top pods -n lynq-system --watch
 ## Voir aussi [#see-also]
 
 - [Supervision et observabilité](/docs/operate/monitoring) : catalogue des métriques et tableaux de bord
-- [Requêtes Prometheus](/docs/operate/prometheus-queries) : exemples PromQL
+- [Exemples de requêtes Prometheus](/docs/operate/prometheus-queries) : exemples PromQL
 - [Configuration](/docs/reference/configuration) : toutes les options de l’opérateur
 - [Dépannage](/docs/operate/troubleshooting) : problèmes courants et corrections

@@ -1,7 +1,7 @@
 ---
 title: "コントローラーのサイジング"
 description: "Lynq コントローラーの Pod に割り当てる CPU とメモリの決め方。LynqNode 300個以上で CPU 100m 未満、メモリ 120 MB 未満という実測値と、使用量が管理対象のオブジェクト数で決まる理由を説明します。"
-source: "505fc7047794"
+source: "76fba87880cf"
 ---
 コントローラーの Pod の `requests` と `limits` は、Lynq が管理するオブジェクトの数から決めます。CPU とメモリの使用量が何で決まるかを説明した後、サイジング表を示します。
 
@@ -231,4 +231,4 @@ CPU 使用率が高くても、LynqNode の変更が少ないなら、limit を�
 - [パフォーマンスチューニング](/docs/operate/performance)：同期間隔、依存関係の深さ、テンプレートの書き方
 - [設定](/docs/reference/configuration)：`--node-concurrency`、`--hub-concurrency`、`--form-concurrency` フラグ
 - [監視](/docs/operate/monitoring)：リコンサイル時間とリソース使用量の Prometheus メトリクス
-- [Prometheus のクエリ](/docs/operate/prometheus-queries)：サイジングの判断に使う PromQL
+- [Prometheus のクエリ例](/docs/operate/prometheus-queries)：サイジングの判断に使う PromQL

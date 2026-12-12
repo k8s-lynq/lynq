@@ -1,7 +1,7 @@
 ---
 title: "Ciclo de vida dos recursos"
 description: "Como o Lynq acompanha os recursos por dentro: labels de rastreamento, marcadores de órfão, finalizers, recursos em outros namespaces e predicates de watch."
-source: "5077c65d7938"
+source: "f088f041768d"
 ---
 O Lynq rastreia os recursos que gerencia com labels, annotations, owner references e finalizers. É assim que ele limpa, mantém e volta a gerenciar recursos, inclusive em outros namespaces.
 
@@ -310,4 +310,4 @@ kubectl get lynqnode <name> -o jsonpath='{.status.appliedResources}' | jq .
 - [Referência da API](/docs/reference/api): schema dos CRDs, tipos dos campos, regras de validação
 - [Políticas](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`
 - [Templates](/docs/guides/templates): labels e annotations nos templates
-- [Depuração e migração](/docs/guides/debug-templates): como investigar erros de template e de renderização
+- [Depuração e migração de templates](/docs/guides/debug-templates): como investigar erros de template e de renderização

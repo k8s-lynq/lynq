@@ -323,7 +323,7 @@ Each problem, the default behind it, and the policy that prevents it:
 |---------|------------------|--------|----------------|
 | Init Job runs repeatedly | `WhenNeeded` | `creationPolicy: Once` | One-time execution |
 | Data deleted with tenant | `Delete` | `deletionPolicy: Retain` | Data preservation |
-| Silent resource overwrite | Continue | `conflictPolicy: Stuck` | Conflict detection |
+| Silent resource overwrite | `Stuck` (already the default) | `conflictPolicy: Stuck` | Conflict detection |
 | HPA fights with template | Apply all fields | `ignoreFields` / `patchStrategy` | Field-level control |
 | Blast radius on update | All at once | `maxSkew` | Gradual rollout |
 
@@ -341,6 +341,6 @@ Each problem, the default behind it, and the policy that prevents it:
 
 ---
 
-For complete policy documentation, see [Policies Guide](/docs/concepts/policies). For more detailed examples with diagrams, see [Policy Examples](/docs/guides/policy-recipes).
+For complete policy documentation, see [Policies](/docs/concepts/policies). For more detailed examples with diagrams, see [Policy Examples](/docs/guides/policy-recipes).
 
 *Have you encountered lifecycle issues we didn't cover? Share your experience on [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions).*

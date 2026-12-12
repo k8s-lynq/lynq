@@ -1,7 +1,7 @@
 ---
 title: "Intégrer Flux"
 description: "Associez Lynq et Flux pour déployer chaque LynqNode en GitOps : des GitRepositories et des Kustomizations créées à partir des lignes d’une base de données."
-source: "cf1b40c40c7e"
+source: "63d955e723be"
 ---
 Associez Lynq à Flux pour donner à chaque ligne de la base son propre périmètre GitOps : un `GitRepository` et une `Kustomization`. Lynq les crée quand la ligne est activée et les supprime quand elle est désactivée.
 
@@ -30,7 +30,7 @@ flowchart LR
 
 <Callout type="info" title="Il vous faut">
 
-- Un cluster Kubernetes v1.20+
+- Un cluster Kubernetes v1.28+
 - Lynq installé
 - Un dépôt Git pour les manifestes
 - La CLI Flux v2.0+ (facultative, pour l’installation)
@@ -728,15 +728,15 @@ flux resume kustomization node-alpha-kustomization
 
 ## Avec d’autres outils [#integration-with-other-tools]
 
-### Sealed Secrets [#sealed-secrets]
+### SOPS [#sops]
 
-Chiffrez les Secrets avant de les committer dans Git :
+Chiffrez les Secrets avec SOPS avant de les committer dans Git, et laissez Flux les déchiffrer :
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
 kind: LynqForm
 metadata:
-  name: node-with-sealed-secrets
+  name: node-with-sops
 spec:
   hubId: my-hub
   manifests:
@@ -762,7 +762,7 @@ spec:
           kind: GitRepository
           name: "{{ .uid }}-gitrepo"
 
-        # Decrypt SealedSecrets
+        # Decrypt SOPS-encrypted Secrets
         decryption:
           provider: sops
           secretRef:

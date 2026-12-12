@@ -1,7 +1,7 @@
 ---
 title: "Exemples de politiques"
 description: "Quatre combinaisons de creationPolicy, deletionPolicy, conflictPolicy et patchStrategy dans un LynqForm : un PVC, un Job d’initialisation, le Deployment d’une application et une ConfigMap conservée."
-source: "1dd1c2a2a24a"
+source: "6dfdec29c2fb"
 ---
 À chaque type de ressource sa combinaison de `creationPolicy`, `deletionPolicy`, `conflictPolicy` et `patchStrategy`. Voici quatre exemples : un PVC, un Job d’initialisation, le Deployment d’une application et une ConfigMap qui survit à son LynqNode.
 
@@ -26,7 +26,7 @@ flowchart TD
     Q3{Doit survivre<br/>au LynqNode ?}
 
     Result1[Exemple 1 : PVC<br/>Once + Retain + Stuck]
-    Result2[Exemple 2 : Job d’initialisation<br/>Once + Delete + replace]
+    Result2[Exemple 2 : Job d’initialisation<br/>Once + Delete + Force]
     Result3[Exemple 3 : Deployment<br/>WhenNeeded + Delete + Stuck]
     Result4[Exemple 4 : config. partagée<br/>WhenNeeded + Retain + Force]
 

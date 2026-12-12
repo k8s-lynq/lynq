@@ -1,7 +1,7 @@
 ---
 title: "Architecture"
 description: "Lynq exécute un contrôleur par CRD et écrit chaque ressource avec Server-Side Apply. Réconciliation, correction de la dérive, suivi des ressources et réglages de performance."
-source: "5387ff496eba"
+source: "2eec69eb5238"
 ---
 Lynq se compose de trois contrôleurs, un par CRD, et d’un moteur d’apply qui écrit chaque ressource avec Server-Side Apply. Le contrôleur LynqHub transforme les lignes en LynqNodes, et le contrôleur LynqNode transforme chaque LynqNode en ressources.
 
@@ -121,7 +121,7 @@ C’est lui qui crée et met à jour les ressources. Il s’exécute quand un Ly
 9. **Hooks `postApply`.** Une fois toutes les ressources d’une nouvelle révision Ready, il lance les Jobs des hooks `postApply`. Le LynqNode n’est Ready qu’après leur succès.
 10. **Mise à jour du status.** Il écrit `readyResources`, `failedResources`, `desiredResources` et `appliedResources`. Après une réapplication forcée réussie, il met `lastFullReconcileAt` à l’heure courante.
 
-Les hooks s’exécutent une fois par révision, c’est-à-dire à chaque changement du LynqForm ou de la ligne. La réapplication forcée, la correction de la dérive et la perte de l’état Ready ne changent pas la révision et ne lancent jamais de hook.
+Les hooks d’apply s’exécutent une fois par révision, c’est-à-dire à chaque changement du LynqForm ou de la ligne. Les hooks de suppression s’exécutent une seule fois, quand le LynqNode est supprimé. La réapplication forcée, la correction de la dérive et la perte de l’état Ready ne changent pas la révision et ne lancent jamais de hook.
 
 ## Principes de conception [#key-design-patterns]
 
@@ -147,7 +147,7 @@ Lynq choisit entre deux mécanismes, selon le namespace de la ressource et sa po
 | Cas | Mécanisme | Raison |
 |----------|-----------|-----|
 | Même namespace, `DeletionPolicy: Delete` | OwnerReference | Le garbage collector de Kubernetes supprime la ressource avec son LynqNode |
-| Autre namespace, ressources Namespace, `DeletionPolicy: Retain` | Labels `lynq.sh/node` + `lynq.sh/node-namespace` | Une OwnerReference ne peut pas traverser les namespaces ; avec Retain, le cycle de vie se gère à la main |
+| Autre namespace, ressources Namespace, `DeletionPolicy: Retain` | Labels `lynq.sh/node` + `lynq.sh/node-namespace` | Une OwnerReference ne peut pas traverser les namespaces ; avec une ownerReference, le garbage collector supprimerait une ressource Retain |
 
 ### Gestion des dépendances [#dependency-management]
 

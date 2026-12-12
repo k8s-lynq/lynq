@@ -1,7 +1,7 @@
 ---
 title: "Flux との連携"
 description: "Lynq と Flux を組み合わせ、データベースの行ごとに GitRepository と Kustomization を管理して GitOps で運用する方法。"
-source: "cf1b40c40c7e"
+source: "63d955e723be"
 ---
 Lynq と Flux を組み合わせると、データベースの行ごとに専用の `GitRepository` と `Kustomization` を用意し、行単位で GitOps を運用できます。Lynq は、行が有効になるとこの2つを作成し、無効になると削除します。
 
@@ -30,7 +30,7 @@ flowchart LR
 
 <Callout type="info" title="必要なもの">
 
-- Kubernetes クラスター v1.20 以降
+- Kubernetes クラスター v1.28 以降
 - Lynq がインストール済み
 - マニフェストを置く Git リポジトリ
 - Flux CLI v2.0 以降（任意。インストールに使います）
@@ -728,15 +728,15 @@ flux resume kustomization node-alpha-kustomization
 
 ## ほかのツールとの連携 [#integration-with-other-tools]
 
-### Sealed Secrets [#sealed-secrets]
+### SOPS [#sops]
 
-Secret を暗号化してから Git にコミットします。
+Secret を SOPS で暗号化してから Git にコミットし、Flux に復号させます。
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
 kind: LynqForm
 metadata:
-  name: node-with-sealed-secrets
+  name: node-with-sops
 spec:
   hubId: my-hub
   manifests:
@@ -762,7 +762,7 @@ spec:
           kind: GitRepository
           name: "{{ .uid }}-gitrepo"
 
-        # Decrypt SealedSecrets
+        # Decrypt SOPS-encrypted Secrets
         decryption:
           provider: sops
           secretRef:

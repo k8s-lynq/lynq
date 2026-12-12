@@ -1,7 +1,7 @@
 ---
 title: "Intégrer Crossplane"
 description: "Associez Lynq et Crossplane pour créer l’infrastructure cloud de chaque LynqNode : une base de données par ligne, et des templates de ressources cloud."
-source: "1b1953c87244"
+source: "5f17ce9b8670"
 ---
 Associez Lynq à Crossplane pour créer des ressources cloud (bases RDS, buckets S3, distributions CloudFront) à côté des workloads Kubernetes de chaque ligne. Lynq crée les ressources personnalisées de Crossplane à partir des lignes de la base, et Crossplane crée les ressources cloud qu’elles décrivent.
 
@@ -38,7 +38,7 @@ flowchart LR
 
 ## Prérequis [#prerequisites]
 
-- Un cluster Kubernetes v1.20+
+- Un cluster Kubernetes v1.28+
 - Lynq installé
 - Crossplane v1.14+ installé
 - Un compte AWS, GCP ou Azure et ses identifiants
@@ -107,7 +107,7 @@ spec:
 EOF
 ```
 
-## Configuration minimale : une base par LynqNode [#minimal-setup-database-per-node]
+## Configuration minimale : un schéma par LynqNode [#minimal-setup-schema-per-node]
 
 Ce LynqForm crée un schéma PostgreSQL par ligne dans une base partagée. C’est le moins cher des montages présentés dans ces pages, puisque toutes les lignes partagent une même base :
 

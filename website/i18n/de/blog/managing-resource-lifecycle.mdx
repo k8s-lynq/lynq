@@ -7,7 +7,7 @@ tags:
   - Policies
   - Resource Lifecycle
   - Kubernetes
-source: "0493bf0def2f"
+source: "300992aeb1a2"
 ---
 Ein paar Kubernetes-Ressourcen lassen sich gut von Hand verwalten. Sind es aber Hunderte, die sich alle ähneln, etwa in einer Multi-Tenant-SaaS-Plattform, geht auf einmal Unerwartetes kaputt.
 
@@ -324,7 +324,7 @@ Jedes Problem mit dem Standard, der dahintersteckt, und der Policy, die es verhi
 |---------|------------------|--------|----------------|
 | Init-Job läuft immer wieder | `WhenNeeded` | `creationPolicy: Once` | Läuft genau einmal |
 | Daten mit dem Tenant gelöscht | `Delete` | `deletionPolicy: Retain` | Daten bleiben erhalten |
-| Ressource still überschrieben | Weitermachen | `conflictPolicy: Stuck` | Konflikte werden erkannt |
+| Ressource still überschrieben | `Stuck` (schon der Standard) | `conflictPolicy: Stuck` | Konflikte werden erkannt |
 | HPA und Template im Streit | Alle Felder anwenden | `ignoreFields` / `patchStrategy` | Kontrolle pro Feld |
 | Ein Update trifft alle | Alles auf einmal | `maxSkew` | Schrittweiser Rollout |
 

@@ -1,7 +1,7 @@
 ---
 title: "集成 Flux"
 description: "Lynq 与 Flux 配合，以 GitOps 方式部署 LynqNode：根据数据库里的行，为每个 LynqNode 管理 GitRepository 和 Kustomization。"
-source: "cf1b40c40c7e"
+source: "63d955e723be"
 ---
 Lynq 与 Flux 配合，可以让数据库里的每一行都有独立的 GitOps 配置：一个 `GitRepository` 和一个 `Kustomization`。启用一行，Lynq 就创建这两个资源；停用这一行，Lynq 就把它们删掉。
 
@@ -30,7 +30,7 @@ flowchart LR
 
 <Callout type="info" title="环境要求">
 
-- Kubernetes 集群 v1.20+
+- Kubernetes 集群 v1.28+
 - 已安装 Lynq
 - 用于存放清单的 Git 仓库
 - Flux CLI v2.0+（可选，用于安装）
@@ -728,15 +728,15 @@ flux resume kustomization node-alpha-kustomization
 
 ## 与其他工具集成 [#integration-with-other-tools]
 
-### Sealed Secrets [#sealed-secrets]
+### SOPS [#sops]
 
-提交到 Git 之前，先加密 Secret：
+提交到 Git 之前，先用 SOPS 加密 Secret，再由 Flux 解密：
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
 kind: LynqForm
 metadata:
-  name: node-with-sealed-secrets
+  name: node-with-sops
 spec:
   hubId: my-hub
   manifests:
@@ -762,7 +762,7 @@ spec:
           kind: GitRepository
           name: "{{ .uid }}-gitrepo"
 
-        # Decrypt SealedSecrets
+        # Decrypt SOPS-encrypted Secrets
         decryption:
           provider: sops
           secretRef:

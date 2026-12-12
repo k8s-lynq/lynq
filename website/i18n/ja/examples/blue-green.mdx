@@ -1,13 +1,13 @@
 ---
 title: "Blue/Green デプロイ"
 description: "LynqNode ごとに Blue と Green の Deployment を動かし、Service のセレクターをデータベースの列で決めます。UPDATE 1回でトラフィックを切り替え、もう1回で元に戻せます。"
-source: "4cc8120b9ef9"
+source: "cb6738a711c8"
 ---
 <ExampleStage id="start" />
 
 LynqNode ごとに Blue と Green の Deployment を動かし、Service がどちらにトラフィックを送るかを `active_color` 列で決めます。デプロイもロールバックも、実行する SQL は同じです。`UPDATE nodes SET active_color = 'blue'` のように、色を指定するだけです。
 
-Lynq は両方の Deployment を動かし続けます。Service のセレクターは列の値に合わせて変わるので、ほかに編集するものはありません。
+Lynq は両方の Deployment を動かし続けます。列の値で、Service のセレクターと各 Deployment のレプリカ数が決まります。
 
 <Callout type="info" title="トラフィックが切り替わるタイミング">
 

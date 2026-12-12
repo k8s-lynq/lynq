@@ -1,7 +1,7 @@
 ---
 title: "Views na fonte de dados"
 description: "Views do MySQL para usar com o Lynq: converta colunas de status, combine colunas, filtre linhas, adicione campos calculados e confira tudo antes do deploy."
-source: "7f07f0235eb3"
+source: "b82953ac92be"
 ---
 Se o schema do seu banco não tem as colunas que o Lynq espera, crie uma view que transforme os dados. Coloque o nome da view no `table` do hub, e o Lynq lê o resultado dela em vez da tabela original. Os exemplos usam a sintaxe do MySQL. Com PostgreSQL ou SQLite funciona do mesmo jeito: defina `table` com o nome da view (e, no PostgreSQL, `schema` com o schema em que ela está).
 
@@ -247,6 +247,6 @@ GRANT SELECT ON nodes.node_configs TO 'node_reader'@'%';
 
 ## Veja também [#see-also]
 
-- [Fonte de dados](/docs/guides/datasource): conexão, mapeamento de colunas e exemplos básicos de schema
+- [Configuração da fonte de dados](/docs/guides/datasource): conexão, mapeamento de colunas e exemplos básicos de schema
 - [Templates](/docs/guides/templates): como usar as variáveis mapeadas nos templates do LynqForm
 - [Contribua com uma fonte de dados](/docs/contribute/datasource-adapter): adicione suporte a outra fonte

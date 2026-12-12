@@ -1,7 +1,7 @@
 ---
 title: "パフォーマンスチューニング"
 description: "数百個の LynqNode に向けた Lynq のチューニング。同期間隔、Ready を待つ時間、作成ポリシー、テンプレートの書き方、リソース上限、監視すべきメトリクスを説明します。"
-source: "8c3df138cb62"
+source: "04764ec32e40"
 ---
 LynqNode が数百個になったら、同期間隔、Ready を待つ時間、テンプレートの書き方、コントローラーのリソースを調整します。
 
@@ -16,7 +16,7 @@ Lynq のリコンサイルは、4つのきっかけで動きます。
 
 ドリフトは、2つの経路で直ります。
 
-- **監視による検知**：外部からの編集で `metadata.generation` が増えるか、`lynq.sh/applied-hash` アノテーションが変わった場合は、次のリコンサイルで直します。通常は30秒以内です。
+- **監視による検知**：外部からの編集で `lynq.sh/applied-hash` アノテーションが変わるか消えた場合は、次のリコンサイルで直します。通常は30秒以内です。`metadata.generation` が増えるだけの編集でもリコンサイルは始まりますが、ハッシュが一致するため適用は省かれます。
 - **定期的な強制再適用（約10分）**：外部から編集されても `applied-hash` が変わっていない場合は、次の強制再適用で直します。時間がかかる代わりに、適用は毎回 API への書き込み1回で済み、適用後の MergePatch もいりません。
 
 ## 設定を調整する [#configuration-tuning]
@@ -314,7 +314,7 @@ Performance Issue?
 # Check reconciliation times
 kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Reconciliation completed"
 
-# Reduce sync interval if database is slow
+# Sync less often if the database is slow
 kubectl patch lynqhub my-hub --type=merge -p '{"spec":{"source":{"syncInterval":"2m"}}}'
 ```
 
@@ -355,6 +355,6 @@ kubectl top pods -n lynq-system --watch
 ## 関連ページ [#see-also]
 
 - [監視](/docs/operate/monitoring)：メトリクスの一覧とダッシュボード
-- [Prometheus のクエリ](/docs/operate/prometheus-queries)：PromQL の例
+- [Prometheus のクエリ例](/docs/operate/prometheus-queries)：PromQL の例
 - [設定](/docs/reference/configuration)：オペレーターの全フラグ
 - [トラブルシューティング](/docs/operate/troubleshooting)：よくある問題と対処

@@ -7,7 +7,7 @@ tags:
   - Policies
   - Resource Lifecycle
   - Kubernetes
-source: "0493bf0def2f"
+source: "300992aeb1a2"
 ---
 规模小的时候，手动管理 Kubernetes 资源没什么问题。但当你要管几百个相似的资源（比如多租户 SaaS 平台），各种意想不到的故障就来了。
 
@@ -324,7 +324,7 @@ spec:
 |---------|------------------|--------|----------------|
 | 初始化 Job 反复运行 | `WhenNeeded` | `creationPolicy: Once` | 只执行一次 |
 | 数据跟着租户一起删除 | `Delete` | `deletionPolicy: Retain` | 保住数据 |
-| 资源被悄悄覆盖 | 继续执行 | `conflictPolicy: Stuck` | 发现冲突 |
+| 资源被悄悄覆盖 | `Stuck`（已是默认值） | `conflictPolicy: Stuck` | 发现冲突 |
 | HPA 和模板打架 | 应用所有字段 | `ignoreFields` / `patchStrategy` | 按字段控制 |
 | 更新的影响范围过大 | 一次全部更新 | `maxSkew` | 逐步更新 |
 

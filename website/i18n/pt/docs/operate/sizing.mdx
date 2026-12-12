@@ -1,7 +1,7 @@
 ---
 title: "Dimensionamento do controller"
 description: "Defina CPU e memória do pod do controller do Lynq a partir do uso medido (menos de 100m de CPU e 120 MB de memória com mais de 300 LynqNodes) e entenda por que o consumo acompanha o número de objetos gerenciados."
-source: "505fc7047794"
+source: "76fba87880cf"
 ---
 Defina os `requests` e `limits` do pod do controller a partir do número de objetos que o Lynq gerencia. Esta página explica o que puxa o consumo de CPU e memória e depois traz uma tabela de dimensionamento.
 
@@ -231,4 +231,4 @@ Se a CPU está alta, mas os LynqNodes mudam pouco, reduza a concorrência antes 
 - [Ajuste de desempenho](/docs/operate/performance): intervalos de sincronização, profundidade das dependências, formato dos templates
 - [Configuração](/docs/reference/configuration): as flags `--node-concurrency`, `--hub-concurrency` e `--form-concurrency`
 - [Monitoramento](/docs/operate/monitoring): métricas do Prometheus de duração das reconciliações e uso de recursos
-- [Consultas Prometheus](/docs/operate/prometheus-queries): PromQL para decidir o dimensionamento
+- [Exemplos de consultas Prometheus](/docs/operate/prometheus-queries): PromQL para decidir o dimensionamento

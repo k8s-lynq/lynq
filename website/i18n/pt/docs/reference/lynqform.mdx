@@ -1,7 +1,7 @@
 ---
 title: "Referência da API do LynqForm"
 description: "Referência do CRD LynqForm: hubId, arrays de recursos, campos do TResource, ordem de dependências, creationPolicy e deletionPolicy."
-source: "7b0dd6fc01c7"
+source: "0243b789f887"
 ---
 **Kind:** `LynqForm`  
 **Versão da API:** `operator.lynq.sh/v1`  
@@ -9,7 +9,7 @@ source: "7b0dd6fc01c7"
 
 O LynqForm define os recursos. Ele aponta para um LynqHub e diz, com templates do Go, quais recursos do Kubernetes criar para cada linha ativa. Um LynqForm aponta para um único hub; um hub pode ter vários forms.
 
-→ [Guia de templates](/docs/guides/templates) · [Referência das políticas](/docs/concepts/policies) · [Índice da API](/docs/reference/api)
+→ [Templates](/docs/guides/templates) · [Políticas](/docs/concepts/policies) · [Índice da API](/docs/reference/api)
 
 ## Spec [#spec]
 
@@ -99,7 +99,7 @@ Toda política tem como padrão a opção mais segura. Só informe o que for dif
 | `conflictPolicy` | `Stuck` | `Stuck`, `Force` | `Force` só vale com SSA; `merge` / `replace` o ignoram |
 | `patchStrategy` | `apply` | `apply`, `merge`, `replace` | `apply` (SSA) é a única estratégia que preserva os campos de outros controllers |
 
-→ O comportamento em detalhes está na [referência das políticas](/docs/concepts/policies).
+→ O comportamento em detalhes está em [Políticas](/docs/concepts/policies).
 
 ### `nameTemplate` [#nametemplate]
 

@@ -1,7 +1,7 @@
 ---
 title: "아키텍처"
 description: "Lynq는 CRD마다 컨트롤러를 하나씩 실행하고, 모든 리소스를 Server-Side Apply로 적용합니다. reconcile 과정, 드리프트 교정, 리소스 추적, 성능 설정을 설명합니다."
-source: "5387ff496eba"
+source: "2eec69eb5238"
 ---
 Lynq는 CRD마다 하나씩 있는 컨트롤러 3개와, 모든 리소스를 Server-Side Apply로 적용하는 엔진으로 이루어집니다. LynqHub 컨트롤러는 행으로 LynqNode를 만들고, LynqNode 컨트롤러는 각 LynqNode의 리소스를 만듭니다.
 
@@ -121,7 +121,7 @@ Go 템플릿 문법은 그보다 앞서, LynqForm을 만들거나 수정할 때 
 9. **`postApply` 훅.** 새 리비전의 모든 리소스가 Ready가 되면 `postApply` 훅 Job을 실행합니다. 이 훅까지 성공해야 LynqNode가 Ready가 됩니다.
 10. **status 업데이트.** `readyResources`, `failedResources`, `desiredResources`, `appliedResources`를 기록합니다. 강제 재적용에 성공했으면 `lastFullReconcileAt`을 현재 시각으로 바꿉니다.
 
-훅은 리비전마다 한 번 실행됩니다. LynqForm이나 행이 바뀌면 새 리비전입니다. 강제 재적용, 드리프트 교정, Ready였던 리소스가 Ready를 잃는 경우는 리비전이 바뀌지 않으므로 훅도 실행하지 않습니다.
+적용 훅은 리비전마다 한 번 실행됩니다. LynqForm이나 행이 바뀌면 새 리비전입니다. 삭제 훅은 LynqNode를 삭제할 때 한 번 실행됩니다. 강제 재적용, 드리프트 교정, Ready였던 리소스가 Ready를 잃는 경우는 리비전이 바뀌지 않으므로 훅도 실행하지 않습니다.
 
 ## 핵심 설계 [#key-design-patterns]
 
@@ -147,7 +147,7 @@ Lynq는 리소스의 네임스페이스와 삭제 정책에 따라 두 가지 �
 | 대상 | 방법 | 이유 |
 |----------|-----------|-----|
 | 같은 네임스페이스, `DeletionPolicy: Delete` | ownerReference | LynqNode를 삭제하면 Kubernetes 가비지 컬렉터가 리소스도 함께 삭제 |
-| 다른 네임스페이스, Namespace 리소스, `DeletionPolicy: Retain` | 레이블 `lynq.sh/node` + `lynq.sh/node-namespace` | ownerReference는 다른 네임스페이스를 가리킬 수 없고, Retain은 라이프사이클을 수동으로 관리해야 함 |
+| 다른 네임스페이스, Namespace 리소스, `DeletionPolicy: Retain` | 레이블 `lynq.sh/node` + `lynq.sh/node-namespace` | ownerReference는 다른 네임스페이스를 가리킬 수 없고, ownerReference가 있으면 가비지 컬렉터가 Retain 리소스를 삭제할 수 있음 |
 
 ### 의존성 관리 [#dependency-management]
 

@@ -7,7 +7,7 @@ tags:
   - Policies
   - Resource Lifecycle
   - Kubernetes
-source: "0493bf0def2f"
+source: "300992aeb1a2"
 ---
 Gerenciar recursos do Kubernetes na mão funciona bem em pequena escala. Mas, com centenas de recursos parecidos (como em uma plataforma SaaS multi-tenant), as coisas quebram de um jeito que ninguém espera.
 
@@ -324,7 +324,7 @@ Cada problema, o padrão por trás dele e a política que o evita:
 |---------|------------------|--------|----------------|
 | Job de inicialização roda várias vezes | `WhenNeeded` | `creationPolicy: Once` | Execução única |
 | Dados excluídos junto com o tenant | `Delete` | `deletionPolicy: Retain` | Dados preservados |
-| Recurso sobrescrito em silêncio | Seguir em frente | `conflictPolicy: Stuck` | Detecção de conflitos |
+| Recurso sobrescrito em silêncio | `Stuck` (já é o padrão) | `conflictPolicy: Stuck` | Detecção de conflitos |
 | HPA briga com o template | Aplicar todos os campos | `ignoreFields` / `patchStrategy` | Controle por campo |
 | Blast radius na atualização | Tudo de uma vez | `maxSkew` | Rollout gradual |
 

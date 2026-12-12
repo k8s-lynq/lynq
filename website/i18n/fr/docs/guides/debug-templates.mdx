@@ -1,7 +1,7 @@
 ---
 title: "Déboguer et migrer les templates"
 description: "Déboguer les templates Lynq : lire ce que contient un LynqNode, les logs et les événements de l’opérateur, corriger les erreurs courantes et abandonner la variable dépréciée .hostOrUrl."
-source: "13fb61304e16"
+source: "3ad7077626ff"
 ---
 Pour déboguer un template, regardez ce que contient le LynqNode, ce que l’opérateur écrit dans ses logs et les événements qu’il émet. Cette page donne aussi la solution de chaque erreur courante et, à la fin, explique comment abandonner les variables dépréciées `.hostOrUrl` et `.host`.
 
@@ -54,7 +54,7 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f \
     | grep -E "Failed to render resource|Reconciliation completed"
 ```
 
-`Failed to render resource` donne l’`id` de la ressource et l’erreur du template. Quand c’est le LynqHub qui ne parvient pas à générer un LynqForm pour une ligne, le message est `Failed to render template resources`, avec le `node` de la ligne.
+Quand c’est le LynqHub qui ne parvient pas à générer un LynqForm pour une ligne, le message est `Failed to render template resources`, avec le `node` de la ligne.
 
 ### Méthode 3 : lire les événements du LynqNode [#method-3-check-lynqnode-events]
 

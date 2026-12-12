@@ -1,7 +1,7 @@
 ---
 title: "集成 ExternalDNS"
 description: "Lynq 与 ExternalDNS 配合，为每行数据创建和删除 DNS 记录，支持 Route53、Cloudflare 等服务商。"
-source: "7a668ca2fa14"
+source: "a47d5040ba06"
 ---
 Lynq 与 ExternalDNS 配合，可以让每行数据都有自己的 DNS 记录。Lynq 为该行创建带注解的 Ingress 或 Service，ExternalDNS 据此创建 DNS 记录。Lynq 删除 Ingress 或 Service 后，如果 ExternalDNS 以 `policy=sync` 运行，就会删除对应的记录；如果用 `policy=upsert-only`（下文 Route53 安装示例的设置），则从不删除记录。
 
@@ -66,7 +66,7 @@ sequenceDiagram
 
 <Callout type="info" title="环境要求">
 
-- Kubernetes 集群 v1.11+
+- Kubernetes 集群 v1.28+
 - 已安装 Lynq，并且调谐正常
 - DNS 服务商账号（AWS Route53、Cloudflare 等）
 - 已在服务商处创建 DNS 区域
@@ -603,6 +603,6 @@ ingresses:
 
 - [ExternalDNS 文档](https://github.com/kubernetes-sigs/external-dns)
 - [ExternalDNS 支持的服务商](https://github.com/kubernetes-sigs/external-dns#status-of-providers)
-- [Lynq 模板指南](/docs/guides/templates)
+- [模板](/docs/guides/templates)
 - [cert-manager 文档](https://cert-manager.io/docs/)
 - [集成 Flux](/docs/integrations/flux)

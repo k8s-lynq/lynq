@@ -1,7 +1,7 @@
 ---
 title: "集成 Crossplane"
 description: "Lynq 与 Crossplane 配合，为每个 LynqNode 部署云基础设施，内容包括每个 LynqNode 一个数据库的做法，以及云资源模板。"
-source: "1b1953c87244"
+source: "5f17ce9b8670"
 ---
 Lynq 与 Crossplane 配合，可以在部署每行的 Kubernetes 工作负载时，一并部署云资源（RDS 数据库、S3 存储桶、CloudFront 分配）。Lynq 根据数据库里的行创建 Crossplane 自定义资源，Crossplane 再创建对应的云资源。
 
@@ -38,7 +38,7 @@ flowchart LR
 
 ## 前提条件 [#prerequisites]
 
-- Kubernetes 集群 v1.20+
+- Kubernetes 集群 v1.28+
 - 已安装 Lynq
 - 已安装 Crossplane v1.14+
 - AWS、GCP 或 Azure 账号及其凭据
@@ -107,7 +107,7 @@ spec:
 EOF
 ```
 
-## 最小配置：每个 LynqNode 一个数据库 [#minimal-setup-database-per-node]
+## 最小配置：每个 LynqNode 一个 schema [#minimal-setup-schema-per-node]
 
 下面的 LynqForm 在一个共享数据库里，为每行创建一个 PostgreSQL schema。所有行共用一个数据库，因此在 Crossplane 的几个示例里成本最低：
 

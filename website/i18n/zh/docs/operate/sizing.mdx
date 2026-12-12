@@ -1,7 +1,7 @@
 ---
 title: "控制器资源规格"
 description: "根据实测用量设置 Lynq 控制器 Pod 的 CPU 和内存（300 个以上 LynqNode 时，CPU 低于 100m、内存低于 120 MB），并了解用量为什么随受管对象数量增长。"
-source: "505fc7047794"
+source: "76fba87880cf"
 ---
 控制器 Pod 的 `requests` 和 `limits` 取决于 Lynq 管理的对象数量。下面先说明 CPU 和内存用在哪里，再给出规格表。
 
@@ -231,4 +231,4 @@ container_memory_working_set_bytes{container="manager", namespace="lynq-system"}
 - [性能调优](/docs/operate/performance)：同步间隔、依赖层级、模板结构
 - [配置](/docs/reference/configuration)：`--node-concurrency`、`--hub-concurrency` 和 `--form-concurrency` 参数
 - [监控](/docs/operate/monitoring)：调谐耗时和资源用量的 Prometheus 指标
-- [Prometheus 查询](/docs/operate/prometheus-queries)：确定资源规格用的 PromQL
+- [Prometheus 查询示例](/docs/operate/prometheus-queries)：确定资源规格用的 PromQL

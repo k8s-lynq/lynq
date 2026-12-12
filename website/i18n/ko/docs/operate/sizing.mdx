@@ -1,7 +1,7 @@
 ---
 title: "컨트롤러 리소스 산정"
 description: "실측 사용량(LynqNode 300개 이상에서 CPU 100m 미만, 메모리 120 MB 미만)을 기준으로 Lynq 컨트롤러 Pod의 CPU와 메모리를 정하고, 사용량이 관리하는 오브젝트 수를 따라 늘어나는 이유를 알아봅니다."
-source: "505fc7047794"
+source: "76fba87880cf"
 ---
 컨트롤러 Pod의 `requests`와 `limits`는 Lynq가 관리하는 오브젝트 수에 맞춰 정합니다. 이 문서에서는 CPU와 메모리를 좌우하는 요인을 설명하고 권장값을 표로 제시합니다.
 
@@ -231,4 +231,4 @@ LynqNode가 자주 바뀌지 않는데도 CPU 사용량이 높다면 limit을 �
 - [성능 튜닝](/docs/operate/performance): 동기화 주기, 의존성 깊이, 템플릿 구성
 - [설정](/docs/reference/configuration): `--node-concurrency`, `--hub-concurrency`, `--form-concurrency` 플래그
 - [모니터링](/docs/operate/monitoring): reconcile 소요 시간과 리소스 사용량을 보는 Prometheus 메트릭
-- [Prometheus 쿼리](/docs/operate/prometheus-queries): 리소스를 산정할 때 쓰는 PromQL
+- [Prometheus 쿼리 예시](/docs/operate/prometheus-queries): 리소스를 산정할 때 쓰는 PromQL

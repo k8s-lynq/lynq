@@ -1,7 +1,7 @@
 ---
 title: "ExternalDNS 연동"
 description: "ExternalDNS와 Lynq로 행마다 DNS 레코드를 만들고 삭제합니다. Route53, Cloudflare 등 여러 DNS 제공업체를 지원합니다."
-source: "7a668ca2fa14"
+source: "a47d5040ba06"
 ---
 ExternalDNS와 Lynq를 함께 쓰면 행마다 전용 DNS 레코드가 생깁니다. Lynq가 어노테이션을 붙인 Ingress나 Service를 만들면 ExternalDNS가 그에 맞는 레코드를 만듭니다. Lynq가 Ingress나 Service를 삭제하면, `policy=sync`로 실행 중인 ExternalDNS는 레코드도 삭제합니다. `policy=upsert-only`(아래 Route53 설치 예제에서 사용)에서는 레코드를 삭제하지 않습니다.
 
@@ -66,7 +66,7 @@ sequenceDiagram
 
 <Callout type="info" title="요구 사항">
 
-- Kubernetes 클러스터 v1.11 이상
+- Kubernetes 클러스터 v1.28 이상
 - 정상 동작 중인 Lynq
 - DNS 제공업체(AWS Route53, Cloudflare 등) 계정
 - DNS 제공업체에 만들어 둔 DNS 존
@@ -603,6 +603,6 @@ ingresses:
 
 - [ExternalDNS 문서](https://github.com/kubernetes-sigs/external-dns)
 - [ExternalDNS 제공업체 목록](https://github.com/kubernetes-sigs/external-dns#status-of-providers)
-- [Lynq 템플릿](/docs/guides/templates)
+- [템플릿](/docs/guides/templates)
 - [cert-manager 문서](https://cert-manager.io/docs/)
 - [Flux 연동](/docs/integrations/flux)

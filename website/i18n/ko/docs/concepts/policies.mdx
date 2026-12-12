@@ -1,7 +1,7 @@
 ---
 title: "정책"
 description: "Lynq의 네 가지 정책인 CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy로 리소스의 라이프사이클을 제어합니다."
-source: "8808f8640261"
+source: "6dfb7df66220"
 ---
 Lynq가 리소스를 만들고, 업데이트하고, 삭제하는 방식은 네 가지 정책으로 정합니다. 정책은 LynqForm spec에서 리소스별로 설정합니다.
 
@@ -226,7 +226,7 @@ kubectl describe lynqnode <name> -n lynq-system
 # Apply attempts by policy
 apply_attempts_total{kind="Deployment", conflict_policy="Stuck"}
 
-# Current conflicts
+# Conflicts counted so far (a counter)
 lynqnode_conflicts_total{lynqnode="acme-web", conflict_policy="Stuck"}
 
 # Degraded nodes

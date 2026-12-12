@@ -1,7 +1,7 @@
 ---
 title: "Crossplane との連携"
 description: "Lynq と Crossplane を組み合わせ、行ごとにクラウドインフラを用意する方法。LynqNode ごとのデータベースと、クラウドリソースのテンプレートを紹介。"
-source: "1b1953c87244"
+source: "5f17ce9b8670"
 ---
 Lynq と Crossplane を組み合わせると、行ごとの Kubernetes ワークロードと一緒に、RDS データベース、S3 バケット、CloudFront ディストリビューションなどのクラウドリソースも用意できます。Lynq がデータベースの行から Crossplane のカスタムリソースを作り、Crossplane がその内容どおりにクラウドリソースを作成します。
 
@@ -38,7 +38,7 @@ flowchart LR
 
 ## 前提条件 [#prerequisites]
 
-- Kubernetes クラスター v1.20 以降
+- Kubernetes クラスター v1.28 以降
 - Lynq がインストール済み
 - Crossplane v1.14 以降がインストール済み
 - AWS、GCP、Azure いずれかのアカウントと認証情報
@@ -107,7 +107,7 @@ spec:
 EOF
 ```
 
-## 最小構成：LynqNode ごとのデータベース [#minimal-setup-database-per-node]
+## 最小構成：LynqNode ごとのスキーマ [#minimal-setup-schema-per-node]
 
 この LynqForm は、共有データベースの中に行ごとの PostgreSQL スキーマを1つ作ります。すべての行で1つのデータベースを共有するので、ここで紹介するパターンの中では最も安く済みます。
 

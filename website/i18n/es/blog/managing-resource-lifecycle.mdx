@@ -7,7 +7,7 @@ tags:
   - Policies
   - Resource Lifecycle
   - Kubernetes
-source: "0493bf0def2f"
+source: "300992aeb1a2"
 ---
 A pequeña escala, gestionar recursos de Kubernetes a mano funciona bien. Pero cuando tienes cientos de recursos casi iguales (como en una plataforma SaaS multi-tenant), las cosas se rompen de formas que no esperabas.
 
@@ -324,7 +324,7 @@ Cada problema, el comportamiento predeterminado que lo causa y la política que 
 |---------|------------------|--------|----------------|
 | El Job de inicialización se repite | `WhenNeeded` | `creationPolicy: Once` | Se ejecuta una sola vez |
 | Los datos se eliminan con el tenant | `Delete` | `deletionPolicy: Retain` | Los datos se conservan |
-| Un recurso se sobrescribe en silencio | Continuar | `conflictPolicy: Stuck` | Se detecta el conflicto |
+| Un recurso se sobrescribe en silencio | `Stuck` (ya es el predeterminado) | `conflictPolicy: Stuck` | Se detecta el conflicto |
 | El HPA pelea con la plantilla | Aplicar todos los campos | `ignoreFields` / `patchStrategy` | Control campo por campo |
 | Un cambio afecta a todos | Todo a la vez | `maxSkew` | Rollout gradual |
 
@@ -342,6 +342,6 @@ Cada problema, el comportamiento predeterminado que lo causa y la política que 
 
 ---
 
-La documentación completa está en la [guía de políticas](/docs/concepts/policies). Para ver ejemplos más detallados, con diagramas, consulta los [ejemplos de políticas](/docs/guides/policy-recipes).
+La documentación completa está en [Políticas](/docs/concepts/policies). Para ver ejemplos más detallados, con diagramas, consulta los [ejemplos de políticas](/docs/guides/policy-recipes).
 
 *¿Te has topado con algún problema de ciclo de vida que no mencionamos? Cuéntanoslo en [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions).*

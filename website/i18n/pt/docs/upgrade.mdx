@@ -1,7 +1,7 @@
 ---
 title: "Upgrade"
 description: "Como atualizar o Lynq com Helm ou com manifestos (Kustomize, kubectl): o passo a passo, o que conferir antes e depois, como fazer rollback e o que muda da 1.1.23 para a 1.2.0 e da 1.2.0 para a 1.2.1."
-source: "267cd8376c01"
+source: "5a7c6dfcde4e"
 ---
 Um upgrade troca duas coisas: os três CRDs e o Deployment do controller. Seus LynqHubs, LynqForms e LynqNodes ficam onde estão, assim como os recursos que os LynqNodes criaram. O novo controller assume tudo e reconcilia. A maioria dos recursos nem precisa ser reaplicada, porque o `lynq.sh/applied-hash` continua igual.
 
@@ -260,7 +260,7 @@ A versão mínima do Kubernetes é a mesma (v1.28). Abaixo está o que quem oper
 
 ### CRD de LynqHub: PostgreSQL e SQLite [#lynqhub-crd-postgresql-and-sqlite]
 
-O `spec.source` ganha `postgresql` e `sqlite`, e o `type` passa a aceitar `postgresql` e `sqlite`, além de `mysql`. Uma nova regra de validação exige o bloco correspondente ao `type`, e nenhum outro. Os hubs MySQL existentes já atendem à regra. Aplique os CRDs antes do controller (o Helm faz isso por você). Para SQLite, o manager precisa de um volume montado como somente leitura para cada namespace (no Helm: `manager.volumes` e `manager.volumeMounts`). Veja [Fonte de dados](/docs/guides/datasource). ([#56](https://github.com/k8s-lynq/lynq/pull/56))
+O `spec.source` ganha `postgresql` e `sqlite`, e o `type` passa a aceitar `postgresql` e `sqlite`, além de `mysql`. Uma nova regra de validação exige o bloco correspondente ao `type`, e nenhum outro. Os hubs MySQL existentes já atendem à regra. Aplique os CRDs antes do controller (o Helm faz isso por você). Para SQLite, o manager precisa de um volume montado como somente leitura para cada namespace (no Helm: `manager.volumes` e `manager.volumeMounts`). Veja [Configuração da fonte de dados](/docs/guides/datasource). ([#56](https://github.com/k8s-lynq/lynq/pull/56))
 
 ### Helm: `namespace.create` não tem mais valor padrão [#helm-namespacecreate-defaults-to-unset]
 

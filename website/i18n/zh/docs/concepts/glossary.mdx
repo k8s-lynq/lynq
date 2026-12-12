@@ -1,9 +1,9 @@
 ---
 title: "术语表"
 description: "Lynq 相关术语的定义：CRD、标签、注解、策略类型、模板函数，以及文档中用到的 Kubernetes 核心概念。"
-source: "7726c5bfa168"
+source: "095d125eaa1f"
 ---
-本文档所用术语的定义，各条目附有详细说明页面的链接。
+本文档所用术语的定义。大多数条目附有详细说明页面的链接。
 
 ## 索引 [#index]
 
@@ -25,7 +25,7 @@ source: "7726c5bfa168"
 
 **cert-manager**：必需的 Kubernetes 组件（v1.13.0+），为 Lynq 的准入 Webhook 签发 TLS 证书。→ [安装](/docs/install)
 
-**ConflictPolicy**：资源级策略，决定 SSA 出现字段归属冲突时怎么办。`Stuck`（默认）停止调谐，并把 LynqNode 标记为 Degraded；`Force` 用 `force=true` 夺取字段的管理权。→ [策略](/docs/concepts/policies)
+**ConflictPolicy**：资源级策略，决定 SSA 出现字段归属冲突时怎么办。`Stuck`（默认）不应用冲突的资源，跳过依赖它的资源，并把 LynqNode 标记为 Degraded；`Force` 用 `force=true` 夺取字段的管理权。→ [策略](/docs/concepts/policies)
 
 **CreationPolicy**：资源级策略，决定资源之后是否更新。`WhenNeeded`（默认）只在渲染出的 spec 有变化时重新应用（定期修正漂移时也会）；`Once` 只创建一次，之后不再更新。→ [策略](/docs/concepts/policies)
 
@@ -61,7 +61,7 @@ source: "7726c5bfa168"
 
 ## H [#h]
 
-**hook（lifecycle hook，生命周期钩子）**：LynqForm 在 LynqNode 生命周期的某个时间点运行的 Job。`preApply` 在应用新的修订版本之前运行，`postApply` 在就绪之后运行，`preDelete` 和 `postDelete` 在删除前后运行。每个修订版本只运行一次。参见[生命周期钩子](/docs/concepts/lifecycle-hooks)。
+**hook（lifecycle hook，生命周期钩子）**：LynqForm 在 LynqNode 生命周期的某个时间点运行的 Job。`preApply` 在应用新的修订版本之前运行，`postApply` 在就绪之后运行，`preDelete` 和 `postDelete` 在删除前后运行。apply 钩子每个修订版本只运行一次，删除钩子每次删除只运行一次。参见[生命周期钩子](/docs/concepts/lifecycle-hooks)。
 
 **hub**：LynqHub 的简称。参见 [LynqHub](/docs/reference/lynqhub)。
 

@@ -1,7 +1,7 @@
 ---
 title: "Architektur"
 description: "Lynq hat einen Controller pro CRD und schreibt jede Ressource per Server-Side Apply. Wie Reconcile, Drift-Korrektur und das Tracking von Ressourcen ablaufen und was die Performance bestimmt."
-source: "5387ff496eba"
+source: "2eec69eb5238"
 ---
 Lynq besteht aus drei Controllern, einem für jede CRD, und einer Apply-Engine, die jede Ressource per Server-Side Apply schreibt. Der LynqHub-Controller macht aus Zeilen LynqNodes, der LynqNode-Controller macht aus jedem LynqNode Ressourcen.
 
@@ -121,7 +121,7 @@ Dieser Controller legt die Ressourcen an und aktualisiert sie. Er läuft, wenn e
 9. **`postApply`-Hooks.** Sobald alle Ressourcen einer neuen Revision Ready sind, führt er die `postApply`-Hook-Jobs aus. Erst wenn sie erfolgreich sind, ist der LynqNode Ready.
 10. **Status.** Er schreibt `readyResources`, `failedResources`, `desiredResources` und `appliedResources`. Nach einem erfolgreichen Force-Reapply setzt er `lastFullReconcileAt` auf die aktuelle Zeit.
 
-Hooks laufen einmal pro Revision, also nach einer Änderung der LynqForm oder der Zeile. Force-Reapply, Drift-Korrektur und Ressourcen, die zwischenzeitlich nicht mehr Ready sind, ändern die Revision nicht. Sie lösen nie einen Hook aus.
+Apply-Hooks laufen einmal pro Revision, also nach einer Änderung der LynqForm oder der Zeile. Delete-Hooks laufen einmal, wenn der LynqNode gelöscht wird. Force-Reapply, Drift-Korrektur und Ressourcen, die zwischenzeitlich nicht mehr Ready sind, ändern die Revision nicht. Sie lösen nie einen Hook aus.
 
 ## Wichtige Konzepte [#key-design-patterns]
 
@@ -147,7 +147,7 @@ Je nach Namespace und Deletion Policy der Ressource nutzt Lynq einen von zwei Me
 | Fall | Mechanismus | Grund |
 |----------|-----------|-----|
 | Gleicher Namespace, `DeletionPolicy: Delete` | OwnerReference | Der Garbage Collector von Kubernetes löscht die Ressource mit ihrem LynqNode |
-| Anderer Namespace, Namespaces, `DeletionPolicy: Retain` | Labels `lynq.sh/node` + `lynq.sh/node-namespace` | OwnerReferences gelten nicht über Namespaces hinweg. Bei Retain liegt der Lebenszyklus in deiner Hand |
+| Anderer Namespace, Namespaces, `DeletionPolicy: Retain` | Labels `lynq.sh/node` + `lynq.sh/node-namespace` | OwnerReferences gelten nicht über Namespaces hinweg. Mit einer ownerReference würde der Garbage Collector eine Retain-Ressource löschen |
 
 ### Abhängigkeiten [#dependency-management]
 

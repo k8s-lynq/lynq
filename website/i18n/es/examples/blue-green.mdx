@@ -1,13 +1,13 @@
 ---
 title: "Despliegues blue-green"
 description: "Dos Deployments por LynqNode, blue y green, y un Service cuyo selector sale de una columna. Un UPDATE de SQL mueve el tráfico y otro lo devuelve."
-source: "4cc8120b9ef9"
+source: "cb6738a711c8"
 ---
 <ExampleStage id="start" />
 
 Cada LynqNode mantiene dos Deployments, blue y green, y la columna `active_color` decide a cuál envía el tráfico su Service. Desplegar y volver atrás se hacen con la misma sentencia SQL: `UPDATE nodes SET active_color = 'blue'`.
 
-Lynq mantiene los dos Deployments en marcha. El selector del Service sigue el valor de la columna, y no hay que editar nada más.
+Lynq mantiene los dos Deployments en marcha. El valor de la columna fija el selector del Service y el número de réplicas de cada Deployment.
 
 <Callout type="info" title="Cuándo cambia el tráfico">
 

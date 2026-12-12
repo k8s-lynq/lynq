@@ -1,7 +1,7 @@
 ---
 title: "策略组合示例"
 description: "在 LynqForm 中组合使用 creationPolicy、deletionPolicy、conflictPolicy 和 patchStrategy 的四个示例：PVC、初始化 Job、应用程序 Deployment 和需要保留的 ConfigMap。"
-source: "1dd1c2a2a24a"
+source: "6dfdec29c2fb"
 ---
 不同类型的资源，适合不同的 `creationPolicy`、`deletionPolicy`、`conflictPolicy` 和 `patchStrategy` 组合。本文给出四个示例：PVC、初始化 Job、应用程序 Deployment，以及 LynqNode 删除后仍要保留的 ConfigMap。
 
@@ -26,7 +26,7 @@ flowchart TD
     Q3{LynqNode 删除后<br/>是否保留？}
 
     Result1[示例 1：PVC<br/>Once + Retain + Stuck]
-    Result2[示例 2：初始化 Job<br/>Once + Delete + replace]
+    Result2[示例 2：初始化 Job<br/>Once + Delete + Force]
     Result3[示例 3：应用程序 Deployment<br/>WhenNeeded + Delete + Stuck]
     Result4[示例 4：共享配置<br/>WhenNeeded + Retain + Force]
 

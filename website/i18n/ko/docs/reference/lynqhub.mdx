@@ -1,7 +1,7 @@
 ---
 title: "LynqHub API 레퍼런스"
 description: "LynqHub CRD 레퍼런스입니다. spec.source의 데이터베이스 연결, syncInterval, valueMappings, status 필드, 여러 LynqForm을 연결하는 방식을 설명합니다."
-source: "66ea98e0d3b0"
+source: "39cf1cad7065"
 ---
 **Kind:** `LynqHub`  
 **API 버전:** `operator.lynq.sh/v1`  
@@ -9,7 +9,7 @@ source: "66ea98e0d3b0"
 
 LynqHub는 데이터베이스에 연결해 설정한 주기마다 활성 행을 조회하고, 그 결과에 맞춰 LynqNode CR을 만들거나 삭제합니다. 여러 LynqForm이 허브 하나를 함께 참조할 수 있습니다.
 
-→ [데이터소스 설정 가이드](/docs/guides/datasource) · [API 목록](/docs/reference/api)
+→ [데이터소스 설정](/docs/guides/datasource) · [API 목록](/docs/reference/api)
 
 ## Spec [#spec]
 
@@ -31,7 +31,7 @@ spec:
         key: string                  # Secret key containing password
       database: string               # Database name (required)
       table: string                  # Table or view name (required)
-    syncInterval: "1m"               # Poll frequency, e.g. 30s, 1m, 5m (required)
+    syncInterval: "1m"               # Poll frequency, e.g. 30s, 1m, 5m (default 30s)
 
   valueMappings:
     uid: string                      # Column mapping for unique node ID (required)
@@ -184,7 +184,7 @@ spec:
 
 ## 함께 보기 [#see-also]
 
-- [데이터소스](/docs/guides/datasource): 연결 설정, 컬럼 매핑, 뷰 패턴
+- [데이터소스 설정](/docs/guides/datasource): 연결 설정, 컬럼 매핑, 뷰 패턴
 - [LynqForm API](/docs/reference/lynqform): 리소스 템플릿
 - [LynqNode API](/docs/reference/lynqnode): LynqNode의 상태
 - [API 목록](/docs/reference/api): 공통 타입과 kubectl 명령

@@ -1,7 +1,7 @@
 ---
 title: "템플릿 디버깅과 마이그레이션"
 description: "Lynq 템플릿을 디버깅하는 방법입니다. LynqNode에 저장된 값과 오퍼레이터 로그, 이벤트를 확인하고, 자주 나는 오류를 고치고, 지원 중단 예정인 .hostOrUrl 변수를 다른 방식으로 바꿉니다."
-source: "13fb61304e16"
+source: "3ad7077626ff"
 ---
 템플릿에 문제가 있으면 LynqNode에 저장된 값, 오퍼레이터 로그, 이벤트를 확인하세요. 이 페이지에는 자주 나는 오류의 해결 방법과, 지원 중단 예정인 `.hostOrUrl`, `.host` 변수를 대체하는 방법도 있습니다.
 
@@ -54,7 +54,7 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f \
     | grep -E "Failed to render resource|Reconciliation completed"
 ```
 
-두 렌더링 실패 로그는 남기는 쪽이 다릅니다. 리소스 하나를 렌더링하지 못하면 `Failed to render resource` 로그에 `id`와 템플릿 오류가 남고, LynqHub가 어떤 행의 LynqForm을 렌더링하지 못하면 `Failed to render template resources` 로그에 그 행의 `node`가 남습니다.
+LynqHub가 어떤 행의 LynqForm을 렌더링하지 못하면 `Failed to render template resources` 로그에 그 행의 `node`가 남습니다.
 
 ### 방법 3: LynqNode 이벤트 확인하기 [#method-3-check-lynqnode-events]
 

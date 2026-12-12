@@ -1,7 +1,7 @@
 ---
 title: "업그레이드"
 description: "Helm 또는 일반 매니페스트(Kustomize, kubectl)로 Lynq를 업그레이드합니다. 절차와 전후 확인 사항, 롤백 방법, 1.1.23에서 1.2.0, 1.2.0에서 1.2.1로 올릴 때 달라지는 점을 설명합니다."
-source: "267cd8376c01"
+source: "5a7c6dfcde4e"
 ---
 업그레이드하면 CRD 3개와 컨트롤러 Deployment가 교체됩니다. LynqHub, LynqForm, LynqNode와 LynqNode가 만든 리소스는 그대로 남습니다. 새 컨트롤러는 이들을 이어받아 reconcile합니다. 대부분은 `lynq.sh/applied-hash`가 여전히 일치하므로 다시 적용하지 않습니다.
 
@@ -264,7 +264,7 @@ Kubernetes 최소 버전은 v1.28 그대로입니다. 아래에는 1.1.23을 운
 
 ### LynqHub CRD: PostgreSQL과 SQLite [#lynqhub-crd-postgresql-and-sqlite]
 
-`spec.source`에 `postgresql`과 `sqlite`가 추가됐고, `type`에도 `mysql` 외에 `postgresql`과 `sqlite`를 쓸 수 있습니다. 새 검증 규칙에 따라 `type`에 해당하는 블록만 있어야 하고 다른 블록은 쓸 수 없습니다. 기존 MySQL용 LynqHub는 이미 이 규칙을 만족합니다. 컨트롤러보다 CRD를 먼저 적용하세요. Helm은 알아서 처리합니다. SQLite를 쓰려면 매니저에 네임스페이스별로 읽기 전용 마운트가 필요합니다(Helm에서는 `manager.volumes`와 `manager.volumeMounts`). [데이터소스](/docs/guides/datasource)를 참고하세요. ([#56](https://github.com/k8s-lynq/lynq/pull/56))
+`spec.source`에 `postgresql`과 `sqlite`가 추가됐고, `type`에도 `mysql` 외에 `postgresql`과 `sqlite`를 쓸 수 있습니다. 새 검증 규칙에 따라 `type`에 해당하는 블록만 있어야 하고 다른 블록은 쓸 수 없습니다. 기존 MySQL용 LynqHub는 이미 이 규칙을 만족합니다. 컨트롤러보다 CRD를 먼저 적용하세요. Helm은 알아서 처리합니다. SQLite를 쓰려면 매니저에 네임스페이스별로 읽기 전용 마운트가 필요합니다(Helm에서는 `manager.volumes`와 `manager.volumeMounts`). [데이터소스 설정](/docs/guides/datasource)을 참고하세요. ([#56](https://github.com/k8s-lynq/lynq/pull/56))
 
 ### Helm: `namespace.create`의 기본값을 비워 둠 [#helm-namespacecreate-defaults-to-unset]
 

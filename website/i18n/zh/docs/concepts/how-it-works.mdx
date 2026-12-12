@@ -1,7 +1,7 @@
 ---
 title: "架构"
 description: "Lynq 的每个 CRD 对应一个控制器，所有资源都通过 Server-Side Apply 写入。本页介绍调谐流程、漂移修正、资源跟踪和性能设置。"
-source: "5387ff496eba"
+source: "2eec69eb5238"
 ---
 Lynq 由三个控制器和一个应用引擎组成。每个 CRD 对应一个控制器，应用引擎用 Server-Side Apply 写入所有资源。LynqHub 控制器把行变成 LynqNode，LynqNode 控制器再把 LynqNode 变成资源。
 
@@ -121,7 +121,7 @@ Go 模板语法检查得更早：创建或更新 LynqForm 时，由它的校验 
 9. **运行 `postApply` 钩子**：新修订版本的资源全部就绪后，运行 `postApply` 钩子 Job。钩子成功后，LynqNode 才算就绪。
 10. **更新状态**：写入 `readyResources`、`failedResources`、`desiredResources` 和 `appliedResources`。强制重新应用成功后，把 `lastFullReconcileAt` 设为当前时间。
 
-每个修订版本只运行一次钩子，修改 LynqForm 或行都会产生新的修订版本。强制重新应用、漂移修正，以及资源从就绪变为未就绪，都不会改变修订版本，也就不会运行钩子。
+apply 钩子每个修订版本只运行一次，修改 LynqForm 或行都会产生新的修订版本。删除钩子只在删除 LynqNode 时运行一次。强制重新应用、漂移修正，以及资源从就绪变为未就绪，都不会改变修订版本，也就不会运行钩子。
 
 ## 关键设计 [#key-design-patterns]
 
@@ -147,7 +147,7 @@ Lynq 根据资源的命名空间和删除策略，从两种机制中选一种：
 | 场景 | 机制 | 原因 |
 |----------|-----------|-----|
 | 同一命名空间，`DeletionPolicy: Delete` | OwnerReference | 删除 LynqNode 时，Kubernetes 垃圾回收器会一并删除资源 |
-| 跨命名空间、Namespace 资源、`DeletionPolicy: Retain` | 标签 `lynq.sh/node` + `lynq.sh/node-namespace` | OwnerReference 不能跨命名空间；Retain 的资源由你自行决定何时删除 |
+| 跨命名空间、Namespace 资源、`DeletionPolicy: Retain` | 标签 `lynq.sh/node` + `lynq.sh/node-namespace` | OwnerReference 不能跨命名空间；有 ownerReference 时，垃圾回收器会删除 Retain 的资源 |
 
 ### 依赖管理 [#dependency-management]
 

@@ -1,7 +1,7 @@
 ---
 title: "Configuración"
 description: "Referencia de configuración del operador Lynq: flags del controlador, concurrencia (nodos, hubs y LynqForms) y límites de recursos."
-source: "728b16f45615"
+source: "1c466bc0f6af"
 ---
 En esta página están los flags de ejecución del controller manager. Para configurar los recursos (conexión del hub, políticas, plantillas), sigue los enlaces de cada sección.
 
@@ -36,11 +36,11 @@ args:
 
 **Concurrencia recomendada:**
 
-| Tamaño del clúster | hub | form | node |
+| Escala | hub | form | node |
 |---------------|-----|------|------|
-| Pequeño (&lt;50 nodos) | 3 | 5 | 10 |
-| Mediano (50–500) | 5 | 8 | 20 |
-| Grande (500+) | 8 | 10 | 30 |
+| Pequeña (&lt;50 LynqNodes) | 3 | 5 | 10 |
+| Mediana (50–500 LynqNodes) | 5 | 8 | 20 |
+| Grande (500+ LynqNodes) | 8 | 10 | 30 |
 
 Hay más opciones de ajuste en [Rendimiento](/docs/operate/performance).
 

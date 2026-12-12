@@ -1,7 +1,7 @@
 ---
 title: "데이터소스 뷰"
 description: "Lynq에 맞는 MySQL VIEW를 만드는 패턴입니다. 상태 문자열 변환, 컬럼 결합, 행 필터링, 계산 컬럼 추가와 배포 전 확인 방법을 다룹니다."
-source: "7f07f0235eb3"
+source: "b82953ac92be"
 ---
 스키마가 Lynq에 필요한 컬럼과 맞지 않으면, 데이터소스에 데이터를 변환하는 뷰를 만드세요. 허브의 `table`에 뷰 이름을 적으면 Lynq는 원본 테이블 대신 뷰를 읽습니다. 예제는 MySQL 문법으로 썼습니다. PostgreSQL이나 SQLite에서도 똑같이 `table`에 뷰 이름을 적으면 됩니다. PostgreSQL이라면 `schema`에 뷰가 있는 스키마도 적으세요.
 
@@ -247,6 +247,6 @@ GRANT SELECT ON nodes.node_configs TO 'node_reader'@'%';
 
 ## 함께 보기 [#see-also]
 
-- [데이터소스](/docs/guides/datasource): 연결 설정, 컬럼 매핑, 기본 스키마 예제
+- [데이터소스 설정](/docs/guides/datasource): 연결 설정, 컬럼 매핑, 기본 스키마 예제
 - [템플릿](/docs/guides/templates): LynqForm 템플릿에서 매핑한 변수 쓰기
 - [데이터소스 기여하기](/docs/contribute/datasource-adapter): 새 데이터소스 지원 추가

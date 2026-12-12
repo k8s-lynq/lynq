@@ -1,7 +1,7 @@
 ---
 title: "Configuração"
 description: "Referência de configuração do operator do Lynq: flags do controller, ajustes de concorrência (node, hub, form) e limites de recursos."
-source: "728b16f45615"
+source: "1c466bc0f6af"
 ---
 Esta página lista as flags do controller manager. Para configurar recursos (conexão do hub, políticas do form, templates), siga os links de cada seção.
 
@@ -36,11 +36,11 @@ args:
 
 **Concorrência recomendada:**
 
-| Tamanho do cluster | hub | form | node |
+| Escala | hub | form | node |
 |---------------|-----|------|------|
 | Pequeno (&lt;50 LynqNodes) | 3 | 5 | 10 |
-| Médio (50–500) | 5 | 8 | 20 |
-| Grande (500+) | 8 | 10 | 30 |
+| Médio (50–500 LynqNodes) | 5 | 8 | 20 |
+| Grande (500+ LynqNodes) | 8 | 10 | 30 |
 
 Para outros ajustes, veja [Desempenho](/docs/operate/performance).
 
@@ -64,7 +64,7 @@ Aumente a memória antes de passar de algumas centenas de LynqNodes: o cache do 
 
 | Assunto | Onde configurar | Referência |
 |-------|--------------------|-----------|
-| Conexão com o banco, intervalo de sincronização, mapeamento de colunas | Spec do `LynqHub` | [Fonte de dados](/docs/guides/datasource) |
+| Conexão com o banco, intervalo de sincronização, mapeamento de colunas | Spec do `LynqHub` | [Configuração da fonte de dados](/docs/guides/datasource) |
 | Definição dos recursos, configurações de rollout | Spec do `LynqForm` | [Templates](/docs/guides/templates) |
 | CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy | Em cada recurso do `LynqForm` | [Políticas](/docs/concepts/policies) |
 | Hooks de ciclo de vida (migrations, smoke tests, limpeza externa) | `spec.hooks` do `LynqForm` | [Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks) |

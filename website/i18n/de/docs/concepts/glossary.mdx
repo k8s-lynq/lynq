@@ -1,9 +1,9 @@
 ---
 title: "Glossar"
 description: "Begriffe rund um Lynq: CRDs, Labels, Annotationen, Policies, Template-Funktionen und die Kubernetes-Konzepte, die in dieser Dokumentation vorkommen."
-source: "7726c5bfa168"
+source: "095d125eaa1f"
 ---
-Die Begriffe dieser Dokumentation, kurz erklärt. Jeder Link führt zu der Seite mit den Details.
+Die Begriffe dieser Dokumentation, kurz erklärt. Die meisten verlinken auf die Seite mit den Details.
 
 ## Index [#index]
 
@@ -13,7 +13,7 @@ Die Begriffe dieser Dokumentation, kurz erklärt. Jeder Link führt zu der Seite
 
 ## A [#a]
 
-**activate**: die Spalte, die entscheidet, ob eine Zeile Ressourcen bekommt. Als wahr gelten: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Alles andere (auch `NULL`) gilt als inaktiv. → [Datenquelle](/docs/guides/datasource)
+**activate**: die Spalte, die entscheidet, ob eine Zeile Ressourcen bekommt. Als wahr gelten: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Alles andere (auch `NULL`) gilt als inaktiv. → [Datenquelle konfigurieren](/docs/guides/datasource)
 
 **appliedResources**: ein `status`-Feld des LynqNodes, das alle verwalteten Ressourcen als `kind/namespace/name@id` auflistet. Daran erkennt Lynq verwaiste Ressourcen: Sie stehen in `appliedResources`, aber nicht mehr im aktuellen Template.
 
@@ -25,7 +25,7 @@ Die Begriffe dieser Dokumentation, kurz erklärt. Jeder Link führt zu der Seite
 
 **cert-manager**: ein Kubernetes-Add-on (ab v1.13.0), das Lynq voraussetzt. Es stellt die TLS-Zertifikate für die Admission-Webhooks von Lynq aus. → [Installation](/docs/install)
 
-**ConflictPolicy**: legt pro Ressource fest, was passiert, wenn ein Feld beim SSA einem anderen Manager gehört. `Stuck` (Standard) hält den Abgleich an, und der LynqNode wird Degraded. `Force` übernimmt das Feld mit `force=true`. → [Policies](/docs/concepts/policies)
+**ConflictPolicy**: legt pro Ressource fest, was passiert, wenn ein Feld beim SSA einem anderen Manager gehört. `Stuck` (Standard) wendet die Ressource mit dem Konflikt nicht an, überspringt ihre abhängigen Ressourcen und setzt den LynqNode auf Degraded. `Force` übernimmt das Feld mit `force=true`. → [Policies](/docs/concepts/policies)
 
 **CreationPolicy**: legt pro Ressource fest, ob Lynq sie aktualisiert. `WhenNeeded` (Standard) wendet sie nur neu an, wenn sich die gerenderte Spec ändert (und bei der regelmäßigen Drift-Korrektur). `Once` legt sie einmal an und aktualisiert sie danach nie. → [Policies](/docs/concepts/policies)
 
@@ -47,7 +47,7 @@ Die Begriffe dieser Dokumentation, kurz erklärt. Jeder Link führt zu der Seite
 
 ## E [#e]
 
-**extraValueMappings**: ein optionales Feld des LynqHubs, das weitere Datenbankspalten auf Template-Variablen abbildet. Mit `extraValueMappings: planId: subscription_plan` steht `.planId` in allen Templates bereit. → [Datenquelle](/docs/guides/datasource)
+**extraValueMappings**: ein optionales Feld des LynqHubs, das weitere Datenbankspalten auf Template-Variablen abbildet. Mit `extraValueMappings: planId: subscription_plan` steht `.planId` in allen Templates bereit. → [Datenquelle konfigurieren](/docs/guides/datasource)
 
 ---
 
@@ -61,7 +61,7 @@ Die Begriffe dieser Dokumentation, kurz erklärt. Jeder Link führt zu der Seite
 
 ## H [#h]
 
-**Hook (Lifecycle-Hook)**: ein Job, den eine LynqForm an einem bestimmten Punkt im Leben jedes LynqNodes ausführt. `preApply` läuft, bevor Lynq eine neue Revision anwendet, `postApply`, sobald sie Ready ist. `preDelete` und `postDelete` laufen vor und nach dem Aufräumen, wenn der LynqNode gelöscht wird. Ein Hook läuft einmal pro Revision. Siehe [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks).
+**Hook (Lifecycle-Hook)**: ein Job, den eine LynqForm an einem bestimmten Punkt im Leben jedes LynqNodes ausführt. `preApply` läuft, bevor Lynq eine neue Revision anwendet, `postApply`, sobald sie Ready ist. `preDelete` und `postDelete` laufen vor und nach dem Aufräumen, wenn der LynqNode gelöscht wird. Apply-Hooks laufen einmal pro Revision, Delete-Hooks einmal pro Löschung. Siehe [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks).
 
 **Hub**: kurz für LynqHub. Siehe [LynqHub](/docs/reference/lynqhub).
 
@@ -138,7 +138,7 @@ Die Begriffe dieser Dokumentation, kurz erklärt. Jeder Link führt zu der Seite
 
 **skipOnDependencyFailure**: ein boolesches Feld von `TResource` (Standard: `true`). Bei `true` überspringt Lynq die Ressource, sobald eine ihrer Abhängigkeiten fehlgeschlagen ist. Bei `false` wendet Lynq sie trotzdem an.
 
-**syncInterval**: das Feld des LynqHubs, das festlegt, wie oft er die Datenbank abfragt. Format: Go-Dauer (`30s`, `1m`, `5m`). Standard: `30s`. → [Datenquelle](/docs/guides/datasource)
+**syncInterval**: das Feld des LynqHubs, das festlegt, wie oft er die Datenbank abfragt. Format: Go-Dauer (`30s`, `1m`, `5m`). Standard: `30s`. → [Datenquelle konfigurieren](/docs/guides/datasource)
 
 ---
 
@@ -156,7 +156,7 @@ Die Begriffe dieser Dokumentation, kurz erklärt. Jeder Link führt zu der Seite
 
 ## V [#v]
 
-**valueMappings**: das Pflichtfeld des LynqHubs, das Datenbankspalten auf die beiden erforderlichen Template-Variablen abbildet: `uid` und `activate`. → [Datenquelle](/docs/guides/datasource)
+**valueMappings**: das Pflichtfeld des LynqHubs, das Datenbankspalten auf die beiden erforderlichen Template-Variablen abbildet: `uid` und `activate`. → [Datenquelle konfigurieren](/docs/guides/datasource)
 
 ---
 

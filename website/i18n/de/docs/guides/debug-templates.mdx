@@ -1,13 +1,13 @@
 ---
 title: "Templates debuggen und migrieren"
 description: "Fehler in Lynq-Templates finden: den LynqNode, die Logs und Events prüfen, häufige Meldungen beheben und die veraltete Variable .hostOrUrl ablösen."
-source: "13fb61304e16"
+source: "3ad7077626ff"
 ---
 Macht ein Template nicht, was es soll, helfen drei Quellen: der LynqNode, die Logs des Operators und die Events. Zu den häufigen Fehlermeldungen findest du hier jeweils die Lösung. Der letzte Abschnitt löst die veralteten Variablen `.hostOrUrl` und `.host` ab.
 
 <Callout type="info" title="Passend dazu">
 
-- [Templates im Überblick](/docs/guides/templates): der schnelle Einstieg
+- [Templates](/docs/guides/templates): der schnelle Einstieg
 - [Template-Syntax](/docs/guides/template-functions): Variablen und Funktionen
 - [Typumwandlung](/docs/guides/typed-values): `int`, `float`, `bool`
 
@@ -54,7 +54,7 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f \
     | grep -E "Failed to render resource|Reconciliation completed"
 ```
 
-`Failed to render resource` betrifft eine einzelne Ressource und nennt ihre `id` und den Template-Fehler. Kann der LynqHub eine LynqForm für eine Zeile nicht rendern, loggt er `Failed to render template resources` mit dem `node` der Zeile.
+Kann der LynqHub eine LynqForm für eine Zeile nicht rendern, loggt er `Failed to render template resources` mit dem `node` der Zeile.
 
 ### Methode 3: Events des LynqNodes prüfen [#method-3-check-lynqnode-events]
 

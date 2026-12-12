@@ -120,7 +120,7 @@ This controller creates and updates the resources. It runs when a LynqNode is cr
 9. **`postApply` hooks.** Once every resource of a new revision is Ready, run the `postApply` hook Jobs. The node is Ready only after they succeed.
 10. **Status update.** Write `readyResources`, `failedResources`, `desiredResources` and `appliedResources`. After a successful force-reapply, set `lastFullReconcileAt` to now.
 
-Hooks run once per revision: a LynqForm change or a row change. The force-reapply, drift correction and readiness regressions do not change the revision and never run a hook.
+Apply hooks run once per revision: a LynqForm change or a row change. Delete hooks run once, when the LynqNode is deleted. The force-reapply, drift correction and readiness regressions do not change the revision and never run a hook.
 
 ## Key Design Patterns
 
@@ -146,7 +146,7 @@ Lynq picks one of two mechanisms from the resource's namespace and deletion poli
 | Scenario | Mechanism | Why |
 |----------|-----------|-----|
 | Same-namespace, `DeletionPolicy: Delete` | OwnerReference | The Kubernetes garbage collector deletes the resource with its LynqNode |
-| Cross-namespace, Namespace resources, `DeletionPolicy: Retain` | Labels `lynq.sh/node` + `lynq.sh/node-namespace` | OwnerReferences can't cross namespaces; Retain requires manual lifecycle |
+| Cross-namespace, Namespace resources, `DeletionPolicy: Retain` | Labels `lynq.sh/node` + `lynq.sh/node-namespace` | OwnerReferences can't cross namespaces; an ownerReference would let the garbage collector delete a Retain resource |
 
 ### Dependency Management
 

@@ -1,7 +1,7 @@
 ---
 title: "テンプレート構文リファレンス"
 description: "Lynq のテンプレート構文のリファレンスです。使える変数、Lynq の関数（toHost、trunc63、sha1sum、fromJson）、Sprig ライブラリ、長いテンプレートの書き方を説明します。"
-source: "f734ee7b5df1"
+source: "a22d222d9e63"
 ---
 Lynq のテンプレートは Go の `text/template` です。Sprig ライブラリと、Lynq 独自の関数も使えます。マッピングした列の値と、LynqHub、LynqForm の名前を変数として参照できます。
 
@@ -9,7 +9,7 @@ Lynq のテンプレートは Go の `text/template` です。Sprig ライブラ
 
 - [テンプレート](/docs/guides/templates)：基本的な使い方とベストプラクティス
 - [型変換](/docs/guides/typed-values)：Kubernetes のフィールド向けの `int`、`float`、`bool`
-- [デバッグと移行](/docs/guides/debug-templates)：エラーの直し方とテンプレートの移行
+- [テンプレートのデバッグと移行](/docs/guides/debug-templates)：エラーの直し方とテンプレートの移行
 
 </Callout>
 
@@ -77,7 +77,7 @@ spec:
 .host        # Auto-extracted host from .hostOrUrl
 ```
 
-**移行方法**：列を `extraValueMappings` でマッピングし、`toHost()` 関数を使います。詳しくは[デバッグと移行](/docs/guides/debug-templates#migration-from-hostorurlhost)を参照してください。
+**移行方法**：列を `extraValueMappings` でマッピングし、`toHost()` 関数を使います。詳しくは[テンプレートのデバッグと移行](/docs/guides/debug-templates#migration-from-hostorurlhost)を参照してください。
 
 </Callout>
 
@@ -314,5 +314,5 @@ env:
 
 - [テンプレート](/docs/guides/templates)：基本的な例とベストプラクティス
 - [型変換](/docs/guides/typed-values)：数値や真偽値のフィールド向けの `int`、`float`、`bool`
-- [デバッグと移行](/docs/guides/debug-templates)：よくあるエラーとデバッグの方法
+- [テンプレートのデバッグと移行](/docs/guides/debug-templates)：よくあるエラーとデバッグの方法
 - [API リファレンス](/docs/reference/api)：LynqForm の CRD スキーマ

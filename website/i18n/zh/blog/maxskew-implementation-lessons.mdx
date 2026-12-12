@@ -8,7 +8,7 @@ tags:
   - Operator
   - Rolling Update
   - maxSkew
-source: "40fadf7ebdb7"
+source: "1f94a65c78bb"
 ---
 开发 Lynq Operator 时，最难的事情之一，是对大量 LynqNode 做滚动更新：只改一个模板，就可能同时触发几百个 LynqNode 的更新。这篇文章讲讲我们实现 Lynq Operator 的 `maxSkew` 功能时，都学到了什么。
 
@@ -319,7 +319,7 @@ status:
 status: {}
 ```
 
-目前，Lynq 对 CR 的处理是“应用成功 = 就绪”，但这有风险。应用了 `InnoDBCluster`，不代表 MySQL 集群真的就绪了，搭建集群可能要好几分钟。
+目前，对于没有 `status.conditions` 的 CR，Lynq 在应用成功后就视为就绪，但这有风险。应用了 `InnoDBCluster`，不代表 MySQL 集群真的就绪了，搭建集群可能要好几分钟。
 
 ### 可能的解决办法 [#potential-solutions]
 

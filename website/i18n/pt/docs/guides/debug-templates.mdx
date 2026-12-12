@@ -1,13 +1,13 @@
 ---
 title: "Depuração e migração de templates"
 description: "Depure templates do Lynq: veja o que o LynqNode armazena, leia logs e eventos, corrija os erros mais comuns e deixe de usar a variável descontinuada .hostOrUrl."
-source: "13fb61304e16"
+source: "3ad7077626ff"
 ---
 Para depurar um template, veja o que está armazenado no LynqNode, o que o operator registra nos logs e quais eventos ele emite. Cada mensagem de erro abaixo vem com a correção. A última seção mostra como migrar templates que ainda usam as variáveis descontinuadas `.hostOrUrl` e `.host`.
 
 <Callout type="info" title="Páginas relacionadas">
 
-- [Visão geral dos templates](/docs/guides/templates): primeiros passos
+- [Templates](/docs/guides/templates): primeiros passos
 - [Sintaxe dos templates](/docs/guides/template-functions): variáveis e funções
 - [Conversão de tipos](/docs/guides/typed-values): `int`, `float`, `bool`
 
@@ -54,7 +54,7 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f \
     | grep -E "Failed to render resource|Reconciliation completed"
 ```
 
-Um recurso que não renderiza gera `Failed to render resource`, com o `id` dele e o erro do template. Um LynqForm que o LynqHub não consegue renderizar para uma linha gera `Failed to render template resources`, com o `node` dessa linha.
+Um LynqForm que o LynqHub não consegue renderizar para uma linha gera `Failed to render template resources`, com o `node` dessa linha.
 
 ### Método 3: confira os eventos do LynqNode [#method-3-check-lynqnode-events]
 

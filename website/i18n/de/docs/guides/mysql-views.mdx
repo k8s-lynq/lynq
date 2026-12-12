@@ -1,7 +1,7 @@
 ---
 title: "Views als Datenquelle"
 description: "Muster für MySQL-Views mit Lynq: Statustexte umwandeln, Spalten verbinden, Zeilen filtern, Werte berechnen und die View vor dem Einsatz prüfen."
-source: "7f07f0235eb3"
+source: "b82953ac92be"
 ---
 Passt dein Schema nicht zu den Spalten, die Lynq erwartet, bringt eine View die Daten in die richtige Form. Trage im Hub als `table` den Namen der View ein. Lynq liest dann die View statt der Tabelle dahinter. Die Beispiele sind für MySQL geschrieben. Mit PostgreSQL oder SQLite geht es genauso: `table` ist der Name der View, bei PostgreSQL gibst du in `schema` zusätzlich ihr Schema an.
 
@@ -247,6 +247,6 @@ GRANT SELECT ON nodes.node_configs TO 'node_reader'@'%';
 
 ## Siehe auch [#see-also]
 
-- [Datenquelle](/docs/guides/datasource): Verbindung, Spaltenzuordnung, einfache Beispiele
+- [Datenquelle konfigurieren](/docs/guides/datasource): Verbindung, Spaltenzuordnung, einfache Beispiele
 - [Templates](/docs/guides/templates): zugeordnete Variablen in einer LynqForm verwenden
 - [Datenquelle beisteuern](/docs/contribute/datasource-adapter): eine weitere Datenquelle unterstützen

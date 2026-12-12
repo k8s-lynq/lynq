@@ -1,7 +1,7 @@
 ---
 title: "템플릿 문법 레퍼런스"
 description: "Lynq 템플릿에서 쓸 수 있는 변수와 Lynq 함수(toHost, trunc63, sha1sum, fromJson), Sprig 라이브러리, 긴 템플릿을 작성하는 방법을 정리했습니다."
-source: "f734ee7b5df1"
+source: "a22d222d9e63"
 ---
 Lynq 템플릿은 Go `text/template`에 Sprig 라이브러리와 Lynq 함수 몇 개를 더한 것입니다. 행에서 매핑한 컬럼과 LynqHub, LynqForm의 이름을 변수로 씁니다.
 
@@ -9,7 +9,7 @@ Lynq 템플릿은 Go `text/template`에 Sprig 라이브러리와 Lynq 함수 몇
 
 - [템플릿](/docs/guides/templates): 기본 사용법과 권장 사항
 - [타입 변환](/docs/guides/typed-values): Kubernetes 필드에 쓰는 `int`, `float`, `bool`
-- [디버깅과 마이그레이션](/docs/guides/debug-templates): 오류 해결과 템플릿 마이그레이션
+- [템플릿 디버깅과 마이그레이션](/docs/guides/debug-templates): 오류 해결과 템플릿 마이그레이션
 
 </Callout>
 
@@ -77,7 +77,7 @@ spec:
 .host        # Auto-extracted host from .hostOrUrl
 ```
 
-**대체 방법:** `extraValueMappings`에 컬럼을 매핑하고 `toHost()` 함수를 쓰세요. 자세한 내용은 [디버깅과 마이그레이션](/docs/guides/debug-templates#migration-from-hostorurlhost)에 있습니다.
+**대체 방법:** `extraValueMappings`에 컬럼을 매핑하고 `toHost()` 함수를 쓰세요. 자세한 내용은 [템플릿 디버깅과 마이그레이션](/docs/guides/debug-templates#migration-from-hostorurlhost)에 있습니다.
 
 </Callout>
 
@@ -314,5 +314,5 @@ env:
 
 - [템플릿](/docs/guides/templates): 기본 예제와 권장 사항
 - [타입 변환](/docs/guides/typed-values): 숫자와 불리언 Kubernetes 필드에 쓰는 `int`, `float`, `bool`
-- [디버깅과 마이그레이션](/docs/guides/debug-templates): 자주 나는 오류와 디버깅 도구
+- [템플릿 디버깅과 마이그레이션](/docs/guides/debug-templates): 자주 나는 오류와 디버깅 도구
 - [API 레퍼런스](/docs/reference/api): LynqForm CRD 스키마

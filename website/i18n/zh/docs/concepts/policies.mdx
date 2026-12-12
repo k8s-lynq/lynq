@@ -1,7 +1,7 @@
 ---
 title: "策略"
 description: "用 Lynq 的四种策略控制资源生命周期：CreationPolicy、DeletionPolicy、ConflictPolicy 和 PatchStrategy。"
-source: "8808f8640261"
+source: "6dfb7df66220"
 ---
 Lynq 用四种策略控制受管资源的创建、更新和删除，在 LynqForm 的 spec 中按资源设置。
 
@@ -226,7 +226,7 @@ kubectl describe lynqnode <name> -n lynq-system
 # Apply attempts by policy
 apply_attempts_total{kind="Deployment", conflict_policy="Stuck"}
 
-# Current conflicts
+# Conflicts counted so far (a counter)
 lynqnode_conflicts_total{lynqnode="acme-web", conflict_policy="Stuck"}
 
 # Degraded nodes

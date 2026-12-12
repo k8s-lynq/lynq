@@ -1,7 +1,7 @@
 ---
 title: "数据源视图"
 description: "适用于 Lynq 的 MySQL 视图写法：转换状态字符串、合并列、筛选行、添加计算列，以及部署前的检查。"
-source: "7f07f0235eb3"
+source: "b82953ac92be"
 ---
 如果表结构和 Lynq 需要的列对不上，可以在数据源中创建视图来转换数据。把 LynqHub 的 `table` 设为视图名，Lynq 就会读取视图，而不是原表。本文的例子使用 MySQL 语法。PostgreSQL 和 SQLite 的用法相同：将 `table` 设为视图名即可，PostgreSQL 还可用 `schema` 指定视图所在的 schema。
 

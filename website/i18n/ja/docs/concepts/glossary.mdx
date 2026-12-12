@@ -1,9 +1,9 @@
 ---
 title: "用語集"
 description: "Lynq のドキュメントで使う用語の定義です。CRD、ラベル、アノテーション、ポリシー、テンプレート関数と、Kubernetes の基本概念をまとめています。"
-source: "7726c5bfa168"
+source: "095d125eaa1f"
 ---
-このドキュメントで使う用語の定義です。詳しい説明のあるページへのリンクも付けています。
+このドキュメントで使う用語の定義です。ほとんどの用語には、詳しい説明のあるページへのリンクを付けています。
 
 ## 索引 [#index]
 
@@ -25,7 +25,7 @@ source: "7726c5bfa168"
 
 **cert-manager**：Lynq の Admission Webhook が使う TLS 証明書を発行する、必須の Kubernetes アドオン（v1.13.0 以降）。→ [インストール](/docs/install)
 
-**ConflictPolicy**：SSA でフィールドの所有者が競合したときの動作を、リソースごとに決めるポリシー。`Stuck`（デフォルト）はリコンサイルを止め、LynqNode を Degraded にする。`Force` は `force=true` で所有権を引き継ぐ。→ [ポリシー](/docs/concepts/policies)
+**ConflictPolicy**：SSA でフィールドの所有者が競合したときの動作を、リソースごとに決めるポリシー。`Stuck`（デフォルト）は競合したリソースを適用せず、それに依存するリソースも飛ばして、LynqNode を Degraded にする。`Force` は `force=true` で所有権を引き継ぐ。→ [ポリシー](/docs/concepts/policies)
 
 **CreationPolicy**：更新するかどうかを、リソースごとに決めるポリシー。`WhenNeeded`（デフォルト）は、レンダリング後の spec が変わったとき（と、ドリフトを直す定期処理のとき）だけ適用し直す。`Once` は一度だけ作成し、その後は更新しない。→ [ポリシー](/docs/concepts/policies)
 
@@ -61,7 +61,7 @@ source: "7726c5bfa168"
 
 ## H [#h]
 
-**フック（lifecycle hook）**：LynqNode のライフサイクルの決まった時点で、LynqForm が実行する Job。`preApply` は新しいリビジョンを適用する前、`postApply` は Ready になった後、`preDelete` と `postDelete` は LynqNode の削除の前後に実行される。どのフックも、リビジョンごとに1回実行される。→ [ライフサイクルフック](/docs/concepts/lifecycle-hooks)
+**フック（lifecycle hook）**：LynqNode のライフサイクルの決まった時点で、LynqForm が実行する Job。`preApply` は新しいリビジョンを適用する前、`postApply` は Ready になった後、`preDelete` と `postDelete` は LynqNode の削除の前後に実行される。適用時のフックはリビジョンごとに1回、削除時のフックは削除ごとに1回実行される。→ [ライフサイクルフック](/docs/concepts/lifecycle-hooks)
 
 **hub**：LynqHub の略。→ [LynqHub](/docs/reference/lynqhub)
 

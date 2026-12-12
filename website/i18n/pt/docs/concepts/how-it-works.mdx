@@ -1,7 +1,7 @@
 ---
 title: "Arquitetura"
 description: "O Lynq tem um controller por CRD e grava todos os recursos com server-side apply. Como funcionam a reconciliação, a correção de drift, o rastreamento de recursos e os ajustes de desempenho."
-source: "5387ff496eba"
+source: "2eec69eb5238"
 ---
 O Lynq é formado por três controllers, um para cada CRD, e um motor de apply que grava todos os recursos com server-side apply. O controller do LynqHub transforma linhas em LynqNodes, e o controller do LynqNode transforma cada LynqNode em recursos.
 
@@ -121,7 +121,7 @@ A sintaxe dos Go templates é verificada antes disso, pelo webhook de validaçã
 9. **Hooks `postApply`.** Quando todos os recursos de uma nova revisão estão Ready, roda os Jobs de hook `postApply`. O LynqNode só fica Ready depois que eles terminam com sucesso.
 10. **Status.** Grava `readyResources`, `failedResources`, `desiredResources` e `appliedResources`. Depois de uma reaplicação forçada bem-sucedida, grava a hora atual em `lastFullReconcileAt`.
 
-Os hooks rodam uma vez por revisão, ou seja, a cada mudança no LynqForm ou na linha. A reaplicação forçada, a correção de drift e um recurso que deixa de estar Ready não mudam a revisão e nunca rodam um hook.
+Os hooks de apply rodam uma vez por revisão, ou seja, a cada mudança no LynqForm ou na linha. Os hooks de exclusão rodam uma vez, quando o LynqNode é excluído. A reaplicação forçada, a correção de drift e um recurso que deixa de estar Ready não mudam a revisão e nunca rodam um hook.
 
 ## Principais decisões de design [#key-design-patterns]
 
@@ -147,7 +147,7 @@ O Lynq escolhe um de dois mecanismos, conforme o namespace e a política de excl
 | Cenário | Mecanismo | Por quê |
 |----------|-----------|-----|
 | Mesmo namespace, `DeletionPolicy: Delete` | OwnerReference | O garbage collector do Kubernetes exclui o recurso junto com o LynqNode |
-| Outro namespace, recursos do tipo Namespace, `DeletionPolicy: Retain` | Labels `lynq.sh/node` + `lynq.sh/node-namespace` | OwnerReferences não cruzam namespaces; com Retain, o ciclo de vida é manual |
+| Outro namespace, recursos do tipo Namespace, `DeletionPolicy: Retain` | Labels `lynq.sh/node` + `lynq.sh/node-namespace` | OwnerReferences não cruzam namespaces; com uma ownerReference, o garbage collector excluiria um recurso Retain |
 
 ### Dependências [#dependency-management]
 

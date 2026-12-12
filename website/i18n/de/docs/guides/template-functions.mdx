@@ -1,15 +1,15 @@
 ---
 title: "Template-Syntax"
 description: "Referenz der Template-Syntax von Lynq: Variablen, eigene Funktionen (toHost, trunc63, sha1sum, fromJson), die Sprig-Bibliothek und Techniken für längere Templates."
-source: "f734ee7b5df1"
+source: "a22d222d9e63"
 ---
 Lynq-Templates sind Go-Templates (`text/template`) mit der Sprig-Bibliothek und einigen eigenen Funktionen. Als Variablen stehen die zugeordneten Spalten der Zeile bereit, dazu die Namen von LynqHub und LynqForm.
 
 <Callout type="info" title="Passend dazu">
 
-- [Templates im Überblick](/docs/guides/templates): Einstieg und Empfehlungen
+- [Templates](/docs/guides/templates): Einstieg und Empfehlungen
 - [Typumwandlung](/docs/guides/typed-values): `int`, `float`, `bool` für Kubernetes-Felder
-- [Debuggen und migrieren](/docs/guides/debug-templates): Fehler finden, Templates umstellen
+- [Templates debuggen und migrieren](/docs/guides/debug-templates): Fehler finden, Templates umstellen
 
 </Callout>
 
@@ -77,7 +77,7 @@ Diese Variablen sind seit v1.1.11 veraltet und sollen in v1.3.0 wegfallen:
 .host        # Auto-extracted host from .hostOrUrl
 ```
 
-**Umstellung:** Ordne die Spalte in `extraValueMappings` zu und nimm die Funktion `toHost()`. Mehr dazu unter [Debuggen und migrieren](/docs/guides/debug-templates#migration-from-hostorurlhost).
+**Umstellung:** Ordne die Spalte in `extraValueMappings` zu und nimm die Funktion `toHost()`. Mehr dazu unter [Templates debuggen und migrieren](/docs/guides/debug-templates#migration-from-hostorurlhost).
 
 </Callout>
 
@@ -85,7 +85,7 @@ Diese Variablen sind seit v1.1.11 veraltet und sollen in v1.3.0 wegfallen:
 
 ## Lynqs eigene Funktionen [#built-in-custom-functions]
 
-Diese Funktionen bringt Lynq zusätzlich zu Sprig mit. Mit `int`, `float` und `bool` behält ein Wert im gerenderten Manifest seinen Typ, siehe [Typumwandlung](/docs/guides/typed-values).
+Diese Funktionen bringt Lynq zusätzlich zu Sprig mit. Mit `int`, `float` und `bool` behält ein Wert im gerenderten Manifest seinen Typ, siehe [Typumwandlung in Templates](/docs/guides/typed-values).
 
 <TemplateFunctions />
 
@@ -312,7 +312,7 @@ env:
 
 ## Siehe auch [#see-also]
 
-- [Templates im Überblick](/docs/guides/templates): Einstieg mit Beispielen und Empfehlungen
+- [Templates](/docs/guides/templates): Einstieg mit Beispielen und Empfehlungen
 - [Typumwandlung](/docs/guides/typed-values): `int`, `float`, `bool` für Zahlen- und Boolean-Felder in Kubernetes
-- [Debuggen und migrieren](/docs/guides/debug-templates): häufige Fehler und Wege, sie zu finden
+- [Templates debuggen und migrieren](/docs/guides/debug-templates): häufige Fehler und Wege, sie zu finden
 - [API-Referenz](/docs/reference/api): CRD-Schema der LynqForm

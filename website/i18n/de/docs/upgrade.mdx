@@ -1,7 +1,7 @@
 ---
 title: "Upgrade"
 description: "Lynq mit Helm oder mit reinen Manifesten (Kustomize, kubectl) aktualisieren: die Schritte, was davor und danach zu prüfen ist, der Weg zurück und was sich von 1.1.23 zu 1.2.0 und von 1.2.0 zu 1.2.1 ändert."
-source: "267cd8376c01"
+source: "5a7c6dfcde4e"
 ---
 Ein Upgrade ersetzt zwei Dinge: die drei CRDs und das Deployment des Controllers. Deine LynqHubs, LynqForms und LynqNodes bleiben, ebenso die Ressourcen, die die LynqNodes angelegt haben. Der neue Controller übernimmt sie und gleicht sie ab. Die meisten Ressourcen muss er nicht neu anwenden, weil ihr `lynq.sh/applied-hash` noch stimmt.
 
@@ -264,7 +264,7 @@ Die Mindestversion von Kubernetes bleibt v1.28. Hier steht, was du nach dem Umst
 
 ### LynqHub-CRD: PostgreSQL und SQLite [#lynqhub-crd-postgresql-and-sqlite]
 
-`spec.source` bekommt die Blöcke `postgresql` und `sqlite`, und `type` erlaubt neben `mysql` jetzt auch `postgresql` und `sqlite`. Eine neue Validierungsregel verlangt genau den Block, der zu `type` passt, und keinen anderen. Vorhandene MySQL-Hubs erfüllen sie schon. Wende die CRDs vor dem Controller an (Helm macht das von selbst). Für SQLite braucht der Manager pro Namespace einen schreibgeschützten Mount (Helm: `manager.volumes` und `manager.volumeMounts`). Siehe [Datenquelle](/docs/guides/datasource). ([#56](https://github.com/k8s-lynq/lynq/pull/56))
+`spec.source` bekommt die Blöcke `postgresql` und `sqlite`, und `type` erlaubt neben `mysql` jetzt auch `postgresql` und `sqlite`. Eine neue Validierungsregel verlangt genau den Block, der zu `type` passt, und keinen anderen. Vorhandene MySQL-Hubs erfüllen sie schon. Wende die CRDs vor dem Controller an (Helm macht das von selbst). Für SQLite braucht der Manager pro Namespace einen schreibgeschützten Mount (Helm: `manager.volumes` und `manager.volumeMounts`). Siehe [Datenquelle konfigurieren](/docs/guides/datasource). ([#56](https://github.com/k8s-lynq/lynq/pull/56))
 
 ### Helm: `namespace.create` ist standardmäßig nicht gesetzt [#helm-namespacecreate-defaults-to-unset]
 

@@ -1,7 +1,7 @@
 ---
 title: "贡献新数据源"
 description: "为 Lynq 添加数据源适配器：Datasource 接口、工厂注册、API 类型和测试。"
-source: "3d6f9efee1e7"
+source: "1511e38364f1"
 ---
 数据源适配器负责从数据源读取行，供 LynqHub 使用。要支持新的数据源，需要实现 `Datasource` 接口，并在工厂函数里注册适配器。
 
@@ -181,7 +181,7 @@ func isActive(value string) bool {
 }
 ```
 
-<Callout type="info" title="必需字段">
+<Callout type="info" title="NodeRow 字段">
 
 每个 `NodeRow` 都有以下字段：
 
@@ -545,7 +545,7 @@ for key, col := range config.ExtraMappings {
 
 ## SQL 参考实现 [#sql-reference-implementation]
 
-生产环境使用的 SQL 适配器共用 `internal/datasource/sql.go` 里的连接生命周期管理和行扫描逻辑，查询计划和映射顺序则在 `internal/datasource/query`。用 `LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite`（选一个值）和 `make test-e2e`，可以对每种后端运行同一套 Kubernetes 测试。
+生产环境使用的 SQL 适配器共用 `internal/datasource/sql.go` 里的连接生命周期管理和行扫描逻辑，查询计划和映射顺序则在 `internal/datasource/query`。CI 对每种后端运行同一套 Kubernetes 测试（`LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite`）：推送分支后，查看 E2E Tests 工作流的结果。
 
 ## 下一步 [#next-steps]
 

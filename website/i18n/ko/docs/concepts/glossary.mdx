@@ -1,9 +1,9 @@
 ---
 title: "용어집"
 description: "문서에 나오는 용어를 설명합니다. Lynq의 CRD, 레이블, 어노테이션, 정책, 템플릿 함수와 핵심 Kubernetes 개념을 다룹니다."
-source: "7726c5bfa168"
+source: "095d125eaa1f"
 ---
-문서에 나오는 용어를 정리했습니다. 자세한 내용은 각 항목의 링크에서 볼 수 있습니다.
+문서에 나오는 용어를 정리했습니다. 대부분의 항목은 자세히 설명하는 문서로 연결됩니다.
 
 ## 색인 [#index]
 
@@ -13,7 +13,7 @@ source: "7726c5bfa168"
 
 ## A [#a]
 
-**activate**: 행의 리소스를 만들지 결정하는 컬럼입니다. `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`이면 활성이고, `NULL`을 포함한 다른 값은 모두 비활성입니다. → [데이터소스](/docs/guides/datasource)
+**activate**: 행의 리소스를 만들지 결정하는 컬럼입니다. `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`이면 활성이고, `NULL`을 포함한 다른 값은 모두 비활성입니다. → [데이터소스 설정](/docs/guides/datasource)
 
 **appliedResources**: LynqNode가 관리하는 모든 리소스를 `kind/namespace/name@id` 형식으로 기록하는 `status` 필드입니다. Lynq는 이 목록으로 고아 리소스를 찾습니다. `appliedResources`에는 있지만 현재 템플릿에는 없는 리소스가 고아 리소스입니다.
 
@@ -25,7 +25,7 @@ source: "7726c5bfa168"
 
 **cert-manager**: Lynq를 쓰는 데 필요한 Kubernetes 애드온(v1.13.0 이상)입니다. Lynq 어드미션 웹훅의 TLS 인증서를 발급합니다. → [설치](/docs/install)
 
-**ConflictPolicy**: SSA에서 필드 소유권이 충돌할 때 어떻게 할지 리소스별로 정하는 정책입니다. `Stuck`(기본값)은 reconcile을 멈추고 LynqNode를 Degraded로 표시합니다. `Force`는 `force=true`로 소유권을 넘겨받습니다. → [정책](/docs/concepts/policies)
+**ConflictPolicy**: SSA에서 필드 소유권이 충돌할 때 어떻게 할지 리소스별로 정하는 정책입니다. `Stuck`(기본값)은 충돌한 리소스를 적용하지 않고 그 리소스에 의존하는 리소스를 건너뛰며 LynqNode를 Degraded로 표시합니다. `Force`는 `force=true`로 소유권을 넘겨받습니다. → [정책](/docs/concepts/policies)
 
 **CreationPolicy**: 리소스를 언제 업데이트할지 리소스별로 정하는 정책입니다. `WhenNeeded`(기본값)는 렌더링한 spec이 바뀔 때와 주기적으로 드리프트를 교정할 때만 재적용합니다. `Once`는 리소스를 한 번 만들고 다시는 업데이트하지 않습니다. → [정책](/docs/concepts/policies)
 
@@ -47,7 +47,7 @@ source: "7726c5bfa168"
 
 ## E [#e]
 
-**extraValueMappings**: 추가 데이터베이스 컬럼을 템플릿 변수로 매핑하는 LynqHub의 선택 필드입니다. `extraValueMappings: planId: subscription_plan`이라고 적으면 모든 템플릿에서 `.planId`를 쓸 수 있습니다. → [데이터소스](/docs/guides/datasource)
+**extraValueMappings**: 추가 데이터베이스 컬럼을 템플릿 변수로 매핑하는 LynqHub의 선택 필드입니다. `extraValueMappings: planId: subscription_plan`이라고 적으면 모든 템플릿에서 `.planId`를 쓸 수 있습니다. → [데이터소스 설정](/docs/guides/datasource)
 
 ---
 
@@ -61,7 +61,7 @@ source: "7726c5bfa168"
 
 ## H [#h]
 
-**훅(hook, 라이프사이클 훅)**: LynqForm에 정의해 LynqNode 라이프사이클의 특정 시점에 실행하는 Job입니다. 새 리비전을 적용하기 전에는 `preApply`, Ready가 된 후에는 `postApply`, LynqNode 삭제 전후에는 `preDelete`와 `postDelete`가 실행됩니다. 리비전마다 한 번 실행됩니다. [라이프사이클 훅](/docs/concepts/lifecycle-hooks)을 참고하세요.
+**훅(hook, 라이프사이클 훅)**: LynqForm에 정의해 LynqNode 라이프사이클의 특정 시점에 실행하는 Job입니다. 새 리비전을 적용하기 전에는 `preApply`, Ready가 된 후에는 `postApply`, LynqNode 삭제 전후에는 `preDelete`와 `postDelete`가 실행됩니다. 적용 훅은 리비전마다, 삭제 훅은 삭제마다 한 번 실행됩니다. [라이프사이클 훅](/docs/concepts/lifecycle-hooks)을 참고하세요.
 
 **허브(hub)**: LynqHub를 줄여 부르는 말입니다. [LynqHub](/docs/reference/lynqhub)를 참고하세요.
 
@@ -138,7 +138,7 @@ source: "7726c5bfa168"
 
 **skipOnDependencyFailure**: `TResource`의 불리언 필드입니다(기본값 `true`). `true`이면 의존 리소스가 하나라도 실패했을 때 이 리소스를 건너뜁니다. `false`이면 실패해도 적용합니다.
 
-**syncInterval**: 데이터베이스를 얼마나 자주 조회할지 정하는 LynqHub 필드입니다. Go duration 형식(`30s`, `1m`, `5m`)으로 적으며 기본값은 `30s`입니다. → [데이터소스](/docs/guides/datasource)
+**syncInterval**: 데이터베이스를 얼마나 자주 조회할지 정하는 LynqHub 필드입니다. Go duration 형식(`30s`, `1m`, `5m`)으로 적으며 기본값은 `30s`입니다. → [데이터소스 설정](/docs/guides/datasource)
 
 ---
 
@@ -156,7 +156,7 @@ source: "7726c5bfa168"
 
 ## V [#v]
 
-**valueMappings**: 데이터베이스 컬럼을 필수 템플릿 변수인 `uid`와 `activate`에 매핑하는 LynqHub의 필수 필드입니다. → [데이터소스](/docs/guides/datasource)
+**valueMappings**: 데이터베이스 컬럼을 필수 템플릿 변수인 `uid`와 `activate`에 매핑하는 LynqHub의 필수 필드입니다. → [데이터소스 설정](/docs/guides/datasource)
 
 ---
 

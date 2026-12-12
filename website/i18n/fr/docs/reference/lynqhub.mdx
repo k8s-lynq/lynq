@@ -1,7 +1,7 @@
 ---
 title: "Référence de l’API LynqHub"
 description: "La CRD LynqHub : connexion à la base dans spec.source, syncInterval, valueMappings, champs du status et utilisation par plusieurs LynqForms."
-source: "66ea98e0d3b0"
+source: "39cf1cad7065"
 ---
 **Kind :** `LynqHub`  
 **Version d’API :** `operator.lynq.sh/v1`  
@@ -31,7 +31,7 @@ spec:
         key: string                  # Secret key containing password
       database: string               # Database name (required)
       table: string                  # Table or view name (required)
-    syncInterval: "1m"               # Poll frequency, e.g. 30s, 1m, 5m (required)
+    syncInterval: "1m"               # Poll frequency, e.g. 30s, 1m, 5m (default 30s)
 
   valueMappings:
     uid: string                      # Column mapping for unique node ID (required)

@@ -1,7 +1,7 @@
 ---
 title: "Intégrer ExternalDNS"
 description: "Créez et supprimez un enregistrement DNS par ligne avec ExternalDNS et Lynq, sur Route53, Cloudflare et d’autres fournisseurs."
-source: "7a668ca2fa14"
+source: "a47d5040ba06"
 ---
 Associez ExternalDNS à Lynq pour donner à chaque ligne son propre enregistrement DNS. Lynq crée un Ingress ou un Service annoté, et ExternalDNS crée l’enregistrement correspondant. Quand Lynq supprime l’Ingress ou le Service, ExternalDNS supprime l’enregistrement s’il tourne avec `policy=sync`. Avec `policy=upsert-only` (le réglage de l’installation Route53 ci-dessous), aucun enregistrement n’est jamais supprimé.
 
@@ -66,7 +66,7 @@ sequenceDiagram
 
 <Callout type="info" title="Il vous faut">
 
-- Un cluster Kubernetes v1.11+
+- Un cluster Kubernetes v1.28+
 - Lynq installé et opérationnel
 - Un compte chez un fournisseur DNS (AWS Route53, Cloudflare, etc.)
 - Une zone DNS créée chez ce fournisseur
@@ -603,6 +603,6 @@ ingresses:
 
 - [Documentation d’ExternalDNS](https://github.com/kubernetes-sigs/external-dns)
 - [Fournisseurs pris en charge par ExternalDNS](https://github.com/kubernetes-sigs/external-dns#status-of-providers)
-- [Les templates de Lynq](/docs/guides/templates)
+- [Templates](/docs/guides/templates)
 - [Documentation de cert-manager](https://cert-manager.io/docs/)
 - [Intégrer Flux](/docs/integrations/flux)

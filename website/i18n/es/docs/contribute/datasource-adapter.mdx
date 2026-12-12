@@ -1,7 +1,7 @@
 ---
 title: "Aportar una nueva fuente de datos"
 description: "Cómo añadir a Lynq un adaptador de fuente de datos: la interfaz Datasource, el registro en la factory, los tipos de la API y las pruebas."
-source: "3d6f9efee1e7"
+source: "1511e38364f1"
 ---
 Un adaptador de fuente de datos lee filas para un LynqHub. Para añadir una fuente de datos nueva, implementa la interfaz `Datasource` y registra el adaptador en la factory.
 
@@ -555,7 +555,7 @@ Cada adaptador que se integra aparece en las notas de la versión, en el README 
 
 ## Implementación SQL de referencia [#sql-reference-implementation]
 
-Los adaptadores SQL de producción comparten en `internal/datasource/sql.go` el ciclo de vida de las conexiones y la lectura de filas. El plan de consulta y el orden de los mapeos están en `internal/datasource/query`. Ejecuta la misma suite de Kubernetes en cada backend con `LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite` (elige un valor) y `make test-e2e`.
+Los adaptadores SQL de producción comparten en `internal/datasource/sql.go` el ciclo de vida de las conexiones y la lectura de filas. El plan de consulta y el orden de los mapeos están en `internal/datasource/query`. La CI ejecuta la misma suite de Kubernetes en cada backend (`LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite`): sube tu rama con push y revisa el resultado en el workflow E2E Tests.
 
 ## Próximos pasos [#next-steps]
 

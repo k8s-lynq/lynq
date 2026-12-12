@@ -1,7 +1,7 @@
 ---
 title: "Ajuste de desempenho"
 description: "Ajuste o Lynq para centenas de LynqNodes: intervalo de sincronização, timeouts de readiness, política de criação, formato dos templates, limites de recursos e as métricas que vale acompanhar."
-source: "8c3df138cb62"
+source: "04764ec32e40"
 ---
 Para rodar centenas de LynqNodes, ajuste o intervalo de sincronização, os timeouts de readiness, o formato dos templates e os recursos do controller.
 
@@ -16,7 +16,7 @@ O Lynq reconcilia em quatro camadas:
 
 O drift é corrigido por dois caminhos:
 
-- **Pelos watches**: uma edição externa que incrementa `metadata.generation` ou muda a annotation `lynq.sh/applied-hash` é corrigida na próxima reconciliação, geralmente em até 30 segundos.
+- **Pelos watches**: uma edição externa que muda ou remove a annotation `lynq.sh/applied-hash` é corrigida na próxima reconciliação, geralmente em até 30 segundos. Uma edição que só incrementa `metadata.generation` dispara uma reconciliação, mas o apply é pulado porque o hash continua igual.
 - **Pela reaplicação forçada (cerca de 10 minutos)**: uma edição externa que manteve o `applied-hash` é corrigida na próxima reaplicação forçada. Essa janela maior é o que permite fazer cada apply com uma única escrita na API, sem um MergePatch em seguida.
 
 ## Ajustes de configuração [#configuration-tuning]
@@ -314,7 +314,7 @@ Performance Issue?
 # Check reconciliation times
 kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Reconciliation completed"
 
-# Reduce sync interval if database is slow
+# Sync less often if the database is slow
 kubectl patch lynqhub my-hub --type=merge -p '{"spec":{"source":{"syncInterval":"2m"}}}'
 ```
 
@@ -355,6 +355,6 @@ kubectl top pods -n lynq-system --watch
 ## Veja também [#see-also]
 
 - [Monitoramento](/docs/operate/monitoring): catálogo de métricas e dashboards
-- [Consultas Prometheus](/docs/operate/prometheus-queries): exemplos de PromQL
+- [Exemplos de consultas Prometheus](/docs/operate/prometheus-queries): exemplos de PromQL
 - [Configuração](/docs/reference/configuration): todas as flags do operator
 - [Solução de problemas](/docs/operate/troubleshooting): problemas comuns e como resolver

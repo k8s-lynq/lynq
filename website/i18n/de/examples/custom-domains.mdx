@@ -1,7 +1,7 @@
 ---
 title: "Eigene Domains"
 description: "Eigene Domains pro Node, gesteuert über Datenbankspalten: Lynq legt den Ingress an, ExternalDNS den DNS-Eintrag, und cert-manager stellt das TLS-Zertifikat aus."
-source: "37a703835527"
+source: "b17ce663b05d"
 ---
 <ExampleStage id="start" />
 
@@ -407,5 +407,5 @@ dig app.acme.com CNAME +short
 ## Siehe auch [#see-also]
 
 - [ExternalDNS integrieren](/docs/integrations/external-dns): DNS-Provider einrichten (Route53, Cloudflare und andere)
-- [Preview-Umgebungen](/examples/preview-environments): derselbe Aufbau mit Ingress und TLS für PR-Umgebungen
+- [Preview-Umgebungen pro PR](/examples/preview-environments): derselbe Aufbau mit Ingress und TLS für PR-Umgebungen
 - [Policies](/docs/concepts/policies): Mit `deletionPolicy: Retain` bleiben Zertifikate erhalten, wenn ein Node wegfällt.

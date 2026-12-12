@@ -1,7 +1,7 @@
 ---
 title: "설정"
 description: "Lynq 오퍼레이터 설정 레퍼런스입니다. 컨트롤러 실행 플래그, 동시성(LynqNode, 허브, LynqForm), 리소스 제한을 정리했습니다."
-source: "728b16f45615"
+source: "1c466bc0f6af"
 ---
 컨트롤러 매니저의 실행 플래그를 설명합니다. 허브 연결, LynqForm 정책, 템플릿 같은 리소스별 설정은 각 절의 링크를 참고하세요.
 
@@ -36,11 +36,11 @@ args:
 
 **동시성 권장값:**
 
-| 클러스터 규모 | 허브 | LynqForm | LynqNode |
+| 규모 | 허브 | LynqForm | LynqNode |
 |---------------|-----|------|------|
 | 소규모(LynqNode 50개 미만) | 3 | 5 | 10 |
-| 중규모(50~500개) | 5 | 8 | 20 |
-| 대규모(500개 이상) | 8 | 10 | 30 |
+| 중규모(LynqNode 50~500개) | 5 | 8 | 20 |
+| 대규모(LynqNode 500개 이상) | 8 | 10 | 30 |
 
 다른 튜닝 방법은 [성능](/docs/operate/performance)에 있습니다.
 
@@ -64,7 +64,7 @@ LynqNode를 수백 개 넘게 운영하려면 먼저 메모리를 늘리세요. 
 
 | 주제 | 설정하는 곳 | 레퍼런스 |
 |-------|--------------------|-----------|
-| 데이터베이스 연결, 동기화 주기, 컬럼 매핑 | `LynqHub` spec | [데이터소스](/docs/guides/datasource) |
+| 데이터베이스 연결, 동기화 주기, 컬럼 매핑 | `LynqHub` spec | [데이터소스 설정](/docs/guides/datasource) |
 | 리소스 템플릿, 롤아웃 설정 | `LynqForm` spec | [템플릿](/docs/guides/templates) |
 | CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy | `LynqForm`의 각 리소스 | [정책](/docs/concepts/policies) |
 | 라이프사이클 훅(마이그레이션, 스모크 테스트, 외부 정리) | `LynqForm`의 `spec.hooks` | [라이프사이클 훅](/docs/concepts/lifecycle-hooks) |

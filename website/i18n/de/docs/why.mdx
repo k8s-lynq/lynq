@@ -1,7 +1,7 @@
 ---
 title: "Warum Lynq"
 description: "Lynq macht aus jeder aktiven Zeile deiner Datenbank einen Satz Kubernetes-Ressourcen und hält ihn synchron. Welches Problem das löst, wann Lynq passt und was es nicht kann."
-source: "77af22fea4b3"
+source: "02a5e45ae6ab"
 ---
 
 {/* Written from website/POSITIONING.md. Limits verified against api/v1 and internal/datasource. */}
@@ -51,7 +51,7 @@ Lynq und GitOps ergänzen sich: Die clusterweite Konfiguration (Operatoren, CRDs
 
 ## Was kann Lynq nicht? [#what-does-lynq-not-do]
 
-- **Abfragen in Intervallen, kein Change Data Capture.** Jeder Hub liest seine Tabelle oder View in jedem `syncInterval`. Eine Änderung kommt also spätestens nach diesem Intervall an. Siehe [Datenquelle](/docs/guides/datasource).
+- **Abfragen in Intervallen, kein Change Data Capture.** Jeder Hub liest seine Tabelle oder View in jedem `syncInterval`. Eine Änderung kommt also spätestens nach diesem Intervall an. Siehe [Datenquelle konfigurieren](/docs/guides/datasource).
 - **Nur Kubernetes-Ressourcen.** Cloud-Ressourcen wie Datenbanken, Buckets oder DNS laufen über eine Kubernetes-API, etwa [Crossplane](/docs/integrations/crossplane) oder [ExternalDNS](/docs/integrations/external-dns). Deren Ressourcen kann eine LynqForm als Template enthalten. Für einzelne Schritte außerhalb des Clusters, zum Beispiel eine Migration oder das Löschen eines Kontos, gibt es Jobs als [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks). Lynq führt sie aus, behält aber nicht im Blick, was sie angelegt haben.
 - **Keine Freigabe pro Änderung.** Eine geänderte Zeile wird angewendet. Muss jede Änderung von einem Menschen freigegeben werden, passt ein Git-basierter Workflow besser.
 - **Kein Ersatz für GitOps** bei der clusterweiten Konfiguration.

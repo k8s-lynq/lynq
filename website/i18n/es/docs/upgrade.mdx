@@ -1,7 +1,7 @@
 ---
 title: "Actualización"
 description: "Cómo actualizar Lynq con Helm o con manifiestos (Kustomize, kubectl): los pasos, qué comprobar antes y después, cómo volver atrás y qué cambia de la 1.1.23 a la 1.2.0 y de la 1.2.0 a la 1.2.1."
-source: "267cd8376c01"
+source: "5a7c6dfcde4e"
 ---
 Al actualizar Lynq se reemplazan dos cosas: las tres CRD y el Deployment del controlador. Los LynqHubs, LynqForms y LynqNodes se quedan donde están, igual que los recursos que crearon los LynqNodes. El controlador nuevo se hace cargo de ellos y los reconcilia. La mayoría de los recursos no se reaplica, porque su `lynq.sh/applied-hash` sigue coincidiendo.
 

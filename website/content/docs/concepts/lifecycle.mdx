@@ -7,7 +7,7 @@ Lynq tracks managed resources with labels, annotations, owner references and fin
 <Callout type="info" title="Related">
 
 - [API Reference](/docs/reference/api): CRD schema (fields, types, defaults)
-- [Policies Guide](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`
+- [Policies](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`
 
 </Callout>
 
@@ -309,4 +309,4 @@ kubectl get lynqnode <name> -o jsonpath='{.status.appliedResources}' | jq .
 - [API Reference](/docs/reference/api): CRD schema, field types, validation rules
 - [Policies](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`
 - [Templates](/docs/guides/templates): using labels and annotations in templates
-- [Templates Troubleshooting](/docs/guides/debug-templates): debug template errors and rendering issues
+- [Template Debugging & Migration](/docs/guides/debug-templates): debug template errors and rendering issues

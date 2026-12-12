@@ -257,7 +257,7 @@ The Kubernetes minimum is unchanged (v1.28). The changes below are the ones an o
 
 ### LynqHub CRD: PostgreSQL and SQLite
 
-`spec.source` gains `postgresql` and `sqlite`, and `type` accepts `postgresql` and `sqlite` besides `mysql`. A new validation rule requires the block that matches `type` and no other one. Existing MySQL hubs already satisfy it. Apply the CRDs before the controller (Helm does this for you). For SQLite, the manager needs a read-only mount per namespace (Helm: `manager.volumes` and `manager.volumeMounts`). See [Datasource](/docs/guides/datasource). ([#56](https://github.com/k8s-lynq/lynq/pull/56))
+`spec.source` gains `postgresql` and `sqlite`, and `type` accepts `postgresql` and `sqlite` besides `mysql`. A new validation rule requires the block that matches `type` and no other one. Existing MySQL hubs already satisfy it. Apply the CRDs before the controller (Helm does this for you). For SQLite, the manager needs a read-only mount per namespace (Helm: `manager.volumes` and `manager.volumeMounts`). See [Datasource Configuration](/docs/guides/datasource). ([#56](https://github.com/k8s-lynq/lynq/pull/56))
 
 ### Helm: `namespace.create` defaults to unset
 

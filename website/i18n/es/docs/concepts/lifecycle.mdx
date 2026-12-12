@@ -1,14 +1,14 @@
 ---
 title: "Ciclo de vida de los recursos"
 description: "Cómo gestiona Lynq el ciclo de vida de los recursos por dentro: etiquetas de seguimiento, marcas de huérfano, finalizers, recursos en otros namespaces y filtros de los watches."
-source: "5077c65d7938"
+source: "f088f041768d"
 ---
 Lynq sigue los recursos que gestiona con etiquetas, anotaciones, owner references y finalizers. Gracias a ellos sabe qué recursos limpiar, cuáles conservar y cuáles volver a gestionar, aunque estén en otro namespace.
 
 <Callout type="info" title="Relacionado">
 
 - [Referencia de la API](/docs/reference/api): el esquema de las CRD (campos, tipos, valores predeterminados)
-- [Guía de políticas](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`
+- [Políticas](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`
 
 </Callout>
 
@@ -310,4 +310,4 @@ kubectl get lynqnode <name> -o jsonpath='{.status.appliedResources}' | jq .
 - [Referencia de la API](/docs/reference/api): el esquema de las CRD, los tipos y las reglas de validación
 - [Políticas](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`
 - [Plantillas](/docs/guides/templates): etiquetas y anotaciones en las plantillas
-- [Depurar plantillas](/docs/guides/debug-templates): errores de plantilla y problemas de renderizado
+- [Depurar y migrar plantillas](/docs/guides/debug-templates): errores de plantilla y problemas de renderizado

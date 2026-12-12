@@ -1,7 +1,7 @@
 ---
 title: "Crossplane 연동"
 description: "Lynq와 Crossplane을 함께 써서 행마다 클라우드 인프라를 프로비저닝합니다. 행별 데이터베이스와 클라우드 리소스 템플릿을 다룹니다."
-source: "1b1953c87244"
+source: "5f17ce9b8670"
 ---
 Lynq와 Crossplane을 함께 쓰면 행마다 Kubernetes 워크로드뿐 아니라 클라우드 리소스(RDS 데이터베이스, S3 버킷, CloudFront 배포)까지 프로비저닝합니다. Lynq가 데이터베이스 행으로 Crossplane 커스텀 리소스를 만들면, Crossplane이 그에 맞는 클라우드 리소스를 프로비저닝합니다.
 
@@ -38,7 +38,7 @@ flowchart LR
 
 ## 사전 준비 [#prerequisites]
 
-- Kubernetes 클러스터 v1.20 이상
+- Kubernetes 클러스터 v1.28 이상
 - Lynq 설치
 - Crossplane v1.14 이상 설치
 - AWS/GCP/Azure 계정과 인증 정보
@@ -107,7 +107,7 @@ spec:
 EOF
 ```
 
-## 최소 구성: 행별 데이터베이스 [#minimal-setup-database-per-node]
+## 최소 구성: 행별 스키마 [#minimal-setup-schema-per-node]
 
 이 LynqForm은 공유 데이터베이스 안에 행마다 PostgreSQL 스키마를 하나씩 만듭니다. 모든 행이 데이터베이스 하나를 함께 쓰므로, 이 페이지와 풀스택 따라 하기에서 소개하는 구성 중 비용이 가장 적게 듭니다.
 

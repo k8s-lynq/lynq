@@ -1,7 +1,7 @@
 ---
 title: "性能调优"
 description: "管理数百个 LynqNode 时如何调优 Lynq：同步间隔、就绪超时、创建策略、模板结构、资源限制，以及需要关注的指标。"
-source: "8c3df138cb62"
+source: "04764ec32e40"
 ---
 LynqNode 达到数百个时，可以从同步间隔、就绪超时、模板结构和控制器资源入手调优。
 
@@ -16,7 +16,7 @@ Lynq 的调谐分为四层：
 
 漂移通过两种途径修正：
 
-- **由 watch 触发**：外部修改使 `metadata.generation` 增加，或改动了 `lynq.sh/applied-hash` 注解，会在下一次调谐时修正，通常不超过 30 秒。
+- **由 watch 触发**：外部修改改动或删除了 `lynq.sh/applied-hash` 注解时，会在下一次调谐时修正，通常不超过 30 秒。只让 `metadata.generation` 增加的修改会触发调谐，但哈希仍然一致，所以跳过应用。
 - **定期强制重新应用（约 10 分钟）**：外部修改没有改动 `applied-hash`，要等下一次强制重新应用才会修正。修正得晚一些，换来的是每次应用只写一次 API，不用再追加一次 MergePatch。
 
 ## 配置调优 [#configuration-tuning]
@@ -314,7 +314,7 @@ Performance Issue?
 # Check reconciliation times
 kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Reconciliation completed"
 
-# Reduce sync interval if database is slow
+# Sync less often if the database is slow
 kubectl patch lynqhub my-hub --type=merge -p '{"spec":{"source":{"syncInterval":"2m"}}}'
 ```
 
@@ -355,6 +355,6 @@ kubectl top pods -n lynq-system --watch
 ## 另请参阅 [#see-also]
 
 - [监控](/docs/operate/monitoring)：指标列表和仪表盘
-- [Prometheus 查询](/docs/operate/prometheus-queries)：PromQL 示例
+- [Prometheus 查询示例](/docs/operate/prometheus-queries)：PromQL 示例
 - [配置](/docs/reference/configuration)：Operator 的所有启动参数
 - [故障排查](/docs/operate/troubleshooting)：常见问题和解决方法

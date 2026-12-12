@@ -1,7 +1,7 @@
 ---
 title: "LynqHub: API-Referenz"
 description: "API-Referenz der CRD LynqHub: Datenbankverbindung in spec.source, syncInterval, valueMappings, Statusfelder und mehrere LynqForms an einem Hub."
-source: "66ea98e0d3b0"
+source: "39cf1cad7065"
 ---
 **Kind:** `LynqHub`  
 **API-Version:** `operator.lynq.sh/v1`  
@@ -31,7 +31,7 @@ spec:
         key: string                  # Secret key containing password
       database: string               # Database name (required)
       table: string                  # Table or view name (required)
-    syncInterval: "1m"               # Poll frequency, e.g. 30s, 1m, 5m (required)
+    syncInterval: "1m"               # Poll frequency, e.g. 30s, 1m, 5m (default 30s)
 
   valueMappings:
     uid: string                      # Column mapping for unique node ID (required)
@@ -184,7 +184,7 @@ Alle Felder der CRD, direkt aus dem Schema gelesen. Was mehr Erklärung braucht,
 
 ## Siehe auch [#see-also]
 
-- [Datenquelle](/docs/guides/datasource): Verbindung, Spaltenzuordnung, Muster für Views
+- [Datenquelle konfigurieren](/docs/guides/datasource): Verbindung, Spaltenzuordnung, Muster für Views
 - [LynqForm-API](/docs/reference/lynqform): Bauplan der Ressourcen
 - [LynqNode-API](/docs/reference/lynqnode): Status der LynqNodes
 - [API-Übersicht](/docs/reference/api): gemeinsame Typen und kubectl-Befehle

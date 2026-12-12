@@ -7,7 +7,7 @@ tags:
   - Policies
   - Resource Lifecycle
   - Kubernetes
-source: "0493bf0def2f"
+source: "300992aeb1a2"
 ---
 Kubernetes のリソースを手で管理するやり方は、規模が小さいうちは問題ありません。でも、マルチテナント SaaS のように似たリソースを何百個も管理するようになると、思わぬところで壊れ始めます。
 
@@ -324,7 +324,7 @@ maxSkew をどう実装し、どんな落とし穴があったかは、[maxSkew 
 |---------|------------------|--------|----------------|
 | 初期化 Job が何度も動く | `WhenNeeded` | `creationPolicy: Once` | 実行は一度だけ |
 | テナントと一緒にデータが消える | `Delete` | `deletionPolicy: Retain` | データが残る |
-| 気づかないうちに上書きされる | そのまま続ける | `conflictPolicy: Stuck` | 競合に気づける |
+| 気づかないうちに上書きされる | `Stuck`（すでにデフォルト） | `conflictPolicy: Stuck` | 競合に気づける |
 | HPA とテンプレートが争う | すべてのフィールドを適用 | `ignoreFields` / `patchStrategy` | フィールド単位で制御 |
 | 更新の影響が広がる | 一斉に更新 | `maxSkew` | 少しずつ反映 |
 

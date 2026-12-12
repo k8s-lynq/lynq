@@ -1,7 +1,7 @@
 ---
 title: "升级"
 description: "用 Helm 或普通清单（Kustomize、kubectl）升级 Lynq：升级步骤、前后要检查的内容、回滚方法，以及从 1.1.23 到 1.2.0、从 1.2.0 到 1.2.1 的变化。"
-source: "267cd8376c01"
+source: "5a7c6dfcde4e"
 ---
 升级会替换两样东西：三个 CRD 和控制器的 Deployment。LynqHub、LynqForm、LynqNode 以及 LynqNode 创建的资源都原样保留，由新控制器接手并调谐。大多数资源的 `lynq.sh/applied-hash` 仍然一致，所以不用重新应用。
 

@@ -1,7 +1,7 @@
 ---
 title: "Depurar y migrar plantillas"
 description: "Depura plantillas de Lynq: mira qué guarda un LynqNode, lee los logs y eventos del operador, corrige los errores más comunes y deja de usar la variable obsoleta .hostOrUrl."
-source: "13fb61304e16"
+source: "3ad7077626ff"
 ---
 Para depurar una plantilla hay tres sitios donde mirar: lo que guarda el LynqNode, los logs del operador y los eventos. Más abajo están los errores más comunes y cómo corregirlos. La última sección explica cómo dejar de usar las variables obsoletas `.hostOrUrl` y `.host`.
 
@@ -54,7 +54,7 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f \
     | grep -E "Failed to render resource|Reconciliation completed"
 ```
 
-Cuando un recurso no se puede renderizar, `Failed to render resource` incluye su `id` y el error de la plantilla. Cuando es el LynqHub quien no puede renderizar un LynqForm para una fila, el mensaje es `Failed to render template resources` e incluye el `node` de esa fila.
+Cuando el LynqHub quien no puede renderizar un LynqForm para una fila, el mensaje es `Failed to render template resources` e incluye el `node` de esa fila.
 
 ### Método 3: revisar los eventos del LynqNode [#method-3-check-lynqnode-events]
 

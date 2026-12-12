@@ -1,7 +1,7 @@
 ---
 title: "Crossplane フルスタック構成の手順"
 description: "Lynq と Crossplane で、RDS データベース、S3 バケット、CloudFront CDN、Kubernetes ワークロードを行ごとに用意する本番向けの手順。"
-source: "aab4c19cc4d2"
+source: "1f3ca19755d2"
 ---
 行ごとにアプリケーションを1つデプロイします。1つのアプリケーションは、次のリソースで構成します。
 
@@ -21,7 +21,7 @@ LynqNode は約5分で Ready になります。CloudFront はその後に完了�
 
 ## 前提条件 [#prerequisites]
 
-- Crossplane と AWS プロバイダー（RDS、S3、CloudFront、SQL）がインストール済みであること。手順は [Crossplane との連携](/docs/integrations/crossplane#installation)を参照してください。
+- Crossplane と、AWS プロバイダー（RDS、S3、CloudFront）、SQL プロバイダーがインストール済みであること。手順は [Crossplane との連携](/docs/integrations/crossplane#installation)を参照してください。
 - 共有の RDS インスタンス（ステップ 1 で作成します）。
 
 ## ステップ 1：共有の RDS インスタンスを作る [#step-1-shared-rds-instance]

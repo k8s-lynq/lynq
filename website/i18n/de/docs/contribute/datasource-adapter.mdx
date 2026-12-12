@@ -1,7 +1,7 @@
 ---
 title: "Neue Datenquelle beitragen"
 description: "Einen Adapter für eine neue Datenquelle in Lynq schreiben: das Interface Datasource, die Factory, API-Typen und Tests."
-source: "3d6f9efee1e7"
+source: "1511e38364f1"
 ---
 Ein Adapter liest die Zeilen für einen LynqHub. Für eine neue Datenquelle implementierst du das Interface `Datasource` und registrierst den Adapter in der Factory.
 
@@ -184,7 +184,7 @@ func isActive(value string) bool {
 }
 ```
 
-<Callout type="info" title="Felder">
+<Callout type="info" title="Felder von NodeRow">
 
 Jede `NodeRow` hat diese Felder:
 
@@ -547,7 +547,7 @@ for key, col := range config.ExtraMappings {
 - Lies die mitgelieferten Adapter in `internal/datasource/`.
 - Frag in den [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions).
 - Melde einen [Bug](https://github.com/k8s-lynq/lynq/issues).
-- Lies die [Contributing Guidelines](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md).
+- Lies den [Contributing Guide](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md).
 
 ## Wo dein Beitrag erscheint [#recognition]
 
@@ -555,7 +555,7 @@ Ein gemergter Adapter wird in den Release Notes, im README und in der Dokumentat
 
 ## SQL-Adapter als Referenz [#sql-reference-implementation]
 
-Die SQL-Adapter von Lynq teilen sich in `internal/datasource/sql.go` die Verwaltung der Verbindungen und das Einlesen der Zeilen. Der Query-Plan und die Reihenfolge der Zuordnungen liegen in `internal/datasource/query`. Mit `LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite` (einen Wert wählen) und `make test-e2e` läuft für jedes Backend dieselbe Kubernetes-Suite.
+Die SQL-Adapter von Lynq teilen sich in `internal/datasource/sql.go` die Verwaltung der Verbindungen und das Einlesen der Zeilen. Der Query-Plan und die Reihenfolge der Zuordnungen liegen in `internal/datasource/query`. Die CI lässt für jedes Backend dieselbe Kubernetes-Suite laufen (`LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite`): Pushe deinen Branch und lies das Ergebnis im Workflow „E2E Tests“.
 
 ## Wie es weitergeht [#next-steps]
 

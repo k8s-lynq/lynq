@@ -8,7 +8,7 @@ tags:
   - Operator
   - Rolling Update
   - maxSkew
-source: "40fadf7ebdb7"
+source: "1f94a65c78bb"
 ---
 Lynq 오퍼레이터를 개발하면서 특히 어려웠던 것이 수많은 LynqNode의 롤링 업데이트입니다. 템플릿 하나만 바꿔도 LynqNode 수백 개가 한꺼번에 업데이트될 수 있기 때문입니다. 이 문제를 풀려고 `maxSkew` 기능을 구현하면서 배운 점을 정리했습니다.
 
@@ -319,7 +319,7 @@ status:
 status: {}
 ```
 
-지금 Lynq는 CR을 "적용에 성공하면 Ready"로 봅니다. 하지만 위험한 방식입니다. `InnoDBCluster`를 적용했다고 해서 MySQL 클러스터가 정말 준비된 건 아닙니다. 클러스터를 구성하는 데 몇 분이 걸릴 수 있습니다.
+지금 Lynq는 `status.conditions`가 없는 CR을 적용에 성공하면 Ready로 봅니다. 하지만 위험한 방식입니다. `InnoDBCluster`를 적용했다고 해서 MySQL 클러스터가 정말 준비된 건 아닙니다. 클러스터를 구성하는 데 몇 분이 걸릴 수 있습니다.
 
 ### 가능한 해결책 [#potential-solutions]
 

@@ -1,7 +1,7 @@
 ---
 title: "Konfiguration"
 description: "Konfiguration des Lynq Operators: Flags, Parallelität (Node, Hub, Form) und Ressourcenlimits."
-source: "728b16f45615"
+source: "1c466bc0f6af"
 ---
 Diese Seite beschreibt die Flags des Controller-Managers. Verbindung des Hubs, Policies der LynqForm und Templates erklären die verlinkten Seiten.
 
@@ -36,11 +36,11 @@ args:
 
 **Richtwerte für die Parallelität:**
 
-| Größe des Clusters | Hub | Form | Node |
+| Größe | Hub | Form | Node |
 |---------------|-----|------|------|
-| Klein (&lt;50 Nodes) | 3 | 5 | 10 |
-| Mittel (50–500) | 5 | 8 | 20 |
-| Groß (500+) | 8 | 10 | 30 |
+| Klein (&lt;50 LynqNodes) | 3 | 5 | 10 |
+| Mittel (50–500 LynqNodes) | 5 | 8 | 20 |
+| Groß (500+ LynqNodes) | 8 | 10 | 30 |
 
 Mehr dazu unter [Performance](/docs/operate/performance).
 
@@ -64,7 +64,7 @@ Erhöhe den Arbeitsspeicher, bevor du über einige Hundert LynqNodes hinausgehst
 
 | Thema | Wo | Mehr dazu |
 |-------|--------------------|-----------|
-| Datenbankverbindung, Sync-Intervall, Spaltenzuordnung | Spec des `LynqHub` | [Datenquelle](/docs/guides/datasource) |
+| Datenbankverbindung, Sync-Intervall, Spaltenzuordnung | Spec des `LynqHub` | [Datenquelle konfigurieren](/docs/guides/datasource) |
 | Baupläne der Ressourcen, Rollout | Spec der `LynqForm` | [Templates](/docs/guides/templates) |
 | CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy | Je Ressource in der `LynqForm` | [Policies](/docs/concepts/policies) |
 | Lifecycle-Hooks (Migrationen, Smoke-Tests, externes Aufräumen) | `spec.hooks` der `LynqForm` | [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks) |

@@ -7,7 +7,7 @@ tags:
   - Policies
   - Resource Lifecycle
   - Kubernetes
-source: "0493bf0def2f"
+source: "300992aeb1a2"
 ---
 규모가 작을 때는 Kubernetes 리소스를 손으로 관리해도 괜찮습니다. 하지만 멀티 테넌트 SaaS 플랫폼처럼 비슷한 리소스를 수백 개씩 관리하면 예상하지 못한 곳에서 문제가 터집니다.
 
@@ -324,7 +324,7 @@ maxSkew를 어떻게 구현했고 어떤 엣지 케이스를 만났는지는 [ma
 |---------|------------------|--------|----------------|
 | 초기화 Job이 반복 실행됨 | `WhenNeeded` | `creationPolicy: Once` | 한 번만 실행 |
 | 테넌트와 함께 데이터가 삭제됨 | `Delete` | `deletionPolicy: Retain` | 데이터 보존 |
-| 리소스를 말없이 덮어씀 | 계속 진행 | `conflictPolicy: Stuck` | 충돌 감지 |
+| 리소스를 말없이 덮어씀 | `Stuck`(이미 기본값) | `conflictPolicy: Stuck` | 충돌 감지 |
 | HPA와 템플릿이 부딪침 | 모든 필드 적용 | `ignoreFields` / `patchStrategy` | 필드 단위 제어 |
 | 업데이트 한 번의 영향 범위가 너무 큼 | 한꺼번에 진행 | `maxSkew` | 점진적 롤아웃 |
 
