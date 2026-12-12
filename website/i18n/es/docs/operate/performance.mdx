@@ -16,7 +16,7 @@ Lynq reconcilia por cuatro vías:
 
 Las desviaciones se corrigen por dos vías:
 
-- **Por watch**: si un cambio externo modifica o elimina la anotación `lynq.sh/applied-hash`, se corrige en la siguiente reconciliación, normalmente en menos de 30 segundos. Un cambio que solo incrementa `metadata.generation` inicia una reconciliación, pero el apply se omite porque el hash sigue coincidiendo.
+- **Por watch**: si un cambio externo modifica o elimina la anotación `lynq.sh/applied-hash`, se corrige en la siguiente reconciliación, normalmente en menos de 30 segundos. Un cambio que solo incrementa `metadata.generation` inicia una reconciliación, pero Lynq no vuelve a aplicar el recurso porque el hash sigue coincidiendo.
 - **Reaplicación forzada periódica (unos 10 minutos)**: si el cambio externo conserva `applied-hash`, se corrige en la siguiente reaplicación forzada. A cambio de esa espera, Lynq aplica cada recurso con una sola escritura en la API, sin un MergePatch posterior.
 
 ## Ajustar la configuración [#configuration-tuning]
