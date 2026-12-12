@@ -15,7 +15,7 @@ Installez Lynq sur un cluster de production ou de préproduction avec Helm, Kust
 
 ### Installer cert-manager [#install-cert-manager]
 
-cert-manager doit tourner avant que vous ne déployiez Lynq : il émet et renouvelle les certificats TLS de ses webhooks d’admission.
+cert-manager doit tourner avant que vous ne déployiez Lynq : il émet et renouvelle les certificats TLS des webhooks d’admission de Lynq.
 
 ```bash
 kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
@@ -204,4 +204,4 @@ kubectl apply -f config/rbac/
 - [Démarrage rapide](/docs/quickstart) : l’exemple customer-web sur un cluster kind local
 - [Configuration](/docs/reference/configuration) : toutes les options et tous les réglages de l’opérateur
 - [Sécurité](/docs/operate/security) : RBAC, identifiants et journaux d’audit
-- [Supervision](/docs/operate/monitoring) : métriques Prometheus et alertes
+- [Supervision et observabilité](/docs/operate/monitoring) : métriques Prometheus et alertes

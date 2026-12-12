@@ -23,7 +23,7 @@ Der LynqHub unten liest die Tabelle jede Minute (`syncInterval: 1m`). Den Ingres
 
 ## Voraussetzungen [#prerequisites]
 
-Im Cluster müssen cert-manager und ExternalDNS laufen. Die Einrichtung steht unter [ExternalDNS-Integration](/docs/integrations/external-dns).
+Im Cluster müssen cert-manager und ExternalDNS laufen. Die Einrichtung steht unter [ExternalDNS integrieren](/docs/integrations/external-dns).
 
 ```bash
 # Verify both are running before proceeding
@@ -406,6 +406,6 @@ dig app.acme.com CNAME +short
 
 ## Siehe auch [#see-also]
 
-- [ExternalDNS-Integration](/docs/integrations/external-dns): DNS-Provider einrichten (Route53, Cloudflare und andere)
+- [ExternalDNS integrieren](/docs/integrations/external-dns): DNS-Provider einrichten (Route53, Cloudflare und andere)
 - [Preview-Umgebungen](/examples/preview-environments): derselbe Aufbau mit Ingress und TLS für PR-Umgebungen
 - [Policies](/docs/concepts/policies): Mit `deletionPolicy: Retain` bleiben Zertifikate erhalten, wenn ein Node wegfällt.

@@ -13,7 +13,7 @@ Qué significan los términos que usa esta documentación. Muchos enlazan a la p
 
 ## A [#a]
 
-**activate**: la columna que decide si una fila crea recursos. Se consideran verdaderos los valores `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Con cualquier otro (incluido `NULL`), la fila está inactiva. → [Fuente de datos](/docs/guides/datasource)
+**activate**: la columna que decide si una fila crea recursos. Se consideran verdaderos los valores `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Con cualquier otro (incluido `NULL`), la fila está inactiva. → [Configurar una fuente de datos](/docs/guides/datasource)
 
 **appliedResources**: campo del `status` de un LynqNode que lista todos los recursos gestionados como `kind/namespace/name@id`. Lynq lo usa para encontrar recursos huérfanos: los que están en `appliedResources` pero ya no en la plantilla actual.
 
@@ -47,7 +47,7 @@ Qué significan los términos que usa esta documentación. Muchos enlazan a la p
 
 ## E [#e]
 
-**extraValueMappings**: campo opcional del LynqHub que asigna más columnas de la base de datos a variables de plantilla. `extraValueMappings: planId: subscription_plan` hace que `.planId` esté disponible en todas las plantillas. → [Fuente de datos](/docs/guides/datasource)
+**extraValueMappings**: campo opcional del LynqHub que asigna más columnas de la base de datos a variables de plantilla. `extraValueMappings: planId: subscription_plan` hace que `.planId` esté disponible en todas las plantillas. → [Configurar una fuente de datos](/docs/guides/datasource)
 
 ---
 
@@ -138,7 +138,7 @@ Qué significan los términos que usa esta documentación. Muchos enlazan a la p
 
 **skipOnDependencyFailure**: campo booleano de `TResource` (`true` de forma predeterminada). Con `true`, el recurso se omite si falla alguna de sus dependencias. Con `false`, se aplica igualmente.
 
-**syncInterval**: campo del LynqHub que indica cada cuánto se consulta la base de datos. Formato: duración de Go (`30s`, `1m`, `5m`). Valor predeterminado: `30s`. → [Fuente de datos](/docs/guides/datasource)
+**syncInterval**: campo del LynqHub que indica cada cuánto se consulta la base de datos. Formato: duración de Go (`30s`, `1m`, `5m`). Valor predeterminado: `30s`. → [Configurar una fuente de datos](/docs/guides/datasource)
 
 ---
 
@@ -156,7 +156,7 @@ Qué significan los términos que usa esta documentación. Muchos enlazan a la p
 
 ## V [#v]
 
-**valueMappings**: campo obligatorio del LynqHub que asigna columnas de la base de datos a las dos variables de plantilla obligatorias: `uid` y `activate`. → [Fuente de datos](/docs/guides/datasource)
+**valueMappings**: campo obligatorio del LynqHub que asigna columnas de la base de datos a las dos variables de plantilla obligatorias: `uid` y `activate`. → [Configurar una fuente de datos](/docs/guides/datasource)
 
 ---
 

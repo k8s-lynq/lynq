@@ -136,7 +136,7 @@ spec:
 
 ### 资源限制 [#resource-limits]
 
-实测用量（测试环境见[资源规格](/docs/operate/sizing)）：
+实测用量（测试环境见[控制器资源规格](/docs/operate/sizing)）：
 
 - 5 个 LynqNode：CPU 0–5m，内存 10–60 MB。
 - 300 个以上 LynqNode：CPU 低于 100m，内存低于 120 MB。多数调谐发现 `applied-hash` 没有变化，就会跳过应用，不写 API。
@@ -151,7 +151,7 @@ spec:
 
 稳定运行时 CPU 接近空闲，只在强制重新应用（每 10 分钟一次）和 LynqForm 改动后短暂升高。informer 缓存填满后，内存就保持平稳。
 
-用量为什么这样变化，见[资源规格](/docs/operate/sizing)，其中介绍了缓存机制、调谐峰值和并发数的取舍。
+用量为什么这样变化，见[控制器资源规格](/docs/operate/sizing)，其中介绍了缓存机制、调谐峰值和并发数的取舍。
 
 ### 数据库优化 [#database-optimization]
 

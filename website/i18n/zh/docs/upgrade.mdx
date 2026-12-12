@@ -264,7 +264,7 @@ Kubernetes 最低版本不变（v1.28）。下面是运行 1.1.23 的用户会�
 
 ### LynqHub CRD：支持 PostgreSQL 和 SQLite [#lynqhub-crd-postgresql-and-sqlite]
 
-`spec.source` 新增 `postgresql` 和 `sqlite`，`type` 除了 `mysql`，还可以设为 `postgresql` 和 `sqlite`。新增的校验规则要求：必须有与 `type` 对应的配置块，且不能有其他配置块。现有的 MySQL LynqHub 本来就符合。请先应用 CRD，再升级控制器（Helm 会自动处理）。使用 SQLite 时，需要按命名空间给控制器挂载只读卷（Helm：`manager.volumes` 和 `manager.volumeMounts`），见[数据源](/docs/guides/datasource)。（[#56](https://github.com/k8s-lynq/lynq/pull/56)）
+`spec.source` 新增 `postgresql` 和 `sqlite`，`type` 除了 `mysql`，还可以设为 `postgresql` 和 `sqlite`。新增的校验规则要求：必须有与 `type` 对应的配置块，且不能有其他配置块。现有的 MySQL LynqHub 本来就符合。请先应用 CRD，再升级控制器（Helm 会自动处理）。使用 SQLite 时，需要按命名空间给控制器挂载只读卷（Helm：`manager.volumes` 和 `manager.volumeMounts`），见[配置数据源](/docs/guides/datasource)。（[#56](https://github.com/k8s-lynq/lynq/pull/56)）
 
 ### Helm：`namespace.create` 默认不设置 [#helm-namespacecreate-defaults-to-unset]
 

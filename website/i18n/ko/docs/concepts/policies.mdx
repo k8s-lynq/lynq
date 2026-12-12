@@ -18,7 +18,7 @@ Lynq가 리소스를 만들고, 업데이트하고, 삭제하는 방식은 네 �
 
 <Callout type="info" title="필드 단위로 제어하기">
 
-`WhenNeeded`를 쓰면서 HPA가 관리하는 `replicas` 같은 특정 필드만 reconcile에서 제외하려면 [특정 필드 무시하기](/docs/guides/field-ignore)를 참고하세요.
+`WhenNeeded`를 쓰면서 HPA가 관리하는 `replicas` 같은 특정 필드만 reconcile에서 제외하려면 [필드 단위 무시](/docs/guides/field-ignore)를 참고하세요.
 
 </Callout>
 
@@ -238,6 +238,6 @@ lynqnode_degraded_status{reason="ResourceConflicts"}
 ## 함께 보기 [#see-also]
 
 - [정책 운영](/docs/guides/change-policies): 충돌 해결, 연쇄 삭제 방지, 정책 변경 절차
-- [정책 예제](/docs/guides/policy-recipes): 다이어그램으로 보는 예제
-- [특정 필드 무시하기](/docs/guides/field-ignore): reconcile에서 특정 필드 제외하기
+- [정책 조합 예제](/docs/guides/policy-recipes): 다이어그램으로 보는 예제
+- [필드 단위 무시](/docs/guides/field-ignore): reconcile에서 특정 필드 제외하기
 - [의존성](/docs/concepts/dependencies): `skipOnDependencyFailure`와 의존 리소스 실패 처리

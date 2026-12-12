@@ -13,7 +13,7 @@ Les termes employés dans cette documentation, dans l’ordre alphabétique de l
 
 ## A [#a]
 
-**activate** : la colonne qui détermine si Lynq crée des ressources pour une ligne. Valeurs reconnues comme vraies : `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Toute autre valeur, y compris `NULL`, rend la ligne inactive. → [Source de données](/docs/guides/datasource)
+**activate** : la colonne qui détermine si Lynq crée des ressources pour une ligne. Valeurs reconnues comme vraies : `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Toute autre valeur, y compris `NULL`, rend la ligne inactive. → [Configurer la source de données](/docs/guides/datasource)
 
 **appliedResources** : champ du `status` d’un LynqNode qui liste chaque ressource gérée sous la forme `kind/namespace/name@id`. Lynq s’en sert pour repérer les ressources orphelines : celles qui figurent dans `appliedResources` mais plus dans le template actuel.
 
@@ -47,7 +47,7 @@ Les termes employés dans cette documentation, dans l’ordre alphabétique de l
 
 ## E [#e]
 
-**extraValueMappings** : champ facultatif du LynqHub qui met d’autres colonnes à disposition des templates. Avec `extraValueMappings: planId: subscription_plan`, `.planId` est disponible dans tous les templates. → [Source de données](/docs/guides/datasource)
+**extraValueMappings** : champ facultatif du LynqHub qui met d’autres colonnes à disposition des templates. Avec `extraValueMappings: planId: subscription_plan`, `.planId` est disponible dans tous les templates. → [Configurer la source de données](/docs/guides/datasource)
 
 ---
 
@@ -138,7 +138,7 @@ Les termes employés dans cette documentation, dans l’ordre alphabétique de l
 
 **skipOnDependencyFailure** : champ booléen de `TResource` (`true` par défaut). À `true`, la ressource est ignorée si l’une de ses dépendances a échoué. À `false`, elle est appliquée quand même.
 
-**syncInterval** : champ du LynqHub qui règle la fréquence de lecture de la base. Format : durée Go (`30s`, `1m`, `5m`). Par défaut : `30s`. → [Source de données](/docs/guides/datasource)
+**syncInterval** : champ du LynqHub qui règle la fréquence de lecture de la base. Format : durée Go (`30s`, `1m`, `5m`). Par défaut : `30s`. → [Configurer la source de données](/docs/guides/datasource)
 
 ---
 
@@ -156,7 +156,7 @@ Les termes employés dans cette documentation, dans l’ordre alphabétique de l
 
 ## V [#v]
 
-**valueMappings** : champ obligatoire du LynqHub qui associe des colonnes de la base aux deux variables de template requises : `uid` et `activate`. → [Source de données](/docs/guides/datasource)
+**valueMappings** : champ obligatoire du LynqHub qui associe des colonnes de la base aux deux variables de template requises : `uid` et `activate`. → [Configurer la source de données](/docs/guides/datasource)
 
 ---
 

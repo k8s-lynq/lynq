@@ -13,7 +13,7 @@ source: "7726c5bfa168"
 
 ## A [#a]
 
-**activate**：行のリソースを作成するかどうかを決める列。有効とみなす値は `1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes`。それ以外は、`NULL` も含めて無効。→ [データソース](/docs/guides/datasource)
+**activate**：行のリソースを作成するかどうかを決める列。有効とみなす値は `1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes`。それ以外は、`NULL` も含めて無効。→ [データソースの設定](/docs/guides/datasource)
 
 **appliedResources**：LynqNode の `status` のフィールド。管理しているすべてのリソースを `kind/namespace/name@id` の形式で並べたもの。孤立リソースを見つけるために使う。`appliedResources` にあって現在のテンプレートにないリソースが、孤立リソースになる。
 
@@ -47,7 +47,7 @@ source: "7726c5bfa168"
 
 ## E [#e]
 
-**extraValueMappings**：データベースのほかの列もテンプレート変数に対応付ける、LynqHub の任意のフィールド。`extraValueMappings: planId: subscription_plan` と書くと、すべてのテンプレートで `.planId` を使える。→ [データソース](/docs/guides/datasource)
+**extraValueMappings**：データベースのほかの列もテンプレート変数に対応付ける、LynqHub の任意のフィールド。`extraValueMappings: planId: subscription_plan` と書くと、すべてのテンプレートで `.planId` を使える。→ [データソースの設定](/docs/guides/datasource)
 
 ---
 
@@ -138,7 +138,7 @@ source: "7726c5bfa168"
 
 **skipOnDependencyFailure**：`TResource` の真偽値フィールド（デフォルトは `true`）。`true` なら、依存先が1つでも失敗するとリソースをスキップする。`false` なら、失敗しても適用する。
 
-**syncInterval**：データベースをポーリングする間隔を決める、LynqHub のフィールド。Go の duration 形式（`30s`、`1m`、`5m`）で書く。デフォルトは `30s`。→ [データソース](/docs/guides/datasource)
+**syncInterval**：データベースをポーリングする間隔を決める、LynqHub のフィールド。Go の duration 形式（`30s`、`1m`、`5m`）で書く。デフォルトは `30s`。→ [データソースの設定](/docs/guides/datasource)
 
 ---
 
@@ -156,7 +156,7 @@ source: "7726c5bfa168"
 
 ## V [#v]
 
-**valueMappings**：データベースの列を、必須のテンプレート変数 `uid` と `activate` に対応付ける、LynqHub の必須フィールド。→ [データソース](/docs/guides/datasource)
+**valueMappings**：データベースの列を、必須のテンプレート変数 `uid` と `activate` に対応付ける、LynqHub の必須フィールド。→ [データソースの設定](/docs/guides/datasource)
 
 ---
 

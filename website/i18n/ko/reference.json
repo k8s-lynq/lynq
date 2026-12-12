@@ -144,7 +144,7 @@
   "Revision is the desired revision the apply hooks are working on.": "적용 훅이 다루고 있는 리비전.",
   "Rollout defines the rollout strategy for LynqNode updates When configured, node updates are throttled based on maxSkew to prevent all nodes from updating simultaneously": "LynqNode를 업데이트하는 롤아웃 전략. 설정하면 maxSkew에 따라 동시에 업데이트하는 수를 제한해 모든 LynqNode가 한꺼번에 업데이트되지 않게 합니다.",
   "Rollout progress percentage for a LynqForm (nodes that completed the update/totalNodes * 100)": "LynqForm의 롤아웃 진행률(업데이트를 마친 LynqNode 수/totalNodes * 100)",
-  "Rollout tracks the progress of template rollouts when rollout.maxSkew is configured": "rollout.maxSkew를 설정했을 때의 템플릿 롤아웃 진행 상황.",
+  "Rollout tracks the progress of template rollouts when rollout.maxSkew is configured": "rollout.maxSkew를 설정했을 때의 LynqForm 롤아웃 진행 상황.",
   "SQLite reads an operator-mounted file under /var/lib/lynq/sqlite/<hub namespace>/.": "SQLite는 /var/lib/lynq/sqlite/<hub namespace>/ 아래에 오퍼레이터가 마운트한 파일을 읽습니다.",
   "SSLMode controls server certificate verification. verify-full uses the system trust store.": "서버 인증서 검증 방식. verify-full은 시스템 신뢰 저장소를 사용합니다.",
   "Schema optionally qualifies the table or view.": "테이블이나 뷰의 스키마. 선택 사항입니다.",
@@ -222,7 +222,7 @@
   "message is a human readable message indicating details about the transition. This may be an empty string.": "상태 전환을 설명하는 메시지. 빈 문자열일 수 있습니다.",
   "observedGeneration represents the .metadata.generation that the condition was set based upon. For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date with respect to the current state of the instance.": "컨디션을 설정할 때 기준이 된 .metadata.generation 값. 예를 들어 .metadata.generation이 12인데 .status.conditions[x].observedGeneration이 9이면, 이 컨디션은 인스턴스의 현재 상태를 반영하지 못한 것입니다.",
   "parses a JSON string into a generic interface (map or slice)": "JSON 문자열을 맵이나 슬라이스 같은 범용 값으로 파싱합니다.",
-  "reason contains a programmatic identifier indicating the reason for the condition's last transition. Producers of specific condition types may define expected values and meanings for this field, and whether the values are considered a guaranteed API. The value should be a CamelCase string. This field may not be empty.": "컨디션이 마지막으로 바뀐 이유를 나타내는 프로그램용 식별자. 이 필드에 올 수 있는 값과 의미, 그리고 그 값을 API로 보장하는지는 컨디션 타입을 만드는 쪽에서 정할 수 있습니다. 값은 CamelCase 문자열이어야 하며 비워 둘 수 없습니다.",
+  "reason contains a programmatic identifier indicating the reason for the condition's last transition. Producers of specific condition types may define expected values and meanings for this field, and whether the values are considered a guaranteed API. The value should be a CamelCase string. This field may not be empty.": "컨디션이 마지막으로 바뀐 사유를 나타내는 프로그램용 식별자. 이 필드에 올 수 있는 값과 의미, 그리고 그 값을 API로 보장하는지는 컨디션 타입을 만드는 쪽에서 정할 수 있습니다. 값은 CamelCase 문자열이어야 하며 비워 둘 수 없습니다.",
   "status of the condition, one of True, False, Unknown.": "컨디션의 상태. True, False, Unknown 중 하나입니다.",
   "truncates a string to 63 characters (Kubernetes label/name limit)": "Kubernetes 레이블과 이름의 길이 제한에 맞게 문자열을 63자로 자릅니다.",
   "type of condition in CamelCase or in foo.example.com/CamelCase.": "CamelCase 또는 foo.example.com/CamelCase 형식의 컨디션 타입."

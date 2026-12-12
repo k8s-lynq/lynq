@@ -13,7 +13,7 @@ source: "7726c5bfa168"
 
 ## A [#a]
 
-**activate**：决定一行是否要部署资源的列。以下值视为启用：`1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes`。其他值（包括 `NULL`）一律视为未启用。→ [数据源](/docs/guides/datasource)
+**activate**：决定一行是否要部署资源的列。以下值视为启用：`1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes`。其他值（包括 `NULL`）一律视为未启用。→ [配置数据源](/docs/guides/datasource)
 
 **appliedResources**：LynqNode 的 `status` 字段，以 `kind/namespace/name@id` 的形式列出所有受管资源。Lynq 用它查找孤儿资源：在 `appliedResources` 里、但当前模板中已经没有的资源，就是孤儿资源。
 
@@ -47,7 +47,7 @@ source: "7726c5bfa168"
 
 ## E [#e]
 
-**extraValueMappings**：LynqHub 的可选字段，把更多数据库列映射成模板变量。例如设置 `extraValueMappings: planId: subscription_plan` 后，所有模板都能使用 `.planId`。→ [数据源](/docs/guides/datasource)
+**extraValueMappings**：LynqHub 的可选字段，把更多数据库列映射成模板变量。例如设置 `extraValueMappings: planId: subscription_plan` 后，所有模板都能使用 `.planId`。→ [配置数据源](/docs/guides/datasource)
 
 ---
 
@@ -138,7 +138,7 @@ source: "7726c5bfa168"
 
 **skipOnDependencyFailure**：`TResource` 的布尔字段（默认 `true`）。为 `true` 时，任何一个依赖失败，就跳过该资源；为 `false` 时，照常应用。
 
-**syncInterval**：LynqHub 字段，设置多久轮询一次数据库。格式为 Go duration（`30s`、`1m`、`5m`），默认 `30s`。→ [数据源](/docs/guides/datasource)
+**syncInterval**：LynqHub 字段，设置多久轮询一次数据库。格式为 Go duration（`30s`、`1m`、`5m`），默认 `30s`。→ [配置数据源](/docs/guides/datasource)
 
 ---
 
@@ -156,7 +156,7 @@ source: "7726c5bfa168"
 
 ## V [#v]
 
-**valueMappings**：LynqHub 的必填字段，把数据库列映射到两个必需的模板变量：`uid` 和 `activate`。→ [数据源](/docs/guides/datasource)
+**valueMappings**：LynqHub 的必填字段，把数据库列映射到两个必需的模板变量：`uid` 和 `activate`。→ [配置数据源](/docs/guides/datasource)
 
 ---
 

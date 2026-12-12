@@ -38,7 +38,7 @@ UPDATE customers SET image = 'nginx:1.28' WHERE id = 'delta';                   
 UPDATE customers SET active = FALSE WHERE id = 'delta';                                     -- clean up
 ```
 
-Mehr über die Controller und die Reconcile-Schleife steht unter [So funktioniert Lynq](/docs/concepts/how-it-works).
+Mehr über die Controller und die Reconcile-Schleife steht unter [Architektur](/docs/concepts/how-it-works).
 
 ## Wann passt Lynq? [#when-is-lynq-a-good-fit]
 
@@ -51,7 +51,7 @@ Lynq und GitOps ergänzen sich: Die clusterweite Konfiguration (Operatoren, CRDs
 
 ## Was kann Lynq nicht? [#what-does-lynq-not-do]
 
-- **Abfragen in Intervallen, kein Change Data Capture.** Jeder Hub liest seine Tabelle oder View in jedem `syncInterval`. Eine Änderung kommt also spätestens nach diesem Intervall an. Siehe [Datenquelle einrichten](/docs/guides/datasource).
+- **Abfragen in Intervallen, kein Change Data Capture.** Jeder Hub liest seine Tabelle oder View in jedem `syncInterval`. Eine Änderung kommt also spätestens nach diesem Intervall an. Siehe [Datenquelle](/docs/guides/datasource).
 - **Nur Kubernetes-Ressourcen.** Cloud-Ressourcen wie Datenbanken, Buckets oder DNS laufen über eine Kubernetes-API, etwa [Crossplane](/docs/integrations/crossplane) oder [ExternalDNS](/docs/integrations/external-dns). Deren Ressourcen kann eine LynqForm als Template enthalten. Für einzelne Schritte außerhalb des Clusters, zum Beispiel eine Migration oder das Löschen eines Kontos, gibt es Jobs als [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks). Lynq führt sie aus, behält aber nicht im Blick, was sie angelegt haben.
 - **Keine Freigabe pro Änderung.** Eine geänderte Zeile wird angewendet. Muss jede Änderung von einem Menschen freigegeben werden, passt ein Git-basierter Workflow besser.
 - **Kein Ersatz für GitOps** bei der clusterweiten Konfiguration.

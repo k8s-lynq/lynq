@@ -264,7 +264,7 @@ Kubernetes の最小バージョンは v1.28 のままです。ここでは、1.
 
 ### LynqHub の CRD：PostgreSQL と SQLite [#lynqhub-crd-postgresql-and-sqlite]
 
-`spec.source` に `postgresql` と `sqlite` が追加され、`type` には `mysql` のほかに `postgresql` と `sqlite` も指定できます。`type` に対応するブロックだけを書く、という検証ルールも加わりました。既存の MySQL の LynqHub は、すでにこのルールを満たしています。CRD をコントローラーより先に適用してください（Helm では自動です）。SQLite を使うには、オペレーターの Pod に、Namespace ごとの読み取り専用ボリュームをマウントします（Helm では `manager.volumes` と `manager.volumeMounts`）。詳しくは[データソース](/docs/guides/datasource)をご覧ください。（[#56](https://github.com/k8s-lynq/lynq/pull/56)）
+`spec.source` に `postgresql` と `sqlite` が追加され、`type` には `mysql` のほかに `postgresql` と `sqlite` も指定できます。`type` に対応するブロックだけを書く、という検証ルールも加わりました。既存の MySQL の LynqHub は、すでにこのルールを満たしています。CRD をコントローラーより先に適用してください（Helm では自動です）。SQLite を使うには、オペレーターの Pod に、Namespace ごとの読み取り専用ボリュームをマウントします（Helm では `manager.volumes` と `manager.volumeMounts`）。詳しくは[データソースの設定](/docs/guides/datasource)をご覧ください。（[#56](https://github.com/k8s-lynq/lynq/pull/56)）
 
 ### Helm：`namespace.create` のデフォルトが未設定になる [#helm-namespacecreate-defaults-to-unset]
 
