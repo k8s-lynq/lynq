@@ -65,6 +65,7 @@ namespace, log, chart, stack, commit · **la** CRD, CLI, CI, API, URL, NetworkPo
 | rollout | rollout (m.); verb: desplegar (poco a poco) | despliegue alone (reads as Deployment) |
 | drift | desviación, cambio externo; "corregir desviaciones" | deriva |
 | label (metadata.labels) | etiqueta / etiquetas (f.) | label in prose |
+| spec (the field) | el spec (m.) | la spec |
 | smoke test | un smoke test (m.) | prueba de humo |
 | orphan | recurso huérfano | |
 | retain | conservar | retener |

@@ -54,7 +54,7 @@ En un mes se ejecutó 47 veces, en más de 200 tenants.
 
 ### La causa [#the-root-cause]
 
-El valor predeterminado de `creationPolicy` en Lynq es `WhenNeeded`: los recursos se reaplican cada vez que cambia la plantilla. Es lo correcto para un Deployment, que siempre debe reflejar la última spec. Para un Job que solo debe ejecutarse una vez, no.
+El valor predeterminado de `creationPolicy` en Lynq es `WhenNeeded`: los recursos se reaplican cada vez que cambia la plantilla. Es lo correcto para un Deployment, que siempre debe reflejar el último spec. Para un Job que solo debe ejecutarse una vez, no.
 
 ### La solución: `creationPolicy: Once` [#the-solution-creationpolicy-once]
 
@@ -144,7 +144,7 @@ kubectl get pvc -A -l lynq.sh/orphaned=true -o json | \
 
 ### Qué pasó [#what-happened-2]
 
-El equipo A gestionaba con Lynq los Deployments de sus aplicaciones. El equipo B creó a mano, para unas pruebas, un Deployment con el mismo nombre. Cuando Lynq reconcilió, se apropió sin avisar del Deployment del equipo B y sustituyó su configuración de pruebas por la spec de la plantilla.
+El equipo A gestionaba con Lynq los Deployments de sus aplicaciones. El equipo B creó a mano, para unas pruebas, un Deployment con el mismo nombre. Cuando Lynq reconcilió, se apropió sin avisar del Deployment del equipo B y sustituyó su configuración de pruebas por el spec de la plantilla.
 
 El equipo B pasó horas intentando entender por qué desaparecían sus cambios.
 

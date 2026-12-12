@@ -40,7 +40,7 @@ Cualquier LynqHub de ese namespace puede leer los archivos de su directorio, as�
 - **Un conflicto ya no cuenta también como fallo.** Si el único problema de un LynqNode es un conflicto, se muestra `ResourceConflicts` con `failedResources: 0`. La alerta `LynqNodeResourcesFailed` ya no incluye los nodos que solo tienen conflictos. `LynqNodeDegraded`, `LynqNodeNotReady` y `LynqNodeResourcesConflicted` se siguen disparando para ellos.
 - **Un rollout roto ahora se detiene.** Un Deployment cuyos pods nuevos fallan mientras los antiguos siguen atendiendo ya no cuenta como Ready. Un cambio roto en un LynqForm detiene el rollout cuando se cumple `timeoutSeconds` o `progressDeadlineSeconds`, el que sea más corto, en vez de dejarlo en `InProgress`. Lo explicamos paso a paso en [Desplegar un cambio de LynqForm](/blog/rollout-lynqform-change).
 - **Los conflictos por cambios externos siguen a la vista.** Un conflicto detectado en la reaplicación periódica permanece en el LynqNode hasta que se resuelve. Antes se borraba en la siguiente reconciliación.
-- **`targetNamespace` con plantillas funciona de principio a fin.** La spec del LynqNode guarda el namespace ya renderizado, así que las comprobaciones de estado miran en el lugar correcto.
+- **`targetNamespace` con plantillas funciona de principio a fin.** El spec del LynqNode guarda el namespace ya renderizado, así que las comprobaciones de estado miran en el lugar correcto.
 - **Instalar el chart es más sencillo.** `helm install ... --namespace lynq-system --create-namespace` funciona sin `--set namespace.create=false`.
 
 ## ¿Cómo actualizo? [#how-do-i-upgrade]

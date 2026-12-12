@@ -49,7 +49,7 @@ Para redesplegar, dale un valor nuevo a `spec.rollout.restartedAt`, por ejemplo 
 
 <Illustration id="restart-paced" />
 
-El campo es parte de la spec del LynqForm, así que cambiarlo inicia un rollout igual que un cambio de imagen: se reinician como mucho `maxSkew` LynqNodes a la vez, un cupo se libera cuando su nodo está Ready, y `progressDeadlineSeconds` detiene un reinicio que nunca llega a Ready. Los demás recursos (Services, ConfigMaps) no se tocan.
+El campo es parte del spec del LynqForm, así que cambiarlo inicia un rollout igual que un cambio de imagen: se reinician como mucho `maxSkew` LynqNodes a la vez, un cupo se libera cuando su nodo está Ready, y `progressDeadlineSeconds` detiene un reinicio que nunca llega a Ready. Los demás recursos (Services, ConfigMaps) no se tocan.
 
 Aplica el LynqForm y espera a que estén las diez tiendas:
 
