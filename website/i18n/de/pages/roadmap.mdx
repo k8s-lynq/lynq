@@ -137,8 +137,8 @@ Weitere Datenquellen und mehr Observability
 
 - ✅ **Lifecycle-Hooks** (v1.2.1)
   - `spec.hooks` in einer LynqForm führt für jeden LynqNode einen Job aus: `preApply`, `postApply`, `preDelete` und `postDelete`
-  - `preApply` hält eine Revision auf, bis er erfolgreich war, `postApply` entscheidet über `Ready`. Lösch-Hooks halten den Finalizer und werden in wachsenden Abständen wiederholt
-  - `.deleteReason` sagt einem Lösch-Hook, warum die Zeile wegfiel. Mit `lynq.sh/retry-hooks` und `lynq.sh/skip-hooks` lässt sich ein Hook wiederholen oder überspringen
+  - `preApply` hält eine Revision auf, bis er erfolgreich war, `postApply` entscheidet über `Ready`. Delete-Hooks halten den Finalizer und werden in wachsenden Abständen wiederholt
+  - `.deleteReason` sagt einem Delete-Hook, warum die Zeile wegfiel. Mit `lynq.sh/retry-hooks` und `lynq.sh/skip-hooks` lässt sich ein Hook wiederholen oder überspringen
 
 - ✅ **Neustarts aus der CI, sicheres Deinstallieren** (v1.2.1)
   - `spec.rollout.restartedAt` startet die Workloads aller Nodes neu, schrittweise wie jeder LynqForm-Rollout. Gedacht für CIs, die ein veränderliches Tag wie `latest` pushen

@@ -43,10 +43,10 @@ Die Tabelle enthält eine Zeile pro Account. Eine View berechnet aus `plan_type`
 
 Zu einem geschlossenen Account gehört mehr als der Inhalt des Namespace: Daten, nach denen später jemand fragt, und API-Schlüssel, die dein Auth-Service ausgestellt hat. Um beides kümmern sich die [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks) der LynqForm, während die Sandbox gelöscht wird. `export` (`preDelete`) lässt die API die Daten exportieren, solange die Sandbox noch läuft. `revoke-keys` (`postDelete`) widerruft die API-Schlüssel, sobald die Ressourcen entfernt sind.
 
-- **Das Löschen wartet auf beide.** Der LynqNode behält seinen Finalizer, bis `postDelete` erfolgreich war. Schlägt ein Lösch-Hook fehl, versucht Lynq es erneut, zuerst nach 30 Sekunden, dann mit jeweils verdoppelter Wartezeit bis maximal 5 Minuten. Blockiert er nach 15 Minuten immer noch, feuert der Alert `LynqDeletionBlockedByHook`.
+- **Das Löschen wartet auf beide.** Der LynqNode behält seinen Finalizer, bis `postDelete` erfolgreich war. Schlägt ein Delete-Hook fehl, versucht Lynq es erneut, zuerst nach 30 Sekunden, dann mit jeweils verdoppelter Wartezeit bis maximal 5 Minuten. Blockiert er nach 15 Minuten immer noch, feuert der Alert `LynqDeletionBlockedByHook`.
 - **Hook-Jobs laufen im Namespace des LynqNodes**, hier `lynq-system`. Der Export ruft den API-Service deshalb über seinen vollständigen Namen auf, und das Secret `sandbox-admin` liegt in `lynq-system`.
 - **Geschlossene Accounts gelten als gelöscht.** Der Hub liest eine View, in der sie fehlen. Deshalb steht bei ihnen in `.deleteReason` der Wert `row-deleted` und nicht `deactivated`.
-- **Ohne Sandbox kein Lösch-Hook.** Hat der LynqNode nie etwas angewendet, überspringt Lynq seine Lösch-Hooks und meldet `HookSkipped`.
+- **Ohne Sandbox kein Delete-Hook.** Hat der LynqNode nie etwas angewendet, überspringt Lynq seine Delete-Hooks und meldet `HookSkipped`.
 
 <ExampleStage id="sandbox-signup" />
 

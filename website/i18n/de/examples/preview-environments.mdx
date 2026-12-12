@@ -45,7 +45,7 @@ Der Abschnitt `hooks` am Ende der LynqForm führt zwei Jobs aus. `smoke` (`postA
 - **Der Smoke-Test ruft den Service über den vollständigen Namen auf.** Lynq führt Hook-Jobs im Namespace des LynqNodes aus (hier `lynq-system`), nicht in dem der Umgebung.
 - **Die CI kann auf eine funktionierende Umgebung warten.** `kubectl wait lynqnode/pr-1234-preview-stack -n lynq-system --for=condition=Ready` kehrt erst zurück, wenn der Smoke-Test bestanden ist, nicht schon beim Start des Pods. Schlägt er fehl, wird der LynqNode `Degraded` mit dem Grund `HookFailed`. Der nächste Push erzeugt eine neue Revision, und der Test läuft erneut.
 - **Der Hook weiß, warum die Umgebung verschwindet.** Löscht die CI die Zeile beim Schließen des PR, steht in `.deleteReason` der Wert `row-deleted`. Setzt der TTL-Job `is_active = FALSE`, ist es `deactivated`.
-- **Das Aufräumen muss auch klappen, wenn nichts mehr da ist.** Nach einem Neustart des Controllers kann ein Lösch-Hook ein zweites Mal laufen. Ein `404` deiner API sollte deshalb als erledigt gelten.
+- **Das Aufräumen muss auch klappen, wenn nichts mehr da ist.** Nach einem Neustart des Controllers kann ein Delete-Hook ein zweites Mal laufen. Ein `404` deiner API sollte deshalb als erledigt gelten.
 
 <ExampleStage id="preview-open" />
 

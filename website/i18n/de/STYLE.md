@@ -88,6 +88,7 @@ Product names stay open: "Lynq Dashboard", "Lynq Operator" (genitive "des Lynq O
 | customer / tenant | Kunde / Tenant (only for the multi-tenancy concept) | Mieter, Mandant |
 | node | LynqNode; "Node" if clear. Machines: Kubernetes-Node | Knoten |
 | hook | Hook, Lifecycle-Hook | Haken |
+| delete hook | Delete-Hook | Lösch-Hook |
 | policy | Policy, Policies | Richtlinie |
 | dependency / dependents | Abhängigkeit / abhängige Ressourcen | Dependency, Abhängige |
 | readiness / ready | Readiness / Ready (status), "bereit" only outside Kubernetes | Bereitschaft |
