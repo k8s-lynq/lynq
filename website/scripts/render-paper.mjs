@@ -1,13 +1,15 @@
 // Renders a paper cut-out video to a file, for places that cannot play it (the README):
-//   npm run visuals:paper -- <id>     → <id>.mp4 in the system's temporary folder
+//   npm run visuals:paper -- <id> [locale]   → <id>[-<locale>].mp4 in the system's temporary folder
+// A locale renders with website/i18n/<locale>/video.json, for the translated READMEs.
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const [id] = process.argv.slice(2);
+const [id, locale] = process.argv.slice(2);
 if (!id) {
-  console.error('usage: render-paper.mjs <id>');
+  console.error('usage: render-paper.mjs <id> [locale]');
   process.exit(1);
 }
 if (process.platform !== 'darwin') {
@@ -16,8 +18,10 @@ if (process.platform !== 'darwin') {
 }
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const file = join(tmpdir(), `${id}.mp4`);
-execFileSync(join(root, 'node_modules/.bin/remotion'), ['render', 'remotion/index.ts', `${id}-light`, file], {
+const file = join(tmpdir(), `${id}${locale ? `-${locale}` : ''}.mp4`);
+const strings = locale ? JSON.parse(readFileSync(join(root, 'i18n', locale, 'video.json'), 'utf8'))[id] : undefined;
+const props = strings ? ['--props', JSON.stringify({ themeName: 'light', strings })] : [];
+execFileSync(join(root, 'node_modules/.bin/remotion'), ['render', 'remotion/index.ts', `${id}-light`, file, ...props], {
   cwd: root,
   stdio: 'inherit',
 });

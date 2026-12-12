@@ -21,7 +21,7 @@
 
 </div>
 
-https://github.com/user-attachments/assets/813c7dbc-f757-4366-a85e-f88c99b4d84a
+https://github.com/user-attachments/assets/04f2b1e9-1032-4a10-844d-7ea264035f7d
 
 ## 这些场景，你遇到过吗？
 

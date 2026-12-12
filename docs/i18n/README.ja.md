@@ -21,7 +21,7 @@ Lynq が用意します。データベースの有効な行ごとに、専用の
 
 </div>
 
-https://github.com/user-attachments/assets/813c7dbc-f757-4366-a85e-f88c99b4d84a
+https://github.com/user-attachments/assets/ce38acf0-8653-4d4b-ad0a-4511dcc5269a
 
 ## 心当たりはありませんか？
 

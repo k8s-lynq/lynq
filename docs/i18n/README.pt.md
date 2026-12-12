@@ -21,7 +21,7 @@ Quando a linha sai, o Lynq remove a stack.
 
 </div>
 
-https://github.com/user-attachments/assets/813c7dbc-f757-4366-a85e-f88c99b4d84a
+https://github.com/user-attachments/assets/26af2c5d-2ac1-4870-890d-8c1814433616
 
 ## Já passou por isso?
 

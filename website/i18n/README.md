@@ -14,6 +14,10 @@ translation, use the `lynq-translate` skill.
 | Playground | `lib/i18n/playground/` | Typed: a missing text fails `npm run types:check`. |
 | README | `docs/i18n/README.<locale>.md` | Holds the English README's hash; the check fails. |
 
+The README's video is a GitHub attachment, one per language. After changing `paper-sign-up` or its
+`video.json`, run `npm run visuals:paper -- paper-sign-up <locale>`, attach the file to a pull request
+comment, and put the new address in that language's README.
+
 So the worst case is current English, never an old translation. `scripts/check-i18n.mjs` fails the
 `Website Check` workflow on anything missing, out of date, or different in structure (code, links,
 headings, components) from the English page.
