@@ -191,7 +191,7 @@ kubectl set image -n lynq-system deployment/lynq-controller-manager \
   manager=ghcr.io/k8s-lynq/lynq:1.2.1
 ```
 
-Von 1.2.0 auf 1.2.1 haben sich die CRDs von LynqForm und LynqNode geändert, von 1.1.23 auf 1.2.0 nur die des LynqHubs. Führe in beiden Fällen zuerst den CRD-Schritt von oben aus und dann `kubectl set image`. Kommst du von einer früheren 1.1.x, wende das ganze Overlay an. Änderungen an RBAC oder Webhooks gehen beim reinen Image-Upgrade verloren. Der Controller scheitert dann zur Laufzeit mit `Forbidden` oder Webhook-Fehlern.
+Von 1.2.0 auf 1.2.1 haben sich die CRDs von LynqForm und LynqNode geändert, von 1.1.23 auf 1.2.0 nur die des LynqHubs. Führe in beiden Fällen zuerst den CRD-Schritt von oben aus und dann `kubectl set image`. Kommst du von einer früheren 1.1.x, wende das ganze Overlay an. Änderungen an RBAC oder Webhooks zwischen deiner und der neuen Version kommen beim reinen Image-Upgrade nicht an. Der Controller scheitert dann zur Laufzeit mit `Forbidden` oder Webhook-Fehlern.
 
 ## Nach dem Upgrade [#after-the-upgrade]
 

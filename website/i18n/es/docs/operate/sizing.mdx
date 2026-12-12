@@ -146,7 +146,7 @@ Son estimaciones con la caché ya llena. Añade un margen del 50–100 %.
 
 <Callout type="warn" title="No hay fórmula para la CPU">
 
-Una versión anterior de esta página calculaba la CPU como `total_managed × 0.55 m` (unos 565m con 220 nodos). Ese coeficiente se midió antes de que Lynq omitiera recursos según la anotación. Ahora, en estado estable, una reconciliación no escribe ningún recurso hijo, y el entorno anterior de más de 300 nodos usa menos de 100m. La CPU en estado estable depende de la frecuencia con la que cambian los recursos, no de cuántos hay; `total_managed` solo determina el tamaño de cada pico de reaplicación forzada. En vez de calcularla, mídela con `kubectl top`.
+Una versión anterior de esta página calculaba la CPU como `total_managed × 0.55 m` (unos 565m con 220 nodos). Ese coeficiente se midió antes de que Lynq omitiera recursos según la anotación. Ahora, en estado estable, una reconciliación no escribe ningún recurso hijo, y el entorno anterior de más de 300 nodos usa menos de 100m. La CPU en estado estable depende de la frecuencia con la que cambian los recursos, no de cuántos hay; `total_managed` sigue determinando el tamaño de cada pico de reaplicación forzada. En vez de calcularla, mídela con `kubectl top`.
 
 </Callout>
 

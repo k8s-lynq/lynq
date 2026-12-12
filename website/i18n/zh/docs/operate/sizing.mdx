@@ -146,7 +146,7 @@ Mem ≈ 30 + 1,031 × 0.1 = 133 MB → observed 100–140 MB ✓
 
 <Callout type="warn" title="CPU 没有估算公式">
 
-本页的旧版本曾用 `total_managed × 0.55 m` 估算 CPU（220 个 LynqNode 时约 565m）。这个系数是在采用基于注解的跳过机制之前测得的。现在，稳定运行时的调谐不写子资源，上述 300 个以上 LynqNode 的环境 CPU 用量还不到 100m。稳定时的 CPU 取决于资源变化的频率，而不是资源的数量；`total_managed` 只决定每次强制重新应用的峰值。CPU 请用 `kubectl top` 实测，不要估算。
+本页的旧版本曾用 `total_managed × 0.55 m` 估算 CPU（220 个 LynqNode 时约 565m）。这个系数是在采用基于注解的跳过机制之前测得的。现在，稳定运行时的调谐不写子资源，上述 300 个以上 LynqNode 的环境 CPU 用量还不到 100m。稳定时的 CPU 取决于资源变化的频率，而不是资源的数量；`total_managed` 仍决定每次强制重新应用的峰值。CPU 请用 `kubectl top` 实测，不要估算。
 
 </Callout>
 

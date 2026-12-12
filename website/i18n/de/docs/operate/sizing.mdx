@@ -180,7 +180,7 @@ Ist das CPU-Limit zu niedrig, bremst der Kernel den Container. In `lynqnode_reco
 
 Liegt das Memory-Limit zu knapp über dem Bedarf, beendet Kubernetes den Pod, sobald sich der Cache füllt, und startet ihn neu. Danach baut der Controller den Cache von vorn auf und gleicht alle Nodes ab. Das treibt die CPU-Last eine Zeit lang hoch.
 
-**Anzeichen**: Der Pod startet immer öfter neu (`kube_pod_container_status_restarts_total`), und `kubectl describe pod` zeigt `OOMKilled`.
+**Anzeichen**: Die Zahl der Neustarts des Pods steigt (`kube_pod_container_status_restarts_total`), und `kubectl describe pod` zeigt `OOMKilled`.
 
 **Abhilfe**: Hebe das Memory-Limit an. Eine sichere Untergrenze ist:
 

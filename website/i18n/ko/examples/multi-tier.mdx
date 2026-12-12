@@ -19,7 +19,7 @@ LynqHub는 테이블을 1분마다 읽습니다(`syncInterval: 1m`). 그 뒤 각
 
 - LynqHub 하나를 LynqForm 네 개가 참조합니다. LynqForm마다 한 티어를 맡아 리소스, 정책, 레플리카 수를 따로 관리합니다.
 - `dependIds`는 한 티어 안에서 리소스의 순서를 정합니다. 티어 사이의 순서는 Lynq가 정하지 않습니다. API 티어는 Service의 DNS 이름으로 PostgreSQL을 찾고, PostgreSQL이 뜨면 연결합니다.
-- PostgreSQL StatefulSet에는 `creationPolicy: Once`와 `deletionPolicy: Retain`이 있어서, LynqNode가 삭제되어도 Lynq가 StatefulSet을 직접 삭제하지는 않습니다. 하지만 StatefulSet이 속한 Namespace는 기본값인 `deletionPolicy: Delete`에 따라 데이터 티어와 함께 삭제되고, StatefulSet도 같이 사라집니다. 데이터베이스를 남기려면 Namespace에도 `deletionPolicy: Retain`을 지정하거나, 행이 사라져도 유지되는 네임스페이스로 StatefulSet을 옮기세요.
+- PostgreSQL StatefulSet에는 `creationPolicy: Once`와 `deletionPolicy: Retain`이 있어서, LynqNode가 삭제되어도 Lynq가 StatefulSet을 직접 삭제하지는 않습니다. 하지만 StatefulSet이 속한 Namespace는 기본값인 `deletionPolicy: Delete`에 따라 데이터 티어와 함께 삭제되고, StatefulSet도 같이 사라집니다. 데이터베이스를 남기려면 Namespace에도 `deletionPolicy: Retain`을 지정하거나, LynqNode가 삭제되어도 유지되는 네임스페이스로 StatefulSet을 옮기세요.
 
 <ExampleStage id="schema" />
 

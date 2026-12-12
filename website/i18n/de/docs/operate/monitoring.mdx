@@ -3,7 +3,7 @@ title: "Monitoring und Observability"
 description: "Prometheus-Metriken, Grafana-Dashboard und strukturierte Logs für Lynq einrichten. Mit Metrikkatalog, Events und einem Überblick über die Alerts."
 source: "0ec8fc5ca4e4"
 ---
-Lynq stellt unter `:8443/metrics` 22 Prometheus-Metriken bereit, meldet jeden Zustandswechsel als Kubernetes-Event und bringt ein Grafana-Dashboard mit.
+Lynq stellt unter `:8443/metrics` 22 Prometheus-Metriken bereit, meldet Zustandswechsel im Lebenszyklus als Kubernetes-Events und bringt ein Grafana-Dashboard mit.
 
 ## Einrichtung [#setup]
 
@@ -81,7 +81,7 @@ PromQL-Abfragen zu diesen Metriken findest du unter [Prometheus-Abfragen](/docs/
 
 ## Events [#events]
 
-Bei jedem Zustandswechsel melden die Controller ein Kubernetes-Event. So listest du sie auf:
+Bei Zustandswechseln im Lebenszyklus melden die Controller Kubernetes-Events. So listest du sie auf:
 
 ```bash
 # Events for a specific node

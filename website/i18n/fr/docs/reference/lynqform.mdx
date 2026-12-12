@@ -210,7 +210,7 @@ La fin d’une mise à jour est notée sur le LynqNode lui-même : dès que l�
 Ready avec son nouveau spec, il inscrit la génération du LynqForm dans l’annotation
 `lynq.sh/rollout-completed-generation`. Cela coûte une écriture par LynqNode et par rollout. La mise à
 jour suivante vers une nouvelle génération la remet à `""` dans l’écriture même qui met à jour le
-LynqNode ; une mise à jour des seules données n’y touche pas. La phase du rollout survit donc telle quelle à un
+LynqNode ; une mise à jour des seules données n’y touche pas. Ce constat survit donc tel quel à un
 redémarrage de l’opérateur ou à un changement de leader : le délai ne repart pas
 pour un LynqNode qui a terminé, et pour un LynqNode qui n’a pas terminé, il court toujours depuis la
 mise à jour d’origine, pas depuis le redémarrage. Les LynqNodes créés par une version de l’opérateur sans cette
