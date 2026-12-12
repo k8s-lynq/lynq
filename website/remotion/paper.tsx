@@ -1,13 +1,14 @@
 // Paper cut-out kit: hand-drawn explainer videos on a white page (how to make one:
 // .claude/skills/lynq-visuals/references/paper.md). Light only. The site loads the handwriting for the page's
-// language (components/illustration-fonts); Remotion Studio and renders use a macOS system font.
+// language (components/illustration-fonts); Remotion Studio uses a macOS system font; scripts/render-paper.mjs loads the CJK ones.
 import type { ReactNode } from 'react';
 import { interpolate, staticFile, useCurrentFrame } from 'remotion';
 import { fit, sec, springIn } from './kit';
 import { useTr } from './strings';
 import { HEIGHT, WIDTH, theme, type Theme } from './theme';
 
-const HAND = "var(--font-paper, 'Chalkboard SE'), 'Comic Sans MS', cursive";
+// sans-serif, not cursive: macOS maps cursive to a brush font (GungSeo) for Korean.
+const HAND = "var(--font-paper, 'Chalkboard SE'), 'Comic Sans MS', sans-serif";
 
 /** Every loose piece of paper casts this. */
 export const SHADOW = { filter: 'drop-shadow(2px 5px 4px rgb(0 0 0 / .22))' };

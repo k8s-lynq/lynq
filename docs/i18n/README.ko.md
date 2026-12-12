@@ -21,7 +21,7 @@ Lynq가 만듭니다. 데이터베이스의 활성 행마다 전용 Kubernetes �
 
 </div>
 
-https://github.com/user-attachments/assets/a9d2fc53-723b-4c9d-bfe0-d9f376655b9f
+https://github.com/user-attachments/assets/49caf7cf-98dd-4f1f-b397-189f847fb57c
 
 ## 익숙한 상황인가요?
 
