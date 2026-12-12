@@ -1,0 +1,197 @@
+---
+title: "Inicio rápido"
+description: "Ejecuta Lynq en un clúster local de kind con una pequeña tabla MySQL, cambia filas y mira cómo aparecen y desaparecen el Deployment y el Service de cada cliente. Todas las salidas de esta página son reales."
+source: "97ea7d00060e"
+---
+Vas a ejecutar el ejemplo `customer-web`: una tabla MySQL con una fila por cliente y un LynqForm que le da a cada cliente activo un Deployment y un Service. Después cambiarás algunas filas y verás cómo el clúster se pone al día.
+
+Todas las salidas de esta página se obtuvieron al ejecutar estos mismos comandos con `website/scripts/capture/capture.sh`.
+
+<Callout type="info" title="¿No tienes un clúster? Pruébalo en el navegador">
+
+El [escenario de Killercoda](https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart) sigue un recorrido parecido en un clúster desechable, sin instalar nada.
+
+</Callout>
+
+## Requisitos [#prerequisites]
+
+| Herramienta | Instalación |
+|------|---------|
+| Docker | Docker Desktop, OrbStack o Docker Engine |
+| kind | `brew install kind` o [kind.sigs.k8s.io](https://kind.sigs.k8s.io/docs/user/quick-start/#installation) |
+| kubectl | `brew install kubectl` o [kubernetes.io](https://kubernetes.io/docs/tasks/tools/) |
+| Helm | `brew install helm` o [helm.sh](https://helm.sh/docs/intro/install/) |
+
+<Steps>
+
+<Step>
+
+### Crea un clúster e instala Lynq [#create-a-cluster-and-install-lynq]
+
+Los webhooks de admisión de Lynq obtienen sus certificados TLS de cert-manager, así que instálalo primero:
+
+```bash
+kind create cluster --name lynq
+
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment --all
+
+helm repo add lynq https://k8s-lynq.github.io/lynq
+helm install lynq lynq/lynq -n lynq-system --create-namespace --wait
+```
+
+`--create-namespace` crea `lynq-system`, y el chart deja que lo gestione Helm. Con un chart 1.1.23 o anterior hace falta además `--set namespace.create=false`; si no, falla con `namespaces "lynq-system" already exists`.
+
+</Step>
+
+<Step>
+
+### Arranca una base de datos con tres clientes [#start-a-database-with-three-customers]
+
+Descarga los archivos del ejemplo:
+
+```bash
+git clone --depth 1 https://github.com/k8s-lynq/lynq
+cd lynq/examples/customer-web
+```
+
+`rows.sql` es la tabla. `acme` y `gamma` están activos y `beta` no:
+
+<RepoFile path="examples/customer-web/rows.sql" />
+
+Cárgala en un MySQL desechable:
+
+```bash
+kubectl create namespace lynq-demo
+kubectl create configmap customers-sql -n lynq-demo --from-file=rows.sql
+kubectl apply -f mysql.yaml
+kubectl rollout status deployment/mysql -n lynq-demo
+```
+
+Si prefieres empezar con otra tabla, carga otro `rows.sql` con el mismo nombre: uno de
+[`examples/datasets`](https://github.com/k8s-lynq/lynq/tree/main/examples/datasets) o el
+`rows.sql` que se descarga del [Playground](/playground). En el paso siguiente, aplica el
+`lynqhub.yaml` que lo acompaña en lugar del de este directorio: asigna las columnas de esa tabla
+a las variables que usa el LynqForm.
+
+```bash
+kubectl create configmap customers-sql -n lynq-demo --from-file=rows.sql=../datasets/saas-tenants/rows.sql
+```
+
+</Step>
+
+<Step>
+
+### Conecta Lynq a la tabla [#point-lynq-at-the-table]
+
+El LynqHub indica dónde están las filas, qué columna es el identificador y cuál dice si la fila está activa:
+
+<RepoFile path="examples/customer-web/lynqhub.yaml" />
+
+El LynqForm indica qué recibe cada fila activa:
+
+<RepoFile path="examples/customer-web/lynqform.yaml" />
+
+Aplica los dos en un namespace propio, junto con la contraseña que lee el hub:
+
+```bash
+kubectl create namespace customers
+kubectl create secret generic mysql-credentials -n customers --from-literal=password=lynq-demo-password
+kubectl apply -n customers -f lynqhub.yaml -f lynqform.yaml
+```
+
+</Step>
+
+<Step>
+
+### Mira qué ha creado Lynq [#see-what-lynq-created]
+
+En la primera sincronización (30 segundos en este ejemplo) aparece un LynqNode por cada fila activa:
+
+<Captured name="01-get-lynq" />
+
+Cada LynqNode aplicó su Deployment y su Service. `beta` está inactivo, así que no tiene nada:
+
+<Captured name="02-get-resources" />
+
+El status de un LynqNode muestra qué aplicó y si está Ready:
+
+<Captured name="03-describe-node" from="Status:" />
+
+</Step>
+
+<Step>
+
+### Cambia la tabla [#change-the-table]
+
+Activa `beta`:
+
+```bash
+kubectl exec -n lynq-demo deploy/mysql -- \
+  mysql -uroot -plynq-demo-password -vvv lynq_demo \
+  -e "UPDATE customers SET active = TRUE WHERE id = 'beta';"
+```
+
+<Captured name="04-activate-beta" />
+
+En la siguiente sincronización aparece `beta-web`:
+
+<Captured name="05-get-nodes-after-activate" />
+
+Ahora desactiva `acme`:
+
+```bash
+kubectl exec -n lynq-demo deploy/mysql -- \
+  mysql -uroot -plynq-demo-password -vvv lynq_demo \
+  -e "UPDATE customers SET active = FALSE WHERE id = 'acme';"
+```
+
+<Captured name="06-deactivate-acme" />
+
+Se elimina su LynqNode y, con él, el Deployment y el Service:
+
+<Captured name="07-get-resources-after-deactivate" />
+
+El hub cuenta cuántos nodos quiere y cuántos están Ready:
+
+<Captured name="08-get-hub" />
+
+</Step>
+
+</Steps>
+
+## Si algo se atasca [#if-something-is-stuck]
+
+**No hay LynqNodes después de un minuto.** Revisa las condiciones del hub. Si la contraseña o el host están mal, lo verás ahí:
+
+```bash
+kubectl describe lynqhub customers -n customers
+```
+
+**Un LynqNode no está Ready.** Sus condiciones y eventos dicen qué recurso falló:
+
+```bash
+kubectl describe lynqnode acme-web -n customers
+```
+
+**El controlador no arranca.** Primero, cert-manager tiene que estar Ready:
+
+```bash
+kubectl get pods -n cert-manager
+kubectl logs -n lynq-system deploy/lynq-controller-manager
+```
+
+Más casos en [Solución de problemas](/docs/operate/troubleshooting).
+
+## Limpiar [#clean-up]
+
+```bash
+kind delete cluster --name lynq
+```
+
+## Siguientes pasos [#next]
+
+- [Instalación](/docs/install): un clúster de producción o staging
+- [Configurar una fuente de datos](/docs/guides/datasource): conecta tu propia base de datos
+- [Plantillas](/docs/guides/templates): qué puede renderizar un LynqForm
+- [Políticas](/docs/concepts/policies): conservar recursos al borrar, tomar el control de los que ya existen y todo lo demás

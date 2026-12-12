@@ -1,0 +1,608 @@
+---
+title: "Integração com o ExternalDNS"
+description: "Crie e exclua um registro DNS por linha com o ExternalDNS e o Lynq, no Route53, na Cloudflare e em outros provedores."
+source: "a47d5040ba06"
+---
+Com o ExternalDNS e o Lynq, cada linha ganha o próprio registro DNS. O Lynq cria um Ingress ou Service com as annotations certas, e o ExternalDNS cria o registro correspondente. Quando o Lynq exclui o Ingress ou Service, o ExternalDNS exclui o registro, desde que rode com `policy=sync`. Com `policy=upsert-only` (usada na instalação com Route53 abaixo), nenhum registro é excluído.
+
+## Visão geral [#overview]
+
+O ExternalDNS sincroniza os Services e Ingresses expostos no Kubernetes com provedores de DNS como AWS Route53, Google Cloud DNS e Cloudflare. Com o Lynq, o registro DNS de uma linha acompanha o Ingress ou Service dela: é criado junto e, com `policy=sync`, excluído junto.
+
+```mermaid
+flowchart LR
+    Node["LynqNode"]
+    Resource["Ingress<br/>ou Service"]
+    ExternalDNS["ExternalDNS"]
+    DNS["Registro DNS<br/>(Route53, ...)"]
+
+    Node --> Resource --> ExternalDNS --> DNS
+
+    class Node node
+    class Resource k8s
+    class ExternalDNS ext
+    class DNS ok
+```
+
+### Casos de uso [#use-cases]
+
+- **SaaS com muitos clientes**: um subdomínio por linha (`node-a.example.com`, `node-b.example.com`).
+- **Ambientes temporários**: o registro é criado e, com `policy=sync`, excluído junto com o LynqNode.
+- **Vários domínios**: linhas em domínios ou subdomínios diferentes.
+- **Certificados TLS**: com o cert-manager, o hostname de cada linha também ganha um certificado.
+
+## Como funciona [#how-it-works]
+
+1. **O LynqNode é criado**: o controller do LynqHub cria um LynqNode para a linha.
+2. **Os recursos são aplicados**: o controller do LynqNode aplica um Ingress ou Service com a annotation `external-dns.alpha.kubernetes.io/hostname`.
+3. **O endereço é atribuído**: o load balancer ou o Ingress controller dá um IP ao recurso.
+4. **O DNS é sincronizado**: o ExternalDNS encontra o recurso com a annotation e cria o registro.
+5. **O registro se propaga**: o provedor propaga o registro (de segundos a minutos).
+6. **O LynqNode é excluído**: o Lynq exclui o Ingress ou Service, e o ExternalDNS exclui o registro, se rodar com `policy=sync`.
+
+```mermaid
+sequenceDiagram
+    participant Lynq as Lynq
+    participant K8s as API do Kubernetes
+    participant ED as ExternalDNS
+    participant DNS as Provedor de DNS
+
+    Lynq->>K8s: Cria o Ingress com a annotation de hostname
+    K8s->>K8s: Atribui o IP do LoadBalancer
+    ED->>K8s: Observa os Ingresses
+    ED->>DNS: Cria o registro DNS A
+    DNS-->>ED: Registro criado
+
+    Note over Lynq,DNS: LynqNode ativo
+
+    Lynq->>K8s: Exclui o Ingress
+    ED->>K8s: Detecta a exclusão
+    opt policy=sync
+        ED->>DNS: Exclui o registro DNS
+    end
+```
+
+## Pré-requisitos [#prerequisites]
+
+<Callout type="info" title="Requisitos">
+
+- Cluster Kubernetes v1.28+
+- Lynq instalado e reconciliando
+- Conta em um provedor de DNS (AWS Route53, Cloudflare etc.)
+- Zona DNS criada no provedor
+
+</Callout>
+
+## Instalação [#installation]
+
+### 1. Instale o ExternalDNS [#1-install-externaldns]
+
+#### Com o Helm (recomendado) [#using-helm-recommended]
+
+```bash
+# Add bitnami repo
+helm repo add bitnami https://charts.bitnami.com/bitnami
+helm repo update
+
+# Install ExternalDNS for AWS Route53
+helm install external-dns bitnami/external-dns \
+  --namespace kube-system \
+  --set provider=aws \
+  --set aws.zoneType=public \
+  --set domainFilters[0]=example.com \
+  --set policy=upsert-only \
+  --set txtOwnerId=my-cluster-id
+
+# Or for Cloudflare
+helm install external-dns bitnami/external-dns \
+  --namespace kube-system \
+  --set provider=cloudflare \
+  --set cloudflare.apiToken=<your-api-token> \
+  --set domainFilters[0]=example.com
+```
+
+#### Com manifestos [#using-manifests]
+
+Para os manifestos YAML completos e as configurações de cada provedor, veja:
+- [ExternalDNS na AWS](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/aws.md)
+- [ExternalDNS na Cloudflare](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/cloudflare.md)
+- [ExternalDNS no GCP](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/gcp.md)
+
+### 2. Verifique a instalação [#2-verify-installation]
+
+```bash
+# Check ExternalDNS pod
+kubectl get pods -n kube-system -l app.kubernetes.io/name=external-dns
+
+# Check logs
+kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns
+```
+
+## Integração com o Lynq [#integration-with-lynq]
+
+### Exemplo básico: Ingress com registro DNS [#basic-example-ingress-with-a-dns-record]
+
+Este LynqForm adiciona as annotations do ExternalDNS ao Ingress de cada linha:
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: web-app-with-dns
+  namespace: default
+spec:
+  hubId: my-hub
+
+  # Deployment
+  deployments:
+  - id: app
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: 2
+        selector:
+          matchLabels:
+            app: "{{ .uid }}"
+        template:
+          metadata:
+            labels:
+              app: "{{ .uid }}"
+          spec:
+            containers:
+            - name: app
+              image: nginx:alpine
+              ports:
+              - containerPort: 80
+
+  # Service
+  services:
+  - id: app-service
+    nameTemplate: "{{ .uid }}-svc"
+    spec:
+      apiVersion: v1
+      kind: Service
+      spec:
+        selector:
+          app: "{{ .uid }}"
+        ports:
+        - port: 80
+          targetPort: 80
+
+  # Ingress with ExternalDNS annotation
+  ingresses:
+  - id: web-ingress
+    nameTemplate: "{{ .uid }}-ingress"
+    annotationsTemplate:
+      external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+      external-dns.alpha.kubernetes.io/ttl: "300"
+    spec:
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      spec:
+        ingressClassName: nginx
+        rules:
+        - host: "{{ .host }}"
+          http:
+            paths:
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: "{{ .uid }}-svc"
+                  port:
+                    number: 80
+```
+
+O que acontece:
+
+1. O Lynq cria um Ingress para cada linha (por exemplo, `acme-corp-ingress`).
+2. O ExternalDNS encontra o Ingress pela annotation `external-dns.alpha.kubernetes.io/hostname`.
+3. O ExternalDNS cria um registro A ou AAAA que aponta para o IP do load balancer do Ingress.
+4. Quando o LynqNode é excluído, o Lynq exclui o Ingress, e o ExternalDNS exclui o registro se rodar com `policy=sync`.
+
+Cada linha ganha o próprio registro:
+- `acme-corp.example.com` → 1.2.3.4
+- `beta-inc.example.com` → 1.2.3.4
+
+### Exemplo com Service LoadBalancer [#loadbalancer-service-example]
+
+Para usar um Service do tipo LoadBalancer em vez de um Ingress:
+
+```yaml
+services:
+- id: lb-service
+  nameTemplate: "{{ .uid }}-lb"
+  annotationsTemplate:
+    external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+    external-dns.alpha.kubernetes.io/ttl: "300"
+  spec:
+    apiVersion: v1
+    kind: Service
+    type: LoadBalancer
+    spec:
+      selector:
+        app: "{{ .uid }}"
+      ports:
+      - port: 80
+        targetPort: 80
+```
+
+## Annotations comuns [#common-annotations]
+
+### Obrigatória [#required]
+
+| Annotation | Descrição | Exemplo |
+|------------|-------------|---------|
+| `external-dns.alpha.kubernetes.io/hostname` | Hostname a criar no DNS | `node.example.com` |
+
+### Opcionais [#optional]
+
+| Annotation | Descrição | Padrão | Exemplo |
+|------------|-------------|---------|---------|
+| `external-dns.alpha.kubernetes.io/ttl` | TTL do DNS, em segundos | `300` | `600` |
+| `external-dns.alpha.kubernetes.io/target` | IP ou CNAME de destino, no lugar do detectado | Detecção automática | `1.2.3.4` |
+| `external-dns.alpha.kubernetes.io/alias` | Uso de alias de DNS (AWS Route53) | `false` | `true` |
+
+### Por provedor [#provider-specific]
+
+**AWS Route53:**
+```yaml
+annotations:
+  external-dns.alpha.kubernetes.io/aws-weight: "100"
+  external-dns.alpha.kubernetes.io/set-identifier: "primary"
+```
+
+**Cloudflare:**
+```yaml
+annotations:
+  external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"
+```
+
+## Exemplo com vários domínios [#multi-domain-example]
+
+Coloque cada linha no próprio domínio com uma variável de template:
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: multi-domain-template
+spec:
+  hubId: my-hub
+
+  ingresses:
+  - id: node-ingress
+    nameTemplate: "{{ .uid }}-ingress"
+    annotationsTemplate:
+      # Use .host which is auto-extracted from .hostOrUrl
+      external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+    spec:
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      spec:
+        ingressClassName: nginx
+        rules:
+        - host: "{{ .host }}"
+          http:
+            paths:
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: "{{ .uid }}-svc"
+                  port:
+                    number: 80
+```
+
+As linhas:
+```sql
+node_id      node_url                       is_active
+---------    --------------------------     ---------
+acme-corp    https://acme.example.com       1
+beta-inc     https://beta.example.io        1
+gamma-co     https://custom.domain.net      1
+```
+
+Os registros criados:
+
+- `acme.example.com` → LynqNode de acme-corp
+- `beta.example.io` → LynqNode de beta-inc
+- `custom.domain.net` → LynqNode de gamma-co
+
+## Comandos de verificação [#verification-commands]
+
+Depois do deploy, confira cada lado:
+
+```bash
+# 1. Check Ingress has annotation and IP assigned
+kubectl get ingress -l lynq.sh/node=acme-corp-web-app-with-dns
+
+# Example output:
+# NAME                    CLASS   HOSTS                    ADDRESS       PORTS   AGE
+# acme-corp-ingress       nginx   acme.example.com         10.0.0.50     80      5m
+
+# 2. Verify ExternalDNS annotation is present
+kubectl get ingress acme-corp-ingress -o jsonpath='{.metadata.annotations.external-dns\.alpha\.kubernetes\.io/hostname}'
+# Expected: acme.example.com
+
+# 3. Check ExternalDNS logs for record creation
+kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns --tail=50 | grep acme.example.com
+
+# Expected log entries:
+# time="..." level=info msg="Desired change: CREATE acme.example.com A [Id: /hostedzone/Z...]"
+# time="..." level=info msg="Desired change: CREATE acme.example.com TXT [Id: /hostedzone/Z...]"
+# time="..." level=info msg="Record in target zone: acme.example.com. 300 IN A 10.0.0.50"
+
+# 4. Verify DNS record with dig (global DNS servers)
+dig acme.example.com @8.8.8.8 +short
+# Expected: 10.0.0.50 (the LoadBalancer IP)
+
+dig acme.example.com @1.1.1.1 +short
+# Expected: 10.0.0.50
+
+# 5. Check TXT ownership record
+dig TXT acme.example.com +short
+# Expected: "heritage=external-dns,external-dns/owner=my-cluster-id,..."
+```
+
+Confira os registros com a CLI do provedor:
+
+```bash tab="AWS Route53"
+# List hosted zones
+aws route53 list-hosted-zones
+
+# Get all records in zone
+aws route53 list-resource-record-sets --hosted-zone-id Z1234567890 | jq '.ResourceRecordSets[] | select(.Name | contains("acme"))'
+
+# Example output:
+# {
+#   "Name": "acme.example.com.",
+#   "Type": "A",
+#   "TTL": 300,
+#   "ResourceRecords": [{"Value": "10.0.0.50"}]
+# }
+
+# Check specific record
+aws route53 test-dns-answer --hosted-zone-id Z1234567890 --record-name acme.example.com --record-type A
+# Expected: "ResponseCode": "NOERROR", "RecordData": ["10.0.0.50"]
+```
+
+```bash tab="Google Cloud DNS"
+# List managed zones
+gcloud dns managed-zones list
+
+# List records in zone
+gcloud dns record-sets list --zone=example-zone --filter="name=acme.example.com."
+
+# Example output:
+# NAME                  TYPE  TTL  DATA
+# acme.example.com.     A     300  10.0.0.50
+# acme.example.com.     TXT   300  "heritage=external-dns..."
+
+# Describe specific record
+gcloud dns record-sets describe acme.example.com. --zone=example-zone --type=A
+```
+
+```bash tab="Cloudflare"
+# Get zone ID
+curl -X GET "https://api.cloudflare.com/client/v4/zones?name=example.com" \
+  -H "Authorization: Bearer $CF_API_TOKEN" | jq '.result[0].id'
+
+# List DNS records
+curl -X GET "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/dns_records?name=acme.example.com" \
+  -H "Authorization: Bearer $CF_API_TOKEN" | jq '.result'
+
+# Example output:
+# [{
+#   "name": "acme.example.com",
+#   "type": "A",
+#   "content": "10.0.0.50",
+#   "ttl": 300,
+#   "proxied": false
+# }]
+```
+
+Confira os dois sistemas juntos:
+
+```bash
+# Combined health check
+echo "=== LynqNode Status ===" && \
+kubectl get lynqnode acme-corp-web-app-with-dns -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' && \
+echo "" && \
+echo "=== Ingress IP ===" && \
+kubectl get ingress acme-corp-ingress -o jsonpath='{.status.loadBalancer.ingress[0].ip}' && \
+echo "" && \
+echo "=== DNS Resolution ===" && \
+dig +short acme.example.com @8.8.8.8
+
+# Expected:
+# === LynqNode Status ===
+# True
+# === Ingress IP ===
+# 10.0.0.50
+# === DNS Resolution ===
+# 10.0.0.50
+```
+
+Resolva o hostname de todos os LynqNodes:
+
+```bash
+# Get all node hostnames and verify DNS
+kubectl get ingress -l lynq.sh/hub=customer-hub -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\n"}{end}' | while read host; do
+  ip=$(dig +short $host @8.8.8.8 | head -1)
+  if [ -n "$ip" ]; then
+    echo "✅ $host → $ip"
+  else
+    echo "❌ $host → NOT RESOLVED"
+  fi
+done
+
+# Example output:
+# ✅ acme.example.com → 10.0.0.50
+# ✅ beta.example.com → 10.0.0.50
+# ❌ gamma.example.com → NOT RESOLVED (propagating...)
+```
+
+Confira a propagação em vários resolvers públicos:
+
+```bash
+# Online tools
+# - https://dnschecker.org/#A/acme.example.com
+# - https://www.whatsmydns.net/#A/acme.example.com
+
+# Multiple DNS servers check
+for ns in 8.8.8.8 1.1.1.1 208.67.222.222 9.9.9.9; do
+  echo "DNS Server $ns: $(dig +short acme.example.com @$ns)"
+done
+
+# Example output:
+# DNS Server 8.8.8.8: 10.0.0.50
+# DNS Server 1.1.1.1: 10.0.0.50
+# DNS Server 208.67.222.222: 10.0.0.50
+# DNS Server 9.9.9.9: 10.0.0.50
+```
+
+## Solução de problemas [#troubleshooting]
+
+### Os registros DNS não são criados [#dns-records-not-created]
+
+**Problema:** os registros DNS não aparecem no provedor.
+
+**Solução:**
+
+1. **Veja os logs do ExternalDNS:**
+   ```bash
+   kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns
+   ```
+
+2. **Verifique se o Ingress tem IP:**
+   ```bash
+   kubectl get ingress <lynqnode-ingress> -o jsonpath='{.status.loadBalancer.ingress[0].ip}'
+   ```
+
+3. **Confira a sintaxe da annotation:**
+   ```bash
+   kubectl get ingress <lynqnode-ingress> -o yaml | grep external-dns
+   ```
+
+4. **Confira o filtro de domínio:**
+   ```bash
+   kubectl get deployment external-dns -n kube-system -o yaml | grep domain-filter
+   ```
+
+### Os registros DNS não são excluídos [#dns-records-not-deleted]
+
+**Problema:** os registros DNS continuam lá depois que o LynqNode é excluído.
+
+**Solução:**
+
+1. **Confira a policy do ExternalDNS:**
+   - `policy=upsert-only` impede a exclusão (mude para `policy=sync`)
+   - `policy=sync` permite que o ExternalDNS exclua registros
+
+2. **Confira os registros TXT:**
+   ```bash
+   dig TXT <node-domain>
+   ```
+   O ExternalDNS guarda em registros TXT quem é o dono de cada registro. Se o dono não bate, ele não exclui.
+
+### A propagação do DNS demora [#dns-propagation-delays]
+
+**Problema:** as mudanças de DNS demoram demais para se propagar.
+
+**Solução:**
+
+1. **Diminua o TTL:**
+   ```yaml
+   annotations:
+     external-dns.alpha.kubernetes.io/ttl: "60"  # 1 minute
+   ```
+
+2. **Confira a propagação:**
+   ```bash
+   dig <node-domain> @8.8.8.8
+   dig <node-domain> @1.1.1.1
+   ```
+
+3. **Use um verificador de DNS:**
+   - https://dnschecker.org
+   - https://www.whatsmydns.net
+
+## Boas práticas [#best-practices]
+
+### 1. Use zonas separadas [#1-use-separate-hosted-zones]
+
+Reserve uma zona DNS para os subdomínios das linhas:
+
+```bash
+# Production nodes
+--domain-filter=example.com
+
+# Staging nodes
+--domain-filter=staging.example.com
+```
+
+### 2. Escolha TTLs adequados [#2-set-appropriate-ttls]
+
+```yaml
+annotations:
+  external-dns.alpha.kubernetes.io/ttl: "300"  # 5 minutes (good for production)
+  # external-dns.alpha.kubernetes.io/ttl: "60"  # 1 minute (good for testing)
+```
+
+### 3. Use `policy=upsert-only` por segurança [#3-use-policy-upsert-only-for-safety]
+
+Com `upsert-only`, o ExternalDNS cria e atualiza registros, mas nunca exclui. Os registros de LynqNodes excluídos ficam lá até você removê-los:
+
+```bash
+helm install external-dns bitnami/external-dns \
+  --set policy=upsert-only
+```
+
+### 4. Acompanhe os logs do ExternalDNS [#4-monitor-externaldns-logs]
+
+```bash
+kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns -f
+```
+
+### 5. Combine com o cert-manager [#5-combine-with-cert-manager]
+
+Faça o cert-manager emitir um certificado por linha com o desafio DNS-01:
+
+```yaml
+ingresses:
+- id: secure-ingress
+  nameTemplate: "{{ .uid }}-ingress"
+  annotationsTemplate:
+    external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+  spec:
+    apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    spec:
+      tls:
+      - hosts:
+        - "{{ .host }}"
+        secretName: "{{ .uid }}-tls"
+      rules:
+      - host: "{{ .host }}"
+        http:
+          paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: "{{ .uid }}-svc"
+                port:
+                  number: 80
+```
+
+## Veja também [#see-also]
+
+- [Documentação do ExternalDNS](https://github.com/kubernetes-sigs/external-dns)
+- [Provedores aceitos pelo ExternalDNS](https://github.com/kubernetes-sigs/external-dns#status-of-providers)
+- [Templates](/docs/guides/templates)
+- [Integração com o cert-manager](https://cert-manager.io/docs/)
+- [Integração com o Flux](/docs/integrations/flux)

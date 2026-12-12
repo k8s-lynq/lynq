@@ -1,7 +1,7 @@
-// Renders a paper cut-out video (remotion/compositions/<id>.tsx, registered in Root.tsx):
-//   npm run visuals:paper -- <id>     → public/visuals/<id>.mp4, served at lynq.sh/visuals/
+// Renders a paper cut-out video to a file, for places that cannot play it (the README):
+//   npm run visuals:paper -- <id>     → <id>.mp4 in the system's temporary folder
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,10 +16,9 @@ if (process.platform !== 'darwin') {
 }
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const visuals = join(root, 'public/visuals');
-mkdirSync(visuals, { recursive: true });
-execFileSync(
-  join(root, 'node_modules/.bin/remotion'),
-  ['render', 'remotion/index.ts', id, join(visuals, `${id}.mp4`)],
-  { cwd: root, stdio: 'inherit' },
-);
+const file = join(tmpdir(), `${id}.mp4`);
+execFileSync(join(root, 'node_modules/.bin/remotion'), ['render', 'remotion/index.ts', `${id}-light`, file], {
+  cwd: root,
+  stdio: 'inherit',
+});
+console.log(file);

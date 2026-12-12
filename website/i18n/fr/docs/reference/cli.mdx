@@ -1,0 +1,64 @@
+---
+title: "lynq render (CLI)"
+description: "Générer un LynqForm à partir des lignes d’un fichier CSV ou JSON et afficher les objets que Lynq appliquerait, sans cluster ni base de données. Même code de rendu que les contrôleurs."
+source: "57d2a55c06c6"
+---
+`lynq render` affiche ce que Lynq créerait pour chaque ligne active : les objets, dans l’ordre d’apply, tous les templates remplis. La commande se passe de cluster et de base de données. Elle utilise le même code de rendu que les contrôleurs (`internal/render`) : un LynqNode aurait les mêmes objets et les mêmes erreurs.
+
+Elle sert à vérifier un LynqForm avant de l’appliquer, en CI, ou à voir l’effet d’une nouvelle colonne. Pour faire la même chose dans le navigateur, ouvrez le [Playground](/playground).
+
+## Installation [#install]
+
+`lynq render` est inclus à partir de Lynq 1.2.0. Installez-le avec Go :
+
+```bash
+go install github.com/k8s-lynq/lynq/cmd/lynq@latest
+```
+
+## Exemple [#example]
+
+Tiré de `examples/customer-web` dans le dépôt, avec la table au format CSV :
+
+<CliExample part="csv" />
+
+<CliExample part="output" />
+
+`beta` est inactive : rien n’est généré pour elle. Un commentaire indique pour chaque objet son LynqNode et son ID de ressource.
+
+## Lignes [#rows]
+
+`--rows` prend un fichier CSV avec une ligne d’en-tête, ou un tableau JSON d’objets. Les clés sont des **noms de colonnes**, comme dans la base : les `valueMappings` et `extraValueMappings` du LynqHub les mappent vers les variables de template, exactement comme à la lecture de la source de données.
+
+| Dans le fichier | Lu comme |
+|---|---|
+| Cellule CSV | la chaîne telle quelle |
+| JSON `true` / `false` | `"1"` / `"0"` |
+| Nombre JSON | le format par défaut de Go : `123456` et `1.5` tels quels, `1000000` et plus sous la forme `1e+06`. Mettez un grand nombre entre guillemets pour garder ses chiffres |
+| JSON `null` | `""` |
+
+Une ligne est active si sa colonne `activate` vaut `1`, `true`, `TRUE`, `True`, `yes`, `YES` ou `Yes`, comme pour le LynqHub.
+
+## Options [#flags]
+
+| Option | Signification |
+|---|---|
+| `--hub` | manifeste du LynqHub (obligatoire) |
+| `-f` | manifeste du LynqForm ; à répéter s’il y en a plusieurs (obligatoire) |
+| `--rows` | fichier des lignes, `.csv` ou `.json` (obligatoire) |
+| `--namespace` | namespace du LynqHub si son manifeste n’en donne pas (`default` par défaut). Les LynqNodes, et les ressources sans `targetNamespace`, vont dans ce namespace |
+| `-o` | `yaml` (par défaut) : les objets. `json` : le résultat complet, avec les niveaux de dépendance, les lignes inactives et les erreurs |
+
+## Ce que la commande ne montre pas [#what-it-does-not-show]
+
+- **Les métadonnées ajoutées à l’apply.** À l’apply, Lynq ajoute une ownerReference (ou des labels de suivi pour les Namespaces et les ressources d’un autre namespace) et ses propres annotations, comme `lynq.sh/applied-hash`. `lynq render` montre l’objet avant cette étape.
+- **L’état du cluster.** La readiness, les conflits avec des objets existants et l’effet des politiques (`creationPolicy`, `conflictPolicy`) ne se voient que sur un cluster.
+- **Les hooks de cycle de vie.** Les Jobs de `spec.hooks` ne sont pas générés. Une erreur de template dans un hook (y compris sur `.hook.*` ou `.deleteReason`) n’apparaît qu’à son exécution, par un événement `HookFailed` sur le LynqNode.
+- **L’admission.** Le LynqForm ne passe pas par le webhook de validation : la commande peut donc générer un LynqForm que le webhook rejetterait. Les cycles et les `dependIds` inconnus sont signalés, car le rendu construit le graphe de dépendances.
+
+## Code de sortie [#exit-status]
+
+Avec `-o yaml` (par défaut) : `0` si tous les objets ont été générés, `1` si le rendu d’une ressource a échoué ou si elle serait ignorée à cause d’une dépendance en échec (`skipOnDependencyFailure`, true par défaut). Dans les deux cas, un commentaire `#` remplace l’objet.
+
+Avec `-o json` : `0` dès que le résultat s’affiche. Les erreurs sont des champs du résultat : en CI, c’est à vous de les vérifier.
+
+Dans tous les cas, `1` si une entrée est illisible (l’erreur va sur stderr, sous la forme `lynq render: …`) et `2` sans la sous-commande `render`.

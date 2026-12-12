@@ -1,0 +1,143 @@
+---
+title: "템플릿"
+description: "Lynq 템플릿은 200개가 넘는 Sprig 함수와 Lynq 함수를 쓸 수 있는 Go text/template 문자열입니다. 템플릿 문법, 변수, 예제, 권장 사항을 소개합니다."
+source: "4e92c3a385a4"
+---
+LynqForm의 리소스 필드는 Go `text/template` 문자열이며, Lynq가 행마다 렌더링합니다. 변수는 LynqHub가 읽은 행에서 오고, 200개가 넘는 Sprig 함수와 Lynq 함수를 쓸 수 있습니다.
+
+```mermaid
+flowchart LR
+    Form["LynqForm<br/>+ 행"]
+    Names["LynqHub 컨트롤러<br/>이름 렌더링"]
+    Node["LynqNode"]
+    Spec["LynqNode 컨트롤러<br/>spec 렌더링"]
+    K8s["리소스"]
+
+    Form --> Names --> Node --> Spec --> K8s
+
+    class Form form
+    class Names hub
+    class Node,Spec node
+    class K8s k8s
+```
+
+<Callout type="info" title="새로 배울 문법은 없습니다">
+
+Go 템플릿을 안다면 문법은 이미 아는 셈입니다. Lynq는 변수와 함수만 더했습니다.
+
+</Callout>
+
+## 동작 방식 [#how-it-works]
+
+- LynqForm의 `nameTemplate`, `spec`, `labelsTemplate`, `annotationsTemplate` 필드는 모두 Go `text/template` 문자열입니다.
+- 변수는 LynqHub가 읽은 행의 `uid`, `activate`, 그리고 `extraValueMappings`의 모든 키입니다.
+- `spec.hooks`에 있는 각 훅의 Job `spec`도 템플릿입니다. LynqNode의 모든 변수에 더해 훅 변수(`.hook.stage`, `.hook.id`, `.hook.revision`, `.deleteReason`)도 쓸 수 있습니다. [라이프사이클 훅](/docs/concepts/lifecycle-hooks)을 참고하세요.
+- 렌더링은 두 번 합니다. LynqHub 컨트롤러는 이름, 레이블, 어노테이션을 렌더링해 LynqNode에 저장하고, LynqNode 컨트롤러는 리소스를 적용할 때 `spec`을 렌더링합니다.
+- 200개가 넘는 [Sprig 함수](https://masterminds.github.io/sprig/)와 `trunc63`, `toHost`, `sha1sum` 같은 Lynq 함수를 쓸 수 있습니다.
+
+## 템플릿 문법 [#template-syntax]
+
+```yaml
+# Variable substitution
+nameTemplate: "{{ .uid }}-app"
+
+# Pipeline (function applied to variable)
+nameTemplate: "{{ .uid | trunc63 }}"
+
+# Conditional
+nameTemplate: "{{ if .region }}{{ .region }}-{{ end }}{{ .uid }}"
+
+# Default value
+nameTemplate: "{{ .uid }}-{{ .planId | default \"basic\" }}"
+```
+
+## 예제 [#examples]
+
+### 타입을 지정한 Deployment [#deployment-with-type-safe-fields]
+
+```yaml
+deployments:
+  - id: app
+    nameTemplate: "{{ .uid }}-{{ .region | default \"default\" }}"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: "{{ .maxReplicas | default \"2\" | int }}"
+        template:
+          spec:
+            automountServiceAccountToken: "{{ .autoMount | default \"true\" | bool }}"
+            containers:
+            - name: app
+              image: "{{ .deployImage | default \"myapp:latest\" }}"
+              ports:
+              - containerPort: "{{ .appPort | default \"8080\" | int }}"
+              env:
+              - name: NODE_ID
+                value: "{{ .uid }}"
+              - name: REGION
+                value: "{{ .region | default \"us-east-1\" }}"
+              resources:
+                limits:
+                  cpu: "{{ .cpuLimit | default \"1.0\" | float }}"
+                  memory: "{{ .memoryLimit | default \"512\" }}Mi"
+```
+
+### 동적 레이블 [#dynamic-labels]
+
+```yaml
+labelsTemplate:
+  app: "{{ .uid }}"
+  plan: "{{ .planId | default \"basic\" }}"
+  region: "{{ .region | default \"global\" }}"
+  managed-by: "lynq"
+```
+
+### 항상 같은 짧은 이름 [#stable-short-names]
+
+```yaml
+# SHA1 hash → 8 chars → unique, stable, URL-safe
+nameTemplate: "{{ .uid | sha1sum | trunc 8 }}-app"
+```
+
+### 조건에 따른 설정 [#conditional-resource-config]
+
+둘 중 하나를 고를 때는 한 줄로 쓸 수 있는 `ternary`를 쓰세요.
+
+```yaml
+env:
+- name: DEBUG
+  value: "{{ ternary \"true\" \"false\" (eq .planId \"enterprise\") }}"
+- name: REPLICAS
+  value: "{{ ternary \"5\" \"2\" (eq .planId \"enterprise\") }}"
+```
+
+등급(`enterprise`, `pro`, `basic`)마다 제한 값이 다르다면, 계산한 값을 컬럼에 저장하고 `extraValueMappings`로 매핑하세요. 그러면 템플릿에서는 변수 하나만 읽으면 됩니다.
+
+```yaml
+# LynqHub extraValueMappings:
+#   cpuLimit: cpu_limit_column  # DB stores "1000m", "500m", "200m"
+env:
+- name: CPU_LIMIT
+  value: "{{ .cpuLimit | default \"200m\" }}"
+```
+
+## 권장 사항 [#best-practices]
+
+1. **템플릿 표현식을 따옴표로 감싸세요**: `"{{ .uid }}"`. 따옴표가 없으면 YAML 파서가 중괄호에서 오류를 냅니다.
+2. **비어 있을 수 있는 컬럼에는 `default`를 쓰세요**: `{{ .image | default "nginx:stable" }}`. 매핑된 컬럼이 `NULL`이면 빈 문자열로 렌더링되므로 `default`가 적용됩니다. 아예 매핑되지 않은 변수는 `missingkey=error` 설정 때문에 `default`가 실행되기 전에 렌더링이 실패합니다.
+3. **긴 이름은 자르세요**: `{{ .uid | trunc63 }}`은 이름을 Kubernetes의 최대 길이인 63자로 맞춥니다.
+4. **숫자와 불리언 필드는 타입을 변환하세요**: `{{ .replicas | int }}`, `{{ .enabled | bool }}`.
+5. **`default`는 타입 변환 앞에 두세요**: `{{ .replicas | default "2" | int }}`.
+
+## 함께 보기 [#see-also]
+
+| 페이지 | 내용 |
+|------|----------|
+| [문법 레퍼런스](/docs/guides/template-functions) | 변수, Lynq 함수, Sprig 라이브러리, 긴 템플릿 |
+| [타입 변환](/docs/guides/typed-values) | Kubernetes 필드에 쓰는 `int`, `float`, `bool` |
+| [템플릿 디버깅과 마이그레이션](/docs/guides/debug-templates) | 자주 나는 오류와 디버깅 도구 |
+| [리소스 라이프사이클](/docs/concepts/lifecycle) | 운영 중에 리소스를 추가, 제거하고 다시 관리하는 방법 |
+| [정책](/docs/concepts/policies) | `creationPolicy`, `deletionPolicy`, `conflictPolicy` |
+| [의존성](/docs/concepts/dependencies) | `dependIds`로 리소스 순서 정하기 |
+| [라이프사이클 훅](/docs/concepts/lifecycle-hooks) | 적용과 삭제 전후에 실행하는 Job |

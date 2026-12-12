@@ -1,0 +1,64 @@
+---
+title: "lynq render (CLI)"
+description: "Renderiza un LynqForm con las filas de un archivo CSV o JSON y muestra los objetos que aplicaría Lynq, sin clúster ni base de datos. Usa el mismo código que los controladores."
+source: "57d2a55c06c6"
+---
+`lynq render` muestra lo que Lynq crearía por cada fila activa: los objetos con todas las plantillas ya renderizadas, en el orden en que se aplican. No necesita clúster ni base de datos. Ejecuta el mismo código de renderizado que los controladores (`internal/render`), así que la salida y los errores son los que tendría un LynqNode.
+
+Úsalo para revisar un LynqForm antes de aplicarlo, en CI, o para ver qué cambia con una columna nueva. Si prefieres hacerlo en el navegador, abre el [Playground](/playground).
+
+## Instalación [#install]
+
+`lynq render` está incluido en Lynq desde la versión 1.2.0. Instálalo con Go:
+
+```bash
+go install github.com/k8s-lynq/lynq/cmd/lynq@latest
+```
+
+## Ejemplo [#example]
+
+Este ejemplo usa `examples/customer-web`, del repositorio, con la tabla en un archivo CSV:
+
+<CliExample part="csv" />
+
+<CliExample part="output" />
+
+`beta` está inactiva y no genera nada. Un comentario indica el LynqNode y el ID de recurso de cada objeto.
+
+## Filas [#rows]
+
+`--rows` acepta un archivo CSV con fila de encabezado o un array JSON de objetos. Las claves son los **nombres de las columnas**, igual que en la base de datos: `valueMappings` y `extraValueMappings` del LynqHub las asignan a variables de plantilla exactamente como cuando lee la fuente de datos.
+
+| En el archivo | Se lee como |
+|---|---|
+| Celda CSV | el texto tal cual |
+| JSON `true` / `false` | `"1"` / `"0"` |
+| Número JSON | el formato predeterminado de Go: `123456` y `1.5` tal cual; de `1000000` en adelante, como `1e+06`. Pon entre comillas los números grandes para conservar todas sus cifras |
+| JSON `null` | `""` |
+
+Una fila está activa si su columna `activate` vale `1`, `true`, `TRUE`, `True`, `yes`, `YES` o `Yes`, la misma regla que usa el LynqHub.
+
+## Flags [#flags]
+
+| Flag | Significado |
+|---|---|
+| `--hub` | manifiesto del LynqHub (obligatorio) |
+| `-f` | manifiesto del LynqForm; repítelo si hay varios (obligatorio) |
+| `--rows` | archivo de filas, `.csv` o `.json` (obligatorio) |
+| `--namespace` | namespace del LynqHub si su manifiesto no lo indica (`default` de forma predeterminada). Ahí van los LynqNodes y los recursos sin `targetNamespace` |
+| `-o` | `yaml` (predeterminado): los objetos. `json`: el resultado completo, con los niveles de dependencias, las filas inactivas y los errores |
+
+## Lo que no muestra [#what-it-does-not-show]
+
+- **Los metadatos que se añaden al aplicar.** Al aplicar un objeto, Lynq le añade un ownerReference (o etiquetas de seguimiento si es un Namespace o está en otro namespace) y sus propias anotaciones, como `lynq.sh/applied-hash`. `lynq render` muestra el objeto antes de eso.
+- **El estado del clúster.** Para saber si los recursos están listos, si hay conflictos con objetos existentes o cómo actúan las políticas (`creationPolicy`, `conflictPolicy`) hace falta un clúster.
+- **Los hooks de ciclo de vida.** Los Jobs de `spec.hooks` no se renderizan. Si la plantilla de un hook tiene un error (también en `.hook.*` o `.deleteReason`), solo se ve cuando el hook se ejecuta, como un evento `HookFailed` en el LynqNode.
+- **La admisión.** El LynqForm no pasa por el webhook de validación, así que aquí puede renderizarse uno que el webhook rechazaría. Los ciclos y los `dependIds` desconocidos sí se detectan, porque al renderizar se construye el grafo de dependencias.
+
+## Código de salida [#exit-status]
+
+Con `-o yaml` (el predeterminado): `0` si se renderizaron todos los objetos; `1` si algún recurso no se pudo renderizar o se omitiría porque falló una dependencia (`skipOnDependencyFailure`, activado de forma predeterminada). En lugar de cada uno de esos objetos aparece un comentario que empieza con `#`.
+
+Con `-o json`: `0` siempre que se haya mostrado el resultado. Los errores son campos de ese resultado, así que en CI tienes que comprobarlos tú.
+
+En ambos casos: `1` si no se puede leer algún archivo de entrada (el error sale por stderr como `lynq render: …`) y `2` si falta el subcomando `render`.

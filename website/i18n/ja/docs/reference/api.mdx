@@ -1,0 +1,172 @@
+---
+title: "API リファレンス"
+description: "Lynq の CRD リファレンスの入口です。LynqHub、LynqForm、LynqNode の概要、共通の型、ラベルとアノテーション、kubectl のコマンドをまとめています。"
+source: "b52db1b121f7"
+---
+Lynq は、クラスターに3つの CRD（Custom Resource Definition）を追加します。
+
+| CRD | API グループ | 役割 |
+|-----|-----------|---------|
+| [LynqHub](/docs/reference/lynqhub) | `operator.lynq.sh/v1` | データベースへの接続と同期の設定 |
+| [LynqForm](/docs/reference/lynqform) | `operator.lynq.sh/v1` | リソースのひな形（有効な行ごとに何を作るか） |
+| [LynqNode](/docs/reference/lynqnode) | `operator.lynq.sh/v1` | 1行 × LynqForm 1個のインスタンス。リコンサイルの状態も記録する |
+
+**名前の規則**：LynqNode の名前は `{uid}-{form-name}` です。たとえば有効な行が3行、LynqForm が2個なら、LynqNode は6個できます：`acme-web-app`、`acme-worker`、`beta-web-app`、`beta-worker`、`corp-web-app`、`corp-worker`。
+
+## 共通の型 [#common-types]
+
+### Duration [#duration]
+
+単位付きの文字列です。パターンは `^\d+(s|m|h)$` です。
+
+例：`30s`、`1m`、`2h`
+
+### CreationPolicy [#creationpolicy]
+
+| 値 | 動作 |
+|-------|----------|
+| `WhenNeeded`（デフォルト） | リソースを作成する。その後は、レンダリングした spec が変わったとき（アノテーションで判定）と、定期的なドリフト修正のときだけ適用し直す |
+| `Once` | 一度だけ作成する。spec が変わっても更新しない |
+
+### DeletionPolicy [#deletionpolicy]
+
+| 値 | 動作 |
+|-------|----------|
+| `Delete`（デフォルト） | `ownerReference` を設定する。LynqNode を削除すると、Kubernetes のガベージコレクションがリソースも削除する |
+| `Retain` | ラベルだけで追跡する（`ownerReference` なし）。LynqNode を削除してもリソースは残る |
+
+DeletionPolicy は、リソースの**作成時**に評価されます。追跡の方法（ownerReference またはラベル）は、最初に作成するときに決まります。
+
+### ConflictPolicy [#conflictpolicy]
+
+| 値 | 動作 |
+|-------|----------|
+| `Stuck`（デフォルト） | SSA のフィールドマネージャーが競合したらリコンサイルを止め、LynqNode を Degraded にする |
+| `Force` | `force=true` で適用し、ほかのフィールドマネージャーから所有権を取得する |
+
+### PatchStrategy [#patchstrategy]
+
+| 値 | 動作 |
+|-------|----------|
+| `apply`（デフォルト） | Server-Side Apply（SSA）。フィールドの所有者を区別し、ほかのコントローラーのフィールドを残す |
+| `merge` | Strategic Merge Patch。指定していないフィールドを残す |
+| `replace` | 全体を置き換える。テンプレートにないフィールドは削除する |
+
+## ラベルとアノテーション [#labels-reference]
+
+### LynqNode のラベル（LynqHub コントローラーが設定） [#on-lynqnode-crs-set-by-hub-controller]
+
+| ラベル | 値 |
+|-------|-------|
+| `lynq.sh/hub` | LynqHub の名前 |
+| `lynq.sh/uid` | 行の UID |
+
+### LynqNode のアノテーション [#annotations-on-lynqnode-crs]
+
+LynqHub が書き込む行の値とロールアウト用のアノテーションは、[リソースのライフサイクル](/docs/concepts/lifecycle)にまとめています。次のアノテーションは[ライフサイクルフック](/docs/concepts/lifecycle-hooks)の制御に使います。
+
+| アノテーション | 設定者 | 値 |
+|-----------|--------|-------|
+| `lynq.sh/delete-reason` | LynqHub コントローラー（LynqNode を削除する直前） | `row-deleted`、`deactivated`、`form-unlinked` のいずれか。フックでは `.deleteReason` で参照する |
+| `lynq.sh/retry-hooks` | ユーザー | 新しい値を設定すると、失敗した適用時のフックを再実行する |
+| `lynq.sh/skip-hooks` | ユーザー | `"true"` なら、LynqNode の削除時のフックをスキップする |
+
+### フックの Job（LynqNode コントローラーが設定） [#on-hook-jobs-set-by-lynqnode-controller]
+
+| ラベル | 値 |
+|-------|-------|
+| `lynq.sh/node` | LynqNode の名前 |
+| `lynq.sh/node-namespace` | LynqNode の Namespace |
+| `lynq.sh/hook-stage` | `preapply`、`postapply`、`predelete`、`postdelete` のいずれか |
+| `lynq.sh/hook-id` | フックの `id` |
+| `lynq.sh/hook-revision` | リビジョンの先頭8文字 |
+
+### 管理対象リソースのラベル（LynqNode コントローラーが設定） [#on-managed-resources-set-by-lynqnode-controller]
+
+| ラベル | 設定される場合 | 値 |
+|-------|----------|-------|
+| `lynq.sh/node` | 別の Namespace にあるリソース、Retain のリソース、Namespace リソース | LynqNode の名前 |
+| `lynq.sh/node-namespace` | `lynq.sh/node` と一緒に設定 | LynqNode の Namespace |
+| `lynq.sh/orphaned` | テンプレートから外れた、または LynqNode が削除された（Retain の場合） | `"true"` |
+
+### 管理対象リソースのアノテーション [#annotations-on-managed-resources]
+
+| アノテーション | 値 | 用途 |
+|-----------|-------|---------|
+| `lynq.sh/deletion-policy` | `"Delete"` または `"Retain"` | 作成時に保存し、孤立リソースの片付けに使う |
+| `lynq.sh/created-once` | `"true"` | `creationPolicy: Once` で作成したリソースの目印 |
+| `lynq.sh/applied-hash` | 適用した spec のハッシュ | 適用のたびに書き込む。次のリコンサイルでハッシュが同じなら適用をスキップする |
+| `lynq.sh/apply-start-time` | RFC3339 形式の時刻 | 変更のあった spec を適用したときに書き込む。Ready になるまでの制限時間はここから数える |
+| `lynq.sh/orphaned-at` | RFC3339 形式の時刻 | 孤立した時刻 |
+| `lynq.sh/orphaned-reason` | `"RemovedFromTemplate"` または `"LynqNodeDeleted"` | 孤立した理由 |
+
+## kubectl コマンド一覧 [#kubectl-quick-reference]
+
+### リソースを一覧する [#listing-resources]
+
+```bash
+kubectl get lynqhubs -n lynq-system
+kubectl get lynqforms -n lynq-system
+kubectl get lynqnodes -n lynq-system
+
+# All namespaces
+kubectl get lynqnodes -A
+
+# Wide output (shows more columns)
+kubectl get lynqnodes -A -o wide
+```
+
+### 状態を確認する [#checking-status]
+
+```bash
+# Hub sync status
+kubectl get lynqhub <name> -o jsonpath='{.status}'
+
+# Node readiness
+kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
+
+# Node conditions
+kubectl get lynqnode <name> -o jsonpath='{range .status.conditions[*]}{.type}: {.status} ({.reason}){"\n"}{end}'
+
+# Applied resources list
+kubectl get lynqnode <name> -o jsonpath='{.status.appliedResources}'
+```
+
+### ラベルで検索する [#querying-by-labels]
+
+```bash
+# Resources managed by a specific node
+kubectl get all -l lynq.sh/node=<lynqnode-name>
+
+# Orphaned resources cluster-wide
+kubectl get all -A -l lynq.sh/orphaned=true
+
+# Nodes from a specific hub
+kubectl get lynqnodes -l lynq.sh/hub=<hub-name>
+```
+
+### その他の操作 [#operations]
+
+```bash
+# Trigger a reconcile. No code reads this annotation: any annotation change
+# fires the LynqNode watch
+kubectl annotate lynqnode <name> lynq.sh/force-reconcile=$(date +%s) --overwrite
+
+# Describe (shows events)
+kubectl describe lynqnode <name>
+
+# Custom columns output
+kubectl get lynqnodes -o custom-columns='NAME:.metadata.name,READY:.status.readyResources,DESIRED:.status.desiredResources,FAILED:.status.failedResources'
+
+# JSON for scripting
+kubectl get lynqnodes -o json | jq '.items[] | {name: .metadata.name, ready: .status.readyResources}'
+```
+
+## 関連ページ [#see-also]
+
+- [LynqHub API](/docs/reference/lynqhub)：LynqHub の spec と status の詳細
+- [LynqForm API](/docs/reference/lynqform)：LynqForm の spec、TResource の構造、ロールアウト
+- [LynqNode API](/docs/reference/lynqnode)：LynqNode の status、コンディション、ライフサイクル
+- [リソースのライフサイクル](/docs/concepts/lifecycle)：孤立リソース、ファイナライザー、Namespace をまたぐ追跡
+- [ポリシー](/docs/concepts/policies)：ポリシーの詳しい動作
+- [テンプレート](/docs/guides/templates)：構文と使える変数

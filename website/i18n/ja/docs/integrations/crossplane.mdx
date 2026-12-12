@@ -1,0 +1,206 @@
+---
+title: "Crossplane との連携"
+description: "Lynq と Crossplane を組み合わせ、行ごとにクラウドインフラを用意する方法。LynqNode ごとのスキーマと、クラウドリソースのテンプレートを紹介。"
+source: "4999e70071bb"
+---
+Lynq と Crossplane を組み合わせると、行ごとの Kubernetes ワークロードと一緒に、RDS データベース、S3 バケット、CloudFront ディストリビューションなどのクラウドリソースも用意できます。Lynq がデータベースの行から Crossplane のカスタムリソースを作り、Crossplane がその内容どおりにクラウドリソースを作成します。
+
+<Callout type="info" title="所要時間">
+
+Crossplane のインストールを始めてから、最初の行のデータベースができるまで約15分です。
+
+</Callout>
+
+## 仕組み [#how-it-works]
+
+1. LynqHub コントローラーが、有効な行ごとに LynqNode を作ります。
+2. LynqNode コントローラーが、LynqForm の `manifests` に書かれた Crossplane のマネージドリソース（`Database` や `Bucket` など）を、行の Kubernetes リソースと一緒に適用します。
+3. Crossplane が自分のマネージドリソースを監視し、クラウドリソースを作成します。
+
+2つのオペレーターが互いを呼び出すことはありません。Lynq は Kubernetes オブジェクトを書き、Crossplane は自分が所有するオブジェクトを処理します。
+
+```mermaid
+flowchart LR
+    Node["LynqNode"]
+    MR["Crossplane<br/>マネージドリソース"]
+    K8s["Deployment、<br/>Service"]
+    XP["Crossplane"]
+    Infra["RDS、S3、CDN"]
+
+    Node --> MR --> XP --> Infra
+    Node --> K8s
+
+    class Node node
+    class MR,K8s k8s
+    class XP ext
+    class Infra ok
+```
+
+## 前提条件 [#prerequisites]
+
+- Kubernetes クラスター v1.28 以降
+- Lynq がインストール済み
+- Crossplane v1.14 以降がインストール済み
+- AWS、GCP、Azure いずれかのアカウントと認証情報
+
+## インストール [#installation]
+
+### 1. Crossplane をインストールする [#1-install-crossplane]
+
+```bash
+helm repo add crossplane-stable https://charts.crossplane.io/stable
+helm repo update
+helm install crossplane crossplane-stable/crossplane \
+  --namespace crossplane-system \
+  --create-namespace \
+  --wait
+```
+
+### 2. AWS プロバイダーをインストールする [#2-install-aws-providers]
+
+```bash
+cat <<EOF | kubectl apply -f -
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-aws-rds
+spec:
+  package: xpkg.upbound.io/upbound/provider-aws-rds:v1.1.0
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-sql
+spec:
+  package: xpkg.upbound.io/crossplane-contrib/provider-sql:v0.9.0
+EOF
+
+kubectl wait --for=condition=Healthy provider.pkg.crossplane.io --all --timeout=5m
+```
+
+### 3. 認証情報を設定する [#3-configure-credentials]
+
+```bash
+cat > aws-creds.txt <<EOF
+[default]
+aws_access_key_id = YOUR_ACCESS_KEY
+aws_secret_access_key = YOUR_SECRET_KEY
+EOF
+
+kubectl create secret generic aws-credentials \
+  --namespace crossplane-system \
+  --from-file=credentials=aws-creds.txt
+rm aws-creds.txt
+
+kubectl apply -f - <<EOF
+apiVersion: aws.upbound.io/v1beta1
+kind: ProviderConfig
+metadata:
+  name: default
+spec:
+  credentials:
+    source: Secret
+    secretRef:
+      namespace: crossplane-system
+      name: aws-credentials
+      key: credentials
+EOF
+```
+
+## 最小構成：LynqNode ごとのスキーマ [#minimal-setup-schema-per-node]
+
+この LynqForm は、共有データベースの中に行ごとの PostgreSQL スキーマを1つ作ります。すべての行で1つのデータベースを共有するので、ここで紹介するパターンの中では最も安く済みます。
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: node-database
+spec:
+  hubId: customer-hub
+
+  manifests:
+    - id: postgres-schema
+      nameTemplate: "{{ .uid }}-schema"
+      waitForReady: true
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Schema
+        metadata:
+          annotations:
+            crossplane.io/external-name: "node_{{ .uid | replace \"-\" \"_\" }}"
+        spec:
+          forProvider:
+            database: shared_db
+          providerConfigRef:
+            name: postgres-provider
+
+    - id: schema-grant
+      nameTemplate: "{{ .uid }}-grant"
+      dependIds: ["postgres-schema"]
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Grant
+        spec:
+          forProvider:
+            privileges: ["ALL"]
+            schema: "node_{{ .uid | replace \"-\" \"_\" }}"
+            database: shared_db
+            role: "{{ .uid }}_user"
+          providerConfigRef:
+            name: postgres-provider
+```
+
+RDS、S3、CloudFront、Deployment、Ingress まで含む構成は、[フルスタック構成の手順](/docs/integrations/crossplane-fullstack)を参照してください。
+
+## Crossplane と Terraform Operator の比較 [#crossplane-vs-terraform-operator]
+
+| 項目 | Crossplane | Terraform Operator |
+|---------|------------|--------------------|
+| API の形 | Kubernetes ネイティブな CR | YAML に埋め込んだ HCL |
+| GitOps | そのまま対応 | 抽象化レイヤーが必要 |
+| 状態の保存先 | Kubernetes の etcd | 別のバックエンド |
+| プロバイダーの数 | 80以上 | 3000以上 |
+| 構成の再利用 | 組み込みの XRD | Terraform モジュール |
+| 向いている組織 | Kubernetes 中心の組織 | Terraform 中心の組織 |
+
+## 注意点 [#caveats]
+
+- **プロバイダーのインストール時間**：Crossplane のプロバイダーは OCI パッケージで、`kubectl apply` の後に取得されて起動します。Healthy になるまで2〜5分かかります。
+- **クラウドの料金**：Crossplane は実際のインフラを作るため、料金が発生します。行を無効にしてもデータが消えないように、データベースには `deletionPolicy: Retain` を設定します。LynqNode のデータベースを削除する前に最後のダンプやスナップショットを取るには、`preDelete` の[ライフサイクルフック](/docs/concepts/lifecycle-hooks)を追加します。行が無効になったのか削除されたのかは、`.deleteReason` でわかります。
+- **タイムアウトの長さ**：RDS インスタンスの作成には10〜20分かかります。専用インスタンスには `timeoutSeconds: 1200` を設定します（デフォルトは300）。15〜30分かかる CloudFront には `waitForReady: false` を設定します。適用した時点で Ready とみなされ、LynqNode は完了を待ちません。
+- **プロバイダーの認証情報**：Crossplane のプロバイダーごとに `ProviderConfig` が必要です。設定がないか間違っていると、そのプロバイダーのマネージドリソースはすべて `NotSynced` のままになります。
+
+## トラブルシューティング [#troubleshooting]
+
+**プロバイダーが Healthy にならない**
+
+```bash
+kubectl get providers
+kubectl describe provider provider-aws-rds
+kubectl logs -n crossplane-system -l pkg.crossplane.io/provider=provider-aws-rds
+```
+
+**マネージドリソースが同期されない**
+
+```bash
+# Check provider config reference
+kubectl describe database <name> | grep -A 5 "Conditions"
+# "cannot get provider config" → ProviderConfig is missing or named incorrectly
+```
+
+**LynqNode が Ready にならない**
+
+```bash
+kubectl describe lynqnode <name>
+# Look for: ReadinessTimeout on Crossplane resources
+# Fix: increase timeoutSeconds, or set waitForReady: false for slow resources (CloudFront)
+```
+
+## 関連ページ [#see-also]
+
+- [フルスタック構成の手順](/docs/integrations/crossplane-fullstack)：行ごとに RDS、S3、CloudFront、Kubernetes ワークロードを用意する。
+- [依存関係](/docs/concepts/dependencies)：`waitForReady` と `dependIds` による順序の制御。
+- [ポリシー](/docs/concepts/policies)：状態を持つクラウドリソースを残す `deletionPolicy: Retain`。
+- [Crossplane のドキュメント](https://docs.crossplane.io/)：プロバイダーの CRD リファレンス。
+- [Upbound Provider Marketplace](https://marketplace.upbound.io/)：利用できるプロバイダーの一覧。

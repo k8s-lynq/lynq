@@ -1,0 +1,174 @@
+---
+title: "Hooks de ciclo de vida: um Job antes da mudança e outro quando a linha sai"
+description: Agora um LynqForm pode rodar um Job antes de aplicar uma mudança em um LynqNode, depois que ele fica Ready e na hora da exclusão. Serve para migrations, smoke tests e limpeza fora do cluster.
+date: 2026-12-08
+author: Lynq Team
+tags: [hooks, lifecycle, operations]
+source: "86b3b0288e2d"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "hooks") */}
+
+Desde o Lynq 1.2.1, um LynqForm pode rodar um Job em quatro momentos da vida de cada LynqNode: antes de aplicar uma mudança
+(`preApply`), depois que ele fica Ready (`postApply`) e antes e depois da limpeza dos recursos
+(`preDelete`, `postDelete`). Isso cobre o que um objeto do Kubernetes não consegue expressar: uma
+migração de schema que precisa terminar antes de a nova imagem subir, um smoke test que decide
+quando o LynqNode está Ready e a remoção de uma branch do banco, de um registro DNS ou de uma conta quando a linha deixa de existir.
+
+## Que problema os hooks resolvem? [#what-problem-do-hooks-solve]
+
+Até agora, um LynqForm só descrevia objetos. Para o resto havia duas gambiarras, e as duas tinham furos:
+
+- **Um Job entre os recursos do LynqNode.** Com `creationPolicy: Once`, ele rodava uma vez, na criação, e
+  nunca mais: a migração da próxima imagem não tinha onde rodar. Sem essa política, rodava sempre que
+  a spec mudava, em paralelo com o Deployment que deveria preparar, a não ser que todos os
+  recursos o listassem em `dependIds`.
+- **Limpeza fora do Lynq.** Os objetos do Kubernetes sumiam com o LynqNode, mas o banco, o
+  bucket e o registro DNS ficavam. Algum outro sistema precisava notar que a linha tinha sumido, e
+  esse é justamente o loop de reconciliação que o Lynq existe para substituir.
+
+Os hooks trazem as duas coisas para dentro do ciclo de vida do LynqNode, com uma regra: **nada de uma
+mudança é aplicado até que os hooks `preApply` dela terminem com sucesso, e o LynqNode só é excluído
+quando os hooks de exclusão também terminam.**
+
+## Quando cada hook roda? [#when-does-each-hook-run]
+
+```mermaid
+stateDiagram-v2
+  [*] --> PreApply: nova revisão
+  PreApply --> Applying: hooks preApply concluídos
+  Applying --> PostApply: todos os recursos Ready
+  PostApply --> Synced: hooks postApply concluídos
+  Synced --> PreApply: próxima revisão
+  PreApply --> Failed
+  PostApply --> Failed
+  Failed --> PreApply: próxima revisão ou pedido de nova tentativa
+```
+
+Uma **revisão** é o estado desejado do LynqNode: os recursos, os hooks de apply e os valores da linha.
+Mudar o LynqForm ou a linha gera uma revisão nova e roda os hooks de apply uma vez. Um restart com
+`spec.rollout.restartedAt` também. Já a reaplicação periódica que corrige drift e um Deployment que
+perde um pod não geram revisão, então nunca rodam um hook.
+
+| Hook | Quando roda | O que bloqueia |
+|---|---|---|
+| `preApply` | Antes de aplicar uma revisão | A revisão inteira, inclusive a limpeza de órfãos |
+| `postApply` | Quando todos os recursos da revisão ficam Ready | A condição `Ready` do LynqNode |
+| `preDelete` | Quando o LynqNode é excluído | A limpeza dos recursos |
+| `postDelete` | Depois da limpeza dos recursos | O finalizer do LynqNode |
+
+## Como é um LynqForm com hooks? [#what-does-a-lynqform-with-hooks-look-like]
+
+Cada hook é um Job `batch/v1`, escrito como template, do mesmo jeito que os recursos do LynqForm. Este
+faz a migração antes de cada revisão, roda um smoke test depois e se despede quando a linha sai:
+
+<RepoFile path="examples/lifecycle-hooks/lynqform.yaml" />
+
+Os hooks enxergam as variáveis do LynqNode, além de `.hook.stage`, `.hook.id`, `.hook.revision` e, nos hooks de
+exclusão, `.deleteReason`. O LynqHub registra por que excluiu o LynqNode (`row-deleted`, `deactivated`,
+`form-unlinked`; `manual` no caso de um `kubectl delete`). Assim, um hook `postDelete` pode arquivar o cliente
+que foi desativado e apagar aquele cuja linha foi excluída.
+
+## Como fica em um cluster? [#what-does-it-look-like-on-a-cluster]
+
+Aplicamos esse LynqForm ao hub do exemplo `customer-web`, no kind. Cada linha nova rodou `migrate`
+antes de o Deployment ser criado e `smoke` assim que ele ficou Ready. A coluna `HOOK` mostra a
+revisão concluída:
+
+<Captured name="hk-01-get-nodes" />
+
+Os eventos do LynqNode mostram a ordem. Nada foi aplicado até `migrate` terminar com sucesso, e `smoke`
+só começou depois que os recursos ficaram Ready:
+
+<Captured name="hk-03-events" />
+
+Mudamos a `image` da acme na linha. É uma revisão nova, então os dois hooks de apply rodaram de novo, uma vez cada.
+O Lynq mantém um Job por hook, com uma label que diz para qual revisão ele rodou:
+
+<Captured name="hk-06-jobs-after-update" />
+
+Passar o `active` da acme para false removeu o LynqNode. O hook `postDelete` rodou depois da limpeza dos
+recursos e leu por que o LynqNode saiu:
+
+<Captured name="hk-08-farewell-logs" />
+
+Isso mostra a ordem e o motivo da exclusão em um LynqNode. Não mostra um hook falhando: para
+isso, veja os [runbooks](/docs/operate/runbooks#lifecycle-hook-alerts).
+
+## E quando um hook falha? [#what-happens-when-a-hook-fails]
+
+Os hooks de apply e os de exclusão falham de formas diferentes, porque o custo da falha é diferente.
+
+- **O Lynq nunca repete um hook de apply por conta própria.** Uma migração que falhou no meio e rodou de novo
+  sozinha pode causar mais estrago do que uma que espera. O LynqNode fica `Degraded` com o motivo
+  `HookFailed`, e `lynqnode_hook_failed` vai para 1. Publique uma correção, que é uma revisão nova, ou peça
+  uma nova tentativa: `kubectl annotate lynqnode <name> lynq.sh/retry-hooks="$(date +%s)" --overwrite`.
+- **Um hook de exclusão é repetido**, com backoff de 30 segundos a 5 minutos, porque um finalizer
+  preso também segura o namespace e o hub. Se o hook não tem como dar certo, coloque no LynqNode a annotation
+  `lynq.sh/skip-hooks: "true"`, e a exclusão termina sem ele.
+
+Nos dois casos, com `failurePolicy: Ignore` o Lynq registra a falha e segue em frente.
+
+Uma falha em `postApply` também chega ao rollout: um LynqForm com `maxSkew` considera que o LynqNode falhou,
+mantém a vaga dele ocupada e interrompe o rollout, como faz com um Deployment que nunca fica Ready. Ou seja, um smoke
+test também controla o avanço do rollout.
+
+## Como vejo o que um hook está fazendo? [#how-do-i-see-what-a-hook-is-doing]
+
+`kubectl get lynqnodes` tem uma coluna `HOOK`, e `status.hooks` diz em qual Job o LynqNode está. Cada
+execução emite `HookStarted` e depois `HookSucceeded`, `HookFailed` ou `HookTimedOut`. As métricas mostram
+o mesmo, por LynqNode e por hook:
+
+| Sinal | Para que serve |
+|---|---|
+| `lynqnode_hook_failed`, `lynqnode_hook_running` | Estado atual, por LynqNode e hook |
+| `lynqnode_hook_started_timestamp_seconds`, `lynqnode_hook_attempt` | Há quanto tempo a execução está rodando e em qual tentativa está |
+| `lynqnode_hook_runs_total`, `lynqnode_hook_duration_seconds` | Resultados e durações ao longo do tempo |
+| `lynqnode_hook_skipped_total` | Hooks de exclusão que não rodaram e falhas ignoradas |
+
+As regras de alerta incluídas ganharam `LynqHookFailed`, `LynqDeletionBlockedByHook`, `LynqHookRunningLong`
+e `LynqHookSkipped`, cada uma com seu [runbook](/docs/operate/runbooks#lifecycle-hook-alerts).
+
+## Por que os hooks são assim? [#why-are-hooks-designed-this-way]
+
+- **O estado fica em `status.hooks`, e os nomes dos Jobs são determinísticos.** Um controller que reinicia lê
+  o mesmo status e encontra o mesmo Job, então nunca roda uma migração duas vezes para a mesma revisão.
+- **Um hook em andamento nunca é interrompido.** Uma revisão que chega no meio da migração espera o Job
+  terminar, e a revisão que ela substituiu não chega a ser aplicada.
+- **Os Jobs dos hooks de exclusão não têm dono.** Em uma exclusão foreground, o garbage collector os
+  apagaria junto com o LynqNode, no meio da execução. Em vez disso, eles expiram por `ttlSecondsAfterFinished`.
+
+O design completo, com as duas máquinas de estado, está em
+[`docs/design/lifecycle-hooks.md`](https://github.com/k8s-lynq/lynq/blob/main/docs/design/lifecycle-hooks.md).
+
+## O que os hooks não fazem? [#what-do-hooks-not-do]
+
+- **Eles rodam por LynqNode.** Se todos os LynqNodes usam o mesmo banco, a migração dele roda uma vez em
+  cada um. Deixe-a idempotente ou rode fora do Lynq.
+- **Não há hook no nível do LynqForm.** Nada roda uma única vez por rollout, para todos os LynqNodes.
+- **`postApply` pode começar com um pod antigo ainda terminando.** Um smoke test precisa do próprio
+  timeout. O primeiro que fizemos chamava `wget` sem timeout, caiu no pod que estava morrendo depois de uma
+  troca de imagem e gastou os 120 segundos do hook. Hoje o exemplo usa `wget -T 5`, e o
+  `backoffLimit` do Job cuida das novas tentativas.
+- **Um hook só enxerga Secrets que já existem.** No primeiro `preApply` de um LynqNode, um Secret que é
+  recurso dele mesmo ainda não foi criado.
+- **Com `failurePolicy: Fail`, um hook bloqueia** até dar certo, ser repetido, ser pulado ou passar para
+  `Ignore`. É para isso que ele serve, e é também assim que um hook quebrado trava um rollout.
+
+## FAQ [#faq]
+
+### Um hook pode rodar algo que não seja um Job? [#can-a-hook-run-something-other-than-a-job]
+
+Não. Um hook é um Job `batch/v1`, e o webhook rejeita qualquer outro kind. Com um Job, o Lynq tem
+uma conclusão, uma falha e um prazo em que se basear.
+
+### Os hooks rodam de novo a cada dez minutos, quando o Lynq reaplica para corrigir drift? [#do-hooks-run-again-every-ten-minutes-when-lynq-re-applies-to-correct-drift]
+
+Não. Os hooks rodam uma vez por revisão, e a reaplicação não muda a revisão.
+
+### Um hook de exclusão pode rodar quando o alvo já não existe? [#does-a-delete-hook-run-when-its-target-is-already-gone]
+
+Pode. Escreva cada hook para terminar com sucesso quando não há mais nada a fazer. Um hook de exclusão pode rodar
+depois que o alvo sumiu, e qualquer hook pode rodar de novo se o controller reiniciou antes de registrar o
+resultado.
+
+Veja todos os campos e valores padrão em [Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks).

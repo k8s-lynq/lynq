@@ -1,11 +1,18 @@
 // A customer signs up; what builds their workspace? Told from the desk of whoever has to design it:
-// the script grows into a machine, and one Lynq card replaces it. The README's video.
+// the script grows into a machine, and one Lynq card replaces it. The README links a rendered copy (npm run visuals:paper).
 import { interpolate, staticFile } from 'remotion';
 import { sec } from '../kit';
 import { Customer, Form, LynqCard, Paper, PaperScene, Part, Person, SHADOW, Space, Stroke, Word, ink, mix, ramp, useStopFrame, type Pose } from '../paper';
 import { theme, type Theme } from '../theme';
 
-export const PAPER_SIGN_UP_SECONDS = 121;
+export const paperSignUpMeta = {
+  id: 'paper-sign-up',
+  title: 'What builds a workspace for every sign-up?',
+  caption: 'a script for one sign-up grows into a machine, until a single Lynq card replaces it',
+  alt: 'Silent two-minute paper cut-out story. A company signs up and its workspace should appear. An architect starts with a script. It stops halfway, so they add retries, a queue, an updater and a cleaner, until one broken part stops the whole machine. A single Lynq card then replaces the machine, and the same sign-ups lead to the same workspaces.',
+  durationInSeconds: 121,
+  posterSeconds: 59.5,
+};
 
 // When each line starts; everything in a scene is written relative to its line.
 const EACH = 4.5, TICKET = 9.5, JOINS = 14.5, READY = 18.5, MIDDLE = 22.5, SCRIPT = 27;
@@ -139,10 +146,10 @@ export function PaperSignUp() {
         <Paper x={500} y={310} rot={-2} at={TICKET + 0.2} out={JOINS - 0.4} to="top">
           <path d="M-330 -180h660v360h-660z" fill="white" stroke={t.border} strokeWidth="2" />
           <path d="M-330 -180h660v84h-660z" fill={mix(t.kind.row, 45)} />
-          <Word x={-290} y={-122} size={42} anchor="start" fill={t.fg}>To do</Word>
-          <Word y={-8} size={50} fill={t.fg}>When a company signs up,</Word>
-          <Word y={66} size={50} fill={t.fg}>make their workspace.</Word>
-          <Word y={142} size={36} fill={t.muted}>automatically, please</Word>
+          <Word x={-290} y={-122} size={42} max={580} anchor="start" fill={t.fg}>To do</Word>
+          <Word y={-8} size={50} max={600} fill={t.fg}>When a company signs up,</Word>
+          <Word y={66} size={50} max={600} fill={t.fg}>make their workspace.</Word>
+          <Word y={142} size={36} max={600} fill={t.muted}>automatically, please</Word>
         </Paper>
 
         {/* 3. sign-up on one side, workspace on the other, and whatever goes in the middle */}
@@ -191,7 +198,7 @@ export function PaperSignUp() {
         {/* 5. the list they already keep */}
         <Paper x={220} y={320} rot={-1.5} at={LIST + 0.4} from="left">
           <path d="M-170 -220h340v440h-340z" fill="white" stroke={t.border} strokeWidth="2" />
-          <Word y={-158} size={42} fill={t.fg}>sign-ups</Word>
+          <Word y={-158} size={42} max={290} fill={t.fg}>sign-ups</Word>
           <path d="M-135 -134h270" {...ink(t)} />
         </Paper>
         {list.map(({ name, color, at: a }, i) => past(a) && (

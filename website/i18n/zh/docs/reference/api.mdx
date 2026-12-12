@@ -1,0 +1,172 @@
+---
+title: "API 参考"
+description: "Lynq CRD 参考索引：LynqHub、LynqForm、LynqNode 概览，通用类型，标签和注解，以及常用 kubectl 命令。"
+source: "b52db1b121f7"
+---
+Lynq 会在集群中安装三个 CRD（Custom Resource Definition）。
+
+| CRD | API 组 | 用途 |
+|-----|-----------|---------|
+| [LynqHub](/docs/reference/lynqhub) | `operator.lynq.sh/v1` | 数据库连接和同步配置 |
+| [LynqForm](/docs/reference/lynqform) | `operator.lynq.sh/v1` | 资源模板，定义每个启用的行要创建哪些资源 |
+| [LynqNode](/docs/reference/lynqnode) | `operator.lynq.sh/v1` | 一行数据 × 一个 LynqForm 对应的实例，记录调谐状态 |
+
+**命名规则：** LynqNode 的名称格式为 `{uid}-{form-name}`。如果 LynqHub 有 3 个启用的行和 2 个 LynqForm，就会创建 6 个 LynqNode：`acme-web-app`、`acme-worker`、`beta-web-app`、`beta-worker`、`corp-web-app`、`corp-worker`。
+
+## 通用类型 [#common-types]
+
+### Duration [#duration]
+
+带单位的字符串，格式为 `^\d+(s|m|h)$`。
+
+例如：`30s`、`1m`、`2h`
+
+### CreationPolicy [#creationpolicy]
+
+| 值 | 行为 |
+|-------|----------|
+| `WhenNeeded`（默认） | 创建资源，之后只在渲染后的 spec 有变化（通过注解判断）或定期修正漂移时重新应用 |
+| `Once` | 只创建一次，spec 变了也不更新 |
+
+### DeletionPolicy [#deletionpolicy]
+
+| 值 | 行为 |
+|-------|----------|
+| `Delete`（默认） | 设置 `ownerReference`，LynqNode 删除后，由 Kubernetes 垃圾回收删除资源 |
+| `Retain` | 只用标签跟踪（不设置 `ownerReference`），LynqNode 删除后资源仍保留 |
+
+DeletionPolicy 在**创建资源时**生效：用 ownerReference 还是标签来跟踪，首次创建资源时就已确定。
+
+### ConflictPolicy [#conflictpolicy]
+
+| 值 | 行为 |
+|-------|----------|
+| `Stuck`（默认） | 发生 SSA 字段管理器冲突时停止调谐，LynqNode 标记为 Degraded |
+| `Force` | 以 `force=true` 应用，从其他字段管理器接管字段 |
+
+### PatchStrategy [#patchstrategy]
+
+| 值 | 行为 |
+|-------|----------|
+| `apply`（默认） | Server-Side Apply（SSA）：按字段管理器区分归属，保留其他控制器管理的字段 |
+| `merge` | Strategic Merge Patch：保留未指定的字段 |
+| `replace` | 完全替换：删除模板中没有的字段 |
+
+## 标签参考 [#labels-reference]
+
+### LynqNode 上的标签（由 LynqHub 控制器设置） [#on-lynqnode-crs-set-by-hub-controller]
+
+| 标签 | 值 |
+|-------|-------|
+| `lynq.sh/hub` | LynqHub 名称 |
+| `lynq.sh/uid` | 行的 UID |
+
+### LynqNode 上的注解 [#annotations-on-lynqnode-crs]
+
+LynqHub 写入的数据行变量和滚动更新注解见[资源生命周期](/docs/concepts/lifecycle)。以下注解用于[生命周期钩子](/docs/concepts/lifecycle-hooks)：
+
+| 注解 | 由谁设置 | 值 |
+|-----------|--------|-------|
+| `lynq.sh/delete-reason` | LynqHub 控制器，在删除 LynqNode 之前写入 | `row-deleted`、`deactivated` 或 `form-unlinked`，钩子中通过 `.deleteReason` 读取 |
+| `lynq.sh/retry-hooks` | 你 | 设为任意新值，即可重新运行失败的 apply 钩子 |
+| `lynq.sh/skip-hooks` | 你 | 设为 `"true"`，删除 LynqNode 时跳过删除钩子 |
+
+### 钩子 Job 上的标签（由 LynqNode 控制器设置） [#on-hook-jobs-set-by-lynqnode-controller]
+
+| 标签 | 值 |
+|-------|-------|
+| `lynq.sh/node` | LynqNode 名称 |
+| `lynq.sh/node-namespace` | LynqNode 所在的命名空间 |
+| `lynq.sh/hook-stage` | `preapply`、`postapply`、`predelete` 或 `postdelete` |
+| `lynq.sh/hook-id` | 钩子的 `id` |
+| `lynq.sh/hook-revision` | 修订版本的前 8 个字符 |
+
+### 托管资源上的标签（由 LynqNode 控制器设置） [#on-managed-resources-set-by-lynqnode-controller]
+
+| 标签 | 何时设置 | 值 |
+|-------|----------|-------|
+| `lynq.sh/node` | 跨命名空间资源、Retain 策略的资源和 Namespace | LynqNode 名称 |
+| `lynq.sh/node-namespace` | 与 `lynq.sh/node` 一起设置 | LynqNode 所在的命名空间 |
+| `lynq.sh/orphaned` | 资源从模板中移除，或 LynqNode 已删除（Retain） | `"true"` |
+
+### 托管资源上的注解 [#annotations-on-managed-resources]
+
+| 注解 | 值 | 用途 |
+|-----------|-------|---------|
+| `lynq.sh/deletion-policy` | `"Delete"` 或 `"Retain"` | 创建时写入，清理孤儿资源时使用 |
+| `lynq.sh/created-once` | `"true"` | 表示资源是以 `creationPolicy: Once` 创建的 |
+| `lynq.sh/applied-hash` | 期望 spec 的哈希值 | 每次应用时写入。下次调谐时哈希值相同，就跳过应用 |
+| `lynq.sh/apply-start-time` | RFC3339 时间戳 | 应用有变化的 spec 时写入，就绪超时从此刻算起 |
+| `lynq.sh/orphaned-at` | RFC3339 时间戳 | 成为孤儿资源的时间 |
+| `lynq.sh/orphaned-reason` | `"RemovedFromTemplate"` 或 `"LynqNodeDeleted"` | 成为孤儿资源的原因 |
+
+## kubectl 速查 [#kubectl-quick-reference]
+
+### 列出资源 [#listing-resources]
+
+```bash
+kubectl get lynqhubs -n lynq-system
+kubectl get lynqforms -n lynq-system
+kubectl get lynqnodes -n lynq-system
+
+# All namespaces
+kubectl get lynqnodes -A
+
+# Wide output (shows more columns)
+kubectl get lynqnodes -A -o wide
+```
+
+### 查看状态 [#checking-status]
+
+```bash
+# Hub sync status
+kubectl get lynqhub <name> -o jsonpath='{.status}'
+
+# Node readiness
+kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
+
+# Node conditions
+kubectl get lynqnode <name> -o jsonpath='{range .status.conditions[*]}{.type}: {.status} ({.reason}){"\n"}{end}'
+
+# Applied resources list
+kubectl get lynqnode <name> -o jsonpath='{.status.appliedResources}'
+```
+
+### 按标签查询 [#querying-by-labels]
+
+```bash
+# Resources managed by a specific node
+kubectl get all -l lynq.sh/node=<lynqnode-name>
+
+# Orphaned resources cluster-wide
+kubectl get all -A -l lynq.sh/orphaned=true
+
+# Nodes from a specific hub
+kubectl get lynqnodes -l lynq.sh/hub=<hub-name>
+```
+
+### 常用操作 [#operations]
+
+```bash
+# Trigger a reconcile. No code reads this annotation: any annotation change
+# fires the LynqNode watch
+kubectl annotate lynqnode <name> lynq.sh/force-reconcile=$(date +%s) --overwrite
+
+# Describe (shows events)
+kubectl describe lynqnode <name>
+
+# Custom columns output
+kubectl get lynqnodes -o custom-columns='NAME:.metadata.name,READY:.status.readyResources,DESIRED:.status.desiredResources,FAILED:.status.failedResources'
+
+# JSON for scripting
+kubectl get lynqnodes -o json | jq '.items[] | {name: .metadata.name, ready: .status.readyResources}'
+```
+
+## 另请参阅 [#see-also]
+
+- [LynqHub API](/docs/reference/lynqhub)：LynqHub 的完整 spec 和 status
+- [LynqForm API](/docs/reference/lynqform)：LynqForm 的完整 spec、TResource 结构和滚动更新
+- [LynqNode API](/docs/reference/lynqnode)：LynqNode 的完整 status、condition 和生命周期
+- [资源生命周期](/docs/concepts/lifecycle)：孤儿标记、finalizer 和跨命名空间跟踪
+- [策略](/docs/concepts/policies)：各项策略的详细行为
+- [模板](/docs/guides/templates)：模板语法和可用变量

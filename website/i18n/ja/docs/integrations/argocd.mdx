@@ -1,0 +1,253 @@
+---
+title: "Argo CD との連携"
+description: "Lynq と Argo CD を組み合わせ、データベースの行ごとに Argo CD の Application を作成して GitOps で同期する方法。"
+source: "5eb0a33c8813"
+---
+LynqNode ごとに Argo CD の `Application` を1つ用意します。Lynq がデータベースの行から `Application` を作り、その参照先のワークロードを Argo CD が Git から同期します。
+
+## 概要 [#overview]
+
+Lynq は、LynqForm の `manifests` を使って有効な行ごとに Argo CD の `Application` をレンダリングします。`Application` を所有するのは、その行の LynqNode です。`Application` が指すものは Argo CD がデプロイします。
+
+```mermaid
+flowchart LR
+    Row[(行)]
+    Node["LynqNode"]
+    ArgoApp["Argo CD<br/>Application"]
+    ArgoCD["Argo CD"]
+    Git["Git リポジトリ"]
+    Targets["ワークロード"]
+
+    Row --> Node --> ArgoApp --> ArgoCD --> Targets
+    Git --> ArgoCD
+
+    class Node node
+    class ArgoApp k8s
+    class ArgoCD,Git ext
+    class Targets ok
+```
+
+### メリット [#core-benefits]
+
+- **LynqNode と Application が1対1**：下のテンプレートでは、LynqNode ごとに `Application` が必ず1つできます。
+- **パスは行の値から**：`Application` のソースパスを、UID、プラン、リージョンなど行の値から組み立てます。
+- **片付けも自動**：行を削除するか無効にすると LynqNode が削除され、Lynq は `Application` も削除します。`Application` に `prune: true` があれば、その先のワークロードは Argo CD が削除します（[注意点](#caveats)を参照）。
+- **デプロイの内容は Git で管理**：各行のワークロードのマニフェストは Git に置きます。Lynq が作成、更新、削除するのは、それを指す `Application` です。
+
+## 前提条件 [#prerequisites]
+
+- Argo CD（v2.8 以降を推奨）がインストール済みで、LynqNode の Namespace からアクセスできること。
+- Lynq の ServiceAccount に、Argo CD の Namespace（多くの場合 `argocd`）で `Application` を作成する権限を RBAC で与えてあること。
+- Lynq のチャートをデプロイするときに、対象の Namespace で Argo CD の API グループを扱う権限を付けてあること。
+- 各行のアプリケーション設定を置く Git リポジトリがあること。
+
+## 基本のテンプレート（1 LynqNode → 1 Application） [#baseline-template-1-lynqnode--1-application]
+
+LynqNode ごとに `Application` を1つ作ります。それぞれの `Application` は、行の UID から組み立てた Git のパスを指します。
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: argocd-app-template
+spec:
+  hubId: saas-registry
+
+  manifests:
+    - id: argocd-app
+      nameTemplate: "{{ printf \"%s-app\" (.uid | trunc63) }}"
+      targetNamespace: argocd
+      labelsTemplate:
+        lynq.sh/uid: "{{ .uid }}"
+        lynq.sh/region: "{{ index . \"region\" | default \"global\" }}"
+      spec:
+        apiVersion: argoproj.io/v1alpha1
+        kind: Application
+        spec:
+          project: nodes
+          source:
+            repoURL: https://github.com/your-org/node-configs.git
+            targetRevision: main
+            path: "nodes/{{ .uid }}"
+          destination:
+            server: https://kubernetes.default.svc
+            namespace: "{{ .uid }}-workspace"
+          syncPolicy:
+            automated:
+              prune: true
+              selfHeal: true
+            syncOptions:
+              - CreateNamespace=true
+              - ApplyOutOfSyncOnly=true
+```
+
+## 応用的な同期パターン [#advanced-sync-patterns]
+
+| パターン | 説明 | LynqForm での書き方 |
+| --- | --- | --- |
+| **環境ごとのブランチ** | リージョンやプランごとに、別の Git ブランチを使います（`targetRevision: "{{ ternary \"main\" \"staging\" (eq .planId \"enterprise\") }}"`）。 | `planId` と `region` を extraValueMappings で渡します。 |
+| **動的なパス** | UID などからリポジトリのパスを組み立てます（`path: "nodes/{{ .region }}/{{ .uid }}"`）。 | Sprig の `splitList`、`join`、`default` を使います。 |
+| **App-of-Apps** | LynqNode ごとの `Application` から、その LynqNode 専用の子アプリを参照します。 | `path: nodes/{{ .uid }}/apps` を指定した Application をレンダリングします。 |
+| **マルチクラスター配信** | Argo CD の認証情報を使って、専用クラスターに振り分けます（`destination.server`）。 | データソースの列を `clusterServer`、`clusterName` にマッピングします。 |
+| **段階的なロールアウト** | Argo Rollouts や Progressive Sync プラグイン用のアノテーションを Application に付けます。 | `annotationsTemplate` で追加します。 |
+
+## そのほかの使い方 [#additional-use-cases]
+
+### 1. プランに応じて ApplicationSet で Application を増やす [#1-appset-fan-out-per-node-plan]
+
+行ごとに、管理用の `Application` を1つ作り、そこから ApplicationSet を参照します。ApplicationSet のジェネレーターが ConfigMap や Secret から行のデータを読み、プランごとに、機能1つにつき `Application` を1つ生成します。
+
+### 2. クラスター Secret を使ったマルチクラスター構成 [#2-multi-cluster-nodes-with-cluster-secrets]
+
+クラスターの認証情報を `extraValueMappings` でマッピングし、LynqForm で行ごとに次の2つのリソースを作ります。
+
+1. Argo CD の Namespace に置くクラスター Secret（`argocd.argoproj.io/secret-type: cluster` ラベルの付いた Secret）。
+2. そのクラスターをデプロイ先とする `Application`。
+
+これで、エンタープライズの行がそれぞれ専用のクラスターを持てます。
+
+### 3. カナリアリリースと Blue/Green リリース [#3-canary-and-bluegreen-releases]
+
+`targetRevision` の異なる2つの `Application`（`node-app-canary` と `node-app-stable`）を行ごとに作ります。stable には `creationPolicy: Once` を設定します。Lynq は一度だけ作成し、その後は適用し直しません。canary は `WhenNeeded` のままにして、テンプレートの変更を反映させます。Argo Rollouts を組み合わせるなら、`analysis` とプロモーションのフックもテンプレートに書きます。
+
+```mermaid
+flowchart TD
+    NodeA["LynqNode（エンタープライズ）"]
+    Canary["Application<br/>targetRevision=canary"]
+    Stable["Application<br/>targetRevision=stable"]
+    Rollouts["Argo Rollouts / Analysis"]
+    Namespace["LynqNode の Namespace"]
+
+    NodeA --> Canary --> Rollouts --> Namespace
+    NodeA --> Stable --> Namespace
+
+    class NodeA node
+    class Canary,Stable k8s
+    class Rollouts ext
+    class Namespace ok
+```
+
+## 動作確認 [#verification-commands]
+
+デプロイしたら、Lynq 側と Argo CD 側をそれぞれ確認します。
+
+```bash
+# 1. Check LynqNodes created Argo CD Applications
+kubectl get applications -n argocd -l lynq.sh/uid
+
+# Example output:
+# NAME              SYNC STATUS   HEALTH STATUS   AGE
+# acme-corp-app     Synced        Healthy         5m
+# beta-inc-app      Synced        Healthy         5m
+
+# 2. Verify Application points to correct Git path
+kubectl get application acme-corp-app -n argocd -o jsonpath='{.spec.source.path}'
+# Expected: nodes/acme-corp
+
+# 3. Check sync status
+kubectl get application acme-corp-app -n argocd -o jsonpath='{.status.sync.status}'
+# Expected: Synced
+
+# 4. Check health status
+kubectl get application acme-corp-app -n argocd -o jsonpath='{.status.health.status}'
+# Expected: Healthy
+
+# 5. View sync history
+argocd app history acme-corp-app
+
+# 6. Force sync (if needed)
+argocd app sync acme-corp-app
+
+# 7. Check downstream workloads
+kubectl get all -n acme-corp-workspace
+
+# 8. View Application events
+kubectl describe application acme-corp-app -n argocd | tail -20
+```
+
+両方をまとめて確認することもできます。
+
+```bash
+# Combined health check
+echo "=== LynqNode Status ===" && \
+kubectl get lynqnode acme-corp-web-app -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' && \
+echo "" && \
+echo "=== Argo CD Application Status ===" && \
+kubectl get application acme-corp-app -n argocd -o jsonpath='{.status.sync.status}/{.status.health.status}'
+
+# Expected: True (LynqNode Ready) + Synced/Healthy (Argo CD)
+```
+
+## トラブルシューティング [#troubleshooting]
+
+**LynqNode は Ready なのに Application が作成されない**
+
+`argocd` Namespace に `Application` を作成する権限が、オペレーターにない可能性があります。
+
+```bash
+# Check operator RBAC
+kubectl auth can-i create applications.argoproj.io -n argocd \
+  --as=system:serviceaccount:lynq-system:lynq-controller-manager
+# Should return: yes
+
+# Check for apply errors in operator logs
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "argocd"
+```
+
+**Application は作成されたが同期されない**
+
+```bash
+# Check Argo CD project allows the destination namespace
+kubectl get appproject nodes -n argocd -o jsonpath='{.spec.destinations}'
+
+# Check source repo is accessible
+argocd repo list
+```
+
+**Application を削除してもワークロードが残る**
+
+Argo CD の `prune: true` が削除するのは、Argo CD が Git から管理しているリソースだけです。Git のパスの外で作ったリソースは残ります。`argocd app sync --prune` で削除します。
+
+**LynqNode は Ready だが Application が Degraded**
+
+Lynq が管理するのは `Application` オブジェクトだけです。Git のパスの誤りやマニフェストの不足など、Argo CD の同期の失敗には関与しません。詳細は `argocd app get <name>` で確認します。
+
+**Application にコンディションがあり、LynqNode が Ready にならない**
+
+カスタムリソースが Ready かどうかを、Lynq は `status.conditions` で判定します（`internal/readiness/checker.go` の `hasReadyCondition`）。コンディションが1つもなければ Ready です。1つでもあれば、`type: Ready` かつ `status: "True"` のものがあるときだけ Ready です。ところが、Argo CD は `Application` に `Ready` コンディションを付けず、エラーや警告だけを記録します（`ComparisonError` や `SyncError` など）。このため、コンディションが1つでも付いた `Application` は Ready になりません。デフォルトの `waitForReady: true` では、`timeoutSeconds` を過ぎると失敗します。依存するリソースはスキップされ、LynqNode は Degraded になります。Argo CD 側で原因を解消するか、LynqNode が `Application` を待たなくてよければ `argocd-app` に `waitForReady: false` を設定します。
+
+```bash
+kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
+```
+
+## 注意点 [#caveats]
+
+- **Namespace**：リソースの作成先は `targetNamespace` で決まり、空なら LynqNode と同じ Namespace になります。`spec` の中に書いた `metadata.namespace` は上書きされます。`Application` を `argocd` に作るには、マニフェストのエントリに `targetNamespace: argocd` を設定します。
+- **ラベルとアノテーション**：`spec.metadata` と、`labelsTemplate`、`annotationsTemplate` のどちらにも書けます。Lynq は両方をマージし、同じキーでは `labelsTemplate` や `annotationsTemplate` の値が `spec.metadata` より優先されます。Lynq 自身のキーは、さらにその両方より優先されます。対象は、`argocd` にある `Application` の追跡ラベル `lynq.sh/node` と `lynq.sh/node-namespace`、およびアノテーション `lynq.sh/deletion-policy` です。
+- **Namespace をまたぐ RBAC**：オペレーターの ClusterRole で、`argoproj.io` API グループに対する `create`、`update`、`patch`、`delete`、`get`、`list`、`watch` を許可します。
+- **削除の連鎖**：LynqNode を削除すると、Lynq は `Application` を削除します。その先のワークロードを Argo CD が削除するのは、`prune: true` があるときだけです。削除後も調査のために `Application` を残すには、`argocd-app` に `deletionPolicy: Retain` を設定します。
+- **Application 名の長さ**：Argo CD の `Application` 名は63文字以内です。`nameTemplate` で `trunc63` を使います。
+- **Namespace をまたぐ追跡**：`Application` が LynqNode と別の Namespace にある場合、Lynq は ownerReference の代わりに `lynq.sh/node` と `lynq.sh/node-namespace` のラベルで追跡します。
+
+## 同じリソースを Lynq と Argo CD で扱うときのルール [#co-management-rules-lynq--argo-cd-on-the-same-resource]
+
+`Application` は Lynq が管理しますが、Argo CD も書き込みます（`status.sync`、`status.health`、`operationState`）。次のルールに従います。
+
+1. **`Application` には `patchStrategy: apply`（SSA）を使う**。Lynq のフィールドマネージャーは `lynq-operator` で、Argo CD は自分のマネージャーとして status を書きます。SSA なら、それぞれが所有するフィールドが保たれます。
+2. **Argo CD が status を更新しても、Lynq は動かない**。status サブリソースへの書き込みなので、`metadata.generation` は変わりません。そもそも Lynq は `Application` を監視しておらず、LynqNode をリコンサイルするときに読むだけです。
+3. **Lynq の追跡用メタデータを消さない**。`Application` に付くアノテーション `lynq.sh/applied-hash`、`lynq.sh/apply-start-time`、`lynq.sh/deletion-policy` と、ラベル `lynq.sh/node`、`lynq.sh/node-namespace` です。spec と同じ適用で書き込まれます。消すと、リコンサイルのたびに適用し直すことになります。
+4. **`Application` に `patchStrategy: replace` を使わない**。適用のたびに、Lynq のテンプレートにないフィールドがすべて消えます。Argo CD の `operation` や `status` も例外ではありません。
+
+Lynq と Argo CD が同じフィールドを互いに書き戻し続けるときは、所有者を調べます。
+
+```bash
+kubectl get application <name> -n argocd -o yaml --show-managed-fields
+```
+
+所有者がわかったら、Lynq のテンプレートを直します。Lynq が所有するフィールドなら、テンプレートに書きます。Argo CD が所有するなら、テンプレートから外して `ignoreFields` に加えます。
+
+## 関連ページ [#see-also]
+
+- [テンプレート](/docs/guides/templates)：テンプレートの構文と関数。
+- [ポリシー](/docs/concepts/policies)：`deletionPolicy`（Retain と Delete）。
+- [監視](/docs/operate/monitoring)：Argo CD と並べて見る Lynq のメトリクス。

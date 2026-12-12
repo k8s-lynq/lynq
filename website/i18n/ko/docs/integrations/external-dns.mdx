@@ -1,0 +1,608 @@
+---
+title: "ExternalDNS 연동"
+description: "ExternalDNS와 Lynq로 행마다 DNS 레코드를 만들고 삭제합니다. Route53, Cloudflare 등 여러 DNS 제공업체를 지원합니다."
+source: "a47d5040ba06"
+---
+ExternalDNS와 Lynq를 함께 쓰면 행마다 전용 DNS 레코드가 생깁니다. Lynq가 어노테이션을 붙인 Ingress나 Service를 만들면 ExternalDNS가 그에 맞는 레코드를 만듭니다. Lynq가 Ingress나 Service를 삭제하면, `policy=sync`로 실행 중인 ExternalDNS는 레코드도 삭제합니다. `policy=upsert-only`(아래 Route53 설치 예제에서 사용)에서는 레코드를 삭제하지 않습니다.
+
+## 개요 [#overview]
+
+ExternalDNS는 외부에 노출한 Kubernetes Service와 Ingress를 AWS Route53, Google Cloud DNS, Cloudflare 같은 DNS 제공업체와 동기화합니다. Lynq와 함께 쓰면 행의 DNS 레코드는 그 행의 Ingress나 Service와 함께 생기고, `policy=sync`이면 함께 삭제됩니다.
+
+```mermaid
+flowchart LR
+    Node["LynqNode"]
+    Resource["Ingress<br/>또는 Service"]
+    ExternalDNS["ExternalDNS"]
+    DNS["DNS 레코드<br/>(Route53 등)"]
+
+    Node --> Resource --> ExternalDNS --> DNS
+
+    class Node node
+    class Resource k8s
+    class ExternalDNS ext
+    class DNS ok
+```
+
+### 활용 예 [#use-cases]
+
+- **여러 고객이 쓰는 SaaS**: 행마다 서브도메인 하나(`node-a.example.com`, `node-b.example.com`).
+- **임시 환경**: LynqNode와 함께 생기고, `policy=sync`이면 함께 삭제되는 레코드.
+- **여러 도메인**: 행마다 다른 도메인이나 서브도메인.
+- **TLS 인증서**: cert-manager를 함께 써서 행의 호스트 이름마다 인증서 발급.
+
+## 동작 방식 [#how-it-works]
+
+1. **LynqNode 생성**: LynqHub 컨트롤러가 행의 LynqNode를 만듭니다.
+2. **리소스 적용**: LynqNode 컨트롤러가 `external-dns.alpha.kubernetes.io/hostname` 어노테이션이 붙은 Ingress나 Service를 적용합니다.
+3. **주소 할당**: 로드 밸런서나 Ingress 컨트롤러가 IP 주소를 할당합니다.
+4. **DNS 동기화**: ExternalDNS가 어노테이션이 붙은 리소스를 찾아 레코드를 만듭니다.
+5. **전파**: DNS 제공업체가 레코드를 전파합니다(몇 초~몇 분).
+6. **LynqNode 삭제**: Lynq가 Ingress나 Service를 삭제합니다. ExternalDNS는 `policy=sync`일 때 레코드도 삭제합니다.
+
+```mermaid
+sequenceDiagram
+    participant Lynq as Lynq
+    participant K8s as Kubernetes API
+    participant ED as ExternalDNS
+    participant DNS as DNS 제공업체
+
+    Lynq->>K8s: hostname 어노테이션을 붙인 Ingress 생성
+    K8s->>K8s: LoadBalancer IP 할당
+    ED->>K8s: Ingress watch
+    ED->>DNS: DNS A 레코드 생성
+    DNS-->>ED: 레코드 생성됨
+
+    Note over Lynq,DNS: LynqNode 활성
+
+    Lynq->>K8s: Ingress 삭제
+    ED->>K8s: 삭제 감지
+    opt policy=sync
+        ED->>DNS: DNS 레코드 삭제
+    end
+```
+
+## 사전 준비 [#prerequisites]
+
+<Callout type="info" title="요구 사항">
+
+- Kubernetes 클러스터 v1.28 이상
+- 정상 동작 중인 Lynq
+- DNS 제공업체(AWS Route53, Cloudflare 등) 계정
+- DNS 제공업체에 만들어 둔 DNS 존
+
+</Callout>
+
+## 설치 [#installation]
+
+### 1. ExternalDNS 설치하기 [#1-install-externaldns]
+
+#### Helm 사용하기(권장) [#using-helm-recommended]
+
+```bash
+# Add bitnami repo
+helm repo add bitnami https://charts.bitnami.com/bitnami
+helm repo update
+
+# Install ExternalDNS for AWS Route53
+helm install external-dns bitnami/external-dns \
+  --namespace kube-system \
+  --set provider=aws \
+  --set aws.zoneType=public \
+  --set domainFilters[0]=example.com \
+  --set policy=upsert-only \
+  --set txtOwnerId=my-cluster-id
+
+# Or for Cloudflare
+helm install external-dns bitnami/external-dns \
+  --namespace kube-system \
+  --set provider=cloudflare \
+  --set cloudflare.apiToken=<your-api-token> \
+  --set domainFilters[0]=example.com
+```
+
+#### 매니페스트 사용하기 [#using-manifests]
+
+자세한 YAML 매니페스트와 제공업체별 설정은 다음 문서를 참고하세요.
+- [ExternalDNS AWS 설정](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/aws.md)
+- [ExternalDNS Cloudflare 설정](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/cloudflare.md)
+- [ExternalDNS GCP 설정](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/gcp.md)
+
+### 2. 설치 확인하기 [#2-verify-installation]
+
+```bash
+# Check ExternalDNS pod
+kubectl get pods -n kube-system -l app.kubernetes.io/name=external-dns
+
+# Check logs
+kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns
+```
+
+## Lynq와 함께 쓰기 [#integration-with-lynq]
+
+### 기본 예제: Ingress와 DNS 레코드 [#basic-example-ingress-with-a-dns-record]
+
+이 LynqForm은 각 행의 Ingress에 ExternalDNS 어노테이션을 설정합니다.
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: web-app-with-dns
+  namespace: default
+spec:
+  hubId: my-hub
+
+  # Deployment
+  deployments:
+  - id: app
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: 2
+        selector:
+          matchLabels:
+            app: "{{ .uid }}"
+        template:
+          metadata:
+            labels:
+              app: "{{ .uid }}"
+          spec:
+            containers:
+            - name: app
+              image: nginx:alpine
+              ports:
+              - containerPort: 80
+
+  # Service
+  services:
+  - id: app-service
+    nameTemplate: "{{ .uid }}-svc"
+    spec:
+      apiVersion: v1
+      kind: Service
+      spec:
+        selector:
+          app: "{{ .uid }}"
+        ports:
+        - port: 80
+          targetPort: 80
+
+  # Ingress with ExternalDNS annotation
+  ingresses:
+  - id: web-ingress
+    nameTemplate: "{{ .uid }}-ingress"
+    annotationsTemplate:
+      external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+      external-dns.alpha.kubernetes.io/ttl: "300"
+    spec:
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      spec:
+        ingressClassName: nginx
+        rules:
+        - host: "{{ .host }}"
+          http:
+            paths:
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: "{{ .uid }}-svc"
+                  port:
+                    number: 80
+```
+
+적용하면 다음과 같이 동작합니다.
+
+1. Lynq가 행마다 Ingress를 만듭니다(예: `acme-corp-ingress`).
+2. ExternalDNS가 `external-dns.alpha.kubernetes.io/hostname` 어노테이션을 보고 Ingress를 찾습니다.
+3. ExternalDNS가 Ingress의 로드 밸런서 IP를 가리키는 A 또는 AAAA 레코드를 만듭니다.
+4. LynqNode가 삭제되면 Lynq가 Ingress를 삭제합니다. ExternalDNS가 `policy=sync`로 실행 중이면 레코드도 삭제합니다.
+
+행마다 전용 레코드가 생깁니다.
+- `acme-corp.example.com` → 1.2.3.4
+- `beta-inc.example.com` → 1.2.3.4
+
+### LoadBalancer Service 예제 [#loadbalancer-service-example]
+
+Ingress 대신 LoadBalancer Service를 쓰는 예제입니다.
+
+```yaml
+services:
+- id: lb-service
+  nameTemplate: "{{ .uid }}-lb"
+  annotationsTemplate:
+    external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+    external-dns.alpha.kubernetes.io/ttl: "300"
+  spec:
+    apiVersion: v1
+    kind: Service
+    type: LoadBalancer
+    spec:
+      selector:
+        app: "{{ .uid }}"
+      ports:
+      - port: 80
+        targetPort: 80
+```
+
+## 주요 어노테이션 [#common-annotations]
+
+### 필수 [#required]
+
+| 어노테이션 | 설명 | 예 |
+|------------|-------------|---------|
+| `external-dns.alpha.kubernetes.io/hostname` | 만들 DNS 호스트 이름 | `node.example.com` |
+
+### 선택 [#optional]
+
+| 어노테이션 | 설명 | 기본값 | 예 |
+|------------|-------------|---------|---------|
+| `external-dns.alpha.kubernetes.io/ttl` | DNS TTL(초) | `300` | `600` |
+| `external-dns.alpha.kubernetes.io/target` | 대상 IP/CNAME을 직접 지정 | 자동 감지 | `1.2.3.4` |
+| `external-dns.alpha.kubernetes.io/alias` | DNS 별칭 사용(AWS Route53) | `false` | `true` |
+
+### 제공업체별 [#provider-specific]
+
+**AWS Route53:**
+```yaml
+annotations:
+  external-dns.alpha.kubernetes.io/aws-weight: "100"
+  external-dns.alpha.kubernetes.io/set-identifier: "primary"
+```
+
+**Cloudflare:**
+```yaml
+annotations:
+  external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"
+```
+
+## 여러 도메인 예제 [#multi-domain-example]
+
+템플릿 변수로 행마다 다른 도메인을 지정합니다.
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: multi-domain-template
+spec:
+  hubId: my-hub
+
+  ingresses:
+  - id: node-ingress
+    nameTemplate: "{{ .uid }}-ingress"
+    annotationsTemplate:
+      # Use .host which is auto-extracted from .hostOrUrl
+      external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+    spec:
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      spec:
+        ingressClassName: nginx
+        rules:
+        - host: "{{ .host }}"
+          http:
+            paths:
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: "{{ .uid }}-svc"
+                  port:
+                    number: 80
+```
+
+행은 다음과 같습니다.
+```sql
+node_id      node_url                       is_active
+---------    --------------------------     ---------
+acme-corp    https://acme.example.com       1
+beta-inc     https://beta.example.io        1
+gamma-co     https://custom.domain.net      1
+```
+
+그러면 다음 레코드가 생깁니다.
+
+- `acme.example.com` → acme-corp의 LynqNode
+- `beta.example.io` → beta-inc의 LynqNode
+- `custom.domain.net` → gamma-co의 LynqNode
+
+## 확인 명령 [#verification-commands]
+
+배포한 뒤 Lynq와 ExternalDNS를 각각 확인하세요.
+
+```bash
+# 1. Check Ingress has annotation and IP assigned
+kubectl get ingress -l lynq.sh/node=acme-corp-web-app-with-dns
+
+# Example output:
+# NAME                    CLASS   HOSTS                    ADDRESS       PORTS   AGE
+# acme-corp-ingress       nginx   acme.example.com         10.0.0.50     80      5m
+
+# 2. Verify ExternalDNS annotation is present
+kubectl get ingress acme-corp-ingress -o jsonpath='{.metadata.annotations.external-dns\.alpha\.kubernetes\.io/hostname}'
+# Expected: acme.example.com
+
+# 3. Check ExternalDNS logs for record creation
+kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns --tail=50 | grep acme.example.com
+
+# Expected log entries:
+# time="..." level=info msg="Desired change: CREATE acme.example.com A [Id: /hostedzone/Z...]"
+# time="..." level=info msg="Desired change: CREATE acme.example.com TXT [Id: /hostedzone/Z...]"
+# time="..." level=info msg="Record in target zone: acme.example.com. 300 IN A 10.0.0.50"
+
+# 4. Verify DNS record with dig (global DNS servers)
+dig acme.example.com @8.8.8.8 +short
+# Expected: 10.0.0.50 (the LoadBalancer IP)
+
+dig acme.example.com @1.1.1.1 +short
+# Expected: 10.0.0.50
+
+# 5. Check TXT ownership record
+dig TXT acme.example.com +short
+# Expected: "heritage=external-dns,external-dns/owner=my-cluster-id,..."
+```
+
+DNS 제공업체의 CLI로 레코드를 확인합니다.
+
+```bash tab="AWS Route53"
+# List hosted zones
+aws route53 list-hosted-zones
+
+# Get all records in zone
+aws route53 list-resource-record-sets --hosted-zone-id Z1234567890 | jq '.ResourceRecordSets[] | select(.Name | contains("acme"))'
+
+# Example output:
+# {
+#   "Name": "acme.example.com.",
+#   "Type": "A",
+#   "TTL": 300,
+#   "ResourceRecords": [{"Value": "10.0.0.50"}]
+# }
+
+# Check specific record
+aws route53 test-dns-answer --hosted-zone-id Z1234567890 --record-name acme.example.com --record-type A
+# Expected: "ResponseCode": "NOERROR", "RecordData": ["10.0.0.50"]
+```
+
+```bash tab="Google Cloud DNS"
+# List managed zones
+gcloud dns managed-zones list
+
+# List records in zone
+gcloud dns record-sets list --zone=example-zone --filter="name=acme.example.com."
+
+# Example output:
+# NAME                  TYPE  TTL  DATA
+# acme.example.com.     A     300  10.0.0.50
+# acme.example.com.     TXT   300  "heritage=external-dns..."
+
+# Describe specific record
+gcloud dns record-sets describe acme.example.com. --zone=example-zone --type=A
+```
+
+```bash tab="Cloudflare"
+# Get zone ID
+curl -X GET "https://api.cloudflare.com/client/v4/zones?name=example.com" \
+  -H "Authorization: Bearer $CF_API_TOKEN" | jq '.result[0].id'
+
+# List DNS records
+curl -X GET "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/dns_records?name=acme.example.com" \
+  -H "Authorization: Bearer $CF_API_TOKEN" | jq '.result'
+
+# Example output:
+# [{
+#   "name": "acme.example.com",
+#   "type": "A",
+#   "content": "10.0.0.50",
+#   "ttl": 300,
+#   "proxied": false
+# }]
+```
+
+둘의 상태를 함께 확인합니다.
+
+```bash
+# Combined health check
+echo "=== LynqNode Status ===" && \
+kubectl get lynqnode acme-corp-web-app-with-dns -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' && \
+echo "" && \
+echo "=== Ingress IP ===" && \
+kubectl get ingress acme-corp-ingress -o jsonpath='{.status.loadBalancer.ingress[0].ip}' && \
+echo "" && \
+echo "=== DNS Resolution ===" && \
+dig +short acme.example.com @8.8.8.8
+
+# Expected:
+# === LynqNode Status ===
+# True
+# === Ingress IP ===
+# 10.0.0.50
+# === DNS Resolution ===
+# 10.0.0.50
+```
+
+모든 LynqNode의 호스트 이름이 DNS에서 조회되는지 확인합니다.
+
+```bash
+# Get all node hostnames and verify DNS
+kubectl get ingress -l lynq.sh/hub=customer-hub -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\n"}{end}' | while read host; do
+  ip=$(dig +short $host @8.8.8.8 | head -1)
+  if [ -n "$ip" ]; then
+    echo "✅ $host → $ip"
+  else
+    echo "❌ $host → NOT RESOLVED"
+  fi
+done
+
+# Example output:
+# ✅ acme.example.com → 10.0.0.50
+# ✅ beta.example.com → 10.0.0.50
+# ❌ gamma.example.com → NOT RESOLVED (propagating...)
+```
+
+여러 공용 DNS 서버에서 전파 상태를 확인합니다.
+
+```bash
+# Online tools
+# - https://dnschecker.org/#A/acme.example.com
+# - https://www.whatsmydns.net/#A/acme.example.com
+
+# Multiple DNS servers check
+for ns in 8.8.8.8 1.1.1.1 208.67.222.222 9.9.9.9; do
+  echo "DNS Server $ns: $(dig +short acme.example.com @$ns)"
+done
+
+# Example output:
+# DNS Server 8.8.8.8: 10.0.0.50
+# DNS Server 1.1.1.1: 10.0.0.50
+# DNS Server 208.67.222.222: 10.0.0.50
+# DNS Server 9.9.9.9: 10.0.0.50
+```
+
+## 문제 해결 [#troubleshooting]
+
+### DNS 레코드가 생기지 않음 [#dns-records-not-created]
+
+**문제:** DNS 제공업체에 레코드가 보이지 않습니다.
+
+**해결:**
+
+1. **ExternalDNS 로그를 확인하세요.**
+   ```bash
+   kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns
+   ```
+
+2. **Ingress에 IP가 있는지 확인하세요.**
+   ```bash
+   kubectl get ingress <lynqnode-ingress> -o jsonpath='{.status.loadBalancer.ingress[0].ip}'
+   ```
+
+3. **어노테이션 문법을 확인하세요.**
+   ```bash
+   kubectl get ingress <lynqnode-ingress> -o yaml | grep external-dns
+   ```
+
+4. **도메인 필터를 확인하세요.**
+   ```bash
+   kubectl get deployment external-dns -n kube-system -o yaml | grep domain-filter
+   ```
+
+### DNS 레코드가 삭제되지 않음 [#dns-records-not-deleted]
+
+**문제:** LynqNode를 삭제했는데 DNS 레코드가 남아 있습니다.
+
+**해결:**
+
+1. **ExternalDNS 정책을 확인하세요.**
+   - `policy=upsert-only`이면 레코드를 삭제하지 않습니다(`policy=sync`로 바꾸세요).
+   - `policy=sync`이면 ExternalDNS가 레코드를 삭제합니다.
+
+2. **TXT 레코드를 확인하세요.**
+   ```bash
+   dig TXT <node-domain>
+   ```
+   ExternalDNS는 레코드의 소유자를 TXT 레코드에 기록합니다. 소유자가 다르면 레코드를 삭제하지 않습니다.
+
+### DNS 전파가 느림 [#dns-propagation-delays]
+
+**문제:** DNS 변경이 전파되는 데 오래 걸립니다.
+
+**해결:**
+
+1. **TTL을 줄이세요.**
+   ```yaml
+   annotations:
+     external-dns.alpha.kubernetes.io/ttl: "60"  # 1 minute
+   ```
+
+2. **DNS 전파 상태를 확인하세요.**
+   ```bash
+   dig <node-domain> @8.8.8.8
+   dig <node-domain> @1.1.1.1
+   ```
+
+3. **DNS 확인 도구를 사용하세요.**
+   - https://dnschecker.org
+   - https://www.whatsmydns.net
+
+## 권장 사항 [#best-practices]
+
+### 1. DNS 존 분리하기 [#1-use-separate-hosted-zones]
+
+행의 서브도메인에는 전용 DNS 존을 사용하세요.
+
+```bash
+# Production nodes
+--domain-filter=example.com
+
+# Staging nodes
+--domain-filter=staging.example.com
+```
+
+### 2. 알맞은 TTL 설정하기 [#2-set-appropriate-ttls]
+
+```yaml
+annotations:
+  external-dns.alpha.kubernetes.io/ttl: "300"  # 5 minutes (good for production)
+  # external-dns.alpha.kubernetes.io/ttl: "60"  # 1 minute (good for testing)
+```
+
+### 3. upsert-only로 안전하게 운영하기 [#3-use-policy-upsert-only-for-safety]
+
+`upsert-only`에서 ExternalDNS는 레코드를 만들고 업데이트하지만 삭제하지 않습니다. 따라서 삭제된 LynqNode의 레코드는 직접 지울 때까지 남습니다.
+
+```bash
+helm install external-dns bitnami/external-dns \
+  --set policy=upsert-only
+```
+
+### 4. ExternalDNS 로그 살펴보기 [#4-monitor-externaldns-logs]
+
+```bash
+kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns -f
+```
+
+### 5. cert-manager와 함께 쓰기 [#5-combine-with-cert-manager]
+
+cert-manager가 DNS-01 챌린지로 행마다 인증서를 발급하게 합니다.
+
+```yaml
+ingresses:
+- id: secure-ingress
+  nameTemplate: "{{ .uid }}-ingress"
+  annotationsTemplate:
+    external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+  spec:
+    apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    spec:
+      tls:
+      - hosts:
+        - "{{ .host }}"
+        secretName: "{{ .uid }}-tls"
+      rules:
+      - host: "{{ .host }}"
+        http:
+          paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: "{{ .uid }}-svc"
+                port:
+                  number: 80
+```
+
+## 함께 보기 [#see-also]
+
+- [ExternalDNS 문서](https://github.com/kubernetes-sigs/external-dns)
+- [ExternalDNS 제공업체 목록](https://github.com/kubernetes-sigs/external-dns#status-of-providers)
+- [템플릿](/docs/guides/templates)
+- [cert-manager 문서](https://cert-manager.io/docs/)
+- [Flux 연동](/docs/integrations/flux)

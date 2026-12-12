@@ -1,0 +1,378 @@
+---
+title: "Helm 替代方案：用 Lynq 按数据行部署 Kubernetes 资源"
+description: "Helm 要有人执行命令才会安装 Chart；Lynq 为数据库中每个启用的行持续维护一套资源，停用或删除这一行就会清理。本文介绍两者各自适合的场景，以及如何搭配使用。"
+draft: true
+matrix:
+  versions: { tool: "4.3", lynq: "1.1.23" }
+  groups:
+    - title: "一套资源的生命周期"
+      rows:
+        - id: create
+          topic: "创建一套资源"
+          verdict: lynq
+          chip: "Lynq 自动完成"
+          source: examples/customer-web/rows.sql
+          tool:
+            glyph: script
+            title: "每套都要手动执行"
+            sub: helm upgrade --install
+            code:
+              - "# 脚本或 CI 任务，每行执行一次"
+              - "$ helm upgrade --install acme ./chart \\"
+              - "|   --set image=nginx:1.27 --set plan=pro"
+            result: manual
+            note: "每行执行一次，由人工或自己写的任务完成。"
+          lynq:
+            glyph: auto
+            title: "由数据行创建"
+            sub: "syncInterval 之内"
+            code:
+              - "> INSERT INTO customers (id, active, image, plan)"
+              - "> VALUES ('acme', TRUE, 'nginx:1.27', 'pro');"
+              - "~ 不需要安装命令"
+            result: "yes"
+            note: "在 `syncInterval`（这里是 30s）之内创建并应用 LynqNode `acme-web`。"
+        - id: remove
+          topic: "移除一套资源"
+          verdict: lynq
+          chip: "Lynq 自动完成"
+          tool:
+            glyph: script
+            title: "每套都要手动执行"
+            sub: helm uninstall
+            code:
+              - "# 由另一个任务发现这一行已删除"
+              - "$ helm uninstall acme"
+            result: manual
+            note: "没人执行，就一直留着。"
+          lynq:
+            glyph: auto
+            title: "停用或删除这一行时"
+            sub: "可保留：deletionPolicy: Retain"
+            code:
+              - "> UPDATE customers SET active = FALSE WHERE id = 'acme';"
+              - "~ 不需要卸载命令"
+            result: "yes"
+            note: "LynqNode 删除，资源随之清理；设置 `deletionPolicy: Retain` 可以保留资源。"
+        - id: manual-edits
+          topic: "修正手动改动"
+          verdict: lynq
+          chip: "Lynq 部分支持"
+          tool:
+            glyph: none
+            title: "两次升级之间不修正"
+            sub: "期间没有控制器在运行"
+            code:
+              - "$ kubectl scale deploy acme-web --replicas=0"
+            result: "no"
+            note: "改动会一直保留到下次 `helm upgrade` 或 `helm rollback`。"
+          lynq:
+            glyph: auto
+            title: "部分修正，每 10 分钟"
+            sub: "其他字段管理器的改动会冲突"
+            code:
+              - "$ kubectl scale deploy acme-web --replicas=0"
+            result: "yes"
+            note: "`kubectl scale` 的改动会在下次定期重新应用时还原，[每 10 分钟](/docs/operate/troubleshooting#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately)一次。`kubectl patch` 会记录自己的字段管理器：默认的 `conflictPolicy: Stuck` 下，重新应用会冲突，改动保留；`Force` 则会还原。两者均在 kind 上用 Lynq 1.1.23 实测。"
+    - title: "批量改动"
+      rows:
+        - id: template-change
+          topic: "改模板，更新每一套"
+          verdict: lynq
+          chip: "Lynq 控制节奏"
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: script
+            title: "自己写循环、控制节奏"
+            sub: "逐个 release 执行 helm upgrade"
+            code:
+              - "$ for r in $(cat releases.txt); do"
+              - "|   helm upgrade \"$r\" ./chart --reuse-values"
+              - "| done"
+            result: manual
+            note: "每个 release 升级一次；升级哪些、如何分批、失败时是否停下，都要自己处理。"
+          lynq:
+            glyph: auto
+            title: "改一处，按节奏更新"
+            sub: spec.rollout.maxSkew
+            code:
+              - ". spec:"
+              - ".   hubId: customers"
+              - "+   rollout:"
+              - "+     maxSkew: 5"
+            result: "yes"
+            note: "最多同时更新 5 个 LynqNode；滚动更新停滞时由 `progressDeadlineSeconds` 报告。"
+        - id: review
+          topic: "改动应用前的审核"
+          verdict: tool
+          chip: "Lynq 没有审批环节"
+          tool:
+            glyph: script
+            title: "你的 CI 或 PR 流程"
+            sub: "有人执行才会运行"
+            code:
+              - "# PR 通过后，CI 再执行"
+              - "$ helm upgrade acme ./chart -f values/acme.yaml"
+            result: "yes"
+            note: "有人批准任务后，改动才会执行。"
+          lynq:
+            glyph: none
+            title: "无"
+            sub: "改了数据行就会应用"
+            code:
+              - "> UPDATE customers SET plan = 'basic' WHERE id = 'acme';"
+            result: "no"
+            note: "下次同步时应用。请控制谁能写入这张表。"
+    - title: "回滚与分发"
+      rows:
+        - id: rollback
+          topic: "回滚"
+          verdict: tool
+          chip: "Helm 更适合"
+          tool:
+            glyph: auto
+            title: "最近的修订版本"
+            sub: helm rollback
+            code:
+              - "$ helm history acme"
+              - "$ helm rollback acme 3"
+            result: "yes"
+            note: "可以回滚到 release 历史中保留的任意修订版本，默认是最近 10 个（`--history-max`）。"
+          lynq:
+            glyph: none
+            title: "没有按行的历史"
+            sub: "改回 LynqForm 或数据行"
+            code:
+              - "~ 没有回滚命令"
+            result: "no"
+            note: "把 LynqForm 或数据行改回去，Lynq 就会应用之前的状态。"
+        - id: packaging
+          topic: "打包与分享"
+          verdict: tool
+          chip: "Helm 更适合"
+          tool:
+            glyph: auto
+            title: "Chart、仓库、OCI"
+            sub: "可选签名"
+            code:
+              - "$ helm package ./chart"
+              - "$ helm push web-0.1.0.tgz oci://registry.example.com/charts"
+            result: "yes"
+            note: "Chart 有版本号，可以按 digest 安装；`helm package --sign` 会附带来源证明文件。"
+          lynq:
+            glyph: none
+            title: "没有打包格式"
+            sub: "普通的自定义资源"
+            code:
+              - "$ kubectl apply -f lynqform.yaml"
+            result: "no"
+            note: "LynqForm 没有打包格式、版本号和仓库。"
+    - title: "一套资源内部"
+      rows:
+        - id: templates
+          topic: "模板"
+          verdict: same
+          chip: "引擎相同"
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: auto
+            title: "Go 模板 + Sprig"
+            sub: ".Values、.Release、include、tpl"
+            code:
+              - "| name: {{ .Release.Name }}-web"
+              - "| image: {{ .Values.image }}"
+            result: "yes"
+            note: "可以使用 Chart 的内置对象和函数。"
+          lynq:
+            glyph: auto
+            title: "Go 模板 + Sprig"
+            sub: "以数据行的列为变量"
+            code:
+              - "| nameTemplate: \"{{ .uid }}-web\""
+              - "| image: \"{{ .image }}\""
+            result: "yes"
+            note: "没有 `.Values`、`.Release`、`include`、`tpl` 和 `required`。"
+        - id: values
+          topic: "每套资源的值"
+          verdict: same
+          chip: "方式不同"
+          source: examples/customer-web/lynqhub.yaml
+          tool:
+            glyph: auto
+            title: "values 文件和 --set"
+            sub: "嵌套 YAML"
+            code:
+              - "# values/acme.yaml"
+              - "| image: nginx:1.27"
+              - "| plan: pro"
+            result: "yes"
+            note: "结构不限，嵌套层数不限。"
+          lynq:
+            glyph: auto
+            title: "数据行的列"
+            sub: "由 LynqHub 映射"
+            code:
+              - ". extraValueMappings:"
+              - "|   image: image"
+              - "|   plan: plan"
+            result: "yes"
+            note: "每列一个值；嵌套的值可以存在 JSON 列中，用 `fromJson` 读取。"
+        - id: ordering
+          topic: "应用顺序"
+          verdict: same
+          chip: "方式不同"
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: auto
+            title: "按 kind 排序，加钩子"
+            sub: helm.sh/hook-weight
+            code:
+              - ". annotations:"
+              - "|   helm.sh/hook: pre-install"
+              - "|   helm.sh/hook-weight: \"-5\""
+            result: "yes"
+            note: "按 kind 的固定顺序安装；钩子在安装前后运行，按权重排序。"
+          lynq:
+            glyph: auto
+            title: "依赖图"
+            sub: "dependIds、waitForReady"
+            code:
+              - ". - id: svc"
+              - "|   dependIds: [app]"
+            result: "yes"
+            note: "依赖都就绪后，资源才会应用（`waitForReady`、`timeoutSeconds`）。"
+        - id: hooks
+          topic: "在改动前后运行 Job"
+          verdict: same
+          chip: "方式不同"
+          source: examples/lifecycle-hooks/lynqform.yaml
+          tool:
+            glyph: auto
+            title: "钩子注解"
+            sub: helm.sh/hook
+            code:
+              - ". annotations:"
+              - "|   helm.sh/hook: pre-upgrade"
+            result: "yes"
+            note: "在安装、升级、回滚、删除或测试时运行，按权重排序。"
+          lynq:
+            glyph: auto
+            title: spec.hooks
+            sub: "preApply、postApply、preDelete、postDelete"
+            code:
+              - ". hooks:"
+              - "+   preApply:"
+              - "+     - id: migrate"
+            result: "yes"
+            note: "每行的每个修订版本（LynqForm 或数据行有改动）运行一次；preApply 成功后才会应用，postApply 成功后才算 Ready。"
+    - title: "搭配使用"
+      rows:
+        - id: install
+          topic: "用 Helm 安装 Lynq"
+          verdict: together
+          chip: "搭配使用"
+          source: content/docs/install.mdx
+          tool:
+            glyph: together
+            title: "安装 Lynq"
+            sub: "lynq/lynq Chart"
+            code:
+              - "$ helm repo add lynq https://k8s-lynq.github.io/lynq"
+              - "$ helm install lynq lynq/lynq \\"
+              - "|   --namespace lynq-system --create-namespace"
+            result: "yes"
+            note: "升级 Lynq 和升级其他 release 一样。"
+          lynq:
+            glyph: together
+            title: "以 Chart 形式发布"
+            sub: "安装后作为 Operator 运行"
+            code:
+              - "~ 不用逐行执行命令"
+            result: "yes"
+            note: "安装之后，其余都由数据行驱动。"
+        - id: release-per-row
+          topic: "一行创建一个 release"
+          verdict: together
+          chip: "搭配使用"
+          source: examples/customer-web/forms/gitops.yaml
+          tool:
+            glyph: together
+            title: "Argo CD 或 Flux 安装 Chart"
+            sub: "根据 Lynq 创建的对象"
+            code:
+              - "~ 不用逐行执行命令"
+            result: "yes"
+            note: "由 GitOps 工具安装和升级 Chart。"
+          lynq:
+            glyph: together
+            title: "每行一个 release 对象"
+            sub: "Argo CD Application 或 Flux HelmRelease"
+            code:
+              - ". manifests:"
+              - ".   - id: app"
+              - "|     spec:"
+              - "|       kind: Application"
+            result: "yes"
+            note: "Lynq 决定安装哪些 release，以及各用什么值。"
+source: "7704ba89d9cd"
+---
+
+{/* checked against: Helm 4.3 (helm.sh/docs, current docs), Lynq 1.1.23 */}
+
+## 什么时候更适合用 Helm [#when-helm-is-the-better-choice]
+
+<Cards>
+  <Card title="安装不多，手动改动" description="只有几个 release，每月手动升级几次，不需要专门的控制器盯着一张表。" />
+  <Card title="要把应用分发给别人" description="Chart、仓库、OCI 镜像仓库和来源证明就是为此设计的。LynqForm 不是别人可以安装的软件包。" />
+  <Card title="每个 release 都要有历史、能回滚" description="Helm 为每个 release 保留修订历史，可以用 helm rollback 单独回滚。Lynq 没有按行的历史和回滚。" />
+  <Card title="每套资源的配置差别很大" description="一张表的列放不下的配置，应该写在 values 文件里。" />
+</Cards>
+
+和循环执行 Helm 相比，Lynq 也有限制：它靠轮询读取数据源，数据行的改动最多要等一个 `syncInterval` 才会应用；而且改动直接应用，没有审批环节。见 [Lynq 不做什么？](/docs/why#what-does-lynq-not-do)。
+
+## 两者如何搭配使用？ [#how-do-i-use-them-together]
+
+GitOps 工具用自定义资源来安装 Chart，这种资源可以写在 LynqForm 模板里：源为 Helm Chart 的 Argo CD `Application`，或 Flux 的 `HelmRelease`。Lynq 自己不能渲染 Helm Chart，模板直接写在 LynqForm 中。下面的 GitOps 示例为每行创建一个 Argo CD Application，源是 Git 目录；换成 Chart 源（`chart:` 加 `helm.valuesObject`），模板的写法也一样：
+
+<Accordions>
+<Accordion title="每行创建一个 Argo CD Application 的 LynqForm">
+<RepoFile path="examples/customer-web/forms/gitops.yaml" />
+</Accordion>
+</Accordions>
+
+[在 Playground 中打开 GitOps 预设](/playground?preset=gitops)，查看每行渲染出的 Application。
+
+## 如何从每行一个 Helm release 迁移？ [#how-do-i-migrate-from-a-helm-release-per-row]
+
+<Steps>
+<Step>
+
+**每个 release 对应一行**。各 release 不同的值放在列中，并在 LynqHub 的 `extraValueMappings` 中映射；处处相同的值写进 LynqForm。
+
+</Step>
+<Step>
+
+**把 Chart 的模板移植到 LynqForm**。两者都用 Go 模板和 Sprig，但 Helm 的内置对象和函数在 LynqForm 中不存在：`.Values.image` 改为 `.image`，`.Release`、`include`、`tpl` 和 `required` 都不能用。嵌套的值可以存在 JSON 列中，用 `fromJson` 读取。最后用 [`lynq render`](/docs/reference/cli) 或 [Playground](/playground) 检查结果。
+
+</Step>
+<Step>
+
+**移植 Chart 的钩子**。`pre-install` 和 `pre-upgrade` 改为 `preApply`，`post-install` 和 `post-upgrade` 改为 `postApply`，`pre-delete` 改为 `preDelete`，`post-delete` 改为 `postDelete`（见[生命周期钩子](/docs/concepts/lifecycle-hooks)）。顺序由列表中的位置决定，不用 `hook-weight`。没有 `test` 和 `rollback` 钩子。
+
+</Step>
+<Step>
+
+**让 Helm 放手时保留现有对象**。在 Chart 的模板中加上 `helm.sh/resource-policy: keep`，并对每个 release 运行 `helm upgrade`。之后 Helm 就[不会删除这些资源](https://helm.sh/docs/howto/charts_tips_and_tricks#tell-helm-not-to-uninstall-a-resource)。
+
+</Step>
+<Step>
+
+**让 Lynq 接管**。LynqForm 中的资源使用相同的名称，并设置 `conflictPolicy: Force`。Lynq 通过 Server-Side Apply 接管自己设置的字段，不会重建对象。见 [ConflictPolicy](/docs/concepts/policies#force)。
+
+</Step>
+<Step>
+
+**卸载 release**。对象会保留下来，改由 Lynq 管理。Helm 的标签和注解（`meta.helm.sh/release-name`）也会保留，除非你的 LynqForm 设置了它们。对于双方设置了相同值的字段，每个对象的 `managedFields` 中也会留有 Helm 的条目；此时如果用 `conflictPolicy: Stuck`，以后 LynqForm 改动这些字段就会冲突。请对这些资源一直使用 `Force`，或先删除 Helm 的 `managedFields` 条目，再改回 `Stuck`。
+
+</Step>
+</Steps>

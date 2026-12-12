@@ -1,0 +1,224 @@
+---
+title: "Peut-on confier la logique métier à l’infrastructure ?"
+description: "Uber a intégré le rate limiting à son service mesh. L’occasion de se demander jusqu’où déléguer la logique métier à l’infrastructure."
+date: 2026-02-25
+author: Tim Kang
+tags:
+  - Infrastructure
+  - Platform Engineering
+source: "3dc6f236f3ce"
+---
+« Le rate limiting, c’est de la logique métier ou de l’infrastructure ? »
+
+Posez la question à des développeurs : la plupart marquent un temps d’arrêt. On lit presque sur leur visage « euh… un peu les deux, non ? »
+
+C’est bien ça : les deux. Si la limite dépend de l’offre souscrite par le client, c’est de la logique métier. Mais inspecter et bloquer des dizaines de millions de requêtes par seconde, à la volée, c’est de l’infrastructure.
+
+Et pourtant, Uber a réuni les deux dans une seule couche : le service mesh.
+
+## Quand chaque équipe faisait à sa façon [#when-every-team-did-their-own-thing]
+
+Aux débuts des microservices chez Uber, le rate limiting était l’affaire de chaque équipe. Certaines avaient écrit leur propre middleware, d’autres comptaient les requêtes dans Redis, d’autres encore l’avaient codé en dur dans leur logique métier.
+
+Quand les services se sont comptés par milliers, les problèmes prévisibles sont arrivés.
+
+D’un service à l’autre, la configuration différait. La charge d’exploitation augmentait au même rythme que le nombre de services. Et les plus petits services n’avaient parfois aucune limite.
+<br />
+Uber a envisagé de gérer des centaines de clusters Redis, mais c’aurait été un autre cauchemar d’exploitation.
+
+Uber n’est pas un cas à part. Dans un système distribué, quand on laisse les préoccupations transverses à chaque service, la cohérence se dégrade à mesure qu’on grandit.
+<br />
+Une équipe est sur la dernière version, une autre sur celle d’il y a un an, et une troisième ne sait même pas que ça existe.
+
+## Le choix d’Uber : l’intégrer au service mesh [#ubers-choice-embedding-it-in-the-service-mesh]
+
+[Uber a déplacé le rate limiting dans la couche du service mesh.](https://www.uber.com/en-IN/blog/ubers-rate-limiting-system/) Le système qui en est sorti, Global Rate Limiting (GRL), traite 80 millions de requêtes par seconde pour plus de 1 100 services.
+
+L’architecture a trois niveaux : un client local, dans le sidecar de chaque service, décide sur-le-champ ; des agrégateurs, par zone, collectent les métriques ; des contrôleurs régionaux et globaux calculent le taux de rejet d’ensemble.
+
+L’objectif : une latence faible sur le chemin critique et, en même temps, une cohérence globale. Plutôt qu’un token bucket par service, le système rejette une partie des requêtes de façon probabiliste, d’après la charge agrégée.
+<br />
+Il accepte que les politiques mettent 2 à 3 secondes à se propager, en échange d’une exploitation plus simple et d’un comportement cohérent partout.
+
+Uber rapporte jusqu’à 90 % d’amélioration de la latence P99,5 sur un service critique, et un pic de trafic multiplié par 15 (de 22 000 à 367 000 requêtes par seconde) encaissé sans la moindre interruption.
+
+Mais ce qui m’intéresse le plus, c’est de savoir qui décide.
+<br />
+Les limites restent définies par chaque équipe. Le service mesh se contente de les faire respecter. « Quel service a droit à quelle limite » est une décision métier. « Comment faire respecter cette limite » est le travail de l’infrastructure.
+
+## Même schéma : le contrôle d’accès dans le service mesh [#a-similar-pattern-access-control-in-the-service-mesh]
+
+Uber n’est pas le seul exemple. L’AuthorizationPolicy d’Istio suit le même schéma.
+
+« Le service A peut-il appeler `/api/orders` sur le service B ? » est à la fois un choix d’architecture et une règle métier. Traditionnellement, chaque service gérait ses autorisations dans son propre middleware.
+<br />
+Istio a déplacé cela dans le service mesh. Aucun code à modifier dans les services : la règle est un YAML déclaratif, appliqué partout de la même façon.
+<br />
+Chaque service voit son identité vérifiée par mTLS, et les règles de communication entre services se gèrent à un seul endroit.
+
+Le schéma est le même. Les équipes métier et architecture définissent qui a accès à quoi ; l’infrastructure fait respecter la règle.
+<br />
+Le service mesh s’occupe de la tuyauterie. Il ne remplace pas la logique métier.
+
+## Autre schéma : Transactional Outbox et Debezium [#another-pattern-transactional-outbox-and-debezium]
+
+Encore un cas : la publication d’événements.
+
+Dans une architecture microservices, publier des événements dans Kafka relève de la logique métier. « Quand une commande est terminée, publier un événement de fin de commande » est un besoin métier. Traditionnellement, c’est le code de l’application qui appelle le producer Kafka.
+
+Cette approche a un problème chronique.
+<br />
+Si la transaction en base réussit et que la publication dans Kafka échoue, ou l’inverse, des événements sont perdus ou dupliqués, et les données ne sont plus cohérentes d’un service à l’autre.
+
+[Netflix](https://netflixtechblog.com/dblog-a-generic-change-data-capture-framework-69351fb9099b) a développé son propre framework de CDC, DBLog, pour capturer les changements de données de dizaines de microservices.
+<br />
+[Uber](https://www.uber.com/blog/dbevents-ingestion-framework/) a développé DBEvents, un système de CDC qui transmet à Kafka le journal des changements de MySQL et de Cassandra.
+<br />
+[Zalando](https://engineering.zalando.com/posts/2022/02/transactional-outbox-with-aws-lambda-and-dynamodb.html) a adopté le pattern Transactional Outbox dans son système de commandes, pour séparer les changements de données, synchrones, de la publication d’événements, asynchrone.
+
+Tous sont arrivés à la même idée : faire descendre la publication elle-même dans l’infrastructure, avec le pattern Transactional Outbox.
+
+```
+[Application] --DB write--> [Outbox Table] --CDC (Debezium, etc.)--> [Kafka]
+```
+
+L’application exécute sa logique métier et, dans la même transaction, écrit ses événements dans la table outbox.
+<br />
+L’infrastructure de CDC (Debezium ou une solution maison) capture le journal des changements de la base et le publie dans Kafka.
+
+Toujours le même schéma. « Quels événements publier » est décidé par l’application, qui écrit dans la table outbox ; « comment les livrer de façon fiable » est l’affaire de l’infrastructure, avec le CDC.
+
+L’application n’a même pas besoin de savoir que Kafka existe. Elle écrit en base, c’est tout.
+<br />
+L’atomicité de la transaction garantit la fiabilité de la publication. Pannes de Kafka, nouvelles tentatives, déduplication : toute cette logique complexe disparaît du code de l’application.
+<br />
+L’infrastructure garantit une livraison at-least-once.
+
+## Séparer la définition de l’exécution [#separating-definition-from-execution]
+
+Ces trois cas séparent la « définition » des règles métier de leur « exécution ».
+
+| Domaine | Le métier définit | L’infrastructure exécute |
+|--------|-----------------|------------------------|
+| Rate limiting | Les limites de chaque offre | L’inspection et le blocage de chaque requête |
+| Contrôle d’accès | Les règles de communication entre services | L’authentification mTLS et l’application des autorisations |
+| Publication d’événements | Les événements à publier (écritures dans l’outbox) | La livraison fiable (du CDC à Kafka) |
+
+La « définition » appartient au métier. L’« exécution », l’infrastructure la fait mieux, parce qu’elle la fait de la même façon pour tous les services.
+
+Quand la séparation est nette, déléguer l’exécution à l’infrastructure est un choix naturel. Ce qui est inefficace, c’est plutôt que chaque service réimplémente l’« exécution » de son côté.
+
+## Sauf que l’histoire a déjà mal tourné [#but-historically-this-has-failed-before]
+
+Il y a un précédent gênant : l’ESB (Enterprise Service Bus).
+
+Dans les années 2000, à l’époque de la SOA, l’ESB était le point central par lequel les services communiquaient. Au départ, il ne faisait que router des messages et convertir des protocoles.
+<br />
+Puis la logique métier s’y est glissée, morceau par morceau : validation des données, règles métier, routage conditionnel, orchestration.
+
+[En présentant l’architecture microservices en 2014, Martin Fowler et James Lewis](https://martinfowler.com/articles/microservices.html) ont résumé le problème de l’ESB ainsi :
+
+> « Smart endpoints and dumb pipes. »
+
+Autrement dit : l’intelligence dans les services, des tuyaux (l’infrastructure) aussi bêtes que possible.
+<br />
+On sait ce qu’a donné la logique métier dans l’ESB : un point de défaillance unique surnommé « God Bus », une logique métier intestable écrite en BPEL ou en XSLT, et une équipe ESB par laquelle passait le moindre changement, donc un goulet d’étranglement pour toute l’organisation.
+
+Et l’histoire se répète. Commencez à mettre de la logique métier dans l’API Gateway : quelques années plus tard, vous avez des milliers de lignes de plugins Lua que personne ne comprend.
+<br />
+Autre génération, même erreur. On ajoute de la logique métier à l’infrastructure parce que c’est pratique, un petit bout à la fois, et un beau jour l’API Gateway est devenue le nouvel ESB.
+
+Alors, ce dont je parle ici, n’est-ce pas exactement la même erreur ?
+
+## La même erreur, ou un autre choix ? [#same-mistake-or-a-different-call]
+
+Pour l’instant en tout cas, je pense que non. Il y a une différence essentielle.
+
+L’ESB a échoué parce que la « définition » de la logique métier avait, elle aussi, été mise dans l’infrastructure. Règles de routage, règles de transformation, logique d’orchestration : tout était enfermé dans les fichiers de configuration de l’ESB ou dans des DSL propriétaires.
+<br />
+Pour changer une règle, l’équipe métier ouvrait un ticket à l’équipe ESB, qui modifiait la configuration sans comprendre le contexte métier.
+
+Avec le GRL d’Uber ou l’AuthorizationPolicy d’Istio, au contraire, la définition reste entre les mains de l’équipe métier ou de l’équipe du service.
+
+Chez Uber, chaque équipe définit ses propres limites. Avec Istio, c’est l’équipe du service qui déclare l’AuthorizationPolicy en YAML. L’infrastructure prend cette définition et l’exécute, rien de plus.
+
+Voici la différence :
+
+| | ESB (échec) | Approches actuelles (qui marchent) |
+|---|-------------|--------------------------|
+| Définition | L’équipe infra, dans la configuration de l’ESB | Les équipes service et métier, de façon déclarative |
+| Exécution | L’infrastructure (ESB) | L’infrastructure (service mesh, opérateurs) |
+| Qui modifie | L’équipe infra (goulet d’étranglement) | Les équipes service (autonomes) |
+| Comment | DSL propriétaire, interface graphique | YAML standard, versionnable dans Git |
+
+« Déléguer l’exécution à l’infrastructure » et « déléguer la définition à l’infrastructure » sont deux choses différentes. La leçon que je tire de l’ESB, c’est « ne cédez pas la définition à l’infrastructure », pas « ne déléguez rien à l’infrastructure ».
+
+## Les cas où ça échoue quand même [#cases-where-it-still-fails]
+
+Séparer définition et exécution ne règle pas tout. Il arrive que déléguer l’exécution à l’infrastructure tourne mal.
+
+**Quand l’équipe infra ne comprend pas le contexte métier.** Dans une entreprise, l’AuthorizationPolicy d’Istio était réglée sur « tout refuser par défaut ». Un nouveau service devait communiquer avec 12 autres, et l’équipe plateforme en a oublié un.
+<br />
+Lancement retardé de 3 jours. Réponse de l’équipe plateforme : « On ne nous avait pas parlé de cette dépendance. »
+
+**Quand la frontière devient floue.** Le rate limiting commence par un simple plafond, puis viennent des règles par segment de clients, des limites selon l’heure, des exceptions par endpoint.
+<br />
+À un moment, on se demande si tout cela a encore sa place dans l’infrastructure. Comme le dit Charity Majors, cofondatrice de Honeycomb :
+
+> « Ce qu’il y a de plus dangereux dans un logiciel, c’est une couche qui prend en silence des décisions sur des données qu’elle ne comprend pas. »
+
+**Quand de moins en moins de gens peuvent modifier l’infrastructure.** Les personnes qui comprennent à la fois Kubernetes et le métier sont rares.
+<br />
+Une fois la logique d’exécution métier dans l’infrastructure, le nombre de personnes capables d’y toucher chute. C’est un vrai risque.
+
+## Comment trancher [#decision-criteria]
+
+Je ne me demande donc pas « faut-il le faire ou pas ? » mais « est-ce plus simple à gérer dans notre situation ? »
+
+Voici les critères que j’utilise, tirés de mon expérience :
+
+**Déléguer à l’infrastructure se justifie quand :**
+- la préoccupation est transverse à plusieurs services
+- le « quoi » et le « comment » se séparent nettement
+- la cohérence compte plus que l’adaptation à chaque service
+- le passage à l’infrastructure simplifie vraiment l’exploitation
+
+**Mieux vaut le garder dans chaque service quand :**
+- la façon d’exécuter est elle-même au cœur du métier (par exemple, une vérification de paiement en trois étapes)
+- les services ont besoin de comportements légèrement différents
+- l’équipe infra ne peut pas, de façon réaliste, comprendre le domaine
+- les règles changent trop vite pour le rythme de déploiement de l’infrastructure
+
+## Mon expérience avec Lynq [#my-experience-with-lynq]
+
+En développant Lynq Operator, je me suis retrouvé exactement sur cette frontière.
+
+Créer les ressources Kubernetes de chaque tenant, c’est de la logique métier. « Créer 2 Deployments et 1 Service pour ce tenant » est un besoin métier. J’ai pourtant choisi d’en déléguer l’exécution à un opérateur Kubernetes.
+
+La base contient l’information métier : quels tenants sont actifs. Les templates LynqForm déclarent les ressources à créer pour chacun. Lynq lit les deux et en fait de vraies ressources Kubernetes.
+
+C’est le même schéma que le GRL d’Uber : le métier définit, l’infrastructure exécute.
+
+Les développeurs du SaaS n’ont qu’à insérer une ligne en base. Pas besoin de connaître Kubernetes.
+<br />
+Les garde-fous, comme la politique de conflit et la politique de suppression, s’appliquent uniformément au niveau de l’infrastructure. Les ressources de chaque tenant sont créées exactement de la même façon : pas de dérive due à des manipulations à la main.
+
+Cela dit, je ne pense pas que ce soit le bon choix partout. Pour 10 tenants, un simple script est sans doute plus raisonnable que de développer un opérateur.
+
+## Pour conclure [#wrapping-up]
+
+Alors, peut-on confier la logique métier à l’infrastructure ?
+
+Ma réponse : oui, sous conditions.
+
+Si la définition et l’exécution des règles métier peuvent être séparées, si la définition reste entre les mains de l’équipe métier, et si la cohérence et l’efficacité de l’exploitation priment dans votre situation, alors déléguer l’exécution à l’infrastructure est un choix raisonnable.
+
+Mais l’histoire de l’ESB le montre : avec le temps, les frontières se brouillent. La tentation du « allez, juste ce petit truc en plus… » revient sans cesse, et un jour on découvre que l’infrastructure est devenue une « God Layer » où s’est entassé tout ce qui compte pour le métier.
+
+La vraie question est peut-être celle-ci : mettez-vous dans l’infrastructure la logique métier, ou seulement le moteur qui l’exécute ?
+<br />
+Aucun framework, aucun guide de bonnes pratiques ne tranchera à votre place. Il faut des gens pour le faire : des gens qui comprennent à la fois le métier et l’infrastructure, capables de regarder la frontière et de dire « la limite est ici, et voici pourquoi ».
+
+Je pense en revanche que le principe « l’infrastructure doit être bête », formulé il y a dix ans, est trop daté pour être suivi les yeux fermés. Pour moi, les service meshes, le CDC et les opérateurs Kubernetes sont des « exécutants fiables » : ils appliquent l’intention métier, chaque fois de la même façon. Rien à voir avec les « tuyaux intelligents » de l’époque des ESB.
+<br />
+Où placer la limite, c’est à vous de le dire.

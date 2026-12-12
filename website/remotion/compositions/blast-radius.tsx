@@ -17,6 +17,7 @@
 //   the RolloutFailed event. With maxSkew 0 there is no status.rollout (:450), so no phase is shown.
 import { interpolate, useCurrentFrame } from 'remotion';
 import { Badge, Callout, Chevron, Gate, Scene, Tile, Zone, between, ink, sec, springIn, type Step, type TileState } from '../kit';
+import { useTr } from '../strings';
 import { theme, type ThemeName } from '../theme';
 
 const TOTAL = 25;
@@ -90,6 +91,7 @@ const grid = (o: { x: number; y: number }, i: number) => ({
 export function BlastRadius({ themeName = 'dark', scenario = 'unbounded' }: { themeName?: ThemeName; scenario?: string }) {
   const t = theme(themeName);
   const frame = useCurrentFrame();
+  const tr = useTr();
   const sc: Scenario = scenario === 'bounded' ? 'bounded' : 'unbounded';
   const bounded = sc === 'bounded';
   const T = TIMES[sc];
@@ -120,7 +122,7 @@ export function BlastRadius({ themeName = 'dark', scenario = 'unbounded' }: { th
             <div style={{ width: `${timerP * 100}%`, height: 6, borderRadius: 3, background: t.status.progressing }} />
           </div>
           <div style={{ marginTop: 10, textAlign: 'center', fontFamily: t.font.mono, fontSize: 24, fontWeight: 600, color: ink(t, t.status.progressing) }}>
-            5 min
+            {tr('5 min')}
           </div>
         </div>
       ) : null}
@@ -131,15 +133,15 @@ export function BlastRadius({ themeName = 'dark', scenario = 'unbounded' }: { th
 
       {bounded ? (
         <>
-          <Callout t={t} x={WAIT.x + TILE / 2} y={WAIT.y + TILE + 36} text="waits" color={t.muted} frame={frame} fromSec={T.wait! + 0.4} toSec={T.stop!} />
-          <Callout t={t} x={GATE.x + TILE + 180} y={slotPos(1).y + TILE / 2} text="rollout Failed" color={t.status.failed} frame={frame} fromSec={T.stop! + 0.2} toSec={TOTAL} />
+          <Callout t={t} x={WAIT.x + TILE / 2} y={WAIT.y + TILE + 36} text="waits" max={100} color={t.muted} frame={frame} fromSec={T.wait! + 0.4} toSec={T.stop!} />
+          <Callout t={t} x={GATE.x + TILE + 180} y={slotPos(1).y + TILE / 2} text="rollout Failed" max={245} color={t.status.failed} frame={frame} fromSec={T.stop! + 0.2} toSec={TOTAL} />
         </>
       ) : null}
       <Callout
         t={t}
         x={pool.x + SPAN / 2}
         y={TOP + SPAN + 70}
-        text={`${hits} of 9 failed`}
+        text={tr('{n} of 9 failed').replace('{n}', String(hits))}
         color={t.status.failed}
         frame={frame}
         fromSec={bounded ? T.keep! + 0.3 : T.end}

@@ -1,0 +1,340 @@
+---
+title: "功能开关"
+description: "用数据库的布尔列作为每个客户的功能开关：改一列，就能设置环境变量，或创建、移除 Kubernetes 资源。"
+source: "7268158bff18"
+---
+<ExampleStage id="start" />
+
+为 50 个客户开启一项功能，通常意味着 50 次 Helm 升级或 50 次 kubectl edit。在这个示例中，一个功能开关就是数据库中的一列，Lynq 据此创建或移除每个客户的资源。
+
+<Callout type="info" title="开关何时生效">
+
+改动开关后，LynqHub 在下次同步时读取。下面两个 LynqHub 都设置了 `syncInterval: 1m`（该字段默认为 30s）。
+
+</Callout>
+
+## 工作原理 [#how-it-works]
+
+- **应用级开关**：开关的值以环境变量传给 Deployment。每个客户的 Deployment 都相同，由应用程序根据这些变量开启或关闭功能。
+- **基础设施级开关**：另一个 LynqHub 读取过滤后的数据库视图。开启开关的客户会得到额外的 Kubernetes 资源，例如 GPU 工作负载或后台 Worker；关闭开关的客户则没有这些资源。
+
+<Callout type="info" title="该用哪一种？">
+
+- **应用级**：功能只涉及代码（界面元素、API 端点、限流），不需要专门的基础设施。
+- **基础设施级**：功能需要专门的计算资源（GPU Pod、Webhook Worker、缓存集群），关闭时这些资源不应存在。
+
+</Callout>
+
+<ExampleStage id="schema" />
+
+## 数据库表结构 [#database-schema]
+
+```sql
+CREATE TABLE nodes (
+  node_id  VARCHAR(63) PRIMARY KEY,
+  is_active BOOLEAN DEFAULT TRUE,
+
+  -- Application-level flags (passed as env vars)
+  feature_sso              BOOLEAN DEFAULT FALSE,
+  feature_analytics        BOOLEAN DEFAULT FALSE,
+  feature_advanced_reports BOOLEAN DEFAULT FALSE,
+  feature_audit_logs       BOOLEAN DEFAULT TRUE,
+  feature_webhooks         BOOLEAN DEFAULT FALSE,
+
+  -- Infrastructure-level flag (controls whether a separate worker is provisioned)
+  feature_ai_assistant     BOOLEAN DEFAULT FALSE,
+
+  -- JSON for complex configuration values
+  feature_config JSON
+);
+```
+
+<ExampleStage id="flags-setup" />
+
+## 方案一：应用级开关 [#pattern-1-application-level-flags]
+
+一个 LynqForm 为每个客户创建一个 Deployment，开关以环境变量传入。
+
+### LynqHub [#lynqhub]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: production-nodes
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    syncInterval: 1m
+    mysql:
+      host: mysql.internal.svc.cluster.local
+      port: 3306
+      database: nodes_db
+      table: nodes
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    featureSso: feature_sso
+    featureAnalytics: feature_analytics
+    featureAdvancedReports: feature_advanced_reports
+    featureAuditLogs: feature_audit_logs
+    featureWebhooks: feature_webhooks
+    featureConfig: feature_config
+```
+
+### LynqForm [#lynqform]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: base-app
+  namespace: lynq-system
+spec:
+  hubId: production-nodes
+
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-app"
+      waitForReady: true
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}"
+        spec:
+          replicas: 2
+          selector:
+            matchLabels:
+              app: "{{ .uid }}"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}"
+            spec:
+              containers:
+                - name: app
+                  image: registry.example.com/node-app:v1.5.0
+                  env:
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    - name: FEATURE_SSO
+                      value: "{{ .featureSso }}"
+                    - name: FEATURE_ANALYTICS
+                      value: "{{ .featureAnalytics }}"
+                    - name: FEATURE_ADVANCED_REPORTS
+                      value: "{{ .featureAdvancedReports }}"
+                    - name: FEATURE_AUDIT_LOGS
+                      value: "{{ .featureAuditLogs }}"
+                    - name: FEATURE_WEBHOOKS
+                      value: "{{ .featureWebhooks }}"
+                    - name: FEATURE_CONFIG
+                      value: "{{ .featureConfig | toJson }}"
+                  ports:
+                    - containerPort: 8080
+                  resources:
+                    requests:
+                      cpu: 500m
+                      memory: 1Gi
+
+  services:
+    - id: svc
+      nameTemplate: "{{ .uid }}-app"
+      dependIds: ["app"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}"
+          ports:
+            - port: 80
+              targetPort: 8080
+```
+
+<ExampleStage id="flags-base" />
+
+基础应用使用客户这一行中的开关值。
+
+<ExampleStage id="flags-sso" />
+
+### 开启开关 [#enabling-a-flag]
+
+```sql
+-- Enable SSO for one node
+UPDATE nodes SET feature_sso = TRUE WHERE node_id = 'acme-corp';
+
+-- Gradual rollout: enable advanced reports for all pro+ customers
+UPDATE nodes SET feature_advanced_reports = TRUE
+WHERE plan_type IN ('pro', 'enterprise');
+```
+
+Lynq 在下次同步时更新 Deployment 的环境变量，Kubernetes 随后滚动更新 Pod。
+
+<ExampleStage id="flags-filter" />
+
+## 方案二：基础设施级开关 [#pattern-2-infrastructure-level-flags]
+
+另一个 LynqHub 读取过滤后的视图。视图里只有开启开关的客户，因此只有这些客户会得到额外的资源。
+
+### 数据库视图 [#database-view]
+
+```sql
+-- Only includes nodes where the AI assistant is enabled
+CREATE VIEW nodes_with_ai AS
+SELECT * FROM nodes
+WHERE is_active = TRUE AND feature_ai_assistant = TRUE;
+```
+
+### AI 工作负载的 LynqHub [#lynqhub-for-ai-workloads]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: nodes-with-ai
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    syncInterval: 1m
+    mysql:
+      host: mysql.internal.svc.cluster.local
+      port: 3306
+      database: nodes_db
+      table: nodes_with_ai   # filtered view
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    featureConfig: feature_config
+```
+
+### AI 工作负载的 LynqForm [#lynqform-for-ai-workloads]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: ai-assistant
+  namespace: lynq-system
+spec:
+  hubId: nodes-with-ai
+
+  deployments:
+    - id: ai-assistant
+      nameTemplate: "{{ .uid }}-ai"
+      waitForReady: true
+      timeoutSeconds: 300
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}-ai"
+        spec:
+          replicas: 1
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-ai"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-ai"
+            spec:
+              containers:
+                - name: ai-assistant
+                  image: registry.example.com/ai-assistant:v2.0.0
+                  env:
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    - name: OPENAI_API_KEY
+                      valueFrom:
+                        secretKeyRef:
+                          name: openai-credentials
+                          key: api-key
+                  ports:
+                    - containerPort: 8080
+                  resources:
+                    requests:
+                      cpu: 1000m
+                      memory: 2Gi
+                      nvidia.com/gpu: "1"
+                    limits:
+                      cpu: 2000m
+                      memory: 4Gi
+                      nvidia.com/gpu: "1"
+
+  services:
+    - id: svc
+      nameTemplate: "{{ .uid }}-ai"
+      dependIds: ["ai-assistant"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}-ai"
+          ports:
+            - port: 80
+              targetPort: 8080
+```
+
+<ExampleStage id="flags-enable" />
+
+### 开启与关闭 [#enabling-and-disabling]
+
+```sql
+-- Enable: node appears in the view → Lynq creates the AI Deployment
+UPDATE nodes SET feature_ai_assistant = TRUE WHERE node_id = 'acme-corp';
+```
+
+<ExampleStage id="flags-disable" />
+
+```sql
+-- Disable: node leaves the view → Lynq deletes the AI Deployment and frees the GPU
+UPDATE nodes SET feature_ai_assistant = FALSE WHERE node_id = 'acme-corp';
+```
+
+## 验证 [#verify-it-works]
+
+```bash
+# Pattern 1: env var reflected in running pod
+kubectl exec deployment/acme-corp-app -- env | grep FEATURE_SSO
+# FEATURE_SSO=1
+
+# Pattern 2: AI LynqNode exists only for enabled nodes
+kubectl get lynqnodes -n lynq-system -l lynq.sh/hub=nodes-with-ai
+# NAME                       READY   DESIRED   AGE
+# acme-corp-ai-assistant     True    2/2       5m
+# (other nodes not listed — they have no AI resources)
+
+# After disabling:
+kubectl get lynqnode acme-corp-ai-assistant -n lynq-system
+# Error from server (NotFound): ...
+kubectl get deployment acme-corp-ai
+# Error from server (NotFound): ...  ← GPU freed
+```
+
+## 注意事项 [#caveats]
+
+- 方案一改动开关会重启 Pod，因为环境变量变化时，Kubernetes 会滚动更新 Deployment。如果你的应用不能接受滚动更新，请从 ConfigMap 或远程配置系统读取运行时开关。
+- 方案二的资源在 LynqHub 下次同步时创建或移除，最多延迟一个 `syncInterval`（1m）。调低 `syncInterval` 可以缩短延迟，但会增加数据库查询。
+- 视图依赖开关列的列名。重命名开关列时，请同时更新视图和 `extraValueMappings`。
+
+## 另请参阅 [#see-also]
+
+- [蓝绿部署](/examples/blue-green)：同样用一列作为开关，控制流量走向。
+- [配置数据源](/docs/guides/datasource)：用数据库视图作为 LynqHub 的数据源。
+- [模板](/docs/guides/templates)：用 `toJson` 等模板函数处理结构化配置。

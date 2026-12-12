@@ -1,0 +1,97 @@
+---
+title: "Essayez Lynq dans votre navigateur : le Playground"
+description: "Le Playground fait tourner le moteur de rendu de Lynq et une table SQLite dans un onglet. Modifiez les lignes en SQL, appliquez un LynqForm avec kubectl et voyez les objets que le contrôleur créerait."
+date: 2026-12-08
+author: Lynq Team
+tags: [playground]
+source: "7670458d6e8b"
+---
+{/* verified against: website/lib/i18n/playground/en.ts, website/components/repl, scripts/check-wasm.mjs */}
+
+Le [Playground](/playground) permet d’essayer Lynq sans cluster. Vous modifiez une table en SQL, vous
+changez un LynqForm et l’appliquez avec kubectl, et vous voyez les LynqNodes et les objets que Lynq génère
+pour chaque ligne. Tout se passe dans l’onglet : rien à installer, rien n’en sort.
+
+<Illustration id="playground-engine" />
+
+## Qu’est-ce qui est réel, qu’est-ce qui est simulé ? [#what-is-real-and-what-is-simulated]
+
+- **La table est un vrai SQLite.** Il tourne dans l’onglet, en WebAssembly, avec les données du `rows.sql`
+  de l’exemple. Le LynqHub le lit avec le vrai code de requête de Lynq : les correspondances de colonnes et
+  le filtre `activate` se comportent comme avec votre base.
+- **Le rendu est celui de Lynq.** Le code Go qui transforme un LynqForm et une ligne en objets est compilé
+  en WebAssembly et tourne dans l’onglet. C’est le même code que celui des contrôleurs et de `lynq render`.
+  À chaque build, on vérifie qu’il produit le même résultat que les tests Go (`check-wasm`).
+- **Le cluster est simulé.** Le Playground garde ce que Lynq a généré et répond lui-même à `kubectl get`,
+  `describe` et `apply`. Les Deployments et les Services de l’application d’exemple tournent sur
+  [Webernetes](https://github.com/ngrok/webernetes), un portage partiel de Kubernetes dans le navigateur,
+  signé ngrok : il crée les ReplicaSets et les pods et leur achemine le trafic des Services, si bien que
+  vous pouvez ouvrir l’application d’un client. Leur temps de démarrage est simulé, pas mesuré.
+
+Ce que vous voyez est donc ce que le contrôleur appliquerait pour ces lignes. Ce qui se passe ensuite
+sur un cluster, il faut un vrai cluster pour le voir.
+
+## Que montre la visite guidée ? [#what-does-the-guided-session-cover]
+
+Elle suit l’exemple `customer-web` : un Deployment et un Service par client actif. À chaque étape, le
+Playground peut lancer les commandes pour vous :
+
+1. **Une table pilote le cluster.** Regardez les lignes et les LynqNodes côte à côte.
+2. **Activer un client.** Activez une ligne : son LynqNode et ses ressources apparaissent à la
+   synchronisation suivante.
+3. **Ajouter un client.** Insérez une ligne : le moteur génère ses ressources comme le ferait le contrôleur.
+4. **Modifier le LynqForm.** Ajoutez-y une ConfigMap et appliquez : chaque LynqNode reçoit la sienne.
+5. **Tout casser exprès.** Utilisez une variable que le hub ne mappe pas. Le rendu de la ressource échoue,
+   celles qui en dépendent sont ignorées et le LynqNode passe en Degraded, avec l’erreur du moteur.
+6. **Réparer, puis désactiver un client.** Son LynqNode et ses ressources sont supprimés.
+
+Ensuite, **Préréglages et données** propose d’autres LynqForms pour les mêmes lignes : une base de données par
+client, un environnement de preview, des tâches planifiées, une Application Argo CD.
+
+## Que peut-on y faire d’autre ? [#what-else-can-i-do-there]
+
+- Taper n’importe quelle commande SQL ou kubectl dans le terminal. `help` liste ce qui fonctionne.
+- Modifier `lynqform.yaml` ou `lynqhub.yaml`, enregistrer, puis appliquer, comme sur un cluster.
+- Dans la vue topologique, cliquer sur une ligne pour l’activer ou la désactiver, ou sur une carte pour
+  voir son YAML.
+- L’utiliser en anglais, coréen, japonais, chinois, espagnol, allemand, français ou portugais.
+
+## Ce que le Playground ne montre pas [#what-does-this-not-cover]
+
+- **Votre base de données.** La table vit dans l’onglet. Pour lire la vôtre, [installez Lynq](/docs/install).
+- **Le comportement d’un cluster.** Délais de readiness, rythme fixé par `maxSkew`, conflits avec d’autres
+  field managers, correction de la dérive : il faut un vrai cluster. Commencez par le
+  [Démarrage rapide](/docs/quickstart) ou par les scénarios Killercoda de la page
+  [Essayer Lynq](/docs/try).
+- **Le passage à l’échelle.** Le Playground est fait pour quelques lignes.
+
+## FAQ [#faq]
+
+### Quelle différence avec `lynq render` ? [#how-is-this-different-from-lynq-render]
+
+Le code de rendu est le même. `lynq render` tourne sur votre machine, lit des lignes dans un fichier CSV ou
+JSON et affiche les objets : idéal en CI. Le Playground ajoute une table modifiable et une visite qui montre
+comment les LynqNodes la suivent. Voir la [référence de la CLI](/docs/reference/cli).
+
+### Des données sont-elles envoyées à un serveur ? [#is-anything-sent-to-a-server]
+
+Non. La table, le moteur et le cluster simulé tournent tous dans l’onglet.
+
+### Peut-on partir de son propre LynqForm ? [#can-i-start-from-my-own-lynqform]
+
+Oui. Ouvrez `lynqform.yaml`, remplacez-le par le vôtre et appliquez-le. Ses variables doivent être des
+colonnes mappées par le hub : s’il en manque une, le rendu échoue, comme sur un cluster.
+
+## Merci [#thanks]
+
+Le Playground repose sur deux projets open source : [Webernetes](https://github.com/ngrok/webernetes), de
+ngrok, qui fait tourner les workloads de l’application d’exemple dans l’onglet, et
+[sql.js](https://github.com/sql-js/sql.js), qui fait tourner la table. Merci à leurs auteurs.
+
+Webernetes est sous licence Apache-2.0 et contient du code dérivé de Kubernetes (Copyright The Kubernetes
+Authors). Il n’est ni affilié au projet Kubernetes, à la CNCF ou à la Linux Foundation, ni approuvé par
+eux, et Lynq non plus. sql.js est sous licence MIT. Les textes de leurs licences, le fichier NOTICE de
+Webernetes et ceux de tous les autres paquets servis par le site sont sur la page
+[Mentions des composants tiers](/notices).
+
+Ouvrez le [Playground](/playground).

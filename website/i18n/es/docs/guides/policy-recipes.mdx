@@ -1,0 +1,342 @@
+---
+title: "Ejemplos de políticas"
+description: "Cuatro formas de combinar creationPolicy, deletionPolicy, conflictPolicy y patchStrategy en un LynqForm: un PVC, un Job de inicialización, el Deployment de una aplicación y un ConfigMap que se conserva."
+source: "6dfdec29c2fb"
+---
+Cada tipo de recurso pide su propia combinación de `creationPolicy`, `deletionPolicy`, `conflictPolicy` y `patchStrategy`. Aquí tienes cuatro ejemplos: un PVC, un Job de inicialización, el Deployment de una aplicación y un ConfigMap que sobrevive a su nodo.
+
+## Resumen [#overview]
+
+| Ejemplo | Caso de uso | Patrón | Políticas |
+|---------|----------|-------------|----------|
+| [Ejemplo 1](#example-1-stateful-data-pvc) | Datos persistentes | No cambia y se conserva | `Once + Retain + Stuck` |
+| [Ejemplo 2](#example-2-init-job) | Preparación inicial | Se ejecuta una vez y se elimina | `Once + Delete + Force` |
+| [Ejemplo 3](#example-3-application-deployment) | Aplicación principal | Se sincroniza y se elimina | `WhenNeeded + Delete + Stuck` |
+| [Ejemplo 4](#example-4-shared-infrastructure) | Configuración compartida | Se sincroniza y se conserva | `WhenNeeded + Retain + Force` |
+
+## Árbol de decisión [#decision-tree]
+
+Responde a estas preguntas para elegir una combinación:
+
+```mermaid
+flowchart TD
+    Start([Elige una combinación])
+    Q1{¿Guarda datos<br/>persistentes?}
+    Q2{¿Se ejecuta una sola vez?}
+    Q3{¿Debe conservarse al<br/>eliminar el nodo?}
+
+    Result1[Ejemplo 1: PVC<br/>Once + Retain + Stuck]
+    Result2[Ejemplo 2: Job de inicialización<br/>Once + Delete + replace]
+    Result3[Ejemplo 3: Deployment de la app<br/>WhenNeeded + Delete + Stuck]
+    Result4[Ejemplo 4: configuración compartida<br/>WhenNeeded + Retain + Force]
+
+    Start --> Q1
+    Q1 -->|Sí| Result1
+    Q1 -->|No| Q2
+    Q2 -->|Sí| Result2
+    Q2 -->|No| Q3
+    Q3 -->|Sí| Result4
+    Q3 -->|No| Result3
+
+    class Result1,Result2,Result3,Result4 ok
+```
+
+## Ejemplo 1: datos persistentes (PVC) [#example-1-stateful-data-pvc]
+
+**Caso de uso:** almacenamiento que se conserva cuando se elimina su LynqNode.
+
+### Configuración [#configuration]
+
+```yaml
+persistentVolumeClaims:
+  - id: data
+    creationPolicy: Once        # Create only once
+    deletionPolicy: Retain      # Keep data after node deletion
+    conflictPolicy: Stuck       # Don't overwrite existing PVCs
+    patchStrategy: apply        # Standard SSA
+    nameTemplate: "{{ .uid }}-data"
+    spec:
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 10Gi
+```
+
+### Por qué estas políticas [#rationale]
+
+- **`Once`**: el spec de un PVC no debería cambiar después de crearlo. Muchas storage classes no permiten cambiar el tamaño.
+- **`Retain`**: el PVC se crea sin ownerReference, así que el recolector de basura no lo elimina junto con el LynqNode.
+- **`Stuck`**: si al crearlo resulta que ya existe un PVC de otro propietario, Lynq no lo sobrescribe.
+- **`apply`**: Server-Side Apply, la estrategia predeterminada.
+
+### Cómo se comporta [#key-behaviors]
+
+- Se crea una vez y no se actualiza, aunque cambie la plantilla.
+- Se conserva al eliminar el LynqNode. Lynq lo sigue mediante etiquetas.
+- Los conflictos solo se detectan cuando Lynq lo crea por primera vez.
+- Cuando ya tiene la anotación `created-once`, Lynq no vuelve a llamar a `ApplyResource` para él.
+
+### Si eliminas y recreas el nodo [#delete-and-recreate-scenario]
+
+<Callout type="warn" title="Limitación de creationPolicy: Once">
+
+Con `creationPolicy: Once`, el operador omite cualquier recurso que tenga la anotación `created-once`. Al recrear el LynqNode:
+
+- Lynq no vuelve a adoptar el recurso.
+- El recurso sigue marcado como huérfano.
+- No se detectan conflictos, porque no se llama a `ApplyResource`.
+- El recurso cuenta como Ready, pero Lynq no lo gestiona.
+
+</Callout>
+
+Esto es lo que ocurre con un PVC llamado `acme-data`:
+
+```mermaid
+sequenceDiagram
+    participant User as Usuario
+    participant Node as LynqNode
+    participant Operator as Operador
+    participant PVC as PVC (acme-data)
+
+    Note over Node,PVC: Fase 1: estado inicial
+    User->>Node: Crea el nodo (uid: acme)
+    Node->>Operator: Reconciliación
+    Operator->>PVC: Crea el PVC<br/>+ created-once: true<br/>SIN ownerReference
+    Note over PVC: Activo, se aplica una sola vez
+
+    Note over Node,PVC: Fase 2: eliminación
+    User->>Node: Elimina el nodo
+    Node->>Operator: Se ejecuta el finalizer
+    Operator->>PVC: Añade etiquetas de huérfano<br/>(created-once: true SIGUE AHÍ)
+    Note over PVC: Huérfano, pero existe<br/>orphaned: true<br/>created-once: true
+
+    Note over Node,PVC: Fase 3: se recrea con el mismo UID
+    User->>Node: Crea el nodo (uid: acme)
+    Node->>Operator: Reconciliación
+    Operator->>PVC: ¿Existe y tiene created-once?
+    PVC-->>Operator: Sí, tiene created-once
+    Operator->>Operator: LO OMITE y continúa<br/>Cuenta como Ready<br/>NO llama a ApplyResource
+    Note over PVC: SIGUE HUÉRFANO<br/>orphaned: true sigue ahí<br/>created-once: true sigue ahí
+```
+
+Para recuperarlo, quita la anotación a mano:
+
+```bash
+# Remove the created-once annotation to allow re-adoption
+kubectl annotate pvc acme-data lynq.sh/created-once-
+
+# Next reconciliation will call ApplyResource and remove orphan markers
+```
+
+---
+
+## Ejemplo 2: Job de inicialización [#example-2-init-job]
+
+**Caso de uso:** una tarea de inicialización que se ejecuta una vez por nodo y se elimina con él.
+
+Si quieres ejecutar una migración en cada revisión nueva, o que el nodo dependa de su resultado, usa un [hook de ciclo de vida](/docs/concepts/lifecycle-hooks) `preApply`. El hook se ejecuta una vez por revisión. Si falla, bloquea la revisión y deja el nodo en `Degraded`. Además, su Job no cuenta como recurso del nodo. Reserva esta receta para un Job que se ejecute una sola vez en la vida del nodo.
+
+### Configuración [#configuration-1]
+
+```yaml
+jobs:
+  - id: init
+    creationPolicy: Once        # Run only once
+    deletionPolicy: Delete      # Clean up after node deletion
+    conflictPolicy: Force       # No effect with patchStrategy: replace
+    patchStrategy: replace      # Exact job spec
+    nameTemplate: "{{ .uid }}-init"
+    spec:
+      apiVersion: batch/v1
+      kind: Job
+      spec:
+        template:
+          spec:
+            containers:
+            - name: init
+              image: busybox
+              command: ["sh", "-c", "echo Initializing {{ .uid }}"]
+            restartPolicy: Never
+```
+
+### Por qué estas políticas [#rationale-1]
+
+- **`Once`**: un cambio de plantilla no vuelve a ejecutar el Job.
+- **`Delete`**: cuando se elimina el nodo, el historial del Job ya no hace falta.
+- **`Force`**: en esta combinación no tiene efecto. Solo actúa con Server-Side Apply (`patchStrategy: apply`); con `replace`, Lynq escribe el Job con un Update normal.
+- **`replace`**: el Job del clúster coincide exactamente con el spec de la plantilla.
+
+### Cómo se comporta [#key-behaviors-1]
+
+- Se ejecuta una vez mientras el Job exista.
+- El recolector de basura de Kubernetes lo elimina junto con el LynqNode (por el ownerReference).
+- Si alguien lo elimina, Lynq lo recrea y el Job vuelve a ejecutarse. La anotación `created-once` está en el propio Job y desaparece con él.
+
+---
+
+## Ejemplo 3: Deployment de la aplicación [#example-3-application-deployment]
+
+**Caso de uso:** la aplicación principal, que sigue todos los cambios de la plantilla y se elimina con el nodo.
+
+### Configuración [#configuration-2]
+
+```yaml
+deployments:
+  - id: app
+    creationPolicy: WhenNeeded  # Keep updated
+    deletionPolicy: Delete      # Clean up on deletion
+    conflictPolicy: Stuck       # Safe default
+    patchStrategy: apply        # Kubernetes best practice
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: 2
+        selector:
+          matchLabels:
+            app: "{{ .uid }}"
+        template:
+          metadata:
+            labels:
+              app: "{{ .uid }}"
+          spec:
+            containers:
+            - name: app
+              image: "nginx:latest"
+```
+
+### Por qué estas políticas [#rationale-2]
+
+- **`WhenNeeded`**: el Deployment sigue a la plantilla y a los datos de la fila.
+- **`Delete`**: el recolector de basura lo elimina gracias al ownerReference.
+- **`Stuck`**: si hay un conflicto, Lynq no aplica el recurso para que alguien lo revise, en lugar de imponerse al otro field manager.
+- **`apply`**: Server-Side Apply deja los campos que no están en la plantilla en manos de sus otros field managers.
+
+### Cómo se comporta [#key-behaviors-2]
+
+- Se reaplica cada vez que cambia la plantilla o la fila.
+- Los cambios manuales se revierten la próxima vez que se aplica, siempre que el campo no tenga otro field manager como propietario. Si lo tiene, con `Stuck` es un conflicto.
+- Los campos que no están en la plantilla quedan en manos de otros controladores.
+- Se elimina, con sus ReplicaSets y Pods, al eliminar el LynqNode.
+- Se detiene si hay un conflicto.
+
+---
+
+## Ejemplo 4: infraestructura compartida [#example-4-shared-infrastructure]
+
+**Caso de uso:** configuración que sigue a la plantilla, pero se conserva al eliminar el nodo, para depurar o porque otros recursos la usan.
+
+### Configuración [#configuration-3]
+
+```yaml
+configMaps:
+  - id: shared-config
+    creationPolicy: WhenNeeded  # Maintain config
+    deletionPolicy: Retain      # Keep config for investigation
+    conflictPolicy: Force       # Operator manages configs
+    patchStrategy: apply        # SSA
+    nameTemplate: "{{ .uid }}-shared-config"
+    spec:
+      apiVersion: v1
+      kind: ConfigMap
+      data:
+        config.json: |
+          {
+            "tenantId": "{{ .uid }}",
+            "environment": "production",
+            "version": "1.0"
+          }
+```
+
+### Por qué estas políticas [#rationale-3]
+
+- **`WhenNeeded`**: los datos del ConfigMap siguen a la plantilla y a la fila.
+- **`Retain`**: puede que otros recursos lo usen o que lo necesites para depurar. Se crea sin ownerReference, así que no se elimina con el nodo.
+- **`Force`**: Lynq pasa a ser el propietario de los campos en conflicto.
+- **`apply`**: Server-Side Apply, necesario para usar `Force`.
+
+### Cómo se comporta [#key-behaviors-3]
+
+- Se reaplica cada vez que cambia la plantilla o la fila.
+- Si hay campos en conflicto, Lynq pasa a ser su propietario.
+- Se conserva al eliminar el LynqNode. Lynq lo sigue mediante etiquetas.
+- Pueden usarlo recursos que no son del nodo.
+
+### Si eliminas y recreas el nodo con WhenNeeded [#delete-and-recreate-with-whenneeded]
+
+A diferencia del PVC con `Once` del ejemplo 1, Lynq vuelve a adoptar un recurso con `WhenNeeded` cuando se recrea el LynqNode. La próxima vez que lo aplica, le quita las marcas de huérfano:
+
+```mermaid
+sequenceDiagram
+    participant User as Usuario
+    participant Node as LynqNode
+    participant Operator as Operador
+    participant ConfigMap as ConfigMap<br/>(acme-shared-config)
+
+    Note over Node,ConfigMap: Fase 1: se actualiza
+    User->>Node: Crea el nodo (uid: acme)
+    Node->>Operator: Reconciliación
+    Operator->>ConfigMap: Crea el ConfigMap<br/>Etiquetas: lynqnode=acme-web<br/>SIN ownerReference
+    Note over ConfigMap: Activo y gestionado<br/>Sigue a la plantilla
+
+    User->>Node: Cambia la plantilla<br/>(datos de configuración)
+    Node->>Operator: Reconciliación
+    Operator->>ConfigMap: Aplica los cambios<br/>Force si hay conflicto
+    Note over ConfigMap: Actualizado con los datos nuevos
+
+    Note over Node,ConfigMap: Fase 2: se elimina el nodo, se conserva el recurso
+    User->>Node: Elimina el nodo
+    Node->>Operator: Se ejecuta el finalizer
+    Operator->>ConfigMap: Quita las etiquetas de seguimiento<br/>Añade etiquetas de huérfano
+    Note over ConfigMap: Huérfano, pero existe<br/>Conserva los últimos datos
+
+    Note over Node,ConfigMap: Fase 3: se adopta de nuevo y vuelve a actualizarse
+    User->>Node: Crea el nodo (uid: acme)
+    Node->>Operator: Reconciliación
+    Operator->>ConfigMap: ¿Existe y es huérfano?
+    ConfigMap-->>Operator: Sí, es huérfano
+    Operator->>ConfigMap: Lo adopta y aplica los cambios
+    Note over ConfigMap: Activo y gestionado otra vez<br/>Vuelve a actualizarse
+
+    User->>Node: Cambia la plantilla<br/>(más cambios)
+    Node->>Operator: Reconciliación
+    Operator->>ConfigMap: Aplica los cambios
+    Note over ConfigMap: Se sincroniza con cada cambio
+```
+
+En qué se diferencian los ejemplos 4 y 1:
+
+| Aspecto | Ejemplo 1 (PVC)<br />Once + Retain | Ejemplo 4 (ConfigMap)<br />WhenNeeded + Retain |
+|--------|-----------------------------------|-----------------------------------------------|
+| **Actualizaciones** | Ninguna después de crearse | Con cada cambio de plantilla o de fila |
+| **Se conserva** | Sí, queda huérfano al eliminar el nodo | Sí, queda huérfano al eliminar el nodo |
+| **Lynq lo vuelve a adoptar** | No, se omite por `created-once` | Sí, la próxima vez que se aplica tras recrear el nodo |
+| **Se impone a otros propietarios** | No (`Stuck`) | Sí (`Force`) |
+
+---
+
+## Comparación de las combinaciones [#policy-combinations-summary]
+
+| Aspecto | PVC (datos) | Job de inicialización | Deployment de la aplicación | Configuración compartida |
+|--------|----------------|----------|----------------|---------------|
+| **CreationPolicy** | `Once` | `Once` | `WhenNeeded` | `WhenNeeded` |
+| **DeletionPolicy** | `Retain` | `Delete` | `Delete` | `Retain` |
+| **ConflictPolicy** | `Stuck` | `Force` | `Stuck` | `Force` |
+| **PatchStrategy** | `apply` | `replace` | `apply` | `apply` |
+| **ownerReference** | No | Sí | Sí | No |
+| **Actualizaciones** | Nunca | Nunca | Con cada cambio | Con cada cambio |
+| **Sobrevive al nodo** | Sí | No | No | Sí |
+| **Limpieza** | Manual | Recolector de basura | Recolector de basura | Manual |
+| **Corrige desviaciones** | No (`Once`) | No (`Once`) | Sí | Sí |
+| **Si hay conflicto** | Se detiene | Sin efecto con `replace` | Se detiene | Lynq pasa a ser el propietario |
+
+## Ver también [#see-also]
+
+- [Políticas](/docs/concepts/policies): qué hace cada política
+- [Ignorar campos](/docs/guides/field-ignore): deja campos concretos fuera de la sincronización
+- [Dependencias](/docs/concepts/dependencies): el orden de los recursos
+- [Solución de problemas](/docs/operate/troubleshooting): problemas habituales con las políticas

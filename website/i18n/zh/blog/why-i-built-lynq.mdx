@@ -1,0 +1,180 @@
+---
+title: "我为什么做 Lynq：从内部工具到开源项目 👶"
+description: "一个内部用的部署 Operator 是怎么变成 Lynq 的，“基础设施即数据”的想法又从何而来。"
+date: 2025-12-17
+author: Tim Kang
+tags:
+  - Infrastructure as Data
+  - RecordOps
+  - Open Source
+source: "3da8d332c3b9"
+---
+<Callout type="info" title="这是一篇旧文">
+
+这篇文章写于项目早期，用的还是当时的内部叫法（比如“Tenant”“TenantRegistry”）。它们后来改名为 LynqNode、LynqHub、LynqForm，概念没有变。
+
+</Callout>
+
+Lynq 最初是我写的一个内部 Operator，因为用 Terraform 给每个客户部署资源，实在太慢了。现在，它是一个开源项目。
+
+这篇文章讲三件事：当初内部的“Tenant Operator”怎么变成了 Lynq，我为什么把这种做法叫作“基础设施即数据”，以及我和 Ansible 作者 Michael DeHaan 关于现代基础设施复杂性的一次交流。
+
+## 起点：Terraform 撑不住了 [#the-beginning-hitting-terraforms-limits]
+
+2023 年，我在运营一个 SaaS 平台，负责给每个客户部署 Kubernetes 资源。Deployment、Service、Ingress、ConfigMap……每个客户要的资源结构几乎一模一样，区别只是客户 ID 和几个配置值。
+
+一开始，我用的是 Terraform。我把一切都干净地抽象成模块，按客户管理资源。客户都是企业主，部署时等一会儿也没关系，所以有段时间一直挺好用。
+
+但客户越来越多，问题就来了。同步 Terraform 状态、部署资源的时间，跟着客户数量等比例增长。到后来，我得先跑 `terraform apply`，去忙别的，过很久再回来看 plan，然后确认应用。
+
+```bash
+# This flow repeated every time
+terraform plan -out=tfplan  # ... wait 10 minutes
+# (go do something else, come back)
+terraform apply tfplan      # ... wait again
+```
+
+它很稳定，但终究是件琐碎的重复劳动。而重复劳动，正是工程师该自动化掉的东西。
+
+“客户数据明明已经在数据库里了，为什么我每次还要手动同步？”
+
+Lynq 就是从这个问题开始的。
+
+## Tenant Operator 诞生 [#the-birth-of-tenant-operator]
+
+我决定写一个 Kubernetes Operator，取名“Tenant Operator”，因为当时的目标就是解决多租户 SaaS 的客户资源部署。
+
+第一版很简单：
+
+1. 定期查询 MySQL 数据库，找出启用的客户
+2. 按预先定义的模板，为每个客户创建 Kubernetes 资源
+3. 清理已停用客户的资源
+
+```yaml
+# Early TenantRegistry (now LynqHub)
+apiVersion: kubernetes-tenants.org/v1
+kind: TenantRegistry
+spec:
+  source:
+    mysql:
+      query: "SELECT id, domain, plan FROM customers WHERE active = 1"
+```
+
+开发了几个星期，第一版完成，200 多个客户的资源都开始从数据库同步。新客户注册，几秒内所有资源就创建好了；合同到期，我在数据库里把 `is_active` 改成 `false`，资源就清理掉了。再也不用等 `terraform apply` 了。
+
+## “这东西是不是也能用在别处？” [#could-this-be-used-elsewhere]
+
+用着用着，我发现这个模式不只适用于租户：**根据数据库里的行部署 Kubernetes 资源，不管这些行描述的是什么。**
+
+就在那时，我决定把它开源。遇到这个问题的，应该不只我一个。
+
+## 改造成通用工具 [#refactoring-for-general-use]
+
+决定开源之后，我做的第一件事就是让接口更通用。我们团队只有一种数据源，所以我重新设计了接口，让别的团队也能为自己的数据源添加适配器。
+
+“tenant”“customer”这些业务术语，换成了更抽象的概念：
+
+| 改名前 | 改名后 |
+|--------|-------|
+| TenantRegistry | LynqHub |
+| TenantTemplate | LynqForm |
+| Tenant | LynqNode |
+| customer_id | uid |
+| domain | （改用 extraValueMappings，不再限定用途） |
+
+我也开始收集使用场景。除了大方向，还冒出来一些小点子：
+
+- 把数据库里的数据同步到 ConfigMap 或 Secret
+- 把数据库当成简单的任务队列，插入数据就自动创建 Job
+- 在边缘计算里，根据中心数据库的设备列表，给每个节点部署工作负载
+- 在学习平台上，根据学生的报名信息，自动生成各自的实验环境
+
+都不是什么革命性的点子，只是平时干活时会想“要是能和 K8s 打通就好了”的那些事。
+
+“Tenant”这个名字已经不合适了。这个工具能连接的，远不只是租户。
+
+所以我给它取名“Lynq”，由“link”变化而来，意思是把外部数据和 Kubernetes 连接起来。
+
+## 基础设施即数据 [#infrastructure-as-data]
+
+做 Lynq 的过程中，我意识到，自己用的方法和传统的基础设施即代码（IaC）不一样。
+
+**基础设施即代码**，是用代码来定义基础设施，代表有 Terraform、Pulumi、CDK。但 IaC 也有局限：
+
+- 难以应对动态的需求（难道每来一个新客户，就改一次代码？）
+- 外部系统变了，很难马上跟上
+- 管理大量相似的资源，效率不高
+
+Lynq 的做法不同：用模板定义基础设施的“结构”，至于要部署“什么”，由数据来决定。
+
+```
+IaC: Code → Infrastructure
+IaD: Data + Template → Infrastructure
+```
+
+这样，需要放进 Git 做版本管理的，只有包含重复结构的模板。那些重复的具体数据，则来自一个动态维护的数据库，也就是唯一可信的数据源。
+
+我决定把这种做法叫作**基础设施即数据（Infrastructure as Data，IaD）**，从运维的角度看，也可以叫 **RecordOps**：数据库里的每一行，就是一个运维单位。
+
+（也许有人会说，数据库的 schema 和数据同样可以当作代码来管理，所以这不过是 IaC 的一个子集或变体。这话有道理，我也还在想。）
+
+## 和 Michael DeHaan 的一次交流 [#a-conversation-with-michael-dehaan]
+
+整理“基础设施即数据”这个概念时，我想到了 Ansible 的作者 Michael DeHaan。他在 2013 年写过，要把基础设施建模成“基于文本、走中间路线、由数据驱动的策略”。于是我给他发了封邮件，想听听他对 RecordOps 的看法。
+
+他回信了，不过和我预想的不一样。他离开这个领域快 10 年了，对整个现代基础设施生态都持怀疑态度。
+
+> “YAML 成了怪物，这话没错。几乎没有什么能检查它，而且每个工具都有自己的一套 YAML 方言，根本记不住。”
+
+> “现在大多数开发者的时间，都花在部署和改 YAML 上。他们几乎个个都更想写代码，却好像没意识到，自己走进了一个陷阱。”
+
+> “2000 年代初的三层架构就挺好。ELB、负载均衡器，再加一层缓存就够了……现在要操心的东西太多了。”
+
+然后，他问了一个很尖锐的问题：**“这难道不是在给一个已经很复杂的生态，再添一层复杂吗？”**
+
+说实话，这一点我也想过，只是一直埋头干活，没有好好琢磨。他说，复杂性本身已经成了一门“经济”：有了复杂性，才能卖解决复杂性的“方案”。本来也许两个 IT 人员就够的地方，现在要养一整个团队专门做云运维，结果还是经常宕机。
+
+我同意，对大多数公司来说，Kubernetes 是大材小用。但有了 Kubernetes，很少的人也能管好大规模、会自愈的基础设施，至少我这里是这样。5 年多来，我们只有两个人，一直运行着 1,000 多个容器，很少在睡觉时被叫醒。没有它，我根本不敢想给 200 多个租户各自提供独立的环境。
+
+聊完之后，Lynq 的目标清晰了：用最少的复杂性，帮人管好大规模、重复的基础设施。可以的话，要比以前更简单。YAML 难用，这没什么可辩的，但 Kubernetes 生态里的每个人，终究都在想办法用它。
+
+## 融入运维经验 [#baking-in-operational-experience]
+
+我把运营 Tenant Operator 时攒下的经验，都放进了 Lynq。
+
+由数据驱动的同步，会碰到各种情况：有时要手动改已经同步过的资源，有时要强制同步，有时资源创建过一次就不该再创建。工程师要能控制资源的整个生命周期。监控、日志和事件虽说是基本功能，要做得成体系却不容易。
+
+我最近做的功能是 [maxSkew](/blog/maxskew-implementation-lessons)。它限制同时更新多少个 LynqNode，这样改一次模板，不会让几百个已经部署好的租户同时受影响。
+
+<Illustration id="rollout-maxskew" />
+
+正是这些一个个加上去的安全机制，让我敢放心地把它用在生产环境。
+
+## Lynq 的愿景 [#lynqs-vision]
+
+写这篇文章时，Lynq 只支持轮询一种数据源。下面是我当时定下的目标。
+
+### 短期目标（v1.x ~ v2.0） [#short-term-goals-v1x--v20]
+
+- **支持多种数据源**：PostgreSQL、MongoDB、REST API、GraphQL
+- **更高级的滚动更新方式**：支持金丝雀发布和蓝绿发布
+- **更好的可观测性**：更详细的指标和链路追踪
+
+### 长期愿景 [#long-term-vision]
+
+- **跨集群同步**：在多个 Kubernetes 集群上做到一致的部署
+- **双向同步**：把 Kubernetes 的状态反映回外部系统
+
+说到底，部署和运维已经变得太复杂，我希望它们能简单一些。
+
+## 写在最后 [#closing]
+
+做 Lynq，最初只是为了解决我自己的问题。做着做着，发现它的用武之地比想象中大，于是决定分享出来。
+
+人事系统、CRM、项目管理工具、物联网平台……这些系统里，都有可以和基础设施连起来的数据。把这种连接自动化，就是 Lynq 要做的事。
+
+如果你也遇到了类似的问题，不妨试试 [Lynq](https://github.com/k8s-lynq/lynq)。有反馈或想法，欢迎到 GitHub Issues 或 Discussions 聊聊。
+
+---
+
+*Lynq 是一个开源项目，欢迎到 [GitHub](https://github.com/k8s-lynq/lynq) 查看代码、参与贡献。*

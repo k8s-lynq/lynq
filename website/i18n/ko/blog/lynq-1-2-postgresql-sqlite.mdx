@@ -1,0 +1,59 @@
+---
+title: "Lynq 1.2: PostgreSQL과 SQLite 데이터소스 지원"
+description: Lynq 1.2부터 PostgreSQL의 테이블과 뷰, SQLite 파일도 MySQL과 똑같은 매핑과 LynqNode 라이프사이클로 읽습니다. lynq render를 추가하고, 충돌과 멈춘 롤아웃을 보고하는 방식도 바로잡았습니다.
+date: 2026-12-08
+author: Lynq Team
+tags: [release, datasources]
+source: "963a6f9ea53a"
+---
+{/* verified against: CHANGELOG.md [1.2.0], examples/datasources, docs/guides/datasource.mdx */}
+
+Lynq 1.2부터는 MySQL뿐 아니라 PostgreSQL과 SQLite 파일에서도 행을 읽을 수 있습니다. 어느 쪽을 써도 LynqHub의 컬럼 매핑 방식과 LynqNode의 라이프사이클은 같습니다. 내 컴퓨터에서 LynqForm을 행에 맞춰 렌더링해 보는 CLI `lynq render`도 추가했고, 충돌과 멈춘 롤아웃을 보고하는 방식도 바꿨습니다. 전체 내용은 [변경 이력](/changelog)에 있습니다.
+
+<Illustration id="release-datasources" />
+
+## PostgreSQL에서 행 읽기 [#how-do-i-read-rows-from-postgresql]
+
+`source.type`을 `postgresql`로 설정합니다.
+
+<RepoFile path="examples/datasources/postgresql.yaml" />
+
+- 포트 기본값은 5432입니다. 비밀번호는 LynqHub와 같은 네임스페이스에 있는 Secret에서 가져옵니다.
+- `schema`는 테이블이나 뷰가 속한 스키마입니다. 이름은 대소문자를 구분합니다.
+- 별도로 설정하지 않으면 TLS로 연결하고 서버의 호스트 이름과 인증서를 검증합니다(`sslMode: verify-full`). `sslMode: disable`은 로컬 테스트 서버에서만 쓰세요.
+
+`valueMappings`와 `extraValueMappings`는 MySQL과 똑같이 동작합니다. 기존 스키마를 Lynq가 기대하는 컬럼 형태로 바꿀 때는 보통 뷰를 씁니다.
+
+## SQLite 파일에서 행 읽기 [#how-do-i-read-rows-from-a-sqlite-file]
+
+`source.type`을 `sqlite`로 설정하고 파일과 테이블을 지정합니다.
+
+<RepoFile path="examples/datasources/sqlite.yaml" />
+
+Lynq가 파일을 가져오지는 않습니다. 매니저의 `/var/lib/lynq/sqlite/<namespace>`에 읽기 전용으로 직접 마운트해야 합니다. `<namespace>`는 LynqHub의 네임스페이스입니다. 볼륨과 마운트는 차트의 `manager.volumes`와 `manager.volumeMounts`로 지정합니다. Lynq는 동기화할 때마다 파일을 읽기 전용으로 엽니다.
+
+같은 네임스페이스의 LynqHub는 모두 그 디렉터리의 파일을 읽을 수 있습니다. 네임스페이스마다 디렉터리를 따로 두고, 어떤 파일을 넣을지 관리하세요. 리더가 될 수 있는 매니저 레플리카에는 모두 마운트해야 합니다.
+
+## 그 밖의 변경 사항 [#what-else-changed]
+
+- **`lynq render` 추가.** CSV나 JSON 파일의 행으로 LynqForm을 렌더링해 Lynq가 적용할 오브젝트를 적용 순서대로 출력합니다. 클러스터도 데이터베이스도 필요 없습니다. 컨트롤러의 렌더링 코드를 그대로 쓰기 때문에 출력과 오류가 LynqNode에서 보는 것과 같습니다. 자세한 내용은 [CLI 레퍼런스](/docs/reference/cli)를 참고하세요.
+- **이제 충돌을 실패로 세지 않습니다.** 문제가 충돌뿐인 LynqNode는 `ResourceConflicts`와 `failedResources: 0`으로 나타납니다. `LynqNodeResourcesFailed` 알림은 충돌만 있을 때는 울리지 않습니다. `LynqNodeDegraded`, `LynqNodeNotReady`, `LynqNodeResourcesConflicted`는 그대로 울립니다.
+- **망가진 롤아웃은 이제 멈춥니다.** 이전 Pod가 트래픽을 받고 있어도 새 Pod가 크래시하는 Deployment는 더 이상 Ready로 보지 않습니다. LynqForm을 잘못 바꾸면 롤아웃이 `InProgress`로 계속 남지 않고, `timeoutSeconds`와 `progressDeadlineSeconds` 중 짧은 쪽이 지나면 멈춥니다. 자세한 과정은 [LynqForm 변경 롤아웃하기](/blog/rollout-lynqform-change)에서 다룹니다.
+- **드리프트 충돌이 이제 계속 표시됩니다.** 주기적 재적용에서 발견한 충돌이 다음 reconcile 때 지워지지 않고, 해결될 때까지 LynqNode에 남습니다.
+- **템플릿으로 정한 `targetNamespace`가 모든 단계에서 동작합니다.** 렌더링한 네임스페이스를 LynqNode spec에 저장하므로 상태를 확인할 때도 올바른 네임스페이스를 봅니다.
+- **차트 설치가 간단해졌습니다.** `--set namespace.create=false` 없이 `helm install ... --namespace lynq-system --create-namespace`만으로 설치됩니다.
+
+## 업그레이드하기 [#how-do-i-upgrade]
+
+평소처럼 차트를 업그레이드하세요. 명령은 [설치 문서](/docs/install)에 있습니다.
+
+한 가지 주의할 점이 있습니다. 차트를 `lynq-system`이 아닌 네임스페이스에 설치했다면(이 경우 차트가 `lynq-system`을 대신 만듭니다) 다른 버전을 거치지 말고 이 릴리스로 바로 업그레이드하세요. 이전 차트는 이런 구성에서 `helm upgrade`를 하면 오퍼레이터까지 포함해 `lynq-system`을 통째로 삭제했습니다. 이번 릴리스부터는 차트가 만든 네임스페이스를 항상 남겨 둡니다.
+
+`LynqNodeResourcesFailed`로 알림을 받고 있다면, 이제 충돌만 있을 때는 울리지 않는다는 점을 기억하세요. `LynqNodeResourcesConflicted`도 알림을 받도록 설정해 두세요.
+
+## 이번 릴리스에 없는 것 [#what-does-this-not-cover]
+
+- **다른 데이터베이스.** 이번 릴리스의 데이터소스는 MySQL, PostgreSQL, SQLite입니다. 다른 데이터베이스를 쓰려면 어댑터가 필요합니다. [데이터소스 어댑터 기여하기](/docs/contribute/datasource-adapter)를 참고하세요.
+- **변경 데이터 캡처(CDC).** 모든 데이터소스는 `syncInterval`마다 조회합니다. 행을 바꾸면 커밋하는 순간이 아니라 다음 동기화 때 반영됩니다.
+
+클러스터에 적용하기 전에 [플레이그라운드](/playground)에서 내 데이터로 LynqForm을 시험해 보세요.

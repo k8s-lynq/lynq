@@ -1,0 +1,126 @@
+---
+title: "PR ごとのプレビュー環境"
+description: "CI から INSERT を1回実行して、PR ごとのプレビュー環境を作ります。行があるのは PR が開いている間だけで、行を削除すればリソースもすべて消えます。"
+source: "dee449baa747"
+---
+<ExampleStage id="start" />
+
+PR ごとのプレビュー環境で難しいのは、後片付けです。削除ジョブは失敗することもあれば、強制マージで飛ばされたり、ブランチの削除時に実行されなかったりもします。使われない環境は、誰かが手作業で削除するまでたまっていきます。
+
+このサンプルでは、行を削除するだけで環境も片付きます。PR が閉じると、CI が `DELETE FROM preview_environments` を実行します。そのジョブが失敗しても、行が残っているので環境は管理されたままです。DELETE をもう一度実行すれば片付きます。データベースのブランチや DNS レコードなど、クラスターの外にあるものは、LynqNode が消える前に `postDelete` の[ライフサイクルフック](/docs/concepts/lifecycle-hooks)が削除します。
+
+<Callout type="info" title="環境ができるタイミング">
+
+LynqHub は、テーブルを30秒ごとに読み取ります（`syncInterval: 30s`）。INSERT のあとの最初の同期で、PR ごとに Namespace、Deployment、Service、TLS 付きの Ingress ができます。
+
+</Callout>
+
+## 仕組み [#how-it-works]
+
+- CI が、オープン中の PR ごとに1行を追加します。Lynq はその行から Namespace、Deployment、Service、TLS 付きの Ingress を作成します。
+- Ingress と証明書の準備ができると、`pr-<number>.<base_domain>` で環境にアクセスできます。
+- `postApply` フックがプレビュー環境をスモークテストします。アプリケーションが応答して初めて、LynqNode は `Ready` になります。
+- PR が閉じると、CI が `DELETE` を実行します。Lynq は次の同期で Namespace とその中のリソースをすべて削除し、続けて `postDelete` フックを実行します。
+
+<ExampleStage id="schema" />
+
+## データベースのスキーマ [#database-schema]
+
+<RepoFile path="examples/preview-environments/schema.sql" />
+
+<ExampleStage id="preview-before" />
+
+## LynqHub [#lynqhub]
+
+<RepoFile path="examples/preview-environments/lynqhub.yaml" />
+
+## LynqForm [#lynqform]
+
+<RepoFile path="examples/preview-environments/lynqform.yaml" />
+
+## スモークテストとクラスター外の片付け [#smoke-test-and-external-cleanup]
+
+LynqForm の末尾にある `hooks` で、2つの Job を実行します。`smoke`（`postApply`）は、リビジョンのすべてのリソースが Ready になると動きます。これが成功するまで、LynqNode は Ready になりません。`release`（`postDelete`）は、プレビュー環境のリソースを削除したあとに動き、環境がなくなったことを CI の API に知らせます。失敗した場合は、成功するまで間隔を空けて再試行します。
+
+- **スモークテストは、Service を完全な名前で呼び出します**。フックの Job は、プレビュー環境の Namespace ではなく、LynqNode の Namespace（ここでは `lynq-system`）で動くためです。
+- **CI は、プレビュー環境が実際に使えるようになるまで待てます**。`kubectl wait lynqnode/pr-1234-preview-stack -n lynq-system --for=condition=Ready` は、Pod が起動した時点ではなく、スモークテストが成功した時点で終了します。スモークテストが失敗すると、LynqNode は理由 `HookFailed` で `Degraded` になります。次にプッシュすると新しいリビジョンになり、テストも再び実行されます。
+- **プレビュー環境がなくなった理由は、フックの中でわかります**。`.deleteReason` は、PR が閉じて CI が行を削除した場合は `row-deleted`、TTL ジョブが `is_active = FALSE` にした場合は `deactivated` です。
+- **片付けるものが残っていなくても、フックが成功で終わるようにしてください**。コントローラーが再起動すると、削除時のフックが再び動くことがあります。API が `404` を返したら、完了とみなすようにします。
+
+<ExampleStage id="preview-open" />
+
+## CI に組み込む [#ci-integration]
+
+```bash
+# On PR open / commit push — upsert so pushes update the running environment
+mysql -e "
+  INSERT INTO preview_environments
+    (env_id, repo, branch, commit_sha, image_tag, base_domain, opened_by)
+  VALUES
+    ('pr-$PR_NUMBER', '$REPO', '$BRANCH', '$SHA', '$IMAGE', 'preview.company.com', '$ACTOR')
+  ON DUPLICATE KEY UPDATE
+    commit_sha = VALUES(commit_sha),
+    image_tag  = VALUES(image_tag),
+    updated_at = NOW();
+"
+```
+
+<ExampleStage id="preview-push" />
+
+コミットをプッシュすると、同じ upsert が既存の行のイメージタグとコミット SHA を更新します。
+
+<ExampleStage id="preview-expire" />
+
+## 後片付けと TTL [#cleanup-and-ttl]
+
+PR が閉じるかマージされると、CI が行を削除します。
+
+```bash
+# On PR close / merge
+mysql -e "DELETE FROM preview_environments WHERE env_id = 'pr-$PR_NUMBER';"
+```
+
+PR は何日も開いたままになることがあります。TTL を過ぎた環境を無効にする、定期実行のジョブも用意してください。
+
+```sql
+-- Deactivate (Lynq removes resources but preserves the row)
+UPDATE preview_environments
+SET is_active = FALSE
+WHERE is_active = TRUE
+  AND created_at < NOW() - INTERVAL ttl_hours HOUR;
+
+-- Or hard-delete (Lynq removes resources and the row is gone)
+DELETE FROM preview_environments
+WHERE created_at < NOW() - INTERVAL ttl_hours HOUR;
+```
+
+## 動作を確認する [#verify-it-works]
+
+```bash
+# List all active preview environments
+kubectl get lynqnodes -n lynq-system -l lynq.sh/hub=preview-hub
+# NAME                    UID       FORM            READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS   HOOK     AGE
+# pr-1234-preview-stack   pr-1234   preview-stack   4       4                   False        Reconciled   Synced   2m
+# pr-1235-preview-stack   pr-1235   preview-stack   4       4                   False        Reconciled   Synced   5m
+
+# Get the URL for PR 1234
+kubectl get ingress -n preview-pr-1234
+# NAME              CLASS   HOSTS                          ADDRESS      PORTS
+# pr-1234-ingress   nginx   pr-1234.preview.company.com    10.0.0.50    80, 443
+
+# Watch a new environment appear after CI inserts a row
+kubectl get lynqnodes -n lynq-system -w
+```
+
+## 注意点 [#caveats]
+
+- TLS には cert-manager が必要です。cert-manager がないと、Ingress は作成されますが、証明書は発行されません。TLS なしで使う場合は、`tls:` ブロックと cert-manager のアノテーションを削除してください。
+- イメージは INSERT の前にプッシュしてください。Lynq は次の同期で Deployment を作成します。そのときイメージがないと、プッシュされるまで Pod は `ImagePullBackOff` のままです。
+- `syncInterval: 30s` は、このフィールドのデフォルト値です。`10s` などに短くすると環境は早くできますが、データベースへのクエリも増えます。コネクションプールが小さい場合は注意してください。
+
+## 関連ページ [#see-also]
+
+- [開発者用サンドボックス](/examples/developer-sandboxes)：開発者アカウントごとに、より長く使う環境を用意するパターン。
+- [カスタムドメイン](/examples/custom-domains)：ExternalDNS を使った PR ごとのサブドメイン。
+- [ポリシー](/docs/concepts/policies)：`deletionPolicy`、`creationPolicy`、`maxSkew`。
+- [ライフサイクルフック](/docs/concepts/lifecycle-hooks)：スモークテストとクラスター外の片付け。

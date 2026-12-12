@@ -1,0 +1,193 @@
+---
+title: "快速开始"
+description: "在本地 kind 集群上运行 Lynq，配一张简单的 MySQL 表。改几行数据，看每个客户的 Deployment 和 Service 随之创建和删除。本页的输出全部来自真实运行。"
+source: "97ea7d00060e"
+---
+本页使用 `customer-web` 示例：一张 MySQL 表，每个客户一行；一个 LynqForm，为每个启用的客户创建一个 Deployment 和一个 Service。部署好之后修改数据，看集群如何跟着变化。
+
+本页的输出都来自这些命令的真实运行，由 `website/scripts/capture/capture.sh` 生成。
+
+<Callout type="info" title="没有集群？在浏览器里试试">
+
+[Killercoda 场景](https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart)提供一次性集群，流程与本页相近，不需要安装任何东西。
+
+</Callout>
+
+## 前提条件 [#prerequisites]
+
+| 工具 | 安装方式 |
+|------|---------|
+| Docker | Docker Desktop、OrbStack 或 Docker Engine |
+| kind | `brew install kind`，或见 [kind.sigs.k8s.io](https://kind.sigs.k8s.io/docs/user/quick-start/#installation) |
+| kubectl | `brew install kubectl`，或见 [kubernetes.io](https://kubernetes.io/docs/tasks/tools/) |
+| Helm | `brew install helm`，或见 [helm.sh](https://helm.sh/docs/intro/install/) |
+
+<Steps>
+
+<Step>
+
+### 创建集群并安装 Lynq [#create-a-cluster-and-install-lynq]
+
+Lynq 的准入 Webhook 使用 cert-manager 签发的 TLS 证书，所以先安装 cert-manager：
+
+```bash
+kind create cluster --name lynq
+
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment --all
+
+helm repo add lynq https://k8s-lynq.github.io/lynq
+helm install lynq lynq/lynq -n lynq-system --create-namespace --wait
+```
+
+`--create-namespace` 会创建 `lynq-system`，命名空间由 Helm 负责，Chart 不再创建。如果使用 1.1.23 及更早版本的 Chart，还要加上 `--set namespace.create=false`，否则会报错 `namespaces "lynq-system" already exists`。
+
+</Step>
+
+<Step>
+
+### 启动数据库，写入三个客户 [#start-a-database-with-three-customers]
+
+获取示例文件：
+
+```bash
+git clone --depth 1 https://github.com/k8s-lynq/lynq
+cd lynq/examples/customer-web
+```
+
+`rows.sql` 就是这张表。`acme` 和 `gamma` 已启用，`beta` 未启用：
+
+<RepoFile path="examples/customer-web/rows.sql" />
+
+把它加载到一个临时的 MySQL 里：
+
+```bash
+kubectl create namespace lynq-demo
+kubectl create configmap customers-sql -n lynq-demo --from-file=rows.sql
+kubectl apply -f mysql.yaml
+kubectl rollout status deployment/mysql -n lynq-demo
+```
+
+想换一张表，就用同样的名字加载另一个 `rows.sql`，可以从 [`examples/datasets`](https://github.com/k8s-lynq/lynq/tree/main/examples/datasets) 里选，也可以用 [Playground](/playground) 下载的 `rows.sql`。下一步应用与它配套的 `lynqhub.yaml`，不要用当前目录里的：配套文件会把那张表的列映射成 LynqForm 使用的变量。
+
+```bash
+kubectl create configmap customers-sql -n lynq-demo --from-file=rows.sql=../datasets/saas-tenants/rows.sql
+```
+
+</Step>
+
+<Step>
+
+### 让 Lynq 连接这张表 [#point-lynq-at-the-table]
+
+LynqHub 指定从哪里读取数据，以及哪一列是 ID、哪一列表示是否启用：
+
+<RepoFile path="examples/customer-web/lynqhub.yaml" />
+
+LynqForm 定义每个启用的行对应哪些资源：
+
+<RepoFile path="examples/customer-web/lynqform.yaml" />
+
+新建一个命名空间，存入 LynqHub 要读取的密码，再应用这两个文件：
+
+```bash
+kubectl create namespace customers
+kubectl create secret generic mysql-credentials -n customers --from-literal=password=lynq-demo-password
+kubectl apply -n customers -f lynqhub.yaml -f lynqform.yaml
+```
+
+</Step>
+
+<Step>
+
+### 查看 Lynq 创建的资源 [#see-what-lynq-created]
+
+一次同步之内（这里是 30 秒），每个启用的行都有了自己的 LynqNode：
+
+<Captured name="01-get-lynq" />
+
+每个 LynqNode 都应用了自己的 Deployment 和 Service。`beta` 未启用，所以什么都没有创建：
+
+<Captured name="02-get-resources" />
+
+LynqNode 的状态会显示它应用了什么、是否就绪：
+
+<Captured name="03-describe-node" from="Status:" />
+
+</Step>
+
+<Step>
+
+### 修改数据 [#change-the-table]
+
+启用 `beta`：
+
+```bash
+kubectl exec -n lynq-demo deploy/mysql -- \
+  mysql -uroot -plynq-demo-password -vvv lynq_demo \
+  -e "UPDATE customers SET active = TRUE WHERE id = 'beta';"
+```
+
+<Captured name="04-activate-beta" />
+
+下一次同步后，`beta-web` 出现了：
+
+<Captured name="05-get-nodes-after-activate" />
+
+再停用 `acme`：
+
+```bash
+kubectl exec -n lynq-demo deploy/mysql -- \
+  mysql -uroot -plynq-demo-password -vvv lynq_demo \
+  -e "UPDATE customers SET active = FALSE WHERE id = 'acme';"
+```
+
+<Captured name="06-deactivate-acme" />
+
+它的 LynqNode 随之删除，Deployment 和 Service 也一并删除：
+
+<Captured name="07-get-resources-after-deactivate" />
+
+LynqHub 会统计应有多少个 LynqNode、已就绪多少个：
+
+<Captured name="08-get-hub" />
+
+</Step>
+
+</Steps>
+
+## 遇到问题时 [#if-something-is-stuck]
+
+**过了一分钟还没有 LynqNode**：查看 LynqHub 的 condition。密码或主机写错，都会在这里显示：
+
+```bash
+kubectl describe lynqhub customers -n customers
+```
+
+**LynqNode 没有就绪**：从它的 condition 和事件里可以看到是哪个资源失败了：
+
+```bash
+kubectl describe lynqnode acme-web -n customers
+```
+
+**控制器没有运行**：cert-manager 必须先就绪：
+
+```bash
+kubectl get pods -n cert-manager
+kubectl logs -n lynq-system deploy/lynq-controller-manager
+```
+
+更多问题见[故障排查](/docs/operate/troubleshooting)。
+
+## 清理 [#clean-up]
+
+```bash
+kind delete cluster --name lynq
+```
+
+## 下一步 [#next]
+
+- [安装](/docs/install)：部署到生产或预发布集群
+- [配置数据源](/docs/guides/datasource)：连接自己的数据库
+- [模板](/docs/guides/templates)：LynqForm 能渲染哪些内容
+- [策略](/docs/concepts/policies)：删除时保留资源、接管现有资源，以及其他策略

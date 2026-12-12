@@ -1,0 +1,184 @@
+---
+title: "Ein Namespace pro Kunde aus einer MySQL-Tabelle, ganz ohne eigenen Controller"
+description: "Eine LynqForm mit einem Namespace und Ressourcen, deren targetNamespace aus der Zeile kommt. Lynq legt für jede aktive Zeile den Namespace an und entfernt ihn mit ihr. Auf einem echten Cluster durchgespielt."
+date: 2026-12-08
+author: Lynq Team
+kind: tutorial
+tags: [multi-tenancy, namespaces]
+source: "bbab4d755d2b"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
+
+Schreib eine LynqForm mit einem Namespace, der wie die Zeile heißt, und gib jeder anderen Ressource
+`targetNamespace: "{{ .uid }}"`. Lynq legt dann für jede aktive Zeile deiner Tabelle den Namespace samt
+Inhalt an. Deaktivierst oder löschst du die Zeile, verschwindet beides wieder.
+
+**In diesem Tutorial**
+
+- [Voraussetzungen](#what-do-you-need)
+- [Den Namespace eines Kunden beschreiben](#how-do-i-describe-one-customers-namespace)
+- [Was Lynq anlegt](#what-does-lynq-create)
+- [Wenn es den Namespace schon gibt](#what-happens-when-the-namespace-already-exists)
+- [Wenn ein Kunde geht](#what-happens-when-a-customer-leaves)
+- [Den Namespace behalten, wenn ein Kunde geht](#how-do-i-keep-the-namespace-when-a-customer-leaves)
+- [Was dieses Tutorial nicht abdeckt](#what-does-this-not-cover)
+- [FAQ](#faq)
+
+## Voraussetzungen [#what-do-you-need]
+
+Du brauchst einen Cluster mit Lynq und der MySQL-Datenbank aus dem [Quickstart](/docs/quickstart). Dazu
+kommt hier eine Tabelle mit drei Kunden, jeder mit einem Tarif (`plan`):
+
+<RepoFile path="examples/namespace-per-customer/rows.sql" />
+
+Der LynqHub liest sie aus einem eigenen Namespace, `tenants`, und gibt `plan` an das Template weiter:
+
+<RepoFile path="examples/namespace-per-customer/lynqhub.yaml" />
+
+Lynq darf von Haus aus alle Kinds verwalten, die in der LynqForm ein eigenes Feld haben. Die ResourceQuota
+weiter unten steht in `manifests`, dafür musst du Lynq erst die Rechte geben. Sonst scheitert ihr Apply mit
+`resourcequotas "quota" is forbidden`, und alles, was von ihr abhängt, wird übersprungen:
+
+<RepoFile path="examples/namespace-per-customer/rbac.yaml" />
+
+## Den Namespace eines Kunden beschreiben [#how-do-i-describe-one-customers-namespace]
+
+Der Namespace und alles, was hineingehört, stehen in einer LynqForm:
+
+<RepoFile path="examples/namespace-per-customer/lynqform.yaml" />
+
+- Der **Namespace** heißt wie die `uid` der Zeile.
+- Die **ResourceQuota** steht in `manifests`, dem Feld für alle Kinds ohne eigenes Feld. Ihre Limits hängen
+  von `.plan` ab.
+- Die **NetworkPolicy** lässt nur Traffic von Pods aus demselben Namespace zu. Ob sie auch durchgesetzt
+  wird, hängt von deinem Netzwerk-Plugin ab. Lynq legt sie nur an.
+- Das **Deployment** ist die App des Kunden. Sein Pod gibt Resource Requests an, denn eine Quota auf
+  `requests.cpu` lehnt Pods ohne diese Angabe ab.
+
+Außer dem Namespace selbst hat jede Ressource `targetNamespace: "{{ .uid }}"` und `dependIds: [ns]`. So
+landet sie im Namespace des Kunden, und zwar erst, wenn es ihn gibt.
+
+## Was Lynq anlegt [#what-does-lynq-create]
+
+Wende LynqHub und LynqForm in `tenants` an. Pro aktiver Zeile erscheint ein LynqNode:
+
+<Captured name="ns-01-get-nodes" />
+
+Jeder hat seinen Namespace. Ein Label sagt, welcher LynqNode ihn verwaltet:
+
+<Captured name="ns-02-get-namespaces" />
+
+In einem davon liegen die Quota, die NetworkPolicy und die App:
+
+<Captured name="ns-03-get-acme" />
+
+Die Quotas richten sich nach der Spalte `plan`:
+
+<Captured name="ns-04-quotas" />
+
+## Wenn es den Namespace schon gibt [#what-happens-when-the-namespace-already-exists]
+
+Einen bestehenden Namespace übernimmt Lynq, Felder eines anderen Owners aber nicht. Hier gibt es den
+Namespace `delta` schon, und jemand hat von Hand eine Quota darin angelegt:
+
+<Captured name="ns-05-existing-namespace" />
+
+Jetzt kommt eine Zeile für `delta` dazu:
+
+<Captured name="ns-06-insert-delta" />
+
+Am Namespace selbst gibt es keinen Konflikt, also übernimmt ihn Lynq. Die Limits der Quota gehören dagegen
+`kubectl`. Der neue LynqNode überschreibt sie nicht, sondern meldet einen Konflikt:
+
+<Captured name="ns-07-get-nodes-conflict" />
+
+Seine Events nennen das Feld und dessen Owner. Die App hängt von der Quota ab und wird deshalb übersprungen,
+bis der Konflikt gelöst ist:
+
+<CapturedEvents name="ns-08-events-conflict" />
+
+Soll Lynq die Quota verwalten, lösch die von Hand angelegte:
+
+<Captured name="ns-09-delete-quota" />
+
+Beim nächsten Reconcile legt Lynq seine eigene an, und der Node ist Ready:
+
+<Captured name="ns-10-delta-resolved" />
+
+Aber Vorsicht: Hat Lynq den Namespace übernommen, löscht es ihn auch, wenn die Zeile `delta` wegfällt, genau
+wie weiter unten bei `beta`. Wähl deshalb ein `nameTemplate`, das nie auf deine selbst angelegten Namespaces passt,
+oder setz `deletionPolicy: Retain`.
+
+Willst du solche Felder übernehmen, ohne im Namespace etwas von Hand zu ändern, setz an der Ressource
+`conflictPolicy: Force`. Mehr zu Konflikten steht unter [Fehlerbehebung](/docs/operate/troubleshooting).
+
+## Wenn ein Kunde geht [#what-happens-when-a-customer-leaves]
+
+Deaktiviere die Zeile:
+
+<Captured name="ns-11-deactivate-beta" />
+
+Beim nächsten Sync löscht der LynqHub den LynqNode, und Lynq löscht den Namespace mit allem, was darin
+liegt. `beta` ist weg:
+
+<Captured name="ns-12-after-deactivate" />
+
+## Den Namespace behalten, wenn ein Kunde geht [#how-do-i-keep-the-namespace-when-a-customer-leaves]
+
+Setz `deletionPolicy: Retain` am Namespace. Nur diese Zeile unterscheidet sich von `lynqform.yaml`:
+
+<Captured name="ns-13-apply-retain" />
+
+Deaktiviere noch einen Kunden:
+
+<Captured name="ns-14-deactivate-gamma" />
+
+Der Namespace bleibt und ist als verwaist markiert. Mit `kubectl get ns -l lynq.sh/orphaned=true` findest
+du ihn später wieder:
+
+<Captured name="ns-15-retained" />
+
+Sein Inhalt folgte weiterhin seiner eigenen Policy, `Delete`:
+
+<Captured name="ns-16-retained-contents" />
+
+Soll auch der Inhalt bleiben, setz `deletionPolicy: Retain` auch an diesen Ressourcen. Kommt die Zeile
+zurück, übernimmt Lynq die behaltenen Objekte wieder und entfernt die Markierung.
+
+## Was dieses Tutorial nicht abdeckt [#what-does-this-not-cover]
+
+- **Clusterweite Rechte pro Kunde.** RBAC über Namespace-Grenzen hinweg (ClusterRoles, Bindings für die
+  Nutzer eines Kunden) sollte eine Zeile nicht für sich selbst anlegen. Das gehört in deine
+  Plattform-Konfiguration.
+- **Verschachtelte Namespaces.** Lynq legt flache Namespaces an. Einen übergeordneten Namespace, der seine
+  Policies vererbt, kennt es nicht.
+- **Sofortige Wirkung.** Der LynqHub fragt die Tabelle im Abstand von `syncInterval` ab, hier alle 30
+  Sekunden. Eine neue oder deaktivierte Zeile wirkt beim nächsten Sync, nicht beim Commit.
+- **Owner References über Namespaces hinweg.** Die gibt es in Kubernetes nicht. Lynq verfolgt den Namespace
+  und seinen Inhalt deshalb über Labels (`lynq.sh/node`, `lynq.sh/node-namespace`). Aufgeräumt wird vom
+  Finalizer des LynqNodes statt von der Garbage Collection. Lynq muss also laufen, wenn ein LynqNode
+  gelöscht wird.
+
+## FAQ [#faq]
+
+### Kann der Name des Namespaces aus einer anderen Spalte als der ID kommen? [#can-the-namespace-name-come-from-a-column-other-than-the-id]
+
+Ja. Ordne die Spalte in `extraValueMappings` zu und verwende sie in `nameTemplate` und in jedem
+`targetNamespace`. Namen von Namespaces müssen gültige DNS-Labels sein. `trunc63` kürzt lange Werte auf die
+erlaubte Länge.
+
+### Betrifft eine neue Ressource in der LynqForm alle Kunden? [#does-adding-a-resource-to-the-lynqform-update-every-customer]
+
+Ja. Beim nächsten Reconcile entsteht sie im Namespace jedes Kunden. Mit `spec.rollout.maxSkew` sind immer
+nur ein paar Kunden gleichzeitig dran: siehe
+[Eine LynqForm-Änderung schrittweise ausrollen](/blog/rollout-lynqform-change).
+
+### Welche RBAC-Rechte braucht Lynq dafür? [#what-rbac-does-lynq-need-for-this]
+
+Es muss clusterweit Namespaces anlegen und löschen dürfen und jedes Kind verwalten, das du hineinlegst. Die
+Rolle aus dem Chart deckt Namespaces ab und alle Kinds, die in der LynqForm ein eigenes Feld haben
+(Deployments, NetworkPolicies und so weiter). Für Kinds aus `manifests` musst du die Rechte selbst vergeben,
+wie oben in `rbac.yaml`.
+
+Probier das Template mit deinen eigenen Zeilen aus, bevor es in einen Cluster kommt: im
+[Playground](/playground).

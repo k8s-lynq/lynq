@@ -1,0 +1,244 @@
+---
+title: "LynqNode API リファレンス"
+description: "LynqNode CRD の API リファレンスです。自動生成される spec、status のコンディション、readyResources、appliedResources、ライフサイクルのアノテーションを説明します。"
+source: "91746a90a203"
+---
+**Kind**：`LynqNode`  
+**API バージョン**：`operator.lynq.sh/v1`  
+**グループ**：`operator.lynq.sh`
+
+LynqNode は、データベースの有効な1行と LynqForm 1個の組み合わせを表します。作成と削除は LynqHub コントローラーが自動で行うため、通常、LynqNode を直接作成したり編集したりすることはありません。
+
+→ [リソースのライフサイクル](/docs/concepts/lifecycle) · [API リファレンス](/docs/reference/api)
+
+## Spec [#spec]
+
+LynqNode の spec は LynqHub コントローラーが生成し、LynqForm と同じ構造になります。テンプレート変数の値は `metadata.annotations` に入ります。通常、直接編集することはありません。
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqNode
+metadata:
+  name: acme-corp-web-app            # format: {uid}-{form-name}
+  namespace: lynq-system
+  annotations:                       # written by the LynqHub from the row
+    lynq.sh/hostOrUrl: "https://acme.example.com"  # deprecated hostOrUrl mapping
+    lynq.sh/activate: "true"                       # .activate
+    lynq.sh/extra: '{"planId":"enterprise"}'       # extraValueMappings, as JSON
+    lynq.sh/hubId: production-nodes
+    lynq.sh/template-generation: "3"               # LynqForm generation this node was rendered from
+    lynq.sh/rollout-update-start: "2025-01-15T10:30:00Z"
+    lynq.sh/rollout-completed-generation: "3"      # "" until the update completes
+    # lynq.sh/delete-reason is written just before the LynqHub deletes the node
+  labels:
+    lynq.sh/hub: production-nodes    # source hub
+    lynq.sh/uid: acme-corp
+spec:
+  uid: string                        # Node unique identifier
+  templateRef: string                # LynqForm name that generated this node
+
+  # Rendered resource arrays — same structure as LynqForm
+  deployments: []
+  services: []
+  # ... (all resource types)
+
+  hooks:                             # LynqForm spec.hooks, copied when the node is created or updated
+    preApply: []
+    postApply: []
+    preDelete: []
+    postDelete: []
+```
+
+## Status [#status]
+
+```yaml
+status:
+  observedGeneration: int64
+  desiredResources: int32            # Total resources in the form
+  readyResources: int32              # Resources with ready condition met
+  failedResources: int32             # Resources that failed to apply or timed out (conflicts are counted in conflictedResources only)
+  skippedResources: int32            # Resources skipped due to dependency failures
+  skippedResourceIds: []string       # IDs of skipped resources
+
+  appliedResources: []string         # Current set of tracked resources
+                                     # Format: "Kind/namespace/name@id"
+                                     # Example: "Deployment/default/acme-app@app"
+
+  lastFullReconcileAt: timestamp     # Baseline used to schedule the next
+                                     # periodic force-reapply (drift correction).
+                                     # See "lastFullReconcileAt" below.
+
+  hooks:                             # Lifecycle hook state; absent on nodes without hooks
+    phase: string                    # PreApply | Applying | PostApply | Synced | Failed |
+                                     # PreDelete | Cleanup | PostDelete
+    revision: string                 # Revision the apply hooks are working on
+    completedRevision: string        # Last revision whose apply hooks all succeeded
+    current:                         # Hook run in progress, or the one that failed
+      stage: string                  # PreApply | PostApply | PreDelete | PostDelete
+      id: string
+      job: string                    # Job name of this run
+      attempt: int32                 # Runs of this hook for this revision, from 1
+      startedAt: timestamp
+      finishedAt: timestamp
+    retryToken: string               # Last lynq.sh/retry-hooks value acted on
+    message: string
+
+  conditions:
+  - type: Ready
+    status: "True" | "False" | "Unknown"
+    reason: string
+    message: string
+    lastTransitionTime: timestamp
+  - type: Progressing
+    status: "True" | "False"
+    reason: string
+  - type: Degraded
+    status: "True" | "False"
+    reason: string
+    message: string
+  - type: Conflicted
+    status: "True" | "False"
+    reason: string
+```
+
+`kubectl get lynqnodes` の `Hook` 列には、`status.hooks.phase` が表示されます。詳しくは[ライフサイクルフック](/docs/concepts/lifecycle-hooks)を参照してください。
+
+## コンディション [#conditions]
+
+各理由の意味と対処は [LynqNode のコンディションの理由](/docs/reference/conditions)にまとめています。
+
+### Ready [#ready]
+
+すべてのリソースが Ready になると `True` になります。LynqForm に `preApply`/`postApply` フックがある場合は、現在のリビジョンのフックがすべて成功している（`status.hooks.phase: Synced`）ことも条件です。
+
+| 理由 | ステータス | 意味 |
+|--------|--------|---------|
+| `Reconciled` | True | すべてのリソースが Ready |
+| `ResourcesFailedAndConflicted` | False | 失敗したリソースと競合したリソースの両方がある |
+| `ResourcesConflicted` | False | 所有権が競合しているリソースがある |
+| `ResourcesFailed` | False | 適用に失敗したリソースがある |
+| `NotAllResourcesReady` | False | リソースは存在するが、まだ Ready になっていない |
+| `HookRunning` | False | 現在のリビジョンのライフサイクルフックが実行中、または未実行。Degraded にはならない |
+| `HookFailed` | False | ライフサイクルフックが失敗した（`Degraded=True` にもなる） |
+| `VariablesBuildError` | False | アノテーションからテンプレート変数を読み取れなかった（`Degraded=True` にもなる） |
+| `DependencyError` | False | 依存関係のグラフを作れなかった（`Degraded=True`、理由は `DependencyCycle`） |
+| `SortError` | False | リソースの順序を決められなかった（`Degraded=True`、理由は `DependencyCycle`） |
+
+### Degraded [#degraded]
+
+運用担当者の対応が必要なときに `True` になります。対象は、リソースの失敗や競合、ライフサイクルフックの失敗、テンプレート、変数、依存関係のエラーです。リコンサイルが完了していても `True` になります。ロールアウト中や Pod の復旧中など、まだ Ready でないだけのリソースは対象外で、`Ready=False`、理由は `NotAllResourcesReady` になります。フックの実行中も Degraded にはならず、`Ready=False`、理由は `HookRunning` になります。
+
+| 理由 | ステータス | 意味 |
+|--------|--------|---------|
+| `Healthy` | False | 問題なし |
+| `ResourceFailuresAndConflicts` | True | 失敗したリソースと競合したリソースの両方がある |
+| `ResourceFailures` | True | 失敗したリソースがある |
+| `ResourceConflicts` | True | 競合したリソースがある |
+| `HookFailed` | True | `failurePolicy: Fail` のライフサイクルフックが失敗した |
+| `VariablesBuildError` | True | アノテーションからテンプレート変数を読み取れなかった |
+| `DependencyCycle` | True | `dependIds` が循環している。何も適用されない |
+| `ResourcesNotReady` | なし | 現在は使われない。Ready でないだけでは Degraded にならない（Ready の `NotAllResourcesReady` を参照） |
+
+### Progressing [#progressing]
+
+リコンサイルの実行中に `True` になります。
+
+### Conflicted [#conflicted]
+
+SSA のフィールドマネージャーが競合しているリソースがあると `True` になります。
+
+## `appliedResources` [#appliedresources]
+
+現在管理しているすべてのリソースの一覧です。形式は `Kind/namespace/name@id` です。
+
+```
+["Deployment/default/acme-app@app", "Service/default/acme-svc@svc"]
+```
+
+Lynq はリコンサイルのたびに、この一覧を現在のテンプレートと比べます。`appliedResources` にあって現在のテンプレートにないリソースは孤立リソースとみなし、保存してある `deletionPolicy` アノテーションに従って処理します。
+
+## `lastFullReconcileAt` [#lastfullreconcileat]
+
+次の定期的な強制再適用（ドリフトの修正）の時期を決めるための時刻です。`time.Since(lastFullReconcileAt) >= ForceReapplyInterval`（デフォルトは10分）になると、次のリコンサイルでは適用のスキップを判定せず、すべての子リソースを無条件に適用し直します。外部からの変更で子リソースの `lynq.sh/applied-hash` がそのまま残っていると、アノテーションの比較では変更に気づけません。強制再適用は、そうした変更も確実に直すための仕組みです。
+
+値が nil（フィールドがない）なら、この LynqNode の基準の時刻がまだありません。LynqNode が作成されたばかりか、コントローラーが再起動して初めてこの LynqNode を見たときです。この場合、コントローラーは現在時刻（`now`）を基準として記録し、最初の強制再適用を1周期後に延ばします。コントローラーを再起動するたびにすべての LynqNode で一斉に再適用が始まるのを防ぐためです。
+
+子リソースには、関連する次のアノテーションが付きます。
+- `lynq.sh/applied-hash`：最後に適用に成功した spec のハッシュ。計算し直したハッシュと比べ、同じなら適用をスキップします。
+- `lynq.sh/apply-start-time`：最後に適用した時刻。spec が変わらなければ、リコンサイルしても値は変わりません。Ready になるまでの制限時間は、`creationTimestamp` ではなくこの時刻から数えます。
+
+どちらも SSA や Update の内容に含めて、リソースと同時に書き込みます。後から MergePatch で追記することはないため、片方だけが書かれた状態でスキップを判定することはありません。
+
+## ライフサイクル [#lifecycle]
+
+### 作成 [#creation]
+
+LynqHub は、`activeRow × referencingForm` の組み合わせごとに LynqNode を作成します。その後、LynqNode コントローラーが次の順に処理します。
+1. ファイナライザー `lynqnode.operator.lynq.sh/finalizer` を追加する
+2. `metadata.annotations` の変数でテンプレートをレンダリングする
+3. `dependIds` から依存関係のグラフを作る
+4. 新しいリビジョンなら `preApply` フックを実行する。成功するまで、そのリビジョンは何も適用しない
+5. トポロジカルソートの順にリソースを適用する
+6. Ready になるのを待つ（`waitForReady` / `timeoutSeconds` に従う）
+7. すべてのリソースが Ready になったら `postApply` フックを実行する。LynqNode が Ready になるのは、フックが成功してから
+8. status を更新する
+
+### 削除 [#deletion]
+
+LynqNode を削除すると、ファイナライザーが次の順に処理します。
+1. `preDelete` フックを実行する
+2. リソースを片付ける：
+   - `deletionPolicy: Delete` のリソースは、クラスターから削除する
+   - `deletionPolicy: Retain` のリソースは、孤立を示すラベルとアノテーションを付けて残す
+3. `postDelete` フックを実行する
+
+その後、ファイナライザーが外れ、Kubernetes が LynqNode を削除します。`failurePolicy: Fail` の削除時のフックが失敗すると、ファイナライザーは外れず、間隔を空けて再試行します（30秒から始め、倍に延ばして最大5分）。フックがスキップされる条件は[削除時のフックをスキップする場合](/docs/concepts/lifecycle-hooks#when-are-delete-hooks-skipped)を参照してください。
+
+### 定期的なリコンサイル [#periodic-reconciliation]
+
+LynqNode コントローラーは30秒ごとにリコンサイルし、子リソースの状態の変化（Deployment が Ready になったなど）を検出します。さらに14種類のリソースの変更をイベントで監視しているため、status は約30秒以内に実際の状態に追いつきます。
+
+## kubectl コマンド一覧 [#kubectl-reference]
+
+```bash
+# List all nodes with status
+kubectl get lynqnodes -n lynq-system
+
+# Check ready/desired ratio
+kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
+
+# View all conditions
+kubectl get lynqnode <name> -o jsonpath='{range .status.conditions[*]}{.type}: {.status} ({.reason}){"\n"}{end}'
+
+# Find resources managed by this node
+kubectl get all -l lynq.sh/node=<name>
+
+# Find skipped resources (dependency failures)
+kubectl get lynqnode <name> -o jsonpath='{.status.skippedResourceIds}'
+
+# Trigger a reconcile (no code reads this annotation; any annotation change fires the watch)
+kubectl annotate lynqnode <name> lynq.sh/force-reconcile=$(date +%s) --overwrite
+
+# Watch ready count
+watch kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
+```
+
+## すべてのフィールド [#all-fields]
+
+CRD に設定できるすべてのフィールドです。実際の CRD のスキーマから生成しています。補足が必要なフィールドは、上のセクションで説明しています。
+
+### Spec [#spec-1]
+
+<CrdFields kind="LynqNode" root="spec" />
+
+### Status [#status-1]
+
+<CrdFields kind="LynqNode" root="status" />
+
+## 関連ページ [#see-also]
+
+- [リソースのライフサイクル](/docs/concepts/lifecycle)：追跡用のラベル、孤立リソース、管理対象への復帰、Namespace をまたぐ追跡
+- [トラブルシューティング](/docs/operate/troubleshooting)：Degraded や処理が進まない LynqNode の調査
+- [LynqHub API](/docs/reference/lynqhub)：作成元の LynqHub の設定
+- [LynqForm API](/docs/reference/lynqform)：リソースのひな形
+- [API リファレンス](/docs/reference/api)：共通の型と kubectl のコマンド

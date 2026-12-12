@@ -1,0 +1,256 @@
+---
+title: "Feuille de route"
+description: "Feuille de route de Lynq : ce qui est livré de la v1.0 à la v1.2 (sources de données, lynq render, hooks de cycle de vie) et ce qui est prévu pour la v1.3 (sharding des LynqNodes, multi-tenant avancé) et après."
+source: "21264319d6fd"
+---
+Ce qui est livré (v1.0, v1.1, v1.2.1) et ce qui est prévu pour les prochaines versions.
+
+## v1.0 ✅ [#v10-]
+
+<Callout type="info" title="État">
+
+Publiée
+
+</Callout>
+
+### Fonctionnalités [#features]
+- ✅ Premier adaptateur de source de données
+- ✅ Ressources générées à partir de templates
+- ✅ Server-Side Apply (SSA)
+- ✅ Gestion des dépendances par DAG
+- ✅ Cycle de vie piloté par des politiques (création, suppression, conflit)
+- ✅ Stratégies de patch (apply/merge/replace)
+- ✅ Réconciliation périodique toutes les 30 secondes
+- ✅ Prédicats de watch sur les ressources enfants
+- ✅ Plusieurs templates par hub
+- ✅ Validation par webhook
+- ✅ Métriques Prometheus
+- ✅ Tableau de bord Grafana et règles d’alerte AlertManager
+- ✅ Documentation
+
+### Performances [#performance]
+- ✅ Architecture événementielle
+- ✅ Réconciliation optimisée
+- ✅ Suivi des namespaces par labels
+- ✅ Requêtes efficaces sur la base
+
+## v1.1 ✅ [#v11-]
+
+<Callout type="info" title="Priorité">
+
+Plusieurs namespaces et une exploitation plus simple
+
+</Callout>
+
+### Nouveautés [#new-features]
+
+- ✅ **Distribution par chart Helm**
+  - Chart Helm publié dans les GitHub Releases
+  - Dépôt public : https://k8s-lynq.github.io/lynq
+  - Values personnalisables, montée de version avec `helm upgrade`
+
+- ✅ **Ressources dans d’autres namespaces**
+  - Le champ `targetNamespace` crée les ressources d’un LynqNode dans un autre namespace
+  - Suivi par labels (`lynq.sh/node`, `lynq.sh/node-namespace`) pour ces ressources
+  - Suivi choisi ressource par ressource : ownerReferences dans le même namespace, labels ailleurs
+  - Double watch : `Owns()` dans le même namespace, `Watches()` avec sélecteurs de labels ailleurs
+  - Les LynqNodes peuvent ainsi être isolés dans plusieurs namespaces, selon l’organisation des équipes
+
+- ✅ **Nettoyage des ressources orphelines**
+  - Les ressources retirées d’un template sont détectées et nettoyées à la réconciliation suivante
+  - Suivi dans le statut, avec le champ `appliedResources`
+  - DeletionPolicy respectée (Delete/Retain)
+  - Labels sur les ressources conservées, pour les retrouver avec un sélecteur de labels
+
+- ✅ **Compatibilité avec Terraform** (v1.1.2)
+  - `hubId` immuable, garanti par `x-kubernetes-validations`
+  - `x-kubernetes-list-type: map` sur les listes de ressources : mise à jour sur place au lieu d’une recréation complète
+  - Suivi par labels des ressources `DeletionPolicy=Retain` ; politique de suppression évaluée à la création
+
+- ✅ **Le projet devient Lynq** (v1.1.9)
+  - Projet renommé de tenant-operator en Lynq
+  - CRD renommées : TenantRegistry → LynqHub, TenantTemplate → LynqForm, Tenant → LynqNode
+  - Groupe d’API migré vers `*.lynq.sh`
+
+- ✅ **Dépréciation des variables `.hostOrUrl` / `.host`** (v1.1.11)
+  - À remplacer par `extraValueMappings` et la fonction de template `toHost()`
+  - Suppression prévue dans la v1.3.0 (voir Changements incompatibles plus bas)
+
+- ✅ **Contrôle des dépendances en échec et rendu strict** (v1.1.14)
+  - Le champ `skipOnDependencyFailure` décide si une ressource est créée quand ses dépendances échouent
+  - Rendu strict des templates : une variable manquante provoque une erreur, au lieu de donner une valeur vide sans prévenir
+  - Corrections dans le traitement de `ignoreFields`
+
+- ✅ **Déploiement progressif avec maxSkew** (v1.1.16)
+  - Limite le nombre de LynqNodes qu’un changement de LynqForm met à jour en même temps
+  - Niveau de log configurable, moins verbeux par défaut
+
+- ✅ **Lynq Dashboard v1.0** (v1.1.17)
+  - Interface web pour visualiser et surveiller l’état de l’opérateur
+  - Vue topologique des relations Hub → Form → Node, avec les problèmes mis en évidence (mode Problem)
+  - Vue d’ensemble, pages de détail (conditions, événements, YAML) et recherche globale
+  - Deux langues (anglais, coréen), mode clair ou sombre, rafraîchissement automatique configurable
+
+- ✅ **Gains de performance** (v1.1.19)
+  - Rendu des templates mis en cache, applies SSA inutiles évités
+  - Moins de CPU et d’allocations dans les boucles de réconciliation
+
+- ✅ **Correction de la dérive repensée** (v1.1.20)
+  - Un seul mécanisme pour éviter un apply, fondé sur une annotation : exactement une écriture API par apply réussi
+  - Réapplication forcée périodique (environ 10 min, configurable), filet de sécurité contre les modifications externes
+  - Interblocage de maxSkew corrigé (le délai de readiness part du début de l’apply)
+
+- ✅ **Efficacité au repos** (v1.1.21)
+  - Une réconciliation qui ne change rien n’écrit plus le statut : fin d’une boucle qui se relançait elle-même
+  - Moteur de templates partagé (la FuncMap de sprig n’est plus reconstruite à chaque rendu)
+
+- ✅ **Réutilisation des connexions à la base** (v1.1.22)
+  - Une source de données avec pool par LynqHub, gardée d’une synchronisation à l’autre et recréée seulement si les paramètres de connexion changent
+  - Délai maximal sur les requêtes : une base injoignable ne passe pas longtemps inaperçue
+  - maxSkew décide d’après l’état du serveur d’API, et non du cache de l’informer
+
+- ✅ **Readiness et rollouts plus justes** (v1.1.23)
+  - Une ressource qui régresse après avoir été Ready (pod perdu, nœud drainé) n’est plus déclarée en échec pour dépassement de délai
+  - Les rollouts lancés par Lynq sont détectés d’après le changement réel du spec
+  - Les rollouts bloqués sont signalés avec `progressDeadlineSeconds` ; les LynqNodes en cours de rétablissement ne comptent plus comme en échec
+
+## v1.2 [#v12]
+
+<Callout type="info" title="Priorité">
+
+De nouvelles sources de données et une meilleure observabilité
+
+</Callout>
+
+### Nouveautés [#new-features-1]
+
+- ✅ **Sources de données PostgreSQL et SQLite** (v1.2.0)
+  - Pool de connexions et vérification TLS pour PostgreSQL
+  - Fichiers SQLite en lecture seule, limités au namespace du hub
+
+- ✅ **Statuts fiables et installation plus sûre** (v1.2.0)
+  - CLI `lynq render` : voir ce qu’un LynqForm crée pour chaque ligne, sans cluster ni base de données
+  - Un Deployment dont le rolling update ne peut pas aboutir n’est plus considéré comme Ready à cause de ses anciens pods
+  - Un conflit est signalé comme un conflit, et non plus aussi comme un échec ; s’il est découvert par la réapplication périodique, il reste visible jusqu’à sa résolution
+  - Un `targetNamespace` issu d’un template est enregistré dans le LynqNode : ses ressources sont retrouvées et comptées
+  - Le chart Helm s’installe avec `--create-namespace` seul et ne supprime jamais le namespace qu’il a créé
+
+- ✅ **Hooks de cycle de vie** (v1.2.1)
+  - `spec.hooks`, dans un LynqForm, lance un Job `preApply`, `postApply`, `preDelete` et `postDelete` pour chaque LynqNode
+  - `preApply` bloque une révision jusqu’à sa réussite, `postApply` conditionne `Ready`, et les hooks de suppression maintiennent le finalizer et sont relancés à intervalles croissants
+  - `.deleteReason` indique à un hook de suppression pourquoi la ligne a disparu ; `lynq.sh/retry-hooks` et `lynq.sh/skip-hooks` permettent de relancer ou de sauter un hook
+
+- ✅ **Redémarrages depuis la CI et désinstallation plus sûre** (v1.2.1)
+  - `spec.rollout.restartedAt` redémarre les workloads de tous les LynqNodes, au rythme du rollout du LynqForm, pour une CI qui pousse un tag mutable comme `latest`
+  - `helm uninstall` garde les CRD, et avec elles tous les LynqHubs, LynqForms et LynqNodes
+  - Les NetworkPolicies, HPA et PDB retirés d’un LynqForm sont nettoyés
+  - Les labels et annotations du `spec.metadata` d’une ressource arrivent dans le cluster, et le webhook accepte les variables de mapping dans les templates de noms et de métadonnées
+
+- [ ] Optimisation des requêtes PostgreSQL
+
+- [ ] **Tableau de bord de métriques enrichi**
+  - Métriques de plusieurs LynqNodes
+  - Analyse des performances
+
+### Améliorations [#improvements]
+- [ ] Messages d’erreur plus clairs
+- [ ] Gains de performance
+- [ ] Nouvelles fonctions de template
+- [ ] Meilleurs exemples dans la documentation
+
+## v1.3 [#v13]
+
+<Callout type="info" title="Priorité">
+
+Passage à l’échelle et multi-tenant avancé
+
+</Callout>
+
+### Nouveautés [#new-features-2]
+
+- [ ] **Sharding des LynqNodes à grande échelle**
+  - Répartition horizontale des LynqNodes entre plusieurs instances de l’opérateur
+  - Distribution selon une clé de shard
+  - Équilibrage de charge entre les shards
+  - Rééquilibrage et migration des shards
+  - Cas d’usage :
+    - Plus de 10 000 LynqNodes par cluster
+    - Pannes de LynqNodes confinées à un shard
+    - Moins de ressources consommées par le contrôleur
+    - Réplicas de l’opérateur dimensionnés séparément
+
+- [ ] **Isolation multi-tenant avancée**
+  - Priorités et quotas de ressources par LynqNode
+  - Limite de débit par LynqNode
+  - Tags personnalisés et filtrage des LynqNodes
+
+### Changements incompatibles [#breaking-changes]
+
+<Callout type="error" title="Changements incompatibles de la v1.3.0">
+
+Ces fonctionnalités dépréciées disparaissent dans la v1.3.0 :
+
+</Callout>
+
+- [ ] **Suppression des variables dépréciées `.hostOrUrl` et `.host`**
+  - **Dépréciées depuis** : v1.1.11
+  - **Supprimées dans** : v1.3.0
+  - **Migration nécessaire** : utilisez `extraValueMappings` et la fonction de template `toHost()`
+  - **Conséquence** : les LynqHubs qui utilisent `valueMappings.hostOrUrl` ne passent plus la validation
+  - **Comment migrer** :
+    ```yaml
+    # Before (deprecated - will fail in v1.3.0)
+    valueMappings:
+      uid: node_id
+      hostOrUrl: domain_url  # ❌ Removed
+      activate: is_active
+
+    # After (v1.3.0+)
+    valueMappings:
+      uid: node_id
+      activate: is_active
+    extraValueMappings:
+      nodeUrl: domain_url    # ✅ Use extraValueMappings
+
+    # In templates: {{ .nodeUrl | toHost }}
+    ```
+  - **Raison** : une colonne d’hôte ou d’URL obligatoire suppose de l’hébergement web. Sans elle, un hub ne mappe que les colonnes dont ses templates se servent
+
+### Améliorations [#improvements-1]
+- [ ] Réconciliation plus rapide avec un grand nombre de LynqNodes
+- [ ] Meilleure remontée et agrégation des statuts
+- [ ] Requêtes groupées plus efficaces sur la base
+- [ ] Métriques et conseils de dimensionnement plus précis
+
+## Contribuer à la feuille de route [#contributing-to-roadmap]
+
+Pour peser sur la suite :
+
+1. **Ouvrez une discussion** : décrivez votre cas d’usage
+2. **Votez** : soutenez les demandes existantes
+3. **Envoyez une PR** : développez la fonctionnalité vous-même
+4. **Rejoignez la communauté** : participez aux discussions
+
+## Engagements de stabilité [#stability-commitments]
+
+### Stabilité de l’API [#api-stability]
+- API v1 : stable, aucun changement incompatible
+- Versions suivantes : guides de migration fournis
+- Dépréciations : préavis de 6 mois
+
+### Rétrocompatibilité [#backwards-compatibility]
+- Changements de schéma de la base : migration automatique
+- Syntaxe des templates : rétrocompatible
+- Métriques : aucun changement incompatible sans préavis
+
+## Participer [#getting-involved]
+
+- 💬 Discussions : https://github.com/k8s-lynq/lynq/discussions
+- 🐛 Tickets : https://github.com/k8s-lynq/lynq/issues
+- 🔔 Annonces de versions : suivez le dépôt (Watch)
+
+## Voir aussi [#see-also]
+
+- [Guide de contribution](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)
+- [Guide de développement](/docs/contribute/development)
+- [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions)

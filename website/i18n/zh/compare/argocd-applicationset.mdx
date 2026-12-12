@@ -1,0 +1,339 @@
+---
+title: "Argo CD ApplicationSet 替代方案：用 Lynq 按数据行部署资源"
+description: "ApplicationSet 为 Git、集群或代码托管平台中的每一项创建一个 Argo CD Application；Lynq 为数据源的每一行部署一套资源。列表存在哪里，就选能直接从那里读取的工具。"
+draft: true
+matrix:
+  versions: { tool: "Argo CD 3.6", lynq: "1.1.23" }
+  groups:
+    - title: "列表来自哪里"
+      rows:
+        - id: list-source
+          topic: "列表的来源"
+          verdict: same
+          chip: "来源不同"
+          source: examples/customer-web/rows.sql
+          tool:
+            glyph: auto
+            title: "生成器"
+            sub: "Git、Cluster、List、SCM、Plugin 等"
+            code:
+              - ". generators:"
+              - "|   - git:"
+              - "|       repoURL: https://github.com/example/tenants"
+              - "|       revision: HEAD"
+              - "|       files:"
+              - "|         - path: \"customers/*.json\""
+            result: "yes"
+            note: "列表可以在 Git、Argo CD 的集群列表、代码托管平台、自定义资源（Cluster Decision Resource）或你自己写的服务中；Matrix 和 Merge 可以把它们组合起来。见 [Generators](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators/)。"
+          lynq:
+            glyph: auto
+            title: "数据源中的行"
+            sub: "数据表或视图"
+            code:
+              - "> INSERT INTO customers (id, active, image, plan)"
+              - "> VALUES ('acme', TRUE, 'nginx:1.27', 'pro');"
+            result: "yes"
+            note: "由你的应用程序、管理后台或 CI 任务写入。"
+        - id: database
+          topic: "数据库中的列表"
+          verdict: lynq
+          chip: "Lynq 直接读取"
+          tool:
+            glyph: script
+            title: "自己运行 Plugin 生成器"
+            sub: "自己编写 HTTP 服务"
+            code:
+              - ". generators:"
+              - "|   - plugin:"
+              - "|       configMapRef: { name: customers-plugin }"
+              - "|       requeueAfterSeconds: 1800"
+            result: manual
+            note: "控制器向你的服务发送 POST 请求，服务可以读取其他数据源。这个服务由你维护，而且 [Argo CD 文档](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/)要求它不要把数据放到 Git 之外，以免破坏 GitOps。"
+          lynq:
+            glyph: auto
+            title: "由 LynqHub 读取"
+            sub: "不需要中间服务"
+            code:
+              - ". source:"
+              - ".   type: mysql"
+              - "|   mysql:"
+              - "|     table: customers"
+            result: "yes"
+            note: "LynqHub 把数据源的列映射为模板变量。"
+        - id: noticing
+          topic: "发现变化"
+          verdict: same
+          chip: "方式不同"
+          source: examples/customer-web/lynqhub.yaml
+          tool:
+            glyph: auto
+            title: "轮询或 Webhook"
+            sub: "Git 和 OCI 每 3 分钟一次"
+            code:
+              - "# Git 和 OCI：每 3 分钟轮询一次，或由 Webhook 触发"
+              - "# Plugin：按 requeueAfterSeconds 轮询（默认 30 分钟）"
+            result: "yes"
+            note: "有了 Webhook，Git 的变化会立即被发现（OCI 仅支持 GitHub Container Registry）。轮询间隔见 [Git](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Git/) 和 [Plugin](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/)。"
+          lynq:
+            glyph: auto
+            title: "只支持轮询"
+            sub: "每个 syncInterval 一次"
+            code:
+              - ". source:"
+              - "|   syncInterval: 30s"
+            result: "yes"
+            note: "不支持 Webhook 和变更捕获（CDC）；数据行的变化会在一个间隔内读到。"
+    - title: "创建什么"
+      rows:
+        - id: output
+          topic: "为每一项创建什么"
+          verdict: same
+          chip: "层次不同"
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: auto
+            title: "一个 Argo CD Application"
+            sub: "对象来自它的源"
+            code:
+              - ". template:"
+              - ".   spec:"
+              - "|     source:"
+              - "|       path: 'tenants/{{.id}}'"
+            result: "yes"
+            note: "每个 Application 再从 Git、Helm Chart 或 OCI 制品同步清单。"
+          lynq:
+            glyph: auto
+            title: "Kubernetes 对象"
+            sub: "用 Server-Side Apply 应用"
+            code:
+              - ". deployments:"
+              - ".   - id: app"
+              - "|     nameTemplate: \"{{ .uid }}-web\""
+            result: "yes"
+            note: "Lynq 直接应用这些对象，其中也可以包含 Argo CD Application。"
+        - id: templates
+          topic: "每一项的值"
+          verdict: same
+          chip: "引擎相同"
+          tool:
+            glyph: auto
+            title: "Go 模板 + Sprig"
+            sub: "goTemplate: true，或 fasttemplate"
+            code:
+              - "| goTemplate: true"
+              - ". template:"
+              - ".   metadata:"
+              - "|     name: '{{.id}}-web'"
+            result: "yes"
+            note: "生成器的参数就是模板的值。"
+          lynq:
+            glyph: auto
+            title: "Go 模板 + Sprig"
+            sub: "由 LynqHub 映射列"
+            code:
+              - ". extraValueMappings:"
+              - "|   image: image"
+              - "|   plan: plan"
+            result: "yes"
+            note: "列就是模板变量。"
+        - id: clusters
+          topic: "多集群"
+          verdict: tool
+          chip: "ApplicationSet 更适合"
+          tool:
+            glyph: auto
+            title: "所有已注册的集群"
+            sub: "Cluster 生成器"
+            code:
+              - ". generators:"
+              - "|   - clusters: {}"
+            result: "yes"
+            note: "Argo CD 集群列表中的每个集群对应一个 Application。"
+          lynq:
+            glyph: none
+            title: "单集群"
+            sub: "Lynq 所在的集群"
+            code:
+              - "~ 不支持多集群"
+            result: "no"
+            note: "Lynq 只把资源应用到自己所在的集群。"
+    - title: "修改与删除"
+      rows:
+        - id: rollout
+          topic: "改模板，更新每一项"
+          verdict: same
+          chip: "都能控制节奏"
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: auto
+            title: Progressive Syncs
+            sub: "beta，需在控制器上启用"
+            code:
+              - ". strategy:"
+              - "|   type: RollingSync"
+              - "|   rollingSync:"
+              - "|     steps:"
+              - "|       - matchExpressions: [...]"
+              - "|         maxUpdate: 10%"
+            result: "yes"
+            note: "按标签分组逐步同步；启用后，这些 Application 的自动同步会关闭。见 [Progressive Syncs](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Progressive-Syncs/)。"
+          lynq:
+            glyph: auto
+            title: maxSkew
+            sub: "LynqForm 的 spec.rollout"
+            code:
+              - ". spec:"
+              - "+   rollout:"
+              - "+     maxSkew: 5"
+            result: "yes"
+            note: "限制同时更新的 LynqNode 数量；更新停滞时由 `progressDeadlineSeconds` 报告。"
+        - id: removal
+          topic: "删除某一项时"
+          verdict: same
+          chip: "方式不同"
+          tool:
+            glyph: auto
+            title: "删除 Application"
+            sub: "preserveResourcesOnDeletion 可保留资源"
+            code:
+              - "$ git rm customers/acme.json"
+              - ". syncPolicy:"
+              - "|   preserveResourcesOnDeletion: true"
+            result: "yes"
+            note: "Application 会删除，资源也一并删除，除非设置了 `preserveResourcesOnDeletion`。如果控制器允许[覆盖策略](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Controlling-Resource-Modification/)，设置 `applicationsSync: create-only` 或 `create-update` 可以保留 Application。"
+          lynq:
+            glyph: auto
+            title: "删除 LynqNode"
+            sub: "可保留：deletionPolicy: Retain"
+            code:
+              - "> UPDATE customers SET active = FALSE WHERE id = 'acme';"
+            result: "yes"
+            note: "资源一并清理；保留的资源会打上 `lynq.sh/orphaned=true` 标签。如果 LynqForm 设置了 `preDelete` 或 `postDelete` 钩子，会在清理前后运行。"
+        - id: manual-edits
+          topic: "修正手动改动"
+          verdict: tool
+          chip: "ApplicationSet 更适合"
+          tool:
+            glyph: auto
+            title: selfHeal
+            sub: "需启用自动同步策略"
+            code:
+              - ". syncPolicy:"
+              - "|   automated:"
+              - "|     selfHeal: true"
+            result: "yes"
+            note: "Argo CD 把 Application 同步回与源一致的状态。"
+          lynq:
+            glyph: auto
+            title: "部分修正，每 10 分钟"
+            sub: "其他字段管理器的改动会冲突"
+            code:
+              - "$ kubectl scale deploy acme-web --replicas=0"
+            result: "yes"
+            note: "`kubectl scale` 的改动会在下次定期重新应用时还原，[每 10 分钟](/docs/operate/troubleshooting#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately)一次。`kubectl patch` 会记录自己的字段管理器：默认的 `conflictPolicy: Stuck` 下，重新应用会冲突，改动保留；`Force` 则会还原。两者均在 kind 上用 Lynq 1.1.23 实测。"
+        - id: review
+          topic: "改动应用前的审核"
+          verdict: tool
+          chip: "ApplicationSet 更适合"
+          tool:
+            glyph: auto
+            title: "你的 PR 流程"
+            sub: "列表在 Git 中时"
+            code:
+              - "$ git commit -am \"Add acme\""
+              - "# 审核并合并后再同步"
+            result: "yes"
+            note: "用 Git 或 OCI 生成器时，新增或修改某一项和其他改动一样要审核。来自集群、代码托管平台或 Plugin 的列表则不经过审核。"
+          lynq:
+            glyph: none
+            title: "无"
+            sub: "改了数据行就会应用"
+            code:
+              - "> UPDATE customers SET plan = 'basic' WHERE id = 'acme';"
+            result: "no"
+            note: "下次同步时应用。请控制谁能写入这张表。"
+    - title: "搭配使用"
+      rows:
+        - id: application-per-row
+          topic: "一行创建一个 Application"
+          verdict: together
+          chip: "搭配使用"
+          source: examples/customer-web/forms/gitops.yaml
+          tool:
+            glyph: together
+            title: "Argo CD 同步每个 Application"
+            sub: "从对应的 Git 路径"
+            code:
+              - "~ 不需要 ApplicationSet"
+            result: "yes"
+            note: "Argo CD 报告健康状态、展示差异，并从 Git 部署。"
+          lynq:
+            glyph: together
+            title: "每行一个 Application"
+            sub: "写在 LynqForm 的 manifests 中"
+            code:
+              - ". manifests:"
+              - ".   - id: app"
+              - "|     waitForReady: false"
+              - "|     spec:"
+              - "|       kind: Application"
+              - "|       path: \"tenants/{{ .uid }}\""
+            result: "yes"
+            note: "数据行指定 Git 路径和修订版本。"
+source: "910f06b276cf"
+---
+
+{/* checked against: Argo CD 3.6 (argo-cd.readthedocs.io/en/release-3.6, docs at v3.6.3), Lynq 1.1.23 */}
+
+## 什么时候更适合用 ApplicationSet [#when-applicationset-is-the-better-choice]
+
+<Cards>
+  <Card title="列表已经在 Git 中" description="或者就是你的集群列表。Git、Cluster 和 List 生成器可以直接读取；改用数据表，就多了一份要保持同步的副本。" />
+  <Card title="每次改动都要经过 PR" description="数据行一改，Lynq 就会应用，没有审批环节。如果新增或修改必须审核，列表应留在 Git 中。" />
+  <Card title="需要部署到多个集群" description="ApplicationSet 可以部署到 Argo CD 中注册的各个集群；Lynq 只把资源应用到自己所在的集群。" />
+  <Card title="列表来自代码托管平台" description="为每个仓库或每个打开的 PR 创建一个 Application，正是 SCM Provider 和 Pull Request 生成器的用途。" />
+</Cards>
+
+如果这些应用程序已经由 Argo CD 管理，你可能也需要它为每一项提供的界面、差异对比、同步窗口和同步钩子。
+
+## 两者如何搭配使用？ [#how-do-i-use-them-together]
+
+由 Lynq 决定有哪些 Application，由 Argo CD 同步每个 Application。数据行指定 Git 路径和修订版本：
+
+<Accordions>
+<Accordion title="每行创建一个 Application 的 LynqForm">
+<RepoFile path="examples/customer-web/forms/gitops.yaml" />
+</Accordion>
+</Accordions>
+
+- **`waitForReady: false`**：`Application` 没有可供 Lynq 等待的 `Ready` condition，健康状态由 Argo CD 报告。
+- **命名空间**：Argo CD 默认只调谐自己命名空间（通常是 `argocd`）中的 Application，启用[任意命名空间的 Application](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/app-any-namespace/)后才不受此限制。请把 LynqHub 和 LynqForm 放在那里，或在资源上设置 `targetNamespace: argocd`。
+- **删除**：删除或停用一行，对应的 Application 也会删除。但只有 Application 带有 `resources-finalizer.argocd.argoproj.io` finalizer 时，Argo CD 才会清理它部署的资源。示例没有设置，因此这些资源会保留。想一并清理，就在资源的 `metadata` 中加上这个 finalizer；想保留 Application，就设置 `deletionPolicy: Retain`。
+
+[在 Playground 中打开 GitOps 预设](/playground?preset=gitops)，查看每行渲染出的 Application。如何避免 Argo CD 和 Lynq 管理同一个对象，见 [Argo CD](/docs/integrations/argocd)。
+
+## 如何从 ApplicationSet 迁移？ [#how-do-i-migrate-from-an-applicationset]
+
+<Steps>
+<Step>
+
+**每个生成的 Application 对应一行**。生成器的每个元素变成一行，每个参数变成一列，并在 `extraValueMappings` 中映射。这适合 List 生成器，或以数据库为后端的 Plugin 生成器；已经在 Git 中的列表，最好留在 Git 中。
+
+</Step>
+<Step>
+
+**把 ApplicationSet 的 `template` 改写为 LynqForm 资源**，放在 `manifests` 下，并用 `nameTemplate` 生成相同的 Application 名称。把 `{{.param}}` 引用改成对应列的变量，然后用 [`lynq render`](/docs/reference/cli) 或 [Playground](/playground) 检查输出。
+
+</Step>
+<Step>
+
+**删除 ApplicationSet，但保留 Application**：
+`kubectl delete applicationset <name> --cascade=orphan`。这些 Application 仍带有用于删除的 finalizer，因此以后删除某个 Application 时，它的资源还是会一并删除（[文档](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Application-Deletion/)）。
+
+</Step>
+<Step>
+
+**让 Lynq 接管**：设置 `conflictPolicy: Force`，Lynq 就会接管由 ApplicationSet 控制器设置的字段，见 [ConflictPolicy](/docs/concepts/policies#force)。对于双方设置了相同值的字段，每个 Application 的 `managedFields` 中仍会留有该控制器的条目；此时如果用 `conflictPolicy: Stuck`，以后 LynqForm 改动这些字段就会冲突。请一直使用 `Force`，或先删除该条目，再改回 `Stuck`。
+
+</Step>
+</Steps>

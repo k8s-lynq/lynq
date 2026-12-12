@@ -1,0 +1,440 @@
+---
+title: "블루·그린 배포"
+description: "LynqNode마다 블루와 그린 Deployment를 띄우고, 데이터베이스 컬럼 하나로 Service 셀렉터를 정합니다. 트래픽 전환도 되돌리기도 SQL UPDATE 한 번입니다."
+source: "cb6738a711c8"
+---
+<ExampleStage id="start" />
+
+LynqNode마다 블루 Deployment와 그린 Deployment가 하나씩 있고, Service가 어느 쪽으로 트래픽을 보낼지는 `active_color` 컬럼이 정합니다. 배포할 때도 롤백할 때도 SQL 한 줄이면 됩니다. `UPDATE nodes SET active_color = 'blue'`처럼 색만 바꾸세요.
+
+Lynq는 두 Deployment를 모두 띄워 둡니다. 컬럼 값이 Service 셀렉터와 각 Deployment의 레플리카 수를 정합니다.
+
+<Callout type="info" title="트래픽이 전환되는 시점">
+
+아래 LynqHub는 테이블을 1분마다 읽습니다(`syncInterval: 1m`). Service는 두 Deployment에 의존합니다(`dependIds`). 그래서 다음 동기화 때 변경을 읽은 뒤, 두 Deployment가 새 레플리카 수로 준비되어야 셀렉터가 바뀝니다.
+
+</Callout>
+
+## 동작 방식 [#how-it-works]
+
+- LynqNode마다 `blue`와 `green` Deployment가 항상 떠 있습니다. 활성 쪽은 레플리카가 3개, 비활성 쪽은 1개입니다.
+- Service 셀렉터는 `color: "{{ .activeColor }}"`라는 템플릿 표현식입니다. 컬럼이 바뀌면 Lynq가 셀렉터를 업데이트하고 트래픽이 옮겨 갑니다.
+- 롤백은 배포와 똑같습니다. `active_color`를 바꾸면 Service가 이전 색을 다시 가리킵니다.
+
+<ExampleStage id="schema" />
+
+## 데이터베이스 스키마 [#database-schema]
+
+```sql
+CREATE TABLE nodes (
+  node_id    VARCHAR(63)  PRIMARY KEY,
+  is_active  BOOLEAN      DEFAULT TRUE,
+
+  -- Blue-green control
+  active_color       VARCHAR(10)  DEFAULT 'blue',  -- 'blue' | 'green'
+  blue_version       VARCHAR(20)  DEFAULT 'v1.0.0',
+  green_version      VARCHAR(20)  DEFAULT 'v1.0.0',
+  deployment_status  VARCHAR(20)  DEFAULT 'stable' -- stable | deploying | testing | rolled-back
+);
+```
+
+<ExampleStage id="blue-setup" />
+
+## 최소 구성 [#minimal-setup]
+
+패턴의 핵심만 담았습니다. 활성 색에 따라 레플리카 수가 바뀌는 Deployment 두 개와 셀렉터가 바뀌는 Service 하나입니다.
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: blue-green-nodes
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    syncInterval: 1m
+    mysql:
+      host: mysql.internal.svc.cluster.local
+      port: 3306
+      database: nodes_db
+      table: nodes
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    activeColor: active_color
+    blueVersion: blue_version
+    greenVersion: green_version
+```
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: blue-green-app
+  namespace: lynq-system
+spec:
+  hubId: blue-green-nodes
+
+  deployments:
+    - id: blue
+      nameTemplate: "{{ .uid }}-blue"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: '{{ ternary 3 1 (eq .activeColor "blue") | int }}'
+          selector:
+            matchLabels:
+              app: "{{ .uid }}"
+              color: blue
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}"
+                color: blue
+            spec:
+              containers:
+                - name: app
+                  image: "registry.example.com/app:{{ .blueVersion }}"
+                  ports:
+                    - containerPort: 8080
+
+    - id: green
+      nameTemplate: "{{ .uid }}-green"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: '{{ ternary 3 1 (eq .activeColor "green") | int }}'
+          selector:
+            matchLabels:
+              app: "{{ .uid }}"
+              color: green
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}"
+                color: green
+            spec:
+              containers:
+                - name: app
+                  image: "registry.example.com/app:{{ .greenVersion }}"
+                  ports:
+                    - containerPort: 8080
+
+  services:
+    - id: main
+      nameTemplate: "{{ .uid }}-app"
+      dependIds: ["blue", "green"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}"
+            color: "{{ .activeColor }}"
+          ports:
+            - port: 80
+              targetPort: 8080
+```
+
+## 전체 예제 [#full-example]
+
+색마다 테스트용 Service와 Ingress를 더해, 트래픽을 전환하기 전에 스모크 테스트할 수 있게 합니다.
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: blue-green-app
+  namespace: lynq-system
+spec:
+  hubId: blue-green-nodes
+
+  deployments:
+    - id: blue
+      nameTemplate: "{{ .uid }}-blue"
+      labelsTemplate:
+        app: "{{ .uid }}"
+        color: blue
+        active: "{{ ternary \"true\" \"false\" (eq .activeColor \"blue\") }}"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}"
+            color: blue
+        spec:
+          replicas: '{{ ternary 3 1 (eq .activeColor "blue") | int }}'
+          selector:
+            matchLabels:
+              app: "{{ .uid }}"
+              color: blue
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}"
+                color: blue
+                version: "{{ .blueVersion }}"
+            spec:
+              containers:
+                - name: app
+                  image: "registry.example.com/app:{{ .blueVersion }}"
+                  env:
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    - name: ENVIRONMENT_COLOR
+                      value: blue
+                  ports:
+                    - containerPort: 8080
+                  resources:
+                    requests:
+                      cpu: 500m
+                      memory: 1Gi
+
+    - id: green
+      nameTemplate: "{{ .uid }}-green"
+      labelsTemplate:
+        app: "{{ .uid }}"
+        color: green
+        active: "{{ ternary \"true\" \"false\" (eq .activeColor \"green\") }}"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}"
+            color: green
+        spec:
+          replicas: '{{ ternary 3 1 (eq .activeColor "green") | int }}'
+          selector:
+            matchLabels:
+              app: "{{ .uid }}"
+              color: green
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}"
+                color: green
+                version: "{{ .greenVersion }}"
+            spec:
+              containers:
+                - name: app
+                  image: "registry.example.com/app:{{ .greenVersion }}"
+                  env:
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    - name: ENVIRONMENT_COLOR
+                      value: green
+                  ports:
+                    - containerPort: 8080
+                  resources:
+                    requests:
+                      cpu: 500m
+                      memory: 1Gi
+
+  services:
+    - id: svc-main
+      nameTemplate: "{{ .uid }}-app"
+      dependIds: ["blue", "green"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}"
+            color: "{{ .activeColor }}"
+          ports:
+            - port: 80
+              targetPort: 8080
+
+    - id: blue-test
+      nameTemplate: "{{ .uid }}-blue-test"
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}"
+            color: blue
+          ports:
+            - port: 80
+              targetPort: 8080
+
+    - id: green-test
+      nameTemplate: "{{ .uid }}-green-test"
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}"
+            color: green
+          ports:
+            - port: 80
+              targetPort: 8080
+
+  ingresses:
+    - id: main
+      nameTemplate: "{{ .uid }}-ingress"
+      dependIds: ["svc-main"]
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        spec:
+          ingressClassName: nginx
+          rules:
+            - host: "{{ .uid }}.example.com"
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: "{{ .uid }}-app"
+                        port:
+                          number: 80
+
+    - id: blue-test-ingress
+      nameTemplate: "{{ .uid }}-blue-test"
+      dependIds: ["blue-test"]
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        spec:
+          ingressClassName: nginx
+          rules:
+            - host: "{{ .uid }}-blue.test.example.com"
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: "{{ .uid }}-blue-test"
+                        port:
+                          number: 80
+
+    - id: green-test-ingress
+      nameTemplate: "{{ .uid }}-green-test"
+      dependIds: ["green-test"]
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        spec:
+          ingressClassName: nginx
+          rules:
+            - host: "{{ .uid }}-green.test.example.com"
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: "{{ .uid }}-green-test"
+                        port:
+                          number: 80
+```
+
+<ExampleStage id="blue-live" />
+
+## 배포 순서 [#deployment-workflow]
+
+<ExampleStage id="blue-stage" />
+
+### 1. 비활성 환경에 새 버전 올리기 [#1-stage-the-new-version-on-the-inactive-environment]
+
+```sql
+-- Blue is active. Deploy v2.0.0 to green without affecting production.
+UPDATE nodes
+SET green_version = 'v2.0.0',
+    deployment_status = 'deploying'
+WHERE node_id = 'acme-corp';
+```
+
+Lynq가 그린 Deployment의 이미지를 업데이트합니다. Service 셀렉터는 아직 `blue`이므로 운영 트래픽은 블루로 갑니다.
+
+<ExampleStage id="blue-test" />
+
+### 2. 비활성 환경 테스트하기 [#2-test-against-the-inactive-environment]
+
+```bash
+# Green is accessible via its dedicated test Service/Ingress
+curl https://acme-corp-green.test.example.com/healthz
+# {"status":"healthy","version":"v2.0.0"}
+```
+
+<ExampleStage id="blue-switch" />
+
+### 3. 트래픽 전환하기 [#3-switch-traffic]
+
+```sql
+UPDATE nodes
+SET active_color = 'green',
+    deployment_status = 'stable'
+WHERE node_id = 'acme-corp';
+```
+
+그린은 레플리카 3개로 늘고, 블루는 1개로 줄어듭니다. 두 Deployment가 모두 준비되면 Lynq가 Service 셀렉터를 `green`으로 바꿉니다.
+
+<ExampleStage id="blue-rollback" />
+
+### 4. 롤백하기 [#4-roll-back]
+
+```sql
+UPDATE nodes
+SET active_color = 'blue',
+    deployment_status = 'rolled-back'
+WHERE node_id = 'acme-corp';
+```
+
+### 배포 타임라인 [#deployment-timeline]
+
+| 시간 | 작업 | 트래픽 |
+|------|--------|---------|
+| T+0 | `green_version = 'v2.0.0'` | 블루(v1.0.0) |
+| T+1m | Lynq가 그린 Deployment 업데이트 | 블루(v1.0.0) |
+| T+5m | 그린 Pod 준비 완료, 스모크 테스트 | 블루(v1.0.0) |
+| T+15m | `active_color = 'green'` | **그린(v2.0.0)** |
+| T+20m | 문제 발견 | 그린(v2.0.0) |
+| T+21m | `active_color = 'blue'` | **블루(v1.0.0)** |
+| T+22m | 트래픽 복구 | 블루(v1.0.0) |
+
+롤백할 때는 Lynq가 변경을 읽기까지 최대 동기화 주기 한 번(여기서는 1분)이 걸립니다. 그 뒤 블루의 레플리카 3개가 다시 준비되면 셀렉터가 바뀝니다.
+
+## 동작 확인 [#verify-it-works]
+
+```bash
+# Service selector follows active_color
+kubectl get svc acme-corp-app -o jsonpath='{.spec.selector.color}'
+# blue
+
+# After switching active_color to green:
+kubectl get svc acme-corp-app -o jsonpath='{.spec.selector.color}'
+# green
+
+# Replica counts reflect active/inactive
+kubectl get deployment -l app=acme-corp
+# NAME              READY   REPLICAS
+# acme-corp-blue    1/1     1        ← inactive (scaled down)
+# acme-corp-green   3/3     3        ← active (scaled up)
+```
+
+## 주의할 점 [#caveats]
+
+- 스키마 변경은 전환 중에도 하위 호환이 되어야 합니다. 블루와 그린이 동시에 실행되면서 같은 데이터베이스를 쓰기 때문입니다.
+- 상태가 있는 애플리케이션(세션 어피니티, 처리 중인 요청)은 따로 대비해야 합니다. 셀렉터가 바뀌면 새 연결만 다른 색으로 가고, 이전 Pod에 이미 맺은 연결은 옮겨지지 않습니다.
+- 배포하는 동안 두 색이 모두 리소스를 씁니다. 비활성 쪽을 0개가 아니라 1개로 두는 이유는, 0개에서 늘리면 Pod가 시작되는 만큼 전환이 늦어지기 때문입니다.
+
+## 함께 보기 [#see-also]
+
+- [기능 플래그](/examples/feature-flags): 컬럼을 스위치처럼 써서 애플리케이션 기능을 켜고 끄는 예제.
+- [정책](/docs/concepts/policies): 리소스의 라이프사이클을 정하는 `deletionPolicy`와 `creationPolicy`.
+- [템플릿](/docs/guides/templates): `ternary`와 조건부 템플릿 표현식.

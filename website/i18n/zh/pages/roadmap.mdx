@@ -1,0 +1,256 @@
+---
+title: "路线图"
+description: "Lynq 路线图：v1.0–v1.2 已完成的功能（数据源、lynq render、生命周期钩子），以及 v1.3（LynqNode 分片、高级多租户）和后续版本的计划。"
+source: "21264319d6fd"
+---
+已完成的版本（v1.0、v1.1、v1.2.1），以及后续版本的计划。
+
+## v1.0 ✅ [#v10-]
+
+<Callout type="info" title="状态">
+
+已发布
+
+</Callout>
+
+### 功能 [#features]
+- ✅ 首个数据源适配器
+- ✅ 基于模板生成资源
+- ✅ Server-Side Apply（SSA）
+- ✅ 基于 DAG 的依赖管理
+- ✅ 用策略管理生命周期（创建、删除、冲突）
+- ✅ 补丁策略（apply/merge/replace）
+- ✅ 每 30 秒定期重新入队
+- ✅ 子资源的 watch 过滤
+- ✅ 多模板支持
+- ✅ Webhook 校验
+- ✅ Prometheus 指标
+- ✅ Grafana 仪表盘和 AlertManager 告警规则
+- ✅ 文档
+
+### 性能 [#performance]
+- ✅ 事件驱动架构
+- ✅ 调谐优化
+- ✅ 用标签跟踪命名空间
+- ✅ 高效的数据库查询
+
+## v1.1 ✅ [#v11-]
+
+<Callout type="info" title="重点">
+
+跨命名空间支持与运维改进
+
+</Callout>
+
+### 新功能 [#new-features]
+
+- ✅ **Helm Chart 分发**
+  - 通过 GitHub Releases 发布 Helm Chart
+  - 公开仓库：https://k8s-lynq.github.io/lynq
+  - 支持自定义 values，用 `helm upgrade` 升级
+
+- ✅ **跨命名空间部署资源**
+  - 通过 `targetNamespace` 字段，把 LynqNode 的资源创建到其他命名空间
+  - 跨命名空间的资源用标签跟踪（`lynq.sh/node`、`lynq.sh/node-namespace`）
+  - 每个资源单独选择跟踪方式：同一命名空间用 ownerReference，跨命名空间用标签
+  - 两套 watch：同一命名空间用 `Owns()`，跨命名空间用带标签选择器的 `Watches()`
+  - 可以用多个命名空间隔离 LynqNode，或划分组织边界
+
+- ✅ **清理孤儿资源**
+  - 从模板中移除的资源，会在下次调谐时检测到并清理
+  - 通过 status 中的 `appliedResources` 字段跟踪
+  - 遵循 DeletionPolicy（Delete/Retain）
+  - 保留的资源带有孤儿标签，可以用标签选择器查找
+
+- ✅ **兼容 Terraform**（v1.1.2）
+  - 通过 `x-kubernetes-validations` 禁止修改 `hubId`
+  - 资源数组使用 `x-kubernetes-list-type: map`，可以原地更新，不必全部重建
+  - `DeletionPolicy=Retain` 的资源用标签跟踪；删除策略在创建时确定
+
+- ✅ **全面更名为 Lynq**（v1.1.9）
+  - 项目由 tenant-operator 更名为 Lynq
+  - CRD 更名：TenantRegistry → LynqHub，TenantTemplate → LynqForm，Tenant → LynqNode
+  - API 组迁移到 `*.lynq.sh`
+
+- ✅ **弃用 `.hostOrUrl` / `.host` 变量**（v1.1.11）
+  - 改用 `extraValueMappings` 和模板函数 `toHost()`
+  - 计划在 v1.3.0 移除（见下文“不兼容变更”）
+
+- ✅ **依赖失败时可选择跳过，模板严格渲染**（v1.1.14）
+  - `skipOnDependencyFailure` 字段控制依赖失败时是否仍然创建资源
+  - 严格渲染模板：缺少变量时报错，不再悄悄渲染成空值
+  - 修复 `ignoreFields` 的处理
+
+- ✅ **用 maxSkew 逐步滚动更新**（v1.1.16）
+  - 限制一次 LynqForm 改动同时更新多少个 LynqNode
+  - 日志级别可配置，默认输出更少
+
+- ✅ **Lynq Dashboard v1.0**（v1.1.17）
+  - 查看和监控 Operator 状态的 Web 界面
+  - 拓扑视图展示 Hub → Form → Node 的关系，Problem Mode 会高亮有问题的部分
+  - 概览页、详情页（condition、事件、YAML）和全局搜索
+  - 多语言（英语、韩语）、深色和浅色模式，自动刷新可配置
+
+- ✅ **性能优化**（v1.1.19）
+  - 缓存模板渲染结果，跳过不必要的 SSA 应用
+  - 减少调谐循环的 CPU 开销和内存分配
+
+- ✅ **重新设计漂移修正**（v1.1.20）
+  - 是否跳过只看注解：每次成功应用只产生一次 API 写入
+  - 定期强制重新应用（约 10 分钟，可配置），兜底修正外部改动造成的漂移
+  - 修复 maxSkew 死锁（就绪超时从开始应用资源时算起）
+
+- ✅ **空闲时更省资源**（v1.1.21）
+  - 调谐没有改动时不再写入 status，避免调谐不断触发自身
+  - 共享模板引擎（不再每次渲染都重建 sprig FuncMap）
+
+- ✅ **复用数据源连接**（v1.1.22）
+  - 每个 LynqHub 在多次同步之间共用一个带连接池的数据源，只有连接设置变化时才重建
+  - 查询设有超时，数据库不可达时能及时发现
+  - 滚动更新的 maxSkew 依据 API server 的状态判断，不看 informer 缓存
+
+- ✅ **就绪与滚动更新判断更准确**（v1.1.23）
+  - 曾经就绪、后来退回未就绪的资源（Pod 丢失、节点排空）不再因超时被判为失败
+  - 通过集群中对象的 spec 变化，识别由 Lynq 发起的滚动更新
+  - 滚动更新停滞时由 `progressDeadlineSeconds` 报告；正在恢复的 LynqNode 不再计为失败
+
+## v1.2 [#v12]
+
+<Callout type="info" title="重点">
+
+更多数据源和更好的可观测性
+
+</Callout>
+
+### 新功能 [#new-features-1]
+
+- ✅ **PostgreSQL 和 SQLite 数据源**（v1.2.0）
+  - PostgreSQL 连接池和 TLS 验证
+  - 只读的 SQLite 文件，仅限 LynqHub 所在的命名空间
+
+- ✅ **状态更真实，安装更安全**（v1.2.0）
+  - `lynq render` CLI：不需要集群和数据库，就能查看 LynqForm 为每一行创建的资源
+  - 滚动更新无法完成的 Deployment，不再因为旧 Pod 还在运行而算作就绪
+  - 冲突只报告为冲突，不再同时报告为失败；定期重新应用时发现的冲突，在解决之前一直可见
+  - 用模板设置的 `targetNamespace` 会记录到 LynqNode 中，其中的资源因此能被找到并计数
+  - 安装 Helm Chart 只需要 `--create-namespace`，且不会删除由它创建的命名空间
+
+- ✅ **生命周期钩子**（v1.2.1）
+  - 在 LynqForm 中设置 `spec.hooks`，为每个 LynqNode 在 `preApply`、`postApply`、`preDelete` 和 `postDelete` 阶段运行 Job
+  - `preApply` 成功之前不会应用新的修订版本，`postApply` 成功后才算 `Ready`；删除钩子会保留 finalizer，失败后按退避间隔重试
+  - 删除钩子可以从 `.deleteReason` 得知这一行停用或删除的原因；运维人员可以用 `lynq.sh/retry-hooks` 重新运行钩子，用 `lynq.sh/skip-hooks` 跳过钩子
+
+- ✅ **从 CI 触发重启，卸载更安全**（v1.2.1）
+  - 设置 `spec.rollout.restartedAt`，会按 LynqForm 滚动更新的节奏重启每个 LynqNode 的工作负载，适合推送 `latest` 这类可变标签的 CI
+  - `helm uninstall` 会保留 CRD，所有 LynqHub、LynqForm 和 LynqNode 也随之保留
+  - 从 LynqForm 中移除的 NetworkPolicy、HPA 和 PDB 会被清理
+  - 资源 `spec.metadata` 中的标签和注解会写入集群；Webhook 允许在名称和元数据模板中使用映射变量
+
+- [ ] PostgreSQL 查询优化
+
+- [ ] **增强指标仪表盘**
+  - 多个 LynqNode 的指标可视化
+  - 性能分析
+
+### 改进 [#improvements]
+- [ ] 改进错误信息
+- [ ] 性能优化
+- [ ] 更多模板函数
+- [ ] 更好的文档示例
+
+## v1.3 [#v13]
+
+<Callout type="info" title="重点">
+
+扩展性与高级多租户功能
+
+</Callout>
+
+### 新功能 [#new-features-2]
+
+- [ ] **大规模部署的 LynqNode 分片**
+  - 把 LynqNode 的工作负载水平分片到多个 Operator 实例
+  - 按分片键分配 LynqNode
+  - 分片之间负载均衡
+  - 支持分片重平衡和迁移
+  - 使用场景：
+    - 单集群支持 10,000 个以上 LynqNode
+    - 把 LynqNode 故障隔离在单个分片内
+    - 降低控制器的资源消耗
+    - 独立扩缩 Operator 副本
+
+- [ ] **高级多租户隔离**
+  - LynqNode 优先级和资源配额
+  - 按 LynqNode 限流
+  - 自定义 LynqNode 标签与过滤
+
+### 不兼容变更 [#breaking-changes]
+
+<Callout type="error" title="v1.3.0 的不兼容变更">
+
+以下已弃用的功能将在 v1.3.0 移除：
+
+</Callout>
+
+- [ ] **移除已弃用的 `.hostOrUrl` 和 `.host` 变量**
+  - **弃用版本**：v1.1.11
+  - **移除版本**：v1.3.0
+  - **需要迁移**：改用 `extraValueMappings` 和模板函数 `toHost()`
+  - **影响**：使用 `valueMappings.hostOrUrl` 的 LynqHub 将无法通过校验
+  - **迁移方法**：
+    ```yaml
+    # Before (deprecated - will fail in v1.3.0)
+    valueMappings:
+      uid: node_id
+      hostOrUrl: domain_url  # ❌ Removed
+      activate: is_active
+
+    # After (v1.3.0+)
+    valueMappings:
+      uid: node_id
+      activate: is_active
+    extraValueMappings:
+      nodeUrl: domain_url    # ✅ Use extraValueMappings
+
+    # In templates: {{ .nodeUrl | toHost }}
+    ```
+  - **原因**：强制映射主机名或 URL，等于假定用途是 Web 托管。移除后，LynqHub 只需映射模板用到的列
+
+### 改进 [#improvements-1]
+- [ ] 提升大量 LynqNode 下的调谐性能
+- [ ] 改进状态报告与汇总
+- [ ] 优化数据库批量查询
+- [ ] 更好的扩缩容指标与建议
+
+## 参与路线图 [#contributing-to-roadmap]
+
+想影响路线图，可以：
+
+1. **发起讨论**：介绍你的使用场景
+2. **为功能投票**：给已有的需求点赞
+3. **提交 PR**：自己实现功能
+4. **加入社区**：参与讨论
+
+## 稳定性承诺 [#stability-commitments]
+
+### API 稳定性 [#api-stability]
+- v1 API：稳定，没有不兼容变更
+- 后续版本：提供迁移指南
+- 弃用策略：提前 6 个月通知
+
+### 向后兼容 [#backwards-compatibility]
+- 数据库 schema 变更：自动迁移
+- 模板语法：向后兼容
+- 指标：不兼容变更会提前通知
+
+## 加入我们 [#getting-involved]
+
+- 💬 讨论：https://github.com/k8s-lynq/lynq/discussions
+- 🐛 Issue：https://github.com/k8s-lynq/lynq/issues
+- 🔔 版本通知：Watch 本仓库
+
+## 另请参阅 [#see-also]
+
+- [贡献指南](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)
+- [开发指南](/docs/contribute/development)
+- [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions)

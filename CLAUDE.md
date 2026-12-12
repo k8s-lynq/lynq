@@ -156,6 +156,9 @@ goes wrong.
   conventional commits; PRs use `.github/pull_request_template.md`.
 - Policies, defaults and field meanings are defined in `api/v1/` (`kubectl explain`) and documented
   in `website/content/docs/`; use those rather than memory.
+- The site and README are in 8 languages, English first. A change to English text needs its
+  translations in the same PR (`lynq-translate` skill, `website/i18n/README.md`), or the Website
+  Check fails.
 - Skills in `.claude/skills/`: `writing-test-code` (Go tests), `lynq-writing-style` (README, CHANGELOG
   and site text), `lynq-docs-drift` (docs at a release), `lynq-visuals` (concept videos).
 

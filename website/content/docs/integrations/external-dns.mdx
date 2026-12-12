@@ -65,7 +65,7 @@ sequenceDiagram
 
 <Callout type="info" title="Requirements">
 
-- Kubernetes cluster v1.11+
+- Kubernetes cluster v1.28+
 - Lynq installed and reconciling
 - DNS provider account (AWS Route53, Cloudflare, etc.)
 - DNS zone created in your provider
@@ -199,7 +199,7 @@ What happens:
 1. Lynq creates an Ingress for each row (for example `acme-corp-ingress`).
 2. ExternalDNS finds the Ingress by its `external-dns.alpha.kubernetes.io/hostname` annotation.
 3. ExternalDNS creates an A or AAAA record that points at the Ingress load balancer IP.
-4. When the LynqNode is deleted, Lynq deletes the Ingress and ExternalDNS deletes the record.
+4. When the LynqNode is deleted, Lynq deletes the Ingress, and ExternalDNS deletes the record if it runs with `policy=sync`.
 
 Each row gets its own record:
 - `acme-corp.example.com` → 1.2.3.4
@@ -602,6 +602,6 @@ ingresses:
 
 - [ExternalDNS Documentation](https://github.com/kubernetes-sigs/external-dns)
 - [ExternalDNS Provider List](https://github.com/kubernetes-sigs/external-dns#status-of-providers)
-- [Lynq Templates Guide](/docs/guides/templates)
+- [Templates](/docs/guides/templates)
 - [cert-manager Integration](https://cert-manager.io/docs/)
 - [Integration with Flux](/docs/integrations/flux)

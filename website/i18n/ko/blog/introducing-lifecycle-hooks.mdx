@@ -1,0 +1,127 @@
+---
+title: "라이프사이클 훅: 변경을 적용하기 전에, 행이 사라진 뒤에 Job 실행하기"
+description: 이제 LynqForm에서 LynqNode에 변경을 적용하기 전, Ready가 된 뒤, 그리고 삭제 전후에 Job을 실행할 수 있습니다. 마이그레이션, 스모크 테스트, 클러스터 밖 리소스 정리에 쓰세요.
+date: 2026-12-08
+author: Lynq Team
+tags: [hooks, lifecycle, operations]
+source: "86b3b0288e2d"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "hooks") */}
+
+Lynq 1.2.1부터 LynqForm은 LynqNode의 라이프사이클 중 네 시점에 Job을 실행할 수 있습니다. 변경을 적용하기 전(`preApply`), Ready가 된 뒤(`postApply`), 리소스를 정리하기 전과 후(`preDelete`, `postDelete`)입니다. 덕분에 Kubernetes 오브젝트만으로는 표현할 수 없던 일을 맡길 수 있습니다. 새 이미지가 뜨기 전에 끝나야 하는 스키마 마이그레이션, LynqNode를 Ready로 볼지 판단하는 스모크 테스트, 행이 사라질 때 함께 지워야 하는 데이터베이스 브랜치나 DNS 레코드, 계정 같은 것들입니다.
+
+## 훅이 푸는 문제 [#what-problem-do-hooks-solve]
+
+지금까지 LynqForm에는 오브젝트만 정의할 수 있었습니다. 다른 일을 하려면 우회로가 두 가지 있었는데, 둘 다 구멍이 있었습니다.
+
+- **Job을 LynqNode의 리소스로 넣기.** `creationPolicy: Once`를 쓰면 처음 만들 때 한 번만 실행되고 끝이었습니다. 다음 이미지의 마이그레이션을 돌릴 곳이 없었죠. 쓰지 않으면 Job의 spec이 바뀔 때마다 실행됐고, 모든 리소스의 `dependIds`에 이 Job을 적어 두지 않는 한 정작 먼저 준비해 줘야 할 Deployment와 동시에 돌았습니다.
+- **Lynq 밖에서 정리하기.** 행의 Kubernetes 오브젝트는 LynqNode와 함께 사라지지만 데이터베이스, 버킷, DNS 레코드는 남았습니다. 행이 사라진 걸 다른 무언가가 알아채야 했는데, 바로 그런 reconcile 루프를 대신하려고 만든 게 Lynq입니다.
+
+훅은 둘 다 LynqNode의 라이프사이클 안으로 가져옵니다. 규칙은 하나입니다. **`preApply` 훅이 성공해야 변경을 적용하고, 삭제 훅이 성공해야 LynqNode를 삭제합니다.**
+
+## 훅이 실행되는 시점 [#when-does-each-hook-run]
+
+```mermaid
+stateDiagram-v2
+  [*] --> PreApply: 새 리비전
+  PreApply --> Applying: preApply 훅 성공
+  Applying --> PostApply: 모든 리소스 Ready
+  PostApply --> Synced: postApply 훅 성공
+  Synced --> PreApply: 다음 리비전
+  PreApply --> Failed
+  PostApply --> Failed
+  Failed --> PreApply: 다음 리비전 또는 재시도 요청
+```
+
+**리비전**은 LynqNode의 원하는 상태입니다. 리소스, 적용 훅, 행의 값으로 이루어집니다. LynqForm이나 행을 바꾸면 새 리비전이 되어 적용 훅이 한 번 실행됩니다. `spec.rollout.restartedAt`으로 재시작할 때도 마찬가지입니다. 드리프트를 교정하는 주기적 재적용이나 Deployment의 Pod 손실은 새 리비전이 아니므로 훅을 실행하지 않습니다.
+
+| 훅 | 실행 시점 | 끝날 때까지 막는 것 |
+|---|---|---|
+| `preApply` | 리비전을 적용하기 전 | 고아 리소스 정리를 포함한 리비전 전체 |
+| `postApply` | 리비전의 모든 리소스가 Ready가 된 뒤 | LynqNode의 `Ready` 컨디션 |
+| `preDelete` | LynqNode가 삭제될 때 | 리소스 정리 |
+| `postDelete` | 리소스를 정리한 뒤 | LynqNode의 finalizer 해제 |
+
+## 훅을 넣은 LynqForm [#what-does-a-lynqform-with-hooks-look-like]
+
+훅은 `batch/v1` Job이고, LynqForm의 리소스와 똑같이 템플릿으로 작성합니다. 다음 LynqForm은 리비전을 적용하기 전에 마이그레이션을, 적용한 뒤에 스모크 테스트를 실행하고, 행이 사라지면 작별 인사를 남깁니다.
+
+<RepoFile path="examples/lifecycle-hooks/lynqform.yaml" />
+
+훅에서는 LynqNode의 변수에 더해 `.hook.stage`, `.hook.id`, `.hook.revision`을 쓸 수 있고, 삭제 훅에서는 `.deleteReason`도 쓸 수 있습니다. LynqHub는 LynqNode를 왜 삭제했는지 기록합니다(`row-deleted`, `deactivated`, `form-unlinked`, 그리고 `kubectl delete`로 지웠다면 `manual`). 그래서 `postDelete` 훅에서 비활성화된 고객의 데이터는 보관하고, 행이 삭제된 고객의 데이터는 지우는 식으로 나눌 수 있습니다.
+
+## 클러스터에서 실행한 모습 [#what-does-it-look-like-on-a-cluster]
+
+kind 클러스터에서 `customer-web` 예제의 허브에 이 LynqForm을 적용했습니다. 새 행마다 Deployment를 만들기 전에 `migrate`가, Ready가 된 뒤에 `smoke`가 실행됐고, `HOOK` 컬럼을 보면 리비전이 끝났음을 알 수 있습니다.
+
+<Captured name="hk-01-get-nodes" />
+
+순서는 LynqNode의 이벤트에 남습니다. `migrate`가 성공할 때까지 아무것도 적용하지 않았고, `smoke`는 리소스가 Ready가 된 뒤에 시작했습니다.
+
+<Captured name="hk-03-events" />
+
+acme 행의 `image`를 바꾸면 새 리비전이므로 두 적용 훅이 다시 한 번씩 실행됐습니다. Lynq는 훅마다 Job을 하나만 남기고, 어느 리비전에서 실행했는지 레이블로 표시합니다.
+
+<Captured name="hk-06-jobs-after-update" />
+
+acme의 `active`를 false로 바꾸자 LynqNode가 제거됐습니다. `postDelete` 훅은 리소스가 정리된 뒤 실행되어 LynqNode가 왜 사라졌는지 읽었습니다.
+
+<Captured name="hk-08-farewell-logs" />
+
+여기서는 LynqNode 하나로 실행 순서와 삭제 사유를 확인했습니다. 훅이 실패하는 경우는 [런북](/docs/operate/runbooks#lifecycle-hook-alerts)에서 다룹니다.
+
+## 훅이 실패하면 [#what-happens-when-a-hook-fails]
+
+적용 훅과 삭제 훅은 실패했을 때 동작이 다릅니다. 실패했을 때 치르는 대가가 다르기 때문입니다.
+
+- **적용 훅은 Lynq가 재시도하지 않습니다.** 반쯤 실패한 마이그레이션이 저절로 다시 돌면, 멈춰 있는 것보다 피해가 커질 수 있습니다. LynqNode는 사유 `HookFailed`로 `Degraded`가 되고 `lynqnode_hook_failed`가 1이 됩니다. 문제를 고쳐서 반영하면 새 리비전이 됩니다. 그대로 재시도하려면 `kubectl annotate lynqnode <name> lynq.sh/retry-hooks="$(date +%s)" --overwrite`를 실행하세요.
+- **삭제 훅은 재시도합니다.** 간격은 30초에서 시작해 5분까지 늘어납니다. finalizer가 풀리지 않으면 네임스페이스와 허브도 삭제되지 않기 때문입니다. 훅이 성공할 가망이 없다면 LynqNode에 `lynq.sh/skip-hooks: "true"` 어노테이션을 달아 훅 없이 삭제를 끝낼 수 있습니다.
+
+어느 쪽이든 `failurePolicy: Ignore`를 지정하면 실패를 기록만 하고 계속 진행합니다.
+
+`postApply` 실패는 롤아웃에도 영향을 줍니다. `maxSkew`를 쓰는 LynqForm은 그 LynqNode를 실패로 보고 슬롯을 풀지 않은 채 롤아웃을 멈춥니다. Deployment가 끝내 Ready가 되지 않을 때와 같습니다. 그래서 스모크 테스트가 곧 롤아웃의 관문이 됩니다.
+
+## 훅 상태 확인하기 [#how-do-i-see-what-a-hook-is-doing]
+
+`kubectl get lynqnodes`에는 `HOOK` 컬럼이 있고, `status.hooks`에는 지금 실행 중인 Job의 이름이 나옵니다. 훅을 실행할 때마다 `HookStarted` 이벤트가 남고, 끝나면 `HookSucceeded`, `HookFailed`, `HookTimedOut` 중 하나가 남습니다. 같은 정보를 LynqNode별, 훅별 메트릭으로도 볼 수 있습니다.
+
+| 메트릭 | 용도 |
+|---|---|
+| `lynqnode_hook_failed`, `lynqnode_hook_running` | LynqNode별, 훅별 현재 상태 |
+| `lynqnode_hook_started_timestamp_seconds`, `lynqnode_hook_attempt` | 실행한 지 얼마나 됐고 몇 번째 시도인지 |
+| `lynqnode_hook_runs_total`, `lynqnode_hook_duration_seconds` | 기간별 실행 결과와 소요 시간 |
+| `lynqnode_hook_skipped_total` | 실행하지 않은 삭제 훅과 무시한 실패 |
+
+기본 알림 규칙에 `LynqHookFailed`, `LynqDeletionBlockedByHook`, `LynqHookRunningLong`, `LynqHookSkipped`가 추가됐고, 규칙마다 [런북](/docs/operate/runbooks#lifecycle-hook-alerts)이 있습니다.
+
+## 이렇게 설계한 이유 [#why-are-hooks-designed-this-way]
+
+- **상태는 `status.hooks`에 두고, Job 이름은 항상 같은 규칙으로 정합니다.** 컨트롤러가 재시작해도 같은 status를 읽고 같은 Job을 찾으므로, 한 리비전에서 마이그레이션을 두 번 실행하지 않습니다.
+- **실행 중인 훅은 중단하지 않습니다.** 마이그레이션 도중에 새 리비전이 생기면 그 Job이 끝나기를 기다립니다. 이렇게 밀려난 이전 리비전은 적용하지 않습니다.
+- **삭제 훅의 Job에는 소유자가 없습니다.** 소유자가 있으면 foreground 삭제를 할 때 가비지 컬렉터가 실행 중인 Job을 LynqNode와 함께 지워 버립니다. 대신 `ttlSecondsAfterFinished`로 만료시킵니다.
+
+두 상태 머신을 포함한 전체 설계는 [`docs/design/lifecycle-hooks.md`](https://github.com/k8s-lynq/lynq/blob/main/docs/design/lifecycle-hooks.md)에 있습니다.
+
+## 훅의 한계 [#what-do-hooks-not-do]
+
+- **LynqNode마다 실행됩니다.** 모든 LynqNode가 함께 쓰는 데이터베이스를 마이그레이션하면 LynqNode 수만큼 실행됩니다. 여러 번 실행해도 괜찮게 만들거나 Lynq 밖에서 실행하세요.
+- **LynqForm 단위의 훅은 없습니다.** 롤아웃 전체에서 한 번만 실행하는 방법은 없습니다.
+- **이전 Pod가 종료되는 중에 `postApply`가 시작될 수 있습니다.** 스모크 테스트에는 자체 제한 시간이 필요합니다. 처음 만든 스모크 테스트는 제한 시간 없이 `wget`을 호출했는데, 이미지를 바꾼 뒤 종료 중인 Pod에 연결되는 바람에 훅에 주어진 120초를 다 써 버렸습니다. 지금 예제는 `wget -T 5`를 쓰고, 재시도는 Job의 `backoffLimit`에 맡깁니다.
+- **훅은 이미 있는 Secret만 볼 수 있습니다.** LynqNode의 첫 `preApply` 시점에는 그 LynqNode의 리소스인 Secret이 아직 없습니다.
+- **`failurePolicy: Fail`인 훅은 진행을 막습니다.** 훅이 성공하거나, 재시도하거나, 건너뛰거나, `Ignore`로 바꿀 때까지 멈춥니다. 그러라고 있는 설정이지만, 훅이 고장 나면 롤아웃이 멈추는 이유이기도 합니다.
+
+## 자주 묻는 질문 [#faq]
+
+### Job 말고 다른 것도 훅으로 실행할 수 있나요? [#can-a-hook-run-something-other-than-a-job]
+
+아니요. 훅은 `batch/v1` Job이며, 다른 종류는 웹훅이 거부합니다. Job이라야 완료, 실패, 기한을 Lynq가 판단할 수 있습니다.
+
+### 10분마다 드리프트를 교정하려고 재적용할 때도 훅이 실행되나요? [#do-hooks-run-again-every-ten-minutes-when-lynq-re-applies-to-correct-drift]
+
+아니요. 훅은 리비전마다 한 번 실행되고, 재적용은 리비전을 바꾸지 않습니다.
+
+### 대상이 이미 사라졌어도 삭제 훅이 실행되나요? [#does-a-delete-hook-run-when-its-target-is-already-gone]
+
+그럴 수 있습니다. 할 일이 남아 있지 않아도 성공하도록 훅을 작성하세요. 삭제 훅은 대상이 사라진 뒤에 실행될 수 있고, 어떤 훅이든 결과를 기록하기 전에 컨트롤러가 재시작하면 다시 실행될 수 있습니다.
+
+모든 필드와 기본값은 [라이프사이클 훅](/docs/concepts/lifecycle-hooks)에서 확인하세요.

@@ -1,0 +1,548 @@
+---
+title: "보안"
+description: "Lynq를 안전하게 운영하는 방법. 데이터소스 인증 정보를 Secret에 보관하고, 오퍼레이터 RBAC과 감사 로그를 설정하고, 네임스페이스, NetworkPolicy, ResourceQuota로 LynqNode를 격리합니다."
+source: "d16b0adbb3cb"
+---
+## 보안 체크리스트 [#security-checklist]
+
+프로덕션에서 Lynq를 실행하기 전에 확인하세요.
+
+- [ ] MySQL과 PostgreSQL 비밀번호를 LynqHub와 같은 네임스페이스의 Secret에 저장하고 `passwordRef`로 참조합니다.
+- [ ] PostgreSQL을 쓰는 LynqHub는 로컬 테스트용 서버가 아니라면 `sslMode: verify-full`(기본값)을 유지합니다. MySQL 설정에는 TLS 옵션이 없습니다.
+- [ ] SQLite를 쓴다면 신뢰하는 관리자만 네임스페이스 디렉터리에 파일을 넣거나 바꿀 수 있습니다. 리더가 될 수 있는 모든 매니저 레플리카에 이 디렉터리를 읽기 전용으로 마운트합니다. 그 네임스페이스의 모든 LynqHub가 디렉터리 안의 파일을 조회할 수 있습니다.
+- [ ] 오퍼레이터의 ClusterRole에는 LynqNode에 필요한 API 그룹만 있습니다.
+- [ ] `secrets` 접근 권한은 LynqNode의 Secret을 만드는 네임스페이스로 제한되어 있습니다.
+- [ ] Kubernetes 감사 정책이 `operator.lynq.sh` 리소스의 변경을 기록합니다.
+- [ ] 컨테이너 이미지의 취약점을 스캔합니다.
+- [ ] LynqNode 격리 방식을 정했습니다(LynqNode별 네임스페이스 권장).
+- [ ] LynqNode끼리 통신하면 안 되는 경우 NetworkPolicy를 적용했습니다.
+- [ ] LynqForm 쓰기 권한은 LynqNode 네임스페이스에서 워크로드를 실행해도 되는 사람에게만 있습니다([라이프사이클 훅 Job](#lifecycle-hook-jobs)).
+
+## 인증 정보 관리 [#credentials-management]
+
+인증 정보는 CRD나 템플릿이 아니라 반드시 Kubernetes Secret에 보관하세요. 먼저 Secret을 만듭니다.
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mysql-credentials
+  namespace: lynq-system
+type: Opaque
+stringData:
+  password: your-secure-password
+```
+
+LynqHub에서 이 Secret을 참조하세요.
+
+```yaml
+spec:
+  source:
+    mysql:
+      passwordRef:
+        name: mysql-credentials
+        key: password
+```
+
+`postgresql` 블록에서도 같은 방식으로 `passwordRef`를 지정합니다. SQLite를 쓰는 LynqHub에는 인증 정보가 없습니다. 마운트한 디렉터리의 쓰기 권한이 곧 접근 제어입니다.
+
+**인증 정보 교체**: Secret을 업데이트하세요. LynqHub가 다음 동기화 때 바뀐 비밀번호를 확인하고 데이터소스에 다시 연결합니다. Pod를 재시작할 필요가 없습니다.
+
+**템플릿의 민감한 데이터**: 데이터베이스 컬럼에는 비밀 값을 넣지 말고 참조만 저장하세요.
+
+```sql
+-- Store a reference, not the value
+api_key_ref = "secret-acme-api-key"
+```
+
+```yaml
+# Resolve the reference in templates
+env:
+  - name: API_KEY
+    valueFrom:
+      secretKeyRef:
+        name: "{{ .uid }}-secrets"
+        key: api-key
+```
+
+## RBAC [#rbac]
+
+### 오퍼레이터 권한 [#operator-permissions]
+
+이 문서에 나오는 이름(`lynq-controller-manager`, `lynq-manager-role`)은 일반 매니페스트로 설치하거나 [설치 문서](/docs/install)처럼 Helm 릴리스 이름을 `lynq`로 정했을 때의 이름입니다. 차트는 릴리스 이름으로 리소스 이름을 정하므로, 릴리스 이름이 `ops`라면 `ops-lynq-controller-manager`가 만들어집니다. 실제 ServiceAccount 이름은 컨트롤러 Deployment에서 확인하세요. `kubectl get deployment -n lynq-system -o jsonpath='{.items[*].spec.template.spec.serviceAccountName}'`
+
+`config/rbac/`의 기본 RBAC은 오퍼레이터의 ServiceAccount(`lynq-controller-manager`)에 다음 권한을 줍니다.
+
+| 리소스 | 동사(verbs) | 범위 |
+|----------|-------|-------|
+| `lynqhubs`, `lynqforms`, `lynqnodes` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | 클러스터 |
+| `lynqhubs/status`, `lynqforms/status`, `lynqnodes/status` | `get`, `update`, `patch` | 클러스터 |
+| `namespaces` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | 클러스터 |
+| 관리하는 리소스(Deployment, Service 등) | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | 클러스터 |
+| `jobs`(`batch`) | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | 클러스터. [라이프사이클 훅 Job](#lifecycle-hook-jobs)에도 사용 |
+| `events` | `create`, `patch` | 클러스터 |
+| `leases` | `get`, `list`, `watch`, `create`, `update`, `patch`, `delete` | `lynq-system` |
+| `secrets` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | 클러스터 |
+
+### 라이프사이클 훅 Job [#lifecycle-hook-jobs]
+
+LynqForm에 `spec.hooks`가 있으면 오퍼레이터는 LynqForm에 적힌 이미지, 명령, `serviceAccountName`으로 LynqNode의 네임스페이스에 Job을 만듭니다. 따라서 LynqForm을 수정할 수 있는 사람은 누구나 오퍼레이터의 Job 권한을 빌려 그 네임스페이스의 어떤 ServiceAccount로든 Pod를 실행할 수 있습니다. LynqForm 쓰기 권한은 그 네임스페이스에서 워크로드를 실행해도 되는 사람에게만 주세요.
+
+- 네임스페이스의 Pod Security Admission과 ResourceQuota는 훅 Pod에도 적용됩니다.
+- 삭제 훅의 Job에는 ownerReference가 없습니다. `ttlSecondsAfterFinished`가 지나면 삭제됩니다(훅에서 따로 정하지 않으면 3600초).
+- 오퍼레이터는 LynqNode의 네임스페이스가 삭제되는 중이면 삭제 훅을 건너뛰어야 하므로 Namespace를 읽습니다.
+
+자세한 내용은 [라이프사이클 훅](/docs/concepts/lifecycle-hooks)을 참고하세요.
+
+### 단일 네임스페이스용 최소 Role [#minimal-single-namespace-role]
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: lynq-role
+  namespace: production
+rules:
+- apiGroups: [""]
+  resources: ["services", "configmaps", "secrets", "serviceaccounts", "persistentvolumeclaims"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "statefulsets", "daemonsets"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["networking.k8s.io"]
+  resources: ["ingresses", "networkpolicies"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["batch"]
+  resources: ["jobs", "cronjobs"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: [""]
+  resources: ["events"]
+  verbs: ["create", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: lynq-binding
+  namespace: production
+subjects:
+- kind: ServiceAccount
+  name: lynq-controller-manager
+  namespace: lynq-system
+roleRef:
+  kind: Role
+  name: lynq-role
+  apiGroup: rbac.authorization.k8s.io
+```
+
+### 읽기 전용 Role [#read-only-viewer-role]
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: lynq-viewer
+rules:
+- apiGroups: ["operator.lynq.sh"]
+  resources: ["lynqhubs", "lynqforms", "lynqnodes"]
+  verbs: ["get", "list", "watch"]
+```
+
+### 권한 확인하기 [#verify-permissions]
+
+```bash
+# Check a specific permission
+kubectl auth can-i create deployments -n production \
+  --as=system:serviceaccount:lynq-system:lynq-controller-manager
+
+# List all permissions
+kubectl auth can-i --list \
+  --as=system:serviceaccount:lynq-system:lynq-controller-manager
+
+# Debug "forbidden" errors in logs
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep forbidden
+```
+
+## 감사 로그 [#audit-logging]
+
+Lynq 리소스의 모든 변경을 기록하도록 Kubernetes 감사 정책을 설정하세요.
+
+```yaml
+# audit-policy.yaml
+apiVersion: audit.k8s.io/v1
+kind: Policy
+rules:
+- level: RequestResponse
+  resources:
+  - group: "operator.lynq.sh"
+    resources: ["lynqhubs", "lynqforms", "lynqnodes"]
+```
+
+라이프사이클 변화는 이벤트로 확인하세요.
+
+```bash
+kubectl get events --all-namespaces --field-selector involvedObject.kind=LynqNode
+```
+
+## 컴플라이언스 설정 [#compliance-patterns]
+
+LynqNode별 네임스페이스, NetworkPolicy, ResourceQuota로 리소스를 격리하는 방법은 [멀티 테넌트 격리](/docs/operate/security#multi-tenant-isolation)에 있습니다.
+
+다음은 자주 쓰이는 컴플라이언스 요구 사항에 맞춘 Lynq 정책입니다.
+
+```yaml
+# Retain PVC data after node deletion (compliance/audit)
+persistentVolumeClaims:
+  - id: data
+    deletionPolicy: Retain
+
+# Immutable audit log ConfigMap
+configMaps:
+  - id: audit-log
+    creationPolicy: Once
+```
+
+## 취약점 관리 [#vulnerability-management]
+
+```bash
+# Scan operator image
+trivy image ghcr.io/k8s-lynq/lynq:latest
+
+# Check Go dependency vulnerabilities
+go list -json -m all | nancy sleuth
+```
+
+## 함께 보기 [#see-also]
+
+- [멀티 테넌트 격리](/docs/operate/security#multi-tenant-isolation): 네임스페이스 격리, NetworkPolicy, ResourceQuota
+- [설정](/docs/reference/configuration): 컨트롤러 플래그와 리소스 limit
+- [설치](/docs/install): Helm이나 Kustomize로 설치할 때의 초기 RBAC 설정
+
+## 멀티 테넌트 격리 [#multi-tenant-isolation]
+
+LynqForm 하나로 LynqNode마다 전용 네임스페이스, NetworkPolicy, ResourceQuota를 만들 수 있습니다. 행이 추가되면 LynqHub가 다음 동기화 때 LynqNode를 만들고, 네임스페이스와 정책, 쿼터를 다른 리소스와 함께 적용합니다.
+
+<Callout type="info" title="소요 시간">
+
+전체 격리 템플릿을 적용하는 데 약 10분 걸립니다. 새 LynqNode의 격리 리소스는 행을 처음 읽은 동기화 때 만들어집니다.
+
+</Callout>
+
+### 동작 방식 [#how-it-works]
+
+- **LynqNode별 네임스페이스**: `targetNamespace: "{{ .uid }}"`를 지정하면 각 LynqNode의 리소스가 전용 네임스페이스에 만들어집니다.
+- **NetworkPolicy**: 기본으로 모두 차단하고 내부 통신만 허용해, 트래픽이 LynqNode의 네임스페이스를 벗어나지 않게 합니다.
+- **ResourceQuota**: CPU, 메모리, Pod 수를 제한해 LynqNode 하나가 클러스터 리소스를 독차지하지 못하게 합니다.
+
+### 사전 준비 [#prerequisites]
+
+- NetworkPolicy를 지원하는 CNI(Calico, Cilium, Weave Net 등)가 필요합니다. Flannel은 기본적으로 정책을 적용하지 않습니다.
+- 오퍼레이터에 `namespaces`의 `create`, `delete` 권한과 `networkpolicies`의 모든 권한이 있어야 합니다. 기본 `config/rbac/role.yaml`에는 이 권한이 있습니다.
+
+### 격리 방식 [#isolation-models]
+
+#### LynqNode별 네임스페이스(권장) [#namespace-per-node-recommended]
+
+LynqNode마다 전용 네임스페이스를 만듭니다. 이 문서의 예제는 LynqNode의 네임스페이스와 Pod를 `node-id` 레이블로 구분합니다. 이 용도로 `lynq.sh/node`를 쓰지 마세요. Lynq는 레이블로 추적하는 모든 리소스(Namespace 포함)의 `lynq.sh/node`에 LynqNode 이름을 넣으며, 직접 지정한 값이 있어도 덮어씁니다.
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: isolated-node
+spec:
+  hubId: customer-hub
+  namespaces:
+    - id: node-ns
+      nameTemplate: "{{ .uid }}"
+      spec:
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+            environment: production
+  deployments:
+    - id: app
+      targetNamespace: "{{ .uid }}"
+      nameTemplate: "{{ .uid }}-app"
+      dependIds: ["node-ns"]
+      spec:
+        # ... deployment spec
+```
+
+#### 공유 네임스페이스와 레이블 [#shared-namespace-with-labels]
+
+여러 LynqNode가 네임스페이스 하나를 함께 쓰고 레이블 셀렉터로 구분합니다. 더 간단하지만 보안 경계는 약합니다.
+
+```yaml
+deployments:
+  - id: app
+    nameTemplate: "{{ .uid }}-app"
+    labelsTemplate:
+      node-id: "{{ .uid }}"
+      tenant: "{{ .uid }}"
+    spec:
+      template:
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+```
+
+### NetworkPolicy로 네트워크 격리하기 [#network-isolation-with-networkpolicy]
+
+#### 모두 차단하기 [#default-deny-all]
+
+LynqNode의 네임스페이스마다 가장 먼저 적용할 정책입니다.
+
+```yaml
+networkPolicies:
+  - id: default-deny
+    nameTemplate: "default-deny"
+    targetNamespace: "{{ .uid }}"
+    dependIds: ["node-ns"]
+    spec:
+      podSelector: {}
+      policyTypes:
+        - Ingress
+        - Egress
+```
+
+#### 내부 통신 허용하기 [#allow-internal-communication]
+
+같은 네임스페이스에 있는 Pod끼리 통신을 허용합니다. 이 정책은 `node-id` 레이블로 Pod를 고르므로, LynqNode의 Deployment는 `spec.template.metadata.labels`에 이 레이블을 지정해야 합니다.
+
+```yaml
+networkPolicies:
+  - id: allow-internal
+    nameTemplate: "allow-internal"
+    targetNamespace: "{{ .uid }}"
+    dependIds: ["default-deny"]
+    spec:
+      podSelector:
+        matchLabels:
+          node-id: "{{ .uid }}"
+      policyTypes: [Ingress, Egress]
+      ingress:
+        - from:
+            - podSelector:
+                matchLabels:
+                  node-id: "{{ .uid }}"
+      egress:
+        - to:
+            - podSelector:
+                matchLabels:
+                  node-id: "{{ .uid }}"
+```
+
+#### DNS 조회 허용하기 [#allow-dns-resolution]
+
+Service 이름으로 통신하는 Pod에 필요합니다.
+
+```yaml
+networkPolicies:
+  - id: allow-dns
+    nameTemplate: "allow-dns"
+    targetNamespace: "{{ .uid }}"
+    dependIds: ["default-deny"]
+    spec:
+      podSelector: {}
+      policyTypes: [Egress]
+      egress:
+        - to:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: kube-system
+              podSelector:
+                matchLabels:
+                  k8s-app: kube-dns
+          ports:
+            - protocol: UDP
+              port: 53
+            - protocol: TCP
+              port: 53
+```
+
+#### 외부 인그레스 허용하기 [#allow-external-ingress]
+
+인그레스 컨트롤러에서 들어오는 트래픽을 허용합니다.
+
+```yaml
+networkPolicies:
+  - id: allow-ingress
+    nameTemplate: "allow-ingress"
+    targetNamespace: "{{ .uid }}"
+    dependIds: ["default-deny"]
+    spec:
+      podSelector:
+        matchLabels:
+          node-id: "{{ .uid }}"
+      policyTypes: [Ingress]
+      ingress:
+        - from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: ingress-nginx
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+          ports:
+            - protocol: TCP
+              port: 8080
+```
+
+### LynqNode별 리소스 쿼터 [#resource-quotas-per-node]
+
+네임스페이스마다 CPU, 메모리, 오브젝트 수를 제한합니다.
+
+```yaml
+manifests:
+  - id: quota
+    nameTemplate: "resource-quota"
+    targetNamespace: "{{ .uid }}"
+    dependIds: ["node-ns"]
+    spec:
+      apiVersion: v1
+      kind: ResourceQuota
+      metadata:
+        name: node-quota
+      spec:
+        hard:
+          requests.cpu: "2"
+          requests.memory: "4Gi"
+          limits.cpu: "4"
+          limits.memory: "8Gi"
+          pods: "20"
+          services: "10"
+          persistentvolumeclaims: "5"
+```
+
+### 전체 격리 템플릿 [#complete-isolation-template]
+
+네임스페이스, 네트워크 정책, 쿼터를 LynqForm 하나에 담은 예입니다.
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: secure-node
+spec:
+  hubId: customer-hub
+
+  namespaces:
+    - id: node-ns
+      nameTemplate: "{{ .uid }}"
+      spec:
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+
+  networkPolicies:
+    - id: default-deny
+      nameTemplate: "default-deny"
+      targetNamespace: "{{ .uid }}"
+      dependIds: ["node-ns"]
+      spec:
+        podSelector: {}
+        policyTypes: [Ingress, Egress]
+
+    - id: allow-dns
+      nameTemplate: "allow-dns"
+      targetNamespace: "{{ .uid }}"
+      dependIds: ["default-deny"]
+      spec:
+        podSelector: {}
+        policyTypes: [Egress]
+        egress:
+          - to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: kube-system
+            ports:
+              - protocol: UDP
+                port: 53
+
+    - id: allow-internal
+      nameTemplate: "allow-internal"
+      targetNamespace: "{{ .uid }}"
+      dependIds: ["default-deny"]
+      spec:
+        podSelector:
+          matchLabels:
+            node-id: "{{ .uid }}"
+        policyTypes: [Ingress, Egress]
+        ingress:
+          - from:
+              - podSelector:
+                  matchLabels:
+                    node-id: "{{ .uid }}"
+        egress:
+          - to:
+              - podSelector:
+                  matchLabels:
+                    node-id: "{{ .uid }}"
+
+  manifests:
+    - id: quota
+      nameTemplate: "resource-quota"
+      targetNamespace: "{{ .uid }}"
+      dependIds: ["node-ns"]
+      spec:
+        apiVersion: v1
+        kind: ResourceQuota
+        metadata:
+          name: node-quota
+        spec:
+          hard:
+            requests.cpu: "2"
+            requests.memory: "4Gi"
+            limits.cpu: "4"
+            limits.memory: "8Gi"
+            pods: "20"
+
+  deployments:
+    - id: app
+      nameTemplate: "app"
+      targetNamespace: "{{ .uid }}"
+      dependIds: ["allow-internal", "allow-dns", "quota"]
+      spec:
+        # ... deployment spec
+```
+
+### 동작 확인하기 [#verify-it-works]
+
+```bash
+# List namespaces created by Lynq
+kubectl get namespaces -l lynq.sh/node
+
+# List NetworkPolicies for a specific node
+kubectl get networkpolicies -n acme-corp
+
+# Test cross-node traffic is blocked
+kubectl run test --rm -it -n acme-corp --image=busybox -- \
+  wget -T 5 http://app.other-node.svc.cluster.local
+# Expected: wget: download timed out
+
+# Test internal traffic succeeds
+kubectl run test --rm -it -n acme-corp --image=busybox -- \
+  wget -T 5 http://app.acme-corp.svc.cluster.local
+# Expected: connected
+
+# Verify resource quota
+kubectl describe resourcequota node-quota -n acme-corp
+```
+
+### 주의할 점 [#caveats]
+
+- **CNI**: NetworkPolicy를 적용하려면 이를 지원하는 CNI 플러그인이 필요합니다. Flannel은 추가 플러그인이 없으면 정책을 적용하지 않습니다.
+- **네임스페이스 삭제 지연**: LynqNode가 비활성화되면 Lynq가 네임스페이스를 삭제합니다. Kubernetes는 네임스페이스를 비동기로 삭제하므로 안에 있는 리소스가 정리되는 동안 `Terminating` 상태로 남습니다. 리소스가 많으면 30~60초 걸릴 수 있습니다.
+- **ResourceQuota의 한계**: ResourceQuota는 Pod가 선언한 값만 제한합니다. CPU 제한은 Pod에 `resources.limits`가 있을 때만 적용되며, limit이 없는 Pod는 여전히 노드의 CPU를 모두 쓸 수 있습니다.
+- **NetworkPolicy의 범위**: 정책은 클러스터 안에서만 적용됩니다. 외부 서비스와 주고받는 트래픽은 해당 CIDR의 egress 규칙을 추가하지 않으면 제어하지 않습니다.
+
+### 함께 보기 [#see-also-1]
+
+- [보안](/docs/operate/security): RBAC, 인증 정보, 감사 로그
+- [의존성](/docs/concepts/dependencies): 워크로드보다 네임스페이스를 먼저 만들기
+- [정책](/docs/concepts/policies): `deletionPolicy: Retain`으로 LynqNode가 비활성화된 뒤에도 네임스페이스 남겨 두기
+- [템플릿](/docs/guides/templates): 템플릿으로 네임스페이스 이름 만들기, `targetNamespace`

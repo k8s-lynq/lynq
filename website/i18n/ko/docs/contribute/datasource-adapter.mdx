@@ -1,0 +1,558 @@
+---
+title: "새 데이터소스 기여하기"
+description: "Lynq에 데이터소스 어댑터를 추가하는 방법: Datasource 인터페이스, 팩토리 등록, API 타입, 테스트."
+source: "1511e38364f1"
+---
+데이터소스 어댑터는 LynqHub가 쓸 행을 읽습니다. 새 데이터소스를 지원하려면 `Datasource` 인터페이스를 구현하고 어댑터를 팩토리에 등록하세요.
+
+## 아키텍처 [#architecture]
+
+```mermaid
+flowchart LR
+    Controller[LynqHub 컨트롤러]
+    Interface[Datasource 인터페이스]
+    SQL[내장 SQL 어댑터]
+    Custom[새 어댑터]
+
+    Controller --> Interface
+    Interface -.구현.-> SQL
+    Interface -.구현.-> Custom
+
+    class Controller hub
+    class Interface key
+    class SQL ok
+    class Custom ext
+```
+
+인터페이스에는 메서드가 세 개 있습니다. `QueryRows`는 쿼리를 한 번 실행해 활성 행과 비활성 행의 UID로 나누고, `QueryNodes`는 활성 행만 반환하고, `Close`는 연결을 해제합니다. 프로덕션용 SQL 어댑터는 모두 `internal/datasource/sql.go`의 구현을 함께 씁니다.
+
+## 사전 준비 [#prerequisites]
+
+- Go 1.24 이상.
+- Go 인터페이스, 그리고 SQL이나 추가할 데이터소스를 다뤄 본 경험. Kubernetes 오퍼레이터 패턴을 알면 도움이 됩니다.
+- 개발 환경([개발 가이드](/docs/contribute/development) 참고).
+
+## 단계별 안내 [#step-by-step-guide]
+
+### 1단계: 인터페이스 이해하기 [#step-1-understand-the-interface]
+
+`Datasource` 인터페이스는 `internal/datasource/interface.go`에 있습니다.
+
+```go
+// Datasource defines the interface that all datasource adapters must implement
+type Datasource interface {
+    // QueryNodes retrieves active node rows from the datasource
+    QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error)
+
+    // QueryRows retrieves active node rows and the UIDs of the inactive ones, from one query.
+    QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error)
+
+    // Close closes the datasource connection
+    io.Closer
+}
+
+// QueryResult is one query's rows, split by activation.
+type QueryResult struct {
+    Active       []NodeRow // rows whose activate value is truthy
+    InactiveUIDs []string  // UIDs of the other rows
+}
+```
+
+다음 메서드를 구현하세요.
+
+1. **`QueryRows()`**: 데이터소스에서 행을 읽습니다. LynqHub 컨트롤러가 호출하는 메서드입니다.
+   컨트롤러는 LynqNode를 삭제하는 사유를 기록할 때 `InactiveUIDs`를 보고 비활성화된 행과 삭제된 행을 구분합니다.
+   이 사유는 `lynq.sh/delete-reason`에 저장되고, [삭제 훅](/docs/concepts/lifecycle-hooks)에서는 `.deleteReason`으로 읽습니다.
+2. **`QueryNodes()`**: 활성 행만 반환합니다. `QueryRows(...).Active`를 반환하면 됩니다.
+3. **`Close()`**: 연결, 파일 같은 리소스를 해제합니다.
+
+### 2단계: 공통 구현 살펴보기 [#step-2-study-the-shared-datasource-implementation]
+
+연결 처리와 행 스캔은 `internal/datasource/sql.go`부터 보세요. 매핑된 컬럼을 고르고 데이터소스에 맞게 식별자를 따옴표로 감싸는 일은 `internal/datasource/query`의 쿼리 플래너가 합니다. 생성자의 예로는 `internal/datasource/mysql.go`의 `NewMySQLAdapter`를 참고하세요. 연결 문자열을 만들어 `openSQLAdapter`에 넘깁니다.
+
+### 3단계: 어댑터 파일 만들기 [#step-3-create-your-adapter-file]
+
+`internal/datasource/`에 어댑터 파일을 새로 만듭니다.
+
+```bash
+# Example: MongoDB
+touch internal/datasource/mongodb.go
+
+# Example: REST API
+touch internal/datasource/rest.go
+```
+
+### 4단계: 어댑터 구현하기 [#step-4-implement-the-adapter]
+
+다음 코드에서 시작하세요.
+
+```go
+/*
+Copyright 2025.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+...
+*/
+
+package datasource
+
+import (
+    "context"
+    "fmt"
+    // Import your datasource driver
+    // _ "github.com/lib/pq" // PostgreSQL
+)
+
+// YourAdapter implements the Datasource interface for [YourDatasource]
+type YourAdapter struct {
+    // Connection handle (e.g., *sql.DB, *mongo.Client, *http.Client)
+    conn interface{} // Replace with actual type
+}
+
+// NewYourAdapter creates a new [YourDatasource] datasource adapter
+func NewYourAdapter(config Config) (*YourAdapter, error) {
+    // 1. Build connection string/config
+    // 2. Establish connection
+    // 3. Configure connection pool/settings
+    // 4. Test connection
+    // 5. Return adapter
+
+    return &YourAdapter{conn: conn}, nil
+}
+
+// QueryRows queries every row from [YourDatasource] and splits it by activation
+func (a *YourAdapter) QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error) {
+    // 1. Build query/request
+    //    Use config.Table for table/collection name
+    //    Use config.ValueMappings for required columns
+    //    Use config.ExtraMappings for extra columns
+
+    // 2. Execute query
+
+    // 3. Scan results into a QueryResult
+    var result QueryResult
+    for /* iterate results */ {
+        row := NodeRow{
+            UID:       "", // Required
+            HostOrURL: "", // Optional legacy mapping
+            Activate:  "", // Required
+            Extra:     make(map[string]string), // Optional extra fields
+        }
+
+        // Map extra columns from config.ExtraMappings
+        for key, col := range config.ExtraMappings {
+            row.Extra[key] = "" // Get value from result
+        }
+
+        // Split: active rows are provisioned, inactive UIDs are reported
+        if isActive(row.Activate) {
+            result.Active = append(result.Active, row)
+        } else {
+            result.InactiveUIDs = append(result.InactiveUIDs, row.UID)
+        }
+    }
+
+    return result, nil
+}
+
+// QueryNodes returns the active rows only
+func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
+    result, err := a.QueryRows(ctx, config)
+    if err != nil {
+        return nil, err
+    }
+    return result.Active, nil
+}
+
+// Close closes the datasource connection
+func (a *YourAdapter) Close() error {
+    // Cleanup resources
+    // Close connections
+    // Release handles
+    return nil
+}
+
+// Helper: check if node is active
+func isActive(value string) bool {
+    switch value {
+    case "1", "true", "TRUE", "True", "yes", "YES", "Yes":
+        return true
+    default:
+        return false
+    }
+}
+```
+
+<Callout type="info" title="NodeRow 필드">
+
+모든 `NodeRow`에는 다음 필드가 있습니다.
+
+- `UID`: 행의 고유 식별자.
+- `HostOrURL`: 이전 방식의 매핑. 설정했을 때만 값이 있습니다.
+- `Activate`: 활성화 값(참 또는 거짓으로 해석).
+- `Extra`: 추가로 매핑한 컬럼의 맵.
+
+</Callout>
+
+<Callout type="warn" title="비활성 행">
+
+비활성 행(`activate`가 false 또는 0)의 UID는 `InactiveUIDs`에 담아 반환하세요. `Active`에 넣으면 안 됩니다. UID를 빠뜨리면 행을 비활성화할 때마다 삭제 훅에 `row-deleted`로 전달됩니다.
+
+활성 행은 `hostOrUrl`이 비어 있거나 매핑되지 않았더라도 제외하지 마세요.
+
+</Callout>
+
+### 5단계: 어댑터 등록하기 [#step-5-register-your-adapter]
+
+`internal/datasource/interface.go`의 팩토리 함수 `NewDatasource`에 새 타입을 추가합니다.
+
+```go
+// SourceType represents the type of datasource
+type SourceType string
+
+const (
+    SourceTypeMySQL      SourceType = "mysql"
+    SourceTypePostgreSQL SourceType = "postgresql"
+    SourceTypeSQLite     SourceType = "sqlite"
+    SourceTypeYours      SourceType = "yourdatasource" // Add your type
+)
+
+// NewDatasource creates a new datasource adapter based on the source type
+func NewDatasource(sourceType SourceType, config Config) (Datasource, error) {
+    var adapter *sqlAdapter
+    var err error
+    switch sourceType {
+    case SourceTypeMySQL:
+        adapter, err = NewMySQLAdapter(config)
+    case SourceTypePostgreSQL:
+        adapter, err = newPostgreSQLAdapter(config)
+    case SourceTypeSQLite:
+        adapter, err = newSQLiteAdapter(config)
+    case SourceTypeYours: // Add your case: it is not a *sqlAdapter, so return it here
+        return NewYourAdapter(config)
+    default:
+        return nil, fmt.Errorf("unsupported datasource type: %s", sourceType)
+    }
+    if err != nil {
+        return nil, err
+    }
+    return adapter, nil
+}
+```
+
+### 6단계: API 지원 추가하기 [#step-6-add-api-support]
+
+`api/v1/lynqhub_types.go`의 API 타입에 새 데이터소스를 추가합니다.
+
+```go
+// SourceType defines the type of external data source
+// +kubebuilder:validation:Enum=mysql;postgresql;sqlite;yourdatasource
+type SourceType string
+
+const (
+    SourceTypeMySQL      SourceType = "mysql"
+    SourceTypePostgreSQL SourceType = "postgresql"
+    SourceTypeSQLite     SourceType = "sqlite"
+    SourceTypeYours      SourceType = "yourdatasource" // Add
+)
+
+// DataSource defines the external data source configuration
+// +kubebuilder:validation:XValidation:rule="(self.type == 'mysql') == has(self.mysql) && (self.type == 'postgresql') == has(self.postgresql) && (self.type == 'sqlite') == has(self.sqlite) && (self.type == 'yourdatasource') == has(self.yourdatasource)",message="configure exactly the selected datasource"
+type DataSource struct {
+    // Type is the type of data source
+    // +kubebuilder:validation:Required
+    Type SourceType `json:"type"`
+
+    // ... syncInterval
+
+    MySQL          *MySQLSource          `json:"mysql,omitempty"`
+    PostgreSQL     *PostgreSQLSource     `json:"postgresql,omitempty"`
+    SQLite         *SQLiteSource         `json:"sqlite,omitempty"`
+    YourDatasource *YourDatasourceSource `json:"yourdatasource,omitempty"` // Add
+}
+
+// YourDatasourceSource defines [YourDatasource] configuration
+type YourDatasourceSource struct {
+    // Host address
+    // +kubebuilder:validation:Required
+    Host string `json:"host"`
+
+    // Port number
+    // +kubebuilder:default=5432 // Your default port
+    // +optional
+    Port int32 `json:"port,omitempty"`
+
+    // Add your configuration fields
+    // Follow same pattern as MySQLSource
+}
+```
+
+`DataSource`의 `XValidation` 규칙도 위와 같이 확장하세요. 그러지 않으면 API 서버가 새 타입의 허브를 모두 거부합니다. 그런 다음 `make manifests generate`를 실행합니다.
+
+### 7단계: 컨트롤러 로직 수정하기 [#step-7-update-controller-logic]
+
+데이터소스에 비밀번호가 필요하면 LynqHub 컨트롤러(`internal/controller/lynqhub_controller.go`)가 값을 꺼내 전달해야 합니다.
+
+```go
+// buildDatasourceConfig builds datasource configuration from LynqHub spec
+func (r *LynqHubReconciler) buildDatasourceConfig(registry *lynqv1.LynqHub, password string) (datasource.Config, string, error) {
+    switch registry.Spec.Source.Type {
+    case lynqv1.SourceTypeMySQL:
+        // ... existing MySQL logic
+
+    case lynqv1.SourceTypeYours: // Add your case
+        yours := registry.Spec.Source.YourDatasource
+        if yours == nil {
+            return datasource.Config{}, "", fmt.Errorf("YourDatasource configuration is nil")
+        }
+
+        config := datasource.Config{
+            Host:     yours.Host,
+            Port:     yours.Port,
+            Username: yours.Username,
+            Password: password,
+            Database: yours.Database,
+        }
+
+        return config, yours.Table, nil
+
+    default:
+        return datasource.Config{}, "", fmt.Errorf("unsupported source type: %s", registry.Spec.Source.Type)
+    }
+}
+```
+
+비밀번호를 Secret에서 읽는 경우, `queryDatabase()`가 데이터소스 타입에 따라 Secret 참조를 고르고 한 번만 읽습니다. 다른 타입 옆에 새 타입을 추가하세요.
+
+```go
+var ref *lynqv1.SecretRef
+source := registry.Spec.Source
+if source.Type == lynqv1.SourceTypeMySQL && source.MySQL != nil {
+    ref = source.MySQL.PasswordRef
+}
+if source.Type == lynqv1.SourceTypePostgreSQL && source.PostgreSQL != nil {
+    ref = source.PostgreSQL.PasswordRef
+}
+if source.Type == lynqv1.SourceTypeYours && source.YourDatasource != nil { // Add
+    ref = source.YourDatasource.PasswordRef
+}
+```
+
+### 8단계: 테스트 작성하기 [#step-8-write-tests]
+
+`internal/datasource/your_test.go`에 테스트를 추가합니다.
+
+```go
+package datasource
+
+import (
+    "context"
+    "testing"
+)
+
+func TestYourAdapter_QueryRows(t *testing.T) {
+    // Test setup
+    adapter, err := NewYourAdapter(Config{
+        Host:     "localhost",
+        Port:     5432,
+        // ... test config
+    })
+    if err != nil {
+        t.Fatalf("Failed to create adapter: %v", err)
+    }
+    defer adapter.Close()
+
+    // Test query
+    result, err := adapter.QueryRows(context.Background(), QueryConfig{
+        Table: "nodes",
+        ValueMappings: ValueMappings{
+            UID:       "id",
+            HostOrURL: "url",
+            Activate:  "active",
+        },
+    })
+
+    if err != nil {
+        t.Fatalf("QueryRows failed: %v", err)
+    }
+
+    // Verify results: seed one active and one inactive row
+    if len(result.Active) == 0 {
+        t.Error("Expected active rows, got none")
+    }
+    if len(result.InactiveUIDs) == 0 {
+        t.Error("Expected the inactive row's UID, got none")
+    }
+}
+
+func TestYourAdapter_Close(t *testing.T) {
+    adapter, _ := NewYourAdapter(Config{...})
+
+    err := adapter.Close()
+    if err != nil {
+        t.Errorf("Close failed: %v", err)
+    }
+}
+```
+
+연결 설정, 쿼리 실행, 행 매핑, 오류 처리, 활성 행과 비활성 UID 구분, 리소스 정리를 모두 테스트하세요.
+
+### 9단계: 문서 추가하기 [#step-9-add-documentation]
+
+사용자 문서는 `docs/`가 아니라 웹사이트에 있습니다.
+
+- `website/content/docs/guides/datasource.mdx`에 새 데이터소스 섹션을 추가하고 사전 준비, 연결 필드, 기본값, 제한 사항을 설명하세요.
+- `README.md`의 지원 데이터소스 목록에 추가하세요.
+- `CHANGELOG.md`의 `## [Unreleased]` → `### Added` 아래에 항목을 하나 추가하세요.
+
+`website/CONTENT.md`의 규칙을 따르세요. 예제는 본문에 직접 붙여 넣지 말고 `examples/`의 파일을 `<RepoFile>`로 보여 주세요.
+
+### 10단계: 예제 만들기 [#step-10-create-an-example]
+
+`postgresql.yaml`, `sqlite.yaml`과 같은 위치에 예제 허브 `examples/datasources/yourdatasource.yaml`을 추가하고, 데이터소스 페이지에서 `<RepoFile path="examples/datasources/yourdatasource.yaml" />`로 보여 줍니다.
+
+### 11단계: E2E 픽스처 추가하기 [#step-11-add-an-e2e-fixture]
+
+E2E 테스트는 모든 데이터소스에서 같은 시나리오를 실행합니다(`test/e2e/datasource_test_adapter.go`, 데이터소스는 `LYNQ_E2E_DATASOURCE`로 선택). 새 데이터소스의 픽스처를 추가하고 `.github/workflows/test-e2e.yml`의 `datasource` 매트릭스에 값을 추가하세요.
+
+### 12단계: 전체 과정 테스트하기 [#step-12-test-end-to-end]
+
+실제 클러스터에서 빌드, 배포, 테스트를 진행합니다.
+
+```bash
+# 1. Build
+make build
+
+# 2. Run tests
+make test
+
+# 3. Run linter
+make lint
+
+# 4. Install CRDs
+make install
+
+# 5. Run locally
+make run
+
+# 6. Apply the example
+kubectl apply -f examples/datasources/yourdatasource.yaml
+
+# 7. Verify
+kubectl get lynqhubs
+kubectl describe lynqhub <hub-name>
+kubectl get lynqnodes
+```
+
+다음을 확인하세요.
+- [ ] 연결에 성공함
+- [ ] 쿼리가 예상한 행을 반환함
+- [ ] 비활성 행이 `InactiveUIDs`에 들어 있음
+- [ ] 추가 매핑이 동작함
+- [ ] LynqNode CR이 생성됨
+- [ ] 상태가 올바르게 업데이트됨
+- [ ] 오류를 숨기지 않고 반환함
+- [ ] 리소스가 정리됨
+
+## PR 체크리스트 [#pull-request-checklist]
+
+PR을 올리기 전에 확인하세요.
+
+### 코드 [#code]
+- [ ] 어댑터가 `Datasource` 인터페이스를 구현함
+- [ ] 팩토리 함수를 수정함
+- [ ] API 타입과 검증 태그를 추가함
+- [ ] 컨트롤러 로직을 수정함
+- [ ] 오류에 원인을 알 수 있는 정보를 담아 반환함
+- [ ] Go 코딩 관례를 따름
+- [ ] 공개(exported) 함수에 주석을 추가함
+
+### 테스트 [#tests]
+- [ ] 단위 테스트를 작성함(커버리지 80% 초과)
+- [ ] 통합 테스트를 통과함
+- [ ] 수동 테스트를 마침
+- [ ] 경계 조건을 테스트함
+- [ ] 오류 상황을 테스트함
+
+### 문서 [#documentation]
+- [ ] 데이터소스 가이드를 작성함
+- [ ] 설정 레퍼런스를 완성함
+- [ ] 예제를 추가함
+- [ ] README를 업데이트함
+- [ ] CHANGELOG 항목을 추가함
+
+### 품질 [#quality]
+- [ ] `make test`를 통과함
+- [ ] `make lint`를 통과함
+- [ ] `make build`에 성공함
+- [ ] 호환되지 않는 변경이 없음
+- [ ] 하위 호환성을 유지함
+
+## 자주 겪는 문제와 해결 방법 [#common-issues-and-solutions]
+
+### 문제: 연결 실패 [#issue-connection-fails]
+
+어댑터가 연결 오류를 반환합니다. 다음 순서로 확인하세요.
+
+1. 네트워크 연결과 방화벽 규칙.
+2. 인증 정보.
+3. 연결 문자열 형식.
+4. 오퍼레이터 밖에서 같은 설정으로 연결되는지 여부.
+
+### 문제: 반환된 행이 없음 [#issue-no-nodes-returned]
+
+쿼리는 성공했지만 행이 없습니다. 흔한 원인은 다음과 같습니다.
+
+1. 모든 행이 `activate=false`입니다.
+2. `activate` 매핑이 다른 컬럼을 가리킵니다.
+3. 테이블 이름이 틀렸습니다.
+4. 컬럼 매핑이 틀렸습니다.
+
+행 수와 테이블을 로그로 남겨 확인하세요.
+```go
+// Add debug logging
+logger.Info("Query results",
+    "rowCount", len(rows),
+    "activeCount", len(nodes),
+    "table", config.Table)
+```
+
+### 문제: 추가 매핑이 동작하지 않음 [#issue-extra-mappings-not-working]
+
+추가 필드가 LynqNode 어노테이션에 나타나지 않습니다. 컬럼 인덱스를 먼저 만든 다음, 추가 매핑을 컬럼 이름으로 찾으세요.
+```go
+// Build column index map first
+colIndex := make(map[string]int)
+for i, col := range extraColumns {
+    colIndex[col] = i
+}
+
+// Then map using stable indices
+for key, col := range config.ExtraMappings {
+    idx := colIndex[col]
+    row.Extra[key] = values[idx]
+}
+```
+
+## 도움받기 [#getting-help]
+
+- `internal/datasource/`의 내장 어댑터 코드를 읽어 보세요.
+- [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions)에 질문하세요.
+- [버그를 신고](https://github.com/k8s-lynq/lynq/issues)하세요.
+- [기여 가이드](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)를 읽어 보세요.
+
+## 기여 소개 [#recognition]
+
+머지된 어댑터는 릴리스 노트, README, 문서에 실립니다.
+
+## SQL 참조 구현 [#sql-reference-implementation]
+
+프로덕션용 SQL 어댑터는 연결 관리와 행 스캔에 `internal/datasource/sql.go`를 함께 씁니다. 쿼리 생성과 매핑 순서는 `internal/datasource/query`에 있습니다. CI가 같은 Kubernetes 테스트를 백엔드별로 실행합니다(`LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite`). 브랜치를 push하고 E2E Tests 워크플로 결과를 확인하세요.
+
+## 다음 단계 [#next-steps]
+
+PR이 머지된 뒤에는 다음을 진행하세요.
+
+1. [Discussions](https://github.com/k8s-lynq/lynq/discussions)에 어댑터를 소개하세요.
+2. 원한다면 블로그 글을 써 보세요.
+3. 어댑터 유지 보수를 돕고 질문에 답해 주세요.

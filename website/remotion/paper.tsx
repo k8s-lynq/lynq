@@ -1,12 +1,13 @@
 // Paper cut-out kit: hand-drawn explainer videos on a white page (how to make one:
-// .claude/skills/lynq-visuals/references/paper.md). Light only. These videos ship as rendered files, not in the
-// site's Player: the handwriting is a macOS system font.
+// .claude/skills/lynq-visuals/references/paper.md). Light only. The site loads the handwriting for the page's
+// language (components/illustration-fonts); Remotion Studio and renders use a macOS system font.
 import type { ReactNode } from 'react';
 import { interpolate, staticFile, useCurrentFrame } from 'remotion';
-import { sec, springIn } from './kit';
+import { fit, sec, springIn } from './kit';
+import { useTr } from './strings';
 import { HEIGHT, WIDTH, theme, type Theme } from './theme';
 
-const HAND = "'Chalkboard SE', 'Comic Sans MS', cursive";
+const HAND = "var(--font-paper, 'Chalkboard SE'), 'Comic Sans MS', cursive";
 
 /** Every loose piece of paper casts this. */
 export const SHADOW = { filter: 'drop-shadow(2px 5px 4px rgb(0 0 0 / .22))' };
@@ -18,10 +19,11 @@ export function PaperScene({ say, children }: { say: readonly { at: number; say:
   const t = theme('light');
   const frame = useCurrentFrame();
   const line = say.findLast((s) => frame >= sec(s.at)) ?? say[0];
+  const text = useTr()(line.say);
   return (
     <div style={{ position: 'absolute', inset: 0, background: 'white' }}>
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width={WIDTH} height={HEIGHT} aria-hidden>{children}</svg>
-      <div style={{ position: 'absolute', left: 40, right: 40, bottom: 34, textAlign: 'center', fontFamily: HAND, fontSize: 44, fontWeight: 700, color: t.fg, opacity: line.at === 0 ? 1 : ramp(frame, line.at, 0.4) }}>{line.say}</div>
+      <div style={{ position: 'absolute', left: 40, right: 40, bottom: 34, textAlign: 'center', fontFamily: HAND, fontSize: fit(text, 44, WIDTH - 80, 0.5), fontWeight: 700, whiteSpace: 'nowrap', color: t.fg, opacity: line.at === 0 ? 1 : ramp(frame, line.at, 0.4) }}>{text}</div>
     </div>
   );
 }
@@ -54,8 +56,10 @@ export function Paper({ x, y, rot = 0, scale = 1, at = -1, from = 'top', out, to
 export const mix = (c: string, p: number) => `color-mix(in srgb, ${c} ${p}%, white)`;
 export const ink = (t: Theme) => ({ stroke: t.fg, strokeWidth: 4, strokeLinejoin: 'round', strokeLinecap: 'round' }) as const;
 
-export function Word({ x = 0, y = 0, size = 30, anchor = 'middle', fill, children }: { x?: number; y?: number; size?: number; anchor?: 'start' | 'middle'; fill: string; children: ReactNode }) {
-  return <text x={x} y={y} fontSize={size} textAnchor={anchor} fill={fill} style={{ fontFamily: HAND, fontWeight: 700 }}>{children}</text>;
+/** Handwriting on a cut-out. `max`: the width it may take, so a long translation is written smaller. */
+export function Word({ x = 0, y = 0, size = 30, max = Infinity, anchor = 'middle', fill, children }: { x?: number; y?: number; size?: number; max?: number; anchor?: 'start' | 'middle'; fill: string; children: string }) {
+  const text = useTr()(children);
+  return <text x={x} y={y} fontSize={fit(text, size, max, 0.5)} textAnchor={anchor} fill={fill} style={{ fontFamily: HAND, fontWeight: 700 }}>{text}</text>;
 }
 
 /** A marker line that draws itself at `at` and is erased at `until`. */
@@ -76,7 +80,7 @@ export function Space({ t, name, color, half = false, v2 = false }: { t: Theme; 
       <path d={half ? 'M-116 -84h232v92l-40 30-40 -28-40 26-40 -24-40 20-32 -22z' : 'M-116 -84h232v168h-232z'} fill="white" />
       <path d={`M-104 -72h208${bottom}`} fill="white" {...ink(t)} />
       <path d="M-104 -72h208v44h-208z" fill={mix(color, v2 ? 85 : 50)} {...ink(t)} />
-      <Word y={-40} size={30} fill={t.fg}>{name}</Word>
+      <Word y={-40} size={30} max={190} fill={t.fg}>{name}</Word>
       {!half && (
         <>
           <path d="M-104 -28h62v100h-62z" fill={mix(color, 25)} {...ink(t)} />
@@ -93,11 +97,11 @@ export function Form({ t, name, color }: { t: Theme; name: string; color: string
   return (
     <>
       <path d="M-120 -92h240v184h-240z" fill="white" stroke={t.border} strokeWidth="2" />
-      <Word y={-52} size={30} fill={t.fg}>Join us!</Word>
+      <Word y={-52} size={30} max={210} fill={t.fg}>Join us!</Word>
       <path d="M-96 -34h192v48h-192z" fill="white" {...ink(t)} />
-      <Word y={2} size={32} fill={t.fg}>{name}</Word>
+      <Word y={2} size={32} max={170} fill={t.fg}>{name}</Word>
       <path d="M-96 28h192v46h-192z" fill={mix(color, 60)} {...ink(t)} />
-      <Word y={61} size={30} fill={t.fg}>Sign up</Word>
+      <Word y={61} size={30} max={170} fill={t.fg}>Sign up</Word>
     </>
   );
 }
@@ -108,7 +112,7 @@ export function Part({ t, color, children }: { t: Theme; color: string; children
     <>
       <path d="M-92 -48h184v96h-184z" fill="white" />
       <path d="M-82 -38h164v76h-164z" fill={color} {...ink(t)} />
-      <Word y={11} size={children.length > 9 ? 27 : 32} fill={t.fg}>{children}</Word>
+      <Word y={11} size={32} max={154} fill={t.fg}>{children}</Word>
     </>
   );
 }

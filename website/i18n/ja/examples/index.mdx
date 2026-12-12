@@ -1,0 +1,94 @@
+---
+title: "活用パターン"
+description: "Lynq の活用パターン集です。プレビュー環境、開発者用サンドボックス、Blue/Green デプロイ、カスタムドメイン、多層アプリケーション、LynqNode ごとのデータベース、フィーチャーフラグを紹介します。"
+source: "bbc80f97aa88"
+---
+7つの活用パターンを紹介します。どれも、手順を追ったガイドと YAML がそろっています。
+
+サンプルの LynqHub は MySQL を読み取り、SQL も MySQL の構文で書いています。PostgreSQL や SQLite を使う場合は、[データソースの設定](/docs/guides/datasource)を参考に、LynqHub の `source` ブロックを書き換えてください。LynqForm はそのまま使えます。
+
+## パターンの選び方 [#which-pattern-do-i-need]
+
+| やりたいこと | パターン |
+|----------------|---------|
+| PR ごとに環境を作り、行を削除したら環境も消す | [プレビュー環境](#preview-environments) |
+| 開発やテスト用のサンドボックスをアカウントごとに用意する | [サンドボックス環境](#sandbox-environments) |
+| 2つの Deployment の間でトラフィックを切り替え、SQL 1文で元に戻す | [Blue/Green デプロイ](#blue-green-deployments) |
+| 顧客が持ち込むドメインを TLS で公開する | [カスタムドメイン](#custom-domain-provisioning) |
+| Web、API、ワーカー、データの各層を個別にスケールする | [多層アプリケーション](#multi-tier-application-stack) |
+| コンプライアンスのため、LynqNode ごとにデータベースインスタンスを分ける | [LynqNode ごとのデータベース](#database-per-node) |
+| 再デプロイせずに、プランごとに機能を切り替える | [フィーチャーフラグ](#dynamic-feature-flags) |
+| 変更前にマイグレーション、Ready になる前にスモークテスト、行がなくなったらクラスター外の片付けを実行する | [ライフサイクルフック](/docs/concepts/lifecycle-hooks)（使用例：[プレビュー環境](#preview-environments)、[サンドボックス環境](#sandbox-environments)） |
+
+## プレビュー環境 [#preview-environments]
+
+CI から INSERT を1回実行して、PR ごとの環境を作ります。行を削除すれば、リソースもすべて消えます。
+
+CI がオープン中の PR ごとに1行を追加すると、Lynq が次の同期（`syncInterval: 30s`）で Namespace、Deployment、Service、TLS 付きの Ingress を作成します。PR が閉じたら、CI が `DELETE` を実行します。
+
+**[ガイドを読む →](/examples/preview-environments)**
+
+## サンドボックス環境 [#sandbox-environments]
+
+開発者アカウントごとにサンドボックスを用意します。アカウントの開設時に作成し、プランの変更時に更新し、閉鎖時に削除します。
+
+アカウント1行が、サンドボックス1つになります。中身は Namespace、API サーバー、Webhook のモック受信サーバー、アカウントごとの ConfigMap です。プランが変わると、次の同期でレプリカ数とレート制限を更新します。
+
+**[ガイドを読む →](/examples/developer-sandboxes)**
+
+## Blue/Green デプロイ [#blue-green-deployments]
+
+LynqNode ごとに Blue と Green の Deployment を動かし、どちらを本番にするかをデータベースの列で決めます。ロールバックは UPDATE 1回です。
+
+`active_color` 列が、トラフィックを受ける Deployment を決めます。Lynq は両方を動かし続け、Service のセレクターだけを列の値に合わせます。
+
+**[ガイドを読む →](/examples/blue-green)**
+
+## カスタムドメイン [#custom-domain-provisioning]
+
+データベースの列で、LynqNode ごとに独自のドメインを設定します。DNS レコードは ExternalDNS が作成し、証明書は cert-manager が発行します。
+
+Lynq が `custom_domain` の値から Ingress を作成すると、ExternalDNS と cert-manager がそのアノテーションを見て動きます。DNS レコードや証明書を手作業で用意することはありません。
+
+**[ガイドを読む →](/examples/custom-domains)**
+
+## 多層アプリケーション [#multi-tier-application-stack]
+
+層（Web、API、ワーカー、データ）ごとに LynqForm を分けるので、スケールも更新も個別にできます。
+
+4つの LynqForm が同じ LynqHub を参照します。層ごとに LynqNode が作られるので、1つの層を変えても、ほかの層には影響しません。
+
+**[ガイドを読む →](/examples/multi-tier)**
+
+## LynqNode ごとのデータベース [#database-per-node]
+
+コンプライアンスでデータベースの分離が求められる場合に、Crossplane を使って LynqNode ごとにクラウドのデータベースインスタンスを作ります。
+
+Lynq が行ごとに Crossplane の `RDSInstance` を作成します。Crossplane は AWS にインスタンスを作成し、認証情報を Kubernetes の Secret に書き込みます。
+
+**[ガイドを読む →](/examples/database-per-tenant)**
+
+## フィーチャーフラグ [#dynamic-feature-flags]
+
+データベースの列で、LynqNode ごとに機能のオンとオフを切り替えます。
+
+Kubernetes リソースや環境変数を LynqNode に持たせるかどうかを、真偽値の列で決めます。列を `false` にすると、Lynq が次の同期でリソースを削除します。ガイドでは、インフラのフラグ（ワークロードの追加）とアプリケーションのフラグ（環境変数）の両方を扱います。
+
+**[ガイドを読む →](/examples/feature-flags)**
+
+## パターンを組み合わせる [#combining-patterns]
+
+| 用途 | おすすめの組み合わせ |
+|----------|------------------------|
+| SaaS プラットフォーム | 多層アプリケーション + カスタムドメイン + フィーチャーフラグ + Blue/Green |
+| エンタープライズ向け B2B | LynqNode ごとのデータベース + 多層アプリケーション + Blue/Green |
+| 開発者向けプラットフォーム | サンドボックス環境 + フィーチャーフラグ |
+| スタートアップ、成長初期 | フィーチャーフラグ + カスタムドメイン + Blue/Green |
+
+## 関連ページ [#see-also]
+
+- [テンプレート](/docs/guides/templates)：テンプレートで使える変数と関数の一覧。
+- [ポリシー](/docs/concepts/policies)：削除時の動作を決める DeletionPolicy と、一度だけ作るリソースに使う CreationPolicy。
+- [依存関係](/docs/concepts/dependencies)：LynqForm 内でリソースを作る順序。
+- [ライフサイクルフック](/docs/concepts/lifecycle-hooks)：変更や削除の前後に実行する Job。
+- [マルチテナントの分離](/docs/operate/security#multi-tenant-isolation)：LynqNode ごとの Namespace と NetworkPolicy。

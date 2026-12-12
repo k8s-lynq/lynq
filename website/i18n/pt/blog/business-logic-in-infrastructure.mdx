@@ -1,0 +1,224 @@
+---
+title: "Dá para deixar lógica de negócio na infraestrutura?"
+description: Até onde faz sentido delegar lógica de negócio à infraestrutura, a partir do caso da Uber, que levou o rate limiting para o service mesh
+date: 2026-02-25
+author: Tim Kang
+tags:
+  - Infrastructure
+  - Platform Engineering
+source: "3dc6f236f3ce"
+---
+"Rate limiting é lógica de negócio ou infraestrutura?"
+
+Faça essa pergunta a um desenvolvedor, e é bem provável que ele pare um instante. Dá quase para ler na cara dele: "Ué, não é os dois?"
+
+Pois é, são os dois. Se o limite de requisições muda conforme o plano do cliente, é lógica de negócio. Mas inspecionar e bloquear dezenas de milhões de requisições por segundo, na hora em que chegam, é infraestrutura.
+
+Mesmo assim, a Uber juntou os dois em uma única camada: o service mesh.
+
+## Quando cada time fazia do seu jeito [#when-every-team-did-their-own-thing]
+
+No começo dos microsserviços da Uber, o rate limiting era responsabilidade de cada time. Alguns escreveram o próprio middleware. Outros usaram contadores no Redis. E houve quem deixasse tudo fixo no meio da lógica de negócio.
+
+Quando o número de serviços chegou aos milhares, apareceram os problemas de sempre.
+
+A configuração variava de um serviço para outro. O custo de operação crescia na mesma proporção que o número de serviços. Alguns dos menores não tinham rate limiting nenhum.
+<br />
+Chegaram a cogitar operar centenas de clusters Redis, mas isso seria outro pesadelo.
+
+Não é exclusividade da Uber. Em um sistema distribuído, quando as preocupações transversais ficam por conta de cada serviço, a consistência se perde conforme a escala cresce.
+<br />
+Um time está na versão mais nova, outro parou na do ano passado e um terceiro nem sabe que aquilo existe.
+
+## A escolha da Uber: levar tudo para o service mesh [#ubers-choice-embedding-it-in-the-service-mesh]
+
+[A Uber levou o rate limiting para o service mesh.](https://www.uber.com/en-IN/blog/ubers-rate-limiting-system/) O sistema resultante, o Global Rate Limiting (GRL), processa 80 milhões de requisições por segundo em mais de 1.100 serviços.
+
+A arquitetura tem três camadas: um cliente local no sidecar de cada serviço, para decidir na hora; agregadores por zona, para coletar métricas; e controllers regionais e globais, que calculam a taxa geral de descarte.
+
+O objetivo era ter, ao mesmo tempo, latência baixa no caminho crítico e consistência global. Em vez de um token bucket por serviço, o sistema descarta requisições de forma probabilística, com base na carga agregada.
+<br />
+Em troca de uma operação mais simples e de consistência no sistema inteiro, aceita um atraso de 2 a 3 segundos na propagação das políticas.
+
+Segundo a Uber, um serviço crítico teve melhora de até 90% na latência P99.5, e um pico de 15 vezes no tráfego (de 22 mil para 367 mil RPS) foi absorvido sem derrubar nenhum serviço.
+
+O que mais me interessa é de quem é a responsabilidade.
+<br />
+Quem define as políticas de rate limiting continua sendo o time de cada serviço. O service mesh só as faz valer. "Qual serviço recebe qual limite" é uma decisão de negócio. "Como aplicar esse limite" é trabalho da infraestrutura.
+
+## Um padrão parecido: controle de acesso no service mesh [#a-similar-pattern-access-control-in-the-service-mesh]
+
+O rate limiting da Uber não é o único exemplo. A AuthorizationPolicy do Istio segue o mesmo padrão.
+
+"O serviço A pode chamar o `/api/orders` do serviço B?" é uma decisão de arquitetura e também uma política de negócio. Tradicionalmente, cada serviço cuidava da autorização no próprio middleware.
+<br />
+O Istio levou isso para o service mesh. Os serviços não precisam mudar uma linha de código: a política é YAML declarativo, aplicado igual em todo lugar.
+<br />
+Todo serviço tem a identidade verificada por mTLS, e as políticas de comunicação entre serviços ficam em um lugar só.
+
+É o mesmo padrão. Quem acessa o quê é definido pelo negócio ou pelo time de arquitetura. Fazer esse controle valer é com a infraestrutura.
+<br />
+O service mesh cuida do encanamento. Ele não substitui a lógica de negócio.
+
+## Mais um padrão: Transactional Outbox e Debezium [#another-pattern-transactional-outbox-and-debezium]
+
+Outro caso é a publicação de eventos.
+
+Em uma arquitetura de microsserviços, publicar eventos no Kafka é lógica de negócio. "Quando um pedido é concluído, publique um evento de pedido concluído" é um requisito do negócio. Tradicionalmente, o código da aplicação chama o producer do Kafka direto.
+
+Mas esse jeito tem um problema crônico.
+<br />
+Se a transação no banco dá certo e a publicação no Kafka falha, ou o contrário, eventos se perdem ou se duplicam, e a consistência dos dados entre os serviços vai embora.
+
+A [Netflix](https://netflixtechblog.com/dblog-a-generic-change-data-capture-framework-69351fb9099b) criou o próprio framework de CDC, o DBLog, para capturar mudanças de dados em dezenas de microsserviços.
+<br />
+A [Uber](https://www.uber.com/blog/dbevents-ingestion-framework/) criou o DBEvents, um sistema de CDC que envia os logs de mudanças do MySQL e do Cassandra para o Kafka.
+<br />
+A [Zalando](https://engineering.zalando.com/posts/2022/02/transactional-outbox-with-aws-lambda-and-dynamodb.html) adotou o padrão Transactional Outbox no sistema de pedidos, para separar as mudanças síncronas de dados da publicação assíncrona de eventos.
+
+Todas chegaram à mesma conclusão: passar o próprio ato de publicar eventos para a infraestrutura, com o padrão Transactional Outbox.
+
+```
+[Application] --DB write--> [Outbox Table] --CDC (Debezium, etc.)--> [Kafka]
+```
+
+A aplicação executa a lógica de negócio e, na mesma transação, grava os eventos na tabela outbox.
+<br />
+A infraestrutura de CDC (o Debezium ou a solução própria de cada empresa) captura o log de mudanças do banco e publica no Kafka.
+
+O padrão se repete. "Quais eventos publicar" é decisão da aplicação (que grava na tabela outbox), e "como entregá-los com segurança" fica com a infraestrutura (CDC).
+
+A aplicação nem precisa saber que o Kafka existe. Ela só grava no banco.
+<br />
+A atomicidade da transação garante a confiabilidade da publicação. Toda a lógica complicada de tratar falhas do Kafka, tentar de novo e eliminar duplicatas some do código da aplicação.
+<br />
+A infraestrutura garante a entrega at-least-once.
+
+## Separar a definição da execução [#separating-definition-from-execution]
+
+Os três casos separam a "definição" das regras de negócio da sua "execução".
+
+| Domínio | O negócio define | A infraestrutura executa |
+|--------|-----------------|------------------------|
+| Rate limiting | Limites de requisições por plano | Inspeção e bloqueio de cada requisição |
+| Controle de acesso | Políticas de comunicação entre serviços | Autenticação mTLS e aplicação das regras de autorização |
+| Publicação de eventos | Quais eventos publicar (gravação na outbox) | Entrega confiável (do CDC ao Kafka) |
+
+A "definição" é do negócio. A "execução" a infraestrutura faz melhor, porque faz igual para todos os serviços.
+
+Se dá para separar bem as duas, delegar a execução à infraestrutura é uma escolha natural. Na verdade, o ineficiente é cada serviço implementar a própria "execução".
+
+## Só que isso já deu errado antes [#but-historically-this-has-failed-before]
+
+Existe um precedente incômodo: o ESB (Enterprise Service Bus).
+
+Na era SOA dos anos 2000, o ESB era o centro da comunicação entre serviços. No começo, só roteava mensagens e traduzia protocolos.
+<br />
+Mas, com o tempo, a lógica de negócio foi entrando, um pedaço de cada vez: validação de dados, regras de negócio, roteamento condicional, orquestração.
+
+[Ao apresentar a arquitetura de microsserviços, em 2014, Martin Fowler e James Lewis](https://martinfowler.com/articles/microservices.html) resumiram a resposta ao problema do ESB assim:
+
+> "Smart endpoints and dumb pipes."
+
+Ou seja: a inteligência fica nos serviços, e os canos (a infraestrutura) devem ser burros.
+<br />
+O resultado de pôr lógica de negócio no ESB está bem documentado: um ponto único de falha apelidado de "God Bus", lógica de negócio impossível de testar em BPEL ou XSLT e toda mudança passando pelo time do ESB, que virou gargalo da empresa.
+
+E o padrão se repete. Comece a pôr lógica de negócio no API Gateway e, alguns anos depois, você tem milhares de linhas de plugins em Lua que ninguém entende.
+<br />
+Muda a geração, o erro é o mesmo. Você põe lógica de negócio na infraestrutura porque é cômodo, um pedaço de cada vez, e quando percebe o API Gateway virou o novo ESB.
+
+Então o que estou defendendo aqui não é o mesmo erro de novo?
+
+## O mesmo erro ou outra decisão? [#same-mistake-or-a-different-call]
+
+Bom, pelo menos por enquanto, acho que é diferente. Há uma distinção importante.
+
+O ESB fracassou porque a "definição" da lógica de negócio também foi parar na infraestrutura. Regras de roteamento, de transformação de dados e de orquestração ficaram presas em arquivos de configuração do ESB ou em DSLs proprietárias.
+<br />
+Quando o time de negócio queria mudar uma regra, abria um chamado para o time do ESB, que mexia na configuração sem entender o contexto.
+
+Já com o GRL da Uber ou a AuthorizationPolicy do Istio, a definição continua nas mãos do time de negócio ou do serviço.
+
+Na Uber, cada time define as próprias políticas de rate limiting. No Istio, é o time do serviço que declara a AuthorizationPolicy em YAML. A infraestrutura só recebe a definição e executa.
+
+A diferença é esta:
+
+| | ESB (fracassou) | Padrões modernos (funcionam) |
+|---|-------------|--------------------------|
+| Definição | Time de infra, na configuração do ESB | Times de serviço ou de negócio, de forma declarativa |
+| Execução | Infraestrutura (ESB) | Infraestrutura (service mesh, operators) |
+| Quem muda | Time de infra (gargalo) | Times de serviço (autônomos) |
+| Como se muda | DSL proprietária, GUI | YAML padrão, versionável no Git |
+
+"Delegar a execução à infraestrutura" e "delegar a definição à infraestrutura" são coisas diferentes. A lição que tiro do ESB é "não entregue a definição à infraestrutura", e não "não delegue nada à infraestrutura".
+
+## Onde ainda dá errado [#cases-where-it-still-fails]
+
+Separar a definição da execução não resolve tudo. Há casos em que delegar a execução à infraestrutura continua dando errado.
+
+**Quando o time de infra não entende o contexto do negócio.** Em uma empresa, a AuthorizationPolicy do Istio estava configurada para "negar por padrão". Um serviço novo precisava falar com outros 12, e o time de plataforma esqueceu um.
+<br />
+O lançamento atrasou 3 dias. A resposta do time de plataforma: "Ninguém nos avisou dessa dependência."
+
+**Quando o limite entre os dois fica nebuloso.** O rate limiting começa como um simples teto numérico e depois ganha políticas por segmento de cliente, limites por horário, exceções por endpoint.
+<br />
+Chega uma hora em que você se pergunta se aquilo ainda é assunto da infraestrutura. Como disse Charity Majors, cofundadora da Honeycomb:
+
+> "A coisa mais perigosa em software é uma camada que toma, em silêncio, decisões sobre dados que não entende."
+
+**Quando sobra pouca gente capaz de mexer na infraestrutura.** Quem entende tanto de Kubernetes quanto do domínio do negócio é raro.
+<br />
+Quando a execução da lógica de negócio passa a viver na infraestrutura, o número de pessoas que conseguem alterá-la despenca. É um risco real.
+
+## Como eu decido [#decision-criteria]
+
+Por isso, a pergunta que faço é "na situação em que estamos, isso fica mais fácil de administrar?", e não "pode ou não pode?".
+
+Estes são os critérios que uso, tirados da minha experiência:
+
+**Quando faz sentido delegar à infraestrutura:**
+- É uma preocupação transversal, que passa por vários serviços
+- Dá para separar bem o "o quê" do "como"
+- A consistência importa mais do que a personalização por serviço
+- A operação fica de fato menos complexa com a mudança
+
+**Quando é melhor deixar em cada serviço:**
+- O jeito de executar já é o coração da lógica de negócio (por exemplo, uma verificação de pagamento em três etapas)
+- Cada serviço precisa de um comportamento um pouco diferente
+- Não é realista esperar que o time de infra entenda o domínio
+- As regras mudam mais rápido do que o ciclo de deploy da infraestrutura
+
+## Minha experiência com o Lynq [#my-experience-with-lynq]
+
+Desenvolvendo o Lynq Operator, me vi exatamente nessa fronteira.
+
+Provisionar recursos do Kubernetes para cada tenant é lógica de negócio. "Crie 2 Deployments e 1 Service para este tenant" é um requisito do negócio. Mas escolhi delegar a execução a um operator do Kubernetes.
+
+O banco guarda o dado de negócio (quais tenants estão ativos), e os templates do LynqForm declaram quais recursos criar para eles. O Lynq lê os dois e os transforma em recursos de verdade no Kubernetes.
+
+É o mesmo padrão do GRL da Uber: o negócio define, a infraestrutura executa.
+
+Quem desenvolve o SaaS só precisa inserir uma linha no banco. Não precisa saber Kubernetes.
+<br />
+Proteções como a política de conflito e a de exclusão valem igual para todos, na camada de infraestrutura. Os recursos de todo tenant são provisionados do mesmo jeito, então não há drift por trabalho manual.
+
+Dito isso, não acho que seja a escolha certa em qualquer situação. Para 10 tenants, um script deve ser mais razoável do que construir um operator.
+
+## Para fechar [#wrapping-up]
+
+Afinal, dá para delegar lógica de negócio à infraestrutura?
+
+Minha resposta é: sim, com condições.
+
+Se dá para separar a definição da execução das regras, se a definição continua com o time de negócio e se, no seu caso, consistência e eficiência operacional pesam mais, delegar a execução à infraestrutura é uma escolha razoável.
+
+Mas, como mostra a história do ESB, os limites se apagam com o tempo. A tentação do "é só mais uma coisinha..." volta sempre, e um dia você descobre que a infraestrutura virou um "God Layer", com tudo o que importa para o negócio dentro.
+
+Talvez a pergunta certa seja se você está pondo na infraestrutura a lógica de negócio ou só o motor que a executa.
+<br />
+Nenhum framework nem manual de boas práticas responde isso. Quem decide são pessoas: gente que entende do negócio e da infraestrutura e consegue olhar para a fronteira e dizer "o limite é aqui, e o motivo é este".
+
+Para mim, o princípio de mais de uma década de que "a infraestrutura deve ser burra" ficou velho demais para ser seguido às cegas. Vejo service meshes, CDC e operators do Kubernetes como "executores confiáveis", que cumprem a intenção do negócio do mesmo jeito todas as vezes, o que é diferente dos "canos inteligentes" da era do ESB.
+<br />
+Onde traçar esse limite, quem decide é você.

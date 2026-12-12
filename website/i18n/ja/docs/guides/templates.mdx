@@ -1,0 +1,143 @@
+---
+title: "テンプレート"
+description: "Lynq のテンプレートは Go の text/template です。200以上の Sprig 関数と Lynq の関数を使えます。構文、変数、例、ベストプラクティスを説明します。"
+source: "4e92c3a385a4"
+---
+LynqForm のリソースのフィールドは Go の `text/template` で書き、Lynq が行ごとにレンダリングします。変数の値は、LynqHub が読み取った行から得られます。200以上の Sprig 関数と、Lynq 独自の関数を使えます。
+
+```mermaid
+flowchart LR
+    Form["LynqForm<br/>+ 行"]
+    Names["LynqHub コントローラー<br/>名前をレンダリング"]
+    Node["LynqNode"]
+    Spec["LynqNode コントローラー<br/>spec をレンダリング"]
+    K8s["リソース"]
+
+    Form --> Names --> Node --> Spec --> K8s
+
+    class Form form
+    class Names hub
+    class Node,Spec node
+    class K8s k8s
+```
+
+<Callout type="info" title="新しい構文はありません">
+
+Go のテンプレートを知っていれば、そのまま書けます。Lynq が追加するのは変数と関数だけです。
+
+</Callout>
+
+## 仕組み [#how-it-works]
+
+- LynqForm の `nameTemplate`、`spec`、`labelsTemplate`、`annotationsTemplate` は、すべて Go の `text/template` です。
+- 変数は `uid`、`activate` と、`extraValueMappings` のすべてのキーです。値は LynqHub が読み取った行から得られます。
+- `spec.hooks` に書いた各フックの Job の `spec` もテンプレートです。通常の変数に加えて、フック変数（`.hook.stage`、`.hook.id`、`.hook.revision`、`.deleteReason`）を使えます。詳しくは[ライフサイクルフック](/docs/concepts/lifecycle-hooks)を参照してください。
+- レンダリングは2回に分かれます。LynqHub コントローラーは、名前、ラベル、アノテーションをレンダリングして LynqNode に保存します。LynqNode コントローラーは、リソースを適用するときに `spec` をレンダリングします。
+- 200以上の [Sprig の関数](https://masterminds.github.io/sprig/)と、Lynq の関数（`trunc63`、`toHost`、`sha1sum` など）を使えます。
+
+## テンプレートの構文 [#template-syntax]
+
+```yaml
+# Variable substitution
+nameTemplate: "{{ .uid }}-app"
+
+# Pipeline (function applied to variable)
+nameTemplate: "{{ .uid | trunc63 }}"
+
+# Conditional
+nameTemplate: "{{ if .region }}{{ .region }}-{{ end }}{{ .uid }}"
+
+# Default value
+nameTemplate: "{{ .uid }}-{{ .planId | default \"basic\" }}"
+```
+
+## 例 [#examples]
+
+### 型を指定した Deployment [#deployment-with-type-safe-fields]
+
+```yaml
+deployments:
+  - id: app
+    nameTemplate: "{{ .uid }}-{{ .region | default \"default\" }}"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: "{{ .maxReplicas | default \"2\" | int }}"
+        template:
+          spec:
+            automountServiceAccountToken: "{{ .autoMount | default \"true\" | bool }}"
+            containers:
+            - name: app
+              image: "{{ .deployImage | default \"myapp:latest\" }}"
+              ports:
+              - containerPort: "{{ .appPort | default \"8080\" | int }}"
+              env:
+              - name: NODE_ID
+                value: "{{ .uid }}"
+              - name: REGION
+                value: "{{ .region | default \"us-east-1\" }}"
+              resources:
+                limits:
+                  cpu: "{{ .cpuLimit | default \"1.0\" | float }}"
+                  memory: "{{ .memoryLimit | default \"512\" }}Mi"
+```
+
+### 動的なラベル [#dynamic-labels]
+
+```yaml
+labelsTemplate:
+  app: "{{ .uid }}"
+  plan: "{{ .planId | default \"basic\" }}"
+  region: "{{ .region | default \"global\" }}"
+  managed-by: "lynq"
+```
+
+### 常に同じになる短い名前 [#stable-short-names]
+
+```yaml
+# SHA1 hash → 8 chars → unique, stable, URL-safe
+nameTemplate: "{{ .uid | sha1sum | trunc 8 }}-app"
+```
+
+### 条件で設定を変える [#conditional-resource-config]
+
+2つの値から1つを選ぶなら、1行で書ける `ternary` を使います。
+
+```yaml
+env:
+- name: DEBUG
+  value: "{{ ternary \"true\" \"false\" (eq .planId \"enterprise\") }}"
+- name: REPLICAS
+  value: "{{ ternary \"5\" \"2\" (eq .planId \"enterprise\") }}"
+```
+
+プラン（`enterprise`、`pro`、`basic`）ごとに上限を変える場合は、計算した値を列に保存し、`extraValueMappings` でマッピングします。テンプレートでは変数を1つ参照するだけで済みます。
+
+```yaml
+# LynqHub extraValueMappings:
+#   cpuLimit: cpu_limit_column  # DB stores "1000m", "500m", "200m"
+env:
+- name: CPU_LIMIT
+  value: "{{ .cpuLimit | default \"200m\" }}"
+```
+
+## ベストプラクティス [#best-practices]
+
+1. **テンプレートの式は引用符で囲む**：`"{{ .uid }}"` のように書きます。引用符がないと、YAML パーサーが波かっこを解釈できず、エラーになります。
+2. **空になりうる列には `default` を使う**：`{{ .image | default "nginx:stable" }}` のように書きます。マッピングした列が `NULL` なら空文字列になるため、`default` が効きます。マッピングしていない変数は、`missingkey=error` により `default` の前に失敗します。
+3. **長い名前は切り詰める**：`{{ .uid | trunc63 }}` と書けば、Kubernetes の上限である63文字に収まります。
+4. **数値と真偽値のフィールドは型を変換する**：`{{ .replicas | int }}`、`{{ .enabled | bool }}` のように書きます。
+5. **`default` は型変換の前に置く**：`{{ .replicas | default "2" | int }}` のように書きます。
+
+## 関連ページ [#see-also]
+
+| ページ | 内容 |
+|------|----------|
+| [構文リファレンス](/docs/guides/template-functions) | 変数、Lynq の関数、Sprig ライブラリ、長いテンプレート |
+| [型変換](/docs/guides/typed-values) | Kubernetes のフィールド向けの `int`、`float`、`bool` |
+| [テンプレートのデバッグと移行](/docs/guides/debug-templates) | よくあるエラー、デバッグの方法 |
+| [リソースのライフサイクル](/docs/concepts/lifecycle) | 運用中のリソースの追加、削除、管理対象への復帰 |
+| [ポリシー](/docs/concepts/policies) | `creationPolicy`、`deletionPolicy`、`conflictPolicy` |
+| [依存関係](/docs/concepts/dependencies) | `dependIds` によるリソースの順序 |
+| [ライフサイクルフック](/docs/concepts/lifecycle-hooks) | 適用と削除の前後に実行する Job |

@@ -1,0 +1,338 @@
+---
+title: "Lynq vs ApplicationSet: 행마다 리소스를 만들 때 Argo CD ApplicationSet의 대안"
+description: "ApplicationSet은 Git, 클러스터, SCM의 항목마다 Argo CD Application을 만들고, Lynq는 데이터소스의 행마다 리소스를 한 벌씩 만듭니다. 목록이 이미 있는 곳을 읽는 도구를 고르세요."
+draft: true
+matrix:
+  versions: { tool: "Argo CD 3.6", lynq: "1.1.23" }
+  groups:
+    - title: "목록을 가져오는 곳"
+      rows:
+        - id: list-source
+          topic: "항목 목록"
+          verdict: same
+          chip: "출처가 다름"
+          source: examples/customer-web/rows.sql
+          tool:
+            glyph: auto
+            title: "제너레이터"
+            sub: "Git, Cluster, List, SCM, Plugin 등"
+            code:
+              - ". generators:"
+              - "|   - git:"
+              - "|       repoURL: https://github.com/example/tenants"
+              - "|       revision: HEAD"
+              - "|       files:"
+              - "|         - path: \"customers/*.json\""
+            result: "yes"
+            note: "목록은 Git, Argo CD의 클러스터 목록, SCM 공급자, 커스텀 리소스(Cluster Decision Resource), 직접 만든 서비스 중 한 곳에 있습니다. Matrix와 Merge로 여러 목록을 조합합니다. [제너레이터 문서](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators/)를 참고하세요."
+          lynq:
+            glyph: auto
+            title: "데이터소스의 행"
+            sub: "테이블 또는 뷰"
+            code:
+              - "> INSERT INTO customers (id, active, image, plan)"
+              - "> VALUES ('acme', TRUE, 'nginx:1.27', 'pro');"
+            result: "yes"
+            note: "애플리케이션, 관리 도구, CI 작업이 행을 씁니다."
+        - id: database
+          topic: "데이터베이스에 있는 목록"
+          verdict: lynq
+          chip: "Lynq가 직접 읽음"
+          tool:
+            glyph: script
+            title: "직접 운영하는 Plugin 제너레이터"
+            sub: "직접 만든 HTTP 서비스"
+            code:
+              - ". generators:"
+              - "|   - plugin:"
+              - "|       configMapRef: { name: customers-plugin }"
+              - "|       requeueAfterSeconds: 1800"
+            result: manual
+            note: "컨트롤러가 직접 만든 서비스에 POST로 요청하고, 이 서비스는 별도의 데이터소스를 읽을 수 있습니다. 서비스는 직접 운영해야 합니다. [Argo CD 문서](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/)는 데이터를 Git 밖으로 빼서 GitOps의 취지를 해치지 말라고 당부합니다."
+          lynq:
+            glyph: auto
+            title: "LynqHub가 직접 읽음"
+            sub: "중간 서비스 없음"
+            code:
+              - ". source:"
+              - ".   type: mysql"
+              - "|   mysql:"
+              - "|     table: customers"
+            result: "yes"
+            note: "허브가 데이터소스의 컬럼을 템플릿 변수에 매핑합니다."
+        - id: noticing
+          topic: "변경 감지"
+          verdict: same
+          chip: "방식이 다름"
+          source: examples/customer-web/lynqhub.yaml
+          tool:
+            glyph: auto
+            title: "폴링 또는 웹훅"
+            sub: "Git과 OCI는 3분마다"
+            code:
+              - "# Git, OCI: 3분마다 폴링하거나 웹훅으로"
+              - "# Plugin: requeueAfterSeconds마다(기본 30분)"
+            result: "yes"
+            note: "웹훅을 쓰면 Git 변경을 바로 감지합니다(OCI는 GitHub Container Registry만 지원). 주기는 [Git](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Git/), [Plugin](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/) 문서를 참고하세요."
+          lynq:
+            glyph: auto
+            title: "폴링만 지원"
+            sub: "syncInterval마다"
+            code:
+              - ". source:"
+              - "|   syncInterval: 30s"
+            result: "yes"
+            note: "웹훅이나 CDC는 없습니다. 행을 바꾸면 이 주기 안에 감지합니다."
+    - title: "만드는 것"
+      rows:
+        - id: output
+          topic: "항목마다 만드는 것"
+          verdict: same
+          chip: "계층이 다름"
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: auto
+            title: "Argo CD Application"
+            sub: "오브젝트는 Application의 소스에서"
+            code:
+              - ". template:"
+              - ".   spec:"
+              - "|     source:"
+              - "|       path: 'tenants/{{.id}}'"
+            result: "yes"
+            note: "Application이 Git, Helm 차트, OCI 아티팩트의 매니페스트를 동기화합니다."
+          lynq:
+            glyph: auto
+            title: "Kubernetes 오브젝트"
+            sub: "Server-Side Apply로 적용"
+            code:
+              - ". deployments:"
+              - ".   - id: app"
+              - "|     nameTemplate: \"{{ .uid }}-web\""
+            result: "yes"
+            note: "Lynq가 오브젝트를 직접 적용합니다. Argo CD Application도 만들 수 있습니다."
+        - id: templates
+          topic: "항목별 값"
+          verdict: same
+          chip: "같은 엔진"
+          tool:
+            glyph: auto
+            title: "Go 템플릿 + Sprig"
+            sub: "goTemplate: true 또는 fasttemplate"
+            code:
+              - "| goTemplate: true"
+              - ". template:"
+              - ".   metadata:"
+              - "|     name: '{{.id}}-web'"
+            result: "yes"
+            note: "제너레이터의 파라미터를 템플릿 값으로 씁니다."
+          lynq:
+            glyph: auto
+            title: "Go 템플릿 + Sprig"
+            sub: "LynqHub가 컬럼을 매핑"
+            code:
+              - ". extraValueMappings:"
+              - "|   image: image"
+              - "|   plan: plan"
+            result: "yes"
+            note: "컬럼을 템플릿 변수로 씁니다."
+        - id: clusters
+          topic: "여러 클러스터"
+          verdict: tool
+          chip: "ApplicationSet 쪽이 유리"
+          tool:
+            glyph: auto
+            title: "등록한 모든 클러스터"
+            sub: "Cluster 제너레이터"
+            code:
+              - ". generators:"
+              - "|   - clusters: {}"
+            result: "yes"
+            note: "Argo CD에 등록한 클러스터마다 Application을 하나씩 만듭니다."
+          lynq:
+            glyph: none
+            title: "클러스터 하나"
+            sub: "Lynq가 실행되는 곳"
+            code:
+              - "~ 멀티 클러스터 지원 없음"
+            result: "no"
+            note: "Lynq는 자신이 실행되는 클러스터에만 적용합니다."
+    - title: "변경과 제거"
+      rows:
+        - id: rollout
+          topic: "모든 항목에 템플릿 변경 반영"
+          verdict: same
+          chip: "둘 다 나눠서 반영"
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: auto
+            title: Progressive Syncs
+            sub: "베타, 컨트롤러에서 활성화"
+            code:
+              - ". strategy:"
+              - "|   type: RollingSync"
+              - "|   rollingSync:"
+              - "|     steps:"
+              - "|       - matchExpressions: [...]"
+              - "|         maxUpdate: 10%"
+            result: "yes"
+            note: "레이블로 나눈 그룹을 단계별로 동기화합니다. 이때 Application의 자동 동기화는 꺼집니다. [Progressive Syncs 문서](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Progressive-Syncs/)를 참고하세요."
+          lynq:
+            glyph: auto
+            title: maxSkew
+            sub: "LynqForm의 spec.rollout"
+            code:
+              - ". spec:"
+              - "+   rollout:"
+              - "+     maxSkew: 5"
+            result: "yes"
+            note: "동시에 업데이트하는 LynqNode 수를 제한합니다. 롤아웃이 멈추면 `progressDeadlineSeconds`에 따라 알려 줍니다."
+        - id: removal
+          topic: "항목이 사라질 때"
+          verdict: same
+          chip: "방식이 다름"
+          tool:
+            glyph: auto
+            title: "Application 삭제"
+            sub: "리소스를 남기려면 preserveResourcesOnDeletion"
+            code:
+              - "$ git rm customers/acme.json"
+              - ". syncPolicy:"
+              - "|   preserveResourcesOnDeletion: true"
+            result: "yes"
+            note: "Application이 삭제되고, `preserveResourcesOnDeletion`을 설정하지 않았다면 리소스도 함께 삭제됩니다. 컨트롤러가 [정책 재정의](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Controlling-Resource-Modification/)를 허용하면 `applicationsSync: create-only`나 `create-update`로 Application을 남길 수 있습니다."
+          lynq:
+            glyph: auto
+            title: "LynqNode 삭제"
+            sub: "남기려면 deletionPolicy: Retain"
+            code:
+              - "> UPDATE customers SET active = FALSE WHERE id = 'acme';"
+            result: "yes"
+            note: "LynqNode의 리소스를 제거합니다. 남겨 둔 리소스에는 `lynq.sh/orphaned=true` 레이블이 붙습니다. LynqForm에 `preDelete`나 `postDelete` 훅이 있으면 제거 전후에 실행합니다."
+        - id: manual-edits
+          topic: "수동 변경 교정"
+          verdict: tool
+          chip: "ApplicationSet 쪽이 유리"
+          tool:
+            glyph: auto
+            title: selfHeal
+            sub: "자동 동기화 정책에서 설정"
+            code:
+              - ". syncPolicy:"
+              - "|   automated:"
+              - "|     selfHeal: true"
+            result: "yes"
+            note: "Argo CD가 Application을 소스의 상태로 되돌립니다."
+          lynq:
+            glyph: auto
+            title: "일부만, 10분마다"
+            sub: "다른 필드 매니저의 변경은 충돌"
+            code:
+              - "$ kubectl scale deploy acme-web --replicas=0"
+            result: "yes"
+            note: "`kubectl scale`로 바꾼 값은 [10분마다](/docs/operate/troubleshooting#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately) 실행되는 재적용 때 되돌아옵니다. `kubectl patch`는 자기 필드 매니저를 기록합니다. 그래서 기본값인 `conflictPolicy: Stuck`에서는 재적용이 충돌해 변경이 남고, `Force`에서는 되돌아옵니다. 둘 다 kind에서 Lynq 1.1.23으로 확인한 결과입니다."
+        - id: review
+          topic: "적용 전 리뷰"
+          verdict: tool
+          chip: "ApplicationSet 쪽이 유리"
+          tool:
+            glyph: auto
+            title: "기존 PR 절차"
+            sub: "목록이 Git에 있을 때"
+            code:
+              - "$ git commit -am \"Add acme\""
+              - "# 리뷰하고 머지하면 동기화"
+            result: "yes"
+            note: "Git이나 OCI 제너레이터를 쓰면 항목을 추가하거나 바꿀 때도 다른 변경처럼 리뷰합니다. 클러스터, SCM 공급자, 플러그인에서 가져온 목록은 리뷰를 거치지 않습니다."
+          lynq:
+            glyph: none
+            title: "없음"
+            sub: "행을 바꾸면 그대로 적용"
+            code:
+              - "> UPDATE customers SET plan = 'basic' WHERE id = 'acme';"
+            result: "no"
+            note: "다음 동기화 때 적용됩니다. 테이블 쓰기 권한을 관리하세요."
+    - title: "함께 쓰기"
+      rows:
+        - id: application-per-row
+          topic: "행 하나로 Application 만들기"
+          verdict: together
+          chip: "함께 사용"
+          source: examples/customer-web/forms/gitops.yaml
+          tool:
+            glyph: together
+            title: "Argo CD가 Application을 동기화"
+            sub: "Git 경로에서"
+            code:
+              - "~ ApplicationSet이 필요 없음"
+            result: "yes"
+            note: "Argo CD가 상태와 diff를 보여 주고 Git에서 배포합니다."
+          lynq:
+            glyph: together
+            title: "행마다 Application 하나"
+            sub: "LynqForm의 매니페스트"
+            code:
+              - ". manifests:"
+              - ".   - id: app"
+              - "|     waitForReady: false"
+              - "|     spec:"
+              - "|       kind: Application"
+              - "|       path: \"tenants/{{ .uid }}\""
+            result: "yes"
+            note: "Git 경로와 리비전은 행이 정합니다."
+source: "910f06b276cf"
+---
+
+{/* checked against: Argo CD 3.6 (argo-cd.readthedocs.io/en/release-3.6, docs at v3.6.3), Lynq 1.1.23 */}
+
+## ApplicationSet이 더 나은 경우 [#when-applicationset-is-the-better-choice]
+
+<Cards>
+  <Card title="목록이 이미 Git에 있을 때" description="Argo CD의 클러스터 목록에 있을 때도 마찬가지입니다. Git, Cluster, List 제너레이터는 목록을 있는 자리에서 읽습니다. 테이블을 따로 만들면 맞춰야 할 사본만 하나 늘어납니다." />
+  <Card title="모든 변경에 PR이 필요할 때" description="Lynq는 승인 단계 없이 행 변경을 적용합니다. 항목을 추가하거나 바꿀 때 리뷰가 필요하다면 목록을 Git에 두세요." />
+  <Card title="여러 클러스터에 배포할 때" description="ApplicationSet은 Argo CD에 등록한 클러스터에 배포하고, Lynq는 자신이 실행되는 클러스터에만 적용합니다." />
+  <Card title="목록을 SCM에서 가져올 때" description="SCM Provider와 Pull Request 제너레이터는 저장소나 열린 PR마다 Application을 하나씩 만듭니다." />
+</Cards>
+
+이미 Argo CD로 앱을 배포하고 있다면 항목마다 Argo CD의 UI, diff, 동기화 시간대(sync window), 동기화 훅을 쓸 수 있다는 장점도 있습니다.
+
+## 함께 쓰려면? [#how-do-i-use-them-together]
+
+어떤 Application을 만들지는 Lynq가 정하고, 동기화는 Argo CD가 합니다. Git 경로와 리비전은 행에 적습니다.
+
+<Accordions>
+<Accordion title="행마다 Application을 만드는 LynqForm">
+<RepoFile path="examples/customer-web/forms/gitops.yaml" />
+</Accordion>
+</Accordions>
+
+- **`waitForReady: false`**: `Application`에는 Lynq가 기다릴 `Ready` 컨디션이 없습니다. 앱의 상태는 Argo CD에서 확인하세요.
+- **네임스페이스**: Argo CD는 [Applications in any namespace](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/app-any-namespace/)를 켜지 않는 한 자기 네임스페이스(보통 `argocd`)의 Application만 reconcile합니다. LynqHub와 LynqForm을 그 네임스페이스에 두거나, 리소스에 `targetNamespace: argocd`를 지정하세요.
+- **삭제**: 행을 삭제하거나 비활성화하면 Application도 삭제됩니다. 이때 Argo CD는 Application에 `resources-finalizer.argocd.argoproj.io` finalizer가 있어야만 배포한 리소스를 정리합니다. 예제에는 이 finalizer가 없으므로 리소스가 남습니다. 리소스까지 정리하려면 LynqForm 리소스의 `metadata`에 finalizer를 추가하고, Application을 남기려면 `deletionPolicy: Retain`을 지정하세요.
+
+행마다 어떤 Application이 만들어지는지 [플레이그라운드의 GitOps 프리셋](/playground?preset=gitops)에서 확인해 보세요. Argo CD와 Lynq가 같은 오브젝트를 관리하지 않게 하는 방법은 [Argo CD](/docs/integrations/argocd)에 있습니다.
+
+## ApplicationSet에서 옮겨 오려면? [#how-do-i-migrate-from-an-applicationset]
+
+<Steps>
+<Step>
+
+**생성된 Application마다 행을 하나씩 만드세요.** 제너레이터의 항목은 행이 되고, 파라미터는 컬럼이 됩니다. 컬럼은 `extraValueMappings`로 매핑합니다. List 제너레이터나 데이터베이스를 읽는 Plugin에 맞는 방법입니다. 목록이 Git에 있다면 그대로 두는 편이 낫습니다.
+
+</Step>
+<Step>
+
+**ApplicationSet의 `template`을 LynqForm의 `manifests` 리소스로 옮기세요.** `nameTemplate`은 Application 이름이 기존과 같도록 작성합니다. `{{.param}}` 참조를 컬럼 변수로 바꾼 뒤 [`lynq render`](/docs/reference/cli)나 [플레이그라운드](/playground)에서 결과를 확인하세요.
+
+</Step>
+<Step>
+
+**Application은 남기고 ApplicationSet만 삭제하세요.** `kubectl delete applicationset <name> --cascade=orphan`을 실행하면 됩니다. Application의 삭제 finalizer는 그대로 남으므로, 나중에 Application을 삭제하면 그 리소스도 함께 삭제됩니다([문서](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Application-Deletion/)).
+
+</Step>
+<Step>
+
+**`conflictPolicy: Force`로 Lynq가 넘겨받게 하세요.** ApplicationSet 컨트롤러가 설정한 필드를 Lynq가 넘겨받습니다. 자세한 내용은 [ConflictPolicy](/docs/concepts/policies#force)를 참고하세요. 단, 양쪽이 같은 값으로 설정한 필드에는 Application의 `managedFields`에 컨트롤러의 항목이 남습니다. 그래서 `conflictPolicy: Stuck`에서는 나중에 LynqForm에서 이런 필드를 바꿀 때 충돌합니다. `Force`를 계속 쓰거나, 그 항목을 지운 다음 `Stuck`으로 되돌리세요.
+
+</Step>
+</Steps>

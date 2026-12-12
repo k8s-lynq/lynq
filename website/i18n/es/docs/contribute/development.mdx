@@ -1,0 +1,1110 @@
+---
+title: "Guía de desarrollo"
+description: "Compila y prueba Lynq en tu máquina: requisitos, clúster local, comandos de make y pruebas E2E en kind."
+source: "45af1ae1a228"
+---
+Compila y prueba Lynq en tu máquina con `make`, sobre un clúster local. La suite E2E crea su propio clúster de Kind.
+
+<Callout type="info" title="¿Es tu primera vez?">
+
+Empieza por la [guía de inicio rápido](/docs/quickstart) para ver Lynq en marcha antes de modificarlo.
+
+</Callout>
+
+## Preparar el entorno [#setup]
+
+### Requisitos [#prerequisites]
+
+| Herramienta | Versión o notas |
+| --- | --- |
+| Go | 1.24 o posterior |
+| kubectl | Una versión compatible con el clúster |
+| kind o minikube | Clúster local para pruebas |
+| Docker | Necesario para construir imágenes |
+| make | Para los comandos de compilación y pruebas |
+
+### Clona el repositorio [#clone-repository]
+
+```bash
+git clone https://github.com/k8s-lynq/lynq.git
+cd lynq
+```
+
+### Instala las dependencias [#install-dependencies]
+
+```bash
+go mod download
+```
+
+## Desarrollo local [#local-development]
+
+### Ejecutar en local [#running-locally]
+
+```bash
+# Install CRDs
+make install
+
+# Run controller locally (uses ~/.kube/config)
+make run
+
+# Run with debug logging (make run takes no flags; this skips its generate steps)
+go run ./cmd/main.go --zap-log-level=debug
+```
+
+<Callout type="warn" title="Limitaciones de la ejecución local">
+
+`make run` ejecuta el operador fuera del clúster, así que los webhooks no funcionan (no hay certificados TLS):
+
+- **Sin validación de webhooks**: un LynqForm no válido se acepta y solo falla al reconciliar. La validación del esquema de la CRD sí se aplica.
+- **Sin valores predeterminados de webhooks**: los que define el esquema de la CRD (`+kubebuilder:default` en `api/v1/common_types.go`) sí se aplican. Los que solo define el webhook, no.
+
+Para probar con webhooks, despliega en el clúster con cert-manager:
+```bash
+# See Local Development with Minikube guide
+./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
+```
+
+Usa `make run` para iterar sobre la lógica del controlador y la reconciliación, y para depurar sin webhooks.
+
+Despliega en el clúster para probar los webhooks y para la última prueba antes del commit.
+
+</Callout>
+
+### Probar en un clúster local [#testing-against-local-cluster]
+
+```bash
+# Create kind cluster
+kind create cluster --name lynq-dev
+
+# Install CRDs
+make install
+
+# Run operator
+make run
+```
+
+## Compilar [#building]
+
+### Compilar el binario [#build-binary]
+
+```bash
+# Build for current platform
+make build
+
+# Binary output: bin/manager
+./bin/manager --help
+```
+
+### Construir la imagen de contenedor [#build-container-image]
+
+```bash
+# Build image
+make docker-build IMG=myregistry/lynq:dev
+
+# Push image
+make docker-push IMG=myregistry/lynq:dev
+
+# Build multi-platform
+docker buildx build --platform linux/amd64,linux/arm64 \
+  -t myregistry/lynq:dev \
+  --push .
+```
+
+## Pruebas [#testing]
+
+### Pruebas unitarias [#unit-tests]
+
+```bash
+# Run all unit tests
+make test
+
+# Run with coverage (generate cover.out, then view)
+go test ./... -coverprofile=cover.out
+go tool cover -html=cover.out
+```
+
+### Pruebas de integración y E2E [#integration--e2e-tests]
+
+```bash
+# Run the same suite on every supported datasource
+make test-e2e-all
+
+# Select one datasource
+LYNQ_E2E_DATASOURCE=postgresql make test-e2e
+
+# Run a single focused test (3-5 minutes)
+make test-e2e-focus FOCUS="<test description substring>"
+```
+
+<Callout type="warn" title="Necesitas un clúster">
+
+Las suites de integración y E2E crean y modifican recursos de Kubernetes. Ejecútalas en clústeres desechables.
+
+</Callout>
+
+### Pruebas E2E [#e2e-tests]
+
+Las pruebas de extremo a extremo (E2E) ejecutan escenarios completos en un clúster real de Kubernetes (Kind).
+
+<Callout type="info" title="Estrategia de pruebas">
+
+Lynq tiene tres tipos de pruebas:
+
+| Tipo | Entorno | Duración | Para qué |
+|-----------|-------------|-------|----------|
+| **Unitarias** | fake client | Segundos | Lógica, TDD |
+| **Integración** | envtest | De segundos a minutos | Comportamiento de los controladores |
+| **E2E** | Clúster de Kind | Minutos | Escenarios reales, políticas |
+
+Escribe una prueba E2E para lo que necesita un clúster real: ownerReferences y etiquetas, políticas (`creationPolicy`, `deletionPolicy`), flujos con varios recursos y la validación en CI antes de publicar una versión.
+
+</Callout>
+
+#### Requisitos [#prerequisites-1]
+
+```bash
+# Install Kind (required for E2E tests)
+# macOS
+brew install kind
+
+# Linux
+curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.25.0/kind-linux-amd64
+chmod +x ./kind
+sudo mv ./kind /usr/local/bin/kind
+
+# Verify installation
+kind version
+```
+
+#### Inicio rápido [#quick-start]
+
+```bash
+# Run all E2E tests (creates cluster, runs tests, cleans up)
+make test-e2e
+
+# This will:
+# 1. Create Kind cluster "lynq-test-e2e"
+# 2. Build and load operator image
+# 3. Install CRDs and deploy operator
+# 4. Run all E2E tests (including policy tests)
+# 5. Delete cluster
+```
+
+#### Ejecutar pruebas concretas [#running-specific-tests]
+
+```bash
+# Setup cluster once
+make setup-test-e2e
+
+# Run specific test suites
+go test ./test/e2e/ -v -ginkgo.focus="Policy Behaviors"    # Policy tests only
+go test ./test/e2e/ -v -ginkgo.focus="CreationPolicy"      # Creation policy only
+go test ./test/e2e/ -v -ginkgo.focus="DeletionPolicy"      # Deletion policy only
+
+# Cleanup when done
+make cleanup-test-e2e
+```
+
+#### Flujo de desarrollo (iteración rápida) [#development-workflow-fast-iteration]
+
+Reutiliza el clúster entre ejecuciones para no crearlo cada vez:
+
+```bash
+# 1. Create cluster once
+make setup-test-e2e
+
+# 2. Make code changes, then:
+make docker-build IMG=example.com/lynq:v0.0.1
+kind load docker-image example.com/lynq:v0.0.1 --name lynq-test-e2e
+kubectl rollout restart deployment lynq-controller-manager -n lynq-system
+
+# 3. Run tests
+go test ./test/e2e/ -v -ginkgo.focus="Policy"
+
+# 4. Repeat steps 2-3 as needed
+
+# 5. Cleanup when done
+make cleanup-test-e2e
+```
+
+#### Escribir pruebas E2E con BDD [#writing-bdd-e2e-tests]
+
+Las pruebas E2E de políticas usan Ginkgo con el patrón Given-When-Then:
+
+```go
+// test/e2e/policy_e2e_test.go
+var _ = Describe("Policy Behaviors", func() {
+    Context("CreationPolicy", func() {
+        It("should create resource only once with Once policy", func() {
+            // Given: A LynqNode with CreationPolicy=Once
+            By("creating LynqNode with Once policy")
+            createLynqNode(nodeYAML)
+
+            // When: ConfigMap is created
+            By("verifying ConfigMap has created-once annotation")
+            Eventually(func() string {
+                return getAnnotation(cmName, "lynq.sh/created-once")
+            }, timeout).Should(Equal("true"))
+
+            // And: Update spec to change data
+            By("updating LynqNode spec")
+            updateLynqNode(updatedYAML)
+
+            // Then: ConfigMap should NOT be updated
+            By("verifying ConfigMap data remains unchanged")
+            Consistently(func() string {
+                return getConfigMapData(cmName, "key")
+            }, "30s", "5s").Should(Equal("initial-value"))
+        })
+    })
+})
+```
+
+- `By()` marca cada paso (Given, When, Then).
+- `Eventually()` espera resultados asíncronos (un recurso que se crea o se actualiza).
+- `Consistently()` comprueba que un estado no cambia.
+- `BeforeEach` y `AfterEach` preparan el entorno y lo limpian.
+
+#### Solución de problemas de las pruebas E2E [#troubleshooting-e2e-tests]
+
+```bash
+# Test timeout - check pod status
+kubectl get pods -n lynq-system
+kubectl logs -n lynq-system deployment/lynq-controller-manager
+
+# Cluster stuck - force cleanup
+kind delete cluster --name lynq-test-e2e
+
+# Image not loaded - verify
+docker exec -it lynq-test-e2e-control-plane crictl images | grep lynq
+
+# Namespace stuck - remove finalizers
+kubectl patch ns policy-test -p '{"metadata":{"finalizers":[]}}' --type=merge
+```
+
+#### Integración con CI/CD [#cicd-integration]
+
+En cada push a main, en los tags y en las ejecuciones manuales, GitHub Actions ejecuta la misma suite con las fixtures de tres fuentes de datos y en las versiones 1.32, 1.33 y 1.34 de Kubernetes, con cada combinación dividida en ocho grupos de pruebas. Un push a cualquier otra rama ejecuta todos los grupos en MySQL, pero solo el grupo core en PostgreSQL y SQLite. Consulta el [workflow E2E](https://github.com/k8s-lynq/lynq/blob/main/.github/workflows/test-e2e.yml).
+
+## Calidad del código [#code-quality]
+
+### Linting [#linting]
+
+```bash
+# Run linter
+make lint
+
+# Auto-fix issues
+golangci-lint run --fix
+```
+
+### Formato [#formatting]
+
+```bash
+# Format code
+go fmt ./...
+
+# Or use goimports
+goimports -w .
+```
+
+### Generar código [#generate-code]
+
+```bash
+# Generate CRD manifests, RBAC, webhook configurations
+make manifests
+
+# Generate DeepCopy methods
+make generate
+```
+
+## Estructura del proyecto [#project-structure]
+
+```
+lynq/
+├── api/v1/                    # CRD types only; no webhooks, no client imports
+│   ├── lynqnode_types.go
+│   ├── lynqhub_types.go
+│   ├── lynqform_types.go
+│   ├── hook_types.go
+│   └── common_types.go
+├── internal/controller/       # Controllers
+│   ├── lynqnode_controller.go
+│   ├── lynqnode_hooks.go      # Lifecycle hooks
+│   ├── lynqhub_controller.go
+│   └── lynqform_controller.go
+├── internal/webhook/v1/       # Defaulting/validating webhooks for LynqHub and LynqForm
+├── internal/render/           # LynqForm + row → objects; shared by controllers, lynq render, Playground
+├── internal/template/         # Template engine (text/template + sprig + Lynq functions)
+├── internal/graph/            # Dependency graph (dependIds, topological sort)
+├── internal/apply/            # SSA apply engine
+├── internal/datasource/       # External datasource integrations
+│   └── query/                 # The hub's SELECT and row mapping; shared with the Playground
+├── internal/readiness/        # Readiness checks
+├── internal/status/           # Batched LynqNode status writes
+├── internal/fieldfilter/      # JSONPath field filtering for field-level ignore
+├── internal/metrics/          # Prometheus metrics
+├── config/                    # Kustomize configs
+│   ├── crd/                   # CRD manifests
+│   ├── rbac/                  # RBAC configs
+│   ├── manager/               # Deployment configs
+│   └── samples/               # Example CRs
+├── test/                      # Tests
+│   ├── e2e/                   # E2E tests
+│   └── utils/                 # Test utilities
+├── docs/                      # Documentation
+└── cmd/
+    ├── main.go                # Operator entry point
+    ├── lynq/                  # lynq render CLI
+    └── playground-wasm/       # internal/render compiled to WebAssembly
+```
+
+## Añadir funcionalidades [#adding-features]
+
+### Un campo nuevo en una CRD [#new-crd-field]
+
+1. Actualiza los tipos de la API:
+```go
+// api/v1/lynqnode_types.go
+type LynqNodeSpec struct {
+    NewField string `json:"newField,omitempty"`
+}
+```
+
+2. Genera el código:
+```bash
+make generate
+make manifests
+```
+
+3. Actualiza la lógica del controlador
+
+4. Añade pruebas
+
+5. Actualiza la documentación
+
+### Un controlador nuevo [#new-controller]
+
+1. Crea el archivo del controlador:
+```go
+// internal/controller/myresource_controller.go
+package controller
+
+type MyResourceReconciler struct {
+    client.Client
+    Scheme *runtime.Scheme
+}
+
+func (r *MyResourceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+    // Implementation
+}
+```
+
+2. Registra el controlador:
+```go
+// cmd/main.go
+if err = (&controller.MyResourceReconciler{
+    Client: mgr.GetClient(),
+    Scheme: mgr.GetScheme(),
+}).SetupWithManager(mgr); err != nil {
+    // Handle error
+}
+```
+
+3. Añade pruebas
+
+## Añadir una fuente de datos [#adding-a-new-datasource]
+
+Cada fuente de datos es un adaptador. Para añadir una, implementa la interfaz `Datasource` en `internal/datasource/`, regístrala en la factory y añade sus tipos de API en `api/v1/lynqhub_types.go`. Los adaptadores SQL comparten `internal/datasource/sql.go`.
+
+La guía completa, paso a paso, está en [Aportar una nueva fuente de datos](/docs/contribute/datasource-adapter).
+
+## Contribuir [#contributing]
+
+<Callout type="info" title="Antes de contribuir">
+
+Incluye siempre pruebas, actualiza la documentación y ejecuta `make lint` antes de abrir un pull request.
+
+</Callout>
+
+### Flujo de trabajo [#workflow]
+
+1. Haz un fork del repositorio
+2. Crea una rama para tu cambio
+3. Haz los cambios
+4. Añade pruebas
+5. Ejecuta el linter: `make lint`
+6. Ejecuta las pruebas: `make test`
+7. Haz commit siguiendo Conventional Commits
+8. Abre un pull request
+
+### Conventional Commits [#conventional-commits]
+
+```
+feat: add new feature
+fix: fix bug
+docs: update documentation
+test: add tests
+refactor: refactor code
+chore: maintenance tasks
+```
+
+### Plantilla de pull request [#pull-request-template]
+
+```markdown
+## Description
+Brief description of changes
+
+## Type of Change
+- [ ] Bug fix
+- [ ] New feature
+- [ ] Breaking change
+- [ ] Documentation update
+
+## Testing
+- [ ] Unit tests added/updated
+- [ ] Integration tests added/updated
+- [ ] Manual testing performed
+
+## Checklist
+- [ ] Code follows style guidelines
+- [ ] Self-review completed
+- [ ] Documentation updated
+- [ ] Tests passing
+```
+
+## Publicar una versión [#release-process]
+
+<Callout type="info" title="Publicación automática">
+
+Los tags activan el pipeline de publicación. Antes de subir un tag nuevo, confirma que la CI está en verde.
+
+</Callout>
+
+### Cambio de versión [#version-bump]
+
+1. Actualiza la versión en:
+   - `README.md`
+   - `config/manager/kustomization.yaml`
+
+2. Genera el changelog
+
+3. Crea el tag de git:
+```bash
+git tag -a v1.1.0 -m "Release v1.1.0"
+git push origin v1.1.0
+```
+
+4. GitHub Actions compila y publica la versión
+
+## Comandos útiles [#useful-commands]
+
+```bash
+# Install CRDs
+make install
+
+# Uninstall CRDs
+make uninstall
+
+# Deploy operator
+make deploy IMG=<image>
+
+# Undeploy operator
+make undeploy
+
+# Run locally
+make run
+
+# Build binary
+make build
+
+# Build container
+make docker-build IMG=<image>
+
+# Run tests
+make test
+
+# Run linter
+make lint
+
+# Generate code
+make generate manifests
+```
+
+## Ver también [#see-also]
+
+- [Guía de contribución](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)
+- [Referencia de la API](/docs/reference/api)
+- [Arquitectura](/docs/concepts/how-it-works)
+
+## Desarrollo local con Minikube [#local-development-with-minikube]
+
+En esta sección compilas Lynq desde el código fuente y lo ejecutas en un clúster de Minikube con los webhooks activos y una base de datos MySQL local para las pruebas de extremo a extremo.
+
+<Callout type="info" title="¿Solo quieres probarlo?">
+
+Sigue la [guía de inicio rápido](/docs/quickstart). Usa imágenes ya construidas y lleva unos 5 minutos.
+
+</Callout>
+
+### Descripción general [#overview]
+
+Usa este flujo para modificar el código de Lynq, probar el cambio en Minikube antes de hacer commit y depurar el operador con breakpoints.
+
+Primero prepara el entorno de Minikube con la [guía de inicio rápido](/docs/quickstart).
+
+### Requisitos [#prerequisites-2]
+
+<Callout type="info" title="Punto de partida">
+
+Completa primero la [guía de inicio rápido](/docs/quickstart). Al terminar tendrás:
+
+- un clúster de Minikube en marcha (perfil `lynq`);
+- cert-manager, que instala el script de preparación;
+- Lynq desplegado con los webhooks activos;
+- una base de datos MySQL de prueba (opcional, para probarlo todo).
+
+</Callout>
+
+<Callout type="warn" title="cert-manager es obligatorio">
+
+Toda instalación necesita cert-manager. Los scripts de preparación lo instalan. Si lo preparas todo a mano, instala cert-manager antes de desplegar el operador.
+
+</Callout>
+
+También necesitas:
+
+- Go 1.24 o posterior
+- make
+- golangci-lint (opcional, para el linting)
+- Delve (opcional, para depurar)
+
+### Flujo de desarrollo [#development-workflow]
+
+#### Ciclo habitual [#typical-development-cycle]
+
+```bash
+# 1. Make code changes
+vim internal/controller/lynqnode_controller.go
+
+# 2. Run unit tests
+make test
+
+# 3. Run linter
+make lint
+
+# 4. Build and deploy to Minikube
+./scripts/deploy-to-minikube.sh
+
+# 5. View operator logs
+kubectl logs -n lynq-system -l control-plane=controller-manager -f
+
+# 6. Test changes
+kubectl apply -f config/samples/
+
+# 7. Verify results
+kubectl get lynqnodes
+kubectl get all -n node-<uid>
+
+# 8. Repeat steps 1-7 as needed
+```
+
+<Callout type="info" title="Velocidad de iteración">
+
+Con los scripts incluidos, cada ciclo de compilación y despliegue lleva entre 1 y 2 minutos.
+
+</Callout>
+
+### Cambiar el código y recompilar [#code-changes--rebuilding]
+
+#### Recompilar y desplegar rápido [#quick-rebuild-and-deploy]
+
+Después de cambiar el código:
+
+```bash
+# Rebuild and redeploy operator
+./scripts/deploy-to-minikube.sh
+```
+
+El script:
+
+1. Construye una imagen de Docker con la fecha y la hora en el tag.
+2. Carga la imagen en Minikube (`minikube image load`).
+3. Actualiza el Deployment del operador.
+4. Espera a que esté listo.
+
+Cada despliegue tiene un tag único, así que Kubernetes no reutiliza una imagen anterior de la caché.
+
+#### Tag de imagen personalizado [#custom-image-tag]
+
+Usa tu propio tag para reconocer la imagen:
+
+```bash
+IMG=lynq:my-feature ./scripts/deploy-to-minikube.sh
+```
+
+#### Compilación manual (si hace falta) [#manual-build-if-needed]
+
+```bash
+# Build binary locally
+make build
+
+# Build Docker image
+make docker-build IMG=lynq:dev
+
+# Load into Minikube
+minikube -p lynq image load lynq:dev
+```
+
+### Ejecutar el operador en local (fuera del clúster) [#running-operator-locally-outside-cluster]
+
+Para el ciclo más corto, ejecuta el operador en tu máquina contra el clúster de Minikube:
+
+```bash
+# Ensure CRDs are installed
+make install
+
+# Run operator locally
+make run
+```
+
+<Callout type="info" title="Ventajas">
+
+- Se reinicia sin construir ni cargar imágenes.
+- Puedes depurar Go con breakpoints.
+- Ves los logs en la terminal al momento.
+- Pasan unos 5 segundos desde el cambio hasta que el código se ejecuta.
+
+</Callout>
+
+<Callout type="warn" title="Limitaciones">
+
+- Los webhooks no funcionan: sus certificados TLS necesitan un despliegue dentro del clúster con cert-manager.
+- No hay validación de webhooks en la admisión. La validación del esquema de la CRD sí se aplica; el resto solo falla al reconciliar.
+- No se aplican los valores predeterminados del webhook. Los del esquema de la CRD, sí.
+- El entorno de ejecución no es igual al de un despliegue dentro del clúster.
+
+</Callout>
+
+Es útil para la lógica de los controladores, los bucles de reconciliación y la depuración con Delve.
+
+No lo uses para probar los webhooks, la validación o los valores predeterminados, ni la red dentro del clúster, ni para la última prueba antes de un PR.
+
+<Callout type="info" title="Probar con webhooks">
+
+Para probar con webhooks, despliega en el clúster:
+```bash
+./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
+```
+
+</Callout>
+
+Para probar con una ejecución local:
+```bash
+# Terminal 1: Run operator
+make run
+
+# Terminal 2: Apply resources
+kubectl apply -f config/samples/
+kubectl get lynqnodes --watch
+
+# Terminal 3: View database changes
+# deploy-mysql.sh seeds lynq_demo.tenants (override via MYSQL_DATABASE).
+kubectl exec -it deployment/mysql -n lynq-test -- \
+  mysql -u node_reader -p lynq_demo -e "SELECT * FROM tenants;"
+```
+
+### Depurar [#debugging]
+
+#### Depurar con Delve [#debug-with-delve]
+
+Ejecuta el operador con el depurador:
+
+```bash
+# Install delve if needed
+go install github.com/go-delve/delve/cmd/dlv@latest
+
+# Run with delve
+dlv debug ./cmd/main.go -- --zap-devel=true
+```
+
+Después, en Delve:
+```
+(dlv) break internal/controller/lynqnode_controller.go:123
+(dlv) continue
+```
+
+#### Depurar con los logs del operador [#debug-operator-logs]
+
+Consulta los logs del operador y fíltralos según lo que busques:
+
+```bash
+# Default logs
+kubectl logs -n lynq-system -l control-plane=controller-manager -f
+
+# Filter for specific node
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep acme-corp
+
+# Follow logs for errors only
+kubectl logs -n lynq-system -l control-plane=controller-manager -f | grep -i error
+
+# View logs from previous crash
+kubectl logs -n lynq-system -l control-plane=controller-manager --previous
+```
+
+#### Depurar los recursos de prueba [#debug-test-resources]
+
+Inspecciona los objetos que el operador lee y escribe:
+
+```bash
+# Check LynqNode CR status
+kubectl get lynqnode acme-corp-test-template -o yaml
+
+# Check hub sync status
+kubectl get lynqhub test-hub -o yaml | yq '.status'
+
+# Check template
+kubectl get lynqform test-template -o yaml
+
+# View events
+kubectl get events --sort-by='.lastTimestamp' -n lynq-system
+
+# Describe resource for events
+kubectl describe lynqnode acme-corp-test-template
+```
+
+### Probar [#testing-1]
+
+#### Pruebas unitarias [#unit-tests-1]
+
+```bash
+# Run all tests
+make test
+
+# Run with coverage
+make test-coverage
+
+# Run specific package
+go test ./internal/controller/... -v
+
+# Run specific test
+go test ./internal/controller/ -run TestLynqNodeController_Reconcile -v
+```
+
+#### Pruebas de integración [#integration-tests]
+
+```bash
+# Requires running Minikube cluster
+make test-integration
+```
+
+#### Pruebas E2E [#e2e-testing]
+
+Prueba el flujo completo:
+
+```bash
+# 1. Deploy fresh operator
+./scripts/deploy-to-minikube.sh
+
+# 2. Deploy test database
+./scripts/deploy-mysql.sh
+
+# 3. Deploy test hub and template
+./scripts/deploy-lynqhub.sh
+./scripts/deploy-lynqform.sh
+
+# 4. Verify nodes created
+kubectl get lynqnodes
+kubectl get deployments,services -l lynq.sh/node
+
+# 5. Test lifecycle: Add node
+kubectl exec -it deployment/mysql -n lynq-test -- \
+  mysql -u root -p lynq_demo -e \
+  "INSERT INTO tenants (uid, host_or_url, activate, deploy_image, plan_id) VALUES ('delta-co', 'https://delta.example.com', TRUE, 'nginx:stable', 'enterprise');"
+
+# Wait 30s, then verify
+kubectl get lynqnode delta-co-test-template
+
+# 6. Test lifecycle: Deactivate node
+kubectl exec -it deployment/mysql -n lynq-test -- \
+  mysql -u root -p lynq_demo -e \
+  "UPDATE tenants SET activate = FALSE WHERE uid = 'acme-corp';"
+
+# Wait 30s, then verify deletion
+kubectl get lynqnode acme-corp-test-template
+# Should be NotFound
+```
+
+### Consejos para iterar rápido [#tips-for-fast-iteration]
+
+#### 1. No construyas la imagen si solo cambias el controlador [#1-skip-image-build-for-controller-changes]
+
+Si solo cambias la lógica del controlador (no las CRD ni el RBAC), ejecútalo en local en lugar de desplegarlo:
+
+```bash
+# Run locally instead of deploying
+make run
+```
+
+Es unas 10 veces más rápido que un ciclo completo de compilación y despliegue.
+
+#### 2. Ten los logs a la vista [#2-keep-logs-open]
+
+```bash
+# In a dedicated terminal
+kubectl logs -n lynq-system -l control-plane=controller-manager -f
+```
+
+#### 3. Usa watch [#3-use-watch-commands]
+
+```bash
+# Watch nodes
+watch kubectl get lynqnodes
+
+# Watch specific node
+watch kubectl get lynqnode acme-corp-test-template -o yaml
+```
+
+#### 4. Consultas rápidas a MySQL [#4-quick-mysql-queries]
+
+Crea alias de shell:
+
+```bash
+alias mysql-test='kubectl exec -it deployment/mysql -n lynq-test -- mysql -u node_reader -p$(kubectl get secret mysql-credentials -n lynq-test -o jsonpath="{.data.password}" | base64 -d) lynq_demo'
+
+# Then use:
+mysql-test -e "SELECT * FROM tenants;"
+```
+
+#### 5. Cambia rápido de contexto [#5-fast-context-switching]
+
+```bash
+# Add to ~/.zshrc or ~/.bashrc
+alias kto='kubectl config use-context lynq'
+alias ktos='kubectl -n lynq-system'
+alias ktot='kubectl -n lynq-test'
+
+# Usage:
+kto  # Switch to lynq context
+ktos get pods  # Get pods in operator namespace
+```
+
+### Casos habituales de desarrollo [#common-development-scenarios]
+
+#### Caso 1: probar cambios en las plantillas [#scenario-1-testing-template-changes]
+
+```bash
+# 1. Modify template logic in lynqnode_controller.go
+vim internal/controller/lynqnode_controller.go
+
+# 2. Run locally for quick feedback
+make run
+
+# 3. In another terminal, apply test template
+kubectl apply -f config/samples/operator_v1_lynqform.yaml
+
+# 4. Watch logs and verify rendered resources
+kubectl logs -n lynq-system -l control-plane=controller-manager -f
+kubectl get lynqnode -o yaml | grep -A 10 "spec:"
+```
+
+#### Caso 2: probar la sincronización con la base de datos [#scenario-2-testing-database-sync]
+
+```bash
+# 1. Modify hub controller
+vim internal/controller/lynqhub_controller.go
+
+# 2. Deploy to test in-cluster
+./scripts/deploy-to-minikube.sh
+
+# 3. Change database and watch sync
+mysql-test -e "UPDATE tenants SET plan_id = 'premium' WHERE uid = 'acme-corp';"
+
+# 4. Verify LynqNode CR updated
+kubectl get lynqnode acme-corp-test-template -o yaml | grep planId
+```
+
+#### Caso 3: probar cambios en las CRD [#scenario-3-testing-crd-changes]
+
+```bash
+# 1. Modify CRD in api/v1/
+vim api/v1/lynqnode_types.go
+
+# 2. Regenerate manifests
+make manifests
+
+# 3. Install updated CRDs
+make install
+
+# 4. Rebuild and deploy operator
+./scripts/deploy-to-minikube.sh
+
+# 5. Test with updated CRD
+kubectl apply -f config/samples/
+```
+
+#### Caso 4: probar la validación de los webhooks [#scenario-4-testing-webhook-validation]
+
+```bash
+# 1. Modify webhook in internal/webhook/v1/*_webhook.go
+vim internal/webhook/v1/lynqform_webhook.go
+
+# 2. Must deploy to cluster (webhooks need TLS)
+./scripts/deploy-to-minikube.sh
+
+# 3. Test invalid resource
+kubectl apply -f - <<EOF
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: invalid-template
+spec:
+  hubId: non-existent-registry  # Should fail validation
+EOF
+
+# 4. Should see validation error
+```
+
+### Limpieza [#cleanup]
+
+#### Limpieza parcial (conserva el clúster) [#partial-cleanup-keep-cluster]
+
+```bash
+# Delete test resources
+kubectl delete lynqnodes --all
+kubectl delete lynqform test-template
+kubectl delete lynqhub test-hub
+
+# Delete MySQL
+kubectl delete deployment,service,pvc mysql -n lynq-test
+
+# Delete operator
+kubectl delete deployment lynq-controller-manager -n lynq-system
+```
+
+#### Limpieza completa [#full-cleanup]
+
+```bash
+# Delete everything including cluster
+./scripts/cleanup-minikube.sh
+
+# Answer 'y' to all prompts for complete cleanup
+```
+
+#### Empezar de cero [#fresh-start]
+
+```bash
+# Complete reset
+./scripts/cleanup-minikube.sh  # Delete everything
+./scripts/setup-minikube.sh    # Recreate cluster
+./scripts/deploy-to-minikube.sh  # Deploy operator
+```
+
+### Solución de problemas [#troubleshooting]
+
+#### El operador no arranca [#operator-wont-start]
+
+```bash
+# Check pod status
+kubectl get pods -n lynq-system
+
+# Check logs
+kubectl logs -n lynq-system -l control-plane=controller-manager
+
+# Common issues:
+
+# 1. cert-manager not ready
+kubectl get pods -n cert-manager
+# If pods are not running, wait or check:
+kubectl describe pods -n cert-manager
+
+# 2. Webhook certificates not ready
+kubectl get certificate -n lynq-system
+# Should show "Ready=True"
+
+# 3. Image not loaded
+minikube -p lynq image ls | grep lynq
+
+# 4. CRDs not installed
+kubectl get crd | grep lynq
+```
+
+<Callout type="error" title="cert-manager es imprescindible">
+
+Si el pod del operador no arranca y muestra errores de certificados de los webhooks, lo más probable es que cert-manager no esté instalado o no esté listo. Compruébalo:
+
+```bash
+# Verify cert-manager installation
+kubectl get pods -n cert-manager
+
+# Check certificate status
+kubectl get certificate -n lynq-system
+kubectl describe certificate -n lynq-system
+
+# If missing, install cert-manager:
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment/cert-manager-webhook
+```
+
+</Callout>
+
+#### Las pruebas fallan [#tests-failing]
+
+```bash
+# Ensure test cluster is accessible
+kubectl cluster-info
+
+# Check if CRDs are installed
+kubectl get crd | grep lynq
+
+# Run tests with verbose output
+go test ./... -v -count=1
+```
+
+#### La imagen no se actualiza [#image-not-updating]
+
+```bash
+# Force rebuild without cache
+docker build --no-cache -t lynq:dev .
+
+# Reload into Minikube
+minikube -p lynq image load lynq:dev
+
+# Restart operator pod
+kubectl rollout restart deployment -n lynq-system lynq-controller-manager
+```
+
+### Flujos avanzados [#advanced-workflows]
+
+#### Varios perfiles de Minikube [#multiple-minikube-profiles]
+
+Usa un perfil de Minikube por funcionalidad:
+
+```bash
+# Feature A cluster
+MINIKUBE_PROFILE=feature-a ./scripts/setup-minikube.sh
+MINIKUBE_PROFILE=feature-a ./scripts/deploy-to-minikube.sh
+
+# Feature B cluster
+MINIKUBE_PROFILE=feature-b ./scripts/setup-minikube.sh
+MINIKUBE_PROFILE=feature-b ./scripts/deploy-to-minikube.sh
+
+# Switch between them
+kubectl config use-context feature-a
+kubectl config use-context feature-b
+```
+
+#### Asignar más recursos [#custom-resource-allocations]
+
+```bash
+# More powerful cluster for load testing
+MINIKUBE_CPUS=8 \
+MINIKUBE_MEMORY=16384 \
+./scripts/setup-minikube.sh
+```
+
+### Ver también [#see-also-1]
+
+- [Inicio rápido](/docs/quickstart): preparación inicial.
+- [Guía de contribución](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md): pautas para contribuir.
+- [Solución de problemas](/docs/operate/troubleshooting): problemas habituales.

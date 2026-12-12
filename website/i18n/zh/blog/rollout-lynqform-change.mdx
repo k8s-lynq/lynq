@@ -1,0 +1,141 @@
+---
+title: "把 LynqForm 变更分批应用到几百行数据"
+description: "设置 spec.rollout.maxSkew，限制一次 LynqForm 变更最多同时更新多少个 LynqNode；再用 progressDeadlineSeconds 让停滞的滚动更新停下来。在真实集群上完整演示。"
+date: 2026-12-08
+author: Lynq Team
+kind: tutorial
+tags: [rollout, operations]
+source: "d5c08884b398"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "rollout") */}
+
+在 LynqForm 上设置 `spec.rollout.maxSkew` 后，修改模板时，Lynq 最多同时更新这么多个 LynqNode，有一个更新完并重新就绪，才开始下一个。再加上 `progressDeadlineSeconds`，如果有更新一直不就绪，滚动更新就会停下并标记为 `Failed`，不会扩散到每一行。
+
+**本文内容**
+
+- [准备工作](#what-do-you-need)
+- [不设限制时，改模板会怎样？](#what-happens-to-a-template-change-without-a-rollout-budget)
+- [怎么设置滚动更新的限制？](#how-do-i-set-a-rollout-budget)
+- [怎么查看滚动更新的进度？](#how-do-i-watch-a-rollout)
+- [更新一直不就绪会怎样？](#what-happens-when-an-update-never-becomes-ready)
+- [怎么恢复停滞的滚动更新？](#how-do-i-recover-a-stalled-rollout)
+- [本文不涉及](#what-does-this-not-cover)
+- [常见问题](#faq)
+
+## 准备工作 [#what-do-you-need]
+
+需要一个运行 Lynq 的集群，以及[快速开始](/docs/quickstart)里的 MySQL 数据库。本教程会在单独的命名空间 `rollout` 里，用一张有 10 家店铺的新表：
+
+<RepoFile path="examples/rollout/rows.sql" />
+
+<RepoFile path="examples/rollout/lynqhub.yaml" />
+
+10 行就足以看清分批的效果，换成几百行，原理也一样。
+
+## 不设限制时，改模板会怎样？ [#what-happens-to-a-template-change-without-a-rollout-budget]
+
+LynqForm 一变，所有用到它的 LynqNode 都会重新渲染，默认会在同一轮里全部更新。如果改的是镜像，每一行的 Deployment 就会同时滚动更新；镜像有问题，所有行就一起出问题。
+
+## 怎么设置滚动更新的限制？ [#how-do-i-set-a-rollout-budget]
+
+在 LynqForm 里加上 `spec.rollout`：
+
+<RepoFile path="examples/rollout/lynqform.yaml" />
+
+- `maxSkew: 2`：任何时刻最多有 2 个 LynqNode 在更新。从 Lynq 更新它开始，到它在新模板下就绪为止，都算作正在更新。默认值 `0` 表示不限制。
+- `progressDeadlineSeconds: 120`：更新后的 LynqNode 如果 120 秒内没有就绪，滚动更新就会停止。默认 600，最小 60。
+
+`readinessProbe` 里的延迟只是为了让 Pod 启动得慢一点，方便观察。应用之后，等 10 家店铺全部就绪：
+
+<Captured name="ro-01-get-form" />
+
+## 怎么查看滚动更新的进度？ [#how-do-i-watch-a-rollout]
+
+把镜像改成 `nginx:1.28` 并应用。和 `lynqform.yaml` 相比，只有镜像那一行不同：
+
+<Captured name="ro-02-apply-update" />
+
+LynqForm 的 `Rollout` 和 `Updating` 两列会显示滚动更新的进度：
+
+<Captured name="ro-03-get-form-in-progress" />
+
+每个 LynqNode 也会显示自己的状态。这时 `shop-10` 的新 Pod 还在启动，其他都已就绪，有的还是旧模板，有的已经换成新模板：
+
+<Captured name="ro-04-get-nodes-in-progress" />
+
+完整信息在 `status.rollout` 里：
+
+<Captured name="ro-05-rollout-status" />
+
+`updatedNodes` 是已经换成新模板的 LynqNode 数量，`updatingNodes` 是其中还没就绪的，`readyUpdatedNodes` 是已经完成的。所有 LynqNode 都更新并就绪后，phase 变为 `Complete`：
+
+<Captured name="ro-06-get-form-complete" />
+
+这些数字也有对应的指标：`lynqform_rollout_progress`、`lynqform_rollout_updating_nodes` 和 `lynqform_rollout_phase`。
+
+## 更新一直不就绪会怎样？ [#what-happens-when-an-update-never-becomes-ready]
+
+应用一个镜像不存在的模板：
+
+<Captured name="ro-07-apply-broken" />
+
+前两家店铺更新后一直没有就绪。它们占着 `maxSkew` 的两个名额，第三家就不会动。过了 `progressDeadlineSeconds`，滚动更新变成 `Failed`：
+
+<Captured name="ro-08-get-form-failed" />
+
+消息里会写明是哪些 LynqNode 卡住了：
+
+<Captured name="ro-09-rollout-message" />
+
+只有这两个 Deployment 用了有问题的镜像，另外 8 个运行的仍是 `nginx:1.28`，照常提供服务：
+
+<Captured name="ro-10-images" />
+
+LynqForm 还会把原因记成一个事件：
+
+<Captured name="ro-11-events" />
+
+phase 处于 `Failed` 满 5 分钟后，会触发 `LynqFormRolloutFailed` 告警，处理方法见[告警处理手册](/docs/operate/runbooks#lynqformrolloutfailed)。
+
+## 怎么恢复停滞的滚动更新？ [#how-do-i-recover-a-stalled-rollout]
+
+改好 LynqForm 再应用。这里是换回能用的镜像：
+
+<Captured name="ro-12-apply-fix" />
+
+改好的模板也是新模板，所以这是一次新的滚动更新，限制和之前一样，这次顺利完成：
+
+<Captured name="ro-13-get-form-recovered" />
+
+Lynq 不会自动回滚，滚动更新变成 `Failed` 之后，会一直等你来处理。
+
+## 本文不涉及 [#what-does-this-not-cover]
+
+- **自动回滚**：停滞的滚动更新会停下并报告，但不会还原 LynqForm。请在 Git 里还原，或者用 `kubectl apply` 应用上一版。
+- **指定哪些行先更新**：Lynq 不支持按行选择金丝雀。想先在几行上试试，可以把这几行做成一个 [MySQL 视图](/docs/guides/mysql-views)，用单独的 LynqHub 读取，配上单独的 LynqForm，先改这一个。
+- **数据行的变更**：修改一行里的数据（比如 `UPDATE` 它的镜像列）不属于 LynqForm 滚动更新，不受 `progressDeadlineSeconds` 约束。如果改完后资源出了问题，会在那个 LynqNode 上显示为 Degraded，见[故障排查](/docs/operate/troubleshooting)。
+- **单个 Deployment 内的 Pod**：`maxSkew` 控制的是 LynqNode 的更新节奏。每个 Deployment 怎么替换自己的 Pod，仍由它的 `strategy` 决定。
+
+## 常见问题 [#faq]
+
+### 滚动更新完成后，有 LynqNode 丢了 Pod，会再次变成失败吗？ [#does-a-node-that-loses-a-pod-after-the-rollout-fail-it-again]
+
+不会。更新完成的 LynqNode 如果后来又变成未就绪（节点排空、Pod 丢失），会算作正在恢复。滚动更新仍是 `Complete`，而这个 LynqNode 会占着一个 `maxSkew` 名额，直到重新就绪。
+
+### 新增行也受 `maxSkew` 限制吗？ [#does-maxskew-apply-when-rows-are-added]
+
+受。新增一行会创建一个 LynqNode，和更新一个 LynqNode 一样占用名额。
+
+### 滚动更新到一半，控制器重启了怎么办？ [#what-happens-if-the-controller-restarts-mid-rollout]
+
+没有影响。滚动更新的状态保存在 LynqNode 的注解和 LynqForm 的 status 里，不在内存里。控制器重启后读取这些状态，接着往下走，判断结果不变。
+
+### `latest` 这类可变的 tag，怎么重新部署？ [#how-do-i-redeploy-a-mutable-tag-such-as-latest]
+
+镜像那一行没有变，也就没有模板变更可以更新。这时把 `spec.rollout.restartedAt` 设成一个新值，Lynq 就会在同样的限制下，重启 Deployment、StatefulSet 和 DaemonSet。见[从 CI 重新部署 latest 镜像](/blog/redeploy-latest-from-ci)。
+
+### 每个 LynqForm 的限制是独立的吗？ [#does-each-lynqform-have-its-own-budget]
+
+是。同一个 LynqHub 上的两个 LynqForm 各自滚动更新，各用各的 `maxSkew`。
+
+部署到集群之前，想先用自己的数据试试模板变更？打开 [Playground](/playground)。

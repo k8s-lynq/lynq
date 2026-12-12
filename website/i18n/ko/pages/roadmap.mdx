@@ -1,0 +1,256 @@
+---
+title: "로드맵"
+description: "Lynq 로드맵. v1.0~v1.2에서 완료한 작업(데이터소스, lynq render, 라이프사이클 훅)과 v1.3 이후 계획(LynqNode 샤딩, 고급 멀티 테넌시)을 정리했습니다."
+source: "21264319d6fd"
+---
+완료한 작업(v1.0, v1.1, v1.2.1)과 다음 릴리스에 계획한 기능입니다.
+
+## v1.0 ✅ [#v10-]
+
+<Callout type="info" title="상태">
+
+릴리스 완료
+
+</Callout>
+
+### 기능 [#features]
+- ✅ 첫 데이터소스 어댑터
+- ✅ 템플릿 기반 리소스 생성
+- ✅ Server-Side Apply(SSA)
+- ✅ DAG 기반 의존성 관리
+- ✅ 정책 기반 라이프사이클(Creation/Deletion/Conflict)
+- ✅ 패치 전략(apply/merge/replace)
+- ✅ 30초 주기 requeue
+- ✅ 하위 리소스의 watch predicate
+- ✅ 다중 템플릿 지원
+- ✅ 웹훅 검증
+- ✅ Prometheus 메트릭
+- ✅ Grafana 대시보드와 AlertManager 알림 규칙
+- ✅ 문서
+
+### 성능 [#performance]
+- ✅ 이벤트 기반 아키텍처
+- ✅ reconcile 최적화
+- ✅ 레이블 기반 네임스페이스 추적
+- ✅ 효율적인 데이터베이스 쿼리
+
+## v1.1 ✅ [#v11-]
+
+<Callout type="info" title="주요 목표">
+
+네임스페이스 간 리소스 지원과 운영 개선
+
+</Callout>
+
+### 새 기능 [#new-features]
+
+- ✅ **Helm 차트 배포**
+  - GitHub Releases로 Helm 차트 제공
+  - 공개 저장소: https://k8s-lynq.github.io/lynq
+  - values로 설정을 바꾸고 `helm upgrade`로 업그레이드
+
+- ✅ **다른 네임스페이스에 리소스 만들기**
+  - `targetNamespace` 필드로 LynqNode의 리소스를 다른 네임스페이스에 생성
+  - 다른 네임스페이스의 리소스는 레이블(`lynq.sh/node`, `lynq.sh/node-namespace`)로 추적
+  - 리소스별 추적 방식 선택: 같은 네임스페이스는 ownerReference, 다른 네임스페이스는 레이블
+  - 이중 watch: 같은 네임스페이스는 `Owns()`, 다른 네임스페이스는 레이블 셀렉터를 쓰는 `Watches()`
+  - 네임스페이스로 LynqNode를 격리하고 조직의 경계를 구분
+
+- ✅ **고아 리소스 정리**
+  - 템플릿에서 빠진 리소스를 다음 reconcile에서 찾아 정리
+  - status의 `appliedResources` 필드로 추적
+  - DeletionPolicy(Delete/Retain) 준수
+  - 남겨 둔 리소스에 고아 레이블을 붙여 레이블 셀렉터로 검색
+
+- ✅ **Terraform 호환성** (v1.1.2)
+  - `x-kubernetes-validations`로 `hubId` 변경 금지
+  - 리소스 배열에 `x-kubernetes-list-type: map`을 지정해, 전체를 다시 만들지 않고 해당 항목만 업데이트
+  - `DeletionPolicy=Retain` 리소스는 레이블로 추적하고, 삭제 정책은 생성 시점에 결정
+
+- ✅ **Lynq로 이름 변경** (v1.1.9)
+  - 프로젝트 이름을 tenant-operator에서 Lynq로 변경
+  - CRD 이름 변경: TenantRegistry → LynqHub, TenantTemplate → LynqForm, Tenant → LynqNode
+  - API 그룹을 `*.lynq.sh`로 이전
+
+- ✅ **`.hostOrUrl` / `.host` 변수 지원 중단 예정** (v1.1.11)
+  - `extraValueMappings` + `toHost()` 템플릿 함수로 대체
+  - v1.3.0에서 제거 예정(아래 "호환되지 않는 변경" 참고)
+
+- ✅ **의존성 실패 처리와 엄격한 렌더링** (v1.1.14)
+  - 의존 리소스가 실패했을 때 리소스를 만들지 정하는 `skipOnDependencyFailure` 필드
+  - 없는 변수를 빈 값으로 렌더링하지 않고 오류로 처리
+  - `ignoreFields` 처리 버그 수정
+
+- ✅ **maxSkew로 점진적 롤아웃** (v1.1.16)
+  - LynqForm 변경을 동시에 반영하는 LynqNode 수 제한
+  - 로그 레벨 설정 추가, 기본 로그량 축소
+
+- ✅ **Lynq 대시보드 v1.0** (v1.1.17)
+  - 오퍼레이터 상태를 한눈에 보고 모니터링하는 웹 UI
+  - Hub → Form → Node 관계를 보여 주는 토폴로지 화면, 문제를 강조하는 Problem Mode
+  - 개요 페이지, 컨디션·이벤트·YAML을 보여 주는 상세 페이지, 전체 검색
+  - 다국어(영어/한국어), 다크/라이트 모드, 자동 새로고침 주기 설정
+
+- ✅ **성능 최적화** (v1.1.19)
+  - 템플릿 렌더링 캐시, 변경이 없으면 SSA 적용 건너뛰기
+  - reconcile 루프의 CPU 사용량과 메모리 할당 감소
+
+- ✅ **드리프트 교정 재설계** (v1.1.20)
+  - 건너뛸지는 어노테이션 하나로만 판단하고, 적용에 성공하면 API 쓰기는 정확히 한 번
+  - 외부 수정을 되돌리는 안전장치로 주기적 강제 재적용(약 10분, 설정 가능)
+  - maxSkew 교착 상태 수정(준비 제한 시간을 적용 시작 시점부터 측정)
+
+- ✅ **변경이 없을 때의 부하 감소** (v1.1.21)
+  - 바뀐 것이 없으면 status를 쓰지 않아, 스스로를 다시 호출하던 reconcile 루프 제거
+  - 템플릿 엔진 공유(렌더링할 때마다 sprig FuncMap을 다시 만들지 않음)
+
+- ✅ **데이터소스 연결 재사용** (v1.1.22)
+  - LynqHub마다 커넥션 풀 하나를 동기화 때마다 재사용하고, 연결 설정이 바뀔 때만 다시 생성
+  - 쿼리 제한 시간을 두어 연결할 수 없는 데이터베이스를 제때 감지
+  - 롤아웃의 maxSkew를 informer 캐시가 아닌 API 서버 상태로 판단
+
+- ✅ **준비 상태와 롤아웃의 정확도 개선** (v1.1.23)
+  - Ready였다가 상태가 나빠진 리소스(Pod 손실, 노드 드레인)를 제한 시간 초과로 실패 처리하지 않음
+  - Lynq가 시작한 롤아웃을 클러스터의 실제 spec 변경으로 감지
+  - 멈춘 롤아웃을 `progressDeadlineSeconds`로 보고하고, 복구 중인 LynqNode를 실패로 세지 않음
+
+## v1.2 [#v12]
+
+<Callout type="info" title="주요 목표">
+
+데이터소스 추가와 관측성 강화
+
+</Callout>
+
+### 새 기능 [#new-features-1]
+
+- ✅ **PostgreSQL과 SQLite 데이터소스** (v1.2.0)
+  - PostgreSQL 커넥션 풀과 TLS 검증
+  - LynqHub의 네임스페이스로 접근이 제한된 읽기 전용 SQLite 파일
+
+- ✅ **정확한 상태 표시와 안전한 설치** (v1.2.0)
+  - `lynq render` CLI: 클러스터나 데이터베이스 없이, LynqForm이 행마다 무엇을 만드는지 미리 확인
+  - 롤링 업데이트를 끝내지 못하는 Deployment는 이전 Pod가 떠 있어도 Ready로 처리하지 않음
+  - 충돌을 실패로 중복 보고하지 않고, 주기적 재적용에서 발견한 충돌은 해결될 때까지 표시
+  - 템플릿으로 지정한 `targetNamespace`를 LynqNode에 기록해 그 리소스를 찾고 집계
+  - Helm 차트를 `--create-namespace`만으로 설치하고, 생성한 네임스페이스는 삭제하지 않음
+
+- ✅ **라이프사이클 훅** (v1.2.1)
+  - LynqForm의 `spec.hooks`가 LynqNode마다 `preApply`, `postApply`, `preDelete`, `postDelete` 시점에 Job 실행
+  - `preApply`가 성공해야 리비전을 적용하고, `postApply`가 성공해야 `Ready`로 처리하며, 삭제 훅은 성공할 때까지 finalizer를 유지하고 간격을 늘려 가며 재시도
+  - `.deleteReason`으로 삭제 훅에 행이 사라진 사유를 전달하고, `lynq.sh/retry-hooks`와 `lynq.sh/skip-hooks`로 운영자가 훅을 다시 실행하거나 건너뛸 수 있게 지원
+
+- ✅ **CI 재시작과 더 안전한 제거** (v1.2.1)
+  - `latest`처럼 바뀌는 태그를 푸시하는 CI라면 `spec.rollout.restartedAt`으로 모든 LynqNode의 워크로드를 LynqForm 롤아웃처럼 나눠서 재시작
+  - `helm uninstall`을 해도 CRD와 모든 LynqHub, LynqForm, LynqNode를 유지
+  - LynqForm에서 빠진 NetworkPolicy, HPA, PDB 정리
+  - 리소스의 `spec.metadata`에 지정한 레이블과 어노테이션을 클러스터에 반영하고, 웹훅이 이름과 메타데이터 템플릿의 매핑 변수를 허용
+
+- [ ] PostgreSQL 쿼리 최적화
+
+- [ ] **메트릭 대시보드 강화**
+  - 여러 LynqNode의 메트릭 시각화
+  - 성능 분석
+
+### 개선 [#improvements]
+- [ ] 오류 메시지 개선
+- [ ] 성능 최적화
+- [ ] 템플릿 함수 확장
+- [ ] 문서 예제 개선
+
+## v1.3 [#v13]
+
+<Callout type="info" title="주요 목표">
+
+확장성과 고급 멀티 테넌시 기능
+
+</Callout>
+
+### 새 기능 [#new-features-2]
+
+- [ ] **대규모 환경을 위한 LynqNode 샤딩**
+  - 여러 오퍼레이터 인스턴스에 LynqNode 워크로드를 수평 분산
+  - 샤드 키 기반 LynqNode 분배
+  - 샤드 간 부하 분산
+  - 샤드 리밸런싱과 마이그레이션 지원
+  - 활용 사례:
+    - 클러스터당 LynqNode 10,000개 이상 지원
+    - LynqNode 장애를 해당 샤드 안으로 격리
+    - 컨트롤러의 리소스 사용량 절감
+    - 오퍼레이터 레플리카를 독립적으로 확장
+
+- [ ] **고급 멀티 테넌시 격리**
+  - LynqNode 우선순위와 리소스 쿼터
+  - LynqNode별 속도 제한
+  - 커스텀 태그로 LynqNode 분류와 필터링
+
+### 호환되지 않는 변경 [#breaking-changes]
+
+<Callout type="error" title="v1.3.0의 호환되지 않는 변경">
+
+지원 중단을 예고한 다음 기능을 v1.3.0에서 제거합니다.
+
+</Callout>
+
+- [ ] **`.hostOrUrl`과 `.host` 변수 제거**
+  - **지원 중단 예고**: v1.1.11
+  - **제거**: v1.3.0
+  - **필요한 조치**: `extraValueMappings` + `toHost()` 템플릿 함수로 바꾸세요
+  - **영향**: `valueMappings.hostOrUrl`을 쓰는 LynqHub는 검증에 실패합니다
+  - **마이그레이션 방법**:
+    ```yaml
+    # Before (deprecated - will fail in v1.3.0)
+    valueMappings:
+      uid: node_id
+      hostOrUrl: domain_url  # ❌ Removed
+      activate: is_active
+
+    # After (v1.3.0+)
+    valueMappings:
+      uid: node_id
+      activate: is_active
+    extraValueMappings:
+      nodeUrl: domain_url    # ✅ Use extraValueMappings
+
+    # In templates: {{ .nodeUrl | toHost }}
+    ```
+  - **제거하는 이유**: 호스트나 URL을 반드시 매핑하게 하면 웹 호스팅에만 맞는 구조가 됩니다. 이 변수를 없애면 허브는 템플릿에서 쓰는 컬럼만 매핑하면 됩니다
+
+### 개선 [#improvements-1]
+- [ ] LynqNode가 많을 때의 reconcile 성능 개선
+- [ ] 상태 보고와 집계 개선
+- [ ] 데이터베이스 쿼리 배치 최적화
+- [ ] 확장 관련 메트릭과 권장 설정 개선
+
+## 로드맵에 참여하기 [#contributing-to-roadmap]
+
+로드맵에 의견을 반영하려면 다음 방법을 이용하세요.
+
+1. **Discussion 열기**: 사용 사례를 공유하세요.
+2. **기능에 투표하기**: 이미 올라온 요청에 추천을 누르세요.
+3. **PR 보내기**: 기능을 직접 구현해 보세요.
+4. **커뮤니티 참여하기**: 토론에 함께하세요.
+
+## 안정성 약속 [#stability-commitments]
+
+### API 안정성 [#api-stability]
+- v1 API: 안정 버전, 호환되지 않는 변경 없음
+- 이후 버전: 마이그레이션 가이드 제공
+- 지원 중단 정책: 6개월 전 예고
+
+### 하위 호환성 [#backwards-compatibility]
+- 데이터베이스 스키마 변경: 자동 마이그레이션
+- 템플릿 문법: 하위 호환
+- 메트릭: 예고 없이 호환되지 않게 바꾸지 않음
+
+## 참여 채널 [#getting-involved]
+
+- 💬 토론: https://github.com/k8s-lynq/lynq/discussions
+- 🐛 이슈: https://github.com/k8s-lynq/lynq/issues
+- 🔔 릴리스 알림: 저장소를 Watch하세요
+
+## 함께 보기 [#see-also]
+
+- [기여 가이드](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md)
+- [개발 가이드](/docs/contribute/development)
+- [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions)

@@ -1,0 +1,340 @@
+---
+title: "Feature flags"
+description: "Colunas booleanas do banco ligam e desligam funcionalidades por cliente: mude uma coluna para definir uma variável de ambiente ou para criar e remover recursos do Kubernetes."
+source: "7268158bff18"
+---
+<ExampleStage id="start" />
+
+Ligar uma funcionalidade para 50 clientes costuma exigir 50 upgrades do Helm ou 50 edições com kubectl. Neste exemplo, uma feature flag é uma coluna do banco, e o Lynq cria ou remove os recursos de cada cliente de acordo com ela.
+
+<Callout type="info" title="Quando a mudança na flag vale">
+
+O Lynq lê a mudança na próxima sincronização do hub. Os dois LynqHubs abaixo usam `syncInterval: 1m` (o padrão do campo é 30 s).
+
+</Callout>
+
+## Como funciona [#how-it-works]
+
+- **Flags de aplicação**: os valores das flags chegam ao Deployment como variáveis de ambiente. Todos os clientes rodam o mesmo Deployment, e a aplicação liga ou desliga funcionalidades a partir dessas variáveis.
+- **Flags de infraestrutura**: um LynqHub separado lê uma view filtrada do banco. Clientes com a flag ligada recebem recursos extras do Kubernetes, como um workload com GPU ou um worker em segundo plano. Clientes com a flag desligada não têm nada disso.
+
+<Callout type="info" title="Qual padrão usar?">
+
+- **Aplicação**: a funcionalidade existe só no código (um elemento da interface, um endpoint da API, um rate limit) e não precisa de infraestrutura própria.
+- **Infraestrutura**: a funcionalidade precisa de recursos próprios para rodar (um pod com GPU, um worker de webhooks, um cluster de cache), e esses recursos não devem existir quando ela está desligada.
+
+</Callout>
+
+<ExampleStage id="schema" />
+
+## Schema do banco [#database-schema]
+
+```sql
+CREATE TABLE nodes (
+  node_id  VARCHAR(63) PRIMARY KEY,
+  is_active BOOLEAN DEFAULT TRUE,
+
+  -- Application-level flags (passed as env vars)
+  feature_sso              BOOLEAN DEFAULT FALSE,
+  feature_analytics        BOOLEAN DEFAULT FALSE,
+  feature_advanced_reports BOOLEAN DEFAULT FALSE,
+  feature_audit_logs       BOOLEAN DEFAULT TRUE,
+  feature_webhooks         BOOLEAN DEFAULT FALSE,
+
+  -- Infrastructure-level flag (controls whether a separate worker is provisioned)
+  feature_ai_assistant     BOOLEAN DEFAULT FALSE,
+
+  -- JSON for complex configuration values
+  feature_config JSON
+);
+```
+
+<ExampleStage id="flags-setup" />
+
+## Padrão 1: flags de aplicação [#pattern-1-application-level-flags]
+
+Um LynqForm cria um Deployment por cliente, e as flags chegam como variáveis de ambiente.
+
+### LynqHub [#lynqhub]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: production-nodes
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    syncInterval: 1m
+    mysql:
+      host: mysql.internal.svc.cluster.local
+      port: 3306
+      database: nodes_db
+      table: nodes
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    featureSso: feature_sso
+    featureAnalytics: feature_analytics
+    featureAdvancedReports: feature_advanced_reports
+    featureAuditLogs: feature_audit_logs
+    featureWebhooks: feature_webhooks
+    featureConfig: feature_config
+```
+
+### LynqForm [#lynqform]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: base-app
+  namespace: lynq-system
+spec:
+  hubId: production-nodes
+
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-app"
+      waitForReady: true
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}"
+        spec:
+          replicas: 2
+          selector:
+            matchLabels:
+              app: "{{ .uid }}"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}"
+            spec:
+              containers:
+                - name: app
+                  image: registry.example.com/node-app:v1.5.0
+                  env:
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    - name: FEATURE_SSO
+                      value: "{{ .featureSso }}"
+                    - name: FEATURE_ANALYTICS
+                      value: "{{ .featureAnalytics }}"
+                    - name: FEATURE_ADVANCED_REPORTS
+                      value: "{{ .featureAdvancedReports }}"
+                    - name: FEATURE_AUDIT_LOGS
+                      value: "{{ .featureAuditLogs }}"
+                    - name: FEATURE_WEBHOOKS
+                      value: "{{ .featureWebhooks }}"
+                    - name: FEATURE_CONFIG
+                      value: "{{ .featureConfig | toJson }}"
+                  ports:
+                    - containerPort: 8080
+                  resources:
+                    requests:
+                      cpu: 500m
+                      memory: 1Gi
+
+  services:
+    - id: svc
+      nameTemplate: "{{ .uid }}-app"
+      dependIds: ["app"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}"
+          ports:
+            - port: 80
+              targetPort: 8080
+```
+
+<ExampleStage id="flags-base" />
+
+A aplicação base usa os valores das flags que estão na linha do cliente.
+
+<ExampleStage id="flags-sso" />
+
+### Ligue uma flag [#enabling-a-flag]
+
+```sql
+-- Enable SSO for one node
+UPDATE nodes SET feature_sso = TRUE WHERE node_id = 'acme-corp';
+
+-- Gradual rollout: enable advanced reports for all pro+ customers
+UPDATE nodes SET feature_advanced_reports = TRUE
+WHERE plan_type IN ('pro', 'enterprise');
+```
+
+O Lynq atualiza as variáveis de ambiente do Deployment na sincronização seguinte, e o Kubernetes faz o rollout dos novos pods.
+
+<ExampleStage id="flags-filter" />
+
+## Padrão 2: flags de infraestrutura [#pattern-2-infrastructure-level-flags]
+
+Um LynqHub separado lê uma view filtrada. Só os clientes com a flag ligada aparecem na view, então só eles recebem os recursos extras.
+
+### View do banco [#database-view]
+
+```sql
+-- Only includes nodes where the AI assistant is enabled
+CREATE VIEW nodes_with_ai AS
+SELECT * FROM nodes
+WHERE is_active = TRUE AND feature_ai_assistant = TRUE;
+```
+
+### LynqHub para workloads de IA [#lynqhub-for-ai-workloads]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: nodes-with-ai
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    syncInterval: 1m
+    mysql:
+      host: mysql.internal.svc.cluster.local
+      port: 3306
+      database: nodes_db
+      table: nodes_with_ai   # filtered view
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    featureConfig: feature_config
+```
+
+### LynqForm para workloads de IA [#lynqform-for-ai-workloads]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: ai-assistant
+  namespace: lynq-system
+spec:
+  hubId: nodes-with-ai
+
+  deployments:
+    - id: ai-assistant
+      nameTemplate: "{{ .uid }}-ai"
+      waitForReady: true
+      timeoutSeconds: 300
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}-ai"
+        spec:
+          replicas: 1
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-ai"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-ai"
+            spec:
+              containers:
+                - name: ai-assistant
+                  image: registry.example.com/ai-assistant:v2.0.0
+                  env:
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    - name: OPENAI_API_KEY
+                      valueFrom:
+                        secretKeyRef:
+                          name: openai-credentials
+                          key: api-key
+                  ports:
+                    - containerPort: 8080
+                  resources:
+                    requests:
+                      cpu: 1000m
+                      memory: 2Gi
+                      nvidia.com/gpu: "1"
+                    limits:
+                      cpu: 2000m
+                      memory: 4Gi
+                      nvidia.com/gpu: "1"
+
+  services:
+    - id: svc
+      nameTemplate: "{{ .uid }}-ai"
+      dependIds: ["ai-assistant"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}-ai"
+          ports:
+            - port: 80
+              targetPort: 8080
+```
+
+<ExampleStage id="flags-enable" />
+
+### Ligue e desligue [#enabling-and-disabling]
+
+```sql
+-- Enable: node appears in the view → Lynq creates the AI Deployment
+UPDATE nodes SET feature_ai_assistant = TRUE WHERE node_id = 'acme-corp';
+```
+
+<ExampleStage id="flags-disable" />
+
+```sql
+-- Disable: node leaves the view → Lynq deletes the AI Deployment and frees the GPU
+UPDATE nodes SET feature_ai_assistant = FALSE WHERE node_id = 'acme-corp';
+```
+
+## Confira o resultado [#verify-it-works]
+
+```bash
+# Pattern 1: env var reflected in running pod
+kubectl exec deployment/acme-corp-app -- env | grep FEATURE_SSO
+# FEATURE_SSO=1
+
+# Pattern 2: AI LynqNode exists only for enabled nodes
+kubectl get lynqnodes -n lynq-system -l lynq.sh/hub=nodes-with-ai
+# NAME                       READY   DESIRED   AGE
+# acme-corp-ai-assistant     True    2/2       5m
+# (other nodes not listed — they have no AI resources)
+
+# After disabling:
+kubectl get lynqnode acme-corp-ai-assistant -n lynq-system
+# Error from server (NotFound): ...
+kubectl get deployment acme-corp-ai
+# Error from server (NotFound): ...  ← GPU freed
+```
+
+## Pontos de atenção [#caveats]
+
+- O padrão 1 reinicia os pods quando uma flag muda, porque o Kubernetes faz um novo rollout do Deployment sempre que as variáveis de ambiente mudam. Se a sua aplicação não pode passar por um rollout, leia as flags em tempo de execução de um ConfigMap ou de um serviço de configuração remota.
+- No padrão 2, os recursos aparecem ou somem na sincronização seguinte do hub, em até um `syncInterval` (1 min) depois da mudança. Um `syncInterval` menor reduz essa espera, mas aumenta as consultas ao banco.
+- As views dependem dos nomes das colunas de flags. Se renomear uma coluna, atualize a view e o `extraValueMappings` ao mesmo tempo.
+
+## Veja também [#see-also]
+
+- [Deploy blue-green](/examples/blue-green): a mesma ideia, com uma coluna que direciona o tráfego.
+- [Configuração da fonte de dados](/docs/guides/datasource): views do banco como fonte de um hub.
+- [Templates](/docs/guides/templates): `toJson` e outras funções de template para valores de configuração estruturados.

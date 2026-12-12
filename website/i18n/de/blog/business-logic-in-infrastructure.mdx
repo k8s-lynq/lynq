@@ -1,0 +1,224 @@
+---
+title: "Darf Geschäftslogik in die Infrastruktur?"
+description: "Uber hat das Rate Limiting in sein Service Mesh verlagert. Ein guter Anlass zu fragen, wie viel Geschäftslogik die Infrastruktur übernehmen sollte."
+date: 2026-02-25
+author: Tim Kang
+tags:
+  - Infrastructure
+  - Platform Engineering
+source: "3dc6f236f3ce"
+---
+„Ist Rate Limiting Geschäftslogik oder Infrastruktur?“
+
+Auf diese Frage zögern die meisten Entwickler kurz. Das „Na ja, beides, oder?“ steht ihnen ins Gesicht geschrieben.
+
+Stimmt. Es ist beides. Hängt das Limit vom Tarif des Kunden ab, ist das Geschäftslogik. Pro Sekunde zig Millionen Anfragen zu prüfen und zu blockieren, ist Infrastruktur.
+
+Und doch hat Uber beides in einer Schicht zusammengeführt: im Service Mesh.
+
+## Als jedes Team sein eigenes Ding machte [#when-every-team-did-their-own-thing]
+
+In den frühen Microservice-Jahren von Uber war Rate Limiting Sache der einzelnen Teams. Manche schrieben eigene Middleware, andere zählten mit Redis, wieder andere bauten die Limits fest in ihre Geschäftslogik ein.
+
+Als es Tausende Services gab, kamen die Probleme, die kommen mussten.
+
+Jeder Service war anders konfiguriert. Der Betriebsaufwand wuchs linear mit der Zahl der Services. Kleinere Services hatten manchmal gar kein Rate Limiting.
+<br />
+Hunderte Redis-Cluster zu betreiben, stand auch zur Debatte. Das wäre aber ein Albtraum für sich gewesen.
+
+Das ist kein Uber-Problem. Wer Querschnittsthemen in einem verteilten System den einzelnen Services überlässt, verliert mit wachsender Größe die Einheitlichkeit.
+<br />
+Einer nutzt die neueste Version, ein anderer eine von vor einem Jahr, und der Dritte weiß gar nicht, dass es so etwas gibt.
+
+## Ubers Entscheidung: ab ins Service Mesh [#ubers-choice-embedding-it-in-the-service-mesh]
+
+[Uber hat das Rate Limiting in das Service Mesh verlagert.](https://www.uber.com/en-IN/blog/ubers-rate-limiting-system/) Das System heißt Global Rate Limiting (GRL) und verarbeitet 80 Millionen Anfragen pro Sekunde für mehr als 1.100 Services.
+
+Es besteht aus drei Ebenen: Im Sidecar jedes Services entscheidet ein lokaler Client sofort, Aggregatoren sammeln pro Zone die Metriken, und regionale sowie globale Controller berechnen daraus, welcher Anteil verworfen wird.
+
+Das Ziel war geringe Latenz im Hot Path und gleichzeitig globale Konsistenz. Statt mit einem Token Bucket pro Service verwirft das System Anfragen nach Wahrscheinlichkeit, auf Basis der aggregierten Lastdaten.
+<br />
+Dass neue Policies erst nach 2 bis 3 Sekunden überall ankommen, nimmt es in Kauf. Dafür ist der Betrieb einfacher und das ganze System einheitlich.
+
+Laut Uber sank die P99.5-Latenz eines kritischen Services um bis zu 90 %. Einen Anstieg des Traffics um das 15-Fache (von 22.000 auf 367.000 RPS) überstand das System ohne Ausfall.
+
+Mich interessiert aber etwas anderes: wem die Regeln gehören.
+<br />
+Die Limits legt weiterhin jedes Service-Team selbst fest. Das Service Mesh setzt sie nur durch. „Welcher Service bekommt welches Limit?“ ist eine geschäftliche Entscheidung. „Wie setzen wir das Limit durch?“ ist Sache der Infrastruktur.
+
+## Ähnliches Muster: Zugriffskontrolle im Service Mesh [#a-similar-pattern-access-control-in-the-service-mesh]
+
+Ubers Rate Limiting ist nicht das einzige Beispiel. Die AuthorizationPolicy von Istio folgt demselben Muster.
+
+„Darf Service A `/api/orders` von Service B aufrufen?“ Das ist eine Architekturentscheidung und zugleich eine geschäftliche Regel. Früher regelte das jeder Service in seiner eigenen Middleware.
+<br />
+Istio hat es in das Service Mesh verlagert. Am Code der Services ändert sich nichts: Die Policy ist deklaratives YAML und gilt überall gleich.
+<br />
+Jeder Service weist sich per mTLS aus, und wer mit wem sprechen darf, wird zentral verwaltet.
+
+Wieder dasselbe Muster: Wer worauf zugreifen darf, bestimmt das Fach- oder Architekturteam. Durchgesetzt wird es von der Infrastruktur.
+<br />
+Das Service Mesh verlegt die Leitungen. Die Geschäftslogik ersetzt es nicht.
+
+## Noch ein Muster: Transactional Outbox und Debezium [#another-pattern-transactional-outbox-and-debezium]
+
+Ein dritter Fall: Events veröffentlichen.
+
+Wann ein Microservice ein Event nach Kafka schickt, ist Geschäftslogik. „Ist eine Bestellung abgeschlossen, veröffentliche ein Event“ ist eine fachliche Anforderung. Klassisch ruft der Anwendungscode dafür direkt den Kafka-Producer auf.
+
+Dieser Ansatz hat ein chronisches Problem.
+<br />
+Klappt die DB-Transaktion, aber nicht das Schreiben nach Kafka, oder umgekehrt, gehen Events verloren oder kommen doppelt. Dann passen die Daten der Services nicht mehr zusammen.
+
+[Netflix](https://netflixtechblog.com/dblog-a-generic-change-data-capture-framework-69351fb9099b) hat mit DBLog ein eigenes CDC-Framework gebaut, das Datenänderungen aus Dutzenden Microservices erfasst.
+<br />
+[Uber](https://www.uber.com/blog/dbevents-ingestion-framework/) hat DBEvents gebaut, ein CDC-System, das Änderungslogs aus MySQL und Cassandra nach Kafka streamt.
+<br />
+[Zalando](https://engineering.zalando.com/posts/2022/02/transactional-outbox-with-aws-lambda-and-dynamodb.html) trennt im Bestellsystem mit dem Transactional-Outbox-Pattern synchrone Datenänderungen von asynchron veröffentlichten Events.
+
+Alle kamen am selben Punkt heraus: Mit dem Transactional-Outbox-Pattern wandert das Veröffentlichen der Events in die Infrastruktur.
+
+```
+[Application] --DB write--> [Outbox Table] --CDC (Debezium, etc.)--> [Kafka]
+```
+
+Die Anwendung erledigt ihre Geschäftslogik und schreibt das Event in derselben Transaktion in die Outbox-Tabelle.
+<br />
+Die CDC-Infrastruktur (Debezium oder eine Eigenentwicklung) liest das Änderungslog der Datenbank und veröffentlicht es in Kafka.
+
+Auch hier ist das Muster dasselbe. Welche Events es gibt, entscheidet die Anwendung, indem sie in die Outbox-Tabelle schreibt. Wie sie zuverlässig ankommen, ist Sache der Infrastruktur (CDC).
+
+Die Anwendung muss nicht einmal wissen, dass es Kafka gibt. Sie schreibt nur in die Datenbank.
+<br />
+Weil die DB-Transaktion atomar ist, geht kein Event verloren. Fehlerbehandlung, Retries und Deduplizierung rund um Kafka verschwinden aus dem Anwendungscode.
+<br />
+Die Infrastruktur garantiert At-Least-Once-Zustellung.
+
+## Regeln festlegen, Regeln ausführen [#separating-definition-from-execution]
+
+Alle drei Fälle trennen das Festlegen einer Geschäftsregel von ihrer Ausführung.
+
+| Bereich | Das Business legt fest | Die Infrastruktur führt aus |
+|--------|-----------------|------------------------|
+| Rate Limiting | Limits pro Tarif | Jede Anfrage prüfen und blockieren |
+| Zugriffskontrolle | Welche Services miteinander sprechen dürfen | mTLS-Authentifizierung und Autorisierung durchsetzen |
+| Events veröffentlichen | Welche Events es gibt (Outbox) | Zuverlässige Zustellung (CDC nach Kafka) |
+
+Das „Festlegen“ gehört dem Business. Das „Ausführen“ kann die Infrastruktur besser, weil sie es für jeden Service gleich macht.
+
+Lässt sich beides sauber trennen, gehört die Ausführung ganz selbstverständlich in die Infrastruktur. Sie in jedem Service neu zu bauen, ist sogar der umständlichere Weg.
+
+## Nur: Das ist schon einmal schiefgegangen [#but-historically-this-has-failed-before]
+
+Es gibt einen unangenehmen Präzedenzfall: den ESB (Enterprise Service Bus).
+
+In der SOA-Ära der 2000er war der ESB die zentrale Drehscheibe zwischen den Services. Anfangs leitete er nur Nachrichten weiter und übersetzte Protokolle.
+<br />
+Mit der Zeit sickerte Stück für Stück Geschäftslogik hinein: Validierung, Geschäftsregeln, bedingtes Routing, Orchestrierung.
+
+[Als Martin Fowler und James Lewis 2014 die Microservice-Architektur vorstellten](https://martinfowler.com/articles/microservices.html), brachten sie die Lehre aus dem ESB auf eine Formel:
+
+> „Smart endpoints and dumb pipes.“
+
+Die Services sollen schlau sein, die Leitungen (also die Infrastruktur) dumm.
+<br />
+Was passiert, wenn Geschäftslogik im ESB landet, ist gut dokumentiert: ein Single Point of Failure, bekannt als „God Bus“, nicht testbare Geschäftslogik in BPEL oder XSLT und ein ESB-Team, durch das jede Änderung musste und das so die ganze Organisation ausbremste.
+
+Und das wiederholt sich. Wer anfängt, Geschäftslogik ins API-Gateway zu packen, hat ein paar Jahre später Tausende Zeilen Lua-Plugins, die niemand mehr versteht.
+<br />
+Andere Generation, gleicher Fehler. Es ist ja so bequem, also wandert ein Stück nach dem anderen in die Infrastruktur, und plötzlich ist das API-Gateway der neue ESB.
+
+Ist das, wovon ich hier rede, also wieder derselbe Fehler?
+
+## Derselbe Fehler oder doch etwas anderes? [#same-mistake-or-a-different-call]
+
+Ich glaube, zumindest im Moment: etwas anderes. Es gibt einen entscheidenden Unterschied.
+
+Der ESB ist gescheitert, weil auch das *Festlegen* der Geschäftslogik in die Infrastruktur gewandert war. Routing, Datentransformation, Orchestrierung: Alles steckte in ESB-Konfigurationen oder proprietären DSLs fest.
+<br />
+Wollte das Fachteam eine Regel ändern, schrieb es dem ESB-Team ein Ticket. Und das ESB-Team änderte die Konfiguration, ohne den fachlichen Hintergrund zu kennen.
+
+Bei Ubers GRL oder Istios AuthorizationPolicy bleiben die Regeln dagegen beim Fach- oder Service-Team.
+
+Bei Uber legt jedes Service-Team seine Limits selbst fest. Istios AuthorizationPolicy schreibt das Service-Team in YAML. Die Infrastruktur nimmt diese Regeln und führt sie aus.
+
+Der Unterschied im Überblick:
+
+| | ESB (gescheitert) | Heutige Muster (funktionieren) |
+|---|-------------|--------------------------|
+| Regeln festlegen | Infrastruktur-Team, in der ESB-Konfiguration | Service- und Fachteams, deklarativ |
+| Ausführen | Infrastruktur (ESB) | Infrastruktur (Service Mesh, Operatoren) |
+| Wer ändert | Infrastruktur-Team (Flaschenhals) | Service-Teams (eigenständig) |
+| Wie geändert wird | Proprietäre DSL, GUI | Standard-YAML, in Git versionierbar |
+
+Das Ausführen an die Infrastruktur abzugeben ist etwas anderes, als das Festlegen abzugeben. Meine Lehre aus dem ESB lautet deshalb nicht „Gib der Infrastruktur gar nichts“, sondern „Gib ihr nicht die Hoheit über die Regeln“.
+
+## Wo es trotzdem scheitert [#cases-where-it-still-fails]
+
+Die Trennung löst nicht alles. Auch das Ausführen an die Infrastruktur abzugeben, kann schiefgehen.
+
+**Wenn das Infrastruktur-Team den fachlichen Kontext nicht kennt.** In einer Firma stand die AuthorizationPolicy von Istio auf „Deny by Default“. Ein neuer Service musste mit 12 anderen sprechen, und das Plattform-Team vergaß einen davon.
+<br />
+Der Launch verschob sich um 3 Tage. Die Antwort des Plattform-Teams: „Von dieser Abhängigkeit hat uns niemand etwas gesagt.“
+
+**Wenn die Grenze verschwimmt.** Rate Limiting beginnt mit einer einfachen Obergrenze. Dann kommen eigene Regeln je Kundensegment dazu, andere Limits je nach Uhrzeit, Ausnahmen für einzelne Endpunkte.
+<br />
+Irgendwann fragst du dich, ob das überhaupt noch in die Infrastruktur gehört. Charity Majors, Mitgründerin von Honeycomb, hat es so gesagt:
+
+> „Das Gefährlichste in der Software ist eine Schicht, die stillschweigend Entscheidungen über Daten trifft, die sie nicht versteht.“
+
+**Wenn immer weniger Leute die Infrastruktur ändern können.** Menschen, die sowohl Kubernetes als auch die Fachdomäne verstehen, sind selten.
+<br />
+Steckt die Ausführung der Geschäftslogik erst einmal in der Infrastruktur, können nur noch wenige sie ändern. Dieses Risiko ist real.
+
+## Woran ich es festmache [#decision-criteria]
+
+Ich frage deshalb nicht „Dürfen wir das?“, sondern „Kommen wir damit in unserer Situation besser zurecht?“.
+
+Aus Erfahrung achte ich auf Folgendes:
+
+**Das spricht für die Infrastruktur:**
+- Es ist ein Querschnittsthema, das mehrere Services betrifft
+- Das Was und das Wie lassen sich sauber trennen
+- Einheitlichkeit ist wichtiger als Anpassungen je Service
+- Der Betrieb wird in der Infrastruktur tatsächlich einfacher
+
+**Das spricht für den einzelnen Service:**
+- Gerade die Art der Ausführung ist der Kern der Geschäftslogik (etwa eine dreistufige Zahlungsprüfung)
+- Die Services brauchen leicht unterschiedliches Verhalten
+- Das Infrastruktur-Team kann die Domäne realistisch nicht verstehen
+- Die Regeln ändern sich schneller, als die Infrastruktur deployt wird
+
+## Meine Erfahrung mit Lynq [#my-experience-with-lynq]
+
+Beim Bau des Lynq Operators stand ich genau an dieser Grenze.
+
+Pro Tenant Kubernetes-Ressourcen anzulegen, ist Geschäftslogik. „Dieser Tenant bekommt 2 Deployments und 1 Service“ ist eine fachliche Anforderung. Die Ausführung habe ich trotzdem einem Kubernetes-Operator überlassen.
+
+In der Datenbank steht, welche Tenants aktiv sind. Die Templates der LynqForm beschreiben deklarativ, welche Ressourcen ein aktiver Tenant bekommt. Lynq liest beides und macht daraus echte Kubernetes-Ressourcen.
+
+Dasselbe Muster wie bei Ubers GRL: Das Business legt fest, die Infrastruktur führt aus.
+
+Wer am SaaS-Produkt entwickelt, schreibt nur einen Datensatz in die Datenbank und muss Kubernetes nicht kennen.
+<br />
+Schutzmechanismen wie Conflict Policy und Deletion Policy gelten in der Infrastruktur für alle gleich. Jeder Tenant bekommt seine Ressourcen auf genau dieselbe Weise. Handarbeit, aus der Drift entsteht, gibt es nicht.
+
+Für jede Situation ist das trotzdem nicht richtig. Bei 10 Tenants ist ein einzelnes Skript vermutlich vernünftiger als ein eigener Operator.
+
+## Fazit [#wrapping-up]
+
+Darf Geschäftslogik in die Infrastruktur?
+
+Meine Antwort ist ein Ja unter Bedingungen.
+
+Wenn sich Festlegen und Ausführen trennen lassen, wenn die Regeln beim Fachteam bleiben und wenn dir Einheitlichkeit und ein effizienter Betrieb wichtiger sind, dann spricht nichts dagegen, die Ausführung der Infrastruktur zu überlassen.
+
+Aber die Geschichte des ESB zeigt: Grenzen verschwimmen mit der Zeit. „Nur noch diese eine Sache …“, heißt es immer wieder. Und eines Tages ist die Infrastruktur ein „God Layer“, in dem alles steckt, was dem Business wichtig ist.
+
+Vielleicht lautet die eigentliche Frage, ob du die Geschäftslogik selbst in die Infrastruktur steckst oder nur ihre Laufzeitumgebung.
+<br />
+Welches von beiden es ist, sagt dir kein Framework und kein Best-Practice-Dokument. Das müssen Menschen entscheiden, die Business und Infrastruktur verstehen und sagen können: „Hier ziehen wir die Grenze, und zwar deshalb.“
+
+Dass Infrastruktur dumm sein soll, ist ein gut zehn Jahre alter Grundsatz. Ihm blind zu folgen, halte ich für überholt. Service Meshes, CDC und Kubernetes-Operatoren sind für mich „zuverlässige Ausführer“, die den Willen des Business jedes Mal gleich umsetzen. Das ist etwas anderes als die „smarten Leitungen“ der ESB-Ära.
+<br />
+Wo du die Grenze ziehst, entscheidest du.

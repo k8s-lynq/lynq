@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { HomeLayout } from 'fumadocs-ui/layouts/home';
 import { baseOptions } from '@/lib/layout.shared';
+import { Provider } from '@/components/provider';
 import { SkipLink } from '@/components/skip-link';
 
 export default function NotFound() {
   return (
-    <>
+    <Provider locale="en" messages={{}}>
       <SkipLink />
       <HomeLayout {...baseOptions()}>
       <div id="nd-page" className="mx-auto flex w-full max-w-2xl flex-col items-start px-4 py-24">
@@ -34,6 +35,6 @@ export default function NotFound() {
         </ul>
       </div>
       </HomeLayout>
-    </>
+    </Provider>
   );
 }

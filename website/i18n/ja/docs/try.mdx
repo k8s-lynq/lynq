@@ -1,0 +1,54 @@
+---
+title: "ブラウザで Lynq を試す"
+description: "インストールなしで Lynq を試せます。このサイトの Playground か、Killercoda の使い捨て Kubernetes クラスターで、行を追加するとリソースができ、無効にすると消える様子を確認できます。"
+source: "f32f511627da"
+---
+
+{/* Verified against the index.json of both scenarios under killercoda/. Steps are listed from there. */}
+
+何もインストールせずに Lynq を試す方法は2つあります。
+
+- **[Playground](/playground)**：このサイト上で動き、クラスターの起動は不要です。テーブルとクラスターのシミュレーションを相手に、ガイドに沿って SQL と kubectl を試せます。オブジェクトのレンダリングには、Lynq 本体のエンジンを使っています。行、LynqForm、LynqNode の関係や、テンプレートエラーの見え方を知りたいときに向いています。
+- **Killercoda**：本物のシングルノード Kubernetes クラスターをブラウザから操作し、実際のオペレーターを動かします。起動には1分ほどかかり、コマンドは手順ごとに用意されています。実際の Pod、イベント、反映にかかる時間を見たいときに向いています。クラスターは、タブを閉じると破棄されます。
+
+<figure className="not-prose my-6">
+  <img src="/captures/playground-light.png" alt="Lynq の Playground。左の customers テーブルでは acme と gamma が有効で、beta は無効になっている。右のシミュレーション上のクラスターには、acme と gamma それぞれの LynqNode、Deployment、Service、Pod が表示されている。" width={1440} height={900} loading="lazy" className="w-full rounded-lg border border-fd-border dark:hidden" />
+  <img src="/captures/playground-dark.png" alt="Lynq の Playground。左の customers テーブルでは acme と gamma が有効で、beta は無効になっている。右のシミュレーション上のクラスターには、acme と gamma それぞれの LynqNode、Deployment、Service、Pod が表示されている。" width={1440} height={900} loading="lazy" className="hidden w-full rounded-lg border border-fd-border dark:block" />
+  <figcaption className="mt-2 text-sm text-fd-muted-foreground">Playground</figcaption>
+</figure>
+
+<Cards>
+  <Card
+    title="クイックスタート（約10分）"
+    href="https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart"
+    description="Lynq をインストールして MySQL のテーブルにつなぎ、LynqForm を適用します。行を追加したり無効にしたりして、リソースの変化を確認します。"
+  />
+  <Card
+    title="既存のリソースを引き継ぐ"
+    href="https://killercoda.com/lynq-operator/course/killercoda/lynq-existing-resources"
+    description="すでにある Deployment を conflictPolicy: Force で引き継ぎ、データベースから管理します。"
+  />
+</Cards>
+
+## クイックスタートのシナリオの内容 [#what-does-the-quick-start-scenario-cover]
+
+1. **前提ツールをインストールする**：cert-manager。
+2. **Lynq Operator をデプロイする**
+3. **MySQL データベースを用意する**：サンプルの行が入っています。
+4. **LynqHub を作成する**：テーブルを読み取ります。
+5. **LynqForm を作成する**：行ごとに作成するリソースを定義します。
+6. **LynqNode のライフサイクルを確認する**：行を追加、無効化、更新して、LynqNode とリソースの変化を確認します。
+
+## 既存リソースを引き継ぐシナリオの内容 [#what-does-the-adoption-scenario-cover]
+
+クラスターにすでにリソースがある状態から始め、それに合わせて LynqHub と LynqForm を作成します。`conflictPolicy: Force` を指定するので、Lynq は競合で止まらず、リソースの所有権を引き継ぎます。その後、行を変えると既存のリソースも変わることを確認します。実際のクラスターで `Force` を使う前に、[競合ポリシー](/docs/concepts/policies)を読んでください。
+
+## ここでは確認できないこと [#what-does-this-not-show]
+
+- 性能やスケール：クラスターは小さなノード1台です。
+- 手元のデータベースとの接続：シナリオでは専用の MySQL を使います。自分のデータベースにつなぐには、手元のクラスターに [Lynq をインストール](/docs/install)してください。
+- Lynq Dashboard
+
+## 次のステップ [#next]
+
+同じ流れを手元のマシンで試すには、[クイックスタート](/docs/quickstart)へ進んでください。

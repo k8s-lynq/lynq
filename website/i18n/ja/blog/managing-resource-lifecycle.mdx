@@ -1,0 +1,347 @@
+---
+title: "Kubernetes のライフサイクル管理でやりがちな5つの失敗と、Lynq のポリシーによる防ぎ方"
+description: "似たような Kubernetes リソースを何百個も管理していると起きる5つの問題と、それぞれを防ぐ Lynq のポリシー。"
+date: 2025-12-18
+author: Tim Kang
+tags:
+  - Policies
+  - Resource Lifecycle
+  - Kubernetes
+source: "300992aeb1a2"
+---
+Kubernetes のリソースを手で管理するやり方は、規模が小さいうちは問題ありません。でも、マルチテナント SaaS のように似たリソースを何百個も管理するようになると、思わぬところで壊れ始めます。
+
+この記事では、そんな問題を5つ取り上げ、それぞれを防ぐ Lynq のポリシーを紹介します。
+
+## Lynq の仕組みをざっくりと [#how-lynq-works-quick-overview]
+
+まず、Lynq の概要です。
+
+<Illustration id="lynq-loop" />
+
+Lynq はデータベースからデータを読み（LynqHub）、行ごとにテンプレート（LynqForm）を当てはめて、Kubernetes リソースを作ります（LynqNode）。行を追加すればリソースができ、行を削除すればリソースも片付きます。
+
+行が何百件にもなると、リソースを作れるかどうかだけでなく、どう作り、どう更新し、どう削除するかも大事になってきます。
+
+## 問題1：47回も実行された初期化 Job [#problem-1-the-init-job-that-ran-47-times]
+
+### 何が起きたか [#what-happened]
+
+あるチームが、データベースを初期化する Job をテンプレートに入れました。
+
+```yaml
+jobs:
+  - id: db-init
+    nameTemplate: "{{ .uid }}-db-init"
+    spec:
+      apiVersion: batch/v1
+      kind: Job
+      spec:
+        template:
+          spec:
+            containers:
+            - name: init
+              image: postgres:15
+              command: ["psql", "-c", "CREATE DATABASE app;"]
+            restartPolicy: Never
+```
+
+最初のデプロイでは、Job は問題なく実行されました。
+
+その後、誰かが別のリソースの誤字を直そうとテンプレートを更新しました。すると、Job がまた実行されました。その次も、またその次も。テンプレートを変えるたびに Job が動き、すでにあるデータベースを作ろうとしていたのです。
+
+1か月の間に、この Job は200を超えるテナントにわたって47回実行されました。
+
+### 根本原因 [#the-root-cause]
+
+Lynq の `creationPolicy` は、デフォルトで `WhenNeeded` です。テンプレートが変わるたびに、リソースを適用し直します。いつも最新の spec にしておきたい Deployment なら、これで正解です。一度きりの Job には合いません。
+
+### 解決策：`creationPolicy: Once` [#the-solution-creationpolicy-once]
+
+```yaml
+jobs:
+  - id: db-init
+    creationPolicy: Once  # Created once; later template changes are not applied
+    nameTemplate: "{{ .uid }}-db-init"
+    spec:
+      # ...
+```
+
+`Once` にすると、Lynq は最初のリコンサイルでリソースを作り、`lynq.sh/created-once` アノテーションを付けます。このアノテーションの付いたリソースがある限り、テンプレートを変えても適用しません。誰かが削除した場合は、次のリコンサイルで、そのときのテンプレートから作り直します。
+
+<Illustration id="creation-policy" />
+
+### ポリシーの使い分け [#when-to-use-each-policy]
+
+| ケース | ポリシー | 理由 |
+|----------|--------|-----|
+| アプリケーションの Deployment | `WhenNeeded` | 常にテンプレートと一致させたい |
+| 設定を入れた ConfigMap | `WhenNeeded` | 設定を最新に保ちたい |
+| データベースのマイグレーション Job | `Once` | 実行は一度だけにしたい |
+| 初期セットアップのスクリプト | `Once` | 初期化は一度きり |
+| 証明書の Secret | `Once` | 既存の証明書を作り直したくない |
+
+> **追記**：いまは[ライフサイクルフック](/docs/concepts/lifecycle-hooks)があります。マイグレーションは `preApply` フックで実行しましょう。LynqNode のリビジョンごとに1回実行されるので、次のリリースのマイグレーションも実行されます。しかも、成功するまでそのリビジョンは何も適用されません。`Once` は、一度きりの初期セットアップ用のリソースに使ってください。
+
+## 問題2：消えてしまった顧客データ [#problem-2-the-customer-data-that-vanished]
+
+### 何が起きたか [#what-happened-1]
+
+ある SaaS では、顧客がアップロードしたファイルを PersistentVolumeClaim に保存していました。顧客が解約してデータベースの行が削除されると、Lynq は関連するリソースをすべて片付けました。3年分の顧客データが入った PVC も一緒にです。
+
+その後、顧客は契約を再開しました。しかし、データはもうありませんでした。
+
+### 根本原因 [#the-root-cause-1]
+
+Lynq の `deletionPolicy` は、デフォルトで `Delete` です。LynqNode が削除されると、関連するリソースはすべて、Kubernetes の ownerReference を通じてガベージコレクションで消えます。Deployment や Service ならこれで正解です。行がなくなっても残しておくべきデータには、合いません。
+
+### 解決策：`deletionPolicy: Retain` [#the-solution-deletionpolicy-retain]
+
+```yaml
+persistentVolumeClaims:
+  - id: customer-data
+    deletionPolicy: Retain  # Never auto-delete, even if tenant is removed
+    nameTemplate: "{{ .uid }}-data"
+    spec:
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 100Gi
+```
+
+`Retain` にすると、Lynq は ownerReference ではなくラベルでリソースを追跡します。LynqNode が削除されても、リソースはクラスターに残り、孤立したことを示すラベルとアノテーションが付きます。
+
+```yaml
+metadata:
+  labels:
+    lynq.sh/orphaned: "true"
+  annotations:
+    lynq.sh/orphaned-at: "2025-01-15T10:30:00Z"
+    lynq.sh/orphaned-reason: "LynqNodeDeleted"
+```
+
+<Illustration id="deletion-policy" />
+
+### 孤立リソースの管理 [#managing-orphaned-resources]
+
+`Retain` のリソースは自動では消えないので、片付ける手順が必要です。
+
+```bash
+# Find all orphaned resources
+kubectl get pvc -A -l lynq.sh/orphaned=true
+
+# Find resources orphaned more than 90 days ago (manual filtering)
+kubectl get pvc -A -l lynq.sh/orphaned=true -o json | \
+  jq '.items[] | select(.metadata.annotations["lynq.sh/orphaned-at"] < "2024-10-01")'
+```
+
+**ヒント**：定期的に動くジョブを用意して孤立リソースを見直し、データの保存ポリシーに沿って、要らなくなったものを削除しましょう。
+
+## 問題3：気づかないうちの上書き合戦 [#problem-3-the-silent-overwrite-war]
+
+### 何が起きたか [#what-happened-2]
+
+チーム A は、Lynq でアプリケーションの Deployment を管理していました。チーム B は、テストのために同じ名前の Deployment を手で作りました。Lynq はリコンサイルのときに、何も告げずにチーム B の Deployment を引き継ぎ、テスト用の設定をテンプレートの内容で置き換えてしまいました。
+
+変更がなぜ消え続けるのか。チーム B は原因を探すのに何時間も費やしました。
+
+### 根本原因 [#the-root-cause-2]
+
+Server-Side Apply のデフォルトでは、リソースを適用すると、指定したフィールドの所有者になります。ほかのシステムがそのフィールドに別の値を入れていても、あとから適用した値が勝ちます。
+
+### 解決策：`conflictPolicy: Stuck` [#the-solution-conflictpolicy-stuck]
+
+```yaml
+deployments:
+  - id: app
+    conflictPolicy: Stuck  # Stop if someone else owns this resource
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ...
+```
+
+`Stuck`（デフォルト）にすると、Lynq は所有権の競合を検知し、そのリソースのリコンサイルを止めます。LynqNode は `Degraded` になり、次のイベントが出ます。
+
+```
+ResourceConflict: Resource conflict detected for default/acme-app
+(Kind: Deployment, Policy: Stuck). Another controller owns this resource.
+```
+
+<Illustration id="conflict-policy" />
+
+### `Force` を使う場面 [#when-to-use-force]
+
+あえて Lynq に引き継がせたいこともあります。たとえば、別の管理システムから移行するときです。
+
+```yaml
+deployments:
+  - id: app
+    conflictPolicy: Force  # Take ownership even if someone else has it
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ...
+```
+
+`Force` にすると、Lynq は Server-Side Apply を `force=true` で実行して所有権を取ります。なんとなくデフォルトにするのではなく、意図して使ってください。
+
+| ケース | ポリシー | 理由 |
+|----------|--------|-----|
+| 通常の運用 | `Stuck` | 競合に早く気づける |
+| Helm/Kustomize からの移行 | `Force` | 意図して引き継ぐ |
+| 共有しているリソース | `Stuck` | ほかの管理者の邪魔をしない |
+| Lynq だけが所有する | `Force` | ほかのコントローラーが関わらない |
+
+## 問題4：効かなくなった HPA [#problem-4-the-hpa-that-stopped-working]
+
+### 何が起きたか [#what-happened-3]
+
+あるチームは、Deployment のレプリカ数を HorizontalPodAutoscaler に任せていました。ところが、Lynq のテンプレートには `replicas: 3` と書いてありました。Lynq はリコンサイルのたびにレプリカ数を 3 に戻し、HPA と争うことになりました。
+
+負荷が上がると、HPA が 10 に増やします。数秒後、Lynq が 3 に戻します。レプリカ数は、2つの値の間を行ったり来たりしていました。
+
+### 根本原因 [#the-root-cause-3]
+
+Server-Side Apply は、フィールドごとに所有者を記録します。`replicas: 3` と書かれたテンプレートを適用すると、Lynq がそのフィールドの所有者になります。そこへ HPA がレプリカ数を変えようとすると、競合します。
+
+### 解決策：`patchStrategy` とフィールドの使い分け [#the-solution-patchstrategy-and-field-awareness]
+
+**方法1：テンプレートに replicas を書かない**
+
+いちばん簡単なのは、競合するフィールドを書かないことです。
+
+```yaml
+deployments:
+  - id: app
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        # replicas: 3  # Don't specify - let HPA manage it
+        selector:
+          matchLabels:
+            app: myapp
+        template:
+          # ...
+```
+
+**方法2：`creationPolicy: Once` を使う**
+
+最初のレプリカ数だけ決めて、あとは HPA に任せたい場合です。
+
+```yaml
+deployments:
+  - id: app
+    creationPolicy: Once  # Set initial state, then hands-off
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: 3  # Initial value only
+        # ...
+```
+
+**方法3：`ignoreFields` を使う（v1.1.4 以降）**
+
+もっと細かく制御したいなら、リコンサイルのときに特定のフィールドを無視させます。
+
+```yaml
+deployments:
+  - id: app
+    ignoreFields:
+      - "$.spec.replicas"  # Ignore this field during updates
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ...
+```
+
+### patchStrategy の選択肢 [#patchstrategy-options]
+
+更新のしかたは、patchStrategy で変わります。
+
+| 方式 | 動作 | 向いている用途 |
+|----------|----------|----------|
+| `apply`（デフォルト） | フィールドの所有者を記録する Server-Side Apply | ほとんどのリソース |
+| `merge` | strategic merge patch。書いていないフィールドは残す | 従来の仕組みとの互換 |
+| `replace` | 全体を置き換える。書いていないフィールドは消す | 内容を完全に一致させたい ConfigMap |
+
+## 問題5：すべてを止めたテンプレートの変更 [#problem-5-the-template-change-that-brought-down-everything]
+
+### 何が起きたか [#what-happened-4]
+
+あるエンジニアが、500テナントを管理する LynqForm のテンプレートで、コンテナイメージを更新しました。すると数秒のうちに、500個の Deployment が一斉にロールアウトを始めました。
+
+コンテナレジストリは、500個の同時プルに耐えられませんでした。Kubernetes の API サーバーには更新リクエストが押し寄せ、ネットワーク帯域も埋まりました。
+
+しかも、新しいイメージには見つけにくいバグがありました。気づいたときには、500テナントすべてに影響が出ていました。
+
+### 根本原因 [#the-root-cause-4]
+
+LynqForm のテンプレートが変わると、Lynq はそれを使うすべての LynqNode をリコンサイルします。数を制限しなければ、一斉に始まります。
+
+### 解決策：`maxSkew` [#the-solution-maxskew]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: production-form
+spec:
+  hubId: production-hub
+  rollout:
+    maxSkew: 10  # Only 10 nodes updating at any time
+  # ... resource arrays
+```
+
+`maxSkew: 10` にすると、同時に更新する LynqNode は最大10個になります。更新中の LynqNode が Ready になって初めて、次の LynqNode に進みます。Ready にならない LynqNode は、更新枠を使ったままになります。
+
+<Illustration id="rollout-maxskew" />
+
+### maxSkew の決め方 [#calculating-maxskew]
+
+インフラの余力に合わせて決めます。
+
+| 観点 | 考えること |
+|--------|---------------|
+| レジストリの帯域 | 何個まで同時にプルできるか |
+| API サーバーの負荷 | 何個まで同時に更新できるか |
+| 許容できる影響範囲 | 新しいバージョンにバグがあったとき、気づくまでに何テナントまでなら影響が出てもよいか |
+| ロールアウトの時間 | 500個を maxSkew=10 で更新すると、少なくとも1個分の50倍の時間がかかる |
+
+**目安**：全体の5〜10%から始めます。LynqNode が500個なら `maxSkew: 25-50` とすると、全体に広がる前に問題に気づく余裕ができます。
+
+maxSkew をどう実装し、どんな落とし穴があったかは、[maxSkew の実装の記事](/blog/maxskew-implementation-lessons)に書きました。
+
+## 5つのポリシーのまとめ [#the-five-policies-summary]
+
+問題と、その裏にあるデフォルト、防ぐためのポリシーをまとめます。
+
+| 問題 | デフォルトの動作 | ポリシー | 得られるもの |
+|---------|------------------|--------|----------------|
+| 初期化 Job が何度も動く | `WhenNeeded` | `creationPolicy: Once` | 実行は一度だけ |
+| テナントと一緒にデータが消える | `Delete` | `deletionPolicy: Retain` | データが残る |
+| 気づかないうちに上書きされる | `Stuck`（すでにデフォルト） | `conflictPolicy: Stuck` | 競合に気づける |
+| HPA とテンプレートが争う | すべてのフィールドを適用 | `ignoreFields` / `patchStrategy` | フィールド単位で制御 |
+| 更新の影響が広がる | 一斉に更新 | `maxSkew` | 少しずつ反映 |
+
+## 教訓 [#lessons]
+
+1. **デフォルトは、守ることより最新に保つことを優先しています。** `WhenNeeded` と `Delete` は、ほとんどのリソースには合っています。でも、Job やデータでは危険なことがあります。
+
+2. **ライフサイクルは設計のときに考えましょう。** 事故のあとでポリシーを入れ直すのはつらい作業です。どのリソースにも「これが削除されたら、どうなってほしいか」と問いかけてみてください。
+
+3. **黙って上書きされるより、競合が見えるほうがましです。** `Stuck` は、ほかの所有者のフィールドを上書きせずに止まり、競合を知らせます。
+
+4. **何百ものリソースに及ぶ変更は、少しずつ反映しましょう。** `maxSkew` は、テンプレートの変更で同時に更新する LynqNode の数を制限します。変更が間違っていても、影響を受ける数を抑えられます。
+
+5. **削除もテストしましょう。** 作成は念入りにテストするのに、削除したらどうなるかは試していないチームがほとんどです。
+
+---
+
+ポリシーの詳細は[ポリシー](/docs/concepts/policies)に、図つきの詳しい例は[ポリシーの組み合わせ例](/docs/guides/policy-recipes)にあります。
+
+*ここに挙げたもの以外の問題に出くわしたことはありますか？ [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions) でぜひ教えてください。*

@@ -1,5 +1,6 @@
 'use client';
 
+import { useT } from '@/components/i18n/locale';
 import { ChevronLeft, ChevronRight, CircleDot, Database } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type ReactNode } from 'react';
 import { StorageLayer } from '@/components/repl/cluster-layers';
@@ -54,18 +55,19 @@ function StageCue({ lines, reserve = 0 }: { lines?: string[]; reserve?: number }
 }
 
 function DatabaseSchema({ schema, highlightKey }: { schema: NonNullable<ExampleStep['schema']>; highlightKey: boolean }) {
+  const t = useT();
   return (
-    <div className={styles.schema} role="region" aria-label="Database schema" tabIndex={0}
+    <div className={styles.schema} role="region" aria-label={t('Database schema')} tabIndex={0}
       data-topology-static="" data-scene-key="schema" data-scene-reflow="fade">
       <table>
-        <caption>External MySQL <code>{schema.table}</code></caption>
-        <thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">Key</th></tr></thead>
+        <caption>{t('External MySQL')} <code>{schema.table}</code></caption>
+        <thead><tr><th scope="col">{t('Column')}</th><th scope="col">{t('Type')}</th><th scope="col">{t('Key')}</th></tr></thead>
         <tbody>
           {schema.columns.map(({ name, type, primary }) => (
             <tr key={name} data-walkthrough-key={highlightKey && primary ? '' : undefined}>
               <th scope="row"><code>{name}</code></th>
               <td><code>{type}</code></td>
-              <td>{primary && <abbr title="Primary key" aria-label="Primary key">PK</abbr>}</td>
+              <td>{primary && <abbr title={t('Primary key')} aria-label={t('Primary key')}>PK</abbr>}</td>
             </tr>
           ))}
         </tbody>
@@ -82,6 +84,7 @@ function Controls({ step, rows, selected, cueAnchor, cueSlots, onSelect }: {
   cueSlots: ReadonlyMap<string, number>;
   onSelect: (target: string) => void;
 }) {
+  const t = useT();
   const selectControl = (target: string) => ({
     'data-topology-anchor': target,
     'data-scene-fade': true,
@@ -96,10 +99,10 @@ function Controls({ step, rows, selected, cueAnchor, cueSlots, onSelect }: {
   return (
     <>
       <div className={styles.inputGrid} style={{ '--control-rows': rows } as CSSProperties}>
-        <section aria-label="External MySQL" className={styles.sourceGroup}>
+        <section aria-label={t('External MySQL')} className={styles.sourceGroup}>
           <button type="button" {...selectControl('input:mysql')} className={styles.inputCard}>
-            <strong><Database size={12} aria-hidden />External MySQL</strong>
-            <span>Source tables</span>
+            <strong><Database size={12} aria-hidden />{t('External MySQL')}</strong>
+            <span>{t('Source tables')}</span>
             {step.tables.map((table) => currentCue?.item === table ? (
               <span className={styles.sourceTable} key={table}>
                 <code title={table}>{table}</code>
@@ -109,18 +112,18 @@ function Controls({ step, rows, selected, cueAnchor, cueSlots, onSelect }: {
             {!currentCue?.item && cue('input:mysql')}
           </button>
         </section>
-        <section aria-label="Lynq configuration" className={styles.configuration}>
-          <h3 data-topology-obstacle="configuration-heading">Lynq configuration</h3>
+        <section aria-label={t('Lynq configuration')} className={styles.configuration}>
+          <h3 data-topology-obstacle="configuration-heading">{t('Lynq configuration')}</h3>
           <div className={styles.configurationGrid}>
             <button type="button" {...selectControl('input:hub')} className={styles.inputCard}>
               <strong>LynqHub</strong>
-              <span>Reads &amp; maps rows</span>
+              <span>{t('Reads & maps rows')}</span>
               {step.hubs.map((hub) => <code key={hub}>{hub}</code>)}
               {cue('input:hub')}
             </button>
             <button type="button" {...selectControl('input:form')} className={styles.inputCard}>
               <strong>LynqForm</strong>
-              <span>Resource blueprint</span>
+              <span>{t('Resource blueprint')}</span>
               {step.forms.map((form) => <code key={form}>{form}</code>)}
             </button>
           </div>
@@ -143,6 +146,7 @@ function stageCueAnchor({ cue, nodes }: ExampleStep) {
 }
 
 export function ExampleWalkthrough({ steps, children }: { steps: ExampleStep[]; children: ReactNode }) {
+  const t = useT();
   const root = useRef<HTMLDivElement>(null);
   const prose = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -175,11 +179,11 @@ export function ExampleWalkthrough({ steps, children }: { steps: ExampleStep[]; 
     return {
       frameTogether: [serviceKey, deploymentKey],
       cues: new Map([
-        [serviceKey, { label: 'Shared Service', content: <SelectorCue>Selects {color}</SelectorCue> }],
-        [deploymentKey, { content: <SelectorCue>Pod label match</SelectorCue> }],
+        [serviceKey, { label: t('Shared Service'), content: <SelectorCue>{t('Selects {color}', { color })}</SelectorCue> }],
+        [deploymentKey, { content: <SelectorCue>{t('Pod label match')}</SelectorCue> }],
       ]),
     };
-  }, [step]);
+  }, [step, t]);
   const { nodeColumns, resourceGrids, controlRows, cueSlots } = useMemo(() => {
     const slots = new Map<string, RenderedNode['objects'][]>();
     for (const stage of steps) for (const node of stage.nodes) {
@@ -266,18 +270,18 @@ export function ExampleWalkthrough({ steps, children }: { steps: ExampleStep[]; 
   return (
     <div ref={root} className={styles.layout}>
       <div ref={prose} className={styles.prose}>{children}</div>
-      <aside ref={panel} className={styles.panel} aria-label="Example topology" data-example-step={step.id}>
+      <aside ref={panel} className={styles.panel} aria-label={t('Example topology')} data-example-step={step.id}>
         <div className={styles.header}>
           <div className="min-w-0">
-            <p className="text-xs text-lynq-muted">Walkthrough · {active + 1} / {steps.length}</p>
+            <p className="text-xs text-lynq-muted">{t('Walkthrough')} · {active + 1} / {steps.length}</p>
             <p className="text-sm font-semibold leading-tight" aria-live="polite" aria-atomic="true">
               <span data-example-stage-title="">{step.title}</span>
               {step.cue && <span className="sr-only">. {'item' in step.cue && step.cue.item && `${step.cue.item}. `}{step.cue.lines.join('. ')}</span>}
             </p>
           </div>
-          <nav aria-label="Example steps" className="flex shrink-0 gap-1">
-            <a className={styles.stepControl} href={previous ? `#${previous.id}` : undefined} aria-disabled={!previous} aria-label="Previous step"><ChevronLeft size={16} aria-hidden /></a>
-            <a className={styles.stepControl} href={next ? `#${next.id}` : undefined} aria-disabled={!next} aria-label="Next step"><ChevronRight size={16} aria-hidden /></a>
+          <nav aria-label={t('Example steps')} className="flex shrink-0 gap-1">
+            <a className={styles.stepControl} href={previous ? `#${previous.id}` : undefined} aria-disabled={!previous} aria-label={t('Previous step')}><ChevronLeft size={16} aria-hidden /></a>
+            <a className={styles.stepControl} href={next ? `#${next.id}` : undefined} aria-disabled={!next} aria-label={t('Next step')}><ChevronRight size={16} aria-hidden /></a>
           </nav>
         </div>
         <RenderedOverview nodes={step.nodes} anchor={anchor}
@@ -289,7 +293,7 @@ export function ExampleWalkthrough({ steps, children }: { steps: ExampleStep[]; 
             nodeCues,
             outcome,
             intro: step.schema ? <DatabaseSchema schema={step.schema} highlightKey={cueSlots.size > 0} /> : !lynqConfigured && (
-              <p className={styles.empty}>No database table or Kubernetes resources yet.</p>
+              <p className={styles.empty}>{t('No database table or Kubernetes resources yet.')}</p>
             ),
           }}
           onSelect={(node, target) => select(target ?? logicalNodeKey(node))}
@@ -311,7 +315,7 @@ export function ExampleWalkthrough({ steps, children }: { steps: ExampleStep[]; 
             <code title={selectedResource.name}>{selectedResource.namespace ? `${selectedResource.namespace}/` : ''}{selectedResource.name}</code>
           </> : selectedNode ? <>
             <span>LynqNode</span><code>{selectedNode.namespace}/{selectedNode.name}</code>
-          </> : step.schema ? <span>Next, connect Lynq to MySQL.</span> : null}
+          </> : step.schema ? <span>{t('Next, connect Lynq to MySQL.')}</span> : null}
         </div>
       </aside>
     </div>

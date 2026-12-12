@@ -1,0 +1,134 @@
+---
+title: "Monitoramento e observabilidade"
+description: "Configure as métricas do Prometheus, o dashboard do Grafana e os logs estruturados do Lynq. Inclui o catálogo de métricas, a lista de eventos e um resumo dos alertas."
+source: "0ec8fc5ca4e4"
+---
+O Lynq expõe 22 métricas do Prometheus em `:8443/metrics`, emite eventos do Kubernetes a cada mudança no ciclo de vida e traz um dashboard pronto para o Grafana.
+
+## Configuração [#setup]
+
+### Prometheus [#prometheus]
+
+**Ative o ServiceMonitor** (requer o Prometheus Operator): descomente a seção do Prometheus em `config/default/kustomization.yaml`:
+
+```yaml
+- ../prometheus   # uncomment this line
+```
+
+Depois, refaça o deploy:
+
+```bash
+kubectl apply -k config/default
+```
+
+**Configuração manual da coleta**:
+
+```yaml
+# prometheus.yml
+scrape_configs:
+- job_name: lynq
+  kubernetes_sd_configs:
+  - role: pod
+    namespaces:
+      names: [lynq-system]
+  relabel_configs:
+  - source_labels: [__meta_kubernetes_pod_label_control_plane]
+    action: keep
+    regex: controller-manager
+  - source_labels: [__meta_kubernetes_pod_container_port_name]
+    action: keep
+    regex: https
+```
+
+**Teste o endpoint**:
+
+```bash
+kubectl port-forward -n lynq-system deployment/lynq-controller-manager 8443:8443
+curl -k https://localhost:8443/metrics | grep lynqnode_
+```
+
+**Se nenhuma métrica aparecer**, confira a flag, o Service e o ServiceMonitor:
+
+```bash
+# Check flag is set
+kubectl get deployment -n lynq-system lynq-controller-manager -o yaml | grep metrics-bind-address
+# Should show: --metrics-bind-address=:8443 (not "0")
+
+# Check service exists
+kubectl get svc -n lynq-system lynq-controller-manager-metrics-service
+
+# Check ServiceMonitor (if using prometheus-operator)
+kubectl get servicemonitor -n lynq-system
+```
+
+### Dashboard do Grafana [#grafana-dashboard]
+
+No Grafana, importe `config/monitoring/grafana-dashboard.json` em **Dashboards → Import** e selecione sua fonte de dados do Prometheus. O dashboard tem 22 painéis em cinco grupos:
+
+- **Números principais**: Total Desired / Ready / Failed Nodes, Total Conflicted Resources
+- **Saúde da reconciliação**: percentis de Reconciliation Duration, Reconciliation Rate, Error Rate, LynqNode Ready Status, Degraded Nodes
+- **Recursos e conflitos em detalhe**: Resource Counts by Node e Total, Conflicted Resources by Node e Total, Conflicts Rate by Node
+- **Hubs e funcionamento interno**: Hub Health, Apply Rate by Kind, Work Queue Depth
+- **Hooks de ciclo de vida** (em uma linha própria): Failed Hooks, Running Hooks com o tempo desde o início de cada um, Hook Runs by Result, Hook Duration (p95), Skipped or Ignored Hooks
+
+## Catálogo de métricas [#metrics-catalog]
+
+<MetricsTable />
+
+`hub_ready` conta os LynqNodes com `Ready=True`. `hub_failed` conta aqueles em que alguém precisa agir: os que têm recursos com falha ou em conflito, ou estão `Degraded`. Um LynqNode no meio de um rollout ou se recuperando da perda de pods não entra em nenhum dos dois, então `hub_desired - hub_ready - hub_failed` é o número dos que ainda estão em andamento. As métricas `lynqform_rollout_*` existem desde a v1.1.16.
+
+Para consultas PromQL com essas métricas, veja [Exemplos de consultas Prometheus](/docs/operate/prometheus-queries).
+
+## Eventos [#events]
+
+Os controllers emitem eventos do Kubernetes a cada mudança no ciclo de vida. Para listar:
+
+```bash
+# Events for a specific node
+kubectl describe lynqnode <name>
+
+# All LynqNode events
+kubectl get events -A --field-selector involvedObject.kind=LynqNode --sort-by='.lastTimestamp'
+```
+
+<EventsTable />
+
+## Logs [#logging]
+
+Defina o nível de log com a flag `--zap-log-level`: `debug`, `info` (padrão) ou `error`.
+
+Os logs são JSON estruturado:
+
+```json
+{"level":"info","ts":"2025-01-15T10:30:00Z","msg":"Reconciliation completed","lynqnode":"acme-web","ready":10,"failed":0}
+```
+
+```bash
+# Follow all logs
+kubectl logs -n lynq-system deployment/lynq-controller-manager -f
+
+# Errors only
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep '"level":"error"'
+
+# Specific node
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "acme-web"
+```
+
+## Alertas [#alerting]
+
+As regras de alerta estão em `config/prometheus/alerts.yaml`. Para instalar:
+
+```bash
+kubectl apply -f config/prometheus/alerts.yaml
+```
+
+<AlertsTable />
+
+Para diagnosticar e resolver cada alerta, veja [Runbooks de alertas](/docs/operate/runbooks).
+
+## Veja também [#see-also]
+
+- [Exemplos de consultas Prometheus](/docs/operate/prometheus-queries): mais de 50 consultas PromQL prontas
+- [Runbooks de alertas](/docs/operate/runbooks): diagnóstico e solução de cada alerta
+- [Solução de problemas](/docs/operate/troubleshooting): diagnóstico por sintoma
+- [Desempenho](/docs/operate/performance): escala e ajustes

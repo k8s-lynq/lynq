@@ -1,0 +1,119 @@
+---
+title: "開発者用サンドボックス"
+description: "アカウントのテーブルをもとに、開発者アカウントごとの Kubernetes サンドボックスを用意します。アカウントの開設時に作成し、プランの変更時に更新し、閉鎖時に削除します。"
+source: "ee32b57ed7d8"
+---
+<ExampleStage id="start" />
+
+開発者向けプラットフォームでは、本番とは別のテスト環境をアカウントごとに提供することがよくあります。アカウントが数千にもなると大変なのは、サンドボックスの内容をプランに合わせ続け、アカウントの閉鎖時に確実に削除することです。
+
+このサンプルでは、アカウントのテーブルをもとにサンドボックスを管理します。行を追加すると、Namespace と、その中で動く API サーバー、Webhook のモック受信サーバーができます。プランが変わると、レプリカ数とレート制限の設定を更新します。アカウントを閉鎖すると、サンドボックスのデータをエクスポートし、サンドボックスを削除してから、そのアカウントのサンドボックス用キーを失効させます。
+
+<Callout type="info" title="サンドボックスができるタイミング">
+
+LynqHub は、アカウントのビューを1分ごとに読み取ります（`syncInterval: 1m`）。Lynq は、INSERT のあとの最初の同期でサンドボックスを作成します。
+
+</Callout>
+
+## 仕組み [#how-it-works]
+
+- アカウント1行が、サンドボックス1つになります。中身は Namespace、API サーバーの Deployment、Webhook のモック受信サーバー、アカウントごとの ConfigMap です。
+- `plan_type` が変わると、LynqHub が次の同期で新しい上限値をビューから読み取り、Lynq が Deployment を更新します。
+- `is_active = FALSE` にするか行を削除すると、Namespace とその中のリソースがすべて削除されます。削除の前に `preDelete` フックがサンドボックスのデータをエクスポートし、削除のあとに `postDelete` フックが API キーを失効させます。
+
+<ExampleStage id="schema" />
+
+## データベースのスキーマ [#database-schema]
+
+テーブルには、アカウントごとに1行あります。ビューが `plan_type` から上限値を計算するので、テンプレートに条件分岐は不要です。閉鎖したアカウントもビューで除外します。LynqHub が読み取るのはこのビューです。
+
+<RepoFile path="examples/developer-sandboxes/schema.sql" />
+
+<ExampleStage id="sandbox-before" />
+
+## LynqHub [#lynqhub]
+
+<RepoFile path="examples/developer-sandboxes/lynqhub.yaml" />
+
+## LynqForm [#lynqform]
+
+<RepoFile path="examples/developer-sandboxes/lynqform.yaml" />
+
+## アカウント閉鎖時のエクスポートとキーの失効 [#export-and-revoke-on-account-closure]
+
+アカウントを閉鎖しても、Namespace の外に残るものがあります。開発者があとで必要とするかもしれないデータと、認証サービスが発行した API キーです。LynqForm の[ライフサイクルフック](/docs/concepts/lifecycle-hooks)を使えば、サンドボックスの削除と一緒にどちらも処理できます。`export`（`preDelete`）は、サンドボックスがまだ動いている間に、アカウントのデータをエクスポートするよう API に要求します。`revoke-keys`（`postDelete`）は、リソースが削除されたあとに、アカウントの API キーを失効させます。
+
+- **両方のフックが終わるまで、削除は完了しません**。LynqNode は、`postDelete` が成功するまでファイナライザーを残します。削除時のフックが失敗すると、間隔を空けて再試行します（30秒から始めて倍に延ばし、最長5分）。15分たっても削除が進まなければ、`LynqDeletionBlockedByHook` アラートが発報されます。
+- **フックの Job は LynqNode の Namespace で動きます**（ここでは `lynq-system`）。そのため、エクスポートでは API の Service を完全な名前で呼び出します。Secret の `sandbox-admin` も `lynq-system` に置きます。
+- **閉鎖したアカウントは、行が削除されたものとして扱われます**。LynqHub が読み取るビューに含まれなくなるため、`.deleteReason` は `deactivated` ではなく `row-deleted` になります。
+- **サンドボックスが一度も作られなかったアカウントでは、削除時のフックは動きません**。リソースを一度も適用していない LynqNode では、Lynq は削除時のフックを省略し、`HookSkipped` を記録します。
+
+<ExampleStage id="sandbox-signup" />
+
+## アカウントの開設から閉鎖まで [#account-lifecycle]
+
+```sql
+-- New signup → sandbox provisioned automatically
+INSERT INTO developer_accounts (account_id, plan_type, region, owner_email)
+VALUES ('acct-1234abc', 'starter', 'us-east-1', 'dev@example.com');
+```
+
+<ExampleStage id="sandbox-upgrade" />
+
+```sql
+-- Plan upgrade → api_replicas and rate_limit_rps update on next sync
+UPDATE developer_accounts
+SET plan_type = 'growth'
+WHERE account_id = 'acct-1234abc';
+```
+
+<ExampleStage id="sandbox-close" />
+
+```sql
+-- Account closes → namespace and all resources deleted
+UPDATE developer_accounts
+SET is_active = FALSE, closed_at = NOW()
+WHERE account_id = 'acct-1234abc';
+```
+
+`plan_type` が変わると、ビューが `api_replicas` と `rate_limit_rps` を計算し直します。LynqHub の次の同期で、Lynq が Deployment のレプリカ数と ConfigMap を更新します。
+
+API の Pod は、`envFrom` で ConfigMap を読み取ります。Kubernetes がこの値を読み込むのはコンテナの起動時だけなので、動作中の Pod は、再起動するまで以前の `RATE_LIMIT_RPS` を使い続けます。
+
+## 動作を確認する [#verify-it-works]
+
+```bash
+# Sandbox provisioned for a new account
+kubectl get lynqnodes -n lynq-system -l lynq.sh/hub=sandbox-hub
+# NAME                         UID            FORM            READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS   HOOK   AGE
+# acct-1234abc-sandbox-stack   acct-1234abc   sandbox-stack   7       7                   False        Reconciled          2m
+
+# All resources in the account's namespace
+kubectl get all -n sandbox-acct-1234abc
+# pod/acct-1234abc-api-...           Running
+# pod/acct-1234abc-webhook-sink-...  Running
+# deployment/acct-1234abc-api
+# deployment/acct-1234abc-webhook-sink
+# service/acct-1234abc-api
+# service/acct-1234abc-webhook-sink
+# ingress/acct-1234abc-ingress  → acct-1234abc.sandbox.example.com
+
+# After plan upgrade: replica count updated
+kubectl get deployment acct-1234abc-api -n sandbox-acct-1234abc \
+  -o jsonpath='{.spec.replicas}'
+# 2  ← growth plan = 2 replicas
+```
+
+## 注意点 [#caveats]
+
+- サンドボックスを用意するアカウントは、データベースのビューで決まります。`closed_at IS NOT NULL` または `is_active = FALSE` のアカウントはビューから外れ、Lynq がサンドボックスを削除します。アプリケーション側で、これらの列を矛盾なく更新してください。
+- プランの変更は、LynqHub の次の同期で Deployment に反映されます。最大で `syncInterval` 1回分（1分）かかります。遅すぎる場合は `syncInterval` を短くしてください。
+- TLS には cert-manager が必要です。cert-manager がないと、Ingress は作成されますが、有効な証明書は付きません。設定については[カスタムドメイン](/examples/custom-domains)を参照してください。
+
+## 関連ページ [#see-also]
+
+- [PR ごとのプレビュー環境](/examples/preview-environments)：同じく行ごとに Namespace を用意し、CI から短期間だけ使う環境を作るパターン。
+- [フィーチャーフラグ](/examples/feature-flags)：このパターンに、アカウントごとの機能の切り替えを加える方法。
+- [ポリシー](/docs/concepts/policies)：`deletionPolicy`、`creationPolicy`、`conflictPolicy`。
+- [ライフサイクルフック](/docs/concepts/lifecycle-hooks)：アカウントのサンドボックスを削除する前後に Job を実行する方法。
+- [データソースの設定](/docs/guides/datasource)：データベースのビューを LynqHub のデータソースにする方法。

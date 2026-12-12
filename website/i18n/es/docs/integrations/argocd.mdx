@@ -1,0 +1,253 @@
+---
+title: "Integración con Argo CD"
+description: "Aprovisiona cada nodo con GitOps combinando Lynq y Argo CD: crea y sincroniza Applications de Argo CD a partir de las filas de una base de datos."
+source: "5eb0a33c8813"
+---
+A cada LynqNode le corresponde una `Application` de Argo CD. Lynq la genera a partir de una fila de la base de datos y Argo CD sincroniza desde Git las cargas de trabajo a las que apunta.
+
+## Descripción general [#overview]
+
+Por cada fila activa, Lynq genera una `Application` de Argo CD a partir de la lista `manifests` del LynqForm. La `Application` pertenece al LynqNode de esa fila, y Argo CD despliega aquello a lo que apunta.
+
+```mermaid
+flowchart LR
+    Row[(Fila)]
+    Node["LynqNode"]
+    ArgoApp["Application<br/>de Argo CD"]
+    ArgoCD["Argo CD"]
+    Git["Repositorio Git"]
+    Targets["Cargas de trabajo"]
+
+    Row --> Node --> ArgoApp --> ArgoCD --> Targets
+    Git --> ArgoCD
+
+    class Node node
+    class ArgoApp k8s
+    class ArgoCD,Git ext
+    class Targets ok
+```
+
+### Ventajas principales [#core-benefits]
+
+- **Una Application por LynqNode**: la plantilla de abajo genera exactamente una `Application` por cada LynqNode.
+- **Rutas según los datos de la fila**: la ruta de origen de la `Application` se construye con los valores de la fila (UID, plan, región).
+- **Limpieza**: cuando se elimina un LynqNode (porque la fila se borra o se desactiva), Lynq elimina la `Application`. Argo CD elimina las cargas de trabajo que desplegó si la `Application` tiene `prune: true` (consulta [Ten en cuenta](#caveats)).
+- **Los despliegues siguen en Git**: los manifiestos de las cargas de trabajo de cada fila viven en Git. Lynq crea, actualiza y elimina la `Application` que apunta a ellos.
+
+## Requisitos [#prerequisites]
+
+- Argo CD instalado (se recomienda v2.8 o posterior) y accesible desde el namespace de los LynqNodes.
+- Una ServiceAccount y permisos RBAC para que Lynq pueda crear objetos `Application` en el namespace de Argo CD (normalmente `argocd`).
+- El chart de Lynq desplegado con permisos de namespace sobre el grupo de API de Argo CD.
+- Un repositorio Git con la configuración de la aplicación de cada fila.
+
+## Plantilla básica (1 LynqNode ➝ 1 Application) [#baseline-template-1-lynqnode--1-application]
+
+Esta plantilla genera una `Application` por LynqNode. Cada `Application` apunta a su propia ruta de Git, formada con el UID de la fila:
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: argocd-app-template
+spec:
+  hubId: saas-registry
+
+  manifests:
+    - id: argocd-app
+      nameTemplate: "{{ printf \"%s-app\" (.uid | trunc63) }}"
+      targetNamespace: argocd
+      labelsTemplate:
+        lynq.sh/uid: "{{ .uid }}"
+        lynq.sh/region: "{{ index . \"region\" | default \"global\" }}"
+      spec:
+        apiVersion: argoproj.io/v1alpha1
+        kind: Application
+        spec:
+          project: nodes
+          source:
+            repoURL: https://github.com/your-org/node-configs.git
+            targetRevision: main
+            path: "nodes/{{ .uid }}"
+          destination:
+            server: https://kubernetes.default.svc
+            namespace: "{{ .uid }}-workspace"
+          syncPolicy:
+            automated:
+              prune: true
+              selfHeal: true
+            syncOptions:
+              - CreateNamespace=true
+              - ApplyOutOfSyncOnly=true
+```
+
+## Patrones de sincronización avanzados [#advanced-sync-patterns]
+
+| Patrón | Descripción | En la plantilla del LynqForm |
+| --- | --- | --- |
+| **Ramas por entorno** | Usa una rama de Git distinta según la región o el plan (`targetRevision: "{{ ternary \"main\" \"staging\" (eq .planId \"enterprise\") }}"`). | Mapea `planId` y `region` como valores adicionales. |
+| **Rutas dinámicas** | Construye las rutas del repositorio con partes del UID (`path: "nodes/{{ .region }}/{{ .uid }}"`). | Usa `splitList`, `join` y `default` de Sprig. |
+| **App-of-Apps** | Asocia cada nodo a una `Application` que agrupa las subaplicaciones de ese nodo. | Genera la Application con `path: nodes/{{ .uid }}/apps`. |
+| **Despliegue en varios clústeres** | Envía cada nodo a un clúster dedicado con las credenciales de Argo CD (`destination.server`). | Mapea columnas de la fuente de datos a `clusterServer` y `clusterName`. |
+| **Rollouts progresivos** | Añade a las Applications anotaciones para Argo Rollouts o para plugins de Progressive Sync. | Añádelas con `annotationsTemplate`. |
+
+## Otros casos de uso [#additional-use-cases]
+
+### 1. Varias Applications según el plan, con ApplicationSet [#1-appset-fan-out-per-node-plan]
+
+Lynq genera por cada fila una `Application` de plano de control que hace referencia a un ApplicationSet de Argo CD. El generador del ApplicationSet lee los datos de la fila (de un ConfigMap o un Secret) y produce una `Application` por cada funcionalidad del plan.
+
+### 2. Nodos en varios clústeres con Secrets de clúster [#2-multi-cluster-nodes-with-cluster-secrets]
+
+Mapea las credenciales del clúster con `extraValueMappings`. Con eso, el LynqForm crea dos recursos por fila:
+
+1. Un Secret de clúster en el namespace de Argo CD (un Secret con la etiqueta `argocd.argoproj.io/secret-type: cluster`).
+2. Una `Application` cuyo destino es ese clúster.
+
+Así, cada fila con plan enterprise tiene su propio clúster.
+
+### 3. Versiones canary y blue/green [#3-canary-and-bluegreen-releases]
+
+Genera dos objetos `Application` por fila (`node-app-canary` y `node-app-stable`) con valores distintos de `targetRevision`. En `node-app-stable`, pon `creationPolicy: Once`: Lynq la crea una vez y no vuelve a aplicarla. Deja `node-app-canary` en `WhenNeeded` para que siga los cambios de la plantilla. Si quieres sumar Argo Rollouts, incluye en la plantilla su `analysis` y sus hooks de promoción.
+
+```mermaid
+flowchart TD
+    NodeA["LynqNode (Enterprise)"]
+    Canary["Application<br/>targetRevision=canary"]
+    Stable["Application<br/>targetRevision=stable"]
+    Rollouts["Argo Rollouts / Analysis"]
+    Namespace["Namespace del LynqNode"]
+
+    NodeA --> Canary --> Rollouts --> Namespace
+    NodeA --> Stable --> Namespace
+
+    class NodeA node
+    class Canary,Stable k8s
+    class Rollouts ext
+    class Namespace ok
+```
+
+## Comandos de verificación [#verification-commands]
+
+Después de desplegar, revisa cada parte:
+
+```bash
+# 1. Check LynqNodes created Argo CD Applications
+kubectl get applications -n argocd -l lynq.sh/uid
+
+# Example output:
+# NAME              SYNC STATUS   HEALTH STATUS   AGE
+# acme-corp-app     Synced        Healthy         5m
+# beta-inc-app      Synced        Healthy         5m
+
+# 2. Verify Application points to correct Git path
+kubectl get application acme-corp-app -n argocd -o jsonpath='{.spec.source.path}'
+# Expected: nodes/acme-corp
+
+# 3. Check sync status
+kubectl get application acme-corp-app -n argocd -o jsonpath='{.status.sync.status}'
+# Expected: Synced
+
+# 4. Check health status
+kubectl get application acme-corp-app -n argocd -o jsonpath='{.status.health.status}'
+# Expected: Healthy
+
+# 5. View sync history
+argocd app history acme-corp-app
+
+# 6. Force sync (if needed)
+argocd app sync acme-corp-app
+
+# 7. Check downstream workloads
+kubectl get all -n acme-corp-workspace
+
+# 8. View Application events
+kubectl describe application acme-corp-app -n argocd | tail -20
+```
+
+Revisa los dos sistemas con un solo comando:
+
+```bash
+# Combined health check
+echo "=== LynqNode Status ===" && \
+kubectl get lynqnode acme-corp-web-app -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' && \
+echo "" && \
+echo "=== Argo CD Application Status ===" && \
+kubectl get application acme-corp-app -n argocd -o jsonpath='{.status.sync.status}/{.status.health.status}'
+
+# Expected: True (LynqNode Ready) + Synced/Healthy (Argo CD)
+```
+
+## Solución de problemas [#troubleshooting]
+
+**El LynqNode está Ready, pero no se creó la Application**
+
+Puede que el operador no tenga permiso para crear objetos `Application` en el namespace `argocd`.
+
+```bash
+# Check operator RBAC
+kubectl auth can-i create applications.argoproj.io -n argocd \
+  --as=system:serviceaccount:lynq-system:lynq-controller-manager
+# Should return: yes
+
+# Check for apply errors in operator logs
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "argocd"
+```
+
+**La Application existe, pero no se sincroniza**
+
+```bash
+# Check Argo CD project allows the destination namespace
+kubectl get appproject nodes -n argocd -o jsonpath='{.spec.destinations}'
+
+# Check source repo is accessible
+argocd repo list
+```
+
+**Se eliminó la Application, pero quedan cargas de trabajo**
+
+Con `prune: true`, Argo CD elimina solo los recursos que gestiona desde Git. Los que se crearon fuera de esa ruta de Git se quedan. Para limpiarlos, ejecuta `argocd app sync --prune`.
+
+**El LynqNode está Ready, pero la Application aparece como Degraded**
+
+Lynq solo gestiona el objeto `Application`. Los errores de sincronización de Argo CD (una ruta de Git incorrecta, manifiestos que faltan) no dependen de Lynq. Ejecuta `argocd app get <name>` para ver los detalles.
+
+**El LynqNode no llega a Ready y la Application tiene alguna condición**
+
+Para saber si un recurso personalizado está listo, Lynq lee `status.conditions` (`hasReadyCondition` en `internal/readiness/checker.go`). Si no hay condiciones, el recurso está Ready. Si hay alguna, solo está Ready cuando una de ellas tiene `type: Ready` y `status: "True"`. Una `Application` nunca tiene la condición `Ready`: Argo CD usa esas condiciones para registrar errores y advertencias (por ejemplo, `ComparisonError` o `SyncError`). Por eso, una `Application` con cualquier condición no está lista y, con el valor predeterminado `waitForReady: true`, falla cuando se agota `timeoutSeconds`, se omiten los recursos que dependen de ella y el LynqNode pasa a Degraded. Corrige en Argo CD lo que indica la condición o, si el LynqNode no tiene que esperar a la `Application`, pon `waitForReady: false` en la entrada `argocd-app`.
+
+```bash
+kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
+```
+
+## Ten en cuenta [#caveats]
+
+- **Namespace**: Lynq crea cada recurso en el namespace que indica `targetNamespace` o, si está vacío, en el del LynqNode. Si escribes `metadata.namespace` dentro de `spec`, Lynq lo reemplaza. Para crear la `Application` en `argocd`, pon `targetNamespace: argocd` en la entrada del manifiesto.
+- **Etiquetas y anotaciones**: defínelas en `spec.metadata`, en `labelsTemplate` y `annotationsTemplate`, o en ambos sitios. Lynq las combina: si una clave se repite, la de `labelsTemplate` o `annotationsTemplate` prevalece sobre la de `spec.metadata`. Las claves de Lynq prevalecen sobre todas: las etiquetas de seguimiento `lynq.sh/node` y `lynq.sh/node-namespace` de una `Application` en `argocd`, y la anotación `lynq.sh/deletion-policy`.
+- **RBAC entre namespaces**: el ClusterRole del operador debe permitir el grupo de API `argoproj.io` con los verbos `create`, `update`, `patch`, `delete`, `get`, `list` y `watch`.
+- **Eliminación en cascada**: cuando se elimina un LynqNode, Lynq elimina la `Application`. Después, Argo CD elimina las cargas de trabajo que desplegó, pero solo si la `Application` tiene `prune: true`. Si quieres conservar la `Application` para revisarla más tarde, pon `deletionPolicy: Retain` en la entrada `argocd-app`.
+- **Longitud del nombre**: el nombre de una `Application` de Argo CD no puede pasar de 63 caracteres. Usa `trunc63` en `nameTemplate`.
+- **Seguimiento entre namespaces**: si la `Application` está en un namespace distinto al del LynqNode, Lynq le sigue la pista con las etiquetas `lynq.sh/node` y `lynq.sh/node-namespace` en lugar de un ownerReference.
+
+## Reglas de gestión compartida (Lynq y Argo CD sobre el mismo recurso) [#co-management-rules-lynq--argo-cd-on-the-same-resource]
+
+Lynq gestiona la `Application`, y Argo CD también escribe en ella (`status.sync`, `status.health`, `operationState`). Sigue estas reglas:
+
+1. **Usa `patchStrategy: apply` (SSA)** en la `Application`. El field manager de Lynq es `lynq-operator`, y Argo CD escribe el estado con el suyo. Con SSA, cada uno conserva sus campos.
+2. **Los cambios de estado de Argo CD no hacen que Lynq reconcilie.** Son escrituras en el subrecurso status y no incrementan `metadata.generation`. Además, Lynq no observa los objetos `Application`: los lee cuando reconcilia el LynqNode.
+3. **No quites de la `Application` los metadatos de seguimiento de Lynq**: las anotaciones `lynq.sh/applied-hash`, `lynq.sh/apply-start-time` y `lynq.sh/deletion-policy`, y las etiquetas `lynq.sh/node` y `lynq.sh/node-namespace`. Se escriben en el mismo apply que el spec. Si los quitas, Lynq reaplica el recurso en cada reconciliación.
+4. **No uses `patchStrategy: replace`** en la `Application`. Cada vez que se aplica, borra los campos que no están en la plantilla de Lynq, incluidos los bloques `operation` y `status` de Argo CD.
+
+Si Lynq y Argo CD revierten una y otra vez el mismo campo, averigua a cuál de los dos le pertenece:
+
+```bash
+kubectl get application <name> -n argocd -o yaml --show-managed-fields
+```
+
+Después, ajusta la plantilla de Lynq. Si el campo es de Lynq, decláralo. Si es de Argo CD, quítalo de la plantilla e inclúyelo en `ignoreFields`.
+
+## Ver también [#see-also]
+
+- [Plantillas](/docs/guides/templates): sintaxis y funciones.
+- [Políticas](/docs/concepts/policies): `deletionPolicy` (Retain o Delete).
+- [Monitorización](/docs/operate/monitoring): las métricas de Lynq, para verlas junto a las de Argo CD.

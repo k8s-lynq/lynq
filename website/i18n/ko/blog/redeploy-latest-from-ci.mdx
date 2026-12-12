@@ -1,0 +1,154 @@
+---
+title: CI에서 태그를 바꾸지 않고 테넌트의 latest 이미지를 나눠서 재배포하기
+description: CI에서 새 latest를 푸시한 뒤 LynqForm의 spec.rollout.restartedAt을 설정합니다. Lynq가 테넌트의 Deployment를 maxSkew개씩 재시작하고, 재시작한 Deployment가 Ready가 되지 않으면 멈춥니다.
+date: 2026-12-09
+author: Lynq Team
+kind: tutorial
+tags: [rollout, operations, ci]
+source: "ec8cdd33bd82"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "restart") */}
+
+CI에서 `latest`를 푸시하는 방식은 그대로 두세요. 테넌트의 Deployment를 하나씩 재시작하던 반복문만 LynqForm의 `spec.rollout.restartedAt`을 바꾸는 패치 한 번으로 대체하면 됩니다. 그러면 Lynq가 테넌트를 `maxSkew`개씩 재시작합니다. 재시작한 테넌트가 Ready가 되지 않으면 나머지에 번지기 전에 롤아웃을 멈춥니다.
+
+**이 튜토리얼의 내용**
+
+- [준비하기](#what-do-you-need)
+- [CI 재시작 반복문의 문제](#what-goes-wrong-with-a-restart-loop-in-ci)
+- [Lynq에 재시작 맡기기](#how-do-i-let-lynq-restart-the-tenants)
+- [CI 작업 설정하기](#what-does-the-ci-job-need)
+- [재시작 지켜보기](#what-does-a-restart-look-like)
+- [새 빌드가 망가졌다면](#what-happens-when-the-new-build-is-broken)
+- [망가진 빌드 복구하기](#how-do-i-recover-from-a-broken-build)
+- [다루지 않는 내용](#what-does-this-not-cover)
+- [자주 묻는 질문](#faq)
+
+## 준비하기 [#what-do-you-need]
+
+Lynq 1.2.1 이상과 [빠른 시작](/docs/quickstart)의 MySQL 데이터베이스가 있는 클러스터, 그리고 노드가 이미지를 받아 올 레지스트리가 필요합니다. 이 튜토리얼에서는 [LynqForm 변경 롤아웃하기](/blog/rollout-lynqform-change)의 상점 10곳과 LynqHub를 별도의 `redeploy` 네임스페이스에서 다시 씁니다.
+
+<RepoFile path="examples/rollout/lynqhub.yaml" />
+
+여기서는 CI가 푸시하는 레지스트리 대신 로컬 레지스트리 `localhost:5001`을 씁니다. 정상 빌드는 `nginx`, 망가진 빌드는 `busybox`입니다. `busybox`는 시작하자마자 종료되어 요청을 처리하지 못합니다.
+
+## CI 재시작 반복문의 문제 [#what-goes-wrong-with-a-restart-loop-in-ci]
+
+흔한 파이프라인은 이미지를 빌드해 `latest`로 푸시하고, 테넌트 목록을 조회해 테넌트마다 Deployment를 재시작합니다(`kubectl rollout restart`를 쓰거나 `kubectl.kubernetes.io/restartedAt`을 패치합니다). `imagePullPolicy: Always`이면 새 Pod는 모두 새 `latest`를 받습니다.
+
+<Illustration id="restart-loop" />
+
+재시작 명령은 API 서버가 요청을 받자마자 끝나므로 반복문은 몇 초 만에 모든 테넌트를 재시작합니다. 빌드가 망가졌다면 문제가 드러나기도 전에 모든 테넌트에 퍼집니다. Lynq도 막아 주지 못합니다. Lynq가 시작하지 않은 재시작은 Lynq가 보기에 Ready였던 리소스가 잠시 Pod를 잃은 것이어서 `maxSkew`도 `progressDeadlineSeconds`도 적용되지 않습니다. 게다가 CI 작업에는 모든 Deployment의 쓰기 권한과 별도의 테넌트 목록이 필요합니다.
+
+## Lynq에 재시작 맡기기 [#how-do-i-let-lynq-restart-the-tenants]
+
+LynqForm에 롤아웃 제한, 바뀔 수 있는 태그, `imagePullPolicy: Always`를 설정합니다.
+
+<RepoFile path="examples/rollout-restart/lynqform.yaml" />
+
+재배포하려면 `spec.rollout.restartedAt`에 빌드 번호 같은 새 값을 넣습니다. Lynq는 이 값을 LynqForm에 있는 모든 Deployment, StatefulSet, DaemonSet의 Pod 템플릿에 `lynq.sh/restarted-at` 어노테이션으로 복사합니다. Pod 템플릿이 바뀌면 워크로드가 Pod를 교체하고, 새 Pod는 `latest`를 다시 받습니다.
+
+<Illustration id="restart-paced" />
+
+이 필드는 LynqForm spec의 일부이므로, 바꾸면 이미지를 바꿀 때와 똑같이 LynqForm 롤아웃이 시작됩니다. 동시에 최대 `maxSkew`개의 LynqNode를 재시작하고, LynqNode가 Ready가 되면 슬롯이 풀립니다. 재시작이 Ready로 이어지지 않으면 `progressDeadlineSeconds`가 지났을 때 멈춥니다. Service, ConfigMap 같은 다른 리소스는 건드리지 않습니다.
+
+LynqForm을 적용하고 상점 10곳이 모두 Ready가 될 때까지 기다립니다.
+
+<Captured name="rr-01-get-form" />
+
+## CI 작업 설정하기 [#what-does-the-ci-job-need]
+
+CI 작업에는 LynqForm 하나를 읽고 패치하는 권한만 있으면 됩니다.
+
+<RepoFile path="examples/rollout-restart/ci-rbac.yaml" />
+
+이제 Deployment에 접근할 권한도, 테넌트 목록도 필요 없습니다.
+
+<Captured name="rr-02-can-i-patch" />
+
+<Captured name="rr-03-can-i-deploy" />
+
+CI 단계는 스크립트 하나입니다. `restartedAt`을 패치한 뒤, LynqForm 컨트롤러가 새 generation을 보고하고 롤아웃이 `Complete`(종료 코드 0) 또는 `Failed`(종료 코드 1)가 될 때까지 기다립니다.
+
+<RepoFile path="examples/rollout-restart/restart.sh" />
+
+Jenkins 파이프라인이라면 푸시한 뒤의 배포 단계가 한 줄로 끝납니다.
+
+```groovy
+stage("Deploy") {
+    sh "./restart.sh shops web build-${env.BUILD_NUMBER}"
+}
+```
+
+## 재시작 지켜보기 [#what-does-a-restart-look-like]
+
+CI가 새 `latest`를 푸시한 뒤 `ci` ServiceAccount로 스크립트를 실행합니다.
+
+<Captured name="rr-04-restart" />
+
+기다리는 동안 LynqForm을 보면 `maxSkew`만큼, 즉 LynqNode 2개가 업데이트 중입니다.
+
+<Captured name="rr-05-get-form-in-progress" />
+
+Deployment 2개에만 새 값이 있고, 나머지 8개는 아직 재시작하지 않았습니다.
+
+<Captured name="rr-06-deployments-in-progress" />
+
+스크립트가 종료 코드 0으로 끝나면 모든 상점이 새 빌드로 재시작되어 Ready인 상태입니다.
+
+<Captured name="rr-07-deployments-complete" />
+
+## 새 빌드가 망가졌다면 [#what-happens-when-the-new-build-is-broken]
+
+CI가 망가진 빌드를 `latest`로 푸시하고 다음 빌드 번호로 스크립트를 실행했다고 해 보겠습니다.
+
+<Illustration id="restart-stall" />
+
+<Captured name="rr-08-restart-broken" />
+
+처음 두 상점은 망가진 빌드로 재시작되어 Ready가 되지 못했습니다. 이 둘이 `maxSkew` 슬롯을 모두 차지하고 있어서 다른 상점은 재시작되지 않았습니다. `progressDeadlineSeconds`가 지나자 롤아웃이 `Failed`가 됐습니다. 스크립트는 멈춘 LynqNode를 출력하고 종료 코드 1로 끝나며, CI는 빌드를 실패로 처리합니다.
+
+<Captured name="rr-09-get-form-failed" />
+
+멈춘 Deployment에서도 이전 Pod는 계속 요청을 처리하고, 그 옆에 시작하지 못하는 새 Pod가 떠 있습니다(Deployment 자체의 롤링 업데이트 덕분입니다). 나머지 상점 8곳은 이전 빌드 그대로입니다.
+
+<Captured name="rr-10-pods" />
+
+## 망가진 빌드 복구하기 [#how-do-i-recover-from-a-broken-build]
+
+고친 빌드를 `latest`로 푸시하고 새 값으로 스크립트를 다시 실행합니다.
+
+<Captured name="rr-11-restart-fix" />
+
+값이 바뀌면 LynqForm의 generation이 올라가므로, 같은 제한을 적용한 새 롤아웃이 시작됩니다. 멈췄던 두 상점이 고친 빌드로 재시작되고 나머지가 뒤를 잇습니다.
+
+<Captured name="rr-12-get-form-recovered" />
+
+Lynq가 스스로 롤백하지는 않습니다. 이전 이미지를 `latest`로 푸시하고 재시작하면 그게 롤백입니다.
+
+## 다루지 않는 내용 [#what-does-this-not-cover]
+
+- **Pod가 어떤 빌드를 실행하는지.** `latest`에 `imagePullPolicy: Always`를 쓰면 새 Pod는 항상 그 순간의 `latest`를 받습니다. 재시작 순서가 오기 전에 노드 드레인이나 축출로 교체된 Pod도 마찬가지입니다. LynqForm에 변경 불가능한 태그를 쓰고 빌드마다 이미지를 바꾸면 이런 일이 없습니다. 이때도 [같은 방식의 롤아웃](/blog/rollout-lynqform-change)이 적용됩니다.
+- **한 번만 만드는 리소스.** `creationPolicy: Once`인 워크로드는 다시 적용하지 않으므로 `restartedAt`을 바꿔도 재시작되지 않습니다.
+- **Job과 CronJob.** Deployment, StatefulSet, DaemonSet(`apps/v1`)만 재시작합니다.
+- **제한이 없을 때의 대기.** `maxSkew: 0`이면 모든 LynqNode가 한꺼번에 재시작되고 LynqForm에 `status.rollout`이 없어서 `restart.sh`가 기다릴 대상이 없습니다. `maxSkew`를 1 이상으로 설정하세요.
+- **느리게 시작하는 Pod.** 이제 재시작도 Lynq가 적용하는 변경이므로 Deployment마다 `timeoutSeconds`(기본값 300)가 걸립니다. 이 시간 안에 Ready가 되지 않은 Deployment는 실패로 처리되고 롤아웃도 바로 멈춥니다. 가장 느린 시작 시간보다 길게 설정하세요.
+
+## 자주 묻는 질문 [#faq]
+
+### 같은 값으로 스크립트를 두 번 실행하면 다시 재시작하나요? [#does-running-the-script-twice-with-the-same-value-restart-again]
+
+아니요. 값이 같으면 LynqForm이 바뀌지 않으므로 아무 일도 일어나지 않고, 스크립트는 이전 롤아웃의 결과를 보고합니다. 빌드 번호처럼 빌드마다 달라지는 값을 쓰세요.
+
+### 예전 반복문이 남긴 `kubectl.kubernetes.io/restartedAt` 어노테이션은 어떻게 되나요? [#what-about-the-kubectlkubernetesiorestartedat-annotation-an-earlier-loop-left]
+
+그대로 남아 있고 충돌하지 않습니다. 예전 키는 그 키를 쓴 도구가 소유하고 있어서 Lynq가 가져오면 충돌이 납니다. 그래서 Lynq는 별도의 키 `lynq.sh/restarted-at`을 씁니다.
+
+### LynqForm을 적용하는 도구가 이 필드를 다시 지우지 않나요? [#will-the-tool-that-applies-my-lynqform-remove-the-field-again]
+
+`kubectl apply`는 클라이언트 쪽이든 서버 쪽이든 매니페스트에 쓴 적이 없는 필드를 건드리지 않으므로 `restartedAt`도 그대로 둡니다. 다른 배포 도구를 쓴다면, 다른 쪽에서 설정한 필드를 어떻게 처리하는지 먼저 확인하세요.
+
+### CI 이미지에 curl만 있고 kubectl이 없어도 되나요? [#my-ci-image-has-curl-but-no-kubectl-can-it-set-the-field]
+
+네. LynqForm에 JSON Merge Patch를 보내면 됩니다. `PATCH /apis/operator.lynq.sh/v1/namespaces/<namespace>/lynqforms/<name>`에 `Content-Type: application/merge-patch+json`과 본문 `{"spec":{"rollout":{"restartedAt":"build-42"}}}`를 보내세요. 롤아웃이 끝나기를 기다리려면 같은 URL을 조회해 `status.rollout`을 확인하세요.
+
+이미지를 바꿀 때도 나눠서 반영하려면 [LynqForm 변경 롤아웃하기](/blog/rollout-lynqform-change)를 읽어 보세요.

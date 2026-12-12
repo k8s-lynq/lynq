@@ -1,0 +1,211 @@
+---
+title: "Déboguer et migrer les templates"
+description: "Déboguer les templates Lynq : lire ce que contient un LynqNode, les logs et les événements de l’opérateur, corriger les erreurs courantes et abandonner la variable dépréciée .hostOrUrl."
+source: "3ad7077626ff"
+---
+Pour déboguer un template, regardez ce que contient le LynqNode, ce que l’opérateur écrit dans ses logs et les événements qu’il émet. Cette page donne aussi la solution de chaque erreur courante et, à la fin, explique comment abandonner les variables dépréciées `.hostOrUrl` et `.host`.
+
+<Callout type="info" title="Pages liées">
+
+- [Templates](/docs/guides/templates) : l’essentiel pour démarrer
+- [Syntaxe des templates](/docs/guides/template-functions) : variables et fonctions
+- [Conversion de types dans les templates](/docs/guides/typed-values) : `int`, `float`, `bool`
+
+</Callout>
+
+---
+
+## Déboguer un template [#debugging-templates]
+
+### Méthode 1 : regarder les valeurs générées dans un LynqNode [#method-1-check-rendered-values-in-an-existing-lynqnode]
+
+Le LynqNode contient chaque ressource avec son nom, son namespace cible, ses labels et ses annotations déjà générés. Le `spec` de la ressource, lui, y reste tel qu’écrit dans le LynqForm : le contrôleur LynqNode ne le génère qu’au moment d’appliquer la ressource. Pour voir une valeur générée du spec, lisez l’objet appliqué :
+
+```bash
+# View a stored resource: nameTemplate, labelsTemplate and annotationsTemplate are rendered
+kubectl get lynqnode acme-corp-customer-web-app -n lynq-system \
+    -o jsonpath='{.spec.deployments[0]}' | jq .
+
+# The stored spec still holds the template text
+kubectl get lynqnode acme-corp-customer-web-app -n lynq-system \
+    -o jsonpath='{.spec.deployments[0].spec.spec.replicas}'
+# Output: {{ .maxReplicas | int }}
+
+# The applied Deployment holds the rendered value
+kubectl get deployment acme-corp-web -n lynq-system \
+    -o jsonpath='{.spec.replicas}'
+# Output: 3
+```
+
+### Méthode 2 : suivre les logs de l’opérateur [#method-2-watch-operator-logs]
+
+L’opérateur écrit ses logs en JSON. Quand le rendu d’un spec échoue, il écrit `Failed to render resource` avec le LynqNode, l’`id` de la ressource et l’erreur du template :
+
+<Captured name="ts-11-log-render-error" />
+
+Une réconciliation qui a appliqué des changements écrit `Reconciliation completed with changes` avec ses compteurs :
+
+<Captured name="ts-12-log-reconciled" />
+
+Pour suivre les deux en direct :
+
+```bash
+kubectl logs -n lynq-system deployment/lynq-controller-manager -f \
+    | grep -E "Failed to render resource|Reconciliation completed"
+```
+
+Quand c’est le LynqHub qui ne parvient pas à générer un LynqForm pour une ligne, le message est `Failed to render template resources`, avec le `node` de la ligne.
+
+### Méthode 3 : lire les événements du LynqNode [#method-3-check-lynqnode-events]
+
+Quand le rendu d’un spec échoue, le LynqNode reçoit un événement `TemplateRenderError`. Ici, le LynqForm utilise `.tier`, que le hub ne mappe pas (`examples/troubleshooting/lynqform-typo.yaml`), et le Service qui dépend du Deployment est ignoré :
+
+<CapturedEvents name="ts-04-events-typo" />
+
+`TemplateRenderError` concerne un spec dont le rendu échoue au moment de l’apply. Si l’erreur est dans le template d’un nom, d’un label ou d’une annotation, elle apparaît plus tôt, sur le LynqHub, sous la raison `TemplateRenderFailed`.
+
+[`lynq render`](/docs/reference/cli) génère un LynqForm à partir des lignes d’un fichier CSV ou JSON. La commande utilise le même code que les contrôleurs : mêmes fonctions, et mêmes erreurs quand une variable manque.
+
+```bash
+lynq render --hub hub.yaml -f form.yaml --rows rows.csv
+```
+
+Elle affiche chaque objet à appliquer. Une ressource dont le rendu échoue est remplacée par un commentaire `# LynqNode ..., resource ...: <error>`, et la commande se termine avec le code 1.
+
+`lynq render` ne génère pas les Jobs des [hooks de cycle de vie](/docs/concepts/lifecycle-hooks), car leur rendu n’a lieu qu’à l’exécution. Une erreur dans le template d’un hook le met en échec sans créer de Job. Lynq émet alors un événement `HookFailed` qui dit que le rendu du hook a échoué, et compte l’exécution avec le résultat `render-error` dans `lynqnode_hook_runs_total`. Avec `failurePolicy: Fail`, un hook d’apply fait passer le LynqNode en `Degraded` (`HookFailed`) ; un hook de suppression est relancé, à intervalles croissants, jusqu’à ce que vous corrigiez le template ou sautiez les hooks.
+
+---
+
+## Arbre de décision [#debugging-decision-tree]
+
+```
+Template not working?
+│
+├─ YAML parse error?
+│  └─ Are template expressions quoted? → "{{ .value }}"
+│
+├─ Function not defined?
+│  └─ Check Sprig docs or custom functions (toHost, sha1sum, etc.)
+│
+├─ Variable not found?
+│  └─ Is it in valueMappings or extraValueMappings?
+│
+├─ Type error (string vs int/bool)?
+│  └─ Use int/float/bool for Kubernetes fields → see Type Conversion
+│
+├─ Resource not created?
+│  └─ Check LynqNode events and operator logs
+│
+└─ Resource in wrong state?
+   └─ Are dependencies satisfied? Are policies correct?
+```
+
+---
+
+## Erreurs courantes [#common-errors]
+
+**`function "unknownFunc" not defined`**
+
+- La fonction n’existe pas. Consultez la [documentation de Sprig](https://masterminds.github.io/sprig/) ou les [fonctions de Lynq](/docs/guides/template-functions#built-in-custom-functions).
+
+---
+
+**`map has no entry for key "missingVar"`**
+
+- Le template lit une variable non définie. Mappez la colonne dans `extraValueMappings`. Le moteur utilise `missingkey=error` : `.missingVar | default "x"` échoue donc avant que `default` ne s’exécute. Pour une variable facultative, utilisez `index . "missingVar" | default "x"`.
+
+```yaml
+# Fix: read the optional variable with index, then default it
+value: "{{ index . \"optionalField\" | default \"default-value\" }}"
+```
+
+---
+
+**`yaml: invalid map key: map[interface {}]interface {}{".uid":interface {}(nil)}`**
+
+- Une expression de template n’est pas entre guillemets.
+
+```yaml
+# Wrong
+value: {{ .uid }}
+
+# Correct
+value: "{{ .uid }}"
+```
+
+---
+
+**`spec.replicas in body must be of type integer`**
+
+- Kubernetes attendait un entier et a reçu une chaîne.
+
+```yaml
+# Wrong
+replicas: "{{ .maxReplicas }}"       # renders as string "3"
+
+# Correct
+replicas: "{{ .maxReplicas | int }}" # renders as integer 3
+```
+
+---
+
+**`cannot unmarshal string into Go struct field ... of type bool`**
+
+- Un champ booléen a reçu une chaîne.
+
+```yaml
+automountServiceAccountToken: "{{ .autoMount | bool }}"
+readOnlyRootFilesystem: "{{ .readOnly | bool }}"
+```
+
+---
+
+## Abandonner `.hostOrUrl`/`.host` [#migration-from-hostorurlhost]
+
+<Callout type="error" title="Suppression prévue en v1.3.0">
+
+Les variables `.hostOrUrl` et `.host` sont dépréciées depuis la v1.1.11. Leur suppression est prévue en v1.3.0.
+
+</Callout>
+
+**Avant (déprécié) :**
+
+```yaml
+# In LynqHub
+spec:
+  valueMappings:
+    uid: node_id
+    hostOrUrl: domain_url   # deprecated
+    activate: is_active
+
+# In LynqForm
+env:
+  - name: HOST
+    value: "{{ .host }}"    # deprecated
+```
+
+**Après (v1.1.11+) :**
+
+```yaml
+# In LynqHub
+spec:
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    domainUrl: domain_url   # map column to custom variable
+
+# In LynqForm
+env:
+  - name: HOST
+    value: "{{ .domainUrl | toHost }}"  # use toHost() function
+```
+
+---
+
+## Voir aussi [#see-also]
+
+- [Cycle de vie des ressources](/docs/concepts/lifecycle) : ajouter, modifier ou retirer des ressources d’un template, reprendre en charge des ressources orphelines
+- [Politiques](/docs/concepts/policies) : `deletionPolicy`, `creationPolicy`, `conflictPolicy`
+- [Syntaxe des templates](/docs/guides/template-functions) : variables et fonctions
+- [Conversion de types dans les templates](/docs/guides/typed-values) : `int`, `float`, `bool`

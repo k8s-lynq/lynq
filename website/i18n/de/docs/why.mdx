@@ -1,0 +1,71 @@
+---
+title: "Warum Lynq"
+description: "Lynq macht aus jeder aktiven Zeile deiner Datenbank einen Satz Kubernetes-Ressourcen und hält ihn synchron. Welches Problem das löst, wann Lynq passt und was es nicht kann."
+source: "02a5e45ae6ab"
+---
+
+{/* Written from website/POSITIONING.md. Limits verified against api/v1 and internal/datasource. */}
+
+Lynq ist ein Kubernetes-Operator. Für jede aktive Zeile in deiner Datenbank legt er einen Satz Kubernetes-Ressourcen an und gleicht ihn laufend ab. Kommt eine Zeile dazu, entstehen ihre Ressourcen. Ändert sich die Zeile, ziehen sie nach. Wird sie deaktiviert oder gelöscht, räumt Lynq auf. Einen Controller musst du dafür nicht schreiben.
+
+## Welches Problem löst Lynq? [#what-problem-does-it-solve]
+
+<Illustration id="paper-sign-up" />
+
+Du betreibst einen Stack pro Kunde, Gerät, Projekt oder Preview-Branch. Welche Stacks es geben soll, steht längst in einer Datenbanktabelle. Um den Cluster auf denselben Stand zu bringen, gibt es meist drei Wege:
+
+- **Ein Skript oder CI-Job pro Änderung.** Irgendwann bricht der Lauf mittendrin ab, also baust du Retries ein. Dann kommt eine Queue dazu, dann ein Updater für alle Kunden, dann ein Aufräum-Job für alle, die gegangen sind. Jedes dieser Teile kann kaputtgehen.
+- **Ein Helm-Release pro Zeile.** Jede Zeile ist ein Release, das du installieren, aktualisieren und löschen musst. Ändert sich das Chart, sind alle Releases dran, meist in einer selbst geschriebenen Schleife.
+- **Ein eigener Operator.** Das funktioniert. Aber ab jetzt pflegst du einen Controller samt CRDs, RBAC, Metriken und Upgrades.
+
+Lynq ist genau dieser Operator, nur schon fertig: In der Tabelle steht, was es geben soll, und Lynq hält den Cluster auf diesem Stand.
+
+## Wie funktioniert Lynq? [#how-does-it-work]
+
+<Illustration id="lynq-loop" />
+
+Lynq bringt drei Custom Resources mit:
+
+- Der **LynqHub** verbindet sich mit der Datenbank, liest in jedem `syncInterval` (standardmäßig 30 s) die Zeilen und ordnet Spalten den Template-Variablen zu.
+- Die **LynqForm** ist der Bauplan: Deployments, Services, Ingresses, Jobs und andere Ressourcen, die jede aktive Zeile bekommt, geschrieben als Go-Templates.
+- Ein **LynqNode** entsteht für jede Kombination aus aktiver Zeile und LynqForm. Ein Hub mit 3 aktiven Zeilen und 2 LynqForms hat 6 LynqNodes. Jeder wendet seine Ressourcen per Server-Side Apply in der Reihenfolge ihrer Abhängigkeiten an und meldet, ob sie Ready sind.
+
+Aus Betriebsaufgaben werden Datenänderungen:
+
+```sql title="examples/customer-web/rows.sql (excerpt)"
+INSERT INTO customers (id, active, image, plan) VALUES ('delta', TRUE, 'nginx:1.27', 'pro');  -- provision
+UPDATE customers SET image = 'nginx:1.28' WHERE id = 'delta';                               -- roll out
+UPDATE customers SET active = FALSE WHERE id = 'delta';                                     -- clean up
+```
+
+Mehr über die Controller und die Reconcile-Schleife steht unter [Architektur](/docs/concepts/how-it-works).
+
+## Wann passt Lynq? [#when-is-lynq-a-good-fit]
+
+- In einer Tabelle steht schon, was es geben soll, mit einer Zeile pro Stack.
+- Die Stacks sind gleich aufgebaut und unterscheiden sich nur in Werten wie Image, Tarif, Domain oder Größe.
+- Stacks kommen, ändern sich oder verschwinden so oft, dass Handarbeit oder ein Pull Request pro Änderung zu aufwendig ist.
+- Der Cluster soll sich korrigieren, wenn jemand eine Ressource von Hand ändert, und aufräumen, wenn eine Zeile wegfällt.
+
+Lynq und GitOps ergänzen sich: Die clusterweite Konfiguration (Operatoren, CRDs, Policies) bleibt in Git, und Lynq verwaltet, was pro Zeile entsteht. Mehr dazu unter [Argo CD](/docs/integrations/argocd) und [Flux](/docs/integrations/flux).
+
+## Was kann Lynq nicht? [#what-does-lynq-not-do]
+
+- **Abfragen in Intervallen, kein Change Data Capture.** Jeder Hub liest seine Tabelle oder View in jedem `syncInterval`. Eine Änderung kommt also spätestens nach diesem Intervall an. Siehe [Datenquelle konfigurieren](/docs/guides/datasource).
+- **Nur Kubernetes-Ressourcen.** Cloud-Ressourcen wie Datenbanken, Buckets oder DNS laufen über eine Kubernetes-API, etwa [Crossplane](/docs/integrations/crossplane) oder [ExternalDNS](/docs/integrations/external-dns). Deren Ressourcen kann eine LynqForm als Template enthalten. Für einzelne Schritte außerhalb des Clusters, zum Beispiel eine Migration oder das Löschen eines Kontos, gibt es Jobs als [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks). Lynq führt sie aus, behält aber nicht im Blick, was sie angelegt haben.
+- **Keine Freigabe pro Änderung.** Eine geänderte Zeile wird angewendet. Muss jede Änderung von einem Menschen freigegeben werden, passt ein Git-basierter Workflow besser.
+- **Kein Ersatz für GitOps** bei der clusterweiten Konfiguration.
+- **Nur ein aktiver Controller.** Dafür sorgt die Leader Election. Sind doch einmal zwei Leader gleichzeitig aktiv, gibt es kein Fencing, das einen von beiden stoppt.
+
+## Wann ist etwas anderes besser? [#when-is-something-else-the-better-choice]
+
+| Wenn … | Besser |
+|---|---|
+| sich die Infrastruktur selten ändert (monatlich) und jede Änderung ein Review braucht | Terraform oder GitOps mit Pull Requests |
+| es vor allem um Cloud-Dienste geht, nicht um Kubernetes-Objekte | Terraform oder Crossplane allein |
+| jeder Stack anders ist statt ein Template mit anderen Werten | Helm oder Kustomize pro Stack |
+| es keine Tabelle gibt, in der steht, was es geben soll | GitOps, denn Lynq braucht die Zeilen |
+
+## Wie geht es weiter? [#next]
+
+Sieh dir Lynq in einem Wegwerf-Cluster an: [Lynq im Browser ausprobieren](/docs/try). Oder starte den [Quickstart](/docs/quickstart) auf deinem Rechner.

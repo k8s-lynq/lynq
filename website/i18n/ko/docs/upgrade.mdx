@@ -1,0 +1,319 @@
+---
+title: "업그레이드"
+description: "Helm 또는 일반 매니페스트(Kustomize, kubectl)로 Lynq를 업그레이드합니다. 절차와 전후 확인 사항, 롤백 방법, 1.1.23에서 1.2.0, 1.2.0에서 1.2.1로 올릴 때 달라지는 점을 설명합니다."
+source: "5a7c6dfcde4e"
+---
+업그레이드하면 CRD 3개와 컨트롤러 Deployment가 교체됩니다. LynqHub, LynqForm, LynqNode와 LynqNode가 만든 리소스는 그대로 남습니다. 새 컨트롤러는 이들을 이어받아 reconcile합니다. 대부분은 `lynq.sh/applied-hash`가 여전히 일치하므로 다시 적용하지 않습니다.
+
+항상 컨트롤러보다 CRD를 먼저 업그레이드하세요. API 서버는 설치된 CRD에 정의되지 않은 필드를 버립니다. 그래서 새 컨트롤러를 이전 CRD와 함께 실행하면 일부 설정이 빠진 오브젝트를 읽게 됩니다. Helm은 이 순서를 자동으로 지키지만, Helm을 쓰지 않으면 직접 순서를 맞춰야 합니다.
+
+## 업그레이드하기 전에 [#before-you-upgrade]
+
+1. **릴리스 노트를 읽으세요.** 현재 버전과 목표 버전 사이의 모든 변경을 [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md)에서 확인합니다. 1.2.0에서 1.2.1로 올린다면 아래의 [1.2.0에서 1.2.1로 업그레이드](#upgrading-from-120-to-121)를, 1.1.23에서 1.2.0으로 올린다면 [1.1.23에서 1.2.0으로 업그레이드](#upgrading-from-11x-to-120)를 읽어 보세요.
+2. **LynqHub와 LynqForm을 백업하세요.** LynqNode는 이 둘로부터 만들어지므로, 둘만 있으면 복구할 수 있습니다.
+   ```bash
+   kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml
+   ```
+3. **cert-manager가 실행 중인지 확인하세요.** 설치할 때와 마찬가지로 업그레이드하는 동안에도 웹훅에 필요합니다.
+   ```bash
+   kubectl get pods -n cert-manager
+   ```
+4. **Lynq를 어떻게 설치했는지 확인하고**, 같은 방법으로 업그레이드하세요.
+   ```bash
+   helm list -A --filter '^lynq$'
+   kubectl get deployment -n lynq-system lynq-controller-manager \
+     -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-name}'
+   ```
+   둘 중 하나라도 릴리스가 출력되면 [Helm으로 업그레이드](#upgrade-with-helm)를, 그렇지 않으면 [Helm 없이 업그레이드](#upgrade-without-helm)를 따르세요.
+
+<Callout type="warn" title="두 방법을 섞어 쓰지 마세요">
+
+Helm 릴리스를 `kubectl apply`로 업그레이드하면 클러스터의 오브젝트가 릴리스와 달라집니다. 그러면 다음 `helm upgrade`가 변경을 덮어쓰거나 충돌합니다. kubectl로 설치한 곳에 `helm install`을 실행하면 이미 있는 오브젝트 때문에 실패합니다. 처음 설치한 방법을 계속 사용하세요.
+
+</Callout>
+
+<Callout type="warn" title="제거했다가 다시 설치하는 방식으로 업그레이드하지 마세요">
+
+어느 방법으로 설치하든 CRD가 포함됩니다. `kubectl delete -k`와 `make undeploy`를 실행하면 CRD도 삭제됩니다. 1.2.0 이하의 차트에서는 `helm uninstall`도 마찬가지입니다. CRD를 삭제하면 클러스터의 LynqHub, LynqForm, LynqNode가 모두 삭제됩니다. 그 이후의 차트는 제거할 때 CRD를 남겨 두지만(`crds.keep`, 기본값), 릴리스를 그 버전으로 한 번 업그레이드한 다음부터입니다. 제거하지 말고 설치된 상태 그대로 업그레이드하세요.
+
+</Callout>
+
+## Helm으로 업그레이드 [#upgrade-with-helm]
+
+차트에는 CRD가 일반 템플릿으로 들어 있어서 `helm upgrade`를 실행하면 컨트롤러와 함께 업데이트됩니다. CRD를 따로 업그레이드할 필요가 없습니다.
+
+<Steps>
+<Step>
+
+### 설치할 때 사용한 값 저장하기 [#save-the-values-you-installed-with]
+
+```bash
+helm get values lynq -n lynq-system -o yaml > lynq-values.yaml
+```
+
+업그레이드할 때는 `--reuse-values` 대신 이 파일을 넘기세요. `--reuse-values`를 쓰면 Helm이 이전 릴리스의 값을 그대로 쓰기 때문에, 1.2.0의 `namespace.create` 변경처럼 새 차트에서 바뀐 기본값이 반영되지 않습니다.
+
+</Step>
+<Step>
+
+### 새 차트 가져오기 [#fetch-the-new-chart]
+
+```bash
+helm repo update
+helm search repo lynq/lynq --versions
+```
+
+</Step>
+<Step>
+
+### 업그레이드 결과 미리 보기 (선택) [#preview-the-upgrade-optional]
+
+```bash
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
+  -f lynq-values.yaml --dry-run=server
+```
+
+`--dry-run=server`(Helm 3.13 이상)는 클러스터의 네임스페이스까지 조회하면서 차트를 렌더링합니다. 출력에 예상하지 못한 `kind: Namespace`가 있는지 확인하세요.
+
+</Step>
+<Step>
+
+### 업그레이드하기 [#upgrade]
+
+```bash
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
+  -f lynq-values.yaml
+```
+
+`--version`을 꼭 지정하세요. 지정하지 않으면 최신 차트가 설치되는데, 릴리스 노트를 읽은 버전보다 더 새로운 버전일 수 있습니다.
+
+</Step>
+<Step>
+
+### 확인하기 [#verify]
+
+[업그레이드한 뒤 확인하기](#after-the-upgrade)를 따르세요.
+
+</Step>
+</Steps>
+
+### Helm 사용 시 주의할 점 [#helm-things-to-watch]
+
+- **릴리스가 `lynq-system`이 아닌 네임스페이스에 있는 경우.** `helm list -A`를 실행해 `NAMESPACE` 컬럼을 확인하세요. 예를 들어 `--namespace` 없이 설치했다면 릴리스가 다른 네임스페이스에 있고, `lynq-system`은 차트가 직접 만든 것입니다. 이런 릴리스를 1.1.23 이하의 차트로 업그레이드하면 **`lynq-system`과 그 안의 오퍼레이터가 삭제됩니다.** 1.2.0 이상으로 바로 업그레이드하세요. 1.2.0부터는 차트가 만든 네임스페이스를 업그레이드하거나 제거할 때 항상 남겨 둡니다(`helm.sh/resource-policy: keep`). 차트가 네임스페이스를 관리하는지는 다음 명령으로 확인합니다.
+  ```bash
+  kubectl get ns lynq-system -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-name}'
+  ```
+  릴리스 이름이 출력되면 차트가 관리하는 네임스페이스입니다.
+- **네임스페이스 권한.** `namespace.create`가 `false`가 아니면 1.2.0 차트는 네임스페이스를 조회합니다. 따라서 Helm을 실행하는 계정에 네임스페이스의 `get` 권한이 필요합니다. 릴리스가 만든 네임스페이스를 다시 적용하려면 `patch` 권한도 필요합니다. 릴리스가 `lynq-system`에 있고 Helm이 네임스페이스를 읽을 수 없다면 `--set namespace.create=false`를 추가하세요.
+- **Argo CD와 `helm template`.** 클러스터 없이 렌더링해도 차트는 `namespace.create`가 `false`가 아닌 한 네임스페이스를 렌더링합니다. 그래서 Argo CD 애플리케이션은 업그레이드해도 네임스페이스를 유지합니다. 따로 바꿀 것은 없습니다.
+- **롤백.** `helm rollback lynq <REVISION> -n lynq-system`은 이전 차트를 **CRD까지 포함해** 복원합니다. 1.2.0 이하의 차트로 롤백하면 CRD를 남겨 두는 설정도 사라져, `helm uninstall`을 실행할 때 CRD가 다시 삭제됩니다. CRD 필드가 추가된 릴리스보다 이전으로 롤백하려면 [롤백하기](#rolling-back)를 먼저 읽어 보세요.
+
+## Helm 없이 업그레이드 [#upgrade-without-helm]
+
+`kubectl apply -k`(Kustomize)로 설치했거나 소스 코드에서 `make deploy`로 설치했다면 이 방법을 사용하세요. `config/default`에는 CRD, RBAC, 웹훅, cert-manager의 `Issuer`와 `Certificate`, `lynq-system` 네임스페이스, 컨트롤러 Deployment가 모두 들어 있습니다.
+
+<Callout type="warn" title="이미지를 항상 지정하세요">
+
+`config/default`만 쓰면 컨트롤러 이미지가 `lynq:latest`로 지정됩니다. 이 이미지는 어느 레지스트리에도 없어서 Pod가 `ImagePullBackOff` 상태에 빠집니다. 반드시 릴리스 태그를 지정하세요. 이미지 태그에는 `v`를 **붙이지 않고**(`ghcr.io/k8s-lynq/lynq:1.2.1`), Git 태그에는 **붙입니다**(`?ref=v1.2.1`).
+
+</Callout>
+
+### Kustomize [#kustomize]
+
+<Steps>
+<Step>
+
+### 릴리스를 고정하는 오버레이 작성하기 [#write-an-overlay-that-pins-the-release]
+
+이 파일은 버전 관리되는 곳에 보관하세요. 다음 업그레이드부터는 `ref`와 `newTag` 두 줄만 바꾸면 됩니다.
+
+```yaml title="lynq/kustomization.yaml"
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.2.1
+images:
+  - name: lynq
+    newName: ghcr.io/k8s-lynq/lynq
+    newTag: 1.2.1
+```
+
+실행 중인 Deployment의 플래그, 리소스, 레플리카 수를 `kubectl edit`으로 바꿨다면 그 내용을 이 오버레이의 `patches`로 옮기세요. 그러지 않으면 `kubectl apply`가 매니페스트의 값으로 되돌립니다.
+
+</Step>
+<Step>
+
+### CRD 먼저 업그레이드하기 [#upgrade-the-crds-first]
+
+```bash
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.2.1"
+```
+
+출력에 `configured`나 `unchanged`가 표시됩니다. CRD만 업데이트되고 리소스는 그대로 남습니다.
+
+</Step>
+<Step>
+
+### 나머지를 미리 보고 적용하기 [#preview-and-apply-the-rest]
+
+```bash
+kubectl diff -k lynq/
+kubectl apply -k lynq/
+```
+
+</Step>
+<Step>
+
+### 확인하기 [#verify-1]
+
+[업그레이드한 뒤 확인하기](#after-the-upgrade)를 따르세요.
+
+</Step>
+</Steps>
+
+### 소스 코드로 업그레이드하기 [#from-a-source-checkout]
+
+```bash
+git fetch --tags
+git checkout v1.2.1
+make install                                  # CRDs
+make deploy IMG=ghcr.io/k8s-lynq/lynq:1.2.1   # everything else
+```
+
+`make deploy`는 `kustomize edit set image`를 실행하므로 작업 트리의 `config/manager/kustomization.yaml`이 바뀝니다. 이 변경은 커밋하지 마세요.
+
+### 이미지만 바꾸기 [#image-only]
+
+두 버전 사이에 CRD, RBAC, 웹훅이 바뀌지 않았다면 이미지만 바꾸면 됩니다.
+
+```bash
+kubectl set image -n lynq-system deployment/lynq-controller-manager \
+  manager=ghcr.io/k8s-lynq/lynq:1.2.1
+```
+
+1.2.0과 1.2.1 사이에는 LynqForm과 LynqNode의 CRD가, 1.1.23과 1.2.0 사이에는 LynqHub의 CRD만 바뀌었습니다. 두 경우 모두 위의 CRD 단계를 먼저 실행한 뒤 `kubectl set image`를 실행하세요. 더 이전의 1.1.x에서 올린다면 오버레이 전체를 적용하세요. 이미지만 바꾸면 그사이 바뀐 RBAC이나 웹훅이 반영되지 않아 컨트롤러가 실행 중에 `Forbidden`이나 웹훅 오류를 냅니다.
+
+## 업그레이드한 뒤 확인하기 [#after-the-upgrade]
+
+```bash
+# The controller rolled out and runs the new image
+kubectl rollout status -n lynq-system deployment/lynq-controller-manager
+kubectl get deployment -n lynq-system lynq-controller-manager \
+  -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
+
+# The CRDs are the new ones (1.2.1 prints "object", 1.2.0 and earlier print an empty line)
+kubectl get crd lynqforms.operator.lynq.sh \
+  -o jsonpath='{.spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.hooks.type}{"\n"}'
+
+# Hubs keep syncing and nodes stay Ready
+kubectl get lynqhubs,lynqforms -A
+kubectl get lynqnodes -A
+kubectl logs -n lynq-system deployment/lynq-controller-manager --tail=100
+```
+
+각 LynqHub의 `READY`와 `FAILED` 수를 업그레이드 전과 비교하세요. 업그레이드 직후 `FAILED`가 크게 늘었다면, 대개 업그레이드가 잘못된 것이 아니라 릴리스 노트에 적힌 동작 변경 때문입니다. 1.2.1과 1.2.0의 변경은 아래에서 설명합니다.
+
+## 롤백하기 [#rolling-back]
+
+| 방법 | 명령 | 복원되는 것 |
+|---|---|---|
+| Helm | `helm history lynq -n lynq-system`으로 확인한 뒤 `helm rollback lynq <REVISION> -n lynq-system` | 이전 차트. 컨트롤러와 **CRD 모두** |
+| Kustomize | `ref`와 `newTag`를 되돌린 뒤 `kubectl apply -k lynq/` | 이전 컨트롤러와 **CRD 모두** |
+| 이미지만 | `kubectl rollout undo -n lynq-system deployment/lynq-controller-manager` | 컨트롤러만. CRD는 새 버전 그대로 |
+
+CRD 필드가 추가된 릴리스보다 이전으로 롤백하려면, 이전 버전이 읽지 못하는 설정을 먼저 제거하세요.
+
+1.2.1에서 1.2.0으로 롤백할 때는 모든 LynqForm에서 `spec.hooks`와 `spec.rollout.restartedAt`을 제거하세요. 1.2.0 CRD에는 이 필드가 없어서 API 서버가 버립니다. 그러면 훅이 더 이상 실행되지 않고, 다음 재시작도 일어나지 않습니다.
+
+1.2.0에서 1.1.x로 롤백할 때는 `source.type: postgresql`이나 `sqlite`를 쓰는 LynqHub를 모두 MySQL로 되돌리거나 삭제하세요. 1.1.x CRD에는 관련 필드가 없어서 API 서버가 버리고, 1.1.x 컨트롤러는 이런 LynqHub를 동기화하지 못합니다.
+
+이 밖의 설정은 이미지만 롤백해서 이전 컨트롤러를 새 CRD와 함께 써도 안전합니다. 1.2.0 CRD는 1.1.23 CRD의 내용을 모두 포함합니다.
+
+## 1.2.0에서 1.2.1로 업그레이드 [#upgrading-from-120-to-121]
+
+Kubernetes 최소 버전은 v1.28 그대로이고, RBAC과 웹훅 설정도 바뀌지 않았습니다. 아래에는 1.2.0을 운영하던 환경에서 체감할 변경만 모았습니다. 전체 목록은 [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md)에 있습니다.
+
+### LynqForm과 LynqNode CRD: 라이프사이클 훅과 `restartedAt` [#lynqform-and-lynqnode-crds-lifecycle-hooks-and-restartedat]
+
+LynqForm에 `spec.hooks`([라이프사이클 훅](/docs/concepts/lifecycle-hooks))와 `spec.rollout.restartedAt`([LynqForm 레퍼런스](/docs/reference/lynqform#rollout-configuration-v1116))이 추가됐습니다. LynqNode에는 `spec.hooks`와 `status.hooks`가 추가됐습니다. 컨트롤러보다 CRD를 먼저 적용하세요. Helm은 알아서 처리합니다. 새 CRD를 적용하기 전에는 API 서버가 이 필드를 받지 않습니다. 엄격한 필드 검증을 쓰면 요청을 거부하고, 그렇지 않으면 필드를 버립니다. ([#68](https://github.com/k8s-lynq/lynq/pull/68), [#78](https://github.com/k8s-lynq/lynq/pull/78))
+
+### Helm: `helm uninstall` 후에도 CRD가 남음 [#helm-the-crds-survive-helm-uninstall]
+
+1.2.1 차트는 CRD에 `helm.sh/resource-policy: keep`을 설정합니다(`crds.keep`, 기본값 `true`). 이제 `helm uninstall`을 실행해도 LynqHub, LynqForm, LynqNode가 삭제되지 않습니다. 이 설정은 릴리스를 1.2.1로 업그레이드한 뒤부터 적용됩니다. 그 전에 제거하면 CRD도 삭제됩니다. ([#66](https://github.com/k8s-lynq/lynq/pull/66))
+
+### `spec.metadata`의 레이블과 어노테이션이 클러스터에 반영됨 [#labels-and-annotations-from-specmetadata-reach-the-cluster]
+
+리소스의 `spec.metadata`에 적은 레이블과 어노테이션이 이제 실제로 적용됩니다. `labelsTemplate`, `annotationsTemplate`과 병합하며, 키가 겹치면 이 둘의 값을 씁니다. 1.2.0까지는 무시했습니다. **이 값을 설정한 리소스는 업그레이드 후 한 번 재적용되면서** 레이블과 어노테이션이 추가됩니다. Service 셀렉터나 NetworkPolicy가 새로 추가될 레이블을 선택하고 있지 않은지 확인하세요. ([#76](https://github.com/k8s-lynq/lynq/pull/76))
+
+### 제거한 NetworkPolicy, HPA, PDB를 정리함 [#removed-networkpolicies-hpas-and-pdbs-are-cleaned-up]
+
+1.2.0 이하에서는 LynqForm에서 NetworkPolicy, HorizontalPodAutoscaler, PodDisruptionBudget을 제거해도 클러스터에 남았고, LynqNode의 기록에서는 사라졌습니다. 1.2.1은 `status.appliedResources`에 아직 남아 있는 것만 정리합니다. 나머지는 직접 삭제하세요. ([#75](https://github.com/k8s-lynq/lynq/pull/75))
+
+### 알림 규칙과 Grafana 대시보드 [#alert-rules-and-the-grafana-dashboard]
+
+1.2.1에서는 라이프사이클 훅 알림 규칙 4개와 Grafana 대시보드의 Lifecycle Hooks 행이 추가됐습니다. 다시 적용하세요.
+
+```bash
+kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.1/config/prometheus/alerts.yaml
+# Grafana: re-import config/monitoring/grafana-dashboard.json from the v1.2.1 tag
+```
+
+## 1.1.23에서 1.2.0으로 업그레이드 [#upgrading-from-11x-to-120]
+
+Kubernetes 최소 버전은 v1.28 그대로입니다. 아래에는 1.1.23을 운영하던 환경에서 체감할 변경만 모았고, 항목마다 PR 링크를 달았습니다. 더 이전의 1.1.x에서 올린다면 [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md)에서 1.1.23까지의 변경도 읽어 보세요. 예를 들어 `progressDeadlineSeconds`는 1.1.23부터 동작하며, `LynqFormRolloutFailed` 알림도 이 버전에서 추가됐습니다.
+
+### LynqHub CRD: PostgreSQL과 SQLite [#lynqhub-crd-postgresql-and-sqlite]
+
+`spec.source`에 `postgresql`과 `sqlite`가 추가됐고, `type`에도 `mysql` 외에 `postgresql`과 `sqlite`를 쓸 수 있습니다. 새 검증 규칙에 따라 `type`에 해당하는 블록만 있어야 하고 다른 블록은 쓸 수 없습니다. 기존 MySQL용 LynqHub는 이미 이 규칙을 만족합니다. 컨트롤러보다 CRD를 먼저 적용하세요. Helm은 알아서 처리합니다. SQLite를 쓰려면 매니저에 네임스페이스별로 읽기 전용 마운트가 필요합니다(Helm에서는 `manager.volumes`와 `manager.volumeMounts`). [데이터소스 설정](/docs/guides/datasource)을 참고하세요. ([#56](https://github.com/k8s-lynq/lynq/pull/56))
+
+### Helm: `namespace.create`의 기본값을 비워 둠 [#helm-namespacecreate-defaults-to-unset]
+
+이제 `--set namespace.create=false` 없이 `helm install ... --namespace lynq-system --create-namespace`만으로 설치됩니다. 차트가 만든 네임스페이스는 업그레이드하거나 제거해도 삭제되지 않습니다. 필요한 네임스페이스 권한과, 릴리스가 `lynq-system` 밖에 있을 때 주의할 점은 [Helm 사용 시 주의할 점](#helm-things-to-watch)에 있습니다. ([#55](https://github.com/k8s-lynq/lynq/pull/55))
+
+### 충돌을 실패로 세지 않음 [#conflicts-are-no-longer-counted-as-failures]
+
+충돌 외에 다른 문제가 없는 LynqNode는 이제 `Degraded=True` / `ResourceConflicts`, `failedResources: 0`으로 표시됩니다. 1.1.x에서는 충돌이 있으면 항상 `ResourceFailuresAndConflicts`로 표시했습니다. 그에 따라 다음이 달라집니다.
+
+- `lynqnode_resources_failed`와 critical 알림 `LynqNodeResourcesFailed`에서 충돌만 있는 경우가 빠집니다. 충돌이 있으면 여전히 warning 알림 `LynqNodeResourcesConflicted`가 발생합니다. LynqNode가 `Degraded=True`이고 `Ready=False`이므로 critical 알림 `LynqNodeDegraded`와 `LynqNodeNotReady`도 발생합니다.
+- `LynqNodeResourcesMismatch`의 조건에 `lynqnode_resources_conflicted == 0`이 추가됐습니다.
+- LynqHub의 `failed` 수, `maxSkew`, LynqForm 롤아웃에서는 이런 LynqNode를 여전히 실패로 셉니다. 충돌한 리소스에 의존하는 리소스도 여전히 건너뜁니다.
+
+직접 만든 알림, 대시보드, 스크립트에서 `ResourceFailuresAndConflicts`를 찾거나 `failedResources > 0`을 충돌로 해석한다면 수정하세요. ([#54](https://github.com/k8s-lynq/lynq/pull/54))
+
+알림 규칙과 Grafana 대시보드는 어느 방법으로 설치했든 자동으로 업데이트되지 않으므로 직접 다시 적용해야 합니다. 1.2.0에서는 알림의 `runbook_url`도 `/docs/operate/runbooks`로 바뀌었습니다.
+
+```bash
+kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.1/config/prometheus/alerts.yaml
+# Grafana: re-import config/monitoring/grafana-dashboard.json from the v1.2.1 tag
+```
+
+### 주기적 강제 재적용에서 찾은 충돌이 계속 보임 [#a-conflict-found-by-the-periodic-force-reapply-now-stays-visible]
+
+1.1.x에서는 외부에서 `kubectl patch`로 Lynq가 관리하는 필드를 가져가도 `ResourceConflict` 이벤트가 한 번만 발생했습니다. 다음 reconcile에서는 LynqNode가 다시 정상으로 표시됐습니다. 1.2.0에서는 충돌을 해결할 때까지 LynqNode에 계속 표시됩니다. 업그레이드하고 약 10분(강제 재적용 주기 한 번) 안에 LynqNode에 충돌이 나타나고, 알림별 `for` 시간만큼 지속되면 알림이 발생합니다. **업그레이드 후 약 15분 안에 critical `LynqNodeDegraded`, 약 20분 안에 `LynqNodeResourcesConflicted`, 약 25분 안에 critical `LynqNodeNotReady` 알림이 올 수 있습니다.** 모두 1.1.x 때부터 있던 충돌입니다. 필드를 원래대로 돌려놓거나 해당 리소스에 `conflictPolicy: Force`를 설정해 해결하세요. ([#51](https://github.com/k8s-lynq/lynq/pull/51))
+
+### Deployment 준비 상태 기준이 엄격해짐 [#stricter-deployment-readiness]
+
+이제 이전 ReplicaSet의 Pod가 하나도 남지 않아야 Deployment를 Ready로 봅니다. `kubectl rollout status`가 기다리는 조건과 같습니다. RollingUpdate를 끝내지 못하는 Deployment(새 Pod는 계속 비정상 종료되고 이전 Pod가 트래픽을 받는 상태)도 1.1.x에서는 Ready로 보였습니다. 업그레이드하면 이런 Deployment는 Ready가 아닌 상태가 되고, `timeoutSeconds`가 지나면 실패합니다.
+
+LynqForm에 `maxSkew`가 설정되어 있고 LynqNode가 이미 현재 LynqForm generation을 반영했다면, LynqNode가 실패하는 즉시 롤아웃도 `Failed`가 됩니다. `progressDeadlineSeconds`를 기다리지 않습니다. 이 제한 시간은 아직 실패하지도, 업데이트를 마치지도 않은 LynqNode에만 적용되기 때문입니다. 업그레이드하기 전에 이런 Deployment를 찾으려면 다음 명령을 실행하세요.
+
+```bash
+kubectl get deployments -A -o json | jq -r '.items[]
+  | select((.status.replicas // 0) > (.status.updatedReplicas // 0))
+  | "\(.metadata.namespace)/\(.metadata.name)"'
+```
+
+이 목록에 계속 나오는 Deployment를 1.2.0에서는 실패로 보고합니다. 롤아웃을 고치거나, 실패를 감안하고 업그레이드하세요. ([#48](https://github.com/k8s-lynq/lynq/pull/48))
+
+### 템플릿으로 쓴 `targetNamespace`를 렌더링해 LynqNode에 저장함 [#templated-targetnamespace-is-rendered-into-the-lynqnode]
+
+업그레이드 후 첫 동기화 때, LynqHub는 `targetNamespace`가 `"{{ .uid }}-ns"` 같은 템플릿 상태로 남아 있는 LynqNode를 다시 씁니다. 저장하는 값은 렌더링한 네임스페이스로, 오브젝트가 이미 있는 네임스페이스와 같습니다. 이 쓰기는 `maxSkew`의 제한을 받지 않고 롤아웃도 시작하지 않습니다. 이 문제로 계속 실패하던 리소스는 저절로 복구됩니다.
+
+한 가지 경우에는 추적 방식이 달라집니다. 템플릿을 렌더링한 `targetNamespace`가 LynqNode의 네임스페이스와 같으면, 이제 같은 네임스페이스의 리소스로 취급합니다. ownerReference가 생기고 `lynq.sh/node`와 `lynq.sh/node-namespace` 레이블은 사라집니다. 이 레이블로 리소스를 찾고 있었다면 ownerReference를 쓰도록 바꾸세요. ([#50](https://github.com/k8s-lynq/lynq/pull/50))
+
+## 함께 보기 [#see-also]
+
+- [설치](/docs/install): 처음 설치하고 제거하는 방법
+- [Helm 차트 README](https://github.com/k8s-lynq/lynq/blob/main/chart/README.md): `namespace.create`를 포함한 모든 차트 값
+- [런북](/docs/operate/runbooks): 업그레이드 후 알림이 왔을 때 할 일
+- [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md): 모든 릴리스의 변경 사항

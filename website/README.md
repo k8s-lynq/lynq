@@ -24,7 +24,7 @@ npm run build               # static export to out/, plus redirect pages
 node scripts/check-links.mjs  # every internal link and #fragment in out/
 npm run visuals:studio      # Remotion Studio for the concept illustrations
 npm run visuals:render      # poster PNGs of every illustration → public/visuals/
-npm run visuals:paper -- <id>  # a paper cut-out video → public/visuals/<id>.mp4 (macOS only)
+npm run visuals:paper -- <id>  # a paper cut-out video → an mp4 in the temp folder (macOS only)
 ```
 
 ## Where things live
@@ -33,7 +33,7 @@ npm run visuals:paper -- <id>  # a paper cut-out video → public/visuals/<id>.m
 |---|---|
 | `content/docs/` | Docs pages (MDX). Sidebar order in each folder's `meta.json`. |
 | `content/examples/`, `content/blog/`, `content/pages/` | Examples gallery, blog posts, `/roadmap` |
-| `app/(home)/page.tsx` | Landing page. Inputs come from `../examples/`; no counts or claimed numbers. |
+| `app/(en)/(home)/page.tsx` | Landing page. Inputs come from `../examples/`; no counts or claimed numbers. |
 | `remotion/` | Concept illustrations. Follow the `lynq-visuals` skill. |
 | `components/tools/` | Form builder and dependency visualizer |
 | `tokens/lynq.json` | Every color, font and timing. `scripts/gen-tokens.mjs` writes the CSS and fails below WCAG AA. |

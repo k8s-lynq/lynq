@@ -1,0 +1,460 @@
+---
+title: "忽略指定字段"
+description: "用 ignoreFields 排除由 HPA、其他控制器或人工管理的字段，避免被 Lynq 覆盖。"
+source: "efaaf193309c"
+---
+`ignoreFields` 列出资源创建后 Lynq 不再同步的字段。这些字段由 HPA、其他控制器或人工管理，其余字段仍归 Lynq 管理。
+
+<Illustration id="field-ignore" />
+
+## 为什么需要 ignoreFields [#why-ignorefields-exists]
+
+`creationPolicy` 针对的是整个资源：
+
+- **`Once`**：只创建一次，之后所有字段都不再同步。
+- **`WhenNeeded`**（默认）：同步所有字段。
+
+如果 Deployment 的 `spec.replicas` 由 HPA 控制，两者都不合适，因为镜像、环境变量等其他配置仍由 Lynq 管理。
+
+## 用法 [#usage]
+
+`ignoreFields` 的值是 JSONPath 表达式，每个要忽略的字段写一条：
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+spec:
+  deployments:
+    - id: web-app
+      creationPolicy: WhenNeeded  # Default - continues syncing
+      ignoreFields:
+        - "$.spec.replicas"  # Let HPA control this
+        - "$.spec.template.spec.containers[0].resources"  # Allow manual tuning
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: "{{ .uid }}-web"
+        spec:
+          replicas: 3  # Initial value, then ignored
+          template:
+            spec:
+              containers:
+                - name: app
+                  image: "nginx:{{ .version }}"  # Continues to sync
+```
+
+## 调谐行为 [#reconciliation-behavior]
+
+### 首次创建 [#initial-creation]
+
+创建资源时，Lynq 会应用所有字段，包括要忽略的字段。因此资源的初始状态就是模板中的完整 spec。
+
+### 后续调谐 [#subsequent-reconciliations]
+
+资源已存在时，Lynq 会先调整期望状态，再应用（见 `internal/fieldfilter` 中的 `PreserveIgnoredFields`）：
+
+1. 忽略的路径在集群中存在：把集群中的值复制到期望状态。
+2. 忽略的路径在集群中不存在：从期望状态中删除该路径。
+3. 用 SSA 应用结果。
+
+这样，忽略的字段保持集群中的值，其他字段都以模板为准。
+
+## 示例 [#example-scenario]
+
+### 第 1 步：首次部署 [#step-1-initial-deployment]
+
+模板如下：
+
+```yaml
+ignoreFields: ["$.spec.replicas"]
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+        - name: app
+          image: nginx:1.20
+```
+
+Lynq 创建 Deployment，此时 `replicas: 3`，`image: nginx:1.20`。
+
+### 第 2 步：HPA 扩容 [#step-2-hpa-scales-up]
+
+HPA 把 Deployment 扩到 `replicas: 5`。
+
+### 第 3 步：修改模板 [#step-3-template-update]
+
+在模板中更换镜像：
+
+```yaml
+ignoreFields: ["$.spec.replicas"]
+spec:
+  replicas: 3  # Template still shows 3
+  template:
+    spec:
+      containers:
+        - name: app
+          image: nginx:1.21  # Image updated
+```
+
+### 第 4 步：调谐 [#step-4-reconciliation]
+
+1. 集群当前状态：`replicas: 5`，`image: nginx:1.20`。
+2. 模板中的期望状态：`replicas: 3`，`image: nginx:1.21`。
+3. Lynq 把集群中的 `replicas: 5` 复制到期望状态。
+4. Lynq 应用 `replicas: 5` 和 `image: nginx:1.21`。
+
+最终，Deployment 保留了 HPA 设置的 `replicas: 5`，镜像则按模板更新为 `image: nginx:1.21`。
+
+## 支持的 JSONPath 表达式 [#supported-jsonpath-expressions]
+
+路径由 [ojg/jp](https://github.com/ohler55/ojg) 库解析，支持标准 JSONPath 语法。
+
+### 普通路径 [#basic-path-navigation]
+
+```yaml
+ignoreFields:
+  # Simple field
+  - "$.spec.replicas"
+
+  # Nested field
+  - "$.spec.template.spec.securityContext"
+
+  # Deeply nested field
+  - "$.spec.template.spec.containers[0].image"
+```
+
+### 数组元素 [#array-element-access]
+
+```yaml
+ignoreFields:
+  # First container's image
+  - "$.spec.template.spec.containers[0].image"
+
+  # Second container's resources
+  - "$.spec.template.spec.containers[1].resources"
+
+  # Init container resources
+  - "$.spec.template.spec.initContainers[0].resources"
+```
+
+### 通配符 [#wildcard-support]
+
+```yaml
+ignoreFields:
+  # All containers' images
+  - "$.spec.template.spec.containers[*].image"
+
+  # All containers' environment variables
+  - "$.spec.template.spec.containers[*].env"
+
+  # All init containers' resources
+  - "$.spec.template.spec.initContainers[*].resources"
+```
+
+### 含特殊字符的键 [#map-keys-with-special-characters]
+
+```yaml
+ignoreFields:
+  # Annotation with dots and slashes
+  - "$.metadata.annotations['app.kubernetes.io/version']"
+
+  # Label with special chars
+  - "$.metadata.labels['app.kubernetes.io/managed-by']"
+
+  # ConfigMap data key
+  - "$.data['application.properties']"
+```
+
+## 常见用途 [#common-use-cases]
+
+### 1. 由 HPA 控制副本数 [#1-hpa-controlled-replicas]
+
+HPA 管理副本数，其余由 Lynq 管理：
+
+```yaml
+deployments:
+  - id: api-server
+    ignoreFields:
+      - "$.spec.replicas"
+    spec:
+      replicas: 3  # Initial/default value
+      # ... rest of spec
+```
+
+### 2. 手动调整容器资源 [#2-manual-resource-tuning]
+
+容器的 CPU 和内存由人工调整，镜像仍由 Lynq 同步：
+
+```yaml
+deployments:
+  - id: backend
+    ignoreFields:
+      - "$.spec.template.spec.containers[0].resources"
+    spec:
+      template:
+        spec:
+          containers:
+            - name: app
+              image: "backend:{{ .version }}"  # Syncs
+              resources:  # Ignored after creation
+                limits:
+                  memory: "2Gi"
+```
+
+### 3. 多个容器 [#3-multiple-containers]
+
+不同容器忽略不同的字段：
+
+```yaml
+deployments:
+  - id: multi-container-app
+    ignoreFields:
+      # Main app: ignore resources
+      - "$.spec.template.spec.containers[0].resources"
+      # Sidecar: ignore image (updated separately)
+      - "$.spec.template.spec.containers[1].image"
+    spec:
+      template:
+        spec:
+          containers:
+            - name: app
+              image: "app:latest"
+            - name: sidecar
+              image: "sidecar:stable"
+```
+
+### 4. 用通配符批量忽略 [#4-bulk-ignoring-with-wildcards]
+
+用通配符忽略所有容器的同一字段：
+
+```yaml
+deployments:
+  - id: microservice
+    ignoreFields:
+      # All containers can be manually scaled
+      - "$.spec.template.spec.containers[*].resources.limits"
+      # All containers' liveness probes can be tuned
+      - "$.spec.template.spec.containers[*].livenessProbe"
+```
+
+## 校验 [#validation]
+
+### 准入 Webhook [#admission-webhook]
+
+表达式无法解析时，LynqForm 的校验 Webhook 会拒绝：
+
+```bash
+# Valid
+ignoreFields: ["$.spec.replicas"]  ✅
+
+# Invalid - missing $ prefix
+ignoreFields: ["spec.replicas"]  ❌
+Error: invalid JSONPath "spec.replicas"
+
+# Invalid - malformed bracket
+ignoreFields: ["$[invalid"]  ❌
+Error: invalid JSONPath "$[invalid"
+```
+
+### 运行时行为 [#runtime-behavior]
+
+路径在集群对象中匹配不到内容（字段不存在、数组下标越界、类型不符）时，不会报错。Lynq 从期望状态中删除该路径，然后继续应用。
+
+## 与策略的关系 [#interaction-with-policies]
+
+### CreationPolicy: Once [#creationpolicy-once]
+
+设置 `creationPolicy: Once` 后，`ignoreFields` 不起作用：
+
+```yaml
+deployments:
+  - id: init-job
+    creationPolicy: Once
+    ignoreFields: ["$.spec.replicas"]  # No effect - resource never reconciled
+```
+
+`Once` 资源创建后不会再次应用，没有字段需要过滤，所以 LynqNode 控制器不会使用它的 `ignoreFields`。
+
+### ConflictPolicy [#conflictpolicy]
+
+忽略的字段不会引起冲突：
+
+```yaml
+deployments:
+  - id: app
+    conflictPolicy: Stuck
+    ignoreFields: ["$.spec.replicas"]
+```
+
+其他控制器修改 `replicas` 后，Lynq 应用的仍是集群中的值，所以不会冲突。
+
+### DeletionPolicy [#deletionpolicy]
+
+`ignoreFields` 不影响删除：
+
+```yaml
+deployments:
+  - id: app
+    deletionPolicy: Retain
+    ignoreFields: ["$.spec.replicas"]
+```
+
+删除 LynqNode 时，资源去留仍由 `deletionPolicy` 决定。在这个例子中，Deployment 会保留。
+
+## 最佳实践 [#best-practices]
+
+### 1. 写明忽略的原因 [#1-document-why-fields-are-ignored]
+
+```yaml
+deployments:
+  - id: api-server
+    # Replicas controlled by HPA based on CPU/memory
+    ignoreFields: ["$.spec.replicas"]
+```
+
+### 2. 优先用具体路径，少用通配符 [#2-use-specific-paths-over-wildcards]
+
+```yaml
+# ✅ Good - explicit and clear
+ignoreFields:
+  - "$.spec.template.spec.containers[0].resources"
+
+# ⚠️ Use with caution - affects all containers
+ignoreFields:
+  - "$.spec.template.spec.containers[*].resources"
+```
+
+### 3. 先在预发布环境测试 [#3-test-ignored-fields-in-staging]
+
+上生产环境之前，确认三点：
+
+1. 新建的资源包含要忽略的字段。
+2. 手动修改忽略的字段后，改动不会被覆盖。
+3. 在模板中修改其他字段，能正常应用。
+
+### 4. 监控漂移 [#4-monitor-drift]
+
+Lynq 不再修正忽略的字段，需要你自己用指标来监控：
+
+```promql
+# Alert if replicas drift significantly from template
+# Compare cluster state against the desired replicas value carried in the
+# rendered LynqNode spec (kube-state-metrics on Deployments + an exporter
+# that surfaces the LynqForm's templated replica count).
+abs(
+  kube_deployment_spec_replicas - 3
+) > 10
+```
+
+## 故障排查 [#troubleshooting]
+
+### 问题：忽略的字段仍被覆盖 [#issue-ignored-field-still-being-overwritten]
+
+检查以下几点：
+
+1. `creationPolicy` 是 `WhenNeeded`（默认值）。
+2. JSONPath 表达式有效。
+3. 路径与字段结构完全一致。
+
+```bash
+# Verify JSONPath
+kubectl get lynqnode -o yaml
+# Check ignoreFields syntax
+```
+
+### 问题：模板改动没有生效 [#issue-template-changes-not-applying]
+
+常见原因有两个：
+
+1. 误把该字段写进了 `ignoreFields`。
+2. JSONPath 有拼写错误。
+
+```yaml
+# Wrong
+ignoreFields: ["$.spec.template.spec.container[0].image"]
+                                          # ^^^ missing 's'
+
+# Correct
+ignoreFields: ["$.spec.template.spec.containers[0].image"]
+```
+
+### 问题：准入校验报错 [#issue-validation-error-on-admission]
+
+检查 JSONPath 语法：
+
+```bash
+# Test JSONPath locally
+echo '{"spec":{"replicas":3}}' | jq '.spec.replicas'
+
+# Valid JSONPath must start with $
+ignoreFields: ["$.spec.replicas"]  ✅
+ignoreFields: ["spec.replicas"]    ❌
+```
+
+## 性能 [#performance-considerations]
+
+应用带有 `ignoreFields` 的已有资源时，Lynq 每次都要解析这些表达式（`internal/apply/ssa.go` 中的 `fieldfilter.NewFilter`），并逐条查找。仓库中没有这项开销的基准测试，因此这里不给出数字。
+
+## 迁移指南 [#migration-guide]
+
+### 给已有资源添加 ignoreFields [#adding-ignorefields-to-existing-resources]
+
+**第 1 步**：确定要忽略哪些字段。
+
+```bash
+# Check what's being managed
+kubectl get deployment myapp -o yaml | grep replicas
+```
+
+**第 2 步**：写进模板。
+
+```yaml
+deployments:
+  - id: myapp
+    ignoreFields: ["$.spec.replicas"]
+    # ... existing spec
+```
+
+**第 3 步**：应用模板。
+
+```bash
+kubectl apply -f lynqnode-template.yaml
+```
+
+**第 4 步**：检查结果。
+
+```bash
+# Make a manual change
+kubectl scale deployment myapp --replicas=10
+
+# Update template (change something else)
+# Apply template
+
+# Verify replicas unchanged
+kubectl get deployment myapp -o jsonpath='{.spec.replicas}'
+# Should still show 10
+```
+
+### 移除 ignoreFields [#removing-ignorefields]
+
+移除 `ignoreFields` 后，下一次调谐就会用模板中的值覆盖集群中的值。
+
+```yaml
+# Before
+ignoreFields: ["$.spec.replicas"]  # replicas=10 in cluster
+spec:
+  replicas: 3  # template value
+
+# After removal
+ignoreFields: []  # ← Removed
+
+# Next reconciliation: replicas will be reset to 3
+```
+
+## 相关功能 [#related-features]
+
+- [策略](/docs/concepts/policies)：资源管理策略
+- [依赖](/docs/concepts/dependencies)：资源创建顺序
+- [模板](/docs/guides/templates)：模板变量

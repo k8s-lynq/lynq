@@ -1,0 +1,190 @@
+---
+title: "LynqHub: API-Referenz"
+description: "API-Referenz der CRD LynqHub: Datenbankverbindung in spec.source, syncInterval, valueMappings, Statusfelder und mehrere LynqForms an einem Hub."
+source: "39cf1cad7065"
+---
+**Kind:** `LynqHub`  
+**API-Version:** `operator.lynq.sh/v1`  
+**Gruppe:** `operator.lynq.sh`
+
+Der LynqHub verbindet sich mit einer Datenbank und fragt in einstellbaren Intervallen die aktiven Zeilen ab. Passend dazu legt er LynqNodes an und löscht sie. Mehrere LynqForms können auf denselben Hub verweisen.
+
+→ [Datenquelle konfigurieren](/docs/guides/datasource) · [API-Übersicht](/docs/reference/api)
+
+## Spec [#spec]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: my-hub
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql                      # mysql, postgresql, or sqlite
+    mysql:
+      host: string                   # MySQL hostname or IP (required)
+      port: 3306                     # MySQL port (default: 3306)
+      username: string               # Database username (required)
+      passwordRef:
+        name: string                 # Kubernetes Secret name (optional; omit for passwordless)
+        key: string                  # Secret key containing password
+      database: string               # Database name (required)
+      table: string                  # Table or view name (required)
+    syncInterval: "1m"               # Poll frequency, e.g. 30s, 1m, 5m (default 30s)
+
+  valueMappings:
+    uid: string                      # Column mapping for unique node ID (required)
+    activate: string                 # Column mapping for activation flag (required)
+    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.3.0
+
+  extraValueMappings:                # Optional additional column → variable mappings
+    planId: subscription_plan        # Available as {{ .planId }} in templates
+    region: deployment_region        # Available as {{ .region }} in templates
+```
+
+### Felder von `spec.source.mysql` [#specsourcemysql-fields]
+
+| Feld | Typ | Pflicht | Bedeutung |
+|-------|------|----------|-------------|
+| `host` | string | ✓ | Hostname oder IP-Adresse des MySQL-Servers |
+| `port` | integer | | Port des MySQL-Servers (Standard: `3306`) |
+| `username` | string | ✓ | Datenbankbenutzer |
+| `passwordRef.name` | string | | Name des Secrets (bei Verbindungen ohne Passwort weglassen) |
+| `passwordRef.key` | string | | Schlüssel im Secret |
+| `database` | string | ✓ | Name der Datenbank |
+| `table` | string | ✓ | Tabelle oder View, die der Hub abfragt |
+
+### Felder von `spec.source.postgresql` [#specsourcepostgresql-fields]
+
+Setze `host`, `username`, `database` und `table`. Der Standardport ist `5432`. In `schema` gibst du das Schema der Tabelle oder View an. Lynq setzt jeden Namen einzeln in Anführungszeichen, Groß- und Kleinschreibung bleiben also erhalten. Für ein Passwort verweisen `passwordRef.name` und `passwordRef.key` auf ein Secret im Namespace des Hubs.
+
+Der Standard für `sslMode` ist `verify-full`. Er prüft Zertifikatskette und Hostname gegen den Truststore des Managers. Möglich sind außerdem `verify-ca`, `require` und `disable`.
+
+### Felder von `spec.source.sqlite` [#specsourcesqlite-fields]
+
+In `file` steht ein reiner Dateiname, in `table` eine Tabelle oder View. Der Manager liest die Datei unter `/var/lib/lynq/sqlite/<hub namespace>/`. Dieses Verzeichnis muss das Team, das den Cluster verwaltet, in jedem Manager-Replica mounten, das die Arbeit übernehmen kann. Wie das geht und was bei Snapshots gilt, steht unter [Verbindung zu SQLite](/docs/guides/datasource#sqlite-connection).
+
+### `spec.source.syncInterval` [#specsourcesyncinterval]
+
+Dauer im Format `<number><unit>`, mit der Einheit `s`, `m` oder `h`. Ohne Angabe gilt `30s`.
+
+| Wert | Bedeutung |
+|-------|---------|
+| `30s` | Alle 30 Sekunden (Standard) |
+| `1m` | Jede Minute (für Produktion empfohlen) |
+| `5m` | Alle 5 Minuten (für große Installationen) |
+
+### `spec.valueMappings` [#specvaluemappings]
+
+Ordnet Datenbankspalten den beiden Template-Variablen zu, die jeder Hub braucht.
+
+| Schlüssel | Pflicht | Zweck |
+|-----|----------|---------|
+| `uid` | ✓ | Spalte für `.uid`: die eindeutige Kennung des LynqNodes, Teil der Ressourcennamen |
+| `activate` | ✓ | Spalte für `.activate`: ob die Zeile aktiv ist |
+| `hostOrUrl` | Veraltet | Soll in v1.3.0 wegfallen. Nimm stattdessen `extraValueMappings` + `toHost()` |
+
+**Diese Werte gelten bei `activate` als aktiv:** `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Alle anderen, auch `NULL`, gelten als inaktiv.
+
+### `spec.extraValueMappings` [#specextravaluemappings]
+
+Optionale Zuordnungen der Form `templateVariable: databaseColumn`. Jeder Eintrag ergibt eine weitere Variable in allen Templates für die LynqNodes dieses Hubs.
+
+```yaml
+extraValueMappings:
+  planId: subscription_plan   # → {{ .planId }}
+  region: aws_region          # → {{ .region }}
+  nodeUrl: node_url           # → {{ .nodeUrl | toHost }} for hostname extraction
+```
+
+## Status [#status]
+
+```yaml
+status:
+  observedGeneration: int64
+  referencingTemplates: int32        # Number of LynqForms referencing this hub
+  desired: int32                     # referencingTemplates × activeRows
+  ready: int32                       # LynqNodes with Ready=True
+  failed: int32                      # LynqNodes with reconciliation failures
+  conditions:
+  - type: Ready
+    status: "True" | "False" | "Unknown"
+    reason: string
+    message: string
+    lastTransitionTime: timestamp
+```
+
+### So entsteht `status.desired` [#statusdesired-calculation]
+
+```
+desired = referencingTemplates × activeRows
+```
+
+Bei 3 aktiven Zeilen und 2 LynqForms am Hub steht dort `desired: 6`.
+
+Gehört ein LynqNode nicht mehr dazu, löscht ihn der Hub. Vorher hält er den Grund in dessen Annotation `lynq.sh/delete-reason` fest (`row-deleted`, `deactivated` oder `form-unlinked`). [Delete-Hooks](/docs/concepts/lifecycle-hooks) lesen ihn als `.deleteReason`.
+
+### Gründe der Condition Ready [#ready-condition-reasons]
+
+| Grund | Status | Bedeutung |
+|--------|--------|---------|
+| `DatabaseConnected` | True | Der Manager hat die Datenquelle erfolgreich abgefragt |
+| `DatabaseConnectionFailed` | False | Verbindung oder Abfrage ist gescheitert |
+
+Scheitert das Lesen, meldet der Hub das Warning-Event `DatabaseQueryFailed`, und die vorhandenen LynqNodes bleiben. Ist das Lesen erfolgreich, aber keine Zeile aktiv, kann der Hub LynqNodes entfernen.
+
+## Validierung [#validation]
+
+Der Admission-Webhook prüft:
+- `spec.valueMappings` muss `uid` und `activate` enthalten
+- `spec.source.syncInterval` muss zu `^\d+(s|m|h)$` passen
+- Es gibt genau einen Verbindungsblock, und er passt zu `spec.source.type`.
+
+## Beispiel [#example]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: production-nodes
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    mysql:
+      host: mysql.default.svc.cluster.local
+      port: 3306
+      username: node_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+      database: saas_db
+      table: node_configs
+    syncInterval: 1m
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    planId: subscription_plan
+    region: deployment_region
+```
+
+## Alle Felder [#all-fields]
+
+Alle Felder der CRD, direkt aus dem Schema gelesen. Was mehr Erklärung braucht, steht in den Abschnitten oben.
+
+### Spec [#spec-1]
+
+<CrdFields kind="LynqHub" root="spec" />
+
+### Status [#status-1]
+
+<CrdFields kind="LynqHub" root="status" />
+
+## Siehe auch [#see-also]
+
+- [Datenquelle konfigurieren](/docs/guides/datasource): Verbindung, Spaltenzuordnung, Muster für Views
+- [LynqForm-API](/docs/reference/lynqform): Bauplan der Ressourcen
+- [LynqNode-API](/docs/reference/lynqnode): Status der LynqNodes
+- [API-Übersicht](/docs/reference/api): gemeinsame Typen und kubectl-Befehle

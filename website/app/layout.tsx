@@ -1,6 +1,5 @@
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import type { Metadata, Viewport } from 'next';
-import { Provider } from '@/components/provider';
 import { HOME_CARD, shareMetadata } from '@/lib/og-metadata';
 import { appName, definition, siteUrl, tagline } from '@/lib/shared';
 import './global.css';
@@ -38,7 +37,7 @@ export default function Layout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="en" className={`${inter.variable} ${jetbrains.variable}`} suppressHydrationWarning>
       <body className="flex min-h-screen flex-col font-sans">
-        <Provider>{children}</Provider>
+        {children}
       </body>
     </html>
   );

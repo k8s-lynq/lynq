@@ -1,0 +1,127 @@
+---
+title: "ライフサイクルフック：変更の反映前や行の削除後に Job を実行する"
+description: "LynqForm から、LynqNode の変更を適用する前、Ready になったあと、削除の前後に Job を実行できるようになりました。マイグレーション、スモークテスト、クラスター外の片付けに使えます。"
+date: 2026-12-08
+author: Lynq Team
+tags: [hooks, lifecycle, operations]
+source: "86b3b0288e2d"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "hooks") */}
+
+Lynq 1.2.1 から、LynqForm で LynqNode ごとに4つのタイミングで Job を実行できるようになりました。変更を適用する前（`preApply`）、Ready になったあと（`postApply`）、リソースを片付ける前と後（`preDelete`、`postDelete`）です。これで、Kubernetes オブジェクトでは表せない作業も任せられます。新しいイメージが起動する前に終わっていなければならないスキーマのマイグレーション、LynqNode がいつ Ready になるかを決めるスモークテスト、行がなくなったときのデータベースブランチや DNS レコード、アカウントの削除などです。
+
+## フックで解決すること [#what-problem-do-hooks-solve]
+
+これまで LynqForm に書けるのは、オブジェクトだけでした。それ以外の作業には2つの回避策がありましたが、どちらにも抜けがありました。
+
+- **Job を LynqNode のリソースにする**：`creationPolicy: Once` を付けると、作成時に一度実行されるだけです。次のイメージのマイグレーションを実行する場所がありません。付けなければ、Job の spec が変わるたびに実行されます。しかも、すべてのリソースの `dependIds` にその Job を書かない限り、本来先に終わるべき Deployment の更新と同時に走ります。
+- **Lynq の外で片付ける**：LynqNode がなくなれば、行の Kubernetes オブジェクトもなくなります。でも、データベース、バケット、DNS レコードは残ります。行がなくなったことに気づく仕組みが別に必要で、それでは Lynq が不要にしたはずのリコンサイルのループを、また自分で作ることになります。
+
+フックなら、どちらも LynqNode のライフサイクルの中で扱えます。ルールは1つです。**`preApply` フックが成功するまで変更は何も適用されず、削除時のフックが成功するまで LynqNode は削除されません。**
+
+## 各フックのタイミング [#when-does-each-hook-run]
+
+```mermaid
+stateDiagram-v2
+  [*] --> PreApply: 新しいリビジョン
+  PreApply --> Applying: preApply フックが成功
+  Applying --> PostApply: すべてのリソースが Ready
+  PostApply --> Synced: postApply フックが成功
+  Synced --> PreApply: 次のリビジョン
+  PreApply --> Failed
+  PostApply --> Failed
+  Failed --> PreApply: 次のリビジョン、または再試行の指示
+```
+
+**リビジョン**とは、LynqNode のあるべき状態のことで、リソース、適用時のフック、行の値からなります。LynqForm や行を変えると新しいリビジョンになり、適用時のフックが1回実行されます。`spec.rollout.restartedAt` による再起動も同じです。ドリフトを直すための定期的な再適用や、Deployment が Pod を失った場合は新しいリビジョンにならないので、フックは実行されません。
+
+| フック | 実行のタイミング | 成功するまで止まるもの |
+|---|---|---|
+| `preApply` | リビジョンを適用する前 | リビジョン全体（孤立リソースの片付けも含む） |
+| `postApply` | リビジョンのすべてのリソースが Ready になったとき | LynqNode の `Ready` コンディション |
+| `preDelete` | LynqNode が削除されるとき | リソースの片付け |
+| `postDelete` | リソースを片付けたあと | LynqNode のファイナライザー |
+
+## フックのある LynqForm の例 [#what-does-a-lynqform-with-hooks-look-like]
+
+フックは `batch/v1` の Job で、LynqForm のリソースと同じようにテンプレートで書きます。次の LynqForm は、リビジョンごとに適用前のマイグレーションと適用後のスモークテストを実行し、行がなくなると別れの挨拶を出力します。
+
+<RepoFile path="examples/lifecycle-hooks/lynqform.yaml" />
+
+フックでは LynqNode の変数に加えて、`.hook.stage`、`.hook.id`、`.hook.revision` を使えます。削除時のフックでは `.deleteReason` も使えます。LynqHub は LynqNode を削除した理由（`row-deleted`、`deactivated`、`form-unlinked`。`kubectl delete` なら `manual`）を記録します。そのため `postDelete` フックで、無効にした顧客のデータはアーカイブし、行を削除した顧客のデータは消す、といった使い分けができます。
+
+## クラスターで動かしてみる [#what-does-it-look-like-on-a-cluster]
+
+この LynqForm を、kind 上で `customer-web` サンプルの LynqHub に適用しました。新しい行ごとに、Deployment を作る前に `migrate` が、Ready になったあとに `smoke` が実行されました。`HOOK` 列を見ると、リビジョンが完了したことがわかります。
+
+<Captured name="hk-01-get-nodes" />
+
+順序は LynqNode のイベントで確認できます。`migrate` が成功するまで何も適用されず、`smoke` はリソースが Ready になってから始まりました。
+
+<Captured name="hk-03-events" />
+
+acme の行の `image` を変えると新しいリビジョンになり、適用時のフックが2つとも、もう一度だけ実行されました。Lynq は Job をフックごとに1つ残し、対象のリビジョンをラベルに付けます。
+
+<Captured name="hk-06-jobs-after-update" />
+
+acme の `active` を false にすると、LynqNode が削除されました。リソースを片付けたあとに `postDelete` フックが動き、LynqNode が削除された理由を読み取りました。
+
+<Captured name="hk-08-farewell-logs" />
+
+ここで確認したのは、1つの LynqNode での実行順序と削除の理由です。フックが失敗した場合は、[ランブック](/docs/operate/runbooks#lifecycle-hook-alerts)で説明しています。
+
+## フックが失敗したとき [#what-happens-when-a-hook-fails]
+
+適用時のフックと削除時のフックでは、失敗したときの動作が違います。失敗の代償が違うからです。
+
+- **適用時のフックは、Lynq が自動で再試行することはありません。** 途中で失敗したマイグレーションは、止まって待つより、勝手にもう一度実行されるほうが危険なことがあるからです。LynqNode は理由 `HookFailed` で `Degraded` になり、`lynqnode_hook_failed` が 1 になります。修正して新しいリビジョンにするか、次のコマンドで再試行を指示します。`kubectl annotate lynqnode <name> lynq.sh/retry-hooks="$(date +%s)" --overwrite`
+- **削除時のフックは、自動で再試行します。** ファイナライザーが残ると、Namespace と LynqHub の削除も止まってしまうからです。間隔は30秒から最大5分まで延びていきます。フックが成功する見込みがなければ、LynqNode に `lynq.sh/skip-hooks: "true"` アノテーションを付けると、フックなしで削除が完了します。
+
+どちらも `failurePolicy: Ignore` にすると、失敗を記録して先へ進みます。
+
+`postApply` の失敗は、ロールアウトにも影響します。`maxSkew` を設定した LynqForm では、その LynqNode が失敗と数えられて更新枠を使ったままになり、ロールアウトが止まります。Deployment が Ready にならないときと同じです。つまり、スモークテストがロールアウトの関門にもなります。
+
+## フックの状態を見る [#how-do-i-see-what-a-hook-is-doing]
+
+`kubectl get lynqnodes` には `HOOK` 列があり、LynqNode が実行中の Job は `status.hooks` で確認できます。実行のたびに `HookStarted` と、結果に応じて `HookSucceeded`、`HookFailed`、`HookTimedOut` のいずれかのイベントが記録されます。同じ内容は、LynqNode とフックごとのメトリクスでも見られます。
+
+| メトリクス | わかること |
+|---|---|
+| `lynqnode_hook_failed`、`lynqnode_hook_running` | LynqNode とフックごとの現在の状態 |
+| `lynqnode_hook_started_timestamp_seconds`、`lynqnode_hook_attempt` | 実行にかかっている時間と、何回目の試行か |
+| `lynqnode_hook_runs_total`、`lynqnode_hook_duration_seconds` | 結果と所要時間の推移 |
+| `lynqnode_hook_skipped_total` | 実行されなかった削除時のフックと、無視された失敗 |
+
+付属のアラートルールには `LynqHookFailed`、`LynqDeletionBlockedByHook`、`LynqHookRunningLong`、`LynqHookSkipped` が加わりました。それぞれに[ランブック](/docs/operate/runbooks#lifecycle-hook-alerts)があります。
+
+## この設計にした理由 [#why-are-hooks-designed-this-way]
+
+- **状態は `status.hooks` に保存し、Job の名前は毎回同じになります。** コントローラーが再起動しても、同じ status を読んで同じ Job を見つけます。1つのリビジョンでマイグレーションが2回実行されることはありません。
+- **実行中のフックは中断しません。** マイグレーションの途中で新しいリビジョンが来たら、その Job が終わるのを待ちます。置き換えられた古いリビジョンは、そのまま適用されずに終わります。
+- **削除時のフックの Job には、所有者を付けません。** フォアグラウンド削除では、ガベージコレクターが実行中の Job を LynqNode と一緒に消してしまうためです。代わりに `ttlSecondsAfterFinished` で削除されます。
+
+2つのステートマシンを含む設計の全体は、[`docs/design/lifecycle-hooks.md`](https://github.com/k8s-lynq/lynq/blob/main/docs/design/lifecycle-hooks.md) にあります。
+
+## フックでできないこと [#what-do-hooks-not-do]
+
+- **フックは LynqNode ごとに実行されます。** すべての LynqNode で共有するデータベースのマイグレーションは、LynqNode の数だけ実行されます。何度実行しても問題ないように書くか、Lynq の外で実行します。
+- **LynqForm 単位のフックはありません。** ロールアウト全体で一度だけ実行することはできません。
+- **`postApply` は、古い Pod の終了中に始まることがあります。** スモークテストにはタイムアウトを付けてください。私たちの最初のスモークテストは、タイムアウトなしで `wget` を呼んでいました。イメージの変更後に終了中の Pod へつながり、フックの120秒を使い切ってしまいました。いまのサンプルは `wget -T 5` を使い、Job の `backoffLimit` で再試行します。
+- **フックから見えるのは、すでにある Secret だけです。** LynqNode の最初の `preApply` の時点では、その LynqNode 自身のリソースである Secret はまだ作られていません。
+- **`failurePolicy: Fail` のフックは、処理を止めます。** 成功するか、再試行やスキップを指示するか、`Ignore` に変えるまで先へ進みません。それが狙いですが、壊れたフックがロールアウトを止める原因にもなります。
+
+## よくある質問 [#faq]
+
+### Job 以外のものをフックで実行できる？ [#can-a-hook-run-something-other-than-a-job]
+
+いいえ。フックは `batch/v1` の Job だけで、ほかの Kind は Webhook が拒否します。Job なら、完了、失敗、期限を Lynq が判断できます。
+
+### ドリフトを直す10分ごとの再適用でも、フックは実行される？ [#do-hooks-run-again-every-ten-minutes-when-lynq-re-applies-to-correct-drift]
+
+いいえ。フックはリビジョンごとに1回だけ実行されます。再適用してもリビジョンは変わりません。
+
+### 対象がすでになくなっていても、削除時のフックは実行される？ [#does-a-delete-hook-run-when-its-target-is-already-gone]
+
+実行されることがあります。やることが残っていなくても成功するように書いてください。削除時のフックは、対象がなくなったあとに実行されることがあります。また、結果を記録する前にコントローラーが再起動すると、どのフックも再実行される可能性があります。
+
+すべてのフィールドとデフォルト値は、[ライフサイクルフック](/docs/concepts/lifecycle-hooks)にあります。

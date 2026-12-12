@@ -1,0 +1,515 @@
+---
+title: "依赖管理"
+description: "在 Lynq 中用依赖图定义资源顺序：基于 DAG 的拓扑排序、环检测、就绪等待和失败处理。"
+source: "f707a842eae5"
+---
+Lynq 按拓扑顺序应用 LynqNode 的资源。`dependIds` 声明先后顺序；如果被依赖的资源设置了 `waitForReady`，依赖它的资源会等到它就绪。
+
+## 定义依赖 [#defining-dependencies]
+
+用 `dependIds` 字段指定依赖：
+
+<Callout type="info" title="语法">
+
+`dependIds` 是一个资源 ID 数组。LynqNode 控制器先应用其中列出的资源，再应用当前资源。如果列出的资源设置了 `waitForReady: true`（默认），还要等它就绪。
+
+</Callout>
+
+```yaml
+deployments:
+  - id: app
+    dependIds: ["secret"]  # Wait for secret first
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ... deployment spec
+```
+
+## 依赖解析 [#dependency-resolution]
+
+### 拓扑排序 [#topological-sort]
+
+资源按依赖顺序应用：
+
+```mermaid
+flowchart LR
+    secret --> app --> svc
+```
+
+### 环检测 [#cycle-detection]
+
+循环依赖会被拒绝：
+
+<Illustration id="dependency-cycle" />
+
+<Callout type="warn" title="为什么会失败">
+
+依赖解析基于 DAG，有环就排不出应用顺序。LynqForm 的校验 Webhook 会拒绝有环的 LynqForm，它的 `failurePolicy` 是 `Fail`，所以这样的 LynqForm 不会存入集群。万一存进去了（早于 Webhook 创建，或 Webhook 配置被删除），LynqNode 的资源一个都不会应用：LynqNode 报告 `Ready=False`（原因 `DependencyError`）和 `Degraded=True`（原因 `DependencyCycle`），LynqForm 控制器发出 `DependencyValidationFailed` 事件。
+
+</Callout>
+
+```yaml
+# ❌ This will fail
+- id: a
+  dependIds: ["b"]
+- id: b
+  dependIds: ["a"]
+```
+
+Webhook 的报错，以及 LynqNode 的 `Ready` condition 消息（原因 `DependencyError`），都会指出环上的一条边，例如 `circular dependency detected: b -> a`。
+
+#### 消除循环依赖 [#refactoring-circular-dependencies]
+
+下面的例子中，应用程序配置和数据库互相依赖：
+
+```yaml
+# ❌ BEFORE: Circular dependency
+deployments:
+  - id: db
+    dependIds: ["app-config"]  # DB needs app config for connection pooling
+    spec:
+      containers:
+        - name: postgres
+          env:
+            - name: MAX_CONNECTIONS
+              valueFrom:
+                configMapKeyRef:
+                  name: "{{ .uid }}-app-config"
+                  key: max_connections
+
+configMaps:
+  - id: app-config
+    dependIds: ["db"]  # Config needs DB host info (circular!)
+    spec:
+      data:
+        database_host: "{{ .uid }}-db-svc"
+        max_connections: "100"
+```
+
+应用时会在准入阶段失败，报错会指出环上的一条边。`examples/troubleshooting/lynqform-cycle.yaml` 是含有同样环的 LynqForm，可以直接拿来试：
+
+<Captured name="ts-10-apply-cycle" />
+
+去掉不需要的那个依赖，环就解开了：
+
+```yaml
+# ✅ AFTER: Acyclic graph
+configMaps:
+  - id: app-config
+    # Removed: dependIds: ["db"]  ← Config doesn't actually need DB to exist first!
+    spec:
+      data:
+        database_host: "{{ .uid }}-db-svc"  # This is just a name, not requiring DB to exist
+        max_connections: "100"
+
+deployments:
+  - id: db
+    dependIds: ["app-config"]  # DB still waits for config
+    spec:
+      containers:
+        - name: postgres
+          env:
+            - name: MAX_CONNECTIONS
+              valueFrom:
+                configMapKeyRef:
+                  name: "{{ .uid }}-app-config"
+                  key: max_connections
+```
+
+ConfigMap 里只是用字符串保存数据库 Service 的名称（`{{ .uid }}-db-svc`）。名称由模板生成，所以不需要数据库先存在。
+
+修改后，先应用 `app-config`，再应用 `db`。
+
+## 常见模式 [#common-patterns]
+
+### 模式 1：先 Secret，后应用程序 [#pattern-1-secrets-before-apps]
+
+```yaml
+secrets:
+  - id: api-secret
+    nameTemplate: "{{ .uid }}-secret"
+    # No dependencies
+
+deployments:
+  - id: app
+    dependIds: ["api-secret"]  # Wait for secret
+```
+
+### 模式 2：先 ConfigMap，后 Deployment [#pattern-2-configmap-before-deployment]
+
+```yaml
+configMaps:
+  - id: app-config
+    nameTemplate: "{{ .uid }}-config"
+
+deployments:
+  - id: app
+    dependIds: ["app-config"]  # Wait for configmap
+```
+
+### 模式 3：先应用程序，后 Service [#pattern-3-app-before-service]
+
+```yaml
+deployments:
+  - id: app
+    # No dependencies
+
+services:
+  - id: svc
+    dependIds: ["app"]  # Wait for deployment first
+```
+
+### 模式 4：先 PVC，后 StatefulSet [#pattern-4-pvc-before-statefulset]
+
+```yaml
+persistentVolumeClaims:
+  - id: data-pvc
+    # No dependencies
+
+statefulSets:
+  - id: stateful-app
+    dependIds: ["data-pvc"]  # Wait for PVC
+```
+
+## 等待就绪 [#readiness-gates]
+
+设置 `waitForReady` 后，依赖该资源的其他资源会等它就绪：
+
+<Illustration id="dependency-wait-for-ready" />
+
+<Callout type="info" title="两个字段要配合使用">
+
+`dependIds` 本身只决定应用顺序。被依赖的资源设置了 `waitForReady: true`（默认），依赖它的资源才会等它就绪。
+
+</Callout>
+
+```yaml
+deployments:
+  - id: db
+    waitForReady: true
+    timeoutSeconds: 300
+
+  - id: app
+    dependIds: ["db"]  # Wait for db to exist AND be ready
+    waitForReady: true
+```
+
+## 依赖失败时的处理 [#dependency-failure-behavior]
+
+### `skipOnDependencyFailure`（默认：true） [#skipondependencyfailure-default-true]
+
+依赖失败（应用出错或等待就绪超时）时，是否跳过当前资源。
+
+<Callout type="info" title="v1.1.14 新增">
+
+`skipOnDependencyFailure` 从 v1.1.14 开始提供。
+
+</Callout>
+
+```yaml
+deployments:
+  - id: app
+    dependIds: ["db"]
+    skipOnDependencyFailure: true  # Default: skip if db fails
+```
+
+两个取值：
+
+- `true`（默认）：任何一个依赖失败，就跳过该资源。
+- `false`：即使依赖失败，也照常创建该资源。
+
+### 区分“阻塞”和“失败” [#understanding-blocking-vs-failed-dependencies]
+
+<Callout type="info" title="未就绪不等于失败（v1.1.14+）">
+
+依赖还没就绪（仍在启动）和依赖已经失败（应用出错或等待就绪超时），Lynq 的处理方式不同。
+
+</Callout>
+
+| 依赖的状态 | 依赖它的资源 | DependencySkipped 事件 | skippedCount |
+|------------------|-------------------|------------------------|--------------|
+| **失败**（应用出错） | 跳过或创建（取决于 `skipOnDependencyFailure`） | ✅ 有（跳过时） | +1（跳过时） |
+| **超时**（超过 `timeoutSeconds`） | 跳过或创建（取决于 `skipOnDependencyFailure`） | ✅ 有（跳过时） | +1（跳过时） |
+| **尚未就绪**（未超时） | 阻塞（等待下一次调谐） | ❌ 无 | 0 |
+
+Deployment 正在启动（拉取镜像、调度 Pod）时，只是尚未就绪，并没有失败。依赖它的资源会等到它就绪，期间不会产生 `DependencySkipped` 事件，也不计入 `status.skippedResources`。
+
+因此，`db` 还在启动时，不会出现“DependencySkipped: app skipped because db failed”这样的事件。
+
+### 用 kubectl 查看：阻塞与失败 [#concrete-kubectl-output-blocked-vs-failed]
+
+以 `examples/troubleshooting/lynqform-timeout.yaml` 为例：Deployment `app` 使用了不存在的镜像，并设置 `timeoutSeconds: 60`；Service `svc` 设置了 `dependIds: [app]`。下面两段输出来自同一个 LynqNode，分别是创建几秒后和超时之后。
+
+#### 状态 1：阻塞（等待依赖就绪） [#state-1-blocked-waiting-for-dependency-to-become-ready]
+
+<Captured name="ts-08-describe-blocked" from="Status:" />
+
+`Ready` 为 `False`，原因是 `NotAllResourcesReady`；`Degraded` 为 `False`，也没有 `DependencySkipped` 事件：`svc` 在等 `app`，等待时不发事件。`status.appliedResources` 列出所有应有的资源，所以 `svc` 还在等待时就已经在里面了。
+
+#### 状态 2：失败（依赖出错） [#state-2-failed-dependency-encountered-an-error]
+
+<Captured name="ts-09-describe-failed" from="Status:" />
+
+超过 `timeoutSeconds` 后，`app` 判定为失败（`ReadinessTimeout`），`Degraded` 变为 `True`，原因是 `ResourceFailures`，`svc` 被跳过：出现 `DependencySkipped` 事件、`skippedResources: 1` 和 `skippedResourceIds: [svc]`。想知道 `app` 为什么没就绪，查看它的 Pod：
+
+```bash
+kubectl get pods -l app=acme-slow -n troubleshoot
+```
+
+#### 快速判断 [#quick-diagnosis-table]
+
+| 现象 | 状态 | 处理方法 |
+|--------------|-------|------------|
+| `skippedResources: 0`，依赖它的资源没有事件 | 阻塞 | 等待：依赖还在启动 |
+| 有 `DependencySkipped` 事件，`skippedResources > 0` | 失败 | 先修复失败的依赖 |
+| 所有资源都是 `Ready: True` | 成功 | 不用处理 |
+
+### 什么时候该跳过（默认） [#when-to-skip-default-behavior]
+
+大多数资源保持默认的 `skipOnDependencyFailure: true` 即可：
+
+```yaml
+secrets:
+  - id: db-creds
+    # ... credentials for database
+
+deployments:
+  - id: db
+    dependIds: ["db-creds"]
+    waitForReady: true
+    # skipOnDependencyFailure: true (default)
+
+  - id: app
+    dependIds: ["db"]
+    # skipOnDependencyFailure: true (default)
+    # app waits while db is not ready, and is skipped if db fails
+```
+
+如果资源离开依赖就无法工作，创建出来也只会失败，就应该跳过。
+
+### 什么时候不该跳过 [#when-not-to-skip]
+
+如果不管依赖是什么状态都要创建，就设置 `skipOnDependencyFailure: false`：
+
+```yaml
+deployments:
+  - id: main-app
+    dependIds: ["config"]
+    waitForReady: true
+
+jobs:
+  - id: cleanup-job
+    dependIds: ["main-app"]
+    skipOnDependencyFailure: false  # Create even if main-app fails
+    spec:
+      apiVersion: batch/v1
+      kind: Job
+      spec:
+        template:
+          spec:
+            containers:
+            - name: cleanup
+              image: busybox
+              command: ["sh", "-c", "echo 'Performing cleanup...'"]
+            restartPolicy: OnFailure
+```
+
+适用于：
+
+- 必须运行的清理或兜底资源；
+- 监控和告警资源；
+- 没有依赖也能部分工作的资源；
+- 用于调试或诊断的资源。
+
+### 查看状态 [#status-tracking]
+
+LynqNode 的状态会记录跳过的资源：
+
+```yaml
+status:
+  desiredResources: 5
+  readyResources: 2
+  failedResources: 1
+  skippedResources: 2            # Resources skipped due to dependency failures
+  skippedResourceIds:            # Which specific resources were skipped
+    - "app"
+    - "svc"
+```
+
+两种事件说明做了什么决定：
+
+- `DependencySkipped`：依赖失败，资源被跳过。
+- `DependencyFailedButProceeding`：依赖失败，但资源设置了 `skipOnDependencyFailure: false`，所以照常创建。
+
+### 示例 [#examples]
+
+**示例 1：数据库、应用程序、Service 依次依赖**
+
+```yaml
+deployments:
+  - id: db
+    waitForReady: true
+
+  - id: app
+    dependIds: ["db"]
+    # If db fails, app is skipped (default behavior)
+
+services:
+  - id: svc
+    dependIds: ["app"]
+    # If app is skipped, svc is also skipped
+```
+
+**示例 2：始终运行的清理 Job**
+
+```yaml
+deployments:
+  - id: main-app
+    waitForReady: true
+
+jobs:
+  - id: cleanup-job
+    dependIds: ["main-app"]
+    skipOnDependencyFailure: false  # Always create
+    creationPolicy: Once
+```
+
+**示例 3：应用程序不健康也要运行的监控**
+
+```yaml
+deployments:
+  - id: app
+    dependIds: ["config"]
+
+  - id: metrics-exporter
+    dependIds: ["app"]
+    skipOnDependencyFailure: false  # Monitor even if app fails
+```
+
+## 最佳实践 [#best-practices]
+
+### 1. 减少依赖层级 [#1-shallow-dependencies]
+
+依赖层级越浅越好，每一层都可能拖住后面的层。
+
+**推荐（深度 2）：**
+```mermaid
+flowchart LR
+    secret --> app --> svc
+    secret --> db --> dbsvc["db-svc"]
+```
+
+**不推荐（深度 5）：**
+```mermaid
+flowchart LR
+    secret --> config --> pvc --> db --> dbsvc["db-svc"] --> app
+```
+
+### 2. 让互不依赖的资源处于同一层 [#2-independent-resources]
+
+互不依赖的资源处于同一层，不用等对方就绪。不过 Lynq 仍会在层内按 ID 顺序逐个应用：
+
+<Illustration id="dependency-parallel" />
+
+```yaml
+deployments:
+  - id: app-a
+    dependIds: ["secret"]  # same level as app-b: neither waits for the other
+
+  - id: app-b
+    dependIds: ["secret"]
+```
+
+### 3. 只列出必要的依赖 [#3-minimal-dependencies]
+
+每多列一个，就要多等一个资源。
+
+**推荐：**
+```yaml
+- id: app
+  dependIds: ["secret"]  # Only essential dependency
+```
+
+**不推荐：**
+```yaml
+- id: app
+  dependIds: ["secret", "unrelated-resource"]  # Unnecessary wait
+```
+
+## 排查依赖问题 [#debugging-dependencies]
+
+### 常见错误 [#common-errors]
+
+<Callout type="error" title="检测到循环依赖">
+
+```
+# LynqNode Ready condition, reason DependencyError (one edge of the cycle)
+circular dependency detected: c -> a
+```
+解决方法：去掉或修改至少一条边，让依赖图不再有环。
+
+</Callout>
+
+<Callout type="warn" title="依赖不存在">
+
+```
+# LynqNode Ready condition, reason DependencyError
+resource app depends on non-existent resource: missing-id
+```
+解决方法：让 `dependIds` 里的每一项都对应 LynqForm 中定义的资源 ID。
+
+</Callout>
+
+<Callout type="warn" title="等待就绪超时">
+
+```
+ReadinessTimeout: Resource 'db' not ready after 5m0s (timeout: 5m0s)
+```
+解决方法：调大 `timeoutSeconds`；如果不需要让其他资源等它就绪，也可以设置 `waitForReady: false`。
+
+</Callout>
+
+<Callout type="info" title="因依赖失败而跳过（预期行为）">
+
+```
+DependencySkipped: Resource 'app' skipped because dependency 'db' failed. Set skipOnDependencyFailure=false to create anyway.
+```
+只有依赖失败（应用出错或等待就绪超时）时才会发出这个事件，依赖还在启动时不会。`skipOnDependencyFailure: true`（默认）时，这是预期行为。如果希望照常创建该资源，改为 `false`。
+
+</Callout>
+
+<Callout type="info" title="等待依赖（没有事件）">
+
+如果资源没有创建，也没有 `DependencySkipped` 事件，很可能是它的依赖还在启动。依赖就绪之前，Lynq 会一直等待，不发事件。可以查看依赖的 condition：
+```bash
+# Check if dependency is still progressing
+kubectl get deployment <dep-name> -o jsonpath='{.status.conditions}'
+```
+依赖就绪后的第一次调谐，就会创建该资源。
+
+</Callout>
+
+<Callout type="info" title="依赖失败但照常创建">
+
+```
+DependencyFailedButProceeding: Dependency 'app' failed, but creating resource 'cleanup' anyway (skipOnDependencyFailure=false)
+```
+资源按配置照常创建。请确认它没有依赖也能运行。
+
+</Callout>
+
+## 部署前检查顺序 [#check-the-order-before-you-deploy]
+
+把 LynqForm 粘贴到 [Playground](/playground)，它会在浏览器里运行 Lynq 自己的渲染和依赖代码，并为每个 LynqNode 显示：
+
+- 按依赖层级分组的应用顺序；
+- LynqNode 会报告的循环依赖或依赖不存在的错误；
+- Lynq 渲染出的每个资源。
+
+在命令行用 [`lynq render`](/docs/reference/cli) 也能做同样的检查。
+
+## 另请参阅 [#see-also]
+
+- [Playground](/playground)：在浏览器里查看 LynqForm 的应用顺序和依赖错误
+- [模板](/docs/guides/templates)：`nameTemplate` 和资源 spec 中可用的模板变量
+- [策略](/docs/concepts/policies)：CreationPolicy 和 DeletionPolicy，以及它们与依赖顺序的关系
+- [故障排查](/docs/operate/troubleshooting)：诊断卡住的 finalizer 和依赖失败

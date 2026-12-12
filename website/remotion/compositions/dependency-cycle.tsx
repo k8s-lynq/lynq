@@ -10,6 +10,7 @@
 // check on admission).
 import { useCurrentFrame } from 'remotion';
 import { Callout, Scene, Tile, edge, pop, sec, springIn, type Step, type TileState } from '../kit';
+import { useTr } from '../strings';
 import { theme, type Theme, type ThemeName } from '../theme';
 
 const TOTAL = 16;
@@ -79,6 +80,7 @@ export function DependencyCycle({ themeName = 'dark' }: { themeName?: ThemeName 
 
 /** The cluster, which the resources never reach. */
 function ClusterZone({ t, appear }: { t: Theme; appear: number }) {
+  const tr = useTr();
   return (
     <>
       <div
@@ -108,7 +110,7 @@ function ClusterZone({ t, appear }: { t: Theme; appear: number }) {
           whiteSpace: 'nowrap',
         }}
       >
-        cluster
+        {tr('cluster')}
       </div>
     </>
   );

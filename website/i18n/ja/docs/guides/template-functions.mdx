@@ -1,0 +1,318 @@
+---
+title: "テンプレート構文リファレンス"
+description: "Lynq のテンプレート構文のリファレンスです。使える変数、Lynq の関数（toHost、trunc63、sha1sum、fromJson）、Sprig ライブラリ、長いテンプレートの書き方を説明します。"
+source: "a22d222d9e63"
+---
+Lynq のテンプレートは Go の `text/template` です。Sprig ライブラリと、Lynq 独自の関数も使えます。マッピングした列の値と、LynqHub、LynqForm の名前を変数として参照できます。
+
+<Callout type="info" title="関連ページ">
+
+- [テンプレート](/docs/guides/templates)：基本的な使い方とベストプラクティス
+- [型変換](/docs/guides/typed-values)：Kubernetes のフィールド向けの `int`、`float`、`bool`
+- [テンプレートのデバッグと移行](/docs/guides/debug-templates)：エラーの直し方とテンプレートの移行
+
+</Callout>
+
+## 使える変数 [#available-variables]
+
+### 必須の変数 [#required-variables]
+
+どのテンプレートでも使えます。
+
+```yaml
+.uid         # Node unique identifier (from uid mapping)
+.activate    # Activation status (from activate mapping)
+```
+
+### コンテキスト変数 [#context-variables]
+
+LynqHub と LynqForm の名前は、Lynq が自動で追加します。
+
+```yaml
+.hubId        # LynqHub name
+.templateRef  # LynqForm name
+```
+
+### フック変数（フックの Job のみ） [#hook-variables-hook-jobs-only]
+
+[ライフサイクルフック](/docs/concepts/lifecycle-hooks)の Job の `spec` では、上記の変数に加えて次の変数を使えます。
+
+```yaml
+.hook.stage     # PreApply, PostApply, PreDelete or PostDelete
+.hook.id        # The hook's id
+.hook.revision  # Apply hooks: the revision the hook runs for. Delete hooks: the LynqNode UID
+.deleteReason   # row-deleted, deactivated, form-unlinked or manual. Empty in apply hooks
+```
+
+フック変数は、リソースのテンプレートでは定義されていません。テンプレートは `missingkey=error` でレンダリングされるため、リソースに `{{ .hook.id }}` と書くと、空文字列にはならず、エラーになります。
+
+### カスタム変数 [#custom-variables]
+
+LynqHub の `extraValueMappings` で定義します。
+
+```yaml
+spec:
+  extraValueMappings:
+    planId: subscription_plan
+    region: deployment_region
+    dbHost: database_host
+```
+
+テンプレートでは、変数の名前で参照します。
+
+```yaml
+.planId   # Maps to subscription_plan column
+.region   # Maps to deployment_region column
+.dbHost   # Maps to database_host column
+```
+
+### 非推奨の変数 [#deprecated-variables]
+
+<Callout type="error" title="非推奨">
+
+次の変数は v1.1.11 で非推奨になり、v1.3.0 で削除される予定です。
+
+```yaml
+.hostOrUrl   # Original URL/host from hub (from hostOrUrl mapping)
+.host        # Auto-extracted host from .hostOrUrl
+```
+
+**移行方法**：列を `extraValueMappings` でマッピングし、`toHost()` 関数を使います。詳しくは[テンプレートのデバッグと移行](/docs/guides/debug-templates#migration-from-hostorurlhost)を参照してください。
+
+</Callout>
+
+---
+
+## Lynq の関数 [#built-in-custom-functions]
+
+Lynq が Sprig に追加している関数の一覧です。`int`、`float`、`bool` を使うと、レンダリング後のマニフェストでも値の型が保たれます。詳しくは[型変換](/docs/guides/typed-values)を参照してください。
+
+<TemplateFunctions />
+
+### `toHost(url)` [#tohosturl]
+
+URL からホスト名を取り出します。
+
+```yaml
+# Input: https://acme.example.com:8080/path
+# Output: acme.example.com
+env:
+- name: HOST
+  value: "{{ .domainUrl | toHost }}"  # Use with extraValueMappings
+```
+
+### `trunc63(s)` [#trunc63s]
+
+文字列を、Kubernetes の名前の上限である63文字に切り詰めます。
+
+```yaml
+nameTemplate: "{{ printf \"%s-%s-deployment\" .uid .region | trunc63 }}"
+```
+
+### `sha1sum(s)` [#sha1sums]
+
+文字列の SHA-1 ハッシュを返します。先頭の数文字だけを使えば、同じ入力からいつも同じ短い名前を作れます。
+
+```yaml
+nameTemplate: "app-{{ .uid | sha1sum | trunc 8 }}"
+```
+
+### `fromJson(s)` [#fromjsons]
+
+データベースの列に入っている JSON 文字列を解析します。
+
+```yaml
+# Database column: config = '{"apiKey":"sk-abc","endpoint":"https://api.example.com"}'
+env:
+- name: API_KEY
+  value: "{{ (.config | fromJson).apiKey }}"
+- name: ENDPOINT
+  value: "{{ (.config | fromJson).endpoint }}"
+```
+
+---
+
+## Sprig の関数（200以上） [#sprig-functions-200]
+
+すべての関数は Sprig のドキュメントにあります：[https://masterminds.github.io/sprig/](https://masterminds.github.io/sprig/)
+
+### 文字列の関数 [#string-functions]
+
+```yaml
+nameTemplate: "{{ .uid | upper }}"
+nameTemplate: "{{ .uid | lower }}"
+value: "{{ .name | trim }}"
+value: "{{ .uid | replace \".\" \"-\" }}"
+value: "{{ .name | quote }}"
+```
+
+### エンコードの関数 [#encoding-functions]
+
+```yaml
+value: "{{ .secret | b64enc }}"
+value: "{{ .encoded | b64dec }}"
+value: "{{ .param | urlquery }}"
+value: "{{ .data | sha256sum }}"
+```
+
+### デフォルト値 [#default-values]
+
+`default` は、空の値を置き換えます。マッピングしていない変数は、`default` を付けてもエラーになります。Lynq は `missingkey=error` でレンダリングするためです。マッピングしていないかもしれない変数は `index` で読み取ります。
+
+```yaml
+image: "{{ index . \"deployImage\" | default \"nginx:stable\" }}"  # deployImage may be unmapped
+port: "{{ index . \"appPort\" | default \"8080\" }}"              # appPort may be unmapped
+region: "{{ .region | default \"us-east-1\" }}"                     # region is mapped, may be empty
+```
+
+### 条件分岐 [#conditionals]
+
+2つの値から1つを選ぶなら、1行で書ける `ternary` を使います。
+
+```yaml
+# ternary vTrue vFalse condition
+env:
+- name: DEBUG
+  value: "{{ ternary \"true\" \"false\" (eq .planId \"enterprise\") }}"
+replicas: "{{ ternary 5 2 (eq .planId \"enterprise\") | int }}"
+```
+
+複数の変数から文字列を組み立てる場合や、条件が複雑な場合は `if`/`else` を使います。
+
+```yaml
+- name: HOST
+  value: "{{ if and .customDomain (eq .domainVerified \"true\") }}{{ .customDomain }}{{ else }}{{ .uid }}.default.svc{{ end }}"
+```
+
+### リストと繰り返し [#lists-and-iteration]
+
+```yaml
+annotations:
+  tags: "{{ list \"app\" .uid .region | join \",\" }}"
+```
+
+### 数値の計算 [#math-functions]
+
+```yaml
+value: "{{ add .basePort 1000 }}"
+value: "{{ mul .cpuLimit 2 }}"
+value: "{{ max .minReplicas 3 }}"
+```
+
+---
+
+## レンダリングの流れ [#template-rendering-process]
+
+### 1. 変数を集める [#1-variable-collection]
+
+LynqHub コントローラーが、データベースの行から変数を作り、コンテキスト変数を加えます。
+
+```
+uid       = "acme-corp"
+activate  = "true"
+planId    = "enterprise"           # from extraValueMappings
+domainUrl = "https://acme.ex.com"  # from extraValueMappings
+hubId     = "customer-hub"         # context
+templateRef = "customer-web-app"   # context
+```
+
+### 2. テンプレートを評価する [#2-template-evaluation]
+
+レンダリングは2か所で行われます。まず LynqHub コントローラーが、LynqNode を作成または更新するときに、各リソースのメタデータをレンダリングして LynqNode の spec に保存します（`render.ResolveForm`）。
+
+1. `nameTemplate` がリソースの名前になります。
+2. `targetNamespace` が Namespace になります。
+3. `labelsTemplate` がラベルになります。
+4. `annotationsTemplate` がアノテーションになります。
+
+リソースの `spec` は、テンプレートのまま LynqNode に保存されます。LynqNode コントローラーは、リソースを適用するときに LynqNode のアノテーションから変数を復元し、`spec` の文字列をすべてレンダリングします。
+
+### 3. リソースを適用する [#3-resource-application]
+
+レンダリングしたリソースを、`fieldManager: lynq-operator` の Server-Side Apply で Kubernetes に適用します。
+
+---
+
+## 応用テクニック [#advanced-template-techniques]
+
+### ローカル変数 [#local-variables]
+
+何度も使う式は、ローカル変数に入れておけます。ただし、Lynq は文字列を1つずつ別々にレンダリングするため、変数を使えるのは宣言した文字列の中だけです。
+
+```yaml
+nameTemplate: |-
+  {{- $base := printf "%s-%s" .uid (.region | default "default") -}}
+  {{ $base | trunc63 }}-web
+```
+
+### 複数のリソースで名前を揃える [#multi-tier-with-shared-variable]
+
+2つのリソースの名前を、同じ `$base` の式から作ります。変数はほかのフィールドに引き継がれないため、文字列ごとに宣言します。
+
+```yaml
+deployments:
+  - id: web
+    nameTemplate: |-
+      {{- $base := printf "%s-%s" .uid (.region | default "default") -}}
+      {{ $base | trunc63 }}-web
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: "{{ index . \"webReplicas\" | default \"2\" | int }}"
+        template:
+          spec:
+            containers:
+              - name: web
+                image: "{{ index . \"webImage\" | default \"nginx:stable\" }}"
+                env:
+                  - name: API_ENDPOINT
+                    # A Service named like the api Deployment, in the same namespace
+                    value: "{{ $base := printf \"%s-%s\" .uid (.region | default \"default\") }}http://{{ $base | trunc63 }}-api"
+  - id: api
+    nameTemplate: |-
+      {{- $base := printf "%s-%s" .uid (.region | default "default") -}}
+      {{ $base | trunc63 }}-api
+    dependIds: [web]
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: "{{ index . \"apiReplicas\" | default \"3\" | int }}"
+        template:
+          spec:
+            containers:
+              - name: api
+                image: "{{ index . \"apiImage\" | default \"api:latest\" }}"
+                env:
+                  - name: DATABASE_URL
+                    value: "postgres://{{ .dbHost }}:5432/{{ .uid }}"
+```
+
+### リストの繰り返し [#range-over-lists]
+
+```yaml
+data:
+  endpoints.txt: |
+    {{- range $i, $region := list "us-east-1" "us-west-2" "eu-west-1" }}
+    {{ $region }}.example.com
+    {{- end }}
+```
+
+### 複雑な JSON の解析 [#complex-json-parsing]
+
+```yaml
+# Database column: config = '{"db":{"host":"localhost","port":5432}}'
+env:
+- name: DB_HOST
+  value: "{{ ((.config | fromJson).db).host }}"
+- name: DB_PORT
+  value: "{{ ((.config | fromJson).db).port }}"
+```
+
+## 関連ページ [#see-also]
+
+- [テンプレート](/docs/guides/templates)：基本的な例とベストプラクティス
+- [型変換](/docs/guides/typed-values)：数値や真偽値のフィールド向けの `int`、`float`、`bool`
+- [テンプレートのデバッグと移行](/docs/guides/debug-templates)：よくあるエラーとデバッグの方法
+- [API リファレンス](/docs/reference/api)：LynqForm の CRD スキーマ

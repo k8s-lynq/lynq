@@ -1,0 +1,246 @@
+---
+title: "Configurer la source de données"
+description: "Connecter un LynqHub à votre source de données et mapper ses colonnes vers les variables des templates avec valueMappings et extraValueMappings."
+source: "716680e4d57d"
+---
+Un LynqHub interroge votre source de données à chaque `syncInterval` (30 s par défaut), lit les lignes actives et réconcilie les LynqNodes correspondants. La connexion se configure dans `spec.source`, et la correspondance entre colonnes et variables de template dans `valueMappings` et `extraValueMappings`.
+
+## Sources de données prises en charge [#supported-datasources]
+
+| Source de données | Connexion | Bloc de configuration |
+|------------|--------|-------|
+| MySQL | TCP | `source.mysql` |
+| PostgreSQL | TCP | `source.postgresql` |
+| SQLite | Fichier monté en lecture seule | `source.sqlite` |
+| Autre | [À contribuer](/docs/contribute/datasource-adapter) | aucun |
+
+## Connexion à PostgreSQL [#postgresql-connection]
+
+Mettez `source.type` à `postgresql`. Sous `source.postgresql`, renseignez `host`, `database`, `username` et `table`. Le port par défaut est 5432. `passwordRef.name` et `passwordRef.key` désignent le Secret du mot de passe, dans le namespace du hub. `schema` précise le schéma de la table ou de la vue : par exemple, le schéma `public` et la table `nodes`. Lynq met entre guillemets les noms de schéma, de table et de colonne : ils sont donc sensibles à la casse.
+
+`sslMode` accepte `disable`, `require`, `verify-ca` et `verify-full`. La valeur par défaut, `verify-full`, vérifie la chaîne de certificats et le nom d’hôte à partir des autorités de certification installées sur le système du manager. Réservez `disable` à un serveur de test local sans TLS.
+
+<RepoFile path="examples/datasources/postgresql.yaml" />
+
+## Connexion à SQLite [#sqlite-connection]
+
+Mettez `source.type` à `sqlite`. Sous `source.sqlite`, indiquez dans `file` un nom de fichier comme `nodes.db`, sans répertoire, et dans `table` une table ou une vue. Aucun Secret n’est nécessaire. Pour un hub du namespace `production`, montez dans le manager le répertoire qui contient le fichier, sous `/var/lib/lynq/sqlite/production`. Avec Helm, les volumes et les montages en lecture seule se déclarent dans `manager.volumes` et `manager.volumeMounts`. Prévoyez pour chaque namespace un répertoire distinct, au contenu de confiance, et montez-le sur tous les réplicas du manager susceptibles de s’en servir. Laissez à l’administrateur des volumes le contrôle des noms de fichiers et des liens : tout hub d’un namespace peut lire les fichiers du répertoire correspondant.
+
+Le manager tourne avec l’UID 65532 (l’utilisateur `nonroot` de distroless) : le répertoire et les fichiers doivent lui être lisibles. Il ouvre le fichier en lecture seule à chaque synchronisation. Si vous publiez des captures de la base, remplacez le fichier du répertoire monté de façon atomique, par une sauvegarde SQLite complète. Pour une base en cours d’utilisation, en mode WAL, les lecteurs et le processus qui écrit doivent être sur la même machine et avoir accès aux fichiers WAL et de mémoire partagée. Si le fichier manque ou si la requête échoue, les LynqNodes existants restent en place.
+
+<RepoFile path="examples/datasources/sqlite.yaml" />
+
+## Connexion à MySQL [#mysql-connection]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: my-hub
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    mysql:
+      host: mysql.default.svc.cluster.local
+      port: 3306
+      username: node_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+      database: nodes
+      table: node_configs
+    syncInterval: 1m
+```
+
+| Champ | Description | Valeur par défaut |
+|-------|-------------|---------|
+| `host` | Nom d’hôte ou IP de MySQL | aucune |
+| `port` | Port de MySQL | `3306` |
+| `username` | Utilisateur de la base (de préférence en lecture seule) | aucune |
+| `passwordRef` | Secret qui contient le mot de passe | aucune |
+| `database` | Nom de la base de données | aucune |
+| `table` | Nom de la table ou de la vue | aucune |
+| `syncInterval` | Intervalle entre deux lectures (`30s`, `1m`, `5m`) | `30s` |
+
+Le bloc MySQL n’a pas de réglage TLS.
+
+Le mot de passe vient d’un Secret :
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mysql-credentials
+  namespace: lynq-system
+type: Opaque
+stringData:
+  password: your-password-here
+```
+
+## Correspondance des colonnes [#column-mappings]
+
+### Obligatoires [#required]
+
+Chaque LynqHub a besoin de ces deux correspondances :
+
+```yaml
+valueMappings:
+  uid: node_id       # unique node identifier
+  activate: is_active  # activation flag
+```
+
+**`uid`** : une chaîne qui identifie chaque ligne de façon unique. Elle sert dans les noms et les labels des ressources.
+
+**`activate`** : décide si Lynq crée les ressources de la ligne. Les valeurs qui activent une ligne sont `1`, `true`, `TRUE`, `True`, `yes`, `YES` et `Yes`. Toute autre valeur, y compris `NULL`, la laisse inactive.
+
+### Facultatives [#extra-mappings]
+
+Toute autre colonne peut devenir une variable de template :
+
+```yaml
+extraValueMappings:
+  planId: subscription_plan   # column → template variable
+  region: deployment_region
+  maxUsers: max_user_count
+```
+
+Les templates les lisent avec `{{ .planId }}`, `{{ .region }}`, etc.
+
+## Exemples de schémas [#schema-examples]
+
+### Table simple [#simple-table]
+
+En MySQL :
+
+```sql
+CREATE TABLE node_configs (
+    node_id         VARCHAR(255) PRIMARY KEY,
+    is_active       TINYINT(1)  DEFAULT 0,
+    subscription_plan VARCHAR(50),
+    deployment_region VARCHAR(50)
+);
+```
+
+```yaml
+valueMappings:
+  uid: node_id
+  activate: is_active
+extraValueMappings:
+  planId: subscription_plan
+  region: deployment_region
+```
+
+### Colonne d’activation TINYINT [#tinyint-activate-column]
+
+Les valeurs qui activent une ligne sont les mêmes pour toutes les sources de données. Les templates reçoivent la valeur de la colonne sous forme de chaîne : un `boolean` PostgreSQL actif donne `"true"`, alors qu’un `TINYINT(1)` MySQL ou un entier SQLite donne `"1"`. Si une autre application attend une écriture précise, uniformisez la colonne dans une vue.
+
+```sql
+CREATE TABLE nodes (
+    id      VARCHAR(255) PRIMARY KEY,
+    enabled TINYINT(1) DEFAULT 0
+);
+```
+
+```yaml
+valueMappings:
+  uid: id
+  activate: enabled  # "1" = active, "0" = inactive
+```
+
+### Statut en texte (avec une vue) [#status-string-requires-a-view]
+
+Des chaînes comme `"active"` et `"inactive"` n’activent rien : toutes ces lignes sont inactives. Créez une vue qui les convertit en `1` et `0`. En MySQL :
+
+```sql
+CREATE VIEW node_configs AS
+SELECT
+    id           AS node_id,
+    CASE status
+        WHEN 'active' THEN '1'
+        ELSE '0'
+    END          AS is_active,
+    plan         AS subscription_plan
+FROM nodes;
+```
+
+Indiquez ensuite le nom de la vue dans le champ `table` du hub. D’autres exemples dans [Vues SQL](/docs/guides/mysql-views).
+
+## Bonnes pratiques [#best-practices]
+
+**Créez un utilisateur en lecture seule.** Lynq n’a besoin que de `SELECT` sur la table ou la vue. En MySQL :
+
+```sql
+CREATE USER 'node_reader'@'%' IDENTIFIED BY 'secure_password';
+GRANT SELECT ON nodes.node_configs TO 'node_reader'@'%';
+FLUSH PRIVILEGES;
+```
+
+En PostgreSQL, accordez `USAGE` sur le schéma et `SELECT` sur la table ou la vue. SQLite n’a pas d’utilisateurs : le manager ouvre le fichier en lecture seule.
+
+**Isolez les colonnes sensibles avec une vue.** N’accordez `SELECT` que sur la vue, pas sur la table.
+
+**Un index sur la colonne d’activation n’accélère pas la synchronisation.** La requête n’a pas de clause `WHERE` : elle lit toutes les lignes, et le manager filtre sur `activate`. Un index ne sert qu’à vos propres requêtes sur cette colonne :
+
+```sql
+CREATE INDEX idx_active ON nodes(is_active);
+```
+
+**Réglez `syncInterval` selon le nombre de lignes.** Un intervalle plus long réduit le nombre de requêtes, mais Lynq réagit plus tard aux changements :
+
+```yaml
+syncInterval: 30s  # development
+syncInterval: 1m   # production (recommended)
+syncInterval: 5m   # large deployments (1000+ nodes)
+```
+
+## Dépannage [#troubleshooting]
+
+**Aucun LynqNode créé.** Vérifiez les valeurs d’activation (MySQL) :
+
+```sql
+SELECT node_id, is_active FROM node_configs
+WHERE is_active NOT IN ('0', '1', 'true', 'false', 'yes', 'no', 'TRUE', 'FALSE');
+-- Any rows here have invalid activate values
+```
+
+**Erreurs de synchronisation.** Quand une connexion ou une requête échoue, le hub émet l’événement `DatabaseQueryFailed` et sa condition `Ready` passe à `False`, avec la raison `DatabaseConnectionFailed`. Cherchez l’erreur dans les logs de l’opérateur :
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep -i "hub\|sync\|query"
+```
+
+**Erreurs de connexion.** Testez la connexion depuis le cluster. L’exemple vaut pour MySQL ; pour PostgreSQL, lancez `psql` avec les mêmes hôte, utilisateur et `sslmode` :
+
+```bash
+kubectl run mysql-test --rm -it --image=mysql:8 -- \
+  mysql -h mysql.default.svc.cluster.local -u node_reader -p
+```
+
+**Mauvais mot de passe.** Vérifiez le Secret :
+
+```bash
+kubectl get secret mysql-credentials -n lynq-system -o jsonpath='{.data.password}' | base64 -d
+```
+
+## Points d’attention [#caveats]
+
+**La correspondance `hostOrUrl` est dépréciée** depuis la v1.1.11 ; sa suppression est prévue en v1.3.0. Si votre hub l’utilise encore :
+
+```yaml
+# Deprecated
+valueMappings:
+  hostOrUrl: node_url
+
+# Migrate to:
+extraValueMappings:
+  nodeUrl: node_url
+# Then use {{ .nodeUrl | toHost }} in templates instead of {{ .host }}
+```
+
+## Voir aussi [#see-also]
+
+- [Vues SQL](/docs/guides/mysql-views) : exemples de vues et vérifications avant la mise en service
+- [Templates](/docs/guides/templates) : utiliser les variables de la source de données
+- [Sécurité](/docs/operate/security) : gérer les identifiants
+- [Ajouter une source de données](/docs/contribute/datasource-adapter) : écrire un adaptateur pour une autre source

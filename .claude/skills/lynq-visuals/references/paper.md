@@ -70,15 +70,15 @@ A machine wired together, a zoom out, a slam and a burst are in `paper-sign-up.t
 
 ## Make it
 
-1. Write `website/remotion/compositions/paper-<id>.tsx`, and add a `<Composition id="paper-<id>">` to
-   `website/remotion/Root.tsx`. Not to `registry.ts`: the handwriting is a macOS font, so a visitor's
-   browser cannot draw it.
+1. Write `website/remotion/compositions/paper-<id>.tsx` and register it in `registry.ts`, like any
+   illustration. On the site the handwriting is a web font per language
+   (`components/illustration-fonts/`); Studio and renders use a macOS font.
 2. Render a still in the middle of **every** line and look at each one:
-   `npx remotion still remotion/index.ts paper-<id> out.png --frame=<s*30>`. No piece hides a head, a
+   `npx remotion still remotion/index.ts paper-<id>-light out.png --frame=<s*30>`. No piece hides a head, a
    word or another piece; no empty half page; every line has its picture.
-3. Render on a Mac, in `website/`: `npm run visuals:paper -- paper-<id>` writes
-   `public/visuals/paper-<id>.mp4`, served at `lynq.sh/visuals/`. Commit it with the composition.
-4. To play it in the repository README, attach the mp4 (10 MB at most) to a pull request comment on
+3. List its texts in `website/i18n/video.en.json` and translate them (`lynq-translate` skill).
+4. To play it in the repository README, render it on a Mac, in `website/`
+   (`npm run visuals:paper -- paper-<id>` prints where the mp4 is), and attach the mp4 (10 MB at most) to a pull request comment on
    GitHub and put the `https://github.com/user-attachments/assets/…` address on a line of its own in
    `README.md`. GitHub does not play an mp4 from the repository, and a changed video gets a new
    address. The comment need not be posted. Orca's browser can do it if the owner is signed in there.

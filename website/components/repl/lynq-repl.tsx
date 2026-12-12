@@ -123,7 +123,7 @@ export function LynqRepl({ tryHref, ref, ...props }: LynqReplProps) {
         >
           <div className={`relative mb-3 flex items-center justify-between ${full ? '' : 'flex-wrap gap-x-2'}`}>
             <span className="font-mono text-[11px] text-lynq-muted">
-              Cluster <span className="text-lynq-fg">· {view.nodes.length} LynqNode{view.nodes.length === 1 ? '' : 's'}</span>
+              {m.clusterLabel} <span className="text-lynq-fg">· {view.nodes.length} LynqNode{view.nodes.length === 1 ? '' : 's'}</span>
             </span>
             <span className={`font-mono text-[11px] transition-opacity duration-300 ${syncing === 'idle' ? (full ? 'opacity-0' : 'absolute opacity-0') : 'text-kind-hub opacity-100'}`} aria-live="polite">
               <span className="mr-1 inline-block animate-spin">↻</span>

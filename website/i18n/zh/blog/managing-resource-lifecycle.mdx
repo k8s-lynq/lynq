@@ -1,0 +1,347 @@
+---
+title: "Kubernetes 资源生命周期的 5 个坑，以及 Lynq 策略怎么避开"
+description: "管理几百个相似的 Kubernetes 资源时会遇到的五个问题，以及对应的 Lynq 策略。"
+date: 2025-12-18
+author: Tim Kang
+tags:
+  - Policies
+  - Resource Lifecycle
+  - Kubernetes
+source: "300992aeb1a2"
+---
+规模小的时候，手动管理 Kubernetes 资源没什么问题。但当你要管几百个相似的资源（比如多租户 SaaS 平台），各种意想不到的故障就来了。
+
+下面是五个这样的问题，以及避免它们的 Lynq 策略。
+
+## Lynq 工作原理速览 [#how-lynq-works-quick-overview]
+
+先简单介绍一下 Lynq：
+
+<Illustration id="lynq-loop" />
+
+Lynq 从数据库读取数据（LynqHub），对每一行应用模板（LynqForm），然后创建 Kubernetes 资源（由 LynqNode 负责）。加一行，就创建资源；删一行，资源随之清理。
+
+行数到了几百，光能创建资源还不够，怎么创建、怎么更新、怎么删除同样重要。
+
+## 问题 1：跑了 47 次的初始化 Job [#problem-1-the-init-job-that-ran-47-times]
+
+### 发生了什么 [#what-happened]
+
+有个团队在模板里放了一个初始化数据库的 Job：
+
+```yaml
+jobs:
+  - id: db-init
+    nameTemplate: "{{ .uid }}-db-init"
+    spec:
+      apiVersion: batch/v1
+      kind: Job
+      spec:
+        template:
+          spec:
+            containers:
+            - name: init
+              image: postgres:15
+              command: ["psql", "-c", "CREATE DATABASE app;"]
+            restartPolicy: Never
+```
+
+第一次部署时，Job 顺利跑完。
+
+后来有人改模板，只是修正另一个资源里的拼写错误，Job 却又跑了一次。之后每改一次模板，它就再跑一次，试图创建一个早就存在的数据库。
+
+一个月下来，200 多个租户的这个 Job 跑了 47 次。
+
+### 根本原因 [#the-root-cause]
+
+Lynq 的 `creationPolicy` 默认是 `WhenNeeded`：模板一变，就重新应用资源。对于始终要和最新 spec 保持一致的 Deployment，这没错；对于一次性的 Job，就不对了。
+
+### 解决办法：`creationPolicy: Once` [#the-solution-creationpolicy-once]
+
+```yaml
+jobs:
+  - id: db-init
+    creationPolicy: Once  # Created once; later template changes are not applied
+    nameTemplate: "{{ .uid }}-db-init"
+    spec:
+      # ...
+```
+
+设为 `Once` 后，Lynq 在第一次调谐时创建资源，并加上 `lynq.sh/created-once` 注解。只要带这个注解的资源还在，模板的变更就不会应用到它。如果有人把它删了，Lynq 会在下次调谐时，按当前的模板重新创建。
+
+<Illustration id="creation-policy" />
+
+### 什么时候用哪种策略 [#when-to-use-each-policy]
+
+| 场景 | 策略 | 理由 |
+|----------|--------|-----|
+| 应用程序的 Deployment | `WhenNeeded` | 要始终和模板一致 |
+| 存放配置的 ConfigMap | `WhenNeeded` | 配置要保持最新 |
+| 数据库迁移 Job | `Once` | 只能跑一次 |
+| 引导脚本 | `Once` | 初始化只做一次 |
+| 证书 Secret | `Once` | 不要重新生成已有的证书 |
+
+> **更新：** Lynq 现在有了[生命周期钩子](/docs/concepts/lifecycle-hooks)。数据库迁移可以改用 `preApply` 钩子：它在 LynqNode 的每个修订版本运行一次，所以下次发版的迁移也会执行，而且迁移成功之前，这个修订版本的任何内容都不会应用。`Once` 留给只需要初始化一次的资源就好。
+
+## 问题 2：消失的客户数据 [#problem-2-the-customer-data-that-vanished]
+
+### 发生了什么 [#what-happened-1]
+
+有个 SaaS 平台把客户上传的文件存在 PersistentVolumeClaim 里。一位客户取消订阅后，数据库里对应的行被删除，Lynq 随即清理了所有相关资源，包括那个存着 3 年客户数据的 PVC。
+
+后来这位客户又续订了，数据却已经没了。
+
+### 根本原因 [#the-root-cause-1]
+
+Lynq 的 `deletionPolicy` 默认是 `Delete`：LynqNode 删除后，相关资源会通过 Kubernetes 的 ownerReference 一并垃圾回收。对于 Deployment 和 Service，这没错；但有些数据在行删除之后还得留着，就不能这样处理。
+
+### 解决办法：`deletionPolicy: Retain` [#the-solution-deletionpolicy-retain]
+
+```yaml
+persistentVolumeClaims:
+  - id: customer-data
+    deletionPolicy: Retain  # Never auto-delete, even if tenant is removed
+    nameTemplate: "{{ .uid }}-data"
+    spec:
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 100Gi
+```
+
+设为 `Retain` 后，Lynq 不用 ownerReference，改用标签跟踪资源。LynqNode 删除时，资源会留在集群里，并带上孤儿标记：
+
+```yaml
+metadata:
+  labels:
+    lynq.sh/orphaned: "true"
+  annotations:
+    lynq.sh/orphaned-at: "2025-01-15T10:30:00Z"
+    lynq.sh/orphaned-reason: "LynqNodeDeleted"
+```
+
+<Illustration id="deletion-policy" />
+
+### 管理孤儿资源 [#managing-orphaned-resources]
+
+设了 `Retain` 的资源不会自动删除，所以需要一套清理流程：
+
+```bash
+# Find all orphaned resources
+kubectl get pvc -A -l lynq.sh/orphaned=true
+
+# Find resources orphaned more than 90 days ago (manual filtering)
+kubectl get pvc -A -l lynq.sh/orphaned=true -o json | \
+  jq '.items[] | select(.metadata.annotations["lynq.sh/orphaned-at"] < "2024-10-01")'
+```
+
+**提示：** 可以设一个定时任务，定期检查孤儿资源，按你们的数据保留规定，删掉不再需要的。
+
+## 问题 3：悄无声息的覆盖大战 [#problem-3-the-silent-overwrite-war]
+
+### 发生了什么 [#what-happened-2]
+
+团队 A 用 Lynq 管理应用程序的 Deployment。团队 B 为了测试，手动创建了一个同名的 Deployment。Lynq 调谐时，悄悄接管了团队 B 的 Deployment，用模板里的 spec 替换了他们的测试配置。
+
+团队 B 排查了好几个小时，想不通自己的改动为什么总是消失。
+
+### 根本原因 [#the-root-cause-2]
+
+按照 Server-Side Apply 的默认行为，谁应用资源，谁就成为所设字段的属主。如果别的系统给这些字段设了不同的值，会以你的为准。
+
+### 解决办法：`conflictPolicy: Stuck` [#the-solution-conflictpolicy-stuck]
+
+```yaml
+deployments:
+  - id: app
+    conflictPolicy: Stuck  # Stop if someone else owns this resource
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ...
+```
+
+设为 `Stuck`（默认值）时，Lynq 检测到字段归属冲突，就会停止调谐这个资源，把 LynqNode 标记为 `Degraded`，并发出一个事件：
+
+```
+ResourceConflict: Resource conflict detected for default/acme-app
+(Kind: Deployment, Policy: Stuck). Another controller owns this resource.
+```
+
+<Illustration id="conflict-policy" />
+
+### 什么时候用 `Force` [#when-to-use-force]
+
+有时候，你就是*想让* Lynq 接管，比如从别的管理工具迁移过来：
+
+```yaml
+deployments:
+  - id: app
+    conflictPolicy: Force  # Take ownership even if someone else has it
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ...
+```
+
+设为 `Force` 时，Lynq 会在 Server-Side Apply 时带上 `force=true`，强制取得归属权。请在确实需要时才用，不要当成默认设置。
+
+| 场景 | 策略 | 理由 |
+|----------|--------|-----|
+| 日常运行 | `Stuck` | 尽早发现冲突 |
+| 从 Helm/Kustomize 迁移 | `Force` | 本来就是要接管 |
+| 共享资源 | `Stuck` | 避免影响别人 |
+| 完全由 Lynq 管理 | `Force` | 没有别的控制器参与 |
+
+## 问题 4：失灵的 HPA [#problem-4-the-hpa-that-stopped-working]
+
+### 发生了什么 [#what-happened-3]
+
+有个团队用 HorizontalPodAutoscaler 管理 Deployment 的副本数，而 Lynq 的模板里写着 `replicas: 3`。于是 Lynq 每次调谐，都会把副本数改回 3，和 HPA 打架。
+
+负载上来，HPA 扩到 10 个副本；几秒后，Lynq 又缩回 3 个。副本数就这样来回跳。
+
+### 根本原因 [#the-root-cause-3]
+
+Server-Side Apply 会跟踪每个字段的归属。Lynq 应用了带 `replicas: 3` 的模板，就成了这个字段的属主。HPA 再去改副本数，就会冲突。
+
+### 解决办法：用好 `patchStrategy`，想清楚字段归谁管 [#the-solution-patchstrategy-and-field-awareness]
+
+**方案 1：模板里不写 replicas**
+
+最简单的办法，就是不写会冲突的字段：
+
+```yaml
+deployments:
+  - id: app
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        # replicas: 3  # Don't specify - let HPA manage it
+        selector:
+          matchLabels:
+            app: myapp
+        template:
+          # ...
+```
+
+**方案 2：用 `creationPolicy: Once`**
+
+如果需要设一个初始副本数，之后交给 HPA 管：
+
+```yaml
+deployments:
+  - id: app
+    creationPolicy: Once  # Set initial state, then hands-off
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: 3  # Initial value only
+        # ...
+```
+
+**方案 3：用 `ignoreFields`（v1.1.4+）**
+
+想要更精细的控制，可以让 Lynq 在调谐时忽略指定的字段：
+
+```yaml
+deployments:
+  - id: app
+    ignoreFields:
+      - "$.spec.replicas"  # Ignore this field during updates
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ...
+```
+
+### PatchStrategy 的选项 [#patchstrategy-options]
+
+不同策略的更新方式不同：
+
+| 策略 | 行为 | 适用场景 |
+|----------|----------|----------|
+| `apply`（默认） | Server-Side Apply，跟踪字段归属 | 大多数资源 |
+| `merge` | 策略性合并补丁，保留未指定的字段 | 兼容旧系统 |
+| `replace` | 整体替换，删除未指定的字段 | 内容必须完全一致的 ConfigMap |
+
+## 问题 5：改一次模板，全线崩溃 [#problem-5-the-template-change-that-brought-down-everything]
+
+### 发生了什么 [#what-happened-4]
+
+一位工程师更新了 LynqForm 模板里的容器镜像，而这个模板管着 500 个租户。几秒之内，500 个 Deployment 同时开始滚动更新。
+
+镜像仓库扛不住 500 个并发拉取，Kubernetes API Server 被更新请求淹没，网络带宽也被占满。
+
+更糟的是，新镜像里有个不易察觉的 bug。等有人发现时，500 个租户已经全部中招。
+
+### 根本原因 [#the-root-cause-4]
+
+LynqForm 模板一变，Lynq 就会调谐所有用到它的 LynqNode。不加限制的话，这些更新会同时发生。
+
+### 解决办法：`maxSkew` [#the-solution-maxskew]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: production-form
+spec:
+  hubId: production-hub
+  rollout:
+    maxSkew: 10  # Only 10 nodes updating at any time
+  # ... resource arrays
+```
+
+设为 `maxSkew: 10` 后，Lynq 最多同时更新 10 个 LynqNode。只有当其中一个就绪，才会开始更新下一个，所以一直不就绪的 LynqNode 会一直占着名额。
+
+<Illustration id="rollout-maxskew" />
+
+### maxSkew 设多少合适 [#calculating-maxskew]
+
+要看你的基础设施能承受多少：
+
+| 因素 | 要考虑什么 |
+|--------|---------------|
+| 镜像仓库的带宽 | 能承受多少个并发拉取？ |
+| API Server 的负载 | 能承受多少个并发更新？ |
+| 可接受的影响范围 | 如果新版本有 bug，在你发现之前，最多能接受多少租户受影响？ |
+| 滚动更新的耗时 | 500 个 LynqNode、maxSkew=10 时，耗时至少是单个 LynqNode 的 50 倍 |
+
+**经验法则：** 先设为 LynqNode 总数的 5–10%。比如有 500 个，就设 `maxSkew: 25-50`，这样在全部更新完之前，还有时间发现问题。
+
+我们怎么实现 maxSkew、踩过哪些边界情况，见[实现 maxSkew：安全地更新大量 LynqNode](/blog/maxskew-implementation-lessons)。
+
+## 五种策略汇总 [#the-five-policies-summary]
+
+每个问题、背后的默认行为，以及避免它的策略：
+
+| 问题 | 默认行为 | 策略 | 效果 |
+|---------|------------------|--------|----------------|
+| 初始化 Job 反复运行 | `WhenNeeded` | `creationPolicy: Once` | 只执行一次 |
+| 数据跟着租户一起删除 | `Delete` | `deletionPolicy: Retain` | 保住数据 |
+| 资源被悄悄覆盖 | `Stuck`（已是默认值） | `conflictPolicy: Stuck` | 发现冲突 |
+| HPA 和模板打架 | 应用所有字段 | `ignoreFields` / `patchStrategy` | 按字段控制 |
+| 更新的影响范围过大 | 一次全部更新 | `maxSkew` | 逐步更新 |
+
+## 经验总结 [#lessons]
+
+1. **默认值优先让资源保持最新，而不是保护资源。** `WhenNeeded` 和 `Delete` 适合大多数资源，但用在 Job 和数据上可能很危险。
+
+2. **设计时就要想好生命周期。** 出了事故再补策略，代价很大。对每个资源都问一句：“它被删除时，应该发生什么？”
+
+3. **看得见的冲突，好过悄无声息的覆盖。** `Stuck` 策略遇到冲突会停下并报告，而不是覆盖别人管理的字段。
+
+4. **会波及几百个资源的变更，要控制节奏。** `maxSkew` 限制一次模板变更同时更新多少个 LynqNode，万一改错了，受影响的数量也有限。
+
+5. **要测试删除场景。** 大多数团队把创建测得很充分，却从没测过删除时会发生什么。
+
+---
+
+完整的策略文档见[策略](/docs/concepts/policies)，带图解的详细示例见[策略组合示例](/docs/guides/policy-recipes)。
+
+*你还遇到过别的生命周期问题吗？欢迎到 [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions) 分享。*

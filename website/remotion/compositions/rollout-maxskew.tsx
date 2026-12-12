@@ -95,8 +95,8 @@ export function RolloutMaxskew({ themeName = 'dark', transparent }: { themeName?
       ))}
 
       <Callout t={t} x={640} y={505} text="9 updating at once" color={t.status.failed} frame={frame} fromSec={5.5} toSec={7.7} />
-      <Callout t={t} x={GATE.x + TILE + 150} y={slotPos(2).y + TILE / 2} text="not Ready yet" color={t.status.failed} frame={frame} fromSec={15.3} toSec={18.3} />
-      <Callout t={t} x={WAIT.x + TILE / 2} y={WAIT.y + TILE + 40} text="waits" color={t.muted} frame={frame} fromSec={15.8} toSec={18.3} />
+      <Callout t={t} x={GATE.x + TILE + 150} y={slotPos(2).y + TILE / 2} text="not Ready yet" max={205} color={t.status.failed} frame={frame} fromSec={15.3} toSec={18.3} />
+      <Callout t={t} x={WAIT.x + TILE / 2} y={WAIT.y + TILE + 40} text="waits" max={130} color={t.muted} frame={frame} fromSec={15.8} toSec={18.3} />
     </Scene>
   );
 }

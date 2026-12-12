@@ -1,0 +1,190 @@
+---
+title: "Référence de l’API LynqHub"
+description: "La CRD LynqHub : connexion à la base dans spec.source, syncInterval, valueMappings, champs du status et utilisation par plusieurs LynqForms."
+source: "39cf1cad7065"
+---
+**Kind :** `LynqHub`  
+**Version d’API :** `operator.lynq.sh/v1`  
+**Groupe :** `operator.lynq.sh`
+
+Un LynqHub se connecte à une base de données, y lit les lignes actives à intervalle régulier, puis crée et supprime des LynqNodes pour correspondre à ces lignes. Plusieurs LynqForms peuvent utiliser le même hub.
+
+→ [Configurer la source de données](/docs/guides/datasource) · [Référence de l’API](/docs/reference/api)
+
+## Spec [#spec]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: my-hub
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql                      # mysql, postgresql, or sqlite
+    mysql:
+      host: string                   # MySQL hostname or IP (required)
+      port: 3306                     # MySQL port (default: 3306)
+      username: string               # Database username (required)
+      passwordRef:
+        name: string                 # Kubernetes Secret name (optional; omit for passwordless)
+        key: string                  # Secret key containing password
+      database: string               # Database name (required)
+      table: string                  # Table or view name (required)
+    syncInterval: "1m"               # Poll frequency, e.g. 30s, 1m, 5m (default 30s)
+
+  valueMappings:
+    uid: string                      # Column mapping for unique node ID (required)
+    activate: string                 # Column mapping for activation flag (required)
+    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.3.0
+
+  extraValueMappings:                # Optional additional column → variable mappings
+    planId: subscription_plan        # Available as {{ .planId }} in templates
+    region: deployment_region        # Available as {{ .region }} in templates
+```
+
+### Champs de `spec.source.mysql` [#specsourcemysql-fields]
+
+| Champ | Type | Obligatoire | Description |
+|-------|------|----------|-------------|
+| `host` | string | ✓ | Nom d’hôte ou adresse IP de MySQL |
+| `port` | integer | | Port de MySQL (par défaut : `3306`) |
+| `username` | string | ✓ | Utilisateur de la base |
+| `passwordRef.name` | string | | Nom du Secret Kubernetes (à omettre pour une connexion sans mot de passe) |
+| `passwordRef.key` | string | | Clé dans le Secret |
+| `database` | string | ✓ | Nom de la base de données |
+| `table` | string | ✓ | Table ou vue à lire |
+
+### Champs de `spec.source.postgresql` [#specsourcepostgresql-fields]
+
+Renseignez `host`, `username`, `database` et `table`. Le port par défaut est `5432`. `schema` précise le schéma de la table ou de la vue ; chaque nom est mis entre guillemets séparément et garde sa casse. Pour fournir un mot de passe, désignez avec `passwordRef.name` et `passwordRef.key` un Secret du namespace du hub.
+
+Le `sslMode` par défaut, `verify-full`, vérifie la chaîne de certificats et le nom d’hôte à partir des autorités de certification installées sur le manager. Les autres valeurs acceptées sont `verify-ca`, `require` et `disable`.
+
+### Champs de `spec.source.sqlite` [#specsourcesqlite-fields]
+
+Indiquez un simple nom de fichier dans `file`, et une table ou une vue dans `table`. Le manager lit le fichier sous `/var/lib/lynq/sqlite/<hub namespace>/`. Un administrateur doit monter ce répertoire sur tous les réplicas du manager susceptibles de s’en servir. Voir les [instructions de montage et de capture](/docs/guides/datasource#sqlite-connection).
+
+### `spec.source.syncInterval` [#specsourcesyncinterval]
+
+Une durée au format `<number><unit>`, où l’unité est `s`, `m` ou `h`. Vaut `30s` si le champ est omis.
+
+| Valeur | Signification |
+|-------|---------|
+| `30s` | Toutes les 30 secondes (par défaut) |
+| `1m` | Toutes les minutes (recommandé en production) |
+| `5m` | Toutes les 5 minutes (grands déploiements) |
+
+### `spec.valueMappings` [#specvaluemappings]
+
+Mappe des colonnes de la base vers les deux variables de template obligatoires.
+
+| Clé | Obligatoire | Rôle |
+|-----|----------|---------|
+| `uid` | ✓ | La colonne de `.uid` : identifiant unique du LynqNode, utilisé dans les noms des ressources |
+| `activate` | ✓ | La colonne de `.activate` : active ou désactive la ligne |
+| `hostOrUrl` | Dépréciée | Suppression prévue en v1.3.0. Utilisez `extraValueMappings` avec `toHost()` |
+
+**Valeurs d’`activate` qui activent une ligne :** `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Avec toute autre valeur, y compris `NULL`, la ligne est inactive.
+
+### `spec.extraValueMappings` [#specextravaluemappings]
+
+Correspondances facultatives au format `templateVariable: databaseColumn`. Chaque entrée ajoute une variable à tous les templates des LynqNodes de ce hub.
+
+```yaml
+extraValueMappings:
+  planId: subscription_plan   # → {{ .planId }}
+  region: aws_region          # → {{ .region }}
+  nodeUrl: node_url           # → {{ .nodeUrl | toHost }} for hostname extraction
+```
+
+## Status [#status]
+
+```yaml
+status:
+  observedGeneration: int64
+  referencingTemplates: int32        # Number of LynqForms referencing this hub
+  desired: int32                     # referencingTemplates × activeRows
+  ready: int32                       # LynqNodes with Ready=True
+  failed: int32                      # LynqNodes with reconciliation failures
+  conditions:
+  - type: Ready
+    status: "True" | "False" | "Unknown"
+    reason: string
+    message: string
+    lastTransitionTime: timestamp
+```
+
+### Calcul de `status.desired` [#statusdesired-calculation]
+
+```
+desired = referencingTemplates × activeRows
+```
+
+Un hub avec 3 lignes actives et 2 LynqForms a `desired: 6`.
+
+Tout LynqNode en dehors de cet ensemble est supprimé. Juste avant, le hub en note la raison dans l’annotation `lynq.sh/delete-reason` du LynqNode (`row-deleted`, `deactivated` ou `form-unlinked`), que les [hooks de suppression](/docs/concepts/lifecycle-hooks) lisent avec `.deleteReason`.
+
+### Raisons de la condition Ready [#ready-condition-reasons]
+
+| Raison | Statut | Signification |
+|--------|--------|---------|
+| `DatabaseConnected` | True | Le manager a bien lu la source de données |
+| `DatabaseConnectionFailed` | False | Le manager n’a pas pu se connecter ou terminer la requête |
+
+Une lecture en échec émet un événement Warning `DatabaseQueryFailed` et laisse les LynqNodes en place. Une lecture réussie qui ne trouve aucune ligne active peut, elle, supprimer des LynqNodes.
+
+## Validation [#validation]
+
+Le webhook d’admission vérifie que :
+- `spec.valueMappings` contient `uid` et `activate` ;
+- `spec.source.syncInterval` respecte `^\d+(s|m|h)$` ;
+- un seul bloc de connexion est configuré, celui de `spec.source.type`.
+
+## Exemple [#example]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: production-nodes
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    mysql:
+      host: mysql.default.svc.cluster.local
+      port: 3306
+      username: node_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+      database: saas_db
+      table: node_configs
+    syncInterval: 1m
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    planId: subscription_plan
+    region: deployment_region
+```
+
+## Tous les champs [#all-fields]
+
+Tous les champs que la CRD accepte, lus dans le schéma installé. Les sections ci-dessus détaillent ceux qui méritent une explication.
+
+### Spec [#spec-1]
+
+<CrdFields kind="LynqHub" root="spec" />
+
+### Status [#status-1]
+
+<CrdFields kind="LynqHub" root="status" />
+
+## Voir aussi [#see-also]
+
+- [Configurer la source de données](/docs/guides/datasource) : connexion, correspondance des colonnes, vues
+- [Référence de l’API LynqForm](/docs/reference/lynqform) : les ressources à créer
+- [Référence de l’API LynqNode](/docs/reference/lynqnode) : l’état de chaque LynqNode
+- [Référence de l’API](/docs/reference/api) : types communs et commandes kubectl

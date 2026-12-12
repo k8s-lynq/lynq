@@ -1,5 +1,6 @@
 'use client';
 
+import { useT } from '@/components/i18n/locale';
 import { Pause, Play } from 'lucide-react';
 import Image from 'next/image';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
@@ -128,6 +129,7 @@ export function ClusterHero({ ref, datasource, onSelectDatasource }: {
   datasource: DemoDatasource;
   onSelectDatasource: (source: DemoDatasource) => void;
 }) {
+  const t = useT();
   const artRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pauseRef = useRef<((paused: boolean) => void) | null>(null);
@@ -379,9 +381,9 @@ export function ClusterHero({ ref, datasource, onSelectDatasource }: {
             className={`${styles.tile} ${styles.supported}`}
             data-source={source.id}
             data-supported
-            aria-label={`Play ${source.label} example`}
+            aria-label={t('Play {source} example', { source: source.label })}
             aria-pressed={source.id === datasource}
-            title={`Play ${source.label} example`}
+            title={t('Play {source} example', { source: source.label })}
             onClick={() => onSelectDatasource(source.id)}
           >
             <Image src={source.image} width={48} height={48} alt={source.label} />
@@ -396,7 +398,7 @@ export function ClusterHero({ ref, datasource, onSelectDatasource }: {
           <button
             type="button"
             className={styles.control}
-            aria-label={paused ? 'Resume cluster animation' : 'Pause cluster animation'}
+            aria-label={paused ? t('Resume cluster animation') : t('Pause cluster animation')}
             data-paused={paused}
             onClick={() => {
               pauseRef.current?.(!paused);
@@ -411,8 +413,7 @@ export function ClusterHero({ ref, datasource, onSelectDatasource }: {
         </div>
       </div>
       <figcaption className="sr-only">
-        Solid curves connect the supported datasources to Lynq. The moving signal follows the current terminal example.
-        Dashed curves indicate potential integrations.
+        {t('Solid curves connect the supported datasources to Lynq. The moving signal follows the current terminal example. Dashed curves indicate potential integrations.')}
       </figcaption>
     </figure>
   );

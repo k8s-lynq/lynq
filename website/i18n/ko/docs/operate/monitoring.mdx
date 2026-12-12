@@ -1,0 +1,134 @@
+---
+title: "모니터링"
+description: "Lynq의 Prometheus 메트릭, Grafana 대시보드, 구조화된 로그를 설정하는 방법. 메트릭과 이벤트 목록, 알림 규칙도 함께 정리했습니다."
+source: "0ec8fc5ca4e4"
+---
+Lynq는 `:8443/metrics`에서 Prometheus 메트릭 22개를 제공하고, 라이프사이클 단계가 바뀔 때마다 Kubernetes 이벤트를 남깁니다. Grafana 대시보드도 함께 제공합니다.
+
+## 설정 [#setup]
+
+### Prometheus [#prometheus]
+
+**ServiceMonitor 켜기**(Prometheus Operator 필요): `config/default/kustomization.yaml`에서 prometheus 부분의 주석을 해제하세요.
+
+```yaml
+- ../prometheus   # uncomment this line
+```
+
+그런 다음 다시 배포하세요.
+
+```bash
+kubectl apply -k config/default
+```
+
+**스크레이프를 직접 설정하기**:
+
+```yaml
+# prometheus.yml
+scrape_configs:
+- job_name: lynq
+  kubernetes_sd_configs:
+  - role: pod
+    namespaces:
+      names: [lynq-system]
+  relabel_configs:
+  - source_labels: [__meta_kubernetes_pod_label_control_plane]
+    action: keep
+    regex: controller-manager
+  - source_labels: [__meta_kubernetes_pod_container_port_name]
+    action: keep
+    regex: https
+```
+
+**엔드포인트 확인하기**:
+
+```bash
+kubectl port-forward -n lynq-system deployment/lynq-controller-manager 8443:8443
+curl -k https://localhost:8443/metrics | grep lynqnode_
+```
+
+**메트릭이 보이지 않으면** 플래그, Service, ServiceMonitor를 차례로 확인하세요.
+
+```bash
+# Check flag is set
+kubectl get deployment -n lynq-system lynq-controller-manager -o yaml | grep metrics-bind-address
+# Should show: --metrics-bind-address=:8443 (not "0")
+
+# Check service exists
+kubectl get svc -n lynq-system lynq-controller-manager-metrics-service
+
+# Check ServiceMonitor (if using prometheus-operator)
+kubectl get servicemonitor -n lynq-system
+```
+
+### Grafana 대시보드 [#grafana-dashboard]
+
+Grafana에서 **Dashboards → Import**를 열어 `config/monitoring/grafana-dashboard.json`을 가져오고 Prometheus 데이터소스를 선택하세요. 패널 22개가 다섯 그룹으로 나뉘어 있습니다.
+
+- **상단 요약 패널**: Total Desired / Ready / Failed Nodes, Total Conflicted Resources
+- **Reconcile 상태**: Reconciliation Duration 백분위수, Reconciliation Rate, Error Rate, LynqNode Ready Status, Degraded Nodes
+- **리소스와 충돌 현황**: Resource Counts by Node와 Total, Conflicted Resources by Node와 Total, Conflicts Rate by Node
+- **LynqHub와 런타임 내부**: Hub Health, Apply Rate by Kind, Work Queue Depth
+- **Lifecycle Hooks**(별도 행): Failed Hooks, Running Hooks(시작 후 지난 시간 포함), Hook Runs by Result, Hook Duration (p95), Skipped or Ignored Hooks
+
+## 메트릭 목록 [#metrics-catalog]
+
+<MetricsTable />
+
+`hub_ready`는 `Ready=True`인 LynqNode 수입니다. `hub_failed`는 사람이 조치해야 하는 LynqNode 수로, 실패했거나 충돌한 리소스가 있거나 `Degraded`인 LynqNode를 셉니다. 롤아웃 중이거나 사라진 Pod를 복구하는 중인 LynqNode는 어느 쪽에도 들어가지 않습니다. 따라서 `hub_desired - hub_ready - hub_failed`가 아직 진행 중인 LynqNode 수입니다. `lynqform_rollout_*` 메트릭은 v1.1.16부터 제공합니다.
+
+이 메트릭을 사용하는 PromQL은 [Prometheus 쿼리 예시](/docs/operate/prometheus-queries)에 있습니다.
+
+## 이벤트 [#events]
+
+컨트롤러는 라이프사이클 단계가 바뀔 때 Kubernetes 이벤트를 남깁니다. 다음 명령으로 조회하세요.
+
+```bash
+# Events for a specific node
+kubectl describe lynqnode <name>
+
+# All LynqNode events
+kubectl get events -A --field-selector involvedObject.kind=LynqNode --sort-by='.lastTimestamp'
+```
+
+<EventsTable />
+
+## 로그 [#logging]
+
+로그 레벨은 `--zap-log-level` 플래그로 정합니다. `debug`, `info`(기본값), `error` 중에서 고르세요.
+
+로그는 구조화된 JSON으로 출력됩니다.
+
+```json
+{"level":"info","ts":"2025-01-15T10:30:00Z","msg":"Reconciliation completed","lynqnode":"acme-web","ready":10,"failed":0}
+```
+
+```bash
+# Follow all logs
+kubectl logs -n lynq-system deployment/lynq-controller-manager -f
+
+# Errors only
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep '"level":"error"'
+
+# Specific node
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "acme-web"
+```
+
+## 알림 [#alerting]
+
+알림 규칙은 `config/prometheus/alerts.yaml`에 있습니다. 다음 명령으로 배포하세요.
+
+```bash
+kubectl apply -f config/prometheus/alerts.yaml
+```
+
+<AlertsTable />
+
+알림별 진단과 해결 방법은 [알림 런북](/docs/operate/runbooks)을 참고하세요.
+
+## 함께 보기 [#see-also]
+
+- [Prometheus 쿼리 예시](/docs/operate/prometheus-queries): PromQL 쿼리 50여 개
+- [알림 런북](/docs/operate/runbooks): 알림별 진단과 해결 방법
+- [문제 해결](/docs/operate/troubleshooting): 증상별 진단
+- [성능](/docs/operate/performance): 확장과 튜닝

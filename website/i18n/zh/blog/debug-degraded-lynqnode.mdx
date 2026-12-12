@@ -1,0 +1,202 @@
+---
+title: "排查 Degraded 的 LynqNode：每种原因和处理办法"
+description: "先看 Degraded 的原因和对应的 Warning 事件，再修复事件里点名的资源。在真实集群上演示三种情况：模板写错、字段冲突、镜像起不来。"
+date: 2026-11-30
+author: Lynq Team
+kind: tutorial
+draft: true
+tags: [troubleshooting, operations]
+source: "d430cfd31fa7"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "troubleshoot") */}
+
+LynqNode 变成 Degraded 时，有两处线索：**原因**说明是哪一类问题，**Warning 事件**指出是哪个资源、报了什么错。看完这两处，修好资源，Lynq 下次调谐时就会恢复。本教程故意弄坏 3 个 LynqNode，再逐个修好，文中的输出都来自真实集群。
+
+<Cards>
+  <Card title="模板写错" href="#what-does-a-template-typo-look-like" description="ResourceFailures · TemplateRenderError：模板用到的列，LynqHub 没有映射。" />
+  <Card title="字段冲突" href="#what-does-a-conflict-look-like" description="ResourceConflicts · ResourceConflict：对象已经存在，字段归别人管。" />
+  <Card title="一直不就绪" href="#what-does-a-resource-that-never-becomes-ready-look-like" description="ResourceFailures · ReadinessTimeout：已经应用，但没能在 timeoutSeconds 内就绪。" />
+</Cards>
+
+## 怎么找出问题？ [#how-do-i-find-out-what-is-wrong]
+
+先看列表，再看异常 LynqNode 的事件：
+
+```mermaid
+flowchart TD
+    List(["kubectl get lynqnodes"]) --> Col{"CONDITIONS 列"}
+    Col -->|Reconciled| Healthy(["正常"])
+    Col -->|NotAllResourcesReady| Wait(["进行中：稍等"])
+    Col -->|ResourcesFailed, ResourcesConflicted, ResourcesFailedAndConflicted| Events["kubectl events --for lynqnode/NAME"]
+    Events --> Which{"Warning 事件"}
+    Which -->|TemplateRenderError| Tpl["修正模板或 LynqHub 映射"]
+    Which -->|ResourceConflict| Own["删除、改名，或设 conflictPolicy: Force"]
+    Which -->|ReadinessTimeout| Pods["修复工作负载：查看它的 Pod"]
+    Which -->|ApplyFailed| Api["修正被 API Server 拒绝的对象"]
+
+    class Healthy ok
+    class Wait skip
+    class Events key
+    class Tpl,Own,Pods,Api fail
+```
+
+## 准备工作 [#what-do-you-need]
+
+需要一个运行 Lynq 的集群，以及 `customer-web` 示例的 LynqHub，按[快速开始](/docs/quickstart)搭好即可。本文的命令都在单独的命名空间 `troubleshoot` 里执行，用的是同样的 LynqHub 和表，启用的行是 `acme` 和 `gamma`。
+
+<Steps>
+<Step>
+
+**有人手动创建过一个 ConfigMap**，待会儿会和其中一个 LynqForm 冲突：
+
+<Captured name="ts-01-existing-configmap" />
+
+</Step>
+<Step>
+
+**应用 [`examples/troubleshooting`](https://github.com/k8s-lynq/lynq/tree/main/examples/troubleshooting) 里的三个 LynqForm**。每个 LynqForm 会为每个启用的行创建一个 LynqNode，名称是 `<row>-<form>`：
+
+```bash
+kubectl apply -n troubleshoot -f lynqform-typo.yaml -f lynqform-conflict.yaml -f lynqform-timeout.yaml
+```
+
+</Step>
+</Steps>
+
+## 哪些 LynqNode 有问题？ [#how-do-i-see-which-nodes-are-in-trouble]
+
+`kubectl get lynqnodes` 的 `CONDITIONS` 列显示每个 LynqNode 的 Ready 原因，`CONFLICTED` 列显示有没有冲突。`Reconciled` 表示正常；只要提到有资源失败或冲突，就需要处理：
+
+<Captured name="ts-03-get-nodes" />
+
+6 个 LynqNode 里有 5 个需要处理。`gamma-settings` 没问题，因为只有 `acme` 那边有冲突。再看 Degraded 的原因，就能按问题类型分组：
+
+<Captured name="ts-07-degraded-reasons" />
+
+## 模板写错时是什么样？ [#what-does-a-template-typo-look-like]
+
+**现象**：`ResourceFailures`，外加一条 `TemplateRenderError`，指出是哪个资源、哪个键：
+
+<Tabs items={['事件', 'LynqForm']}>
+<Tab value="事件">
+<CapturedEvents name="ts-04-events-typo" />
+</Tab>
+<Tab value="LynqForm">
+<RepoFile path="examples/troubleshooting/lynqform-typo.yaml" />
+</Tab>
+</Tabs>
+
+**原因**：Pod 标签用了 `{{ .tier }}`，但 LynqHub 没有映射 `tier` 列。Lynq 把缺失的键当作错误，所以拼错了也不会悄悄变成空标签。Service 依赖这个 Deployment（`dependIds: [app]`），因此会跳过，不会创建出一个没有后端的 Service。
+
+<Callout type="success" title="解决办法">
+在 LynqHub 的 `extraValueMappings` 里映射这一列，或者改正模板。下次调谐时，Lynq 会渲染 Deployment，再应用 Service。想在部署到集群之前就发现这类问题，可以用 [`lynq render`](/docs/reference/cli) 或 [Playground](/playground)，拿示例数据先渲染一遍 LynqForm。
+</Callout>
+
+## 发生冲突时是什么样？ [#what-does-a-conflict-look-like]
+
+**现象**：`ResourceConflicts`、`CONFLICTED=True`，外加一条 `ResourceConflict`，指出是哪个字段、归谁管：
+
+<Tabs items={['事件', 'LynqForm']}>
+<Tab value="事件">
+<CapturedEvents name="ts-05-events-conflict" />
+</Tab>
+<Tab value="LynqForm">
+<RepoFile path="examples/troubleshooting/lynqform-conflict.yaml" />
+</Tab>
+</Tabs>
+
+**原因**：`acme-settings` 已经存在，它的 `.data.plan` 归 `kubectl-create` 管。默认的 `conflictPolicy: Stuck` 下，Lynq 不会覆盖归其他字段管理器管的字段，只报告冲突，不动这个对象。冲突不算失败，`failedResources` 仍然是 0；如果同一个 LynqNode 既有冲突又有失败的资源，原因就是 `ResourceFailuresAndConflicts`。
+
+<Illustration id="conflict-policy" />
+
+<Callout type="success" title="解决办法：先确定这个对象归谁管">
+
+| 情况 | 做法 |
+|---|---|
+| 旧对象已经没用了 | 删掉它，Lynq 会在下次调谐时创建自己的 |
+| 应该由 Lynq 接管 | 在资源上设 `conflictPolicy: Force`，Lynq 只接管自己设置的字段 |
+| 两个都要保留 | 修改 `nameTemplate`，避开重名 |
+
+</Callout>
+
+## 资源一直不就绪时是什么样？ [#what-does-a-resource-that-never-becomes-ready-look-like]
+
+**现象**：应用成功，之后却出现 `ResourceFailures` 和一条 `ReadinessTimeout`：
+
+<Tabs items={['事件', 'LynqForm']}>
+<Tab value="事件">
+<CapturedEvents name="ts-06-events-timeout" />
+</Tab>
+<Tab value="LynqForm">
+<RepoFile path="examples/troubleshooting/lynqform-timeout.yaml" />
+</Tab>
+</Tabs>
+
+**原因**：镜像不存在。Lynq 应用 Deployment 后开始等待，但应用后过了 `timeoutSeconds`（这里是 60 秒，默认 300 秒）仍未就绪，于是判定失败，并跳过依赖它的 Service。
+
+<Illustration id="dependency-wait-for-ready" />
+
+<Callout type="success" title="解决办法">
+先查清工作负载为什么起不来（`kubectl describe pod` 会显示镜像拉取错误），再修改 LynqForm，或者提供镜像的那一行数据。只有工作负载本来就启动得慢时，才需要调大 `timeoutSeconds`。
+</Callout>
+
+## 为什么 LynqNode 没就绪，却不是 Degraded？ [#why-is-my-node-not-ready-but-not-degraded]
+
+因为还没有任何东西失败。应用后第 3 秒，后来超时的那几个 LynqNode 还只是 `NotAllResourcesReady`，没有失败：
+
+<Captured name="ts-02-get-nodes-early" />
+
+只有 Lynq 应用的变更一直没就绪，资源才算失败。如果资源曾经就绪、后来才掉线，就由它自己的控制器去恢复：
+
+```mermaid
+stateDiagram-v2
+    [*] --> Progressing: Lynq 应用变更
+    Progressing --> Ready: 就绪
+    Progressing --> Failed: 超过 timeoutSeconds 仍未就绪
+    Ready --> Recovering: Pod 丢失、节点排空、滚动重启
+    Recovering --> Ready: 由它自己的控制器修复
+    Recovering --> Failed: ProgressDeadlineExceeded
+    Progressing: 更新中，Ready=False，不算 Degraded
+    Recovering: 恢复中，Ready=False，不算 Degraded
+    Failed: 失败，Degraded=True
+```
+
+## 各种原因分别是什么意思？ [#which-reason-means-what]
+
+下面是精简版。控制器会报告的全部原因见 [LynqNode condition 原因](/docs/reference/conditions)，那一页直接由代码生成。
+
+| 原因 | 看哪里 | 通常的处理办法 |
+|---|---|---|
+| `ResourceFailures` | `TemplateRenderError`、`ApplyFailed`、`ReadinessTimeout` 事件 | 修正模板、数据行或工作负载 |
+| `ResourceConflicts` | `ResourceConflict` 事件 | 删除、改名，或设 `conflictPolicy: Force` |
+| `ResourceFailuresAndConflicts` | 以上两类事件 | 按上面的办法逐个处理 |
+| `HookFailed` | `HookFailed` 或 `HookTimedOut` 事件，以及 `status.hooks.current.job` 所指 Job 的日志 | 修好钩子，再提交新的修订版本，或给 `lynq.sh/retry-hooks` 设一个新值（见[生命周期钩子](/docs/concepts/lifecycle-hooks)） |
+| `DependencyCycle` | condition 的消息 | 修正 `dependIds` |
+| `VariablesBuildError` | condition 的消息 | 不要手动修改 LynqNode，LynqHub 会重写它 |
+
+## 本文不涉及 [#what-does-this-not-cover]
+
+- **LynqNode 创建之前的问题**：如果 LynqHub 读不到数据库，或者渲染不出 LynqNode 的名称，就不会有 LynqNode 可查。这时用 `kubectl describe lynqhub <name>`，能看到 `DatabaseQueryFailed` 或 `TemplateRenderFailed`。
+- **工作负载为什么起不来**：Lynq 只报告 Deployment 一直没就绪，具体原因要看它的 Pod。
+- **滚动更新**：LynqForm 的变更停滞时，会报告在 LynqForm 上（`status.rollout`），见 `LynqFormRolloutFailed` 的[处理手册](/docs/operate/runbooks#lynqformrolloutfailed)。
+- **告警**：`LynqNodeDegraded` 根据同一个 condition 触发，见它的[处理手册](/docs/operate/runbooks#lynqnodedegraded)。
+
+## 常见问题 [#faq]
+
+### 资源失败后，Lynq 会自动重试吗？ [#does-lynq-retry-a-failed-resource-by-itself]
+
+会。Degraded 的 LynqNode 最多 30 秒就会重新完整调谐一次。问题修好之后，不用动 LynqNode，它会自行恢复。
+
+### 可以直接改 LynqNode 来修复吗？ [#should-i-edit-the-lynqnode-to-fix-it]
+
+不可以。LynqNode 由 LynqHub 根据数据行和 LynqForm 写入，手动改动会被覆盖。请修改 LynqForm、LynqHub 的映射或数据行。
+
+### 为什么 Service 被跳过，没有创建？ [#why-was-the-service-skipped-instead-of-created]
+
+因为它的 `dependIds` 里有那个失败的 Deployment，而 `skipOnDependencyFailure` 默认是 `true`。如果某个资源在依赖失败时也要应用，就把它设成 `false`。
+
+### 能在 Prometheus 里看到原因吗？ [#can-i-see-the-reason-in-prometheus]
+
+可以。`lynqnode_degraded_status` 的 `reason` 标签就是原因：当前原因的值是 1，其他的是 0。
+
+部署到集群之前，想先用自己的数据检查模板？打开 [Playground](/playground)。

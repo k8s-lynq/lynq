@@ -1,0 +1,411 @@
+---
+title: "커스텀 도메인"
+description: "데이터베이스 컬럼으로 LynqNode별 커스텀 도메인을 연결합니다. Lynq가 Ingress를 만들면 ExternalDNS가 DNS 레코드를, cert-manager가 TLS 인증서를 처리합니다."
+source: "b17ce663b05d"
+---
+<ExampleStage id="start" />
+
+고객은 `acme-corp.yourplatform.com` 대신 `app.theirdomain.com` 같은 자기 도메인을 쓰고 싶어 합니다. 도메인마다 Ingress, DNS 레코드, TLS 인증서가 필요하고, 고객이 서비스를 해지하면 셋 다 지워야 합니다.
+
+이 예제에서는 Lynq가 `custom_domain`과 `domain_verified` 컬럼을 보고 Ingress를 만듭니다. ExternalDNS는 Ingress의 어노테이션을 보고 DNS 레코드를 만들고, cert-manager는 인증서를 발급합니다.
+
+<Callout type="info" title="도메인이 연결되는 시점">
+
+아래 LynqHub는 테이블을 1분마다 읽습니다(`syncInterval: 1m`). 행이 바뀐 뒤 첫 동기화 때 Lynq가 Ingress를 만듭니다. DNS 레코드와 인증서가 언제 준비되는지는 ExternalDNS와 cert-manager에 달려 있고, Lynq는 기다리지 않습니다.
+
+</Callout>
+
+## 동작 방식 [#how-it-works]
+
+- 모든 LynqNode에 기본 서브도메인(`acme-corp.yourplatform.com`)이 있습니다.
+- 커스텀 도메인은 두 번째 Ingress가 담당합니다. ExternalDNS와 cert-manager가 이 Ingress의 어노테이션을 보고 동작합니다. 아래 LynqForm은 모든 LynqNode에 이 Ingress를 만듭니다. `domain_verified = TRUE`일 때만 만들려면 "확인되지 않은 도메인 거르기"에서 설명하는 뷰를 쓰세요.
+- 이 뷰를 쓰면, `domain_verified = FALSE`로 바꾸거나 행을 삭제할 때 커스텀 도메인의 Ingress와 인증서가 삭제됩니다.
+
+## 사전 준비 [#prerequisites]
+
+클러스터에 cert-manager와 ExternalDNS를 먼저 설치하세요. 설치 방법은 [ExternalDNS 연동](/docs/integrations/external-dns)에 있습니다.
+
+```bash
+# Verify both are running before proceeding
+kubectl get pods -n cert-manager
+kubectl get pods -l app.kubernetes.io/name=external-dns
+```
+
+<ExampleStage id="schema" />
+
+## 데이터베이스 스키마 [#database-schema]
+
+```sql
+CREATE TABLE nodes (
+  node_id         VARCHAR(63)   PRIMARY KEY,
+  is_active       BOOLEAN       DEFAULT TRUE,
+  subdomain       VARCHAR(255)  NOT NULL,           -- default: <node_id>.yourplatform.com
+  custom_domain   VARCHAR(255),                     -- e.g. 'app.acme.com'
+  domain_verified BOOLEAN       DEFAULT FALSE,
+  cname_target    VARCHAR(255),                     -- shown to the customer for CNAME setup
+
+  -- Pre-computed resource limits; set by application layer when plan changes.
+  cpu_request     VARCHAR(10)   DEFAULT '200m',
+  memory_request  VARCHAR(10)   DEFAULT '512Mi',
+  cpu_limit       VARCHAR(10)   DEFAULT '400m',
+  memory_limit    VARCHAR(10)   DEFAULT '1Gi'
+);
+```
+
+<ExampleStage id="domain-setup" />
+
+## 최소 구성 [#minimal-setup]
+
+모든 LynqNode에 기본 서브도메인만 연결합니다. nginx Ingress 컨트롤러가 필요하고, TLS 인증서를 발급하려면 cert-manager와 `letsencrypt-prod` ClusterIssuer도 있어야 합니다.
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: domain-nodes
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    syncInterval: 1m
+    mysql:
+      host: mysql.internal.svc.cluster.local
+      port: 3306
+      database: nodes_db
+      table: nodes
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    customDomain: custom_domain
+    domainVerified: domain_verified
+```
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: domain-stack
+  namespace: lynq-system
+spec:
+  hubId: domain-nodes
+
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-web"
+      waitForReady: true
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: 2
+          selector:
+            matchLabels:
+              app: "{{ .uid }}"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}"
+            spec:
+              containers:
+                - name: app
+                  image: registry.example.com/app:latest
+                  ports:
+                    - containerPort: 8080
+
+  services:
+    - id: svc
+      nameTemplate: "{{ .uid }}-web"
+      dependIds: ["app"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}"
+          ports:
+            - port: 80
+              targetPort: 8080
+
+  ingresses:
+    - id: default-ingress
+      nameTemplate: "{{ .uid }}-default"
+      dependIds: ["svc"]
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        metadata:
+          annotations:
+            cert-manager.io/cluster-issuer: letsencrypt-prod
+        spec:
+          ingressClassName: nginx
+          tls:
+            - hosts:
+                - "{{ .uid }}.yourplatform.com"
+              secretName: "{{ .uid }}-default-tls"
+          rules:
+            - host: "{{ .uid }}.yourplatform.com"
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: "{{ .uid }}-web"
+                        port:
+                          number: 80
+```
+
+## 전체 예제 [#full-example]
+
+커스텀 도메인 Ingress, ExternalDNS 어노테이션, 데이터베이스에서 읽는 리소스 한도, LynqNode별 네임스페이스를 더한 구성입니다.
+
+### LynqHub [#lynqhub]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: domain-nodes
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    syncInterval: 1m
+    mysql:
+      host: mysql.internal.svc.cluster.local
+      port: 3306
+      database: nodes_db
+      table: nodes
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    customDomain: custom_domain
+    domainVerified: domain_verified
+    cnameTarget: cname_target
+    cpuRequest: cpu_request
+    memoryRequest: memory_request
+    cpuLimit: cpu_limit
+    memoryLimit: memory_limit
+```
+
+### LynqForm [#lynqform]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: domain-stack
+  namespace: lynq-system
+spec:
+  hubId: domain-nodes
+
+  namespaces:
+    - id: ns
+      nameTemplate: "node-{{ .uid }}"
+      spec:
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-web"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["ns"]
+      waitForReady: true
+      timeoutSeconds: 300
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}-web"
+        spec:
+          replicas: 2
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-web"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-web"
+            spec:
+              containers:
+                - name: app
+                  image: registry.example.com/app:latest
+                  env:
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    - name: NODE_DOMAIN
+                      value: "{{ if and .customDomain (eq .domainVerified \"true\") }}{{ .customDomain }}{{ else }}{{ .uid }}.yourplatform.com{{ end }}"
+                  ports:
+                    - containerPort: 8080
+                      name: http
+                  resources:
+                    requests:
+                      cpu: "{{ .cpuRequest | default \"200m\" }}"
+                      memory: "{{ .memoryRequest | default \"512Mi\" }}"
+                    limits:
+                      cpu: "{{ .cpuLimit | default \"400m\" }}"
+                      memory: "{{ .memoryLimit | default \"1Gi\" }}"
+                  readinessProbe:
+                    httpGet:
+                      path: /ready
+                      port: http
+                    initialDelaySeconds: 5
+                    periodSeconds: 5
+
+  services:
+    - id: svc
+      nameTemplate: "{{ .uid }}-web"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["app"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}-web"
+          ports:
+            - port: 80
+              targetPort: http
+
+  ingresses:
+    - id: default-ingress
+      nameTemplate: "{{ .uid }}-default"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["svc"]
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        metadata:
+          annotations:
+            cert-manager.io/cluster-issuer: letsencrypt-prod
+            external-dns.alpha.kubernetes.io/hostname: "{{ .uid }}.yourplatform.com"
+            external-dns.alpha.kubernetes.io/ttl: "300"
+        spec:
+          ingressClassName: nginx
+          tls:
+            - hosts:
+                - "{{ .uid }}.yourplatform.com"
+              secretName: "{{ .uid }}-default-tls"
+          rules:
+            - host: "{{ .uid }}.yourplatform.com"
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: "{{ .uid }}-web"
+                        port:
+                          number: 80
+
+    - id: custom-ingress
+      nameTemplate: "{{ .uid }}-custom"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["svc"]
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        metadata:
+          annotations:
+            cert-manager.io/cluster-issuer: letsencrypt-prod
+            external-dns.alpha.kubernetes.io/hostname: "{{ .customDomain }}"
+            external-dns.alpha.kubernetes.io/ttl: "300"
+        spec:
+          ingressClassName: nginx
+          tls:
+            - hosts:
+                - "{{ .customDomain }}"
+              secretName: "{{ .uid }}-custom-tls"
+          rules:
+            - host: "{{ .customDomain }}"
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: "{{ .uid }}-web"
+                        port:
+                          number: 80
+```
+
+<Callout type="info" title="확인되지 않은 도메인 거르기">
+
+위 LynqForm은 모든 LynqNode에 `custom-ingress`를 만듭니다. 확인된 도메인에만 만들려면 데이터베이스 뷰를 허브의 테이블로 쓰세요.
+
+```sql
+CREATE VIEW nodes_with_verified_domains AS
+SELECT * FROM nodes
+WHERE custom_domain IS NOT NULL AND domain_verified = TRUE AND is_active = TRUE;
+```
+
+이 뷰를 읽는 LynqHub를 따로 만들고, `custom-ingress`용 LynqForm이 그 허브를 참조하게 하세요. "따라 하기" 화면은 이 필터를 적용한 결과입니다.
+
+</Callout>
+
+<ExampleStage id="domain-default" />
+
+처음에는 기본 Ingress가 `yourplatform.com`의 서브도메인으로 서비스합니다.
+
+<ExampleStage id="domain-request" />
+
+## 도메인 확인 절차 [#domain-verification-workflow]
+
+1. 사용자가 포털에 `app.acme.com`을 입력합니다. 애플리케이션이 `custom_domain = 'app.acme.com'`, `domain_verified = FALSE`로 저장합니다.
+2. 포털이 사용자에게 "`app.acme.com`의 CNAME을 `acme-corp.yourplatform.com`으로 설정하세요."라고 안내합니다.
+3. 직접 만든 백그라운드 작업이 DNS를 주기적으로 확인합니다.
+<ExampleStage id="domain-verify" />
+
+4. CNAME이 확인되면 이 작업이 `domain_verified = TRUE`로 바꿉니다.
+5. 뷰를 읽는 LynqHub의 다음 동기화 때 Lynq가 커스텀 도메인 Ingress를 만듭니다.
+6. ExternalDNS가 Route53이나 Cloudflare에 레코드를 만듭니다.
+7. cert-manager가 Let's Encrypt 인증서를 발급합니다.
+
+## 동작 확인 [#verify-it-works]
+
+```bash
+# Default subdomain has Ingress and certificate
+kubectl get ingress -n node-acme-corp
+# NAME                CLASS   HOSTS                         ADDRESS      PORTS     AGE
+# acme-corp-default   nginx   acme-corp.yourplatform.com    10.0.0.50    80, 443   5m
+
+kubectl get certificate -n node-acme-corp
+# NAME                    READY   SECRET                    AGE
+# acme-corp-default-tls   True    acme-corp-default-tls     5m
+
+# After setting domain_verified = TRUE:
+kubectl get ingress acme-corp-custom -n node-acme-corp
+# NAME               CLASS   HOSTS         ADDRESS      PORTS     AGE
+# acme-corp-custom   nginx   app.acme.com  10.0.0.50    80, 443   2m
+
+# DNS resolves correctly
+dig app.acme.com CNAME +short
+# acme-corp.yourplatform.com.
+```
+
+## 주의할 점 [#caveats]
+
+- Ingress가 생긴 뒤에도 DNS가 전파되는 데 시간이 걸립니다. TTL은 `300`(5분) 정도로 시작하고, 처음 설정할 때는 더 낮춰 두면 편합니다.
+- HTTP-01 챌린지로 인증서를 발급하려면 도메인이 먼저 Ingress 컨트롤러를 가리켜야 합니다. CNAME이 틀리면 cert-manager가 계속 재시도하고 인증서는 대기 상태로 남습니다.
+- 와일드카드 도메인(`*.acme.com`)은 DNS-01 챌린지가 필요합니다. cert-manager에 DNS 공급자를 먼저 설정하세요.
+
+## 함께 보기 [#see-also]
+
+- [ExternalDNS 연동](/docs/integrations/external-dns): Route53, Cloudflare 등 DNS 공급자 설정.
+- [PR별 프리뷰 환경](/examples/preview-environments): 같은 Ingress와 TLS 구성을 쓰는 PR별 환경.
+- [정책](/docs/concepts/policies): LynqNode가 제거되어도 인증서를 남겨 두는 `deletionPolicy: Retain`.

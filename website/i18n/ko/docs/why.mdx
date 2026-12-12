@@ -1,0 +1,69 @@
+---
+title: "Lynq를 쓰는 이유"
+description: "Lynq는 데이터베이스의 활성 행마다 Kubernetes 리소스를 한 벌씩 만들고 계속 동기화합니다. 어떤 문제를 해결하는지, 어떤 경우에 잘 맞는지, 무엇을 하지 않는지 설명합니다."
+source: "02a5e45ae6ab"
+---
+
+Lynq는 데이터베이스의 활성 행마다 Kubernetes 리소스를 만들고 관리하는 오퍼레이터입니다. 행을 추가하면 리소스가 생기고, 행을 바꾸면 리소스도 바뀝니다. 행을 비활성화하거나 삭제하면 리소스가 정리됩니다. 컨트롤러를 직접 개발할 필요가 없습니다.
+
+## 어떤 문제를 해결하나요? [#what-problem-does-it-solve]
+
+<Illustration id="paper-sign-up" />
+
+고객, 디바이스, 프로젝트, 프리뷰 브랜치마다 스택을 하나씩 운영한다고 해 봅시다. 무엇을 띄워야 하는지는 이미 데이터베이스 테이블에 있습니다. 클러스터를 이 테이블에 맞추는 방법은 보통 셋 중 하나입니다.
+
+- **변경할 때마다 스크립트나 CI 작업을 실행합니다.** 작업이 중간에 멈추면 재시도를 붙이고, 그다음에는 큐를 붙입니다. 모든 고객을 업데이트하는 작업과 떠난 고객을 정리하는 작업도 만들어야 합니다. 무언가를 덧붙일 때마다 고장 날 곳도 하나씩 늘어납니다.
+- **행마다 Helm 릴리스를 만듭니다.** 행 하나하나가 설치하고 업그레이드하고 삭제해야 할 릴리스가 됩니다. 차트를 바꾸면 모든 릴리스를 업그레이드해야 하고, 그 반복문도 대개 직접 짜야 합니다.
+- **오퍼레이터를 직접 만듭니다.** 동작은 하지만 컨트롤러와 CRD, RBAC, 메트릭, 업그레이드까지 계속 관리해야 합니다.
+
+Lynq가 바로 그 오퍼레이터입니다. 무엇이 있어야 하는지 테이블에 적어 두면 Lynq가 클러스터를 테이블에 맞춥니다.
+
+## 어떻게 동작하나요? [#how-does-it-work]
+
+<Illustration id="lynq-loop" />
+
+Lynq는 커스텀 리소스 세 가지를 사용합니다.
+
+- **LynqHub**는 데이터베이스에 연결해 `syncInterval`(기본값 30초)마다 행을 읽고, 컬럼을 템플릿 변수에 매핑합니다.
+- **LynqForm**은 블루프린트입니다. 활성 행마다 만들 Deployment, Service, Ingress, Job 등의 리소스를 Go 템플릿으로 작성합니다.
+- **LynqNode**는 활성 행과 LynqForm의 조합마다 하나씩 생깁니다. 활성 행이 3개이고 LynqForm이 2개면 LynqNode는 6개입니다. 각 LynqNode는 Server-Side Apply로 의존성 순서에 따라 리소스를 적용하고, 리소스가 Ready인지 알려 줍니다.
+
+운영 작업은 데이터를 바꾸는 일이 됩니다.
+
+```sql title="examples/customer-web/rows.sql (excerpt)"
+INSERT INTO customers (id, active, image, plan) VALUES ('delta', TRUE, 'nginx:1.27', 'pro');  -- provision
+UPDATE customers SET image = 'nginx:1.28' WHERE id = 'delta';                               -- roll out
+UPDATE customers SET active = FALSE WHERE id = 'delta';                                     -- clean up
+```
+
+컨트롤러와 reconcile 과정은 [아키텍처](/docs/concepts/how-it-works)에서 설명합니다.
+
+## 어떤 경우에 잘 맞나요? [#when-is-lynq-a-good-fit]
+
+- 무엇이 있어야 하는지 이미 테이블에 있고, 행 하나가 스택 하나에 해당합니다.
+- 스택의 구조는 같고 이미지, 요금제, 도메인, 크기 같은 값만 다릅니다.
+- 스택을 자주 만들고 바꾸고 제거해서, 손으로 처리하거나 매번 PR을 올리기가 부담스럽습니다.
+- 누군가 리소스를 직접 수정하면 원래대로 되돌리고, 행이 사라지면 리소스도 정리하고 싶습니다.
+
+Lynq는 GitOps와 함께 쓸 수 있습니다. 오퍼레이터, CRD, 정책 같은 클러스터 수준의 설정은 Git에 두고, 행 단위 리소스는 Lynq에 맡기세요. 자세한 내용은 [Argo CD](/docs/integrations/argocd)와 [Flux](/docs/integrations/flux) 문서에 있습니다.
+
+## Lynq가 하지 않는 일은 무엇인가요? [#what-does-lynq-not-do]
+
+- **변경을 실시간으로 감지하지 않습니다.** LynqHub는 `syncInterval`마다 테이블이나 뷰를 조회합니다. 행이 바뀌면 늦어도 다음 조회 때 알아차립니다. [데이터소스 설정](/docs/guides/datasource)을 참고하세요.
+- **Kubernetes 리소스만 다룹니다.** 데이터베이스, 버킷, DNS 같은 클라우드 리소스는 [Crossplane](/docs/integrations/crossplane)이나 [ExternalDNS](/docs/integrations/external-dns) 같은 Kubernetes API로 관리하고, 그 리소스를 LynqForm에 템플릿으로 작성합니다. 마이그레이션이나 계정 삭제처럼 클러스터 밖에서 하는 작업은 [라이프사이클 훅](/docs/concepts/lifecycle-hooks)의 Job으로 실행할 수 있습니다. 이 Job이 만든 것까지 Lynq가 추적하지는 않습니다.
+- **변경마다 승인을 받는 단계가 없습니다.** 행을 바꾸면 그대로 적용됩니다. 매번 사람이 승인해야 한다면 Git 기반 워크플로가 더 잘 맞습니다.
+- **GitOps를 대체하지 않습니다.** 클러스터 수준의 설정은 여전히 GitOps의 몫입니다.
+- **활성 컨트롤러는 하나뿐입니다.** 리더 선출로 하나를 고르지만, 리더 둘이 동시에 활성화되는 것을 막는 펜싱(fencing)은 없습니다.
+
+## 다른 도구가 더 나은 경우는 언제인가요? [#when-is-something-else-the-better-choice]
+
+| 이런 경우라면 | 더 나은 선택 |
+|---|---|
+| 인프라가 한 달에 한 번 정도로 드물게 바뀌고, 매번 리뷰가 필요함 | Terraform, 또는 PR 기반 GitOps |
+| 리소스가 대부분 Kubernetes 오브젝트가 아닌 클라우드 서비스임 | Terraform, 또는 Crossplane 단독 사용 |
+| 값만 다른 것이 아니라 스택마다 구조가 다름 | 스택별 Helm 또는 Kustomize |
+| 무엇이 있어야 하는지 적힌 테이블이 없음 | GitOps. Lynq에는 행이 필요합니다 |
+
+## 다음 단계 [#next]
+
+[브라우저에서 Lynq 써 보기](/docs/try)에서 일회용 클러스터로 동작을 확인하거나, [빠른 시작](/docs/quickstart)을 따라 내 컴퓨터에서 실행해 보세요.

@@ -16,10 +16,12 @@ and removes the stack when the row goes away.
 
 [Quick Start](https://lynq.sh/docs/quickstart) · [Playground](https://lynq.sh/playground) · [Docs](https://lynq.sh/docs/why) · [Examples](https://lynq.sh/examples)
 
+[English](README.md) · [한국어](docs/i18n/README.ko.md) · [日本語](docs/i18n/README.ja.md) · [简体中文](docs/i18n/README.zh.md) · [Español](docs/i18n/README.es.md) · [Deutsch](docs/i18n/README.de.md) · [Français](docs/i18n/README.fr.md) · [Português](docs/i18n/README.pt.md)
+
 </div>
 
-<!-- website/public/visuals/paper-sign-up.mp4. GitHub plays only attached files: after changing it,
-     attach it to a pull request comment and put the new address here. -->
+<!-- Rendered with `npm run visuals:paper -- paper-sign-up` in website/. GitHub plays only attached files:
+     after changing the video, attach it to a pull request comment and put the new address here. -->
 https://github.com/user-attachments/assets/813c7dbc-f757-4366-a85e-f88c99b4d84a
 
 ## Sound familiar?
@@ -107,7 +109,7 @@ stack with different values. Before you choose it:
 
 | I want to… | Go to |
 |---|---|
-| Understand the idea | [Why Lynq](https://lynq.sh/docs/why), [How it works](https://lynq.sh/docs/concepts/how-it-works) |
+| Understand the idea | [Why Lynq](https://lynq.sh/docs/why), [Architecture](https://lynq.sh/docs/concepts/how-it-works) |
 | See a template's output without a cluster | [Playground](https://lynq.sh/playground), [`lynq render`](https://lynq.sh/docs/reference/cli) |
 | Copy a working setup | [Examples](https://lynq.sh/examples) |
 | Write templates | [Template guide](https://lynq.sh/docs/guides/templates), [LynqForm reference](https://lynq.sh/docs/reference/lynqform) |

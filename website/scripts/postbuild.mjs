@@ -24,6 +24,14 @@ if (!readdirSync(join(out, 'compare')).some((f) => f.endsWith('.html'))) {
   for (const p of ['compare.html', 'compare.txt', 'compare', 'og/compare']) rmSync(join(out, p), { recursive: true, force: true });
 }
 
+// 4. Sets <html lang> in the translated pages: the one root layout says "en".
+const TAGS = { ko: 'ko', ja: 'ja', zh: 'zh-Hans', es: 'es', de: 'de', fr: 'fr', pt: 'pt-BR' };
+for (const [locale, tag] of Object.entries(TAGS)) {
+  const files = readdirSync(join(out, locale), { recursive: true }).map((f) => join(out, locale, f));
+  for (const f of [join(out, `${locale}.html`), ...files].filter((f) => f.endsWith('.html')))
+    writeFileSync(f, readFileSync(f, 'utf8').replace('<html lang="en"', `<html lang="${tag}"`));
+}
+
 const errors = [];
 for (const [from, to] of Object.entries(redirects)) {
   const target = to.split('#')[0];

@@ -1,0 +1,246 @@
+---
+title: "데이터소스 설정"
+description: "LynqHub를 데이터소스에 연결하고, valueMappings와 extraValueMappings로 컬럼을 템플릿 변수에 매핑하는 방법입니다."
+source: "716680e4d57d"
+---
+LynqHub는 `syncInterval`(기본값 30초)마다 데이터소스를 조회해 활성 행을 읽고, LynqNode CR을 활성 행에 맞춥니다. 데이터소스 연결은 `spec.source`에, 컬럼과 템플릿 변수의 매핑은 `valueMappings`와 `extraValueMappings`에 설정합니다.
+
+## 지원하는 데이터소스 [#supported-datasources]
+
+| 데이터소스 | 연결 방식 | 설정 블록 |
+|------------|--------|-------|
+| MySQL | TCP | `source.mysql` |
+| PostgreSQL | TCP | `source.postgresql` |
+| SQLite | 읽기 전용으로 마운트한 파일 | `source.sqlite` |
+| 그 외 | [직접 구현](/docs/contribute/datasource-adapter) | 없음 |
+
+## PostgreSQL 연결 [#postgresql-connection]
+
+`source.type`을 `postgresql`로 설정하고, `source.postgresql` 아래에 `host`, `database`, `username`, `table`을 적으세요. 포트 기본값은 5432입니다. 비밀번호는 허브와 같은 네임스페이스의 Secret에 넣고 `passwordRef.name`과 `passwordRef.key`로 지정합니다. 테이블이나 뷰의 스키마는 `schema`로 지정합니다. 예를 들면 스키마는 `public`, 테이블은 `nodes`입니다. Lynq는 스키마, 테이블, 컬럼 이름을 따옴표로 감싸므로 대소문자를 구분합니다.
+
+`sslMode`에는 `disable`, `require`, `verify-ca`, `verify-full`을 쓸 수 있습니다. 기본값인 `verify-full`은 매니저의 시스템 신뢰 저장소를 기준으로 인증서 체인과 호스트 이름을 검증합니다. TLS가 없는 로컬 테스트 서버에는 `disable`을 쓰세요.
+
+<RepoFile path="examples/datasources/postgresql.yaml" />
+
+## SQLite 연결 [#sqlite-connection]
+
+`source.type`을 `sqlite`로 설정하고, `source.sqlite` 아래의 `file`에는 디렉터리를 뺀 파일 이름(예: `nodes.db`)을, `table`에는 테이블이나 뷰 이름을 적으세요. Secret은 필요 없습니다. 허브가 `production` 네임스페이스에 있다면 디렉터리를 매니저의 `/var/lib/lynq/sqlite/production`에 마운트하세요. Helm에서는 `manager.volumes`와 `manager.volumeMounts`로 볼륨과 읽기 전용 마운트를 설정합니다. 신뢰할 수 있는 데이터 디렉터리를 네임스페이스마다 따로 준비해 리더가 될 수 있는 모든 매니저 레플리카에 마운트하세요. 파일 이름과 링크는 볼륨 관리자만 바꿀 수 있어야 합니다. 같은 네임스페이스에 있는 허브라면 어느 것이든 그 디렉터리의 파일을 조회할 수 있습니다.
+
+매니저는 UID 65532(distroless의 `nonroot` 사용자)로 실행되므로, 이 사용자가 디렉터리와 파일을 읽을 수 있어야 합니다. 파일은 동기화할 때마다 읽기 전용으로 엽니다. 스냅샷을 배포하는 방식이라면, 완성된 SQLite 백업 파일로 마운트된 디렉터리의 파일을 원자적으로 교체하세요. 쓰기가 계속되는 WAL 데이터베이스를 읽는다면, 읽는 쪽과 쓰는 쪽이 같은 호스트에 있고 WAL 파일과 공유 메모리 파일에 접근할 수 있어야 합니다. 파일이 없거나 쿼리가 실패하면 기존 LynqNode를 그대로 둡니다.
+
+<RepoFile path="examples/datasources/sqlite.yaml" />
+
+## MySQL 연결 [#mysql-connection]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: my-hub
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    mysql:
+      host: mysql.default.svc.cluster.local
+      port: 3306
+      username: node_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+      database: nodes
+      table: node_configs
+    syncInterval: 1m
+```
+
+| 필드 | 설명 | 기본값 |
+|-------|-------------|---------|
+| `host` | MySQL 호스트 이름 또는 IP | 없음 |
+| `port` | MySQL 포트 | `3306` |
+| `username` | 데이터베이스 사용자(읽기 전용 권장) | 없음 |
+| `passwordRef` | 비밀번호가 담긴 Secret | 없음 |
+| `database` | 데이터베이스 이름 | 없음 |
+| `table` | 테이블 또는 뷰 이름 | 없음 |
+| `syncInterval` | 조회 주기(`30s`, `1m`, `5m`) | `30s` |
+
+MySQL 블록에는 TLS 설정이 없습니다.
+
+비밀번호는 Secret에서 읽습니다.
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mysql-credentials
+  namespace: lynq-system
+type: Opaque
+stringData:
+  password: your-password-here
+```
+
+## 컬럼 매핑 [#column-mappings]
+
+### 필수 매핑 [#required]
+
+모든 LynqHub에는 다음 두 매핑이 필요합니다.
+
+```yaml
+valueMappings:
+  uid: node_id       # unique node identifier
+  activate: is_active  # activation flag
+```
+
+**`uid`**: 행마다 고유한 문자열 식별자입니다. 리소스 이름과 레이블에 쓰입니다.
+
+**`activate`**: 이 행의 리소스를 만들지 결정합니다. 값이 `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes` 중 하나이면 활성입니다. `NULL`을 포함한 나머지 값은 모두 비활성입니다.
+
+### 추가 매핑 [#extra-mappings]
+
+다른 컬럼도 템플릿 변수로 매핑할 수 있습니다.
+
+```yaml
+extraValueMappings:
+  planId: subscription_plan   # column → template variable
+  region: deployment_region
+  maxUsers: max_user_count
+```
+
+템플릿에서는 `{{ .planId }}`, `{{ .region }}`처럼 씁니다.
+
+## 스키마 예제 [#schema-examples]
+
+### 단순한 테이블 [#simple-table]
+
+MySQL 기준입니다.
+
+```sql
+CREATE TABLE node_configs (
+    node_id         VARCHAR(255) PRIMARY KEY,
+    is_active       TINYINT(1)  DEFAULT 0,
+    subscription_plan VARCHAR(50),
+    deployment_region VARCHAR(50)
+);
+```
+
+```yaml
+valueMappings:
+  uid: node_id
+  activate: is_active
+extraValueMappings:
+  planId: subscription_plan
+  region: deployment_region
+```
+
+### TINYINT 활성 컬럼 [#tinyint-activate-column]
+
+활성으로 인정하는 값은 모든 데이터소스에서 같습니다. 템플릿은 컬럼 값을 문자열로 받습니다. 예를 들어 활성 행의 값이 PostgreSQL `boolean` 컬럼이면 `"true"`로, MySQL `TINYINT(1)`이나 SQLite 정수 컬럼이면 `"1"`로 렌더링됩니다. 다른 애플리케이션 때문에 특정 표기가 필요하다면 뷰에서 값을 통일하세요.
+
+```sql
+CREATE TABLE nodes (
+    id      VARCHAR(255) PRIMARY KEY,
+    enabled TINYINT(1) DEFAULT 0
+);
+```
+
+```yaml
+valueMappings:
+  uid: id
+  activate: enabled  # "1" = active, "0" = inactive
+```
+
+### 문자열 상태 컬럼(뷰 필요) [#status-string-requires-a-view]
+
+`"active"`, `"inactive"` 같은 문자열은 활성으로 인정하지 않으므로, 이런 컬럼을 그대로 매핑하면 모든 행이 비활성이 됩니다. 값을 `1`과 `0`으로 바꾸는 뷰를 만드세요. MySQL에서는 다음과 같습니다.
+
+```sql
+CREATE VIEW node_configs AS
+SELECT
+    id           AS node_id,
+    CASE status
+        WHEN 'active' THEN '1'
+        ELSE '0'
+    END          AS is_active,
+    plan         AS subscription_plan
+FROM nodes;
+```
+
+그런 다음 허브의 `table`에 뷰 이름을 적습니다. 다른 뷰 패턴은 [데이터소스 뷰](/docs/guides/mysql-views)에 있습니다.
+
+## 권장 사항 [#best-practices]
+
+**읽기 전용 데이터베이스 사용자를 쓰세요.** Lynq에는 조회할 테이블이나 뷰의 SELECT 권한만 있으면 됩니다. MySQL에서는 다음과 같이 권한을 줍니다.
+
+```sql
+CREATE USER 'node_reader'@'%' IDENTIFIED BY 'secure_password';
+GRANT SELECT ON nodes.node_configs TO 'node_reader'@'%';
+FLUSH PRIVILEGES;
+```
+
+PostgreSQL에서는 스키마에 `USAGE`, 테이블이나 뷰에 `SELECT` 권한을 주세요. SQLite에는 사용자가 없으며, 매니저가 파일을 읽기 전용으로 엽니다.
+
+**민감한 컬럼은 뷰로 가리세요.** 원본 테이블이 아니라 뷰에만 SELECT 권한을 주세요.
+
+**활성 컬럼에 인덱스를 걸어도 동기화는 빨라지지 않습니다.** 동기화 쿼리에는 `WHERE` 절이 없습니다. 모든 행을 읽은 뒤 매니저가 `activate` 값으로 걸러 냅니다. 인덱스는 이 컬럼을 직접 조회하는 다른 쿼리에만 도움이 됩니다.
+
+```sql
+CREATE INDEX idx_active ON nodes(is_active);
+```
+
+**행 수에 맞춰 `syncInterval`을 정하세요.** 주기가 길면 쿼리가 줄어드는 대신 행의 변경이 늦게 반영됩니다.
+
+```yaml
+syncInterval: 30s  # development
+syncInterval: 1m   # production (recommended)
+syncInterval: 5m   # large deployments (1000+ nodes)
+```
+
+## 문제 해결 [#troubleshooting]
+
+**LynqNode가 만들어지지 않습니다.** 활성 컬럼의 값을 확인하세요(MySQL).
+
+```sql
+SELECT node_id, is_active FROM node_configs
+WHERE is_active NOT IN ('0', '1', 'true', 'false', 'yes', 'no', 'TRUE', 'FALSE');
+-- Any rows here have invalid activate values
+```
+
+**동기화가 실패합니다.** 연결이나 쿼리에 실패하면 허브에 `DatabaseQueryFailed` 이벤트가 남고, `Ready` 컨디션이 `False`(사유 `DatabaseConnectionFailed`)로 바뀝니다. 오퍼레이터 로그에서 오류를 확인하세요.
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep -i "hub\|sync\|query"
+```
+
+**연결되지 않습니다.** 클러스터 안에서 연결해 보세요. 아래는 MySQL 예제입니다. PostgreSQL이라면 같은 호스트, 사용자, `sslmode`로 `psql`을 실행하세요.
+
+```bash
+kubectl run mysql-test --rm -it --image=mysql:8 -- \
+  mysql -h mysql.default.svc.cluster.local -u node_reader -p
+```
+
+**비밀번호가 틀립니다.** Secret을 확인하세요.
+
+```bash
+kubectl get secret mysql-credentials -n lynq-system -o jsonpath='{.data.password}' | base64 -d
+```
+
+## 주의할 점 [#caveats]
+
+**`hostOrUrl` 매핑은 지원 중단 예정입니다.** v1.1.11부터 쓰지 않도록 권장하며 v1.3.0에서 제거할 예정입니다. 쓰고 있다면 다음과 같이 바꾸세요.
+
+```yaml
+# Deprecated
+valueMappings:
+  hostOrUrl: node_url
+
+# Migrate to:
+extraValueMappings:
+  nodeUrl: node_url
+# Then use {{ .nodeUrl | toHost }} in templates instead of {{ .host }}
+```
+
+## 함께 보기 [#see-also]
+
+- [데이터소스 뷰](/docs/guides/mysql-views): 뷰 패턴과 배포 전 체크리스트
+- [템플릿](/docs/guides/templates): 템플릿에서 데이터소스 변수 쓰기
+- [보안](/docs/operate/security): 자격 증명 관리
+- [데이터소스 기여하기](/docs/contribute/datasource-adapter): 새 데이터소스 구현

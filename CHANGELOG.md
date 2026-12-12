@@ -4,6 +4,9 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+### Added
+- Website: lynq.sh and the README are available in Korean, Japanese, Chinese, Spanish, German, French and Portuguese, concept videos included. A page whose English source changed shows the English page until its translation is updated, and the website check fails on a missing or out-of-date translation.
+
 ### Changed
 - Helm chart: the `networkPolicy` values are gone. No template ever read them, so `networkPolicy.enabled: true`, which `values-prod.yaml` set, created no NetworkPolicy. Values files that still set them keep working. ([#90](https://github.com/k8s-lynq/lynq/pull/90))
 
