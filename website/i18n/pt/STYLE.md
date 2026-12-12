@@ -69,6 +69,7 @@ certified translation of a 2005 manual.
 | ready | Ready (status); *pronto* (plain prose) | |
 | degraded / failed | Degraded / com falha | degradado; falhado |
 | condition (status.conditions) | condição / condições | condition in prose |
+| generation (metadata.generation) | geração | generation in prose |
 | finalizer, garbage collector | finalizer, garbage collector | finalizador, coletor de lixo |
 | server-side apply | server-side apply | aplicação do lado do servidor |
 | snapshot / capture (real output) | snapshot / captura, saída real | instantâneo |

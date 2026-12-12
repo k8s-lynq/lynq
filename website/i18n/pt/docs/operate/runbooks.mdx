@@ -539,7 +539,7 @@ kubectl logs -n lynq-system -l control-plane=controller-manager | grep "registry
 
 O rollout de um LynqForm (`rollout.maxSkew > 0`) travou. Um LynqNode atualizado falhou (tem recursos com
 falha ou em conflito, ou está `Degraded`) ou não ficou Ready dentro de `rollout.progressDeadlineSeconds`,
-contados da atualização dele para a nova generation do form.
+contados da atualização dele para a nova geração do form.
 
 O prazo só conta para mudanças no LynqForm. Se um LynqNode trava em uma atualização só de dados vinda do hub
 (os valores da linha mudaram), este alerta dispara quando o LynqNode passa a constar com falha, depois do
@@ -566,7 +566,7 @@ kubectl get events --field-selector involvedObject.name=<form-name>
 #### Solução [#resolution-10]
 
 - Corrija o que impede o LynqNode de ficar Ready (imagem, configuração, capacidade).
-- Ou reverta a mudança no LynqForm. O hub atualiza o LynqNode travado para a nova generation, e o
+- Ou reverta a mudança no LynqForm. O hub atualiza o LynqNode travado para a nova geração, e o
   prazo dele recomeça.
 
 Quando o LynqNode fica Ready, o rollout continua e o controller do LynqForm emite um evento `RolloutRecovered`.
