@@ -555,7 +555,7 @@ Cada adaptador que se integra aparece en las notas de la versión, en el README 
 
 ## Implementación SQL de referencia [#sql-reference-implementation]
 
-Los adaptadores SQL de producción comparten en `internal/datasource/sql.go` el ciclo de vida de las conexiones y la lectura de filas. El plan de consulta y el orden de los mapeos están en `internal/datasource/query`. La CI ejecuta la misma suite de Kubernetes en cada backend (`LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite`): sube tu rama con push y revisa el resultado en el workflow E2E Tests.
+Los adaptadores SQL de producción comparten en `internal/datasource/sql.go` el ciclo de vida de las conexiones y la lectura de filas. El plan de consulta y el orden de los mapeos están en `internal/datasource/query`. La CI ejecuta la misma suite de Kubernetes en cada backend (`LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite`): haz push de tu rama y revisa el resultado en el workflow E2E Tests.
 
 ## Próximos pasos [#next-steps]
 
