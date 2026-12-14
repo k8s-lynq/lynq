@@ -6,4 +6,4 @@
 3:[["children",{"s":{"n":"slug","t":"oc","k":"contribute/datasource-adapter","s":[]},"h":65600,"c":"$Q4"}]]
 2:[["children",{"s":"docs","h":131072,"c":"$Q3"}]]
 1:[["children",{"s":{"n":"lang","t":"d","k":"de","s":["api","blog","changelog","compare","docs","examples","feed.xml","llms-full.txt","llms.mdx","llms.txt","notices","og","og-image.png","playground","roadmap"]},"h":196640,"c":"$Q2"}]]
-0:{"b":"iz5gM2VzLyPSDbOJUcY36","t":{"t":{"s":"","h":131152,"c":"$Q1"}}}
+0:{"b":"3nlmM6k3k4n16URTyoKqY","t":{"t":{"s":"","h":131152,"c":"$Q1"}}}

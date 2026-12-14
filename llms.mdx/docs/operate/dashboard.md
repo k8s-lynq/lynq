@@ -478,8 +478,10 @@ dashboard:
 ### Enable Ingress [#enable-ingress]
 
 ```bash
+helm get values lynq -n lynq-system -o yaml > lynq-values.yaml
 helm upgrade lynq lynq/lynq \
   --namespace lynq-system \
+  -f lynq-values.yaml \
   --set dashboard.enabled=true \
   --set dashboard.ingress.enabled=true \
   --set dashboard.ingress.hosts[0].host=lynq.example.com

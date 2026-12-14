@@ -4993,6 +4993,110 @@
 <priority>0.6</priority>
 </url>
 <url>
+<loc>https://lynq.sh/blog/lynq-without-cert-manager</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://lynq.sh/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="ko" href="https://lynq.sh/ko/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="ja" href="https://lynq.sh/ja/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="zh-Hans" href="https://lynq.sh/zh/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="es" href="https://lynq.sh/es/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="de" href="https://lynq.sh/de/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="fr" href="https://lynq.sh/fr/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="pt-BR" href="https://lynq.sh/pt/blog/lynq-without-cert-manager" />
+<lastmod>2026-12-14T00:00:00.000Z</lastmod>
+<priority>0.6</priority>
+</url>
+<url>
+<loc>https://lynq.sh/ko/blog/lynq-without-cert-manager</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://lynq.sh/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="ko" href="https://lynq.sh/ko/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="ja" href="https://lynq.sh/ja/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="zh-Hans" href="https://lynq.sh/zh/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="es" href="https://lynq.sh/es/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="de" href="https://lynq.sh/de/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="fr" href="https://lynq.sh/fr/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="pt-BR" href="https://lynq.sh/pt/blog/lynq-without-cert-manager" />
+<lastmod>2026-12-14T00:00:00.000Z</lastmod>
+<priority>0.6</priority>
+</url>
+<url>
+<loc>https://lynq.sh/ja/blog/lynq-without-cert-manager</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://lynq.sh/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="ko" href="https://lynq.sh/ko/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="ja" href="https://lynq.sh/ja/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="zh-Hans" href="https://lynq.sh/zh/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="es" href="https://lynq.sh/es/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="de" href="https://lynq.sh/de/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="fr" href="https://lynq.sh/fr/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="pt-BR" href="https://lynq.sh/pt/blog/lynq-without-cert-manager" />
+<lastmod>2026-12-14T00:00:00.000Z</lastmod>
+<priority>0.6</priority>
+</url>
+<url>
+<loc>https://lynq.sh/zh/blog/lynq-without-cert-manager</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://lynq.sh/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="ko" href="https://lynq.sh/ko/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="ja" href="https://lynq.sh/ja/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="zh-Hans" href="https://lynq.sh/zh/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="es" href="https://lynq.sh/es/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="de" href="https://lynq.sh/de/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="fr" href="https://lynq.sh/fr/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="pt-BR" href="https://lynq.sh/pt/blog/lynq-without-cert-manager" />
+<lastmod>2026-12-14T00:00:00.000Z</lastmod>
+<priority>0.6</priority>
+</url>
+<url>
+<loc>https://lynq.sh/es/blog/lynq-without-cert-manager</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://lynq.sh/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="ko" href="https://lynq.sh/ko/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="ja" href="https://lynq.sh/ja/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="zh-Hans" href="https://lynq.sh/zh/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="es" href="https://lynq.sh/es/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="de" href="https://lynq.sh/de/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="fr" href="https://lynq.sh/fr/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="pt-BR" href="https://lynq.sh/pt/blog/lynq-without-cert-manager" />
+<lastmod>2026-12-14T00:00:00.000Z</lastmod>
+<priority>0.6</priority>
+</url>
+<url>
+<loc>https://lynq.sh/de/blog/lynq-without-cert-manager</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://lynq.sh/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="ko" href="https://lynq.sh/ko/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="ja" href="https://lynq.sh/ja/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="zh-Hans" href="https://lynq.sh/zh/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="es" href="https://lynq.sh/es/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="de" href="https://lynq.sh/de/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="fr" href="https://lynq.sh/fr/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="pt-BR" href="https://lynq.sh/pt/blog/lynq-without-cert-manager" />
+<lastmod>2026-12-14T00:00:00.000Z</lastmod>
+<priority>0.6</priority>
+</url>
+<url>
+<loc>https://lynq.sh/fr/blog/lynq-without-cert-manager</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://lynq.sh/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="ko" href="https://lynq.sh/ko/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="ja" href="https://lynq.sh/ja/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="zh-Hans" href="https://lynq.sh/zh/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="es" href="https://lynq.sh/es/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="de" href="https://lynq.sh/de/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="fr" href="https://lynq.sh/fr/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="pt-BR" href="https://lynq.sh/pt/blog/lynq-without-cert-manager" />
+<lastmod>2026-12-14T00:00:00.000Z</lastmod>
+<priority>0.6</priority>
+</url>
+<url>
+<loc>https://lynq.sh/pt/blog/lynq-without-cert-manager</loc>
+<xhtml:link rel="alternate" hreflang="en" href="https://lynq.sh/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="ko" href="https://lynq.sh/ko/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="ja" href="https://lynq.sh/ja/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="zh-Hans" href="https://lynq.sh/zh/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="es" href="https://lynq.sh/es/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="de" href="https://lynq.sh/de/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="fr" href="https://lynq.sh/fr/blog/lynq-without-cert-manager" />
+<xhtml:link rel="alternate" hreflang="pt-BR" href="https://lynq.sh/pt/blog/lynq-without-cert-manager" />
+<lastmod>2026-12-14T00:00:00.000Z</lastmod>
+<priority>0.6</priority>
+</url>
+<url>
 <loc>https://lynq.sh/blog/redeploy-latest-from-ci</loc>
 <xhtml:link rel="alternate" hreflang="en" href="https://lynq.sh/blog/redeploy-latest-from-ci" />
 <xhtml:link rel="alternate" hreflang="ko" href="https://lynq.sh/ko/blog/redeploy-latest-from-ci" />

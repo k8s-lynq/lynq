@@ -511,7 +511,7 @@ Definitions of the terms these docs use. Most link to the page that explains the
 
 **cascade deletion**: deleting a parent deletes its children. Deleting a LynqHub removes all its LynqNode CRs. Each LynqNode's finalizer then cleans up its resources according to their `deletionPolicy`. → [Policy Operations](/docs/guides/change-policies)
 
-**cert-manager**: a required Kubernetes add-on (v1.13.0+) that issues the TLS certificates for Lynq's admission webhooks. → [Installation](/docs/install)
+**cert-manager**: an optional Kubernetes add-on (v1.13.0+) that can issue the TLS certificate of Lynq's admission webhooks. Without it, the operator issues its own. → [Installation](/docs/install)
 
 **ConflictPolicy**: the per-resource policy for a field owner conflict during SSA. `Stuck` (default) leaves the conflicting resource unapplied, skips its dependents and marks the node Degraded; `Force` takes ownership with `force=true`. → [Policies](/docs/concepts/policies)
 
@@ -1056,7 +1056,7 @@ The LynqHub controller stamps these annotations on every LynqNode CR it creates.
 |-----------|-------|---------|
 | `lynq.sh/hubId` | LynqHub name | Source hub for this node |
 | `lynq.sh/activate` | `"true"`/`"false"` | Activation column value (string form) |
-| `lynq.sh/hostOrUrl` | URL/host column | Deprecated `.hostOrUrl` template variable (scheduled for removal in v1.3.0) |
+| `lynq.sh/hostOrUrl` | URL/host column | Deprecated `.hostOrUrl` template variable (scheduled for removal in v1.4.0) |
 | `lynq.sh/extra` | JSON-encoded object | All `extraValueMappings` keys/values packed into a single annotation |
 | `lynq.sh/template-generation` | int (from `LynqForm.metadata.generation`) | Used by rollout tracking to detect template changes |
 | `lynq.sh/rollout-update-start` | RFC3339 timestamp | Stamped each time the hub re-renders the node spec |
@@ -2166,10 +2166,10 @@ go run ./cmd/main.go --zap-log-level=debug
 - **No webhook validation**: an invalid LynqForm is accepted and fails only at reconciliation. CRD schema validation still applies.
 - **No webhook defaulting**: defaults set in the CRD schema (`+kubebuilder:default` in `api/v1/common_types.go`) still apply. Defaults set only by the defaulting webhook do not.
 
-To test with webhooks, deploy to the cluster with cert-manager:
+To test with webhooks, deploy to the cluster:
 ```bash
 # See Local Development with Minikube guide
-./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
+./scripts/deploy-to-minikube.sh  # Includes webhooks
 ```
 
 Use `make run` to iterate on controller logic and reconciliation, and to debug without webhooks.
@@ -2656,13 +2656,8 @@ Set up the Minikube environment with the [Quick Start guide](/docs/quickstart) f
 Complete the [Quick Start guide](/docs/quickstart) first. You then have:
 
 - a Minikube cluster running (`lynq` profile);
-- cert-manager, installed by the setup script;
 - Lynq deployed with webhooks enabled;
 - a MySQL test database (optional, for full testing).
-</Callout>
-
-<Callout type="warn" title="cert-manager Required">
-cert-manager is required for every installation. The setup scripts install it. If you set up by hand, install cert-manager before you deploy the operator.
 </Callout>
 
 You also need:
@@ -2767,7 +2762,7 @@ make run
 </Callout>
 
 <Callout type="warn" title="Limitations">
-- The webhooks do not run: their TLS certificates need an in-cluster deployment with cert-manager.
+- The webhooks do not run: their TLS certificates need an in-cluster deployment.
 - No webhook validation at admission time. CRD schema validation still applies; the rest fails only at reconciliation.
 - No webhook defaulting. CRD schema defaults still apply.
 - The runtime differs from an in-cluster deployment.
@@ -2780,7 +2775,7 @@ Do not use it to test webhooks, validation or defaulting, in-cluster networking,
 <Callout type="info" title="Testing with Webhooks">
 To test with webhooks, deploy to the cluster:
 ```bash
-./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
+./scripts/deploy-to-minikube.sh  # Includes webhooks
 ```
 </Callout>
 
@@ -3098,38 +3093,15 @@ kubectl logs -n lynq-system -l control-plane=controller-manager
 
 # Common issues:
 
-# 1. cert-manager not ready
-kubectl get pods -n cert-manager
-# If pods are not running, wait or check:
-kubectl describe pods -n cert-manager
+# 1. Webhook certificate not issued
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep webhook-cert
 
-# 2. Webhook certificates not ready
-kubectl get certificate -n lynq-system
-# Should show "Ready=True"
-
-# 3. Image not loaded
+# 2. Image not loaded
 minikube -p lynq image ls | grep lynq
 
-# 4. CRDs not installed
+# 3. CRDs not installed
 kubectl get crd | grep lynq
 ```
-
-<Callout type="error" title="cert-manager is Critical">
-If the operator pod fails to start with webhook certificate errors, cert-manager is probably not installed or not ready. Check it:
-
-```bash
-# Verify cert-manager installation
-kubectl get pods -n cert-manager
-
-# Check certificate status
-kubectl get certificate -n lynq-system
-kubectl describe certificate -n lynq-system
-
-# If missing, install cert-manager:
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment/cert-manager-webhook
-```
-</Callout>
 
 #### Tests Failing [#tests-failing]
 
@@ -3711,7 +3683,7 @@ kubectl get secret mysql-credentials -n lynq-system -o jsonpath='{.data.password
 
 ## Caveats [#caveats]
 
-**`hostOrUrl` mapping is deprecated** (since v1.1.11, scheduled for removal in v1.3.0). If your hub currently uses it:
+**`hostOrUrl` mapping is deprecated** (since v1.1.11, scheduled for removal in v1.4.0). If your hub currently uses it:
 
 ```yaml
 # Deprecated
@@ -3890,8 +3862,8 @@ readOnlyRootFilesystem: "{{ .readOnly | bool }}"
 
 ## Migration from `.hostOrUrl`/`.host` [#migration-from-hostorurlhost]
 
-<Callout type="error" title="Scheduled for removal in v1.3.0">
-The `.hostOrUrl` and `.host` variables are deprecated since v1.1.11 and scheduled for removal in v1.3.0.
+<Callout type="error" title="Scheduled for removal in v1.4.0">
+The `.hostOrUrl` and `.host` variables are deprecated since v1.1.11 and scheduled for removal in v1.4.0.
 </Callout>
 
 **Before (deprecated):**
@@ -5051,7 +5023,7 @@ Templates read them by the variable name:
 ### Deprecated Variables [#deprecated-variables]
 
 <Callout type="error" title="DEPRECATED">
-These variables are deprecated since v1.1.11 and scheduled for removal in v1.3.0:
+These variables are deprecated since v1.1.11 and scheduled for removal in v1.4.0:
 
 ```yaml
 .hostOrUrl   # Original URL/host from hub (from hostOrUrl mapping)
@@ -5642,23 +5614,8 @@ Install Lynq on a production or staging cluster with Helm, Kustomize or from sou
 |-----------|----------------|-------|
 | Kubernetes | v1.28+ | Run in production from v1.28. E2E-tested on v1.32–v1.34 |
 | kubectl | Matches cluster | |
-| cert-manager | v1.13.0+ | Required. Issues and renews the webhook TLS certificates. |
 
-### Install cert-manager [#install-cert-manager]
-
-cert-manager must be running before you deploy Lynq. It issues and renews the TLS certificates for Lynq's admission webhooks:
-
-```bash
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-
-# Wait for all three cert-manager components to be ready
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
-  deployment/cert-manager \
-  deployment/cert-manager-webhook \
-  deployment/cert-manager-cainjector
-```
-
-If cert-manager is already installed (v1.13.0+), skip this step.
+cert-manager is not required. A release up to 1.2.1 does require it.
 
 ## Install [#install]
 
@@ -5689,11 +5646,11 @@ See the [Helm Chart README](https://github.com/k8s-lynq/lynq/blob/main/chart/REA
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.2.1
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.0
 images:
   - name: lynq
     newName: ghcr.io/k8s-lynq/lynq
-    newTag: 1.2.1
+    newTag: 1.3.0
 ```
 
 ```bash
@@ -5701,6 +5658,20 @@ kubectl apply -k lynq/
 ```
 
 Keep the overlay: [upgrading](/docs/upgrade#kustomize) changes its `ref` and `newTag`.
+
+### Webhook Certificate [#webhook-certificate]
+
+The API server calls Lynq's admission webhooks over TLS. The operator issues the certificate itself, keeps it in Secret `lynq-webhook-cert`, and renews it 120 days before it expires.
+
+What you do depends on your cluster:
+
+| Your cluster | What to do |
+|---|---|
+| New to Lynq, with or without cert-manager | Nothing. The operator issues the certificate. |
+| New to Lynq, and cert-manager must issue the certificate | Install [cert-manager](https://cert-manager.io) v1.13+ first. Then add `--set certManager.enabled=true` (Helm), or use `config/certmanager` in place of `config/default` (Kustomize). |
+| Already runs Lynq 1.2.1 or earlier | Read [who issues the certificate after the upgrade](/docs/upgrade#cert-manager-is-optional). Do not remove cert-manager first. |
+
+This is about the certificate of Lynq's own webhooks. If your LynqForms create Ingresses whose certificates come from cert-manager, as in [Custom Domain Provisioning](/examples/custom-domains), you still need it for those.
 
 ### From Source [#from-source]
 
@@ -5725,7 +5696,7 @@ lynqforms.operator.lynq.sh
 lynqnodes.operator.lynq.sh
 ```
 
-If the operator pod is crashing, check webhook TLS first:
+If the operator pod is not Ready, look at its events, then see [Webhook certificate](/docs/operate/troubleshooting#webhook-certificate):
 ```bash
 kubectl describe pod -n lynq-system -l control-plane=controller-manager
 ```
@@ -5763,15 +5734,15 @@ Images are published for `linux/amd64` and `linux/arm64` as one multi-arch tag. 
 
 ## Upgrade [#upgrade]
 
-See [Upgrade](/docs/upgrade) for the Helm and the non-Helm steps, rollback, and what changes from 1.1.23 to 1.2.0 and from 1.2.0 to 1.2.1. The commands for each path:
+See [Upgrade](/docs/upgrade) for the Helm and the non-Helm steps, rollback, and what changes in each release. The commands for each path:
 
 ```bash
 # Helm: the chart updates the CRDs too
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 -f lynq-values.yaml
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 -f lynq-values.yaml
 
 # Without Helm: CRDs first, then the rest (image tags have no "v")
-kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.2.1"
-kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.2.1 and ghcr.io/k8s-lynq/lynq:1.2.1
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.0"
+kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.3.0 and ghcr.io/k8s-lynq/lynq:1.3.0
 ```
 
 <Callout type="warn" title="Installed into another namespace with a chart up to 1.1.23?">
@@ -5793,7 +5764,9 @@ kubectl annotate lynqnodes --all -A lynq.sh/skip-hooks=true
 helm uninstall lynq --namespace lynq-system
 # lynq-system stays (Helm does not delete the namespace); remove it when nothing else lives there:
 # kubectl delete namespace lynq-system
-# or: kubectl delete -k config/default
+# The webhook certificate's Secret stays too (lynq-webhook-cert, or with cert-manager
+# lynq-serving-cert). A later install reuses lynq-webhook-cert.
+# or, for a Kustomize install: kubectl delete -k lynq/
 
 # Remove CRDs — this deletes all LynqHub, LynqForm, and LynqNode resources
 make uninstall
@@ -5808,12 +5781,7 @@ Helm charts up to 1.2.0 ignore `crds.keep`, so `helm uninstall` of such a releas
 
 ## Troubleshooting Installation [#troubleshooting-installation]
 
-**`no such file or directory: tls.crt`**: cert-manager is not installed or not ready.
-```bash
-kubectl get pods -n cert-manager
-# If missing: install cert-manager (see Prerequisites above)
-kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
-```
+**The operator pod is running but never Ready**: it has no webhook certificate yet. See [Webhook certificate](/docs/operate/troubleshooting#webhook-certificate).
 
 **`AlreadyExists` on CRDs**: normal during upgrades. The apply is idempotent.
 
@@ -7296,7 +7264,7 @@ kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns -f
 
 ### 5. Combine with cert-manager [#5-combine-with-cert-manager]
 
-Have cert-manager issue a certificate per row with the DNS-01 challenge:
+Lynq does not need cert-manager, but your Ingresses can use it. Have it issue a certificate per row with the DNS-01 challenge:
 
 ```yaml
 ingresses:
@@ -8659,8 +8627,10 @@ dashboard:
 ### Enable Ingress [#enable-ingress]
 
 ```bash
+helm get values lynq -n lynq-system -o yaml > lynq-values.yaml
 helm upgrade lynq lynq/lynq \
   --namespace lynq-system \
+  -f lynq-values.yaml \
   --set dashboard.enabled=true \
   --set dashboard.ingress.enabled=true \
   --set dashboard.ingress.hosts[0].host=lynq.example.com
@@ -8735,7 +8705,7 @@ kubectl cluster-info
 
 # Monitoring & Observability (/docs/operate/monitoring)
 
-Lynq exposes 22 Prometheus metrics at `:8443/metrics`, emits Kubernetes events on lifecycle transitions, and includes a Grafana dashboard.
+Lynq exposes 23 Prometheus metrics at `:8443/metrics`, emits Kubernetes events on lifecycle transitions, and includes a Grafana dashboard.
 
 ## Setup [#setup]
 
@@ -10666,6 +10636,37 @@ namespace is deleted, delete the LynqNodes (or remove the rows) first.
 
 ---
 
+## Webhook Certificate Alerts [#webhook-certificate-alerts]
+
+### LynqWebhookCertExpiring [#lynqwebhookcertexpiring]
+
+**Alert Name:** `LynqWebhookCertExpiring`
+**Severity:** Warning
+**Threshold:** `lynq_webhook_cert_expiry_timestamp_seconds - time() < 90 * 86400` for 1 hour
+
+#### Description [#description-19]
+
+The operator issues its webhook certificate for one year and renews it 120 days before it expires.
+With less than 90 days left, renewal has failed for a month. Once the certificate expires, the API
+server rejects every LynqHub and LynqForm write. The metric is not reported when cert-manager issues
+the certificate.
+
+#### Diagnosis [#diagnosis-18]
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
+```
+
+#### Resolution [#resolution-19]
+
+The log names the request that fails. A `forbidden` error means that the operator's ClusterRole lacks
+a permission: `get` and `patch` on its two webhook configurations, or access to Secrets. The operator
+retries every 10 seconds, so no restart is needed. If Secret `lynq-webhook-cert` itself is broken,
+delete it and the operator issues a new one. If its key leaked, see
+[Replace a leaked key](/docs/operate/troubleshooting#replace-a-leaked-key).
+
+---
+
 ## See Also [#see-also]
 
 - [Monitoring](/docs/operate/monitoring): metrics catalog, events and alerts
@@ -10683,7 +10684,7 @@ Check these before you run Lynq in production:
 - [ ] PostgreSQL hubs keep `sslMode: verify-full` (the default) unless the server is a local test instance. The MySQL block has no TLS setting.
 - [ ] For SQLite, only trusted administrators can populate or replace files in the namespace directory. Mount it read-only on eligible manager replicas. All hubs in the namespace can query its files.
 - [ ] The operator ClusterRole covers only the API groups your nodes need.
-- [ ] Access to `secrets` is limited to the namespaces where node Secrets are created.
+- [ ] Access to `secrets` is limited to the namespaces where node Secrets are created, and `lynq-system`, where the operator keeps its webhook certificate.
 - [ ] The Kubernetes audit policy records changes to `operator.lynq.sh` resources.
 - [ ] Container images are scanned for vulnerabilities.
 - [ ] A node isolation model is chosen (namespace-per-node is recommended).
@@ -10755,6 +10756,7 @@ The default RBAC in `config/rbac/` grants the operator service account (`lynq-co
 | `events` | `create`, `patch` | Cluster |
 | `leases` | `get`, `list`, `watch`, `create`, `update`, `patch`, `delete` | `lynq-system` |
 | `secrets` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
+| Lynq's own `validatingwebhookconfigurations` and `mutatingwebhookconfigurations` | `get`, `patch` | These two objects, for the CA of its [webhook certificate](/docs/install#webhook-certificate) |
 
 ### Lifecycle hook Jobs [#lifecycle-hook-jobs]
 
@@ -11451,7 +11453,7 @@ Find the section that matches what you see, then follow its diagnosis steps.
 
 | What you see | Go to |
 |---|---|
-| The operator pod does not start, or crashes | [TLS / cert-manager](#tls--cert-manager) |
+| The operator pod does not start, or crashes | [Webhook Certificate](#webhook-certificate) |
 | No LynqNodes, and the LynqHub has an empty status or `desired: 0` | [Hub Sync Failures](#hub-sync-failures) |
 | No LynqNodes, and the LynqHub looks right | [The activate column](#active-rows-exist-but-desired0) |
 | `TemplateRenderError` event | [Template Errors](#template-errors) |
@@ -11462,38 +11464,50 @@ Find the section that matches what you see, then follow its diagnosis steps.
 | A LynqNode stuck in `Terminating` | [Stuck Finalizer](#stuck-finalizer) |
 | Slow provisioning, or `OOMKilled` | [Performance](#performance) |
 
-## TLS / cert-manager [#tls--cert-manager]
+## Webhook Certificate [#webhook-certificate]
 
-**Symptom**: Operator pod crashes with:
+**Symptom**: the operator pod runs but is never Ready, or LynqHub and LynqForm writes fail with `x509`, `no endpoints available` or `failed calling webhook`.
+
+Find out who issues the webhook certificate:
+
+```bash
+kubectl get validatingwebhookconfiguration lynq-validating-webhook-configuration \
+  -o jsonpath='{.metadata.annotations.cert-manager\.io/inject-ca-from}{"\n"}'
 ```
-open /tmp/k8s-webhook-server/serving-certs/tls.crt: no such file or directory
+
+**An empty line: the operator.** Its log names the request that fails:
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
 ```
 
-cert-manager is required: it issues the TLS certificates for Lynq's admission webhooks.
+- `forbidden`: the operator's ClusterRole may not `get` and `patch` its two webhook configurations. The chart and `config/default` grant this. With `rbac.create=false`, grant it yourself.
+- `exists without the label lynq.sh/webhook-cert`: another Secret has that name. Delete it.
 
-**Check cert-manager status**:
+**A name: cert-manager.** It must be running, and the Certificate must be Ready:
 
 ```bash
 kubectl get pods -n cert-manager
 kubectl get certificate -n lynq-system
-kubectl describe certificate -n lynq-system
-```
-
-**Fix A: cert-manager is not installed**:
-
-```bash
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
-  deployment/cert-manager \
-  deployment/cert-manager-webhook \
-  deployment/cert-manager-cainjector
-```
-
-**Fix B: cert-manager is installed but the certificate is not ready**:
-
-```bash
 kubectl logs -n cert-manager -l app=cert-manager | tail -30
-kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
+```
+
+After a fix, run `kubectl rollout restart -n lynq-system deployment/lynq-controller-manager`.
+
+### Replace a Leaked Key [#replace-a-leaked-key]
+
+This applies to a certificate issued by the operator. Deleting its Secret is not enough: the API server trusts the old certificate until it expires, up to a year later. Issue a new one, wait until every replica uses it, then trust only that one:
+
+```bash
+kubectl delete secret -n lynq-system lynq-webhook-cert
+sleep 30
+
+CA=$(kubectl get secret -n lynq-system lynq-webhook-cert -o jsonpath='{.data.ca\.crt}')
+for kind in validating mutating; do
+  kubectl patch "${kind}webhookconfiguration" "lynq-$kind-webhook-configuration" --type=json -p "[
+    {\"op\":\"replace\",\"path\":\"/webhooks/0/clientConfig/caBundle\",\"value\":\"$CA\"},
+    {\"op\":\"replace\",\"path\":\"/webhooks/1/clientConfig/caBundle\",\"value\":\"$CA\"}]"
+done
 ```
 
 ## Hub Sync Failures [#hub-sync-failures]
@@ -11938,13 +11952,8 @@ The [Killercoda scenario](https://killercoda.com/lynq-operator/course/killercoda
 <Step>
 ### Create a cluster and install Lynq [#create-a-cluster-and-install-lynq]
 
-Lynq's admission webhooks get their TLS certificates from cert-manager, so install cert-manager first:
-
 ```bash
 kind create cluster --name lynq
-
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment --all
 
 helm repo add lynq https://k8s-lynq.github.io/lynq
 helm install lynq lynq/lynq -n lynq-system --create-namespace --wait
@@ -12074,10 +12083,9 @@ kubectl describe lynqhub customers -n customers
 kubectl describe lynqnode acme-web -n customers
 ```
 
-**The controller is not running.** cert-manager must be Ready first:
+**The controller is not running.** Its log says why:
 
 ```bash
-kubectl get pods -n cert-manager
 kubectl logs -n lynq-system deploy/lynq-controller-manager
 ```
 
@@ -12390,8 +12398,14 @@ args:
   - --health-probe-bind-address=:8081          # liveness/readiness probes
   - --metrics-secure=true                      # serve metrics over HTTPS
 
-  # TLS (cert-manager provisions these automatically)
-  - --webhook-cert-path=/tmp/k8s-webhook-server/serving-certs
+  # Webhook certificate, issued by the operator and kept in this Secret
+  - --webhook-cert-secret=lynq-webhook-cert
+  - --webhook-validating-config=lynq-validating-webhook-configuration
+  - --webhook-mutating-config=lynq-mutating-webhook-configuration
+  # ...or read from files, such as the ones cert-manager issues (takes precedence)
+  # - --webhook-cert-path=/tmp/k8s-webhook-server/serving-certs
+
+  # Metrics certificate (self-signed when unset)
   - --metrics-cert-path=/tmp/k8s-metrics-server/serving-certs
 
   # Logging
@@ -12822,7 +12836,7 @@ spec:
   valueMappings:
     uid: string                      # Column mapping for unique node ID (required)
     activate: string                 # Column mapping for activation flag (required)
-    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.3.0
+    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.4.0
 
   extraValueMappings:                # Optional additional column → variable mappings
     planId: subscription_plan        # Available as {{ .planId }} in templates
@@ -12869,7 +12883,7 @@ Maps database column names to the two required template variables.
 |-----|----------|---------|
 | `uid` | ✓ | Maps a column to `.uid` — unique node identifier, used in resource naming |
 | `activate` | ✓ | Maps a column to `.activate` — truthy/falsy activation flag |
-| `hostOrUrl` | Deprecated | Scheduled for removal in v1.3.0. Use `extraValueMappings` + `toHost()` instead |
+| `hostOrUrl` | Deprecated | Scheduled for removal in v1.4.0. Use `extraValueMappings` + `toHost()` instead |
 
 **Accepted truthy values for `activate`:** `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. All other values (including `NULL`) are treated as inactive.
 
@@ -13238,7 +13252,7 @@ There are two ways to try Lynq without installing anything:
 
 ## What does the Quick Start scenario cover? [#what-does-the-quick-start-scenario-cover]
 
-1. **Install prerequisites**: cert-manager.
+1. **Check the cluster** and create the namespaces.
 2. **Deploy Lynq Operator.**
 3. **Set up a MySQL database** with sample rows.
 4. **Create a LynqHub** that reads the table.
@@ -13271,12 +13285,12 @@ Always upgrade the CRDs before the controller. The API server drops any field th
 
 ## Before you upgrade [#before-you-upgrade]
 
-1. **Read the release notes** for every version between yours and the target in the [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md). For 1.2.0 to 1.2.1, see [Upgrading from 1.2.0 to 1.2.1](#upgrading-from-120-to-121), and for 1.1.23 to 1.2.0, [Upgrading from 1.1.23 to 1.2.0](#upgrading-from-11x-to-120), below.
+1. **Read the release notes** for every version between yours and the target in the [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md). For 1.2.1 to 1.3.0, see [Upgrading from 1.2.1 to 1.3.0](#upgrading-from-121-to-130), for 1.2.0 to 1.2.1, [Upgrading from 1.2.0 to 1.2.1](#upgrading-from-120-to-121), and for 1.1.23 to 1.2.0, [Upgrading from 1.1.23 to 1.2.0](#upgrading-from-11x-to-120), below.
 2. **Back up your LynqHubs and LynqForms.** LynqNodes are created from them, so these two are enough to rebuild:
    ```bash
    kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml
    ```
-3. **Check that cert-manager is running.** The webhooks need it during the upgrade just as they did at install:
+3. **If Lynq uses cert-manager, check that it is running.** Lynq installed with 1.2.1 or earlier does. Do not remove cert-manager before the upgrade, and check [who issues the certificate afterwards](#cert-manager-is-optional): some installs move off cert-manager during it.
    ```bash
    kubectl get pods -n cert-manager
    ```
@@ -13324,18 +13338,18 @@ helm search repo lynq/lynq --versions
 ### Preview the upgrade (optional) [#preview-the-upgrade-optional]
 
 ```bash
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
   -f lynq-values.yaml --dry-run=server
 ```
 
-`--dry-run=server` (Helm 3.13+) renders the chart against the cluster, including its namespace lookups. Check the output for a `kind: Namespace` you did not expect.
+`--dry-run=server` (Helm 3.13+) renders the chart against the cluster, including its namespace lookups. Check the output for a `kind: Namespace` you did not expect. A `kind: Certificate` in it means that cert-manager keeps issuing the webhook certificate.
 </Step>
 
 <Step>
 ### Upgrade [#upgrade]
 
 ```bash
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
   -f lynq-values.yaml
 ```
 
@@ -13362,10 +13376,10 @@ See [After the upgrade](#after-the-upgrade).
 
 ## Upgrade without Helm [#upgrade-without-helm]
 
-Use this path if you installed with `kubectl apply -k` (Kustomize) or `make deploy` from a source checkout. `config/default` contains everything: the CRDs, RBAC, the webhooks, the cert-manager `Issuer` and `Certificate`, the `lynq-system` namespace and the controller Deployment.
+Use this path if you installed with `kubectl apply -k` (Kustomize) or `make deploy` from a source checkout. `config/default` contains everything: the CRDs, RBAC, the webhooks, the `lynq-system` namespace and the controller Deployment.
 
 <Callout type="warn" title="Always set the image">
-`config/default` on its own points the controller at the image `lynq:latest`, which no registry serves, so the pod ends up in `ImagePullBackOff`. Always set the image to a release tag. Image tags have **no** `v` prefix (`ghcr.io/k8s-lynq/lynq:1.2.1`), but Git refs **do** (`?ref=v1.2.1`).
+`config/default` on its own points the controller at the image `lynq:latest`, which no registry serves, so the pod ends up in `ImagePullBackOff`. Always set the image to a release tag. Image tags have **no** `v` prefix (`ghcr.io/k8s-lynq/lynq:1.3.0`), but Git refs **do** (`?ref=v1.3.0`).
 </Callout>
 
 ### Kustomize [#kustomize]
@@ -13380,12 +13394,14 @@ Keep this file somewhere version-controlled. Each later upgrade then changes two
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.2.1
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.0
 images:
   - name: lynq
     newName: ghcr.io/k8s-lynq/lynq
-    newTag: 1.2.1
+    newTag: 1.3.0
 ```
+
+From 1.3.0, `config/default` does not use cert-manager. To keep it, write `config/certmanager` there instead.
 
 If you changed the live Deployment (flags, resources, replicas) with `kubectl edit`, move those changes into this overlay as `patches`. Otherwise `kubectl apply` puts the manifest's values back.
 </Step>
@@ -13394,7 +13410,7 @@ If you changed the live Deployment (flags, resources, replicas) with `kubectl ed
 ### Upgrade the CRDs first [#upgrade-the-crds-first]
 
 ```bash
-kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.2.1"
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.0"
 ```
 
 The output says `configured` or `unchanged`: the apply updates the CRDs in place and keeps your resources.
@@ -13420,10 +13436,12 @@ See [After the upgrade](#after-the-upgrade).
 
 ```bash
 git fetch --tags
-git checkout v1.2.1
+git checkout v1.3.0
 make install                                  # CRDs
-make deploy IMG=ghcr.io/k8s-lynq/lynq:1.2.1   # everything else
+make deploy IMG=ghcr.io/k8s-lynq/lynq:1.3.0   # everything else
 ```
+
+`make deploy` applies `config/default`, so from 1.3.0 the operator issues the webhook certificate.
 
 `make deploy` runs `kustomize edit set image`, which changes `config/manager/kustomization.yaml` in your working tree. Do not commit that change.
 
@@ -13433,10 +13451,10 @@ Changing only the image is enough when the CRDs, RBAC and webhooks did not chang
 
 ```bash
 kubectl set image -n lynq-system deployment/lynq-controller-manager \
-  manager=ghcr.io/k8s-lynq/lynq:1.2.1
+  manager=ghcr.io/k8s-lynq/lynq:1.3.0
 ```
 
-From 1.2.0 to 1.2.1, the LynqForm and LynqNode CRDs changed. From 1.1.23 to 1.2.0, only the LynqHub CRD changed. In both cases, run the CRD step above first, then `kubectl set image`. From an earlier 1.1.x, apply the whole overlay. RBAC or webhook changes between your version and the target are missed by an image-only upgrade. The controller then fails at runtime with `Forbidden` or webhook errors.
+From 1.2.1 to 1.3.0, the new image keeps running on the 1.2.1 manifests, with cert-manager. From 1.2.0 to 1.2.1, the LynqForm and LynqNode CRDs changed. From 1.1.23 to 1.2.0, only the LynqHub CRD changed. For those two, run the CRD step above first, then `kubectl set image`. From an earlier 1.1.x, apply the whole overlay. RBAC or webhook changes between your version and the target are missed by an image-only upgrade. The controller then fails at runtime with `Forbidden` or webhook errors.
 
 ## After the upgrade [#after-the-upgrade]
 
@@ -13446,7 +13464,7 @@ kubectl rollout status -n lynq-system deployment/lynq-controller-manager
 kubectl get deployment -n lynq-system lynq-controller-manager \
   -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
 
-# The CRDs are the new ones (1.2.1 prints "object", 1.2.0 and earlier print an empty line)
+# The CRDs are the new ones (1.2.1 and later print "object", 1.2.0 and earlier print an empty line)
 kubectl get crd lynqforms.operator.lynq.sh \
   -o jsonpath='{.spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.hooks.type}{"\n"}'
 
@@ -13456,7 +13474,7 @@ kubectl get lynqnodes -A
 kubectl logs -n lynq-system deployment/lynq-controller-manager --tail=100
 ```
 
-Compare each LynqHub's `READY` and `FAILED` counts with what they were before the upgrade. A jump in `FAILED` right after an upgrade is usually one of the behavior changes listed in the release notes, not a broken upgrade. For 1.2.1 and 1.2.0, see below.
+Compare each LynqHub's `READY` and `FAILED` counts with what they were before the upgrade. A jump in `FAILED` right after an upgrade is usually one of the behavior changes listed in the release notes, not a broken upgrade. For 1.2.0 and later, see below.
 
 ## Rolling back [#rolling-back]
 
@@ -13466,7 +13484,98 @@ Compare each LynqHub's `READY` and `FAILED` counts with what they were before th
 | Kustomize | Set `ref` and `newTag` back, then `kubectl apply -k lynq/` | The old controller **and** CRDs |
 | Image only | `kubectl rollout undo -n lynq-system deployment/lynq-controller-manager` | The controller only. The CRDs stay new |
 
+From 1.3.0 to 1.2.1, cert-manager must be running again. LynqHub and LynqForm writes may be rejected until it has put its CA back.
+
 Before you roll back past a release that added CRD fields, remove what the older version cannot read. From 1.2.1 to 1.2.0, remove `spec.hooks` and `spec.rollout.restartedAt` from every LynqForm: the 1.2.0 CRD has no such fields, so the API server drops them, hooks stop running, and the next restart never happens. From 1.2.0 to 1.1.x, move every LynqHub with `source.type: postgresql` or `sqlite` back to MySQL, or delete it. The 1.1.x CRD has no such fields, so the API server drops them and the 1.1.x controller cannot sync such a hub. Keeping the new CRDs under an old controller (image-only rollback) is safe for everything else: the 1.2.0 CRDs are a superset of the 1.1.23 ones.
+
+## Upgrading from 1.2.1 to 1.3.0 [#upgrading-from-121-to-130]
+
+The Kubernetes minimum is unchanged (v1.28).
+
+### cert-manager is optional [#cert-manager-is-optional]
+
+The operator can now issue and renew its own webhook certificate. Who issues it after the upgrade depends on how you install:
+
+| Installed with | After the upgrade |
+|---|---|
+| Helm, or a Flux `HelmRelease` | cert-manager, as before. Move when you want to. |
+| Helm, with `certManager.enabled: false` in your values | The operator |
+| Argo CD, or anything else that runs `helm template` | The operator, unless your values say `certManager.enabled: true` |
+| Kustomize `config/default`, or `make deploy` | The operator. To keep cert-manager, use `config/certmanager` in your overlay. |
+| Image only | cert-manager, as before |
+
+LynqHubs, LynqForms, LynqNodes and the resources they created do not change, and neither do the CRD fields or what the webhooks accept.
+
+The operator's ClusterRole gains `get` and `patch` on Lynq's two webhook configurations. With `rbac.create=false`, grant them yourself before you move, and `get`, `create` and `update` on Secrets in `lynq-system` if your role leaves them out. A Kustomize patch that replaces the manager's whole `args` list drops the three new `--webhook-*` flags, and the new pod never becomes Ready: add the flags to the patch ([Configuration](/docs/reference/configuration#controller-flags)). The operator pod is now Ready only once its webhook server answers, with cert-manager too.
+
+### Alert rules [#alert-rules]
+
+1.3.0 adds the `LynqWebhookCertExpiring` alert. Re-apply the rules:
+
+```bash
+kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.3.0/config/prometheus/alerts.yaml
+```
+
+### Stop using cert-manager [#stop-using-cert-manager]
+
+Upgrade first, and remove cert-manager last.
+
+<Steps>
+<Step>
+#### Upgrade [#upgrade-1]
+
+```bash
+# Helm
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
+  -f lynq-values.yaml --set certManager.enabled=false
+
+# Kustomize: your overlay on config/default
+kubectl apply -k lynq/
+```
+
+If `lynq-values.yaml` sets `certManager.enabled: true`, change it there. Both the old and the new certificate stay trusted while the pods are replaced, so no write is rejected because of a certificate. A write can still fail to connect while a pod stops; retry it. Resources already in the cluster are not affected.
+</Step>
+
+<Step>
+#### Check [#check]
+
+```bash
+kubectl rollout status -n lynq-system deployment/lynq-controller-manager
+kubectl get secret -n lynq-system lynq-webhook-cert
+
+# Calls the webhook and saves nothing: no error means that the certificate works
+kubectl annotate lynqhub <name> -n <namespace> lynq-check=1 --dry-run=server
+```
+
+To go back, see [Rolling back](#rolling-back). It needs cert-manager, so uninstall that last.
+</Step>
+
+<Step>
+#### Clean up [#clean-up]
+
+```bash
+# Helm: what cert-manager leaves behind
+kubectl delete secret -n lynq-system lynq-serving-cert
+
+# Kustomize: kubectl apply does not delete what the manifests no longer contain
+kubectl delete -n lynq-system certificate/lynq-serving-cert issuer/lynq-selfsigned-issuer secret/webhook-server-cert
+```
+
+Uninstall cert-manager only if nothing else in the cluster uses it. That includes the Ingresses your LynqForms create. List what does:
+
+```bash
+kubectl get certificates.cert-manager.io -A
+```
+
+Uninstalling cert-manager with its CRDs deletes every Certificate in this list, and those TLS certificates are no longer renewed.
+</Step>
+</Steps>
+
+**If you removed cert-manager first**, `helm upgrade` fails with `no matches for kind "Certificate"`, because the release still contains one. Install cert-manager's CRDs, upgrade as above, then remove them:
+
+```bash
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.16.3/cert-manager.crds.yaml
+```
 
 ## Upgrading from 1.2.0 to 1.2.1 [#upgrading-from-120-to-121]
 

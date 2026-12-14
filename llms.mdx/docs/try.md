@@ -19,7 +19,7 @@ There are two ways to try Lynq without installing anything:
 
 ## What does the Quick Start scenario cover? [#what-does-the-quick-start-scenario-cover]
 
-1. **Install prerequisites**: cert-manager.
+1. **Check the cluster** and create the namespaces.
 2. **Deploy Lynq Operator.**
 3. **Set up a MySQL database** with sample rows.
 4. **Create a LynqHub** that reads the table.

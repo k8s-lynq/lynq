@@ -222,7 +222,7 @@ kubectl get secret mysql-credentials -n lynq-system -o jsonpath='{.data.password
 
 ## Caveats [#caveats]
 
-**`hostOrUrl` mapping is deprecated** (since v1.1.11, scheduled for removal in v1.3.0). If your hub currently uses it:
+**`hostOrUrl` mapping is deprecated** (since v1.1.11, scheduled for removal in v1.4.0). If your hub currently uses it:
 
 ```yaml
 # Deprecated

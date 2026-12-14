@@ -564,7 +564,7 @@ kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns -f
 
 ### 5. Combine with cert-manager [#5-combine-with-cert-manager]
 
-Have cert-manager issue a certificate per row with the DNS-01 challenge:
+Lynq does not need cert-manager, but your Ingresses can use it. Have it issue a certificate per row with the DNS-01 challenge:
 
 ```yaml
 ingresses:

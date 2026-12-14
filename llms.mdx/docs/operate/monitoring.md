@@ -1,6 +1,6 @@
 # Monitoring & Observability (/docs/operate/monitoring)
 
-Lynq exposes 22 Prometheus metrics at `:8443/metrics`, emits Kubernetes events on lifecycle transitions, and includes a Grafana dashboard.
+Lynq exposes 23 Prometheus metrics at `:8443/metrics`, emits Kubernetes events on lifecycle transitions, and includes a Grafana dashboard.
 
 ## Setup [#setup]
 
