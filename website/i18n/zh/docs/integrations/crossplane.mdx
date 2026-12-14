@@ -1,0 +1,206 @@
+---
+title: "集成 Crossplane"
+description: "Lynq 与 Crossplane 配合，为每个 LynqNode 部署云基础设施，内容包括每个 LynqNode 一个 schema 的做法，以及云资源模板。"
+source: "4999e70071bb"
+---
+Lynq 与 Crossplane 配合，可以在部署每行的 Kubernetes 工作负载时，一并部署云资源（RDS 数据库、S3 存储桶、CloudFront 分配）。Lynq 根据数据库里的行创建 Crossplane 自定义资源，Crossplane 再创建对应的云资源。
+
+<Callout type="info" title="预计用时">
+
+安装 Crossplane 并为一行数据创建第一个数据库，大约需要 15 分钟。
+
+</Callout>
+
+## 工作原理 [#how-it-works]
+
+1. LynqHub 控制器为每个启用的行创建一个 LynqNode。
+2. LynqNode 控制器根据 LynqForm 的 `manifests` 列表，把 Crossplane 托管资源（例如 `Database`、`Bucket`）与该行的 Kubernetes 资源一起应用。
+3. Crossplane 会 watch 这些托管资源，并创建对应的云资源。
+
+两个 Operator 之间互不调用：Lynq 写入 Kubernetes 对象，Crossplane 处理归它管的那些。
+
+```mermaid
+flowchart LR
+    Node["LynqNode"]
+    MR["Crossplane<br/>托管资源"]
+    K8s["Deployment、<br/>Service"]
+    XP["Crossplane"]
+    Infra["RDS、S3、CDN"]
+
+    Node --> MR --> XP --> Infra
+    Node --> K8s
+
+    class Node node
+    class MR,K8s k8s
+    class XP ext
+    class Infra ok
+```
+
+## 前提条件 [#prerequisites]
+
+- Kubernetes 集群 v1.28+
+- 已安装 Lynq
+- 已安装 Crossplane v1.14+
+- AWS、GCP 或 Azure 账号及其凭据
+
+## 安装 [#installation]
+
+### 1. 安装 Crossplane [#1-install-crossplane]
+
+```bash
+helm repo add crossplane-stable https://charts.crossplane.io/stable
+helm repo update
+helm install crossplane crossplane-stable/crossplane \
+  --namespace crossplane-system \
+  --create-namespace \
+  --wait
+```
+
+### 2. 安装 AWS Provider [#2-install-aws-providers]
+
+```bash
+cat <<EOF | kubectl apply -f -
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-aws-rds
+spec:
+  package: xpkg.upbound.io/upbound/provider-aws-rds:v1.1.0
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-sql
+spec:
+  package: xpkg.upbound.io/crossplane-contrib/provider-sql:v0.9.0
+EOF
+
+kubectl wait --for=condition=Healthy provider.pkg.crossplane.io --all --timeout=5m
+```
+
+### 3. 配置凭据 [#3-configure-credentials]
+
+```bash
+cat > aws-creds.txt <<EOF
+[default]
+aws_access_key_id = YOUR_ACCESS_KEY
+aws_secret_access_key = YOUR_SECRET_KEY
+EOF
+
+kubectl create secret generic aws-credentials \
+  --namespace crossplane-system \
+  --from-file=credentials=aws-creds.txt
+rm aws-creds.txt
+
+kubectl apply -f - <<EOF
+apiVersion: aws.upbound.io/v1beta1
+kind: ProviderConfig
+metadata:
+  name: default
+spec:
+  credentials:
+    source: Secret
+    secretRef:
+      namespace: crossplane-system
+      name: aws-credentials
+      key: credentials
+EOF
+```
+
+## 最小配置：每个 LynqNode 一个 schema [#minimal-setup-schema-per-node]
+
+下面的 LynqForm 在一个共享数据库里，为每行创建一个 PostgreSQL schema。所有行共用一个数据库，因此在 Crossplane 的几个示例里成本最低：
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: node-database
+spec:
+  hubId: customer-hub
+
+  manifests:
+    - id: postgres-schema
+      nameTemplate: "{{ .uid }}-schema"
+      waitForReady: true
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Schema
+        metadata:
+          annotations:
+            crossplane.io/external-name: "node_{{ .uid | replace \"-\" \"_\" }}"
+        spec:
+          forProvider:
+            database: shared_db
+          providerConfigRef:
+            name: postgres-provider
+
+    - id: schema-grant
+      nameTemplate: "{{ .uid }}-grant"
+      dependIds: ["postgres-schema"]
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Grant
+        spec:
+          forProvider:
+            privileges: ["ALL"]
+            schema: "node_{{ .uid | replace \"-\" \"_\" }}"
+            database: shared_db
+            role: "{{ .uid }}_user"
+          providerConfigRef:
+            name: postgres-provider
+```
+
+包含 RDS、S3、CloudFront、Deployment 和 Ingress 的完整配置，见[全栈实战](/docs/integrations/crossplane-fullstack)。
+
+## Crossplane 与 Terraform Operator 对比 [#crossplane-vs-terraform-operator]
+
+| 特性 | Crossplane | Terraform Operator |
+|---------|------------|--------------------|
+| API 风格 | Kubernetes 原生 CR | 写在 YAML 里的 HCL |
+| GitOps | 原生支持 | 需要额外封装 |
+| 状态存储 | Kubernetes etcd | 独立的后端 |
+| Provider 数量 | 80+ | 3000+ |
+| 组合方式 | 内置 XRD | Terraform 模块 |
+| 适合 | 以 Kubernetes 为主的团队 | 大量使用 Terraform 的组织 |
+
+## 注意事项 [#caveats]
+
+- **Provider 安装时间**：Crossplane Provider 是 OCI 包，执行 `kubectl apply` 后才开始拉取和启动，通常要等 2–5 分钟才会变为 Healthy。
+- **云费用**：Crossplane 创建的是真实的基础设施，会产生费用。请给数据库设置 `deletionPolicy: Retain`，这样停用一行不会删掉它的数据。如果想在删除 LynqNode 的数据库前做最后一次转储或快照，可以添加 `preDelete` [生命周期钩子](/docs/concepts/lifecycle-hooks)，用其中的 `.deleteReason` 区分这一行是被停用还是被删除。
+- **超时时间**：创建一个 RDS 实例需要 10–20 分钟，独立实例请设置 `timeoutSeconds: 1200`（默认 300）。CloudFront 需要 15–30 分钟，请设置 `waitForReady: false`：Lynq 应用后就视为就绪，LynqNode 不会等它。
+- **Provider 凭据**：每个 Crossplane Provider 都需要自己的 `ProviderConfig`。如果缺失或配错，这个 Provider 的所有托管资源都会停在 `NotSynced`。
+
+## 故障排查 [#troubleshooting]
+
+**Provider 一直不健康**
+
+```bash
+kubectl get providers
+kubectl describe provider provider-aws-rds
+kubectl logs -n crossplane-system -l pkg.crossplane.io/provider=provider-aws-rds
+```
+
+**托管资源不同步**
+
+```bash
+# Check provider config reference
+kubectl describe database <name> | grep -A 5 "Conditions"
+# "cannot get provider config" → ProviderConfig is missing or named incorrectly
+```
+
+**LynqNode 迟迟不就绪**
+
+```bash
+kubectl describe lynqnode <name>
+# Look for: ReadinessTimeout on Crossplane resources
+# Fix: increase timeoutSeconds, or set waitForReady: false for slow resources (CloudFront)
+```
+
+## 另请参阅 [#see-also]
+
+- [全栈实战](/docs/integrations/crossplane-fullstack)：为每行部署 RDS、S3、CloudFront 和 Kubernetes 工作负载。
+- [依赖](/docs/concepts/dependencies)：用 `waitForReady` 和 `dependIds` 控制部署顺序。
+- [策略](/docs/concepts/policies)：对有状态的云资源使用 `deletionPolicy: Retain`。
+- [Crossplane 文档](https://docs.crossplane.io/)：Provider 的 CRD 参考。
+- [Upbound Provider Marketplace](https://marketplace.upbound.io/)：可用的 Provider 列表。

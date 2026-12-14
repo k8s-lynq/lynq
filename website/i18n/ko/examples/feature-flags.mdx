@@ -1,0 +1,340 @@
+---
+title: "기능 플래그"
+description: "데이터베이스의 불리언 컬럼을 LynqNode별 기능 스위치로 씁니다. 컬럼 값을 바꾸면 환경 변수가 바뀌거나 Kubernetes 리소스가 생기고 사라집니다."
+source: "7268158bff18"
+---
+<ExampleStage id="start" />
+
+고객 50곳에 기능을 켜려면 보통 Helm 업그레이드나 kubectl edit을 50번 해야 합니다. 이 예제에서는 데이터베이스 컬럼이 기능 플래그입니다. Lynq가 컬럼 값에 맞춰 LynqNode별 리소스를 만들거나 제거합니다.
+
+<Callout type="info" title="플래그 변경이 반영되는 시점">
+
+Lynq는 허브의 다음 동기화 때 바뀐 플래그를 읽습니다. 아래 두 LynqHub는 모두 `syncInterval: 1m`을 씁니다(이 필드의 기본값은 30s).
+
+</Callout>
+
+## 동작 방식 [#how-it-works]
+
+- **애플리케이션 플래그**: 플래그 값을 환경 변수로 Deployment에 전달합니다. Deployment 구성은 모든 LynqNode가 같고, 애플리케이션이 환경 변수를 보고 기능을 켜거나 끕니다.
+- **인프라 플래그**: 별도의 LynqHub가 필터링된 데이터베이스 뷰를 읽습니다. 플래그를 켜면 GPU 워크로드나 백그라운드 워커 같은 Kubernetes 리소스가 추가되고, 끄면 하나도 남지 않습니다.
+
+<Callout type="info" title="어느 패턴을 써야 하나요?">
+
+- **애플리케이션 플래그**: UI 요소, API 엔드포인트, 요청 한도처럼 코드만으로 되는 기능이라 별도 인프라가 필요 없을 때.
+- **인프라 플래그**: GPU Pod, 웹훅 워커, 캐시 클러스터처럼 전용 컴퓨팅이 필요하고, 기능이 꺼져 있으면 그 리소스도 없어야 할 때.
+
+</Callout>
+
+<ExampleStage id="schema" />
+
+## 데이터베이스 스키마 [#database-schema]
+
+```sql
+CREATE TABLE nodes (
+  node_id  VARCHAR(63) PRIMARY KEY,
+  is_active BOOLEAN DEFAULT TRUE,
+
+  -- Application-level flags (passed as env vars)
+  feature_sso              BOOLEAN DEFAULT FALSE,
+  feature_analytics        BOOLEAN DEFAULT FALSE,
+  feature_advanced_reports BOOLEAN DEFAULT FALSE,
+  feature_audit_logs       BOOLEAN DEFAULT TRUE,
+  feature_webhooks         BOOLEAN DEFAULT FALSE,
+
+  -- Infrastructure-level flag (controls whether a separate worker is provisioned)
+  feature_ai_assistant     BOOLEAN DEFAULT FALSE,
+
+  -- JSON for complex configuration values
+  feature_config JSON
+);
+```
+
+<ExampleStage id="flags-setup" />
+
+## 패턴 1: 애플리케이션 플래그 [#pattern-1-application-level-flags]
+
+LynqForm 하나가 LynqNode마다 Deployment를 하나씩 만들고, 플래그를 환경 변수로 전달합니다.
+
+### LynqHub [#lynqhub]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: production-nodes
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    syncInterval: 1m
+    mysql:
+      host: mysql.internal.svc.cluster.local
+      port: 3306
+      database: nodes_db
+      table: nodes
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    featureSso: feature_sso
+    featureAnalytics: feature_analytics
+    featureAdvancedReports: feature_advanced_reports
+    featureAuditLogs: feature_audit_logs
+    featureWebhooks: feature_webhooks
+    featureConfig: feature_config
+```
+
+### LynqForm [#lynqform]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: base-app
+  namespace: lynq-system
+spec:
+  hubId: production-nodes
+
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-app"
+      waitForReady: true
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}"
+        spec:
+          replicas: 2
+          selector:
+            matchLabels:
+              app: "{{ .uid }}"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}"
+            spec:
+              containers:
+                - name: app
+                  image: registry.example.com/node-app:v1.5.0
+                  env:
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    - name: FEATURE_SSO
+                      value: "{{ .featureSso }}"
+                    - name: FEATURE_ANALYTICS
+                      value: "{{ .featureAnalytics }}"
+                    - name: FEATURE_ADVANCED_REPORTS
+                      value: "{{ .featureAdvancedReports }}"
+                    - name: FEATURE_AUDIT_LOGS
+                      value: "{{ .featureAuditLogs }}"
+                    - name: FEATURE_WEBHOOKS
+                      value: "{{ .featureWebhooks }}"
+                    - name: FEATURE_CONFIG
+                      value: "{{ .featureConfig | toJson }}"
+                  ports:
+                    - containerPort: 8080
+                  resources:
+                    requests:
+                      cpu: 500m
+                      memory: 1Gi
+
+  services:
+    - id: svc
+      nameTemplate: "{{ .uid }}-app"
+      dependIds: ["app"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}"
+          ports:
+            - port: 80
+              targetPort: 8080
+```
+
+<ExampleStage id="flags-base" />
+
+기본 앱은 행에 저장된 플래그 값을 씁니다.
+
+<ExampleStage id="flags-sso" />
+
+### 플래그 켜기 [#enabling-a-flag]
+
+```sql
+-- Enable SSO for one node
+UPDATE nodes SET feature_sso = TRUE WHERE node_id = 'acme-corp';
+
+-- Gradual rollout: enable advanced reports for all pro+ customers
+UPDATE nodes SET feature_advanced_reports = TRUE
+WHERE plan_type IN ('pro', 'enterprise');
+```
+
+다음 동기화 때 Lynq가 Deployment의 환경 변수를 업데이트하고, Kubernetes가 Pod를 새로 롤아웃합니다.
+
+<ExampleStage id="flags-filter" />
+
+## 패턴 2: 인프라 플래그 [#pattern-2-infrastructure-level-flags]
+
+별도의 LynqHub가 필터링된 뷰를 읽습니다. 뷰에는 플래그가 켜진 행만 있으므로 추가 리소스도 그 행에만 생깁니다.
+
+### 데이터베이스 뷰 [#database-view]
+
+```sql
+-- Only includes nodes where the AI assistant is enabled
+CREATE VIEW nodes_with_ai AS
+SELECT * FROM nodes
+WHERE is_active = TRUE AND feature_ai_assistant = TRUE;
+```
+
+### AI 워크로드용 LynqHub [#lynqhub-for-ai-workloads]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: nodes-with-ai
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    syncInterval: 1m
+    mysql:
+      host: mysql.internal.svc.cluster.local
+      port: 3306
+      database: nodes_db
+      table: nodes_with_ai   # filtered view
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    featureConfig: feature_config
+```
+
+### AI 워크로드용 LynqForm [#lynqform-for-ai-workloads]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: ai-assistant
+  namespace: lynq-system
+spec:
+  hubId: nodes-with-ai
+
+  deployments:
+    - id: ai-assistant
+      nameTemplate: "{{ .uid }}-ai"
+      waitForReady: true
+      timeoutSeconds: 300
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}-ai"
+        spec:
+          replicas: 1
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-ai"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-ai"
+            spec:
+              containers:
+                - name: ai-assistant
+                  image: registry.example.com/ai-assistant:v2.0.0
+                  env:
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    - name: OPENAI_API_KEY
+                      valueFrom:
+                        secretKeyRef:
+                          name: openai-credentials
+                          key: api-key
+                  ports:
+                    - containerPort: 8080
+                  resources:
+                    requests:
+                      cpu: 1000m
+                      memory: 2Gi
+                      nvidia.com/gpu: "1"
+                    limits:
+                      cpu: 2000m
+                      memory: 4Gi
+                      nvidia.com/gpu: "1"
+
+  services:
+    - id: svc
+      nameTemplate: "{{ .uid }}-ai"
+      dependIds: ["ai-assistant"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}-ai"
+          ports:
+            - port: 80
+              targetPort: 8080
+```
+
+<ExampleStage id="flags-enable" />
+
+### 켜고 끄기 [#enabling-and-disabling]
+
+```sql
+-- Enable: node appears in the view → Lynq creates the AI Deployment
+UPDATE nodes SET feature_ai_assistant = TRUE WHERE node_id = 'acme-corp';
+```
+
+<ExampleStage id="flags-disable" />
+
+```sql
+-- Disable: node leaves the view → Lynq deletes the AI Deployment and frees the GPU
+UPDATE nodes SET feature_ai_assistant = FALSE WHERE node_id = 'acme-corp';
+```
+
+## 동작 확인 [#verify-it-works]
+
+```bash
+# Pattern 1: env var reflected in running pod
+kubectl exec deployment/acme-corp-app -- env | grep FEATURE_SSO
+# FEATURE_SSO=1
+
+# Pattern 2: AI LynqNode exists only for enabled nodes
+kubectl get lynqnodes -n lynq-system -l lynq.sh/hub=nodes-with-ai
+# NAME                       READY   DESIRED   AGE
+# acme-corp-ai-assistant     True    2/2       5m
+# (other nodes not listed — they have no AI resources)
+
+# After disabling:
+kubectl get lynqnode acme-corp-ai-assistant -n lynq-system
+# Error from server (NotFound): ...
+kubectl get deployment acme-corp-ai
+# Error from server (NotFound): ...  ← GPU freed
+```
+
+## 주의할 점 [#caveats]
+
+- 패턴 1에서는 플래그를 바꾸면 Pod가 재시작됩니다. 환경 변수가 바뀌면 Kubernetes가 Deployment를 롤아웃하기 때문입니다. 롤아웃하기 어려운 앱이라면 ConfigMap이나 원격 설정 시스템에서 런타임 플래그를 읽으세요.
+- 패턴 2에서는 다음 동기화 때 리소스가 생기거나 사라집니다. 변경 후 최대 `syncInterval`(1m)만큼 걸립니다. `syncInterval`을 줄이면 빨라지지만 데이터베이스 쿼리가 늘어납니다.
+- 뷰는 플래그 컬럼의 이름을 그대로 씁니다. 컬럼 이름을 바꾸면 뷰와 `extraValueMappings`도 함께 바꾸세요.
+
+## 함께 보기 [#see-also]
+
+- [블루·그린 배포](/examples/blue-green): 컬럼을 스위치처럼 써서 트래픽을 전환하는 예제.
+- [데이터소스 설정](/docs/guides/datasource): 데이터베이스 뷰를 허브의 데이터소스로 쓰기.
+- [템플릿](/docs/guides/templates): 구조화된 설정값에 쓰는 `toJson` 등의 템플릿 함수.

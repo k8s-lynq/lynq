@@ -1,0 +1,174 @@
+---
+title: "用語集"
+description: "Lynq のドキュメントで使う用語の定義です。CRD、ラベル、アノテーション、ポリシー、テンプレート関数と、Kubernetes の基本概念をまとめています。"
+source: "095d125eaa1f"
+---
+このドキュメントで使う用語の定義です。ほとんどの用語には、詳しい説明のあるページへのリンクを付けています。
+
+## 索引 [#index]
+
+[A](#a) · [C](#c) · [D](#d) · [E](#e) · [F](#f) · [H](#h) · [I](#i) · [L](#l) · [M](#m) · [N](#n) · [O](#o) · [P](#p) · [R](#r) · [S](#s) · [T](#t) · [V](#v) · [W](#w)
+
+---
+
+## A [#a]
+
+**activate**：行のリソースを作成するかどうかを決める列。有効とみなす値は `1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes`。それ以外は、`NULL` も含めて無効。→ [データソースの設定](/docs/guides/datasource)
+
+**appliedResources**：LynqNode の `status` のフィールド。管理しているすべてのリソースを `kind/namespace/name@id` の形式で並べたもの。孤立リソースを見つけるために使う。`appliedResources` にあって現在のテンプレートにないリソースが、孤立リソースになる。
+
+---
+
+## C [#c]
+
+**カスケード削除（cascade deletion）**：親を削除すると、子も削除されること。LynqHub を削除すると、その LynqNode CR がすべて削除される。続いて各 LynqNode のファイナライザーが、`deletionPolicy` に従ってリソースを片付ける。→ [ポリシーの運用](/docs/guides/change-policies)
+
+**cert-manager**：Lynq の Admission Webhook が使う TLS 証明書を発行する、必須の Kubernetes アドオン（v1.13.0 以降）。→ [インストール](/docs/install)
+
+**ConflictPolicy**：SSA でフィールドの所有者が競合したときの動作を、リソースごとに決めるポリシー。`Stuck`（デフォルト）は競合したリソースを適用せず、それに依存するリソースもスキップして、LynqNode を Degraded にする。`Force` は `force=true` で所有権を引き継ぐ。→ [ポリシー](/docs/concepts/policies)
+
+**CreationPolicy**：更新するかどうかを、リソースごとに決めるポリシー。`WhenNeeded`（デフォルト）は、レンダリング後の spec が変わったとき（と、ドリフトを直す定期処理のとき）だけ適用し直す。`Once` は一度だけ作成し、その後は更新しない。→ [ポリシー](/docs/concepts/policies)
+
+**CRD（Custom Resource Definition）**：リソースの種類を追加する、Kubernetes の拡張機能。Lynq は `lynqhubs.operator.lynq.sh`、`lynqforms.operator.lynq.sh`、`lynqnodes.operator.lynq.sh` の3つをインストールする。
+
+---
+
+## D [#d]
+
+**DAG（Directed Acyclic Graph、有向非巡回グラフ）**：各リソースの `dependIds` から作る依存グラフ。循環があると Admission Webhook が拒否する。このグラフをトポロジカルソートすると、適用の順序が決まる。
+
+**dependIds**：`TResource` の配列フィールド。先に適用しておくリソースの ID を並べる。そのリソースが `waitForReady: true` なら、Ready になるのも待つ。→ [依存関係](/docs/concepts/dependencies)
+
+**DeletionPolicy**：LynqNode を削除したときの扱いを、リソースごとに決めるポリシー。`Delete`（デフォルト）は `ownerReference` を設定し、Kubernetes のガベージコレクションがリソースを削除する。`Retain` はラベルで追跡し、リソースをクラスターに残す。どちらになるかは、削除時ではなく作成時に決まる。→ [ポリシー](/docs/concepts/policies)
+
+**ドリフトの検出（drift detection）**：管理しているリソースへの手動の変更を見つけて直すこと。Lynq は子リソースの監視イベントに反応するほか、10分ごとにすべてのリソースを適用し直す（強制再適用）。また、30秒ごとに各 LynqNode をリコンサイルし、ステータスを更新する。
+
+---
+
+## E [#e]
+
+**extraValueMappings**：データベースのほかの列もテンプレート変数に対応付ける、LynqHub の任意のフィールド。`extraValueMappings: planId: subscription_plan` と書くと、すべてのテンプレートで `.planId` を使える。→ [データソースの設定](/docs/guides/datasource)
+
+---
+
+## F [#f]
+
+**fieldManager**：どのクライアントがどのフィールドを所有しているかを記録する、SSA の識別子。Lynq のフィールドマネージャーは `lynq-operator`。ほかのコントローラーのフィールドは、そのコントローラーが所有したままになる。
+
+**ファイナライザー（finalizer）**：片付けが終わるまで削除を止める、Kubernetes の仕組み。Lynq はすべての LynqNode CR に `lynqnode.operator.lynq.sh/finalizer` を付ける。リソースの片付けと削除時のフックが終わってから、CR が削除される。
+
+---
+
+## H [#h]
+
+**フック（lifecycle hook）**：LynqNode のライフサイクルの決まった時点で、LynqForm が実行する Job。`preApply` は新しいリビジョンを適用する前、`postApply` は Ready になった後、`preDelete` と `postDelete` は LynqNode の削除の前後に実行される。適用時のフックはリビジョンごとに1回、削除時のフックは削除ごとに1回実行される。→ [ライフサイクルフック](/docs/concepts/lifecycle-hooks)
+
+**hub**：LynqHub の略。→ [LynqHub](/docs/reference/lynqhub)
+
+---
+
+## I [#i]
+
+**Infrastructure as Data（IaD）**：データベースの行を、インフラの信頼できる唯一の情報源とする考え方。行の追加、更新、削除に合わせて、Kubernetes リソースが作成、変更、削除される。→ [Lynq を使う理由](/docs/why)
+
+---
+
+## L [#l]
+
+**LynqForm**：有効な行ごとに作成するリソースを定義する CRD。LynqHub を1つ参照し、Deployment や Service などのリソースを Go テンプレートで書く。→ [API リファレンス](/docs/reference/lynqform)
+
+**LynqHub**：データソースへの接続、同期の間隔、列の対応付けを定義する CRD。データベースから行を取得し、有効な行に合わせて LynqNode CR を作成、削除する。→ [API リファレンス](/docs/reference/lynqhub)
+
+**LynqNode**：有効な行1つと LynqForm 1つの組み合わせを表す CRD。LynqHub コントローラーが作成する。LynqNode コントローラーはリソースをリコンサイルし、その状態を LynqNode に記録する。→ [API リファレンス](/docs/reference/lynqnode)
+
+**`lynq.sh/node`**：別の Namespace にあるリソースと、Namespace リソースに付くラベル。値は LynqNode CR の名前。`ownerReference` を使えないリソースを追跡するために使う。
+
+**`lynq.sh/node-namespace`**：別の Namespace にあるリソースに付くラベル。値は LynqNode の Namespace。
+
+**`lynq.sh/orphaned`**：残したリソースに付くラベル。LynqNode が削除されるか、リソースがテンプレートから外されると、値が `"true"` になる。孤立リソースは `kubectl get all -A -l lynq.sh/orphaned=true` で探せる。
+
+---
+
+## M [#m]
+
+**マルチフォーム（multi-form）**：1つの LynqHub を複数の LynqForm が参照する構成。有効な行と LynqForm の組み合わせごとに、LynqNode が1つできる。有効な行が5行、LynqForm が3個なら、LynqNode は15個になる。
+
+---
+
+## N [#n]
+
+**nameTemplate**：リソースの `metadata.name` を作る Go テンプレート。結果は、63文字以内の有効な Kubernetes の名前（小文字の英数字と `-`）でなければならない。長さを収めるには `trunc63` を使う。
+
+---
+
+## O [#o]
+
+**孤立リソース（orphan）**：以前は Lynq が管理していて、テンプレートから外されたか、LynqNode が削除されたリソース。`DeletionPolicy: Retain` のリソースは、削除されずに孤立リソースになる。
+
+**孤立リソースの目印（orphan markers）**：残したリソースに付くラベルとアノテーション。
+- `lynq.sh/orphaned: "true"`
+- `lynq.sh/orphaned-at: (RFC3339 timestamp)`
+- `lynq.sh/orphaned-reason: "RemovedFromTemplate"` または `"LynqNodeDeleted"`
+
+**ownerReference**：リソースを別のリソースの子とし、ガベージコレクションの対象にする Kubernetes のメタデータ。`DeletionPolicy: Delete` のリソースには、LynqNode を指す `ownerReference` が付く。`DeletionPolicy: Retain` のリソースには付かない。
+
+---
+
+## P [#p]
+
+**PatchStrategy**：更新の適用方法を、リソースごとに決めるポリシー。`apply`（デフォルト、SSA）、`merge`（Strategic Merge Patch）、`replace`（全体の置き換え）がある。→ [ポリシー](/docs/concepts/policies)
+
+**Playground**：Lynq 本体のエンジンをブラウザで動かし、サンプルの行で LynqForm をレンダリングできる、このサイトのページ。→ [Playground](/playground)
+
+---
+
+## R [#r]
+
+**RecordOps**：データベースのレコード操作（INSERT、UPDATE、DELETE）でインフラを変更することを指す、Lynq の用語。→ [Infrastructure as Data](#i)
+
+**リコンサイル（reconciliation）**：あるべき状態（テンプレートとデータベースの行）とクラスターの状態を比べ、差分を適用する制御ループ。データベースの同期、CRD の変更、子リソースの変更をきっかけに実行されるほか、30秒ごとにも実行される。
+
+**リビジョン（revision）**：LynqNode のあるべき状態。リソース、適用時のフック、行の値で決まる。LynqForm や行を変えると新しいリビジョンになり、定期的な強制再適用やドリフトの修正では変わらない。適用時のフックは、リビジョンごとに1回実行される。→ [ライフサイクルフック](/docs/concepts/lifecycle-hooks)
+
+---
+
+## S [#s]
+
+**Server-Side Apply（SSA）**：フィールドごとにマネージャーを記録する、Kubernetes API の宣言的な更新方法。Lynq のデフォルトの適用方法。各コントローラーが所有するのは、自分が設定したフィールドだけ。
+
+**skipOnDependencyFailure**：`TResource` の真偽値フィールド（デフォルトは `true`）。`true` なら、依存先が1つでも失敗するとリソースをスキップする。`false` なら、失敗しても適用する。
+
+**syncInterval**：データベースをポーリングする間隔を決める、LynqHub のフィールド。Go の duration 形式（`30s`、`1m`、`5m`）で書く。デフォルトは `30s`。→ [データソースの設定](/docs/guides/datasource)
+
+---
+
+## T [#t]
+
+**`toHost`**：Lynq のテンプレート関数。`{{ .nodeUrl | toHost }}` と書くと、URL の文字列からホスト名を取り出せる。
+
+**トポロジカルソート（topological sort）**：依存グラフから適用の順序を決めるアルゴリズム。依存先のないリソースを先に適用し、それに依存するリソースを後に適用する。
+
+**TResource**：LynqForm に書く各リソースの構造。`id`、`spec`、`nameTemplate`、`dependIds`、4つのポリシー、Ready の判定に関する設定を持つ。→ [API リファレンス](/docs/reference/lynqform)
+
+**`trunc63`**：Lynq のテンプレート関数。文字列を、Kubernetes の名前の上限である63文字に切り詰める。UID が長くなりそうなときに、`nameTemplate` で使う。
+
+---
+
+## V [#v]
+
+**valueMappings**：データベースの列を、必須のテンプレート変数 `uid` と `activate` に対応付ける、LynqHub の必須フィールド。→ [データソースの設定](/docs/guides/datasource)
+
+---
+
+## W [#w]
+
+**waitForReady**：`TResource` の真偽値フィールド（デフォルトは `true`）。`true` なら、リソースが Ready になるのを待ってから、それに依存するリソースを適用する。→ [依存関係](/docs/concepts/dependencies)
+
+---
+
+## 関連ページ [#see-also]
+
+- [Lynq を使う理由](/docs/why)：Lynq とは何か、どんなときに使うか
+- [アーキテクチャ](/docs/concepts/how-it-works)：3つのコントローラーの設計
+- [ポリシー](/docs/concepts/policies)：CreationPolicy、DeletionPolicy、ConflictPolicy、PatchStrategy
+- [テンプレート](/docs/guides/templates)：テンプレートの構文と使える関数

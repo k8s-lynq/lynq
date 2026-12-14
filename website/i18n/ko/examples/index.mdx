@@ -1,0 +1,94 @@
+---
+title: "활용 예제"
+description: "프리뷰 환경, 개발자 샌드박스, 블루·그린 배포, 커스텀 도메인, 멀티 티어 스택, LynqNode별 데이터베이스, 기능 플래그까지 Lynq 활용 패턴을 모았습니다."
+source: "bbc80f97aa88"
+---
+Lynq 활용 패턴 일곱 가지를 소개합니다. 패턴마다 자세한 가이드와 YAML이 있습니다.
+
+모든 예제의 LynqHub는 MySQL을 읽고, SQL도 MySQL 문법입니다. PostgreSQL이나 SQLite를 쓴다면 [데이터소스 설정](/docs/guides/datasource)을 참고해 LynqHub의 `source` 블록만 바꾸세요. LynqForm은 그대로 쓰면 됩니다.
+
+## 어떤 패턴을 고를까요? [#which-pattern-do-i-need]
+
+| 필요한 것 | 패턴 |
+|----------------|---------|
+| PR마다 만들고, 행을 지우면 함께 사라지는 환경 | [프리뷰 환경](#preview-environments) |
+| 계정별 개발·테스트용 샌드박스 | [샌드박스 환경](#sandbox-environments) |
+| 두 Deployment 간 트래픽 전환, SQL 한 줄로 롤백 | [블루·그린 배포](#blue-green-deployments) |
+| 고객이 직접 가져온 도메인과 TLS | [커스텀 도메인](#custom-domain-provisioning) |
+| 웹, API, 워커, 데이터 티어를 따로 확장 | [멀티 티어 애플리케이션 스택](#multi-tier-application-stack) |
+| LynqNode마다 분리된 데이터베이스 인스턴스(컴플라이언스) | [LynqNode별 데이터베이스](#database-per-node) |
+| 재배포 없이 요금제별로 기능 켜고 끄기 | [동적 기능 플래그](#dynamic-feature-flags) |
+| 변경 전 마이그레이션, Ready 전 스모크 테스트, 행이 사라질 때 클러스터 외부 정리 | [라이프사이클 훅](/docs/concepts/lifecycle-hooks). [프리뷰 환경](#preview-environments)과 [샌드박스 환경](#sandbox-environments)에서 사용 |
+
+## 프리뷰 환경 [#preview-environments]
+
+CI에서 SQL INSERT 한 번으로 PR별 환경을 만듭니다. 행을 삭제하면 리소스도 모두 삭제됩니다.
+
+CI가 열린 PR마다 행을 하나씩 추가하면, Lynq가 다음 동기화(`syncInterval: 30s`) 때 Namespace, Deployment, Service, TLS Ingress를 만듭니다. PR이 닫히면 CI가 `DELETE`를 실행합니다.
+
+**[전체 가이드 →](/examples/preview-environments)**
+
+## 샌드박스 환경 [#sandbox-environments]
+
+개발자 계정마다 샌드박스를 하나씩 줍니다. 계정이 생기면 만들고, 요금제가 바뀌면 업데이트하고, 계정이 해지되면 삭제합니다.
+
+계정 행 하나가 샌드박스 하나입니다. 샌드박스는 네임스페이스, API 서버, 웹훅을 받는 목(mock) 서버, 계정별 ConfigMap으로 구성됩니다. 요금제를 바꾸면 다음 동기화 때 레플리카 수와 요청 한도가 바뀝니다.
+
+**[전체 가이드 →](/examples/developer-sandboxes)**
+
+## 블루·그린 배포 [#blue-green-deployments]
+
+LynqNode마다 블루 Deployment와 그린 Deployment를 띄우고, 어느 쪽을 서비스할지 데이터베이스 컬럼으로 정합니다. 롤백은 SQL UPDATE 한 번입니다.
+
+`active_color` 컬럼이 트래픽을 받을 Deployment를 결정합니다. Lynq는 둘 다 계속 띄워 두고, Service 셀렉터를 컬럼 값에 맞춥니다.
+
+**[전체 가이드 →](/examples/blue-green)**
+
+## 커스텀 도메인 [#custom-domain-provisioning]
+
+LynqNode마다 데이터베이스 컬럼에 적힌 도메인을 연결합니다. DNS 레코드는 ExternalDNS가 만들고, 인증서는 cert-manager가 발급합니다.
+
+Lynq가 `custom_domain` 값으로 Ingress를 만들면, ExternalDNS와 cert-manager가 Ingress의 어노테이션을 보고 동작합니다. DNS 레코드나 인증서를 손으로 만들 일이 없습니다.
+
+**[전체 가이드 →](/examples/custom-domains)**
+
+## 멀티 티어 애플리케이션 스택 [#multi-tier-application-stack]
+
+웹, API, 워커, 데이터 티어마다 LynqForm을 하나씩 두고, 티어별로 따로 확장하고 업데이트합니다.
+
+LynqForm 네 개가 같은 허브를 참조합니다. 티어마다 LynqNode가 따로 있어서, 한 티어를 바꿔도 다른 티어에는 영향이 없습니다.
+
+**[전체 가이드 →](/examples/multi-tier)**
+
+## LynqNode별 데이터베이스 [#database-per-node]
+
+컴플라이언스 때문에 데이터베이스를 분리해야 할 때, Crossplane으로 LynqNode마다 클라우드 데이터베이스 인스턴스를 만듭니다.
+
+Lynq가 행마다 Crossplane `RDSInstance`를 만들면, Crossplane이 AWS에 인스턴스를 만들고 접속 정보를 Kubernetes Secret에 저장합니다.
+
+**[전체 가이드 →](/examples/database-per-tenant)**
+
+## 동적 기능 플래그 [#dynamic-feature-flags]
+
+데이터베이스 컬럼으로 LynqNode별 기능을 켜고 끕니다.
+
+불리언 컬럼 값에 따라 LynqNode에 Kubernetes 리소스나 환경 변수를 추가합니다. 컬럼을 `false`로 바꾸면 Lynq가 다음 동기화 때 리소스를 제거합니다. 가이드에서는 인프라 플래그(추가 워크로드)와 애플리케이션 플래그(환경 변수)를 모두 다룹니다.
+
+**[전체 가이드 →](/examples/feature-flags)**
+
+## 패턴 조합하기 [#combining-patterns]
+
+| 상황 | 추천 조합 |
+|----------|------------------------|
+| SaaS 플랫폼 | 멀티 티어 + 커스텀 도메인 + 기능 플래그 + 블루·그린 |
+| 엔터프라이즈 B2B | LynqNode별 데이터베이스 + 멀티 티어 + 블루·그린 |
+| 개발자 플랫폼 | 샌드박스 환경 + 기능 플래그 |
+| 스타트업, 초기 성장 단계 | 기능 플래그 + 커스텀 도메인 + 블루·그린 |
+
+## 함께 보기 [#see-also]
+
+- [템플릿](/docs/guides/templates): 템플릿 변수와 함수 전체.
+- [정책](/docs/concepts/policies): 리소스를 정리하는 DeletionPolicy, 한 번만 만드는 CreationPolicy.
+- [의존성](/docs/concepts/dependencies): LynqForm 안에서 리소스를 만드는 순서.
+- [라이프사이클 훅](/docs/concepts/lifecycle-hooks): 변경 전후와 삭제 전후에 실행하는 Job.
+- [멀티 테넌트 격리](/docs/operate/security#multi-tenant-isolation): LynqNode별 네임스페이스와 NetworkPolicy.

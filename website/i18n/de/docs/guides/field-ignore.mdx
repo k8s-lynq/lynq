@@ -1,0 +1,460 @@
+---
+title: "Einzelne Felder ignorieren"
+description: "Mit ignoreFields überschreibt Lynq keine Felder, um die sich ein HPA, ein anderer Controller oder jemand im Team kümmert."
+source: "efaaf193309c"
+---
+In `ignoreFields` stehen die Felder einer Ressource, die Lynq nach dem Anlegen nicht mehr synchronisiert. Sie gehören einem HPA, einem anderen Controller oder jemandem im Team. Um alle übrigen Felder kümmert sich weiterhin Lynq.
+
+<Illustration id="field-ignore" />
+
+## Wozu ignoreFields? [#why-ignorefields-exists]
+
+`creationPolicy` gilt immer für die ganze Ressource:
+
+- **`Once`**: legt die Ressource einmal an und synchronisiert danach kein Feld mehr.
+- **`WhenNeeded`** (Standard): synchronisiert jedes Feld.
+
+Beides passt nicht, wenn bei einem Deployment ein HPA `spec.replicas` setzt, Lynq aber weiter Image, Umgebungsvariablen und den Rest der Konfiguration verwalten soll.
+
+## Verwendung [#usage]
+
+`ignoreFields` ist eine Liste von JSONPath-Ausdrücken, einer pro Feld, das Lynq in Ruhe lassen soll:
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+spec:
+  deployments:
+    - id: web-app
+      creationPolicy: WhenNeeded  # Default - continues syncing
+      ignoreFields:
+        - "$.spec.replicas"  # Let HPA control this
+        - "$.spec.template.spec.containers[0].resources"  # Allow manual tuning
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: "{{ .uid }}-web"
+        spec:
+          replicas: 3  # Initial value, then ignored
+          template:
+            spec:
+              containers:
+                - name: app
+                  image: "nginx:{{ .version }}"  # Continues to sync
+```
+
+## Verhalten beim Abgleich [#reconciliation-behavior]
+
+### Beim Anlegen [#initial-creation]
+
+Legt Lynq die Ressource an, wendet es alle Felder an, auch die ignorierten. Die Ressource startet mit der vollständigen Spec aus dem Template.
+
+### Bei jedem weiteren Reconcile [#subsequent-reconciliations]
+
+Gibt es die Ressource schon, passt Lynq das Soll-Objekt vor dem Anwenden an (`PreserveIgnoredFields` in `internal/fieldfilter`):
+
+1. Gibt es einen ignorierten Pfad im Cluster, übernimmt Lynq den Wert von dort.
+2. Gibt es ihn im Cluster nicht, entfernt Lynq den Pfad aus dem Soll-Objekt.
+3. Das Ergebnis wendet Lynq per SSA an.
+
+Ignorierte Felder behalten also ihren Wert aus dem Cluster. Alle anderen folgen dem Template.
+
+## Beispiel [#example-scenario]
+
+### Schritt 1: Deployment anlegen [#step-1-initial-deployment]
+
+Das Template:
+
+```yaml
+ignoreFields: ["$.spec.replicas"]
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+        - name: app
+          image: nginx:1.20
+```
+
+Lynq legt das Deployment mit `replicas: 3` und `image: nginx:1.20` an.
+
+### Schritt 2: Der HPA skaliert hoch [#step-2-hpa-scales-up]
+
+Der HPA skaliert das Deployment auf `replicas: 5`.
+
+### Schritt 3: Das Template ändert sich [#step-3-template-update]
+
+Das Template bekommt ein neues Image:
+
+```yaml
+ignoreFields: ["$.spec.replicas"]
+spec:
+  replicas: 3  # Template still shows 3
+  template:
+    spec:
+      containers:
+        - name: app
+          image: nginx:1.21  # Image updated
+```
+
+### Schritt 4: Lynq gleicht ab [#step-4-reconciliation]
+
+1. Stand im Cluster: `replicas: 5`, `image: nginx:1.20`.
+2. Soll-Zustand laut Template: `replicas: 3`, `image: nginx:1.21`.
+3. Lynq übernimmt `replicas: 5` aus dem Cluster in den Soll-Zustand.
+4. Lynq wendet `replicas: 5` und `image: nginx:1.21` an.
+
+Das Deployment behält `replicas: 5` vom HPA und bekommt `image: nginx:1.21` aus dem Template.
+
+## Unterstützte JSONPath-Ausdrücke [#supported-jsonpath-expressions]
+
+Die Pfade wertet die Bibliothek [ojg/jp](https://github.com/ohler55/ojg) aus. Die übliche JSONPath-Syntax funktioniert also.
+
+### Einfache Pfade [#basic-path-navigation]
+
+```yaml
+ignoreFields:
+  # Simple field
+  - "$.spec.replicas"
+
+  # Nested field
+  - "$.spec.template.spec.securityContext"
+
+  # Deeply nested field
+  - "$.spec.template.spec.containers[0].image"
+```
+
+### Elemente eines Arrays [#array-element-access]
+
+```yaml
+ignoreFields:
+  # First container's image
+  - "$.spec.template.spec.containers[0].image"
+
+  # Second container's resources
+  - "$.spec.template.spec.containers[1].resources"
+
+  # Init container resources
+  - "$.spec.template.spec.initContainers[0].resources"
+```
+
+### Wildcards [#wildcard-support]
+
+```yaml
+ignoreFields:
+  # All containers' images
+  - "$.spec.template.spec.containers[*].image"
+
+  # All containers' environment variables
+  - "$.spec.template.spec.containers[*].env"
+
+  # All init containers' resources
+  - "$.spec.template.spec.initContainers[*].resources"
+```
+
+### Schlüssel mit Sonderzeichen [#map-keys-with-special-characters]
+
+```yaml
+ignoreFields:
+  # Annotation with dots and slashes
+  - "$.metadata.annotations['app.kubernetes.io/version']"
+
+  # Label with special chars
+  - "$.metadata.labels['app.kubernetes.io/managed-by']"
+
+  # ConfigMap data key
+  - "$.data['application.properties']"
+```
+
+## Typische Anwendungsfälle [#common-use-cases]
+
+### 1. Replicas vom HPA [#1-hpa-controlled-replicas]
+
+Der HPA bestimmt die Zahl der Replicas, Lynq verwaltet den Rest:
+
+```yaml
+deployments:
+  - id: api-server
+    ignoreFields:
+      - "$.spec.replicas"
+    spec:
+      replicas: 3  # Initial/default value
+      # ... rest of spec
+```
+
+### 2. Ressourcen von Hand einstellen [#2-manual-resource-tuning]
+
+Das Team stellt die Ressourcen der Container von Hand ein, Lynq synchronisiert weiter das Image:
+
+```yaml
+deployments:
+  - id: backend
+    ignoreFields:
+      - "$.spec.template.spec.containers[0].resources"
+    spec:
+      template:
+        spec:
+          containers:
+            - name: app
+              image: "backend:{{ .version }}"  # Syncs
+              resources:  # Ignored after creation
+                limits:
+                  memory: "2Gi"
+```
+
+### 3. Mehrere Container [#3-multiple-containers]
+
+Für jeden Container wird ein anderes Feld ignoriert:
+
+```yaml
+deployments:
+  - id: multi-container-app
+    ignoreFields:
+      # Main app: ignore resources
+      - "$.spec.template.spec.containers[0].resources"
+      # Sidecar: ignore image (updated separately)
+      - "$.spec.template.spec.containers[1].image"
+    spec:
+      template:
+        spec:
+          containers:
+            - name: app
+              image: "app:latest"
+            - name: sidecar
+              image: "sidecar:stable"
+```
+
+### 4. Viele Felder per Wildcard [#4-bulk-ignoring-with-wildcards]
+
+Eine Wildcard ignoriert dasselbe Feld in allen Containern:
+
+```yaml
+deployments:
+  - id: microservice
+    ignoreFields:
+      # All containers can be manually scaled
+      - "$.spec.template.spec.containers[*].resources.limits"
+      # All containers' liveness probes can be tuned
+      - "$.spec.template.spec.containers[*].livenessProbe"
+```
+
+## Validierung [#validation]
+
+### Admission-Webhook [#admission-webhook]
+
+Der validierende Webhook der LynqForm lehnt jeden Ausdruck ab, der sich nicht parsen lässt:
+
+```bash
+# Valid
+ignoreFields: ["$.spec.replicas"]  ✅
+
+# Invalid - missing $ prefix
+ignoreFields: ["spec.replicas"]  ❌
+Error: invalid JSONPath "spec.replicas"
+
+# Invalid - malformed bracket
+ignoreFields: ["$[invalid"]  ❌
+Error: invalid JSONPath "$[invalid"
+```
+
+### Zur Laufzeit [#runtime-behavior]
+
+Ein Pfad, der im Objekt nichts findet, löst keinen Fehler aus. Das gilt für fehlende Felder, zu hohe Array-Indizes und unpassende Typen. Lynq entfernt den Pfad aus dem Soll-Objekt und wendet den Rest an.
+
+## Zusammenspiel mit Policies [#interaction-with-policies]
+
+### CreationPolicy: Once [#creationpolicy-once]
+
+Mit `creationPolicy: Once` hat `ignoreFields` keine Wirkung:
+
+```yaml
+deployments:
+  - id: init-job
+    creationPolicy: Once
+    ignoreFields: ["$.spec.replicas"]  # No effect - resource never reconciled
+```
+
+Eine Ressource mit `Once` legt Lynq nur einmal an und wendet sie danach nicht mehr an. Es gibt also nichts zu filtern, und der LynqNode-Controller lässt `ignoreFields` weg.
+
+### ConflictPolicy [#conflictpolicy]
+
+Ignorierte Felder lösen keine Konflikte aus:
+
+```yaml
+deployments:
+  - id: app
+    conflictPolicy: Stuck
+    ignoreFields: ["$.spec.replicas"]
+```
+
+Ändert ein anderer Controller `replicas`, wendet Lynq genau diesen Wert wieder an. Deshalb gibt es keinen Konflikt.
+
+### DeletionPolicy [#deletionpolicy]
+
+Am Löschen ändert `ignoreFields` nichts:
+
+```yaml
+deployments:
+  - id: app
+    deletionPolicy: Retain
+    ignoreFields: ["$.spec.replicas"]
+```
+
+Wird der LynqNode gelöscht, entscheidet weiterhin `deletionPolicy`. In diesem Beispiel bleibt das Deployment erhalten.
+
+## Empfehlungen [#best-practices]
+
+### 1. Festhalten, warum ein Feld ignoriert wird [#1-document-why-fields-are-ignored]
+
+```yaml
+deployments:
+  - id: api-server
+    # Replicas controlled by HPA based on CPU/memory
+    ignoreFields: ["$.spec.replicas"]
+```
+
+### 2. Genaue Pfade statt Wildcards [#2-use-specific-paths-over-wildcards]
+
+```yaml
+# ✅ Good - explicit and clear
+ignoreFields:
+  - "$.spec.template.spec.containers[0].resources"
+
+# ⚠️ Use with caution - affects all containers
+ignoreFields:
+  - "$.spec.template.spec.containers[*].resources"
+```
+
+### 3. Vorher in Staging testen [#3-test-ignored-fields-in-staging]
+
+Prüfe vor der Produktion drei Dinge:
+
+1. Die angelegte Ressource enthält die ignorierten Felder.
+2. Eine Änderung von Hand an einem ignorierten Feld bleibt bestehen.
+3. Eine Änderung im Template an einem anderen Feld kommt an.
+
+### 4. Drift im Blick behalten [#4-monitor-drift]
+
+Ignorierte Felder korrigiert Lynq nicht mehr. Behalte sie mit eigenen Metriken im Blick:
+
+```promql
+# Alert if replicas drift significantly from template
+# Compare cluster state against the desired replicas value carried in the
+# rendered LynqNode spec (kube-state-metrics on Deployments + an exporter
+# that surfaces the LynqForm's templated replica count).
+abs(
+  kube_deployment_spec_replicas - 3
+) > 10
+```
+
+## Fehlerbehebung [#troubleshooting]
+
+### Ein ignoriertes Feld wird trotzdem überschrieben [#issue-ignored-field-still-being-overwritten]
+
+Prüfe diese Punkte:
+
+1. `creationPolicy` ist `WhenNeeded` (der Standard).
+2. Der JSONPath-Ausdruck ist gültig.
+3. Der Pfad passt genau zur Struktur des Felds.
+
+```bash
+# Verify JSONPath
+kubectl get lynqnode -o yaml
+# Check ignoreFields syntax
+```
+
+### Eine Änderung im Template kommt nicht an [#issue-template-changes-not-applying]
+
+Meist liegt es an einem von zwei Dingen:
+
+1. Das Feld steht versehentlich in `ignoreFields`.
+2. Der JSONPath enthält einen Tippfehler.
+
+```yaml
+# Wrong
+ignoreFields: ["$.spec.template.spec.container[0].image"]
+                                          # ^^^ missing 's'
+
+# Correct
+ignoreFields: ["$.spec.template.spec.containers[0].image"]
+```
+
+### Der Webhook lehnt die LynqForm ab [#issue-validation-error-on-admission]
+
+Prüfe die JSONPath-Syntax:
+
+```bash
+# Test JSONPath locally
+echo '{"spec":{"replicas":3}}' | jq '.spec.replicas'
+
+# Valid JSONPath must start with $
+ignoreFields: ["$.spec.replicas"]  ✅
+ignoreFields: ["spec.replicas"]    ❌
+```
+
+## Performance [#performance-considerations]
+
+Wendet Lynq eine vorhandene Ressource mit `ignoreFields` an, parst es jedes Mal die Ausdrücke (`fieldfilter.NewFilter` in `internal/apply/ssa.go`) und schlägt pro Ausdruck einmal nach. Einen Benchmark dazu gibt es im Repository nicht, deshalb stehen hier keine Zahlen.
+
+## Nachträglich umstellen [#migration-guide]
+
+### ignoreFields zu bestehenden Ressourcen hinzufügen [#adding-ignorefields-to-existing-resources]
+
+**Schritt 1**: Finde die Felder, die Lynq ignorieren soll.
+
+```bash
+# Check what's being managed
+kubectl get deployment myapp -o yaml | grep replicas
+```
+
+**Schritt 2**: Trage sie im Template ein.
+
+```yaml
+deployments:
+  - id: myapp
+    ignoreFields: ["$.spec.replicas"]
+    # ... existing spec
+```
+
+**Schritt 3**: Wende das Template an.
+
+```bash
+kubectl apply -f lynqnode-template.yaml
+```
+
+**Schritt 4**: Prüfe das Ergebnis.
+
+```bash
+# Make a manual change
+kubectl scale deployment myapp --replicas=10
+
+# Update template (change something else)
+# Apply template
+
+# Verify replicas unchanged
+kubectl get deployment myapp -o jsonpath='{.spec.replicas}'
+# Should still show 10
+```
+
+### ignoreFields entfernen [#removing-ignorefields]
+
+Entfernst du `ignoreFields`, überschreibt der nächste Reconcile die Werte im Cluster mit denen aus dem Template.
+
+```yaml
+# Before
+ignoreFields: ["$.spec.replicas"]  # replicas=10 in cluster
+spec:
+  replicas: 3  # template value
+
+# After removal
+ignoreFields: []  # ← Removed
+
+# Next reconciliation: replicas will be reset to 3
+```
+
+## Verwandte Themen [#related-features]
+
+- [Policies](/docs/concepts/policies): Policies für Ressourcen
+- [Abhängigkeiten](/docs/concepts/dependencies): Reihenfolge der Ressourcen
+- [Templates](/docs/guides/templates): Variablen in Templates

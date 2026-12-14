@@ -1,0 +1,180 @@
+---
+title: "Warum ich Lynq gebaut habe: vom internen Tool zu Open Source 👶"
+description: "Wie aus einem internen Operator Lynq wurde und woher die Idee von Infrastructure as Data kommt."
+date: 2025-12-17
+author: Tim Kang
+tags:
+  - Infrastructure as Data
+  - RecordOps
+  - Open Source
+source: "3da8d332c3b9"
+---
+<Callout type="info" title="Beitrag aus der Anfangszeit">
+
+Dieser Beitrag stammt aus der frühen Entwicklung und verwendet die alten internen Namen, etwa „Tenant“ und „TenantRegistry“. Heute heißen sie LynqNode, LynqHub und LynqForm. Die Konzepte sind dieselben.
+
+</Callout>
+
+Angefangen hat Lynq als interner Operator. Ich habe ihn geschrieben, als Terraform zu langsam wurde, um für jeden Kunden Ressourcen bereitzustellen. Heute ist Lynq ein Open-Source-Projekt.
+
+Hier erzähle ich, wie aus dem internen „Tenant Operator“ Lynq wurde und warum ich den Ansatz Infrastructure as Data nenne. Und von einem Gespräch mit Michael DeHaan, dem Erfinder von Ansible, über die Komplexität moderner Infrastruktur.
+
+## Der Anfang: Terraform stößt an Grenzen [#the-beginning-hitting-terraforms-limits]
+
+2023 habe ich eine SaaS-Plattform betrieben und für jeden Kunden Kubernetes-Ressourcen bereitgestellt. Deployment, Service, Ingress, ConfigMap … Jeder Kunde brauchte fast dieselben Ressourcen. Nur die Kunden-ID und ein paar Konfigurationswerte waren anders.
+
+Erst habe ich das mit Terraform gelöst: alles sauber in Module gepackt und die Ressourcen pro Kunde darüber verwaltet. Meine Kunden waren Geschäftsleute und konnten ein bisschen warten. Eine Weile lief das gut.
+
+Mit der Zahl der Kunden kamen die Probleme. Den Terraform-State abzugleichen und Ressourcen bereitzustellen, dauerte mit jedem Kunden länger. Irgendwann startete ich Terraform, machte etwas anderes und kam viel später zurück, um den Plan zu prüfen und `terraform apply` auszuführen.
+
+```bash
+# This flow repeated every time
+terraform plan -out=tfplan  # ... wait 10 minutes
+# (go do something else, come back)
+terraform apply tfplan      # ... wait again
+```
+
+Stabil war es. Aber es war auch eine kleine Aufgabe, die sich ständig wiederholte. Und so etwas automatisiert man als Entwickler eben.
+
+„Die Kundendaten stehen doch schon in der Datenbank. Warum muss ich das jedes Mal von Hand synchronisieren?“
+
+Mit dieser Frage fing Lynq an.
+
+## Die Geburt des Tenant Operators [#the-birth-of-tenant-operator]
+
+Ich beschloss, einen Kubernetes-Operator zu bauen. Er hieß „Tenant Operator“, weil er damals für die Kunden eines Multi-Tenant-SaaS gedacht war.
+
+Die erste Version war simpel:
+
+1. Regelmäßig die MySQL-Datenbank nach aktiven Kunden abfragen
+2. Für jeden Kunden aus festen Templates Kubernetes-Ressourcen anlegen
+3. Die Ressourcen deaktivierter Kunden aufräumen
+
+```yaml
+# Early TenantRegistry (now LynqHub)
+apiVersion: kubernetes-tenants.org/v1
+kind: TenantRegistry
+spec:
+  source:
+    mysql:
+      query: "SELECT id, domain, plan FROM customers WHERE active = 1"
+```
+
+Nach ein paar Wochen stand sie, und die Ressourcen von über 200 Kunden kamen aus der Datenbank. Registrierte sich ein neuer Kunde, war innerhalb von Sekunden alles da. Lief ein Vertrag aus, setzte ich in der Datenbank `is_active` auf `false`, und die Ressourcen wurden aufgeräumt. Kein Warten mehr auf `terraform apply`.
+
+## „Geht das nicht auch woanders?“ [#could-this-be-used-elsewhere]
+
+Je länger ich den Tenant Operator nutzte, desto klarer wurde mir: Das Muster taugt für mehr als Tenants. **Aus Zeilen in einer Datenbank werden Kubernetes-Ressourcen, egal, was die Zeilen beschreiben.**
+
+Da beschloss ich, das Ganze als Open Source zu veröffentlichen. Bestimmt hatten auch andere dieses Problem.
+
+## Umbau für alle [#refactoring-for-general-use]
+
+Als Erstes habe ich die Schnittstelle verallgemeinert. Unser Team hatte nur eine Datenquelle. Jetzt sollten andere Teams Adapter für ihre eigenen ergänzen können.
+
+Fachbegriffe wie „Tenant“ und „Customer“ wichen abstrakteren Namen:
+
+| Vorher | Nachher |
+|--------|-------|
+| TenantRegistry | LynqHub |
+| TenantTemplate | LynqForm |
+| Tenant | LynqNode |
+| customer_id | uid |
+| domain | (verallgemeinert über extraValueMappings) |
+
+Ich sammelte Anwendungsfälle. Neben dem großen Ganzen fielen mir auch kleine Dinge ein:
+
+- Daten aus der DB in ConfigMaps oder Secrets synchronisieren
+- Die DB als einfache Job-Queue nutzen: Ein neuer Datensatz legt automatisch einen Job an
+- Im Edge Computing Workloads pro Gerät deployen, nach einer Geräteliste in einer zentralen DB
+- Auf Lernplattformen für jede Einschreibung automatisch eine eigene Lab-Umgebung anlegen
+
+Nichts davon ist revolutionär. Aber bei allem dachte ich irgendwann bei der Arbeit: „Schön wär’s, wenn das mit K8s zusammenspielte.“
+
+Der Name „Tenant“ passte nicht mehr. Das Tool konnte alles Mögliche verknüpfen, nicht nur Tenants.
+
+Also nannte ich es „Lynq“, eine Abwandlung von „Link“: Es verbindet externe Daten mit Kubernetes.
+
+## Infrastructure as Data [#infrastructure-as-data]
+
+Beim Entwickeln fiel mir auf, dass ich etwas anderes tat als klassisches Infrastructure as Code (IaC).
+
+**Infrastructure as Code** beschreibt Infrastruktur als Code. Terraform, Pulumi und CDK sind die bekanntesten Beispiele. Das hat aber Grenzen:
+
+- Auf dynamische Anforderungen lässt sich schwer reagieren (für jeden neuen Kunden den Code ändern?)
+- Änderungen in externen Systemen lässt sich schwer sofort folgen
+- Viele ähnliche Ressourcen zu verwalten, ist ineffizient
+
+Lynq geht anders vor: Templates beschreiben, wie die Infrastruktur aufgebaut ist. Daten bestimmen, was bereitgestellt wird.
+
+```
+IaC: Code → Infrastructure
+IaD: Data + Template → Infrastructure
+```
+
+In Git gehören dann nur noch die Templates mit den Strukturen, die sich wiederholen. Die eigentlichen Daten kommen aus einer Datenbank, die sich laufend ändert (Single Source of Truth).
+
+Diesen Ansatz nenne ich **Infrastructure as Data (IaD)** oder, aus Sicht des Betriebs, **RecordOps**. Jeder Datensatz wird zur Einheit, mit der du Infrastruktur betreibst.
+
+(Jetzt könnte jemand einwenden: Auch DB-Schemas und Datensätze lassen sich als Code verwalten, also ist das nur eine Spielart von IaC. Guter Punkt. Ich denke noch darüber nach.)
+
+## Ein Gespräch mit Michael DeHaan [#a-conversation-with-michael-dehaan]
+
+Während ich meine Gedanken zu Infrastructure as Data sortierte, fiel mir Michael DeHaan ein, der Erfinder von Ansible. 2013 hatte er darüber geschrieben, Infrastruktur als „textbasierte, datengetriebene Policy auf mittlerer Ebene“ zu modellieren. Also schrieb ich ihm eine Mail und fragte, was er von RecordOps hält.
+
+Er antwortete, aber anders als erwartet. Er hatte mit dem Thema seit fast 10 Jahren nichts mehr zu tun und sah das ganze moderne Infrastruktur-Ökosystem skeptisch.
+
+> „Es stimmt, YAML ist zum Monster geworden. Kaum etwas prüft es, und die YAML-Dialekte der verschiedenen Tools kann sich keiner merken.“
+
+> „Die meisten Entwickler verbringen ihre Zeit heute mit Deployments und YAML. Fast alle würden lieber programmieren, aber sie merken anscheinend nicht, in welche Falle sie gelaufen sind.“
+
+> „Die 3-Tier-Architektur der frühen 2000er war völlig in Ordnung. ELBs, Load Balancer, eine Caching-Schicht, das reichte … Heute gibt es zu viele bewegliche Teile.“
+
+Dann stellte er eine scharfe Frage: **„Macht das ein ohnehin kompliziertes Ökosystem nicht nur noch komplizierter?“**
+
+Ehrlich gesagt hatte ich mich das auch schon gefragt, war aber zu sehr in der Arbeit versunken, um richtig darüber nachzudenken. Er meinte, Komplexität sei selbst zur „Wirtschaft“ geworden: Wo sie entsteht, lassen sich „Lösungen“ dagegen verkaufen. Firmen, die vielleicht 2 IT-Leute bräuchten, beschäftigen ganze Teams nur für den Cloud-Betrieb, und trotzdem fällt ständig etwas aus.
+
+Für die meisten Firmen ist Kubernetes übertrieben, da bin ich bei ihm. Aber Kubernetes macht es eben auch möglich, große, selbstheilende Infrastruktur mit sehr wenigen Leuten zu betreiben. Zumindest bei mir: Seit über 5 Jahren betreiben wir zu zweit mehr als 1.000 Container und werden nachts nur selten geweckt. Ohne Kubernetes hätte ich gar nicht erst daran gedacht, über 200 Tenants jeweils eine eigene Umgebung zu geben.
+
+Durch das Gespräch wurde mir klar, was Lynq soll: große, sich wiederholende Infrastruktur mit möglichst wenig Komplexität verwalten. Am besten einfacher als vorher. Dass YAML furchtbar ist, bestreitet niemand. Aber im Kubernetes-Ökosystem kommt eben doch jeder irgendwie damit klar.
+
+## Was der Betrieb mich gelehrt hat [#baking-in-operational-experience]
+
+Was ich beim Betrieb des Tenant Operators gelernt habe, steckt jetzt in Lynq.
+
+Wer Ressourcen aus Daten synchronisiert, kommt in alle möglichen Situationen. Mal musst du eine synchronisierte Ressource von Hand ändern. Mal einen Sync erzwingen. Mal darf etwas, das einmal angelegt wurde, nicht neu angelegt werden. Man braucht Kontrolle über den ganzen Lifecycle einer Ressource. Monitoring, Logging und Events sind Grundfunktionen, aber sie systematisch aufzubauen, ist schwer.
+
+Zuletzt kam [maxSkew](/blog/maxskew-implementation-lessons) dazu. Es begrenzt, wie viele Nodes gleichzeitig aktualisiert werden. So trifft eine einzige Template-Änderung nicht Hunderte laufende Tenants auf einmal.
+
+<Illustration id="rollout-maxskew" />
+
+Erst diese Schutzfunktionen, eine nach der anderen, haben mir das Vertrauen gegeben, Lynq in Produktion laufen zu lassen.
+
+## Wohin Lynq soll [#lynqs-vision]
+
+Als ich das schrieb, konnte Lynq nur eine Art von Datenquelle abfragen. Das waren damals meine Ziele.
+
+### Kurzfristig (v1.x bis v2.0) [#short-term-goals-v1x--v20]
+
+- **Mehr Datenquellen**: PostgreSQL, MongoDB, REST API, GraphQL
+- **Weitere Rollout-Strategien**: Canary und Blue-Green
+- **Bessere Observability**: detaillierte Metriken und Tracing
+
+### Langfristig [#long-term-vision]
+
+- **Sync über mehrere Cluster**: in allen Kubernetes-Clustern einheitlich bereitstellen
+- **Sync in beide Richtungen**: den Zustand aus Kubernetes an externe Systeme zurückmelden
+
+Hinter all dem steht ein Wunsch: Deployment und Betrieb sollen wieder einfacher werden, als sie heute sind.
+
+## Zum Schluss [#closing]
+
+Mit Lynq wollte ich mein eigenes Problem lösen. Dann merkte ich, dass es für viel mehr taugt als gedacht, und habe es veröffentlicht.
+
+HR-Systeme, CRM, Projektmanagement-Tools, IoT-Plattformen … In all diesen Systemen stecken Daten, die sich mit Infrastruktur verbinden lassen. Diese Verbindung automatisiert Lynq.
+
+Wenn du vor ähnlichen Problemen stehst, probier [Lynq](https://github.com/k8s-lynq/lynq) aus. Hast du Feedback oder Ideen? Lass uns in den GitHub Issues oder Discussions darüber reden.
+
+---
+
+*Lynq ist ein Open-Source-Projekt. Sieh dir den Code an und mach mit: auf [GitHub](https://github.com/k8s-lynq/lynq).*

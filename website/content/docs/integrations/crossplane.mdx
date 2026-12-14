@@ -1,6 +1,6 @@
 ---
 title: "Crossplane Integration"
-description: "Combine Lynq with Crossplane to provision cloud infrastructure per node. Covers database-per-node and cloud resource templates."
+description: "Combine Lynq with Crossplane to provision cloud infrastructure per node. Covers a schema per node and cloud resource templates."
 ---
 Use Lynq with Crossplane to provision cloud resources (RDS databases, S3 buckets, CloudFront distributions) next to each row's Kubernetes workloads. Lynq creates Crossplane custom resources from database rows, and Crossplane provisions the cloud resources they describe.
 
@@ -20,34 +20,24 @@ The two operators do not call each other. Lynq writes Kubernetes objects; Crossp
 
 ```mermaid
 flowchart LR
-    subgraph Lynq
-        Form["LynqForm<br/>(defines what to create)"]
-        Node["LynqNode CR<br/>(per node)"]
-    end
+    Node["LynqNode"]
+    MR["Crossplane<br/>managed resources"]
+    K8s["Deployments,<br/>Services"]
+    XP["Crossplane"]
+    Infra["RDS, S3, CDN"]
 
-    subgraph Crossplane
-        MR["Managed Resources<br/>(Database, S3, CloudFront)"]
-    end
+    Node --> MR --> XP --> Infra
+    Node --> K8s
 
-    subgraph Cloud
-        Infra["Actual Infrastructure<br/>(RDS, S3, CDN)"]
-    end
-
-    Form -->|defines| Node
-    Node -->|creates| MR
-    Node -->|creates| K8s["K8s Resources<br/>(Deployments, Services)"]
-    MR -->|provisions| Infra
-
-    class Form form
     class Node node
-    class MR ext
+    class MR,K8s k8s
+    class XP ext
     class Infra ok
-    class K8s k8s
 ```
 
 ## Prerequisites
 
-- Kubernetes cluster v1.20+
+- Kubernetes cluster v1.28+
 - Lynq installed
 - Crossplane v1.14+ installed
 - AWS/GCP/Azure account with credentials
@@ -116,7 +106,7 @@ spec:
 EOF
 ```
 
-## Minimal Setup: Database per Node
+## Minimal Setup: Schema per Node
 
 This LynqForm creates one PostgreSQL schema per row inside a shared database. It is the cheapest of the patterns on these pages, because all rows share one database:
 

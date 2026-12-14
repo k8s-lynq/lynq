@@ -1,0 +1,311 @@
+---
+title: "Cycle de vie des ressources"
+description: "Comment Lynq suit les ressources qu’il gère : labels de suivi, marqueurs de ressource orpheline, finalizers, ressources d’un autre namespace et prédicats des watches."
+source: "f088f041768d"
+---
+Lynq suit les ressources qu’il gère à l’aide de labels, d’annotations, d’`ownerReferences` et de finalizers. Il s’en sert pour les nettoyer, les conserver ou les reprendre en charge, y compris dans d’autres namespaces.
+
+<Callout type="info" title="Pages liées">
+
+- [Référence de l’API](/docs/reference/api) : schéma des CRD (champs, types, valeurs par défaut)
+- [Politiques](/docs/concepts/policies) : `deletionPolicy`, `creationPolicy`, `conflictPolicy`
+
+</Callout>
+
+---
+
+## Labels et annotations de suivi [#tracking-labels-and-annotations]
+
+### Labels des LynqNodes [#labels-set-on-lynqnode-crs]
+
+Le contrôleur LynqHub pose ces labels quand il crée un LynqNode :
+
+| Label | Valeur | Rôle |
+|-------|-------|---------|
+| `lynq.sh/hub` | Nom du hub | Le LynqHub auquel appartient ce LynqNode |
+| `lynq.sh/uid` | UID de la ligne | La ligne de la base que représente ce LynqNode |
+
+### Labels des ressources gérées [#labels-set-on-managed-resources]
+
+L’opérateur pose ces labels sur les ressources qu’il crée, selon le mécanisme de suivi employé :
+
+| Label | Valeur | Posé sur |
+|-------|-------|---------|
+| `lynq.sh/node` | Nom du LynqNode | Ressources d’un autre namespace ; ressources Retain ; Namespaces |
+| `lynq.sh/node-namespace` | Namespace du LynqNode | Comme `lynq.sh/node` : les deux vont toujours ensemble |
+
+Pour les ressources du même namespace avec `deletionPolicy: Delete` (par défaut), Lynq utilise les `ownerReferences` de Kubernetes à la place de ces labels. Le garbage collector de Kubernetes les supprime avec leur LynqNode.
+
+### Annotations des ressources gérées [#annotations-set-on-managed-resources]
+
+| Annotation | Valeur | Rôle |
+|-----------|-------|---------|
+| `lynq.sh/deletion-policy` | `"Delete"` ou `"Retain"` | Inscrite à la création ; lue lors du nettoyage des ressources orphelines |
+| `lynq.sh/created-once` | `"true"` | Posée à la création d’une ressource `creationPolicy: Once` ; empêche de la réappliquer |
+| `lynq.sh/applied-hash` | Hash du spec voulu | Écrite à chaque apply ; si le hash est le même à la réconciliation suivante, l’apply est sauté |
+| `lynq.sh/apply-start-time` | Horodatage RFC3339 | Écrite quand un spec modifié est appliqué ; point de départ du délai de readiness |
+
+### Annotations des LynqNodes [#annotations-set-on-lynqnode-crs]
+
+Le contrôleur LynqHub inscrit ces annotations sur chaque LynqNode qu’il crée. Le contrôleur LynqNode les lit pour le rendu des templates.
+
+| Annotation | Valeur | Rôle |
+|-----------|-------|---------|
+| `lynq.sh/hubId` | Nom du LynqHub | Hub d’origine de ce LynqNode |
+| `lynq.sh/activate` | `"true"`/`"false"` | Valeur de la colonne d’activation, sous forme de chaîne |
+| `lynq.sh/hostOrUrl` | Colonne URL/hôte | Variable de template `.hostOrUrl`, dépréciée (suppression prévue en v1.3.0) |
+| `lynq.sh/extra` | Objet encodé en JSON | Toutes les clés et valeurs d’`extraValueMappings`, réunies dans une seule annotation |
+| `lynq.sh/template-generation` | Entier (issu de `LynqForm.metadata.generation`) | Sert au suivi des rollouts, pour repérer les changements de template |
+| `lynq.sh/rollout-update-start` | Horodatage RFC3339 | Inscrite chaque fois que le hub génère à nouveau le spec du LynqNode |
+| `lynq.sh/rollout-completed-generation` | Génération du LynqForm, ou `""` | `""` tant que le rollout du LynqForm n’est pas terminé sur ce LynqNode ; devient cette génération dès que le hub y voit le LynqNode Ready |
+| `lynq.sh/delete-reason` | `row-deleted`, `deactivated` ou `form-unlinked` | Écrite juste avant que le hub supprime le LynqNode ; les [hooks de suppression](/docs/concepts/lifecycle-hooks) la lisent dans `.deleteReason` |
+
+Vous pouvez poser vous-même deux annotations, toutes deux pour les [hooks de cycle de vie](/docs/concepts/lifecycle-hooks) : `lynq.sh/retry-hooks` (une nouvelle valeur relance un hook en échec) et `lynq.sh/skip-hooks: "true"` (un LynqNode en cours de suppression saute ses hooks de suppression).
+
+(La variable de template `.uid` vient du `spec.uid` du LynqNode, pas d’une annotation.)
+
+---
+
+## Marqueurs de ressource orpheline [#orphan-markers]
+
+Quand une ressource avec `deletionPolicy: Retain` est retirée d’un LynqForm, l’opérateur :
+
+1. Retire ses labels de suivi (`lynq.sh/node`, `lynq.sh/node-namespace`).
+2. La marque comme orpheline.
+
+| Type | Clé | Valeur |
+|-------|-----|-------|
+| Label | `lynq.sh/orphaned` | `"true"`, pour les sélecteurs de labels |
+| Annotation | `lynq.sh/orphaned-at` | Horodatage RFC3339 |
+| Annotation | `lynq.sh/orphaned-reason` | `"RemovedFromTemplate"` ou `"LynqNodeDeleted"` |
+
+Dans Kubernetes, la valeur d’un label doit être courte et conforme à la RFC 1123 : le label ne contient donc que `"true"`, pour les sélecteurs. La date et la raison sont dans les annotations.
+
+### Trouver les ressources orphelines [#finding-orphaned-resources]
+
+```bash
+# All orphaned resources across all namespaces
+kubectl get all -A -l lynq.sh/orphaned=true
+
+# Filter by reason
+kubectl get all -A -l lynq.sh/orphaned=true \
+  -o jsonpath='{range .items[?(@.metadata.annotations.lynq\.sh/orphaned-reason=="RemovedFromTemplate")]}{.kind}/{.metadata.name}{"\n"}{end}'
+```
+
+### Pose et retrait des marqueurs [#orphan-marker-lifecycle]
+
+<Illustration id="orphan-lifecycle" />
+
+1. Une ressource est retirée du LynqForm : elle est marquée comme orpheline.
+2. Elle est remise dans le LynqForm : le contrôleur LynqNode retire les marqueurs à la réconciliation suivante.
+3. Le LynqNode est supprimé (avec `deletionPolicy: Retain`) : la ressource est marquée, avec la raison `LynqNodeDeleted`.
+
+**Avant (orpheline) :**
+
+```yaml
+metadata:
+  labels:
+    lynq.sh/orphaned: "true"
+  annotations:
+    lynq.sh/orphaned-at: "2025-01-15T10:30:00Z"
+    lynq.sh/orphaned-reason: "RemovedFromTemplate"
+    lynq.sh/deletion-policy: "Retain"
+  # No ownerReferences — never set for Retain resources
+```
+
+**Après sa reprise en charge :**
+
+```yaml
+metadata:
+  labels:
+    lynq.sh/node: "acme-customer-web-app"
+    lynq.sh/node-namespace: "lynq-system"
+    # lynq.sh/orphaned removed
+  annotations:
+    lynq.sh/deletion-policy: "Retain"
+    # lynq.sh/orphaned-at removed
+    # lynq.sh/orphaned-reason removed
+```
+
+```bash
+# Verify re-adoption
+kubectl get deployment acme-worker \
+  -o jsonpath='{.metadata.labels.lynq\.sh/orphaned}'
+# (empty output = re-adopted)
+```
+
+---
+
+## Finalizers [#finalizers]
+
+Grâce aux finalizers, le nettoyage est terminé avant que Kubernetes ne supprime un objet.
+
+| Ressource | Finalizer |
+|----------|-----------|
+| LynqNode | `lynqnode.operator.lynq.sh/finalizer` |
+| LynqHub | `lynq.sh/hub-finalizer` |
+
+Avec le finalizer, la suppression d’un LynqNode se déroule ainsi :
+
+1. Un utilisateur ou l’opérateur supprime le LynqNode.
+2. Kubernetes inscrit `deletionTimestamp`, mais ne supprime pas le LynqNode tant que le finalizer est présent.
+3. Si le LynqForm a des [hooks](/docs/concepts/lifecycle-hooks) `preDelete`, le contrôleur LynqNode les lance et attend leur fin.
+4. Le contrôleur LynqNode exécute `cleanupLynqNodeResources()`, qui lit l’annotation `lynq.sh/deletion-policy` de chaque ressource gérée :
+   - `Delete` : supprime la ressource du cluster.
+   - `Retain` : retire les labels de suivi, marque la ressource comme orpheline et la laisse en place.
+5. Si le LynqForm a des hooks `postDelete`, le contrôleur les lance et attend leur fin.
+6. Le contrôleur retire le finalizer.
+7. Kubernetes supprime le LynqNode.
+
+Celle d’un LynqHub se déroule ainsi :
+
+1. Le hub est supprimé. Le finalizer le retient jusqu’à la fin du nettoyage.
+2. Le contrôleur LynqHub exécute `cleanupRetainResources()` : pour chacun de ses LynqNodes, il retire les `ownerReferences` des ressources avec `deletionPolicy: Retain`.
+3. Le contrôleur LynqHub retire le finalizer.
+4. Le hub est le propriétaire contrôleur (controller owner) de chaque LynqNode : le garbage collector de Kubernetes supprime donc les LynqNodes. Chacun passe alors par son propre finalizer (ci-dessus), hooks de suppression compris. Le hub n’inscrit pas de `lynq.sh/delete-reason` sur ces LynqNodes : leurs hooks lisent `manual` dans `.deleteReason`.
+
+---
+
+## Ressources d’un autre namespace [#cross-namespace-resources]
+
+Par défaut, les ressources sont créées dans le namespace de leur LynqNode. Pour en placer une ailleurs, définissez `targetNamespace` sur son TResource.
+
+```yaml
+# In LynqForm
+deployments:
+  - id: app
+    targetNamespace: "{{ .uid }}-ns"   # different namespace
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ...
+```
+
+Les `ownerReferences` de Kubernetes ne fonctionnent qu’à l’intérieur d’un namespace. Pour les ressources d’un autre namespace et pour les Namespaces (qui existent à l’échelle du cluster), l’opérateur utilise donc les labels `lynq.sh/node` et `lynq.sh/node-namespace`.
+
+Il surveille les ressources ainsi étiquetées dans tous les namespaces. Quand une ressource portant `lynq.sh/node` change et que ce changement passe le prédicat (voir [Prédicats des watches](#watch-predicates)), le LynqNode qu’elle désigne est réconcilié.
+
+À la suppression d’un LynqNode, l’opérateur cherche dans tous les namespaces les ressources avec `lynq.sh/node=<name>`. Il supprime ou conserve chacune selon son annotation `lynq.sh/deletion-policy`.
+
+---
+
+## Prédicats des watches [#watch-predicates]
+
+Le contrôleur LynqNode utilise deux sortes de watches :
+
+| Mécanisme | Portée | Déclencheur |
+|-----------|-------|-------------------|
+| `Owns()` | Même namespace | Tout changement de génération ou d’annotation |
+| `Watches()` (sélecteur de labels) | Tous les namespaces | Changement de génération ou d’annotation sur les ressources étiquetées |
+
+Les deux partagent le même prédicat. Il laisse passer une mise à jour quand change :
+
+- `metadata.generation`.
+- Une annotation hors du préfixe `lynq.sh/*`.
+- Un champ de status dont dépend la readiness :
+  - Deployment : `readyReplicas`, `availableReplicas`, conditions.
+  - StatefulSet : `readyReplicas`, `currentReplicas`, conditions.
+  - DaemonSet : `numberReady`, `desiredNumberScheduled`, conditions.
+  - Job : `succeeded`, `failed`, conditions.
+  - Ingress : état du load balancer.
+  - HPA : `currentReplicas`, `desiredReplicas`, conditions.
+
+Les autres mises à jour sont écartées : un `resourceVersion` qui change seul, la réécriture d’une annotation `lynq.sh/*`, ou un changement de status sur tout autre type de ressource.
+
+Chaque LynqNode est aussi remis en file toutes les 30 secondes. Si le status d’une ressource enfant change sans qu’aucun événement de watch le signale (un Deployment qui devient prêt, par exemple), le LynqNode l’apprend en 30 secondes au plus.
+
+---
+
+## Format d’appliedResources [#appliedresources-format]
+
+`LynqNode.status.appliedResources` liste toutes les ressources appliquées avec succès, pour détecter les ressources orphelines.
+
+Format de chaque entrée : `Kind/Namespace/Name@id`
+
+Exemples :
+```
+Deployment/default/acme-app@deploy-main
+Service/default/acme-svc@svc-main
+Namespace/acme-ns@ns-main
+```
+
+Pendant la réconciliation, le contrôleur compare cette liste au template actuel. Une entrée présente dans le status mais absente du template est considérée comme orpheline.
+
+## Évolution des templates [#template-evolution]
+
+Quand un LynqForm change, le contrôleur LynqNode ajoute, met à jour ou retire des ressources à la réconciliation suivante de chaque LynqNode.
+
+### Ajouter une ressource [#adding-resources]
+
+Une ressource ajoutée au template est créée pour tous les LynqNodes existants qui l’utilisent :
+
+```yaml
+# Add a new service — created for all existing nodes on next sync
+services:
+  - id: api-service
+    nameTemplate: "{{ .uid }}-api"
+    spec:
+      apiVersion: v1
+      kind: Service
+      # ...
+```
+
+### Modifier une ressource [#modifying-resources]
+
+Les ressources sont mises à jour selon leur `patchStrategy`. Par défaut, SSA : seuls les champs gérés par Lynq changent.
+
+### Retirer une ressource [#removing-resources]
+
+Quand une ressource est retirée du template, Lynq consulte sa `deletionPolicy` :
+
+- `Delete` (par défaut) : la ressource est supprimée du cluster.
+- `Retain` : la ressource est conservée et marquée comme orpheline.
+
+```yaml
+# Before: worker and cache exist alongside web
+deployments:
+  - id: web
+    deletionPolicy: Delete
+  - id: worker
+    deletionPolicy: Retain
+  - id: cache
+    deletionPolicy: Delete
+
+# After: only web in template
+deployments:
+  - id: web
+    deletionPolicy: Delete
+```
+
+Après ce changement :
+
+- `worker` est conservé et marqué comme orphelin.
+- `cache` est supprimé du cluster.
+- `web` reste géré comme avant.
+
+### Reprendre en charge une ressource orpheline [#re-adopting-orphaned-resources]
+
+Si vous remettez dans le template une ressource que vous aviez retirée, Lynq retire ses marqueurs au prochain apply et la gère à nouveau :
+
+```bash
+# Confirm re-adoption
+kubectl get deployment acme-worker -o jsonpath='{.metadata.labels.lynq\.sh/orphaned}'
+# (empty output = successfully re-adopted)
+```
+
+### Bonnes pratiques pour modifier un template [#best-practices-for-template-changes]
+
+- Testez d’abord hors production pour vérifier comment les ressources sont nettoyées.
+- Passez les ressources à état (PVC, bases de données) en `deletionPolicy: Retain` avant de les retirer d’un template.
+- Utilisez `creationPolicy: Once` pour les ressources d’initialisation (Jobs à usage unique, ConfigMaps de départ).
+
+```bash
+# Check current tracked resources before changing a template
+kubectl get lynqnode <name> -o jsonpath='{.status.appliedResources}' | jq .
+```
+
+## Voir aussi [#see-also]
+
+- [Référence de l’API](/docs/reference/api) : schéma des CRD, types des champs, règles de validation
+- [Politiques](/docs/concepts/policies) : `deletionPolicy`, `creationPolicy`, `conflictPolicy`
+- [Templates](/docs/guides/templates) : labels et annotations dans les templates
+- [Déboguer et migrer les templates](/docs/guides/debug-templates) : erreurs de template et problèmes de rendu

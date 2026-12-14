@@ -1,0 +1,119 @@
+---
+title: "开发者沙箱环境"
+description: "从账号表读取数据，为每个开发者账号部署一个 Kubernetes 沙箱：注册时创建，套餐变化时更新，注销时删除。"
+source: "ee32b57ed7d8"
+---
+<ExampleStage id="start" />
+
+开发者平台通常会为每个账号提供与生产环境隔离的测试环境。账号上千之后，难的是让每个沙箱与套餐保持一致，并在账号注销时删除。
+
+在这个示例中，沙箱由账号表驱动。新增一行，就会得到一个命名空间，里面有 API 服务和模拟的 Webhook 接收端。套餐变化时，副本数和限流设置随之更新。注销时先导出沙箱数据，再删除沙箱，最后吊销该账号的沙箱密钥。
+
+<Callout type="info" title="沙箱何时创建">
+
+LynqHub 每分钟读取一次账号视图（`syncInterval: 1m`），因此执行 INSERT 后，Lynq 会在下一次同步时创建沙箱。
+
+</Callout>
+
+## 工作原理 [#how-it-works]
+
+- 每一行账号数据对应一个沙箱：一个命名空间、一个 API 服务 Deployment、一个模拟的 Webhook 接收端，以及该账号的 ConfigMap。
+- `plan_type` 变化后，LynqHub 在下次同步时从视图读取新的限额，Lynq 随即更新 Deployment。
+- 设置 `is_active = FALSE` 或删除这一行，命名空间及其中的所有资源都会被删除。删除前由 `preDelete` 钩子导出沙箱数据，删除后由 `postDelete` 钩子吊销 API 密钥。
+
+<ExampleStage id="schema" />
+
+## 数据库表结构 [#database-schema]
+
+表中每个账号一行。视图根据 `plan_type` 算出限额，模板里就不用写条件判断；已注销的账号也由视图过滤掉。LynqHub 读取的是这个视图：
+
+<RepoFile path="examples/developer-sandboxes/schema.sql" />
+
+<ExampleStage id="sandbox-before" />
+
+## LynqHub [#lynqhub]
+
+<RepoFile path="examples/developer-sandboxes/lynqhub.yaml" />
+
+## LynqForm [#lynqform]
+
+<RepoFile path="examples/developer-sandboxes/lynqform.yaml" />
+
+## 注销账号时导出数据、吊销密钥 [#export-and-revoke-on-account-closure]
+
+账号注销时，还有些东西不在命名空间里，需要一并处理：开发者以后可能要的数据，以及你的认证服务签发的 API 密钥。LynqForm 的[生命周期钩子](/docs/concepts/lifecycle-hooks)会在删除沙箱的同时处理这两项。`export`（`preDelete`）趁沙箱还在运行，请求 API 导出账号数据；`revoke-keys`（`postDelete`）在资源删除后吊销该账号的 API 密钥。
+
+- **两个钩子都完成后才会删除 LynqNode**：在 `postDelete` 成功之前，LynqNode 会保留 finalizer。删除钩子失败后按退避间隔重试（从 30 秒开始，每次翻倍，最长 5 分钟）；15 分钟后仍被阻塞，就会触发 `LynqDeletionBlockedByHook` 告警。
+- **钩子 Job 运行在 LynqNode 的命名空间**（这里是 `lynq-system`）：因此导出时要用完整名称访问 API Service，Secret `sandbox-admin` 也放在 `lynq-system`。
+- **注销的账号等同于已删除**：LynqHub 读取的视图过滤掉了已注销的账号，所以这些账号的 `.deleteReason` 是 `row-deleted`，而不是 `deactivated`。
+- **从未建成沙箱的账号不会运行删除钩子**：如果 LynqNode 没有应用过任何资源，Lynq 会跳过删除钩子，并记录 `HookSkipped`。
+
+<ExampleStage id="sandbox-signup" />
+
+## 账号生命周期 [#account-lifecycle]
+
+```sql
+-- New signup → sandbox provisioned automatically
+INSERT INTO developer_accounts (account_id, plan_type, region, owner_email)
+VALUES ('acct-1234abc', 'starter', 'us-east-1', 'dev@example.com');
+```
+
+<ExampleStage id="sandbox-upgrade" />
+
+```sql
+-- Plan upgrade → api_replicas and rate_limit_rps update on next sync
+UPDATE developer_accounts
+SET plan_type = 'growth'
+WHERE account_id = 'acct-1234abc';
+```
+
+<ExampleStage id="sandbox-close" />
+
+```sql
+-- Account closes → namespace and all resources deleted
+UPDATE developer_accounts
+SET is_active = FALSE, closed_at = NOW()
+WHERE account_id = 'acct-1234abc';
+```
+
+`plan_type` 变化后，视图会算出新的 `api_replicas` 和 `rate_limit_rps`。LynqHub 下次同步时，Lynq 会更新 Deployment 的副本数和 ConfigMap。
+
+API Pod 通过 `envFrom` 读取 ConfigMap，而 Kubernetes 只在容器启动时读取这些值。正在运行的 Pod 在重启之前，仍使用旧的 `RATE_LIMIT_RPS`。
+
+## 验证 [#verify-it-works]
+
+```bash
+# Sandbox provisioned for a new account
+kubectl get lynqnodes -n lynq-system -l lynq.sh/hub=sandbox-hub
+# NAME                         UID            FORM            READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS   HOOK   AGE
+# acct-1234abc-sandbox-stack   acct-1234abc   sandbox-stack   7       7                   False        Reconciled          2m
+
+# All resources in the account's namespace
+kubectl get all -n sandbox-acct-1234abc
+# pod/acct-1234abc-api-...           Running
+# pod/acct-1234abc-webhook-sink-...  Running
+# deployment/acct-1234abc-api
+# deployment/acct-1234abc-webhook-sink
+# service/acct-1234abc-api
+# service/acct-1234abc-webhook-sink
+# ingress/acct-1234abc-ingress  → acct-1234abc.sandbox.example.com
+
+# After plan upgrade: replica count updated
+kubectl get deployment acct-1234abc-api -n sandbox-acct-1234abc \
+  -o jsonpath='{.spec.replicas}'
+# 2  ← growth plan = 2 replicas
+```
+
+## 注意事项 [#caveats]
+
+- 谁有沙箱，由数据库视图决定。只要 `closed_at IS NOT NULL` 或 `is_active = FALSE`，视图就会过滤掉该账号，Lynq 随即删除其沙箱。你的应用程序写入这两个字段时必须保持一致。
+- 套餐变化会在 LynqHub 下次同步时更新到 Deployment，最多延迟一个 `syncInterval`（1m）。如果太慢，就调低 `syncInterval`。
+- TLS 依赖 cert-manager。没有安装时，Ingress 仍会创建，但没有有效证书。cert-manager 的用法见[自定义域名](/examples/custom-domains)。
+
+## 另请参阅 [#see-also]
+
+- [PR 预览环境](/examples/preview-environments)：由 CI 驱动的短期环境，同样是每行一个命名空间。
+- [功能开关](/examples/feature-flags)：在此基础上，按账号开关功能。
+- [策略](/docs/concepts/policies)：`deletionPolicy`、`creationPolicy` 和 `conflictPolicy`。
+- [生命周期钩子](/docs/concepts/lifecycle-hooks)：在删除账号沙箱之前或之后运行 Job。
+- [配置数据源](/docs/guides/datasource)：用数据库视图作为 LynqHub 的数据源。

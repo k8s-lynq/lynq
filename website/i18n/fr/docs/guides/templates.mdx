@@ -1,0 +1,143 @@
+---
+title: "Templates"
+description: "Les templates Lynq sont des chaînes text/template Go, avec plus de 200 fonctions Sprig et quelques fonctions de Lynq. Syntaxe, variables, exemples et bonnes pratiques."
+source: "4e92c3a385a4"
+---
+Les champs des ressources d’un LynqForm sont des chaînes `text/template` Go que Lynq évalue pour chaque ligne. Les variables viennent de la ligne lue par le LynqHub. Les templates disposent de plus de 200 fonctions Sprig et de quelques fonctions de Lynq.
+
+```mermaid
+flowchart LR
+    Form["LynqForm<br/>+ ligne"]
+    Names["Contrôleur LynqHub<br/>génère les noms"]
+    Node["LynqNode"]
+    Spec["Contrôleur LynqNode<br/>génère les specs"]
+    K8s["Ressources"]
+
+    Form --> Names --> Node --> Spec --> K8s
+
+    class Form form
+    class Names hub
+    class Node,Spec node
+    class K8s k8s
+```
+
+<Callout type="info" title="Pas de nouvelle syntaxe">
+
+Si vous connaissez les templates Go, vous connaissez la syntaxe. Lynq ajoute seulement des variables et des fonctions.
+
+</Callout>
+
+## Fonctionnement [#how-it-works]
+
+- Dans un LynqForm, chaque champ `nameTemplate`, `spec`, `labelsTemplate` et `annotationsTemplate` est une chaîne `text/template` Go.
+- Les variables viennent de la ligne lue par le LynqHub : `uid`, `activate` et toutes les clés de `extraValueMappings`.
+- Le `spec` du Job de chaque hook de `spec.hooks` est aussi un template. Il reçoit toutes les variables du LynqNode, plus celles du hook (`.hook.stage`, `.hook.id`, `.hook.revision`, `.deleteReason`). Voir [Hooks de cycle de vie](/docs/concepts/lifecycle-hooks).
+- Le rendu se fait en deux temps. Le contrôleur LynqHub génère les noms, les labels et les annotations dans le LynqNode. Le contrôleur LynqNode génère chaque `spec` au moment d’appliquer la ressource.
+- Les templates peuvent appeler plus de 200 [fonctions Sprig](https://masterminds.github.io/sprig/) et celles de Lynq (`trunc63`, `toHost`, `sha1sum`, entre autres).
+
+## Syntaxe [#template-syntax]
+
+```yaml
+# Variable substitution
+nameTemplate: "{{ .uid }}-app"
+
+# Pipeline (function applied to variable)
+nameTemplate: "{{ .uid | trunc63 }}"
+
+# Conditional
+nameTemplate: "{{ if .region }}{{ .region }}-{{ end }}{{ .uid }}"
+
+# Default value
+nameTemplate: "{{ .uid }}-{{ .planId | default \"basic\" }}"
+```
+
+## Exemples [#examples]
+
+### Deployment avec des champs typés [#deployment-with-type-safe-fields]
+
+```yaml
+deployments:
+  - id: app
+    nameTemplate: "{{ .uid }}-{{ .region | default \"default\" }}"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: "{{ .maxReplicas | default \"2\" | int }}"
+        template:
+          spec:
+            automountServiceAccountToken: "{{ .autoMount | default \"true\" | bool }}"
+            containers:
+            - name: app
+              image: "{{ .deployImage | default \"myapp:latest\" }}"
+              ports:
+              - containerPort: "{{ .appPort | default \"8080\" | int }}"
+              env:
+              - name: NODE_ID
+                value: "{{ .uid }}"
+              - name: REGION
+                value: "{{ .region | default \"us-east-1\" }}"
+              resources:
+                limits:
+                  cpu: "{{ .cpuLimit | default \"1.0\" | float }}"
+                  memory: "{{ .memoryLimit | default \"512\" }}Mi"
+```
+
+### Labels dynamiques [#dynamic-labels]
+
+```yaml
+labelsTemplate:
+  app: "{{ .uid }}"
+  plan: "{{ .planId | default \"basic\" }}"
+  region: "{{ .region | default \"global\" }}"
+  managed-by: "lynq"
+```
+
+### Noms courts et stables [#stable-short-names]
+
+```yaml
+# SHA1 hash → 8 chars → unique, stable, URL-safe
+nameTemplate: "{{ .uid | sha1sum | trunc 8 }}-app"
+```
+
+### Configuration conditionnelle [#conditional-resource-config]
+
+Pour choisir entre deux valeurs, utilisez `ternary`, qui tient sur une ligne :
+
+```yaml
+env:
+- name: DEBUG
+  value: "{{ ternary \"true\" \"false\" (eq .planId \"enterprise\") }}"
+- name: REPLICAS
+  value: "{{ ternary \"5\" \"2\" (eq .planId \"enterprise\") }}"
+```
+
+Si chaque offre (`enterprise`, `pro`, `basic`) a ses propres limites, stockez la valeur calculée dans une colonne et mappez-la avec `extraValueMappings`. Le template n’a plus qu’une variable à lire :
+
+```yaml
+# LynqHub extraValueMappings:
+#   cpuLimit: cpu_limit_column  # DB stores "1000m", "500m", "200m"
+env:
+- name: CPU_LIMIT
+  value: "{{ .cpuLimit | default \"200m\" }}"
+```
+
+## Bonnes pratiques [#best-practices]
+
+1. **Mettez les expressions entre guillemets** : `"{{ .uid }}"`. Sans eux, l’analyseur YAML rejette les accolades.
+2. **Utilisez `default` pour une colonne qui peut être vide** : `{{ .image | default "nginx:stable" }}`. Une colonne mappée à `NULL` donne une chaîne vide, donc `default` s’applique. Une variable qui n’est pas mappée du tout fait échouer le rendu avant `default`, car le moteur utilise `missingkey=error`.
+3. **Tronquez les noms longs** : `{{ .uid | trunc63 }}` respecte la limite de 63 caractères de Kubernetes.
+4. **Convertissez le type des champs Kubernetes numériques et booléens** : `{{ .replicas | int }}`, `{{ .enabled | bool }}`.
+5. **Placez `default` avant la conversion de type** : `{{ .replicas | default "2" | int }}`.
+
+## Voir aussi [#see-also]
+
+| Page | Contenu |
+|------|----------|
+| [Syntaxe des templates](/docs/guides/template-functions) | Variables, fonctions de Lynq, bibliothèque Sprig, templates plus longs |
+| [Conversion de types dans les templates](/docs/guides/typed-values) | `int`, `float`, `bool` pour les champs Kubernetes |
+| [Déboguer et migrer les templates](/docs/guides/debug-templates) | Erreurs courantes, outils de débogage |
+| [Cycle de vie des ressources](/docs/concepts/lifecycle) | Ajouter, retirer et reprendre en charge des ressources en cours de route |
+| [Politiques](/docs/concepts/policies) | `creationPolicy`, `deletionPolicy`, `conflictPolicy` |
+| [Dépendances](/docs/concepts/dependencies) | Ordonner les ressources avec `dependIds` |
+| [Hooks de cycle de vie](/docs/concepts/lifecycle-hooks) | Des Jobs avant et après l’apply ou la suppression |

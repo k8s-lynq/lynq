@@ -5,6 +5,9 @@ import { remarkMdxMermaid } from 'fumadocs-core/mdx-plugins/remark-mdx-mermaid';
 import { metaSchema, pageSchema } from 'fumadocs-core/source/schema';
 import { z } from 'zod';
 import { docsRoute } from './shared';
+import { localePath, locales, type Locale } from './i18n/config';
+import { translation } from './i18n/fresh';
+import { serverMessages, uiMessages } from './i18n/messages';
 
 // Shared MDX options: languages Shiki does not ship (promql) render as plain text instead of failing;
 // ```mermaid blocks become <Mermaid /> and are rendered to SVG at build time by pele.
@@ -26,6 +29,35 @@ export const source = loader({
   plugins: [],
 });
 
+// Translated docs and examples: i18n/<locale>/{docs,examples}/…, at the English page's path.
+const translated = { source: z.string() };
+const pagesTr = defineCollections({
+  type: 'doc',
+  dir: 'i18n',
+  files: ['*/docs/**/*.mdx', '*/examples/**/*.mdx', '*/pages/**/*.mdx'],
+  schema: pageSchema.extend(translated),
+  mdxOptions,
+  postprocess: { includeProcessedMarkdown: true },
+});
+
+/** The English files with every page and sidebar title that has an up-to-date translation replaced by it. */
+function inLocale<F extends { files: { type: string; path: string; data: unknown }[] }>(english: F, locale: Locale, dir: string): F {
+  const tr = (s: string) => uiMessages(locale)[s] ?? serverMessages(locale)[s] ?? s;
+  return {
+    ...english,
+    files: english.files.map((f) => {
+      if (f.type === 'page') return { ...f, data: translation(pagesTr.entries, locale, `${dir}/${f.path}`) ?? f.data };
+      const meta = f.data as { title?: string; pages?: string[] };
+      return { ...f, data: { ...meta, title: meta.title && tr(meta.title), pages: meta.pages?.map((p) => p.replace(/^---(.+)---$/, (_, s: string) => `---${tr(s)}---`)) } };
+    }),
+  };
+}
+
+const perLocale = <T>(make: (locale: Locale) => T) => Object.fromEntries(locales.map((l) => [l, make(l)])) as Record<Locale, T>;
+
+const docsSources = perLocale((l) => (l === 'en' ? source : loader({ baseUrl: localePath(l, docsRoute), source: inLocale(docs.toFumadocsSource(), l, 'docs') })));
+export const getDocs = (locale: Locale) => docsSources[locale];
+
 // Examples gallery (/examples/*).
 const examples = defineDocs({
   dir: 'content/examples',
@@ -37,6 +69,9 @@ export const examplesSource = loader({
   baseUrl: '/examples',
   source: examples.toFumadocsSource(),
 });
+
+const exampleSources = perLocale((l) => (l === 'en' ? examplesSource : loader({ baseUrl: localePath(l, '/examples'), source: inLocale(examples.toFumadocsSource(), l, 'examples') })));
+export const getExamples = (locale: Locale) => exampleSources[locale];
 
 // Blog (/blog/*).
 const blogSchema = pageSchema.extend({
@@ -54,6 +89,15 @@ export const blog = defineCollections({
   type: 'doc',
   dir: 'content/blog',
   schema: blogSchema,
+  mdxOptions,
+  postprocess: { includeProcessedMarkdown: true },
+});
+
+export const blogTr = defineCollections({
+  type: 'doc',
+  dir: 'i18n',
+  files: ['*/blog/*.mdx'],
+  schema: blogSchema.extend(translated),
   mdxOptions,
   postprocess: { includeProcessedMarkdown: true },
 });
@@ -101,6 +145,15 @@ export const compare = defineCollections({
   postprocess: { includeProcessedMarkdown: true },
 });
 
+export const compareTr = defineCollections({
+  type: 'doc',
+  dir: 'i18n',
+  files: ['*/compare/*.mdx'],
+  schema: pageSchema.extend({ draft: z.boolean().default(false), matrix: compareMatrix, ...translated }),
+  mdxOptions,
+  postprocess: { includeProcessedMarkdown: true },
+});
+
 // Standalone pages at the site root (/roadmap).
 export const pages = defineCollections({
   type: 'doc',
@@ -109,6 +162,9 @@ export const pages = defineCollections({
   mdxOptions,
   postprocess: { includeProcessedMarkdown: true },
 });
+
+/** A standalone page in a locale: pages.get('roadmap.mdx'). */
+export const getStandalone = (locale: Locale, file: string) => translation(pagesTr.entries, locale, `pages/${file}`) ?? pages.get(file)!;
 
 export const docsLlms = llms(source, {
   renderPage: async (page) => `# ${page.data.title} (${page.url})

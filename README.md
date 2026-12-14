@@ -4,10 +4,10 @@
 
 # Lynq
 
-### Infrastructure as Data for Kubernetes
+### A customer signs up. What sets up their stack?
 
-Lynq is a Kubernetes operator that creates a set of resources for every active row in your database.
-It updates them when the row changes and removes them when the row goes away.
+Lynq does. It gives every active row in your database its own Kubernetes stack,<br>
+and removes the stack when the row goes away.
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/lynq)](https://artifacthub.io/packages/search?repo=lynq)
@@ -16,15 +16,24 @@ It updates them when the row changes and removes them when the row goes away.
 
 [Quick Start](https://lynq.sh/docs/quickstart) · [Playground](https://lynq.sh/playground) · [Docs](https://lynq.sh/docs/why) · [Examples](https://lynq.sh/examples)
 
+[English](README.md) · [한국어](docs/i18n/README.ko.md) · [日本語](docs/i18n/README.ja.md) · [简体中文](docs/i18n/README.zh.md) · [Español](docs/i18n/README.es.md) · [Deutsch](docs/i18n/README.de.md) · [Français](docs/i18n/README.fr.md) · [Português](docs/i18n/README.pt.md)
+
 </div>
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="website/public/visuals/lynq-loop-dark.gif">
-    <source media="(prefers-color-scheme: light)" srcset="website/public/visuals/lynq-loop-light.gif">
-    <img src="website/public/visuals/lynq-loop-light.gif" width="760" alt="Animation: a table with rows acme, beta (inactive), gamma. Each active row gets its own stack of Kubernetes resources; beta gets none. A new row, delta, gets a new stack. A resource changed by hand turns red and is put back. When gamma is deactivated, its stack is removed. The cluster always matches the table.">
-  </picture>
-</p>
+<!-- Rendered with `npm run visuals:paper -- paper-sign-up` in website/. GitHub plays only attached files:
+     after changing the video, attach it to a pull request comment and put the new address here. -->
+https://github.com/user-attachments/assets/813c7dbc-f757-4366-a85e-f88c99b4d84a
+
+## Sound familiar?
+
+| Today | With Lynq |
+|---|---|
+| Sign-up runs a script. It stops halfway, so you add retries and a queue. | Insert a row. Lynq creates the stack on the next sync and retries what fails. |
+| One new image tag means a loop over every customer. | Change one template. [maxSkew](https://lynq.sh/docs/reference/lynqform) limits how many stacks update at once. |
+| A customer left months ago. Their Pods are still running. | Deactivate the row. Lynq [removes the stack](https://lynq.sh/docs/concepts/policies). |
+
+Lynq is a Kubernetes operator. The same works for preview branches, developer sandboxes or anything
+else you keep one row for.
 
 ## Example
 
@@ -98,7 +107,7 @@ stack with different values. Before you choose it:
 
 | I want to… | Go to |
 |---|---|
-| Understand the idea | [Why Lynq](https://lynq.sh/docs/why), [How it works](https://lynq.sh/docs/concepts/how-it-works) |
+| Understand the idea | [Why Lynq](https://lynq.sh/docs/why), [Architecture](https://lynq.sh/docs/concepts/how-it-works) |
 | See a template's output without a cluster | [Playground](https://lynq.sh/playground), [`lynq render`](https://lynq.sh/docs/reference/cli) |
 | Copy a working setup | [Examples](https://lynq.sh/examples) |
 | Write templates | [Template guide](https://lynq.sh/docs/guides/templates), [LynqForm reference](https://lynq.sh/docs/reference/lynqform) |

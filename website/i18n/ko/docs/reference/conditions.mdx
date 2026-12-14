@@ -1,0 +1,37 @@
+---
+title: "LynqNode 컨디션 사유"
+description: "LynqNode의 Degraded와 Ready 컨디션에 나오는 모든 사유와 원인, 대처 방법입니다. 컨트롤러 코드에서 자동으로 생성합니다."
+source: "265140097ba3"
+---
+
+LynqNode의 문제는 두 컨디션에 나타납니다. `Degraded=True`이면 조치가 필요합니다. 리소스가 실패했거나 충돌했거나, 템플릿을 쓸 수 없거나, 라이프사이클 훅이 실패한 상태입니다. `Degraded` 없이 `Ready=False`이기만 하면 리소스가 아직 준비 중이거나 라이프사이클 훅이 실행 중인 상태이므로, 대개는 기다리면 됩니다.
+
+컨디션은 다음 명령으로 확인하세요.
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}{"\n"}{end}'
+```
+
+어떤 리소스가 실패했는지는 LynqNode의 이벤트에 나옵니다. 이벤트는 `kubectl describe lynqnode <name>`으로 확인하세요.
+
+## 사유 [#reasons]
+
+<ConditionsTable />
+
+## 실패를 알리는 이벤트 [#events-behind-a-failure]
+
+리소스가 실패하면 LynqNode에 항상 그 리소스를 알려 주는 Warning 이벤트가 생깁니다. 가장 자주 보는 이벤트는 다음과 같습니다.
+
+| 이벤트 | 의미 |
+|---|---|
+| `TemplateRenderError` | 리소스의 템플릿을 렌더링하지 못했습니다. 허브에 매핑되지 않은 변수를 쓴 경우가 그렇습니다 |
+| `ApplyFailed` | API 서버가 오브젝트를 거부했습니다 |
+| `ReadinessTimeout` | 오브젝트를 적용했지만 `timeoutSeconds` 안에 Ready가 되지 않았습니다 |
+| `ResourceConflict` | 오브젝트가 이미 있고, Lynq가 설정하는 필드를 다른 필드 매니저가 소유하고 있습니다 |
+| `DependencySkipped` | `dependIds`에 있는 리소스가 실패해 적용하지 않았습니다 |
+
+Lynq가 남기는 모든 이벤트는 [모니터링](/docs/operate/monitoring#events)에 있습니다.
+
+## 알림 [#alerts]
+
+LynqNode가 Degraded이면 현재 사유의 `lynqnode_degraded_status` 값이 1이 되고, 이 값을 기준으로 `LynqNodeDegraded` 알림이 발생합니다. 알림별 런북은 [알림 런북](/docs/operate/runbooks)에 있습니다.

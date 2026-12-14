@@ -1,0 +1,164 @@
+---
+title: "AI Agent 时代，基础设施该怎么变？"
+description: "我把 AI Agent 接到了 Lynq 上：Agent 通过 MCP 写入数据行，Lynq 把它们变成 Kubernetes 资源。对于“AI 做了决定，谁来执行？”，这是其中一种答案。"
+date: 2026-02-23
+author: Tim Kang
+tags:
+  - Agentic AI
+  - AI Infrastructure
+  - Infrastructure as Data
+source: "b070abf3586d"
+---
+都说 2026 年，AI Agent 要开始自主管理基础设施了。
+
+[Gartner](https://www.gartner.com/en/newsroom/press-releases/2025-08-26-gartner-predicts-40-percent-of-enterprise-apps-will-feature-task-specific-ai-agents-by-2026-up-from-less-than-5-percent-in-2025) 预测，到 2026 年，40% 的企业应用会内置 AI Agent；[德勤](https://www.deloitte.com/us/en/insights/topics/technology-management/tech-trends/2026/agentic-ai-strategy.html)则预计，Agentic AI 将占到 IT 支出的 10–15%。各种技术大会的主题演讲里，“AI SRE”“自主基础设施”这类词随处可见。
+
+但有个问题一直困扰着我。
+
+**AI 做了决定，谁来执行？**
+
+假设 AI Agent 判断“要给租户 A 分配 3 个 GPU 实例”，这个决定怎么变成真正的基础设施？是 Agent 直接调用 Kubernetes API，还是往 Git 里提交代码，或者有别的办法？
+
+我一直在做 [Lynq](/)，一个根据数据库里的数据部署资源的 Kubernetes Operator。最近我把它和 AI Agent 接了起来，这篇文章就是这次实验的笔记。
+
+## 现有做法的局限 [#limitations-of-current-approaches]
+
+让 AI Agent 管理基础设施，最容易想到的有两种做法。
+
+### 1. Agent 直接调用 API [#1-agent-calls-apis-directly]
+
+这是最直接的办法：给 AI Agent 调用 Kubernetes API 的权限，让它按需创建资源。有了 Anthropic 的 MCP（Model Context Protocol），这件事变得更简单了。
+
+但安全研究人员已经在示警：
+
+> “API 将成为数字基础设施中最有价值、也最脆弱的一环。随着 AI Agent 开始自主交换数据、执行操作，API 流量会激增到人类无法监管的程度，也会暴露出新的攻击路径。”
+>
+> [SecurityWeek: Cyber Insights 2026](https://www.securityweek.com/cyber-insights-2026-api-security/)
+
+Huntress 2025 年的报告显示，非人类身份（NHI）失陷是增长最快的攻击途径，比如写死在配置文件里的 API 密钥、留在 Git 仓库里的凭据。一个 Agent 的凭据泄露，这个 Agent 能做的所有事，攻击者就都能做。
+
+更大的问题是**影子 MCP（Shadow MCP）**：未经 IT 部门批准就部署的 MCP 服务器，正在成为新的攻击面。AI Agent 直接调用 API，会进一步放大这些风险。
+
+### 2. 用 GitOps [#2-use-gitops]
+
+AI 把改动提交到 Git 仓库，ArgoCD 或 Flux 再同步到集群。变更历史都留在 Git 里，可以审计。
+
+但 GitOps 不太适应动态的基础设施：
+
+> “GitOps 假设基础设施事先就在 Git 里定义好了，但临时环境天生就是动态的。没人想为了建一套预览环境，专门推一次提交。”
+>
+> [Firefly: Infrastructure Orchestration Guide](https://www.firefly.ai/academy/beyond-provisioning-a-2025-guide-to-infrastructure-orchestration-with-iac-and-gitops)
+
+请求来了，AI Agent 当场就要做决定。每个变更都要先提交、提 PR、再合并，并不现实。10 个租户还好，如果有 1,000 个租户在不停地创建和删除，Git 仓库就成了提交历史的坟场。
+
+GitOps 的最终一致性，也跟不上需要立刻生效的变更。AI 判断“现在就要”资源，还是得等下一轮 Git 同步。
+
+## 把 AI Agent、MCP 和 Lynq 接起来 [#connecting-ai-agent--mcp--lynq]
+
+于是我试着把 AI Agent 接到 Lynq 上。
+
+场景是这样的：管理员在聊天里提出“给租户 X 扩容”，AI Agent 分析请求，决定批准还是拒绝。批准的话，Agent 就通过 MCP 往 MySQL 里 INSERT 一行新的租户数据。
+
+剩下的交给 Lynq。
+
+```
+[Admin] --chat--> [AI Agent] --MCP--> [MySQL] <--sync-- [Lynq] --> [K8s Resources]
+```
+
+Lynq 定期轮询数据源，发现新的行，就按预先定义的模板创建 Kubernetes 资源。Agent 只管把“意图”写进数据库，实际创建基础设施的是 Lynq。
+
+你可能会问：“中间为什么要放个数据库？不就是多了一层吗？”
+
+我在设计 Lynq 时，特意让它在把数据库里的数据反映到 Kubernetes 之前，先检查和控制这些变更：
+
+- 这个变更是有意的吗？（这个资源是不是已经有别的 Operator 在管？）
+- 同时发生的变更是不是太多了？
+- 有冲突怎么办？
+
+Lynq 的策略体系，相当于在数据库和 K8s 资源之间设了一道“关卡”。可以无条件全部放行，也可以按条件拦下来，等管理员处理。所有变更尝试都会记成事件。
+
+## 这种架构带来了什么 [#what-this-architecture-enables]
+
+真正跑起来之后，我才看清楚：让 AI 管基础设施，数据库这一层为什么重要。
+
+### 1. 关注点分离：AI 管做什么，Lynq 管怎么做 [#1-separation-of-concerns-ai-is-what-lynq-is-how]
+
+AI Agent 不需要懂 Kubernetes，只要专注业务逻辑：“这个租户需要 GPU 吗？”“资源配额合适吗？”
+
+Kubernetes 那边归 Lynq 管。Deployment 的就绪探针、Service 的端口映射，在模板里定义一次就行。
+
+这样一来，AI Agent 的开发和基础设施模板的维护互不影响。改 Agent 的逻辑不用动 Kubernetes 清单，改模板也不用动 Agent。
+
+### 2. 可审计：每个决定都有据可查 [#2-auditability-decisions-leave-a-trail]
+
+每一次 INSERT 都是一条审计日志：
+
+- 租户是什么时候加的
+- 创建时用了哪些值
+- 是谁（或者哪个 Agent）做的决定
+
+如果直接调用 API，要追溯这些历史，比想象中难得多。中间放一个数据库，Agent 的每个“决定”就都成了一行数据。
+
+出了问题，不用去猜“AI 到底干了什么”，查一下数据库就知道。
+
+### 3. 用策略控制：数据与资源之间的关卡 [#3-policy-based-control-a-gateway-between-records-and-resources]
+
+“只是把数据库的变更同步到 K8s，那不还是多加了一层吗？”
+
+Agent 直接调用 Kubernetes API 的话，一个错误的决定会立刻作用到集群上。它可能误删生产环境的 Deployment，也可能用错误的镜像把所有 Pod 都更新一遍。
+
+所以我在 Lynq 里，给数据库和 K8s 资源之间加上了策略控制：
+
+- **冲突检测**（`conflictPolicy`）：如果资源已经由别的 Operator 或别人在管，Lynq 不会闷头覆盖，而是提醒管理员。强制接管还是让步，由你决定。
+- **逐步更新**（`maxSkew`）：防止一次模板变更同时波及几百个租户。比如一次更新 10 个，出了问题就停下。
+- **数据保护**（`deletionPolicy`）：就算数据库里的行被误删，PVC 这类关键资源也可以不跟着自动删除。
+
+每一次变更尝试，无论成功、失败还是被拦下，都会成为一条 Kubernetes 事件，随时可以追查发生过什么。（监控方面还有不少要补的，但用来追踪的骨架已经有了。）
+
+## 可能的质疑 [#anticipated-objections]
+
+有几个问题，估计你也会想到。
+
+### “为什么不直接调用 K8s API？” [#why-not-just-call-the-k8s-api-directly]
+
+那样确实更直接，有时候也更好。
+
+不过 [Gartner](https://www.gartner.com/en/newsroom/press-releases/2025-06-25-gartner-predicts-over-40-percent-of-agentic-ai-projects-will-be-canceled-by-end-of-2027) 预测，到 2027 年会有超过 40% 的 Agentic AI 项目被取消，集成问题是主要原因之一。直接调用 API 是快，但权限管理、审计追踪和故障隔离都会变复杂。
+
+Kubernetes API 是通用的。给 AI Agent `kubectl` 级别的权限，就意味着它*什么都*能做。而数据库的 schema 会限定 Agent 能做的事。这个取舍值不值，要看你的情况。
+
+### “GitOps 不够用吗？” [#isnt-gitops-enough]
+
+对声明式的基础设施来说，GitOps 很好用：在 Git 里定义期望状态，持续同步，大多数场景都能覆盖。
+
+但如果租户随时在创建和删除，资源又要随负载伸缩，每次变更都提交一次 Git，开销就太大了。
+
+[Firefly 的指南](https://www.firefly.ai/academy/beyond-provisioning-a-2025-guide-to-infrastructure-orchestration-with-iac-and-gitops)也提到了这一点：GitOps 的“最终一致性”和动态环境可能合不来。
+
+话说回来，GitOps 和数据驱动并不互斥。我自己就是用 Git 管理模板（LynqForm）的版本，用数据库管理动态数据（租户列表）。结构放在代码里，数据放在数据库里。
+
+### “数据库不会成为瓶颈吗？” [#wont-the-database-become-a-bottleneck]
+
+如果是要求毫秒级响应的 AI 推理，那大概会。
+
+但 Lynq 面向的是资源部署，等几秒钟没关系。创建一个租户花 5 秒还是 30 秒，差别不大，默认 30 秒的轮询间隔足够了。
+
+要做推理路由或自动扩缩容，KEDA、Knative 这类工具更合适。Lynq 要解决的是另一件事：根据数据，声明式地管理基础设施的底座。
+
+## 还没有答案的问题 [#open-questions]
+
+这次实验让我想清楚了一些事，也有一些还没想清楚。
+
+**决策与执行分离**，在这次实验里效果不错。AI Agent 决定做什么，Lynq 负责怎么做，管理和调试都变简单了。是不是所有场景都适用？多半不是。
+
+**数据库作为中间层**，充当了 AI 意图和基础设施状态之间的“契约”：schema 是接口，每一行数据就是一份契约。有些场景里，消息队列或事件流可能更合适。
+
+既然让 AI 管基础设施，**安全机制**就总得有个地方放。在我这里，Lynq 的策略体系正好就是这个地方。换成别的架构，就要另想办法。
+
+## 写在最后 [#closing]
+
+我不是说 Lynq 就是 AI 基础设施的*标准*答案。但把它和 AI Agent 接起来之后，“AI 做了决定，谁来执行？”这个问题，我至少看到了一种解法。
+
+AI Agent 时代，似乎总需要某种“执行层”：Agent 做决定，另有东西去执行。至于这个东西是直接调用 API、提交 Git，还是数据库加 Operator，就要看具体情况了。
+
+如果你也在想类似的问题，或者试过别的做法，欢迎到 [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions) 聊聊。

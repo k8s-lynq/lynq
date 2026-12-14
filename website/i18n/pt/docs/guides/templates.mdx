@@ -1,0 +1,143 @@
+---
+title: "Templates"
+description: "Os templates do Lynq são strings text/template do Go, com mais de 200 funções do Sprig e algumas próprias. Sintaxe, variáveis, exemplos e boas práticas."
+source: "4e92c3a385a4"
+---
+Os campos de recursos de um LynqForm são strings `text/template` do Go, que o Lynq renderiza para cada linha. As variáveis vêm da linha lida pelo LynqHub. Dá para usar mais de 200 funções do Sprig e algumas do próprio Lynq.
+
+```mermaid
+flowchart LR
+    Form["LynqForm<br/>+ linha"]
+    Names["Controller do LynqHub<br/>renderiza os nomes"]
+    Node["LynqNode"]
+    Spec["Controller do LynqNode<br/>renderiza as specs"]
+    K8s["Recursos"]
+
+    Form --> Names --> Node --> Spec --> K8s
+
+    class Form form
+    class Names hub
+    class Node,Spec node
+    class K8s k8s
+```
+
+<Callout type="info" title="Nenhuma sintaxe nova">
+
+Se você conhece os templates do Go, já sabe a sintaxe. O Lynq só acrescenta variáveis e funções.
+
+</Callout>
+
+## Como funciona [#how-it-works]
+
+- Todo campo `nameTemplate`, `spec`, `labelsTemplate` e `annotationsTemplate` de um LynqForm é uma string `text/template` do Go.
+- As variáveis vêm da linha lida pelo LynqHub: `uid`, `activate` e cada chave de `extraValueMappings`.
+- A `spec` do Job de cada hook em `spec.hooks` também é um template. Ela recebe todas as variáveis do LynqNode e mais as de hook (`.hook.stage`, `.hook.id`, `.hook.revision`, `.deleteReason`). Veja [Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks).
+- A renderização acontece em duas etapas. O controller do LynqHub renderiza nomes, labels e annotations e grava tudo no LynqNode. O controller do LynqNode renderiza cada `spec` na hora de aplicar o recurso.
+- Os templates podem usar as mais de 200 [funções do Sprig](https://masterminds.github.io/sprig/) e as do Lynq (`trunc63`, `toHost`, `sha1sum` e outras).
+
+## Sintaxe [#template-syntax]
+
+```yaml
+# Variable substitution
+nameTemplate: "{{ .uid }}-app"
+
+# Pipeline (function applied to variable)
+nameTemplate: "{{ .uid | trunc63 }}"
+
+# Conditional
+nameTemplate: "{{ if .region }}{{ .region }}-{{ end }}{{ .uid }}"
+
+# Default value
+nameTemplate: "{{ .uid }}-{{ .planId | default \"basic\" }}"
+```
+
+## Exemplos [#examples]
+
+### Deployment com tipos corretos [#deployment-with-type-safe-fields]
+
+```yaml
+deployments:
+  - id: app
+    nameTemplate: "{{ .uid }}-{{ .region | default \"default\" }}"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: "{{ .maxReplicas | default \"2\" | int }}"
+        template:
+          spec:
+            automountServiceAccountToken: "{{ .autoMount | default \"true\" | bool }}"
+            containers:
+            - name: app
+              image: "{{ .deployImage | default \"myapp:latest\" }}"
+              ports:
+              - containerPort: "{{ .appPort | default \"8080\" | int }}"
+              env:
+              - name: NODE_ID
+                value: "{{ .uid }}"
+              - name: REGION
+                value: "{{ .region | default \"us-east-1\" }}"
+              resources:
+                limits:
+                  cpu: "{{ .cpuLimit | default \"1.0\" | float }}"
+                  memory: "{{ .memoryLimit | default \"512\" }}Mi"
+```
+
+### Labels dinâmicas [#dynamic-labels]
+
+```yaml
+labelsTemplate:
+  app: "{{ .uid }}"
+  plan: "{{ .planId | default \"basic\" }}"
+  region: "{{ .region | default \"global\" }}"
+  managed-by: "lynq"
+```
+
+### Nomes curtos e estáveis [#stable-short-names]
+
+```yaml
+# SHA1 hash → 8 chars → unique, stable, URL-safe
+nameTemplate: "{{ .uid | sha1sum | trunc 8 }}-app"
+```
+
+### Configuração condicional [#conditional-resource-config]
+
+Para escolher entre dois valores, use `ternary`. Cabe em uma linha:
+
+```yaml
+env:
+- name: DEBUG
+  value: "{{ ternary \"true\" \"false\" (eq .planId \"enterprise\") }}"
+- name: REPLICAS
+  value: "{{ ternary \"5\" \"2\" (eq .planId \"enterprise\") }}"
+```
+
+Se cada plano (`enterprise`, `pro`, `basic`) tem seus próprios limites, guarde o valor já calculado em uma coluna e mapeie com `extraValueMappings`. O template só precisa ler uma variável:
+
+```yaml
+# LynqHub extraValueMappings:
+#   cpuLimit: cpu_limit_column  # DB stores "1000m", "500m", "200m"
+env:
+- name: CPU_LIMIT
+  value: "{{ .cpuLimit | default \"200m\" }}"
+```
+
+## Boas práticas [#best-practices]
+
+1. **Coloque as expressões entre aspas**: `"{{ .uid }}"`. Sem aspas, o parser de YAML rejeita as chaves.
+2. **Use `default` em colunas que podem vir vazias**: `{{ .image | default "nginx:stable" }}`. Uma coluna mapeada com `NULL` vira uma string vazia, e aí o `default` entra em ação. Já uma variável que não foi mapeada falha antes de chegar ao `default`, porque o motor usa `missingkey=error`.
+3. **Corte nomes longos**: `{{ .uid | trunc63 }}` mantém o nome dentro do limite de 63 caracteres do Kubernetes.
+4. **Converta os tipos em campos numéricos e booleanos do Kubernetes**: `{{ .replicas | int }}`, `{{ .enabled | bool }}`.
+5. **Coloque o `default` antes da conversão**: `{{ .replicas | default "2" | int }}`.
+
+## Veja também [#see-also]
+
+| Página | Conteúdo |
+|------|----------|
+| [Sintaxe dos templates](/docs/guides/template-functions) | Variáveis, funções próprias, a biblioteca Sprig, templates maiores |
+| [Conversão de tipos](/docs/guides/typed-values) | `int`, `float`, `bool` para campos do Kubernetes |
+| [Depuração e migração de templates](/docs/guides/debug-templates) | Erros comuns, ferramentas de depuração |
+| [Ciclo de vida dos recursos](/docs/concepts/lifecycle) | Como adicionar e remover recursos em tempo de execução e voltar a gerenciar órfãos |
+| [Políticas](/docs/concepts/policies) | `creationPolicy`, `deletionPolicy`, `conflictPolicy` |
+| [Dependências](/docs/concepts/dependencies) | Ordem dos recursos com `dependIds` |
+| [Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks) | Jobs antes e depois do apply e da exclusão |

@@ -1,0 +1,548 @@
+---
+title: "Sécurité"
+description: "Sécuriser une installation de Lynq : identifiants des sources de données dans des Secrets, RBAC de l’opérateur, journaux d’audit et isolation de chaque LynqNode par namespace, NetworkPolicy et ResourceQuota."
+source: "d16b0adbb3cb"
+---
+## Liste de contrôle [#security-checklist]
+
+À vérifier avant de passer Lynq en production :
+
+- [ ] Les mots de passe MySQL et PostgreSQL sont dans des Secrets, dans le namespace du hub, et référencés par `passwordRef`.
+- [ ] Les hubs PostgreSQL gardent `sslMode: verify-full` (par défaut), sauf si le serveur est une instance de test locale. Le bloc MySQL n’a pas de réglage TLS.
+- [ ] Pour SQLite, seuls des administrateurs de confiance peuvent ajouter ou remplacer des fichiers dans le répertoire du namespace. Montez-le en lecture seule sur les réplicas du manager concernés. Tous les hubs du namespace peuvent interroger ses fichiers.
+- [ ] Le ClusterRole de l’opérateur ne couvre que les groupes d’API dont vos LynqNodes ont besoin.
+- [ ] L’accès aux `secrets` est limité aux namespaces où sont créés les Secrets des LynqNodes.
+- [ ] La politique d’audit de Kubernetes enregistre les changements des ressources `operator.lynq.sh`.
+- [ ] Les images de conteneurs passent par un scanner de vulnérabilités.
+- [ ] Un modèle d’isolation des LynqNodes est choisi (un namespace par LynqNode, de préférence).
+- [ ] Des NetworkPolicies sont en place si les LynqNodes ne doivent pas communiquer entre eux.
+- [ ] Seules les personnes autorisées à lancer des workloads dans les namespaces des LynqNodes peuvent modifier les LynqForms ([Jobs des hooks de cycle de vie](#lifecycle-hook-jobs)).
+
+## Gestion des identifiants [#credentials-management]
+
+Gardez les identifiants dans des Secrets Kubernetes, jamais dans des CRD ni dans des templates. Créez le Secret :
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mysql-credentials
+  namespace: lynq-system
+type: Opaque
+stringData:
+  password: your-secure-password
+```
+
+Référencez-le depuis le LynqHub :
+
+```yaml
+spec:
+  source:
+    mysql:
+      passwordRef:
+        name: mysql-credentials
+        key: password
+```
+
+Un bloc `postgresql` accepte le même `passwordRef`. Un hub SQLite n’a pas d’identifiants : l’accès dépend de qui peut écrire dans le répertoire monté.
+
+**Rotation des identifiants** : mettez à jour le Secret. À la synchronisation suivante, le LynqHub voit le nouveau mot de passe et rouvre sa connexion à la source de données. Aucun pod à redémarrer.
+
+**Données sensibles dans les templates** : ne stockez que des références dans la base de données, jamais les secrets eux-mêmes.
+
+```sql
+-- Store a reference, not the value
+api_key_ref = "secret-acme-api-key"
+```
+
+```yaml
+# Resolve the reference in templates
+env:
+  - name: API_KEY
+    valueFrom:
+      secretKeyRef:
+        name: "{{ .uid }}-secrets"
+        key: api-key
+```
+
+## RBAC [#rbac]
+
+### Permissions de l’opérateur [#operator-permissions]
+
+Les noms de cette page (`lynq-controller-manager`, `lynq-manager-role`) sont ceux des manifestes YAML et d’une release Helm nommée `lynq`, comme dans [Installation](/docs/install). Le chart les dérive du nom de la release : une release nommée `ops` crée `ops-lynq-controller-manager`. Le Deployment du contrôleur indique son ServiceAccount : `kubectl get deployment -n lynq-system -o jsonpath='{.items[*].spec.template.spec.serviceAccountName}'`.
+
+Le RBAC par défaut, dans `config/rbac/`, accorde au ServiceAccount de l’opérateur (`lynq-controller-manager`) :
+
+| Ressource | Verbes | Portée |
+|----------|-------|-------|
+| `lynqhubs`, `lynqforms`, `lynqnodes` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
+| `lynqhubs/status`, `lynqforms/status`, `lynqnodes/status` | `get`, `update`, `patch` | Cluster |
+| `namespaces` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
+| Ressources gérées (Deployments, Services, etc.) | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
+| `jobs` (`batch`) | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster. Sert aussi aux [Jobs des hooks de cycle de vie](#lifecycle-hook-jobs) |
+| `events` | `create`, `patch` | Cluster |
+| `leases` | `get`, `list`, `watch`, `create`, `update`, `patch`, `delete` | `lynq-system` |
+| `secrets` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
+
+### Jobs des hooks de cycle de vie [#lifecycle-hook-jobs]
+
+Quand un LynqForm définit `spec.hooks`, l’opérateur crée des Jobs dans le namespace du LynqNode, avec l’image, la commande et le `serviceAccountName` que donne le LynqForm. Toute personne qui peut modifier un LynqForm peut donc, par la permission de l’opérateur sur les Jobs, lancer un pod sous n’importe quel ServiceAccount de ces namespaces. N’accordez l’écriture sur les LynqForms qu’aux personnes autorisées à y lancer des workloads.
+
+- Le Pod Security Admission et les ResourceQuotas du namespace s’appliquent aux pods des hooks.
+- Les Jobs des hooks de suppression n’ont pas d’ownerReference. Ils expirent après `ttlSecondsAfterFinished` (3600 secondes, sauf si le hook fixe une autre valeur).
+- L’opérateur lit les namespaces pour sauter les hooks de suppression quand celui du LynqNode est en cours de suppression.
+
+Voir [Hooks de cycle de vie](/docs/concepts/lifecycle-hooks).
+
+### Rôle minimal pour un seul namespace [#minimal-single-namespace-role]
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: lynq-role
+  namespace: production
+rules:
+- apiGroups: [""]
+  resources: ["services", "configmaps", "secrets", "serviceaccounts", "persistentvolumeclaims"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "statefulsets", "daemonsets"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["networking.k8s.io"]
+  resources: ["ingresses", "networkpolicies"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["batch"]
+  resources: ["jobs", "cronjobs"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: [""]
+  resources: ["events"]
+  verbs: ["create", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: lynq-binding
+  namespace: production
+subjects:
+- kind: ServiceAccount
+  name: lynq-controller-manager
+  namespace: lynq-system
+roleRef:
+  kind: Role
+  name: lynq-role
+  apiGroup: rbac.authorization.k8s.io
+```
+
+### Rôle en lecture seule [#read-only-viewer-role]
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: lynq-viewer
+rules:
+- apiGroups: ["operator.lynq.sh"]
+  resources: ["lynqhubs", "lynqforms", "lynqnodes"]
+  verbs: ["get", "list", "watch"]
+```
+
+### Vérifier les permissions [#verify-permissions]
+
+```bash
+# Check a specific permission
+kubectl auth can-i create deployments -n production \
+  --as=system:serviceaccount:lynq-system:lynq-controller-manager
+
+# List all permissions
+kubectl auth can-i --list \
+  --as=system:serviceaccount:lynq-system:lynq-controller-manager
+
+# Debug "forbidden" errors in logs
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep forbidden
+```
+
+## Journaux d’audit [#audit-logging]
+
+Configurez la politique d’audit de Kubernetes pour enregistrer tous les changements des ressources Lynq :
+
+```yaml
+# audit-policy.yaml
+apiVersion: audit.k8s.io/v1
+kind: Policy
+rules:
+- level: RequestResponse
+  resources:
+  - group: "operator.lynq.sh"
+    resources: ["lynqhubs", "lynqforms", "lynqnodes"]
+```
+
+Suivez les changements de cycle de vie dans les événements :
+
+```bash
+kubectl get events --all-namespaces --field-selector involvedObject.kind=LynqNode
+```
+
+## Conformité [#compliance-patterns]
+
+Pour isoler les ressources des LynqNodes avec un namespace par LynqNode, des NetworkPolicies et des ResourceQuotas, voir [Isolation multi-tenant](/docs/operate/security#multi-tenant-isolation).
+
+Quelques politiques de Lynq utiles pour des exigences de conformité courantes :
+
+```yaml
+# Retain PVC data after node deletion (compliance/audit)
+persistentVolumeClaims:
+  - id: data
+    deletionPolicy: Retain
+
+# Immutable audit log ConfigMap
+configMaps:
+  - id: audit-log
+    creationPolicy: Once
+```
+
+## Gestion des vulnérabilités [#vulnerability-management]
+
+```bash
+# Scan operator image
+trivy image ghcr.io/k8s-lynq/lynq:latest
+
+# Check Go dependency vulnerabilities
+go list -json -m all | nancy sleuth
+```
+
+## Voir aussi [#see-also]
+
+- [Isolation multi-tenant](/docs/operate/security#multi-tenant-isolation) : isolation par namespace, NetworkPolicy, ResourceQuota.
+- [Configuration](/docs/reference/configuration) : options du contrôleur et limites de ressources.
+- [Installation](/docs/install) : mise en place du RBAC avec Helm ou Kustomize.
+
+## Isolation multi-tenant [#multi-tenant-isolation]
+
+Un seul LynqForm suffit à donner à chaque LynqNode son namespace, ses NetworkPolicies et son ResourceQuota. Quand une ligne est ajoutée, le LynqHub crée son LynqNode à la synchronisation suivante ; namespace, politiques réseau et quota sont appliqués avec ses autres ressources.
+
+<Callout type="info" title="Temps nécessaire">
+
+Environ 10 minutes pour appliquer le template d’isolation complet. Un nouveau LynqNode reçoit ses ressources d’isolation dès la première synchronisation qui voit sa ligne.
+
+</Callout>
+
+### Fonctionnement [#how-it-works]
+
+- **Un namespace par LynqNode** : `targetNamespace: "{{ .uid }}"` place les ressources de chaque LynqNode dans un namespace qui lui est propre.
+- **NetworkPolicy** : une règle qui refuse tout par défaut et une autre qui autorise le trafic interne gardent le trafic dans le namespace du LynqNode.
+- **ResourceQuota** : des limites de CPU, de mémoire et de pods empêchent un LynqNode d’épuiser les ressources du cluster.
+
+### Prérequis [#prerequisites]
+
+- Un CNI qui applique les NetworkPolicies (Calico, Cilium, Weave Net ou équivalent). Flannel ne les applique pas par défaut.
+- Le RBAC de l’opérateur doit autoriser `create` et `delete` sur `namespaces`, et tous les verbes sur `networkpolicies`. C’est le cas du `config/rbac/role.yaml` par défaut.
+
+### Modèles d’isolation [#isolation-models]
+
+#### Un namespace par LynqNode (recommandé) [#namespace-per-node-recommended]
+
+Chaque LynqNode reçoit son propre namespace. Les exemples de cette page marquent le namespace et les pods d’un LynqNode avec un label `node-id`. N’utilisez pas `lynq.sh/node` pour cela : Lynq y met le nom du LynqNode sur toutes les ressources qu’il suit par label, namespaces compris, et écrase la valeur que vous lui donnez.
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: isolated-node
+spec:
+  hubId: customer-hub
+  namespaces:
+    - id: node-ns
+      nameTemplate: "{{ .uid }}"
+      spec:
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+            environment: production
+  deployments:
+    - id: app
+      targetNamespace: "{{ .uid }}"
+      nameTemplate: "{{ .uid }}-app"
+      dependIds: ["node-ns"]
+      spec:
+        # ... deployment spec
+```
+
+#### Namespace partagé avec labels [#shared-namespace-with-labels]
+
+Plusieurs LynqNodes partagent un namespace, séparés par des sélecteurs de labels. C’est plus simple, mais la frontière de sécurité est moins solide :
+
+```yaml
+deployments:
+  - id: app
+    nameTemplate: "{{ .uid }}-app"
+    labelsTemplate:
+      node-id: "{{ .uid }}"
+      tenant: "{{ .uid }}"
+    spec:
+      template:
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+```
+
+### Isolation réseau avec NetworkPolicy [#network-isolation-with-networkpolicy]
+
+#### Tout refuser par défaut [#default-deny-all]
+
+Première politique à appliquer dans le namespace de chaque LynqNode :
+
+```yaml
+networkPolicies:
+  - id: default-deny
+    nameTemplate: "default-deny"
+    targetNamespace: "{{ .uid }}"
+    dependIds: ["node-ns"]
+    spec:
+      podSelector: {}
+      policyTypes:
+        - Ingress
+        - Egress
+```
+
+#### Autoriser la communication interne [#allow-internal-communication]
+
+Laissez les pods du namespace d’un LynqNode communiquer entre eux. La politique sélectionne les pods par leur label `node-id` : les Deployments du LynqNode doivent donc le définir dans `spec.template.metadata.labels` :
+
+```yaml
+networkPolicies:
+  - id: allow-internal
+    nameTemplate: "allow-internal"
+    targetNamespace: "{{ .uid }}"
+    dependIds: ["default-deny"]
+    spec:
+      podSelector:
+        matchLabels:
+          node-id: "{{ .uid }}"
+      policyTypes: [Ingress, Egress]
+      ingress:
+        - from:
+            - podSelector:
+                matchLabels:
+                  node-id: "{{ .uid }}"
+      egress:
+        - to:
+            - podSelector:
+                matchLabels:
+                  node-id: "{{ .uid }}"
+```
+
+#### Autoriser la résolution DNS [#allow-dns-resolution]
+
+Indispensable à tout pod qui résout des noms de services :
+
+```yaml
+networkPolicies:
+  - id: allow-dns
+    nameTemplate: "allow-dns"
+    targetNamespace: "{{ .uid }}"
+    dependIds: ["default-deny"]
+    spec:
+      podSelector: {}
+      policyTypes: [Egress]
+      egress:
+        - to:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: kube-system
+              podSelector:
+                matchLabels:
+                  k8s-app: kube-dns
+          ports:
+            - protocol: UDP
+              port: 53
+            - protocol: TCP
+              port: 53
+```
+
+#### Autoriser le trafic entrant externe [#allow-external-ingress]
+
+Autorisez le trafic venant de votre contrôleur Ingress :
+
+```yaml
+networkPolicies:
+  - id: allow-ingress
+    nameTemplate: "allow-ingress"
+    targetNamespace: "{{ .uid }}"
+    dependIds: ["default-deny"]
+    spec:
+      podSelector:
+        matchLabels:
+          node-id: "{{ .uid }}"
+      policyTypes: [Ingress]
+      ingress:
+        - from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: ingress-nginx
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+          ports:
+            - protocol: TCP
+              port: 8080
+```
+
+### Quotas de ressources par LynqNode [#resource-quotas-per-node]
+
+Limitez le CPU, la mémoire et le nombre d’objets par namespace :
+
+```yaml
+manifests:
+  - id: quota
+    nameTemplate: "resource-quota"
+    targetNamespace: "{{ .uid }}"
+    dependIds: ["node-ns"]
+    spec:
+      apiVersion: v1
+      kind: ResourceQuota
+      metadata:
+        name: node-quota
+      spec:
+        hard:
+          requests.cpu: "2"
+          requests.memory: "4Gi"
+          limits.cpu: "4"
+          limits.memory: "8Gi"
+          pods: "20"
+          services: "10"
+          persistentvolumeclaims: "5"
+```
+
+### Template d’isolation complet [#complete-isolation-template]
+
+Le namespace, les politiques réseau et le quota dans un seul LynqForm :
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: secure-node
+spec:
+  hubId: customer-hub
+
+  namespaces:
+    - id: node-ns
+      nameTemplate: "{{ .uid }}"
+      spec:
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+
+  networkPolicies:
+    - id: default-deny
+      nameTemplate: "default-deny"
+      targetNamespace: "{{ .uid }}"
+      dependIds: ["node-ns"]
+      spec:
+        podSelector: {}
+        policyTypes: [Ingress, Egress]
+
+    - id: allow-dns
+      nameTemplate: "allow-dns"
+      targetNamespace: "{{ .uid }}"
+      dependIds: ["default-deny"]
+      spec:
+        podSelector: {}
+        policyTypes: [Egress]
+        egress:
+          - to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: kube-system
+            ports:
+              - protocol: UDP
+                port: 53
+
+    - id: allow-internal
+      nameTemplate: "allow-internal"
+      targetNamespace: "{{ .uid }}"
+      dependIds: ["default-deny"]
+      spec:
+        podSelector:
+          matchLabels:
+            node-id: "{{ .uid }}"
+        policyTypes: [Ingress, Egress]
+        ingress:
+          - from:
+              - podSelector:
+                  matchLabels:
+                    node-id: "{{ .uid }}"
+        egress:
+          - to:
+              - podSelector:
+                  matchLabels:
+                    node-id: "{{ .uid }}"
+
+  manifests:
+    - id: quota
+      nameTemplate: "resource-quota"
+      targetNamespace: "{{ .uid }}"
+      dependIds: ["node-ns"]
+      spec:
+        apiVersion: v1
+        kind: ResourceQuota
+        metadata:
+          name: node-quota
+        spec:
+          hard:
+            requests.cpu: "2"
+            requests.memory: "4Gi"
+            limits.cpu: "4"
+            limits.memory: "8Gi"
+            pods: "20"
+
+  deployments:
+    - id: app
+      nameTemplate: "app"
+      targetNamespace: "{{ .uid }}"
+      dependIds: ["allow-internal", "allow-dns", "quota"]
+      spec:
+        # ... deployment spec
+```
+
+### Vérifier l’isolation [#verify-it-works]
+
+```bash
+# List namespaces created by Lynq
+kubectl get namespaces -l lynq.sh/node
+
+# List NetworkPolicies for a specific node
+kubectl get networkpolicies -n acme-corp
+
+# Test cross-node traffic is blocked
+kubectl run test --rm -it -n acme-corp --image=busybox -- \
+  wget -T 5 http://app.other-node.svc.cluster.local
+# Expected: wget: download timed out
+
+# Test internal traffic succeeds
+kubectl run test --rm -it -n acme-corp --image=busybox -- \
+  wget -T 5 http://app.acme-corp.svc.cluster.local
+# Expected: connected
+
+# Verify resource quota
+kubectl describe resourcequota node-quota -n acme-corp
+```
+
+### Points d’attention [#caveats]
+
+- **CNI** : l’application des NetworkPolicies demande un plugin CNI compatible. Flannel ne les applique pas sans plugin supplémentaire.
+- **Suppression lente des namespaces** : quand un LynqNode est désactivé, Lynq supprime son namespace. Kubernetes le fait de façon asynchrone : le namespace reste `Terminating` pendant le nettoyage de ses ressources. Cela peut prendre 30 à 60 secondes s’il en contient beaucoup.
+- **Le ResourceQuota ne limite que ce que les pods déclarent** : les limites de CPU ne s’appliquent que si les pods définissent `resources.limits`. Sans limites, ils peuvent encore épuiser le CPU du nœud.
+- **Portée des NetworkPolicies** : elles ne valent qu’à l’intérieur du cluster. Elles ne contrôlent pas le trafic vers ou depuis des services externes, sauf si vous ajoutez des règles egress pour les CIDR concernés.
+
+### Voir aussi [#see-also-1]
+
+- [Sécurité](/docs/operate/security) : RBAC, identifiants et journaux d’audit.
+- [Dépendances](/docs/concepts/dependencies) : créer le namespace avant les workloads qu’il contient.
+- [Politiques](/docs/concepts/policies) : `deletionPolicy: Retain` conserve le namespace après la désactivation d’un LynqNode.
+- [Templates](/docs/guides/templates) : noms de namespaces tirés d’un template, et `targetNamespace`.

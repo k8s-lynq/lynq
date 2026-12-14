@@ -148,26 +148,22 @@ component works with a keyboard and has ARIA names; motion stops under
 
 ## Translations
 
-Only the Playground is translated: English, 한국어, 日本語, 简体中文, Español, Deutsch, Français and
-Português (Brasil). Everything else is English.
+The whole site, except `/notices`, is in English, 한국어, 日本語, 简体中文, Español, Deutsch, Français
+and Português (Brasil). English is the source. [i18n/README.md](i18n/README.md) says where each text
+lives and why a translation is never out of date; the `lynq-translate` skill writes and reviews it.
 
-- Locales live in `lib/i18n/config.ts`. English is the default and has no URL prefix
-  (`/playground`); the others are prefixed (`/ko/playground`). Pages set `lang` and hreflang.
-- Strings live in `lib/i18n/playground/<locale>.ts`. `en.ts` defines the shape and every other
-  file `satisfies` it, so a missing key fails `npm run types:check`.
+- A change to English text needs its translations in the same PR: `scripts/check-i18n.mjs` fails
+  otherwise. Text in a component goes through `t()` (or `useT()` in a client component), with the
+  English as the key.
+- English has no URL prefix (`/docs/why`); the others do (`/ko/docs/why`). Pages are written once, in
+  `app/(en)/`, and `app/[lang]/` re-exports them. Locales live in `lib/i18n/config.ts`.
+- Playground text lives in `lib/i18n/playground/<locale>.ts`. `en.ts` defines the shape and every
+  other file must match it (`satisfies`, checked by `npm run types:check`).
 - Never translate commands, SQL, file names, kind names (LynqNode, ConfigMap), field names or
   template expressions. kubectl and mysql output is not translated: it is what the tools print.
 - Inline markup in strings: `` `code` `` and `[text](/path)`, rendered by `components/i18n/rich.tsx`.
-- A page links docs in English and says so (`docsNote`).
 - Visitors are offered their browser's language (`components/i18n/locale-suggest.tsx`); the site
   never redirects by language.
-
-**When docs are translated**, keep the same locale codes and URL shape: Fumadocs' `defineI18n`
-with `languages` from `lib/i18n/config.ts`, `defaultLanguage: 'en'` and `hideLocale:
-'default-locale'`, so `/docs/...` stays English and `/ko/docs/...` is Korean. That needs the root
-layout under `app/[lang]/` so `<html lang>` is set per locale (the Playground sets `lang` on its
-page container instead). Translate a page only with its generated and captured content (those
-stay in English) and a check that flags translations older than their English page.
 
 ## Agent readers
 

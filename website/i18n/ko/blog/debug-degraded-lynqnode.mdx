@@ -1,0 +1,202 @@
+---
+title: "Degraded에서 멈춘 LynqNode 디버깅하기: 사유별 해결 방법"
+description: Degraded 사유와 Warning 이벤트를 읽고, 거기 나온 리소스를 고치면 됩니다. 템플릿 오타, 충돌, 시작하지 않는 이미지를 실제 클러스터에서 하나씩 해결해 봅니다.
+date: 2026-11-30
+author: Lynq Team
+kind: tutorial
+draft: true
+tags: [troubleshooting, operations]
+source: "d430cfd31fa7"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "troubleshoot") */}
+
+Degraded인 LynqNode에서는 두 가지를 보면 됩니다. **사유**는 어떤 종류의 문제인지 알려 주고, **Warning 이벤트**는 어느 리소스에서 어떤 오류가 났는지 알려 줍니다. 둘을 읽고 리소스를 고치면 다음 reconcile 때 반영됩니다. 이 튜토리얼에서는 LynqNode를 일부러 세 가지 방식으로 망가뜨리고 하나씩 고쳐 봅니다. 출력은 모두 실제 클러스터에서 가져왔습니다.
+
+<Cards>
+  <Card title="템플릿 오타" href="#what-does-a-template-typo-look-like" description="ResourceFailures · TemplateRenderError: 허브가 매핑하지 않은 컬럼을 템플릿에서 씁니다." />
+  <Card title="충돌" href="#what-does-a-conflict-look-like" description="ResourceConflicts · ResourceConflict: 오브젝트가 이미 있고 필드의 소유자가 따로 있습니다." />
+  <Card title="Ready가 되지 않음" href="#what-does-a-resource-that-never-becomes-ready-look-like" description="ResourceFailures · ReadinessTimeout: 적용했지만 timeoutSeconds 안에 Ready가 되지 않습니다." />
+</Cards>
+
+## 무엇이 문제인지 찾기 [#how-do-i-find-out-what-is-wrong]
+
+목록에서 시작해 정상이 아닌 LynqNode의 이벤트를 읽습니다.
+
+```mermaid
+flowchart TD
+    List(["kubectl get lynqnodes"]) --> Col{"CONDITIONS 컬럼"}
+    Col -->|Reconciled| Healthy(["정상"])
+    Col -->|NotAllResourcesReady| Wait(["진행 중: 기다리기"])
+    Col -->|ResourcesFailed, ResourcesConflicted, ResourcesFailedAndConflicted| Events["kubectl events --for lynqnode/NAME"]
+    Events --> Which{"Warning 이벤트"}
+    Which -->|TemplateRenderError| Tpl["템플릿이나 허브 매핑 고치기"]
+    Which -->|ResourceConflict| Own["삭제, 이름 변경 또는 conflictPolicy: Force"]
+    Which -->|ReadinessTimeout| Pods["Pod를 확인해 워크로드 고치기"]
+    Which -->|ApplyFailed| Api["API 서버가 거부한 오브젝트 고치기"]
+
+    class Healthy ok
+    class Wait skip
+    class Events key
+    class Tpl,Own,Pods,Api fail
+```
+
+## 준비하기 [#what-do-you-need]
+
+[빠른 시작](/docs/quickstart)에서 만든, `customer-web` 예제의 LynqHub가 있는 Lynq 클러스터가 필요합니다. 여기서는 허브와 테이블 구성은 같게 두고 `troubleshoot` 네임스페이스를 따로 씁니다. 활성 행은 `acme`와 `gamma`입니다.
+
+<Steps>
+<Step>
+
+**누군가 ConfigMap을 손으로 만들어 두었습니다.** 나중에 LynqForm 하나가 이 ConfigMap과 충돌합니다.
+
+<Captured name="ts-01-existing-configmap" />
+
+</Step>
+<Step>
+
+[`examples/troubleshooting`](https://github.com/k8s-lynq/lynq/tree/main/examples/troubleshooting)에 있는 **LynqForm 세 개를 적용합니다.** LynqForm마다 활성 행 하나에 LynqNode가 하나씩 생기고, 이름은 `<row>-<form>` 형식입니다.
+
+```bash
+kubectl apply -n troubleshoot -f lynqform-typo.yaml -f lynqform-conflict.yaml -f lynqform-timeout.yaml
+```
+
+</Step>
+</Steps>
+
+## 문제가 있는 LynqNode 찾기 [#how-do-i-see-which-nodes-are-in-trouble]
+
+`kubectl get lynqnodes`를 실행하면 `CONDITIONS`에 LynqNode의 Ready 사유가, `CONFLICTED`에 충돌 여부가 나옵니다. `Reconciled`는 정상이고, 실패나 충돌을 가리키는 값이면 손을 봐야 합니다.
+
+<Captured name="ts-03-get-nodes" />
+
+6개 중 5개에 문제가 있습니다. 충돌은 `acme`에만 있으므로 `gamma-settings`는 정상입니다. Degraded 사유를 보면 문제가 종류별로 나뉩니다.
+
+<Captured name="ts-07-degraded-reasons" />
+
+## 템플릿 오타 [#what-does-a-template-typo-look-like]
+
+**증상.** 사유는 `ResourceFailures`이고, `TemplateRenderError` 이벤트에 리소스와 키가 나옵니다.
+
+<Tabs items={['Events', 'LynqForm']}>
+<Tab value="Events">
+<CapturedEvents name="ts-04-events-typo" />
+</Tab>
+<Tab value="LynqForm">
+<RepoFile path="examples/troubleshooting/lynqform-typo.yaml" />
+</Tab>
+</Tabs>
+
+**원인.** Pod 레이블에 `{{ .tier }}`를 썼는데 허브는 `tier` 컬럼을 매핑하지 않습니다. Lynq는 없는 키를 오류로 처리하므로, 오타를 냈다고 빈 레이블이 만들어지지는 않습니다. Service는 이 Deployment에 의존하기 때문에(`dependIds: [app]`), 가리킬 대상도 없이 만드는 대신 건너뜁니다.
+
+<Callout type="success" title="해결 방법">
+LynqHub의 `extraValueMappings`에 컬럼을 매핑하거나 템플릿을 고치세요. 다음 reconcile 때 Deployment를 렌더링해 적용하고 이어서 Service를 적용합니다. [`lynq render`](/docs/reference/cli)나 [플레이그라운드](/playground)에서 샘플 행으로 렌더링해 보면 클러스터에 적용하기 전에 잡을 수 있습니다.
+</Callout>
+
+## 충돌 [#what-does-a-conflict-look-like]
+
+**증상.** 사유는 `ResourceConflicts`, `CONFLICTED=True`이고, `ResourceConflict` 이벤트에 필드와 소유자가 나옵니다.
+
+<Tabs items={['Events', 'LynqForm']}>
+<Tab value="Events">
+<CapturedEvents name="ts-05-events-conflict" />
+</Tab>
+<Tab value="LynqForm">
+<RepoFile path="examples/troubleshooting/lynqform-conflict.yaml" />
+</Tab>
+</Tabs>
+
+**원인.** `acme-settings`가 이미 있고, `.data.plan` 필드의 소유자는 `kubectl-create`입니다. 기본값인 `conflictPolicy: Stuck`에서는 다른 매니저가 소유한 필드를 덮어쓰지 않습니다. 오브젝트는 그대로 두고 충돌만 보고합니다. 충돌은 실패가 아니므로 `failedResources`는 0으로 유지됩니다. 충돌과 실패가 모두 있으면 사유는 `ResourceFailuresAndConflicts`가 됩니다.
+
+<Illustration id="conflict-policy" />
+
+<Callout type="success" title="해결 방법: 누가 오브젝트를 관리할지 정하기">
+
+| 상황 | 조치 |
+|---|---|
+| 기존 오브젝트가 필요 없음 | 삭제하세요. 다음 reconcile 때 Lynq가 새로 만듭니다 |
+| Lynq가 넘겨받아야 함 | 리소스에 `conflictPolicy: Force`를 지정하세요. Lynq는 자신이 설정하는 필드만 넘겨받습니다 |
+| 둘 다 있어야 함 | 이름이 겹치지 않도록 `nameTemplate`을 바꾸세요 |
+
+</Callout>
+
+## Ready가 되지 않는 리소스 [#what-does-a-resource-that-never-becomes-ready-look-like]
+
+**증상.** 사유는 `ResourceFailures`이고, 적용에 성공한 뒤 `ReadinessTimeout` 이벤트가 나옵니다.
+
+<Tabs items={['Events', 'LynqForm']}>
+<Tab value="Events">
+<CapturedEvents name="ts-06-events-timeout" />
+</Tab>
+<Tab value="LynqForm">
+<RepoFile path="examples/troubleshooting/lynqform-timeout.yaml" />
+</Tab>
+</Tabs>
+
+**원인.** 없는 이미지입니다. Lynq는 Deployment를 적용하고 기다렸습니다. 적용한 뒤 `timeoutSeconds`(여기서는 60, 기본값은 300) 안에 Ready가 되지 않자 실패로 처리하고, 이 Deployment에 의존하는 Service를 건너뛰었습니다.
+
+<Illustration id="dependency-wait-for-ready" />
+
+<Callout type="success" title="해결 방법">
+워크로드가 왜 시작하지 않는지 확인하고(`kubectl describe pod`에 이미지 풀 오류가 나옵니다) LynqForm이나 이미지 값을 담은 행을 고치세요. `timeoutSeconds`는 원래 시작이 오래 걸리는 워크로드일 때만 늘리세요.
+</Callout>
+
+## Ready가 아닌데 Degraded도 아닌 경우 [#why-is-my-node-not-ready-but-not-degraded]
+
+아직 실패한 리소스가 없기 때문입니다. 나중에 제한 시간을 넘긴 LynqNode도 적용 3초 뒤에는 이랬습니다. 사유는 `NotAllResourcesReady`이고 실패는 없습니다.
+
+<Captured name="ts-02-get-nodes-early" />
+
+리소스는 Lynq가 적용한 변경이 Ready가 되지 않을 때만 실패로 처리합니다. Ready였다가 나중에 Ready가 아니게 된 리소스는 그 리소스의 컨트롤러가 복구하도록 둡니다.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Progressing: Lynq가 변경 적용
+    Progressing --> Ready: Ready가 됨
+    Progressing --> Failed: timeoutSeconds 안에 Ready가 되지 않음
+    Ready --> Recovering: Pod 손실, 드레인, rollout restart
+    Recovering --> Ready: 리소스의 컨트롤러가 복구
+    Recovering --> Failed: ProgressDeadlineExceeded
+    Progressing: Progressing (Ready=False, Degraded 아님)
+    Recovering: Recovering (Ready=False, Degraded 아님)
+    Failed: Failed (Degraded=True)
+```
+
+## 사유 한눈에 보기 [#which-reason-means-what]
+
+간단히 정리한 표입니다. 컨트롤러가 보고하는 모든 사유는 코드에서 생성한 [LynqNode 컨디션 사유](/docs/reference/conditions)에 있습니다.
+
+| 사유 | 확인할 것 | 일반적인 해결 방법 |
+|---|---|---|
+| `ResourceFailures` | `TemplateRenderError`, `ApplyFailed`, `ReadinessTimeout` 이벤트 | 템플릿, 행, 워크로드 중 문제가 있는 곳을 고칩니다 |
+| `ResourceConflicts` | `ResourceConflict` 이벤트 | 삭제하거나 이름을 바꾸거나 `conflictPolicy: Force`를 씁니다 |
+| `ResourceFailuresAndConflicts` | 위의 두 종류 이벤트 모두 | 리소스마다 위와 같이 고칩니다 |
+| `HookFailed` | `HookFailed`나 `HookTimedOut` 이벤트, `status.hooks.current.job`에 있는 Job의 로그 | 훅을 고친 뒤 새 리비전을 반영하거나 `lynq.sh/retry-hooks`에 새 값을 넣습니다([라이프사이클 훅](/docs/concepts/lifecycle-hooks)) |
+| `DependencyCycle` | 컨디션 메시지 | `dependIds`를 고칩니다 |
+| `VariablesBuildError` | 컨디션 메시지 | LynqNode를 직접 수정하지 마세요. 허브가 다시 씁니다 |
+
+## 다루지 않는 내용 [#what-does-this-not-cover]
+
+- **LynqNode가 생기기 전의 문제.** LynqHub가 데이터베이스를 읽지 못하거나 LynqNode의 이름을 렌더링하지 못하면 확인할 LynqNode가 없습니다. `kubectl describe lynqhub <name>`에 `DatabaseQueryFailed`나 `TemplateRenderFailed`가 나옵니다.
+- **워크로드가 시작하지 않는 이유.** Lynq는 Deployment가 Ready가 되지 않았다는 사실만 알려 줍니다. 원인은 Pod에서 찾으세요.
+- **롤아웃.** LynqForm 변경이 멈추면 LynqForm의 `status.rollout`에 나타납니다. `LynqFormRolloutFailed` [런북](/docs/operate/runbooks#lynqformrolloutfailed)을 참고하세요.
+- **알림.** `LynqNodeDegraded`는 같은 컨디션을 기준으로 울립니다. [런북](/docs/operate/runbooks#lynqnodedegraded)을 참고하세요.
+
+## 자주 묻는 질문 [#faq]
+
+### 실패한 리소스를 Lynq가 알아서 재시도하나요? [#does-lynq-retry-a-failed-resource-by-itself]
+
+네. Degraded인 LynqNode는 다음 차례에, 늦어도 30초 안에 처음부터 다시 reconcile합니다. 원인만 고치면 LynqNode는 건드리지 않아도 반영됩니다.
+
+### LynqNode를 직접 수정해서 고쳐도 되나요? [#should-i-edit-the-lynqnode-to-fix-it]
+
+아니요. LynqNode는 LynqHub가 행과 LynqForm을 바탕으로 쓰기 때문에 직접 고쳐도 덮어씁니다. LynqForm, LynqHub 매핑, 행 가운데 원인이 있는 곳을 고치세요.
+
+### Service는 왜 만들지 않고 건너뛰었나요? [#why-was-the-service-skipped-instead-of-created]
+
+`dependIds`에 있는 Deployment가 실패했고 `skipOnDependencyFailure`의 기본값이 `true`이기 때문입니다. 의존 리소스가 실패해도 적용해야 하는 리소스라면 `false`로 바꾸세요.
+
+### Prometheus에서도 사유를 볼 수 있나요? [#can-i-see-the-reason-in-prometheus]
+
+네. `lynqnode_degraded_status`의 `reason` 레이블에 들어 있습니다. LynqNode의 현재 사유는 1, 나머지는 0입니다.
+
+클러스터에 적용하기 전에 [플레이그라운드](/playground)에서 내 데이터로 템플릿을 확인해 보세요.

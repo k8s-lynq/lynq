@@ -1,0 +1,569 @@
+---
+title: "Dashboard"
+description: "Lynq Dashboard のインストールと設定。Hub、Form、Node の構成とリソースの状態を表示する、読み取り専用の Web UI です。表示は30秒ごとに更新されます。"
+source: "86d007261a12"
+---
+Lynq Dashboard は、Hub → Form → Node の構成とリソースの状態を表示する Web UI です。Degraded の LynqNode を見つけ、原因のリソースまでたどれます。
+
+<Callout type="info" title="所要時間">
+
+Docker なら約2分。Kubernetes クラスター内へのデプロイは約10分。
+
+</Callout>
+
+## 仕組み [#how-it-works]
+
+- Kubernetes API から LynqHub、LynqForm、LynqNode の CR を読み取ります。
+- Hub → Form → Node の階層を描き、LynqNode ごとにリソースの状態（Ready、Degraded、Failed の数）を表示します。
+- データは保存しません。クラスターの状態を表示するだけの読み取り専用で、UI は30秒ごとに最新の状態を取得します。
+- LynqForm に[ライフサイクルフック](/docs/concepts/lifecycle-hooks)がある LynqNode では、`status.hooks` も表示します。カードにはフックの段階が出ます。詳細ページには、実行したフック、その Job、何回目の実行かに加えて、失敗した適用時のフックを再試行するコマンドや、止まった削除時のフックをスキップするコマンドが出ます。
+
+## 画面の紹介 [#what-it-shows]
+
+いずれも実際のクラスターの画面です。`customers` Namespace ではサンプルの `customer-web` を、`troubleshoot` Namespace では [`examples/troubleshooting`](https://github.com/k8s-lynq/lynq/tree/main/examples/troubleshooting) の、わざと壊した LynqForm 3つを動かしています。
+
+**Overview** は、LynqHub、LynqForm、LynqNode、リソースの数を状態別に集計します。
+
+<DashboardShot
+  name="overview"
+  alt="Lynq Dashboard の Overview 画面。LynqHub は2個でどちらも Ready。LynqForm は4個で、Ready が1個、失敗が3個。LynqNode は8個で、Ready が3個、失敗が5個。リソースは14個で、Ready が5個、失敗が4個、保留中が5個。その下に、種類別の状態を示す棒グラフ、LynqNode の状態を示すリングチャート、customers と troubleshoot の Namespace にある最近の LynqHub、LynqForm、LynqNode が並んでいる。"
+/>
+
+**Topology** は、Hub → Form → Node のつながりを図にします。LynqNode の色が状態を表します。
+
+<DashboardShot
+  name="topology"
+  alt="Lynq Dashboard の Topology 画面。customers という名前の LynqHub が2個ある。customers Namespace の LynqHub では、LynqForm の web に属する acme-web と gamma-web の2個がどちらも Ready。troubleshoot の LynqHub では、LynqForm の typo、slow、settings に属する6個のうち Ready は1個で、失敗した LynqNode が赤く表示されている。"
+/>
+
+**Problems** は、正常なものをすべて薄く表示します。対応が必要なものがひと目でわかります。
+
+<DashboardShot
+  name="topology-problems"
+  alt="Problem Mode の Topology 画面。8件の問題が表示されている。LynqForm の typo、slow、settings と、失敗した LynqNode の acme-typo、gamma-typo、acme-slow、gamma-slow、acme-settings が赤枠で囲まれ、正常な LynqHub、LynqForm の web とその LynqNode は薄く表示されている。"
+/>
+
+**Nodes** は、すべての LynqNode をリソース数とともに一覧にします。状態、LynqHub、LynqForm、Namespace で絞り込めます。
+
+<DashboardShot
+  name="nodes"
+  alt="Lynq Dashboard の Nodes 一覧。LynqNode は8個で、Ready が3個、失敗が5個、保留中は0個。customers の acme-web と gamma-web、troubleshoot の gamma-settings が Ready。troubleshoot の acme-settings、acme-slow、acme-typo、gamma-slow、gamma-typo は失敗している。各カードに、あるべきリソース、Ready、失敗、スキップの数が表示されている。"
+/>
+
+## インストール方法を選ぶ [#choose-installation-method]
+
+| 方法 | 用途 | 難易度 |
+|--------|----------|------------|
+| [Docker（ローカル）](#docker-local) | 手元で手早く試す | 易しい |
+| [ローカル開発サーバー](#local-dev-server) | Dashboard を開発する | 易しい |
+| [Kubernetes へのデプロイ](#kubernetes-deployment) | クラスター内で動かす | 普通 |
+| [Helm chart](#helm-chart) | クラスター内で動かし、Helm で管理する | 普通 |
+
+## Docker（ローカル） [#docker-local]
+
+手元のマシンで Dashboard を動かし、既存の kubeconfig でクラスターに接続します。
+
+### 基本の使い方 [#basic-usage]
+
+```bash
+docker run -d \
+  --name lynq-dashboard \
+  -p 8080:8080 \
+  -v ~/.kube/config:/kubeconfig:ro \
+  ghcr.io/k8s-lynq/lynq-dashboard:latest \
+  /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig
+```
+
+イメージは、Kubernetes 内で動かすためのクラスターモードで起動します。そのため、イメージ名の後のコマンドで `-mode local` に切り替えています。コンテナは非 root ユーザーで動くので、マウントしたファイルのパスを `-kubeconfig` で渡します。
+
+ブラウザで `http://localhost:8080` を開きます。
+
+### コンテキストを指定する [#using-a-specific-context]
+
+kubeconfig に複数のクラスターがあるときは、使うコンテキストを指定します。
+
+```bash
+docker run -d \
+  --name lynq-dashboard \
+  -p 8080:8080 \
+  -v ~/.kube/config:/kubeconfig:ro \
+  ghcr.io/k8s-lynq/lynq-dashboard:latest \
+  /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig -context my-cluster-context
+```
+
+### EKS など、exec プラグインを使うクラスター（AWS、GKE など） [#eks-or-exec-plugin-clusters-aws-gke-etc]
+
+kubeconfig が exec 型の認証プラグイン（`aws-iam-authenticator`、`gke-gcloud-auth-plugin` など）を使う場合、Docker コンテナの中にはそのバイナリがありません。代わりにホストで `kubectl proxy` を動かし、認証を任せます。
+
+**ターミナル1**：コンテナからのアクセスを許可して、プロキシを起動します。
+
+```bash
+kubectl proxy --port=8001 \
+  --context=<your-context> \
+  --accept-hosts='.*'
+```
+
+**ターミナル2**：プロキシに接続する kubeconfig を作り、Dashboard を起動します。
+
+```bash
+cat > /tmp/lynq-proxy.kubeconfig << 'EOF'
+apiVersion: v1
+kind: Config
+clusters:
+- cluster:
+    server: http://host.docker.internal:8001
+  name: proxy
+contexts:
+- context:
+    cluster: proxy
+    user: ""
+  name: proxy
+current-context: proxy
+users: []
+EOF
+
+docker run --rm -p 8080:8080 \
+  -v /tmp/lynq-proxy.kubeconfig:/app/.kube/config:ro \
+  -e KUBECONFIG=/app/.kube/config \
+  ghcr.io/k8s-lynq/lynq-dashboard:latest \
+  /app/bff-server -mode local -addr :8080 -context proxy
+```
+
+ブラウザで `http://localhost:8080` を開きます。クラスターの認証は `kubectl proxy` が受け持つので、認証情報がコンテナに入ることはありません。
+
+<Callout type="info">
+
+Docker コンテナは `127.0.0.1` ではなく `host.docker.internal` を経由して接続するため、`--accept-hosts='.*'` が必要です。付けないと、kubectl proxy が `403 Forbidden` でリクエストを拒否します。
+
+</Callout>
+
+### フラグと環境変数 [#flags-and-environment-variables]
+
+サーバー（`/app/bff-server`）はフラグで設定します。イメージのデフォルトは `-mode cluster -addr :8080` です。
+
+| フラグ | デフォルト | 説明 |
+|------|---------|-------------|
+| `-mode` | `local`（イメージでは `cluster`） | `local` は kubeconfig、`cluster` は Pod の ServiceAccount を使う |
+| `-addr` | `:8080` | 待ち受けるアドレス |
+| `-kubeconfig` | `$KUBECONFIG`、なければ `~/.kube/config` | kubeconfig のパス（ローカルモード） |
+| `-context` | 現在のコンテキスト | kubeconfig のコンテキスト（ローカルモード） |
+
+| 変数 | デフォルト | 説明 |
+|----------|---------|-------------|
+| `KUBECONFIG` | （なし） | `-kubeconfig` を省略したときの kubeconfig のパス |
+| `STATIC_DIR` | `/app/public` | UI の静的ファイルのパス |
+
+### 停止と削除 [#stop-and-cleanup]
+
+```bash
+docker stop lynq-dashboard
+docker rm lynq-dashboard
+```
+
+## ローカル開発サーバー [#local-dev-server]
+
+BFF と UI の開発サーバーをソースから動かします。Dashboard 自体を、ホットリロードで確かめながら開発するための方法です。
+
+### 前提条件 [#prerequisites]
+
+- Go 1.25 以降
+- Node.js 20 以降
+- ソースコードのクローン：`git clone https://github.com/k8s-lynq/lynq && cd lynq/dashboard`
+
+### EKS など、exec プラグインを使うクラスター [#eks-or-exec-plugin-clusters]
+
+クラスターが exec 型の認証プラグイン（`aws-iam-authenticator`、`gke-gcloud-auth-plugin` など）を使う場合は、ホストで `kubectl proxy` を動かして認証を任せます。
+
+**ターミナル1**：kubectl proxy を起動します。
+
+```bash
+kubectl proxy --port=8001 --context=<your-context>
+```
+
+**ターミナル2**：プロキシに接続する kubeconfig を作り、BFF を起動します。
+
+```bash
+cat > /tmp/lynq-proxy.kubeconfig << 'EOF'
+apiVersion: v1
+kind: Config
+clusters:
+- cluster:
+    server: http://localhost:8001
+  name: proxy
+contexts:
+- context:
+    cluster: proxy
+    user: ""
+  name: proxy
+current-context: proxy
+users: []
+EOF
+
+cd dashboard
+KUBECONFIG=/tmp/lynq-proxy.kubeconfig go run ./bff/cmd/server -mode local -addr :8080 -context proxy
+```
+
+**ターミナル3**：UI の開発サーバーを起動します。
+
+```bash
+cd dashboard
+npm --prefix ui run dev
+```
+
+`http://localhost:5173` を開きます（5173 が使用中なら、次に空いているポート）。
+
+<Callout type="info">
+
+Docker の場合と違い、`kubectl proxy` に `--accept-hosts='.*'` は要りません。BFF がホスト上で動き、`localhost:8001` に直接接続するためです。
+
+</Callout>
+
+### 標準的なクラスター（kubeconfig の証明書を使う場合） [#standard-clusters-kubeconfig-with-certificates]
+
+kubeconfig が証明書で認証する場合の手順です。
+
+**ターミナル1**：BFF を起動します。
+
+```bash
+cd dashboard
+make dev-bff
+# or: go run ./bff/cmd/server -mode local -context <your-context>
+```
+
+**ターミナル2**：UI の開発サーバーを起動します。
+
+```bash
+cd dashboard
+make dev-ui
+```
+
+`http://localhost:5173` を開きます。
+
+## Kubernetes へのデプロイ [#kubernetes-deployment]
+
+Dashboard を Deployment としてクラスター内で動かします。認証には ServiceAccount を使うため、kubeconfig は要りません。
+
+### 1. Namespace を作成する（任意） [#1-create-namespace-optional]
+
+Lynq オペレーターをインストール済みなら、`lynq-system` Namespace はすでにあります。
+
+```bash
+kubectl create namespace lynq-system --dry-run=client -o yaml | kubectl apply -f -
+```
+
+### 2. RBAC を設定する [#2-rbac-setup]
+
+Lynq のリソースと、関連する Kubernetes リソースの読み取り権限を Dashboard に付けます。
+
+```yaml
+# dashboard-rbac.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: lynq-dashboard
+  namespace: lynq-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: lynq-dashboard
+rules:
+  # Lynq CRDs
+  - apiGroups: ["operator.lynq.sh"]
+    resources: ["lynqhubs", "lynqforms", "lynqnodes"]
+    verbs: ["get", "list", "watch"]
+  # Managed resources (read-only)
+  - apiGroups: [""]
+    resources: ["services", "configmaps", "secrets", "persistentvolumeclaims", "serviceaccounts", "events", "namespaces"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["policy"]
+    resources: ["poddisruptionbudgets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: lynq-dashboard
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: lynq-dashboard
+subjects:
+  - kind: ServiceAccount
+    name: lynq-dashboard
+    namespace: lynq-system
+```
+
+```bash
+kubectl apply -f dashboard-rbac.yaml
+```
+
+### 3. Deployment と Service を作成する [#3-deployment-and-service]
+
+```yaml
+# dashboard-deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lynq-dashboard
+  namespace: lynq-system
+  labels:
+    app.kubernetes.io/name: lynq-dashboard
+    app.kubernetes.io/component: dashboard
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: lynq-dashboard
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: lynq-dashboard
+    spec:
+      serviceAccountName: lynq-dashboard
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+      containers:
+        - name: dashboard
+          image: ghcr.io/k8s-lynq/lynq-dashboard:latest
+          args:
+            - "-mode"
+            - "cluster"
+            - "-addr"
+            - ":8080"
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lynq-dashboard
+  namespace: lynq-system
+  labels:
+    app.kubernetes.io/name: lynq-dashboard
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    app.kubernetes.io/name: lynq-dashboard
+```
+
+```bash
+kubectl apply -f dashboard-deployment.yaml
+```
+
+### 4. アクセスする [#4-access-methods]
+
+#### ポートフォワード（開発・テスト） [#port-forward-developmenttesting]
+
+```bash
+kubectl port-forward -n lynq-system svc/lynq-dashboard 8080:80
+# Open http://localhost:8080 in browser
+```
+
+#### Ingress（本番） [#ingress-production]
+
+```yaml
+# dashboard-ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: lynq-dashboard
+  namespace: lynq-system
+  annotations:
+    # Modify according to your Ingress Controller
+    kubernetes.io/ingress.class: nginx
+spec:
+  rules:
+    - host: lynq.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: lynq-dashboard
+                port:
+                  number: 80
+  tls:
+    - hosts:
+        - lynq.example.com
+      secretName: lynq-dashboard-tls
+```
+
+```bash
+kubectl apply -f dashboard-ingress.yaml
+```
+
+## Helm chart [#helm-chart]
+
+Dashboard は Lynq の Helm chart に含まれています。
+
+### インストール [#installation]
+
+```bash
+# Add Helm repo
+helm repo add lynq https://k8s-lynq.github.io/lynq
+helm repo update
+
+# Install with Dashboard
+helm install lynq lynq/lynq \
+  --namespace lynq-system \
+  --create-namespace \
+  --set dashboard.enabled=true
+```
+
+### 主な設定項目 [#key-configuration-options]
+
+```yaml
+# values.yaml
+dashboard:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: ghcr.io/k8s-lynq/lynq-dashboard
+    tag: latest
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+  service:
+    type: ClusterIP
+    port: 80
+  ingress:
+    enabled: false
+    className: nginx
+    hosts:
+      - host: lynq.example.com
+        paths:
+          - path: /
+            pathType: Prefix
+    tls: []
+```
+
+### Ingress を有効にする [#enable-ingress]
+
+```bash
+helm upgrade lynq lynq/lynq \
+  --namespace lynq-system \
+  --set dashboard.enabled=true \
+  --set dashboard.ingress.enabled=true \
+  --set dashboard.ingress.hosts[0].host=lynq.example.com
+```
+
+## 表示のカスタマイズ [#feature-customization]
+
+### 外部リンクを隠す [#hide-external-links]
+
+Dashboard の下部にある Documentation と GitHub のリンクを隠すには、次のように設定します。
+
+```yaml
+# Add environment variables to Deployment
+env:
+  - name: VITE_HIDE_DOCS_LINK
+    value: "true"
+  - name: VITE_HIDE_GITHUB_LINK
+    value: "true"
+```
+
+### リンク先を変更する [#custom-links]
+
+外部リンクの URL を、社内のものなどに変更できます。
+
+```yaml
+env:
+  - name: VITE_DOCS_URL
+    value: "https://internal-docs.company.com/lynq"
+  - name: VITE_GITHUB_URL
+    value: "https://github.internal.company.com/platform/lynq"
+```
+
+## トラブルシューティング [#troubleshooting]
+
+### CRD が見つからない [#crds-not-found]
+
+Dashboard に「No resources found」と表示されたら、次の順に確認します。
+
+1. Lynq の CRD がインストールされているか確認します。
+```bash
+kubectl get crd | grep lynq
+```
+
+2. RBAC の権限を確認します。
+```bash
+kubectl auth can-i list lynqhubs --as=system:serviceaccount:lynq-system:lynq-dashboard
+```
+
+### 権限エラー [#permission-errors]
+
+```bash
+# Check if ServiceAccount has correct permissions
+kubectl describe clusterrolebinding lynq-dashboard
+```
+
+### 接続エラー [#connection-errors]
+
+Docker のローカルモードでクラスターに接続できないときは、次の順に確認します。
+
+1. kubeconfig ファイルがマウントされているか確認します。
+2. 現在のコンテキストが、接続できるクラスターを指しているか確認します。
+```bash
+kubectl config current-context
+kubectl cluster-info
+```
+
+## 関連ページ [#see-also]
+
+- [クイックスタート](/docs/quickstart)：Lynq を使い始める
+- [監視](/docs/operate/monitoring)：Prometheus のメトリクスと Grafana ダッシュボード
+- [アーキテクチャ](/docs/concepts/how-it-works)：Dashboard が表示する Hub → Form → Node の仕組み

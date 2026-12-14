@@ -49,7 +49,7 @@ export const Autoplay = {
         ],
       }}
     >
-      <h1 className="relative z-10 text-center text-4xl">Provision Kubernetes resources from rows in your datasource.</h1>
+      <h1 className="relative z-10 text-center text-4xl">New customer? Just add a row.</h1>
     </LandingDemo>
   ),
 };

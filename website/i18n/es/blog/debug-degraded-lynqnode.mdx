@@ -1,0 +1,202 @@
+---
+title: "Depurar un LynqNode atascado en Degraded: todos los motivos y qué hacer"
+description: Lee el motivo del estado Degraded y los eventos Warning, y arregla el recurso que señalan. Un error en una plantilla, un conflicto y una imagen que nunca arranca, paso a paso en un clúster real.
+date: 2026-11-30
+author: Lynq Team
+kind: tutorial
+draft: true
+tags: [troubleshooting, operations]
+source: "d430cfd31fa7"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "troubleshoot") */}
+
+Un LynqNode en Degraded te dice dos cosas: el **motivo** indica qué tipo de problema es, y los **eventos Warning** señalan el recurso y el error. Lee ambos, arregla el recurso y Lynq aplica el arreglo en la siguiente reconciliación. En este tutorial rompemos tres nodos a propósito y los arreglamos uno a uno, con la salida que mostró Lynq en un clúster real.
+
+<Cards>
+  <Card title="Un error en la plantilla" href="#what-does-a-template-typo-look-like" description="ResourceFailures · TemplateRenderError: la plantilla usa una columna que el hub no mapea." />
+  <Card title="Un conflicto" href="#what-does-a-conflict-look-like" description="ResourceConflicts · ResourceConflict: el objeto ya existe y sus campos son de otro propietario." />
+  <Card title="Nunca llega a Ready" href="#what-does-a-resource-that-never-becomes-ready-look-like" description="ResourceFailures · ReadinessTimeout: se aplicó, pero no llegó a Ready dentro de timeoutSeconds." />
+</Cards>
+
+## ¿Cómo averiguo qué falla? [#how-do-i-find-out-what-is-wrong]
+
+Empieza por la lista y sigue con los eventos del nodo que tiene problemas:
+
+```mermaid
+flowchart TD
+    List(["kubectl get lynqnodes"]) --> Col{"Columna CONDITIONS"}
+    Col -->|Reconciled| Healthy(["Todo bien"])
+    Col -->|NotAllResourcesReady| Wait(["En curso: espera"])
+    Col -->|ResourcesFailed, ResourcesConflicted, ResourcesFailedAndConflicted| Events["kubectl events --for lynqnode/NAME"]
+    Events --> Which{"Evento Warning"}
+    Which -->|TemplateRenderError| Tpl["Corrige la plantilla o el mapeo del hub"]
+    Which -->|ResourceConflict| Own["Borra, renombra o usa conflictPolicy: Force"]
+    Which -->|ReadinessTimeout| Pods["Arregla la carga de trabajo: revisa sus pods"]
+    Which -->|ApplyFailed| Api["Corrige el objeto que rechazó el API server"]
+
+    class Healthy ok
+    class Wait skip
+    class Events key
+    class Tpl,Own,Pods,Api fail
+```
+
+## ¿Qué necesitas? [#what-do-you-need]
+
+Un clúster con Lynq y el LynqHub del ejemplo `customer-web`, como queda al terminar el [inicio rápido](/docs/quickstart). Los comandos de este tutorial usan un namespace propio, `troubleshoot`, con el mismo hub y la misma tabla. Las filas activas son `acme` y `gamma`.
+
+<Steps>
+<Step>
+
+**Alguien creó a mano un ConfigMap** con el que va a chocar uno de los LynqForms:
+
+<Captured name="ts-01-existing-configmap" />
+
+</Step>
+<Step>
+
+**Aplica los tres LynqForms** de [`examples/troubleshooting`](https://github.com/k8s-lynq/lynq/tree/main/examples/troubleshooting). Cada uno crea un LynqNode por fila activa, con el nombre `<row>-<form>`:
+
+```bash
+kubectl apply -n troubleshoot -f lynqform-typo.yaml -f lynqform-conflict.yaml -f lynqform-timeout.yaml
+```
+
+</Step>
+</Steps>
+
+## ¿Cómo veo qué nodos tienen problemas? [#how-do-i-see-which-nodes-are-in-trouble]
+
+`kubectl get lynqnodes` muestra en `CONDITIONS` el motivo de la condición Ready de cada nodo y en `CONFLICTED` si tiene algún conflicto. `Reconciled` significa que todo está bien. Si el motivo menciona recursos con errores o en conflicto, te toca intervenir:
+
+<Captured name="ts-03-get-nodes" />
+
+Cinco de los seis nodos necesitan atención. `gamma-settings` está bien, porque el choque solo existe para `acme`. El motivo de Degraded los agrupa por tipo de problema:
+
+<Captured name="ts-07-degraded-reasons" />
+
+## ¿Cómo se ve un error en la plantilla? [#what-does-a-template-typo-look-like]
+
+**Síntoma.** `ResourceFailures`, con un `TemplateRenderError` que indica el recurso y la clave:
+
+<Tabs items={['Eventos', 'LynqForm']}>
+<Tab value="Eventos">
+<CapturedEvents name="ts-04-events-typo" />
+</Tab>
+<Tab value="LynqForm">
+<RepoFile path="examples/troubleshooting/lynqform-typo.yaml" />
+</Tab>
+</Tabs>
+
+**Causa.** La etiqueta del pod usa `{{ .tier }}`, y el hub no mapea ninguna columna `tier`. Para Lynq, una clave que no existe es un error, así que una errata nunca acaba en una etiqueta vacía. El Service depende del Deployment (`dependIds: [app]`), por lo que se omite en lugar de crearse sin nada detrás.
+
+<Callout type="success" title="Solución">
+Mapea la columna en `extraValueMappings` del LynqHub o corrige la plantilla. La siguiente reconciliación renderiza el Deployment y después aplica el Service. Para detectarlo antes de llegar a un clúster, renderiza el LynqForm con filas de prueba usando [`lynq render`](/docs/reference/cli) o el [Playground](/playground).
+</Callout>
+
+## ¿Cómo se ve un conflicto? [#what-does-a-conflict-look-like]
+
+**Síntoma.** `ResourceConflicts`, `CONFLICTED=True` y un `ResourceConflict` que indica el campo y su propietario:
+
+<Tabs items={['Eventos', 'LynqForm']}>
+<Tab value="Eventos">
+<CapturedEvents name="ts-05-events-conflict" />
+</Tab>
+<Tab value="LynqForm">
+<RepoFile path="examples/troubleshooting/lynqform-conflict.yaml" />
+</Tab>
+</Tabs>
+
+**Causa.** `acme-settings` ya existe, y su `.data.plan` pertenece a `kubectl-create`. Con `conflictPolicy: Stuck`, el valor predeterminado, Lynq no sobrescribe un campo que es de otro field manager: deja el objeto como está y lo notifica. Un conflicto no es un fallo: `failedResources` se queda en 0. Si un nodo tiene a la vez un conflicto y un recurso fallido, el motivo es `ResourceFailuresAndConflicts`.
+
+<Illustration id="conflict-policy" />
+
+<Callout type="success" title="Solución: decide de quién es el objeto">
+
+| Si… | Entonces |
+|---|---|
+| El objeto antiguo ya no hace falta | Bórralo. Lynq crea el suyo en la siguiente reconciliación |
+| Lynq debe hacerse cargo de él | Pon `conflictPolicy: Force` en el recurso. Lynq se queda solo con los campos que define |
+| Deben existir los dos | Cambia `nameTemplate` para que los nombres no choquen |
+
+</Callout>
+
+## ¿Cómo se ve un recurso que nunca llega a Ready? [#what-does-a-resource-that-never-becomes-ready-look-like]
+
+**Síntoma.** `ResourceFailures`, con un `ReadinessTimeout` a pesar de que se aplicó bien:
+
+<Tabs items={['Eventos', 'LynqForm']}>
+<Tab value="Eventos">
+<CapturedEvents name="ts-06-events-timeout" />
+</Tab>
+<Tab value="LynqForm">
+<RepoFile path="examples/troubleshooting/lynqform-timeout.yaml" />
+</Tab>
+</Tabs>
+
+**Causa.** La imagen no existe. Lynq aplicó el Deployment y esperó. Como no llegó a Ready dentro de `timeoutSeconds` (aquí 60; el valor predeterminado es 300) desde que se aplicó, lo dio por fallido y omitió el Service que depende de él.
+
+<Illustration id="dependency-wait-for-ready" />
+
+<Callout type="success" title="Solución">
+Averigua por qué no arranca la carga de trabajo (`kubectl describe pod` muestra el error al descargar la imagen) y corrige el LynqForm o la fila de la que sale la imagen. Sube `timeoutSeconds` solo si la carga de trabajo de verdad tarda más en arrancar.
+</Callout>
+
+## ¿Por qué mi nodo no está Ready, pero tampoco Degraded? [#why-is-my-node-not-ready-but-not-degraded]
+
+Porque todavía no ha fallado nada. Tres segundos después de aplicarlos, los nodos que más tarde agotaron el tiempo se veían así, con `NotAllResourcesReady` y sin ningún error:
+
+<Captured name="ts-02-get-nodes-early" />
+
+Un recurso solo falla cuando un cambio aplicado por Lynq no llega nunca a Ready. Si ya estaba Ready y deja de estarlo después, de eso se ocupa su propio controlador:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Progressing: Lynq aplica un cambio
+    Progressing --> Ready: llega a Ready
+    Progressing --> Failed: no llega a Ready en timeoutSeconds
+    Ready --> Recovering: pod perdido, drain, rollout restart
+    Recovering --> Ready: su controlador lo repara
+    Recovering --> Failed: ProgressDeadlineExceeded
+    Progressing: En curso (Ready=False, sin Degraded)
+    Recovering: Recuperándose (Ready=False, sin Degraded)
+    Failed: Fallido (Degraded=True)
+```
+
+## ¿Qué significa cada motivo? [#which-reason-means-what]
+
+Este es el resumen. La lista completa de motivos, generada a partir del código del controlador, está en [Motivos de las condiciones de un LynqNode](/docs/reference/conditions).
+
+| Motivo | Qué mirar | Solución habitual |
+|---|---|---|
+| `ResourceFailures` | Eventos `TemplateRenderError`, `ApplyFailed`, `ReadinessTimeout` | Corrige la plantilla, la fila o la carga de trabajo |
+| `ResourceConflicts` | Evento `ResourceConflict` | Borra, renombra o usa `conflictPolicy: Force` |
+| `ResourceFailuresAndConflicts` | Los eventos de los dos casos anteriores | Arregla cada recurso como se indica arriba |
+| `HookFailed` | Eventos `HookFailed` o `HookTimedOut`, y los logs del Job indicado en `status.hooks.current.job` | Corrige el hook y publica una revisión nueva, o dale otro valor a `lynq.sh/retry-hooks` ([hooks de ciclo de vida](/docs/concepts/lifecycle-hooks)) |
+| `DependencyCycle` | El mensaje de la condición | Corrige `dependIds` |
+| `VariablesBuildError` | El mensaje de la condición | Deja de editar los LynqNodes a mano: el hub los reescribe |
+
+## ¿Qué queda fuera de este tutorial? [#what-does-this-not-cover]
+
+- **Problemas anteriores al LynqNode.** Si el LynqHub no puede leer la base de datos o renderizar el nombre de un nodo, no hay ningún LynqNode que mirar. `kubectl describe lynqhub <name>` muestra `DatabaseQueryFailed` o `TemplateRenderFailed`.
+- **Por qué no arranca una carga de trabajo.** Lynq te dice que un Deployment no llegó a Ready. El porqué está en sus pods.
+- **Rollouts.** Si un cambio en un LynqForm se atasca, se ve en el propio LynqForm (`status.rollout`). Consulta el [runbook](/docs/operate/runbooks#lynqformrolloutfailed) de `LynqFormRolloutFailed`.
+- **Alertas.** `LynqNodeDegraded` se dispara con esta misma condición. Consulta su [runbook](/docs/operate/runbooks#lynqnodedegraded).
+
+## Preguntas frecuentes [#faq]
+
+### ¿Lynq reintenta por sí solo un recurso fallido? [#does-lynq-retry-a-failed-resource-by-itself]
+
+Sí. Un nodo en Degraded se reconcilia por completo en la siguiente pasada, en menos de 30 segundos, así que el arreglo se aplica sin que toques el nodo.
+
+### ¿Debo editar el LynqNode para arreglarlo? [#should-i-edit-the-lynqnode-to-fix-it]
+
+No. El LynqHub escribe los LynqNodes a partir de la fila y el LynqForm, y sobrescribe lo que cambies a mano. Corrige el LynqForm, los mapeos del LynqHub o la fila.
+
+### ¿Por qué se omitió el Service en lugar de crearse? [#why-was-the-service-skipped-instead-of-created]
+
+Porque tiene en `dependIds` el Deployment que falló, y `skipOnDependencyFailure` es `true` de forma predeterminada. Ponlo en `false` en los recursos que quieras aplicar aunque falle una dependencia.
+
+### ¿Puedo ver el motivo en Prometheus? [#can-i-see-the-reason-in-prometheus]
+
+Sí. `lynqnode_degraded_status` lo lleva en la etiqueta `reason`: vale 1 para el motivo actual del nodo y 0 para los demás.
+
+Prueba una plantilla con tus propias filas antes de que llegue a un clúster: abre el [Playground](/playground).

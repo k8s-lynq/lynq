@@ -1,5 +1,6 @@
 'use client';
 
+import { useT } from '@/components/i18n/locale';
 import { useEffect, useRef, useState } from 'react';
 
 type Filter = 'all' | 'lynq' | 'tool' | 'same' | 'together';
@@ -11,6 +12,7 @@ type Filter = 'all' | 'lynq' | 'tool' | 'same' | 'together';
  * j/k move between rows. A link to a row (#rollback) opens it.
  */
 export function CompareControls({ tool }: { tool: string }) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const [diff, setDiff] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
@@ -57,24 +59,24 @@ export function CompareControls({ tool }: { tool: string }) {
   }, []);
 
   const filters: [Filter, string][] = [
-    ['all', 'All'],
-    ['lynq', 'Lynq automates'],
-    ['tool', `${tool} is better`],
-    ['same', 'Same or different way'],
-    ['together', 'Together'],
+    ['all', t('All')],
+    ['lynq', t('Lynq automates')],
+    ['tool', t('{tool} is better', { tool })],
+    ['same', t('Same or different way')],
+    ['together', t('Together')],
   ];
 
   return (
     <div ref={ref} className="cmp-bar">
-      <div className="cmp-seg" role="group" aria-label="View">
+      <div className="cmp-seg" role="group" aria-label={t('View')}>
         <button type="button" aria-pressed={!diff} onClick={() => showDiff(false)}>
-          Summary
+          {t('Summary')}
         </button>
         <button type="button" aria-pressed={diff} onClick={() => showDiff(true)}>
-          Diff
+          {t('Diff')}
         </button>
       </div>
-      <div className="cmp-seg" role="group" aria-label="Highlight rows">
+      <div className="cmp-seg" role="group" aria-label={t('Highlight rows')}>
         {filters.map(([f, label]) => (
           <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
             {f === 'all' ? null : <i className="cmp-dot" data-verdict={f} aria-hidden="true" />}
@@ -83,7 +85,7 @@ export function CompareControls({ tool }: { tool: string }) {
         ))}
       </div>
       <span className="cmp-keys">
-        <kbd>o</kbd> all rows · <kbd>j</kbd>/<kbd>k</kbd> move · <kbd>↵</kbd> open
+        <kbd>o</kbd> {t('all rows')} · <kbd>j</kbd>/<kbd>k</kbd> {t('move')} · <kbd>↵</kbd> {t('open')}
       </span>
     </div>
   );

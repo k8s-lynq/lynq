@@ -1,8 +1,4 @@
-/**
- * Site locales. Only the Playground is translated today; docs stay English. The shape follows
- * Fumadocs' i18n (`defineI18n`: languages + defaultLanguage, default locale without a URL prefix),
- * so docs can adopt the same list and URLs later: /playground (en), /ko/playground, /ko/docs/… .
- */
+/** Site locales. English has no URL prefix: /docs/… (en), /ko/docs/… (ko). How translations work: website/i18n/README.md. */
 export const locales = ['en', 'ko', 'ja', 'zh', 'es', 'de', 'fr', 'pt'] as const;
 export type Locale = (typeof locales)[number];
 export const defaultLocale: Locale = 'en';
@@ -23,6 +19,21 @@ export const isLocale = (v: string): v is Locale => (locales as readonly string[
 
 /** URL of a page in a locale: the default locale has no prefix. */
 export const localePath = (locale: Locale, path: string) => (locale === defaultLocale ? path : `/${locale}${path}`);
+
+/** The locale a URL path is in. */
+export const pathLocale = (path: string): Locale => {
+  const first = path.split('/')[1] ?? '';
+  return isLocale(first) ? first : defaultLocale;
+};
+
+/** A site link in a locale. Files (/feed.xml), English-only pages (/notices), anchors and other sites stay as they are. */
+export const localHref = (locale: Locale, href: string) => {
+  if (locale === defaultLocale || !/^\/(?:$|[?#]|(?:docs|examples|blog|compare|playground|changelog|roadmap)(?:$|[/?#]))/.test(href)) return href;
+  return `/${locale}${href.replace(/^\/(?=$|[?#])/, '')}`;
+};
+
+/** Marks English text that is translated later, with t(variable), so scripts/check-i18n.mjs finds it. */
+export const msg = <S extends string>(s: S): S => s;
 
 /** Fills {name} placeholders. Braces that are not a single word (e.g. Go's `{{ .uid }}`) stay. */
 export const fmt = (s: string, vars: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));

@@ -1,0 +1,151 @@
+---
+title: "コントローラーを書かずに、MySQL のテーブルから顧客ごとの Namespace を作る"
+description: "Namespace と、行から targetNamespace を決めるリソースを、1つの LynqForm に書きます。Lynq は有効な行ごとに Namespace を作り、行がなくなれば削除します。実際のクラスターで試します。"
+date: 2026-12-08
+author: Lynq Team
+kind: tutorial
+tags: [multi-tenancy, namespaces]
+source: "bbab4d755d2b"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
+
+行の名前を付けた Namespace を LynqForm に書き、ほかのリソースにはすべて `targetNamespace: "{{ .uid }}"` を設定します。用意するのはこの LynqForm 1つだけです。Lynq は、テーブルの有効な行ごとに Namespace とその中身を作り、行が無効になるか削除されると消します。
+
+**この記事の内容**
+
+- [準備するもの](#what-do-you-need)
+- [顧客1件分の Namespace を定義する](#how-do-i-describe-one-customers-namespace)
+- [作られるもの](#what-does-lynq-create)
+- [Namespace がすでにあるとき](#what-happens-when-the-namespace-already-exists)
+- [顧客が解約したとき](#what-happens-when-a-customer-leaves)
+- [解約後も Namespace を残す](#how-do-i-keep-the-namespace-when-a-customer-leaves)
+- [この記事で扱わないこと](#what-does-this-not-cover)
+- [よくある質問](#faq)
+
+## 準備するもの [#what-do-you-need]
+
+Lynq が動いているクラスターと、[クイックスタート](/docs/quickstart)の MySQL データベースを使います。ここに、プランの異なる3件の顧客のテーブルを追加します。
+
+<RepoFile path="examples/namespace-per-customer/rows.sql" />
+
+LynqHub は専用の Namespace `tenants` に置き、このテーブルを読んで `plan` をテンプレートに渡します。
+
+<RepoFile path="examples/namespace-per-customer/lynqhub.yaml" />
+
+Lynq のロールがデフォルトで扱えるのは、LynqForm に専用のフィールドがある Kind です。このあと使う ResourceQuota は `manifests` に書くので、先に権限を付けます。付けないと、`resourcequotas "quota" is forbidden` というエラーで適用が失敗し、それに依存するものもすべてスキップされます。
+
+<RepoFile path="examples/namespace-per-customer/rbac.yaml" />
+
+## 顧客1件分の Namespace を定義する [#how-do-i-describe-one-customers-namespace]
+
+Namespace とその中身を、1つの LynqForm にまとめます。
+
+<RepoFile path="examples/namespace-per-customer/lynqform.yaml" />
+
+- **Namespace** の名前は、行の `uid` です。
+- **ResourceQuota** は、専用のフィールドがない Kind を書く `manifests` に入れます。上限は `.plan` で変わります。
+- **NetworkPolicy** は、同じ Namespace の Pod からのトラフィックだけを許可します。実際に効くかどうかはネットワークプラグインしだいで、Lynq は作るだけです。
+- **Deployment** は顧客のアプリです。`requests.cpu` のクォータがあると、リソース要求のない Pod は拒否されるため、Pod にリソース要求を設定しています。
+
+Namespace 以外のリソースには、`targetNamespace: "{{ .uid }}"` と `dependIds: [ns]` を付けます。これで、顧客の Namespace ができてから、その中に作られます。
+
+## 作られるもの [#what-does-lynq-create]
+
+LynqHub と LynqForm を `tenants` に適用します。有効な行ごとに LynqNode が1つできます。
+
+<Captured name="ns-01-get-nodes" />
+
+それぞれに Namespace があり、管理元の LynqNode を示すラベルが付いています。
+
+<Captured name="ns-02-get-namespaces" />
+
+そのうち1つの中身を見ると、クォータ、ネットワークポリシー、アプリがあります。
+
+<Captured name="ns-03-get-acme" />
+
+クォータは plan 列のとおりです。
+
+<Captured name="ns-04-quotas" />
+
+## Namespace がすでにあるとき [#what-happens-when-the-namespace-already-exists]
+
+既存の Namespace でも Lynq の管理下に入りますが、ほかの誰かが管理しているフィールドは上書きしません。例として、`delta` という Namespace に、手作業で設定したクォータがすでにあるとします。
+
+<Captured name="ns-05-existing-namespace" />
+
+ここで `delta` の行を追加します。
+
+<Captured name="ns-06-insert-delta" />
+
+Namespace 自体には競合がないので、Lynq が管理し始めます。一方、クォータの上限は `kubectl` が所有しています。新しい LynqNode は上書きせず、競合を報告します。
+
+<Captured name="ns-07-get-nodes-conflict" />
+
+イベントを見ると、どのフィールドを誰が所有しているかがわかります。アプリはクォータに依存しているので、競合が解消するまでスキップされます。
+
+<CapturedEvents name="ns-08-events-conflict" />
+
+クォータを Lynq に管理させるには、手で作ったほうを削除します。
+
+<Captured name="ns-09-delete-quota" />
+
+次のリコンサイルで Lynq がクォータを作り、LynqNode は Ready になります。
+
+<Captured name="ns-10-delta-resolved" />
+
+Lynq が管理し始めた Namespace は、`delta` の行がなくなれば削除されます。このあとの `beta` と同じです。自分で作った Namespace と名前が重ならない `nameTemplate` にするか、`deletionPolicy: Retain` を設定してください。
+
+手作業なしでフィールドを引き継がせるには、リソースに `conflictPolicy: Force` を設定します。競合全般については[トラブルシューティング](/docs/operate/troubleshooting)で説明しています。
+
+## 顧客が解約したとき [#what-happens-when-a-customer-leaves]
+
+行を無効にします。
+
+<Captured name="ns-11-deactivate-beta" />
+
+次の同期で LynqHub が LynqNode を削除し、Lynq が Namespace を中身ごと削除します。`beta` はなくなりました。
+
+<Captured name="ns-12-after-deactivate" />
+
+## 解約後も Namespace を残す [#how-do-i-keep-the-namespace-when-a-customer-leaves]
+
+Namespace に `deletionPolicy: Retain` を設定します。`lynqform.yaml` との違いはこの1行だけです。
+
+<Captured name="ns-13-apply-retain" />
+
+別の顧客を無効にします。
+
+<Captured name="ns-14-deactivate-gamma" />
+
+Namespace は残り、孤立したことを示すラベルが付きます。あとから `kubectl get ns -l lynq.sh/orphaned=true` で探せます。
+
+<Captured name="ns-15-retained" />
+
+中にあったものは、それぞれのポリシー `Delete` のとおりに削除されました。
+
+<Captured name="ns-16-retained-contents" />
+
+中身も残すには、そのリソースにも `deletionPolicy: Retain` を設定します。行が戻れば、Lynq は残っていたオブジェクトを再び管理し、孤立を示すラベルとアノテーションを外します。
+
+## この記事で扱わないこと [#what-does-this-not-cover]
+
+- **顧客ごとのクラスター全体の権限**：Namespace をまたぐ RBAC（ClusterRole や、顧客側のユーザーへのバインディング）は、1つの行に作らせるものではありません。プラットフォームの設定で管理します。
+- **入れ子の Namespace**：Lynq が作る Namespace に親子関係はありません。親のポリシーが子に引き継がれる仕組みもありません。
+- **行の変更の即時反映**：LynqHub は `syncInterval`（この例では30秒）ごとにテーブルをポーリングします。行を追加したり無効にしたりしても、反映されるのはコミット時ではなく次の同期のときです。
+- **Namespace をまたぐ所有関係**：Kubernetes の ownerReference は Namespace をまたげません。そのため Lynq は、Namespace とその中身をラベル（`lynq.sh/node`、`lynq.sh/node-namespace`）で追跡します。片付けるのは Kubernetes のガベージコレクションではなく、LynqNode のファイナライザーです。LynqNode を削除するときは、Lynq が動いている必要があります。
+
+## よくある質問 [#faq]
+
+### id 以外の列から Namespace の名前を決められる？ [#can-the-namespace-name-come-from-a-column-other-than-the-id]
+
+はい。`extraValueMappings` で列を対応づけ、`nameTemplate` とすべての `targetNamespace` で使います。Namespace の名前は、DNS ラベルとして有効でなければなりません。値が長くなりそうなら、`trunc63` で長さの制限に収めます。
+
+### LynqForm にリソースを足すと、すべての顧客に反映される？ [#does-adding-a-resource-to-the-lynqform-update-every-customer]
+
+はい。次のリコンサイルで、各顧客の Namespace に作られます。`spec.rollout.maxSkew` を設定すると、数件ずつ反映できます。詳しくは [LynqForm の変更を反映する記事](/blog/rollout-lynqform-change)を参照してください。
+
+### Lynq にはどんな RBAC が必要？ [#what-rbac-does-lynq-need-for-this]
+
+クラスター全体で、Namespace を作成、削除する権限と、その中に置く Kind を管理する権限が必要です。チャートのロールには、Namespace と、LynqForm に専用のフィールドがある Kind（Deployment や NetworkPolicy など）がすべて含まれています。`manifests` に書く Kind には、上の `rbac.yaml` のように権限を追加します。
+
+テンプレートをクラスターに適用する前に、自分の行で試せます。[Playground](/playground) を開いてみてください。

@@ -42,7 +42,7 @@ COVERED = [
     "website/POSITIONING.md",
     "website/IA.md",
     "website/README.md",
-    "website/app/(home)/page.tsx",
+    "website/app/(en)/(home)/page.tsx",
     "website/lib/shared.ts",
 ]
 # Generated pages: change their source instead (CONTENT.md "Reference").

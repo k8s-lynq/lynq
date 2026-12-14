@@ -1,0 +1,313 @@
+---
+title: "리소스 라이프사이클"
+description: "추적 레이블, 고아 표시, finalizer, 다른 네임스페이스의 리소스, watch 조건까지 Lynq가 리소스의 라이프사이클을 관리하는 내부 동작을 설명합니다."
+source: "f088f041768d"
+---
+Lynq는 레이블, 어노테이션, ownerReference, finalizer로 리소스를 추적합니다. 이 정보로 다른 네임스페이스에 있는 것까지 포함해 리소스를 정리하거나 남겨 두고, 남겨 둔 리소스를 다시 관리합니다.
+
+<Callout type="info" title="관련 문서">
+
+- [API 레퍼런스](/docs/reference/api): CRD 스키마(필드, 타입, 기본값)
+- [정책](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`
+
+</Callout>
+
+---
+
+## 추적용 레이블과 어노테이션 [#tracking-labels-and-annotations]
+
+### LynqNode에 붙는 레이블 [#labels-set-on-lynqnode-crs]
+
+LynqHub 컨트롤러가 LynqNode를 만들 때 붙입니다.
+
+| 레이블 | 값 | 용도 |
+|-------|-------|---------|
+| `lynq.sh/hub` | LynqHub 이름 | 이 LynqNode를 소유한 LynqHub |
+| `lynq.sh/uid` | 행의 UID | 이 LynqNode에 해당하는 데이터베이스 행 |
+
+### 관리하는 리소스에 붙는 레이블 [#labels-set-on-managed-resources]
+
+오퍼레이터가 리소스를 만들 때 추적 방식에 따라 붙입니다.
+
+| 레이블 | 값 | 붙는 리소스 |
+|-------|-------|---------|
+| `lynq.sh/node` | LynqNode 이름 | 다른 네임스페이스의 리소스, Retain 리소스, Namespace |
+| `lynq.sh/node-namespace` | LynqNode의 네임스페이스 | `lynq.sh/node`와 같은 리소스. 항상 함께 붙음 |
+
+네임스페이스가 같고 `deletionPolicy: Delete`(기본값)인 리소스는 이 레이블 대신 Kubernetes의 `ownerReferences`를 씁니다. LynqNode를 삭제하면 Kubernetes 가비지 컬렉터가 함께 삭제합니다.
+
+### 관리하는 리소스에 붙는 어노테이션 [#annotations-set-on-managed-resources]
+
+| 어노테이션 | 값 | 용도 |
+|-----------|-------|---------|
+| `lynq.sh/deletion-policy` | `"Delete"` 또는 `"Retain"` | 생성할 때 저장하고 고아 리소스를 정리할 때 사용 |
+| `lynq.sh/created-once` | `"true"` | `creationPolicy: Once`인 리소스를 만들 때 붙여 재적용을 막음 |
+| `lynq.sh/applied-hash` | 원하는 spec의 hash | 적용할 때마다 기록. 다음 reconcile에서 값이 같으면 적용을 건너뜀 |
+| `lynq.sh/apply-start-time` | RFC3339 타임스탬프 | 바뀐 spec을 적용할 때 기록. 준비 제한 시간을 이 시각부터 잼 |
+
+### LynqNode에 붙는 어노테이션 [#annotations-set-on-lynqnode-crs]
+
+LynqHub 컨트롤러가 LynqNode를 만들 때마다 붙이고, LynqNode 컨트롤러가 템플릿을 렌더링할 때 읽습니다.
+
+| 어노테이션 | 값 | 용도 |
+|-----------|-------|---------|
+| `lynq.sh/hubId` | LynqHub 이름 | 이 LynqNode를 만든 LynqHub |
+| `lynq.sh/activate` | `"true"`/`"false"` | 활성 여부 컬럼의 값(문자열) |
+| `lynq.sh/hostOrUrl` | URL/호스트 컬럼 | 지원 중단 예정인 템플릿 변수 `.hostOrUrl`의 값(v1.3.0에서 제거 예정) |
+| `lynq.sh/extra` | JSON으로 인코딩한 오브젝트 | `extraValueMappings`의 모든 키와 값을 어노테이션 하나에 저장 |
+| `lynq.sh/template-generation` | 정수(`LynqForm.metadata.generation`의 값) | 롤아웃을 추적할 때 템플릿 변경을 감지 |
+| `lynq.sh/rollout-update-start` | RFC3339 타임스탬프 | LynqHub가 LynqNode의 spec을 다시 렌더링할 때마다 기록 |
+| `lynq.sh/rollout-completed-generation` | LynqForm generation 또는 `""` | LynqForm 롤아웃이 끝나지 않았으면 `""`. LynqNode가 해당 generation에서 Ready인 것을 LynqHub가 확인하면 그 generation을 기록 |
+| `lynq.sh/delete-reason` | `row-deleted`, `deactivated`, `form-unlinked` 중 하나 | LynqHub가 LynqNode를 삭제하기 직전에 기록. [삭제 훅](/docs/concepts/lifecycle-hooks)에서 `.deleteReason`으로 읽음 |
+
+직접 설정할 수 있는 어노테이션은 두 가지로, 모두 [라이프사이클 훅](/docs/concepts/lifecycle-hooks)에
+씁니다. `lynq.sh/retry-hooks`를 새 값으로 바꾸면 실패한 훅을 다시 실행합니다.
+`lynq.sh/skip-hooks: "true"`를 붙이면 LynqNode를 삭제할 때 삭제 훅을 건너뜁니다.
+
+템플릿 변수 `.uid`는 어노테이션이 아니라 LynqNode의 `spec.uid`에서 읽습니다.
+
+---
+
+## 고아 표시 [#orphan-markers]
+
+LynqForm에서 `deletionPolicy: Retain`인 리소스를 제거하면 오퍼레이터는 두 가지 작업을 합니다.
+
+1. 추적 레이블(`lynq.sh/node`, `lynq.sh/node-namespace`)을 제거합니다.
+2. 리소스를 고아로 표시합니다.
+
+| 종류 | 키 | 값 |
+|-------|-----|-------|
+| 레이블 | `lynq.sh/orphaned` | `"true"`. 레이블 셀렉터로 찾을 때 사용 |
+| 어노테이션 | `lynq.sh/orphaned-at` | RFC3339 타임스탬프 |
+| 어노테이션 | `lynq.sh/orphaned-reason` | `"RemovedFromTemplate"` 또는 `"LynqNodeDeleted"` |
+
+Kubernetes 레이블의 값은 짧아야 하고 RFC 1123을 따라야 합니다. 그래서 레이블에는 셀렉터용 `"true"`만 넣고, 시각과 사유는 어노테이션에 저장합니다.
+
+### 고아 리소스 찾기 [#finding-orphaned-resources]
+
+```bash
+# All orphaned resources across all namespaces
+kubectl get all -A -l lynq.sh/orphaned=true
+
+# Filter by reason
+kubectl get all -A -l lynq.sh/orphaned=true \
+  -o jsonpath='{range .items[?(@.metadata.annotations.lynq\.sh/orphaned-reason=="RemovedFromTemplate")]}{.kind}/{.metadata.name}{"\n"}{end}'
+```
+
+### 고아 표시가 바뀌는 과정 [#orphan-marker-lifecycle]
+
+<Illustration id="orphan-lifecycle" />
+
+1. LynqForm에서 리소스를 제거하면 고아로 표시합니다.
+2. LynqForm에 리소스를 다시 추가하면 LynqNode 컨트롤러가 다음 reconcile에서 고아 표시를 지웁니다.
+3. `deletionPolicy: Retain`인 리소스가 있는 LynqNode를 삭제하면 사유를 `LynqNodeDeleted`로 해서 고아로 표시합니다.
+
+**다시 추가하기 전(고아 상태):**
+
+```yaml
+metadata:
+  labels:
+    lynq.sh/orphaned: "true"
+  annotations:
+    lynq.sh/orphaned-at: "2025-01-15T10:30:00Z"
+    lynq.sh/orphaned-reason: "RemovedFromTemplate"
+    lynq.sh/deletion-policy: "Retain"
+  # No ownerReferences — never set for Retain resources
+```
+
+**다시 추가한 후:**
+
+```yaml
+metadata:
+  labels:
+    lynq.sh/node: "acme-customer-web-app"
+    lynq.sh/node-namespace: "lynq-system"
+    # lynq.sh/orphaned removed
+  annotations:
+    lynq.sh/deletion-policy: "Retain"
+    # lynq.sh/orphaned-at removed
+    # lynq.sh/orphaned-reason removed
+```
+
+```bash
+# Verify re-adoption
+kubectl get deployment acme-worker \
+  -o jsonpath='{.metadata.labels.lynq\.sh/orphaned}'
+# (empty output = re-adopted)
+```
+
+---
+
+## finalizer [#finalizers]
+
+Lynq는 finalizer를 사용해 정리를 마친 뒤에 Kubernetes가 오브젝트를 삭제하게 합니다.
+
+| 리소스 | finalizer |
+|----------|-----------|
+| LynqNode | `lynqnode.operator.lynq.sh/finalizer` |
+| LynqHub | `lynq.sh/hub-finalizer` |
+
+LynqNode의 finalizer는 다음 순서로 동작합니다.
+
+1. 사용자나 오퍼레이터가 LynqNode를 삭제합니다.
+2. Kubernetes가 `deletionTimestamp`를 설정합니다. finalizer가 남아 있는 동안에는 LynqNode를 실제로 삭제하지 않습니다.
+3. LynqForm에 `preDelete` [훅](/docs/concepts/lifecycle-hooks)이 있으면 LynqNode 컨트롤러가 실행하고 끝나기를 기다립니다.
+4. LynqNode 컨트롤러가 `cleanupLynqNodeResources()`를 실행해 각 리소스의 `lynq.sh/deletion-policy` 어노테이션을 읽습니다.
+   - `Delete`: 클러스터에서 리소스를 제거합니다.
+   - `Retain`: 추적 레이블을 제거하고 고아로 표시한 뒤 리소스를 남겨 둡니다.
+5. LynqForm에 `postDelete` 훅이 있으면 실행하고 끝나기를 기다립니다.
+6. 컨트롤러가 finalizer를 제거합니다.
+7. Kubernetes가 LynqNode를 삭제합니다.
+
+LynqHub의 finalizer는 다음 순서로 동작합니다.
+
+1. LynqHub를 삭제합니다. 정리가 끝날 때까지 finalizer가 실제 삭제를 막습니다.
+2. LynqHub 컨트롤러가 `cleanupRetainResources()`를 실행합니다. LynqHub의 LynqNode마다 `deletionPolicy: Retain`인 리소스에서 `ownerReferences`를 제거합니다.
+3. LynqHub 컨트롤러가 finalizer를 제거합니다.
+4. LynqNode의 컨트롤러 소유자는 LynqHub이므로 Kubernetes 가비지 컬렉션이 LynqNode를 삭제합니다. 이때 각 LynqNode의 finalizer가 위의 순서대로 동작하며 삭제 훅도 실행합니다. 이 경우 LynqHub가 `lynq.sh/delete-reason`을 기록하지 않으므로 훅의 `.deleteReason`은 `manual`입니다.
+
+---
+
+## 다른 네임스페이스에 리소스 만들기 [#cross-namespace-resources]
+
+리소스는 기본적으로 LynqNode와 같은 네임스페이스에 생깁니다. TResource에 `targetNamespace`를 설정하면 다른 네임스페이스에 만듭니다.
+
+```yaml
+# In LynqForm
+deployments:
+  - id: app
+    targetNamespace: "{{ .uid }}-ns"   # different namespace
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ...
+```
+
+Kubernetes의 `ownerReferences`는 같은 네임스페이스 안에서만 동작합니다. 그래서 다른 네임스페이스의 리소스와, 클러스터 범위인 Namespace 리소스는 `lynq.sh/node`와 `lynq.sh/node-namespace` 레이블로 추적합니다.
+
+오퍼레이터는 모든 네임스페이스에서 이 레이블이 붙은 리소스를 감시합니다. `lynq.sh/node`가 붙은 리소스에서 [watch 조건](#watch-predicates)에 맞는 변경이 일어나면 레이블이 가리키는 LynqNode를 reconcile합니다.
+
+LynqNode를 삭제하면 모든 네임스페이스에서 `lynq.sh/node=<name>`이 붙은 리소스를 찾습니다. 각 리소스는 `lynq.sh/deletion-policy` 어노테이션에 따라 삭제하거나 남겨 둡니다.
+
+---
+
+## watch 조건 [#watch-predicates]
+
+LynqNode 컨트롤러는 두 가지 방식으로 변경을 감시합니다.
+
+| 방식 | 범위 | 반응하는 변경 |
+|-----------|-------|-------------------|
+| `Owns()` | 같은 네임스페이스 | generation 또는 어노테이션 변경 |
+| `Watches()`(레이블 셀렉터) | 모든 네임스페이스 | 레이블이 붙은 리소스의 generation 또는 어노테이션 변경 |
+
+두 방식은 같은 조건(predicate)을 씁니다. 다음 중 하나가 바뀌면 반응합니다.
+
+- `metadata.generation`
+- `lynq.sh/*`로 시작하지 않는 어노테이션
+- 준비 상태를 결정하는 status 필드
+  - Deployment: `readyReplicas`, `availableReplicas`, 컨디션
+  - StatefulSet: `readyReplicas`, `currentReplicas`, 컨디션
+  - DaemonSet: `numberReady`, `desiredNumberScheduled`, 컨디션
+  - Job: `succeeded`, `failed`, 컨디션
+  - Ingress: 로드 밸런서 상태
+  - HPA: `currentReplicas`, `desiredReplicas`, 컨디션
+
+그 밖의 업데이트는 무시합니다. `resourceVersion`만 바뀌었거나, `lynq.sh/*` 어노테이션을 다시 썼거나, 다른 종류의 리소스에서 status가 바뀐 경우입니다.
+
+LynqNode는 30초마다 다시 큐에 들어가기도 합니다. Deployment가 Ready가 되는 것 같은 하위 리소스의 status 변경을 watch 이벤트가 놓치더라도 30초 안에 LynqNode에 반영됩니다.
+
+---
+
+## appliedResources 형식 [#appliedresources-format]
+
+`LynqNode.status.appliedResources`에는 적용에 성공한 리소스가 모두 기록됩니다. 고아 리소스를 찾을 때 사용합니다.
+
+각 항목의 형식은 `Kind/Namespace/Name@id`입니다.
+
+예:
+```
+Deployment/default/acme-app@deploy-main
+Service/default/acme-svc@svc-main
+Namespace/acme-ns@ns-main
+```
+
+reconcile할 때 컨트롤러는 이 목록을 현재 템플릿과 비교합니다. 목록에는 있지만 템플릿에는 없는 리소스를 고아로 처리합니다.
+
+## 템플릿을 바꾸면 일어나는 일 [#template-evolution]
+
+LynqForm이 바뀌면 LynqNode 컨트롤러는 각 LynqNode의 다음 reconcile에서 리소스를 추가, 업데이트, 제거합니다.
+
+### 리소스 추가 [#adding-resources]
+
+템플릿에 리소스를 추가하면 그 템플릿을 쓰는 기존 LynqNode마다 리소스를 만듭니다.
+
+```yaml
+# Add a new service — created for all existing nodes on next sync
+services:
+  - id: api-service
+    nameTemplate: "{{ .uid }}-api"
+    spec:
+      apiVersion: v1
+      kind: Service
+      # ...
+```
+
+### 리소스 수정 [#modifying-resources]
+
+리소스는 `patchStrategy`에 따라 업데이트합니다. 기본값인 SSA는 Lynq가 관리하는 필드만 바꿉니다.
+
+### 리소스 제거 [#removing-resources]
+
+템플릿에서 리소스를 제거하면 Lynq는 `deletionPolicy`를 확인합니다.
+
+- `Delete`(기본값): 클러스터에서 리소스를 삭제합니다.
+- `Retain`: 리소스를 남겨 두고 고아로 표시합니다.
+
+```yaml
+# Before: worker and cache exist alongside web
+deployments:
+  - id: web
+    deletionPolicy: Delete
+  - id: worker
+    deletionPolicy: Retain
+  - id: cache
+    deletionPolicy: Delete
+
+# After: only web in template
+deployments:
+  - id: web
+    deletionPolicy: Delete
+```
+
+이렇게 바꾸면 다음과 같이 됩니다.
+
+- `worker`는 고아로 표시되어 남습니다.
+- `cache`는 클러스터에서 삭제됩니다.
+- `web`은 전과 같이 관리됩니다.
+
+### 고아 리소스 다시 관리 [#re-adopting-orphaned-resources]
+
+제거한 리소스를 템플릿에 다시 추가하면 Lynq는 다음에 적용할 때 고아 표시를 지우고 다시 관리합니다.
+
+```bash
+# Confirm re-adoption
+kubectl get deployment acme-worker -o jsonpath='{.metadata.labels.lynq\.sh/orphaned}'
+# (empty output = successfully re-adopted)
+```
+
+### 템플릿을 바꿀 때 권장 사항 [#best-practices-for-template-changes]
+
+- 운영 환경이 아닌 곳에서 먼저 테스트해 리소스가 어떻게 정리되는지 확인하세요.
+- PVC, 데이터베이스처럼 상태가 있는 리소스는 `deletionPolicy: Retain`으로 설정한 뒤 템플릿에서 제거하세요.
+- 일회성 Job, 초기 데이터용 ConfigMap 같은 초기화 리소스에는 `creationPolicy: Once`를 사용하세요.
+
+```bash
+# Check current tracked resources before changing a template
+kubectl get lynqnode <name> -o jsonpath='{.status.appliedResources}' | jq .
+```
+
+## 함께 보기 [#see-also]
+
+- [API 레퍼런스](/docs/reference/api): CRD 스키마, 필드 타입, 검증 규칙
+- [정책](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`
+- [템플릿](/docs/guides/templates): 템플릿에서 레이블과 어노테이션 사용하기
+- [템플릿 디버깅과 마이그레이션](/docs/guides/debug-templates): 템플릿 오류와 렌더링 문제 디버깅하기

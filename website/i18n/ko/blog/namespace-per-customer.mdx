@@ -1,0 +1,151 @@
+---
+title: 컨트롤러 개발 없이 MySQL 테이블로 고객별 네임스페이스 만들기
+description: LynqForm에 Namespace와, 행의 값을 targetNamespace로 쓰는 리소스를 정의합니다. Lynq가 활성 행마다 네임스페이스를 만들고 행이 사라지면 제거합니다. 실제 클러스터에서 따라 해 봅니다.
+date: 2026-12-08
+author: Lynq Team
+kind: tutorial
+tags: [multi-tenancy, namespaces]
+source: "bbab4d755d2b"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
+
+LynqForm 하나에 행의 값으로 이름을 지은 Namespace를 선언하고, 나머지 리소스에는 모두 `targetNamespace: "{{ .uid }}"`를 지정하면 됩니다. Lynq는 테이블의 활성 행마다 네임스페이스와 그 안의 리소스를 만들고, 행이 비활성화되거나 삭제되면 함께 삭제합니다.
+
+**이 튜토리얼의 내용**
+
+- [준비하기](#what-do-you-need)
+- [고객 네임스페이스 정의하기](#how-do-i-describe-one-customers-namespace)
+- [만들어진 리소스 확인하기](#what-does-lynq-create)
+- [네임스페이스가 이미 있다면](#what-happens-when-the-namespace-already-exists)
+- [고객이 떠나면](#what-happens-when-a-customer-leaves)
+- [고객이 떠나도 네임스페이스를 남기려면](#how-do-i-keep-the-namespace-when-a-customer-leaves)
+- [다루지 않는 내용](#what-does-this-not-cover)
+- [자주 묻는 질문](#faq)
+
+## 준비하기 [#what-do-you-need]
+
+[빠른 시작](/docs/quickstart)에서 만든, Lynq와 MySQL 데이터베이스가 있는 클러스터가 필요합니다. 여기에 고객 세 곳의 테이블을 추가합니다. 고객마다 요금제(`plan`)가 있습니다.
+
+<RepoFile path="examples/namespace-per-customer/rows.sql" />
+
+LynqHub는 별도의 `tenants` 네임스페이스에서 이 테이블을 읽고 `plan`을 템플릿에 전달합니다.
+
+<RepoFile path="examples/namespace-per-customer/lynqhub.yaml" />
+
+Lynq의 기본 Role은 LynqForm에 전용 필드가 있는 종류만 다룹니다. 아래에서 쓸 ResourceQuota는 `manifests`에 넣으므로 권한을 먼저 주어야 합니다. 권한이 없으면 `resourcequotas "quota" is forbidden` 오류로 적용에 실패하고, 여기에 의존하는 리소스도 모두 건너뜁니다.
+
+<RepoFile path="examples/namespace-per-customer/rbac.yaml" />
+
+## 고객 네임스페이스 정의하기 [#how-do-i-describe-one-customers-namespace]
+
+LynqForm 하나에 Namespace와 그 안에 들어갈 리소스를 모두 정의합니다.
+
+<RepoFile path="examples/namespace-per-customer/lynqform.yaml" />
+
+- **Namespace**의 이름은 행의 `uid`입니다.
+- **ResourceQuota**는 전용 필드가 없는 종류를 위한 `manifests` 필드에 정의합니다. 한도는 `.plan`에 따라 달라집니다.
+- **NetworkPolicy**는 같은 네임스페이스의 Pod에서 오는 트래픽만 허용합니다. Lynq는 만들기만 하고, 실제로 적용되는지는 네트워크 플러그인에 달려 있습니다.
+- **Deployment**는 고객의 앱입니다. `requests.cpu`에 쿼터를 걸면 요청량이 없는 Pod는 거부되므로 Pod에 리소스 요청량을 지정했습니다.
+
+Namespace를 뺀 모든 리소스에는 `targetNamespace: "{{ .uid }}"`와 `dependIds: [ns]`가 있습니다. 그래서 고객의 네임스페이스가 만들어진 뒤 그 안에 만들어집니다.
+
+## 만들어진 리소스 확인하기 [#what-does-lynq-create]
+
+`tenants`에 LynqHub와 LynqForm을 적용합니다. 활성 행마다 LynqNode가 하나씩 생깁니다.
+
+<Captured name="ns-01-get-nodes" />
+
+LynqNode마다 네임스페이스가 있습니다. Lynq는 어느 LynqNode가 관리하는 네임스페이스인지 레이블로 표시합니다.
+
+<Captured name="ns-02-get-namespaces" />
+
+그중 하나를 보면 쿼터, 네트워크 정책, 앱이 있습니다.
+
+<Captured name="ns-03-get-acme" />
+
+쿼터는 plan 컬럼의 값에 따라 다릅니다.
+
+<Captured name="ns-04-quotas" />
+
+## 네임스페이스가 이미 있다면 [#what-happens-when-the-namespace-already-exists]
+
+이미 있는 네임스페이스는 Lynq가 넘겨받아 관리합니다. 단, 다른 쪽이 관리하는 필드는 가져오지 않습니다. 여기서는 `delta` 네임스페이스가 이미 있고, 누군가 손으로 만든 쿼터가 들어 있습니다.
+
+<Captured name="ns-05-existing-namespace" />
+
+이제 `delta` 행을 추가합니다.
+
+<Captured name="ns-06-insert-delta" />
+
+네임스페이스 자체에는 충돌이 없으므로 Lynq가 넘겨받습니다. 하지만 쿼터의 한도는 `kubectl`이 소유하고 있어서, 새 LynqNode는 덮어쓰지 않고 충돌을 보고합니다.
+
+<Captured name="ns-07-get-nodes-conflict" />
+
+이벤트에는 어떤 필드를 누가 소유하는지 나옵니다. 앱은 쿼터에 의존하므로 충돌이 해결될 때까지 건너뜁니다.
+
+<CapturedEvents name="ns-08-events-conflict" />
+
+Lynq가 쿼터를 관리하게 하려면 손으로 만든 쿼터를 삭제합니다.
+
+<Captured name="ns-09-delete-quota" />
+
+다음 reconcile 때 Lynq가 쿼터를 새로 만들고 LynqNode는 Ready가 됩니다.
+
+<Captured name="ns-10-delta-resolved" />
+
+네임스페이스를 넘겨받았으므로, 아래의 `beta`처럼 `delta` 행이 사라지면 Lynq가 네임스페이스도 삭제합니다. 직접 만든 네임스페이스와 겹치지 않게 `nameTemplate`을 정하거나 `deletionPolicy: Retain`을 지정하세요.
+
+손으로 쿼터를 지우지 않고 이런 필드까지 넘겨받으려면 리소스에 `conflictPolicy: Force`를 지정하세요. 충돌을 다루는 일반적인 방법은 [문제 해결](/docs/operate/troubleshooting)에 있습니다.
+
+## 고객이 떠나면 [#what-happens-when-a-customer-leaves]
+
+행을 비활성화합니다.
+
+<Captured name="ns-11-deactivate-beta" />
+
+다음 동기화 때 LynqHub가 LynqNode를 삭제하고, Lynq가 네임스페이스와 그 안의 리소스를 모두 삭제합니다. `beta`가 사라졌습니다.
+
+<Captured name="ns-12-after-deactivate" />
+
+## 고객이 떠나도 네임스페이스를 남기려면 [#how-do-i-keep-the-namespace-when-a-customer-leaves]
+
+Namespace에 `deletionPolicy: Retain`을 지정합니다. `lynqform.yaml`에서 이 한 줄만 다릅니다.
+
+<Captured name="ns-13-apply-retain" />
+
+다른 고객을 비활성화합니다.
+
+<Captured name="ns-14-deactivate-gamma" />
+
+네임스페이스는 고아로 표시되어 남습니다. 나중에 `kubectl get ns -l lynq.sh/orphaned=true`로 찾을 수 있습니다.
+
+<Captured name="ns-15-retained" />
+
+그 안에 있던 리소스는 각자의 정책(`Delete`)대로 삭제됐습니다.
+
+<Captured name="ns-16-retained-contents" />
+
+안의 리소스도 남기려면 그 리소스에도 `deletionPolicy: Retain`을 지정하세요. 행이 돌아오면 Lynq가 남겨 둔 오브젝트를 다시 관리하고 고아 표시를 지웁니다.
+
+## 다루지 않는 내용 [#what-does-this-not-cover]
+
+- **고객별 클러스터 범위 권한.** 여러 네임스페이스에 걸친 RBAC(ClusterRole, 고객 사용자용 바인딩)은 행 하나가 알아서 만들게 둘 것이 아닙니다. 플랫폼 설정에서 관리하세요.
+- **중첩 네임스페이스.** Lynq는 계층이 없는 네임스페이스를 만듭니다. 상위 네임스페이스의 정책을 물려받는 개념은 없습니다.
+- **행 변경의 즉시 반영.** LynqHub는 `syncInterval`(여기서는 30초)마다 테이블을 조회합니다. 행을 추가하거나 비활성화하면 커밋하는 순간이 아니라 다음 동기화 때 반영됩니다.
+- **네임스페이스를 넘는 소유 관계.** Kubernetes의 ownerReference는 네임스페이스를 넘지 못하므로, Lynq는 네임스페이스와 그 안의 리소스를 레이블(`lynq.sh/node`, `lynq.sh/node-namespace`)로 추적합니다. Kubernetes 가비지 컬렉션이 아니라 LynqNode의 finalizer가 정리하기 때문에, LynqNode를 삭제할 때 Lynq가 실행 중이어야 합니다.
+
+## 자주 묻는 질문 [#faq]
+
+### 네임스페이스 이름을 id가 아닌 다른 컬럼에서 가져올 수 있나요? [#can-the-namespace-name-come-from-a-column-other-than-the-id]
+
+네. 컬럼을 `extraValueMappings`에 매핑하고 `nameTemplate`과 모든 `targetNamespace`에 쓰세요. 네임스페이스 이름은 올바른 DNS 레이블이어야 합니다. 값이 길다면 `trunc63`으로 길이 제한에 맞추세요.
+
+### LynqForm에 리소스를 추가하면 모든 고객에 반영되나요? [#does-adding-a-resource-to-the-lynqform-update-every-customer]
+
+네. 다음 reconcile 때 고객의 네임스페이스마다 새 리소스가 생깁니다. `spec.rollout.maxSkew`를 쓰면 몇 곳씩 나눠서 반영합니다. [LynqForm 변경 롤아웃하기](/blog/rollout-lynqform-change)를 참고하세요.
+
+### Lynq에 어떤 RBAC 권한이 필요한가요? [#what-rbac-does-lynq-need-for-this]
+
+클러스터 전체에서 네임스페이스를 만들고 삭제할 권한과, 그 안에 넣는 종류를 관리할 권한이 필요합니다. 차트의 기본 Role에는 네임스페이스와 LynqForm에 전용 필드가 있는 종류(Deployment, NetworkPolicy 등)의 권한이 모두 들어 있습니다. `manifests`로 추가하는 종류는 위의 `rbac.yaml`처럼 권한을 따로 주어야 합니다.
+
+클러스터에 적용하기 전에 [플레이그라운드](/playground)에서 내 데이터로 템플릿을 시험해 보세요.

@@ -1,0 +1,608 @@
+---
+title: "ExternalDNS との連携"
+description: "ExternalDNS と Lynq で、行ごとの DNS レコードを作成・削除する方法。Route53 や Cloudflare などに対応。"
+source: "a47d5040ba06"
+---
+ExternalDNS と Lynq を組み合わせると、行ごとに専用の DNS レコードを用意できます。Lynq がアノテーション付きの Ingress または Service を行ごとに作り、ExternalDNS が対応するレコードを作成します。Lynq が Ingress や Service を削除したとき、ExternalDNS が `policy=sync` で動いていればレコードも削除されます。下の Route53 のインストール例で使う `policy=upsert-only` では、レコードは削除されません。
+
+## 概要 [#overview]
+
+ExternalDNS は、外部に公開した Service と Ingress の内容を、AWS Route53、Google Cloud DNS、Cloudflare などの DNS プロバイダーに同期します。Lynq と使うと、行の Ingress や Service ができたときに DNS レコードも作られます。`policy=sync` なら、削除するとレコードも消えます。
+
+```mermaid
+flowchart LR
+    Node["LynqNode"]
+    Resource["Ingress<br/>または Service"]
+    ExternalDNS["ExternalDNS"]
+    DNS["DNS レコード<br/>（Route53 など）"]
+
+    Node --> Resource --> ExternalDNS --> DNS
+
+    class Node node
+    class Resource k8s
+    class ExternalDNS ext
+    class DNS ok
+```
+
+### 主な用途 [#use-cases]
+
+- **顧客ごとに環境を持つ SaaS**：行ごとにサブドメインを1つ割り当てます（`node-a.example.com`、`node-b.example.com`）。
+- **短期間だけ使う環境**：レコードは LynqNode と一緒に作られ、`policy=sync` なら一緒に削除されます。
+- **複数のドメイン**：行ごとに別のドメインやサブドメインを使います。
+- **TLS 証明書**：cert-manager と組み合わせると、行のホスト名ごとに証明書も発行されます。
+
+## 仕組み [#how-it-works]
+
+1. **LynqNode の作成**：LynqHub コントローラーが、行に対応する LynqNode を作ります。
+2. **リソースの適用**：LynqNode コントローラーが、`external-dns.alpha.kubernetes.io/hostname` アノテーションの付いた Ingress または Service を適用します。
+3. **アドレスの割り当て**：ロードバランサーまたは Ingress コントローラーが IP アドレスを割り当てます。
+4. **DNS の同期**：ExternalDNS がアノテーションの付いたリソースを見つけ、レコードを作ります。
+5. **反映**：プロバイダーがレコードを反映します（数秒から数分）。
+6. **LynqNode の削除**：Lynq が Ingress または Service を削除します。ExternalDNS が `policy=sync` で動いていれば、レコードも削除されます。
+
+```mermaid
+sequenceDiagram
+    participant Lynq as Lynq
+    participant K8s as Kubernetes API
+    participant ED as ExternalDNS
+    participant DNS as DNS プロバイダー
+
+    Lynq->>K8s: ホスト名のアノテーション付き Ingress を作成
+    K8s->>K8s: LoadBalancer の IP を割り当て
+    ED->>K8s: Ingress を監視
+    ED->>DNS: DNS の A レコードを作成
+    DNS-->>ED: 作成完了
+
+    Note over Lynq,DNS: LynqNode が有効
+
+    Lynq->>K8s: Ingress を削除
+    ED->>K8s: 削除を検知
+    opt policy=sync
+        ED->>DNS: DNS レコードを削除
+    end
+```
+
+## 前提条件 [#prerequisites]
+
+<Callout type="info" title="必要なもの">
+
+- Kubernetes クラスター v1.28 以降
+- Lynq がインストール済みで、リコンサイルが動いていること
+- DNS プロバイダーのアカウント（AWS Route53、Cloudflare など）
+- プロバイダーに作成済みの DNS ゾーン
+
+</Callout>
+
+## インストール [#installation]
+
+### 1. ExternalDNS をインストールする [#1-install-externaldns]
+
+#### Helm を使う（推奨） [#using-helm-recommended]
+
+```bash
+# Add bitnami repo
+helm repo add bitnami https://charts.bitnami.com/bitnami
+helm repo update
+
+# Install ExternalDNS for AWS Route53
+helm install external-dns bitnami/external-dns \
+  --namespace kube-system \
+  --set provider=aws \
+  --set aws.zoneType=public \
+  --set domainFilters[0]=example.com \
+  --set policy=upsert-only \
+  --set txtOwnerId=my-cluster-id
+
+# Or for Cloudflare
+helm install external-dns bitnami/external-dns \
+  --namespace kube-system \
+  --set provider=cloudflare \
+  --set cloudflare.apiToken=<your-api-token> \
+  --set domainFilters[0]=example.com
+```
+
+#### マニフェストを使う [#using-manifests]
+
+YAML マニフェストとプロバイダーごとの設定は、次のページを参照してください。
+- [ExternalDNS の AWS 設定](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/aws.md)
+- [ExternalDNS の Cloudflare 設定](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/cloudflare.md)
+- [ExternalDNS の GCP 設定](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/gcp.md)
+
+### 2. インストールを確認する [#2-verify-installation]
+
+```bash
+# Check ExternalDNS pod
+kubectl get pods -n kube-system -l app.kubernetes.io/name=external-dns
+
+# Check logs
+kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns
+```
+
+## Lynq と組み合わせる [#integration-with-lynq]
+
+### 基本の例：Ingress に DNS レコードを付ける [#basic-example-ingress-with-a-dns-record]
+
+この LynqForm は、各行の Ingress に ExternalDNS のアノテーションを付けます。
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: web-app-with-dns
+  namespace: default
+spec:
+  hubId: my-hub
+
+  # Deployment
+  deployments:
+  - id: app
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: 2
+        selector:
+          matchLabels:
+            app: "{{ .uid }}"
+        template:
+          metadata:
+            labels:
+              app: "{{ .uid }}"
+          spec:
+            containers:
+            - name: app
+              image: nginx:alpine
+              ports:
+              - containerPort: 80
+
+  # Service
+  services:
+  - id: app-service
+    nameTemplate: "{{ .uid }}-svc"
+    spec:
+      apiVersion: v1
+      kind: Service
+      spec:
+        selector:
+          app: "{{ .uid }}"
+        ports:
+        - port: 80
+          targetPort: 80
+
+  # Ingress with ExternalDNS annotation
+  ingresses:
+  - id: web-ingress
+    nameTemplate: "{{ .uid }}-ingress"
+    annotationsTemplate:
+      external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+      external-dns.alpha.kubernetes.io/ttl: "300"
+    spec:
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      spec:
+        ingressClassName: nginx
+        rules:
+        - host: "{{ .host }}"
+          http:
+            paths:
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: "{{ .uid }}-svc"
+                  port:
+                    number: 80
+```
+
+動作は次のとおりです。
+
+1. Lynq が行ごとに Ingress を作ります（例：`acme-corp-ingress`）。
+2. ExternalDNS が `external-dns.alpha.kubernetes.io/hostname` アノテーションを手がかりに Ingress を見つけます。
+3. ExternalDNS が、Ingress のロードバランサーの IP を指す A または AAAA レコードを作ります。
+4. LynqNode が削除されると、Lynq が Ingress を削除します。ExternalDNS が `policy=sync` で動いていれば、レコードも削除されます。
+
+行ごとにレコードが1つできます。
+- `acme-corp.example.com` → 1.2.3.4
+- `beta-inc.example.com` → 1.2.3.4
+
+### LoadBalancer Service の例 [#loadbalancer-service-example]
+
+Ingress の代わりに LoadBalancer Service を使う場合は、次のように書きます。
+
+```yaml
+services:
+- id: lb-service
+  nameTemplate: "{{ .uid }}-lb"
+  annotationsTemplate:
+    external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+    external-dns.alpha.kubernetes.io/ttl: "300"
+  spec:
+    apiVersion: v1
+    kind: Service
+    type: LoadBalancer
+    spec:
+      selector:
+        app: "{{ .uid }}"
+      ports:
+      - port: 80
+        targetPort: 80
+```
+
+## よく使うアノテーション [#common-annotations]
+
+### 必須 [#required]
+
+| アノテーション | 説明 | 例 |
+|------------|-------------|---------|
+| `external-dns.alpha.kubernetes.io/hostname` | 作成する DNS ホスト名 | `node.example.com` |
+
+### 任意 [#optional]
+
+| アノテーション | 説明 | デフォルト | 例 |
+|------------|-------------|---------|---------|
+| `external-dns.alpha.kubernetes.io/ttl` | DNS の TTL（秒） | `300` | `600` |
+| `external-dns.alpha.kubernetes.io/target` | 参照先の IP または CNAME を上書き | 自動検出 | `1.2.3.4` |
+| `external-dns.alpha.kubernetes.io/alias` | DNS エイリアスを使う（AWS Route53） | `false` | `true` |
+
+### プロバイダー固有 [#provider-specific]
+
+**AWS Route53：**
+```yaml
+annotations:
+  external-dns.alpha.kubernetes.io/aws-weight: "100"
+  external-dns.alpha.kubernetes.io/set-identifier: "primary"
+```
+
+**Cloudflare：**
+```yaml
+annotations:
+  external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"
+```
+
+## 複数ドメインの例 [#multi-domain-example]
+
+テンプレート変数を使って、行ごとに別のドメインを割り当てます。
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: multi-domain-template
+spec:
+  hubId: my-hub
+
+  ingresses:
+  - id: node-ingress
+    nameTemplate: "{{ .uid }}-ingress"
+    annotationsTemplate:
+      # Use .host which is auto-extracted from .hostOrUrl
+      external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+    spec:
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      spec:
+        ingressClassName: nginx
+        rules:
+        - host: "{{ .host }}"
+          http:
+            paths:
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: "{{ .uid }}-svc"
+                  port:
+                    number: 80
+```
+
+行の内容は次のとおりです。
+```sql
+node_id      node_url                       is_active
+---------    --------------------------     ---------
+acme-corp    https://acme.example.com       1
+beta-inc     https://beta.example.io        1
+gamma-co     https://custom.domain.net      1
+```
+
+作成されるレコードは次のとおりです。
+
+- `acme.example.com` → acme-corp の LynqNode
+- `beta.example.io` → beta-inc の LynqNode
+- `custom.domain.net` → gamma-co の LynqNode
+
+## 動作確認 [#verification-commands]
+
+デプロイしたら、Lynq 側と ExternalDNS 側をそれぞれ確認します。
+
+```bash
+# 1. Check Ingress has annotation and IP assigned
+kubectl get ingress -l lynq.sh/node=acme-corp-web-app-with-dns
+
+# Example output:
+# NAME                    CLASS   HOSTS                    ADDRESS       PORTS   AGE
+# acme-corp-ingress       nginx   acme.example.com         10.0.0.50     80      5m
+
+# 2. Verify ExternalDNS annotation is present
+kubectl get ingress acme-corp-ingress -o jsonpath='{.metadata.annotations.external-dns\.alpha\.kubernetes\.io/hostname}'
+# Expected: acme.example.com
+
+# 3. Check ExternalDNS logs for record creation
+kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns --tail=50 | grep acme.example.com
+
+# Expected log entries:
+# time="..." level=info msg="Desired change: CREATE acme.example.com A [Id: /hostedzone/Z...]"
+# time="..." level=info msg="Desired change: CREATE acme.example.com TXT [Id: /hostedzone/Z...]"
+# time="..." level=info msg="Record in target zone: acme.example.com. 300 IN A 10.0.0.50"
+
+# 4. Verify DNS record with dig (global DNS servers)
+dig acme.example.com @8.8.8.8 +short
+# Expected: 10.0.0.50 (the LoadBalancer IP)
+
+dig acme.example.com @1.1.1.1 +short
+# Expected: 10.0.0.50
+
+# 5. Check TXT ownership record
+dig TXT acme.example.com +short
+# Expected: "heritage=external-dns,external-dns/owner=my-cluster-id,..."
+```
+
+DNS プロバイダーの CLI でレコードを確認します。
+
+```bash tab="AWS Route53"
+# List hosted zones
+aws route53 list-hosted-zones
+
+# Get all records in zone
+aws route53 list-resource-record-sets --hosted-zone-id Z1234567890 | jq '.ResourceRecordSets[] | select(.Name | contains("acme"))'
+
+# Example output:
+# {
+#   "Name": "acme.example.com.",
+#   "Type": "A",
+#   "TTL": 300,
+#   "ResourceRecords": [{"Value": "10.0.0.50"}]
+# }
+
+# Check specific record
+aws route53 test-dns-answer --hosted-zone-id Z1234567890 --record-name acme.example.com --record-type A
+# Expected: "ResponseCode": "NOERROR", "RecordData": ["10.0.0.50"]
+```
+
+```bash tab="Google Cloud DNS"
+# List managed zones
+gcloud dns managed-zones list
+
+# List records in zone
+gcloud dns record-sets list --zone=example-zone --filter="name=acme.example.com."
+
+# Example output:
+# NAME                  TYPE  TTL  DATA
+# acme.example.com.     A     300  10.0.0.50
+# acme.example.com.     TXT   300  "heritage=external-dns..."
+
+# Describe specific record
+gcloud dns record-sets describe acme.example.com. --zone=example-zone --type=A
+```
+
+```bash tab="Cloudflare"
+# Get zone ID
+curl -X GET "https://api.cloudflare.com/client/v4/zones?name=example.com" \
+  -H "Authorization: Bearer $CF_API_TOKEN" | jq '.result[0].id'
+
+# List DNS records
+curl -X GET "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/dns_records?name=acme.example.com" \
+  -H "Authorization: Bearer $CF_API_TOKEN" | jq '.result'
+
+# Example output:
+# [{
+#   "name": "acme.example.com",
+#   "type": "A",
+#   "content": "10.0.0.50",
+#   "ttl": 300,
+#   "proxied": false
+# }]
+```
+
+両方をまとめて確認することもできます。
+
+```bash
+# Combined health check
+echo "=== LynqNode Status ===" && \
+kubectl get lynqnode acme-corp-web-app-with-dns -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' && \
+echo "" && \
+echo "=== Ingress IP ===" && \
+kubectl get ingress acme-corp-ingress -o jsonpath='{.status.loadBalancer.ingress[0].ip}' && \
+echo "" && \
+echo "=== DNS Resolution ===" && \
+dig +short acme.example.com @8.8.8.8
+
+# Expected:
+# === LynqNode Status ===
+# True
+# === Ingress IP ===
+# 10.0.0.50
+# === DNS Resolution ===
+# 10.0.0.50
+```
+
+すべての LynqNode について、ホスト名が解決できるか確認します。
+
+```bash
+# Get all node hostnames and verify DNS
+kubectl get ingress -l lynq.sh/hub=customer-hub -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\n"}{end}' | while read host; do
+  ip=$(dig +short $host @8.8.8.8 | head -1)
+  if [ -n "$ip" ]; then
+    echo "✅ $host → $ip"
+  else
+    echo "❌ $host → NOT RESOLVED"
+  fi
+done
+
+# Example output:
+# ✅ acme.example.com → 10.0.0.50
+# ✅ beta.example.com → 10.0.0.50
+# ❌ gamma.example.com → NOT RESOLVED (propagating...)
+```
+
+複数のパブリックリゾルバーで、反映の状況を確認します。
+
+```bash
+# Online tools
+# - https://dnschecker.org/#A/acme.example.com
+# - https://www.whatsmydns.net/#A/acme.example.com
+
+# Multiple DNS servers check
+for ns in 8.8.8.8 1.1.1.1 208.67.222.222 9.9.9.9; do
+  echo "DNS Server $ns: $(dig +short acme.example.com @$ns)"
+done
+
+# Example output:
+# DNS Server 8.8.8.8: 10.0.0.50
+# DNS Server 1.1.1.1: 10.0.0.50
+# DNS Server 208.67.222.222: 10.0.0.50
+# DNS Server 9.9.9.9: 10.0.0.50
+```
+
+## トラブルシューティング [#troubleshooting]
+
+### DNS レコードが作成されない [#dns-records-not-created]
+
+**症状：** プロバイダーに DNS レコードが現れません。
+
+**対処：**
+
+1. **ExternalDNS のログを確認する。**
+   ```bash
+   kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns
+   ```
+
+2. **Ingress に IP が割り当てられているか確認する。**
+   ```bash
+   kubectl get ingress <lynqnode-ingress> -o jsonpath='{.status.loadBalancer.ingress[0].ip}'
+   ```
+
+3. **アノテーションの書き方を確認する。**
+   ```bash
+   kubectl get ingress <lynqnode-ingress> -o yaml | grep external-dns
+   ```
+
+4. **ドメインフィルターを確認する。**
+   ```bash
+   kubectl get deployment external-dns -n kube-system -o yaml | grep domain-filter
+   ```
+
+### DNS レコードが削除されない [#dns-records-not-deleted]
+
+**症状：** LynqNode を削除しても DNS レコードが残ります。
+
+**対処：**
+
+1. **ExternalDNS のポリシーを確認する。**
+   - `policy=upsert-only` では、レコードは削除されません（`policy=sync` に変えてください）
+   - `policy=sync` なら、ExternalDNS がレコードを削除できます
+
+2. **TXT レコードを確認する。**
+   ```bash
+   dig TXT <node-domain>
+   ```
+   ExternalDNS は、レコードの所有者を TXT レコードに記録します。所有者が一致しないレコードは削除しません。
+
+### DNS の反映が遅い [#dns-propagation-delays]
+
+**症状：** DNS の変更がなかなか反映されません。
+
+**対処：**
+
+1. **TTL を短くする。**
+   ```yaml
+   annotations:
+     external-dns.alpha.kubernetes.io/ttl: "60"  # 1 minute
+   ```
+
+2. **DNS の反映状況を確認する。**
+   ```bash
+   dig <node-domain> @8.8.8.8
+   dig <node-domain> @1.1.1.1
+   ```
+
+3. **DNS チェッカーを使う。**
+   - https://dnschecker.org
+   - https://www.whatsmydns.net
+
+## ベストプラクティス [#best-practices]
+
+### 1. ホストゾーンを分ける [#1-use-separate-hosted-zones]
+
+行ごとのサブドメイン用に、専用の DNS ゾーンを用意します。
+
+```bash
+# Production nodes
+--domain-filter=example.com
+
+# Staging nodes
+--domain-filter=staging.example.com
+```
+
+### 2. 用途に合わせて TTL を設定する [#2-set-appropriate-ttls]
+
+```yaml
+annotations:
+  external-dns.alpha.kubernetes.io/ttl: "300"  # 5 minutes (good for production)
+  # external-dns.alpha.kubernetes.io/ttl: "60"  # 1 minute (good for testing)
+```
+
+### 3. 安全のために policy: upsert-only を使う [#3-use-policy-upsert-only-for-safety]
+
+`upsert-only` の ExternalDNS は、レコードを作成、更新するだけで、削除しません。削除した LynqNode のレコードは、手動で消すまで残ります。
+
+```bash
+helm install external-dns bitnami/external-dns \
+  --set policy=upsert-only
+```
+
+### 4. ExternalDNS のログを監視する [#4-monitor-externaldns-logs]
+
+```bash
+kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns -f
+```
+
+### 5. cert-manager と組み合わせる [#5-combine-with-cert-manager]
+
+cert-manager の DNS-01 チャレンジで、行ごとに証明書を発行します。
+
+```yaml
+ingresses:
+- id: secure-ingress
+  nameTemplate: "{{ .uid }}-ingress"
+  annotationsTemplate:
+    external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+  spec:
+    apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    spec:
+      tls:
+      - hosts:
+        - "{{ .host }}"
+        secretName: "{{ .uid }}-tls"
+      rules:
+      - host: "{{ .host }}"
+        http:
+          paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: "{{ .uid }}-svc"
+                port:
+                  number: 80
+```
+
+## 関連ページ [#see-also]
+
+- [ExternalDNS のドキュメント](https://github.com/kubernetes-sigs/external-dns)
+- [ExternalDNS の対応プロバイダー一覧](https://github.com/kubernetes-sigs/external-dns#status-of-providers)
+- [テンプレート](/docs/guides/templates)
+- [cert-manager のドキュメント](https://cert-manager.io/docs/)
+- [Flux との連携](/docs/integrations/flux)

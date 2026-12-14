@@ -1,0 +1,207 @@
+---
+title: "インストール"
+description: "cert-manager を用意してから、Helm（推奨）、Kustomize、ソースコードのいずれかで Lynq を Kubernetes クラスターにインストールします。動作確認、設定、アップグレード、アンインストールも説明します。"
+source: "2c4d1c9ef0f2"
+---
+本番環境やステージング環境のクラスターに、Helm、Kustomize、ソースコードのいずれかで Lynq をインストールします。まず手元の kind クラスターで試すなら、[クイックスタート](/docs/quickstart)をご覧ください。
+
+## 前提条件 [#prerequisites]
+
+| コンポーネント | 最小バージョン | 備考 |
+|-----------|----------------|-------|
+| Kubernetes | v1.28 以降 | 本番環境では v1.28 から稼働実績あり。E2E テストは v1.32〜v1.34 で実施 |
+| kubectl | クラスターに合わせる | |
+| cert-manager | v1.13.0 以降 | 必須。Webhook の TLS 証明書を発行、更新する。 |
+
+### cert-manager をインストールする [#install-cert-manager]
+
+cert-manager は、Lynq の Admission Webhook が使う TLS 証明書を発行し、更新します。Lynq をデプロイする前に起動しておきます。
+
+```bash
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+
+# Wait for all three cert-manager components to be ready
+kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
+  deployment/cert-manager \
+  deployment/cert-manager-webhook \
+  deployment/cert-manager-cainjector
+```
+
+cert-manager（v1.13.0 以降）がインストール済みなら、この手順は不要です。
+
+## インストールする [#install]
+
+### Helm（推奨） [#helm-recommended]
+
+```bash
+helm repo add lynq https://k8s-lynq.github.io/lynq
+helm repo update
+
+helm install lynq lynq/lynq \
+  --namespace lynq-system \
+  --create-namespace
+```
+
+`--create-namespace` で `lynq-system` を作成します。チャート側では Namespace を作成せず、Helm に任せます。そのために、チャートは Namespace を参照します（`get` 権限が必要です）。Helm を実行するユーザーにこの権限がなければ、`--set namespace.create=false` を付けてください。チャートは Namespace を参照しなくなります。
+
+`--version` でチャート 1.1.23 以前に固定する場合も、同じフラグを付けてください。付けないと、`namespaces "lynq-system" already exists` でインストールに失敗します。
+
+チャートのインストール先は、`--namespace` で指定した Namespace ではなく、`namespace.name`（`lynq-system`）です。2つは同じにしておいてください。リリースの Namespace が異なると、チャートが自分で `lynq-system` を作成します。
+
+設定できる値の一覧は、[Helm チャートの README](https://github.com/k8s-lynq/lynq/blob/main/chart/README.md) にあります。
+
+### Kustomize [#kustomize]
+
+`config/default` をそのまま使うと、イメージが `lynq:latest` になります。このイメージはどのレジストリにもありません。リリースとイメージを固定する小さなオーバーレイを作り、それを使ってインストールします（イメージタグに `v` は付きません）。
+
+```yaml title="lynq/kustomization.yaml"
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.2.1
+images:
+  - name: lynq
+    newName: ghcr.io/k8s-lynq/lynq
+    newTag: 1.2.1
+```
+
+```bash
+kubectl apply -k lynq/
+```
+
+オーバーレイは残しておいてください。[アップグレード](/docs/upgrade#kustomize)では、この `ref` と `newTag` を書き換えます。
+
+### ソースコードから [#from-source]
+
+```bash
+git clone https://github.com/k8s-lynq/lynq.git
+cd lynq
+make install                                    # install CRDs
+make deploy IMG=ghcr.io/k8s-lynq/lynq:latest  # deploy operator
+```
+
+## 動作を確認する [#verify]
+
+```bash
+kubectl get deployment -n lynq-system lynq-controller-manager
+kubectl get crd | grep operator.lynq.sh
+```
+
+次の CRD が表示されます。
+```
+lynqhubs.operator.lynq.sh
+lynqforms.operator.lynq.sh
+lynqnodes.operator.lynq.sh
+```
+
+オペレーターの Pod がクラッシュするときは、まず Webhook の TLS を確認します。
+```bash
+kubectl describe pod -n lynq-system -l control-plane=controller-manager
+```
+
+## 設定 [#configuration]
+
+### リソースの上限 [#resource-limits]
+
+```yaml
+# config/manager/manager.yaml (shipped defaults)
+resources:
+  limits:
+    cpu: 500m
+    memory: 128Mi
+  requests:
+    cpu: 10m
+    memory: 64Mi
+```
+
+LynqNode が数百個を超える前に、メモリを増やしてください。[コントローラーのサイジング](/docs/operate/sizing)に、ベンチマークと CPU・メモリの計算方法があります。
+
+### 並行数 [#concurrency]
+
+```yaml
+args:
+  - --hub-concurrency=3    # concurrent hub syncs (default: 3)
+  - --form-concurrency=5   # concurrent form reconciliations (default: 5)
+  - --node-concurrency=10  # concurrent node reconciliations (default: 10)
+  - --leader-elect
+```
+
+### マルチアーキテクチャ [#multi-architecture]
+
+`linux/amd64` と `linux/arm64` のイメージを、1つのマルチアーキテクチャタグで公開しています。各 Kubernetes ノードは、自分のアーキテクチャに合うイメージを取得します。
+
+## アップグレードする [#upgrade]
+
+Helm を使う手順と使わない手順、ロールバック、1.1.23 から 1.2.0、1.2.0 から 1.2.1 への変更点は、[アップグレード](/docs/upgrade)で説明しています。それぞれのコマンドは次のとおりです。
+
+```bash
+# Helm: the chart updates the CRDs too
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 -f lynq-values.yaml
+
+# Without Helm: CRDs first, then the rest (image tags have no "v")
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.2.1"
+kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.2.1 and ghcr.io/k8s-lynq/lynq:1.2.1
+```
+
+<Callout type="warn" title="チャート 1.1.23 以前で、別の Namespace にインストールした場合">
+
+このようなリリースを 1.1.23 以前のチャートでアップグレードすると、**`lynq-system` がオペレーターごと削除されます**。1.2.0 以降に直接アップグレードしてください。詳しくは [Helm の注意点](/docs/upgrade#helm-things-to-watch)をご覧ください。
+
+</Callout>
+
+## アンインストールする [#uninstall]
+
+LynqForm で[ライフサイクルフック](/docs/concepts/lifecycle-hooks)を使っている場合、オペレーターの稼働中に LynqNode や CRD を削除すると、すべての LynqNode で `preDelete` と `postDelete` のフックが実行されます。LynqNode と CRD は、オペレーターより先に削除してください。オペレーターがなくなると、フックの有無にかかわらず、LynqNode はファイナライザーが残ったまま削除されなくなります。削除時のフックを実行せずにアンインストールするには、オペレーターが動いているうちに、すべての LynqNode に次のアノテーションを付けます。
+
+```bash
+kubectl annotate lynqnodes --all -A lynq.sh/skip-hooks=true
+```
+
+```bash
+# Remove operator (keeps CRDs and node data; crds.keep, the default).
+# A release still on a chart up to 1.2.0 deletes the CRDs and every LynqHub,
+# LynqForm and LynqNode instead: upgrade it first (see the warning below).
+helm uninstall lynq --namespace lynq-system
+# lynq-system stays (Helm does not delete the namespace); remove it when nothing else lives there:
+# kubectl delete namespace lynq-system
+# or: kubectl delete -k config/default
+
+# Remove CRDs — this deletes all LynqHub, LynqForm, and LynqNode resources
+make uninstall
+# or: kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
+```
+
+<Callout type="warn" title="CRD を削除すると、データも失われます">
+
+CRD を削除すると、LynqHub、LynqForm、LynqNode がすべて削除されます。`make uninstall` と `kubectl delete -k` は、どちらも CRD を削除します。実行する前に、LynqHub と LynqForm のマニフェストをバックアップしてください。
+
+1.2.0 以前の Helm チャートは `crds.keep` を無視するため、`helm uninstall` でも CRD が削除されます。それより新しいチャートでも、CRD が残るのは、リリースをそのチャートにアップグレードした後だけです。
+
+</Callout>
+
+## インストールのトラブルシューティング [#troubleshooting-installation]
+
+**`no such file or directory: tls.crt`**：cert-manager がインストールされていないか、Ready になっていません。
+```bash
+kubectl get pods -n cert-manager
+# If missing: install cert-manager (see Prerequisites above)
+kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
+```
+
+**CRD の `AlreadyExists`**：アップグレード中は正常です。適用は何度実行しても同じ結果になります。
+
+**`namespaces "lynq-system" already exists`**：`namespace.create` のデフォルトが `true` のチャート 1.1.23 以前を、`--create-namespace` 付きでインストールしています。`--set namespace.create=false` を付けてください。`helm install` が失敗したリリースを残している場合は、先に `helm uninstall lynq -n lynq-system` を実行します。
+
+**`ImagePullBackOff`**：クラスターから `ghcr.io` に接続できません。ネットワークポリシーを確認するか、イメージ取得用の Secret を設定します。
+
+**`Forbidden: cannot create resource`**：RBAC が適用されていません。
+```bash
+kubectl apply -f config/rbac/
+```
+
+## 関連ページ [#see-also]
+
+- [クイックスタート](/docs/quickstart)：手元の kind クラスターで customer-web のサンプルを試す
+- [設定](/docs/reference/configuration)：オペレーターのすべてのフラグと設定
+- [セキュリティ](/docs/operate/security)：RBAC、認証情報、監査ログ
+- [監視](/docs/operate/monitoring)：Prometheus のメトリクスとアラート

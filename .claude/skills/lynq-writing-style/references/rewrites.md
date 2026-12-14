@@ -126,7 +126,7 @@ post's own terms; a sharper-sounding goal would be a new claim.
 
 ## Vague claim made specific
 
-**Before** (landing, `website/app/(home)/page.tsx`)
+**Before** (landing, `website/app/(en)/(home)/page.tsx`)
 
 > Switch traffic per node without downtime using one SQL UPDATE. Revert it with another.
 

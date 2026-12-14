@@ -6,7 +6,7 @@ description: "Blue and green Deployments per node, with the Service selector set
 
 Each node runs a blue and a green Deployment, and the `active_color` column decides which one its Service sends traffic to. A deploy and a rollback are the same SQL statement: `UPDATE nodes SET active_color = 'blue'`.
 
-Lynq keeps both Deployments running. The Service selector follows the column value, and nothing else is edited.
+Lynq keeps both Deployments running. The column value sets the Service selector and the replica count of each Deployment.
 
 <Callout type="info" title="When traffic switches">
 

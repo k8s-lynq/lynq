@@ -3,15 +3,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { LynqRepl } from '@/components/repl/lynq-repl';
 import type { DemoEvent, SessionProps } from '@/components/repl/use-session';
-import { en } from '@/lib/i18n/playground/en';
+import { useLocale, useT } from '@/components/i18n/locale';
+import { localHref } from '@/lib/i18n/config';
 import { ClusterHero, type ClusterHeroHandle } from './cluster-hero';
-
-const LANDING_TERMINAL_MESSAGES = {
-  ...en.repl,
-  simulated: 'The table and cluster are simulated. Lynq renders each object. A live LynqHub syncs every {interval}.',
-  runForReal: 'Run on a real cluster →',
-  youreIn: 'Type SQL or kubectl. Enter help for commands.',
-};
 
 const SOURCES = ['mysql', 'postgresql', 'sqlite'] as const;
 const SCRIPTS = {
@@ -50,12 +44,14 @@ export function LandingDemo({ session, hubs, children, install }: LandingDemoPro
     setSelection(count => count + 1);
   };
   const next = useCallback(() => setIndex(i => ((i ?? 0) + 1) % SOURCES.length), []);
+  const t = useT();
+  const locale = useLocale();
   const heroRef = useRef<ClusterHeroHandle>(null);
   const onDemoEvent = useCallback((event: DemoEvent) => heroRef.current?.receive(event), []);
 
   return (
     <>
-      <section aria-label="Infrastructure as Data" className="relative isolate w-full px-4 pt-10 pb-[348px] md:pt-12 xl:pb-[356px]">
+      <section aria-label={t('Infrastructure as Data')} className="relative isolate w-full px-4 pt-10 pb-[348px] md:pt-12 xl:pb-[356px]">
         {children}
         <ClusterHero ref={heroRef} datasource={datasource} onSelectDatasource={select} />
       </section>
@@ -64,7 +60,7 @@ export function LandingDemo({ session, hubs, children, install }: LandingDemoPro
           <LynqRepl key={`${selection}-${datasource}`} {...session} variant="hero" datasource={datasource}
             files={{ ...session.files, 'lynqhub.yaml': hubs[datasource] }}
             script={datasource === 'mysql' ? session.script : SCRIPTS[datasource]}
-            onScriptComplete={next} messages={session.messages ?? LANDING_TERMINAL_MESSAGES} tryHref="/docs/try" onDemoEvent={onDemoEvent} />
+            onScriptComplete={next} messages={session.messages} tryHref={localHref(locale, '/docs/try')} onDemoEvent={onDemoEvent} />
         </div>
         {install}
       </div>

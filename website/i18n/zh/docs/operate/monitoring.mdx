@@ -1,0 +1,134 @@
+---
+title: "监控与可观测性"
+description: "为 Lynq 配置 Prometheus 指标、Grafana 仪表盘和结构化日志，并附指标列表、事件参考和告警概览。"
+source: "0ec8fc5ca4e4"
+---
+Lynq 在 `:8443/metrics` 提供 22 个 Prometheus 指标，在生命周期状态变化时发出 Kubernetes 事件，还附带一个 Grafana 仪表盘。
+
+## 配置 [#setup]
+
+### Prometheus [#prometheus]
+
+**启用 ServiceMonitor**（需要 Prometheus Operator）：在 `config/default/kustomization.yaml` 中取消 prometheus 部分的注释：
+
+```yaml
+- ../prometheus   # uncomment this line
+```
+
+然后重新部署：
+
+```bash
+kubectl apply -k config/default
+```
+
+**手动配置抓取**：
+
+```yaml
+# prometheus.yml
+scrape_configs:
+- job_name: lynq
+  kubernetes_sd_configs:
+  - role: pod
+    namespaces:
+      names: [lynq-system]
+  relabel_configs:
+  - source_labels: [__meta_kubernetes_pod_label_control_plane]
+    action: keep
+    regex: controller-manager
+  - source_labels: [__meta_kubernetes_pod_container_port_name]
+    action: keep
+    regex: https
+```
+
+**测试端点**：
+
+```bash
+kubectl port-forward -n lynq-system deployment/lynq-controller-manager 8443:8443
+curl -k https://localhost:8443/metrics | grep lynqnode_
+```
+
+**如果看不到指标**，依次检查启动参数、Service 和 ServiceMonitor：
+
+```bash
+# Check flag is set
+kubectl get deployment -n lynq-system lynq-controller-manager -o yaml | grep metrics-bind-address
+# Should show: --metrics-bind-address=:8443 (not "0")
+
+# Check service exists
+kubectl get svc -n lynq-system lynq-controller-manager-metrics-service
+
+# Check ServiceMonitor (if using prometheus-operator)
+kubectl get servicemonitor -n lynq-system
+```
+
+### Grafana 仪表盘 [#grafana-dashboard]
+
+在 Grafana 界面中选择 **Dashboards → Import**，导入 `config/monitoring/grafana-dashboard.json`，再选择你的 Prometheus 数据源。仪表盘共 22 个面板，分为五组：
+
+- **顶部统计**：Total Desired / Ready / Failed Nodes、Total Conflicted Resources
+- **调谐状况**：Reconciliation Duration 分位数、Reconciliation Rate、Error Rate、LynqNode Ready Status、Degraded Nodes
+- **资源和冲突明细**：Resource Counts（by Node 和 Total）、Conflicted Resources（by Node 和 Total）、Conflicts Rate by Node
+- **LynqHub 和运行时内部状态**：Hub Health、Apply Rate by Kind、Work Queue Depth
+- **生命周期钩子**（Lifecycle Hooks，单独一行）：Failed Hooks、Running Hooks（含各钩子已运行的时间）、Hook Runs by Result、Hook Duration (p95)、Skipped or Ignored Hooks
+
+## 指标列表 [#metrics-catalog]
+
+<MetricsTable />
+
+`hub_ready` 是 `Ready=True` 的 LynqNode 数。`hub_failed` 是需要人工处理的 LynqNode 数，包括有资源失败或冲突的，以及 `Degraded` 的。正在更新或正在恢复丢失 Pod 的 LynqNode 不计入这两项，所以 `hub_desired - hub_ready - hub_failed` 就是仍在进行中的数量。`lynqform_rollout_*` 指标从 v1.1.16 开始提供。
+
+这些指标的 PromQL 查询见 [Prometheus 查询示例](/docs/operate/prometheus-queries)。
+
+## 事件 [#events]
+
+生命周期状态变化时，控制器会发出 Kubernetes 事件。查看方法：
+
+```bash
+# Events for a specific node
+kubectl describe lynqnode <name>
+
+# All LynqNode events
+kubectl get events -A --field-selector involvedObject.kind=LynqNode --sort-by='.lastTimestamp'
+```
+
+<EventsTable />
+
+## 日志 [#logging]
+
+用 `--zap-log-level` 参数设置日志级别：`debug`、`info`（默认）或 `error`。
+
+日志为结构化 JSON：
+
+```json
+{"level":"info","ts":"2025-01-15T10:30:00Z","msg":"Reconciliation completed","lynqnode":"acme-web","ready":10,"failed":0}
+```
+
+```bash
+# Follow all logs
+kubectl logs -n lynq-system deployment/lynq-controller-manager -f
+
+# Errors only
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep '"level":"error"'
+
+# Specific node
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "acme-web"
+```
+
+## 告警 [#alerting]
+
+告警规则在 `config/prometheus/alerts.yaml` 中，用以下命令部署：
+
+```bash
+kubectl apply -f config/prometheus/alerts.yaml
+```
+
+<AlertsTable />
+
+每条告警的诊断和处理步骤见[告警处理手册](/docs/operate/runbooks)。
+
+## 另请参阅 [#see-also]
+
+- [Prometheus 查询示例](/docs/operate/prometheus-queries)：50 多条 PromQL 查询
+- [告警处理手册](/docs/operate/runbooks)：每条告警的诊断和处理方法
+- [故障排查](/docs/operate/troubleshooting)：按现象诊断问题
+- [性能](/docs/operate/performance)：扩展与调优

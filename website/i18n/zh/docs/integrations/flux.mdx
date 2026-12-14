@@ -1,0 +1,849 @@
+---
+title: "集成 Flux"
+description: "Lynq 与 Flux 配合，以 GitOps 方式部署 LynqNode：根据数据库里的行，为每个 LynqNode 管理 GitRepository 和 Kustomization。"
+source: "63d955e723be"
+---
+Lynq 与 Flux 配合，可以让数据库里的每一行都有独立的 GitOps 配置：一个 `GitRepository` 和一个 `Kustomization`。启用一行，Lynq 就创建这两个资源；停用这一行，Lynq 就把它们删掉。
+
+## 概览 [#overview]
+
+Flux 是一组用于 Kubernetes 的 GitOps 控制器，让集群与配置源（Git 仓库、Helm 仓库、OCI 制品）保持同步。与 Lynq 配合时，每行都有自己的 Flux 源，Flux 从这些源部署该行的应用程序。
+
+```mermaid
+flowchart LR
+    Node["LynqNode"]
+    Sources["GitRepository<br/>Kustomization"]
+    Flux["Flux 控制器"]
+    Git["Git 仓库"]
+    Apps["工作负载"]
+
+    Node --> Sources --> Flux --> Apps
+    Git --> Flux
+
+    class Node node
+    class Sources k8s
+    class Flux,Git ext
+    class Apps ok
+```
+
+## 前提条件 [#prerequisites]
+
+<Callout type="info" title="环境要求">
+
+- Kubernetes 集群 v1.28+
+- 已安装 Lynq
+- 用于存放清单的 Git 仓库
+- Flux CLI v2.0+（可选，用于安装）
+
+</Callout>
+
+## 安装 [#installation]
+
+### 1. 安装 Flux [#1-install-flux]
+
+可以用 Flux CLI 安装，也可以用清单安装。
+
+#### 使用 Flux CLI（推荐） [#installation-via-flux-cli-recommended]
+
+```bash
+# Install Flux CLI
+curl -s https://fluxcd.io/install.sh | sudo bash
+
+# Bootstrap Flux (creates GitOps repository structure)
+flux bootstrap github \
+  --owner=myorg \
+  --repository=fleet-infra \
+  --branch=main \
+  --path=clusters/my-cluster \
+  --personal
+
+# Or bootstrap with GitLab
+flux bootstrap gitlab \
+  --owner=myorg \
+  --repository=fleet-infra \
+  --branch=main \
+  --path=clusters/my-cluster \
+  --personal
+```
+
+#### 使用清单 [#installation-via-manifests]
+
+```bash
+# Install Flux controllers directly
+kubectl apply -f https://github.com/fluxcd/flux2/releases/latest/download/install.yaml
+```
+
+#### 验证安装 [#verify-installation]
+
+```bash
+# Check Flux controllers
+kubectl get pods -n flux-system
+
+# Check Flux CRDs
+kubectl get crd | grep fluxcd
+
+# Check Flux version
+flux --version
+
+# Check cluster status
+flux check
+```
+
+### 2. 准备 Git 仓库 [#2-prepare-git-repository]
+
+创建一个 Git 仓库，每行对应一个目录：
+
+```bash
+my-fleet/
+├── base/                    # Shared base configurations
+│   ├── deployment.yaml
+│   ├── service.yaml
+│   └── kustomization.yaml
+├── nodes/                   # Per-node overlays
+│   ├── node-alpha/
+│   │   ├── kustomization.yaml
+│   │   └── patches.yaml
+│   ├── node-beta/
+│   │   ├── kustomization.yaml
+│   │   └── patches.yaml
+└── README.md
+```
+
+### 3. 创建 Git 凭据（私有仓库需要） [#3-create-git-credentials-if-private-repository]
+
+```bash
+# Create Git credentials secret
+kubectl create secret generic git-credentials \
+  --namespace default \
+  --from-literal=username=git \
+  --from-literal=password=your-personal-access-token
+
+# Or use SSH key
+kubectl create secret generic git-ssh-credentials \
+  --namespace default \
+  --from-file=identity=/path/to/private-key \
+  --from-file=identity.pub=/path/to/public-key \
+  --from-literal=known_hosts="$(ssh-keyscan github.com)"
+```
+
+## 基础示例：每个 LynqNode 一套 GitOps 部署 [#basic-example-gitops-deployment-per-node]
+
+下面的 LynqForm 为每行创建一个 `GitRepository` 和一个 `Kustomization`：
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: node-with-gitops
+  namespace: default
+spec:
+  hubId: my-hub
+
+  # Flux GitRepository for source
+  manifests:
+  - id: git-source
+    nameTemplate: "{{ .uid }}-gitrepo"
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      metadata:
+        annotations:
+          lynq.sh/uid: "{{ .uid }}"
+      spec:
+        interval: 1m
+        url: https://github.com/myorg/my-fleet
+        ref:
+          branch: main
+        secretRef:
+          name: git-credentials  # Optional, for private repos
+
+  # Flux Kustomization for deployment
+  - id: kustomization
+    nameTemplate: "{{ .uid }}-kustomization"
+    dependIds: ["git-source"]
+    waitForReady: true
+    timeoutSeconds: 600
+    spec:
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        annotations:
+          lynq.sh/uid: "{{ .uid }}"
+      spec:
+        interval: 5m
+        path: "./nodes/{{ .uid }}"  # Node-specific path
+        prune: true
+        wait: true
+        timeout: 5m
+        sourceRef:
+          kind: GitRepository
+          name: "{{ .uid }}-gitrepo"
+
+        # Post-build variable substitution
+        postBuild:
+          substitute:
+            NODE_ID: "{{ .uid }}"
+            # Use extraValueMappings for custom variables
+            NODE_URL: "{{ index . \"nodeUrl\" }}"
+            PLAN_ID: "{{ index . \"planId\" | default \"basic\" }}"
+
+        # Health checks
+        healthChecks:
+        - apiVersion: apps/v1
+          kind: Deployment
+          name: "{{ .uid }}-app"
+          namespace: default
+```
+
+运行过程：
+
+1. Lynq 为每个启用的行创建一个 `GitRepository`。
+2. Flux 按 `interval` 设置的间隔拉取仓库。
+3. `Kustomization` 应用该行路径下的清单。
+4. Flux 替换 `postBuild.substitute` 里列出的变量。
+5. Flux 执行健康检查，并报告就绪状态。
+6. LynqNode 删除时，Lynq 删除这些 Flux 资源（默认 `deletionPolicy: Delete`）。
+
+## 工作原理 [#how-it-works]
+
+### 流程 [#workflow]
+
+1. **创建 LynqNode**：LynqHub 控制器为该行创建 LynqNode。
+2. **创建 Flux 源**：LynqNode 控制器应用 `GitRepository`、`HelmRepository` 或 `OCIRepository` 对象。
+3. **Flux 拉取并应用**：source-controller 拉取制品，再由 kustomize-controller 或 helm-controller 应用。
+4. **部署应用程序**：Flux 根据 Git、Helm 或 OCI 源创建 Kubernetes 资源。
+5. **持续同步**：Flux 按 `interval` 轮询源，并纠正漂移。
+6. **健康检查**：健康检查通过后，Flux 把 `Kustomization` 报告为就绪。
+7. **删除 LynqNode**：如果 `deletionPolicy` 是 `Delete`，Lynq 会删除 Flux 资源。
+
+### 状态管理 [#state-management]
+
+- **Git**：保存所有应用配置。
+- **Flux 状态**：保存在 Kubernetes 对象（`GitRepository`、`Kustomization`）的 status 里。
+- **无本地状态**：Flux 控制器自身不保存状态，重新部署不会丢数据。
+
+### 共同管理规则（Lynq 与 Flux 管理同一个资源） [#co-management-rules-lynq--flux-on-the-same-resource]
+
+如果 Lynq 和 Flux 会应用同一个资源，请遵循以下规则，避免互相覆盖：
+
+1. **Lynq 的模板使用 `patchStrategy: apply`**（SSA）。Lynq 的字段管理器是 `lynq-operator`，Flux 的 kustomize-controller 用自己的字段管理器。SSA 会保留双方各自管理的字段。
+2. **不要让 Flux `Kustomization` 移除或覆盖 Lynq 的跟踪元数据。** 以下键归 Lynq 管理：
+   - `lynq.sh/applied-hash`（注解）：移除后，每次调谐都会重新应用。
+   - `lynq.sh/apply-start-time`（注解）：移除后，就绪超时会重新计时。
+   - `lynq.sh/deletion-policy`（注解）、`lynq.sh/node` 和 `lynq.sh/node-namespace`（标签）：内部跟踪用。
+3. **先定好哪些字段归哪个控制器管**，再据此编写模板。把交给 Flux 的字段加入 Lynq 的 `ignoreFields`，Lynq 就会保留集群里的现有值，不用自己的值覆盖。
+4. **两边共同管理的资源，不要使用 `patchStrategy: replace`**。它每次应用都会清空 Lynq 模板里没有的字段，包括 Flux 加上的标签和注解，以及其他管理器的 spec 字段。
+
+如果 Flux 和 Lynq 互相改回对方的修改，先查出有争议的字段归谁管：
+
+```bash
+kubectl get <resource> -o yaml --show-managed-fields
+```
+
+然后修改模板，只在一边保留这个字段。
+
+## 进阶示例 [#advanced-examples]
+
+### 示例 1：为每个 LynqNode 部署 Helm Chart [#example-1-helm-chart-deployment-per-node]
+
+用每行的值部署 Helm Chart：
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: node-with-helm
+  namespace: default
+spec:
+  hubId: my-hub
+
+  # Helm repository source
+  manifests:
+  - id: helm-repo
+    nameTemplate: "{{ .uid }}-helmrepo"
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1beta2
+      kind: HelmRepository
+      spec:
+        interval: 10m
+        url: https://charts.bitnami.com/bitnami
+
+  # Helm release with custom values
+  - id: helm-release
+    nameTemplate: "{{ .uid }}-app-release"
+    dependIds: ["helm-repo"]
+    waitForReady: true
+    timeoutSeconds: 900
+    spec:
+      apiVersion: helm.toolkit.fluxcd.io/v2beta1
+      kind: HelmRelease
+      spec:
+        interval: 5m
+        chart:
+          spec:
+            chart: postgresql
+            version: "12.x.x"
+            sourceRef:
+              kind: HelmRepository
+              name: "{{ .uid }}-helmrepo"
+
+        # Per-node values
+        values:
+          auth:
+            username: "{{ .uid }}"
+            database: "{{ .uid }}_db"
+          primary:
+            persistence:
+              size: 10Gi
+          metrics:
+            enabled: true
+
+        # Override with ConfigMap/Secret
+        valuesFrom:
+        - kind: ConfigMap
+          name: "{{ .uid }}-helm-values"
+          optional: true
+```
+
+### 示例 2：多源 Kustomization [#example-2-multi-source-kustomization]
+
+把一个仓库的基础配置与另一个仓库的 overlay 组合起来：
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: node-multi-source
+  namespace: default
+spec:
+  hubId: my-hub
+
+  manifests:
+  # Base configuration source
+  - id: base-source
+    nameTemplate: "{{ .uid }}-base-gitrepo"
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      spec:
+        interval: 5m
+        url: https://github.com/myorg/app-base
+        ref:
+          tag: v1.0.0
+
+  # Node-specific overlays source
+  - id: overlay-source
+    nameTemplate: "{{ .uid }}-overlay-gitrepo"
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      spec:
+        interval: 1m
+        url: https://github.com/myorg/node-configs
+        ref:
+          branch: "nodes/{{ .uid }}"
+
+  # Kustomization combining both sources
+  - id: multi-kustomization
+    nameTemplate: "{{ .uid }}-multi-kustomization"
+    dependIds: ["base-source", "overlay-source"]
+    spec:
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      spec:
+        interval: 5m
+        path: "./base"
+        sourceRef:
+          kind: GitRepository
+          name: "{{ .uid }}-base-gitrepo"
+
+        # Apply overlays from second source
+        patches:
+        - patch: |
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata:
+              name: app
+            spec:
+              template:
+                metadata:
+                  labels:
+                    lynq.sh/uid: "{{ .uid }}"
+          target:
+            kind: Deployment
+```
+
+## 最佳实践 [#best-practices]
+
+### 1. 每个 LynqNode 一个分支 [#1-use-branch-per-node-strategy]
+
+每行的配置放在各自的分支上：
+
+```yaml
+spec:
+  manifests:
+  - id: git-source
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      spec:
+        ref:
+          branch: "nodes/{{ .uid }}"  # Per-node branch
+```
+
+### 2. 渐进式发布 [#2-implement-progressive-rollouts]
+
+先部署预发布环境的行，再部署生产环境的行：
+
+```yaml
+# LynqForm for staging nodes
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: staging-nodes
+spec:
+  hubId: my-hub
+  manifests:
+  - id: git-source
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      spec:
+        ref:
+          branch: staging  # Staging branch
+
+---
+# LynqForm for production nodes
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: production-nodes
+spec:
+  hubId: my-hub
+  manifests:
+  - id: git-source
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      spec:
+        ref:
+          branch: production  # Production branch (stable)
+```
+
+### 3. 用 Kustomize 管理各环境的配置 [#3-use-kustomize-for-environment-specific-configuration]
+
+按 base 和 overlay 组织仓库：
+
+```
+my-fleet/
+├── base/
+│   ├── deployment.yaml
+│   ├── service.yaml
+│   └── kustomization.yaml
+└── overlays/
+    ├── staging/
+    │   ├── kustomization.yaml
+    │   └── patches.yaml
+    └── production/
+        ├── kustomization.yaml
+        └── patches.yaml
+```
+
+### 4. 设置合适的同步间隔 [#4-set-appropriate-sync-intervals]
+
+间隔越短，变更生效越快，但 Git 和 API Server 的负载也越高：
+
+```yaml
+spec:
+  manifests:
+  - id: git-source
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      spec:
+        interval: 1m  # Fast sync for development
+        # interval: 10m  # Slower sync for production (reduce API calls)
+```
+
+### 5. 使用健康检查 [#5-use-health-checks]
+
+让 Flux 先确认资源就绪，再把 `Kustomization` 报告为就绪：
+
+```yaml
+spec:
+  manifests:
+  - id: kustomization
+    spec:
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      spec:
+        wait: true  # Wait for resources to be ready
+        timeout: 5m
+        healthChecks:
+        - apiVersion: apps/v1
+          kind: Deployment
+          name: app
+          namespace: default
+```
+
+### 6. 使用 Webhook Receiver [#6-use-webhook-receivers]
+
+Git Webhook 在每次推送时通知 Flux 拉取，不必等到下一个 `interval`：
+
+```bash
+# Install Flux webhook receiver
+flux create receiver github-receiver \
+  --type github \
+  --event ping \
+  --event push \
+  --secret-ref webhook-token \
+  --resource GitRepository/my-gitrepo
+
+# Configure GitHub webhook to POST to receiver URL
+```
+
+### 7. 监控 Flux 资源 [#7-monitor-flux-resources]
+
+```bash
+# Check Flux sources
+kubectl get gitrepositories,helmrepositories,ocirepositories -A
+
+# Check Flux deployments
+kubectl get kustomizations,helmreleases -A
+
+# Check specific node's Flux resources
+kubectl get gitrepository,kustomization -l lynq.sh/uid=node-alpha
+
+# View Flux events
+flux events --for Kustomization/node-alpha-kustomization
+
+# View Flux logs
+flux logs --follow --level=info
+```
+
+## 验证命令 [#verification-commands]
+
+部署完成后，分别检查 Lynq 和 Flux：
+
+```bash
+# 1. Check LynqNodes created Flux resources
+kubectl get gitrepositories,kustomizations -l lynq.sh/uid
+
+# Example output:
+# NAME                                              URL                                      READY   STATUS
+# gitrepository.source.toolkit.fluxcd.io/acme-gitrepo   https://github.com/myorg/my-fleet   True    Fetched revision: main@sha1:abc123
+# gitrepository.source.toolkit.fluxcd.io/beta-gitrepo   https://github.com/myorg/my-fleet   True    Fetched revision: main@sha1:abc123
+
+# NAME                                                  READY   STATUS
+# kustomization.kustomize.toolkit.fluxcd.io/acme-kustomization   True    Applied revision: main@sha1:abc123
+# kustomization.kustomize.toolkit.fluxcd.io/beta-kustomization   True    Applied revision: main@sha1:abc123
+
+# 2. Verify GitRepository is fetching
+kubectl get gitrepository acme-gitrepo -o jsonpath='{.status.conditions[?(@.type=="Ready")].message}'
+# Expected: stored artifact for revision 'main@sha1:abc123def456...'
+
+# 3. Verify Kustomization is applied
+kubectl get kustomization acme-kustomization -o jsonpath='{.status.conditions[?(@.type=="Ready")].message}'
+# Expected: Applied revision: main@sha1:abc123def456...
+
+# 4. Check last applied revision
+flux get kustomizations acme-kustomization
+# Expected output:
+# NAME                  REVISION            SUSPENDED   READY   MESSAGE
+# acme-kustomization    main@sha1:abc123    False       True    Applied revision: main@sha1:abc123
+
+# 5. Force reconciliation
+flux reconcile kustomization acme-kustomization --with-source
+
+# 6. Check deployed resources by node
+kubectl get all -l node-id=acme
+
+# 7. View Flux events for a specific Kustomization
+flux events --for Kustomization/acme-kustomization
+
+# 8. View source-controller logs
+kubectl logs -n flux-system deploy/source-controller --tail=50
+```
+
+同时检查两边：
+
+```bash
+# Combined health check
+echo "=== LynqNode Status ===" && \
+kubectl get lynqnode acme-node-with-gitops -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' && \
+echo "" && \
+echo "=== Flux GitRepository Status ===" && \
+kubectl get gitrepository acme-gitrepo -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' && \
+echo "" && \
+echo "=== Flux Kustomization Status ===" && \
+kubectl get kustomization acme-kustomization -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
+
+# Expected: True / True / True (all Ready)
+```
+
+查找某一行没有同步的原因：
+
+```bash
+# Compare revisions across all node GitRepositories
+kubectl get gitrepositories -o custom-columns='NAME:.metadata.name,REVISION:.status.artifact.revision,READY:.status.conditions[?(@.type=="Ready")].status'
+
+# Example output (healthy):
+# NAME              REVISION                        READY
+# acme-gitrepo      main@sha1:abc123def456...      True
+# beta-gitrepo      main@sha1:abc123def456...      True
+# gamma-gitrepo     main@sha1:abc123def456...      True
+
+# Example output (unhealthy - one node out of sync):
+# NAME              REVISION                        READY
+# acme-gitrepo      main@sha1:abc123def456...      True
+# beta-gitrepo      main@sha1:old789xyz...         False   # ← Sync failed
+# gamma-gitrepo     main@sha1:abc123def456...      True
+```
+
+## 故障排查 [#troubleshooting]
+
+### GitRepository 同步失败 [#gitrepository-sync-fails]
+
+**问题：** Flux 无法从 Git 仓库同步。
+
+**解决办法：**
+
+1. **检查 GitRepository 状态：**
+   ```bash
+   kubectl describe gitrepository node-alpha-gitrepo
+   ```
+
+2. **检查 Git 凭据：**
+   ```bash
+   kubectl get secret git-credentials -o yaml
+   ```
+
+3. **测试 Git 连接：**
+   ```bash
+   flux reconcile source git node-alpha-gitrepo --with-source
+   ```
+
+4. **查看 Flux 日志：**
+   ```bash
+   kubectl logs -n flux-system deploy/source-controller
+   ```
+
+### Kustomization 应用失败 [#kustomization-apply-fails]
+
+**问题：** Flux 无法应用 Git 里的清单。
+
+**解决办法：**
+
+1. **检查 Kustomization 状态：**
+   ```bash
+   kubectl describe kustomization node-alpha-kustomization
+   ```
+
+2. **查看最近应用的修订版本：**
+   ```bash
+   flux get kustomizations node-alpha-kustomization
+   ```
+
+3. **手动触发调谐：**
+   ```bash
+   flux reconcile kustomization node-alpha-kustomization --with-source
+   ```
+
+4. **检查清单是否有效：**
+   ```bash
+   # Clone repo and validate
+   kustomize build ./path/to/manifests
+   ```
+
+### 健康检查超时 [#health-check-timeout]
+
+**问题：** Kustomization 因健康检查超时而失败。
+
+**解决办法：**
+
+1. **直接检查资源状态：**
+   ```bash
+   kubectl get deployment node-alpha-app -o wide
+   kubectl describe deployment node-alpha-app
+   ```
+
+2. **延长超时时间：**
+   ```yaml
+   spec:
+     timeout: 10m  # Increase from 5m
+   ```
+
+3. **排查期间关闭等待：**
+   ```yaml
+   spec:
+     wait: false  # Temporarily disable
+   ```
+
+### Flux 资源被暂停 [#suspended-flux-resources]
+
+**问题：** Flux 资源处于暂停状态，没有调谐。
+
+**解决办法：**
+
+```bash
+# Check if suspended
+flux get sources git
+flux get kustomizations
+
+# Resume reconciliation
+flux resume source git node-alpha-gitrepo
+flux resume kustomization node-alpha-kustomization
+```
+
+### 构建后变量替换失败 [#post-build-substitution-fails]
+
+**问题：** 清单里的变量没有被替换。
+
+**解决办法：**
+
+1. **检查清单里的变量写法：**
+   ```yaml
+   # Correct syntax
+   value: ${NODE_ID}
+
+   # NOT this
+   value: {{ .NODE_ID }}
+   ```
+
+2. **检查替换配置：**
+   ```yaml
+   spec:
+     postBuild:
+       substitute:
+         NODE_ID: "node-alpha"
+       substituteFrom:  # Optional: Load from ConfigMap/Secret
+       - kind: ConfigMap
+         name: cluster-vars
+   ```
+
+3. **查看 Kustomization 日志：**
+   ```bash
+   kubectl logs -n flux-system deploy/kustomize-controller | grep node-alpha
+   ```
+
+## 与其他工具集成 [#integration-with-other-tools]
+
+### SOPS [#sops]
+
+提交到 Git 之前，先用 SOPS 加密 Secret，再由 Flux 解密：
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: node-with-sops
+spec:
+  hubId: my-hub
+  manifests:
+  - id: git-source
+    nameTemplate: "{{ .uid }}-gitrepo"
+    spec:
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      spec:
+        url: https://github.com/myorg/my-fleet
+        ref:
+          branch: main
+
+  - id: kustomization
+    nameTemplate: "{{ .uid }}-kustomization"
+    dependIds: ["git-source"]
+    spec:
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      spec:
+        path: "./nodes/{{ .uid }}"
+        sourceRef:
+          kind: GitRepository
+          name: "{{ .uid }}-gitrepo"
+
+        # Decrypt SOPS-encrypted Secrets
+        decryption:
+          provider: sops
+          secretRef:
+            name: sops-gpg
+```
+
+### External Secrets Operator [#external-secrets-operator]
+
+从外部密钥库同步 Secret：
+
+```yaml
+# In your Git repository
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: ${NODE_ID}-db-credentials
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: vault-backend
+    kind: SecretStore
+  target:
+    name: ${NODE_ID}-db-credentials
+  data:
+  - secretKey: password
+    remoteRef:
+      key: nodes/${NODE_ID}/db-password
+```
+
+### Prometheus 监控 [#prometheus-monitoring]
+
+用 Prometheus 监控 Flux 资源：
+
+```bash
+# Flux exports metrics on :8080/metrics
+kubectl port-forward -n flux-system deploy/source-controller 8080:8080
+
+# Sample metrics
+gotk_reconcile_duration_seconds_bucket
+gotk_reconcile_condition{type="Ready",status="True"}
+```
+
+## 性能优化 [#performance-considerations]
+
+### 优化 Git 仓库结构 [#optimize-git-repository-structure]
+
+- **浅克隆**：Flux 默认以浅克隆方式获取 Git 仓库。
+- **拆分大仓库**：大型 monorepo 可以用多个 `GitRepository` 对象。
+- **稀疏检出**（Flux v2.2 或更高版本）：只克隆需要的路径。
+
+### 减轻 API 负载 [#reduce-api-load]
+
+- **延长同步间隔**：适合很少变更的环境。
+- **Webhook Receiver**：代替轮询。
+- **持久化存储**：用于 source-controller 的缓存：
+  ```yaml
+  source-controller:
+    persistence:
+      enabled: true
+      size: 10Gi
+  ```
+
+### 扩展 Flux 控制器 [#scale-flux-controllers]
+
+```yaml
+# Increase controller replicas (requires leader election)
+kustomize-controller:
+  replicas: 2
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+```
+
+## 另请参阅 [#see-also]
+
+- [模板](/docs/guides/templates)：可用于 Flux 资源名称的模板变量和函数。
+- [策略](/docs/concepts/policies)：设置 `deletionPolicy: Retain`，LynqNode 删除后仍保留 Flux 资源。
+- [集成 ExternalDNS](/docs/integrations/external-dns)：在 Flux 部署之外，再为每行创建 DNS 记录。
+- [Flux OCI 源](https://fluxcd.io/docs/components/source/ocirepositories/)：从 OCI 仓库部署（`OCIRepository` 和 `Kustomization`）。
+- [Flux 镜像自动更新](https://fluxcd.io/docs/components/image/)：推送新版本后，Flux 自动更新 Git 里的镜像标签。

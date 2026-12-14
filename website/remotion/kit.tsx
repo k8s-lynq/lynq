@@ -3,6 +3,7 @@
 // that says in words what is happening. See .claude/skills/lynq-visuals/SKILL.md.
 import type { CSSProperties, ReactNode } from 'react';
 import { AbsoluteFill, Easing, getRemotionEnvironment, interpolate, spring } from 'remotion';
+import { useTr } from './strings';
 import { FPS, type Kind, type Status, type Theme } from './theme';
 
 // ---------------------------------------------------------------- timing
@@ -35,6 +36,15 @@ export function pop(frame: number, atSec: number) {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
+}
+
+/**
+ * The font size, `size` or less, at which `s` (often a translation) takes at most `max` px on one
+ * line. `char`: the average width of a Latin character in em (mono is 0.6); a CJK one is 1.
+ */
+export function fit(s: string, size: number, max: number, char = 0.6) {
+  const em = [...s].reduce((n, c) => n + (/[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uff60]/.test(c) ? 1 : char), 0);
+  return Math.min(size, max / em);
 }
 
 export interface Step {
@@ -133,16 +143,18 @@ export function Scene({ t, frame, steps, caption, total, children, transparent =
 
 /** Big narration line with a step counter. The new line slides up as the old one leaves. */
 function Narration({ t, steps, index, enter }: { t: Theme; steps: readonly Step[]; index: number; enter: number }) {
-  const prev = index > 0 ? steps[index - 1].say : null;
+  const tr = useTr();
+  const prev = index > 0 ? tr(steps[index - 1].say) : null;
+  const cur = tr(steps[index].say);
   const line = (text: string, p: number, dir: 1 | -1): CSSProperties => ({
     position: 'absolute',
     left: 56,
     right: 56,
     top: 34,
-    fontSize: 50,
+    fontSize: Math.max(30, fit(text, 50, W - 112, 0.52)),
     fontWeight: 600,
     letterSpacing: -1,
-    lineHeight: 1.1,
+    lineHeight: '55px',
     whiteSpace: 'nowrap',
     opacity: dir === 1 ? p : 1 - p,
     translate: `0 ${dir === 1 ? (1 - p) * 28 : -p * 28}px`,
@@ -150,7 +162,7 @@ function Narration({ t, steps, index, enter }: { t: Theme; steps: readonly Step[
   return (
     <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: NARRATION_H }}>
       {prev && enter < 1 ? <div style={line(prev, enter, -1)}>{prev}</div> : null}
-      <div style={line(steps[index].say, index === 0 ? 1 : enter, 1)}>{steps[index].say}</div>
+      <div style={line(cur, index === 0 ? 1 : enter, 1)}>{cur}</div>
       <div style={{ position: 'absolute', left: 56, bottom: 14, display: 'flex', gap: 8 }}>
         {steps.map((_, i) => (
           <div
@@ -183,6 +195,7 @@ const STATUS_LABEL: Record<Status, string> = {
 export function StatusPill({ t, status, frame, changedAt, label }: {
   t: Theme; status: Status; frame: number; changedAt?: number; label?: string;
 }) {
+  const tr = useTr();
   if (status === 'none') return null;
   const c = t.status[status];
   return (
@@ -203,7 +216,7 @@ export function StatusPill({ t, status, frame, changedAt, label }: {
       }}
     >
       <span style={{ width: 10, height: 10, borderRadius: 10, background: c }} />
-      {label ?? STATUS_LABEL[status]}
+      {tr(label ?? STATUS_LABEL[status])}
     </div>
   );
 }
@@ -374,9 +387,12 @@ export function Wire({ t, from, to, draw = 1, packet, color, dashed, label }: {
 }
 
 /** A big transient badge near an object ("kubectl edit", "reverted") that pops in and out. */
-export function Callout({ t, x, y, text, color, frame, fromSec, toSec }: {
+export function Callout({ t, x, y, text, color, frame, fromSec, toSec, max = 2 * Math.min(x, W - x) - 60 }: {
   t: Theme; x: number; y: number; text: string; color: string; frame: number; fromSec: number; toSec: number;
+  /** The width its text may take. */
+  max?: number;
 }) {
+  const label = useTr()(text);
   const inP = springIn(frame, fromSec, 0.4);
   const outP = springIn(frame, toSec, 0.4);
   const p = inP * (1 - outP);
@@ -396,12 +412,12 @@ export function Callout({ t, x, y, text, color, frame, fromSec, toSec }: {
         border: `1.5px solid ${edge(color, 45)}`,
         color: ink(t, color),
         fontFamily: t.font.mono,
-        fontSize: 26,
+        fontSize: fit(label, 26, max),
         fontWeight: 600,
         whiteSpace: 'nowrap',
       }}
     >
-      {text}
+      {label}
     </div>
   );
 }
@@ -471,6 +487,7 @@ export function Tile({ t, x, y, size = 84, state, appear = 1, scale = 1, label, 
 export function Zone({ t, x, y, text, appear = 1, color }: {
   t: Theme; x: number; y: number; text: string; appear?: number; color?: string;
 }) {
+  const label = useTr()(text);
   return (
     <div
       style={{
@@ -480,13 +497,13 @@ export function Zone({ t, x, y, text, appear = 1, color }: {
         translate: '-50% 0',
         opacity: appear,
         fontFamily: t.font.mono,
-        fontSize: 28,
+        fontSize: fit(label, 28, 2 * Math.min(x, W - x) - 40),
         fontWeight: 600,
         color: color ? ink(t, color) : t.muted,
         whiteSpace: 'nowrap',
       }}
     >
-      {text}
+      {label}
     </div>
   );
 }
@@ -495,6 +512,7 @@ export function Zone({ t, x, y, text, appear = 1, color }: {
 export function Gate({ t, x, y, slots, tile = 84, gap = 22, label, appear = 1, color }: {
   t: Theme; x: number; y: number; slots: number; tile?: number; gap?: number; label?: string; appear?: number; color?: string;
 }) {
+  const tr = useTr();
   const c = color ?? t.status.progressing;
   const h = slots * tile + (slots - 1) * gap;
   return (
@@ -543,7 +561,7 @@ export function Gate({ t, x, y, slots, tile = 84, gap = 22, label, appear = 1, c
             whiteSpace: 'nowrap',
           }}
         >
-          {label}
+          {tr(label)}
         </div>
       ) : null}
     </>
@@ -594,6 +612,7 @@ export function tileAlong(frame: number, keys: readonly TileKey[]) {
 export function Badge({ t, frame, fromSec, toSec, parts, x = 640, y = 40 }: {
   t: Theme; frame: number; fromSec: number; toSec?: number; parts: readonly [string, string][]; x?: number; y?: number;
 }) {
+  const tr = useTr();
   const p = springIn(frame, fromSec) * (toSec === undefined ? 1 : 1 - springIn(frame, toSec, 0.4));
   if (p <= 0.01) return null;
   return (
@@ -619,7 +638,7 @@ export function Badge({ t, frame, fromSec, toSec, parts, x = 640, y = 40 }: {
       }}
     >
       {parts.map(([text, color], i) => (
-        <span key={i} style={{ color: ink(t, color) }}>{text}</span>
+        <span key={i} style={{ color: ink(t, color) }}>{tr(text)}</span>
       ))}
     </div>
   );

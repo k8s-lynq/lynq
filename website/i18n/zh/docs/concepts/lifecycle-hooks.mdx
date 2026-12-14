@@ -1,0 +1,115 @@
+---
+title: "生命周期钩子"
+description: "在应用 LynqNode 的变更前后，或清理资源的前后运行 Job：执行数据库迁移、冒烟测试，或清理集群外的状态。"
+source: "a94be4b57b29"
+---
+生命周期钩子从 Lynq 1.2.1 起提供，是 LynqForm 在 LynqNode 生命周期的某个时间点运行的 Job：应用变更之前（`preApply`）、就绪之后（`postApply`），以及删除前后（`preDelete`、`postDelete`）。单靠 Kubernetes 资源表达不了的工作，可以交给钩子：更新镜像前迁移数据库结构，用冒烟测试决定滚动更新能否继续，或者在停用、删除一行时移除数据库分支、DNS 记录或账号。
+
+<Illustration id="lifecycle-hooks" />
+
+## 各个钩子什么时候运行？ [#when-does-each-hook-run]
+
+| 钩子 | 运行时机 | 成功之前会阻塞 | 典型用途 |
+|---|---|---|---|
+| `preApply` | 应用 LynqNode 新的修订版本之前 | 该修订版本的应用（不会只应用一部分） | 迁移数据库结构、创建外部依赖 |
+| `postApply` | 修订版本的资源全部就绪后 | LynqNode 变为 `Ready` | 冒烟测试、到外部系统登记 |
+| `preDelete` | LynqNode 被删除、资源清理之前 | 资源清理 | 备份、导出数据 |
+| `postDelete` | 资源清理之后 | LynqNode 的 finalizer 移除 | 清理集群外的状态 |
+
+**修订版本**是 LynqNode 的期望状态，包括资源、apply 钩子和行中的值。修改 LynqForm 或行都会产生新的修订版本，用 `spec.rollout.restartedAt` 滚动重启也会，这时 `preApply` 在 Pod 重启前运行，`postApply` 在重启后运行。修正漂移的定期重新应用（每 10 分钟一次）和资源丢失 Pod 都不产生新的修订版本，因此不会运行钩子。
+
+```mermaid
+stateDiagram-v2
+  [*] --> PreApply: 新的修订版本
+  PreApply --> Applying: preApply 钩子成功
+  Applying --> PostApply: 资源全部就绪
+  PostApply --> Synced: postApply 钩子成功
+  Synced --> PreApply: 下一个修订版本
+  PreApply --> Failed
+  PostApply --> Failed
+  Failed --> PreApply: 下一个修订版本，或请求重试
+```
+
+`kubectl get lynqnodes` 的 `HOOK` 列显示当前阶段，`status.hooks` 记录 LynqNode 正在运行的 Job。
+
+## 给 LynqForm 添加钩子 [#how-do-i-add-hooks-to-a-lynqform]
+
+添加 `hooks` 部分。每个钩子都是一个 `batch/v1` Job，和 LynqForm 的资源一样用模板编写：
+
+<RepoFile path="examples/lifecycle-hooks/lynqform.yaml" />
+
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `id` | 必填 | 在该 LynqForm 的所有钩子和资源中不能重复 |
+| `spec` | 必填 | 一个 `batch/v1` Job。名称和标签由 Lynq 设置，Job 创建在 LynqNode 所在的命名空间 |
+| `timeoutSeconds` | `600` | 用作 Job 的 `activeDeadlineSeconds`；Job 自己设置了的话，以 Job 为准 |
+| `failurePolicy` | `Fail` | `Fail` 会阻塞（见下文）；`Ignore` 记录失败后继续 |
+
+同一阶段的钩子按列出的顺序逐个运行。钩子里可以使用 LynqNode 的变量，另外还有：
+
+| 变量 | 值 |
+|---|---|
+| `.hook.stage` | `PreApply`、`PostApply`、`PreDelete` 或 `PostDelete` |
+| `.hook.id` | 钩子的 `id` |
+| `.hook.revision` | apply 钩子：钩子对应的修订版本；删除钩子：LynqNode 的 UID |
+| `.deleteReason` | LynqNode 被删除的原因：`row-deleted`、`deactivated`、`form-unlinked`。如果 LynqHub 没有记录原因（用 `kubectl delete` 删除，或 LynqHub 本身被删除），则为 `manual`。在 apply 钩子中为空 |
+
+## 钩子失败了会怎样？ [#what-happens-when-a-hook-fails]
+
+| 钩子 | `failurePolicy: Fail` | `failurePolicy: Ignore` |
+|---|---|---|
+| `preApply` | LynqNode 变为 `Degraded`（`HookFailed`），修订版本不会应用。Lynq 不会自动重新运行钩子 | 记录失败，照常应用修订版本 |
+| `postApply` | LynqNode 一直是 `Ready=False`（`HookFailed`）和 `Degraded`。如果 LynqForm 设置了 `maxSkew`，这个 LynqNode 会一直占着名额，滚动更新停滞 | 记录失败，LynqNode 变为就绪 |
+| `preDelete`、`postDelete` | finalizer 保留。Lynq 会按退避间隔重新运行钩子，从 30 秒开始翻倍，最长 5 分钟 | 记录失败，继续删除 |
+
+如果钩子的模板无法渲染（例如用到了 LynqHub 没有映射的列），处理方式相同，只是不会创建 Job，`HookFailed` 事件会说明模板无法渲染。
+
+要重新运行失败的 apply 钩子，可以提交修复（产生新的修订版本），也可以给 LynqNode 的注解设置一个新值：
+
+```bash
+kubectl annotate lynqnode <name> lynq.sh/retry-hooks="$(date +%s)" --overwrite
+```
+
+apply 钩子失败后，Lynq 不会自动重试，只公开失败状态，供你的重试流程使用：迁移自动跑了两遍，可能比停下来等人处理更糟。钩子处于失败状态时，`lynqnode_hook_failed` 为 1，并触发 `LynqHookFailed` 告警（[处理手册](/docs/operate/runbooks#lynqhookfailed)）。
+
+<Callout type="warning" title="钩子要能重复运行">
+
+删除钩子运行时，要删除的东西可能早已不在；控制器如果在记录结果之前重启，任何钩子都可能再次运行。编写钩子时，请保证没有事情可做时也能成功退出。
+
+</Callout>
+
+## 什么时候会跳过删除钩子？ [#when-are-delete-hooks-skipped]
+
+以下情况会跳过删除钩子。LynqNode 照常清理，并留下 `HookSkipped` 事件和 `lynqnode_hook_skipped_total` 计数：
+
+- LynqNode 从未应用过任何内容，集群外没有需要清理的东西；
+- LynqNode 带有注解 `lynq.sh/skip-hooks: "true"`（钩子有问题、删除卡住时，可以用它继续删除）；
+- LynqNode 所在的命名空间正在删除：这时无法创建 Job，一直等下去，命名空间就永远删不掉。
+
+## 钩子 Job 在哪里？ [#where-do-hook-jobs-live]
+
+在 LynqNode 所在的命名空间，名称为 `{node}-{stage}-{id}-{revision}`：阶段名转为小写，修订版本取前 8 个字符，之后的重试加上 `-2`、`-3` 等后缀。超过 63 个字符的名称会截短，末尾加上完整名称的哈希。
+
+- apply 钩子的 Job 以 LynqNode 为属主。Lynq 保留每个钩子最近一次的 Job，删除更早的，因此可以查看上次运行的日志。
+- 删除钩子的 Job 没有属主：如果有，前台级联删除时，垃圾回收器会在 Job 还没跑完时就把它和 LynqNode 一起删掉。这些 Job 由 `ttlSecondsAfterFinished` 清理，默认在结束一小时后，Job 自己设置了的话以 Job 为准。
+
+## 观察钩子 [#how-do-i-watch-hooks]
+
+| 信号 | 用途 |
+|---|---|
+| `lynqnode_hook_failed`、`lynqnode_hook_running` | 每个 LynqNode 各个钩子的当前状态 |
+| `lynqnode_hook_started_timestamp_seconds`、`lynqnode_hook_attempt` | 运行了多久、这是第几次尝试 |
+| `lynqnode_hook_runs_total`、`lynqnode_hook_duration_seconds` | 历次运行的结果和耗时 |
+| `lynqnode_hook_skipped_total` | 没有运行，或失败后被忽略的钩子 |
+| 事件 `HookStarted`、`HookSucceeded`、`HookFailed`、`HookTimedOut`、`HookSkipped`、`HookRetryRequested` | 用 `kubectl describe lynqnode <name>` 查看 |
+
+相关的[告警规则](/docs/operate/monitoring#alerting)有 `LynqHookFailed`、`LynqDeletionBlockedByHook`、`LynqHookRunningLong` 和 `LynqHookSkipped`。
+
+## 限制 [#limits]
+
+- **钩子按 LynqNode 运行**：如果所有 LynqNode 共用一个数据库，每个 LynqNode 都会各跑一次迁移。请把迁移写成幂等的，或者放到 Lynq 之外运行。
+- **钩子只能使用已经存在的 Secret**：首次运行 `preApply` 时，如果 Secret 本身就是 LynqNode 的资源，它还没有创建。
+- **设为 `failurePolicy: Fail` 的钩子会阻塞**：apply 钩子阻塞修订版本，删除钩子阻塞删除，直到钩子成功、被重试、被跳过，或改为 `Ignore`。
+- **运行中的钩子不会中断**：钩子运行期间如果出现新的修订版本，它会等当前 Job 结束，被取代的修订版本就不再应用。
+- **`postApply` 开始时，旧 Pod 可能还在终止**：就绪表示新的 Pod 已就绪，不代表所有 Service 都已停止向旧 Pod 转发流量。冒烟测试要自己设置超时（`wget -T 5`），否则一个发往旧 Pod 的请求就可能耗尽钩子的 `timeoutSeconds`。设置超时后，请求一旦超时，Job 就会按 `backoffLimit` 重试。
+- **没有 LynqForm 级别的钩子**：一次滚动更新涉及多个 LynqNode 时，没有办法让钩子总共只运行一次。

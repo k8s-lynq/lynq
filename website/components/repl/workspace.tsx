@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
+import Link from '@/components/i18n/locale';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type DragEvent, type ReactNode, type Ref } from 'react';
 import { parse } from 'yaml';
 import { OFFER, useSuggestedLocale } from '@/components/i18n/locale-suggest';

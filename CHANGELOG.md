@@ -8,6 +8,7 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ### Added
 - Lynq no longer needs cert-manager. The operator can issue its own webhook certificate, renew it 120 days before it expires, and put its CA into the webhook configurations. New installs use it by default, with Helm and with Kustomize `config/default`. An existing Helm release that uses cert-manager keeps it until you set `certManager.enabled=false`. The move keeps the old certificate trusted while pods are replaced. New: the `--webhook-cert-secret`, `--webhook-validating-config` and `--webhook-mutating-config` flags, the `lynq_webhook_cert_expiry_timestamp_seconds` metric, and the `LynqWebhookCertExpiring` alert. See [Upgrading from 1.2.1 to 1.3.0](https://lynq.sh/docs/upgrade#upgrading-from-121-to-130). ([#89](https://github.com/k8s-lynq/lynq/pull/89))
+- Website: lynq.sh and the README are available in Korean, Japanese, Chinese, Spanish, German, French and Portuguese, concept videos included. A page whose English source changed shows the English page until its translation is updated, and the website check fails on a missing or out-of-date translation.
 
 ### Changed
 - **Argo CD, `helm template`, Kustomize `config/default` and `make deploy` move to the operator's certificate on upgrade.** To keep cert-manager, set `certManager.enabled: true` for Argo CD and `helm template`, or use `config/certmanager` with Kustomize. Leave cert-manager running until the upgrade is done. ([#89](https://github.com/k8s-lynq/lynq/pull/89))

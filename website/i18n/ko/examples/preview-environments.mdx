@@ -1,0 +1,126 @@
+---
+title: "PR별 프리뷰 환경"
+description: "CI에서 SQL INSERT 한 번으로 PR별 프리뷰 환경을 만듭니다. PR이 열려 있는 동안 행을 유지하고, 행을 삭제하면 리소스도 모두 삭제됩니다."
+source: "dee449baa747"
+---
+<ExampleStage id="start" />
+
+PR별 프리뷰 환경에서 어려운 부분은 정리입니다. 정리 작업이 실패하거나, 강제 머지로 건너뛰거나, 브랜치가 삭제되어 아예 실행되지 않기도 합니다. 그렇게 남은 환경은 누군가 손으로 지울 때까지 쌓입니다.
+
+이 예제에서는 행만 삭제하면 정리가 끝납니다. PR이 닫히면 CI가 `DELETE FROM preview_environments`를 실행합니다. 이 작업이 실패해도 행이 남아 있어 Lynq가 환경을 계속 추적하므로, DELETE를 다시 실행하면 됩니다. 데이터베이스 브랜치나 DNS 레코드처럼 클러스터 밖에 있는 것은 LynqNode가 사라지기 전에 `postDelete` [라이프사이클 훅](/docs/concepts/lifecycle-hooks)이 정리합니다.
+
+<Callout type="info" title="환경이 생기는 시점">
+
+LynqHub는 테이블을 30초마다 읽습니다(`syncInterval: 30s`). INSERT 후 첫 동기화 때 PR마다 Namespace, Deployment, Service, TLS Ingress가 생깁니다.
+
+</Callout>
+
+## 동작 방식 [#how-it-works]
+
+- CI가 열린 PR마다 행을 하나씩 추가합니다. Lynq가 그 행의 Namespace, Deployment, Service, TLS Ingress를 만듭니다.
+- Ingress와 인증서가 준비되면 `pr-<number>.<base_domain>`으로 접속할 수 있습니다.
+- `postApply` 훅이 프리뷰를 스모크 테스트합니다. 앱이 응답해야 LynqNode가 `Ready`가 됩니다.
+- PR이 닫히면 CI가 `DELETE`를 실행합니다. Lynq는 다음 동기화 때 네임스페이스와 그 안의 리소스를 모두 제거하고 `postDelete` 훅을 실행합니다.
+
+<ExampleStage id="schema" />
+
+## 데이터베이스 스키마 [#database-schema]
+
+<RepoFile path="examples/preview-environments/schema.sql" />
+
+<ExampleStage id="preview-before" />
+
+## LynqHub [#lynqhub]
+
+<RepoFile path="examples/preview-environments/lynqhub.yaml" />
+
+## LynqForm [#lynqform]
+
+<RepoFile path="examples/preview-environments/lynqform.yaml" />
+
+## 스모크 테스트와 외부 정리 [#smoke-test-and-external-cleanup]
+
+LynqForm 끝에 있는 `hooks`는 Job 두 개를 실행합니다. `smoke`(`postApply`)는 리비전의 모든 리소스가 Ready가 되면 실행되고, 성공해야 LynqNode가 Ready가 됩니다. `release`(`postDelete`)는 프리뷰 리소스를 제거한 뒤 실행되어, 프리뷰가 사라졌다고 CI API에 알립니다. 실패하면 성공할 때까지 간격을 늘려 가며 재시도합니다.
+
+- **스모크 테스트는 Service를 전체 이름으로 호출합니다.** Lynq는 훅 Job을 프리뷰의 네임스페이스가 아니라 LynqNode의 네임스페이스(여기서는 `lynq-system`)에서 실행하기 때문입니다.
+- **CI는 프리뷰가 실제로 동작할 때까지 기다릴 수 있습니다.** `kubectl wait lynqnode/pr-1234-preview-stack -n lynq-system --for=condition=Ready`는 Pod가 뜬 시점이 아니라 스모크 테스트를 통과한 시점에 끝납니다. 테스트가 실패하면 LynqNode는 `HookFailed` 사유로 `Degraded`가 됩니다. 커밋을 다시 푸시하면 새 리비전이 되어 테스트도 다시 실행됩니다.
+- **훅에서 프리뷰가 사라진 사유를 확인할 수 있습니다.** PR이 닫혀 CI가 행을 삭제하면 `.deleteReason`이 `row-deleted`이고, TTL 작업이 `is_active = FALSE`로 바꾸면 `deactivated`입니다.
+- **지울 것이 없어도 성공하도록 만드세요.** 컨트롤러가 재시작하면 삭제 훅이 다시 실행될 수 있습니다. 그러므로 API가 `404`를 돌려줘도 완료로 처리해야 합니다.
+
+<ExampleStage id="preview-open" />
+
+## CI 연동 [#ci-integration]
+
+```bash
+# On PR open / commit push — upsert so pushes update the running environment
+mysql -e "
+  INSERT INTO preview_environments
+    (env_id, repo, branch, commit_sha, image_tag, base_domain, opened_by)
+  VALUES
+    ('pr-$PR_NUMBER', '$REPO', '$BRANCH', '$SHA', '$IMAGE', 'preview.company.com', '$ACTOR')
+  ON DUPLICATE KEY UPDATE
+    commit_sha = VALUES(commit_sha),
+    image_tag  = VALUES(image_tag),
+    updated_at = NOW();
+"
+```
+
+<ExampleStage id="preview-push" />
+
+커밋을 푸시하면 같은 upsert 문이 기존 프리뷰 행의 이미지 태그와 커밋 SHA를 바꿉니다.
+
+<ExampleStage id="preview-expire" />
+
+## 정리와 TTL [#cleanup-and-ttl]
+
+PR이 닫히거나 머지되면 CI가 행을 삭제합니다.
+
+```bash
+# On PR close / merge
+mysql -e "DELETE FROM preview_environments WHERE env_id = 'pr-$PR_NUMBER';"
+```
+
+PR은 며칠씩 열려 있기도 합니다. TTL이 지난 환경을 만료시키는 예약 작업을 추가하세요.
+
+```sql
+-- Deactivate (Lynq removes resources but preserves the row)
+UPDATE preview_environments
+SET is_active = FALSE
+WHERE is_active = TRUE
+  AND created_at < NOW() - INTERVAL ttl_hours HOUR;
+
+-- Or hard-delete (Lynq removes resources and the row is gone)
+DELETE FROM preview_environments
+WHERE created_at < NOW() - INTERVAL ttl_hours HOUR;
+```
+
+## 동작 확인 [#verify-it-works]
+
+```bash
+# List all active preview environments
+kubectl get lynqnodes -n lynq-system -l lynq.sh/hub=preview-hub
+# NAME                    UID       FORM            READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS   HOOK     AGE
+# pr-1234-preview-stack   pr-1234   preview-stack   4       4                   False        Reconciled   Synced   2m
+# pr-1235-preview-stack   pr-1235   preview-stack   4       4                   False        Reconciled   Synced   5m
+
+# Get the URL for PR 1234
+kubectl get ingress -n preview-pr-1234
+# NAME              CLASS   HOSTS                          ADDRESS      PORTS
+# pr-1234-ingress   nginx   pr-1234.preview.company.com    10.0.0.50    80, 443
+
+# Watch a new environment appear after CI inserts a row
+kubectl get lynqnodes -n lynq-system -w
+```
+
+## 주의할 점 [#caveats]
+
+- TLS를 쓰려면 cert-manager가 필요합니다. cert-manager가 없으면 Ingress만 생기고 인증서는 발급되지 않습니다. TLS 없이 쓰려면 `tls:` 블록과 cert-manager 어노테이션을 빼세요.
+- 이미지를 먼저 푸시하고 INSERT를 실행하세요. Lynq는 다음 동기화 때 Deployment를 만드는데, 그때 이미지가 없으면 이미지가 올라올 때까지 Pod가 `ImagePullBackOff`에 머무릅니다.
+- `syncInterval: 30s`는 이 필드의 기본값입니다. `10s`처럼 줄이면 환경이 더 빨리 생기지만 데이터베이스를 더 자주 쿼리합니다. 커넥션 풀이 작다면 주의하세요.
+
+## 함께 보기 [#see-also]
+
+- [개발자 샌드박스 환경](/examples/developer-sandboxes): 개발자 계정별로 더 오래 유지하는 환경.
+- [커스텀 도메인](/examples/custom-domains): ExternalDNS를 이용한 PR별 서브도메인.
+- [정책](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `maxSkew`.
+- [라이프사이클 훅](/docs/concepts/lifecycle-hooks): 스모크 테스트와 클러스터 외부 정리.

@@ -1,0 +1,177 @@
+---
+title: "Lynq 대시보드를 소개합니다"
+description: Lynq 대시보드를 공개합니다. Hub, Form, Node의 관계를 트리로 보여 주고, 문제가 있는 Node만 골라 볼 수 있는 웹 UI입니다.
+date: 2025-12-22
+author: Tim Kang
+tags:
+  - Dashboard
+  - Kubernetes
+  - DevEx
+source: "d3f14ecdc204"
+---
+<video controls loop muted playsInline preload="metadata" aria-label="Lynq 대시보드 사용 영상. Hub, Form, Node의 관계를 보여 주는 토폴로지 화면, 실패한 Node를 강조하는 Problem Mode, Node 상세 페이지를 차례로 보여 줍니다." style={{ width: "100%", borderRadius: "8px", margin: "1rem 0" }}>
+  <source src="/blog-assets/dashboard-example.mov" type="video/mp4" />
+  <source src="/blog-assets/dashboard-example.mov" type="video/quicktime" />
+  이 브라우저에서는 영상을 재생할 수 없습니다. <a href="/blog-assets/dashboard-example.mov">영상 내려받기</a>
+</video>
+
+Lynq 대시보드를 공개합니다. Lynq 오퍼레이터의 상태를 확인하는 도구입니다. 지금까지는 확인할 때마다 kubectl과 jq를 조합해야 했습니다.
+
+## 무엇이 불편했나 [#the-problems]
+
+### 리소스 관계를 파악하기 어렵다 [#understanding-resource-relationships]
+
+Lynq는 Hub → Form → Node로 이어지는 계층 구조입니다. 그런데 kubectl로는 이 관계를 한눈에 볼 수 없습니다.
+
+```bash
+# Hub list
+kubectl get lynqhubs -A
+
+# Find Forms referencing this Hub
+kubectl get lynqforms -A -o json | jq '.items[] | select(.spec.hubId == "my-hub")'
+
+# Find Nodes created from this Form (the form name lives on spec.templateRef)
+kubectl get lynqnodes -A -o json | jq '.items[] | select(.spec.templateRef == "my-form") | .metadata.name'
+```
+
+"이 Hub에 연결된 Form은 무엇이고, 거기서 어떤 Node가 만들어졌나?"에 답하려면 명령을 세 번 실행해야 합니다.
+
+### 문제가 있는 Node를 찾기 번거롭다 [#finding-problematic-nodes]
+
+Node 200개 이상에서 문제를 찾는 일도 귀찮았습니다.
+
+```bash
+# Method 1: Visual scan
+kubectl get lynqnodes -A -o wide
+# Check Ready, Desired, Failed columns one by one...
+
+# Method 2: Filter with jq
+kubectl get lynqnodes -A -o json | jq '.items[] | select(.status.conditions[] | select(.type == "Ready" and .status == "False"))'
+
+# Method 3: Check in Grafana
+# Run lynqnode_resources_failed > 0 query...
+```
+
+Grafana로도 볼 수 있지만, "지금 뭐가 고장 났지?" 하나 확인하자고 열기에는 과했습니다.
+
+### Kubernetes Dashboard와 Lens로는 부족하다 [#limitations-of-kubernetes-dashboard-and-lens]
+
+범용 도구에도 한계가 있습니다. Kubernetes Dashboard에서는 Lynq의 CRD가 Custom Resources 메뉴 깊숙이 있어 찾아가기 번거롭습니다. Lens는 좀 낫지만, 리소스 종류별로 목록을 따로 보여 줄 뿐 Hub, Form, Node의 관계는 보여 주지 않습니다.
+
+## 기능 [#features]
+
+### 토폴로지 화면 [#topology-view]
+
+가장 필요했던 건 Hub, Form, Node의 관계를 트리로 보는 기능이었습니다.
+
+![토폴로지 화면 - Hub, Form, Node의 관계를 트리로 표시](/blog-assets/dashboard-topology-view.png)
+
+```
+LynqHub: production-mysql
+├── LynqForm: web-app
+│   ├── LynqNode: customer-1-web-app ✓
+│   ├── LynqNode: customer-2-web-app ✓
+│   └── LynqNode: customer-3-web-app ✗ Failed
+└── LynqForm: worker
+    ├── LynqNode: customer-1-worker ✓
+    └── LynqNode: customer-2-worker ✓
+```
+
+이제 "이 Hub에 뭐가 연결돼 있지?"를 클릭 몇 번으로 확인할 수 있습니다.
+
+### Problem Mode [#problem-mode]
+
+Node 200개 중 3개에 문제가 있다면 나머지 197개는 볼 필요가 없습니다.
+
+![Problem Mode - 실패한 Node만 강조](/blog-assets/dashboard-topology-problem.png)
+
+Problem Mode를 켜면 실패한 Node만 표시하고, 상위 Hub와 Form이 보이도록 트리를 펼칩니다. 문제 개수는 배지로 보여 줍니다.
+
+대시보드만 열면 kubectl, jq, Grafana 없이도 "지금 뭐가 고장 났는지" 알 수 있습니다.
+
+### 개요 [#overview]
+
+개요 페이지는 전체 상태를 요약합니다. "지금 클러스터에서 Lynq가 잘 돌고 있나?"에 답하는 화면입니다.
+
+![개요 페이지 - 전체 상태 요약](/blog-assets/dashboard-overview.png)
+
+- Hub, Form, Node의 개수와 상태(Ready/Failed/Pending)
+- 리소스 종류별 상태 분포 차트
+- 최근에 만들어진 항목
+
+### 상세 페이지 [#detail-pages]
+
+리소스를 클릭하면 상세 정보가 나옵니다.
+
+![Node 상세 페이지 - 관리 중인 리소스 목록](/blog-assets/dashboard-nodes.png)
+
+LynqNode 상세 페이지에서 볼 수 있는 정보는 다음과 같습니다.
+- 컨디션(Ready, Degraded 등)
+- 이 Node가 관리하는 리소스와 각각의 상태
+- Kubernetes 이벤트
+- YAML 원본
+
+"이 Node는 왜 실패했지?"를 확인하려고 명령을 여러 번 실행하지 않아도 됩니다.
+
+### 검색 [#search]
+
+`⌘+K`로 전체를, `⌘+F`로 토폴로지 안을 검색합니다. 찾은 항목이 보이도록 트리가 펼쳐집니다.
+
+### 그 밖의 기능 [#others]
+
+- 다크 모드 / 라이트 모드
+- 한국어 / 영어 지원
+- 30초마다 자동 새로고침(간격 조절 가능)
+
+## 기술적인 이야기 [#technical-details]
+
+### BFF 서버 [#bff-server]
+
+브라우저가 Kubernetes API를 직접 호출하지 않고 Go로 작성한 BFF 서버를 거칩니다.
+
+```
+[Browser] <-> [BFF Server (Go)] <-> [Kubernetes API Server]
+```
+
+덕분에 kubeconfig를 브라우저에 노출할 필요가 없고, Hub, Form, Node의 관계도 서버에서 계산할 수 있습니다.
+
+지금은 읽기 전용입니다. 앞으로는 오퍼레이터와 같은 템플릿 엔진을 써서 시뮬레이션과 편집 기능을 추가할 계획입니다.
+
+### 프런트엔드 [#frontend]
+
+React, Vite, shadcn/ui로 만들었고, 차트에는 Recharts를 썼습니다.
+
+### 폴링과 WebSocket [#polling-vs-websocket]
+
+변경을 즉시 보여 줄 필요는 없어서 30초 폴링으로 충분했습니다. WebSocket으로 watch하면 복잡해지는 만큼의 이득이 없다고 봤습니다.
+
+## 시작하기 [#getting-started]
+
+Docker로 실행합니다.
+
+```bash
+docker run -d \
+  -p 8080:8080 \
+  -v ~/.kube/config:/kubeconfig:ro \
+  ghcr.io/k8s-lynq/lynq-dashboard:latest \
+  /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig
+```
+
+그다음 `http://localhost:8080`에 접속하세요.
+
+Kubernetes에 배포하는 방법은 [대시보드 설치 가이드](/docs/operate/dashboard)에 있습니다.
+
+## 앞으로의 계획 [#whats-next]
+
+지금은 "보는" 기능만 있습니다. 다음 기능을 추가할 계획입니다.
+
+- Hub, Form의 YAML 편집
+- Node reconcile 수동 실행
+- 멀티 클러스터 지원
+- 템플릿 시뮬레이션(저장하기 전에 결과 미리 보기)
+
+의견이나 제안은 [GitHub Issues](https://github.com/k8s-lynq/lynq/issues)에 남겨 주세요.
+
+## 직접 해 보기 [#try-it-yourself]
+
+Killercoda에 실습 데모도 있습니다. [Lynq Quickstart](https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart)에서 데이터베이스 레코드를 추가하고 삭제하면 Deployment, Service, Ingress가 어떻게 만들어지고 제거되는지 볼 수 있습니다.

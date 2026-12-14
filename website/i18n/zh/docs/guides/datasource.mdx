@@ -1,0 +1,246 @@
+---
+title: "配置数据源"
+description: "将 LynqHub 连接到数据源，并用 valueMappings 和 extraValueMappings 把列映射为模板变量。"
+source: "716680e4d57d"
+---
+LynqHub 按 `syncInterval`（默认 30 秒）轮询数据源，读取启用的行，并调谐对应的 LynqNode。数据源连接在 `spec.source` 中配置，列与模板变量的映射在 `valueMappings` 和 `extraValueMappings` 中配置。
+
+## 支持的数据源 [#supported-datasources]
+
+| 数据源 | 连接方式 | 配置项 |
+|------------|--------|-------|
+| MySQL | TCP | `source.mysql` |
+| PostgreSQL | TCP | `source.postgresql` |
+| SQLite | 只读挂载的文件 | `source.sqlite` |
+| 自定义 | [贡献适配器](/docs/contribute/datasource-adapter) | 无 |
+
+## 连接 PostgreSQL [#postgresql-connection]
+
+将 `source.type` 设为 `postgresql`，并在 `source.postgresql` 下填写 `host`、`database`、`username` 和 `table`。端口默认为 5432。密码存放在 LynqHub 所在命名空间的 Secret 中，用 `passwordRef.name` 和 `passwordRef.key` 引用。如需指定表或视图所在的 schema，请设置 `schema`，例如 schema 为 `public`、表为 `nodes`。Lynq 会给 schema 名、表名和列名加引号，因此它们区分大小写。
+
+`sslMode` 可以是 `disable`、`require`、`verify-ca` 或 `verify-full`。默认的 `verify-full` 会用 manager 的系统信任库校验证书链和主机名。本地测试服务器没有 TLS 时，可以用 `disable`。
+
+<RepoFile path="examples/datasources/postgresql.yaml" />
+
+## 连接 SQLite [#sqlite-connection]
+
+将 `source.type` 设为 `sqlite`，并在 `source.sqlite` 下填写：`file` 是文件名，例如 `nodes.db`，不能带目录；`table` 是表或视图。SQLite 不需要 Secret。如果 LynqHub 在命名空间 `production` 中，就把数据目录挂载到 manager 的 `/var/lib/lynq/sqlite/production`。用 Helm 安装时，卷和只读挂载通过 `manager.volumes` 和 `manager.volumeMounts` 配置。请为每个命名空间单独准备可信的数据目录，并挂载到每个可能执行同步的 manager 副本上。文件名和链接应由卷的管理员控制，因为同一命名空间中的任何 LynqHub 都能查询该目录下的文件。
+
+manager 以 UID 65532（distroless 的 `nonroot` 用户）运行，目录和文件必须对它可读。每次同步时，manager 以只读方式打开文件。如果使用快照，请在挂载目录中以原子替换的方式发布完整的 SQLite 备份。如果使用正在写入的 WAL 数据库，读写双方必须在同一台主机上，并且都能访问 WAL 文件和共享内存文件。文件缺失或查询失败时，已有的 LynqNode 保持不变。
+
+<RepoFile path="examples/datasources/sqlite.yaml" />
+
+## 连接 MySQL [#mysql-connection]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: my-hub
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    mysql:
+      host: mysql.default.svc.cluster.local
+      port: 3306
+      username: node_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+      database: nodes
+      table: node_configs
+    syncInterval: 1m
+```
+
+| 字段 | 说明 | 默认值 |
+|-------|-------------|---------|
+| `host` | MySQL 主机名或 IP | 无 |
+| `port` | MySQL 端口 | `3306` |
+| `username` | 数据库用户，请使用只读用户 | 无 |
+| `passwordRef` | 存放密码的 Secret | 无 |
+| `database` | 数据库名 | 无 |
+| `table` | 表名或视图名 | 无 |
+| `syncInterval` | 轮询间隔（`30s`、`1m`、`5m`） | `30s` |
+
+`source.mysql` 没有 TLS 配置项。
+
+密码从 Secret 中读取：
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mysql-credentials
+  namespace: lynq-system
+type: Opaque
+stringData:
+  password: your-password-here
+```
+
+## 列映射 [#column-mappings]
+
+### 必填映射 [#required]
+
+每个 LynqHub 都需要这两项：
+
+```yaml
+valueMappings:
+  uid: node_id       # unique node identifier
+  activate: is_active  # activation flag
+```
+
+**`uid`**：每一行的唯一标识，类型为字符串，用于资源名称和标签。
+
+**`activate`**：决定是否为这一行部署资源。`1`、`true`、`TRUE`、`True`、`yes`、`YES` 和 `Yes` 表示启用，其他值（包括 `NULL`）都表示未启用。
+
+### 额外映射 [#extra-mappings]
+
+其他列也可以映射为模板变量：
+
+```yaml
+extraValueMappings:
+  planId: subscription_plan   # column → template variable
+  region: deployment_region
+  maxUsers: max_user_count
+```
+
+在模板中用 `{{ .planId }}`、`{{ .region }}` 等读取。
+
+## 表结构示例 [#schema-examples]
+
+### 简单的表 [#simple-table]
+
+以 MySQL 为例：
+
+```sql
+CREATE TABLE node_configs (
+    node_id         VARCHAR(255) PRIMARY KEY,
+    is_active       TINYINT(1)  DEFAULT 0,
+    subscription_plan VARCHAR(50),
+    deployment_region VARCHAR(50)
+);
+```
+
+```yaml
+valueMappings:
+  uid: node_id
+  activate: is_active
+extraValueMappings:
+  planId: subscription_plan
+  region: deployment_region
+```
+
+### 用 TINYINT 列表示启用状态 [#tinyint-activate-column]
+
+哪些值表示启用，所有数据源都一样。模板拿到的是列值的字符串形式：同样是启用，PostgreSQL 的 `boolean` 渲染为 `"true"`，MySQL 的 `TINYINT(1)` 或 SQLite 的整数标志渲染为 `"1"`。如果其他应用程序要求特定写法，请在视图中统一转换。
+
+```sql
+CREATE TABLE nodes (
+    id      VARCHAR(255) PRIMARY KEY,
+    enabled TINYINT(1) DEFAULT 0
+);
+```
+
+```yaml
+valueMappings:
+  uid: id
+  activate: enabled  # "1" = active, "0" = inactive
+```
+
+### 用字符串表示状态（需要视图） [#status-string-requires-a-view]
+
+`"active"` 和 `"inactive"` 这类字符串都不表示启用，所以这些行全部算作未启用。请创建视图，把它们转换成 `1` 和 `0`。以 MySQL 为例：
+
+```sql
+CREATE VIEW node_configs AS
+SELECT
+    id           AS node_id,
+    CASE status
+        WHEN 'active' THEN '1'
+        ELSE '0'
+    END          AS is_active,
+    plan         AS subscription_plan
+FROM nodes;
+```
+
+然后将 LynqHub 的 `table` 设为视图名。更多写法见[数据源视图](/docs/guides/mysql-views)。
+
+## 最佳实践 [#best-practices]
+
+**使用只读数据库用户。** Lynq 只需要目标表或视图的 SELECT 权限。以 MySQL 为例：
+
+```sql
+CREATE USER 'node_reader'@'%' IDENTIFIED BY 'secure_password';
+GRANT SELECT ON nodes.node_configs TO 'node_reader'@'%';
+FLUSH PRIVILEGES;
+```
+
+在 PostgreSQL 中，授予 schema 的 `USAGE` 权限，以及表或视图的 `SELECT` 权限。SQLite 没有用户，manager 以只读方式打开文件。
+
+**用视图隔离敏感列。** 只授予视图的 SELECT 权限，不授予原表的权限。
+
+**给启用状态列建索引不会加快同步。** 同步查询没有 `WHERE` 子句：manager 先读取所有行，再按 `activate` 筛选。索引只对你自己查询这一列有用：
+
+```sql
+CREATE INDEX idx_active ON nodes(is_active);
+```
+
+**根据行数设置 `syncInterval`。** 间隔越长，查询越少，对数据变化的响应也越慢：
+
+```yaml
+syncInterval: 30s  # development
+syncInterval: 1m   # production (recommended)
+syncInterval: 5m   # large deployments (1000+ nodes)
+```
+
+## 故障排查 [#troubleshooting]
+
+**没有创建 LynqNode。** 检查启用状态列的值（MySQL）：
+
+```sql
+SELECT node_id, is_active FROM node_configs
+WHERE is_active NOT IN ('0', '1', 'true', 'false', 'yes', 'no', 'TRUE', 'FALSE');
+-- Any rows here have invalid activate values
+```
+
+**同步出错。** 连接或查询失败时，LynqHub 会产生 `DatabaseQueryFailed` 事件，`Ready` condition 变为 `False`，原因为 `DatabaseConnectionFailed`。具体错误见 Operator 日志：
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep -i "hub\|sync\|query"
+```
+
+**连接出错。** 从集群内部测试连接。下面是 MySQL 的例子，PostgreSQL 请用 `psql`，主机、用户和 `sslmode` 保持一致：
+
+```bash
+kubectl run mysql-test --rm -it --image=mysql:8 -- \
+  mysql -h mysql.default.svc.cluster.local -u node_reader -p
+```
+
+**密码错误。** 检查 Secret：
+
+```bash
+kubectl get secret mysql-credentials -n lynq-system -o jsonpath='{.data.password}' | base64 -d
+```
+
+## 注意事项 [#caveats]
+
+**`hostOrUrl` 映射已弃用**（从 v1.1.11 起），计划在 v1.3.0 中移除。如果 LynqHub 还在使用它，请按下面的方式迁移：
+
+```yaml
+# Deprecated
+valueMappings:
+  hostOrUrl: node_url
+
+# Migrate to:
+extraValueMappings:
+  nodeUrl: node_url
+# Then use {{ .nodeUrl | toHost }} in templates instead of {{ .host }}
+```
+
+## 另请参阅 [#see-also]
+
+- [数据源视图](/docs/guides/mysql-views)：视图写法和部署前的检查清单
+- [模板](/docs/guides/templates)：在模板中使用数据源变量
+- [安全](/docs/operate/security)：凭据管理
+- [贡献数据源适配器](/docs/contribute/datasource-adapter)：接入其他数据源

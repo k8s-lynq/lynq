@@ -1,0 +1,174 @@
+---
+title: "용어집"
+description: "문서에 나오는 용어를 설명합니다. Lynq의 CRD, 레이블, 어노테이션, 정책, 템플릿 함수와 핵심 Kubernetes 개념을 다룹니다."
+source: "095d125eaa1f"
+---
+문서에 나오는 용어를 정리했습니다. 대부분의 항목은 자세히 설명하는 문서로 연결됩니다.
+
+## 색인 [#index]
+
+[A](#a) · [C](#c) · [D](#d) · [E](#e) · [F](#f) · [H](#h) · [I](#i) · [L](#l) · [M](#m) · [N](#n) · [O](#o) · [P](#p) · [R](#r) · [S](#s) · [T](#t) · [V](#v) · [W](#w)
+
+---
+
+## A [#a]
+
+**activate**: 행의 리소스를 만들지 결정하는 컬럼입니다. `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`이면 활성이고, `NULL`을 포함한 다른 값은 모두 비활성입니다. → [데이터소스 설정](/docs/guides/datasource)
+
+**appliedResources**: LynqNode가 관리하는 모든 리소스를 `kind/namespace/name@id` 형식으로 기록하는 `status` 필드입니다. Lynq는 이 목록으로 고아 리소스를 찾습니다. `appliedResources`에는 있지만 현재 템플릿에는 없는 리소스가 고아 리소스입니다.
+
+---
+
+## C [#c]
+
+**연쇄 삭제(cascade deletion)**: 상위 리소스를 삭제하면 하위 리소스도 함께 삭제되는 것입니다. LynqHub를 삭제하면 LynqHub의 LynqNode가 모두 삭제됩니다. 그러면 각 LynqNode의 finalizer가 `deletionPolicy`에 따라 리소스를 정리합니다. → [정책 운영](/docs/guides/change-policies)
+
+**cert-manager**: Lynq를 쓰는 데 필요한 Kubernetes 애드온(v1.13.0 이상)입니다. Lynq 어드미션 웹훅의 TLS 인증서를 발급합니다. → [설치](/docs/install)
+
+**ConflictPolicy**: SSA에서 필드 소유권이 충돌할 때 어떻게 할지 리소스별로 정하는 정책입니다. `Stuck`(기본값)은 충돌한 리소스를 적용하지 않고 그 리소스에 의존하는 리소스를 건너뛰며 LynqNode를 Degraded로 표시합니다. `Force`는 `force=true`로 소유권을 넘겨받습니다. → [정책](/docs/concepts/policies)
+
+**CreationPolicy**: 리소스를 언제 업데이트할지 리소스별로 정하는 정책입니다. `WhenNeeded`(기본값)는 렌더링한 spec이 바뀔 때와 주기적으로 드리프트를 교정할 때만 재적용합니다. `Once`는 리소스를 한 번 만들고 다시는 업데이트하지 않습니다. → [정책](/docs/concepts/policies)
+
+**CRD(Custom Resource Definition)**: Kubernetes에 새 리소스 타입을 추가하는 확장 기능입니다. Lynq는 `lynqhubs.operator.lynq.sh`, `lynqforms.operator.lynq.sh`, `lynqnodes.operator.lynq.sh` 세 가지를 설치합니다.
+
+---
+
+## D [#d]
+
+**DAG(Directed Acyclic Graph)**: 각 리소스의 `dependIds`로 만든 의존성 그래프입니다. 순환이 있으면 어드미션 웹훅이 거부합니다. 이 그래프를 위상 정렬해 적용 순서를 정합니다.
+
+**dependIds**: `TResource`의 배열 필드입니다. 이 리소스보다 먼저 적용할 리소스의 ID를 적습니다. 그 리소스가 `waitForReady: true`이면 Ready가 될 때까지 기다립니다. → [의존성](/docs/concepts/dependencies)
+
+**DeletionPolicy**: LynqNode를 삭제할 때 리소스를 어떻게 할지 리소스별로 정하는 정책입니다. `Delete`(기본값)는 `ownerReference`를 설정해 Kubernetes 가비지 컬렉션이 리소스를 제거하게 합니다. `Retain`은 레이블로 추적하고 리소스를 클러스터에 남겨 둡니다. 정책은 삭제할 때가 아니라 리소스를 만들 때 결정됩니다. → [정책](/docs/concepts/policies)
+
+**드리프트 감지(drift detection)**: 관리하는 리소스를 누군가 직접 수정하면 찾아내 교정하는 것입니다. Lynq는 하위 리소스의 watch 이벤트에 반응하고, 10분마다 모든 리소스를 강제로 재적용합니다. 또 30초마다 각 LynqNode를 다시 큐에 넣어 status를 갱신합니다.
+
+---
+
+## E [#e]
+
+**extraValueMappings**: 추가 데이터베이스 컬럼을 템플릿 변수로 매핑하는 LynqHub의 선택 필드입니다. `extraValueMappings: planId: subscription_plan`이라고 적으면 모든 템플릿에서 `.planId`를 쓸 수 있습니다. → [데이터소스 설정](/docs/guides/datasource)
+
+---
+
+## F [#f]
+
+**fieldManager**: 어떤 클라이언트가 어떤 필드를 소유하는지 SSA가 구분하는 데 쓰는 식별자입니다. Lynq의 필드 매니저는 `lynq-operator`입니다. 다른 컨트롤러가 소유한 필드는 그대로 유지됩니다.
+
+**finalizer**: 정리 작업이 끝날 때까지 삭제를 막는 Kubernetes 기능입니다. Lynq는 모든 LynqNode에 `lynqnode.operator.lynq.sh/finalizer`를 추가합니다. 리소스 정리와 삭제 훅이 끝난 뒤에 LynqNode가 삭제됩니다.
+
+---
+
+## H [#h]
+
+**훅(hook, 라이프사이클 훅)**: LynqForm에 정의해 LynqNode 라이프사이클의 특정 시점에 실행하는 Job입니다. 새 리비전을 적용하기 전에는 `preApply`, Ready가 된 후에는 `postApply`, LynqNode 삭제 전후에는 `preDelete`와 `postDelete`가 실행됩니다. 적용 훅은 리비전마다, 삭제 훅은 삭제마다 한 번 실행됩니다. [라이프사이클 훅](/docs/concepts/lifecycle-hooks)을 참고하세요.
+
+**허브(hub)**: LynqHub를 줄여 부르는 말입니다. [LynqHub](/docs/reference/lynqhub)를 참고하세요.
+
+---
+
+## I [#i]
+
+**Infrastructure as Data(IaD)**: 데이터베이스의 행을 인프라의 기준(source of truth)으로 삼는 방식입니다. 행을 추가하거나 수정하거나 삭제하면 그에 맞춰 Kubernetes 리소스가 생기고, 바뀌고, 제거됩니다. → [Lynq를 쓰는 이유](/docs/why)
+
+---
+
+## L [#l]
+
+**LynqForm**: 활성 행마다 만들 리소스를 정의하는 CRD입니다. LynqHub를 하나 참조하고 Deployment, Service 등의 리소스를 Go 템플릿으로 작성합니다. → [API 레퍼런스](/docs/reference/lynqform)
+
+**LynqHub**: 데이터소스 연결, 동기화 주기, 컬럼 매핑을 정의하는 CRD입니다. 데이터베이스를 조회해 활성 행에 맞게 LynqNode를 만들거나 삭제합니다. → [API 레퍼런스](/docs/reference/lynqhub)
+
+**LynqNode**: 활성 행 하나와 LynqForm 하나의 조합을 나타내는 CRD입니다. LynqHub 컨트롤러가 만들고, LynqNode 컨트롤러가 리소스를 reconcile해 상태를 기록합니다. → [API 레퍼런스](/docs/reference/lynqnode)
+
+**`lynq.sh/node`**: 다른 네임스페이스의 리소스와 Namespace 리소스에 붙는 레이블입니다. 값은 LynqNode의 이름입니다. `ownerReference`를 쓸 수 없는 리소스를 이 레이블로 추적합니다.
+
+**`lynq.sh/node-namespace`**: 다른 네임스페이스의 리소스에 붙는 레이블입니다. 값은 LynqNode의 네임스페이스입니다.
+
+**`lynq.sh/orphaned`**: 남겨 둔 리소스에 붙는 레이블입니다. LynqNode가 삭제되거나 리소스가 템플릿에서 빠지면 `"true"`로 설정됩니다. 고아 리소스는 `kubectl get all -A -l lynq.sh/orphaned=true`로 찾을 수 있습니다.
+
+---
+
+## M [#m]
+
+**multi-form**: LynqForm 여러 개가 LynqHub 하나를 참조하는 구성입니다. 활성 행과 LynqForm의 조합마다 LynqNode가 하나씩 생깁니다. 활성 행 5개, LynqForm 3개면 LynqNode는 15개입니다.
+
+---
+
+## N [#n]
+
+**nameTemplate**: 리소스의 `metadata.name`을 만드는 Go 템플릿입니다. 결과는 63자 이하의 올바른 Kubernetes 이름(소문자, 숫자, `-`)이어야 합니다. 길이는 `trunc63`으로 제한하세요.
+
+---
+
+## O [#o]
+
+**고아 리소스(orphan)**: Lynq가 관리했지만 지금은 템플릿에 없거나 LynqNode가 삭제된 리소스입니다. `DeletionPolicy: Retain`인 리소스는 삭제되지 않고 고아 리소스가 됩니다.
+
+**고아 표시(orphan markers)**: 남겨 둔 리소스에 추가되는 레이블과 어노테이션입니다.
+- `lynq.sh/orphaned: "true"`
+- `lynq.sh/orphaned-at: (RFC3339 timestamp)`
+- `lynq.sh/orphaned-reason: "RemovedFromTemplate"` 또는 `"LynqNodeDeleted"`
+
+**ownerReference**: 리소스의 소유자를 지정하는 Kubernetes 메타데이터입니다. 소유자가 삭제되면 리소스도 가비지 컬렉션으로 삭제됩니다. `DeletionPolicy: Delete`인 리소스에는 LynqNode를 가리키는 `ownerReference`가 있고, `DeletionPolicy: Retain`인 리소스에는 없습니다.
+
+---
+
+## P [#p]
+
+**PatchStrategy**: 업데이트를 어떻게 적용할지 리소스별로 정하는 정책입니다. `apply`(기본값, SSA), `merge`(Strategic Merge Patch), `replace`(전체 교체)가 있습니다. → [정책](/docs/concepts/policies)
+
+**플레이그라운드(Playground)**: 브라우저에서 Lynq 엔진으로 LynqForm과 샘플 행을 렌더링해 볼 수 있는 이 사이트의 페이지입니다. → [플레이그라운드](/playground)
+
+---
+
+## R [#r]
+
+**RecordOps**: 데이터베이스 레코드를 조작(INSERT, UPDATE, DELETE)해 인프라를 바꾸는 방식을 Lynq에서 부르는 이름입니다. [Infrastructure as Data](#i)를 참고하세요.
+
+**reconcile(reconciliation)**: 템플릿과 데이터베이스의 행으로 정한 원하는 상태를 실제 클러스터와 비교해 차이를 맞추는 제어 루프입니다. 데이터베이스를 동기화하거나, CRD나 하위 리소스가 바뀌거나, 30초 주기가 되면 실행됩니다.
+
+**리비전(revision)**: LynqNode의 원하는 상태로, 리소스와 적용 훅, 행의 값으로 이루어집니다. LynqForm이나 행이 바뀌면 새 리비전이 생깁니다. 주기적 강제 재적용과 드리프트 교정은 새 리비전을 만들지 않습니다. 적용 훅은 리비전마다 한 번 실행됩니다. [라이프사이클 훅](/docs/concepts/lifecycle-hooks)을 참고하세요.
+
+---
+
+## S [#s]
+
+**Server-Side Apply(SSA)**: 필드마다 필드 매니저를 추적하면서 선언적으로 업데이트하는 Kubernetes API 기능입니다. Lynq는 기본적으로 SSA로 적용합니다. 각 컨트롤러는 자신이 설정한 필드만 소유합니다.
+
+**skipOnDependencyFailure**: `TResource`의 불리언 필드입니다(기본값 `true`). `true`이면 의존 리소스가 하나라도 실패했을 때 이 리소스를 건너뜁니다. `false`이면 실패해도 적용합니다.
+
+**syncInterval**: 데이터베이스를 얼마나 자주 조회할지 정하는 LynqHub 필드입니다. Go duration 형식(`30s`, `1m`, `5m`)으로 적으며 기본값은 `30s`입니다. → [데이터소스 설정](/docs/guides/datasource)
+
+---
+
+## T [#t]
+
+**`toHost`**: Lynq가 제공하는 템플릿 함수입니다. `{{ .nodeUrl | toHost }}`처럼 URL 문자열에서 호스트 이름을 추출합니다.
+
+**위상 정렬(topological sort)**: 의존성 그래프에서 적용 순서를 구하는 알고리즘입니다. 의존성이 없는 리소스를 먼저 적용하고, 그 리소스에 의존하는 리소스를 다음에 적용합니다.
+
+**TResource**: LynqForm에 있는 모든 리소스 항목의 구조입니다. `id`, `spec`, `nameTemplate`, `dependIds`와 네 가지 정책, 준비 상태 설정을 담습니다. → [API 레퍼런스](/docs/reference/lynqform)
+
+**`trunc63`**: Lynq가 제공하는 템플릿 함수입니다. 문자열을 Kubernetes 이름의 최대 길이인 63자로 자릅니다. UID가 길 수 있다면 `nameTemplate`에 사용하세요.
+
+---
+
+## V [#v]
+
+**valueMappings**: 데이터베이스 컬럼을 필수 템플릿 변수인 `uid`와 `activate`에 매핑하는 LynqHub의 필수 필드입니다. → [데이터소스 설정](/docs/guides/datasource)
+
+---
+
+## W [#w]
+
+**waitForReady**: `TResource`의 불리언 필드입니다(기본값 `true`). `true`이면 리소스가 Ready가 될 때까지 기다린 뒤, 이 리소스에 의존하는 리소스를 적용합니다. → [의존성](/docs/concepts/dependencies)
+
+---
+
+## 함께 보기 [#see-also]
+
+- [Lynq를 쓰는 이유](/docs/why): Lynq가 무엇이고 언제 쓰는지
+- [아키텍처](/docs/concepts/how-it-works): 세 컨트롤러의 구조
+- [정책](/docs/concepts/policies): CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy
+- [템플릿](/docs/guides/templates): 템플릿 문법과 사용할 수 있는 함수

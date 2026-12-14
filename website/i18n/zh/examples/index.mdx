@@ -1,0 +1,94 @@
+---
+title: "进阶用例"
+description: "Lynq 示例：预览环境、开发者沙箱、蓝绿部署、自定义域名、多层应用、客户独立数据库和功能开关。"
+source: "bbc80f97aa88"
+---
+七个示例，每个都有完整指南和 YAML。
+
+示例中的 LynqHub 读取 MySQL，SQL 也使用 MySQL 语法。如果用 PostgreSQL 或 SQLite，按[配置数据源](/docs/guides/datasource)中的说明替换 LynqHub 的 `source` 部分，LynqForm 不用改。
+
+## 选择示例 [#which-pattern-do-i-need]
+
+| 需求 | 示例 |
+|----------------|---------|
+| 每个 PR 一个环境，删除数据行就删除环境 | [预览环境](#preview-environments) |
+| 每个账号一个开发或测试沙箱 | [沙箱环境](#sandbox-environments) |
+| 在两个 Deployment 之间切换流量，一条 SQL 回滚 | [蓝绿部署](#blue-green-deployments) |
+| 客户使用自己的域名和 TLS | [自定义域名](#custom-domain-provisioning) |
+| Web、API、Worker、数据层各自扩缩 | [多层应用](#multi-tier-application-stack) |
+| 每个客户独立的数据库实例（合规要求） | [独立数据库](#database-per-node) |
+| 按套餐开关功能，不用重新部署 | [动态功能开关](#dynamic-feature-flags) |
+| 每次改动前跑迁移，就绪前做冒烟测试，停用或删除数据行时清理集群外的资源 | [生命周期钩子](/docs/concepts/lifecycle-hooks)，用法见[预览环境](#preview-environments)和[沙箱环境](#sandbox-environments) |
+
+## 预览环境 [#preview-environments]
+
+CI 用一条 SQL INSERT 为每个 PR 创建环境。删除这一行，所有资源随之删除。
+
+CI 为每个打开的 PR 插入一行，Lynq 在下次同步时创建 Namespace、Deployment、Service 和带 TLS 的 Ingress（`syncInterval: 30s`）。PR 关闭时，CI 执行 `DELETE`。
+
+**[完整指南 →](/examples/preview-environments)**
+
+## 沙箱环境 [#sandbox-environments]
+
+每个开发者账号一个沙箱：注册时创建，套餐变化时更新，注销时删除。
+
+每一行账号数据对应一个沙箱，包括命名空间、API 服务、模拟的 Webhook 接收端，以及该账号的 ConfigMap。套餐变化后，副本数和限流值在下次同步时更新。
+
+**[完整指南 →](/examples/developer-sandboxes)**
+
+## 蓝绿部署 [#blue-green-deployments]
+
+每个 LynqNode 有蓝、绿两个 Deployment，由数据库中的一列决定哪个对外服务。回滚只需一条 SQL UPDATE。
+
+`active_color` 列决定流量发往哪个 Deployment。Lynq 让两个 Deployment 都保持运行，Service 选择器跟随这一列的值。
+
+**[完整指南 →](/examples/blue-green)**
+
+## 自定义域名 [#custom-domain-provisioning]
+
+数据库中的一列决定客户的域名。ExternalDNS 创建 DNS 记录，cert-manager 签发证书。
+
+Lynq 按 `custom_domain` 的值创建 Ingress，ExternalDNS 和 cert-manager 会读取 Ingress 上的注解。DNS 记录和证书都不用手动创建。
+
+**[完整指南 →](/examples/custom-domains)**
+
+## 多层应用 [#multi-tier-application-stack]
+
+每层一个 LynqForm（Web、API、Worker、数据层），各自扩缩、各自更新。
+
+四个 LynqForm 引用同一个 LynqHub。每层都有自己的 LynqNode，改动一层不影响其他层。
+
+**[完整指南 →](/examples/multi-tier)**
+
+## 独立数据库 [#database-per-node]
+
+合规要求每个客户独立数据库时，通过 Crossplane 为每个客户创建云数据库实例。
+
+每个客户一行数据，Lynq 据此创建 Crossplane 的 `RDSInstance`。Crossplane 在 AWS 中创建实例，并把凭据写入 Kubernetes Secret。
+
+**[完整指南 →](/examples/database-per-tenant)**
+
+## 动态功能开关 [#dynamic-feature-flags]
+
+用数据库列为每个客户开启或关闭功能。
+
+一个布尔列决定客户是否获得某个 Kubernetes 资源或环境变量。把它设为 `false`，Lynq 会在下次同步时移除资源。指南涵盖基础设施开关（额外的工作负载）和应用开关（环境变量）。
+
+**[完整指南 →](/examples/feature-flags)**
+
+## 组合使用 [#combining-patterns]
+
+| 场景 | 推荐组合 |
+|----------|------------------------|
+| SaaS 平台 | 多层应用 + 自定义域名 + 功能开关 + 蓝绿部署 |
+| 企业级 B2B | 独立数据库 + 多层应用 + 蓝绿部署 |
+| 开发者平台 | 沙箱环境 + 功能开关 |
+| 初创或早期增长阶段 | 功能开关 + 自定义域名 + 蓝绿部署 |
+
+## 另请参阅 [#see-also]
+
+- [模板](/docs/guides/templates)：所有模板变量和函数。
+- [策略](/docs/concepts/policies)：用 DeletionPolicy 控制删除，用 CreationPolicy 创建一次性资源。
+- [依赖](/docs/concepts/dependencies)：LynqForm 内按顺序创建资源。
+- [生命周期钩子](/docs/concepts/lifecycle-hooks)：在每次改动前后和删除前后运行 Job。
+- [多租户隔离](/docs/operate/security#multi-tenant-isolation)：每个 LynqNode 一个命名空间，配合 NetworkPolicy。

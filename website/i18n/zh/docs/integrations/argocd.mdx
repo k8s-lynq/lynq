@@ -1,0 +1,253 @@
+---
+title: "集成 Argo CD"
+description: "Lynq 与 Argo CD 配合，用 GitOps 部署每个 LynqNode：根据数据库里的行创建并同步 Argo CD Application。"
+source: "5eb0a33c8813"
+---
+让每个 LynqNode 对应一个 Argo CD `Application`：Lynq 根据数据库里的一行数据渲染 `Application`，Argo CD 再从 Git 同步它指向的工作负载。
+
+## 概览 [#overview]
+
+在 LynqForm 的 `manifests` 列表里写好 Argo CD `Application`，Lynq 就会为每个启用的行渲染一个。这个 `Application` 属于该行的 LynqNode，它指向的工作负载由 Argo CD 部署。
+
+```mermaid
+flowchart LR
+    Row[(行)]
+    Node["LynqNode"]
+    ArgoApp["Argo CD<br/>Application"]
+    ArgoCD["Argo CD"]
+    Git["Git 仓库"]
+    Targets["工作负载"]
+
+    Row --> Node --> ArgoApp --> ArgoCD --> Targets
+    Git --> ArgoCD
+
+    class Node node
+    class ArgoApp k8s
+    class ArgoCD,Git ext
+    class Targets ok
+```
+
+### 主要优点 [#core-benefits]
+
+- **每个 LynqNode 一个 Application**：下面的模板为每个 LynqNode 只渲染一个 `Application`。
+- **路径来自行数据**：`Application` 的源路径由行里的值（UID、套餐、区域）拼成。
+- **自动清理**：停用或删除这一行后，LynqNode 随之删除，Lynq 也会删除 `Application`。如果 `Application` 设置了 `prune: true`，Argo CD 会接着移除下游的工作负载（见[注意事项](#caveats)）。
+- **交付仍由 Git 管理**：每行的工作负载清单都存放在 Git 里，Lynq 只负责创建、更新和删除指向这些清单的 `Application`。
+
+## 前提条件 [#prerequisites]
+
+- 已安装 Argo CD（建议 v2.8 或更高版本），并且可以从 LynqNode 所在的命名空间访问。
+- 已配置 ServiceAccount 和 RBAC，允许 Lynq 在 Argo CD 的命名空间（通常是 `argocd`）里创建 Argo CD `Application` 对象。
+- 已用 Chart 部署 Lynq，并授予它访问 Argo CD API 组的命名空间权限。
+- 有一个 Git 仓库，存放每行的应用配置。
+
+## 基础模板（1 个 LynqNode ➝ 1 个 Application） [#baseline-template-1-lynqnode--1-application]
+
+这个模板为每个 LynqNode 渲染一个 `Application`。每个 `Application` 指向各自的 Git 路径，路径由该行的 UID 拼成：
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: argocd-app-template
+spec:
+  hubId: saas-registry
+
+  manifests:
+    - id: argocd-app
+      nameTemplate: "{{ printf \"%s-app\" (.uid | trunc63) }}"
+      targetNamespace: argocd
+      labelsTemplate:
+        lynq.sh/uid: "{{ .uid }}"
+        lynq.sh/region: "{{ index . \"region\" | default \"global\" }}"
+      spec:
+        apiVersion: argoproj.io/v1alpha1
+        kind: Application
+        spec:
+          project: nodes
+          source:
+            repoURL: https://github.com/your-org/node-configs.git
+            targetRevision: main
+            path: "nodes/{{ .uid }}"
+          destination:
+            server: https://kubernetes.default.svc
+            namespace: "{{ .uid }}-workspace"
+          syncPolicy:
+            automated:
+              prune: true
+              selfHeal: true
+            syncOptions:
+              - CreateNamespace=true
+              - ApplyOutOfSyncOnly=true
+```
+
+## 进阶同步模式 [#advanced-sync-patterns]
+
+| 模式 | 说明 | LynqForm 写法 |
+| --- | --- | --- |
+| **按环境选分支** | 按区域或套餐使用不同的 Git 分支（`targetRevision: "{{ ternary \"main\" \"staging\" (eq .planId \"enterprise\") }}"`）。 | 用额外的值映射提供 `planId` 和 `region`。 |
+| **动态路径** | 用 UID 的各段拼出仓库路径（`path: "nodes/{{ .region }}/{{ .uid }}"`）。 | 使用 Sprig 的 `splitList`、`join`、`default`。 |
+| **App-of-Apps** | 让每个 LynqNode 指向一个 `Application`，再由它引用该 LynqNode 专属的子应用。 | 渲染 Application 时使用 `path: nodes/{{ .uid }}/apps`。 |
+| **多集群交付** | 借助 Argo CD 的集群凭据，把 LynqNode 的工作负载部署到专用集群（`destination.server`）。 | 把数据源的列映射到 `clusterServer`、`clusterName`。 |
+| **渐进式发布** | 给 Application 加上 Argo Rollouts 或 Progressive Sync 插件所需的注解。 | 用 `annotationsTemplate` 添加。 |
+
+## 更多用法 [#additional-use-cases]
+
+### 1. 用 AppSet 按套餐展开 [#1-appset-fan-out-per-node-plan]
+
+Lynq 为每行渲染一个控制面 `Application`，由它引用一个 Argo CD ApplicationSet。ApplicationSet 的生成器从 ConfigMap 或 Secret 里读取行数据，按套餐等级为每个功能各生成一个 `Application`。
+
+### 2. 用集群 Secret 部署到多个集群 [#2-multi-cluster-nodes-with-cluster-secrets]
+
+用 `extraValueMappings` 映射集群凭据，LynqForm 就能为每行创建两个资源：
+
+1. Argo CD 命名空间里的集群 Secret（带有标签 `argocd.argoproj.io/secret-type: cluster`）。
+2. 以该集群为目标的 `Application`。
+
+这样，企业版的每一行都有自己的集群。
+
+### 3. 金丝雀发布与蓝绿发布 [#3-canary-and-bluegreen-releases]
+
+为每行渲染两个 `Application`（`node-app-canary` 和 `node-app-stable`），各用不同的 `targetRevision`。给稳定版设置 `creationPolicy: Once`，Lynq 只创建一次，之后不再重新应用；金丝雀版保持 `WhenNeeded`，跟随模板变更。如果要接入 Argo Rollouts，把它的 `analysis` 和晋升钩子也写进模板。
+
+```mermaid
+flowchart TD
+    NodeA["LynqNode（企业版）"]
+    Canary["Application<br/>targetRevision=canary"]
+    Stable["Application<br/>targetRevision=stable"]
+    Rollouts["Argo Rollouts / Analysis"]
+    Namespace["LynqNode 的命名空间"]
+
+    NodeA --> Canary --> Rollouts --> Namespace
+    NodeA --> Stable --> Namespace
+
+    class NodeA node
+    class Canary,Stable k8s
+    class Rollouts ext
+    class Namespace ok
+```
+
+## 验证命令 [#verification-commands]
+
+部署完成后，分别检查 Lynq 和 Argo CD：
+
+```bash
+# 1. Check LynqNodes created Argo CD Applications
+kubectl get applications -n argocd -l lynq.sh/uid
+
+# Example output:
+# NAME              SYNC STATUS   HEALTH STATUS   AGE
+# acme-corp-app     Synced        Healthy         5m
+# beta-inc-app      Synced        Healthy         5m
+
+# 2. Verify Application points to correct Git path
+kubectl get application acme-corp-app -n argocd -o jsonpath='{.spec.source.path}'
+# Expected: nodes/acme-corp
+
+# 3. Check sync status
+kubectl get application acme-corp-app -n argocd -o jsonpath='{.status.sync.status}'
+# Expected: Synced
+
+# 4. Check health status
+kubectl get application acme-corp-app -n argocd -o jsonpath='{.status.health.status}'
+# Expected: Healthy
+
+# 5. View sync history
+argocd app history acme-corp-app
+
+# 6. Force sync (if needed)
+argocd app sync acme-corp-app
+
+# 7. Check downstream workloads
+kubectl get all -n acme-corp-workspace
+
+# 8. View Application events
+kubectl describe application acme-corp-app -n argocd | tail -20
+```
+
+用一条命令同时检查两边：
+
+```bash
+# Combined health check
+echo "=== LynqNode Status ===" && \
+kubectl get lynqnode acme-corp-web-app -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' && \
+echo "" && \
+echo "=== Argo CD Application Status ===" && \
+kubectl get application acme-corp-app -n argocd -o jsonpath='{.status.sync.status}/{.status.health.status}'
+
+# Expected: True (LynqNode Ready) + Synced/Healthy (Argo CD)
+```
+
+## 故障排查 [#troubleshooting]
+
+**LynqNode 已是 Ready，Application 却没有创建**
+
+Operator 可能没有权限在 `argocd` 命名空间里创建 `Application` 对象。
+
+```bash
+# Check operator RBAC
+kubectl auth can-i create applications.argoproj.io -n argocd \
+  --as=system:serviceaccount:lynq-system:lynq-controller-manager
+# Should return: yes
+
+# Check for apply errors in operator logs
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "argocd"
+```
+
+**Application 已创建，但没有同步**
+
+```bash
+# Check Argo CD project allows the destination namespace
+kubectl get appproject nodes -n argocd -o jsonpath='{.spec.destinations}'
+
+# Check source repo is accessible
+argocd repo list
+```
+
+**Application 已删除，工作负载还在**
+
+Argo CD 的 `prune: true` 只移除它从 Git 管理的资源，在该 Git 路径之外创建的资源会保留下来。运行 `argocd app sync --prune` 清理。
+
+**LynqNode 是 Ready，Application 却是 Degraded**
+
+Lynq 只管理 `Application` 对象本身。Argo CD 同步失败（例如 Git 路径错误、缺少清单）不归 Lynq 管，运行 `argocd app get <name>` 查看详情。
+
+**Application 带有 condition，LynqNode 未就绪**
+
+对于自定义资源，Lynq 根据 `status.conditions` 判断是否就绪（`internal/readiness/checker.go` 里的 `hasReadyCondition`）：没有任何 condition 就算就绪；只要有 condition，其中就必须有一个满足 `type: Ready` 且 `status: "True"`。而 `Application` 从不设置 `Ready` condition，Argo CD 只在那里记录错误和警告（例如 `ComparisonError` 或 `SyncError`）。因此，`Application` 只要带有 condition 就不会就绪；在默认的 `waitForReady: true` 下，超过 `timeoutSeconds` 后它就会失败，依赖它的资源会被跳过，LynqNode 变为 Degraded。解决办法是在 Argo CD 里消除这个 condition；如果 LynqNode 不必等待 `Application`，也可以给 `argocd-app` 这一项设置 `waitForReady: false`。
+
+```bash
+kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
+```
+
+## 注意事项 [#caveats]
+
+- **命名空间**：Lynq 把资源放进 `targetNamespace` 指定的命名空间；`targetNamespace` 为空时，使用 LynqNode 的命名空间。写在 `spec` 里的 `metadata.namespace` 会被覆盖。要在 `argocd` 里创建 `Application`，请在清单条目上设置 `targetNamespace: argocd`。
+- **标签和注解**：可以写在 `spec.metadata` 里，也可以写在 `labelsTemplate` 和 `annotationsTemplate` 里，或者两处都写，Lynq 会合并。键相同时，`labelsTemplate` 或 `annotationsTemplate` 优先于 `spec.metadata`。Lynq 自己的键优先级最高：`argocd` 里的 `Application` 上用于跟踪的 `lynq.sh/node` 和 `lynq.sh/node-namespace` 标签，以及 `lynq.sh/deletion-policy` 注解。
+- **跨命名空间的 RBAC**：Operator 的 ClusterRole 必须允许对 `argoproj.io` API 组执行 `create`、`update`、`patch`、`delete`、`get`、`list` 和 `watch`。
+- **级联删除**：删除 LynqNode 时，Lynq 会删除 `Application`。只有设置了 `prune: true`，Argo CD 才会接着清理下游的工作负载。如果想在删除后保留 `Application` 以便检查，给 `argocd-app` 这一项设置 `deletionPolicy: Retain`。
+- **Application 名称长度**：Argo CD `Application` 的名称最长 63 个字符，请在 `nameTemplate` 里使用 `trunc63`。
+- **跨命名空间跟踪**：`Application` 与 LynqNode 不在同一个命名空间时，Lynq 用标签 `lynq.sh/node` 和 `lynq.sh/node-namespace` 跟踪它，不使用 ownerReference。
+
+## 共同管理规则（Lynq 与 Argo CD 管理同一个资源） [#co-management-rules-lynq--argo-cd-on-the-same-resource]
+
+`Application` 由 Lynq 管理，Argo CD 也会写回数据（`status.sync`、`status.health`、`operationState`）。请遵循以下规则：
+
+1. **对 `Application` 使用 `patchStrategy: apply`**（SSA）。Lynq 的字段管理器是 `lynq-operator`，Argo CD 用自己的字段管理器写 status。SSA 会保留双方各自管理的字段。
+2. **Argo CD 更新 status 不会触发 Lynq。** 这些更新写入 status 子资源，不会增加 `metadata.generation`。Lynq 也根本不 watch `Application` 对象，只在调谐 LynqNode 时读取。
+3. **不要移除 `Application` 上 Lynq 的跟踪元数据**：注解 `lynq.sh/applied-hash`、`lynq.sh/apply-start-time` 和 `lynq.sh/deletion-policy`，以及标签 `lynq.sh/node` 和 `lynq.sh/node-namespace`。它们与 spec 在同一次应用中写入，一旦移除，Lynq 每次调谐都会重新应用。
+4. **不要对 `Application` 使用 `patchStrategy: replace`**。它每次应用都会清空 Lynq 模板里没有的字段，包括 Argo CD 的 `operation` 和 `status`。
+
+如果 Lynq 和 Argo CD 反复改回同一个字段，先查出它归谁管：
+
+```bash
+kubectl get application <name> -n argocd -o yaml --show-managed-fields
+```
+
+然后修改 Lynq 的模板：字段归 Lynq 管，就在模板里声明；归 Argo CD 管，就从模板里去掉，并加入 `ignoreFields`。
+
+## 另请参阅 [#see-also]
+
+- [模板](/docs/guides/templates)：模板语法和函数。
+- [策略](/docs/concepts/policies)：`deletionPolicy`（Retain 或 Delete）。
+- [监控](/docs/operate/monitoring)：Lynq 的指标，可与 Argo CD 的指标一起查看。

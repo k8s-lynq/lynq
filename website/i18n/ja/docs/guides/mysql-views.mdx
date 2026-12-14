@@ -1,0 +1,252 @@
+---
+title: "データソースのビュー"
+description: "MySQL のビューを Lynq で使うパターン集です。ステータス文字列の変換、列の結合、行の絞り込み、計算列の追加と、デプロイ前の確認方法を説明します。"
+source: "b82953ac92be"
+---
+テーブルの構造が Lynq の必要とする列と合わない場合は、データを変換するビューをデータソースに作ります。LynqHub の `table` にビューの名前を設定すると、Lynq は元のテーブルの代わりにビューの結果を読み取ります。このページの例は MySQL の構文です。PostgreSQL と SQLite でも使い方は同じで、`table` にビューの名前を設定します（PostgreSQL では、必要に応じて `schema` にビューのスキーマも設定します）。
+
+```
+Your table (any schema)  →  MySQL VIEW (normalized)  →  LynqHub
+```
+
+## ビューを使うケース [#when-to-use-a-view]
+
+- `activate` に割り当てる列の値が、`"1"` と `"0"` ではなく `"active"` や `"inactive"` のような文字列になっている。
+- 複数の列を組み合わせて LynqNode の ID を作りたい。
+- 有料の顧客や、期限が切れていない行など、一部の行だけを対象にしたい。
+- 計算した文字列や変換した値を、テンプレートで使いたい。
+- 一部の列だけを Lynq に見せたい。
+
+## パターン [#patterns]
+
+### パターン1：ステータス文字列を変換する [#pattern-1-transform-a-status-string]
+
+**課題**：`status` 列の値が `"active"`、`"inactive"`、`"suspended"` などの文字列になっている。
+
+```sql
+CREATE VIEW node_configs AS
+SELECT
+    id           AS node_id,
+    CASE
+        WHEN status = 'active' THEN '1'
+        ELSE '0'
+    END          AS is_active,
+    plan         AS subscription_plan,
+    region       AS deployment_region
+FROM nodes
+WHERE status IN ('active', 'inactive');  -- exclude 'suspended' entirely
+```
+
+### パターン2：複数の列から ID を作る [#pattern-2-combine-columns-into-a-node-id]
+
+**課題**：行を一意に識別できる列がない。
+
+```sql
+CREATE VIEW node_configs AS
+SELECT
+    CONCAT('customer-', customer_id) AS node_id,
+    CONCAT('https://', subdomain, '.', domain) AS node_url,
+    IF(enabled = 1, '1', '0')        AS is_active,
+    plan
+FROM customers;
+```
+
+### パターン3：業務ルールで絞り込む [#pattern-3-filter-with-business-logic]
+
+**課題**：支払い済みで期限内のサブスクリプションがある行だけを有効にしたい。
+
+```sql
+CREATE VIEW active_paying_nodes AS
+SELECT
+    n.node_id,
+    '1'                    AS is_active,
+    s.subscription_tier    AS plan,
+    MAX(s.license_count)   AS max_users
+FROM nodes n
+JOIN subscriptions s ON n.id = s.node_id
+WHERE
+    s.status         = 'active'
+    AND s.payment_status = 'paid'
+    AND s.expiry_date     > NOW()
+GROUP BY n.node_id, s.subscription_tier;
+```
+
+### パターン4：計算列を追加する [#pattern-4-add-computed-columns]
+
+**課題**：CDN の URL やプランごとのレプリカ数など、計算した値をテンプレートで使いたい。
+
+```sql
+CREATE VIEW node_configs AS
+SELECT
+    node_id,
+    is_active,
+    subscription_plan,
+    CONCAT('https://cdn-', deployment_region, '.example.com') AS cdn_url,
+    CASE subscription_plan
+        WHEN 'enterprise' THEN '100'
+        WHEN 'business'   THEN '50'
+        ELSE                       '10'
+    END AS max_replicas
+FROM nodes;
+```
+
+LynqHub に次のように設定します。
+
+```yaml
+extraValueMappings:
+  cdnUrl: cdn_url
+  maxReplicas: max_replicas
+```
+
+テンプレートでは次のように参照します。
+
+```yaml
+spec:
+  replicas: {{ .maxReplicas }}
+  containers:
+  - name: app
+    env:
+    - name: CDN_URL
+      value: "{{ .cdnUrl }}"
+```
+
+## デプロイ前のチェックリスト [#pre-deployment-verification-checklist]
+
+LynqHub でビューを使う前に、次の項目を確認します。
+
+### 手順1：構造を確認する [#step-1-verify-structure]
+
+```sql
+DESCRIBE node_configs;
+-- Check that uid and activate columns are present with expected names
+```
+
+### 手順2：activate 列の値を確認する [#step-2-check-activate-values]
+
+```sql
+SELECT
+    is_active,
+    COUNT(*) AS count,
+    CASE
+        WHEN is_active IN ('1', 'true', 'TRUE', 'yes', 'YES') THEN 'active'
+        WHEN is_active IN ('0', 'false', 'FALSE', 'no', 'NO', '') THEN 'inactive'
+        ELSE 'INVALID'
+    END AS status
+FROM node_configs
+GROUP BY is_active;
+-- "INVALID" rows will be ignored by Lynq; no error is raised
+```
+
+### 手順3：UID の重複を確認する [#step-3-check-for-duplicate-uids]
+
+```sql
+-- Must return empty
+SELECT node_id, COUNT(*) AS count
+FROM node_configs
+GROUP BY node_id
+HAVING count > 1;
+```
+
+### 手順4：UID が NULL の行を確認する [#step-4-check-for-null-uids]
+
+```sql
+-- Must return empty
+SELECT * FROM node_configs WHERE node_id IS NULL OR node_id = '';
+```
+
+### 手順5：Lynq が読み取る内容を確認する [#step-5-preview-what-lynq-will-read]
+
+```sql
+SELECT * FROM node_configs LIMIT 10;
+-- Verify UIDs, activate values, and extra columns look correct
+```
+
+### 手順6：読み取り専用ユーザーで試す [#step-6-test-as-the-read-only-user]
+
+```bash
+mysql -h mysql-server -u node_reader -p
+# Then:
+mysql> SELECT * FROM mydb.node_configs LIMIT 5;
+```
+
+### 手順7：クラスターの中から試す [#step-7-test-from-inside-the-cluster]
+
+```bash
+kubectl run mysql-test --rm -it --image=mysql:8 -- \
+  mysql -h mysql.default.svc.cluster.local \
+        -u node_reader \
+        -p'your-password' \
+        -e "SELECT * FROM mydb.node_configs LIMIT 5"
+```
+
+### 手順8：作成される LynqNode の数を確認する [#step-8-count-expected-lynqnodes]
+
+```sql
+SELECT COUNT(*) AS expected_lynqnodes
+FROM node_configs
+WHERE is_active IN ('1', 'true', 'TRUE', 'yes', 'YES');
+-- This count × number of LynqForms = total LynqNodes that will be created
+```
+
+### まとめて確認するスクリプト [#automated-script]
+
+`verify_view.sql` として保存し、`mysql -u root < verify_view.sql` を実行します。
+
+```sql
+USE mydb;
+
+SELECT '=== Structure ===' AS step;
+DESCRIBE node_configs;
+
+SELECT '=== Required columns ===' AS step;
+SELECT
+    MAX(CASE WHEN COLUMN_NAME = 'node_id'   THEN 'FOUND' ELSE 'MISSING' END) AS uid_column,
+    MAX(CASE WHEN COLUMN_NAME = 'is_active' THEN 'FOUND' ELSE 'MISSING' END) AS activate_column
+FROM INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA = 'mydb' AND TABLE_NAME = 'node_configs';
+
+SELECT '=== Activate distribution ===' AS step;
+SELECT is_active, COUNT(*) AS count FROM node_configs GROUP BY is_active;
+
+SELECT '=== Duplicate UIDs (must be empty) ===' AS step;
+SELECT node_id, COUNT(*) FROM node_configs GROUP BY node_id HAVING COUNT(*) > 1;
+
+SELECT '=== NULL UIDs (must be empty) ===' AS step;
+SELECT * FROM node_configs WHERE node_id IS NULL OR node_id = '';
+
+SELECT '=== Sample rows ===' AS step;
+SELECT * FROM node_configs LIMIT 10;
+
+SELECT '=== Expected LynqNodes ===' AS step;
+SELECT COUNT(*) AS active_rows
+FROM node_configs
+WHERE is_active IN ('1', 'true', 'TRUE', 'yes', 'YES');
+```
+
+### LynqHub をデプロイした後の確認 [#after-deploying-the-hub]
+
+```bash
+kubectl get lynqhub my-hub -n lynq-system -o jsonpath='{.status}'
+# "desired" should match the active_rows count from Step 8 (times number of forms)
+
+kubectl get lynqnodes -n lynq-system
+# One LynqNode per active row per LynqForm
+```
+
+## セキュリティ：見せる列を制限する [#security-restrict-column-access]
+
+読み取り専用ユーザーには、ビューへの権限だけを付与します。元のテーブルへの権限は付与しません。
+
+```sql
+-- ❌ Too broad
+GRANT SELECT ON nodes.* TO 'node_reader'@'%';
+
+-- ✅ View only (sensitive columns never exposed)
+GRANT SELECT ON nodes.node_configs TO 'node_reader'@'%';
+```
+
+## 関連ページ [#see-also]
+
+- [データソースの設定](/docs/guides/datasource)：接続の設定、列のマッピング、基本的なスキーマの例
+- [テンプレート](/docs/guides/templates)：マッピングした変数を LynqForm で使う方法
+- [データソースを追加する](/docs/contribute/datasource-adapter)：別のデータソースに対応させる方法

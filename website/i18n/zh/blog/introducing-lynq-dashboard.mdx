@@ -1,0 +1,177 @@
+---
+title: "Lynq Dashboard 来了"
+description: "Lynq Dashboard 正式推出。这是一个 Web 界面，用树状图展示 LynqHub、LynqForm 和 LynqNode 的关系，还能只看有问题的 LynqNode。"
+date: 2025-12-22
+author: Tim Kang
+tags:
+  - Dashboard
+  - Kubernetes
+  - DevEx
+source: "d3f14ecdc204"
+---
+<video controls loop muted playsInline preload="metadata" aria-label="Lynq Dashboard 演示：展示 LynqHub、LynqForm 和 LynqNode 关系的拓扑视图，突出显示失败 LynqNode 的 Problem Mode，以及 LynqNode 详情页" style={{ width: "100%", borderRadius: "8px", margin: "1rem 0" }}>
+  <source src="/blog-assets/dashboard-example.mov" type="video/mp4" />
+  <source src="/blog-assets/dashboard-example.mov" type="video/quicktime" />
+  你的浏览器无法播放这段视频。<a href="/blog-assets/dashboard-example.mov">下载演示视频</a>。
+</video>
+
+Lynq Dashboard 现在可以用了。以前想知道 Lynq Operator 当前的状态，每次都得把 kubectl 和 jq 拼起来用，现在打开 Dashboard 就能看到。
+
+## 原来的问题 [#the-problems]
+
+### 理不清资源之间的关系 [#understanding-resource-relationships]
+
+Lynq 的结构是分层的：LynqHub → LynqForm → LynqNode。但用 kubectl，没法一次看到这层关系。
+
+```bash
+# Hub list
+kubectl get lynqhubs -A
+
+# Find Forms referencing this Hub
+kubectl get lynqforms -A -o json | jq '.items[] | select(.spec.hubId == "my-hub")'
+
+# Find Nodes created from this Form (the form name lives on spec.templateRef)
+kubectl get lynqnodes -A -o json | jq '.items[] | select(.spec.templateRef == "my-form") | .metadata.name'
+```
+
+“这个 LynqHub 连着哪些 LynqForm？它们又创建了哪些 LynqNode？”要回答这个问题，得敲三条命令。
+
+### 找不到有问题的 LynqNode [#finding-problematic-nodes]
+
+要在 200 多个 LynqNode 里找出有问题的那几个，也很费劲。
+
+```bash
+# Method 1: Visual scan
+kubectl get lynqnodes -A -o wide
+# Check Ready, Desired, Failed columns one by one...
+
+# Method 2: Filter with jq
+kubectl get lynqnodes -A -o json | jq '.items[] | select(.status.conditions[] | select(.type == "Ready" and .status == "False"))'
+
+# Method 3: Check in Grafana
+# Run lynqnode_resources_failed > 0 query...
+```
+
+用 Grafana 当然也行，但只是想看看“现在哪里坏了”，总觉得有点杀鸡用牛刀。
+
+### Kubernetes Dashboard 和 Lens 不够用 [#limitations-of-kubernetes-dashboard-and-lens]
+
+通用工具也有局限。在 Kubernetes Dashboard 里，Lynq 的 CRD 藏在 Custom Resources 菜单深处，找起来很麻烦。Lens 好一些，但只会按资源类型分别列出来，看不到 LynqHub、LynqForm 和 LynqNode 之间的关系。
+
+## 功能 [#features]
+
+### 拓扑视图 [#topology-view]
+
+我最想要的功能，就是用一棵树看清 LynqHub、LynqForm 和 LynqNode 的关系。
+
+![拓扑视图：用树状图展示 LynqHub、LynqForm 和 LynqNode 的关系](/blog-assets/dashboard-topology-view.png)
+
+```
+LynqHub: production-mysql
+├── LynqForm: web-app
+│   ├── LynqNode: customer-1-web-app ✓
+│   ├── LynqNode: customer-2-web-app ✓
+│   └── LynqNode: customer-3-web-app ✗ Failed
+└── LynqForm: worker
+    ├── LynqNode: customer-1-worker ✓
+    └── LynqNode: customer-2-worker ✓
+```
+
+现在想知道“这个 LynqHub 下面都连着什么”，点几下就能看到。
+
+### Problem Mode [#problem-mode]
+
+200 个 LynqNode 里有 3 个出了问题，剩下 197 个就没必要看了。
+
+![Problem Mode：只突出显示失败的 LynqNode](/blog-assets/dashboard-topology-problem.png)
+
+打开 Problem Mode 后，只显示失败的 LynqNode，并自动展开，露出它上层的 LynqHub 和 LynqForm。问题数量也会用角标标出来。
+
+打开 Dashboard 就能看到“现在哪里坏了”，不需要 kubectl、jq，也不需要 Grafana。
+
+### 概览 [#overview]
+
+概览页汇总整体状态，回答的是“集群里的 Lynq 现在怎么样”。
+
+![概览页：整体状态汇总](/blog-assets/dashboard-overview.png)
+
+- LynqHub、LynqForm、LynqNode 的数量和状态（Ready/Failed/Pending）
+- 各类资源的状态分布图
+- 最近创建的资源列表
+
+### 详情页 [#detail-pages]
+
+点击任意资源，可以查看详细信息。
+
+![LynqNode 详情页：所管理的资源列表](/blog-assets/dashboard-nodes.png)
+
+LynqNode 的详情页包括：
+- 各项 condition（Ready、Degraded 等）
+- 这个 LynqNode 管理的资源及其状态
+- Kubernetes 事件
+- 原始 YAML
+
+想知道“这个 LynqNode 为什么失败”，再也不用敲好几条命令了。
+
+### 搜索 [#search]
+
+`⌘+K` 全局搜索，`⌘+F` 在拓扑图里搜索。找到的 LynqNode 会自动展开显示。
+
+### 其他 [#others]
+
+- 深色模式 / 浅色模式
+- 支持韩语 / 英语
+- 每 30 秒自动刷新（可调）
+
+## 技术细节 [#technical-details]
+
+### BFF 服务器 [#bff-server]
+
+浏览器不直接调用 Kubernetes API，而是经过一个用 Go 写的 BFF 服务器。
+
+```
+[Browser] <-> [BFF Server (Go)] <-> [Kubernetes API Server]
+```
+
+这样既不用把 kubeconfig 暴露给浏览器，也可以在服务端算好 LynqHub、LynqForm 和 LynqNode 的关系。
+
+目前它是只读的。以后打算和 Operator 共用同一套模板引擎，加上模拟和编辑功能。
+
+### 前端 [#frontend]
+
+前端用的是 React、Vite 和 shadcn/ui，图表用 Recharts。
+
+### 轮询还是 WebSocket [#polling-vs-websocket]
+
+状态变化不需要立刻反映到页面上，每 30 秒轮询一次就够了。用 WebSocket 去 watch，只会增加复杂度，收益却有限。
+
+## 开始使用 [#getting-started]
+
+用 Docker 运行：
+
+```bash
+docker run -d \
+  -p 8080:8080 \
+  -v ~/.kube/config:/kubeconfig:ro \
+  ghcr.io/k8s-lynq/lynq-dashboard:latest \
+  /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig
+```
+
+然后访问 `http://localhost:8080`。
+
+要部署到 Kubernetes，见 [Dashboard 安装指南](/docs/operate/dashboard)。
+
+## 接下来 [#whats-next]
+
+目前 Dashboard 只能“看”，后面打算加上：
+
+- 编辑 LynqHub、LynqForm 的 YAML
+- 手动触发 LynqNode 的调谐
+- 多集群支持
+- 模板模拟（保存前预览结果）
+
+有反馈或功能建议，欢迎到 [GitHub Issues](https://github.com/k8s-lynq/lynq/issues) 提出来。
+
+## 动手试试 [#try-it-yourself]
+
+Killercoda 上还有一个可以动手操作的演示。在 [Lynq Quickstart](https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart) 里，你可以看到往数据库里增删数据时，Deployment、Service 和 Ingress 如何随之创建和删除。

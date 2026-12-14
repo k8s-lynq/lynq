@@ -1,0 +1,177 @@
+---
+title: "Das Lynq Dashboard ist da"
+description: "Eine Weboberfläche für Lynq: Sie zeigt als Baum, wie Hubs, Forms und Nodes zusammenhängen, und filtert auf Wunsch alles heraus, was kein Problem hat."
+date: 2025-12-22
+author: Tim Kang
+tags:
+  - Dashboard
+  - Kubernetes
+  - DevEx
+source: "d3f14ecdc204"
+---
+<video controls loop muted playsInline preload="metadata" aria-label="Rundgang durch das Lynq Dashboard: die Topologie-Ansicht mit Hubs, Forms und Nodes, der Problem Mode mit hervorgehobenen fehlgeschlagenen Nodes und die Detailseite eines Nodes" style={{ width: "100%", borderRadius: "8px", margin: "1rem 0" }}>
+  <source src="/blog-assets/dashboard-example.mov" type="video/mp4" />
+  <source src="/blog-assets/dashboard-example.mov" type="video/quicktime" />
+  Dein Browser kann dieses Video nicht abspielen. <a href="/blog-assets/dashboard-example.mov">Video herunterladen</a>.
+</video>
+
+Das Lynq Dashboard ist da. Es zeigt, was der Lynq Operator gerade macht. Bisher musstest du dafür jedes Mal kubectl und jq kombinieren.
+
+## Was genervt hat [#the-problems]
+
+### Zusammenhänge erkennen [#understanding-resource-relationships]
+
+Lynq ist hierarchisch aufgebaut: Hub → Form → Node. Mit kubectl siehst du diese Beziehungen aber nie auf einen Blick.
+
+```bash
+# Hub list
+kubectl get lynqhubs -A
+
+# Find Forms referencing this Hub
+kubectl get lynqforms -A -o json | jq '.items[] | select(.spec.hubId == "my-hub")'
+
+# Find Nodes created from this Form (the form name lives on spec.templateRef)
+kubectl get lynqnodes -A -o json | jq '.items[] | select(.spec.templateRef == "my-form") | .metadata.name'
+```
+
+„Welche Forms hängen an diesem Hub, und welche Nodes sind daraus entstanden?“ Für die Antwort brauchst du drei Befehle.
+
+### Problematische Nodes finden [#finding-problematic-nodes]
+
+Unter mehr als 200 Nodes die kaputten zu finden, war genauso mühsam.
+
+```bash
+# Method 1: Visual scan
+kubectl get lynqnodes -A -o wide
+# Check Ready, Desired, Failed columns one by one...
+
+# Method 2: Filter with jq
+kubectl get lynqnodes -A -o json | jq '.items[] | select(.status.conditions[] | select(.type == "Ready" and .status == "False"))'
+
+# Method 3: Check in Grafana
+# Run lynqnode_resources_failed > 0 query...
+```
+
+Grafana funktioniert, ist aber ein bisschen viel, nur um zu sehen, was gerade kaputt ist.
+
+### Kubernetes Dashboard und Lens [#limitations-of-kubernetes-dashboard-and-lens]
+
+Auch allgemeine Tools helfen nur begrenzt. Im Kubernetes Dashboard stecken die CRDs von Lynq tief im Menü für Custom Resources, und der Weg dorthin ist umständlich. Lens ist besser, zeigt aber die Beziehungen zwischen Hub, Form und Node nicht. Es listet jeden Ressourcentyp einzeln auf.
+
+## Funktionen [#features]
+
+### Topologie-Ansicht [#topology-view]
+
+Am meisten gefehlt hat mir ein Baum, der zeigt, wie Hub, Form und Node zusammenhängen.
+
+![Topologie-Ansicht: Hub, Form und Node als Baum](/blog-assets/dashboard-topology-view.png)
+
+```
+LynqHub: production-mysql
+├── LynqForm: web-app
+│   ├── LynqNode: customer-1-web-app ✓
+│   ├── LynqNode: customer-2-web-app ✓
+│   └── LynqNode: customer-3-web-app ✗ Failed
+└── LynqForm: worker
+    ├── LynqNode: customer-1-worker ✓
+    └── LynqNode: customer-2-worker ✓
+```
+
+Was an einem Hub hängt, siehst du jetzt mit ein paar Klicks.
+
+### Problem Mode [#problem-mode]
+
+Wenn 3 von 200 Nodes Probleme haben, interessieren die anderen 197 niemanden.
+
+![Problem Mode: nur fehlgeschlagene Nodes](/blog-assets/dashboard-topology-problem.png)
+
+Im Problem Mode siehst du nur fehlgeschlagene Nodes. Der Baum klappt so weit auf, dass der zugehörige Hub und die Form sichtbar sind. Badges zeigen, wie viele Probleme es gibt.
+
+Du öffnest das Dashboard und siehst, was gerade kaputt ist. Ganz ohne kubectl, jq oder Grafana.
+
+### Übersicht [#overview]
+
+Die Übersichtsseite fasst den Gesamtzustand zusammen. Sie beantwortet die Frage: „Wie steht es gerade um Lynq im Cluster?“
+
+![Übersichtsseite: der Gesamtzustand](/blog-assets/dashboard-overview.png)
+
+- Anzahl und Zustand der Hubs, Forms und Nodes (Ready/Failed/Pending)
+- Diagramme zur Statusverteilung pro Ressourcentyp
+- Liste der zuletzt angelegten Objekte
+
+### Detailseiten [#detail-pages]
+
+Ein Klick auf eine Ressource zeigt die Details.
+
+![Detailseite eines Nodes: Liste seiner Ressourcen](/blog-assets/dashboard-nodes.png)
+
+Auf der Detailseite eines LynqNodes findest du:
+- Conditions (Ready, Degraded usw.)
+- Die Ressourcen dieses Nodes und ihren Zustand
+- Kubernetes-Events
+- Das YAML im Original
+
+Um herauszufinden, warum ein Node fehlgeschlagen ist, brauchst du nicht mehr mehrere Befehle.
+
+### Suche [#search]
+
+`⌘+K` durchsucht alles, `⌘+F` die Topologie. Der Baum klappt auf und zeigt die gefundenen Nodes.
+
+### Außerdem [#others]
+
+- Dark Mode und Light Mode
+- Koreanisch und Englisch
+- Automatische Aktualisierung alle 30 Sekunden (einstellbar)
+
+## Technisches [#technical-details]
+
+### BFF-Server [#bff-server]
+
+Der Browser ruft die Kubernetes-API nicht direkt auf. Dazwischen sitzt ein in Go geschriebener BFF-Server.
+
+```
+[Browser] <-> [BFF Server (Go)] <-> [Kubernetes API Server]
+```
+
+So muss der Browser die kubeconfig nie sehen, und der Server berechnet die Beziehungen zwischen Hub, Form und Node.
+
+Im Moment liest das Dashboard nur. Später soll es dieselbe Template-Engine wie der Operator nutzen, damit du Änderungen simulieren und direkt bearbeiten kannst.
+
+### Frontend [#frontend]
+
+Das Frontend nutzt React, Vite und shadcn/ui, die Diagramme kommen von Recharts.
+
+### Polling oder WebSocket? [#polling-vs-websocket]
+
+Änderungen müssen nicht in derselben Sekunde erscheinen. Alle 30 Sekunden abzufragen, reicht. Ein Watch über WebSocket wäre komplizierter, ohne viel mehr zu bringen.
+
+## Loslegen [#getting-started]
+
+Starte es mit Docker:
+
+```bash
+docker run -d \
+  -p 8080:8080 \
+  -v ~/.kube/config:/kubeconfig:ro \
+  ghcr.io/k8s-lynq/lynq-dashboard:latest \
+  /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig
+```
+
+Öffne dann `http://localhost:8080`.
+
+Wie du es in Kubernetes deployst, steht in der [Anleitung zum Dashboard](/docs/operate/dashboard).
+
+## Wie es weitergeht [#whats-next]
+
+Bisher kannst du im Dashboard nur nachsehen. Geplant sind:
+
+- YAML von Hubs und Forms bearbeiten
+- Reconcile eines Nodes von Hand auslösen
+- Mehrere Cluster
+- Template-Simulation (das Ergebnis vor dem Speichern sehen)
+
+Feedback und Ideen nehme ich gern in den [GitHub Issues](https://github.com/k8s-lynq/lynq/issues) entgegen.
+
+## Selbst ausprobieren [#try-it-yourself]
+
+Auf Killercoda gibt es eine Demo zum Mitmachen. Der [Lynq Quickstart](https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart) zeigt, wie mit den Datensätzen in der Datenbank auch Deployments, Services und Ingresses kommen und gehen.

@@ -1,0 +1,42 @@
+---
+title: "Motivos das condições do LynqNode"
+description: "Todos os motivos que um LynqNode informa nas condições Degraded e Ready, o que causou cada um e o que fazer. Gerado a partir do código do controller."
+source: "265140097ba3"
+---
+
+Um LynqNode sinaliza problemas em duas condições. `Degraded=True` significa que alguém precisa agir: um
+recurso falhou ou está em conflito, não foi possível usar o template do LynqNode ou um hook de ciclo de vida falhou.
+`Ready=False` sem `Degraded` significa que ainda há recursos a caminho ou um hook de ciclo de vida
+rodando. Em geral, é só esperar.
+
+Para ver as condições de um LynqNode:
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}{"\n"}{end}'
+```
+
+Os eventos do LynqNode dizem qual recurso causou a falha: `kubectl describe lynqnode <name>`.
+
+## Motivos [#reasons]
+
+<ConditionsTable />
+
+## Eventos por trás de uma falha [#events-behind-a-failure]
+
+Todo recurso com falha gera um evento Warning no LynqNode, com o nome do recurso. Os mais
+comuns:
+
+| Evento | Significado |
+|---|---|
+| `TemplateRenderError` | O template do recurso não renderizou, por exemplo por causa de uma variável que o hub não mapeia |
+| `ApplyFailed` | O API server rejeitou o objeto |
+| `ReadinessTimeout` | O objeto foi aplicado, mas não ficou Ready dentro de `timeoutSeconds` |
+| `ResourceConflict` | O objeto já existe, e outro field manager é dono de campos que o Lynq define |
+| `DependencySkipped` | Não foi aplicado porque um recurso dos `dependIds` dele falhou |
+
+Todos os eventos que o Lynq emite estão em [Monitoramento](/docs/operate/monitoring#events).
+
+## Alertas [#alerts]
+
+`lynqnode_degraded_status` vale 1 para o motivo atual do LynqNode, e é essa métrica que dispara o alerta
+`LynqNodeDegraded`. Cada alerta tem um runbook em [Runbooks de alertas](/docs/operate/runbooks).

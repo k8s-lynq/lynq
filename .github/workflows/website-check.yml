@@ -18,6 +18,7 @@ on:
       - 'Makefile'
       - 'chart/**'
       - 'README.md'
+      - 'docs/i18n/**'
       - 'CHANGELOG.md'
       - '.github/workflows/test-e2e.yml'
       - '.github/workflows/website-check.yml'
@@ -76,6 +77,7 @@ jobs:
         working-directory: website
         env:
           LYNQ_PREVIEW: '1'
+          I18N_MISSING: ${{ runner.temp }}/i18n-missing
         run: npm run build
 
       - name: Check links
@@ -88,3 +90,9 @@ jobs:
           name: website-preview
           path: website/out
           retention-days: 7
+
+      # Last, so a translation that is behind hides no other failure. Until it is fixed, the site
+      # shows English in its place (website/i18n/README.md).
+      - name: Translations are up to date
+        working-directory: website
+        run: node scripts/check-video-strings.mjs && node scripts/check-i18n.mjs --built ${{ runner.temp }}/i18n-missing

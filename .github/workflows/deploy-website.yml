@@ -58,6 +58,16 @@ jobs:
         # GitHub Pages runs Jekyll by default, which hides directories starting with "_" (Next's _next/).
         run: touch website/out/.nojekyll
 
+      - name: Keep the Helm repository's files
+        # The deploy replaces everything else on gh-pages, so a deleted page or translation, and
+        # the assets of old builds, do not stay on the site.
+        run: |
+          git fetch --depth 1 origin gh-pages
+          for f in index.yaml artifacthub-repo.yml; do
+            git show "FETCH_HEAD:$f" > "website/out/$f"
+            test -s "website/out/$f"
+          done
+
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4
         with:
@@ -65,5 +75,4 @@ jobs:
           publish_dir: website/out
           commit_message: "website: deploy ${{ github.sha }}"
           cname: lynq.sh
-          keep_files: true  # Preserve Helm chart files (index.yaml, *.tgz, artifacthub-repo.yml)
           exclude_assets: '.github'

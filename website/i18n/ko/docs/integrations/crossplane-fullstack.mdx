@@ -1,0 +1,448 @@
+---
+title: "Crossplane 풀스택 따라 하기"
+description: "Crossplane과 Lynq로 프로덕션 풀스택을 구성합니다. 행마다 RDS 데이터베이스, S3 버킷, CloudFront CDN, Kubernetes 워크로드를 프로비저닝합니다."
+source: "1f3ca19755d2"
+---
+행마다 애플리케이션을 하나씩 배포합니다. 애플리케이션은 다음 리소스로 구성됩니다.
+
+- **PostgreSQL 데이터베이스**: 공유 RDS 인스턴스 안의 전용 데이터베이스.
+- **S3 버킷**: 정적 파일 저장소.
+- **CloudFront 배포**: 버킷 앞단의 CDN. `waitForReady: false`로 설정해 LynqNode가 기다리지 않습니다.
+- **백엔드 API**: 데이터베이스와 버킷에 접근하는 Deployment.
+- **프런트엔드**: CDN으로 제공하는 Nginx.
+
+<Callout type="info" title="소요 시간">
+
+LynqNode는 약 5분 만에 Ready가 됩니다. CloudFront는 15~30분 걸리므로 그 뒤에 완료됩니다.
+
+</Callout>
+
+최소 구성은 [Crossplane 연동](/docs/integrations/crossplane)을 참고하세요.
+
+## 사전 준비 [#prerequisites]
+
+- Crossplane과 AWS 프로바이더(RDS, S3, CloudFront), SQL 프로바이더를 설치합니다. [Crossplane 연동](/docs/integrations/crossplane#installation)을 참고하세요.
+- 공유 RDS 인스턴스가 필요합니다(1단계에서 만듭니다).
+
+## 1단계: 공유 RDS 인스턴스 [#step-1-shared-rds-instance]
+
+공유 RDS 인스턴스를 하나 만듭니다. 이 안에 행마다 전용 데이터베이스가 생깁니다.
+
+```yaml
+apiVersion: rds.aws.upbound.io/v1beta1
+kind: Instance
+metadata:
+  name: shared-postgres
+  namespace: default
+spec:
+  forProvider:
+    region: us-east-1
+    allocatedStorage: 100
+    engine: postgres
+    engineVersion: "15.4"
+    instanceClass: db.t3.medium
+    dbName: postgres
+    username: postgres
+    masterUserPasswordSecretRef:
+      key: password
+      name: rds-master-password
+      namespace: default
+    publiclyAccessible: false
+    storageEncrypted: true
+    multiAZ: true
+    backupRetentionPeriod: 7
+    deletionProtection: true
+  writeConnectionSecretToRef:
+    name: shared-postgres-connection
+    namespace: default
+  providerConfigRef:
+    name: default
+```
+
+## 2단계: 풀스택 LynqForm [#step-2-full-stack-lynqform]
+
+LynqForm은 `dependIds` 순서대로 리소스를 적용합니다. CloudFront에 `waitForReady: false`를 설정했기 때문에 LynqNode가 30분 넘게 기다리지 않고 약 5분 만에 Ready가 됩니다.
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: production-app
+spec:
+  hubId: customer-hub
+
+  manifests:
+    # 1. Isolated PostgreSQL database
+    - id: postgres-db
+      nameTemplate: "{{ .uid }}-db"
+      waitForReady: true
+      timeoutSeconds: 300
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Database
+        metadata:
+          annotations:
+            crossplane.io/external-name: "node_{{ .uid | replace \"-\" \"_\" }}"
+        spec:
+          forProvider:
+            connectHost: shared-postgres-connection
+          providerConfigRef:
+            name: postgres-provider
+
+    # 2. Database user with isolated credentials
+    - id: postgres-role
+      nameTemplate: "{{ .uid }}-role"
+      dependIds: ["postgres-db"]
+      waitForReady: true
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Role
+        spec:
+          forProvider:
+            privileges:
+              - LOGIN
+              - NOSUPERUSER
+            passwordSecretRef:
+              key: password
+              name: "{{ .uid }}-db-password"
+              namespace: default
+          writeConnectionSecretToRef:
+            name: "{{ .uid }}-db-creds"
+            namespace: default
+          providerConfigRef:
+            name: postgres-provider
+
+    # 3. Grant database access
+    - id: postgres-grant
+      nameTemplate: "{{ .uid }}-grant"
+      dependIds: ["postgres-role"]
+      waitForReady: true
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Grant
+        spec:
+          forProvider:
+            privileges: ["ALL"]
+            database: "node_{{ .uid | replace \"-\" \"_\" }}"
+            role: "{{ .uid | replace \"-\" \"_\" }}_user"
+          providerConfigRef:
+            name: postgres-provider
+
+    # 4. S3 bucket for static assets
+    - id: s3-bucket
+      nameTemplate: "{{ .uid }}-assets"
+      waitForReady: true
+      timeoutSeconds: 300
+      spec:
+        apiVersion: s3.aws.upbound.io/v1beta1
+        kind: Bucket
+        spec:
+          forProvider:
+            region: us-east-1
+            tags:
+              node-id: "{{ .uid }}"
+              managed-by: lynq
+          providerConfigRef:
+            name: default
+
+    # 5. CloudFront OAI for secure S3 access
+    - id: cloudfront-oai
+      nameTemplate: "{{ .uid }}-oai"
+      dependIds: ["s3-bucket"]
+      waitForReady: true
+      spec:
+        apiVersion: cloudfront.aws.upbound.io/v1beta1
+        kind: OriginAccessIdentity
+        spec:
+          forProvider:
+            comment: "OAI for {{ .uid }}"
+          providerConfigRef:
+            name: default
+
+    # 6. CloudFront distribution (non-blocking)
+    - id: cloudfront-distribution
+      nameTemplate: "{{ .uid }}-cdn"
+      dependIds: ["cloudfront-oai"]
+      waitForReady: false   # Does NOT block node readiness
+      deletionPolicy: Retain
+      spec:
+        apiVersion: cloudfront.aws.upbound.io/v1beta1
+        kind: Distribution
+        spec:
+          forProvider:
+            enabled: true
+            origins:
+              - domainName: "{{ .uid }}-assets.s3.amazonaws.com"
+                originId: "s3-origin"
+                s3OriginConfig:
+                  originAccessIdentity: "origin-access-identity/cloudfront/{{ .uid }}-oai"
+            defaultCacheBehavior:
+              allowedMethods: [GET, HEAD]
+              cachedMethods: [GET, HEAD]
+              targetOriginId: s3-origin
+              viewerProtocolPolicy: redirect-to-https
+          providerConfigRef:
+            name: default
+
+  deployments:
+    # 7. Backend API
+    - id: backend
+      nameTemplate: "{{ .uid }}-backend"
+      dependIds: ["postgres-grant", "s3-bucket"]
+      waitForReady: true
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: 2
+          template:
+            spec:
+              containers:
+                - name: api
+                  image: "{{ default \"myorg/api:latest\" .deployImage }}"
+                  env:
+                    - name: DB_HOST
+                      valueFrom:
+                        secretKeyRef:
+                          name: shared-postgres-connection
+                          key: endpoint
+                    - name: DB_NAME
+                      value: "node_{{ .uid | replace \"-\" \"_\" }}"
+                    - name: DB_USER
+                      value: "{{ .uid | replace \"-\" \"_\" }}_user"
+                    - name: DB_PASSWORD
+                      valueFrom:
+                        secretKeyRef:
+                          name: "{{ .uid }}-db-creds"
+                          key: password
+                    - name: S3_BUCKET
+                      value: "{{ .uid }}-assets"
+
+    # 8. Frontend
+    - id: frontend
+      nameTemplate: "{{ .uid }}-frontend"
+      dependIds: ["backend"]
+      waitForReady: true
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: 2
+          template:
+            spec:
+              containers:
+                - name: nginx
+                  image: nginx:alpine
+                  env:
+                    - name: S3_FALLBACK_URL
+                      value: "https://{{ .uid }}-assets.s3.amazonaws.com"
+
+  services:
+    - id: backend-svc
+      nameTemplate: "{{ .uid }}-backend"
+      dependIds: ["backend"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}-backend"
+          ports:
+            - port: 80
+              targetPort: 8080
+
+    - id: frontend-svc
+      nameTemplate: "{{ .uid }}-frontend"
+      dependIds: ["frontend"]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector:
+            app: "{{ .uid }}-frontend"
+          ports:
+            - port: 80
+
+  ingresses:
+    - id: ingress
+      nameTemplate: "{{ .uid }}-ingress"
+      dependIds: ["backend-svc", "frontend-svc"]
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        spec:
+          rules:
+            - host: "{{ .uid }}.example.com"
+              http:
+                paths:
+                  - path: /api
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: "{{ .uid }}-backend"
+                        port:
+                          number: 80
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: "{{ .uid }}-frontend"
+                        port:
+                          number: 80
+```
+
+## 만들어지는 리소스 [#what-gets-provisioned]
+
+| # | 리소스 | 대략적인 시간 | LynqNode가 기다리나요? |
+|---|----------|-------------|--------------|
+| 1 | PostgreSQL 데이터베이스 | 30초 | 예 |
+| 2 | PostgreSQL 역할 | 15초 | 예 |
+| 3 | 데이터베이스 권한 | 10초 | 예 |
+| 4 | S3 버킷 | 60초 | 예 |
+| 5 | CloudFront OAI | 30초 | 예 |
+| 6 | CloudFront 배포 | 15~30분 | **아니요**(`waitForReady: false`) |
+| 7 | 백엔드 Deployment | 2분 | 예 |
+| 8 | 프런트엔드 Deployment | 1분 | 예 |
+| 9 | Service + Ingress | 30초 | 예 |
+
+LynqNode는 약 5분 뒤 Ready가 됩니다. CloudFront는 그 뒤에 완료됩니다.
+
+## 고급 예제 [#advanced-examples]
+
+### 스키마로 나누기(비용 절감) [#schema-based-multi-node-cost-effective]
+
+데이터베이스 하나 안에 행마다 스키마를 만듭니다. 스키마는 몇 초면 만들어지고, 모든 행이 데이터베이스 하나의 비용을 나눠 부담합니다.
+
+```yaml
+manifests:
+  - id: postgres-schema
+    nameTemplate: "{{ .uid }}-schema"
+    spec:
+      apiVersion: postgresql.sql.crossplane.io/v1alpha1
+      kind: Schema
+      metadata:
+        annotations:
+          crossplane.io/external-name: "node_{{ .uid | replace \"-\" \"_\" }}"
+      spec:
+        forProvider:
+          database: shared_db
+        providerConfigRef:
+          name: postgres-provider
+    waitForReady: true
+
+  - id: schema-grant
+    nameTemplate: "{{ .uid }}-schema-grant"
+    dependIds: ["postgres-schema"]
+    spec:
+      apiVersion: postgresql.sql.crossplane.io/v1alpha1
+      kind: Grant
+      spec:
+        forProvider:
+          privileges: ["ALL"]
+          schema: "node_{{ .uid | replace \"-\" \"_\" }}"
+          database: shared_db
+          role: "{{ .uid }}_user"
+        providerConfigRef:
+          name: postgres-provider
+```
+
+### 전용 RDS 인스턴스(프리미엄 등급) [#dedicated-rds-instance-premium-tier]
+
+프리미엄 요금제처럼 필요한 행에 전용 RDS 인스턴스를 만듭니다.
+
+```yaml
+manifests:
+  - id: dedicated-rds
+    nameTemplate: "{{ .uid }}-rds"
+    deletionPolicy: Retain
+    waitForReady: true
+    timeoutSeconds: 1200
+    spec:
+      apiVersion: rds.aws.upbound.io/v1beta1
+      kind: Instance
+      spec:
+        forProvider:
+          region: us-east-1
+          allocatedStorage: 50
+          engine: postgres
+          engineVersion: "15.4"
+          instanceClass: db.t3.small
+          dbName: "{{ .uid | replace \"-\" \"_\" }}"
+          masterUserPasswordSecretRef:
+            key: password
+            name: "{{ .uid }}-rds-password"
+            namespace: default
+          storageEncrypted: true
+          backupRetentionPeriod: 30
+        writeConnectionSecretToRef:
+          name: "{{ .uid }}-rds-connection"
+          namespace: default
+        providerConfigRef:
+          name: default
+```
+
+## 권장 사항 [#best-practices]
+
+| 설정 | 이유 |
+|----------|-----|
+| CloudFront에 `waitForReady: false` | LynqNode가 30분 넘게 기다리지 않고 약 5분 만에 Ready가 됩니다 |
+| 데이터베이스에 `deletionPolicy: Retain` | 행을 비활성화해도 데이터가 삭제되지 않습니다 |
+| 마지막 덤프나 스냅샷을 남기는 `preDelete` [라이프사이클 훅](/docs/concepts/lifecycle-hooks) | LynqNode의 데이터베이스를 삭제하기 전에 실행됩니다. 행이 비활성화됐는지 삭제됐는지는 `.deleteReason`으로 구분합니다 |
+| 인증 정보에 `writeConnectionSecretToRef` | 템플릿에 인증 정보를 직접 적지 않아도 됩니다 |
+| 모든 클라우드 리소스에 `lynq.sh/uid` 태그 | 행별로 비용을 집계하고 고아 리소스를 찾습니다 |
+
+## 동작 확인하기 [#verify-it-works]
+
+```bash
+# Node should be Ready in ~5 minutes
+kubectl get lynqnode -l lynq.sh/hub=customer-hub
+
+# Check all Crossplane resources for a specific node
+kubectl get database,role,grant,bucket,distribution -l lynq.sh/node=acme-production-app
+
+# Monitor CloudFront (async, takes 15-30 min)
+kubectl get distribution acme-cdn -o jsonpath='{.status.atProvider.status}'
+# InProgress → Deployed
+
+# Verify database credentials were written
+kubectl get secret acme-db-creds
+
+# Test application endpoint
+curl https://acme.example.com/api/health
+```
+
+## 문제 해결 [#troubleshooting]
+
+**CloudFront가 45분 넘게 InProgress 상태임**
+
+정상이라면 15~30분 안에 끝나므로 AWS CloudFront 콘솔을 확인하세요. 그동안에도 애플리케이션은 S3 폴백 URL로 응답해야 합니다.
+
+**데이터베이스 연결 오류**
+
+```bash
+kubectl get database acme-db -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
+# If False: kubectl describe database acme-db
+kubectl get secret acme-db-creds  # Verify credentials were written
+```
+
+**S3 접근 거부**
+
+버킷 정책이 CloudFront OAI를 참조하는지 확인한 다음, 버킷의 Ready 컨디션을 확인하세요.
+```bash
+kubectl get bucket acme-assets -o jsonpath='{.status.conditions[?(@.type=="Ready")]}'
+```
+
+**Crossplane 프로바이더가 Healthy가 아님**
+
+```bash
+kubectl get providers
+kubectl logs -n crossplane-system -l pkg.crossplane.io/provider=provider-aws-rds
+kubectl delete pod -n crossplane-system -l pkg.crossplane.io/provider=provider-aws-rds
+```
+
+## 함께 보기 [#see-also]
+
+- [Crossplane 연동](/docs/integrations/crossplane): 설치와 최소 예제.
+- [의존성](/docs/concepts/dependencies): `waitForReady`와 `dependIds`로 프로비저닝 순서 정하기.
+- [정책](/docs/concepts/policies): 상태를 저장하는 클라우드 리소스에 쓰는 `deletionPolicy: Retain`.
+- [Crossplane 문서](https://docs.crossplane.io/): 프로바이더 CRD 레퍼런스.

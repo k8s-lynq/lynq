@@ -16,7 +16,8 @@
 // pulls its image (~40s). Spare room is tight, so the unpaced queue runs past 300s. Removing
 // unneeded nodes is compressed: the Cluster Autoscaler waits ~10 min (scale-down-unneeded-time).
 import { AbsoluteFill, interpolate, useCurrentFrame } from 'remotion';
-import { Scene, edge, ink, sec, springIn, tint, type Step } from '../kit';
+import { Scene, edge, fit, ink, sec, springIn, tint, type Step } from '../kit';
+import { useTr } from '../strings';
 import { theme, type Theme, type ThemeName } from '../theme';
 
 const TOTAL = 21;
@@ -268,6 +269,7 @@ function cellStyle(t: Theme, st: NodeState): { fill: string; stroke?: string } {
 function Panel({ t, frame, x, side, plans, capped, label, setting }: {
   t: Theme; frame: number; x: number; side: string; plans: readonly Plan[]; capped: boolean; label: string; setting: string;
 }) {
+  const tr = useTr();
   const s = frame / 30;
   const now = Math.min(s, RUN_END);
   const appear = springIn(frame, DRAW);
@@ -306,9 +308,9 @@ function Panel({ t, frame, x, side, plans, capped, label, setting }: {
 
   return (
     <div style={{ position: 'absolute', left: 0, top: 0, opacity: appear }}>
-      <div style={{ position: 'absolute', left: x, top: 0, fontSize: 28, fontWeight: 600, whiteSpace: 'nowrap' }}>{label}</div>
-      <div style={{ position: 'absolute', left: x + PANEL_W, top: 4, translate: '-100% 0', fontFamily: t.font.mono, fontSize: 22, color: t.muted, whiteSpace: 'nowrap' }}>
-        {setting}
+      <div style={{ position: 'absolute', left: x, top: 0, fontSize: fit(tr(label), 28, 330, 0.55), fontWeight: 600, whiteSpace: 'nowrap' }}>{tr(label)}</div>
+      <div style={{ position: 'absolute', left: x + PANEL_W, top: 4, translate: '-100% 0', fontFamily: t.font.mono, fontSize: fit(tr(setting), 22, 210), color: t.muted, whiteSpace: 'nowrap' }}>
+        {tr(setting)}
       </div>
 
       <svg style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }} width={1280} height={GRID_TOP} aria-hidden>
@@ -360,8 +362,8 @@ function Panel({ t, frame, x, side, plans, capped, label, setting }: {
 
         <g opacity={dim}>
         <path d={capLine} fill="none" stroke={t.fg} strokeWidth={2} strokeDasharray="10 8" opacity={0.75} />
-        <text x={x + PANEL_W - 8} y={scales ? yOf(CAPACITY) + 26 : yOf(capNow) - 10} textAnchor="end" fill={t.fg} fontFamily={t.font.mono} fontSize={22} opacity={0.85}>
-          cluster capacity
+        <text x={x + PANEL_W - 8} y={scales ? yOf(CAPACITY) + 26 : yOf(capNow) - 10} textAnchor="end" fill={t.fg} fontFamily={t.font.mono} fontSize={fit(tr('cluster capacity'), 22, 230)} opacity={0.85}>
+          {tr('cluster capacity')}
         </text>
         </g>
 
@@ -470,6 +472,7 @@ const hi = (frame: number, delay: number) => springIn(frame, SUMMARY + delay, 0.
 function Tag({ t, frame, at, until, x, y, text, color, solid }: {
   t: Theme; frame: number; at: number; until?: number; x: number; y: number; text: string; color: string; solid?: boolean;
 }) {
+  const tr = useTr();
   const p = springIn(frame, at, 0.35) * (1 - springIn(frame, until ?? at + 1.1, 0.35));
   if (p <= 0.01) return null;
   return (
@@ -491,7 +494,7 @@ function Tag({ t, frame, at, until, x, y, text, color, solid }: {
         whiteSpace: 'nowrap',
       }}
     >
-      {text}
+      {tr(text)}
     </div>
   );
 }
@@ -505,6 +508,7 @@ const LEGEND: [NodeState, string][] = [
 ];
 
 function Legend({ t, x, y, appear, wrap }: { t: Theme; x: number; y: number; appear: number; wrap?: boolean }) {
+  const tr = useTr();
   return (
     <div
       style={{
@@ -527,7 +531,7 @@ function Legend({ t, x, y, appear, wrap }: { t: Theme; x: number; y: number; app
                 border: c.stroke ? `2px solid ${c.stroke}` : 'none',
               }}
             />
-            {text}
+            {tr(text)}
           </span>
         );
       })}
@@ -537,6 +541,9 @@ function Legend({ t, x, y, appear, wrap }: { t: Theme; x: number; y: number; app
 
 /** A small terminal-style box: a title and key/value rows. */
 function Box({ t, tone, title, rows }: { t: Theme; tone: string; title: string; rows: [string, string, string][] }) {
+  const tr = useTr();
+  // The box stays inside its panel: the widest line sets the type size.
+  const fontSize = Math.min(...[title, ...rows.map(([k]) => `${tr(k)}:000`)].map((s) => fit(tr(s), 22, 214)));
   return (
     <div
       style={{
@@ -546,16 +553,16 @@ function Box({ t, tone, title, rows }: { t: Theme; tone: string; title: string; 
         border: `1.5px solid ${t.border}`,
         background: t.surface,
         fontFamily: t.font.mono,
-        fontSize: 22,
+        fontSize,
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, color: t.fg, fontWeight: 600 }}>
         <span style={{ width: 14, height: 14, borderRadius: 999, background: tone, flex: 'none' }} />
-        {title}
+        {tr(title)}
       </div>
       {rows.map(([k, v, c]) => (
         <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 24, lineHeight: 1.55 }}>
-          <span style={{ color: t.muted }}>{k}:</span>
+          <span style={{ color: t.muted }}>{tr(k)}:</span>
           <span style={{ color: c, fontWeight: 600 }}>{v}</span>
         </div>
       ))}

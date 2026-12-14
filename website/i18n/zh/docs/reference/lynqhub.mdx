@@ -1,0 +1,190 @@
+---
+title: "LynqHub API 参考"
+description: "LynqHub CRD 的 API 参考：spec.source 数据库连接、syncInterval、valueMappings、status 字段和多模板支持。"
+source: "39cf1cad7065"
+---
+**Kind：** `LynqHub`  
+**API 版本：** `operator.lynq.sh/v1`  
+**组：** `operator.lynq.sh`
+
+LynqHub 连接数据库，按设定的间隔查询启用的行，并相应地创建或删除 LynqNode。多个 LynqForm 可以引用同一个 LynqHub。
+
+→ [配置数据源](/docs/guides/datasource) · [API 索引](/docs/reference/api)
+
+## Spec [#spec]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: my-hub
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql                      # mysql, postgresql, or sqlite
+    mysql:
+      host: string                   # MySQL hostname or IP (required)
+      port: 3306                     # MySQL port (default: 3306)
+      username: string               # Database username (required)
+      passwordRef:
+        name: string                 # Kubernetes Secret name (optional; omit for passwordless)
+        key: string                  # Secret key containing password
+      database: string               # Database name (required)
+      table: string                  # Table or view name (required)
+    syncInterval: "1m"               # Poll frequency, e.g. 30s, 1m, 5m (default 30s)
+
+  valueMappings:
+    uid: string                      # Column mapping for unique node ID (required)
+    activate: string                 # Column mapping for activation flag (required)
+    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.3.0
+
+  extraValueMappings:                # Optional additional column → variable mappings
+    planId: subscription_plan        # Available as {{ .planId }} in templates
+    region: deployment_region        # Available as {{ .region }} in templates
+```
+
+### `spec.source.mysql` 字段 [#specsourcemysql-fields]
+
+| 字段 | 类型 | 必填 | 说明 |
+|-------|------|----------|-------------|
+| `host` | string | ✓ | MySQL 主机名或 IP 地址 |
+| `port` | integer | | MySQL 端口（默认 `3306`） |
+| `username` | string | ✓ | 数据库用户名 |
+| `passwordRef.name` | string | | Kubernetes Secret 名称（无密码连接时省略） |
+| `passwordRef.key` | string | | Secret 中的键 |
+| `database` | string | ✓ | 数据库名 |
+| `table` | string | ✓ | 要查询的表或视图 |
+
+### `spec.source.postgresql` 字段 [#specsourcepostgresql-fields]
+
+填写 `host`、`username`、`database` 和 `table`。端口默认为 `5432`。用 `schema` 指定表或视图所在的 schema。各名称会分别加上引号，区分大小写。如需密码，用 `passwordRef.name` 和 `passwordRef.key` 指向 LynqHub 所在命名空间的 Secret。
+
+`sslMode` 默认为 `verify-full`，用 manager 的信任库校验证书链和主机名。其他可用的值是 `verify-ca`、`require` 和 `disable`。
+
+### `spec.source.sqlite` 字段 [#specsourcesqlite-fields]
+
+`file` 填单个文件名，`table` 填表或视图。manager 从 `/var/lib/lynq/sqlite/<hub namespace>/` 目录读取文件。管理员必须把该目录挂载到每个可能执行同步的 manager 副本上。详见[挂载和快照说明](/docs/guides/datasource#sqlite-connection)。
+
+### `spec.source.syncInterval` [#specsourcesyncinterval]
+
+时长字符串，格式为 `<number><unit>`，单位可以是 `s`、`m` 或 `h`。省略时为 `30s`。
+
+| 值 | 含义 |
+|-------|---------|
+| `30s` | 每 30 秒（默认） |
+| `1m` | 每分钟（生产环境推荐） |
+| `5m` | 每 5 分钟（适合大规模部署） |
+
+### `spec.valueMappings` [#specvaluemappings]
+
+把数据库列映射到两个必需的模板变量。
+
+| 键 | 必填 | 用途 |
+|-----|----------|---------|
+| `uid` | ✓ | 映射为 `.uid`，即唯一标识，用于资源命名 |
+| `activate` | ✓ | 映射为 `.activate`，表示这一行是否启用 |
+| `hostOrUrl` | 已弃用 | 计划在 v1.3.0 中移除，请改用 `extraValueMappings` 和 `toHost()` |
+
+**`activate` 中表示启用的值：** `1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes`。其他值（包括 `NULL`）都视为未启用。
+
+### `spec.extraValueMappings` [#specextravaluemappings]
+
+可选，格式为 `templateVariable: databaseColumn`。每一项都会增加一个变量，该 LynqHub 的所有 LynqNode 模板都能使用。
+
+```yaml
+extraValueMappings:
+  planId: subscription_plan   # → {{ .planId }}
+  region: aws_region          # → {{ .region }}
+  nodeUrl: node_url           # → {{ .nodeUrl | toHost }} for hostname extraction
+```
+
+## Status [#status]
+
+```yaml
+status:
+  observedGeneration: int64
+  referencingTemplates: int32        # Number of LynqForms referencing this hub
+  desired: int32                     # referencingTemplates × activeRows
+  ready: int32                       # LynqNodes with Ready=True
+  failed: int32                      # LynqNodes with reconciliation failures
+  conditions:
+  - type: Ready
+    status: "True" | "False" | "Unknown"
+    reason: string
+    message: string
+    lastTransitionTime: timestamp
+```
+
+### `status.desired` 的计算方法 [#statusdesired-calculation]
+
+```
+desired = referencingTemplates × activeRows
+```
+
+例如，LynqHub 有 3 个启用的行，并有 2 个 LynqForm 引用它，则 `desired: 6`。
+
+LynqHub 会删除不在这个范围内的 LynqNode。删除前，它会把原因写入 LynqNode 的注解 `lynq.sh/delete-reason`（`row-deleted`、`deactivated` 或 `form-unlinked`），[删除钩子](/docs/concepts/lifecycle-hooks)中可通过 `.deleteReason` 读取。
+
+### Ready condition 的原因 [#ready-condition-reasons]
+
+| 原因 | 状态 | 含义 |
+|--------|--------|---------|
+| `DatabaseConnected` | True | manager 成功查询了数据源 |
+| `DatabaseConnectionFailed` | False | manager 无法连接，或查询没有完成 |
+
+读取失败时，会产生 `DatabaseQueryFailed` 警告事件，已有的 LynqNode 保持不变。如果读取成功但没有启用的行，可能会删除 LynqNode。
+
+## 校验 [#validation]
+
+准入 Webhook 会检查：
+- `spec.valueMappings` 必须包含 `uid` 和 `activate`
+- `spec.source.syncInterval` 必须符合 `^\d+(s|m|h)$`
+- 连接配置必须有且只有一个，并与 `spec.source.type` 一致
+
+## 示例 [#example]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: production-nodes
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    mysql:
+      host: mysql.default.svc.cluster.local
+      port: 3306
+      username: node_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+      database: saas_db
+      table: node_configs
+    syncInterval: 1m
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    planId: subscription_plan
+    region: deployment_region
+```
+
+## 全部字段 [#all-fields]
+
+以下是 CRD 接受的所有字段，来自已安装的 schema。需要解释的字段，上文都有说明。
+
+### Spec [#spec-1]
+
+<CrdFields kind="LynqHub" root="spec" />
+
+### Status [#status-1]
+
+<CrdFields kind="LynqHub" root="status" />
+
+## 另请参阅 [#see-also]
+
+- [配置数据源](/docs/guides/datasource)：连接配置、列映射和视图写法
+- [LynqForm API](/docs/reference/lynqform)：资源模板
+- [LynqNode API](/docs/reference/lynqnode)：实例状态
+- [API 索引](/docs/reference/api)：通用类型和 kubectl 速查

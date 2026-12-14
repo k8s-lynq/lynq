@@ -1,0 +1,172 @@
+---
+title: "API 레퍼런스"
+description: "Lynq의 Kubernetes CRD 레퍼런스입니다. LynqHub, LynqForm, LynqNode 개요와 공통 타입, 레이블과 어노테이션, kubectl 명령을 정리했습니다."
+source: "b52db1b121f7"
+---
+Lynq는 클러스터에 CRD(Custom Resource Definition) 세 개를 추가합니다.
+
+| CRD | API 그룹 | 용도 |
+|-----|-----------|---------|
+| [LynqHub](/docs/reference/lynqhub) | `operator.lynq.sh/v1` | 데이터베이스 연결과 동기화 설정 |
+| [LynqForm](/docs/reference/lynqform) | `operator.lynq.sh/v1` | 활성 행마다 만들 리소스의 템플릿 |
+| [LynqNode](/docs/reference/lynqnode) | `operator.lynq.sh/v1` | 행 하나와 LynqForm 하나의 조합. reconcile 상태를 기록 |
+
+**이름 규칙:** LynqNode CR의 이름은 `{uid}-{form-name}` 형식입니다. 활성 행이 3개이고 LynqForm이 2개인 허브는 `acme-web-app`, `acme-worker`, `beta-web-app`, `beta-worker`, `corp-web-app`, `corp-worker`까지 LynqNode 6개를 만듭니다.
+
+## 공통 타입 [#common-types]
+
+### Duration [#duration]
+
+숫자 뒤에 단위를 붙인 문자열입니다. 패턴은 `^\d+(s|m|h)$`입니다.
+
+예: `30s`, `1m`, `2h`
+
+### CreationPolicy [#creationpolicy]
+
+| 값 | 동작 |
+|-------|----------|
+| `WhenNeeded`(기본값) | 리소스를 만든 뒤, 렌더링한 spec이 바뀌거나(어노테이션으로 판단) 주기적으로 드리프트를 교정할 때만 다시 적용 |
+| `Once` | 한 번만 만들고, spec이 바뀌어도 업데이트하지 않음 |
+
+### DeletionPolicy [#deletionpolicy]
+
+| 값 | 동작 |
+|-------|----------|
+| `Delete`(기본값) | `ownerReference`를 설정. LynqNode를 삭제하면 Kubernetes GC가 리소스도 삭제 |
+| `Retain` | `ownerReference` 없이 레이블로만 추적. LynqNode를 삭제해도 리소스가 남음 |
+
+DeletionPolicy는 **생성 시점**에 결정됩니다. 리소스를 ownerReference로 추적할지 레이블로 추적할지는 처음 만들 때 정해집니다.
+
+### ConflictPolicy [#conflictpolicy]
+
+| 값 | 동작 |
+|-------|----------|
+| `Stuck`(기본값) | SSA 필드 매니저 충돌이 나면 reconcile을 멈추고 LynqNode를 Degraded로 표시 |
+| `Force` | `force=true`로 적용하고 다른 필드 매니저의 필드를 넘겨받음 |
+
+### PatchStrategy [#patchstrategy]
+
+| 값 | 동작 |
+|-------|----------|
+| `apply`(기본값) | Server-Side Apply(SSA). 필드 매니저를 구분하므로 다른 컨트롤러의 필드를 건드리지 않음 |
+| `merge` | Strategic merge patch. 명시하지 않은 필드는 그대로 둠 |
+| `replace` | 전체 교체. 템플릿에 없는 필드는 제거 |
+
+## 레이블과 어노테이션 [#labels-reference]
+
+### LynqNode CR의 레이블(허브 컨트롤러가 설정) [#on-lynqnode-crs-set-by-hub-controller]
+
+| 레이블 | 값 |
+|-------|-------|
+| `lynq.sh/hub` | 허브 이름 |
+| `lynq.sh/uid` | 행의 UID |
+
+### LynqNode CR의 어노테이션 [#annotations-on-lynqnode-crs]
+
+허브가 기록하는 행 값과 롤아웃 어노테이션은 [리소스 라이프사이클](/docs/concepts/lifecycle)에 있습니다. 다음은 [라이프사이클 훅](/docs/concepts/lifecycle-hooks)을 제어하는 어노테이션입니다.
+
+| 어노테이션 | 설정 주체 | 값 |
+|-----------|--------|-------|
+| `lynq.sh/delete-reason` | LynqNode를 삭제하기 직전에 LynqHub 컨트롤러가 설정 | `row-deleted`, `deactivated`, `form-unlinked` 중 하나. 훅에서는 `.deleteReason`으로 읽음 |
+| `lynq.sh/retry-hooks` | 사용자 | 새 값을 넣으면 실패한 적용 훅을 다시 실행 |
+| `lynq.sh/skip-hooks` | 사용자 | `"true"`이면 삭제 중인 LynqNode의 삭제 훅을 건너뜀 |
+
+### 훅 Job의 레이블(LynqNode 컨트롤러가 설정) [#on-hook-jobs-set-by-lynqnode-controller]
+
+| 레이블 | 값 |
+|-------|-------|
+| `lynq.sh/node` | LynqNode 이름 |
+| `lynq.sh/node-namespace` | LynqNode의 네임스페이스 |
+| `lynq.sh/hook-stage` | `preapply`, `postapply`, `predelete`, `postdelete` 중 하나 |
+| `lynq.sh/hook-id` | 훅의 `id` |
+| `lynq.sh/hook-revision` | 리비전의 앞 8자 |
+
+### 관리하는 리소스의 레이블(LynqNode 컨트롤러가 설정) [#on-managed-resources-set-by-lynqnode-controller]
+
+| 레이블 | 붙는 경우 | 값 |
+|-------|----------|-------|
+| `lynq.sh/node` | 다른 네임스페이스의 리소스, Retain 정책인 리소스, Namespace 리소스 | LynqNode 이름 |
+| `lynq.sh/node-namespace` | `lynq.sh/node`와 함께 | LynqNode의 네임스페이스 |
+| `lynq.sh/orphaned` | 템플릿에서 리소스를 제거했거나 LynqNode를 삭제했을 때(Retain) | `"true"` |
+
+### 관리하는 리소스의 어노테이션 [#annotations-on-managed-resources]
+
+| 어노테이션 | 값 | 용도 |
+|-----------|-------|---------|
+| `lynq.sh/deletion-policy` | `"Delete"` 또는 `"Retain"` | 만들 때 저장하고 고아 리소스를 정리할 때 사용 |
+| `lynq.sh/created-once` | `"true"` | `creationPolicy: Once`로 만든 리소스임을 표시 |
+| `lynq.sh/applied-hash` | 원하는 spec의 해시 | 적용할 때마다 기록. 다음 reconcile 때 해시가 같으면 적용을 건너뜀 |
+| `lynq.sh/apply-start-time` | RFC3339 타임스탬프 | 바뀐 spec을 적용할 때 기록. 준비 상태의 제한 시간을 이 시각부터 계산 |
+| `lynq.sh/orphaned-at` | RFC3339 타임스탬프 | 고아가 된 시각 |
+| `lynq.sh/orphaned-reason` | `"RemovedFromTemplate"` 또는 `"LynqNodeDeleted"` | 고아가 된 사유 |
+
+## kubectl 명령 모음 [#kubectl-quick-reference]
+
+### 목록 보기 [#listing-resources]
+
+```bash
+kubectl get lynqhubs -n lynq-system
+kubectl get lynqforms -n lynq-system
+kubectl get lynqnodes -n lynq-system
+
+# All namespaces
+kubectl get lynqnodes -A
+
+# Wide output (shows more columns)
+kubectl get lynqnodes -A -o wide
+```
+
+### 상태 확인하기 [#checking-status]
+
+```bash
+# Hub sync status
+kubectl get lynqhub <name> -o jsonpath='{.status}'
+
+# Node readiness
+kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
+
+# Node conditions
+kubectl get lynqnode <name> -o jsonpath='{range .status.conditions[*]}{.type}: {.status} ({.reason}){"\n"}{end}'
+
+# Applied resources list
+kubectl get lynqnode <name> -o jsonpath='{.status.appliedResources}'
+```
+
+### 레이블로 조회하기 [#querying-by-labels]
+
+```bash
+# Resources managed by a specific node
+kubectl get all -l lynq.sh/node=<lynqnode-name>
+
+# Orphaned resources cluster-wide
+kubectl get all -A -l lynq.sh/orphaned=true
+
+# Nodes from a specific hub
+kubectl get lynqnodes -l lynq.sh/hub=<hub-name>
+```
+
+### 운영 명령 [#operations]
+
+```bash
+# Trigger a reconcile. No code reads this annotation: any annotation change
+# fires the LynqNode watch
+kubectl annotate lynqnode <name> lynq.sh/force-reconcile=$(date +%s) --overwrite
+
+# Describe (shows events)
+kubectl describe lynqnode <name>
+
+# Custom columns output
+kubectl get lynqnodes -o custom-columns='NAME:.metadata.name,READY:.status.readyResources,DESIRED:.status.desiredResources,FAILED:.status.failedResources'
+
+# JSON for scripting
+kubectl get lynqnodes -o json | jq '.items[] | {name: .metadata.name, ready: .status.readyResources}'
+```
+
+## 함께 보기 [#see-also]
+
+- [LynqHub API](/docs/reference/lynqhub): 허브의 spec과 status 전체
+- [LynqForm API](/docs/reference/lynqform): LynqForm의 spec 전체, TResource 구조, 롤아웃
+- [LynqNode API](/docs/reference/lynqnode): LynqNode의 status 전체, 컨디션, 라이프사이클
+- [리소스 라이프사이클](/docs/concepts/lifecycle): 고아 표시, finalizer, 다른 네임스페이스의 리소스 추적
+- [정책](/docs/concepts/policies): 정책별 자세한 동작
+- [템플릿](/docs/guides/templates): 템플릿 문법과 변수

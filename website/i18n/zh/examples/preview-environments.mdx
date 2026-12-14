@@ -1,0 +1,126 @@
+---
+title: "PR 预览环境"
+description: "CI 用一条 SQL INSERT 为每个 PR 创建预览环境。PR 打开期间这一行一直存在，删除它，所有资源随之删除。"
+source: "dee449baa747"
+---
+<ExampleStage id="start" />
+
+PR 预览环境难在清理。清理任务可能失败，可能在强制合并时被跳过，也可能在分支删除后根本没运行。过期的环境越积越多，最后只能手动删除。
+
+在这个示例中，删除数据行就是清理。PR 关闭时，CI 执行 `DELETE FROM preview_environments`。如果这个任务失败，数据行还在，环境也仍受 Lynq 管理，再执行一次 DELETE 即可删除。预览环境在集群外的状态，例如数据库分支或 DNS 记录，由 `postDelete` [生命周期钩子](/docs/concepts/lifecycle-hooks)在 LynqNode 删除之前清理。
+
+<Callout type="info" title="环境何时创建">
+
+LynqHub 每 30 秒读取一次表（`syncInterval: 30s`）。执行 INSERT 后，Lynq 在下一次同步时为 PR 创建 Namespace、Deployment、Service 和带 TLS 的 Ingress。
+
+</Callout>
+
+## 工作原理 [#how-it-works]
+
+- CI 为每个打开的 PR 插入一行。Lynq 据此创建 Namespace、Deployment、Service 和带 TLS 的 Ingress。
+- Ingress 和证书就绪后，可以通过 `pr-<number>.<base_domain>` 访问环境。
+- `postApply` 钩子会对预览环境做冒烟测试，因此只有应用能正常响应，LynqNode 才是 `Ready`。
+- PR 关闭时，CI 执行 `DELETE`。Lynq 在下次同步时删除命名空间及其中的所有资源，然后运行 `postDelete` 钩子。
+
+<ExampleStage id="schema" />
+
+## 数据库表结构 [#database-schema]
+
+<RepoFile path="examples/preview-environments/schema.sql" />
+
+<ExampleStage id="preview-before" />
+
+## LynqHub [#lynqhub]
+
+<RepoFile path="examples/preview-environments/lynqhub.yaml" />
+
+## LynqForm [#lynqform]
+
+<RepoFile path="examples/preview-environments/lynqform.yaml" />
+
+## 冒烟测试与集群外清理 [#smoke-test-and-external-cleanup]
+
+LynqForm 末尾的 `hooks` 部分会运行两个 Job。`smoke`（`postApply`）在一个修订版本的所有资源都就绪后运行，成功后 LynqNode 才就绪。`release`（`postDelete`）在预览环境的资源删除后运行，通知 CI API 该环境已经删除；失败时 Lynq 会按退避间隔重试，直到成功。
+
+- **冒烟测试用完整名称访问 Service**：Lynq 在 LynqNode 的命名空间（这里是 `lynq-system`）运行钩子 Job，而不是在预览环境的命名空间。
+- **CI 可以等到预览环境真正可用**：`kubectl wait lynqnode/pr-1234-preview-stack -n lynq-system --for=condition=Ready` 会等到冒烟测试通过才返回，而不是 Pod 一启动就返回。冒烟测试失败时，LynqNode 会标记为 `Degraded`，原因是 `HookFailed`；下一次推送会产生新的修订版本，并重新运行测试。
+- **钩子知道预览环境为什么被删除**：CI 在 PR 关闭时删除数据行，`.deleteReason` 是 `row-deleted`；TTL 任务设置 `is_active = FALSE`，则是 `deactivated`。
+- **没有东西可清理时，也要返回成功**：控制器重启后，删除钩子可能再次运行，因此 API 返回 `404` 也应视为已完成。
+
+<ExampleStage id="preview-open" />
+
+## 接入 CI [#ci-integration]
+
+```bash
+# On PR open / commit push — upsert so pushes update the running environment
+mysql -e "
+  INSERT INTO preview_environments
+    (env_id, repo, branch, commit_sha, image_tag, base_domain, opened_by)
+  VALUES
+    ('pr-$PR_NUMBER', '$REPO', '$BRANCH', '$SHA', '$IMAGE', 'preview.company.com', '$ACTOR')
+  ON DUPLICATE KEY UPDATE
+    commit_sha = VALUES(commit_sha),
+    image_tag  = VALUES(image_tag),
+    updated_at = NOW();
+"
+```
+
+<ExampleStage id="preview-push" />
+
+推送新的 commit 时，同样的 upsert 会更新这一行的镜像标签和 commit SHA。
+
+<ExampleStage id="preview-expire" />
+
+## 清理与 TTL [#cleanup-and-ttl]
+
+PR 关闭或合并时，CI 删除对应的行：
+
+```bash
+# On PR close / merge
+mysql -e "DELETE FROM preview_environments WHERE env_id = 'pr-$PR_NUMBER';"
+```
+
+PR 可能一开就是好几天。可以加一个定时任务，让超过 TTL 的环境过期：
+
+```sql
+-- Deactivate (Lynq removes resources but preserves the row)
+UPDATE preview_environments
+SET is_active = FALSE
+WHERE is_active = TRUE
+  AND created_at < NOW() - INTERVAL ttl_hours HOUR;
+
+-- Or hard-delete (Lynq removes resources and the row is gone)
+DELETE FROM preview_environments
+WHERE created_at < NOW() - INTERVAL ttl_hours HOUR;
+```
+
+## 验证 [#verify-it-works]
+
+```bash
+# List all active preview environments
+kubectl get lynqnodes -n lynq-system -l lynq.sh/hub=preview-hub
+# NAME                    UID       FORM            READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS   HOOK     AGE
+# pr-1234-preview-stack   pr-1234   preview-stack   4       4                   False        Reconciled   Synced   2m
+# pr-1235-preview-stack   pr-1235   preview-stack   4       4                   False        Reconciled   Synced   5m
+
+# Get the URL for PR 1234
+kubectl get ingress -n preview-pr-1234
+# NAME              CLASS   HOSTS                          ADDRESS      PORTS
+# pr-1234-ingress   nginx   pr-1234.preview.company.com    10.0.0.50    80, 443
+
+# Watch a new environment appear after CI inserts a row
+kubectl get lynqnodes -n lynq-system -w
+```
+
+## 注意事项 [#caveats]
+
+- TLS 依赖 cert-manager。没有安装时，Ingress 仍会创建，但不会签发证书。如果预览环境不需要 TLS，删除 `tls:` 部分和 cert-manager 注解即可。
+- 先推送镜像，再执行 INSERT。Lynq 在下次同步时就会创建 Deployment；如果镜像还不存在，Pod 会停在 `ImagePullBackOff`，直到镜像可用。
+- `syncInterval: 30s` 是该字段的默认值。调低后（例如 `10s`）环境创建得更快，但数据库查询也更频繁，连接池较小时要留意。
+
+## 另请参阅 [#see-also]
+
+- [开发者沙箱环境](/examples/developer-sandboxes)：为每个开发者账号提供的长期环境。
+- [自定义域名](/examples/custom-domains)：用 ExternalDNS 为每个 PR 配置子域名。
+- [策略](/docs/concepts/policies)：`deletionPolicy`、`creationPolicy` 和 `maxSkew`。
+- [生命周期钩子](/docs/concepts/lifecycle-hooks)：冒烟测试和集群外清理。

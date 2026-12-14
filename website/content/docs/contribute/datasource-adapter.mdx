@@ -57,7 +57,7 @@ type QueryResult struct {
 }
 ```
 
-Implement two methods:
+Implement three methods:
 
 1. **`QueryRows()`**: read the rows from your datasource. The LynqHub controller calls this one.
    It uses `InactiveUIDs` to tell a deactivated row from a deleted one when it records why it
@@ -183,7 +183,7 @@ func isActive(value string) bool {
 }
 ```
 
-<Callout type="info" title="Required Fields">
+<Callout type="info" title="NodeRow Fields">
 
 Every `NodeRow` has these fields:
 
@@ -546,7 +546,7 @@ for key, col := range config.ExtraMappings {
 - Read the built-in adapters in `internal/datasource/`.
 - Ask in [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions).
 - File a [bug report](https://github.com/k8s-lynq/lynq/issues).
-- Read the [Contributing Guidelines](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md).
+- Read the [Contributing Guide](https://github.com/k8s-lynq/lynq/blob/main/CONTRIBUTING.md).
 
 ## Recognition
 
@@ -554,7 +554,7 @@ A merged adapter is listed in the release notes, the README and the documentatio
 
 ## SQL reference implementation
 
-The production SQL adapters share connection lifecycle and row scanning in `internal/datasource/sql.go`. The query plan and mapping order live in `internal/datasource/query`. Run the same Kubernetes suite for each backend with `LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite` (choose one value) and `make test-e2e`.
+The production SQL adapters share connection lifecycle and row scanning in `internal/datasource/sql.go`. The query plan and mapping order live in `internal/datasource/query`. CI runs the same Kubernetes suite for each backend (`LYNQ_E2E_DATASOURCE=mysql|postgresql|sqlite`): push your branch and read the E2E Tests workflow.
 
 ## Next Steps
 

@@ -1,0 +1,147 @@
+---
+title: "Lifecycle-Hooks"
+description: "Jobs vor oder nach dem Anwenden einer Änderung an einem LynqNode und vor oder nach dem Aufräumen seiner Ressourcen: für Migrationen, Smoke-Tests und alles, was außerhalb des Clusters verschwinden muss."
+source: "a94be4b57b29"
+---
+{/* Design: docs/design/lifecycle-hooks.md */}
+
+Ein Lifecycle-Hook ist ein Job, den eine LynqForm an einem bestimmten Punkt im Leben jedes LynqNodes ausführt (ab Lynq 1.2.1): bevor
+Lynq eine Änderung anwendet (`preApply`), sobald sie Ready ist (`postApply`) oder beim Löschen des LynqNodes vor und nach dem Aufräumen
+(`preDelete`, `postDelete`). Hooks sind für alles da, was sich nicht als Kubernetes-Ressource ausdrücken lässt: die
+Schema-Migration vor dem Rollout eines neuen Images, den Smoke-Test, ohne den ein Rollout nicht weitergeht, oder den Datenbank-Branch,
+DNS-Eintrag oder Account, der mit der Zeile verschwinden soll.
+
+<Illustration id="lifecycle-hooks" />
+
+## Wann läuft welcher Hook? [#when-does-each-hook-run]
+
+| Hook | Läuft | Blockiert bis zum Erfolg | Typischer Einsatz |
+|---|---|---|---|
+| `preApply` | Bevor Lynq eine neue Revision des LynqNodes anwendet | Das Anwenden der Revision, auch in Teilen | Schema-Migration, externe Abhängigkeit anlegen |
+| `postApply` | Sobald jede Ressource der Revision Ready ist | Dass der LynqNode `Ready` wird | Smoke-Test, LynqNode irgendwo registrieren |
+| `preDelete` | Beim Löschen des LynqNodes, bevor Lynq seine Ressourcen aufräumt | Das Aufräumen | Backup, Datenexport |
+| `postDelete` | Nachdem Lynq die Ressourcen aufgeräumt hat | Den Finalizer des LynqNodes | Alles entfernen, was außerhalb des Clusters liegt |
+
+Eine **Revision** ist der gewünschte Zustand des LynqNodes: seine Ressourcen, seine Apply-Hooks und seine Zeilenwerte.
+Eine Änderung der LynqForm oder der Zeile ergibt eine neue Revision. Das gilt auch für einen Neustart mit
+`spec.rollout.restartedAt`: `preApply` läuft, bevor die Pods neu starten, `postApply` danach. Keine neue Revision sind die
+Drift-Korrektur, die alle 10 Minuten neu anwendet, und eine Ressource, die ihre Pods verliert. Beide lösen nie einen Hook aus.
+
+```mermaid
+stateDiagram-v2
+  [*] --> PreApply: neue Revision
+  PreApply --> Applying: preApply-Hooks erfolgreich
+  Applying --> PostApply: jede Ressource Ready
+  PostApply --> Synced: postApply-Hooks erfolgreich
+  Synced --> PreApply: nächste Revision
+  PreApply --> Failed
+  PostApply --> Failed
+  Failed --> PreApply: nächste Revision oder neuer Versuch
+```
+
+`kubectl get lynqnodes` zeigt die Phase in der Spalte `HOOK`. In `status.hooks` steht der Job, bei dem der LynqNode gerade ist.
+
+## Wie kommen Hooks in eine LynqForm? [#how-do-i-add-hooks-to-a-lynqform]
+
+Füge einen Abschnitt `hooks` hinzu. Jeder Hook ist ein `batch/v1`-Job und ein Template, genau wie die Ressourcen der LynqForm:
+
+<RepoFile path="examples/lifecycle-hooks/lynqform.yaml" />
+
+| Feld | Standard | Bedeutung |
+|---|---|---|
+| `id` | erforderlich | Eindeutig unter allen Hooks und Ressourcen der LynqForm |
+| `spec` | erforderlich | Ein `batch/v1`-Job. Lynq vergibt Namen und Labels und legt ihn im Namespace des LynqNodes an |
+| `timeoutSeconds` | `600` | Wird zu `activeDeadlineSeconds` des Jobs, wenn der Job selbst keinen Wert setzt |
+| `failurePolicy` | `Fail` | `Fail` blockiert (siehe unten). `Ignore` hält den Fehler fest und macht weiter |
+
+Hooks derselben Phase laufen nacheinander, in der Reihenfolge, in der sie in der Liste stehen. In einem Hook gibt es alle Variablen
+des LynqNodes und zusätzlich diese:
+
+| Variable | Wert |
+|---|---|
+| `.hook.stage` | `PreApply`, `PostApply`, `PreDelete` oder `PostDelete` |
+| `.hook.id` | Die `id` des Hooks |
+| `.hook.revision` | Bei Apply-Hooks die Revision, für die der Hook läuft, bei Delete-Hooks die UID des LynqNodes |
+| `.deleteReason` | Warum der LynqNode gelöscht wird: `row-deleted`, `deactivated`, `form-unlinked` oder `manual`, wenn der LynqHub keinen Grund festgehalten hat (bei `kubectl delete` oder wenn der LynqHub selbst gelöscht wurde). In Apply-Hooks leer |
+
+## Was passiert, wenn ein Hook fehlschlägt? [#what-happens-when-a-hook-fails]
+
+| Hook | `failurePolicy: Fail` | `failurePolicy: Ignore` |
+|---|---|---|
+| `preApply` | Der LynqNode ist `Degraded` (`HookFailed`), und die Revision wird nie angewendet. Von selbst startet Lynq den Hook nicht noch einmal | Lynq hält den Fehler fest und wendet die Revision an |
+| `postApply` | Der LynqNode bleibt `Ready=False` (`HookFailed`) und `Degraded`. Bei einem LynqForm-Rollout mit `maxSkew` belegt er weiter seinen Slot, und der Rollout bleibt stehen | Lynq hält den Fehler fest, und der LynqNode wird Ready |
+| `preDelete`, `postDelete` | Der Finalizer bleibt. Nach einem Backoff startet Lynq den Hook neu (30 Sekunden, dann jeweils verdoppelt bis 5 Minuten) | Lynq hält den Fehler fest und löscht weiter |
+
+Lässt sich das Template eines Hooks nicht rendern, zum Beispiel weil es eine Spalte nennt, die der Hub nicht zuordnet, gilt der Hook
+ebenso als fehlgeschlagen. Ein Job entsteht dann nicht, und das Event `HookFailed` sagt, dass sich der Hook nicht rendern ließ.
+
+Um einen fehlgeschlagenen Apply-Hook noch einmal auszuführen, spiele eine Korrektur ein (also eine neue Revision), oder annotiere den LynqNode
+mit einem neuen Wert:
+
+```bash
+kubectl annotate lynqnode <name> lynq.sh/retry-hooks="$(date +%s)" --overwrite
+```
+
+Von selbst wiederholt Lynq einen Apply-Hook absichtlich nicht: Eine Migration, die ungefragt zweimal läuft, kann mehr Schaden anrichten als eine,
+die auf dich wartet. Stattdessen macht Lynq den Zustand sichtbar, zum Beispiel für eine Retry-Pipeline: Solange ein Hook fehlgeschlagen ist, steht
+`lynqnode_hook_failed` auf 1, und der Alert `LynqHookFailed` feuert ([Runbook](/docs/operate/runbooks#lynqhookfailed)).
+
+<Callout type="warning" title="Schreib Hooks, die zweimal laufen dürfen">
+
+Ein Delete-Hook kann laufen, wenn das, was er entfernen soll, schon weg ist. Und jeder Hook kann noch einmal laufen, wenn der
+Controller neu startet, bevor er das Ergebnis festgehalten hat. Jeder Hook sollte deshalb auch dann erfolgreich sein, wenn es nichts
+mehr zu tun gibt.
+
+</Callout>
+
+## Wann überspringt Lynq Delete-Hooks? [#when-are-delete-hooks-skipped]
+
+In diesen Fällen räumt Lynq den LynqNode auf, ohne seine Delete-Hooks auszuführen. Es hält das mit einem Event `HookSkipped` und in
+`lynqnode_hook_skipped_total` fest:
+
+- Der LynqNode hat nie etwas angewendet. Außerhalb des Clusters gibt es also nichts zu entfernen.
+- Der LynqNode trägt die Annotation `lynq.sh/skip-hooks: "true"`. Damit lässt sich ein Löschvorgang abschließen, der an einem
+  kaputten Hook hängt.
+- Der Namespace des LynqNodes wird gerade gelöscht. Dort lässt sich kein Job mehr anlegen, und Warten würde das Löschen
+  des Namespaces für immer aufhalten.
+
+## Wo liegen die Hook-Jobs? [#where-do-hook-jobs-live]
+
+Im Namespace des LynqNodes, unter dem Namen `{node}-{stage}-{id}-{revision}`. Die Phase steht in Kleinbuchstaben, von der Revision
+die ersten 8 Zeichen. Weitere Versuche bekommen ein Suffix `-2`, `-3` und so weiter. Ist ein Name länger als 63 Zeichen, wird er
+gekürzt und endet mit einem Hash des vollen Namens.
+
+- Jobs von Apply-Hooks gehören dem LynqNode. Lynq behält von jedem Hook den neuesten Job und löscht die älteren. So kannst du die
+  Logs des letzten Laufs lesen.
+- Jobs von Delete-Hooks haben keinen Owner. Beim Löschen im Vordergrund würde der Garbage Collector sie sonst zusammen mit dem
+  LynqNode löschen, mitten im Lauf. Sie verschwinden über `ttlSecondsAfterFinished` eine Stunde nach ihrem Ende, wenn
+  der Job keinen eigenen Wert setzt.
+
+## Wie behältst du Hooks im Blick? [#how-do-i-watch-hooks]
+
+| Signal | Wofür |
+|---|---|
+| `lynqnode_hook_failed`, `lynqnode_hook_running` | Aktueller Zustand pro LynqNode und Hook |
+| `lynqnode_hook_started_timestamp_seconds`, `lynqnode_hook_attempt` | Wie lange ein Lauf schon dauert und der wievielte Versuch es ist |
+| `lynqnode_hook_runs_total`, `lynqnode_hook_duration_seconds` | Ergebnisse und Laufzeiten im Verlauf |
+| `lynqnode_hook_skipped_total` | Hooks, die nicht gelaufen sind oder deren Fehler ignoriert wurde |
+| Events `HookStarted`, `HookSucceeded`, `HookFailed`, `HookTimedOut`, `HookSkipped`, `HookRetryRequested` | `kubectl describe lynqnode <name>` |
+
+Zu den [Alert-Regeln](/docs/operate/monitoring#alerting) gehören `LynqHookFailed`, `LynqDeletionBlockedByHook`, `LynqHookRunningLong`
+und `LynqHookSkipped`.
+
+## Grenzen [#limits]
+
+- **Hooks laufen pro LynqNode.** Teilen sich alle LynqNodes eine Datenbank, läuft deren Migration einmal pro LynqNode. Mach sie
+  idempotent, oder führe sie außerhalb von Lynq aus.
+- **Ein Hook sieht nur Secrets, die es schon gibt.** Beim ersten `preApply` fehlt ein Secret noch, wenn es zu den
+  Ressourcen desselben LynqNodes gehört.
+- **Ein Hook mit `failurePolicy: Fail` blockiert** die Revision (Apply-Hooks) oder das Löschen (Delete-Hooks), bis er
+  erfolgreich ist, neu gestartet, übersprungen oder auf `Ignore` gesetzt wird.
+- **Lynq bricht einen laufenden Hook nie ab.** Kommt währenddessen eine neue Revision, wartet sie auf das Ende des Jobs. Die
+  Revision, die sie ersetzt, wendet Lynq dann nie an.
+- **`postApply` kann starten, während der alte Pod noch herunterfährt.** Ready heißt, dass die neuen Pods Ready sind. Es heißt nicht,
+  dass jeder Service aufgehört hat, zu den alten zu routen. Ein Smoke-Test braucht deshalb seinen eigenen Timeout (`wget -T 5`). Ohne ihn kann ein einziger
+  Request an den sterbenden Pod die ganzen `timeoutSeconds` des Hooks verbrauchen. Mit ihm versucht es der Job über sein
+  `backoffLimit` noch einmal.
+- **Es gibt keinen Hook für die LynqForm selbst.** Nichts läuft einmal pro Rollout über alle LynqNodes.

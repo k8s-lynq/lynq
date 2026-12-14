@@ -1,0 +1,346 @@
+---
+title: "Crossplane で作る LynqNode ごとのデータベース"
+description: "Lynq と Crossplane を使い、データベースの行から、LynqNode ごとに専用のクラウドデータベース（RDS、Cloud SQL）を用意します。"
+source: "03e6975fd7ae"
+---
+<ExampleStage id="start" />
+
+契約やコンプライアンスによっては、顧客ごとにデータベースインスタンスを分けることが求められます。スキーマやテーブル名の接頭辞で分けるのではなく、RDS インスタンスそのものを分ける必要があります。これを顧客ごとに手作業で作成、削除するのは手間がかかり、間違いも起きがちです。
+
+このサンプルでは、`nodes` テーブルの行をもとに、Lynq が Crossplane の `RDSInstance` と、それを使うアプリケーションを作成します。AWS 上のインスタンスは Crossplane が作成します。行を削除または無効にすると、Lynq はアプリケーションを削除します。`RDSInstance` は管理対象から外すだけで、削除しません。
+
+<Callout type="info" title="かかる時間">
+
+LynqHub は、テーブルを1分ごとに読み取ります（`syncInterval: 1m`）。その後、AWS が RDS インスタンスを作成するのに15〜30分かかります。これは AWS 側の処理時間です。
+
+</Callout>
+
+## 仕組み [#how-it-works]
+
+- 有効な行ごとに、Lynq が Crossplane の `RDSInstance` とアプリケーションの Deployment を作成します。
+- Deployment には `dependIds: ["rds-instance"]` を指定しているため、Lynq は `RDSInstance` が Ready になるまで Deployment を作成しません。
+- `RDSInstance` に `creationPolicy: Once` を指定しているため、Lynq は一度だけ作成し、行が変わっても再び適用することはありません。`deletionPolicy: Retain` により、LynqNode を削除しても `RDSInstance` は残ります。
+
+## 前提条件 [#prerequisites]
+
+先に Crossplane をインストールし、AWS プロバイダーを設定してください。手順は [Crossplane との連携](/docs/integrations/crossplane)にあります。
+
+```bash
+# Verify Crossplane and AWS provider are ready
+kubectl get providers
+# NAME           INSTALLED   HEALTHY   PACKAGE                                    AGE
+# provider-aws   True        True      xpkg.upbound.io/upbound/provider-aws:...   5m
+```
+
+<ExampleStage id="schema" />
+
+## データベースのスキーマ [#database-schema]
+
+```sql
+CREATE TABLE nodes (
+  node_id           VARCHAR(63)   PRIMARY KEY,
+  is_active         BOOLEAN       DEFAULT TRUE,
+
+  -- RDS configuration; set once when the node is onboarded
+  db_instance_class VARCHAR(30)   DEFAULT 'db.t3.micro',  -- db.t3.micro | db.t3.small | db.m5.large
+  db_storage_gb     INT           DEFAULT 20,
+  db_multi_az       BOOLEAN       DEFAULT FALSE,
+  plan_type         VARCHAR(20)   DEFAULT 'basic'          -- basic | pro | enterprise
+);
+```
+
+<ExampleStage id="db-before" />
+
+## 最小構成 [#minimal-setup]
+
+このパターンの核になる部分です。LynqNode ごとに Namespace と Crossplane の `RDSInstance` を作成します。
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: database-per-node
+  namespace: lynq-system
+spec:
+  source:
+    type: mysql
+    syncInterval: 1m
+    mysql:
+      host: mysql.internal.svc.cluster.local
+      port: 3306
+      database: nodes_db
+      table: nodes
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+  valueMappings:
+    uid: node_id
+    activate: is_active
+  extraValueMappings:
+    dbInstanceClass: db_instance_class
+    dbStorageGb: db_storage_gb
+    dbMultiAz: db_multi_az
+    planType: plan_type
+```
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: database-provisioning
+  namespace: lynq-system
+spec:
+  hubId: database-per-node
+
+  namespaces:
+    - id: ns
+      nameTemplate: "node-{{ .uid }}"
+      spec:
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+
+  manifests:
+    - id: rds-instance
+      nameTemplate: "{{ .uid }}-postgres"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["ns"]
+      creationPolicy: Once    # create once, never replace
+      deletionPolicy: Retain  # keep the database when the node is deleted
+      waitForReady: true
+      timeoutSeconds: 1800    # RDS provisioning takes 15-30 minutes
+      spec:
+        apiVersion: database.aws.crossplane.io/v1beta1
+        kind: RDSInstance
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+        spec:
+          forProvider:
+            region: us-west-2
+            dbInstanceClass: "{{ .dbInstanceClass }}"
+            engine: postgres
+            engineVersion: "15.3"
+            masterUsername: "{{ .uid }}"
+            allocatedStorage: '{{ .dbStorageGb | int }}'
+            storageEncrypted: true
+            multiAZ: '{{ .dbMultiAz | bool }}'
+            publiclyAccessible: false
+            skipFinalSnapshot: false
+            finalDBSnapshotIdentifier: "{{ .uid }}-final-{{ now | date \"20060102150405\" }}"
+          writeConnectionSecretToRef:
+            name: "{{ .uid }}-db-conn"
+            namespace: "node-{{ .uid }}"
+          providerConfigRef:
+            name: default
+```
+
+## 完全なサンプル [#full-example]
+
+最小構成に、アプリケーションの Deployment を加えます。Deployment は `RDSInstance` が Ready になるのを待ち、Crossplane が書き込んだ Secret から認証情報を読み取ります。
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: database-provisioning
+  namespace: lynq-system
+spec:
+  hubId: database-per-node
+
+  namespaces:
+    - id: ns
+      nameTemplate: "node-{{ .uid }}"
+      spec:
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+
+  manifests:
+    - id: rds-instance
+      nameTemplate: "{{ .uid }}-postgres"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["ns"]
+      creationPolicy: Once
+      deletionPolicy: Retain
+      waitForReady: true
+      timeoutSeconds: 1800
+      spec:
+        apiVersion: database.aws.crossplane.io/v1beta1
+        kind: RDSInstance
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+            plan-type: "{{ .planType }}"
+        spec:
+          forProvider:
+            region: us-west-2
+            dbInstanceClass: "{{ .dbInstanceClass }}"
+            engine: postgres
+            engineVersion: "15.3"
+            masterUsername: "{{ .uid }}"
+            allocatedStorage: '{{ .dbStorageGb | int }}'
+            storageType: gp3
+            storageEncrypted: true
+            multiAZ: '{{ .dbMultiAz | bool }}'
+            publiclyAccessible: false
+            vpcSecurityGroupIds:
+              - sg-0123456789abcdef0
+            dbSubnetGroupName: node-db-subnet-group
+            skipFinalSnapshot: false
+            finalDBSnapshotIdentifier: "{{ .uid }}-final-{{ now | date \"20060102150405\" }}"
+            tags:
+              - key: node-id
+                value: "{{ .uid }}"
+              - key: managed-by
+                value: lynq
+          writeConnectionSecretToRef:
+            name: "{{ .uid }}-db-conn"
+            namespace: "node-{{ .uid }}"
+          providerConfigRef:
+            name: default
+
+  deployments:
+    - id: app
+      nameTemplate: "{{ .uid }}-app"
+      targetNamespace: "node-{{ .uid }}"
+      dependIds: ["rds-instance"]
+      waitForReady: true
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          labels:
+            app: "{{ .uid }}"
+        spec:
+          replicas: '{{ ternary 2 1 (eq .planType "enterprise") | int }}'
+          selector:
+            matchLabels:
+              app: "{{ .uid }}"
+          template:
+            metadata:
+              labels:
+                app: "{{ .uid }}"
+            spec:
+              containers:
+                - name: app
+                  image: registry.example.com/node-app:v1.0.0
+                  env:
+                    - name: NODE_ID
+                      value: "{{ .uid }}"
+                    - name: DATABASE_HOST
+                      valueFrom:
+                        secretKeyRef:
+                          name: "{{ .uid }}-db-conn"
+                          key: endpoint
+                    - name: DATABASE_PORT
+                      valueFrom:
+                        secretKeyRef:
+                          name: "{{ .uid }}-db-conn"
+                          key: port
+                    - name: DATABASE_USER
+                      valueFrom:
+                        secretKeyRef:
+                          name: "{{ .uid }}-db-conn"
+                          key: username
+                    - name: DATABASE_PASSWORD
+                      valueFrom:
+                        secretKeyRef:
+                          name: "{{ .uid }}-db-conn"
+                          key: password
+                    - name: DATABASE_NAME
+                      value: "{{ .uid }}"
+                  ports:
+                    - containerPort: 8080
+                  resources:
+                    requests:
+                      cpu: "{{ ternary \"1000m\" \"500m\" (eq .planType \"enterprise\") }}"
+                      memory: "{{ ternary \"2Gi\" \"1Gi\" (eq .planType \"enterprise\") }}"
+```
+
+<Callout type="info" title="Crossplane の接続用 Secret">
+
+Crossplane は、`writeConnectionSecretToRef` で指定した Secret に `endpoint`、`port`、`username`、`password` を書き込みます。アプリケーションはその Secret から認証情報を読み取るので、Secret を自分で作成したりコピーしたりする必要はありません。
+
+</Callout>
+
+## データベースを用意する流れ [#provisioning-workflow]
+
+<ExampleStage id="db-insert" />
+
+### 1. 行を追加する [#1-insert-a-node-record]
+
+```sql
+INSERT INTO nodes (node_id, is_active, db_instance_class, db_storage_gb, plan_type)
+VALUES ('acme-corp', TRUE, 'db.t3.small', 50, 'pro');
+```
+
+<ExampleStage id="db-provision" />
+
+### 2. Lynq が LynqNode を作成し、リソースを用意する [#2-lynq-creates-the-lynqnode-and-starts-provisioning]
+
+```bash
+# After ~1 minute (hub sync interval):
+kubectl get lynqnode -n lynq-system | grep acme-corp
+# NAME                               READY   DESIRED   FAILED   AGE
+# acme-corp-database-provisioning    False   2/3       0        1m
+# ↑ RDS is pending, app is waiting (dependIds)
+
+# Watch RDS provisioning (takes 15-30 minutes)
+kubectl get rdsinstance -l node-id=acme-corp -w
+# NAME               READY   SYNCED   STATE       AGE
+# acme-corp-postgres False   True     creating    1m
+# acme-corp-postgres False   True     backing-up  10m
+# acme-corp-postgres True    True     available   20m
+```
+
+<ExampleStage id="db-remove" />
+
+### 3. 利用を終了する [#3-decommission-a-node]
+
+```sql
+-- Soft delete: preserves RDS instance (deletionPolicy: Retain)
+UPDATE nodes SET is_active = FALSE WHERE node_id = 'acme-corp';
+-- Or hard delete:
+DELETE FROM nodes WHERE node_id = 'acme-corp';
+```
+
+Lynq はアプリケーションの Deployment を削除します。`deletionPolicy: Retain` を指定した `RDSInstance` は、削除せずに管理対象から外します。
+
+ただし、`RDSInstance` は Namespace に属するため、Namespace を削除すると一緒に消えます。残すには、アプリケーションを削除しても残る Namespace に置いてください。最終スナップショットの設定は、Crossplane が AWS のインスタンスを削除するときに使われます。
+
+## 動作を確認する [#verify-it-works]
+
+```bash
+# LynqNode ready after RDS is available
+kubectl get lynqnode acme-corp-database-provisioning -n lynq-system
+# NAME                               READY   DESIRED   FAILED
+# acme-corp-database-provisioning    True    3/3       0
+
+# Connection secret populated by Crossplane
+kubectl get secret acme-corp-db-conn -n node-acme-corp -o jsonpath='{.data}' | jq 'keys'
+# ["endpoint","password","port","username"]
+
+# App is running and connected
+kubectl get deployment acme-corp-app -n node-acme-corp
+# NAME            READY   UP-TO-DATE   AVAILABLE
+# acme-corp-app   1/1     1            1
+```
+
+## 注意点 [#caveats]
+
+- RDS の作成には15〜30分かかります。`rds-instance` リソースに `timeoutSeconds: 1800` を設定してください。設定しないとデフォルトの300秒でタイムアウトし、インスタンスが Ready になる前に失敗と判定されます。
+- `creationPolicy: Once` を指定すると、`db_instance_class` を変えても、Lynq は `RDSInstance` を再び適用しません。インスタンスのサイズは、AWS コンソールか Crossplane で変更してください。
+- AWS アカウントには、リージョンごとに作成できる RDS インスタンス数の上限があります。LynqNode を大量に増やす前に確認してください。
+- スキーマのマイグレーションは、`preApply` の[ライフサイクルフック](/docs/concepts/lifecycle-hooks)で実行します。新しいリビジョンを適用する前に毎回実行されるので、古いスキーマのままアプリケーションが起動することはありません。ただし、LynqNode の最初のリビジョンでは、RDS インスタンスも接続用の Secret もまだありません。Secret は `optional: true` で参照し、空なら終了コード0で終わるようにしてください。最初のスキーマは `postApply` フックで作成します。このフックは、インスタンスを含むすべてのリソースが Ready になってから実行されます。
+
+## 関連ページ [#see-also]
+
+- [Crossplane との連携](/docs/integrations/crossplane)：プロバイダーのセットアップ、ProviderConfig、VPC の設定。
+- [ポリシー](/docs/concepts/policies)：`creationPolicy: Once` と `deletionPolicy: Retain`。
+- [多層アプリケーション](/examples/multi-tier)：マネージドの RDS が不要な場合に、クラスター内の StatefulSet で PostgreSQL を動かすパターン。

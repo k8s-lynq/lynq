@@ -10,6 +10,12 @@ There are two ways to try Lynq without installing anything:
 - **[Playground](/playground)**: runs on this site, with no cluster to start. It is a guided scenario with SQL and kubectl against a simulated table and cluster, and Lynq's own engine renders every object. Use it to see how rows, LynqForms and LynqNodes relate, and what a template error looks like.
 - **Killercoda**: a real single-node Kubernetes cluster in your browser, running the actual operator. It takes about a minute to start, and each step gives you the commands. Use it to see real pods, events and timing. The cluster is thrown away when you close the tab.
 
+<figure className="not-prose my-6">
+  <img src="/captures/playground-light.png" alt="The Lynq Playground. On the left, a customers table in which acme and gamma are active and beta is not. On the right, the simulated cluster with a LynqNode, Deployment, Service and Pod for acme and for gamma." width={1440} height={900} loading="lazy" className="w-full rounded-lg border border-fd-border dark:hidden" />
+  <img src="/captures/playground-dark.png" alt="The Lynq Playground. On the left, a customers table in which acme and gamma are active and beta is not. On the right, the simulated cluster with a LynqNode, Deployment, Service and Pod for acme and for gamma." width={1440} height={900} loading="lazy" className="hidden w-full rounded-lg border border-fd-border dark:block" />
+  <figcaption className="mt-2 text-sm text-fd-muted-foreground">The Playground</figcaption>
+</figure>
+
 <Cards>
   <Card
     title="Quick Start (about 10 minutes)"
@@ -31,8 +37,6 @@ There are two ways to try Lynq without installing anything:
 4. **Create a LynqHub** that reads the table.
 5. **Create a LynqForm**: the resources to create for each row.
 6. **Test the node lifecycle**: insert, deactivate and update rows, and watch LynqNodes and their resources change.
-
-<Illustration id="lynq-loop" />
 
 ## What does the adoption scenario cover?
 

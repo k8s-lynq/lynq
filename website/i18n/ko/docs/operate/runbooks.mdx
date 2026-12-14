@@ -1,0 +1,847 @@
+---
+title: "알림 런북"
+description: "Lynq의 Prometheus 알림별 런북. 알림이 발생하는 조건, 진단과 해결 방법, 해소되었는지 확인하는 방법을 설명합니다."
+source: "7d2f6a7fe2dc"
+---
+Lynq의 Prometheus 알림마다 예상 원인, 원인을 확인하는 명령, 해결 절차를 정리했습니다.
+
+## 개요 [#overview]
+
+`config/prometheus/alerts.yaml`에 있는 모든 알림과 발생 조건입니다. 이름을 누르면 해당 런북으로 이동합니다.
+
+<AlertsTable />
+
+---
+
+## Critical 알림 [#critical-alerts]
+
+### LynqNodeDegraded [#lynqnodedegraded]
+
+**알림 이름**: `LynqNodeDegraded`
+**심각도**: Critical
+**조건**: 5분 이상 `lynqnode_degraded_status > 0`
+
+#### 설명 [#description]
+
+LynqNode가 `Degraded=True`입니다. 일부 리소스를 오퍼레이터가 reconcile하지 못하고 있어 직접 조치해야 합니다.
+
+#### 증상 [#symptoms]
+
+- LynqNode의 `Ready` 컨디션이 `False`
+- `Degraded` 컨디션의 `reason`에 원인이 표시됨: `kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Degraded")].reason}'`
+- 리소스가 일부만 적용되었거나 멈춰 있음
+- 이벤트에 템플릿, 충돌, 의존성 오류가 나타남
+
+#### 가능한 원인 [#possible-causes]
+
+1. **템플릿 렌더링 오류**: 변수 누락, 문법 오류, 타입 변환 실패.
+2. **순환 의존성**: 리소스가 서로를 의존함.
+3. **리소스 충돌**: 소유자가 다른 리소스가 이미 있음(`ConflictPolicy: Stuck`).
+4. **외부 의존성**: ConfigMap, Secret, Namespace가 없음.
+5. **RBAC**: 오퍼레이터에 권한이 없음.
+6. **라이프사이클 훅 실패**: `failurePolicy: Fail`인 훅 Job이 실패함(사유 `HookFailed`). [LynqHookFailed](#lynqhookfailed)를 참고하세요.
+
+#### 진단 [#diagnosis]
+
+```bash
+# Check node status
+kubectl get lynqnode <lynqnode-name> -n <namespace> -o yaml
+
+# Review events
+kubectl describe lynqnode <lynqnode-name> -n <namespace>
+
+# Check operator logs
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=100
+
+# Validate template variables
+kubectl get lynqnode <lynqnode-name> -n <namespace> -o jsonpath='{.metadata.annotations}'
+```
+
+#### 해결 [#resolution]
+
+**템플릿 오류일 때**:
+```bash
+# Check LynqHub extraValueMappings
+kubectl get lynqhub <hub-name> -o yaml
+
+# Verify LynqForm syntax
+kubectl get lynqform <template-name> -o yaml
+```
+
+**순환 의존성일 때**:
+```bash
+# Review dependIds configuration
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.spec.*.dependIds}'
+
+# Remove circular dependencies in template
+kubectl edit lynqform <template-name>
+```
+
+**리소스 충돌일 때**:
+```bash
+# Check conflicting resources
+kubectl get <resource-type> <resource-name> -o yaml | grep -A 10 metadata
+
+# Option 1: Delete conflicting resource
+kubectl delete <resource-type> <resource-name>
+
+# Option 2: Change ConflictPolicy to Force
+kubectl edit lynqform <template-name>
+```
+
+#### 확인 [#verification]
+
+```bash
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Degraded")].status}'
+# Should return: False
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
+# Should return equal values
+```
+
+---
+
+### LynqNodeResourcesFailed [#lynqnoderesourcesfailed]
+
+**알림 이름**: `LynqNodeResourcesFailed`
+**심각도**: Critical
+**조건**: 5분 이상 `lynqnode_resources_failed > 0`
+
+#### 설명 [#description-1]
+
+LynqNode의 리소스가 하나 이상 실패했습니다. 적용이 거부되었거나, 리소스가 `timeoutSeconds` 안에 Ready가 되지 않았습니다.
+
+#### 증상 [#symptoms-1]
+
+- `status.failedResources > 0`
+- 특정 리소스가 만들어지지 않았거나 오류 상태임
+- 이벤트에 적용 실패나 제한 시간 초과 오류가 나타남
+
+#### 진단 [#diagnosis-1]
+
+```bash
+# Check failed resources count
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.failedResources}'
+
+# List applied resources
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.appliedResources}'
+
+# Check events for failures
+kubectl get events --field-selector involvedObject.kind=LynqNode,involvedObject.name=<lynqnode-name>
+```
+
+#### 해결 [#resolution-1]
+
+**적용에 실패했을 때**:
+```bash
+# Check RBAC permissions
+kubectl auth can-i create <resource-type> --as=system:serviceaccount:lynq-system:lynq-controller-manager
+
+# Review resource spec in template
+kubectl get lynqform <template-name> -o yaml
+```
+
+**제한 시간 안에 준비되지 않았을 때**:
+```bash
+# Increase timeout
+kubectl edit lynqform <template-name>
+# Set: timeoutSeconds: 600
+
+# Or disable readiness wait
+# Set: waitForReady: false
+```
+
+#### 확인 [#verification-1]
+
+```bash
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.failedResources}'
+# Should return: 0
+```
+
+---
+
+### LynqNodeNotReady [#lynqnodenotready]
+
+**알림 이름**: `LynqNodeNotReady`
+**심각도**: Critical
+**조건**: 15분 이상 `lynqnode_condition_status{type="Ready"} == 0`
+
+#### 설명 [#description-2]
+
+LynqNode가 15분 동안 `Ready=False`입니다.
+
+#### 증상 [#symptoms-2]
+
+- `Ready` 컨디션이 `False`
+- 리소스가 대기 중이거나, 생성 중이거나, 헬스 체크에 실패함
+- LynqNode의 status가 reconcile 진행 중으로 표시됨
+- `Ready`의 사유가 `HookRunning`이면 적용 훅 Job이 아직 실행 중임. [LynqHookRunningLong](#lynqhookrunninglong) 참고
+
+#### 진단 [#diagnosis-2]
+
+```bash
+# Check Ready condition
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Ready")]}'
+
+# Check resource readiness
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
+
+# Identify slow resources
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.appliedResources}'
+```
+
+#### 해결 [#resolution-2]
+
+```bash
+# Check if resources are progressing
+kubectl describe <resource-type> <resource-name>
+
+# Review readiness probes
+kubectl get pod <pod-name> -o yaml | grep -A 10 readinessProbe
+
+# Check dependencies
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.spec.*.dependIds}'
+```
+
+#### 확인 [#verification-2]
+
+```bash
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
+# Should return: True
+```
+
+---
+
+### LynqNodeStatusUnknown [#lynqnodestatusunknown]
+
+**알림 이름**: `LynqNodeStatusUnknown`
+**심각도**: Critical
+**조건**: 10분 이상 `lynqnode_condition_status{type="Ready"} == 2`
+
+#### 설명 [#description-3]
+
+LynqNode의 `Ready` 컨디션이 `Unknown`입니다. 컨트롤러가 실행되고 있지 않거나 API 서버에 연결하지 못하는 상태일 수 있습니다.
+
+#### 증상 [#symptoms-3]
+
+- `Ready` 컨디션이 `Unknown`
+- status가 업데이트되지 않음
+- 컨트롤러에 연결할 수 없거나 컨트롤러가 비정상 종료되었을 수 있음
+
+#### 진단 [#diagnosis-3]
+
+```bash
+# Check controller pods
+kubectl get pods -n lynq-system
+
+# Check controller logs
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=100
+
+# Check API server connectivity
+kubectl get --raw /healthz
+```
+
+#### 해결 [#resolution-3]
+
+```bash
+# Restart controller if unhealthy
+kubectl rollout restart deployment -n lynq-system lynq-controller-manager
+
+# Check for resource pressure
+kubectl top pods -n lynq-system
+
+# Review recent changes
+kubectl rollout history deployment -n lynq-system lynq-controller-manager
+```
+
+#### 확인 [#verification-3]
+
+```bash
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
+# Should return: True (not Unknown)
+kubectl get pods -n lynq-system
+# All pods should be Running/Ready
+```
+
+---
+
+### HubManyNodesFailure [#hubmanynodesfailure]
+
+**알림 이름**: `HubManyNodesFailure`
+**심각도**: Critical
+**조건**: 5분 이상 `hub_failed > 5` 또는 `hub_failed / hub_desired > 0.5`
+
+#### 설명 [#description-4]
+
+LynqHub의 LynqNode가 5개 넘게, 또는 절반 넘게 실패했습니다. 데이터소스나 LynqForm처럼 여러 LynqNode에 공통된 원인일 가능성이 큽니다.
+
+`hub_failed`(그리고 `status.failed`)는 사람이 조치해야 하는 LynqNode만 셉니다. 실패했거나 충돌한 리소스가 있거나, `Degraded=True`(템플릿, 변수, 의존성 오류 또는 라이프사이클 훅 실패 `HookFailed`)인 LynqNode입니다. 롤아웃 중이거나 사라진 Pod를 복구하는 LynqNode(`Ready=False`, `Degraded=False`)는 `hub_ready`에도 `hub_failed`에도 들어가지 않습니다. 그래서 스팟 노드가 드레인되어도 이 알림은 발생하지 않습니다.
+
+#### 증상 [#symptoms-4]
+
+- 한 LynqHub에서 많은 LynqNode가 실패함
+- 실패한 LynqNode에 같은 오류가 나타남
+
+#### 진단 [#diagnosis-4]
+
+```bash
+# Check hub status
+kubectl get lynqhub <hub-name> -o yaml
+
+# List the hub's nodes; failed ones show Conflicted=True or a failure reason under CONDITIONS
+kubectl get lynqnodes -l lynq.sh/hub=<hub-name>
+
+# Check database connectivity
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep -Ei "database|datasource"
+```
+
+#### 해결 [#resolution-4]
+
+**데이터베이스 문제일 때**:
+```bash
+# Verify database connectivity
+kubectl get secret <db-secret> -o yaml
+
+# Check database availability (MySQL example; see the datasource guide for the others)
+kubectl run mysql-test --rm -it --image=mysql:8 -- \
+  mysql -h <db-host> -u <db-user> -p<db-password> -e "SELECT 1"
+
+# Review hub sync interval
+kubectl get lynqhub <hub-name> -o jsonpath='{.spec.source.syncInterval}'
+```
+
+**템플릿 문제일 때**:
+```bash
+# List the forms that reference this hub
+kubectl get lynqforms -o jsonpath='{range .items[?(@.spec.hubId=="<hub-name>")]}{.metadata.name}{"\n"}{end}'
+
+# Review template syntax
+kubectl get lynqform <template-name> -o yaml
+
+# Validate template rendering
+kubectl describe lynqnode <any-failed-node>
+```
+
+#### 확인 [#verification-4]
+
+```bash
+kubectl get lynqhub <hub-name> -o jsonpath='{.status.failed}'
+# Should return: 0
+kubectl get lynqhub <hub-name> -o jsonpath='{.status.ready}/{.status.desired}'
+# Should return equal values
+```
+
+---
+
+## Warning 알림 [#warning-alerts]
+
+### LynqNodeResourcesMismatch [#lynqnoderesourcesmismatch]
+
+**알림 이름**: `LynqNodeResourcesMismatch`
+**심각도**: Warning
+**조건**: 15분 이상 `lynqnode_resources_ready != lynqnode_resources_desired`(실패와 충돌 없음)
+
+#### 설명 [#description-5]
+
+실패하거나 충돌한 리소스가 없는데 LynqNode의 Ready 리소스 수가 desired 수와 다릅니다. 충돌이 있으면 이 알림 대신 `LynqNodeResourcesConflicted`가 발생합니다. reconcile이 멈췄거나 느릴 수 있습니다.
+
+#### 진단 [#diagnosis-5]
+
+```bash
+# Check resource counts
+kubectl get lynqnode <lynqnode-name> -o jsonpath='Ready: {.status.readyResources}, Desired: {.status.desiredResources}, Failed: {.status.failedResources}'
+
+# Check if resources are progressing
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.appliedResources}'
+```
+
+#### 해결 [#resolution-5]
+
+```bash
+# Check for pending resources
+kubectl get events --field-selector involvedObject.name=<resource-name>
+
+# Verify dependencies are satisfied
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.spec.*.dependIds}'
+
+# Force reconciliation
+kubectl annotate lynqnode <lynqnode-name> operator.lynq.sh/reconcile="$(date +%s)" --overwrite
+```
+
+---
+
+### LynqNodeResourcesConflicted [#lynqnoderesourcesconflicted]
+
+**알림 이름**: `LynqNodeResourcesConflicted`
+**심각도**: Warning
+**조건**: 10분 이상 `lynqnode_resources_conflicted > 0`
+
+#### 설명 [#description-6]
+
+LynqNode에 충돌한 리소스가 있습니다. 같은 이름의 리소스가 이미 있고, 다른 소유자나 필드 매니저가 관리하고 있습니다.
+
+#### 진단 [#diagnosis-6]
+
+```bash
+# Check the Conflicted condition
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Conflicted")].message}'
+
+# Conflict count per node, from the metric the alert reads
+# lynqnode_resources_conflicted{lynqnode="<lynqnode-name>"}
+
+# Review conflict events
+kubectl describe lynqnode <lynqnode-name> | grep Conflict
+```
+
+#### 해결 [#resolution-6]
+
+```bash
+# Identify conflicting resources
+kubectl get events --field-selector reason=ResourceConflict
+
+# Option 1: Delete conflicting resources
+kubectl delete <resource-type> <resource-name>
+
+# Option 2: Use unique naming
+kubectl edit lynqform <template-name>
+# Update nameTemplate: "{{ .uid }}-{{ .planId }}-app"
+
+# Option 3: Change to Force policy
+kubectl edit lynqform <template-name>
+# Set: conflictPolicy: Force
+```
+
+---
+
+### LynqNodeHighConflictRate [#lynqnodehighconflictrate]
+
+**알림 이름**: `LynqNodeHighConflictRate`
+**심각도**: Warning
+**조건**: 10분 이상 `rate(lynqnode_conflicts_total[5m]) > 0.1`
+
+#### 설명 [#description-7]
+
+초당 0.1회 넘게 충돌이 반복됩니다. 소유자나 이름이 계속 겹치고 있다는 신호입니다.
+
+#### 진단 [#diagnosis-7]
+
+```bash
+# Check conflict rate
+kubectl get --raw /metrics | grep lynqnode_conflicts_total
+
+# Identify conflict patterns
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep -i conflict
+```
+
+#### 해결 [#resolution-7]
+
+```bash
+# Review naming templates
+kubectl get lynqform <template-name> -o yaml | grep nameTemplate
+
+# Ensure unique names per node
+# Use: nameTemplate: "{{ .uid }}-{{ sha1sum .host | trunc 8 }}-app"
+
+# Consider Force policy if appropriate
+kubectl patch lynqform <template-name> --type=merge -p '{"spec":{"deployments":[{"conflictPolicy":"Force"}]}}'
+```
+
+---
+
+### HubNodesFailure [#hubnodesfailure]
+
+**알림 이름**: `HubNodesFailure`
+**심각도**: Warning
+**조건**: 10분 이상 `0 < hub_failed <= 5`
+
+#### 설명 [#description-8]
+
+LynqHub의 LynqNode 중 1~5개가 실패했습니다. 실패했거나 충돌한 리소스가 있거나 `Degraded`인 LynqNode를 실패로 봅니다([HubManyNodesFailure](#hubmanynodesfailure) 참고).
+
+#### 진단 [#diagnosis-8]
+
+```bash
+# List nodes with their failure signals
+kubectl get lynqnodes -l lynq.sh/hub=<hub-name> \
+  -o custom-columns='NAME:.metadata.name,DEGRADED:.status.conditions[?(@.type=="Degraded")].status,FAILED:.status.failedResources'
+
+# Check specific node
+kubectl describe lynqnode <failed-lynqnode-name>
+```
+
+#### 해결 [#resolution-8]
+
+```bash
+# Investigate individual node failures
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep <failed-lynqnode-name>
+
+# Check node-specific data
+kubectl get lynqnode <failed-lynqnode-name> -o yaml
+
+# Verify database row
+# (Connect to database and check node_id row)
+```
+
+---
+
+### HubDesiredCountMismatch [#hubdesiredcountmismatch]
+
+**알림 이름**: `HubDesiredCountMismatch`
+**심각도**: Warning
+**조건**: 20분 이상 `hub_ready != hub_desired`(실패 없음)
+
+#### 설명 [#description-9]
+
+실패한 LynqNode가 없는데 LynqHub의 Ready LynqNode 수가 desired 수와 다릅니다. 롤아웃 중이거나, 사라진 Pod를 복구하는 중이거나, LynqForm의 `maxSkew` 때문에 순서를 기다리거나, 아직 만들어지지 않은 LynqNode만큼 차이가 납니다. 이 중 하나 때문에 LynqForm 롤아웃이 멈췄다면 `LynqFormRolloutFailed`도 발생하고 해당 LynqNode의 이름이 표시됩니다. 그렇지 않다면 동기화가 지연된 것일 수 있습니다.
+
+#### 진단 [#diagnosis-9]
+
+```bash
+# Check hub status
+kubectl get lynqhub <hub-name> -o jsonpath='Desired: {.status.desired}, Ready: {.status.ready}, Failed: {.status.failed}'
+
+# List all lynqnodes
+kubectl get lynqnodes -l lynq.sh/hub=<hub-name>
+
+# Check sync interval
+kubectl get lynqhub <hub-name> -o jsonpath='{.spec.source.syncInterval}'
+```
+
+#### 해결 [#resolution-9]
+
+```bash
+# Force hub sync
+kubectl annotate lynqhub <hub-name> operator.lynq.sh/sync="$(date +%s)" --overwrite
+
+# Check database for new rows
+# Verify activate=true for expected nodes
+
+# Review hub controller logs
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep "registry.*<hub-name>"
+```
+
+---
+
+### LynqFormRolloutFailed [#lynqformrolloutfailed]
+
+**알림 이름**: `LynqFormRolloutFailed`
+**심각도**: Warning
+**조건**: 5분 이상 `lynqform_rollout_phase == 2`(Failed)
+
+#### 설명 [#description-10]
+
+LynqForm 롤아웃(`rollout.maxSkew > 0`)이 멈췄습니다. 업데이트한 LynqNode가 실패했거나(실패 또는 충돌한 리소스가 있거나 `Degraded`), LynqForm의 새 generation으로 업데이트한 뒤 `rollout.progressDeadlineSeconds` 안에 Ready가 되지 않았습니다.
+
+이 제한 시간은 LynqForm 변경에만 적용됩니다. 행 값만 바뀐 업데이트에서 멈춘 LynqNode는 리소스의 `timeoutSeconds`가 지나 실패로 표시된 뒤에야 이 알림을 일으킵니다.
+
+멈춘 LynqNode가 `maxSkew` 슬롯을 계속 차지하므로 다른 LynqNode는 업데이트되지 않습니다. 아직 업데이트하지 않은 LynqNode는 이전 템플릿으로 계속 실행됩니다.
+
+업데이트를 마친 뒤 나중에 Ready에서 벗어난 LynqNode(드레인, Pod 유실, `kubectl rollout restart`)는 이 알림을 일으키지 않습니다. 오퍼레이터를 재시작해도 마찬가지입니다. 업데이트를 마쳤다는 사실을 LynqNode 자체에 기록해 두기 때문입니다(`lynq.sh/rollout-completed-generation`).
+
+#### 진단 [#diagnosis-10]
+
+```bash
+# Which nodes stall the rollout, and why
+kubectl get lynqform <form-name> -o jsonpath='{.status.rollout.message}'
+
+# Inspect a stalled node and the form's events
+kubectl describe lynqnode <node-name>
+kubectl get events --field-selector involvedObject.name=<form-name>
+```
+
+#### 해결 [#resolution-10]
+
+- LynqNode가 Ready가 되지 못하는 원인(이미지, 설정, 용량)을 고치세요.
+- 또는 LynqForm 변경을 되돌리세요. LynqHub가 멈춘 LynqNode를 새 generation으로 업데이트하고 제한 시간을 처음부터 다시 잽니다.
+
+LynqNode가 Ready가 되면 롤아웃이 다시 진행되고, LynqForm 컨트롤러가 `RolloutRecovered` 이벤트를 남깁니다.
+
+#### 확인 [#verification-5]
+
+```bash
+kubectl get lynqform <form-name> -o jsonpath='{.status.rollout.phase}'
+# Should return: InProgress or Complete
+```
+
+---
+
+### LynqNodeReconciliationErrors [#lynqnodereconciliationerrors]
+
+**알림 이름**: `LynqNodeReconciliationErrors`
+**심각도**: Warning
+**조건**: 10분 이상 오류율 `> 10%`
+
+#### 설명 [#description-11]
+
+LynqNode reconcile의 오류율이 10%를 넘습니다. 컨트롤러 문제, API 서버 오류, 리소스 경합이 원인일 수 있습니다.
+
+#### 진단 [#diagnosis-11]
+
+```bash
+# Check error rate
+kubectl get --raw /metrics | grep 'lynqnode_reconcile_duration_seconds_count{result="error"}'
+
+# Review controller logs for errors
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=200 | grep -i error
+
+# Check API server health
+kubectl get --raw /healthz
+kubectl get --raw /readyz
+```
+
+#### 해결 [#resolution-11]
+
+```bash
+# Check controller resource usage
+kubectl top pods -n lynq-system
+
+# Increase controller resources if needed
+kubectl edit deployment -n lynq-system lynq-controller-manager
+
+# Review concurrent reconciliation settings
+kubectl get deployment -n lynq-system lynq-controller-manager -o yaml | grep concurrent
+```
+
+---
+
+### LynqNodeReconciliationSlow [#lynqnodereconciliationslow]
+
+**알림 이름**: `LynqNodeReconciliationSlow`
+**심각도**: Warning
+**조건**: 15분 이상 P95 소요 시간 `> 30s`
+
+#### 설명 [#description-12]
+
+성공한 LynqNode reconcile의 P95 소요 시간이 30초를 넘습니다. 리소스 경합이나 리소스가 많은 LynqForm이 원인일 수 있습니다.
+
+#### 진단 [#diagnosis-12]
+
+```bash
+# Check reconciliation duration
+kubectl get --raw /metrics | grep lynqnode_reconcile_duration_seconds
+
+# Check for large templates
+kubectl get lynqforms -o json | jq '.items[] | {name: .metadata.name, resources: (.spec | [.deployments, .services, .configMaps] | flatten | length)}'
+```
+
+#### 해결 [#resolution-12]
+
+```bash
+# Optimize template complexity
+# - Reduce resource count per node
+# - Use efficient dependency chains
+# - Avoid unnecessary waitForReady
+
+# Increase concurrency
+kubectl patch deployment -n lynq-system lynq-controller-manager \
+  --type=json -p='[{"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--node-concurrency=20"}]'
+
+# Consider sharding by namespace
+# Deploy multiple operators with namespace filters
+```
+
+---
+
+### HighApplyFailureRate [#highapplyfailurerate]
+
+**알림 이름**: `HighApplyFailureRate`
+**심각도**: Warning
+**조건**: 10분 이상 적용 실패율 `> 20%`
+
+#### 설명 [#description-13]
+
+특정 종류의 리소스에서 적용 실패율이 20%를 넘습니다. 템플릿 오류나 RBAC 권한 누락이 원인일 수 있습니다.
+
+#### 진단 [#diagnosis-13]
+
+```bash
+# Check apply metrics
+kubectl get --raw /metrics | grep apply_attempts_total
+
+# Identify failing resource types
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Failed to apply"
+
+# Check RBAC for resource types
+kubectl auth can-i create deployment --as=system:serviceaccount:lynq-system:lynq-controller-manager
+```
+
+#### 해결 [#resolution-13]
+
+```bash
+# Verify RBAC permissions
+kubectl describe clusterrole lynq-manager-role
+
+# Add missing permissions
+kubectl edit clusterrole lynq-manager-role
+
+# Validate resource templates
+kubectl get lynqform <template-name> -o yaml
+
+# Check for API deprecations
+kubectl api-resources | grep <resource-kind>
+```
+
+---
+
+## Info 알림 [#info-alerts]
+
+### LynqNodeNewConflictsDetected [#lynqnodenewconflictsdetected]
+
+**알림 이름**: `LynqNodeNewConflictsDetected`
+**심각도**: Info
+**조건**: 2분 이상 `increase(lynqnode_conflicts_total[5m]) > 0`
+
+#### 설명 [#description-14]
+
+최근 5분 안에 충돌이 발생했습니다. 참고용 알림입니다.
+
+#### 진단 [#diagnosis-14]
+
+```bash
+# Check recent conflicts
+kubectl get events --sort-by='.lastTimestamp' | grep Conflict | head -20
+
+# View conflict details
+kubectl describe lynqnode <lynqnode-name> | grep -A 5 Conflict
+```
+
+#### 해결 [#resolution-14]
+
+충돌이 계속되면 [LynqNodeResourcesConflicted](#lynqnoderesourcesconflicted)나 [LynqNodeHighConflictRate](#lynqnodehighconflictrate) 런북을 따르세요.
+
+## 라이프사이클 훅 알림 [#lifecycle-hook-alerts]
+
+[라이프사이클 훅](/docs/concepts/lifecycle-hooks)에서 발생하는 알림입니다. Lynq는 실패한 적용 훅을 스스로 재시도하지 않습니다. 재시도 파이프라인을 만든다면 `LynqHookFailed`를 시작 신호로 사용하세요.
+
+### LynqHookFailed [#lynqhookfailed]
+
+**알림 이름**: `LynqHookFailed`
+**심각도**: Critical
+**조건**: 1분 이상 `lynqnode_hook_failed > 0`
+
+#### 설명 [#description-15]
+
+LynqNode에서 `failurePolicy: Fail`인 훅 Job이 실패했거나 제한 시간을 넘겼고, 그 뒤로 새 리비전도 재시도도 없었습니다.
+
+- `preapply`: LynqNode의 새 리비전이 적용되지 않습니다. LynqNode는 `Degraded`(`HookFailed`)입니다.
+- `postapply`: 리비전은 적용되었지만 LynqNode가 `Ready`가 되지 못하고 `Degraded`(`HookFailed`)입니다. 그래서 `maxSkew`를 사용하는 LynqForm 롤아웃은 슬롯이 풀리지 않아 멈춥니다.
+- `predelete`, `postdelete`: LynqNode의 finalizer가 남아 있고, Lynq가 간격을 늘려 가며 훅을 재시도합니다. 계속 실패하면 `LynqDeletionBlockedByHook`이 발생합니다.
+
+#### 진단 [#diagnosis-15]
+
+```bash
+# The Job of the failed run
+kubectl get lynqnode <node-name> -n <namespace> -o jsonpath='{.status.hooks.current.job}'
+
+# Its logs and the node's hook events
+kubectl logs -n <namespace> job/<job-name>
+kubectl describe lynqnode <node-name> -n <namespace>
+```
+
+#### 해결 [#resolution-15]
+
+- Job이 실패한 원인(이미지, 인증 정보, 마이그레이션 자체)을 고치세요.
+- 훅을 다시 실행하세요. LynqForm이나 행을 고치면 새 리비전이 `preApply`부터 실행됩니다. 같은 리비전을 재시도하려면 다음 명령을 실행하세요.
+
+  ```bash
+  kubectl annotate lynqnode <node-name> -n <namespace> lynq.sh/retry-hooks="$(date +%s)" --overwrite
+  ```
+
+#### 확인 [#verification-6]
+
+```bash
+kubectl get lynqnode <node-name> -n <namespace> -o jsonpath='{.status.hooks.phase}'
+# Should return: Synced (apply hooks), or the node is gone (delete hooks)
+```
+
+---
+
+### LynqDeletionBlockedByHook [#lynqdeletionblockedbyhook]
+
+**알림 이름**: `LynqDeletionBlockedByHook`
+**심각도**: Critical
+**조건**: 15분 이상 `preDelete`나 `postDelete` 훅이 성공하지 못함
+
+#### 설명 [#description-16]
+
+LynqNode를 삭제하는 중인데, 삭제 훅이 아직 실행 중이거나 계속 실패해 finalizer가 남아 있습니다. 훅이 성공해야 LynqNode가 삭제되고, 이를 기다리는 네임스페이스나 LynqHub도 삭제됩니다.
+
+#### 진단 [#diagnosis-16]
+
+```bash
+kubectl get lynqnode <node-name> -n <namespace> -o jsonpath='{.status.hooks}'
+kubectl logs -n <namespace> job/<job-name>
+```
+
+#### 해결 [#resolution-16]
+
+- 훅을 고치세요. 재시도 대기 시간(최대 5분)이 지나면 다시 실행됩니다.
+- 훅이 제거할 대상이 이미 없거나 직접 제거할 예정이라면 훅 없이 삭제를 끝내세요.
+
+  ```bash
+  kubectl annotate lynqnode <node-name> -n <namespace> lynq.sh/skip-hooks=true
+  ```
+
+  건너뛴 기록은 `HookSkipped`와 `lynqnode_hook_skipped_total{reason="skip-annotation"}`에 남습니다.
+
+#### 확인 [#verification-7]
+
+```bash
+kubectl get lynqnode <node-name> -n <namespace>
+# Should return: NotFound
+```
+
+---
+
+### LynqHookRunningLong [#lynqhookrunninglong]
+
+**알림 이름**: `LynqHookRunningLong`
+**심각도**: Warning
+**조건**: `preApply`나 `postApply` 훅이 30분 이상 실행 중
+
+#### 설명 [#description-17]
+
+적용 훅 Job이 아직 실행 중입니다. `preApply` 훅이 실행되는 동안에는 LynqNode의 리비전이 적용되지 않고, 더 새로운 리비전도 기다립니다. Lynq는 실행 중인 훅을 중단하지 않습니다. 훅은 `timeoutSeconds`(기본값 600)를 넘기면 실패로 끝나므로, 이 알림은 대개 제한 시간을 길게 잡은 훅에서 발생합니다.
+
+#### 진단 [#diagnosis-17]
+
+```bash
+kubectl get lynqnode <node-name> -n <namespace> -o jsonpath='{.status.hooks.current}'
+kubectl get pods -n <namespace> -l job-name=<job-name>
+```
+
+#### 해결 [#resolution-17]
+
+- Job이 멈춰 있다면(이미지 pull, 스케줄링) 원인을 고치거나 Pod를 삭제하세요.
+- 원래 오래 걸리는 훅이라면 제한 시간이 아니라 알림 기준을 늘리세요.
+
+---
+
+### LynqHookSkipped [#lynqhookskipped]
+
+**알림 이름**: `LynqHookSkipped`
+**심각도**: Warning
+**조건**: `increase(lynqnode_hook_skipped_total[10m]) > 0`
+
+#### 설명 [#description-18]
+
+훅이 실행되지 않았거나, 훅이 실패했는데도 그대로 진행했습니다. 사유는 `reason` 레이블에 있습니다.
+
+| 사유 | 의미 |
+|---|---|
+| `namespace-terminating` | LynqNode의 네임스페이스가 삭제되는 중이어서 Job을 만들 수 없었음 |
+| `skip-annotation` | 누군가 `lynq.sh/skip-hooks: "true"`를 설정함 |
+| `never-applied` | 아무것도 적용하기 전에 LynqNode가 삭제됨 |
+| `ignore-policy` | `failurePolicy: Ignore`인 훅이 실패함 |
+
+#### 해결 [#resolution-18]
+
+훅이 했어야 할 일이 다른 방법으로라도 처리되었는지 확인하세요. 예를 들어 `postDelete` 훅을 건너뛰었다면 데이터베이스 브랜치나 DNS 레코드가 남아 있지 않은지 확인하세요. 네임스페이스를 삭제할 때도 삭제 훅이 실행되게 하려면 LynqNode를 먼저 삭제하거나 행을 먼저 제거하세요.
+
+---
+
+## 함께 보기 [#see-also]
+
+- [모니터링](/docs/operate/monitoring): 메트릭 목록, 이벤트, 알림
+- [문제 해결](/docs/operate/troubleshooting): 알림이 없는 문제를 증상별로 진단
+- [성능](/docs/operate/performance): 확장과 튜닝
+- [Prometheus 알림 설정](https://github.com/k8s-lynq/lynq/blob/main/config/prometheus/alerts.yaml)

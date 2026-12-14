@@ -1,0 +1,243 @@
+---
+title: "Politiques"
+description: "Contrôlez le cycle de vie des ressources avec les quatre politiques de Lynq : CreationPolicy, DeletionPolicy, ConflictPolicy et PatchStrategy."
+source: "6dfb7df66220"
+---
+Quatre politiques règlent la façon dont Lynq crée, met à jour et supprime les ressources qu’il gère. Chacune se définit ressource par ressource, dans le spec du LynqForm.
+
+## Vue d’ensemble [#overview]
+
+| Politique | Ce qu’elle règle | Par défaut | Valeurs |
+|--------|----------|---------|---------|
+| `creationPolicy` | Quand une ressource est créée ou réappliquée | `WhenNeeded` | `Once`, `WhenNeeded` |
+| `deletionPolicy` | Ce qu’elle devient quand le LynqNode est supprimé | `Delete` | `Delete`, `Retain` |
+| `conflictPolicy` | Que faire en cas de conflit de propriété | `Stuck` | `Stuck`, `Force` |
+| `patchStrategy` | Comment elle est mise à jour | `apply` | `apply`, `merge`, `replace` |
+
+Par défaut, toutes prennent la valeur la plus sûre. Ne définissez que celles que vous voulez changer.
+
+<Callout type="info" title="Contrôle champ par champ">
+
+Pour ignorer certains champs lors de la réconciliation (les `replicas` gérés par un HPA, par exemple) tout en gardant `WhenNeeded`, voir [Ignorer des champs](/docs/guides/field-ignore).
+
+</Callout>
+
+## CreationPolicy [#creationpolicy]
+
+Détermine quand une ressource est créée ou réappliquée.
+
+<Illustration id="creation-policy" />
+
+### `WhenNeeded` (par défaut) [#whenneeded-default]
+
+La ressource est créée à la première réconciliation, puis mise à jour à chaque changement du spec.
+
+```yaml
+deployments:
+  - id: app
+    creationPolicy: WhenNeeded  # default
+    nameTemplate: "{{ .uid }}-app"
+    spec: ...
+```
+
+À utiliser pour les ressources qui doivent suivre le template. C’est le choix habituel pour les Deployments, les Services et les ConfigMaps.
+
+### `Once` [#once]
+
+La ressource est créée une fois et Lynq ne la met jamais à jour, même si le template change. Si quelqu’un la supprime, Lynq la recrée.
+
+```yaml
+jobs:
+  - id: init-job
+    creationPolicy: Once
+    nameTemplate: "{{ .uid }}-init"
+    spec: ...
+```
+
+Lynq ajoute l’annotation `lynq.sh/created-once: "true"` pour se souvenir qu’elle a été créée. Choisissez `Once` pour tout ce qui doit s’exécuter exactement une fois par LynqNode, comme un Job d’initialisation ou un script d’amorçage. Une migration à lancer avant chaque changement du LynqNode a plutôt sa place dans un [hook `preApply`](/docs/concepts/lifecycle-hooks), et un nettoyage hors du cluster quand la ligne disparaît, dans un hook `postDelete`.
+
+## DeletionPolicy [#deletionpolicy]
+
+Détermine ce que deviennent les ressources quand le LynqNode est supprimé.
+
+<Illustration id="deletion-policy" />
+
+### `Delete` (par défaut) [#delete-default]
+
+La ressource est supprimée avec le LynqNode : Lynq pose une `ownerReference`, et le garbage collector de Kubernetes fait le reste.
+
+```yaml
+deployments:
+  - id: app
+    deletionPolicy: Delete  # default
+```
+
+À utiliser pour les ressources sans état (Deployments, Services, ConfigMaps), qui ne servent plus à rien une fois le LynqNode parti.
+
+### `Retain` [#retain]
+
+La ressource reste dans le cluster quand le LynqNode est supprimé. Lynq la suit par des labels plutôt que par une `ownerReference` : le garbage collector de Kubernetes n’y touche donc pas.
+
+```yaml
+persistentVolumeClaims:
+  - id: data-pvc
+    deletionPolicy: Retain
+    nameTemplate: "{{ .uid }}-data"
+    spec: ...
+```
+
+À la suppression, Lynq la marque comme orpheline :
+```yaml
+metadata:
+  labels:
+    lynq.sh/orphaned: "true"
+  annotations:
+    lynq.sh/orphaned-at: "2025-01-15T10:30:00Z"
+    lynq.sh/orphaned-reason: "LynqNodeDeleted"   # or "RemovedFromTemplate"
+```
+
+Pour trouver les ressources conservées :
+```bash
+kubectl get all -A -l lynq.sh/orphaned=true
+```
+
+À utiliser quand les données doivent survivre au LynqNode : PVC, logs d’audit, instances de base de données.
+
+<Callout type="warn" title="La DeletionPolicy est évaluée à la création">
+
+C’est à la création de la ressource que Lynq pose, ou non, l’`ownerReference`. Si vous passez plus tard une ressource de `Delete` à `Retain`, déclenchez une réconciliation pour que Lynq la suive par des labels. Les étapes sont dans [Changer de politique](/docs/guides/change-policies).
+
+</Callout>
+
+### Reprise d’une ressource orpheline [#orphan-re-adoption]
+
+Si une ressource conservée est remise dans le template du LynqForm, ou si son LynqNode revient, Lynq retire ses marqueurs lors de l’apply et la gère à nouveau. Vous n’avez rien à nettoyer à la main.
+
+## ConflictPolicy [#conflictpolicy]
+
+Détermine ce que fait Lynq quand une ressource existe déjà avec un autre field manager SSA.
+
+<Illustration id="conflict-policy" />
+
+### `Stuck` (par défaut) [#stuck-default]
+
+Lynq n’applique pas la ressource en conflit et ignore celles qui en dépendent. Le LynqNode passe en `Degraded` et un événement `ResourceConflict` est émis. Les autres ressources du LynqNode sont tout de même appliquées.
+
+```yaml
+services:
+  - id: svc
+    conflictPolicy: Stuck  # default
+```
+
+À utiliser quand la sûreté prime sur la disponibilité, ou quand d’autres contrôleurs peuvent gérer la ressource.
+
+### `Force` [#force]
+
+Lynq prend possession de la ressource par un apply SSA avec `force=true`. Il ne prend que les champs définis par le template ; les autres restent à leur field manager. Une prise de possession réussie n’enregistre aucun événement. `apply_attempts_total{conflict_policy="Force"}` compte ce type d’apply.
+
+```yaml
+deployments:
+  - id: app
+    conflictPolicy: Force
+```
+
+À utiliser quand Lynq doit être la seule source de vérité, ou quand vous migrez depuis un autre système de gestion. Attention : des champs appartenant à d’autres contrôleurs peuvent être écrasés.
+
+## PatchStrategy [#patchstrategy]
+
+Détermine comment les ressources sont mises à jour.
+
+### `apply` (par défaut, Server-Side Apply) [#apply-default-server-side-apply]
+
+SSA enregistre à quel field manager appartient chaque champ. Le `fieldManager` de Lynq est `lynq-operator`, et Lynq n’écrit que les champs déclarés dans son template. Les champs qui appartiennent à d’autres (`replicas` d’un HPA, `data` d’ESO, champs définis par les webhooks de mutation Kyverno) restent tels quels. Utilisez `apply` pour toute ressource qu’un autre contrôleur gère aussi.
+
+```yaml
+deployments:
+  - id: app
+    patchStrategy: apply  # default; fieldManager: "lynq-operator"
+```
+
+`ConflictPolicy: Force` (SSA uniquement) permet de prendre un champ en conflit à son propriétaire. À utiliser avec parcimonie : la valeur de l’autre field manager est écrasée sans événement.
+
+### `merge` (Strategic Merge Patch) [#merge-strategic-merge-patch]
+
+Lynq fusionne ses changements dans la ressource existante. Les champs absents du template sont conservés, y compris les labels et annotations ajoutés par d’autres contrôleurs. La propriété n’est pas suivie champ par champ : deux contrôleurs qui écrivent la même map peuvent donc s’écraser mutuellement sans fin.
+
+À utiliser pour des mises à jour partielles ou pour rester compatible avec d’anciens systèmes. `ConflictPolicy: Force` n’a aucun effet avec cette stratégie.
+
+### `replace` (remplacement complet) [#replace-full-replacement]
+
+Lynq remplace la ressource entière avec `client.Update()`. Tout champ absent du template est supprimé.
+
+À réserver aux cas où vous avez besoin d’un état exact et où aucun autre contrôleur ne gère la ressource. Chaque apply supprime les labels, annotations et champs du spec ajoutés de l’extérieur. Des contrôleurs comme ESO, les webhooks de mutation Kyverno ou les injecteurs à l’admission les rajoutent ensuite, et les deux s’écrasent mutuellement sans fin. `ConflictPolicy: Force` n’a aucun effet avec `replace`.
+
+Avec `replace`, Lynq recopie dans l’objet envoyé le `resourceVersion` de l’objet en place. Si une écriture de status ou un finalizer change ce `resourceVersion`, cela ne provoque donc ni conflit 409 ni nouvelle tentative.
+
+## Valeurs par défaut [#defaults]
+
+```yaml
+resources:
+  - id: example
+    creationPolicy: WhenNeeded  # default
+    deletionPolicy: Delete      # default
+    conflictPolicy: Stuck       # default
+    patchStrategy: apply        # default
+```
+
+## Combinaisons recommandées [#recommended-combinations]
+
+| Type de ressource | creationPolicy | deletionPolicy | conflictPolicy | patchStrategy |
+|---------------|----------------|----------------|----------------|---------------|
+| Deployment | WhenNeeded | Delete | Stuck | apply |
+| Service | WhenNeeded | Delete | Stuck | apply |
+| ConfigMap | WhenNeeded | Delete | Stuck | apply |
+| Ingress | WhenNeeded | Delete | Stuck | apply |
+| Secret | WhenNeeded | Delete | Force | apply |
+| PVC | Once | Retain | Stuck | apply |
+| Job d’initialisation | Once | Delete | Force | replace |
+| Namespace | WhenNeeded | Retain | Force | apply |
+
+Pourquoi ces choix moins courants :
+
+- **PVC** : `Once` car le spec d’un PVC est immuable, et `Retain` car le stockage contient des données.
+- **Job d’initialisation** : `Once` pour qu’il s’exécute exactement une fois, et `replace` car le spec d’un Job est immuable.
+- **Namespace** : `Retain` car supprimer un Namespace supprime tout ce qu’il contient.
+- **Secret** : `Force` car les Secrets sont souvent créés à l’avance par des systèmes externes (Vault, External Secrets Operator).
+
+## Événements [#events]
+
+```bash
+# Watch policy-related events
+kubectl describe lynqnode <name> -n lynq-system
+```
+
+Ceux qui concernent les politiques :
+
+- `ResourceConflict` : un conflit avec la politique `Stuck`.
+- `DependencySkipped` : une ressource ignorée parce qu’une dépendance a échoué.
+- `NodeDeleting` et `NodeDeleted` (sur le LynqHub), `LynqNodeDeleted` (sur le LynqNode) : une suppression.
+- `HookStarted`, `HookSucceeded` et `HookFailed` : l’exécution du Job d’un [hook de cycle de vie](/docs/concepts/lifecycle-hooks).
+
+Toutes les raisons sont listées dans [Supervision → Événements](/docs/operate/monitoring#events).
+
+## Métriques [#metrics]
+
+```promql
+# Apply attempts by policy
+apply_attempts_total{kind="Deployment", conflict_policy="Stuck"}
+
+# Conflicts counted so far (a counter)
+lynqnode_conflicts_total{lynqnode="acme-web", conflict_policy="Stuck"}
+
+# Degraded nodes
+lynqnode_degraded_status{reason="ResourceConflicts"}
+```
+
+Toutes les métriques sont décrites dans [Supervision et observabilité](/docs/operate/monitoring).
+
+## Voir aussi [#see-also]
+
+- [Changer de politique](/docs/guides/change-policies) : résoudre un conflit, se protéger d’une suppression en cascade, migrer d’une politique à l’autre
+- [Exemples de politiques](/docs/guides/policy-recipes) : des cas complets avec leurs schémas
+- [Ignorer des champs](/docs/guides/field-ignore) : laisser certains champs de côté lors de la réconciliation
+- [Dépendances](/docs/concepts/dependencies) : `skipOnDependencyFailure` et le comportement en cas d’échec d’une dépendance

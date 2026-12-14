@@ -1,0 +1,164 @@
+---
+title: "AI 에이전트 시대, 인프라는 어떻게 바뀌어야 할까?"
+description: Lynq에 AI 에이전트를 연결해 본 기록입니다. 에이전트가 MCP로 행을 쓰면 Lynq가 Kubernetes 리소스로 만듭니다. 'AI가 결정하면 실행은 누가 하나?'라는 질문에 대한 답 하나입니다.
+date: 2026-02-23
+author: Tim Kang
+tags:
+  - Agentic AI
+  - AI Infrastructure
+  - Infrastructure as Data
+source: "b070abf3586d"
+---
+2026년은 AI 에이전트가 인프라를 스스로 관리하기 시작하는 해라고들 합니다.
+
+[Gartner](https://www.gartner.com/en/newsroom/press-releases/2025-08-26-gartner-predicts-40-percent-of-enterprise-apps-will-feature-task-specific-ai-agents-by-2026-up-from-less-than-5-percent-in-2025)는 2026년까지 엔터프라이즈 애플리케이션의 40%에 AI 에이전트가 들어갈 거라고 전망합니다. [Deloitte](https://www.deloitte.com/us/en/insights/topics/technology-management/tech-trends/2026/agentic-ai-strategy.html)는 에이전틱 AI가 IT 지출의 10~15%를 차지할 거라고 봅니다. 콘퍼런스 키노트마다 "AI SRE", "자율 인프라" 같은 말이 빠지지 않습니다.
+
+그런데 저는 질문 하나가 계속 머릿속을 맴돕니다.
+
+**AI가 결정하면, 실행은 누가 하나?**
+
+AI 에이전트가 "테넌트 A에 GPU 인스턴스 3대가 필요하다"고 판단했다면, 그 결정은 어떻게 실제 인프라가 될까요? 에이전트가 Kubernetes API를 직접 호출할까요? Git에 커밋할까요? 아니면 다른 방법이 있을까요?
+
+저는 데이터베이스 레코드를 보고 리소스를 만드는 Kubernetes 오퍼레이터 [Lynq](/)를 개발하고 있습니다. 얼마 전 Lynq에 AI 에이전트를 연결해 봤는데, 그 실험에서 느낀 점을 정리했습니다.
+
+## 지금 방식의 한계 [#limitations-of-current-approaches]
+
+AI 에이전트에게 인프라 관리를 맡기는 방법이라면 우선 두 가지가 떠오릅니다.
+
+### 1. 에이전트가 API를 직접 호출하기 [#1-agent-calls-apis-directly]
+
+가장 먼저 떠오르는 방법입니다. AI 에이전트에게 Kubernetes API 호출 권한을 주고 필요할 때 리소스를 만들게 합니다. Anthropic의 MCP(Model Context Protocol) 덕분에 더 쉬워졌습니다.
+
+하지만 보안 연구자들은 경고합니다.
+
+> "API는 디지털 인프라에서 가장 가치 있으면서 가장 취약한 요소가 될 것이다. AI 에이전트가 스스로 데이터를 주고받고 행동하기 시작하면 API 트래픽은 사람이 감독할 수 있는 수준을 넘어 급증하고, 새로운 공격 경로가 드러날 것이다."
+>
+> [SecurityWeek: Cyber Insights 2026](https://www.securityweek.com/cyber-insights-2026-api-security/)
+
+2025년 Huntress 보고서는 가장 빠르게 늘고 있는 공격 벡터로 NHI(Non-Human Identity) 탈취를 꼽았습니다. 설정 파일에 하드코딩한 API 키, Git 저장소에 남은 자격 증명이 대표적입니다. 에이전트의 자격 증명 하나가 유출되면 그 에이전트가 할 수 있는 모든 일이 공격자의 손에 넘어갑니다.
+
+더 큰 문제는 **섀도 MCP**입니다. IT 부서의 승인 없이 배포된 MCP 서버가 새로운 공격 표면이 되고 있습니다. AI 에이전트가 API를 직접 호출하면 이런 위험이 더 커집니다.
+
+### 2. GitOps 쓰기 [#2-use-gitops]
+
+AI가 Git 저장소에 커밋하면 ArgoCD나 Flux가 변경을 클러스터에 동기화합니다. 변경 이력이 Git에 남으니 감사도 가능합니다.
+
+하지만 GitOps는 동적인 인프라에 약합니다.
+
+> "GitOps는 인프라가 Git에 미리 정의되어 있다고 가정하지만, 임시 환경은 본질적으로 동적이다. 프리뷰 스택 하나 만들자고 커밋을 새로 푸시하고 싶은 사람은 없다."
+>
+> [Firefly: Infrastructure Orchestration Guide](https://www.firefly.ai/academy/beyond-provisioning-a-2025-guide-to-infrastructure-orchestration-with-iac-and-gitops)
+
+AI 에이전트가 요청을 받을 때마다 결정을 내린다면, 변경할 때마다 커밋하고 PR을 열어 머지하는 건 현실적이지 않습니다. 테넌트가 10개라면 괜찮습니다. 하지만 테넌트 1,000개가 수시로 생기고 사라진다면 Git 저장소는 커밋 무덤이 됩니다.
+
+GitOps의 최종 일관성도 당장 필요한 변경과는 잘 맞지 않습니다. AI가 리소스가 "지금 당장" 필요하다고 판단해도 Git 동기화 주기를 기다려야 합니다.
+
+## AI 에이전트 + MCP + Lynq 연결하기 [#connecting-ai-agent--mcp--lynq]
+
+그래서 Lynq에 AI 에이전트를 연결해 봤습니다.
+
+시나리오는 이렇습니다. 관리자가 채팅으로 "테넌트 X의 리소스를 늘려 줘"라고 요청합니다. AI 에이전트는 요청을 분석해서 승인하거나 거절합니다. 승인하면 MCP로 MySQL에 새 테넌트 레코드를 INSERT합니다.
+
+나머지는 Lynq가 이어받습니다.
+
+```
+[Admin] --chat--> [AI Agent] --MCP--> [MySQL] <--sync-- [Lynq] --> [K8s Resources]
+```
+
+Lynq는 데이터소스를 주기적으로 조회합니다. 새 레코드가 보이면 미리 정의한 템플릿대로 Kubernetes 리소스를 만듭니다. 에이전트는 자신의 "의도"를 데이터베이스에 기록하고, 실제 인프라는 Lynq가 만듭니다.
+
+"데이터베이스를 굳이 왜 중간에 두지? 계층만 하나 더 느는 것 아닌가?" 싶을 수 있습니다.
+
+Lynq는 데이터베이스 레코드를 Kubernetes에 반영하기 전에 변경을 확인하고 제어하도록 설계했습니다.
+
+- 의도한 변경인가? (다른 오퍼레이터가 이미 관리하는 리소스는 아닌가?)
+- 한꺼번에 너무 많이 바뀌고 있지는 않은가?
+- 충돌이 나면 어떻게 처리할 것인가?
+
+Lynq의 정책 시스템은 DB 레코드와 K8s 리소스 사이에서 "관문" 역할을 합니다. 무조건 반영하게 할 수도 있고, 조건에 따라 막아 두고 관리자가 개입할 때까지 기다리게 할 수도 있습니다. 변경 시도는 모두 이벤트로 남습니다.
+
+## 이 구조의 장점 [#what-this-architecture-enables]
+
+직접 돌려 보니, AI가 움직이는 인프라에서 데이터베이스 계층이 왜 중요한지 알 수 있었습니다.
+
+### 1. 관심사 분리: 무엇을 할지는 AI, 어떻게 할지는 Lynq [#1-separation-of-concerns-ai-is-what-lynq-is-how]
+
+AI 에이전트는 Kubernetes를 몰라도 됩니다. "이 테넌트에 GPU가 필요한가?", "리소스 쿼터는 적절한가?" 같은 비즈니스 로직에만 집중합니다.
+
+Kubernetes 쪽은 Lynq가 맡습니다. Deployment의 readinessProbe나 Service의 포트 매핑은 템플릿에 한 번만 정의하면 됩니다.
+
+덕분에 AI 에이전트 개발과 인프라 템플릿 관리가 서로 독립적입니다. 에이전트 로직을 바꿔도 Kubernetes 매니페스트는 그대로이고, 템플릿을 바꿔도 에이전트는 그대로입니다.
+
+### 2. 감사 가능성: 결정은 흔적을 남긴다 [#2-auditability-decisions-leave-a-trail]
+
+INSERT 하나하나가 감사 로그가 됩니다.
+
+- 테넌트가 언제 추가됐는지
+- 어떤 값으로 만들어졌는지
+- 누가(또는 어떤 에이전트가) 결정했는지
+
+API를 직접 호출하면 이런 이력을 추적하기가 의외로 어렵습니다. 중간에 데이터베이스를 두면 에이전트의 "결정"이 모두 레코드로 남습니다.
+
+문제가 생겼을 때 "AI가 대체 뭘 한 거지?" 하고 추측할 필요 없이 데이터베이스를 조회하면 됩니다.
+
+### 3. 정책 기반 제어: 레코드와 리소스 사이의 관문 [#3-policy-based-control-a-gateway-between-records-and-resources]
+
+"DB 변경을 K8s에 반영만 하는 거라면 계층만 하나 더 늘린 것 아닌가요?"
+
+에이전트가 Kubernetes API를 직접 호출하면 잘못된 결정도 클러스터에 곧바로 반영됩니다. 실수로 프로덕션 Deployment를 지울 수도 있고, 엉뚱한 이미지로 Pod를 전부 교체할 수도 있습니다.
+
+그래서 Lynq에는 DB 레코드와 K8s 리소스 사이에 정책 기반 제어를 넣었습니다.
+
+- **충돌 감지** (`conflictPolicy`): 다른 오퍼레이터나 사람이 이미 관리하는 리소스라면, 무작정 덮어쓰지 않고 관리자에게 알립니다. 강제로 적용할지 물러설지는 직접 고릅니다.
+- **점진적 롤아웃** (`maxSkew`): 템플릿 변경이 테넌트 수백 곳에 한꺼번에 반영되지 않게 합니다. 10곳씩 적용하다가 문제가 생기면 멈춥니다.
+- **데이터 보호** (`deletionPolicy`): 실수로 DB 레코드를 지워도 PVC처럼 중요한 리소스는 자동으로 삭제되지 않게 지킬 수 있습니다.
+
+변경 시도는 성공했든 실패했든 차단됐든 모두 Kubernetes 이벤트로 남습니다. 무슨 일이 있었는지 언제든 추적할 수 있습니다. (모니터링은 아직 채워야 할 부분이 있습니다. 그래도 추적할 수 있는 구조는 갖췄습니다.)
+
+## 예상되는 반론 [#anticipated-objections]
+
+이런 반론이 나올 수 있습니다.
+
+### "그냥 K8s API를 직접 호출하면 안 되나요?" [#why-not-just-call-the-k8s-api-directly]
+
+물론 그게 더 직접적입니다. 그 편이 나을 때도 있습니다.
+
+하지만 [Gartner](https://www.gartner.com/en/newsroom/press-releases/2025-06-25-gartner-predicts-over-40-percent-of-agentic-ai-projects-will-be-canceled-by-end-of-2027)는 2027년까지 에이전틱 AI 프로젝트의 40% 이상이 취소될 것으로 전망하면서 통합 문제를 주요 원인으로 꼽았습니다. API 직접 호출은 빠르지만 권한 관리, 감사 추적, 장애 격리가 복잡해집니다.
+
+Kubernetes API는 범용입니다. AI 에이전트에게 `kubectl` 수준의 권한을 준다는 건 *무엇이든* 할 수 있게 한다는 뜻입니다. 반면 데이터베이스 스키마는 에이전트가 할 수 있는 일을 제한합니다. 이 트레이드오프가 합리적인지는 상황에 따라 다릅니다.
+
+### "GitOps로 충분하지 않나요?" [#isnt-gitops-enough]
+
+선언적 인프라에는 GitOps가 잘 맞습니다. 원하는 상태를 Git에 정의하고 계속 동기화하면 됩니다. 많은 경우는 이걸로 충분합니다.
+
+하지만 테넌트가 수시로 생기고 사라지고 부하에 따라 리소스가 늘고 주는 환경이라면, 변경마다 Git 커밋을 남기는 건 부담이 너무 큽니다.
+
+[Firefly 가이드](https://www.firefly.ai/academy/beyond-provisioning-a-2025-guide-to-infrastructure-orchestration-with-iac-and-gitops)도 같은 점을 지적합니다. GitOps의 "최종 일관성"이 동적인 환경과 부딪힐 수 있다는 겁니다.
+
+그렇다고 GitOps와 데이터 기반 방식 중 하나만 골라야 하는 건 아닙니다. 저는 템플릿(LynqForm)은 Git으로 버전을 관리하고, 동적인 데이터(테넌트 목록)는 데이터베이스로 관리합니다. 구조는 코드에, 데이터는 데이터베이스에 두는 거죠.
+
+### "데이터베이스가 병목이 되지 않을까요?" [#wont-the-database-become-a-bottleneck]
+
+밀리초 단위로 응답해야 하는 AI 추론이라면 아마 그럴 겁니다.
+
+Lynq는 몇 초쯤 기다려도 괜찮은 프로비저닝을 위해 만들었습니다. 테넌트를 만드는 데 5초가 걸리든 30초가 걸리든 크게 상관없습니다. 이런 용도에는 기본 폴링 주기인 30초로 충분합니다.
+
+추론 라우팅이나 오토스케일링에는 KEDA나 Knative 같은 도구가 더 맞습니다. Lynq가 푸는 문제는 "데이터로 인프라의 기반을 선언적으로 관리하는 것"입니다.
+
+## 남은 질문 [#open-questions]
+
+이번 실험으로 분명해진 것도 있고, 그렇지 않은 것도 있습니다.
+
+**결정과 실행의 분리**는 여기서 잘 통했습니다. 무엇을 할지는 AI 에이전트가 정하고, 어떻게 할지는 Lynq가 맡았습니다. 덕분에 관리도 디버깅도 쉬워졌습니다. 모든 상황에 통할까요? 아마 아닐 겁니다.
+
+**중간 계층으로서의 데이터베이스**는 AI의 의도와 인프라 상태 사이에서 "계약" 역할을 했습니다. 스키마가 인터페이스였고, 레코드 하나하나가 계약이었습니다. 메시지 큐나 이벤트 스트림이 더 맞는 경우도 있을 겁니다.
+
+**안전장치**는 AI가 인프라를 관리한다면 어딘가에는 꼭 있어야 합니다. 저는 Lynq의 정책 시스템에 자연스럽게 넣을 수 있었습니다. 아키텍처가 다르다면 해법도 달라져야 할 겁니다.
+
+## 마치며 [#closing]
+
+Lynq가 AI 인프라의 *유일한* 정답이라고 주장하려는 건 아닙니다. 다만 AI 에이전트와 연결해 보면서 "AI가 결정하면 실행은 누가 하나?"라는 질문에 답하는 방법 하나를 찾았습니다.
+
+AI 에이전트 시대에는 어떤 형태로든 "실행 계층"이 필요해 보입니다. 에이전트가 결정하면 무언가가 실행해야 합니다. 그게 API 직접 호출일지, Git 커밋일지, 데이터베이스와 오퍼레이터의 조합일지는... 글쎄요, 상황에 따라 다르겠죠.
+
+비슷한 고민을 하고 있거나 다른 방법을 시도해 봤다면 [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions)에서 들려주세요.

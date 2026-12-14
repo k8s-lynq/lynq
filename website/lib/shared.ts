@@ -1,11 +1,12 @@
+import { msg } from './i18n/config';
 import { createGetUrl } from 'fumadocs-core/source';
 
 export const appName = 'Lynq';
 export const siteUrl = 'https://lynq.sh';
-export const tagline = 'Infrastructure as Data';
+export const tagline = msg('Infrastructure as Data');
 /** One-line definition from POSITIONING.md. Used for meta description, llms.txt and OG cards. */
 export const definition =
-  'Lynq is a Kubernetes operator that provisions and reconciles a set of Kubernetes resources for every active row in your database.';
+  msg('Lynq is a Kubernetes operator that provisions and reconciles a set of Kubernetes resources for every active row in your database.');
 export const docsRoute = '/docs';
 export const docsImageRoute = '/og/docs';
 export const killercodaUrl = 'https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart';

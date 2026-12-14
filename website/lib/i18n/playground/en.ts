@@ -18,7 +18,6 @@ export const en = {
     intro:
       "A guided session on the `customer-web` example: SQL on one side of Lynq, kubectl on the other. Follow the steps or type anything — `help` lists the commands. The table is SQLite in this tab, loaded from the example's `rows.sql`; the cluster is simulated. The LynqHub reads the table with Lynq's own query, and every object is rendered by Lynq's engine compiled to WebAssembly, so what you see is what the controller would apply. For a real cluster, use the [Quick Start](/docs/quickstart); to render from a shell, [`lynq render`](/docs/reference/cli).",
     language: 'Language',
-    docsNote: 'Docs are in English.',
   },
   sample: {
     label: "Beta sample",
@@ -192,7 +191,7 @@ export const en = {
     restored: "Restored your session from this browser. Type reset to start over.",
     datasetLoaded: "Loaded {name} into SQLite, with the LynqHub that maps its columns.",
     fileLoaded: "{file} is loaded into SQLite. Point lynqhub.yaml at its table and columns (table, valueMappings), then run kubectl apply -f lynqhub.yaml.",
-    sqliteOnly: "A .sqlite file runs here only: Lynq reads MySQL. Download rows.sql to load the same table into MySQL.",
+    sqliteOnly: "The .sqlite file runs only in this Playground. Download rows.sql to load the same table into your own database.",
     loadFailed: "Could not load {file}: {error}",
     followSteps: 'Follow the steps, or type help.',
     youreIn: "You're in. Type SQL or kubectl — try `help`.",

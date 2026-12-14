@@ -1,0 +1,306 @@
+---
+title: "LynqForm API 参考"
+description: "LynqForm CRD 的 API 参考：hubId、资源数组、TResource 字段、依赖顺序、creationPolicy 和 deletionPolicy。"
+source: "0243b789f887"
+---
+**Kind：** `LynqForm`  
+**API 版本：** `operator.lynq.sh/v1`  
+**组：** `operator.lynq.sh`
+
+LynqForm 是资源模板。它引用一个 LynqHub，并用 Go 模板定义每个启用的行要创建哪些 Kubernetes 资源。一个 LynqForm 只能引用一个 LynqHub，一个 LynqHub 可以有多个 LynqForm 引用。
+
+→ [模板](/docs/guides/templates) · [策略](/docs/concepts/policies) · [API 索引](/docs/reference/api)
+
+## Spec [#spec]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: my-form
+  namespace: lynq-system
+spec:
+  hubId: string                      # LynqHub name (required)
+
+  rollout:                           # Optional — controls update rollout (v1.1.16+)
+    maxSkew: 0                       # Max simultaneous node updates (0 = unlimited)
+    progressDeadlineSeconds: 600     # Per-node update timeout in seconds
+    restartedAt: ""                  # v1.2.1+: change to restart every node's workloads (like kubectl rollout restart)
+
+  # Resource arrays — each entry follows the TResource structure (see below)
+  serviceAccounts: []
+  deployments: []
+  statefulSets: []
+  daemonSets: []
+  services: []
+  configMaps: []
+  secrets: []
+  persistentVolumeClaims: []
+  jobs: []
+  cronJobs: []
+  ingresses: []
+  podDisruptionBudgets: []
+  networkPolicies: []
+  horizontalPodAutoscalers: []
+  namespaces: []                     # Cluster-scoped; tracked via labels (no ownerReference)
+  manifests: []                      # Raw unstructured resources (CRDs, custom kinds)
+
+  hooks:                             # Optional (v1.2.1+) — lifecycle hook Jobs, see below
+    preApply: []                     # Each entry:
+    postApply: []                    #   id: string               (required)
+    preDelete: []                    #   spec: object             (batch/v1 Job, required)
+    postDelete: []                   #   timeoutSeconds: 600      (1–86400)
+                                     #   failurePolicy: Fail      (Fail | Ignore)
+```
+
+`hooks` 用来在应用每个 LynqNode 的改动前后，以及清理资源前后运行 Job。详见[生命周期钩子](/docs/concepts/lifecycle-hooks)。
+
+## TResource 结构 [#tresource-structure]
+
+每个资源数组中的每一项都是 `TResource`：
+
+```yaml
+id: string                           # Unique ID within this form (required)
+nameTemplate: string                 # Go template for metadata.name (optional; defaults to the spec's metadata.name)
+spec: object                         # Kubernetes resource spec (required)
+
+# Optional — templates
+labelsTemplate:                      # Template-enabled labels, merged over spec.metadata.labels
+  key: "{{ .uid }}-value"
+annotationsTemplate:                 # Template-enabled annotations, merged over spec.metadata.annotations
+  key: value
+targetNamespace: string              # Target namespace; defaults to LynqNode's namespace
+
+# Optional — dependencies
+dependIds: []string                  # IDs of resources that must be applied first
+skipOnDependencyFailure: true        # Skip this resource if any dependency failed (default: true)
+
+# Optional — lifecycle policies (all have defaults)
+creationPolicy: WhenNeeded           # WhenNeeded | Once
+deletionPolicy: Delete               # Delete | Retain
+conflictPolicy: Stuck                # Stuck | Force  (SSA-only — no effect on merge/replace)
+patchStrategy: apply                 # apply | merge | replace
+
+# Optional — readiness
+waitForReady: true                   # Wait for resource ready condition (default: true)
+timeoutSeconds: 300                  # Readiness timeout in seconds (default: 300, max: 3600)
+                                     # Measured from lynq.sh/apply-start-time annotation
+                                     # (preserved across reconciles when spec is unchanged)
+```
+
+### 策略的默认值 [#policy-defaults]
+
+所有策略默认都取最安全的值，只需写出与默认值不同的部分：
+
+| 策略 | 默认值 | 可选值 | 说明 |
+|--------|---------|---------|-------|
+| `creationPolicy` | `WhenNeeded` | `WhenNeeded`、`Once` | |
+| `deletionPolicy` | `Delete` | `Delete`、`Retain` | |
+| `conflictPolicy` | `Stuck` | `Stuck`、`Force` | `Force` 只用于 SSA，`merge` / `replace` 会忽略它 |
+| `patchStrategy` | `apply` | `apply`、`merge`、`replace` | 只有 `apply`（SSA）会保留其他控制器管理的字段 |
+
+→ 详细行为见[策略](/docs/concepts/policies)。
+
+### `nameTemplate` [#nametemplate]
+
+生成 `metadata.name` 的 Go 模板。结果必须是有效的 Kubernetes 名称（小写字母、数字和 `-`），最长 63 个字符。
+
+```yaml
+nameTemplate: "{{ .uid }}-app"
+nameTemplate: "{{ .uid | trunc63 }}"
+nameTemplate: "{{ .uid }}-{{ .planId | default \"basic\" }}"
+```
+
+### `dependIds` [#dependids]
+
+`id` 的数组。只有其中的资源都已应用，本资源才会应用；如果设置了 `waitForReady: true`，还要等它们就绪。Lynq 根据所有 `dependIds` 构建有向无环图，按拓扑排序的顺序应用。有循环依赖时，准入阶段就会拒绝。
+
+```yaml
+- id: configmap
+  nameTemplate: "{{ .uid }}-config"
+  spec: ...
+
+- id: deployment
+  dependIds: [configmap]    # applied only after configmap is ready
+  nameTemplate: "{{ .uid }}-app"
+  spec: ...
+```
+
+### `skipOnDependencyFailure` [#skipondependencyfailure]
+
+决定依赖**失败**时怎么办。失败指应用出错或超时，不包括暂未就绪。
+
+- `true`（默认）：跳过本资源，产生 `DependencySkipped` 事件。
+- `false`：照常应用本资源，产生 `DependencyFailedButProceeding` 事件。
+
+注意：依赖还在启动、尚未就绪时，会**阻塞**依赖它的资源，但不会产生跳过事件。只有依赖转为失败后，`skipOnDependencyFailure` 才起作用。
+
+## 滚动更新配置（v1.1.16+） [#rollout-configuration-v1116]
+
+控制 LynqForm 模板变化时，同时更新多少个 LynqNode。
+
+```yaml
+rollout:
+  maxSkew: 5                   # update at most 5 nodes at a time
+  progressDeadlineSeconds: 600 # report a node update that is not Ready within 10 minutes
+```
+
+<Illustration id="rollout-maxskew" />
+
+**`maxSkew` 的行为：**
+- `0`（默认）：不限制，所有 LynqNode 同时更新
+- `1`：逐个更新
+- `N`：滑动窗口，最多同时更新 N 个 LynqNode
+
+各个 LynqForm 的滚动更新相互独立，即使引用同一个 LynqHub，也互不影响。
+
+**`restartedAt` 的行为（v1.2.1+）：**
+
+把 `restartedAt` 改成新值，就会重启每个 LynqNode 的 Deployment、StatefulSet 和 DaemonSet（`apps/v1`）的 Pod，相当于对每个工作负载执行一次 `kubectl rollout restart`。Lynq 会把该值写入各工作负载 Pod 模板的 `lynq.sh/restarted-at` 注解。这个改动会让 LynqForm 的 generation 变化，因此重启也是一次 LynqForm 滚动更新：由 `maxSkew` 控制节奏，`progressDeadlineSeconds` 同样生效。值不变就不会重启；清空该值会移除注解，因而会再重启一次。`creationPolicy: Once` 的工作负载不会重启。对[生命周期钩子](/docs/concepts/lifecycle-hooks)来说，重启也是新的修订版本：Pod 重启前运行 `preApply`，重启后运行 `postApply`。该值不能包含 `{` 或 `}`，最长 128 个字符。镜像使用 `latest` 这类会变的标签时，可以用它重新部署，见[从 CI 重新部署 latest 镜像](/blog/redeploy-latest-from-ci)。
+
+**`progressDeadlineSeconds` 的行为**（默认 `600`，范围 `60`–`3600`）：
+
+这个期限针对的是 **LynqForm 滚动更新**，即把 LynqNode 更新到 LynqForm 的新 generation，也包括新建的 LynqNode。在已更新到 LynqForm 当前 generation 的 LynqNode 中，只要有一个符合下列任一情况，滚动更新的状态就会变为 `phase: Failed`：
+
+- **已失败**：有失败或冲突的资源，或者处于 `Degraded`（模板、变量、依赖出错，或生命周期钩子失败）；
+- **更新到该 generation 后一直没有就绪**，而且距更新开始已超过 `progressDeadlineSeconds`。`postApply` 钩子运行期间 LynqNode 还没有就绪，所以这段时间也计算在内。
+
+如果 LynqForm 的 generation 没变，只是 LynqHub 更新了 LynqNode 的数据（`hostOrUrl`、`activate` 或额外映射等数据行的值），就不算 LynqForm 滚动更新，也不受这个期限约束。如果 LynqNode 因此始终无法就绪，资源超过 `timeoutSeconds` 后 LynqNode 会报告失败，滚动更新这时才变为 `Failed`。
+
+`status.rollout.message` 会列出相关的 LynqNode（最多 5 个，其余只显示数量）及各自的原因。阶段变为 Failed 时，会产生一次 `RolloutFailed` 警告事件，`lynqform_rollout_phase` 的值为 `2`。等这些 LynqNode 就绪，或者通过新的 LynqForm 改动修复后，阶段会自动离开 `Failed`，并产生 `RolloutRecovered` 事件。
+
+这个期限只针对**从未完成的更新**。LynqNode 更新后就绪过，之后又变为未就绪（排空节点、Pod 丢失、执行 `kubectl rollout restart`），属于正在恢复，不算停滞。无论更新过去了多久，都不会因为超过期限而让滚动更新失败。它也不算正在更新：滚动更新的计数和阶段以下文的完成记录为准，所以在它恢复期间，`Complete` 的滚动更新仍是 `Complete`，`completionTime` 也不变，只是消息中会提到它：`All 126 nodes updated (1 recovering)`。`updatingNodes` 和 `lynqform_rollout_updating_nodes` 只统计尚未完成更新的 LynqNode。正在恢复的 LynqNode 一旦失败，滚动更新仍会立即变为 `Failed`。
+
+`Failed` 只是报告停滞，并不会跳过这个 LynqNode。失败或卡住的 LynqNode 仍占用 `maxSkew` 名额，所以在 `maxSkew: 1` 时，它恢复之前不会更新其他 LynqNode。正在恢复的 LynqNode 也占用名额，因此滚动更新可能显示 `InProgress` 且 `updatingNodes: 0`：它在等待消息中列出的 LynqNode 恢复。要继续滚动更新，请修复该 LynqNode，或撤销 LynqForm 的改动。
+
+完成情况记录在 LynqNode 上：Operator 看到 LynqNode 更新后已按新 spec 就绪，就把注解 `lynq.sh/rollout-completed-generation` 设为 LynqForm 的 generation。每次滚动更新中，每个 LynqNode 只写一次。下次更新到新的 LynqForm generation 时，会在更新 LynqNode 的同一次写入中把它重置为 `""`；只更新数据时，注解保持不变。因此，Operator 重启或切换 leader 后，判断结果不变：已完成的 LynqNode 不会重新计时，未完成的仍从当初更新时算起，而不是从重启时算起。由没有这个注解的旧版 Operator 创建的 LynqNode 视为已完成，只有失败才会让滚动更新停滞。如果回滚到这样的旧版后再次升级，旧版期间更新到新 LynqForm generation 的 LynqNode 仍带着更早 generation 的注解，所以那次滚动更新算作未完成，并开始计时。
+
+Operator 在 LynqHub 每次同步（`syncInterval`）时检查是否完成。如果 LynqNode 更新后先就绪、又变为未就绪，而且都发生在一次同步间隔内，Operator 没有看到它就绪，就算作未完成。
+
+## Status [#status]
+
+```yaml
+status:
+  observedGeneration: int64
+  totalNodes: int32            # Total LynqNodes using this form
+  readyNodes: int32            # LynqNodes with Ready=True
+
+  rollout:                     # Only populated when maxSkew > 0
+    phase: string              # Idle | InProgress | Failed | Complete (Failed: see progressDeadlineSeconds)
+    targetGeneration: int64
+    totalNodes: int32
+    updatedNodes: int32        # Updated to target generation
+    updatingNodes: int32       # Updated, update not completed yet (not counting recovering nodes)
+    readyUpdatedNodes: int32   # Updated AND ready for the updated spec now (observedGeneration caught up)
+                               # updatedNodes - updatingNodes - readyUpdatedNodes = recovering nodes:
+                               # completed the update, not Ready now. Complete counts them as done.
+    startTime: timestamp
+    completionTime: timestamp  # When the rollout completed, or when it turned Failed
+    message: string            # On Failed: the stalled nodes and why; otherwise counts, incl. recovering
+
+  conditions:
+  - type: Valid
+    status: "True" | "False"
+    reason: ValidationPassed | ValidationFailed
+    message: string
+  - type: Applied
+    status: "True" | "False"
+    reason: string
+    message: string
+```
+
+## 校验 [#validation]
+
+准入 Webhook 会检查：
+- `spec.hubId` 不能为空。LynqHub 是否存在由 LynqForm 控制器报告（`HubNotFound` 事件）。`hubId` 创建后不能修改
+- 每个 `TResource.id` 不能为空，且在该 LynqForm 的所有资源和钩子中不能重复
+- `dependIds` 引用的 ID 必须存在于同一个 LynqForm 中
+- `dependIds` 不能形成循环
+- `nameTemplate` 和 `labelsTemplate`/`annotationsTemplate` 必须是有效的 Go 模板，且只调用已定义的函数。检查时只解析、不执行，所以可以使用任何 `extraValueMappings` 变量；如果某一行没有提供该变量，对应的 LynqNode 会在渲染时失败
+- 每个钩子的 `id` 不能为空，且不能重复。CRD 还要求只含小写字母、数字和 `-`，首尾必须是字母或数字，最长 40 个字符
+- 每个钩子的 `spec` 必须是 `batch/v1` 的 `Job`，且设置了 `spec.template`。如果 Job 设置了 `metadata.name`、`generateName` 或 `namespace`，仍可通过，但会给出警告：Job 由 Lynq 命名，并在 LynqNode 所在的命名空间中运行
+
+## 示例 [#example]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: web-app
+  namespace: lynq-system
+spec:
+  hubId: production-nodes
+
+  configMaps:
+  - id: config
+    nameTemplate: "{{ .uid }}-config"
+    spec:
+      apiVersion: v1
+      kind: ConfigMap
+      data:
+        PLAN: "{{ .planId }}"
+        REGION: "{{ .region }}"
+
+  deployments:
+  - id: app
+    dependIds: [config]
+    nameTemplate: "{{ .uid }}-app"
+    creationPolicy: WhenNeeded
+    deletionPolicy: Delete
+    waitForReady: true
+    timeoutSeconds: 300
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: 1
+        selector:
+          matchLabels:
+            app: "{{ .uid }}"
+        template:
+          metadata:
+            labels:
+              app: "{{ .uid }}"
+          spec:
+            containers:
+            - name: app
+              image: myapp:latest
+              envFrom:
+              - configMapRef:
+                  name: "{{ .uid }}-config"
+
+  services:
+  - id: svc
+    nameTemplate: "{{ .uid }}-svc"
+    waitForReady: false
+    spec:
+      apiVersion: v1
+      kind: Service
+      spec:
+        selector:
+          app: "{{ .uid }}"
+        ports:
+        - port: 80
+          targetPort: 8080
+```
+
+## 全部字段 [#all-fields]
+
+以下是 CRD 接受的所有字段，来自已安装的 schema。需要解释的字段，上文都有说明。
+
+### Spec [#spec-1]
+
+<CrdFields kind="LynqForm" root="spec" />
+
+### Status [#status-1]
+
+<CrdFields kind="LynqForm" root="status" />
+
+## 另请参阅 [#see-also]
+
+- [模板](/docs/guides/templates)：模板语法、函数和变量
+- [策略](/docs/concepts/policies)：策略行为和推荐组合
+- [依赖](/docs/concepts/dependencies)：依赖顺序和失败处理
+- [LynqHub API](/docs/reference/lynqhub)：数据源和同步配置
+- [LynqNode API](/docs/reference/lynqnode)：实例状态和生命周期
+- [API 索引](/docs/reference/api)：通用类型和 kubectl 速查

@@ -1,4 +1,5 @@
 import type { CompareMatrix as Matrix } from '@/lib/source';
+import { t } from '@/lib/i18n/server';
 import { InlineMarkdown } from '@/components/inline-markdown';
 import { CompareControls } from '@/components/compare-controls';
 
@@ -27,11 +28,11 @@ export function CompareMatrix({ matrix, tool }: { matrix: Matrix; tool: string }
   return (
     <div className="cmp" data-filter="all">
       <CompareControls tool={tool} />
-      <ul className="cmp-legend" aria-label="What the marks mean">
-        <li><Glyph glyph="auto" side="lynq" />Built in</li>
-        <li><Glyph glyph="script" side="lynq" />You run or script it</li>
-        <li><Glyph glyph="none" side="lynq" />Not available</li>
-        <li><Glyph glyph="together" side="lynq" />Works with the other</li>
+      <ul className="cmp-legend" aria-label={t('What the marks mean')}>
+        <li><Glyph glyph="auto" side="lynq" />{t('Built in')}</li>
+        <li><Glyph glyph="script" side="lynq" />{t('You run or script it')}</li>
+        <li><Glyph glyph="none" side="lynq" />{t('Not available')}</li>
+        <li><Glyph glyph="together" side="lynq" />{t('Works with the other')}</li>
       </ul>
       <div className="cmp-head" aria-hidden="true">
         <span />
@@ -101,7 +102,7 @@ function Pane({ side, s, name }: { side: 'tool' | 'lynq'; s: Side; name: string 
           return (
             <span key={i} className="cmp-ln" data-kind={m.kind}>
               <i aria-hidden="true">{m.prompt}</i>
-              {m.kind === 'void' ? text || 'nothing to type' : text}
+              {m.kind === 'void' ? text || t('nothing to type') : text}
               {'\n'}
             </span>
           );

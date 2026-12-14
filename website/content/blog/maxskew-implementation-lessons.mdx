@@ -318,7 +318,7 @@ status:
 status: {}
 ```
 
-Currently, Lynq treats CRs as "Apply success = Ready". But this is risky. Applying an `InnoDBCluster` doesn't mean the MySQL cluster is actually Ready. Cluster setup can take several minutes.
+Currently, Lynq treats a CR with no `status.conditions` as Ready once the apply succeeds. But this is risky. Applying an `InnoDBCluster` doesn't mean the MySQL cluster is actually Ready. Cluster setup can take several minutes.
 
 ### Potential Solutions
 

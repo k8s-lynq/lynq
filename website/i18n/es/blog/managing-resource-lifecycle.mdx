@@ -1,0 +1,347 @@
+---
+title: "5 errores con el ciclo de vida en Kubernetes y cómo los evitan las políticas de Lynq"
+description: Cinco problemas que aparecen cuando gestionas cientos de recursos de Kubernetes casi iguales, y la política de Lynq que evita cada uno.
+date: 2025-12-18
+author: Tim Kang
+tags:
+  - Policies
+  - Resource Lifecycle
+  - Kubernetes
+source: "300992aeb1a2"
+---
+A pequeña escala, gestionar recursos de Kubernetes a mano funciona bien. Pero cuando tienes cientos de recursos casi iguales (como en una plataforma SaaS multi-tenant), las cosas se rompen de formas que no esperabas.
+
+Estos son cinco de esos problemas, con la política de Lynq que evita cada uno.
+
+## Cómo funciona Lynq, en breve [#how-lynq-works-quick-overview]
+
+Primero, un resumen rápido:
+
+<Illustration id="lynq-loop" />
+
+Lynq lee datos de una base de datos (LynqHub), aplica una plantilla (LynqForm) a cada fila y crea los recursos de Kubernetes (mediante un LynqNode). Cuando se añade una fila, se crean sus recursos. Cuando se borra, se limpian.
+
+Con cientos de filas, importa tanto cómo se crean, se actualizan y se eliminan los recursos como que existan.
+
+## Problema 1: el Job de inicialización que se ejecutó 47 veces [#problem-1-the-init-job-that-ran-47-times]
+
+### Qué pasó [#what-happened]
+
+Un equipo puso en su plantilla un Job para inicializar la base de datos:
+
+```yaml
+jobs:
+  - id: db-init
+    nameTemplate: "{{ .uid }}-db-init"
+    spec:
+      apiVersion: batch/v1
+      kind: Job
+      spec:
+        template:
+          spec:
+            containers:
+            - name: init
+              image: postgres:15
+              command: ["psql", "-c", "CREATE DATABASE app;"]
+            restartPolicy: Never
+```
+
+En el primer despliegue, el Job se ejecutó sin problemas.
+
+Después, alguien cambió la plantilla para corregir una errata en otro recurso. El Job se ejecutó otra vez. Y otra. Cada cambio en la plantilla lo lanzaba de nuevo, para intentar crear una base de datos que ya existía.
+
+En un mes se ejecutó 47 veces, en más de 200 tenants.
+
+### La causa [#the-root-cause]
+
+El valor predeterminado de `creationPolicy` en Lynq es `WhenNeeded`: los recursos se reaplican cada vez que cambia la plantilla. Es lo correcto para un Deployment, que siempre debe reflejar el último spec. Para un Job que solo debe ejecutarse una vez, no.
+
+### La solución: `creationPolicy: Once` [#the-solution-creationpolicy-once]
+
+```yaml
+jobs:
+  - id: db-init
+    creationPolicy: Once  # Created once; later template changes are not applied
+    nameTemplate: "{{ .uid }}-db-init"
+    spec:
+      # ...
+```
+
+Con `Once`, Lynq crea el recurso en la primera reconciliación y lo marca con la anotación `lynq.sh/created-once`. Mientras el recurso exista con esa anotación, los cambios de la plantilla no se le aplican. Si alguien lo borra, Lynq lo crea de nuevo en la siguiente reconciliación, con la plantilla actual.
+
+<Illustration id="creation-policy" />
+
+### Cuándo usar cada política [#when-to-use-each-policy]
+
+| Caso | Política | Por qué |
+|----------|--------|-----|
+| Deployment de una aplicación | `WhenNeeded` | Siempre debe coincidir con la plantilla |
+| ConfigMap con la configuración | `WhenNeeded` | La configuración debe estar al día |
+| Job de migración de base de datos | `Once` | Solo debe ejecutarse una vez |
+| Script de arranque inicial | `Once` | Solo se inicializa una vez |
+| Secret con un certificado | `Once` | Para no regenerar certificados que ya existen |
+
+> **Actualización:** Lynq ya tiene [hooks de ciclo de vida](/docs/concepts/lifecycle-hooks). Ejecuta las migraciones en un hook `preApply`: se ejecuta una vez por revisión del nodo, así que también se ejecuta la migración de la siguiente versión, y no se aplica nada de esa revisión hasta que termina bien. Deja `Once` para los recursos que solo hacen falta al arrancar por primera vez.
+
+## Problema 2: los datos de un cliente que desaparecieron [#problem-2-the-customer-data-that-vanished]
+
+### Qué pasó [#what-happened-1]
+
+Una plataforma SaaS guardaba en PersistentVolumeClaims los archivos que subían sus clientes. Cuando un cliente canceló su suscripción, se borró su fila de la base de datos y Lynq limpió todos los recursos asociados, incluido el PVC con 3 años de datos.
+
+Tiempo después, el cliente renovó. Sus datos ya no estaban.
+
+### La causa [#the-root-cause-1]
+
+El valor predeterminado de `deletionPolicy` en Lynq es `Delete`: cuando se elimina un LynqNode, la recolección de basura de Kubernetes elimina todos sus recursos mediante sus ownerReferences. Es lo correcto para Deployments y Services, pero no para datos que deben sobrevivir a la fila.
+
+### La solución: `deletionPolicy: Retain` [#the-solution-deletionpolicy-retain]
+
+```yaml
+persistentVolumeClaims:
+  - id: customer-data
+    deletionPolicy: Retain  # Never auto-delete, even if tenant is removed
+    nameTemplate: "{{ .uid }}-data"
+    spec:
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 100Gi
+```
+
+Con `Retain`, Lynq hace el seguimiento del recurso con etiquetas en lugar de ownerReferences. Cuando se elimina el LynqNode, el recurso se queda en el clúster, marcado como huérfano:
+
+```yaml
+metadata:
+  labels:
+    lynq.sh/orphaned: "true"
+  annotations:
+    lynq.sh/orphaned-at: "2025-01-15T10:30:00Z"
+    lynq.sh/orphaned-reason: "LynqNodeDeleted"
+```
+
+<Illustration id="deletion-policy" />
+
+### Gestionar los recursos huérfanos [#managing-orphaned-resources]
+
+Los recursos con `Retain` no se eliminan solos, así que necesitas un proceso de limpieza:
+
+```bash
+# Find all orphaned resources
+kubectl get pvc -A -l lynq.sh/orphaned=true
+
+# Find resources orphaned more than 90 days ago (manual filtering)
+kubectl get pvc -A -l lynq.sh/orphaned=true -o json | \
+  jq '.items[] | select(.metadata.annotations["lynq.sh/orphaned-at"] < "2024-10-01")'
+```
+
+**Consejo:** programa una tarea que revise de vez en cuando los recursos huérfanos, aplique tu política de conservación de datos y borre lo que ya no haga falta.
+
+## Problema 3: la guerra silenciosa de sobrescrituras [#problem-3-the-silent-overwrite-war]
+
+### Qué pasó [#what-happened-2]
+
+El equipo A gestionaba con Lynq los Deployments de sus aplicaciones. El equipo B creó a mano, para unas pruebas, un Deployment con el mismo nombre. Cuando Lynq reconcilió, se apropió sin avisar del Deployment del equipo B y sustituyó su configuración de pruebas por el spec de la plantilla.
+
+El equipo B pasó horas intentando entender por qué desaparecían sus cambios.
+
+### La causa [#the-root-cause-2]
+
+Con el comportamiento predeterminado de Server-Side Apply, si aplicas un recurso, pasas a ser propietario de los campos que indicaste. Si otro sistema tenía otros valores en esos campos, ganan los tuyos.
+
+### La solución: `conflictPolicy: Stuck` [#the-solution-conflictpolicy-stuck]
+
+```yaml
+deployments:
+  - id: app
+    conflictPolicy: Stuck  # Stop if someone else owns this resource
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ...
+```
+
+Con `Stuck` (el valor predeterminado), Lynq detecta el conflicto y deja de reconciliar ese recurso. El LynqNode queda en `Degraded` y se emite un evento:
+
+```
+ResourceConflict: Resource conflict detected for default/acme-app
+(Kind: Deployment, Policy: Stuck). Another controller owns this resource.
+```
+
+<Illustration id="conflict-policy" />
+
+### Cuándo usar `Force` [#when-to-use-force]
+
+A veces *sí* quieres que Lynq se quede con el recurso. Por ejemplo, al migrar desde otra herramienta:
+
+```yaml
+deployments:
+  - id: app
+    conflictPolicy: Force  # Take ownership even if someone else has it
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ...
+```
+
+Con `Force`, Lynq usa Server-Side Apply con `force=true` para hacerse propietario. Úsalo a conciencia, no por costumbre.
+
+| Caso | Política | Por qué |
+|----------|--------|-----|
+| Operación normal | `Stuck` | Detecta los conflictos pronto |
+| Migración desde Helm o Kustomize | `Force` | Quieres tomar el control |
+| Recursos compartidos | `Stuck` | Para no pisar a nadie |
+| Lynq es el único propietario | `Force` | No hay otros controladores |
+
+## Problema 4: el HPA que dejó de funcionar [#problem-4-the-hpa-that-stopped-working]
+
+### Qué pasó [#what-happened-3]
+
+Un equipo configuró un HorizontalPodAutoscaler para gestionar las réplicas de su Deployment. La plantilla de Lynq decía `replicas: 3`. Cada vez que Lynq reconciliaba, volvía a poner 3 réplicas y peleaba con el HPA.
+
+Con carga, el HPA subía a 10 réplicas. Segundos después, Lynq las bajaba a 3. El número de réplicas no dejaba de oscilar entre los dos valores.
+
+### La causa [#the-root-cause-3]
+
+Server-Side Apply registra quién es el propietario de cada campo. Cuando Lynq aplica una plantilla con `replicas: 3`, ese campo pasa a ser suyo. Cuando el HPA intenta cambiar las réplicas, hay un conflicto.
+
+### La solución: `patchStrategy` y saber de quién es cada campo [#the-solution-patchstrategy-and-field-awareness]
+
+**Opción 1: no indicar las réplicas en la plantilla**
+
+Lo más simple es no incluir el campo que causa el conflicto:
+
+```yaml
+deployments:
+  - id: app
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        # replicas: 3  # Don't specify - let HPA manage it
+        selector:
+          matchLabels:
+            app: myapp
+        template:
+          # ...
+```
+
+**Opción 2: usar `creationPolicy: Once`**
+
+Si necesitas un número inicial de réplicas, pero quieres que después las gestione el HPA:
+
+```yaml
+deployments:
+  - id: app
+    creationPolicy: Once  # Set initial state, then hands-off
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: 3  # Initial value only
+        # ...
+```
+
+**Opción 3: usar `ignoreFields` (v1.1.4+)**
+
+Para un control más fino, ignora campos concretos al reconciliar:
+
+```yaml
+deployments:
+  - id: app
+    ignoreFields:
+      - "$.spec.replicas"  # Ignore this field during updates
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ...
+```
+
+### Opciones de PatchStrategy [#patchstrategy-options]
+
+Cada estrategia actualiza de una forma:
+
+| Estrategia | Comportamiento | Cuándo usarla |
+|----------|----------|----------|
+| `apply` (predeterminada) | Server-Side Apply, con propietario por campo | La mayoría de los recursos |
+| `merge` | Strategic merge patch, conserva los campos que no indicas | Compatibilidad con sistemas antiguos |
+| `replace` | Reemplazo completo, elimina los campos que no indicas | ConfigMaps que deben quedar exactamente así |
+
+## Problema 5: el cambio de plantilla que lo tumbó todo [#problem-5-the-template-change-that-brought-down-everything]
+
+### Qué pasó [#what-happened-4]
+
+Alguien del equipo actualizó la imagen del contenedor en la plantilla de un LynqForm que gestionaba 500 tenants. En segundos, los 500 Deployments empezaron su rollout a la vez.
+
+El registro de imágenes no soportó 500 descargas simultáneas. El API server de Kubernetes se saturó de actualizaciones. La red se quedó sin ancho de banda.
+
+Y la imagen nueva tenía un bug sutil. Cuando alguien se dio cuenta, ya afectaba a los 500 tenants.
+
+### La causa [#the-root-cause-4]
+
+Cuando cambia la plantilla de un LynqForm, Lynq reconcilia todos los LynqNodes que la usan. Si nada lo limita, lo hace de una sola vez.
+
+### La solución: `maxSkew` [#the-solution-maxskew]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: production-form
+spec:
+  hubId: production-hub
+  rollout:
+    maxSkew: 10  # Only 10 nodes updating at any time
+  # ... resource arrays
+```
+
+Con `maxSkew: 10`, Lynq actualiza como mucho 10 nodos a la vez. Solo empieza con el siguiente cuando uno de los que se están actualizando llega a Ready, así que un nodo que no lo consigue conserva su cupo.
+
+<Illustration id="rollout-maxskew" />
+
+### Cómo calcular maxSkew [#calculating-maxskew]
+
+Piensa en lo que aguanta tu infraestructura:
+
+| Factor | Qué tener en cuenta |
+|--------|---------------|
+| Ancho de banda del registro de imágenes | ¿Cuántas descargas simultáneas soporta? |
+| Carga del API server | ¿Cuántas actualizaciones a la vez? |
+| Alcance aceptable de un fallo | Si la versión nueva tiene un bug, ¿a cuántos tenants puede afectar antes de que lo notes? |
+| Duración del rollout | 500 nodos con maxSkew=10 tardan, como mínimo, 50 veces lo que tarda un nodo |
+
+**Regla práctica:** empieza con un 5-10 % del total de nodos. Con 500 nodos, `maxSkew: 25-50` te da tiempo de detectar un problema antes de que el rollout llegue a todos.
+
+Si quieres saber cómo implementamos maxSkew y qué casos límite encontramos, lee [Cómo implementamos maxSkew: actualizar cientos de nodos sin sustos](/blog/maxskew-implementation-lessons).
+
+## Las cinco políticas, en resumen [#the-five-policies-summary]
+
+Cada problema, el comportamiento predeterminado que lo causa y la política que lo evita:
+
+| Problema | Comportamiento predeterminado | Política | Qué consigues |
+|---------|------------------|--------|----------------|
+| El Job de inicialización se repite | `WhenNeeded` | `creationPolicy: Once` | Se ejecuta una sola vez |
+| Los datos se eliminan con el tenant | `Delete` | `deletionPolicy: Retain` | Los datos se conservan |
+| Un recurso se sobrescribe en silencio | `Stuck` (ya es el predeterminado) | `conflictPolicy: Stuck` | Se detecta el conflicto |
+| El HPA pelea con la plantilla | Aplicar todos los campos | `ignoreFields` / `patchStrategy` | Control campo por campo |
+| Un cambio afecta a todos | Todo a la vez | `maxSkew` | Rollout gradual |
+
+## Lo que aprendimos [#lessons]
+
+1. **Los valores predeterminados prefieren mantener los recursos al día antes que protegerlos.** `WhenNeeded` y `Delete` son razonables para casi todo, pero pueden ser peligrosos con Jobs y datos.
+
+2. **Piensa en el ciclo de vida al diseñar.** Poner las políticas después de un incidente duele. Pregúntate, con cada recurso, qué debería pasar cuando se elimine.
+
+3. **Mejor un conflicto a la vista que una sobrescritura en silencio.** Con `Stuck`, Lynq se detiene y avisa del conflicto en lugar de pisar los campos de otro propietario.
+
+4. **Limita los cambios que tocan cientos de recursos.** `maxSkew` limita cuántos nodos actualiza a la vez un cambio de plantilla y, por tanto, a cuántos llega un cambio malo.
+
+5. **Prueba las eliminaciones.** Casi todos los equipos prueban a fondo la creación, pero nunca lo que pasa cuando algo se elimina.
+
+---
+
+La documentación completa está en [Políticas](/docs/concepts/policies). Para ver ejemplos más detallados, con diagramas, consulta los [ejemplos de políticas](/docs/guides/policy-recipes).
+
+*¿Te has topado con algún problema de ciclo de vida que no mencionamos? Cuéntanoslo en [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions).*

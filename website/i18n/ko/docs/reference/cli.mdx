@@ -1,0 +1,64 @@
+---
+title: "lynq render(CLI)"
+description: "클러스터와 데이터베이스 없이, CSV나 JSON 파일의 행으로 LynqForm을 렌더링해 Lynq가 적용할 오브젝트를 출력합니다. 컨트롤러와 같은 렌더링 코드를 씁니다."
+source: "57d2a55c06c6"
+---
+`lynq render`는 활성 행마다 Lynq가 만들 오브젝트를 출력합니다. 템플릿을 모두 렌더링한 결과를 적용 순서대로 보여 줍니다. 클러스터나 데이터베이스는 필요 없습니다. 컨트롤러와 같은 렌더링 코드(`internal/render`)를 쓰므로 출력과 오류도 LynqNode에서 실제로 보게 될 것과 같습니다.
+
+LynqForm을 적용하기 전이나 CI에서 검사할 때, 또는 새 컬럼이 어떤 영향을 주는지 볼 때 쓰세요. 브라우저에서는 [플레이그라운드](/playground)로 똑같이 해 볼 수 있습니다.
+
+## 설치 [#install]
+
+`lynq render`는 Lynq 1.2.0부터 제공합니다. Go로 설치하세요.
+
+```bash
+go install github.com/k8s-lynq/lynq/cmd/lynq@latest
+```
+
+## 예제 [#example]
+
+저장소의 `examples/customer-web`에서 테이블을 CSV 파일로 바꿔 실행한 예입니다.
+
+<CliExample part="csv" />
+
+<CliExample part="output" />
+
+`beta`는 비활성이므로 아무것도 만들지 않습니다. 오브젝트마다 LynqNode와 리소스 ID가 주석으로 붙습니다.
+
+## 행 데이터 [#rows]
+
+`--rows`에는 헤더 행이 있는 CSV 파일이나 JSON 객체 배열을 넣습니다. 키는 데이터베이스와 마찬가지로 **컬럼 이름**입니다. 데이터소스를 읽을 때처럼 LynqHub의 `valueMappings`와 `extraValueMappings`에 따라 컬럼을 템플릿 변수로 매핑합니다.
+
+| 파일의 값 | 읽는 값 |
+|---|---|
+| CSV 셀 | 적힌 그대로의 문자열 |
+| JSON `true` / `false` | `"1"` / `"0"` |
+| JSON 숫자 | Go의 기본 표기. `123456`과 `1.5`는 그대로, `1000000` 이상은 `1e+06` 형식. 큰 수를 그대로 쓰려면 따옴표로 감싸세요 |
+| JSON `null` | `""` |
+
+LynqHub와 같은 규칙으로, `activate` 컬럼이 `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes` 중 하나이면 활성 행입니다.
+
+## 플래그 [#flags]
+
+| 플래그 | 설명 |
+|---|---|
+| `--hub` | LynqHub 매니페스트(필수) |
+| `-f` | LynqForm 매니페스트. LynqForm이 여러 개면 반복해서 지정(필수) |
+| `--rows` | 행 파일. `.csv` 또는 `.json`(필수) |
+| `--namespace` | 매니페스트에 네임스페이스가 없을 때 쓸 LynqHub의 네임스페이스(기본값 `default`). LynqNode와, `targetNamespace`가 없는 리소스도 여기에 만듦 |
+| `-o` | `yaml`(기본값)은 오브젝트만, `json`은 의존성 단계, 비활성 행, 오류를 포함한 전체 결과를 출력 |
+
+## 출력하지 않는 것 [#what-it-does-not-show]
+
+- **적용할 때 붙는 메타데이터.** Lynq는 리소스를 적용할 때 ownerReference와 `lynq.sh/applied-hash` 같은 자체 어노테이션을 붙입니다. 다른 네임스페이스의 리소스와 Namespace에는 ownerReference 대신 추적 레이블을 붙입니다. `lynq render`는 이런 값이 붙기 전의 오브젝트를 보여 줍니다.
+- **클러스터 상태.** 준비 상태, 기존 오브젝트와의 충돌, 정책 동작(`creationPolicy`, `conflictPolicy`)은 클러스터가 있어야 확인할 수 있습니다.
+- **라이프사이클 훅.** `spec.hooks`의 Job은 렌더링하지 않습니다. 훅의 템플릿 오류는 `.hook.*`나 `.deleteReason`의 오류까지 포함해, 훅이 실행될 때에야 LynqNode의 `HookFailed` 이벤트로 드러납니다.
+- **Admission 검증.** LynqForm을 검증 웹훅으로 확인하지 않으므로, 웹훅이 거부할 LynqForm도 렌더링될 수 있습니다. 다만 렌더링할 때 의존성 그래프를 만들기 때문에 순환 의존성과 존재하지 않는 `dependIds`는 알려 줍니다.
+
+## 종료 코드 [#exit-status]
+
+`-o yaml`(기본값)이면, 모든 오브젝트를 렌더링했을 때 `0`입니다. 렌더링에 실패한 리소스나 의존 리소스의 실패로 건너뛸 리소스(`skipOnDependencyFailure`, 기본값 true)가 있으면 `1`이고, 그 리소스 자리에는 오브젝트 대신 `#` 주석을 출력합니다.
+
+`-o json`이면, 결과를 출력했을 때 항상 `0`입니다. 오류는 결과의 필드에 들어 있으므로 CI에서 직접 확인해야 합니다.
+
+두 형식 모두 입력을 읽지 못하면 `1`이며, 오류는 stderr에 `lynq render: …` 형식으로 나옵니다. `render` 하위 명령 없이 실행하면 `2`입니다.

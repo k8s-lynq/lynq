@@ -1,0 +1,579 @@
+---
+title: "Prometheus 쿼리 예시"
+description: "Lynq 메트릭을 조회하는 PromQL 예시. LynqNode 상태, 충돌, 실패, reconcile 성능, LynqHub 상태, 용량을 확인합니다."
+source: "fd1f0283ab23"
+---
+LynqNode 상태, 충돌, 실패, reconcile 성능, LynqHub 상태, 용량을 확인하는 PromQL 쿼리를 모았습니다.
+
+Lynq 메트릭은 `:8443/metrics`에서 제공합니다. 설정 방법과 전체 메트릭 목록은 [모니터링](/docs/operate/monitoring)을 참고하세요.
+
+## LynqNode 상태 [#node-health]
+
+### Ready인 LynqNode [#check-ready-nodes]
+
+```promql
+# All ready nodes
+lynqnode_condition_status{type="Ready"} == 1
+
+# Count ready nodes
+count(lynqnode_condition_status{type="Ready"} == 1)
+
+# Percentage of ready nodes
+count(lynqnode_condition_status{type="Ready"} == 1) / count(lynqnode_condition_status{type="Ready"}) * 100
+```
+
+### Ready가 아닌 LynqNode [#check-not-ready-nodes]
+
+```promql
+# All not ready nodes
+lynqnode_condition_status{type="Ready"} != 1
+
+# Count not ready nodes
+count(lynqnode_condition_status{type="Ready"} != 1)
+
+# List not ready nodes with details
+lynqnode_condition_status{type="Ready"} != 1
+```
+
+### Degraded인 LynqNode [#check-degraded-nodes]
+
+```promql
+# All degraded nodes
+lynqnode_degraded_status == 1
+
+# Count degraded nodes
+count(lynqnode_degraded_status == 1)
+
+# Degraded nodes by reason
+sum(lynqnode_degraded_status) by (reason)
+
+# Top 10 degraded nodes
+topk(10, lynqnode_degraded_status)
+
+# Count by specific degraded reason
+sum(lynqnode_degraded_status{reason="ResourceFailures"})
+
+# Not-ready nodes (not-ready alone is Ready=False/NotAllResourcesReady, never Degraded)
+lynqnode_condition_status{type="Ready"} == 0
+
+# Nodes with resource failures only
+lynqnode_degraded_status{reason="ResourceFailures"} == 1
+
+# Nodes with conflicts only
+lynqnode_degraded_status{reason="ResourceConflicts"} == 1
+
+# Nodes with both failures and conflicts
+lynqnode_degraded_status{reason="ResourceFailuresAndConflicts"} == 1
+
+# Nodes with a failed lifecycle hook
+lynqnode_degraded_status{reason="HookFailed"} == 1
+```
+
+### LynqNode별 리소스 상태 [#resource-health-by-node]
+
+```promql
+# Ready resources per node
+lynqnode_resources_ready
+
+# Failed resources per node
+lynqnode_resources_failed
+
+# Resource readiness percentage per node
+(lynqnode_resources_ready / lynqnode_resources_desired) * 100
+
+# Nodes with 100% resources ready
+(lynqnode_resources_ready / lynqnode_resources_desired) == 1
+```
+
+## 충돌 [#conflict-monitoring]
+
+### 현재 충돌 [#current-conflicts]
+
+```promql
+# Total resources currently in conflict
+sum(lynqnode_resources_conflicted)
+
+# Nodes with conflicts
+lynqnode_resources_conflicted > 0
+
+# Top 10 nodes with most conflicts
+topk(10, lynqnode_resources_conflicted)
+
+# Conflict percentage per node
+(lynqnode_resources_conflicted / lynqnode_resources_desired) * 100
+```
+
+### 충돌 발생률 [#conflict-rate]
+
+```promql
+# Conflict rate (conflicts per second)
+rate(lynqnode_conflicts_total[5m])
+
+# Conflict rate per node
+sum(rate(lynqnode_conflicts_total[5m])) by (lynqnode)
+
+# Conflict rate by resource kind
+sum(rate(lynqnode_conflicts_total[5m])) by (resource_kind)
+
+# Conflict rate by policy
+sum(rate(lynqnode_conflicts_total[5m])) by (conflict_policy)
+```
+
+### 충돌 추이 [#historical-conflicts]
+
+```promql
+# Total conflicts in last hour
+increase(lynqnode_conflicts_total[1h])
+
+# Total conflicts in last 24 hours
+increase(lynqnode_conflicts_total[24h])
+
+# Conflicts over time (5m windows)
+sum(increase(lynqnode_conflicts_total[5m])) by (lynqnode)
+```
+
+### 충돌 정책별 분석 [#conflict-policy-analysis]
+
+```promql
+# Conflicts by policy type
+sum(lynqnode_conflicts_total) by (conflict_policy)
+
+# Force policy usage rate
+rate(lynqnode_conflicts_total{conflict_policy="Force"}[5m])
+
+# Stuck policy conflicts
+rate(lynqnode_conflicts_total{conflict_policy="Stuck"}[5m])
+```
+
+## 실패 [#failure-detection]
+
+### 실패한 리소스 [#failed-resources]
+
+`lynqnode_resources_failed`는 실패한 리소스 수입니다. 템플릿을 렌더링하지 못했거나, API 서버가
+적용을 거부했거나, 제한 시간 안에 준비되지 않은 리소스를 셉니다. 충돌은 `lynqnode_resources_conflicted`에서 따로 셉니다.
+원하는 상태가 아닌 리소스를 모두 구하려면 두 값을 더하세요.
+`lynqnode_resources_failed + lynqnode_resources_conflicted`
+
+```promql
+# Total failed resources
+sum(lynqnode_resources_failed)
+
+# Nodes with failed resources
+lynqnode_resources_failed > 0
+
+# Top 10 nodes with most failures
+topk(10, lynqnode_resources_failed)
+
+# Failure rate per node
+(lynqnode_resources_failed / lynqnode_resources_desired) * 100
+```
+
+### 실패 추이 [#failure-trends]
+
+```promql
+# Failed resources over time
+lynqnode_resources_failed
+
+# Increase in failures (last 1h)
+increase(lynqnode_resources_failed[1h])
+
+# Average failures per node
+avg(lynqnode_resources_failed)
+```
+
+### 심각한 실패 [#critical-failures]
+
+```promql
+# Nodes with >50% resources failed
+(lynqnode_resources_failed / lynqnode_resources_desired) > 0.5
+
+# Nodes with >5 failed resources
+lynqnode_resources_failed > 5
+
+# Nodes that are both degraded and have failures
+lynqnode_degraded_status == 1 and lynqnode_resources_failed > 0
+```
+
+## 성능 [#performance-monitoring]
+
+### Reconcile 소요 시간 [#reconciliation-duration]
+
+```promql
+# P50 reconciliation duration
+histogram_quantile(0.50, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
+
+# P95 reconciliation duration
+histogram_quantile(0.95, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
+
+# P99 reconciliation duration
+histogram_quantile(0.99, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
+
+# Max reconciliation duration
+histogram_quantile(1.0, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
+```
+
+### Reconcile 빈도 [#reconciliation-rate]
+
+```promql
+# Total reconciliation rate
+rate(lynqnode_reconcile_duration_seconds_count[5m])
+
+# Success rate
+rate(lynqnode_reconcile_duration_seconds_count{result="success"}[5m])
+
+# Error rate
+rate(lynqnode_reconcile_duration_seconds_count{result="error"}[5m])
+
+# Success percentage
+(rate(lynqnode_reconcile_duration_seconds_count{result="success"}[5m]) / rate(lynqnode_reconcile_duration_seconds_count[5m])) * 100
+```
+
+### 적용 성능 [#apply-performance]
+
+```promql
+# Apply rate by result
+sum(rate(apply_attempts_total[5m])) by (result)
+
+# Apply rate by resource kind
+sum(rate(apply_attempts_total[5m])) by (kind)
+
+# Apply success rate
+rate(apply_attempts_total{result="success"}[5m]) / rate(apply_attempts_total[5m])
+
+# Failed applies by kind
+sum(rate(apply_attempts_total{result="error"}[5m])) by (kind)
+```
+
+## LynqHub 상태 [#hub-health]
+
+### 현재 상태 [#hub-status]
+
+```promql
+# Desired nodes per hub
+hub_desired
+
+# Ready nodes per hub
+hub_ready
+
+# Failed nodes per hub
+hub_failed
+
+# Hub health percentage
+(hub_ready / hub_desired) * 100
+```
+
+### 용량 [#hub-capacity]
+
+```promql
+# Total desired nodes across all registries
+sum(hub_desired)
+
+# Total ready nodes across all registries
+sum(hub_ready)
+
+# Total failed nodes across all registries
+sum(hub_failed)
+
+# Overall health percentage
+(sum(hub_ready) / sum(hub_desired)) * 100
+```
+
+### 추이 [#hub-trends]
+
+```promql
+# Hub health over time
+(hub_ready / hub_desired) * 100
+
+# Registries with >90% health
+(hub_ready / hub_desired) > 0.9
+
+# Unhealthy registries (<80% ready)
+(hub_ready / hub_desired) < 0.8
+```
+
+## 롤아웃 [#rollouts]
+
+`lynqform_rollout_phase`는 단계를 숫자로 나타냅니다. 0은 Idle, 1은 InProgress, 2는 Failed, 3은 Complete입니다.
+
+```promql
+# LynqForms whose rollout is stalled
+lynqform_rollout_phase == 2
+
+# Rollout progress per LynqForm (percent of nodes that completed the update)
+lynqform_rollout_progress
+
+# Nodes updating now, per LynqForm (compare with maxSkew)
+lynqform_rollout_updating_nodes
+```
+
+## 라이프사이클 훅 [#lifecycle-hooks]
+
+[라이프사이클 훅](/docs/concepts/lifecycle-hooks)을 조회하는 쿼리입니다. `stage` 레이블의 값은 `preapply`, `postapply`, `predelete`, `postdelete`처럼 소문자입니다.
+
+```promql
+# Hooks that failed and were not retried or superseded
+max by (lynqnode, namespace, stage, hook) (lynqnode_hook_failed) > 0
+
+# Hook Jobs running now, by namespace and stage
+sum by (namespace, stage) (lynqnode_hook_running)
+
+# Seconds each running hook has been running
+(time() - lynqnode_hook_started_timestamp_seconds)
+  and on (lynqnode, namespace, stage, hook) lynqnode_hook_running == 1
+
+# Hook results in the last hour (succeeded, failed, timeout)
+sum by (stage, hook, result) (increase(lynqnode_hook_runs_total[1h]))
+
+# p95 hook duration by stage
+histogram_quantile(0.95, sum by (le, stage) (rate(lynqnode_hook_duration_seconds_bucket[1h])))
+
+# Hooks skipped or whose failure was ignored, by reason
+sum by (namespace, stage, reason) (increase(lynqnode_hook_skipped_total[1h]))
+
+# Delete hooks on their third or later attempt
+lynqnode_hook_attempt{stage=~"predelete|postdelete"} >= 3
+```
+
+## 용량 계획 [#capacity-planning]
+
+### 리소스 수 [#resource-counts]
+
+```promql
+# Total desired resources across all nodes
+sum(lynqnode_resources_desired)
+
+# Total ready resources
+sum(lynqnode_resources_ready)
+
+# Total failed resources
+sum(lynqnode_resources_failed)
+
+# Total conflicted resources
+sum(lynqnode_resources_conflicted)
+```
+
+### 증가 추이 [#growth-trends]
+
+```promql
+# Desired node growth rate
+rate(hub_desired[24h])
+
+# Resource growth per node
+rate(lynqnode_resources_desired[24h])
+
+# Average resources per node
+avg(lynqnode_resources_desired)
+```
+
+### 부하 분포 [#load-distribution]
+
+```promql
+# Top 10 nodes by resource count
+topk(10, lynqnode_resources_desired)
+
+# Bottom 10 nodes by resource count
+bottomk(10, lynqnode_resources_desired)
+
+# Nodes with >100 resources
+lynqnode_resources_desired > 100
+
+# Distribution of resources per node
+histogram_quantile(0.50, lynqnode_resources_desired)
+```
+
+## 종합 쿼리 [#combined-queries]
+
+### 전체 상태 대시보드 [#overall-health-dashboard]
+
+```promql
+# Total nodes
+count(lynqnode_condition_status{type="Ready"})
+
+# Ready percentage
+count(lynqnode_condition_status{type="Ready"} == 1) / count(lynqnode_condition_status{type="Ready"}) * 100
+
+# Total resources
+sum(lynqnode_resources_desired)
+
+# Ready resources percentage
+sum(lynqnode_resources_ready) / sum(lynqnode_resources_desired) * 100
+
+# Active conflicts
+sum(lynqnode_resources_conflicted)
+
+# Total failures
+sum(lynqnode_resources_failed)
+```
+
+### 문제 감지 [#problem-detection]
+
+```promql
+# Nodes with issues (not ready OR degraded OR conflicts OR failures)
+(lynqnode_condition_status{type="Ready"} != 1)
+or (lynqnode_degraded_status == 1)
+or (lynqnode_resources_conflicted > 0)
+or (lynqnode_resources_failed > 0)
+
+# Count problematic nodes
+count(
+  (lynqnode_condition_status{type="Ready"} != 1)
+  or (lynqnode_degraded_status == 1)
+  or (lynqnode_resources_conflicted > 0)
+  or (lynqnode_resources_failed > 0)
+)
+```
+
+### 성능 요약 [#performance-summary]
+
+```promql
+# P95 latency, error rate, and throughput
+{
+  p95_latency: histogram_quantile(0.95, rate(lynqnode_reconcile_duration_seconds_bucket[5m])),
+  error_rate: rate(lynqnode_reconcile_duration_seconds_count{result="error"}[5m]),
+  throughput: rate(lynqnode_reconcile_duration_seconds_count[5m])
+}
+```
+
+## 알림 조건 [#alert-conditions]
+
+알림 규칙(`config/prometheus/alerts.yaml`)에서 사용하는 쿼리입니다.
+
+### Critical 조건 [#critical-conditions]
+
+```promql
+# Node has failed resources
+lynqnode_resources_failed > 0
+
+# Node is degraded
+lynqnode_degraded_status > 0
+
+# Node not ready
+lynqnode_condition_status{type="Ready"} != 1
+
+# Hub has many failures
+hub_failed > 5 or (hub_failed / hub_desired > 0.5 and hub_desired > 0)
+```
+
+### Warning 조건 [#warning-conditions]
+
+```promql
+# Resources in conflict
+lynqnode_resources_conflicted > 0
+
+# High conflict rate
+rate(lynqnode_conflicts_total[5m]) > 0.1
+
+# Resources mismatch
+lynqnode_resources_ready != lynqnode_resources_desired and lynqnode_resources_desired > 0
+
+# Slow reconciliation
+histogram_quantile(0.95, rate(lynqnode_reconcile_duration_seconds_bucket[5m])) > 30
+
+# Nodes not ready for 15m+ (what the LynqNodeNotReady alert fires on)
+min_over_time(lynqnode_condition_status{type="Ready"}[15m]) == 0
+
+# Nodes with both failures and conflicts (v1.1.4+)
+lynqnode_degraded_status{reason="ResourceFailuresAndConflicts"} > 0
+```
+
+## 컨디션 사유 [#condition-reason-queries]
+
+`lynqnode_degraded_status`의 `reason` 레이블과 LynqNode의 30초 reconcile 주기를 활용하는 쿼리입니다.
+
+### Degraded 사유 [#degraded-reasons]
+
+`ResourcesNotReady`는 더 이상 나오지 않습니다. 아직 Ready가 아닐 뿐인 LynqNode는 Degraded가 아니라 `Ready=False`(`NotAllResourcesReady`)입니다. Ready가 아닌 LynqNode는 `lynqnode_condition_status{type="Ready"} == 0`으로 조회하세요.
+
+```promql
+# Nodes with resource failures only
+lynqnode_degraded_status{reason="ResourceFailures"} == 1
+
+# Nodes with conflicts only
+lynqnode_degraded_status{reason="ResourceConflicts"} == 1
+
+# Nodes with both failures and conflicts
+lynqnode_degraded_status{reason="ResourceFailuresAndConflicts"} == 1
+
+# Count nodes by degraded reason
+sum(lynqnode_degraded_status == 1) by (reason)
+```
+
+### Ready 컨디션 [#ready-condition]
+
+Ready가 아닌 LynqNode를 찾습니다.
+
+```promql
+# All not-ready nodes with detailed reason
+lynqnode_condition_status{type="Ready"} != 1
+
+# Degraded nodes with Ready=False
+lynqnode_condition_status{type="Ready"} != 1 and lynqnode_condition_status{type="Degraded"} == 1
+
+# Query node annotations for reason details (requires external tooling)
+# Reasons: ResourcesFailedAndConflicted, ResourcesConflicted,
+#          ResourcesFailed, NotAllResourcesReady, HookRunning, HookFailed
+```
+
+### Reconcile 주기 [#requeue-monitoring]
+
+LynqNode는 30초마다 다시 reconcile됩니다(`RequeueAfter: 30s`). reconcile 빈도와 지연 시간을 확인하세요.
+
+```promql
+# Reconciliation frequency (should show ~2 per minute per node in v1.1.4+)
+rate(lynqnode_reconcile_duration_seconds_count[5m])
+
+# P50 latency (should remain low due to fast requeue)
+histogram_quantile(0.50, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
+
+# P95 latency (watch for spikes > 30s)
+histogram_quantile(0.95, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
+
+# Detect reconciliation bottlenecks
+histogram_quantile(0.95, rate(lynqnode_reconcile_duration_seconds_bucket[5m])) > 10
+
+# Status-only reconciliations (fast path)
+rate(lynqnode_reconcile_duration_seconds_count{result="status_only"}[5m])
+```
+
+### 준비 상태 추적 [#readiness-tracking]
+
+Ready인 리소스 수의 변화를 확인합니다.
+
+```promql
+# Percentage of resources ready
+(sum(lynqnode_resources_ready) / sum(lynqnode_resources_desired)) * 100
+
+# Nodes with incomplete readiness
+lynqnode_resources_ready < lynqnode_resources_desired
+
+# Average time to readiness (approximation via reconciliation duration)
+avg(rate(lynqnode_reconcile_duration_seconds_sum{result="success"}[5m]) /
+    rate(lynqnode_reconcile_duration_seconds_count{result="success"}[5m]))
+```
+
+## 쿼리 활용법 [#tips-for-using-these-queries]
+
+- **기간**: 보려는 범위에 맞게 `[5m]`, `[1h]`, `[24h]`를 바꾸세요.
+- **네임스페이스**: `{namespace="default"}`를 추가하세요.
+- **LynqNode**: `{lynqnode="my-node"}`를 추가하세요.
+- **조합**: `and`, `or`, `unless`로 조건을 연결하세요.
+- **집계**: `sum`, `avg`, `max`, `min`을 사용하세요.
+- **상위·하위 N개**: `topk(N, ...)`나 `bottomk(N, ...)`를 사용하세요.
+
+### 예: 네임스페이스와 기간으로 좁히기 [#example-filter-by-namespace-and-time]
+
+두 조건을 함께 쓰는 예입니다.
+
+```promql
+# Failed resources in default namespace, last 1 hour
+lynqnode_resources_failed{namespace="default"}[1h]
+
+# Conflicts for specific node in last 5 minutes
+rate(lynqnode_conflicts_total{lynqnode="acme-prod-template", namespace="default"}[5m])
+```
+
+## 함께 보기 [#see-also]
+
+- [모니터링](/docs/operate/monitoring): 설정, 메트릭 목록, 이벤트, 알림
+- [알림 규칙](https://github.com/k8s-lynq/lynq/blob/main/config/prometheus/alerts.yaml): Prometheus 알림 규칙
+- [문제 해결](/docs/operate/troubleshooting): 자주 발생하는 문제와 해결 방법

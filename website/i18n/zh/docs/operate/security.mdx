@@ -1,0 +1,548 @@
+---
+title: "安全指南"
+description: "保护 Lynq 的安全：用 Secret 保存数据源凭据、Operator 的 RBAC、审计日志，以及用命名空间、NetworkPolicy 和 ResourceQuota 隔离每个 LynqNode。"
+source: "d16b0adbb3cb"
+---
+## 安全检查清单 [#security-checklist]
+
+在生产环境运行 Lynq 之前，请检查：
+
+- [ ] MySQL 和 PostgreSQL 的密码保存在 LynqHub 所在命名空间的 Secret 中，并通过 `passwordRef` 引用。
+- [ ] 使用 PostgreSQL 的 LynqHub 保持 `sslMode: verify-full`（默认），本地测试实例除外。MySQL 没有 TLS 配置项。
+- [ ] 使用 SQLite 时，只有可信的管理员能写入或替换命名空间目录中的文件。在每个可能运行的 manager 副本上，都以只读方式挂载该目录。同一命名空间的所有 LynqHub 都能查询其中的文件。
+- [ ] Operator 的 ClusterRole 只包含 LynqNode 需要的 API 组。
+- [ ] 只在需要为 LynqNode 创建 Secret 的命名空间中开放 `secrets` 权限。
+- [ ] Kubernetes 审计策略会记录 `operator.lynq.sh` 资源的变更。
+- [ ] 容器镜像已扫描漏洞。
+- [ ] 已选定 LynqNode 的隔离方式（推荐每个 LynqNode 一个命名空间）。
+- [ ] 如果 LynqNode 之间不应互相访问，已应用 NetworkPolicy。
+- [ ] 只有可以在 LynqNode 所在命名空间运行工作负载的人，才有 LynqForm 的写权限（见[生命周期钩子 Job](#lifecycle-hook-jobs)）。
+
+## 凭据管理 [#credentials-management]
+
+凭据只放在 Kubernetes Secret 中，不要写进 CRD 或模板。先创建 Secret：
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mysql-credentials
+  namespace: lynq-system
+type: Opaque
+stringData:
+  password: your-secure-password
+```
+
+再在 LynqHub 中引用：
+
+```yaml
+spec:
+  source:
+    mysql:
+      passwordRef:
+        name: mysql-credentials
+        key: password
+```
+
+`postgresql` 同样使用 `passwordRef`。使用 SQLite 的 LynqHub 没有凭据，访问控制取决于谁能写入挂载目录。
+
+**轮换凭据**：更新 Secret 即可。LynqHub 下一次同步时会发现密码已变，并重新建立数据源连接，不需要重启 Pod。
+
+**模板中的敏感数据**：数据库列中只保存引用，不要保存密钥本身。
+
+```sql
+-- Store a reference, not the value
+api_key_ref = "secret-acme-api-key"
+```
+
+```yaml
+# Resolve the reference in templates
+env:
+  - name: API_KEY
+    valueFrom:
+      secretKeyRef:
+        name: "{{ .uid }}-secrets"
+        key: api-key
+```
+
+## RBAC [#rbac]
+
+### Operator 权限 [#operator-permissions]
+
+本页使用的名称（`lynq-controller-manager`、`lynq-manager-role`）来自普通清单，以及名为 `lynq` 的 Helm release，与[安装](/docs/install)一致。Chart 根据 release 名称生成这些名称，例如名为 `ops` 的 release 会创建 `ops-lynq-controller-manager`。可以从控制器的 Deployment 中查到 ServiceAccount：`kubectl get deployment -n lynq-system -o jsonpath='{.items[*].spec.template.spec.serviceAccountName}'`。
+
+`config/rbac/` 中的默认 RBAC 为 Operator 的 ServiceAccount（`lynq-controller-manager`）授予以下权限：
+
+| 资源 | 操作 | 范围 |
+|----------|-------|-------|
+| `lynqhubs`、`lynqforms`、`lynqnodes` | `create`、`delete`、`get`、`list`、`patch`、`update`、`watch` | 集群 |
+| `lynqhubs/status`、`lynqforms/status`、`lynqnodes/status` | `get`、`update`、`patch` | 集群 |
+| `namespaces` | `create`、`delete`、`get`、`list`、`patch`、`update`、`watch` | 集群 |
+| 受管资源（Deployment、Service 等） | `create`、`delete`、`get`、`list`、`patch`、`update`、`watch` | 集群 |
+| `jobs`（`batch`） | `create`、`delete`、`get`、`list`、`patch`、`update`、`watch` | 集群。也用于[生命周期钩子 Job](#lifecycle-hook-jobs) |
+| `events` | `create`、`patch` | 集群 |
+| `leases` | `get`、`list`、`watch`、`create`、`update`、`patch`、`delete` | `lynq-system` |
+| `secrets` | `create`、`delete`、`get`、`list`、`patch`、`update`、`watch` | 集群 |
+
+### 生命周期钩子 Job [#lifecycle-hook-jobs]
+
+LynqForm 设置了 `spec.hooks` 时，Operator 会在 LynqNode 所在的命名空间创建 Job，镜像、命令和 `serviceAccountName` 都由 LynqForm 指定。也就是说，能编辑 LynqForm 的人，都能借助 Operator 的 Job 权限，在这些命名空间里以任意 ServiceAccount 运行 Pod。因此，LynqForm 的写权限只应授予可以在那里运行工作负载的人。
+
+- 命名空间的 Pod Security Admission 和 ResourceQuota 对钩子 Pod 同样有效。
+- 删除钩子的 Job 没有 ownerReference，到期后按 `ttlSecondsAfterFinished` 清理（默认 3600 秒，钩子可以另行设置）。
+- Operator 会读取 Namespace。LynqNode 所在的命名空间正在删除时，就跳过删除钩子。
+
+见[生命周期钩子](/docs/concepts/lifecycle-hooks)。
+
+### 单个命名空间的最小权限 [#minimal-single-namespace-role]
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: lynq-role
+  namespace: production
+rules:
+- apiGroups: [""]
+  resources: ["services", "configmaps", "secrets", "serviceaccounts", "persistentvolumeclaims"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "statefulsets", "daemonsets"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["networking.k8s.io"]
+  resources: ["ingresses", "networkpolicies"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["batch"]
+  resources: ["jobs", "cronjobs"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: [""]
+  resources: ["events"]
+  verbs: ["create", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: lynq-binding
+  namespace: production
+subjects:
+- kind: ServiceAccount
+  name: lynq-controller-manager
+  namespace: lynq-system
+roleRef:
+  kind: Role
+  name: lynq-role
+  apiGroup: rbac.authorization.k8s.io
+```
+
+### 只读角色 [#read-only-viewer-role]
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: lynq-viewer
+rules:
+- apiGroups: ["operator.lynq.sh"]
+  resources: ["lynqhubs", "lynqforms", "lynqnodes"]
+  verbs: ["get", "list", "watch"]
+```
+
+### 检查权限 [#verify-permissions]
+
+```bash
+# Check a specific permission
+kubectl auth can-i create deployments -n production \
+  --as=system:serviceaccount:lynq-system:lynq-controller-manager
+
+# List all permissions
+kubectl auth can-i --list \
+  --as=system:serviceaccount:lynq-system:lynq-controller-manager
+
+# Debug "forbidden" errors in logs
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep forbidden
+```
+
+## 审计日志 [#audit-logging]
+
+配置 Kubernetes 审计策略，记录 Lynq 资源的所有变更：
+
+```yaml
+# audit-policy.yaml
+apiVersion: audit.k8s.io/v1
+kind: Policy
+rules:
+- level: RequestResponse
+  resources:
+  - group: "operator.lynq.sh"
+    resources: ["lynqhubs", "lynqforms", "lynqnodes"]
+```
+
+通过事件查看生命周期变化：
+
+```bash
+kubectl get events --all-namespaces --field-selector involvedObject.kind=LynqNode
+```
+
+## 合规 [#compliance-patterns]
+
+用独立命名空间、NetworkPolicy 和 ResourceQuota 隔离每个 LynqNode 的资源，见[多租户隔离](/docs/operate/security#multi-tenant-isolation)。
+
+以下 Lynq 策略可以满足常见的合规要求：
+
+```yaml
+# Retain PVC data after node deletion (compliance/audit)
+persistentVolumeClaims:
+  - id: data
+    deletionPolicy: Retain
+
+# Immutable audit log ConfigMap
+configMaps:
+  - id: audit-log
+    creationPolicy: Once
+```
+
+## 漏洞管理 [#vulnerability-management]
+
+```bash
+# Scan operator image
+trivy image ghcr.io/k8s-lynq/lynq:latest
+
+# Check Go dependency vulnerabilities
+go list -json -m all | nancy sleuth
+```
+
+## 另请参阅 [#see-also]
+
+- [多租户隔离](/docs/operate/security#multi-tenant-isolation)：命名空间隔离、NetworkPolicy、ResourceQuota。
+- [配置](/docs/reference/configuration)：控制器的启动参数和资源限制。
+- [安装](/docs/install)：用 Helm 或 Kustomize 完成初始 RBAC 配置。
+
+## 多租户隔离 [#multi-tenant-isolation]
+
+一个 LynqForm 就能为每个 LynqNode 创建独立的命名空间、NetworkPolicy 和 ResourceQuota。添加一行数据后，LynqHub 会在下一次同步时创建 LynqNode，这些隔离资源随其他资源一起应用。
+
+<Callout type="info" title="预计用时">
+
+应用完整的隔离模板约需 10 分钟。之后每新增一行数据，下一次同步就会创建对应的隔离资源。
+
+</Callout>
+
+### 工作原理 [#how-it-works]
+
+- **独立命名空间**：设置 `targetNamespace: "{{ .uid }}"`，把每个 LynqNode 的资源放进各自的命名空间。
+- **NetworkPolicy**：默认拒绝所有流量，再放行内部流量，把通信限制在 LynqNode 自己的命名空间内。
+- **ResourceQuota**：限制 CPU、内存和 Pod 数量，避免某个 LynqNode 耗尽集群资源。
+
+### 前提条件 [#prerequisites]
+
+- CNI 支持 NetworkPolicy，例如 Calico、Cilium、Weave Net 等。Flannel 默认不支持。
+- Operator 的 RBAC 必须允许对 `namespaces` 执行 `create` 和 `delete`，并允许对 `networkpolicies` 执行所有操作。默认的 `config/rbac/role.yaml` 已包含这些权限。
+
+### 隔离方式 [#isolation-models]
+
+#### 每个 LynqNode 一个命名空间（推荐） [#namespace-per-node-recommended]
+
+每个 LynqNode 都有自己的命名空间。本页的示例用 `node-id` 标签标记它的命名空间和 Pod。不要用 `lynq.sh/node`：凡是通过标签跟踪的资源（包括 Namespace），Lynq 都会把这个标签设为 LynqNode 的名称，你设置的值会被覆盖。
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: isolated-node
+spec:
+  hubId: customer-hub
+  namespaces:
+    - id: node-ns
+      nameTemplate: "{{ .uid }}"
+      spec:
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+            environment: production
+  deployments:
+    - id: app
+      targetNamespace: "{{ .uid }}"
+      nameTemplate: "{{ .uid }}-app"
+      dependIds: ["node-ns"]
+      spec:
+        # ... deployment spec
+```
+
+#### 共享命名空间，用标签区分 [#shared-namespace-with-labels]
+
+多个 LynqNode 共用一个命名空间，用标签选择器区分。这样更简单，但安全边界较弱：
+
+```yaml
+deployments:
+  - id: app
+    nameTemplate: "{{ .uid }}-app"
+    labelsTemplate:
+      node-id: "{{ .uid }}"
+      tenant: "{{ .uid }}"
+    spec:
+      template:
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+```
+
+### 用 NetworkPolicy 隔离网络 [#network-isolation-with-networkpolicy]
+
+#### 默认拒绝所有流量 [#default-deny-all]
+
+在每个 LynqNode 的命名空间中，首先应用这条策略：
+
+```yaml
+networkPolicies:
+  - id: default-deny
+    nameTemplate: "default-deny"
+    targetNamespace: "{{ .uid }}"
+    dependIds: ["node-ns"]
+    spec:
+      podSelector: {}
+      policyTypes:
+        - Ingress
+        - Egress
+```
+
+#### 允许内部通信 [#allow-internal-communication]
+
+允许同一 LynqNode 命名空间内的 Pod 互相访问。策略通过 `node-id` 标签选择 Pod，所以 LynqNode 的 Deployment 必须在 `spec.template.metadata.labels` 中设置该标签：
+
+```yaml
+networkPolicies:
+  - id: allow-internal
+    nameTemplate: "allow-internal"
+    targetNamespace: "{{ .uid }}"
+    dependIds: ["default-deny"]
+    spec:
+      podSelector:
+        matchLabels:
+          node-id: "{{ .uid }}"
+      policyTypes: [Ingress, Egress]
+      ingress:
+        - from:
+            - podSelector:
+                matchLabels:
+                  node-id: "{{ .uid }}"
+      egress:
+        - to:
+            - podSelector:
+                matchLabels:
+                  node-id: "{{ .uid }}"
+```
+
+#### 允许 DNS 解析 [#allow-dns-resolution]
+
+Pod 只要需要解析 Service 名称，就要有这条策略：
+
+```yaml
+networkPolicies:
+  - id: allow-dns
+    nameTemplate: "allow-dns"
+    targetNamespace: "{{ .uid }}"
+    dependIds: ["default-deny"]
+    spec:
+      podSelector: {}
+      policyTypes: [Egress]
+      egress:
+        - to:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: kube-system
+              podSelector:
+                matchLabels:
+                  k8s-app: kube-dns
+          ports:
+            - protocol: UDP
+              port: 53
+            - protocol: TCP
+              port: 53
+```
+
+#### 允许外部流量进入 [#allow-external-ingress]
+
+允许来自 Ingress 控制器的流量：
+
+```yaml
+networkPolicies:
+  - id: allow-ingress
+    nameTemplate: "allow-ingress"
+    targetNamespace: "{{ .uid }}"
+    dependIds: ["default-deny"]
+    spec:
+      podSelector:
+        matchLabels:
+          node-id: "{{ .uid }}"
+      policyTypes: [Ingress]
+      ingress:
+        - from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: ingress-nginx
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+          ports:
+            - protocol: TCP
+              port: 8080
+```
+
+### 每个 LynqNode 的资源配额 [#resource-quotas-per-node]
+
+限制每个命名空间的 CPU、内存和对象数量：
+
+```yaml
+manifests:
+  - id: quota
+    nameTemplate: "resource-quota"
+    targetNamespace: "{{ .uid }}"
+    dependIds: ["node-ns"]
+    spec:
+      apiVersion: v1
+      kind: ResourceQuota
+      metadata:
+        name: node-quota
+      spec:
+        hard:
+          requests.cpu: "2"
+          requests.memory: "4Gi"
+          limits.cpu: "4"
+          limits.memory: "8Gi"
+          pods: "20"
+          services: "10"
+          persistentvolumeclaims: "5"
+```
+
+### 完整的隔离模板 [#complete-isolation-template]
+
+把命名空间、网络策略和配额放进一个 LynqForm：
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: secure-node
+spec:
+  hubId: customer-hub
+
+  namespaces:
+    - id: node-ns
+      nameTemplate: "{{ .uid }}"
+      spec:
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          labels:
+            node-id: "{{ .uid }}"
+
+  networkPolicies:
+    - id: default-deny
+      nameTemplate: "default-deny"
+      targetNamespace: "{{ .uid }}"
+      dependIds: ["node-ns"]
+      spec:
+        podSelector: {}
+        policyTypes: [Ingress, Egress]
+
+    - id: allow-dns
+      nameTemplate: "allow-dns"
+      targetNamespace: "{{ .uid }}"
+      dependIds: ["default-deny"]
+      spec:
+        podSelector: {}
+        policyTypes: [Egress]
+        egress:
+          - to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: kube-system
+            ports:
+              - protocol: UDP
+                port: 53
+
+    - id: allow-internal
+      nameTemplate: "allow-internal"
+      targetNamespace: "{{ .uid }}"
+      dependIds: ["default-deny"]
+      spec:
+        podSelector:
+          matchLabels:
+            node-id: "{{ .uid }}"
+        policyTypes: [Ingress, Egress]
+        ingress:
+          - from:
+              - podSelector:
+                  matchLabels:
+                    node-id: "{{ .uid }}"
+        egress:
+          - to:
+              - podSelector:
+                  matchLabels:
+                    node-id: "{{ .uid }}"
+
+  manifests:
+    - id: quota
+      nameTemplate: "resource-quota"
+      targetNamespace: "{{ .uid }}"
+      dependIds: ["node-ns"]
+      spec:
+        apiVersion: v1
+        kind: ResourceQuota
+        metadata:
+          name: node-quota
+        spec:
+          hard:
+            requests.cpu: "2"
+            requests.memory: "4Gi"
+            limits.cpu: "4"
+            limits.memory: "8Gi"
+            pods: "20"
+
+  deployments:
+    - id: app
+      nameTemplate: "app"
+      targetNamespace: "{{ .uid }}"
+      dependIds: ["allow-internal", "allow-dns", "quota"]
+      spec:
+        # ... deployment spec
+```
+
+### 验证效果 [#verify-it-works]
+
+```bash
+# List namespaces created by Lynq
+kubectl get namespaces -l lynq.sh/node
+
+# List NetworkPolicies for a specific node
+kubectl get networkpolicies -n acme-corp
+
+# Test cross-node traffic is blocked
+kubectl run test --rm -it -n acme-corp --image=busybox -- \
+  wget -T 5 http://app.other-node.svc.cluster.local
+# Expected: wget: download timed out
+
+# Test internal traffic succeeds
+kubectl run test --rm -it -n acme-corp --image=busybox -- \
+  wget -T 5 http://app.acme-corp.svc.cluster.local
+# Expected: connected
+
+# Verify resource quota
+kubectl describe resourcequota node-quota -n acme-corp
+```
+
+### 注意事项 [#caveats]
+
+- **依赖 CNI**：NetworkPolicy 需要 CNI 插件支持才会生效。Flannel 需要另装插件。
+- **命名空间删除有延迟**：停用一行数据后，Lynq 会删除对应的命名空间。Kubernetes 的删除是异步的，清理资源期间命名空间一直处于 `Terminating`。资源较多时可能需要 30–60 秒。
+- **ResourceQuota 只限制 Pod 声明的用量**：只有 Pod 设置了 `resources.limits`，CPU 限制才有效。没有设置的 Pod 仍可能占满节点的 CPU。
+- **NetworkPolicy 的作用范围**：策略只在集群内有效。与外部服务之间的流量不受控制，除非为对应的 CIDR 添加出站规则。
+
+### 另请参阅 [#see-also-1]
+
+- [安全指南](/docs/operate/security)：RBAC、凭据和审计日志。
+- [依赖](/docs/concepts/dependencies)：先创建命名空间，再创建其中的工作负载。
+- [策略](/docs/concepts/policies)：设置 `deletionPolicy: Retain`，停用数据行后仍保留命名空间。
+- [模板](/docs/guides/templates)：用模板生成命名空间名称，以及 `targetNamespace`。

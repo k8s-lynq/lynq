@@ -1,0 +1,37 @@
+---
+title: LynqNode condition 原因
+description: LynqNode 的 Degraded 和 Ready condition 的全部原因，说明各自为什么出现、如何处理。由控制器代码生成。
+source: "265140097ba3"
+---
+
+LynqNode 出了问题，看两个 condition。`Degraded=True` 表示需要人工处理：资源失败或冲突、模板无法使用，或者生命周期钩子失败。如果只是 `Ready=False` 而没有 `Degraded`，说明资源还没就绪，或者生命周期钩子正在运行，通常不用处理。
+
+查看 LynqNode 的 condition：
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}{"\n"}{end}'
+```
+
+具体是哪个资源失败，可以看 LynqNode 的事件：`kubectl describe lynqnode <name>`。
+
+## 原因 [#reasons]
+
+<ConditionsTable />
+
+## 失败相关的事件 [#events-behind-a-failure]
+
+资源失败时，LynqNode 上一定有一条 Warning 事件指出是哪个资源。最常见的有：
+
+| 事件 | 含义 |
+|---|---|
+| `TemplateRenderError` | 资源的模板渲染出错，例如用到了 LynqHub 没有映射的变量 |
+| `ApplyFailed` | API Server 拒绝了该对象 |
+| `ReadinessTimeout` | 对象已应用，但未能在 `timeoutSeconds` 内就绪 |
+| `ResourceConflict` | 对象已存在，且 Lynq 要设置的字段归其他字段管理器所有 |
+| `DependencySkipped` | `dependIds` 中有资源失败，因此没有应用 |
+
+Lynq 记录的全部事件见[监控](/docs/operate/monitoring#events)。
+
+## 告警 [#alerts]
+
+LynqNode 处于 Degraded 时，`lynqnode_degraded_status` 中与当前原因对应的时间序列为 1，并触发 `LynqNodeDegraded` 告警。每条告警的处理步骤见[告警处理手册](/docs/operate/runbooks)。

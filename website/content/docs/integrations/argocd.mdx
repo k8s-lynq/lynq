@@ -10,20 +10,19 @@ Lynq renders an Argo CD `Application` for every active row, through the LynqForm
 
 ```mermaid
 flowchart LR
-    Hub["LynqHub<br/>DB rows"]
-    Template["LynqForm<br/>Argo CD manifest"]
-    Node["LynqNode CR"]
-    ArgoApp["Argo CD Application"]
-    ArgoCD["Argo CD Controller"]
-    Targets["Target Cluster / Namespace"]
+    Row[(Row)]
+    Node["LynqNode"]
+    ArgoApp["Argo CD<br/>Application"]
+    ArgoCD["Argo CD"]
+    Git["Git repository"]
+    Targets["Workloads"]
 
-    Hub --> Template --> Node --> ArgoApp --> ArgoCD --> Targets
+    Row --> Node --> ArgoApp --> ArgoCD --> Targets
+    Git --> ArgoCD
 
-    class Hub hub
-    class Template form
     class Node node
     class ArgoApp k8s
-    class ArgoCD ext
+    class ArgoCD,Git ext
     class Targets ok
 ```
 
@@ -79,25 +78,6 @@ spec:
             syncOptions:
               - CreateNamespace=true
               - ApplyOutOfSyncOnly=true
-```
-
-### Flow
-
-```mermaid
-sequenceDiagram
-    participant DB as Datasource (Node Data)
-    participant Hub as LynqHub Controller
-    participant Node as LynqNode CR
-    participant Operator as LynqNode Controller
-    participant Argo as Argo CD Controller
-
-    Hub->>DB: SELECT active nodes
-    DB-->>Hub: Node rows
-    Hub->>Node: Create/Update LynqNode CR
-    Operator->>Node: Render Argo CD manifest
-    Operator->>Argo: Apply Application (SSA)
-    Argo->>Argo: Sync Git repo
-    Argo->>Argo: Deploy node workloads
 ```
 
 ## Advanced Sync Patterns

@@ -1,0 +1,474 @@
+---
+title: "トラブルシューティング"
+description: "Lynq の問題を症状から調べる方法。TLS のエラー、LynqHub の同期の失敗、LynqNode が作成されない問題、リソースのライフサイクルの問題、パフォーマンスを取り上げます。"
+source: "dd4a8b5c62d6"
+---
+当てはまる症状の節を開き、診断の手順に沿って調べます。
+
+## 症状から探す [#quick-diagnosis]
+
+| 症状 | 参照先 |
+|---|---|
+| オペレーターの Pod が起動しない、またはクラッシュする | [TLS / cert-manager](#tls--cert-manager) |
+| LynqNode がなく、LynqHub の status が空か `desired: 0` | [LynqHub の同期の失敗](#hub-sync-failures) |
+| LynqNode がないのに、LynqHub には問題がなさそう | [activate 列](#active-rows-exist-but-desired0) |
+| `TemplateRenderError` イベントが出る | [テンプレートのエラー](#template-errors) |
+| `ResourceConflict` イベントが出る | [競合の解決](#conflict-resolution) |
+| `DependencySkipped` イベントが出る | [依存先の失敗](#dependency-failures) |
+| リソースはあるが Ready にならない | [Ready にならない / Degraded の LynqNode](#readiness--degraded-nodes) |
+| `Ready=False` で、理由が `HookRunning` または `HookFailed` | [ライフサイクルフック](#lifecycle-hooks) |
+| LynqNode が `Terminating` のまま | [ファイナライザーが外れない](#stuck-finalizer) |
+| リソースの作成が遅い、または `OOMKilled` になる | [パフォーマンス](#performance) |
+
+## TLS / cert-manager [#tls--cert-manager]
+
+**症状**：オペレーターの Pod が、次のエラーでクラッシュします。
+```
+open /tmp/k8s-webhook-server/serving-certs/tls.crt: no such file or directory
+```
+
+Lynq の admission webhook が使う TLS 証明書は cert-manager が発行するため、cert-manager は必須です。
+
+**cert-manager の状態を確認する**：
+
+```bash
+kubectl get pods -n cert-manager
+kubectl get certificate -n lynq-system
+kubectl describe certificate -n lynq-system
+```
+
+**対処 A：cert-manager がインストールされていない場合**：
+
+```bash
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
+  deployment/cert-manager \
+  deployment/cert-manager-webhook \
+  deployment/cert-manager-cainjector
+```
+
+**対処 B：cert-manager はあるが、証明書が Ready にならない場合**：
+
+```bash
+kubectl logs -n cert-manager -l app=cert-manager | tail -30
+kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
+```
+
+## LynqHub の同期の失敗 [#hub-sync-failures]
+
+### LynqNode が1つも作成されない [#no-lynqnodes-created-at-all]
+
+**LynqHub の状態を確認する**：
+
+```bash
+kubectl get lynqhub <name> -n lynq-system -o yaml
+```
+
+正常な LynqHub では、次のようになります。
+```yaml
+status:
+  conditions:
+  - type: Ready
+    status: "True"
+    reason: DatabaseConnected
+    message: "Successfully connected to database and queried node data"
+  desired: 10          # activeRows × referencingForms
+  ready: 10
+  referencingTemplates: 2
+```
+
+失敗している LynqHub では、次のようになります。
+```yaml
+status:
+  conditions:
+  - type: Ready
+    status: "False"
+    reason: DatabaseConnectionFailed
+    message: "Failed to connect to database or query node data"
+  desired: 0
+```
+
+**オペレーターのログを確認する**：
+
+```bash
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -i "hub\|sync\|query\|error"
+```
+
+### データソースの読み取りの失敗 [#failed-datasource-reads]
+
+`kubectl describe lynqhub <name> -n <namespace>` で LynqHub のイベントを確認します。接続やクエリに失敗すると、エラー内容を含む `DatabaseQueryFailed` の Warning イベントが出ます。Secret やキーがない場合も同じです。LynqHub は `Ready=False` になり、理由は `DatabaseConnectionFailed` です。イベント名と理由は、どのデータソースでも変わりません。読み取りに失敗しても、既存の LynqNode はそのまま残ります。
+
+PostgreSQL では、LynqHub の Namespace にある Secret、TLS のホスト名と証明書チェーン、スキーマとテーブルの正確な名前を確認します。SQLite では、実行中の manager にファイルとディレクトリがマウントされているか、使用中の WAL ファイルを読めるかを確認します。詳しくは[データソースのガイド](/docs/guides/datasource)を参照してください。
+
+### 接続が拒否される（MySQL の例） [#connection-refused-mysql-example]
+
+```bash
+# Test from inside the cluster
+kubectl run mysql-test --rm -it --image=mysql:8 -- \
+  mysql -h mysql.default.svc.cluster.local -u node_reader -p
+
+# Verify the Secret
+kubectl describe secret mysql-credentials -n <hub-namespace>
+
+# Check network reachability from the operator's namespace
+# (the manager image is distroless and has no shell or nc, so use a throwaway pod)
+kubectl run netcheck -n lynq-system --rm -it --restart=Never --image=busybox:1.36 -- \
+  nc -zv <mysql-host> 3306
+```
+
+### 有効な行があるのに desired=0 になる [#active-rows-exist-but-desired0]
+
+```bash
+# Check what Lynq sees in the activate column (MySQL; use psql or sqlite3 for the others)
+kubectl exec -it deployment/mysql -n <ns> -- \
+  mysql -u node_reader -p -e "SELECT node_id, is_active FROM node_configs LIMIT 10"
+```
+
+`activate` 列の値が `1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes` のいずれかなら、有効な行になります。それ以外は、文字列の `"active"` も含めてすべて無効です。値が合わないときは、データソースのビューで変換してください。詳しくは[データソースのビュー](/docs/guides/mysql-views)を参照してください。
+
+### desired の数が合わない（LynqForm が複数の場合） [#wrong-desired-count-multi-form]
+
+```bash
+kubectl get lynqhub <name> -o jsonpath='{.status}'
+# "referencingTemplates" should match number of forms pointing at this hub
+
+kubectl get lynqforms -o jsonpath='{.items[*].spec.hubId}'
+# All forms should match the hub name exactly
+```
+
+## テンプレートのエラー [#template-errors]
+
+**症状**：`TemplateRenderError` イベントが出て、リソースが作成されません。
+
+```bash
+kubectl describe lynqnode <name>
+# Events section — look for TemplateRenderError
+```
+
+**よくある原因**：
+
+| ログのメッセージ | 原因 | 対処 |
+|-------------|-------|-----|
+| `map has no entry for key "planId"` | テンプレートで使っている `.planId` が `extraValueMappings` にない | `extraValueMappings` に `planId: <column>` を追加する |
+| `failed to parse template` | Go テンプレートの構文が正しくない | `{{}}` の対応と `end` の抜けを確認する |
+| `function "myFunc" not defined` | 存在しないテンプレート関数を使っている | [使える関数](/docs/guides/template-functions)に置き換える |
+
+**変数が LynqNode に渡っているか確認する**：
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{.metadata.annotations}' | jq
+# Look for lynq.sh/uid and any custom variable annotations
+```
+
+## 競合の解決 [#conflict-resolution]
+
+**症状**：LynqNode が `CONFLICTED=True` になり、`ResourceConflict` イベントが出ます。
+
+```bash
+kubectl describe lynqnode <name>
+# "Deployment default/acme-app managed by 'helm', not 'lynq'"
+```
+
+**所有者を調べる**：
+
+```bash
+kubectl get deployment <resource-name> -o yaml | grep -A10 managedFields
+```
+
+**解決方法**：
+
+| 方法 | 適した場合 | 操作 |
+|--------|-------------|--------|
+| リソースを削除する | 今後は Lynq で管理したい | `kubectl delete deployment <name>` |
+| `Force` に切り替える | Lynq に所有権を移したい | LynqForm に `conflictPolicy: Force` を設定する |
+| リソースの名前を変える | 両方のリソースを残したい | `nameTemplate` を重複しない値に変える |
+| LynqForm から外す | 既存のリソースを残し、Lynq での管理をやめたい | LynqForm から該当のブロックを削除する |
+
+どれかを選んだら、リコンサイルを実行します。
+
+```bash
+kubectl annotate lynqnode <name> -n lynq-system \
+  lynq.sh/force-reconcile=$(date +%s) --overwrite
+```
+
+競合を解決する詳しい手順は、[ポリシーの運用](/docs/guides/change-policies)にあります。
+
+## 依存先の失敗 [#dependency-failures]
+
+**症状**：`DependencySkipped` イベントが出て、一部のリソースが作成されません。
+
+```bash
+kubectl describe lynqnode <name>
+kubectl get lynqnode <name> -o jsonpath='{.status.skippedResources}'
+```
+
+依存するリソースの状態は、次のどちらかです。
+
+- **待機中（イベントなし）**：依存先がまだ起動中で、Lynq はイベントを出さずに待っています。正常な動作です。依存先の状態を確認してください。
+  ```bash
+  kubectl get deployment <dep-name> -o jsonpath='{.status.conditions[?(@.type=="Available")].status}'
+  ```
+
+- **スキップ（`DependencySkipped` イベントあり）**：依存先が、適用エラーかタイムアウトで失敗しました。失敗した依存先を直すか、依存するリソースに `skipOnDependencyFailure: false` を設定して、依存先が失敗しても適用されるようにします。
+
+## Ready にならない / Degraded の LynqNode [#readiness--degraded-nodes]
+
+**症状**：`readyResources < desiredResources` で、`Ready=False`、理由は `NotAllResourcesReady` です。
+
+Ready でないだけなら、Degraded にはなりません。リソースのロールアウト中や、失われた Pod の復旧中は、`Degraded` は `False`（理由は `Healthy`）のままです。フックの実行中は `Ready=False`（理由は `HookRunning`）、`Degraded=False` になります。
+
+`Degraded=True` は、人の対応が必要なことを表します。原因は、リソースの失敗や競合、ライフサイクルフックの失敗（`HookFailed`）、テンプレート・変数・依存関係のエラーのいずれかです。Ready でない状態が続くだけなら、発報するのは `LynqNodeDegraded` ではなく `LynqNodeNotReady` アラートです（`Ready` が15分間 False の場合）。Degraded の理由 `ResourcesNotReady` は、現在は使われていません。
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
+kubectl get events --field-selector involvedObject.name=<name> --sort-by='.lastTimestamp'
+```
+
+**リソースを確認する**：
+
+```bash
+# Deployments
+kubectl rollout status deployment/<name> --timeout=10s
+kubectl get deployment <name> -o jsonpath='{.spec.replicas} desired, {.status.updatedReplicas} updated, {.status.availableReplicas} available, {.status.replicas} total'
+kubectl logs deployment/<name> --tail=30
+
+# Jobs
+kubectl get job <name> -o jsonpath='{.status.succeeded}'
+
+# General pod status
+kubectl get pods -l lynq.sh/node=<lynqnode-name>
+kubectl describe pod <pod-name>
+```
+
+**起動に時間がかかるリソースは、タイムアウトを延ばす**：
+
+```yaml
+deployments:
+  - id: app
+    timeoutSeconds: 600  # default is 300
+```
+
+すべてのリソースが Ready になると、`Ready` コンディションは `True` に戻ります。LynqNode の status は30秒ごとに更新されます。監視している子リソースの変更を検知したときにも更新されます。
+
+### 症状：`Resource not ready after timeout` と表示される [#symptom-resource-not-ready-after-timeout]
+
+```
+Resource not ready after timeout, marking as failed
+  id=core-api  name=acme-api-123  elapsed=1m2s  timeout=1m0s
+```
+
+`timeoutSeconds` で失敗と判定するのは、Lynq が適用した変更が Ready にならなかった場合だけです。
+
+計測は、子リソースの `lynq.sh/apply-start-time` から始まります。Lynq は、内容の変わったオブジェクトを適用するときにこの時刻を記録し、その後のリコンサイルでは変えません。そのため、ローリングアップデートの間も経過時間は積み重なります。ただし、Lynq が最後にリソースの `.spec` を変えた時刻より前から数えることはありません。
+
+- **Lynq の最後の変更の後に一度 Ready になり、その後 Ready でなくなったリソース**（Pod の喪失、Kubernetes ノードのドレイン、退避、外部からの `kubectl rollout restart`）は、Ready でないと報告するだけで（`Ready=False`、`Degraded=False`）、タイムアウトにはしません。ワークロードのコントローラーが、すでに復旧を進めているためです。失敗とみなすのは、ワークロードのコントローラー自身が失敗と判定したときだけです。具体的には、Deployment の `Progressing` コンディションが `False` で、理由が `ProgressDeadlineExceeded` の場合です（イベントは `ProgressDeadlineExceeded`）。依存するリソースは、引き続き適用し、ドリフトも直します。
+- **Lynq が始めたロールアウトは、最初から計測し直します。** `applied-hash` が変わっていないリソースの外部ドリフトを、定期的な強制再適用で元に戻す場合も同じです。この書き込みでリソースの `.spec` が変わると、それまでに Ready だった記録は無効になります。書き込みの時点から `timeoutSeconds` を数え、依存するリソースも、再び Ready になるまで待ちます。何も変わらない強制再適用では、それまでの判定を引き継ぎます。
+
+  Lynq は、キャッシュにあるリソースのコピーと比べて変更を判断します。そのコピーより後に変更されたリソース（`metadata.generation` が2以上進んだもの）への書き込みも、新しいロールアウトとして扱います。ロールアウトでないとは言い切れないため、計測しないままにするより、計測するほうを選びます。
+- **`.spec` を変えない適用では、ロールアウトは始まりません。** LynqForm でリソースのラベルやアノテーションだけを変えると、`lynq.sh/apply-start-time` は新しくなります。ただし、その時点で障害から復旧中のリソース（`kubectl rollout restart` の途中など）は、引き続き復旧中とみなし、新しい時刻からは計測しません。
+
+  この判定では、Deployment の `metadata.generation` をロールアウトの根拠にしません。Kubernetes は Deployment のアノテーションが変わっただけでも値を増やすので、Pod を入れ替えないメタデータだけの適用でも変わってしまいます。新しい `apply-start-time` を新しいロールアウトとみなすのは、`.spec` も `metadata.generation` もないリソースだけです。
+- **コントローラーの再起動後**は、Ready の履歴が残っていません。Ready でないリソースは、新しいプロセスがその状態を最初に確認した時点から、あらためて `timeoutSeconds` を数えます。そのため、再起動によって失敗の検出が遅れることはあっても、誤って失敗と判定することはありません。
+
+**診断**：
+
+```bash
+# When did Lynq last change the resource, and what does its workload controller say?
+kubectl get deploy <name> -o jsonpath='{.metadata.annotations.lynq\.sh/apply-start-time}{"\n"}'
+kubectl get deploy <name> -o jsonpath='{range .status.conditions[*]}{.type}={.status} ({.reason}) lastTransitionTime={.lastTransitionTime}{"\n"}{end}'
+
+# Are pods actually unhealthy now?
+kubectl get pods -l app=<name> -o wide
+kubectl describe pod <unhealthy-pod>
+```
+
+Pod が再起動を繰り返している場合（CrashLoopBackOff、liveness probe の失敗、イメージのプルの失敗、OOMKilled）は、その原因を直してください。タイムアウトしたのは、Lynq の変更が正常に動く状態にならなかったためです。
+
+**リソースが大きい、またはロールアウトに時間がかかる場合**は、`timeoutSeconds` を延ばします。
+
+```yaml
+deployments:
+  - id: app
+    timeoutSeconds: 600  # default is 300
+```
+
+### 症状：コントローラーを再起動するたびにリコンサイルが集中する [#symptom-burst-of-reconcile-activity-after-every-controller-restart]
+
+再起動後のコントローラーが各 LynqNode を最初に見るとき、`status.lastFullReconcileAt == nil` になっています。nil の場合、コントローラーは現在時刻（`now`）を基準として記録し、最初の強制再適用を `ForceReapplyInterval` の経過後まで遅らせます。すべての LynqNode で一斉に強制再適用が走るのを避けるためです。
+
+その間、LynqNode ごとに1回、この時刻を記録するだけの status の更新が発生します。子リソースへの書き込みはなく、正常な動作です。
+
+### 症状：子リソースを `kubectl edit` で編集しても、すぐに元に戻らない [#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately]
+
+オブジェクトの `lynq.sh/applied-hash` アノテーションが、これから適用する内容と一致していれば、Lynq は適用をスキップします。そのため、`kubectl scale` のようにアノテーションを変えない編集は、`metadata.generation` が変わっていても、次のリコンサイルでは元に戻りません。次の定期的な強制再適用（`ForceReapplyInterval`、デフォルトは10分）で、Lynq が設定するすべてのフィールドを適用し直し、元に戻します。
+
+`kubectl patch` など、独自のフィールドマネージャーを `managedFields` に記録する書き込みでは、動作が異なります。そのフィールドの所有権が、相手のフィールドマネージャーに移るためです。デフォルトの `conflictPolicy: Stuck` では、定期的な再適用が失敗し、`ResourceConflict` イベント（`conflict with "kubectl-patch" … .spec.replicas`）が出ます。編集した内容は残り、LynqNode はリソースを競合として報告します（`Conflicted=True`、`Degraded=True`）。
+
+適用に失敗している間、Lynq はリコンサイルのたび（約30秒ごと）に再試行します。そのため、原因を取り除けば、次のリコンサイルで解消します。それまでは、ほかの競合と同じように動作します。
+
+- 再試行のたびに `ResourceConflict` イベントを出し、`lynqnode_conflicts_total` に数えます。
+- 依存するリソースをスキップします（`DependencySkipped`）。
+- LynqHub はこの LynqNode を失敗として数えます。LynqForm のロールアウトの順番がこの LynqNode に回ってくると、そこで止まります。
+
+コントローラーを再起動した場合は、次の定期的な強制再適用で、再び競合として表示されます。解決するには、リソースに `conflictPolicy: Force` を設定して Lynq にフィールドを取り戻させるか、編集を自分で取り消します。
+
+`lynq.sh/applied-hash` を削除または変更する編集は、次のリコンサイルで適用し直されます。早く元に戻したいときは、このアノテーションを削除します。
+
+```bash
+kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash- --overwrite
+```
+
+## ライフサイクルフック [#lifecycle-hooks]
+
+**症状**：`kubectl get lynqnode` の `HOOK` 列が `PreApply`、`PostApply`、`Failed` のいずれかになり、`Ready=False` の理由が `HookRunning` または `HookFailed` です。
+
+LynqForm に[ライフサイクルフック](/docs/concepts/lifecycle-hooks)があると、リビジョンの適用前後に、フックごとの Job を実行します。`preApply` フックが実行中か失敗している間は、そのリビジョンは何も適用されません。`postApply` フックはリソースを適用した後に実行され、成功するまで LynqNode は Ready になりません。
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{.status.hooks}'
+kubectl logs -n <namespace> job/<job-name>   # job name from .status.hooks.current.job
+```
+
+適用時のフックが失敗しても、Lynq は再試行しません。原因を直してから、LynqForm か行を変更して新しいリビジョンを作るか、同じリビジョンで再試行します。
+
+```bash
+kubectl annotate lynqnode <name> lynq.sh/retry-hooks="$(date +%s)" --overwrite
+```
+
+詳しくは [LynqHookFailed のランブック](/docs/operate/runbooks#lynqhookfailed)を参照してください。
+
+## ファイナライザーが外れない [#stuck-finalizer]
+
+**症状**：LynqNode が `Terminating` のまま削除されません。
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{.metadata.finalizers}'
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Failed to delete"
+```
+
+Lynq のファイナライザー（`lynqnode.operator.lynq.sh/finalizer`）は、LynqNode を削除する前に、`preDelete` フックの実行、リソースの片付け、`postDelete` フックの実行を順に進めます。オペレーターがクラッシュしている場合や、片付けが失敗する場合は、まずログを確認します。
+
+`.status.hooks.phase` が `PreDelete` または `PostDelete` なら、削除時のフックが終わるのを待っています。フックが失敗すると、Lynq は間隔を空けて再試行します（30秒から最大5分）。Job（`.status.hooks.current.job`）のログを確認してフックを直すか、フックを実行せずに削除を完了させます。
+
+```bash
+kubectl annotate lynqnode <name> lynq.sh/skip-hooks=true
+```
+
+詳しくは [LynqDeletionBlockedByHook のランブック](/docs/operate/runbooks#lynqdeletionblockedbyhook)を参照してください。
+
+ファイナライザーを手作業で外すのは、最後の手段です。削除時のフックもリソースの片付けも実行されず、孤立リソースが残ることがあります。
+
+```bash
+kubectl patch lynqnode <name> -p '{"metadata":{"finalizers":[]}}' --type=merge
+```
+
+## 孤立リソース [#orphaned-resources]
+
+**症状**：LynqForm から外したリソースが残っています。
+
+`deletionPolicy: Retain` の場合は、正常な動作です。リソースはクラスターに残り、孤立リソースの目印が付きます。
+
+```bash
+# Find all retained resources
+kubectl get all -A -l lynq.sh/orphaned=true
+
+# Check if a specific resource is orphaned by design
+kubectl get deployment <name> -o jsonpath='{.metadata.labels.lynq\.sh/orphaned}'
+```
+
+削除されるはずのリソースが残っている場合は、LynqForm の `deletionPolicy` を確認します。
+
+```bash
+kubectl get lynqform <form-name> -o yaml | grep -A2 deletionPolicy
+# Should be Delete, not Retain
+```
+
+変更を反映するため、強制的にリコンサイルします。
+
+```bash
+kubectl annotate lynqnode <name> -n lynq-system \
+  lynq.sh/force-reconcile=$(date +%s) --overwrite
+```
+
+## パフォーマンス [#performance]
+
+### リソースの作成が遅い [#slow-provisioning]
+
+```bash
+# Check reconciliation duration in logs
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Reconciliation completed" | tail -20
+
+# Disable readiness waits for fast resources (Services, ConfigMaps)
+# waitForReady: false
+```
+
+LynqNode が多い場合は、同時実行数を上げます。
+
+```yaml
+args:
+- --node-concurrency=20
+- --form-concurrency=10
+- --hub-concurrency=5
+```
+
+### OOMKilled になる / CPU 使用率が高い [#oomkilled--high-cpu]
+
+```bash
+kubectl top pod -n lynq-system
+kubectl logs -n lynq-system deployment/lynq-controller-manager --previous
+```
+
+`config/manager/manager.yaml` でリソースの上限を上げます。
+
+```yaml
+resources:
+  limits:
+    cpu: 2000m
+    memory: 2Gi
+```
+
+または、同時実行数を下げて並列処理を減らします。
+
+```yaml
+args:
+- --node-concurrency=5
+- --form-concurrency=3
+```
+
+## ログのパターン一覧 [#log-patterns-reference]
+
+```bash
+# All errors
+kubectl logs -n lynq-system deployment/lynq-controller-manager --tail=100 | grep -i error
+
+# Failed applies
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Failed to apply resource"
+
+# Template errors
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(map has no entry|failed to render)"
+
+# Conflict errors
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -i conflict
+
+# Dependency issues
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(DependencySkipped|cycle detected)"
+
+# Follow live
+kubectl logs -n lynq-system deployment/lynq-controller-manager -f --timestamps
+```
+
+| ログのパターン | 意味 | 対処 |
+|-------------|---------|-----|
+| `map has no entry for key "X"` | テンプレートで未定義の変数を使っている | `extraValueMappings` に `X` を追加する |
+| `circular dependency detected: A -> B` | 依存関係が循環している | `dependIds` の循環を解消する |
+| `conflict: field manager lynq conflicts` | 別のコントローラーがこのフィールドを所有している | `conflictPolicy: Force` を使うか、リソースを削除する |
+| `Resource '<id>' not ready after <elapsed>`（`ReadinessTimeout`） | リソースが `timeoutSeconds` 以内に Ready にならなかった | Pod のログを確認し、`timeoutSeconds` を延ばす |
+| `DependencySkipped` | 依存先が失敗したため、リソースをスキップした | 失敗している依存先を直す |
+| `failed to parse template` | Go テンプレートの構文エラー | `{{}}` の対応と `end` の抜けを確認する |
+
+## 解決しないとき [#getting-help]
+
+1. `kubectl describe lynqnode <name>` を実行し、まずイベントを確認します。
+2. `kubectl get lynqhub <name> -o yaml` を実行し、`status.conditions` を確認します。
+3. オペレーターのログを確認します（上のパターンを参照）。
+4. [GitHub Issues](https://github.com/k8s-lynq/lynq/issues) で報告します。オペレーターと Kubernetes のバージョン、CRD の YAML、ログを添えてください。

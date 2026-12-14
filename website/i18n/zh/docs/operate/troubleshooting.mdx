@@ -1,0 +1,474 @@
+---
+title: "故障排查"
+description: "按现象诊断 Lynq 的问题：TLS 错误、LynqHub 同步失败、LynqNode 没有创建、资源生命周期问题和性能问题。"
+source: "dd4a8b5c62d6"
+---
+找到与你遇到的现象对应的章节，按步骤诊断。
+
+## 快速诊断 [#quick-diagnosis]
+
+| 现象 | 参见 |
+|---|---|
+| Operator 的 Pod 无法启动或崩溃 | [TLS / cert-manager](#tls--cert-manager) |
+| 没有 LynqNode，LynqHub 的 status 为空或 `desired: 0` | [LynqHub 同步失败](#hub-sync-failures) |
+| 没有 LynqNode，但 LynqHub 看起来正常 | [activate 列](#active-rows-exist-but-desired0) |
+| 出现 `TemplateRenderError` 事件 | [模板错误](#template-errors) |
+| 出现 `ResourceConflict` 事件 | [解决冲突](#conflict-resolution) |
+| 出现 `DependencySkipped` 事件 | [依赖失败](#dependency-failures) |
+| 资源已创建但未就绪 | [未就绪与 Degraded](#readiness--degraded-nodes) |
+| `Ready=False`，原因为 `HookRunning` 或 `HookFailed` | [生命周期钩子](#lifecycle-hooks) |
+| LynqNode 卡在 `Terminating` | [finalizer 卡住](#stuck-finalizer) |
+| 部署慢，或出现 `OOMKilled` | [性能](#performance) |
+
+## TLS / cert-manager [#tls--cert-manager]
+
+**现象**：Operator 的 Pod 崩溃，报错：
+```
+open /tmp/k8s-webhook-server/serving-certs/tls.crt: no such file or directory
+```
+
+Lynq 的准入 Webhook 需要 TLS 证书，由 cert-manager 签发，因此必须安装 cert-manager。
+
+**检查 cert-manager 的状态**：
+
+```bash
+kubectl get pods -n cert-manager
+kubectl get certificate -n lynq-system
+kubectl describe certificate -n lynq-system
+```
+
+**情况 A：没有安装 cert-manager**：
+
+```bash
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
+  deployment/cert-manager \
+  deployment/cert-manager-webhook \
+  deployment/cert-manager-cainjector
+```
+
+**情况 B：已安装 cert-manager，但证书未就绪**：
+
+```bash
+kubectl logs -n cert-manager -l app=cert-manager | tail -30
+kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
+```
+
+## LynqHub 同步失败 [#hub-sync-failures]
+
+### 一个 LynqNode 都没有创建 [#no-lynqnodes-created-at-all]
+
+**检查 LynqHub 的状态**：
+
+```bash
+kubectl get lynqhub <name> -n lynq-system -o yaml
+```
+
+正常的 LynqHub：
+```yaml
+status:
+  conditions:
+  - type: Ready
+    status: "True"
+    reason: DatabaseConnected
+    message: "Successfully connected to database and queried node data"
+  desired: 10          # activeRows × referencingForms
+  ready: 10
+  referencingTemplates: 2
+```
+
+异常的 LynqHub：
+```yaml
+status:
+  conditions:
+  - type: Ready
+    status: "False"
+    reason: DatabaseConnectionFailed
+    message: "Failed to connect to database or query node data"
+  desired: 0
+```
+
+**查看 Operator 日志**：
+
+```bash
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -i "hub\|sync\|query\|error"
+```
+
+### 读取数据源失败 [#failed-datasource-reads]
+
+用 `kubectl describe lynqhub <name> -n <namespace>` 查看 LynqHub 的事件。连接或查询失败（包括缺少 Secret 或其中的键）时，会发出 `DatabaseQueryFailed` Warning 事件，其中写有错误信息，LynqHub 随后变为 `Ready=False`，原因为 `DatabaseConnectionFailed`。所有数据源都使用这两个名称。读取出错不会影响已有的 LynqNode。
+
+使用 PostgreSQL 时，检查 LynqHub 所在命名空间的 Secret、TLS 主机名和信任链，以及 schema 和表名是否完全一致。使用 SQLite 时，检查正在运行的 manager 是否挂载了文件和目录，正在使用的 WAL 文件是否可用。见[数据源指南](/docs/guides/datasource)。
+
+### 连接被拒绝（以 MySQL 为例） [#connection-refused-mysql-example]
+
+```bash
+# Test from inside the cluster
+kubectl run mysql-test --rm -it --image=mysql:8 -- \
+  mysql -h mysql.default.svc.cluster.local -u node_reader -p
+
+# Verify the Secret
+kubectl describe secret mysql-credentials -n <hub-namespace>
+
+# Check network reachability from the operator's namespace
+# (the manager image is distroless and has no shell or nc, so use a throwaway pod)
+kubectl run netcheck -n lynq-system --rm -it --restart=Never --image=busybox:1.36 -- \
+  nc -zv <mysql-host> 3306
+```
+
+### 有启用的行，但 desired=0 [#active-rows-exist-but-desired0]
+
+```bash
+# Check what Lynq sees in the activate column (MySQL; use psql or sqlite3 for the others)
+kubectl exec -it deployment/mysql -n <ns> -- \
+  mysql -u node_reader -p -e "SELECT node_id, is_active FROM node_configs LIMIT 10"
+```
+
+以下 `activate` 值表示启用：`1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes`。其他值一律视为未启用，包括字符串 `"active"`。可以在数据源中用视图统一这些值，见[数据源视图](/docs/guides/mysql-views)。
+
+### desired 数量不对（多个 LynqForm） [#wrong-desired-count-multi-form]
+
+```bash
+kubectl get lynqhub <name> -o jsonpath='{.status}'
+# "referencingTemplates" should match number of forms pointing at this hub
+
+kubectl get lynqforms -o jsonpath='{.items[*].spec.hubId}'
+# All forms should match the hub name exactly
+```
+
+## 模板错误 [#template-errors]
+
+**现象**：出现 `TemplateRenderError` 事件，没有创建任何资源。
+
+```bash
+kubectl describe lynqnode <name>
+# Events section — look for TemplateRenderError
+```
+
+**常见原因**：
+
+| 日志信息 | 原因 | 解决方法 |
+|-------------|-------|-----|
+| `map has no entry for key "planId"` | 模板用到了 `.planId`，但 `extraValueMappings` 中没有 | 在 `extraValueMappings` 中添加 `planId: <column>` |
+| `failed to parse template` | Go 模板语法错误 | 检查 `{{}}` 是否配对、是否缺少 `end` |
+| `function "myFunc" not defined` | 模板函数不存在 | 使用[支持的函数](/docs/guides/template-functions) |
+
+**检查变量是否传到了 LynqNode**：
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{.metadata.annotations}' | jq
+# Look for lynq.sh/uid and any custom variable annotations
+```
+
+## 解决冲突 [#conflict-resolution]
+
+**现象**：LynqNode 显示 `CONFLICTED=True`，并有 `ResourceConflict` 事件。
+
+```bash
+kubectl describe lynqnode <name>
+# "Deployment default/acme-app managed by 'helm', not 'lynq'"
+```
+
+**查找资源归谁管理**：
+
+```bash
+kubectl get deployment <resource-name> -o yaml | grep -A10 managedFields
+```
+
+**解决方法**：
+
+| 方法 | 适用场景 | 操作 |
+|--------|-------------|--------|
+| 删除资源 | 以后由 Lynq 管理 | `kubectl delete deployment <name>` |
+| 改用 `Force` | 由 Lynq 接管 | 编辑 LynqForm，设置 `conflictPolicy: Force` |
+| 重命名资源 | 两个资源都保留 | 把 `nameTemplate` 改为不重复的值 |
+| 从 LynqForm 中移除 | 保留现有资源，Lynq 不再管理 | 从 LynqForm 中删除对应的部分 |
+
+选定方法并处理后，触发一次调谐：
+
+```bash
+kubectl annotate lynqnode <name> -n lynq-system \
+  lynq.sh/force-reconcile=$(date +%s) --overwrite
+```
+
+冲突的详细处理步骤见[修改策略](/docs/guides/change-policies)。
+
+## 依赖失败 [#dependency-failures]
+
+**现象**：出现 `DependencySkipped` 事件，部分资源没有创建。
+
+```bash
+kubectl describe lynqnode <name>
+kubectl get lynqnode <name> -o jsonpath='{.status.skippedResources}'
+```
+
+依赖其他资源的资源，会处于以下两种状态之一：
+
+- **等待中（没有事件）**：它的依赖还在启动，Lynq 只是等待，不发出事件。这是正常情况。查看依赖的状态：
+  ```bash
+  kubectl get deployment <dep-name> -o jsonpath='{.status.conditions[?(@.type=="Available")].status}'
+  ```
+
+- **已跳过（有 `DependencySkipped` 事件）**：它的依赖失败了（应用出错或超时）。先修复失败的依赖；或者给被跳过的资源设置 `skipOnDependencyFailure: false`，依赖失败也照样应用。
+
+## 未就绪与 Degraded [#readiness--degraded-nodes]
+
+**现象**：`readyResources < desiredResources`，且 `Ready=False`，原因为 `NotAllResourcesReady`。
+
+未就绪不等于 Degraded。资源正在更新或正在恢复丢失的 Pod 时，`Degraded` 仍为 `False`（原因 `Healthy`）。钩子正在运行时，`Ready=False`，原因为 `HookRunning`，同样是 `Degraded=False`。
+
+`Degraded=True` 说明需要人工处理：资源失败或冲突、生命周期钩子失败（`HookFailed`），或者模板、变量、依赖出错。LynqNode 一直未就绪时，触发的是 `LynqNodeNotReady` 告警（`Ready` 为 False 持续 15 分钟），而不是 `LynqNodeDegraded`。Degraded 的原因中已不再有 `ResourcesNotReady`。
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
+kubectl get events --field-selector involvedObject.name=<name> --sort-by='.lastTimestamp'
+```
+
+**检查资源**：
+
+```bash
+# Deployments
+kubectl rollout status deployment/<name> --timeout=10s
+kubectl get deployment <name> -o jsonpath='{.spec.replicas} desired, {.status.updatedReplicas} updated, {.status.availableReplicas} available, {.status.replicas} total'
+kubectl logs deployment/<name> --tail=30
+
+# Jobs
+kubectl get job <name> -o jsonpath='{.status.succeeded}'
+
+# General pod status
+kubectl get pods -l lynq.sh/node=<lynqnode-name>
+kubectl describe pod <pod-name>
+```
+
+**资源启动较慢时，延长超时时间**：
+
+```yaml
+deployments:
+  - id: app
+    timeoutSeconds: 600  # default is 300
+```
+
+所有资源就绪后，`Ready` condition 会恢复为 `True`。LynqNode 的状态每 30 秒更新一次，watch 到子资源变化时也会更新。
+
+### 现象：`Resource not ready after timeout` [#symptom-resource-not-ready-after-timeout]
+
+```
+Resource not ready after timeout, marking as failed
+  id=core-api  name=acme-api-123  elapsed=1m2s  timeout=1m0s
+```
+
+`timeoutSeconds` 只针对一种情况：Lynq 应用了改动，资源却一直没有就绪。
+
+计时从子资源上的 `lynq.sh/apply-start-time` 开始。Lynq 应用有变化的期望对象时写入这个时间，之后的调谐都不会改动它，因此滚动更新期间，已用时间会一直累计。计时的起点不会早于 Lynq 最近一次改动资源 `.spec` 的时间。
+
+- **Lynq 最近一次改动后曾经就绪、后来又变为未就绪的资源**（Pod 丢失、节点排空、驱逐、外部执行 `kubectl rollout restart`）只报告未就绪（`Ready=False`、`Degraded=False`），不会超时，因为它的工作负载控制器已经在恢复它。只有工作负载控制器自己判定失败，它才算失败：Deployment 的 `Progressing` condition 为 `False`、原因为 `ProgressDeadlineExceeded` 时，标记为失败（事件 `ProgressDeadlineExceeded`）。依赖它的资源照常应用并修正漂移。
+- **Lynq 发起的滚动更新会重新计时。** 定期强制重新应用也包括在内：即使资源的 `applied-hash` 没变，只要它为修正外部漂移改动了资源的 `.spec`，之前的就绪记录就不再算数，资源从这次写入起重新获得 `timeoutSeconds` 的时间，依赖它的资源也要重新等待。强制重新应用没有改动任何内容时，沿用之前的判定。
+
+  Lynq 是与缓存中的资源副本比较的。如果写入时资源在副本之后又有过改动（`metadata.generation` 增加了 2 或更多），也按新的滚动更新处理。这时 Lynq 无法排除发生过滚动更新，所以选择计时，以免永远不会超时。
+- **Lynq 应用的改动不涉及 `.spec` 时，不算滚动更新。** 在 LynqForm 中只改资源的标签或注解，会重新写入 `lynq.sh/apply-start-time`。如果资源当时正在恢复（例如 `kubectl rollout restart` 执行到一半），仍按恢复中处理，不会从新的时间开始计时。
+
+  Deployment 的 `metadata.generation` 在这里不能说明发生了滚动更新。Deployment 的注解变化时，Kubernetes 也会增加它，所以只改元数据也会让它变化，但不会更新任何 Pod。只有既没有 `.spec` 也没有 `metadata.generation` 的资源，才把新的 `apply-start-time` 视为新的滚动更新。
+- **控制器重启后**，Lynq 没有就绪历史。未就绪的资源，从新进程首次发现它未就绪时算起，有完整的 `timeoutSeconds` 时间。重启可能让失败发现得更晚，但不会误判。
+
+**诊断**：
+
+```bash
+# When did Lynq last change the resource, and what does its workload controller say?
+kubectl get deploy <name> -o jsonpath='{.metadata.annotations.lynq\.sh/apply-start-time}{"\n"}'
+kubectl get deploy <name> -o jsonpath='{range .status.conditions[*]}{.type}={.status} ({.reason}) lastTransitionTime={.lastTransitionTime}{"\n"}{end}'
+
+# Are pods actually unhealthy now?
+kubectl get pods -l app=<name> -o wide
+kubectl describe pod <unhealthy-pod>
+```
+
+如果 Pod 在反复重启（CrashLoopBackOff、存活探针失败、镜像拉取失败、OOMKilled），请解决对应的问题。之所以超时，是因为 Lynq 的改动应用后，资源一直没能变为健康状态。
+
+**如果资源较大或更新较慢**，延长 `timeoutSeconds`：
+
+```yaml
+deployments:
+  - id: app
+    timeoutSeconds: 600  # default is 300
+```
+
+### 现象：控制器每次重启后，调谐突然增多 [#symptom-burst-of-reconcile-activity-after-every-controller-restart]
+
+重启后，控制器在新进程中首次看到每个 LynqNode 时，它的 `status.lastFullReconcileAt == nil`。遇到 nil，控制器会把当前时间（`now`）记为基准，首次强制重新应用推迟一个完整的 `ForceReapplyInterval`，以免所有 LynqNode 同时强制重新应用。
+
+因此重启后，每个 LynqNode 会更新一次状态，只为写入这个时间，不会写子资源。这是正常现象。
+
+### 现象：用 `kubectl edit` 修改子资源后，没有立即恢复 [#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately]
+
+只要对象的 `lynq.sh/applied-hash` 注解与 Lynq 要应用的内容一致，Lynq 就会跳过应用。所以像 `kubectl scale` 这样不改动该注解的修改，即使 `metadata.generation` 变了，下一次调谐也不会恢复，而要等到下一次定期强制重新应用（`ForceReapplyInterval`，默认 10 分钟），那时会重新应用 Lynq 设置的所有字段。
+
+用 `kubectl patch` 修改则不同（凡是在 `managedFields` 中记录了自己字段管理器的写入都一样）：字段已归那个管理器所有。在默认的 `conflictPolicy: Stuck` 下，定期重新应用会失败，并发出 `ResourceConflict` 事件（`conflict with "kubectl-patch" … .spec.replicas`）。修改会保留，LynqNode 报告该资源冲突（`Conflicted=True`、`Degraded=True`）。
+
+应用失败期间，Lynq 每次调谐都会重试（约每 30 秒一次），所以问题解决后，一次调谐之内就会恢复。在此之前，与其他持续存在的冲突一样：
+
+- 每次重试都会发出 `ResourceConflict` 事件，并计入 `lynqnode_conflicts_total`；
+- 依赖该资源的资源会被跳过（`DependencySkipped`）；
+- LynqHub 把该 LynqNode 计为失败，LynqForm 的滚动更新进行到它时会停住。
+
+控制器重启后，冲突要到下一次定期强制重新应用时才会再次出现。要让 Lynq 收回该字段，给资源设置 `conflictPolicy: Force`；或者自己撤销修改。
+
+如果修改删除或改动了 `lynq.sh/applied-hash`，下一次调谐就会重新应用。想尽快修正，可以删掉这个注解：
+
+```bash
+kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash- --overwrite
+```
+
+## 生命周期钩子 [#lifecycle-hooks]
+
+**现象**：`kubectl get lynqnode` 的 `HOOK` 列显示 `PreApply`、`PostApply` 或 `Failed`；`Ready=False`，原因为 `HookRunning` 或 `HookFailed`。
+
+LynqForm 配置了[生命周期钩子](/docs/concepts/lifecycle-hooks)时，每个修订版本应用前后，都会为每个钩子运行一个 Job。`preApply` 钩子正在运行或已失败时，修订版本会暂停，其中的资源一个都不会应用。`postApply` 钩子在资源应用之后运行，成功之前 LynqNode 一直未就绪。
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{.status.hooks}'
+kubectl logs -n <namespace> job/<job-name>   # job name from .status.hooks.current.job
+```
+
+apply 钩子失败后，Lynq 不会重试。解决问题后，修改 LynqForm 或数据行，产生新的修订版本；或者重试同一修订版本：
+
+```bash
+kubectl annotate lynqnode <name> lynq.sh/retry-hooks="$(date +%s)" --overwrite
+```
+
+见 [LynqHookFailed 处理手册](/docs/operate/runbooks#lynqhookfailed)。
+
+## finalizer 卡住 [#stuck-finalizer]
+
+**现象**：LynqNode 卡在 `Terminating`。
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{.metadata.finalizers}'
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Failed to delete"
+```
+
+Lynq 的 finalizer（`lynqnode.operator.lynq.sh/finalizer`）会依次运行 `preDelete` 钩子、清理资源、运行 `postDelete` 钩子，之后 LynqNode 才会删除。如果 Operator 崩溃或清理失败，请先看日志。
+
+如果 `.status.hooks.phase` 为 `PreDelete` 或 `PostDelete`，说明删除被钩子挡住了。删除钩子失败后，Lynq 会按退避间隔重试（从 30 秒开始，最长 5 分钟）。查看 Job（`.status.hooks.current.job`）的日志并修复钩子，或者跳过钩子完成删除：
+
+```bash
+kubectl annotate lynqnode <name> lynq.sh/skip-hooks=true
+```
+
+见 [LynqDeletionBlockedByHook 处理手册](/docs/operate/runbooks#lynqdeletionblockedbyhook)。
+
+手动移除 finalizer 是最后的办法。这样会跳过删除钩子和资源清理，可能留下孤儿资源：
+
+```bash
+kubectl patch lynqnode <name> -p '{"metadata":{"finalizers":[]}}' --type=merge
+```
+
+## 孤儿资源 [#orphaned-resources]
+
+**现象**：从 LynqForm 中移除资源后，它仍在集群中。
+
+设置了 `deletionPolicy: Retain` 时，这是正常的。保留的资源会打上孤儿标记，留在集群中。
+
+```bash
+# Find all retained resources
+kubectl get all -A -l lynq.sh/orphaned=true
+
+# Check if a specific resource is orphaned by design
+kubectl get deployment <name> -o jsonpath='{.metadata.labels.lynq\.sh/orphaned}'
+```
+
+如果资源本该删除却没有删除，检查 LynqForm 的 `deletionPolicy`：
+
+```bash
+kubectl get lynqform <form-name> -o yaml | grep -A2 deletionPolicy
+# Should be Delete, not Retain
+```
+
+强制调谐，让改动生效：
+
+```bash
+kubectl annotate lynqnode <name> -n lynq-system \
+  lynq.sh/force-reconcile=$(date +%s) --overwrite
+```
+
+## 性能 [#performance]
+
+### 部署慢 [#slow-provisioning]
+
+```bash
+# Check reconciliation duration in logs
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Reconciliation completed" | tail -20
+
+# Disable readiness waits for fast resources (Services, ConfigMaps)
+# waitForReady: false
+```
+
+LynqNode 较多时，提高并发数：
+
+```yaml
+args:
+- --node-concurrency=20
+- --form-concurrency=10
+- --hub-concurrency=5
+```
+
+### OOMKilled / CPU 使用率高 [#oomkilled--high-cpu]
+
+```bash
+kubectl top pod -n lynq-system
+kubectl logs -n lynq-system deployment/lynq-controller-manager --previous
+```
+
+在 `config/manager/manager.yaml` 中提高资源 limit：
+
+```yaml
+resources:
+  limits:
+    cpu: 2000m
+    memory: 2Gi
+```
+
+或者降低并发数，减少并行任务：
+
+```yaml
+args:
+- --node-concurrency=5
+- --form-concurrency=3
+```
+
+## 日志关键字速查 [#log-patterns-reference]
+
+```bash
+# All errors
+kubectl logs -n lynq-system deployment/lynq-controller-manager --tail=100 | grep -i error
+
+# Failed applies
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Failed to apply resource"
+
+# Template errors
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(map has no entry|failed to render)"
+
+# Conflict errors
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -i conflict
+
+# Dependency issues
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(DependencySkipped|cycle detected)"
+
+# Follow live
+kubectl logs -n lynq-system deployment/lynq-controller-manager -f --timestamps
+```
+
+| 日志关键字 | 含义 | 解决方法 |
+|-------------|---------|-----|
+| `map has no entry for key "X"` | 模板用到了未定义的变量 | 把 `X` 添加到 `extraValueMappings` |
+| `circular dependency detected: A -> B` | 循环依赖 | 在 `dependIds` 中解除循环 |
+| `conflict: field manager lynq conflicts` | 该字段由其他控制器管理 | 设置 `conflictPolicy: Force`，或删除资源 |
+| `Resource '<id>' not ready after <elapsed>`（`ReadinessTimeout`） | 资源没有在 `timeoutSeconds` 内就绪 | 查看 Pod 日志，延长 `timeoutSeconds` |
+| `DependencySkipped` | 依赖失败，资源被跳过 | 修复失败的依赖 |
+| `failed to parse template` | Go 模板语法错误 | 检查 `{{}}` 是否配对、是否缺少 `end` |
+
+## 获取帮助 [#getting-help]
+
+1. `kubectl describe lynqnode <name>`：先看事件。
+2. `kubectl get lynqhub <name> -o yaml`：检查 `status.conditions`。
+3. Operator 日志（关键字见上文）。
+4. [GitHub Issues](https://github.com/k8s-lynq/lynq/issues)：请附上 Operator 版本、Kubernetes 版本、CRD 的 YAML 和日志。

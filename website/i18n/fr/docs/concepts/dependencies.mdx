@@ -1,0 +1,515 @@
+---
+title: "Dépendances"
+description: "Ordonnez vos ressources avec un graphe de dépendances : tri topologique, détection des cycles, attente de la readiness et gestion des échecs."
+source: "f707a842eae5"
+---
+Lynq applique les ressources d’un LynqNode dans l’ordre topologique. `dependIds` déclare cet ordre. `waitForReady`, sur une dépendance, fait attendre les ressources qui en dépendent jusqu’à ce qu’elle soit prête.
+
+## Définir des dépendances [#defining-dependencies]
+
+Déclarez les dépendances dans le champ `dependIds` :
+
+<Callout type="info" title="Syntaxe">
+
+`dependIds` est un tableau d’ID de ressources. Le contrôleur LynqNode applique chaque ressource de la liste avant celle qui en dépend. Si une ressource de la liste a `waitForReady: true` (par défaut), celle qui en dépend attend aussi qu’elle soit prête.
+
+</Callout>
+
+```yaml
+deployments:
+  - id: app
+    dependIds: ["secret"]  # Wait for secret first
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ... deployment spec
+```
+
+## Résolution des dépendances [#dependency-resolution]
+
+### Tri topologique [#topological-sort]
+
+Les ressources sont appliquées dans l’ordre des dépendances :
+
+```mermaid
+flowchart LR
+    secret --> app --> svc
+```
+
+### Détection des cycles [#cycle-detection]
+
+Les dépendances circulaires sont refusées :
+
+<Illustration id="dependency-cycle" />
+
+<Callout type="warn" title="Pourquoi c’est refusé">
+
+Les dépendances forment un DAG : un cycle n’a pas d’ordre d’apply. Le webhook de validation refuse un LynqForm qui contient un cycle et, comme sa `failurePolicy` vaut `Fail`, un tel LynqForm n’est jamais enregistré. S’il l’est malgré tout (il date d’avant le webhook, ou la configuration du webhook a été supprimée), rien n’est appliqué : le LynqNode indique `Ready=False` (raison `DependencyError`) et `Degraded=True` (raison `DependencyCycle`), et le contrôleur LynqForm émet un événement `DependencyValidationFailed`.
+
+</Callout>
+
+```yaml
+# ❌ This will fail
+- id: a
+  dependIds: ["b"]
+- id: b
+  dependIds: ["a"]
+```
+
+L’erreur du webhook, comme le message de la condition `Ready` (raison `DependencyError`) d’un LynqNode, cite une arête du cycle, par exemple `circular dependency detected: b -> a`.
+
+#### Supprimer une dépendance circulaire [#refactoring-circular-dependencies]
+
+Ici, la configuration d’une application et une base de données dépendent l’une de l’autre :
+
+```yaml
+# ❌ BEFORE: Circular dependency
+deployments:
+  - id: db
+    dependIds: ["app-config"]  # DB needs app config for connection pooling
+    spec:
+      containers:
+        - name: postgres
+          env:
+            - name: MAX_CONNECTIONS
+              valueFrom:
+                configMapKeyRef:
+                  name: "{{ .uid }}-app-config"
+                  key: max_connections
+
+configMaps:
+  - id: app-config
+    dependIds: ["db"]  # Config needs DB host info (circular!)
+    spec:
+      data:
+        database_host: "{{ .uid }}-db-svc"
+        max_connections: "100"
+```
+
+À l’apply, l’admission échoue et l’erreur cite une arête du cycle. `examples/troubleshooting/lynqform-cycle.yaml` contient le même cycle dans un LynqForm que vous pouvez appliquer :
+
+<Captured name="ts-10-apply-cycle" />
+
+Pour casser le cycle, retirez la dépendance inutile :
+
+```yaml
+# ✅ AFTER: Acyclic graph
+configMaps:
+  - id: app-config
+    # Removed: dependIds: ["db"]  ← Config doesn't actually need DB to exist first!
+    spec:
+      data:
+        database_host: "{{ .uid }}-db-svc"  # This is just a name, not requiring DB to exist
+        max_connections: "100"
+
+deployments:
+  - id: db
+    dependIds: ["app-config"]  # DB still waits for config
+    spec:
+      containers:
+        - name: postgres
+          env:
+            - name: MAX_CONNECTIONS
+              valueFrom:
+                configMapKeyRef:
+                  name: "{{ .uid }}-app-config"
+                  key: max_connections
+```
+
+La ConfigMap ne contient que le nom du Service de la base, une simple chaîne (`{{ .uid }}-db-svc`). Ce nom vient du template : la base n’a pas besoin d’exister d’abord.
+
+Une fois corrigé, `app-config` est appliqué en premier, puis `db`.
+
+## Cas courants [#common-patterns]
+
+### Cas 1 : le Secret avant l’application [#pattern-1-secrets-before-apps]
+
+```yaml
+secrets:
+  - id: api-secret
+    nameTemplate: "{{ .uid }}-secret"
+    # No dependencies
+
+deployments:
+  - id: app
+    dependIds: ["api-secret"]  # Wait for secret
+```
+
+### Cas 2 : la ConfigMap avant le Deployment [#pattern-2-configmap-before-deployment]
+
+```yaml
+configMaps:
+  - id: app-config
+    nameTemplate: "{{ .uid }}-config"
+
+deployments:
+  - id: app
+    dependIds: ["app-config"]  # Wait for configmap
+```
+
+### Cas 3 : l’application avant le Service [#pattern-3-app-before-service]
+
+```yaml
+deployments:
+  - id: app
+    # No dependencies
+
+services:
+  - id: svc
+    dependIds: ["app"]  # Wait for deployment first
+```
+
+### Cas 4 : le PVC avant le StatefulSet [#pattern-4-pvc-before-statefulset]
+
+```yaml
+persistentVolumeClaims:
+  - id: data-pvc
+    # No dependencies
+
+statefulSets:
+  - id: stateful-app
+    dependIds: ["data-pvc"]  # Wait for PVC
+```
+
+## Attendre qu’une ressource soit prête [#readiness-gates]
+
+Avec `waitForReady`, les ressources dépendantes attendent qu’une ressource soit prête :
+
+<Illustration id="dependency-wait-for-ready" />
+
+<Callout type="info" title="Associer readiness et dépendances">
+
+À lui seul, `dependIds` ne fixe que l’ordre d’apply. Pour qu’une ressource attende que sa dépendance soit prête, cette dépendance doit avoir `waitForReady: true` (par défaut).
+
+</Callout>
+
+```yaml
+deployments:
+  - id: db
+    waitForReady: true
+    timeoutSeconds: 300
+
+  - id: app
+    dependIds: ["db"]  # Wait for db to exist AND be ready
+    waitForReady: true
+```
+
+## Quand une dépendance échoue [#dependency-failure-behavior]
+
+### `skipOnDependencyFailure` (par défaut : true) [#skipondependencyfailure-default-true]
+
+Détermine si une ressource est ignorée quand l’une de ses dépendances échoue (erreur d’apply ou délai de readiness dépassé).
+
+<Callout type="info" title="Nouveau en v1.1.14">
+
+`skipOnDependencyFailure` est apparu en v1.1.14.
+
+</Callout>
+
+```yaml
+deployments:
+  - id: app
+    dependIds: ["db"]
+    skipOnDependencyFailure: true  # Default: skip if db fails
+```
+
+Les deux valeurs :
+
+- `true` (par défaut) : la ressource est ignorée si une dépendance échoue.
+- `false` : la ressource est créée même si une dépendance échoue.
+
+### Dépendance en attente ou en échec ? [#understanding-blocking-vs-failed-dependencies]
+
+<Callout type="info" title="Pas encore prête ne veut pas dire en échec (v1.1.14+)">
+
+Lynq distingue une dépendance qui n’est pas encore prête (elle progresse) d’une dépendance en échec (erreur d’apply ou délai de readiness dépassé).
+
+</Callout>
+
+| État de la dépendance | Ressource dépendante | Événement DependencySkipped | skippedCount |
+|------------------|-------------------|------------------------|--------------|
+| **En échec** (erreur d’apply) | Ignorée ou créée (selon `skipOnDependencyFailure`) | ✅ Oui (si ignorée) | +1 (si ignorée) |
+| **Délai dépassé** (au-delà de `timeoutSeconds`) | Ignorée ou créée (selon `skipOnDependencyFailure`) | ✅ Oui (si ignorée) | +1 (si ignorée) |
+| **Pas encore prête** (dans le délai) | Bloquée (attend la réconciliation suivante) | ❌ Non | 0 |
+
+Un Deployment qui démarre (téléchargement des images, placement des pods) n’est pas encore prêt, mais il n’a pas échoué. Les ressources qui en dépendent attendent qu’il le soit, sans événement `DependencySkipped` et sans être comptées dans `status.skippedResources`.
+
+Vous ne verrez donc pas d’événement du genre « DependencySkipped : app ignorée car db a échoué » alors que `db` est encore en train de démarrer.
+
+### Bloquée ou en échec : ce qu’affiche kubectl [#concrete-kubectl-output-blocked-vs-failed]
+
+L’exemple est `examples/troubleshooting/lynqform-timeout.yaml` : un Deployment `app` dont l’image n’existe pas, avec `timeoutSeconds: 60`, et un Service `svc` avec `dependIds: [app]`. Les deux sorties viennent du même LynqNode, quelques secondes après sa création puis une fois le délai dépassé.
+
+#### État 1 : bloquée (attend que sa dépendance soit prête) [#state-1-blocked-waiting-for-dependency-to-become-ready]
+
+<Captured name="ts-08-describe-blocked" from="Status:" />
+
+`Ready` vaut `False` avec `NotAllResourcesReady`, `Degraded` vaut `False`, et il n’y a pas d’événement `DependencySkipped` : `svc` attend `app` sans le signaler. `status.appliedResources` liste toutes les ressources de l’ensemble voulu : `svc` y figure donc pendant qu’il attend.
+
+#### État 2 : en échec (la dépendance a rencontré une erreur) [#state-2-failed-dependency-encountered-an-error]
+
+<Captured name="ts-09-describe-failed" from="Status:" />
+
+Après `timeoutSeconds`, `app` est en échec (`ReadinessTimeout`), `Degraded` vaut `True` avec `ResourceFailures`, et `svc` est ignoré : événements `DependencySkipped`, `skippedResources: 1`, `skippedResourceIds: [svc]`. Pour comprendre pourquoi `app` n’est jamais devenu prêt, regardez ses pods :
+
+```bash
+kubectl get pods -l app=acme-slow -n troubleshoot
+```
+
+#### Diagnostic rapide [#quick-diagnosis-table]
+
+| Ce que vous voyez | État | Que faire |
+|--------------|-------|------------|
+| `skippedResources: 0`, aucun événement pour la ressource dépendante | Bloquée | Attendre : la dépendance démarre encore |
+| Événement `DependencySkipped`, `skippedResources > 0` | En échec | Corriger d’abord la dépendance en échec |
+| `Ready: True` pour toutes les ressources | Succès | Rien |
+
+### Quand ignorer la ressource (par défaut) [#when-to-skip-default-behavior]
+
+Pour la plupart des ressources, gardez `skipOnDependencyFailure: true`, la valeur par défaut :
+
+```yaml
+secrets:
+  - id: db-creds
+    # ... credentials for database
+
+deployments:
+  - id: db
+    dependIds: ["db-creds"]
+    waitForReady: true
+    # skipOnDependencyFailure: true (default)
+
+  - id: app
+    dependIds: ["db"]
+    # skipOnDependencyFailure: true (default)
+    # app waits while db is not ready, and is skipped if db fails
+```
+
+C’est le bon choix quand la ressource ne peut pas fonctionner sans sa dépendance et ne ferait qu’échouer à son tour.
+
+### Quand la créer quand même [#when-not-to-skip]
+
+Définissez `skipOnDependencyFailure: false` pour les ressources à créer quel que soit l’état de leurs dépendances :
+
+```yaml
+deployments:
+  - id: main-app
+    dependIds: ["config"]
+    waitForReady: true
+
+jobs:
+  - id: cleanup-job
+    dependIds: ["main-app"]
+    skipOnDependencyFailure: false  # Create even if main-app fails
+    spec:
+      apiVersion: batch/v1
+      kind: Job
+      spec:
+        template:
+          spec:
+            containers:
+            - name: cleanup
+              image: busybox
+              command: ["sh", "-c", "echo 'Performing cleanup...'"]
+            restartPolicy: OnFailure
+```
+
+À utiliser pour :
+
+- les ressources de nettoyage ou de repli, qui doivent toujours s’exécuter ;
+- les ressources de supervision et d’alerte ;
+- les ressources qui fonctionnent en partie sans leur dépendance ;
+- les ressources de débogage ou de diagnostic.
+
+### Suivi dans le status [#status-tracking]
+
+Le status du LynqNode indique les ressources ignorées :
+
+```yaml
+status:
+  desiredResources: 5
+  readyResources: 2
+  failedResources: 1
+  skippedResources: 2            # Resources skipped due to dependency failures
+  skippedResourceIds:            # Which specific resources were skipped
+    - "app"
+    - "svc"
+```
+
+Deux événements signalent la décision :
+
+- `DependencySkipped` : une ressource a été ignorée parce qu’une dépendance a échoué.
+- `DependencyFailedButProceeding` : une ressource avec `skipOnDependencyFailure: false` a été créée malgré l’échec d’une dépendance.
+
+### Exemples [#examples]
+
+**Exemple 1 : une chaîne base de données, application, Service**
+
+```yaml
+deployments:
+  - id: db
+    waitForReady: true
+
+  - id: app
+    dependIds: ["db"]
+    # If db fails, app is skipped (default behavior)
+
+services:
+  - id: svc
+    dependIds: ["app"]
+    # If app is skipped, svc is also skipped
+```
+
+**Exemple 2 : un Job de nettoyage qui s’exécute toujours**
+
+```yaml
+deployments:
+  - id: main-app
+    waitForReady: true
+
+jobs:
+  - id: cleanup-job
+    dependIds: ["main-app"]
+    skipOnDependencyFailure: false  # Always create
+    creationPolicy: Once
+```
+
+**Exemple 3 : une supervision indépendante de l’état de l’application**
+
+```yaml
+deployments:
+  - id: app
+    dependIds: ["config"]
+
+  - id: metrics-exporter
+    dependIds: ["app"]
+    skipOnDependencyFailure: false  # Monitor even if app fails
+```
+
+## Bonnes pratiques [#best-practices]
+
+### 1. Des dépendances peu profondes [#1-shallow-dependencies]
+
+Préférez un arbre de dépendances peu profond : chaque niveau peut retarder les suivants.
+
+**À faire (profondeur : 2) :**
+```mermaid
+flowchart LR
+    secret --> app --> svc
+    secret --> db --> dbsvc["db-svc"]
+```
+
+**À éviter (profondeur : 5) :**
+```mermaid
+flowchart LR
+    secret --> config --> pvc --> db --> dbsvc["db-svc"] --> app
+```
+
+### 2. Des ressources indépendantes [#2-independent-resources]
+
+Des ressources qui ne dépendent pas l’une de l’autre sont au même niveau : aucune n’attend que l’autre soit Ready. Lynq les applique tout de même une par une, dans l’ordre des ID au sein du niveau :
+
+<Illustration id="dependency-parallel" />
+
+```yaml
+deployments:
+  - id: app-a
+    dependIds: ["secret"]  # same level as app-b: neither waits for the other
+
+  - id: app-b
+    dependIds: ["secret"]
+```
+
+### 3. Le minimum de dépendances [#3-minimal-dependencies]
+
+Ne listez que les dépendances dont la ressource a besoin. Chaque entrée de plus est une ressource de plus à attendre.
+
+**À faire :**
+```yaml
+- id: app
+  dependIds: ["secret"]  # Only essential dependency
+```
+
+**À éviter :**
+```yaml
+- id: app
+  dependIds: ["secret", "unrelated-resource"]  # Unnecessary wait
+```
+
+## Déboguer les dépendances [#debugging-dependencies]
+
+### Erreurs courantes [#common-errors]
+
+<Callout type="error" title="Cycle détecté">
+
+```
+# LynqNode Ready condition, reason DependencyError (one edge of the cycle)
+circular dependency detected: c -> a
+```
+Solution : retirez ou modifiez au moins une arête pour que le graphe n’ait plus de cycle.
+
+</Callout>
+
+<Callout type="warn" title="Dépendance introuvable">
+
+```
+# LynqNode Ready condition, reason DependencyError
+resource app depends on non-existent resource: missing-id
+```
+Solution : chaque entrée de `dependIds` doit être l’ID d’une ressource définie dans le LynqForm.
+
+</Callout>
+
+<Callout type="warn" title="Délai de readiness dépassé">
+
+```
+ReadinessTimeout: Resource 'db' not ready after 5m0s (timeout: 5m0s)
+```
+Solution : augmentez `timeoutSeconds`, ou définissez `waitForReady: false` si les ressources dépendantes n’ont pas à attendre que celle-ci soit prête.
+
+</Callout>
+
+<Callout type="info" title="Ressource ignorée (comportement attendu)">
+
+```
+DependencySkipped: Resource 'app' skipped because dependency 'db' failed. Set skipOnDependencyFailure=false to create anyway.
+```
+Cet événement n’est émis que si une dépendance échoue (erreur d’apply ou délai de readiness dépassé), pas tant qu’elle est encore en train de devenir prête. Il est normal avec `skipOnDependencyFailure: true` (par défaut). Passez à `false` si la ressource doit être créée malgré tout.
+
+</Callout>
+
+<Callout type="info" title="Ressource bloquée (attente silencieuse)">
+
+Si une ressource dépendante n’est pas créée et qu’il n’y a pas d’événement `DependencySkipped`, sa dépendance est sans doute encore en train de démarrer. Lynq fait attendre les ressources sans événement, jusqu’à ce que leurs dépendances soient prêtes. Regardez les conditions de la dépendance :
+```bash
+# Check if dependency is still progressing
+kubectl get deployment <dep-name> -o jsonpath='{.status.conditions}'
+```
+La ressource est créée à la première réconciliation après que sa dépendance est devenue prête.
+
+</Callout>
+
+<Callout type="info" title="Dépendance en échec, ressource créée quand même">
+
+```
+DependencyFailedButProceeding: Dependency 'app' failed, but creating resource 'cleanup' anyway (skipOnDependencyFailure=false)
+```
+La ressource est créée, comme vous l’avez demandé. Vérifiez qu’elle peut fonctionner sans sa dépendance.
+
+</Callout>
+
+## Vérifier l’ordre avant de déployer [#check-the-order-before-you-deploy]
+
+Collez votre LynqForm dans le [Playground](/playground). Il exécute dans le navigateur le code de Lynq qui gère le rendu et les dépendances, et affiche pour chaque LynqNode :
+
+- l’ordre d’apply, par niveau de dépendance ;
+- l’erreur de cycle ou de dépendance introuvable qu’indiquerait un LynqNode ;
+- chaque ressource telle que Lynq la génère.
+
+La même vérification existe en ligne de commande, avec [`lynq render`](/docs/reference/cli).
+
+## Voir aussi [#see-also]
+
+- [Playground](/playground) : l’ordre d’apply et les erreurs de dépendance de votre LynqForm, dans le navigateur.
+- [Templates](/docs/guides/templates) : les variables disponibles dans `nameTemplate` et dans le spec des ressources.
+- [Politiques](/docs/concepts/policies) : CreationPolicy et DeletionPolicy, et leur lien avec l’ordre des dépendances.
+- [Dépannage](/docs/operate/troubleshooting) : finalizers bloqués et dépendances en échec.

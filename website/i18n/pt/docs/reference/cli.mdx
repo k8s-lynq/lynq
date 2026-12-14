@@ -1,0 +1,64 @@
+---
+title: "lynq render (CLI)"
+description: "Renderize um LynqForm com linhas de um arquivo CSV ou JSON e veja os objetos que o Lynq aplicaria, sem cluster nem banco de dados. Usa o mesmo código de renderização dos controllers."
+source: "57d2a55c06c6"
+---
+O `lynq render` mostra o que o Lynq criaria para cada linha ativa: os objetos, na ordem de apply, com todos os templates preenchidos. Ele não precisa de cluster nem de banco de dados e roda o mesmo código de renderização dos controllers (`internal/render`). Por isso, a saída e os erros são os mesmos que um LynqNode teria.
+
+Use para testar um LynqForm antes de aplicar, na CI ou para ver o efeito de uma coluna nova. Para fazer o mesmo no navegador, use o [Playground](/playground).
+
+## Instalação [#install]
+
+O `lynq render` vem com o Lynq a partir da versão 1.2.0. Instale com o Go:
+
+```bash
+go install github.com/k8s-lynq/lynq/cmd/lynq@latest
+```
+
+## Exemplo [#example]
+
+Com os arquivos de `examples/customer-web` do repositório e a tabela em CSV:
+
+<CliExample part="csv" />
+
+<CliExample part="output" />
+
+`beta` está inativa, então nada é criado para ela. Cada objeto traz um comentário com o LynqNode e o ID do recurso.
+
+## Linhas [#rows]
+
+`--rows` recebe um arquivo CSV com cabeçalho ou um array JSON de objetos. As chaves são **nomes de colunas**, como no banco: `valueMappings` e `extraValueMappings` do LynqHub as mapeiam para variáveis de template, exatamente como na leitura da fonte de dados.
+
+| No arquivo | Lido como |
+|---|---|
+| Célula do CSV | a string, do jeito que está |
+| JSON `true` / `false` | `"1"` / `"0"` |
+| Número JSON | o formato padrão do Go: `123456` e `1.5` ficam iguais; de `1000000` em diante, vira `1e+06`. Coloque números grandes entre aspas para manter os dígitos |
+| JSON `null` | `""` |
+
+Uma linha está ativa quando a coluna de `activate` é `1`, `true`, `TRUE`, `True`, `yes`, `YES` ou `Yes`, a mesma regra do LynqHub.
+
+## Flags [#flags]
+
+| Flag | Significado |
+|---|---|
+| `--hub` | Manifesto do LynqHub (obrigatório) |
+| `-f` | Manifesto do LynqForm; repita para usar vários forms (obrigatório) |
+| `--rows` | Arquivo de linhas, `.csv` ou `.json` (obrigatório) |
+| `--namespace` | Namespace do LynqHub quando o manifesto não define um (padrão: `default`). É para lá que vão os LynqNodes e os recursos sem `targetNamespace` |
+| `-o` | `yaml` (padrão): os objetos. `json`: o resultado completo, com níveis de dependência, linhas inativas e erros |
+
+## O que ele não mostra [#what-it-does-not-show]
+
+- **Metadados do apply.** Ao aplicar, o Lynq adiciona uma ownerReference (ou labels de rastreamento, em recursos de outro namespace e em Namespaces) e annotations próprias, como `lynq.sh/applied-hash`. O `lynq render` mostra o objeto antes disso.
+- **Estado do cluster.** Readiness, conflitos com objetos existentes e o efeito das políticas (`creationPolicy`, `conflictPolicy`) dependem de um cluster.
+- **Hooks de ciclo de vida.** Os Jobs de `spec.hooks` não são renderizados. Um erro no template de um hook (inclusive em `.hook.*` ou `.deleteReason`) só aparece quando o hook roda, como um evento `HookFailed` no LynqNode.
+- **Admissão.** O LynqForm não passa pelo webhook de validação, então um form que o webhook rejeitaria ainda pode renderizar aqui. Ciclos e `dependIds` desconhecidos são apontados, porque a renderização monta o grafo de dependências.
+
+## Código de saída [#exit-status]
+
+Com `-o yaml` (o padrão): `0` se todos os objetos renderizaram; `1` se algum recurso não renderizou ou seria pulado porque uma dependência falhou (`skipOnDependencyFailure`, true por padrão). No lugar de cada um desses objetos sai um comentário `#`.
+
+Com `-o json`: `0` sempre que o resultado for impresso. Os erros são campos do resultado, então confira-os na sua CI.
+
+Nos dois casos, `1` se não for possível ler alguma entrada (o erro vai para o stderr como `lynq render: …`) e `2` sem o subcomando `render`.

@@ -1,0 +1,207 @@
+---
+title: "安装"
+description: "先装好 cert-manager，再用 Helm（推荐）、Kustomize 或源码把 Lynq 安装到 Kubernetes 集群。本页还介绍安装后的验证、配置、升级和卸载。"
+source: "2c4d1c9ef0f2"
+---
+可以用 Helm、Kustomize 或源码，把 Lynq 安装到生产或预发布集群。想先在本地 kind 集群上试用，见[快速开始](/docs/quickstart)。
+
+## 前提条件 [#prerequisites]
+
+| 组件 | 最低版本 | 说明 |
+|-----------|----------------|-------|
+| Kubernetes | v1.28+ | 已在 v1.28 及以上版本的生产环境中运行；E2E 测试覆盖 v1.32–v1.34 |
+| kubectl | 与集群版本一致 | |
+| cert-manager | v1.13.0+ | 必需，用于签发和续期 Webhook 的 TLS 证书 |
+
+### 安装 cert-manager [#install-cert-manager]
+
+部署 Lynq 之前，cert-manager 必须已在运行。它负责签发和续期 Lynq 准入 Webhook 的 TLS 证书：
+
+```bash
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+
+# Wait for all three cert-manager components to be ready
+kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
+  deployment/cert-manager \
+  deployment/cert-manager-webhook \
+  deployment/cert-manager-cainjector
+```
+
+如果集群里已有 cert-manager（v1.13.0+），可跳过这一步。
+
+## 开始安装 [#install]
+
+### Helm（推荐） [#helm-recommended]
+
+```bash
+helm repo add lynq https://k8s-lynq.github.io/lynq
+helm repo update
+
+helm install lynq lynq/lynq \
+  --namespace lynq-system \
+  --create-namespace
+```
+
+`--create-namespace` 会创建 `lynq-system`，命名空间由 Helm 负责，Chart 不再创建。Chart 要查询命名空间才能判断是否需要创建，因此需要命名空间的 `get` 权限。如果运行 Helm 的身份没有这个权限，加上 `--set namespace.create=false`，Chart 就不会去查询。
+
+如果用 `--version` 固定了 1.1.23 或更早版本的 Chart，也要加上这个参数，否则安装会失败，报错 `namespaces "lynq-system" already exists`。
+
+Chart 会把 Lynq 安装到 `namespace.name`（`lynq-system`），而不是 `--namespace` 指定的命名空间，所以两者要保持一致。如果 release 在别的命名空间，Chart 会自行创建 `lynq-system`。
+
+所有可配置的值见 [Helm Chart README](https://github.com/k8s-lynq/lynq/blob/main/chart/README.md)。
+
+### Kustomize [#kustomize]
+
+直接使用 `config/default` 时，镜像是 `lynq:latest`，任何镜像仓库里都没有。请写一个小的 overlay，固定版本和镜像（镜像标签不带 `v`）：
+
+```yaml title="lynq/kustomization.yaml"
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.2.1
+images:
+  - name: lynq
+    newName: ghcr.io/k8s-lynq/lynq
+    newTag: 1.2.1
+```
+
+```bash
+kubectl apply -k lynq/
+```
+
+保留好这个 overlay，[升级](/docs/upgrade#kustomize)时改其中的 `ref` 和 `newTag` 即可。
+
+### 源码 [#from-source]
+
+```bash
+git clone https://github.com/k8s-lynq/lynq.git
+cd lynq
+make install                                    # install CRDs
+make deploy IMG=ghcr.io/k8s-lynq/lynq:latest  # deploy operator
+```
+
+## 验证安装 [#verify]
+
+```bash
+kubectl get deployment -n lynq-system lynq-controller-manager
+kubectl get crd | grep operator.lynq.sh
+```
+
+应当看到这些 CRD：
+```
+lynqhubs.operator.lynq.sh
+lynqforms.operator.lynq.sh
+lynqnodes.operator.lynq.sh
+```
+
+如果 Operator 的 Pod 反复崩溃，先检查 Webhook 的 TLS 证书：
+```bash
+kubectl describe pod -n lynq-system -l control-plane=controller-manager
+```
+
+## 配置 [#configuration]
+
+### 资源限制 [#resource-limits]
+
+```yaml
+# config/manager/manager.yaml (shipped defaults)
+resources:
+  limits:
+    cpu: 500m
+    memory: 128Mi
+  requests:
+    cpu: 10m
+    memory: 64Mi
+```
+
+LynqNode 超过几百个之前，请先调大内存。基准测试数据以及 CPU、内存的估算方法见[控制器资源规格](/docs/operate/sizing)。
+
+### 并发数 [#concurrency]
+
+```yaml
+args:
+  - --hub-concurrency=3    # concurrent hub syncs (default: 3)
+  - --form-concurrency=5   # concurrent form reconciliations (default: 5)
+  - --node-concurrency=10  # concurrent node reconciliations (default: 10)
+  - --leader-elect
+```
+
+### 多架构 [#multi-architecture]
+
+镜像以同一个多架构标签发布，支持 `linux/amd64` 和 `linux/arm64`。每个节点会拉取与自身架构匹配的镜像。
+
+## 升级 [#upgrade]
+
+用 Helm 和不用 Helm 的升级步骤、回滚方法，以及从 1.1.23 到 1.2.0、从 1.2.0 到 1.2.1 的变化，见[升级](/docs/upgrade)。两种方式的命令如下：
+
+```bash
+# Helm: the chart updates the CRDs too
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 -f lynq-values.yaml
+
+# Without Helm: CRDs first, then the rest (image tags have no "v")
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.2.1"
+kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.2.1 and ghcr.io/k8s-lynq/lynq:1.2.1
+```
+
+<Callout type="warn" title="用 1.1.23 或更早版本的 Chart 装到了其他命名空间？">
+
+这样的 release 如果用 1.1.23 或更早版本的 Chart 升级，会**删除 `lynq-system`**，Operator 也会一起被删。请直接升级到 1.2.0 或更高版本。参见[使用 Helm 的注意事项](/docs/upgrade#helm-things-to-watch)。
+
+</Callout>
+
+## 卸载 [#uninstall]
+
+如果 LynqForm 用到了[生命周期钩子](/docs/concepts/lifecycle-hooks)，在 Operator 运行时删除 LynqNode 或 CRD，会触发每个 LynqNode 的 `preDelete` 和 `postDelete` 钩子。LynqNode 和 CRD 要在 Operator 之前删除：Operator 没了以后，不管有没有钩子，LynqNode 上的 finalizer 都会一直留着，无法删除。如果不想在卸载时运行删除钩子，请趁 Operator 还在运行，先给所有 LynqNode 加上标记：
+
+```bash
+kubectl annotate lynqnodes --all -A lynq.sh/skip-hooks=true
+```
+
+```bash
+# Remove operator (keeps CRDs and node data; crds.keep, the default).
+# A release still on a chart up to 1.2.0 deletes the CRDs and every LynqHub,
+# LynqForm and LynqNode instead: upgrade it first (see the warning below).
+helm uninstall lynq --namespace lynq-system
+# lynq-system stays (Helm does not delete the namespace); remove it when nothing else lives there:
+# kubectl delete namespace lynq-system
+# or: kubectl delete -k config/default
+
+# Remove CRDs — this deletes all LynqHub, LynqForm, and LynqNode resources
+make uninstall
+# or: kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
+```
+
+<Callout type="warn" title="删除 CRD 会丢失数据">
+
+删除 CRD 会连带删除所有 LynqHub、LynqForm 和 LynqNode。`make uninstall` 和 `kubectl delete -k` 都会删除 CRD，运行之前请先备份 LynqHub 和 LynqForm 的清单。
+
+1.2.0 及更早版本的 Helm Chart 不理会 `crds.keep`，对这样的 release 执行 `helm uninstall` 也会删除 CRD。后续版本的 Chart 会保留 CRD，前提是 release 已经升级到这些版本。
+
+</Callout>
+
+## 安装问题排查 [#troubleshooting-installation]
+
+**`no such file or directory: tls.crt`**：cert-manager 没有安装，或尚未就绪。
+```bash
+kubectl get pods -n cert-manager
+# If missing: install cert-manager (see Prerequisites above)
+kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
+```
+
+**CRD 报 `AlreadyExists`**：升级时的正常现象，应用操作是幂等的。
+
+**`namespaces "lynq-system" already exists`**：安装时同时用了 `--create-namespace` 和 1.1.23 或更早版本的 Chart，后者的 `namespace.create` 默认为 `true`。请加上 `--set namespace.create=false`。如果 `helm install` 失败后留下了 release，先运行 `helm uninstall lynq -n lynq-system`。
+
+**`ImagePullBackOff`**：集群访问不了 `ghcr.io`。请检查网络策略，或配置镜像拉取 Secret。
+
+**`Forbidden: cannot create resource`**：RBAC 没有应用。
+```bash
+kubectl apply -f config/rbac/
+```
+
+## 另请参阅 [#see-also]
+
+- [快速开始](/docs/quickstart)：在本地 kind 集群上试用 customer-web 示例
+- [配置](/docs/reference/configuration)：Operator 的全部参数和设置
+- [安全](/docs/operate/security)：RBAC、凭据和审计日志
+- [监控](/docs/operate/monitoring)：Prometheus 指标和告警

@@ -1,0 +1,576 @@
+---
+title: "Prometheus のクエリ例"
+description: "Lynq のメトリクスを調べる PromQL の例。LynqNode の状態、競合、失敗、リコンサイルの性能、LynqHub の状態、キャパシティを取り上げます。"
+source: "fd1f0283ab23"
+---
+LynqNode の状態、競合、失敗、リコンサイルの性能、LynqHub の状態、キャパシティを調べる PromQL の例です。
+
+Lynq のメトリクスは `:8443/metrics` で公開しています。設定方法とメトリクスの一覧は、[監視](/docs/operate/monitoring)を参照してください。
+
+## LynqNode の状態 [#node-health]
+
+### Ready の LynqNode [#check-ready-nodes]
+
+```promql
+# All ready nodes
+lynqnode_condition_status{type="Ready"} == 1
+
+# Count ready nodes
+count(lynqnode_condition_status{type="Ready"} == 1)
+
+# Percentage of ready nodes
+count(lynqnode_condition_status{type="Ready"} == 1) / count(lynqnode_condition_status{type="Ready"}) * 100
+```
+
+### Ready でない LynqNode [#check-not-ready-nodes]
+
+```promql
+# All not ready nodes
+lynqnode_condition_status{type="Ready"} != 1
+
+# Count not ready nodes
+count(lynqnode_condition_status{type="Ready"} != 1)
+
+# List not ready nodes with details
+lynqnode_condition_status{type="Ready"} != 1
+```
+
+### Degraded の LynqNode [#check-degraded-nodes]
+
+```promql
+# All degraded nodes
+lynqnode_degraded_status == 1
+
+# Count degraded nodes
+count(lynqnode_degraded_status == 1)
+
+# Degraded nodes by reason
+sum(lynqnode_degraded_status) by (reason)
+
+# Top 10 degraded nodes
+topk(10, lynqnode_degraded_status)
+
+# Count by specific degraded reason
+sum(lynqnode_degraded_status{reason="ResourceFailures"})
+
+# Not-ready nodes (not-ready alone is Ready=False/NotAllResourcesReady, never Degraded)
+lynqnode_condition_status{type="Ready"} == 0
+
+# Nodes with resource failures only
+lynqnode_degraded_status{reason="ResourceFailures"} == 1
+
+# Nodes with conflicts only
+lynqnode_degraded_status{reason="ResourceConflicts"} == 1
+
+# Nodes with both failures and conflicts
+lynqnode_degraded_status{reason="ResourceFailuresAndConflicts"} == 1
+
+# Nodes with a failed lifecycle hook
+lynqnode_degraded_status{reason="HookFailed"} == 1
+```
+
+### LynqNode ごとのリソースの状態 [#resource-health-by-node]
+
+```promql
+# Ready resources per node
+lynqnode_resources_ready
+
+# Failed resources per node
+lynqnode_resources_failed
+
+# Resource readiness percentage per node
+(lynqnode_resources_ready / lynqnode_resources_desired) * 100
+
+# Nodes with 100% resources ready
+(lynqnode_resources_ready / lynqnode_resources_desired) == 1
+```
+
+## 競合の監視 [#conflict-monitoring]
+
+### 現在の競合 [#current-conflicts]
+
+```promql
+# Total resources currently in conflict
+sum(lynqnode_resources_conflicted)
+
+# Nodes with conflicts
+lynqnode_resources_conflicted > 0
+
+# Top 10 nodes with most conflicts
+topk(10, lynqnode_resources_conflicted)
+
+# Conflict percentage per node
+(lynqnode_resources_conflicted / lynqnode_resources_desired) * 100
+```
+
+### 競合の発生率 [#conflict-rate]
+
+```promql
+# Conflict rate (conflicts per second)
+rate(lynqnode_conflicts_total[5m])
+
+# Conflict rate per node
+sum(rate(lynqnode_conflicts_total[5m])) by (lynqnode)
+
+# Conflict rate by resource kind
+sum(rate(lynqnode_conflicts_total[5m])) by (resource_kind)
+
+# Conflict rate by policy
+sum(rate(lynqnode_conflicts_total[5m])) by (conflict_policy)
+```
+
+### 過去の競合 [#historical-conflicts]
+
+```promql
+# Total conflicts in last hour
+increase(lynqnode_conflicts_total[1h])
+
+# Total conflicts in last 24 hours
+increase(lynqnode_conflicts_total[24h])
+
+# Conflicts over time (5m windows)
+sum(increase(lynqnode_conflicts_total[5m])) by (lynqnode)
+```
+
+### 競合ポリシー別の分析 [#conflict-policy-analysis]
+
+```promql
+# Conflicts by policy type
+sum(lynqnode_conflicts_total) by (conflict_policy)
+
+# Force policy usage rate
+rate(lynqnode_conflicts_total{conflict_policy="Force"}[5m])
+
+# Stuck policy conflicts
+rate(lynqnode_conflicts_total{conflict_policy="Stuck"}[5m])
+```
+
+## 失敗の検出 [#failure-detection]
+
+### 失敗したリソース [#failed-resources]
+
+`lynqnode_resources_failed` は、失敗したリソースの数です。テンプレートをレンダリングできなかったもの、API サーバーに適用を拒否されたもの、Ready にならないままタイムアウトしたものを数えます。競合は含まず、`lynqnode_resources_conflicted` で別に数えます。望ましい状態にないリソースをすべて数えるには、2つを足します（`lynqnode_resources_failed + lynqnode_resources_conflicted`）。
+
+```promql
+# Total failed resources
+sum(lynqnode_resources_failed)
+
+# Nodes with failed resources
+lynqnode_resources_failed > 0
+
+# Top 10 nodes with most failures
+topk(10, lynqnode_resources_failed)
+
+# Failure rate per node
+(lynqnode_resources_failed / lynqnode_resources_desired) * 100
+```
+
+### 失敗の推移 [#failure-trends]
+
+```promql
+# Failed resources over time
+lynqnode_resources_failed
+
+# Increase in failures (last 1h)
+increase(lynqnode_resources_failed[1h])
+
+# Average failures per node
+avg(lynqnode_resources_failed)
+```
+
+### 重大な失敗 [#critical-failures]
+
+```promql
+# Nodes with >50% resources failed
+(lynqnode_resources_failed / lynqnode_resources_desired) > 0.5
+
+# Nodes with >5 failed resources
+lynqnode_resources_failed > 5
+
+# Nodes that are both degraded and have failures
+lynqnode_degraded_status == 1 and lynqnode_resources_failed > 0
+```
+
+## パフォーマンスの監視 [#performance-monitoring]
+
+### リコンサイルの所要時間 [#reconciliation-duration]
+
+```promql
+# P50 reconciliation duration
+histogram_quantile(0.50, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
+
+# P95 reconciliation duration
+histogram_quantile(0.95, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
+
+# P99 reconciliation duration
+histogram_quantile(0.99, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
+
+# Max reconciliation duration
+histogram_quantile(1.0, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
+```
+
+### リコンサイルの頻度 [#reconciliation-rate]
+
+```promql
+# Total reconciliation rate
+rate(lynqnode_reconcile_duration_seconds_count[5m])
+
+# Success rate
+rate(lynqnode_reconcile_duration_seconds_count{result="success"}[5m])
+
+# Error rate
+rate(lynqnode_reconcile_duration_seconds_count{result="error"}[5m])
+
+# Success percentage
+(rate(lynqnode_reconcile_duration_seconds_count{result="success"}[5m]) / rate(lynqnode_reconcile_duration_seconds_count[5m])) * 100
+```
+
+### 適用のパフォーマンス [#apply-performance]
+
+```promql
+# Apply rate by result
+sum(rate(apply_attempts_total[5m])) by (result)
+
+# Apply rate by resource kind
+sum(rate(apply_attempts_total[5m])) by (kind)
+
+# Apply success rate
+rate(apply_attempts_total{result="success"}[5m]) / rate(apply_attempts_total[5m])
+
+# Failed applies by kind
+sum(rate(apply_attempts_total{result="error"}[5m])) by (kind)
+```
+
+## LynqHub の状態 [#hub-health]
+
+### 現在の状態 [#hub-status]
+
+```promql
+# Desired nodes per hub
+hub_desired
+
+# Ready nodes per hub
+hub_ready
+
+# Failed nodes per hub
+hub_failed
+
+# Hub health percentage
+(hub_ready / hub_desired) * 100
+```
+
+### 全体の規模 [#hub-capacity]
+
+```promql
+# Total desired nodes across all registries
+sum(hub_desired)
+
+# Total ready nodes across all registries
+sum(hub_ready)
+
+# Total failed nodes across all registries
+sum(hub_failed)
+
+# Overall health percentage
+(sum(hub_ready) / sum(hub_desired)) * 100
+```
+
+### 状態の推移 [#hub-trends]
+
+```promql
+# Hub health over time
+(hub_ready / hub_desired) * 100
+
+# Registries with >90% health
+(hub_ready / hub_desired) > 0.9
+
+# Unhealthy registries (<80% ready)
+(hub_ready / hub_desired) < 0.8
+```
+
+## ロールアウト [#rollouts]
+
+`lynqform_rollout_phase` は、ロールアウトの段階を数値で表します。0は Idle、1は InProgress、2は Failed、3は Complete です。
+
+```promql
+# LynqForms whose rollout is stalled
+lynqform_rollout_phase == 2
+
+# Rollout progress per LynqForm (percent of nodes that completed the update)
+lynqform_rollout_progress
+
+# Nodes updating now, per LynqForm (compare with maxSkew)
+lynqform_rollout_updating_nodes
+```
+
+## ライフサイクルフック [#lifecycle-hooks]
+
+[ライフサイクルフック](/docs/concepts/lifecycle-hooks)を調べるクエリです。`stage` ラベルの値は、`preapply`、`postapply`、`predelete`、`postdelete` のようにすべて小文字です。
+
+```promql
+# Hooks that failed and were not retried or superseded
+max by (lynqnode, namespace, stage, hook) (lynqnode_hook_failed) > 0
+
+# Hook Jobs running now, by namespace and stage
+sum by (namespace, stage) (lynqnode_hook_running)
+
+# Seconds each running hook has been running
+(time() - lynqnode_hook_started_timestamp_seconds)
+  and on (lynqnode, namespace, stage, hook) lynqnode_hook_running == 1
+
+# Hook results in the last hour (succeeded, failed, timeout)
+sum by (stage, hook, result) (increase(lynqnode_hook_runs_total[1h]))
+
+# p95 hook duration by stage
+histogram_quantile(0.95, sum by (le, stage) (rate(lynqnode_hook_duration_seconds_bucket[1h])))
+
+# Hooks skipped or whose failure was ignored, by reason
+sum by (namespace, stage, reason) (increase(lynqnode_hook_skipped_total[1h]))
+
+# Delete hooks on their third or later attempt
+lynqnode_hook_attempt{stage=~"predelete|postdelete"} >= 3
+```
+
+## キャパシティプランニング [#capacity-planning]
+
+### リソース数 [#resource-counts]
+
+```promql
+# Total desired resources across all nodes
+sum(lynqnode_resources_desired)
+
+# Total ready resources
+sum(lynqnode_resources_ready)
+
+# Total failed resources
+sum(lynqnode_resources_failed)
+
+# Total conflicted resources
+sum(lynqnode_resources_conflicted)
+```
+
+### 増加の傾向 [#growth-trends]
+
+```promql
+# Desired node growth rate
+rate(hub_desired[24h])
+
+# Resource growth per node
+rate(lynqnode_resources_desired[24h])
+
+# Average resources per node
+avg(lynqnode_resources_desired)
+```
+
+### 負荷の分布 [#load-distribution]
+
+```promql
+# Top 10 nodes by resource count
+topk(10, lynqnode_resources_desired)
+
+# Bottom 10 nodes by resource count
+bottomk(10, lynqnode_resources_desired)
+
+# Nodes with >100 resources
+lynqnode_resources_desired > 100
+
+# Distribution of resources per node
+histogram_quantile(0.50, lynqnode_resources_desired)
+```
+
+## 組み合わせクエリ [#combined-queries]
+
+### 全体の状態 [#overall-health-dashboard]
+
+```promql
+# Total nodes
+count(lynqnode_condition_status{type="Ready"})
+
+# Ready percentage
+count(lynqnode_condition_status{type="Ready"} == 1) / count(lynqnode_condition_status{type="Ready"}) * 100
+
+# Total resources
+sum(lynqnode_resources_desired)
+
+# Ready resources percentage
+sum(lynqnode_resources_ready) / sum(lynqnode_resources_desired) * 100
+
+# Active conflicts
+sum(lynqnode_resources_conflicted)
+
+# Total failures
+sum(lynqnode_resources_failed)
+```
+
+### 問題の検出 [#problem-detection]
+
+```promql
+# Nodes with issues (not ready OR degraded OR conflicts OR failures)
+(lynqnode_condition_status{type="Ready"} != 1)
+or (lynqnode_degraded_status == 1)
+or (lynqnode_resources_conflicted > 0)
+or (lynqnode_resources_failed > 0)
+
+# Count problematic nodes
+count(
+  (lynqnode_condition_status{type="Ready"} != 1)
+  or (lynqnode_degraded_status == 1)
+  or (lynqnode_resources_conflicted > 0)
+  or (lynqnode_resources_failed > 0)
+)
+```
+
+### パフォーマンスの概要 [#performance-summary]
+
+```promql
+# P95 latency, error rate, and throughput
+{
+  p95_latency: histogram_quantile(0.95, rate(lynqnode_reconcile_duration_seconds_bucket[5m])),
+  error_rate: rate(lynqnode_reconcile_duration_seconds_count{result="error"}[5m]),
+  throughput: rate(lynqnode_reconcile_duration_seconds_count[5m])
+}
+```
+
+## アラートの条件 [#alert-conditions]
+
+アラートルール（`config/prometheus/alerts.yaml`）で使っているクエリです。
+
+### Critical の条件 [#critical-conditions]
+
+```promql
+# Node has failed resources
+lynqnode_resources_failed > 0
+
+# Node is degraded
+lynqnode_degraded_status > 0
+
+# Node not ready
+lynqnode_condition_status{type="Ready"} != 1
+
+# Hub has many failures
+hub_failed > 5 or (hub_failed / hub_desired > 0.5 and hub_desired > 0)
+```
+
+### Warning の条件 [#warning-conditions]
+
+```promql
+# Resources in conflict
+lynqnode_resources_conflicted > 0
+
+# High conflict rate
+rate(lynqnode_conflicts_total[5m]) > 0.1
+
+# Resources mismatch
+lynqnode_resources_ready != lynqnode_resources_desired and lynqnode_resources_desired > 0
+
+# Slow reconciliation
+histogram_quantile(0.95, rate(lynqnode_reconcile_duration_seconds_bucket[5m])) > 30
+
+# Nodes not ready for 15m+ (what the LynqNodeNotReady alert fires on)
+min_over_time(lynqnode_condition_status{type="Ready"}[15m]) == 0
+
+# Nodes with both failures and conflicts (v1.1.4+)
+lynqnode_degraded_status{reason="ResourceFailuresAndConflicts"} > 0
+```
+
+## コンディションの理由を調べるクエリ [#condition-reason-queries]
+
+`lynqnode_degraded_status` の `reason` ラベルと、LynqNode を30秒ごとに再キューする動作を利用するクエリです。
+
+### Degraded の理由 [#degraded-reasons]
+
+`ResourcesNotReady` は現在は使われていません。リソースが Ready でないだけなら `Ready=False`（`NotAllResourcesReady`）で、Degraded にはなりません。Ready でない LynqNode は `lynqnode_condition_status{type="Ready"} == 0` で検索できます。
+
+```promql
+# Nodes with resource failures only
+lynqnode_degraded_status{reason="ResourceFailures"} == 1
+
+# Nodes with conflicts only
+lynqnode_degraded_status{reason="ResourceConflicts"} == 1
+
+# Nodes with both failures and conflicts
+lynqnode_degraded_status{reason="ResourceFailuresAndConflicts"} == 1
+
+# Count nodes by degraded reason
+sum(lynqnode_degraded_status == 1) by (reason)
+```
+
+### Ready コンディション [#ready-condition]
+
+Ready でない LynqNode を検索します。
+
+```promql
+# All not-ready nodes with detailed reason
+lynqnode_condition_status{type="Ready"} != 1
+
+# Degraded nodes with Ready=False
+lynqnode_condition_status{type="Ready"} != 1 and lynqnode_condition_status{type="Degraded"} == 1
+
+# Query node annotations for reason details (requires external tooling)
+# Reasons: ResourcesFailedAndConflicted, ResourcesConflicted,
+#          ResourcesFailed, NotAllResourcesReady, HookRunning, HookFailed
+```
+
+### 再キューの監視 [#requeue-monitoring]
+
+LynqNode は30秒ごとに再キューされます（`RequeueAfter: 30s`）。リコンサイルの頻度とレイテンシーを確認します。
+
+```promql
+# Reconciliation frequency (should show ~2 per minute per node in v1.1.4+)
+rate(lynqnode_reconcile_duration_seconds_count[5m])
+
+# P50 latency (should remain low due to fast requeue)
+histogram_quantile(0.50, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
+
+# P95 latency (watch for spikes > 30s)
+histogram_quantile(0.95, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
+
+# Detect reconciliation bottlenecks
+histogram_quantile(0.95, rate(lynqnode_reconcile_duration_seconds_bucket[5m])) > 10
+
+# Status-only reconciliations (fast path)
+rate(lynqnode_reconcile_duration_seconds_count{result="status_only"}[5m])
+```
+
+### Ready になった割合の追跡 [#readiness-tracking]
+
+Ready になったリソースの割合を調べます。
+
+```promql
+# Percentage of resources ready
+(sum(lynqnode_resources_ready) / sum(lynqnode_resources_desired)) * 100
+
+# Nodes with incomplete readiness
+lynqnode_resources_ready < lynqnode_resources_desired
+
+# Average time to readiness (approximation via reconciliation duration)
+avg(rate(lynqnode_reconcile_duration_seconds_sum{result="success"}[5m]) /
+    rate(lynqnode_reconcile_duration_seconds_count{result="success"}[5m]))
+```
+
+## クエリを使うときのヒント [#tips-for-using-these-queries]
+
+- **期間**：調べたい内容に合わせて、`[5m]`、`[1h]`、`[24h]` を使い分けます。
+- **Namespace**：`{namespace="default"}` を追加します。
+- **LynqNode**：`{lynqnode="my-node"}` を追加します。
+- **条件の組み合わせ**：`and`、`or`、`unless` でつなぎます。
+- **集計**：`sum`、`avg`、`max`、`min` を使います。
+- **上位または下位 N 件**：`topk(N, ...)` または `bottomk(N, ...)` を使います。
+
+### 例：Namespace と期間で絞り込む [#example-filter-by-namespace-and-time]
+
+両方の条件を組み合わせます。
+
+```promql
+# Failed resources in default namespace, last 1 hour
+lynqnode_resources_failed{namespace="default"}[1h]
+
+# Conflicts for specific node in last 5 minutes
+rate(lynqnode_conflicts_total{lynqnode="acme-prod-template", namespace="default"}[5m])
+```
+
+## 関連ページ [#see-also]
+
+- [監視](/docs/operate/monitoring)：設定、メトリクス、イベント、アラート
+- [アラートルール](https://github.com/k8s-lynq/lynq/blob/main/config/prometheus/alerts.yaml)：Prometheus のアラートルール
+- [トラブルシューティング](/docs/operate/troubleshooting)：よくある問題と対処

@@ -1,0 +1,69 @@
+---
+title: "在浏览器里试用 Lynq：Playground"
+description: "Playground 把 Lynq 的渲染引擎和一张 SQLite 表搬进了浏览器标签页。用 SQL 改数据，用 kubectl 应用 LynqForm，就能看到控制器会创建哪些对象。"
+date: 2026-12-08
+author: Lynq Team
+tags: [playground]
+source: "7670458d6e8b"
+---
+{/* verified against: website/lib/i18n/playground/en.ts, website/components/repl, scripts/check-wasm.mjs */}
+
+有了 [Playground](/playground)，没有集群也能试用 Lynq。用 SQL 改表里的数据，编辑 LynqForm 并用 kubectl 应用，就能看到 Lynq 为每一行渲染出的 LynqNode 和对象。一切都在浏览器标签页里运行，不需要安装任何东西，数据也不会离开这个页面。
+
+<Illustration id="playground-engine" />
+
+## 哪些是真的，哪些是模拟的？ [#what-is-real-and-what-is-simulated]
+
+- **表是真的 SQLite。** 它以 WebAssembly 的形式运行在标签页里，数据来自示例的 `rows.sql`。LynqHub 读表用的是 Lynq 自己的查询代码，所以映射和 `activate` 过滤的行为，和连接你自己的数据库时一样。
+- **渲染用的是 Lynq 的代码。** 把 LynqForm 和数据行变成对象的 Go 代码，编译成 WebAssembly 后在标签页里运行，和控制器、`lynq render` 用的是同一套。每次构建都会检查它的输出是否和 Go 测试一致（`check-wasm`）。
+- **集群是模拟的。** Playground 会存下 Lynq 渲染的结果，自己响应 `kubectl get`、`describe` 和 `apply`。示例应用的 Deployment 和 Service 跑在 [Webernetes](https://github.com/ngrok/webernetes) 上，这是 ngrok 把一部分 Kubernetes 移植到浏览器的项目。它会创建 ReplicaSet 和 Pod，并把 Service 的流量转发过去，所以你能打开某个客户的应用。启动时间是模拟出来的，不是实测值。
+
+所以，你在这里看到的，就是控制器会为这些行应用的内容。至于应用之后在集群上表现如何，还要到真实集群上看。
+
+## 引导流程里有什么？ [#what-does-the-guided-session-cover]
+
+引导流程用的是 `customer-web` 示例：每个启用的客户对应一个 Deployment 和一个 Service。每一步的命令都可以自动替你执行：
+
+1. **一张表驱动整个集群**：把数据行和 LynqNode 放在一起对照着看。
+2. **启用一个客户**：启用一行，它的 LynqNode 和资源会在下次同步时出现。
+3. **添加一个客户**：插入一行，引擎会像控制器那样渲染它。
+4. **修改资源模板**：在 LynqForm 里加一个 ConfigMap 并应用，每个 LynqNode 都会多出一个。
+5. **故意弄坏它**：用一个 LynqHub 没有映射的变量。这个资源渲染失败，依赖它的资源被跳过，LynqNode 变成 Degraded，并显示引擎的原始报错。
+6. **修复后停用一个客户**：它的 LynqNode 和资源随之删除。
+
+走完之后，可以在**预设和数据**里换一个 LynqForm 预设，数据行不变：每个客户一个数据库、预览环境、定时任务，或者 Argo CD Application。
+
+## 还能做什么？ [#what-else-can-i-do-there]
+
+- 在终端里输入任意 SQL 或 kubectl 命令，用 `help` 查看支持哪些命令。
+- 编辑 `lynqform.yaml` 或 `lynqhub.yaml`，保存后应用，和在集群上的操作一样。
+- 在拓扑视图里点击一行，可以启用或停用它；点击卡片，可以查看 YAML。
+- 界面支持英语、韩语、日语、中文、西班牙语、德语、法语和葡萄牙语。
+
+## 不支持什么？ [#what-does-this-not-cover]
+
+- **连接你自己的数据库**：表只存在于标签页里。想读取自己的数据库，请[安装 Lynq](/docs/install)。
+- **集群上的行为**：就绪超时、用 `maxSkew` 控制更新节奏、与其他字段管理器的冲突、漂移纠正，都需要真实集群。可以从[快速开始](/docs/quickstart)入手，或者试试[体验 Lynq](/docs/try) 里的 Killercoda 场景。
+- **大规模数据**：Playground 只适合少量的行。
+
+## 常见问题 [#faq]
+
+### 和 `lynq render` 有什么区别？ [#how-is-this-different-from-lynq-render]
+
+两者的渲染代码相同。`lynq render` 在你的机器上运行，读取 CSV 或 JSON 文件里的行，输出渲染后的对象，适合放进 CI。Playground 多了一张可以随时修改的表，还能看到 LynqNode 怎样跟着变。详见 [CLI 参考](/docs/reference/cli)。
+
+### 会把数据发到服务器吗？ [#is-anything-sent-to-a-server]
+
+不会。表、引擎和模拟的集群都在标签页里运行。
+
+### 可以用我自己的 LynqForm 吗？ [#can-i-start-from-my-own-lynqform]
+
+可以。打开 `lynqform.yaml`，换成你自己的内容再应用。里面的变量必须是 LynqHub 映射过的列；少了一个就会渲染失败，和在集群上一样。
+
+## 致谢 [#thanks]
+
+Playground 离不开两个开源项目：ngrok 的 [Webernetes](https://github.com/ngrok/webernetes)，示例应用的工作负载就靠它在标签页里运行；还有 [sql.js](https://github.com/sql-js/sql.js)，表就跑在它上面。感谢它们的作者。
+
+Webernetes 采用 Apache-2.0 许可证，包含源自 Kubernetes 的代码（Copyright The Kubernetes Authors）。它与 Kubernetes 项目、CNCF 和 Linux 基金会均无关联，也未获得其认可，Lynq 同样如此。sql.js 采用 MIT 许可证。它们的许可证全文、Webernetes 的 NOTICE 文件，以及本站所用其他软件包的相应文件，都在[第三方声明](/notices)页面。
+
+打开 [Playground](/playground)。

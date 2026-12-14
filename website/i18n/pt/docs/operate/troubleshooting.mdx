@@ -1,0 +1,474 @@
+---
+title: "Solução de problemas"
+description: "Diagnostique problemas do Lynq pelo sintoma: erros de TLS, falhas na sincronização do hub, LynqNodes que não são criados, problemas no ciclo de vida dos recursos e lentidão."
+source: "dd4a8b5c62d6"
+---
+Ache a seção que corresponde ao que você está vendo e siga o diagnóstico dela.
+
+## Diagnóstico rápido [#quick-diagnosis]
+
+| O que você vê | Veja |
+|---|---|
+| O pod do operator não inicia ou cai | [TLS / cert-manager](#tls--cert-manager) |
+| Nenhum LynqNode, e o LynqHub está com o status vazio ou `desired: 0` | [Falhas na sincronização do hub](#hub-sync-failures) |
+| Nenhum LynqNode, e o LynqHub parece certo | [A coluna activate](#active-rows-exist-but-desired0) |
+| Evento `TemplateRenderError` | [Erros de template](#template-errors) |
+| Evento `ResourceConflict` | [Conflitos](#conflict-resolution) |
+| Evento `DependencySkipped` | [Falhas de dependência](#dependency-failures) |
+| Os recursos existem, mas não ficam Ready | [Readiness / LynqNodes Degraded](#readiness--degraded-nodes) |
+| `Ready=False` com motivo `HookRunning` ou `HookFailed` | [Hooks de ciclo de vida](#lifecycle-hooks) |
+| Um LynqNode preso em `Terminating` | [Finalizer travado](#stuck-finalizer) |
+| Criação lenta ou `OOMKilled` | [Desempenho](#performance) |
+
+## TLS / cert-manager [#tls--cert-manager]
+
+**Sintoma**: o pod do operator cai com:
+```
+open /tmp/k8s-webhook-server/serving-certs/tls.crt: no such file or directory
+```
+
+O cert-manager é obrigatório: é ele que emite os certificados TLS dos webhooks de admissão do Lynq.
+
+**Confira o status do cert-manager**:
+
+```bash
+kubectl get pods -n cert-manager
+kubectl get certificate -n lynq-system
+kubectl describe certificate -n lynq-system
+```
+
+**Solução A: o cert-manager não está instalado**:
+
+```bash
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
+  deployment/cert-manager \
+  deployment/cert-manager-webhook \
+  deployment/cert-manager-cainjector
+```
+
+**Solução B: o cert-manager está instalado, mas o certificado não está pronto**:
+
+```bash
+kubectl logs -n cert-manager -l app=cert-manager | tail -30
+kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
+```
+
+## Falhas na sincronização do hub [#hub-sync-failures]
+
+### Nenhum LynqNode é criado [#no-lynqnodes-created-at-all]
+
+**Confira o status do hub**:
+
+```bash
+kubectl get lynqhub <name> -n lynq-system -o yaml
+```
+
+Um hub saudável mostra:
+```yaml
+status:
+  conditions:
+  - type: Ready
+    status: "True"
+    reason: DatabaseConnected
+    message: "Successfully connected to database and queried node data"
+  desired: 10          # activeRows × referencingForms
+  ready: 10
+  referencingTemplates: 2
+```
+
+Um hub com falha mostra:
+```yaml
+status:
+  conditions:
+  - type: Ready
+    status: "False"
+    reason: DatabaseConnectionFailed
+    message: "Failed to connect to database or query node data"
+  desired: 0
+```
+
+**Confira os logs do operator**:
+
+```bash
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -i "hub\|sync\|query\|error"
+```
+
+### Falhas ao ler a fonte de dados [#failed-datasource-reads]
+
+Veja os eventos do hub com `kubectl describe lynqhub <name> -n <namespace>`. Uma falha de conexão ou de consulta gera um evento Warning `DatabaseQueryFailed` com o erro, inclusive quando falta o Secret ou uma chave dele. O hub então mostra `Ready=False` com o motivo `DatabaseConnectionFailed`. Os dois nomes são os mesmos para qualquer fonte de dados. Um erro de leitura não mexe nos LynqNodes que já existem.
+
+No PostgreSQL, confira o Secret no namespace do hub, o hostname e a cadeia de confiança do TLS e o nome exato do schema e da tabela. No SQLite, confira se o arquivo e o diretório estão montados no manager em execução e se os arquivos WAL ativos, se houver, estão disponíveis. Veja o [guia de fontes de dados](/docs/guides/datasource).
+
+### Conexão recusada (exemplo com MySQL) [#connection-refused-mysql-example]
+
+```bash
+# Test from inside the cluster
+kubectl run mysql-test --rm -it --image=mysql:8 -- \
+  mysql -h mysql.default.svc.cluster.local -u node_reader -p
+
+# Verify the Secret
+kubectl describe secret mysql-credentials -n <hub-namespace>
+
+# Check network reachability from the operator's namespace
+# (the manager image is distroless and has no shell or nc, so use a throwaway pod)
+kubectl run netcheck -n lynq-system --rm -it --restart=Never --image=busybox:1.36 -- \
+  nc -zv <mysql-host> 3306
+```
+
+### Há linhas ativas, mas desired=0 [#active-rows-exist-but-desired0]
+
+```bash
+# Check what Lynq sees in the activate column (MySQL; use psql or sqlite3 for the others)
+kubectl exec -it deployment/mysql -n <ns> -- \
+  mysql -u node_reader -p -e "SELECT node_id, is_active FROM node_configs LIMIT 10"
+```
+
+Estes valores de `activate` contam como ativos: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Qualquer outro valor, inclusive a string `"active"`, conta como inativo. Para normalizar os valores, use uma view na fonte de dados. Veja [Views na fonte de dados](/docs/guides/mysql-views).
+
+### Número desejado errado (vários forms) [#wrong-desired-count-multi-form]
+
+```bash
+kubectl get lynqhub <name> -o jsonpath='{.status}'
+# "referencingTemplates" should match number of forms pointing at this hub
+
+kubectl get lynqforms -o jsonpath='{.items[*].spec.hubId}'
+# All forms should match the hub name exactly
+```
+
+## Erros de template [#template-errors]
+
+**Sintoma**: há um evento `TemplateRenderError`, e nenhum recurso é criado.
+
+```bash
+kubectl describe lynqnode <name>
+# Events section — look for TemplateRenderError
+```
+
+**Causas comuns**:
+
+| Mensagem no log | Causa | Solução |
+|-------------|-------|-----|
+| `map has no entry for key "planId"` | O template usa `.planId`, que não está em `extraValueMappings` | Adicione `planId: <column>` a `extraValueMappings` |
+| `failed to parse template` | Sintaxe de template Go inválida | Procure `{{}}` sem par ou `end` faltando |
+| `function "myFunc" not defined` | Função de template desconhecida | Use uma [função disponível](/docs/guides/template-functions) |
+
+**Confira se as variáveis chegam ao LynqNode**:
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{.metadata.annotations}' | jq
+# Look for lynq.sh/uid and any custom variable annotations
+```
+
+## Conflitos [#conflict-resolution]
+
+**Sintoma**: o LynqNode mostra `CONFLICTED=True`, com um evento `ResourceConflict`.
+
+```bash
+kubectl describe lynqnode <name>
+# "Deployment default/acme-app managed by 'helm', not 'lynq'"
+```
+
+**Descubra quem é o dono**:
+
+```bash
+kubectl get deployment <resource-name> -o yaml | grep -A10 managedFields
+```
+
+**Opções para resolver**:
+
+| Opção | Quando usar | O que fazer |
+|--------|-------------|--------|
+| Excluir o recurso | O Lynq deve gerenciá-lo daqui em diante | `kubectl delete deployment <name>` |
+| Mudar para `Force` | O Lynq deve assumir o recurso | Edite o LynqForm: `conflictPolicy: Force` |
+| Renomear o recurso | Você quer manter os dois | Mude `nameTemplate` para um valor único |
+| Remover do LynqForm | Você quer manter o recurso existente e deixar de gerenciá-lo | Remova o bloco do form |
+
+Depois de escolher uma opção, dispare uma reconciliação:
+
+```bash
+kubectl annotate lynqnode <name> -n lynq-system \
+  lynq.sh/force-reconcile=$(date +%s) --overwrite
+```
+
+Em [Como mudar políticas](/docs/guides/change-policies), há runbooks de conflito passo a passo.
+
+## Falhas de dependência [#dependency-failures]
+
+**Sintoma**: há um evento `DependencySkipped`, e alguns recursos não são criados.
+
+```bash
+kubectl describe lynqnode <name>
+kubectl get lynqnode <name> -o jsonpath='{.status.skippedResources}'
+```
+
+Um recurso dependente está em um destes dois estados:
+
+- **Bloqueado (sem evento)**: uma dependência ainda está subindo, e o Lynq espera sem emitir evento. É normal. Confira o status da própria dependência:
+  ```bash
+  kubectl get deployment <dep-name> -o jsonpath='{.status.conditions[?(@.type=="Available")].status}'
+  ```
+
+- **Pulado (evento `DependencySkipped`)**: uma dependência falhou (erro de apply ou timeout). Corrija primeiro a dependência que falhou, ou defina `skipOnDependencyFailure: false` no recurso dependente para aplicá-lo mesmo assim.
+
+## Readiness / LynqNodes Degraded [#readiness--degraded-nodes]
+
+**Sintoma**: `readyResources < desiredResources` e `Ready=False` com motivo `NotAllResourcesReady`.
+
+Não estar Ready, por si só, não deixa um LynqNode Degraded. `Degraded` continua `False` (motivo `Healthy`) enquanto os recursos passam por um rollout ou se recuperam da perda de pods. Um hook em execução aparece como `Ready=False` com motivo `HookRunning`, e `Degraded=False`.
+
+`Degraded=True` significa que alguém precisa agir: há recursos com falha ou em conflito, um hook de ciclo de vida que falhou (`HookFailed`) ou erros de template, de variável ou de dependência. Um LynqNode que continua sem ficar Ready dispara o alerta `LynqNodeNotReady` (`Ready` em false por 15 minutos), não o `LynqNodeDegraded`. O motivo `ResourcesNotReady` de Degraded não é mais emitido.
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
+kubectl get events --field-selector involvedObject.name=<name> --sort-by='.lastTimestamp'
+```
+
+**Confira o recurso**:
+
+```bash
+# Deployments
+kubectl rollout status deployment/<name> --timeout=10s
+kubectl get deployment <name> -o jsonpath='{.spec.replicas} desired, {.status.updatedReplicas} updated, {.status.availableReplicas} available, {.status.replicas} total'
+kubectl logs deployment/<name> --tail=30
+
+# Jobs
+kubectl get job <name> -o jsonpath='{.status.succeeded}'
+
+# General pod status
+kubectl get pods -l lynq.sh/node=<lynqnode-name>
+kubectl describe pod <pod-name>
+```
+
+**Aumente o timeout se o recurso demora para iniciar**:
+
+```yaml
+deployments:
+  - id: app
+    timeoutSeconds: 600  # default is 300
+```
+
+A condição `Ready` volta a `True` assim que todos os recursos ficam Ready. O status do LynqNode é atualizado a cada 30 segundos e a cada mudança observada em um recurso filho.
+
+### Sintoma: `Resource not ready after timeout` [#symptom-resource-not-ready-after-timeout]
+
+```
+Resource not ready after timeout, marking as failed
+  id=core-api  name=acme-api-123  elapsed=1m2s  timeout=1m0s
+```
+
+O `timeoutSeconds` mede uma coisa só: uma mudança aplicada pelo Lynq que nunca ficou Ready.
+
+A contagem começa em `lynq.sh/apply-start-time`, no recurso filho. O Lynq grava esse horário quando aplica um objeto desejado que mudou e o mantém entre as reconciliações, então o tempo vai se acumulando durante um rolling update. A contagem nunca começa antes da última escrita do Lynq que mudou a `.spec` do recurso.
+
+- **Um recurso que ficou Ready depois da última mudança do Lynq e mais tarde deixou de estar** (pod perdido, drain de um node, eviction, `kubectl rollout restart` externo) é reportado como não Ready (`Ready=False`, `Degraded=False`) e nunca estoura o timeout. O controller do workload já está cuidando da recuperação. Nesse caso, só ele pode declarar a falha: um Deployment com a condição `Progressing` em `False` e motivo `ProgressDeadlineExceeded` é marcado como falha (evento `ProgressDeadlineExceeded`). Os dependentes desse recurso continuam sendo aplicados e tendo o drift corrigido.
+- **Um rollout iniciado pelo Lynq recomeça a contagem.** Isso inclui uma reaplicação forçada periódica que reverte drift externo em um recurso cujo `applied-hash` não mudou. Se essa escrita muda a `.spec` do recurso, o fato de ele já ter ficado Ready antes deixa de contar, o `timeoutSeconds` passa a valer a partir dela e os dependentes esperam por ele de novo. Uma reaplicação forçada que não muda nada mantém a avaliação anterior.
+
+  O Lynq compara com a cópia do recurso que tem em cache. Se o recurso mudou depois dessa cópia (o `metadata.generation` avançou dois ou mais), a escrita também é tratada como um rollout novo. Como o Lynq não tem como descartar essa possibilidade, ele prefere contar o tempo a correr o risco de nunca contar.
+- **Uma mudança aplicada pelo Lynq que não altera a `.spec` não inicia um rollout.** Mudar só as labels ou annotations de um recurso no LynqForm grava um novo `lynq.sh/apply-start-time`. Se, nesse momento, o recurso estiver se recuperando de uma interrupção (por exemplo, no meio de um `kubectl rollout restart`), ele continua sendo avaliado como em recuperação, sem contar o tempo a partir do novo horário.
+
+  Aqui, o `metadata.generation` de um Deployment não é prova de rollout. O Kubernetes também o incrementa quando as annotations do Deployment mudam, então um apply só de metadados o altera sem trocar nenhum pod. Só em recursos que não têm `.spec` nem `metadata.generation` um novo `apply-start-time` conta como um rollout novo.
+- **Depois de um restart do controller**, o Lynq não tem histórico de readiness. Um recurso que não está Ready ganha um `timeoutSeconds` inteiro a partir do momento em que o novo processo o vê assim pela primeira vez. Um restart pode atrasar a detecção de uma falha, mas não gera uma falha falsa.
+
+**Diagnóstico**:
+
+```bash
+# When did Lynq last change the resource, and what does its workload controller say?
+kubectl get deploy <name> -o jsonpath='{.metadata.annotations.lynq\.sh/apply-start-time}{"\n"}'
+kubectl get deploy <name> -o jsonpath='{range .status.conditions[*]}{.type}={.status} ({.reason}) lastTransitionTime={.lastTransitionTime}{"\n"}{end}'
+
+# Are pods actually unhealthy now?
+kubectl get pods -l app=<name> -o wide
+kubectl describe pod <unhealthy-pod>
+```
+
+Se os pods estão reiniciando (CrashLoopBackOff, falha na liveness probe, falha ao baixar a imagem, OOMKilled), corrija essa causa. O timeout estourou porque a mudança do Lynq nunca chegou a ficar saudável.
+
+**Se o recurso é grande ou o rollout dele é lento**, aumente o `timeoutSeconds`:
+
+```yaml
+deployments:
+  - id: app
+    timeoutSeconds: 600  # default is 300
+```
+
+### Sintoma: pico de reconciliações depois de cada restart do controller [#symptom-burst-of-reconcile-activity-after-every-controller-restart]
+
+Depois de um restart, todo LynqNode que o controller observa pela primeira vez nesse processo está com `status.lastFullReconcileAt == nil`. Para o controller, nil quer dizer "grave `now` como ponto de partida e adie a primeira reaplicação forçada por um `ForceReapplyInterval` inteiro". Assim, ele não reaplica todos os LynqNodes de uma vez.
+
+Durante esse aquecimento, há uma atualização de status por LynqNode, só para gravar o horário. São apenas escritas de status, sem nenhuma escrita nos recursos filhos, e isso é esperado.
+
+### Sintoma: um `kubectl edit` em um recurso filho não é revertido na hora [#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately]
+
+O Lynq pula o apply enquanto a annotation `lynq.sh/applied-hash` do objeto bate com o que ele aplicaria. Por isso, uma edição que mantém a annotation, como um `kubectl scale`, não é revertida na próxima reconciliação, mesmo incrementando o `metadata.generation`. Ela é corrigida na próxima reaplicação forçada periódica (`ForceReapplyInterval`, 10 minutos por padrão), que reaplica todos os campos que o Lynq define.
+
+Uma edição feita com `kubectl patch` (ou qualquer escrita que registre o próprio field manager em `managedFields`) é outro caso: esse field manager passa a ser o dono do campo. Com o `conflictPolicy: Stuck` padrão, a reaplicação periódica falha com um evento `ResourceConflict` (`conflict with "kubectl-patch" … .spec.replicas`). A edição permanece, e o LynqNode mostra o recurso em conflito (`Conflicted=True`, `Degraded=True`).
+
+Enquanto o apply falha, o Lynq tenta de novo a cada reconciliação (mais ou menos a cada 30 segundos), então a condição some uma reconciliação depois da correção. Até lá, vale o mesmo que para qualquer conflito pendente:
+
+- cada tentativa emite um evento `ResourceConflict` e conta em `lynqnode_conflicts_total`;
+- os dependentes do recurso são pulados (`DependencySkipped`);
+- o LynqHub conta o LynqNode como falha, e o rollout de um LynqForm trava ao chegar nele.
+
+Depois de um restart do controller, o conflito reaparece na próxima reaplicação forçada periódica. Para o Lynq retomar o campo, defina `conflictPolicy: Force` no recurso. Se preferir, desfaça a edição.
+
+Uma edição que remove ou muda o `lynq.sh/applied-hash` leva o Lynq a reaplicar o recurso na próxima reconciliação. Para antecipar a correção, remova a annotation:
+
+```bash
+kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash- --overwrite
+```
+
+## Hooks de ciclo de vida [#lifecycle-hooks]
+
+**Sintoma:** a coluna `HOOK` do `kubectl get lynqnode` mostra `PreApply`, `PostApply` ou `Failed`; `Ready=False` com motivo `HookRunning` ou `HookFailed`.
+
+Um LynqForm com [hooks de ciclo de vida](/docs/concepts/lifecycle-hooks) roda um Job por hook em torno de cada revisão. Enquanto um hook `preApply` está rodando ou com falha, a revisão fica parada: nada dela é aplicado. Um hook `postApply` roda depois que os recursos são aplicados, e o LynqNode só fica Ready quando ele termina com sucesso.
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{.status.hooks}'
+kubectl logs -n <namespace> job/<job-name>   # job name from .status.hooks.current.job
+```
+
+O Lynq nunca repete um hook de apply que falhou. Corrija a causa e envie uma nova revisão (mude o LynqForm ou a linha), ou repita a mesma revisão:
+
+```bash
+kubectl annotate lynqnode <name> lynq.sh/retry-hooks="$(date +%s)" --overwrite
+```
+
+Veja o [runbook LynqHookFailed](/docs/operate/runbooks#lynqhookfailed).
+
+## Finalizer travado [#stuck-finalizer]
+
+**Sintoma**: um LynqNode está preso em `Terminating`.
+
+```bash
+kubectl get lynqnode <name> -o jsonpath='{.metadata.finalizers}'
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Failed to delete"
+```
+
+Antes de o LynqNode ser removido, o finalizer do Lynq (`lynqnode.operator.lynq.sh/finalizer`) roda os hooks `preDelete`, limpa os recursos e roda os hooks `postDelete`. Se o operator está caindo ou a limpeza falha, comece pelos logs.
+
+Se `.status.hooks.phase` é `PreDelete` ou `PostDelete`, um hook de exclusão está segurando a remoção. Quando um hook de exclusão falha, o Lynq tenta de novo com backoff (de 30 s até 5 minutos). Leia os logs do Job (`.status.hooks.current.job`) e corrija o hook, ou deixe a exclusão terminar sem ele:
+
+```bash
+kubectl annotate lynqnode <name> lynq.sh/skip-hooks=true
+```
+
+Veja o [runbook LynqDeletionBlockedByHook](/docs/operate/runbooks#lynqdeletionblockedbyhook).
+
+Só remova o finalizer à mão em último caso. Isso pula os hooks de exclusão e a limpeza dos recursos, e pode deixar recursos órfãos:
+
+```bash
+kubectl patch lynqnode <name> -p '{"metadata":{"finalizers":[]}}' --type=merge
+```
+
+## Recursos órfãos [#orphaned-resources]
+
+**Sintoma**: recursos continuam no cluster depois que você os remove de um LynqForm.
+
+É o esperado com `deletionPolicy: Retain`. Os recursos mantidos são marcados como órfãos e ficam no cluster.
+
+```bash
+# Find all retained resources
+kubectl get all -A -l lynq.sh/orphaned=true
+
+# Check if a specific resource is orphaned by design
+kubectl get deployment <name> -o jsonpath='{.metadata.labels.lynq\.sh/orphaned}'
+```
+
+Se um recurso deveria ter sido excluído e não foi, confira o `deletionPolicy` no LynqForm:
+
+```bash
+kubectl get lynqform <form-name> -o yaml | grep -A2 deletionPolicy
+# Should be Delete, not Retain
+```
+
+Force uma reconciliação para a mudança valer:
+
+```bash
+kubectl annotate lynqnode <name> -n lynq-system \
+  lynq.sh/force-reconcile=$(date +%s) --overwrite
+```
+
+## Desempenho [#performance]
+
+### Criação lenta [#slow-provisioning]
+
+```bash
+# Check reconciliation duration in logs
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Reconciliation completed" | tail -20
+
+# Disable readiness waits for fast resources (Services, ConfigMaps)
+# waitForReady: false
+```
+
+Se há muitos LynqNodes, aumente a concorrência:
+
+```yaml
+args:
+- --node-concurrency=20
+- --form-concurrency=10
+- --hub-concurrency=5
+```
+
+### OOMKilled / CPU alta [#oomkilled--high-cpu]
+
+```bash
+kubectl top pod -n lynq-system
+kubectl logs -n lynq-system deployment/lynq-controller-manager --previous
+```
+
+Aumente os limites de recursos em `config/manager/manager.yaml`:
+
+```yaml
+resources:
+  limits:
+    cpu: 2000m
+    memory: 2Gi
+```
+
+Ou reduza a concorrência para limitar o trabalho em paralelo:
+
+```yaml
+args:
+- --node-concurrency=5
+- --form-concurrency=3
+```
+
+## Padrões nos logs [#log-patterns-reference]
+
+```bash
+# All errors
+kubectl logs -n lynq-system deployment/lynq-controller-manager --tail=100 | grep -i error
+
+# Failed applies
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Failed to apply resource"
+
+# Template errors
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(map has no entry|failed to render)"
+
+# Conflict errors
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -i conflict
+
+# Dependency issues
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(DependencySkipped|cycle detected)"
+
+# Follow live
+kubectl logs -n lynq-system deployment/lynq-controller-manager -f --timestamps
+```
+
+| Padrão no log | Significado | Solução |
+|-------------|---------|-----|
+| `map has no entry for key "X"` | O template usa uma variável não definida | Adicione `X` a `extraValueMappings` |
+| `circular dependency detected: A -> B` | Dependência circular | Quebre o ciclo em `dependIds` |
+| `conflict: field manager lynq conflicts` | Outro controller é dono deste campo | Use `conflictPolicy: Force` ou exclua o recurso |
+| `Resource '<id>' not ready after <elapsed>` (`ReadinessTimeout`) | O recurso não ficou Ready dentro de `timeoutSeconds` | Confira os logs do pod, aumente o `timeoutSeconds` |
+| `DependencySkipped` | Uma dependência falhou, então o recurso foi pulado | Corrija a dependência que falhou |
+| `failed to parse template` | Erro de sintaxe no template Go | Procure `{{}}` sem par ou `end` faltando |
+
+## Como pedir ajuda [#getting-help]
+
+1. `kubectl describe lynqnode <name>`: comece pelos eventos.
+2. `kubectl get lynqhub <name> -o yaml`: confira `status.conditions`.
+3. Os logs do operator (veja os padrões acima).
+4. [GitHub Issues](https://github.com/k8s-lynq/lynq/issues): inclua a versão do operator, a versão do Kubernetes, o YAML dos CRDs e os logs.

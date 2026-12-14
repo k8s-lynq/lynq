@@ -1,0 +1,94 @@
+---
+title: "Casos de uso avanzados"
+description: "Ejemplos con Lynq: entornos de preview, sandboxes para desarrolladores, despliegues blue-green, dominios propios, stacks por capas, una base de datos por LynqNode y feature flags."
+source: "bbc80f97aa88"
+---
+Siete ejemplos, cada uno con una guía completa y todo su YAML.
+
+En todos, el LynqHub lee MySQL y las sentencias SQL usan la sintaxis de MySQL. Para PostgreSQL o SQLite, cambia el bloque `source` del LynqHub como se explica en [Configurar una fuente de datos](/docs/guides/datasource). Los LynqForms no cambian.
+
+## ¿Qué ejemplo necesito? [#which-pattern-do-i-need]
+
+| Lo que necesito | Ejemplo |
+|----------------|---------|
+| Un entorno por PR que se elimine al borrar su fila | [Entornos de preview](#preview-environments) |
+| Un sandbox de desarrollo o pruebas por cuenta | [Sandboxes para desarrolladores](#sandbox-environments) |
+| Pasar el tráfico de un Deployment a otro y volver atrás con una sentencia SQL | [Despliegues blue-green](#blue-green-deployments) |
+| Que cada cliente use su propio dominio, con TLS | [Dominios propios](#custom-domain-provisioning) |
+| Escalar por separado las capas web, API, worker y datos | [Stack por capas](#multi-tier-application-stack) |
+| Una instancia de base de datos por LynqNode (cumplimiento normativo) | [Una base de datos por LynqNode](#database-per-node) |
+| Activar o desactivar funciones según el plan sin volver a desplegar | [Feature flags](#dynamic-feature-flags) |
+| Una migración antes de cada cambio, un smoke test antes de pasar a Ready y limpieza fuera del clúster cuando desaparece una fila | Los [hooks de ciclo de vida](/docs/concepts/lifecycle-hooks), que usan los ejemplos [Entornos de preview](#preview-environments) y [Sandboxes para desarrolladores](#sandbox-environments) |
+
+## Entornos de preview [#preview-environments]
+
+Un entorno por PR que la CI crea con un solo INSERT de SQL. Al borrar la fila, se eliminan todos sus recursos.
+
+La CI inserta una fila por cada PR abierto y, en la siguiente sincronización (`syncInterval: 30s`), Lynq crea un Namespace, un Deployment, un Service y un Ingress con TLS. Cuando se cierra el PR, la CI ejecuta `DELETE`.
+
+**[Guía completa →](/examples/preview-environments)**
+
+## Sandboxes para desarrolladores [#sandbox-environments]
+
+Un sandbox por cada cuenta de desarrollador: se crea al abrir la cuenta, se actualiza cuando cambia el plan y se elimina al cerrarla.
+
+Cada fila de la tabla de cuentas se convierte en un sandbox: un namespace, un servidor de API, un receptor de webhooks simulado y un ConfigMap por cuenta. Si cambia el plan, la siguiente sincronización actualiza el número de réplicas y el límite de peticiones.
+
+**[Guía completa →](/examples/developer-sandboxes)**
+
+## Despliegues blue-green [#blue-green-deployments]
+
+Dos Deployments por LynqNode, blue y green, y una columna de la base de datos que decide cuál está activo. Para volver atrás basta un UPDATE de SQL.
+
+La columna `active_color` indica qué Deployment recibe el tráfico. Lynq mantiene los dos en marcha y el selector del Service sigue el valor de la columna.
+
+**[Guía completa →](/examples/blue-green)**
+
+## Dominios propios [#custom-domain-provisioning]
+
+Cada LynqNode toma su dominio de una columna de la base de datos. ExternalDNS crea el registro DNS y cert-manager emite el certificado.
+
+Lynq crea un Ingress con el valor de `custom_domain`. A partir de sus anotaciones, ExternalDNS y cert-manager hacen el resto: no hay que crear a mano ningún registro DNS ni certificado.
+
+**[Guía completa →](/examples/custom-domains)**
+
+## Stack por capas [#multi-tier-application-stack]
+
+Un LynqForm por capa (web, API, worker y datos). Cada una se escala y se actualiza por separado.
+
+Cuatro LynqForms usan el mismo hub. Cada capa tiene su propio LynqNode, y cambiar una no afecta a las demás.
+
+**[Guía completa →](/examples/multi-tier)**
+
+## Una base de datos por LynqNode [#database-per-node]
+
+Una instancia de base de datos en la nube por LynqNode, creada con Crossplane, para cuando la normativa lo exige.
+
+Por cada fila, Lynq crea un `RDSInstance` de Crossplane. Crossplane crea la instancia en AWS y guarda las credenciales en un Secret de Kubernetes.
+
+**[Guía completa →](/examples/database-per-tenant)**
+
+## Feature flags [#dynamic-feature-flags]
+
+Activa o desactiva funciones en cada LynqNode con columnas de la base de datos.
+
+Una columna booleana decide si un LynqNode recibe un recurso de Kubernetes o una variable de entorno. Pon la columna en `false` y Lynq elimina el recurso en la siguiente sincronización. La guía cubre flags de infraestructura (cargas de trabajo adicionales) y de aplicación (variables de entorno).
+
+**[Guía completa →](/examples/feature-flags)**
+
+## Combinar ejemplos [#combining-patterns]
+
+| Escenario | Combinación recomendada |
+|----------|------------------------|
+| Plataforma SaaS | Stack por capas + dominios propios + feature flags + blue-green |
+| B2B para grandes empresas | Una base de datos por LynqNode + stack por capas + blue-green |
+| Plataforma para desarrolladores | Sandboxes + feature flags |
+| Startup o primeras etapas de crecimiento | Feature flags + dominios propios + blue-green |
+
+## Ver también [#see-also]
+
+- [Plantillas](/docs/guides/templates): todas las variables y funciones de plantilla.
+- [Políticas](/docs/concepts/policies): DeletionPolicy para la eliminación y CreationPolicy para los recursos que se crean una sola vez.
+- [Dependencias](/docs/concepts/dependencies): el orden de creación dentro de un LynqForm.
+- [Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks): Jobs antes y después de cada cambio y de la eliminación.
+- [Aislamiento entre tenants](/docs/operate/security#multi-tenant-isolation): un namespace por LynqNode y NetworkPolicy.

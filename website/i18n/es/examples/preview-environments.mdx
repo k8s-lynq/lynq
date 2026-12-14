@@ -1,0 +1,126 @@
+---
+title: "Entornos de preview por PR"
+description: "Entornos de preview por PR que la CI crea con un solo INSERT de SQL. La fila existe mientras el PR está abierto; al borrarla, se eliminan todos los recursos."
+source: "dee449baa747"
+---
+<ExampleStage id="start" />
+
+Lo difícil de los entornos de preview por PR es la limpieza. El job que los elimina puede fallar, saltarse en un merge forzado o no ejecutarse nunca si alguien borra la rama. Mientras tanto, los entornos abandonados se acumulan hasta que alguien los elimina a mano.
+
+En este ejemplo, para eliminar el entorno basta con borrar la fila. La CI ejecuta `DELETE FROM preview_environments` cuando se cierra el PR. Si ese job falla, la fila sigue ahí y Lynq no pierde de vista el entorno: basta con repetir el DELETE para eliminarlo. Lo que el entorno guarda fuera del clúster, como una rama de base de datos o un registro DNS, lo limpia un [hook de ciclo de vida](/docs/concepts/lifecycle-hooks) `postDelete` antes de que desaparezca el LynqNode.
+
+<Callout type="info" title="Cuándo aparece un entorno">
+
+El LynqHub lee la tabla cada 30 segundos (`syncInterval: 30s`). En la primera sincronización después del INSERT, cada PR recibe un Namespace, un Deployment, un Service y un Ingress con TLS.
+
+</Callout>
+
+## Cómo funciona [#how-it-works]
+
+- La CI inserta una fila por cada PR abierto. Con ella, Lynq crea un Namespace, un Deployment, un Service y un Ingress con TLS.
+- Cada entorno responde en `pr-<number>.<base_domain>` cuando su Ingress y su certificado están listos.
+- Un hook `postApply` ejecuta un smoke test, así que el LynqNode no pasa a `Ready` hasta que la aplicación responde.
+- Cuando se cierra el PR, la CI ejecuta `DELETE`. En la siguiente sincronización, Lynq elimina el namespace con todo lo que contiene y después ejecuta el hook `postDelete`.
+
+<ExampleStage id="schema" />
+
+## Esquema de la base de datos [#database-schema]
+
+<RepoFile path="examples/preview-environments/schema.sql" />
+
+<ExampleStage id="preview-before" />
+
+## LynqHub [#lynqhub]
+
+<RepoFile path="examples/preview-environments/lynqhub.yaml" />
+
+## LynqForm [#lynqform]
+
+<RepoFile path="examples/preview-environments/lynqform.yaml" />
+
+## Smoke test y limpieza externa [#smoke-test-and-external-cleanup]
+
+La sección `hooks`, al final del LynqForm, ejecuta dos Jobs. `smoke` (`postApply`) se ejecuta cuando todos los recursos de una revisión están Ready, y el LynqNode solo pasa a Ready si termina bien. `release` (`postDelete`) se ejecuta cuando ya se eliminaron los recursos del entorno y avisa a la API de la CI de que ya no existe. Si falla, Lynq lo reintenta, cada vez con más espera, hasta que termina bien.
+
+- **El smoke test llama al Service por su nombre completo.** Lynq ejecuta los Jobs de los hooks en el namespace del LynqNode (aquí, `lynq-system`), no en el del entorno de preview.
+- **La CI puede esperar a que el entorno funcione.** `kubectl wait lynqnode/pr-1234-preview-stack -n lynq-system --for=condition=Ready` termina cuando pasa el smoke test, no cuando arranca el pod. Si el smoke test falla, el LynqNode queda en `Degraded` con el motivo `HookFailed`; el siguiente push es una revisión nueva y vuelve a ejecutarlo.
+- **El hook sabe por qué desapareció el entorno.** `.deleteReason` vale `row-deleted` cuando la CI borra la fila al cerrarse el PR, y `deactivated` cuando el job del TTL pone `is_active = FALSE`.
+- **La limpieza debe terminar bien aunque ya no quede nada que eliminar.** Un hook de eliminación puede repetirse si se reinicia el controlador, así que da por bueno un `404` de tu API.
+
+<ExampleStage id="preview-open" />
+
+## Integración con la CI [#ci-integration]
+
+```bash
+# On PR open / commit push — upsert so pushes update the running environment
+mysql -e "
+  INSERT INTO preview_environments
+    (env_id, repo, branch, commit_sha, image_tag, base_domain, opened_by)
+  VALUES
+    ('pr-$PR_NUMBER', '$REPO', '$BRANCH', '$SHA', '$IMAGE', 'preview.company.com', '$ACTOR')
+  ON DUPLICATE KEY UPDATE
+    commit_sha = VALUES(commit_sha),
+    image_tag  = VALUES(image_tag),
+    updated_at = NOW();
+"
+```
+
+<ExampleStage id="preview-push" />
+
+Cuando llega un commit nuevo, el mismo upsert cambia el tag de la imagen y el SHA del commit en la fila del entorno.
+
+<ExampleStage id="preview-expire" />
+
+## Limpieza y TTL [#cleanup-and-ttl]
+
+La CI borra la fila cuando se cierra o se fusiona un PR:
+
+```bash
+# On PR close / merge
+mysql -e "DELETE FROM preview_environments WHERE env_id = 'pr-$PR_NUMBER';"
+```
+
+Un PR puede quedar abierto varios días. Añade un job programado que retire los entornos que superen su TTL:
+
+```sql
+-- Deactivate (Lynq removes resources but preserves the row)
+UPDATE preview_environments
+SET is_active = FALSE
+WHERE is_active = TRUE
+  AND created_at < NOW() - INTERVAL ttl_hours HOUR;
+
+-- Or hard-delete (Lynq removes resources and the row is gone)
+DELETE FROM preview_environments
+WHERE created_at < NOW() - INTERVAL ttl_hours HOUR;
+```
+
+## Comprobar que funciona [#verify-it-works]
+
+```bash
+# List all active preview environments
+kubectl get lynqnodes -n lynq-system -l lynq.sh/hub=preview-hub
+# NAME                    UID       FORM            READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS   HOOK     AGE
+# pr-1234-preview-stack   pr-1234   preview-stack   4       4                   False        Reconciled   Synced   2m
+# pr-1235-preview-stack   pr-1235   preview-stack   4       4                   False        Reconciled   Synced   5m
+
+# Get the URL for PR 1234
+kubectl get ingress -n preview-pr-1234
+# NAME              CLASS   HOSTS                          ADDRESS      PORTS
+# pr-1234-ingress   nginx   pr-1234.preview.company.com    10.0.0.50    80, 443
+
+# Watch a new environment appear after CI inserts a row
+kubectl get lynqnodes -n lynq-system -w
+```
+
+## Ten en cuenta [#caveats]
+
+- El TLS necesita cert-manager. Sin él, el Ingress se crea, pero nadie emite el certificado. Si no quieres TLS en los entornos de preview, quita el bloque `tls:` y la anotación de cert-manager.
+- Sube la imagen antes del INSERT. Lynq crea el Deployment en la siguiente sincronización y, si la imagen todavía no existe, el pod se queda en `ImagePullBackOff` hasta que aparece.
+- `syncInterval: 30s` es el valor predeterminado del campo. Con uno más bajo (por ejemplo, `10s`), los entornos se crean antes, pero hay más consultas a la base de datos, lo que se nota si tu pool de conexiones es pequeño.
+
+## Ver también [#see-also]
+
+- [Sandboxes para desarrolladores](/examples/developer-sandboxes): entornos más duraderos, uno por cuenta de desarrollador.
+- [Dominios propios](/examples/custom-domains): subdominios por PR con ExternalDNS.
+- [Políticas](/docs/concepts/policies): `deletionPolicy`, `creationPolicy` y `maxSkew`.
+- [Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks): smoke tests y limpieza fuera del clúster.

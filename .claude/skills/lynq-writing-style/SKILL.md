@@ -1,6 +1,6 @@
 ---
 name: lynq-writing-style
-description: Review or rewrite Lynq documentation in one plain, factual voice. Use when writing or editing README.md, CHANGELOG.md, chart/ docs, killercoda/ scenarios, anything under website/content/, or landing copy in website/app/(home)/page.tsx; when asked to "review the docs style", "remove em-dashes", "make this sound less AI", "문서 문체", "AI 같은 문장 정리", "톤 통일"; and before a docs PR. Facts are checked against code, never reworded into new claims.
+description: Review or rewrite Lynq documentation in one plain, factual voice. Use when writing or editing README.md, CHANGELOG.md, chart/ docs, killercoda/ scenarios, anything under website/content/, or landing copy in website/app/(en)/(home)/page.tsx; when asked to "review the docs style", "remove em-dashes", "make this sound less AI", "문서 문체", "AI 같은 문장 정리", "톤 통일"; and before a docs PR. Facts are checked against code, never reworded into new claims.
 ---
 
 # Lynq writing style
@@ -21,7 +21,7 @@ is set by `website/CONTENT.md`; the words Lynq uses are set by `website/POSITION
 | `chart/*.md`, `dashboard/README.md` | |
 | `killercoda/**/*.md` | Step-by-step scenarios: imperative, one action per step |
 | `website/content/**` (docs, blog, examples, compare, pages) | Except `docs/reference/`: generated, change the source |
-| `website/app/(home)/page.tsx`, `website/lib/shared.ts` | Landing copy and the one-line definition |
+| `website/app/(en)/(home)/page.tsx`, `website/lib/shared.ts` | Landing copy and the one-line definition |
 | `website/CONTENT.md`, `POSITIONING.md`, `IA.md`, `README.md` | Internal guides, same voice |
 
 Not covered: code comments, `CLAUDE.md`/`AGENTS.md` (agent instructions), `docs/research/`

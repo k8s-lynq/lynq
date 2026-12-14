@@ -1,0 +1,117 @@
+---
+title: "ライフサイクルフック"
+description: "LynqNode への変更を適用する前後や、リソースを片付ける前後に Job を実行します。マイグレーション、スモークテスト、クラスターの外に残るデータの削除などに使えます。"
+source: "a94be4b57b29"
+---
+{/* Design: docs/design/lifecycle-hooks.md */}
+
+ライフサイクルフックは、LynqNode のライフサイクルの決まった時点で LynqForm が実行する Job です。Lynq 1.2.1 以降で使えます。実行できるのは、変更を適用する前（`preApply`）、Ready になった後（`postApply`）、LynqNode の削除の前後（`preDelete`、`postDelete`）です。Kubernetes のリソースだけでは表せない作業に使います。たとえば、新しいイメージを反映する前のスキーマのマイグレーション、ロールアウトを進めてよいか確かめるスモークテスト、行がなくなったときのデータベースブランチ、DNS レコード、アカウントの削除などです。
+
+<Illustration id="lifecycle-hooks" />
+
+## フックが実行されるタイミング [#when-does-each-hook-run]
+
+| フック | 実行される時点 | 成功するまで止まるもの | 主な用途 |
+|---|---|---|---|
+| `preApply` | LynqNode の新しいリビジョンを適用する前 | リビジョンの適用（一部だけ適用されることもない） | スキーマのマイグレーション、外部の依存先の作成 |
+| `postApply` | リビジョンのすべてのリソースが Ready になった後 | LynqNode が `Ready` になること | スモークテスト、外部サービスへの登録 |
+| `preDelete` | LynqNode の削除時、リソースを片付ける前 | リソースの片付け | バックアップ、データのエクスポート |
+| `postDelete` | リソースを片付けた後 | LynqNode のファイナライザーの解除 | クラスターの外に残るデータの削除 |
+
+**リビジョン**は、LynqNode のあるべき状態です。リソース、適用時のフック、行の値で決まります。LynqForm や行を変えると、新しいリビジョンになります。`spec.rollout.restartedAt` による再起動も同じで、Pod が再起動する前に `preApply`、後に `postApply` が実行されます。一方、10分ごとにドリフトを直す再適用や、リソースの Pod が失われたときは、新しいリビジョンにならないので、フックは実行されません。
+
+```mermaid
+stateDiagram-v2
+  [*] --> PreApply: 新しいリビジョン
+  PreApply --> Applying: preApply フックが成功
+  Applying --> PostApply: 全リソースが Ready
+  PostApply --> Synced: postApply フックが成功
+  Synced --> PreApply: 次のリビジョン
+  PreApply --> Failed
+  PostApply --> Failed
+  Failed --> PreApply: 次のリビジョン、または再実行の指示
+```
+
+現在のフェーズは `kubectl get lynqnodes` の `HOOK` 列に、対象の Job は `status.hooks` に表示されます。
+
+## LynqForm にフックを追加する [#how-do-i-add-hooks-to-a-lynqform]
+
+`hooks` セクションを追加します。フックは `batch/v1` の Job で、ほかのリソースと同じようにテンプレートで書きます。
+
+<RepoFile path="examples/lifecycle-hooks/lynqform.yaml" />
+
+| フィールド | デフォルト | 意味 |
+|---|---|---|
+| `id` | 必須 | LynqForm のすべてのフックとリソースの中で一意の ID |
+| `spec` | 必須 | `batch/v1` の Job。名前とラベルは Lynq が付け、LynqNode の Namespace に作成する |
+| `timeoutSeconds` | `600` | Job の `activeDeadlineSeconds` になる。Job 自体に指定があれば、そちらを使う |
+| `failurePolicy` | `Fail` | `Fail` は処理を止める（後述）。`Ignore` は失敗を記録して続行する |
+
+同じ時点のフックは、書いた順に1つずつ実行されます。フックの中では、LynqNode の変数に加えて、次の変数を使えます。
+
+| 変数 | 値 |
+|---|---|
+| `.hook.stage` | `PreApply`、`PostApply`、`PreDelete`、`PostDelete` のいずれか |
+| `.hook.id` | フックの `id` |
+| `.hook.revision` | 適用時のフックでは対象のリビジョン、削除時のフックでは LynqNode の UID |
+| `.deleteReason` | LynqNode が削除される理由。`row-deleted`、`deactivated`、`form-unlinked` のいずれか。LynqHub が理由を記録していない場合（`kubectl delete` や、LynqHub 自体の削除）は `manual`。適用時のフックでは空 |
+
+## フックが失敗したときの動作 [#what-happens-when-a-hook-fails]
+
+| フック | `failurePolicy: Fail` | `failurePolicy: Ignore` |
+|---|---|---|
+| `preApply` | LynqNode は `Degraded`（`HookFailed`）になり、リビジョンは適用されない。フックは自動では再実行されない | 失敗を記録し、リビジョンを適用する |
+| `postApply` | LynqNode は `Ready=False`（`HookFailed`）かつ `Degraded` のままになる。`maxSkew` を設定したロールアウトでは、更新枠を占有したまま止まる | 失敗を記録し、LynqNode は Ready になる |
+| `preDelete`、`postDelete` | ファイナライザーが残る。Lynq は間隔をあけてフックを再実行する（30秒から倍々に延び、最大5分） | 失敗を記録し、削除を続ける |
+
+フックのテンプレートをレンダリングできないとき（LynqHub が対応付けていない列を参照しているなど）も、同じように失敗します。この場合 Job は作られず、`HookFailed` イベントに、レンダリングできなかったことが記録されます。
+
+失敗した適用時のフックを再実行するには、修正を反映する（新しいリビジョンになります）か、LynqNode のアノテーションに新しい値を設定します。
+
+```bash
+kubectl annotate lynqnode <name> lynq.sh/retry-hooks="$(date +%s)" --overwrite
+```
+
+Lynq は失敗したフックを自動で再実行せず、再実行の仕組みを組めるように状態を公開します。マイグレーションは、止まって対応を待つより、勝手に2回実行されるほうが被害が大きくなりかねないためです。フックが失敗している間は `lynqnode_hook_failed` が 1 になり、`LynqHookFailed` アラートが発報します（[ランブック](/docs/operate/runbooks#lynqhookfailed)）。
+
+<Callout type="warning" title="フックは2回実行されても問題ないように書いてください">
+
+削除時のフックは、消す対象がもうない状態で実行されることがあります。また、結果を記録する前にコントローラーが再起動すると、どのフックも再実行されることがあります。やることが残っていなければ、そのまま成功するように書いてください。
+
+</Callout>
+
+## 削除時のフックがスキップされる場合 [#when-are-delete-hooks-skipped]
+
+次の場合、リソースの片付けは行いますが、フックは実行しません。`HookSkipped` イベントと `lynqnode_hook_skipped_total` に記録されます。
+
+- LynqNode がまだ何も適用していない。クラスターの外に削除するものがないためです。
+- LynqNode にアノテーション `lynq.sh/skip-hooks: "true"` が付いている。フックの不具合で止まった削除を完了させるときに使います。
+- LynqNode の Namespace が削除されている途中である。Job を作成できず、待つと Namespace の削除がいつまでも終わらないためです。
+
+## フックの Job が作られる場所 [#where-do-hook-jobs-live]
+
+LynqNode の Namespace に、`{node}-{stage}-{id}-{revision}` という名前で作られます。ステージは小文字、リビジョンは先頭8文字です。2回目以降の実行では、末尾に `-2`、`-3` のような番号が付きます。63文字を超える名前は切り詰め、末尾に名前全体のハッシュを付けます。
+
+- 適用時のフックの Job は、LynqNode が所有します。フックごとに最新の Job だけを残し、古いものは削除するので、最後に実行したときのログを確認できます。
+- 削除時のフックの Job には、所有者がありません。所有者があると、フォアグラウンド削除のときに、実行中でもガベージコレクターが LynqNode と一緒に削除してしまうためです。Job は `ttlSecondsAfterFinished` により、終了の1時間後に削除されます。Job 自体に指定があれば、そちらに従います。
+
+## フックを監視する [#how-do-i-watch-hooks]
+
+| 確認するもの | わかること |
+|---|---|
+| `lynqnode_hook_failed`、`lynqnode_hook_running` | LynqNode とフックごとの現在の状態 |
+| `lynqnode_hook_started_timestamp_seconds`、`lynqnode_hook_attempt` | 実行にかかっている時間と、何回目の実行か |
+| `lynqnode_hook_runs_total`、`lynqnode_hook_duration_seconds` | 結果と所要時間の推移 |
+| `lynqnode_hook_skipped_total` | 実行されなかったフックと、失敗を無視したフック |
+| イベント `HookStarted`、`HookSucceeded`、`HookFailed`、`HookTimedOut`、`HookSkipped`、`HookRetryRequested` | `kubectl describe lynqnode <name>` で確認できる |
+
+[アラートルール](/docs/operate/monitoring#alerting)には、`LynqHookFailed`、`LynqDeletionBlockedByHook`、`LynqHookRunningLong`、`LynqHookSkipped` があります。
+
+## 制限事項 [#limits]
+
+- **フックは LynqNode ごとに実行されます。** すべての LynqNode が共有するデータベースのマイグレーションも、LynqNode の数だけ実行されます。何度実行しても結果が変わらないように書くか、Lynq の外で実行してください。
+- **フックから見えるのは、すでに存在する Secret だけです。** LynqNode 自身のリソースとして定義した Secret は、最初の `preApply` の時点ではまだ作られていません。
+- **`failurePolicy: Fail` のフックは、成功するまで処理を止めます。** 適用時のフックはリビジョンの適用を、削除時のフックは LynqNode の削除を止めます。先へ進めるには、再実行して成功させるか、スキップするか、`Ignore` に変えます。
+- **実行中のフックは中断されません。** 実行中に新しいリビジョンができても、その Job が終わるまで待ちます。置き換えられた古いリビジョンは、そのまま適用されません。
+- **古い Pod が終了処理中でも、`postApply` が始まることがあります。** Ready は、新しい Pod が Ready になったという意味です。すべての Service が古い Pod への転送を止めたとは限りません。スモークテストには、独自のタイムアウト（`wget -T 5` など）を設定してください。設定しないと、終了間際の Pod へのリクエストで、フックの `timeoutSeconds` を使い切ることがあります。独自のタイムアウトがあれば、Job の `backoffLimit` の回数まで再試行されます。
+- **LynqForm 単位のフックはありません。** 全 LynqNode のロールアウトを通して1回だけ実行する、ということはできません。

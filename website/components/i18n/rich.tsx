@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/i18n/locale';
 import { Fragment } from 'react';
 import { fmt } from '@/lib/i18n/config';
 
@@ -14,6 +14,9 @@ export function Rich({ text, vars = {} }: { text: string; vars?: Record<string, 
         const code = /^`([^`]+)`$/.exec(p);
         if (code) return <code key={i}>{code[1]}</code>;
         const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(p);
+        // A file or another site: a plain link, so the browser fetches it.
+        if (link && /^https?:|\.(xml|txt)$/.test(link[2]))
+          return <a key={i} href={link[2]} className="text-lynq-primary underline underline-offset-4">{link[1]}</a>;
         if (link)
           return (
             <Link key={i} href={link[2]} className="text-lynq-primary underline-offset-2 hover:underline">

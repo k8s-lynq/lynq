@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { ServerCodeBlock } from 'fumadocs-ui/components/codeblock.rsc';
 import { alerts, conditionReasons, crdFields, events, metrics, templateFunctions, type CrdKind } from '@/lib/reference';
 import { InlineMarkdown } from '@/components/inline-markdown';
+import { href, t } from '@/lib/i18n/server';
 import { repoFile } from '@/lib/repo';
 import { siteRender } from '@/lib/rendered';
 import { githubUrl } from '@/lib/shared';
@@ -15,7 +16,7 @@ import { githubUrl } from '@/lib/shared';
 
 const Source = ({ path, children }: { path: string; children?: React.ReactNode }) => (
   <p className="mt-2 mb-6 text-xs text-fd-muted-foreground">
-    {children ?? 'Generated from'}{' '}
+    {children ?? t('Generated from')}{' '}
     <a href={`${githubUrl}/blob/main/${path}`} className="font-mono">
       {path}
     </a>
@@ -47,16 +48,22 @@ const Path = ({ path }: { path: string }) => (
 
 const Code = ({ children }: { children: React.ReactNode }) => <code className="whitespace-nowrap">{children}</code>;
 
+/** A sentence whose {field} is an element: languages put it in different places. */
+const Sentence = ({ text, field }: { text: string; field: React.ReactNode }) => {
+  const [before, after] = text.split('{field}');
+  return <>{before}{field}{after}</>;
+};
+
 export function MetricsTable() {
   return (
     <>
       <Table>
         <thead>
           <tr>
-            <th>Metric</th>
-            <th>Type</th>
-            <th>Labels</th>
-            <th>Description</th>
+            <th>{t('Metric')}</th>
+            <th>{t('Type')}</th>
+            <th>{t('Labels')}</th>
+            <th>{t('Description')}</th>
           </tr>
         </thead>
         <tbody>
@@ -74,7 +81,7 @@ export function MetricsTable() {
                   </span>
                 ))}
               </td>
-              <td>{m.help}</td>
+              <td>{t(m.help)}</td>
             </tr>
           ))}
         </tbody>
@@ -93,17 +100,17 @@ export function AlertsTable() {
       <Table>
         <thead>
           <tr>
-            <th>Alert</th>
-            <th>Severity</th>
-            <th>Fires when</th>
-            <th>For</th>
+            <th>{t('Alert')}</th>
+            <th>{t('Severity')}</th>
+            <th>{t('Fires when')}</th>
+            <th>{t('For')}</th>
           </tr>
         </thead>
         <tbody>
           {list.map((a) => (
             <tr key={a.name}>
               <td>
-                <a href={`/docs/operate/runbooks#${a.name.toLowerCase()}`}>
+                <a href={href(`/docs/operate/runbooks#${a.name.toLowerCase()}`)}>
                   <Code>{a.name}</Code>
                 </a>
               </td>
@@ -127,10 +134,10 @@ export function ConditionsTable() {
       <Table>
         <thead>
           <tr>
-            <th>Reason</th>
-            <th>On</th>
-            <th>What it means</th>
-            <th>What to do</th>
+            <th>{t('Reason')}</th>
+            <th>{t('On')}</th>
+            <th>{t('What it means')}</th>
+            <th>{t('What to do')}</th>
           </tr>
         </thead>
         <tbody>
@@ -138,22 +145,22 @@ export function ConditionsTable() {
             <tr key={c.reason} id={`reason-${c.reason.toLowerCase()}`}>
               <td>
                 <Code>{c.reason}</Code>
-                {c.emitted === false ? <span className="block text-xs text-fd-muted-foreground">not emitted</span> : null}
+                {c.emitted === false ? <span className="block text-xs text-fd-muted-foreground">{t('not emitted')}</span> : null}
               </td>
               <td className="whitespace-nowrap">
                 <Code>{c.condition}</Code>
               </td>
               <td>
-                <InlineMarkdown text={c.meaning} />
+                <InlineMarkdown text={t(c.meaning)} />
               </td>
               <td>
-                <InlineMarkdown text={c.action} />
+                <InlineMarkdown text={t(c.action)} />
               </td>
             </tr>
           ))}
         </tbody>
       </Table>
-      <Source path="internal/status/manager.go">Reasons from</Source>
+      <Source path="internal/status/manager.go">{t('Reasons from')}</Source>
     </>
   );
 }
@@ -164,10 +171,10 @@ export function EventsTable() {
       <Table>
         <thead>
           <tr>
-            <th>Reason</th>
-            <th>Type</th>
-            <th>Recorded by</th>
-            <th>Message</th>
+            <th>{t('Reason')}</th>
+            <th>{t('Type')}</th>
+            <th>{t('Recorded by')}</th>
+            <th>{t('Message')}</th>
           </tr>
         </thead>
         <tbody>
@@ -177,13 +184,13 @@ export function EventsTable() {
                 <Code>{e.reason}</Code>
               </td>
               <td>{e.type}</td>
-              <td>{e.on}</td>
-              <td>{e.message || <span className="text-fd-muted-foreground">built at runtime</span>}</td>
+              <td>{t(e.on)}</td>
+              <td>{e.message || <span className="text-fd-muted-foreground">{t('built at runtime')}</span>}</td>
             </tr>
           ))}
         </tbody>
       </Table>
-      <Source path="internal">Every reason recorded in</Source>
+      <Source path="internal">{t('Every reason recorded in')}</Source>
     </>
   );
 }
@@ -196,9 +203,9 @@ export function CrdFields({ kind, root = 'spec' }: { kind: CrdKind; root?: 'spec
       <Table>
         <thead>
           <tr>
-            <th>Field</th>
-            <th>Type</th>
-            <th>Description</th>
+            <th>{t('Field')}</th>
+            <th>{t('Type')}</th>
+            <th>{t('Description')}</th>
           </tr>
         </thead>
         <tbody>
@@ -206,7 +213,7 @@ export function CrdFields({ kind, root = 'spec' }: { kind: CrdKind; root?: 'spec
             <tr key={f.path} id={`field-${f.path.replace(/[^a-zA-Z0-9]+/g, '-')}`}>
               <td>
                 <Path path={f.path} />
-                {f.required && <span className="ml-1 text-xs font-medium text-fd-primary">required</span>}
+                {f.required && <span className="ml-1 text-xs font-medium text-fd-primary">{t('required')}</span>}
               </td>
               <td>
                 <Code>{f.type}</Code>
@@ -214,27 +221,20 @@ export function CrdFields({ kind, root = 'spec' }: { kind: CrdKind; root?: 'spec
               <td>
                 {f.sameAs ? (
                   <>
-                    Same fields as <Path path={f.sameAs} />.{' '}
+                    <Sentence text={t('Same fields as {field}.')} field={<Path path={f.sameAs} />} />{' '}
                   </>
                 ) : null}
-                {f.description}
+                {f.description && t(f.description)}
                 {f.enum && (
                   <>
                     {' '}
-                    One of{' '}
-                    {f.enum.map((e, i) => (
-                      <span key={e}>
-                        {i > 0 && ', '}
-                        <Code>{e}</Code>
-                      </span>
-                    ))}
-                    .
+                    <Sentence text={t('One of {field}.')} field={f.enum.map((e, i) => <span key={e}>{i > 0 && ', '}<Code>{e}</Code></span>)} />
                   </>
                 )}
                 {f.default !== undefined && (
                   <>
                     {' '}
-                    Default <Code>{f.default}</Code>.
+                    <Sentence text={t('Default {field}.')} field={<Code>{f.default}</Code>} />
                   </>
                 )}
               </td>
@@ -253,8 +253,8 @@ export function TemplateFunctions() {
       <Table>
         <thead>
           <tr>
-            <th>Function</th>
-            <th>What it does</th>
+            <th>{t('Function')}</th>
+            <th>{t('What it does')}</th>
           </tr>
         </thead>
         <tbody>
@@ -263,12 +263,12 @@ export function TemplateFunctions() {
               <td>
                 <Code>{f.name}</Code>
               </td>
-              <td>{f.doc}</td>
+              <td>{t(f.doc)}</td>
             </tr>
           ))}
         </tbody>
       </Table>
-      <Source path="internal/template/engine.go">Lynq&apos;s additions on top of all sprig functions. Generated from</Source>
+      <Source path="internal/template/engine.go">{t("Lynq's additions on top of all sprig functions. Generated from")}</Source>
     </>
   );
 }
@@ -297,9 +297,9 @@ export function Captured({ name, title, from }: { name: string; title?: string; 
   const meta = JSON.parse(readFileSync(join(CAPTURE_DIR, 'meta.json'), 'utf8')) as { appVersion: string; kubernetes: string };
   return (
     <>
-      <ServerCodeBlock code={text} lang="plaintext" codeblock={{ title: title ?? 'Terminal' }} />
+      <ServerCodeBlock code={text} lang="plaintext" codeblock={{ title: title ?? t('Terminal') }} />
       <Source path="website/scripts/capture/capture.sh">
-        Real output: Lynq {meta.appVersion} on Kubernetes {meta.kubernetes}, captured by
+        {t('Real output: Lynq {version} on Kubernetes {kubernetes}, captured by', { version: meta.appVersion, kubernetes: meta.kubernetes })}
       </Source>
     </>
   );
@@ -358,11 +358,11 @@ export function CapturedEvents({ name }: { name: string }) {
         })}
       </ul>
       <details className="mt-2 text-xs text-fd-muted-foreground">
-        <summary className="cursor-pointer">Raw output</summary>
-        <ServerCodeBlock code={raw} lang="plaintext" codeblock={{ title: 'Terminal' }} />
+        <summary className="cursor-pointer">{t('Raw output')}</summary>
+        <ServerCodeBlock code={raw} lang="plaintext" codeblock={{ title: t('Terminal') }} />
       </details>
       <Source path="website/scripts/capture/capture.sh">
-        Real output: Lynq {meta.appVersion} on Kubernetes {meta.kubernetes}, captured by
+        {t('Real output: Lynq {version} on Kubernetes {kubernetes}, captured by', { version: meta.appVersion, kubernetes: meta.kubernetes })}
       </Source>
     </div>
   );
@@ -388,7 +388,7 @@ export function DashboardShot({ name, alt }: { name: string; alt: string }) {
       <img src={`/captures/dashboard/${name}-dark.png`} alt={alt} width={1440} height={900} loading="lazy" className={`${img} hidden dark:block`} />
       <figcaption>
         <Source path="website/scripts/capture/dashboard.mjs">
-          Real screenshot: Lynq Dashboard {meta.appVersion} on Kubernetes {meta.kubernetes}, taken by
+          {t('Real screenshot: Lynq Dashboard {version} on Kubernetes {kubernetes}, taken by', { version: meta.appVersion, kubernetes: meta.kubernetes })}
         </Source>
       </figcaption>
     </figure>
@@ -401,8 +401,8 @@ export function CliExample({ part }: { part: 'csv' | 'output' }) {
   if (part === 'csv') return <ServerCodeBlock code={cli.csv.trimEnd()} lang="csv" codeblock={{ title: 'rows.csv' }} />;
   return (
     <>
-      <ServerCodeBlock code={`$ ${cli.command}\n${cli.output.trimEnd()}`} lang="plaintext" codeblock={{ title: 'Terminal' }} />
-      <Source path="website/scripts/render-examples.mjs">Real output of the CLI, regenerated on every site build by</Source>
+      <ServerCodeBlock code={`$ ${cli.command}\n${cli.output.trimEnd()}`} lang="plaintext" codeblock={{ title: t('Terminal') }} />
+      <Source path="website/scripts/render-examples.mjs">{t('Real output of the CLI, regenerated on every site build by')}</Source>
     </>
   );
 }

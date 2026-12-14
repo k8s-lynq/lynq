@@ -1,0 +1,347 @@
+---
+title: "Kubernetes 라이프사이클에서 자주 하는 실수 5가지와 이를 막는 Lynq 정책"
+description: 비슷한 Kubernetes 리소스를 수백 개씩 관리할 때 생기는 문제 다섯 가지와, 각각을 막아 주는 Lynq 정책을 소개합니다.
+date: 2025-12-18
+author: Tim Kang
+tags:
+  - Policies
+  - Resource Lifecycle
+  - Kubernetes
+source: "300992aeb1a2"
+---
+규모가 작을 때는 Kubernetes 리소스를 손으로 관리해도 괜찮습니다. 하지만 멀티 테넌트 SaaS 플랫폼처럼 비슷한 리소스를 수백 개씩 관리하면 예상하지 못한 곳에서 문제가 터집니다.
+
+그런 문제 다섯 가지와 각각을 막아 주는 Lynq 정책을 소개합니다.
+
+## Lynq의 동작 방식 (간단 요약) [#how-lynq-works-quick-overview]
+
+먼저 Lynq가 어떻게 동작하는지 간단히 보겠습니다.
+
+<Illustration id="lynq-loop" />
+
+Lynq는 데이터베이스에서 데이터를 읽고(LynqHub), 행마다 템플릿을 적용해(LynqForm) Kubernetes 리소스를 만듭니다(LynqNode). 행을 추가하면 리소스가 생기고, 행을 삭제하면 리소스가 정리됩니다.
+
+행이 수백 개가 되면 리소스를 만들었는지만큼이나 어떻게 만들고, 업데이트하고, 삭제하는지가 중요해집니다.
+
+## 문제 1: 47번 실행된 초기화 Job [#problem-1-the-init-job-that-ran-47-times]
+
+### 무슨 일이 있었나 [#what-happened]
+
+어떤 팀이 템플릿에 데이터베이스 초기화 Job을 넣었습니다.
+
+```yaml
+jobs:
+  - id: db-init
+    nameTemplate: "{{ .uid }}-db-init"
+    spec:
+      apiVersion: batch/v1
+      kind: Job
+      spec:
+        template:
+          spec:
+            containers:
+            - name: init
+              image: postgres:15
+              command: ["psql", "-c", "CREATE DATABASE app;"]
+            restartPolicy: Never
+```
+
+첫 배포에서 Job은 잘 실행됐습니다.
+
+그런데 누군가 다른 리소스의 오타를 고치려고 템플릿을 수정하자 Job이 다시 실행됐습니다. 그 뒤로도 템플릿을 바꿀 때마다 Job이 다시 돌면서 이미 있는 데이터베이스를 또 만들려고 했습니다.
+
+이 Job은 한 달 동안 테넌트 200곳 이상에서 47번 실행됐습니다.
+
+### 근본 원인 [#the-root-cause]
+
+Lynq의 `creationPolicy` 기본값은 `WhenNeeded`입니다. 템플릿이 바뀔 때마다 리소스를 다시 적용합니다. 항상 최신 spec을 따라야 하는 Deployment라면 맞는 동작이지만, 한 번만 실행해야 하는 Job에는 맞지 않습니다.
+
+### 해결: `creationPolicy: Once` [#the-solution-creationpolicy-once]
+
+```yaml
+jobs:
+  - id: db-init
+    creationPolicy: Once  # Created once; later template changes are not applied
+    nameTemplate: "{{ .uid }}-db-init"
+    spec:
+      # ...
+```
+
+`Once`를 쓰면 처음 reconcile할 때 리소스를 만들고 `lynq.sh/created-once` 어노테이션을 붙입니다. 이 어노테이션이 있는 리소스가 남아 있는 한 템플릿이 바뀌어도 적용하지 않습니다. 누가 리소스를 삭제하면 다음 reconcile 때 현재 템플릿으로 다시 만듭니다.
+
+<Illustration id="creation-policy" />
+
+### 어떤 정책을 쓸까 [#when-to-use-each-policy]
+
+| 상황 | 정책 | 이유 |
+|----------|--------|-----|
+| 애플리케이션 Deployment | `WhenNeeded` | 항상 템플릿과 같아야 함 |
+| 설정을 담은 ConfigMap | `WhenNeeded` | 설정을 최신으로 유지해야 함 |
+| 데이터베이스 마이그레이션 Job | `Once` | 한 번만 실행해야 함 |
+| 부트스트랩 스크립트 | `Once` | 초기화는 한 번이면 됨 |
+| 인증서 Secret | `Once` | 기존 인증서를 다시 만들면 안 됨 |
+
+> **업데이트:** 이제 Lynq에는 [라이프사이클 훅](/docs/concepts/lifecycle-hooks)이 있습니다. 마이그레이션은 `preApply` 훅으로 실행하세요. LynqNode의 리비전마다 한 번 실행되므로 다음 릴리스의 마이그레이션도 실행되고, 훅이 성공해야 그 리비전이 적용됩니다. `Once`는 한 번만 만들면 되는 부트스트랩 리소스에 쓰세요.
+
+## 문제 2: 사라진 고객 데이터 [#problem-2-the-customer-data-that-vanished]
+
+### 무슨 일이 있었나 [#what-happened-1]
+
+한 SaaS 플랫폼은 고객이 업로드한 파일을 PersistentVolumeClaim에 저장했습니다. 고객이 구독을 해지하자 데이터베이스 행이 삭제됐고, Lynq는 관련 리소스를 모두 정리했습니다. 3년 치 고객 데이터가 담긴 PVC도 함께요.
+
+나중에 고객이 다시 구독했지만 데이터는 이미 사라진 뒤였습니다.
+
+### 근본 원인 [#the-root-cause-1]
+
+Lynq의 `deletionPolicy` 기본값은 `Delete`입니다. LynqNode가 제거되면 Kubernetes의 ownerReference를 따라 관련 리소스가 모두 가비지 컬렉션됩니다. Deployment와 Service라면 맞는 동작이지만, 행이 사라져도 남아야 하는 데이터에는 맞지 않습니다.
+
+### 해결: `deletionPolicy: Retain` [#the-solution-deletionpolicy-retain]
+
+```yaml
+persistentVolumeClaims:
+  - id: customer-data
+    deletionPolicy: Retain  # Never auto-delete, even if tenant is removed
+    nameTemplate: "{{ .uid }}-data"
+    spec:
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 100Gi
+```
+
+`Retain`을 쓰면 ownerReference 대신 레이블로 리소스를 추적합니다. LynqNode를 삭제해도 리소스는 고아 표시가 붙은 채 클러스터에 남습니다.
+
+```yaml
+metadata:
+  labels:
+    lynq.sh/orphaned: "true"
+  annotations:
+    lynq.sh/orphaned-at: "2025-01-15T10:30:00Z"
+    lynq.sh/orphaned-reason: "LynqNodeDeleted"
+```
+
+<Illustration id="deletion-policy" />
+
+### 고아 리소스 관리하기 [#managing-orphaned-resources]
+
+`Retain`으로 남긴 리소스는 저절로 삭제되지 않으므로 정리하는 절차가 필요합니다.
+
+```bash
+# Find all orphaned resources
+kubectl get pvc -A -l lynq.sh/orphaned=true
+
+# Find resources orphaned more than 90 days ago (manual filtering)
+kubectl get pvc -A -l lynq.sh/orphaned=true -o json | \
+  jq '.items[] | select(.metadata.annotations["lynq.sh/orphaned-at"] < "2024-10-01")'
+```
+
+**팁:** 고아 리소스를 주기적으로 검토하는 예약 작업을 만드세요. 데이터 보관 정책에 따라 필요 없어진 리소스를 삭제하면 됩니다.
+
+## 문제 3: 소리 없는 덮어쓰기 전쟁 [#problem-3-the-silent-overwrite-war]
+
+### 무슨 일이 있었나 [#what-happened-2]
+
+A팀은 Lynq로 애플리케이션 Deployment를 관리했습니다. B팀은 테스트하려고 같은 이름의 Deployment를 손으로 만들었습니다. Lynq는 reconcile하면서 B팀의 Deployment를 아무 말 없이 넘겨받아 테스트 설정을 템플릿의 spec으로 덮어썼습니다.
+
+B팀은 변경 사항이 왜 자꾸 사라지는지 몇 시간을 디버깅했습니다.
+
+### 근본 원인 [#the-root-cause-2]
+
+Server-Side Apply의 기본 동작에서는 리소스를 적용한 쪽이 지정한 필드의 소유자가 됩니다. 다른 시스템이 그 필드에 다른 값을 넣어 두었다면 적용한 쪽의 값이 이깁니다.
+
+### 해결: `conflictPolicy: Stuck` [#the-solution-conflictpolicy-stuck]
+
+```yaml
+deployments:
+  - id: app
+    conflictPolicy: Stuck  # Stop if someone else owns this resource
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ...
+```
+
+기본값인 `Stuck`에서는 소유권 충돌을 감지하면 그 리소스의 reconcile을 멈춥니다. LynqNode는 `Degraded`로 표시되고 이벤트가 남습니다.
+
+```
+ResourceConflict: Resource conflict detected for default/acme-app
+(Kind: Deployment, Policy: Stuck). Another controller owns this resource.
+```
+
+<Illustration id="conflict-policy" />
+
+### `Force`를 써야 할 때 [#when-to-use-force]
+
+Lynq가 넘겨받기를 *원하는* 경우도 있습니다. 다른 관리 도구에서 옮겨 올 때가 그렇습니다.
+
+```yaml
+deployments:
+  - id: app
+    conflictPolicy: Force  # Take ownership even if someone else has it
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ...
+```
+
+`Force`를 쓰면 `force=true`로 Server-Side Apply를 실행해 소유권을 가져옵니다. 습관처럼 쓰지 말고 꼭 필요할 때만 쓰세요.
+
+| 상황 | 정책 | 이유 |
+|----------|--------|-----|
+| 평상시 운영 | `Stuck` | 충돌을 일찍 발견 |
+| Helm/Kustomize에서 이전 | `Force` | 의도적으로 넘겨받음 |
+| 공유 리소스 | `Stuck` | 다른 쪽의 설정을 건드리지 않음 |
+| Lynq가 유일한 소유자 | `Force` | 관여하는 다른 컨트롤러가 없음 |
+
+## 문제 4: 동작을 멈춘 HPA [#problem-4-the-hpa-that-stopped-working]
+
+### 무슨 일이 있었나 [#what-happened-3]
+
+어떤 팀이 HorizontalPodAutoscaler로 Deployment의 레플리카 수를 조절했습니다. 그런데 Lynq 템플릿에는 `replicas: 3`이 있었습니다. Lynq가 reconcile할 때마다 레플리카가 3으로 되돌아가면서 HPA와 부딪쳤습니다.
+
+부하가 걸리면 HPA가 레플리카를 10개로 늘리고, 몇 초 뒤 Lynq가 다시 3개로 줄였습니다. 레플리카 수는 둘 사이를 계속 오갔습니다.
+
+### 근본 원인 [#the-root-cause-3]
+
+Server-Side Apply는 필드마다 소유자를 추적합니다. Lynq가 `replicas: 3`이 있는 템플릿을 적용하면 그 필드의 소유자가 됩니다. 그래서 HPA가 레플리카 수를 바꾸려고 하면 충돌이 납니다.
+
+### 해결: `patchStrategy`와 필드 제어 [#the-solution-patchstrategy-and-field-awareness]
+
+**방법 1: 템플릿에 replicas를 쓰지 않기**
+
+가장 간단한 방법은 충돌하는 필드를 빼는 것입니다.
+
+```yaml
+deployments:
+  - id: app
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        # replicas: 3  # Don't specify - let HPA manage it
+        selector:
+          matchLabels:
+            app: myapp
+        template:
+          # ...
+```
+
+**방법 2: `creationPolicy: Once` 쓰기**
+
+처음 레플리카 수만 정해 두고 그 뒤는 HPA에 맡기고 싶다면 이렇게 합니다.
+
+```yaml
+deployments:
+  - id: app
+    creationPolicy: Once  # Set initial state, then hands-off
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      apiVersion: apps/v1
+      kind: Deployment
+      spec:
+        replicas: 3  # Initial value only
+        # ...
+```
+
+**방법 3: `ignoreFields` 쓰기 (v1.1.4 이상)**
+
+더 세밀하게 제어하려면 reconcile할 때 특정 필드를 무시하게 합니다.
+
+```yaml
+deployments:
+  - id: app
+    ignoreFields:
+      - "$.spec.replicas"  # Ignore this field during updates
+    nameTemplate: "{{ .uid }}-app"
+    spec:
+      # ...
+```
+
+### patchStrategy 옵션 [#patchstrategy-options]
+
+업데이트하는 방식은 전략마다 다릅니다.
+
+| 전략 | 동작 | 용도 |
+|----------|----------|----------|
+| `apply` (기본값) | Server-Side Apply, 필드별 소유권 추적 | 대부분의 리소스 |
+| `merge` | Strategic Merge Patch, 지정하지 않은 필드 유지 | 레거시 호환 |
+| `replace` | 전체 교체, 지정하지 않은 필드 제거 | 상태가 정확히 일치해야 하는 ConfigMap |
+
+## 문제 5: 모든 것을 멈춘 템플릿 변경 [#problem-5-the-template-change-that-brought-down-everything]
+
+### 무슨 일이 있었나 [#what-happened-4]
+
+한 엔지니어가 테넌트 500곳을 관리하는 LynqForm 템플릿에서 컨테이너 이미지를 바꿨습니다. 몇 초 만에 Deployment 500개가 동시에 롤아웃을 시작했습니다.
+
+컨테이너 레지스트리는 이미지 풀 500건을 한꺼번에 감당하지 못했습니다. Kubernetes API 서버에는 업데이트 요청이 쏟아졌고, 네트워크 대역폭도 바닥났습니다.
+
+게다가 새 이미지에는 찾기 어려운 버그가 있었습니다. 누군가 알아챘을 때는 이미 테넌트 500곳 모두가 영향을 받은 뒤였습니다.
+
+### 근본 원인 [#the-root-cause-4]
+
+LynqForm 템플릿이 바뀌면 Lynq는 그 템플릿을 쓰는 LynqNode를 모두 reconcile합니다. 제한을 두지 않으면 한꺼번에 진행합니다.
+
+### 해결: `maxSkew` [#the-solution-maxskew]
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: production-form
+spec:
+  hubId: production-hub
+  rollout:
+    maxSkew: 10  # Only 10 nodes updating at any time
+  # ... resource arrays
+```
+
+`maxSkew: 10`이면 동시에 최대 10개의 LynqNode만 업데이트합니다. 업데이트 중인 LynqNode가 Ready가 되어야 다음 LynqNode를 시작하므로, Ready가 되지 않는 LynqNode는 슬롯을 계속 차지합니다.
+
+<Illustration id="rollout-maxskew" />
+
+### maxSkew 값 정하기 [#calculating-maxskew]
+
+인프라가 감당할 수 있는 수준을 따져 보세요.
+
+| 요소 | 고려할 점 |
+|--------|---------------|
+| 레지스트리 대역폭 | 이미지 풀을 동시에 몇 건까지 처리할 수 있나? |
+| API 서버 부하 | 업데이트를 동시에 몇 건까지 처리할 수 있나? |
+| 감당할 수 있는 영향 범위 | 새 버전에 버그가 있다면, 알아채기 전까지 테넌트 몇 곳이 영향을 받아도 괜찮은가? |
+| 롤아웃 시간 | LynqNode 500개를 maxSkew=10으로 롤아웃하면 LynqNode 하나를 롤아웃하는 시간의 최소 50배가 걸립니다 |
+
+**기준을 잡기 어렵다면** 전체 LynqNode의 5~10%로 시작하세요. 500개라면 `maxSkew: 25-50` 정도면 롤아웃이 끝나기 전에 문제를 발견할 시간이 생깁니다.
+
+maxSkew를 어떻게 구현했고 어떤 엣지 케이스를 만났는지는 [maxSkew 구현기: 수많은 LynqNode를 안전하게 업데이트하는 방법](/blog/maxskew-implementation-lessons)에서 다룹니다.
+
+## 다섯 가지 정책 요약 [#the-five-policies-summary]
+
+문제와 원인이 된 기본 동작, 그리고 이를 막는 정책을 정리하면 다음과 같습니다.
+
+| 문제 | 기본 동작 | 정책 | 효과 |
+|---------|------------------|--------|----------------|
+| 초기화 Job이 반복 실행됨 | `WhenNeeded` | `creationPolicy: Once` | 한 번만 실행 |
+| 테넌트와 함께 데이터가 삭제됨 | `Delete` | `deletionPolicy: Retain` | 데이터 보존 |
+| 리소스를 말없이 덮어씀 | `Stuck`(이미 기본값) | `conflictPolicy: Stuck` | 충돌 감지 |
+| HPA와 템플릿이 부딪침 | 모든 필드 적용 | `ignoreFields` / `patchStrategy` | 필드 단위 제어 |
+| 업데이트 한 번의 영향 범위가 너무 큼 | 한꺼번에 진행 | `maxSkew` | 점진적 롤아웃 |
+
+## 교훈 [#lessons]
+
+1. **기본값은 리소스를 보호하기보다 최신으로 유지하는 쪽에 맞춰져 있습니다.** `WhenNeeded`와 `Delete`는 대부분의 리소스에 적절하지만 Job과 데이터에는 위험할 수 있습니다.
+
+2. **라이프사이클은 설계할 때 생각하세요.** 사고가 난 뒤에 정책을 끼워 넣기는 고통스럽습니다. 리소스마다 "이게 삭제되면 어떻게 돼야 하지?"를 먼저 물어보세요.
+
+3. **조용히 덮어쓰는 것보다 눈에 보이는 충돌이 낫습니다.** `Stuck` 정책은 다른 소유자의 필드를 덮어쓰는 대신 멈추고 충돌을 알립니다.
+
+4. **리소스 수백 개를 건드리는 변경은 속도를 제한하세요.** `maxSkew`로 템플릿 변경을 동시에 반영할 LynqNode 수를 제한하면, 잘못된 변경의 영향을 받는 LynqNode 수도 줄어듭니다.
+
+5. **삭제되는 상황도 테스트하세요.** 대부분의 팀이 생성은 꼼꼼히 테스트하지만, 제거할 때 무슨 일이 생기는지는 테스트하지 않습니다.
+
+---
+
+정책 전체를 다룬 문서는 [정책](/docs/concepts/policies)에, 다이어그램과 함께 보는 자세한 예시는 [정책 조합 예제](/docs/guides/policy-recipes)에 있습니다.
+
+*여기서 다루지 않은 라이프사이클 문제를 겪었다면 [GitHub Discussions](https://github.com/k8s-lynq/lynq/discussions)에서 들려주세요.*

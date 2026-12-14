@@ -224,7 +224,7 @@
       "docs": [
         "website/content/docs/operate/monitoring.mdx",
         "website/content/docs/operate/prometheus-queries.mdx",
-        "website/app/(home)/page.tsx"
+        "website/app/(en)/(home)/page.tsx"
       ]
     },
     {
@@ -235,7 +235,7 @@
       "docs": [
         "website/content/docs/operate/runbooks.mdx",
         "website/content/docs/operate/monitoring.mdx",
-        "website/app/(home)/page.tsx"
+        "website/app/(en)/(home)/page.tsx"
       ]
     },
     {
@@ -263,7 +263,7 @@
         "website/content/docs/operate/dashboard.mdx",
         "website/content/docs/reference/configuration.mdx",
         "website/content/compare/helm.mdx",
-        "website/app/(home)/page.tsx",
+        "website/app/(en)/(home)/page.tsx",
         "website/scripts/capture/capture.sh",
         "README.md",
         "chart/README.md",

@@ -4,8 +4,12 @@ import { Player, type PlayerRef } from '@remotion/player';
 import { Pause, Play, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { durationInFrames, illustrations, posterFrame } from '@/remotion/registry';
+import { useT } from '@/components/i18n/locale';
+import { PaperFont } from '@/components/illustration-fonts';
+import { StringsProvider, type Strings } from '@/remotion/strings';
 import { FPS, HEIGHT, WIDTH } from '@/remotion/theme';
 
+const NONE: Strings = {};
 const REDUCED = '(prefers-reduced-motion: reduce)';
 function subscribeReducedMotion(onChange: () => void) {
   const mq = window.matchMedia(REDUCED);
@@ -47,7 +51,10 @@ export function usePrefersReducedMotion() {
  * never autoplays under prefers-reduced-motion: then it shows its poster frame and the full
  * description, with the player controls available to play it on request.
  */
-export function Illustration({ id, inline = false }: { id: string; inline?: boolean }) {
+/** `strings`: the video's text in the page's locale (components/localized-illustration.tsx). */
+export function Illustration({ id, inline = false, strings = NONE }: { id: string; inline?: boolean; strings?: Strings }) {
+  const t = useT();
+  const tr = (s: string) => strings[s] ?? s;
   const entry = illustrations[id];
   const themeName = useSiteTheme();
   const mounted = useMounted();
@@ -117,9 +124,9 @@ export function Illustration({ id, inline = false }: { id: string; inline?: bool
   const { meta, component } = entry;
 
   return (
-    <figure ref={box} className="not-prose my-6" role="group" aria-label={meta.title} aria-describedby={descId}>
+    <figure ref={box} className="not-prose my-6" role="group" aria-label={tr(meta.title)} aria-describedby={descId}>
       {meta.scenarios ? (
-        <div role="tablist" aria-label={`${meta.title} scenarios`} className="mb-2 flex flex-wrap gap-2">
+        <div role="tablist" aria-label={t('{title} scenarios', { title: tr(meta.title) })} className="mb-2 flex flex-wrap gap-2">
           {meta.scenarios.map((s) => (
             <button
               key={s.id}
@@ -137,13 +144,14 @@ export function Illustration({ id, inline = false }: { id: string; inline?: bool
                   : 'border-lynq-border text-lynq-muted hover:text-lynq-fg'
               }`}
             >
-              {s.label}
+              {tr(s.label)}
             </button>
           ))}
         </div>
       ) : null}
       <div className={inline ? undefined : 'overflow-hidden rounded-xl border border-lynq-border'} aria-hidden={inline || undefined}>
-        {mounted ? <Player
+        {id === 'paper-sign-up' && <PaperFont />}
+        {mounted ? <StringsProvider value={strings}><Player
           ref={attachPlayer}
           component={component}
           inputProps={{ themeName, scenario, transparent: inline }}
@@ -166,13 +174,13 @@ export function Illustration({ id, inline = false }: { id: string; inline?: bool
           numberOfSharedAudioTags={0}
           // Lynq is maintained by one individual, which the free Remotion license covers (remotion.dev/license).
           acknowledgeRemotionLicense
-        /> : <div style={{ width: '100%', aspectRatio: `${WIDTH} / ${HEIGHT}` }} />}
+        /></StringsProvider> : <div style={{ width: '100%', aspectRatio: `${WIDTH} / ${HEIGHT}` }} />}
       </div>
       <figcaption className="mt-2 text-sm text-lynq-muted">
         <div className={inline ? 'flex items-start justify-between gap-4' : undefined}>
           <span>
-            {!inline && <><span className="font-medium text-lynq-primary">Illustration:</span>{' '}</>}
-            {inline ? meta.inlineCaption ?? meta.caption : meta.caption}
+            {!inline && <><span className="font-medium text-lynq-primary">{t('Illustration:')}</span>{' '}</>}
+            {tr(inline ? meta.inlineCaption ?? meta.caption : meta.caption)}
           </span>
           {inline && player && (
             <InlineControls
@@ -183,7 +191,7 @@ export function Illustration({ id, inline = false }: { id: string; inline?: bool
           )}
         </div>
         <span id={descId} className={reduced ? 'mt-1 block' : 'sr-only'}>
-          {inline ? meta.inlineAlt ?? meta.alt : meta.alt}
+          {tr(inline ? meta.inlineAlt ?? meta.alt : meta.alt)}
         </span>
       </figcaption>
     </figure>
@@ -195,6 +203,7 @@ function InlineControls({ player, frames, onPlaybackIntent }: {
   frames: number;
   onPlaybackIntent: (playing: boolean) => void;
 }) {
+  const t = useT();
   const progressRef = useRef<HTMLInputElement>(null);
   const [playing, setPlaying] = useState(false);
   const buttonClass = 'grid size-11 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-lynq-accent hover:text-lynq-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lynq-primary';
@@ -222,14 +231,14 @@ function InlineControls({ player, frames, onPlaybackIntent }: {
 
   return (
     <details className="relative -mt-2 shrink-0">
-      <summary aria-label="Playback controls" className={`${buttonClass} [&::-webkit-details-marker]:hidden`}>
+      <summary aria-label={t('Playback controls')} className={`${buttonClass} [&::-webkit-details-marker]:hidden`}>
         <SlidersHorizontal size={16} aria-hidden />
       </summary>
       <div className="absolute right-0 top-full z-10 flex items-center gap-1 rounded-xl border border-lynq-border bg-lynq-surface px-1">
         <button
           type="button"
           className={buttonClass}
-          aria-label={playing ? 'Pause illustration' : 'Play illustration'}
+          aria-label={playing ? t('Pause illustration') : t('Play illustration')}
           onClick={() => {
             const play = !player.isPlaying();
             onPlaybackIntent(play);
@@ -242,7 +251,7 @@ function InlineControls({ player, frames, onPlaybackIntent }: {
         <button
           type="button"
           className={buttonClass}
-          aria-label="Replay illustration"
+          aria-label={t('Replay illustration')}
           onClick={() => {
             onPlaybackIntent(true);
             player.seekTo(0);
@@ -257,7 +266,7 @@ function InlineControls({ player, frames, onPlaybackIntent }: {
           min={0}
           max={100}
           defaultValue={0}
-          aria-label="Illustration progress (percent)"
+          aria-label={t('Illustration progress (percent)')}
           onChange={(event) => player.seekTo(Math.round(event.currentTarget.valueAsNumber / 100 * (frames - 1)))}
           className="mr-2 h-11 w-24 cursor-pointer accent-lynq-primary focus-visible:outline-2 focus-visible:outline-lynq-primary"
         />

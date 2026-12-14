@@ -1,0 +1,71 @@
+---
+title: "Lynq を使う理由"
+description: "Lynq は、データベースの有効な行ごとに Kubernetes のリソース一式を用意し、同期し続けます。解決する問題、適しているケース、Lynq がしないことをまとめます。"
+source: "02a5e45ae6ab"
+---
+
+{/* Written from website/POSITIONING.md. Limits verified against api/v1 and internal/datasource. */}
+
+Lynq は、データベースの有効な行ごとに Kubernetes のリソース一式を用意し、同期し続けるオペレーターです。行を追加すればリソースができ、行を変えればリソースも変わります。行を無効にするか削除すると、リソースも片付きます。コントローラーを書く必要はありません。
+
+## 解決する問題 [#what-problem-does-it-solve]
+
+<Illustration id="paper-sign-up" />
+
+顧客、デバイス、プロジェクト、プレビューブランチなどの単位で、環境を1つずつ動かしているとします。どの環境が必要かは、すでにデータベースのテーブルに入っています。クラスターをそのテーブルに合わせる方法は、たいてい次の3つのどれかです。
+
+- **変更のたびに動かすスクリプトや CI ジョブ**：途中で止まるので、再試行を足すことになります。次はキュー、その次は全顧客を更新する処理、さらに解約した顧客を片付ける処理も必要です。足すたびに、壊れるかもしれない箇所が増えます。
+- **行ごとの Helm リリース**：行ごとにリリースをインストール、更新、削除することになります。チャートを変えれば全リリースの更新が必要で、たいていは自作のループで回します。
+- **自作のオペレーター**：うまく動きます。ただし、コントローラーだけでなく、CRD、RBAC、メトリクス、アップグレードも自分で面倒を見ることになります。
+
+Lynq は、そのオペレーターをすぐ使える形にしたものです。何が必要かはテーブルが示し、Lynq がクラスターをそれに合わせ続けます。
+
+## 仕組み [#how-does-it-work]
+
+<Illustration id="lynq-loop" />
+
+Lynq には3つのカスタムリソースがあります。
+
+- **LynqHub** はデータベースに接続し、`syncInterval`（デフォルトは30秒）ごとに行を読み取って、列をテンプレート変数に対応付けます。
+- **LynqForm** はひな形です。有効な行ごとに作成する Deployment、Service、Ingress、Job などを、Go テンプレートで書きます。
+- **LynqNode** は、有効な行と LynqForm の組み合わせごとに作られます。有効な行が3行、LynqForm が2個なら、LynqNode は6個です。各 LynqNode は、依存関係の順に Server-Side Apply でリソースを適用し、Ready かどうかを報告します。
+
+運用は、データを書き換える作業になります。
+
+```sql title="examples/customer-web/rows.sql (excerpt)"
+INSERT INTO customers (id, active, image, plan) VALUES ('delta', TRUE, 'nginx:1.27', 'pro');  -- provision
+UPDATE customers SET image = 'nginx:1.28' WHERE id = 'delta';                               -- roll out
+UPDATE customers SET active = FALSE WHERE id = 'delta';                                     -- clean up
+```
+
+コントローラーとリコンサイルの流れは、[アーキテクチャ](/docs/concepts/how-it-works)で説明しています。
+
+## Lynq が適しているケース [#when-is-lynq-a-good-fit]
+
+- 何が必要かを示すテーブルがすでにあり、1行が1つの環境にあたる。
+- どの環境も構成は同じで、違うのは値（イメージ、プラン、ドメイン、サイズ）だけである。
+- 環境の追加、変更、削除が多く、手作業やプルリクエストでは手間がかかる。
+- リソースを誰かが手で変えたら元に戻し、行がなくなったら片付けてほしい。
+
+Lynq は GitOps と併用できます。オペレーター、CRD、ポリシーといったクラスター全体の設定は Git に置き、行ごとのリソースを Lynq に任せます。[Argo CD](/docs/integrations/argocd) と [Flux](/docs/integrations/flux) のページもご覧ください。
+
+## Lynq がしないこと [#what-does-lynq-not-do]
+
+- **変更を即座に検知するのではなく、ポーリングする**：LynqHub は `syncInterval` ごとにテーブルまたはビューを読み取ります。変更が反映され始めるまで、最大でこの間隔だけかかります。詳しくは[データソースの設定](/docs/guides/datasource)をご覧ください。
+- **扱うのは Kubernetes リソースだけ**：データベース、バケット、DNS などのクラウドリソースは、[Crossplane](/docs/integrations/crossplane) や [ExternalDNS](/docs/integrations/external-dns) などの Kubernetes API を通して扱います。そのリソースは LynqForm に書けます。マイグレーションやアカウントの削除など、クラスターの外の処理は[ライフサイクルフック](/docs/concepts/lifecycle-hooks)の Job で実行できます。Lynq は Job を実行しますが、Job が作ったものは追跡しません。
+- **変更ごとの承認の手順はない**：行を変えると、そのまま適用されます。変更のたびに人の承認が必要なら、Git ベースのワークフローのほうが適しています。
+- **GitOps の代わりにはならない**：クラスター全体の設定は、引き続き GitOps で管理します。
+- **動作するコントローラーは1つ**：リーダー選出で1つに絞ります。ただし、2つが同時にリーダーになった場合に、片方の書き込みを止める仕組み（フェンシング）はありません。
+
+## ほかの方法が適しているケース [#when-is-something-else-the-better-choice]
+
+| ケース | 適した方法 |
+|---|---|
+| インフラの変更が月1回程度と少なく、毎回レビューが必要 | Terraform、またはプルリクエストを使う GitOps |
+| リソースの大半が Kubernetes オブジェクトではなくクラウドサービス | Terraform、または Crossplane 単体 |
+| 環境ごとに構成が異なり、1つのテンプレートの値を変えるだけでは済まない | 環境ごとの Helm または Kustomize |
+| 何が必要かを示すテーブルがない | GitOps（Lynq には行が必要） |
+
+## 次のステップ [#next]
+
+[ブラウザで Lynq を試す](/docs/try)では、使い捨てのクラスターで実際の動きを確認できます。手元のマシンで動かすなら、[クイックスタート](/docs/quickstart)へ進んでください。

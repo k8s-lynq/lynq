@@ -1,0 +1,202 @@
+---
+title: "Degraded のままの LynqNode を調べる：すべての理由と対処"
+description: "Degraded の理由と、その下の Warning イベントを読み、名前の出ているリソースを直します。テンプレートの書き間違い、競合、起動しないイメージの3つを、実際のクラスターで試します。"
+date: 2026-11-30
+author: Lynq Team
+kind: tutorial
+draft: true
+tags: [troubleshooting, operations]
+source: "d430cfd31fa7"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "troubleshoot") */}
+
+Degraded の LynqNode からは、2つのことがわかります。**理由**は問題の種類を、**Warning イベント**は問題のリソースとエラーを教えてくれます。この2つを読んでリソースを直せば、次のリコンサイルで Lynq が反映します。このチュートリアルでは、3種類の LynqNode をわざと壊し、1つずつ直していきます。出力はすべて、実際のクラスターで Lynq が表示したものです。
+
+<Cards>
+  <Card title="テンプレートの書き間違い" href="#what-does-a-template-typo-look-like" description="ResourceFailures · TemplateRenderError：LynqHub が対応づけていない列を、テンプレートで使っている。" />
+  <Card title="競合" href="#what-does-a-conflict-look-like" description="ResourceConflicts · ResourceConflict：オブジェクトがすでにあり、ほかの誰かがフィールドを所有している。" />
+  <Card title="Ready にならない" href="#what-does-a-resource-that-never-becomes-ready-look-like" description="ResourceFailures · ReadinessTimeout：適用はできたが、timeoutSeconds 以内に Ready にならない。" />
+</Cards>
+
+## 原因の調べ方 [#how-do-i-find-out-what-is-wrong]
+
+まず一覧を見て、正常でない LynqNode のイベントを読みます。
+
+```mermaid
+flowchart TD
+    List(["kubectl get lynqnodes"]) --> Col{"CONDITIONS 列"}
+    Col -->|Reconciled| Healthy(["正常"])
+    Col -->|NotAllResourcesReady| Wait(["反映中：待つ"])
+    Col -->|ResourcesFailed, ResourcesConflicted, ResourcesFailedAndConflicted| Events["kubectl events --for lynqnode/NAME"]
+    Events --> Which{"Warning イベント"}
+    Which -->|TemplateRenderError| Tpl["テンプレートか LynqHub の対応づけを直す"]
+    Which -->|ResourceConflict| Own["削除、改名、または conflictPolicy: Force"]
+    Which -->|ReadinessTimeout| Pods["Pod を調べてワークロードを直す"]
+    Which -->|ApplyFailed| Api["API サーバーが拒否したオブジェクトを直す"]
+
+    class Healthy ok
+    class Wait skip
+    class Events key
+    class Tpl,Own,Pods,Api fail
+```
+
+## 準備するもの [#what-do-you-need]
+
+Lynq が動いているクラスターと、[クイックスタート](/docs/quickstart)で作った `customer-web` サンプルの LynqHub を使います。コマンドは専用の Namespace `troubleshoot` で実行します。LynqHub とテーブルはサンプルと同じで、有効な行は `acme` と `gamma` です。
+
+<Steps>
+<Step>
+
+**誰かが手で ConfigMap を作った**状態にします。あとで LynqForm の1つと競合します。
+
+<Captured name="ts-01-existing-configmap" />
+
+</Step>
+<Step>
+
+**3つの LynqForm を適用します**。ファイルは [`examples/troubleshooting`](https://github.com/k8s-lynq/lynq/tree/main/examples/troubleshooting) にあります。どれも、有効な行ごとに `<row>-<form>` という名前の LynqNode を1つ作ります。
+
+```bash
+kubectl apply -n troubleshoot -f lynqform-typo.yaml -f lynqform-conflict.yaml -f lynqform-timeout.yaml
+```
+
+</Step>
+</Steps>
+
+## 問題のある LynqNode を見つける [#how-do-i-see-which-nodes-are-in-trouble]
+
+`kubectl get lynqnodes` を実行すると、`CONDITIONS` に各 LynqNode の Ready の理由が、`CONFLICTED` に競合の有無が表示されます。`Reconciled` なら正常です。リソースの失敗や競合を示すものには、対応が必要です。
+
+<Captured name="ts-03-get-nodes" />
+
+6個のうち5個に対応が必要です。`gamma-settings` が正常なのは、名前がぶつかるのが `acme` だけだからです。Degraded の理由を見ると、問題の種類ごとに分けられます。
+
+<Captured name="ts-07-degraded-reasons" />
+
+## テンプレートを書き間違えたとき [#what-does-a-template-typo-look-like]
+
+**症状**：`ResourceFailures` になり、`TemplateRenderError` にリソースとキーの名前が出ます。
+
+<Tabs items={['イベント', 'LynqForm']}>
+<Tab value="イベント">
+<CapturedEvents name="ts-04-events-typo" />
+</Tab>
+<Tab value="LynqForm">
+<RepoFile path="examples/troubleshooting/lynqform-typo.yaml" />
+</Tab>
+</Tabs>
+
+**原因**：Pod のラベルで `{{ .tier }}` を使っていますが、LynqHub は `tier` 列を対応づけていません。Lynq は存在しないキーをエラーとして扱うので、書き間違いが空のラベルになることはありません。Service は Deployment に依存している（`dependIds: [app]`）ので、向け先のない Service が作られることはなく、スキップされます。
+
+<Callout type="success" title="直し方">
+LynqHub の `extraValueMappings` で列を対応づけるか、テンプレートを直します。次のリコンサイルで Deployment がレンダリングされ、続いて Service が適用されます。クラスターに適用する前に見つけるには、[`lynq render`](/docs/reference/cli) か [Playground](/playground) で、サンプルの行を使って LynqForm をレンダリングします。
+</Callout>
+
+## 競合したとき [#what-does-a-conflict-look-like]
+
+**症状**：`ResourceConflicts` と `CONFLICTED=True` になり、`ResourceConflict` にフィールドとその所有者が出ます。
+
+<Tabs items={['イベント', 'LynqForm']}>
+<Tab value="イベント">
+<CapturedEvents name="ts-05-events-conflict" />
+</Tab>
+<Tab value="LynqForm">
+<RepoFile path="examples/troubleshooting/lynqform-conflict.yaml" />
+</Tab>
+</Tabs>
+
+**原因**：`acme-settings` がすでにあり、`.data.plan` を `kubectl-create` が所有しています。デフォルトの `conflictPolicy: Stuck` では、ほかのマネージャーが所有するフィールドを上書きしません。オブジェクトには手を触れず、競合を報告します。競合は失敗とは別に数えるので、`failedResources` は 0 のままです。競合と失敗の両方がある LynqNode は、`ResourceFailuresAndConflicts` になります。
+
+<Illustration id="conflict-policy" />
+
+<Callout type="success" title="直し方：誰がオブジェクトを所有するかを決める">
+
+| 状況 | 対処 |
+|---|---|
+| 古いオブジェクトはもう要らない | 削除します。次のリコンサイルで Lynq が作り直します |
+| Lynq に引き継がせたい | リソースに `conflictPolicy: Force` を設定します。Lynq が引き継ぐのは、自分が設定するフィールドだけです |
+| 両方とも残したい | `nameTemplate` を変えて、名前が重ならないようにします |
+
+</Callout>
+
+## リソースが Ready にならないとき [#what-does-a-resource-that-never-becomes-ready-look-like]
+
+**症状**：`ResourceFailures` になり、適用に成功したあとで `ReadinessTimeout` が出ます。
+
+<Tabs items={['イベント', 'LynqForm']}>
+<Tab value="イベント">
+<CapturedEvents name="ts-06-events-timeout" />
+</Tab>
+<Tab value="LynqForm">
+<RepoFile path="examples/troubleshooting/lynqform-timeout.yaml" />
+</Tab>
+</Tabs>
+
+**原因**：指定したイメージが存在しません。Lynq は Deployment を適用して待ちましたが、適用から `timeoutSeconds`（ここでは60、デフォルトは300）以内に Ready になりませんでした。そこで失敗と数え、依存する Service をスキップしました。
+
+<Illustration id="dependency-wait-for-ready" />
+
+<Callout type="success" title="直し方">
+ワークロードが起動しない原因を調べ（`kubectl describe pod` にイメージの取得エラーが出ます）、LynqForm か、イメージを指定している行を直します。`timeoutSeconds` を延ばすのは、もともと起動に時間がかかるワークロードだけにします。
+</Callout>
+
+## Ready でも Degraded でもないとき [#why-is-my-node-not-ready-but-not-degraded]
+
+まだ何も失敗していないからです。あとでタイムアウトする LynqNode も、適用から3秒後の時点では `NotAllResourcesReady` で、失敗は0件でした。
+
+<Captured name="ts-02-get-nodes-early" />
+
+リソースが失敗になるのは、Lynq が適用した変更が Ready にならなかったときだけです。一度 Ready になったリソースがあとで Ready でなくなっても、回復はそのリソースのコントローラーに任せます。
+
+```mermaid
+stateDiagram-v2
+    [*] --> Progressing: Lynq が変更を適用
+    Progressing --> Ready: Ready になる
+    Progressing --> Failed: timeoutSeconds 以内に Ready にならない
+    Ready --> Recovering: Pod の消失、ドレイン、再起動
+    Recovering --> Ready: コントローラーが回復させる
+    Recovering --> Failed: ProgressDeadlineExceeded
+    Progressing: 反映中（Ready=False、Degraded ではない）
+    Recovering: 回復中（Ready=False、Degraded ではない）
+    Failed: 失敗（Degraded=True）
+```
+
+## 理由の一覧 [#which-reason-means-what]
+
+主なものを表にまとめます。コントローラーが報告するすべての理由は、コードから生成した [LynqNode のコンディションの理由](/docs/reference/conditions)にあります。
+
+| 理由 | 見るところ | 主な対処 |
+|---|---|---|
+| `ResourceFailures` | `TemplateRenderError`、`ApplyFailed`、`ReadinessTimeout` イベント | テンプレート、行、ワークロードのいずれかを直す |
+| `ResourceConflicts` | `ResourceConflict` イベント | 削除、改名、または `conflictPolicy: Force` |
+| `ResourceFailuresAndConflicts` | 上の両方のイベント | リソースごとに上のとおり直す |
+| `HookFailed` | `HookFailed` か `HookTimedOut` イベントと、`status.hooks.current.job` の Job のログ | フックを直し、新しいリビジョンを反映するか、`lynq.sh/retry-hooks` に新しい値を設定する（[ライフサイクルフック](/docs/concepts/lifecycle-hooks)） |
+| `DependencyCycle` | コンディションのメッセージ | `dependIds` を直す |
+| `VariablesBuildError` | コンディションのメッセージ | LynqNode の手作業での編集をやめる。LynqHub が書き直す |
+
+## この記事で扱わないこと [#what-does-this-not-cover]
+
+- **LynqNode ができる前の問題**：LynqHub がデータベースを読めない、または LynqNode の名前をレンダリングできないときは、調べる LynqNode がありません。`kubectl describe lynqhub <name>` を実行すると、`DatabaseQueryFailed` や `TemplateRenderFailed` が表示されます。
+- **ワークロードが起動しない原因**：Lynq が報告するのは、Deployment が Ready にならなかったことまでです。原因は Pod を調べます。
+- **ロールアウト**：LynqForm の変更が進まなくなったことは、LynqForm（`status.rollout`）に表示されます。`LynqFormRolloutFailed` の[ランブック](/docs/operate/runbooks#lynqformrolloutfailed)を参照してください。
+- **アラート**：同じコンディションで `LynqNodeDegraded` が発報します。対処は[ランブック](/docs/operate/runbooks#lynqnodedegraded)にあります。
+
+## よくある質問 [#faq]
+
+### 失敗したリソースは自動で再試行される？ [#does-lynq-retry-a-failed-resource-by-itself]
+
+はい。Degraded の LynqNode は、30秒以内に、もう一度すべてリコンサイルされます。原因を直せば、LynqNode に触れなくても反映されます。
+
+### LynqNode を直接編集して直してもよい？ [#should-i-edit-the-lynqnode-to-fix-it]
+
+いいえ。LynqNode は、行と LynqForm をもとに LynqHub が書き込むもので、手で編集しても上書きされます。LynqForm、LynqHub の対応づけ、行のいずれかを直します。
+
+### Service が作られずスキップされたのはなぜ？ [#why-was-the-service-skipped-instead-of-created]
+
+失敗した Deployment が `dependIds` に入っていて、`skipOnDependencyFailure` のデフォルトが `true` だからです。依存先が失敗しても適用したいリソースには、`false` を設定します。
+
+### 理由は Prometheus でも見られる？ [#can-i-see-the-reason-in-prometheus]
+
+はい。`lynqnode_degraded_status` の `reason` ラベルに入ります。LynqNode の現在の理由が 1、ほかは 0 です。
+
+テンプレートをクラスターに適用する前に、自分の行で確かめられます。[Playground](/playground) を開いてみてください。

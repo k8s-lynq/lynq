@@ -1,0 +1,400 @@
+---
+title: "Helm-Alternative für Kubernetes-Ressourcen pro Zeile: Lynq vs. Helm"
+description: "Helm installiert ein Chart, wenn jemand einen Befehl ausführt. Lynq hält pro aktiver Datenbankzeile einen Satz Ressourcen aktuell und entfernt ihn, wenn die Zeile wegfällt. Wann was passt und wie sich beide kombinieren lassen."
+draft: true
+matrix:
+  versions: { tool: "4.3", lynq: "1.1.23" }
+  groups:
+    - title: "Lebenszyklus einer Instanz"
+      rows:
+        - id: create
+          topic: "Instanz anlegen"
+          verdict: lynq
+          chip: "Automatisch mit Lynq"
+          source: examples/customer-web/rows.sql
+          tool:
+            glyph: script
+            title: "Du, für jede Instanz"
+            sub: "helm upgrade --install"
+            code:
+              - "# ein Skript oder CI-Job, einmal pro Zeile"
+              - "$ helm upgrade --install acme ./chart \\"
+              - "|   --set image=nginx:1.27 --set plan=pro"
+            result: manual
+            note: "Läuft einmal pro Zeile, von Hand oder in einem Job, den du schreibst."
+          lynq:
+            glyph: auto
+            title: "Aus der Zeile"
+            sub: "innerhalb von syncInterval"
+            code:
+              - "> INSERT INTO customers (id, active, image, plan)"
+              - "> VALUES ('acme', TRUE, 'nginx:1.27', 'pro');"
+              - "~ kein Installationsbefehl"
+            result: "yes"
+            note: "Innerhalb von `syncInterval` (hier 30 s) ist der LynqNode `acme-web` angelegt und angewendet."
+        - id: remove
+          topic: "Instanz entfernen"
+          verdict: lynq
+          chip: "Automatisch mit Lynq"
+          tool:
+            glyph: script
+            title: "Du, für jede Instanz"
+            sub: "helm uninstall"
+            code:
+              - "# ein weiterer Job bemerkt, dass die Zeile fehlt"
+              - "$ helm uninstall acme"
+            result: manual
+            note: "Bleibt installiert, bis jemand den Befehl ausführt."
+          lynq:
+            glyph: auto
+            title: "Wenn die Zeile wegfällt"
+            sub: "oder behalten: deletionPolicy: Retain"
+            code:
+              - "> UPDATE customers SET active = FALSE WHERE id = 'acme';"
+              - "~ kein Befehl zum Deinstallieren"
+            result: "yes"
+            note: "Lynq löscht den LynqNode und entfernt seine Ressourcen. Mit `deletionPolicy: Retain` bleibt eine Ressource erhalten."
+        - id: manual-edits
+          topic: "Manuelle Änderungen korrigieren"
+          verdict: lynq
+          chip: "Lynq, teilweise"
+          tool:
+            glyph: none
+            title: "Nicht zwischen Upgrades"
+            sub: "dazwischen läuft nichts"
+            code:
+              - "$ kubectl scale deploy acme-web --replicas=0"
+            result: "no"
+            note: "Änderungen bleiben bis zum nächsten `helm upgrade` oder `helm rollback`."
+          lynq:
+            glyph: auto
+            title: "Teilweise, alle 10 Minuten"
+            sub: "Konflikt bei fremdem Field Manager"
+            code:
+              - "$ kubectl scale deploy acme-web --replicas=0"
+            result: "yes"
+            note: "Das nächste periodische Apply macht ein `kubectl scale` rückgängig, [alle 10 Minuten](/docs/operate/troubleshooting#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately). Ein `kubectl patch` trägt einen eigenen Field Manager ein. Mit dem Standard `conflictPolicy: Stuck` führt das zum Konflikt, und die Änderung bleibt. `Force` stellt den alten Stand wieder her. Beides mit Lynq 1.1.23 auf kind geprüft."
+    - title: "Alle Instanzen ändern"
+      rows:
+        - id: template-change
+          topic: "Eine Template-Änderung für alle Instanzen"
+          verdict: lynq
+          chip: "Lynq rollt schrittweise aus"
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: script
+            title: "Eine Schleife, die du selbst schreibst"
+            sub: "ein helm upgrade pro Release"
+            code:
+              - "$ for r in $(cat releases.txt); do"
+              - "|   helm upgrade \"$r\" ./chart --reuse-values"
+              - "| done"
+            result: manual
+            note: "Ein Upgrade pro Release. Welche Releases, in welchen Gruppen und wann bei Fehlern Schluss ist, regelst du selbst."
+          lynq:
+            glyph: auto
+            title: "Eine Änderung, schrittweise ausgerollt"
+            sub: "spec.rollout.maxSkew"
+            code:
+              - ". spec:"
+              - ".   hubId: customers"
+              - "+   rollout:"
+              - "+     maxSkew: 5"
+            result: "yes"
+            note: "Höchstens fünf LynqNodes werden gleichzeitig aktualisiert. `progressDeadlineSeconds` meldet, wenn ein Rollout stockt."
+        - id: review
+          topic: "Review, bevor eine Änderung greift"
+          verdict: tool
+          chip: "Lynq kennt keine Freigabe"
+          tool:
+            glyph: script
+            title: "Dein CI- oder PR-Prozess"
+            sub: "ohne Auslöser passiert nichts"
+            code:
+              - "# der PR wird freigegeben, dann läuft die CI"
+              - "$ helm upgrade acme ./chart -f values/acme.yaml"
+            result: "yes"
+            note: "Die Änderung wartet, bis jemand den Job freigibt."
+          lynq:
+            glyph: none
+            title: "Kein Review"
+            sub: "jede Zeilenänderung greift"
+            code:
+              - "> UPDATE customers SET plan = 'basic' WHERE id = 'acme';"
+            result: "no"
+            note: "Greift beim nächsten Sync. Regle, wer in die Tabelle schreiben darf."
+    - title: "Absicherung und Verteilung"
+      rows:
+        - id: rollback
+          topic: "Rollback"
+          verdict: tool
+          chip: "Helm ist besser"
+          tool:
+            glyph: auto
+            title: "Die letzten Revisionen"
+            sub: "helm rollback"
+            code:
+              - "$ helm history acme"
+              - "$ helm rollback acme 3"
+            result: "yes"
+            note: "Jede Revision in der Release-Historie, standardmäßig die letzten 10 (`--history-max`)."
+          lynq:
+            glyph: none
+            title: "Keine Historie pro Zeile"
+            sub: "LynqForm oder Zeile zurücksetzen"
+            code:
+              - "~ kein Rollback-Befehl"
+            result: "no"
+            note: "Mach die Änderung an der LynqForm oder der Zeile rückgängig, dann wendet Lynq den vorherigen Stand an."
+        - id: packaging
+          topic: "Paketieren und weitergeben"
+          verdict: tool
+          chip: "Helm ist besser"
+          tool:
+            glyph: auto
+            title: "Charts, Repositories, OCI"
+            sub: "auf Wunsch signiert"
+            code:
+              - "$ helm package ./chart"
+              - "$ helm push web-0.1.0.tgz oci://registry.example.com/charts"
+            result: "yes"
+            note: "Versionierte Charts, per Digest installierbar. `helm package --sign` ergänzt eine Provenance-Datei."
+          lynq:
+            glyph: none
+            title: "Kein Paketformat"
+            sub: "eine normale Custom Resource"
+            code:
+              - "$ kubectl apply -f lynqform.yaml"
+            result: "no"
+            note: "Für eine LynqForm gibt es weder Paketformat noch Versionierung oder Registry."
+    - title: "In einer Instanz"
+      rows:
+        - id: templates
+          topic: "Templates"
+          verdict: same
+          chip: "Gleiche Engine"
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: auto
+            title: "Go-Templates + Sprig"
+            sub: ".Values, .Release, include, tpl"
+            code:
+              - "| name: {{ .Release.Name }}-web"
+              - "| image: {{ .Values.image }}"
+            result: "yes"
+            note: "Die eingebauten Objekte und Funktionen von Helm stehen bereit."
+          lynq:
+            glyph: auto
+            title: "Go-Templates + Sprig"
+            sub: "Spalten der Zeile als Variablen"
+            code:
+              - "| nameTemplate: \"{{ .uid }}-web\""
+              - "| image: \"{{ .image }}\""
+            result: "yes"
+            note: "Kein `.Values`, `.Release`, `include`, `tpl` oder `required`."
+        - id: values
+          topic: "Werte pro Instanz"
+          verdict: same
+          chip: "Anderer Weg"
+          source: examples/customer-web/lynqhub.yaml
+          tool:
+            glyph: auto
+            title: "Values-Dateien und --set"
+            sub: "verschachteltes YAML"
+            code:
+              - "# values/acme.yaml"
+              - "| image: nginx:1.27"
+              - "| plan: pro"
+            result: "yes"
+            note: "Beliebige Struktur, beliebig tief verschachtelt."
+          lynq:
+            glyph: auto
+            title: "Spalten der Zeile"
+            sub: "im LynqHub zugeordnet"
+            code:
+              - ". extraValueMappings:"
+              - "|   image: image"
+              - "|   plan: plan"
+            result: "yes"
+            note: "Ein Wert pro Spalte. Verschachtelte Werte kommen mit `fromJson` aus einer JSON-Spalte."
+        - id: ordering
+          topic: "Reihenfolge beim Anwenden"
+          verdict: same
+          chip: "Anderer Weg"
+          source: examples/customer-web/lynqform.yaml
+          tool:
+            glyph: auto
+            title: "Feste Reihenfolge und Hooks"
+            sub: "helm.sh/hook-weight"
+            code:
+              - ". annotations:"
+              - "|   helm.sh/hook: pre-install"
+              - "|   helm.sh/hook-weight: \"-5\""
+            result: "yes"
+            note: "Die Reihenfolge richtet sich nach dem Ressourcentyp. Hooks laufen davor und danach, sortiert nach Gewicht."
+          lynq:
+            glyph: auto
+            title: "Abhängigkeitsgraph"
+            sub: "dependIds, waitForReady"
+            code:
+              - ". - id: svc"
+              - "|   dependIds: [app]"
+            result: "yes"
+            note: "Eine Ressource wartet, bis ihre Abhängigkeiten Ready sind (`waitForReady`, `timeoutSeconds`)."
+        - id: hooks
+          topic: "Vor oder nach einer Änderung einen Job ausführen"
+          verdict: same
+          chip: "Anderer Weg"
+          source: examples/lifecycle-hooks/lynqform.yaml
+          tool:
+            glyph: auto
+            title: "Hook-Annotations"
+            sub: "helm.sh/hook"
+            code:
+              - ". annotations:"
+              - "|   helm.sh/hook: pre-upgrade"
+            result: "yes"
+            note: "Läuft bei Installation, Upgrade, Rollback, Löschen oder Test, sortiert nach Gewicht."
+          lynq:
+            glyph: auto
+            title: "spec.hooks"
+            sub: "preApply, postApply, preDelete, postDelete"
+            code:
+              - ". hooks:"
+              - "+   preApply:"
+              - "+     - id: migrate"
+            result: "yes"
+            note: "Läuft einmal pro Revision jeder Zeile, also bei jeder Änderung an LynqForm oder Zeile. preApply hält das Apply auf, postApply den Status Ready."
+    - title: "Beides kombinieren"
+      rows:
+        - id: install
+          topic: "Lynq mit Helm installieren"
+          verdict: together
+          chip: "Zusammen"
+          source: content/docs/install.mdx
+          tool:
+            glyph: together
+            title: "Installiert Lynq"
+            sub: "das Chart lynq/lynq"
+            code:
+              - "$ helm repo add lynq https://k8s-lynq.github.io/lynq"
+              - "$ helm install lynq lynq/lynq \\"
+              - "|   --namespace lynq-system --create-namespace"
+            result: "yes"
+            note: "Ein Upgrade läuft wie bei jedem anderen Release."
+          lynq:
+            glyph: together
+            title: "Kommt als Chart"
+            sub: "und läuft dann als Operator"
+            code:
+              - "~ kein Befehl pro Zeile"
+            result: "yes"
+            note: "Ist Lynq installiert, steuern die Zeilen alles Weitere."
+        - id: release-per-row
+          topic: "Eine Zeile erzeugt ein Release"
+          verdict: together
+          chip: "Zusammen"
+          source: examples/customer-web/forms/gitops.yaml
+          tool:
+            glyph: together
+            title: "Argo CD oder Flux installiert das Chart"
+            sub: "aus dem Objekt, das Lynq anlegt"
+            code:
+              - "~ kein Befehl pro Zeile"
+            result: "yes"
+            note: "Das GitOps-Tool installiert und aktualisiert das Chart."
+          lynq:
+            glyph: together
+            title: "Ein Release-Objekt pro Zeile"
+            sub: "Argo-CD-Application oder Flux-HelmRelease"
+            code:
+              - ". manifests:"
+              - ".   - id: app"
+              - "|     spec:"
+              - "|       kind: Application"
+            result: "yes"
+            note: "Lynq entscheidet, welche Installationen es gibt und mit welchen Werten."
+source: "7704ba89d9cd"
+---
+
+{/* checked against: Helm 4.3 (helm.sh/docs, current docs), Lynq 1.1.23 */}
+
+## Wann Helm die bessere Wahl ist [#when-helm-is-the-better-choice]
+
+<Cards>
+  <Card title="Wenige Installationen, von Hand gepflegt" description="Für eine Handvoll Releases, die jemand ein paarmal im Monat aktualisiert, braucht es keinen Controller, der eine Tabelle abfragt." />
+  <Card title="Du gibst die Anwendung an andere weiter" description="Dafür sind Charts, Repositories, OCI-Registries und Provenance da. Eine LynqForm ist kein Paket, das andere installieren können." />
+  <Card title="Historie und Rollback pro Installation" description="Helm führt pro Release eine Historie und kehrt mit helm rollback zu einer früheren Revision zurück. Lynq bietet pro Zeile keines von beiden." />
+  <Card title="Jede Instanz ist anders konfiguriert" description="Werte, die nicht in Spalten einer Tabelle passen, gehören in Values-Dateien." />
+</Cards>
+
+Lynq hat auch Grenzen, die ein Skript mit `helm upgrade` nicht hat. Es fragt die Datenquelle in Intervallen ab, eine
+Änderung greift also erst innerhalb von `syncInterval`. Eine Freigabe vorab gibt es nicht. Siehe
+[Was Lynq nicht macht](/docs/why#what-does-lynq-not-do).
+
+## Beide kombinieren [#how-do-i-use-them-together]
+
+Eine LynqForm kann die Custom Resource erzeugen, mit der ein GitOps-Tool Charts installiert: eine Argo-CD-`Application`
+mit einem Helm-Chart als Quelle oder ein `HelmRelease` von Flux. Ein Helm-Chart selbst kann Lynq nicht
+rendern, die Templates stehen direkt in der LynqForm. Das GitOps-Beispiel legt pro Zeile eine Argo-CD-Application
+an. Ihre Quelle ist ein Git-Verzeichnis, eine Chart-Quelle (`chart:` mit
+`helm.valuesObject`) funktioniert genauso:
+
+<Accordions>
+<Accordion title="LynqForm, die pro Zeile eine Argo-CD-Application anlegt">
+<RepoFile path="examples/customer-web/forms/gitops.yaml" />
+</Accordion>
+</Accordions>
+
+Das [GitOps-Preset im Playground](/playground?preset=gitops) zeigt, welche Applications dabei pro Zeile
+entstehen.
+
+## Von einem Helm-Release pro Zeile umsteigen [#how-do-i-migrate-from-a-helm-release-per-row]
+
+<Steps>
+<Step>
+
+**Lege pro Release eine Zeile an.** Werte, die sich zwischen Releases unterscheiden, kommen in Spalten. Ordne sie
+im LynqHub unter `extraValueMappings` zu. Werte, die überall gleich sind, stehen in der LynqForm.
+
+</Step>
+<Step>
+
+**Übertrage die Templates des Charts in eine LynqForm.** Beide nutzen Go-Templates mit Sprig, aber die Helm-eigenen
+Objekte und Funktionen fehlen: Aus `.Values.image` wird `.image`, und `.Release`, `include`, `tpl` und
+`required` gibt es nicht. Verschachtelte Werte kommen mit `fromJson` aus einer JSON-Spalte. Prüfe
+das Ergebnis mit [`lynq render`](/docs/reference/cli) oder im [Playground](/playground).
+
+</Step>
+<Step>
+
+**Übertrage die Hooks des Charts.** Aus `pre-install` und `pre-upgrade` wird `preApply`, aus `post-install` und
+`post-upgrade` wird `postApply`, aus `pre-delete` wird `preDelete` und aus `post-delete` wird
+`postDelete` ([Lifecycle-Hooks](/docs/concepts/lifecycle-hooks)). Statt `hook-weight` zählt die Reihenfolge
+in der Liste. Hooks für `test` oder `rollback` gibt es nicht.
+
+</Step>
+<Step>
+
+**Behalte die Objekte im Cluster, wenn Helm sie abgibt.** Ergänze in den Templates des Charts
+`helm.sh/resource-policy: keep` und führe für jedes Release `helm upgrade` aus. Helm
+[löscht diese Ressourcen dann nicht mehr](https://helm.sh/docs/howto/charts_tips_and_tricks#tell-helm-not-to-uninstall-a-resource).
+
+</Step>
+<Step>
+
+**Lass Lynq übernehmen.** Gib den Ressourcen in der LynqForm dieselben Namen und setze
+`conflictPolicy: Force`. Lynq übernimmt per Server-Side Apply die Felder, die es setzt,
+ohne die Objekte neu anzulegen. Siehe [ConflictPolicy](/docs/concepts/policies#force).
+
+</Step>
+<Step>
+
+**Deinstalliere die Releases.** Die behaltenen Objekte bleiben und gehören jetzt zu Lynq. Auch die Labels und
+Annotations von Helm (`meta.helm.sh/release-name`) bleiben, sofern deine LynqForm sie nicht selbst setzt. Haben Helm und Lynq ein Feld
+auf denselben Wert gesetzt, bleibt in den `managedFields` auch Helms Eintrag stehen. Änderst du so ein Feld später
+in der LynqForm, gibt es unter `conflictPolicy: Stuck` einen Konflikt. Bleib bei diesen Ressourcen
+deshalb bei `Force`, oder entferne Helms Eintrag aus `managedFields`, bevor du zu `Stuck` zurückkehrst.
+
+</Step>
+</Steps>

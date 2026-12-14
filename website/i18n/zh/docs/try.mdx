@@ -1,0 +1,52 @@
+---
+title: "在浏览器里试用 Lynq"
+description: "不用安装，在浏览器里就能运行 Lynq：可以用本站的 Playground，也可以用 Killercoda 上的一次性 Kubernetes 集群。插入一行，看资源创建出来；停用这一行，看资源被清理。"
+source: "f32f511627da"
+---
+
+不用安装，有两种方式可以试用 Lynq：
+
+- **[Playground](/playground)**：直接在本站运行，不用启动集群。跟着引导，用 SQL 和 kubectl 操作模拟的数据表和集群，所有对象都由 Lynq 自己的引擎渲染。适合了解行、LynqForm 和 LynqNode 之间的关系，以及模板出错时是什么样子。
+- **Killercoda**：浏览器里的真实单节点 Kubernetes 集群，运行的就是 Lynq Operator。启动大约需要一分钟，每一步都给出了命令。适合观察真实的 Pod、事件和耗时。关闭标签页后，集群随即销毁。
+
+<figure className="not-prose my-6">
+  <img src="/captures/playground-light.png" alt="Lynq Playground。左侧是 customers 表，acme 和 gamma 已启用，beta 未启用；右侧是模拟集群，acme 和 gamma 各有一个 LynqNode、Deployment、Service 和 Pod。" width={1440} height={900} loading="lazy" className="w-full rounded-lg border border-fd-border dark:hidden" />
+  <img src="/captures/playground-dark.png" alt="Lynq Playground。左侧是 customers 表，acme 和 gamma 已启用，beta 未启用；右侧是模拟集群，acme 和 gamma 各有一个 LynqNode、Deployment、Service 和 Pod。" width={1440} height={900} loading="lazy" className="hidden w-full rounded-lg border border-fd-border dark:block" />
+  <figcaption className="mt-2 text-sm text-fd-muted-foreground">Playground</figcaption>
+</figure>
+
+<Cards>
+  <Card
+    title="快速开始（约 10 分钟）"
+    href="https://killercoda.com/lynq-operator/course/killercoda/lynq-quickstart"
+    description="安装 Lynq，连接 MySQL 表，应用 LynqForm，然后增加和停用几行数据，看资源跟着变化。"
+  />
+  <Card
+    title="接管现有资源"
+    href="https://killercoda.com/lynq-operator/course/killercoda/lynq-existing-resources"
+    description="用 conflictPolicy: Force 接管已有的 Deployment，之后由数据库驱动。"
+  />
+</Cards>
+
+## “快速开始”场景包含哪些步骤？ [#what-does-the-quick-start-scenario-cover]
+
+1. **安装依赖组件**：cert-manager。
+2. **部署 Lynq Operator**。
+3. **准备 MySQL 数据库**，并写入示例数据。
+4. **创建 LynqHub**，读取这张表。
+5. **创建 LynqForm**，定义每一行要创建哪些资源。
+6. **体验 LynqNode 的完整生命周期**：插入、停用和更新行，观察 LynqNode 及其资源的变化。
+
+## “接管现有资源”场景包含哪些内容？ [#what-does-the-adoption-scenario-cover]
+
+集群里一开始就有一些资源。你会创建与它们对应的 LynqHub 和 LynqForm，并设置 `conflictPolicy: Force`，让 Lynq 直接接管，而不是因冲突停下。接着修改行数据，可以看到这些资源跟着变化。在真实集群上使用 `Force` 之前，请先阅读[冲突策略](/docs/concepts/policies)。
+
+## 这里体验不到什么？ [#what-does-this-not-show]
+
+- 性能和规模：集群只有一个小节点。
+- 你自己的数据库：场景使用自带的 MySQL。要连接自己的数据库，请在你的集群上[安装 Lynq](/docs/install)。
+- Lynq Dashboard。
+
+## 下一步 [#next]
+
+按照[快速开始](/docs/quickstart)，在自己的电脑上完成同样的流程。

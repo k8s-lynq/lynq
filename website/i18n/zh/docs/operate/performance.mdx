@@ -1,0 +1,360 @@
+---
+title: "性能调优"
+description: "管理数百个 LynqNode 时如何调优 Lynq：同步间隔、就绪超时、创建策略、模板结构、资源限制，以及需要关注的指标。"
+source: "04764ec32e40"
+---
+LynqNode 达到数百个时，可以从同步间隔、就绪超时、模板结构和控制器资源入手调优。
+
+## 性能原理 [#understanding-performance]
+
+Lynq 的调谐分为四层：
+
+1. **事件驱动**：子资源的 spec 或注解（`lynq.sh/*` 除外）变化，或者 LynqNode 变化时，`Owns()` watch 就会触发调谐。
+2. **定期调谐（30 秒）**：每个 LynqNode 每 30 秒重新入队一次，因此子资源的状态最多 30 秒就会反映到 `readyResources` 和 `failedResources`。
+3. **强制重新应用（`ForceReapplyInterval`，10 分钟）**：不再逐个判断能否跳过，直接重新应用 LynqNode 的所有子资源，修正 watch 没有发现的漂移。
+4. **数据源同步（`syncInterval`，默认 30 秒）**：LynqHub 读取数据行，并更新 LynqNode。
+
+漂移通过两种途径修正：
+
+- **由 watch 触发**：外部修改如果改动或删除了 `lynq.sh/applied-hash` 注解，下一次调谐时就会修正，通常不超过 30 秒。只让 `metadata.generation` 增加的修改会触发调谐，但哈希仍然一致，所以跳过应用。
+- **定期强制重新应用（约 10 分钟）**：外部修改没有改动 `applied-hash`，要等下一次强制重新应用才会修正。修正得晚一些，换来的是每次应用只写一次 API，不用再追加一次 MergePatch。
+
+## 配置调优 [#configuration-tuning]
+
+### 1. 数据库同步间隔 [#1-database-sync-interval]
+
+设置 LynqHub 多久读取一次数据源：
+
+```yaml
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: my-hub
+spec:
+  source:
+    syncInterval: 1m  # Default: 30 seconds
+```
+
+建议值：
+
+- **数据行变化频繁**：`30s`（默认）。变化更快同步到集群，但数据库查询更多。
+- **一般情况**：`1m`。
+- **数据行很少变化**：`5m`。数据库负载更低，但变化最长要 5 分钟才会生效。
+
+### 2. 资源等待超时 [#2-resource-wait-timeouts]
+
+设置资源最多可以等多久，超时仍未就绪就标记为失败：
+
+```yaml
+deployments:
+  - id: app
+    waitForReady: true
+    timeoutSeconds: 300  # Default: 5 minutes (max: 3600)
+```
+
+建议值：
+
+- **一分钟内能启动的服务**：`60s`。
+- **普通应用程序**：`300s`（默认）。
+- **启动较慢**（数据库迁移、初始化时间长）：`600s`。
+- **不等待**：没有其他资源需要等它就绪时，设置 `waitForReady: false`。
+
+### 3. 创建策略 [#3-creation-policy-optimization]
+
+资源只应用一次，之后不再重新应用：
+
+```yaml
+configMaps:
+  - id: init-config
+    creationPolicy: Once  # Create once, never reapply
+```
+
+如何选择：
+
+- `Once`：初始化脚本、不可变配置、安全相关资源。
+- `WhenNeeded`（默认）：spec 可能会变的资源。
+
+## 模板优化 [#template-optimization]
+
+### 1. 保持模板简单 [#1-keep-templates-simple]
+
+推荐只做简单的变量替换：
+```yaml
+nameTemplate: "{{ .uid }}-app"
+```
+
+避免嵌套逻辑和结果不固定的函数：
+```yaml
+nameTemplate: "{{ .uid }}-{{ .region }}-{{ .planId }}-{{ now | date \"20060102\" }}"
+# Avoid: timestamps, random values, complex logic
+```
+
+不要用 `now`、`randAlphaNum` 这类函数，它们每次渲染的结果都不一样。
+
+### 2. 优化依赖关系 [#2-dependency-graph-optimization]
+
+推荐较浅的依赖层级：
+```yaml
+resources:
+  - id: namespace      # No dependencies
+  - id: deployment     # Depends on: namespace
+  - id: service        # Depends on: deployment
+# Depth: 3 - Resources can be created in parallel groups
+```
+
+避免过长的依赖链：
+```yaml
+resources:
+  - id: a              # No dependencies
+  - id: b              # Depends on: a
+  - id: c              # Depends on: b
+  - id: d              # Depends on: c
+  - id: e              # Depends on: d
+# Depth: 5 - Fully sequential, slow
+```
+
+LynqNode 控制器按依赖顺序逐个应用资源。资源要等它的依赖就绪后才会应用，所以依赖链每多一层，就多一次就绪等待。没有依赖关系的资源互不等待。
+
+### 3. 减少资源数量 [#3-minimize-resource-count]
+
+例如，每个 LynqNode 只创建必需的 5 个资源，而不是 15 个：
+
+```yaml
+# Essential only
+spec:
+  namespaces: [1]
+  deployments: [1]
+  services: [1]
+  configMaps: [1]
+  ingresses: [1]
+# Total: 5 resources
+```
+
+每个 LynqNode 的资源越少，调谐越快，API Server 调用越少，informer 缓存也越小。
+
+## 扩展规模 [#scaling-considerations]
+
+### 资源限制 [#resource-limits]
+
+实测用量（测试环境见[控制器资源规格](/docs/operate/sizing)）：
+
+- 5 个 LynqNode：CPU 0–5m，内存 10–60 MB。
+- 300 个以上 LynqNode：CPU 低于 100m，内存低于 120 MB。多数调谐发现 `applied-hash` 没有变化，就会跳过应用，不写 API。
+
+| LynqNode 数量 | CPU request | CPU limit | 内存 request | 内存 limit |
+|-----------|------------|-----------|----------------|--------------|
+| &lt; 50 | `25m` | `100m` | `64Mi` | `128Mi` |
+| 50–200 | `50m` | `200m` | `96Mi` | `192Mi` |
+| 200–500 | `100m` | `300m` | `128Mi` | `256Mi` |
+| 500–1000 | `200m` | `500m` | `256Mi` | `512Mi` |
+| 1000+ | `500m` | `1000m` | `512Mi` | `1Gi` |
+
+稳定运行时 CPU 接近空闲，只在强制重新应用（每 10 分钟一次）和 LynqForm 改动后短暂升高。informer 缓存填满后，内存就保持平稳。
+
+用量为什么这样变化，见[控制器资源规格](/docs/operate/sizing)，其中介绍了缓存机制、调谐峰值和并发数的取舍。
+
+### 数据库优化 [#database-optimization]
+
+1. 给数据表**添加索引**：
+```sql
+CREATE INDEX idx_is_active ON node_configs(is_active);
+CREATE INDEX idx_node_id ON node_configs(node_id);
+```
+
+2. 同步间隔较短时，**使用只读副本**。
+
+3. **连接池**：Operator 为每个 LynqHub 维护一个数据源连接池，各次同步之间复用。
+
+### 生命周期钩子 [#lifecycle-hooks]
+
+配置[生命周期钩子](/docs/concepts/lifecycle-hooks)后，LynqNode 每更新一个修订版本，都要多花钩子 Job 的运行时间：
+
+- `preApply` 钩子在应用修订版本之前运行，`postApply` 钩子在 LynqNode 就绪之前运行。处于 `postApply` 阶段的 LynqNode 会一直占用 `maxSkew` 名额，因此一次滚动更新至少需要（LynqNode 数 ÷ `maxSkew`）× `postApply` 的耗时。
+- 钩子 Job 运行期间，Lynq 每 5 秒调谐一次对应的 LynqNode，读取 Job 状态。如果同时删除大量带删除钩子的 LynqNode，在这些 Job 结束之前，调谐会一直更频繁。
+- 钩子的 Pod 运行在 LynqNode 所在的命名空间，不在控制器 Pod 中，因此不占用控制器的 CPU 和内存。
+
+## 性能监控 [#monitoring-performance]
+
+### 关键指标和阈值 [#key-metrics-with-thresholds]
+
+Prometheus 指标的建议阈值：
+
+| 指标 | 目标 | 警告 | 严重 | 处理方法 |
+|--------|--------|---------|----------|--------|
+| 调谐耗时 P95 | &lt; 5s | 5-15s | > 15s | 简化模板，减少依赖 |
+| 调谐耗时 P99 | &lt; 15s | 15-30s | > 30s | 检查是否有资源阻塞 |
+| LynqNode 就绪率 | > 98% | 95-98% | &lt; 95% | 检查失败的 LynqNode 和资源问题 |
+| 错误率 | &lt; 1% | 1-5% | > 5% | 查看 Operator 日志 |
+| 跳过的资源数 | 0 | 1-5 | > 5 | 修复失败的依赖 |
+| 冲突数 | 0 | 1-3 | > 3 | 检查资源归谁管理 |
+| CPU 使用率 | &lt; 50% | 50-80% | > 80% | 提高 limit 或降低并发数 |
+| 内存使用率 | &lt; 70% | 70-90% | > 90% | 提高 limit 或重启 Operator |
+| LynqHub 同步耗时 | &lt; 1s | 1-5s | > 5s | 优化数据库查询，添加索引 |
+
+表中指标对应的查询：
+
+```promql
+# Reconciliation duration P95 (target: < 5s)
+histogram_quantile(0.95,
+  sum(rate(lynqnode_reconcile_duration_seconds_bucket[5m])) by (le)
+)
+
+# Reconciliation duration P99 (target: < 15s)
+histogram_quantile(0.99,
+  sum(rate(lynqnode_reconcile_duration_seconds_bucket[5m])) by (le)
+)
+
+# Node readiness rate (target: > 98%)
+sum(lynqnode_resources_ready) / sum(lynqnode_resources_desired) * 100
+
+# Error rate (target: < 1%)
+sum(rate(lynqnode_reconcile_duration_seconds_count{result="error"}[5m]))
+/ sum(rate(lynqnode_reconcile_duration_seconds_count[5m])) * 100
+
+# Conflict count by node
+sum by (lynqnode) (lynqnode_resources_conflicted)
+
+# Degraded nodes
+count(lynqnode_degraded_status == 1)
+```
+
+### Prometheus 告警规则示例 [#sample-prometheus-alert-rules]
+
+```yaml
+# config/prometheus/alerts.yaml
+groups:
+  - name: lynq-performance
+    rules:
+      - alert: LynqSlowReconciliation
+        expr: histogram_quantile(0.95, sum(rate(lynqnode_reconcile_duration_seconds_bucket[5m])) by (le)) > 15
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Lynq reconciliation is slow"
+          description: "P95 reconciliation time is {{ $value | humanizeDuration }}"
+
+      - alert: LynqHighErrorRate
+        expr: |
+          sum(rate(lynqnode_reconcile_duration_seconds_count{result="error"}[5m]))
+          / sum(rate(lynqnode_reconcile_duration_seconds_count[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Lynq error rate above 5%"
+          description: "Current error rate: {{ $value | humanizePercentage }}"
+
+      - alert: LynqLowReadyRate
+        expr: sum(lynqnode_resources_ready) / sum(lynqnode_resources_desired) < 0.95
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Lynq ready rate below 95%"
+          description: "Only {{ $value | humanizePercentage }} resources are ready"
+
+      - alert: LynqHighMemory
+        expr: |
+          container_memory_usage_bytes{container="manager", namespace="lynq-system"}
+          / container_spec_memory_limit_bytes{container="manager", namespace="lynq-system"} > 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Lynq operator memory above 90%"
+          description: "Memory usage: {{ $value | humanizePercentage }}"
+```
+
+完整的指标列表见[监控](/docs/operate/monitoring)。
+
+## 瓶颈排查顺序 [#bottleneck-identification-priority]
+
+调谐变慢时，按以下顺序排查：
+
+```
+Performance Issue?
+│
+├─ Step 1: Check Reconciliation Duration
+│  $ kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Reconciliation completed" | tail -20
+│  │
+│  ├─ > 15s? → Check dependency depth, waitForReady timeouts
+│  └─ < 5s? → Continue to Step 2
+│
+├─ Step 2: Check Hub Sync
+│  $ kubectl get lynqhub -o jsonpath='{range .items[*]}{.metadata.name}: {.status.conditions[?(@.type=="Ready")].reason}{"\n"}{end}'
+│  │
+│  ├─ DatabaseConnectionFailed? → Check datasource reachability, optimize DB query, add indexes
+│  └─ DatabaseConnected? → Continue to Step 3
+│
+├─ Step 3: Check Resource Usage
+│  $ kubectl top pods -n lynq-system
+│  │
+│  ├─ CPU > 80%? → Increase limits or reduce concurrency
+│  └─ Memory > 90%? → Increase limits or restart operator
+│
+└─ Step 4: Check Error Rate
+   $ kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -c ERROR
+   │
+   ├─ High error count? → Check specific error messages
+   └─ Low errors? → Performance may be within normal range
+```
+
+## 性能问题排查 [#troubleshooting-slow-performance]
+
+### 现象：LynqNode 创建慢 [#symptom-slow-node-creation]
+
+**检查**：
+1. 数据库查询性能
+2. `waitForReady` 的超时时间
+3. 依赖链的长度
+
+**解决方法**：
+```bash
+# Check reconciliation times
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Reconciliation completed"
+
+# Sync less often if the database is slow
+kubectl patch lynqhub my-hub --type=merge -p '{"spec":{"source":{"syncInterval":"2m"}}}'
+```
+
+### 现象：CPU 使用率高 [#symptom-high-cpu-usage]
+
+**检查**：
+1. 调谐频率
+2. 模板复杂度
+3. LynqNode 总数
+
+**解决方法**：
+```bash
+# Check CPU usage
+kubectl top pods -n lynq-system
+
+# Increase resource limits
+kubectl edit deployment -n lynq-system lynq-controller-manager
+```
+
+### 现象：内存持续增长 [#symptom-memory-growth]
+
+**可能原因**：
+1. controller-runtime 的 informer 缓存在全集群范围内 watch 15 种原生资源，缓存大小取决于对象数量，而对象数量会随 LynqNode 数和每个 LynqForm 的资源数增长。
+2. 调谐过程中，内存里有渲染出的大对象。
+3. 内存泄漏（请提交 issue）。
+
+能否跳过应用，取决于集群中资源的 `lynq.sh/applied-hash` 注解，这个判断不在内存中保存任何状态。不过，LynqNode 控制器会为每个资源在内存中保存两项数据：渲染缓存（`renderCache`）和就绪历史（`readinessTracker`）。重启后两者都会清空。
+
+**解决方法**：
+```bash
+# Monitor memory over time
+kubectl top pods -n lynq-system --watch
+
+# If growth correlates with node count, tune watch scope or shard concurrency
+#   --node-concurrency=N  (lower = lower steady-state memory)
+```
+
+## 另请参阅 [#see-also]
+
+- [监控](/docs/operate/monitoring)：指标列表和仪表盘
+- [Prometheus 查询示例](/docs/operate/prometheus-queries)：PromQL 示例
+- [配置](/docs/reference/configuration)：Operator 的所有启动参数
+- [故障排查](/docs/operate/troubleshooting)：常见问题和解决方法

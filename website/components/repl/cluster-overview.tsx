@@ -1,5 +1,6 @@
 'use client';
 
+import { useT } from '@/components/i18n/locale';
 import { localizedProvisioningReason, useWorkbenchText } from './workbench-i18n';
 import { Blocks, Box, CircleDot, CircleMinus, GitFork, Network, Server } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
@@ -508,6 +509,7 @@ export function RenderedOverview({ form, source, nodes, highlighted, anchor, pen
   };
   onSelect: (node: RenderedNode, anchor?: string) => void;
 }) {
+  const t = useT();
 
   const ui = useWorkbenchText();
   const edges: TopologyEdge[] = [...(walkthrough?.inputEdges ?? []), ...nodes.flatMap((node) => [
@@ -573,13 +575,13 @@ export function RenderedOverview({ form, source, nodes, highlighted, anchor, pen
         {(!walkthrough || walkthrough.started) && <div data-topology-boundary="" className={`${band} mt-3`}>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2"
             data-scene-key={walkthrough && 'logical-heading'} data-scene-origin={walkthrough && 'render:lynq'}>
-            <h3 data-topology-obstacle={walkthrough && 'logical-heading'} className="text-xs font-semibold">{walkthrough ? 'Rendered Kubernetes plan' : ui('Logical resources')}</h3>
-            <span data-topology-obstacle={walkthrough && 'rendered-only'} className="rounded border border-lynq-border px-1.5 py-0.5 text-[10px] text-lynq-muted">{walkthrough ? 'Rendered by Lynq from this example' : ui('Rendered only')}</span>
+            <h3 data-topology-obstacle={walkthrough && 'logical-heading'} className="text-xs font-semibold">{walkthrough ? t('Rendered Kubernetes plan') : ui('Logical resources')}</h3>
+            <span data-topology-obstacle={walkthrough && 'rendered-only'} className="rounded border border-lynq-border px-1.5 py-0.5 text-[10px] text-lynq-muted">{walkthrough ? t('Rendered by Lynq from this example') : ui('Rendered only')}</span>
           </div>
           {(source || form) && <p className="pb-2 text-[10px] text-lynq-muted">{[source, form && `LynqForm/${form}`].filter(Boolean).join(' · ')}</p>}
           {!walkthrough && !error && (pending ? <p role="status" className="text-xs">{ui('Rendering preset…')}</p> :
             !nodes.length ? <p className="text-xs text-lynq-muted">{ui('No resources rendered from the active rows.')}</p> : null)}
-          {walkthrough && !walkthrough.outcome && !nodes.length && <p className="text-xs text-lynq-muted">No resources rendered from the active rows.</p>}
+          {walkthrough && !walkthrough.outcome && !nodes.length && <p className="text-xs text-lynq-muted">{t('No resources rendered from the active rows.')}</p>}
           <div className={`${walkthrough ? `grid items-start gap-4 ${walkthrough.nodeColumns.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}` : grid} ${!walkthrough || nodes.length ? 'pt-5' : ''}`}>
             {walkthrough ? walkthrough.nodeColumns.map((keys) => (
               <div key={keys[0]} className="min-w-0 space-y-4">

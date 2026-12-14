@@ -1,0 +1,154 @@
+---
+title: "不换 tag，从 CI 分批为所有租户重新部署 latest 镜像"
+description: "CI 推送新的 latest 之后，修改 LynqForm 的 spec.rollout.restartedAt。Lynq 按 maxSkew 分批重启各租户的 Deployment，有重启没能就绪就停下。"
+date: 2026-12-09
+author: Lynq Team
+kind: tutorial
+tags: [rollout, operations, ci]
+source: "ec8cdd33bd82"
+---
+{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "restart") */}
+
+CI 照旧推送 `latest`，只是不再循环重启每个租户的 Deployment，改成一次 patch：设置 LynqForm 的 `spec.rollout.restartedAt`。之后 Lynq 会按 `maxSkew` 分批重启；如果有租户重启后一直不就绪，滚动更新就会停下，不会波及其他租户。
+
+**本文内容**
+
+- [准备工作](#what-do-you-need)
+- [在 CI 里循环重启有什么问题？](#what-goes-wrong-with-a-restart-loop-in-ci)
+- [怎么让 Lynq 来重启租户？](#how-do-i-let-lynq-restart-the-tenants)
+- [CI 任务需要什么？](#what-does-the-ci-job-need)
+- [重启的过程是什么样？](#what-does-a-restart-look-like)
+- [新构建有问题会怎样？](#what-happens-when-the-new-build-is-broken)
+- [构建出了问题，怎么恢复？](#how-do-i-recover-from-a-broken-build)
+- [本文不涉及](#what-does-this-not-cover)
+- [常见问题](#faq)
+
+## 准备工作 [#what-do-you-need]
+
+需要一个运行 Lynq 1.2.1 或更高版本的集群、[快速开始](/docs/quickstart)里的 MySQL 数据库，以及一个集群节点能拉取的镜像仓库。本教程沿用[分批更新 LynqForm](/blog/rollout-lynqform-change) 里的 10 家店铺和 LynqHub，放在单独的命名空间 `redeploy` 里：
+
+<RepoFile path="examples/rollout/lynqhub.yaml" />
+
+这里用 `localhost:5001` 上的本地镜像仓库，代替你的 CI 平时推送的仓库。正常的构建用 `nginx` 代替；有问题的构建用 `busybox` 代替，它一启动就退出，从来不提供服务。
+
+## 在 CI 里循环重启有什么问题？ [#what-goes-wrong-with-a-restart-loop-in-ci]
+
+常见的流水线是这样的：构建镜像，推送为 `latest`，列出所有租户，再逐个重启它们的 Deployment（用 `kubectl rollout restart`，或者 patch `kubectl.kubernetes.io/restartedAt`）。因为设了 `imagePullPolicy: Always`，每个新 Pod 都会拉取新的 `latest`。
+
+<Illustration id="restart-loop" />
+
+API Server 一接受请求，重启命令就返回了，所以几秒之内，循环就会重启所有租户。构建如果有问题，还没等任何东西报错，就已经铺到了所有租户。Lynq 也拦不住：重启不是它发起的，在它看来，只是一个就绪的资源暂时丢了 Pod，`maxSkew` 和 `progressDeadlineSeconds` 都不起作用。此外，CI 任务还得有每个 Deployment 的写权限，并自己维护一份租户列表。
+
+## 怎么让 Lynq 来重启租户？ [#how-do-i-let-lynq-restart-the-tenants]
+
+在 LynqForm 里设好滚动更新的限制、可变的 tag，以及 `imagePullPolicy: Always`：
+
+<RepoFile path="examples/rollout-restart/lynqform.yaml" />
+
+要重新部署时，把 `spec.rollout.restartedAt` 设成一个新值，比如构建号。Lynq 会把它作为 `lynq.sh/restarted-at` 注解，写进 LynqForm 里每个 Deployment、StatefulSet 和 DaemonSet 的 Pod 模板。Pod 模板一变，工作负载就会替换 Pod，新 Pod 会重新拉取 `latest`。
+
+<Illustration id="restart-paced" />
+
+这个字段属于 LynqForm 的 spec，所以改它和改镜像一样，都是一次 LynqForm 滚动更新：最多同时重启 `maxSkew` 个 LynqNode，有一个就绪了才空出一个名额；有重启一直不就绪，`progressDeadlineSeconds` 到期后滚动更新就会停止。其他资源（Service、ConfigMap）不受影响。
+
+应用 LynqForm，等 10 家店铺全部就绪：
+
+<Captured name="rr-01-get-form" />
+
+## CI 任务需要什么？ [#what-does-the-ci-job-need]
+
+只需要一个 LynqForm 的读取和 patch 权限：
+
+<RepoFile path="examples/rollout-restart/ci-rbac.yaml" />
+
+不再需要 Deployment 的任何权限，也不用再列出租户：
+
+<Captured name="rr-02-can-i-patch" />
+
+<Captured name="rr-03-can-i-deploy" />
+
+CI 的这一步只有一个脚本。它先 patch `restartedAt`，再等 LynqForm 控制器报告新的 generation，直到滚动更新变成 `Complete`（退出码 0）或 `Failed`（退出码 1）：
+
+<RepoFile path="examples/rollout-restart/restart.sh" />
+
+在 Jenkins 流水线里，部署阶段就只剩推送之后的一条命令：
+
+```groovy
+stage("Deploy") {
+    sh "./restart.sh shops web build-${env.BUILD_NUMBER}"
+}
+```
+
+## 重启的过程是什么样？ [#what-does-a-restart-look-like]
+
+CI 推送新的 `latest` 之后，以 ServiceAccount `ci` 的身份运行脚本：
+
+<Captured name="rr-04-restart" />
+
+等待期间，可以看到 LynqForm 有 2 个 LynqNode 正在更新，也就是 `maxSkew` 的值：
+
+<Captured name="rr-05-get-form-in-progress" />
+
+2 个 Deployment 已经带上新值，另外 8 个还没有重启：
+
+<Captured name="rr-06-deployments-in-progress" />
+
+脚本以 0 退出时，所有店铺都已用新构建重启并就绪：
+
+<Captured name="rr-07-deployments-complete" />
+
+## 新构建有问题会怎样？ [#what-happens-when-the-new-build-is-broken]
+
+CI 把一个有问题的构建推送为 `latest`，用下一个构建号运行脚本：
+
+<Illustration id="restart-stall" />
+
+<Captured name="rr-08-restart-broken" />
+
+前两家店铺重启后用上了有问题的构建，一直没有就绪。它们占着 `maxSkew` 的两个名额，所以没有别的店铺会重启。过了 `progressDeadlineSeconds`，滚动更新变成 `Failed`，脚本输出卡住的 LynqNode，以 1 退出，CI 随之把这次构建标记为失败：
+
+<Captured name="rr-09-get-form-failed" />
+
+卡住的 Deployment 里，新 Pod 起不来，旧 Pod 仍在提供服务（这是 Deployment 自己的滚动更新机制）；另外 8 家店铺运行的还是上一个构建：
+
+<Captured name="rr-10-pods" />
+
+## 构建出了问题，怎么恢复？ [#how-do-i-recover-from-a-broken-build]
+
+把修好的构建推送为 `latest`，用一个新值再运行一次脚本：
+
+<Captured name="rr-11-restart-fix" />
+
+新值会产生新的 LynqForm generation，也就是一次新的滚动更新，限制和之前一样。卡住的两家店铺先用修好的构建重启，其余的依次跟上：
+
+<Captured name="rr-12-get-form-recovered" />
+
+Lynq 不会自动回滚。想回滚，就把上一个镜像推送为 `latest`，再重启一次。
+
+## 本文不涉及 [#what-does-this-not-cover]
+
+- **Pod 运行的到底是哪个构建**：`latest` 加上 `imagePullPolicy: Always`，意味着新 Pod 拉取的就是那一刻的 `latest`。比如节点排空或驱逐导致 Pod 重建，这个租户还没轮到重启，就可能已经用上新镜像了。在 LynqForm 里使用不可变的 tag（每次构建改一次镜像）可以避免这种情况，[分批更新的方式](/blog/rollout-lynqform-change)完全一样。
+- **只创建一次的资源**：设了 `creationPolicy: Once` 的工作负载不会再次应用，所以 `restartedAt` 不会让它重启。
+- **Job 和 CronJob**：只会重启 Deployment、StatefulSet 和 DaemonSet（`apps/v1`）。
+- **不设限制时的等待**：`maxSkew: 0` 时，所有 LynqNode 会同时重启，LynqForm 也没有 `status.rollout`，`restart.sh` 就没有可以等待的状态。请把 `maxSkew` 设为 1 或更大。
+- **启动慢的 Pod**：现在重启由 Lynq 来应用，所以每个 Deployment 的 `timeoutSeconds`（默认 300）也会生效：Deployment 在这段时间内没有就绪就算失败，滚动更新随即停下。请把它设得比最慢的启动时间更长。
+
+## 常见问题 [#faq]
+
+### 用同一个值运行两次脚本，会再重启一次吗？ [#does-running-the-script-twice-with-the-same-value-restart-again]
+
+不会。值没变，LynqForm 就没变，什么都不会发生，脚本报告的是上一次滚动更新的结果。请用每次构建都会变的值，比如构建号。
+
+### 以前的循环脚本留下的 `kubectl.kubernetes.io/restartedAt` 注解怎么办？ [#what-about-the-kubectlkubernetesiorestartedat-annotation-an-earlier-loop-left]
+
+它会原样保留，不会冲突。Lynq 写的是自己的键 `lynq.sh/restarted-at`，因为旧键归当初写入它的工具管，Lynq 去接管就会冲突。
+
+### 应用 LynqForm 的工具会不会把这个字段又删掉？ [#will-the-tool-that-applies-my-lynqform-remove-the-field-again]
+
+`kubectl apply` 不管是客户端还是服务端模式，都会保留清单里从没设置过的字段，所以不会动 `restartedAt`。如果你用别的部署工具，请先确认它怎么处理别人设置的字段。
+
+### 我的 CI 镜像里有 curl，没有 kubectl，能设置这个字段吗？ [#my-ci-image-has-curl-but-no-kubectl-can-it-set-the-field]
+
+可以。对 LynqForm 发一个 JSON merge patch 就行：`PATCH /apis/operator.lynq.sh/v1/namespaces/<namespace>/lynqforms/<name>`，带上 `Content-Type: application/merge-patch+json`，请求体是 `{"spec":{"rollout":{"restartedAt":"build-42"}}}`。要等待结果，就轮询同一个 URL 里的 `status.rollout`。
+
+想让镜像变更也分批进行，见[分批更新 LynqForm](/blog/rollout-lynqform-change)。

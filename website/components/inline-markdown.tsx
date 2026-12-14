@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/i18n/locale';
 import { Fragment } from 'react';
 
 /** Renders one line of Markdown's inline markup — `code`, **bold** and [text](url) — and nothing else. */

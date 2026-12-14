@@ -1,5 +1,6 @@
 import type { BaseLayoutProps } from 'fumadocs-ui/layouts/shared';
 import Image from 'next/image';
+import { href, t } from './i18n/server';
 import { getComparisons } from './compare';
 import { appName, githubUrl } from './shared';
 
@@ -13,16 +14,16 @@ export function baseOptions(): BaseLayoutProps {
           {appName}
         </span>
       ),
-      url: '/',
+      url: href('/'),
     },
     githubUrl,
     links: [
-      { text: 'Docs', url: '/docs/why', active: 'nested-url' },
-      { text: 'Examples', url: '/examples', active: 'nested-url' },
-      { text: 'Playground', url: '/playground', active: 'url' },
+      { text: t('Docs'), url: href('/docs/why'), active: 'nested-url' },
+      { text: t('Examples'), url: href('/examples'), active: 'nested-url' },
+      { text: t('Playground'), url: href('/playground'), active: 'url' },
       // Shown once the first comparison page is published.
-      ...(getComparisons().length ? [{ text: 'Compare', url: '/compare', active: 'nested-url' as const }] : []),
-      { text: 'Blog', url: '/blog', active: 'nested-url' },
+      ...(getComparisons().length ? [{ text: t('Compare'), url: href('/compare'), active: 'nested-url' as const }] : []),
+      { text: t('Blog'), url: href('/blog'), active: 'nested-url' },
     ],
   };
 }

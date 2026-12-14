@@ -1,4 +1,6 @@
-import { compare } from './source';
+import { defaultLocale, localePath, msg, type Locale } from './i18n/config';
+import { translation } from './i18n/fresh';
+import { compare, compareTr } from './source';
 import { showDrafts } from './shared';
 
 /**
@@ -12,31 +14,31 @@ export const COMPARISONS = [
     /** Column header and labels in the comparison matrix. */
     short: 'Helm',
     tool: 'Helm',
-    question: 'Why not a Helm chart and a script that installs one release per row?',
+    question: msg('Why not a Helm chart and a script that installs one release per row?'),
   },
   {
     slug: 'argocd-applicationset',
     short: 'ApplicationSet',
     tool: 'Argo CD ApplicationSet',
-    question: 'Why not an ApplicationSet with a generator per customer?',
+    question: msg('Why not an ApplicationSet with a generator per customer?'),
   },
   {
     slug: 'crossplane',
     short: 'Crossplane',
     tool: 'Crossplane',
-    question: 'Why not a Crossplane Composition with one claim per row?',
+    question: msg('Why not a Crossplane Composition with one claim per row?'),
   },
   {
     slug: 'custom-operator',
-    short: 'Your operator',
-    tool: 'a custom operator',
-    question: 'Why not write our own operator?',
+    short: msg('Your operator'),
+    tool: msg('a custom operator'),
+    question: msg('Why not write our own operator?'),
   },
   {
     slug: 'terraform',
     short: 'Terraform',
     tool: 'Terraform',
-    question: 'Why not a Terraform module with a for_each over the rows?',
+    question: msg('Why not a Terraform module with a for_each over the rows?'),
   },
 ] as const;
 
@@ -45,16 +47,17 @@ export type Comparison = (typeof COMPARISONS)[number] & {
   url: string;
 };
 
-/** Comparisons that have a page, in COMPARISONS order. Drafts only where `showDrafts`. */
-export function getComparisons(): Comparison[] {
+/** Comparisons that have a page, in COMPARISONS order, in a locale where translated. Drafts only where `showDrafts`. */
+export function getComparisons(locale: Locale = defaultLocale): Comparison[] {
   return COMPARISONS.flatMap((c) => {
     const page = compare.entries.find((e) => e.info.path.replace(/\.mdx?$/, '') === c.slug);
     if (!page || (page.draft && !showDrafts)) return [];
-    return [{ ...c, page, url: `/compare/${c.slug}` }];
+    const entry = (translation(compareTr.entries, locale, `compare/${page.info.path}`) ?? page) as typeof page;
+    return [{ ...c, page: entry, url: localePath(locale, `/compare/${c.slug}`) }];
   });
 }
 
-export const getComparison = (slug: string) => getComparisons().find((c) => c.slug === slug);
+export const getComparison = (slug: string, locale: Locale = defaultLocale) => getComparisons(locale).find((c) => c.slug === slug);
 
 /**
  * Static params for a /compare/<slug> route. `output: export` refuses a dynamic route with no

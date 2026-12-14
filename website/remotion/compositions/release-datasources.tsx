@@ -5,6 +5,7 @@
 // - The same valueMappings and node lifecycle apply to every datasource (docs/guides/datasource).
 import { AbsoluteFill, interpolate, useCurrentFrame } from 'remotion';
 import { Tile, Wire, between, edge, ink, pop, sec, springIn, tint } from '../kit';
+import { useTr } from '../strings';
 import { theme, type Theme, type ThemeName } from '../theme';
 
 const TOTAL = 8;
@@ -136,6 +137,7 @@ export function ReleaseDatasources({ themeName = 'dark' }: { themeName?: ThemeNa
 function SourceCard({ t, x, y, label, isNew, active }: {
   t: Theme; x: number; y: number; label: string; isNew: boolean; active: number;
 }) {
+  const tr = useTr();
   return (
     <div
       style={{
@@ -158,7 +160,7 @@ function SourceCard({ t, x, y, label, isNew, active }: {
         <span style={{ fontFamily: t.font.mono, fontSize: 34, fontWeight: 600 }}>{label}</span>
         {isNew ? (
           <span style={{ fontFamily: t.font.mono, fontSize: 22, fontWeight: 600, color: ink(t, t.primary), background: tint(t, t.primary), borderRadius: 999, padding: '2px 14px' }}>
-            new
+            {tr('new')}
           </span>
         ) : null}
       </div>
