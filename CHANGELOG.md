@@ -20,6 +20,7 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 ### Fixed
 - Helm chart: `webhook.port` now works with a port other than 9443. The manager ignored it and kept listening on 9443, so every LynqHub and LynqForm write was rejected. New manager flag: `--webhook-port`. ([#89](https://github.com/k8s-lynq/lynq/pull/89))
 - Helm chart: the upgrade commands printed after an install or upgrade now keep your values. Run as printed before, they reset every other value to the chart's default. ([#89](https://github.com/k8s-lynq/lynq/pull/89))
+- A LynqForm's `status.rollout.startTime` now records when the current rollout started. Before, it was set once and never reset, so every later rollout reported the first one's start time (months old on a long-lived LynqForm). A new LynqForm generation now clears `startTime` and `completionTime`, and a rollout first seen already complete gets a `startTime` too.
 
 ## [1.2.1] - 2026-12-09
 
