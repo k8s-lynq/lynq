@@ -466,6 +466,15 @@ func (r *LynqFormReconciler) updateRolloutStatus(tmpl *lynqv1.LynqForm, stats ro
 	if rollout.Phase == lynqv1.RolloutPhaseFailed && len(stats.stalledNodes) == 0 {
 		rollout.CompletionTime = nil
 	}
+	// A new LynqForm generation is a new rollout: the previous one's times do not describe it.
+	if rollout.TargetGeneration != tmpl.Generation {
+		rollout.StartTime = nil
+		rollout.CompletionTime = nil
+	}
+	if rollout.StartTime == nil && stats.totalNodes > 0 {
+		now := metav1.Now()
+		rollout.StartTime = &now
+	}
 	rollout.TargetGeneration = tmpl.Generation
 	rollout.TotalNodes = stats.totalNodes
 	rollout.UpdatedNodes = stats.updatedNodes
@@ -486,10 +495,6 @@ func (r *LynqFormReconciler) updateRolloutStatus(tmpl *lynqv1.LynqForm, stats ro
 			now := metav1.Now()
 			rollout.CompletionTime = &now
 		}
-		if rollout.StartTime == nil {
-			now := metav1.Now()
-			rollout.StartTime = &now
-		}
 	} else if stats.readyUpdatedNodes+stats.recoveringNodes == stats.totalNodes {
 		// Every node completed the update - rollout complete. A node that regressed since is
 		// recovering, not rolling out: it is named in the message only, so the phase and
@@ -509,10 +514,6 @@ func (r *LynqFormReconciler) updateRolloutStatus(tmpl *lynqv1.LynqForm, stats ro
 		rollout.Message = "Waiting for nodes to be updated"
 		// Reset completion time for new rollout
 		rollout.CompletionTime = nil
-		if rollout.StartTime == nil {
-			now := metav1.Now()
-			rollout.StartTime = &now
-		}
 	} else {
 		// Some nodes are updating - rollout in progress
 		rollout.Phase = lynqv1.RolloutPhaseInProgress
@@ -524,10 +525,6 @@ func (r *LynqFormReconciler) updateRolloutStatus(tmpl *lynqv1.LynqForm, stats ro
 		}
 		// Reset completion time while in progress
 		rollout.CompletionTime = nil
-		if rollout.StartTime == nil {
-			now := metav1.Now()
-			rollout.StartTime = &now
-		}
 	}
 
 	// Update metrics

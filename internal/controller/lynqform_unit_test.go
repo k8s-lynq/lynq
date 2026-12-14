@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -926,6 +927,53 @@ func TestRolloutPhasesDetermination(t *testing.T) {
 				assert.Equal(t, tt.stats.updatingNodes, tmpl.Status.Rollout.UpdatingNodes)
 				assert.Equal(t, tt.stats.readyUpdatedNodes, tmpl.Status.Rollout.ReadyUpdatedNodes)
 			}
+		})
+	}
+}
+
+// TestRolloutTimesFollowTheGeneration checks that status.rollout.startTime and completionTime
+// describe the current LynqForm generation's rollout, not the first rollout the form ever had.
+func TestRolloutTimesFollowTheGeneration(t *testing.T) {
+	old := metav1.NewTime(time.Now().Add(-24 * time.Hour))
+	inProgress := rolloutStats{totalNodes: 3, updatedNodes: 1, updatingNodes: 1}
+	complete := rolloutStats{totalNodes: 3, updatedNodes: 3, readyUpdatedNodes: 3}
+
+	tests := []struct {
+		name           string
+		generation     int64
+		stats          rolloutStats
+		wantStartReset bool
+		wantCompletion bool
+	}{
+		{name: "new generation in progress restarts the clock", generation: 2, stats: inProgress, wantStartReset: true},
+		{name: "new generation first seen complete gets its own times", generation: 2, stats: complete, wantStartReset: true, wantCompletion: true},
+		{name: "same generation keeps its times", generation: 1, stats: complete, wantCompletion: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpl := &lynqv1.LynqForm{
+				ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: "default", Generation: tt.generation},
+				Spec:       lynqv1.LynqFormSpec{HubID: "hub", Rollout: &lynqv1.RolloutConfig{MaxSkew: 1}},
+				Status: lynqv1.LynqFormStatus{Rollout: &lynqv1.RolloutStatus{
+					Phase:            lynqv1.RolloutPhaseComplete,
+					TargetGeneration: 1,
+					StartTime:        old.DeepCopy(),
+					CompletionTime:   old.DeepCopy(),
+				}},
+			}
+
+			(&LynqFormReconciler{}).updateRolloutStatus(tmpl, tt.stats)
+
+			rollout := tmpl.Status.Rollout
+			require.NotNil(t, rollout.StartTime)
+			assert.Equal(t, tt.wantStartReset, rollout.StartTime.After(old.Time), "startTime reset")
+			if !tt.wantCompletion {
+				assert.Nil(t, rollout.CompletionTime)
+				return
+			}
+			require.NotNil(t, rollout.CompletionTime)
+			assert.Equal(t, tt.wantStartReset, rollout.CompletionTime.After(old.Time), "completionTime reset")
 		})
 	}
 }

@@ -4,6 +4,9 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+### Fixed
+- A LynqForm's `status.rollout.startTime` now records when the current rollout started. Before, it was set once and never reset, so every later rollout reported the first one's start time (months old on a long-lived LynqForm). A new LynqForm generation now clears `startTime` and `completionTime`, and a rollout first seen already complete gets a `startTime` too.
+
 ### Added
 - Website: lynq.sh and the README are available in Korean, Japanese, Chinese, Spanish, German, French and Portuguese, concept videos included. A page whose English source changed shows the English page until its translation is updated, and the website check fails on a missing or out-of-date translation.
 
