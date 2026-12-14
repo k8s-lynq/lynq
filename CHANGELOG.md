@@ -10,6 +10,9 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 ### Changed
 - Helm chart: the `networkPolicy` values are gone. No template ever read them, so `networkPolicy.enabled: true`, which `values-prod.yaml` set, created no NetworkPolicy. Values files that still set them keep working. ([#90](https://github.com/k8s-lynq/lynq/pull/90))
 
+### Fixed
+- A LynqForm's `status.rollout.startTime` now records when the current rollout started. Before, it was set once and never reset, so every later rollout reported the first one's start time (months old on a long-lived LynqForm). A new LynqForm generation now clears `startTime` and `completionTime`, and a rollout first seen already complete gets a `startTime` too.
+
 ## [1.2.1] - 2026-12-09
 
 ### Added
