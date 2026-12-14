@@ -1,7 +1,7 @@
 ---
 title: "Cycle de vie des ressources"
 description: "Comment Lynq suit les ressources qu’il gère : labels de suivi, marqueurs de ressource orpheline, finalizers, ressources d’un autre namespace et prédicats des watches."
-source: "f088f041768d"
+source: "c9629ea3e6a7"
 ---
 Lynq suit les ressources qu’il gère à l’aide de labels, d’annotations, d’`ownerReferences` et de finalizers. Il s’en sert pour les nettoyer, les conserver ou les reprendre en charge, y compris dans d’autres namespaces.
 
@@ -53,7 +53,7 @@ Le contrôleur LynqHub inscrit ces annotations sur chaque LynqNode qu’il crée
 |-----------|-------|---------|
 | `lynq.sh/hubId` | Nom du LynqHub | Hub d’origine de ce LynqNode |
 | `lynq.sh/activate` | `"true"`/`"false"` | Valeur de la colonne d’activation, sous forme de chaîne |
-| `lynq.sh/hostOrUrl` | Colonne URL/hôte | Variable de template `.hostOrUrl`, dépréciée (suppression prévue en v1.3.0) |
+| `lynq.sh/hostOrUrl` | Colonne URL/hôte | Variable de template `.hostOrUrl`, dépréciée (suppression prévue en v1.4.0) |
 | `lynq.sh/extra` | Objet encodé en JSON | Toutes les clés et valeurs d’`extraValueMappings`, réunies dans une seule annotation |
 | `lynq.sh/template-generation` | Entier (issu de `LynqForm.metadata.generation`) | Sert au suivi des rollouts, pour repérer les changements de template |
 | `lynq.sh/rollout-update-start` | Horodatage RFC3339 | Inscrite chaque fois que le hub génère à nouveau le spec du LynqNode |

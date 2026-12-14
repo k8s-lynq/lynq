@@ -1,7 +1,7 @@
 ---
 title: "データソースの設定"
 description: "LynqHub をデータソースに接続し、valueMappings と extraValueMappings で列をテンプレート変数に割り当てる方法を説明します。"
-source: "716680e4d57d"
+source: "b5b264ee5360"
 ---
 LynqHub は `syncInterval`（デフォルトは30秒）ごとにデータソースをポーリングし、有効な行に合わせて LynqNode をリコンサイルします。データソースへの接続は `spec.source` に設定し、列とテンプレート変数の対応は `valueMappings` と `extraValueMappings` に設定します。
 
@@ -225,7 +225,7 @@ kubectl get secret mysql-credentials -n lynq-system -o jsonpath='{.data.password
 
 ## 注意点 [#caveats]
 
-**`hostOrUrl` マッピングは非推奨**：v1.1.11 で非推奨になり、v1.3.0 で削除予定です。使用している場合は、次のように移行してください。
+**`hostOrUrl` マッピングは非推奨**：v1.1.11 で非推奨になり、v1.4.0 で削除予定です。使用している場合は、次のように移行してください。
 
 ```yaml
 # Deprecated

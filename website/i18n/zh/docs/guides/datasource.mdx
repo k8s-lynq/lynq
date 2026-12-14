@@ -1,7 +1,7 @@
 ---
 title: "配置数据源"
 description: "将 LynqHub 连接到数据源，并用 valueMappings 和 extraValueMappings 把列映射为模板变量。"
-source: "716680e4d57d"
+source: "b5b264ee5360"
 ---
 LynqHub 按 `syncInterval`（默认 30 秒）轮询数据源，读取启用的行，并调谐对应的 LynqNode。数据源连接在 `spec.source` 中配置，列与模板变量的映射在 `valueMappings` 和 `extraValueMappings` 中配置。
 
@@ -225,7 +225,7 @@ kubectl get secret mysql-credentials -n lynq-system -o jsonpath='{.data.password
 
 ## 注意事项 [#caveats]
 
-**`hostOrUrl` 映射已弃用**（从 v1.1.11 起），计划在 v1.3.0 中移除。如果 LynqHub 还在使用它，请按下面的方式迁移：
+**`hostOrUrl` 映射已弃用**（从 v1.1.11 起），计划在 v1.4.0 中移除。如果 LynqHub 还在使用它，请按下面的方式迁移：
 
 ```yaml
 # Deprecated

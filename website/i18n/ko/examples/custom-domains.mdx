@@ -1,7 +1,7 @@
 ---
 title: "커스텀 도메인"
 description: "데이터베이스 컬럼으로 LynqNode별 커스텀 도메인을 연결합니다. Lynq가 Ingress를 만들면 ExternalDNS가 DNS 레코드를, cert-manager가 TLS 인증서를 처리합니다."
-source: "b17ce663b05d"
+source: "6032ac08febd"
 ---
 <ExampleStage id="start" />
 
@@ -23,7 +23,7 @@ source: "b17ce663b05d"
 
 ## 사전 준비 [#prerequisites]
 
-클러스터에 cert-manager와 ExternalDNS를 먼저 설치하세요. 설치 방법은 [ExternalDNS 연동](/docs/integrations/external-dns)에 있습니다.
+클러스터에 cert-manager와 ExternalDNS를 먼저 설치하세요. Lynq 자체에는 cert-manager가 필요 없지만, 이 예제에서는 고객 도메인의 인증서를 발급하는 데 필요합니다. 설치 방법은 [ExternalDNS 연동](/docs/integrations/external-dns)에 있습니다.
 
 ```bash
 # Verify both are running before proceeding

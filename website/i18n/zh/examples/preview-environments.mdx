@@ -1,7 +1,7 @@
 ---
 title: "PR 预览环境"
 description: "CI 用一条 SQL INSERT 为每个 PR 创建预览环境。PR 打开期间这一行一直存在，删除它，所有资源随之删除。"
-source: "dee449baa747"
+source: "b5c86aea0bee"
 ---
 <ExampleStage id="start" />
 
@@ -114,7 +114,7 @@ kubectl get lynqnodes -n lynq-system -w
 
 ## 注意事项 [#caveats]
 
-- TLS 依赖 cert-manager。没有安装时，Ingress 仍会创建，但不会签发证书。如果预览环境不需要 TLS，删除 `tls:` 部分和 cert-manager 注解即可。
+- Ingress 的 TLS 依赖 cert-manager，Lynq 本身并不需要它。未安装 cert-manager 时，Ingress 仍会创建，但不会签发证书。如果预览环境不需要 TLS，删除 `tls:` 部分和 cert-manager 注解即可。
 - 先推送镜像，再执行 INSERT。Lynq 在下次同步时就会创建 Deployment；如果镜像还不存在，Pod 会停在 `ImagePullBackOff`，直到镜像可用。
 - `syncInterval: 30s` 是该字段的默认值。调低后（例如 `10s`）环境创建得更快，但数据库查询也更频繁，连接池较小时要留意。
 

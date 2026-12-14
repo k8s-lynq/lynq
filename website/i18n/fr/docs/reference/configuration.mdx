@@ -1,7 +1,7 @@
 ---
 title: "Configuration"
 description: "Configuration de l’opérateur Lynq : options de lancement du contrôleur, dont la concurrence (LynqNode, LynqHub, LynqForm), et ses limites de ressources."
-source: "1c466bc0f6af"
+source: "f119a62b4285"
 ---
 Cette page décrit les options de lancement du controller manager. Pour configurer les ressources elles-mêmes (connexion du hub, politiques du LynqForm, templates), suivez les liens de chaque section.
 
@@ -24,8 +24,14 @@ args:
   - --health-probe-bind-address=:8081          # liveness/readiness probes
   - --metrics-secure=true                      # serve metrics over HTTPS
 
-  # TLS (cert-manager provisions these automatically)
-  - --webhook-cert-path=/tmp/k8s-webhook-server/serving-certs
+  # Webhook certificate, issued by the operator and kept in this Secret
+  - --webhook-cert-secret=lynq-webhook-cert
+  - --webhook-validating-config=lynq-validating-webhook-configuration
+  - --webhook-mutating-config=lynq-mutating-webhook-configuration
+  # ...or read from files, such as the ones cert-manager issues (takes precedence)
+  # - --webhook-cert-path=/tmp/k8s-webhook-server/serving-certs
+
+  # Metrics certificate (self-signed when unset)
   - --metrics-cert-path=/tmp/k8s-metrics-server/serving-certs
 
   # Logging

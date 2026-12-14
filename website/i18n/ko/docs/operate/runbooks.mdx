@@ -1,7 +1,7 @@
 ---
 title: "알림 런북"
 description: "Lynq의 Prometheus 알림별 런북. 알림이 발생하는 조건, 진단과 해결 방법, 해소되었는지 확인하는 방법을 설명합니다."
-source: "7d2f6a7fe2dc"
+source: "d38fb49f39ec"
 ---
 Lynq의 Prometheus 알림마다 예상 원인, 원인을 확인하는 명령, 해결 절차를 정리했습니다.
 
@@ -836,6 +836,37 @@ kubectl get pods -n <namespace> -l job-name=<job-name>
 #### 해결 [#resolution-18]
 
 훅이 했어야 할 일이 다른 방법으로라도 처리되었는지 확인하세요. 예를 들어 `postDelete` 훅을 건너뛰었다면 데이터베이스 브랜치나 DNS 레코드가 남아 있지 않은지 확인하세요. 네임스페이스를 삭제할 때도 삭제 훅이 실행되게 하려면 LynqNode를 먼저 삭제하거나 행을 먼저 제거하세요.
+
+---
+
+## 웹훅 인증서 알림 [#webhook-certificate-alerts]
+
+### LynqWebhookCertExpiring [#lynqwebhookcertexpiring]
+
+**알림 이름**: `LynqWebhookCertExpiring`
+**심각도**: Warning
+**조건**: 1시간 이상 `lynq_webhook_cert_expiry_timestamp_seconds - time() < 90 * 86400`
+
+#### 설명 [#description-19]
+
+오퍼레이터는 웹훅 인증서를 유효 기간 1년으로 발급하고, 만료 120일 전에 갱신합니다.
+남은 기간이 90일보다 짧다면 한 달 동안 갱신에 실패한 것입니다. 인증서가 만료되면 API
+서버가 LynqHub와 LynqForm 쓰기를 모두 거부합니다. cert-manager가 인증서를 발급할 때는
+이 메트릭이 보고되지 않습니다.
+
+#### 진단 [#diagnosis-18]
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
+```
+
+#### 해결 [#resolution-19]
+
+실패한 요청은 로그에 나옵니다. `forbidden` 오류라면 오퍼레이터의 ClusterRole에 웹훅 설정 두 개의
+`get`, `patch` 권한이나 Secret 접근 권한이 빠진 것입니다.
+오퍼레이터가 10초마다 다시 시도하므로 재시작할 필요는 없습니다. Secret `lynq-webhook-cert`
+자체가 망가졌다면 삭제하세요. 오퍼레이터가 새로 발급합니다. 키가 유출되었다면
+[유출된 키 교체하기](/docs/operate/troubleshooting#replace-a-leaked-key)를 참고하세요.
 
 ---
 

@@ -1,7 +1,7 @@
 ---
 title: "Guia de desenvolvimento"
 description: "Build e testes do Lynq na sua máquina: pré-requisitos, cluster local, targets do make e testes E2E no Kind."
-source: "45af1ae1a228"
+source: "f4854566a6f9"
 ---
 Faça o build e os testes do Lynq na sua máquina com `make`, usando um cluster local. A suíte E2E cria o próprio cluster Kind.
 
@@ -58,10 +58,10 @@ O `make run` roda o operator fora do cluster, então os webhooks não funcionam 
 - **Sem validação por webhook**: um LynqForm inválido é aceito e só falha na reconciliação. A validação do schema do CRD continua valendo.
 - **Sem valores padrão do webhook**: os padrões definidos no schema do CRD (`+kubebuilder:default` em `api/v1/common_types.go`) continuam valendo. Os que só o webhook preenche, não.
 
-Para testar com os webhooks, faça o deploy no cluster com o cert-manager:
+Para testar com os webhooks, faça o deploy no cluster:
 ```bash
 # See Local Development with Minikube guide
-./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
+./scripts/deploy-to-minikube.sh  # Includes webhooks
 ```
 
 Use `make run` para iterar no código dos controllers e na reconciliação e para depurar sem webhooks.
@@ -560,15 +560,8 @@ Antes, prepare o ambiente do Minikube com o [Quick Start](/docs/quickstart).
 Conclua primeiro o [Quick Start](/docs/quickstart). Ao final, você tem:
 
 - um cluster Minikube rodando (perfil `lynq`);
-- o cert-manager, instalado pelo script de configuração;
 - o Lynq instalado com os webhooks ativos;
 - um banco MySQL de teste (opcional, para testar tudo).
-
-</Callout>
-
-<Callout type="warn" title="O cert-manager é obrigatório">
-
-Toda instalação precisa do cert-manager. Os scripts de configuração já o instalam. Se você configurar à mão, instale o cert-manager antes do deploy do operator.
 
 </Callout>
 
@@ -679,7 +672,7 @@ make run
 
 <Callout type="warn" title="Limitações">
 
-- Os webhooks não rodam: os certificados TLS deles exigem um deploy no cluster com o cert-manager.
+- Os webhooks não rodam: os certificados TLS deles exigem um deploy no cluster.
 - Sem validação por webhook na admissão. A validação do schema do CRD continua valendo; o resto só falha na reconciliação.
 - Sem valores padrão do webhook. Os padrões do schema do CRD continuam valendo.
 - O ambiente de execução não é igual ao de um deploy no cluster.
@@ -694,7 +687,7 @@ Não use para testar webhooks, validação, valores padrão ou rede dentro do cl
 
 Para testar com os webhooks, faça o deploy no cluster:
 ```bash
-./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
+./scripts/deploy-to-minikube.sh  # Includes webhooks
 ```
 
 </Callout>
@@ -1013,40 +1006,15 @@ kubectl logs -n lynq-system -l control-plane=controller-manager
 
 # Common issues:
 
-# 1. cert-manager not ready
-kubectl get pods -n cert-manager
-# If pods are not running, wait or check:
-kubectl describe pods -n cert-manager
+# 1. Webhook certificate not issued
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep webhook-cert
 
-# 2. Webhook certificates not ready
-kubectl get certificate -n lynq-system
-# Should show "Ready=True"
-
-# 3. Image not loaded
+# 2. Image not loaded
 minikube -p lynq image ls | grep lynq
 
-# 4. CRDs not installed
+# 3. CRDs not installed
 kubectl get crd | grep lynq
 ```
-
-<Callout type="error" title="O cert-manager é essencial">
-
-Se o pod do operator não sobe e mostra erros de certificado do webhook, o cert-manager provavelmente não está instalado ou ainda não está pronto. Verifique:
-
-```bash
-# Verify cert-manager installation
-kubectl get pods -n cert-manager
-
-# Check certificate status
-kubectl get certificate -n lynq-system
-kubectl describe certificate -n lynq-system
-
-# If missing, install cert-manager:
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment/cert-manager-webhook
-```
-
-</Callout>
 
 #### Os testes falham [#tests-failing]
 

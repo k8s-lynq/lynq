@@ -1,7 +1,7 @@
 ---
 title: "Instalação"
-description: "Instale o Lynq em um cluster Kubernetes com Helm (recomendado), Kustomize ou a partir do código-fonte, depois do cert-manager. Inclui verificação, configuração, upgrade e desinstalação."
-source: "2c4d1c9ef0f2"
+description: "Instale o Lynq em um cluster Kubernetes com Helm (recomendado), Kustomize ou a partir do código-fonte. Inclui verificação, configuração, upgrade e desinstalação."
+source: "78069f1e95b0"
 ---
 Instale o Lynq em um cluster de produção ou staging com Helm, Kustomize ou a partir do código-fonte. Para testar antes em um cluster kind local, veja o [Quick Start](/docs/quickstart).
 
@@ -11,23 +11,8 @@ Instale o Lynq em um cluster de produção ou staging com Helm, Kustomize ou a p
 |-----------|----------------|-------|
 | Kubernetes | v1.28+ | Usado em produção a partir da v1.28. Testes E2E da v1.32 à v1.34 |
 | kubectl | A mesma do cluster | |
-| cert-manager | v1.13.0+ | Obrigatório. Emite e renova os certificados TLS dos webhooks. |
 
-### Instale o cert-manager [#install-cert-manager]
-
-O cert-manager precisa estar rodando antes do deploy do Lynq. É ele que emite e renova os certificados TLS dos admission webhooks do Lynq:
-
-```bash
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-
-# Wait for all three cert-manager components to be ready
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
-  deployment/cert-manager \
-  deployment/cert-manager-webhook \
-  deployment/cert-manager-cainjector
-```
-
-Se o cert-manager (v1.13.0+) já está instalado, pule este passo.
+A partir da 1.3.0, o cert-manager não é obrigatório. As releases até a 1.2.1 ainda precisam dele.
 
 ## Instale o Lynq [#install]
 
@@ -58,11 +43,11 @@ Sozinho, o `config/default` usa a imagem `lynq:latest`, que não existe em nenhu
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.2.1
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.0
 images:
   - name: lynq
     newName: ghcr.io/k8s-lynq/lynq
-    newTag: 1.2.1
+    newTag: 1.3.0
 ```
 
 ```bash
@@ -70,6 +55,20 @@ kubectl apply -k lynq/
 ```
 
 Guarde o overlay: o [upgrade](/docs/upgrade#kustomize) muda `ref` e `newTag` nele.
+
+### Certificado do webhook [#webhook-certificate]
+
+O API server chama os admission webhooks do Lynq por TLS. O próprio operator emite o certificado, guarda no Secret `lynq-webhook-cert` e renova 120 dias antes de expirar.
+
+O que fazer depende do seu cluster:
+
+| Seu cluster | O que fazer |
+|---|---|
+| Novo no Lynq, com ou sem cert-manager | Nada. O operator emite o certificado. |
+| Novo no Lynq, e o certificado precisa vir do cert-manager | Instale antes o [cert-manager](https://cert-manager.io) v1.13+. Depois adicione `--set certManager.enabled=true` (Helm) ou use `config/certmanager` no lugar de `config/default` (Kustomize). |
+| Já roda o Lynq 1.2.1 ou anterior | Veja [quem emite o certificado depois do upgrade](/docs/upgrade#cert-manager-is-optional). Não remova o cert-manager antes do upgrade. |
+
+Isso vale para o certificado dos webhooks do próprio Lynq. Se os seus LynqForms criam Ingresses com certificados do cert-manager, como em [Domínios personalizados](/examples/custom-domains), você continua precisando dele para esses certificados.
 
 ### A partir do código-fonte [#from-source]
 
@@ -94,7 +93,7 @@ lynqforms.operator.lynq.sh
 lynqnodes.operator.lynq.sh
 ```
 
-Se o pod do operator está caindo, comece pelo TLS dos webhooks:
+Se o pod do operator não fica Ready, veja os eventos dele e depois [Certificado do webhook](/docs/operate/troubleshooting#webhook-certificate):
 ```bash
 kubectl describe pod -n lynq-system -l control-plane=controller-manager
 ```
@@ -132,15 +131,15 @@ As imagens são publicadas para `linux/amd64` e `linux/arm64` em uma única tag 
 
 ## Upgrade [#upgrade]
 
-Em [Upgrade](/docs/upgrade) estão os passos com e sem Helm, o rollback e o que muda da 1.1.23 para a 1.2.0 e da 1.2.0 para a 1.2.1. Os comandos de cada caminho:
+Em [Upgrade](/docs/upgrade) estão os passos com e sem Helm, o rollback e o que muda em cada release. Os comandos de cada caminho:
 
 ```bash
 # Helm: the chart updates the CRDs too
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 -f lynq-values.yaml
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 -f lynq-values.yaml
 
 # Without Helm: CRDs first, then the rest (image tags have no "v")
-kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.2.1"
-kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.2.1 and ghcr.io/k8s-lynq/lynq:1.2.1
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.0"
+kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.3.0 and ghcr.io/k8s-lynq/lynq:1.3.0
 ```
 
 <Callout type="warn" title="Instalou em outro namespace com um chart até a 1.1.23?">
@@ -164,7 +163,9 @@ kubectl annotate lynqnodes --all -A lynq.sh/skip-hooks=true
 helm uninstall lynq --namespace lynq-system
 # lynq-system stays (Helm does not delete the namespace); remove it when nothing else lives there:
 # kubectl delete namespace lynq-system
-# or: kubectl delete -k config/default
+# The webhook certificate's Secret stays too (lynq-webhook-cert, or with cert-manager
+# lynq-serving-cert). A later install reuses lynq-webhook-cert.
+# or, for a Kustomize install: kubectl delete -k lynq/
 
 # Remove CRDs — this deletes all LynqHub, LynqForm, and LynqNode resources
 make uninstall
@@ -181,12 +182,7 @@ Os charts do Helm até a 1.2.0 ignoram `crds.keep`, então `helm uninstall` de u
 
 ## Problemas na instalação [#troubleshooting-installation]
 
-**`no such file or directory: tls.crt`**: o cert-manager não está instalado ou ainda não está pronto.
-```bash
-kubectl get pods -n cert-manager
-# If missing: install cert-manager (see Prerequisites above)
-kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
-```
+**O pod do operator está rodando, mas nunca fica Ready**: ele ainda não tem certificado do webhook. Veja [Certificado do webhook](/docs/operate/troubleshooting#webhook-certificate).
 
 **`AlreadyExists` nos CRDs**: normal em upgrades. O apply é idempotente.
 

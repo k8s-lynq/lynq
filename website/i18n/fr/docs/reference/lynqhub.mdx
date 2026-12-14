@@ -1,7 +1,7 @@
 ---
 title: "Référence de l’API LynqHub"
 description: "La CRD LynqHub : connexion à la base dans spec.source, syncInterval, valueMappings, champs du status et utilisation par plusieurs LynqForms."
-source: "39cf1cad7065"
+source: "36f2607d65c5"
 ---
 **Kind :** `LynqHub`  
 **Version d’API :** `operator.lynq.sh/v1`  
@@ -36,7 +36,7 @@ spec:
   valueMappings:
     uid: string                      # Column mapping for unique node ID (required)
     activate: string                 # Column mapping for activation flag (required)
-    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.3.0
+    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.4.0
 
   extraValueMappings:                # Optional additional column → variable mappings
     planId: subscription_plan        # Available as {{ .planId }} in templates
@@ -83,7 +83,7 @@ Mappe des colonnes de la base vers les deux variables de template obligatoires.
 |-----|----------|---------|
 | `uid` | ✓ | La colonne de `.uid` : identifiant unique du LynqNode, utilisé dans les noms des ressources |
 | `activate` | ✓ | La colonne de `.activate` : active ou désactive la ligne |
-| `hostOrUrl` | Dépréciée | Suppression prévue en v1.3.0. Utilisez `extraValueMappings` avec `toHost()` |
+| `hostOrUrl` | Dépréciée | Suppression prévue en v1.4.0. Utilisez `extraValueMappings` avec `toHost()` |
 
 **Valeurs d’`activate` qui activent une ligne :** `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Avec toute autre valeur, y compris `NULL`, la ligne est inactive.
 

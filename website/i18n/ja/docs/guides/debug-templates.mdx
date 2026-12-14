@@ -1,7 +1,7 @@
 ---
 title: "テンプレートのデバッグと移行"
 description: "Lynq のテンプレートをデバッグする方法です。LynqNode に保存された値、オペレーターのログとイベントの確認方法、よくあるエラーの直し方、非推奨の .hostOrUrl 変数からの移行を説明します。"
-source: "3ad7077626ff"
+source: "7d65a974471b"
 ---
 テンプレートをデバッグするには、LynqNode に保存された値、オペレーターのログ、記録されたイベントを確認します。このページでは、よくあるエラーの直し方と、非推奨の変数 `.hostOrUrl`、`.host` からの移行も説明します。
 
@@ -162,9 +162,9 @@ readOnlyRootFilesystem: "{{ .readOnly | bool }}"
 
 ## `.hostOrUrl`/`.host` からの移行 [#migration-from-hostorurlhost]
 
-<Callout type="error" title="v1.3.0 で削除予定">
+<Callout type="error" title="v1.4.0 で削除予定">
 
-変数 `.hostOrUrl` と `.host` は v1.1.11 で非推奨になり、v1.3.0 で削除される予定です。
+変数 `.hostOrUrl` と `.host` は v1.1.11 で非推奨になり、v1.4.0 で削除される予定です。
 
 </Callout>
 

@@ -1,7 +1,7 @@
 ---
 title: "Upgrade"
-description: "Como atualizar o Lynq com Helm ou com manifestos (Kustomize, kubectl): o passo a passo, o que conferir antes e depois, como fazer rollback e o que muda da 1.1.23 para a 1.2.0 e da 1.2.0 para a 1.2.1."
-source: "5a7c6dfcde4e"
+description: "Como atualizar o Lynq com Helm ou com manifestos (Kustomize, kubectl): o passo a passo, o que conferir antes e depois, como fazer rollback e o que muda na 1.2.0, na 1.2.1 e na 1.3.0."
+source: "6667588eff89"
 ---
 Um upgrade troca duas coisas: os três CRDs e o Deployment do controller. Seus LynqHubs, LynqForms e LynqNodes ficam onde estão, assim como os recursos que os LynqNodes criaram. O novo controller assume tudo e reconcilia. A maioria dos recursos nem precisa ser reaplicada, porque o `lynq.sh/applied-hash` continua igual.
 
@@ -9,12 +9,12 @@ Atualize sempre os CRDs antes do controller. O API server descarta qualquer camp
 
 ## Antes do upgrade [#before-you-upgrade]
 
-1. **Leia as notas de release** de todas as versões entre a sua e a de destino no [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md). Mais abaixo nesta página: da 1.2.0 para a 1.2.1, veja [Upgrade da 1.2.0 para a 1.2.1](#upgrading-from-120-to-121); da 1.1.23 para a 1.2.0, veja [Upgrade da 1.1.23 para a 1.2.0](#upgrading-from-11x-to-120).
+1. **Leia as notas de release** de todas as versões entre a sua e a de destino no [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md). Mais abaixo nesta página: da 1.2.1 para a 1.3.0, veja [Upgrade da 1.2.1 para a 1.3.0](#upgrading-from-121-to-130); da 1.2.0 para a 1.2.1, veja [Upgrade da 1.2.0 para a 1.2.1](#upgrading-from-120-to-121); da 1.1.23 para a 1.2.0, veja [Upgrade da 1.1.23 para a 1.2.0](#upgrading-from-11x-to-120).
 2. **Faça backup dos LynqHubs e LynqForms.** Os LynqNodes são criados a partir deles, então esses dois bastam para reconstruir tudo:
    ```bash
    kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml
    ```
-3. **Confira se o cert-manager está rodando.** Os webhooks precisam dele no upgrade, assim como na instalação:
+3. **Se o Lynq usa o cert-manager, confira se ele está rodando.** Toda instalação feita com a 1.2.1 ou anterior usa o cert-manager. Não remova o cert-manager antes do upgrade e veja [quem emite o certificado depois](#cert-manager-is-optional): algumas instalações deixam de usar o cert-manager já no upgrade.
    ```bash
    kubectl get pods -n cert-manager
    ```
@@ -69,11 +69,11 @@ helm search repo lynq/lynq --versions
 ### Simule o upgrade (opcional) [#preview-the-upgrade-optional]
 
 ```bash
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
   -f lynq-values.yaml --dry-run=server
 ```
 
-`--dry-run=server` (Helm 3.13+) renderiza o chart contra o cluster, incluindo as consultas de namespace. Veja se a saída traz algum `kind: Namespace` inesperado.
+`--dry-run=server` (Helm 3.13+) renderiza o chart contra o cluster, incluindo as consultas de namespace. Veja se a saída traz algum `kind: Namespace` inesperado. Um `kind: Certificate` na saída significa que o cert-manager continua emitindo o certificado do webhook.
 
 </Step>
 <Step>
@@ -81,7 +81,7 @@ helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
 ### Faça o upgrade [#upgrade]
 
 ```bash
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
   -f lynq-values.yaml
 ```
 
@@ -110,11 +110,11 @@ Veja [Depois do upgrade](#after-the-upgrade).
 
 ## Upgrade sem Helm [#upgrade-without-helm]
 
-Siga este caminho se você instalou com `kubectl apply -k` (Kustomize) ou com `make deploy` a partir do código-fonte. O `config/default` contém tudo: os CRDs, o RBAC, os webhooks, o `Issuer` e o `Certificate` do cert-manager, o namespace `lynq-system` e o Deployment do controller.
+Siga este caminho se você instalou com `kubectl apply -k` (Kustomize) ou com `make deploy` a partir do código-fonte. O `config/default` contém tudo: os CRDs, o RBAC, os webhooks, o namespace `lynq-system` e o Deployment do controller.
 
 <Callout type="warn" title="Sempre defina a imagem">
 
-Sozinho, o `config/default` aponta o controller para a imagem `lynq:latest`, que não existe em nenhum registry, e o pod acaba em `ImagePullBackOff`. Sempre defina a imagem com a tag de uma release. As tags de imagem **não** têm o prefixo `v` (`ghcr.io/k8s-lynq/lynq:1.2.1`), mas as refs do Git **têm** (`?ref=v1.2.1`).
+Sozinho, o `config/default` aponta o controller para a imagem `lynq:latest`, que não existe em nenhum registry, e o pod acaba em `ImagePullBackOff`. Sempre defina a imagem com a tag de uma release. As tags de imagem **não** têm o prefixo `v` (`ghcr.io/k8s-lynq/lynq:1.3.0`), mas as refs do Git **têm** (`?ref=v1.3.0`).
 
 </Callout>
 
@@ -131,12 +131,14 @@ Guarde este arquivo em um repositório versionado. Cada upgrade seguinte muda s�
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.2.1
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.0
 images:
   - name: lynq
     newName: ghcr.io/k8s-lynq/lynq
-    newTag: 1.2.1
+    newTag: 1.3.0
 ```
+
+A partir da 1.3.0, o `config/default` não usa o cert-manager. Para mantê-lo, use `config/certmanager` no lugar.
 
 Se você alterou o Deployment direto no cluster (flags, recursos, réplicas) com `kubectl edit`, leve essas mudanças para o overlay como `patches`. Senão, o `kubectl apply` volta tudo para os valores do manifesto.
 
@@ -146,7 +148,7 @@ Se você alterou o Deployment direto no cluster (flags, recursos, réplicas) com
 ### Atualize os CRDs primeiro [#upgrade-the-crds-first]
 
 ```bash
-kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.2.1"
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.0"
 ```
 
 A saída mostra `configured` ou `unchanged`: o apply atualiza os CRDs existentes e mantém seus recursos.
@@ -175,10 +177,12 @@ Veja [Depois do upgrade](#after-the-upgrade).
 
 ```bash
 git fetch --tags
-git checkout v1.2.1
+git checkout v1.3.0
 make install                                  # CRDs
-make deploy IMG=ghcr.io/k8s-lynq/lynq:1.2.1   # everything else
+make deploy IMG=ghcr.io/k8s-lynq/lynq:1.3.0   # everything else
 ```
+
+O `make deploy` aplica o `config/default`, então, a partir da 1.3.0, o operator emite o certificado do webhook.
 
 O `make deploy` roda `kustomize edit set image`, que altera o `config/manager/kustomization.yaml` no seu diretório de trabalho. Não faça commit dessa mudança.
 
@@ -188,10 +192,10 @@ Trocar só a imagem basta quando CRDs, RBAC e webhooks não mudaram entre as dua
 
 ```bash
 kubectl set image -n lynq-system deployment/lynq-controller-manager \
-  manager=ghcr.io/k8s-lynq/lynq:1.2.1
+  manager=ghcr.io/k8s-lynq/lynq:1.3.0
 ```
 
-Da 1.2.0 para a 1.2.1, mudaram os CRDs de LynqForm e LynqNode. Da 1.1.23 para a 1.2.0, só o CRD de LynqHub. Nos dois casos, atualize primeiro os CRDs, como mostrado acima, e depois rode `kubectl set image`. Se você está em uma 1.1.x mais antiga, aplique o overlay inteiro: trocar só a imagem deixa de fora as mudanças de RBAC ou de webhook entre a sua versão e a de destino, e o controller falha em execução com `Forbidden` ou erros de webhook.
+Da 1.2.1 para a 1.3.0, a nova imagem roda com os manifestos da 1.2.1 e continua usando o cert-manager. Da 1.2.0 para a 1.2.1, mudaram os CRDs de LynqForm e LynqNode. Da 1.1.23 para a 1.2.0, só o CRD de LynqHub. Nesses dois últimos casos, atualize primeiro os CRDs, como mostrado acima, e depois rode `kubectl set image`. Se você está em uma 1.1.x mais antiga, aplique o overlay inteiro: trocar só a imagem deixa de fora as mudanças de RBAC ou de webhook entre a sua versão e a de destino, e o controller falha em execução com `Forbidden` ou erros de webhook.
 
 ## Depois do upgrade [#after-the-upgrade]
 
@@ -201,7 +205,7 @@ kubectl rollout status -n lynq-system deployment/lynq-controller-manager
 kubectl get deployment -n lynq-system lynq-controller-manager \
   -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
 
-# The CRDs are the new ones (1.2.1 prints "object", 1.2.0 and earlier print an empty line)
+# The CRDs are the new ones (1.2.1 and later print "object", 1.2.0 and earlier print an empty line)
 kubectl get crd lynqforms.operator.lynq.sh \
   -o jsonpath='{.spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.hooks.type}{"\n"}'
 
@@ -211,7 +215,7 @@ kubectl get lynqnodes -A
 kubectl logs -n lynq-system deployment/lynq-controller-manager --tail=100
 ```
 
-Compare os números de `READY` e `FAILED` de cada LynqHub com os de antes do upgrade. Um salto em `FAILED` logo depois costuma ser uma das mudanças de comportamento descritas nas notas de release, e não um upgrade quebrado. As da 1.2.1 e da 1.2.0 estão mais abaixo.
+Compare os números de `READY` e `FAILED` de cada LynqHub com os de antes do upgrade. Um salto em `FAILED` logo depois costuma ser uma das mudanças de comportamento descritas nas notas de release, e não um upgrade quebrado. As mudanças da 1.2.0 em diante estão descritas mais abaixo.
 
 ## Rollback [#rolling-back]
 
@@ -221,9 +225,104 @@ Compare os números de `READY` e `FAILED` de cada LynqHub com os de antes do upg
 | Kustomize | Volte `ref` e `newTag` e rode `kubectl apply -k lynq/` | O controller **e** os CRDs antigos |
 | Só a imagem | `kubectl rollout undo -n lynq-system deployment/lynq-controller-manager` | Só o controller. Os CRDs continuam novos |
 
+Da 1.3.0 para a 1.2.1, o cert-manager precisa estar rodando de novo. Gravações de LynqHub e LynqForm podem ser rejeitadas até ele recolocar a CA dele.
+
 Antes de voltar para uma versão anterior a uma release que adicionou campos nos CRDs, remova o que a versão antiga não consegue ler:
 
 Da 1.2.1 para a 1.2.0, remova `spec.hooks` e `spec.rollout.restartedAt` de todos os LynqForms. O CRD da 1.2.0 não tem esses campos, então o API server os descarta: os hooks param de rodar e o próximo restart não acontece. Da 1.2.0 para a 1.1.x, volte para MySQL ou exclua todo LynqHub com `source.type: postgresql` ou `sqlite`. O CRD da 1.1.x não tem esses campos, o API server os descarta e o controller da 1.1.x não consegue sincronizar um hub assim. Para todo o resto, manter os CRDs novos com um controller antigo (rollback só da imagem) é seguro: os CRDs da 1.2.0 são um superconjunto dos da 1.1.23.
+
+## Upgrade da 1.2.1 para a 1.3.0 [#upgrading-from-121-to-130]
+
+A versão mínima do Kubernetes é a mesma (v1.28).
+
+### O cert-manager é opcional [#cert-manager-is-optional]
+
+Agora o operator pode emitir e renovar o próprio certificado do webhook. Quem emite o certificado depois do upgrade depende de como você instalou:
+
+| Instalado com | Depois do upgrade |
+|---|---|
+| Helm, ou um `HelmRelease` do Flux | O cert-manager, como antes. Migre quando quiser. |
+| Helm, com `certManager.enabled: false` nos seus values | O operator |
+| Argo CD, ou qualquer ferramenta que rode `helm template` | O operator, a menos que os seus values definam `certManager.enabled: true` |
+| Kustomize `config/default`, ou `make deploy` | O operator. Para manter o cert-manager, use `config/certmanager` no seu overlay. |
+| Só a imagem | O cert-manager, como antes |
+
+LynqHubs, LynqForms, LynqNodes e os recursos que eles criaram não mudam. Os campos dos CRDs e o que os webhooks aceitam também não.
+
+O ClusterRole do operator ganha `get` e `patch` nas duas configurações de webhook do Lynq. Com `rbac.create=false`, conceda essas permissões você mesmo antes de migrar, e também `get`, `create` e `update` em Secrets no `lynq-system`, se o seu role não as incluir. Um patch do Kustomize que substitui a lista inteira de `args` do manager remove as três novas flags `--webhook-*`, e o novo pod nunca fica Ready: adicione as flags ao patch ([Configuração](/docs/reference/configuration#controller-flags)). Agora o pod do operator só fica Ready quando o servidor de webhook dele responde, mesmo com o cert-manager.
+
+### Regras de alerta [#alert-rules]
+
+A 1.3.0 adiciona o alerta `LynqWebhookCertExpiring`. Reaplique as regras:
+
+```bash
+kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.3.0/config/prometheus/alerts.yaml
+```
+
+### Pare de usar o cert-manager [#stop-using-cert-manager]
+
+Faça o upgrade primeiro e remova o cert-manager por último.
+
+<Steps>
+<Step>
+
+#### Faça o upgrade [#upgrade-1]
+
+```bash
+# Helm
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
+  -f lynq-values.yaml --set certManager.enabled=false
+
+# Kustomize: your overlay on config/default
+kubectl apply -k lynq/
+```
+
+Se o `lynq-values.yaml` define `certManager.enabled: true`, mude o valor lá. O API server continua confiando no certificado antigo e no novo enquanto os pods são substituídos, então nenhuma gravação é rejeitada por causa do certificado. Uma gravação ainda pode falhar ao conectar enquanto um pod está sendo encerrado. Tente de novo. Os recursos que já estão no cluster não são afetados.
+
+</Step>
+<Step>
+
+#### Confira [#check]
+
+```bash
+kubectl rollout status -n lynq-system deployment/lynq-controller-manager
+kubectl get secret -n lynq-system lynq-webhook-cert
+
+# Calls the webhook and saves nothing: no error means that the certificate works
+kubectl annotate lynqhub <name> -n <namespace> lynq-check=1 --dry-run=server
+```
+
+Para voltar atrás, veja [Rollback](#rolling-back). Ele precisa do cert-manager, então desinstale o cert-manager por último.
+
+</Step>
+<Step>
+
+#### Faça a limpeza [#clean-up]
+
+```bash
+# Helm: what cert-manager leaves behind
+kubectl delete secret -n lynq-system lynq-serving-cert
+
+# Kustomize: kubectl apply does not delete what the manifests no longer contain
+kubectl delete -n lynq-system certificate/lynq-serving-cert issuer/lynq-selfsigned-issuer secret/webhook-server-cert
+```
+
+Só desinstale o cert-manager se nada mais no cluster o usar. Isso inclui os Ingresses que os seus LynqForms criam. Liste o que ainda usa o cert-manager:
+
+```bash
+kubectl get certificates.cert-manager.io -A
+```
+
+Desinstalar o cert-manager com os CRDs dele exclui todos os Certificates desta lista, e esses certificados TLS deixam de ser renovados.
+
+</Step>
+</Steps>
+
+**Se você removeu o cert-manager primeiro**, o `helm upgrade` falha com `no matches for kind "Certificate"`, porque a release ainda contém um. Instale os CRDs do cert-manager, faça o upgrade como acima e depois remova os CRDs:
+
+```bash
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.16.3/cert-manager.crds.yaml
+```
 
 ## Upgrade da 1.2.0 para a 1.2.1 [#upgrading-from-120-to-121]
 

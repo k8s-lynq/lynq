@@ -1,7 +1,7 @@
 ---
 title: "開発ガイド"
 description: "Lynq を手元でビルドし、テストする手順。必要なツール、ローカルクラスター、make ターゲット、Kind での E2E テスト。"
-source: "45af1ae1a228"
+source: "f4854566a6f9"
 ---
 Lynq は、手元のマシンで `make` を使ってビルドし、ローカルクラスターでテストします。E2E スイートを実行すると、専用の Kind クラスターが自動で作られます。
 
@@ -58,10 +58,10 @@ go run ./cmd/main.go --zap-log-level=debug
 - **Webhook による検証なし**：不正な LynqForm も受け付けられ、リコンサイルで初めて失敗します。CRD スキーマの検証は有効です。
 - **Webhook によるデフォルト設定なし**：CRD スキーマのデフォルト（`api/v1/common_types.go` の `+kubebuilder:default`）は有効です。Webhook だけが設定するデフォルト値は入りません。
 
-Webhook も含めてテストするには、cert-manager のあるクラスターにデプロイします。
+Webhook も含めてテストするには、クラスターにデプロイします。
 ```bash
 # See Local Development with Minikube guide
-./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
+./scripts/deploy-to-minikube.sh  # Includes webhooks
 ```
 
 `make run` は、コントローラーのロジックやリコンサイルを繰り返し試すときと、Webhook なしでデバッグするときに使います。
@@ -560,15 +560,8 @@ Lynq のコードを変更して、コミット前に Minikube で試したり�
 先に[クイックスタート](/docs/quickstart)を済ませると、次の環境がそろいます。
 
 - 稼働中の Minikube クラスター（`lynq` プロファイル）
-- セットアップスクリプトがインストールした cert-manager
 - Webhook を有効にしてデプロイした Lynq
 - MySQL のテスト用データベース（任意。全体のテストに使います）
-
-</Callout>
-
-<Callout type="warn" title="cert-manager は必須">
-
-どの方法でインストールする場合も、cert-manager が必要です。セットアップスクリプトを使えば自動でインストールされます。手動でセットアップする場合は、オペレーターをデプロイする前にインストールしてください。
 
 </Callout>
 
@@ -679,7 +672,7 @@ make run
 
 <Callout type="warn" title="制限">
 
-- Webhook は動きません。必要な TLS 証明書は、cert-manager のあるクラスターにデプロイしないと使えません。
+- Webhook は動きません。必要な TLS 証明書は、クラスターにデプロイしないと使えません。
 - リソースの作成や更新の時点で、Webhook による検証は働きません。CRD スキーマの検証は有効ですが、それ以外の誤りはリコンサイルまでわかりません。
 - Webhook によるデフォルト設定は働きません。CRD スキーマのデフォルトは有効です。
 - 実行環境が、クラスター内にデプロイした場合とは異なります。
@@ -694,7 +687,7 @@ Webhook、検証、デフォルト設定、クラスター内のネットワー�
 
 Webhook も含めてテストするには、クラスターにデプロイします。
 ```bash
-./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
+./scripts/deploy-to-minikube.sh  # Includes webhooks
 ```
 
 </Callout>
@@ -1013,40 +1006,15 @@ kubectl logs -n lynq-system -l control-plane=controller-manager
 
 # Common issues:
 
-# 1. cert-manager not ready
-kubectl get pods -n cert-manager
-# If pods are not running, wait or check:
-kubectl describe pods -n cert-manager
+# 1. Webhook certificate not issued
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep webhook-cert
 
-# 2. Webhook certificates not ready
-kubectl get certificate -n lynq-system
-# Should show "Ready=True"
-
-# 3. Image not loaded
+# 2. Image not loaded
 minikube -p lynq image ls | grep lynq
 
-# 4. CRDs not installed
+# 3. CRDs not installed
 kubectl get crd | grep lynq
 ```
-
-<Callout type="error" title="cert-manager を確認する">
-
-オペレーターの Pod が Webhook の証明書エラーで起動しない場合、多くは cert-manager がインストールされていないか、まだ Ready になっていません。次のように確認します。
-
-```bash
-# Verify cert-manager installation
-kubectl get pods -n cert-manager
-
-# Check certificate status
-kubectl get certificate -n lynq-system
-kubectl describe certificate -n lynq-system
-
-# If missing, install cert-manager:
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment/cert-manager-webhook
-```
-
-</Callout>
 
 #### テストが失敗する [#tests-failing]
 

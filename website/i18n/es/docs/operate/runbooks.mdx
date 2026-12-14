@@ -1,7 +1,7 @@
 ---
 title: "Runbooks de alertas"
 description: "Un runbook para cada alerta de Prometheus de Lynq: qué la dispara, cómo diagnosticarla, cómo resolverla y cómo confirmar que quedó resuelta."
-source: "7d2f6a7fe2dc"
+source: "d38fb49f39ec"
 ---
 Cada alerta de Prometheus de Lynq tiene aquí su runbook, con las causas probables, los comandos para confirmar la causa y los pasos para resolverla.
 
@@ -864,6 +864,37 @@ Un hook no se ejecutó, o falló y el fallo se ignoró. La etiqueta `reason` ind
 Comprueba que lo que tenía que hacer el hook se hizo de otra forma. Por ejemplo, que un hook
 `postDelete` omitido no haya dejado una rama de base de datos o un registro DNS sin borrar. Para que los hooks de eliminación se ejecuten
 al eliminar un namespace, elimina antes los LynqNodes (o borra las filas).
+
+---
+
+## Alertas del certificado de webhook [#webhook-certificate-alerts]
+
+### LynqWebhookCertExpiring [#lynqwebhookcertexpiring]
+
+**Alerta:** `LynqWebhookCertExpiring`
+**Gravedad:** advertencia
+**Umbral:** `lynq_webhook_cert_expiry_timestamp_seconds - time() < 90 * 86400` durante 1 hora
+
+#### Descripción [#description-19]
+
+El operador emite su certificado de webhook con un año de validez y lo renueva 120 días antes de que caduque.
+Si le quedan menos de 90 días, la renovación lleva un mes fallando. Cuando el certificado caduca, el API
+server rechaza todas las escrituras de LynqHub y LynqForm. La métrica no se publica cuando el certificado
+lo emite cert-manager.
+
+#### Diagnóstico [#diagnosis-18]
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
+```
+
+#### Solución [#resolution-19]
+
+El log indica qué petición falla. Un error `forbidden` significa que al ClusterRole del operador le falta
+un permiso: `get` y `patch` sobre sus dos configuraciones de webhook, o acceso a los Secrets. El operador
+reintenta cada 10 segundos, así que no hace falta reiniciarlo. Si el propio Secret `lynq-webhook-cert` está dañado,
+elimínalo y el operador crea uno nuevo. Si su clave se filtró, consulta
+[Reemplazar una clave filtrada](/docs/operate/troubleshooting#replace-a-leaked-key).
 
 ---
 

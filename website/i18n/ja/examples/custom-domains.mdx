@@ -1,7 +1,7 @@
 ---
 title: "カスタムドメイン"
 description: "データベースの列で、LynqNode ごとにカスタムドメインを設定します。Ingress は Lynq が、DNS レコードは ExternalDNS が作成し、TLS 証明書は cert-manager が発行します。"
-source: "b17ce663b05d"
+source: "6032ac08febd"
 ---
 <ExampleStage id="start" />
 
@@ -23,7 +23,7 @@ source: "b17ce663b05d"
 
 ## 前提条件 [#prerequisites]
 
-先に、クラスターに cert-manager と ExternalDNS をインストールしてください。手順は [ExternalDNS との連携](/docs/integrations/external-dns)にあります。
+先に、クラスターに cert-manager と ExternalDNS をインストールしてください。Lynq 自体は cert-manager を必要としませんが、このサンプルでは顧客のドメインの証明書に使います。手順は [ExternalDNS との連携](/docs/integrations/external-dns)にあります。
 
 ```bash
 # Verify both are running before proceeding

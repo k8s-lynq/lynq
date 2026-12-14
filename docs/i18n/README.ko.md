@@ -1,4 +1,4 @@
-<!-- source: 9a6f0c39989a -->
+<!-- source: 55c11be97890 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
@@ -83,8 +83,6 @@ Lynq는 `acme`와 `gamma`에 Deployment와 Service를 하나씩 만듭니다. `b
 정할 수 있습니다.
 
 ## 설치
-
-클러스터에 [cert-manager](https://lynq.sh/docs/install)가 있어야 합니다.
 
 ```bash
 helm repo add lynq https://k8s-lynq.github.io/lynq

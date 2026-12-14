@@ -1,7 +1,7 @@
 ---
 title: "快速开始"
 description: "在本地 kind 集群上运行 Lynq，配一张简单的 MySQL 表。改几行数据，看每个客户的 Deployment 和 Service 随之创建和删除。本页的输出全部来自真实运行。"
-source: "97ea7d00060e"
+source: "aa8c2baca49f"
 ---
 本页使用 `customer-web` 示例：一张 MySQL 表，每个客户一行；一个 LynqForm，为每个启用的客户创建一个 Deployment 和一个 Service。部署好之后修改数据，看集群如何跟着变化。
 
@@ -28,13 +28,8 @@ source: "97ea7d00060e"
 
 ### 创建集群并安装 Lynq [#create-a-cluster-and-install-lynq]
 
-Lynq 的准入 Webhook 使用 cert-manager 签发的 TLS 证书，所以先安装 cert-manager：
-
 ```bash
 kind create cluster --name lynq
-
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment --all
 
 helm repo add lynq https://k8s-lynq.github.io/lynq
 helm install lynq lynq/lynq -n lynq-system --create-namespace --wait
@@ -170,10 +165,9 @@ kubectl describe lynqhub customers -n customers
 kubectl describe lynqnode acme-web -n customers
 ```
 
-**控制器没有运行**：cert-manager 必须先就绪：
+**控制器没有运行**：查看日志，里面会写明原因。
 
 ```bash
-kubectl get pods -n cert-manager
 kubectl logs -n lynq-system deploy/lynq-controller-manager
 ```
 

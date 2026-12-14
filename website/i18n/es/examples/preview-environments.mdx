@@ -1,7 +1,7 @@
 ---
 title: "Entornos de preview por PR"
 description: "Entornos de preview por PR que la CI crea con un solo INSERT de SQL. La fila existe mientras el PR está abierto; al borrarla, se eliminan todos los recursos."
-source: "dee449baa747"
+source: "b5c86aea0bee"
 ---
 <ExampleStage id="start" />
 
@@ -114,7 +114,7 @@ kubectl get lynqnodes -n lynq-system -w
 
 ## Ten en cuenta [#caveats]
 
-- El TLS necesita cert-manager. Sin él, el Ingress se crea, pero nadie emite el certificado. Si no quieres TLS en los entornos de preview, quita el bloque `tls:` y la anotación de cert-manager.
+- Para el TLS de los Ingress hace falta cert-manager (Lynq no lo necesita). Sin él, el Ingress se crea, pero nadie emite el certificado. Si no quieres TLS en los entornos de preview, quita el bloque `tls:` y la anotación de cert-manager.
 - Sube la imagen antes del INSERT. Lynq crea el Deployment en la siguiente sincronización y, si la imagen todavía no existe, el pod se queda en `ImagePullBackOff` hasta que aparece.
 - `syncInterval: 30s` es el valor predeterminado del campo. Con uno más bajo (por ejemplo, `10s`), los entornos se crean antes, pero hay más consultas a la base de datos, lo que se nota si tu pool de conexiones es pequeño.
 

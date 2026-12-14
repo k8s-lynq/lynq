@@ -1,7 +1,7 @@
 ---
 title: "Quickstart"
 description: "Starte Lynq auf einem lokalen kind-Cluster mit einer kleinen MySQL-Tabelle. Ändere dann Zeilen und sieh zu, wie Deployment und Service jedes Kunden entstehen und verschwinden. Alle Ausgaben auf dieser Seite sind echt."
-source: "97ea7d00060e"
+source: "aa8c2baca49f"
 ---
 In diesem Quickstart startest du das Beispiel `customer-web`: eine MySQL-Tabelle mit einer Zeile pro Kunde und eine LynqForm, die jedem aktiven Kunden ein Deployment und einen Service gibt. Danach änderst du Zeilen und siehst, wie der Cluster nachzieht.
 
@@ -28,13 +28,8 @@ Das [Killercoda-Szenario](https://killercoda.com/lynq-operator/course/killercoda
 
 ### Cluster anlegen und Lynq installieren [#create-a-cluster-and-install-lynq]
 
-Die Admission-Webhooks von Lynq bekommen ihre TLS-Zertifikate von cert-manager. Installiere ihn deshalb zuerst:
-
 ```bash
 kind create cluster --name lynq
-
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment --all
 
 helm repo add lynq https://k8s-lynq.github.io/lynq
 helm install lynq lynq/lynq -n lynq-system --create-namespace --wait
@@ -173,10 +168,9 @@ kubectl describe lynqhub customers -n customers
 kubectl describe lynqnode acme-web -n customers
 ```
 
-**Der Controller läuft nicht.** Zuerst muss cert-manager Ready sein:
+**Der Controller läuft nicht.** Sein Log nennt den Grund:
 
 ```bash
-kubectl get pods -n cert-manager
 kubectl logs -n lynq-system deploy/lynq-controller-manager
 ```
 

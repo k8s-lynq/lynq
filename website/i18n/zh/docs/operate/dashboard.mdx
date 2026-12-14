@@ -1,7 +1,7 @@
 ---
 title: "Dashboard"
 description: "安装和配置 Lynq Dashboard：只读的 Web 界面，展示 Hub、Form、Node 的拓扑和资源状态，每 30 秒刷新一次。"
-source: "86d007261a12"
+source: "b3768f35ac03"
 ---
 Lynq Dashboard 是一个 Web 界面，展示 Hub → Form → Node 的拓扑和资源状态。可以用它找出 Degraded 的 LynqNode，再查看背后具体是哪些资源出了问题。
 
@@ -494,8 +494,10 @@ dashboard:
 ### 启用 Ingress [#enable-ingress]
 
 ```bash
+helm get values lynq -n lynq-system -o yaml > lynq-values.yaml
 helm upgrade lynq lynq/lynq \
   --namespace lynq-system \
+  -f lynq-values.yaml \
   --set dashboard.enabled=true \
   --set dashboard.ingress.enabled=true \
   --set dashboard.ingress.hosts[0].host=lynq.example.com

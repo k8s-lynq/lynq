@@ -1,7 +1,7 @@
 ---
 title: "Depurar y migrar plantillas"
 description: "Depura plantillas de Lynq: mira qué guarda un LynqNode, lee los logs y eventos del operador, corrige los errores más comunes y deja de usar la variable obsoleta .hostOrUrl."
-source: "3ad7077626ff"
+source: "7d65a974471b"
 ---
 Para depurar una plantilla hay tres sitios donde mirar: lo que guarda el LynqNode, los logs del operador y los eventos. Más abajo están los errores más comunes y cómo corregirlos. La última sección explica cómo dejar de usar las variables obsoletas `.hostOrUrl` y `.host`.
 
@@ -162,9 +162,9 @@ readOnlyRootFilesystem: "{{ .readOnly | bool }}"
 
 ## Dejar de usar `.hostOrUrl`/`.host` [#migration-from-hostorurlhost]
 
-<Callout type="error" title="Está previsto quitarlas en la v1.3.0">
+<Callout type="error" title="Está previsto quitarlas en la v1.4.0">
 
-Las variables `.hostOrUrl` y `.host` están obsoletas desde la v1.1.11 y está previsto quitarlas en la v1.3.0.
+Las variables `.hostOrUrl` y `.host` están obsoletas desde la v1.1.11 y está previsto quitarlas en la v1.4.0.
 
 </Callout>
 

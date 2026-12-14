@@ -1,7 +1,7 @@
 ---
 title: "Dashboard"
 description: "Instala y configura Lynq Dashboard, una interfaz web de solo lectura que muestra la topología Hub, Form y Node y el estado de los recursos, y se actualiza cada 30 segundos."
-source: "86d007261a12"
+source: "b3768f35ac03"
 ---
 Lynq Dashboard es una interfaz web que muestra la topología Hub → Form → Node y el estado de los recursos. Úsalo para encontrar nodos en Degraded y revisar los recursos que causan el problema.
 
@@ -498,8 +498,10 @@ dashboard:
 ### Activar el Ingress [#enable-ingress]
 
 ```bash
+helm get values lynq -n lynq-system -o yaml > lynq-values.yaml
 helm upgrade lynq lynq/lynq \
   --namespace lynq-system \
+  -f lynq-values.yaml \
   --set dashboard.enabled=true \
   --set dashboard.ingress.enabled=true \
   --set dashboard.ingress.hosts[0].host=lynq.example.com

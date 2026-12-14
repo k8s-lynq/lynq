@@ -1,7 +1,7 @@
 ---
 title: "Ciclo de vida dos recursos"
 description: "Como o Lynq acompanha os recursos por dentro: labels de rastreamento, marcadores de órfão, finalizers, recursos em outros namespaces e predicates de watch."
-source: "f088f041768d"
+source: "c9629ea3e6a7"
 ---
 O Lynq rastreia os recursos que gerencia com labels, annotations, owner references e finalizers. É assim que ele limpa, mantém e volta a gerenciar recursos, inclusive em outros namespaces.
 
@@ -53,7 +53,7 @@ O controller do LynqHub grava estas annotations em todo LynqNode que cria. O con
 |-----------|-------|---------|
 | `lynq.sh/hubId` | Nome do LynqHub | Hub de origem do LynqNode |
 | `lynq.sh/activate` | `"true"`/`"false"` | Valor da coluna de ativação (como string) |
-| `lynq.sh/hostOrUrl` | Coluna de URL/host | Variável de template `.hostOrUrl`, obsoleta (remoção prevista para a v1.3.0) |
+| `lynq.sh/hostOrUrl` | Coluna de URL/host | Variável de template `.hostOrUrl`, obsoleta (remoção prevista para a v1.4.0) |
 | `lynq.sh/extra` | Objeto em JSON | Todas as chaves e valores de `extraValueMappings` em uma única annotation |
 | `lynq.sh/template-generation` | int (vindo de `LynqForm.metadata.generation`) | Detecção de mudanças no template durante o rollout |
 | `lynq.sh/rollout-update-start` | Timestamp RFC3339 | Gravada cada vez que o hub renderiza de novo a spec do LynqNode |

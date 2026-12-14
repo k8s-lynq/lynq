@@ -1,7 +1,7 @@
 ---
 title: "インストール"
-description: "cert-manager を用意してから、Helm（推奨）、Kustomize、ソースコードのいずれかで Lynq を Kubernetes クラスターにインストールします。動作確認、設定、アップグレード、アンインストールも説明します。"
-source: "2c4d1c9ef0f2"
+description: "Helm（推奨）、Kustomize、ソースコードのいずれかで Lynq を Kubernetes クラスターにインストールします。動作確認、設定、アップグレード、アンインストールも説明します。"
+source: "78069f1e95b0"
 ---
 本番環境やステージング環境のクラスターに、Helm、Kustomize、ソースコードのいずれかで Lynq をインストールします。まず手元の kind クラスターで試すなら、[クイックスタート](/docs/quickstart)をご覧ください。
 
@@ -11,23 +11,8 @@ source: "2c4d1c9ef0f2"
 |-----------|----------------|-------|
 | Kubernetes | v1.28 以降 | 本番環境では v1.28 から稼働実績あり。E2E テストは v1.32〜v1.34 で実施 |
 | kubectl | クラスターに合わせる | |
-| cert-manager | v1.13.0 以降 | 必須。Webhook の TLS 証明書を発行、更新する。 |
 
-### cert-manager をインストールする [#install-cert-manager]
-
-cert-manager は、Lynq の Admission Webhook が使う TLS 証明書を発行し、更新します。Lynq をデプロイする前に起動しておきます。
-
-```bash
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-
-# Wait for all three cert-manager components to be ready
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
-  deployment/cert-manager \
-  deployment/cert-manager-webhook \
-  deployment/cert-manager-cainjector
-```
-
-cert-manager（v1.13.0 以降）がインストール済みなら、この手順は不要です。
+cert-manager は不要です。cert-manager が必要なのは、1.2.1 以前のリリースだけです。
 
 ## インストールする [#install]
 
@@ -58,11 +43,11 @@ helm install lynq lynq/lynq \
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.2.1
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.0
 images:
   - name: lynq
     newName: ghcr.io/k8s-lynq/lynq
-    newTag: 1.2.1
+    newTag: 1.3.0
 ```
 
 ```bash
@@ -70,6 +55,20 @@ kubectl apply -k lynq/
 ```
 
 オーバーレイは残しておいてください。[アップグレード](/docs/upgrade#kustomize)では、この `ref` と `newTag` を書き換えます。
+
+### Webhook 証明書 [#webhook-certificate]
+
+API サーバーは、Lynq の Admission Webhook を TLS で呼び出します。その証明書はオペレーターが自分で発行し、Secret `lynq-webhook-cert` に保存して、期限の120日前に更新します。
+
+必要な作業は、クラスターによって異なります。
+
+| 状況 | 作業 |
+|---|---|
+| Lynq を新しくインストールする（cert-manager の有無を問わない） | 不要。オペレーターが証明書を発行します。 |
+| Lynq を新しくインストールし、証明書を cert-manager で発行する必要がある | 先に [cert-manager](https://cert-manager.io) v1.13 以降をインストールします。そのうえで、Helm なら `--set certManager.enabled=true` を付け、Kustomize なら `config/default` の代わりに `config/certmanager` を使います。 |
+| Lynq 1.2.1 以前がすでに動いている | [アップグレード後に証明書を発行するのはどちらか](/docs/upgrade#cert-manager-is-optional)を読んでください。先に cert-manager を削除しないでください。 |
+
+ここで扱うのは、Lynq 自身の Webhook の証明書です。[カスタムドメイン](/examples/custom-domains)のように、LynqForm が作成する Ingress の証明書を cert-manager から取得しているなら、cert-manager は引き続き必要です。
 
 ### ソースコードから [#from-source]
 
@@ -94,7 +93,7 @@ lynqforms.operator.lynq.sh
 lynqnodes.operator.lynq.sh
 ```
 
-オペレーターの Pod がクラッシュするときは、まず Webhook の TLS を確認します。
+オペレーターの Pod が Ready にならないときは、Pod のイベントを確認してから、[Webhook 証明書](/docs/operate/troubleshooting#webhook-certificate)を参照してください。
 ```bash
 kubectl describe pod -n lynq-system -l control-plane=controller-manager
 ```
@@ -132,15 +131,15 @@ args:
 
 ## アップグレードする [#upgrade]
 
-Helm を使う手順と使わない手順、ロールバック、1.1.23 から 1.2.0、1.2.0 から 1.2.1 への変更点は、[アップグレード](/docs/upgrade)で説明しています。それぞれのコマンドは次のとおりです。
+Helm を使う手順と使わない手順、ロールバック、各リリースでの変更点は、[アップグレード](/docs/upgrade)で説明しています。方法ごとのコマンドは次のとおりです。
 
 ```bash
 # Helm: the chart updates the CRDs too
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 -f lynq-values.yaml
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 -f lynq-values.yaml
 
 # Without Helm: CRDs first, then the rest (image tags have no "v")
-kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.2.1"
-kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.2.1 and ghcr.io/k8s-lynq/lynq:1.2.1
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.0"
+kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.3.0 and ghcr.io/k8s-lynq/lynq:1.3.0
 ```
 
 <Callout type="warn" title="チャート 1.1.23 以前で、別の Namespace にインストールした場合">
@@ -164,7 +163,9 @@ kubectl annotate lynqnodes --all -A lynq.sh/skip-hooks=true
 helm uninstall lynq --namespace lynq-system
 # lynq-system stays (Helm does not delete the namespace); remove it when nothing else lives there:
 # kubectl delete namespace lynq-system
-# or: kubectl delete -k config/default
+# The webhook certificate's Secret stays too (lynq-webhook-cert, or with cert-manager
+# lynq-serving-cert). A later install reuses lynq-webhook-cert.
+# or, for a Kustomize install: kubectl delete -k lynq/
 
 # Remove CRDs — this deletes all LynqHub, LynqForm, and LynqNode resources
 make uninstall
@@ -181,12 +182,7 @@ CRD を削除すると、LynqHub、LynqForm、LynqNode がすべて削除され�
 
 ## インストールのトラブルシューティング [#troubleshooting-installation]
 
-**`no such file or directory: tls.crt`**：cert-manager がインストールされていないか、Ready になっていません。
-```bash
-kubectl get pods -n cert-manager
-# If missing: install cert-manager (see Prerequisites above)
-kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
-```
+**オペレーターの Pod は動いているが、Ready にならない**：Webhook 証明書がまだありません。[Webhook 証明書](/docs/operate/troubleshooting#webhook-certificate)を参照してください。
 
 **CRD の `AlreadyExists`**：アップグレード中は正常です。適用は何度実行しても同じ結果になります。
 

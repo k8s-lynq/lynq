@@ -102,6 +102,7 @@ watch, generation, Playground, Dashboard (the product), Quick Start's page title
 | manifest | 清单 | |
 | Infrastructure as Data | 基础设施即数据 | 数据基础架构 |
 | fit / not a fit | 适合 / 不适合 | 契合 |
+| autopilot (Lynq's direction) | 自动驾驶 | 自动导航、自驾 |
 
 ## Before → after
 

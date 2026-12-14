@@ -1,9 +1,14 @@
 ---
 title: "Roadmap"
-description: "Roadmap do Lynq: o que já saiu da v1.0 à v1.2 (fontes de dados, lynq render, hooks de ciclo de vida) e o que está planejado para a v1.3 (sharding de LynqNodes, multi-tenancy avançado) e além."
-source: "21264319d6fd"
+description: "Roadmap do Lynq: o que já saiu da v1.0 à v1.3 (fontes de dados, lynq render, hooks de ciclo de vida, cert-manager opcional) e o que está planejado para depois (sharding de LynqNodes, multi-tenancy avançado)."
+source: "427ad13ff9b4"
 ---
-O que já foi entregue (v1.0, v1.1, v1.2.1) e o que está planejado para as próximas versões.
+O que já foi entregue (v1.0, v1.1, v1.2, v1.3.0) e o que está planejado para as próximas versões.
+
+## Para onde o Lynq vai [#where-lynq-is-going]
+
+- **Piloto automático.** A ideia é que atualizar a versão seja a única coisa que você precise fazer no Lynq. O primeiro passo é um Lynq que só precisa do Kubernetes e do seu banco de dados, e é por isso que ele não exige mais o cert-manager.
+- **Infraestrutura que a IA pode operar com segurança.** Estamos projetando uma plataforma em cima do Lynq para que a IA opere sistemas complexos sem que você precise dominar Kubernetes. Se você usa só o Lynq, não precisa dela.
 
 ## v1.0 ✅ [#v10-]
 
@@ -74,7 +79,7 @@ Suporte a vários namespaces e melhorias operacionais
 
 - ✅ **Variáveis `.hostOrUrl` / `.host` descontinuadas** (v1.1.11)
   - Use no lugar `extraValueMappings` + a função de template `toHost()`
-  - Remoção prevista para a v1.3.0 (veja Breaking changes abaixo)
+  - Remoção prevista para a v1.4.0 (veja Breaking changes abaixo)
 
 - ✅ **Controle de dependências com falha e renderização estrita** (v1.1.14)
   - O campo `skipOnDependencyFailure` controla se um recurso é criado quando suas dependências falham
@@ -114,7 +119,7 @@ Suporte a vários namespaces e melhorias operacionais
   - Rollouts iniciados pelo Lynq são detectados pela mudança na spec que está no cluster
   - Rollouts travados são informados via `progressDeadlineSeconds`; LynqNodes em recuperação não contam mais como falha
 
-## v1.2 [#v12]
+## v1.2 ✅ [#v12-]
 
 <Callout type="info" title="Foco">
 
@@ -146,27 +151,57 @@ Mais fontes de dados e mais observabilidade
   - NetworkPolicies, HPAs e PDBs removidos de um LynqForm são limpos
   - Labels e annotations no `spec.metadata` de um recurso chegam ao cluster, e o webhook aceita variáveis mapeadas nos templates de nome e de metadados
 
-- [ ] Otimização de consultas no PostgreSQL
-
-- [ ] **Dashboard de métricas mais completo**
-  - Métricas de vários LynqNodes
-  - Análise de desempenho
-
-### Melhorias [#improvements]
-- [ ] Mensagens de erro mais claras
-- [ ] Otimizações de desempenho
-- [ ] Mais funções de template
-- [ ] Exemplos melhores na documentação
-
 ## v1.3 [#v13]
 
 <Callout type="info" title="Foco">
 
-Escalabilidade e multi-tenancy avançado
+Menos dependências: o primeiro passo rumo ao piloto automático
 
 </Callout>
 
 ### Novidades [#new-features-2]
+
+- ✅ **cert-manager não é mais obrigatório** (v1.3.0)
+  - O operator emite e renova o próprio certificado do webhook
+  - Instalações já existentes com Helm mantêm o cert-manager até você migrar
+
+## v1.4 [#v14]
+
+### Breaking changes [#breaking-changes]
+
+<Callout type="error" title="Breaking changes na v1.4.0">
+
+Estes itens descontinuados serão removidos na v1.4.0:
+
+</Callout>
+
+- [ ] **Remoção das variáveis descontinuadas `.hostOrUrl` e `.host`**
+  - **Descontinuadas desde**: v1.1.11
+  - **Remoção**: v1.4.0
+  - **Como migrar**: use `extraValueMappings` + a função de template `toHost()`
+  - **Impacto**: LynqHubs que usam `valueMappings.hostOrUrl` não vão passar na validação
+  - **Guia de migração**:
+    ```yaml
+    # Before (deprecated - will fail in v1.4.0)
+    valueMappings:
+      uid: node_id
+      hostOrUrl: domain_url  # ❌ Removed
+      activate: is_active
+
+    # After (v1.4.0+)
+    valueMappings:
+      uid: node_id
+      activate: is_active
+    extraValueMappings:
+      nodeUrl: domain_url    # ✅ Use extraValueMappings
+
+    # In templates: {{ .nodeUrl | toHost }}
+    ```
+  - **Motivo**: exigir um host ou URL pressupõe hospedagem web. Sem essa exigência, o hub mapeia só as colunas que os templates usam
+
+## Depois [#later]
+
+Planejado, ainda sem versão definida.
 
 - [ ] **Sharding de LynqNodes para grande escala**
   - Sharding horizontal dos LynqNodes entre várias instâncias do operator
@@ -184,43 +219,14 @@ Escalabilidade e multi-tenancy avançado
   - Rate limit por LynqNode
   - Tags e filtros personalizados para LynqNodes
 
-### Breaking changes [#breaking-changes]
+- [ ] **Mostrar quais recursos falharam** ([#29](https://github.com/k8s-lynq/lynq/issues/29))
+  - O status de um LynqNode lista os IDs dos recursos com falha, não só quantos são
 
-<Callout type="error" title="Breaking changes na v1.3.0">
+- [ ] **Coluna `activate` opcional** ([#21](https://github.com/k8s-lynq/lynq/issues/21))
+  - Sem ela, toda linha é ativa
 
-Estes itens descontinuados serão removidos na v1.3.0:
-
-</Callout>
-
-- [ ] **Remoção das variáveis descontinuadas `.hostOrUrl` e `.host`**
-  - **Descontinuadas desde**: v1.1.11
-  - **Remoção**: v1.3.0
-  - **Como migrar**: use `extraValueMappings` + a função de template `toHost()`
-  - **Impacto**: LynqHubs que usam `valueMappings.hostOrUrl` não vão passar na validação
-  - **Guia de migração**:
-    ```yaml
-    # Before (deprecated - will fail in v1.3.0)
-    valueMappings:
-      uid: node_id
-      hostOrUrl: domain_url  # ❌ Removed
-      activate: is_active
-
-    # After (v1.3.0+)
-    valueMappings:
-      uid: node_id
-      activate: is_active
-    extraValueMappings:
-      nodeUrl: domain_url    # ✅ Use extraValueMappings
-
-    # In templates: {{ .nodeUrl | toHost }}
-    ```
-  - **Motivo**: exigir um host ou URL pressupõe hospedagem web. Sem essa exigência, o hub mapeia só as colunas que os templates usam
-
-### Melhorias [#improvements-1]
-- [ ] Reconciliação mais rápida com muitos LynqNodes
-- [ ] Status mais detalhado e agregado
-- [ ] Consultas ao banco em lotes mais eficientes
-- [ ] Métricas e recomendações melhores para escalar
+- [ ] **Ativar linhas por data** ([#31](https://github.com/k8s-lynq/lynq/issues/31))
+  - Uma expressão de template decide se uma linha está ativa, por exemplo, até o fim do período de teste
 
 ## Como influenciar o roadmap [#contributing-to-roadmap]
 

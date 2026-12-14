@@ -300,5 +300,10 @@
     "9 updating at once": "9 个同时更新",
     "not Ready yet": "还没 Ready",
     "waits": "等待"
+  },
+  "webhook-certificate": {
+    "Moving the webhook certificate from cert-manager to Lynq": "Webhook 证书从 cert-manager 迁移到 Lynq",
+    "Kubernetes has Lynq’s certificate before Lynq starts to use it, so the connection never breaks": "Lynq 启用新证书之前，Kubernetes 已经拿到它，所以连接不会中断",
+    "Kubernetes on the left calls Lynq on the right, and cert-manager is above them. cert-manager gives both the same blue certificate, the lock between them closes, and calls flow. Then Lynq makes its own teal certificate and hands Kubernetes a copy, so Kubernetes holds both. Only then does Lynq drop the blue one, and the lock turns teal. Last, cert-manager and its certificate go away. The calls never stop.": "左边的 Kubernetes 调用右边的 Lynq，cert-manager 在它们上方。cert-manager 给双方发了同一张蓝色证书，两者之间的锁扣上，调用随之接通。随后 Lynq 自己生成一张青绿色证书，把副本交给 Kubernetes，于是 Kubernetes 同时持有两张。这之后 Lynq 才丢掉蓝色证书，锁变成青绿色。最后，cert-manager 连同它的证书一起退场。调用始终没有中断。"
   }
 }

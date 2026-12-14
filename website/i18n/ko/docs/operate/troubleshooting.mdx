@@ -1,7 +1,7 @@
 ---
 title: "문제 해결"
 description: "TLS 오류, LynqHub 동기화 실패, 만들어지지 않는 LynqNode, 리소스 라이프사이클 문제, 성능 저하까지 증상별로 Lynq 문제를 진단하는 방법."
-source: "dd4a8b5c62d6"
+source: "ba5acbd49112"
 ---
 증상에 맞는 항목을 찾아 순서대로 진단하세요.
 
@@ -9,7 +9,7 @@ source: "dd4a8b5c62d6"
 
 | 증상 | 확인할 곳 |
 |---|---|
-| 오퍼레이터 Pod가 시작되지 않거나 비정상 종료됨 | [TLS와 cert-manager](#tls--cert-manager) |
+| 오퍼레이터 Pod가 시작되지 않거나 비정상 종료됨 | [웹훅 인증서](#webhook-certificate) |
 | LynqNode가 없고, LynqHub의 status가 비어 있거나 `desired: 0` | [LynqHub 동기화 실패](#hub-sync-failures) |
 | LynqNode가 없는데 LynqHub는 정상으로 보임 | [activate 컬럼](#active-rows-exist-but-desired0) |
 | `TemplateRenderError` 이벤트 | [템플릿 오류](#template-errors) |
@@ -20,38 +20,50 @@ source: "dd4a8b5c62d6"
 | LynqNode가 `Terminating`에서 멈춤 | [삭제되지 않는 finalizer](#stuck-finalizer) |
 | 프로비저닝이 느리거나 `OOMKilled` 발생 | [성능](#performance) |
 
-## TLS와 cert-manager [#tls--cert-manager]
+## 웹훅 인증서 [#webhook-certificate]
 
-**증상**: 오퍼레이터 Pod가 다음 오류를 내며 종료됩니다.
+**증상**: 오퍼레이터 Pod가 실행 중인데 Ready가 되지 않거나, LynqHub와 LynqForm 쓰기가 `x509`, `no endpoints available`, `failed calling webhook` 오류로 실패합니다.
+
+먼저 웹훅 인증서를 누가 발급하는지 확인하세요.
+
+```bash
+kubectl get validatingwebhookconfiguration lynq-validating-webhook-configuration \
+  -o jsonpath='{.metadata.annotations.cert-manager\.io/inject-ca-from}{"\n"}'
 ```
-open /tmp/k8s-webhook-server/serving-certs/tls.crt: no such file or directory
+
+**빈 줄이 나오면 오퍼레이터가 발급합니다.** 실패한 요청은 로그에 나옵니다.
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
 ```
 
-Lynq는 cert-manager가 꼭 필요합니다. 어드미션 웹훅에 쓰는 TLS 인증서를 cert-manager가 발급하기 때문입니다.
+- `forbidden`: 오퍼레이터의 ClusterRole에 웹훅 설정 두 개의 `get`과 `patch` 권한이 없습니다. 차트와 `config/default`는 이 권한을 부여합니다. `rbac.create=false`로 설치했다면 직접 부여하세요.
+- `exists without the label lynq.sh/webhook-cert`: 같은 이름의 다른 Secret이 있습니다. 그 Secret을 삭제하세요.
 
-**cert-manager 상태 확인**:
+**이름이 나오면 cert-manager가 발급합니다.** cert-manager가 실행 중이고 Certificate가 Ready여야 합니다.
 
 ```bash
 kubectl get pods -n cert-manager
 kubectl get certificate -n lynq-system
-kubectl describe certificate -n lynq-system
-```
-
-**해결 A: cert-manager가 설치되어 있지 않을 때**:
-
-```bash
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
-  deployment/cert-manager \
-  deployment/cert-manager-webhook \
-  deployment/cert-manager-cainjector
-```
-
-**해결 B: cert-manager는 있지만 인증서가 준비되지 않았을 때**:
-
-```bash
 kubectl logs -n cert-manager -l app=cert-manager | tail -30
-kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
+```
+
+고친 다음에는 `kubectl rollout restart -n lynq-system deployment/lynq-controller-manager`를 실행하세요.
+
+### 유출된 키 교체하기 [#replace-a-leaked-key]
+
+오퍼레이터가 발급한 인증서에만 해당합니다. Secret을 삭제하는 것만으로는 부족합니다. API 서버는 이전 인증서가 만료될 때까지, 길게는 1년 동안 그 인증서를 계속 신뢰합니다. 새 인증서를 발급하고 모든 레플리카가 새 인증서를 쓸 때까지 기다린 다음, 새 인증서만 신뢰하게 하세요.
+
+```bash
+kubectl delete secret -n lynq-system lynq-webhook-cert
+sleep 30
+
+CA=$(kubectl get secret -n lynq-system lynq-webhook-cert -o jsonpath='{.data.ca\.crt}')
+for kind in validating mutating; do
+  kubectl patch "${kind}webhookconfiguration" "lynq-$kind-webhook-configuration" --type=json -p "[
+    {\"op\":\"replace\",\"path\":\"/webhooks/0/clientConfig/caBundle\",\"value\":\"$CA\"},
+    {\"op\":\"replace\",\"path\":\"/webhooks/1/clientConfig/caBundle\",\"value\":\"$CA\"}]"
+done
 ```
 
 ## LynqHub 동기화 실패 [#hub-sync-failures]

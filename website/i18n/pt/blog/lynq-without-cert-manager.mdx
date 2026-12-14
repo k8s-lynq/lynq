@@ -1,0 +1,190 @@
+---
+title: "O Lynq não precisa mais do cert-manager: o que muda e como migrar"
+description: O Lynq agora emite o próprio certificado do webhook. O que continua igual em um cluster que já está rodando, como migrar sem que nenhuma gravação seja rejeitada por causa do certificado e como voltar atrás.
+date: 2026-12-11
+author: Lynq Team
+tags: [release, operations, upgrade]
+source: "db0005610cfb"
+---
+{/* verified against: internal/webhookcert/webhookcert.go, chart/templates, test/e2e/webhook-migration.sh, git diff v1.2.1..HEAD */}
+
+A partir do Lynq 1.3.0, o operator emite e renova o próprio certificado do webhook, então uma instalação
+nova só precisa do Lynq. Se você roda o Lynq com o cert-manager hoje, um upgrade com o Helm mantém o
+cert-manager. Você migra quando quiser, mudando um único valor, e os seus LynqNodes e os workloads deles
+ficam intactos.
+
+## Por que o Lynq precisava do cert-manager? [#why-did-lynq-need-cert-manager]
+
+Por causa de um certificado. Quando você cria ou altera um LynqHub ou um LynqForm, o API server do
+Kubernetes pede ao Lynq que valide a mudança antes de gravá-la. Essa chamada usa TLS, então o Lynq precisa de um
+certificado e o API server precisa de um motivo para confiar nele. O cert-manager resolvia as duas coisas.
+
+Com isso, o Lynq passava a depender de outro operator. Era preciso instalar o cert-manager antes do Lynq, e
+um cluster que não o usava para mais nada tinha que rodar e atualizar o cert-manager mesmo assim. Sem
+ele, a instalação do Lynq falhava.
+
+## Por que remover agora? [#why-remove-it-now]
+
+É o primeiro passo para um Lynq que roda no piloto automático. O objetivo é que **atualizar a versão seja
+a única coisa que você precise fazer no Lynq**. O resto o Lynq faz sozinho.
+
+Isso não funciona enquanto parte do Lynq depende de outra ferramenta. Todo upgrade começava
+conferindo se o cert-manager estava rodando, e removê-lo cedo demais fazia o upgrade seguinte falhar.
+Agora o Lynq só precisa do Kubernetes e do seu banco de dados, então tudo o que falta automatizar depende só do próprio Lynq.
+
+O certificado do webhook é o primeiro exemplo. O Lynq emite, renova e substitui o certificado, e você só fica sabendo quando isso falha repetidamente. Outros upgrades ainda têm passos manuais, como reaplicar as
+regras de alerta. São esses passos que o piloto automático precisa eliminar.
+
+### O que vai ser construído em cima disso? [#what-will-be-built-on-it]
+
+Estamos projetando uma plataforma de infraestrutura em cima do Lynq. Se você usa só o Lynq, não precisa
+dela, e nada muda para você.
+
+A ideia é usar IA para operar sistemas complexos sem que você precise ser especialista em Kubernetes. Hoje,
+um agente de IA costuma fazer isso rodando comandos `kubectl`. Um comando errado pode derrubar a
+produção, por isso é difícil deixar um agente sozinho com um cluster. Queremos que esse trabalho fique seguro o bastante para ser automatizado. Por enquanto ainda está no papel, e não há nada para instalar.
+
+## O que muda dentro do Lynq? [#what-changes-inside-lynq]
+
+Quem gera o certificado:
+
+```mermaid
+flowchart LR
+  subgraph before [Com cert-manager]
+    CM([cert-manager]) --> S1[(Secret)]
+    S1 --> P1[Pod do Lynq]
+    CM --> W1[Configurações de webhook]
+  end
+  subgraph after [Sem cert-manager]
+    P2[Pod do Lynq] --> S2[(Secret)]
+    P2 --> W2[Configurações de webhook]
+  end
+  class CM,P2 key
+  class P1 node
+  class S1,S2,W1,W2 k8s
+```
+
+O operator guarda um certificado no Secret `lynq-webhook-cert` e coloca a CA que o assinou nas duas
+configurações de webhook do Lynq, que é onde o API server procura em quem confiar. Ele confere o Secret e as
+duas configurações a cada 10 segundos. O certificado tem validade de um ano e é substituído 120 dias antes de expirar.
+
+| Continua igual | Muda |
+|---|---|
+| LynqHubs, LynqForms, LynqNodes e tudo o que eles criaram | O pod do operator é substituído, como em qualquer upgrade |
+| Como o Lynq sincroniza linhas, renderiza, aplica, faz rollout e exclui | Quem emite o certificado do webhook, depois da migração |
+| O que os webhooks aceitam e rejeitam | O operator pode ler e fazer patch nas duas configurações de webhook dele, depois da migração |
+| Os campos dos CRDs | O pod só fica Ready quando o servidor de webhook dele responde |
+
+Dá para comprovar que o Lynq trata suas linhas e seus workloads do mesmo jeito que antes. O código que sincroniza,
+renderiza, aplica e exclui é idêntico nas duas releases, então este comando não imprime nada:
+
+```bash
+git diff v1.2.1 v1.3.0 -- internal/controller internal/render internal/apply
+```
+
+## A migração pode fazer gravações falharem? [#can-the-move-break-writes]
+
+Por causa do certificado, não. O Kubernetes recebe o novo certificado do Lynq antes que o Lynq comece a usá-lo:
+
+<Illustration id="webhook-certificate" />
+
+1. **O Lynq gera o próprio certificado**, e o Kubernetes passa a confiar em dois: o do cert-manager e o do Lynq.
+2. **O Lynq troca de certificado.** Os pods dele são substituídos, e nesse meio-tempo as chamadas funcionam com qualquer um dos dois.
+3. **O cert-manager pode sair.** Nada mais usa o certificado dele.
+
+Uma gravação ainda pode falhar ao conectar no instante em que um pod é encerrado, como em qualquer upgrade do
+Lynq. Tente de novo.
+
+Mesmo que algo desse errado, os workloads dos seus clientes continuariam rodando. Os webhooks do Lynq só
+veem LynqHubs e LynqForms. Nenhum Pod, Deployment ou LynqNode passa por eles.
+
+## Como a migração foi testada? [#how-was-the-move-tested]
+
+[Um script](https://github.com/k8s-lynq/lynq/blob/main/test/e2e/webhook-migration.sh) roda a migração no
+CI em um cluster kind, com duas réplicas do operator. Ele grava em um LynqHub várias vezes por segundo
+durante os upgrades, e **um único erro de certificado nessas gravações quebra o build**. O script comprova que:
+
+- o upgrade a partir da 1.2.1 mantém o cert-manager, com o mesmo certificado;
+- mudar um único valor faz o Lynq passar a usar o próprio certificado, e os upgrades seguintes continuam com ele;
+- um LynqNode e o ConfigMap que ele criou são os mesmos objetos do início ao fim;
+- o `helm rollback` para a 1.2.1 também funciona;
+- o Lynq continua funcionando depois que o cert-manager é desinstalado.
+
+Ele não cobre o Argo CD nem o Helm 4.
+
+## Como migro? [#how-do-i-move]
+
+Em três passos, cada um em um dia diferente, se preferir.
+
+**1. Faça o upgrade e mantenha o cert-manager.** [Faça o upgrade](/docs/upgrade#upgrade-with-helm) como sempre. Com o Helm, o chart percebe que a sua release usa o cert-manager e o mantém. Em duas formas de instalação, você precisa pedir isso explicitamente, senão elas migram na hora:
+
+- **Argo CD, ou qualquer ferramenta que rode `helm template`**: defina `certManager.enabled: true`.
+- **Kustomize**: use `config/certmanager` no lugar de `config/default`.
+
+**2. Migre.** Defina um único valor:
+
+```bash
+helm upgrade lynq lynq/lynq --namespace lynq-system \
+  -f lynq-values.yaml --set certManager.enabled=false
+kubectl rollout status -n lynq-system deployment/lynq-controller-manager
+```
+
+Se o `lynq-values.yaml` define `certManager.enabled`, mude o valor lá. Caso contrário, esta é a única vez que você
+passa o valor: os upgrades seguintes continuam no certificado do operator.
+
+Depois peça ao API server que chame o webhook sem salvar nada. Se o comando não imprimir nenhum erro, o
+novo certificado funciona:
+
+```bash
+kubectl annotate lynqhub <name> -n <namespace> lynq-check=1 --dry-run=server
+```
+
+**3. Remova o cert-manager, se nada mais o usar.** Confira os Ingresses que os seus LynqForms criam: os
+certificados TLS deles podem vir do cert-manager. Não tenha pressa: enquanto o cert-manager estiver instalado, dá para voltar atrás.
+Nunca remova o cert-manager antes do passo 2. Os comandos de limpeza, inclusive os do Kustomize, estão em [Pare de usar o cert-manager](/docs/upgrade#stop-using-cert-manager).
+
+## Como volto atrás? [#how-do-i-go-back]
+
+Com o cert-manager ainda rodando:
+
+```bash
+helm history lynq -n lynq-system
+helm rollback lynq <revision> -n lynq-system
+```
+
+Voltar atrás é menos tranquilo que migrar. A 1.2.1 não conhece o novo certificado, então gravações de
+LynqHub e LynqForm podem ser rejeitadas até os pods dela subirem e o cert-manager recolocar a CA dele.
+O Lynq continua aplicando o que já tem.
+
+## Quando manter o cert-manager? [#when-should-i-keep-cert-manager]
+
+- A sua organização exige que todo certificado venha do próprio emissor dela.
+- Você já acompanha os certificados pelo cert-manager e quer o do Lynq lá também.
+
+Continuar com o cert-manager é uma opção com suporte.
+
+## FAQ [#faq]
+
+### Os pods dos meus clientes vão reiniciar? [#will-my-customers-pods-restart]
+
+Não. A migração substitui os pods do operator. Ela não muda o que o Lynq renderiza, então não há nada novo
+para aplicar nos seus workloads.
+
+### E se o certificado não puder ser renovado? [#what-if-the-certificate-cannot-be-renewed]
+
+O operator tenta de novo a cada 10 segundos, a partir de 120 dias antes de o certificado expirar. Se não
+conseguir até faltarem 90 dias, o alerta
+[`LynqWebhookCertExpiring`](/docs/operate/runbooks#lynqwebhookcertexpiring) dispara.
+
+### Um certificado autoassinado é menos seguro aqui? [#is-a-self-signed-certificate-less-secure-here]
+
+Não, nada muda: com a configuração do chart, o cert-manager também emitia um certificado autoassinado. A chave privada continua
+em um Secret no namespace do Lynq. A chave da CA é descartada depois da assinatura, então ninguém consegue usá-la para assinar outro certificado.
+
+### Que permissões novas o operator recebe? [#what-new-permissions-does-the-operator-get]
+
+`get` e `patch` nas duas configurações de webhook do Lynq, limitadas por nome a esses dois objetos. Com o Helm e o cert-manager, ele não
+recebe nenhuma. Se você instala com `rbac.create=false`, conceda essas permissões antes do passo 2.
+
+A lista completa para cada forma de instalação está em
+[Upgrade da 1.2.1 para a 1.3.0](/docs/upgrade#upgrading-from-121-to-130).

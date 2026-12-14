@@ -1,7 +1,7 @@
 ---
 title: "Solução de problemas"
 description: "Diagnostique problemas do Lynq pelo sintoma: erros de TLS, falhas na sincronização do hub, LynqNodes que não são criados, problemas no ciclo de vida dos recursos e lentidão."
-source: "dd4a8b5c62d6"
+source: "ba5acbd49112"
 ---
 Ache a seção que corresponde ao que você está vendo e siga o diagnóstico dela.
 
@@ -9,7 +9,7 @@ Ache a seção que corresponde ao que você está vendo e siga o diagnóstico de
 
 | O que você vê | Veja |
 |---|---|
-| O pod do operator não inicia ou cai | [TLS / cert-manager](#tls--cert-manager) |
+| O pod do operator não inicia ou cai | [Certificado do webhook](#webhook-certificate) |
 | Nenhum LynqNode, e o LynqHub está com o status vazio ou `desired: 0` | [Falhas na sincronização do hub](#hub-sync-failures) |
 | Nenhum LynqNode, e o LynqHub parece certo | [A coluna activate](#active-rows-exist-but-desired0) |
 | Evento `TemplateRenderError` | [Erros de template](#template-errors) |
@@ -20,38 +20,50 @@ Ache a seção que corresponde ao que você está vendo e siga o diagnóstico de
 | Um LynqNode preso em `Terminating` | [Finalizer travado](#stuck-finalizer) |
 | Criação lenta ou `OOMKilled` | [Desempenho](#performance) |
 
-## TLS / cert-manager [#tls--cert-manager]
+## Certificado do webhook [#webhook-certificate]
 
-**Sintoma**: o pod do operator cai com:
+**Sintoma**: o pod do operator está rodando, mas nunca fica Ready, ou gravações de LynqHub e LynqForm falham com `x509`, `no endpoints available` ou `failed calling webhook`.
+
+Descubra quem emite o certificado do webhook:
+
+```bash
+kubectl get validatingwebhookconfiguration lynq-validating-webhook-configuration \
+  -o jsonpath='{.metadata.annotations.cert-manager\.io/inject-ca-from}{"\n"}'
 ```
-open /tmp/k8s-webhook-server/serving-certs/tls.crt: no such file or directory
+
+**Se a saída for uma linha vazia, é o operator.** O log dele mostra qual requisição falha:
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
 ```
 
-O cert-manager é obrigatório: é ele que emite os certificados TLS dos webhooks de admissão do Lynq.
+- `forbidden`: o ClusterRole do operator não permite `get` e `patch` nas duas configurações de webhook dele. O chart e o `config/default` concedem essas permissões. Com `rbac.create=false`, conceda você mesmo.
+- `exists without the label lynq.sh/webhook-cert`: outro Secret já usa esse nome. Exclua esse Secret.
 
-**Confira o status do cert-manager**:
+**Se aparecer um nome, é o cert-manager.** Ele precisa estar rodando, e o Certificate precisa estar Ready:
 
 ```bash
 kubectl get pods -n cert-manager
 kubectl get certificate -n lynq-system
-kubectl describe certificate -n lynq-system
-```
-
-**Solução A: o cert-manager não está instalado**:
-
-```bash
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
-  deployment/cert-manager \
-  deployment/cert-manager-webhook \
-  deployment/cert-manager-cainjector
-```
-
-**Solução B: o cert-manager está instalado, mas o certificado não está pronto**:
-
-```bash
 kubectl logs -n cert-manager -l app=cert-manager | tail -30
-kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
+```
+
+Depois de corrigir, rode `kubectl rollout restart -n lynq-system deployment/lynq-controller-manager`.
+
+### Troque uma chave vazada [#replace-a-leaked-key]
+
+Vale para um certificado emitido pelo operator. Excluir o Secret não basta: o API server confia no certificado antigo até ele expirar, o que pode levar até um ano. Emita um novo, espere todas as réplicas passarem a usá-lo e depois faça o API server confiar só nele:
+
+```bash
+kubectl delete secret -n lynq-system lynq-webhook-cert
+sleep 30
+
+CA=$(kubectl get secret -n lynq-system lynq-webhook-cert -o jsonpath='{.data.ca\.crt}')
+for kind in validating mutating; do
+  kubectl patch "${kind}webhookconfiguration" "lynq-$kind-webhook-configuration" --type=json -p "[
+    {\"op\":\"replace\",\"path\":\"/webhooks/0/clientConfig/caBundle\",\"value\":\"$CA\"},
+    {\"op\":\"replace\",\"path\":\"/webhooks/1/clientConfig/caBundle\",\"value\":\"$CA\"}]"
+done
 ```
 
 ## Falhas na sincronização do hub [#hub-sync-failures]

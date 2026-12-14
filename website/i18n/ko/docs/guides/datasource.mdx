@@ -1,7 +1,7 @@
 ---
 title: "데이터소스 설정"
 description: "LynqHub를 데이터소스에 연결하고, valueMappings와 extraValueMappings로 컬럼을 템플릿 변수에 매핑하는 방법입니다."
-source: "716680e4d57d"
+source: "b5b264ee5360"
 ---
 LynqHub는 `syncInterval`(기본값 30초)마다 데이터소스를 조회해 활성 행을 읽고, LynqNode CR을 활성 행에 맞춥니다. 데이터소스 연결은 `spec.source`에, 컬럼과 템플릿 변수의 매핑은 `valueMappings`와 `extraValueMappings`에 설정합니다.
 
@@ -225,7 +225,7 @@ kubectl get secret mysql-credentials -n lynq-system -o jsonpath='{.data.password
 
 ## 주의할 점 [#caveats]
 
-**`hostOrUrl` 매핑은 지원 중단 예정입니다.** v1.1.11부터 쓰지 않도록 권장하며 v1.3.0에서 제거할 예정입니다. 쓰고 있다면 다음과 같이 바꾸세요.
+**`hostOrUrl` 매핑은 지원 중단 예정입니다.** v1.1.11부터 쓰지 않도록 권장하며 v1.4.0에서 제거할 예정입니다. 쓰고 있다면 다음과 같이 바꾸세요.
 
 ```yaml
 # Deprecated

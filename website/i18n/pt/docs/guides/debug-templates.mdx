@@ -1,7 +1,7 @@
 ---
 title: "Depuração e migração de templates"
 description: "Depure templates do Lynq: veja o que o LynqNode armazena, leia logs e eventos, corrija os erros mais comuns e deixe de usar a variável descontinuada .hostOrUrl."
-source: "3ad7077626ff"
+source: "7d65a974471b"
 ---
 Para depurar um template, veja o que está armazenado no LynqNode, o que o operator registra nos logs e quais eventos ele emite. Cada mensagem de erro abaixo vem com a correção. A última seção mostra como migrar templates que ainda usam as variáveis descontinuadas `.hostOrUrl` e `.host`.
 
@@ -162,9 +162,9 @@ readOnlyRootFilesystem: "{{ .readOnly | bool }}"
 
 ## Migração de `.hostOrUrl`/`.host` [#migration-from-hostorurlhost]
 
-<Callout type="error" title="Remoção prevista para a v1.3.0">
+<Callout type="error" title="Remoção prevista para a v1.4.0">
 
-As variáveis `.hostOrUrl` e `.host` estão descontinuadas desde a v1.1.11 e devem ser removidas na v1.3.0.
+As variáveis `.hostOrUrl` e `.host` estão descontinuadas desde a v1.1.11 e devem ser removidas na v1.4.0.
 
 </Callout>
 

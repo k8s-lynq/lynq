@@ -1,7 +1,7 @@
 ---
 title: "トラブルシューティング"
 description: "Lynq の問題を症状から調べる方法。TLS のエラー、LynqHub の同期の失敗、LynqNode が作成されない問題、リソースのライフサイクルの問題、パフォーマンスを取り上げます。"
-source: "dd4a8b5c62d6"
+source: "ba5acbd49112"
 ---
 当てはまる症状の節を開き、診断の手順に沿って調べます。
 
@@ -9,7 +9,7 @@ source: "dd4a8b5c62d6"
 
 | 症状 | 参照先 |
 |---|---|
-| オペレーターの Pod が起動しない、またはクラッシュする | [TLS / cert-manager](#tls--cert-manager) |
+| オペレーターの Pod が起動しない、またはクラッシュする | [Webhook 証明書](#webhook-certificate) |
 | LynqNode がなく、LynqHub の status が空か `desired: 0` | [LynqHub の同期の失敗](#hub-sync-failures) |
 | LynqNode がないのに、LynqHub には問題がなさそう | [activate 列](#active-rows-exist-but-desired0) |
 | `TemplateRenderError` イベントが出る | [テンプレートのエラー](#template-errors) |
@@ -20,38 +20,50 @@ source: "dd4a8b5c62d6"
 | LynqNode が `Terminating` のまま | [ファイナライザーが外れない](#stuck-finalizer) |
 | リソースの作成が遅い、または `OOMKilled` になる | [パフォーマンス](#performance) |
 
-## TLS / cert-manager [#tls--cert-manager]
+## Webhook 証明書 [#webhook-certificate]
 
-**症状**：オペレーターの Pod が、次のエラーでクラッシュします。
+**症状**：オペレーターの Pod は動いているのに Ready にならない。または、LynqHub や LynqForm への書き込みが `x509`、`no endpoints available`、`failed calling webhook` で失敗する。
+
+まず、Webhook 証明書を発行しているのがオペレーターか cert-manager かを確認します。
+
+```bash
+kubectl get validatingwebhookconfiguration lynq-validating-webhook-configuration \
+  -o jsonpath='{.metadata.annotations.cert-manager\.io/inject-ca-from}{"\n"}'
 ```
-open /tmp/k8s-webhook-server/serving-certs/tls.crt: no such file or directory
+
+**空行が出力された場合は、オペレーターが発行しています**。失敗しているリクエストは、ログでわかります。
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
 ```
 
-Lynq の admission webhook が使う TLS 証明書は cert-manager が発行するため、cert-manager は必須です。
+- `forbidden`：オペレーターの ClusterRole に、2つの Webhook 設定に対する `get` と `patch` の権限がありません。チャートと `config/default` はこの権限を付与します。`rbac.create=false` の場合は、自分で付与してください。
+- `exists without the label lynq.sh/webhook-cert`：同じ名前の別の Secret があります。その Secret を削除してください。
 
-**cert-manager の状態を確認する**：
+**名前が出力された場合は、cert-manager が発行しています**。cert-manager が動いていて、Certificate が Ready である必要があります。
 
 ```bash
 kubectl get pods -n cert-manager
 kubectl get certificate -n lynq-system
-kubectl describe certificate -n lynq-system
-```
-
-**対処 A：cert-manager がインストールされていない場合**：
-
-```bash
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
-  deployment/cert-manager \
-  deployment/cert-manager-webhook \
-  deployment/cert-manager-cainjector
-```
-
-**対処 B：cert-manager はあるが、証明書が Ready にならない場合**：
-
-```bash
 kubectl logs -n cert-manager -l app=cert-manager | tail -30
-kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
+```
+
+直したら、`kubectl rollout restart -n lynq-system deployment/lynq-controller-manager` を実行します。
+
+### 漏れた鍵を置き換える [#replace-a-leaked-key]
+
+オペレーターが発行した証明書の場合の手順です。Secret を削除するだけでは足りません。API サーバーは、古い証明書を期限まで（最長1年）信頼し続けます。Secret を削除して新しい証明書を発行させ、すべてのレプリカが使い始めるまで待ってから、新しい証明書だけを信頼させます。
+
+```bash
+kubectl delete secret -n lynq-system lynq-webhook-cert
+sleep 30
+
+CA=$(kubectl get secret -n lynq-system lynq-webhook-cert -o jsonpath='{.data.ca\.crt}')
+for kind in validating mutating; do
+  kubectl patch "${kind}webhookconfiguration" "lynq-$kind-webhook-configuration" --type=json -p "[
+    {\"op\":\"replace\",\"path\":\"/webhooks/0/clientConfig/caBundle\",\"value\":\"$CA\"},
+    {\"op\":\"replace\",\"path\":\"/webhooks/1/clientConfig/caBundle\",\"value\":\"$CA\"}]"
+done
 ```
 
 ## LynqHub の同期の失敗 [#hub-sync-failures]

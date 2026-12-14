@@ -1,7 +1,7 @@
 ---
 title: "开发指南"
 description: "在本地构建和测试 Lynq：前提条件、本地集群、make 目标，以及基于 kind 的 E2E 测试。"
-source: "45af1ae1a228"
+source: "f4854566a6f9"
 ---
 在自己的机器上用 `make` 构建 Lynq，并在本地集群上测试。E2E 测试会自动创建 Kind 集群，并在其中运行。
 
@@ -58,10 +58,10 @@ go run ./cmd/main.go --zap-log-level=debug
 - **没有 Webhook 校验**：无效的 LynqForm 会被接受，到调谐时才失败。CRD schema 校验仍然有效。
 - **没有 Webhook 默认值**：CRD schema 里设置的默认值（`api/v1/common_types.go` 里的 `+kubebuilder:default`）仍然有效，只由默认值 Webhook 设置的则不生效。
 
-要测试 Webhook，请连同 cert-manager 一起部署到集群：
+要测试 Webhook，请部署到集群：
 ```bash
 # See Local Development with Minikube guide
-./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
+./scripts/deploy-to-minikube.sh  # Includes webhooks
 ```
 
 `make run` 适合反复修改控制器和调谐逻辑，以及不涉及 Webhook 的调试。
@@ -560,15 +560,8 @@ make generate manifests
 先完成[快速开始](/docs/quickstart)，环境里就有了：
 
 - 一个正在运行的 Minikube 集群（profile 为 `lynq`）；
-- 由安装脚本装好的 cert-manager；
 - 已启用 Webhook 的 Lynq；
 - 一个 MySQL 测试数据库（可选，用于完整测试）。
-
-</Callout>
-
-<Callout type="warn" title="必须安装 cert-manager">
-
-无论用哪种方式安装 Lynq，都需要 cert-manager。安装脚本会自动安装；如果手动搭建环境，请在部署 Operator 之前装好。
 
 </Callout>
 
@@ -679,7 +672,7 @@ make run
 
 <Callout type="warn" title="限制">
 
-- Webhook 不会运行：只有部署到集群内，cert-manager 才能为它提供 TLS 证书。
+- Webhook 不会运行：只有部署到集群内，Webhook 才有 TLS 证书。
 - 准入时没有 Webhook 校验。CRD schema 校验仍然有效，其余错误到调谐时才会暴露。
 - 没有 Webhook 默认值。CRD schema 里的默认值仍然有效。
 - 运行环境与集群内部署不同。
@@ -694,7 +687,7 @@ make run
 
 要测试 Webhook，请部署到集群：
 ```bash
-./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
+./scripts/deploy-to-minikube.sh  # Includes webhooks
 ```
 
 </Callout>
@@ -1013,40 +1006,15 @@ kubectl logs -n lynq-system -l control-plane=controller-manager
 
 # Common issues:
 
-# 1. cert-manager not ready
-kubectl get pods -n cert-manager
-# If pods are not running, wait or check:
-kubectl describe pods -n cert-manager
+# 1. Webhook certificate not issued
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep webhook-cert
 
-# 2. Webhook certificates not ready
-kubectl get certificate -n lynq-system
-# Should show "Ready=True"
-
-# 3. Image not loaded
+# 2. Image not loaded
 minikube -p lynq image ls | grep lynq
 
-# 4. CRDs not installed
+# 3. CRDs not installed
 kubectl get crd | grep lynq
 ```
-
-<Callout type="error" title="cert-manager 必不可少">
-
-如果 Operator Pod 因 Webhook 证书错误而无法启动，多半是 cert-manager 没有安装或尚未就绪。检查：
-
-```bash
-# Verify cert-manager installation
-kubectl get pods -n cert-manager
-
-# Check certificate status
-kubectl get certificate -n lynq-system
-kubectl describe certificate -n lynq-system
-
-# If missing, install cert-manager:
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment/cert-manager-webhook
-```
-
-</Callout>
 
 #### 测试失败 [#tests-failing]
 

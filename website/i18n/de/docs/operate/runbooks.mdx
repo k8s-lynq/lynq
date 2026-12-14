@@ -1,7 +1,7 @@
 ---
 title: "Alert-Runbooks"
 description: "Ein Runbook für jeden Prometheus-Alert von Lynq: was ihn auslöst, wie du die Ursache findest, wie du sie behebst und woran du siehst, dass er erledigt ist."
-source: "7d2f6a7fe2dc"
+source: "d38fb49f39ec"
 ---
 Für jeden Prometheus-Alert von Lynq gibt es hier ein Runbook: mit wahrscheinlichen Ursachen, den Befehlen, die sie bestätigen, und den Schritten zur Behebung.
 
@@ -864,6 +864,36 @@ Ein Hook ist nicht gelaufen, oder Lynq hat seinen Fehler ignoriert. Den Grund ne
 Prüfe, ob die Aufgabe des Hooks anders erledigt wurde. Hat zum Beispiel ein übersprungener
 `postDelete`-Hook einen Datenbank-Branch oder DNS-Eintrag zurückgelassen? Damit Delete-Hooks auch dann laufen,
 wenn du einen Namespace löschst, lösche vorher die LynqNodes oder entferne die Zeilen.
+
+---
+
+## Alerts zum Webhook-Zertifikat [#webhook-certificate-alerts]
+
+### LynqWebhookCertExpiring [#lynqwebhookcertexpiring]
+
+**Alert:** `LynqWebhookCertExpiring`
+**Severity:** Warning
+**Schwelle:** `lynq_webhook_cert_expiry_timestamp_seconds - time() < 90 * 86400` seit mindestens 1 Stunde
+
+#### Beschreibung [#description-19]
+
+Der Operator stellt sein Webhook-Zertifikat für ein Jahr aus und erneuert es 120 Tage vor Ablauf.
+Bleiben weniger als 90 Tage, schlägt die Erneuerung schon seit einem Monat fehl. Ist das Zertifikat
+abgelaufen, lehnt der API-Server jeden Schreibzugriff auf LynqHubs und LynqForms ab. Stellt cert-manager
+das Zertifikat aus, gibt es diese Metrik nicht.
+
+#### Diagnose [#diagnosis-18]
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
+```
+
+#### Behebung [#resolution-19]
+
+Das Log nennt die Anfrage, die fehlschlägt. Ein Fehler `forbidden` heißt, dass der ClusterRole des Operators
+ein Recht fehlt: `get` und `patch` auf seine beiden Webhook-Konfigurationen oder der Zugriff auf Secrets.
+Der Operator versucht es alle 10 Sekunden erneut, ein Neustart ist also nicht nötig. Ist das Secret
+`lynq-webhook-cert` selbst kaputt, lösche es. Der Operator stellt dann ein neues aus. Ist der Schlüssel des Zertifikats kompromittiert, lies [Kompromittierten Schlüssel ersetzen](/docs/operate/troubleshooting#replace-a-leaked-key).
 
 ---
 

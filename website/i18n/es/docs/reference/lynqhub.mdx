@@ -1,7 +1,7 @@
 ---
 title: "Referencia de la API de LynqHub"
 description: "Referencia de la CRD LynqHub: conexiones a bases de datos en spec.source, syncInterval, valueMappings, campos de estado y uso con varios LynqForms."
-source: "39cf1cad7065"
+source: "36f2607d65c5"
 ---
 **Kind:** `LynqHub`  
 **Versión de la API:** `operator.lynq.sh/v1`  
@@ -36,7 +36,7 @@ spec:
   valueMappings:
     uid: string                      # Column mapping for unique node ID (required)
     activate: string                 # Column mapping for activation flag (required)
-    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.3.0
+    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.4.0
 
   extraValueMappings:                # Optional additional column → variable mappings
     planId: subscription_plan        # Available as {{ .planId }} in templates
@@ -83,7 +83,7 @@ Asigna columnas de la base de datos a las dos variables de plantilla obligatoria
 |-----|----------|---------|
 | `uid` | ✓ | Asigna una columna a `.uid`, el identificador único del nodo que se usa en los nombres de los recursos |
 | `activate` | ✓ | Asigna una columna a `.activate`, que indica si la fila está activa |
-| `hostOrUrl` | Obsoleta | Está previsto quitarla en la v1.3.0. Usa `extraValueMappings` y `toHost()` |
+| `hostOrUrl` | Obsoleta | Está previsto quitarla en la v1.4.0. Usa `extraValueMappings` y `toHost()` |
 
 **Valores de `activate` que activan la fila:** `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Con cualquier otro, incluido `NULL`, la fila está inactiva.
 

@@ -1,4 +1,4 @@
-<!-- source: 9a6f0c39989a -->
+<!-- source: 55c11be97890 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
@@ -83,8 +83,6 @@ Vous pouvez aussi choisir ce que deviennent les ressources quand une ligne est s
 par un changement de template ([maxSkew](https://lynq.sh/docs/reference/lynqform)).
 
 ## Installation
-
-Lynq a besoin de [cert-manager](https://lynq.sh/docs/install) dans le cluster.
 
 ```bash
 helm repo add lynq https://k8s-lynq.github.io/lynq

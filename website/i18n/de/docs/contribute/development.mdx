@@ -1,7 +1,7 @@
 ---
 title: "Lokale Entwicklung"
 description: "Lynq lokal bauen und testen: Voraussetzungen, lokaler Cluster, make-Targets und E2E-Tests mit kind."
-source: "45af1ae1a228"
+source: "f4854566a6f9"
 ---
 Mit `make` baust und testest du Lynq auf deinem Rechner gegen einen lokalen Cluster. Die E2E-Suite läuft auf einem kind-Cluster, den sie selbst anlegt.
 
@@ -58,10 +58,10 @@ Mit `make run` läuft der Operator außerhalb des Clusters. Weil dort TLS-Zertif
 - **Keine Validierung durch Webhooks**: Eine ungültige LynqForm wird angenommen und scheitert erst beim Abgleich. Das CRD-Schema wird weiterhin geprüft.
 - **Keine Standardwerte durch Webhooks**: Standardwerte aus dem CRD-Schema (`+kubebuilder:default` in `api/v1/common_types.go`) gelten weiterhin. Standardwerte, die nur der Defaulting-Webhook setzt, fehlen.
 
-Für Tests mit Webhooks deployst du den Operator zusammen mit cert-manager in den Cluster:
+Für Tests mit Webhooks deployst du den Operator in den Cluster:
 ```bash
 # See Local Development with Minikube guide
-./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
+./scripts/deploy-to-minikube.sh  # Includes webhooks
 ```
 
 `make run` eignet sich für schnelle Änderungen an Controller-Logik und Abgleich und für Debugging ohne Webhooks.
@@ -560,15 +560,8 @@ Richte zuerst mit dem [Quickstart](/docs/quickstart) die Minikube-Umgebung ein.
 Arbeite zuerst den [Quickstart](/docs/quickstart) durch. Danach hast du:
 
 - einen laufenden Minikube-Cluster (Profil `lynq`);
-- cert-manager, installiert vom Setup-Skript;
 - Lynq mit aktiven Webhooks;
 - eine MySQL-Testdatenbank (optional, für vollständige Tests).
-
-</Callout>
-
-<Callout type="warn" title="cert-manager ist Pflicht">
-
-Jede Installation braucht cert-manager. Die Setup-Skripte installieren ihn mit. Richtest du alles von Hand ein, installiere cert-manager vor dem Operator.
 
 </Callout>
 
@@ -679,7 +672,7 @@ make run
 
 <Callout type="warn" title="Grenzen">
 
-- Die Webhooks laufen nicht: Für ihre TLS-Zertifikate muss der Operator zusammen mit cert-manager im Cluster laufen.
+- Die Webhooks laufen nicht: Für ihre TLS-Zertifikate muss der Operator im Cluster laufen.
 - Keine Validierung durch Webhooks, wenn du eine Ressource anwendest. Das CRD-Schema wird weiterhin geprüft, alles andere scheitert erst beim Abgleich.
 - Keine Standardwerte durch Webhooks. Standardwerte aus dem CRD-Schema gelten weiterhin.
 - Die Laufzeitumgebung ist eine andere als im Cluster.
@@ -694,7 +687,7 @@ Nicht geeignet für Tests von Webhooks, Validierung, Standardwerten oder Netzwer
 
 Für Tests mit Webhooks deployst du den Operator in den Cluster:
 ```bash
-./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
+./scripts/deploy-to-minikube.sh  # Includes webhooks
 ```
 
 </Callout>
@@ -1013,40 +1006,15 @@ kubectl logs -n lynq-system -l control-plane=controller-manager
 
 # Common issues:
 
-# 1. cert-manager not ready
-kubectl get pods -n cert-manager
-# If pods are not running, wait or check:
-kubectl describe pods -n cert-manager
+# 1. Webhook certificate not issued
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep webhook-cert
 
-# 2. Webhook certificates not ready
-kubectl get certificate -n lynq-system
-# Should show "Ready=True"
-
-# 3. Image not loaded
+# 2. Image not loaded
 minikube -p lynq image ls | grep lynq
 
-# 4. CRDs not installed
+# 3. CRDs not installed
 kubectl get crd | grep lynq
 ```
-
-<Callout type="error" title="Ohne cert-manager geht nichts">
-
-Startet der Operator-Pod nicht und meldet Fehler bei Webhook-Zertifikaten, ist cert-manager wahrscheinlich nicht installiert oder noch nicht Ready. So prüfst du es:
-
-```bash
-# Verify cert-manager installation
-kubectl get pods -n cert-manager
-
-# Check certificate status
-kubectl get certificate -n lynq-system
-kubectl describe certificate -n lynq-system
-
-# If missing, install cert-manager:
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment/cert-manager-webhook
-```
-
-</Callout>
 
 #### Tests schlagen fehl [#tests-failing]
 

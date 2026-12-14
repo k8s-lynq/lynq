@@ -1,7 +1,7 @@
 ---
 title: "配置"
 description: "Lynq Operator 配置参考：控制器启动参数、并发数（LynqNode、LynqHub、LynqForm）和资源限制。"
-source: "1c466bc0f6af"
+source: "f119a62b4285"
 ---
 本文介绍 controller manager 的启动参数。资源层面的配置（LynqHub 连接、LynqForm 策略、模板）见文中各节的链接。
 
@@ -24,8 +24,14 @@ args:
   - --health-probe-bind-address=:8081          # liveness/readiness probes
   - --metrics-secure=true                      # serve metrics over HTTPS
 
-  # TLS (cert-manager provisions these automatically)
-  - --webhook-cert-path=/tmp/k8s-webhook-server/serving-certs
+  # Webhook certificate, issued by the operator and kept in this Secret
+  - --webhook-cert-secret=lynq-webhook-cert
+  - --webhook-validating-config=lynq-validating-webhook-configuration
+  - --webhook-mutating-config=lynq-mutating-webhook-configuration
+  # ...or read from files, such as the ones cert-manager issues (takes precedence)
+  # - --webhook-cert-path=/tmp/k8s-webhook-server/serving-certs
+
+  # Metrics certificate (self-signed when unset)
   - --metrics-cert-path=/tmp/k8s-metrics-server/serving-certs
 
   # Logging

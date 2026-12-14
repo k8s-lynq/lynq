@@ -1,7 +1,7 @@
 ---
 title: "LynqHub API 레퍼런스"
 description: "LynqHub CRD 레퍼런스입니다. spec.source의 데이터베이스 연결, syncInterval, valueMappings, status 필드, 여러 LynqForm을 연결하는 방식을 설명합니다."
-source: "39cf1cad7065"
+source: "36f2607d65c5"
 ---
 **Kind:** `LynqHub`  
 **API 버전:** `operator.lynq.sh/v1`  
@@ -36,7 +36,7 @@ spec:
   valueMappings:
     uid: string                      # Column mapping for unique node ID (required)
     activate: string                 # Column mapping for activation flag (required)
-    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.3.0
+    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.4.0
 
   extraValueMappings:                # Optional additional column → variable mappings
     planId: subscription_plan        # Available as {{ .planId }} in templates
@@ -83,7 +83,7 @@ spec:
 |-----|----------|---------|
 | `uid` | ✓ | `.uid`에 매핑할 컬럼. LynqNode의 고유 식별자이며 리소스 이름에 사용 |
 | `activate` | ✓ | `.activate`에 매핑할 컬럼. 활성 여부 |
-| `hostOrUrl` | 지원 중단 예정 | v1.3.0에서 제거할 예정. `extraValueMappings`와 `toHost()`로 대체 |
+| `hostOrUrl` | 지원 중단 예정 | v1.4.0에서 제거할 예정. `extraValueMappings`와 `toHost()`로 대체 |
 
 **`activate`에서 활성으로 인정하는 값:** `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. `NULL`을 포함한 나머지 값은 모두 비활성입니다.
 

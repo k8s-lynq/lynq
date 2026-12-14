@@ -1,7 +1,7 @@
 ---
 title: "Installation"
-description: "Lynq mit Helm (empfohlen), Kustomize oder aus dem Quellcode auf einem Kubernetes-Cluster mit cert-manager installieren. Außerdem: prüfen, konfigurieren, aktualisieren und deinstallieren."
-source: "2c4d1c9ef0f2"
+description: "Lynq mit Helm (empfohlen), Kustomize oder aus dem Quellcode auf einem Kubernetes-Cluster installieren. Außerdem: prüfen, konfigurieren, aktualisieren und deinstallieren."
+source: "78069f1e95b0"
 ---
 Auf einem Produktions- oder Staging-Cluster installierst du Lynq mit Helm, mit Kustomize oder aus dem Quellcode. Willst du Lynq erst auf einem lokalen kind-Cluster ausprobieren, starte mit dem [Quickstart](/docs/quickstart).
 
@@ -11,23 +11,8 @@ Auf einem Produktions- oder Staging-Cluster installierst du Lynq mit Helm, mit K
 |-----------|----------------|-------|
 | Kubernetes | v1.28 | Ab v1.28 in Produktion im Einsatz. E2E-Tests auf v1.32 bis v1.34 |
 | kubectl | passend zum Cluster | |
-| cert-manager | v1.13.0 | Erforderlich. Stellt die TLS-Zertifikate der Webhooks aus und erneuert sie. |
 
-### cert-manager installieren [#install-cert-manager]
-
-Bevor du Lynq installierst, muss cert-manager laufen. Er stellt die TLS-Zertifikate für die Admission-Webhooks von Lynq aus und erneuert sie:
-
-```bash
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-
-# Wait for all three cert-manager components to be ready
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
-  deployment/cert-manager \
-  deployment/cert-manager-webhook \
-  deployment/cert-manager-cainjector
-```
-
-Läuft cert-manager schon (ab v1.13.0), überspringe diesen Schritt.
+cert-manager ist nicht erforderlich. Nur Releases bis 1.2.1 setzen ihn voraus.
 
 ## Lynq installieren [#install]
 
@@ -58,11 +43,11 @@ Alle Werte stehen in der [README des Helm-Charts](https://github.com/k8s-lynq/ly
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.2.1
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.0
 images:
   - name: lynq
     newName: ghcr.io/k8s-lynq/lynq
-    newTag: 1.2.1
+    newTag: 1.3.0
 ```
 
 ```bash
@@ -70,6 +55,20 @@ kubectl apply -k lynq/
 ```
 
 Behalte das Overlay: Beim [Upgrade](/docs/upgrade#kustomize) änderst du darin `ref` und `newTag`.
+
+### Webhook-Zertifikat [#webhook-certificate]
+
+Der API-Server ruft die Admission-Webhooks von Lynq über TLS auf. Das Zertifikat dafür stellt der Operator selbst aus. Er legt es im Secret `lynq-webhook-cert` ab und erneuert es 120 Tage vor Ablauf.
+
+Was zu tun ist, hängt von deinem Cluster ab:
+
+| Dein Cluster | Was zu tun ist |
+|---|---|
+| Lynq ist neu, mit oder ohne cert-manager | Nichts. Der Operator stellt das Zertifikat aus. |
+| Lynq ist neu, und cert-manager muss das Zertifikat ausstellen | Installiere zuerst [cert-manager](https://cert-manager.io) ab v1.13. Ergänze dann `--set certManager.enabled=true` (Helm) oder nimm `config/certmanager` statt `config/default` (Kustomize). |
+| Lynq 1.2.1 oder älter läuft schon | Lies nach, [wer das Zertifikat nach dem Upgrade ausstellt](/docs/upgrade#cert-manager-is-optional). Entferne cert-manager nicht vor dem Upgrade. |
+
+Hier geht es um das Zertifikat der Webhooks von Lynq selbst. Legen deine LynqForms Ingresses an, deren Zertifikate cert-manager ausstellt (wie im Beispiel [Eigene Domains](/examples/custom-domains)), brauchst du cert-manager dafür weiterhin.
 
 ### Aus dem Quellcode [#from-source]
 
@@ -94,7 +93,7 @@ lynqforms.operator.lynq.sh
 lynqnodes.operator.lynq.sh
 ```
 
-Startet der Operator-Pod immer wieder neu, prüf zuerst die TLS-Zertifikate der Webhooks:
+Wird der Operator-Pod nicht Ready, schau dir zuerst seine Events an und dann den Abschnitt [Webhook-Zertifikat](/docs/operate/troubleshooting#webhook-certificate):
 ```bash
 kubectl describe pod -n lynq-system -l control-plane=controller-manager
 ```
@@ -132,15 +131,15 @@ Die Images gibt es für `linux/amd64` und `linux/arm64` unter einem gemeinsamen 
 
 ## Upgrade [#upgrade]
 
-Die Schritte mit und ohne Helm, der Weg zurück und alles, was sich von 1.1.23 zu 1.2.0 und von 1.2.0 zu 1.2.1 ändert, stehen unter [Upgrade](/docs/upgrade). Das sind die Befehle:
+Die Schritte mit und ohne Helm, der Weg zurück und was sich in jedem Release ändert, stehen unter [Upgrade](/docs/upgrade). Das sind die Befehle:
 
 ```bash
 # Helm: the chart updates the CRDs too
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 -f lynq-values.yaml
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 -f lynq-values.yaml
 
 # Without Helm: CRDs first, then the rest (image tags have no "v")
-kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.2.1"
-kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.2.1 and ghcr.io/k8s-lynq/lynq:1.2.1
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.0"
+kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.3.0 and ghcr.io/k8s-lynq/lynq:1.3.0
 ```
 
 <Callout type="warn" title="Mit einem Chart bis 1.1.23 in einen anderen Namespace installiert?">
@@ -164,7 +163,9 @@ kubectl annotate lynqnodes --all -A lynq.sh/skip-hooks=true
 helm uninstall lynq --namespace lynq-system
 # lynq-system stays (Helm does not delete the namespace); remove it when nothing else lives there:
 # kubectl delete namespace lynq-system
-# or: kubectl delete -k config/default
+# The webhook certificate's Secret stays too (lynq-webhook-cert, or with cert-manager
+# lynq-serving-cert). A later install reuses lynq-webhook-cert.
+# or, for a Kustomize install: kubectl delete -k lynq/
 
 # Remove CRDs — this deletes all LynqHub, LynqForm, and LynqNode resources
 make uninstall
@@ -181,12 +182,7 @@ Helm-Charts bis 1.2.0 ignorieren `crds.keep`. Bei so einem Release löscht auch 
 
 ## Probleme bei der Installation [#troubleshooting-installation]
 
-**`no such file or directory: tls.crt`**: cert-manager ist nicht installiert oder nicht Ready.
-```bash
-kubectl get pods -n cert-manager
-# If missing: install cert-manager (see Prerequisites above)
-kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
-```
+**Der Operator-Pod läuft, wird aber nie Ready**: Er hat noch kein Webhook-Zertifikat. Siehe [Webhook-Zertifikat](/docs/operate/troubleshooting#webhook-certificate).
 
 **`AlreadyExists` bei CRDs**: bei Upgrades normal. Das Apply ist idempotent.
 

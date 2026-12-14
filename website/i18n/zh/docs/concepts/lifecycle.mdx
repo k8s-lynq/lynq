@@ -1,7 +1,7 @@
 ---
 title: "资源生命周期"
 description: "Lynq 资源生命周期的内部机制：跟踪标签、孤儿标记、finalizer、跨命名空间资源和 watch 谓词。"
-source: "f088f041768d"
+source: "c9629ea3e6a7"
 ---
 Lynq 用标签、注解、ownerReference 和 finalizer 跟踪受管资源，据此完成清理、保留和重新接管，其他命名空间里的资源也不例外。
 
@@ -53,7 +53,7 @@ LynqHub 控制器会给它创建的每个 LynqNode CR 加上这些注解，LynqN
 |-----------|-------|---------|
 | `lynq.sh/hubId` | LynqHub 名称 | 该 LynqNode 来自哪个 LynqHub |
 | `lynq.sh/activate` | `"true"`/`"false"` | activate 列的值（字符串形式） |
-| `lynq.sh/hostOrUrl` | URL 或主机列 | 已弃用的模板变量 `.hostOrUrl`（计划在 v1.3.0 移除） |
+| `lynq.sh/hostOrUrl` | URL 或主机列 | 已弃用的模板变量 `.hostOrUrl`（计划在 v1.4.0 移除） |
 | `lynq.sh/extra` | JSON 编码的对象 | 把 `extraValueMappings` 的所有键值放进同一个注解 |
 | `lynq.sh/template-generation` | 整数（取自 `LynqForm.metadata.generation`） | 跟踪滚动更新时，用于发现模板变化 |
 | `lynq.sh/rollout-update-start` | RFC3339 时间戳 | LynqHub 每次重新渲染 LynqNode 的 spec 时写入 |

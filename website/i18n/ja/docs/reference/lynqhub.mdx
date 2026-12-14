@@ -1,7 +1,7 @@
 ---
 title: "LynqHub API リファレンス"
 description: "LynqHub CRD の API リファレンスです。spec.source のデータベース接続、syncInterval、valueMappings、status のフィールド、複数の LynqForm との関係を説明します。"
-source: "39cf1cad7065"
+source: "36f2607d65c5"
 ---
 **Kind**：`LynqHub`  
 **API バージョン**：`operator.lynq.sh/v1`  
@@ -36,7 +36,7 @@ spec:
   valueMappings:
     uid: string                      # Column mapping for unique node ID (required)
     activate: string                 # Column mapping for activation flag (required)
-    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.3.0
+    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.4.0
 
   extraValueMappings:                # Optional additional column → variable mappings
     planId: subscription_plan        # Available as {{ .planId }} in templates
@@ -83,7 +83,7 @@ spec:
 |-----|----------|---------|
 | `uid` | ✓ | `.uid` に割り当てる列。行を一意に識別し、リソースの名前に使う |
 | `activate` | ✓ | `.activate` に割り当てる列。行が有効かどうかを表す |
-| `hostOrUrl` | 非推奨 | v1.3.0 で削除予定。代わりに `extraValueMappings` と `toHost()` を使う |
+| `hostOrUrl` | 非推奨 | v1.4.0 で削除予定。代わりに `extraValueMappings` と `toHost()` を使う |
 
 **`activate` で有効とみなす値**：`1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes`。`NULL` を含め、ほかの値はすべて無効になります。
 

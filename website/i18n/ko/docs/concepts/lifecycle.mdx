@@ -1,7 +1,7 @@
 ---
 title: "리소스 라이프사이클"
 description: "추적 레이블, 고아 표시, finalizer, 다른 네임스페이스의 리소스, watch 조건까지 Lynq가 리소스의 라이프사이클을 관리하는 내부 동작을 설명합니다."
-source: "f088f041768d"
+source: "c9629ea3e6a7"
 ---
 Lynq는 레이블, 어노테이션, ownerReference, finalizer로 리소스를 추적합니다. 이 정보로 다른 네임스페이스에 있는 것까지 포함해 리소스를 정리하거나 남겨 두고, 남겨 둔 리소스를 다시 관리합니다.
 
@@ -53,7 +53,7 @@ LynqHub 컨트롤러가 LynqNode를 만들 때마다 붙이고, LynqNode 컨트�
 |-----------|-------|---------|
 | `lynq.sh/hubId` | LynqHub 이름 | 이 LynqNode를 만든 LynqHub |
 | `lynq.sh/activate` | `"true"`/`"false"` | 활성 여부 컬럼의 값(문자열) |
-| `lynq.sh/hostOrUrl` | URL/호스트 컬럼 | 지원 중단 예정인 템플릿 변수 `.hostOrUrl`의 값(v1.3.0에서 제거 예정) |
+| `lynq.sh/hostOrUrl` | URL/호스트 컬럼 | 지원 중단 예정인 템플릿 변수 `.hostOrUrl`의 값(v1.4.0에서 제거 예정) |
 | `lynq.sh/extra` | JSON으로 인코딩한 오브젝트 | `extraValueMappings`의 모든 키와 값을 어노테이션 하나에 저장 |
 | `lynq.sh/template-generation` | 정수(`LynqForm.metadata.generation`의 값) | 롤아웃을 추적할 때 템플릿 변경을 감지 |
 | `lynq.sh/rollout-update-start` | RFC3339 타임스탬프 | LynqHub가 LynqNode의 spec을 다시 렌더링할 때마다 기록 |

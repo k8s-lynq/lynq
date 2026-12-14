@@ -1,7 +1,7 @@
 ---
 title: "Guía de seguridad"
 description: "Protege tu instalación de Lynq: credenciales de la fuente de datos en Secrets, RBAC del operador, auditoría y aislamiento por nodo con namespaces, NetworkPolicy y ResourceQuota."
-source: "d16b0adbb3cb"
+source: "dc7726a67b77"
 ---
 ## Lista de comprobación [#security-checklist]
 
@@ -11,7 +11,7 @@ Revisa estos puntos antes de usar Lynq en producción:
 - [ ] Los hubs de PostgreSQL mantienen `sslMode: verify-full` (el valor predeterminado), salvo que el servidor sea una instancia local de pruebas. El bloque de MySQL no tiene opción de TLS.
 - [ ] Con SQLite, solo administradores de confianza pueden crear o reemplazar archivos en el directorio del namespace. Móntalo en modo de solo lectura en las réplicas del manager que puedan usarlo. Todos los hubs del namespace pueden consultar sus archivos.
 - [ ] El ClusterRole del operador cubre solo los grupos de API que tus nodos necesitan.
-- [ ] El acceso a `secrets` se limita a los namespaces donde se crean los Secrets de los nodos.
+- [ ] El acceso a `secrets` se limita a los namespaces donde se crean los Secrets de los nodos y a `lynq-system`, donde el operador guarda su certificado de webhook.
 - [ ] La política de auditoría de Kubernetes registra los cambios en los recursos de `operator.lynq.sh`.
 - [ ] Las imágenes de contenedor se analizan en busca de vulnerabilidades.
 - [ ] El modelo de aislamiento entre nodos está decidido (se recomienda un namespace por nodo).
@@ -83,6 +83,7 @@ El RBAC predeterminado de `config/rbac/` le da a la ServiceAccount del operador 
 | `events` | `create`, `patch` | Clúster |
 | `leases` | `get`, `list`, `watch`, `create`, `update`, `patch`, `delete` | `lynq-system` |
 | `secrets` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Clúster |
+| Las `validatingwebhookconfigurations` y `mutatingwebhookconfigurations` del propio Lynq | `get`, `patch` | Solo esos dos objetos, para poner en ellos la CA de su [certificado de webhook](/docs/install#webhook-certificate) |
 
 ### Jobs de los hooks de ciclo de vida [#lifecycle-hook-jobs]
 

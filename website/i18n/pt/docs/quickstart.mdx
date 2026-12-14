@@ -1,7 +1,7 @@
 ---
 title: "Quick Start"
 description: "Rode o Lynq em um cluster kind local com uma pequena tabela MySQL, mude as linhas e veja o Deployment e o Service de cada cliente aparecerem e sumirem. Todas as saídas desta página são reais."
-source: "97ea7d00060e"
+source: "aa8c2baca49f"
 ---
 Aqui você roda o exemplo `customer-web`: uma tabela MySQL com uma linha por cliente e um LynqForm que dá a cada cliente ativo um Deployment e um Service. Depois, muda algumas linhas e vê o cluster acompanhar.
 
@@ -28,13 +28,8 @@ O [cenário no Killercoda](https://killercoda.com/lynq-operator/course/killercod
 
 ### Crie um cluster e instale o Lynq [#create-a-cluster-and-install-lynq]
 
-Os admission webhooks do Lynq usam certificados TLS emitidos pelo cert-manager, então instale o cert-manager primeiro:
-
 ```bash
 kind create cluster --name lynq
-
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment --all
 
 helm repo add lynq https://k8s-lynq.github.io/lynq
 helm install lynq lynq/lynq -n lynq-system --create-namespace --wait
@@ -174,10 +169,9 @@ kubectl describe lynqhub customers -n customers
 kubectl describe lynqnode acme-web -n customers
 ```
 
-**O controller não está rodando.** O cert-manager precisa estar pronto antes:
+**O controller não está rodando.** O log dele diz por quê:
 
 ```bash
-kubectl get pods -n cert-manager
 kubectl logs -n lynq-system deploy/lynq-controller-manager
 ```
 

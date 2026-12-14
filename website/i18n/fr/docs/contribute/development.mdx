@@ -1,7 +1,7 @@
 ---
 title: "Guide de développement"
 description: "Compilez et testez Lynq en local : prérequis, cluster local, cibles make et tests E2E sur Kind."
-source: "45af1ae1a228"
+source: "f4854566a6f9"
 ---
 Compilez et testez Lynq sur votre machine avec `make`, sur un cluster local. La suite E2E tourne sur un cluster Kind qu’elle crée elle-même.
 
@@ -58,10 +58,10 @@ go run ./cmd/main.go --zap-log-level=debug
 - **Pas de validation par webhook** : un LynqForm invalide est accepté et n’échoue qu’à la réconciliation. La validation du schéma des CRD s’applique toujours.
 - **Pas de valeurs par défaut posées par webhook** : celles du schéma des CRD (`+kubebuilder:default` dans `api/v1/common_types.go`) s’appliquent toujours. Celles que seul le webhook définit ne s’appliquent pas.
 
-Pour tester avec les webhooks, déployez dans le cluster avec cert-manager :
+Pour tester avec les webhooks, déployez dans le cluster :
 ```bash
 # See Local Development with Minikube guide
-./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
+./scripts/deploy-to-minikube.sh  # Includes webhooks
 ```
 
 Utilisez `make run` pour travailler sur la logique des contrôleurs et la réconciliation, et pour déboguer sans webhooks.
@@ -560,15 +560,8 @@ Préparez d’abord l’environnement Minikube avec le [Démarrage rapide](/docs
 Suivez d’abord le [Démarrage rapide](/docs/quickstart). Vous avez alors :
 
 - un cluster Minikube démarré (profil `lynq`) ;
-- cert-manager, installé par le script de mise en place ;
 - Lynq déployé avec les webhooks actifs ;
 - une base MySQL de test (facultative, pour des tests complets).
-
-</Callout>
-
-<Callout type="warn" title="cert-manager est obligatoire">
-
-Toute installation a besoin de cert-manager. Les scripts de mise en place l’installent. Si vous faites tout à la main, installez cert-manager avant de déployer l’opérateur.
 
 </Callout>
 
@@ -679,7 +672,7 @@ make run
 
 <Callout type="warn" title="Limites">
 
-- Les webhooks ne tournent pas : leurs certificats TLS demandent un déploiement dans le cluster, avec cert-manager.
+- Les webhooks ne tournent pas : leurs certificats TLS demandent un déploiement dans le cluster.
 - Pas de validation par webhook à l’admission. La validation du schéma des CRD s’applique toujours ; le reste n’échoue qu’à la réconciliation.
 - Pas de valeurs par défaut posées par webhook. Celles du schéma des CRD s’appliquent toujours.
 - L’environnement d’exécution n’est pas celui d’un déploiement dans le cluster.
@@ -694,7 +687,7 @@ Ne l’utilisez pas pour tester les webhooks, la validation, les valeurs par dé
 
 Pour tester avec les webhooks, déployez dans le cluster :
 ```bash
-./scripts/deploy-to-minikube.sh  # Includes cert-manager and webhooks
+./scripts/deploy-to-minikube.sh  # Includes webhooks
 ```
 
 </Callout>
@@ -1013,40 +1006,15 @@ kubectl logs -n lynq-system -l control-plane=controller-manager
 
 # Common issues:
 
-# 1. cert-manager not ready
-kubectl get pods -n cert-manager
-# If pods are not running, wait or check:
-kubectl describe pods -n cert-manager
+# 1. Webhook certificate not issued
+kubectl logs -n lynq-system -l control-plane=controller-manager | grep webhook-cert
 
-# 2. Webhook certificates not ready
-kubectl get certificate -n lynq-system
-# Should show "Ready=True"
-
-# 3. Image not loaded
+# 2. Image not loaded
 minikube -p lynq image ls | grep lynq
 
-# 4. CRDs not installed
+# 3. CRDs not installed
 kubectl get crd | grep lynq
 ```
-
-<Callout type="error" title="cert-manager est indispensable">
-
-Si le pod de l’opérateur ne démarre pas à cause d’erreurs de certificat de webhook, c’est sans doute que cert-manager n’est pas installé ou pas prêt. Vérifiez :
-
-```bash
-# Verify cert-manager installation
-kubectl get pods -n cert-manager
-
-# Check certificate status
-kubectl get certificate -n lynq-system
-kubectl describe certificate -n lynq-system
-
-# If missing, install cert-manager:
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment/cert-manager-webhook
-```
-
-</Callout>
 
 #### Les tests échouent [#tests-failing]
 

@@ -1,7 +1,7 @@
 ---
 title: "PR ごとのプレビュー環境"
 description: "CI から INSERT を1回実行して、PR ごとのプレビュー環境を作ります。行があるのは PR が開いている間だけで、行を削除すればリソースもすべて消えます。"
-source: "dee449baa747"
+source: "b5c86aea0bee"
 ---
 <ExampleStage id="start" />
 
@@ -114,7 +114,7 @@ kubectl get lynqnodes -n lynq-system -w
 
 ## 注意点 [#caveats]
 
-- TLS には cert-manager が必要です。cert-manager がないと、Ingress は作成されますが、証明書は発行されません。TLS なしで使う場合は、`tls:` ブロックと cert-manager のアノテーションを削除してください。
+- Ingress の TLS には cert-manager が必要です（Lynq 自体には不要です）。cert-manager がないと、Ingress は作成されますが、証明書は発行されません。TLS なしで使う場合は、`tls:` ブロックと cert-manager のアノテーションを削除してください。
 - イメージは INSERT の前にプッシュしてください。Lynq は次の同期で Deployment を作成します。そのときイメージがないと、プッシュされるまで Pod は `ImagePullBackOff` のままです。
 - `syncInterval: 30s` は、このフィールドのデフォルト値です。`10s` などに短くすると環境は早くできますが、データベースへのクエリも増えます。コネクションプールが小さい場合は注意してください。
 

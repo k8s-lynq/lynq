@@ -1,7 +1,7 @@
 ---
 title: "Templates debuggen und migrieren"
 description: "Fehler in Lynq-Templates finden: den LynqNode, die Logs und Events prüfen, häufige Meldungen beheben und die veraltete Variable .hostOrUrl ablösen."
-source: "3ad7077626ff"
+source: "7d65a974471b"
 ---
 Macht ein Template nicht, was es soll, helfen drei Quellen: der LynqNode, die Logs des Operators und die Events. Zu den häufigen Fehlermeldungen findest du hier jeweils die Lösung. Der letzte Abschnitt löst die veralteten Variablen `.hostOrUrl` und `.host` ab.
 
@@ -162,9 +162,9 @@ readOnlyRootFilesystem: "{{ .readOnly | bool }}"
 
 ## `.hostOrUrl`/`.host` ablösen [#migration-from-hostorurlhost]
 
-<Callout type="error" title="Soll in v1.3.0 wegfallen">
+<Callout type="error" title="Soll in v1.4.0 wegfallen">
 
-Die Variablen `.hostOrUrl` und `.host` sind seit v1.1.11 veraltet und sollen in v1.3.0 wegfallen.
+Die Variablen `.hostOrUrl` und `.host` sind seit v1.1.11 veraltet und sollen in v1.4.0 wegfallen.
 
 </Callout>
 

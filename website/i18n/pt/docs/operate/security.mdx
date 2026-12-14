@@ -1,7 +1,7 @@
 ---
 title: "Segurança"
 description: "Proteja uma instalação do Lynq: credenciais das fontes de dados em Secrets, RBAC do operator, logs de auditoria e isolamento de cada LynqNode com namespaces, NetworkPolicy e ResourceQuota."
-source: "d16b0adbb3cb"
+source: "dc7726a67b77"
 ---
 ## Checklist de segurança [#security-checklist]
 
@@ -11,7 +11,7 @@ Confira estes pontos antes de colocar o Lynq em produção:
 - [ ] Os hubs PostgreSQL mantêm `sslMode: verify-full` (o padrão), a menos que o servidor seja uma instância local de testes. O bloco do MySQL não tem configuração de TLS.
 - [ ] No SQLite, só administradores de confiança podem criar ou substituir arquivos no diretório do namespace. Monte-o como somente leitura nas réplicas elegíveis do manager. Todos os hubs do namespace podem consultar os arquivos dele.
 - [ ] O ClusterRole do operator cobre só os API groups de que seus LynqNodes precisam.
-- [ ] O acesso a `secrets` se limita aos namespaces em que os Secrets dos LynqNodes são criados.
+- [ ] O acesso a `secrets` se limita aos namespaces em que os Secrets dos LynqNodes são criados e ao `lynq-system`, onde o operator guarda o certificado do webhook.
 - [ ] A política de auditoria do Kubernetes registra as mudanças nos recursos de `operator.lynq.sh`.
 - [ ] As imagens de container passam por varredura de vulnerabilidades.
 - [ ] Um modelo de isolamento dos LynqNodes foi escolhido (o recomendado é um namespace por LynqNode).
@@ -83,6 +83,7 @@ O RBAC padrão, em `config/rbac/`, dá à service account do operator (`lynq-con
 | `events` | `create`, `patch` | Cluster |
 | `leases` | `get`, `list`, `watch`, `create`, `update`, `patch`, `delete` | `lynq-system` |
 | `secrets` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
+| `validatingwebhookconfigurations` e `mutatingwebhookconfigurations` do próprio Lynq | `get`, `patch` | Só esses dois objetos, para a CA do [certificado do webhook](/docs/install#webhook-certificate) |
 
 ### Jobs de hooks de ciclo de vida [#lifecycle-hook-jobs]
 

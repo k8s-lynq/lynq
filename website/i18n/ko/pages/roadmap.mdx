@@ -1,9 +1,14 @@
 ---
 title: "로드맵"
-description: "Lynq 로드맵. v1.0~v1.2에서 완료한 작업(데이터소스, lynq render, 라이프사이클 훅)과 v1.3 이후 계획(LynqNode 샤딩, 고급 멀티 테넌시)을 정리했습니다."
-source: "21264319d6fd"
+description: "Lynq 로드맵. v1.0~v1.3에서 완료한 작업(데이터소스, lynq render, 라이프사이클 훅, cert-manager 없이 실행)과 이후 계획(LynqNode 샤딩, 고급 멀티 테넌시)을 정리했습니다."
+source: "427ad13ff9b4"
 ---
-완료한 작업(v1.0, v1.1, v1.2.1)과 다음 릴리스에 계획한 기능입니다.
+완료한 작업(v1.0, v1.1, v1.2, v1.3.0)과 다음 릴리스에 계획한 기능입니다.
+
+## Lynq가 가려는 방향 [#where-lynq-is-going]
+
+- **오토파일럿.** 버전 업그레이드 말고는 Lynq에 손댈 일이 없어야 합니다. 첫 단계로 Lynq가 Kubernetes와 데이터베이스만으로 동작하게 했습니다. 그래서 이제 cert-manager가 필요 없습니다.
+- **AI가 안전하게 운영할 수 있는 인프라.** Kubernetes 전문 지식 없이 AI로 복잡한 시스템을 운영하는 플랫폼을 Lynq 위에 설계하고 있습니다. Lynq만 쓴다면 이 플랫폼은 필요 없습니다.
 
 ## v1.0 ✅ [#v10-]
 
@@ -74,7 +79,7 @@ source: "21264319d6fd"
 
 - ✅ **`.hostOrUrl` / `.host` 변수 지원 중단 예정** (v1.1.11)
   - `extraValueMappings` + `toHost()` 템플릿 함수로 대체
-  - v1.3.0에서 제거 예정(아래 "호환되지 않는 변경" 참고)
+  - v1.4.0에서 제거 예정(아래 "호환되지 않는 변경" 참고)
 
 - ✅ **의존성 실패 처리와 엄격한 렌더링** (v1.1.14)
   - 의존 리소스가 실패했을 때 리소스를 만들지 정하는 `skipOnDependencyFailure` 필드
@@ -114,7 +119,7 @@ source: "21264319d6fd"
   - Lynq가 시작한 롤아웃을 클러스터의 실제 spec 변경으로 감지
   - 멈춘 롤아웃을 `progressDeadlineSeconds`로 보고하고, 복구 중인 LynqNode를 실패로 세지 않음
 
-## v1.2 [#v12]
+## v1.2 ✅ [#v12-]
 
 <Callout type="info" title="주요 목표">
 
@@ -146,27 +151,57 @@ source: "21264319d6fd"
   - LynqForm에서 빠진 NetworkPolicy, HPA, PDB 정리
   - 리소스의 `spec.metadata`에 지정한 레이블과 어노테이션을 클러스터에 반영하고, 웹훅이 이름과 메타데이터 템플릿의 매핑 변수를 허용
 
-- [ ] PostgreSQL 쿼리 최적화
-
-- [ ] **메트릭 대시보드 강화**
-  - 여러 LynqNode의 메트릭 시각화
-  - 성능 분석
-
-### 개선 [#improvements]
-- [ ] 오류 메시지 개선
-- [ ] 성능 최적화
-- [ ] 템플릿 함수 확장
-- [ ] 문서 예제 개선
-
 ## v1.3 [#v13]
 
 <Callout type="info" title="주요 목표">
 
-확장성과 고급 멀티 테넌시 기능
+필요한 외부 도구 줄이기(오토파일럿의 첫 단계)
 
 </Callout>
 
 ### 새 기능 [#new-features-2]
+
+- ✅ **cert-manager 없이 실행** (v1.3.0)
+  - 오퍼레이터가 웹훅 인증서를 직접 발급하고 갱신
+  - 기존 Helm 설치는 직접 옮기기 전까지 cert-manager를 계속 사용
+
+## v1.4 [#v14]
+
+### 호환되지 않는 변경 [#breaking-changes]
+
+<Callout type="error" title="v1.4.0의 호환되지 않는 변경">
+
+지원 중단을 예고한 다음 기능을 v1.4.0에서 제거합니다.
+
+</Callout>
+
+- [ ] **`.hostOrUrl`과 `.host` 변수 제거**
+  - **지원 중단 예고**: v1.1.11
+  - **제거**: v1.4.0
+  - **필요한 조치**: `extraValueMappings` + `toHost()` 템플릿 함수로 바꾸세요
+  - **영향**: `valueMappings.hostOrUrl`을 쓰는 LynqHub는 검증에 실패합니다
+  - **마이그레이션 방법**:
+    ```yaml
+    # Before (deprecated - will fail in v1.4.0)
+    valueMappings:
+      uid: node_id
+      hostOrUrl: domain_url  # ❌ Removed
+      activate: is_active
+
+    # After (v1.4.0+)
+    valueMappings:
+      uid: node_id
+      activate: is_active
+    extraValueMappings:
+      nodeUrl: domain_url    # ✅ Use extraValueMappings
+
+    # In templates: {{ .nodeUrl | toHost }}
+    ```
+  - **제거하는 이유**: 호스트나 URL을 반드시 매핑하게 하면 웹 호스팅에만 맞는 구조가 됩니다. 이 변수를 없애면 허브는 템플릿에서 쓰는 컬럼만 매핑하면 됩니다
+
+## 이후 계획 [#later]
+
+버전을 정하지 않은 계획입니다.
 
 - [ ] **대규모 환경을 위한 LynqNode 샤딩**
   - 여러 오퍼레이터 인스턴스에 LynqNode 워크로드를 수평 분산
@@ -184,43 +219,14 @@ source: "21264319d6fd"
   - LynqNode별 속도 제한
   - 커스텀 태그로 LynqNode 분류와 필터링
 
-### 호환되지 않는 변경 [#breaking-changes]
+- [ ] **실패한 리소스 표시** ([#29](https://github.com/k8s-lynq/lynq/issues/29))
+  - LynqNode의 status에 실패한 리소스 수뿐 아니라 ID 목록도 표시
 
-<Callout type="error" title="v1.3.0의 호환되지 않는 변경">
+- [ ] **`activate` 컬럼을 선택 사항으로** ([#21](https://github.com/k8s-lynq/lynq/issues/21))
+  - 컬럼이 없으면 모든 행이 활성 행
 
-지원 중단을 예고한 다음 기능을 v1.3.0에서 제거합니다.
-
-</Callout>
-
-- [ ] **`.hostOrUrl`과 `.host` 변수 제거**
-  - **지원 중단 예고**: v1.1.11
-  - **제거**: v1.3.0
-  - **필요한 조치**: `extraValueMappings` + `toHost()` 템플릿 함수로 바꾸세요
-  - **영향**: `valueMappings.hostOrUrl`을 쓰는 LynqHub는 검증에 실패합니다
-  - **마이그레이션 방법**:
-    ```yaml
-    # Before (deprecated - will fail in v1.3.0)
-    valueMappings:
-      uid: node_id
-      hostOrUrl: domain_url  # ❌ Removed
-      activate: is_active
-
-    # After (v1.3.0+)
-    valueMappings:
-      uid: node_id
-      activate: is_active
-    extraValueMappings:
-      nodeUrl: domain_url    # ✅ Use extraValueMappings
-
-    # In templates: {{ .nodeUrl | toHost }}
-    ```
-  - **제거하는 이유**: 호스트나 URL을 반드시 매핑하게 하면 웹 호스팅에만 맞는 구조가 됩니다. 이 변수를 없애면 허브는 템플릿에서 쓰는 컬럼만 매핑하면 됩니다
-
-### 개선 [#improvements-1]
-- [ ] LynqNode가 많을 때의 reconcile 성능 개선
-- [ ] 상태 보고와 집계 개선
-- [ ] 데이터베이스 쿼리 배치 최적화
-- [ ] 확장 관련 메트릭과 권장 설정 개선
+- [ ] **날짜로 행 활성화** ([#31](https://github.com/k8s-lynq/lynq/issues/31))
+  - 템플릿 표현식으로 행의 활성 여부를 결정(예: 체험 기간이 끝날 때까지만 활성)
 
 ## 로드맵에 참여하기 [#contributing-to-roadmap]
 

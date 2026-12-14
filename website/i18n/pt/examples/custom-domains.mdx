@@ -1,7 +1,7 @@
 ---
 title: "Domínios personalizados"
 description: "O domínio de cada cliente a partir de colunas do banco: o Lynq cria o Ingress, o ExternalDNS cria o registro DNS e o cert-manager emite o certificado TLS."
-source: "b17ce663b05d"
+source: "6032ac08febd"
 ---
 <ExampleStage id="start" />
 
@@ -23,7 +23,7 @@ O LynqHub abaixo lê a tabela a cada minuto (`syncInterval: 1m`), então o Lynq 
 
 ## Pré-requisitos [#prerequisites]
 
-Antes de começar, instale o cert-manager e o ExternalDNS no cluster. O passo a passo está em [Integração com o ExternalDNS](/docs/integrations/external-dns).
+Antes de começar, instale o cert-manager e o ExternalDNS no cluster. O Lynq em si não precisa do cert-manager; este exemplo precisa, para os certificados dos domínios dos seus clientes. O passo a passo está em [Integração com o ExternalDNS](/docs/integrations/external-dns).
 
 ```bash
 # Verify both are running before proceeding

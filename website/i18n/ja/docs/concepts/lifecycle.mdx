@@ -1,7 +1,7 @@
 ---
 title: "リソースのライフサイクル"
 description: "Lynq がリソースを管理する仕組みです。追跡用のラベル、孤立リソースの目印、ファイナライザー、Namespace をまたぐリソース、監視の条件を説明します。"
-source: "f088f041768d"
+source: "c9629ea3e6a7"
 ---
 Lynq は、管理するリソースをラベル、アノテーション、ownerReference、ファイナライザーで追跡します。リソースを片付ける、残す、管理に戻すといった処理は、別の Namespace にあるものも含めて、これらをもとに行います。
 
@@ -53,7 +53,7 @@ LynqHub コントローラーは、作成するすべての LynqNode CR に次�
 |-----------|-------|---------|
 | `lynq.sh/hubId` | LynqHub の名前 | この LynqNode の作成元の LynqHub |
 | `lynq.sh/activate` | `"true"`/`"false"` | 有効かどうかを示す列の値（文字列） |
-| `lynq.sh/hostOrUrl` | URL またはホストの列 | 非推奨のテンプレート変数 `.hostOrUrl`（v1.3.0 で削除予定） |
+| `lynq.sh/hostOrUrl` | URL またはホストの列 | 非推奨のテンプレート変数 `.hostOrUrl`（v1.4.0 で削除予定） |
 | `lynq.sh/extra` | JSON 形式のオブジェクト | `extraValueMappings` のすべてのキーと値を、1つのアノテーションにまとめたもの |
 | `lynq.sh/template-generation` | 整数（`LynqForm.metadata.generation` の値） | ロールアウトの追跡で、テンプレートの変更を検出する |
 | `lynq.sh/rollout-update-start` | RFC3339 形式の時刻 | LynqHub が LynqNode の spec をレンダリングし直すたびに記録する |

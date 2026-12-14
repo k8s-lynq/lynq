@@ -49,7 +49,7 @@ rollout, hook, namespace, runbook, stack, flag, log, finalizer, owner reference,
 Server-Side Apply, chart, release (of Helm), workflow names, plugin, token, pool, script, backend.
 
 Gender: **el** LynqNode, Deployment, Pod, Job, Service, Secret, ConfigMap, hook, rollout, webhook,
-namespace, log, chart, stack, commit · **la** CRD, CLI, CI, API, URL, NetworkPolicy, ServiceAccount, release.
+namespace, log, chart, stack, commit · **la** CRD, CA (autoridad de certificación), CLI, CI, API, URL, NetworkPolicy, ServiceAccount, release.
 
 ## Terms
 

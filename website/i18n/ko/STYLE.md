@@ -85,6 +85,7 @@ Server-Side Apply, GitOps, watch, informer, hash, Infrastructure as Data, produc
 | policy | 정책 | 폴리시 |
 | dependency (the relation / the resource) | 의존성 / 의존 리소스 | 종속성 |
 | dependent | 의존하는 리소스 | 종속 리소스 |
+| dependency on another tool (cert-manager) | 필요한 외부 도구 | 의존성 (that is `dependIds`) |
 | readiness | 준비 상태 | 준비성 |
 | Ready / Degraded (a condition) | Ready / Degraded | 성능 저하, 저하됨 |
 | garbage collection | 가비지 컬렉션 | 쓰레기 수집 |

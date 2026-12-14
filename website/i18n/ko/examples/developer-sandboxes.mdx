@@ -1,7 +1,7 @@
 ---
 title: "개발자 샌드박스 환경"
 description: "계정 테이블을 읽어 개발자 계정마다 Kubernetes 샌드박스를 만듭니다. 계정이 생기면 만들고, 요금제가 바뀌면 업데이트하고, 계정이 해지되면 삭제합니다."
-source: "ee32b57ed7d8"
+source: "7cf632e5c1aa"
 ---
 <ExampleStage id="start" />
 
@@ -108,7 +108,7 @@ kubectl get deployment acct-1234abc-api -n sandbox-acct-1234abc \
 
 - 누구에게 샌드박스를 줄지는 데이터베이스 뷰가 정합니다. `closed_at IS NOT NULL`이거나 `is_active = FALSE`이면 뷰에서 계정이 빠지고, Lynq가 샌드박스를 삭제합니다. 애플리케이션이 두 필드를 일관되게 기록해야 합니다.
 - 요금제 변경은 다음 동기화 때 Deployment에 반영됩니다. 최대 `syncInterval`(1m)만큼 걸립니다. 너무 느리면 `syncInterval`을 줄이세요.
-- TLS를 쓰려면 cert-manager가 필요합니다. cert-manager가 없으면 Ingress는 생기지만 유효한 인증서가 없습니다. cert-manager 설정은 [커스텀 도메인](/examples/custom-domains)에서 다룹니다.
+- Ingress에 TLS를 쓰려면 cert-manager가 필요합니다. Lynq 자체에는 필요 없습니다. cert-manager가 없으면 Ingress는 생기지만 유효한 인증서가 없습니다. cert-manager 설정은 [커스텀 도메인](/examples/custom-domains)에서 다룹니다.
 
 ## 함께 보기 [#see-also]
 

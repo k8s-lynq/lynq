@@ -1,7 +1,7 @@
 ---
 title: "アラートのランブック"
 description: "Lynq の Prometheus アラートごとのランブック。発報する条件、原因の調べ方、対処、解消したことの確認方法をまとめています。"
-source: "7d2f6a7fe2dc"
+source: "d38fb49f39ec"
 ---
 Lynq の Prometheus アラートごとに、考えられる原因、原因を調べるコマンド、対処の手順をまとめています。
 
@@ -836,6 +836,30 @@ kubectl get pods -n <namespace> -l job-name=<job-name>
 #### 対処 [#resolution-18]
 
 フックの処理が、別の方法で済んでいるか確認します。たとえば `postDelete` フックがスキップされた場合は、データベースのブランチや DNS レコードが残っていないか調べます。Namespace を削除するときにも削除時のフックを実行したいなら、先に LynqNode を削除するか、行を削除してください。
+
+---
+
+## Webhook 証明書のアラート [#webhook-certificate-alerts]
+
+### LynqWebhookCertExpiring [#lynqwebhookcertexpiring]
+
+**アラート名**：`LynqWebhookCertExpiring`
+**重大度**：Warning
+**発報条件**：`lynq_webhook_cert_expiry_timestamp_seconds - time() < 90 * 86400` が1時間以上続く
+
+#### 説明 [#description-19]
+
+オペレーターは、有効期間1年の Webhook 証明書を発行し、期限の120日前に更新します。残りが90日を切っているなら、更新が1か月失敗し続けていることになります。証明書の期限が切れると、API サーバーは LynqHub と LynqForm への書き込みをすべて拒否します。cert-manager が証明書を発行している場合、このメトリクスは報告されません。
+
+#### 診断 [#diagnosis-18]
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
+```
+
+#### 対処 [#resolution-19]
+
+失敗しているリクエストは、ログでわかります。`forbidden` エラーなら、オペレーターの ClusterRole に権限が足りません。必要なのは、2つの Webhook 設定に対する `get` と `patch`、それに Secret へのアクセスです。オペレーターは10秒ごとに再試行するので、再起動は不要です。Secret `lynq-webhook-cert` 自体が壊れている場合は、削除すればオペレーターが新しく発行します。鍵が漏れた場合は、[漏れた鍵を置き換える](/docs/operate/troubleshooting#replace-a-leaked-key)を参照してください。
 
 ---
 

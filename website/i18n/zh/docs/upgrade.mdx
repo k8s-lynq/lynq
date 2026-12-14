@@ -1,7 +1,7 @@
 ---
 title: "升级"
-description: "用 Helm 或普通清单（Kustomize、kubectl）升级 Lynq：升级步骤、前后要检查的内容、回滚方法，以及从 1.1.23 到 1.2.0、从 1.2.0 到 1.2.1 的变化。"
-source: "5a7c6dfcde4e"
+description: "用 Helm 或普通清单（Kustomize、kubectl）升级 Lynq：升级步骤、前后要检查的内容、回滚方法，以及 1.2.0、1.2.1 和 1.3.0 的变化。"
+source: "6667588eff89"
 ---
 升级会替换两样东西：三个 CRD 和控制器的 Deployment。LynqHub、LynqForm、LynqNode 以及 LynqNode 创建的资源都原样保留，由新控制器接手并调谐。大多数资源的 `lynq.sh/applied-hash` 仍然一致，所以不用重新应用。
 
@@ -9,12 +9,12 @@ source: "5a7c6dfcde4e"
 
 ## 升级之前 [#before-you-upgrade]
 
-1. **阅读版本说明**：在 [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md) 里查看当前版本到目标版本之间的每个版本。从 1.2.0 到 1.2.1，见下文的[从 1.2.0 升级到 1.2.1](#upgrading-from-120-to-121)；从 1.1.23 到 1.2.0，见[从 1.1.23 升级到 1.2.0](#upgrading-from-11x-to-120)。
+1. **阅读版本说明**：在 [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md) 里查看当前版本到目标版本之间的每个版本。从 1.2.1 到 1.3.0，见下文的[从 1.2.1 升级到 1.3.0](#upgrading-from-121-to-130)；从 1.2.0 到 1.2.1，见[从 1.2.0 升级到 1.2.1](#upgrading-from-120-to-121)；从 1.1.23 到 1.2.0，见[从 1.1.23 升级到 1.2.0](#upgrading-from-11x-to-120)。
 2. **备份 LynqHub 和 LynqForm**：LynqNode 由它们生成，有这两样就能重建：
    ```bash
    kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml
    ```
-3. **确认 cert-manager 正在运行**：和安装时一样，升级过程中 Webhook 也需要它：
+3. **如果 Lynq 使用 cert-manager，确认它正在运行**：用 1.2.1 或更早版本安装的 Lynq 都在用它。升级前不要删除 cert-manager，并查看[升级后由谁签发证书](#cert-manager-is-optional)：有些安装方式会在升级过程中改用 Operator 的证书。
    ```bash
    kubectl get pods -n cert-manager
    ```
@@ -69,11 +69,11 @@ helm search repo lynq/lynq --versions
 ### 预览升级（可选） [#preview-the-upgrade-optional]
 
 ```bash
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
   -f lynq-values.yaml --dry-run=server
 ```
 
-`--dry-run=server`（Helm 3.13+）会连接集群渲染 Chart，命名空间查询也会照常执行。请检查输出里有没有意料之外的 `kind: Namespace`。
+`--dry-run=server`（Helm 3.13+）会连接集群渲染 Chart，命名空间查询也会照常执行。请检查输出里有没有意料之外的 `kind: Namespace`。输出里如果有 `kind: Certificate`，说明 Webhook 证书仍由 cert-manager 签发。
 
 </Step>
 <Step>
@@ -81,7 +81,7 @@ helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
 ### 升级 [#upgrade]
 
 ```bash
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
   -f lynq-values.yaml
 ```
 
@@ -110,11 +110,11 @@ helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
 
 ## 不使用 Helm 升级 [#upgrade-without-helm]
 
-如果是用 `kubectl apply -k`（Kustomize）安装的，或者在源码目录里用 `make deploy` 安装的，请按这里操作。`config/default` 包含全部内容：CRD、RBAC、Webhook、cert-manager 的 `Issuer` 和 `Certificate`、`lynq-system` 命名空间，以及控制器的 Deployment。
+如果是用 `kubectl apply -k`（Kustomize）安装的，或者在源码目录里用 `make deploy` 安装的，请按这里操作。`config/default` 包含全部内容：CRD、RBAC、Webhook、`lynq-system` 命名空间，以及控制器的 Deployment。
 
 <Callout type="warn" title="务必指定镜像">
 
-直接使用 `config/default` 时，控制器的镜像是 `lynq:latest`，任何镜像仓库里都没有，Pod 会停在 `ImagePullBackOff`。请务必把镜像设为某个发布版本的标签。镜像标签**不带** `v` 前缀（`ghcr.io/k8s-lynq/lynq:1.2.1`），而 Git 引用**要带**（`?ref=v1.2.1`）。
+直接使用 `config/default` 时，控制器的镜像是 `lynq:latest`，任何镜像仓库里都没有，Pod 会停在 `ImagePullBackOff`。请务必把镜像设为某个发布版本的标签。镜像标签**不带** `v` 前缀（`ghcr.io/k8s-lynq/lynq:1.3.0`），而 Git 引用**要带**（`?ref=v1.3.0`）。
 
 </Callout>
 
@@ -131,12 +131,14 @@ helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.2.1
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.0
 images:
   - name: lynq
     newName: ghcr.io/k8s-lynq/lynq
-    newTag: 1.2.1
+    newTag: 1.3.0
 ```
+
+从 1.3.0 起，`config/default` 不再使用 cert-manager。要继续使用 cert-manager，把这里的 `config/default` 换成 `config/certmanager`。
 
 如果用 `kubectl edit` 改过集群里的 Deployment（启动参数、资源、副本数），请把这些改动以 `patches` 的形式写进 overlay，否则 `kubectl apply` 会把它们改回清单里的值。
 
@@ -146,7 +148,7 @@ images:
 ### 先升级 CRD [#upgrade-the-crds-first]
 
 ```bash
-kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.2.1"
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.0"
 ```
 
 输出会显示 `configured` 或 `unchanged`：CRD 原地更新，你的资源不受影响。
@@ -175,10 +177,12 @@ kubectl apply -k lynq/
 
 ```bash
 git fetch --tags
-git checkout v1.2.1
+git checkout v1.3.0
 make install                                  # CRDs
-make deploy IMG=ghcr.io/k8s-lynq/lynq:1.2.1   # everything else
+make deploy IMG=ghcr.io/k8s-lynq/lynq:1.3.0   # everything else
 ```
+
+`make deploy` 应用的是 `config/default`，因此从 1.3.0 起，Webhook 证书由 Operator 签发。
 
 `make deploy` 会运行 `kustomize edit set image`，改动工作目录里的 `config/manager/kustomization.yaml`。不要提交这个改动。
 
@@ -188,10 +192,10 @@ make deploy IMG=ghcr.io/k8s-lynq/lynq:1.2.1   # everything else
 
 ```bash
 kubectl set image -n lynq-system deployment/lynq-controller-manager \
-  manager=ghcr.io/k8s-lynq/lynq:1.2.1
+  manager=ghcr.io/k8s-lynq/lynq:1.3.0
 ```
 
-从 1.2.0 到 1.2.1，LynqForm 和 LynqNode 的 CRD 有变化；从 1.1.23 到 1.2.0，只有 LynqHub 的 CRD 有变化。这两种情况都要先按上面的步骤升级 CRD，再执行 `kubectl set image`。从更早的 1.1.x 升级时，请应用整个 overlay。只换镜像会漏掉两个版本之间 RBAC 或 Webhook 的变化，控制器运行时就会报 `Forbidden` 或 Webhook 错误。
+从 1.2.1 到 1.3.0，新镜像可以继续在 1.2.1 的清单上运行，仍然使用 cert-manager。从 1.2.0 到 1.2.1，LynqForm 和 LynqNode 的 CRD 有变化；从 1.1.23 到 1.2.0，只有 LynqHub 的 CRD 有变化。后两种情况都要先按上面的步骤升级 CRD，再执行 `kubectl set image`。从更早的 1.1.x 升级时，请应用整个 overlay。只换镜像会漏掉两个版本之间 RBAC 或 Webhook 的变化，控制器运行时就会报 `Forbidden` 或 Webhook 错误。
 
 ## 升级之后 [#after-the-upgrade]
 
@@ -201,7 +205,7 @@ kubectl rollout status -n lynq-system deployment/lynq-controller-manager
 kubectl get deployment -n lynq-system lynq-controller-manager \
   -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
 
-# The CRDs are the new ones (1.2.1 prints "object", 1.2.0 and earlier print an empty line)
+# The CRDs are the new ones (1.2.1 and later print "object", 1.2.0 and earlier print an empty line)
 kubectl get crd lynqforms.operator.lynq.sh \
   -o jsonpath='{.spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.hooks.type}{"\n"}'
 
@@ -211,7 +215,7 @@ kubectl get lynqnodes -A
 kubectl logs -n lynq-system deployment/lynq-controller-manager --tail=100
 ```
 
-对比升级前后每个 LynqHub 的 `READY` 和 `FAILED` 数量。升级后 `FAILED` 突然变多，通常是版本说明里列出的某项行为变化引起的，并不是升级出了问题。1.2.1 和 1.2.0 的变化见下文。
+对比升级前后每个 LynqHub 的 `READY` 和 `FAILED` 数量。升级后 `FAILED` 突然变多，通常是版本说明里列出的某项行为变化引起的，并不是升级出了问题。1.2.0 及之后版本的变化见下文。
 
 ## 回滚 [#rolling-back]
 
@@ -221,6 +225,8 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager --tail=100
 | Kustomize | 把 `ref` 和 `newTag` 改回去，再 `kubectl apply -k lynq/` | 旧的控制器**和** CRD |
 | 只换镜像 | `kubectl rollout undo -n lynq-system deployment/lynq-controller-manager` | 只有控制器，CRD 仍是新的 |
 
+从 1.3.0 回滚到 1.2.1 时，cert-manager 必须在运行。在它把 CA 写回去之前，LynqHub 和 LynqForm 的写入可能被拒绝。
+
 如果回滚会跨过某个新增了 CRD 字段的版本，请先去掉旧版本读不了的内容：
 
 从 1.2.1 回滚到 1.2.0 时，先从所有 LynqForm 中去掉 `spec.hooks` 和 `spec.rollout.restartedAt`。1.2.0 的 CRD 没有这些字段，会被 API Server 丢弃，钩子不再运行，下一次滚动重启也不会发生。
@@ -228,6 +234,99 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager --tail=100
 从 1.2.0 回滚到 1.1.x 时，先把 `source.type: postgresql` 或 `sqlite` 的 LynqHub 改回 MySQL，或者删除。1.1.x 的 CRD 没有这些字段，会被 API Server 丢弃，1.1.x 的控制器也就无法同步这些 LynqHub。
 
 除此之外，旧控制器配新 CRD（只回滚镜像）是安全的：1.2.0 的 CRD 是 1.1.23 的超集。
+
+## 从 1.2.1 升级到 1.3.0 [#upgrading-from-121-to-130]
+
+Kubernetes 最低版本不变（v1.28）。
+
+### cert-manager 变为可选 [#cert-manager-is-optional]
+
+Operator 现在可以自己签发和续期 Webhook 证书。升级后由谁签发，取决于安装方式：
+
+| 安装方式 | 升级后 |
+|---|---|
+| Helm，或 Flux `HelmRelease` | 和以前一样，由 cert-manager 签发。何时迁移由你决定。 |
+| Helm，且 values 中设置了 `certManager.enabled: false` | Operator |
+| Argo CD，或其他运行 `helm template` 的工具 | Operator，除非 values 中设置了 `certManager.enabled: true` |
+| Kustomize `config/default`，或 `make deploy` | Operator。要继续使用 cert-manager，在 overlay 中改用 `config/certmanager`。 |
+| 只换镜像 | 和以前一样，由 cert-manager 签发 |
+
+LynqHub、LynqForm、LynqNode 以及它们创建的资源都不会变化，CRD 字段和 Webhook 接受哪些对象也不变。
+
+Operator 的 ClusterRole 新增了对 Lynq 两个 Webhook 配置的 `get` 和 `patch` 权限。设置了 `rbac.create=false` 时，请在迁移前自己授予这些权限；如果你的角色没有 `lynq-system` 中 Secret 的 `get`、`create` 和 `update` 权限，也要一并授予。如果某个 Kustomize patch 替换了 manager 的整个 `args` 列表，新增的三个 `--webhook-*` 参数就会丢失，新 Pod 会一直无法 Ready。请把这些参数加进 patch（见[配置](/docs/reference/configuration#controller-flags)）。另外，现在 Operator 的 Pod 要等 Webhook 服务器能够响应才会 Ready，使用 cert-manager 时也一样。
+
+### 告警规则 [#alert-rules]
+
+1.3.0 新增了 `LynqWebhookCertExpiring` 告警。请重新应用告警规则：
+
+```bash
+kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.3.0/config/prometheus/alerts.yaml
+```
+
+### 停用 cert-manager [#stop-using-cert-manager]
+
+先升级，最后再删除 cert-manager。
+
+<Steps>
+<Step>
+
+#### 升级 [#upgrade-1]
+
+```bash
+# Helm
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
+  -f lynq-values.yaml --set certManager.enabled=false
+
+# Kustomize: your overlay on config/default
+kubectl apply -k lynq/
+```
+
+如果 `lynq-values.yaml` 中设置了 `certManager.enabled: true`，请直接在文件里修改。替换 Pod 期间，新旧证书都受信任，写入不会因证书被拒绝。不过，Pod 停止的那一刻，写入仍可能连接失败，重试即可。集群中已有的资源不受影响。
+
+</Step>
+<Step>
+
+#### 检查 [#check]
+
+```bash
+kubectl rollout status -n lynq-system deployment/lynq-controller-manager
+kubectl get secret -n lynq-system lynq-webhook-cert
+
+# Calls the webhook and saves nothing: no error means that the certificate works
+kubectl annotate lynqhub <name> -n <namespace> lynq-check=1 --dry-run=server
+```
+
+要回退，见[回滚](#rolling-back)。回滚需要 cert-manager，所以最后再卸载它。
+
+</Step>
+<Step>
+
+#### 清理 [#clean-up]
+
+```bash
+# Helm: what cert-manager leaves behind
+kubectl delete secret -n lynq-system lynq-serving-cert
+
+# Kustomize: kubectl apply does not delete what the manifests no longer contain
+kubectl delete -n lynq-system certificate/lynq-serving-cert issuer/lynq-selfsigned-issuer secret/webhook-server-cert
+```
+
+只有集群中没有其他组件（包括 LynqForm 创建的 Ingress）在用 cert-manager 时，才能卸载它。查看哪些地方在用：
+
+```bash
+kubectl get certificates.cert-manager.io -A
+```
+
+连同 CRD 一起卸载 cert-manager，会删除这个列表中的所有 Certificate，这些 TLS 证书也不再续期。
+
+</Step>
+</Steps>
+
+**如果已经先删除了 cert-manager**，`helm upgrade` 会报错 `no matches for kind "Certificate"`，因为 release 中仍有一个 Certificate。先安装 cert-manager 的 CRD，按上面的步骤升级，再删除这些 CRD：
+
+```bash
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.16.3/cert-manager.crds.yaml
+```
 
 ## 从 1.2.0 升级到 1.2.1 [#upgrading-from-120-to-121]
 

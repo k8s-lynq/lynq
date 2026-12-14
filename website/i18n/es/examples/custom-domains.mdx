@@ -1,7 +1,7 @@
 ---
 title: "Dominios propios"
 description: "Un dominio propio por LynqNode a partir de columnas de la base de datos: Lynq crea el Ingress; ExternalDNS, el registro DNS; y cert-manager, el certificado TLS."
-source: "b17ce663b05d"
+source: "6032ac08febd"
 ---
 <ExampleStage id="start" />
 
@@ -23,7 +23,7 @@ El LynqHub de este ejemplo lee la tabla cada minuto (`syncInterval: 1m`), así q
 
 ## Requisitos [#prerequisites]
 
-Instala primero cert-manager y ExternalDNS en tu clúster. Los pasos están en [Integración con ExternalDNS](/docs/integrations/external-dns).
+Instala primero cert-manager y ExternalDNS en tu clúster. Lynq no necesita cert-manager; este ejemplo sí, para los certificados de los dominios de tus clientes. Los pasos están en [Integración con ExternalDNS](/docs/integrations/external-dns).
 
 ```bash
 # Verify both are running before proceeding

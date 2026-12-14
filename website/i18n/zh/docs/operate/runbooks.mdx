@@ -1,7 +1,7 @@
 ---
 title: "告警处理手册"
 description: "Lynq 每条 Prometheus 告警的处理手册：什么情况会触发、如何诊断、如何处理，以及如何确认已恢复。"
-source: "7d2f6a7fe2dc"
+source: "d38fb49f39ec"
 ---
 Lynq 的每条 Prometheus 告警在这里都有处理手册，包括可能的原因、用来确认原因的命令和处理步骤。
 
@@ -836,6 +836,30 @@ kubectl get pods -n <namespace> -l job-name=<job-name>
 #### 处理 [#resolution-18]
 
 检查钩子本该做的事是否已经用其他方式完成。例如 `postDelete` 钩子被跳过时，确认没有留下数据库分支或 DNS 记录。如果删除命名空间时仍要运行删除钩子，请先删除 LynqNode（或数据行）。
+
+---
+
+## Webhook 证书告警 [#webhook-certificate-alerts]
+
+### LynqWebhookCertExpiring [#lynqwebhookcertexpiring]
+
+**告警名称**：`LynqWebhookCertExpiring`
+**级别**：Warning
+**触发条件**：`lynq_webhook_cert_expiry_timestamp_seconds - time() < 90 * 86400` 持续 1 小时以上
+
+#### 说明 [#description-19]
+
+Operator 签发的 Webhook 证书有效期为一年，在到期前 120 天续期。剩余不到 90 天，说明续期已连续失败一个月。证书一旦过期，API Server 会拒绝所有 LynqHub 和 LynqForm 的写入。证书由 cert-manager 签发时，不上报这个指标。
+
+#### 诊断 [#diagnosis-18]
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
+```
+
+#### 处理 [#resolution-19]
+
+日志会写明哪个请求失败。`forbidden` 错误说明 Operator 的 ClusterRole 缺少权限：两个 Webhook 配置的 `get`、`patch` 权限，或 Secret 的访问权限。Operator 每 10 秒重试一次，不需要重启。如果 Secret `lynq-webhook-cert` 本身已损坏，删除它，Operator 会重新签发。如果私钥已泄露，见[更换泄露的私钥](/docs/operate/troubleshooting#replace-a-leaked-key)。
 
 ---
 
