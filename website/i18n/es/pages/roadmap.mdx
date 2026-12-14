@@ -1,9 +1,14 @@
 ---
 title: "Hoja de ruta"
-description: "Hoja de ruta de Lynq: lo que ya está en las versiones v1.0 a v1.2 (fuentes de datos, lynq render, hooks de ciclo de vida) y lo que se prepara para v1.3 (sharding de nodos, multi-tenancy avanzada) y más adelante."
-source: "21264319d6fd"
+description: "Hoja de ruta de Lynq: lo que ya está en las versiones v1.0 a v1.3 (fuentes de datos, lynq render, hooks de ciclo de vida, instalación sin cert-manager) y lo que se prepara para más adelante (sharding de nodos, multi-tenancy avanzada)."
+source: "427ad13ff9b4"
 ---
-Lo que ya está disponible (v1.0, v1.1 y v1.2.1) y lo que se prepara para las próximas versiones.
+Lo que ya está disponible (v1.0, v1.1, v1.2 y v1.3.0) y lo que se prepara para las próximas versiones.
+
+## Hacia dónde va Lynq [#where-lynq-is-going]
+
+- **Piloto automático.** Actualizar la versión debería ser lo único que tengas que hacer con Lynq. El primer paso es que Lynq solo necesite Kubernetes y tu base de datos; por eso ya no requiere cert-manager.
+- **Infraestructura que la IA pueda operar con seguridad.** Estamos diseñando una plataforma sobre Lynq para operar sistemas complejos con IA, sin necesidad de saber Kubernetes. Si solo usas Lynq, no la necesitas.
 
 ## v1.0 ✅ [#v10-]
 
@@ -74,7 +79,7 @@ Recursos en otros namespaces y mejoras de operación
 
 - ✅ **Las variables `.hostOrUrl` y `.host` quedan obsoletas** (v1.1.11)
   - Las sustituyen `extraValueMappings` y la función de plantilla `toHost()`
-  - Se eliminarán en la v1.3.0 (consulta "Cambios incompatibles" más abajo)
+  - Se eliminarán en la v1.4.0 (consulta "Cambios incompatibles" más abajo)
 
 - ✅ **Control de recursos omitidos y renderizado estricto** (v1.1.14)
   - El campo `skipOnDependencyFailure` decide si un recurso se crea cuando fallan sus dependencias
@@ -114,7 +119,7 @@ Recursos en otros namespaces y mejoras de operación
   - Los rollouts que inicia Lynq se detectan por el cambio de spec en el clúster
   - `progressDeadlineSeconds` avisa de los rollouts atascados; los nodos en recuperación ya no cuentan como fallidos
 
-## v1.2 [#v12]
+## v1.2 ✅ [#v12-]
 
 <Callout type="info" title="Objetivo">
 
@@ -146,66 +151,44 @@ Más fuentes de datos y más observabilidad
   - Se limpian las NetworkPolicies, los HPA y los PDB que se quitan de un LynqForm
   - Las etiquetas y las anotaciones del `spec.metadata` de un recurso llegan al clúster, y el webhook acepta en las plantillas de nombre y metadatos las variables que asigna el LynqHub
 
-- [ ] Optimización de las consultas a PostgreSQL
-
-- [ ] **Dashboard de métricas mejorado**
-  - Visualización de métricas de varios nodos
-  - Análisis de rendimiento
-
-### Mejoras [#improvements]
-- [ ] Mensajes de error más claros
-- [ ] Mejoras de rendimiento
-- [ ] Más funciones de plantilla
-- [ ] Mejores ejemplos en la documentación
-
 ## v1.3 [#v13]
 
 <Callout type="info" title="Objetivo">
 
-Escalabilidad y multi-tenancy avanzada
+Menos dependencias: el primer paso hacia el piloto automático
 
 </Callout>
 
 ### Novedades [#new-features-2]
 
-- [ ] **Sharding de nodos para despliegues a gran escala**
-  - Reparto horizontal de los nodos entre varias instancias del operador
-  - Distribución de los nodos según una clave de shard
-  - Balanceo de carga entre shards
-  - Rebalanceo y migración de shards
-  - Casos de uso:
-    - Más de 10 000 nodos por clúster
-    - Limitar los fallos de un nodo a su shard
-    - Reducir el consumo de recursos del controlador
-    - Escalar las réplicas del operador por separado
+- ✅ **Ya no hace falta cert-manager** (v1.3.0)
+  - El operador emite y renueva su propio certificado de webhook
+  - Las instalaciones con Helm que ya existen siguen con cert-manager hasta que decidas migrar
 
-- [ ] **Aislamiento avanzado entre tenants**
-  - Prioridades y cuotas de recursos por nodo
-  - Rate limiting por nodo
-  - Etiquetas y filtros de nodos personalizados
+## v1.4 [#v14]
 
 ### Cambios incompatibles [#breaking-changes]
 
-<Callout type="error" title="Cambios incompatibles en la v1.3.0">
+<Callout type="error" title="Cambios incompatibles en la v1.4.0">
 
-Estas funciones obsoletas se eliminarán en la v1.3.0:
+Estas funciones obsoletas se eliminarán en la v1.4.0:
 
 </Callout>
 
 - [ ] **Eliminación de las variables obsoletas `.hostOrUrl` y `.host`**
   - **Obsoletas desde**: v1.1.11
-  - **Se eliminan en**: v1.3.0
+  - **Se eliminan en**: v1.4.0
   - **Qué hay que hacer**: usar `extraValueMappings` y la función de plantilla `toHost()`
   - **Impacto**: los LynqHubs que usen `valueMappings.hostOrUrl` no pasarán la validación
   - **Cómo migrar**:
     ```yaml
-    # Before (deprecated - will fail in v1.3.0)
+    # Before (deprecated - will fail in v1.4.0)
     valueMappings:
       uid: node_id
       hostOrUrl: domain_url  # ❌ Removed
       activate: is_active
 
-    # After (v1.3.0+)
+    # After (v1.4.0+)
     valueMappings:
       uid: node_id
       activate: is_active
@@ -216,11 +199,34 @@ Estas funciones obsoletas se eliminarán en la v1.3.0:
     ```
   - **Motivo**: exigir un host o una URL da por hecho que se trata de alojamiento web. Sin ese requisito, un hub solo asigna las columnas que usan sus plantillas
 
-### Mejoras [#improvements-1]
-- [ ] Reconciliación más rápida con muchos nodos
-- [ ] Mejor información de estado y mejores resúmenes
-- [ ] Consultas a la base de datos agrupadas de forma más eficiente
-- [ ] Mejores métricas y recomendaciones de escalado
+## Más adelante [#later]
+
+Está previsto, pero todavía no tiene versión.
+
+- [ ] **Sharding de nodos para despliegues a gran escala**
+  - Reparto horizontal de los nodos entre varias instancias del operador
+  - Distribución de los nodos según una clave de shard
+  - Balanceo de carga entre shards
+  - Rebalanceo y migración de shards
+  - Casos de uso:
+    - Más de 10 000 nodos por clúster
+    - Limitar los fallos de un nodo a su shard
+    - Reducir el consumo de recursos del controlador
+    - Escalar las réplicas del operador por separado
+
+- [ ] **Aislamiento avanzado entre tenants**
+  - Prioridades y cuotas de recursos por nodo
+  - Rate limiting por nodo
+  - Etiquetas y filtros de nodos personalizados
+
+- [ ] **Nombrar los recursos que fallaron** ([#29](https://github.com/k8s-lynq/lynq/issues/29))
+  - El estado de un LynqNode lista los ID de sus recursos fallidos, no solo cuántos son
+
+- [ ] **Columna `activate` opcional** ([#21](https://github.com/k8s-lynq/lynq/issues/21))
+  - Sin ella, todas las filas están activas
+
+- [ ] **Activar filas por fecha** ([#31](https://github.com/k8s-lynq/lynq/issues/31))
+  - Una expresión de plantilla decide si una fila está activa; por ejemplo, que lo esté hasta que termine su periodo de prueba
 
 ## Participar en la hoja de ruta [#contributing-to-roadmap]
 

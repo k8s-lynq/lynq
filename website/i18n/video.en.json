@@ -300,5 +300,10 @@
     "9 updating at once": "Pill label, 40 characters at most (CJK: half). Under the tiles, in red.",
     "not Ready yet": "Pill label, 20 characters at most (CJK: half). Beside a slow LynqNode (Ready is the condition).",
     "waits": "Pill label, 14 characters at most (CJK: half). A LynqNode waits outside the full gate."
+  },
+  "webhook-certificate": {
+    "Moving the webhook certificate from cert-manager to Lynq": "Name of the video, read by screen readers. The video: Silent. Kubernetes calls Lynq through a lock; the certificate both hold moves from cert-manager's (blue) to Lynq's own (teal) without the calls stopping.",
+    "Kubernetes has Lynq’s certificate before Lynq starts to use it, so the connection never breaks": "Caption under the video. One line if possible.",
+    "Kubernetes on the left calls Lynq on the right, and cert-manager is above them. cert-manager gives both the same blue certificate, the lock between them closes, and calls flow. Then Lynq makes its own teal certificate and hands Kubernetes a copy, so Kubernetes holds both. Only then does Lynq drop the blue one, and the lock turns teal. Last, cert-manager and its certificate go away. The calls never stop.": "Description of the whole video for screen readers, also shown when motion is reduced. Any length."
   }
 }

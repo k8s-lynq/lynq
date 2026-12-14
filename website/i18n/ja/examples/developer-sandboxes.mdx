@@ -1,7 +1,7 @@
 ---
 title: "開発者用サンドボックス"
 description: "アカウントのテーブルをもとに、開発者アカウントごとの Kubernetes サンドボックスを用意します。アカウントの開設時に作成し、プランの変更時に更新し、閉鎖時に削除します。"
-source: "ee32b57ed7d8"
+source: "7cf632e5c1aa"
 ---
 <ExampleStage id="start" />
 
@@ -108,7 +108,7 @@ kubectl get deployment acct-1234abc-api -n sandbox-acct-1234abc \
 
 - サンドボックスを用意するアカウントは、データベースのビューで決まります。`closed_at IS NOT NULL` または `is_active = FALSE` のアカウントはビューから外れ、Lynq がサンドボックスを削除します。アプリケーション側で、これらの列を矛盾なく更新してください。
 - プランの変更は、LynqHub の次の同期で Deployment に反映されます。最大で `syncInterval` 1回分（1分）かかります。遅すぎる場合は `syncInterval` を短くしてください。
-- TLS には cert-manager が必要です。cert-manager がないと、Ingress は作成されますが、有効な証明書は付きません。設定については[カスタムドメイン](/examples/custom-domains)を参照してください。
+- Ingress の TLS には cert-manager が必要です（Lynq 自体には不要です）。cert-manager がないと、Ingress は作成されますが、有効な証明書は付きません。設定については[カスタムドメイン](/examples/custom-domains)を参照してください。
 
 ## 関連ページ [#see-also]
 

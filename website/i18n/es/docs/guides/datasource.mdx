@@ -1,7 +1,7 @@
 ---
 title: "Configurar una fuente de datos"
 description: "Conecta un LynqHub a tu fuente de datos y asigna columnas a variables de plantilla con valueMappings y extraValueMappings."
-source: "716680e4d57d"
+source: "b5b264ee5360"
 ---
 Un LynqHub consulta la fuente de datos cada `syncInterval` (30 s de forma predeterminada), lee las filas activas y reconcilia los LynqNodes correspondientes. La conexión se configura en `spec.source`; las columnas se asignan a variables de plantilla en `valueMappings` y `extraValueMappings`.
 
@@ -225,7 +225,7 @@ kubectl get secret mysql-credentials -n lynq-system -o jsonpath='{.data.password
 
 ## Ten en cuenta [#caveats]
 
-**La asignación `hostOrUrl` está obsoleta** desde la v1.1.11, y está previsto quitarla en la v1.3.0. Si tu hub todavía la usa:
+**La asignación `hostOrUrl` está obsoleta** desde la v1.1.11, y está previsto quitarla en la v1.4.0. Si tu hub todavía la usa:
 
 ```yaml
 # Deprecated

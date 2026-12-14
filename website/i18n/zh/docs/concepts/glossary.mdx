@@ -1,7 +1,7 @@
 ---
 title: "术语表"
 description: "Lynq 相关术语的定义：CRD、标签、注解、策略类型、模板函数，以及文档中用到的 Kubernetes 核心概念。"
-source: "095d125eaa1f"
+source: "db35af8cc604"
 ---
 本文档所用术语的定义。大多数条目附有详细说明页面的链接。
 
@@ -23,7 +23,7 @@ source: "095d125eaa1f"
 
 **cascade deletion（级联删除）**：删除父资源时，子资源一并删除。删除 LynqHub 会移除它的所有 LynqNode CR，随后各 LynqNode 的 finalizer 按 `deletionPolicy` 清理资源。→ [修改策略](/docs/guides/change-policies)
 
-**cert-manager**：必需的 Kubernetes 组件（v1.13.0+），为 Lynq 的准入 Webhook 签发 TLS 证书。→ [安装](/docs/install)
+**cert-manager**：可选的 Kubernetes 组件（v1.13.0+），可以为 Lynq 的准入 Webhook 签发 TLS 证书。没有它时，Operator 自己签发。→ [安装](/docs/install)
 
 **ConflictPolicy**：资源级策略，决定 SSA 出现字段归属冲突时怎么办。`Stuck`（默认）不应用冲突的资源，跳过依赖它的资源，并把 LynqNode 标记为 Degraded；`Force` 用 `force=true` 夺取字段的管理权。→ [策略](/docs/concepts/policies)
 

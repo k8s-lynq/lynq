@@ -1,7 +1,7 @@
 ---
 title: "Runbooks de alertas"
 description: "Um runbook para cada alerta do Prometheus do Lynq: o que dispara, como diagnosticar, como resolver e como confirmar que passou."
-source: "7d2f6a7fe2dc"
+source: "d38fb49f39ec"
 ---
 Cada alerta do Prometheus do Lynq tem aqui um runbook com as causas prováveis, os comandos que confirmam a causa e os passos para resolver.
 
@@ -864,6 +864,37 @@ Um hook não rodou, ou a falha dele foi tolerada. A label `reason` diz por quê:
 Confira se o que o hook deveria ter feito foi feito de outra forma: por exemplo, se um hook `postDelete`
 pulado não deixou para trás uma branch do banco ou um registro DNS. Para que os hooks de exclusão rodem quando
 um namespace for excluído, exclua antes os LynqNodes (ou remova as linhas).
+
+---
+
+## Alertas do certificado do webhook [#webhook-certificate-alerts]
+
+### LynqWebhookCertExpiring [#lynqwebhookcertexpiring]
+
+**Alerta:** `LynqWebhookCertExpiring`
+**Severidade:** Warning
+**Dispara com:** `lynq_webhook_cert_expiry_timestamp_seconds - time() < 90 * 86400` por 1 hora
+
+#### Descrição [#description-19]
+
+O operator emite o certificado do webhook com validade de um ano e o renova 120 dias antes de expirar.
+Com menos de 90 dias restantes, a renovação já vem falhando há um mês. Quando o certificado expira, o API
+server rejeita toda gravação de LynqHub e LynqForm. A métrica não é reportada quando o certificado vem
+do cert-manager.
+
+#### Diagnóstico [#diagnosis-18]
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
+```
+
+#### Solução [#resolution-19]
+
+O log mostra qual requisição falha. Um erro `forbidden` indica que falta uma permissão no ClusterRole
+do operator: `get` e `patch` nas duas configurações de webhook dele, ou acesso a Secrets. O operator
+tenta de novo a cada 10 segundos, então não é preciso reiniciar. Se o próprio Secret `lynq-webhook-cert`
+estiver corrompido, exclua o Secret: o operator emite um novo. Se a chave dele vazou, veja
+[Troque uma chave vazada](/docs/operate/troubleshooting#replace-a-leaked-key).
 
 ---
 

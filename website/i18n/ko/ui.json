@@ -58,7 +58,7 @@
   "Run on a real cluster →": "실제 클러스터에서 실행하기 →",
   "Type SQL or kubectl. Enter help for commands.": "SQL이나 kubectl을 입력해 보세요. help를 입력하면 명령 목록이 나옵니다.",
   "Run it on your cluster": "내 클러스터에서 실행하기",
-  "Kubernetes 1.28+ with [cert-manager](/docs/install).": "Kubernetes 1.28 이상과 [cert-manager](/docs/install)가 필요합니다.",
+  "[Kubernetes 1.28+](/docs/install).": "[Kubernetes 1.28 이상](/docs/install)이 필요합니다.",
   "Local Quick Start →": "로컬에서 시작하기 →",
   "Copy the Helm install command": "Helm 설치 명령 복사",
   "Try the Playground": "플레이그라운드 써 보기",

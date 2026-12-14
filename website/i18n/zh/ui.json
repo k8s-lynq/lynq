@@ -58,7 +58,7 @@
   "Run on a real cluster →": "在真实集群上运行 →",
   "Type SQL or kubectl. Enter help for commands.": "输入 SQL 或 kubectl 命令，输入 help 查看所有命令。",
   "Run it on your cluster": "在你的集群上运行",
-  "Kubernetes 1.28+ with [cert-manager](/docs/install).": "需要 Kubernetes 1.28+ 和 [cert-manager](/docs/install)。",
+  "[Kubernetes 1.28+](/docs/install).": "需要 [Kubernetes 1.28+](/docs/install)。",
   "Local Quick Start →": "本地快速开始 →",
   "Copy the Helm install command": "复制 Helm 安装命令",
   "Try the Playground": "试试 Playground",

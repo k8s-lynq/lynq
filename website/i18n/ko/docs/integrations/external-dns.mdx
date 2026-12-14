@@ -1,7 +1,7 @@
 ---
 title: "ExternalDNS 연동"
 description: "ExternalDNS와 Lynq로 행마다 DNS 레코드를 만들고 삭제합니다. Route53, Cloudflare 등 여러 DNS 제공업체를 지원합니다."
-source: "a47d5040ba06"
+source: "3d64a42ce8a8"
 ---
 ExternalDNS와 Lynq를 함께 쓰면 행마다 전용 DNS 레코드가 생깁니다. Lynq가 어노테이션을 붙인 Ingress나 Service를 만들면 ExternalDNS가 그에 맞는 레코드를 만듭니다. Lynq가 Ingress나 Service를 삭제하면, `policy=sync`로 실행 중인 ExternalDNS는 레코드도 삭제합니다. `policy=upsert-only`(아래 Route53 설치 예제에서 사용)에서는 레코드를 삭제하지 않습니다.
 
@@ -569,7 +569,7 @@ kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns -f
 
 ### 5. cert-manager와 함께 쓰기 [#5-combine-with-cert-manager]
 
-cert-manager가 DNS-01 챌린지로 행마다 인증서를 발급하게 합니다.
+Lynq 자체에는 cert-manager가 필요 없지만, Ingress 인증서에는 쓸 수 있습니다. 여기서는 cert-manager가 DNS-01 챌린지로 행마다 인증서를 발급하게 합니다.
 
 ```yaml
 ingresses:

@@ -1,7 +1,7 @@
 ---
 title: "自定义域名"
 description: "用数据库列配置每个客户的自定义域名：Lynq 创建 Ingress，ExternalDNS 创建 DNS 记录，cert-manager 签发 TLS 证书。"
-source: "b17ce663b05d"
+source: "6032ac08febd"
 ---
 <ExampleStage id="start" />
 
@@ -23,7 +23,7 @@ source: "b17ce663b05d"
 
 ## 前提条件 [#prerequisites]
 
-先在集群中安装 cert-manager 和 ExternalDNS，步骤见[集成 ExternalDNS](/docs/integrations/external-dns)。
+先在集群中安装 cert-manager 和 ExternalDNS。Lynq 本身不需要 cert-manager，但这个示例要用它为客户的域名签发证书。安装步骤见[集成 ExternalDNS](/docs/integrations/external-dns)。
 
 ```bash
 # Verify both are running before proceeding

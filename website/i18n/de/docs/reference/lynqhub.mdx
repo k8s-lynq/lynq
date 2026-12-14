@@ -1,7 +1,7 @@
 ---
 title: "LynqHub: API-Referenz"
 description: "API-Referenz der CRD LynqHub: Datenbankverbindung in spec.source, syncInterval, valueMappings, Statusfelder und mehrere LynqForms an einem Hub."
-source: "39cf1cad7065"
+source: "36f2607d65c5"
 ---
 **Kind:** `LynqHub`  
 **API-Version:** `operator.lynq.sh/v1`  
@@ -36,7 +36,7 @@ spec:
   valueMappings:
     uid: string                      # Column mapping for unique node ID (required)
     activate: string                 # Column mapping for activation flag (required)
-    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.3.0
+    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.4.0
 
   extraValueMappings:                # Optional additional column → variable mappings
     planId: subscription_plan        # Available as {{ .planId }} in templates
@@ -83,7 +83,7 @@ Ordnet Datenbankspalten den beiden Template-Variablen zu, die jeder Hub braucht.
 |-----|----------|---------|
 | `uid` | ✓ | Spalte für `.uid`: die eindeutige Kennung des LynqNodes, Teil der Ressourcennamen |
 | `activate` | ✓ | Spalte für `.activate`: ob die Zeile aktiv ist |
-| `hostOrUrl` | Veraltet | Soll in v1.3.0 wegfallen. Nimm stattdessen `extraValueMappings` + `toHost()` |
+| `hostOrUrl` | Veraltet | Soll in v1.4.0 wegfallen. Nimm stattdessen `extraValueMappings` + `toHost()` |
 
 **Diese Werte gelten bei `activate` als aktiv:** `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Alle anderen, auch `NULL`, gelten als inaktiv.
 

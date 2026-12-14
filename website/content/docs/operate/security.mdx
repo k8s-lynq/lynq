@@ -10,7 +10,7 @@ Check these before you run Lynq in production:
 - [ ] PostgreSQL hubs keep `sslMode: verify-full` (the default) unless the server is a local test instance. The MySQL block has no TLS setting.
 - [ ] For SQLite, only trusted administrators can populate or replace files in the namespace directory. Mount it read-only on eligible manager replicas. All hubs in the namespace can query its files.
 - [ ] The operator ClusterRole covers only the API groups your nodes need.
-- [ ] Access to `secrets` is limited to the namespaces where node Secrets are created.
+- [ ] Access to `secrets` is limited to the namespaces where node Secrets are created, and `lynq-system`, where the operator keeps its webhook certificate.
 - [ ] The Kubernetes audit policy records changes to `operator.lynq.sh` resources.
 - [ ] Container images are scanned for vulnerabilities.
 - [ ] A node isolation model is chosen (namespace-per-node is recommended).
@@ -82,6 +82,7 @@ The default RBAC in `config/rbac/` grants the operator service account (`lynq-co
 | `events` | `create`, `patch` | Cluster |
 | `leases` | `get`, `list`, `watch`, `create`, `update`, `patch`, `delete` | `lynq-system` |
 | `secrets` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
+| Lynq's own `validatingwebhookconfigurations` and `mutatingwebhookconfigurations` | `get`, `patch` | These two objects, for the CA of its [webhook certificate](/docs/install#webhook-certificate) |
 
 ### Lifecycle hook Jobs
 

@@ -113,7 +113,7 @@ kubectl get lynqnodes -n lynq-system -w
 
 ## Caveats
 
-- TLS needs cert-manager. Without it, the Ingress is created but no certificate is issued. For previews without TLS, remove the `tls:` block and the cert-manager annotation.
+- TLS for the Ingresses needs cert-manager, which Lynq itself does not. Without it, the Ingress is created but no certificate is issued. For previews without TLS, remove the `tls:` block and the cert-manager annotation.
 - Push the image before the INSERT. Lynq creates the Deployment on the next sync, and if the image does not exist yet, the pod stays in `ImagePullBackOff` until it appears.
 - `syncInterval: 30s` is the field's default. A lower value (for example `10s`) creates environments sooner and queries the database more often, which matters when your connection pool is small.
 

@@ -300,5 +300,10 @@
     "9 updating at once": "9개 동시 업데이트",
     "not Ready yet": "아직 Ready 아님",
     "waits": "대기"
+  },
+  "webhook-certificate": {
+    "Moving the webhook certificate from cert-manager to Lynq": "웹훅 인증서를 cert-manager에서 Lynq로 옮기기",
+    "Kubernetes has Lynq’s certificate before Lynq starts to use it, so the connection never breaks": "Lynq가 새 인증서를 쓰기 전에 Kubernetes가 먼저 그 인증서를 받아 두므로 연결이 끊기지 않습니다",
+    "Kubernetes on the left calls Lynq on the right, and cert-manager is above them. cert-manager gives both the same blue certificate, the lock between them closes, and calls flow. Then Lynq makes its own teal certificate and hands Kubernetes a copy, so Kubernetes holds both. Only then does Lynq drop the blue one, and the lock turns teal. Last, cert-manager and its certificate go away. The calls never stop.": "왼쪽의 Kubernetes가 오른쪽의 Lynq를 호출하고, 그 위에 cert-manager가 있습니다. cert-manager가 둘에게 같은 파란색 인증서를 주면 둘 사이의 자물쇠가 잠기고 호출이 오갑니다. 이어서 Lynq가 청록색 인증서를 직접 만들고 그 사본을 Kubernetes에 건네므로, Kubernetes는 인증서 두 개를 갖게 됩니다. 그다음에야 Lynq가 파란색 인증서를 버리고 자물쇠가 청록색으로 바뀝니다. 마지막으로 cert-manager와 그 인증서가 사라집니다. 호출은 한 번도 멈추지 않습니다."
   }
 }

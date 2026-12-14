@@ -1,4 +1,4 @@
-<!-- source: 9a6f0c39989a -->
+<!-- source: 55c11be97890 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
@@ -83,8 +83,6 @@ También puedes elegir qué ocurre con los recursos cuando se elimina una fila
 cuando cambia la plantilla ([maxSkew](https://lynq.sh/docs/reference/lynqform)).
 
 ## Instalación
-
-Lynq necesita [cert-manager](https://lynq.sh/docs/install) en el clúster.
 
 ```bash
 helm repo add lynq https://k8s-lynq.github.io/lynq

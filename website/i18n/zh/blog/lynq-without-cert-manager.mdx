@@ -1,0 +1,157 @@
+---
+title: "Lynq 不再需要 cert-manager：有哪些变化，如何迁移"
+description: Lynq 现在可以自己签发 Webhook 证书。运行中的集群哪些保持不变，怎样迁移才不会因证书问题导致写入被拒，又该怎样回退。
+date: 2026-12-14
+author: Lynq Team
+tags: [release, operations, upgrade]
+source: "7ef42c54e9dc"
+---
+{/* verified against: internal/webhookcert/webhookcert.go, chart/templates, test/e2e/webhook-migration.sh, git diff v1.2.1..HEAD */}
+
+从 Lynq 1.3.0 起，Operator 自己签发和续期 Webhook 证书，新安装只装 Lynq 就够了。现有的 Lynq 如果搭配 cert-manager 运行，用 Helm 升级后仍使用 cert-manager。何时迁移由你决定：只需改一个值，LynqNode 和工作负载都不受影响。
+
+## Lynq 以前为什么需要 cert-manager？ [#why-did-lynq-need-cert-manager]
+
+为了一张证书。创建或修改 LynqHub、LynqForm 时，Kubernetes API Server 会先请 Lynq 检查一遍。这次调用走 TLS，所以 Lynq 需要证书，API Server 也要有办法确认这张证书可信。这两样都由 cert-manager 提供。
+
+这样一来，Lynq 要依赖另一个 Operator。cert-manager 必须先于 Lynq 安装；即使集群里没有别的组件用到，也得一直运行、按时升级。没装 cert-manager，Lynq 就装不上。
+
+## 为什么现在移除？ [#why-remove-it-now]
+
+这是 Lynq 迈向自动驾驶的第一步。目标是：**你只需要升级 Lynq 的版本**，其余的交给 Lynq 自己。
+
+只要 Lynq 的一部分归另一个工具管，这就做不到。以前每次升级都要先确认 cert-manager 在运行；cert-manager 删得太早，下一次升级就会失败。现在 Lynq 只依赖 Kubernetes 和你的数据库，剩下要自动化的，都只涉及 Lynq 自己。
+
+Webhook 证书是第一个例子。Lynq 自己签发、续期和替换这张证书，只有反复失败时才通知你。其他升级步骤仍需手动完成，比如重新应用告警规则。自动驾驶要去掉的，正是这些步骤。
+
+### Lynq 之上会构建什么？ [#what-will-be-built-on-it]
+
+我们正在 Lynq 之上设计一个基础设施平台。只用 Lynq 的话，你不需要这个平台，现有的一切也不会变。
+
+有了这个平台，你可以借助 AI 运行复杂系统，不必先成为 Kubernetes 专家。如今，AI Agent 做这件事通常靠执行 `kubectl` 命令。一条错误的命令就可能让生产环境宕机，所以很难放心让 Agent 单独操作集群。我们的目标是让 Agent 操作集群这件事足够安全，可以放心交给它自动完成。平台还在设计阶段，目前没有可安装的版本。
+
+## Lynq 内部有什么变化？ [#what-changes-inside-lynq]
+
+证书由谁签发：
+
+```mermaid
+flowchart LR
+  subgraph before [使用 cert-manager]
+    CM([cert-manager]) --> S1[(Secret)]
+    S1 --> P1[Lynq Pod]
+    CM --> W1[Webhook 配置]
+  end
+  subgraph after [不使用 cert-manager]
+    P2[Lynq Pod] --> S2[(Secret)]
+    P2 --> W2[Webhook 配置]
+  end
+  class CM,P2 key
+  class P1 node
+  class S1,S2,W1,W2 k8s
+```
+
+Operator 把证书存放在 Secret `lynq-webhook-cert` 中，并把签发它的 CA 写入 Lynq 的两个 Webhook 配置，API Server 根据这两个配置决定信任哪张证书。Operator 每 10 秒检查一次 Secret 和这两个配置。证书有效期一年，在到期前 120 天更换。
+
+| 保持不变 | 有变化 |
+|---|---|
+| LynqHub、LynqForm、LynqNode 以及它们创建的所有资源 | 和每次升级一样，Operator 的 Pod 会重建 |
+| Lynq 如何同步行、渲染、应用、滚动更新和删除 | 迁移后，Webhook 证书改由 Operator 签发 |
+| Webhook 接受和拒绝哪些对象 | 迁移后，Operator 可以读取和修改 Lynq 自己的两个 Webhook 配置 |
+| CRD 字段 | Webhook 服务器能够响应后，Pod 才会 Ready |
+
+你可以自己确认 Lynq 处理数据行和工作负载的方式没有变。负责同步、渲染、应用和删除的代码在两个版本中完全相同，所以下面的命令没有任何输出：
+
+```bash
+git diff v1.2.1 v1.3.0 -- internal/controller internal/render internal/apply
+```
+
+## 迁移会导致写入失败吗？ [#can-the-move-break-writes]
+
+不会因为证书而失败。Lynq 开始使用新证书之前，Kubernetes 就已经拿到了它：
+
+<Illustration id="webhook-certificate" />
+
+1. **Lynq 生成自己的证书**：此时 Kubernetes 同时信任 cert-manager 和 Lynq 的两张证书。
+2. **Lynq 切换证书**：替换 Lynq 的 Pod 期间，用哪张证书都能正常调用。
+3. **可以删除 cert-manager 了**：已经没有任何地方使用它的证书。
+
+和平时升级 Lynq 一样，Pod 停止的那一刻，写入请求仍可能连接失败，重试即可。
+
+即使这个过程出了问题，客户的工作负载也会照常运行。Lynq 的 Webhook 只处理 LynqHub 和 LynqForm，Pod、Deployment 和 LynqNode 都不经过这些 Webhook。
+
+## 迁移是怎么测试的？ [#how-was-the-move-tested]
+
+CI 中有[一个脚本](https://github.com/k8s-lynq/lynq/blob/main/test/e2e/webhook-migration.sh)在 kind 集群上用两个 Operator 副本跑完整个迁移。升级期间，脚本每秒向 LynqHub 写入多次，**只要其中出现一次证书错误，构建就会失败**。脚本检查以下几点：
+
+- 从 1.2.1 升级后继续使用 cert-manager，证书也不变；
+- 改一个值就能切换到 Operator 的证书，之后再升级也不会切回去；
+- 一个 LynqNode 和它创建的 ConfigMap 全程没有重建，始终是原来的对象；
+- 用 `helm rollback` 回到 1.2.1 后，写入恢复正常；
+- 卸载 cert-manager 后，Lynq 仍能正常工作。
+
+测试不覆盖 Argo CD 和 Helm 4。
+
+## 迁移步骤 [#how-do-i-move]
+
+分三步，愿意的话每一步可以放在不同的日子做。
+
+**1. 升级，保留 cert-manager**。照常[升级](/docs/upgrade#upgrade-with-helm)。使用 Helm 时，Chart 会发现 release 在用 cert-manager，于是保留它。以下两种部署方式需要明确指定继续使用 cert-manager，否则升级时会直接迁移：
+
+- **Argo CD，或任何运行 `helm template` 的工具**：设置 `certManager.enabled: true`。
+- **Kustomize**：用 `config/certmanager` 代替 `config/default`。
+
+**2. 迁移**。只需设置一个值：
+
+```bash
+helm upgrade lynq lynq/lynq --namespace lynq-system \
+  -f lynq-values.yaml --set certManager.enabled=false
+kubectl rollout status -n lynq-system deployment/lynq-controller-manager
+```
+
+如果 `lynq-values.yaml` 中设置了 `certManager.enabled`，请直接在文件里修改。否则只需这次在命令行传入，之后的升级会沿用 Operator 的证书。
+
+然后让 API Server 调用一次 Webhook，但不保存任何内容。没有报错，就说明新证书可用：
+
+```bash
+kubectl annotate lynqhub <name> -n <namespace> lynq-check=1 --dry-run=server
+```
+
+**3. 删除 cert-manager（如果没有其他组件在用）**。检查 LynqForm 创建的 Ingress：它们的 TLS 证书可能来自 cert-manager。想等多久都可以：cert-manager 还在，你就能回退。一定不要在第 2 步之前删除它。清理步骤和 Kustomize 的命令见[停用 cert-manager](/docs/upgrade#stop-using-cert-manager)。
+
+## 回退方法 [#how-do-i-go-back]
+
+趁 cert-manager 还在运行，执行：
+
+```bash
+helm history lynq -n lynq-system
+helm rollback lynq <revision> -n lynq-system
+```
+
+回退没有迁移那么平滑。1.2.1 不认识新证书，所以在 1.2.1 的 Pod 启动完成、cert-manager 把 CA 写回之前，LynqHub 和 LynqForm 的写入可能被拒绝。这段时间里，Lynq 照常应用已有的配置。
+
+## 什么时候应该保留 cert-manager？ [#when-should-i-keep-cert-manager]
+
+- 组织要求所有证书都由自己的签发机构签发。
+- 你已经通过 cert-manager 监控证书，希望 Lynq 的证书也纳入监控。
+
+Lynq 仍然支持使用 cert-manager。
+
+## 常见问题 [#faq]
+
+### 客户的 Pod 会重启吗？ [#will-my-customers-pods-restart]
+
+不会。迁移只替换 Operator 的 Pod，Lynq 渲染出的资源不变，因此工作负载无需重新应用。
+
+### 证书无法续期怎么办？ [#what-if-the-certificate-cannot-be-renewed]
+
+从证书到期前 120 天开始，Operator 每 10 秒重试一次。如果剩余 90 天时仍未成功，就会触发 [`LynqWebhookCertExpiring`](/docs/operate/runbooks#lynqwebhookcertexpiring) 告警。
+
+### Webhook 证书是自签名的，安全性会降低吗？ [#is-a-self-signed-certificate-less-secure-here]
+
+不会，这一点没有变化：Chart 原来的 cert-manager 配置也是自签名的。私钥仍然存放在 Lynq 命名空间的 Secret 中。CA 的私钥签完证书后随即丢弃，无法再签发其他证书。
+
+### Operator 会获得哪些新权限？ [#what-new-permissions-does-the-operator-get]
+
+Lynq 两个 Webhook 配置的 `get` 和 `patch` 权限，按名称限定，只对这两个对象有效。使用 Helm 和 cert-manager 时，不会新增任何权限。如果用 `rbac.create=false` 安装，请在第 2 步之前授予这些权限。
+
+每种安装方式的完整列表见[从 1.2.1 升级到 1.3.0](/docs/upgrade#upgrading-from-121-to-130)。

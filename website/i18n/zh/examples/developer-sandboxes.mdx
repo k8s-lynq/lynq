@@ -1,7 +1,7 @@
 ---
 title: "开发者沙箱环境"
 description: "从账号表读取数据，为每个开发者账号部署一个 Kubernetes 沙箱：注册时创建，套餐变化时更新，注销时删除。"
-source: "ee32b57ed7d8"
+source: "7cf632e5c1aa"
 ---
 <ExampleStage id="start" />
 
@@ -108,7 +108,7 @@ kubectl get deployment acct-1234abc-api -n sandbox-acct-1234abc \
 
 - 谁有沙箱，由数据库视图决定。只要 `closed_at IS NOT NULL` 或 `is_active = FALSE`，视图就会过滤掉该账号，Lynq 随即删除其沙箱。你的应用程序写入这两个字段时必须保持一致。
 - 套餐变化会在 LynqHub 下次同步时更新到 Deployment，最多延迟一个 `syncInterval`（1m）。如果太慢，就调低 `syncInterval`。
-- TLS 依赖 cert-manager。没有安装时，Ingress 仍会创建，但没有有效证书。cert-manager 的用法见[自定义域名](/examples/custom-domains)。
+- Ingress 的 TLS 依赖 cert-manager，Lynq 本身并不需要它。未安装 cert-manager 时，Ingress 仍会创建，但没有有效证书。cert-manager 的用法见[自定义域名](/examples/custom-domains)。
 
 ## 另请参阅 [#see-also]
 

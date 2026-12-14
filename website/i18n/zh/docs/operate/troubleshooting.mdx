@@ -1,7 +1,7 @@
 ---
 title: "故障排查"
 description: "按现象诊断 Lynq 的问题：TLS 错误、LynqHub 同步失败、LynqNode 没有创建、资源生命周期问题和性能问题。"
-source: "dd4a8b5c62d6"
+source: "ba5acbd49112"
 ---
 找到与你遇到的现象对应的章节，按步骤诊断。
 
@@ -9,7 +9,7 @@ source: "dd4a8b5c62d6"
 
 | 现象 | 参见 |
 |---|---|
-| Operator 的 Pod 无法启动或崩溃 | [TLS / cert-manager](#tls--cert-manager) |
+| Operator 的 Pod 无法启动或崩溃 | [Webhook 证书](#webhook-certificate) |
 | 没有 LynqNode，LynqHub 的 status 为空或 `desired: 0` | [LynqHub 同步失败](#hub-sync-failures) |
 | 没有 LynqNode，但 LynqHub 看起来正常 | [activate 列](#active-rows-exist-but-desired0) |
 | 出现 `TemplateRenderError` 事件 | [模板错误](#template-errors) |
@@ -20,38 +20,50 @@ source: "dd4a8b5c62d6"
 | LynqNode 卡在 `Terminating` | [finalizer 卡住](#stuck-finalizer) |
 | 部署慢，或出现 `OOMKilled` | [性能](#performance) |
 
-## TLS / cert-manager [#tls--cert-manager]
+## Webhook 证书 [#webhook-certificate]
 
-**现象**：Operator 的 Pod 崩溃，报错：
+**现象**：Operator 的 Pod 在运行，但一直没有 Ready；或者写入 LynqHub 和 LynqForm 时报 `x509`、`no endpoints available` 或 `failed calling webhook`。
+
+先确认 Webhook 证书由谁签发：
+
+```bash
+kubectl get validatingwebhookconfiguration lynq-validating-webhook-configuration \
+  -o jsonpath='{.metadata.annotations.cert-manager\.io/inject-ca-from}{"\n"}'
 ```
-open /tmp/k8s-webhook-server/serving-certs/tls.crt: no such file or directory
+
+**输出为空行**：证书由 Operator 签发。Operator 的日志会写明哪个请求失败：
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
 ```
 
-Lynq 的准入 Webhook 需要 TLS 证书，由 cert-manager 签发，因此必须安装 cert-manager。
+- `forbidden`：Operator 的 ClusterRole 缺少两个 Webhook 配置的 `get` 和 `patch` 权限。Chart 和 `config/default` 都会授予这些权限；设置了 `rbac.create=false` 时，需要自己授予。
+- `exists without the label lynq.sh/webhook-cert`：已有另一个同名的 Secret，删除它即可。
 
-**检查 cert-manager 的状态**：
+**输出一个名称**：证书由 cert-manager 签发。cert-manager 必须在运行，Certificate 也必须 Ready：
 
 ```bash
 kubectl get pods -n cert-manager
 kubectl get certificate -n lynq-system
-kubectl describe certificate -n lynq-system
-```
-
-**情况 A：没有安装 cert-manager**：
-
-```bash
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
-  deployment/cert-manager \
-  deployment/cert-manager-webhook \
-  deployment/cert-manager-cainjector
-```
-
-**情况 B：已安装 cert-manager，但证书未就绪**：
-
-```bash
 kubectl logs -n cert-manager -l app=cert-manager | tail -30
-kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
+```
+
+修复后，运行 `kubectl rollout restart -n lynq-system deployment/lynq-controller-manager`。
+
+### 更换泄露的私钥 [#replace-a-leaked-key]
+
+这一节适用于 Operator 签发的证书。只删除 Secret 还不够：旧证书到期之前，API Server 会一直信任它，最长可达一年。先签发新证书，等所有副本都用上，再让 API Server 只信任新证书：
+
+```bash
+kubectl delete secret -n lynq-system lynq-webhook-cert
+sleep 30
+
+CA=$(kubectl get secret -n lynq-system lynq-webhook-cert -o jsonpath='{.data.ca\.crt}')
+for kind in validating mutating; do
+  kubectl patch "${kind}webhookconfiguration" "lynq-$kind-webhook-configuration" --type=json -p "[
+    {\"op\":\"replace\",\"path\":\"/webhooks/0/clientConfig/caBundle\",\"value\":\"$CA\"},
+    {\"op\":\"replace\",\"path\":\"/webhooks/1/clientConfig/caBundle\",\"value\":\"$CA\"}]"
+done
 ```
 
 ## LynqHub 同步失败 [#hub-sync-failures]

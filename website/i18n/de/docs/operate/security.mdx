@@ -1,7 +1,7 @@
 ---
 title: "Sicherheit"
 description: "Lynq absichern: Zugangsdaten der Datenquelle in Secrets, RBAC des Operators, Audit-Logs und Isolation pro Node mit Namespaces, NetworkPolicy und ResourceQuota."
-source: "d16b0adbb3cb"
+source: "dc7726a67b77"
 ---
 ## Sicherheitscheckliste [#security-checklist]
 
@@ -11,7 +11,7 @@ Geh diese Punkte durch, bevor Lynq in Produktion läuft:
 - [ ] PostgreSQL-Hubs behalten `sslMode: verify-full` (Standard). Die einzige Ausnahme ist eine lokale Testinstanz. Der MySQL-Block hat keine TLS-Einstellung.
 - [ ] SQLite: Nur vertrauenswürdige Admins können Dateien im Verzeichnis des Namespaces anlegen oder ersetzen. Binde es in jeder Manager-Replica, die den Hub abfragen kann, nur lesend ein. Alle Hubs im Namespace können die Dateien darin abfragen.
 - [ ] Die ClusterRole des Operators umfasst nur die API-Gruppen, die deine Nodes brauchen.
-- [ ] Zugriff auf `secrets` gibt es nur in den Namespaces, in denen Secrets für Nodes entstehen.
+- [ ] Zugriff auf `secrets` gibt es nur in den Namespaces, in denen Secrets für Nodes entstehen, und in `lynq-system`, wo der Operator sein Webhook-Zertifikat ablegt.
 - [ ] Die Audit-Policy von Kubernetes protokolliert Änderungen an `operator.lynq.sh`-Ressourcen.
 - [ ] Container-Images werden auf Schwachstellen geprüft.
 - [ ] Ein Isolationsmodell für die Nodes ist gewählt (empfohlen: ein Namespace pro Node).
@@ -83,6 +83,7 @@ Das mitgelieferte RBAC in `config/rbac/` gibt dem ServiceAccount des Operators (
 | `events` | `create`, `patch` | Cluster |
 | `leases` | `get`, `list`, `watch`, `create`, `update`, `patch`, `delete` | `lynq-system` |
 | `secrets` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
+| Lynqs eigene `validatingwebhookconfigurations` und `mutatingwebhookconfigurations` | `get`, `patch` | Nur diese beiden Objekte. Lynq trägt dort die CA des [Webhook-Zertifikats](/docs/install#webhook-certificate) ein |
 
 ### Jobs von Lifecycle-Hooks [#lifecycle-hook-jobs]
 

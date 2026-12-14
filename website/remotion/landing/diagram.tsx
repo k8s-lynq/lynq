@@ -43,6 +43,7 @@ const MARKS = {
   sqlite: 'hero/sqlite.svg',
   lynq: 'logo-128.png',
   kubernetes: 'k8s-logo.svg',
+  certManager: 'cert-manager-logo.svg', // github.com/cncf/artwork
 };
 
 export function BrandBadge({ t, mark, x, y, size = 96, opacity = 1, depth = 0 }: {
@@ -55,7 +56,7 @@ export function BrandBadge({ t, mark, x, y, size = 96, opacity = 1, depth = 0 }:
   depth?: number;
 }) {
   const muted = Math.min(1, depth);
-  const border = tint(mark === 'kubernetes' ? t.kind.hub : t.primary, 65);
+  const border = tint(mark === 'kubernetes' || mark === 'certManager' ? t.kind.hub : t.primary, 65);
   const markSize = size * 0.62;
   return (
     <g transform={`translate(${x} ${y})${depth ? ` rotate(${5 * depth})` : ''}`} opacity={opacity} data-brand={mark}

@@ -1,7 +1,7 @@
 ---
 title: "Sécurité"
 description: "Sécuriser une installation de Lynq : identifiants des sources de données dans des Secrets, RBAC de l’opérateur, journaux d’audit et isolation de chaque LynqNode par namespace, NetworkPolicy et ResourceQuota."
-source: "d16b0adbb3cb"
+source: "dc7726a67b77"
 ---
 ## Liste de contrôle [#security-checklist]
 
@@ -11,7 +11,7 @@ source: "d16b0adbb3cb"
 - [ ] Les hubs PostgreSQL gardent `sslMode: verify-full` (par défaut), sauf si le serveur est une instance de test locale. Le bloc MySQL n’a pas de réglage TLS.
 - [ ] Pour SQLite, seuls des administrateurs de confiance peuvent ajouter ou remplacer des fichiers dans le répertoire du namespace. Montez-le en lecture seule sur les réplicas du manager concernés. Tous les hubs du namespace peuvent interroger ses fichiers.
 - [ ] Le ClusterRole de l’opérateur ne couvre que les groupes d’API dont vos LynqNodes ont besoin.
-- [ ] L’accès aux `secrets` est limité aux namespaces où sont créés les Secrets des LynqNodes.
+- [ ] L’accès aux `secrets` est limité aux namespaces où sont créés les Secrets des LynqNodes, et à `lynq-system`, où l’opérateur conserve son certificat de webhook.
 - [ ] La politique d’audit de Kubernetes enregistre les changements des ressources `operator.lynq.sh`.
 - [ ] Les images de conteneurs passent par un scanner de vulnérabilités.
 - [ ] Un modèle d’isolation des LynqNodes est choisi (un namespace par LynqNode, de préférence).
@@ -83,6 +83,7 @@ Le RBAC par défaut, dans `config/rbac/`, accorde au ServiceAccount de l’opér
 | `events` | `create`, `patch` | Cluster |
 | `leases` | `get`, `list`, `watch`, `create`, `update`, `patch`, `delete` | `lynq-system` |
 | `secrets` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | Cluster |
+| Les `validatingwebhookconfigurations` et `mutatingwebhookconfigurations` de Lynq | `get`, `patch` | Ces deux objets : l’opérateur y place la CA de son [certificat de webhook](/docs/install#webhook-certificate) |
 
 ### Jobs des hooks de cycle de vie [#lifecycle-hook-jobs]
 

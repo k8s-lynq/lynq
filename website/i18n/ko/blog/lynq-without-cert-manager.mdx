@@ -1,0 +1,189 @@
+---
+title: "이제 Lynq에 cert-manager가 필요 없습니다: 달라지는 점과 옮기는 방법"
+description: 이제 Lynq가 웹훅 인증서를 직접 발급합니다. 운영 중인 클러스터에서 바뀌지 않는 것, 인증서 때문에 LynqHub와 LynqForm 쓰기가 거부되지 않게 옮기는 방법, 되돌리는 방법을 정리했습니다.
+date: 2026-12-14
+author: Lynq Team
+tags: [release, operations, upgrade]
+source: "7ef42c54e9dc"
+---
+{/* verified against: internal/webhookcert/webhookcert.go, chart/templates, test/e2e/webhook-migration.sh, git diff v1.2.1..HEAD */}
+
+Lynq 1.3.0부터는 오퍼레이터가 웹훅 인증서를 직접 발급하고 갱신합니다. 그래서 새로 설치할 때는 Lynq만
+있으면 됩니다. 지금 cert-manager와 함께 Lynq를 쓰고 있다면 Helm으로 업그레이드해도 Lynq는 cert-manager를
+그대로 씁니다. 오퍼레이터의 인증서로 옮기는 시점은 직접 정하며, 값 하나만 바꾸면 됩니다. 옮겨도 LynqNode와 그 워크로드는 바뀌지 않습니다.
+
+## 왜 cert-manager가 필요했나요? [#why-did-lynq-need-cert-manager]
+
+인증서 하나 때문입니다. LynqHub나 LynqForm을 만들거나 바꾸면 Kubernetes API 서버가 먼저 Lynq에 검사를
+요청합니다. 이 호출은 TLS를 쓰므로 Lynq에는 인증서가 필요하고, API 서버에는 그 인증서를 신뢰할 근거가
+필요합니다. 이 둘을 cert-manager가 제공했습니다.
+
+그래서 오퍼레이터 하나를 쓰려면 다른 오퍼레이터가 필요했습니다. cert-manager를 Lynq보다 먼저 설치해야 했고,
+cert-manager를 쓰는 곳이 Lynq뿐인 클러스터에서도 cert-manager를 운영하고 업그레이드해야 했습니다. cert-manager가 없으면 Lynq 설치가 실패했습니다.
+
+## 왜 지금 없애나요? [#why-remove-it-now]
+
+Lynq를 오토파일럿으로 운영하는 첫 단계입니다. 목표는 **버전 업그레이드 말고는 Lynq에 손댈 일이 없게 하는
+것**입니다. 나머지는 Lynq가 알아서 합니다.
+
+Lynq의 일부를 다른 도구가 맡고 있으면 이 목표를 이룰 수 없습니다. 업그레이드할 때마다 cert-manager가 실행
+중인지부터 확인해야 했고, cert-manager를 너무 일찍 제거하면 다음 업그레이드가 실패했습니다. 이제 Lynq에는
+Kubernetes와 데이터베이스만 있으면 되므로, 앞으로 자동화할 대상도 모두 Lynq 안에 있습니다.
+
+웹훅 인증서가 그 첫 사례입니다. Lynq가 인증서를 발급하고, 갱신하고, 교체합니다. 이 과정이 계속 실패할 때만
+알림이 옵니다. 그 밖에 업그레이드할 때 손으로 해야 하는 단계도 아직 있습니다. 알림 규칙을 다시 적용하는 일이 그 예입니다. 오토파일럿이 없애야 할
+것이 바로 이런 단계입니다.
+
+### Lynq 위에 무엇을 만드나요? [#what-will-be-built-on-it]
+
+Lynq 위에 인프라 플랫폼을 설계하고 있습니다. Lynq만 쓴다면 이 플랫폼은 필요 없고, 달라지는 것도 없습니다.
+
+Kubernetes 전문가가 아니어도 AI로 복잡한 시스템을 운영하게 해 주는 플랫폼입니다. 지금은 보통 AI 에이전트가
+`kubectl` 명령을 실행하는 방식으로 이 일을 합니다. 명령 하나만 잘못돼도 프로덕션이 멈출 수 있어서, 에이전트에게
+클러스터를 맡겨 두기는 어렵습니다. 이 일을 자동화해도 될 만큼 안전하게 만들려고 합니다. 아직 설계 단계이고,
+설치할 수 있는 것은 없습니다.
+
+## Lynq 안에서는 무엇이 바뀌나요? [#what-changes-inside-lynq]
+
+인증서를 만드는 주체가 바뀝니다.
+
+```mermaid
+flowchart LR
+  subgraph before [cert-manager를 쓸 때]
+    CM([cert-manager]) --> S1[(Secret)]
+    S1 --> P1[Lynq Pod]
+    CM --> W1[웹훅 설정]
+  end
+  subgraph after [cert-manager 없이]
+    P2[Lynq Pod] --> S2[(Secret)]
+    P2 --> W2[웹훅 설정]
+  end
+  class CM,P2 key
+  class P1 node
+  class S1,S2,W1,W2 k8s
+```
+
+오퍼레이터는 인증서를 Secret `lynq-webhook-cert`에 저장하고, 그 인증서에 서명한 CA를 Lynq의 웹훅 설정 두
+개에 넣습니다. API 서버는 이 웹훅 설정을 보고 어떤 인증서를 신뢰할지 정합니다. 오퍼레이터는 10초마다 인증서와
+웹훅 설정을 확인합니다. 인증서의 유효 기간은 1년이고, 만료 120일 전에 교체합니다.
+
+| 그대로인 것 | 바뀌는 것 |
+|---|---|
+| LynqHub, LynqForm, LynqNode와 이들이 만든 모든 것 | 오퍼레이터 Pod 교체(다른 업그레이드와 같음) |
+| 행 동기화, 렌더링, 적용, 롤아웃, 삭제 방식 | 옮긴 뒤 웹훅 인증서를 발급하는 주체 |
+| 웹훅이 받아들이고 거부하는 내용 | 옮긴 뒤 오퍼레이터가 Lynq 웹훅 설정 두 개를 읽고 패치할 수 있음 |
+| CRD 필드 | 웹훅 서버가 응답해야 Pod가 Ready가 됨 |
+
+Lynq가 행과 워크로드를 예전과 똑같이 다루는지 직접 확인할 수 있습니다. 동기화, 렌더링, 적용, 삭제를
+맡는 코드는 두 릴리스에서 같으므로, 다음 명령은 아무것도 출력하지 않습니다.
+
+```bash
+git diff v1.2.1 v1.3.0 -- internal/controller internal/render internal/apply
+```
+
+## 옮기는 중에 쓰기가 실패할 수 있나요? [#can-the-move-break-writes]
+
+인증서 때문에 실패하지는 않습니다. Lynq가 새 인증서로 바꾸기 전에 Kubernetes가 먼저 그 인증서를 받아 둡니다.
+
+<Illustration id="webhook-certificate" />
+
+1. **Lynq가 자체 인증서를 만듭니다.** 이제 Kubernetes는 cert-manager의 인증서와 Lynq의 인증서를 모두 신뢰합니다.
+2. **Lynq가 새 인증서로 바꿉니다.** Pod가 교체되는 동안에는 어느 인증서로도 호출이 성공합니다.
+3. **cert-manager를 제거해도 됩니다.** cert-manager의 인증서를 쓰는 곳이 더 이상 없습니다.
+
+다만 다른 Lynq 업그레이드와 마찬가지로, Pod가 멈추는 순간에는 연결 오류로 쓰기가 실패할 수 있습니다. 다시 시도하세요.
+
+설령 문제가 생기더라도 고객의 워크로드는 계속 실행됩니다. Lynq의 웹훅은 LynqHub와 LynqForm만 봅니다.
+Pod, Deployment, LynqNode는 웹훅을 거치지 않습니다.
+
+## 어떻게 테스트했나요? [#how-was-the-move-tested]
+
+CI는 오퍼레이터 레플리카가 2개인 kind 클러스터에서
+[스크립트](https://github.com/k8s-lynq/lynq/blob/main/test/e2e/webhook-migration.sh)로 옮기는 과정 전체를 실행합니다. 업그레이드하는 동안 LynqHub에 초당 여러 번
+쓰기 요청을 보내고, **그중 하나라도 인증서 오류가 나면 빌드가 실패합니다**. 다음을 확인합니다.
+
+- 1.2.1에서 업그레이드해도 cert-manager와 기존 인증서를 그대로 씁니다.
+- 값 하나만 바꾸면 오퍼레이터의 인증서로 옮겨지고, 이후 업그레이드에서도 유지됩니다.
+- LynqNode와 그 LynqNode가 만든 ConfigMap이 처음부터 끝까지 같은 오브젝트로 남습니다.
+- 1.2.1로 `helm rollback`하면 다시 정상 동작합니다.
+- cert-manager를 제거한 뒤에도 Lynq가 계속 동작합니다.
+
+이 테스트는 Argo CD와 Helm 4를 다루지 않습니다.
+
+## 어떻게 옮기나요? [#how-do-i-move]
+
+세 단계로 옮깁니다. 원한다면 단계마다 날을 달리해도 됩니다.
+
+**1. cert-manager를 유지한 채 업그레이드하세요.** 평소처럼 [업그레이드](/docs/upgrade#upgrade-with-helm)하면
+됩니다. Helm을 쓰면 차트가 기존 릴리스의 cert-manager 사용 여부를 확인하고, 쓰고 있으면 그대로 둡니다. 다음 두 환경은
+따로 지정하지 않으면 업그레이드와 함께 오퍼레이터의 인증서로 옮겨집니다.
+
+- **Argo CD 또는 `helm template`을 실행하는 도구**: `certManager.enabled: true`를 설정하세요.
+- **Kustomize**: `config/default` 대신 `config/certmanager`를 쓰세요.
+
+**2. 옮기세요.** 값 하나를 설정합니다.
+
+```bash
+helm upgrade lynq lynq/lynq --namespace lynq-system \
+  -f lynq-values.yaml --set certManager.enabled=false
+kubectl rollout status -n lynq-system deployment/lynq-controller-manager
+```
+
+`lynq-values.yaml`에 `certManager.enabled`가 있다면 파일에서 `false`로 바꾸세요. 없다면 이 값은 이번에
+한 번만 넘기면 됩니다. 이후 업그레이드에서도 오퍼레이터의 인증서를 계속 씁니다.
+
+그런 다음 아무것도 저장하지 않고 웹훅만 호출하도록 API 서버에 요청하세요. 오류가 나오지 않으면 새 인증서가
+동작하는 것입니다.
+
+```bash
+kubectl annotate lynqhub <name> -n <namespace> lynq-check=1 --dry-run=server
+```
+
+**3. 다른 곳에서 쓰지 않는다면 cert-manager를 제거하세요.** LynqForm이 만드는 Ingress를 확인하세요. 그 TLS
+인증서를 cert-manager가 발급하고 있을 수 있습니다. 서두를 필요는 없습니다. cert-manager가 있어야 되돌릴 수 있습니다.
+2단계 전에는 절대 제거하지 마세요. 정리 방법과 Kustomize 명령은
+[cert-manager 사용 중단](/docs/upgrade#stop-using-cert-manager)에 있습니다.
+
+## 어떻게 되돌리나요? [#how-do-i-go-back]
+
+cert-manager가 아직 실행 중이어야 합니다.
+
+```bash
+helm history lynq -n lynq-system
+helm rollback lynq <revision> -n lynq-system
+```
+
+되돌리기는 옮기기만큼 매끄럽지 않습니다. 1.2.1은 새 인증서를 모르므로, 1.2.1의 Pod가 시작되고 cert-manager가 CA를
+다시 넣을 때까지 LynqHub와 LynqForm 쓰기가 거부될 수 있습니다. 그동안에도 Lynq는 이미 받은
+설정대로 리소스를 계속 적용합니다.
+
+## cert-manager를 계속 써야 할 때는 언제인가요? [#when-should-i-keep-cert-manager]
+
+- 조직이 정한 발급자로 모든 인증서를 발급해야 할 때
+- 이미 cert-manager로 인증서를 모니터링하고 있고, Lynq의 인증서도 거기서 보고 싶을 때
+
+cert-manager를 계속 쓰는 것도 지원합니다.
+
+## 자주 묻는 질문 [#faq]
+
+### 고객의 Pod가 재시작되나요? [#will-my-customers-pods-restart]
+
+아니요. 옮기면 오퍼레이터의 Pod만 교체됩니다. Lynq가 렌더링하는 내용은 바뀌지 않으므로 워크로드에 새로
+적용할 것이 없습니다.
+
+### 인증서를 갱신하지 못하면 어떻게 되나요? [#what-if-the-certificate-cannot-be-renewed]
+
+오퍼레이터는 만료 120일 전부터 10초마다 갱신을 시도합니다. 만료 90일 전이 되도록 성공하지 못하면
+[`LynqWebhookCertExpiring`](/docs/operate/runbooks#lynqwebhookcertexpiring) 알림이 발생합니다.
+
+### 자체 서명 인증서라서 보안이 약해지나요? [#is-a-self-signed-certificate-less-secure-here]
+
+달라지는 것은 없습니다. 차트의 cert-manager 설정도 자체 서명 인증서를 썼습니다. 개인 키는 여전히 Lynq
+네임스페이스의 Secret에 있습니다. CA의 키는 서명한 뒤 버리므로, 그 CA로는 다른 인증서에 서명할 수 없습니다.
+
+### 오퍼레이터에 어떤 권한이 추가되나요? [#what-new-permissions-does-the-operator-get]
+
+Lynq 웹훅 설정 두 개의 `get`, `patch` 권한입니다. 이 두 오브젝트만 이름으로 지정해 허용합니다. Helm과 cert-manager를 함께 쓰면 추가되는
+권한은 없습니다. `rbac.create=false`로 설치했다면 2단계 전에 이 권한을 부여하세요.
+
+설치 방법별 전체 목록은 [1.2.1에서 1.3.0으로 업그레이드](/docs/upgrade#upgrading-from-121-to-130)에 있습니다.

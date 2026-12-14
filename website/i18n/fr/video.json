@@ -300,5 +300,10 @@
     "9 updating at once": "9 mises à jour d’un coup",
     "not Ready yet": "pas encore Ready",
     "waits": "attend"
+  },
+  "webhook-certificate": {
+    "Moving the webhook certificate from cert-manager to Lynq": "Le certificat du webhook passe de cert-manager à Lynq",
+    "Kubernetes has Lynq’s certificate before Lynq starts to use it, so the connection never breaks": "Kubernetes a le certificat de Lynq avant que Lynq ne s’en serve : la connexion n’est jamais coupée",
+    "Kubernetes on the left calls Lynq on the right, and cert-manager is above them. cert-manager gives both the same blue certificate, the lock between them closes, and calls flow. Then Lynq makes its own teal certificate and hands Kubernetes a copy, so Kubernetes holds both. Only then does Lynq drop the blue one, and the lock turns teal. Last, cert-manager and its certificate go away. The calls never stop.": "Kubernetes, à gauche, appelle Lynq, à droite ; cert-manager est au-dessus d’eux. cert-manager leur donne à tous deux le même certificat bleu, le cadenas entre eux se ferme et les appels circulent. Lynq crée ensuite son propre certificat, bleu-vert, et en remet une copie à Kubernetes, qui détient désormais les deux. Alors seulement, Lynq abandonne le bleu, et le cadenas devient bleu-vert. Pour finir, cert-manager et son certificat disparaissent. Les appels ne s’arrêtent jamais."
   }
 }

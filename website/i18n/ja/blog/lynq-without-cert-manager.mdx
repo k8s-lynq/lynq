@@ -1,0 +1,157 @@
+---
+title: "Lynq に cert-manager は不要に：変わることと移行の手順"
+description: "Lynq は Webhook 証明書を自分で発行できるようになりました。稼働中のクラスターで変わらないもの、証明書が原因で書き込みが拒否されないように移行する方法、元に戻す方法を説明します。"
+date: 2026-12-14
+author: Lynq Team
+tags: [release, operations, upgrade]
+source: "7ef42c54e9dc"
+---
+{/* verified against: internal/webhookcert/webhookcert.go, chart/templates, test/e2e/webhook-migration.sh, git diff v1.2.1..HEAD */}
+
+Lynq 1.3.0 から、オペレーターが Webhook 証明書を自分で発行し、更新します。新しくインストールするなら、Lynq のほかに用意するものはありません。いま cert-manager と一緒に Lynq を動かしているなら、Helm でアップグレードしても、Lynq は cert-manager を使い続けます。移行するかどうかは自分で決められます。移行するときは、値を1つ変えるだけです。LynqNode とそのワークロードには影響しません。
+
+## cert-manager が必要だった理由 [#why-did-lynq-need-cert-manager]
+
+証明書1つのためです。LynqHub や LynqForm を作成、変更すると、Kubernetes の API サーバーはまず Lynq の Webhook を呼び出して、内容を確認します。この呼び出しは TLS を使うので、Lynq には証明書が、API サーバーにはその証明書を信頼する根拠が必要です。その両方を用意していたのが cert-manager でした。
+
+その結果、Lynq というオペレーターを動かすのに、別のオペレーターが必須になっていました。cert-manager は Lynq より先にインストールする必要がありました。ほかで使っていないクラスターでも、動かし続け、アップグレードもしなければなりませんでした。cert-manager がなければ、Lynq のインストールは失敗しました。
+
+## いま外す理由 [#why-remove-it-now]
+
+Lynq をオートパイロットで動かすための第一歩です。目標は、**Lynq のために行う作業をバージョンのアップグレードだけにすること**です。それ以外は Lynq が自分で行います。
+
+Lynq の一部が別のツールに任されている間は、この目標は実現できません。これまではアップグレードのたびに、まず cert-manager が動いているかを確認する必要があり、早まって削除すると次のアップグレードが失敗しました。いまの Lynq に必要なのは Kubernetes とデータベースだけなので、自動化すべき残りの作業は、すべて Lynq の中にあります。
+
+その最初の例が Webhook 証明書です。Lynq が発行し、更新し、入れ替えます。利用者に知らせるのは、失敗が続いたときだけです。アップグレードには、アラートルールを適用し直すといった手作業がまだほかにも残っています。オートパイロットで取り除くべきなのは、そうした作業です。
+
+### この上に作るもの [#what-will-be-built-on-it]
+
+Lynq の上に、インフラストラクチャーのプラットフォームを設計しています。Lynq だけを使う場合、このプラットフォームは不要で、利用者にとっては何も変わりません。
+
+Kubernetes の専門家でなくても、AI で複雑なシステムを運用できるようにするためのプラットフォームです。現在、AI エージェントがシステムを運用するときは、たいてい `kubectl` コマンドを実行します。コマンドを1つ間違えれば本番環境が止まりかねないので、エージェントにクラスターを任せきりにするのは難しいのが実情です。その運用を、自動化しても安全なものにすることが目標です。まだ設計の段階で、インストールできるものはありません。
+
+## Lynq の内部で変わること [#what-changes-inside-lynq]
+
+証明書を作る主体は、次のように変わります。
+
+```mermaid
+flowchart LR
+  subgraph before [cert-manager あり]
+    CM([cert-manager]) --> S1[(Secret)]
+    S1 --> P1[Lynq の Pod]
+    CM --> W1[Webhook 設定]
+  end
+  subgraph after [cert-manager なし]
+    P2[Lynq の Pod] --> S2[(Secret)]
+    P2 --> W2[Webhook 設定]
+  end
+  class CM,P2 key
+  class P1 node
+  class S1,S2,W1,W2 k8s
+```
+
+オペレーターは、証明書を Secret `lynq-webhook-cert` に保存し、署名に使った CA を Lynq の2つの Webhook 設定に書き込みます。API サーバーは、ここにある CA で証明書を信頼するかどうかを判断します。オペレーターは、Secret と Webhook 設定を10秒ごとに確認します。証明書の有効期間は1年で、期限の120日前に入れ替わります。
+
+| 変わらないもの | 変わるもの |
+|---|---|
+| LynqHub、LynqForm、LynqNode と、それらが作成したすべてのもの | オペレーターの Pod が入れ替わる（ほかのアップグレードと同じ） |
+| 行の同期、レンダリング、適用、ロールアウト、削除の仕組み | 移行後は、Webhook 証明書の発行元が変わる |
+| Webhook が受け付けるもの、拒否するもの | 移行後は、オペレーターが自身の2つの Webhook 設定に `get` と `patch` を実行できる |
+| CRD のフィールド | Pod が Ready になるのは、Webhook サーバーが応答してから |
+
+行とワークロードの扱いが変わらないことは、自分で確かめられます。同期、レンダリング、適用、削除のコードは、2つのリリースでまったく同じです。そのため、次のコマンドは何も出力しません。
+
+```bash
+git diff v1.2.1 v1.3.0 -- internal/controller internal/render internal/apply
+```
+
+## 移行中の書き込み [#can-the-move-break-writes]
+
+証明書が原因で書き込みが失敗することはありません。Kubernetes は、Lynq が新しい証明書を使い始める前に、その証明書を受け取っています。
+
+<Illustration id="webhook-certificate" />
+
+1. **Lynq が自分の証明書を作ります**。このとき Kubernetes は、cert-manager の証明書と Lynq の証明書の両方を信頼しています。
+2. **Lynq が切り替えます**。Pod が入れ替わる間は、どちらの証明書でも呼び出しが通ります。
+3. **cert-manager を外せます**。その証明書を使うものはもうありません。
+
+ただし、ほかの Lynq のアップグレードと同じく、Pod が停止する瞬間には、接続エラーで書き込みが失敗することがあります。その場合は再試行してください。
+
+仮にこの移行がうまくいかなくても、顧客のワークロードは動き続けます。Lynq の Webhook が扱うのは LynqHub と LynqForm だけです。Pod、Deployment、LynqNode は Webhook を通りません。
+
+## 移行のテスト方法 [#how-was-the-move-tested]
+
+CI では、[スクリプト](https://github.com/k8s-lynq/lynq/blob/main/test/e2e/webhook-migration.sh)がオペレーターを2レプリカで動かした kind クラスターで移行を実行します。アップグレードの間、LynqHub に毎秒数回書き込み、**その書き込みで証明書のエラーが1つでも出ればビルドが失敗します**。確認するのは次の点です。
+
+- 1.2.1 からアップグレードしても cert-manager を使い続け、証明書も同じままであること
+- 値を1つ変えればオペレーターの証明書に移り、その後のアップグレードでもそのままであること
+- LynqNode と、それが作成した ConfigMap が、最初から最後まで同じオブジェクトであること
+- `helm rollback` で 1.2.1 に戻せること
+- cert-manager をアンインストールした後も Lynq が動き続けること
+
+Argo CD と Helm 4 はテストしていません。
+
+## 移行の手順 [#how-do-i-move]
+
+3つのステップで移行します。ステップごとに日を分けてもかまいません。
+
+**1. cert-manager を残したままアップグレードする**：いつもどおり[アップグレード](/docs/upgrade#upgrade-with-helm)します。Helm の場合、チャートはリリースが cert-manager を使っていることを検出し、cert-manager を使い続けます。次の2つの構成では、明示しないとすぐに移行してしまいます。
+
+- **Argo CD など、`helm template` を実行するもの**：`certManager.enabled: true` を設定します。
+- **Kustomize**：`config/default` の代わりに `config/certmanager` を使います。
+
+**2. 移行する**：値を1つ設定します。
+
+```bash
+helm upgrade lynq lynq/lynq --namespace lynq-system \
+  -f lynq-values.yaml --set certManager.enabled=false
+kubectl rollout status -n lynq-system deployment/lynq-controller-manager
+```
+
+`lynq-values.yaml` に `certManager.enabled` がある場合は、そこを書き換えます。ない場合は、今回だけこの値を渡せば済みます。その後のアップグレードでも、オペレーターの証明書のままです。
+
+次に、`--dry-run=server` を付けて Webhook を呼び出します。このオプションでは何も保存されません。エラーが出なければ、新しい証明書は機能しています。
+
+```bash
+kubectl annotate lynqhub <name> -n <namespace> lynq-check=1 --dry-run=server
+```
+
+**3. ほかで使っていなければ、cert-manager を削除する**：LynqForm が作成する Ingress を確認してください。その TLS 証明書を cert-manager が発行している場合があります。cert-manager は元に戻すときに必要なので、削除は急がなくてかまいません。ただし、ステップ2より前には絶対に削除しないでください。後片付けと Kustomize 用のコマンドは、[cert-manager の使用をやめる](/docs/upgrade#stop-using-cert-manager)にあります。
+
+## 元に戻す方法 [#how-do-i-go-back]
+
+cert-manager が動いている状態で、次を実行します。
+
+```bash
+helm history lynq -n lynq-system
+helm rollback lynq <revision> -n lynq-system
+```
+
+元に戻すのは、移行ほどスムーズではありません。1.2.1 は新しい証明書を扱えません。そのため、1.2.1 の Pod が起動し、cert-manager が CA を書き戻すまでは、LynqHub と LynqForm への書き込みが拒否されることがあります。その間も、Lynq はそれまでの内容でリソースを適用し続けます。
+
+## cert-manager を使い続けるべき場合 [#when-should-i-keep-cert-manager]
+
+- 組織の規則で、すべての証明書を自社の CA で発行することになっている。
+- すでに cert-manager で証明書を監視していて、Lynq の証明書もそこにまとめたい。
+
+cert-manager を使い続けることもサポートしています。
+
+## よくある質問 [#faq]
+
+### 顧客の Pod は再起動する？ [#will-my-customers-pods-restart]
+
+再起動しません。移行で入れ替わるのはオペレーターの Pod です。Lynq がレンダリングする内容は変わらないので、ワークロードに新たに適用するものはありません。
+
+### 証明書を更新できなかったら？ [#what-if-the-certificate-cannot-be-renewed]
+
+オペレーターは、期限の120日前から10秒ごとに更新を試み続けます。残り90日になっても成功していなければ、アラート [`LynqWebhookCertExpiring`](/docs/operate/runbooks#lynqwebhookcertexpiring) が発報します。
+
+### 自己署名の証明書だと、安全性は下がる？ [#is-a-self-signed-certificate-less-secure-here]
+
+変わりません。チャートの cert-manager の設定でも、証明書は自己署名でした。秘密鍵は、これまでどおり Lynq の Namespace の Secret にあります。CA の鍵は署名の直後に破棄されるので、別の証明書には署名できません。
+
+### オペレーターに新しく付く権限は？ [#what-new-permissions-does-the-operator-get]
+
+Lynq の2つの Webhook 設定だけを名前で指定した、`get` と `patch` の権限です。Helm で cert-manager を使う場合は、何も付きません。`rbac.create=false` でインストールしている場合は、ステップ2の前に付与してください。
+
+インストール方法ごとの一覧は、[1.2.1 から 1.3.0 へのアップグレード](/docs/upgrade#upgrading-from-121-to-130)にあります。

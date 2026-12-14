@@ -1,7 +1,7 @@
 ---
 title: "セキュリティガイド"
 description: "Lynq を安全に運用する方法。Secret によるデータソースの認証情報の管理、オペレーターの RBAC、監査ログ、Namespace・NetworkPolicy・ResourceQuota による LynqNode ごとの分離を説明します。"
-source: "d16b0adbb3cb"
+source: "dc7726a67b77"
 ---
 ## セキュリティチェックリスト [#security-checklist]
 
@@ -11,7 +11,7 @@ Lynq を本番で使う前に確認してください。
 - [ ] PostgreSQL を使う LynqHub は、ローカルのテスト用サーバーを除き、`sslMode: verify-full`（デフォルト）のままにしている。なお、MySQL のブロックには TLS の設定はない。
 - [ ] SQLite を使う場合、Namespace のディレクトリにファイルを置いたり差し替えたりできるのは、信頼できる管理者だけである。LynqHub を処理する可能性のあるマネージャーレプリカには、読み取り専用でマウントしている。なお、同じ Namespace の LynqHub は、どれもこのファイルにクエリを実行できる。
 - [ ] オペレーターの ClusterRole を、LynqNode に必要な API グループだけに絞っている。
-- [ ] `secrets` へのアクセスを、LynqNode の Secret を作成する Namespace だけに絞っている。
+- [ ] `secrets` へのアクセスを、LynqNode の Secret を作成する Namespace と、オペレーターが Webhook 証明書を置く `lynq-system` だけに絞っている。
 - [ ] Kubernetes の監査ポリシーで、`operator.lynq.sh` のリソースの変更を記録している。
 - [ ] コンテナイメージの脆弱性をスキャンしている。
 - [ ] LynqNode の分離モデルを決めている（LynqNode ごとに Namespace を分ける方法を推奨）。
@@ -83,6 +83,7 @@ env:
 | `events` | `create`, `patch` | クラスター |
 | `leases` | `get`, `list`, `watch`, `create`, `update`, `patch`, `delete` | `lynq-system` |
 | `secrets` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | クラスター |
+| Lynq 自身の `validatingwebhookconfigurations` と `mutatingwebhookconfigurations` | `get`, `patch` | この2つのオブジェクトのみ。[Webhook 証明書](/docs/install#webhook-certificate)の CA を書き込むため |
 
 ### ライフサイクルフックの Job [#lifecycle-hook-jobs]
 

@@ -1,7 +1,7 @@
 ---
 title: "Runbooks d’alerte"
 description: "Un runbook par alerte Prometheus de Lynq : ce qui la déclenche, comment la diagnostiquer, la résoudre et vérifier qu’elle a disparu."
-source: "7d2f6a7fe2dc"
+source: "d38fb49f39ec"
 ---
 À chaque alerte Prometheus de Lynq correspond ici un runbook : les causes probables, les commandes qui confirment la cause et les étapes pour la résoudre.
 
@@ -864,6 +864,36 @@ Un hook ne s’est pas exécuté, ou son échec a été ignoré. Le label `reaso
 Vérifiez que le travail du hook a été fait autrement : par exemple, qu’un hook `postDelete` sauté
 n’a laissé ni branche de base de données ni enregistrement DNS. Pour que les hooks de suppression s’exécutent quand
 vous supprimez un namespace, supprimez d’abord les LynqNodes (ou les lignes).
+
+---
+
+## Alertes du certificat de webhook [#webhook-certificate-alerts]
+
+### LynqWebhookCertExpiring [#lynqwebhookcertexpiring]
+
+**Alerte** : `LynqWebhookCertExpiring`
+**Sévérité** : avertissement
+**Seuil** : `lynq_webhook_cert_expiry_timestamp_seconds - time() < 90 * 86400` pendant 1 heure
+
+#### Description [#description-19]
+
+L’opérateur émet son certificat de webhook pour un an et le renouvelle 120 jours avant son expiration.
+S’il reste moins de 90 jours, c’est que le renouvellement échoue depuis un mois. Une fois le certificat expiré, le serveur
+d’API rejette toutes les écritures de LynqHubs et de LynqForms. La métrique n’est pas publiée quand cert-manager émet
+le certificat.
+
+#### Diagnostic [#diagnosis-18]
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
+```
+
+#### Résolution [#resolution-19]
+
+Le log indique la requête qui échoue. Une erreur `forbidden` signifie qu’il manque une permission au ClusterRole de l’opérateur :
+`get` et `patch` sur ses deux configurations de webhook, ou l’accès aux Secrets. L’opérateur retente toutes les 10 secondes :
+inutile de le redémarrer. Si le Secret `lynq-webhook-cert` lui-même est corrompu, supprimez-le : l’opérateur en recrée un.
+Si sa clé est compromise, voir [Remplacer une clé compromise](/docs/operate/troubleshooting#replace-a-leaked-key).
 
 ---
 

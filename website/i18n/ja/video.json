@@ -300,5 +300,10 @@
     "9 updating at once": "9個を同時に更新中",
     "not Ready yet": "まだ Ready でない",
     "waits": "待機中"
+  },
+  "webhook-certificate": {
+    "Moving the webhook certificate from cert-manager to Lynq": "Webhook 証明書を cert-manager から Lynq に移す",
+    "Kubernetes has Lynq’s certificate before Lynq starts to use it, so the connection never breaks": "Lynq が使い始める前に、Kubernetes が Lynq の証明書を受け取るので、接続は途切れない",
+    "Kubernetes on the left calls Lynq on the right, and cert-manager is above them. cert-manager gives both the same blue certificate, the lock between them closes, and calls flow. Then Lynq makes its own teal certificate and hands Kubernetes a copy, so Kubernetes holds both. Only then does Lynq drop the blue one, and the lock turns teal. Last, cert-manager and its certificate go away. The calls never stop.": "左の Kubernetes が右の Lynq を呼び出しています。両者の上には cert-manager があります。cert-manager が両方に同じ青い証明書を渡すと、間の錠がかかり、呼び出しが流れ始めます。次に、Lynq が自分の青緑の証明書を作り、その写しを Kubernetes に渡します。Kubernetes は両方の証明書を持つことになります。そのあとで初めて Lynq は青い証明書を手放し、錠が青緑に変わります。最後に、cert-manager とその証明書が消えます。呼び出しは一度も止まりません。"
   }
 }

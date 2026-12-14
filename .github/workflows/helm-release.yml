@@ -122,8 +122,6 @@ jobs:
           cat << EOF > final-notes.md
           **Lynq - Kubernetes-Native Database-Driven Automation**
 
-          **⚠️ IMPORTANT:** Requires cert-manager before installation.
-
           \`\`\`bash
           helm repo add lynq https://k8s-lynq.github.io/lynq
           helm install lynq lynq/lynq --version ${VERSION} --namespace lynq-system --create-namespace

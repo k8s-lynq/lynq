@@ -1,7 +1,7 @@
 ---
 title: "LynqHub API 参考"
 description: "LynqHub CRD 的 API 参考：spec.source 数据库连接、syncInterval、valueMappings、status 字段和多模板支持。"
-source: "39cf1cad7065"
+source: "36f2607d65c5"
 ---
 **Kind：** `LynqHub`  
 **API 版本：** `operator.lynq.sh/v1`  
@@ -36,7 +36,7 @@ spec:
   valueMappings:
     uid: string                      # Column mapping for unique node ID (required)
     activate: string                 # Column mapping for activation flag (required)
-    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.3.0
+    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.4.0
 
   extraValueMappings:                # Optional additional column → variable mappings
     planId: subscription_plan        # Available as {{ .planId }} in templates
@@ -83,7 +83,7 @@ spec:
 |-----|----------|---------|
 | `uid` | ✓ | 映射为 `.uid`，即唯一标识，用于资源命名 |
 | `activate` | ✓ | 映射为 `.activate`，表示这一行是否启用 |
-| `hostOrUrl` | 已弃用 | 计划在 v1.3.0 中移除，请改用 `extraValueMappings` 和 `toHost()` |
+| `hostOrUrl` | 已弃用 | 计划在 v1.4.0 中移除，请改用 `extraValueMappings` 和 `toHost()` |
 
 **`activate` 中表示启用的值：** `1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes`。其他值（包括 `NULL`）都视为未启用。
 

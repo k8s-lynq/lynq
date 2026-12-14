@@ -120,28 +120,6 @@ echo -e "${YELLOW}Installing/Updating CRDs...${NC}"
 make install
 echo -e "${GREEN}✓ CRDs installed${NC}"
 
-# Ensure cert-manager is ready
-echo ""
-echo -e "${YELLOW}Checking cert-manager status...${NC}"
-if ! kubectl get namespace cert-manager &> /dev/null; then
-    echo -e "${RED}Error: cert-manager is not installed${NC}"
-    echo ""
-    echo "Please install cert-manager first:"
-    echo "  kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.2/cert-manager.yaml"
-    echo ""
-    echo "Or recreate the cluster with cert-manager:"
-    echo "  ./scripts/cleanup-minikube.sh"
-    echo "  ./scripts/setup-minikube.sh"
-    exit 1
-fi
-
-echo -e "${YELLOW}Waiting for cert-manager to be ready...${NC}"
-kubectl wait --namespace cert-manager \
-    --for=condition=ready pod \
-    --selector=app.kubernetes.io/instance=cert-manager \
-    --timeout=300s
-echo -e "${GREEN}✓ cert-manager is ready${NC}"
-
 # Check if operator is already deployed
 echo ""
 EXISTING_DEPLOYMENT=$(kubectl get deployment -n "$NAMESPACE" -l control-plane=controller-manager -o name 2>/dev/null || echo "")
@@ -179,14 +157,6 @@ else
     echo -e "${RED}Error: Could not find deployment${NC}"
     exit 1
 fi
-
-# Wait for webhook certificate to be ready
-echo ""
-echo -e "${YELLOW}Waiting for webhook certificate to be ready...${NC}"
-kubectl wait --namespace "$NAMESPACE" \
-    --for=condition=Ready certificate \
-    --selector=app.kubernetes.io/component=webhook \
-    --timeout=120s 2>/dev/null || echo -e "${YELLOW}Certificate not found or not ready yet${NC}"
 
 # Wait for operator to be ready
 echo ""

@@ -1,4 +1,4 @@
-<!-- source: 9a6f0c39989a -->
+<!-- source: 55c11be97890 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
@@ -79,8 +79,6 @@ Lynq は `acme` と `gamma` のそれぞれに、Deployment と Service を作�
 行を削除したときにリソースをどうするかは、[ポリシー](https://lynq.sh/docs/concepts/policies)で選べます。テンプレートの変更時に同時に更新する LynqNode の数は、[maxSkew](https://lynq.sh/docs/reference/lynqform) で制限できます。
 
 ## インストール
-
-クラスターに [cert-manager](https://lynq.sh/docs/install) が必要です。
 
 ```bash
 helm repo add lynq https://k8s-lynq.github.io/lynq

@@ -1,7 +1,7 @@
 ---
 title: "ExternalDNS との連携"
 description: "ExternalDNS と Lynq で、行ごとの DNS レコードを作成・削除する方法。Route53 や Cloudflare などに対応。"
-source: "a47d5040ba06"
+source: "3d64a42ce8a8"
 ---
 ExternalDNS と Lynq を組み合わせると、行ごとに専用の DNS レコードを用意できます。Lynq がアノテーション付きの Ingress または Service を行ごとに作り、ExternalDNS が対応するレコードを作成します。Lynq が Ingress や Service を削除したとき、ExternalDNS が `policy=sync` で動いていればレコードも削除されます。下の Route53 のインストール例で使う `policy=upsert-only` では、レコードは削除されません。
 
@@ -569,7 +569,7 @@ kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns -f
 
 ### 5. cert-manager と組み合わせる [#5-combine-with-cert-manager]
 
-cert-manager の DNS-01 チャレンジで、行ごとに証明書を発行します。
+Lynq 自体は cert-manager を必要としませんが、Ingress の証明書の発行には使えます。DNS-01 チャレンジで、行ごとに証明書を発行させます。
 
 ```yaml
 ingresses:

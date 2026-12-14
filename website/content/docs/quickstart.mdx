@@ -27,13 +27,8 @@ The [Killercoda scenario](https://killercoda.com/lynq-operator/course/killercoda
 
 ### Create a cluster and install Lynq
 
-Lynq's admission webhooks get their TLS certificates from cert-manager, so install cert-manager first:
-
 ```bash
 kind create cluster --name lynq
-
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager deployment --all
 
 helm repo add lynq https://k8s-lynq.github.io/lynq
 helm install lynq lynq/lynq -n lynq-system --create-namespace --wait
@@ -173,10 +168,9 @@ kubectl describe lynqhub customers -n customers
 kubectl describe lynqnode acme-web -n customers
 ```
 
-**The controller is not running.** cert-manager must be Ready first:
+**The controller is not running.** Its log says why:
 
 ```bash
-kubectl get pods -n cert-manager
 kubectl logs -n lynq-system deploy/lynq-controller-manager
 ```
 

@@ -1,7 +1,7 @@
 ---
 title: "Fehlerbehebung"
 description: "Probleme mit Lynq nach Symptom eingrenzen: TLS-Fehler, fehlgeschlagene Hub-Syncs, Nodes ohne Ressourcen, Probleme beim Anlegen und Löschen sowie Performance."
-source: "dd4a8b5c62d6"
+source: "ba5acbd49112"
 ---
 Such den Abschnitt, der zu deinem Problem passt, und geh seine Schritte durch.
 
@@ -9,7 +9,7 @@ Such den Abschnitt, der zu deinem Problem passt, und geh seine Schritte durch.
 
 | Was du siehst | Abschnitt |
 |---|---|
-| Der Operator-Pod startet nicht oder stürzt ab | [TLS / cert-manager](#tls--cert-manager) |
+| Der Operator-Pod startet nicht oder stürzt ab | [Webhook-Zertifikat](#webhook-certificate) |
 | Keine LynqNodes, und der LynqHub hat einen leeren Status oder `desired: 0` | [Fehlgeschlagener Hub-Sync](#hub-sync-failures) |
 | Keine LynqNodes, aber der LynqHub sieht gut aus | [Die activate-Spalte](#active-rows-exist-but-desired0) |
 | Event `TemplateRenderError` | [Template-Fehler](#template-errors) |
@@ -20,38 +20,50 @@ Such den Abschnitt, der zu deinem Problem passt, und geh seine Schritte durch.
 | Ein LynqNode bleibt in `Terminating` hängen | [Hängender Finalizer](#stuck-finalizer) |
 | Bereitstellung dauert lange, oder `OOMKilled` | [Performance](#performance) |
 
-## TLS / cert-manager [#tls--cert-manager]
+## Webhook-Zertifikat [#webhook-certificate]
 
-**Symptom**: Der Operator-Pod stürzt ab mit:
+**Symptom**: Der Operator-Pod läuft, wird aber nie Ready. Oder Schreibzugriffe auf LynqHubs und LynqForms scheitern mit `x509`, `no endpoints available` oder `failed calling webhook`.
+
+Finde heraus, wer das Webhook-Zertifikat ausstellt:
+
+```bash
+kubectl get validatingwebhookconfiguration lynq-validating-webhook-configuration \
+  -o jsonpath='{.metadata.annotations.cert-manager\.io/inject-ca-from}{"\n"}'
 ```
-open /tmp/k8s-webhook-server/serving-certs/tls.crt: no such file or directory
+
+**Eine leere Zeile: der Operator.** Sein Log nennt die Anfrage, die fehlschlägt:
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
 ```
 
-Lynq braucht cert-manager. Er stellt die TLS-Zertifikate für Lynqs Admission-Webhooks aus.
+- `forbidden`: Die ClusterRole des Operators erlaubt kein `get` und `patch` auf seine beiden Webhook-Konfigurationen. Das Chart und `config/default` vergeben diese Rechte. Mit `rbac.create=false` vergibst du sie selbst.
+- `exists without the label lynq.sh/webhook-cert`: Ein fremdes Secret heißt schon `lynq-webhook-cert`. Lösche es.
 
-**Status von cert-manager prüfen**:
+**Ein Name: cert-manager.** Er muss laufen, und das Certificate muss Ready sein:
 
 ```bash
 kubectl get pods -n cert-manager
 kubectl get certificate -n lynq-system
-kubectl describe certificate -n lynq-system
-```
-
-**Lösung A: cert-manager ist nicht installiert**:
-
-```bash
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-kubectl wait --for=condition=Available --timeout=300s -n cert-manager \
-  deployment/cert-manager \
-  deployment/cert-manager-webhook \
-  deployment/cert-manager-cainjector
-```
-
-**Lösung B: cert-manager läuft, aber das Zertifikat ist nicht Ready**:
-
-```bash
 kubectl logs -n cert-manager -l app=cert-manager | tail -30
-kubectl rollout restart -n lynq-system deployment/lynq-controller-manager
+```
+
+Hast du das Problem behoben, führe `kubectl rollout restart -n lynq-system deployment/lynq-controller-manager` aus.
+
+### Kompromittierten Schlüssel ersetzen [#replace-a-leaked-key]
+
+Das gilt für ein Zertifikat, das der Operator ausgestellt hat. Das Secret nur zu löschen reicht nicht: Der API-Server vertraut dem alten Zertifikat, bis es abläuft, also bis zu einem Jahr lang. Lass ein neues ausstellen, warte, bis jede Replica es nutzt, und lass den API-Server dann nur noch diesem vertrauen:
+
+```bash
+kubectl delete secret -n lynq-system lynq-webhook-cert
+sleep 30
+
+CA=$(kubectl get secret -n lynq-system lynq-webhook-cert -o jsonpath='{.data.ca\.crt}')
+for kind in validating mutating; do
+  kubectl patch "${kind}webhookconfiguration" "lynq-$kind-webhook-configuration" --type=json -p "[
+    {\"op\":\"replace\",\"path\":\"/webhooks/0/clientConfig/caBundle\",\"value\":\"$CA\"},
+    {\"op\":\"replace\",\"path\":\"/webhooks/1/clientConfig/caBundle\",\"value\":\"$CA\"}]"
+done
 ```
 
 ## Fehlgeschlagener Hub-Sync [#hub-sync-failures]

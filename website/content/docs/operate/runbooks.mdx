@@ -866,6 +866,37 @@ namespace is deleted, delete the LynqNodes (or remove the rows) first.
 
 ---
 
+## Webhook Certificate Alerts
+
+### LynqWebhookCertExpiring
+
+**Alert Name:** `LynqWebhookCertExpiring`
+**Severity:** Warning
+**Threshold:** `lynq_webhook_cert_expiry_timestamp_seconds - time() < 90 * 86400` for 1 hour
+
+#### Description
+
+The operator issues its webhook certificate for one year and renews it 120 days before it expires.
+With less than 90 days left, renewal has failed for a month. Once the certificate expires, the API
+server rejects every LynqHub and LynqForm write. The metric is not reported when cert-manager issues
+the certificate.
+
+#### Diagnosis
+
+```bash
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
+```
+
+#### Resolution
+
+The log names the request that fails. A `forbidden` error means that the operator's ClusterRole lacks
+a permission: `get` and `patch` on its two webhook configurations, or access to Secrets. The operator
+retries every 10 seconds, so no restart is needed. If Secret `lynq-webhook-cert` itself is broken,
+delete it and the operator issues a new one. If its key leaked, see
+[Replace a leaked key](/docs/operate/troubleshooting#replace-a-leaked-key).
+
+---
+
 ## See Also
 
 - [Monitoring](/docs/operate/monitoring): metrics catalog, events and alerts

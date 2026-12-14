@@ -1,7 +1,7 @@
 ---
 title: "업그레이드"
-description: "Helm 또는 일반 매니페스트(Kustomize, kubectl)로 Lynq를 업그레이드합니다. 절차와 전후 확인 사항, 롤백 방법, 1.1.23에서 1.2.0, 1.2.0에서 1.2.1로 올릴 때 달라지는 점을 설명합니다."
-source: "5a7c6dfcde4e"
+description: "Helm 또는 일반 매니페스트(Kustomize, kubectl)로 Lynq를 업그레이드합니다. 절차와 전후 확인 사항, 롤백 방법, 1.2.0, 1.2.1, 1.3.0에서 달라지는 점을 설명합니다."
+source: "6667588eff89"
 ---
 업그레이드하면 CRD 3개와 컨트롤러 Deployment가 교체됩니다. LynqHub, LynqForm, LynqNode와 LynqNode가 만든 리소스는 그대로 남습니다. 새 컨트롤러는 이들을 이어받아 reconcile합니다. 대부분은 `lynq.sh/applied-hash`가 여전히 일치하므로 다시 적용하지 않습니다.
 
@@ -9,12 +9,12 @@ source: "5a7c6dfcde4e"
 
 ## 업그레이드하기 전에 [#before-you-upgrade]
 
-1. **릴리스 노트를 읽으세요.** 현재 버전과 목표 버전 사이의 모든 변경을 [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md)에서 확인합니다. 1.2.0에서 1.2.1로 올린다면 아래의 [1.2.0에서 1.2.1로 업그레이드](#upgrading-from-120-to-121)를, 1.1.23에서 1.2.0으로 올린다면 [1.1.23에서 1.2.0으로 업그레이드](#upgrading-from-11x-to-120)를 읽어 보세요.
+1. **릴리스 노트를 읽으세요.** 현재 버전과 목표 버전 사이의 모든 변경을 [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md)에서 확인합니다. 1.2.1에서 1.3.0으로 올린다면 아래의 [1.2.1에서 1.3.0으로 업그레이드](#upgrading-from-121-to-130)를, 1.2.0에서 1.2.1로 올린다면 [1.2.0에서 1.2.1로 업그레이드](#upgrading-from-120-to-121)를, 1.1.23에서 1.2.0으로 올린다면 [1.1.23에서 1.2.0으로 업그레이드](#upgrading-from-11x-to-120)를 읽어 보세요.
 2. **LynqHub와 LynqForm을 백업하세요.** LynqNode는 이 둘로부터 만들어지므로, 둘만 있으면 복구할 수 있습니다.
    ```bash
    kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml
    ```
-3. **cert-manager가 실행 중인지 확인하세요.** 설치할 때와 마찬가지로 업그레이드하는 동안에도 웹훅에 필요합니다.
+3. **Lynq가 cert-manager를 쓴다면 cert-manager가 실행 중인지 확인하세요.** 1.2.1 이하로 설치한 Lynq는 cert-manager를 씁니다. 업그레이드하기 전에 cert-manager를 제거하지 말고, [업그레이드 후 누가 인증서를 발급하는지](#cert-manager-is-optional) 확인하세요. 설치 방법에 따라서는 업그레이드하면 Lynq가 cert-manager를 더 이상 쓰지 않습니다.
    ```bash
    kubectl get pods -n cert-manager
    ```
@@ -69,11 +69,11 @@ helm search repo lynq/lynq --versions
 ### 업그레이드 결과 미리 보기 (선택) [#preview-the-upgrade-optional]
 
 ```bash
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
   -f lynq-values.yaml --dry-run=server
 ```
 
-`--dry-run=server`(Helm 3.13 이상)는 클러스터의 네임스페이스까지 조회하면서 차트를 렌더링합니다. 출력에 예상하지 못한 `kind: Namespace`가 있는지 확인하세요.
+`--dry-run=server`(Helm 3.13 이상)는 클러스터의 네임스페이스까지 조회하면서 차트를 렌더링합니다. 출력에 예상하지 못한 `kind: Namespace`가 있는지 확인하세요. `kind: Certificate`가 있으면 웹훅 인증서를 계속 cert-manager가 발급합니다.
 
 </Step>
 <Step>
@@ -81,7 +81,7 @@ helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
 ### 업그레이드하기 [#upgrade]
 
 ```bash
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
   -f lynq-values.yaml
 ```
 
@@ -110,11 +110,11 @@ helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
 
 ## Helm 없이 업그레이드 [#upgrade-without-helm]
 
-`kubectl apply -k`(Kustomize)로 설치했거나 소스 코드에서 `make deploy`로 설치했다면 이 방법을 사용하세요. `config/default`에는 CRD, RBAC, 웹훅, cert-manager의 `Issuer`와 `Certificate`, `lynq-system` 네임스페이스, 컨트롤러 Deployment가 모두 들어 있습니다.
+`kubectl apply -k`(Kustomize)로 설치했거나 소스 코드에서 `make deploy`로 설치했다면 이 방법을 사용하세요. `config/default`에는 CRD, RBAC, 웹훅, `lynq-system` 네임스페이스, 컨트롤러 Deployment가 모두 들어 있습니다.
 
 <Callout type="warn" title="이미지를 항상 지정하세요">
 
-`config/default`만 쓰면 컨트롤러 이미지가 `lynq:latest`로 지정됩니다. 이 이미지는 어느 레지스트리에도 없어서 Pod가 `ImagePullBackOff` 상태에 빠집니다. 반드시 릴리스 태그를 지정하세요. 이미지 태그에는 `v`를 **붙이지 않고**(`ghcr.io/k8s-lynq/lynq:1.2.1`), Git 태그에는 **붙입니다**(`?ref=v1.2.1`).
+`config/default`만 쓰면 컨트롤러 이미지가 `lynq:latest`로 지정됩니다. 이 이미지는 어느 레지스트리에도 없어서 Pod가 `ImagePullBackOff` 상태에 빠집니다. 반드시 릴리스 태그를 지정하세요. 이미지 태그에는 `v`를 **붙이지 않고**(`ghcr.io/k8s-lynq/lynq:1.3.0`), Git 태그에는 **붙입니다**(`?ref=v1.3.0`).
 
 </Callout>
 
@@ -131,12 +131,14 @@ helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.2.1 \
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.2.1
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.0
 images:
   - name: lynq
     newName: ghcr.io/k8s-lynq/lynq
-    newTag: 1.2.1
+    newTag: 1.3.0
 ```
+
+1.3.0부터 `config/default`는 cert-manager를 쓰지 않습니다. cert-manager를 계속 쓰려면 `config/default` 대신 `config/certmanager`를 쓰세요.
 
 실행 중인 Deployment의 플래그, 리소스, 레플리카 수를 `kubectl edit`으로 바꿨다면 그 내용을 이 오버레이의 `patches`로 옮기세요. 그러지 않으면 `kubectl apply`가 매니페스트의 값으로 되돌립니다.
 
@@ -146,7 +148,7 @@ images:
 ### CRD 먼저 업그레이드하기 [#upgrade-the-crds-first]
 
 ```bash
-kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.2.1"
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.0"
 ```
 
 출력에 `configured`나 `unchanged`가 표시됩니다. CRD만 업데이트되고 리소스는 그대로 남습니다.
@@ -175,10 +177,12 @@ kubectl apply -k lynq/
 
 ```bash
 git fetch --tags
-git checkout v1.2.1
+git checkout v1.3.0
 make install                                  # CRDs
-make deploy IMG=ghcr.io/k8s-lynq/lynq:1.2.1   # everything else
+make deploy IMG=ghcr.io/k8s-lynq/lynq:1.3.0   # everything else
 ```
+
+`make deploy`는 `config/default`를 적용하므로, 1.3.0부터는 오퍼레이터가 웹훅 인증서를 발급합니다.
 
 `make deploy`는 `kustomize edit set image`를 실행하므로 작업 트리의 `config/manager/kustomization.yaml`이 바뀝니다. 이 변경은 커밋하지 마세요.
 
@@ -188,10 +192,10 @@ make deploy IMG=ghcr.io/k8s-lynq/lynq:1.2.1   # everything else
 
 ```bash
 kubectl set image -n lynq-system deployment/lynq-controller-manager \
-  manager=ghcr.io/k8s-lynq/lynq:1.2.1
+  manager=ghcr.io/k8s-lynq/lynq:1.3.0
 ```
 
-1.2.0과 1.2.1 사이에는 LynqForm과 LynqNode의 CRD가, 1.1.23과 1.2.0 사이에는 LynqHub의 CRD만 바뀌었습니다. 두 경우 모두 위의 CRD 단계를 먼저 실행한 뒤 `kubectl set image`를 실행하세요. 더 이전의 1.1.x에서 올린다면 오버레이 전체를 적용하세요. 이미지만 바꾸면 그사이 바뀐 RBAC이나 웹훅이 반영되지 않아 컨트롤러가 실행 중에 `Forbidden`이나 웹훅 오류를 냅니다.
+1.2.1에서 1.3.0으로 올릴 때는 이미지만 바꿔도 1.2.1의 매니페스트와 cert-manager로 그대로 동작합니다. 1.2.0과 1.2.1 사이에는 LynqForm과 LynqNode의 CRD가, 1.1.23과 1.2.0 사이에는 LynqHub의 CRD만 바뀌었습니다. 이 두 경우는 위의 CRD 단계를 먼저 실행한 뒤 `kubectl set image`를 실행하세요. 더 이전의 1.1.x에서 올린다면 오버레이 전체를 적용하세요. 이미지만 바꾸면 그사이 바뀐 RBAC이나 웹훅이 반영되지 않아 컨트롤러가 실행 중에 `Forbidden`이나 웹훅 오류를 냅니다.
 
 ## 업그레이드한 뒤 확인하기 [#after-the-upgrade]
 
@@ -201,7 +205,7 @@ kubectl rollout status -n lynq-system deployment/lynq-controller-manager
 kubectl get deployment -n lynq-system lynq-controller-manager \
   -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
 
-# The CRDs are the new ones (1.2.1 prints "object", 1.2.0 and earlier print an empty line)
+# The CRDs are the new ones (1.2.1 and later print "object", 1.2.0 and earlier print an empty line)
 kubectl get crd lynqforms.operator.lynq.sh \
   -o jsonpath='{.spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.hooks.type}{"\n"}'
 
@@ -211,7 +215,7 @@ kubectl get lynqnodes -A
 kubectl logs -n lynq-system deployment/lynq-controller-manager --tail=100
 ```
 
-각 LynqHub의 `READY`와 `FAILED` 수를 업그레이드 전과 비교하세요. 업그레이드 직후 `FAILED`가 크게 늘었다면, 대개 업그레이드가 잘못된 것이 아니라 릴리스 노트에 적힌 동작 변경 때문입니다. 1.2.1과 1.2.0의 변경은 아래에서 설명합니다.
+각 LynqHub의 `READY`와 `FAILED` 수를 업그레이드 전과 비교하세요. 업그레이드 직후 `FAILED`가 크게 늘었다면, 대개 업그레이드가 잘못된 것이 아니라 릴리스 노트에 적힌 동작 변경 때문입니다. 1.2.0 이상의 변경은 아래에서 설명합니다.
 
 ## 롤백하기 [#rolling-back]
 
@@ -221,6 +225,8 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager --tail=100
 | Kustomize | `ref`와 `newTag`를 되돌린 뒤 `kubectl apply -k lynq/` | 이전 컨트롤러와 **CRD 모두** |
 | 이미지만 | `kubectl rollout undo -n lynq-system deployment/lynq-controller-manager` | 컨트롤러만. CRD는 새 버전 그대로 |
 
+1.3.0에서 1.2.1로 롤백하려면 cert-manager가 다시 실행 중이어야 합니다. cert-manager가 CA를 다시 넣을 때까지 LynqHub와 LynqForm 쓰기가 거부될 수 있습니다.
+
 CRD 필드가 추가된 릴리스보다 이전으로 롤백하려면, 이전 버전이 읽지 못하는 설정을 먼저 제거하세요.
 
 1.2.1에서 1.2.0으로 롤백할 때는 모든 LynqForm에서 `spec.hooks`와 `spec.rollout.restartedAt`을 제거하세요. 1.2.0 CRD에는 이 필드가 없어서 API 서버가 버립니다. 그러면 훅이 더 이상 실행되지 않고, 다음 재시작도 일어나지 않습니다.
@@ -228,6 +234,99 @@ CRD 필드가 추가된 릴리스보다 이전으로 롤백하려면, 이전 버
 1.2.0에서 1.1.x로 롤백할 때는 `source.type: postgresql`이나 `sqlite`를 쓰는 LynqHub를 모두 MySQL로 되돌리거나 삭제하세요. 1.1.x CRD에는 관련 필드가 없어서 API 서버가 버리고, 1.1.x 컨트롤러는 이런 LynqHub를 동기화하지 못합니다.
 
 이 밖의 설정은 이미지만 롤백해서 이전 컨트롤러를 새 CRD와 함께 써도 안전합니다. 1.2.0 CRD는 1.1.23 CRD의 내용을 모두 포함합니다.
+
+## 1.2.1에서 1.3.0으로 업그레이드 [#upgrading-from-121-to-130]
+
+Kubernetes 최소 버전은 v1.28 그대로입니다.
+
+### cert-manager는 선택 사항 [#cert-manager-is-optional]
+
+이제 오퍼레이터가 웹훅 인증서를 직접 발급하고 갱신할 수 있습니다. 업그레이드한 뒤 누가 인증서를 발급하는지는 설치 방법에 따라 다릅니다.
+
+| 설치 방법 | 업그레이드 후 |
+|---|---|
+| Helm 또는 Flux `HelmRelease` | 지금처럼 cert-manager. 원할 때 옮기면 됩니다. |
+| Helm, 값에 `certManager.enabled: false`가 있음 | 오퍼레이터 |
+| Argo CD 또는 `helm template`을 실행하는 다른 도구 | 오퍼레이터. 값에 `certManager.enabled: true`가 있으면 cert-manager. |
+| Kustomize `config/default` 또는 `make deploy` | 오퍼레이터. cert-manager를 계속 쓰려면 오버레이에서 `config/certmanager`를 쓰세요. |
+| 이미지만 | 지금처럼 cert-manager |
+
+LynqHub, LynqForm, LynqNode와 이들이 만든 리소스는 바뀌지 않습니다. CRD 필드와 웹훅이 받아들이는 내용도 같습니다.
+
+오퍼레이터의 ClusterRole에 Lynq 웹훅 설정 두 개의 `get`, `patch` 권한이 추가됩니다. `rbac.create=false`로 설치했다면 옮기기 전에 이 권한을 직접 부여하세요. ClusterRole에 `lynq-system` Secret의 `get`, `create`, `update` 권한이 없다면 함께 부여하세요. 매니저의 `args` 목록 전체를 바꾸는 Kustomize 패치를 쓰면 새 `--webhook-*` 플래그 3개가 빠져서 새 Pod가 Ready가 되지 않습니다. 패치에 이 플래그를 추가하세요([설정](/docs/reference/configuration#controller-flags)). 이제 오퍼레이터 Pod는 웹훅 서버가 응답해야 Ready가 됩니다. cert-manager를 쓸 때도 마찬가지입니다.
+
+### 알림 규칙 [#alert-rules]
+
+1.3.0에서는 `LynqWebhookCertExpiring` 알림이 추가됐습니다. 알림 규칙을 다시 적용하세요.
+
+```bash
+kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.3.0/config/prometheus/alerts.yaml
+```
+
+### cert-manager 사용 중단 [#stop-using-cert-manager]
+
+먼저 업그레이드하고, cert-manager는 마지막에 제거하세요.
+
+<Steps>
+<Step>
+
+#### 업그레이드하기 [#upgrade-1]
+
+```bash
+# Helm
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
+  -f lynq-values.yaml --set certManager.enabled=false
+
+# Kustomize: your overlay on config/default
+kubectl apply -k lynq/
+```
+
+`lynq-values.yaml`에 `certManager.enabled: true`가 있다면 파일에서 `false`로 바꾸세요. Pod가 교체되는 동안 API 서버가 이전 인증서와 새 인증서를 모두 신뢰하므로, 인증서 때문에 거부되는 쓰기는 없습니다. 다만 Pod가 멈추는 순간에는 연결 오류로 쓰기가 실패할 수 있습니다. 그럴 때는 다시 시도하세요. 클러스터에 이미 있는 리소스에는 영향이 없습니다.
+
+</Step>
+<Step>
+
+#### 확인하기 [#check]
+
+```bash
+kubectl rollout status -n lynq-system deployment/lynq-controller-manager
+kubectl get secret -n lynq-system lynq-webhook-cert
+
+# Calls the webhook and saves nothing: no error means that the certificate works
+kubectl annotate lynqhub <name> -n <namespace> lynq-check=1 --dry-run=server
+```
+
+되돌리려면 [롤백하기](#rolling-back)를 참고하세요. 롤백에는 cert-manager가 필요하므로 cert-manager는 마지막에 제거하세요.
+
+</Step>
+<Step>
+
+#### 정리하기 [#clean-up]
+
+```bash
+# Helm: what cert-manager leaves behind
+kubectl delete secret -n lynq-system lynq-serving-cert
+
+# Kustomize: kubectl apply does not delete what the manifests no longer contain
+kubectl delete -n lynq-system certificate/lynq-serving-cert issuer/lynq-selfsigned-issuer secret/webhook-server-cert
+```
+
+클러스터에서 cert-manager를 쓰는 곳이 더 이상 없을 때만 제거하세요. cert-manager를 쓰는 곳에는 LynqForm이 만드는 Ingress도 포함됩니다. 다음 명령으로 cert-manager를 쓰는 곳을 확인하세요.
+
+```bash
+kubectl get certificates.cert-manager.io -A
+```
+
+cert-manager를 CRD와 함께 제거하면 이 목록의 Certificate가 모두 삭제되고, 그 TLS 인증서는 더 이상 갱신되지 않습니다.
+
+</Step>
+</Steps>
+
+**cert-manager를 먼저 제거했다면** 릴리스에 아직 Certificate가 들어 있어서 `helm upgrade`가 `no matches for kind "Certificate"` 오류로 실패합니다. cert-manager의 CRD를 설치하고 위와 같이 업그레이드한 다음, CRD를 다시 제거하세요.
+
+```bash
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.16.3/cert-manager.crds.yaml
+```
 
 ## 1.2.0에서 1.2.1로 업그레이드 [#upgrading-from-120-to-121]
 

@@ -1,4 +1,4 @@
-<!-- source: 9a6f0c39989a -->
+<!-- source: 55c11be97890 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
@@ -79,8 +79,6 @@ Lynq 会为 `acme` 和 `gamma` 各创建一个 Deployment 和一个 Service。`b
 你还可以决定行删除后如何处理资源（[策略](https://lynq.sh/docs/concepts/policies)），以及模板改动时最多同时更新多少个 LynqNode（[maxSkew](https://lynq.sh/docs/reference/lynqform)）。
 
 ## 安装
-
-集群中需要先安装 [cert-manager](https://lynq.sh/docs/install)。
 
 ```bash
 helm repo add lynq https://k8s-lynq.github.io/lynq

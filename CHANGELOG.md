@@ -4,13 +4,22 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
 ### Added
+- Lynq no longer needs cert-manager. The operator can issue its own webhook certificate, renew it 120 days before it expires, and put its CA into the webhook configurations. New installs use it by default, with Helm and with Kustomize `config/default`. An existing Helm release that uses cert-manager keeps it until you set `certManager.enabled=false`. The move keeps the old certificate trusted while pods are replaced. New: the `--webhook-cert-secret`, `--webhook-validating-config` and `--webhook-mutating-config` flags, the `lynq_webhook_cert_expiry_timestamp_seconds` metric, and the `LynqWebhookCertExpiring` alert. See [Upgrading from 1.2.1 to 1.3.0](https://lynq.sh/docs/upgrade#upgrading-from-121-to-130). ([#89](https://github.com/k8s-lynq/lynq/pull/89))
 - Website: lynq.sh and the README are available in Korean, Japanese, Chinese, Spanish, German, French and Portuguese, concept videos included. A page whose English source changed shows the English page until its translation is updated, and the website check fails on a missing or out-of-date translation.
 
 ### Changed
+- **Argo CD, `helm template`, Kustomize `config/default` and `make deploy` move to the operator's certificate on upgrade.** To keep cert-manager, set `certManager.enabled: true` for Argo CD and `helm template`, or use `config/certmanager` with Kustomize. Leave cert-manager running until the upgrade is done. ([#89](https://github.com/k8s-lynq/lynq/pull/89))
+- The operator pod is Ready only once its webhook server answers TLS connections, whoever issues the certificate. Before, the Service could route webhook calls to a pod that had no certificate yet. ([#89](https://github.com/k8s-lynq/lynq/pull/89))
+- Helm chart: `certManager.enabled` is unset by default instead of `true`, and `certManager.install`, which did nothing, is gone. `values-local.yaml` and `values-prod.yaml` no longer configure cert-manager. ([#89](https://github.com/k8s-lynq/lynq/pull/89))
+- The removal of `valueMappings.hostOrUrl` and the `.hostOrUrl` / `.host` template variables moves from 1.3.0 to 1.4.0. They stay deprecated and still work in 1.3.0. The webhook warning and the CRD field description name the new version. ([#89](https://github.com/k8s-lynq/lynq/pull/89))
 - Helm chart: the `networkPolicy` values are gone. No template ever read them, so `networkPolicy.enabled: true`, which `values-prod.yaml` set, created no NetworkPolicy. Values files that still set them keep working. ([#90](https://github.com/k8s-lynq/lynq/pull/90))
 
 ### Fixed
+- Helm chart: `webhook.port` now works with a port other than 9443. The manager ignored it and kept listening on 9443, so every LynqHub and LynqForm write was rejected. New manager flag: `--webhook-port`. ([#89](https://github.com/k8s-lynq/lynq/pull/89))
+- Helm chart: the upgrade commands printed after an install or upgrade now keep your values. Run as printed before, they reset every other value to the chart's default. ([#89](https://github.com/k8s-lynq/lynq/pull/89))
 - A LynqForm's `status.rollout.startTime` now records when the current rollout started. Before, it was set once and never reset, so every later rollout reported the first one's start time (months old on a long-lived LynqForm). A new LynqForm generation now clears `startTime` and `completionTime`, and a rollout first seen already complete gets a `startTime` too.
 
 ## [1.2.1] - 2026-12-09

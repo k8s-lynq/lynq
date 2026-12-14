@@ -1,7 +1,7 @@
 ---
 title: "集成 ExternalDNS"
 description: "Lynq 与 ExternalDNS 配合，为每行数据创建和删除 DNS 记录，支持 Route53、Cloudflare 等服务商。"
-source: "a47d5040ba06"
+source: "3d64a42ce8a8"
 ---
 Lynq 与 ExternalDNS 配合，可以让每行数据都有自己的 DNS 记录。Lynq 为该行创建带注解的 Ingress 或 Service，ExternalDNS 据此创建 DNS 记录。Lynq 删除 Ingress 或 Service 后，如果 ExternalDNS 以 `policy=sync` 运行，就会删除对应的记录；如果用 `policy=upsert-only`（下文 Route53 安装示例的设置），则从不删除记录。
 
@@ -569,7 +569,7 @@ kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns -f
 
 ### 5. 配合 cert-manager 使用 [#5-combine-with-cert-manager]
 
-让 cert-manager 通过 DNS-01 质询为每行签发证书：
+Lynq 本身不需要 cert-manager，但 Ingress 可以用它。下面让 cert-manager 通过 DNS-01 质询，为每一行签发证书：
 
 ```yaml
 ingresses:

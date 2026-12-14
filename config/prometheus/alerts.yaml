@@ -315,3 +315,21 @@ spec:
             summary: "{{ $labels.stage }} hooks were skipped in {{ $labels.namespace }} ({{ $labels.reason }})"
             description: "{{ printf \"%.0f\" $value }} {{ $labels.stage }} hook run(s) in namespace {{ $labels.namespace }} did not run or had their failure ignored in the last 10 minutes. Reason: {{ $labels.reason }} (namespace-terminating, skip-annotation, never-applied or ignore-policy). Check that nothing the hook should have removed was left behind."
             runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqhookskipped"
+
+    # ========================================
+    # Webhook certificate alerts
+    # ========================================
+    - name: lynq.webhook
+      interval: 5m
+      rules:
+        # Warning: the operator renews its certificate 120 days before expiry, so under 90 it has failed for a month
+        - alert: LynqWebhookCertExpiring
+          expr: min by (namespace, pod) (lynq_webhook_cert_expiry_timestamp_seconds) - time() < 90 * 86400
+          for: 1h
+          labels:
+            severity: warning
+            component: lynq
+          annotations:
+            summary: "Lynq's webhook certificate is not being renewed"
+            description: "The webhook certificate used by {{ $labels.pod }} in namespace {{ $labels.namespace }} expires in {{ $value | humanizeDuration }}. The operator should have renewed it 120 days before its expiry. Once it expires, every LynqHub and LynqForm write is rejected. Look for 'Webhook certificate is not up to date' in the operator's log."
+            runbook_url: "https://lynq.sh/docs/operate/runbooks#lynqwebhookcertexpiring"

@@ -58,7 +58,7 @@
   "Run on a real cluster →": "実際のクラスターで動かす →",
   "Type SQL or kubectl. Enter help for commands.": "SQL か kubectl を入力してください。help でコマンド一覧を表示します。",
   "Run it on your cluster": "自分のクラスターで動かす",
-  "Kubernetes 1.28+ with [cert-manager](/docs/install).": "Kubernetes 1.28 以降と [cert-manager](/docs/install) が必要です。",
+  "[Kubernetes 1.28+](/docs/install).": "[Kubernetes 1.28 以降](/docs/install)が必要です。",
   "Local Quick Start →": "ローカルで始める →",
   "Copy the Helm install command": "Helm のインストールコマンドをコピー",
   "Try the Playground": "Playground を試す",

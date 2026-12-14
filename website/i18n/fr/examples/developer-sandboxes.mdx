@@ -1,7 +1,7 @@
 ---
 title: "Sandboxes de développement"
 description: "Une sandbox Kubernetes par compte développeur, d’après une table de comptes : créée à l’ouverture du compte, mise à jour quand il change d’offre, supprimée à sa fermeture."
-source: "ee32b57ed7d8"
+source: "7cf632e5c1aa"
 ---
 <ExampleStage id="start" />
 
@@ -108,7 +108,7 @@ kubectl get deployment acct-1234abc-api -n sandbox-acct-1234abc \
 
 - C’est la vue qui décide qui a une sandbox. Si `closed_at IS NOT NULL` ou `is_active = FALSE`, elle écarte le compte et Lynq supprime sa sandbox. Votre application doit donc tenir ces champs à jour rigoureusement.
 - Un changement d’offre atteint le Deployment à la synchronisation suivante du hub, soit au plus un `syncInterval` (1 min) plus tard. Baissez `syncInterval` si c’est trop lent.
-- Le TLS nécessite cert-manager. Sans lui, les Ingress sont créés, mais sans certificat valide. [Domaines personnalisés](/examples/custom-domains) explique comment utiliser cert-manager.
+- Le TLS des Ingress nécessite cert-manager, dont Lynq lui-même n’a pas besoin. Sans lui, les Ingress sont créés, mais sans certificat valide. [Domaines personnalisés](/examples/custom-domains) explique comment utiliser cert-manager.
 
 ## Voir aussi [#see-also]
 

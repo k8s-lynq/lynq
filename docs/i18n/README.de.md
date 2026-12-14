@@ -1,4 +1,4 @@
-<!-- source: 9a6f0c39989a -->
+<!-- source: 55c11be97890 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
@@ -83,8 +83,6 @@ Du bestimmst auch, was mit den Ressourcen passiert, wenn eine Zeile gelöscht wi
 Template-Änderung gleichzeitig aktualisieren ([maxSkew](https://lynq.sh/docs/reference/lynqform)).
 
 ## Installation
-
-Im Cluster muss [cert-manager](https://lynq.sh/docs/install) laufen.
 
 ```bash
 helm repo add lynq https://k8s-lynq.github.io/lynq

@@ -1,7 +1,7 @@
 ---
 title: "PR별 프리뷰 환경"
 description: "CI에서 SQL INSERT 한 번으로 PR별 프리뷰 환경을 만듭니다. PR이 열려 있는 동안 행을 유지하고, 행을 삭제하면 리소스도 모두 삭제됩니다."
-source: "dee449baa747"
+source: "b5c86aea0bee"
 ---
 <ExampleStage id="start" />
 
@@ -114,7 +114,7 @@ kubectl get lynqnodes -n lynq-system -w
 
 ## 주의할 점 [#caveats]
 
-- TLS를 쓰려면 cert-manager가 필요합니다. cert-manager가 없으면 Ingress만 생기고 인증서는 발급되지 않습니다. TLS 없이 쓰려면 `tls:` 블록과 cert-manager 어노테이션을 빼세요.
+- Ingress에 TLS를 쓰려면 cert-manager가 필요합니다. Lynq 자체에는 필요 없습니다. cert-manager가 없으면 Ingress만 생기고 인증서는 발급되지 않습니다. TLS 없이 쓰려면 `tls:` 블록과 cert-manager 어노테이션을 빼세요.
 - 이미지를 먼저 푸시하고 INSERT를 실행하세요. Lynq는 다음 동기화 때 Deployment를 만드는데, 그때 이미지가 없으면 이미지가 올라올 때까지 Pod가 `ImagePullBackOff`에 머무릅니다.
 - `syncInterval: 30s`는 이 필드의 기본값입니다. `10s`처럼 줄이면 환경이 더 빨리 생기지만 데이터베이스를 더 자주 쿼리합니다. 커넥션 풀이 작다면 주의하세요.
 

@@ -1,7 +1,7 @@
 ---
 title: "Dashboard"
 description: "Lynq Dashboard のインストールと設定。Hub、Form、Node の構成とリソースの状態を表示する、読み取り専用の Web UI です。表示は30秒ごとに更新されます。"
-source: "86d007261a12"
+source: "b3768f35ac03"
 ---
 Lynq Dashboard は、Hub → Form → Node の構成とリソースの状態を表示する Web UI です。Degraded の LynqNode を見つけ、原因のリソースまでたどれます。
 
@@ -494,8 +494,10 @@ dashboard:
 ### Ingress を有効にする [#enable-ingress]
 
 ```bash
+helm get values lynq -n lynq-system -o yaml > lynq-values.yaml
 helm upgrade lynq lynq/lynq \
   --namespace lynq-system \
+  -f lynq-values.yaml \
   --set dashboard.enabled=true \
   --set dashboard.ingress.enabled=true \
   --set dashboard.ingress.hosts[0].host=lynq.example.com

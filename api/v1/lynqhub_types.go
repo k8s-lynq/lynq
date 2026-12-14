@@ -142,7 +142,7 @@ type ValueMappings struct {
 
 	// HostOrURL is the column name for the node host or URL
 	// Deprecated: Use extraValueMappings with the toHost() function instead
-	// This field will be removed in v1.3.0
+	// This field will be removed in v1.4.0
 	// +optional
 	HostOrURL string `json:"hostOrUrl,omitempty"`
 

@@ -153,13 +153,8 @@ crds:
   annotations: {}
 
 # Webhook configuration
-# ⚠️  CRITICAL: Webhooks require cert-manager to be installed in the cluster
-# Webhooks are ENABLED by default for all environments (including local development)
 webhook:
-  # -- Enable webhooks (requires cert-manager pre-installed in cluster)
-  # cert-manager MUST be installed before installing this chart
-  # Install cert-manager: kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-  # Disabling webhooks is NOT SUPPORTED: the manager always serves its webhooks and exits at startup without a certificate
+  # -- Enable webhooks. Disabling them is not supported: the manager always serves its webhooks
   enabled: true
   # -- Webhook service port
   port: 9443
@@ -179,20 +174,14 @@ webhook:
     renewBefore: 360h  # 15 days
 
 # cert-manager integration
-# ⚠️  CRITICAL DEPENDENCY: cert-manager must be installed in the cluster BEFORE installing this chart
-# This is REQUIRED for all installations (production, staging, development, local)
 certManager:
-  # -- Enable cert-manager integration (for webhook TLS certificates)
-  # This assumes cert-manager is already installed in the cluster
-  # If this is false but webhook.enabled is true, the chart installation will fail
-  # DO NOT DISABLE unless you are providing certificates manually (not recommended)
-  enabled: true
-  # -- Install cert-manager as a sub-chart dependency (NOT RECOMMENDED AND NOT SUPPORTED)
-  # cert-manager should be installed separately as a cluster-wide resource
-  # Multiple operators may depend on cert-manager, so it should not be tied to a single chart
-  install: false
-  # Installation command (run BEFORE helm install):
-  # kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+  # -- Who issues the webhook certificate.
+  #   unset (default): the operator issues and renews its own, unless this release already uses
+  #     cert-manager, which it then keeps. A render without a cluster (helm template, Argo CD)
+  #     cannot see that: set it there.
+  #   true: cert-manager, which must be installed in the cluster.
+  #   false: the operator.
+  enabled: null
 
 # Monitoring configuration
 monitoring:

@@ -1,7 +1,7 @@
 ---
 title: "Déboguer et migrer les templates"
 description: "Déboguer les templates Lynq : lire ce que contient un LynqNode, les logs et les événements de l’opérateur, corriger les erreurs courantes et abandonner la variable dépréciée .hostOrUrl."
-source: "3ad7077626ff"
+source: "7d65a974471b"
 ---
 Pour déboguer un template, regardez ce que contient le LynqNode, ce que l’opérateur écrit dans ses logs et les événements qu’il émet. Cette page donne aussi la solution de chaque erreur courante et, à la fin, explique comment abandonner les variables dépréciées `.hostOrUrl` et `.host`.
 
@@ -162,9 +162,9 @@ readOnlyRootFilesystem: "{{ .readOnly | bool }}"
 
 ## Abandonner `.hostOrUrl`/`.host` [#migration-from-hostorurlhost]
 
-<Callout type="error" title="Suppression prévue en v1.3.0">
+<Callout type="error" title="Suppression prévue en v1.4.0">
 
-Les variables `.hostOrUrl` et `.host` sont dépréciées depuis la v1.1.11. Leur suppression est prévue en v1.3.0.
+Les variables `.hostOrUrl` et `.host` sont dépréciées depuis la v1.1.11. Leur suppression est prévue en v1.4.0.
 
 </Callout>
 

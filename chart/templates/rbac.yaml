@@ -169,6 +169,27 @@ rules:
   - get
   - patch
   - update
+{{- if and .Values.webhook.enabled (not (include "lynq-operator.useCertManager" .)) }}
+# The operator puts the CA of the webhook certificate it issues into these two.
+- apiGroups:
+  - admissionregistration.k8s.io
+  resources:
+  - validatingwebhookconfigurations
+  resourceNames:
+  - {{ include "lynq-operator.validatingWebhookName" . }}
+  verbs:
+  - get
+  - patch
+- apiGroups:
+  - admissionregistration.k8s.io
+  resources:
+  - mutatingwebhookconfigurations
+  resourceNames:
+  - {{ include "lynq-operator.mutatingWebhookName" . }}
+  verbs:
+  - get
+  - patch
+{{- end }}
 ---
 # Metrics Reader ClusterRole
 apiVersion: rbac.authorization.k8s.io/v1

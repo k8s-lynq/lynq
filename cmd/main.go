@@ -47,6 +47,7 @@ import (
 	"github.com/k8s-lynq/lynq/internal/status"
 	"github.com/k8s-lynq/lynq/internal/template"
 	webhookv1 "github.com/k8s-lynq/lynq/internal/webhook/v1"
+	"github.com/k8s-lynq/lynq/internal/webhookcert"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -65,12 +66,14 @@ func init() {
 // nolint:gocyclo
 func main() {
 	var metricsAddr string
+	var webhookCert webhookcert.Manager
 	var metricsCertPath, metricsCertName, metricsCertKey string
 	var webhookCertPath, webhookCertName, webhookCertKey string
 	var enableLeaderElection bool
 	var probeAddr string
 	var secureMetrics bool
 	var enableHTTP2 bool
+	var webhookPort int
 	var enablePprof bool
 	var hubConcurrency int
 	var formConcurrency int
@@ -84,9 +87,17 @@ func main() {
 			"Enabling this will ensure there is only one active controller manager.")
 	flag.BoolVar(&secureMetrics, "metrics-secure", true,
 		"If set, the metrics endpoint is served securely via HTTPS. Use --metrics-secure=false to use HTTP instead.")
+	flag.IntVar(&webhookPort, "webhook-port", webhook.DefaultPort, "The port the webhook server listens on.")
 	flag.StringVar(&webhookCertPath, "webhook-cert-path", "", "The directory that contains the webhook certificate.")
 	flag.StringVar(&webhookCertName, "webhook-cert-name", "tls.crt", "The name of the webhook certificate file.")
 	flag.StringVar(&webhookCertKey, "webhook-cert-key", "tls.key", "The name of the webhook key file.")
+	flag.StringVar(&webhookCert.SecretName, "webhook-cert-secret", "",
+		"If set, the operator issues and renews its own webhook certificate and keeps it in this Secret. "+
+			"Ignored when --webhook-cert-path is set.")
+	flag.StringVar(&webhookCert.ValidatingConfigName, "webhook-validating-config", "",
+		"The ValidatingWebhookConfiguration that gets the CA. Required with --webhook-cert-secret.")
+	flag.StringVar(&webhookCert.MutatingConfigName, "webhook-mutating-config", "",
+		"The MutatingWebhookConfiguration that gets the CA. Required with --webhook-cert-secret.")
 	flag.StringVar(&metricsCertPath, "metrics-cert-path", "",
 		"The directory that contains the metrics server certificate.")
 	flag.StringVar(&metricsCertName, "metrics-cert-name", "tls.crt", "The name of the metrics server certificate file.")
@@ -138,6 +149,7 @@ func main() {
 
 	// Configure webhook server with TLS
 	webhookTLSOpts := tlsOpts
+	issueWebhookCert := webhookCertPath == "" && webhookCert.SecretName != ""
 
 	if len(webhookCertPath) > 0 {
 		setupLog.Info("Initializing webhook certificate watcher using provided certificates",
@@ -156,11 +168,20 @@ func main() {
 		webhookTLSOpts = append(webhookTLSOpts, func(config *tls.Config) {
 			config.GetCertificate = webhookCertWatcher.GetCertificate
 		})
+	} else if issueWebhookCert {
+		if webhookCert.ValidatingConfigName == "" || webhookCert.MutatingConfigName == "" {
+			setupLog.Error(nil, "--webhook-cert-secret requires --webhook-validating-config and --webhook-mutating-config")
+			os.Exit(1)
+		}
+		webhookTLSOpts = append(webhookTLSOpts, func(config *tls.Config) {
+			config.GetCertificate = webhookCert.GetCertificate
+		})
 	} else {
-		setupLog.Info("No webhook certificate path provided, cert-manager will provide certificates")
+		setupLog.Info("No webhook certificate configured, reading it from the default directory")
 	}
 
 	webhookServer := webhook.NewServer(webhook.Options{
+		Port:    webhookPort,
 		TLSOpts: webhookTLSOpts,
 	})
 
@@ -313,12 +334,26 @@ func main() {
 		}
 	}
 
+	if issueWebhookCert {
+		webhookCert.Client = mgr.GetClient()
+		webhookCert.Reader = mgr.GetAPIReader()
+		if err := mgr.Add(&webhookCert); err != nil {
+			setupLog.Error(err, "unable to add webhook certificate manager to manager")
+			os.Exit(1)
+		}
+	}
+
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
 		setupLog.Error(err, "unable to set up health check")
 		os.Exit(1)
 	}
 	if err := mgr.AddReadyzCheck("readyz", healthz.Ping); err != nil {
 		setupLog.Error(err, "unable to set up ready check")
+		os.Exit(1)
+	}
+	// Out of the Service until the webhook server answers TLS, which it cannot without a certificate.
+	if err := mgr.AddReadyzCheck("webhook", mgr.GetWebhookServer().StartedChecker()); err != nil {
+		setupLog.Error(err, "unable to set up webhook ready check")
 		os.Exit(1)
 	}
 

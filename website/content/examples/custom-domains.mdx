@@ -22,7 +22,7 @@ The LynqHub below reads the table every minute (`syncInterval: 1m`), so Lynq cre
 
 ## Prerequisites
 
-Install cert-manager and ExternalDNS in your cluster first. [ExternalDNS Integration](/docs/integrations/external-dns) has the setup steps.
+Install cert-manager and ExternalDNS in your cluster first. Lynq itself does not need cert-manager; this example does, for the certificates of your customers' domains. [ExternalDNS Integration](/docs/integrations/external-dns) has the setup steps.
 
 ```bash
 # Verify both are running before proceeding

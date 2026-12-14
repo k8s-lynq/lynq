@@ -1,4 +1,4 @@
-{{- $_ := include "lynq-operator.validateWebhook" . -}}
+{{- $useCertManager := include "lynq-operator.useCertManager" . -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -54,6 +54,14 @@ spec:
         {{- if .Values.manager.logLevel }}
         - --zap-log-level={{ .Values.manager.logLevel }}
         {{- end }}
+        {{- if ne (int .Values.webhook.port) 9443 }}
+        - --webhook-port={{ int .Values.webhook.port }}
+        {{- end }}
+        {{- if and .Values.webhook.enabled (not $useCertManager) }}
+        - --webhook-cert-secret={{ include "lynq-operator.webhookSecretName" . }}
+        - --webhook-validating-config={{ include "lynq-operator.validatingWebhookName" . }}
+        - --webhook-mutating-config={{ include "lynq-operator.mutatingWebhookName" . }}
+        {{- end }}
         {{- with .Values.manager.args }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -79,7 +87,7 @@ spec:
         resources:
           {{- toYaml .Values.resources | nindent 10 }}
         volumeMounts:
-        {{- if .Values.webhook.enabled }}
+        {{- if and .Values.webhook.enabled $useCertManager }}
         - mountPath: /tmp/k8s-webhook-server/serving-certs
           name: cert
           readOnly: true
@@ -88,7 +96,7 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
       volumes:
-      {{- if .Values.webhook.enabled }}
+      {{- if and .Values.webhook.enabled $useCertManager }}
       - name: cert
         secret:
           defaultMode: 420

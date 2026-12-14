@@ -122,7 +122,7 @@ export default async function HomePage({ params }: { params: Promise<{ lang?: st
               <div>
                 <p className="font-medium">{t('Run it on your cluster')}</p>
                 <p className="mt-1 text-sm text-lynq-muted">
-                  <Rich text={t('Kubernetes 1.28+ with [cert-manager](/docs/install).')} />
+                  <Rich text={t('[Kubernetes 1.28+](/docs/install).')} />
                 </p>
               </div>
               <Link href="/docs/quickstart" className="text-sm font-medium text-lynq-primary underline-offset-2 hover:underline">

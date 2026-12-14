@@ -58,7 +58,7 @@
   "Run on a real cluster →": "Probar en un clúster real →",
   "Type SQL or kubectl. Enter help for commands.": "Escribe SQL o kubectl, o help para ver los comandos.",
   "Run it on your cluster": "Instálalo en tu clúster",
-  "Kubernetes 1.28+ with [cert-manager](/docs/install).": "Kubernetes 1.28 o posterior y [cert-manager](/docs/install).",
+  "[Kubernetes 1.28+](/docs/install).": "[Kubernetes 1.28 o posterior](/docs/install).",
   "Local Quick Start →": "Inicio rápido en local →",
   "Copy the Helm install command": "Copiar el comando de instalación con Helm",
   "Try the Playground": "Abrir el Playground",

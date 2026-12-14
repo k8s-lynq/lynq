@@ -1,7 +1,7 @@
 ---
 title: "安全指南"
 description: "保护 Lynq 的安全：用 Secret 保存数据源凭据、Operator 的 RBAC、审计日志，以及用命名空间、NetworkPolicy 和 ResourceQuota 隔离每个 LynqNode。"
-source: "d16b0adbb3cb"
+source: "dc7726a67b77"
 ---
 ## 安全检查清单 [#security-checklist]
 
@@ -11,7 +11,7 @@ source: "d16b0adbb3cb"
 - [ ] 使用 PostgreSQL 的 LynqHub 保持 `sslMode: verify-full`（默认），本地测试实例除外。MySQL 没有 TLS 配置项。
 - [ ] 使用 SQLite 时，只有可信的管理员能写入或替换命名空间目录中的文件。在每个可能运行的 manager 副本上，都以只读方式挂载该目录。同一命名空间的所有 LynqHub 都能查询其中的文件。
 - [ ] Operator 的 ClusterRole 只包含 LynqNode 需要的 API 组。
-- [ ] 只在需要为 LynqNode 创建 Secret 的命名空间中开放 `secrets` 权限。
+- [ ] `secrets` 权限只开放给需要为 LynqNode 创建 Secret 的命名空间，以及 Operator 存放 Webhook 证书的 `lynq-system`。
 - [ ] Kubernetes 审计策略会记录 `operator.lynq.sh` 资源的变更。
 - [ ] 容器镜像已扫描漏洞。
 - [ ] 已选定 LynqNode 的隔离方式（推荐每个 LynqNode 一个命名空间）。
@@ -83,6 +83,7 @@ env:
 | `events` | `create`、`patch` | 集群 |
 | `leases` | `get`、`list`、`watch`、`create`、`update`、`patch`、`delete` | `lynq-system` |
 | `secrets` | `create`、`delete`、`get`、`list`、`patch`、`update`、`watch` | 集群 |
+| Lynq 自己的 `validatingwebhookconfigurations` 和 `mutatingwebhookconfigurations` | `get`、`patch` | 仅这两个对象，用于写入 [Webhook 证书](/docs/install#webhook-certificate)的 CA |
 
 ### 生命周期钩子 Job [#lifecycle-hook-jobs]
 

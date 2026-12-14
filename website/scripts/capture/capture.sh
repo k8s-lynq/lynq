@@ -28,7 +28,6 @@ EXAMPLE="$ROOT/examples/customer-web"
 CLUSTER="${CLUSTER:-lynq-capture}"
 NS=customers
 DB_NS=lynq-demo
-CERT_MANAGER=v1.13.0
 CTX="kind-$CLUSTER"
 k() { kubectl --context "$CTX" "$@"; }
 log() { printf '\n==> %s\n' "$*" >&2; }
@@ -62,11 +61,6 @@ containerdConfigPatches:
       config_path = "/etc/containerd/certs.d"
 KIND
 fi
-
-log "installing cert-manager $CERT_MANAGER"
-k apply -f "https://github.com/cert-manager/cert-manager/releases/download/$CERT_MANAGER/cert-manager.yaml" >/dev/null
-k wait --for=condition=Available --timeout=300s -n cert-manager \
-  deployment/cert-manager deployment/cert-manager-webhook deployment/cert-manager-cainjector >/dev/null
 
 if [[ -n "${LYNQ_IMAGE:-}" ]]; then
   # A build that is not released yet: output captured this way documents unreleased behavior.

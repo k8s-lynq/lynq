@@ -1,9 +1,14 @@
 ---
 title: "ロードマップ"
-description: "Lynq のロードマップです。v1.0〜v1.2 で完了した項目（データソース、lynq render、ライフサイクルフック）と、v1.3（LynqNode のシャーディング、高度なマルチテナント機能）以降の計画を紹介します。"
-source: "21264319d6fd"
+description: "Lynq のロードマップです。v1.0〜v1.3 で完了した項目（データソース、lynq render、ライフサイクルフック、cert-manager 不要化）と、その先の計画（LynqNode のシャーディング、高度なマルチテナント機能）を紹介します。"
+source: "427ad13ff9b4"
 ---
-完了したマイルストーン（v1.0、v1.1、v1.2.1）と、今後のリリースで予定している機能を紹介します。
+完了したマイルストーン（v1.0、v1.1、v1.2、v1.3.0）と、今後のリリースで予定している機能を紹介します。
+
+## Lynq が目指すもの [#where-lynq-is-going]
+
+- **オートパイロット**：Lynq のために行う作業を、バージョンのアップグレードだけにすることが目標です。その第一歩は、Kubernetes とデータベースだけで動く Lynq です。cert-manager が不要になったのはそのためです。
+- **AI が安全に運用できるインフラストラクチャー**：Kubernetes の専門知識がなくても、AI で複雑なシステムを運用できるプラットフォームを、Lynq の上に設計しています。Lynq だけを使うなら、このプラットフォームは必要ありません。
 
 ## v1.0 ✅ [#v10-]
 
@@ -74,7 +79,7 @@ Namespace をまたぐリソースのサポートと、運用の改善
 
 - ✅ **変数 `.hostOrUrl` / `.host` の非推奨化**（v1.1.11）
   - 代わりに `extraValueMappings` とテンプレート関数 `toHost()` を使用
-  - v1.3.0 で削除予定（後述の「破壊的変更」を参照）
+  - v1.4.0 で削除予定（後述の「破壊的変更」を参照）
 
 - ✅ **依存先の失敗時の制御と、厳密なレンダリング**（v1.1.14）
   - 依存先が失敗したときにリソースを作成するかどうかを、`skipOnDependencyFailure` フィールドで指定可能
@@ -114,7 +119,7 @@ Namespace をまたぐリソースのサポートと、運用の改善
   - Lynq が始めたロールアウトを、クラスター上の spec の変化から検出
   - 停滞したロールアウトを `progressDeadlineSeconds` で報告し、復旧中の LynqNode は失敗に数えないように変更
 
-## v1.2 [#v12]
+## v1.2 ✅ [#v12-]
 
 <Callout type="info" title="重点">
 
@@ -146,27 +151,57 @@ Namespace をまたぐリソースのサポートと、運用の改善
   - LynqForm から外した NetworkPolicy、HPA、PDB を片付け
   - リソースの `spec.metadata` にあるラベルとアノテーションをクラスターに反映。Webhook は、名前とメタデータのテンプレートで、マッピングした変数の使用を許可
 
-- [ ] PostgreSQL クエリの最適化
-
-- [ ] **メトリクスダッシュボードの強化**
-  - 複数の LynqNode にわたるメトリクスの可視化
-  - パフォーマンス分析
-
-### 改善 [#improvements]
-- [ ] エラーメッセージの改善
-- [ ] パフォーマンスの最適化
-- [ ] テンプレート関数の追加
-- [ ] ドキュメントのサンプルの改善
-
 ## v1.3 [#v13]
 
 <Callout type="info" title="重点">
 
-スケーラビリティと高度なマルチテナント機能
+依存するものを減らす：オートパイロットへの第一歩
 
 </Callout>
 
 ### 新機能 [#new-features-2]
+
+- ✅ **cert-manager が不要に**（v1.3.0）
+  - オペレーターが Webhook 証明書を自分で発行、更新
+  - Helm でインストール済みの環境は、移行を選ぶまで cert-manager を使い続ける
+
+## v1.4 [#v14]
+
+### 破壊的変更 [#breaking-changes]
+
+<Callout type="error" title="v1.4.0 の破壊的変更">
+
+次の非推奨機能は、v1.4.0 で削除されます。
+
+</Callout>
+
+- [ ] **非推奨の変数 `.hostOrUrl` と `.host` の削除**
+  - **非推奨になったバージョン**：v1.1.11
+  - **削除されるバージョン**：v1.4.0
+  - **必要な対応**：`extraValueMappings` とテンプレート関数 `toHost()` に移行
+  - **影響**：`valueMappings.hostOrUrl` を使う LynqHub の設定は検証エラーになります
+  - **移行方法**：
+    ```yaml
+    # Before (deprecated - will fail in v1.4.0)
+    valueMappings:
+      uid: node_id
+      hostOrUrl: domain_url  # ❌ Removed
+      activate: is_active
+
+    # After (v1.4.0+)
+    valueMappings:
+      uid: node_id
+      activate: is_active
+    extraValueMappings:
+      nodeUrl: domain_url    # ✅ Use extraValueMappings
+
+    # In templates: {{ .nodeUrl | toHost }}
+    ```
+  - **理由**：ホストや URL のマッピングが必須だと、Web ホスティングで使うことが前提になります。必須でなくなれば、テンプレートで使う列だけをマッピングできます
+
+## 今後の予定 [#later]
+
+予定していますが、バージョンは未定です。
 
 - [ ] **大規模環境向けの LynqNode シャーディング**
   - LynqNode の処理を複数のオペレーターに水平分割
@@ -184,43 +219,14 @@ Namespace をまたぐリソースのサポートと、運用の改善
   - LynqNode ごとのレート制限
   - LynqNode のカスタムタグと絞り込み
 
-### 破壊的変更 [#breaking-changes]
+- [ ] **失敗したリソースを特定する**（[#29](https://github.com/k8s-lynq/lynq/issues/29)）
+  - LynqNode の status に、失敗したリソースの数だけでなく ID も表示
 
-<Callout type="error" title="v1.3.0 の破壊的変更">
+- [ ] **`activate` 列を省略可能に**（[#21](https://github.com/k8s-lynq/lynq/issues/21)）
+  - 省略すると、すべての行が有効
 
-次の非推奨機能は、v1.3.0 で削除されます。
-
-</Callout>
-
-- [ ] **非推奨の変数 `.hostOrUrl` と `.host` の削除**
-  - **非推奨になったバージョン**：v1.1.11
-  - **削除されるバージョン**：v1.3.0
-  - **必要な対応**：`extraValueMappings` とテンプレート関数 `toHost()` に移行
-  - **影響**：`valueMappings.hostOrUrl` を使う LynqHub の設定は検証エラーになります
-  - **移行方法**：
-    ```yaml
-    # Before (deprecated - will fail in v1.3.0)
-    valueMappings:
-      uid: node_id
-      hostOrUrl: domain_url  # ❌ Removed
-      activate: is_active
-
-    # After (v1.3.0+)
-    valueMappings:
-      uid: node_id
-      activate: is_active
-    extraValueMappings:
-      nodeUrl: domain_url    # ✅ Use extraValueMappings
-
-    # In templates: {{ .nodeUrl | toHost }}
-    ```
-  - **理由**：ホストや URL のマッピングが必須だと、Web ホスティングで使うことが前提になります。必須でなくなれば、テンプレートで使う列だけをマッピングできます
-
-### 改善 [#improvements-1]
-- [ ] LynqNode が多い環境でのリコンサイルの高速化
-- [ ] ステータスの報告と集計の改善
-- [ ] データベースクエリのバッチ処理の最適化
-- [ ] スケーリングに関するメトリクスと推奨値の改善
+- [ ] **日付で行を有効にする**（[#31](https://github.com/k8s-lynq/lynq/issues/31)）
+  - 行が有効かどうかをテンプレート式で判定。たとえば、トライアル期間が終わるまで有効にする
 
 ## ロードマップへの参加 [#contributing-to-roadmap]
 

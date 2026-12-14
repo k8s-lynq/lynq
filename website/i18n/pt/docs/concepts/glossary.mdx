@@ -1,7 +1,7 @@
 ---
 title: "Glossário"
 description: "Os termos do Lynq: CRDs, labels, annotations, políticas, funções de template e os conceitos do Kubernetes que aparecem nestes docs."
-source: "095d125eaa1f"
+source: "db35af8cc604"
 ---
 O que significam os termos usados nestes docs. A maioria leva à página que o explica em detalhes.
 
@@ -23,7 +23,7 @@ O que significam os termos usados nestes docs. A maioria leva à página que o e
 
 **cascade deletion (exclusão em cascata)**: excluir um pai exclui os filhos. Excluir um LynqHub remove todos os seus LynqNodes. O finalizer de cada LynqNode então limpa os próprios recursos, conforme a `deletionPolicy` de cada recurso. → [Como mudar políticas](/docs/guides/change-policies)
 
-**cert-manager**: add-on obrigatório do Kubernetes (v1.13.0+) que emite os certificados TLS dos admission webhooks do Lynq. → [Instalação](/docs/install)
+**cert-manager**: add-on opcional do Kubernetes (v1.13.0+) que pode emitir o certificado TLS dos admission webhooks do Lynq. Sem ele, o operator emite o próprio. → [Instalação](/docs/install)
 
 **ConflictPolicy**: política, por recurso, para quando um campo já tem outro dono no SSA. `Stuck` (padrão) não aplica o recurso em conflito, pula os que dependem dele e deixa o LynqNode Degraded; `Force` assume o campo com `force=true`. → [Políticas](/docs/concepts/policies)
 

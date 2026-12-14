@@ -107,7 +107,7 @@ spec:
   valueMappings:
     uid: uid
     # DEPRECATED v1.1.11+: hostOrUrl is deprecated, use extraValueMappings instead
-    # hostOrUrl: host_or_url  # Remove in v1.3.0
+    # hostOrUrl: host_or_url  # Remove in v1.4.0
     activate: activate
 
   # Extra mappings for template variables

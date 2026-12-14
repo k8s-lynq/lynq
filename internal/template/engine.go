@@ -412,14 +412,14 @@ func ParseTypedValue(s string) interface{} {
 }
 
 // BuildVariables creates Variables from database row data
-// Note: hostOrURL and host are deprecated since v1.1.11 and will be removed in v1.3.0
+// Note: hostOrURL and host are deprecated since v1.1.11 and will be removed in v1.4.0
 func BuildVariables(uid, hostOrURL, activate string, extraMappings map[string]string) Variables {
 	vars := Variables{
 		"uid":      uid,
 		"activate": activate,
 	}
 
-	// Deprecated: hostOrUrl and host variables (since v1.1.11, removed in v1.3.0)
+	// Deprecated: hostOrUrl and host variables (since v1.1.11, removed in v1.4.0)
 	// Only populate if hostOrURL is provided (for backward compatibility)
 	if hostOrURL != "" {
 		vars["hostOrUrl"] = hostOrURL

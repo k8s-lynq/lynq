@@ -5,7 +5,7 @@ metadata:
   name: {{ include "lynq-operator.validatingWebhookName" . }}
   labels:
     {{- include "lynq-operator.labels" . | nindent 4 }}
-  {{- if .Values.certManager.enabled }}
+  {{- if include "lynq-operator.useCertManager" . }}
   annotations:
     cert-manager.io/inject-ca-from: {{ include "lynq-operator.namespace" . }}/{{ include "lynq-operator.webhookCertificateName" . }}
   {{- end }}

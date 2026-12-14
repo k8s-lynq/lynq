@@ -1,7 +1,7 @@
 ---
 title: "Configuração da fonte de dados"
 description: "Conecte um LynqHub à sua fonte de dados e mapeie colunas para variáveis de template com valueMappings e extraValueMappings."
-source: "716680e4d57d"
+source: "b5b264ee5360"
 ---
 A cada `syncInterval` (30 s por padrão), o LynqHub consulta a fonte de dados, lê as linhas ativas e reconcilia os LynqNodes correspondentes. A conexão fica em `spec.source`; o mapeamento de colunas para variáveis de template, em `valueMappings` e `extraValueMappings`.
 
@@ -225,7 +225,7 @@ kubectl get secret mysql-credentials -n lynq-system -o jsonpath='{.data.password
 
 ## Pontos de atenção [#caveats]
 
-**O mapeamento `hostOrUrl` foi descontinuado** (desde a v1.1.11, com remoção prevista para a v1.3.0). Se o seu hub ainda usa esse mapeamento:
+**O mapeamento `hostOrUrl` foi descontinuado** (desde a v1.1.11, com remoção prevista para a v1.4.0). Se o seu hub ainda usa esse mapeamento:
 
 ```yaml
 # Deprecated

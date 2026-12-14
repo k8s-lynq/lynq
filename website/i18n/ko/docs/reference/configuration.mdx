@@ -1,7 +1,7 @@
 ---
 title: "설정"
 description: "Lynq 오퍼레이터 설정 레퍼런스입니다. 컨트롤러 실행 플래그, 동시성(LynqNode, 허브, LynqForm), 리소스 제한을 정리했습니다."
-source: "1c466bc0f6af"
+source: "f119a62b4285"
 ---
 컨트롤러 매니저의 실행 플래그를 설명합니다. 허브 연결, LynqForm 정책, 템플릿 같은 리소스별 설정은 각 절의 링크를 참고하세요.
 
@@ -24,8 +24,14 @@ args:
   - --health-probe-bind-address=:8081          # liveness/readiness probes
   - --metrics-secure=true                      # serve metrics over HTTPS
 
-  # TLS (cert-manager provisions these automatically)
-  - --webhook-cert-path=/tmp/k8s-webhook-server/serving-certs
+  # Webhook certificate, issued by the operator and kept in this Secret
+  - --webhook-cert-secret=lynq-webhook-cert
+  - --webhook-validating-config=lynq-validating-webhook-configuration
+  - --webhook-mutating-config=lynq-mutating-webhook-configuration
+  # ...or read from files, such as the ones cert-manager issues (takes precedence)
+  # - --webhook-cert-path=/tmp/k8s-webhook-server/serving-certs
+
+  # Metrics certificate (self-signed when unset)
   - --metrics-cert-path=/tmp/k8s-metrics-server/serving-certs
 
   # Logging

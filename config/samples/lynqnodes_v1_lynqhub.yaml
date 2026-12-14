@@ -31,7 +31,7 @@ spec:
       table: nodes
   valueMappings:
     uid: id
-    # DEPRECATED: hostOrUrl is deprecated since v1.1.11 and will be removed in v1.3.0
+    # DEPRECATED: hostOrUrl is deprecated since v1.1.11 and will be removed in v1.4.0
     # Use extraValueMappings + toHost() function instead (see example below)
     hostOrUrl: url
     activate: isActive

@@ -1,7 +1,7 @@
 ---
 title: "보안"
 description: "Lynq를 안전하게 운영하는 방법. 데이터소스 인증 정보를 Secret에 보관하고, 오퍼레이터 RBAC과 감사 로그를 설정하고, 네임스페이스, NetworkPolicy, ResourceQuota로 LynqNode를 격리합니다."
-source: "d16b0adbb3cb"
+source: "dc7726a67b77"
 ---
 ## 보안 체크리스트 [#security-checklist]
 
@@ -11,7 +11,7 @@ source: "d16b0adbb3cb"
 - [ ] PostgreSQL을 쓰는 LynqHub는 로컬 테스트용 서버가 아니라면 `sslMode: verify-full`(기본값)을 유지합니다. MySQL 설정에는 TLS 옵션이 없습니다.
 - [ ] SQLite를 쓴다면 신뢰하는 관리자만 네임스페이스 디렉터리에 파일을 넣거나 바꿀 수 있습니다. 리더가 될 수 있는 모든 매니저 레플리카에 이 디렉터리를 읽기 전용으로 마운트합니다. 그 네임스페이스의 모든 LynqHub가 디렉터리 안의 파일을 조회할 수 있습니다.
 - [ ] 오퍼레이터의 ClusterRole에는 LynqNode에 필요한 API 그룹만 있습니다.
-- [ ] `secrets` 접근 권한은 LynqNode의 Secret을 만드는 네임스페이스로 제한되어 있습니다.
+- [ ] `secrets` 접근 권한은 LynqNode의 Secret을 만드는 네임스페이스와, 오퍼레이터가 웹훅 인증서를 보관하는 `lynq-system`으로 제한되어 있습니다.
 - [ ] Kubernetes 감사 정책이 `operator.lynq.sh` 리소스의 변경을 기록합니다.
 - [ ] 컨테이너 이미지의 취약점을 스캔합니다.
 - [ ] LynqNode 격리 방식을 정했습니다(LynqNode별 네임스페이스 권장).
@@ -83,6 +83,7 @@ env:
 | `events` | `create`, `patch` | 클러스터 |
 | `leases` | `get`, `list`, `watch`, `create`, `update`, `patch`, `delete` | `lynq-system` |
 | `secrets` | `create`, `delete`, `get`, `list`, `patch`, `update`, `watch` | 클러스터 |
+| Lynq의 `validatingwebhookconfigurations`와 `mutatingwebhookconfigurations` | `get`, `patch` | 이 두 오브젝트만. [웹훅 인증서](/docs/install#webhook-certificate)의 CA를 넣는 데 사용 |
 
 ### 라이프사이클 훅 Job [#lifecycle-hook-jobs]
 

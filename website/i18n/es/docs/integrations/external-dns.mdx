@@ -1,7 +1,7 @@
 ---
 title: "Integración con ExternalDNS"
 description: "Crea y elimina un registro DNS por fila con ExternalDNS y Lynq, en Route53, Cloudflare y otros proveedores."
-source: "a47d5040ba06"
+source: "3d64a42ce8a8"
 ---
 Usa ExternalDNS con Lynq para darle a cada fila su propio registro DNS. Lynq crea para la fila un Ingress o un Service con anotaciones, y ExternalDNS crea el registro correspondiente. Cuando Lynq elimina el Ingress o el Service, ExternalDNS elimina el registro si se ejecuta con `policy=sync`. Con `policy=upsert-only` (la que usa más abajo la instalación para Route53), los registros nunca se eliminan.
 
@@ -569,7 +569,7 @@ kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns -f
 
 ### 5. Combínalo con cert-manager [#5-combine-with-cert-manager]
 
-Haz que cert-manager emita un certificado por fila con el desafío DNS-01:
+Lynq no necesita cert-manager, pero tus Ingress pueden usarlo. Haz que cert-manager emita un certificado por fila con el desafío DNS-01:
 
 ```yaml
 ingresses:

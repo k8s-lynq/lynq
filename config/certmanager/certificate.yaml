@@ -7,8 +7,8 @@ metadata:
   labels:
     app.kubernetes.io/name: lynq
     app.kubernetes.io/managed-by: kustomize
-  name: selfsigned-issuer
-  namespace: system
+  name: lynq-selfsigned-issuer
+  namespace: lynq-system
 spec:
   selfSigned: {}
 ---
@@ -19,14 +19,13 @@ metadata:
     app.kubernetes.io/name: lynq
     app.kubernetes.io/managed-by: kustomize
     app.kubernetes.io/component: webhook
-  name: serving-cert  # this name should match the one appeared in kustomizeconfig.yaml
-  namespace: system
+  name: lynq-serving-cert
+  namespace: lynq-system
 spec:
-  # SERVICE_NAME and SERVICE_NAMESPACE will be substituted by kustomize
   dnsNames:
-  - SERVICE_NAME.SERVICE_NAMESPACE.svc
-  - SERVICE_NAME.SERVICE_NAMESPACE.svc.cluster.local
+  - lynq-webhook-service.lynq-system.svc
+  - lynq-webhook-service.lynq-system.svc.cluster.local
   issuerRef:
     kind: Issuer
-    name: selfsigned-issuer
-  secretName: webhook-server-cert # this secret will not be prefixed, since it's not managed by kustomize
+    name: lynq-selfsigned-issuer
+  secretName: webhook-server-cert

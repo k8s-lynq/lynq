@@ -1,9 +1,14 @@
 ---
 title: "Feuille de route"
-description: "Feuille de route de Lynq : ce qui est livré de la v1.0 à la v1.2 (sources de données, lynq render, hooks de cycle de vie) et ce qui est prévu pour la v1.3 (sharding des LynqNodes, multi-tenant avancé) et après."
-source: "21264319d6fd"
+description: "Feuille de route de Lynq : ce qui est livré de la v1.0 à la v1.3 (sources de données, lynq render, hooks de cycle de vie, plus besoin de cert-manager) et ce qui est prévu ensuite (sharding des LynqNodes, multi-tenant avancé)."
+source: "427ad13ff9b4"
 ---
-Ce qui est livré (v1.0, v1.1, v1.2.1) et ce qui est prévu pour les prochaines versions.
+Ce qui est livré (v1.0, v1.1, v1.2, v1.3.0) et ce qui est prévu pour les prochaines versions.
+
+## Où va Lynq [#where-lynq-is-going]
+
+- **Pilote automatique.** Monter de version devrait être la seule chose que vous ayez à faire pour Lynq. Première étape : un Lynq qui n’a besoin que de Kubernetes et de votre base de données. C’est pourquoi il n’exige plus cert-manager.
+- **Une infrastructure que l’IA peut exploiter sans danger.** Nous concevons, au-dessus de Lynq, une plateforme pour exploiter des systèmes complexes avec l’IA, sans expertise Kubernetes. Si vous utilisez seulement Lynq, vous n’en avez pas besoin.
 
 ## v1.0 ✅ [#v10-]
 
@@ -74,7 +79,7 @@ Plusieurs namespaces et une exploitation plus simple
 
 - ✅ **Dépréciation des variables `.hostOrUrl` / `.host`** (v1.1.11)
   - À remplacer par `extraValueMappings` et la fonction de template `toHost()`
-  - Suppression prévue dans la v1.3.0 (voir Changements incompatibles plus bas)
+  - Suppression prévue dans la v1.4.0 (voir Changements incompatibles plus bas)
 
 - ✅ **Contrôle des dépendances en échec et rendu strict** (v1.1.14)
   - Le champ `skipOnDependencyFailure` décide si une ressource est créée quand ses dépendances échouent
@@ -114,7 +119,7 @@ Plusieurs namespaces et une exploitation plus simple
   - Les rollouts lancés par Lynq sont détectés d’après le changement réel du spec
   - Les rollouts bloqués sont signalés avec `progressDeadlineSeconds` ; les LynqNodes en cours de rétablissement ne comptent plus comme en échec
 
-## v1.2 [#v12]
+## v1.2 ✅ [#v12-]
 
 <Callout type="info" title="Priorité">
 
@@ -146,27 +151,57 @@ De nouvelles sources de données et une meilleure observabilité
   - Les NetworkPolicies, HPA et PDB retirés d’un LynqForm sont nettoyés
   - Les labels et annotations du `spec.metadata` d’une ressource arrivent dans le cluster, et le webhook accepte les variables de mapping dans les templates de noms et de métadonnées
 
-- [ ] Optimisation des requêtes PostgreSQL
-
-- [ ] **Tableau de bord de métriques enrichi**
-  - Métriques de plusieurs LynqNodes
-  - Analyse des performances
-
-### Améliorations [#improvements]
-- [ ] Messages d’erreur plus clairs
-- [ ] Gains de performance
-- [ ] Nouvelles fonctions de template
-- [ ] Meilleurs exemples dans la documentation
-
 ## v1.3 [#v13]
 
 <Callout type="info" title="Priorité">
 
-Passage à l’échelle et multi-tenant avancé
+Moins de dépendances : la première étape vers le pilote automatique
 
 </Callout>
 
 ### Nouveautés [#new-features-2]
+
+- ✅ **Plus besoin de cert-manager** (v1.3.0)
+  - L’opérateur émet et renouvelle lui-même son certificat de webhook
+  - Les installations Helm existantes gardent cert-manager jusqu’à ce que vous décidiez de migrer
+
+## v1.4 [#v14]
+
+### Changements incompatibles [#breaking-changes]
+
+<Callout type="error" title="Changements incompatibles de la v1.4.0">
+
+Ces fonctionnalités dépréciées disparaissent dans la v1.4.0 :
+
+</Callout>
+
+- [ ] **Suppression des variables dépréciées `.hostOrUrl` et `.host`**
+  - **Dépréciées depuis** : v1.1.11
+  - **Supprimées dans** : v1.4.0
+  - **Migration nécessaire** : utilisez `extraValueMappings` et la fonction de template `toHost()`
+  - **Conséquence** : les LynqHubs qui utilisent `valueMappings.hostOrUrl` ne passent plus la validation
+  - **Comment migrer** :
+    ```yaml
+    # Before (deprecated - will fail in v1.4.0)
+    valueMappings:
+      uid: node_id
+      hostOrUrl: domain_url  # ❌ Removed
+      activate: is_active
+
+    # After (v1.4.0+)
+    valueMappings:
+      uid: node_id
+      activate: is_active
+    extraValueMappings:
+      nodeUrl: domain_url    # ✅ Use extraValueMappings
+
+    # In templates: {{ .nodeUrl | toHost }}
+    ```
+  - **Raison** : une colonne d’hôte ou d’URL obligatoire suppose de l’hébergement web. Sans elle, un hub ne mappe que les colonnes dont ses templates se servent
+
+## Plus tard [#later]
+
+Prévu, sans version pour l’instant.
 
 - [ ] **Sharding des LynqNodes à grande échelle**
   - Répartition horizontale des LynqNodes entre plusieurs instances de l’opérateur
@@ -184,43 +219,14 @@ Passage à l’échelle et multi-tenant avancé
   - Limite de débit par LynqNode
   - Tags personnalisés et filtrage des LynqNodes
 
-### Changements incompatibles [#breaking-changes]
+- [ ] **Nommer les ressources en échec** ([#29](https://github.com/k8s-lynq/lynq/issues/29))
+  - Le statut d’un LynqNode liste les ID de ses ressources en échec, pas seulement leur nombre
 
-<Callout type="error" title="Changements incompatibles de la v1.3.0">
+- [ ] **Colonne `activate` facultative** ([#21](https://github.com/k8s-lynq/lynq/issues/21))
+  - Sans elle, toutes les lignes sont actives
 
-Ces fonctionnalités dépréciées disparaissent dans la v1.3.0 :
-
-</Callout>
-
-- [ ] **Suppression des variables dépréciées `.hostOrUrl` et `.host`**
-  - **Dépréciées depuis** : v1.1.11
-  - **Supprimées dans** : v1.3.0
-  - **Migration nécessaire** : utilisez `extraValueMappings` et la fonction de template `toHost()`
-  - **Conséquence** : les LynqHubs qui utilisent `valueMappings.hostOrUrl` ne passent plus la validation
-  - **Comment migrer** :
-    ```yaml
-    # Before (deprecated - will fail in v1.3.0)
-    valueMappings:
-      uid: node_id
-      hostOrUrl: domain_url  # ❌ Removed
-      activate: is_active
-
-    # After (v1.3.0+)
-    valueMappings:
-      uid: node_id
-      activate: is_active
-    extraValueMappings:
-      nodeUrl: domain_url    # ✅ Use extraValueMappings
-
-    # In templates: {{ .nodeUrl | toHost }}
-    ```
-  - **Raison** : une colonne d’hôte ou d’URL obligatoire suppose de l’hébergement web. Sans elle, un hub ne mappe que les colonnes dont ses templates se servent
-
-### Améliorations [#improvements-1]
-- [ ] Réconciliation plus rapide avec un grand nombre de LynqNodes
-- [ ] Meilleure remontée et agrégation des statuts
-- [ ] Requêtes groupées plus efficaces sur la base
-- [ ] Métriques et conseils de dimensionnement plus précis
+- [ ] **Activer des lignes selon une date** ([#31](https://github.com/k8s-lynq/lynq/issues/31))
+  - Une expression de template décide si une ligne est active, par exemple jusqu’à la fin de sa période d’essai
 
 ## Contribuer à la feuille de route [#contributing-to-roadmap]
 

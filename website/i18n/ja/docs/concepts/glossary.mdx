@@ -1,7 +1,7 @@
 ---
 title: "用語集"
 description: "Lynq のドキュメントで使う用語の定義です。CRD、ラベル、アノテーション、ポリシー、テンプレート関数と、Kubernetes の基本概念をまとめています。"
-source: "095d125eaa1f"
+source: "db35af8cc604"
 ---
 このドキュメントで使う用語の定義です。ほとんどの用語には、詳しい説明のあるページへのリンクを付けています。
 
@@ -23,7 +23,7 @@ source: "095d125eaa1f"
 
 **カスケード削除（cascade deletion）**：親を削除すると、子も削除されること。LynqHub を削除すると、その LynqNode CR がすべて削除される。続いて各 LynqNode のファイナライザーが、`deletionPolicy` に従ってリソースを片付ける。→ [ポリシーの運用](/docs/guides/change-policies)
 
-**cert-manager**：Lynq の Admission Webhook が使う TLS 証明書を発行する、必須の Kubernetes アドオン（v1.13.0 以降）。→ [インストール](/docs/install)
+**cert-manager**：Lynq の Admission Webhook が使う TLS 証明書を発行できる Kubernetes アドオン（v1.13.0 以降）。Lynq には必須ではなく、なければオペレーターが自分で証明書を発行する。→ [インストール](/docs/install)
 
 **ConflictPolicy**：SSA でフィールドの所有者が競合したときの動作を、リソースごとに決めるポリシー。`Stuck`（デフォルト）は競合したリソースを適用せず、それに依存するリソースもスキップして、LynqNode を Degraded にする。`Force` は `force=true` で所有権を引き継ぐ。→ [ポリシー](/docs/concepts/policies)
 

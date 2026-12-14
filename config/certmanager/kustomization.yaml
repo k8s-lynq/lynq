@@ -1,5 +1,17 @@
+# config/default, with the webhook certificate from cert-manager instead of the operator.
+# cert-manager must be installed in the cluster.
 resources:
+- ../default
 - certificate.yaml
 
-configurations:
-- kustomizeconfig.yaml
+patches:
+- path: manager_patch.yaml
+  target:
+    kind: Deployment
+- target:
+    group: admissionregistration.k8s.io
+  patch: |-
+    - op: add
+      path: /metadata/annotations
+      value:
+        cert-manager.io/inject-ca-from: lynq-system/lynq-serving-cert

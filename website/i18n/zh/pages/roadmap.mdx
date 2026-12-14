@@ -1,9 +1,14 @@
 ---
 title: "路线图"
-description: "Lynq 路线图：v1.0–v1.2 已完成的功能（数据源、lynq render、生命周期钩子），以及 v1.3（LynqNode 分片、高级多租户）和后续版本的计划。"
-source: "21264319d6fd"
+description: "Lynq 路线图：v1.0–v1.3 已完成的功能（数据源、lynq render、生命周期钩子、不再需要 cert-manager），以及之后的计划（LynqNode 分片、高级多租户）。"
+source: "427ad13ff9b4"
 ---
-已完成的版本（v1.0、v1.1、v1.2.1），以及后续版本的计划。
+已完成的版本（v1.0、v1.1、v1.2、v1.3.0），以及后续版本的计划。
+
+## Lynq 的方向 [#where-lynq-is-going]
+
+- **自动驾驶**：目标是用 Lynq 时只需升级版本。第一步是让 Lynq 只依赖 Kubernetes 和你的数据库，因此不再需要 cert-manager。
+- **AI 可以安全运维的基础设施**：我们正在 Lynq 之上设计一个平台，让不具备 Kubernetes 专业知识的人也能借助 AI 运行复杂系统。只用 Lynq 的话，你不需要这个平台。
 
 ## v1.0 ✅ [#v10-]
 
@@ -74,7 +79,7 @@ source: "21264319d6fd"
 
 - ✅ **弃用 `.hostOrUrl` / `.host` 变量**（v1.1.11）
   - 改用 `extraValueMappings` 和模板函数 `toHost()`
-  - 计划在 v1.3.0 移除（见下文“不兼容变更”）
+  - 计划在 v1.4.0 移除（见下文“不兼容变更”）
 
 - ✅ **依赖失败时可选择跳过，模板严格渲染**（v1.1.14）
   - `skipOnDependencyFailure` 字段控制依赖失败时是否仍然创建资源
@@ -114,7 +119,7 @@ source: "21264319d6fd"
   - 通过集群中对象的 spec 变化，识别由 Lynq 发起的滚动更新
   - 滚动更新停滞时由 `progressDeadlineSeconds` 报告；正在恢复的 LynqNode 不再计为失败
 
-## v1.2 [#v12]
+## v1.2 ✅ [#v12-]
 
 <Callout type="info" title="重点">
 
@@ -146,27 +151,57 @@ source: "21264319d6fd"
   - 从 LynqForm 中移除的 NetworkPolicy、HPA 和 PDB 会被清理
   - 资源 `spec.metadata` 中的标签和注解会写入集群；Webhook 允许在名称和元数据模板中使用映射变量
 
-- [ ] PostgreSQL 查询优化
-
-- [ ] **增强指标仪表盘**
-  - 多个 LynqNode 的指标可视化
-  - 性能分析
-
-### 改进 [#improvements]
-- [ ] 改进错误信息
-- [ ] 性能优化
-- [ ] 更多模板函数
-- [ ] 更好的文档示例
-
 ## v1.3 [#v13]
 
 <Callout type="info" title="重点">
 
-扩展性与高级多租户功能
+减少依赖：迈向自动驾驶的第一步
 
 </Callout>
 
 ### 新功能 [#new-features-2]
+
+- ✅ **不再需要 cert-manager**（v1.3.0）
+  - Operator 自己签发和续期 Webhook 证书
+  - 现有的 Helm 安装继续使用 cert-manager，何时迁移由你决定
+
+## v1.4 [#v14]
+
+### 不兼容变更 [#breaking-changes]
+
+<Callout type="error" title="v1.4.0 的不兼容变更">
+
+以下已弃用的功能将在 v1.4.0 移除：
+
+</Callout>
+
+- [ ] **移除已弃用的 `.hostOrUrl` 和 `.host` 变量**
+  - **弃用版本**：v1.1.11
+  - **移除版本**：v1.4.0
+  - **需要迁移**：改用 `extraValueMappings` 和模板函数 `toHost()`
+  - **影响**：使用 `valueMappings.hostOrUrl` 的 LynqHub 将无法通过校验
+  - **迁移方法**：
+    ```yaml
+    # Before (deprecated - will fail in v1.4.0)
+    valueMappings:
+      uid: node_id
+      hostOrUrl: domain_url  # ❌ Removed
+      activate: is_active
+
+    # After (v1.4.0+)
+    valueMappings:
+      uid: node_id
+      activate: is_active
+    extraValueMappings:
+      nodeUrl: domain_url    # ✅ Use extraValueMappings
+
+    # In templates: {{ .nodeUrl | toHost }}
+    ```
+  - **原因**：强制映射主机名或 URL，等于假定用途是 Web 托管。移除后，LynqHub 只需映射模板用到的列
+
+## 后续计划 [#later]
+
+已有计划，尚未定版本。
 
 - [ ] **大规模部署的 LynqNode 分片**
   - 把 LynqNode 的工作负载水平分片到多个 Operator 实例
@@ -184,43 +219,14 @@ source: "21264319d6fd"
   - 按 LynqNode 限流
   - 自定义 LynqNode 标签与过滤
 
-### 不兼容变更 [#breaking-changes]
+- [ ] **列出失败的资源**（[#29](https://github.com/k8s-lynq/lynq/issues/29)）
+  - LynqNode 的 status 列出失败资源的 ID，而不只是失败的数量
 
-<Callout type="error" title="v1.3.0 的不兼容变更">
+- [ ] **`activate` 列可选**（[#21](https://github.com/k8s-lynq/lynq/issues/21)）
+  - 没有这一列时，每一行都视为启用
 
-以下已弃用的功能将在 v1.3.0 移除：
-
-</Callout>
-
-- [ ] **移除已弃用的 `.hostOrUrl` 和 `.host` 变量**
-  - **弃用版本**：v1.1.11
-  - **移除版本**：v1.3.0
-  - **需要迁移**：改用 `extraValueMappings` 和模板函数 `toHost()`
-  - **影响**：使用 `valueMappings.hostOrUrl` 的 LynqHub 将无法通过校验
-  - **迁移方法**：
-    ```yaml
-    # Before (deprecated - will fail in v1.3.0)
-    valueMappings:
-      uid: node_id
-      hostOrUrl: domain_url  # ❌ Removed
-      activate: is_active
-
-    # After (v1.3.0+)
-    valueMappings:
-      uid: node_id
-      activate: is_active
-    extraValueMappings:
-      nodeUrl: domain_url    # ✅ Use extraValueMappings
-
-    # In templates: {{ .nodeUrl | toHost }}
-    ```
-  - **原因**：强制映射主机名或 URL，等于假定用途是 Web 托管。移除后，LynqHub 只需映射模板用到的列
-
-### 改进 [#improvements-1]
-- [ ] 提升大量 LynqNode 下的调谐性能
-- [ ] 改进状态报告与汇总
-- [ ] 优化数据库批量查询
-- [ ] 更好的扩缩容指标与建议
+- [ ] **按日期启用行**（[#31](https://github.com/k8s-lynq/lynq/issues/31)）
+  - 由模板表达式决定一行是否启用，例如只在试用期结束前启用
 
 ## 参与路线图 [#contributing-to-roadmap]
 

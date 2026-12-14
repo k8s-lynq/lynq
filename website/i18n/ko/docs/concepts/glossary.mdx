@@ -1,7 +1,7 @@
 ---
 title: "용어집"
 description: "문서에 나오는 용어를 설명합니다. Lynq의 CRD, 레이블, 어노테이션, 정책, 템플릿 함수와 핵심 Kubernetes 개념을 다룹니다."
-source: "095d125eaa1f"
+source: "db35af8cc604"
 ---
 문서에 나오는 용어를 정리했습니다. 대부분의 항목은 자세히 설명하는 문서로 연결됩니다.
 
@@ -23,7 +23,7 @@ source: "095d125eaa1f"
 
 **연쇄 삭제(cascade deletion)**: 상위 리소스를 삭제하면 하위 리소스도 함께 삭제되는 것입니다. LynqHub를 삭제하면 LynqHub의 LynqNode가 모두 삭제됩니다. 그러면 각 LynqNode의 finalizer가 `deletionPolicy`에 따라 리소스를 정리합니다. → [정책 운영](/docs/guides/change-policies)
 
-**cert-manager**: Lynq를 쓰는 데 필요한 Kubernetes 애드온(v1.13.0 이상)입니다. Lynq 어드미션 웹훅의 TLS 인증서를 발급합니다. → [설치](/docs/install)
+**cert-manager**: Lynq 어드미션 웹훅의 TLS 인증서를 발급할 수 있는 Kubernetes 애드온(v1.13.0 이상)입니다. 선택 사항이며, 없으면 오퍼레이터가 인증서를 직접 발급합니다. → [설치](/docs/install)
 
 **ConflictPolicy**: SSA에서 필드 소유권이 충돌할 때 어떻게 할지 리소스별로 정하는 정책입니다. `Stuck`(기본값)은 충돌한 리소스를 적용하지 않고 그 리소스에 의존하는 리소스를 건너뛰며 LynqNode를 Degraded로 표시합니다. `Force`는 `force=true`로 소유권을 넘겨받습니다. → [정책](/docs/concepts/policies)
 

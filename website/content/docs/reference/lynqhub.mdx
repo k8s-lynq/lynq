@@ -35,7 +35,7 @@ spec:
   valueMappings:
     uid: string                      # Column mapping for unique node ID (required)
     activate: string                 # Column mapping for activation flag (required)
-    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.3.0
+    # hostOrUrl: string              # DEPRECATED since v1.1.11, scheduled for removal in v1.4.0
 
   extraValueMappings:                # Optional additional column → variable mappings
     planId: subscription_plan        # Available as {{ .planId }} in templates
@@ -82,7 +82,7 @@ Maps database column names to the two required template variables.
 |-----|----------|---------|
 | `uid` | ✓ | Maps a column to `.uid` — unique node identifier, used in resource naming |
 | `activate` | ✓ | Maps a column to `.activate` — truthy/falsy activation flag |
-| `hostOrUrl` | Deprecated | Scheduled for removal in v1.3.0. Use `extraValueMappings` + `toHost()` instead |
+| `hostOrUrl` | Deprecated | Scheduled for removal in v1.4.0. Use `extraValueMappings` + `toHost()` instead |
 
 **Accepted truthy values for `activate`:** `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. All other values (including `NULL`) are treated as inactive.
 
