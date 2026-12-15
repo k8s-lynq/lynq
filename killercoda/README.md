@@ -42,6 +42,22 @@ Lynq takes over Kubernetes resources that already exist. Steps:
 **Duration**: ~15 minutes
 **Environment**: Kubernetes (kubeadm 1-node)
 
+---
+
+### [lynq-upgrade-cert-manager](./lynq-upgrade-cert-manager/)
+
+**Upgrade 1.2.1 to 1.3.0 and Stop Using cert-manager**
+
+Steps:
+1. Install cert-manager and Lynq 1.2.1 with two replicas
+2. Run two tenant apps from a MySQL table, and write to the LynqHub once a second
+3. Upgrade to 1.3.0: the Helm release keeps cert-manager
+4. Move to the operator's own certificate with `certManager.enabled=false`
+5. Remove cert-manager, then check that no write failed on a certificate and that the tenant pods never restarted
+
+**Duration**: ~15 minutes
+**Environment**: Kubernetes (kubeadm 1-node)
+
 ## Publishing to Killercoda
 
 ### Prerequisites

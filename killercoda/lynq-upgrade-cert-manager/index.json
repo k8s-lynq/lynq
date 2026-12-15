@@ -1,0 +1,40 @@
+{
+  "title": "Upgrade Lynq 1.2.1 to 1.3.0 and stop using cert-manager",
+  "description": "Upgrade a running Lynq that uses cert-manager, move it to its own webhook certificate, and remove cert-manager while tenant apps keep running",
+  "details": {
+    "intro": {
+      "text": "intro.md"
+    },
+    "steps": [
+      {
+        "title": "Install cert-manager and Lynq 1.2.1",
+        "text": "step1.md"
+      },
+      {
+        "title": "Run Tenant Apps and Start Writes",
+        "text": "step2.md"
+      },
+      {
+        "title": "Upgrade to 1.3.0",
+        "text": "step3.md"
+      },
+      {
+        "title": "Move to the Operator's Certificate",
+        "text": "step4.md"
+      },
+      {
+        "title": "Remove cert-manager and Check",
+        "text": "step5.md"
+      }
+    ],
+    "finish": {
+      "text": "finish.md"
+    }
+  },
+  "backend": {
+    "imageid": "kubernetes-kubeadm-1node"
+  },
+  "interface": {
+    "layout": "terminal-iframe"
+  }
+}

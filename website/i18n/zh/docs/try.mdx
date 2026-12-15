@@ -1,7 +1,7 @@
 ---
 title: "在浏览器里试用 Lynq"
 description: "不用安装，在浏览器里就能运行 Lynq：可以用本站的 Playground，也可以用 Killercoda 上的一次性 Kubernetes 集群。插入一行，看资源创建出来；停用这一行，看资源被清理。"
-source: "72477a3d0e92"
+source: "8bd60946b4e4"
 ---
 
 不用安装，有两种方式可以试用 Lynq：
@@ -26,6 +26,11 @@ source: "72477a3d0e92"
     href="https://killercoda.com/lynq-operator/course/killercoda/lynq-existing-resources"
     description="用 conflictPolicy: Force 接管已有的 Deployment，之后由数据库驱动。"
   />
+  <Card
+    title="从 1.2.1 升级到 1.3.0，不再依赖 cert-manager"
+    href="https://killercoda.com/lynq-operator/course/killercoda/lynq-upgrade-cert-manager"
+    description="把使用 cert-manager 的 Lynq 原地升级，改用 Operator 自己签发的证书，再删除 cert-manager。整个过程中持续更新 LynqHub，租户应用也一直在运行。"
+  />
 </Cards>
 
 ## “快速开始”场景包含哪些步骤？ [#what-does-the-quick-start-scenario-cover]
@@ -40,6 +45,10 @@ source: "72477a3d0e92"
 ## “接管现有资源”场景包含哪些内容？ [#what-does-the-adoption-scenario-cover]
 
 集群里一开始就有一些资源。你会创建与它们对应的 LynqHub 和 LynqForm，并设置 `conflictPolicy: Force`，让 Lynq 直接接管，而不是因冲突停下。接着修改行数据，可以看到这些资源跟着变化。在真实集群上使用 `Force` 之前，请先阅读[冲突策略](/docs/concepts/policies)。
+
+## 升级场景包含哪些内容？ [#what-does-the-upgrade-scenario-cover]
+
+场景先安装 cert-manager、Lynq 1.2.1 和两个租户应用，并开始每秒更新一次 LynqHub。接着升级到 1.3.0，再设置 `certManager.enabled=false`，改由 Operator 自己签发证书，然后删除 cert-manager。最后检查两点：没有一次更新因证书问题失败；租户 Pod 一次也没有重启。这些步骤来自升级指南的[从 1.2.1 升级到 1.3.0](/docs/upgrade#upgrading-from-121-to-130)一节，那一节也说明了使用 Argo CD 和 Kustomize 时的情况。
 
 ## 这里体验不到什么？ [#what-does-this-not-show]
 
