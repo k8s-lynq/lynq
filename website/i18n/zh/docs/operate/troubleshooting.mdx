@@ -1,7 +1,7 @@
 ---
 title: "故障排查"
 description: "按现象诊断 Lynq 的问题：TLS 错误、LynqHub 同步失败、LynqNode 没有创建、资源生命周期问题和性能问题。"
-source: "ba5acbd49112"
+source: "35e25c3e663f"
 ---
 找到与你遇到的现象对应的章节，按步骤诊断。
 
@@ -9,7 +9,7 @@ source: "ba5acbd49112"
 
 | 现象 | 参见 |
 |---|---|
-| Operator 的 Pod 无法启动或崩溃 | [Webhook 证书](#webhook-certificate) |
+| Operator 的 Pod 一直没有 Ready，或者写入 LynqHub 和 LynqForm 时报 `failed calling webhook` | [Webhook 证书](#webhook-certificate) |
 | 没有 LynqNode，LynqHub 的 status 为空或 `desired: 0` | [LynqHub 同步失败](#hub-sync-failures) |
 | 没有 LynqNode，但 LynqHub 看起来正常 | [activate 列](#active-rows-exist-but-desired0) |
 | 出现 `TemplateRenderError` 事件 | [模板错误](#template-errors) |

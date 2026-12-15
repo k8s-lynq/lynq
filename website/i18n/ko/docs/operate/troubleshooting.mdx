@@ -1,7 +1,7 @@
 ---
 title: "문제 해결"
 description: "TLS 오류, LynqHub 동기화 실패, 만들어지지 않는 LynqNode, 리소스 라이프사이클 문제, 성능 저하까지 증상별로 Lynq 문제를 진단하는 방법."
-source: "ba5acbd49112"
+source: "35e25c3e663f"
 ---
 증상에 맞는 항목을 찾아 순서대로 진단하세요.
 
@@ -9,7 +9,7 @@ source: "ba5acbd49112"
 
 | 증상 | 확인할 곳 |
 |---|---|
-| 오퍼레이터 Pod가 시작되지 않거나 비정상 종료됨 | [웹훅 인증서](#webhook-certificate) |
+| 오퍼레이터 Pod가 Ready가 되지 않거나, LynqHub와 LynqForm 쓰기가 `failed calling webhook` 오류로 실패함 | [웹훅 인증서](#webhook-certificate) |
 | LynqNode가 없고, LynqHub의 status가 비어 있거나 `desired: 0` | [LynqHub 동기화 실패](#hub-sync-failures) |
 | LynqNode가 없는데 LynqHub는 정상으로 보임 | [activate 컬럼](#active-rows-exist-but-desired0) |
 | `TemplateRenderError` 이벤트 | [템플릿 오류](#template-errors) |

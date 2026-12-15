@@ -1,7 +1,7 @@
 ---
 title: "トラブルシューティング"
 description: "Lynq の問題を症状から調べる方法。TLS のエラー、LynqHub の同期の失敗、LynqNode が作成されない問題、リソースのライフサイクルの問題、パフォーマンスを取り上げます。"
-source: "ba5acbd49112"
+source: "35e25c3e663f"
 ---
 当てはまる症状の節を開き、診断の手順に沿って調べます。
 
@@ -9,7 +9,7 @@ source: "ba5acbd49112"
 
 | 症状 | 参照先 |
 |---|---|
-| オペレーターの Pod が起動しない、またはクラッシュする | [Webhook 証明書](#webhook-certificate) |
+| オペレーターの Pod が Ready にならない、または LynqHub や LynqForm への書き込みが `failed calling webhook` で失敗する | [Webhook 証明書](#webhook-certificate) |
 | LynqNode がなく、LynqHub の status が空か `desired: 0` | [LynqHub の同期の失敗](#hub-sync-failures) |
 | LynqNode がないのに、LynqHub には問題がなさそう | [activate 列](#active-rows-exist-but-desired0) |
 | `TemplateRenderError` イベントが出る | [テンプレートのエラー](#template-errors) |

@@ -1,7 +1,7 @@
 ---
 title: "Dépannage"
 description: "Diagnostiquer Lynq par symptôme : erreurs TLS, échecs de synchronisation des hubs, LynqNodes absents, problèmes de cycle de vie des ressources et de performances."
-source: "ba5acbd49112"
+source: "35e25c3e663f"
 ---
 Trouvez la section qui correspond à ce que vous voyez, puis suivez les étapes de diagnostic.
 
@@ -9,7 +9,7 @@ Trouvez la section qui correspond à ce que vous voyez, puis suivez les étapes 
 
 | Symptôme | Section |
 |---|---|
-| Le pod de l’opérateur ne démarre pas ou plante | [Certificat du webhook](#webhook-certificate) |
+| Le pod de l’opérateur n’est jamais Ready, ou les écritures de LynqHubs et de LynqForms échouent avec `failed calling webhook` | [Certificat du webhook](#webhook-certificate) |
 | Aucun LynqNode, et le LynqHub a un statut vide ou `desired: 0` | [Échecs de synchronisation du hub](#hub-sync-failures) |
 | Aucun LynqNode, et le LynqHub semble correct | [La colonne activate](#active-rows-exist-but-desired0) |
 | Événement `TemplateRenderError` | [Erreurs de template](#template-errors) |
