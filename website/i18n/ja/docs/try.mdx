@@ -1,10 +1,10 @@
 ---
 title: "ブラウザで Lynq を試す"
 description: "インストールなしで Lynq を試せます。このサイトの Playground か、Killercoda の使い捨て Kubernetes クラスターで、行を追加するとリソースができ、無効にすると消える様子を確認できます。"
-source: "72477a3d0e92"
+source: "8bd60946b4e4"
 ---
 
-{/* Verified against the index.json of both scenarios under killercoda/. Steps are listed from there. */}
+{/* Verified against the index.json of each scenario under killercoda/. Steps are listed from there. */}
 
 何もインストールせずに Lynq を試す方法は2つあります。
 
@@ -28,6 +28,11 @@ source: "72477a3d0e92"
     href="https://killercoda.com/lynq-operator/course/killercoda/lynq-existing-resources"
     description="すでにある Deployment を conflictPolicy: Force で引き継ぎ、データベースから管理します。"
   />
+  <Card
+    title="1.2.1 から 1.3.0 にアップグレードし、cert-manager の使用をやめる"
+    href="https://killercoda.com/lynq-operator/course/killercoda/lynq-upgrade-cert-manager"
+    description="cert-manager を使う稼働中の Lynq をアップグレードし、オペレーターが発行する証明書に移行してから cert-manager を削除します。その間も、LynqHub への書き込みとテナントのアプリは止まりません。"
+  />
 </Cards>
 
 ## クイックスタートのシナリオの内容 [#what-does-the-quick-start-scenario-cover]
@@ -42,6 +47,10 @@ source: "72477a3d0e92"
 ## 既存リソースを引き継ぐシナリオの内容 [#what-does-the-adoption-scenario-cover]
 
 クラスターにすでにリソースがある状態から始め、それに合わせて LynqHub と LynqForm を作成します。`conflictPolicy: Force` を指定するので、Lynq は競合で止まらず、リソースの所有権を引き継ぎます。その後、行を変えると既存のリソースも変わることを確認します。実際のクラスターで `Force` を使う前に、[競合ポリシー](/docs/concepts/policies)を読んでください。
+
+## アップグレードのシナリオの内容 [#what-does-the-upgrade-scenario-cover]
+
+cert-manager、Lynq 1.2.1、テナントのアプリ2つをインストールし、LynqHub への書き込みを1秒に1回続けます。次に 1.3.0 にアップグレードし、`certManager.enabled=false` を指定して、オペレーターが発行する証明書に移行します。その後、cert-manager を削除します。最後に、証明書が原因で失敗した書き込みが1件もないこと、テナントの Pod が一度も再起動していないことを確認します。手順は[1.2.1 から 1.3.0 へのアップグレード](/docs/upgrade#upgrading-from-121-to-130)に沿っています。Argo CD や Kustomize を使う場合についても、同じページで説明しています。
 
 ## ここでは確認できないこと [#what-does-this-not-show]
 

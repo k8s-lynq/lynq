@@ -1,10 +1,10 @@
 ---
 title: "Lynq im Browser ausprobieren"
 description: "Lynq im Browser ausprobieren, ganz ohne Installation: im Playground auf dieser Seite oder in einem Wegwerf-Cluster auf Killercoda. Füge eine Zeile ein und sieh zu, wie Ressourcen entstehen. Deaktiviere sie, und sie verschwinden wieder."
-source: "72477a3d0e92"
+source: "8bd60946b4e4"
 ---
 
-{/* Verified against the index.json of both scenarios under killercoda/. Steps are listed from there. */}
+{/* Verified against the index.json of each scenario under killercoda/. Steps are listed from there. */}
 
 Du kannst Lynq auf zwei Arten ausprobieren, ohne etwas zu installieren:
 
@@ -28,6 +28,11 @@ Du kannst Lynq auf zwei Arten ausprobieren, ohne etwas zu installieren:
     href="https://killercoda.com/lynq-operator/course/killercoda/lynq-existing-resources"
     description="Übernimm mit conflictPolicy: Force Deployments, die es schon gibt, und steuere sie danach über die Datenbank."
   />
+  <Card
+    title="Von 1.2.1 auf 1.3.0 aktualisieren und cert-manager entfernen"
+    href="https://killercoda.com/lynq-operator/course/killercoda/lynq-upgrade-cert-manager"
+    description="Aktualisiere eine laufende Lynq-Installation, die cert-manager nutzt. Stelle sie auf das eigene Zertifikat des Operators um und entferne cert-manager. Die Tenant-Apps laufen dabei weiter, ebenso die Schreibzugriffe."
+  />
 </Cards>
 
 ## Was passiert im Quickstart-Szenario? [#what-does-the-quick-start-scenario-cover]
@@ -42,6 +47,10 @@ Du kannst Lynq auf zwei Arten ausprobieren, ohne etwas zu installieren:
 ## Was passiert im Szenario zum Übernehmen? [#what-does-the-adoption-scenario-cover]
 
 Zu Beginn laufen im Cluster schon Ressourcen. Du legst einen LynqHub und eine LynqForm an, die genau dazu passen. Mit `conflictPolicy: Force` übernimmt Lynq die Ressourcen, statt bei einem Konflikt stehen zu bleiben. Danach änderst du Zeilen und siehst, wie die vorhandenen Ressourcen nachziehen. Lies den Abschnitt zur [ConflictPolicy](/docs/concepts/policies), bevor du `Force` auf einem echten Cluster einsetzt.
+
+## Was passiert im Upgrade-Szenario? [#what-does-the-upgrade-scenario-cover]
+
+Das Szenario installiert Lynq 1.2.1 mit cert-manager sowie zwei Tenant-Apps. Danach ändert es jede Sekunde denselben LynqHub. Es führt das Upgrade auf 1.3.0 aus, stellt dann mit `certManager.enabled=false` auf das eigene Zertifikat des Operators um und entfernt cert-manager. Zum Schluss bestätigt es: Keine dieser Änderungen ist an einem Zertifikatsfehler gescheitert, und kein Tenant-Pod wurde neu gestartet. Das Szenario folgt der Anleitung [Upgrade von 1.2.1 auf 1.3.0](/docs/upgrade#upgrading-from-121-to-130). Die Anleitung behandelt auch Argo CD und Kustomize.
 
 ## Was siehst du hier nicht? [#what-does-this-not-show]
 

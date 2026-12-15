@@ -1,10 +1,10 @@
 ---
 title: "Essayer Lynq dans le navigateur"
 description: "Essayez Lynq dans le navigateur, sans rien installer : dans le Playground de ce site ou sur un cluster Kubernetes jetable chez Killercoda. Insérez une ligne, des ressources apparaissent ; désactivez-la, elles disparaissent."
-source: "72477a3d0e92"
+source: "8bd60946b4e4"
 ---
 
-{/* Verified against the index.json of both scenarios under killercoda/. Steps are listed from there. */}
+{/* Verified against the index.json of each scenario under killercoda/. Steps are listed from there. */}
 
 Deux façons d’essayer Lynq sans rien installer :
 
@@ -28,6 +28,11 @@ Deux façons d’essayer Lynq sans rien installer :
     href="https://killercoda.com/lynq-operator/course/killercoda/lynq-existing-resources"
     description="Prenez le contrôle de Deployments déjà en place avec conflictPolicy: Force, puis pilotez-les depuis la base de données."
   />
+  <Card
+    title="Passer de 1.2.1 à 1.3.0 et retirer cert-manager"
+    href="https://killercoda.com/lynq-operator/course/killercoda/lynq-upgrade-cert-manager"
+    description="Passez en 1.3.0 une installation de Lynq en service qui utilise cert-manager, basculez l’opérateur sur le certificat qu’il émet lui-même, puis retirez cert-manager. Pendant toute l’opération, un LynqHub continue de recevoir des modifications et les applications des tenants tournent sans interruption."
+  />
 </Cards>
 
 ## Que contient le scénario de démarrage rapide ? [#what-does-the-quick-start-scenario-cover]
@@ -42,6 +47,10 @@ Deux façons d’essayer Lynq sans rien installer :
 ## Que contient le scénario de reprise ? [#what-does-the-adoption-scenario-cover]
 
 Au départ, des ressources existent déjà dans le cluster. Vous créez un LynqHub et un LynqForm qui leur correspondent, avec `conflictPolicy: Force` pour que Lynq en devienne propriétaire au lieu de s’arrêter sur un conflit. Ensuite, vous modifiez des lignes et constatez que les ressources existantes suivent. Avant d’utiliser `Force` sur un vrai cluster, lisez la [politique de conflit](/docs/concepts/policies).
+
+## Que contient le scénario de montée de version ? [#what-does-the-upgrade-scenario-cover]
+
+Le scénario installe Lynq 1.2.1 avec cert-manager et deux applications de tenants, puis modifie un LynqHub une fois par seconde. Il passe ensuite Lynq en 1.3.0, règle `certManager.enabled=false` pour que l’opérateur utilise le certificat qu’il émet lui-même, puis retire cert-manager. Pour finir, il vérifie qu’aucune modification du LynqHub n’a été rejetée pour une erreur de certificat et que les pods des tenants n’ont jamais redémarré. Il suit les étapes de la section [Passer de 1.2.1 à 1.3.0](/docs/upgrade#upgrading-from-121-to-130), qui traite aussi d’Argo CD et de Kustomize.
 
 ## Que ne verrez-vous pas ici ? [#what-does-this-not-show]
 

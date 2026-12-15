@@ -1,10 +1,10 @@
 ---
 title: "Prueba Lynq en el navegador"
 description: "Prueba Lynq en el navegador sin instalar nada: con el Playground de este sitio o con un clúster de Kubernetes desechable en Killercoda. Inserta una fila y mira cómo aparecen sus recursos; desactívala y mira cómo desaparecen."
-source: "72477a3d0e92"
+source: "8bd60946b4e4"
 ---
 
-{/* Verified against the index.json of both scenarios under killercoda/. Steps are listed from there. */}
+{/* Verified against the index.json of each scenario under killercoda/. Steps are listed from there. */}
 
 Hay dos formas de probar Lynq sin instalar nada:
 
@@ -28,6 +28,11 @@ Hay dos formas de probar Lynq sin instalar nada:
     href="https://killercoda.com/lynq-operator/course/killercoda/lynq-existing-resources"
     description="Toma el control de Deployments que ya existen con conflictPolicy: Force y gestiónalos desde la base de datos."
   />
+  <Card
+    title="Actualizar de la 1.2.1 a la 1.3.0 y dejar de usar cert-manager"
+    href="https://killercoda.com/lynq-operator/course/killercoda/lynq-upgrade-cert-manager"
+    description="Actualiza una instalación de Lynq en marcha que usa cert-manager, pasa al certificado que emite el propio operador y quita cert-manager. Mientras tanto, el LynqHub sigue recibiendo cambios y las aplicaciones de los tenants no se detienen."
+  />
 </Cards>
 
 ## ¿Qué incluye el escenario de inicio rápido? [#what-does-the-quick-start-scenario-cover]
@@ -45,6 +50,15 @@ Parte de recursos que ya existen en el clúster, crea un LynqHub y un LynqForm q
 ellos y usa `conflictPolicy: Force` para que Lynq pase a ser el propietario en lugar de detenerse
 por un conflicto. Después cambia algunas filas y muestra que los recursos existentes se actualizan. Lee
 [Política de conflictos](/docs/concepts/policies) antes de usar `Force` en un clúster real.
+
+## ¿Qué incluye el escenario de actualización? [#what-does-the-upgrade-scenario-cover]
+
+El escenario instala Lynq 1.2.1 con cert-manager y dos aplicaciones de tenants, y modifica un
+LynqHub cada segundo. Después actualiza a la 1.3.0, cambia al certificado que emite el propio
+operador con `certManager.enabled=false` y quita cert-manager. Al final comprueba que ningún cambio
+falló por un problema de certificado y que los pods de los tenants no se reiniciaron ni una vez. El
+escenario sigue la guía [Actualizar de la 1.2.1 a la 1.3.0](/docs/upgrade#upgrading-from-121-to-130),
+que además trata Argo CD y Kustomize.
 
 ## ¿Qué no muestran estos escenarios? [#what-does-this-not-show]
 

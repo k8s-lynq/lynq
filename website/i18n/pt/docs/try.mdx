@@ -1,10 +1,10 @@
 ---
 title: "Teste o Lynq no navegador"
 description: "Rode o Lynq no navegador, sem instalar nada: em um Playground neste site ou em um cluster Kubernetes descartável no Killercoda. Insira uma linha e veja os recursos aparecerem; desative e veja tudo sumir."
-source: "72477a3d0e92"
+source: "8bd60946b4e4"
 ---
 
-{/* Verified against the index.json of both scenarios under killercoda/. Steps are listed from there. */}
+{/* Verified against the index.json of each scenario under killercoda/. Steps are listed from there. */}
 
 Há duas formas de testar o Lynq sem instalar nada:
 
@@ -28,6 +28,11 @@ Há duas formas de testar o Lynq sem instalar nada:
     href="https://killercoda.com/lynq-operator/course/killercoda/lynq-existing-resources"
     description="Assuma Deployments que já existem com conflictPolicy: Force e passe a controlá-los pelo banco de dados."
   />
+  <Card
+    title="Atualize da 1.2.1 para a 1.3.0 e pare de usar o cert-manager"
+    href="https://killercoda.com/lynq-operator/course/killercoda/lynq-upgrade-cert-manager"
+    description="Atualize um Lynq que está rodando com o cert-manager, passe a usar o certificado que o próprio operator emite e remova o cert-manager sem interromper as gravações no LynqHub nem os apps dos tenants."
+  />
 </Cards>
 
 ## O que o cenário Quick Start mostra? [#what-does-the-quick-start-scenario-cover]
@@ -45,6 +50,15 @@ Ele começa com recursos que já existem no cluster, cria um LynqHub e um LynqFo
 e usa `conflictPolicy: Force` para o Lynq virar o dono deles em vez de parar em um conflito.
 Depois, muda algumas linhas e mostra que os recursos acompanham. Leia sobre a
 [política de conflito](/docs/concepts/policies) antes de usar `Force` em um cluster de verdade.
+
+## O que o cenário de upgrade mostra? [#what-does-the-upgrade-scenario-cover]
+
+O cenário instala o Lynq 1.2.1 com o cert-manager e dois apps de tenant. Um loop faz uma gravação
+em um LynqHub a cada segundo. Depois, o cenário atualiza o Lynq para a 1.3.0, define
+`certManager.enabled=false` para usar o certificado que o próprio operator emite e remove o
+cert-manager. No fim, confirma que nenhuma gravação falhou por erro de certificado e que nenhum pod
+dos tenants reiniciou. O cenário segue o guia [Upgrade da 1.2.1 para a 1.3.0](/docs/upgrade#upgrading-from-121-to-130),
+que também cobre o Argo CD e o Kustomize.
 
 ## O que fica de fora? [#what-does-this-not-show]
 
