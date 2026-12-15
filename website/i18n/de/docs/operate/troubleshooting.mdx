@@ -1,7 +1,7 @@
 ---
 title: "Fehlerbehebung"
 description: "Probleme mit Lynq nach Symptom eingrenzen: TLS-Fehler, fehlgeschlagene Hub-Syncs, Nodes ohne Ressourcen, Probleme beim Anlegen und Löschen sowie Performance."
-source: "ba5acbd49112"
+source: "35e25c3e663f"
 ---
 Such den Abschnitt, der zu deinem Problem passt, und geh seine Schritte durch.
 
@@ -9,7 +9,7 @@ Such den Abschnitt, der zu deinem Problem passt, und geh seine Schritte durch.
 
 | Was du siehst | Abschnitt |
 |---|---|
-| Der Operator-Pod startet nicht oder stürzt ab | [Webhook-Zertifikat](#webhook-certificate) |
+| Der Operator-Pod wird nie Ready, oder Schreibzugriffe auf LynqHubs und LynqForms scheitern mit `failed calling webhook` | [Webhook-Zertifikat](#webhook-certificate) |
 | Keine LynqNodes, und der LynqHub hat einen leeren Status oder `desired: 0` | [Fehlgeschlagener Hub-Sync](#hub-sync-failures) |
 | Keine LynqNodes, aber der LynqHub sieht gut aus | [Die activate-Spalte](#active-rows-exist-but-desired0) |
 | Event `TemplateRenderError` | [Template-Fehler](#template-errors) |

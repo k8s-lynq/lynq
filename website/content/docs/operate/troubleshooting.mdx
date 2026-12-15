@@ -8,7 +8,7 @@ Find the section that matches what you see, then follow its diagnosis steps.
 
 | What you see | Go to |
 |---|---|
-| The operator pod does not start, or crashes | [Webhook Certificate](#webhook-certificate) |
+| The operator pod is never Ready, or LynqHub and LynqForm writes fail with `failed calling webhook` | [Webhook Certificate](#webhook-certificate) |
 | No LynqNodes, and the LynqHub has an empty status or `desired: 0` | [Hub Sync Failures](#hub-sync-failures) |
 | No LynqNodes, and the LynqHub looks right | [The activate column](#active-rows-exist-but-desired0) |
 | `TemplateRenderError` event | [Template Errors](#template-errors) |

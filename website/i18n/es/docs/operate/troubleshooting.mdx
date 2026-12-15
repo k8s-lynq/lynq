@@ -1,7 +1,7 @@
 ---
 title: "Solución de problemas"
 description: "Diagnostica problemas de Lynq por síntoma: errores de TLS, fallos de sincronización del hub, nodos que no se crean, problemas con el ciclo de vida de los recursos y rendimiento."
-source: "ba5acbd49112"
+source: "35e25c3e663f"
 ---
 Busca la sección que coincide con lo que ves y sigue sus pasos.
 
@@ -9,7 +9,7 @@ Busca la sección que coincide con lo que ves y sigue sus pasos.
 
 | Qué ves | Ve a |
 |---|---|
-| El pod del operador no arranca o se cae | [Certificado de webhook](#webhook-certificate) |
+| El pod del operador nunca llega a Ready, o las escrituras de LynqHub y LynqForm fallan con `failed calling webhook` | [Certificado de webhook](#webhook-certificate) |
 | No hay LynqNodes y el LynqHub tiene el estado vacío o `desired: 0` | [Fallos de sincronización del hub](#hub-sync-failures) |
 | No hay LynqNodes y el LynqHub parece estar bien | [La columna activate](#active-rows-exist-but-desired0) |
 | Evento `TemplateRenderError` | [Errores de plantilla](#template-errors) |
