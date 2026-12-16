@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sort"
 	"strings"
@@ -267,11 +268,6 @@ func (h *Handler) GetResource(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("name")
 	namespace := r.URL.Query().Get("namespace")
 
-	if strings.EqualFold(kind, "Secret") {
-		writeError(w, http.StatusForbidden, kube.ErrSecretAccess.Error())
-		return
-	}
-
 	if kind == "" || name == "" {
 		writeError(w, http.StatusBadRequest, "kind and name are required")
 		return
@@ -279,9 +275,12 @@ func (h *Handler) GetResource(w http.ResponseWriter, r *http.Request) {
 
 	resource, err := h.kubeClient.GetResource(r.Context(), kind, name, namespace)
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		switch {
+		case errors.Is(err, kube.ErrSecretAccess):
+			writeError(w, http.StatusForbidden, kube.ErrSecretAccess.Error())
+		case strings.Contains(err.Error(), "not found"):
 			writeError(w, http.StatusNotFound, err.Error())
-		} else {
+		default:
 			writeError(w, http.StatusInternalServerError, err.Error())
 		}
 		return

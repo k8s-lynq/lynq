@@ -1,7 +1,7 @@
 ---
 title: "Dashboard"
 description: "Lynq Dashboard installieren und konfigurieren: eine rein lesende Weboberfläche für die Topologie aus Hub, Form und Node und den Status der Ressourcen, alle 30 Sekunden aktualisiert."
-source: "b3768f35ac03"
+source: "46889dbb7f0e"
 ---
 Das Lynq Dashboard ist eine Weboberfläche für die Topologie Hub → Form → Node und den Status der Ressourcen. Damit findest du LynqNodes, die Degraded sind, und siehst dir ihre Ressourcen an.
 
@@ -32,6 +32,8 @@ Die Screenshots stammen aus einem echten Cluster: Im Namespace `customers` läuf
 />
 
 **Topology** zeichnet Hub → Form → Node. Die Farbe eines Nodes zeigt seinen Status.
+
+Das Dashboard verbirgt den Inhalt von Secrets. Die Topologie blendet verwaiste Secrets aus.
 
 <DashboardShot
   name="topology"
@@ -148,7 +150,7 @@ Der Server (`/app/bff-server`) wird über Flags gesteuert. Das Image startet ihn
 | Flag | Standard | Beschreibung |
 |------|---------|-------------|
 | `-mode` | `local` (im Image: `cluster`) | `local` liest eine kubeconfig, `cluster` nutzt den ServiceAccount des Pods |
-| `-addr` | `:8080` | Adresse, auf der der Server lauscht |
+| `-addr` | `127.0.0.1:8080` im lokalen Modus, `:8080` im Cluster-Modus | Adresse, auf der der Server lauscht |
 | `-kubeconfig` | `$KUBECONFIG`, sonst `~/.kube/config` | Pfad zur kubeconfig (lokaler Modus) |
 | `-context` | aktueller Kontext | Kontext aus der kubeconfig (lokaler Modus) |
 
@@ -278,7 +280,7 @@ rules:
     verbs: ["get", "list", "watch"]
   # Managed resources (read-only)
   - apiGroups: [""]
-    resources: ["services", "configmaps", "secrets", "persistentvolumeclaims", "serviceaccounts", "events", "namespaces"]
+    resources: ["services", "configmaps", "persistentvolumeclaims", "serviceaccounts", "events", "namespaces"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["apps"]
     resources: ["deployments", "statefulsets", "daemonsets"]
