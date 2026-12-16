@@ -305,7 +305,7 @@ func Object(engine *template.Engine, resource lynqv1.TResource, vars template.Va
 		targetNamespace = resource.TargetNamespace
 	}
 	if strings.Contains(targetNamespace, "{{") {
-		return nil, fmt.Errorf("invalid targetNamespace %q: namespace cannot contain template delimiters", targetNamespace)
+		return nil, fmt.Errorf("invalid targetNamespace %q: namespace cannot contain template delimiters. Check the LynqForm and row values. An older LynqNode with a stale namespace is repaired when its LynqForm update is applied", targetNamespace)
 	}
 
 	labels := make(map[string]string, len(resource.LabelsTemplate)+2)

@@ -1,7 +1,7 @@
 ---
 title: "Upgrade"
 description: "Lynq mit Helm oder mit reinen Manifesten (Kustomize, kubectl) aktualisieren: die Schritte, was davor und danach zu prüfen ist, der Weg zurück und was sich in 1.2.0, 1.2.1 und 1.3.0 ändert."
-source: "6667588eff89"
+source: "96bfcee8c5d1"
 ---
 Ein Upgrade ersetzt zwei Dinge: die drei CRDs und das Deployment des Controllers. Deine LynqHubs, LynqForms und LynqNodes bleiben, ebenso die Ressourcen, die die LynqNodes angelegt haben. Der neue Controller übernimmt sie und gleicht sie ab. Die meisten Ressourcen muss er nicht neu anwenden, weil ihr `lynq.sh/applied-hash` noch stimmt.
 
@@ -234,6 +234,12 @@ Von 1.2.1 auf 1.2.0 entfernst du `spec.hooks` und `spec.rollout.restartedAt` aus
 Von 1.2.0 auf 1.1.x stellst du jeden LynqHub mit `source.type: postgresql` oder `sqlite` wieder auf MySQL um oder löschst ihn. Auch hier kennt die CRD von 1.1.x die Felder nicht, der API-Server verwirft sie, und der Controller kann so einen Hub nicht synchronisieren.
 
 In allen anderen Fällen kannst du nur das Image zurückrollen und die neuen CRDs unter dem alten Controller lassen: Die CRDs von 1.2.0 enthalten alles aus denen von 1.1.23.
+
+## Upgrade auf das nächste Release [#upgrading-to-the-next-release]
+
+Lynq entfernt die Sprig-Funktionen `env`, `expandenv` und `getHostByName`. Templates, die diese Funktionen aufrufen, lassen sich nicht rendern. Ersetze die Aufrufe vor dem Upgrade. Lynq verwendet Zeilenwerte als Daten und wertet sie nie als Templates aus.
+
+Enthält der Wert von `targetNamespace` die Zeichen `{{`, schlägt das Rendern der Ressource fehl. Ein älterer LynqNode kann noch das ursprüngliche Template speichern, etwa `{{ .uid }}-ns`. Weicht es vom Template der aktuellen LynqForm ab, schlägt das Rendern mit `invalid targetNamespace` fehl. Der Fehler bleibt bestehen, bis Lynq das LynqForm-Update auf diesen LynqNode anwendet. `maxSkew` kann das Update verzögern. In früheren Releases wendete Lynq die Ressource während der Wartezeit weiter im alten Namespace an.
 
 ## Upgrade von 1.2.1 auf 1.3.0 [#upgrading-from-121-to-130]
 

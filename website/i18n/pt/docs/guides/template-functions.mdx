@@ -1,7 +1,7 @@
 ---
 title: "Sintaxe dos templates"
 description: "Referência da sintaxe dos templates do Lynq: variáveis disponíveis, funções próprias (toHost, trunc63, sha1sum, fromJson), a biblioteca Sprig e técnicas para templates maiores."
-source: "f7288f9b55a9"
+source: "16834daceff0"
 ---
 Os templates do Lynq são `text/template` do Go, com a biblioteca Sprig e algumas funções próprias. As variáveis são as colunas mapeadas da linha e os nomes do LynqHub e do LynqForm.
 
@@ -134,7 +134,7 @@ env:
 
 ## Funções do Sprig (mais de 200) [#sprig-functions-200]
 
-A lista completa está na documentação do Sprig: [https://masterminds.github.io/sprig/](https://masterminds.github.io/sprig/).
+Veja a lista de funções na [documentação do Sprig](https://masterminds.github.io/sprig/). O Lynq removeu `env`, `expandenv` e `getHostByName`. Se um template chama uma dessas funções, a renderização falha.
 
 ### Strings [#string-functions]
 
@@ -225,7 +225,7 @@ Acontece em dois lugares. Quando cria ou atualiza um LynqNode, o controller do L
 3. `labelsTemplate` vira o mapa de labels.
 4. `annotationsTemplate` vira o mapa de annotations.
 
-A `spec` do recurso continua como template no LynqNode. Na hora de aplicar o recurso, o controller do LynqNode renderiza cada string dela, com as variáveis lidas das annotations do LynqNode.
+A `spec` do recurso continua como template no LynqNode. Quando aplica o recurso, o controller do LynqNode lê as variáveis nas annotations do LynqNode e renderiza as strings da `spec`. O Lynq usa os valores das linhas como dados e nunca os avalia como templates. Se o valor renderizado de `targetNamespace` contém `{{`, a renderização do recurso falha.
 
 ### 3. Apply [#3-resource-application]
 

@@ -1,7 +1,7 @@
 ---
 title: "Plantillas"
 description: "Las plantillas de Lynq usan text/template de Go, con más de 200 funciones de Sprig y unas cuantas propias. Sintaxis, variables, ejemplos y buenas prácticas."
-source: "4e92c3a385a4"
+source: "533308519021"
 ---
 Los campos de los recursos de un LynqForm son textos `text/template` de Go que Lynq renderiza para cada fila. Las variables vienen de la fila que lee el LynqHub. Puedes usar las más de 200 funciones de Sprig y unas cuantas propias de Lynq.
 
@@ -32,8 +32,9 @@ Si conoces las plantillas de Go, ya conoces la sintaxis. Lynq solo añade variab
 - Los campos `nameTemplate`, `spec`, `labelsTemplate` y `annotationsTemplate` de un LynqForm son textos `text/template` de Go.
 - Las variables vienen de la fila que lee el LynqHub: `uid`, `activate` y todas las claves de `extraValueMappings`.
 - El `spec` del Job de cada hook de `spec.hooks` también es una plantilla. Tiene todas las variables del nodo y, además, las de hook (`.hook.stage`, `.hook.id`, `.hook.revision`, `.deleteReason`). Consulta [Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks).
-- Se renderiza en dos momentos. El controlador de LynqHub renderiza los nombres, las etiquetas y las anotaciones, y los guarda en el LynqNode. El controlador de LynqNode renderiza cada `spec` al aplicar el recurso.
-- Puedes usar las más de 200 [funciones de Sprig](https://masterminds.github.io/sprig/) y las de Lynq (`trunc63`, `toHost` y `sha1sum`, entre otras).
+- El controlador de LynqHub renderiza los nombres, los namespaces de destino, las etiquetas y las anotaciones, y guarda los resultados en el LynqNode. El controlador de LynqNode renderiza cada `spec` al aplicar el recurso. Lynq usa los valores de las filas como datos y nunca los evalúa como plantillas.
+- Si el valor renderizado de `targetNamespace` contiene `{{`, el recurso no se puede renderizar.
+- Puedes usar las [funciones de Sprig](https://masterminds.github.io/sprig/) y las de Lynq, como `trunc63`, `toHost` y `sha1sum`. Lynq eliminó `env`, `expandenv` y `getHostByName`.
 
 ## Sintaxis [#template-syntax]
 

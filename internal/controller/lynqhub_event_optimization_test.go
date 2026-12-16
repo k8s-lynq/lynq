@@ -673,6 +673,8 @@ func TestStaleTargetNamespaces(t *testing.T) {
 	assert.Empty(t, repair("{{ .ns }}", "{{ .ns }}", map[string]string{"ns": ""}), "renders empty")
 	assert.Empty(t, repair("{{ .ns }}", "{{ .ns }}", map[string]string{"ns": "{{a}}"}), "the rendered value has braces")
 	assert.Empty(t, repair("{{ .ns }}", "{{ .uid }}", map[string]string{"ns": "{{ .uid }}"}), "row values are not namespace templates")
+	assert.Empty(t, repair("{{ .uid }}-new-ns", "{{ .uid }}-ns", nil),
+		"a stale namespace from an older LynqForm waits for the update admitted by maxSkew")
 }
 
 // resourceLists must cover every resource list of a LynqNodeSpec, each once, or a repair would

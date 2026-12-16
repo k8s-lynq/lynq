@@ -1,7 +1,7 @@
 ---
 title: "テンプレート"
 description: "Lynq のテンプレートは Go の text/template です。200以上の Sprig 関数と Lynq の関数を使えます。構文、変数、例、ベストプラクティスを説明します。"
-source: "4e92c3a385a4"
+source: "533308519021"
 ---
 LynqForm のリソースのフィールドは Go の `text/template` で書き、Lynq が行ごとにレンダリングします。変数の値は、LynqHub が読み取った行から得られます。200以上の Sprig 関数と、Lynq 独自の関数を使えます。
 
@@ -32,8 +32,9 @@ Go のテンプレートを知っていれば、そのまま書けます。Lynq 
 - LynqForm の `nameTemplate`、`spec`、`labelsTemplate`、`annotationsTemplate` は、すべて Go の `text/template` です。
 - 変数は `uid`、`activate` と、`extraValueMappings` のすべてのキーです。値は LynqHub が読み取った行から得られます。
 - `spec.hooks` に書いた各フックの Job の `spec` もテンプレートです。通常の変数に加えて、フック変数（`.hook.stage`、`.hook.id`、`.hook.revision`、`.deleteReason`）を使えます。詳しくは[ライフサイクルフック](/docs/concepts/lifecycle-hooks)を参照してください。
-- レンダリングは2回に分かれます。LynqHub コントローラーは、名前、ラベル、アノテーションをレンダリングして LynqNode に保存します。LynqNode コントローラーは、リソースを適用するときに `spec` をレンダリングします。
-- 200以上の [Sprig の関数](https://masterminds.github.io/sprig/)と、Lynq の関数（`trunc63`、`toHost`、`sha1sum` など）を使えます。
+- LynqHub コントローラーは、名前、対象のネームスペース、ラベル、アノテーションをレンダリングして LynqNode に保存します。LynqNode コントローラーは、リソースを適用するときに各 `spec` をレンダリングします。Lynq は行の値をデータとして使い、テンプレートとして評価しません。
+- レンダリング後の `targetNamespace` に `{{` が含まれる場合、リソースのレンダリングは失敗します。
+- [Sprig の関数](https://masterminds.github.io/sprig/)と、`trunc63`、`toHost`、`sha1sum` などの Lynq の関数を使えます。Lynq は `env`、`expandenv`、`getHostByName` を削除しました。
 
 ## テンプレートの構文 [#template-syntax]
 

@@ -1,7 +1,7 @@
 ---
 title: "Templates"
 description: "Lynq-Templates sind Go-Templates mit über 200 Sprig-Funktionen und einigen eigenen. Syntax, Variablen, Beispiele und Empfehlungen."
-source: "4e92c3a385a4"
+source: "533308519021"
 ---
 Die Felder einer LynqForm sind Go-Templates (`text/template`), die Lynq für jede Zeile rendert. Die Variablen kommen aus der Zeile, die der LynqHub liest. Dazu gibt es über 200 Sprig-Funktionen und einige von Lynq.
 
@@ -32,8 +32,9 @@ Kennst du Go-Templates, kennst du die Syntax schon. Von Lynq kommen nur Variable
 - `nameTemplate`, `spec`, `labelsTemplate` und `annotationsTemplate` sind in einer LynqForm immer Go-Templates (`text/template`).
 - Die Variablen kommen aus der Zeile, die der LynqHub liest: `uid`, `activate` und jeder Schlüssel aus `extraValueMappings`.
 - Auch die Job-`spec` jedes Hooks in `spec.hooks` ist ein Template. Dort gibt es alle Variablen des LynqNodes und zusätzlich die Hook-Variablen (`.hook.stage`, `.hook.id`, `.hook.revision`, `.deleteReason`). Mehr dazu unter [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks).
-- Gerendert wird zweimal. Der LynqHub-Controller rendert Namen, Labels und Annotationen in den LynqNode. Der LynqNode-Controller rendert jede `spec`, wenn er die Ressource anwendet.
-- In Templates kannst du die über 200 [Sprig-Funktionen](https://masterminds.github.io/sprig/) und die Funktionen von Lynq aufrufen (zum Beispiel `trunc63`, `toHost`, `sha1sum`).
+- Der LynqHub-Controller rendert Namen, Ziel-Namespaces, Labels und Annotationen und speichert sie im LynqNode. Der LynqNode-Controller rendert jede `spec` beim Anwenden der Ressource. Lynq verwendet Zeilenwerte als Daten und wertet sie nie als Templates aus.
+- Enthält der gerenderte Wert von `targetNamespace` die Zeichen `{{`, schlägt das Rendern der Ressource fehl.
+- Templates können [Sprig-Funktionen](https://masterminds.github.io/sprig/) und Lynq-Funktionen wie `trunc63`, `toHost` und `sha1sum` aufrufen. Lynq hat `env`, `expandenv` und `getHostByName` entfernt.
 
 ## Template-Syntax [#template-syntax]
 

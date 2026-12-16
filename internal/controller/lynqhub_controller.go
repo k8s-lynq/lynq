@@ -688,17 +688,9 @@ func staleTargetNamespaces(node *lynqv1.LynqNode, form *lynqv1.LynqForm) map[str
 	if len(candidates) == 0 {
 		return nil
 	}
-	source := form.Spec
 	namespaces := make(map[string]string, len(candidates))
-	for _, resources := range [][]lynqv1.TResource{
-		source.ServiceAccounts, source.Deployments, source.StatefulSets, source.DaemonSets,
-		source.Services, source.Ingresses, source.ConfigMaps, source.Secrets, source.PersistentVolumeClaims,
-		source.Jobs, source.CronJobs, source.PodDisruptionBudgets, source.NetworkPolicies,
-		source.HorizontalPodAutoscalers, source.Namespaces, source.Manifests,
-	} {
-		for _, res := range resources {
-			namespaces[res.ID] = res.TargetNamespace
-		}
+	for _, res := range formResources(form) {
+		namespaces[res.ID] = res.TargetNamespace
 	}
 	vars, err := nodeTemplateVariables(node)
 	if err != nil {

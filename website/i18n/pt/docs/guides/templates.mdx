@@ -1,7 +1,7 @@
 ---
 title: "Templates"
 description: "Os templates do Lynq são strings text/template do Go, com mais de 200 funções do Sprig e algumas próprias. Sintaxe, variáveis, exemplos e boas práticas."
-source: "4e92c3a385a4"
+source: "533308519021"
 ---
 Os campos de recursos de um LynqForm são strings `text/template` do Go, que o Lynq renderiza para cada linha. As variáveis vêm da linha lida pelo LynqHub. Dá para usar mais de 200 funções do Sprig e algumas do próprio Lynq.
 
@@ -32,8 +32,9 @@ Se você conhece os templates do Go, já sabe a sintaxe. O Lynq só acrescenta v
 - Todo campo `nameTemplate`, `spec`, `labelsTemplate` e `annotationsTemplate` de um LynqForm é uma string `text/template` do Go.
 - As variáveis vêm da linha lida pelo LynqHub: `uid`, `activate` e cada chave de `extraValueMappings`.
 - A `spec` do Job de cada hook em `spec.hooks` também é um template. Ela recebe todas as variáveis do LynqNode e mais as de hook (`.hook.stage`, `.hook.id`, `.hook.revision`, `.deleteReason`). Veja [Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks).
-- A renderização acontece em duas etapas. O controller do LynqHub renderiza nomes, labels e annotations e grava tudo no LynqNode. O controller do LynqNode renderiza cada `spec` na hora de aplicar o recurso.
-- Os templates podem usar as mais de 200 [funções do Sprig](https://masterminds.github.io/sprig/) e as do Lynq (`trunc63`, `toHost`, `sha1sum` e outras).
+- O controller do LynqHub renderiza os nomes, namespaces de destino, labels e annotations e grava o resultado no LynqNode. O controller do LynqNode renderiza cada `spec` na hora de aplicar o recurso. O Lynq usa os valores das linhas como dados e nunca os avalia como templates.
+- Se o valor renderizado de `targetNamespace` contém `{{`, a renderização do recurso falha.
+- Os templates podem usar [funções do Sprig](https://masterminds.github.io/sprig/) e funções do Lynq como `trunc63`, `toHost` e `sha1sum`. O Lynq removeu `env`, `expandenv` e `getHostByName`.
 
 ## Sintaxe [#template-syntax]
 

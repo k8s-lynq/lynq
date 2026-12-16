@@ -1,7 +1,7 @@
 ---
 title: "Template-Syntax"
 description: "Referenz der Template-Syntax von Lynq: Variablen, eigene Funktionen (toHost, trunc63, sha1sum, fromJson), die Sprig-Bibliothek und Techniken für längere Templates."
-source: "f7288f9b55a9"
+source: "16834daceff0"
 ---
 Lynq-Templates sind Go-Templates (`text/template`) mit der Sprig-Bibliothek und einigen eigenen Funktionen. Als Variablen stehen die zugeordneten Spalten der Zeile bereit, dazu die Namen von LynqHub und LynqForm.
 
@@ -134,7 +134,7 @@ env:
 
 ## Sprig-Funktionen (über 200) [#sprig-functions-200]
 
-Alle Funktionen stehen in der Sprig-Dokumentation: [https://masterminds.github.io/sprig/](https://masterminds.github.io/sprig/).
+Die Liste der Funktionen steht in der [Sprig-Dokumentation](https://masterminds.github.io/sprig/). Lynq hat `env`, `expandenv` und `getHostByName` entfernt. Templates, die eine dieser Funktionen aufrufen, lassen sich nicht rendern.
 
 ### Strings [#string-functions]
 
@@ -225,7 +225,7 @@ Gerendert wird an zwei Stellen. Legt der LynqHub-Controller einen LynqNode an od
 3. Aus `labelsTemplate` werden die Labels.
 4. Aus `annotationsTemplate` werden die Annotationen.
 
-Die `spec` der Ressource bleibt im LynqNode ein Template. Der LynqNode-Controller rendert alle Strings darin erst beim Anwenden. Die Variablen liest er dafür aus den Annotationen des LynqNodes.
+Die `spec` der Ressource bleibt im LynqNode ein Template. Beim Anwenden der Ressource liest der LynqNode-Controller die Variablen aus den Annotationen des LynqNodes und rendert die Strings der `spec`. Lynq verwendet Zeilenwerte als Daten und wertet sie nie als Templates aus. Enthält der gerenderte Wert von `targetNamespace` die Zeichen `{{`, schlägt das Rendern der Ressource fehl.
 
 ### 3. Ressource anwenden [#3-resource-application]
 

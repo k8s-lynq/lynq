@@ -1,7 +1,7 @@
 ---
 title: "テンプレート構文リファレンス"
 description: "Lynq のテンプレート構文のリファレンスです。使える変数、Lynq の関数（toHost、trunc63、sha1sum、fromJson）、Sprig ライブラリ、長いテンプレートの書き方を説明します。"
-source: "f7288f9b55a9"
+source: "16834daceff0"
 ---
 Lynq のテンプレートは Go の `text/template` です。Sprig ライブラリと、Lynq 独自の関数も使えます。マッピングした列の値と、LynqHub、LynqForm の名前を変数として参照できます。
 
@@ -134,7 +134,7 @@ env:
 
 ## Sprig の関数（200以上） [#sprig-functions-200]
 
-すべての関数は Sprig のドキュメントにあります：[https://masterminds.github.io/sprig/](https://masterminds.github.io/sprig/)
+関数の一覧は [Sprig のドキュメント](https://masterminds.github.io/sprig/)にあります。Lynq は `env`、`expandenv`、`getHostByName` を削除しました。これらの関数を呼び出すテンプレートはレンダリングに失敗します。
 
 ### 文字列の関数 [#string-functions]
 
@@ -225,7 +225,7 @@ templateRef = "customer-web-app"   # context
 3. `labelsTemplate` がラベルになります。
 4. `annotationsTemplate` がアノテーションになります。
 
-リソースの `spec` は、テンプレートのまま LynqNode に保存されます。LynqNode コントローラーは、リソースを適用するときに LynqNode のアノテーションから変数を復元し、`spec` の文字列をすべてレンダリングします。
+リソースの `spec` は、テンプレートのまま LynqNode に保存されます。LynqNode コントローラーは、リソースを適用するときにアノテーションから変数を復元し、`spec` の文字列をレンダリングします。Lynq は行の値をデータとして使い、テンプレートとして評価しません。レンダリング後の `targetNamespace` に `{{` が含まれる場合、リソースのレンダリングは失敗します。
 
 ### 3. リソースを適用する [#3-resource-application]
 

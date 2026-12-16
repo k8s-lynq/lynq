@@ -1,7 +1,7 @@
 ---
 title: "Déboguer et migrer les templates"
 description: "Déboguer les templates Lynq : lire ce que contient un LynqNode, les logs et les événements de l’opérateur, corriger les erreurs courantes et abandonner la variable dépréciée .hostOrUrl."
-source: "7d65a974471b"
+source: "d12b6eb9c1d4"
 ---
 Pour déboguer un template, regardez ce que contient le LynqNode, ce que l’opérateur écrit dans ses logs et les événements qu’il émet. Cette page donne aussi la solution de chaque erreur courante et, à la fin, explique comment abandonner les variables dépréciées `.hostOrUrl` et `.host`.
 
@@ -107,6 +107,12 @@ Template not working?
 **`function "unknownFunc" not defined`**
 
 - La fonction n’existe pas. Consultez la [documentation de Sprig](https://masterminds.github.io/sprig/) ou les [fonctions de Lynq](/docs/guides/template-functions#built-in-custom-functions).
+- Lynq a retiré `env`, `expandenv` et `getHostByName`. Remplacez ces appels par des valeurs de la source de données ou par d’autres expressions de template prises en charge.
+
+**`invalid targetNamespace`**
+
+- Vérifiez si le résultat de `targetNamespace` contient `{{`. Lynq utilise les valeurs des lignes comme données et ne les évalue jamais comme des templates. Corrigez le LynqForm ou la valeur de la ligne utilisée pour obtenir un nom de namespace valide.
+- Si un ancien LynqNode contient un template de namespace différent de celui du LynqForm actuel, le rendu de la ressource échoue tant que Lynq n’a pas appliqué la mise à jour du LynqForm à ce LynqNode. `maxSkew` peut retarder cette mise à jour.
 
 ---
 

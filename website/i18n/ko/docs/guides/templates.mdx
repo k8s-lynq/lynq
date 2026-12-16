@@ -1,7 +1,7 @@
 ---
 title: "템플릿"
 description: "Lynq 템플릿은 200개가 넘는 Sprig 함수와 Lynq 함수를 쓸 수 있는 Go text/template 문자열입니다. 템플릿 문법, 변수, 예제, 권장 사항을 소개합니다."
-source: "4e92c3a385a4"
+source: "533308519021"
 ---
 LynqForm의 리소스 필드는 Go `text/template` 문자열이며, Lynq가 행마다 렌더링합니다. 변수는 LynqHub가 읽은 행에서 오고, 200개가 넘는 Sprig 함수와 Lynq 함수를 쓸 수 있습니다.
 
@@ -32,8 +32,9 @@ Go 템플릿을 안다면 문법은 이미 아는 셈입니다. Lynq는 변수�
 - LynqForm의 `nameTemplate`, `spec`, `labelsTemplate`, `annotationsTemplate` 필드는 모두 Go `text/template` 문자열입니다.
 - 변수는 LynqHub가 읽은 행의 `uid`, `activate`, 그리고 `extraValueMappings`의 모든 키입니다.
 - `spec.hooks`에 있는 각 훅의 Job `spec`도 템플릿입니다. LynqNode의 모든 변수에 더해 훅 변수(`.hook.stage`, `.hook.id`, `.hook.revision`, `.deleteReason`)도 쓸 수 있습니다. [라이프사이클 훅](/docs/concepts/lifecycle-hooks)을 참고하세요.
-- 렌더링은 두 번 합니다. LynqHub 컨트롤러는 이름, 레이블, 어노테이션을 렌더링해 LynqNode에 저장하고, LynqNode 컨트롤러는 리소스를 적용할 때 `spec`을 렌더링합니다.
-- 200개가 넘는 [Sprig 함수](https://masterminds.github.io/sprig/)와 `trunc63`, `toHost`, `sha1sum` 같은 Lynq 함수를 쓸 수 있습니다.
+- LynqHub 컨트롤러는 이름, 대상 네임스페이스, 레이블, 어노테이션을 렌더링해 LynqNode에 저장합니다. LynqNode 컨트롤러는 리소스를 적용할 때 각 `spec`을 렌더링합니다. Lynq는 행 값을 데이터로 사용하며 템플릿으로 평가하지 않습니다.
+- 렌더링한 `targetNamespace`에 `{{`가 있으면 리소스 렌더링이 실패합니다.
+- [Sprig 함수](https://masterminds.github.io/sprig/)와 `trunc63`, `toHost`, `sha1sum` 같은 Lynq 함수를 쓸 수 있습니다. Lynq에서 `env`, `expandenv`, `getHostByName`을 제거했습니다.
 
 ## 템플릿 문법 [#template-syntax]
 
