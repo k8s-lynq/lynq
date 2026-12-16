@@ -4,6 +4,9 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+### Breaking
+- Lynq removed the Sprig functions `env`, `expandenv` and `getHostByName`. Templates that call them now fail to render. Row values are no longer evaluated as templates.
+
 ## [1.3.0] - 2026-12-14
 
 ### Added

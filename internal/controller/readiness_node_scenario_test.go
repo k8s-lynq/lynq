@@ -176,8 +176,8 @@ func scenarioDeployment(id, name string, waitForReady bool, timeoutSeconds int32
 	return makeDeploymentResource(id, name, lynqv1.PatchStrategyReplace, waitForReady, timeoutSeconds)
 }
 
-// scenarioConfigMap is a ConfigMap TResource whose name and data may hold template actions.
-func scenarioConfigMap(id, nameTemplate string, data map[string]interface{}, dependIDs ...string) lynqv1.TResource {
+// scenarioConfigMap is a ConfigMap TResource with a resolved name and templated data.
+func scenarioConfigMap(id, name string, data map[string]interface{}, dependIDs ...string) lynqv1.TResource {
 	waitReady := true
 	return lynqv1.TResource{
 		ID: id,
@@ -186,7 +186,7 @@ func scenarioConfigMap(id, nameTemplate string, data map[string]interface{}, dep
 			"kind":       "ConfigMap",
 			"data":       data,
 		}},
-		NameTemplate:   nameTemplate,
+		NameTemplate:   name,
 		DependIds:      dependIDs,
 		WaitForReady:   &waitReady,
 		TimeoutSeconds: 300,
@@ -261,7 +261,7 @@ func TestLynqNodeStatus_WaitForReadyFalseCountsResourceReadyAtOnce(t *testing.T)
 			spec: func() lynqv1.LynqNodeSpec {
 				return lynqv1.LynqNodeSpec{
 					Deployments: []lynqv1.TResource{scenarioDeployment("test-deploy", deployName, false, 300)},
-					ConfigMaps: []lynqv1.TResource{scenarioConfigMap("after-deploy", "{{ .uid }}-after",
+					ConfigMaps: []lynqv1.TResource{scenarioConfigMap("after-deploy", scenarioNodeName+"-after",
 						map[string]interface{}{"k": "v"}, "test-deploy")},
 				}
 			},
@@ -428,6 +428,8 @@ func TestLynqNodeStatus_TimedOutDeploymentRecovers(t *testing.T) {
 
 // A template that references a missing variable degrades the node and applies nothing.
 func TestLynqNodeStatus_TemplateReferencingMissingVariable(t *testing.T) {
+	badName := scenarioConfigMap("test-config", "", map[string]interface{}{"tenant-id": "{{ .uid }}"})
+	badName.Spec.SetName("{{ .nonExistentVar }}-config")
 	cases := []struct {
 		name          string
 		configMaps    []lynqv1.TResource
@@ -440,16 +442,15 @@ func TestLynqNodeStatus_TemplateReferencingMissingVariable(t *testing.T) {
 	}{
 		{
 			name: "missing variable in data",
-			configMaps: []lynqv1.TResource{scenarioConfigMap("test-config", "{{ .uid }}-config",
+			configMaps: []lynqv1.TResource{scenarioConfigMap("test-config", scenarioNodeName+"-config",
 				map[string]interface{}{"tenant-id": "{{ .uid }}", "missing-value": "{{ .nonExistentVar }}"})},
 			wantAbsent:    []string{"test-node-config"},
 			wantFailed:    1,
 			wantRenderErr: 1,
 		},
 		{
-			name: "missing variable in nameTemplate",
-			configMaps: []lynqv1.TResource{scenarioConfigMap("test-config", "{{ .nonExistentVar }}-config",
-				map[string]interface{}{"tenant-id": "{{ .uid }}"})},
+			name:          "missing variable in spec.metadata.name",
+			configMaps:    []lynqv1.TResource{badName},
 			wantAbsent:    []string{"-config", "test-node-config"},
 			wantFailed:    1,
 			wantRenderErr: 1,
@@ -457,8 +458,8 @@ func TestLynqNodeStatus_TemplateReferencingMissingVariable(t *testing.T) {
 		{
 			name: "a sibling without the bad reference is still applied",
 			configMaps: []lynqv1.TResource{
-				scenarioConfigMap("bad-config", "{{ .uid }}-bad", map[string]interface{}{"v": "{{ .nonExistentVar }}"}),
-				scenarioConfigMap("good-config", "{{ .uid }}-good", map[string]interface{}{"v": "{{ .uid }}"}),
+				scenarioConfigMap("bad-config", scenarioNodeName+"-bad", map[string]interface{}{"v": "{{ .nonExistentVar }}"}),
+				scenarioConfigMap("good-config", scenarioNodeName+"-good", map[string]interface{}{"v": "{{ .uid }}"}),
 			},
 			wantAbsent:    []string{"test-node-bad"},
 			wantPresent:   []string{"test-node-good"},
@@ -469,8 +470,8 @@ func TestLynqNodeStatus_TemplateReferencingMissingVariable(t *testing.T) {
 		{
 			name: "a dependent of the failed render is DependencySkipped",
 			configMaps: []lynqv1.TResource{
-				scenarioConfigMap("bad-config", "{{ .uid }}-bad", map[string]interface{}{"v": "{{ .nonExistentVar }}"}),
-				scenarioConfigMap("after-bad", "{{ .uid }}-after", map[string]interface{}{"v": "x"}, "bad-config"),
+				scenarioConfigMap("bad-config", scenarioNodeName+"-bad", map[string]interface{}{"v": "{{ .nonExistentVar }}"}),
+				scenarioConfigMap("after-bad", scenarioNodeName+"-after", map[string]interface{}{"v": "x"}, "bad-config"),
 			},
 			wantAbsent:    []string{"test-node-bad", "test-node-after"},
 			wantFailed:    1,

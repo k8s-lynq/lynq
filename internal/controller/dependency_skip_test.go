@@ -44,7 +44,7 @@ const (
 
 func TestDependencySkip_FailedDependencyAndSkipOnDependencyFailure(t *testing.T) {
 	cm := func(id string, dependIDs ...string) lynqv1.TResource {
-		return scenarioConfigMap(id, "{{ .uid }}-"+id, map[string]interface{}{"id": id}, dependIDs...)
+		return scenarioConfigMap(id, scenarioNodeName+"-"+id, map[string]interface{}{"id": id}, dependIDs...)
 	}
 	noSkip := func(res lynqv1.TResource) lynqv1.TResource { return withSkipOnDependencyFailure(res, false) }
 
