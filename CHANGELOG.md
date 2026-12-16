@@ -4,6 +4,9 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+### Fixed
+- The Dashboard blocks Secret reads, hides Secret template values, and omits orphaned Secrets from topology. The Helm dashboard role no longer grants access to Secrets. In local mode, the server now listens on `127.0.0.1:8080` by default. Use `-addr` to override the address.
+
 ## [1.3.0] - 2026-12-14
 
 ### Added

@@ -27,6 +27,7 @@ func NewHandler(kubeClient *kube.Client, appMode string) *Handler {
 
 // writeJSON writes a JSON response
 func writeJSON(w http.ResponseWriter, status int, data interface{}) {
+	redactSecretData(data)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(data)
@@ -265,6 +266,11 @@ func (h *Handler) GetResource(w http.ResponseWriter, r *http.Request) {
 	kind := r.URL.Query().Get("kind")
 	name := r.URL.Query().Get("name")
 	namespace := r.URL.Query().Get("namespace")
+
+	if strings.EqualFold(kind, "Secret") {
+		writeError(w, http.StatusForbidden, kube.ErrSecretAccess.Error())
+		return
+	}
 
 	if kind == "" || name == "" {
 		writeError(w, http.StatusBadRequest, "kind and name are required")
