@@ -7,7 +7,7 @@ Tune Lynq for hundreds of LynqNodes by adjusting the sync interval, readiness ti
 Lynq uses four reconciliation layers:
 
 1. **Event-driven**: `Owns()` watches fire on a spec change or a non-`lynq.sh/*` annotation change of a child resource, and on a change to the LynqNode.
-2. **Periodic (30 seconds)**: each LynqNode is requeued every 30 seconds, so child-resource status reaches `readyResources` and `failedResources` within 30 seconds.
+2. **Periodic readiness checks**. Lynq checks waiting or failing LynqNodes every 30 seconds. A running hook can request an earlier check.
 3. **Force-reapply (`ForceReapplyInterval`, 10 minutes)**: each LynqNode re-applies every child resource without the per-resource skip check. This corrects drift the watches missed.
 4. **Datasource sync (`syncInterval`, default 30 seconds)**: the LynqHub reads rows and updates its LynqNodes.
 

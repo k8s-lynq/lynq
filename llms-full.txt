@@ -529,7 +529,7 @@ Definitions of the terms these docs use. Most link to the page that explains the
 
 **DeletionPolicy**: the per-resource policy for LynqNode deletion. `Delete` (default) sets an `ownerReference`, so Kubernetes garbage collection removes the resource. `Retain` uses label-based tracking and leaves the resource in the cluster. The policy is evaluated at creation time, not at deletion time. → [Policies](/docs/concepts/policies)
 
-**drift detection**: finding and correcting manual changes to managed resources. Lynq reacts to watch events on child resources, re-applies every resource every 10 minutes (the force-reapply), and requeues each LynqNode every 30 seconds to refresh its status.
+**drift detection**: finding and correcting manual changes to managed resources. Lynq reacts to child-resource watch events and re-applies resources every 10 minutes.
 
 ---
 
@@ -614,7 +614,7 @@ Definitions of the terms these docs use. Most link to the page that explains the
 
 **RecordOps**: Lynq's term for changing infrastructure through database record operations (INSERT, UPDATE, DELETE). See [Infrastructure as Data](#i).
 
-**reconciliation**: the control loop that compares desired state (templates and database rows) with cluster state and applies the difference. A database sync, a CRD change, a child resource change or the 30-second periodic requeue triggers it.
+**reconciliation**: the control loop that compares desired state (templates and database rows) with cluster state and applies the difference. Database syncs, changes to custom resources or their children, and scheduled checks can trigger it.
 
 **revision**: a LynqNode's desired state: its resources, its apply hooks and its row values. A LynqForm change or a row change makes a new revision. The periodic force-reapply and drift correction do not. Apply hooks run once per revision. See [Lifecycle Hooks](/docs/concepts/lifecycle-hooks).
 
@@ -750,8 +750,8 @@ sequenceDiagram
 Syncs the database on `spec.source.syncInterval` (default: 30s):
 
 1. Queries external datasource; filters rows where `activate` is truthy
-2. Calculates desired LynqNode set: `referencingForms × activeRows`
-3. Creates missing LynqNode CRs, updates existing ones, deletes excess. Before it deletes a LynqNode, it records why in `lynq.sh/delete-reason` (`row-deleted`, `deactivated` or `form-unlinked`), which delete hooks read as `.deleteReason`
+2. Builds the desired set from valid pairs of active rows and referencing LynqForms.
+3. Creates or updates LynqNode CRs for valid pairs and leaves existing nodes for skipped pairs alone. It deletes nodes when the row disappears or becomes inactive, or when the form no longer references the hub. Before it deletes a LynqNode, it records why in `lynq.sh/delete-reason` (`row-deleted`, `deactivated` or `form-unlinked`), which delete hooks read as `.deleteReason`
 4. Records events on the LynqHub: `NodeDeleting`, `NodeDeleted`, `NodeDeletionFailed`
 5. Updates `status.{referencingTemplates, desired, ready, failed}`
 
@@ -766,7 +766,7 @@ Go template syntax is checked earlier, by the LynqForm validating webhook, when 
 
 ### LynqNode Controller [#lynqnode-controller]
 
-This controller creates and updates the resources. It runs when a LynqNode is created or updated, when a child resource changes (`Owns()` watches), and every 30 seconds:
+The controller runs when a LynqNode is created or updated, when a watch reports a child resource change, and on a timer. Each reconcile follows these steps.
 
 1. **Finalizer handling.** On deletion, run the `preDelete` hooks, clean up the resources, run the `postDelete` hooks, then remove the finalizer (`lynqnode.operator.lynq.sh/finalizer`). See [Lifecycle Hooks](/docs/concepts/lifecycle-hooks).
 2. **Template evaluation.** Render every resource spec with the node's data.
@@ -854,7 +854,7 @@ Lynq watches 14 resource types via `Owns()` for same-namespace resources. It wat
 
 ### Requeue Strategy [#requeue-strategy]
 
-Each LynqNode is also requeued every 30 seconds (`RequeueAfter: 30s`), so a child status change that no watch event reported (a Deployment becoming Ready) reaches the LynqNode status within 30 seconds.
+A healthy LynqNode uses the 10-minute force-reapply cycle for periodic checks. A node that is waiting for readiness or retrying a resource uses a 30-second interval. Hooks can request an earlier check. Child-resource watch events also trigger a reconcile.
 
 ## See Also [#see-also]
 
@@ -1218,7 +1218,7 @@ Both watches use one predicate. It passes an update when one of these changes:
 
 Other updates are dropped: a `resourceVersion` change alone, a rewrite of a `lynq.sh/*` annotation, or a status change on any other kind.
 
-Each LynqNode is also requeued every 30 seconds. A status change in a child resource that no watch event reported (a Deployment becoming ready, for example) reaches the LynqNode within 30 seconds.
+A healthy LynqNode uses the 10-minute force-reapply cycle for periodic checks. A node that is waiting for readiness or retrying a resource uses a 30-second interval. Hooks can request an earlier check. Child-resource watch events also trigger a reconcile.
 
 ---
 
@@ -8857,7 +8857,7 @@ Tune Lynq for hundreds of LynqNodes by adjusting the sync interval, readiness ti
 Lynq uses four reconciliation layers:
 
 1. **Event-driven**: `Owns()` watches fire on a spec change or a non-`lynq.sh/*` annotation change of a child resource, and on a change to the LynqNode.
-2. **Periodic (30 seconds)**: each LynqNode is requeued every 30 seconds, so child-resource status reaches `readyResources` and `failedResources` within 30 seconds.
+2. **Periodic readiness checks**. Lynq checks waiting or failing LynqNodes every 30 seconds. A running hook can request an earlier check.
 3. **Force-reapply (`ForceReapplyInterval`, 10 minutes)**: each LynqNode re-applies every child resource without the per-resource skip check. This corrects drift the watches missed.
 4. **Datasource sync (`syncInterval`, default 30 seconds)**: the LynqHub reads rows and updates its LynqNodes.
 
@@ -9721,13 +9721,13 @@ lynqnode_condition_status{type="Ready"} != 1 and lynqnode_condition_status{type=
 
 ### Requeue Monitoring [#requeue-monitoring]
 
-Each LynqNode is requeued every 30 seconds (`RequeueAfter: 30s`). Watch the reconcile rate and latency:
+Lynq checks waiting or failing LynqNodes every 30 seconds. A running hook can request an earlier check. The controller schedules Ready nodes for their next 10-minute force-reapply. Watch the reconcile rate and latency.
 
 ```promql
-# Reconciliation frequency (should show ~2 per minute per node in v1.1.4+)
+# Reconciliations per second, grouped by result
 rate(lynqnode_reconcile_duration_seconds_count[5m])
 
-# P50 latency (should remain low due to fast requeue)
+# P50 reconciliation duration
 histogram_quantile(0.50, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
 
 # P95 latency (watch for spikes > 30s)
@@ -11541,7 +11541,7 @@ status:
     status: "True"
     reason: DatabaseConnected
     message: "Successfully connected to database and queried node data"
-  desired: 10          # activeRows × referencingForms
+  desired: 10          # Valid pairs of active rows and referencing LynqForms
   ready: 10
   referencingTemplates: 2
 ```
@@ -11717,7 +11717,7 @@ deployments:
     timeoutSeconds: 600  # default is 300
 ```
 
-The `Ready` condition returns to `True` once all resources are ready. The LynqNode status is updated every 30 seconds, and on each watched change to a child resource.
+The `Ready` condition returns to `True` once all resources are ready. While the node is waiting, the controller checks on watch events and every 30 seconds.
 
 ### Symptom: `Resource not ready after timeout` [#symptom-resource-not-ready-after-timeout]
 
@@ -12880,7 +12880,7 @@ Set `file` to a single filename and `table` to a table or view. The manager read
 
 ### `spec.source.syncInterval` [#specsourcesyncinterval]
 
-Duration string format: `<number><unit>` where unit is `s`, `m`, or `h`. Defaults to `30s` when omitted.
+`syncInterval` requires a positive integer without leading zeros followed by `s`, `m`, or `h`. The default is `30s`.
 
 | Value | Meaning |
 |-------|---------|
@@ -12917,7 +12917,7 @@ extraValueMappings:
 status:
   observedGeneration: int64
   referencingTemplates: int32        # Number of LynqForms referencing this hub
-  desired: int32                     # referencingTemplates × activeRows
+  desired: int32                     # validFormRowPairs
   ready: int32                       # LynqNodes with Ready=True
   failed: int32                      # LynqNodes with reconciliation failures
   conditions:
@@ -12931,12 +12931,12 @@ status:
 ### `status.desired` calculation [#statusdesired-calculation]
 
 ```
-desired = referencingTemplates × activeRows
+desired = count(validFormRowPairs)
 ```
 
-A hub with 3 active rows and 2 referencing LynqForms has `desired: 6`.
+The hub counts one desired LynqNode per valid pair of a referencing LynqForm and an active row. The UID and the generated `{uid}-{form}` name must be lowercase DNS subdomains of at most 63 characters. The LynqHub skips invalid UIDs, all active rows with a duplicate UID, and pairs that would produce an invalid LynqNode name. It emits one `InvalidDatasourceRows` warning per sync that finds any of these entries. Existing LynqNodes for skipped pairs are left unchanged.
 
-A LynqNode outside that set is deleted. Before it deletes one, the hub records why in the node's `lynq.sh/delete-reason` annotation (`row-deleted`, `deactivated` or `form-unlinked`), which [delete hooks](/docs/concepts/lifecycle-hooks) read as `.deleteReason`.
+The hub deletes a LynqNode when its row disappears or becomes inactive, or when its LynqForm no longer references the hub. Before it deletes one, the hub records why in the node's `lynq.sh/delete-reason` annotation (`row-deleted`, `deactivated` or `form-unlinked`), which [delete hooks](/docs/concepts/lifecycle-hooks) read as `.deleteReason`.
 
 ### Ready condition reasons [#ready-condition-reasons]
 
@@ -12945,13 +12945,13 @@ A LynqNode outside that set is deleted. Before it deletes one, the hub records w
 | `DatabaseConnected` | True | The manager successfully queried the datasource |
 | `DatabaseConnectionFailed` | False | The manager could not connect or complete the query |
 
-A failed read emits a `DatabaseQueryFailed` warning event and preserves existing nodes. A successful read with zero active rows can remove nodes.
+A failed read sets `Ready=False`, emits `DatabaseQueryFailed`, and preserves existing nodes and their last reported counts. The hub retries after `syncInterval`.
 
 ## Validation [#validation]
 
-The admission webhook enforces:
+The CRD schema and admission webhook enforce these rules.
 - `spec.valueMappings` must include `uid` and `activate`
-- `spec.source.syncInterval` must match `^\d+(s|m|h)$`
+- `spec.source.syncInterval` must match `^[1-9][0-9]*(s|m|h)$`
 - Configure exactly one connection block matching `spec.source.type`.
 
 ## Example [#example]
@@ -13197,7 +13197,7 @@ After that, the finalizer is removed and Kubernetes deletes the CR. A delete hoo
 
 ### Periodic reconciliation [#periodic-reconciliation]
 
-The LynqNode controller requeues every 30 seconds to detect child resource status changes (e.g., a Deployment becoming ready). Combined with event-driven watches on 14 resource types, status reflects reality within ~30 seconds.
+A healthy LynqNode uses the 10-minute force-reapply cycle for periodic checks. A node that is waiting for readiness or retrying a resource uses a 30-second interval. Hooks can request an earlier check. Child-resource watch events also trigger a reconcile.
 
 ## kubectl Reference [#kubectl-reference]
 

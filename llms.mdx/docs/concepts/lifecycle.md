@@ -210,7 +210,7 @@ Both watches use one predicate. It passes an update when one of these changes:
 
 Other updates are dropped: a `resourceVersion` change alone, a rewrite of a `lynq.sh/*` annotation, or a status change on any other kind.
 
-Each LynqNode is also requeued every 30 seconds. A status change in a child resource that no watch event reported (a Deployment becoming ready, for example) reaches the LynqNode within 30 seconds.
+A healthy LynqNode uses the 10-minute force-reapply cycle for periodic checks. A node that is waiting for readiness or retrying a resource uses a 30-second interval. Hooks can request an earlier check. Child-resource watch events also trigger a reconcile.
 
 ---
 
