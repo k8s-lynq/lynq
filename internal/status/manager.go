@@ -32,41 +32,27 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 )
 
-const (
-	// DefaultBatchSize is the default number of nodes to batch before flushing
-	DefaultBatchSize = 10
+// DefaultFlushInterval is the default interval between status flushes.
+const DefaultFlushInterval = time.Second
 
-	// DefaultFlushInterval is the default time interval to flush batches
-	DefaultFlushInterval = 1 * time.Second
-
-	// DefaultEventBufferSize is the default size of the event channel buffer
-	DefaultEventBufferSize = 100
-)
-
-// Manager manages status updates for nodes using an event-driven approach
-// It collects status events, aggregates them, and performs batch updates to minimize API calls
+// Manager coalesces status events by node before writing them to the API server.
 type Manager struct {
-	client        client.Client
-	events        chan StatusEvent
-	stopCh        chan struct{}
-	wg            sync.WaitGroup
-	batchSize     int
-	flushInterval time.Duration
+	client         client.Client
+	shutdownReader client.Reader
+	flushInterval  time.Duration
+	stopCh         chan struct{}
+	wg             sync.WaitGroup
 
-	// For testing - allows synchronous mode
+	mu       sync.Mutex
+	pending  map[client.ObjectKey]*StatusUpdate
+	inFlight map[client.ObjectKey]*StatusUpdate
+
 	syncMode  bool
 	syncMutex sync.Mutex
 }
 
 // ManagerOption is a function that configures a Manager
 type ManagerOption func(*Manager)
-
-// WithBatchSize sets the batch size for the manager
-func WithBatchSize(size int) ManagerOption {
-	return func(m *Manager) {
-		m.batchSize = size
-	}
-}
 
 // WithFlushInterval sets the flush interval for the manager
 func WithFlushInterval(interval time.Duration) ManagerOption {
@@ -75,10 +61,10 @@ func WithFlushInterval(interval time.Duration) ManagerOption {
 	}
 }
 
-// WithEventBufferSize sets the event buffer size for the manager
-func WithEventBufferSize(size int) ManagerOption {
+// WithShutdownReader provides an uncached reader for the final flush after the manager stops.
+func WithShutdownReader(reader client.Reader) ManagerOption {
 	return func(m *Manager) {
-		m.events = make(chan StatusEvent, size)
+		m.shutdownReader = reader
 	}
 }
 
@@ -92,12 +78,11 @@ func WithSyncMode() ManagerOption {
 // NewManager creates a new status manager
 func NewManager(c client.Client, opts ...ManagerOption) *Manager {
 	m := &Manager{
-		client:        c,
-		events:        make(chan StatusEvent, DefaultEventBufferSize),
-		stopCh:        make(chan struct{}),
-		batchSize:     DefaultBatchSize,
-		flushInterval: DefaultFlushInterval,
-		syncMode:      false,
+		client:         c,
+		shutdownReader: c,
+		flushInterval:  DefaultFlushInterval,
+		stopCh:         make(chan struct{}),
+		pending:        make(map[client.ObjectKey]*StatusUpdate),
 	}
 
 	// Apply options
@@ -114,159 +99,124 @@ func NewManager(c client.Client, opts ...ManagerOption) *Manager {
 	return m
 }
 
-// Publish publishes a status event (non-blocking in async mode, blocking in sync mode)
+// Publish merges the latest value for each field without waiting for API writes.
 func (m *Manager) Publish(event StatusEvent) {
-	// Set timestamp if not provided
 	if event.Timestamp.IsZero() {
 		event.Timestamp = time.Now()
 	}
-
 	if m.syncMode {
-		// In sync mode, process immediately for testing
 		m.syncMutex.Lock()
 		defer m.syncMutex.Unlock()
+	}
 
-		batch := make(map[client.ObjectKey]*StatusUpdate)
-		update := batch[event.NodeKey]
-		if update == nil {
-			update = NewStatusUpdate(event.NodeKey)
-			batch[event.NodeKey] = update
-		}
-		update.Apply(event)
-		m.flushBatch(context.Background(), batch)
-	} else {
-		// In async mode, send to channel (non-blocking)
-		select {
-		case m.events <- event:
-			// Event sent successfully
-		default:
-			// Channel is full, drop event to prevent blocking reconciliation
-			// In production, this should be rare due to buffer size and flush interval
-			logger := log.Log.WithName("status-manager")
-			logger.V(1).Info("Dropping status event due to full buffer",
-				"node", event.NodeKey,
-				"type", event.Type)
-		}
+	m.mu.Lock()
+	select {
+	case <-m.stopCh:
+		m.mu.Unlock()
+		return
+	default:
+	}
+	update := m.pending[event.NodeKey]
+	if update == nil {
+		update = NewStatusUpdate(event.NodeKey)
+		m.pending[event.NodeKey] = update
+	}
+	update.Apply(event)
+	m.mu.Unlock()
+
+	if m.syncMode {
+		m.flush(m.client)
 	}
 }
 
-// Stop stops the status manager gracefully
+// Discard prevents pending or in-flight updates from restoring metrics for a deleted node.
+func (m *Manager) Discard(key client.ObjectKey) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.pending, key)
+	if update := m.inFlight[key]; update != nil {
+		update.discarded = true
+	}
+}
+
+// Stop flushes updates accepted before shutdown and waits for the worker to exit.
 func (m *Manager) Stop() {
-	if !m.syncMode {
+	m.mu.Lock()
+	select {
+	case <-m.stopCh:
+	default:
 		close(m.stopCh)
-		m.wg.Wait()
 	}
+	m.mu.Unlock()
+	m.wg.Wait()
 }
 
-// Start implements the manager.Runnable interface
-// This allows the StatusManager to be added to the controller-runtime manager
-func (m *Manager) Start(ctx context.Context) error {
-	// Wait for context to be cancelled
-	<-ctx.Done()
-
-	// Stop the manager gracefully
-	m.Stop()
-
-	return nil
-}
-
-// run is the main event loop that aggregates and flushes status updates
 func (m *Manager) run() {
 	defer m.wg.Done()
-
-	logger := log.Log.WithName("status-manager")
-	logger.Info("Status manager started",
-		"batchSize", m.batchSize,
-		"flushInterval", m.flushInterval)
 
 	ticker := time.NewTicker(m.flushInterval)
 	defer ticker.Stop()
 
-	batch := make(map[client.ObjectKey]*StatusUpdate)
-
 	for {
 		select {
 		case <-m.stopCh:
-			// Final flush before stopping
-			if len(batch) > 0 {
-				logger.Info("Flushing final batch before shutdown", "size", len(batch))
-				m.flushBatch(context.Background(), batch)
-			}
-			logger.Info("Status manager stopped")
+			m.flush(m.shutdownReader)
 			return
-
 		case <-ticker.C:
-			// Periodic flush
-			if len(batch) > 0 {
-				logger.V(1).Info("Flushing batch on timer", "size", len(batch))
-				m.flushBatch(context.Background(), batch)
-				batch = make(map[client.ObjectKey]*StatusUpdate)
-			}
-
-		case event := <-m.events:
-			// Aggregate event
-			update := batch[event.NodeKey]
-			if update == nil {
-				update = NewStatusUpdate(event.NodeKey)
-				batch[event.NodeKey] = update
-			}
-			update.Apply(event)
-
-			// Flush if batch is full
-			if len(batch) >= m.batchSize {
-				logger.V(1).Info("Flushing batch on size limit", "size", len(batch))
-				m.flushBatch(context.Background(), batch)
-				batch = make(map[client.ObjectKey]*StatusUpdate)
-			}
+			m.flush(m.client)
 		}
 	}
 }
 
-// flushBatch applies all accumulated status updates
-func (m *Manager) flushBatch(ctx context.Context, batch map[client.ObjectKey]*StatusUpdate) {
+func (m *Manager) flush(reader client.Reader) {
+	m.mu.Lock()
+	batch := m.pending
+	if len(batch) == 0 {
+		m.mu.Unlock()
+		return
+	}
+	m.pending = make(map[client.ObjectKey]*StatusUpdate)
+	m.inFlight = batch
+	m.mu.Unlock()
+
 	logger := log.Log.WithName("status-manager")
-
-	// Create a timeout context for the batch
-	batchCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-
-	successCount := 0
-	failCount := 0
-
 	for key, update := range batch {
 		if !update.HasChanges() {
 			continue
 		}
 
-		if err := m.applyUpdate(batchCtx, update); err != nil {
-			logger.Error(err, "Failed to apply status update",
-				"node", key.Name,
-				"namespace", key.Namespace)
-			failCount++
-		} else {
-			successCount++
+		// Bound each write independently so a large batch does not exhaust one shared deadline.
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err := m.applyUpdate(ctx, reader, update)
+		cancel()
+		if err != nil {
+			logger.Error(err, "Failed to apply status update", "node", key.Name, "namespace", key.Namespace)
 		}
 	}
 
-	if successCount > 0 || failCount > 0 {
-		logger.V(1).Info("Batch flush completed",
-			"success", successCount,
-			"failed", failCount,
-			"total", len(batch))
-	}
+	m.mu.Lock()
+	m.inFlight = nil
+	m.mu.Unlock()
 }
 
 // applyUpdate applies a single status update to a node
-func (m *Manager) applyUpdate(ctx context.Context, update *StatusUpdate) error {
+func (m *Manager) applyUpdate(ctx context.Context, reader client.Reader, update *StatusUpdate) error {
 	logger := log.Log.WithName("status-manager")
 
-	// Update Kubernetes status
+	m.mu.Lock()
+	discarded := update.discarded
+	m.mu.Unlock()
+	if discarded {
+		return nil
+	}
+
+	var missing bool
 	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		// Get latest version
 		node := &lynqv1.LynqNode{}
-		if err := m.client.Get(ctx, update.Key, node); err != nil {
+		if err := reader.Get(ctx, update.Key, node); err != nil {
 			if errors.IsNotFound(err) {
-				// LynqNode was deleted, skip update
+				missing = true
 				logger.V(1).Info("LynqNode not found, skipping status update",
 					"node", update.Key.Name,
 					"namespace", update.Key.Namespace)
@@ -344,11 +294,12 @@ func (m *Manager) applyUpdate(ctx context.Context, update *StatusUpdate) error {
 		return m.client.Status().Update(ctx, node)
 	})
 
-	// Update metrics if provided (metrics don't require retry)
-	// CRITICAL: Always update metrics regardless of status changes
-	// This ensures Prometheus always gets the latest values during scraping
-	if update.Metrics != nil {
-		m.updateMetrics(update.Key, update.Metrics)
+	if update.Metrics != nil && !missing {
+		m.mu.Lock()
+		if !update.discarded {
+			m.updateMetrics(update.Key, update.Metrics)
+		}
+		m.mu.Unlock()
 	}
 
 	if err != nil {

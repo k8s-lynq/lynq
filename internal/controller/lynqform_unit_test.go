@@ -27,10 +27,61 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
 )
+
+func TestFormNodePredicate(t *testing.T) {
+	node := &lynqv1.LynqNode{
+		ObjectMeta: metav1.ObjectMeta{Generation: 2, Annotations: map[string]string{
+			lynqv1.AnnotationTemplateGeneration:         "1",
+			lynqv1.AnnotationRolloutCompletedGeneration: "",
+		}},
+		Spec: lynqv1.LynqNodeSpec{TemplateRef: "form"},
+		Status: lynqv1.LynqNodeStatus{
+			ObservedGeneration: 1,
+			Conditions:         []metav1.Condition{{Type: ConditionTypeReady, Status: metav1.ConditionTrue}},
+		},
+	}
+	p := formNodePredicate()
+	assert.True(t, p.Create(event.CreateEvent{Object: node}))
+	assert.True(t, p.Delete(event.DeleteEvent{Object: node}))
+	assert.False(t, p.Generic(event.GenericEvent{Object: node}))
+
+	for _, tt := range []struct {
+		name   string
+		change func(*lynqv1.LynqNode)
+		want   bool
+	}{
+		{"ready status", func(n *lynqv1.LynqNode) { n.Status.Conditions[0].Status = metav1.ConditionFalse }, true},
+		{"ready message", func(n *lynqv1.LynqNode) { n.Status.Conditions[0].Message = "details" }, false},
+		{"failed resources", func(n *lynqv1.LynqNode) { n.Status.FailedResources = 1 }, true},
+		{"ready resource count", func(n *lynqv1.LynqNode) { n.Status.ReadyResources = 1 }, false},
+		{"observed generation catches up", func(n *lynqv1.LynqNode) { n.Status.ObservedGeneration = 2 }, true},
+		{"observed generation still behind", func(n *lynqv1.LynqNode) { n.Status.ObservedGeneration = 0 }, false},
+		{"template ref", func(n *lynqv1.LynqNode) { n.Spec.TemplateRef = "other" }, true},
+		{"template generation", func(n *lynqv1.LynqNode) { n.Annotations[lynqv1.AnnotationTemplateGeneration] = "2" }, true},
+		{"rollout completion", func(n *lynqv1.LynqNode) { n.Annotations[lynqv1.AnnotationRolloutCompletedGeneration] = "1" }, true},
+		{"rollout start", func(n *lynqv1.LynqNode) {
+			n.Annotations[lynqv1.AnnotationRolloutUpdateStartTime] = "2026-12-17T00:00:00Z"
+		}, true},
+		{"unrelated annotation", func(n *lynqv1.LynqNode) { n.Annotations["lynq.sh/extra"] = "{}" }, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			updated := node.DeepCopy()
+			tt.change(updated)
+			assert.Equal(t, tt.want, p.Update(event.UpdateEvent{ObjectOld: node, ObjectNew: updated}))
+		})
+	}
+
+	ready := node.DeepCopy()
+	ready.Status.ObservedGeneration = ready.Generation
+	updated := ready.DeepCopy()
+	updated.Generation++
+	assert.True(t, p.Update(event.UpdateEvent{ObjectOld: ready, ObjectNew: updated}))
+}
 
 // TestCheckLynqNodeStatuses tests the checkLynqNodeStatuses function
 func TestCheckLynqNodeStatuses(t *testing.T) {
@@ -274,6 +325,7 @@ func TestCheckLynqNodeStatuses(t *testing.T) {
 
 			fakeClient := fake.NewClientBuilder().
 				WithScheme(scheme).
+				WithIndex(&lynqv1.LynqNode{}, nodeTemplateRefField, nodeTemplateRefIndex).
 				WithRuntimeObjects(objects...).
 				Build()
 
@@ -746,6 +798,7 @@ func TestCalculateRolloutStats(t *testing.T) {
 
 			fakeClient := fake.NewClientBuilder().
 				WithScheme(scheme).
+				WithIndex(&lynqv1.LynqNode{}, nodeTemplateRefField, nodeTemplateRefIndex).
 				WithRuntimeObjects(objects...).
 				Build()
 
@@ -908,6 +961,7 @@ func TestRolloutPhasesDetermination(t *testing.T) {
 
 			fakeClient := fake.NewClientBuilder().
 				WithScheme(scheme).
+				WithIndex(&lynqv1.LynqNode{}, nodeTemplateRefField, nodeTemplateRefIndex).
 				Build()
 
 			r := &LynqFormReconciler{

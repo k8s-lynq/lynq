@@ -69,7 +69,7 @@ type LynqNodeReconciler struct {
 	TemplateEngine   *template.Engine
 	Applier          *apply.Applier
 	ReadinessChecker *readiness.Checker
-	renderCache      sync.Map // key: "nodeName/resourceID" → *renderCacheEntry
+	renderCache      sync.Map // client.ObjectKey to map[string]*renderCacheEntry
 	// readyTracker separates "never became Ready after apply" (times out) from "was Ready,
 	// then regressed" (does not). See readinessTracker.
 	readyTracker readinessTracker
@@ -217,6 +217,7 @@ func (r *LynqNodeReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	if err := r.Get(ctx, req.NamespacedName, node); err != nil {
 		if errors.IsNotFound(err) {
 			r.readyTracker.forgetByName(req.NamespacedName)
+			r.forgetNode(req.NamespacedName)
 			return ctrl.Result{}, nil
 		}
 		logger.Error(err, "Failed to get LynqNode")
@@ -973,15 +974,13 @@ func (r *LynqNodeReconciler) collectResourcesFromLynqNode(node *lynqv1.LynqNode)
 // The caller MUST NOT hold onto the returned object across reconciles — ApplyResource mutates it.
 func (r *LynqNodeReconciler) renderResourceCached(ctx context.Context, engine *template.Engine, resource lynqv1.TResource, vars template.Variables, node *lynqv1.LynqNode) (*unstructured.Unstructured, error) {
 	cacheKey := computeRenderCacheKey(node, resource.ID)
-	storageKey := node.Namespace + "/" + node.Name + "/" + resource.ID
-
-	// Check cache
-	if cached, ok := r.renderCache.Load(storageKey); ok {
-		entry := cached.(*renderCacheEntry)
-		if entry.inputKey == cacheKey {
-			// Cache hit: return a deep copy (ApplyResource mutates the object)
-			return entry.rendered.DeepCopy(), nil
-		}
+	nodeKey := client.ObjectKeyFromObject(node)
+	var entries map[string]*renderCacheEntry
+	if cached, ok := r.renderCache.Load(nodeKey); ok {
+		entries = cached.(map[string]*renderCacheEntry)
+	}
+	if entry := entries[resource.ID]; entry != nil && entry.inputKey == cacheKey {
+		return entry.rendered.DeepCopy(), nil
 	}
 
 	// Cache miss: render from scratch
@@ -991,10 +990,12 @@ func (r *LynqNodeReconciler) renderResourceCached(ctx context.Context, engine *t
 	}
 
 	// Store in cache (store the original, return a copy for apply)
-	r.renderCache.Store(storageKey, &renderCacheEntry{
-		inputKey: cacheKey,
-		rendered: rendered,
-	})
+	// The workqueue serializes reconciles for the same node key.
+	if entries == nil {
+		entries = make(map[string]*renderCacheEntry)
+		r.renderCache.Store(nodeKey, entries)
+	}
+	entries[resource.ID] = &renderCacheEntry{inputKey: cacheKey, rendered: rendered}
 	return rendered.DeepCopy(), nil
 }
 
@@ -1771,14 +1772,14 @@ func (r *LynqNodeReconciler) reconcileCleanup(ctx context.Context, node *lynqv1.
 			return ctrl.Result{}, err
 		}
 
-		r.readyTracker.forgetNode(node.UID)
-		metrics.ForgetNodeHooks(node.Name, node.Namespace)
-
 		controllerutil.RemoveFinalizer(node, LynqNodeFinalizer)
 		if err := r.Update(ctx, node); err != nil {
 			logger.Error(err, "Failed to remove finalizer", "node", node.Name)
 			return ctrl.Result{}, err
 		}
+
+		r.readyTracker.forgetNode(node.UID)
+		r.forgetNode(client.ObjectKeyFromObject(node))
 
 		logger.Info("LynqNode deletion completed, finalizer removed", "node", node.Name)
 		r.Recorder.Eventf(node, corev1.EventTypeNormal, "LynqNodeDeleted",
@@ -1786,6 +1787,14 @@ func (r *LynqNodeReconciler) reconcileCleanup(ctx context.Context, node *lynqv1.
 		metrics.LynqNodeReconcileDuration.WithLabelValues("success").Observe(time.Since(startTime).Seconds())
 	}
 	return ctrl.Result{}, nil
+}
+
+func (r *LynqNodeReconciler) forgetNode(key client.ObjectKey) {
+	r.renderCache.Delete(key)
+	if r.StatusManager != nil {
+		r.StatusManager.Discard(key)
+	}
+	metrics.ForgetNode(key.Name, key.Namespace)
 }
 
 // reconcileInit handles finalizer initialization

@@ -69,7 +69,7 @@ var _ = Describe("LynqForm Controller", func() {
 		It("should successfully reconcile the resource", func() {
 			By("Reconciling the created resource")
 			controllerReconciler := &LynqFormReconciler{
-				Client:   k8sClient,
+				Client:   formClient,
 				Scheme:   k8sClient.Scheme(),
 				Recorder: &fakeRecorder{},
 			}
@@ -77,14 +77,7 @@ var _ = Describe("LynqForm Controller", func() {
 			_, err := controllerReconciler.Reconcile(ctx, reconcile.Request{
 				NamespacedName: typeNamespacedName,
 			})
-			// Template validation will fail because hubId is not set in the test resource
-			// This is expected behavior - the test verifies the reconciler doesn't panic
-			if err != nil {
-				Expect(err.Error()).To(Or(
-					ContainSubstring("hubId is required"),
-					ContainSubstring("Hub validation failed"),
-				))
-			}
+			Expect(err).NotTo(HaveOccurred())
 		})
 	})
 })

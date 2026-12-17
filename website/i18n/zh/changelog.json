@@ -1,4 +1,7 @@
 {
+  "Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes.": "LynqNode 删除完成后，Lynq 释放该节点的渲染缓存，并移除对应的 Prometheus 时间序列。",
+  "LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change.": "检查 LynqForm 状态时，Lynq 只列出引用该表单的 LynqNode。节点变更可能影响计数或滚动更新状态时，Lynq 才重新检查。",
+  "Lynq keeps the latest status updates per LynqNode while writes are in progress and flushes pending updates during graceful shutdown.": "写入状态期间，Lynq 按 LynqNode 保留最新的状态更新，并在正常关闭时写入待处理的更新。",
   "Lynq retries orphan cleanup if it cannot read the resource's deletion policy. A temporary API error can no longer cause a resource with `deletionPolicy: Retain` to be deleted.": "如果无法读取资源的删除策略，Lynq 会重试孤儿资源清理。临时 API 错误不再导致设置了 `deletionPolicy: Retain` 的资源被删除。",
   "LynqNode cleanup only deletes resources that the node controls or tracks by label. A same-named ConfigMap that Lynq failed to adopt stays in the cluster.": "LynqNode 清理时只删除该节点作为控制器拥有或通过标签跟踪的资源。Lynq 未能接管的同名 ConfigMap 会留在集群中。",
   "Changing a resource's `id` in a LynqForm preserves the existing object when its kind, namespace and name stay the same.": "修改 LynqForm 中资源的 `id` 时，只要种类、命名空间和名称不变，现有对象就会保留。",

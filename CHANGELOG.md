@@ -20,6 +20,11 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - The Dashboard lists the variables defined in a LynqHub's `extraValueMappings` on the LynqForm details page.
 - In local mode, a resource lookup already in progress keeps using the same cluster while the Dashboard switches kubeconfig contexts.
 - The Dashboard looks up managed resources in their expected API group. For a raw manifest with a known `apiVersion`, it uses that API group to distinguish kinds with the same name.
+- Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes.
+- Lynq keeps the latest status updates per LynqNode while writes are in progress and flushes pending updates during graceful shutdown.
+
+### Performance
+- LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change.
 
 ## [1.3.0] - 2026-12-14
 

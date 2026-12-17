@@ -203,6 +203,7 @@ func newRolloutHarness(t *testing.T, formName string, maxSkew int32, nodes ...*l
 
 	h.client = fake.NewClientBuilder().
 		WithScheme(h.scheme).
+		WithIndex(&lynqv1.LynqNode{}, nodeTemplateRefField, nodeTemplateRefIndex).
 		WithObjects(objs...).
 		WithStatusSubresource(&lynqv1.LynqForm{}).
 		WithInterceptorFuncs(interceptor.Funcs{

@@ -106,3 +106,8 @@ unchanged status serialize differently closes a loop that never ends.
 - Publishing a field is not changing it. Reconcilers publish their whole status on every pass, so
   `StatusManager.applyUpdate` compares each field with the stored value first.
   Guards: `TestManager_NoWriteWhenValuesUnchanged`, `TestManager_WritesWhenValueActuallyChanges`.
+- The status manager keeps the latest value of each published field or condition per LynqNode.
+  Each tick swaps the pending map and writes that batch while reconcilers fill the next one.
+  After the reconcilers stop, the manager flushes the remaining updates with an uncached reader.
+  Deletion discards pending updates for the node and suppresses metric publication from an
+  in-flight batch before removing its series.

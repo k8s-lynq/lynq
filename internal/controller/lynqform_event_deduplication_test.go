@@ -161,6 +161,7 @@ func TestLynqFormEventDeduplication(t *testing.T) {
 			// Create fake client
 			fakeClient := fake.NewClientBuilder().
 				WithScheme(scheme).
+				WithIndex(&lynqv1.LynqNode{}, nodeTemplateRefField, nodeTemplateRefIndex).
 				WithRuntimeObjects(objects...).
 				WithStatusSubresource(&lynqv1.LynqForm{}).
 				Build()
@@ -246,6 +247,7 @@ func TestLynqFormEventDeduplication_MultipleReconciles(t *testing.T) {
 
 	fakeClient := fake.NewClientBuilder().
 		WithScheme(scheme).
+		WithIndex(&lynqv1.LynqNode{}, nodeTemplateRefField, nodeTemplateRefIndex).
 		WithRuntimeObjects(hub, form).
 		WithStatusSubresource(&lynqv1.LynqForm{}).
 		Build()

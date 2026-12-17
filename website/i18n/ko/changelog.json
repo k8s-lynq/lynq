@@ -1,4 +1,7 @@
 {
+  "Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes.": "LynqNode 삭제가 끝나면 Lynq가 해당 노드의 렌더링 캐시와 Prometheus 시계열을 정리합니다.",
+  "LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change.": "LynqForm 상태를 확인할 때 해당 폼을 참조하는 LynqNode만 조회합니다. 노드 변경이 집계나 롤아웃 상태에 영향을 줄 수 있을 때 상태를 다시 확인합니다.",
+  "Lynq keeps the latest status updates per LynqNode while writes are in progress and flushes pending updates during graceful shutdown.": "Lynq는 상태를 쓰는 동안에도 LynqNode별 최신 업데이트를 보관합니다. 정상 종료 시 대기 중인 업데이트를 기록합니다.",
   "Lynq retries orphan cleanup if it cannot read the resource's deletion policy. A temporary API error can no longer cause a resource with `deletionPolicy: Retain` to be deleted.": "Lynq는 리소스의 삭제 정책을 읽지 못하면 고아 리소스 정리를 재시도합니다. 이제 일시적인 API 오류로 `deletionPolicy: Retain` 리소스가 삭제되지 않습니다.",
   "LynqNode cleanup only deletes resources that the node controls or tracks by label. A same-named ConfigMap that Lynq failed to adopt stays in the cluster.": "LynqNode를 정리할 때는 노드가 컨트롤러로 소유하거나 라벨로 추적하는 리소스만 삭제합니다. Lynq가 인수하지 못한 같은 이름의 ConfigMap은 클러스터에 남습니다.",
   "Changing a resource's `id` in a LynqForm preserves the existing object when its kind, namespace and name stay the same.": "LynqForm에서 리소스의 `id`를 바꿔도 종류, 네임스페이스, 이름이 같으면 기존 오브젝트가 유지됩니다.",

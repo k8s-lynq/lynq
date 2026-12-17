@@ -238,10 +238,16 @@ var (
 	)
 )
 
-// ForgetNodeHooks drops a LynqNode's per-node hook series once it is gone, so a deleted node does
-// not keep a failed hook firing.
-func ForgetNodeHooks(node, namespace string) {
+// ForgetNode drops all series labeled with a deleted LynqNode.
+func ForgetNode(node, namespace string) {
 	labels := prometheus.Labels{"lynqnode": node, "namespace": namespace}
+	LynqNodeResourcesReady.DeletePartialMatch(labels)
+	LynqNodeResourcesDesired.DeletePartialMatch(labels)
+	LynqNodeResourcesFailed.DeletePartialMatch(labels)
+	LynqNodeResourcesConflicted.DeletePartialMatch(labels)
+	LynqNodeConditionStatus.DeletePartialMatch(labels)
+	LynqNodeConflictsTotal.DeletePartialMatch(labels)
+	LynqNodeDegradedStatus.DeletePartialMatch(labels)
 	LynqNodeHookFailed.DeletePartialMatch(labels)
 	LynqNodeHookRunning.DeletePartialMatch(labels)
 	LynqNodeHookStartedTimestamp.DeletePartialMatch(labels)

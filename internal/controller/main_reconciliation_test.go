@@ -363,6 +363,7 @@ func TestLynqFormValidation(t *testing.T) {
 
 		fakeClient := fake.NewClientBuilder().
 			WithScheme(scheme).
+			WithIndex(&lynqv1.LynqNode{}, nodeTemplateRefField, nodeTemplateRefIndex).
 			WithObjects(registry, template).
 			WithStatusSubresource(template).
 			Build()
@@ -441,6 +442,7 @@ func TestLynqFormValidation(t *testing.T) {
 
 		fakeClient := fake.NewClientBuilder().
 			WithScheme(scheme).
+			WithIndex(&lynqv1.LynqNode{}, nodeTemplateRefField, nodeTemplateRefIndex).
 			WithObjects(registry, template).
 			WithStatusSubresource(template).
 			Build()

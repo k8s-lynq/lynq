@@ -282,7 +282,7 @@ func main() {
 		os.Exit(1)
 	}
 	// Create StatusManager for LynqNode controller
-	statusManager := status.NewManager(mgr.GetClient())
+	statusManager := status.NewManager(mgr.GetClient(), status.WithShutdownReader(mgr.GetAPIReader()))
 
 	lynqnodeReconciler := &controller.LynqNodeReconciler{
 		Client:           mgr.GetClient(),
@@ -296,13 +296,6 @@ func main() {
 
 	if err := lynqnodeReconciler.SetupWithManager(mgr, nodeConcurrency); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "LynqNode")
-		os.Exit(1)
-	}
-
-	// Add StatusManager as a runnable to manager
-	// This ensures it's started and stopped with the manager
-	if err := mgr.Add(statusManager); err != nil {
-		setupLog.Error(err, "unable to add StatusManager to manager")
 		os.Exit(1)
 	}
 
@@ -358,7 +351,10 @@ func main() {
 	}
 
 	setupLog.Info("starting manager")
-	if err := mgr.Start(ctrl.SetupSignalHandler()); err != nil {
+	// Drain status after the reconcilers have finished publishing.
+	err = mgr.Start(ctrl.SetupSignalHandler())
+	statusManager.Stop()
+	if err != nil {
 		setupLog.Error(err, "problem running manager")
 		os.Exit(1)
 	}

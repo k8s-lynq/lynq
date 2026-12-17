@@ -59,7 +59,7 @@ It measures one thing: the LynqForm rollout of this node never completed.
 - Recording it costs one uncached GET and one metadata write per node per rollout, only after that
   read confirms the same update on a node not being deleted. The hub's predicate drops the event,
   but the LynqNode controller runs one full reconcile (a live GET per child, no write) and the
-  LynqForm controller one cached LIST, coalesced by the workqueue.
+  LynqForm controller can run one cached LIST, coalesced by the workqueue.
 - The marker is not a template variable. Keep it out of `buildTemplateVariablesFromAnnotations` and
   `computeRenderCacheKey`, or that reconcile also renders and applies again.
 
@@ -80,6 +80,8 @@ receiving them is timed from the latest. A node that turns Ready and regresses w
   does not rewrite the status.
 - A failed LynqNode list is an error, never zero stats: "no nodes" would flip `Failed` to `Idle` and
   back. Stats computed for one generation are not written to another (`errFormChangedDuringStatus`).
+- The LynqForm controller lists nodes in its namespace through the cache index on
+  `spec.templateRef`. Its node watch reacts to membership, health and rollout changes.
 
 ## restartedAt
 
