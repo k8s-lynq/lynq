@@ -1,4 +1,8 @@
 {
+  "Lynq retries orphan cleanup if it cannot read the resource's deletion policy. A temporary API error can no longer cause a resource with `deletionPolicy: Retain` to be deleted.": "Lynq는 리소스의 삭제 정책을 읽지 못하면 고아 리소스 정리를 재시도합니다. 이제 일시적인 API 오류로 `deletionPolicy: Retain` 리소스가 삭제되지 않습니다.",
+  "LynqNode cleanup only deletes resources that the node controls or tracks by label. A same-named ConfigMap that Lynq failed to adopt stays in the cluster.": "LynqNode를 정리할 때는 노드가 컨트롤러로 소유하거나 라벨로 추적하는 리소스만 삭제합니다. Lynq가 인수하지 못한 같은 이름의 ConfigMap은 클러스터에 남습니다.",
+  "Changing a resource's `id` in a LynqForm preserves the existing object when its kind, namespace and name stay the same.": "LynqForm에서 리소스의 `id`를 바꿔도 종류, 네임스페이스, 이름이 같으면 기존 오브젝트가 유지됩니다.",
+  "Lynq keeps the LynqNode finalizer and retries if it fails to delete a tracked resource without an owner reference, such as a resource in another namespace.": "Lynq는 다른 네임스페이스의 리소스처럼 ownerReference 없이 추적하는 리소스를 삭제하지 못하면 LynqNode의 finalizer를 유지하고 재시도합니다.",
   "The Helm Dashboard role grants read access to LynqHub, LynqForm and LynqNode in the `operator.lynq.sh` API group. These views failed to load with the previous role.": "Helm의 대시보드 역할에 `operator.lynq.sh` API 그룹의 LynqHub, LynqForm, LynqNode 읽기 권한을 부여합니다. 이전 역할에서는 이 화면을 불러오지 못했습니다.",
   "The Dashboard lists the variables defined in a LynqHub's `extraValueMappings` on the LynqForm details page.": "대시보드의 LynqForm 상세 화면에 LynqHub의 `extraValueMappings`에 정의된 변수를 표시합니다.",
   "In local mode, a resource lookup already in progress keeps using the same cluster while the Dashboard switches kubeconfig contexts.": "로컬 모드에서 대시보드가 kubeconfig 컨텍스트를 전환해도 진행 중인 리소스 조회는 같은 클러스터에서 마칩니다.",

@@ -12,6 +12,10 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - Changes to ignored fields in the cluster leave the applied hash and readiness timeout clock unchanged. After upgrading, Lynq re-applies resources that use `ignoreFields` once to record the new hash.
 - The Dashboard blocks Secret reads, hides Secret template values, and omits orphaned Secrets from topology. The Helm dashboard role no longer grants access to Secrets. In local mode, the server now listens on `127.0.0.1:8080` by default. Use `-addr` to override the address.
 - Lynq quotes MySQL table and column names in queries to prevent SQL injection through a LynqHub's table and value mappings. Queries now fail if `mysql.table` contains a backtick-quoted name or a SQL expression such as a subquery. Set `mysql.table` to the table name or `database.table` without backticks.
+- Lynq retries orphan cleanup if it cannot read the resource's deletion policy. A temporary API error can no longer cause a resource with `deletionPolicy: Retain` to be deleted.
+- LynqNode cleanup only deletes resources that the node controls or tracks by label. A same-named ConfigMap that Lynq failed to adopt stays in the cluster.
+- Changing a resource's `id` in a LynqForm preserves the existing object when its kind, namespace and name stay the same.
+- Lynq keeps the LynqNode finalizer and retries if it fails to delete a tracked resource without an owner reference, such as a resource in another namespace.
 - The Helm Dashboard role grants read access to LynqHub, LynqForm and LynqNode in the `operator.lynq.sh` API group. These views failed to load with the previous role.
 - The Dashboard lists the variables defined in a LynqHub's `extraValueMappings` on the LynqForm details page.
 - In local mode, a resource lookup already in progress keeps using the same cluster while the Dashboard switches kubeconfig contexts.

@@ -684,13 +684,12 @@ func (r *LynqNodeReconciler) driveDeleteHooks(ctx context.Context, node *lynqv1.
 	if reason := r.deleteHookSkipReason(ctx, node); reason != "" {
 		// The never-applied check reads state that only matters before deletion started.
 		if reason != hookSkipNeverApplied || !deleting {
-			r.skipDeleteHooks(node, hs, reason)
 			if hs.Phase != lynqv1.HookPhasePostDelete {
 				if err := cleanup(ctx); err != nil {
-					r.Recorder.Eventf(node, corev1.EventTypeWarning, "CleanupPartialFailure",
-						"Some resources could not be cleaned up: %v. Kubernetes garbage collector will handle remaining resources with ownerReferences.", err)
+					return false, 0, err
 				}
 			}
+			r.skipDeleteHooks(node, hs, reason)
 			return true, 0, nil
 		}
 	}
@@ -726,8 +725,7 @@ func (r *LynqNodeReconciler) driveDeleteHooks(ctx context.Context, node *lynqv1.
 			hs.Message = ""
 		case lynqv1.HookPhaseCleanup:
 			if err := cleanup(ctx); err != nil {
-				r.Recorder.Eventf(node, corev1.EventTypeWarning, "CleanupPartialFailure",
-					"Some resources could not be cleaned up: %v. Kubernetes garbage collector will handle remaining resources with ownerReferences.", err)
+				return false, 0, r.joinErr(err, r.persistHookStatus(ctx, node, hs))
 			}
 			hs.Phase = lynqv1.HookPhasePostDelete
 			hs.Current = nil
