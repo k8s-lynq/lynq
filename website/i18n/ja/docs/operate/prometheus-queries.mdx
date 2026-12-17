@@ -1,7 +1,7 @@
 ---
 title: "Prometheus のクエリ例"
 description: "Lynq のメトリクスを調べる PromQL の例。LynqNode の状態、競合、失敗、リコンサイルの性能、LynqHub の状態、キャパシティを取り上げます。"
-source: "fd1f0283ab23"
+source: "a8c0cfa61aa8"
 ---
 LynqNode の状態、競合、失敗、リコンサイルの性能、LynqHub の状態、キャパシティを調べる PromQL の例です。
 
@@ -513,13 +513,13 @@ lynqnode_condition_status{type="Ready"} != 1 and lynqnode_condition_status{type=
 
 ### 再キューの監視 [#requeue-monitoring]
 
-LynqNode は30秒ごとに再キューされます（`RequeueAfter: 30s`）。リコンサイルの頻度とレイテンシーを確認します。
+待機中または失敗した LynqNode は30秒ごとに確認します。フックの実行中は次の確認が早まることがあります。 Ready のノードは、10分間隔の強制再適用の次の時刻にリコンサイルします。 リコンサイルの頻度とレイテンシーを確認します。
 
 ```promql
-# Reconciliation frequency (should show ~2 per minute per node in v1.1.4+)
+# Reconciliations per second, grouped by result
 rate(lynqnode_reconcile_duration_seconds_count[5m])
 
-# P50 latency (should remain low due to fast requeue)
+# P50 reconciliation duration
 histogram_quantile(0.50, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
 
 # P95 latency (watch for spikes > 30s)

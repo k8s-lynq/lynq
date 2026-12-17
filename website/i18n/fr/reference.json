@@ -41,7 +41,7 @@
   "DependIds lists IDs of resources that must be ready before this resource is created": "ID des ressources qui doivent être prêtes avant la création de celle-ci",
   "Deployments are the resolved Deployment resources": "Deployments après rendu",
   "Deployments defines Deployment resources to create": "Deployments à créer",
-  "Desired is the total number of LynqNode CRs that should exist Calculated as: ReferencingTemplates * ActiveRows": "Nombre total de LynqNodes qui doivent exister, calculé ainsi : ReferencingTemplates * ActiveRows",
+  "Desired counts valid pairs of referencing LynqForms and active datasource rows.": "Desired compte les combinaisons valides entre les LynqForms qui référencent le hub et les lignes actives de la source de données.",
   "DesiredResources is the total number of resources": "Nombre total de ressources",
   "Do not edit LynqNodes. The condition message has the parse error; the next hub sync rewrites the annotations from the row.": "Ne modifiez pas les LynqNodes. Le message de la condition contient l’erreur d’analyse ; à la prochaine synchronisation, le hub réécrit les annotations à partir de la ligne.",
   "Duration of LynqNode lifecycle hook runs in seconds": "Durée d’exécution des hooks de cycle de vie des LynqNodes, en secondes",

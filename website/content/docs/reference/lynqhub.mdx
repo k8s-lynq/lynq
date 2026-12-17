@@ -66,7 +66,7 @@ Set `file` to a single filename and `table` to a table or view. The manager read
 
 ### `spec.source.syncInterval`
 
-Duration string format: `<number><unit>` where unit is `s`, `m`, or `h`. Defaults to `30s` when omitted.
+`syncInterval` requires a positive integer without leading zeros followed by `s`, `m`, or `h`. The default is `30s`.
 
 | Value | Meaning |
 |-------|---------|
@@ -103,7 +103,7 @@ extraValueMappings:
 status:
   observedGeneration: int64
   referencingTemplates: int32        # Number of LynqForms referencing this hub
-  desired: int32                     # referencingTemplates × activeRows
+  desired: int32                     # validFormRowPairs
   ready: int32                       # LynqNodes with Ready=True
   failed: int32                      # LynqNodes with reconciliation failures
   conditions:
@@ -117,12 +117,12 @@ status:
 ### `status.desired` calculation
 
 ```
-desired = referencingTemplates × activeRows
+desired = count(validFormRowPairs)
 ```
 
-A hub with 3 active rows and 2 referencing LynqForms has `desired: 6`.
+The hub counts one desired LynqNode per valid pair of a referencing LynqForm and an active row. The UID and the generated `{uid}-{form}` name must be lowercase DNS subdomains of at most 63 characters. The LynqHub skips invalid UIDs, all active rows with a duplicate UID, and pairs that would produce an invalid LynqNode name. It emits one `InvalidDatasourceRows` warning per sync that finds any of these entries. Existing LynqNodes for skipped pairs are left unchanged.
 
-A LynqNode outside that set is deleted. Before it deletes one, the hub records why in the node's `lynq.sh/delete-reason` annotation (`row-deleted`, `deactivated` or `form-unlinked`), which [delete hooks](/docs/concepts/lifecycle-hooks) read as `.deleteReason`.
+The hub deletes a LynqNode when its row disappears or becomes inactive, or when its LynqForm no longer references the hub. Before it deletes one, the hub records why in the node's `lynq.sh/delete-reason` annotation (`row-deleted`, `deactivated` or `form-unlinked`), which [delete hooks](/docs/concepts/lifecycle-hooks) read as `.deleteReason`.
 
 ### Ready condition reasons
 
@@ -131,13 +131,13 @@ A LynqNode outside that set is deleted. Before it deletes one, the hub records w
 | `DatabaseConnected` | True | The manager successfully queried the datasource |
 | `DatabaseConnectionFailed` | False | The manager could not connect or complete the query |
 
-A failed read emits a `DatabaseQueryFailed` warning event and preserves existing nodes. A successful read with zero active rows can remove nodes.
+A failed read sets `Ready=False`, emits `DatabaseQueryFailed`, and preserves existing nodes and their last reported counts. The hub retries after `syncInterval`.
 
 ## Validation
 
-The admission webhook enforces:
+The CRD schema and admission webhook enforce these rules.
 - `spec.valueMappings` must include `uid` and `activate`
-- `spec.source.syncInterval` must match `^\d+(s|m|h)$`
+- `spec.source.syncInterval` must match `^[1-9][0-9]*(s|m|h)$`
 - Configure exactly one connection block matching `spec.source.type`.
 
 ## Example

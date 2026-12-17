@@ -1,7 +1,7 @@
 ---
 title: "Glossário"
 description: "Os termos do Lynq: CRDs, labels, annotations, políticas, funções de template e os conceitos do Kubernetes que aparecem nestes docs."
-source: "db35af8cc604"
+source: "c796621f7a8b"
 ---
 O que significam os termos usados nestes docs. A maioria leva à página que o explica em detalhes.
 
@@ -41,7 +41,7 @@ O que significam os termos usados nestes docs. A maioria leva à página que o e
 
 **DeletionPolicy**: política, por recurso, para quando o LynqNode é excluído. `Delete` (padrão) define uma `ownerReference`, e o garbage collector do Kubernetes remove o recurso. `Retain` rastreia por labels e deixa o recurso no cluster. A política é avaliada na criação, não na exclusão. → [Políticas](/docs/concepts/policies)
 
-**drift detection (detecção de drift)**: encontrar e corrigir mudanças manuais em recursos gerenciados. O Lynq reage a eventos de watch dos recursos filhos, reaplica todos os recursos a cada 10 minutos (a reaplicação forçada) e reconcilia cada LynqNode a cada 30 segundos para atualizar o status.
+**drift detection (detecção de drift)**: encontrar e corrigir mudanças manuais em recursos gerenciados. O Lynq reage a eventos de watch dos recursos filhos e reaplica os recursos a cada 10 minutos.
 
 ---
 
@@ -126,7 +126,7 @@ O que significam os termos usados nestes docs. A maioria leva à página que o e
 
 **RecordOps**: como o Lynq chama a prática de mudar a infraestrutura com operações no banco de dados (INSERT, UPDATE, DELETE). Veja [Infrastructure as Data](#i).
 
-**reconciliation (reconciliação)**: loop de controle que compara o estado desejado (templates e linhas do banco) com o estado do cluster e aplica a diferença. É disparada por uma sincronização com o banco, por uma mudança em um CRD ou em um recurso filho, ou a cada 30 segundos.
+**reconciliation (reconciliação)**: o loop de controle que compara o estado desejado (templates e linhas do banco) com o do cluster e aplica as diferenças. Sincronizações, mudanças nos recursos personalizados ou em seus filhos e verificações agendadas podem disparar esse loop.
 
 **revision (revisão)**: o estado desejado de um LynqNode: seus recursos, seus hooks de apply e os valores da linha. Uma mudança no LynqForm ou na linha gera uma nova revisão. A reaplicação forçada periódica e a correção de drift não. Os hooks de apply rodam uma vez por revisão. Veja [Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks).
 

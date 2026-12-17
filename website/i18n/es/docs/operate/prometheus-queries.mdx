@@ -1,7 +1,7 @@
 ---
 title: "Ejemplos de consultas de Prometheus"
 description: "Consultas PromQL para las métricas de Lynq: estado de los nodos, conflictos, fallos, rendimiento de la reconciliación, estado de los hubs y capacidad."
-source: "fd1f0283ab23"
+source: "a8c0cfa61aa8"
 ---
 Estas consultas PromQL cubren el estado de los nodos, los conflictos, los fallos, el rendimiento de la reconciliación, el estado de los hubs y la capacidad.
 
@@ -516,13 +516,13 @@ lynqnode_condition_status{type="Ready"} != 1 and lynqnode_condition_status{type=
 
 ### Reconciliación periódica [#requeue-monitoring]
 
-Cada LynqNode vuelve a la cola cada 30 segundos (`RequeueAfter: 30s`). Vigila la tasa y la latencia de las reconciliaciones:
+Los LynqNodes pendientes o con fallos se comprueban cada 30 segundos. Un hook en ejecución puede adelantar la comprobación. El controlador vuelve a encolar los nodos Ready cuando toca la siguiente reaplicación forzada de 10 minutos. Vigila la tasa y la latencia de las reconciliaciones.
 
 ```promql
-# Reconciliation frequency (should show ~2 per minute per node in v1.1.4+)
+# Reconciliations per second, grouped by result
 rate(lynqnode_reconcile_duration_seconds_count[5m])
 
-# P50 latency (should remain low due to fast requeue)
+# P50 reconciliation duration
 histogram_quantile(0.50, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
 
 # P95 latency (watch for spikes > 30s)

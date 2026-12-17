@@ -1,7 +1,7 @@
 ---
 title: "Performance-Tuning"
 description: "Lynq auf Hunderte LynqNodes abstimmen: Sync-Intervall, Readiness-Timeouts, Creation-Policy, Aufbau der Templates, Ressourcenlimits und die Metriken, die zählen."
-source: "04764ec32e40"
+source: "0e0910683a47"
 ---
 Bei Hunderten LynqNodes gibt es vor allem vier Stellschrauben: das Sync-Intervall, die Readiness-Timeouts, den Aufbau der Templates und die Ressourcen des Controllers.
 
@@ -10,7 +10,7 @@ Bei Hunderten LynqNodes gibt es vor allem vier Stellschrauben: das Sync-Interval
 Vier Mechanismen lösen in Lynq Arbeit aus:
 
 1. **Events**: `Owns()`-Watches reagieren, wenn sich an einer untergeordneten Ressource die Spec oder eine Annotation außerhalb von `lynq.sh/*` ändert, und wenn sich der LynqNode selbst ändert.
-2. **Alle 30 Sekunden**: Jeder LynqNode kommt erneut in die Warteschlange. So steht der Status der untergeordneten Ressourcen nach spätestens 30 Sekunden in `readyResources` und `failedResources`.
+2. **Regelmäßige Readiness-Prüfung**. Lynq prüft wartende oder fehlerhafte LynqNodes alle 30 Sekunden. Ein laufender Hook kann eine frühere Prüfung anfordern.
 3. **Force-Reapply (`ForceReapplyInterval`, 10 Minuten)**: Lynq wendet alle untergeordneten Ressourcen jedes LynqNodes neu an, ohne zu prüfen, ob es einzelne überspringen kann. Das korrigiert Drift, den die Watches übersehen haben.
 4. **Sync mit der Datenquelle (`syncInterval`, standardmäßig 30 Sekunden)**: Der LynqHub liest die Zeilen und aktualisiert seine LynqNodes.
 

@@ -473,6 +473,7 @@ func TestUpdateStatus(t *testing.T) {
 					Name:      "test-registry",
 					Namespace: "default",
 				},
+				Status: lynqv1.LynqHubStatus{ReferencingTemplates: 3, Desired: 9, Ready: 5, Failed: 4},
 			}
 
 			fakeClient := fake.NewClientBuilder().
@@ -494,10 +495,17 @@ func TestUpdateStatus(t *testing.T) {
 			err := fakeClient.Get(ctx, types.NamespacedName{Name: registry.Name, Namespace: registry.Namespace}, updated)
 			require.NoError(t, err)
 
-			assert.Equal(t, tt.referencingTemplates, updated.Status.ReferencingTemplates)
-			assert.Equal(t, tt.desired, updated.Status.Desired)
-			assert.Equal(t, tt.ready, updated.Status.Ready)
-			assert.Equal(t, tt.failed, updated.Status.Failed)
+			if tt.synced {
+				assert.Equal(t, tt.referencingTemplates, updated.Status.ReferencingTemplates)
+				assert.Equal(t, tt.desired, updated.Status.Desired)
+				assert.Equal(t, tt.ready, updated.Status.Ready)
+				assert.Equal(t, tt.failed, updated.Status.Failed)
+			} else {
+				assert.Equal(t, registry.Status.ReferencingTemplates, updated.Status.ReferencingTemplates)
+				assert.Equal(t, registry.Status.Desired, updated.Status.Desired)
+				assert.Equal(t, registry.Status.Ready, updated.Status.Ready)
+				assert.Equal(t, registry.Status.Failed, updated.Status.Failed)
+			}
 
 			// Verify condition
 			var readyCondition *metav1.Condition

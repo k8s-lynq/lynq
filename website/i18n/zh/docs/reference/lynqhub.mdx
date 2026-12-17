@@ -1,7 +1,7 @@
 ---
 title: "LynqHub API 参考"
 description: "LynqHub CRD 的 API 参考：spec.source 数据库连接、syncInterval、valueMappings、status 字段和多模板支持。"
-source: "36f2607d65c5"
+source: "df26d05d871e"
 ---
 **Kind：** `LynqHub`  
 **API 版本：** `operator.lynq.sh/v1`  
@@ -67,7 +67,7 @@ spec:
 
 ### `spec.source.syncInterval` [#specsourcesyncinterval]
 
-时长字符串，格式为 `<number><unit>`，单位可以是 `s`、`m` 或 `h`。省略时为 `30s`。
+`syncInterval` 由不带前导零的正整数和单位 `s`、`m` 或 `h` 组成。默认值为 `30s`。
 
 | 值 | 含义 |
 |-------|---------|
@@ -104,7 +104,7 @@ extraValueMappings:
 status:
   observedGeneration: int64
   referencingTemplates: int32        # Number of LynqForms referencing this hub
-  desired: int32                     # referencingTemplates × activeRows
+  desired: int32                     # validFormRowPairs
   ready: int32                       # LynqNodes with Ready=True
   failed: int32                      # LynqNodes with reconciliation failures
   conditions:
@@ -118,12 +118,12 @@ status:
 ### `status.desired` 的计算方法 [#statusdesired-calculation]
 
 ```
-desired = referencingTemplates × activeRows
+desired = count(validFormRowPairs)
 ```
 
-例如，LynqHub 有 3 个启用的行，并有 2 个 LynqForm 引用它，则 `desired: 6`。
+引用该 hub 的 LynqForm 与启用行每组成一个有效组合，就计为一个期望的 LynqNode。UID 和生成的 `{uid}-{form}` 名称都必须符合小写 DNS 子域名格式，且最多 63 个字符。 LynqHub 会跳过无效 UID、UID 重复的所有启用行，以及会生成无效 LynqNode 名称的组合。一次同步中发现这些条目时，会发出一条 `InvalidDatasourceRows` 警告。 跳过的组合如果已有 LynqNode，则保留原样。
 
-LynqHub 会删除不在这个范围内的 LynqNode。删除前，它会把原因写入 LynqNode 的注解 `lynq.sh/delete-reason`（`row-deleted`、`deactivated` 或 `form-unlinked`），[删除钩子](/docs/concepts/lifecycle-hooks)中可通过 `.deleteReason` 读取。
+对应的行消失或停用，或 LynqForm 不再引用该 hub 时，hub 会删除 LynqNode。删除前，它会把原因写入 LynqNode 的注解 `lynq.sh/delete-reason`（`row-deleted`、`deactivated` 或 `form-unlinked`），[删除钩子](/docs/concepts/lifecycle-hooks)中可通过 `.deleteReason` 读取。
 
 ### Ready condition 的原因 [#ready-condition-reasons]
 
@@ -132,13 +132,13 @@ LynqHub 会删除不在这个范围内的 LynqNode。删除前，它会把原因
 | `DatabaseConnected` | True | manager 成功查询了数据源 |
 | `DatabaseConnectionFailed` | False | manager 无法连接，或查询没有完成 |
 
-读取失败时，会产生 `DatabaseQueryFailed` 警告事件，已有的 LynqNode 保持不变。如果读取成功但没有启用的行，可能会删除 LynqNode。
+读取失败时，hub 会设置 `Ready=False` 并发出 `DatabaseQueryFailed`。它会保留现有节点及上次报告的节点计数，并在 `syncInterval` 后重试。
 
 ## 校验 [#validation]
 
-准入 Webhook 会检查：
+CRD schema 和准入 Webhook 会检查以下规则。
 - `spec.valueMappings` 必须包含 `uid` 和 `activate`
-- `spec.source.syncInterval` 必须符合 `^\d+(s|m|h)$`
+- `spec.source.syncInterval` 必须符合 `^[1-9][0-9]*(s|m|h)$`
 - 连接配置必须有且只有一个，并与 `spec.source.type` 一致
 
 ## 示例 [#example]

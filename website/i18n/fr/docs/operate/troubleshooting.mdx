@@ -1,7 +1,7 @@
 ---
 title: "Dépannage"
 description: "Diagnostiquer Lynq par symptôme : erreurs TLS, échecs de synchronisation des hubs, LynqNodes absents, problèmes de cycle de vie des ressources et de performances."
-source: "35e25c3e663f"
+source: "61aeb46700c4"
 ---
 Trouvez la section qui correspond à ce que vous voyez, puis suivez les étapes de diagnostic.
 
@@ -84,7 +84,7 @@ status:
     status: "True"
     reason: DatabaseConnected
     message: "Successfully connected to database and queried node data"
-  desired: 10          # activeRows × referencingForms
+  desired: 10          # Valid pairs of active rows and referencing LynqForms
   ready: 10
   referencingTemplates: 2
 ```
@@ -260,7 +260,7 @@ deployments:
     timeoutSeconds: 600  # default is 300
 ```
 
-La condition `Ready` revient à `True` quand toutes les ressources sont prêtes. Le statut du LynqNode est mis à jour toutes les 30 secondes, et à chaque changement surveillé d’une ressource enfant.
+La condition `Ready` repasse à `True` une fois toutes les ressources prêtes. Pendant l’attente, le contrôleur vérifie leur état toutes les 30 secondes et à la réception d’un événement de watch.
 
 ### Symptôme : `Resource not ready after timeout` [#symptom-resource-not-ready-after-timeout]
 

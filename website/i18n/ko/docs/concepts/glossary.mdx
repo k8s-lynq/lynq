@@ -1,7 +1,7 @@
 ---
 title: "용어집"
 description: "문서에 나오는 용어를 설명합니다. Lynq의 CRD, 레이블, 어노테이션, 정책, 템플릿 함수와 핵심 Kubernetes 개념을 다룹니다."
-source: "db35af8cc604"
+source: "c796621f7a8b"
 ---
 문서에 나오는 용어를 정리했습니다. 대부분의 항목은 자세히 설명하는 문서로 연결됩니다.
 
@@ -41,7 +41,7 @@ source: "db35af8cc604"
 
 **DeletionPolicy**: LynqNode를 삭제할 때 리소스를 어떻게 할지 리소스별로 정하는 정책입니다. `Delete`(기본값)는 `ownerReference`를 설정해 Kubernetes 가비지 컬렉션이 리소스를 제거하게 합니다. `Retain`은 레이블로 추적하고 리소스를 클러스터에 남겨 둡니다. 정책은 삭제할 때가 아니라 리소스를 만들 때 결정됩니다. → [정책](/docs/concepts/policies)
 
-**드리프트 감지(drift detection)**: 관리하는 리소스를 누군가 직접 수정하면 찾아내 교정하는 것입니다. Lynq는 하위 리소스의 watch 이벤트에 반응하고, 10분마다 모든 리소스를 강제로 재적용합니다. 또 30초마다 각 LynqNode를 다시 큐에 넣어 status를 갱신합니다.
+**드리프트 감지(drift detection)**: 관리하는 리소스의 수동 변경을 찾아내 교정하는 것입니다. Lynq는 하위 리소스의 watch 이벤트에 반응하고 10분마다 리소스를 다시 적용합니다.
 
 ---
 
@@ -126,7 +126,7 @@ source: "db35af8cc604"
 
 **RecordOps**: 데이터베이스 레코드를 조작(INSERT, UPDATE, DELETE)해 인프라를 바꾸는 방식을 Lynq에서 부르는 이름입니다. [Infrastructure as Data](#i)를 참고하세요.
 
-**reconcile(reconciliation)**: 템플릿과 데이터베이스의 행으로 정한 원하는 상태를 실제 클러스터와 비교해 차이를 맞추는 제어 루프입니다. 데이터베이스를 동기화하거나, CRD나 하위 리소스가 바뀌거나, 30초 주기가 되면 실행됩니다.
+**reconcile(reconciliation)**: 템플릿과 데이터베이스 행으로 정한 원하는 상태를 클러스터 상태와 비교해 차이를 맞추는 제어 루프입니다. 데이터베이스 동기화, 커스텀 리소스나 하위 리소스의 변경, 예약된 점검으로 실행됩니다.
 
 **리비전(revision)**: LynqNode의 원하는 상태로, 리소스와 적용 훅, 행의 값으로 이루어집니다. LynqForm이나 행이 바뀌면 새 리비전이 생깁니다. 주기적 강제 재적용과 드리프트 교정은 새 리비전을 만들지 않습니다. 적용 훅은 리비전마다 한 번 실행됩니다. [라이프사이클 훅](/docs/concepts/lifecycle-hooks)을 참고하세요.
 

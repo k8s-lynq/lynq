@@ -19,7 +19,7 @@ spec:
       jsonPath: .status.referencingTemplates
       name: Templates
       type: integer
-    - description: Total node CRs (Templates * Rows)
+    - description: Number of desired nodes
       jsonPath: .status.desired
       name: Desired
       type: integer
@@ -194,7 +194,7 @@ spec:
                   syncInterval:
                     default: 30s
                     description: SyncInterval is how often to sync from the datasource
-                    pattern: ^[0-9]+(s|m|h)$
+                    pattern: ^[1-9][0-9]*(s|m|h)$
                     type: string
                   type:
                     description: 'Type selects the datasource engine: mysql, postgresql
@@ -298,9 +298,8 @@ spec:
                   type: object
                 type: array
               desired:
-                description: |-
-                  Desired is the total number of LynqNode CRs that should exist
-                  Calculated as: ReferencingTemplates * ActiveRows
+                description: Desired counts valid pairs of referencing LynqForms and
+                  active datasource rows.
                 format: int32
                 type: integer
               failed:

@@ -1,7 +1,7 @@
 ---
 title: "아키텍처"
 description: "Lynq는 CRD마다 컨트롤러를 하나씩 실행하고, 모든 리소스를 Server-Side Apply로 적용합니다. reconcile 과정, 드리프트 교정, 리소스 추적, 성능 설정을 설명합니다."
-source: "2eec69eb5238"
+source: "ba987ae08d40"
 ---
 Lynq는 CRD마다 하나씩 있는 컨트롤러 3개와, 모든 리소스를 Server-Side Apply로 적용하는 엔진으로 이루어집니다. LynqHub 컨트롤러는 행으로 LynqNode를 만들고, LynqNode 컨트롤러는 각 LynqNode의 리소스를 만듭니다.
 
@@ -92,8 +92,8 @@ sequenceDiagram
 `spec.source.syncInterval`(기본값 30초)마다 데이터베이스와 동기화합니다.
 
 1. 외부 데이터소스를 조회해 `activate` 값이 참인 행만 고릅니다.
-2. `referencingForms × activeRows`로 있어야 할 LynqNode를 계산합니다.
-3. 없는 LynqNode는 만들고, 있는 것은 업데이트하고, 남는 것은 삭제합니다. 삭제하기 전에는 삭제 사유를 `lynq.sh/delete-reason`에 기록합니다(`row-deleted`, `deactivated`, `form-unlinked`). 삭제 훅에서는 이 값을 `.deleteReason`으로 읽습니다.
+2. 활성 행과 허브를 참조하는 LynqForm의 유효한 조합으로 필요한 LynqNode 집합을 만듭니다.
+3. 유효한 조합의 LynqNode는 생성하거나 업데이트하고, 건너뛴 조합의 기존 노드는 그대로 둡니다. 행이 사라지거나 비활성화되거나, LynqForm이 허브를 더 이상 참조하지 않을 때 노드를 삭제합니다. 삭제하기 전에는 삭제 사유를 `lynq.sh/delete-reason`에 기록합니다(`row-deleted`, `deactivated`, `form-unlinked`). 삭제 훅에서는 이 값을 `.deleteReason`으로 읽습니다.
 4. LynqHub에 `NodeDeleting`, `NodeDeleted`, `NodeDeletionFailed` 이벤트를 기록합니다.
 5. `status.{referencingTemplates, desired, ready, failed}`를 업데이트합니다.
 
@@ -108,7 +108,7 @@ Go 템플릿 문법은 그보다 앞서, LynqForm을 만들거나 수정할 때 
 
 ### LynqNode 컨트롤러 [#lynqnode-controller]
 
-리소스를 실제로 만들고 업데이트하는 컨트롤러입니다. LynqNode가 생성되거나 수정될 때, 하위 리소스가 바뀔 때(`Owns()` watch), 그리고 30초마다 실행됩니다.
+LynqNode가 생성되거나 수정될 때, watch가 하위 리소스의 변경을 알릴 때, 예약된 시간이 됐을 때 컨트롤러가 실행됩니다. 각 reconcile에서는 다음 작업을 수행합니다.
 
 1. **finalizer 처리.** LynqNode가 삭제되면 `preDelete` 훅 실행, 리소스 정리, `postDelete` 훅 실행을 차례로 마친 뒤 finalizer(`lynqnode.operator.lynq.sh/finalizer`)를 제거합니다. [라이프사이클 훅](/docs/concepts/lifecycle-hooks)을 참고하세요.
 2. **템플릿 렌더링.** LynqNode의 데이터로 모든 리소스의 spec을 렌더링합니다.
@@ -198,7 +198,7 @@ Lynq는 같은 네임스페이스의 리소스 14종을 `Owns()`로 감시합니
 
 ### 재확인 주기 [#requeue-strategy]
 
-LynqNode는 30초마다 다시 큐에 들어갑니다(`RequeueAfter: 30s`). Deployment가 Ready가 되는 것 같은 하위 리소스의 status 변경을 watch 이벤트가 놓치더라도 30초 안에 LynqNode status에 반영됩니다.
+정상 LynqNode의 주기 점검은 10분 강제 재적용 주기에 맞춥니다. 리소스가 Ready가 되기를 기다리거나 적용을 재시도할 때는 30초 간격으로 확인합니다. 훅은 더 이른 확인을 요청할 수 있습니다. 하위 리소스의 watch 이벤트가 오면 주기와 관계없이 reconcile합니다.
 
 ## 함께 보기 [#see-also]
 

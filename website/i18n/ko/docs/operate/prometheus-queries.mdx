@@ -1,7 +1,7 @@
 ---
 title: "Prometheus 쿼리 예시"
 description: "Lynq 메트릭을 조회하는 PromQL 예시. LynqNode 상태, 충돌, 실패, reconcile 성능, LynqHub 상태, 용량을 확인합니다."
-source: "fd1f0283ab23"
+source: "a8c0cfa61aa8"
 ---
 LynqNode 상태, 충돌, 실패, reconcile 성능, LynqHub 상태, 용량을 확인하는 PromQL 쿼리를 모았습니다.
 
@@ -516,13 +516,13 @@ lynqnode_condition_status{type="Ready"} != 1 and lynqnode_condition_status{type=
 
 ### Reconcile 주기 [#requeue-monitoring]
 
-LynqNode는 30초마다 다시 reconcile됩니다(`RequeueAfter: 30s`). reconcile 빈도와 지연 시간을 확인하세요.
+준비 중이거나 실패한 LynqNode를 30초마다 확인합니다. 실행 중인 훅은 확인을 앞당길 수 있습니다. Ready 노드는 다음 10분 강제 재적용 시점에 다시 큐에 넣습니다. reconcile 빈도와 지연 시간을 확인하세요.
 
 ```promql
-# Reconciliation frequency (should show ~2 per minute per node in v1.1.4+)
+# Reconciliations per second, grouped by result
 rate(lynqnode_reconcile_duration_seconds_count[5m])
 
-# P50 latency (should remain low due to fast requeue)
+# P50 reconciliation duration
 histogram_quantile(0.50, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
 
 # P95 latency (watch for spikes > 30s)

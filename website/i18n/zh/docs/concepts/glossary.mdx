@@ -1,7 +1,7 @@
 ---
 title: "术语表"
 description: "Lynq 相关术语的定义：CRD、标签、注解、策略类型、模板函数，以及文档中用到的 Kubernetes 核心概念。"
-source: "db35af8cc604"
+source: "c796621f7a8b"
 ---
 本文档所用术语的定义。大多数条目附有详细说明页面的链接。
 
@@ -41,7 +41,7 @@ source: "db35af8cc604"
 
 **DeletionPolicy**：资源级策略，决定删除 LynqNode 时资源如何处理。`Delete`（默认）会设置 `ownerReference`，由 Kubernetes 垃圾回收删除资源；`Retain` 改用标签跟踪，资源留在集群里。采用哪种方式在创建资源时确定，而不是删除时。→ [策略](/docs/concepts/policies)
 
-**drift detection（漂移检测）**：发现并修正对受管资源的手动改动。Lynq 会响应子资源的 watch 事件，每 10 分钟重新应用一次全部资源（强制重新应用），并让每个 LynqNode 每 30 秒重新入队一次，刷新状态。
+**drift detection（漂移检测）**：发现并修正对受管资源的手动改动。Lynq 会响应子资源的 watch 事件，并每 10 分钟重新应用资源。
 
 ---
 
@@ -126,7 +126,7 @@ source: "db35af8cc604"
 
 **RecordOps**：Lynq 的用语，指通过数据库操作（INSERT、UPDATE、DELETE）变更基础设施。参见[基础设施即数据](#i)。
 
-**reconciliation（调谐）**：控制循环，把期望状态（模板和数据库中的行）与集群状态做比较，再应用差异。数据库同步、CRD 变更、子资源变更，或每 30 秒一次的定期重新入队都会触发。
+**reconciliation（调谐）**：将期望状态（模板和数据库行）与集群状态比较并应用差异的控制循环。数据库同步、自定义资源或其子资源的变化、定时检查都可以触发调谐。
 
 **revision（修订版本）**：LynqNode 的期望状态，包括资源、apply 钩子和行中的值。LynqForm 或行有变更，就产生新的修订版本；定期强制重新应用和漂移修正不会。apply 钩子在每个修订版本只运行一次。参见[生命周期钩子](/docs/concepts/lifecycle-hooks)。
 
