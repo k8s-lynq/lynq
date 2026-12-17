@@ -2,6 +2,7 @@ package kube
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,6 +18,8 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/tools/clientcmd/api"
 )
+
+var ErrSecretAccess = errors.New("Secret access is forbidden")
 
 // Lynq CRD GVRs
 var (
@@ -58,8 +61,8 @@ type Client struct {
 
 // gvrCacheEntry holds cached GVR info
 type gvrCacheEntry struct {
-	GVR           schema.GroupVersionResource
-	Namespaced    bool
+	GVR        schema.GroupVersionResource
+	Namespaced bool
 }
 
 // NewClient creates a new Kubernetes client
@@ -444,6 +447,9 @@ func (c *Client) discoverGVR(kind string) (gvrCacheEntry, error) {
 
 // GetResource gets a single resource by kind, name, namespace
 func (c *Client) GetResource(ctx context.Context, kind, name, namespace string) (*unstructured.Unstructured, error) {
+	if strings.EqualFold(kind, "Secret") {
+		return nil, ErrSecretAccess
+	}
 	if c.dynamic == nil {
 		return nil, fmt.Errorf("kubernetes client not initialized - no context selected")
 	}
@@ -478,7 +484,6 @@ func (c *Client) ListOrphanedResources(ctx context.Context, namespace string) (*
 		{Group: "apps", Version: "v1", Resource: "daemonsets"},
 		{Group: "", Version: "v1", Resource: "services"},
 		{Group: "", Version: "v1", Resource: "configmaps"},
-		{Group: "", Version: "v1", Resource: "secrets"},
 		{Group: "", Version: "v1", Resource: "serviceaccounts"},
 		{Group: "", Version: "v1", Resource: "persistentvolumeclaims"},
 		{Group: "batch", Version: "v1", Resource: "jobs"},

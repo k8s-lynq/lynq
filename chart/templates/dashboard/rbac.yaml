@@ -17,7 +17,6 @@ rules:
     resources:
       - services
       - configmaps
-      - secrets
       - persistentvolumeclaims
       - serviceaccounts
       - events
