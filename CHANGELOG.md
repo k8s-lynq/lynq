@@ -10,6 +10,10 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 ### Fixed
 - The Dashboard blocks Secret reads, hides Secret template values, and omits orphaned Secrets from topology. The Helm dashboard role no longer grants access to Secrets. In local mode, the server now listens on `127.0.0.1:8080` by default. Use `-addr` to override the address.
 - Lynq quotes MySQL table and column names in queries to prevent SQL injection through a LynqHub's table and value mappings. Queries now fail if `mysql.table` contains a backtick-quoted name or a SQL expression such as a subquery. Set `mysql.table` to the table name or `database.table` without backticks.
+- The Helm Dashboard role grants read access to LynqHub, LynqForm and LynqNode in the `operator.lynq.sh` API group. These views failed to load with the previous role.
+- The Dashboard lists the variables defined in a LynqHub's `extraValueMappings` on the LynqForm details page.
+- In local mode, a resource lookup already in progress keeps using the same cluster while the Dashboard switches kubeconfig contexts.
+- The Dashboard looks up managed resources in their expected API group. For a raw manifest with a known `apiVersion`, it uses that API group to distinguish kinds with the same name.
 
 ## [1.3.0] - 2026-12-14
 

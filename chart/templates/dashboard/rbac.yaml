@@ -9,7 +9,7 @@ metadata:
     app.kubernetes.io/component: dashboard
 rules:
   # Lynq CRDs - read-only access
-  - apiGroups: ["lynq.sh"]
+  - apiGroups: ["operator.lynq.sh"]
     resources: ["lynqhubs", "lynqforms", "lynqnodes"]
     verbs: ["get", "list", "watch"]
   # Core resources managed by LynqNode - read-only access

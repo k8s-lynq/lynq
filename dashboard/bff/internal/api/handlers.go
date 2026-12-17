@@ -227,6 +227,21 @@ func (h *Handler) GetNodeResources(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	manifestVersions := make(map[string]string)
+	manifests, _, _ := unstructured.NestedSlice(node.Object, "spec", "manifests")
+	for _, item := range manifests {
+		manifest, ok := item.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		id, _, _ := unstructured.NestedString(manifest, "id")
+		kind, _, _ := unstructured.NestedString(manifest, "spec", "kind")
+		version, _, _ := unstructured.NestedString(manifest, "spec", "apiVersion")
+		if id != "" && !strings.Contains(version, "{{") {
+			manifestVersions[id+"/"+kind] = version
+		}
+	}
+
 	var resources []map[string]interface{}
 	for _, resRaw := range appliedResourcesRaw {
 		resStr, ok := resRaw.(string)
@@ -240,7 +255,7 @@ func (h *Handler) GetNodeResources(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Fetch the actual resource
-		resource, err := h.kubeClient.GetResource(ctx, parsed.Kind, parsed.Name, parsed.Namespace)
+		resource, err := h.kubeClient.GetResource(ctx, parsed.Kind, parsed.Name, parsed.Namespace, manifestVersions[parsed.ID+"/"+parsed.Kind])
 		if err != nil {
 			// Include error info but continue
 			resources = append(resources, map[string]interface{}{
@@ -273,7 +288,7 @@ func (h *Handler) GetResource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resource, err := h.kubeClient.GetResource(r.Context(), kind, name, namespace)
+	resource, err := h.kubeClient.GetResource(r.Context(), kind, name, namespace, "")
 	if err != nil {
 		switch {
 		case errors.Is(err, kube.ErrSecretAccess):
@@ -316,26 +331,18 @@ func (h *Handler) GetFormDetails(w http.ResponseWriter, r *http.Request) {
 	// Get hubId to fetch available variables
 	hubId, _, _ := unstructured.NestedString(form.Object, "spec", "hubId")
 
-	var variables []string
-	// Default variables always available
-	variables = append(variables, "uid", "activate", "hubId", "templateRef")
+	variables := []string{"uid", "activate", "hubId", "templateRef"}
 
 	if hubId != "" {
 		// Try to get the hub to extract variable mappings (hub is in same namespace as form)
 		hub, err := h.kubeClient.GetHub(ctx, hubId, formNamespace)
 		if err == nil {
-			// Extract extraValueMappings
-			extraMappings, found, _ := unstructured.NestedSlice(hub.Object, "spec", "extraValueMappings")
-			if found {
-				for _, mapping := range extraMappings {
-					m, ok := mapping.(map[string]interface{})
-					if ok {
-						if variable, exists := m["variable"]; exists {
-							variables = append(variables, "."+variable.(string))
-						}
-					}
-				}
+			extraMappings, _, _ := unstructured.NestedStringMap(hub.Object, "spec", "extraValueMappings")
+			defaultCount := len(variables)
+			for key := range extraMappings {
+				variables = append(variables, "."+key)
 			}
+			sort.Strings(variables[defaultCount:])
 		}
 	}
 

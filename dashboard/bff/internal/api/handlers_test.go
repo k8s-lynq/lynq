@@ -1,11 +1,13 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,11 +15,9 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-func TestGetResourceRejectsSecretsBeforeKubernetesLookup(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Errorf("unexpected Kubernetes request: %s %s", r.Method, r.URL.Path)
-		w.WriteHeader(http.StatusInternalServerError)
-	}))
+func testRouter(t *testing.T, handler http.HandlerFunc) http.Handler {
+	t.Helper()
+	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	config := filepath.Join(t.TempDir(), "config")
 	if err := os.WriteFile(config, []byte(fmt.Sprintf(`apiVersion: v1
@@ -38,7 +38,14 @@ current-context: fake
 	if err != nil {
 		t.Fatal(err)
 	}
-	router := NewRouter(client, "local")
+	return NewRouter(client, "local")
+}
+
+func TestGetResourceRejectsSecretsBeforeKubernetesLookup(t *testing.T) {
+	router := testRouter(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected Kubernetes request: %s %s", r.Method, r.URL.Path)
+		w.WriteHeader(http.StatusInternalServerError)
+	})
 
 	for _, kind := range []string{"Secret", "secret"} {
 		t.Run(kind, func(t *testing.T) {
@@ -75,5 +82,85 @@ func TestJSONResponseRedactsSecretTemplates(t *testing.T) {
 	body := response.Body.String()
 	if strings.Contains(body, "sensitive") || !strings.Contains(body, `"mode":"visible"`) || !strings.Contains(body, `"id":"password"`) {
 		t.Fatalf("unexpected redacted response: %s", body)
+	}
+}
+
+func TestFormDetailsListsHubMappingKeys(t *testing.T) {
+	router := testRouter(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/apis/operator.lynq.sh/v1/namespaces/default/lynqforms/web":
+			fmt.Fprint(w, `{"apiVersion":"operator.lynq.sh/v1","kind":"LynqForm","metadata":{"name":"web","namespace":"default"},"spec":{"hubId":"customers"}}`)
+		case "/apis/operator.lynq.sh/v1/namespaces/default/lynqhubs/customers":
+			fmt.Fprint(w, `{"apiVersion":"operator.lynq.sh/v1","kind":"LynqHub","spec":{"extraValueMappings":{"region":"db_region","plan":"db_plan"}}}`)
+		default:
+			t.Errorf("unexpected Kubernetes request: %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	})
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/forms/web/details?namespace=default", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("got HTTP %d, want 200: %s", response.Code, response.Body.String())
+	}
+	var details struct {
+		Variables []string `json:"variables"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &details); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"uid", "activate", "hubId", "templateRef", ".plan", ".region"}
+	if !slices.Equal(details.Variables, want) {
+		t.Errorf("variables = %v, want %v", details.Variables, want)
+	}
+}
+
+func TestNodeResourcesUseManifestAPIGroupWhenKindIsShared(t *testing.T) {
+	router := testRouter(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/apis/operator.lynq.sh/v1/namespaces/default/lynqnodes/tenant":
+			fmt.Fprint(w, `{
+				"apiVersion":"operator.lynq.sh/v1","kind":"LynqNode",
+				"spec":{"manifests":[{"id":"custom","spec":{"apiVersion":"example.io/v1","kind":"ConfigMap"}}]},
+				"status":{"appliedResources":["ConfigMap/default/settings@standard","ConfigMap/default/settings@custom"]}
+			}`)
+		case "/api":
+			fmt.Fprint(w, `{"kind":"APIVersions","versions":["v1"]}`)
+		case "/api/v1":
+			fmt.Fprint(w, `{"kind":"APIResourceList","groupVersion":"v1","resources":[{"name":"configmaps","kind":"ConfigMap","namespaced":true}]}`)
+		case "/apis":
+			fmt.Fprint(w, `{"kind":"APIGroupList","groups":[{"name":"example.io","versions":[{"groupVersion":"example.io/v1","version":"v1"}]}]}`)
+		case "/apis/example.io/v1":
+			fmt.Fprint(w, `{"kind":"APIResourceList","groupVersion":"example.io/v1","resources":[{"name":"configmaps","kind":"ConfigMap","namespaced":true}]}`)
+		case "/api/v1/namespaces/default/configmaps/settings":
+			fmt.Fprint(w, `{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"settings"}}`)
+		case "/apis/example.io/v1/namespaces/default/configmaps/settings":
+			fmt.Fprint(w, `{"apiVersion":"example.io/v1","kind":"ConfigMap","metadata":{"name":"settings"}}`)
+		default:
+			t.Errorf("unexpected Kubernetes request: %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	})
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/nodes/tenant/resources?namespace=default", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("got HTTP %d, want 200: %s", response.Code, response.Body.String())
+	}
+	type resource struct {
+		ID         string `json:"_id"`
+		APIVersion string `json:"apiVersion"`
+	}
+	var result struct {
+		Items []resource `json:"items"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	want := []resource{{ID: "standard", APIVersion: "v1"}, {ID: "custom", APIVersion: "example.io/v1"}}
+	if !slices.Equal(result.Items, want) {
+		t.Errorf("items = %+v, want %+v", result.Items, want)
 	}
 }
