@@ -72,6 +72,8 @@ Import `config/monitoring/grafana-dashboard.json` with **Dashboards → Import**
 
 <MetricsTable />
 
+When a LynqNode finishes deleting, Lynq removes its Prometheus series from the metrics endpoint. This applies to series labeled with `lynqnode` and `namespace`.
+
 `hub_ready` counts LynqNodes with `Ready=True`. `hub_failed` counts nodes that need an operator: failed or conflicted resources, or `Degraded`. A node that is rolling out or recovering lost pods is in neither, so `hub_desired - hub_ready - hub_failed` is the number still progressing. The `lynqform_rollout_*` metrics exist since v1.1.16.
 
 For PromQL queries using these metrics, see [Prometheus Query Examples](/docs/operate/prometheus-queries).
