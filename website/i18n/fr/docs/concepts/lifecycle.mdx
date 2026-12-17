@@ -1,7 +1,7 @@
 ---
 title: "Cycle de vie des ressources"
 description: "Comment Lynq suit les ressources qu’il gère : labels de suivi, marqueurs de ressource orpheline, finalizers, ressources d’un autre namespace et prédicats des watches."
-source: "4332aa0ebcab"
+source: "098751bba41a"
 ---
 Lynq suit les ressources qu’il gère à l’aide de labels, d’annotations, d’`ownerReferences` et de finalizers. Il s’en sert pour les nettoyer, les conserver ou les reprendre en charge, y compris dans d’autres namespaces.
 
@@ -213,7 +213,7 @@ Les deux partagent le même prédicat. Il laisse passer une mise à jour quand c
 
 Les autres mises à jour sont écartées : un `resourceVersion` qui change seul, la réécriture d’une annotation `lynq.sh/*`, ou un changement de status sur tout autre type de ressource.
 
-Chaque LynqNode est aussi remis en file toutes les 30 secondes. Si le status d’une ressource enfant change sans qu’aucun événement de watch le signale (un Deployment qui devient prêt, par exemple), le LynqNode l’apprend en 30 secondes au plus.
+La vérification périodique d’un LynqNode en bon état suit le cycle de réapplication forcée de 10 minutes. En attendant qu’une ressource soit prête ou lors d’une nouvelle tentative d’application, la vérification a lieu toutes les 30 secondes. Les hooks peuvent avancer la prochaine vérification. Les événements de watch des ressources enfants déclenchent aussi une réconciliation.
 
 ---
 

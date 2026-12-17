@@ -1,7 +1,7 @@
 ---
 title: "성능 튜닝"
 description: "LynqNode 수백 개를 운영할 때 필요한 Lynq 튜닝 방법. 동기화 주기, 준비 제한 시간, 생성 정책, 템플릿 구성, 리소스 limit과 지켜볼 메트릭을 다룹니다."
-source: "04764ec32e40"
+source: "0e0910683a47"
 ---
 LynqNode를 수백 개 운영한다면 동기화 주기, 준비 제한 시간, 템플릿 구성, 컨트롤러 리소스를 조정하세요.
 
@@ -10,7 +10,7 @@ LynqNode를 수백 개 운영한다면 동기화 주기, 준비 제한 시간, �
 Lynq의 reconcile은 네 가지 방식으로 실행됩니다.
 
 1. **이벤트**: 하위 리소스의 spec이나 `lynq.sh/*` 이외의 어노테이션이 바뀌거나 LynqNode가 바뀌면 `Owns()` watch가 reconcile을 시작합니다.
-2. **30초 주기**: LynqNode마다 30초에 한 번 다시 reconcile합니다. 그래서 하위 리소스의 상태가 30초 안에 `readyResources`와 `failedResources`에 반영됩니다.
+2. **주기적 준비 상태 확인**. 준비 중이거나 실패한 LynqNode를 30초마다 확인합니다. 실행 중인 훅은 확인을 앞당길 수 있습니다.
 3. **강제 재적용(`ForceReapplyInterval`, 10분)**: LynqNode마다 리소스별 건너뛰기 검사 없이 모든 하위 리소스를 다시 적용합니다. watch가 놓친 드리프트를 여기서 교정합니다.
 4. **데이터소스 동기화(`syncInterval`, 기본값 30초)**: LynqHub가 행을 읽어 LynqNode를 업데이트합니다.
 

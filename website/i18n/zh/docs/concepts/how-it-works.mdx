@@ -1,7 +1,7 @@
 ---
 title: "架构"
 description: "Lynq 的每个 CRD 对应一个控制器，所有资源都通过 Server-Side Apply 写入。本页介绍调谐流程、漂移修正、资源跟踪和性能设置。"
-source: "2eec69eb5238"
+source: "ba987ae08d40"
 ---
 Lynq 由三个控制器和一个应用引擎组成。每个 CRD 对应一个控制器，应用引擎用 Server-Side Apply 写入所有资源。LynqHub 控制器把行变成 LynqNode，LynqNode 控制器再把 LynqNode 变成资源。
 
@@ -92,8 +92,8 @@ sequenceDiagram
 按 `spec.source.syncInterval`（默认 30 秒）同步数据库：
 
 1. 查询外部数据源，筛选 `activate` 为真的行
-2. 计算应有的 LynqNode：`referencingForms × activeRows`
-3. 创建缺少的 LynqNode CR，更新已有的，删除多余的。删除之前，先把原因（`row-deleted`、`deactivated` 或 `form-unlinked`）写入 `lynq.sh/delete-reason`，删除钩子可通过 `.deleteReason` 读取
+2. 根据启用行和引用该 hub 的 LynqForm 的有效组合，计算期望的 LynqNode 集合。
+3. 为有效组合创建或更新 LynqNode CR。跳过的组合如果已有节点，则保留原样。对应的行消失或停用，或 LynqForm 不再引用该 hub 时，删除节点。删除之前，先把原因（`row-deleted`、`deactivated` 或 `form-unlinked`）写入 `lynq.sh/delete-reason`，删除钩子可通过 `.deleteReason` 读取
 4. 在 LynqHub 上记录事件：`NodeDeleting`、`NodeDeleted`、`NodeDeletionFailed`
 5. 更新 `status.{referencingTemplates, desired, ready, failed}`
 
@@ -108,7 +108,7 @@ Go 模板语法检查得更早：创建或更新 LynqForm 时，由它的校验 
 
 ### LynqNode 控制器 [#lynqnode-controller]
 
-负责创建和更新资源。LynqNode 创建或更新时、子资源变化时（`Owns()` watch），以及每隔 30 秒，它都会运行：
+LynqNode 创建或更新时、watch 收到子资源变更时，以及定时检查到期时，控制器都会运行。每次调谐依次执行以下步骤。
 
 1. **处理 finalizer**：删除时，先运行 `preDelete` 钩子，清理资源，再运行 `postDelete` 钩子，最后移除 finalizer（`lynqnode.operator.lynq.sh/finalizer`）。参见[生命周期钩子](/docs/concepts/lifecycle-hooks)。
 2. **渲染模板**：用 LynqNode 的数据渲染每个资源的 spec。
@@ -196,7 +196,7 @@ Lynq 用 `Owns()` watch 同一命名空间内的 14 种资源，用基于标签�
 
 ### 重新入队 [#requeue-strategy]
 
-每个 LynqNode 还会每 30 秒重新入队一次（`RequeueAfter: 30s`）。即使 watch 没有上报某个子资源的状态变化（例如 Deployment 就绪），LynqNode 的状态也会在 30 秒内更新。
+健康的 LynqNode 在每 10 分钟一次的强制重新应用时接受定期检查。等待资源就绪或重试应用时，每 30 秒检查一次。钩子可以要求提前检查。 收到子资源的 watch 事件时也会触发调谐。
 
 ## 另请参阅 [#see-also]
 

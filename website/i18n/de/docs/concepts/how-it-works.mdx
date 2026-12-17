@@ -1,7 +1,7 @@
 ---
 title: "Architektur"
 description: "Lynq hat einen Controller pro CRD und schreibt jede Ressource per Server-Side Apply. Wie Reconcile, Drift-Korrektur und das Tracking von Ressourcen ablaufen und was die Performance bestimmt."
-source: "2eec69eb5238"
+source: "ba987ae08d40"
 ---
 Lynq besteht aus drei Controllern, einem für jede CRD, und einer Apply-Engine, die jede Ressource per Server-Side Apply schreibt. Der LynqHub-Controller macht aus Zeilen LynqNodes, der LynqNode-Controller macht aus jedem LynqNode Ressourcen.
 
@@ -92,8 +92,8 @@ sequenceDiagram
 Er synchronisiert die Datenbank im Takt von `spec.source.syncInterval` (Standard: 30 s):
 
 1. Er fragt die externe Datenquelle ab und behält die Zeilen, deren `activate` wahr ist.
-2. Er berechnet, welche LynqNodes es geben soll: `referencingForms × activeRows`.
-3. Er legt fehlende LynqNode-CRs an, aktualisiert vorhandene und löscht überzählige. Bevor er einen LynqNode löscht, hält er in `lynq.sh/delete-reason` den Grund fest (`row-deleted`, `deactivated` oder `form-unlinked`). Delete-Hooks lesen ihn als `.deleteReason`.
+2. Ermittelt die gewünschten LynqNodes aus den gültigen Kombinationen aktiver Zeilen mit LynqForms, die auf den Hub verweisen.
+3. Er legt LynqNode-CRs für gültige Kombinationen an oder aktualisiert sie. Vorhandene Nodes für übersprungene Kombinationen bleiben unverändert. Fehlt die Zeile, wird sie inaktiv oder verweist das Formular nicht mehr auf den Hub, löscht er den Node. Bevor er einen LynqNode löscht, hält er in `lynq.sh/delete-reason` den Grund fest (`row-deleted`, `deactivated` oder `form-unlinked`). Delete-Hooks lesen ihn als `.deleteReason`.
 4. Er schreibt Events an den LynqHub: `NodeDeleting`, `NodeDeleted`, `NodeDeletionFailed`.
 5. Er aktualisiert `status.{referencingTemplates, desired, ready, failed}`.
 
@@ -108,7 +108,7 @@ Die Go-Template-Syntax prüft schon vorher der validierende Webhook, sobald eine
 
 ### LynqNode-Controller [#lynqnode-controller]
 
-Dieser Controller legt die Ressourcen an und aktualisiert sie. Er läuft, wenn ein LynqNode angelegt oder geändert wird, wenn sich eine untergeordnete Ressource ändert (`Owns()`-Watches), und alle 30 Sekunden:
+Der Controller läuft, wenn ein LynqNode angelegt oder geändert wird, ein Watch eine Änderung an einer untergeordneten Ressource meldet oder der Timer abläuft. Jeder Reconcile durchläuft diese Schritte.
 
 1. **Finalizer.** Beim Löschen führt er die `preDelete`-Hooks aus, räumt die Ressourcen auf, führt die `postDelete`-Hooks aus und entfernt dann den Finalizer (`lynqnode.operator.lynq.sh/finalizer`). Siehe [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks).
 2. **Templates.** Er rendert jede Ressourcen-Spec mit den Daten des LynqNodes.
@@ -198,7 +198,7 @@ Dazu gehören Replica-Zahlen und Conditions bei Deployments, StatefulSets und Da
 
 ### Regelmäßiger Requeue [#requeue-strategy]
 
-Jeder LynqNode kommt außerdem alle 30 Sekunden wieder in die Queue (`RequeueAfter: 30s`). So steht eine Statusänderung (etwa ein Deployment, das Ready wird) spätestens nach 30 Sekunden im Status des LynqNodes, auch wenn kein Watch-Event sie gemeldet hat.
+Bei einem fehlerfreien LynqNode findet die regelmäßige Prüfung zusammen mit dem Force-Reapply im 10-Minuten-Takt statt. Solange eine Ressource noch nicht Ready ist oder erneut angewendet wird, prüft der Controller alle 30 Sekunden. Hooks können eine frühere Prüfung anfordern. Auch Watch-Events untergeordneter Ressourcen lösen einen Reconcile aus.
 
 ## Siehe auch [#see-also]
 

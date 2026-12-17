@@ -1,7 +1,7 @@
 ---
 title: "Sintaxe dos templates"
 description: "Referência da sintaxe dos templates do Lynq: variáveis disponíveis, funções próprias (toHost, trunc63, sha1sum, fromJson), a biblioteca Sprig e técnicas para templates maiores."
-source: "16834daceff0"
+source: "62745f6d5c09"
 ---
 Os templates do Lynq são `text/template` do Go, com a biblioteca Sprig e algumas funções próprias. As variáveis são as colunas mapeadas da linha e os nomes do LynqHub e do LynqForm.
 
@@ -103,7 +103,7 @@ env:
 
 ### `trunc63(s)` [#trunc63s]
 
-Corta a string em 63 caracteres, o limite de nomes do Kubernetes:
+Corta o texto em 63 caracteres, o limite para nomes no Kubernetes, e remove `-`, `.` e `_` do fim.
 
 ```yaml
 nameTemplate: "{{ printf \"%s-%s-deployment\" .uid .region | trunc63 }}"
@@ -227,9 +227,11 @@ Acontece em dois lugares. Quando cria ou atualiza um LynqNode, o controller do L
 
 A `spec` do recurso continua como template no LynqNode. Quando aplica o recurso, o controller do LynqNode lê as variáveis nas annotations do LynqNode e renderiza as strings da `spec`. O Lynq usa os valores das linhas como dados e nunca os avalia como templates. Se o valor renderizado de `targetNamespace` contém `{{`, a renderização do recurso falha.
 
+O Lynq também renderiza strings dentro de arrays aninhados.
+
 ### 3. Apply [#3-resource-application]
 
-O recurso renderizado é aplicado no Kubernetes com server-side apply e `fieldManager: lynq-operator`.
+A estratégia `apply` usa Server-Side Apply. As três estratégias (`apply`, `merge` e `replace`) escrevem com `fieldManager: lynq-operator`.
 
 ---
 

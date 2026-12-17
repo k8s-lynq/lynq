@@ -398,25 +398,25 @@ func (h *hubHarness) setForms(names ...string) {
 
 // sync runs one hub sync as the controller would: Reconcile, repeated while it asks for an
 // immediate requeue (the first reconcile only adds the finalizer). It returns the events
-// recorded during the sync and Reconcile's error.
-func (h *hubHarness) sync() ([]string, error) {
+// recorded during the sync and Reconcile's result and error.
+func (h *hubHarness) sync() ([]string, ctrl.Result, error) {
 	h.t.Helper()
 	req := ctrl.Request{NamespacedName: types.NamespacedName{Namespace: harnessNamespace, Name: harnessHub}}
 	var err error
+	var res ctrl.Result
 	for i := 0; i < 3; i++ {
-		var res ctrl.Result
 		res, err = h.hub.Reconcile(h.ctx, req)
 		if err != nil || !res.Requeue { //nolint:staticcheck // Reconcile still returns Requeue
 			break
 		}
 	}
-	return h.events(), err
+	return h.events(), res, err
 }
 
 // mustSync is sync for a sync that must succeed.
 func (h *hubHarness) mustSync() []string {
 	h.t.Helper()
-	events, err := h.sync()
+	events, _, err := h.sync()
 	require.NoError(h.t, err)
 	return events
 }

@@ -83,7 +83,7 @@ status:
     status: "True"
     reason: DatabaseConnected
     message: "Successfully connected to database and queried node data"
-  desired: 10          # activeRows × referencingForms
+  desired: 10          # Valid pairs of active rows and referencing LynqForms
   ready: 10
   referencingTemplates: 2
 ```
@@ -259,7 +259,7 @@ deployments:
     timeoutSeconds: 600  # default is 300
 ```
 
-The `Ready` condition returns to `True` once all resources are ready. The LynqNode status is updated every 30 seconds, and on each watched change to a child resource.
+The `Ready` condition returns to `True` once all resources are ready. While the node is waiting, the controller checks on watch events and every 30 seconds.
 
 ### Symptom: `Resource not ready after timeout`
 

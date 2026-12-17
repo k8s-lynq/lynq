@@ -53,6 +53,9 @@ removes what a LynqForm no longer names. Code: `internal/apply/ssa.go`, `reconci
   until `conflictPolicy: Force` or someone gives the field back. Observed on kind with v1.1.23.
 - A nil `lastFullReconcileAt` means "stamp now, force one interval later". It is nil on a new node
   or one that predates the field, so forcing at once would re-apply every node after that upgrade.
+- A Ready node with synced hooks and no pending errors requeues at the next force-reapply
+  deadline. Watch events can still start a reconcile. Nodes waiting for a resource or retrying
+  an apply error requeue in 30 seconds, and an active hook can request an earlier check.
 
 ## Conflicts
 

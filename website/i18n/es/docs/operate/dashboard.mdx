@@ -1,7 +1,7 @@
 ---
 title: "Dashboard"
 description: "Instala y configura Lynq Dashboard, una interfaz web de solo lectura que muestra la topología Hub, Form y Node y el estado de los recursos, y se actualiza cada 30 segundos."
-source: "46889dbb7f0e"
+source: "2780b948aac4"
 ---
 Lynq Dashboard es una interfaz web que muestra la topología Hub → Form → Node y el estado de los recursos. Úsalo para encontrar nodos en Degraded y revisar los recursos que causan el problema.
 
@@ -34,6 +34,8 @@ y, en `troubleshoot`, los tres LynqForms de
 **Topology** dibuja Hub → Form → Node. El color de cada nodo indica su estado.
 
 El Dashboard oculta el contenido de los Secrets. La vista Topology excluye los Secrets huérfanos.
+
+El Dashboard reutiliza la lista de recursos huérfanos de todo el clúster durante un máximo de un minuto entre peticiones de topología.
 
 <DashboardShot
   name="topology"

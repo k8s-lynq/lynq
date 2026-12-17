@@ -41,7 +41,7 @@
   "DependIds lists IDs of resources that must be ready before this resource is created": "需要先就绪的资源的 ID 列表，就绪后才会创建该资源",
   "Deployments are the resolved Deployment resources": "渲染后的 Deployment",
   "Deployments defines Deployment resources to create": "要创建的 Deployment",
-  "Desired is the total number of LynqNode CRs that should exist Calculated as: ReferencingTemplates * ActiveRows": "应有的 LynqNode 总数，等于引用此 LynqHub 的 LynqForm 数 × 启用的行数",
+  "Desired counts valid pairs of referencing LynqForms and active datasource rows.": "Desired 统计引用该 hub 的 LynqForm 与数据源中启用行的有效组合数。",
   "DesiredResources is the total number of resources": "资源总数",
   "Do not edit LynqNodes. The condition message has the parse error; the next hub sync rewrites the annotations from the row.": "不要手动编辑 LynqNode。condition 的消息里有具体的解析错误；LynqHub 下一次同步时，会根据行数据重新写入这些注解。",
   "Duration of LynqNode lifecycle hook runs in seconds": "LynqNode 生命周期钩子的运行时长（秒）",
@@ -225,6 +225,6 @@
   "parses a JSON string into a generic interface (map or slice)": "将 JSON 字符串解析为 map 或 slice",
   "reason contains a programmatic identifier indicating the reason for the condition's last transition. Producers of specific condition types may define expected values and meanings for this field, and whether the values are considered a guaranteed API. The value should be a CamelCase string. This field may not be empty.": "condition 上一次变化的原因，供程序识别。各 condition 类型可以自行规定该字段的取值和含义，以及这些取值是否作为稳定 API 提供保证。须为 CamelCase 字符串，不能为空。",
   "status of the condition, one of True, False, Unknown.": "condition 的状态，取值为 True、False 或 Unknown。",
-  "truncates a string to 63 characters (Kubernetes label/name limit)": "将字符串截断到 63 个字符（Kubernetes 标签和名称的长度上限）",
+  "truncates a string to 63 bytes and trims trailing name separators.": "将字符串截断到 63 字节，并去掉末尾的名称分隔符。",
   "type of condition in CamelCase or in foo.example.com/CamelCase.": "condition 的类型，格式为 CamelCase 或 foo.example.com/CamelCase。"
 }

@@ -1,7 +1,7 @@
 ---
 title: "대시보드"
 description: "LynqHub, LynqForm, LynqNode의 연결 관계와 리소스 상태를 30초마다 갱신해 보여 주는 읽기 전용 웹 UI, Lynq 대시보드를 설치하고 설정하는 방법."
-source: "46889dbb7f0e"
+source: "2780b948aac4"
 ---
 Lynq 대시보드는 Hub → Form → Node의 연결 관계와 리소스 상태를 보여 주는 웹 UI입니다. Degraded인 LynqNode를 찾고, 원인이 된 리소스까지 바로 확인할 수 있습니다.
 
@@ -34,6 +34,8 @@ Docker로 실행하면 약 2분, Kubernetes 클러스터에 배포하면 약 10�
 **Topology**는 Hub → Form → Node를 그래프로 보여 줍니다. LynqNode의 색은 상태를 나타냅니다.
 
 대시보드는 Secret 내용을 숨깁니다. 토폴로지에서는 고아 Secret을 제외합니다.
+
+대시보드는 토폴로지 요청 사이에 클러스터 전체의 고아 리소스 목록을 최대 1분 동안 재사용합니다.
 
 <DashboardShot
   name="topology"

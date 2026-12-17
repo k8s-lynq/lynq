@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -53,7 +54,7 @@ type Client struct {
 	active         *clusterContext
 }
 
-// A context owns its clients and discovery cache for the lifetime of in-flight lookups.
+// A context owns its clients and caches for the lifetime of in-flight lookups.
 type clusterContext struct {
 	dynamic      dynamic.Interface
 	discovery    discovery.DiscoveryInterface
@@ -61,6 +62,9 @@ type clusterContext struct {
 	name         string
 	gvrCache     map[resourceLookup]gvrCacheEntry
 	gvrCacheMu   sync.RWMutex
+	orphanMu     sync.Mutex
+	orphans      *unstructured.UnstructuredList
+	orphansUntil time.Time
 }
 
 type resourceLookup struct {
@@ -493,11 +497,22 @@ func (c *Client) GetResource(ctx context.Context, kind, name, namespace, apiVers
 	return active.dynamic.Resource(entry.GVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
 }
 
-// ListOrphanedResources lists resources with lynq.sh/orphaned=true label
+// ListOrphanedResources lists resources with lynq.sh/orphaned=true label.
 func (c *Client) ListOrphanedResources(ctx context.Context, namespace string) (*unstructured.UnstructuredList, error) {
 	active := c.snapshot()
 	if active.dynamic == nil {
 		return nil, fmt.Errorf("kubernetes client not initialized - no context selected")
+	}
+
+	// Topology polling shares one short-lived cluster-wide list per kubeconfig context.
+	started := time.Now()
+	if namespace == "" {
+		active.orphanMu.Lock()
+		list, until := active.orphans, active.orphansUntil
+		active.orphanMu.Unlock()
+		if started.Before(until) {
+			return list.DeepCopy(), nil
+		}
 	}
 
 	// Get common resource types that Lynq manages
@@ -520,6 +535,7 @@ func (c *Client) ListOrphanedResources(ctx context.Context, namespace string) (*
 		Items: []unstructured.Unstructured{},
 	}
 
+	complete := true
 	for _, gvr := range resourceTypes {
 		var list *unstructured.UnstructuredList
 		var err error
@@ -530,11 +546,21 @@ func (c *Client) ListOrphanedResources(ctx context.Context, namespace string) (*
 		}
 		if err != nil {
 			// Skip resources that don't exist or can't be accessed
+			complete = false
 			continue
 		}
 		result.Items = append(result.Items, list.Items...)
 	}
 
+	if namespace == "" && complete {
+		snapshot := result.DeepCopy()
+		until := started.Add(time.Minute)
+		active.orphanMu.Lock()
+		if until.After(active.orphansUntil) {
+			active.orphans, active.orphansUntil = snapshot, until
+		}
+		active.orphanMu.Unlock()
+	}
 	return result, nil
 }
 

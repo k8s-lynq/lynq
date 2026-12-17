@@ -1,7 +1,7 @@
 ---
 title: "故障排查"
 description: "按现象诊断 Lynq 的问题：TLS 错误、LynqHub 同步失败、LynqNode 没有创建、资源生命周期问题和性能问题。"
-source: "35e25c3e663f"
+source: "61aeb46700c4"
 ---
 找到与你遇到的现象对应的章节，按步骤诊断。
 
@@ -84,7 +84,7 @@ status:
     status: "True"
     reason: DatabaseConnected
     message: "Successfully connected to database and queried node data"
-  desired: 10          # activeRows × referencingForms
+  desired: 10          # Valid pairs of active rows and referencing LynqForms
   ready: 10
   referencingTemplates: 2
 ```
@@ -260,7 +260,7 @@ deployments:
     timeoutSeconds: 600  # default is 300
 ```
 
-所有资源就绪后，`Ready` condition 会恢复为 `True`。LynqNode 的状态每 30 秒更新一次，watch 到子资源变化时也会更新。
+所有资源就绪后，`Ready` condition 会恢复为 `True`。等待就绪时，控制器每 30 秒检查一次，收到 watch 事件时也会检查。
 
 ### 现象：`Resource not ready after timeout` [#symptom-resource-not-ready-after-timeout]
 

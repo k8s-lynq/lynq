@@ -118,7 +118,7 @@ type DataSource struct {
 
 	// SyncInterval is how often to sync from the datasource
 	// +kubebuilder:validation:Required
-	// +kubebuilder:validation:Pattern=`^[0-9]+(s|m|h)$`
+	// +kubebuilder:validation:Pattern=`^[1-9][0-9]*(s|m|h)$`
 	// +kubebuilder:default="30s"
 	SyncInterval string `json:"syncInterval"`
 
@@ -177,8 +177,7 @@ type LynqHubStatus struct {
 	// +optional
 	ReferencingTemplates int32 `json:"referencingTemplates,omitempty"`
 
-	// Desired is the total number of LynqNode CRs that should exist
-	// Calculated as: ReferencingTemplates * ActiveRows
+	// Desired counts valid pairs of referencing LynqForms and active datasource rows.
 	// +optional
 	Desired int32 `json:"desired,omitempty"`
 
@@ -200,7 +199,7 @@ type LynqHubStatus struct {
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:printcolumn:name="Templates",type="integer",JSONPath=".status.referencingTemplates",description="Number of referencing templates"
-// +kubebuilder:printcolumn:name="Desired",type="integer",JSONPath=".status.desired",description="Total node CRs (Templates * Rows)"
+// +kubebuilder:printcolumn:name="Desired",type="integer",JSONPath=".status.desired",description="Number of desired nodes"
 // +kubebuilder:printcolumn:name="Ready",type="integer",JSONPath=".status.ready",description="Number of ready nodes"
 // +kubebuilder:printcolumn:name="Failed",type="integer",JSONPath=".status.failed",description="Number of failed nodes"
 // +kubebuilder:printcolumn:name="Conditions",type="string",JSONPath=".status.conditions[?(@.type=='Ready')].reason",description="Condition reason"

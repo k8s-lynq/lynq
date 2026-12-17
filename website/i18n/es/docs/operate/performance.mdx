@@ -1,7 +1,7 @@
 ---
 title: "Optimizar el rendimiento"
 description: "Ajusta Lynq para cientos de LynqNodes: intervalo de sincronización, tiempos de espera, política de creación, diseño de las plantillas, límites de recursos y métricas que conviene vigilar."
-source: "04764ec32e40"
+source: "0e0910683a47"
 ---
 Si gestionas cientos de LynqNodes, puedes ajustar el intervalo de sincronización, los tiempos de espera, el diseño de las plantillas y los recursos del controlador.
 
@@ -10,7 +10,7 @@ Si gestionas cientos de LynqNodes, puedes ajustar el intervalo de sincronizació
 Lynq reconcilia por cuatro vías:
 
 1. **Por eventos**: los watches de `Owns()` se activan cuando cambia el LynqNode o cuando cambia el spec de un recurso hijo o una de sus anotaciones (salvo las `lynq.sh/*`).
-2. **Periódica (30 segundos)**: cada LynqNode vuelve a la cola cada 30 segundos, así que el estado de sus recursos tarda como mucho 30 segundos en verse en `readyResources` y `failedResources`.
+2. **Comprobaciones periódicas**. Los LynqNodes pendientes o con fallos se comprueban cada 30 segundos. Un hook en ejecución puede adelantar la comprobación.
 3. **Reaplicación forzada (`ForceReapplyInterval`, 10 minutos)**: cada LynqNode reaplica todos sus recursos sin comprobar si puede omitir alguno. Así se corrigen las desviaciones que los watches no detectaron.
 4. **Sincronización con la fuente de datos (`syncInterval`, 30 segundos de forma predeterminada)**: el LynqHub lee las filas y actualiza sus LynqNodes.
 

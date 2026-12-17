@@ -35,6 +35,8 @@ and the three deliberately broken LynqForms of
 
 The Dashboard hides Secret contents. The topology omits orphaned Secrets.
 
+The Dashboard reuses the cluster-wide list of orphaned resources for up to one minute between topology requests.
+
 <DashboardShot
   name="topology"
   alt="Lynq Dashboard Topology view. Two LynqHubs named customers: the one in namespace customers has 2 of 2 nodes ready, acme-web and gamma-web under the web LynqForm; the one in troubleshoot has 1 of 6 ready, under the typo, slow and settings LynqForms, and its failed nodes are red."

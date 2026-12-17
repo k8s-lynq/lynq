@@ -18,16 +18,20 @@ package controller
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"k8s.io/apimachinery/pkg/api/errors"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
+	"github.com/k8s-lynq/lynq/internal/datasource"
 )
 
 var _ = Describe("LynqHub Controller", func() {
@@ -45,7 +49,7 @@ var _ = Describe("LynqHub Controller", func() {
 		BeforeEach(func() {
 			By("creating the custom resource for the Kind LynqHub")
 			err := k8sClient.Get(ctx, typeNamespacedName, lynqhub)
-			if err != nil && errors.IsNotFound(err) {
+			if apierrors.IsNotFound(err) {
 				resource := &lynqv1.LynqHub{
 					ObjectMeta: metav1.ObjectMeta{
 						Name:      resourceName,
@@ -83,29 +87,33 @@ var _ = Describe("LynqHub Controller", func() {
 			By("Cleanup the specific resource instance LynqHub")
 			Expect(k8sClient.Delete(ctx, resource)).To(Succeed())
 		})
-		It("should successfully reconcile the resource", func() {
+		It("reports a datasource failure and retries on the sync interval", func() {
 			By("Reconciling the created resource")
+			table := newFakeTable("id", "url", "isActive")
+			table.setQueryErr(errors.New("datasource unavailable"))
+			pool := datasource.NewPoolWithFactory(table.factory)
+			DeferCleanup(pool.CloseAll)
 			controllerReconciler := &LynqHubReconciler{
-				Client:   k8sClient,
-				Scheme:   k8sClient.Scheme(),
-				Recorder: &fakeRecorder{},
+				Client:         k8sClient,
+				Scheme:         k8sClient.Scheme(),
+				Recorder:       &fakeRecorder{},
+				DatasourcePool: pool,
 			}
 
 			// First reconciliation adds finalizer
+			_, err := controllerReconciler.Reconcile(ctx, reconcile.Request{
+				NamespacedName: typeNamespacedName,
+			})
+			Expect(err).NotTo(HaveOccurred())
+
+			// The next reconcile sees the failed datasource query.
 			result, err := controllerReconciler.Reconcile(ctx, reconcile.Request{
 				NamespacedName: typeNamespacedName,
 			})
 			Expect(err).NotTo(HaveOccurred())
-			Expect(result.RequeueAfter).To(Equal(result.RequeueAfter))
-
-			// Second reconciliation attempts database connection
-			_, err = controllerReconciler.Reconcile(ctx, reconcile.Request{
-				NamespacedName: typeNamespacedName,
-			})
-			// In test environment without MySQL, we expect a database connection error
-			// The reconciler should handle this gracefully and requeue
-			Expect(err).To(HaveOccurred())
-			Expect(err.Error()).To(ContainSubstring("failed to ping MySQL"))
+			Expect(result.RequeueAfter).To(Equal(30 * time.Second))
+			Expect(k8sClient.Get(ctx, typeNamespacedName, lynqhub)).To(Succeed())
+			Expect(meta.IsStatusConditionFalse(lynqhub.Status.Conditions, ConditionTypeReady)).To(BeTrue())
 		})
 	})
 })

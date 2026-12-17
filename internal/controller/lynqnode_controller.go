@@ -63,6 +63,7 @@ import (
 // LynqNodeReconciler reconciles a LynqNode object
 type LynqNodeReconciler struct {
 	client.Client
+	apiReader        client.Reader
 	Scheme           *runtime.Scheme
 	Recorder         record.EventRecorder
 	StatusManager    *status.Manager
@@ -1267,6 +1268,8 @@ func (r *LynqNodeReconciler) cleanupLynqNodeResources(ctx context.Context, node 
 
 // SetupWithManager sets up the controller with the Manager.
 func (r *LynqNodeReconciler) SetupWithManager(mgr ctrl.Manager, concurrency int) error {
+	r.apiReader = mgr.GetAPIReader()
+
 	// Create smart predicates that react to both spec AND status changes
 	// This enables real-time status propagation from child resources
 	ownedResourcePredicate := predicate.Funcs{
@@ -1827,7 +1830,7 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 		r.StatusManager.PublishMetrics(node, 0, 0, 0, 0, []metav1.Condition{
 			{Type: "Degraded", Status: metav1.ConditionTrue, Reason: "VariablesBuildError"},
 		}, true, "VariablesBuildError")
-		return ctrl.Result{RequeueAfter: 30 * time.Second}, err
+		return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
 	}
 
 	// Collect all resources from LynqNode.Spec
@@ -1863,11 +1866,14 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 	// hook runs or failed, or while a superseded revision's hook finishes. A node without apply
 	// hooks gets an inactive verdict and is reconciled exactly as before.
 	hookVerdict, hookErr := r.driveApplyHooks(ctx, node, vars, false, false)
+	if hookVerdict.stale {
+		return ctrl.Result{RequeueAfter: hookVerdict.requeue}, nil
+	}
 	if hookErr != nil {
 		logger.Error(hookErr, "Failed to advance lifecycle hooks")
 	}
 	if hookVerdict.active && !hookVerdict.allowApply {
-		return r.publishHookHold(node, hookVerdict, startTime, hookErr)
+		return r.publishHookHold(node, hookVerdict, startTime)
 	}
 
 	// Detect and cleanup orphaned resources
@@ -1905,12 +1911,12 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 	// for this reconcile. Without this defer, every controller restart would force-
 	// reapply every LynqNode on the next tick, producing a re-apply storm that could
 	// regress the post-restart Ready window guarded by Bottleneck BUG 2.
-	forceReapply := false
-	if node.Status.LastFullReconcileAt == nil {
+	lastFull := node.Status.LastFullReconcileAt
+	forceReapply := lastFull != nil && time.Since(lastFull.Time) >= ForceReapplyInterval
+	if lastFull == nil {
 		now := metav1.Now()
+		lastFull = &now
 		r.StatusManager.PublishLastFullReconcileAt(node, now)
-	} else if time.Since(node.Status.LastFullReconcileAt.Time) >= ForceReapplyInterval {
-		forceReapply = true
 	}
 
 	// Apply resources and track changes
@@ -1923,6 +1929,7 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 	// the full reconcile loop with skip disabled" — failure handling is orthogonal.
 	if forceReapply {
 		now := metav1.Now()
+		lastFull = &now
 		r.StatusManager.PublishLastFullReconcileAt(node, now)
 	}
 
@@ -1958,9 +1965,14 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 	// postApply hooks run once every resource of the revision is Ready, and the node is Ready
 	// only once they succeeded.
 	if hookVerdict.active {
-		hookVerdict, hookErr = r.driveApplyHooks(ctx, node, vars, true, statusUpdate.IsReady)
-		if hookErr != nil {
-			logger.Error(hookErr, "Failed to advance lifecycle hooks")
+		var err error
+		hookVerdict, err = r.driveApplyHooks(ctx, node, vars, true, statusUpdate.IsReady)
+		if hookVerdict.stale {
+			return ctrl.Result{RequeueAfter: hookVerdict.requeue}, nil
+		}
+		if err != nil {
+			logger.Error(err, "Failed to advance lifecycle hooks")
+			hookErr = err
 		}
 		applyHookVerdictToStatus(statusUpdate, hookVerdict)
 	}
@@ -2015,17 +2027,19 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 	}
 	metrics.LynqNodeReconcileDuration.WithLabelValues(result).Observe(time.Since(startTime).Seconds())
 
-	// Requeue after 30 seconds for faster resource status reflection, sooner while a hook runs.
+	// Wait until the drift-correction deadline once resources and hooks are healthy.
 	requeue := 30 * time.Second
-	if hookVerdict.requeue > 0 && hookVerdict.requeue < requeue {
+	if statusUpdate.IsReady && !statusUpdate.IsDegraded && hookErr == nil && len(pendingOrphanKeys) == 0 {
+		requeue = max(time.Millisecond, time.Until(lastFull.Add(ForceReapplyInterval)))
+	} else if hookVerdict.requeue > 0 && hookVerdict.requeue < requeue {
 		requeue = hookVerdict.requeue
 	}
-	return ctrl.Result{RequeueAfter: requeue}, hookErr
+	return ctrl.Result{RequeueAfter: requeue}, nil
 }
 
 // publishHookHold publishes the status of a reconcile that applied nothing because a lifecycle
 // hook holds the revision back.
-func (r *LynqNodeReconciler) publishHookHold(node *lynqv1.LynqNode, verdict applyHookVerdict, startTime time.Time, hookErr error) (ctrl.Result, error) {
+func (r *LynqNodeReconciler) publishHookHold(node *lynqv1.LynqNode, verdict applyHookVerdict, startTime time.Time) (ctrl.Result, error) {
 	update := hookOnlyStatus(node, verdict)
 	r.StatusManager.PublishObservedGeneration(node, node.Generation)
 	degradedReason := ""
@@ -2055,7 +2069,7 @@ func (r *LynqNodeReconciler) publishHookHold(node *lynqv1.LynqNode, verdict appl
 	if requeue <= 0 {
 		requeue = 30 * time.Second
 	}
-	return ctrl.Result{RequeueAfter: requeue}, hookErr
+	return ctrl.Result{RequeueAfter: requeue}, nil
 }
 
 // reconcileStatus handles status-only reconciliation (fast path)

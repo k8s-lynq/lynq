@@ -283,6 +283,38 @@ func TestApplyHooks_FailedPreApplyHoldsTheRevisionUntilRetried(t *testing.T) {
 	assert.Equal(t, lynqv1.HookPhaseFailed, h.node().Status.Hooks.Phase)
 }
 
+func TestApplyHooks_FinishedJobRemovedByTTLIsNotRecreated(t *testing.T) {
+	spec := hookJobSpec("migrate")
+	require.NoError(t, unstructured.SetNestedField(spec.Object, int64(0), "spec", "ttlSecondsAfterFinished"))
+	h := newHookHarness(t, hookTestNode(&lynqv1.LifecycleHooks{
+		PreApply: []lynqv1.THook{{ID: "migrate", Spec: spec}},
+	}))
+	h.r.apiReader = h.c
+	stale := h.node()
+	h.drive(false, false)
+	jobs := h.jobs()
+	require.Len(t, jobs, 1)
+	require.NotNil(t, h.node().Status.Hooks.Current.StartedAt)
+
+	h.finishJob(jobs[0].Name, batchv1.JobComplete, "")
+	require.NoError(t, h.c.Delete(h.ctx, &jobs[0]))
+
+	vars, err := nodeTemplateVariables(stale)
+	require.NoError(t, err)
+	staleVerdict, err := h.r.driveApplyHooks(h.ctx, stale, vars, false, false)
+	require.NoError(t, err)
+	require.True(t, staleVerdict.stale)
+	require.Empty(t, h.jobs())
+	require.NotNil(t, h.node().Status.Hooks.Current.StartedAt)
+
+	verdict := h.drive(false, false)
+	assert.Empty(t, h.jobs())
+	assert.True(t, verdict.failed)
+	assert.Contains(t, h.node().Status.Hooks.Message, "missing")
+	h.drive(false, false)
+	assert.Empty(t, h.jobs())
+}
+
 func TestApplyHooks_TemplateErrorFailsTheHookInsteadOfRetryingForever(t *testing.T) {
 	h := newHookHarness(t, hookTestNode(&lynqv1.LifecycleHooks{
 		PreApply: []lynqv1.THook{{ID: "migrate", Spec: hookJobSpec("migrate {{ .noSuchColumn }}")}},

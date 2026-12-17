@@ -118,6 +118,8 @@ first 8 characters of the revision, with a `-2`, `-3`… suffix for later attemp
   together with the node, mid-run. They are removed by `ttlSecondsAfterFinished`, one hour after
   they finish unless the Job sets its own.
 
+Lynq marks an apply hook as failed if its Job disappears after Lynq records the start but before it records the outcome. The hook follows its `failurePolicy`.
+
 ## How do I watch hooks?
 
 | Signal | Use |

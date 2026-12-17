@@ -142,8 +142,11 @@ status:
 - Written on transitions only, patched directly rather than through the batched `StatusManager`: the
   next reconcile must act on it, and an unchanged phase writes nothing.
 - Job names are deterministic (`{node}-{stage}-{id}-{revision}[-{attempt}]`, shortened with a hash
-  past 63 characters). A stale cache that misses a Job gets `AlreadyExists` on create; a stale
-  status that says "not finished" finds the Job complete and records it, without running it again.
+  past 63 characters). If a Job appears between lookup and creation, `AlreadyExists` lets the
+  controller pick up that Job. A stale status can still find a finished Job and record its outcome.
+- If the cache cannot find a Job, the controller checks the API server before acting. A Job that
+  disappears after the start was recorded counts as a failed run with result `missing` if the
+  revision is still current. The hook's failure policy controls whether it can run a new attempt.
 - No hook state in memory: a restart must not run a migration twice. Only the outcome of a finished
   Job (event, `lynqnode_hook_runs_total`, duration) is remembered in memory (`recordedHookJobs`),
   so a reconcile on a stale cache does not count it twice.
@@ -165,7 +168,7 @@ A value different from `status.hooks.retryToken` re-runs the failed stage with a
 | `lynqnode_hook_running` | gauge 0/1 | lynqnode, namespace, stage, hook |
 | `lynqnode_hook_started_timestamp_seconds` | gauge | lynqnode, namespace, stage, hook |
 | `lynqnode_hook_attempt` | gauge | lynqnode, namespace, stage, hook |
-| `lynqnode_hook_runs_total` | counter | namespace, stage, hook, result (succeeded, failed, timeout, render-error) |
+| `lynqnode_hook_runs_total` | counter | namespace, stage, hook, result (succeeded, failed, timeout, missing, render-error) |
 | `lynqnode_hook_duration_seconds` | histogram | stage, result |
 | `lynqnode_hook_skipped_total` | counter | namespace, stage, reason (namespace-terminating, skip-annotation, never-applied, ignore-policy) |
 

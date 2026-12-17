@@ -41,7 +41,7 @@
   "DependIds lists IDs of resources that must be ready before this resource is created": "IDs dos recursos que precisam estar Ready antes de este ser criado.",
   "Deployments are the resolved Deployment resources": "Recursos Deployment já resolvidos.",
   "Deployments defines Deployment resources to create": "Recursos Deployment a criar.",
-  "Desired is the total number of LynqNode CRs that should exist Calculated as: ReferencingTemplates * ActiveRows": "Total de LynqNodes que deveriam existir: ReferencingTemplates * ActiveRows.",
+  "Desired counts valid pairs of referencing LynqForms and active datasource rows.": "Desired conta as combinações válidas de LynqForms que referenciam o hub e linhas ativas da fonte de dados.",
   "DesiredResources is the total number of resources": "Total de recursos.",
   "Do not edit LynqNodes. The condition message has the parse error; the next hub sync rewrites the annotations from the row.": "Não edite LynqNodes. A mensagem da condição traz o erro de parsing; na próxima sincronização, o hub reescreve as annotations a partir da linha.",
   "Duration of LynqNode lifecycle hook runs in seconds": "Duração das execuções de hooks de ciclo de vida do LynqNode, em segundos",
@@ -223,7 +223,7 @@
   "parses a JSON string into a generic interface (map or slice)": "faz o parsing de uma string JSON em uma interface genérica (map ou slice)",
   "reason contains a programmatic identifier indicating the reason for the condition's last transition. Producers of specific condition types may define expected values and meanings for this field, and whether the values are considered a guaranteed API. The value should be a CamelCase string. This field may not be empty.": "Identificador do motivo da última transição da condição, para uso por programas. Quem produz um tipo de condição pode definir os valores esperados e o significado deles, e se fazem parte da API garantida. Deve ser uma string em CamelCase e não pode ficar vazio.",
   "status of the condition, one of True, False, Unknown.": "Status da condição: True, False ou Unknown.",
-  "truncates a string to 63 characters (Kubernetes label/name limit)": "corta uma string em 63 caracteres (o limite de labels e nomes do Kubernetes)",
+  "truncates a string to 63 bytes and trims trailing name separators.": "corta uma string em 63 bytes e remove os separadores de nome no final.",
   "type of condition in CamelCase or in foo.example.com/CamelCase.": "Tipo da condição, em CamelCase ou no formato foo.example.com/CamelCase.",
   "HostOrURL is the column name for the node host or URL Deprecated: Use extraValueMappings with the toHost() function instead This field will be removed in v1.4.0": "Nome da coluna com o host ou a URL do LynqNode. Descontinuado: use extraValueMappings com a função toHost(). Este campo será removido na v1.4.0.",
   "Unix time at which the webhook certificate in use expires. Not reported when cert-manager issues it": "Horário Unix em que expira o certificado do webhook em uso. Não é reportado quando o certificado vem do cert-manager"

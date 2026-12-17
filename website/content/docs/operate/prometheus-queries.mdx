@@ -515,13 +515,13 @@ lynqnode_condition_status{type="Ready"} != 1 and lynqnode_condition_status{type=
 
 ### Requeue Monitoring
 
-Each LynqNode is requeued every 30 seconds (`RequeueAfter: 30s`). Watch the reconcile rate and latency:
+Lynq checks waiting or failing LynqNodes every 30 seconds. A running hook can request an earlier check. The controller schedules Ready nodes for their next 10-minute force-reapply. Watch the reconcile rate and latency.
 
 ```promql
-# Reconciliation frequency (should show ~2 per minute per node in v1.1.4+)
+# Reconciliations per second, grouped by result
 rate(lynqnode_reconcile_duration_seconds_count[5m])
 
-# P50 latency (should remain low due to fast requeue)
+# P50 reconciliation duration
 histogram_quantile(0.50, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
 
 # P95 latency (watch for spikes > 30s)

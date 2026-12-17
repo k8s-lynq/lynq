@@ -1,7 +1,7 @@
 ---
 title: "LynqNode API リファレンス"
 description: "LynqNode CRD の API リファレンスです。自動生成される spec、status のコンディション、readyResources、appliedResources、ライフサイクルのアノテーションを説明します。"
-source: "91746a90a203"
+source: "e51abae11e8d"
 ---
 **Kind**：`LynqNode`  
 **API バージョン**：`operator.lynq.sh/v1`  
@@ -196,7 +196,7 @@ LynqNode を削除すると、ファイナライザーが次の順に処理し�
 
 ### 定期的なリコンサイル [#periodic-reconciliation]
 
-LynqNode コントローラーは30秒ごとにリコンサイルし、子リソースの状態の変化（Deployment が Ready になったなど）を検出します。さらに14種類のリソースの変更をイベントで監視しているため、status は約30秒以内に実際の状態に追いつきます。
+正常な LynqNode は、10分ごとの強制再適用に合わせて定期チェックします。リソースが Ready になるのを待つ間や、適用の再試行中は30秒間隔で確認します。フックは次の確認を早めることができます。 子リソースの監視イベントでもリコンサイルが実行されます。
 
 ## kubectl コマンド一覧 [#kubectl-reference]
 

@@ -1,7 +1,7 @@
 ---
 title: "生命周期钩子"
 description: "在应用 LynqNode 的变更前后，或清理资源的前后运行 Job：执行数据库迁移、冒烟测试，或清理集群外的状态。"
-source: "a94be4b57b29"
+source: "128dfffc6dfa"
 ---
 生命周期钩子从 Lynq 1.2.1 起提供，是 LynqForm 在 LynqNode 生命周期的某个时间点运行的 Job：应用变更之前（`preApply`）、就绪之后（`postApply`），以及删除前后（`preDelete`、`postDelete`）。单靠 Kubernetes 资源表达不了的工作，可以交给钩子：更新镜像前迁移数据库结构，用冒烟测试决定滚动更新能否继续，或者在停用、删除一行时移除数据库分支、DNS 记录或账号。
 
@@ -92,6 +92,8 @@ apply 钩子失败后，Lynq 不会自动重试，只公开失败状态，供你
 
 - apply 钩子的 Job 以 LynqNode 为属主。Lynq 保留每个钩子最近一次的 Job，删除更早的，因此可以查看上次运行的日志。
 - 删除钩子的 Job 没有属主：如果有，前台级联删除时，垃圾回收器会在 Job 还没跑完时就把它和 LynqNode 一起删掉。这些 Job 由 `ttlSecondsAfterFinished` 清理，默认在结束一小时后，Job 自己设置了的话以 Job 为准。
+
+Lynq 记录应用钩子开始后，如果 Job 在结果记录前消失，就将该钩子标记为失败。 后续行为由该钩子的 `failurePolicy` 决定。
 
 ## 观察钩子 [#how-do-i-watch-hooks]
 

@@ -1,7 +1,7 @@
 ---
 title: "Hooks de ciclo de vida"
 description: "Rode um Job antes ou depois de aplicar uma mudança em um LynqNode, e antes ou depois de limpar seus recursos: migrations, smoke tests e remoção do que está fora do cluster."
-source: "a94be4b57b29"
+source: "128dfffc6dfa"
 ---
 {/* Design: docs/design/lifecycle-hooks.md */}
 
@@ -118,6 +118,8 @@ cortado e termina com um hash do nome completo.
 - Os Jobs de hooks de exclusão não têm dono: com foreground deletion, o garbage collector os excluiria junto
   com o LynqNode, no meio da execução. Quem os remove é o `ttlSecondsAfterFinished`, uma hora depois de
   terminarem, a menos que o Job defina outro valor.
+
+O Lynq marca um hook de apply como falho se o Job desaparecer depois de registrar o início e antes de registrar o resultado. A partir daí, vale a `failurePolicy` do hook.
 
 ## Como acompanhar os hooks? [#how-do-i-watch-hooks]
 
