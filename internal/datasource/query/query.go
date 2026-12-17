@@ -85,14 +85,18 @@ func NewPlan(m Mappings) Plan {
 // Columns are the selected columns, in result order.
 func (p Plan) Columns() []string { return p.columns }
 
-// SQL is the statement the adapter runs. Column names are quoted with backticks (MySQL; SQLite
-// accepts them too); the table name is used as configured.
+// SQL quotes MySQL identifiers, preserving an optional database qualifier on the table.
 func (p Plan) SQL() string {
+	quote := func(s string) string { return "`" + strings.ReplaceAll(s, "`", "``") + "`" }
 	quoted := make([]string, len(p.columns))
 	for i, c := range p.columns {
-		quoted[i] = "`" + c + "`"
+		quoted[i] = quote(c)
 	}
-	return "SELECT " + strings.Join(quoted, ", ") + " FROM " + p.mappings.Table
+	relation := quote(p.mappings.Table)
+	if database, table, qualified := strings.Cut(p.mappings.Table, "."); qualified {
+		relation = quote(database) + "." + quote(table)
+	}
+	return "SELECT " + strings.Join(quoted, ", ") + " FROM " + relation
 }
 
 // QuotedSQL selects qualified columns so SQLite rejects unknown column names even

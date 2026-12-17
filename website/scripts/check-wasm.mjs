@@ -53,7 +53,7 @@ if (!isDeepStrictEqual(syncedResult, want)) {
   console.error('got:', JSON.stringify(synced, null, 2).slice(0, 2000));
   process.exit(1);
 }
-const wantQuery = 'SELECT `id`, `active`, `image`, `plan` FROM customers';
+const wantQuery = 'SELECT `id`, `active`, `image`, `plan` FROM `customers`';
 if (query !== wantQuery) {
   console.error(`check-wasm: lynqSync ran ${JSON.stringify(query)}, want the adapter's ${JSON.stringify(wantQuery)}`);
   process.exit(1);

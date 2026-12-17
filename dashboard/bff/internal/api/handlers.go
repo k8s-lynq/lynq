@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sort"
 	"strings"
@@ -27,6 +28,7 @@ func NewHandler(kubeClient *kube.Client, appMode string) *Handler {
 
 // writeJSON writes a JSON response
 func writeJSON(w http.ResponseWriter, status int, data interface{}) {
+	redactSecretData(data)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(data)
@@ -273,9 +275,12 @@ func (h *Handler) GetResource(w http.ResponseWriter, r *http.Request) {
 
 	resource, err := h.kubeClient.GetResource(r.Context(), kind, name, namespace)
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		switch {
+		case errors.Is(err, kube.ErrSecretAccess):
+			writeError(w, http.StatusForbidden, kube.ErrSecretAccess.Error())
+		case strings.Contains(err.Error(), "not found"):
 			writeError(w, http.StatusNotFound, err.Error())
-		} else {
+		default:
 			writeError(w, http.StatusInternalServerError, err.Error())
 		}
 		return

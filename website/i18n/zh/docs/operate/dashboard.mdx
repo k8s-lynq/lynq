@@ -1,7 +1,7 @@
 ---
 title: "Dashboard"
 description: "安装和配置 Lynq Dashboard：只读的 Web 界面，展示 Hub、Form、Node 的拓扑和资源状态，每 30 秒刷新一次。"
-source: "b3768f35ac03"
+source: "46889dbb7f0e"
 ---
 Lynq Dashboard 是一个 Web 界面，展示 Hub → Form → Node 的拓扑和资源状态。可以用它找出 Degraded 的 LynqNode，再查看背后具体是哪些资源出了问题。
 
@@ -30,6 +30,8 @@ Lynq Dashboard 是一个 Web 界面，展示 Hub → Form → Node 的拓扑和�
 />
 
 **Topology** 画出 Hub → Form → Node 的关系，LynqNode 的颜色代表状态。
+
+Dashboard 隐藏 Secret 的内容。拓扑视图会跳过已成为孤儿资源的 Secret。
 
 <DashboardShot
   name="topology"
@@ -144,7 +146,7 @@ docker run --rm -p 8080:8080 \
 | 参数 | 默认值 | 说明 |
 |------|---------|-------------|
 | `-mode` | `local`（镜像中为 `cluster`） | `local` 读取 kubeconfig，`cluster` 使用 Pod 的 ServiceAccount |
-| `-addr` | `:8080` | 监听地址 |
+| `-addr` | 本地模式为 `127.0.0.1:8080`，集群模式为 `:8080` | 监听地址 |
 | `-kubeconfig` | 先取 `$KUBECONFIG`，再取 `~/.kube/config` | kubeconfig 路径（本地模式） |
 | `-context` | 当前 context | 使用的 context（本地模式） |
 
@@ -274,7 +276,7 @@ rules:
     verbs: ["get", "list", "watch"]
   # Managed resources (read-only)
   - apiGroups: [""]
-    resources: ["services", "configmaps", "secrets", "persistentvolumeclaims", "serviceaccounts", "events", "namespaces"]
+    resources: ["services", "configmaps", "persistentvolumeclaims", "serviceaccounts", "events", "namespaces"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["apps"]
     resources: ["deployments", "statefulsets", "daemonsets"]

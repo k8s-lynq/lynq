@@ -20,12 +20,21 @@ import (
 
 func main() {
 	var (
-		addr        = flag.String("addr", ":8080", "HTTP server address")
+		addr        = flag.String("addr", "127.0.0.1:8080", "HTTP server address (defaults to :8080 in cluster mode)")
 		appMode     = flag.String("mode", "local", "Application mode: local or cluster")
 		kubeconfig  = flag.String("kubeconfig", "", "Path to kubeconfig file (local mode only)")
 		kubecontext = flag.String("context", "", "Kubernetes context to use (local mode only)")
 	)
 	flag.Parse()
+	listenAddr := *addr
+	if *appMode == "cluster" {
+		listenAddr = ":8080"
+		flag.Visit(func(f *flag.Flag) {
+			if f.Name == "addr" {
+				listenAddr = *addr
+			}
+		})
+	}
 
 	// Setup logger
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
@@ -33,7 +42,7 @@ func main() {
 	}))
 	slog.SetDefault(logger)
 
-	slog.Info("Starting Lynq Dashboard BFF", "addr", *addr, "mode", *appMode)
+	slog.Info("Starting Lynq Dashboard BFF", "addr", listenAddr, "mode", *appMode)
 
 	// Initialize Kubernetes client
 	kubeClient, err := kube.NewClient(*appMode, *kubeconfig, *kubecontext)
@@ -73,7 +82,7 @@ func main() {
 
 	// Create server
 	server := &http.Server{
-		Addr:         *addr,
+		Addr:         listenAddr,
 		Handler:      router,
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
@@ -82,7 +91,7 @@ func main() {
 
 	// Start server in goroutine
 	go func() {
-		slog.Info("Server listening", "addr", *addr)
+		slog.Info("Server listening", "addr", listenAddr)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			slog.Error("Server error", "error", err)
 			os.Exit(1)

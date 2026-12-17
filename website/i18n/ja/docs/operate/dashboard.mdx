@@ -1,7 +1,7 @@
 ---
 title: "Dashboard"
 description: "Lynq Dashboard のインストールと設定。Hub、Form、Node の構成とリソースの状態を表示する、読み取り専用の Web UI です。表示は30秒ごとに更新されます。"
-source: "b3768f35ac03"
+source: "46889dbb7f0e"
 ---
 Lynq Dashboard は、Hub → Form → Node の構成とリソースの状態を表示する Web UI です。Degraded の LynqNode を見つけ、原因のリソースまでたどれます。
 
@@ -30,6 +30,8 @@ Docker なら約2分。Kubernetes クラスター内へのデプロイは約10�
 />
 
 **Topology** は、Hub → Form → Node のつながりを図にします。LynqNode の色が状態を表します。
+
+ダッシュボードでは Secret の内容は非表示です。Topology では孤立した Secret を表示対象から外します。
 
 <DashboardShot
   name="topology"
@@ -144,7 +146,7 @@ Docker コンテナは `127.0.0.1` ではなく `host.docker.internal` を経由
 | フラグ | デフォルト | 説明 |
 |------|---------|-------------|
 | `-mode` | `local`（イメージでは `cluster`） | `local` は kubeconfig、`cluster` は Pod の ServiceAccount を使う |
-| `-addr` | `:8080` | 待ち受けるアドレス |
+| `-addr` | ローカルモードは `127.0.0.1:8080`、クラスターモードは `:8080` | 待ち受けるアドレス |
 | `-kubeconfig` | `$KUBECONFIG`、なければ `~/.kube/config` | kubeconfig のパス（ローカルモード） |
 | `-context` | 現在のコンテキスト | kubeconfig のコンテキスト（ローカルモード） |
 
@@ -274,7 +276,7 @@ rules:
     verbs: ["get", "list", "watch"]
   # Managed resources (read-only)
   - apiGroups: [""]
-    resources: ["services", "configmaps", "secrets", "persistentvolumeclaims", "serviceaccounts", "events", "namespaces"]
+    resources: ["services", "configmaps", "persistentvolumeclaims", "serviceaccounts", "events", "namespaces"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["apps"]
     resources: ["deployments", "statefulsets", "daemonsets"]
