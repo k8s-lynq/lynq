@@ -17,6 +17,7 @@ limitations under the License.
 package fieldfilter_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/k8s-lynq/lynq/internal/fieldfilter"
@@ -526,3 +527,59 @@ var _ = Describe("FieldFilter with ojg/jp", func() {
 		})
 	})
 })
+
+func TestPreserveIgnoredFields_Wildcards(t *testing.T) {
+	tests := []struct {
+		name     string
+		path     string
+		existing string
+		desired  string
+		want     string
+	}{
+		{
+			name:     "each container keeps its own image",
+			path:     "$.containers[*].image",
+			existing: `[{"image":"app:live"},{"image":"sidecar:live"}]`,
+			desired:  `[{"image":"app:template"},{"image":"sidecar:template"}]`,
+			want:     `[{"image":"app:live"},{"image":"sidecar:live"}]`,
+		},
+		{
+			name:     "a new container keeps its template image",
+			path:     "$.containers[*].image",
+			existing: `[{"image":"app:live"}]`,
+			desired:  `[{"image":"app:template"},{"image":"sidecar:template"}]`,
+			want:     `[{"image":"app:live"},{"image":"sidecar:template"}]`,
+		},
+		{
+			name:     "a removed container is not copied back",
+			path:     "$.containers[*].image",
+			existing: `[{"image":"app:live"},{"image":"sidecar:live"}]`,
+			desired:  `[]`,
+			want:     `[]`,
+		},
+		{
+			name:     "nested arrays preserve values at matching indices and remove missing fields",
+			path:     "$.containers[*].env[*].value",
+			existing: `[{"env":[{"value":"first"},{}]},{"env":[{"value":"second"}]}]`,
+			desired:  `[{"env":[{},{"value":"remove"}]},{"env":[{"value":"replace"}]}]`,
+			want:     `[{"env":[{"value":"first"},{}]},{"env":[{"value":"second"}]}]`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := NewWithT(t)
+			object := func(containers string) *unstructured.Unstructured {
+				u := &unstructured.Unstructured{}
+				g.Expect(json.Unmarshal([]byte(`{"containers":`+containers+`}`), &u.Object)).To(Succeed())
+				return u
+			}
+			filter, err := fieldfilter.NewFilter([]string{tt.path})
+			g.Expect(err).NotTo(HaveOccurred())
+			desired := object(tt.desired)
+
+			g.Expect(filter.PreserveIgnoredFields(desired, object(tt.existing))).To(Succeed())
+
+			g.Expect(desired).To(Equal(object(tt.want)))
+		})
+	}
+}

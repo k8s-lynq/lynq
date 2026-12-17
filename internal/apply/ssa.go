@@ -272,6 +272,9 @@ func (a *Applier) ApplyResource(
 		}
 	}
 
+	// Hash the template before it picks up live values from ignored fields.
+	preApplyDesiredHash := a.computeDesiredHash(obj, ignoreFields)
+
 	// Apply ignoreFields filtering if resource already exists
 	// Instead of removing ignored fields, we COPY values from the existing resource.
 	// This ensures SSA doesn't delete fields that should be preserved.
@@ -294,9 +297,6 @@ func (a *Applier) ApplyResource(
 			"ignoreFields", ignoreFields)
 	}
 
-	// Check if we can skip the apply (desired spec unchanged AND resource not externally modified).
-	// The hash is computed from the PRE-patch desired object (before server mutations).
-	preApplyDesiredHash := a.computeDesiredHash(obj)
 	if a.shouldSkipApply(existsBeforeApply, orphanReadopted, forceReapply, preApplyDesiredHash, existing) {
 		return ApplyResult{Skipped: true}, nil
 	}
@@ -494,12 +494,16 @@ func setLynqTrackingAnnotations(obj *unstructured.Unstructured, hash string, app
 // The hash MUST exclude any annotations we write ourselves (applied-hash, apply-start-time),
 // otherwise the hash would change every time we re-apply (because we set apply-start-time
 // to now), defeating the cache check on the next reconcile.
-func (a *Applier) computeDesiredHash(obj *unstructured.Unstructured) string {
+func (a *Applier) computeDesiredHash(obj *unstructured.Unstructured, ignoreFields []string) string {
 	// Use JSON serialization of the spec for a deterministic hash.
 	// This is called at most once per resource per reconcile (on apply or skip-check).
 	// We marshal a sanitized COPY so the caller's obj is not mutated.
-	sanitized := sanitizeObjectForHashing(obj.Object)
-	data, err := json.Marshal(sanitized)
+	var input any = sanitizeObjectForHashing(obj.Object)
+	if len(ignoreFields) > 0 {
+		// A change to the ignore rules changes what Lynq applies.
+		input = []any{input, ignoreFields}
+	}
+	data, err := json.Marshal(input)
 	if err != nil {
 		return "" // Force apply on hash failure
 	}
