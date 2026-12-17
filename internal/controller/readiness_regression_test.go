@@ -181,7 +181,7 @@ func (s *readinessScenario) restartController() {
 		Scheme:           s.scheme,
 		Recorder:         s.recorder,
 		StatusManager:    status.NewManager(s.client, status.WithSyncMode()),
-		ReadinessChecker: readiness.NewChecker(s.client),
+		ReadinessChecker: readiness.NewChecker(),
 		Applier:          apply.NewApplier(s.client, s.scheme),
 	}
 }

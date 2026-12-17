@@ -26,7 +26,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -600,24 +599,6 @@ func (a *Applier) DeleteResource(
 	return lynqv1.DeletionPolicyDelete, nil
 }
 
-// GetResource retrieves a resource from the cluster
-func (a *Applier) GetResource(
-	ctx context.Context,
-	name, namespace string,
-	obj *unstructured.Unstructured,
-) error {
-	key := types.NamespacedName{
-		Name:      name,
-		Namespace: namespace,
-	}
-
-	if err := a.client.Get(ctx, key, obj); err != nil {
-		return err
-	}
-
-	return nil
-}
-
 // removeOwnerReferencesAndLabels removes all owner references and tracking labels from the resource
 // and adds orphan labels to mark it as a retained orphan resource
 func (a *Applier) removeOwnerReferencesAndLabels(ctx context.Context, current *unstructured.Unstructured, orphanReason string) error {
@@ -784,110 +765,4 @@ func (a *Applier) createEventForResource(ctx context.Context, obj *unstructured.
 			"reason", reason,
 			"error", err.Error())
 	}
-}
-
-// ResourceExists checks if a resource exists
-func (a *Applier) ResourceExists(ctx context.Context, name, namespace string, obj *unstructured.Unstructured) (bool, error) {
-	err := a.GetResource(ctx, name, namespace, obj)
-	if err != nil {
-		if errors.IsNotFound(err) {
-			return false, nil
-		}
-		return false, err
-	}
-	return true, nil
-}
-
-// IsResourceReady checks if a resource is ready (basic check using status.conditions)
-func IsResourceReady(obj *unstructured.Unstructured) bool {
-	// Try to get status.conditions
-	conditions, found, err := unstructured.NestedSlice(obj.Object, "status", "conditions")
-	if err != nil || !found {
-		// No conditions found, check if it's a simple resource type
-		return isSimpleResourceReady(obj)
-	}
-
-	// Check for Ready condition
-	for _, cond := range conditions {
-		condMap, ok := cond.(map[string]interface{})
-		if !ok {
-			continue
-		}
-
-		condType, _, _ := unstructured.NestedString(condMap, "type")
-		condStatus, _, _ := unstructured.NestedString(condMap, "status")
-
-		if condType == "Ready" && condStatus == string(metav1.ConditionTrue) {
-			return true
-		}
-	}
-
-	return false
-}
-
-// isSimpleResourceReady checks readiness for resources without conditions
-func isSimpleResourceReady(obj *unstructured.Unstructured) bool {
-	gvk := obj.GroupVersionKind()
-
-	switch gvk.Kind {
-	case "Namespace", "ConfigMap", "Secret", "Service", "ServiceAccount":
-		// These resources are ready immediately after creation
-		return true
-	case "Deployment":
-		return isDeploymentReady(obj)
-	case "StatefulSet":
-		return isStatefulSetReady(obj)
-	case "Job":
-		return isJobReady(obj)
-	default:
-		// Unknown resource type, assume ready if it exists
-		return true
-	}
-}
-
-// isDeploymentReady checks if a Deployment is ready
-func isDeploymentReady(obj *unstructured.Unstructured) bool {
-	generation, _, _ := unstructured.NestedInt64(obj.Object, "metadata", "generation")
-	observedGeneration, _, _ := unstructured.NestedInt64(obj.Object, "status", "observedGeneration")
-
-	if generation != observedGeneration {
-		return false
-	}
-
-	replicas, _, _ := unstructured.NestedInt64(obj.Object, "spec", "replicas")
-	availableReplicas, _, _ := unstructured.NestedInt64(obj.Object, "status", "availableReplicas")
-
-	return availableReplicas >= replicas
-}
-
-// isStatefulSetReady checks if a StatefulSet is ready
-func isStatefulSetReady(obj *unstructured.Unstructured) bool {
-	replicas, _, _ := unstructured.NestedInt64(obj.Object, "spec", "replicas")
-	readyReplicas, _, _ := unstructured.NestedInt64(obj.Object, "status", "readyReplicas")
-
-	return readyReplicas >= replicas
-}
-
-// isJobReady checks if a Job is complete
-func isJobReady(obj *unstructured.Unstructured) bool {
-	succeeded, _, _ := unstructured.NestedInt64(obj.Object, "status", "succeeded")
-	return succeeded > 0
-}
-
-// GetResourceMetadata extracts metadata from an unstructured object
-func GetResourceMetadata(obj *unstructured.Unstructured) (name, namespace, kind string, err error) {
-	name = obj.GetName()
-	namespace = obj.GetNamespace()
-
-	accessor, err := meta.Accessor(obj)
-	if err != nil {
-		return "", "", "", err
-	}
-
-	gvk := obj.GroupVersionKind()
-	kind = gvk.Kind
-
-	_ = accessor // Use accessor if needed
-
-	return name, namespace, kind, nil
 }

@@ -45,19 +45,19 @@ func TestSQLiteReadsLatestSnapshotAndRejectsMissingColumns(t *testing.T) {
 	t.Cleanup(func() { _ = ds.Close() })
 	q := QueryConfig{Table: "order", ValueMappings: ValueMappings{UID: "uid", Activate: "active"}, ExtraMappings: map[string]string{"plan": "extra"}}
 	read := func(uid string) {
-		rows, err := ds.QueryNodes(context.Background(), q)
+		rows, err := ds.QueryRows(context.Background(), q)
 		require.NoError(t, err)
-		require.Equal(t, []NodeRow{{UID: uid, Activate: "1", Extra: map[string]string{"plan": ""}}}, rows)
+		require.Equal(t, []NodeRow{{UID: uid, Activate: "1", Extra: map[string]string{"plan": ""}}}, rows.Active)
 	}
 	read("first")
 	snapshot(filename+".next", "second")
 	require.NoError(t, os.Rename(filename+".next", filename))
 	read("second")
 	q.ValueMappings.Activate = "absent"
-	_, err = ds.QueryNodes(context.Background(), q)
+	_, err = ds.QueryRows(context.Background(), q)
 	require.Error(t, err)
 	require.NoError(t, os.Remove(filename))
-	_, err = ds.QueryNodes(context.Background(), q)
+	_, err = ds.QueryRows(context.Background(), q)
 	require.Error(t, err)
 	_, err = os.Stat(filename)
 	require.ErrorIs(t, err, os.ErrNotExist)

@@ -298,51 +298,6 @@ func TestDependencyGraph_TopologicalSort(t *testing.T) {
 	}
 }
 
-func TestDependencyGraph_GetResourcesByLevel(t *testing.T) {
-	graph := NewDependencyGraph()
-	resources := []lynqv1.TResource{
-		{ID: "level0-a"},
-		{ID: "level0-b"},
-		{ID: "level1-a", DependIds: []string{"level0-a"}},
-		{ID: "level1-b", DependIds: []string{"level0-b"}},
-		{ID: "level2", DependIds: []string{"level1-a", "level1-b"}},
-	}
-
-	for _, resource := range resources {
-		if err := graph.AddResource(resource); err != nil {
-			t.Fatalf("Failed to add resource: %v", err)
-		}
-	}
-
-	// Trigger level calculation
-	_, err := graph.TopologicalSort()
-	if err != nil {
-		t.Fatalf("TopologicalSort() failed: %v", err)
-	}
-
-	byLevel := graph.GetResourcesByLevel()
-
-	// Verify we have 3 levels (0, 1, 2)
-	if len(byLevel) != 3 {
-		t.Errorf("Expected 3 levels, got %d", len(byLevel))
-	}
-
-	// Verify level 0 has 2 resources
-	if len(byLevel[0]) != 2 {
-		t.Errorf("Level 0 should have 2 resources, got %d", len(byLevel[0]))
-	}
-
-	// Verify level 1 has 2 resources
-	if len(byLevel[1]) != 2 {
-		t.Errorf("Level 1 should have 2 resources, got %d", len(byLevel[1]))
-	}
-
-	// Verify level 2 has 1 resource
-	if len(byLevel[2]) != 1 {
-		t.Errorf("Level 2 should have 1 resource, got %d", len(byLevel[2]))
-	}
-}
-
 func TestBuildGraph(t *testing.T) {
 	tests := []struct {
 		name      string

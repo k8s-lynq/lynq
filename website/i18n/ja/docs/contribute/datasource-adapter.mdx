@@ -1,7 +1,7 @@
 ---
 title: "データソースを追加する"
 description: "Lynq にデータソースアダプターを追加する手順。Datasource インターフェース、ファクトリーへの登録、API の型、テスト。"
-source: "1511e38364f1"
+source: "486558b6bef5"
 ---
 データソースアダプターは、LynqHub のために行を読み取ります。新しいデータソースに対応するには、`Datasource` インターフェースを実装し、アダプターをファクトリーに登録します。
 
@@ -24,7 +24,7 @@ flowchart LR
     class Custom ext
 ```
 
-インターフェースには3つのメソッドがあります。`QueryRows` は1回のクエリの結果を、有効な行と、無効な行の UID に分けて返します。`QueryNodes` は有効な行だけを返し、`Close` は接続を解放します。本番用の SQL アダプターは、`internal/datasource/sql.go` の実装を共有しています。
+`QueryRows` は1回のクエリで、有効な行と無効な行の UID を返します。`Close` は接続を解放します。本番用の SQL アダプターは、`internal/datasource/sql.go` の実装を共有しています。
 
 ## 前提条件 [#prerequisites]
 
@@ -41,9 +41,6 @@ flowchart LR
 ```go
 // Datasource defines the interface that all datasource adapters must implement
 type Datasource interface {
-    // QueryNodes retrieves active node rows from the datasource
-    QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error)
-
     // QueryRows retrieves active node rows and the UIDs of the inactive ones, from one query.
     QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error)
 
@@ -62,8 +59,7 @@ type QueryResult struct {
 
 1. **`QueryRows()`**：データソースから行を読み取ります。LynqHub コントローラーが呼ぶのはこのメソッドです。
    コントローラーは LynqNode を削除するとき、その理由を `lynq.sh/delete-reason` に記録します。行が無効になったのか削除されたのかは、`InactiveUIDs` で見分けます。この理由は、[削除時のフック](/docs/concepts/lifecycle-hooks)で `.deleteReason` として参照できます。
-2. **`QueryNodes()`**：有効な行だけを返します。`QueryRows(...).Active` を返してください。
-3. **`Close()`**：接続やファイルなどのリソースを解放します。
+2. **`Close()`**：接続やファイルなどのリソースを解放します。
 
 ### ステップ 2：共有の実装を読む [#step-2-study-the-shared-datasource-implementation]
 
@@ -152,15 +148,6 @@ func (a *YourAdapter) QueryRows(ctx context.Context, config QueryConfig) (QueryR
     }
 
     return result, nil
-}
-
-// QueryNodes returns the active rows only
-func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
-    result, err := a.QueryRows(ctx, config)
-    if err != nil {
-        return nil, err
-    }
-    return result.Active, nil
 }
 
 // Close closes the datasource connection

@@ -8,6 +8,7 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - Lynq removed the Sprig functions `env`, `expandenv` and `getHostByName`. Templates that call them now fail to render. Row values are no longer evaluated as templates.
 
 ### Fixed
+- Resource counts in LynqHub and LynqNode events now include every resource kind declared in the LynqForm.
 - Lynq preserves each value matched by an `ignoreFields` wildcard at its own path. For example, each container keeps its own image when you ignore `containers[*].image`.
 - Changes to ignored fields in the cluster leave the applied hash and readiness timeout clock unchanged. After upgrading, Lynq re-applies resources that use `ignoreFields` once to record the new hash.
 - The Dashboard blocks Secret reads, hides Secret template values, and omits orphaned Secrets from topology. The Helm dashboard role no longer grants access to Secrets. In local mode, the server now listens on `127.0.0.1:8080` by default. Use `-addr` to override the address.

@@ -1,4 +1,5 @@
 {
+  "Resource counts in LynqHub and LynqNode events now include every resource kind declared in the LynqForm.": "LynqHub 和 LynqNode 事件中的资源计数现在涵盖 LynqForm 中声明的所有资源类型。",
   "Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes.": "LynqNode 删除完成后，Lynq 释放该节点的渲染缓存，并移除对应的 Prometheus 时间序列。",
   "LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change.": "检查 LynqForm 状态时，Lynq 只列出引用该表单的 LynqNode。节点变更可能影响计数或滚动更新状态时，Lynq 才重新检查。",
   "Lynq keeps the latest status updates per LynqNode while writes are in progress and flushes pending updates during graceful shutdown.": "写入状态期间，Lynq 按 LynqNode 保留最新的状态更新，并在正常关闭时写入待处理的更新。",

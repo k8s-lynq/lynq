@@ -1,4 +1,5 @@
 {
+  "Resource counts in LynqHub and LynqNode events now include every resource kind declared in the LynqForm.": "Le nombre de ressources indiqué dans les événements LynqHub et LynqNode inclut désormais tous les types de ressources déclarés dans la LynqForm.",
   "Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes.": "Quand la suppression d’un LynqNode se termine, Lynq libère les résultats de rendu en cache et supprime les séries Prometheus du nœud.",
   "LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change.": "Pour vérifier le statut d’un LynqForm, Lynq liste uniquement les LynqNodes qui le référencent. Un changement sur un nœud déclenche une vérification s’il peut modifier les compteurs ou le statut du rollout.",
   "Lynq keeps the latest status updates per LynqNode while writes are in progress and flushes pending updates during graceful shutdown.": "Pendant les écritures, Lynq conserve les dernières mises à jour de statut par LynqNode. Lors d’un arrêt normal, Lynq écrit les mises à jour encore en attente.",

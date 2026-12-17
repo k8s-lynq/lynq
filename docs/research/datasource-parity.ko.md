@@ -47,7 +47,7 @@
 
 ## 어댑터 기여 가이드에서 채택할 부분과 수정할 부분
 
-지정된 가이드의 기본 경로인 `QueryNodes(ctx, QueryConfig)`·`Close()` 구현 → 팩터리 등록 → API 타입 → 컨트롤러 설정·Secret 해석 → 테스트·문서화는 유효하다. 아래 항목은 가이드와 현재 운영 코드가 달라서 구현 기준을 명시해야 한다. [기여 가이드](../../website/content/docs/contribute/datasource-adapter.mdx)
+지정된 가이드의 기본 경로인 `QueryRows(ctx, QueryConfig)`·`Close()` 구현 → 팩터리 등록 → API 타입 → 컨트롤러 설정·Secret 해석 → 테스트·문서화는 유효하다. 아래 항목은 가이드와 현재 운영 코드가 달라서 구현 기준을 명시해야 한다. [기여 가이드](../../website/content/docs/contribute/datasource-adapter.mdx)
 
 | 가이드 예제 | 현재 동작과 설계에 미치는 영향 |
 |---|---|

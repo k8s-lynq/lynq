@@ -324,71 +324,6 @@ func TestManager_PublishAppliedResourcesSync(t *testing.T) {
 	assert.Contains(t, updated.Status.AppliedResources, "Service/default/svc1@svc1")
 }
 
-func TestManager_PublishFullStatusSync(t *testing.T) {
-	// Setup
-	scheme := runtime.NewScheme()
-	err := lynqv1.AddToScheme(scheme)
-	require.NoError(t, err)
-
-	node := &lynqv1.LynqNode{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test-node",
-			Namespace:  "default",
-			Generation: 1,
-		},
-		Spec: lynqv1.LynqNodeSpec{
-			UID:         "node-123",
-			TemplateRef: "test-template",
-		},
-	}
-
-	fakeClient := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithObjects(node).
-		WithStatusSubresource(node).
-		Build()
-
-	manager := NewManager(fakeClient, WithSyncMode())
-
-	// Publish full status
-	conditions := []metav1.Condition{
-		{
-			Type:               "Ready",
-			Status:             metav1.ConditionTrue,
-			Reason:             "AllResourcesReady",
-			Message:            "All resources ready",
-			LastTransitionTime: metav1.Now(),
-		},
-		{
-			Type:               "Progressing",
-			Status:             metav1.ConditionFalse,
-			Reason:             "ReconcileComplete",
-			Message:            "Reconciliation completed",
-			LastTransitionTime: metav1.Now(),
-		},
-	}
-	appliedKeys := []string{"Deployment/default/app1@dep1"}
-
-	manager.PublishFullStatus(node, 5, 1, 6, 0, conditions, appliedKeys, false, "")
-
-	// Verify everything was updated
-	updated := &lynqv1.LynqNode{}
-	err = fakeClient.Get(context.Background(), client.ObjectKeyFromObject(node), updated)
-	require.NoError(t, err)
-
-	// Check resource counts
-	assert.Equal(t, int32(5), updated.Status.ReadyResources)
-	assert.Equal(t, int32(1), updated.Status.FailedResources)
-	assert.Equal(t, int32(6), updated.Status.DesiredResources)
-
-	// Check conditions
-	assert.Len(t, updated.Status.Conditions, 2)
-
-	// Check applied resources
-	assert.Len(t, updated.Status.AppliedResources, 1)
-	assert.Contains(t, updated.Status.AppliedResources, "Deployment/default/app1@dep1")
-}
-
 func TestManager_UpdateConditionDeduplication(t *testing.T) {
 	// Setup
 	scheme := runtime.NewScheme()
@@ -617,7 +552,7 @@ func TestManager_DegradedReasonTransitionClearsPreviousReasonSeries(t *testing.T
 	}
 }
 
-// TestManager_PublishedPayloadSetsGauges drives PublishFullStatus through a sync-mode
+// TestManager_PublishedPayloadSetsGauges drives PublishMetrics through a sync-mode
 // manager and reads the resulting Prometheus gauges. It replaces the metrics E2E scenarios,
 // which scraped the operator's /metrics endpoint after a Deployment became ready or failed.
 func TestManager_PublishedPayloadSetsGauges(t *testing.T) {
@@ -748,7 +683,7 @@ func TestManager_PublishedPayloadSetsGauges(t *testing.T) {
 			m := NewManager(builder.Build(), WithSyncMode())
 
 			for _, p := range tt.steps {
-				m.PublishFullStatus(node, p.ready, p.failed, p.desired, p.conflicted, p.conditions, nil, p.degraded, p.reason)
+				m.PublishMetrics(node, p.ready, p.failed, p.desired, p.conflicted, p.conditions, p.degraded, p.reason)
 			}
 
 			n, ns := node.Name, node.Namespace

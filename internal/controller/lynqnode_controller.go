@@ -123,7 +123,7 @@ func (r *LynqNodeReconciler) getReadinessChecker() *readiness.Checker {
 	if r.ReadinessChecker != nil {
 		return r.ReadinessChecker
 	}
-	return readiness.NewChecker(r.Client)
+	return readiness.NewChecker()
 }
 
 const (
@@ -140,9 +140,6 @@ const (
 	ConditionTypeProgressing = "Progressing"
 	ConditionTypeConflicted  = "Conflicted"
 	ConditionTypeDegraded    = "Degraded"
-
-	// Resource formatting
-	NoResourcesMessage = "no resources"
 
 	// Ready reasons
 	ReasonResourcesFailedAndConflicted = "ResourcesFailedAndConflicted"
@@ -189,7 +186,7 @@ const (
 	ReconcileTypeInit                  // Finalizer needs to be added
 	ReconcileTypeCleanup               // Handle deletion
 	ReconcileTypeSpec                  // Spec changed (full reconcile with apply)
-	ReconcileTypeStatus                // Status-only (fast path, no apply)
+
 )
 
 // +kubebuilder:rbac:groups=operator.lynq.sh,resources=lynqnodes,verbs=get;list;watch;create;update;patch;delete
@@ -238,11 +235,6 @@ func (r *LynqNodeReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		// First time setup - add finalizer
 		return r.reconcileInit(ctx, node)
 
-	case ReconcileTypeStatus:
-		// Only status changed - fast path, no apply
-		logger.V(1).Info("Using fast status reconcile path", "node", node.Name, "generation", node.Generation, "observedGeneration", node.Status.ObservedGeneration)
-		return r.reconcileStatus(ctx, node, startTime)
-
 	case ReconcileTypeSpec:
 		// Spec changed or template updated - full reconcile with apply
 		logger.V(1).Info("Using full reconcile path", "node", node.Name, "generation", node.Generation, "observedGeneration", node.Status.ObservedGeneration)
@@ -273,7 +265,6 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 	// timed out just because it was created long before this reconcile cycle started.
 	applyStartTime := time.Now()
 
-	totalResources := int32(len(sortedNodes))
 	progressingSet := false
 	templateAppliedEventEmitted := false
 
@@ -455,7 +446,7 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 
 				// Emit detailed template applied event on first resource change
 				if !templateAppliedEventEmitted {
-					r.emitTemplateAppliedEvent(ctx, node, totalResources)
+					r.emitTemplateAppliedEvent(ctx, node)
 					templateAppliedEventEmitted = true
 				}
 			}
@@ -717,16 +708,15 @@ func (g *nodeDeletionGate) isDeleting(
 }
 
 // emitTemplateAppliedEvent emits a detailed event when template changes are being applied
-func (r *LynqNodeReconciler) emitTemplateAppliedEvent(ctx context.Context, node *lynqv1.LynqNode, totalResources int32) {
+func (r *LynqNodeReconciler) emitTemplateAppliedEvent(ctx context.Context, node *lynqv1.LynqNode) {
 	logger := log.FromContext(ctx)
 
 	// Get template information from node
 	templateName := node.Spec.TemplateRef
 	templateGeneration := node.Annotations["lynq.sh/template-generation"]
 
-	// Count resources by type
-	resourceCounts := r.countLynqNodeResourcesByType(node)
-	resourceDetails := r.formatLynqNodeResourceDetails(resourceCounts)
+	totalResources, details := resourceEventSummary(&node.Spec)
+	resourceDetails := strings.Join(details, ", ")
 
 	// Get registry name from labels
 	registryName := node.Labels["lynq.sh/hub"]
@@ -750,6 +740,33 @@ func (r *LynqNodeReconciler) emitTemplateAppliedEvent(ctx context.Context, node 
 		"generation", templateGeneration,
 		"totalResources", totalResources,
 		"hub", registryName)
+}
+
+func resourceEventSummary(spec *lynqv1.LynqNodeSpec) (int, []string) {
+	var total int
+	lists := render.ResourceLists(spec)
+	details := make([]string, 0, len(lists))
+	for _, list := range lists {
+		count := len(list.Resources)
+		if count == 0 {
+			continue
+		}
+		total += count
+		label := list.Kind + "(s)"
+		switch list.Kind {
+		case "Ingress":
+			label = "Ingress(es)"
+		case "NetworkPolicy":
+			label = "NetworkPolicy(ies)"
+		case "PersistentVolumeClaim":
+			label = "PVC(s)"
+		}
+		details = append(details, fmt.Sprintf("%d %s", count, label))
+	}
+	if total == 0 {
+		return 0, []string{"no resources"}
+	}
+	return total, details
 }
 
 // emitTemplateAppliedCompleteEvent emits a detailed completion event after template resources are applied
@@ -807,101 +824,6 @@ func (r *LynqNodeReconciler) emitTemplateAppliedCompleteEvent(ctx context.Contex
 			"ready", readyCount,
 			"total", totalResources)
 	}
-}
-
-// countLynqNodeResourcesByType counts resources by type in a LynqNode
-func (r *LynqNodeReconciler) countLynqNodeResourcesByType(node *lynqv1.LynqNode) map[string]int {
-	counts := make(map[string]int)
-	spec := &node.Spec
-
-	if len(spec.ServiceAccounts) > 0 {
-		counts["ServiceAccounts"] = len(spec.ServiceAccounts)
-	}
-	if len(spec.Deployments) > 0 {
-		counts["Deployments"] = len(spec.Deployments)
-	}
-	if len(spec.StatefulSets) > 0 {
-		counts["StatefulSets"] = len(spec.StatefulSets)
-	}
-	if len(spec.Services) > 0 {
-		counts["Services"] = len(spec.Services)
-	}
-	if len(spec.Ingresses) > 0 {
-		counts["Ingresses"] = len(spec.Ingresses)
-	}
-	if len(spec.ConfigMaps) > 0 {
-		counts["ConfigMaps"] = len(spec.ConfigMaps)
-	}
-	if len(spec.Secrets) > 0 {
-		counts["Secrets"] = len(spec.Secrets)
-	}
-	if len(spec.PersistentVolumeClaims) > 0 {
-		counts["PVCs"] = len(spec.PersistentVolumeClaims)
-	}
-	if len(spec.Jobs) > 0 {
-		counts["Jobs"] = len(spec.Jobs)
-	}
-	if len(spec.CronJobs) > 0 {
-		counts["CronJobs"] = len(spec.CronJobs)
-	}
-	if len(spec.Manifests) > 0 {
-		counts["Manifests"] = len(spec.Manifests)
-	}
-
-	return counts
-}
-
-// formatLynqNodeResourceDetails formats resource counts into a readable string
-func (r *LynqNodeReconciler) formatLynqNodeResourceDetails(counts map[string]int) string {
-	var details []string
-
-	if count, ok := counts["ServiceAccounts"]; ok {
-		details = append(details, fmt.Sprintf("%d ServiceAccount(s)", count))
-	}
-	if count, ok := counts["Deployments"]; ok {
-		details = append(details, fmt.Sprintf("%d Deployment(s)", count))
-	}
-	if count, ok := counts["StatefulSets"]; ok {
-		details = append(details, fmt.Sprintf("%d StatefulSet(s)", count))
-	}
-	if count, ok := counts["Services"]; ok {
-		details = append(details, fmt.Sprintf("%d Service(s)", count))
-	}
-	if count, ok := counts["Ingresses"]; ok {
-		details = append(details, fmt.Sprintf("%d Ingress(es)", count))
-	}
-	if count, ok := counts["ConfigMaps"]; ok {
-		details = append(details, fmt.Sprintf("%d ConfigMap(s)", count))
-	}
-	if count, ok := counts["Secrets"]; ok {
-		details = append(details, fmt.Sprintf("%d Secret(s)", count))
-	}
-	if count, ok := counts["PVCs"]; ok {
-		details = append(details, fmt.Sprintf("%d PVC(s)", count))
-	}
-	if count, ok := counts["Jobs"]; ok {
-		details = append(details, fmt.Sprintf("%d Job(s)", count))
-	}
-	if count, ok := counts["CronJobs"]; ok {
-		details = append(details, fmt.Sprintf("%d CronJob(s)", count))
-	}
-	if count, ok := counts["Manifests"]; ok {
-		details = append(details, fmt.Sprintf("%d Manifest(s)", count))
-	}
-
-	if len(details) == 0 {
-		return NoResourcesMessage
-	}
-
-	// Join all details with commas
-	result := ""
-	for i, detail := range details {
-		if i > 0 {
-			result += ", "
-		}
-		result += detail
-	}
-	return result
 }
 
 // checkOnceCreated checks if a resource exists and has the "created-once" annotation
@@ -1684,62 +1606,10 @@ func (r *LynqNodeReconciler) determineReconcileType(node *lynqv1.LynqNode) Recon
 		return ReconcileTypeInit
 	}
 
-	// 3. Check if node is in Degraded state or has failed resources
-	// In these cases, we need full reconcile to retry failed resources
-	if node.Status.FailedResources > 0 {
-		return ReconcileTypeSpec
-	}
-
-	// Check for Degraded condition (includes conflicts)
-	for _, cond := range node.Status.Conditions {
-		if cond.Type == ConditionTypeDegraded && cond.Status == metav1.ConditionTrue {
-			return ReconcileTypeSpec
-		}
-	}
-
-	// 4. Check if spec changed (generation mismatch)
-	// If observedGeneration doesn't match generation, it means spec or annotations changed
-	// and we need full reconcile to apply changes
-	if node.Status.ObservedGeneration != node.Generation {
-		return ReconcileTypeSpec
-	}
-
-	// 5. Always perform a full spec reconcile to detect annotation-driven changes
+	// Always perform a full spec reconcile to detect annotation-driven changes
 	// (template variable updates) even when generation matches observedGeneration.
 	// This avoids missing database-sourced updates that don't bump generation.
 	return ReconcileTypeSpec
-}
-
-// hasOwnershipConflict checks if a resource has an ownership conflict with the node
-// Returns true if the resource is managed by a different controller or has conflicting ownerReferences
-func (r *LynqNodeReconciler) hasOwnershipConflict(obj *unstructured.Unstructured, node *lynqv1.LynqNode) bool {
-	// Check ownerReferences
-	ownerRefs := obj.GetOwnerReferences()
-	if len(ownerRefs) == 0 {
-		// No owner - check tracking labels for cross-namespace resources
-		labels := obj.GetLabels()
-		if labels != nil {
-			labelLynqNode := labels["lynq.sh/node"]
-			labelNamespace := labels["lynq.sh/node-namespace"]
-
-			// If it has our tracking labels, verify they match
-			if labelLynqNode != "" || labelNamespace != "" {
-				return labelLynqNode != node.Name || labelNamespace != node.Namespace
-			}
-		}
-		// No owner and no tracking labels - not a conflict, just unmanaged
-		return false
-	}
-
-	// Check if any owner is this node
-	for _, ref := range ownerRefs {
-		if ref.UID == node.UID {
-			return false // We own it
-		}
-	}
-
-	// Owned by someone else
-	return true
 }
 
 // reconcileCleanup handles node deletion with finalizer
@@ -2070,168 +1940,6 @@ func (r *LynqNodeReconciler) publishHookHold(node *lynqv1.LynqNode, verdict appl
 		requeue = 30 * time.Second
 	}
 	return ctrl.Result{RequeueAfter: requeue}, nil
-}
-
-// reconcileStatus handles status-only reconciliation (fast path)
-// This is triggered when child resources change their status (e.g., Deployment becomes ready)
-// It does NOT apply resources, only checks their current status
-func (r *LynqNodeReconciler) reconcileStatus(ctx context.Context, node *lynqv1.LynqNode, startTime time.Time) (ctrl.Result, error) {
-	logger := log.FromContext(ctx)
-	logger.V(1).Info("Running status-only reconcile (fast path)", "node", node.Name)
-
-	// Build template variables
-	vars, err := r.buildTemplateVariablesFromAnnotations(node)
-	if err != nil {
-		logger.Error(err, "Failed to build template variables for status check")
-		// Fall back to full reconcile on variable errors
-		return ctrl.Result{RequeueAfter: 30 * time.Second}, err
-	}
-
-	// Collect resources
-	allResources := r.collectResourcesFromLynqNode(node)
-	totalResources := int32(len(allResources))
-
-	// Check readiness WITHOUT applying (just check status)
-	readyCount, failedCount, conflictedCount := r.checkResourcesReadiness(ctx, node, allResources, vars)
-
-	// Calculate complete status using centralized logic
-	// Note: We don't have appliedResourceKeys here since this is status-only reconcile
-	// Use existing status.appliedResources
-	statusUpdate := r.calculateLynqNodeStatus(
-		readyCount,
-		failedCount,
-		conflictedCount,
-		totalResources,
-		node.Status.AppliedResources, // Keep existing applied resources
-		false,                        // not progressing
-	)
-
-	// Update ObservedGeneration to match current Generation
-	r.StatusManager.PublishObservedGeneration(node, node.Generation)
-
-	// Publish all status fields through StatusManager
-	r.StatusManager.PublishResourceCounts(node, statusUpdate.ReadyResources, statusUpdate.FailedResources, statusUpdate.DesiredResources, statusUpdate.ConflictedResources)
-	for _, cond := range statusUpdate.Conditions {
-		switch cond.Type {
-		case ConditionTypeReady:
-			r.StatusManager.PublishReadyCondition(node, statusUpdate.IsReady, cond.Reason, cond.Message)
-		case ConditionTypeProgressing:
-			r.StatusManager.PublishProgressingCondition(node, cond.Status == metav1.ConditionTrue, cond.Reason, cond.Message)
-		case ConditionTypeConflicted:
-			r.StatusManager.PublishConflictedCondition(node, cond.Status == metav1.ConditionTrue)
-		case ConditionTypeDegraded:
-			r.StatusManager.PublishDegradedCondition(node, statusUpdate.IsDegraded, cond.Reason, cond.Message)
-		}
-	}
-
-	// Find degraded reason for metrics
-	var degradedReason string
-	for _, cond := range statusUpdate.Conditions {
-		if cond.Type == ConditionTypeDegraded {
-			degradedReason = cond.Reason
-			break
-		}
-	}
-
-	// Publish metrics - critical for Prometheus scraping even during status-only reconciles
-	r.StatusManager.PublishMetrics(node, readyCount, failedCount, totalResources, conflictedCount, statusUpdate.Conditions, statusUpdate.IsDegraded, degradedReason)
-
-	// Record metrics
-	metrics.LynqNodeReconcileDuration.WithLabelValues("status_only").Observe(time.Since(startTime).Seconds())
-
-	logger.V(1).Info("Status-only reconcile completed",
-		"node", node.Name,
-		"ready", readyCount,
-		"failed", failedCount,
-		"conflicted", conflictedCount,
-		"duration", time.Since(startTime).String())
-
-	// Requeue after 5 minutes for periodic health check
-	// Next change will trigger immediate reconcile via watch
-	return ctrl.Result{RequeueAfter: 5 * time.Minute}, nil
-}
-
-// checkResourcesReadiness checks the readiness of resources WITHOUT applying them
-// This is much faster than applyResources as it only reads status
-// Returns: readyCount, failedCount, conflictedCount
-func (r *LynqNodeReconciler) checkResourcesReadiness(
-	ctx context.Context,
-	node *lynqv1.LynqNode,
-	resources []lynqv1.TResource,
-	_ template.Variables,
-) (readyCount, failedCount, conflictedCount int32) {
-	logger := log.FromContext(ctx)
-	checker := r.getReadinessChecker()
-
-	for _, resource := range resources {
-		// Extract name/namespace without full spec rendering (metadata is already resolved by Hub)
-		name := resource.NameTemplate
-		namespace := node.Namespace
-		if resource.TargetNamespace != "" {
-			namespace = resource.TargetNamespace
-		}
-		gvk := resource.Spec.GroupVersionKind()
-
-		if name == "" || gvk.Kind == "" {
-			logger.V(1).Info("Resource missing name or kind for status check", "id", resource.ID)
-			failedCount++
-			continue
-		}
-
-		// Get current resource from cluster using a fresh empty object (no DeepCopy needed)
-		current := &unstructured.Unstructured{}
-		current.SetGroupVersionKind(gvk)
-		err := r.Get(ctx, client.ObjectKey{
-			Name:      name,
-			Namespace: namespace,
-		}, current)
-
-		if err != nil {
-			if errors.IsNotFound(err) {
-				// Resource doesn't exist - count as failed
-				logger.V(1).Info("Resource not found in cluster", "id", resource.ID, "name", name)
-				failedCount++
-				continue
-			}
-			logger.Error(err, "Failed to get resource for status check", "id", resource.ID, "name", name)
-			failedCount++
-			continue
-		}
-
-		// Check ownership conflict
-		if r.hasOwnershipConflict(current, node) {
-			logger.V(1).Info("Resource has ownership conflict", "id", resource.ID, "name", name)
-			conflictedCount++
-			continue
-		}
-
-		// The last apply of this spec failed (applyResources retries it on its next pass; only an
-		// apply clears it): the object is not what the LynqForm says, whatever its readiness.
-		// Without this a child status event between two applies would report the resource healthy
-		// and flip the conditions back.
-		if failure, gen := r.readyTracker.lastApplyFailure(node.UID, resource.ID); failure != applyOK && gen == node.Generation {
-			if failure == applyConflicted {
-				conflictedCount++
-			} else {
-				failedCount++
-			}
-			continue
-		}
-
-		// Check readiness
-		if resource.WaitForReady != nil && *resource.WaitForReady {
-			if !checker.IsReady(current) {
-				logger.V(1).Info("Resource not ready", "id", resource.ID, "name", name)
-				failedCount++
-				continue
-			}
-		}
-
-		// Resource is ready
-		readyCount++
-	}
-
-	return readyCount, failedCount, conflictedCount
 }
 
 // elapsedSinceApply returns how long it has been since the operator last applied obj.

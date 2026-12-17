@@ -24,9 +24,6 @@ import (
 
 // Datasource defines the interface that all datasource adapters must implement
 type Datasource interface {
-	// QueryNodes retrieves active node rows from the datasource
-	QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error)
-
 	// QueryRows retrieves active node rows and the UIDs of the inactive ones, from one query.
 	QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error)
 

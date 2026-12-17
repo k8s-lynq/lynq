@@ -73,7 +73,7 @@ body:
       label: Implementation Checklist
       description: Track your progress (check items as you complete them)
       options:
-        - label: Implemented `Datasource` interface (`QueryNodes()` and `Close()`)
+        - label: Implemented `Datasource` interface (`QueryRows()` and `Close()`)
         - label: Added datasource spec to `api/v1/lynqhub_types.go`
         - label: Updated factory in `internal/datasource/interface.go`
         - label: Added controller logic for connection/credentials

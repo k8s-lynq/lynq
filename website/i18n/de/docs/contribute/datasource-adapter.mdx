@@ -1,7 +1,7 @@
 ---
 title: "Neue Datenquelle beitragen"
 description: "Einen Adapter für eine neue Datenquelle in Lynq schreiben: das Interface Datasource, die Factory, API-Typen und Tests."
-source: "1511e38364f1"
+source: "486558b6bef5"
 ---
 Ein Adapter liest die Zeilen für einen LynqHub. Für eine neue Datenquelle implementierst du das Interface `Datasource` und registrierst den Adapter in der Factory.
 
@@ -24,7 +24,7 @@ flowchart LR
     class Custom ext
 ```
 
-Das Interface verlangt drei Methoden: `QueryRows` (eine Abfrage, aufgeteilt in aktive Zeilen und die UIDs der inaktiven), `QueryNodes` (nur die aktiven Zeilen) und `Close` (Verbindungen freigeben). Die SQL-Adapter von Lynq nutzen dieselbe Implementierung in `internal/datasource/sql.go`.
+`QueryRows` führt eine Abfrage aus und liefert die aktiven Zeilen sowie die UIDs der inaktiven Zeilen. `Close` gibt die Verbindungen frei. Die SQL-Adapter von Lynq nutzen dieselbe Implementierung in `internal/datasource/sql.go`.
 
 ## Voraussetzungen [#prerequisites]
 
@@ -41,9 +41,6 @@ Das Interface `Datasource` steht in `internal/datasource/interface.go`:
 ```go
 // Datasource defines the interface that all datasource adapters must implement
 type Datasource interface {
-    // QueryNodes retrieves active node rows from the datasource
-    QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error)
-
     // QueryRows retrieves active node rows and the UIDs of the inactive ones, from one query.
     QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error)
 
@@ -64,8 +61,7 @@ Diese Methoden implementierst du:
    An `InactiveUIDs` erkennt er, ob eine Zeile deaktiviert oder gelöscht wurde. Den Grund hält er
    fest, wenn er einen LynqNode löscht (`lynq.sh/delete-reason`). [Delete-Hooks](/docs/concepts/lifecycle-hooks)
    lesen ihn als `.deleteReason`.
-2. **`QueryNodes()`**: Liefert nur die aktiven Zeilen. Gib `QueryRows(...).Active` zurück.
-3. **`Close()`**: Gibt Ressourcen frei (Verbindungen, Dateien).
+2. **`Close()`**: Gibt Ressourcen frei (Verbindungen, Dateien).
 
 ### Schritt 2: Die gemeinsame Implementierung ansehen [#step-2-study-the-shared-datasource-implementation]
 
@@ -154,15 +150,6 @@ func (a *YourAdapter) QueryRows(ctx context.Context, config QueryConfig) (QueryR
     }
 
     return result, nil
-}
-
-// QueryNodes returns the active rows only
-func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
-    result, err := a.QueryRows(ctx, config)
-    if err != nil {
-        return nil, err
-    }
-    return result.Active, nil
 }
 
 // Close closes the datasource connection

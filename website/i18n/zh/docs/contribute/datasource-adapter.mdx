@@ -1,7 +1,7 @@
 ---
 title: "贡献新数据源"
 description: "为 Lynq 添加数据源适配器：Datasource 接口、工厂注册、API 类型和测试。"
-source: "1511e38364f1"
+source: "486558b6bef5"
 ---
 数据源适配器负责从数据源读取行，供 LynqHub 使用。要支持新的数据源，需要实现 `Datasource` 接口，并在工厂函数里注册适配器。
 
@@ -24,7 +24,7 @@ flowchart LR
     class Custom ext
 ```
 
-接口要求三个方法：`QueryRows`（执行一次查询，把结果分成启用的行和未启用行的 UID）、`QueryNodes`（只返回启用的行）和 `Close`（释放连接）。生产环境使用的 SQL 适配器共用 `internal/datasource/sql.go` 里的实现。
+`QueryRows` 执行一次查询，返回启用的行和未启用行的 UID。`Close` 释放连接。生产环境使用的 SQL 适配器共用 `internal/datasource/sql.go` 里的实现。
 
 ## 前提条件 [#prerequisites]
 
@@ -41,9 +41,6 @@ flowchart LR
 ```go
 // Datasource defines the interface that all datasource adapters must implement
 type Datasource interface {
-    // QueryNodes retrieves active node rows from the datasource
-    QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error)
-
     // QueryRows retrieves active node rows and the UIDs of the inactive ones, from one query.
     QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error)
 
@@ -61,8 +58,7 @@ type QueryResult struct {
 需要实现以下方法：
 
 1. **`QueryRows()`**：从数据源读取行，LynqHub 控制器调用的就是它。删除 LynqNode 时，控制器根据 `InactiveUIDs` 判断该行是被停用还是被删除，并记录删除原因（`lynq.sh/delete-reason`，[删除钩子](/docs/concepts/lifecycle-hooks)通过 `.deleteReason` 读取）。
-2. **`QueryNodes()`**：只返回启用的行，直接返回 `QueryRows(...).Active` 即可。
-3. **`Close()`**：释放资源（连接、文件）。
+2. **`Close()`**：释放资源（连接、文件）。
 
 ### 第 2 步：阅读共用实现 [#step-2-study-the-shared-datasource-implementation]
 
@@ -151,15 +147,6 @@ func (a *YourAdapter) QueryRows(ctx context.Context, config QueryConfig) (QueryR
     }
 
     return result, nil
-}
-
-// QueryNodes returns the active rows only
-func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
-    result, err := a.QueryRows(ctx, config)
-    if err != nil {
-        return nil, err
-    }
-    return result.Active, nil
 }
 
 // Close closes the datasource connection

@@ -44,6 +44,13 @@ func NewDependencyGraph() *DependencyGraph {
 	}
 }
 
+// DuplicateResourceIDError identifies an ID used by more than one resource.
+type DuplicateResourceIDError string
+
+func (id DuplicateResourceIDError) Error() string {
+	return "duplicate resource ID: " + string(id)
+}
+
 // AddResource adds a resource to the graph
 func (g *DependencyGraph) AddResource(resource lynqv1.TResource) error {
 	if resource.ID == "" {
@@ -51,7 +58,7 @@ func (g *DependencyGraph) AddResource(resource lynqv1.TResource) error {
 	}
 
 	if _, exists := g.Nodes[resource.ID]; exists {
-		return fmt.Errorf("duplicate resource ID: %s", resource.ID)
+		return DuplicateResourceIDError(resource.ID)
 	}
 
 	node := &Node{
@@ -214,17 +221,6 @@ func (g *DependencyGraph) getMaxLevel() int {
 		}
 	}
 	return maxLevel
-}
-
-// GetResourcesByLevel returns resources grouped by level
-func (g *DependencyGraph) GetResourcesByLevel() map[int][]*Node {
-	result := make(map[int][]*Node)
-
-	for _, node := range g.Nodes {
-		result[node.Level] = append(result[node.Level], node)
-	}
-
-	return result
 }
 
 // BuildGraph builds a dependency graph from a list of resources
