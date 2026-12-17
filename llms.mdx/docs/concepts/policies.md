@@ -154,7 +154,7 @@ deployments:
 
 ### `merge` (Strategic Merge Patch) [#merge-strategic-merge-patch]
 
-Lynq merges its changes into the existing resource. Fields the template does not set are kept, including labels and annotations that other controllers added. There is no per-field ownership, so two controllers that write the same map can keep overwriting each other.
+Lynq merges its changes into the existing resource. Fields the template does not set are kept, including labels and annotations that other controllers added. A merge patch can overwrite values that another controller has written to the same map because it bypasses SSA ownership checks. The `merge` and `replace` strategies record writes with `lynq-operator` as the field manager.
 
 Use it for partial updates or for compatibility with older systems. `ConflictPolicy: Force` has no effect on this strategy.
 

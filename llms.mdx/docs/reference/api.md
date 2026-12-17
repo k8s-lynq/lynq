@@ -14,7 +14,7 @@ Lynq adds three Custom Resource Definitions to your cluster.
 
 ### Duration [#duration]
 
-String with unit suffix. Pattern: `^\d+(s|m|h)$`.
+String with unit suffix. Pattern: `^[1-9][0-9]*(s|m|h)$`.
 
 Examples: `30s`, `1m`, `2h`
 

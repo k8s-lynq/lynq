@@ -189,7 +189,7 @@ When the LynqNode is deleted, the finalizer runs:
    - Resources with `deletionPolicy: Retain` — orphan markers added, resource stays
 3. `postDelete` hooks
 
-After that, the finalizer is removed and Kubernetes deletes the CR. A delete hook that fails under `failurePolicy: Fail` keeps the finalizer and is run again after a backoff (30 seconds, doubling to 5 minutes). See [when delete hooks are skipped](/docs/concepts/lifecycle-hooks#when-are-delete-hooks-skipped).
+Lynq cleans up only resources the LynqNode controls or tracks by label. If cleanup fails, Lynq keeps the finalizer and retries. Once cleanup and any delete hooks finish, Lynq removes the finalizer and Kubernetes deletes the CR. A delete hook that fails under `failurePolicy: Fail` keeps the finalizer and is run again after a backoff (30 seconds, doubling to 5 minutes). See [when delete hooks are skipped](/docs/concepts/lifecycle-hooks#when-are-delete-hooks-skipped).
 
 ### Periodic reconciliation [#periodic-reconciliation]
 
