@@ -28,6 +28,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
+	"github.com/k8s-lynq/lynq/internal/graph"
 	"github.com/k8s-lynq/lynq/internal/template"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
@@ -132,32 +133,22 @@ func (v *LynqFormValidator) validateLynqForm(ctx context.Context, tmpl *lynqv1.L
 
 	// Note: Hub existence will be validated by LynqForm controller
 
-	// 2. Check for duplicate resource IDs
-	if dupes := v.findDuplicateIDs(tmpl); len(dupes) > 0 {
-		return warnings, fmt.Errorf("duplicate resource IDs found: %v", dupes)
+	// 2. Validate the resource IDs and dependency graph
+	if _, err := graph.BuildGraph(v.collectAllResources(tmpl)); err != nil {
+		return warnings, fmt.Errorf("spec: dependency validation failed: %w", err)
 	}
 
-	// 3. Validate resource IDs are not empty
-	if err := v.validateResourceIDs(tmpl); err != nil {
-		return warnings, err
-	}
-
-	// 4. Validate dependency graph (no cycles, no missing dependencies)
-	if err := v.validateDependencies(tmpl); err != nil {
-		return warnings, fmt.Errorf("dependency validation failed: %w", err)
-	}
-
-	// 5. Validate template syntax
+	// 3. Validate template syntax
 	if err := v.validateTemplateSyntax(tmpl); err != nil {
 		return warnings, fmt.Errorf("template validation failed: %w", err)
 	}
 
-	// 6. Validate ignoreFields for all resources
+	// 4. Validate ignoreFields for all resources
 	if err := v.validateIgnoreFields(tmpl); err != nil {
 		return warnings, fmt.Errorf("ignoreFields validation failed: %w", err)
 	}
 
-	// 7. Validate lifecycle hooks
+	// 5. Validate lifecycle hooks
 	hookWarnings, err := v.validateHooks(tmpl)
 	warnings = append(warnings, hookWarnings...)
 	if err != nil {
@@ -209,99 +200,6 @@ func (v *LynqFormValidator) validateHooks(tmpl *lynqv1.LynqForm) (admission.Warn
 		}
 	}
 	return warnings, nil
-}
-
-// findDuplicateIDs finds duplicate resource IDs
-func (v *LynqFormValidator) findDuplicateIDs(tmpl *lynqv1.LynqForm) []string {
-	seen := make(map[string]bool)
-	var duplicates []string
-
-	allResources := v.collectAllResources(tmpl)
-
-	for _, resource := range allResources {
-		if resource.ID == "" {
-			continue
-		}
-		if seen[resource.ID] {
-			if !contains(duplicates, resource.ID) {
-				duplicates = append(duplicates, resource.ID)
-			}
-		}
-		seen[resource.ID] = true
-	}
-
-	return duplicates
-}
-
-// validateResourceIDs ensures all resources have non-empty IDs
-func (v *LynqFormValidator) validateResourceIDs(tmpl *lynqv1.LynqForm) error {
-	allResources := v.collectAllResources(tmpl)
-
-	for _, resource := range allResources {
-		if resource.ID == "" {
-			return fmt.Errorf("resource must have a non-empty ID")
-		}
-	}
-
-	return nil
-}
-
-// validateDependencies validates the dependency graph
-func (v *LynqFormValidator) validateDependencies(tmpl *lynqv1.LynqForm) error {
-	allResources := v.collectAllResources(tmpl)
-
-	// Build ID set for quick lookup
-	idSet := make(map[string]bool)
-	for _, resource := range allResources {
-		idSet[resource.ID] = true
-	}
-
-	// Check that all dependencies exist
-	for _, resource := range allResources {
-		for _, depID := range resource.DependIds {
-			if !idSet[depID] {
-				return fmt.Errorf("resource '%s' depends on non-existent resource '%s'", resource.ID, depID)
-			}
-		}
-	}
-
-	// Check for cycles using DFS
-	visited := make(map[string]bool)
-	recStack := make(map[string]bool)
-
-	// Build adjacency list
-	adjList := make(map[string][]string)
-	for _, resource := range allResources {
-		adjList[resource.ID] = resource.DependIds
-	}
-
-	// Check for cycles starting from each node
-	for _, resource := range allResources {
-		if err := v.detectCycle(resource.ID, adjList, visited, recStack); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-// detectCycle performs DFS to detect cycles
-func (v *LynqFormValidator) detectCycle(id string, adjList map[string][]string, visited, recStack map[string]bool) error {
-	visited[id] = true
-	recStack[id] = true
-
-	for _, depID := range adjList[id] {
-		if !visited[depID] {
-			if err := v.detectCycle(depID, adjList, visited, recStack); err != nil {
-				return err
-			}
-		} else if recStack[depID] {
-			return fmt.Errorf("circular dependency detected: %s -> %s", id, depID)
-		}
-	}
-
-	recStack[id] = false
-	return nil
 }
 
 // collectAllResources collects all resources from the template
@@ -376,14 +274,4 @@ func (v *LynqFormValidator) validateIgnoreFields(tmpl *lynqv1.LynqForm) error {
 	}
 
 	return nil
-}
-
-// contains checks if a string is in a slice
-func contains(slice []string, item string) bool {
-	for _, s := range slice {
-		if s == item {
-			return true
-		}
-	}
-	return false
 }

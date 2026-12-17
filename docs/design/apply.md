@@ -33,8 +33,7 @@ removes what a LynqForm no longer names. Code: `internal/apply/ssa.go`, `reconci
 - A resource held back by a not-ready dependency is not retried in that pass. It counts as
   conflicted only if its recorded conflict is from the current LynqNode generation.
 - Every reconcile of a live node is a full spec reconcile: row changes arrive as annotations, which
-  do not move the generation. `determineReconcileType` never returns `ReconcileTypeStatus`, so
-  `reconcileStatus` is unreachable today.
+  do not move the generation.
 
 ## Drift
 

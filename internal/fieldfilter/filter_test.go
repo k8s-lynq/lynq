@@ -498,34 +498,6 @@ var _ = Describe("FieldFilter with ojg/jp", func() {
 			Expect(err).To(HaveOccurred())
 		})
 	})
-
-	Describe("GetMatchingFields helper", func() {
-		It("should return matching field values", func() {
-			// Given: An object with values
-			obj := &unstructured.Unstructured{
-				Object: map[string]any{
-					"spec": map[string]any{
-						"replicas": int64(3),
-						"selector": map[string]any{
-							"app": "test",
-						},
-					},
-				},
-			}
-
-			// And: A filter
-			filter, err := fieldfilter.NewFilter([]string{"$.spec.replicas"})
-			Expect(err).NotTo(HaveOccurred())
-
-			// When: Getting matching fields
-			matches, err := filter.GetMatchingFields(obj)
-
-			// Then: Should return the values
-			Expect(err).NotTo(HaveOccurred())
-			Expect(matches).To(HaveKey("$.spec.replicas"))
-			Expect(matches["$.spec.replicas"]).To(ContainElement(int64(3)))
-		})
-	})
 })
 
 func TestPreserveIgnoredFields_Wildcards(t *testing.T) {

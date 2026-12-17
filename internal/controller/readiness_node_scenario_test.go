@@ -144,7 +144,7 @@ func newNodeSpecScenario(t *testing.T, spec lynqv1.LynqNodeSpec) *nodeSpecScenar
 			Scheme:           scheme,
 			Recorder:         recorder,
 			StatusManager:    status.NewManager(c, status.WithSyncMode()),
-			ReadinessChecker: readiness.NewChecker(c),
+			ReadinessChecker: readiness.NewChecker(),
 			Applier:          apply.NewApplier(c, scheme),
 		},
 	}

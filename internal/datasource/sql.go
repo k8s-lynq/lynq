@@ -90,7 +90,7 @@ type poolSettings struct {
 
 // resolvePoolSettings fills in defaults for anything Config leaves unset.
 //
-// The defaults are sized to what a hub actually uses: exactly one connection. QueryNodes runs
+// The defaults are sized to what a hub actually uses: exactly one connection. QueryRows runs
 // a single QueryContext per sync and returns the connection via `defer rows.Close()`, and
 // controller-runtime processes at most one reconcile per hub at a time, so there is never a
 // second concurrent query. database/sql opens connections lazily, so a larger ceiling was never
@@ -123,15 +123,6 @@ func resolvePoolSettings(config Config) poolSettings {
 type sqlAdapter struct {
 	sourceType SourceType
 	db         *sql.DB
-}
-
-// QueryNodes queries active nodes from a SQL table or view.
-func (a *sqlAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
-	result, err := a.QueryRows(ctx, config)
-	if err != nil {
-		return nil, err
-	}
-	return result.Active, nil
 }
 
 // QueryRows queries a SQL table or view and splits its rows by activation. The query and the row

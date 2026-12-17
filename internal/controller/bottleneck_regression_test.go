@@ -206,7 +206,7 @@ func makeReconcilerForClient(scheme *runtime.Scheme, c client.Client) *LynqNodeR
 		Scheme:           scheme,
 		Recorder:         &fakeRecorder{},
 		StatusManager:    status.NewManager(c, status.WithSyncMode()),
-		ReadinessChecker: readiness.NewChecker(c),
+		ReadinessChecker: readiness.NewChecker(),
 		Applier:          apply.NewApplier(c, scheme),
 	}
 }
@@ -1033,7 +1033,7 @@ func TestRegression_StaleRVDoesNotCauseInfiniteUpdateLoop(t *testing.T) {
 // TestRegression_MaxSkewDeadlockMechanism demonstrates how the hub controller's
 // maxSkew enforcement deadlocks when LynqNodes are all immediately failed by BUG 1.
 //
-// This test validates the countUpdatingNodes/canUpdateNodeWithCount logic of the
+// This test validates the countUpdatingNodes/canUpdateNodeWithPrecount logic of the
 // LynqHub controller and shows that the BUG 1 fix fundamentally resolves the
 // maxSkew deadlock.
 func TestRegression_MaxSkewDeadlockMechanism(t *testing.T) {
@@ -1073,12 +1073,12 @@ func TestRegression_MaxSkewDeadlockMechanism(t *testing.T) {
 
 	// With maxSkew=3: 3 nodes immediately FAILED → count=3 → all remaining nodes blocked
 	first3 := failedNodes[:int(maxSkew)]
-	assert.False(t, r.canUpdateNodeWithCount(context.Background(), tmpl, first3, 0),
+	assert.False(t, canUpdateNodeWithPrecount(tmpl, r.countUpdatingNodes(t.Context(), first3, targetGen), 0),
 		"when %d nodes are FAILED (=updating), no further updates allowed → deadlock", maxSkew)
 
 	// With only 2 FAILED nodes: 1 slot remaining → update allowed
 	first2 := failedNodes[:int(maxSkew)-1]
-	assert.True(t, r.canUpdateNodeWithCount(context.Background(), tmpl, first2, 0),
+	assert.True(t, canUpdateNodeWithPrecount(tmpl, r.countUpdatingNodes(t.Context(), first2, targetGen), 0),
 		"when fewer than maxSkew=%d nodes are updating (%d), update is allowed → slot available", maxSkew, maxSkew-1)
 
 	// After BUG 1 fix: nodes stay "not ready yet" (failedResources=0) instead of FAILED

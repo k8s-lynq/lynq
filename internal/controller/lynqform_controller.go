@@ -153,15 +153,15 @@ func (r *LynqFormReconciler) validate(ctx context.Context, tmpl *lynqv1.LynqForm
 			tmpl.Spec.HubID, tmpl.Namespace)
 	}
 
-	// 2. Check for duplicate resource IDs
-	if dupes := r.findDuplicateIDs(tmpl); len(dupes) > 0 {
-		validationErrors = append(validationErrors, fmt.Sprintf("Duplicate resource IDs: %v", dupes))
-		r.Recorder.Eventf(tmpl, corev1.EventTypeWarning, "DuplicateResourceIDs",
-			"Found duplicate resource IDs: %v", dupes)
-	}
-
-	// 3. Validate dependency graph
-	if err := r.validateDependencies(tmpl); err != nil {
+	// 2. Validate the resource IDs and dependency graph
+	if _, err := graph.BuildGraph(formResources(tmpl)); err != nil {
+		var duplicate graph.DuplicateResourceIDError
+		if stderrors.As(err, &duplicate) {
+			ids := []string{string(duplicate)}
+			validationErrors = append(validationErrors, fmt.Sprintf("Duplicate resource IDs: %v", ids))
+			r.Recorder.Eventf(tmpl, corev1.EventTypeWarning, "DuplicateResourceIDs",
+				"Found duplicate resource IDs: %v", ids)
+		}
 		validationErrors = append(validationErrors, fmt.Sprintf("Dependency validation failed: %v", err))
 		r.Recorder.Eventf(tmpl, corev1.EventTypeWarning, "DependencyValidationFailed",
 			"Dependency graph validation failed: %v", err)
@@ -179,44 +179,6 @@ func (r *LynqFormReconciler) validateHubExists(ctx context.Context, tmpl *lynqv1
 	}, hub); err != nil {
 		return fmt.Errorf("hub '%s' not found: %w", tmpl.Spec.HubID, err)
 	}
-	return nil
-}
-
-// findDuplicateIDs finds duplicate resource IDs
-func (r *LynqFormReconciler) findDuplicateIDs(tmpl *lynqv1.LynqForm) []string {
-	seen := make(map[string]bool)
-	var duplicates []string
-
-	allResources := formResources(tmpl)
-
-	for _, resource := range allResources {
-		if resource.ID == "" {
-			continue
-		}
-		if seen[resource.ID] {
-			duplicates = append(duplicates, resource.ID)
-		}
-		seen[resource.ID] = true
-	}
-
-	return duplicates
-}
-
-// validateDependencies validates the dependency graph
-func (r *LynqFormReconciler) validateDependencies(tmpl *lynqv1.LynqForm) error {
-	allResources := formResources(tmpl)
-
-	// Build dependency graph
-	depGraph, err := graph.BuildGraph(allResources)
-	if err != nil {
-		return err
-	}
-
-	// Validate (checks for cycles and missing dependencies)
-	if err := depGraph.Validate(); err != nil {
-		return err
-	}
-
 	return nil
 }
 
@@ -257,12 +219,6 @@ type rolloutStats struct {
 	// stalledNodes are updated nodes that failed, or never became Ready within
 	// progressDeadlineSeconds of their update. Any entry puts the rollout in Phase=Failed.
 	stalledNodes []stalledNode
-}
-
-// checkLynqNodeStatuses checks the status of all nodes using this template
-func (r *LynqFormReconciler) checkLynqNodeStatuses(ctx context.Context, tmpl *lynqv1.LynqForm) (totalLynqNodes, readyLynqNodes int32, err error) {
-	stats, err := r.calculateRolloutStats(ctx, tmpl)
-	return stats.totalNodes, stats.readyNodes, err
 }
 
 // calculateRolloutStats calculates rollout statistics for a template.

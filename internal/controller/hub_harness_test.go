@@ -52,7 +52,7 @@ import (
 // fakeTable is the datasource table a hubHarness syncs from. Tests edit its rows between hub
 // syncs the way the E2E suite edited the MySQL table.
 //
-// QueryNodes runs the real query plan (internal/datasource/query) and the real activate rule
+// QueryRows runs the real query plan (internal/datasource/query) and the real activate rule
 // (render.IsActive) over the rows, so column mapping, NULL handling and truthy conversion are the
 // adapters' own. A mapped column the table lacks fails the query, as SQL does.
 type fakeTable struct {
@@ -121,11 +121,6 @@ func (t *fakeTable) factory(datasource.SourceType, datasource.Config) (datasourc
 }
 
 type fakeDatasource struct{ table *fakeTable }
-
-func (d *fakeDatasource) QueryNodes(ctx context.Context, cfg datasource.QueryConfig) ([]datasource.NodeRow, error) {
-	res, err := d.QueryRows(ctx, cfg)
-	return res.Active, err
-}
 
 // QueryRows is what the LynqHub controller calls: the active rows, plus the UIDs of the
 // inactive ones it uses to record a deactivated row's delete reason.

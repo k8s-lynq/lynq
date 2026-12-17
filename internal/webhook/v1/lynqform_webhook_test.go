@@ -82,7 +82,7 @@ func TestLynqFormValidator_Validate(t *testing.T) {
 		{
 			name:    "dependency on a missing id is rejected",
 			form:    formWith(cm("a", "{{ .uid }}-a", "ghost")),
-			wantErr: []string{"depends on non-existent resource 'ghost'"},
+			wantErr: []string{"spec: dependency validation failed", "depends on non-existent resource: ghost"},
 		},
 		{
 			name:    "invalid template function in nameTemplate is rejected",
@@ -119,12 +119,12 @@ func TestLynqFormValidator_Validate(t *testing.T) {
 				f.Spec.Secrets = []lynqv1.TResource{cm("dup", "{{ .uid }}-b")}
 				return f
 			}(),
-			wantErr: []string{"duplicate resource IDs found", "dup"},
+			wantErr: []string{"duplicate resource ID: dup", "dup"},
 		},
 		{
 			name:    "empty resource id is rejected",
 			form:    formWith(cm("", "{{ .uid }}")),
-			wantErr: []string{"non-empty ID"},
+			wantErr: []string{"spec: dependency validation failed", "resource ID cannot be empty"},
 		},
 		{
 			name: "empty hubId is rejected",

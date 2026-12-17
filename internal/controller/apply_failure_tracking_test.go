@@ -112,10 +112,6 @@ func TestRegression_ReapplyFailureOutlivesSkippedApplies(t *testing.T) {
 	assert.Equal(t, int32(1), conflicted, "the conflict still stands")
 	assert.Equal(t, int32(0), failed, "a conflict is counted as conflicted, not failed")
 
-	_, statusFailed, statusConflicted := r.checkResourcesReadiness(ctx, node, []lynqv1.TResource{resource}, defaultVars())
-	assert.Equal(t, int32(1), statusConflicted, "the status-only path reports it between applies")
-	assert.Equal(t, int32(0), statusFailed, "a conflict is counted as conflicted, not failed")
-
 	// Resolved (the field given back, or conflictPolicy: Force): the next reconcile's retry
 	// clears it, with no wait for the next force-reapply.
 	conflicting = false

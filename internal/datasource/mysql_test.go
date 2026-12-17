@@ -72,7 +72,7 @@ func TestNewMySQLAdapter(t *testing.T) {
 	}
 }
 
-func TestMySQLAdapter_QueryNodes(t *testing.T) {
+func TestMySQLAdapter_QueryRows(t *testing.T) {
 	tests := []struct {
 		name          string
 		queryConfig   QueryConfig
@@ -320,7 +320,7 @@ func TestMySQLAdapter_QueryNodes(t *testing.T) {
 
 			// Execute query
 			ctx := context.Background()
-			got, err := adapter.QueryNodes(ctx, tt.queryConfig)
+			got, err := adapter.QueryRows(ctx, tt.queryConfig)
 
 			// Check error
 			if tt.wantErr {
@@ -330,7 +330,7 @@ func TestMySQLAdapter_QueryNodes(t *testing.T) {
 				}
 			} else {
 				assert.NoError(t, err)
-				assert.Equal(t, tt.want, got)
+				assert.Equal(t, tt.want, got.Active)
 			}
 
 			// Ensure all expectations were met

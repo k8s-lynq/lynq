@@ -291,7 +291,7 @@ func main() {
 		StatusManager:    statusManager,
 		TemplateEngine:   template.NewEngine(),
 		Applier:          apply.NewApplier(mgr.GetClient(), mgr.GetScheme()),
-		ReadinessChecker: readiness.NewChecker(mgr.GetClient()),
+		ReadinessChecker: readiness.NewChecker(),
 	}
 
 	if err := lynqnodeReconciler.SetupWithManager(mgr, nodeConcurrency); err != nil {

@@ -103,26 +103,6 @@ func ValidateJSONPath(pathStr string) error {
 	return nil
 }
 
-// GetMatchingFields returns the values at the specified JSONPath
-// This is useful for debugging or inspecting what fields would be removed
-func (f *Filter) GetMatchingFields(obj *unstructured.Unstructured) (map[string][]interface{}, error) {
-	if obj == nil {
-		return nil, fmt.Errorf("object cannot be nil")
-	}
-
-	results := make(map[string][]interface{})
-	data := obj.Object
-
-	for i, path := range f.parsedPaths {
-		matches := path.Get(data)
-		if len(matches) > 0 {
-			results[f.ignoreFields[i]] = matches
-		}
-	}
-
-	return results, nil
-}
-
 // PreserveIgnoredFields copies each ignored value from existing into desired in place.
 // Missing live fields are removed from desired. Array elements are paired by index
 // up to the shorter length. New desired indices keep their template values and

@@ -229,7 +229,7 @@ func (m *Manager) applyUpdate(ctx context.Context, reader client.Reader, update 
 		//
 		// Every field below is compared against the value already on the object before
 		// being marked as changed. A published field is a *candidate* value, not proof
-		// that anything differs: reconcileSpec/reconcileStatus republish the full set on
+		// that anything differs: reconcileSpec republish the full set on
 		// every pass, so treating "published" as "changed" issues a Status().Update() on
 		// every reconcile. Each such write bumps resourceVersion, fires a LynqNode watch
 		// event, and re-enqueues the node — a self-sustaining reconcile loop. Comparing

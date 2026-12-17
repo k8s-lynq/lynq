@@ -35,10 +35,6 @@ type fakeDatasource struct {
 	closed atomic.Bool
 }
 
-func (f *fakeDatasource) QueryNodes(context.Context, QueryConfig) ([]NodeRow, error) {
-	return nil, nil
-}
-
 func (f *fakeDatasource) QueryRows(context.Context, QueryConfig) (QueryResult, error) {
 	return QueryResult{}, nil
 }

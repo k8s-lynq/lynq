@@ -1146,15 +1146,6 @@ func (r *LynqHubReconciler) getExistingLynqNodes(ctx context.Context, registry *
 	return nodeList, nil
 }
 
-// countLynqNodeStatus counts ready and failed nodes (performs a LIST call)
-func (r *LynqHubReconciler) countLynqNodeStatus(ctx context.Context, registry *lynqv1.LynqHub) (int32, int32) {
-	nodes, err := r.getExistingLynqNodes(ctx, registry)
-	if err != nil {
-		return 0, 0
-	}
-	return countNodeStatusFromList(nodes)
-}
-
 // countNodeStatusFromList counts ready/failed from an already-fetched node list (no API call).
 //
 // Nodes are classified by classifyNode. A progressing node — rolling out, recovering from a
@@ -1609,27 +1600,6 @@ func isDaemonSetActuallyReady(ds *appsv1.DaemonSet) bool {
 		ds.Status.NumberAvailable == ds.Status.DesiredNumberScheduled
 }
 
-// canUpdateNode checks if we can update/create a node based on the template's maxSkew setting
-// Returns true if maxSkew is not configured (unlimited) or if we're under the limit
-func (r *LynqHubReconciler) canUpdateNode(ctx context.Context, tmpl *lynqv1.LynqForm, templateNodes []*lynqv1.LynqNode) bool {
-	return r.canUpdateNodeWithCount(ctx, tmpl, templateNodes, 0)
-}
-
-// canUpdateNodeWithCount checks if we can update/create a node based on the template's maxSkew setting,
-// taking into account additional updates made in the current reconcile iteration
-// Returns true if maxSkew is not configured (unlimited) or if we're under the limit
-func (r *LynqHubReconciler) canUpdateNodeWithCount(ctx context.Context, tmpl *lynqv1.LynqForm, templateNodes []*lynqv1.LynqNode, additionalUpdates int32) bool {
-	// No rollout config means unlimited updates (current behavior)
-	if tmpl.Spec.Rollout == nil || tmpl.Spec.Rollout.MaxSkew == 0 {
-		return true
-	}
-
-	// Count nodes that are already updating based on their stored state
-	updatingCount := r.countUpdatingNodes(ctx, templateNodes, tmpl.Generation)
-
-	return canUpdateNodeWithPrecount(tmpl, updatingCount, additionalUpdates)
-}
-
 // rolloutSkewCounter answers "how many of this template's nodes are mid-update?" for the
 // duration of one hub Reconcile.
 //
@@ -1717,8 +1687,8 @@ func (r *LynqHubReconciler) listTemplateNodesUncached(ctx context.Context, hub *
 	return nodes, nil
 }
 
-// canUpdateNodeWithPrecount is canUpdateNodeWithCount with the "currently updating" count
-// supplied by the caller, which rolloutSkewCounter obtains once per template per Reconcile.
+// canUpdateNodeWithPrecount uses the count from rolloutSkewCounter, obtained once per template
+// per Reconcile.
 //
 // Recomputing it per desired node was both wasteful and, now that the count comes from the API
 // server, would issue one LIST per desired node: in production that shape was 360 desired x 120

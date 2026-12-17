@@ -57,7 +57,7 @@ func TestRegression_DeploymentReadinessAgreesAcrossControllers(t *testing.T) {
 		{"scaled to zero", deploy(1, 1, ptrInt32(0), appsv1.DeploymentStatus{}), false},
 	}
 
-	checker := readiness.NewChecker(nil)
+	checker := readiness.NewChecker()
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			raw, err := runtime.DefaultUnstructuredConverter.ToUnstructured(tc.d)

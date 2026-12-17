@@ -17,14 +17,7 @@ limitations under the License.
 package readiness
 
 import (
-	"context"
-	"fmt"
-	"time"
-
-	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/types"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 const (
@@ -35,56 +28,11 @@ const (
 )
 
 // Checker checks if resources are ready
-type Checker struct {
-	client client.Client
-}
+type Checker struct{}
 
 // NewChecker creates a new readiness checker
-func NewChecker(c client.Client) *Checker {
-	return &Checker{client: c}
-}
-
-// WaitForReady waits for a resource to become ready
-func (c *Checker) WaitForReady(
-	ctx context.Context,
-	name, namespace string,
-	obj *unstructured.Unstructured,
-	timeout time.Duration,
-) error {
-	deadline := time.Now().Add(timeout)
-
-	ticker := time.NewTicker(2 * time.Second)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-ticker.C:
-			if time.Now().After(deadline) {
-				return fmt.Errorf("timeout waiting for resource to be ready")
-			}
-
-			// Get current state
-			key := types.NamespacedName{
-				Name:      name,
-				Namespace: namespace,
-			}
-
-			current := obj.DeepCopy()
-			if err := c.client.Get(ctx, key, current); err != nil {
-				if errors.IsNotFound(err) {
-					continue
-				}
-				return fmt.Errorf("failed to get resource: %w", err)
-			}
-
-			// Check readiness
-			if c.IsReady(current) {
-				return nil
-			}
-		}
-	}
+func NewChecker() *Checker {
+	return &Checker{}
 }
 
 // IsReady checks if a resource is ready based on its type
@@ -371,37 +319,4 @@ func (c *Checker) HasRolloutFailed(obj *unstructured.Unstructured) bool {
 	}
 
 	return false
-}
-
-// GetReadinessMessage returns a human-readable message about resource readiness
-func (c *Checker) GetReadinessMessage(obj *unstructured.Unstructured) string {
-	if c.IsReady(obj) {
-		return "Resource is ready"
-	}
-
-	gvk := obj.GroupVersionKind()
-	switch gvk.Kind {
-	case "Deployment":
-		d := deploymentCounts(obj)
-		msg := fmt.Sprintf("Waiting for replicas: %d/%d updated, %d ready, %d available",
-			d.Updated, d.Replicas, d.Ready, d.Available)
-		if old := d.StatusReplicas - d.Updated; old > 0 {
-			msg += fmt.Sprintf(", %d old still running", old)
-		}
-		return msg
-	case "StatefulSet":
-		replicas, _, _ := unstructured.NestedInt64(obj.Object, "spec", "replicas")
-		readyReplicas, _, _ := unstructured.NestedInt64(obj.Object, "status", "readyReplicas")
-		return fmt.Sprintf("Waiting for replicas: %d/%d ready", readyReplicas, replicas)
-	case "Job":
-		succeeded, _, _ := unstructured.NestedInt64(obj.Object, "status", "succeeded")
-		failed, _, _ := unstructured.NestedInt64(obj.Object, "status", "failed")
-		return fmt.Sprintf("Job status: %d succeeded, %d failed", succeeded, failed)
-	case "HorizontalPodAutoscaler":
-		currentReplicas, _, _ := unstructured.NestedInt64(obj.Object, "status", "currentReplicas")
-		desiredReplicas, _, _ := unstructured.NestedInt64(obj.Object, "status", "desiredReplicas")
-		return fmt.Sprintf("HPA status: %d current, %d desired replicas", currentReplicas, desiredReplicas)
-	default:
-		return "Waiting for resource to be ready"
-	}
 }

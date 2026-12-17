@@ -1,7 +1,7 @@
 ---
 title: "Ajouter une source de données"
 description: "Comment ajouter à Lynq un adaptateur de source de données : l’interface Datasource, l’enregistrement dans la factory, les types d’API et les tests."
-source: "1511e38364f1"
+source: "486558b6bef5"
 ---
 Un adaptateur de source de données lit des lignes pour un LynqHub. Pour prendre en charge une nouvelle source, implémentez l’interface `Datasource` et enregistrez l’adaptateur dans la factory.
 
@@ -24,7 +24,7 @@ flowchart LR
     class Custom ext
 ```
 
-L’interface demande trois méthodes : `QueryRows` (une seule requête, dont le résultat sépare les lignes actives des UID des lignes inactives), `QueryNodes` (les lignes actives seulement) et `Close` (libérer les connexions). Les adaptateurs SQL de production partagent l’implémentation de `internal/datasource/sql.go`.
+`QueryRows` exécute une seule requête et renvoie les lignes actives et les UID des lignes inactives. `Close` libère les connexions. Les adaptateurs SQL de production partagent l’implémentation de `internal/datasource/sql.go`.
 
 ## Prérequis [#prerequisites]
 
@@ -41,9 +41,6 @@ L’interface `Datasource` est définie dans `internal/datasource/interface.go`�
 ```go
 // Datasource defines the interface that all datasource adapters must implement
 type Datasource interface {
-    // QueryNodes retrieves active node rows from the datasource
-    QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error)
-
     // QueryRows retrieves active node rows and the UIDs of the inactive ones, from one query.
     QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error)
 
@@ -64,8 +61,7 @@ Les méthodes à implémenter :
    `InactiveUIDs` lui permet de distinguer une ligne désactivée d’une ligne supprimée quand il note pourquoi il
    supprime un LynqNode (`lynq.sh/delete-reason`, que les [hooks de suppression](/docs/concepts/lifecycle-hooks)
    lisent dans `.deleteReason`).
-2. **`QueryNodes()`** : les lignes actives seulement. Renvoyez `QueryRows(...).Active`.
-3. **`Close()`** : libère les ressources (connexions, fichiers).
+2. **`Close()`** : libère les ressources (connexions, fichiers).
 
 ### Étape 2 : étudier l’implémentation partagée [#step-2-study-the-shared-datasource-implementation]
 
@@ -154,15 +150,6 @@ func (a *YourAdapter) QueryRows(ctx context.Context, config QueryConfig) (QueryR
     }
 
     return result, nil
-}
-
-// QueryNodes returns the active rows only
-func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
-    result, err := a.QueryRows(ctx, config)
-    if err != nil {
-        return nil, err
-    }
-    return result.Active, nil
 }
 
 // Close closes the datasource connection
