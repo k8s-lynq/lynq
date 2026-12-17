@@ -676,9 +676,9 @@ func (r *LynqHubReconciler) shouldUpdateLynqNode(_ context.Context, _ *lynqv1.Ly
 // The stored template is rendered with the node's own stored variables, exactly as the LynqNode
 // controller rendered metadata.namespace when it applied the object. So the repair names where the
 // object already is: it neither moves it nor brings in a LynqForm or row change ahead of maxSkew
-// (those reach the node through the admitted update). A render that fails, or a result that still
-// contains braces (row data can), is left alone, so nothing is rewritten on every sync.
-func staleTargetNamespaces(node *lynqv1.LynqNode) map[string]string {
+// (those reach the node through the admitted update). A stored value is eligible only if it
+// matches the form's template, since row values can also contain template delimiters.
+func staleTargetNamespaces(node *lynqv1.LynqNode, form *lynqv1.LynqForm) map[string]string {
 	var candidates []lynqv1.TResource
 	for _, res := range render.Resources(&node.Spec) {
 		if strings.Contains(res.TargetNamespace, "{{") {
@@ -688,13 +688,21 @@ func staleTargetNamespaces(node *lynqv1.LynqNode) map[string]string {
 	if len(candidates) == 0 {
 		return nil
 	}
+	namespaces := make(map[string]string, len(candidates))
+	for _, res := range formResources(form) {
+		namespaces[res.ID] = res.TargetNamespace
+	}
 	vars, err := nodeTemplateVariables(node)
 	if err != nil {
 		return nil
 	}
 	stale := make(map[string]string)
 	for _, res := range candidates {
-		ns, ok := render.TargetNamespace(template.SharedEngine(), res.TargetNamespace, vars)
+		source := namespaces[res.ID]
+		if source != res.TargetNamespace {
+			continue
+		}
+		ns, ok := render.TargetNamespace(template.SharedEngine(), source, vars)
 		if !ok || ns == res.TargetNamespace || strings.Contains(ns, "{{") {
 			continue
 		}
@@ -707,7 +715,7 @@ func staleTargetNamespaces(node *lynqv1.LynqNode) map[string]string {
 // else. It is not an update of the node (same row, same template generation), so it takes no
 // maxSkew slot and leaves the rollout annotations alone. The nodes it repairs are not Ready
 // because of the stale namespace, and they would hold every slot a repair needed.
-func (r *LynqHubReconciler) repairTargetNamespaces(ctx context.Context, node *lynqv1.LynqNode) (bool, error) {
+func (r *LynqHubReconciler) repairTargetNamespaces(ctx context.Context, node *lynqv1.LynqNode, form *lynqv1.LynqForm) (bool, error) {
 	wrote := false
 	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		// Uncached, like the hub's other node writes: a retry after a conflict must see the new
@@ -721,7 +729,7 @@ func (r *LynqHubReconciler) repairTargetNamespaces(ctx context.Context, node *ly
 			return nil
 		}
 		// Computed from the node as read now: its stored values may have moved since this pass's copy.
-		stale := staleTargetNamespaces(latest)
+		stale := staleTargetNamespaces(latest, form)
 		changed := false
 		for _, list := range resourceLists(&latest.Spec) {
 			for i := range *list {
@@ -906,8 +914,8 @@ func (r *LynqHubReconciler) syncExistingNode(
 	// No update this pass: not needed, throttled, or failed. A stale targetNamespace is repaired
 	// regardless: stale nodes hold the maxSkew slots their own updates would wait for.
 	repaired := false
-	if len(staleTargetNamespaces(node)) > 0 {
-		wrote, err := r.repairTargetNamespaces(ctx, node)
+	if len(staleTargetNamespaces(node, tmpl)) > 0 {
+		wrote, err := r.repairTargetNamespaces(ctx, node, tmpl)
 		if err != nil {
 			logger.Error(err, "Failed to repair targetNamespace", "node", node.Name)
 		}

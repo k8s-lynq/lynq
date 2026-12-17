@@ -1,7 +1,7 @@
 ---
 title: "Depuração e migração de templates"
 description: "Depure templates do Lynq: veja o que o LynqNode armazena, leia logs e eventos, corrija os erros mais comuns e deixe de usar a variável descontinuada .hostOrUrl."
-source: "7d65a974471b"
+source: "d12b6eb9c1d4"
 ---
 Para depurar um template, veja o que está armazenado no LynqNode, o que o operator registra nos logs e quais eventos ele emite. Cada mensagem de erro abaixo vem com a correção. A última seção mostra como migrar templates que ainda usam as variáveis descontinuadas `.hostOrUrl` e `.host`.
 
@@ -107,6 +107,12 @@ Template not working?
 **`function "unknownFunc" not defined`**
 
 - A função não existe. Consulte a [documentação do Sprig](https://masterminds.github.io/sprig/) ou as [funções do Lynq](/docs/guides/template-functions#built-in-custom-functions).
+- O Lynq removeu `env`, `expandenv` e `getHostByName`. Substitua essas chamadas por valores da fonte de dados ou por outras expressões de template compatíveis.
+
+**`invalid targetNamespace`**
+
+- Confira se o valor renderizado de `targetNamespace` contém `{{`. O Lynq usa os valores das linhas como dados e nunca os avalia como templates. Corrija o LynqForm ou o valor mapeado da linha para gerar um nome de namespace válido.
+- Se um LynqNode antigo guarda um template de namespace diferente do template no LynqForm atual, a renderização do recurso falha até que o Lynq aplique a atualização do LynqForm a esse LynqNode. O limite de `maxSkew` pode adiar a atualização.
 
 ---
 

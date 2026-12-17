@@ -26,6 +26,7 @@ import (
 	"strings"
 	"testing"
 
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/yaml"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
@@ -305,6 +306,73 @@ func TestResolveResourceRendersTargetNamespace(t *testing.T) {
 		if got.TargetNamespace != tmpl {
 			t.Fatalf("TargetNamespace = %q, want the template %q kept", got.TargetNamespace, tmpl)
 		}
+	}
+}
+
+func TestObjectRendersTemplateSourceOnce(t *testing.T) {
+	const uid = "example-row"
+	for _, tt := range []struct {
+		name, value, namespaceTemplate, specTemplate, wantError string
+	}{
+		{name: "environment call in row", value: `{{ env "HOME" }}`},
+		{name: "unknown function in row", value: "use {{name}}"},
+		{name: "variable in row", value: "{{ .uid }}"},
+		{name: "variable in namespace row value", value: "{{ .uid }}", namespaceTemplate: "{{ .note }}", wantError: "invalid targetNamespace"},
+		{name: "env in template", value: uid, specTemplate: `{{ env "HOME" }}`, wantError: `function "env" not defined`},
+		{name: "expandenv in template", value: uid, specTemplate: `{{ expandenv "$HOME" }}`, wantError: `function "expandenv" not defined`},
+		{name: "DNS in template", value: uid, specTemplate: `{{ getHostByName "localhost" }}`, wantError: `function "getHostByName" not defined`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			const rowTemplate = "{{ .note }}"
+			resource := lynqv1.TResource{
+				NameTemplate:        rowTemplate,
+				TargetNamespace:     tt.namespaceTemplate,
+				LabelsTemplate:      map[string]string{"note": rowTemplate, "typed": "{{ int 42 }}"},
+				AnnotationsTemplate: map[string]string{"note": rowTemplate},
+				Spec: unstructured.Unstructured{Object: map[string]any{
+					"apiVersion": "v1",
+					"kind":       "ConfigMap",
+					"metadata": map[string]any{
+						"name":        "{{ .overridden }}",
+						"namespace":   "{{ .overridden }}",
+						"labels":      map[string]any{"note": "{{ .overridden }}", "uid": "{{ .uid }}"},
+						"annotations": map[string]any{"note": "{{ .overridden }}", "uid": "{{ .uid }}"},
+					},
+					"data": map[string]any{"note": rowTemplate, "typed": "{{ int 42 }}", "template": tt.specTemplate},
+				}},
+			}
+			engine := template.NewEngine()
+			vars := template.Variables{"uid": uid, "note": tt.value}
+			resolved, err := ResolveResource(engine, resource, vars)
+			if err != nil {
+				t.Fatal(err)
+			}
+			obj, err := Object(engine, resolved, vars, uid+"-web", "default")
+			if tt.wantError != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantError) {
+					t.Fatalf("render error = %v, want %q", err, tt.wantError)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			labels, annotations := obj.GetLabels(), obj.GetAnnotations()
+			data, _, err := unstructured.NestedStringMap(obj.Object, "data")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for field, got := range map[string]string{
+				"name": obj.GetName(), "label": labels["note"], "annotation": annotations["note"], "data": data["note"],
+			} {
+				if got != tt.value {
+					t.Errorf("%s = %q, want literal %q", field, got, tt.value)
+				}
+			}
+			if labels["uid"] != uid || annotations["uid"] != uid || labels["typed"] != "42" || data["typed"] != "42" {
+				t.Errorf("spec metadata or string fields rendered incorrectly: labels=%v annotations=%v data=%v", labels, annotations, data)
+			}
+		})
 	}
 }
 

@@ -1,7 +1,7 @@
 ---
 title: "模板调试与迁移"
 description: "调试 Lynq 模板：查看 LynqNode 中的内容、Operator 日志和事件，解决常见错误，并迁移已弃用的 .hostOrUrl 变量。"
-source: "7d65a974471b"
+source: "d12b6eb9c1d4"
 ---
 模板出了问题，可以从三处入手：LynqNode 中保存的内容、Operator 的日志，以及记录的事件。本文还列出了常见错误及解决方法，最后说明如何迁移已弃用的 `.hostOrUrl` 和 `.host` 变量。
 
@@ -107,6 +107,12 @@ Template not working?
 **`function "unknownFunc" not defined`**
 
 - 函数不存在。请查阅 [Sprig 文档](https://masterminds.github.io/sprig/)或[自定义函数](/docs/guides/template-functions#built-in-custom-functions)。
+- Lynq 已移除 `env`、`expandenv` 和 `getHostByName`。请改用数据源提供的值，或使用 Lynq 支持的其他模板表达式。
+
+**`invalid targetNamespace`**
+
+- 检查渲染后的 `targetNamespace` 是否包含 `{{`。Lynq 把行中的值当作数据，不把它们当作模板求值。修改 LynqForm 或映射的行值，使结果是有效的命名空间名称。
+- 如果旧 LynqNode 中保存的命名空间模板与当前 LynqForm 中的不同，资源渲染会一直失败，直到 Lynq 把 LynqForm 的更新应用到该 LynqNode。更新可能因 `maxSkew` 限制而等待。
 
 ---
 

@@ -1,7 +1,7 @@
 ---
 title: "Syntaxe des templates"
 description: "Référence des templates Lynq : variables disponibles, fonctions de Lynq (toHost, trunc63, sha1sum, fromJson), bibliothèque Sprig et techniques pour les templates plus longs."
-source: "f7288f9b55a9"
+source: "16834daceff0"
 ---
 Les templates Lynq sont des `text/template` Go, avec la bibliothèque Sprig et quelques fonctions de Lynq. Leurs variables sont les colonnes mappées de la ligne, ainsi que les noms du LynqHub et du LynqForm.
 
@@ -134,7 +134,7 @@ env:
 
 ## Fonctions Sprig (plus de 200) [#sprig-functions-200]
 
-La documentation de Sprig liste toutes les fonctions : [https://masterminds.github.io/sprig/](https://masterminds.github.io/sprig/).
+La liste des fonctions figure dans la [documentation de Sprig](https://masterminds.github.io/sprig/). Lynq a retiré `env`, `expandenv` et `getHostByName`. Le rendu d’un template échoue s’il appelle l’une de ces fonctions.
 
 ### Chaînes [#string-functions]
 
@@ -225,7 +225,7 @@ Le rendu se fait en deux endroits. Quand le contrôleur LynqHub crée ou met à 
 3. `labelsTemplate` donne les labels.
 4. `annotationsTemplate` donne les annotations.
 
-Dans le LynqNode, le `spec` de la ressource reste un template. Le contrôleur LynqNode en évalue chaque chaîne au moment d’appliquer la ressource, avec les variables qu’il retrouve dans les annotations du LynqNode.
+Dans le LynqNode, le `spec` de la ressource reste un template. Au moment d’appliquer la ressource, le contrôleur LynqNode évalue les chaînes du `spec` avec les variables qu’il retrouve dans les annotations du LynqNode. Lynq utilise les valeurs des lignes comme données et ne les évalue jamais comme des templates. Si le résultat de `targetNamespace` contient `{{`, le rendu de la ressource échoue.
 
 ### 3. Appliquer les ressources [#3-resource-application]
 

@@ -1,7 +1,7 @@
 ---
 title: "模板"
 description: "Lynq 模板是 Go text/template 字符串，可使用 200 多个 Sprig 函数和若干 Lynq 函数。本文介绍模板的语法、变量、示例和最佳实践。"
-source: "4e92c3a385a4"
+source: "533308519021"
 ---
 LynqForm 中的资源字段是 Go `text/template` 字符串，Lynq 为每一行分别渲染。变量来自 LynqHub 读到的数据行，函数可以用 200 多个 Sprig 函数和若干 Lynq 函数。
 
@@ -32,8 +32,9 @@ flowchart LR
 - LynqForm 中的 `nameTemplate`、`spec`、`labelsTemplate` 和 `annotationsTemplate` 都是 Go `text/template` 字符串。
 - 变量来自 LynqHub 读到的数据行：`uid`、`activate`，以及 `extraValueMappings` 中的每个键。
 - `spec.hooks` 中每个钩子的 Job `spec` 也是模板。除了上述变量，还可以使用钩子变量（`.hook.stage`、`.hook.id`、`.hook.revision`、`.deleteReason`）。详见[生命周期钩子](/docs/concepts/lifecycle-hooks)。
-- 渲染分两次进行：LynqHub 控制器把名称、标签和注解渲染到 LynqNode 中，LynqNode 控制器在应用资源时渲染 `spec`。
-- 模板可以使用 200 多个 [Sprig 函数](https://masterminds.github.io/sprig/)，以及 `trunc63`、`toHost`、`sha1sum` 等 Lynq 函数。
+- LynqHub 控制器渲染名称、目标命名空间、标签和注解，并将结果写入 LynqNode。LynqNode 控制器在应用资源时渲染各个 `spec`。Lynq 把行中的值当作数据，不把它们当作模板求值。
+- 如果渲染后的 `targetNamespace` 包含 `{{`，资源渲染失败。
+- 模板可以使用 [Sprig 函数](https://masterminds.github.io/sprig/)，以及 `trunc63`、`toHost`、`sha1sum` 等 Lynq 函数。Lynq 已移除 `env`、`expandenv` 和 `getHostByName`。
 
 ## 模板语法 [#template-syntax]
 

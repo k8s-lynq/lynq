@@ -1,7 +1,7 @@
 ---
 title: "Templates debuggen und migrieren"
 description: "Fehler in Lynq-Templates finden: den LynqNode, die Logs und Events prüfen, häufige Meldungen beheben und die veraltete Variable .hostOrUrl ablösen."
-source: "7d65a974471b"
+source: "d12b6eb9c1d4"
 ---
 Macht ein Template nicht, was es soll, helfen drei Quellen: der LynqNode, die Logs des Operators und die Events. Zu den häufigen Fehlermeldungen findest du hier jeweils die Lösung. Der letzte Abschnitt löst die veralteten Variablen `.hostOrUrl` und `.host` ab.
 
@@ -107,6 +107,12 @@ Template not working?
 **`function "unknownFunc" not defined`**
 
 - Die Funktion gibt es nicht. Sieh in der [Sprig-Dokumentation](https://masterminds.github.io/sprig/) oder bei [Lynqs eigenen Funktionen](/docs/guides/template-functions#built-in-custom-functions) nach.
+- Lynq hat `env`, `expandenv` und `getHostByName` entfernt. Ersetze die Aufrufe durch Werte aus der Datenquelle oder andere unterstützte Template-Ausdrücke.
+
+**`invalid targetNamespace`**
+
+- Prüfe, ob der gerenderte Wert von `targetNamespace` die Zeichen `{{` enthält. Lynq verwendet Zeilenwerte als Daten und wertet sie nie als Templates aus. Korrigiere die LynqForm oder den zugeordneten Zeilenwert, damit sich ein gültiger Namespace ergibt.
+- Speichert ein älterer LynqNode ein anderes Namespace-Template als die aktuelle LynqForm, schlägt das Rendern der Ressource fehl, bis Lynq das Update der LynqForm auf diesen LynqNode anwendet. `maxSkew` kann das Update verzögern.
 
 ---
 

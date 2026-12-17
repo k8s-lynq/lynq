@@ -1,7 +1,7 @@
 ---
 title: "模板语法参考"
 description: "Lynq 模板语法参考：可用变量、自定义函数（toHost、trunc63、sha1sum、fromJson）、Sprig 函数库，以及较长模板的写法。"
-source: "f7288f9b55a9"
+source: "16834daceff0"
 ---
 Lynq 模板使用 Go `text/template`，可以调用 Sprig 函数和若干 Lynq 函数。模板中的变量包括数据行映射的各列，以及 LynqHub 和 LynqForm 的名称。
 
@@ -134,7 +134,7 @@ env:
 
 ## Sprig 函数（200+） [#sprig-functions-200]
 
-全部函数见 Sprig 文档：[https://masterminds.github.io/sprig/](https://masterminds.github.io/sprig/)。
+函数列表见 [Sprig 文档](https://masterminds.github.io/sprig/)。Lynq 已移除 `env`、`expandenv` 和 `getHostByName`。模板调用其中任一函数都会导致渲染失败。
 
 ### 字符串函数 [#string-functions]
 
@@ -225,7 +225,7 @@ templateRef = "customer-web-app"   # context
 3. `labelsTemplate` 渲染为标签。
 4. `annotationsTemplate` 渲染为注解。
 
-资源的 `spec` 在 LynqNode 中仍是模板。LynqNode 控制器应用资源时，根据 LynqNode 的注解重新得到变量，再渲染其中的每个字符串。
+资源的 `spec` 在 LynqNode 中仍是模板。应用资源时，LynqNode 控制器从 LynqNode 的注解恢复变量，再渲染 `spec` 中的字符串值。Lynq 把行中的值当作数据，不把它们当作模板求值。如果渲染后的 `targetNamespace` 包含 `{{`，资源渲染失败。
 
 ### 3. 应用资源 [#3-resource-application]
 

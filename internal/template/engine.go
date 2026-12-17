@@ -79,11 +79,15 @@ func SharedEngine() *Engine {
 	return sharedEngine()
 }
 
-// NewEngine creates a new template engine with all functions
+// NewEngine creates a template engine with Sprig and Lynq functions.
 func NewEngine() *Engine {
 	engine := &Engine{
 		funcMap: sprig.TxtFuncMap(),
 	}
+	// Templates must not read the process environment or resolve DNS names.
+	delete(engine.funcMap, "env")
+	delete(engine.funcMap, "expandenv")
+	delete(engine.funcMap, "getHostByName")
 
 	// Add custom functions
 	engine.funcMap["toHost"] = toHost

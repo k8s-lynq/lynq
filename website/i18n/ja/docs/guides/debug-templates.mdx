@@ -1,7 +1,7 @@
 ---
 title: "テンプレートのデバッグと移行"
 description: "Lynq のテンプレートをデバッグする方法です。LynqNode に保存された値、オペレーターのログとイベントの確認方法、よくあるエラーの直し方、非推奨の .hostOrUrl 変数からの移行を説明します。"
-source: "7d65a974471b"
+source: "d12b6eb9c1d4"
 ---
 テンプレートをデバッグするには、LynqNode に保存された値、オペレーターのログ、記録されたイベントを確認します。このページでは、よくあるエラーの直し方と、非推奨の変数 `.hostOrUrl`、`.host` からの移行も説明します。
 
@@ -107,6 +107,12 @@ Template not working?
 **`function "unknownFunc" not defined`**
 
 - 関数が存在しません。[Sprig のドキュメント](https://masterminds.github.io/sprig/)か [Lynq の関数](/docs/guides/template-functions#built-in-custom-functions)を確認してください。
+- Lynq は `env`、`expandenv`、`getHostByName` を削除しました。これらの呼び出しは、データソースから取得した値や、対応しているほかのテンプレート式に置き換えてください。
+
+**`invalid targetNamespace`**
+
+- レンダリング後の `targetNamespace` に `{{` が含まれていないか確認してください。Lynq は行の値をデータとして使い、テンプレートとして評価しません。ネームスペース名になるよう、LynqForm またはマッピングした行の値を修正してください。
+- 古い LynqNode に保存されたネームスペースのテンプレートが現在の LynqForm と異なる場合、その LynqNode に LynqForm の更新が反映されるまでリソースのレンダリングは失敗します。`maxSkew` により、更新が待機することがあります。
 
 ---
 

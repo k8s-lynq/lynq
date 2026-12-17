@@ -133,7 +133,7 @@ env:
 
 ## Sprig Functions (200+)
 
-The Sprig documentation lists every function: [https://masterminds.github.io/sprig/](https://masterminds.github.io/sprig/).
+See the [Sprig documentation](https://masterminds.github.io/sprig/) for the function list. Lynq removed `env`, `expandenv` and `getHostByName`. A template that calls any of them fails to render.
 
 ### String Functions
 
@@ -224,7 +224,7 @@ Rendering happens in two places. When the LynqHub controller creates or updates 
 3. `labelsTemplate` becomes the labels map.
 4. `annotationsTemplate` becomes the annotations map.
 
-The resource `spec` stays a template in the LynqNode. The LynqNode controller renders every string value in it when it applies the resource, with variables rebuilt from the LynqNode's annotations.
+The resource `spec` stays a template in the LynqNode. The LynqNode controller renders its string values when it applies the resource, with variables rebuilt from the LynqNode's annotations. Lynq uses row values as data and never evaluates them as templates. If the rendered `targetNamespace` contains `{{`, the resource fails to render.
 
 ### 3. Resource Application
 

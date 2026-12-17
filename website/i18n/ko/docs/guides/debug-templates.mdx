@@ -1,7 +1,7 @@
 ---
 title: "템플릿 디버깅과 마이그레이션"
 description: "Lynq 템플릿을 디버깅하는 방법입니다. LynqNode에 저장된 값과 오퍼레이터 로그, 이벤트를 확인하고, 자주 나는 오류를 고치고, 지원 중단 예정인 .hostOrUrl 변수를 다른 방식으로 바꿉니다."
-source: "7d65a974471b"
+source: "d12b6eb9c1d4"
 ---
 템플릿에 문제가 있으면 LynqNode에 저장된 값, 오퍼레이터 로그, 이벤트를 확인하세요. 이 페이지에는 자주 나는 오류의 해결 방법과, 지원 중단 예정인 `.hostOrUrl`, `.host` 변수를 대체하는 방법도 있습니다.
 
@@ -107,6 +107,12 @@ Template not working?
 **`function "unknownFunc" not defined`**
 
 - 없는 함수를 호출했습니다. [Sprig 문서](https://masterminds.github.io/sprig/)나 [Lynq 함수](/docs/guides/template-functions#built-in-custom-functions)를 확인하세요.
+- Lynq에서 `env`, `expandenv`, `getHostByName`을 제거했습니다. 이 함수 호출을 데이터소스에서 가져온 값이나 지원하는 다른 템플릿 표현식으로 바꾸세요.
+
+**`invalid targetNamespace`**
+
+- 렌더링한 `targetNamespace`에 `{{`가 있는지 확인하세요. Lynq는 행 값을 데이터로 사용하며 템플릿으로 평가하지 않습니다. 유효한 네임스페이스가 나오도록 LynqForm이나 매핑한 행 값을 수정하세요.
+- 오래된 LynqNode에 저장된 네임스페이스 템플릿이 현재 LynqForm의 것과 다르면 해당 LynqNode에 LynqForm 업데이트가 적용될 때까지 리소스 렌더링이 실패합니다. `maxSkew` 제한으로 업데이트가 대기할 수 있습니다.
 
 ---
 

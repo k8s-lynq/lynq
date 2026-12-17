@@ -1,7 +1,7 @@
 ---
 title: "Upgrade"
 description: "Como atualizar o Lynq com Helm ou com manifestos (Kustomize, kubectl): o passo a passo, o que conferir antes e depois, como fazer rollback e o que muda na 1.2.0, na 1.2.1 e na 1.3.0."
-source: "6667588eff89"
+source: "96bfcee8c5d1"
 ---
 Um upgrade troca duas coisas: os três CRDs e o Deployment do controller. Seus LynqHubs, LynqForms e LynqNodes ficam onde estão, assim como os recursos que os LynqNodes criaram. O novo controller assume tudo e reconcilia. A maioria dos recursos nem precisa ser reaplicada, porque o `lynq.sh/applied-hash` continua igual.
 
@@ -230,6 +230,12 @@ Da 1.3.0 para a 1.2.1, o cert-manager precisa estar rodando de novo. Gravações
 Antes de voltar para uma versão anterior a uma release que adicionou campos nos CRDs, remova o que a versão antiga não consegue ler:
 
 Da 1.2.1 para a 1.2.0, remova `spec.hooks` e `spec.rollout.restartedAt` de todos os LynqForms. O CRD da 1.2.0 não tem esses campos, então o API server os descarta: os hooks param de rodar e o próximo restart não acontece. Da 1.2.0 para a 1.1.x, volte para MySQL ou exclua todo LynqHub com `source.type: postgresql` ou `sqlite`. O CRD da 1.1.x não tem esses campos, o API server os descarta e o controller da 1.1.x não consegue sincronizar um hub assim. Para todo o resto, manter os CRDs novos com um controller antigo (rollback só da imagem) é seguro: os CRDs da 1.2.0 são um superconjunto dos da 1.1.23.
+
+## Upgrade para a próxima versão [#upgrading-to-the-next-release]
+
+O Lynq remove as funções do Sprig `env`, `expandenv` e `getHostByName`. A renderização dos templates que chamam essas funções falha. Substitua as chamadas antes de atualizar. O Lynq usa os valores das linhas como dados e nunca os avalia como templates.
+
+Se o valor de `targetNamespace` contém `{{`, a renderização do recurso falha. Um LynqNode antigo pode ainda guardar o template original, como `{{ .uid }}-ns`. Se esse template for diferente do template no LynqForm atual, o recurso retorna o erro `invalid targetNamespace` até que o Lynq aplique a atualização do LynqForm a esse LynqNode. O limite de `maxSkew` pode adiar a atualização. Nas versões anteriores, o Lynq continuava aplicando o recurso no namespace antigo enquanto a atualização aguardava.
 
 ## Upgrade da 1.2.1 para a 1.3.0 [#upgrading-from-121-to-130]
 

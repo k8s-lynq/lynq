@@ -1,7 +1,7 @@
 ---
 title: "Templates"
 description: "Les templates Lynq sont des chaînes text/template Go, avec plus de 200 fonctions Sprig et quelques fonctions de Lynq. Syntaxe, variables, exemples et bonnes pratiques."
-source: "4e92c3a385a4"
+source: "533308519021"
 ---
 Les champs des ressources d’un LynqForm sont des chaînes `text/template` Go que Lynq évalue pour chaque ligne. Les variables viennent de la ligne lue par le LynqHub. Les templates disposent de plus de 200 fonctions Sprig et de quelques fonctions de Lynq.
 
@@ -32,8 +32,9 @@ Si vous connaissez les templates Go, vous connaissez la syntaxe. Lynq ajoute seu
 - Dans un LynqForm, chaque champ `nameTemplate`, `spec`, `labelsTemplate` et `annotationsTemplate` est une chaîne `text/template` Go.
 - Les variables viennent de la ligne lue par le LynqHub : `uid`, `activate` et toutes les clés de `extraValueMappings`.
 - Le `spec` du Job de chaque hook de `spec.hooks` est aussi un template. Il reçoit toutes les variables du LynqNode, plus celles du hook (`.hook.stage`, `.hook.id`, `.hook.revision`, `.deleteReason`). Voir [Hooks de cycle de vie](/docs/concepts/lifecycle-hooks).
-- Le rendu se fait en deux temps. Le contrôleur LynqHub génère les noms, les labels et les annotations dans le LynqNode. Le contrôleur LynqNode génère chaque `spec` au moment d’appliquer la ressource.
-- Les templates peuvent appeler plus de 200 [fonctions Sprig](https://masterminds.github.io/sprig/) et celles de Lynq (`trunc63`, `toHost`, `sha1sum`, entre autres).
+- Le contrôleur LynqHub génère les noms, les namespaces cibles, les labels et les annotations, puis enregistre le résultat dans le LynqNode. Le contrôleur LynqNode génère chaque `spec` au moment d’appliquer la ressource. Lynq utilise les valeurs des lignes comme données et ne les évalue jamais comme des templates.
+- Si le résultat de `targetNamespace` contient `{{`, le rendu de la ressource échoue.
+- Les templates peuvent appeler les [fonctions Sprig](https://masterminds.github.io/sprig/) et celles de Lynq, comme `trunc63`, `toHost` et `sha1sum`. Lynq a retiré `env`, `expandenv` et `getHostByName`.
 
 ## Syntaxe [#template-syntax]
 

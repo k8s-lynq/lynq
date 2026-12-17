@@ -1,7 +1,7 @@
 ---
 title: "Sintaxis de las plantillas"
 description: "Referencia de la sintaxis de las plantillas de Lynq: variables disponibles, funciones propias (toHost, trunc63, sha1sum, fromJson), la biblioteca Sprig y técnicas para plantillas largas."
-source: "f7288f9b55a9"
+source: "16834daceff0"
 ---
 Las plantillas de Lynq son `text/template` de Go con la biblioteca Sprig y unas cuantas funciones propias. Sus variables son las columnas asignadas de la fila y los nombres del LynqHub y del LynqForm.
 
@@ -134,7 +134,7 @@ env:
 
 ## Funciones de Sprig (más de 200) [#sprig-functions-200]
 
-La documentación de Sprig las explica todas: [https://masterminds.github.io/sprig/](https://masterminds.github.io/sprig/).
+Consulta la lista de funciones en la [documentación de Sprig](https://masterminds.github.io/sprig/). Lynq eliminó `env`, `expandenv` y `getHostByName`. Las plantillas que las llaman no se pueden renderizar.
 
 ### Texto [#string-functions]
 
@@ -225,7 +225,7 @@ Se renderiza en dos momentos. Cuando el controlador de LynqHub crea o actualiza 
 3. `labelsTemplate` pasa a ser el mapa de etiquetas.
 4. `annotationsTemplate` pasa a ser el mapa de anotaciones.
 
-El `spec` del recurso sigue siendo una plantilla dentro del LynqNode. El controlador de LynqNode renderiza todos sus textos al aplicar el recurso, con las variables que reconstruye a partir de las anotaciones del LynqNode.
+El `spec` del recurso se guarda como plantilla en el LynqNode. Al aplicar el recurso, el controlador de LynqNode reconstruye las variables a partir de las anotaciones del LynqNode y renderiza las cadenas del `spec`. Lynq usa los valores de las filas como datos y nunca los evalúa como plantillas. Si el valor renderizado de `targetNamespace` contiene `{{`, el recurso no se puede renderizar.
 
 ### 3. Se aplica el recurso [#3-resource-application]
 

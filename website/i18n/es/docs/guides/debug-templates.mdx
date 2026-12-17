@@ -1,7 +1,7 @@
 ---
 title: "Depurar y migrar plantillas"
 description: "Depura plantillas de Lynq: mira qué guarda un LynqNode, lee los logs y eventos del operador, corrige los errores más comunes y deja de usar la variable obsoleta .hostOrUrl."
-source: "7d65a974471b"
+source: "d12b6eb9c1d4"
 ---
 Para depurar una plantilla hay tres sitios donde mirar: lo que guarda el LynqNode, los logs del operador y los eventos. Más abajo están los errores más comunes y cómo corregirlos. La última sección explica cómo dejar de usar las variables obsoletas `.hostOrUrl` y `.host`.
 
@@ -107,6 +107,12 @@ Template not working?
 **`function "unknownFunc" not defined`**
 
 - Esa función no existe. Consulta la [documentación de Sprig](https://masterminds.github.io/sprig/) o las [funciones propias de Lynq](/docs/guides/template-functions#built-in-custom-functions).
+- Lynq eliminó `env`, `expandenv` y `getHostByName`. Sustituye esas llamadas por valores de la fuente de datos o por otras expresiones de plantilla compatibles.
+
+**`invalid targetNamespace`**
+
+- Comprueba si el valor renderizado de `targetNamespace` contiene `{{`. Lynq usa los valores de las filas como datos y nunca los evalúa como plantillas. Corrige el LynqForm o el valor de la fila que se usa para obtener un namespace válido.
+- Si un LynqNode antiguo guarda una plantilla de namespace distinta de la del LynqForm actual, el recurso no se puede renderizar hasta que Lynq aplique la actualización del LynqForm a ese LynqNode. La actualización puede quedar en espera por el límite de `maxSkew`.
 
 ---
 

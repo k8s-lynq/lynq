@@ -26,6 +26,8 @@ package render
 
 import (
 	"fmt"
+	"maps"
+	"strings"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
@@ -244,8 +246,7 @@ func ResolveResource(engine *template.Engine, resource lynqv1.TResource, vars te
 		rendered.NameTemplate = name
 	}
 
-	// A targetNamespace that does not render is kept as written: Object renders it again at apply
-	// time and fails that one resource, as before targetNamespace was resolved here.
+	// A targetNamespace that does not render is kept as written so only that resource fails.
 	if namespace, ok := TargetNamespace(engine, resource.TargetNamespace, vars); ok {
 		rendered.TargetNamespace = namespace
 	}
@@ -298,21 +299,17 @@ func Resources(spec *lynqv1.LynqNodeSpec) []lynqv1.TResource {
 func Object(engine *template.Engine, resource lynqv1.TResource, vars template.Variables, nodeName, nodeNamespace string) (*unstructured.Unstructured, error) {
 	obj := resource.Spec.DeepCopy()
 
-	if resource.NameTemplate != "" {
-		obj.SetName(resource.NameTemplate)
-	}
-
 	// TargetNamespace if specified, otherwise the LynqNode's namespace.
 	targetNamespace := nodeNamespace
 	if resource.TargetNamespace != "" {
 		targetNamespace = resource.TargetNamespace
 	}
-	obj.SetNamespace(targetNamespace)
+	if strings.Contains(targetNamespace, "{{") {
+		return nil, fmt.Errorf("invalid targetNamespace %q: namespace cannot contain template delimiters. Check the LynqForm and row values. An older LynqNode with a stale namespace is repaired when its LynqForm update is applied", targetNamespace)
+	}
 
-	// Labels and annotations merge, in rising precedence: the ones written in the resource's
-	// spec.metadata, then labelsTemplate / annotationsTemplate, then Lynq's own keys. Setting
-	// only the latter two used to drop everything written in spec.metadata.
-	labels := mergeMetadata(obj.GetLabels(), resource.LabelsTemplate)
+	labels := make(map[string]string, len(resource.LabelsTemplate)+2)
+	maps.Copy(labels, resource.LabelsTemplate)
 
 	// Cross-namespace resources and Namespaces cannot have ownerReferences: track them by label.
 	isCrossNamespace := targetNamespace != nodeNamespace
@@ -322,11 +319,8 @@ func Object(engine *template.Engine, resource lynqv1.TResource, vars template.Va
 		labels["lynq.sh/node-namespace"] = nodeNamespace
 	}
 
-	if len(labels) > 0 {
-		obj.SetLabels(labels)
-	}
-
-	annotations := mergeMetadata(obj.GetAnnotations(), resource.AnnotationsTemplate)
+	annotations := make(map[string]string, len(resource.AnnotationsTemplate)+1)
+	maps.Copy(annotations, resource.AnnotationsTemplate)
 
 	// Record the DeletionPolicy: an orphaned resource is no longer in the template, so the
 	// annotation is the only place left to read it from.
@@ -336,15 +330,38 @@ func Object(engine *template.Engine, resource lynqv1.TResource, vars template.Va
 	}
 	annotations[AnnotationDeletionPolicy] = deletionPolicy
 
-	if len(annotations) > 0 {
-		obj.SetAnnotations(annotations)
+	// Render only the spec fields that survive the metadata overrides.
+	if resource.NameTemplate != "" {
+		unstructured.RemoveNestedField(obj.Object, "metadata", "name")
 	}
+	unstructured.RemoveNestedField(obj.Object, "metadata", "namespace")
+	if len(labels) > 0 {
+		specLabels := obj.GetLabels()
+		for key := range labels {
+			delete(specLabels, key)
+		}
+		obj.SetLabels(specLabels)
+	}
+	specAnnotations := obj.GetAnnotations()
+	for key := range annotations {
+		delete(specAnnotations, key)
+	}
+	obj.SetAnnotations(specAnnotations)
 
 	renderedSpec, err := Unstructured(obj.Object, engine, vars, obj.GetKind(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to render spec: %w", err)
 	}
 	obj.Object = renderedSpec
+
+	if resource.NameTemplate != "" {
+		obj.SetName(resource.NameTemplate)
+	}
+	obj.SetNamespace(targetNamespace)
+	if len(labels) > 0 {
+		obj.SetLabels(mergeMetadata(obj.GetLabels(), labels))
+	}
+	obj.SetAnnotations(mergeMetadata(obj.GetAnnotations(), annotations))
 
 	return obj, nil
 }
@@ -441,15 +458,14 @@ func KeepString(resourceKind string, fieldPath []string) bool {
 	}
 }
 
-// mergeMetadata returns a new map with base's entries overridden by override's. Neither input is
-// modified: override is the resource's own labelsTemplate / annotationsTemplate.
+// mergeMetadata returns a new map with the override values kept as strings.
 func mergeMetadata(base, override map[string]string) map[string]string {
 	merged := make(map[string]string, len(base)+len(override))
 	for k, v := range base {
 		merged[k] = v
 	}
 	for k, v := range override {
-		merged[k] = v
+		merged[k] = template.StripTypeMarker(v)
 	}
 	return merged
 }

@@ -184,7 +184,7 @@ func (r *LynqFormReconciler) findDuplicateIDs(tmpl *lynqv1.LynqForm) []string {
 	seen := make(map[string]bool)
 	var duplicates []string
 
-	allResources := r.collectAllResources(tmpl)
+	allResources := formResources(tmpl)
 
 	for _, resource := range allResources {
 		if resource.ID == "" {
@@ -201,7 +201,7 @@ func (r *LynqFormReconciler) findDuplicateIDs(tmpl *lynqv1.LynqForm) []string {
 
 // validateDependencies validates the dependency graph
 func (r *LynqFormReconciler) validateDependencies(tmpl *lynqv1.LynqForm) error {
-	allResources := r.collectAllResources(tmpl)
+	allResources := formResources(tmpl)
 
 	// Build dependency graph
 	depGraph, err := graph.BuildGraph(allResources)
@@ -217,8 +217,8 @@ func (r *LynqFormReconciler) validateDependencies(tmpl *lynqv1.LynqForm) error {
 	return nil
 }
 
-// collectAllResources collects all resources from the template
-func (r *LynqFormReconciler) collectAllResources(tmpl *lynqv1.LynqForm) []lynqv1.TResource {
+// formResources collects all resources from a LynqForm.
+func formResources(tmpl *lynqv1.LynqForm) []lynqv1.TResource {
 	var resources []lynqv1.TResource
 
 	resources = append(resources, tmpl.Spec.ServiceAccounts...)

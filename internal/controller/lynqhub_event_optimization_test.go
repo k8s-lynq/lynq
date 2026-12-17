@@ -646,9 +646,9 @@ func TestSyncExistingNode_RepairsUnrenderedTargetNamespaceOfAThrottledUpdate(t *
 // staleTargetNamespaces renders the stored template with the node's own stored variables, so it
 // names where the object was applied, and leaves alone what it cannot render or what keeps braces.
 func TestStaleTargetNamespaces(t *testing.T) {
-	node := func(stored string, extra map[string]string) *lynqv1.LynqNode {
+	repair := func(source, stored string, extra map[string]string) map[string]string {
 		extraJSON, _ := json.Marshal(extra)
-		return &lynqv1.LynqNode{
+		node := &lynqv1.LynqNode{
 			ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
 				"lynq.sh/activate": "1",
 				"lynq.sh/extra":    string(extraJSON),
@@ -657,17 +657,24 @@ func TestStaleTargetNamespaces(t *testing.T) {
 				ID: "cm", NameTemplate: "acme-cm", TargetNamespace: stored,
 			}}},
 		}
+		form := &lynqv1.LynqForm{Spec: lynqv1.LynqFormSpec{ConfigMaps: []lynqv1.TResource{{
+			ID: "cm", TargetNamespace: source,
+		}}}}
+		return staleTargetNamespaces(node, form)
 	}
 
-	assert.Equal(t, map[string]string{"cm": "acme-ns"}, staleTargetNamespaces(node("{{ .uid }}-ns", nil)))
-	assert.Equal(t, map[string]string{"cm": "acme-ns"}, staleTargetNamespaces(node("{{ .host }}-ns", nil)),
+	assert.Equal(t, map[string]string{"cm": "acme-ns"}, repair("{{ .uid }}-ns", "{{ .uid }}-ns", nil))
+	assert.Equal(t, map[string]string{"cm": "acme-ns"}, repair("{{ .host }}-ns", "{{ .host }}-ns", nil),
 		"an empty hostOrUrl falls back to the uid, as when the object was applied")
-	assert.Equal(t, map[string]string{"cm": "free-ns"}, staleTargetNamespaces(node("{{ .plan }}-ns", map[string]string{"plan": "free"})),
+	assert.Equal(t, map[string]string{"cm": "free-ns"}, repair("{{ .plan }}-ns", "{{ .plan }}-ns", map[string]string{"plan": "free"}),
 		"the stored row values, not the current row: a row change is an update and waits for maxSkew")
-	assert.Empty(t, staleTargetNamespaces(node("acme-ns", nil)), "already rendered")
-	assert.Empty(t, staleTargetNamespaces(node("{{ .missing }}", nil)), "render fails")
-	assert.Empty(t, staleTargetNamespaces(node("{{ .ns }}", map[string]string{"ns": ""})), "renders empty")
-	assert.Empty(t, staleTargetNamespaces(node("{{ .ns }}", map[string]string{"ns": "{{a}}"})), "the rendered value has braces")
+	assert.Empty(t, repair("{{ .uid }}-ns", "acme-ns", nil), "already rendered")
+	assert.Empty(t, repair("{{ .missing }}", "{{ .missing }}", nil), "render fails")
+	assert.Empty(t, repair("{{ .ns }}", "{{ .ns }}", map[string]string{"ns": ""}), "renders empty")
+	assert.Empty(t, repair("{{ .ns }}", "{{ .ns }}", map[string]string{"ns": "{{a}}"}), "the rendered value has braces")
+	assert.Empty(t, repair("{{ .ns }}", "{{ .uid }}", map[string]string{"ns": "{{ .uid }}"}), "row values are not namespace templates")
+	assert.Empty(t, repair("{{ .uid }}-new-ns", "{{ .uid }}-ns", nil),
+		"a stale namespace from an older LynqForm waits for the update admitted by maxSkew")
 }
 
 // resourceLists must cover every resource list of a LynqNodeSpec, each once, or a repair would
