@@ -1,7 +1,7 @@
 ---
 title: "LynqHub: API-Referenz"
 description: "API-Referenz der CRD LynqHub: Datenbankverbindung in spec.source, syncInterval, valueMappings, Statusfelder und mehrere LynqForms an einem Hub."
-source: "8a57b635b4f9"
+source: "df26d05d871e"
 ---
 **Kind:** `LynqHub`  
 **API-Version:** `operator.lynq.sh/v1`  
@@ -121,9 +121,9 @@ status:
 desired = count(validFormRowPairs)
 ```
 
-Für jede gültige Kombination aus einem verweisenden LynqForm und einer aktiven Zeile zählt der Hub einen gewünschten LynqNode. Die UID und der erzeugte Name `{uid}-{form}` müssen DNS-Subdomains in Kleinbuchstaben mit höchstens 63 Zeichen sein. Der LynqHub überspringt ungültige UIDs, alle aktiven Zeilen mit derselben UID und Kombinationen, die einen ungültigen LynqNode-Namen ergeben. Pro Sync mit solchen Einträgen meldet er einmal `InvalidDatasourceRows` als Warnung.
+Für jede gültige Kombination aus einem verweisenden LynqForm und einer aktiven Zeile zählt der Hub einen gewünschten LynqNode. Die UID und der erzeugte Name `{uid}-{form}` müssen DNS-Subdomains in Kleinbuchstaben mit höchstens 63 Zeichen sein. Der LynqHub überspringt ungültige UIDs, alle aktiven Zeilen mit derselben UID und Kombinationen, die einen ungültigen LynqNode-Namen ergeben. Pro Sync mit solchen Einträgen meldet er einmal `InvalidDatasourceRows` als Warnung. Vorhandene LynqNodes für übersprungene Kombinationen bleiben unverändert.
 
-Gehört ein LynqNode nicht mehr dazu, löscht ihn der Hub. Vorher hält er den Grund in dessen Annotation `lynq.sh/delete-reason` fest (`row-deleted`, `deactivated` oder `form-unlinked`). [Delete-Hooks](/docs/concepts/lifecycle-hooks) lesen ihn als `.deleteReason`.
+Der Hub löscht einen LynqNode, wenn seine Zeile fehlt oder inaktiv wird oder wenn sein LynqForm nicht mehr auf den Hub verweist. Vorher hält er den Grund in dessen Annotation `lynq.sh/delete-reason` fest (`row-deleted`, `deactivated` oder `form-unlinked`). [Delete-Hooks](/docs/concepts/lifecycle-hooks) lesen ihn als `.deleteReason`.
 
 ### Gründe der Condition Ready [#ready-condition-reasons]
 

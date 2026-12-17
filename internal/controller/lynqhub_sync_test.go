@@ -32,6 +32,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
+	"github.com/k8s-lynq/lynq/internal/datasource"
 	"github.com/k8s-lynq/lynq/internal/metrics"
 )
 
@@ -631,6 +632,39 @@ func checkRejectedHubRows(t *testing.T, h *hubHarness, rejected []string) string
 		assert.Contains(t, events[0], entry)
 	}
 	return events[0]
+}
+
+func TestHubSync_KeepsExistingNodesForRejectedRows(t *testing.T) {
+	longUID := strings.Repeat("a", 62)
+	for _, tt := range []struct {
+		name string
+		uid  string
+		rows []tableRow
+	}{
+		{name: "an existing UID becomes duplicated", uid: "tenant", rows: []tableRow{row("tenant", "true"), row("tenant", "yes")}},
+		{name: "an existing name exceeds 63 characters", uid: longUID, rows: []tableRow{row(longUID, "true")}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHubHarness(t)
+			h.setForms("f")
+			// Seed the node that the hub could create before validating names and duplicates.
+			require.NoError(t, h.hub.createLynqNode(h.ctx, h.getHub(), h.getForm("f"), datasource.NodeRow{UID: tt.uid, Activate: "1"}))
+			name := tt.uid + "-f"
+			before := h.getNode(name)
+			h.table.setRows(append(tt.rows, row("valid", "1"))...)
+
+			events := h.mustSync()
+			require.Len(t, events, 1)
+			assert.Contains(t, events[0], "Warning InvalidDatasourceRows")
+			assert.ElementsMatch(t, []string{name, "valid-f"}, h.nodeNames())
+			assert.Equal(t, before, h.getNode(name))
+			assert.Equal(t, int32(1), h.getHub().Status.Desired)
+
+			h.table.setRows(row("valid", "1"), row(tt.uid, "0"))
+			h.mustSync()
+			assert.Equal(t, []string{"valid-f"}, h.nodeNames())
+		})
+	}
 }
 
 // maxSkew paces both the initial creation and a LynqForm rollout across hub syncs. Between

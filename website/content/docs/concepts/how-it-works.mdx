@@ -92,7 +92,7 @@ Syncs the database on `spec.source.syncInterval` (default: 30s):
 
 1. Queries external datasource; filters rows where `activate` is truthy
 2. Builds the desired set from valid pairs of active rows and referencing LynqForms.
-3. Creates missing LynqNode CRs, updates existing ones, deletes excess. Before it deletes a LynqNode, it records why in `lynq.sh/delete-reason` (`row-deleted`, `deactivated` or `form-unlinked`), which delete hooks read as `.deleteReason`
+3. Creates or updates LynqNode CRs for valid pairs and leaves existing nodes for skipped pairs alone. It deletes nodes when the row disappears or becomes inactive, or when the form no longer references the hub. Before it deletes a LynqNode, it records why in `lynq.sh/delete-reason` (`row-deleted`, `deactivated` or `form-unlinked`), which delete hooks read as `.deleteReason`
 4. Records events on the LynqHub: `NodeDeleting`, `NodeDeleted`, `NodeDeletionFailed`
 5. Updates `status.{referencingTemplates, desired, ready, failed}`
 

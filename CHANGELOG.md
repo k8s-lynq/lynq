@@ -12,7 +12,7 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - Lynq quotes MySQL table and column names in queries to prevent SQL injection through a LynqHub's table and value mappings. Queries now fail if `mysql.table` contains a backtick-quoted name or a SQL expression such as a subquery. Set `mysql.table` to the table name or `database.table` without backticks.
 - When a database query fails, the LynqHub keeps its node counts and retries after `syncInterval`.
 - A healthy LynqNode uses the 10-minute force-reapply cycle for periodic checks. A node that is waiting for readiness or retrying a resource uses a 30-second interval. Hooks can request an earlier check.
-- The LynqHub skips invalid UIDs, all active rows with a duplicate UID, and pairs that would produce an invalid LynqNode name. It emits one `InvalidDatasourceRows` warning per sync that finds any of these entries.
+- The LynqHub skips invalid UIDs, all active rows with a duplicate UID, and pairs that would produce an invalid LynqNode name. It emits one `InvalidDatasourceRows` warning per sync that finds any of these entries. Existing LynqNodes for skipped pairs are left unchanged.
 - `syncInterval` requires a positive integer without leading zeros followed by `s`, `m`, or `h`. The default is `30s`.
 
 ## [1.3.0] - 2026-12-14

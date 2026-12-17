@@ -207,7 +207,7 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return ctrl.Result{RequeueAfter: syncInterval}, err
 	}
 
-	desired := r.desiredNodes(registry, templates, nodeRows)
+	desired, activeUIDs := r.desiredNodes(registry, templates, nodeRows)
 
 	// Build template lookup map for shouldUpdateLynqNode (avoids per-node API calls)
 	templateMap := make(map[string]*lynqv1.LynqForm, len(templates))
@@ -291,21 +291,17 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		}
 	}
 
-	// Delete nodes no longer in desired set
-	// This handles:
-	// 1. Rows deleted from database
-	// 2. Rows with activate=false
-	// 3. Templates deleted/changed
+	// An active row keeps its existing node even when validation skips the pair.
 	inactiveUIDs := make(map[string]struct{}, len(queryResult.InactiveUIDs))
 	for _, uid := range queryResult.InactiveUIDs {
 		inactiveUIDs[uid] = struct{}{}
 	}
 	deletedCount := 0
 	for key, node := range existing {
-		if _, stillExists := desired[key]; !stillExists {
+		if activeUIDs[key.UID] == 0 || templateMap[key.TemplateName] == nil {
 			reason := nodeDeleteReason(key.TemplateName, key.UID, templateMap, inactiveUIDs)
 
-			logger.Info("Deleting LynqNode (no longer in desired set)",
+			logger.Info("Deleting LynqNode",
 				"node", node.Name,
 				"template", key.TemplateName,
 				"uid", key.UID,
@@ -353,7 +349,7 @@ type hubDesiredNode struct {
 	Row      datasource.NodeRow
 }
 
-func (r *LynqHubReconciler) desiredNodes(registry *lynqv1.LynqHub, templates []*lynqv1.LynqForm, nodeRows []datasource.NodeRow) map[hubNodeKey]hubDesiredNode {
+func (r *LynqHubReconciler) desiredNodes(registry *lynqv1.LynqHub, templates []*lynqv1.LynqForm, nodeRows []datasource.NodeRow) (map[hubNodeKey]hubDesiredNode, map[string]int) {
 	desired := make(map[hubNodeKey]hubDesiredNode)
 	uidCounts := make(map[string]int, len(nodeRows))
 	for _, row := range nodeRows {
@@ -390,10 +386,10 @@ func (r *LynqHubReconciler) desiredNodes(registry *lynqv1.LynqHub, templates []*
 		r.Recorder.Eventf(registry, corev1.EventTypeWarning, "InvalidDatasourceRows",
 			"Skipped invalid or duplicate datasource entries: %s", strings.Join(entries, ", "))
 	}
-	return desired
+	return desired, uidCounts
 }
 
-// nodeDeleteReason says why a LynqNode left the desired set: its LynqForm no longer references
+// nodeDeleteReason says why a LynqNode is being deleted: its LynqForm no longer references
 // the hub, its row is still there but inactive, or its row is gone.
 func nodeDeleteReason(formName, uid string, forms map[string]*lynqv1.LynqForm, inactiveUIDs map[string]struct{}) string {
 	if _, linked := forms[formName]; !linked {

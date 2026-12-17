@@ -1,7 +1,7 @@
 ---
 title: "LynqHub API 参考"
 description: "LynqHub CRD 的 API 参考：spec.source 数据库连接、syncInterval、valueMappings、status 字段和多模板支持。"
-source: "8a57b635b4f9"
+source: "df26d05d871e"
 ---
 **Kind：** `LynqHub`  
 **API 版本：** `operator.lynq.sh/v1`  
@@ -121,9 +121,9 @@ status:
 desired = count(validFormRowPairs)
 ```
 
-引用该 hub 的 LynqForm 与启用行每组成一个有效组合，就计为一个期望的 LynqNode。UID 和生成的 `{uid}-{form}` 名称都必须符合小写 DNS 子域名格式，且最多 63 个字符。 LynqHub 会跳过无效 UID、UID 重复的所有启用行，以及会生成无效 LynqNode 名称的组合。一次同步中发现这些条目时，会发出一条 `InvalidDatasourceRows` 警告。
+引用该 hub 的 LynqForm 与启用行每组成一个有效组合，就计为一个期望的 LynqNode。UID 和生成的 `{uid}-{form}` 名称都必须符合小写 DNS 子域名格式，且最多 63 个字符。 LynqHub 会跳过无效 UID、UID 重复的所有启用行，以及会生成无效 LynqNode 名称的组合。一次同步中发现这些条目时，会发出一条 `InvalidDatasourceRows` 警告。 跳过的组合如果已有 LynqNode，则保留原样。
 
-LynqHub 会删除不在这个范围内的 LynqNode。删除前，它会把原因写入 LynqNode 的注解 `lynq.sh/delete-reason`（`row-deleted`、`deactivated` 或 `form-unlinked`），[删除钩子](/docs/concepts/lifecycle-hooks)中可通过 `.deleteReason` 读取。
+对应的行消失或停用，或 LynqForm 不再引用该 hub 时，hub 会删除 LynqNode。删除前，它会把原因写入 LynqNode 的注解 `lynq.sh/delete-reason`（`row-deleted`、`deactivated` 或 `form-unlinked`），[删除钩子](/docs/concepts/lifecycle-hooks)中可通过 `.deleteReason` 读取。
 
 ### Ready condition 的原因 [#ready-condition-reasons]
 

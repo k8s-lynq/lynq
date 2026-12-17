@@ -1,7 +1,7 @@
 ---
 title: "アーキテクチャ"
 description: "Lynq は CRD ごとにコントローラーを1つ動かし、すべてのリソースを Server-Side Apply で書き込みます。リコンサイルの流れ、ドリフトの修正、リソースの追跡、パフォーマンスの設定を説明します。"
-source: "3606d8b94a52"
+source: "ba987ae08d40"
 ---
 Lynq は、3つの CRD に1つずつ対応するコントローラーと、すべてのリソースを Server-Side Apply で書き込む適用エンジンでできています。LynqHub コントローラーが行から LynqNode を作り、LynqNode コントローラーが LynqNode からリソースを作ります。
 
@@ -93,7 +93,7 @@ sequenceDiagram
 
 1. 外部のデータソースから行を取得し、`activate` の値が真の行だけを残します。
 2. 有効行と、ハブを参照する LynqForm の有効な組み合わせから、必要な LynqNode を求めます。
-3. 足りない LynqNode CR を作成し、既存のものを更新し、余分なものを削除します。削除する前に、その理由（`row-deleted`、`deactivated`、`form-unlinked`）を `lynq.sh/delete-reason` に記録します。削除時のフックでは、これを `.deleteReason` として参照できます。
+3. 有効な組み合わせに対して LynqNode CR を作成または更新し、除外した組み合わせの既存ノードはそのまま残します。行がなくなったり無効になったりした場合や、LynqForm がハブを参照しなくなった場合はノードを削除します。削除する前に、その理由（`row-deleted`、`deactivated`、`form-unlinked`）を `lynq.sh/delete-reason` に記録します。削除時のフックでは、これを `.deleteReason` として参照できます。
 4. LynqHub に `NodeDeleting`、`NodeDeleted`、`NodeDeletionFailed` イベントを記録します。
 5. `status.{referencingTemplates, desired, ready, failed}` を更新します。
 

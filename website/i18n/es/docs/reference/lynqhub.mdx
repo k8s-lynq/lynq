@@ -1,7 +1,7 @@
 ---
 title: "Referencia de la API de LynqHub"
 description: "Referencia de la CRD LynqHub: conexiones a bases de datos en spec.source, syncInterval, valueMappings, campos de estado y uso con varios LynqForms."
-source: "8a57b635b4f9"
+source: "df26d05d871e"
 ---
 **Kind:** `LynqHub`  
 **Versión de la API:** `operator.lynq.sh/v1`  
@@ -121,9 +121,9 @@ status:
 desired = count(validFormRowPairs)
 ```
 
-El hub cuenta un LynqNode deseado por cada combinación válida de un LynqForm que lo referencia y una fila activa. Tanto el UID como el nombre `{uid}-{form}` deben ser subdominios DNS en minúsculas de hasta 63 caracteres. El LynqHub omite los UID no válidos, todas las filas activas con un UID duplicado y las combinaciones que producirían un nombre de LynqNode no válido. Emite un aviso `InvalidDatasourceRows` por cada sincronización que detecte alguno de estos casos.
+El hub cuenta un LynqNode deseado por cada combinación válida de un LynqForm que lo referencia y una fila activa. Tanto el UID como el nombre `{uid}-{form}` deben ser subdominios DNS en minúsculas de hasta 63 caracteres. El LynqHub omite los UID no válidos, todas las filas activas con un UID duplicado y las combinaciones que producirían un nombre de LynqNode no válido. Emite un aviso `InvalidDatasourceRows` por cada sincronización que detecte alguno de estos casos. Los LynqNodes existentes de las combinaciones omitidas quedan intactos.
 
-Si un LynqNode queda fuera de ese conjunto, se elimina. Antes de eliminarlo, el hub anota el motivo en `lynq.sh/delete-reason` (`row-deleted`, `deactivated` o `form-unlinked`), y los [hooks de eliminación](/docs/concepts/lifecycle-hooks) lo leen como `.deleteReason`.
+El hub elimina un LynqNode cuando desaparece su fila, pasa a estar inactiva o su LynqForm deja de hacer referencia al hub. Antes de eliminarlo, el hub anota el motivo en `lynq.sh/delete-reason` (`row-deleted`, `deactivated` o `form-unlinked`), y los [hooks de eliminación](/docs/concepts/lifecycle-hooks) lo leen como `.deleteReason`.
 
 ### Motivos de la condición Ready [#ready-condition-reasons]
 
