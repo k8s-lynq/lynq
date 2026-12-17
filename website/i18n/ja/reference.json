@@ -225,6 +225,6 @@
   "parses a JSON string into a generic interface (map or slice)": "JSON 文字列を解析し、マップまたはスライスを返します。",
   "reason contains a programmatic identifier indicating the reason for the condition's last transition. Producers of specific condition types may define expected values and meanings for this field, and whether the values are considered a guaranteed API. The value should be a CamelCase string. This field may not be empty.": "コンディションが最後に変わった理由を表す識別子。取りうる値と意味、値を API として保証するかどうかは、コンディションを設定する側が定める場合があります。CamelCase で記述し、空にはできません。",
   "status of the condition, one of True, False, Unknown.": "コンディションの状態。True、False、Unknown のいずれか。",
-  "truncates a string to 63 characters (Kubernetes label/name limit)": "文字列を63文字に切り詰めます（Kubernetes のラベルと名前の上限）。",
+  "truncates a string to 63 bytes and trims trailing name separators.": "文字列を63バイトに切り詰め、末尾に残った名前の区切り文字を取り除きます。",
   "type of condition in CamelCase or in foo.example.com/CamelCase.": "コンディションの種類。CamelCase または foo.example.com/CamelCase の形式です。"
 }

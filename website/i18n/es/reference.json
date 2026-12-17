@@ -225,6 +225,6 @@
   "parses a JSON string into a generic interface (map or slice)": "Convierte una cadena JSON en un mapa o una lista.",
   "reason contains a programmatic identifier indicating the reason for the condition's last transition. Producers of specific condition types may define expected values and meanings for this field, and whether the values are considered a guaranteed API. The value should be a CamelCase string. This field may not be empty.": "Identificador del motivo del último cambio de la condición, pensado para el código. Cada tipo de condición puede definir los valores posibles, qué significan y si forman parte de una API garantizada. Se escribe en CamelCase y no puede estar vacío.",
   "status of the condition, one of True, False, Unknown.": "Estado de la condición: True, False o Unknown.",
-  "truncates a string to 63 characters (Kubernetes label/name limit)": "Trunca una cadena a 63 caracteres, el límite de Kubernetes para nombres y etiquetas.",
+  "truncates a string to 63 bytes and trims trailing name separators.": "Trunca una cadena a 63 bytes y quita los separadores de nombre del final.",
   "type of condition in CamelCase or in foo.example.com/CamelCase.": "Tipo de condición, en CamelCase o con el formato foo.example.com/CamelCase."
 }

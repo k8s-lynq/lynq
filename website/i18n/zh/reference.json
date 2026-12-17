@@ -225,6 +225,6 @@
   "parses a JSON string into a generic interface (map or slice)": "将 JSON 字符串解析为 map 或 slice",
   "reason contains a programmatic identifier indicating the reason for the condition's last transition. Producers of specific condition types may define expected values and meanings for this field, and whether the values are considered a guaranteed API. The value should be a CamelCase string. This field may not be empty.": "condition 上一次变化的原因，供程序识别。各 condition 类型可以自行规定该字段的取值和含义，以及这些取值是否作为稳定 API 提供保证。须为 CamelCase 字符串，不能为空。",
   "status of the condition, one of True, False, Unknown.": "condition 的状态，取值为 True、False 或 Unknown。",
-  "truncates a string to 63 characters (Kubernetes label/name limit)": "将字符串截断到 63 个字符（Kubernetes 标签和名称的长度上限）",
+  "truncates a string to 63 bytes and trims trailing name separators.": "将字符串截断到 63 字节，并去掉末尾的名称分隔符。",
   "type of condition in CamelCase or in foo.example.com/CamelCase.": "condition 的类型，格式为 CamelCase 或 foo.example.com/CamelCase。"
 }
