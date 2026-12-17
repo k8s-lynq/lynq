@@ -1,0 +1,172 @@
+package kube
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/discovery"
+)
+
+type resourceDiscovery struct {
+	discovery.DiscoveryInterface
+	resources []*metav1.APIResourceList
+}
+
+func (d resourceDiscovery) ServerGroupsAndResources() ([]*metav1.APIGroup, []*metav1.APIResourceList, error) {
+	return nil, d.resources, nil
+}
+
+func TestDiscoverGVRUsesExpectedGroup(t *testing.T) {
+	resources := []*metav1.APIResourceList{
+		{GroupVersion: "example.io/v1", APIResources: []metav1.APIResource{
+			{Name: "deployments/status", Kind: "Deployment"},
+			{Name: "deployments", Kind: "Deployment", Namespaced: true},
+			{Name: "namespaces", Kind: "Namespace", Namespaced: true},
+			{Name: "lynqnodes", Kind: "LynqNode", Namespaced: true},
+			{Name: "widgets", Kind: "Widget"},
+			{Name: "jobs", Kind: "Job", Namespaced: true},
+		}},
+		{GroupVersion: "apps/v1", APIResources: []metav1.APIResource{{Name: "deployments", Kind: "Deployment", Namespaced: true}}},
+		{GroupVersion: "v1", APIResources: []metav1.APIResource{{Name: "namespaces", Kind: "Namespace"}}},
+		{GroupVersion: "operator.lynq.sh/v1", APIResources: []metav1.APIResource{{Name: "lynqnodes", Kind: "LynqNode", Namespaced: true}}},
+	}
+	active := &clusterContext{discovery: resourceDiscovery{resources: resources}, gvrCache: make(map[resourceLookup]gvrCacheEntry)}
+
+	tests := []struct {
+		name  string
+		kind  string
+		group string
+		want  string
+	}{
+		{name: "built-in apps group", kind: "Deployment", want: "apps/v1"},
+		{name: "built-in core group", kind: "Namespace", want: "v1"},
+		{name: "Lynq group", kind: "LynqNode", want: "operator.lynq.sh/v1"},
+		{name: "explicit group gets its own cache entry", kind: "Deployment", group: "example.io", want: "example.io/v1"},
+		{name: "custom kind without a group hint", kind: "Widget", want: "example.io/v1"},
+		{name: "missing built-in group", kind: "Job"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			group, matchGroup := expectedAPIGroup(tt.kind)
+			if tt.group != "" {
+				group, matchGroup = tt.group, true
+			}
+			entry, err := active.discoverGVR(resourceLookup{kind: tt.kind, group: group, matchGroup: matchGroup})
+			if tt.want == "" {
+				if err == nil {
+					t.Fatalf("resolved unrelated resource: %+v", entry)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := entry.GVR.GroupVersion().String(); got != tt.want {
+				t.Errorf("discovered %s, want API group/version %s", entry.GVR, tt.want)
+			}
+			if tt.kind == "Deployment" && entry.GVR.Resource != "deployments" {
+				t.Errorf("discovered a subresource: %s", entry.GVR)
+			}
+		})
+	}
+}
+
+func TestSwitchContextDuringResourceReads(t *testing.T) {
+	first := widgetServer(t, "widgets")
+	second := widgetServer(t, "otherwidgets")
+	config := filepath.Join(t.TempDir(), "kubeconfig")
+	if err := os.WriteFile(config, []byte(fmt.Sprintf(`apiVersion: v1
+kind: Config
+clusters:
+- name: first
+  cluster:
+    server: %s
+- name: second
+  cluster:
+    server: %s
+contexts:
+- name: first
+  context:
+    cluster: first
+- name: second
+  context:
+    cluster: second
+current-context: first
+`, first.URL, second.URL)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	client, err := NewClient("local", config, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func() (string, error) {
+		widget, err := client.GetResource(t.Context(), "Widget", "demo", "", "example.io/v1")
+		if err != nil {
+			return "", err
+		}
+		return widget.GetName(), nil
+	}
+	if got, err := read(); err != nil || got != "widgets" {
+		t.Fatalf("initial lookup = %q, %v", got, err)
+	}
+
+	var readers sync.WaitGroup
+	readers.Go(func() {
+		for range 16 {
+			if got, err := read(); err != nil || (got != "widgets" && got != "otherwidgets") {
+				t.Errorf("lookup during switch = %q, %v", got, err)
+				return
+			}
+			contexts, err := client.ListContexts()
+			if err != nil || len(contexts) != 2 {
+				t.Errorf("contexts during switch = %v, %v", contexts, err)
+				return
+			}
+			if name := client.GetCurrentContext(); name != "first" && name != "second" {
+				t.Errorf("unexpected context during switch: %q", name)
+			}
+		}
+	})
+	for range 8 {
+		for _, name := range []string{"first", "second"} {
+			if err := client.SwitchContext(name); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	readers.Wait()
+
+	if got, err := read(); err != nil || got != "otherwidgets" {
+		t.Fatalf("lookup after switch = %q, %v", got, err)
+	}
+}
+
+func widgetServer(t *testing.T, plural string) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api":
+			fmt.Fprint(w, `{"kind":"APIVersions","versions":["v1"]}`)
+		case "/api/v1":
+			fmt.Fprint(w, `{"kind":"APIResourceList","groupVersion":"v1","resources":[]}`)
+		case "/apis":
+			fmt.Fprint(w, `{"kind":"APIGroupList","groups":[{"name":"example.io","versions":[{"groupVersion":"example.io/v1","version":"v1"}]}]}`)
+		case "/apis/example.io/v1":
+			fmt.Fprintf(w, `{"kind":"APIResourceList","groupVersion":"example.io/v1","resources":[{"name":%q,"kind":"Widget"}]}`, plural)
+		case "/apis/example.io/v1/" + plural + "/demo":
+			fmt.Fprintf(w, `{"apiVersion":"example.io/v1","kind":"Widget","metadata":{"name":%q}}`, plural)
+		default:
+			t.Errorf("unexpected Kubernetes request: %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
