@@ -1,4 +1,7 @@
 {
+  "Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes.": "Quando a exclusão de um LynqNode termina, o Lynq libera os resultados de renderização em cache e remove as séries do Prometheus do nó.",
+  "LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change.": "Para verificar o status de um LynqForm, o Lynq lista apenas os LynqNodes que fazem referência a ele. Uma mudança no nó aciona uma verificação se puder alterar as contagens ou o status do rollout.",
+  "Lynq keeps the latest status updates per LynqNode while writes are in progress and flushes pending updates during graceful shutdown.": "Enquanto grava o status, o Lynq guarda as atualizações mais recentes por LynqNode. No encerramento normal, o Lynq grava as atualizações pendentes.",
   "Lynq marks an apply hook as failed if its Job disappears after Lynq records the start but before it records the outcome.": "O Lynq marca um hook de apply como falho se o Job desaparecer depois de registrar o início e antes de registrar o resultado.",
   "The `merge` and `replace` strategies use `lynq-operator` as the field manager for creates, patches and updates.": "As estratégias `merge` e `replace` usam `lynq-operator` como field manager ao criar, aplicar patches e atualizar recursos.",
   "`trunc63` strips trailing `-`, `.` and `_` from the result.": "`trunc63` remove `-`, `.` e `_` do fim do resultado.",

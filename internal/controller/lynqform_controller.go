@@ -32,10 +32,13 @@ import (
 	"k8s.io/client-go/tools/record"
 	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
@@ -273,20 +276,16 @@ func (r *LynqFormReconciler) calculateRolloutStats(ctx context.Context, tmpl *ly
 
 	// List all nodes that reference this template
 	nodeList := &lynqv1.LynqNodeList{}
-	if err := r.List(ctx, nodeList, client.InNamespace(tmpl.Namespace)); err != nil {
+	if err := r.List(ctx, nodeList, client.InNamespace(tmpl.Namespace),
+		client.MatchingFields{nodeTemplateRefField: tmpl.Name}); err != nil {
 		return stats, fmt.Errorf("failed to list LynqNodes: %w", err)
 	}
 
 	now := r.clock()
 	deadline := progressDeadline(tmpl)
 
-	// Filter nodes that use this template
 	for i := range nodeList.Items {
 		node := &nodeList.Items[i]
-		if node.Spec.TemplateRef != tmpl.Name {
-			continue
-		}
-
 		stats.totalNodes++
 
 		nodeReady := classifyNode(node) == nodeHealthReady
@@ -547,13 +546,42 @@ func deleteRolloutMetrics(name, namespace string) {
 	metrics.FormRolloutProgress.DeleteLabelValues(name, namespace)
 }
 
+const nodeTemplateRefField = "spec.templateRef"
+
+func nodeTemplateRefIndex(obj client.Object) []string {
+	return []string{obj.(*lynqv1.LynqNode).Spec.TemplateRef}
+}
+
+func indexNodeTemplateRef(ctx context.Context, indexer client.FieldIndexer) error {
+	return indexer.IndexField(ctx, &lynqv1.LynqNode{}, nodeTemplateRefField, nodeTemplateRefIndex)
+}
+
+func formNodePredicate() predicate.Funcs {
+	return predicate.Funcs{
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			oldNode := e.ObjectOld.(*lynqv1.LynqNode)
+			newNode := e.ObjectNew.(*lynqv1.LynqNode)
+			return oldNode.Spec.TemplateRef != newNode.Spec.TemplateRef ||
+				classifyNode(oldNode) != classifyNode(newNode) ||
+				reachedReadyForCurrentSpec(oldNode) != reachedReadyForCurrentSpec(newNode) ||
+				updateCompleted(oldNode) != updateCompleted(newNode) ||
+				oldNode.Annotations[lynqv1.AnnotationTemplateGeneration] != newNode.Annotations[lynqv1.AnnotationTemplateGeneration] ||
+				oldNode.Annotations[lynqv1.AnnotationRolloutUpdateStartTime] != newNode.Annotations[lynqv1.AnnotationRolloutUpdateStartTime]
+		},
+		GenericFunc: func(event.GenericEvent) bool { return false },
+	}
+}
+
 // SetupWithManager sets up the controller with the Manager.
 func (r *LynqFormReconciler) SetupWithManager(mgr ctrl.Manager, concurrency int) error {
+	if err := indexNodeTemplateRef(context.Background(), mgr.GetFieldIndexer()); err != nil {
+		return fmt.Errorf("index LynqNodes by template ref: %w", err)
+	}
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&lynqv1.LynqForm{}).
 		Named("lynqform").
-		// Watch LynqNodes to update template Applied status when node status changes
-		Watches(&lynqv1.LynqNode{}, handler.EnqueueRequestsFromMapFunc(r.findTemplateForLynqNode)).
+		Watches(&lynqv1.LynqNode{}, handler.EnqueueRequestsFromMapFunc(r.findTemplateForLynqNode),
+			builder.WithPredicates(formNodePredicate())).
 		WithOptions(controller.Options{
 			MaxConcurrentReconciles: concurrency,
 		}).

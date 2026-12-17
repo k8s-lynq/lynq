@@ -1,4 +1,7 @@
 {
+  "Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes.": "LynqNode 삭제가 끝나면 Lynq가 해당 노드의 렌더링 캐시와 Prometheus 시계열을 정리합니다.",
+  "LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change.": "LynqForm 상태를 확인할 때 해당 폼을 참조하는 LynqNode만 조회합니다. 노드 변경이 집계나 롤아웃 상태에 영향을 줄 수 있을 때 상태를 다시 확인합니다.",
+  "Lynq keeps the latest status updates per LynqNode while writes are in progress and flushes pending updates during graceful shutdown.": "Lynq는 상태를 쓰는 동안에도 LynqNode별 최신 업데이트를 보관합니다. 정상 종료 시 대기 중인 업데이트를 기록합니다.",
   "Lynq marks an apply hook as failed if its Job disappears after Lynq records the start but before it records the outcome.": "Lynq가 적용 훅의 시작을 기록한 뒤 결과를 기록하기 전에 Job이 사라지면 해당 훅을 실패로 처리합니다.",
   "The `merge` and `replace` strategies use `lynq-operator` as the field manager for creates, patches and updates.": "`merge`와 `replace` 전략은 생성, 패치, 업데이트에 필드 관리자로 `lynq-operator`를 사용합니다.",
   "`trunc63` strips trailing `-`, `.` and `_` from the result.": "`trunc63`은 결과 끝의 `-`, `.`, `_`를 제거합니다.",

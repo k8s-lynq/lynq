@@ -1,4 +1,7 @@
 {
+  "Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes.": "LynqNode の削除が完了すると、Lynq はキャッシュしたレンダリング結果を解放し、そのノードの Prometheus 時系列を削除するようになりました。",
+  "LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change.": "LynqForm のステータス確認では、その LynqForm を参照する LynqNode だけを取得するようになりました。集計値やロールアウトのステータスに影響するノードの変更があると、確認を実行します。",
+  "Lynq keeps the latest status updates per LynqNode while writes are in progress and flushes pending updates during graceful shutdown.": "Lynq は書き込み中も LynqNode ごとに最新のステータス更新を保持するようになりました。正常終了時には、保留中の更新を書き込みます。",
   "Lynq marks an apply hook as failed if its Job disappears after Lynq records the start but before it records the outcome.": "適用時のフックの開始を記録したあと、結果の記録前に Job が消えた場合は、フックを失敗として扱うようになりました。",
   "The `merge` and `replace` strategies use `lynq-operator` as the field manager for creates, patches and updates.": "`merge` と `replace` で作成、パッチ、更新を行う際に、フィールドマネージャーとして `lynq-operator` を使うようになりました。",
   "`trunc63` strips trailing `-`, `.` and `_` from the result.": "`trunc63` が結果の末尾にある `-`、`.`、`_` を取り除くようになりました。",

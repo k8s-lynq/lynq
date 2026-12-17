@@ -1,4 +1,7 @@
 {
+  "Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes.": "LynqNode 删除完成后，Lynq 释放该节点的渲染缓存，并移除对应的 Prometheus 时间序列。",
+  "LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change.": "检查 LynqForm 状态时，Lynq 只列出引用该表单的 LynqNode。节点变更可能影响计数或滚动更新状态时，Lynq 才重新检查。",
+  "Lynq keeps the latest status updates per LynqNode while writes are in progress and flushes pending updates during graceful shutdown.": "写入状态期间，Lynq 按 LynqNode 保留最新的状态更新，并在正常关闭时写入待处理的更新。",
   "Lynq marks an apply hook as failed if its Job disappears after Lynq records the start but before it records the outcome.": "Lynq 记录应用钩子开始后，如果 Job 在结果记录前消失，就将该钩子标记为失败。",
   "The `merge` and `replace` strategies use `lynq-operator` as the field manager for creates, patches and updates.": "`merge` 和 `replace` 策略在创建、修补和更新资源时使用 `lynq-operator` 作为字段管理器。",
   "`trunc63` strips trailing `-`, `.` and `_` from the result.": "`trunc63` 去掉结果末尾的 `-`、`.` 和 `_`。",

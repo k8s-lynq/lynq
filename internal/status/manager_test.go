@@ -19,11 +19,13 @@ package status
 import (
 	"context"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
 	"github.com/k8s-lynq/lynq/internal/metrics"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,7 +34,44 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
+
+func TestManager_FlushesLatestUpdateAfterBacklogOnStop(t *testing.T) {
+	scheme := runtime.NewScheme()
+	require.NoError(t, lynqv1.AddToScheme(scheme))
+	node := &lynqv1.LynqNode{ObjectMeta: metav1.ObjectMeta{Name: "backlog", Namespace: "default"}}
+	started, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(node).WithStatusSubresource(node).
+		WithInterceptorFuncs(interceptor.Funcs{
+			SubResourceUpdate: func(ctx context.Context, c client.Client, subresource string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+				once.Do(func() {
+					close(started)
+					<-release
+				})
+				return c.SubResource(subresource).Update(ctx, obj, opts...)
+			},
+		}).Build()
+	m := NewManager(c, WithFlushInterval(time.Millisecond))
+	m.PublishObservedGeneration(node, 1)
+
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		close(release)
+		m.Stop()
+		t.Fatal("status flush did not start")
+	}
+	for generation := int64(2); generation <= 102; generation++ {
+		m.PublishObservedGeneration(node, generation)
+	}
+	close(release)
+	m.Stop()
+
+	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(node), node))
+	require.Equal(t, int64(102), node.Status.ObservedGeneration)
+}
 
 func TestStatusUpdate_Apply(t *testing.T) {
 	key := client.ObjectKey{Name: "test-node", Namespace: "default"}
@@ -677,14 +716,8 @@ func TestManager_PublishedPayloadSetsGauges(t *testing.T) {
 			wantCondition: map[string]float64{"Ready": 2},
 		},
 		{
-			name:          "metrics are set even when the LynqNode is gone",
-			nodeExists:    false,
-			steps:         []publish{failing},
-			wantReady:     0,
-			wantDesired:   1,
-			wantFailed:    1,
-			wantCondition: map[string]float64{"Ready": 0, "Degraded": 1},
-			wantDegraded:  "ResourceFailures",
+			name:  "a late status event does not restore metrics for a deleted node",
+			steps: []publish{failing},
 		},
 		{
 			name:          "republishing an unchanged status keeps the gauges",
@@ -719,6 +752,17 @@ func TestManager_PublishedPayloadSetsGauges(t *testing.T) {
 			}
 
 			n, ns := node.Name, node.Namespace
+			t.Cleanup(func() { metrics.ForgetNode(n, ns) })
+			if !tt.nodeExists {
+				labels := prometheus.Labels{"lynqnode": n, "namespace": ns}
+				for _, vec := range []*prometheus.GaugeVec{
+					metrics.LynqNodeResourcesReady, metrics.LynqNodeResourcesDesired, metrics.LynqNodeResourcesFailed,
+					metrics.LynqNodeResourcesConflicted, metrics.LynqNodeConditionStatus, metrics.LynqNodeDegradedStatus,
+				} {
+					assert.Zero(t, vec.DeletePartialMatch(labels))
+				}
+				return
+			}
 			assert.Equal(t, tt.wantReady, testutil.ToFloat64(metrics.LynqNodeResourcesReady.WithLabelValues(n, ns)), "lynqnode_resources_ready")
 			assert.Equal(t, tt.wantDesired, testutil.ToFloat64(metrics.LynqNodeResourcesDesired.WithLabelValues(n, ns)), "lynqnode_resources_desired")
 			assert.Equal(t, tt.wantFailed, testutil.ToFloat64(metrics.LynqNodeResourcesFailed.WithLabelValues(n, ns)), "lynqnode_resources_failed")

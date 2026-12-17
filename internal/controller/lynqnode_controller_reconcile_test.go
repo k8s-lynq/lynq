@@ -19,10 +19,13 @@ package controller
 import (
 	"context"
 	"testing"
+	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -33,9 +36,90 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
+	"github.com/k8s-lynq/lynq/internal/metrics"
 	"github.com/k8s-lynq/lynq/internal/status"
 	"github.com/k8s-lynq/lynq/internal/template"
 )
+
+func TestReconcile_DeletionClearsRenderCacheAndMetrics(t *testing.T) {
+	scheme := runtime.NewScheme()
+	require.NoError(t, lynqv1.AddToScheme(scheme))
+	node := &lynqv1.LynqNode{ObjectMeta: metav1.ObjectMeta{
+		Name: "deleted-node", Namespace: "cleanup-test", Finalizers: []string{LynqNodeFinalizer},
+	}}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(node).WithStatusSubresource(node).Build()
+	statusManager := status.NewManager(c, status.WithFlushInterval(time.Hour))
+	t.Cleanup(statusManager.Stop)
+	r := &LynqNodeReconciler{Client: c, Recorder: record.NewFakeRecorder(10), StatusManager: statusManager}
+	key := client.ObjectKeyFromObject(node)
+	resource := lynqv1.TResource{
+		ID: "config", NameTemplate: "config",
+		Spec: unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "ConfigMap"}},
+	}
+	_, err := r.renderResourceCached(t.Context(), template.NewEngine(), resource, nil, node)
+	require.NoError(t, err)
+	_, cached := r.renderCache.Load(key)
+	require.True(t, cached)
+
+	registry := prometheus.NewRegistry()
+	registry.MustRegister(
+		metrics.LynqNodeResourcesReady, metrics.LynqNodeResourcesDesired, metrics.LynqNodeResourcesFailed,
+		metrics.LynqNodeResourcesConflicted, metrics.LynqNodeConditionStatus, metrics.LynqNodeDegradedStatus,
+		metrics.LynqNodeConflictsTotal, metrics.LynqNodeHookFailed, metrics.LynqNodeHookRunning,
+		metrics.LynqNodeHookStartedTimestamp, metrics.LynqNodeHookAttempt,
+	)
+	familiesFor := func(namespace string) []string {
+		families, err := registry.Gather()
+		require.NoError(t, err)
+		var names []string
+		for _, family := range families {
+			for _, sample := range family.Metric {
+				var nodeName, nodeNamespace string
+				for _, label := range sample.Label {
+					switch label.GetName() {
+					case "lynqnode":
+						nodeName = label.GetValue()
+					case "namespace":
+						nodeNamespace = label.GetValue()
+					}
+				}
+				if nodeName == key.Name && nodeNamespace == namespace {
+					names = append(names, family.GetName())
+					break
+				}
+			}
+		}
+		return names
+	}
+	conditions := []metav1.Condition{{Type: ConditionTypeReady, Status: metav1.ConditionFalse}}
+	status.NewManager(c, status.WithSyncMode()).PublishMetrics(node, 0, 0, 1, 1, conditions, true, "ResourceConflicts")
+	metrics.LynqNodeConflictsTotal.WithLabelValues(key.Name, key.Namespace, "ConfigMap", "Stuck").Inc()
+	metrics.LynqNodeHookFailed.WithLabelValues(key.Name, key.Namespace, "preDelete", "cleanup").Set(1)
+	metrics.LynqNodeHookRunning.WithLabelValues(key.Name, key.Namespace, "preDelete", "cleanup").Set(1)
+	metrics.LynqNodeHookStartedTimestamp.WithLabelValues(key.Name, key.Namespace, "preDelete", "cleanup").Set(1)
+	metrics.LynqNodeHookAttempt.WithLabelValues(key.Name, key.Namespace, "preDelete", "cleanup").Set(1)
+	metrics.LynqNodeResourcesReady.WithLabelValues(key.Name, "other-namespace").Set(1)
+	t.Cleanup(func() {
+		metrics.ForgetNode(key.Name, key.Namespace)
+		metrics.ForgetNode(key.Name, "other-namespace")
+	})
+	require.Len(t, familiesFor(key.Namespace), 11)
+
+	statusManager.PublishMetrics(node, 0, 0, 1, 1, conditions, true, "ResourceConflicts")
+	require.NoError(t, c.Delete(t.Context(), node))
+	_, err = r.Reconcile(t.Context(), ctrl.Request{NamespacedName: key})
+	require.NoError(t, err)
+	require.True(t, errors.IsNotFound(c.Get(t.Context(), key, &lynqv1.LynqNode{})))
+	require.NoError(t, c.Create(t.Context(), &lynqv1.LynqNode{ObjectMeta: metav1.ObjectMeta{
+		Name: key.Name, Namespace: key.Namespace,
+	}}))
+	statusManager.Stop()
+
+	_, cached = r.renderCache.Load(key)
+	require.False(t, cached)
+	require.Empty(t, familiesFor(key.Namespace))
+	require.Equal(t, []string{"lynqnode_resources_ready"}, familiesFor("other-namespace"))
+}
 
 // TestReconcile_NodeNotFound tests that Reconcile handles missing LynqNode gracefully
 func TestReconcile_NodeNotFound(t *testing.T) {

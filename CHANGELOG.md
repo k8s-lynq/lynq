@@ -29,6 +29,11 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - `trunc63` strips trailing `-`, `.` and `_` from the result.
 - Lynq renders template strings in nested arrays.
 - The Dashboard reuses the cluster-wide list of orphaned resources for up to one minute between topology requests.
+- Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes.
+- Lynq keeps the latest status updates per LynqNode while writes are in progress and flushes pending updates during graceful shutdown.
+
+### Performance
+- LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change.
 
 ## [1.3.0] - 2026-12-14
 

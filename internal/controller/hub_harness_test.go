@@ -215,6 +215,7 @@ func newHubHarness(t *testing.T) *hubHarness {
 
 	h.client = fake.NewClientBuilder().
 		WithScheme(h.scheme).
+		WithIndex(&lynqv1.LynqNode{}, nodeTemplateRefField, nodeTemplateRefIndex).
 		WithStatusSubresource(&lynqv1.LynqHub{}, &lynqv1.LynqForm{}, &lynqv1.LynqNode{}).
 		WithInterceptorFuncs(interceptor.Funcs{
 			Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
