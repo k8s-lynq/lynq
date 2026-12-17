@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -494,126 +495,64 @@ func TestApplyResource_WithOwnerReference(t *testing.T) {
 }
 
 func TestDeleteResource(t *testing.T) {
+	ctx := context.Background()
 	scheme := runtime.NewScheme()
-	_ = corev1.AddToScheme(scheme)
+	require.NoError(t, corev1.AddToScheme(scheme))
+	owner := &lynqv1.LynqNode{ObjectMeta: metav1.ObjectMeta{
+		Name: "test-node", Namespace: "default", UID: "test-uid",
+	}}
+	ownerRef := *metav1.NewControllerRef(owner, lynqv1.GroupVersion.WithKind("LynqNode"))
+	staleRef := ownerRef
+	staleRef.UID = "old-uid"
+	trackingLabels := map[string]string{LabelNodeName: owner.Name, LabelNodeNamespace: owner.Namespace}
 
-	tests := []struct {
-		name           string
-		setupClient    func() *fake.ClientBuilder
-		obj            *unstructured.Unstructured
-		policy         lynqv1.DeletionPolicy
-		orphanReason   string
-		wantErr        bool
-		validateResult func(t *testing.T, client *fake.ClientBuilder)
+	for _, tt := range []struct {
+		name      string
+		ownerRefs []metav1.OwnerReference
+		labels    map[string]string
+		policy    lynqv1.DeletionPolicy
+		want      lynqv1.DeletionPolicy
 	}{
-		{
-			name: "Delete policy - resource should be deleted",
-			setupClient: func() *fake.ClientBuilder {
-				cm := &corev1.ConfigMap{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "delete-me",
-						Namespace: "default",
-					},
-				}
-				return fake.NewClientBuilder().WithScheme(scheme).WithObjects(cm)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "ConfigMap",
-					"metadata": map[string]interface{}{
-						"name":      "delete-me",
-						"namespace": "default",
-					},
-				},
-			},
-			policy:       lynqv1.DeletionPolicyDelete,
-			orphanReason: "",
-			wantErr:      false,
-			validateResult: func(t *testing.T, builder *fake.ClientBuilder) {
-				// Note: fake client's Delete doesn't actually remove resources in some cases
-				// In real clusters, DeleteResource with Delete policy correctly removes resources
-				// We verify the method completed without errors
-			},
-		},
-		{
-			name: "Retain policy - resource should have orphan markers",
-			setupClient: func() *fake.ClientBuilder {
-				cm := &corev1.ConfigMap{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "retain-me",
-						Namespace: "default",
-						Labels: map[string]string{
-							LabelNodeName:      "test-node",
-							LabelNodeNamespace: "default",
-						},
-					},
-				}
-				return fake.NewClientBuilder().WithScheme(scheme).WithObjects(cm)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "ConfigMap",
-					"metadata": map[string]interface{}{
-						"name":      "retain-me",
-						"namespace": "default",
-					},
-				},
-			},
-			policy:       lynqv1.DeletionPolicyRetain,
-			orphanReason: "NodeDeleted",
-			wantErr:      false,
-			validateResult: func(t *testing.T, builder *fake.ClientBuilder) {
-				// Note: fake client doesn't preserve label/annotation changes in Update operations
-				// In real clusters, DeleteResource with Retain policy correctly:
-				// 1. Removes ownerReferences and tracking labels
-				// 2. Adds orphan label and annotations
-				// 3. Keeps the resource in the cluster
-				// We verify the method completed without errors
-			},
-		},
-		{
-			name: "Delete non-existent resource - should not error",
-			setupClient: func() *fake.ClientBuilder {
-				return fake.NewClientBuilder().WithScheme(scheme)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "ConfigMap",
-					"metadata": map[string]interface{}{
-						"name":      "non-existent",
-						"namespace": "default",
-					},
-				},
-			},
-			policy:       lynqv1.DeletionPolicyDelete,
-			orphanReason: "",
-			wantErr:      false,
-			validateResult: func(t *testing.T, builder *fake.ClientBuilder) {
-				// Nothing to validate - should just not error
-			},
-		},
-	}
-
-	for _, tt := range tests {
+		{name: "same-name ConfigMap without tracking"},
+		{name: "ConfigMap owned by a previous node with the same name", ownerRefs: []metav1.OwnerReference{staleRef}},
+		{name: "ConfigMap controlled by the node", ownerRefs: []metav1.OwnerReference{ownerRef}, want: lynqv1.DeletionPolicyDelete},
+		{name: "ConfigMap tracked by both labels", labels: trackingLabels, want: lynqv1.DeletionPolicyDelete},
+		{name: "ConfigMap tracked by a node in another namespace", labels: map[string]string{LabelNodeName: owner.Name, LabelNodeNamespace: "other"}},
+		{name: "Retain removes tracking and marks the ConfigMap orphaned", labels: trackingLabels, policy: lynqv1.DeletionPolicyRetain, want: lynqv1.DeletionPolicyRetain},
+		{name: "Retain leaves untracked ConfigMaps alone", policy: lynqv1.DeletionPolicyRetain},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
-			builder := tt.setupClient()
-			client := builder.Build()
-			applier := NewApplier(client, scheme)
+			cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{
+				Name: "config", Namespace: "default", UID: "config-uid",
+				OwnerReferences: tt.ownerRefs, Labels: tt.labels,
+			}}
+			c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(cm).Build()
+			obj := &unstructured.Unstructured{}
+			obj.SetAPIVersion("v1")
+			obj.SetKind("ConfigMap")
+			obj.SetName(cm.Name)
+			obj.SetNamespace(cm.Namespace)
+			obj.SetLabels(trackingLabels) // The desired template metadata does not prove ownership.
 
-			ctx := context.Background()
-			err := applier.DeleteResource(ctx, tt.obj, tt.policy, tt.orphanReason)
+			result, err := NewApplier(c, scheme).DeleteResource(ctx, obj, owner, tt.policy, "LynqNodeDeleted")
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, result)
 
-			if tt.wantErr {
-				assert.Error(t, err)
-			} else {
-				assert.NoError(t, err)
-			}
-
-			if tt.validateResult != nil {
-				tt.validateResult(t, builder)
+			live := &corev1.ConfigMap{}
+			err = c.Get(ctx, types.NamespacedName{Name: cm.Name, Namespace: cm.Namespace}, live)
+			switch tt.want {
+			case lynqv1.DeletionPolicyDelete:
+				assert.True(t, errors.IsNotFound(err), "ConfigMap still exists: %v", err)
+			case lynqv1.DeletionPolicyRetain:
+				require.NoError(t, err)
+				assert.NotContains(t, live.Labels, LabelNodeName)
+				assert.NotContains(t, live.Labels, LabelNodeNamespace)
+				assert.Equal(t, OrphanedLabelValue, live.Labels[LabelOrphaned])
+				assert.Equal(t, "LynqNodeDeleted", live.Annotations[AnnotationOrphanedReason])
+			default:
+				require.NoError(t, err)
+				assert.Equal(t, cm.OwnerReferences, live.OwnerReferences)
+				assert.Equal(t, cm.Labels, live.Labels)
 			}
 		})
 	}
@@ -860,117 +799,6 @@ func TestRemoveOrphanMarkersFromCluster(t *testing.T) {
 			} else {
 				assert.NoError(t, err)
 				assert.Equal(t, tt.wantRemoved, removed)
-			}
-
-			if tt.validateResult != nil {
-				tt.validateResult(t, builder)
-			}
-		})
-	}
-}
-
-func TestRemoveOwnerReferencesAndLabels(t *testing.T) {
-	scheme := runtime.NewScheme()
-	_ = corev1.AddToScheme(scheme)
-	_ = lynqv1.AddToScheme(scheme)
-
-	tests := []struct {
-		name           string
-		setupClient    func() *fake.ClientBuilder
-		obj            *unstructured.Unstructured
-		orphanReason   string
-		wantErr        bool
-		validateResult func(t *testing.T, client *fake.ClientBuilder)
-	}{
-		{
-			name: "remove owner references and add orphan markers",
-			setupClient: func() *fake.ClientBuilder {
-				cm := &corev1.ConfigMap{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "managed",
-						Namespace: "default",
-						Labels: map[string]string{
-							LabelNodeName:      "test-node",
-							LabelNodeNamespace: "default",
-							"other":            "label",
-						},
-						OwnerReferences: []metav1.OwnerReference{
-							{
-								APIVersion: "operator.lynq.sh/v1",
-								Kind:       "LynqNode",
-								Name:       "test-node",
-								UID:        types.UID("test-uid"),
-							},
-						},
-					},
-				}
-				return fake.NewClientBuilder().WithScheme(scheme).WithObjects(cm)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "ConfigMap",
-					"metadata": map[string]interface{}{
-						"name":      "managed",
-						"namespace": "default",
-					},
-				},
-			},
-			orphanReason: "RemovedFromTemplate",
-			wantErr:      false,
-			validateResult: func(t *testing.T, builder *fake.ClientBuilder) {
-				client := builder.Build()
-				cm := &corev1.ConfigMap{}
-				err := client.Get(context.Background(), types.NamespacedName{Name: "managed", Namespace: "default"}, cm)
-				require.NoError(t, err)
-
-				// Note: fake client doesn't preserve labels/annotations/ownerRefs in Update operations
-				// In real clusters, removeOwnerReferencesAndLabels would correctly:
-				// 1. Remove ownerReferences
-				// 2. Remove tracking labels (LabelNodeName, LabelNodeNamespace)
-				// 3. Add orphan label (LabelOrphaned)
-				// 4. Add orphan annotations (AnnotationOrphanedAt, AnnotationOrphanedReason)
-				//
-				// We verify the resource still exists (not deleted)
-				assert.Equal(t, "managed", cm.Name)
-			},
-		},
-		{
-			name: "resource does not exist - should not error",
-			setupClient: func() *fake.ClientBuilder {
-				return fake.NewClientBuilder().WithScheme(scheme)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "ConfigMap",
-					"metadata": map[string]interface{}{
-						"name":      "non-existent",
-						"namespace": "default",
-					},
-				},
-			},
-			orphanReason: "NodeDeleted",
-			wantErr:      false,
-			validateResult: func(t *testing.T, builder *fake.ClientBuilder) {
-				// Nothing to validate
-			},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			builder := tt.setupClient()
-			client := builder.Build()
-			applier := NewApplier(client, scheme)
-
-			ctx := context.Background()
-			err := applier.removeOwnerReferencesAndLabels(ctx, tt.obj, tt.orphanReason)
-
-			if tt.wantErr {
-				assert.Error(t, err)
-			} else {
-				assert.NoError(t, err)
 			}
 
 			if tt.validateResult != nil {

@@ -1,7 +1,7 @@
 ---
 title: "Lebenszyklus der Ressourcen"
 description: "Wie Lynq Ressourcen im Detail verwaltet: Tracking-Labels, Orphan-Markierungen, Finalizer, Ressourcen in anderen Namespaces und Watch-Prädikate."
-source: "c9629ea3e6a7"
+source: "4332aa0ebcab"
 ---
 Lynq behält seine Ressourcen mit Labels, Annotationen, Owner References und Finalizern im Blick. Damit räumt es sie auf, behält sie oder übernimmt sie wieder, auch in anderen Namespaces.
 
@@ -152,12 +152,14 @@ Beim LynqNode läuft das so ab:
 1. Du oder der Operator löscht die LynqNode-CR.
 2. Kubernetes setzt `deletionTimestamp`, löscht die CR aber nicht, solange der Finalizer da ist.
 3. Hat die LynqForm `preDelete`-[Hooks](/docs/concepts/lifecycle-hooks), führt der LynqNode-Controller sie aus und wartet auf sie.
-4. Der LynqNode-Controller ruft `cleanupLynqNodeResources()` auf und liest an jeder verwalteten Ressource die Annotation `lynq.sh/deletion-policy`:
+4. Der LynqNode-Controller bereinigt Ressourcen, die der Node als Controller besitzt oder per Label nachverfolgt. Maßgeblich ist die `deletionPolicy` der jeweiligen Ressource in der Node-spec.
    - `Delete`: Er entfernt die Ressource aus dem Cluster.
    - `Retain`: Er entfernt die Tracking-Labels, setzt Orphan-Markierungen und lässt die Ressource stehen.
 5. Hat die LynqForm `postDelete`-Hooks, führt der Controller sie aus und wartet auf sie.
 6. Der Controller entfernt den Finalizer.
 7. Kubernetes löscht die LynqNode-CR.
+
+Kann Lynq eine nachverfolgte Ressource ohne ownerReference nicht löschen, etwa eine Ressource in einem anderen Namespace, bleibt der Finalizer erhalten und Lynq versucht es erneut.
 
 Beim LynqHub läuft es so ab:
 
@@ -230,7 +232,7 @@ Service/default/acme-svc@svc-main
 Namespace/acme-ns@ns-main
 ```
 
-Beim Reconcile vergleicht der Controller diese Liste mit dem aktuellen Template. Was im Status steht, aber nicht im Template, gilt als verwaist.
+Der Controller vergleicht den gespeicherten Typ, Namespace und Namen jeder Ressource mit dem aktuellen Template. Ändert sich nur die `id`, bleibt das Objekt erhalten. Kann Lynq die gespeicherte Löschrichtlinie einer aus dem Template entfernten Ressource nicht lesen, versucht es die Bereinigung erneut.
 
 ## Wenn sich das Template ändert [#template-evolution]
 
