@@ -1173,8 +1173,7 @@ func (r *LynqNodeReconciler) calculateLynqNodeStatus(
 }
 
 // cleanupLynqNodeResources handles resource cleanup according to DeletionPolicy
-// This function uses best-effort approach: it tries to clean up all resources but won't block deletion
-// if some resources fail to clean up. Resources with ownerReferences will be garbage collected by Kubernetes.
+// Retry failed cleanup when Kubernetes cannot finish it through garbage collection.
 func (r *LynqNodeReconciler) cleanupLynqNodeResources(ctx context.Context, node *lynqv1.LynqNode) error {
 	logger := log.FromContext(ctx)
 	logger.Info("Starting node resource cleanup", "node", node.Name)
@@ -1220,53 +1219,27 @@ func (r *LynqNodeReconciler) cleanupLynqNodeResources(ctx context.Context, node 
 				"resource", res.ID,
 				"kind", res.Spec.GetKind())
 			failedCount++
-			cleanupErrors = append(cleanupErrors, fmt.Sprintf("render failed for %s: %v", res.ID, err))
-			// Continue with other resources
+			r.Recorder.Eventf(node, corev1.EventTypeWarning, "CleanupPartialFailure",
+				"Resource %s could not be rendered for cleanup: %v", res.ID, err)
 			continue
 		}
 
-		resourceName := rendered.GetName()
-		resourceKind := rendered.GetKind()
-		orphanReason := "LynqNodeDeleted"
-
-		// Apply deletion policy
-		switch res.DeletionPolicy {
+		policy := res.DeletionPolicy
+		if policy == "" {
+			policy = lynqv1.DeletionPolicyDelete
+		}
+		result, err := applier.DeleteResource(ctx, rendered, node, policy, "LynqNodeDeleted")
+		if err != nil {
+			failedCount++
+			cleanupErrors = append(cleanupErrors, fmt.Sprintf("cleanup failed for %s/%s: %v", rendered.GetKind(), rendered.GetName(), err))
+			continue
+		}
+		switch result {
 		case lynqv1.DeletionPolicyRetain:
-			// Remove ownerReferences but keep resource
-			logger.Info("Retaining resource (removing ownerReferences and adding orphan labels)",
-				"resource", resourceName,
-				"kind", resourceKind,
-				"namespace", rendered.GetNamespace())
-
-			if err := applier.DeleteResource(ctx, rendered, lynqv1.DeletionPolicyRetain, orphanReason); err != nil {
-				logger.Error(err, "Failed to retain resource, continuing",
-					"resource", resourceName,
-					"kind", resourceKind)
-				failedCount++
-				cleanupErrors = append(cleanupErrors, fmt.Sprintf("retain failed for %s/%s: %v", resourceKind, resourceName, err))
-				// Continue with other resources
-			} else {
-				retainedCount++
-				r.Recorder.Eventf(node, corev1.EventTypeNormal, "ResourceRetained",
-					"Resource %s/%s retained with orphan labels (ownerReferences removed)", resourceKind, resourceName)
-			}
-
-		case lynqv1.DeletionPolicyDelete, "":
-			// Delete resource (default behavior)
-			// Most resources with ownerReferences will be garbage collected automatically
-			logger.V(1).Info("Processing resource deletion",
-				"resource", resourceName,
-				"kind", resourceKind,
-				"namespace", rendered.GetNamespace())
-
-			if err := applier.DeleteResource(ctx, rendered, lynqv1.DeletionPolicyDelete, orphanReason); err != nil {
-				// Not a fatal error - ownerReferences will handle cleanup
-				logger.V(1).Info("Resource deletion delegated to ownerReference garbage collection",
-					"resource", resourceName,
-					"kind", resourceKind,
-					"error", err.Error())
-				// Don't count as failure since GC will handle it
-			}
+			retainedCount++
+			r.Recorder.Eventf(node, corev1.EventTypeNormal, "ResourceRetained",
+				"Resource %s/%s retained with orphan labels (ownerReferences removed)", rendered.GetKind(), rendered.GetName())
+		case lynqv1.DeletionPolicyDelete:
 			successCount++
 		}
 	}
@@ -1279,8 +1252,6 @@ func (r *LynqNodeReconciler) cleanupLynqNodeResources(ctx context.Context, node 
 		"retained", retainedCount,
 		"failed", failedCount)
 
-	// Return error only if there were significant failures
-	// This allows cleanup to proceed even with partial failures
 	if len(cleanupErrors) > 0 {
 		logger.V(1).Info("Cleanup completed with some errors", "errorCount", len(cleanupErrors))
 		// Return first few errors for visibility
@@ -1580,15 +1551,21 @@ func (r *LynqNodeReconciler) buildResourceKeyLightweight(res lynqv1.TResource, n
 
 // findOrphanedResources finds resources that were previously applied but are no longer in the spec
 func (r *LynqNodeReconciler) findOrphanedResources(previousKeys []string, currentKeys map[string]bool) []string {
-	var orphans []string
+	currentObjects := make(map[string]bool, len(currentKeys))
+	for key, desired := range currentKeys {
+		identity, _, _ := strings.Cut(key, "@")
+		currentObjects[identity] = currentObjects[identity] || desired
+	}
 
+	var orphans []string
 	for _, prevKey := range previousKeys {
 		// renderTemplateKeys has already rewritten the keys it could; one still holding a template
 		// names no real object, so no API call is made for it.
 		if strings.Contains(prevKey, "{{") {
 			continue
 		}
-		if !currentKeys[prevKey] {
+		identity, _, _ := strings.Cut(prevKey, "@")
+		if !currentObjects[identity] {
 			orphans = append(orphans, prevKey)
 		}
 	}
@@ -1636,56 +1613,19 @@ func (r *LynqNodeReconciler) deleteOrphanedResource(ctx context.Context, node *l
 		return err
 	}
 
-	// Get DeletionPolicy from the resource's annotation
-	// This is necessary because orphaned resources are no longer in the template
-	// We stored DeletionPolicy as an annotation during resource creation
-	deletionPolicy := lynqv1.DeletionPolicyDelete // Default
-
-	// Create an unstructured object to represent the resource
 	obj := &unstructured.Unstructured{}
 	obj.SetKind(kind)
 	obj.SetNamespace(namespace)
 	obj.SetName(name)
+	obj.SetAPIVersion(r.getAPIVersionForKind(kind))
 
-	// Set appropriate API version based on kind
-	apiVersion := r.getAPIVersionForKind(kind)
-	obj.SetAPIVersion(apiVersion)
-
-	// Try to get the resource to read DeletionPolicy from annotation
-	existingObj := obj.DeepCopy()
-	if err := r.Get(ctx, client.ObjectKey{Name: name, Namespace: namespace}, existingObj); err == nil {
-		// Resource exists, read DeletionPolicy from annotation
-		if annotations := existingObj.GetAnnotations(); annotations != nil {
-			if policyStr, ok := annotations[apply.AnnotationDeletionPolicy]; ok {
-				deletionPolicy = lynqv1.DeletionPolicy(policyStr)
-				logger.V(1).Info("Read DeletionPolicy from resource annotation",
-					"resource", name,
-					"deletionPolicy", policyStr)
-			}
-		}
-	} else if !errors.IsNotFound(err) {
-		logger.Error(err, "Failed to get resource for DeletionPolicy check", "resource", name)
-		// Continue with default policy if we can't read the resource
+	policy, err := r.getApplier().DeleteResource(ctx, obj, node, "", "RemovedFromTemplate")
+	if err != nil {
+		return err
 	}
 
-	// Delete or retain the resource based on DeletionPolicy
-	applier := r.getApplier()
-	orphanReason := "RemovedFromTemplate"
-
-	if err := applier.DeleteResource(ctx, obj, deletionPolicy, orphanReason); err != nil {
-		if !errors.IsNotFound(err) {
-			logger.Error(err, "Failed to handle orphaned resource",
-				"key", key,
-				"kind", kind,
-				"namespace", namespace,
-				"name", name,
-				"deletionPolicy", deletionPolicy)
-			return err
-		}
-		// Resource already gone, treat as success
-	}
-
-	if deletionPolicy == lynqv1.DeletionPolicyRetain {
+	switch policy {
+	case lynqv1.DeletionPolicyRetain:
 		logger.Info("Retained orphaned resource with orphan labels",
 			"key", key,
 			"kind", kind,
@@ -1694,7 +1634,7 @@ func (r *LynqNodeReconciler) deleteOrphanedResource(ctx context.Context, node *l
 			"resourceID", resourceID)
 		r.Recorder.Eventf(node, corev1.EventTypeNormal, "OrphanedResourceRetained",
 			"Retained orphaned resource %s/%s (ID: %s) - removed from template, marked with orphan labels", kind, name, resourceID)
-	} else {
+	case lynqv1.DeletionPolicyDelete:
 		logger.Info("Deleted orphaned resource",
 			"key", key,
 			"kind", kind,
@@ -1808,11 +1748,16 @@ func (r *LynqNodeReconciler) reconcileCleanup(ctx context.Context, node *lynqv1.
 	if controllerutil.ContainsFinalizer(node, LynqNodeFinalizer) {
 		logger.Info("LynqNode deletion requested, starting cleanup", "node", node.Name)
 
-		// Perform best-effort cleanup with deletion policies (30 seconds max)
+		// Bound each cleanup attempt to 30 seconds.
 		cleanup := func(ctx context.Context) error {
 			cleanupCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
-			return r.cleanupLynqNodeResources(cleanupCtx, node)
+			err := r.cleanupLynqNodeResources(cleanupCtx, node)
+			if err != nil {
+				r.Recorder.Eventf(node, corev1.EventTypeWarning, "CleanupPartialFailure",
+					"Resource cleanup failed and will be retried: %v", err)
+			}
+			return err
 		}
 
 		if node.Spec.Hooks.HasDeleteHooks() {
@@ -1826,16 +1771,12 @@ func (r *LynqNodeReconciler) reconcileCleanup(ctx context.Context, node *lynqv1.
 				return ctrl.Result{RequeueAfter: requeue}, err
 			}
 		} else if err := cleanup(ctx); err != nil {
-			logger.Error(err, "Cleanup encountered errors (will proceed with deletion)",
-				"node", node.Name)
-			r.Recorder.Eventf(node, corev1.EventTypeWarning, "CleanupPartialFailure",
-				"Some resources could not be cleaned up: %v. Kubernetes garbage collector will handle remaining resources with ownerReferences.", err)
+			return ctrl.Result{}, err
 		}
 
 		r.readyTracker.forgetNode(node.UID)
 		metrics.ForgetNodeHooks(node.Name, node.Namespace)
 
-		// ALWAYS remove finalizer after cleanup attempt
 		controllerutil.RemoveFinalizer(node, LynqNodeFinalizer)
 		if err := r.Update(ctx, node); err != nil {
 			logger.Error(err, "Failed to remove finalizer", "node", node.Name)
@@ -1844,7 +1785,7 @@ func (r *LynqNodeReconciler) reconcileCleanup(ctx context.Context, node *lynqv1.
 
 		logger.Info("LynqNode deletion completed, finalizer removed", "node", node.Name)
 		r.Recorder.Eventf(node, corev1.EventTypeNormal, "LynqNodeDeleted",
-			"LynqNode %s deleted successfully. Resources will be cleaned up by Kubernetes garbage collector.", node.Name)
+			"LynqNode %s cleanup finished and its finalizer was removed.", node.Name)
 		metrics.LynqNodeReconcileDuration.WithLabelValues("success").Observe(time.Since(startTime).Seconds())
 	}
 	return ctrl.Result{}, nil

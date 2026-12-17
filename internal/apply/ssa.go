@@ -553,28 +553,51 @@ func sanitizeObjectForHashing(obj map[string]interface{}) map[string]interface{}
 	return out
 }
 
-// DeleteResource deletes a resource respecting deletion policy
+// DeleteResource cleans up a resource tracked by owner. An empty policy uses the live
+// annotation. The returned policy is empty when cleanup does not change the resource.
 func (a *Applier) DeleteResource(
 	ctx context.Context,
 	obj *unstructured.Unstructured,
+	owner *lynqv1.LynqNode,
 	policy lynqv1.DeletionPolicy,
 	orphanReason string,
-) error {
+) (lynqv1.DeletionPolicy, error) {
+	current := obj.DeepCopy()
+	if err := a.client.Get(ctx, client.ObjectKeyFromObject(obj), current); err != nil {
+		return "", client.IgnoreNotFound(err)
+	}
+
+	controlled := owner.UID != "" && current.GetNamespace() == owner.Namespace && metav1.IsControlledBy(current, owner)
+	labels := current.GetLabels()
+	if !controlled && (labels[LabelNodeName] != owner.Name || labels[LabelNodeNamespace] != owner.Namespace) {
+		return "", nil
+	}
+
+	if policy == "" {
+		policy = lynqv1.DeletionPolicy(current.GetAnnotations()[AnnotationDeletionPolicy])
+	}
 	if policy == lynqv1.DeletionPolicyRetain {
-		// Remove owner references and tracking labels but keep the resource
-		// Add orphan labels to mark it as retained orphan
-		return a.removeOwnerReferencesAndLabels(ctx, obj, orphanReason)
-	}
-
-	// Delete the resource
-	if err := a.client.Delete(ctx, obj); err != nil {
-		if errors.IsNotFound(err) {
-			return nil
+		if err := a.removeOwnerReferencesAndLabels(ctx, current, orphanReason); err != nil {
+			return "", err
 		}
-		return fmt.Errorf("failed to delete resource: %w", err)
+		return lynqv1.DeletionPolicyRetain, nil
 	}
 
-	return nil
+	// Bind the delete to the object and metadata we checked.
+	uid, resourceVersion := current.GetUID(), current.GetResourceVersion()
+	if err := a.client.Delete(ctx, current, client.Preconditions{UID: &uid, ResourceVersion: &resourceVersion}); err != nil {
+		if errors.IsNotFound(err) {
+			return "", nil
+		}
+		// Only a confirmed owner reference can delegate cleanup during node deletion.
+		if controlled && !owner.DeletionTimestamp.IsZero() && !errors.IsConflict(err) {
+			log.FromContext(ctx).V(1).Info("Resource deletion delegated to garbage collection",
+				"kind", current.GetKind(), "resource", current.GetName(), "error", err.Error())
+			return "", nil
+		}
+		return "", fmt.Errorf("failed to delete resource: %w", err)
+	}
+	return lynqv1.DeletionPolicyDelete, nil
 }
 
 // GetResource retrieves a resource from the cluster
@@ -597,21 +620,7 @@ func (a *Applier) GetResource(
 
 // removeOwnerReferencesAndLabels removes all owner references and tracking labels from the resource
 // and adds orphan labels to mark it as a retained orphan resource
-func (a *Applier) removeOwnerReferencesAndLabels(ctx context.Context, obj *unstructured.Unstructured, orphanReason string) error {
-	// Get current resource
-	key := types.NamespacedName{
-		Name:      obj.GetName(),
-		Namespace: obj.GetNamespace(),
-	}
-
-	current := obj.DeepCopy()
-	if err := a.client.Get(ctx, key, current); err != nil {
-		if errors.IsNotFound(err) {
-			return nil
-		}
-		return err
-	}
-
+func (a *Applier) removeOwnerReferencesAndLabels(ctx context.Context, current *unstructured.Unstructured, orphanReason string) error {
 	// Remove owner references
 	current.SetOwnerReferences(nil)
 

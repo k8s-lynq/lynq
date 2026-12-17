@@ -1,7 +1,7 @@
 ---
 title: "리소스 라이프사이클"
 description: "추적 레이블, 고아 표시, finalizer, 다른 네임스페이스의 리소스, watch 조건까지 Lynq가 리소스의 라이프사이클을 관리하는 내부 동작을 설명합니다."
-source: "c9629ea3e6a7"
+source: "4332aa0ebcab"
 ---
 Lynq는 레이블, 어노테이션, ownerReference, finalizer로 리소스를 추적합니다. 이 정보로 다른 네임스페이스에 있는 것까지 포함해 리소스를 정리하거나 남겨 두고, 남겨 둔 리소스를 다시 관리합니다.
 
@@ -152,12 +152,14 @@ LynqNode의 finalizer는 다음 순서로 동작합니다.
 1. 사용자나 오퍼레이터가 LynqNode를 삭제합니다.
 2. Kubernetes가 `deletionTimestamp`를 설정합니다. finalizer가 남아 있는 동안에는 LynqNode를 실제로 삭제하지 않습니다.
 3. LynqForm에 `preDelete` [훅](/docs/concepts/lifecycle-hooks)이 있으면 LynqNode 컨트롤러가 실행하고 끝나기를 기다립니다.
-4. LynqNode 컨트롤러가 `cleanupLynqNodeResources()`를 실행해 각 리소스의 `lynq.sh/deletion-policy` 어노테이션을 읽습니다.
+4. LynqNode 컨트롤러는 노드가 컨트롤러로 소유하거나 라벨로 추적하는 리소스를 노드 spec의 `deletionPolicy`에 따라 정리합니다.
    - `Delete`: 클러스터에서 리소스를 제거합니다.
    - `Retain`: 추적 레이블을 제거하고 고아로 표시한 뒤 리소스를 남겨 둡니다.
 5. LynqForm에 `postDelete` 훅이 있으면 실행하고 끝나기를 기다립니다.
 6. 컨트롤러가 finalizer를 제거합니다.
 7. Kubernetes가 LynqNode를 삭제합니다.
+
+Lynq는 다른 네임스페이스의 리소스처럼 ownerReference 없이 추적하는 리소스를 삭제하지 못하면 finalizer를 유지하고 재시도합니다.
 
 LynqHub의 finalizer는 다음 순서로 동작합니다.
 
@@ -230,7 +232,7 @@ Service/default/acme-svc@svc-main
 Namespace/acme-ns@ns-main
 ```
 
-reconcile할 때 컨트롤러는 이 목록을 현재 템플릿과 비교합니다. 목록에는 있지만 템플릿에는 없는 리소스를 고아로 처리합니다.
+컨트롤러는 기록된 리소스의 종류, 네임스페이스, 이름을 현재 템플릿과 비교합니다. `id`만 바뀌면 기존 오브젝트를 유지합니다. 템플릿에서 제거한 리소스에 기록된 삭제 정책을 읽지 못하면 정리를 재시도합니다.
 
 ## 템플릿을 바꾸면 일어나는 일 [#template-evolution]
 

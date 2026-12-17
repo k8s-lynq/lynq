@@ -1,7 +1,7 @@
 ---
 title: "リソースのライフサイクル"
 description: "Lynq がリソースを管理する仕組みです。追跡用のラベル、孤立リソースの目印、ファイナライザー、Namespace をまたぐリソース、監視の条件を説明します。"
-source: "c9629ea3e6a7"
+source: "4332aa0ebcab"
 ---
 Lynq は、管理するリソースをラベル、アノテーション、ownerReference、ファイナライザーで追跡します。リソースを片付ける、残す、管理に戻すといった処理は、別の Namespace にあるものも含めて、これらをもとに行います。
 
@@ -150,12 +150,14 @@ LynqNode のファイナライザーは、次の順に処理します。
 1. ユーザーまたはオペレーターが LynqNode CR を削除します。
 2. Kubernetes は `deletionTimestamp` を設定しますが、ファイナライザーがある間は CR を削除しません。
 3. LynqForm に `preDelete` [フック](/docs/concepts/lifecycle-hooks)があれば、LynqNode コントローラーが実行し、終わるのを待ちます。
-4. LynqNode コントローラーが `cleanupLynqNodeResources()` を実行します。各リソースのアノテーション `lynq.sh/deletion-policy` を読み取り、次のように処理します。
+4. LynqNode コントローラーは、ノードがコントローラーとして所有するか、ラベルで追跡しているリソースを、ノードの spec にある `deletionPolicy` に従ってクリーンアップします。
    - `Delete`：リソースをクラスターから削除します。
    - `Retain`：追跡用のラベルを外し、孤立リソースの目印を付けて、リソースを残します。
 5. LynqForm に `postDelete` フックがあれば、コントローラーが実行し、終わるのを待ちます。
 6. コントローラーがファイナライザーを外します。
 7. Kubernetes が LynqNode CR を削除します。
+
+別の名前空間にあるリソースなど、ownerReference のない追跡対象を削除できなかった場合、Lynq はファイナライザーを残して再試行します。
 
 LynqHub のファイナライザーは、次の順に処理します。
 
@@ -228,7 +230,7 @@ Service/default/acme-svc@svc-main
 Namespace/acme-ns@ns-main
 ```
 
-リコンサイルのたびに、コントローラーはこの一覧を現在のテンプレートと比べます。ステータスにあってテンプレートにないものは、孤立リソースとして扱います。
+コントローラーは、記録されたリソースの種類、名前空間、名前を現在のテンプレートと比較します。`id` だけが変わった場合、既存のオブジェクトはそのまま残ります。テンプレートから外れたリソースの削除ポリシーを読み取れない場合、Lynq はクリーンアップを再試行します。
 
 ## テンプレートを変更したときの動作 [#template-evolution]
 

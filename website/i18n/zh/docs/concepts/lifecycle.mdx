@@ -1,7 +1,7 @@
 ---
 title: "资源生命周期"
 description: "Lynq 资源生命周期的内部机制：跟踪标签、孤儿标记、finalizer、跨命名空间资源和 watch 谓词。"
-source: "c9629ea3e6a7"
+source: "4332aa0ebcab"
 ---
 Lynq 用标签、注解、ownerReference 和 finalizer 跟踪受管资源，据此完成清理、保留和重新接管，其他命名空间里的资源也不例外。
 
@@ -150,12 +150,14 @@ LynqNode 的 finalizer 按以下顺序执行：
 1. 用户或 Operator 删除 LynqNode CR。
 2. Kubernetes 设置 `deletionTimestamp`，但只要 finalizer 还在，就不会删除 CR。
 3. 如果 LynqForm 有 `preDelete` [钩子](/docs/concepts/lifecycle-hooks)，LynqNode 控制器会运行钩子并等它们完成。
-4. LynqNode 控制器运行 `cleanupLynqNodeResources()`，读取每个受管资源的 `lynq.sh/deletion-policy` 注解：
+4. LynqNode 控制器按照节点 spec 中各资源的 `deletionPolicy`，清理该节点作为控制器拥有或通过标签跟踪的资源：
    - `Delete`：从集群中删除资源。
    - `Retain`：去掉跟踪标签，加上孤儿标记，资源留在原处。
 5. 如果 LynqForm 有 `postDelete` 钩子，控制器会运行钩子并等它们完成。
 6. 控制器移除 finalizer。
 7. Kubernetes 删除 LynqNode CR。
+
+如果无法删除通过标签跟踪且没有 ownerReference 的资源，例如位于其他命名空间的资源，Lynq 会保留 finalizer 并重试。
 
 LynqHub 的 finalizer 按以下顺序执行：
 
@@ -228,7 +230,7 @@ Service/default/acme-svc@svc-main
 Namespace/acme-ns@ns-main
 ```
 
-调谐时，控制器把这份列表与当前模板对比。状态里有、模板里没有的条目，就是孤儿资源。
+控制器将记录中的资源种类、命名空间和名称与当前模板对比。仅修改 `id` 时，现有对象会保留。如果无法读取已从模板中移除的资源所记录的删除策略，Lynq 会重试清理。
 
 ## 模板变更 [#template-evolution]
 
