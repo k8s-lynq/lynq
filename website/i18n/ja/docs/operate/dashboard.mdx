@@ -1,7 +1,7 @@
 ---
 title: "Dashboard"
 description: "Lynq Dashboard のインストールと設定。Hub、Form、Node の構成とリソースの状態を表示する、読み取り専用の Web UI です。表示は30秒ごとに更新されます。"
-source: "46889dbb7f0e"
+source: "2780b948aac4"
 ---
 Lynq Dashboard は、Hub → Form → Node の構成とリソースの状態を表示する Web UI です。Degraded の LynqNode を見つけ、原因のリソースまでたどれます。
 
@@ -32,6 +32,8 @@ Docker なら約2分。Kubernetes クラスター内へのデプロイは約10�
 **Topology** は、Hub → Form → Node のつながりを図にします。LynqNode の色が状態を表します。
 
 ダッシュボードでは Secret の内容は非表示です。Topology では孤立した Secret を表示対象から外します。
+
+ダッシュボードはクラスター全体の孤立リソースの一覧を、Topology のリクエスト間で最大1分間再利用します。
 
 <DashboardShot
   name="topology"

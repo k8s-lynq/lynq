@@ -1,7 +1,7 @@
 ---
 title: "Hooks de cycle de vie"
 description: "Lancez un Job avant ou après l’apply d’un changement sur un LynqNode, et avant ou après le nettoyage de ses ressources : migrations, smoke tests, suppression de ce qui vit hors du cluster."
-source: "a94be4b57b29"
+source: "128dfffc6dfa"
 ---
 {/* Design: docs/design/lifecycle-hooks.md */}
 
@@ -94,6 +94,8 @@ Dans le namespace du LynqNode, sous le nom `{node}-{stage}-{id}-{revision}` : l
 
 - Les Jobs des hooks d’apply appartiennent au LynqNode. Lynq garde le dernier Job de chaque hook et supprime les précédents : vous pouvez donc lire les logs de la dernière exécution.
 - Les Jobs des hooks de suppression n’ont pas de propriétaire : lors d’une suppression foreground, le garbage collector les supprimerait avec le LynqNode, en pleine exécution. Ils disparaissent grâce à `ttlSecondsAfterFinished`, une heure après leur fin, sauf si le Job définit sa propre valeur.
+
+Lynq marque un hook d’apply comme échoué si le Job disparaît après l’enregistrement du démarrage et avant celui du résultat. Lynq suit ensuite la `failurePolicy` du hook.
 
 ## Comment surveiller les hooks ? [#how-do-i-watch-hooks]
 

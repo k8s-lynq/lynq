@@ -1,7 +1,7 @@
 ---
 title: "Template-Syntax"
 description: "Referenz der Template-Syntax von Lynq: Variablen, eigene Funktionen (toHost, trunc63, sha1sum, fromJson), die Sprig-Bibliothek und Techniken für längere Templates."
-source: "16834daceff0"
+source: "62745f6d5c09"
 ---
 Lynq-Templates sind Go-Templates (`text/template`) mit der Sprig-Bibliothek und einigen eigenen Funktionen. Als Variablen stehen die zugeordneten Spalten der Zeile bereit, dazu die Namen von LynqHub und LynqForm.
 
@@ -103,7 +103,7 @@ env:
 
 ### `trunc63(s)` [#trunc63s]
 
-Kürzt auf 63 Zeichen, die Höchstlänge für Namen in Kubernetes:
+Kürzt auf die Kubernetes-Namensgrenze von 63 Zeichen und entfernt danach `-`, `.` und `_` am Ende.
 
 ```yaml
 nameTemplate: "{{ printf \"%s-%s-deployment\" .uid .region | trunc63 }}"
@@ -227,9 +227,11 @@ Gerendert wird an zwei Stellen. Legt der LynqHub-Controller einen LynqNode an od
 
 Die `spec` der Ressource bleibt im LynqNode ein Template. Beim Anwenden der Ressource liest der LynqNode-Controller die Variablen aus den Annotationen des LynqNodes und rendert die Strings der `spec`. Lynq verwendet Zeilenwerte als Daten und wertet sie nie als Templates aus. Enthält der gerenderte Wert von `targetNamespace` die Zeichen `{{`, schlägt das Rendern der Ressource fehl.
 
+Lynq rendert auch Strings in verschachtelten Arrays.
+
 ### 3. Ressource anwenden [#3-resource-application]
 
-Die gerenderte Ressource wendet Lynq per Server-Side Apply mit `fieldManager: lynq-operator` an.
+Die Strategie `apply` nutzt Server-Side Apply. Alle drei Strategien (`apply`, `merge` und `replace`) schreiben mit `fieldManager: lynq-operator`.
 
 ---
 

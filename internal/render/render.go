@@ -400,34 +400,43 @@ func Unstructured(
 			}
 			result[k] = rendered
 		case []interface{}:
-			renderedArray := make([]interface{}, len(val))
-			for i, item := range val {
-				if itemMap, ok := item.(map[string]interface{}); ok {
-					rendered, err := Unstructured(itemMap, engine, vars, resourceKind, currentPath)
-					if err != nil {
-						return nil, fmt.Errorf("template rendering failed for array item %q[%d]: %w", k, i, err)
-					}
-					renderedArray[i] = rendered
-				} else if itemStr, ok := item.(string); ok {
-					rendered, err := engine.Render(itemStr, vars)
-					if err != nil {
-						return nil, fmt.Errorf("template rendering failed for array string %q[%d]: %w", k, i, err)
-					}
-					if KeepString(resourceKind, currentPath) {
-						renderedArray[i] = template.StripTypeMarker(rendered)
-					} else {
-						renderedArray[i] = template.ParseTypedValue(rendered)
-					}
-				} else {
-					renderedArray[i] = item
-				}
+			rendered, err := renderArray(val, engine, vars, resourceKind, currentPath)
+			if err != nil {
+				return nil, fmt.Errorf("template rendering failed for array field %q: %w", k, err)
 			}
-			result[k] = renderedArray
+			result[k] = rendered
 		default:
 			result[k] = v
 		}
 	}
 
+	return result, nil
+}
+
+func renderArray(items []interface{}, engine *template.Engine, vars template.Variables, resourceKind string, fieldPath []string) ([]interface{}, error) {
+	result := make([]interface{}, len(items))
+	for i, item := range items {
+		var err error
+		switch value := item.(type) {
+		case map[string]interface{}:
+			result[i], err = Unstructured(value, engine, vars, resourceKind, fieldPath)
+		case []interface{}:
+			result[i], err = renderArray(value, engine, vars, resourceKind, fieldPath)
+		case string:
+			var rendered string
+			rendered, err = engine.Render(value, vars)
+			if KeepString(resourceKind, fieldPath) {
+				result[i] = template.StripTypeMarker(rendered)
+			} else {
+				result[i] = template.ParseTypedValue(rendered)
+			}
+		default:
+			result[i] = item
+		}
+		if err != nil {
+			return nil, fmt.Errorf("item [%d]: %w", i, err)
+		}
+	}
 	return result, nil
 }
 

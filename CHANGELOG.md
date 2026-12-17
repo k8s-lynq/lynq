@@ -24,6 +24,11 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - The Dashboard lists the variables defined in a LynqHub's `extraValueMappings` on the LynqForm details page.
 - In local mode, a resource lookup already in progress keeps using the same cluster while the Dashboard switches kubeconfig contexts.
 - The Dashboard looks up managed resources in their expected API group. For a raw manifest with a known `apiVersion`, it uses that API group to distinguish kinds with the same name.
+- Lynq marks an apply hook as failed if its Job disappears after Lynq records the start but before it records the outcome.
+- The `merge` and `replace` strategies use `lynq-operator` as the field manager for creates, patches and updates.
+- `trunc63` strips trailing `-`, `.` and `_` from the result.
+- Lynq renders template strings in nested arrays.
+- The Dashboard reuses the cluster-wide list of orphaned resources for up to one minute between topology requests.
 
 ## [1.3.0] - 2026-12-14
 

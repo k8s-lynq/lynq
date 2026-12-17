@@ -1,7 +1,7 @@
 ---
 title: "模板语法参考"
 description: "Lynq 模板语法参考：可用变量、自定义函数（toHost、trunc63、sha1sum、fromJson）、Sprig 函数库，以及较长模板的写法。"
-source: "16834daceff0"
+source: "62745f6d5c09"
 ---
 Lynq 模板使用 Go `text/template`，可以调用 Sprig 函数和若干 Lynq 函数。模板中的变量包括数据行映射的各列，以及 LynqHub 和 LynqForm 的名称。
 
@@ -103,7 +103,7 @@ env:
 
 ### `trunc63(s)` [#trunc63s]
 
-截断到 63 个字符，即 Kubernetes 名称的长度上限：
+按 Kubernetes 名称的长度限制截断到 63 个字符，再去掉末尾的 `-`、`.` 和 `_`。
 
 ```yaml
 nameTemplate: "{{ printf \"%s-%s-deployment\" .uid .region | trunc63 }}"
@@ -227,9 +227,11 @@ templateRef = "customer-web-app"   # context
 
 资源的 `spec` 在 LynqNode 中仍是模板。应用资源时，LynqNode 控制器从 LynqNode 的注解恢复变量，再渲染 `spec` 中的字符串值。Lynq 把行中的值当作数据，不把它们当作模板求值。如果渲染后的 `targetNamespace` 包含 `{{`，资源渲染失败。
 
+Lynq 也渲染嵌套数组中的字符串。
+
 ### 3. 应用资源 [#3-resource-application]
 
-用 Server-Side Apply 把渲染好的资源应用到 Kubernetes，字段管理器设为 Lynq 自己（`fieldManager: lynq-operator`）。
+`apply` 策略使用 Server-Side Apply。`apply`、`merge` 和 `replace` 策略写入资源时都使用 `fieldManager: lynq-operator`。
 
 ---
 

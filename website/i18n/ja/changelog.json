@@ -1,4 +1,9 @@
 {
+  "Lynq marks an apply hook as failed if its Job disappears after Lynq records the start but before it records the outcome.": "適用時のフックの開始を記録したあと、結果の記録前に Job が消えた場合は、フックを失敗として扱うようになりました。",
+  "The `merge` and `replace` strategies use `lynq-operator` as the field manager for creates, patches and updates.": "`merge` と `replace` で作成、パッチ、更新を行う際に、フィールドマネージャーとして `lynq-operator` を使うようになりました。",
+  "`trunc63` strips trailing `-`, `.` and `_` from the result.": "`trunc63` が結果の末尾にある `-`、`.`、`_` を取り除くようになりました。",
+  "Lynq renders template strings in nested arrays.": "入れ子になった配列内のテンプレート文字列もレンダリングするようになりました。",
+  "The Dashboard reuses the cluster-wide list of orphaned resources for up to one minute between topology requests.": "ダッシュボードは、クラスター全体の孤立リソースの一覧を、Topology のリクエスト間で最大1分間再利用するようになりました。",
   "When a database query fails, the LynqHub keeps its node counts and retries after `syncInterval`.": "データベースのクエリに失敗した場合、LynqHub はノード数を保持し、`syncInterval` の経過後に再試行します。",
   "A healthy LynqNode uses the 10-minute force-reapply cycle for periodic checks. A node that is waiting for readiness or retrying a resource uses a 30-second interval. Hooks can request an earlier check.": "正常な LynqNode は、10分ごとの強制再適用に合わせて定期チェックします。リソースが Ready になるのを待つ間や、適用の再試行中は30秒間隔で確認します。フックは次の確認を早めることができます。",
   "The LynqHub skips invalid UIDs, all active rows with a duplicate UID, and pairs that would produce an invalid LynqNode name. It emits one `InvalidDatasourceRows` warning per sync that finds any of these entries. Existing LynqNodes for skipped pairs are left unchanged.": "LynqHub は、不正な UID、UID が重複するすべての有効行、不正な LynqNode 名になる行と LynqForm の組み合わせを除外します。該当する項目があると、同期ごとに `InvalidDatasourceRows` の警告を1件記録します。 除外された組み合わせの LynqNode がすでにあれば、そのまま残ります。",

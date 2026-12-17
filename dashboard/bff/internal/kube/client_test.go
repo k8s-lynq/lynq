@@ -7,10 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/discovery"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/rest"
 )
 
 type resourceDiscovery struct {
@@ -20,6 +23,42 @@ type resourceDiscovery struct {
 
 func (d resourceDiscovery) ServerGroupsAndResources() ([]*metav1.APIGroup, []*metav1.APIResourceList, error) {
 	return nil, d.resources, nil
+}
+
+func TestListOrphanedResourcesReusesOnlyClusterWideResults(t *testing.T) {
+	var lists atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lists.Add(1)
+		if got := r.URL.Query().Get("labelSelector"); got != "lynq.sh/orphaned=true" {
+			t.Errorf("label selector = %q", got)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"apiVersion":"v1","kind":"List","items":[]}`)
+	}))
+	t.Cleanup(server.Close)
+	dynamicClient, err := dynamic.NewForConfig(&rest.Config{Host: server.URL, QPS: 100, Burst: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &Client{active: &clusterContext{dynamic: dynamicClient}}
+
+	steps := []struct {
+		namespace string
+		wantLists int32
+	}{
+		{wantLists: 10},
+		{wantLists: 10},
+		{namespace: "apps", wantLists: 20},
+		{wantLists: 20},
+	}
+	for _, step := range steps {
+		if _, err := client.ListOrphanedResources(t.Context(), step.namespace); err != nil {
+			t.Fatal(err)
+		}
+		if got := lists.Load(); got != step.wantLists {
+			t.Fatalf("after listing %q: %d LISTs, want %d", step.namespace, got, step.wantLists)
+		}
+	}
 }
 
 func TestDiscoverGVRUsesExpectedGroup(t *testing.T) {

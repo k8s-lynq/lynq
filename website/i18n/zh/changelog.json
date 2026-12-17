@@ -1,4 +1,9 @@
 {
+  "Lynq marks an apply hook as failed if its Job disappears after Lynq records the start but before it records the outcome.": "Lynq 记录应用钩子开始后，如果 Job 在结果记录前消失，就将该钩子标记为失败。",
+  "The `merge` and `replace` strategies use `lynq-operator` as the field manager for creates, patches and updates.": "`merge` 和 `replace` 策略在创建、修补和更新资源时使用 `lynq-operator` 作为字段管理器。",
+  "`trunc63` strips trailing `-`, `.` and `_` from the result.": "`trunc63` 去掉结果末尾的 `-`、`.` 和 `_`。",
+  "Lynq renders template strings in nested arrays.": "Lynq 渲染嵌套数组中的模板字符串。",
+  "The Dashboard reuses the cluster-wide list of orphaned resources for up to one minute between topology requests.": "Dashboard 在拓扑请求之间复用整个集群的孤儿资源列表，最长保留 1 分钟。",
   "When a database query fails, the LynqHub keeps its node counts and retries after `syncInterval`.": "数据库查询失败时，LynqHub 会保留节点计数，并在 `syncInterval` 后重试。",
   "A healthy LynqNode uses the 10-minute force-reapply cycle for periodic checks. A node that is waiting for readiness or retrying a resource uses a 30-second interval. Hooks can request an earlier check.": "健康的 LynqNode 在每 10 分钟一次的强制重新应用时接受定期检查。等待资源就绪或重试应用时，每 30 秒检查一次。钩子可以要求提前检查。",
   "The LynqHub skips invalid UIDs, all active rows with a duplicate UID, and pairs that would produce an invalid LynqNode name. It emits one `InvalidDatasourceRows` warning per sync that finds any of these entries. Existing LynqNodes for skipped pairs are left unchanged.": "LynqHub 会跳过无效 UID、UID 重复的所有启用行，以及会生成无效 LynqNode 名称的组合。一次同步中发现这些条目时，会发出一条 `InvalidDatasourceRows` 警告。 跳过的组合如果已有 LynqNode，则保留原样。",

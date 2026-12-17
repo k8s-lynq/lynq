@@ -63,6 +63,7 @@ const (
 	hookResultSucceeded = "succeeded"
 	hookResultFailed    = "failed"
 	hookResultTimeout   = "timeout"
+	hookResultMissing   = "missing"
 	// hookResultRenderError is a hook whose Job could not be rendered: no Job ran, and none will
 	// until the hook or the row changes.
 	hookResultRenderError = "render-error"
@@ -80,6 +81,7 @@ const (
 	stageWaiting stageOutcome = iota // a Job is running, or a failed one waits out its backoff
 	stageDone                        // every hook of the stage succeeded or was ignored
 	stageFailed                      // a hook failed under failurePolicy Fail
+	stageStale                       // the cached hook status has not caught up yet
 )
 
 // hookJobState is what a hook Job reports.
@@ -94,6 +96,7 @@ const (
 
 // applyHookVerdict is what the apply hooks allow and report for this reconcile.
 type applyHookVerdict struct {
+	stale bool
 	// active is false for a node without apply hooks: nothing below applies to it.
 	active bool
 	// allowApply: the node's resources may be applied (and orphans removed) in this reconcile.
@@ -163,6 +166,9 @@ func (r *LynqNodeReconciler) driveApplyHooks(ctx context.Context, node *lynqv1.L
 				return r.finishApplyVerdict(ctx, node, hs, revision, verdict, err)
 			}
 			switch outcome {
+			case stageStale:
+				verdict.stale = true
+				return verdict, nil
 			case stageWaiting:
 				return r.finishApplyVerdict(ctx, node, hs, revision, verdict, nil)
 			case stageFailed:
@@ -186,6 +192,9 @@ func (r *LynqNodeReconciler) driveApplyHooks(ctx context.Context, node *lynqv1.L
 				return r.finishApplyVerdict(ctx, node, hs, revision, verdict, err)
 			}
 			switch outcome {
+			case stageStale:
+				verdict.stale = true
+				return verdict, nil
 			case stageWaiting:
 				return r.finishApplyVerdict(ctx, node, hs, revision, verdict, nil)
 			case stageFailed:
@@ -324,11 +333,25 @@ func (r *LynqNodeReconciler) runHookStage(ctx context.Context, node *lynqv1.Lynq
 		}
 
 		run.Job = render.HookJobName(node.Name, stage, hook.ID, revision, run.Attempt)
-		job := &batchv1.Job{}
-		err := r.Get(ctx, client.ObjectKey{Namespace: node.Namespace, Name: run.Job}, job)
+		job, stale, err := r.getHookJob(ctx, node, run.Job)
+		if stale {
+			return stageStale, hookPollInterval, nil
+		}
 		if errors.IsNotFound(err) {
-			if superseded && run.StartedAt != nil {
-				return stageDone, 0, nil
+			if run.StartedAt != nil {
+				if superseded {
+					return stageDone, 0, nil
+				}
+				now := metav1.Now()
+				run.FinishedAt = &now
+				r.Recorder.Eventf(node, corev1.EventTypeWarning, "HookFailed",
+					"%s hook '%s' Job %s is missing (attempt %d)", stage, hook.ID, run.Job, run.Attempt)
+				outcome, requeue, next := r.recordHookFailure(node, hs, hook, stage, hookResultMissing,
+					now.Sub(run.StartedAt.Time).Seconds(), autoRetry, superseded, true)
+				if next {
+					continue
+				}
+				return outcome, requeue, nil
 			}
 			if err := r.startHookJob(ctx, node, hs, hook, stage, vars, revision, deleteReason); err != nil {
 				var renderErr *hookRenderError
@@ -418,6 +441,31 @@ func (r *LynqNodeReconciler) runHookStage(ctx context.Context, node *lynqv1.Lynq
 
 	hs.Current = nil
 	return stageDone, 0, nil
+}
+
+func (r *LynqNodeReconciler) getHookJob(ctx context.Context, node *lynqv1.LynqNode, name string) (*batchv1.Job, bool, error) {
+	job := &batchv1.Job{}
+	key := client.ObjectKey{Namespace: node.Namespace, Name: name}
+	err := r.Get(ctx, key, job)
+	if !errors.IsNotFound(err) || r.apiReader == nil {
+		return job, false, err
+	}
+
+	err = r.apiReader.Get(ctx, key, job)
+	if !errors.IsNotFound(err) {
+		return job, false, err
+	}
+
+	// A stale node can still describe a run whose outcome has already been recorded.
+	latest := &lynqv1.LynqNode{}
+	if readErr := r.apiReader.Get(ctx, client.ObjectKeyFromObject(node), latest); readErr != nil {
+		if errors.IsNotFound(readErr) {
+			return nil, true, nil
+		}
+		return nil, false, fmt.Errorf("failed to verify hook status for Job %s: %w", name, readErr)
+	}
+	stale := latest.UID != node.UID || !equality.Semantic.DeepEqual(node.Status.Hooks, latest.Status.Hooks)
+	return job, stale, err
 }
 
 // recordHookFailure records a run of hs.Current that did not succeed and applies the hook's
@@ -717,6 +765,9 @@ func (r *LynqNodeReconciler) driveDeleteHooks(ctx context.Context, node *lynqv1.
 		switch hs.Phase {
 		case lynqv1.HookPhasePreDelete:
 			outcome, wait, err := r.runHookStage(ctx, node, hs, lynqv1.HookStagePreDelete, hooks.PreDelete, vars, revision, reason, true, false)
+			if outcome == stageStale {
+				return false, wait, nil
+			}
 			if err != nil || outcome != stageDone {
 				return false, wait, r.joinErr(err, r.persistHookStatus(ctx, node, hs))
 			}
@@ -731,6 +782,9 @@ func (r *LynqNodeReconciler) driveDeleteHooks(ctx context.Context, node *lynqv1.
 			hs.Current = nil
 		case lynqv1.HookPhasePostDelete:
 			outcome, wait, err := r.runHookStage(ctx, node, hs, lynqv1.HookStagePostDelete, hooks.PostDelete, vars, revision, reason, true, false)
+			if outcome == stageStale {
+				return false, wait, nil
+			}
 			if err != nil || outcome != stageDone {
 				return false, wait, r.joinErr(err, r.persistHookStatus(ctx, node, hs))
 			}

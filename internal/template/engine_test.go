@@ -207,6 +207,21 @@ func Test_trunc63(t *testing.T) {
 			input: "this-is-a-very-long-string-that-exceeds-the-kubernetes-label-limit-of-sixtythree-characters",
 			want:  "this-is-a-very-long-string-that-exceeds-the-kubernetes-label-li",
 		},
+		{
+			name:  "truncation at a dash",
+			input: strings.Repeat("a", 62) + "-suffix",
+			want:  strings.Repeat("a", 62),
+		},
+		{
+			name:  "truncation at several separators",
+			input: strings.Repeat("a", 60) + "-._suffix",
+			want:  strings.Repeat("a", 60),
+		},
+		{
+			name:  "short string with trailing separators",
+			input: "customer-._",
+			want:  "customer",
+		},
 	}
 
 	for _, tt := range tests {

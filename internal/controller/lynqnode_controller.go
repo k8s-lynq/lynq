@@ -63,6 +63,7 @@ import (
 // LynqNodeReconciler reconciles a LynqNode object
 type LynqNodeReconciler struct {
 	client.Client
+	apiReader        client.Reader
 	Scheme           *runtime.Scheme
 	Recorder         record.EventRecorder
 	StatusManager    *status.Manager
@@ -1266,6 +1267,8 @@ func (r *LynqNodeReconciler) cleanupLynqNodeResources(ctx context.Context, node 
 
 // SetupWithManager sets up the controller with the Manager.
 func (r *LynqNodeReconciler) SetupWithManager(mgr ctrl.Manager, concurrency int) error {
+	r.apiReader = mgr.GetAPIReader()
+
 	// Create smart predicates that react to both spec AND status changes
 	// This enables real-time status propagation from child resources
 	ownedResourcePredicate := predicate.Funcs{
@@ -1854,6 +1857,9 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 	// hook runs or failed, or while a superseded revision's hook finishes. A node without apply
 	// hooks gets an inactive verdict and is reconciled exactly as before.
 	hookVerdict, hookErr := r.driveApplyHooks(ctx, node, vars, false, false)
+	if hookVerdict.stale {
+		return ctrl.Result{RequeueAfter: hookVerdict.requeue}, nil
+	}
 	if hookErr != nil {
 		logger.Error(hookErr, "Failed to advance lifecycle hooks")
 	}
@@ -1952,6 +1958,9 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 	if hookVerdict.active {
 		var err error
 		hookVerdict, err = r.driveApplyHooks(ctx, node, vars, true, statusUpdate.IsReady)
+		if hookVerdict.stale {
+			return ctrl.Result{RequeueAfter: hookVerdict.requeue}, nil
+		}
 		if err != nil {
 			logger.Error(err, "Failed to advance lifecycle hooks")
 			hookErr = err

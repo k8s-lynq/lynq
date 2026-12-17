@@ -223,7 +223,7 @@
   "parses a JSON string into a generic interface (map or slice)": "JSON 문자열을 맵이나 슬라이스 같은 범용 값으로 파싱합니다.",
   "reason contains a programmatic identifier indicating the reason for the condition's last transition. Producers of specific condition types may define expected values and meanings for this field, and whether the values are considered a guaranteed API. The value should be a CamelCase string. This field may not be empty.": "컨디션이 마지막으로 바뀐 사유를 나타내는 프로그램용 식별자. 이 필드에 올 수 있는 값과 의미, 그리고 그 값을 API로 보장하는지는 컨디션 타입을 만드는 쪽에서 정할 수 있습니다. 값은 CamelCase 문자열이어야 하며 비워 둘 수 없습니다.",
   "status of the condition, one of True, False, Unknown.": "컨디션의 상태. True, False, Unknown 중 하나입니다.",
-  "truncates a string to 63 characters (Kubernetes label/name limit)": "Kubernetes 레이블과 이름의 길이 제한에 맞게 문자열을 63자로 자릅니다.",
+  "truncates a string to 63 bytes and trims trailing name separators.": "문자열을 63바이트로 자르고, 끝에 남은 이름 구분자를 제거합니다.",
   "type of condition in CamelCase or in foo.example.com/CamelCase.": "CamelCase 또는 foo.example.com/CamelCase 형식의 컨디션 타입.",
   "Unix time at which the webhook certificate in use expires. Not reported when cert-manager issues it": "사용 중인 웹훅 인증서의 만료 시각(Unix 시간). cert-manager가 발급한 인증서는 보고하지 않습니다.",
   "HostOrURL is the column name for the node host or URL Deprecated: Use extraValueMappings with the toHost() function instead This field will be removed in v1.4.0": "LynqNode의 호스트나 URL이 담긴 컬럼 이름. 지원 중단 예정이므로 extraValueMappings와 toHost() 함수를 대신 사용하세요. v1.4.0에서 제거합니다."

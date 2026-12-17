@@ -1,7 +1,7 @@
 ---
 title: "ライフサイクルフック"
 description: "LynqNode への変更を適用する前後や、リソースを片付ける前後に Job を実行します。マイグレーション、スモークテスト、クラスターの外に残るデータの削除などに使えます。"
-source: "a94be4b57b29"
+source: "128dfffc6dfa"
 ---
 {/* Design: docs/design/lifecycle-hooks.md */}
 
@@ -94,6 +94,8 @@ LynqNode の Namespace に、`{node}-{stage}-{id}-{revision}` という名前で
 
 - 適用時のフックの Job は、LynqNode が所有します。フックごとに最新の Job だけを残し、古いものは削除するので、最後に実行したときのログを確認できます。
 - 削除時のフックの Job には、所有者がありません。所有者があると、フォアグラウンド削除のときに、実行中でもガベージコレクターが LynqNode と一緒に削除してしまうためです。Job は `ttlSecondsAfterFinished` により、終了の1時間後に削除されます。Job 自体に指定があれば、そちらに従います。
+
+適用時のフックの開始を記録したあと、結果の記録前に Job が消えた場合は、フックを失敗として扱います。その後の動作は `failurePolicy` に従います。
 
 ## フックを監視する [#how-do-i-watch-hooks]
 
