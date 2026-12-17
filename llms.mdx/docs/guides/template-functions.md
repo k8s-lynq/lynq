@@ -96,7 +96,7 @@ env:
 
 ### `trunc63(s)` [#trunc63s]
 
-Truncates to 63 characters, the Kubernetes name limit:
+Truncates to 63 characters for Kubernetes names, then strips trailing `-`, `.` and `_`.
 
 ```yaml
 nameTemplate: "{{ printf \"%s-%s-deployment\" .uid .region | trunc63 }}"
@@ -220,9 +220,11 @@ Rendering happens in two places. When the LynqHub controller creates or updates 
 
 The resource `spec` stays a template in the LynqNode. The LynqNode controller renders its string values when it applies the resource, with variables rebuilt from the LynqNode's annotations. Lynq uses row values as data and never evaluates them as templates. If the rendered `targetNamespace` contains `{{`, the resource fails to render.
 
+Lynq also renders strings inside nested arrays.
+
 ### 3. Resource Application [#3-resource-application]
 
-The rendered resource is applied to Kubernetes using Server-Side Apply with `fieldManager: lynq-operator`.
+The `apply` strategy uses Server-Side Apply. All three strategies (`apply`, `merge` and `replace`) write with `fieldManager: lynq-operator`.
 
 ---
 
