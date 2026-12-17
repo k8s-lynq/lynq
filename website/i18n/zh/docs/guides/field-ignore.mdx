@@ -1,7 +1,7 @@
 ---
 title: "忽略指定字段"
 description: "用 ignoreFields 排除由 HPA、其他控制器或人工管理的字段，避免被 Lynq 覆盖。"
-source: "efaaf193309c"
+source: "8b54b291f0b9"
 ---
 `ignoreFields` 列出资源创建后 Lynq 不再同步的字段。这些字段由 HPA、其他控制器或人工管理，其余字段仍归 Lynq 管理。
 
@@ -55,10 +55,12 @@ spec:
 资源已存在时，Lynq 会先调整期望状态，再应用（见 `internal/fieldfilter` 中的 `PreserveIgnoredFields`）：
 
 1. 忽略的路径在集群中存在：把集群中的值复制到期望状态。
-2. 忽略的路径在集群中不存在：从期望状态中删除该路径。
+2. 对于两个对象共有的数组下标和数组外的路径，如果集群中缺少被忽略的字段，Lynq 也会从期望对象中删除该字段。
 3. 用 SSA 应用结果。
 
-这样，忽略的字段保持集群中的值，其他字段都以模板为准。
+通配符按相同下标匹配集群对象和期望对象的数组元素。模板新增的下标保留模板中的值。仅存在于集群对象中的下标会被跳过。
+
+Lynq 在复制集群中的值之前对渲染后的模板计算哈希。HPA 修改 `spec.replicas` 等集群内被忽略的字段时，就绪超时会继续计时。
 
 ## 示例 [#example-scenario]
 
@@ -260,7 +262,7 @@ Error: invalid JSONPath "$[invalid"
 
 ### 运行时行为 [#runtime-behavior]
 
-路径在集群对象中匹配不到内容（字段不存在、数组下标越界、类型不符）时，不会报错。Lynq 从期望状态中删除该路径，然后继续应用。
+字段缺失或类型不符时不会报错。如果数组下标在集群对象中不存在，Lynq 会保留该下标处的模板值。
 
 ## 与策略的关系 [#interaction-with-policies]
 
@@ -395,7 +397,7 @@ ignoreFields: ["spec.replicas"]    ❌
 
 ## 性能 [#performance-considerations]
 
-应用带有 `ignoreFields` 的已有资源时，Lynq 每次都要解析这些表达式（`internal/apply/ssa.go` 中的 `fieldfilter.NewFilter`），并逐条查找。仓库中没有这项开销的基准测试，因此这里不给出数字。
+调谐带有 `ignoreFields` 的已有资源时，Lynq 会解析每个表达式，并在两个对象中查找匹配的路径。
 
 ## 迁移指南 [#migration-guide]
 
