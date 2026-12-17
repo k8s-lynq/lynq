@@ -1,7 +1,7 @@
 ---
 title: "Lifecycle-Hooks"
 description: "Jobs vor oder nach dem Anwenden einer Änderung an einem LynqNode und vor oder nach dem Aufräumen seiner Ressourcen: für Migrationen, Smoke-Tests und alles, was außerhalb des Clusters verschwinden muss."
-source: "a94be4b57b29"
+source: "128dfffc6dfa"
 ---
 {/* Design: docs/design/lifecycle-hooks.md */}
 
@@ -116,6 +116,8 @@ gekürzt und endet mit einem Hash des vollen Namens.
 - Jobs von Delete-Hooks haben keinen Owner. Beim Löschen im Vordergrund würde der Garbage Collector sie sonst zusammen mit dem
   LynqNode löschen, mitten im Lauf. Sie verschwinden über `ttlSecondsAfterFinished` eine Stunde nach ihrem Ende, wenn
   der Job keinen eigenen Wert setzt.
+
+Lynq markiert einen Apply-Hook als fehlgeschlagen, wenn sein Job nach dem erfassten Start und vor dem Erfassen des Ergebnisses verschwindet. Danach gilt die `failurePolicy` des Hooks.
 
 ## Wie behältst du Hooks im Blick? [#how-do-i-watch-hooks]
 

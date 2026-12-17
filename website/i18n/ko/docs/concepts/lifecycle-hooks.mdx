@@ -1,7 +1,7 @@
 ---
 title: "라이프사이클 훅"
 description: "LynqNode의 변경을 적용하기 전후나 리소스를 정리하기 전후에 Job을 실행합니다. 마이그레이션, 스모크 테스트, 클러스터 밖의 상태 정리에 사용합니다."
-source: "a94be4b57b29"
+source: "128dfffc6dfa"
 ---
 
 라이프사이클 훅은 LynqNode 라이프사이클의 특정 시점에 실행되는 Job으로, LynqForm에 정의합니다. Lynq
@@ -114,6 +114,8 @@ LynqNode의 네임스페이스에 `{node}-{stage}-{id}-{revision}`이라는 이�
 - 삭제 훅 Job에는 소유자가 없습니다. 소유자가 있으면 포그라운드로 삭제할 때 가비지 컬렉터가 실행 중인 Job을 LynqNode와
   함께 삭제하기 때문입니다. 이 Job은 `ttlSecondsAfterFinished`에 따라 제거되며, Job에 따로 지정하지
   않으면 끝나고 1시간 뒤에 제거됩니다.
+
+Lynq가 적용 훅의 시작을 기록한 뒤 결과를 기록하기 전에 Job이 사라지면 해당 훅을 실패로 처리합니다. 이후 동작은 훅의 `failurePolicy`를 따릅니다.
 
 ## 훅을 어떻게 모니터링하나요? [#how-do-i-watch-hooks]
 

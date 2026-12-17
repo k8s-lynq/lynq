@@ -26,6 +26,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/yaml"
 
@@ -38,6 +39,45 @@ import (
 const acmeNamespace = "acme-ns"
 
 var update = flag.Bool("update", false, "rewrite testdata/*.golden.json")
+
+func TestUnstructuredRendersNestedArrays(t *testing.T) {
+	tests := []struct {
+		name    string
+		path    []string
+		input   []interface{}
+		want    []interface{}
+		wantErr string
+	}{
+		{
+			name:  "typed strings and objects at different depths",
+			input: []interface{}{[]interface{}{"{{ .uid }}", "{{ .uid | int }}", []interface{}{map[string]interface{}{"name": "{{ .uid }}"}}, true}},
+			want:  []interface{}{[]interface{}{"42", int64(42), []interface{}{map[string]interface{}{"name": "42"}}, true}},
+		},
+		{
+			name:  "labels keep typed strings",
+			path:  []string{"metadata", "labels"},
+			input: []interface{}{[]interface{}{"{{ .uid | int }}"}},
+			want:  []interface{}{[]interface{}{"42"}},
+		},
+		{
+			name:    "error identifies nested indexes",
+			input:   []interface{}{[]interface{}{nil, "{{ .missing }}"}},
+			wantErr: `array field "values": item [0]: item [1]`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Unstructured(map[string]interface{}{"values": tt.input}, template.NewEngine(), template.Variables{"uid": "42"}, "CustomKind", tt.path)
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got["values"])
+		})
+	}
+}
 
 func TestAnnotationDeletionPolicyMatchesApply(t *testing.T) {
 	if AnnotationDeletionPolicy != apply.AnnotationDeletionPolicy {

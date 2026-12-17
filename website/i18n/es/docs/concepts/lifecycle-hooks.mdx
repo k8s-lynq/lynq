@@ -1,7 +1,7 @@
 ---
 title: "Hooks de ciclo de vida"
 description: "Ejecuta un Job antes o después de aplicar un cambio en un LynqNode, y antes o después de limpiar sus recursos: migraciones, smoke tests y limpieza de lo que queda fuera del clúster."
-source: "a94be4b57b29"
+source: "128dfffc6dfa"
 ---
 {/* Design: docs/design/lifecycle-hooks.md */}
 
@@ -118,6 +118,8 @@ En el namespace del LynqNode, con el nombre `{node}-{stage}-{id}-{revision}`: la
 - Los Jobs de los hooks de eliminación no tienen propietario: si lo tuvieran, con una eliminación en primer plano
   (foreground) el recolector de basura los borraría junto con el nodo, a media ejecución. Se eliminan según su
   `ttlSecondsAfterFinished`: una hora después de terminar, salvo que el Job defina otro valor.
+
+Lynq marca un hook de aplicación como fallido si su Job desaparece después de registrar el inicio y antes de registrar el resultado. A partir de ahí aplica la `failurePolicy` del hook.
 
 ## ¿Cómo sigo los hooks? [#how-do-i-watch-hooks]
 

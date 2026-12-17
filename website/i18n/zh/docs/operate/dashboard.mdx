@@ -1,7 +1,7 @@
 ---
 title: "Dashboard"
 description: "安装和配置 Lynq Dashboard：只读的 Web 界面，展示 Hub、Form、Node 的拓扑和资源状态，每 30 秒刷新一次。"
-source: "46889dbb7f0e"
+source: "2780b948aac4"
 ---
 Lynq Dashboard 是一个 Web 界面，展示 Hub → Form → Node 的拓扑和资源状态。可以用它找出 Degraded 的 LynqNode，再查看背后具体是哪些资源出了问题。
 
@@ -32,6 +32,8 @@ Lynq Dashboard 是一个 Web 界面，展示 Hub → Form → Node 的拓扑和�
 **Topology** 画出 Hub → Form → Node 的关系，LynqNode 的颜色代表状态。
 
 Dashboard 隐藏 Secret 的内容。拓扑视图会跳过已成为孤儿资源的 Secret。
+
+Dashboard 在拓扑请求之间复用整个集群的孤儿资源列表，最长保留 1 分钟。
 
 <DashboardShot
   name="topology"

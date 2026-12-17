@@ -201,12 +201,12 @@ func toHost(rawURL string) string {
 	return host
 }
 
-// trunc63 truncates a string to 63 characters (Kubernetes label/name limit)
+// trunc63 truncates a string to 63 bytes and trims trailing name separators.
 func trunc63(s string) string {
-	if len(s) <= 63 {
-		return s
+	if len(s) > 63 {
+		s = s[:63]
 	}
-	return s[:63]
+	return strings.TrimRight(s, "-._")
 }
 
 // sha1sum computes SHA1 hash of a string and returns hex-encoded result

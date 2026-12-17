@@ -1,4 +1,9 @@
 {
+  "Lynq marks an apply hook as failed if its Job disappears after Lynq records the start but before it records the outcome.": "Lynq markiert einen Apply-Hook als fehlgeschlagen, wenn sein Job nach dem erfassten Start und vor dem Erfassen des Ergebnisses verschwindet.",
+  "The `merge` and `replace` strategies use `lynq-operator` as the field manager for creates, patches and updates.": "Die Strategien `merge` und `replace` verwenden beim Erstellen, Patchen und Aktualisieren `lynq-operator` als Field Manager.",
+  "`trunc63` strips trailing `-`, `.` and `_` from the result.": "`trunc63` entfernt `-`, `.` und `_` am Ende des Ergebnisses.",
+  "Lynq renders template strings in nested arrays.": "Lynq rendert Template-Strings in verschachtelten Arrays.",
+  "The Dashboard reuses the cluster-wide list of orphaned resources for up to one minute between topology requests.": "Das Dashboard verwendet die clusterweite Liste verwaister Ressourcen bei Topologieanfragen bis zu einer Minute lang erneut.",
   "The Helm Dashboard role grants read access to LynqHub, LynqForm and LynqNode in the `operator.lynq.sh` API group. These views failed to load with the previous role.": "Die Helm-Rolle für das Dashboard erlaubt Lesezugriff auf LynqHub, LynqForm und LynqNode in der API-Gruppe `operator.lynq.sh`. Mit der bisherigen Rolle ließen sich diese Ansichten nicht laden.",
   "The Dashboard lists the variables defined in a LynqHub's `extraValueMappings` on the LynqForm details page.": "Die LynqForm-Detailseite im Dashboard zeigt die Variablen aus `extraValueMappings` des zugehörigen LynqHub.",
   "In local mode, a resource lookup already in progress keeps using the same cluster while the Dashboard switches kubeconfig contexts.": "Im lokalen Modus bleiben laufende Ressourcenabfragen beim bisherigen Cluster, wenn das Dashboard den kubeconfig-Kontext wechselt.",

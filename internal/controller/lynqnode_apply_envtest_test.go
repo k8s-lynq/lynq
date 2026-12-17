@@ -158,7 +158,9 @@ var _ = Describe("LynqNode apply semantics (envtest)", func() {
 				})
 
 				By("when a field is added outside Lynq")
-				externalEdit(getConfigMap(h.ctx, h.ns, cmName))
+				original := getConfigMap(h.ctx, h.ns, cmName)
+				Expect(original.ManagedFields).To(ConsistOf(HaveField("Manager", apply.FieldManager)))
+				externalEdit(original)
 				Expect(getConfigMap(h.ctx, h.ns, cmName).Data).To(HaveKey(externalKey))
 
 				By("and the template changes the managed field")
@@ -166,6 +168,11 @@ var _ = Describe("LynqNode apply semantics (envtest)", func() {
 
 				cm := getConfigMap(h.ctx, h.ns, cmName)
 				Expect(cm.Data).To(HaveKeyWithValue("key", "managed-value-updated"))
+				Expect(cm.ManagedFields).To(HaveEach(Or(
+					HaveField("Manager", apply.FieldManager),
+					HaveField("Manager", "kubectl-patch"),
+					HaveField("Manager", "other-controller"),
+				)))
 				if externalKept {
 					Expect(cm.Data).To(HaveKey(externalKey))
 				} else {

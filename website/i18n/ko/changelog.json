@@ -1,4 +1,9 @@
 {
+  "Lynq marks an apply hook as failed if its Job disappears after Lynq records the start but before it records the outcome.": "Lynq가 적용 훅의 시작을 기록한 뒤 결과를 기록하기 전에 Job이 사라지면 해당 훅을 실패로 처리합니다.",
+  "The `merge` and `replace` strategies use `lynq-operator` as the field manager for creates, patches and updates.": "`merge`와 `replace` 전략은 생성, 패치, 업데이트에 필드 관리자로 `lynq-operator`를 사용합니다.",
+  "`trunc63` strips trailing `-`, `.` and `_` from the result.": "`trunc63`은 결과 끝의 `-`, `.`, `_`를 제거합니다.",
+  "Lynq renders template strings in nested arrays.": "Lynq는 중첩 배열 안의 템플릿 문자열도 렌더링합니다.",
+  "The Dashboard reuses the cluster-wide list of orphaned resources for up to one minute between topology requests.": "대시보드는 토폴로지 요청 사이에 클러스터 전체의 고아 리소스 목록을 최대 1분 동안 재사용합니다.",
   "The Helm Dashboard role grants read access to LynqHub, LynqForm and LynqNode in the `operator.lynq.sh` API group. These views failed to load with the previous role.": "Helm의 대시보드 역할에 `operator.lynq.sh` API 그룹의 LynqHub, LynqForm, LynqNode 읽기 권한을 부여합니다. 이전 역할에서는 이 화면을 불러오지 못했습니다.",
   "The Dashboard lists the variables defined in a LynqHub's `extraValueMappings` on the LynqForm details page.": "대시보드의 LynqForm 상세 화면에 LynqHub의 `extraValueMappings`에 정의된 변수를 표시합니다.",
   "In local mode, a resource lookup already in progress keeps using the same cluster while the Dashboard switches kubeconfig contexts.": "로컬 모드에서 대시보드가 kubeconfig 컨텍스트를 전환해도 진행 중인 리소스 조회는 같은 클러스터에서 마칩니다.",

@@ -434,25 +434,25 @@ func (a *Applier) applyByStrategy(ctx context.Context, args applyArgs) (bool, bo
 
 	case lynqv1.PatchStrategyMerge:
 		if !args.existsBeforeApply {
-			if err := a.client.Create(ctx, args.obj); err != nil {
+			if err := a.client.Create(ctx, args.obj, client.FieldOwner(FieldManager)); err != nil {
 				return true, false, fmt.Errorf("failed to create resource for merge: %w", err)
 			}
 			return true, true, nil
 		}
-		if err := a.client.Patch(ctx, args.obj, client.Merge); err != nil {
+		if err := a.client.Patch(ctx, args.obj, client.Merge, client.FieldOwner(FieldManager)); err != nil {
 			return false, false, fmt.Errorf("failed to merge resource: %w", err)
 		}
 		return false, false, nil
 
 	case lynqv1.PatchStrategyReplace:
 		if !args.existsBeforeApply {
-			if err := a.client.Create(ctx, args.obj); err != nil {
+			if err := a.client.Create(ctx, args.obj, client.FieldOwner(FieldManager)); err != nil {
 				return true, false, fmt.Errorf("failed to create resource: %w", err)
 			}
 			return true, true, nil
 		}
 		args.obj.SetResourceVersion(args.existing.GetResourceVersion())
-		if err := a.client.Update(ctx, args.obj); err != nil {
+		if err := a.client.Update(ctx, args.obj, client.FieldOwner(FieldManager)); err != nil {
 			return false, false, fmt.Errorf("failed to replace resource: %w", err)
 		}
 		return false, false, nil

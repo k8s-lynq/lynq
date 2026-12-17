@@ -1,4 +1,9 @@
 {
+  "Lynq marks an apply hook as failed if its Job disappears after Lynq records the start but before it records the outcome.": "Lynq 记录应用钩子开始后，如果 Job 在结果记录前消失，就将该钩子标记为失败。",
+  "The `merge` and `replace` strategies use `lynq-operator` as the field manager for creates, patches and updates.": "`merge` 和 `replace` 策略在创建、修补和更新资源时使用 `lynq-operator` 作为字段管理器。",
+  "`trunc63` strips trailing `-`, `.` and `_` from the result.": "`trunc63` 去掉结果末尾的 `-`、`.` 和 `_`。",
+  "Lynq renders template strings in nested arrays.": "Lynq 渲染嵌套数组中的模板字符串。",
+  "The Dashboard reuses the cluster-wide list of orphaned resources for up to one minute between topology requests.": "Dashboard 在拓扑请求之间复用整个集群的孤儿资源列表，最长保留 1 分钟。",
   "The Helm Dashboard role grants read access to LynqHub, LynqForm and LynqNode in the `operator.lynq.sh` API group. These views failed to load with the previous role.": "Helm 为 Dashboard 创建的角色现在可以读取 `operator.lynq.sh` API 组中的 LynqHub、LynqForm 和 LynqNode。使用旧角色时，这些页面无法加载。",
   "The Dashboard lists the variables defined in a LynqHub's `extraValueMappings` on the LynqForm details page.": "Dashboard 的 LynqForm 详情页会列出 LynqHub 在 `extraValueMappings` 中定义的变量。",
   "In local mode, a resource lookup already in progress keeps using the same cluster while the Dashboard switches kubeconfig contexts.": "在本地模式下，Dashboard 切换 kubeconfig 上下文时，已经开始的资源查询会继续使用原来的集群。",

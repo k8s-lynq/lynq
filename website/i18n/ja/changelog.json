@@ -1,4 +1,9 @@
 {
+  "Lynq marks an apply hook as failed if its Job disappears after Lynq records the start but before it records the outcome.": "適用時のフックの開始を記録したあと、結果の記録前に Job が消えた場合は、フックを失敗として扱うようになりました。",
+  "The `merge` and `replace` strategies use `lynq-operator` as the field manager for creates, patches and updates.": "`merge` と `replace` で作成、パッチ、更新を行う際に、フィールドマネージャーとして `lynq-operator` を使うようになりました。",
+  "`trunc63` strips trailing `-`, `.` and `_` from the result.": "`trunc63` が結果の末尾にある `-`、`.`、`_` を取り除くようになりました。",
+  "Lynq renders template strings in nested arrays.": "入れ子になった配列内のテンプレート文字列もレンダリングするようになりました。",
+  "The Dashboard reuses the cluster-wide list of orphaned resources for up to one minute between topology requests.": "ダッシュボードは、クラスター全体の孤立リソースの一覧を、Topology のリクエスト間で最大1分間再利用するようになりました。",
   "The Helm Dashboard role grants read access to LynqHub, LynqForm and LynqNode in the `operator.lynq.sh` API group. These views failed to load with the previous role.": "Helm が作成するダッシュボードのロールに、`operator.lynq.sh` API グループの LynqHub、LynqForm、LynqNode の読み取り権限を付与します。以前のロールでは、これらの画面を表示できませんでした。",
   "The Dashboard lists the variables defined in a LynqHub's `extraValueMappings` on the LynqForm details page.": "ダッシュボードの LynqForm 詳細画面に、LynqHub の `extraValueMappings` で定義した変数を表示します。",
   "In local mode, a resource lookup already in progress keeps using the same cluster while the Dashboard switches kubeconfig contexts.": "ローカルモードでダッシュボードが kubeconfig のコンテキストを切り替えても、進行中のリソース取得は開始時と同じクラスターを使い続けます。",
