@@ -1,7 +1,7 @@
 ---
 title: "Policies"
 description: "Vier Policies steuern den Lebenszyklus von Ressourcen in Lynq: CreationPolicy, DeletionPolicy, ConflictPolicy und PatchStrategy."
-source: "6dfb7df66220"
+source: "35d9d4040db1"
 ---
 Vier Policies steuern, wie Lynq Ressourcen anlegt, aktualisiert und löscht. Du setzt sie in der Spec der LynqForm für jede Ressource einzeln.
 
@@ -161,7 +161,7 @@ deployments:
 
 ### `merge` (Strategic Merge Patch) [#merge-strategic-merge-patch]
 
-Lynq führt seine Änderungen mit der vorhandenen Ressource zusammen. Felder, die das Template nicht setzt, bleiben erhalten, auch Labels und Annotationen anderer Controller. Wem ein Feld gehört, wird nicht festgehalten. Schreiben zwei Controller dieselbe Map, können sie sich deshalb endlos gegenseitig überschreiben.
+Lynq führt seine Änderungen mit der vorhandenen Ressource zusammen. Felder, die das Template nicht setzt, bleiben erhalten, auch Labels und Annotationen anderer Controller. Ein Merge-Patch prüft die SSA-Feldeigentümerschaft nicht. Schreiben zwei Controller dieselbe Map, können sie sich gegenseitig überschreiben. `merge` und `replace` geben bei Schreibvorgängen `lynq-operator` als Feldmanager an.
 
 Das passt für Teilaktualisierungen oder ältere Systeme. `ConflictPolicy: Force` hat bei dieser Strategie keine Wirkung.
 

@@ -1,7 +1,7 @@
 ---
 title: "架构"
 description: "Lynq 的每个 CRD 对应一个控制器，所有资源都通过 Server-Side Apply 写入。本页介绍调谐流程、漂移修正、资源跟踪和性能设置。"
-source: "ba987ae08d40"
+source: "fd80d030aa4f"
 ---
 Lynq 由三个控制器和一个应用引擎组成。每个 CRD 对应一个控制器，应用引擎用 Server-Side Apply 写入所有资源。LynqHub 控制器把行变成 LynqNode，LynqNode 控制器再把 LynqNode 变成资源。
 
@@ -44,7 +44,7 @@ flowchart LR
 
 ## 调谐流程 [#reconciliation-flow]
 
-两个循环各自独立运行。LynqHub 控制器让 LynqNode 始终与启用的行一致：
+两个循环各自独立运行。LynqHub 控制器根据启用的行和引用该 LynqHub 的 LynqForm 调谐 LynqNode。
 
 ```mermaid
 sequenceDiagram

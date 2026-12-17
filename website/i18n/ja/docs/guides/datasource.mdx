@@ -1,7 +1,7 @@
 ---
 title: "データソースの設定"
 description: "LynqHub をデータソースに接続し、valueMappings と extraValueMappings で列をテンプレート変数に割り当てる方法を説明します。"
-source: "b5b264ee5360"
+source: "a14af3f3ebeb"
 ---
 LynqHub は `syncInterval`（デフォルトは30秒）ごとにデータソースをポーリングし、有効な行に合わせて LynqNode をリコンサイルします。データソースへの接続は `spec.source` に設定し、列とテンプレート変数の対応は `valueMappings` と `extraValueMappings` に設定します。
 
@@ -60,7 +60,7 @@ spec:
 | `username` | データベースのユーザー（読み取り専用を推奨） | なし |
 | `passwordRef` | パスワードを格納した Secret | なし |
 | `database` | データベース名 | なし |
-| `table` | テーブルまたはビューの名前 | なし |
+| `table` | テーブルまたはビューの名前 (バッククォートなしの `database.table` も指定可能) | なし |
 | `syncInterval` | ポーリングの間隔（`30s`、`1m`、`5m`） | `30s` |
 
 MySQL には TLS の設定項目がありません。

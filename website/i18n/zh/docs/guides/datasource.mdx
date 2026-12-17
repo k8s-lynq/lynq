@@ -1,7 +1,7 @@
 ---
 title: "配置数据源"
 description: "将 LynqHub 连接到数据源，并用 valueMappings 和 extraValueMappings 把列映射为模板变量。"
-source: "b5b264ee5360"
+source: "a14af3f3ebeb"
 ---
 LynqHub 按 `syncInterval`（默认 30 秒）轮询数据源，读取启用的行，并调谐对应的 LynqNode。数据源连接在 `spec.source` 中配置，列与模板变量的映射在 `valueMappings` 和 `extraValueMappings` 中配置。
 
@@ -60,7 +60,7 @@ spec:
 | `username` | 数据库用户，请使用只读用户 | 无 |
 | `passwordRef` | 存放密码的 Secret | 无 |
 | `database` | 数据库名 | 无 |
-| `table` | 表名或视图名 | 无 |
+| `table` | 表名或视图名 (可用不带反引号的 `database.table`) | 无 |
 | `syncInterval` | 轮询间隔（`30s`、`1m`、`5m`） | `30s` |
 
 `source.mysql` 没有 TLS 配置项。

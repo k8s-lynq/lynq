@@ -1,9 +1,9 @@
 ---
 title: "Roadmap"
 description: "Roadmap do Lynq: o que já saiu da v1.0 à v1.3 (fontes de dados, lynq render, hooks de ciclo de vida, cert-manager opcional) e o que está planejado para depois (sharding de LynqNodes, multi-tenancy avançado)."
-source: "427ad13ff9b4"
+source: "a545f5b4cbf9"
 ---
-O que já foi entregue (v1.0, v1.1, v1.2, v1.3.0) e o que está planejado para as próximas versões.
+O que já foi entregue (v1.0, v1.1, v1.2, v1.3.0, v1.3.1) e o que está planejado para as próximas versões.
 
 ## Para onde o Lynq vai [#where-lynq-is-going]
 
@@ -164,6 +164,11 @@ Menos dependências: o primeiro passo rumo ao piloto automático
 - ✅ **cert-manager não é mais obrigatório** (v1.3.0)
   - O operator emite e renova o próprio certificado do webhook
   - Instalações já existentes com Helm mantêm o cert-manager até você migrar
+
+- ✅ **Melhorias na sincronização, nas atualizações e na limpeza** (v1.3.1)
+  - Quando uma consulta falha ou uma linha é pulada por UID duplicado, o LynqHub mantém os LynqNodes existentes.
+  - Nas atualizações, cada campo ignorado permanece no próprio caminho. Na limpeza, o Lynq verifica quem é dono do recurso antes de excluí-lo.
+  - O Dashboard lê os recursos do Lynq com o papel do Helm e oculta o conteúdo dos Secrets.
 
 ## v1.4 [#v14]
 

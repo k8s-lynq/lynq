@@ -43,7 +43,7 @@ Choose a datasource and configure its table or view in the [datasource guide](/d
 
 ## Reconciliation Flow
 
-Two loops run independently. The LynqHub controller keeps the set of LynqNodes equal to the active rows:
+Two loops run independently. The LynqHub controller reconciles LynqNodes using active rows and the LynqForms that reference the hub.
 
 ```mermaid
 sequenceDiagram

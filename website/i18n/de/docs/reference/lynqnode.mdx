@@ -1,7 +1,7 @@
 ---
 title: "LynqNode: API-Referenz"
 description: "API-Referenz der CRD LynqNode: automatisch erzeugte Spec, Conditions, readyResources, appliedResources und Annotationen für den Lebenszyklus."
-source: "e51abae11e8d"
+source: "e1766ebb0644"
 ---
 **Kind:** `LynqNode`  
 **API-Version:** `operator.lynq.sh/v1`  
@@ -192,7 +192,7 @@ Wird der LynqNode gelöscht, übernimmt der Finalizer:
    - Ressourcen mit `deletionPolicy: Retain`: als verwaist markieren und behalten
 3. `postDelete`-Hooks
 
-Danach wird der Finalizer entfernt, und Kubernetes löscht den LynqNode. Scheitert ein Delete-Hook mit `failurePolicy: Fail`, bleibt der Finalizer, und der Hook läuft nach einer Wartezeit erneut. Die Wartezeit beginnt bei 30 Sekunden und verdoppelt sich auf bis zu 5 Minuten. Siehe auch [Wann Delete-Hooks übersprungen werden](/docs/concepts/lifecycle-hooks#when-are-delete-hooks-skipped).
+Lynq räumt nur Ressourcen auf, die der LynqNode kontrolliert oder anhand eines Labels verfolgt. Schlägt das Aufräumen fehl, behält Lynq den Finalizer und versucht es erneut. Danach wird der Finalizer entfernt, und Kubernetes löscht den LynqNode. Scheitert ein Delete-Hook mit `failurePolicy: Fail`, bleibt der Finalizer, und der Hook läuft nach einer Wartezeit erneut. Die Wartezeit beginnt bei 30 Sekunden und verdoppelt sich auf bis zu 5 Minuten. Siehe auch [Wann Delete-Hooks übersprungen werden](/docs/concepts/lifecycle-hooks#when-are-delete-hooks-skipped).
 
 ### Regelmäßiger Abgleich [#periodic-reconciliation]
 

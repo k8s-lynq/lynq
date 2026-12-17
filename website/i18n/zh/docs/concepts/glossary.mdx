@@ -1,7 +1,7 @@
 ---
 title: "术语表"
 description: "Lynq 相关术语的定义：CRD、标签、注解、策略类型、模板函数，以及文档中用到的 Kubernetes 核心概念。"
-source: "c796621f7a8b"
+source: "9bf2dac7e434"
 ---
 本文档所用术语的定义。大多数条目附有详细说明页面的链接。
 
@@ -138,7 +138,7 @@ source: "c796621f7a8b"
 
 **skipOnDependencyFailure**：`TResource` 的布尔字段（默认 `true`）。为 `true` 时，任何一个依赖失败，就跳过该资源；为 `false` 时，照常应用。
 
-**syncInterval**：LynqHub 字段，设置多久轮询一次数据库。格式为 Go duration（`30s`、`1m`、`5m`），默认 `30s`。→ [配置数据源](/docs/guides/datasource)
+**syncInterval**：LynqHub 字段，设置多久轮询一次数据库。使用不带前导零的正整数，后接 `s`、`m` 或 `h`。默认值为 `30s`。 → [配置数据源](/docs/guides/datasource)
 
 ---
 

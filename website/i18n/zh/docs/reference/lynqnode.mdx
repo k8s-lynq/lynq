@@ -1,7 +1,7 @@
 ---
 title: "LynqNode API 参考"
 description: "LynqNode CRD 的 API 参考：自动生成的 spec、status condition、readyResources、appliedResources 和生命周期注解。"
-source: "e51abae11e8d"
+source: "e1766ebb0644"
 ---
 **Kind：** `LynqNode`  
 **API 版本：** `operator.lynq.sh/v1`  
@@ -192,7 +192,7 @@ LynqHub 为每个 `activeRow × referencingForm` 组合创建一个 LynqNode。�
    - `deletionPolicy: Retain` 的资源：加上孤儿标记，保留在集群中
 3. `postDelete` 钩子
 
-完成后移除 finalizer，Kubernetes 删除 LynqNode。在 `failurePolicy: Fail` 下，删除钩子失败时 finalizer 会保留，并按退避间隔重试（从 30 秒开始，每次翻倍，最长 5 分钟）。另见[什么情况下会跳过删除钩子](/docs/concepts/lifecycle-hooks#when-are-delete-hooks-skipped)。
+Lynq 只清理 LynqNode 控制的资源或通过标签跟踪的资源。清理失败时，Lynq 会保留 finalizer 并重试。 完成后移除 finalizer，Kubernetes 删除 LynqNode。在 `failurePolicy: Fail` 下，删除钩子失败时 finalizer 会保留，并按退避间隔重试（从 30 秒开始，每次翻倍，最长 5 分钟）。另见[什么情况下会跳过删除钩子](/docs/concepts/lifecycle-hooks#when-are-delete-hooks-skipped)。
 
 ### 定期调谐 [#periodic-reconciliation]
 

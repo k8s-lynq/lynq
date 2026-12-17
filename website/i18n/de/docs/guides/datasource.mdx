@@ -1,7 +1,7 @@
 ---
 title: "Datenquelle konfigurieren"
 description: "Einen LynqHub mit deiner Datenquelle verbinden und Spalten über valueMappings und extraValueMappings auf Template-Variablen abbilden."
-source: "b5b264ee5360"
+source: "a14af3f3ebeb"
 ---
 Ein LynqHub fragt die Datenquelle im Abstand von `syncInterval` ab (standardmäßig 30 s), liest die aktiven Zeilen und gleicht die LynqNodes damit ab. Die Verbindung steht in `spec.source`. In `valueMappings` und `extraValueMappings` legst du fest, welche Spalte zu welcher Template-Variablen wird.
 
@@ -62,7 +62,7 @@ spec:
 | `username` | Datenbankbenutzer (am besten nur mit Leserechten) | keiner |
 | `passwordRef` | Secret mit dem Passwort | keiner |
 | `database` | Name der Datenbank | keiner |
-| `table` | Name der Tabelle oder View | keiner |
+| `table` | Name der Tabelle oder View (bei Bedarf als `database.table` ohne Backticks) | keiner |
 | `syncInterval` | Abstand der Abfragen (`30s`, `1m`, `5m`) | `30s` |
 
 Eine TLS-Einstellung gibt es im MySQL-Block nicht.

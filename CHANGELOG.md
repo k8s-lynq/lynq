@@ -4,37 +4,40 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-17
+
 ### Breaking
-- Lynq removed the Sprig functions `env`, `expandenv` and `getHostByName`. Templates that call them now fail to render. Row values are no longer evaluated as templates.
+- Lynq removed the Sprig functions `env`, `expandenv` and `getHostByName`. Templates that call them now fail to render. Row values are no longer evaluated as templates. ([#101](https://github.com/k8s-lynq/lynq/pull/101))
+- Lynq quotes MySQL table and column names in queries to prevent SQL injection through a LynqHub's table and value mappings. Queries now fail if `mysql.table` contains a backtick-quoted name or a SQL expression such as a subquery. Set `mysql.table` to the table name or `database.table` without backticks. ([#100](https://github.com/k8s-lynq/lynq/pull/100))
+- `syncInterval` requires a positive integer without leading zeros followed by `s`, `m`, or `h`. The default is `30s`. ([#106](https://github.com/k8s-lynq/lynq/pull/106))
 
 ### Fixed
-- Resource counts in LynqHub and LynqNode events now include every resource kind declared in the LynqForm.
-- Lynq preserves each value matched by an `ignoreFields` wildcard at its own path. For example, each container keeps its own image when you ignore `containers[*].image`.
-- Changes to ignored fields in the cluster leave the applied hash and readiness timeout clock unchanged. After upgrading, Lynq re-applies resources that use `ignoreFields` once to record the new hash.
-- The Dashboard blocks Secret reads, hides Secret template values, and omits orphaned Secrets from topology. The Helm dashboard role no longer grants access to Secrets. In local mode, the server now listens on `127.0.0.1:8080` by default. Use `-addr` to override the address.
-- Lynq quotes MySQL table and column names in queries to prevent SQL injection through a LynqHub's table and value mappings. Queries now fail if `mysql.table` contains a backtick-quoted name or a SQL expression such as a subquery. Set `mysql.table` to the table name or `database.table` without backticks.
-- When a database query fails, the LynqHub keeps its node counts and retries after `syncInterval`.
-- A healthy LynqNode uses the 10-minute force-reapply cycle for periodic checks. A node that is waiting for readiness or retrying a resource uses a 30-second interval. Hooks can request an earlier check.
-- The LynqHub skips invalid UIDs, all active rows with a duplicate UID, and pairs that would produce an invalid LynqNode name. It emits one `InvalidDatasourceRows` warning per sync that finds any of these entries. Existing LynqNodes for skipped pairs are left unchanged.
-- `syncInterval` requires a positive integer without leading zeros followed by `s`, `m`, or `h`. The default is `30s`.
-- Lynq retries orphan cleanup if it cannot read the resource's deletion policy. A temporary API error can no longer cause a resource with `deletionPolicy: Retain` to be deleted.
-- LynqNode cleanup only deletes resources that the node controls or tracks by label. A same-named ConfigMap that Lynq failed to adopt stays in the cluster.
-- Changing a resource's `id` in a LynqForm preserves the existing object when its kind, namespace and name stay the same.
-- Lynq keeps the LynqNode finalizer and retries if it fails to delete a tracked resource without an owner reference, such as a resource in another namespace.
-- The Helm Dashboard role grants read access to LynqHub, LynqForm and LynqNode in the `operator.lynq.sh` API group. These views failed to load with the previous role.
-- The Dashboard lists the variables defined in a LynqHub's `extraValueMappings` on the LynqForm details page.
-- In local mode, a resource lookup already in progress keeps using the same cluster while the Dashboard switches kubeconfig contexts.
-- The Dashboard looks up managed resources in their expected API group. For a raw manifest with a known `apiVersion`, it uses that API group to distinguish kinds with the same name.
-- Lynq marks an apply hook as failed if its Job disappears after Lynq records the start but before it records the outcome.
-- The `merge` and `replace` strategies use `lynq-operator` as the field manager for creates, patches and updates.
-- `trunc63` strips trailing `-`, `.` and `_` from the result.
-- Lynq renders template strings in nested arrays.
-- The Dashboard reuses the cluster-wide list of orphaned resources for up to one minute between topology requests.
-- Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes.
-- Lynq keeps the latest status updates per LynqNode while writes are in progress and flushes pending updates during graceful shutdown.
+- Lynq repairs a templated target namespace stored on a LynqNode only if it matches the current LynqForm template. If the template changed, the resource reports `invalid targetNamespace` until the update reaches that LynqNode. ([#101](https://github.com/k8s-lynq/lynq/pull/101))
+- Resource counts in LynqHub and LynqNode events now include every resource kind declared in the LynqForm. ([#109](https://github.com/k8s-lynq/lynq/pull/109))
+- Lynq preserves each value matched by an `ignoreFields` wildcard at its own path. For example, each container keeps its own image when you ignore `containers[*].image`. ([#103](https://github.com/k8s-lynq/lynq/pull/103))
+- Changes to ignored fields in the cluster leave the applied hash and readiness timeout clock unchanged. After upgrading, Lynq re-applies resources that use `ignoreFields` once to record the new hash. ([#103](https://github.com/k8s-lynq/lynq/pull/103))
+- The Dashboard blocks Secret reads, hides Secret template values, and omits orphaned Secrets from topology. The Helm dashboard role no longer grants access to Secrets. In local mode, the server now listens on `127.0.0.1:8080` by default. Use `-addr` to override the address. ([#102](https://github.com/k8s-lynq/lynq/pull/102))
+- When a database query fails, the LynqHub keeps its node counts and retries after `syncInterval`. ([#106](https://github.com/k8s-lynq/lynq/pull/106))
+- A healthy LynqNode uses the 10-minute force-reapply cycle for periodic checks. A node that is waiting for readiness or retrying a resource uses a 30-second interval. Hooks can request an earlier check. ([#106](https://github.com/k8s-lynq/lynq/pull/106))
+- The LynqHub skips invalid UIDs, all active rows with a duplicate UID, and pairs that would produce an invalid LynqNode name. It emits one `InvalidDatasourceRows` warning per sync that finds any of these entries. Existing LynqNodes for skipped pairs are left unchanged. ([#106](https://github.com/k8s-lynq/lynq/pull/106))
+- Lynq retries orphan cleanup if it cannot read the resource's deletion policy. A temporary API error can no longer cause a resource with `deletionPolicy: Retain` to be deleted. ([#104](https://github.com/k8s-lynq/lynq/pull/104))
+- LynqNode cleanup only deletes resources that the node controls or tracks by label. A same-named ConfigMap that Lynq failed to adopt stays in the cluster. ([#104](https://github.com/k8s-lynq/lynq/pull/104))
+- Changing a resource's `id` in a LynqForm preserves the existing object when its kind, namespace and name stay the same. ([#104](https://github.com/k8s-lynq/lynq/pull/104))
+- Lynq keeps the LynqNode finalizer and retries if it fails to delete a tracked resource without an owner reference, such as a resource in another namespace. ([#104](https://github.com/k8s-lynq/lynq/pull/104))
+- The Helm Dashboard role grants read access to LynqHub, LynqForm and LynqNode in the `operator.lynq.sh` API group. These views failed to load with the previous role. ([#105](https://github.com/k8s-lynq/lynq/pull/105))
+- The Dashboard lists the variables defined in a LynqHub's `extraValueMappings` on the LynqForm details page. ([#105](https://github.com/k8s-lynq/lynq/pull/105))
+- In local mode, a resource lookup already in progress keeps using the same cluster while the Dashboard switches kubeconfig contexts. ([#105](https://github.com/k8s-lynq/lynq/pull/105))
+- The Dashboard looks up managed resources in their expected API group. For a raw manifest with a known `apiVersion`, it uses that API group to distinguish kinds with the same name. ([#105](https://github.com/k8s-lynq/lynq/pull/105))
+- Lynq marks an apply hook as failed if its Job disappears after Lynq records the start but before it records the outcome. ([#107](https://github.com/k8s-lynq/lynq/pull/107))
+- The `merge` and `replace` strategies use `lynq-operator` as the field manager for creates, patches and updates. ([#107](https://github.com/k8s-lynq/lynq/pull/107))
+- `trunc63` strips trailing `-`, `.` and `_` from the result. ([#107](https://github.com/k8s-lynq/lynq/pull/107))
+- Lynq renders template strings in nested arrays. ([#107](https://github.com/k8s-lynq/lynq/pull/107))
+- The Dashboard reuses the cluster-wide list of orphaned resources for up to one minute between topology requests. ([#107](https://github.com/k8s-lynq/lynq/pull/107))
+- Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes. ([#108](https://github.com/k8s-lynq/lynq/pull/108))
+- Lynq keeps the latest status updates per LynqNode while writes are in progress and flushes pending updates during graceful shutdown. ([#108](https://github.com/k8s-lynq/lynq/pull/108))
 
 ### Performance
-- LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change.
+- LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change. ([#108](https://github.com/k8s-lynq/lynq/pull/108))
 
 ## [1.3.0] - 2026-12-14
 

@@ -67,7 +67,7 @@ make docker-up
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `-addr` | `:8080` | HTTP server address |
+| `-addr` | `127.0.0.1:8080` in local mode, `:8080` in cluster mode | HTTP server address |
 | `-mode` | `local` | Application mode: `local` or `cluster` |
 | `-kubeconfig` | (see below) | Path to kubeconfig (local mode only) |
 | `-context` | (current) | Kubernetes context to use (local mode only) |

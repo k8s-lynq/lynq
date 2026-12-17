@@ -1,7 +1,7 @@
 ---
 title: "Instalación"
 description: "Instala Lynq en un clúster de Kubernetes con Helm (recomendado), con Kustomize o desde el código fuente. Incluye verificación, configuración, actualización y desinstalación."
-source: "78069f1e95b0"
+source: "3afb7eb04fe0"
 ---
 Instala Lynq en un clúster de producción o staging con Helm, con Kustomize o desde el código fuente. Si antes quieres probarlo en un clúster local de kind, ve al [inicio rápido](/docs/quickstart).
 
@@ -43,11 +43,11 @@ Sin cambios, `config/default` usa la imagen `lynq:latest`, que ningún registro 
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.0
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.1
 images:
   - name: lynq
     newName: ghcr.io/k8s-lynq/lynq
-    newTag: 1.3.0
+    newTag: 1.3.1
 ```
 
 ```bash
@@ -135,11 +135,11 @@ En [Actualización](/docs/upgrade) están los pasos con y sin Helm, cómo volver
 
 ```bash
 # Helm: the chart updates the CRDs too
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 -f lynq-values.yaml
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.1 -f lynq-values.yaml
 
 # Without Helm: CRDs first, then the rest (image tags have no "v")
-kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.0"
-kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.3.0 and ghcr.io/k8s-lynq/lynq:1.3.0
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.1"
+kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.3.1 and ghcr.io/k8s-lynq/lynq:1.3.1
 ```
 
 <Callout type="warn" title="¿Instalaste en otro namespace con un chart 1.1.23 o anterior?">

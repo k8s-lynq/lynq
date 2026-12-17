@@ -1,7 +1,7 @@
 ---
 title: "데이터소스 설정"
 description: "LynqHub를 데이터소스에 연결하고, valueMappings와 extraValueMappings로 컬럼을 템플릿 변수에 매핑하는 방법입니다."
-source: "b5b264ee5360"
+source: "a14af3f3ebeb"
 ---
 LynqHub는 `syncInterval`(기본값 30초)마다 데이터소스를 조회해 활성 행을 읽고, LynqNode CR을 활성 행에 맞춥니다. 데이터소스 연결은 `spec.source`에, 컬럼과 템플릿 변수의 매핑은 `valueMappings`와 `extraValueMappings`에 설정합니다.
 
@@ -60,7 +60,7 @@ spec:
 | `username` | 데이터베이스 사용자(읽기 전용 권장) | 없음 |
 | `passwordRef` | 비밀번호가 담긴 Secret | 없음 |
 | `database` | 데이터베이스 이름 | 없음 |
-| `table` | 테이블 또는 뷰 이름 | 없음 |
+| `table` | 테이블 또는 뷰 이름 (백틱 없이 `database.table`로 지정할 수도 있음) | 없음 |
 | `syncInterval` | 조회 주기(`30s`, `1m`, `5m`) | `30s` |
 
 MySQL 블록에는 TLS 설정이 없습니다.

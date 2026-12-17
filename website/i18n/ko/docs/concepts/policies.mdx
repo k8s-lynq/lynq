@@ -1,7 +1,7 @@
 ---
 title: "정책"
 description: "Lynq의 네 가지 정책인 CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy로 리소스의 라이프사이클을 제어합니다."
-source: "6dfb7df66220"
+source: "35d9d4040db1"
 ---
 Lynq가 리소스를 만들고, 업데이트하고, 삭제하는 방식은 네 가지 정책으로 정합니다. 정책은 LynqForm spec에서 리소스별로 설정합니다.
 
@@ -161,7 +161,7 @@ deployments:
 
 ### `merge` (Strategic Merge Patch) [#merge-strategic-merge-patch]
 
-변경 사항을 기존 리소스에 병합합니다. 다른 컨트롤러가 추가한 레이블과 어노테이션처럼 템플릿에 없는 필드는 그대로 남습니다. 필드별 소유권이 없으므로 두 컨트롤러가 같은 맵에 값을 쓰면 서로 계속 덮어쓸 수 있습니다.
+변경 사항을 기존 리소스에 병합합니다. 다른 컨트롤러가 추가한 레이블과 어노테이션처럼 템플릿에 없는 필드는 그대로 남습니다. 병합 패치는 SSA의 필드 소유권을 검사하지 않으므로 두 컨트롤러가 같은 맵을 쓰면 서로 덮어쓸 수 있습니다. `merge`와 `replace`는 쓰기를 기록할 때 필드 매니저로 `lynq-operator`를 사용합니다.
 
 리소스의 일부만 업데이트하거나 기존 시스템과 호환해야 할 때 사용하세요. 이 방식에서는 `ConflictPolicy: Force`가 동작하지 않습니다.
 

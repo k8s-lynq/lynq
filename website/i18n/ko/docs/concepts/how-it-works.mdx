@@ -1,7 +1,7 @@
 ---
 title: "아키텍처"
 description: "Lynq는 CRD마다 컨트롤러를 하나씩 실행하고, 모든 리소스를 Server-Side Apply로 적용합니다. reconcile 과정, 드리프트 교정, 리소스 추적, 성능 설정을 설명합니다."
-source: "ba987ae08d40"
+source: "fd80d030aa4f"
 ---
 Lynq는 CRD마다 하나씩 있는 컨트롤러 3개와, 모든 리소스를 Server-Side Apply로 적용하는 엔진으로 이루어집니다. LynqHub 컨트롤러는 행으로 LynqNode를 만들고, LynqNode 컨트롤러는 각 LynqNode의 리소스를 만듭니다.
 
@@ -44,7 +44,7 @@ flowchart LR
 
 ## reconcile 과정 [#reconciliation-flow]
 
-루프 두 개가 서로 독립적으로 돕니다. LynqHub 컨트롤러는 LynqNode를 활성 행에 맞춥니다.
+루프 두 개가 서로 독립적으로 돕니다. LynqHub 컨트롤러는 활성 행과 허브를 참조하는 LynqForm을 바탕으로 LynqNode를 reconcile합니다.
 
 ```mermaid
 sequenceDiagram

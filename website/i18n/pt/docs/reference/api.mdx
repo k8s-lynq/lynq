@@ -1,7 +1,7 @@
 ---
 title: "Referência da API"
 description: "Referência dos CRDs do Lynq: visão geral de LynqHub, LynqForm e LynqNode, tipos comuns, labels e annotations e comandos do kubectl."
-source: "b52db1b121f7"
+source: "62a07f2442fa"
 ---
 O Lynq adiciona três Custom Resource Definitions ao cluster.
 
@@ -17,7 +17,7 @@ O Lynq adiciona três Custom Resource Definitions ao cluster.
 
 ### Duration [#duration]
 
-String com sufixo de unidade. Padrão: `^\d+(s|m|h)$`.
+String com sufixo de unidade. Padrão: `^[1-9][0-9]*(s|m|h)$`.
 
 Exemplos: `30s`, `1m`, `2h`
 

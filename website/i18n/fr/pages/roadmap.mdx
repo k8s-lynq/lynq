@@ -1,9 +1,9 @@
 ---
 title: "Feuille de route"
 description: "Feuille de route de Lynq : ce qui est livré de la v1.0 à la v1.3 (sources de données, lynq render, hooks de cycle de vie, plus besoin de cert-manager) et ce qui est prévu ensuite (sharding des LynqNodes, multi-tenant avancé)."
-source: "427ad13ff9b4"
+source: "a545f5b4cbf9"
 ---
-Ce qui est livré (v1.0, v1.1, v1.2, v1.3.0) et ce qui est prévu pour les prochaines versions.
+Ce qui est livré (v1.0, v1.1, v1.2, v1.3.0, v1.3.1) et ce qui est prévu pour les prochaines versions.
 
 ## Où va Lynq [#where-lynq-is-going]
 
@@ -164,6 +164,11 @@ Moins de dépendances : la première étape vers le pilote automatique
 - ✅ **Plus besoin de cert-manager** (v1.3.0)
   - L’opérateur émet et renouvelle lui-même son certificat de webhook
   - Les installations Helm existantes gardent cert-manager jusqu’à ce que vous décidiez de migrer
+
+- ✅ **Améliorations de la synchronisation, des mises à jour et du nettoyage** (v1.3.1)
+  - Si une requête échoue ou si Lynq ignore une ligne dont l’UID est en double, le LynqHub conserve les LynqNodes existants.
+  - Les mises à jour conservent chaque champ ignoré à son chemin. Lors du nettoyage, Lynq vérifie à qui appartient la ressource avant de la supprimer.
+  - Le Dashboard utilise le rôle Helm pour lire les ressources Lynq et masque le contenu des Secrets.
 
 ## v1.4 [#v14]
 

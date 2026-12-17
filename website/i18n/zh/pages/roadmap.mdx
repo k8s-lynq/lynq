@@ -1,9 +1,9 @@
 ---
 title: "路线图"
 description: "Lynq 路线图：v1.0–v1.3 已完成的功能（数据源、lynq render、生命周期钩子、不再需要 cert-manager），以及之后的计划（LynqNode 分片、高级多租户）。"
-source: "427ad13ff9b4"
+source: "a545f5b4cbf9"
 ---
-已完成的版本（v1.0、v1.1、v1.2、v1.3.0），以及后续版本的计划。
+已完成的版本（v1.0、v1.1、v1.2、v1.3.0、v1.3.1），以及后续版本的计划。
 
 ## Lynq 的方向 [#where-lynq-is-going]
 
@@ -164,6 +164,11 @@ source: "427ad13ff9b4"
 - ✅ **不再需要 cert-manager**（v1.3.0）
   - Operator 自己签发和续期 Webhook 证书
   - 现有的 Helm 安装继续使用 cert-manager，何时迁移由你决定
+
+- ✅ **同步、更新与清理改进** (v1.3.1)
+  - 查询失败或因 UID 重复而跳过行时，LynqHub 会保留已有的 LynqNode。
+  - 更新时，各个被忽略的字段值保留在原路径上。清理时，Lynq 会先检查资源归属，再删除资源。
+  - Dashboard 通过 Helm 角色读取 Lynq 资源，并隐藏 Secret 内容。
 
 ## v1.4 [#v14]
 
