@@ -1579,7 +1579,7 @@ flowchart LR
     class Custom ext
 ```
 
-The interface requires three methods: `QueryRows` (one query, split into active rows and the UIDs of inactive ones), `QueryNodes` (the active rows only) and `Close` (release connections). The production SQL adapters share the implementation in `internal/datasource/sql.go`.
+`QueryRows` splits the result of one query into active rows and the UIDs of inactive rows. `Close` releases connections. The production SQL adapters share the implementation in `internal/datasource/sql.go`.
 
 ## Prerequisites [#prerequisites]
 
@@ -1596,9 +1596,6 @@ The `Datasource` interface is defined in `internal/datasource/interface.go`:
 ```go
 // Datasource defines the interface that all datasource adapters must implement
 type Datasource interface {
-    // QueryNodes retrieves active node rows from the datasource
-    QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error)
-
     // QueryRows retrieves active node rows and the UIDs of the inactive ones, from one query.
     QueryRows(ctx context.Context, config QueryConfig) (QueryResult, error)
 
@@ -1613,14 +1610,13 @@ type QueryResult struct {
 }
 ```
 
-Implement three methods:
+Implement both methods:
 
 1. **`QueryRows()`**: read the rows from your datasource. The LynqHub controller calls this one.
    It uses `InactiveUIDs` to tell a deactivated row from a deleted one when it records why it
    deletes a LynqNode (`lynq.sh/delete-reason`, which [delete hooks](/docs/concepts/lifecycle-hooks)
    read as `.deleteReason`).
-2. **`QueryNodes()`**: the active rows only. Return `QueryRows(...).Active`.
-3. **`Close()`**: release resources (connections, files).
+2. **`Close()`**: release resources (connections, files).
 
 ### Step 2: Study the Shared Datasource Implementation [#step-2-study-the-shared-datasource-implementation]
 
@@ -1709,15 +1705,6 @@ func (a *YourAdapter) QueryRows(ctx context.Context, config QueryConfig) (QueryR
     }
 
     return result, nil
-}
-
-// QueryNodes returns the active rows only
-func (a *YourAdapter) QueryNodes(ctx context.Context, config QueryConfig) ([]NodeRow, error) {
-    result, err := a.QueryRows(ctx, config)
-    if err != nil {
-        return nil, err
-    }
-    return result.Active, nil
 }
 
 // Close closes the datasource connection
