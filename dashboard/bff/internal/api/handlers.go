@@ -340,7 +340,7 @@ func (h *Handler) GetFormDetails(w http.ResponseWriter, r *http.Request) {
 			extraMappings, _, _ := unstructured.NestedStringMap(hub.Object, "spec", "extraValueMappings")
 			defaultCount := len(variables)
 			for key := range extraMappings {
-				variables = append(variables, "."+key)
+				variables = append(variables, key)
 			}
 			sort.Strings(variables[defaultCount:])
 		}

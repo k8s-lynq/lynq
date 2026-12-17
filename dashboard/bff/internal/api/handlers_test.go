@@ -110,7 +110,7 @@ func TestFormDetailsListsHubMappingKeys(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &details); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"uid", "activate", "hubId", "templateRef", ".plan", ".region"}
+	want := []string{"uid", "activate", "hubId", "templateRef", "plan", "region"}
 	if !slices.Equal(details.Variables, want) {
 		t.Errorf("variables = %v, want %v", details.Variables, want)
 	}
