@@ -26,6 +26,8 @@ and the three deliberately broken LynqForms of
 
 **Topology** draws Hub → Form → Node. A node's color is its status.
 
+The Dashboard hides Secret contents. The topology omits orphaned Secrets.
+
 <DashboardShot name="topology" alt="Lynq Dashboard Topology view. Two LynqHubs named customers: the one in namespace customers has 2 of 2 nodes ready, acme-web and gamma-web under the web LynqForm; the one in troubleshoot has 1 of 6 ready, under the typo, slow and settings LynqForms, and its failed nodes are red." />
 
 **Problems** dims everything healthy, so what needs you stands out.
@@ -130,7 +132,7 @@ The server (`/app/bff-server`) takes flags; the image runs it with `-mode cluste
 | Flag | Default | Description |
 |------|---------|-------------|
 | `-mode` | `local` (image: `cluster`) | `local` reads a kubeconfig; `cluster` uses the Pod's ServiceAccount |
-| `-addr` | `:8080` | Address to listen on |
+| `-addr` | `127.0.0.1:8080` in local mode, `:8080` in cluster mode | Address to listen on |
 | `-kubeconfig` | `$KUBECONFIG`, then `~/.kube/config` | Kubeconfig path (local mode) |
 | `-context` | current context | Kubeconfig context (local mode) |
 
@@ -258,7 +260,7 @@ rules:
     verbs: ["get", "list", "watch"]
   # Managed resources (read-only)
   - apiGroups: [""]
-    resources: ["services", "configmaps", "secrets", "persistentvolumeclaims", "serviceaccounts", "events", "namespaces"]
+    resources: ["services", "configmaps", "persistentvolumeclaims", "serviceaccounts", "events", "namespaces"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["apps"]
     resources: ["deployments", "statefulsets", "daemonsets"]
