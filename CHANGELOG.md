@@ -4,6 +4,9 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+### Fixed
+- Lynq quotes MySQL table and column names in queries to prevent SQL injection through a LynqHub's table and value mappings. Queries now fail if `mysql.table` contains a backtick-quoted name or a SQL expression such as a subquery. Set `mysql.table` to the table name or `database.table` without backticks.
+
 ## [1.3.0] - 2026-12-14
 
 ### Added

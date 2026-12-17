@@ -36,22 +36,32 @@ func TestPlanSQL(t *testing.T) {
 		{
 			name: "required columns only",
 			m:    Mappings{Table: "nodes", UID: "id", Activate: "active"},
-			want: "SELECT `id`, `active` FROM nodes",
+			want: "SELECT `id`, `active` FROM `nodes`",
 		},
 		{
 			name: "hostOrUrl between uid and activate",
 			m:    Mappings{Table: "nodes", UID: "id", HostOrURL: "url", Activate: "active"},
-			want: "SELECT `id`, `url`, `active` FROM nodes",
+			want: "SELECT `id`, `url`, `active` FROM `nodes`",
 		},
 		{
 			name: "extra columns sorted by variable name, not column name",
 			m:    Mappings{Table: "nodes", UID: "id", Activate: "active", Extra: map[string]string{"region": "a_region", "plan": "z_plan"}},
-			want: "SELECT `id`, `active`, `z_plan`, `a_region` FROM nodes",
+			want: "SELECT `id`, `active`, `z_plan`, `a_region` FROM `nodes`",
 		},
 		{
 			name: "special characters stay inside backticks",
-			m:    Mappings{Table: "t", UID: "user.id", Activate: "node-active"},
-			want: "SELECT `user.id`, `node-active` FROM t",
+			m:    Mappings{Table: "t", UID: "user.id", Activate: "node`active"},
+			want: "SELECT `user.id`, `node``active` FROM `t`",
+		},
+		{
+			name: "database-qualified table",
+			m:    Mappings{Table: "db.nodes", UID: "id", Activate: "active"},
+			want: "SELECT `id`, `active` FROM `db`.`nodes`",
+		},
+		{
+			name: "spaces and keywords stay inside the table identifier",
+			m:    Mappings{Table: "nodes` UNION archive", UID: "id", Activate: "active"},
+			want: "SELECT `id`, `active` FROM `nodes`` UNION archive`",
 		},
 	}
 	for _, tt := range tests {
