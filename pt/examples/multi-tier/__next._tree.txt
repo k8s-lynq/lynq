@@ -7,4 +7,4 @@
 3:[["children",{"s":{"n":"slug","t":"oc","k":"multi-tier","s":[]},"h":65632,"c":"$Q4"}]]
 2:[["children",{"s":"examples","h":131136,"c":"$Q3"}]]
 1:[["children",{"s":{"n":"lang","t":"d","k":"pt","s":["api","blog","changelog","compare","docs","examples","feed.xml","llms-full.txt","llms.mdx","llms.txt","notices","og","og-image.png","playground","roadmap"]},"h":196640,"c":"$Q2"}]]
-0:{"b":"ic7ULJd64r44e26kmjEPu","t":{"t":{"s":"","h":131152,"c":"$Q1"}}}
+0:{"b":"lZVmGYx7U9mBx7n_bBZGE","t":{"t":{"s":"","h":131152,"c":"$Q1"}}}
