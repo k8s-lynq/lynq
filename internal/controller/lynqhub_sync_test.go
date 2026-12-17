@@ -19,9 +19,12 @@ package controller
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -29,6 +32,8 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
+	"github.com/k8s-lynq/lynq/internal/datasource"
+	"github.com/k8s-lynq/lynq/internal/metrics"
 )
 
 // LynqHub sync behavior, driven by hub syncs over a fake datasource table (hub_harness_test.go).
@@ -152,12 +157,12 @@ func TestHubSync_RowAndFormTransitions(t *testing.T) {
 				{
 					desc: "truthy and falsy rows",
 					rows: []tableRow{
-						row("t-1", "1"), row("t-true", "true"), row("t-TRUE", "TRUE"), row("t-True", "True"),
-						row("t-yes", "yes"), row("t-YES", "YES"), row("t-Yes", "Yes"),
+						row("t-1", "1"), row("t-true", "true"), row("t-true-upper", "TRUE"), row("t-true-title", "True"),
+						row("t-yes", "yes"), row("t-yes-upper", "YES"), row("t-yes-title", "Yes"),
 						row("f-0", "0"), row("f-false", "false"), row("f-empty", ""), row("f-no", "no"),
 						row("f-on", "on"), row("f-space", " true"), {"id": "f-null"},
 					},
-					wantNodes:   []string{"t-1-f", "t-TRUE-f", "t-True-f", "t-YES-f", "t-Yes-f", "t-true-f", "t-yes-f"},
+					wantNodes:   []string{"t-1-f", "t-true-f", "t-true-title-f", "t-true-upper-f", "t-yes-f", "t-yes-title-f", "t-yes-upper-f"},
 					wantDesired: 7, wantReferencing: 1,
 				},
 			},
@@ -534,18 +539,34 @@ func TestHubSync_QueryErrors(t *testing.T) {
 			h.mustSync()
 			before := h.nodeNames()
 			require.Len(t, before, len(tt.existing))
+			var wantFailed int32
+			if len(before) > 0 {
+				h.markNode(before[0], markFailed)
+				wantFailed = 1
+			}
+			if len(before) > 1 {
+				h.markNode(before[1], markReady)
+			}
+			h.mustSync()
+			beforeStatus := h.getHub().Status
+			require.Equal(t, wantFailed, beforeStatus.Failed)
+			beforeMetrics := testutil.ToFloat64(metrics.HubFailed.WithLabelValues(harnessHub, harnessNamespace))
 			// More rows arrive, so a sync that went through would create nodes.
 			h.table.setRows(append(append([]tableRow{}, tt.existing...), row("new", "1"))...)
 
 			tt.breakIt(h)
-			events, err := h.sync()
+			events, result, err := h.sync()
 
-			require.Error(t, err)
-			assert.Contains(t, err.Error(), tt.wantInErr)
+			require.NoError(t, err)
+			assert.Equal(t, 30*time.Second, result.RequeueAfter)
 			assert.Equal(t, before, h.nodeNames(), "a failed query must not create or delete nodes")
 			hub := h.getHub()
-			assert.Equal(t, int32(0), hub.Status.Desired)
-			assert.Equal(t, int32(1), hub.Status.ReferencingTemplates)
+			assert.Equal(t, beforeStatus.Desired, hub.Status.Desired)
+			assert.Equal(t, beforeStatus.Ready, hub.Status.Ready)
+			assert.Equal(t, beforeStatus.Failed, hub.Status.Failed)
+			assert.Equal(t, beforeStatus.ReferencingTemplates, hub.Status.ReferencingTemplates)
+			assert.Equal(t, beforeStatus.ObservedGeneration, hub.Status.ObservedGeneration)
+			assert.Equal(t, beforeMetrics, testutil.ToFloat64(metrics.HubFailed.WithLabelValues(harnessHub, harnessNamespace)))
 			ready := meta.FindStatusCondition(hub.Status.Conditions, "Ready")
 			require.NotNil(t, ready)
 			assert.Equal(t, metav1.ConditionFalse, ready.Status)
@@ -553,6 +574,8 @@ func TestHubSync_QueryErrors(t *testing.T) {
 			require.Len(t, events, 1)
 			assert.Contains(t, events[0], "Warning DatabaseQueryFailed")
 			assert.Contains(t, events[0], tt.wantInErr)
+			h.mustSync()
+			assert.Equal(t, hub.ResourceVersion, h.getHub().ResourceVersion, "repeated outages must not rewrite hub status")
 
 			tt.fixIt(h)
 			h.mustSync()
@@ -561,6 +584,85 @@ func TestHubSync_QueryErrors(t *testing.T) {
 			hub = h.getHub()
 			assert.True(t, meta.IsStatusConditionTrue(hub.Status.Conditions, "Ready"))
 			assert.Equal(t, int32(len(want)), hub.Status.Desired)
+		})
+	}
+}
+
+func TestHubSync_RejectsUnusableDatasourceRows(t *testing.T) {
+	longUID := strings.Repeat("a", 64)
+	tooLongWithForm := strings.Repeat("b", 62)
+	tests := []struct {
+		name     string
+		rows     []tableRow
+		rejected []string
+	}{
+		{
+			name:     "invalid UIDs and generated names are skipped",
+			rows:     []tableRow{{"active": "1"}, row("Upper", "1"), row("under_score", "1"), row(longUID, "1"), row(tooLongWithForm, "1")},
+			rejected: []string{`UID ""`, `UID "Upper"`, `UID "under_score"`, fmt.Sprintf("UID %q", longUID), fmt.Sprintf("UID %q for LynqForm", tooLongWithForm)},
+		},
+		{
+			name:     "all active copies of a duplicate UID are skipped",
+			rows:     []tableRow{row("dup", "1"), row("dup", "true"), row("valid", "0")},
+			rejected: []string{`UID "dup"`},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHubHarness(t)
+			h.setForms("f", "g")
+			rows := append(tt.rows, row("valid", "1"))
+			h.table.setRows(rows...)
+			first := checkRejectedHubRows(t, h, tt.rejected)
+			slices.Reverse(rows)
+			h.table.setRows(rows...)
+			assert.Equal(t, first, checkRejectedHubRows(t, h, tt.rejected))
+		})
+	}
+}
+
+func checkRejectedHubRows(t *testing.T, h *hubHarness, rejected []string) string {
+	t.Helper()
+	events := h.mustSync()
+	assert.Equal(t, []string{"valid-f", "valid-g"}, h.nodeNames())
+	assert.Equal(t, int32(2), h.getHub().Status.Desired)
+	require.Len(t, events, 1)
+	assert.Contains(t, events[0], "Warning InvalidDatasourceRows")
+	for _, entry := range rejected {
+		assert.Contains(t, events[0], entry)
+	}
+	return events[0]
+}
+
+func TestHubSync_KeepsExistingNodesForRejectedRows(t *testing.T) {
+	longUID := strings.Repeat("a", 62)
+	for _, tt := range []struct {
+		name string
+		uid  string
+		rows []tableRow
+	}{
+		{name: "an existing UID becomes duplicated", uid: "tenant", rows: []tableRow{row("tenant", "true"), row("tenant", "yes")}},
+		{name: "an existing name exceeds 63 characters", uid: longUID, rows: []tableRow{row(longUID, "true")}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHubHarness(t)
+			h.setForms("f")
+			// Seed the node that the hub could create before validating names and duplicates.
+			require.NoError(t, h.hub.createLynqNode(h.ctx, h.getHub(), h.getForm("f"), datasource.NodeRow{UID: tt.uid, Activate: "1"}))
+			name := tt.uid + "-f"
+			before := h.getNode(name)
+			h.table.setRows(append(tt.rows, row("valid", "1"))...)
+
+			events := h.mustSync()
+			require.Len(t, events, 1)
+			assert.Contains(t, events[0], "Warning InvalidDatasourceRows")
+			assert.ElementsMatch(t, []string{name, "valid-f"}, h.nodeNames())
+			assert.Equal(t, before, h.getNode(name))
+			assert.Equal(t, int32(1), h.getHub().Status.Desired)
+
+			h.table.setRows(row("valid", "1"), row(tt.uid, "0"))
+			h.mustSync()
+			assert.Equal(t, []string{"valid-f"}, h.nodeNames())
 		})
 	}
 }

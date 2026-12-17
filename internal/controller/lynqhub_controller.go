@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +35,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/tools/record"
 	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -133,8 +135,8 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 
 	// Parse syncInterval
 	syncInterval, err := time.ParseDuration(registry.Spec.Source.SyncInterval)
-	if err != nil {
-		logger.Error(err, "Invalid syncInterval", "syncInterval", registry.Spec.Source.SyncInterval)
+	if err != nil || syncInterval <= 0 {
+		logger.Info("Using default for invalid syncInterval", "syncInterval", registry.Spec.Source.SyncInterval)
 		syncInterval = 30 * time.Second // Default
 	}
 
@@ -194,8 +196,8 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		logger.Error(err, "Failed to query database")
 		r.Recorder.Eventf(registry, corev1.EventTypeWarning, "DatabaseQueryFailed",
 			"Failed to query database: %v", err)
-		r.updateStatus(ctx, registry, int32(len(templates)), 0, 0, 0, false)
-		return ctrl.Result{RequeueAfter: syncInterval}, err
+		r.updateStatus(ctx, registry, 0, 0, 0, 0, false)
+		return ctrl.Result{RequeueAfter: syncInterval}, nil
 	}
 
 	// Get existing LynqNode CRs
@@ -205,31 +207,7 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return ctrl.Result{RequeueAfter: syncInterval}, err
 	}
 
-	// Build desired node set: key = {template-name}-{uid}
-	type NodeKey struct {
-		TemplateName string
-		UID          string
-	}
-	desired := make(map[NodeKey]struct {
-		Template *lynqv1.LynqForm
-		Row      datasource.NodeRow
-	})
-
-	for _, tmpl := range templates {
-		for _, row := range nodeRows {
-			key := NodeKey{
-				TemplateName: tmpl.Name,
-				UID:          row.UID,
-			}
-			desired[key] = struct {
-				Template *lynqv1.LynqForm
-				Row      datasource.NodeRow
-			}{
-				Template: tmpl,
-				Row:      row,
-			}
-		}
-	}
+	desired, activeUIDs := r.desiredNodes(registry, templates, nodeRows)
 
 	// Build template lookup map for shouldUpdateLynqNode (avoids per-node API calls)
 	templateMap := make(map[string]*lynqv1.LynqForm, len(templates))
@@ -238,10 +216,10 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	}
 
 	// Build existing node map: key = {template-name}-{uid}
-	existing := make(map[NodeKey]*lynqv1.LynqNode)
+	existing := make(map[hubNodeKey]*lynqv1.LynqNode)
 	for i := range existingNodes.Items {
 		node := &existingNodes.Items[i]
-		key := NodeKey{
+		key := hubNodeKey{
 			TemplateName: node.Spec.TemplateRef,
 			UID:          node.Spec.UID,
 		}
@@ -313,21 +291,17 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		}
 	}
 
-	// Delete nodes no longer in desired set
-	// This handles:
-	// 1. Rows deleted from database
-	// 2. Rows with activate=false
-	// 3. Templates deleted/changed
+	// An active row keeps its existing node even when validation skips the pair.
 	inactiveUIDs := make(map[string]struct{}, len(queryResult.InactiveUIDs))
 	for _, uid := range queryResult.InactiveUIDs {
 		inactiveUIDs[uid] = struct{}{}
 	}
 	deletedCount := 0
 	for key, node := range existing {
-		if _, stillExists := desired[key]; !stillExists {
+		if activeUIDs[key.UID] == 0 || templateMap[key.TemplateName] == nil {
 			reason := nodeDeleteReason(key.TemplateName, key.UID, templateMap, inactiveUIDs)
 
-			logger.Info("Deleting LynqNode (no longer in desired set)",
+			logger.Info("Deleting LynqNode",
 				"node", node.Name,
 				"template", key.TemplateName,
 				"uid", key.UID,
@@ -359,13 +333,63 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 
 	// Update status (reuse already-fetched node list instead of a separate LIST call)
 	readyCount, failedCount := countNodeStatusFromList(existingNodes)
-	totalDesired := int32(len(templates)) * int32(len(nodeRows))
+	totalDesired := int32(len(desired))
 	r.updateStatus(ctx, registry, int32(len(templates)), totalDesired, readyCount, failedCount, true)
 
 	return ctrl.Result{RequeueAfter: syncInterval}, nil
 }
 
-// nodeDeleteReason says why a LynqNode left the desired set: its LynqForm no longer references
+type hubNodeKey struct {
+	TemplateName string
+	UID          string
+}
+
+type hubDesiredNode struct {
+	Template *lynqv1.LynqForm
+	Row      datasource.NodeRow
+}
+
+func (r *LynqHubReconciler) desiredNodes(registry *lynqv1.LynqHub, templates []*lynqv1.LynqForm, nodeRows []datasource.NodeRow) (map[hubNodeKey]hubDesiredNode, map[string]int) {
+	desired := make(map[hubNodeKey]hubDesiredNode)
+	uidCounts := make(map[string]int, len(nodeRows))
+	for _, row := range nodeRows {
+		uidCounts[row.UID]++
+	}
+	rejected := make(map[string]struct{})
+	for _, row := range nodeRows {
+		if uidCounts[row.UID] > 1 || len(row.UID) > validation.DNS1123LabelMaxLength || len(validation.IsDNS1123Subdomain(row.UID)) != 0 {
+			rejected[fmt.Sprintf("UID %q", row.UID)] = struct{}{}
+			continue
+		}
+		for _, tmpl := range templates {
+			name := render.NodeName(row.UID, tmpl.Name)
+			if len(name) > validation.DNS1123LabelMaxLength || len(validation.IsDNS1123Subdomain(name)) != 0 {
+				rejected[fmt.Sprintf("UID %q for LynqForm %q", row.UID, tmpl.Name)] = struct{}{}
+				continue
+			}
+			key := hubNodeKey{
+				TemplateName: tmpl.Name,
+				UID:          row.UID,
+			}
+			desired[key] = hubDesiredNode{
+				Template: tmpl,
+				Row:      row,
+			}
+		}
+	}
+	if len(rejected) > 0 {
+		entries := make([]string, 0, len(rejected))
+		for entry := range rejected {
+			entries = append(entries, entry)
+		}
+		slices.Sort(entries)
+		r.Recorder.Eventf(registry, corev1.EventTypeWarning, "InvalidDatasourceRows",
+			"Skipped invalid or duplicate datasource entries: %s", strings.Join(entries, ", "))
+	}
+	return desired, uidCounts
+}
+
+// nodeDeleteReason says why a LynqNode is being deleted: its LynqForm no longer references
 // the hub, its row is still there but inactive, or its row is gone.
 func nodeDeleteReason(formName, uid string, forms map[string]*lynqv1.LynqForm, inactiveUIDs map[string]struct{}) string {
 	if _, linked := forms[formName]; !linked {
@@ -1153,11 +1177,6 @@ func countNodeStatusFromList(nodes *lynqv1.LynqNodeList) (int32, int32) {
 func (r *LynqHubReconciler) updateStatus(ctx context.Context, registry *lynqv1.LynqHub, referencingTemplates, desired, ready, failed int32, synced bool) {
 	logger := log.FromContext(ctx)
 
-	// Record metrics first (these don't depend on the status update)
-	metrics.HubDesired.WithLabelValues(registry.Name, registry.Namespace).Set(float64(desired))
-	metrics.HubReady.WithLabelValues(registry.Name, registry.Namespace).Set(float64(ready))
-	metrics.HubFailed.WithLabelValues(registry.Name, registry.Namespace).Set(float64(failed))
-
 	// Retry status update on conflict
 	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		// Get the latest version of the registry
@@ -1171,11 +1190,16 @@ func (r *LynqHubReconciler) updateStatus(ctx context.Context, registry *lynqv1.L
 		statusBefore := latest.Status.DeepCopy()
 
 		// Update status fields
-		latest.Status.ReferencingTemplates = referencingTemplates
-		latest.Status.Desired = desired
-		latest.Status.Ready = ready
-		latest.Status.Failed = failed
-		latest.Status.ObservedGeneration = latest.Generation
+		if synced {
+			latest.Status.ReferencingTemplates = referencingTemplates
+			latest.Status.Desired = desired
+			latest.Status.Ready = ready
+			latest.Status.Failed = failed
+			latest.Status.ObservedGeneration = latest.Generation
+		}
+		metrics.HubDesired.WithLabelValues(registry.Name, registry.Namespace).Set(float64(latest.Status.Desired))
+		metrics.HubReady.WithLabelValues(registry.Name, registry.Namespace).Set(float64(latest.Status.Ready))
+		metrics.HubFailed.WithLabelValues(registry.Name, registry.Namespace).Set(float64(latest.Status.Failed))
 
 		// Prepare condition — use meta.SetStatusCondition to preserve LastTransitionTime
 		conditionStatus := metav1.ConditionTrue

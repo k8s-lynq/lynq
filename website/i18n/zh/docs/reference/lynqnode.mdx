@@ -1,7 +1,7 @@
 ---
 title: "LynqNode API 参考"
 description: "LynqNode CRD 的 API 参考：自动生成的 spec、status condition、readyResources、appliedResources 和生命周期注解。"
-source: "91746a90a203"
+source: "e51abae11e8d"
 ---
 **Kind：** `LynqNode`  
 **API 版本：** `operator.lynq.sh/v1`  
@@ -196,7 +196,7 @@ LynqHub 为每个 `activeRow × referencingForm` 组合创建一个 LynqNode。�
 
 ### 定期调谐 [#periodic-reconciliation]
 
-LynqNode 控制器每 30 秒重新入队一次，检查子资源的状态变化，例如 Deployment 是否就绪。再加上对 14 种资源的 watch，status 会在约 30 秒内反映实际状态。
+健康的 LynqNode 在每 10 分钟一次的强制重新应用时接受定期检查。等待资源就绪或重试应用时，每 30 秒检查一次。钩子可以要求提前检查。 收到子资源的 watch 事件时也会触发调谐。
 
 ## kubectl 参考 [#kubectl-reference]
 

@@ -1,7 +1,7 @@
 ---
 title: "Glossaire"
 description: "Les termes propres à Lynq et les notions Kubernetes employées dans cette documentation : CRD, labels, annotations, politiques et fonctions de template."
-source: "db35af8cc604"
+source: "c796621f7a8b"
 ---
 Les termes employés dans cette documentation, dans l’ordre alphabétique de leur nom anglais. Chacun renvoie à la page qui l’explique en détail.
 
@@ -41,7 +41,7 @@ Les termes employés dans cette documentation, dans l’ordre alphabétique de l
 
 **DeletionPolicy** : ce que devient une ressource donnée quand son LynqNode est supprimé. Avec `Delete` (par défaut), Lynq pose une `ownerReference` et le garbage collector de Kubernetes supprime la ressource. Avec `Retain`, Lynq la suit par des labels et la laisse dans le cluster. La politique est évaluée à la création, pas à la suppression. → [Politiques](/docs/concepts/policies)
 
-**drift detection (détection de la dérive)** : repérer et corriger les modifications faites à la main sur les ressources gérées. Lynq réagit aux événements de watch des ressources enfants, réapplique toutes les ressources toutes les 10 minutes (la réapplication forcée) et remet chaque LynqNode en file toutes les 30 secondes pour rafraîchir son status.
+**drift detection (détection de la dérive)** : repérer et corriger les modifications manuelles apportées aux ressources gérées. Lynq réagit aux événements de watch des ressources enfants et réapplique les ressources toutes les 10 minutes.
 
 ---
 
@@ -126,7 +126,7 @@ Les termes employés dans cette documentation, dans l’ordre alphabétique de l
 
 **RecordOps** : le nom que donne Lynq au fait de modifier l’infrastructure par des opérations sur les lignes d’une base (INSERT, UPDATE, DELETE). Voir [Infrastructure as Data](#i).
 
-**reconciliation (réconciliation)** : la boucle qui compare l’état voulu (templates et lignes de la base) à celui du cluster et applique la différence. Elle est déclenchée par une synchronisation avec la base, un changement de CRD, un changement d’une ressource enfant ou la remise en file périodique, toutes les 30 secondes.
+**reconciliation (réconciliation)** : la boucle qui compare l’état souhaité (templates et lignes de la base) à celui du cluster et applique les différences. Les synchronisations, les changements des ressources personnalisées ou de leurs enfants et les vérifications planifiées la déclenchent.
 
 **revision (révision)** : l’état voulu d’un LynqNode : ses ressources, ses hooks d’apply et les valeurs de sa ligne. Modifier le LynqForm ou la ligne crée une nouvelle révision ; la réapplication forcée périodique et la correction de la dérive, non. Les hooks d’apply s’exécutent une fois par révision. Voir [Hooks de cycle de vie](/docs/concepts/lifecycle-hooks).
 

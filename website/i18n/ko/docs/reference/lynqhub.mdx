@@ -1,7 +1,7 @@
 ---
 title: "LynqHub API 레퍼런스"
 description: "LynqHub CRD 레퍼런스입니다. spec.source의 데이터베이스 연결, syncInterval, valueMappings, status 필드, 여러 LynqForm을 연결하는 방식을 설명합니다."
-source: "36f2607d65c5"
+source: "df26d05d871e"
 ---
 **Kind:** `LynqHub`  
 **API 버전:** `operator.lynq.sh/v1`  
@@ -67,7 +67,7 @@ spec:
 
 ### `spec.source.syncInterval` [#specsourcesyncinterval]
 
-`<number><unit>` 형식의 문자열이며, 단위는 `s`, `m`, `h` 중 하나입니다. 생략하면 `30s`입니다.
+`syncInterval`에는 0으로 시작하지 않는 양의 정수 뒤에 `s`, `m`, `h` 중 하나를 붙입니다. 기본값은 `30s`입니다.
 
 | 값 | 의미 |
 |-------|---------|
@@ -104,7 +104,7 @@ extraValueMappings:
 status:
   observedGeneration: int64
   referencingTemplates: int32        # Number of LynqForms referencing this hub
-  desired: int32                     # referencingTemplates × activeRows
+  desired: int32                     # validFormRowPairs
   ready: int32                       # LynqNodes with Ready=True
   failed: int32                      # LynqNodes with reconciliation failures
   conditions:
@@ -118,12 +118,12 @@ status:
 ### `status.desired` 계산 [#statusdesired-calculation]
 
 ```
-desired = referencingTemplates × activeRows
+desired = count(validFormRowPairs)
 ```
 
-활성 행이 3개이고 참조하는 LynqForm이 2개인 허브는 `desired: 6`입니다.
+허브는 자신을 참조하는 LynqForm과 활성 행의 유효한 조합마다 LynqNode 하나를 `desired`에 집계합니다. UID와 생성된 `{uid}-{form}` 이름은 소문자 DNS 서브도메인 형식을 따르고 63자 이하여야 합니다. LynqHub는 잘못된 UID, 같은 UID를 가진 모든 활성 행, 잘못된 LynqNode 이름이 되는 행과 폼 조합을 건너뜁니다. 동기화 중 이런 항목을 찾으면 `InvalidDatasourceRows` 경고를 한 번 남깁니다. 건너뛴 조합의 기존 LynqNode는 그대로 둡니다.
 
-이 조합에 해당하지 않는 LynqNode는 허브가 삭제합니다. 삭제하기 전에 허브는 사유를 `lynq.sh/delete-reason` 어노테이션에 기록합니다. 값은 `row-deleted`, `deactivated`, `form-unlinked` 중 하나이며, [삭제 훅](/docs/concepts/lifecycle-hooks)에서는 `.deleteReason`으로 읽습니다.
+허브는 해당 행이 사라지거나 비활성화되거나, LynqForm이 허브를 더 이상 참조하지 않을 때 LynqNode를 삭제합니다. 삭제하기 전에 허브는 사유를 `lynq.sh/delete-reason` 어노테이션에 기록합니다. 값은 `row-deleted`, `deactivated`, `form-unlinked` 중 하나이며, [삭제 훅](/docs/concepts/lifecycle-hooks)에서는 `.deleteReason`으로 읽습니다.
 
 ### Ready 컨디션 사유 [#ready-condition-reasons]
 
@@ -132,13 +132,13 @@ desired = referencingTemplates × activeRows
 | `DatabaseConnected` | True | 매니저가 데이터소스를 조회했습니다 |
 | `DatabaseConnectionFailed` | False | 매니저가 데이터소스에 연결하거나 쿼리를 끝내지 못했습니다 |
 
-조회에 실패하면 `DatabaseQueryFailed` 경고 이벤트를 남기고 기존 LynqNode를 그대로 둡니다. 조회에 성공했는데 활성 행이 하나도 없으면 LynqNode가 삭제될 수 있습니다.
+조회에 실패하면 `Ready=False`로 설정하고 `DatabaseQueryFailed`를 기록합니다. 기존 노드와 마지막으로 집계한 노드 수를 유지하며 `syncInterval` 뒤에 재시도합니다.
 
 ## 검증 [#validation]
 
-Admission 웹훅은 다음을 검사합니다.
+CRD 스키마와 Admission 웹훅은 다음 규칙을 검사합니다.
 - `spec.valueMappings`에는 `uid`와 `activate`가 있어야 합니다.
-- `spec.source.syncInterval`은 `^\d+(s|m|h)$`와 일치해야 합니다.
+- `spec.source.syncInterval`은 `^[1-9][0-9]*(s|m|h)$`와 일치해야 합니다.
 - 연결 블록은 `spec.source.type`과 일치하는 것 하나만 설정해야 합니다.
 
 ## 예제 [#example]

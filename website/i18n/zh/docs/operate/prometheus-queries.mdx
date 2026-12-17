@@ -1,7 +1,7 @@
 ---
 title: "Prometheus 查询示例"
 description: "Lynq 指标的 PromQL 查询：LynqNode 健康状况、冲突、失败、调谐性能、LynqHub 状态和容量。"
-source: "fd1f0283ab23"
+source: "a8c0cfa61aa8"
 ---
 这里的 PromQL 查询涵盖 LynqNode 健康状况、冲突、失败、调谐性能、LynqHub 状态和容量。
 
@@ -513,13 +513,13 @@ lynqnode_condition_status{type="Ready"} != 1 and lynqnode_condition_status{type=
 
 ### 重新入队监控 [#requeue-monitoring]
 
-每个 LynqNode 每 30 秒重新入队一次（`RequeueAfter: 30s`）。可以关注调谐频率和延迟：
+等待就绪或出现故障的 LynqNode 每 30 秒检查一次。运行中的钩子可以要求提前检查。 已就绪的节点会在下一个 10 分钟强制重新应用周期到期时再次调谐。 关注调谐频率和延迟。
 
 ```promql
-# Reconciliation frequency (should show ~2 per minute per node in v1.1.4+)
+# Reconciliations per second, grouped by result
 rate(lynqnode_reconcile_duration_seconds_count[5m])
 
-# P50 latency (should remain low due to fast requeue)
+# P50 reconciliation duration
 histogram_quantile(0.50, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
 
 # P95 latency (watch for spikes > 30s)

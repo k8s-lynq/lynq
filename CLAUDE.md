@@ -75,8 +75,8 @@ controller or adapter; `website/scripts/check-wasm.mjs` compares the WebAssembly
 
 ## Invariants
 
-1. After a successful sync, `LynqHub.status.desired` = referencing LynqForms × active rows. A failed
-   query sets `Ready=False` and keeps every LynqNode; never treat it as "no rows".
+1. After a successful sync, `LynqHub.status.desired` counts valid pairs of referencing LynqForms
+   and active rows. A failed query sets `Ready=False` and keeps every LynqNode and the last counts.
 2. A LynqNode is Ready only when every resource is Ready and its apply hooks, if any, succeeded. It
    is Degraded only when an operator must act: failure, conflict, failed hook, or a template,
    variable or dependency error. Not ready yet is `Ready=False` with `Degraded=False`.

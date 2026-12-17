@@ -1,7 +1,7 @@
 ---
 title: "Optimiser les performances"
 description: "Régler Lynq pour des centaines de LynqNodes : intervalle de synchronisation, délais de readiness, politique de création, structure des templates, limites de ressources et métriques à surveiller."
-source: "04764ec32e40"
+source: "0e0910683a47"
 ---
 Pour faire tourner des centaines de LynqNodes, réglez l’intervalle de synchronisation, les délais de readiness, la structure des templates et les ressources du contrôleur.
 
@@ -10,7 +10,7 @@ Pour faire tourner des centaines de LynqNodes, réglez l’intervalle de synchro
 Quatre mécanismes déclenchent une réconciliation :
 
 1. **Événements** : les watches `Owns()` se déclenchent quand une ressource enfant change de spec ou d’annotation (hors `lynq.sh/*`), et quand le LynqNode change.
-2. **Remise en file périodique (30 secondes)** : chaque LynqNode est remis en file toutes les 30 secondes. L’état des ressources enfants se retrouve donc dans `readyResources` et `failedResources` en 30 secondes au plus.
+2. **Vérification périodique de l’état**. Les LynqNodes en attente ou en échec sont vérifiés toutes les 30 secondes. Un hook en cours peut avancer la prochaine vérification.
 3. **Réapplication forcée (`ForceReapplyInterval`, 10 minutes)** : chaque LynqNode réapplique toutes ses ressources enfants, sans chercher à savoir si l’apply est utile. Cela corrige la dérive que les watches ont manquée.
 4. **Synchronisation avec la source de données (`syncInterval`, 30 secondes par défaut)** : le LynqHub lit les lignes et met à jour ses LynqNodes.
 

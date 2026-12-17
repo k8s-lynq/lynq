@@ -1,7 +1,7 @@
 ---
 title: "Lebenszyklus der Ressourcen"
 description: "Wie Lynq Ressourcen im Detail verwaltet: Tracking-Labels, Orphan-Markierungen, Finalizer, Ressourcen in anderen Namespaces und Watch-Prädikate."
-source: "4332aa0ebcab"
+source: "098751bba41a"
 ---
 Lynq behält seine Ressourcen mit Labels, Annotationen, Owner References und Finalizern im Blick. Damit räumt es sie auf, behält sie oder übernimmt sie wieder, auch in anderen Namespaces.
 
@@ -215,7 +215,7 @@ Beide Watches nutzen dasselbe Prädikat. Es lässt eine Änderung durch, wenn si
 
 Alles andere verwirft es: eine Änderung nur an `resourceVersion`, eine neu geschriebene `lynq.sh/*`-Annotation oder eine Statusänderung bei einem anderen Ressourcentyp.
 
-Außerdem kommt jeder LynqNode alle 30 Sekunden wieder in die Queue. Meldet kein Watch-Event eine Statusänderung an einer untergeordneten Ressource (zum Beispiel dass ein Deployment Ready wird), erreicht sie den LynqNode trotzdem innerhalb von 30 Sekunden.
+Bei einem fehlerfreien LynqNode findet die regelmäßige Prüfung zusammen mit dem Force-Reapply im 10-Minuten-Takt statt. Solange eine Ressource noch nicht Ready ist oder erneut angewendet wird, prüft der Controller alle 30 Sekunden. Hooks können eine frühere Prüfung anfordern. Auch Watch-Events untergeordneter Ressourcen lösen einen Reconcile aus.
 
 ---
 

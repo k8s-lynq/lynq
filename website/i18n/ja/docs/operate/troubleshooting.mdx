@@ -1,7 +1,7 @@
 ---
 title: "トラブルシューティング"
 description: "Lynq の問題を症状から調べる方法。TLS のエラー、LynqHub の同期の失敗、LynqNode が作成されない問題、リソースのライフサイクルの問題、パフォーマンスを取り上げます。"
-source: "35e25c3e663f"
+source: "61aeb46700c4"
 ---
 当てはまる症状の節を開き、診断の手順に沿って調べます。
 
@@ -84,7 +84,7 @@ status:
     status: "True"
     reason: DatabaseConnected
     message: "Successfully connected to database and queried node data"
-  desired: 10          # activeRows × referencingForms
+  desired: 10          # Valid pairs of active rows and referencing LynqForms
   ready: 10
   referencingTemplates: 2
 ```
@@ -260,7 +260,7 @@ deployments:
     timeoutSeconds: 600  # default is 300
 ```
 
-すべてのリソースが Ready になると、`Ready` コンディションは `True` に戻ります。LynqNode の status は30秒ごとに更新されます。監視している子リソースの変更を検知したときにも更新されます。
+すべてのリソースが Ready になると、`Ready` コンディションは `True` に戻ります。待機中は、監視イベントの受信時と30秒ごとに状態を確認します。
 
 ### 症状：`Resource not ready after timeout` と表示される [#symptom-resource-not-ready-after-timeout]
 

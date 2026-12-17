@@ -40,6 +40,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/tools/record"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -50,6 +51,61 @@ import (
 )
 
 const scenarioNodeName = "test-node"
+
+func TestLynqNodeRequeuesAtTheDriftDeadlineWhenReady(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		ready     bool
+		regressed bool
+		hooks     bool
+		want      time.Duration
+	}{
+		{name: "deployment waiting for readiness", want: 30 * time.Second},
+		{name: "deployment ready with synced hooks", ready: true, hooks: true, want: ForceReapplyInterval - 2*time.Minute},
+		{name: "deployment regressed after becoming ready", ready: true, regressed: true, want: 30 * time.Second},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			const deployName = "workload"
+			spec := lynqv1.LynqNodeSpec{Deployments: []lynqv1.TResource{scenarioDeployment("workload", deployName, true, 300)}}
+			if tt.hooks {
+				spec.Hooks = &lynqv1.LifecycleHooks{PreApply: []lynqv1.THook{{ID: "migrate", Spec: hookJobSpec("migrate")}}}
+			}
+			s := newNodeSpecScenario(t, spec)
+			ctx := context.Background()
+			req := ctrl.Request{NamespacedName: s.key}
+			_, err := s.r.Reconcile(ctx, req)
+			require.NoError(t, err)
+			node := s.node()
+			node.Status.LastFullReconcileAt = &metav1.Time{Time: time.Now().Add(-2 * time.Minute)}
+			if tt.hooks {
+				revision := nodeRevision(node)
+				node.Status.Hooks = &lynqv1.HookStatus{Phase: lynqv1.HookPhaseSynced, Revision: revision, CompletedRevision: revision}
+			}
+			require.NoError(t, s.client.Status().Update(ctx, node))
+			_, err = s.r.Reconcile(ctx, req)
+			require.NoError(t, err)
+			if tt.ready {
+				s.setDeploymentAvailable(deployName, 1)
+				_, err = s.r.Reconcile(ctx, req)
+				require.NoError(t, err)
+				require.Equal(t, metav1.ConditionTrue, conditionOf(s.node(), ConditionTypeReady).Status)
+			}
+			if tt.regressed {
+				dep := s.deployment(deployName)
+				dep.Status.ReadyReplicas = 0
+				dep.Status.AvailableReplicas = 0
+				require.NoError(t, s.client.Status().Update(ctx, dep))
+			}
+
+			result, err := s.r.Reconcile(ctx, req)
+			require.NoError(t, err)
+			require.InDelta(t, tt.want.Seconds(), result.RequeueAfter.Seconds(), 2)
+			if tt.regressed {
+				require.Equal(t, metav1.ConditionFalse, conditionOf(s.node(), ConditionTypeDegraded).Status)
+			}
+		})
+	}
+}
 
 // nodeSpecScenario is a LynqNode with a resolved spec in a fake cluster, reconciled through
 // reconcileSpec so that its status is persisted the way the controller persists it.

@@ -1,7 +1,7 @@
 ---
 title: "Architecture"
 description: "Lynq exécute un contrôleur par CRD et écrit chaque ressource avec Server-Side Apply. Réconciliation, correction de la dérive, suivi des ressources et réglages de performance."
-source: "2eec69eb5238"
+source: "ba987ae08d40"
 ---
 Lynq se compose de trois contrôleurs, un par CRD, et d’un moteur d’apply qui écrit chaque ressource avec Server-Side Apply. Le contrôleur LynqHub transforme les lignes en LynqNodes, et le contrôleur LynqNode transforme chaque LynqNode en ressources.
 
@@ -92,8 +92,8 @@ sequenceDiagram
 Il se synchronise avec la base à chaque `spec.source.syncInterval` (30 s par défaut) :
 
 1. Il interroge la source de données externe et ne garde que les lignes où `activate` est vrai.
-2. Il calcule l’ensemble de LynqNodes voulu : `referencingForms × activeRows`.
-3. Il crée les LynqNodes manquants, met à jour les existants et supprime ceux en trop. Avant de supprimer un LynqNode, il en inscrit la raison dans `lynq.sh/delete-reason` (`row-deleted`, `deactivated` ou `form-unlinked`), que les hooks de suppression lisent dans `.deleteReason`.
+2. Calcule les LynqNodes souhaités à partir des combinaisons valides de lignes actives et de LynqForms qui référencent le hub.
+3. Il crée ou met à jour les LynqNodes des combinaisons valides et laisse en l’état ceux des combinaisons ignorées. Il supprime un nœud si sa ligne disparaît ou devient inactive, ou si son LynqForm cesse de référencer le hub. Avant de supprimer un LynqNode, il en inscrit la raison dans `lynq.sh/delete-reason` (`row-deleted`, `deactivated` ou `form-unlinked`), que les hooks de suppression lisent dans `.deleteReason`.
 4. Il enregistre des événements sur le LynqHub : `NodeDeleting`, `NodeDeleted`, `NodeDeletionFailed`.
 5. Il met à jour `status.{referencingTemplates, desired, ready, failed}`.
 
@@ -108,7 +108,7 @@ La syntaxe des templates Go est vérifiée plus tôt, par le webhook de validati
 
 ### Contrôleur LynqNode [#lynqnode-controller]
 
-C’est lui qui crée et met à jour les ressources. Il s’exécute quand un LynqNode est créé ou modifié, quand une ressource enfant change (watches `Owns()`), et toutes les 30 secondes :
+Le contrôleur intervient à la création ou à la modification d’un LynqNode, lorsqu’un watch signale un changement dans une ressource enfant et quand la vérification périodique arrive à échéance. Chaque réconciliation suit ces étapes.
 
 1. **Finalizer.** Lors d’une suppression, il exécute les hooks `preDelete`, nettoie les ressources, exécute les hooks `postDelete`, puis retire le finalizer (`lynqnode.operator.lynq.sh/finalizer`). Voir [Hooks de cycle de vie](/docs/concepts/lifecycle-hooks).
 2. **Rendu des templates.** Il génère le spec de chaque ressource avec les données du LynqNode.
@@ -196,7 +196,7 @@ Dans le même namespace, Lynq surveille 14 types de ressources avec `Owns()`. Da
 
 ### Remise en file [#requeue-strategy]
 
-Chaque LynqNode est aussi remis en file toutes les 30 secondes (`RequeueAfter: 30s`). Un changement de status qu’aucun événement de watch n’a signalé (un Deployment qui devient Ready) atteint donc le status du LynqNode en 30 secondes au plus.
+La vérification périodique d’un LynqNode en bon état suit le cycle de réapplication forcée de 10 minutes. En attendant qu’une ressource soit prête ou lors d’une nouvelle tentative d’application, la vérification a lieu toutes les 30 secondes. Les hooks peuvent avancer la prochaine vérification. Les événements de watch des ressources enfants déclenchent aussi une réconciliation.
 
 ## Voir aussi [#see-also]
 
