@@ -6,6 +6,7 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ### Fixed
 - The Dashboard blocks Secret reads, hides Secret template values, and omits orphaned Secrets from topology. The Helm dashboard role no longer grants access to Secrets. In local mode, the server now listens on `127.0.0.1:8080` by default. Use `-addr` to override the address.
+- Lynq quotes MySQL table and column names in queries to prevent SQL injection through a LynqHub's table and value mappings. Queries now fail if `mysql.table` contains a backtick-quoted name or a SQL expression such as a subquery. Set `mysql.table` to the table name or `database.table` without backticks.
 
 ## [1.3.0] - 2026-12-14
 
