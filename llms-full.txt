@@ -3807,6 +3807,12 @@ Template not working?
 **`function "unknownFunc" not defined`**
 
 - The function does not exist. Check the [Sprig docs](https://masterminds.github.io/sprig/) or [custom functions](/docs/guides/template-functions#built-in-custom-functions).
+- Lynq removed `env`, `expandenv` and `getHostByName`. Replace calls to these functions with values supplied by the datasource or with other supported template expressions.
+
+**`invalid targetNamespace`**
+
+- Check whether the rendered `targetNamespace` contains `{{`. Lynq uses row values as data and never evaluates them as templates. Fix the LynqForm or the mapped row value so it produces a namespace.
+- If an older LynqNode stores a namespace template that differs from the current LynqForm, the resource fails to render until Lynq applies the LynqForm update to that LynqNode. The update can wait for `maxSkew`.
 
 ---
 
@@ -5086,7 +5092,7 @@ env:
 
 ## Sprig Functions (200+) [#sprig-functions-200]
 
-The Sprig documentation lists every function: [https://masterminds.github.io/sprig/](https://masterminds.github.io/sprig/).
+See the [Sprig documentation](https://masterminds.github.io/sprig/) for the function list. Lynq removed `env`, `expandenv` and `getHostByName`. A template that calls any of them fails to render.
 
 ### String Functions [#string-functions]
 
@@ -5177,7 +5183,7 @@ Rendering happens in two places. When the LynqHub controller creates or updates 
 3. `labelsTemplate` becomes the labels map.
 4. `annotationsTemplate` becomes the annotations map.
 
-The resource `spec` stays a template in the LynqNode. The LynqNode controller renders every string value in it when it applies the resource, with variables rebuilt from the LynqNode's annotations.
+The resource `spec` stays a template in the LynqNode. The LynqNode controller renders its string values when it applies the resource, with variables rebuilt from the LynqNode's annotations. Lynq uses row values as data and never evaluates them as templates. If the rendered `targetNamespace` contains `{{`, the resource fails to render.
 
 ### 3. Resource Application [#3-resource-application]
 
@@ -5298,8 +5304,9 @@ If you know Go templates, you know the syntax. Lynq adds variables and functions
 - Every `nameTemplate`, `spec`, `labelsTemplate` and `annotationsTemplate` field in a LynqForm is a Go `text/template` string.
 - Variables come from the LynqHub row: `uid`, `activate`, and every key in `extraValueMappings`.
 - The Job `spec` of each hook in `spec.hooks` is a template too. It gets every node variable plus the hook variables (`.hook.stage`, `.hook.id`, `.hook.revision`, `.deleteReason`). See [Lifecycle Hooks](/docs/concepts/lifecycle-hooks).
-- Rendering happens twice. The LynqHub controller renders names, labels and annotations into the LynqNode. The LynqNode controller renders each `spec` when it applies the resource.
-- Templates can call the 200+ [Sprig functions](https://masterminds.github.io/sprig/) and the Lynq functions (`trunc63`, `toHost`, `sha1sum`, among others).
+- The LynqHub controller renders names, target namespaces, labels and annotations into the LynqNode. The LynqNode controller renders each `spec` when it applies the resource. Row values are data, and Lynq never evaluates them as templates.
+- If the rendered `targetNamespace` contains `{{`, the resource fails to render.
+- Templates can call [Sprig functions](https://masterminds.github.io/sprig/) and Lynq functions such as `trunc63`, `toHost` and `sha1sum`. Lynq removed `env`, `expandenv` and `getHostByName`.
 
 ## Template Syntax [#template-syntax]
 
@@ -13500,6 +13507,12 @@ Compare each LynqHub's `READY` and `FAILED` counts with what they were before th
 From 1.3.0 to 1.2.1, cert-manager must be running again. LynqHub and LynqForm writes may be rejected until it has put its CA back.
 
 Before you roll back past a release that added CRD fields, remove what the older version cannot read. From 1.2.1 to 1.2.0, remove `spec.hooks` and `spec.rollout.restartedAt` from every LynqForm: the 1.2.0 CRD has no such fields, so the API server drops them, hooks stop running, and the next restart never happens. From 1.2.0 to 1.1.x, move every LynqHub with `source.type: postgresql` or `sqlite` back to MySQL, or delete it. The 1.1.x CRD has no such fields, so the API server drops them and the 1.1.x controller cannot sync such a hub. Keeping the new CRDs under an old controller (image-only rollback) is safe for everything else: the 1.2.0 CRDs are a superset of the 1.1.23 ones.
+
+## Upgrading to the next release [#upgrading-to-the-next-release]
+
+Lynq removes the Sprig functions `env`, `expandenv` and `getHostByName`. Templates that call them fail to render. Replace those calls before upgrading. Lynq uses row values as data and never evaluates them as templates.
+
+A resource fails to render if its `targetNamespace` value contains `{{`. An older LynqNode may still store the original template, such as `{{ .uid }}-ns`. If that template differs from the current LynqForm, the resource fails with `invalid targetNamespace` until Lynq applies the LynqForm update to that LynqNode. The update can wait for `maxSkew`. Earlier releases continued to apply the resource in its old namespace while the update was waiting.
 
 ## Upgrading from 1.2.1 to 1.3.0 [#upgrading-from-121-to-130]
 

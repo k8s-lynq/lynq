@@ -209,6 +209,12 @@ From 1.3.0 to 1.2.1, cert-manager must be running again. LynqHub and LynqForm wr
 
 Before you roll back past a release that added CRD fields, remove what the older version cannot read. From 1.2.1 to 1.2.0, remove `spec.hooks` and `spec.rollout.restartedAt` from every LynqForm: the 1.2.0 CRD has no such fields, so the API server drops them, hooks stop running, and the next restart never happens. From 1.2.0 to 1.1.x, move every LynqHub with `source.type: postgresql` or `sqlite` back to MySQL, or delete it. The 1.1.x CRD has no such fields, so the API server drops them and the 1.1.x controller cannot sync such a hub. Keeping the new CRDs under an old controller (image-only rollback) is safe for everything else: the 1.2.0 CRDs are a superset of the 1.1.23 ones.
 
+## Upgrading to the next release [#upgrading-to-the-next-release]
+
+Lynq removes the Sprig functions `env`, `expandenv` and `getHostByName`. Templates that call them fail to render. Replace those calls before upgrading. Lynq uses row values as data and never evaluates them as templates.
+
+A resource fails to render if its `targetNamespace` value contains `{{`. An older LynqNode may still store the original template, such as `{{ .uid }}-ns`. If that template differs from the current LynqForm, the resource fails with `invalid targetNamespace` until Lynq applies the LynqForm update to that LynqNode. The update can wait for `maxSkew`. Earlier releases continued to apply the resource in its old namespace while the update was waiting.
+
 ## Upgrading from 1.2.1 to 1.3.0 [#upgrading-from-121-to-130]
 
 The Kubernetes minimum is unchanged (v1.28).

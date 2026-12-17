@@ -102,6 +102,12 @@ Template not working?
 **`function "unknownFunc" not defined`**
 
 - The function does not exist. Check the [Sprig docs](https://masterminds.github.io/sprig/) or [custom functions](/docs/guides/template-functions#built-in-custom-functions).
+- Lynq removed `env`, `expandenv` and `getHostByName`. Replace calls to these functions with values supplied by the datasource or with other supported template expressions.
+
+**`invalid targetNamespace`**
+
+- Check whether the rendered `targetNamespace` contains `{{`. Lynq uses row values as data and never evaluates them as templates. Fix the LynqForm or the mapped row value so it produces a namespace.
+- If an older LynqNode stores a namespace template that differs from the current LynqForm, the resource fails to render until Lynq applies the LynqForm update to that LynqNode. The update can wait for `maxSkew`.
 
 ---
 
