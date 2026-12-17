@@ -24,13 +24,18 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/tools/record"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
+	"github.com/k8s-lynq/lynq/internal/apply"
 	"github.com/k8s-lynq/lynq/internal/graph"
 	"github.com/k8s-lynq/lynq/internal/template"
 )
@@ -260,69 +265,95 @@ func TestCleanupWithDeletionPolicyRetain(t *testing.T) {
 	}, "Cleanup should not panic")
 }
 
-// TestFinalizerRemovalOnCleanupFailure tests that finalizer is removed even if cleanup fails
-func TestFinalizerRemovalOnCleanupFailure(t *testing.T) {
-	scheme := runtime.NewScheme()
-	require.NoError(t, lynqv1.AddToScheme(scheme))
-	require.NoError(t, corev1.AddToScheme(scheme))
-
-	// Create node with malformed template that will fail cleanup
-	cmSpec := &unstructured.Unstructured{
-		Object: map[string]interface{}{
-			"apiVersion": "v1",
-			"kind":       "ConfigMap",
-			"data":       map[string]interface{}{},
-		},
-	}
-
-	now := metav1.Now()
-	node := &lynqv1.LynqNode{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:              "test-node",
-			Namespace:         "default",
-			Finalizers:        []string{LynqNodeFinalizer},
-			DeletionTimestamp: &now,
-			Annotations: map[string]string{
-				"lynq.sh/hostOrUrl": "test.example.com",
-				"lynq.sh/activate":  "true",
-				"lynq.sh/extra":     "{}",
-			},
-		},
-		Spec: lynqv1.LynqNodeSpec{
-			UID:         "test-uid",
-			TemplateRef: "test-template",
-			ConfigMaps: []lynqv1.TResource{
-				{
-					ID:           "test-cm",
-					NameTemplate: "{{ .invalid }}", // This will fail to render
-					Spec:         *cmSpec,
+func TestLynqNodeRetriesCrossNamespaceCleanupBeforeRemovingFinalizer(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		withHooks bool
+		skipHooks bool
+	}{
+		{name: "without delete hooks"},
+		{name: "after preDelete hooks finish", withHooks: true},
+		{name: "when delete hooks are skipped", withHooks: true, skipHooks: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			node := hookTestNode(nil)
+			now := metav1.Now()
+			node.DeletionTimestamp = &now
+			res := &node.Spec.ConfigMaps[0]
+			res.TargetNamespace = "other"
+			if tt.withHooks {
+				node.Spec.Hooks = &lynqv1.LifecycleHooks{
+					PreDelete: []lynqv1.THook{{ID: "backup", Spec: hookJobSpec("true")}},
+				}
+				node.Status.Hooks = &lynqv1.HookStatus{Phase: lynqv1.HookPhaseCleanup}
+			}
+			if tt.skipHooks {
+				node.Annotations[lynqv1.AnnotationSkipHooks] = AnnotationValueTrue
+			}
+			cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{
+				Name: res.NameTemplate, Namespace: res.TargetNamespace, UID: "config-uid",
+				Labels: map[string]string{apply.LabelNodeName: node.Name, apply.LabelNodeNamespace: node.Namespace},
+			}}
+			h := newHookHarness(t, node, cm)
+			fail := true
+			h.r.Client = interceptor.NewClient(h.c.(client.WithWatch), interceptor.Funcs{
+				Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+					if fail && client.ObjectKeyFromObject(obj) == client.ObjectKeyFromObject(cm) {
+						return errors.NewTooManyRequests("retry cleanup", 0)
+					}
+					return c.Delete(ctx, obj, opts...)
 				},
-			},
-		},
+			})
+
+			_, err := h.r.Reconcile(h.ctx, ctrl.Request{NamespacedName: h.key})
+			require.Error(t, err)
+			assert.Contains(t, h.node().Finalizers, LynqNodeFinalizer)
+			require.NoError(t, h.c.Get(h.ctx, client.ObjectKeyFromObject(cm), &corev1.ConfigMap{}))
+
+			fail = false
+			_, err = h.r.Reconcile(h.ctx, ctrl.Request{NamespacedName: h.key})
+			require.NoError(t, err)
+			assert.True(t, errors.IsNotFound(h.c.Get(h.ctx, client.ObjectKeyFromObject(cm), &corev1.ConfigMap{})))
+			assert.True(t, errors.IsNotFound(h.c.Get(h.ctx, h.key, &lynqv1.LynqNode{})))
+		})
 	}
+}
 
-	fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(node).Build()
-	recorder := record.NewFakeRecorder(100)
-
-	r := &LynqNodeReconciler{
-		Client:   fakeClient,
-		Scheme:   scheme,
-		Recorder: recorder,
-	}
-
+func TestOrphanedRetainVolumeSurvivesFailedPolicyRead(t *testing.T) {
 	ctx := context.Background()
+	s := newNodeSpecScenario(t, lynqv1.LynqNodeSpec{})
+	node := s.node()
+	key := "PersistentVolumeClaim/default/data@data"
+	node.Status.AppliedResources = []string{key}
+	require.NoError(t, s.client.Status().Update(ctx, node))
 
-	// Cleanup may fail due to template rendering error
-	err := r.cleanupLynqNodeResources(ctx, node)
+	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{
+		Name: "data", Namespace: node.Namespace, UID: "volume-uid",
+		Annotations: map[string]string{apply.AnnotationDeletionPolicy: string(lynqv1.DeletionPolicyRetain)},
+		Labels:      map[string]string{apply.LabelNodeName: node.Name, apply.LabelNodeNamespace: node.Namespace},
+	}}
+	require.NoError(t, s.client.Create(ctx, pvc))
+	pvcKey := client.ObjectKeyFromObject(pvc)
+	fail := true
+	c := interceptor.NewClient(s.client.(client.WithWatch), interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if fail && key == pvcKey {
+				fail = false
+				return errors.NewTooManyRequests("policy read interrupted", 0)
+			}
+			return c.Get(ctx, key, obj, opts...)
+		},
+	})
+	s.r.Client = c
+	s.r.Applier = apply.NewApplier(c, s.r.Scheme)
 
-	// Error is expected but should not be fatal
-	// The important thing is that in the actual Reconcile loop,
-	// the finalizer would still be removed (this is tested in the main reconcile logic)
-	_ = err
+	assert.Contains(t, s.reconcile().Status.AppliedResources, key)
+	live := &corev1.PersistentVolumeClaim{}
+	require.NoError(t, s.client.Get(ctx, pvcKey, live))
+	assert.NotContains(t, live.Labels, apply.LabelOrphaned)
 
-	// Verify cleanup completed (with or without errors)
-	// In real reconcile, finalizer removal happens after this regardless of error
-	assert.NotPanics(t, func() {
-		_ = err
-	}, "Cleanup should handle errors gracefully")
+	assert.NotContains(t, s.reconcile().Status.AppliedResources, key)
+	require.NoError(t, s.client.Get(ctx, pvcKey, live))
+	assert.Equal(t, pvc.UID, live.UID)
+	assert.Equal(t, apply.OrphanedLabelValue, live.Labels[apply.LabelOrphaned])
 }

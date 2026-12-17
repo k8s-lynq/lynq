@@ -16,7 +16,6 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
-	"k8s.io/client-go/tools/clientcmd/api"
 )
 
 var ErrSecretAccess = errors.New("Secret access is forbidden")
@@ -48,15 +47,26 @@ var (
 
 // Client wraps the Kubernetes dynamic client
 type Client struct {
-	dynamic        dynamic.Interface
-	discovery      discovery.DiscoveryInterface
-	config         *rest.Config
-	configLoader   clientcmd.ClientConfig
-	kubeconfigPath string
-	currentContext string
 	appMode        string
-	gvrCache       map[string]gvrCacheEntry
-	gvrCacheMu     sync.RWMutex
+	kubeconfigPath string
+	mu             sync.RWMutex
+	active         *clusterContext
+}
+
+// A context owns its clients and discovery cache for the lifetime of in-flight lookups.
+type clusterContext struct {
+	dynamic      dynamic.Interface
+	discovery    discovery.DiscoveryInterface
+	configLoader clientcmd.ClientConfig
+	name         string
+	gvrCache     map[resourceLookup]gvrCacheEntry
+	gvrCacheMu   sync.RWMutex
+}
+
+type resourceLookup struct {
+	kind       string
+	group      string
+	matchGroup bool
 }
 
 // gvrCacheEntry holds cached GVR info
@@ -113,13 +123,9 @@ func NewClient(appMode, kubeconfigPath, contextName string) (*Client, error) {
 		// If still no context, return client that can list contexts but not make API calls
 		if currentContext == "" {
 			return &Client{
-				dynamic:        nil,
-				config:         nil,
-				configLoader:   tempLoader,
 				kubeconfigPath: kubeconfigPath,
-				currentContext: "",
 				appMode:        appMode,
-				gvrCache:       make(map[string]gvrCacheEntry),
+				active:         &clusterContext{configLoader: tempLoader},
 			}, nil
 		}
 
@@ -149,15 +155,22 @@ func NewClient(appMode, kubeconfigPath, contextName string) (*Client, error) {
 	}
 
 	return &Client{
-		dynamic:        dynamicClient,
-		discovery:      discoveryClient,
-		config:         config,
-		configLoader:   configLoader,
 		kubeconfigPath: kubeconfigPath,
-		currentContext: currentContext,
 		appMode:        appMode,
-		gvrCache:       make(map[string]gvrCacheEntry),
+		active: &clusterContext{
+			dynamic:      dynamicClient,
+			discovery:    discoveryClient,
+			configLoader: configLoader,
+			name:         currentContext,
+			gvrCache:     make(map[resourceLookup]gvrCacheEntry),
+		},
 	}, nil
+}
+
+func (c *Client) snapshot() *clusterContext {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.active
 }
 
 // ListContexts returns available kubeconfig contexts (local mode only)
@@ -166,11 +179,12 @@ func (c *Client) ListContexts() ([]KubeContext, error) {
 		return []KubeContext{{Name: "in-cluster", Current: true}}, nil
 	}
 
-	if c.configLoader == nil {
+	active := c.snapshot()
+	if active.configLoader == nil {
 		return nil, fmt.Errorf("config loader not available")
 	}
 
-	rawConfig, err := c.configLoader.RawConfig()
+	rawConfig, err := active.configLoader.RawConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +196,7 @@ func (c *Client) ListContexts() ([]KubeContext, error) {
 			Cluster:   ctx.Cluster,
 			User:      ctx.AuthInfo,
 			Namespace: ctx.Namespace,
-			Current:   name == c.currentContext, // Use our tracked current context
+			Current:   name == active.name, // Use our tracked current context
 		})
 	}
 	return contexts, nil
@@ -194,85 +208,56 @@ func (c *Client) SwitchContext(contextName string) error {
 		return fmt.Errorf("context switching not supported in cluster mode")
 	}
 
-	loadingRules := &clientcmd.ClientConfigLoadingRules{ExplicitPath: c.kubeconfigPath}
-	tempLoader := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loadingRules, &clientcmd.ConfigOverrides{})
-
-	rawConfig, err := tempLoader.RawConfig()
-	if err != nil {
-		return fmt.Errorf("failed to load kubeconfig: %w", err)
-	}
-
-	// Validate context exists
-	if _, exists := rawConfig.Contexts[contextName]; !exists {
+	if contextName == "" {
 		return fmt.Errorf("context %q not found in kubeconfig", contextName)
 	}
-
-	// Set the context directly in raw config
-	rawConfig.CurrentContext = contextName
-
-	// Create client config from the modified raw config
-	config, err := clientcmd.NewDefaultClientConfig(rawConfig, &clientcmd.ConfigOverrides{}).ClientConfig()
-	if err != nil {
-		return fmt.Errorf("failed to get kubeconfig for context %s: %w", contextName, err)
-	}
-
-	dynamicClient, err := dynamic.NewForConfig(config)
+	next, err := NewClient(c.appMode, c.kubeconfigPath, contextName)
 	if err != nil {
 		return err
 	}
 
-	discoveryClient, err := discovery.NewDiscoveryClientForConfig(config)
-	if err != nil {
-		return err
-	}
-
-	// Update config loader for future operations
-	configOverrides := &clientcmd.ConfigOverrides{CurrentContext: contextName}
-	c.configLoader = clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loadingRules, configOverrides)
-	c.dynamic = dynamicClient
-	c.discovery = discoveryClient
-	c.config = config
-	c.currentContext = contextName
-	// Clear GVR cache on context switch
-	c.gvrCacheMu.Lock()
-	c.gvrCache = make(map[string]gvrCacheEntry)
-	c.gvrCacheMu.Unlock()
+	c.mu.Lock()
+	c.active = next.active
+	c.mu.Unlock()
 	return nil
 }
 
 // GetCurrentContext returns the current context name
 func (c *Client) GetCurrentContext() string {
-	return c.currentContext
+	return c.snapshot().name
 }
 
 // ListHubs lists all LynqHub resources
 func (c *Client) ListHubs(ctx context.Context, namespace string) (*unstructured.UnstructuredList, error) {
-	if c.dynamic == nil {
+	active := c.snapshot()
+	if active.dynamic == nil {
 		return nil, fmt.Errorf("kubernetes client not initialized - no context selected")
 	}
 	if namespace == "" {
-		return c.dynamic.Resource(LynqHubGVR).List(ctx, metav1.ListOptions{})
+		return active.dynamic.Resource(LynqHubGVR).List(ctx, metav1.ListOptions{})
 	}
-	return c.dynamic.Resource(LynqHubGVR).Namespace(namespace).List(ctx, metav1.ListOptions{})
+	return active.dynamic.Resource(LynqHubGVR).Namespace(namespace).List(ctx, metav1.ListOptions{})
 }
 
 // GetHub gets a single LynqHub
 func (c *Client) GetHub(ctx context.Context, name, namespace string) (*unstructured.Unstructured, error) {
-	if c.dynamic == nil {
+	active := c.snapshot()
+	if active.dynamic == nil {
 		return nil, fmt.Errorf("kubernetes client not initialized - no context selected")
 	}
 	if namespace == "" {
 		return nil, fmt.Errorf("namespace is required")
 	}
-	return c.dynamic.Resource(LynqHubGVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
+	return active.dynamic.Resource(LynqHubGVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
 }
 
 // FindHubByName finds a LynqHub by name across all namespaces
 func (c *Client) FindHubByName(ctx context.Context, name string) (*unstructured.Unstructured, error) {
-	if c.dynamic == nil {
+	active := c.snapshot()
+	if active.dynamic == nil {
 		return nil, fmt.Errorf("kubernetes client not initialized - no context selected")
 	}
-	list, err := c.dynamic.Resource(LynqHubGVR).List(ctx, metav1.ListOptions{})
+	list, err := active.dynamic.Resource(LynqHubGVR).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, err
 	}
@@ -286,32 +271,35 @@ func (c *Client) FindHubByName(ctx context.Context, name string) (*unstructured.
 
 // ListForms lists all LynqForm resources
 func (c *Client) ListForms(ctx context.Context, namespace string) (*unstructured.UnstructuredList, error) {
-	if c.dynamic == nil {
+	active := c.snapshot()
+	if active.dynamic == nil {
 		return nil, fmt.Errorf("kubernetes client not initialized - no context selected")
 	}
 	if namespace == "" {
-		return c.dynamic.Resource(LynqFormGVR).List(ctx, metav1.ListOptions{})
+		return active.dynamic.Resource(LynqFormGVR).List(ctx, metav1.ListOptions{})
 	}
-	return c.dynamic.Resource(LynqFormGVR).Namespace(namespace).List(ctx, metav1.ListOptions{})
+	return active.dynamic.Resource(LynqFormGVR).Namespace(namespace).List(ctx, metav1.ListOptions{})
 }
 
 // GetForm gets a single LynqForm
 func (c *Client) GetForm(ctx context.Context, name, namespace string) (*unstructured.Unstructured, error) {
-	if c.dynamic == nil {
+	active := c.snapshot()
+	if active.dynamic == nil {
 		return nil, fmt.Errorf("kubernetes client not initialized - no context selected")
 	}
 	if namespace == "" {
 		return nil, fmt.Errorf("namespace is required")
 	}
-	return c.dynamic.Resource(LynqFormGVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
+	return active.dynamic.Resource(LynqFormGVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
 }
 
 // FindFormByName finds a LynqForm by name across all namespaces
 func (c *Client) FindFormByName(ctx context.Context, name string) (*unstructured.Unstructured, error) {
-	if c.dynamic == nil {
+	active := c.snapshot()
+	if active.dynamic == nil {
 		return nil, fmt.Errorf("kubernetes client not initialized - no context selected")
 	}
-	list, err := c.dynamic.Resource(LynqFormGVR).List(ctx, metav1.ListOptions{})
+	list, err := active.dynamic.Resource(LynqFormGVR).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, err
 	}
@@ -325,32 +313,35 @@ func (c *Client) FindFormByName(ctx context.Context, name string) (*unstructured
 
 // ListNodes lists all LynqNode resources
 func (c *Client) ListNodes(ctx context.Context, namespace string) (*unstructured.UnstructuredList, error) {
-	if c.dynamic == nil {
+	active := c.snapshot()
+	if active.dynamic == nil {
 		return nil, fmt.Errorf("kubernetes client not initialized - no context selected")
 	}
 	if namespace == "" {
-		return c.dynamic.Resource(LynqNodeGVR).List(ctx, metav1.ListOptions{})
+		return active.dynamic.Resource(LynqNodeGVR).List(ctx, metav1.ListOptions{})
 	}
-	return c.dynamic.Resource(LynqNodeGVR).Namespace(namespace).List(ctx, metav1.ListOptions{})
+	return active.dynamic.Resource(LynqNodeGVR).Namespace(namespace).List(ctx, metav1.ListOptions{})
 }
 
 // GetNode gets a single LynqNode
 func (c *Client) GetNode(ctx context.Context, name, namespace string) (*unstructured.Unstructured, error) {
-	if c.dynamic == nil {
+	active := c.snapshot()
+	if active.dynamic == nil {
 		return nil, fmt.Errorf("kubernetes client not initialized - no context selected")
 	}
 	if namespace == "" {
 		return nil, fmt.Errorf("namespace is required")
 	}
-	return c.dynamic.Resource(LynqNodeGVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
+	return active.dynamic.Resource(LynqNodeGVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
 }
 
 // FindNodeByName finds a LynqNode by name across all namespaces
 func (c *Client) FindNodeByName(ctx context.Context, name string) (*unstructured.Unstructured, error) {
-	if c.dynamic == nil {
+	active := c.snapshot()
+	if active.dynamic == nil {
 		return nil, fmt.Errorf("kubernetes client not initialized - no context selected")
 	}
-	list, err := c.dynamic.Resource(LynqNodeGVR).List(ctx, metav1.ListOptions{})
+	list, err := active.dynamic.Resource(LynqNodeGVR).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, err
 	}
@@ -364,14 +355,15 @@ func (c *Client) FindNodeByName(ctx context.Context, name string) (*unstructured
 
 // ListNodesByHub lists nodes belonging to a specific hub
 func (c *Client) ListNodesByHub(ctx context.Context, hubName, namespace string) (*unstructured.UnstructuredList, error) {
-	if c.dynamic == nil {
+	active := c.snapshot()
+	if active.dynamic == nil {
 		return nil, fmt.Errorf("kubernetes client not initialized - no context selected")
 	}
 	labelSelector := fmt.Sprintf("lynq.sh/hub=%s", hubName)
 	if namespace == "" {
-		return c.dynamic.Resource(LynqNodeGVR).List(ctx, metav1.ListOptions{LabelSelector: labelSelector})
+		return active.dynamic.Resource(LynqNodeGVR).List(ctx, metav1.ListOptions{LabelSelector: labelSelector})
 	}
-	return c.dynamic.Resource(LynqNodeGVR).Namespace(namespace).List(ctx, metav1.ListOptions{LabelSelector: labelSelector})
+	return active.dynamic.Resource(LynqNodeGVR).Namespace(namespace).List(ctx, metav1.ListOptions{LabelSelector: labelSelector})
 }
 
 // KubeContext represents a kubeconfig context
@@ -383,11 +375,33 @@ type KubeContext struct {
 	Current   bool   `json:"current"`
 }
 
-// discoverGVR discovers the GVR for a given kind using the discovery API
-func (c *Client) discoverGVR(kind string) (gvrCacheEntry, error) {
+// expectedAPIGroup covers the resource kinds managed by Lynq and read by the Dashboard.
+func expectedAPIGroup(kind string) (string, bool) {
+	switch kind {
+	case "Namespace", "ServiceAccount", "Service", "ConfigMap", "PersistentVolumeClaim", "Event", "Pod":
+		return "", true
+	case "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet":
+		return "apps", true
+	case "Job", "CronJob":
+		return "batch", true
+	case "Ingress", "NetworkPolicy":
+		return "networking.k8s.io", true
+	case "PodDisruptionBudget":
+		return "policy", true
+	case "HorizontalPodAutoscaler":
+		return "autoscaling", true
+	case "LynqHub", "LynqForm", "LynqNode":
+		return LynqHubGVR.Group, true
+	default:
+		return "", false
+	}
+}
+
+// discoverGVR discovers the GVR for a kind, constrained to its group when known.
+func (c *clusterContext) discoverGVR(lookup resourceLookup) (gvrCacheEntry, error) {
 	// Check cache first
 	c.gvrCacheMu.RLock()
-	if entry, ok := c.gvrCache[kind]; ok {
+	if entry, ok := c.gvrCache[lookup]; ok {
 		c.gvrCacheMu.RUnlock()
 		return entry, nil
 	}
@@ -412,7 +426,7 @@ func (c *Client) discoverGVR(kind string) (gvrCacheEntry, error) {
 			continue
 		}
 		gv, err := schema.ParseGroupVersion(apiResourceList.GroupVersion)
-		if err != nil {
+		if err != nil || (lookup.matchGroup && gv.Group != lookup.group) {
 			continue
 		}
 
@@ -422,7 +436,7 @@ func (c *Client) discoverGVR(kind string) (gvrCacheEntry, error) {
 				continue
 			}
 
-			if apiResource.Kind == kind {
+			if apiResource.Kind == lookup.kind {
 				entry := gvrCacheEntry{
 					GVR: schema.GroupVersionResource{
 						Group:    gv.Group,
@@ -434,7 +448,7 @@ func (c *Client) discoverGVR(kind string) (gvrCacheEntry, error) {
 
 				// Cache the result
 				c.gvrCacheMu.Lock()
-				c.gvrCache[kind] = entry
+				c.gvrCache[lookup] = entry
 				c.gvrCacheMu.Unlock()
 
 				return entry, nil
@@ -442,37 +456,47 @@ func (c *Client) discoverGVR(kind string) (gvrCacheEntry, error) {
 		}
 	}
 
-	return gvrCacheEntry{}, fmt.Errorf("unknown resource kind: %s", kind)
+	return gvrCacheEntry{}, fmt.Errorf("unknown resource kind: %s", lookup.kind)
 }
 
-// GetResource gets a single resource by kind, name, namespace
-func (c *Client) GetResource(ctx context.Context, kind, name, namespace string) (*unstructured.Unstructured, error) {
+// GetResource gets a resource by kind, name, namespace, and its API version when known.
+func (c *Client) GetResource(ctx context.Context, kind, name, namespace, apiVersion string) (*unstructured.Unstructured, error) {
 	if strings.EqualFold(kind, "Secret") {
 		return nil, ErrSecretAccess
 	}
-	if c.dynamic == nil {
+	active := c.snapshot()
+	if active.dynamic == nil {
 		return nil, fmt.Errorf("kubernetes client not initialized - no context selected")
 	}
 
-	entry, err := c.discoverGVR(kind)
+	group, matchGroup := expectedAPIGroup(kind)
+	if apiVersion != "" {
+		gv, err := schema.ParseGroupVersion(apiVersion)
+		if err != nil {
+			return nil, err
+		}
+		group, matchGroup = gv.Group, true
+	}
+	entry, err := active.discoverGVR(resourceLookup{kind: kind, group: group, matchGroup: matchGroup})
 	if err != nil {
 		return nil, err
 	}
 
 	// Handle cluster-scoped resources
 	if !entry.Namespaced {
-		return c.dynamic.Resource(entry.GVR).Get(ctx, name, metav1.GetOptions{})
+		return active.dynamic.Resource(entry.GVR).Get(ctx, name, metav1.GetOptions{})
 	}
 
 	if namespace == "" {
 		return nil, fmt.Errorf("namespace is required for %s", kind)
 	}
-	return c.dynamic.Resource(entry.GVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
+	return active.dynamic.Resource(entry.GVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
 }
 
 // ListOrphanedResources lists resources with lynq.sh/orphaned=true label
 func (c *Client) ListOrphanedResources(ctx context.Context, namespace string) (*unstructured.UnstructuredList, error) {
-	if c.dynamic == nil {
+	active := c.snapshot()
+	if active.dynamic == nil {
 		return nil, fmt.Errorf("kubernetes client not initialized - no context selected")
 	}
 
@@ -500,9 +524,9 @@ func (c *Client) ListOrphanedResources(ctx context.Context, namespace string) (*
 		var list *unstructured.UnstructuredList
 		var err error
 		if namespace == "" {
-			list, err = c.dynamic.Resource(gvr).List(ctx, metav1.ListOptions{LabelSelector: labelSelector})
+			list, err = active.dynamic.Resource(gvr).List(ctx, metav1.ListOptions{LabelSelector: labelSelector})
 		} else {
-			list, err = c.dynamic.Resource(gvr).Namespace(namespace).List(ctx, metav1.ListOptions{LabelSelector: labelSelector})
+			list, err = active.dynamic.Resource(gvr).Namespace(namespace).List(ctx, metav1.ListOptions{LabelSelector: labelSelector})
 		}
 		if err != nil {
 			// Skip resources that don't exist or can't be accessed
@@ -516,7 +540,8 @@ func (c *Client) ListOrphanedResources(ctx context.Context, namespace string) (*
 
 // ListEvents lists Kubernetes events for a specific object
 func (c *Client) ListEvents(ctx context.Context, namespace, involvedObjectName string) (*unstructured.UnstructuredList, error) {
-	if c.dynamic == nil {
+	active := c.snapshot()
+	if active.dynamic == nil {
 		return nil, fmt.Errorf("kubernetes client not initialized - no context selected")
 	}
 
@@ -526,10 +551,7 @@ func (c *Client) ListEvents(ctx context.Context, namespace, involvedObjectName s
 	}
 
 	if namespace == "" {
-		return c.dynamic.Resource(EventsGVR).List(ctx, opts)
+		return active.dynamic.Resource(EventsGVR).List(ctx, opts)
 	}
-	return c.dynamic.Resource(EventsGVR).Namespace(namespace).List(ctx, opts)
+	return active.dynamic.Resource(EventsGVR).Namespace(namespace).List(ctx, opts)
 }
-
-// Ensure api package is imported (used indirectly)
-var _ = api.Config{}

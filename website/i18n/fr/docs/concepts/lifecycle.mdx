@@ -1,7 +1,7 @@
 ---
 title: "Cycle de vie des ressources"
 description: "Comment Lynq suit les ressources qu’il gère : labels de suivi, marqueurs de ressource orpheline, finalizers, ressources d’un autre namespace et prédicats des watches."
-source: "e7cc38a99842"
+source: "098751bba41a"
 ---
 Lynq suit les ressources qu’il gère à l’aide de labels, d’annotations, d’`ownerReferences` et de finalizers. Il s’en sert pour les nettoyer, les conserver ou les reprendre en charge, y compris dans d’autres namespaces.
 
@@ -150,12 +150,14 @@ Avec le finalizer, la suppression d’un LynqNode se déroule ainsi :
 1. Un utilisateur ou l’opérateur supprime le LynqNode.
 2. Kubernetes inscrit `deletionTimestamp`, mais ne supprime pas le LynqNode tant que le finalizer est présent.
 3. Si le LynqForm a des [hooks](/docs/concepts/lifecycle-hooks) `preDelete`, le contrôleur LynqNode les lance et attend leur fin.
-4. Le contrôleur LynqNode exécute `cleanupLynqNodeResources()`, qui lit l’annotation `lynq.sh/deletion-policy` de chaque ressource gérée :
+4. Le contrôleur LynqNode nettoie les ressources que le nœud possède en tant que contrôleur ou qu’il suit par label, selon la `deletionPolicy` de chaque ressource dans le spec du nœud.
    - `Delete` : supprime la ressource du cluster.
    - `Retain` : retire les labels de suivi, marque la ressource comme orpheline et la laisse en place.
 5. Si le LynqForm a des hooks `postDelete`, le contrôleur les lance et attend leur fin.
 6. Le contrôleur retire le finalizer.
 7. Kubernetes supprime le LynqNode.
+
+Si Lynq ne parvient pas à supprimer une ressource suivie sans ownerReference, par exemple dans un autre namespace, il conserve le finalizer et retente la suppression.
 
 Celle d’un LynqHub se déroule ainsi :
 
@@ -228,7 +230,7 @@ Service/default/acme-svc@svc-main
 Namespace/acme-ns@ns-main
 ```
 
-Pendant la réconciliation, le contrôleur compare cette liste au template actuel. Une entrée présente dans le status mais absente du template est considérée comme orpheline.
+Le contrôleur compare le type, le namespace et le nom enregistrés de chaque ressource au template actuel. Si seul l’`id` change, l’objet reste en place. Si Lynq ne peut pas lire la politique de suppression enregistrée pour une ressource retirée du template, il retente le nettoyage.
 
 ## Évolution des templates [#template-evolution]
 

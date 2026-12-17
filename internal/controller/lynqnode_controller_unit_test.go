@@ -477,6 +477,15 @@ func TestFindOrphanedResources(t *testing.T) {
 			want: []string{},
 		},
 		{
+			name: "same PVC after renaming its ID",
+			previousKeys: []string{
+				"PersistentVolumeClaim/default/db@db-pvc",
+				"PersistentVolumeClaim/other/db@db-pvc",
+			},
+			currentKeys: map[string]bool{"PersistentVolumeClaim/default/db@data": true},
+			want:        []string{"PersistentVolumeClaim/other/db@db-pvc"},
+		},
+		{
 			name:         "all resources removed",
 			previousKeys: []string{"Deployment/default/app1@d1", "Service/default/svc1@s1"},
 			currentKeys:  map[string]bool{},

@@ -1,7 +1,7 @@
 ---
 title: "Ciclo de vida dos recursos"
 description: "Como o Lynq acompanha os recursos por dentro: labels de rastreamento, marcadores de órfão, finalizers, recursos em outros namespaces e predicates de watch."
-source: "e7cc38a99842"
+source: "098751bba41a"
 ---
 O Lynq rastreia os recursos que gerencia com labels, annotations, owner references e finalizers. É assim que ele limpa, mantém e volta a gerenciar recursos, inclusive em outros namespaces.
 
@@ -152,12 +152,14 @@ O finalizer do LynqNode segue esta ordem:
 1. Alguém ou o operator exclui o LynqNode.
 2. O Kubernetes define `deletionTimestamp`, mas não exclui o LynqNode enquanto o finalizer existir.
 3. Se o LynqForm tem [hooks](/docs/concepts/lifecycle-hooks) `preDelete`, o controller do LynqNode os roda e espera terminarem.
-4. O controller do LynqNode roda `cleanupLynqNodeResources()`, que lê a annotation `lynq.sh/deletion-policy` de cada recurso gerenciado:
+4. O controller do LynqNode limpa os recursos dos quais o nó é proprietário como controller ou que ele rastreia por label, conforme a `deletionPolicy` de cada recurso no spec do nó.
    - `Delete`: exclui o recurso do cluster.
    - `Retain`: remove as labels de rastreamento, adiciona os marcadores de órfão e deixa o recurso onde está.
 5. Se o LynqForm tem hooks `postDelete`, o controller os roda e espera terminarem.
 6. O controller remove o finalizer.
 7. O Kubernetes exclui o LynqNode.
+
+Se o Lynq não conseguir excluir um recurso rastreado sem ownerReference, como um recurso em outro namespace, ele mantém o finalizer e tenta de novo.
 
 O finalizer do LynqHub segue esta ordem:
 
@@ -230,7 +232,7 @@ Service/default/acme-svc@svc-main
 Namespace/acme-ns@ns-main
 ```
 
-Durante a reconciliação, o controller compara essa lista com o template atual. O que está no status mas não está no template é tratado como órfão.
+O controller compara o tipo, o namespace e o nome registrados de cada recurso com o template atual. Se só o `id` mudar, o objeto é preservado. Se o Lynq não conseguir ler a política de exclusão registrada em um recurso removido do template, ele tenta fazer a limpeza de novo.
 
 ## Mudanças no template [#template-evolution]
 
