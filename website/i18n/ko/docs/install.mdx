@@ -1,7 +1,7 @@
 ---
 title: "설치"
 description: "Helm(권장), Kustomize, 소스 코드 중 한 가지 방법으로 Kubernetes 클러스터에 Lynq를 설치합니다. 설치 확인, 설정, 업그레이드, 제거 방법도 다룹니다."
-source: "78069f1e95b0"
+source: "3afb7eb04fe0"
 ---
 운영 또는 스테이징 클러스터에 Helm이나 Kustomize, 소스 코드로 Lynq를 설치합니다. 먼저 로컬 kind 클러스터에서 써 보려면 [빠른 시작](/docs/quickstart)을 따라 하세요.
 
@@ -43,11 +43,11 @@ helm install lynq lynq/lynq \
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.0
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.1
 images:
   - name: lynq
     newName: ghcr.io/k8s-lynq/lynq
-    newTag: 1.3.0
+    newTag: 1.3.1
 ```
 
 ```bash
@@ -135,11 +135,11 @@ Helm을 쓸 때와 쓰지 않을 때의 절차, 롤백, 릴리스마다 달라�
 
 ```bash
 # Helm: the chart updates the CRDs too
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 -f lynq-values.yaml
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.1 -f lynq-values.yaml
 
 # Without Helm: CRDs first, then the rest (image tags have no "v")
-kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.0"
-kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.3.0 and ghcr.io/k8s-lynq/lynq:1.3.0
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.1"
+kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.3.1 and ghcr.io/k8s-lynq/lynq:1.3.1
 ```
 
 <Callout type="warn" title="차트 1.1.23 이하로 다른 네임스페이스에 설치했다면">

@@ -1,7 +1,7 @@
 ---
 title: "Architektur"
 description: "Lynq hat einen Controller pro CRD und schreibt jede Ressource per Server-Side Apply. Wie Reconcile, Drift-Korrektur und das Tracking von Ressourcen ablaufen und was die Performance bestimmt."
-source: "ba987ae08d40"
+source: "fd80d030aa4f"
 ---
 Lynq besteht aus drei Controllern, einem für jede CRD, und einer Apply-Engine, die jede Ressource per Server-Side Apply schreibt. Der LynqHub-Controller macht aus Zeilen LynqNodes, der LynqNode-Controller macht aus jedem LynqNode Ressourcen.
 
@@ -44,7 +44,7 @@ Wie du eine Datenquelle auswählst und ihre Tabelle oder View einrichtest, steht
 
 ## Ablauf eines Reconciles [#reconciliation-flow]
 
-Zwei Schleifen laufen unabhängig voneinander. Der LynqHub-Controller sorgt dafür, dass die LynqNodes immer zu den aktiven Zeilen passen:
+Zwei Schleifen laufen unabhängig voneinander. Der LynqHub-Controller gleicht die LynqNodes anhand der aktiven Zeilen und der LynqForms ab, die auf den Hub verweisen.
 
 ```mermaid
 sequenceDiagram

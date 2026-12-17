@@ -1,7 +1,7 @@
 ---
 title: "升级"
-description: "用 Helm 或普通清单（Kustomize、kubectl）升级 Lynq：升级步骤、前后要检查的内容、回滚方法，以及 1.2.0、1.2.1 和 1.3.0 的变化。"
-source: "96bfcee8c5d1"
+description: "用 Helm 或普通清单（Kustomize、kubectl）升级 Lynq：升级步骤、前后要检查的内容、回滚方法，以及 1.2.0 至 1.3.1 的变化。"
+source: "67b0f7540d59"
 ---
 升级会替换两样东西：三个 CRD 和控制器的 Deployment。LynqHub、LynqForm、LynqNode 以及 LynqNode 创建的资源都原样保留，由新控制器接手并调谐。大多数资源的 `lynq.sh/applied-hash` 仍然一致，所以不用重新应用。
 
@@ -9,7 +9,7 @@ source: "96bfcee8c5d1"
 
 ## 升级之前 [#before-you-upgrade]
 
-1. **阅读版本说明**：在 [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md) 里查看当前版本到目标版本之间的每个版本。从 1.2.1 到 1.3.0，见下文的[从 1.2.1 升级到 1.3.0](#upgrading-from-121-to-130)；从 1.2.0 到 1.2.1，见[从 1.2.0 升级到 1.2.1](#upgrading-from-120-to-121)；从 1.1.23 到 1.2.0，见[从 1.1.23 升级到 1.2.0](#upgrading-from-11x-to-120)。
+1. **阅读版本说明**：在 [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md) 里查看当前版本到目标版本之间的每个版本。另见[从 1.3.0 升级到 1.3.1](#upgrading-from-130-to-131)。从 1.2.1 到 1.3.0，见下文的[从 1.2.1 升级到 1.3.0](#upgrading-from-121-to-130)；从 1.2.0 到 1.2.1，见[从 1.2.0 升级到 1.2.1](#upgrading-from-120-to-121)；从 1.1.23 到 1.2.0，见[从 1.1.23 升级到 1.2.0](#upgrading-from-11x-to-120)。
 2. **备份 LynqHub 和 LynqForm**：LynqNode 由它们生成，有这两样就能重建：
    ```bash
    kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml
@@ -69,7 +69,7 @@ helm search repo lynq/lynq --versions
 ### 预览升级（可选） [#preview-the-upgrade-optional]
 
 ```bash
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.1 \
   -f lynq-values.yaml --dry-run=server
 ```
 
@@ -81,7 +81,7 @@ helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
 ### 升级 [#upgrade]
 
 ```bash
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.1 \
   -f lynq-values.yaml
 ```
 
@@ -114,7 +114,7 @@ helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
 
 <Callout type="warn" title="务必指定镜像">
 
-直接使用 `config/default` 时，控制器的镜像是 `lynq:latest`，任何镜像仓库里都没有，Pod 会停在 `ImagePullBackOff`。请务必把镜像设为某个发布版本的标签。镜像标签**不带** `v` 前缀（`ghcr.io/k8s-lynq/lynq:1.3.0`），而 Git 引用**要带**（`?ref=v1.3.0`）。
+直接使用 `config/default` 时，控制器的镜像是 `lynq:latest`，任何镜像仓库里都没有，Pod 会停在 `ImagePullBackOff`。请务必把镜像设为某个发布版本的标签。镜像标签**不带** `v` 前缀（`ghcr.io/k8s-lynq/lynq:1.3.1`），而 Git 引用**要带**（`?ref=v1.3.1`）。
 
 </Callout>
 
@@ -131,11 +131,11 @@ helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.0
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.1
 images:
   - name: lynq
     newName: ghcr.io/k8s-lynq/lynq
-    newTag: 1.3.0
+    newTag: 1.3.1
 ```
 
 从 1.3.0 起，`config/default` 不再使用 cert-manager。要继续使用 cert-manager，把这里的 `config/default` 换成 `config/certmanager`。
@@ -148,7 +148,7 @@ images:
 ### 先升级 CRD [#upgrade-the-crds-first]
 
 ```bash
-kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.0"
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.1"
 ```
 
 输出会显示 `configured` 或 `unchanged`：CRD 原地更新，你的资源不受影响。
@@ -177,9 +177,9 @@ kubectl apply -k lynq/
 
 ```bash
 git fetch --tags
-git checkout v1.3.0
+git checkout v1.3.1
 make install                                  # CRDs
-make deploy IMG=ghcr.io/k8s-lynq/lynq:1.3.0   # everything else
+make deploy IMG=ghcr.io/k8s-lynq/lynq:1.3.1   # everything else
 ```
 
 `make deploy` 应用的是 `config/default`，因此从 1.3.0 起，Webhook 证书由 Operator 签发。
@@ -192,10 +192,10 @@ make deploy IMG=ghcr.io/k8s-lynq/lynq:1.3.0   # everything else
 
 ```bash
 kubectl set image -n lynq-system deployment/lynq-controller-manager \
-  manager=ghcr.io/k8s-lynq/lynq:1.3.0
+  manager=ghcr.io/k8s-lynq/lynq:1.3.1
 ```
 
-从 1.2.1 到 1.3.0，新镜像可以继续在 1.2.1 的清单上运行，仍然使用 cert-manager。从 1.2.0 到 1.2.1，LynqForm 和 LynqNode 的 CRD 有变化；从 1.1.23 到 1.2.0，只有 LynqHub 的 CRD 有变化。后两种情况都要先按上面的步骤升级 CRD，再执行 `kubectl set image`。从更早的 1.1.x 升级时，请应用整个 overlay。只换镜像会漏掉两个版本之间 RBAC 或 Webhook 的变化，控制器运行时就会报 `Forbidden` 或 Webhook 错误。
+从 1.3.0 升级到 1.3.1 时，请先更新 LynqHub CRD，再更换镜像。 从 1.2.1 到 1.3.0，新镜像可以继续在 1.2.1 的清单上运行，仍然使用 cert-manager。从 1.2.0 到 1.2.1，LynqForm 和 LynqNode 的 CRD 有变化；从 1.1.23 到 1.2.0，只有 LynqHub 的 CRD 有变化。后两种情况都要先按上面的步骤升级 CRD，再执行 `kubectl set image`。从更早的 1.1.x 升级时，请应用整个 overlay。只换镜像会漏掉两个版本之间 RBAC 或 Webhook 的变化，控制器运行时就会报 `Forbidden` 或 Webhook 错误。
 
 ## 升级之后 [#after-the-upgrade]
 
@@ -235,11 +235,25 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager --tail=100
 
 除此之外，旧控制器配新 CRD（只回滚镜像）是安全的：1.2.0 的 CRD 是 1.1.23 的超集。
 
-## 升级到下一版本 [#upgrading-to-the-next-release]
+## 从 1.3.0 升级到 1.3.1 [#upgrading-from-130-to-131]
+
+Kubernetes 最低版本仍为 v1.28。升级时请应用更新后的 LynqHub CRD。
+
+### 不兼容的变更 [#breaking-changes]
 
 Lynq 移除 Sprig 函数 `env`、`expandenv` 和 `getHostByName`。调用这些函数的模板渲染会失败。请在升级前替换这些调用。Lynq 把行中的值当作数据，不把它们当作模板求值。
 
+在 `spec.source.mysql.table` 中填写表名、视图名或不带反引号的 `database.table`。如果之前使用子查询等 SQL 表达式，请用该查询创建数据库视图，再填写视图名。Lynq 现在会引用表和列的标识符，旧的这类配置会导致同步失败。
+
+检查已有 LynqHub 的 `spec.source.syncInterval`。使用不带前导零的正整数，后接 `s`、`m` 或 `h`。例如，把 `01m` 改为 `1m`。默认值为 `30s`。
+
+### 升级后的资源协调 [#resource-reconciliation-after-the-upgrade]
+
+Lynq 会把使用 `ignoreFields` 的资源重新应用一次，以记录新的应用哈希。每个被忽略的值都会保留在实际资源中的原路径上。这一步在协调时完成，无需编辑清单。
+
 如果 `targetNamespace` 的值包含 `{{`，资源渲染失败。旧 LynqNode 可能还保存着原始模板，例如 `{{ .uid }}-ns`。如果该模板与当前 LynqForm 中的模板不同，资源会报 `invalid targetNamespace`，直到 Lynq 把 LynqForm 的更新应用到该 LynqNode。更新可能因 `maxSkew` 限制而等待。 较早的版本在等待更新时，仍会把资源应用到原来的命名空间。
+
+本地模式下，Dashboard 默认监听 `127.0.0.1:8080`。如果需要从其他接口访问，请显式设置 `-addr`。如果通过 Helm 安装，请升级 chart 以更新 Dashboard 的读取权限。
 
 ## 从 1.2.1 升级到 1.3.0 [#upgrading-from-121-to-130]
 

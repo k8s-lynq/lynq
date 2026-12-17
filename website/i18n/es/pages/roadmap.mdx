@@ -1,9 +1,9 @@
 ---
 title: "Hoja de ruta"
 description: "Hoja de ruta de Lynq: lo que ya está en las versiones v1.0 a v1.3 (fuentes de datos, lynq render, hooks de ciclo de vida, instalación sin cert-manager) y lo que se prepara para más adelante (sharding de nodos, multi-tenancy avanzada)."
-source: "427ad13ff9b4"
+source: "a545f5b4cbf9"
 ---
-Lo que ya está disponible (v1.0, v1.1, v1.2 y v1.3.0) y lo que se prepara para las próximas versiones.
+Lo que ya está disponible (v1.0, v1.1, v1.2, v1.3.0 y v1.3.1) y lo que se prepara para las próximas versiones.
 
 ## Hacia dónde va Lynq [#where-lynq-is-going]
 
@@ -164,6 +164,11 @@ Menos dependencias: el primer paso hacia el piloto automático
 - ✅ **Ya no hace falta cert-manager** (v1.3.0)
   - El operador emite y renueva su propio certificado de webhook
   - Las instalaciones con Helm que ya existen siguen con cert-manager hasta que decidas migrar
+
+- ✅ **Mejoras en la sincronización, la actualización y la limpieza** (v1.3.1)
+  - Si falla una consulta o se omite una fila por un UID duplicado, el LynqHub conserva los LynqNodes existentes.
+  - Las actualizaciones conservan cada campo ignorado en su ruta. Antes de eliminar un recurso, la limpieza comprueba quién lo controla.
+  - El Dashboard usa el rol de Helm para leer recursos de Lynq y oculta el contenido de los Secrets.
 
 ## v1.4 [#v14]
 

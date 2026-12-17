@@ -1,7 +1,7 @@
 ---
 title: "アップグレード"
-description: "Helm またはマニフェスト（Kustomize、kubectl）で Lynq をアップグレードする手順です。前後の確認事項、ロールバック、1.2.0、1.2.1、1.3.0 での変更点も説明します。"
-source: "96bfcee8c5d1"
+description: "Helm またはマニフェスト（Kustomize、kubectl）で Lynq をアップグレードする手順です。前後の確認事項、ロールバック、1.2.0 から 1.3.1 までの変更点も説明します。"
+source: "67b0f7540d59"
 ---
 アップグレードで入れ替わるのは、3つの CRD とコントローラーの Deployment です。LynqHub、LynqForm、LynqNode と、LynqNode が作成したリソースはそのまま残り、新しいコントローラーが引き継いでリコンサイルします。`lynq.sh/applied-hash` が一致するので、ほとんどのリソースは適用し直されません。
 
@@ -9,7 +9,7 @@ CRD は、必ずコントローラーより先にアップグレードしてく�
 
 ## アップグレードの前に [#before-you-upgrade]
 
-1. **リリースノートを読む**：現在のバージョンからアップグレード先までの変更を、[CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md) ですべて確認します。最近のリリースの変更点は、このページの後半でも説明しています。[1.2.1 から 1.3.0 へのアップグレード](#upgrading-from-121-to-130)、[1.2.0 から 1.2.1 へのアップグレード](#upgrading-from-120-to-121)、[1.1.23 から 1.2.0 へのアップグレード](#upgrading-from-11x-to-120)を参照してください。
+1. **リリースノートを読む**：現在のバージョンからアップグレード先までの変更を、[CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md) ですべて確認します。最近のリリースの変更点は、このページの後半でも説明しています。[1.3.0 から 1.3.1 へのアップグレード](#upgrading-from-130-to-131)、[1.2.1 から 1.3.0 へのアップグレード](#upgrading-from-121-to-130)、[1.2.0 から 1.2.1 へのアップグレード](#upgrading-from-120-to-121)、[1.1.23 から 1.2.0 へのアップグレード](#upgrading-from-11x-to-120)を参照してください。
 2. **LynqHub と LynqForm をバックアップする**：LynqNode はこの2つから作られるので、これだけで復元できます。
    ```bash
    kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml
@@ -69,7 +69,7 @@ helm search repo lynq/lynq --versions
 ### 変更内容を確認する（任意） [#preview-the-upgrade-optional]
 
 ```bash
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.1 \
   -f lynq-values.yaml --dry-run=server
 ```
 
@@ -81,7 +81,7 @@ helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
 ### アップグレードを実行する [#upgrade]
 
 ```bash
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.1 \
   -f lynq-values.yaml
 ```
 
@@ -114,7 +114,7 @@ helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
 
 <Callout type="warn" title="イメージを必ず指定してください">
 
-`config/default` をそのまま使うと、コントローラーのイメージが `lynq:latest` になります。このイメージはどのレジストリにもないため、Pod は `ImagePullBackOff` になります。必ずリリースのタグを指定してください。イメージタグには `v` が**付きません**（`ghcr.io/k8s-lynq/lynq:1.3.0`）が、Git の ref には**付きます**（`?ref=v1.3.0`）。
+`config/default` をそのまま使うと、コントローラーのイメージが `lynq:latest` になります。このイメージはどのレジストリにもないため、Pod は `ImagePullBackOff` になります。必ずリリースのタグを指定してください。イメージタグには `v` が**付きません**（`ghcr.io/k8s-lynq/lynq:1.3.1`）が、Git の ref には**付きます**（`?ref=v1.3.1`）。
 
 </Callout>
 
@@ -131,11 +131,11 @@ helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.0
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.1
 images:
   - name: lynq
     newName: ghcr.io/k8s-lynq/lynq
-    newTag: 1.3.0
+    newTag: 1.3.1
 ```
 
 1.3.0 以降の `config/default` は cert-manager を使いません。cert-manager を使い続けるなら、`resources` の `config/default` を `config/certmanager` に書き換えます。
@@ -148,7 +148,7 @@ images:
 ### 先に CRD をアップグレードする [#upgrade-the-crds-first]
 
 ```bash
-kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.0"
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.1"
 ```
 
 出力は `configured` か `unchanged` になります。CRD だけが更新され、リソースはそのまま残ります。
@@ -177,9 +177,9 @@ kubectl apply -k lynq/
 
 ```bash
 git fetch --tags
-git checkout v1.3.0
+git checkout v1.3.1
 make install                                  # CRDs
-make deploy IMG=ghcr.io/k8s-lynq/lynq:1.3.0   # everything else
+make deploy IMG=ghcr.io/k8s-lynq/lynq:1.3.1   # everything else
 ```
 
 `make deploy` は `config/default` を適用するので、1.3.0 からは Webhook 証明書をオペレーターが発行します。
@@ -192,10 +192,10 @@ make deploy IMG=ghcr.io/k8s-lynq/lynq:1.3.0   # everything else
 
 ```bash
 kubectl set image -n lynq-system deployment/lynq-controller-manager \
-  manager=ghcr.io/k8s-lynq/lynq:1.3.0
+  manager=ghcr.io/k8s-lynq/lynq:1.3.1
 ```
 
-1.2.1 から 1.3.0 では、新しいイメージは 1.2.1 のマニフェストのまま、cert-manager を使って動きます。1.2.0 から 1.2.1 では LynqForm と LynqNode の CRD、1.1.23 から 1.2.0 では LynqHub の CRD だけが変わりました。この2つの場合は、先に上の CRD の手順を実行し、その後で `kubectl set image` を実行します。それより前の 1.1.x からは、オーバーレイ全体を適用してください。イメージだけを更新すると、途中のバージョンで変わった RBAC や Webhook が反映されません。その場合、コントローラーは実行中に `Forbidden` や Webhook のエラーで失敗します。
+1.3.0 から 1.3.1 へは、イメージを変更する前に LynqHub CRD を更新してください。 1.2.1 から 1.3.0 では、新しいイメージは 1.2.1 のマニフェストのまま、cert-manager を使って動きます。1.2.0 から 1.2.1 では LynqForm と LynqNode の CRD、1.1.23 から 1.2.0 では LynqHub の CRD だけが変わりました。この2つの場合は、先に上の CRD の手順を実行し、その後で `kubectl set image` を実行します。それより前の 1.1.x からは、オーバーレイ全体を適用してください。イメージだけを更新すると、途中のバージョンで変わった RBAC や Webhook が反映されません。その場合、コントローラーは実行中に `Forbidden` や Webhook のエラーで失敗します。
 
 ## アップグレードの後に [#after-the-upgrade]
 
@@ -235,11 +235,25 @@ CRD にフィールドを追加したリリースより前に戻す場合は、�
 
 それ以外は、新しい CRD のまま古いコントローラーを動かしても（イメージのみのロールバック）問題ありません。1.2.0 の CRD は、1.1.23 の内容をすべて含んでいます。
 
-## 次のリリースへのアップグレード [#upgrading-to-the-next-release]
+## 1.3.0 から 1.3.1 へのアップグレード [#upgrading-from-130-to-131]
+
+Kubernetes の最小バージョンは引き続き v1.28 です。アップグレード時に更新された LynqHub CRD を適用してください。
+
+### 互換性のない変更 [#breaking-changes]
 
 Lynq は Sprig の `env`、`expandenv`、`getHostByName` を削除します。これらの関数を呼び出すテンプレートはレンダリングに失敗します。アップグレードの前に呼び出しを書き換えてください。Lynq は行の値をデータとして使い、テンプレートとして評価しません。
 
+`spec.source.mysql.table` にはテーブル名、ビュー名、またはバッククォートなしの `database.table` を指定してください。サブクエリなどの SQL 式を使っていた場合は、そのクエリをデータベースのビューにしてビュー名を指定してください。Lynq がテーブルと列の識別子を引用符で囲むようになったため、以前の設定では同期に失敗します。
+
+既存の LynqHub の `spec.source.syncInterval` を確認してください。先頭にゼロのない正の整数に `s`、`m`、`h` のいずれかを付けます。たとえば `01m` は `1m` に変更してください。デフォルトは `30s` です。
+
+### アップグレード後のリソースのリコンサイル [#resource-reconciliation-after-the-upgrade]
+
+Lynq は新しい適用ハッシュを記録するため、`ignoreFields` を使うリソースを一度だけ適用し直します。無視対象の値は実際のリソースの同じパスから引き継ぎます。リコンサイル中に行われるため、マニフェストの変更は不要です。
+
 `targetNamespace` の値に `{{` が含まれる場合、リソースのレンダリングは失敗します。古い LynqNode には `{{ .uid }}-ns` のような元のテンプレートが残っていることがあります。そのテンプレートが現在の LynqForm と異なる場合、LynqForm の更新がその LynqNode に反映されるまで `invalid targetNamespace` エラーが発生します。`maxSkew` により、更新が待機することがあります。 以前のリリースでは、更新を待つ間も元のネームスペースにリソースを適用していました。
+
+ローカルモードのダッシュボードはデフォルトで `127.0.0.1:8080` で待ち受けます。別のインターフェースから接続するには `-addr` を指定してください。Helm でインストールした場合は、チャートをアップグレードしてダッシュボードの読み取り権限も更新してください。
 
 ## 1.2.1 から 1.3.0 へのアップグレード [#upgrading-from-121-to-130]
 

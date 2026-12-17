@@ -1,7 +1,7 @@
 ---
 title: "용어집"
 description: "문서에 나오는 용어를 설명합니다. Lynq의 CRD, 레이블, 어노테이션, 정책, 템플릿 함수와 핵심 Kubernetes 개념을 다룹니다."
-source: "c796621f7a8b"
+source: "9bf2dac7e434"
 ---
 문서에 나오는 용어를 정리했습니다. 대부분의 항목은 자세히 설명하는 문서로 연결됩니다.
 
@@ -138,7 +138,7 @@ source: "c796621f7a8b"
 
 **skipOnDependencyFailure**: `TResource`의 불리언 필드입니다(기본값 `true`). `true`이면 의존 리소스가 하나라도 실패했을 때 이 리소스를 건너뜁니다. `false`이면 실패해도 적용합니다.
 
-**syncInterval**: 데이터베이스를 얼마나 자주 조회할지 정하는 LynqHub 필드입니다. Go duration 형식(`30s`, `1m`, `5m`)으로 적으며 기본값은 `30s`입니다. → [데이터소스 설정](/docs/guides/datasource)
+**syncInterval**: 데이터베이스를 얼마나 자주 조회할지 정하는 LynqHub 필드입니다. 앞에 0이 없는 양의 정수 뒤에 `s`, `m`, `h` 중 하나를 붙입니다. 기본값은 `30s`입니다. → [데이터소스 설정](/docs/guides/datasource)
 
 ---
 

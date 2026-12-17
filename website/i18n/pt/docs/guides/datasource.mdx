@@ -1,7 +1,7 @@
 ---
 title: "Configuração da fonte de dados"
 description: "Conecte um LynqHub à sua fonte de dados e mapeie colunas para variáveis de template com valueMappings e extraValueMappings."
-source: "b5b264ee5360"
+source: "a14af3f3ebeb"
 ---
 A cada `syncInterval` (30 s por padrão), o LynqHub consulta a fonte de dados, lê as linhas ativas e reconcilia os LynqNodes correspondentes. A conexão fica em `spec.source`; o mapeamento de colunas para variáveis de template, em `valueMappings` e `extraValueMappings`.
 
@@ -60,7 +60,7 @@ spec:
 | `username` | Usuário do banco (use um somente leitura) | nenhum |
 | `passwordRef` | Secret com a senha | nenhum |
 | `database` | Nome do banco de dados | nenhum |
-| `table` | Nome da tabela ou view | nenhum |
+| `table` | Nome da tabela ou view (pode usar `database.table` sem crases) | nenhum |
 | `syncInterval` | Intervalo entre consultas (`30s`, `1m`, `5m`) | `30s` |
 
 O bloco do MySQL não tem configuração de TLS.

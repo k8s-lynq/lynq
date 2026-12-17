@@ -1,7 +1,7 @@
 ---
 title: "LynqNode API リファレンス"
 description: "LynqNode CRD の API リファレンスです。自動生成される spec、status のコンディション、readyResources、appliedResources、ライフサイクルのアノテーションを説明します。"
-source: "e51abae11e8d"
+source: "e1766ebb0644"
 ---
 **Kind**：`LynqNode`  
 **API バージョン**：`operator.lynq.sh/v1`  
@@ -192,7 +192,7 @@ LynqNode を削除すると、ファイナライザーが次の順に処理し�
    - `deletionPolicy: Retain` のリソースは、孤立を示すラベルとアノテーションを付けて残す
 3. `postDelete` フックを実行する
 
-その後、ファイナライザーが外れ、Kubernetes が LynqNode を削除します。`failurePolicy: Fail` の削除時のフックが失敗すると、ファイナライザーは外れず、間隔を空けて再試行します（30秒から始め、倍に延ばして最大5分）。フックがスキップされる条件は[削除時のフックをスキップする場合](/docs/concepts/lifecycle-hooks#when-are-delete-hooks-skipped)を参照してください。
+Lynq は、LynqNode が制御するリソースかラベルで追跡するリソースだけを片付けます。片付けに失敗すると、ファイナライザーを残して再試行します。 その後、ファイナライザーが外れ、Kubernetes が LynqNode を削除します。`failurePolicy: Fail` の削除時のフックが失敗すると、ファイナライザーは外れず、間隔を空けて再試行します（30秒から始め、倍に延ばして最大5分）。フックがスキップされる条件は[削除時のフックをスキップする場合](/docs/concepts/lifecycle-hooks#when-are-delete-hooks-skipped)を参照してください。
 
 ### 定期的なリコンサイル [#periodic-reconciliation]
 

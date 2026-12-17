@@ -86,8 +86,6 @@
         "website/content/docs/guides/template-functions.mdx",
         "website/content/docs/guides/typed-values.mdx",
         "website/content/docs/guides/debug-templates.mdx",
-        "website/content/docs/tools/form-builder.mdx",
-        "website/components/tools/form-builder.tsx",
         "website/content/docs/reference/cli.mdx"
       ]
     },
@@ -98,8 +96,6 @@
       ],
       "docs": [
         "website/content/docs/concepts/dependencies.mdx",
-        "website/content/docs/tools/dependency-visualizer.mdx",
-        "website/components/tools/dependency-visualizer.tsx",
         "website/remotion/compositions/dependency-wait-for-ready.tsx",
         "website/remotion/compositions/dependency-parallel.tsx",
         "website/remotion/compositions/dependency-cycle.tsx"
@@ -355,7 +351,7 @@
     {
       "$comment": "Must equal the latest stable tag.",
       "file": "website/content/docs/install.mdx",
-      "pattern": "ghcr\\.io/k8s-lynq/lynq:(v[0-9]+\\.[0-9]+\\.[0-9]+)"
+      "pattern": "ghcr\\.io/k8s-lynq/lynq:([0-9]+\\.[0-9]+\\.[0-9]+)"
     },
     {
       "file": "chart/README.md",

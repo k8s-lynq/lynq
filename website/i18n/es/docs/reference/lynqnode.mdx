@@ -1,7 +1,7 @@
 ---
 title: "Referencia de la API de LynqNode"
 description: "Referencia de la CRD LynqNode: spec generado automáticamente, condiciones de estado, readyResources, appliedResources y anotaciones de ciclo de vida."
-source: "e51abae11e8d"
+source: "e1766ebb0644"
 ---
 **Kind:** `LynqNode`  
 **Versión de la API:** `operator.lynq.sh/v1`  
@@ -192,7 +192,7 @@ Al eliminar el LynqNode, el finalizer hace lo siguiente:
    - Con `deletionPolicy: Retain`: los marca como huérfanos y los conserva
 3. Ejecuta los hooks `postDelete`
 
-Después se quita el finalizer y Kubernetes elimina el LynqNode. Si un hook de eliminación falla con `failurePolicy: Fail`, el finalizer se mantiene y el hook se reintenta tras una espera de 30 segundos, que se duplica en cada intento hasta un máximo de 5 minutos. Consulta [cuándo se omiten los hooks de eliminación](/docs/concepts/lifecycle-hooks#when-are-delete-hooks-skipped).
+Lynq solo limpia los recursos que el LynqNode controla o sigue mediante etiquetas. Si la limpieza falla, Lynq mantiene el finalizer y reintenta. Después se quita el finalizer y Kubernetes elimina el LynqNode. Si un hook de eliminación falla con `failurePolicy: Fail`, el finalizer se mantiene y el hook se reintenta tras una espera de 30 segundos, que se duplica en cada intento hasta un máximo de 5 minutos. Consulta [cuándo se omiten los hooks de eliminación](/docs/concepts/lifecycle-hooks#when-are-delete-hooks-skipped).
 
 ### Reconciliación periódica [#periodic-reconciliation]
 

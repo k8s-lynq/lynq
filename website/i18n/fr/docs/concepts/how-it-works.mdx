@@ -1,7 +1,7 @@
 ---
 title: "Architecture"
 description: "Lynq exécute un contrôleur par CRD et écrit chaque ressource avec Server-Side Apply. Réconciliation, correction de la dérive, suivi des ressources et réglages de performance."
-source: "ba987ae08d40"
+source: "fd80d030aa4f"
 ---
 Lynq se compose de trois contrôleurs, un par CRD, et d’un moteur d’apply qui écrit chaque ressource avec Server-Side Apply. Le contrôleur LynqHub transforme les lignes en LynqNodes, et le contrôleur LynqNode transforme chaque LynqNode en ressources.
 
@@ -44,7 +44,7 @@ Pour choisir une source de données et configurer sa table ou sa vue, suivez le 
 
 ## Déroulement de la réconciliation [#reconciliation-flow]
 
-Deux boucles tournent indépendamment. Le contrôleur LynqHub aligne l’ensemble des LynqNodes sur les lignes actives :
+Deux boucles tournent indépendamment. Le contrôleur LynqHub réconcilie les LynqNodes à partir des lignes actives et des LynqForms qui référencent le hub.
 
 ```mermaid
 sequenceDiagram

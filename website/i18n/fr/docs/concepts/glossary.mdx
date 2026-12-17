@@ -1,7 +1,7 @@
 ---
 title: "Glossaire"
 description: "Les termes propres à Lynq et les notions Kubernetes employées dans cette documentation : CRD, labels, annotations, politiques et fonctions de template."
-source: "c796621f7a8b"
+source: "9bf2dac7e434"
 ---
 Les termes employés dans cette documentation, dans l’ordre alphabétique de leur nom anglais. Chacun renvoie à la page qui l’explique en détail.
 
@@ -138,7 +138,7 @@ Les termes employés dans cette documentation, dans l’ordre alphabétique de l
 
 **skipOnDependencyFailure** : champ booléen de `TResource` (`true` par défaut). À `true`, la ressource est ignorée si l’une de ses dépendances a échoué. À `false`, elle est appliquée quand même.
 
-**syncInterval** : champ du LynqHub qui règle la fréquence de lecture de la base. Format : durée Go (`30s`, `1m`, `5m`). Par défaut : `30s`. → [Configurer la source de données](/docs/guides/datasource)
+**syncInterval** : champ du LynqHub qui règle la fréquence de lecture de la base. Utilisez un entier positif sans zéro initial, suivi de `s`, `m` ou `h`. La valeur par défaut est `30s`. → [Configurer la source de données](/docs/guides/datasource)
 
 ---
 

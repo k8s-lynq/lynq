@@ -1,7 +1,7 @@
 ---
 title: "Glossário"
 description: "Os termos do Lynq: CRDs, labels, annotations, políticas, funções de template e os conceitos do Kubernetes que aparecem nestes docs."
-source: "c796621f7a8b"
+source: "9bf2dac7e434"
 ---
 O que significam os termos usados nestes docs. A maioria leva à página que o explica em detalhes.
 
@@ -138,7 +138,7 @@ O que significam os termos usados nestes docs. A maioria leva à página que o e
 
 **skipOnDependencyFailure**: campo booleano de `TResource` (padrão `true`). Com `true`, o recurso é pulado se alguma dependência falhou. Com `false`, é aplicado mesmo assim.
 
-**syncInterval**: campo do LynqHub com o intervalo entre as leituras do banco. Formato: duração do Go (`30s`, `1m`, `5m`). Padrão: `30s`. → [Configuração da fonte de dados](/docs/guides/datasource)
+**syncInterval**: campo do LynqHub com o intervalo entre as leituras do banco. Use um inteiro positivo sem zeros à esquerda, seguido de `s`, `m` ou `h`. O padrão é `30s`. → [Configuração da fonte de dados](/docs/guides/datasource)
 
 ---
 

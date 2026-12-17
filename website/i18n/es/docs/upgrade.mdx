@@ -1,7 +1,7 @@
 ---
 title: "Actualización"
-description: "Cómo actualizar Lynq con Helm o con manifiestos (Kustomize, kubectl): los pasos, qué comprobar antes y después, cómo volver atrás y qué cambia en la 1.2.0, la 1.2.1 y la 1.3.0."
-source: "96bfcee8c5d1"
+description: "Cómo actualizar Lynq con Helm o con manifiestos (Kustomize, kubectl): los pasos, qué comprobar antes y después, cómo volver atrás y qué cambia de la 1.2.0 a la 1.3.1."
+source: "67b0f7540d59"
 ---
 Al actualizar Lynq se reemplazan dos cosas: las tres CRD y el Deployment del controlador. Los LynqHubs, LynqForms y LynqNodes se quedan donde están, igual que los recursos que crearon los LynqNodes. El controlador nuevo se hace cargo de ellos y los reconcilia. La mayoría de los recursos no se reaplica, porque su `lynq.sh/applied-hash` sigue coincidiendo.
 
@@ -9,7 +9,7 @@ Actualiza siempre las CRD antes que el controlador. El servidor de la API descar
 
 ## Antes de actualizar [#before-you-upgrade]
 
-1. **Lee las notas de versión** de todas las versiones entre la tuya y la de destino en el [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md). Más abajo hay una sección por versión: [Actualizar de la 1.2.1 a la 1.3.0](#upgrading-from-121-to-130), [Actualizar de la 1.2.0 a la 1.2.1](#upgrading-from-120-to-121) y [Actualizar de la 1.1.23 a la 1.2.0](#upgrading-from-11x-to-120).
+1. **Lee las notas de versión** de todas las versiones entre la tuya y la de destino en el [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md). Más abajo hay una sección por versión: [Actualizar de la 1.3.0 a la 1.3.1](#upgrading-from-130-to-131), [Actualizar de la 1.2.1 a la 1.3.0](#upgrading-from-121-to-130), [Actualizar de la 1.2.0 a la 1.2.1](#upgrading-from-120-to-121) y [Actualizar de la 1.1.23 a la 1.2.0](#upgrading-from-11x-to-120).
 2. **Haz una copia de seguridad de los LynqHubs y LynqForms.** Los LynqNodes se crean a partir de ellos, así que con eso basta para reconstruirlo todo:
    ```bash
    kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml
@@ -69,7 +69,7 @@ helm search repo lynq/lynq --versions
 ### Revisa los cambios antes de aplicarlos (opcional) [#preview-the-upgrade-optional]
 
 ```bash
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.1 \
   -f lynq-values.yaml --dry-run=server
 ```
 
@@ -81,7 +81,7 @@ helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
 ### Actualiza [#upgrade]
 
 ```bash
-helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.0 \
+helm upgrade lynq lynq/lynq --namespace lynq-system --version 1.3.1 \
   -f lynq-values.yaml
 ```
 
@@ -114,7 +114,7 @@ Sigue estos pasos si instalaste con `kubectl apply -k` (Kustomize) o con `make d
 
 <Callout type="warn" title="Indica siempre la imagen">
 
-Sin cambios, `config/default` usa la imagen `lynq:latest` para el controlador. Como ningún registro la publica, el pod acaba en `ImagePullBackOff`. Usa siempre el tag de una versión. Los tags de imagen **no** llevan el prefijo `v` (`ghcr.io/k8s-lynq/lynq:1.3.0`), pero las referencias de Git **sí** (`?ref=v1.3.0`).
+Sin cambios, `config/default` usa la imagen `lynq:latest` para el controlador. Como ningún registro la publica, el pod acaba en `ImagePullBackOff`. Usa siempre el tag de una versión. Los tags de imagen **no** llevan el prefijo `v` (`ghcr.io/k8s-lynq/lynq:1.3.1`), pero las referencias de Git **sí** (`?ref=v1.3.1`).
 
 </Callout>
 
@@ -131,11 +131,11 @@ Guarda este archivo en un repositorio. Así, en las próximas actualizaciones so
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.0
+  - https://github.com/k8s-lynq/lynq/config/default?ref=v1.3.1
 images:
   - name: lynq
     newName: ghcr.io/k8s-lynq/lynq
-    newTag: 1.3.0
+    newTag: 1.3.1
 ```
 
 Desde la 1.3.0, `config/default` no usa cert-manager. Para seguir usándolo, cambia `config/default` por `config/certmanager` en `resources`.
@@ -148,7 +148,7 @@ Si modificaste el Deployment del clúster (flags, recursos, réplicas) con `kube
 ### Actualiza primero las CRD [#upgrade-the-crds-first]
 
 ```bash
-kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.0"
+kubectl apply -k "https://github.com/k8s-lynq/lynq/config/crd?ref=v1.3.1"
 ```
 
 En la salida verás `configured` o `unchanged`: las CRD se actualizan sin recrearse y tus recursos se conservan.
@@ -177,9 +177,9 @@ Consulta [Después de actualizar](#after-the-upgrade).
 
 ```bash
 git fetch --tags
-git checkout v1.3.0
+git checkout v1.3.1
 make install                                  # CRDs
-make deploy IMG=ghcr.io/k8s-lynq/lynq:1.3.0   # everything else
+make deploy IMG=ghcr.io/k8s-lynq/lynq:1.3.1   # everything else
 ```
 
 `make deploy` aplica `config/default`, así que desde la 1.3.0 el certificado de webhook lo emite el operador.
@@ -192,10 +192,10 @@ Cambiar solo la imagen es suficiente cuando las CRD, los permisos RBAC y los web
 
 ```bash
 kubectl set image -n lynq-system deployment/lynq-controller-manager \
-  manager=ghcr.io/k8s-lynq/lynq:1.3.0
+  manager=ghcr.io/k8s-lynq/lynq:1.3.1
 ```
 
-De la 1.2.1 a la 1.3.0, la imagen nueva funciona con los manifiestos de la 1.2.1, y cert-manager sigue emitiendo el certificado. De la 1.2.0 a la 1.2.1 cambiaron las CRD de LynqForm y LynqNode. De la 1.1.23 a la 1.2.0 cambió solo la de LynqHub. En esos dos casos, ejecuta primero el paso de las CRD y después `kubectl set image`. Desde una 1.1.x anterior, aplica el overlay completo: si solo cambias la imagen, te pierdes los cambios de RBAC o de webhooks entre tu versión y la de destino, y el controlador falla en ejecución con errores `Forbidden` o de webhook.
+De la 1.3.0 a la 1.3.1, actualiza la CRD de LynqHub antes de cambiar la imagen. De la 1.2.1 a la 1.3.0, la imagen nueva funciona con los manifiestos de la 1.2.1, y cert-manager sigue emitiendo el certificado. De la 1.2.0 a la 1.2.1 cambiaron las CRD de LynqForm y LynqNode. De la 1.1.23 a la 1.2.0 cambió solo la de LynqHub. En esos dos casos, ejecuta primero el paso de las CRD y después `kubectl set image`. Desde una 1.1.x anterior, aplica el overlay completo: si solo cambias la imagen, te pierdes los cambios de RBAC o de webhooks entre tu versión y la de destino, y el controlador falla en ejecución con errores `Forbidden` o de webhook.
 
 ## Después de actualizar [#after-the-upgrade]
 
@@ -229,11 +229,25 @@ De la 1.3.0 a la 1.2.1, cert-manager tiene que volver a estar en marcha. Hasta q
 
 Si alguna de las versiones que vas a deshacer añadió campos a las CRD, quita antes lo que la versión antigua no puede leer. De la 1.2.1 a la 1.2.0, quita `spec.hooks` y `spec.rollout.restartedAt` de todos los LynqForms: la CRD de la 1.2.0 no tiene esos campos, así que el servidor de la API los descarta, los hooks dejan de ejecutarse y el siguiente reinicio no llega a producirse. De la 1.2.0 a una 1.1.x, pasa a MySQL los LynqHubs con `source.type: postgresql` o `sqlite`, o elimínalos. La CRD de la 1.1.x no tiene esos campos, así que el servidor de la API los descarta y el controlador 1.1.x no puede sincronizar esos hubs. Para todo lo demás, es seguro dejar las CRD nuevas con un controlador antiguo (es lo que ocurre si solo cambias la imagen): las CRD de la 1.2.0 incluyen todo lo de la 1.1.23.
 
-## Actualizar a la próxima versión [#upgrading-to-the-next-release]
+## Actualizar de la 1.3.0 a la 1.3.1 [#upgrading-from-130-to-131]
+
+La versión mínima de Kubernetes sigue siendo v1.28. Aplica la CRD de LynqHub actualizada como parte de la actualización.
+
+### Cambios incompatibles [#breaking-changes]
 
 Lynq elimina las funciones de Sprig `env`, `expandenv` y `getHostByName`. Las plantillas que las llaman no se pueden renderizar. Sustituye esas llamadas antes de actualizar. Lynq usa los valores de las filas como datos y nunca los evalúa como plantillas.
 
+En `spec.source.mysql.table`, indica el nombre de la tabla o vista, o usa `database.table` sin acentos graves. Si usabas una expresión SQL, como una subconsulta, crea una vista con esa consulta e indica el nombre de la vista. Lynq ahora delimita los identificadores de tablas y columnas, y esos ajustes anteriores fallan al sincronizar.
+
+Revisa `spec.source.syncInterval` en los LynqHubs existentes. Usa un entero positivo sin ceros a la izquierda, seguido de `s`, `m` o `h`. Por ejemplo, cambia `01m` por `1m`. El valor predeterminado es `30s`.
+
+### Reconciliación de recursos tras actualizar [#resource-reconciliation-after-the-upgrade]
+
+Lynq vuelve a aplicar una vez los recursos que usan `ignoreFields` para registrar el nuevo hash. Conserva cada valor ignorado en su ruta en el recurso del clúster. Ocurre durante la reconciliación y no requiere editar los manifiestos.
+
 Si el valor de `targetNamespace` contiene `{{`, el recurso no se puede renderizar. Un LynqNode antiguo puede conservar la plantilla original, como `{{ .uid }}-ns`. Si esa plantilla difiere de la del LynqForm actual, el recurso da el error `invalid targetNamespace` hasta que Lynq aplique la actualización del LynqForm a ese LynqNode. La actualización puede quedar en espera por el límite de `maxSkew`. En versiones anteriores, Lynq seguía aplicando el recurso en el namespace anterior mientras esperaba la actualización.
+
+En modo local, el Dashboard escucha en `127.0.0.1:8080` de forma predeterminada. Si necesitas acceder por otra interfaz, indica `-addr` de forma explícita. Si lo instalaste con Helm, actualiza el chart para renovar los permisos de lectura del Dashboard.
 
 ## Actualizar de la 1.2.1 a la 1.3.0 [#upgrading-from-121-to-130]
 

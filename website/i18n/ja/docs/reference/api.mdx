@@ -1,7 +1,7 @@
 ---
 title: "API リファレンス"
 description: "Lynq の CRD リファレンスの入口です。LynqHub、LynqForm、LynqNode の概要、共通の型、ラベルとアノテーション、kubectl のコマンドをまとめています。"
-source: "b52db1b121f7"
+source: "62a07f2442fa"
 ---
 Lynq は、クラスターに3つの CRD（Custom Resource Definition）を追加します。
 
@@ -17,7 +17,7 @@ Lynq は、クラスターに3つの CRD（Custom Resource Definition）を追�
 
 ### Duration [#duration]
 
-単位付きの文字列です。パターンは `^\d+(s|m|h)$` です。
+単位付きの文字列です。パターンは `^[1-9][0-9]*(s|m|h)$` です。
 
 例：`30s`、`1m`、`2h`
 

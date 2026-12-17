@@ -1,7 +1,7 @@
 ---
 title: "API 레퍼런스"
 description: "Lynq의 Kubernetes CRD 레퍼런스입니다. LynqHub, LynqForm, LynqNode 개요와 공통 타입, 레이블과 어노테이션, kubectl 명령을 정리했습니다."
-source: "b52db1b121f7"
+source: "62a07f2442fa"
 ---
 Lynq는 클러스터에 CRD(Custom Resource Definition) 세 개를 추가합니다.
 
@@ -17,7 +17,7 @@ Lynq는 클러스터에 CRD(Custom Resource Definition) 세 개를 추가합니�
 
 ### Duration [#duration]
 
-숫자 뒤에 단위를 붙인 문자열입니다. 패턴은 `^\d+(s|m|h)$`입니다.
+숫자 뒤에 단위를 붙인 문자열입니다. 패턴은 `^[1-9][0-9]*(s|m|h)$`입니다.
 
 예: `30s`, `1m`, `2h`
 

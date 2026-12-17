@@ -1,7 +1,7 @@
 ---
 title: "Configurar una fuente de datos"
 description: "Conecta un LynqHub a tu fuente de datos y asigna columnas a variables de plantilla con valueMappings y extraValueMappings."
-source: "b5b264ee5360"
+source: "a14af3f3ebeb"
 ---
 Un LynqHub consulta la fuente de datos cada `syncInterval` (30 s de forma predeterminada), lee las filas activas y reconcilia los LynqNodes correspondientes. La conexión se configura en `spec.source`; las columnas se asignan a variables de plantilla en `valueMappings` y `extraValueMappings`.
 
@@ -60,7 +60,7 @@ spec:
 | `username` | Usuario de la base de datos (mejor si es de solo lectura) | ninguno |
 | `passwordRef` | Secret que contiene la contraseña | ninguno |
 | `database` | Nombre de la base de datos | ninguno |
-| `table` | Nombre de la tabla o vista | ninguno |
+| `table` | Nombre de la tabla o vista (puedes usar `database.table` sin acentos graves) | ninguno |
 | `syncInterval` | Cada cuánto se consulta (`30s`, `1m`, `5m`) | `30s` |
 
 El bloque de MySQL no tiene opción de TLS.

@@ -59,7 +59,7 @@ spec:
 | `username` | Database user (use read-only) | none |
 | `passwordRef` | Secret containing the password | none |
 | `database` | Database name | none |
-| `table` | Table or view name | none |
+| `table` | Table or view name, optionally qualified as `database.table` without backticks | none |
 | `syncInterval` | Poll frequency (`30s`, `1m`, `5m`) | `30s` |
 
 The MySQL block has no TLS setting.

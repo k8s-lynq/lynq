@@ -1,7 +1,7 @@
 ---
 title: "用語集"
 description: "Lynq のドキュメントで使う用語の定義です。CRD、ラベル、アノテーション、ポリシー、テンプレート関数と、Kubernetes の基本概念をまとめています。"
-source: "c796621f7a8b"
+source: "9bf2dac7e434"
 ---
 このドキュメントで使う用語の定義です。ほとんどの用語には、詳しい説明のあるページへのリンクを付けています。
 
@@ -138,7 +138,7 @@ source: "c796621f7a8b"
 
 **skipOnDependencyFailure**：`TResource` の真偽値フィールド（デフォルトは `true`）。`true` なら、依存先が1つでも失敗するとリソースをスキップする。`false` なら、失敗しても適用する。
 
-**syncInterval**：データベースをポーリングする間隔を決める、LynqHub のフィールド。Go の duration 形式（`30s`、`1m`、`5m`）で書く。デフォルトは `30s`。→ [データソースの設定](/docs/guides/datasource)
+**syncInterval**：データベースをポーリングする間隔を決める、LynqHub のフィールド。先頭にゼロのない正の整数に `s`、`m`、`h` のいずれかを付ける。デフォルトは `30s`。 → [データソースの設定](/docs/guides/datasource)
 
 ---
 
