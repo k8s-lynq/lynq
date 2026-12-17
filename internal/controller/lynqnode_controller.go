@@ -141,9 +141,6 @@ const (
 	ConditionTypeConflicted  = "Conflicted"
 	ConditionTypeDegraded    = "Degraded"
 
-	// Resource formatting
-	NoResourcesMessage = "no resources"
-
 	// Ready reasons
 	ReasonResourcesFailedAndConflicted = "ResourcesFailedAndConflicted"
 	ReasonResourcesConflicted          = "ResourcesConflicted"
@@ -268,7 +265,6 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 	// timed out just because it was created long before this reconcile cycle started.
 	applyStartTime := time.Now()
 
-	totalResources := int32(len(sortedNodes))
 	progressingSet := false
 	templateAppliedEventEmitted := false
 
@@ -450,7 +446,7 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 
 				// Emit detailed template applied event on first resource change
 				if !templateAppliedEventEmitted {
-					r.emitTemplateAppliedEvent(ctx, node, totalResources)
+					r.emitTemplateAppliedEvent(ctx, node)
 					templateAppliedEventEmitted = true
 				}
 			}
@@ -712,16 +708,15 @@ func (g *nodeDeletionGate) isDeleting(
 }
 
 // emitTemplateAppliedEvent emits a detailed event when template changes are being applied
-func (r *LynqNodeReconciler) emitTemplateAppliedEvent(ctx context.Context, node *lynqv1.LynqNode, totalResources int32) {
+func (r *LynqNodeReconciler) emitTemplateAppliedEvent(ctx context.Context, node *lynqv1.LynqNode) {
 	logger := log.FromContext(ctx)
 
 	// Get template information from node
 	templateName := node.Spec.TemplateRef
 	templateGeneration := node.Annotations["lynq.sh/template-generation"]
 
-	// Count resources by type
-	resourceCounts := r.countLynqNodeResourcesByType(node)
-	resourceDetails := r.formatLynqNodeResourceDetails(resourceCounts)
+	totalResources, details := resourceEventSummary(&node.Spec)
+	resourceDetails := strings.Join(details, ", ")
 
 	// Get registry name from labels
 	registryName := node.Labels["lynq.sh/hub"]
@@ -745,6 +740,33 @@ func (r *LynqNodeReconciler) emitTemplateAppliedEvent(ctx context.Context, node 
 		"generation", templateGeneration,
 		"totalResources", totalResources,
 		"hub", registryName)
+}
+
+func resourceEventSummary(spec *lynqv1.LynqNodeSpec) (int, []string) {
+	var total int
+	lists := render.ResourceLists(spec)
+	details := make([]string, 0, len(lists))
+	for _, list := range lists {
+		count := len(list.Resources)
+		if count == 0 {
+			continue
+		}
+		total += count
+		label := list.Kind + "(s)"
+		switch list.Kind {
+		case "Ingress":
+			label = "Ingress(es)"
+		case "NetworkPolicy":
+			label = "NetworkPolicy(ies)"
+		case "PersistentVolumeClaim":
+			label = "PVC(s)"
+		}
+		details = append(details, fmt.Sprintf("%d %s", count, label))
+	}
+	if total == 0 {
+		return 0, []string{"no resources"}
+	}
+	return total, details
 }
 
 // emitTemplateAppliedCompleteEvent emits a detailed completion event after template resources are applied
@@ -802,101 +824,6 @@ func (r *LynqNodeReconciler) emitTemplateAppliedCompleteEvent(ctx context.Contex
 			"ready", readyCount,
 			"total", totalResources)
 	}
-}
-
-// countLynqNodeResourcesByType counts resources by type in a LynqNode
-func (r *LynqNodeReconciler) countLynqNodeResourcesByType(node *lynqv1.LynqNode) map[string]int {
-	counts := make(map[string]int)
-	spec := &node.Spec
-
-	if len(spec.ServiceAccounts) > 0 {
-		counts["ServiceAccounts"] = len(spec.ServiceAccounts)
-	}
-	if len(spec.Deployments) > 0 {
-		counts["Deployments"] = len(spec.Deployments)
-	}
-	if len(spec.StatefulSets) > 0 {
-		counts["StatefulSets"] = len(spec.StatefulSets)
-	}
-	if len(spec.Services) > 0 {
-		counts["Services"] = len(spec.Services)
-	}
-	if len(spec.Ingresses) > 0 {
-		counts["Ingresses"] = len(spec.Ingresses)
-	}
-	if len(spec.ConfigMaps) > 0 {
-		counts["ConfigMaps"] = len(spec.ConfigMaps)
-	}
-	if len(spec.Secrets) > 0 {
-		counts["Secrets"] = len(spec.Secrets)
-	}
-	if len(spec.PersistentVolumeClaims) > 0 {
-		counts["PVCs"] = len(spec.PersistentVolumeClaims)
-	}
-	if len(spec.Jobs) > 0 {
-		counts["Jobs"] = len(spec.Jobs)
-	}
-	if len(spec.CronJobs) > 0 {
-		counts["CronJobs"] = len(spec.CronJobs)
-	}
-	if len(spec.Manifests) > 0 {
-		counts["Manifests"] = len(spec.Manifests)
-	}
-
-	return counts
-}
-
-// formatLynqNodeResourceDetails formats resource counts into a readable string
-func (r *LynqNodeReconciler) formatLynqNodeResourceDetails(counts map[string]int) string {
-	var details []string
-
-	if count, ok := counts["ServiceAccounts"]; ok {
-		details = append(details, fmt.Sprintf("%d ServiceAccount(s)", count))
-	}
-	if count, ok := counts["Deployments"]; ok {
-		details = append(details, fmt.Sprintf("%d Deployment(s)", count))
-	}
-	if count, ok := counts["StatefulSets"]; ok {
-		details = append(details, fmt.Sprintf("%d StatefulSet(s)", count))
-	}
-	if count, ok := counts["Services"]; ok {
-		details = append(details, fmt.Sprintf("%d Service(s)", count))
-	}
-	if count, ok := counts["Ingresses"]; ok {
-		details = append(details, fmt.Sprintf("%d Ingress(es)", count))
-	}
-	if count, ok := counts["ConfigMaps"]; ok {
-		details = append(details, fmt.Sprintf("%d ConfigMap(s)", count))
-	}
-	if count, ok := counts["Secrets"]; ok {
-		details = append(details, fmt.Sprintf("%d Secret(s)", count))
-	}
-	if count, ok := counts["PVCs"]; ok {
-		details = append(details, fmt.Sprintf("%d PVC(s)", count))
-	}
-	if count, ok := counts["Jobs"]; ok {
-		details = append(details, fmt.Sprintf("%d Job(s)", count))
-	}
-	if count, ok := counts["CronJobs"]; ok {
-		details = append(details, fmt.Sprintf("%d CronJob(s)", count))
-	}
-	if count, ok := counts["Manifests"]; ok {
-		details = append(details, fmt.Sprintf("%d Manifest(s)", count))
-	}
-
-	if len(details) == 0 {
-		return NoResourcesMessage
-	}
-
-	// Join all details with commas
-	result := ""
-	for i, detail := range details {
-		if i > 0 {
-			result += ", "
-		}
-		result += detail
-	}
-	return result
 }
 
 // checkOnceCreated checks if a resource exists and has the "created-once" annotation

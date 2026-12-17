@@ -816,9 +816,7 @@ func (r *LynqHubReconciler) updateLynqNode(ctx context.Context, registry *lynqv1
 		extraJSON = []byte("{}")
 	}
 
-	// 5. Count resources by type for detailed event
-	resourceCounts := r.countResourcesByType(renderedSpec)
-	totalResources := resourceCounts["total"]
+	totalResources, details := resourceEventSummary(renderedSpec)
 
 	// 6. Retry update on conflict (handles concurrent modifications by LynqNode controller)
 	if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
@@ -865,7 +863,10 @@ func (r *LynqHubReconciler) updateLynqNode(ctx context.Context, registry *lynqv1
 	// 7. Emit detailed events based on what changed (only after successful update)
 	if templateChanged {
 		// Template changed - emit detailed Applied event
-		resourceDetails := r.formatResourceDetails(resourceCounts)
+		resourceDetails := strings.Join(details, " ")
+		if totalResources > 0 {
+			resourceDetails = fmt.Sprint(details)
+		}
 		r.Recorder.Eventf(node, corev1.EventTypeNormal, "TemplateApplied",
 			"Applying LynqForm '%s' changes (generation: %s -> %s). "+
 				"Total %d resources will be reconciled: %s. "+
@@ -1010,129 +1011,6 @@ func (r *LynqHubReconciler) recordRolloutCompletion(ctx context.Context, observe
 		latest.Annotations[lynqv1.AnnotationRolloutCompletedGeneration] = generation
 		return r.Update(ctx, latest)
 	})
-}
-
-// countResourcesByType counts resources by type in a LynqNodeSpec
-func (r *LynqHubReconciler) countResourcesByType(spec *lynqv1.LynqNodeSpec) map[string]int {
-	counts := make(map[string]int)
-	total := 0
-
-	if len(spec.ServiceAccounts) > 0 {
-		counts["ServiceAccounts"] = len(spec.ServiceAccounts)
-		total += len(spec.ServiceAccounts)
-	}
-	if len(spec.Deployments) > 0 {
-		counts["Deployments"] = len(spec.Deployments)
-		total += len(spec.Deployments)
-	}
-	if len(spec.StatefulSets) > 0 {
-		counts["StatefulSets"] = len(spec.StatefulSets)
-		total += len(spec.StatefulSets)
-	}
-	if len(spec.Services) > 0 {
-		counts["Services"] = len(spec.Services)
-		total += len(spec.Services)
-	}
-	if len(spec.Ingresses) > 0 {
-		counts["Ingresses"] = len(spec.Ingresses)
-		total += len(spec.Ingresses)
-	}
-	if len(spec.ConfigMaps) > 0 {
-		counts["ConfigMaps"] = len(spec.ConfigMaps)
-		total += len(spec.ConfigMaps)
-	}
-	if len(spec.Secrets) > 0 {
-		counts["Secrets"] = len(spec.Secrets)
-		total += len(spec.Secrets)
-	}
-	if len(spec.PersistentVolumeClaims) > 0 {
-		counts["PVCs"] = len(spec.PersistentVolumeClaims)
-		total += len(spec.PersistentVolumeClaims)
-	}
-	if len(spec.Jobs) > 0 {
-		counts["Jobs"] = len(spec.Jobs)
-		total += len(spec.Jobs)
-	}
-	if len(spec.CronJobs) > 0 {
-		counts["CronJobs"] = len(spec.CronJobs)
-		total += len(spec.CronJobs)
-	}
-	if len(spec.PodDisruptionBudgets) > 0 {
-		counts["PodDisruptionBudgets"] = len(spec.PodDisruptionBudgets)
-		total += len(spec.PodDisruptionBudgets)
-	}
-	if len(spec.NetworkPolicies) > 0 {
-		counts["NetworkPolicies"] = len(spec.NetworkPolicies)
-		total += len(spec.NetworkPolicies)
-	}
-	if len(spec.HorizontalPodAutoscalers) > 0 {
-		counts["HorizontalPodAutoscalers"] = len(spec.HorizontalPodAutoscalers)
-		total += len(spec.HorizontalPodAutoscalers)
-	}
-	if len(spec.Manifests) > 0 {
-		counts["Manifests"] = len(spec.Manifests)
-		total += len(spec.Manifests)
-	}
-
-	counts["total"] = total
-	return counts
-}
-
-// formatResourceDetails formats resource counts into a readable string
-func (r *LynqHubReconciler) formatResourceDetails(counts map[string]int) string {
-	if counts["total"] == 0 {
-		return NoResourcesMessage
-	}
-
-	var details []string
-	if count, ok := counts["ServiceAccounts"]; ok {
-		details = append(details, fmt.Sprintf("%d ServiceAccount(s)", count))
-	}
-	if count, ok := counts["Deployments"]; ok {
-		details = append(details, fmt.Sprintf("%d Deployment(s)", count))
-	}
-	if count, ok := counts["StatefulSets"]; ok {
-		details = append(details, fmt.Sprintf("%d StatefulSet(s)", count))
-	}
-	if count, ok := counts["Services"]; ok {
-		details = append(details, fmt.Sprintf("%d Service(s)", count))
-	}
-	if count, ok := counts["Ingresses"]; ok {
-		details = append(details, fmt.Sprintf("%d Ingress(es)", count))
-	}
-	if count, ok := counts["ConfigMaps"]; ok {
-		details = append(details, fmt.Sprintf("%d ConfigMap(s)", count))
-	}
-	if count, ok := counts["Secrets"]; ok {
-		details = append(details, fmt.Sprintf("%d Secret(s)", count))
-	}
-	if count, ok := counts["PVCs"]; ok {
-		details = append(details, fmt.Sprintf("%d PVC(s)", count))
-	}
-	if count, ok := counts["Jobs"]; ok {
-		details = append(details, fmt.Sprintf("%d Job(s)", count))
-	}
-	if count, ok := counts["CronJobs"]; ok {
-		details = append(details, fmt.Sprintf("%d CronJob(s)", count))
-	}
-	if count, ok := counts["PodDisruptionBudgets"]; ok {
-		details = append(details, fmt.Sprintf("%d PodDisruptionBudget(s)", count))
-	}
-	if count, ok := counts["NetworkPolicies"]; ok {
-		details = append(details, fmt.Sprintf("%d NetworkPolicy(ies)", count))
-	}
-	if count, ok := counts["HorizontalPodAutoscalers"]; ok {
-		details = append(details, fmt.Sprintf("%d HorizontalPodAutoscaler(s)", count))
-	}
-	if count, ok := counts["Manifests"]; ok {
-		details = append(details, fmt.Sprintf("%d Manifest(s)", count))
-	}
-
-	if len(details) == 0 {
-		return NoResourcesMessage
-	}
-
-	return fmt.Sprintf("%s", details[0:])
 }
 
 // getExistingLynqNodes lists LynqNode CRs managed by this registry

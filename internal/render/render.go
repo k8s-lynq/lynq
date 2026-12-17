@@ -271,25 +271,40 @@ func ResolveResource(engine *template.Engine, resource lynqv1.TResource, vars te
 	return rendered, nil
 }
 
+// ResourceList groups resources declared under one LynqNodeSpec field.
+type ResourceList struct {
+	Kind      string
+	Resources []lynqv1.TResource
+}
+
+// ResourceLists lists the resource groups in reconciliation order.
+func ResourceLists(spec *lynqv1.LynqNodeSpec) []ResourceList {
+	return []ResourceList{
+		{"ServiceAccount", spec.ServiceAccounts},
+		{"Deployment", spec.Deployments},
+		{"StatefulSet", spec.StatefulSets},
+		{"DaemonSet", spec.DaemonSets},
+		{"Service", spec.Services},
+		{"Ingress", spec.Ingresses},
+		{"ConfigMap", spec.ConfigMaps},
+		{"Secret", spec.Secrets},
+		{"PersistentVolumeClaim", spec.PersistentVolumeClaims},
+		{"Job", spec.Jobs},
+		{"CronJob", spec.CronJobs},
+		{"PodDisruptionBudget", spec.PodDisruptionBudgets},
+		{"NetworkPolicy", spec.NetworkPolicies},
+		{"HorizontalPodAutoscaler", spec.HorizontalPodAutoscalers},
+		{"Namespace", spec.Namespaces},
+		{"Manifest", spec.Manifests},
+	}
+}
+
 // Resources lists a LynqNode's resources in the order the LynqNode controller collects them.
 func Resources(spec *lynqv1.LynqNodeSpec) []lynqv1.TResource {
 	var resources []lynqv1.TResource
-	resources = append(resources, spec.ServiceAccounts...)
-	resources = append(resources, spec.Deployments...)
-	resources = append(resources, spec.StatefulSets...)
-	resources = append(resources, spec.DaemonSets...)
-	resources = append(resources, spec.Services...)
-	resources = append(resources, spec.Ingresses...)
-	resources = append(resources, spec.ConfigMaps...)
-	resources = append(resources, spec.Secrets...)
-	resources = append(resources, spec.PersistentVolumeClaims...)
-	resources = append(resources, spec.Jobs...)
-	resources = append(resources, spec.CronJobs...)
-	resources = append(resources, spec.PodDisruptionBudgets...)
-	resources = append(resources, spec.NetworkPolicies...)
-	resources = append(resources, spec.HorizontalPodAutoscalers...)
-	resources = append(resources, spec.Namespaces...)
-	resources = append(resources, spec.Manifests...)
+	for _, list := range ResourceLists(spec) {
+		resources = append(resources, list.Resources...)
+	}
 	return resources
 }
 

@@ -331,86 +331,56 @@ func TestCollectResourcesFromLynqNode(t *testing.T) {
 	}
 }
 
-// TestCountLynqNodeResourcesByType tests resource counting by type
-func TestCountLynqNodeResourcesByType(t *testing.T) {
-	tests := []struct {
-		name      string
-		node      *lynqv1.LynqNode
-		wantCount map[string]int
-	}{
-		{
-			name: "various resources",
-			node: &lynqv1.LynqNode{
-				Spec: lynqv1.LynqNodeSpec{
-					Deployments: []lynqv1.TResource{{ID: "d1"}, {ID: "d2"}},
-					Services:    []lynqv1.TResource{{ID: "s1"}},
-					ConfigMaps:  []lynqv1.TResource{{ID: "cm1"}, {ID: "cm2"}, {ID: "cm3"}},
-				},
-			},
-			wantCount: map[string]int{
-				"Deployments": 2,
-				"Services":    1,
-				"ConfigMaps":  3,
-			},
-		},
-		{
-			name: "empty node",
-			node: &lynqv1.LynqNode{
-				Spec: lynqv1.LynqNodeSpec{},
-			},
-			wantCount: map[string]int{},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			r := &LynqNodeReconciler{StatusManager: status.NewManager(nil, status.WithSyncMode())}
-			counts := r.countLynqNodeResourcesByType(tt.node)
-			assert.Equal(t, tt.wantCount, counts)
-		})
-	}
-}
-
-// TestFormatLynqNodeResourceDetails tests resource detail formatting
-func TestFormatLynqNodeResourceDetails(t *testing.T) {
-	tests := []struct {
-		name   string
-		counts map[string]int
-		want   string
-	}{
-		{
-			name: "multiple resource types",
-			counts: map[string]int{
-				"Deployments": 2,
-				"Services":    1,
-				"ConfigMaps":  3,
-			},
-			want: "2 Deployment(s), 1 Service(s), 3 ConfigMap(s)",
-		},
-		{
-			name:   "empty counts",
-			counts: map[string]int{},
-			want:   "no resources",
-		},
-		{
-			name: "single resource type",
-			counts: map[string]int{
-				"Jobs": 1,
-			},
-			want: "1 Job(s)",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			r := &LynqNodeReconciler{StatusManager: status.NewManager(nil, status.WithSyncMode())}
-			got := r.formatLynqNodeResourceDetails(tt.counts)
-			assert.Equal(t, tt.want, got)
-		})
-	}
-}
-
 // TestGetAPIVersionForKind tests API version mapping
+func TestResourceEventSummary(t *testing.T) {
+	tests := []struct {
+		name        string
+		spec        lynqv1.LynqNodeSpec
+		wantTotal   int
+		wantDetails []string
+	}{
+		{
+			name:        "empty spec",
+			wantDetails: []string{"no resources"},
+		},
+		{
+			name: "counts all resource groups in reconciliation order",
+			spec: lynqv1.LynqNodeSpec{
+				ServiceAccounts:          []lynqv1.TResource{{}},
+				Deployments:              []lynqv1.TResource{{}, {}},
+				StatefulSets:             []lynqv1.TResource{{}},
+				DaemonSets:               []lynqv1.TResource{{}},
+				Services:                 []lynqv1.TResource{{}},
+				Ingresses:                []lynqv1.TResource{{}},
+				ConfigMaps:               []lynqv1.TResource{{}},
+				Secrets:                  []lynqv1.TResource{{}},
+				PersistentVolumeClaims:   []lynqv1.TResource{{}},
+				Jobs:                     []lynqv1.TResource{{}},
+				CronJobs:                 []lynqv1.TResource{{}},
+				PodDisruptionBudgets:     []lynqv1.TResource{{}},
+				NetworkPolicies:          []lynqv1.TResource{{}},
+				HorizontalPodAutoscalers: []lynqv1.TResource{{}},
+				Namespaces:               []lynqv1.TResource{{}},
+				Manifests:                []lynqv1.TResource{{}},
+			},
+			wantTotal: 17,
+			wantDetails: []string{
+				"1 ServiceAccount(s)", "2 Deployment(s)", "1 StatefulSet(s)", "1 DaemonSet(s)",
+				"1 Service(s)", "1 Ingress(es)", "1 ConfigMap(s)", "1 Secret(s)", "1 PVC(s)",
+				"1 Job(s)", "1 CronJob(s)", "1 PodDisruptionBudget(s)", "1 NetworkPolicy(ies)",
+				"1 HorizontalPodAutoscaler(s)", "1 Namespace(s)", "1 Manifest(s)",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			total, details := resourceEventSummary(&tt.spec)
+			assert.Equal(t, tt.wantTotal, total)
+			assert.Equal(t, tt.wantDetails, details)
+		})
+	}
+}
+
 func TestGetAPIVersionForKind(t *testing.T) {
 	tests := []struct {
 		kind string
@@ -802,9 +772,8 @@ func TestCheckOnceCreated(t *testing.T) {
 // TestEmitTemplateAppliedEvent tests the emitTemplateAppliedEvent function
 func TestEmitTemplateAppliedEvent(t *testing.T) {
 	tests := []struct {
-		name           string
-		node           *lynqv1.LynqNode
-		totalResources int32
+		name string
+		node *lynqv1.LynqNode
 	}{
 		{
 			name: "basic event emission",
@@ -831,7 +800,6 @@ func TestEmitTemplateAppliedEvent(t *testing.T) {
 					},
 				},
 			},
-			totalResources: 3,
 		},
 		{
 			name: "without registry label",
@@ -851,7 +819,6 @@ func TestEmitTemplateAppliedEvent(t *testing.T) {
 					},
 				},
 			},
-			totalResources: 1,
 		},
 	}
 
@@ -878,7 +845,7 @@ func TestEmitTemplateAppliedEvent(t *testing.T) {
 			// Test verifies function executes without panic
 			// Note: Full event verification requires integration test with record.NewFakeRecorder
 			// which is not compatible with the existing fakeRecorder type in suite_test.go
-			r.emitTemplateAppliedEvent(ctx, tt.node, tt.totalResources)
+			r.emitTemplateAppliedEvent(ctx, tt.node)
 
 			// Basic sanity check: function should have accessed node properties
 			assert.NotEmpty(t, tt.node.Spec.TemplateRef, "Test node should have template ref")
