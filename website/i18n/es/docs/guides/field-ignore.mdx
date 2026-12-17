@@ -1,7 +1,7 @@
 ---
 title: "Ignorar campos"
 description: "Usa ignoreFields para que Lynq no sobrescriba los campos que gestiona un HPA, otro controlador o una persona."
-source: "efaaf193309c"
+source: "8b54b291f0b9"
 ---
 En `ignoreFields` indicas qué campos deja de sincronizar Lynq cuando el recurso ya existe. De esos campos se encarga un HPA, otro controlador o una persona, y Lynq sigue gestionando el resto.
 
@@ -55,10 +55,12 @@ Lynq aplica todos los campos, incluidos los ignorados. El recurso empieza con el
 Si el recurso ya existe, Lynq ajusta el objeto deseado antes de aplicarlo (`PreserveIgnoredFields` en `internal/fieldfilter`):
 
 1. Si la ruta ignorada existe en el clúster, copia ese valor en el objeto deseado.
-2. Si la ruta ignorada no existe en el clúster, la quita del objeto deseado.
+2. Quita los campos ignorados que faltan en el clúster en los índices que comparten ambos objetos y en las rutas fuera de los arrays.
 3. Aplica el resultado con SSA.
 
-Así, los campos ignorados conservan el valor del clúster y los demás siguen a la plantilla.
+Los comodines emparejan elementos con el mismo índice en el objeto del clúster y en el objeto deseado. Los índices nuevos conservan los valores de la plantilla. Lynq omite los índices que solo existen en el clúster.
+
+Lynq calcula el hash de la plantilla renderizada antes de copiar los valores del clúster. Si un HPA cambia `spec.replicas` u otro proceso cambia un campo ignorado en el clúster, el tiempo de espera para que el recurso esté listo sigue corriendo.
 
 ## Un caso de ejemplo [#example-scenario]
 
@@ -260,7 +262,7 @@ Error: invalid JSONPath "$[invalid"
 
 ### En ejecución [#runtime-behavior]
 
-Si una ruta no encuentra nada en el objeto del clúster (un campo que no existe, un índice fuera del array o un tipo que no coincide), no se produce ningún error. Lynq quita esa ruta del objeto deseado y sigue adelante.
+Si falta un campo o el tipo no coincide, no se produce ningún error. Si un índice del array no existe en el objeto del clúster, Lynq conserva los valores de la plantilla en ese índice.
 
 ## Relación con las políticas [#interaction-with-policies]
 
@@ -395,7 +397,7 @@ ignoreFields: ["spec.replicas"]    ❌
 
 ## Rendimiento [#performance-considerations]
 
-Cada vez que aplica un recurso existente con `ignoreFields`, Lynq interpreta las expresiones (`fieldfilter.NewFilter` en `internal/apply/ssa.go`) y hace una búsqueda por cada una. El repositorio no incluye ningún benchmark de este coste, por eso aquí no damos cifras.
+Al reconciliar un recurso existente con `ignoreFields`, Lynq interpreta cada expresión y busca los caminos que coinciden en ambos objetos.
 
 ## Empezar o dejar de usar ignoreFields [#migration-guide]
 

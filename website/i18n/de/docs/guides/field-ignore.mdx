@@ -1,7 +1,7 @@
 ---
 title: "Einzelne Felder ignorieren"
 description: "Mit ignoreFields überschreibt Lynq keine Felder, um die sich ein HPA, ein anderer Controller oder jemand im Team kümmert."
-source: "efaaf193309c"
+source: "8b54b291f0b9"
 ---
 In `ignoreFields` stehen die Felder einer Ressource, die Lynq nach dem Anlegen nicht mehr synchronisiert. Sie gehören einem HPA, einem anderen Controller oder jemandem im Team. Um alle übrigen Felder kümmert sich weiterhin Lynq.
 
@@ -55,10 +55,12 @@ Legt Lynq die Ressource an, wendet es alle Felder an, auch die ignorierten. Die 
 Gibt es die Ressource schon, passt Lynq das Soll-Objekt vor dem Anwenden an (`PreserveIgnoredFields` in `internal/fieldfilter`):
 
 1. Gibt es einen ignorierten Pfad im Cluster, übernimmt Lynq den Wert von dort.
-2. Gibt es ihn im Cluster nicht, entfernt Lynq den Pfad aus dem Soll-Objekt.
+2. Lynq entfernt fehlende ignorierte Felder aus dem Soll-Objekt, wenn der Pfad außerhalb eines Arrays liegt oder der Index in beiden Objekten existiert.
 3. Das Ergebnis wendet Lynq per SSA an.
 
-Ignorierte Felder behalten also ihren Wert aus dem Cluster. Alle anderen folgen dem Template.
+Wildcards ordnen Array-Elemente im Cluster- und im Soll-Objekt anhand desselben Index zu. Neue Indizes im Soll-Objekt behalten ihre Werte aus dem Template. Indizes, die es nur im Cluster-Objekt gibt, überspringt Lynq.
+
+Lynq berechnet den Hash des gerenderten Templates, bevor es Werte aus dem Cluster übernimmt. Ändert ein HPA `spec.replicas` oder ändert sich ein anderes ignoriertes Feld im Cluster, läuft der Readiness-Timeout weiter.
 
 ## Beispiel [#example-scenario]
 
@@ -260,7 +262,7 @@ Error: invalid JSONPath "$[invalid"
 
 ### Zur Laufzeit [#runtime-behavior]
 
-Ein Pfad, der im Objekt nichts findet, löst keinen Fehler aus. Das gilt für fehlende Felder, zu hohe Array-Indizes und unpassende Typen. Lynq entfernt den Pfad aus dem Soll-Objekt und wendet den Rest an.
+Ein fehlendes Feld oder ein unpassender Typ löst keinen Fehler aus. Fehlt ein Array-Index im Cluster-Objekt, behält Lynq an diesem Index die Werte aus dem Template.
 
 ## Zusammenspiel mit Policies [#interaction-with-policies]
 
@@ -395,7 +397,7 @@ ignoreFields: ["spec.replicas"]    ❌
 
 ## Performance [#performance-considerations]
 
-Wendet Lynq eine vorhandene Ressource mit `ignoreFields` an, parst es jedes Mal die Ausdrücke (`fieldfilter.NewFilter` in `internal/apply/ssa.go`) und schlägt pro Ausdruck einmal nach. Einen Benchmark dazu gibt es im Repository nicht, deshalb stehen hier keine Zahlen.
+Beim Reconcile einer vorhandenen Ressource mit `ignoreFields` parst Lynq jeden Ausdruck und sucht in beiden Objekten nach passenden Pfaden.
 
 ## Nachträglich umstellen [#migration-guide]
 
