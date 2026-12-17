@@ -1032,3 +1032,59 @@ func TestStartedRollout(t *testing.T) {
 		})
 	}
 }
+
+func TestApplyResource_IgnoredScalePreservesReadinessClock(t *testing.T) {
+	ctx := context.Background()
+	scheme := runtime.NewScheme()
+	c := fake.NewClientBuilder().WithScheme(scheme).Build()
+	applier := NewApplier(c, scheme)
+	desired := &unstructured.Unstructured{Object: map[string]interface{}{
+		"apiVersion": "apps/v1",
+		"kind":       "Deployment",
+		"metadata":   map[string]interface{}{"name": "app", "namespace": "default"},
+		"spec": map[string]interface{}{
+			"replicas": int64(1),
+			"template": map[string]interface{}{"spec": map[string]interface{}{
+				"containers": []interface{}{map[string]interface{}{"name": "app", "image": "app:missing"}},
+			}},
+		},
+	}}
+	apply := func(ignoreFields []string, force bool) ApplyResult {
+		t.Helper()
+		result, err := applier.ApplyResource(ctx, desired.DeepCopy(), nil, lynqv1.ConflictPolicyStuck,
+			lynqv1.PatchStrategyReplace, lynqv1.DeletionPolicyDelete, ignoreFields, force)
+		require.NoError(t, err)
+		return result
+	}
+
+	ignoreFields := []string{"$.spec.replicas"}
+	apply(ignoreFields, false)
+
+	live := desired.DeepCopy()
+	key := types.NamespacedName{Namespace: live.GetNamespace(), Name: live.GetName()}
+	require.NoError(t, c.Get(ctx, key, live))
+	originalHash := live.GetAnnotations()[AnnotationAppliedHash]
+	require.NotEmpty(t, originalHash)
+	annotations := live.GetAnnotations()
+	const originalStart = "2025-01-01T00:00:00Z"
+	annotations[AnnotationApplyStartTime] = originalStart
+	live.SetAnnotations(annotations)
+	require.NoError(t, unstructured.SetNestedField(live.Object, int64(3), "spec", "replicas"))
+	require.NoError(t, c.Update(ctx, live))
+
+	assert.True(t, apply(ignoreFields, false).Skipped, "an external scale alone should not trigger an apply")
+
+	require.False(t, apply(ignoreFields, true).Skipped, "the scheduled force-reapply still runs")
+	require.NoError(t, c.Get(ctx, key, live))
+	assert.Equal(t, originalHash, live.GetAnnotations()[AnnotationAppliedHash])
+	assert.Equal(t, originalStart, live.GetAnnotations()[AnnotationApplyStartTime])
+	replicas, _, err := unstructured.NestedInt64(live.Object, "spec", "replicas")
+	require.NoError(t, err)
+	assert.Equal(t, int64(3), replicas)
+
+	require.False(t, apply(nil, false).Skipped, "removing the ignore rule resumes replica management")
+	require.NoError(t, c.Get(ctx, key, live))
+	replicas, _, err = unstructured.NestedInt64(live.Object, "spec", "replicas")
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), replicas)
+}
