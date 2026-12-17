@@ -1,7 +1,7 @@
 ---
 title: "Référence de l’API LynqNode"
 description: "La CRD LynqNode : spec généré, conditions, readyResources, appliedResources et annotations du cycle de vie."
-source: "91746a90a203"
+source: "e51abae11e8d"
 ---
 **Kind :** `LynqNode`  
 **Version d’API :** `operator.lynq.sh/v1`  
@@ -196,7 +196,7 @@ Le finalizer est ensuite retiré et Kubernetes supprime le LynqNode. Un hook de 
 
 ### Réconciliation périodique [#periodic-reconciliation]
 
-Le contrôleur LynqNode repasse toutes les 30 secondes pour détecter les changements d’état des ressources, comme un Deployment qui devient prêt. Avec les watches sur 14 types de ressources, le status reflète la réalité à une trentaine de secondes près.
+La vérification périodique d’un LynqNode en bon état suit le cycle de réapplication forcée de 10 minutes. En attendant qu’une ressource soit prête ou lors d’une nouvelle tentative d’application, la vérification a lieu toutes les 30 secondes. Les hooks peuvent avancer la prochaine vérification. Les événements de watch des ressources enfants déclenchent aussi une réconciliation.
 
 ## Commandes kubectl [#kubectl-reference]
 

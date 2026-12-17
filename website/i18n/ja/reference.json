@@ -41,7 +41,7 @@
   "DependIds lists IDs of resources that must be ready before this resource is created": "先に Ready になっている必要があるリソースの ID。",
   "Deployments are the resolved Deployment resources": "この LynqNode が管理する Deployment。",
   "Deployments defines Deployment resources to create": "作成する Deployment。",
-  "Desired is the total number of LynqNode CRs that should exist Calculated as: ReferencingTemplates * ActiveRows": "存在すべき LynqNode の総数。referencingTemplates × 有効な行の数で決まります。",
+  "Desired counts valid pairs of referencing LynqForms and active datasource rows.": "Desired は、ハブを参照する LynqForm とデータソースの有効行の有効な組み合わせを数えます。",
   "DesiredResources is the total number of resources": "リソースの総数。",
   "Do not edit LynqNodes. The condition message has the parse error; the next hub sync rewrites the annotations from the row.": "LynqNode を直接編集しないでください。解析エラーの内容はコンディションのメッセージで確認できます。アノテーションは、次の同期で LynqHub が行の値から書き直します。",
   "Duration of LynqNode lifecycle hook runs in seconds": "LynqNode のライフサイクルフックの実行時間（秒）。",

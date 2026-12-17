@@ -25,6 +25,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
@@ -101,6 +102,29 @@ var _ = AfterSuite(func() {
 	err := testEnv.Stop()
 	Expect(err).NotTo(HaveOccurred())
 })
+
+var _ = DescribeTable("LynqHub sync interval validation",
+	func(interval string, valid bool) {
+		hub := &lynqv1.LynqHub{
+			ObjectMeta: metav1.ObjectMeta{GenerateName: "sync-interval-", Namespace: "default"},
+			Spec: lynqv1.LynqHubSpec{
+				Source: lynqv1.DataSource{
+					Type: lynqv1.SourceTypeMySQL, SyncInterval: interval,
+					MySQL: &lynqv1.MySQLSource{Host: "mysql", Port: 3306, Username: "lynq", Database: "db", Table: "nodes"},
+				},
+				ValueMappings: lynqv1.ValueMappings{UID: "id", Activate: "active"},
+			},
+		}
+		err := k8sClient.Create(ctx, hub)
+		if valid {
+			Expect(err).To(Succeed())
+		} else {
+			Expect(err).To(MatchError(ContainSubstring("spec.source.syncInterval")))
+		}
+	},
+	Entry("accepts a positive interval", "1s", true),
+	Entry("rejects a zero interval", "0s", false),
+)
 
 // getFirstFoundEnvTestBinaryDir locates the first binary in the specified path.
 // ENVTEST-based tests depend on specific binaries, usually located in paths set by

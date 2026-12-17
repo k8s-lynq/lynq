@@ -91,7 +91,7 @@ sequenceDiagram
 Syncs the database on `spec.source.syncInterval` (default: 30s):
 
 1. Queries external datasource; filters rows where `activate` is truthy
-2. Calculates desired LynqNode set: `referencingForms × activeRows`
+2. Builds the desired set from valid pairs of active rows and referencing LynqForms.
 3. Creates missing LynqNode CRs, updates existing ones, deletes excess. Before it deletes a LynqNode, it records why in `lynq.sh/delete-reason` (`row-deleted`, `deactivated` or `form-unlinked`), which delete hooks read as `.deleteReason`
 4. Records events on the LynqHub: `NodeDeleting`, `NodeDeleted`, `NodeDeletionFailed`
 5. Updates `status.{referencingTemplates, desired, ready, failed}`
@@ -107,7 +107,7 @@ Go template syntax is checked earlier, by the LynqForm validating webhook, when 
 
 ### LynqNode Controller
 
-This controller creates and updates the resources. It runs when a LynqNode is created or updated, when a child resource changes (`Owns()` watches), and every 30 seconds:
+The controller runs when a LynqNode is created or updated, when a watch reports a child resource change, and on a timer. Each reconcile follows these steps.
 
 1. **Finalizer handling.** On deletion, run the `preDelete` hooks, clean up the resources, run the `postDelete` hooks, then remove the finalizer (`lynqnode.operator.lynq.sh/finalizer`). See [Lifecycle Hooks](/docs/concepts/lifecycle-hooks).
 2. **Template evaluation.** Render every resource spec with the node's data.
@@ -195,7 +195,7 @@ Lynq watches 14 resource types via `Owns()` for same-namespace resources. It wat
 
 ### Requeue Strategy
 
-Each LynqNode is also requeued every 30 seconds (`RequeueAfter: 30s`), so a child status change that no watch event reported (a Deployment becoming Ready) reaches the LynqNode status within 30 seconds.
+A healthy LynqNode uses the 10-minute force-reapply cycle for periodic checks. A node that is waiting for readiness or retrying a resource uses a 30-second interval. Hooks can request an earlier check. Child-resource watch events also trigger a reconcile.
 
 ## See Also
 

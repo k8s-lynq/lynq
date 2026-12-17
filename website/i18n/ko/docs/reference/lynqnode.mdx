@@ -1,7 +1,7 @@
 ---
 title: "LynqNode API 레퍼런스"
 description: "LynqNode CRD 레퍼런스입니다. 자동으로 생성되는 spec, status 컨디션, readyResources, appliedResources, 라이프사이클 어노테이션을 설명합니다."
-source: "91746a90a203"
+source: "e51abae11e8d"
 ---
 **Kind:** `LynqNode`  
 **API 버전:** `operator.lynq.sh/v1`  
@@ -196,7 +196,7 @@ LynqNode를 삭제하면 finalizer가 다음 순서로 동작합니다.
 
 ### 주기적 reconcile [#periodic-reconciliation]
 
-LynqNode 컨트롤러는 30초마다 reconcile해 하위 리소스의 상태 변화를 확인합니다. Deployment가 Ready가 됐는지 보는 것이 그 예입니다. 리소스 타입 14개의 watch 이벤트도 함께 처리하므로, 실제 상태가 약 30초 안에 status에 반영됩니다.
+정상 LynqNode의 주기 점검은 10분 강제 재적용 주기에 맞춥니다. 리소스가 Ready가 되기를 기다리거나 적용을 재시도할 때는 30초 간격으로 확인합니다. 훅은 더 이른 확인을 요청할 수 있습니다. 하위 리소스의 watch 이벤트가 오면 주기와 관계없이 reconcile합니다.
 
 ## kubectl 명령 [#kubectl-reference]
 

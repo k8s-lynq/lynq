@@ -9,6 +9,9 @@ How Lynq decides that a child resource is Ready, failed, or neither. Code: `inte
 Readiness is sampled after each apply; nothing waits inside a reconcile. `waitForReady: false`
 counts the resource as Ready once it is applied.
 
+The controller checks a Ready node on watch events and at the 10-minute force-reapply deadline.
+A node waiting for readiness or recovering gets a 30-second requeue for checks between events.
+
 | Verdict | Meaning | Its dependents |
 |---|---|---|
 | Ready | `Checker.IsReady` says so | Applied |

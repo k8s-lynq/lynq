@@ -1,7 +1,7 @@
 ---
 title: "Ciclo de vida de los recursos"
 description: "Cómo gestiona Lynq el ciclo de vida de los recursos por dentro: etiquetas de seguimiento, marcas de huérfano, finalizers, recursos en otros namespaces y filtros de los watches."
-source: "c9629ea3e6a7"
+source: "e7cc38a99842"
 ---
 Lynq sigue los recursos que gestiona con etiquetas, anotaciones, owner references y finalizers. Gracias a ellos sabe qué recursos limpiar, cuáles conservar y cuáles volver a gestionar, aunque estén en otro namespace.
 
@@ -213,7 +213,7 @@ Los dos usan el mismo filtro (predicate), que deja pasar una actualización cuan
 
 Todo lo demás se descarta: un cambio solo de `resourceVersion`, la reescritura de una anotación `lynq.sh/*` o un cambio de status en cualquier otro tipo de recurso.
 
-Además, cada LynqNode vuelve a la cola cada 30 segundos. Si el status de un recurso hijo cambia sin que lo avise ningún watch (por ejemplo, un Deployment que pasa a estar listo), el LynqNode lo refleja en 30 segundos como máximo.
+Un LynqNode sano se comprueba en el ciclo de reaplicación forzada de 10 minutos. Mientras espera a que un recurso esté listo o reintenta aplicarlo, se comprueba cada 30 segundos. Los hooks pueden adelantar la comprobación. Los eventos de watch de sus recursos hijos también desencadenan una reconciliación.
 
 ---
 

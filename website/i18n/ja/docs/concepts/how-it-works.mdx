@@ -1,7 +1,7 @@
 ---
 title: "アーキテクチャ"
 description: "Lynq は CRD ごとにコントローラーを1つ動かし、すべてのリソースを Server-Side Apply で書き込みます。リコンサイルの流れ、ドリフトの修正、リソースの追跡、パフォーマンスの設定を説明します。"
-source: "2eec69eb5238"
+source: "3606d8b94a52"
 ---
 Lynq は、3つの CRD に1つずつ対応するコントローラーと、すべてのリソースを Server-Side Apply で書き込む適用エンジンでできています。LynqHub コントローラーが行から LynqNode を作り、LynqNode コントローラーが LynqNode からリソースを作ります。
 
@@ -92,7 +92,7 @@ sequenceDiagram
 `spec.source.syncInterval`（デフォルトは30秒）ごとに、データベースと同期します。
 
 1. 外部のデータソースから行を取得し、`activate` の値が真の行だけを残します。
-2. 必要な LynqNode を求めます（`referencingForms × activeRows`）。
+2. 有効行と、ハブを参照する LynqForm の有効な組み合わせから、必要な LynqNode を求めます。
 3. 足りない LynqNode CR を作成し、既存のものを更新し、余分なものを削除します。削除する前に、その理由（`row-deleted`、`deactivated`、`form-unlinked`）を `lynq.sh/delete-reason` に記録します。削除時のフックでは、これを `.deleteReason` として参照できます。
 4. LynqHub に `NodeDeleting`、`NodeDeleted`、`NodeDeletionFailed` イベントを記録します。
 5. `status.{referencingTemplates, desired, ready, failed}` を更新します。
@@ -108,7 +108,7 @@ Go テンプレートの構文は、その前に確認します。LynqForm を�
 
 ### LynqNode コントローラー [#lynqnode-controller]
 
-リソースを作成、更新するコントローラーです。LynqNode の作成時と更新時、子リソースの変更時（`Owns()` で監視）、そして30秒ごとに、次の処理を行います。
+LynqNode の作成・更新時、watch が子リソースの変更を検知したとき、予定した時刻にコントローラーが実行されます。各リコンサイルでは次の処理を行います。
 
 1. **ファイナライザー**：削除時は、`preDelete` フックの実行、リソースの片付け、`postDelete` フックの実行の順に進め、最後にファイナライザー（`lynqnode.operator.lynq.sh/finalizer`）を外します。詳しくは[ライフサイクルフック](/docs/concepts/lifecycle-hooks)をご覧ください。
 2. **テンプレートの評価**：LynqNode のデータで、すべてのリソースの spec をレンダリングします。
@@ -198,7 +198,7 @@ Lynq は、同じ Namespace の14種類のリソースを `Owns()` で監視し�
 
 ### 定期的なリコンサイル [#requeue-strategy]
 
-各 LynqNode は、30秒ごとにもリコンサイルされます（`RequeueAfter: 30s`）。監視イベントで届かなかった子リソースの変化（Deployment が Ready になったなど）も、30秒以内に LynqNode のステータスに反映されます。
+正常な LynqNode は、10分ごとの強制再適用に合わせて定期チェックします。リソースが Ready になるのを待つ間や、適用の再試行中は30秒間隔で確認します。フックは次の確認を早めることができます。 子リソースの監視イベントでもリコンサイルが実行されます。
 
 ## 関連ページ [#see-also]
 

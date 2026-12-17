@@ -1,7 +1,7 @@
 ---
 title: "性能调优"
 description: "管理数百个 LynqNode 时如何调优 Lynq：同步间隔、就绪超时、创建策略、模板结构、资源限制，以及需要关注的指标。"
-source: "04764ec32e40"
+source: "0e0910683a47"
 ---
 LynqNode 达到数百个时，可以从同步间隔、就绪超时、模板结构和控制器资源入手调优。
 
@@ -10,7 +10,7 @@ LynqNode 达到数百个时，可以从同步间隔、就绪超时、模板结�
 Lynq 的调谐分为四层：
 
 1. **事件驱动**：子资源的 spec 或注解（`lynq.sh/*` 除外）变化，或者 LynqNode 变化时，`Owns()` watch 就会触发调谐。
-2. **定期调谐（30 秒）**：每个 LynqNode 每 30 秒重新入队一次，因此子资源的状态最多 30 秒就会反映到 `readyResources` 和 `failedResources`。
+2. **定期就绪检查**. 等待就绪或出现故障的 LynqNode 每 30 秒检查一次。运行中的钩子可以要求提前检查。
 3. **强制重新应用（`ForceReapplyInterval`，10 分钟）**：不再逐个判断能否跳过，直接重新应用 LynqNode 的所有子资源，修正 watch 没有发现的漂移。
 4. **数据源同步（`syncInterval`，默认 30 秒）**：LynqHub 读取数据行，并更新 LynqNode。
 

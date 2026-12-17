@@ -1,7 +1,7 @@
 ---
 title: "资源生命周期"
 description: "Lynq 资源生命周期的内部机制：跟踪标签、孤儿标记、finalizer、跨命名空间资源和 watch 谓词。"
-source: "c9629ea3e6a7"
+source: "e7cc38a99842"
 ---
 Lynq 用标签、注解、ownerReference 和 finalizer 跟踪受管资源，据此完成清理、保留和重新接管，其他命名空间里的资源也不例外。
 
@@ -211,7 +211,7 @@ LynqNode 控制器使用两种 watch 机制：
 
 其他更新一律忽略：只有 `resourceVersion` 变化、改写 `lynq.sh/*` 注解，或者其他类型资源的状态变化。
 
-每个 LynqNode 还会每 30 秒重新入队一次。即使 watch 没有上报某个子资源的状态变化（例如 Deployment 就绪），LynqNode 也会在 30 秒内得知。
+健康的 LynqNode 在每 10 分钟一次的强制重新应用时接受定期检查。等待资源就绪或重试应用时，每 30 秒检查一次。钩子可以要求提前检查。 收到子资源的 watch 事件时也会触发调谐。
 
 ---
 

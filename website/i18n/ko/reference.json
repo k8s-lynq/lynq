@@ -41,7 +41,7 @@
   "DependIds lists IDs of resources that must be ready before this resource is created": "이 리소스를 생성하기 전에 준비되어야 하는 리소스의 ID 목록.",
   "Deployments are the resolved Deployment resources": "렌더링된 Deployment 리소스.",
   "Deployments defines Deployment resources to create": "생성할 Deployment 리소스.",
-  "Desired is the total number of LynqNode CRs that should exist Calculated as: ReferencingTemplates * ActiveRows": "존재해야 하는 전체 LynqNode CR 수. ReferencingTemplates * ActiveRows로 계산합니다.",
+  "Desired counts valid pairs of referencing LynqForms and active datasource rows.": "Desired는 이 허브를 참조하는 LynqForm과 데이터 소스의 활성 행으로 만든 유효한 조합의 수입니다.",
   "DesiredResources is the total number of resources": "전체 리소스 수.",
   "Do not edit LynqNodes. The condition message has the parse error; the next hub sync rewrites the annotations from the row.": "LynqNode를 직접 수정하지 마세요. 파싱 오류는 컨디션 메시지에 있습니다. 다음 허브 동기화 때 행의 값으로 어노테이션을 다시 씁니다.",
   "Duration of LynqNode lifecycle hook runs in seconds": "LynqNode 라이프사이클 훅의 실행 시간(초)",

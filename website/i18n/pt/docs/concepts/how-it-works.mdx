@@ -1,7 +1,7 @@
 ---
 title: "Arquitetura"
 description: "O Lynq tem um controller por CRD e grava todos os recursos com server-side apply. Como funcionam a reconciliação, a correção de drift, o rastreamento de recursos e os ajustes de desempenho."
-source: "2eec69eb5238"
+source: "3606d8b94a52"
 ---
 O Lynq é formado por três controllers, um para cada CRD, e um motor de apply que grava todos os recursos com server-side apply. O controller do LynqHub transforma linhas em LynqNodes, e o controller do LynqNode transforma cada LynqNode em recursos.
 
@@ -92,7 +92,7 @@ sequenceDiagram
 Sincroniza com o banco a cada `spec.source.syncInterval` (30 s por padrão):
 
 1. Consulta a fonte de dados externa e filtra as linhas em que `activate` é verdadeiro
-2. Calcula o conjunto desejado de LynqNodes: `referencingForms × activeRows`
+2. Calcula os LynqNodes desejados com base nas combinações válidas de linhas ativas e LynqForms que referenciam o hub.
 3. Cria os LynqNodes que faltam, atualiza os existentes e exclui os que sobram. Antes de excluir um LynqNode, registra o motivo em `lynq.sh/delete-reason` (`row-deleted`, `deactivated` ou `form-unlinked`), que os hooks de exclusão leem como `.deleteReason`
 4. Registra eventos no LynqHub: `NodeDeleting`, `NodeDeleted`, `NodeDeletionFailed`
 5. Atualiza `status.{referencingTemplates, desired, ready, failed}`
@@ -108,7 +108,7 @@ A sintaxe dos Go templates é verificada antes disso, pelo webhook de validaçã
 
 ### Controller do LynqNode [#lynqnode-controller]
 
-É o controller que cria e atualiza os recursos. Ele roda quando um LynqNode é criado ou atualizado, quando um recurso filho muda (watches `Owns()`) e a cada 30 segundos:
+O controller roda quando um LynqNode é criado ou alterado, quando um watch detecta uma mudança em um recurso filho ou quando chega a hora da próxima verificação. Cada reconciliação segue estas etapas.
 
 1. **Finalizer.** Na exclusão, roda os hooks `preDelete`, limpa os recursos, roda os hooks `postDelete` e então remove o finalizer (`lynqnode.operator.lynq.sh/finalizer`). Veja [Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks).
 2. **Templates.** Renderiza a spec de cada recurso com os dados do LynqNode.
@@ -196,7 +196,7 @@ O Lynq observa 14 tipos de recursos com `Owns()`, para recursos do mesmo namespa
 
 ### Reconciliação periódica [#requeue-strategy]
 
-Cada LynqNode também é reconciliado a cada 30 segundos (`RequeueAfter: 30s`). Se o status de um recurso filho muda e nenhum evento de watch avisa (um Deployment que ficou Ready, por exemplo), a mudança chega ao status do LynqNode em até 30 segundos.
+Um LynqNode saudável é verificado no ciclo de reaplicação forçada de 10 minutos. Enquanto aguarda um recurso ficar Ready ou tenta aplicá-lo de novo, a verificação ocorre a cada 30 segundos. Hooks podem antecipar a próxima verificação. Eventos de watch dos recursos filhos também disparam uma reconciliação.
 
 ## Veja também [#see-also]
 

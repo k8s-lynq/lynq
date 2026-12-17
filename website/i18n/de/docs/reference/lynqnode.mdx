@@ -1,7 +1,7 @@
 ---
 title: "LynqNode: API-Referenz"
 description: "API-Referenz der CRD LynqNode: automatisch erzeugte Spec, Conditions, readyResources, appliedResources und Annotationen für den Lebenszyklus."
-source: "91746a90a203"
+source: "e51abae11e8d"
 ---
 **Kind:** `LynqNode`  
 **API-Version:** `operator.lynq.sh/v1`  
@@ -196,7 +196,7 @@ Danach wird der Finalizer entfernt, und Kubernetes löscht den LynqNode. Scheite
 
 ### Regelmäßiger Abgleich [#periodic-reconciliation]
 
-Alle 30 Sekunden gleicht der LynqNode-Controller jeden LynqNode erneut ab und erkennt so, wenn sich der Status einer Ressource geändert hat, etwa weil ein Deployment Ready wurde. Zusätzlich beobachtet er 14 Ressourcentypen. Der Status ist dadurch höchstens etwa 30 Sekunden alt.
+Bei einem fehlerfreien LynqNode findet die regelmäßige Prüfung zusammen mit dem Force-Reapply im 10-Minuten-Takt statt. Solange eine Ressource noch nicht Ready ist oder erneut angewendet wird, prüft der Controller alle 30 Sekunden. Hooks können eine frühere Prüfung anfordern. Auch Watch-Events untergeordneter Ressourcen lösen einen Reconcile aus.
 
 ## kubectl-Befehle [#kubectl-reference]
 

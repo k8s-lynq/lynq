@@ -1,7 +1,7 @@
 ---
 title: "Glosario"
 description: "Definiciones de los términos propios de Lynq: CRD, etiquetas, anotaciones, tipos de políticas, funciones de plantilla y los conceptos básicos de Kubernetes que aparecen en la documentación."
-source: "db35af8cc604"
+source: "c796621f7a8b"
 ---
 Qué significan los términos que usa esta documentación. Muchos enlazan a la página que los explica a fondo.
 
@@ -41,7 +41,7 @@ Qué significan los términos que usa esta documentación. Muchos enlazan a la p
 
 **DeletionPolicy**: política de cada recurso para cuando se elimina su LynqNode. `Delete` (predeterminada) pone un `ownerReference`, de modo que la recolección de basura de Kubernetes elimina el recurso. `Retain` hace el seguimiento con etiquetas y deja el recurso en el clúster. La política se evalúa al crear el recurso, no al eliminarlo. → [Políticas](/docs/concepts/policies)
 
-**drift detection (detección de desviaciones)**: encontrar y corregir los cambios manuales en los recursos gestionados. Lynq reacciona a los eventos de los recursos que vigila, los reaplica todos cada 10 minutos (la reaplicación forzada) y vuelve a encolar cada LynqNode cada 30 segundos para actualizar su status.
+**drift detection (detección de desviaciones)**: detectar y corregir cambios manuales en los recursos gestionados. Lynq reacciona a los eventos de watch de los recursos hijos y reaplica los recursos cada 10 minutos.
 
 ---
 
@@ -126,7 +126,7 @@ Qué significan los términos que usa esta documentación. Muchos enlazan a la p
 
 **RecordOps**: el término de Lynq para cambiar la infraestructura con operaciones sobre las filas de la base de datos (INSERT, UPDATE, DELETE). Consulta [Infraestructura como datos](#i).
 
-**reconciliation (reconciliación)**: el ciclo de control que compara el estado deseado (plantillas y filas) con el del clúster y aplica la diferencia. Lo desencadenan una sincronización con la base de datos, un cambio en una CRD o en un recurso hijo, o la reconciliación periódica de cada 30 segundos.
+**reconciliation (reconciliación)**: el ciclo de control que compara el estado deseado (plantillas y filas de la base de datos) con el del clúster y aplica las diferencias. Lo desencadenan las sincronizaciones, los cambios en los recursos personalizados o en sus hijos y las comprobaciones programadas.
 
 **revision (revisión)**: el estado deseado de un LynqNode: sus recursos, sus hooks `preApply` y `postApply`, y los valores de su fila. Un cambio en el LynqForm o en la fila crea una revisión nueva. La reaplicación forzada periódica y la corrección de desviaciones, no. Los hooks `preApply` y `postApply` se ejecutan una vez por revisión. Consulta [Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks).
 

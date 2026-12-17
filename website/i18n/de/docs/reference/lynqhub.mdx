@@ -1,7 +1,7 @@
 ---
 title: "LynqHub: API-Referenz"
 description: "API-Referenz der CRD LynqHub: Datenbankverbindung in spec.source, syncInterval, valueMappings, Statusfelder und mehrere LynqForms an einem Hub."
-source: "36f2607d65c5"
+source: "8a57b635b4f9"
 ---
 **Kind:** `LynqHub`  
 **API-Version:** `operator.lynq.sh/v1`  
@@ -67,7 +67,7 @@ In `file` steht ein reiner Dateiname, in `table` eine Tabelle oder View. Der Man
 
 ### `spec.source.syncInterval` [#specsourcesyncinterval]
 
-Dauer im Format `<number><unit>`, mit der Einheit `s`, `m` oder `h`. Ohne Angabe gilt `30s`.
+`syncInterval` ist eine positive ganze Zahl ohne führende Nullen, gefolgt von `s`, `m` oder `h`. Der Standardwert ist `30s`.
 
 | Wert | Bedeutung |
 |-------|---------|
@@ -104,7 +104,7 @@ extraValueMappings:
 status:
   observedGeneration: int64
   referencingTemplates: int32        # Number of LynqForms referencing this hub
-  desired: int32                     # referencingTemplates × activeRows
+  desired: int32                     # validFormRowPairs
   ready: int32                       # LynqNodes with Ready=True
   failed: int32                      # LynqNodes with reconciliation failures
   conditions:
@@ -118,10 +118,10 @@ status:
 ### So entsteht `status.desired` [#statusdesired-calculation]
 
 ```
-desired = referencingTemplates × activeRows
+desired = count(validFormRowPairs)
 ```
 
-Bei 3 aktiven Zeilen und 2 LynqForms am Hub steht dort `desired: 6`.
+Für jede gültige Kombination aus einem verweisenden LynqForm und einer aktiven Zeile zählt der Hub einen gewünschten LynqNode. Die UID und der erzeugte Name `{uid}-{form}` müssen DNS-Subdomains in Kleinbuchstaben mit höchstens 63 Zeichen sein. Der LynqHub überspringt ungültige UIDs, alle aktiven Zeilen mit derselben UID und Kombinationen, die einen ungültigen LynqNode-Namen ergeben. Pro Sync mit solchen Einträgen meldet er einmal `InvalidDatasourceRows` als Warnung.
 
 Gehört ein LynqNode nicht mehr dazu, löscht ihn der Hub. Vorher hält er den Grund in dessen Annotation `lynq.sh/delete-reason` fest (`row-deleted`, `deactivated` oder `form-unlinked`). [Delete-Hooks](/docs/concepts/lifecycle-hooks) lesen ihn als `.deleteReason`.
 
@@ -132,13 +132,13 @@ Gehört ein LynqNode nicht mehr dazu, löscht ihn der Hub. Vorher hält er den G
 | `DatabaseConnected` | True | Der Manager hat die Datenquelle erfolgreich abgefragt |
 | `DatabaseConnectionFailed` | False | Verbindung oder Abfrage ist gescheitert |
 
-Scheitert das Lesen, meldet der Hub das Warning-Event `DatabaseQueryFailed`, und die vorhandenen LynqNodes bleiben. Ist das Lesen erfolgreich, aber keine Zeile aktiv, kann der Hub LynqNodes entfernen.
+Schlägt das Lesen fehl, setzt der Hub `Ready=False` und meldet `DatabaseQueryFailed`. Die vorhandenen Nodes und ihre zuletzt gemeldeten Anzahlen bleiben erhalten. Der Hub versucht es nach `syncInterval` erneut.
 
 ## Validierung [#validation]
 
-Der Admission-Webhook prüft:
+Das CRD-Schema und der Admission-Webhook prüfen diese Regeln.
 - `spec.valueMappings` muss `uid` und `activate` enthalten
-- `spec.source.syncInterval` muss zu `^\d+(s|m|h)$` passen
+- `spec.source.syncInterval` muss zu `^[1-9][0-9]*(s|m|h)$` passen
 - Es gibt genau einen Verbindungsblock, und er passt zu `spec.source.type`.
 
 ## Beispiel [#example]
