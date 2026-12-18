@@ -111,7 +111,8 @@ unchanged status serialize differently closes a loop that never ends.
 - The status manager keeps the latest value of each published field or condition per LynqNode.
   Each tick swaps the pending map and writes that batch while reconcilers fill the next one.
   It queues a failed write for up to three more flushes, including failures that exhaust the
-  immediate conflict retries. A newer publish for the same node supersedes the failed batch.
+  immediate conflict retries. A newer publish for the same node replaces the fields it publishes
+  and gives the merged update a fresh retry budget.
   A `NotFound` response from the read or write drops the update.
 - After the reconcilers stop, the manager flushes the remaining updates once with an uncached
   reader. Deletion discards queued updates and suppresses retries and metric publication from

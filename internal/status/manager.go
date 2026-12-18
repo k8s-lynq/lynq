@@ -119,12 +119,12 @@ func (m *Manager) Publish(event StatusEvent) {
 	default:
 	}
 	update := m.pending[event.NodeKey]
-	// A new publish supersedes the failed batch for this key.
-	if update == nil || update.flushRetries > 0 {
+	if update == nil {
 		update = NewStatusUpdate(event.NodeKey)
 		m.pending[event.NodeKey] = update
 	}
 	update.Apply(event)
+	update.flushRetries = 0
 	m.mu.Unlock()
 
 	if m.syncMode {
@@ -195,9 +195,14 @@ func (m *Manager) flush(reader client.Reader, final bool) {
 		if err != nil {
 			logger.Error(err, "Failed to apply status update", "node", key.Name, "namespace", key.Namespace)
 			m.mu.Lock()
-			if !final && !update.discarded && m.pending[key] == nil && update.flushRetries < maxFlushRetries {
-				update.flushRetries++
-				m.pending[key] = update
+			if !final && !update.discarded {
+				if newer := m.pending[key]; newer != nil {
+					update.merge(newer)
+					m.pending[key] = update
+				} else if update.flushRetries < maxFlushRetries {
+					update.flushRetries++
+					m.pending[key] = update
+				}
 			}
 			m.mu.Unlock()
 		}

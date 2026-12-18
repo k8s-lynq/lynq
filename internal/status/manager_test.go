@@ -135,6 +135,11 @@ func TestManager_RetriesFailedStatusWrites(t *testing.T) {
 			name: "persistent failure exhausts retries", writeError: unavailable, failedWrites: 10, wantWrites: 4,
 			wantReady: metav1.ConditionFalse, wantReason: "Starting",
 		},
+		{
+			name: "new publish resets retry limit", writeError: unavailable, failedWrites: 10, wantWrites: 5,
+			afterFlush: publishWaiting,
+			wantReady:  metav1.ConditionFalse, wantReason: "Starting",
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			scheme := runtime.NewScheme()
@@ -185,7 +190,7 @@ func TestManager_RetriesFailedStatusWrites(t *testing.T) {
 			assert.Equal(t, tt.wantReady, ready.Status)
 			assert.Equal(t, tt.wantReason, ready.Reason)
 			if tt.wantReason == "WaitingForResources" {
-				assert.Zero(t, current.Status.ObservedGeneration, "a new publish supersedes the entire failed update")
+				assert.Equal(t, int64(1), current.Status.ObservedGeneration, "a new publish preserves unrelated fields in the failed update")
 			}
 		})
 	}
