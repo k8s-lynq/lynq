@@ -176,6 +176,12 @@ what to check before and after, rollback, and the changes in 1.2.0 through 1.3.1
 | `monitoring.interval` | Scrape interval | `30s` |
 | `monitoring.scrapeTimeout` | Scrape timeout | `10s` |
 
+### Dashboard Ingress
+
+The Dashboard has no built-in authentication. Put it behind an authenticating proxy
+such as oauth2-proxy before exposing it. If you enable `dashboard.ingress.enabled`,
+configure the Ingress controller to require authentication for the UI and API.
+
 ### Namespace
 
 The chart installs into `namespace.name` (`lynq-system`), whatever `--namespace` says. Install
