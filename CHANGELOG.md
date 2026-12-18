@@ -9,6 +9,8 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - The Dashboard API now requires `namespace` on `GET /api/v1/events`. Requests without it return HTTP 400.
 
 ### Fixed
+- Lynq retries failed LynqNode status writes up to three times without waiting for the next reconcile.
+- Lynq preserves a condition’s `lastTransitionTime` when only its `reason` or `message` changes.
 - Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.
 - Lynq counts a Job as Ready only when the Job reports `Complete=True`.
 - With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.

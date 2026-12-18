@@ -1,4 +1,6 @@
 {
+  "Lynq retries failed LynqNode status writes up to three times without waiting for the next reconcile.": "写入 LynqNode 的 status 失败时，Lynq 无需等到下次调谐，最多重试 3 次。",
+  "Lynq preserves a condition’s `lastTransitionTime` when only its `reason` or `message` changes.": "如果 condition 只有 `reason` 或 `message` 发生变化，Lynq 会保留原来的 `lastTransitionTime`。",
   "Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.": "资源以 `creationPolicy: Once` 和 `waitForReady: true` 创建后，Lynq 仍检查它是否 Ready。",
   "Lynq counts a Job as Ready only when the Job reports `Complete=True`.": "只有 Job 报告 `Complete=True`，Lynq 才将其计为 Ready。",
   "With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.": "设置 `skipOnDependencyFailure: false` 后，即使一个依赖失败，资源仍等待其他正在启动的依赖就绪。",

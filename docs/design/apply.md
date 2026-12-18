@@ -113,6 +113,12 @@ unchanged status serialize differently closes a loop that never ends.
   Guards: `TestManager_NoWriteWhenValuesUnchanged`, `TestManager_WritesWhenValueActuallyChanges`.
 - The status manager keeps the latest value of each published field or condition per LynqNode.
   Each tick swaps the pending map and writes that batch while reconcilers fill the next one.
-  After the reconcilers stop, the manager flushes the remaining updates with an uncached reader.
-  Deletion discards pending updates for the node and suppresses metric publication from an
-  in-flight batch before removing its series.
+  It queues a failed write for up to three more flushes, including failures that exhaust the
+  immediate conflict retries. A newer publish for the same node replaces the fields it publishes
+  and gives the merged update a fresh retry budget.
+  A `NotFound` response from the read or write drops the update.
+- After the reconcilers stop, the manager flushes the remaining updates once with an uncached
+  reader. Deletion discards queued updates and suppresses retries and metric publication from
+  an in-flight batch before removing its series.
+- A condition's `lastTransitionTime` records when its `status` last changed. Changes to
+  `reason` or `message` on their own preserve that timestamp.

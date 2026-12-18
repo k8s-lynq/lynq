@@ -1,4 +1,6 @@
 {
+  "Lynq retries failed LynqNode status writes up to three times without waiting for the next reconcile.": "Lynq wiederholt fehlgeschlagene Status-Schreibvorgänge für LynqNodes bis zu dreimal, ohne auf den nächsten Reconcile zu warten.",
+  "Lynq preserves a condition’s `lastTransitionTime` when only its `reason` or `message` changes.": "Wenn sich bei einer Condition nur `reason` oder `message` ändert, behält Lynq den Wert von `lastTransitionTime` bei.",
   "Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.": "Lynq prüft auch nach dem Anlegen einer Ressource mit `creationPolicy: Once` und `waitForReady: true` weiter, ob sie Ready ist.",
   "Lynq counts a Job as Ready only when the Job reports `Complete=True`.": "Lynq zählt einen Job erst als Ready, wenn der Job `Complete=True` meldet.",
   "With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.": "Mit `skipOnDependencyFailure: false` wartet eine Ressource auf Abhängigkeiten, die noch starten, auch wenn eine andere Abhängigkeit fehlgeschlagen ist.",

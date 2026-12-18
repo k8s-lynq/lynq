@@ -1,4 +1,6 @@
 {
+  "Lynq retries failed LynqNode status writes up to three times without waiting for the next reconcile.": "LynqNode status 쓰기가 실패하면 Lynq는 다음 reconcile을 기다리지 않고 최대 3회 재시도합니다.",
+  "Lynq preserves a condition’s `lastTransitionTime` when only its `reason` or `message` changes.": "condition의 `reason`이나 `message`만 바뀌면 Lynq는 `lastTransitionTime`을 유지합니다.",
   "Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.": "Lynq는 `creationPolicy: Once`와 `waitForReady: true`를 설정한 리소스를 만든 뒤에도 Ready 상태를 확인합니다.",
   "Lynq counts a Job as Ready only when the Job reports `Complete=True`.": "Lynq는 Job이 `Complete=True`를 보고했을 때만 Ready로 집계합니다.",
   "With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.": "`skipOnDependencyFailure: false`를 설정하면 실패한 의존 리소스가 있어도 진행 중인 다른 의존 리소스가 Ready가 될 때까지 기다립니다.",
