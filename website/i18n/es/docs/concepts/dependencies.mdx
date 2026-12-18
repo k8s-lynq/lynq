@@ -1,7 +1,7 @@
 ---
 title: "Dependencias"
 description: "Define el orden de los recursos con grafos de dependencias en Lynq: ordenación topológica con un DAG, detección de ciclos, espera hasta que estén listos y gestión de fallos."
-source: "f707a842eae5"
+source: "d1c87e342be7"
 ---
 Lynq aplica los recursos de un LynqNode en orden topológico. El orden lo declaras con `dependIds`. Si una dependencia tiene `waitForReady`, los recursos que dependen de ella esperan a que esté lista.
 
@@ -215,7 +215,7 @@ deployments:
 Puede tener dos valores:
 
 - `true` (predeterminado): el recurso se omite si falla alguna dependencia.
-- `false`: el recurso se crea aunque falle una dependencia.
+- `false`: Tolera las dependencias que fallaron y espera a las que siguen inicializándose.
 
 ### En espera o fallida: no es lo mismo [#understanding-blocking-vs-failed-dependencies]
 
@@ -288,7 +288,7 @@ Conviene omitir el recurso cuando no puede funcionar sin su dependencia y de tod
 
 ### Cuándo no omitirlo [#when-not-to-skip]
 
-Pon `skipOnDependencyFailure: false` en los recursos que deban crearse sea cual sea el estado de sus dependencias:
+Pon `skipOnDependencyFailure: false` en los recursos que deban tolerar el fallo de una dependencia:
 
 ```yaml
 deployments:

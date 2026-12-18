@@ -1,7 +1,7 @@
 ---
 title: "Referencia de la API de LynqNode"
 description: "Referencia de la CRD LynqNode: spec generado automáticamente, condiciones de estado, readyResources, appliedResources y anotaciones de ciclo de vida."
-source: "e1766ebb0644"
+source: "7d8579e2299f"
 ---
 **Kind:** `LynqNode`  
 **Versión de la API:** `operator.lynq.sh/v1`  
@@ -61,8 +61,8 @@ status:
   skippedResourceIds: []string       # IDs of skipped resources
 
   appliedResources: []string         # Current set of tracked resources
-                                     # Format: "Kind/namespace/name@id"
-                                     # Example: "Deployment/default/acme-app@app"
+                                     # Format: "apiVersion|kind/namespace/name@id"
+                                     # Example: "apps/v1|Deployment/default/acme-app@app"
 
   lastFullReconcileAt: timestamp     # Baseline used to schedule the next
                                      # periodic force-reapply (drift correction).
@@ -149,10 +149,10 @@ Es `True` cuando algún recurso tiene un conflicto de field manager en SSA.
 
 ## `appliedResources` [#appliedresources]
 
-Contiene todos los recursos que Lynq gestiona en este momento. Formato: `Kind/namespace/name@id`.
+Contiene todos los recursos que Lynq gestiona en este momento. Formato: `apiVersion|kind/namespace/name@id`. Las entradas antiguas omiten el prefijo con la versión de la API.
 
 ```
-["Deployment/default/acme-app@app", "Service/default/acme-svc@svc"]
+["apps/v1|Deployment/default/acme-app@app", "v1|Service/default/acme-svc@svc"]
 ```
 
 En cada reconciliación, Lynq compara esta lista con la plantilla actual. Si un recurso está en `appliedResources` pero ya no está en la plantilla, se considera huérfano y se trata según el `deletionPolicy` guardado en su anotación.

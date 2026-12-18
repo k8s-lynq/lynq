@@ -20,6 +20,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+
+	"github.com/k8s-lynq/lynq/internal/render"
 )
 
 // Datasource defines the interface that all datasource adapters must implement
@@ -32,14 +34,7 @@ type Datasource interface {
 }
 
 // NodeRow represents a row from the node datasource
-type NodeRow struct {
-	UID string
-	// HostOrURL is deprecated since v1.1.11 and will be removed in v1.4.0
-	// Use extraValueMappings with toHost() template function instead
-	HostOrURL string
-	Activate  string
-	Extra     map[string]string
-}
+type NodeRow = render.Row
 
 // QueryResult is one query's rows, split by activation.
 type QueryResult struct {

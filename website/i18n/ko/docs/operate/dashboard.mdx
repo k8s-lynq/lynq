@@ -1,7 +1,7 @@
 ---
 title: "대시보드"
 description: "LynqHub, LynqForm, LynqNode의 연결 관계와 리소스 상태를 30초마다 갱신해 보여 주는 읽기 전용 웹 UI, Lynq 대시보드를 설치하고 설정하는 방법."
-source: "2780b948aac4"
+source: "47cc9884ce36"
 ---
 Lynq 대시보드는 Hub → Form → Node의 연결 관계와 리소스 상태를 보여 주는 웹 UI입니다. Degraded인 LynqNode를 찾고, 원인이 된 리소스까지 바로 확인할 수 있습니다.
 
@@ -85,6 +85,9 @@ docker run -d \
 마운트한 파일의 경로를 지정합니다.
 
 브라우저에서 `http://localhost:8080`을 여세요.
+
+로컬 모드에서 대시보드는 HTTP Host로 `localhost`, `127.0.0.1`, `[::1]`만 허용합니다.
+상태를 바꾸는 요청에는 `Content-Type: application/json`이 필요합니다. 이 요청에 `Origin` 헤더가 있으면 요청의 스킴, 호스트, 포트와 일치해야 합니다.
 
 ### 특정 컨텍스트 사용하기 [#using-a-specific-context]
 
@@ -417,6 +420,9 @@ kubectl port-forward -n lynq-system svc/lynq-dashboard 8080:80
 
 #### Ingress(프로덕션) [#ingress-production]
 
+대시보드에는 자체 인증 기능이 없습니다. 외부에 공개하기 전에 oauth2-proxy처럼 인증을 처리하는 프록시 뒤에 두세요.
+이 예제에서는 UI와 API가 모두 `oauth2-proxy` Service의 `4180` 포트를 거칩니다. 프록시가 인증된 요청을 `http://lynq-dashboard.lynq-system.svc:80`으로 전달하도록 설정하세요.
+
 ```yaml
 # dashboard-ingress.yaml
 apiVersion: networking.k8s.io/v1
@@ -436,9 +442,9 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: lynq-dashboard
+                name: oauth2-proxy
                 port:
-                  number: 80
+                  number: 4180
   tls:
     - hosts:
         - lynq.example.com
@@ -500,6 +506,8 @@ dashboard:
 ```
 
 ### Ingress 켜기 [#enable-ingress]
+
+Helm Ingress를 켜기 전에 Ingress 컨트롤러에서 UI와 API 모두에 oauth2-proxy 같은 프록시를 통한 인증을 요구하도록 설정하세요.
 
 ```bash
 helm get values lynq -n lynq-system -o yaml > lynq-values.yaml

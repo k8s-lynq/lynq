@@ -216,8 +216,7 @@ func (c *Checker) isJobReady(obj *unstructured.Unstructured) bool {
 		}
 	}
 
-	succeeded, _, _ := unstructured.NestedInt64(obj.Object, "status", "succeeded")
-	return succeeded > 0
+	return false
 }
 
 // isIngressReady checks if an ingress is ready

@@ -1,7 +1,7 @@
 ---
 title: "lynq render(CLI)"
 description: "클러스터와 데이터베이스 없이, CSV나 JSON 파일의 행으로 LynqForm을 렌더링해 Lynq가 적용할 오브젝트를 출력합니다. 컨트롤러와 같은 렌더링 코드를 씁니다."
-source: "57d2a55c06c6"
+source: "0d7249d82de2"
 ---
 `lynq render`는 활성 행마다 Lynq가 만들 오브젝트를 출력합니다. 템플릿을 모두 렌더링한 결과를 적용 순서대로 보여 줍니다. 클러스터나 데이터베이스는 필요 없습니다. 컨트롤러와 같은 렌더링 코드(`internal/render`)를 쓰므로 출력과 오류도 LynqNode에서 실제로 보게 될 것과 같습니다.
 
@@ -33,10 +33,12 @@ go install github.com/k8s-lynq/lynq/cmd/lynq@latest
 |---|---|
 | CSV 셀 | 적힌 그대로의 문자열 |
 | JSON `true` / `false` | `"1"` / `"0"` |
-| JSON 숫자 | Go의 기본 표기. `123456`과 `1.5`는 그대로, `1000000` 이상은 `1e+06` 형식. 큰 수를 그대로 쓰려면 따옴표로 감싸세요 |
+| JSON 숫자 | 파일에 적힌 표기 그대로. `1000000`과 `9007199254740993`의 모든 자릿수를 유지합니다 |
 | JSON `null` | `""` |
 
 LynqHub와 같은 규칙으로, `activate` 컬럼이 `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes` 중 하나이면 활성 행입니다.
+
+LynqHub가 거부할 행이나 행과 LynqForm의 조합은 `lynq render`에서도 건너뛰고 사유를 표준 오류로 출력합니다. JSON 출력의 `skipped`에도 건너뛴 항목을 표시합니다.
 
 ## 플래그 [#flags]
 

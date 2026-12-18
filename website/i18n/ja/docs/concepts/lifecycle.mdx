@@ -1,7 +1,7 @@
 ---
 title: "リソースのライフサイクル"
 description: "Lynq がリソースを管理する仕組みです。追跡用のラベル、孤立リソースの目印、ファイナライザー、Namespace をまたぐリソース、監視の条件を説明します。"
-source: "098751bba41a"
+source: "f0d386ec1031"
 ---
 Lynq は、管理するリソースをラベル、アノテーション、ownerReference、ファイナライザーで追跡します。リソースを片付ける、残す、管理に戻すといった処理は、別の Namespace にあるものも含めて、これらをもとに行います。
 
@@ -215,22 +215,26 @@ LynqNode コントローラーは、2つの方法でリソースを監視しま�
 
 正常な LynqNode は、10分ごとの強制再適用に合わせて定期チェックします。リソースが Ready になるのを待つ間や、適用の再試行中は30秒間隔で確認します。フックは次の確認を早めることができます。 子リソースの監視イベントでもリコンサイルが実行されます。
 
+Lynq が Job を Ready と判定するのは、Job が `Complete=True` を報告したときです。
+
+LynqNode のステータスの書き込みに失敗すると、Lynq は次のリコンサイルを待たずに最大3回再試行します。 コンディションの `reason` や `message` だけが変わった場合、Lynq は `lastTransitionTime` を維持します。
+
 ---
 
 ## appliedResources の形式 [#appliedresources-format]
 
 `LynqNode.status.appliedResources` は、適用に成功したすべてのリソースを記録し、孤立リソースの検出に使われます。
 
-各項目の形式は `Kind/Namespace/Name@id` です。
+各項目の形式は `apiVersion|kind/namespace/name@id` です。
 
 例：
 ```
-Deployment/default/acme-app@deploy-main
-Service/default/acme-svc@svc-main
-Namespace/acme-ns@ns-main
+apps/v1|Deployment/default/acme-app@deploy-main
+v1|Service/default/acme-svc@svc-main
+v1|Namespace/default/acme-ns@ns-main
 ```
 
-コントローラーは、記録されたリソースの種類、名前空間、名前を現在のテンプレートと比較します。`id` だけが変わった場合、既存のオブジェクトはそのまま残ります。テンプレートから外れたリソースの削除ポリシーを読み取れない場合、Lynq はクリーンアップを再試行します。
+API グループ、種類、名前空間、名前でオブジェクトを識別します。ID や同じグループ内のバージョンが変わっても、オブジェクトはそのまま残ります。 以前のエントリには API バージョンの接頭辞がありません。 テンプレートから外れたリソースの削除ポリシーを読み取れない場合、Lynq はクリーンアップを再試行します。
 
 ## テンプレートを変更したときの動作 [#template-evolution]
 

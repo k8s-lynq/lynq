@@ -40,7 +40,7 @@ export function useEvents(options: UseEventsOptions): UseEventsResult {
 
   // Fetch function
   const fetchEvents = useCallback(async () => {
-    if (!nodeName) return
+    if (!nodeName || !namespace) return
 
     setLoading(true)
     try {
@@ -58,7 +58,7 @@ export function useEvents(options: UseEventsOptions): UseEventsResult {
 
   // Polling effect
   useEffect(() => {
-    if (!enabled || !nodeName) {
+    if (!enabled || !nodeName || !namespace) {
       setConnectionStatus('disconnected')
       setEvents([])
       return

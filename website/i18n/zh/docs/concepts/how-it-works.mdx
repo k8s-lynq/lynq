@@ -1,7 +1,7 @@
 ---
 title: "架构"
 description: "Lynq 的每个 CRD 对应一个控制器，所有资源都通过 Server-Side Apply 写入。本页介绍调谐流程、漂移修正、资源跟踪和性能设置。"
-source: "a595536ba233"
+source: "36c4e8e1b447"
 ---
 Lynq 由三个控制器和一个应用引擎组成。每个 CRD 对应一个控制器，应用引擎用 Server-Side Apply 写入所有资源。LynqHub 控制器把行变成 LynqNode，LynqNode 控制器再把 LynqNode 变成资源。
 
@@ -163,7 +163,7 @@ services:
     waitForReady: true
 ```
 
-Lynq 根据 `dependIds` 构建 DAG，拒绝有环的依赖，再对资源做拓扑排序，依次应用。依赖尚未就绪的资源会等待，不产生事件；依赖失败的资源按 `skipOnDependencyFailure` 处理。
+Lynq 根据 `dependIds` 构建 DAG，拒绝有环的依赖，再对资源做拓扑排序，依次应用。依赖尚未就绪的资源会等待，不产生事件；依赖失败的资源按 `skipOnDependencyFailure` 处理。 设置 `skipOnDependencyFailure: false` 后，即使一个依赖失败，资源仍等待其他正在启动的依赖就绪。
 
 ### 孤儿资源管理 [#orphan-resource-management]
 

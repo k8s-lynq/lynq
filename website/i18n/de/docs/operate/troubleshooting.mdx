@@ -1,7 +1,7 @@
 ---
 title: "Fehlerbehebung"
 description: "Probleme mit Lynq nach Symptom eingrenzen: TLS-Fehler, fehlgeschlagene Hub-Syncs, Nodes ohne Ressourcen, Probleme beim Anlegen und Löschen sowie Performance."
-source: "61aeb46700c4"
+source: "486a16e294cf"
 ---
 Such den Abschnitt, der zu deinem Problem passt, und geh seine Schritte durch.
 
@@ -221,7 +221,7 @@ Eine abhängige Ressource ist in einem von zwei Zuständen:
   kubectl get deployment <dep-name> -o jsonpath='{.status.conditions[?(@.type=="Available")].status}'
   ```
 
-- **Sie wurde übersprungen (Event `DependencySkipped`)**: Eine Abhängigkeit ist fehlgeschlagen, entweder beim Apply oder durch einen Timeout. Behebe zuerst diesen Fehler. Oder setze an der abhängigen Ressource `skipOnDependencyFailure: false`, dann wendet Lynq sie trotzdem an.
+- **Sie wurde übersprungen (Event `DependencySkipped`)**: Eine Abhängigkeit ist fehlgeschlagen, entweder beim Apply oder durch einen Timeout. Behebe zuerst diesen Fehler. Oder setze an der abhängigen Ressource `skipOnDependencyFailure: false`, dann wendet Lynq sie trotzdem an. Mit `skipOnDependencyFailure: false` wartet eine Ressource auf Abhängigkeiten, die noch starten, auch wenn eine andere Abhängigkeit fehlgeschlagen ist.
 
 ## Readiness und Degraded [#readiness--degraded-nodes]
 
@@ -245,7 +245,7 @@ kubectl get deployment <name> -o jsonpath='{.spec.replicas} desired, {.status.up
 kubectl logs deployment/<name> --tail=30
 
 # Jobs
-kubectl get job <name> -o jsonpath='{.status.succeeded}'
+kubectl get job <name> -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}'
 
 # General pod status
 kubectl get pods -l lynq.sh/node=<lynqnode-name>

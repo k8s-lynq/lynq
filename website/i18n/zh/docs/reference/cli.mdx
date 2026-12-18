@@ -1,7 +1,7 @@
 ---
 title: "lynq render（CLI）"
 description: "用 CSV 或 JSON 文件中的数据渲染 LynqForm，输出 Lynq 将要应用的对象。不需要集群和数据库，渲染代码与控制器相同。"
-source: "57d2a55c06c6"
+source: "0d7249d82de2"
 ---
 `lynq render` 按应用顺序输出 Lynq 为每个启用的行创建的对象，其中的模板都已渲染。它不需要集群，也不需要数据库。渲染代码（`internal/render`）与控制器相同，因此输出和报错都与 LynqNode 的实际结果一致。
 
@@ -33,10 +33,12 @@ go install github.com/k8s-lynq/lynq/cmd/lynq@latest
 |---|---|
 | CSV 单元格 | 原样的字符串 |
 | JSON `true` / `false` | `"1"` / `"0"` |
-| JSON 数字 | Go 的默认格式：`123456` 和 `1.5` 保持原样，`1000000` 及更大的数变为 `1e+06` 这样的写法。大数请加引号，以保留全部数字 |
+| JSON 数字 | 保留数字的原始写法，包括 `1000000` 和 `9007199254740993` 的全部数字位 |
 | JSON `null` | `""` |
 
 `activate` 列为 `1`、`true`、`TRUE`、`True`、`yes`、`YES` 或 `Yes` 时，这一行视为启用，规则与 LynqHub 相同。
+
+`lynq render` 跳过 LynqHub 会拒绝的行或行与 LynqForm 的组合，并将原因输出到标准错误。JSON 输出也会在 `skipped` 中列出跳过的条目。
 
 ## 参数 [#flags]
 
