@@ -19,8 +19,10 @@ package v1
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/validation"
 	ctrl "sigs.k8s.io/controller-runtime"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
@@ -89,6 +91,11 @@ func (v *LynqHubValidator) ValidateCreate(ctx context.Context, obj runtime.Objec
 	}
 
 	lynqhublog.Info("validate create", "name", registry.Name)
+
+	// Names are immutable; checking only on create lets existing hubs remove their finalizers.
+	if reasons := validation.IsValidLabelValue(registry.Name); len(reasons) > 0 {
+		return nil, fmt.Errorf("metadata.name must be a valid value for the lynq.sh/hub label: %s", strings.Join(reasons, ", "))
+	}
 
 	return v.validateLynqHub(ctx, registry)
 }

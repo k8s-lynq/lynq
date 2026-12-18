@@ -4,6 +4,11 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+### Fixed
+- The LynqForm controller retries validation after one minute, so a form can become valid when its LynqHub is created later.
+- The admission webhook rejects new LynqHubs whose names cannot be used as `lynq.sh/hub` label values on LynqNodes.
+- The LynqForm admission webhook rejects malformed `targetNamespace` templates before LynqNodes render them.
+
 ## [1.3.1] - 2026-12-17
 
 ### Breaking

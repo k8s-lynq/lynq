@@ -1,4 +1,7 @@
 {
+  "The LynqForm controller retries validation after one minute, so a form can become valid when its LynqHub is created later.": "LynqForm 控制器会在一分钟后重新验证。即使引用的 LynqHub 创建得更晚，LynqForm 也能通过验证。",
+  "The admission webhook rejects new LynqHubs whose names cannot be used as `lynq.sh/hub` label values on LynqNodes.": "如果新 LynqHub 的名称无法用作 LynqNode 的 `lynq.sh/hub` 标签值，准入 Webhook 会拒绝创建。",
+  "The LynqForm admission webhook rejects malformed `targetNamespace` templates before LynqNodes render them.": "LynqForm 的准入 Webhook 会在 LynqNode 渲染前拒绝语法错误的 `targetNamespace` 模板。",
   "Resource counts in LynqHub and LynqNode events now include every resource kind declared in the LynqForm. ([#109](https://github.com/k8s-lynq/lynq/pull/109))": "LynqHub 和 LynqNode 事件中的资源计数现在涵盖 LynqForm 中声明的所有资源类型。 ([#109](https://github.com/k8s-lynq/lynq/pull/109))",
   "Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes. ([#108](https://github.com/k8s-lynq/lynq/pull/108))": "LynqNode 删除完成后，Lynq 释放该节点的渲染缓存，并移除对应的 Prometheus 时间序列。 ([#108](https://github.com/k8s-lynq/lynq/pull/108))",
   "LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change. ([#108](https://github.com/k8s-lynq/lynq/pull/108))": "检查 LynqForm 状态时，Lynq 只列出引用该表单的 LynqNode。节点变更可能影响计数或滚动更新状态时，Lynq 才重新检查。 ([#108](https://github.com/k8s-lynq/lynq/pull/108))",

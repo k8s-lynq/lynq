@@ -1,4 +1,7 @@
 {
+  "The LynqForm controller retries validation after one minute, so a form can become valid when its LynqHub is created later.": "LynqForm 컨트롤러가 1분 후 검증을 다시 시도합니다. 참조하는 LynqHub가 나중에 생성되어도 LynqForm이 검증을 통과할 수 있습니다.",
+  "The admission webhook rejects new LynqHubs whose names cannot be used as `lynq.sh/hub` label values on LynqNodes.": "Admission 웹훅은 이름을 LynqNode의 `lynq.sh/hub` 라벨 값으로 쓸 수 없는 LynqHub의 생성을 거부합니다.",
+  "The LynqForm admission webhook rejects malformed `targetNamespace` templates before LynqNodes render them.": "LynqForm Admission 웹훅은 LynqNode가 렌더링하기 전에 구문이 잘못된 `targetNamespace` 템플릿을 거부합니다.",
   "Resource counts in LynqHub and LynqNode events now include every resource kind declared in the LynqForm. ([#109](https://github.com/k8s-lynq/lynq/pull/109))": "LynqHub와 LynqNode 이벤트의 리소스 개수에 LynqForm에 선언된 모든 리소스 종류가 포함됩니다. ([#109](https://github.com/k8s-lynq/lynq/pull/109))",
   "Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes. ([#108](https://github.com/k8s-lynq/lynq/pull/108))": "LynqNode 삭제가 끝나면 Lynq가 해당 노드의 렌더링 캐시와 Prometheus 시계열을 정리합니다. ([#108](https://github.com/k8s-lynq/lynq/pull/108))",
   "LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change. ([#108](https://github.com/k8s-lynq/lynq/pull/108))": "LynqForm 상태를 확인할 때 해당 폼을 참조하는 LynqNode만 조회합니다. 노드 변경이 집계나 롤아웃 상태에 영향을 줄 수 있을 때 상태를 다시 확인합니다. ([#108](https://github.com/k8s-lynq/lynq/pull/108))",

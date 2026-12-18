@@ -1,7 +1,7 @@
 ---
 title: "LynqForm API リファレンス"
 description: "LynqForm CRD の API リファレンスです。hubId、リソースの配列、TResource のフィールド、依存関係、creationPolicy、deletionPolicy を説明します。"
-source: "0243b789f887"
+source: "8254166e477d"
 ---
 **Kind**：`LynqForm`  
 **API バージョン**：`operator.lynq.sh/v1`  
@@ -224,9 +224,11 @@ Admission Webhook が次の点を検証します。
 - `TResource.id` は空にできず、LynqForm のすべてのリソースとフックの中で一意である必要があります。
 - `dependIds` には、同じ LynqForm にある ID だけを指定できます。
 - `dependIds` が循環してはいけません。
-- `nameTemplate` と `labelsTemplate`/`annotationsTemplate` は、有効な Go のテンプレートで、定義済みの関数だけを使う必要があります。この時点では解析するだけで実行はしないため、`extraValueMappings` のどの変数でも使えます。行にない変数を使っていると、その LynqNode のレンダリング時に失敗します。
+- `nameTemplate`、`labelsTemplate`、`annotationsTemplate`、`targetNamespace` は、有効な Go テンプレートで、定義済みの関数だけを使う必要があります。Webhook は構文を解析するため、`extraValueMappings` のどの変数でも使えます。行に変数がない場合は、対応する LynqNode のレンダリングが失敗します。
 - フックの `id` は空にできず、一意である必要があります。CRD の制約により、使えるのは小文字の英数字と `-` で、先頭と末尾は英数字、長さは40文字までです。
 - フックの `spec` は、`spec.template` を設定した `batch/v1` の `Job` である必要があります。`metadata.name`、`generateName`、`namespace` を設定しても受け付けますが、警告が出ます。Job の名前は Lynq が付け、LynqNode の Namespace で実行するためです。
+
+LynqForm コントローラーが参照先の LynqHub を見つけられない場合は、1 分後に再検証します。
 
 ## 例 [#example]
 

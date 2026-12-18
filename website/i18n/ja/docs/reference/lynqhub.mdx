@@ -1,7 +1,7 @@
 ---
 title: "LynqHub API リファレンス"
 description: "LynqHub CRD の API リファレンスです。spec.source のデータベース接続、syncInterval、valueMappings、status のフィールド、複数の LynqForm との関係を説明します。"
-source: "df26d05d871e"
+source: "ae6530b73e0d"
 ---
 **Kind**：`LynqHub`  
 **API バージョン**：`operator.lynq.sh/v1`  
@@ -137,6 +137,7 @@ desired = count(validFormRowPairs)
 ## バリデーション [#validation]
 
 CRD スキーマと Admission Webhook が次のルールを検証します。
+- 作成時の `metadata.name` は、LynqNode の `lynq.sh/hub` ラベルに使える有効な値で、63 文字以内であること
 - `spec.valueMappings` に `uid` と `activate` があること
 - `spec.source.syncInterval` が `^[1-9][0-9]*(s|m|h)$` に一致すること
 - `spec.source.type` に対応する接続ブロックだけが、1つ設定されていること
