@@ -1,7 +1,7 @@
 ---
 title: "依赖管理"
 description: "在 Lynq 中用依赖图定义资源顺序：基于 DAG 的拓扑排序、环检测、就绪等待和失败处理。"
-source: "f707a842eae5"
+source: "d1c87e342be7"
 ---
 Lynq 按拓扑顺序应用 LynqNode 的资源。`dependIds` 声明先后顺序；如果被依赖的资源设置了 `waitForReady`，依赖它的资源会等到它就绪。
 
@@ -215,7 +215,7 @@ deployments:
 两个取值：
 
 - `true`（默认）：任何一个依赖失败，就跳过该资源。
-- `false`：即使依赖失败，也照常创建该资源。
+- `false`：允许依赖失败，并等待仍在启动的依赖。
 
 ### 区分“阻塞”和“失败” [#understanding-blocking-vs-failed-dependencies]
 
@@ -288,7 +288,7 @@ deployments:
 
 ### 什么时候不该跳过 [#when-not-to-skip]
 
-如果不管依赖是什么状态都要创建，就设置 `skipOnDependencyFailure: false`：
+对于需要容许依赖失败的资源，设置 `skipOnDependencyFailure: false`：
 
 ```yaml
 deployments:

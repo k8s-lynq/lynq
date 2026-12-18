@@ -4,6 +4,13 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+### Fixed
+- Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.
+- Lynq counts a Job as Ready only when the Job reports `Complete=True`.
+- With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.
+- Resources without `nameTemplate` are tracked by their rendered `metadata.name` so Lynq can clean them up when removed.
+- Lynq uses the recorded API version to clean up removed raw manifests.
+
 ## [1.3.1] - 2026-12-17
 
 ### Breaking

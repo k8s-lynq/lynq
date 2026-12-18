@@ -1,4 +1,9 @@
 {
+  "Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.": "Lynq는 `creationPolicy: Once`와 `waitForReady: true`를 설정한 리소스를 만든 뒤에도 Ready 상태를 확인합니다.",
+  "Lynq counts a Job as Ready only when the Job reports `Complete=True`.": "Lynq는 Job이 `Complete=True`를 보고했을 때만 Ready로 집계합니다.",
+  "With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.": "`skipOnDependencyFailure: false`를 설정하면 실패한 의존 리소스가 있어도 진행 중인 다른 의존 리소스가 Ready가 될 때까지 기다립니다.",
+  "Resources without `nameTemplate` are tracked by their rendered `metadata.name` so Lynq can clean them up when removed.": "Lynq는 `nameTemplate`이 없는 리소스를 렌더링한 `metadata.name`으로 추적해 템플릿에서 제거될 때 정리합니다.",
+  "Lynq uses the recorded API version to clean up removed raw manifests.": "Lynq는 기록된 API 버전으로 원시 매니페스트에서 선언한 리소스를 템플릿에서 제거할 때 정리합니다.",
   "Resource counts in LynqHub and LynqNode events now include every resource kind declared in the LynqForm. ([#109](https://github.com/k8s-lynq/lynq/pull/109))": "LynqHub와 LynqNode 이벤트의 리소스 개수에 LynqForm에 선언된 모든 리소스 종류가 포함됩니다. ([#109](https://github.com/k8s-lynq/lynq/pull/109))",
   "Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes. ([#108](https://github.com/k8s-lynq/lynq/pull/108))": "LynqNode 삭제가 끝나면 Lynq가 해당 노드의 렌더링 캐시와 Prometheus 시계열을 정리합니다. ([#108](https://github.com/k8s-lynq/lynq/pull/108))",
   "LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change. ([#108](https://github.com/k8s-lynq/lynq/pull/108))": "LynqForm 상태를 확인할 때 해당 폼을 참조하는 LynqNode만 조회합니다. 노드 변경이 집계나 롤아웃 상태에 영향을 줄 수 있을 때 상태를 다시 확인합니다. ([#108](https://github.com/k8s-lynq/lynq/pull/108))",

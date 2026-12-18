@@ -1,7 +1,7 @@
 ---
 title: "术语表"
 description: "Lynq 相关术语的定义：CRD、标签、注解、策略类型、模板函数，以及文档中用到的 Kubernetes 核心概念。"
-source: "9bf2dac7e434"
+source: "babdcd4b3c84"
 ---
 本文档所用术语的定义。大多数条目附有详细说明页面的链接。
 
@@ -15,7 +15,7 @@ source: "9bf2dac7e434"
 
 **activate**：决定一行是否要部署资源的列。以下值视为启用：`1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes`。其他值（包括 `NULL`）一律视为未启用。→ [配置数据源](/docs/guides/datasource)
 
-**appliedResources**：LynqNode 的 `status` 字段，以 `kind/namespace/name@id` 的形式列出所有受管资源。Lynq 用它查找孤儿资源：在 `appliedResources` 里、但当前模板中已经没有的资源，就是孤儿资源。
+**appliedResources**：LynqNode 的 `status` 字段，以 `apiVersion|kind/namespace/name@id` 的形式列出所有受管资源。Lynq 用它查找孤儿资源：在 `appliedResources` 里、但当前模板中已经没有的资源，就是孤儿资源。
 
 ---
 
@@ -136,7 +136,7 @@ source: "9bf2dac7e434"
 
 **Server-Side Apply（SSA）**：Kubernetes API 的声明式更新机制，会记录每个字段由哪个字段管理器管理。Lynq 默认用 SSA 应用资源。每个控制器只管理自己设置的字段。
 
-**skipOnDependencyFailure**：`TResource` 的布尔字段（默认 `true`）。为 `true` 时，任何一个依赖失败，就跳过该资源；为 `false` 时，照常应用。
+**skipOnDependencyFailure**：`TResource` 的布尔字段（默认 `true`）。为 `true` 时，任何一个依赖失败，就跳过该资源。 设置 `skipOnDependencyFailure: false` 后，即使一个依赖失败，资源仍等待其他正在启动的依赖就绪。
 
 **syncInterval**：LynqHub 字段，设置多久轮询一次数据库。使用不带前导零的正整数，后接 `s`、`m` 或 `h`。默认值为 `30s`。 → [配置数据源](/docs/guides/datasource)
 

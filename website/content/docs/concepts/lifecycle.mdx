@@ -216,22 +216,24 @@ Other updates are dropped: a `resourceVersion` change alone, a rewrite of a `lyn
 
 A healthy LynqNode uses the 10-minute force-reapply cycle for periodic checks. A node that is waiting for readiness or retrying a resource uses a 30-second interval. Hooks can request an earlier check. Child-resource watch events also trigger a reconcile.
 
+Lynq counts a Job as Ready only when the Job reports `Complete=True`.
+
 ---
 
 ## appliedResources Format
 
 `LynqNode.status.appliedResources` tracks all successfully applied resources for orphan detection.
 
-Format per entry: `Kind/Namespace/Name@id`
+Format per entry: `apiVersion|kind/namespace/name@id`
 
 Examples:
 ```
-Deployment/default/acme-app@deploy-main
-Service/default/acme-svc@svc-main
-Namespace/acme-ns@ns-main
+apps/v1|Deployment/default/acme-app@deploy-main
+v1|Service/default/acme-svc@svc-main
+v1|Namespace/default/acme-ns@ns-main
 ```
 
-The controller compares each recorded kind, namespace and name with the current template. A change to `id` alone keeps the object in place. If Lynq cannot read the recorded deletion policy of a removed resource, it retries cleanup.
+The API group, kind, namespace and name identify the object. Changing the ID or the version within the same group preserves it. Older entries omit the API version prefix. If Lynq cannot read the recorded deletion policy of a removed resource, it retries cleanup.
 
 ## Template Evolution
 

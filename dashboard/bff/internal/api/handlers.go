@@ -255,7 +255,11 @@ func (h *Handler) GetNodeResources(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Fetch the actual resource
-		resource, err := h.kubeClient.GetResource(ctx, parsed.Kind, parsed.Name, parsed.Namespace, manifestVersions[parsed.ID+"/"+parsed.Kind])
+		apiVersion := parsed.APIVersion
+		if apiVersion == "" {
+			apiVersion = manifestVersions[parsed.ID+"/"+parsed.Kind]
+		}
+		resource, err := h.kubeClient.GetResource(ctx, parsed.Kind, parsed.Name, parsed.Namespace, apiVersion)
 		if err != nil {
 			// Include error info but continue
 			resources = append(resources, map[string]interface{}{

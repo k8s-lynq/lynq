@@ -124,7 +124,7 @@ func TestNodeResourcesUseManifestAPIGroupWhenKindIsShared(t *testing.T) {
 			fmt.Fprint(w, `{
 				"apiVersion":"operator.lynq.sh/v1","kind":"LynqNode",
 				"spec":{"manifests":[{"id":"custom","spec":{"apiVersion":"example.io/v1","kind":"ConfigMap"}}]},
-				"status":{"appliedResources":["ConfigMap/default/settings@standard","ConfigMap/default/settings@custom"]}
+				"status":{"appliedResources":["ConfigMap/default/settings@standard","ConfigMap/default/settings@custom","example.io/v1|ConfigMap/default/settings@versioned"]}
 			}`)
 		case "/api":
 			fmt.Fprint(w, `{"kind":"APIVersions","versions":["v1"]}`)
@@ -159,7 +159,7 @@ func TestNodeResourcesUseManifestAPIGroupWhenKindIsShared(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	want := []resource{{ID: "standard", APIVersion: "v1"}, {ID: "custom", APIVersion: "example.io/v1"}}
+	want := []resource{{ID: "standard", APIVersion: "v1"}, {ID: "custom", APIVersion: "example.io/v1"}, {ID: "versioned", APIVersion: "example.io/v1"}}
 	if !slices.Equal(result.Items, want) {
 		t.Errorf("items = %+v, want %+v", result.Items, want)
 	}

@@ -219,7 +219,7 @@ func envConditionStatus(node *lynqv1.LynqNode, condType string) metav1.Condition
 
 // envAppliedKey is the status.appliedResources entry of a resource.
 func envAppliedKey(kind, namespace, name, id string) string {
-	return fmt.Sprintf("%s/%s/%s@%s", kind, namespace, name, id)
+	return fmt.Sprintf("%s|%s/%s/%s@%s", (&LynqNodeReconciler{}).getAPIVersionForKind(kind), kind, namespace, name, id)
 }
 
 // createAsFieldManager creates obj as another field manager (a kubectl apply, or another

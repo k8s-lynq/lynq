@@ -76,8 +76,8 @@ function parseAppliedResource(
   s: string,
   skippedIds: Set<string>
 ): AppliedResource | null {
-  // Format: "Kind/Namespace/Name@ID"
-  const atIdx = s.lastIndexOf("@");
+  // The apiVersion prefix is absent from older status entries.
+  const atIdx = s.indexOf("@");
   let id = "";
   let rest = s;
 
@@ -86,7 +86,7 @@ function parseAppliedResource(
     id = s.substring(atIdx + 1);
   }
 
-  const parts = rest.split("/");
+  const parts = rest.slice(rest.indexOf("|") + 1).split("/");
   if (parts.length >= 3) {
     return {
       kind: parts[0],

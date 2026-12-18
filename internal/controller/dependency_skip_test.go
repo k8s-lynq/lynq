@@ -256,3 +256,25 @@ func TestDependencySkip_FailedDependencyAndSkipOnDependencyFailure(t *testing.T)
 		})
 	}
 }
+
+func TestDependencySkip_AllowsFailureButStillWaitsForOtherDependencies(t *testing.T) {
+	failed := scenarioConfigMap("broken", "broken", map[string]interface{}{"value": "{{ .missing }}"})
+	starting := scenarioDeployment("starting", "starting", true, 120)
+	dependent := withSkipOnDependencyFailure(scenarioConfigMap("consumer", "consumer", nil, failed.ID, starting.ID), false)
+	s := newNodeSpecScenario(t, lynqv1.LynqNodeSpec{
+		Deployments: []lynqv1.TResource{starting},
+		ConfigMaps:  []lynqv1.TResource{failed, dependent},
+	})
+
+	node := s.reconcile()
+	assert.Equal(t, int32(1), node.Status.FailedResources)
+	assert.Zero(t, node.Status.SkippedResources)
+	assert.Nil(t, s.configMap("consumer"))
+	assert.Empty(t, eventsWithReason(s.drainEvents(), "DependencyFailedButProceeding"))
+
+	s.setDeploymentAvailable("starting", 1)
+	node = s.reconcile()
+	assert.Equal(t, int32(1), node.Status.FailedResources)
+	assert.NotNil(t, s.configMap("consumer"))
+	assert.Len(t, eventsWithReason(s.drainEvents(), "DependencyFailedButProceeding"), 1)
+}

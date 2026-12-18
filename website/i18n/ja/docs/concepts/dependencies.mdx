@@ -1,7 +1,7 @@
 ---
 title: "依存関係"
 description: "Lynq では、リソースを適用する順序を依存グラフで定義します。DAG のトポロジカルソート、循環の検出、Ready になるまでの待機、依存先が失敗したときの動作を説明します。"
-source: "f707a842eae5"
+source: "d1c87e342be7"
 ---
 Lynq は、LynqNode のリソースをトポロジカル順に適用します。順序は `dependIds` で指定します。依存先に `waitForReady` を設定すると、Ready になるまで、依存するリソースを待たせます。
 
@@ -215,7 +215,7 @@ deployments:
 指定できる値は2つです。
 
 - `true`（デフォルト）：依存先が1つでも失敗したら、リソースをスキップします。
-- `false`：依存先が失敗しても、リソースを作成します。
+- `false`：依存先の失敗を許容し、起動中の依存先が Ready になるまで待ちます。
 
 ### 待機と失敗の違い [#understanding-blocking-vs-failed-dependencies]
 
@@ -288,7 +288,7 @@ deployments:
 
 ### スキップしない場合 [#when-not-to-skip]
 
-依存先の状態にかかわらず作成したいリソースには、`skipOnDependencyFailure: false` を設定します。
+依存先の失敗を許容するリソースに `skipOnDependencyFailure: false` を設定します。
 
 ```yaml
 deployments:

@@ -1,7 +1,7 @@
 ---
 title: "Políticas"
 description: "Controle o ciclo de vida dos recursos com as quatro políticas do Lynq: CreationPolicy, DeletionPolicy, ConflictPolicy e PatchStrategy."
-source: "35d9d4040db1"
+source: "0580ddcdb679"
 ---
 Quatro políticas controlam como o Lynq cria, atualiza e exclui os recursos que gerencia. Cada uma é definida por recurso, na spec do LynqForm.
 
@@ -55,6 +55,8 @@ jobs:
 ```
 
 O Lynq adiciona a annotation `lynq.sh/created-once: "true"` para saber que já criou. Use `Once` para o que deve rodar exatamente uma vez por LynqNode, como Jobs de inicialização e scripts de bootstrap. Uma migration que precisa rodar antes de cada mudança do LynqNode deve ser um [hook `preApply`](/docs/concepts/lifecycle-hooks), e a limpeza fora do cluster quando a linha some, um hook `postDelete`.
+
+O Lynq não reaplica um recurso que já tem a annotation `created-once`. Com `waitForReady: true`, continua verificando se ele está Ready.
 
 ## DeletionPolicy [#deletionpolicy]
 

@@ -1,7 +1,7 @@
 ---
 title: "LynqNode: API-Referenz"
 description: "API-Referenz der CRD LynqNode: automatisch erzeugte Spec, Conditions, readyResources, appliedResources und Annotationen für den Lebenszyklus."
-source: "e1766ebb0644"
+source: "7d8579e2299f"
 ---
 **Kind:** `LynqNode`  
 **API-Version:** `operator.lynq.sh/v1`  
@@ -61,8 +61,8 @@ status:
   skippedResourceIds: []string       # IDs of skipped resources
 
   appliedResources: []string         # Current set of tracked resources
-                                     # Format: "Kind/namespace/name@id"
-                                     # Example: "Deployment/default/acme-app@app"
+                                     # Format: "apiVersion|kind/namespace/name@id"
+                                     # Example: "apps/v1|Deployment/default/acme-app@app"
 
   lastFullReconcileAt: timestamp     # Baseline used to schedule the next
                                      # periodic force-reapply (drift correction).
@@ -149,10 +149,10 @@ Was jeder Grund bedeutet und was du tun kannst: [Gründe in den Conditions](/doc
 
 ## `appliedResources` [#appliedresources]
 
-Liste aller Ressourcen, die Lynq gerade verwaltet. Format: `Kind/namespace/name@id`.
+Liste aller Ressourcen, die Lynq gerade verwaltet. Format: `apiVersion|kind/namespace/name@id`. Bei älteren Einträgen fehlt das Präfix mit der API-Version.
 
 ```
-["Deployment/default/acme-app@app", "Service/default/acme-svc@svc"]
+["apps/v1|Deployment/default/acme-app@app", "v1|Service/default/acme-svc@svc"]
 ```
 
 Bei jedem Reconcile vergleicht Lynq diese Liste mit dem aktuellen Template. Steht eine Ressource in `appliedResources`, aber nicht mehr im Template, gilt sie als verwaist. Was dann passiert, bestimmt die `deletionPolicy`, die an ihr als Annotation gespeichert ist.

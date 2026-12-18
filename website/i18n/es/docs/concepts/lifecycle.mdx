@@ -1,7 +1,7 @@
 ---
 title: "Ciclo de vida de los recursos"
 description: "Cómo gestiona Lynq el ciclo de vida de los recursos por dentro: etiquetas de seguimiento, marcas de huérfano, finalizers, recursos en otros namespaces y filtros de los watches."
-source: "098751bba41a"
+source: "d5a232638977"
 ---
 Lynq sigue los recursos que gestiona con etiquetas, anotaciones, owner references y finalizers. Gracias a ellos sabe qué recursos limpiar, cuáles conservar y cuáles volver a gestionar, aunque estén en otro namespace.
 
@@ -217,22 +217,24 @@ Todo lo demás se descarta: un cambio solo de `resourceVersion`, la reescritura 
 
 Un LynqNode sano se comprueba en el ciclo de reaplicación forzada de 10 minutos. Mientras espera a que un recurso esté listo o reintenta aplicarlo, se comprueba cada 30 segundos. Los hooks pueden adelantar la comprobación. Los eventos de watch de sus recursos hijos también desencadenan una reconciliación.
 
+Lynq solo cuenta un Job como Ready cuando el Job indica `Complete=True`.
+
 ---
 
 ## Formato de appliedResources [#appliedresources-format]
 
 `LynqNode.status.appliedResources` lista todos los recursos aplicados correctamente y sirve para detectar los huérfanos.
 
-Formato de cada entrada: `Kind/Namespace/Name@id`
+Formato de cada entrada: `apiVersion|kind/namespace/name@id`
 
 Ejemplos:
 ```
-Deployment/default/acme-app@deploy-main
-Service/default/acme-svc@svc-main
-Namespace/acme-ns@ns-main
+apps/v1|Deployment/default/acme-app@deploy-main
+v1|Service/default/acme-svc@svc-main
+v1|Namespace/default/acme-ns@ns-main
 ```
 
-El controlador compara el tipo, el namespace y el nombre de cada recurso registrado con la plantilla actual. Si solo cambia el `id`, el objeto se conserva. Si Lynq no puede leer la política de eliminación registrada en un recurso retirado de la plantilla, vuelve a intentar la limpieza.
+El grupo de la API, el tipo, el namespace y el nombre identifican el objeto. Un cambio de ID o de versión dentro del mismo grupo conserva el objeto. Las entradas antiguas omiten el prefijo con la versión de la API. Si Lynq no puede leer la política de borrado registrada para un recurso retirado, vuelve a intentar limpiarlo.
 
 ## Cambios en la plantilla [#template-evolution]
 
