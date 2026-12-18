@@ -1,7 +1,7 @@
 ---
 title: "開発ガイド"
 description: "Lynq を手元でビルドし、テストする手順。必要なツール、ローカルクラスター、make ターゲット、Kind での E2E テスト。"
-source: "f4854566a6f9"
+source: "6c7d5ec3aca4"
 ---
 Lynq は、手元のマシンで `make` を使ってビルドし、ローカルクラスターでテストします。E2E スイートを実行すると、専用の Kind クラスターが自動で作られます。
 
@@ -48,12 +48,12 @@ make install
 make run
 
 # Run with debug logging (make run takes no flags; this skips its generate steps)
-go run ./cmd/main.go --zap-log-level=debug
+ENABLE_WEBHOOKS=false go run ./cmd/main.go --zap-log-level=debug
 ```
 
 <Callout type="warn" title="ローカル実行の制限">
 
-`make run` はオペレーターをクラスターの外で動かします。TLS 証明書がないので、Webhook は動きません。
+`make run` は `ENABLE_WEBHOOKS=false` を設定します。API サーバーはクラスター内の Service 経由で Lynq の Admission Webhook を呼び出します。この Service から手元のマシンで動くオペレーターには接続できません。クラスター内にデプロイしたオペレーターは、`--webhook-cert-secret` で自身の証明書を発行・更新できます。
 
 - **Webhook による検証なし**：不正な LynqForm も受け付けられ、リコンサイルで初めて失敗します。CRD スキーマの検証は有効です。
 - **Webhook によるデフォルト設定なし**：CRD スキーマのデフォルト（`api/v1/common_types.go` の `+kubebuilder:default`）は有効です。Webhook だけが設定するデフォルト値は入りません。
@@ -593,7 +593,7 @@ make lint
 kubectl logs -n lynq-system -l control-plane=controller-manager -f
 
 # 6. Test changes
-kubectl apply -f config/samples/
+kubectl apply -k config/samples
 
 # 7. Verify results
 kubectl get lynqnodes
@@ -672,7 +672,7 @@ make run
 
 <Callout type="warn" title="制限">
 
-- Webhook は動きません。必要な TLS 証明書は、クラスターにデプロイしないと使えません。
+- Webhook の Service からローカルプロセスには接続できないため、`make run` は `ENABLE_WEBHOOKS=false` を設定します。
 - リソースの作成や更新の時点で、Webhook による検証は働きません。CRD スキーマの検証は有効ですが、それ以外の誤りはリコンサイルまでわかりません。
 - Webhook によるデフォルト設定は働きません。CRD スキーマのデフォルトは有効です。
 - 実行環境が、クラスター内にデプロイした場合とは異なります。
@@ -698,7 +698,7 @@ Webhook も含めてテストするには、クラスターにデプロイしま
 make run
 
 # Terminal 2: Apply resources
-kubectl apply -f config/samples/
+kubectl apply -k config/samples
 kubectl get lynqnodes --watch
 
 # Terminal 3: View database changes
@@ -718,7 +718,7 @@ kubectl exec -it deployment/mysql -n lynq-test -- \
 go install github.com/go-delve/delve/cmd/dlv@latest
 
 # Run with delve
-dlv debug ./cmd/main.go -- --zap-devel=true
+ENABLE_WEBHOOKS=false dlv debug ./cmd/main.go -- --zap-devel=true
 ```
 
 続けて、Delve で次を実行します。
@@ -729,7 +729,7 @@ dlv debug ./cmd/main.go -- --zap-devel=true
 
 #### オペレーターのログを調べる [#debug-operator-logs]
 
-目的に応じてログを絞り込みます。
+ローカルのオペレーターのログは、`make run` を実行したターミナルで確認します。クラスター内のオペレーターのログには `kubectl logs` を使います。
 
 ```bash
 # Default logs
@@ -771,24 +771,26 @@ kubectl describe lynqnode acme-corp-test-template
 #### ユニットテスト [#unit-tests-1]
 
 ```bash
-# Run all tests
+# Run unit and envtest tests and write cover.out
 make test
 
-# Run with coverage
-make test-coverage
+# Read coverage by function
+go tool cover -func=cover.out
 
-# Run specific package
+# Set up envtest binaries and run the controller package
+make setup-envtest
 go test ./internal/controller/... -v
 
 # Run specific test
-go test ./internal/controller/ -run TestLynqNodeController_Reconcile -v
+go test ./internal/controller/ -run '^TestDetermineReconcileType$' -v
 ```
 
 #### 統合テスト [#integration-tests]
 
 ```bash
-# Requires running Minikube cluster
-make test-integration
+# Run the controller integration suite against the envtest API server
+make setup-envtest
+go test ./internal/controller/ -run '^TestControllers$' -v
 ```
 
 #### E2E テスト [#e2e-testing]
@@ -843,8 +845,10 @@ make run
 
 #### 2. ログを表示しておく [#2-keep-logs-open]
 
+ローカル実行時のログは、`make run` を実行したターミナルで確認します。
+
 ```bash
-# In a dedicated terminal
+# For an operator deployed in the cluster
 kubectl logs -n lynq-system -l control-plane=controller-manager -f
 ```
 
@@ -894,10 +898,9 @@ vim internal/controller/lynqnode_controller.go
 make run
 
 # 3. In another terminal, apply test template
-kubectl apply -f config/samples/operator_v1_lynqform.yaml
+kubectl apply -f config/samples/lynqnodes_v1_lynqform.yaml
 
-# 4. Watch logs and verify rendered resources
-kubectl logs -n lynq-system -l control-plane=controller-manager -f
+# 4. Read logs in the make run terminal and inspect the LynqNode
 kubectl get lynqnode -o yaml | grep -A 10 "spec:"
 ```
 
@@ -933,7 +936,7 @@ make install
 ./scripts/deploy-to-minikube.sh
 
 # 5. Test with updated CRD
-kubectl apply -f config/samples/
+kubectl apply -k config/samples
 ```
 
 #### シナリオ 4：Webhook の検証をテストする [#scenario-4-testing-webhook-validation]
@@ -942,7 +945,7 @@ kubectl apply -f config/samples/
 # 1. Modify webhook in internal/webhook/v1/*_webhook.go
 vim internal/webhook/v1/lynqform_webhook.go
 
-# 2. Must deploy to cluster (webhooks need TLS)
+# 2. Deploy to the cluster so the API server can call the webhooks
 ./scripts/deploy-to-minikube.sh
 
 # 3. Test invalid resource
