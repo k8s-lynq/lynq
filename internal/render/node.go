@@ -21,6 +21,8 @@ import (
 	"fmt"
 	"sort"
 
+	"k8s.io/apimachinery/pkg/util/validation"
+
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
 	"github.com/k8s-lynq/lynq/internal/graph"
 	"github.com/k8s-lynq/lynq/internal/template"
@@ -28,7 +30,8 @@ import (
 
 // Row is one datasource row after the LynqHub's value mappings are applied.
 type Row struct {
-	UID       string            `json:"uid"`
+	UID string `json:"uid"`
+	// HostOrURL is deprecated since v1.1.11. Use extraValueMappings with toHost() instead.
 	HostOrURL string            `json:"hostOrUrl,omitempty"`
 	Activate  string            `json:"activate"`
 	Extra     map[string]string `json:"extra,omitempty"`
@@ -98,9 +101,10 @@ type Result struct {
 	// Inactive lists the uids of rows that get no LynqNode.
 	Inactive []string     `json:"inactive"`
 	Nodes    []NodeResult `json:"nodes"`
+	Skipped  []SkippedRow `json:"skipped,omitempty"`
 }
 
-// Hub renders every active row through every LynqForm that references the hub, as the LynqHub
+// Hub renders valid active rows through the LynqForms that reference the hub, as the LynqHub
 // and LynqNode controllers would. Nodes are ordered by row, then by form.
 func Hub(hub *lynqv1.LynqHub, forms []*lynqv1.LynqForm, records []map[string]string) Result {
 	rows := make([]Row, len(records))
@@ -114,19 +118,97 @@ func Hub(hub *lynqv1.LynqHub, forms []*lynqv1.LynqForm, records []map[string]str
 func HubRows(hub *lynqv1.LynqHub, forms []*lynqv1.LynqForm, rows []Row) Result {
 	engine := template.NewEngine()
 	res := Result{Inactive: []string{}, Nodes: []NodeResult{}}
+	var active []Row
 	for _, row := range rows {
-		if !IsActive(row.Activate) {
+		if IsActive(row.Activate) {
+			active = append(active, row)
+		} else {
 			res.Inactive = append(res.Inactive, row.UID)
+		}
+	}
+	var linked []*lynqv1.LynqForm
+	for _, form := range forms {
+		if form.Spec.HubID == hub.Name {
+			linked = append(linked, form)
+		}
+	}
+	pairs, _, skipped := DesiredPairs(linked, active)
+	res.Skipped = skipped
+	for _, pair := range pairs {
+		res.Nodes = append(res.Nodes, Node(engine, hub, pair.Form, pair.Row))
+	}
+	return res
+}
+
+// NodePair is an active row and a referencing form that can produce a LynqNode.
+type NodePair struct {
+	Form *lynqv1.LynqForm
+	Row  Row
+	Name string
+}
+
+// SkippedRow records why a row or a particular row-form pair cannot produce a LynqNode.
+type SkippedRow struct {
+	UID    string `json:"uid"`
+	Form   string `json:"form,omitempty"`
+	Reason string `json:"reason"`
+}
+
+func (s SkippedRow) String() string {
+	if s.Form == "" {
+		return fmt.Sprintf("UID %q: %s", s.UID, s.Reason)
+	}
+	return fmt.Sprintf("UID %q for LynqForm %q: %s", s.UID, s.Form, s.Reason)
+}
+
+// DesiredPairs validates active rows and referencing forms in row and form order. The UID
+// counts include skipped rows, so the hub can distinguish them from rows that went away.
+func DesiredPairs(forms []*lynqv1.LynqForm, active []Row) ([]NodePair, map[string]int, []SkippedRow) {
+	uidCounts := make(map[string]int, len(active))
+	for _, row := range active {
+		uidCounts[row.UID]++
+	}
+
+	var candidates []NodePair
+	var skipped []SkippedRow
+	rejectedUIDs := make(map[string]bool)
+	nameCounts := make(map[string]int)
+	for _, row := range active {
+		if rejectedUIDs[row.UID] {
+			continue
+		}
+		switch {
+		case uidCounts[row.UID] > 1:
+			rejectedUIDs[row.UID] = true
+			skipped = append(skipped, SkippedRow{UID: row.UID, Reason: "duplicate active UID"})
+			continue
+		case !validNodeName(row.UID):
+			skipped = append(skipped, SkippedRow{UID: row.UID, Reason: "UID must be a lowercase DNS subdomain of at most 63 characters"})
 			continue
 		}
 		for _, form := range forms {
-			if form.Spec.HubID != hub.Name {
+			name := NodeName(row.UID, form.Name)
+			if !validNodeName(name) {
+				skipped = append(skipped, SkippedRow{UID: row.UID, Form: form.Name, Reason: fmt.Sprintf("LynqNode name %q must be a lowercase DNS subdomain of at most 63 characters", name)})
 				continue
 			}
-			res.Nodes = append(res.Nodes, Node(engine, hub, form, row))
+			candidates = append(candidates, NodePair{Form: form, Row: row, Name: name})
+			nameCounts[name]++
 		}
 	}
-	return res
+	desired := candidates[:0]
+	for _, pair := range candidates {
+		if nameCounts[pair.Name] > 1 {
+			skipped = append(skipped, SkippedRow{UID: pair.Row.UID, Form: pair.Form.Name, Reason: fmt.Sprintf("duplicate LynqNode name %q", pair.Name)})
+			continue
+		}
+		desired = append(desired, pair)
+	}
+	return desired, uidCounts, skipped
+}
+
+func validNodeName(name string) bool {
+	return len(name) <= validation.DNS1123LabelMaxLength && len(validation.IsDNS1123Subdomain(name)) == 0
 }
 
 // Node renders one row through one LynqForm.

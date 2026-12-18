@@ -1,4 +1,8 @@
 {
+  "The LynqHub skips every pair that generates the same LynqNode name and reports the collision in `InvalidDatasourceRows`.": "LynqHub 跳过生成同一 LynqNode 名称的所有组合，并通过 `InvalidDatasourceRows` 报告名称冲突。",
+  "`lynq render` and the Playground skip the same invalid datasource rows as the LynqHub and show why each entry was skipped.": "`lynq render` 和 Playground 按 LynqHub 的规则跳过无效的数据源条目，并显示每个条目的跳过原因。",
+  "`lynq render` preserves the spelling of JSON numbers, including every digit of large integers.": "`lynq render` 保留 JSON 数字的原始写法，包括大整数的每一位。",
+  "MySQL and PostgreSQL accept IPv6 addresses with or without brackets in `host`.": "MySQL 和 PostgreSQL 的 `host` 都接受带方括号或不带方括号的 IPv6 地址。",
   "Resource counts in LynqHub and LynqNode events now include every resource kind declared in the LynqForm. ([#109](https://github.com/k8s-lynq/lynq/pull/109))": "LynqHub 和 LynqNode 事件中的资源计数现在涵盖 LynqForm 中声明的所有资源类型。 ([#109](https://github.com/k8s-lynq/lynq/pull/109))",
   "Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes. ([#108](https://github.com/k8s-lynq/lynq/pull/108))": "LynqNode 删除完成后，Lynq 释放该节点的渲染缓存，并移除对应的 Prometheus 时间序列。 ([#108](https://github.com/k8s-lynq/lynq/pull/108))",
   "LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change. ([#108](https://github.com/k8s-lynq/lynq/pull/108))": "检查 LynqForm 状态时，Lynq 只列出引用该表单的 LynqNode。节点变更可能影响计数或滚动更新状态时，Lynq 才重新检查。 ([#108](https://github.com/k8s-lynq/lynq/pull/108))",

@@ -274,6 +274,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       if (pre) {
         const nodes: RenderedNode[] = [];
         const inactive: string[] = [];
+        const names = new Set<string>();
         let complete = true;
         for (const r of rows) {
           if (!isActive(r[schema.activeColumn])) {
@@ -281,8 +282,11 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
             continue;
           }
           const node = pre[rowKey(r)];
-          if (!node) complete = false;
-          else nodes.push(node);
+          if (!node || names.has(node.name)) complete = false;
+          else {
+            nodes.push(node);
+            names.add(node.name);
+          }
         }
         if (complete) return { nodes, inactive };
       }
@@ -315,6 +319,12 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
         leavingTimer.current = setTimeout(() => setLeaving([]), 650);
       }
       if (res.error) push('err', [fmt(m.syncFailed, { hub: sim.getSnapshot().names.hubName, error: res.error })]);
+      if (res.skipped?.length) {
+        push('note', res.skipped.map(({ uid, form, reason }) => {
+          const pair = form ? ` for LynqForm ${JSON.stringify(form)}` : '';
+          return `Warning InvalidDatasourceRows: UID ${JSON.stringify(uid)}${pair}: ${reason}`;
+        }));
+      }
       // Say so when a sync leaves LynqNodes Degraded: the cluster view alone is easy to miss.
       const bad = sim.getSnapshot().nodes.filter((n) => n.error || n.objects.some((o) => o.error || o.skippedFor));
       const wasBad = new Set(before.filter((n) => n.error || n.objects.some((o) => o.error || o.skippedFor)).map((n) => n.name));

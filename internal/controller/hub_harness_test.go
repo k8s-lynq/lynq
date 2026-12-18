@@ -45,6 +45,65 @@ import (
 	"github.com/k8s-lynq/lynq/internal/template"
 )
 
+func TestHubSync_RejectsLynqNodeNameCollisions(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		occupantHub  string
+		rows         []tableRow
+		wantNames    []string
+		wantDesired  int32
+		wantMessages []string
+	}{
+		{
+			name:      "both pairs with the same desired name are skipped",
+			rows:      []tableRow{row("acme", "true"), row("acme-api", "true")},
+			wantNames: []string{"acme-api-api-web", "acme-web"}, wantDesired: 2,
+			wantMessages: []string{`UID "acme" for LynqForm "api-web"`, `UID "acme-api" for LynqForm "web"`, `duplicate LynqNode name "acme-api-web"`},
+		},
+		{
+			name:        "an existing node is kept when its pair collides",
+			occupantHub: harnessHub,
+			rows:        []tableRow{row("acme", "true"), row("acme-api", "true")},
+			wantNames:   []string{"acme-api-api-web", "acme-api-web", "acme-web"}, wantDesired: 2,
+			wantMessages: []string{`UID "acme" for LynqForm "api-web"`, `UID "acme-api" for LynqForm "web"`},
+		},
+		{
+			name:        "a name occupied by another hub is reported and excluded",
+			occupantHub: "other",
+			rows:        []tableRow{row("acme", "true")},
+			wantNames:   []string{"acme-api-web", "acme-web"}, wantDesired: 1,
+			wantMessages: []string{`UID "acme" for LynqForm "api-web"`, `LynqNode name "acme-api-web" is already used`, `hub label "other"`},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHubHarness(t)
+			h.setForms("api-web", "web")
+			const name = "acme-api-web"
+			var before *lynqv1.LynqNode
+			if tt.occupantHub != "" {
+				hub := h.getHub()
+				hub.Name = tt.occupantHub
+				require.NoError(t, h.hub.createLynqNode(h.ctx, hub, h.getForm("web"), datasource.NodeRow{UID: "acme-api", Activate: "1"}))
+				before = h.getNode(name)
+			}
+			h.table.setRows(tt.rows...)
+
+			events := h.mustSync()
+
+			require.Equal(t, tt.wantNames, h.nodeNames())
+			require.Equal(t, tt.wantDesired, h.getHub().Status.Desired)
+			require.Len(t, events, 1)
+			require.Contains(t, events[0], "Warning InvalidDatasourceRows")
+			for _, message := range tt.wantMessages {
+				require.Contains(t, events[0], message)
+			}
+			if before != nil {
+				require.Equal(t, before, h.getNode(name))
+			}
+		})
+	}
+}
+
 // =============================================================================
 // Fake datasource
 // =============================================================================

@@ -60,6 +60,8 @@ Set `host`, `username`, `database` and `table`. The port defaults to `5432`. Use
 
 The default `sslMode`, `verify-full`, verifies the certificate chain and hostname using the manager's trust store. The other accepted values are `verify-ca`, `require` and `disable`.
 
+For both MySQL and PostgreSQL, `host` accepts IPv6 literals with or without brackets, for example `::1` and `[::1]`.
+
 ### `spec.source.sqlite` fields
 
 Set `file` to a single filename and `table` to a table or view. The manager reads the file under `/var/lib/lynq/sqlite/<hub namespace>/`. An administrator must mount that directory on every eligible manager replica. See the [mount and snapshot instructions](/docs/guides/datasource#sqlite-connection).
@@ -120,7 +122,7 @@ status:
 desired = count(validFormRowPairs)
 ```
 
-The hub counts one desired LynqNode per valid pair of a referencing LynqForm and an active row. The UID and the generated `{uid}-{form}` name must be lowercase DNS subdomains of at most 63 characters. The LynqHub skips invalid UIDs, all active rows with a duplicate UID, and pairs that would produce an invalid LynqNode name. It emits one `InvalidDatasourceRows` warning per sync that finds any of these entries. Existing LynqNodes for skipped pairs are left unchanged.
+The hub counts one desired LynqNode per valid pair of a referencing LynqForm and an active row. The UID and the generated `{uid}-{form}` name must be lowercase DNS subdomains of at most 63 characters. The LynqHub skips invalid UIDs, all active rows with a duplicate UID, and pairs that would produce an invalid LynqNode name. It also skips every pair that generates the same name. When a create fails because a LynqNode with that name already exists for a different pair or hub, it skips the new pair. It emits one `InvalidDatasourceRows` warning per sync that finds any of these entries. Existing LynqNodes for skipped pairs are left unchanged.
 
 The hub deletes a LynqNode when its row disappears or becomes inactive, or when its LynqForm no longer references the hub. Before it deletes one, the hub records why in the node's `lynq.sh/delete-reason` annotation (`row-deleted`, `deactivated` or `form-unlinked`), which [delete hooks](/docs/concepts/lifecycle-hooks) read as `.deleteReason`.
 

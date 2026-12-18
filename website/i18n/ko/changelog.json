@@ -1,4 +1,8 @@
 {
+  "The LynqHub skips every pair that generates the same LynqNode name and reports the collision in `InvalidDatasourceRows`.": "LynqHub는 같은 LynqNode 이름을 만드는 조합을 모두 건너뛰고 `InvalidDatasourceRows` 경고에 충돌을 기록합니다.",
+  "`lynq render` and the Playground skip the same invalid datasource rows as the LynqHub and show why each entry was skipped.": "`lynq render`와 Playground는 LynqHub와 같은 규칙으로 유효하지 않은 데이터소스 항목을 건너뛰고 각 항목의 사유를 표시합니다.",
+  "`lynq render` preserves the spelling of JSON numbers, including every digit of large integers.": "`lynq render`는 JSON 숫자의 원래 표기를 유지하며, 큰 정수도 모든 자릿수를 보존합니다.",
+  "MySQL and PostgreSQL accept IPv6 addresses with or without brackets in `host`.": "MySQL과 PostgreSQL의 `host`에 IPv6 주소를 대괄호 유무와 관계없이 지정할 수 있습니다.",
   "Resource counts in LynqHub and LynqNode events now include every resource kind declared in the LynqForm. ([#109](https://github.com/k8s-lynq/lynq/pull/109))": "LynqHub와 LynqNode 이벤트의 리소스 개수에 LynqForm에 선언된 모든 리소스 종류가 포함됩니다. ([#109](https://github.com/k8s-lynq/lynq/pull/109))",
   "Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes. ([#108](https://github.com/k8s-lynq/lynq/pull/108))": "LynqNode 삭제가 끝나면 Lynq가 해당 노드의 렌더링 캐시와 Prometheus 시계열을 정리합니다. ([#108](https://github.com/k8s-lynq/lynq/pull/108))",
   "LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change. ([#108](https://github.com/k8s-lynq/lynq/pull/108))": "LynqForm 상태를 확인할 때 해당 폼을 참조하는 LynqNode만 조회합니다. 노드 변경이 집계나 롤아웃 상태에 영향을 줄 수 있을 때 상태를 다시 확인합니다. ([#108](https://github.com/k8s-lynq/lynq/pull/108))",

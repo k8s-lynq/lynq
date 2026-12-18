@@ -1,4 +1,8 @@
 {
+  "The LynqHub skips every pair that generates the same LynqNode name and reports the collision in `InvalidDatasourceRows`.": "LynqHub は同じ LynqNode 名になる組み合わせをすべてスキップし、名前の衝突を `InvalidDatasourceRows` で報告するようになりました。",
+  "`lynq render` and the Playground skip the same invalid datasource rows as the LynqHub and show why each entry was skipped.": "`lynq render` と Playground は LynqHub と同じ規則で無効なデータソースの項目をスキップし、項目ごとに理由を表示するようになりました。",
+  "`lynq render` preserves the spelling of JSON numbers, including every digit of large integers.": "`lynq render` は JSON の数値を元の表記のまま読み込み、大きな整数の桁もすべて保持するようになりました。",
+  "MySQL and PostgreSQL accept IPv6 addresses with or without brackets in `host`.": "MySQL と PostgreSQL の `host` に IPv6 アドレスを角括弧の有無にかかわらず指定できるようになりました。",
   "Resource counts in LynqHub and LynqNode events now include every resource kind declared in the LynqForm. ([#109](https://github.com/k8s-lynq/lynq/pull/109))": "LynqHub と LynqNode のイベントで、LynqForm に宣言されたすべての種類のリソースを数えるようになりました。 ([#109](https://github.com/k8s-lynq/lynq/pull/109))",
   "Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes. ([#108](https://github.com/k8s-lynq/lynq/pull/108))": "LynqNode の削除が完了すると、Lynq はキャッシュしたレンダリング結果を解放し、そのノードの Prometheus 時系列を削除するようになりました。 ([#108](https://github.com/k8s-lynq/lynq/pull/108))",
   "LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change. ([#108](https://github.com/k8s-lynq/lynq/pull/108))": "LynqForm のステータス確認では、その LynqForm を参照する LynqNode だけを取得するようになりました。集計値やロールアウトのステータスに影響するノードの変更があると、確認を実行します。 ([#108](https://github.com/k8s-lynq/lynq/pull/108))",

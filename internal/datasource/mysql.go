@@ -27,11 +27,10 @@ type MySQLAdapter = sqlAdapter
 
 // NewMySQLAdapter creates a new MySQL datasource adapter
 func NewMySQLAdapter(config Config) (*MySQLAdapter, error) {
-	dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/%s?parseTime=true",
+	dsn := fmt.Sprintf("%s:%s@tcp(%s)/%s?parseTime=true",
 		config.Username,
 		config.Password,
-		config.Host,
-		config.Port,
+		sqlAddress(config),
 		config.Database,
 	)
 

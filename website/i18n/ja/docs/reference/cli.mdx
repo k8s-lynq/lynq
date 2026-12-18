@@ -1,7 +1,7 @@
 ---
 title: "lynq render（CLI）"
 description: "CSV または JSON ファイルの行で LynqForm をレンダリングし、Lynq が適用するオブジェクトを出力します。クラスターもデータベースも不要で、コントローラーと同じコードで動きます。"
-source: "57d2a55c06c6"
+source: "0d7249d82de2"
 ---
 `lynq render` は、有効な行ごとに Lynq が何を作成するかを出力します。テンプレートに値を埋めたオブジェクトが、適用する順に並びます。クラスターもデータベースも不要です。コントローラーと同じレンダリングのコード（`internal/render`）を使うため、出力もエラーも実際の LynqNode と同じです。
 
@@ -33,10 +33,12 @@ go install github.com/k8s-lynq/lynq/cmd/lynq@latest
 |---|---|
 | CSV のセル | 書いたとおりの文字列 |
 | JSON の `true` / `false` | `"1"` / `"0"` |
-| JSON の数値 | Go のデフォルトの形式。`123456` や `1.5` はそのまま、`1000000` 以上は `1e+06` のようになる。大きな数値の桁を保つには引用符で囲む |
+| JSON の数値 | ファイルに記載した表記のまま。`1000000` や `9007199254740993` の桁もすべて保持 |
 | JSON の `null` | `""` |
 
 `activate` の列が `1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes` のいずれかなら、有効な行です。LynqHub と同じルールです。
+
+LynqHub が拒否する行や行と LynqForm の組み合わせは、`lynq render` でもスキップし、理由を標準エラー出力に表示します。JSON 出力では `skipped` にも一覧が入ります。
 
 ## フラグ [#flags]
 

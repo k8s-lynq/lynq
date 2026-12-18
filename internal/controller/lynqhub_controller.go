@@ -35,7 +35,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/tools/record"
 	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -207,7 +206,8 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return ctrl.Result{RequeueAfter: syncInterval}, err
 	}
 
-	desired, activeUIDs := r.desiredNodes(registry, templates, nodeRows)
+	desired, activeUIDs, skipped := render.DesiredPairs(templates, nodeRows)
+	totalDesired := int32(len(desired))
 
 	// Build template lookup map for shouldUpdateLynqNode (avoids per-node API calls)
 	templateMap := make(map[string]*lynqv1.LynqForm, len(templates))
@@ -238,19 +238,21 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	skew := newRolloutSkewCounter(r, registry)
 
 	// Create/update nodes for each template-row combination
-	for key, desired := range desired {
-		tmpl := desired.Template
+	for _, pair := range desired {
+		tmpl := pair.Form
+		key := hubNodeKey{TemplateName: tmpl.Name, UID: pair.Row.UID}
 
 		if existingLynqNode, exists := existing[key]; !exists {
 			// Create new LynqNode - check maxSkew before creating
 			if canUpdateNodeWithPrecount(tmpl, skew.count(ctx, tmpl), updatedInThisIteration[tmpl.Name]) {
-				if err := r.createLynqNode(ctx, registry, tmpl, desired.Row); err != nil {
-					// AlreadyExists means the node is present in the API server but absent from the
-					// list we planned against — a stale read, not a real failure. It still consumed
-					// a rollout slot, so count it: treating it as a no-op would let this pass admit
-					// one more node than maxSkew allows, which is the create-side twin of the
-					// stale-read race that rolloutSkewCounter guards the update side against.
+				if err := r.createLynqNode(ctx, registry, tmpl, pair.Row); err != nil {
 					if errors.IsAlreadyExists(err) {
+						if reason := r.checkNodeNameCollision(ctx, registry, pair); reason != "" {
+							skipped = append(skipped, render.SkippedRow{UID: key.UID, Form: key.TemplateName, Reason: reason})
+							totalDesired--
+							continue
+						}
+						// A stale list can miss a create that already consumed a rollout slot.
 						updatedInThisIteration[tmpl.Name]++
 					} else {
 						logger.Error(err, "Failed to create LynqNode", "template", key.TemplateName, "uid", key.UID)
@@ -268,7 +270,7 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 			admit := func() bool {
 				return canUpdateNodeWithPrecount(tmpl, skew.count(ctx, tmpl), updatedInThisIteration[tmpl.Name])
 			}
-			switch r.syncExistingNode(ctx, registry, tmpl, existingLynqNode, desired.Row, templateMap, admit) {
+			switch r.syncExistingNode(ctx, registry, tmpl, existingLynqNode, pair.Row, templateMap, admit) {
 			case existingNodeUpdated:
 				updatedInThisIteration[tmpl.Name]++
 			case existingNodeThrottled:
@@ -276,6 +278,8 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 			}
 		}
 	}
+
+	r.reportSkippedRows(registry, skipped)
 
 	// Emit events for throttled updates
 	for tmplName, throttledCount := range throttledByTemplate {
@@ -333,7 +337,6 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 
 	// Update status (reuse already-fetched node list instead of a separate LIST call)
 	readyCount, failedCount := countNodeStatusFromList(existingNodes)
-	totalDesired := int32(len(desired))
 	r.updateStatus(ctx, registry, int32(len(templates)), totalDesired, readyCount, failedCount, true)
 
 	return ctrl.Result{RequeueAfter: syncInterval}, nil
@@ -344,49 +347,35 @@ type hubNodeKey struct {
 	UID          string
 }
 
-type hubDesiredNode struct {
-	Template *lynqv1.LynqForm
-	Row      datasource.NodeRow
+func (r *LynqHubReconciler) reportSkippedRows(hub *lynqv1.LynqHub, skipped []render.SkippedRow) {
+	if len(skipped) == 0 {
+		return
+	}
+	entries := make([]string, 0, len(skipped))
+	for _, entry := range skipped {
+		entries = append(entries, entry.String())
+	}
+	slices.Sort(entries)
+	r.Recorder.Eventf(hub, corev1.EventTypeWarning, "InvalidDatasourceRows",
+		"Skipped invalid or duplicate datasource entries: %s", strings.Join(entries, ", "))
 }
 
-func (r *LynqHubReconciler) desiredNodes(registry *lynqv1.LynqHub, templates []*lynqv1.LynqForm, nodeRows []datasource.NodeRow) (map[hubNodeKey]hubDesiredNode, map[string]int) {
-	desired := make(map[hubNodeKey]hubDesiredNode)
-	uidCounts := make(map[string]int, len(nodeRows))
-	for _, row := range nodeRows {
-		uidCounts[row.UID]++
-	}
-	rejected := make(map[string]struct{})
-	for _, row := range nodeRows {
-		if uidCounts[row.UID] > 1 || len(row.UID) > validation.DNS1123LabelMaxLength || len(validation.IsDNS1123Subdomain(row.UID)) != 0 {
-			rejected[fmt.Sprintf("UID %q", row.UID)] = struct{}{}
-			continue
+// checkNodeNameCollision checks whether AlreadyExists came from a different pair or hub.
+func (r *LynqHubReconciler) checkNodeNameCollision(ctx context.Context, hub *lynqv1.LynqHub, pair render.NodePair) string {
+	var occupant lynqv1.LynqNode
+	name := client.ObjectKey{Namespace: hub.Namespace, Name: pair.Name}
+	if err := r.uncachedReader().Get(ctx, name, &occupant); err != nil {
+		if !errors.IsNotFound(err) {
+			log.FromContext(ctx).Error(err, "Failed to check occupied LynqNode name", "node", pair.Name)
 		}
-		for _, tmpl := range templates {
-			name := render.NodeName(row.UID, tmpl.Name)
-			if len(name) > validation.DNS1123LabelMaxLength || len(validation.IsDNS1123Subdomain(name)) != 0 {
-				rejected[fmt.Sprintf("UID %q for LynqForm %q", row.UID, tmpl.Name)] = struct{}{}
-				continue
-			}
-			key := hubNodeKey{
-				TemplateName: tmpl.Name,
-				UID:          row.UID,
-			}
-			desired[key] = hubDesiredNode{
-				Template: tmpl,
-				Row:      row,
-			}
-		}
+		return ""
 	}
-	if len(rejected) > 0 {
-		entries := make([]string, 0, len(rejected))
-		for entry := range rejected {
-			entries = append(entries, entry)
-		}
-		slices.Sort(entries)
-		r.Recorder.Eventf(registry, corev1.EventTypeWarning, "InvalidDatasourceRows",
-			"Skipped invalid or duplicate datasource entries: %s", strings.Join(entries, ", "))
+	owner := occupant.Labels["lynq.sh/hub"]
+	if owner == hub.Name && occupant.Spec.UID == pair.Row.UID && occupant.Spec.TemplateRef == pair.Form.Name {
+		return ""
 	}
-	return desired, uidCounts
+	return fmt.Sprintf("LynqNode name %q is already used by UID %q for LynqForm %q (hub label %q)",
+		pair.Name, occupant.Spec.UID, occupant.Spec.TemplateRef, owner)
 }
 
 // nodeDeleteReason says why a LynqNode is being deleted: its LynqForm no longer references
