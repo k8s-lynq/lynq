@@ -1,7 +1,7 @@
 ---
 title: "Lebenszyklus der Ressourcen"
 description: "Wie Lynq Ressourcen im Detail verwaltet: Tracking-Labels, Orphan-Markierungen, Finalizer, Ressourcen in anderen Namespaces und Watch-Prädikate."
-source: "098751bba41a"
+source: "d5a232638977"
 ---
 Lynq behält seine Ressourcen mit Labels, Annotationen, Owner References und Finalizern im Blick. Damit räumt es sie auf, behält sie oder übernimmt sie wieder, auch in anderen Namespaces.
 
@@ -217,22 +217,24 @@ Alles andere verwirft es: eine Änderung nur an `resourceVersion`, eine neu gesc
 
 Bei einem fehlerfreien LynqNode findet die regelmäßige Prüfung zusammen mit dem Force-Reapply im 10-Minuten-Takt statt. Solange eine Ressource noch nicht Ready ist oder erneut angewendet wird, prüft der Controller alle 30 Sekunden. Hooks können eine frühere Prüfung anfordern. Auch Watch-Events untergeordneter Ressourcen lösen einen Reconcile aus.
 
+Lynq zählt einen Job erst als Ready, wenn der Job `Complete=True` meldet.
+
 ---
 
 ## Format von appliedResources [#appliedresources-format]
 
 `LynqNode.status.appliedResources` listet alle erfolgreich angewendeten Ressourcen auf. Daran erkennt Lynq verwaiste Ressourcen.
 
-Format eines Eintrags: `Kind/Namespace/Name@id`
+Format eines Eintrags: `apiVersion|kind/namespace/name@id`
 
 Beispiele:
 ```
-Deployment/default/acme-app@deploy-main
-Service/default/acme-svc@svc-main
-Namespace/acme-ns@ns-main
+apps/v1|Deployment/default/acme-app@deploy-main
+v1|Service/default/acme-svc@svc-main
+v1|Namespace/default/acme-ns@ns-main
 ```
 
-Der Controller vergleicht den gespeicherten Typ, Namespace und Namen jeder Ressource mit dem aktuellen Template. Ändert sich nur die `id`, bleibt das Objekt erhalten. Kann Lynq die gespeicherte Löschrichtlinie einer aus dem Template entfernten Ressource nicht lesen, versucht es die Bereinigung erneut.
+API-Gruppe, Kind, Namespace und Name bestimmen das Objekt. Eine neue ID oder Version innerhalb derselben Gruppe lässt das Objekt bestehen. Bei älteren Einträgen fehlt das Präfix mit der API-Version. Kann Lynq die gespeicherte Löschrichtlinie einer entfernten Ressource nicht lesen, versucht es das Aufräumen erneut.
 
 ## Wenn sich das Template ändert [#template-evolution]
 

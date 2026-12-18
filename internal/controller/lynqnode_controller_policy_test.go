@@ -226,9 +226,9 @@ func TestCreationPolicyOnce_VsWhenNeeded_BehaviorDifference(t *testing.T) {
 			},
 		}
 
-		exists, hasAnnotation, err := r.checkOnceCreated(ctx, obj)
+		current, hasAnnotation, err := r.checkOnceCreated(ctx, obj)
 		require.NoError(t, err)
-		assert.True(t, exists, "Resource should exist")
+		assert.NotNil(t, current, "Resource should exist")
 		assert.True(t, hasAnnotation, "Resource should have created-once annotation")
 
 		// This proves that with CreationPolicy=Once, the resource will be skipped
@@ -296,9 +296,9 @@ func TestCreationPolicyOnce_VsWhenNeeded_BehaviorDifference(t *testing.T) {
 			},
 		}
 
-		exists, hasAnnotation, err := r.checkOnceCreated(ctx, obj)
+		current, hasAnnotation, err := r.checkOnceCreated(ctx, obj)
 		require.NoError(t, err)
-		assert.True(t, exists, "Resource should exist")
+		assert.NotNil(t, current, "Resource should exist")
 		assert.False(t, hasAnnotation, "Resource should NOT have created-once annotation")
 
 		// This proves that with CreationPolicy=WhenNeeded, the resource will NOT be skipped
@@ -352,9 +352,9 @@ func TestCreationPolicyOnce_SkipsConflictCheck(t *testing.T) {
 		},
 	}
 
-	exists, hasAnnotation, err := r.checkOnceCreated(ctx, obj)
+	current, hasAnnotation, err := r.checkOnceCreated(ctx, obj)
 	require.NoError(t, err)
-	assert.True(t, exists, "Resource should exist")
+	assert.NotNil(t, current, "Resource should exist")
 	assert.True(t, hasAnnotation, "Resource should have created-once annotation")
 
 	// This proves that with CreationPolicy=Once and created-once annotation:

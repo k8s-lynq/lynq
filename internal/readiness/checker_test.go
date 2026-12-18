@@ -397,17 +397,19 @@ func TestChecker_IsReady(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "Job - succeeded",
+			name: "Job - partial completions",
 			obj: &unstructured.Unstructured{
 				Object: map[string]interface{}{
 					"apiVersion": "batch/v1",
 					"kind":       "Job",
+					"spec":       map[string]interface{}{"completions": int64(3)},
 					"status": map[string]interface{}{
 						"succeeded": int64(1),
+						"active":    int64(2),
 					},
 				},
 			},
-			want: true,
+			want: false,
 		},
 		// CronJob - always ready
 		{

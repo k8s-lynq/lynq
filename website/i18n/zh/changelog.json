@@ -1,4 +1,9 @@
 {
+  "Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.": "资源以 `creationPolicy: Once` 和 `waitForReady: true` 创建后，Lynq 仍检查它是否 Ready。",
+  "Lynq counts a Job as Ready only when the Job reports `Complete=True`.": "只有 Job 报告 `Complete=True`，Lynq 才将其计为 Ready。",
+  "With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.": "设置 `skipOnDependencyFailure: false` 后，即使一个依赖失败，资源仍等待其他正在启动的依赖就绪。",
+  "Resources without `nameTemplate` are tracked by their rendered `metadata.name` so Lynq can clean them up when removed.": "对于没有 `nameTemplate` 的资源，Lynq 用渲染后的 `metadata.name` 跟踪，以便在资源移出模板后清理。",
+  "Lynq uses the recorded API version to clean up removed raw manifests.": "Lynq 使用记录的 API 版本清理从模板移除的原始清单资源。",
   "The Dashboard API no longer serves `GET /api/v1/resources`. Use `GET /api/v1/nodes/{name}/resources` to inspect resources managed by a LynqNode.": "Dashboard API 已移除 `GET /api/v1/resources`。使用 `GET /api/v1/nodes/{name}/resources` 查看 LynqNode 管理的资源。",
   "The Dashboard API now requires `namespace` on `GET /api/v1/events`. Requests without it return HTTP 400.": "Dashboard API 的 `GET /api/v1/events` 现在必须提供 `namespace`。缺少该参数时返回 HTTP 400。",
   "In local mode, the Dashboard accepts only loopback Host headers. Requests that change state require JSON and an Origin matching the request URL when the header is present.": "本地模式下，Dashboard 只接受指向回环地址的 Host 请求头。更改状态的请求必须使用 JSON。如果带有 Origin 请求头，其来源必须与请求 URL 一致。",

@@ -1,4 +1,9 @@
 {
+  "Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.": "`creationPolicy: Once` と `waitForReady: true` を指定したリソースを作成したあとも、Lynq は Ready かどうかを確認します。",
+  "Lynq counts a Job as Ready only when the Job reports `Complete=True`.": "Lynq が Job を Ready と判定するのは、Job が `Complete=True` を報告したときです。",
+  "With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.": "`skipOnDependencyFailure: false` を指定しても、別の依存先が起動中であれば、リソースはその依存先が Ready になるまで待機します。",
+  "Resources without `nameTemplate` are tracked by their rendered `metadata.name` so Lynq can clean them up when removed.": "`nameTemplate` を省略したリソースは、レンダリング後の `metadata.name` で追跡し、テンプレートから外れたときに片付けます。",
+  "Lynq uses the recorded API version to clean up removed raw manifests.": "Lynq は記録した API バージョンを使って、生のマニフェストから作成したリソースをテンプレートから外したときに片付けます。",
   "The Dashboard API no longer serves `GET /api/v1/resources`. Use `GET /api/v1/nodes/{name}/resources` to inspect resources managed by a LynqNode.": "ダッシュボード API から `GET /api/v1/resources` を削除しました。LynqNode が管理するリソースは `GET /api/v1/nodes/{name}/resources` で確認できます。",
   "The Dashboard API now requires `namespace` on `GET /api/v1/events`. Requests without it return HTTP 400.": "ダッシュボード API の `GET /api/v1/events` に `namespace` が必須になりました。省略すると HTTP 400 を返します。",
   "In local mode, the Dashboard accepts only loopback Host headers. Requests that change state require JSON and an Origin matching the request URL when the header is present.": "ローカルモードのダッシュボードは、ループバックの Host ヘッダーのみを受け付けます。状態を変更するリクエストには JSON が必要です。Origin ヘッダーがある場合は、リクエスト URL と同じオリジンである必要があります。",

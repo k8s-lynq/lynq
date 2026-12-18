@@ -1,7 +1,7 @@
 ---
 title: "アーキテクチャ"
 description: "Lynq は CRD ごとにコントローラーを1つ動かし、すべてのリソースを Server-Side Apply で書き込みます。リコンサイルの流れ、ドリフトの修正、リソースの追跡、パフォーマンスの設定を説明します。"
-source: "fd80d030aa4f"
+source: "f49fd8a61d1b"
 ---
 Lynq は、3つの CRD に1つずつ対応するコントローラーと、すべてのリソースを Server-Side Apply で書き込む適用エンジンでできています。LynqHub コントローラーが行から LynqNode を作り、LynqNode コントローラーが LynqNode からリソースを作ります。
 
@@ -161,7 +161,7 @@ services:
     waitForReady: true
 ```
 
-Lynq は `dependIds` から DAG を作り、循環を拒否し、トポロジカルソートした順にリソースを適用します。依存先がまだ Ready でなければ、イベントを出さずに待ちます。依存先が失敗した場合は、`skipOnDependencyFailure` に従います。
+Lynq は `dependIds` から DAG を作り、循環を拒否し、トポロジカルソートした順にリソースを適用します。依存先がまだ Ready でなければ、イベントを出さずに待ちます。依存先が失敗した場合は、`skipOnDependencyFailure` に従います。 `skipOnDependencyFailure: false` を指定しても、別の依存先が起動中であれば、リソースはその依存先が Ready になるまで待機します。
 
 ### 孤立リソースの管理 [#orphan-resource-management]
 

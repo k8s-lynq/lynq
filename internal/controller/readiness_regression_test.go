@@ -41,14 +41,17 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
+	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
@@ -553,4 +556,40 @@ func conditionStatusFor(b bool) metav1.ConditionStatus {
 		return metav1.ConditionTrue
 	}
 	return metav1.ConditionFalse
+}
+
+func TestReadiness_OnceJobBlocksDependentsUntilComplete(t *testing.T) {
+	ctx := context.Background()
+	job := lynqv1.TResource{
+		ID: "init", NameTemplate: "once-init",
+		CreationPolicy: lynqv1.CreationPolicyOnce,
+		PatchStrategy:  lynqv1.PatchStrategyReplace,
+		WaitForReady:   ptr.To(true),
+		Spec:           unstructured.Unstructured{Object: map[string]interface{}{"apiVersion": "batch/v1", "kind": "Job"}},
+	}
+	dependent := scenarioConfigMap("consumer", "consumer", nil, job.ID)
+	s := newReadinessScenarioWith(t, lynqv1.PatchStrategyReplace, 1, 120, job, dependent)
+	require.NoError(t, batchv1.AddToScheme(s.scheme))
+	jobKey := client.ObjectKey{Namespace: s.node.Namespace, Name: job.NameTemplate}
+	dependentKey := client.ObjectKey{Namespace: s.node.Namespace, Name: dependent.NameTemplate}
+
+	s.reconcile()
+	s.setAvailable(1, 1, 1)
+	live := &batchv1.Job{}
+	require.NoError(t, s.client.Get(ctx, jobKey, live))
+	resourceVersion := live.ResourceVersion
+
+	ready, failed := s.reconcileForced()
+	assert.Equal(t, int32(1), ready)
+	assert.Zero(t, failed)
+	require.NoError(t, s.client.Get(ctx, jobKey, live))
+	assert.Equal(t, resourceVersion, live.ResourceVersion, "Once skips writes even on a forced reconcile")
+	assert.True(t, apierrors.IsNotFound(s.client.Get(ctx, dependentKey, &corev1.ConfigMap{})))
+
+	live.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}
+	require.NoError(t, s.client.Status().Update(ctx, live))
+	ready, failed = s.reconcile()
+	assert.Equal(t, int32(3), ready)
+	assert.Zero(t, failed)
+	require.NoError(t, s.client.Get(ctx, dependentKey, &corev1.ConfigMap{}))
 }
