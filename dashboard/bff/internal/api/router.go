@@ -2,6 +2,7 @@ package api
 
 import (
 	"mime"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -42,6 +43,9 @@ func NewRouter(kubeClient *kube.Client, appMode string) http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.RealIP)
 	r.Use(middleware.RequestID)
+	if appMode == "local" {
+		r.Use(requireLocalRequest)
+	}
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{"http://localhost:*", "http://127.0.0.1:*"},
 		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
@@ -85,9 +89,6 @@ func NewRouter(kubeClient *kube.Client, appMode string) http.Handler {
 		// Topology
 		r.Get("/topology", h.GetTopology)
 
-		// Resource (generic K8s resource fetch)
-		r.Get("/resources", h.GetResource)
-
 		// Events (generic events by name/namespace)
 		r.Get("/events", h.GetEvents)
 
@@ -108,6 +109,42 @@ func NewRouter(kubeClient *kube.Client, appMode string) http.Handler {
 	}
 
 	return r
+}
+
+func requireLocalRequest(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := strings.ToLower(r.Host)
+		if _, port, err := net.SplitHostPort(host); err == nil {
+			host = strings.TrimSuffix(host, ":"+port)
+		}
+		switch host {
+		case "localhost", "127.0.0.1", "[::1]":
+		default:
+			writeError(w, http.StatusForbidden, "loopback Host required in local mode")
+			return
+		}
+
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+		default:
+			scheme, defaultPort := "http", ":80"
+			if r.TLS != nil {
+				scheme, defaultPort = "https", ":443"
+			}
+			expectedOrigin := scheme + "://" + strings.TrimSuffix(strings.ToLower(r.Host), defaultPort)
+			origins := r.Header.Values("Origin")
+			if len(origins) > 0 && (len(origins) != 1 || origins[0] != expectedOrigin) {
+				writeError(w, http.StatusForbidden, "same-origin request required in local mode")
+				return
+			}
+			mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			if err != nil || mediaType != "application/json" {
+				writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // spaHandler serves static files and falls back to index.html for SPA routing
