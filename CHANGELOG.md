@@ -4,12 +4,19 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+### Breaking
+- The Dashboard API no longer serves `GET /api/v1/resources`. Use `GET /api/v1/nodes/{name}/resources` to inspect resources managed by a LynqNode.
+- The Dashboard API now requires `namespace` on `GET /api/v1/events`. Requests without it return HTTP 400.
+
 ### Fixed
 - Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.
 - Lynq counts a Job as Ready only when the Job reports `Complete=True`.
 - With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.
 - Resources without `nameTemplate` are tracked by their rendered `metadata.name` so Lynq can clean them up when removed.
 - Lynq uses the recorded API version to clean up removed raw manifests.
+- In local mode, the Dashboard accepts only loopback Host headers. Requests that change state require JSON and an Origin matching the request URL when the header is present.
+- The Dashboard Ingress documentation now requires an authenticating proxy such as oauth2-proxy before exposure. The Dashboard has no built-in authentication.
+- `make run` sets `ENABLE_WEBHOOKS=false` so the manager starts locally without a webhook certificate. The Helm chart rejects `webhook.enabled=false` before deployment.
 
 ## [1.3.1] - 2026-12-17
 

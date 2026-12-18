@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"sort"
 	"strings"
@@ -281,33 +280,6 @@ func (h *Handler) GetNodeResources(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]interface{}{"items": resources})
 }
 
-// GetResource gets a single Kubernetes resource
-func (h *Handler) GetResource(w http.ResponseWriter, r *http.Request) {
-	kind := r.URL.Query().Get("kind")
-	name := r.URL.Query().Get("name")
-	namespace := r.URL.Query().Get("namespace")
-
-	if kind == "" || name == "" {
-		writeError(w, http.StatusBadRequest, "kind and name are required")
-		return
-	}
-
-	resource, err := h.kubeClient.GetResource(r.Context(), kind, name, namespace, "")
-	if err != nil {
-		switch {
-		case errors.Is(err, kube.ErrSecretAccess):
-			writeError(w, http.StatusForbidden, kube.ErrSecretAccess.Error())
-		case strings.Contains(err.Error(), "not found"):
-			writeError(w, http.StatusNotFound, err.Error())
-		default:
-			writeError(w, http.StatusInternalServerError, err.Error())
-		}
-		return
-	}
-
-	writeJSON(w, http.StatusOK, resource)
-}
-
 // GetFormDetails gets LynqForm with hub variables
 func (h *Handler) GetFormDetails(w http.ResponseWriter, r *http.Request) {
 	name := chi.URLParam(r, "name")
@@ -476,6 +448,10 @@ func (h *Handler) GetEvents(w http.ResponseWriter, r *http.Request) {
 
 	if name == "" {
 		writeError(w, http.StatusBadRequest, "name is required")
+		return
+	}
+	if namespace == "" {
+		writeError(w, http.StatusBadRequest, "namespace is required")
 		return
 	}
 

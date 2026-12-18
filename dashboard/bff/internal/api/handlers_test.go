@@ -41,21 +41,63 @@ current-context: fake
 	return NewRouter(client, "local")
 }
 
-func TestGetResourceRejectsSecretsBeforeKubernetesLookup(t *testing.T) {
+func TestGenericResourceRouteIsRemoved(t *testing.T) {
+	for _, mode := range []string{"local", "cluster"} {
+		t.Run(mode, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			NewRouter(nil, mode).ServeHTTP(response, httptest.NewRequest(http.MethodGet,
+				"http://localhost/api/v1/resources?kind=ConfigMap&name=settings&namespace=default", nil))
+			if response.Code != http.StatusNotFound {
+				t.Fatalf("got HTTP %d, want 404: %s", response.Code, response.Body.String())
+			}
+		})
+	}
+}
+
+func TestNodeResourcesRejectsSecretsBeforeKubernetesLookup(t *testing.T) {
 	router := testRouter(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/apis/operator.lynq.sh/v1/namespaces/default/lynqnodes/tenant" {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"apiVersion":"operator.lynq.sh/v1","kind":"LynqNode","status":{"appliedResources":["Secret/default/example@password","secret/default/example@token"]}}`)
+			return
+		}
 		t.Errorf("unexpected Kubernetes request: %s %s", r.Method, r.URL.Path)
 		w.WriteHeader(http.StatusInternalServerError)
 	})
 
-	for _, kind := range []string{"Secret", "secret"} {
-		t.Run(kind, func(t *testing.T) {
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet,
+		"http://localhost/api/v1/nodes/tenant/resources?namespace=default", nil))
+	if response.Code != http.StatusOK || strings.Count(response.Body.String(), kube.ErrSecretAccess.Error()) != 2 {
+		t.Fatalf("expected two blocked Secret lookups, got HTTP %d: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestEventsRequireNamespace(t *testing.T) {
+	router := testRouter(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/namespaces/default/events" || r.URL.Query().Get("fieldSelector") != "involvedObject.name=example" {
+			t.Errorf("unexpected Kubernetes request: %s", r.URL)
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"apiVersion":"v1","kind":"EventList","items":[]}`)
+	})
+	for _, tt := range []struct {
+		name  string
+		query string
+		want  int
+	}{
+		{"missing namespace", "", http.StatusBadRequest},
+		{"empty namespace", "&namespace=", http.StatusBadRequest},
+		{"namespaced lookup", "&namespace=default", http.StatusOK},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
 			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/resources?kind="+kind+"&name=example&namespace=default", nil))
-			if response.Code != http.StatusForbidden {
-				t.Fatalf("got HTTP %d, want 403: %s", response.Code, response.Body.String())
-			}
-			if got := strings.TrimSpace(response.Body.String()); got != `{"error":"Secret access is forbidden"}` {
-				t.Errorf("unexpected response: %s", got)
+			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet,
+				"http://localhost/api/v1/events?name=example"+tt.query, nil))
+			if response.Code != tt.want {
+				t.Fatalf("got HTTP %d, want %d: %s", response.Code, tt.want, response.Body.String())
 			}
 		})
 	}
@@ -100,7 +142,7 @@ func TestFormDetailsListsHubMappingKeys(t *testing.T) {
 	})
 
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/forms/web/details?namespace=default", nil))
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "http://localhost/api/v1/forms/web/details?namespace=default", nil))
 	if response.Code != http.StatusOK {
 		t.Fatalf("got HTTP %d, want 200: %s", response.Code, response.Body.String())
 	}
@@ -145,7 +187,7 @@ func TestNodeResourcesUseManifestAPIGroupWhenKindIsShared(t *testing.T) {
 	})
 
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/nodes/tenant/resources?namespace=default", nil))
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "http://localhost/api/v1/nodes/tenant/resources?namespace=default", nil))
 	if response.Code != http.StatusOK {
 		t.Fatalf("got HTTP %d, want 200: %s", response.Code, response.Body.String())
 	}
