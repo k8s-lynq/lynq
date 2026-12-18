@@ -33,8 +33,8 @@ import (
 
 // The rollout-skew race reproduced here.
 //
-// The hub is re-enqueued from several independent sources — the LynqNode watch, the LynqHub
-// watch fed by our own status writes, the LynqForm watch, and timed requeues. Only the LynqNode
+// The hub is re-enqueued from several independent sources: the LynqNode watch, the LynqHub
+// and LynqForm watches, and timed requeues. Only the LynqNode
 // watch guarantees the informer cache already contains the node update that triggered it. Any
 // other trigger can start a reconcile whose cached node list predates an update we just made, so
 // a node already moved to the new generation still looks old, is not counted as updating, and a
@@ -159,17 +159,15 @@ func TestRegression_SkewCountSeesWritesTheCacheHasNotObserved(t *testing.T) {
 		"admitting a second node here is the maxSkew violation this guards against")
 }
 
-// TestRegression_SkewCountUsesFreshWorkloadState covers the slot-RELEASE side. countUpdatingNodes
-// falls through to isNodeResourcesActuallyReady for nodes that look settled; reading the workload
-// from cache there can show the pre-update, still-Ready Deployment and free a slot that is in
-// fact occupied.
+// An unfinished rollout must confirm its workload is Ready through the API server. A recorded
+// completion lets a Ready, observed node skip that lookup, even with an unready workload.
 func TestRegression_SkewCountUsesFreshWorkloadState(t *testing.T) {
 	ctx := context.Background()
 	longAgo := time.Now().Add(-time.Hour)
 
 	// Given a node that looks settled: current generation, Ready, past the safety margin
 	node := skewTestNode("node-1", 2, true, longAgo)
-	node.Status.AppliedResources = []string{"Deployment/default/node-1-app@app"}
+	node.Status.AppliedResources = []string{"apps/v1|Deployment/default/node-1-app@app"}
 
 	// ...whose Deployment is in fact still rolling out
 	rolling := &appsv1.Deployment{
@@ -185,17 +183,27 @@ func TestRegression_SkewCountUsesFreshWorkloadState(t *testing.T) {
 		},
 	}
 
-	r, hub, form := staleCacheReconciler(t,
-		[]*lynqv1.LynqNode{node},
-		[]*lynqv1.LynqNode{node.DeepCopy()},
-		rolling)
+	for _, tt := range []struct {
+		name      string
+		completed string
+		wantSlots int32
+		wantGets  int
+	}{
+		{name: "unfinished rollout checks its workload", wantSlots: 1, wantGets: 1},
+		{name: "older completion checks its workload", completed: "1", wantSlots: 1, wantGets: 1},
+		{name: "completed rollout skips the workload GET", completed: "2"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			candidate := node.DeepCopy()
+			candidate.Annotations[lynqv1.AnnotationRolloutCompletedGeneration] = tt.completed
+			r, hub, form := staleCacheReconciler(t, nil, []*lynqv1.LynqNode{candidate}, rolling)
+			reader := &countingReader{Reader: r.APIReader}
+			r.APIReader = reader
 
-	// When the rollout skew is evaluated
-	count := newRolloutSkewCounter(r, hub).count(ctx, form)
-
-	// Then the slot is still held by the in-progress rollout
-	assert.Equal(t, int32(1), count,
-		"a node whose Deployment is still rolling must keep holding its slot")
+			assert.Equal(t, tt.wantSlots, newRolloutSkewCounter(r, hub).count(ctx, form))
+			assert.Equal(t, tt.wantGets, reader.gets)
+		})
+	}
 }
 
 // TestSkewCountIsFreeWhenRolloutIsUnset pins the cost profile: without a rollout limit the count
@@ -217,9 +225,7 @@ func TestSkewCountIsFreeWhenRolloutIsUnset(t *testing.T) {
 	assert.Zero(t, counted.lists, "no rollout limit must mean no API reads")
 }
 
-// TestSkewCountReadsOncePerTemplate pins the memoization. Without it the uncached LIST would be
-// issued once per desired node instead of once per template.
-func TestSkewCountReadsOncePerTemplate(t *testing.T) {
+func TestSkewCountSharesSnapshotAcrossForms(t *testing.T) {
 	ctx := context.Background()
 	r, hub, form := staleCacheReconciler(t, nil,
 		[]*lynqv1.LynqNode{skewTestNode("node-1", 2, false, time.Now())})
@@ -228,11 +234,14 @@ func TestSkewCountReadsOncePerTemplate(t *testing.T) {
 	r.APIReader = counted
 
 	skew := newRolloutSkewCounter(r, hub)
+	other := form.DeepCopy()
+	other.Name = "worker"
 	for i := 0; i < 10; i++ {
-		skew.count(ctx, form)
+		assert.Equal(t, int32(1), skew.count(ctx, form))
+		assert.Zero(t, skew.count(ctx, other))
 	}
 
-	assert.Equal(t, 1, counted.lists, "the skew snapshot must be taken once per template per reconcile")
+	assert.Equal(t, 1, counted.lists, "the skew snapshot must be taken once per hub per reconcile")
 }
 
 // TestSkewCountDeniesAdmissionWhenTheReadFails: if we cannot establish how many updates are in
@@ -266,10 +275,15 @@ func TestSkewCountIgnoresOtherTemplates(t *testing.T) {
 
 func ptrInt32(v int32) *int32 { return &v }
 
-// countingReader counts List calls so tests can assert on read volume.
 type countingReader struct {
 	client.Reader
 	lists int
+	gets  int
+}
+
+func (c *countingReader) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	c.gets++
+	return c.Reader.Get(ctx, key, obj, opts...)
 }
 
 func (c *countingReader) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {

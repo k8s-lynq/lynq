@@ -1,7 +1,7 @@
 ---
 title: "Cycle de vie des ressources"
 description: "Comment Lynq suit les ressources qu’il gère : labels de suivi, marqueurs de ressource orpheline, finalizers, ressources d’un autre namespace et prédicats des watches."
-source: "098751bba41a"
+source: "f0d386ec1031"
 ---
 Lynq suit les ressources qu’il gère à l’aide de labels, d’annotations, d’`ownerReferences` et de finalizers. Il s’en sert pour les nettoyer, les conserver ou les reprendre en charge, y compris dans d’autres namespaces.
 
@@ -215,22 +215,26 @@ Les autres mises à jour sont écartées : un `resourceVersion` qui change seul
 
 La vérification périodique d’un LynqNode en bon état suit le cycle de réapplication forcée de 10 minutes. En attendant qu’une ressource soit prête ou lors d’une nouvelle tentative d’application, la vérification a lieu toutes les 30 secondes. Les hooks peuvent avancer la prochaine vérification. Les événements de watch des ressources enfants déclenchent aussi une réconciliation.
 
+Lynq compte un Job comme Ready seulement quand le Job indique `Complete=True`.
+
+Si l’écriture du status d’un LynqNode échoue, Lynq la retente jusqu’à trois fois sans attendre la prochaine réconciliation. Lynq conserve le `lastTransitionTime` d’une condition si seuls les champs `reason` ou `message` changent.
+
 ---
 
 ## Format d’appliedResources [#appliedresources-format]
 
 `LynqNode.status.appliedResources` liste toutes les ressources appliquées avec succès, pour détecter les ressources orphelines.
 
-Format de chaque entrée : `Kind/Namespace/Name@id`
+Format de chaque entrée : `apiVersion|kind/namespace/name@id`
 
 Exemples :
 ```
-Deployment/default/acme-app@deploy-main
-Service/default/acme-svc@svc-main
-Namespace/acme-ns@ns-main
+apps/v1|Deployment/default/acme-app@deploy-main
+v1|Service/default/acme-svc@svc-main
+v1|Namespace/default/acme-ns@ns-main
 ```
 
-Le contrôleur compare le type, le namespace et le nom enregistrés de chaque ressource au template actuel. Si seul l’`id` change, l’objet reste en place. Si Lynq ne peut pas lire la politique de suppression enregistrée pour une ressource retirée du template, il retente le nettoyage.
+Le groupe d’API, le type, le namespace et le nom identifient l’objet. Un changement d’ID ou de version dans le même groupe conserve l’objet. Les anciennes entrées omettent le préfixe de version d’API. Si Lynq ne peut pas lire la politique de suppression enregistrée pour une ressource retirée, il retente le nettoyage.
 
 ## Évolution des templates [#template-evolution]
 

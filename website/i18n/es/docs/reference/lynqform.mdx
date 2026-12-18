@@ -1,7 +1,7 @@
 ---
 title: "Referencia de la API de LynqForm"
 description: "Referencia de la CRD LynqForm: hubId, arrays de recursos, campos de TResource, orden de dependencias, creationPolicy y deletionPolicy."
-source: "0243b789f887"
+source: "84cb67d62332"
 ---
 **Kind:** `LynqForm`  
 **Versión de la API:** `operator.lynq.sh/v1`  
@@ -131,7 +131,7 @@ Lista de los `id` que tienen que estar aplicados (y listos, si `waitForReady: tr
 Decide qué ocurre cuando una dependencia **falla**: hubo un error al aplicarla o se agotó el tiempo. Que todavía no esté lista no cuenta como fallo.
 
 - `true` (predeterminado): omite este recurso y emite un evento `DependencySkipped`.
-- `false`: aplica este recurso de todos modos y emite `DependencyFailedButProceeding`.
+- `false`: Lynq aplica el recurso cuando las dependencias que siguen inicializándose pasan a Ready. Si continúa pese a un fallo, emite `DependencyFailedButProceeding`.
 
 Nota: una dependencia que aún está arrancando **bloquea** sin avisar los recursos que dependen de ella. No se emite ningún evento de omisión, y `skipOnDependencyFailure` no entra en juego hasta que la dependencia falla.
 
@@ -152,7 +152,7 @@ rollout:
 - `1`: en serie, un nodo tras otro
 - `N`: ventana deslizante, hasta N nodos en paralelo
 
-El rollout de cada LynqForm es independiente: varios LynqForms del mismo hub no interfieren entre sí.
+Cada LynqForm tiene su propio límite. En una sincronización que comprueba `maxSkew`, el hub consulta una sola vez al servidor de la API la lista de LynqNodes para todos los LynqForms que lo referencian. Si un LynqNode está Ready y su estado está al día, el hub solo comprueba las cargas de trabajo en el clúster cuando la anotación de finalización difiere de la generación de la plantilla.
 
 **Cómo funciona `restartedAt` (v1.2.1+):**
 
@@ -171,7 +171,7 @@ Si lo único que cambia son los datos que envía el hub (valores de la fila como
 
 El plazo solo mide **una actualización que nunca terminó**. Si un nodo llegó a Ready después de actualizarse y más tarde deja de estarlo (se vació un nodo del clúster, se perdió un pod o alguien ejecutó `kubectl rollout restart`), se está recuperando, no está atascado. Por mucho tiempo que haya pasado desde la actualización, el plazo nunca hace fallar el rollout por un nodo así. Tampoco cuenta como un nodo que se está actualizando: el recuento y la fase del rollout dependen del registro que se explica más abajo. Por eso, un rollout `Complete` sigue en `Complete`, con el mismo `completionTime`, mientras el nodo se recupera, y el mensaje lo indica: `All 126 nodes updated (1 recovering)`. `updatingNodes` y `lynqform_rollout_updating_nodes` solo cuentan los nodos cuya actualización no ha terminado. Eso sí, si un nodo que se estaba recuperando falla, el rollout pasa a `Failed` de inmediato.
 
-`Failed` avisa de que el rollout está detenido, pero no se salta el nodo. Un nodo fallido o atascado sigue ocupando su cupo de `maxSkew`, así que con `maxSkew: 1` no se actualiza ningún otro hasta que se recupere. Un nodo que se está recuperando también ocupa su cupo; por eso un rollout puede mostrar `InProgress` con `updatingNodes: 0`: está esperando a los nodos que se recuperan y que aparecen en el mensaje. Para que el rollout avance, arregla el nodo o revierte el cambio del LynqForm.
+`Failed` indica que el rollout se ha detenido. Un LynqNode fallido o atascado conserva su cupo de `maxSkew` y puede usarlo para aplicar una corrección del origen de datos. Con `maxSkew: 1`, los demás LynqNodes esperan a que se recupere. Un nodo que se está recuperando también ocupa su cupo; por eso un rollout puede mostrar `InProgress` con `updatingNodes: 0`: está esperando a los nodos que se recuperan y que aparecen en el mensaje. Para que el rollout avance, arregla el nodo o revierte el cambio del LynqForm.
 
 El registro de que la actualización terminó se guarda en el propio nodo. Cuando el operador ve que un nodo actualizado está Ready con su nuevo spec, escribe la generación del LynqForm en la anotación `lynq.sh/rollout-completed-generation`. Es una escritura por nodo y por rollout. La siguiente actualización a una generación nueva la devuelve a `""` en la misma escritura que actualiza el nodo; si solo cambian los datos, se queda como está. Por eso el resultado no cambia si el operador se reinicia o cambia el líder: el plazo no vuelve a contar para un nodo que ya terminó, y para uno que no terminó cuenta desde la actualización original, no desde el reinicio. Los nodos creados por una versión del operador que no tenía esta anotación cuentan como terminados; solo detienen el rollout si fallan. Si vuelves a una de esas versiones y después actualizas otra vez, los nodos que esa versión haya pasado a una generación más nueva conservan la marca de la anterior. Ese rollout cuenta como no terminado y el plazo corre.
 
@@ -216,9 +216,11 @@ El webhook de admisión comprueba que:
 - Cada `TResource.id` tenga un valor, único entre todos los recursos y hooks del LynqForm
 - `dependIds` solo use valores de `id` que existan en el mismo LynqForm
 - `dependIds` no forme ciclos
-- `nameTemplate` y `labelsTemplate`/`annotationsTemplate` sean plantillas de Go válidas y solo llamen a funciones que existen. El webhook las analiza sin ejecutarlas, así que pueden usar cualquier variable de `extraValueMappings`; si una fila no tiene esa variable, su LynqNode falla al renderizar
+- `nameTemplate`, `labelsTemplate`, `annotationsTemplate` y `targetNamespace` sean plantillas de Go válidas y solo llamen a funciones definidas. El webhook comprueba la sintaxis, así que las plantillas pueden usar cualquier variable de `extraValueMappings`. Si la fila no contiene una variable, falla el renderizado del LynqNode correspondiente.
 - El `id` de cada hook tenga un valor único. Además, la CRD exige que solo tenga minúsculas, dígitos y `-`, que empiece y termine con una letra o un dígito, y que no pase de 40 caracteres
 - El `spec` de cada hook sea un `Job` de `batch/v1` con `spec.template`. Si el Job define `metadata.name`, `generateName` o `namespace`, se acepta con una advertencia: Lynq le pone el nombre y lo ejecuta en el namespace del LynqNode
+
+Si el controlador de LynqForm no encuentra el LynqHub referenciado, vuelve a validar el LynqForm al cabo de un minuto.
 
 ## Ejemplo [#example]
 

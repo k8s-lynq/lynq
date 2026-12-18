@@ -14,7 +14,7 @@ Definitions of the terms these docs use. Most link to the page that explains the
 
 **activate**: the column that decides whether a row provisions resources. Accepted truthy values: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Everything else (including `NULL`) is inactive. → [Datasource Configuration](/docs/guides/datasource)
 
-**appliedResources**: a LynqNode `status` field that lists every managed resource as `kind/namespace/name@id`. Lynq uses it to find orphans: resources in `appliedResources` but not in the current template become orphans.
+**appliedResources**: a LynqNode `status` field that lists every managed resource as `apiVersion|kind/namespace/name@id`. Lynq uses it to find orphans: resources in `appliedResources` but not in the current template become orphans.
 
 ---
 
@@ -135,7 +135,7 @@ Definitions of the terms these docs use. Most link to the page that explains the
 
 **Server-Side Apply (SSA)**: the Kubernetes API mechanism for declarative updates that tracks a field manager per field. SSA is Lynq's default apply method. Each controller owns only the fields it sets.
 
-**skipOnDependencyFailure**: a boolean field on `TResource` (default `true`). When `true`, the resource is skipped if any of its dependencies failed. When `false`, it is applied anyway.
+**skipOnDependencyFailure**: a boolean field on `TResource` (default `true`). When `true`, the resource is skipped if any of its dependencies failed. With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.
 
 **syncInterval**: the LynqHub field that sets how often the database is polled. Use a positive integer without leading zeros followed by `s`, `m` or `h`. Default: `30s`. → [Datasource Configuration](/docs/guides/datasource)
 

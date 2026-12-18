@@ -245,6 +245,10 @@ func (v *LynqFormValidator) validateTemplateSyntax(tmpl *lynqv1.LynqForm) error 
 			}
 		}
 
+		if err := engine.Parse(res.TargetNamespace); err != nil {
+			return fmt.Errorf("invalid targetNamespace in resource '%s': %w", res.ID, err)
+		}
+
 		// Validate LabelsTemplate
 		for key, tmplStr := range res.LabelsTemplate {
 			if err := engine.Parse(tmplStr); err != nil {

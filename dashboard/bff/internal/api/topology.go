@@ -1,6 +1,8 @@
 package api
 
 import (
+	"strings"
+
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
@@ -37,52 +39,26 @@ type TopologyData struct {
 
 // AppliedResource represents a Kubernetes resource managed by a LynqNode
 type AppliedResource struct {
-	Kind      string `json:"kind"`
-	Namespace string `json:"namespace"`
-	Name      string `json:"name"`
-	ID        string `json:"id"`
+	Kind       string `json:"kind"`
+	Namespace  string `json:"namespace"`
+	Name       string `json:"name"`
+	ID         string `json:"id"`
+	APIVersion string `json:"-"`
 }
 
-// parseAppliedResource parses "Kind/Namespace/Name@ID" format
+// parseAppliedResource reads both versioned and legacy LynqNode status keys.
 func parseAppliedResource(s string) *AppliedResource {
-	// Format: "Kind/Namespace/Name@ID"
-	// Example: "Deployment/haulla-tenant/haulla-api-1497849876@core-api"
-	atIdx := -1
-	for i := len(s) - 1; i >= 0; i-- {
-		if s[i] == '@' {
-			atIdx = i
-			break
-		}
+	object, id, _ := strings.Cut(s, "@")
+	apiVersion, key, versioned := strings.Cut(object, "|")
+	if !versioned {
+		apiVersion, key = "", object
 	}
 
-	var id, rest string
-	if atIdx >= 0 {
-		rest = s[:atIdx]
-		id = s[atIdx+1:]
-	} else {
-		rest = s
-		id = ""
+	parts := strings.SplitN(key, "/", 4)
+	if len(parts) < 3 {
+		return nil
 	}
-
-	parts := make([]string, 0, 3)
-	start := 0
-	for i := 0; i < len(rest); i++ {
-		if rest[i] == '/' {
-			parts = append(parts, rest[start:i])
-			start = i + 1
-		}
-	}
-	parts = append(parts, rest[start:])
-
-	if len(parts) >= 3 {
-		return &AppliedResource{
-			Kind:      parts[0],
-			Namespace: parts[1],
-			Name:      parts[2],
-			ID:        id,
-		}
-	}
-	return nil
+	return &AppliedResource{Kind: parts[0], Namespace: parts[1], Name: parts[2], ID: id, APIVersion: apiVersion}
 }
 
 // ResourcePolicy contains policy information for a TResource

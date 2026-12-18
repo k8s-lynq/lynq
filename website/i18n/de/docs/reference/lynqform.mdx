@@ -1,7 +1,7 @@
 ---
 title: "LynqForm: API-Referenz"
 description: "API-Referenz der CRD LynqForm: hubId, Ressourcenlisten, Felder von TResource, Abhängigkeiten, creationPolicy und deletionPolicy."
-source: "0243b789f887"
+source: "84cb67d62332"
 ---
 **Kind:** `LynqForm`  
 **API-Version:** `operator.lynq.sh/v1`  
@@ -131,7 +131,7 @@ Liste der `id`-Werte, die vor dieser Ressource angewendet sein müssen (und Read
 Was passiert, wenn eine Abhängigkeit **scheitert**, also ihr Apply fehlschlägt oder sie das Timeout überschreitet. „Noch nicht Ready“ zählt nicht dazu.
 
 - `true` (Standard): Lynq überspringt diese Ressource und meldet das Event `DependencySkipped`.
-- `false`: Lynq wendet sie trotzdem an und meldet `DependencyFailedButProceeding`.
+- `false`: Lynq wendet die Ressource an, sobald alle noch startenden Abhängigkeiten Ready sind. Wenn Lynq trotz eines Fehlers fortfährt, meldet es `DependencyFailedButProceeding`.
 
 Startet eine Abhängigkeit noch und ist deshalb nicht Ready, **blockiert** sie die abhängigen Ressourcen ohne Meldung. Ein Event gibt es dann nicht, und `skipOnDependencyFailure` greift erst, wenn die Abhängigkeit wirklich scheitert.
 
@@ -152,7 +152,7 @@ rollout:
 - `1`: nacheinander, immer nur ein LynqNode
 - `N`: gleitendes Fenster, bis zu N LynqNodes gleichzeitig
 
-Jede LynqForm hat ihren eigenen Rollout. Mehrere LynqForms am selben Hub stören sich nicht.
+Jede LynqForm hat ihr eigenes Limit. Wenn der Hub bei einem Sync `maxSkew` prüft, ruft er die Liste der LynqNodes für alle LynqForms, die auf ihn verweisen, einmal vom API-Server ab. Ist ein LynqNode Ready und sein Status aktuell, prüft der Hub die Workloads im Cluster nur dann, wenn die Abschlussannotation von der Generation des Templates abweicht.
 
 **So wirkt `restartedAt` (ab v1.2.1):**
 
@@ -198,8 +198,7 @@ und die Meldung erwähnt ihn: `All 126 nodes updated (1 recovering)`. `updatingN
 `lynqform_rollout_updating_nodes` zählen nur LynqNodes, deren Aktualisierung noch nicht fertig ist. Scheitert ein
 LynqNode, während er sich erholt, wechselt der Rollout trotzdem sofort auf `Failed`.
 
-`Failed` macht den Stillstand sichtbar, überspringt den LynqNode aber nicht. Ein gescheiterter oder hängender LynqNode behält seinen
-`maxSkew`-Slot. Bei `maxSkew: 1` aktualisiert Lynq also keinen weiteren, bis er sich erholt hat. Auch ein LynqNode, der sich
+`Failed` zeigt den Stillstand des Rollouts an. Ein fehlgeschlagener oder hängender LynqNode behält seinen `maxSkew`-Slot und kann ihn für eine Korrektur aus der Datenquelle wiederverwenden. Bei `maxSkew: 1` warten die anderen LynqNodes, bis er sich erholt hat. Auch ein LynqNode, der sich
 gerade erholt, behält seinen Slot. Deshalb kann ein Rollout auf `InProgress` stehen und `updatingNodes: 0` zeigen: Er wartet
 auf die LynqNodes aus der Meldung. Repariere den LynqNode oder nimm
 die Änderung an der LynqForm zurück, dann geht der Rollout weiter.
@@ -256,9 +255,11 @@ Der Admission-Webhook prüft:
 - Jede `TResource.id` muss gesetzt und unter allen Ressourcen und Hooks der LynqForm eindeutig sein
 - `dependIds` darf nur IDs aus derselben LynqForm nennen
 - `dependIds` darf keine Zyklen bilden
-- `nameTemplate` und `labelsTemplate`/`annotationsTemplate` müssen gültige Go-Templates sein und nur vorhandene Funktionen aufrufen. Der Webhook parst sie, führt sie aber nicht aus. Deshalb ist jede Variable aus `extraValueMappings` erlaubt. Fehlt sie in einer Zeile, scheitert deren LynqNode beim Rendern
+- `nameTemplate`, `labelsTemplate`, `annotationsTemplate` und `targetNamespace` müssen gültige Go-Templates sein und dürfen nur definierte Funktionen aufrufen. Der Webhook prüft die Templates beim Parsen. Dabei sind alle Variablen aus `extraValueMappings` erlaubt. Fehlt eine Variable in der Zeile, schlägt das Rendern für den zugehörigen LynqNode fehl.
 - Jede Hook-`id` muss gesetzt und eindeutig sein. Die CRD erlaubt zudem nur Kleinbuchstaben, Ziffern und `-`, mit einem Buchstaben oder einer Ziffer am Anfang und Ende, höchstens 40 Zeichen
 - Jede Hook-`spec` muss ein `Job` aus `batch/v1` mit gesetztem `spec.template` sein. Setzt der Job `metadata.name`, `generateName` oder `namespace`, gibt es nur eine Warnung: Den Namen vergibt Lynq, und der Job läuft im Namespace des LynqNodes
+
+Findet der LynqForm-Controller den referenzierten LynqHub nicht, prüft er die LynqForm nach einer Minute erneut.
 
 ## Beispiel [#example]
 

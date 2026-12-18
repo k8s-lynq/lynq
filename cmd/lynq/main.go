@@ -57,14 +57,15 @@ func main() {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
-	if err := runRender(os.Args[2:], os.Stdout); err != nil {
+	if err := runRender(os.Args[2:], os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, "lynq render:", err)
 		os.Exit(1)
 	}
 }
 
-func runRender(args []string, out io.Writer) error {
+func runRender(args []string, out, stderr io.Writer) error {
 	fs := flag.NewFlagSet("render", flag.ContinueOnError)
+	fs.SetOutput(stderr)
 	fs.Usage = func() { _, _ = fmt.Fprint(fs.Output(), usage); fs.PrintDefaults() }
 	var forms multiFlag
 	hubPath := fs.String("hub", "", "LynqHub manifest (required)")
@@ -101,6 +102,9 @@ func runRender(args []string, out io.Writer) error {
 	}
 
 	result := render.Hub(&hub, lynqForms, records)
+	for _, skipped := range result.Skipped {
+		_, _ = fmt.Fprintf(fs.Output(), "lynq render: skipped %s\n", skipped)
+	}
 	switch *output {
 	case "json":
 		enc := json.NewEncoder(out)
@@ -133,7 +137,9 @@ func readRows(path string) ([]map[string]string, error) {
 
 	if strings.EqualFold(filepath.Ext(path), ".json") {
 		var raw []map[string]any
-		if err := json.NewDecoder(f).Decode(&raw); err != nil {
+		dec := json.NewDecoder(f)
+		dec.UseNumber()
+		if err := dec.Decode(&raw); err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 		records := make([]map[string]string, 0, len(raw))

@@ -1,7 +1,7 @@
 ---
 title: "Políticas"
 description: "Controla el ciclo de vida de los recursos con las cuatro políticas de Lynq: CreationPolicy, DeletionPolicy, ConflictPolicy y PatchStrategy."
-source: "35d9d4040db1"
+source: "295a295f4c9a"
 ---
 Cuatro políticas controlan cómo crea, actualiza y elimina Lynq los recursos que gestiona. Se definen en el spec del LynqForm, por separado para cada recurso.
 
@@ -55,6 +55,8 @@ jobs:
 ```
 
 Lynq añade la anotación `lynq.sh/created-once: "true"` para saber que ya lo creó. Usa `Once` para todo lo que deba ejecutarse exactamente una vez por nodo, como Jobs de inicialización y scripts de arranque. Si una migración debe ejecutarse antes de cada cambio del nodo, usa un [hook `preApply`](/docs/concepts/lifecycle-hooks); para limpiar algo fuera del clúster cuando desaparece la fila, un hook `postDelete`.
+
+Lynq no vuelve a aplicar un recurso que ya tiene la anotación `created-once`. Con `waitForReady: true` sigue comprobando si está Ready.
 
 ## DeletionPolicy [#deletionpolicy]
 
@@ -215,7 +217,7 @@ Los eventos relacionados con las políticas son:
 
 - `ResourceConflict`: un conflicto con la política `Stuck`.
 - `DependencySkipped`: se omitió un recurso porque falló una dependencia.
-- `NodeDeleting` y `NodeDeleted` (en el LynqHub) y `LynqNodeDeleted` (en el LynqNode): eliminación.
+- El LynqHub registra `NodeDeleting` antes de solicitar la eliminación. `NodeDeleted`, también en el LynqHub, indica que el servidor de la API aceptó la solicitud. `LynqNodeDeleted`, en el LynqNode, indica que terminó la limpieza.
 - `HookStarted`, `HookSucceeded` y `HookFailed`: se ejecutó el Job de un [hook de ciclo de vida](/docs/concepts/lifecycle-hooks).
 
 Todos los motivos están en [Monitorización → Eventos](/docs/operate/monitoring#events).

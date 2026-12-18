@@ -15,6 +15,7 @@ func TestParseAppliedResource(t *testing.T) {
 		want  *AppliedResource
 	}{
 		{"namespaced resource", "Deployment/apps/web@frontend", &AppliedResource{Kind: "Deployment", Namespace: "apps", Name: "web", ID: "frontend"}},
+		{"versioned manifest", "cert-manager.io/v1|Certificate/apps/tls@cert", &AppliedResource{Kind: "Certificate", Namespace: "apps", Name: "tls", ID: "cert", APIVersion: "cert-manager.io/v1"}},
 		{"cluster-scoped resource", "Namespace//apps@tenant-ns", &AppliedResource{Kind: "Namespace", Name: "apps", ID: "tenant-ns"}},
 		{"resource without ID", "Service/apps/web", &AppliedResource{Kind: "Service", Namespace: "apps", Name: "web"}},
 		{"missing name segment", "Deployment/apps@frontend", nil},

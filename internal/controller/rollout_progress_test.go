@@ -139,7 +139,7 @@ func TestCountUpdatingNodes_FailedAndRecoveringNodesKeepTheirSlot(t *testing.T) 
 		}},
 	}
 
-	count := r.countUpdatingNodes(context.Background(), []*lynqv1.LynqNode{failed, recovering}, 2)
+	count := int32(len(r.updatingNodes(context.Background(), []*lynqv1.LynqNode{failed, recovering}, 2)))
 	assert.Equal(t, int32(2), count)
 
 	tmpl := &lynqv1.LynqForm{Spec: lynqv1.LynqFormSpec{Rollout: &lynqv1.RolloutConfig{MaxSkew: 2}}}

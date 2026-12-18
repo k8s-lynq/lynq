@@ -1,7 +1,7 @@
 ---
 title: "문제 해결"
 description: "TLS 오류, LynqHub 동기화 실패, 만들어지지 않는 LynqNode, 리소스 라이프사이클 문제, 성능 저하까지 증상별로 Lynq 문제를 진단하는 방법."
-source: "61aeb46700c4"
+source: "486a16e294cf"
 ---
 증상에 맞는 항목을 찾아 순서대로 진단하세요.
 
@@ -221,7 +221,7 @@ kubectl get lynqnode <name> -o jsonpath='{.status.skippedResources}'
   kubectl get deployment <dep-name> -o jsonpath='{.status.conditions[?(@.type=="Available")].status}'
   ```
 
-- **건너뜀(`DependencySkipped` 이벤트)**: 의존 리소스가 실패했습니다(적용 오류 또는 제한 시간 초과). 실패한 의존 리소스부터 고치세요. 실패해도 적용하려면 의존하는 리소스에 `skipOnDependencyFailure: false`를 지정하세요.
+- **건너뜀(`DependencySkipped` 이벤트)**: 의존 리소스가 실패했습니다(적용 오류 또는 제한 시간 초과). 실패한 의존 리소스부터 고치세요. 실패해도 적용하려면 의존하는 리소스에 `skipOnDependencyFailure: false`를 지정하세요. `skipOnDependencyFailure: false`를 설정하면 실패한 의존 리소스가 있어도 진행 중인 다른 의존 리소스가 Ready가 될 때까지 기다립니다.
 
 ## Ready가 아니거나 Degraded인 LynqNode [#readiness--degraded-nodes]
 
@@ -245,7 +245,7 @@ kubectl get deployment <name> -o jsonpath='{.spec.replicas} desired, {.status.up
 kubectl logs deployment/<name> --tail=30
 
 # Jobs
-kubectl get job <name> -o jsonpath='{.status.succeeded}'
+kubectl get job <name> -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}'
 
 # General pod status
 kubectl get pods -l lynq.sh/node=<lynqnode-name>

@@ -1,7 +1,7 @@
 ---
 title: "Dépendances"
 description: "Ordonnez vos ressources avec un graphe de dépendances : tri topologique, détection des cycles, attente de la readiness et gestion des échecs."
-source: "f707a842eae5"
+source: "d1c87e342be7"
 ---
 Lynq applique les ressources d’un LynqNode dans l’ordre topologique. `dependIds` déclare cet ordre. `waitForReady`, sur une dépendance, fait attendre les ressources qui en dépendent jusqu’à ce qu’elle soit prête.
 
@@ -215,7 +215,7 @@ deployments:
 Les deux valeurs :
 
 - `true` (par défaut) : la ressource est ignorée si une dépendance échoue.
-- `false` : la ressource est créée même si une dépendance échoue.
+- `false` : Tolère l’échec des dépendances et attend celles qui démarrent encore.
 
 ### Dépendance en attente ou en échec ? [#understanding-blocking-vs-failed-dependencies]
 
@@ -288,7 +288,7 @@ C’est le bon choix quand la ressource ne peut pas fonctionner sans sa dépenda
 
 ### Quand la créer quand même [#when-not-to-skip]
 
-Définissez `skipOnDependencyFailure: false` pour les ressources à créer quel que soit l’état de leurs dépendances :
+Définissez `skipOnDependencyFailure: false` pour les ressources qui doivent tolérer l’échec d’une dépendance :
 
 ```yaml
 deployments:

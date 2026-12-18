@@ -1,7 +1,7 @@
 ---
 title: "Solución de problemas"
 description: "Diagnostica problemas de Lynq por síntoma: errores de TLS, fallos de sincronización del hub, nodos que no se crean, problemas con el ciclo de vida de los recursos y rendimiento."
-source: "61aeb46700c4"
+source: "486a16e294cf"
 ---
 Busca la sección que coincide con lo que ves y sigue sus pasos.
 
@@ -221,7 +221,7 @@ Un recurso que depende de otro puede estar en uno de estos dos casos:
   kubectl get deployment <dep-name> -o jsonpath='{.status.conditions[?(@.type=="Available")].status}'
   ```
 
-- **Omitido (evento `DependencySkipped`)**: una dependencia falló (error al aplicarla o tiempo agotado). Corrige primero la dependencia, o pon `skipOnDependencyFailure: false` en el recurso para que se aplique de todos modos.
+- **Omitido (evento `DependencySkipped`)**: una dependencia falló (error al aplicarla o tiempo agotado). Corrige primero la dependencia, o pon `skipOnDependencyFailure: false` en el recurso para que se aplique de todos modos. Con `skipOnDependencyFailure: false`, un recurso espera a las dependencias que siguen inicializándose aunque haya fallado otra.
 
 ## Recursos no listos y nodos en Degraded [#readiness--degraded-nodes]
 
@@ -245,7 +245,7 @@ kubectl get deployment <name> -o jsonpath='{.spec.replicas} desired, {.status.up
 kubectl logs deployment/<name> --tail=30
 
 # Jobs
-kubectl get job <name> -o jsonpath='{.status.succeeded}'
+kubectl get job <name> -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}'
 
 # General pod status
 kubectl get pods -l lynq.sh/node=<lynqnode-name>

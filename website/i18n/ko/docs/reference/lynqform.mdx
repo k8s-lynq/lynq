@@ -1,7 +1,7 @@
 ---
 title: "LynqForm API 레퍼런스"
 description: "LynqForm CRD 레퍼런스입니다. hubId, 리소스 배열, TResource 필드, 의존성 순서, creationPolicy, deletionPolicy를 설명합니다."
-source: "0243b789f887"
+source: "84cb67d62332"
 ---
 **Kind:** `LynqForm`  
 **API 버전:** `operator.lynq.sh/v1`  
@@ -131,7 +131,7 @@ nameTemplate: "{{ .uid }}-{{ .planId | default \"basic\" }}"
 의존 리소스가 **실패했을 때**의 동작을 정합니다. 실패란 적용 오류나 제한 시간 초과를 말하며, 아직 Ready가 아닌 상태는 실패가 아닙니다.
 
 - `true`(기본값): 이 리소스를 건너뛰고 `DependencySkipped` 이벤트를 남깁니다.
-- `false`: 그래도 이 리소스를 적용하고 `DependencyFailedButProceeding` 이벤트를 남깁니다.
+- `false`: 진행 중인 의존 리소스가 모두 Ready가 되면 적용합니다. 의존 리소스가 실패한 상태에서 적용할 때는 `DependencyFailedButProceeding` 이벤트를 남깁니다.
 
 의존 리소스가 아직 시작 중이어서 Ready가 아니면 이 리소스는 이벤트 없이 **기다립니다**. `skipOnDependencyFailure`는 의존 리소스가 실패해야 적용됩니다.
 
@@ -152,7 +152,7 @@ rollout:
 - `1`: 한 번에 하나씩 차례대로 업데이트합니다.
 - `N`: 최대 N개를 동시에 업데이트하고, 하나가 끝나면 다음 LynqNode를 시작합니다.
 
-롤아웃은 LynqForm마다 따로 진행됩니다. 여러 LynqForm이 같은 허브를 참조해도 서로 영향을 주지 않습니다.
+각 LynqForm에는 자체 한도가 있습니다. `maxSkew`를 확인하는 동기화에서는 허브가 API 서버를 통해 모든 참조 폼의 LynqNode를 한 번만 조회합니다. LynqNode가 Ready이고 상태가 최신이면 완료 어노테이션과 템플릿 generation이 다를 때만 실제 워크로드의 상태를 확인합니다.
 
 **`restartedAt` 동작(v1.2.1+):**
 
@@ -179,7 +179,7 @@ LynqForm의 generation은 그대로이고 허브에서 온 데이터(`hostOrUrl`
 
 복구 중인 LynqNode는 롤아웃 중으로도 치지 않습니다. 롤아웃의 집계와 phase는 아래에서 설명하는 완료 기록을 따르므로, `Complete`인 롤아웃은 LynqNode가 복구하는 동안에도 같은 `completionTime`으로 `Complete`를 유지합니다. 메시지에는 `All 126 nodes updated (1 recovering)`처럼 복구 중임이 표시됩니다. `updatingNodes`와 `lynqform_rollout_updating_nodes`는 업데이트가 끝나지 않은 LynqNode만 셉니다. 복구 중이던 LynqNode가 실패하면 롤아웃은 바로 `Failed`가 됩니다.
 
-`Failed`는 롤아웃이 멈췄음을 알릴 뿐, 문제가 있는 LynqNode를 건너뛰지 않습니다. 실패했거나 멈춘 LynqNode는 `maxSkew` 슬롯을 계속 차지합니다. `maxSkew: 1`이면 그 LynqNode가 복구될 때까지 다른 LynqNode를 업데이트하지 않습니다. 복구 중인 LynqNode도 슬롯을 차지하므로, `InProgress`인데 `updatingNodes: 0`일 수 있습니다. 메시지에 나온 LynqNode가 복구되기를 기다리는 상태입니다. 롤아웃을 이어 가려면 LynqNode의 문제를 고치거나 LynqForm 변경을 되돌리세요.
+`Failed`는 롤아웃이 멈췄음을 나타냅니다. 실패했거나 멈춘 LynqNode는 `maxSkew` 슬롯을 계속 차지하며, 데이터소스에서 수정된 값을 적용할 때 같은 슬롯을 다시 쓸 수 있습니다. `maxSkew: 1`이면 다른 LynqNode는 그 노드가 복구될 때까지 기다립니다. 복구 중인 LynqNode도 슬롯을 차지하므로, `InProgress`인데 `updatingNodes: 0`일 수 있습니다. 메시지에 나온 LynqNode가 복구되기를 기다리는 상태입니다. 롤아웃을 이어 가려면 LynqNode의 문제를 고치거나 LynqForm 변경을 되돌리세요.
 
 업데이트 완료 여부는 LynqNode에 기록합니다. 오퍼레이터는 업데이트한 LynqNode가 새 spec 기준으로 Ready인 것을 확인하면 `lynq.sh/rollout-completed-generation` 어노테이션에 LynqForm의 generation을 적습니다. 롤아웃마다 LynqNode당 한 번만 씁니다. 다음에 LynqNode를 LynqForm의 새 generation으로 업데이트할 때는 그 업데이트와 같은 쓰기에서 이 값을 `""`로 초기화하고, 데이터만 바뀐 업데이트에서는 그대로 둡니다.
 
@@ -226,9 +226,11 @@ Admission 웹훅은 다음을 검사합니다.
 - 각 `TResource.id`는 비어 있으면 안 되고, LynqForm의 모든 리소스와 훅을 통틀어 고유해야 합니다.
 - `dependIds`에는 같은 LynqForm에 있는 ID만 쓸 수 있습니다.
 - `dependIds`가 순환하면 안 됩니다.
-- `nameTemplate`과 `labelsTemplate`/`annotationsTemplate`은 정의된 함수만 호출하는 올바른 Go 템플릿이어야 합니다. 웹훅은 파싱만 하고 실행하지는 않으므로 `extraValueMappings` 변수는 무엇이든 쓸 수 있습니다. 행에 없는 변수를 쓰면 그 LynqNode를 렌더링할 때 실패합니다.
+- `nameTemplate`, `labelsTemplate`, `annotationsTemplate`, `targetNamespace`는 정의된 함수만 호출하는 올바른 Go 템플릿이어야 합니다. 웹훅은 템플릿을 파싱하므로 `extraValueMappings`의 변수를 모두 사용할 수 있습니다. 행에 변수가 없으면 해당 LynqNode를 렌더링할 때 실패합니다.
 - 각 훅의 `id`는 비어 있으면 안 되고 고유해야 합니다. CRD에서는 여기에 더해 소문자, 숫자, `-`만 허용하고, 소문자나 숫자로 시작하고 끝나야 하며, 길이를 40자까지로 제한합니다.
 - 각 훅의 `spec`은 `spec.template`이 있는 `batch/v1` `Job`이어야 합니다. Job에 `metadata.name`, `generateName`, `namespace`를 설정하면 경고와 함께 허용합니다. Job의 이름은 Lynq가 정하고 LynqNode의 네임스페이스에서 실행합니다.
+
+LynqForm 컨트롤러는 참조하는 LynqHub를 찾지 못하면 1분 후 검증을 다시 시도합니다.
 
 ## 예제 [#example]
 

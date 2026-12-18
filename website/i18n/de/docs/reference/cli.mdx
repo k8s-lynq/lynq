@@ -1,7 +1,7 @@
 ---
 title: "lynq render (CLI)"
 description: "Eine LynqForm mit Zeilen aus einer CSV- oder JSON-Datei rendern und sehen, welche Objekte Lynq anwenden würde. Ohne Cluster, ohne Datenbank, mit demselben Code wie die Controller."
-source: "57d2a55c06c6"
+source: "0d7249d82de2"
 ---
 `lynq render` zeigt, was Lynq für jede aktive Zeile anlegen würde: alle Objekte mit ausgefüllten Templates, in der Reihenfolge des Anwendens. Einen Cluster oder eine Datenbank brauchst du dafür nicht. Der Befehl verwendet denselben Code wie die Controller (`internal/render`). Ausgabe und Fehler sind also dieselben wie bei einem echten LynqNode.
 
@@ -33,10 +33,12 @@ Aus `examples/customer-web` im Repository, mit der Tabelle als CSV-Datei:
 |---|---|
 | CSV-Zelle | String, wie er dasteht |
 | JSON `true` / `false` | `"1"` / `"0"` |
-| JSON-Zahl | Standardformat von Go: `123456` und `1.5` unverändert, ab `1000000` als `1e+06`. Setze große Zahlen in Anführungszeichen, damit alle Ziffern erhalten bleiben |
+| JSON-Zahl | Schreibweise aus der Datei, einschließlich aller Ziffern von `1000000` und `9007199254740993` |
 | JSON `null` | `""` |
 
 Eine Zeile ist aktiv, wenn in ihrer `activate`-Spalte `1`, `true`, `TRUE`, `True`, `yes`, `YES` oder `Yes` steht. Dieselbe Regel gilt im LynqHub.
+
+`lynq render` überspringt Zeilen und Kombinationen aus Zeile und LynqForm, die der LynqHub ablehnen würde. Den Grund schreibt der Befehl auf die Standardfehlerausgabe. Die JSON-Ausgabe führt die übersprungenen Einträge auch unter `skipped` auf.
 
 ## Flags [#flags]
 

@@ -1,7 +1,7 @@
 ---
 title: "Glosario"
 description: "Definiciones de los términos propios de Lynq: CRD, etiquetas, anotaciones, tipos de políticas, funciones de plantilla y los conceptos básicos de Kubernetes que aparecen en la documentación."
-source: "9bf2dac7e434"
+source: "babdcd4b3c84"
 ---
 Qué significan los términos que usa esta documentación. Muchos enlazan a la página que los explica a fondo.
 
@@ -15,7 +15,7 @@ Qué significan los términos que usa esta documentación. Muchos enlazan a la p
 
 **activate**: la columna que decide si una fila crea recursos. Se consideran verdaderos los valores `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Con cualquier otro (incluido `NULL`), la fila está inactiva. → [Configurar una fuente de datos](/docs/guides/datasource)
 
-**appliedResources**: campo del `status` de un LynqNode que lista todos los recursos gestionados como `kind/namespace/name@id`. Lynq lo usa para encontrar recursos huérfanos: los que están en `appliedResources` pero ya no en la plantilla actual.
+**appliedResources**: campo del `status` de un LynqNode que lista todos los recursos gestionados como `apiVersion|kind/namespace/name@id`. Lynq lo usa para encontrar recursos huérfanos: los que están en `appliedResources` pero ya no en la plantilla actual.
 
 ---
 
@@ -136,7 +136,7 @@ Qué significan los términos que usa esta documentación. Muchos enlazan a la p
 
 **Server-Side Apply (SSA)**: mecanismo de la API de Kubernetes para actualizaciones declarativas que registra un field manager por campo. Es el método que Lynq usa de forma predeterminada. Cada controlador es propietario solo de los campos que escribe.
 
-**skipOnDependencyFailure**: campo booleano de `TResource` (`true` de forma predeterminada). Con `true`, el recurso se omite si falla alguna de sus dependencias. Con `false`, se aplica igualmente.
+**skipOnDependencyFailure**: campo booleano de `TResource` (`true` de forma predeterminada). Con `true`, el recurso se omite si falla alguna de sus dependencias. Con `skipOnDependencyFailure: false`, un recurso espera a las dependencias que siguen inicializándose aunque haya fallado otra.
 
 **syncInterval**: campo del LynqHub que indica cada cuánto se consulta la base de datos. Usa un entero positivo sin ceros a la izquierda, seguido de `s`, `m` o `h`. El valor predeterminado es `30s`. → [Configurar una fuente de datos](/docs/guides/datasource)
 

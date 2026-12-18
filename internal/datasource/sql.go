@@ -23,6 +23,7 @@ import (
 	"net"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/k8s-lynq/lynq/internal/datasource/query"
@@ -36,10 +37,14 @@ func newPostgreSQLAdapter(config Config) (*sqlAdapter, error) {
 	if mode == "" {
 		mode = "verify-full"
 	}
-	endpoint := url.URL{Scheme: "postgres", Host: net.JoinHostPort(config.Host, strconv.Itoa(int(config.Port))), User: url.UserPassword(config.Username, config.Password), Path: "/" + config.Database}
+	endpoint := url.URL{Scheme: "postgres", Host: sqlAddress(config), User: url.UserPassword(config.Username, config.Password), Path: "/" + config.Database}
 	options := url.Values{"sslmode": {mode}, "connect_timeout": {"5"}}
 	endpoint.RawQuery = options.Encode()
 	return openSQLAdapter("postgres", SourceTypePostgreSQL, endpoint.String(), config)
+}
+
+func sqlAddress(config Config) string {
+	return net.JoinHostPort(strings.Trim(config.Host, "[]"), strconv.Itoa(int(config.Port)))
 }
 
 func newSQLiteAdapter(config Config) (*sqlAdapter, error) {
@@ -168,7 +173,7 @@ func (a *sqlAdapter) QueryRows(ctx context.Context, config QueryConfig) (QueryRe
 		row := plan.Row(values)
 		// Only active rows; HostOrURL is deprecated since v1.1.11 and no longer required.
 		if isActive(row.Activate) {
-			result.Active = append(result.Active, NodeRow{UID: row.UID, HostOrURL: row.HostOrURL, Activate: row.Activate, Extra: row.Extra})
+			result.Active = append(result.Active, row)
 		} else {
 			result.InactiveUIDs = append(result.InactiveUIDs, row.UID)
 		}

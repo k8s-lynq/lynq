@@ -17,6 +17,7 @@ limitations under the License.
 package controller
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -30,6 +31,8 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
 	"github.com/k8s-lynq/lynq/internal/datasource"
@@ -249,6 +252,9 @@ func TestHubSync_DeletionEvents(t *testing.T) {
 
 			var got []string
 			for _, e := range events {
+				if strings.Contains(e, " NodeDeleted ") {
+					assert.Contains(t, e, "Requested deletion of LynqNode")
+				}
 				for _, reason := range []string{"NodeDeleting", "NodeDeleted", "NodeDeletionFailed"} {
 					if strings.Contains(e, " "+reason+" ") {
 						got = append(got, reason)
@@ -258,6 +264,39 @@ func TestHubSync_DeletionEvents(t *testing.T) {
 			assert.Equal(t, tt.wantEvents, got)
 		})
 	}
+}
+
+func TestHubSync_SkipsTerminatingNodesAndAggregatesDeleteFailures(t *testing.T) {
+	h := newHubHarness(t)
+	h.setForms("f")
+	h.table.setRows(row("terminating", "1"), row("a", "1"), row("b", "1"))
+	h.mustSync()
+
+	terminating := h.getNode("terminating-f")
+	terminating.Finalizers = []string{LynqNodeFinalizer}
+	require.NoError(t, h.client.Update(h.ctx, terminating))
+	require.NoError(t, h.client.Delete(h.ctx, terminating))
+	require.False(t, h.getNode(terminating.Name).DeletionTimestamp.IsZero())
+
+	h.hub.Client = interceptor.NewClient(h.client.(client.WithWatch), interceptor.Funcs{
+		Delete: func(_ context.Context, _ client.WithWatch, obj client.Object, _ ...client.DeleteOption) error {
+			assert.NotEqual(t, terminating.Name, obj.GetName(), "a terminating node needs no delete request")
+			return errors.New("temporary API failure")
+		},
+	})
+	h.table.setRows()
+	events := h.mustSync()
+	var warnings []string
+	for _, e := range events {
+		assert.NotContains(t, e, terminating.Name)
+		assert.NotContains(t, e, " NodeDeleted ")
+		if strings.HasPrefix(e, "Warning NodeDeletionFailed ") {
+			warnings = append(warnings, e)
+		}
+	}
+	require.Len(t, warnings, 1)
+	assert.Contains(t, warnings[0], "Failed to request deletion of 2 LynqNodes")
+	assert.Equal(t, []string{"a-f", "b-f", "terminating-f"}, h.nodeNames())
 }
 
 // The hub counts ready and failed nodes with classifyNode, from the nodes it listed at the start
@@ -665,6 +704,37 @@ func TestHubSync_KeepsExistingNodesForRejectedRows(t *testing.T) {
 			assert.Equal(t, []string{"valid-f"}, h.nodeNames())
 		})
 	}
+}
+
+func TestHubSync_MaxSkewLetsStuckNodeReuseItsSlot(t *testing.T) {
+	h := newHubHarness(t)
+	h.table.addColumn("image")
+	h.setExtraMappings(map[string]string{"image": "image"})
+	form := configMapForm("f", map[string]string{"image": "{{ .image }}"})
+	form.Spec.Rollout = &lynqv1.RolloutConfig{MaxSkew: 1}
+	h.createForm(form)
+
+	h.table.setRows(tableRow{"id": "b", "active": "1", "image": "old"})
+	h.mustSync()
+	h.markNode("b-f", markReady)
+	h.table.setRows(
+		tableRow{"id": "a", "active": "1", "image": "bad"},
+		tableRow{"id": "b", "active": "1", "image": "old"},
+	)
+	h.mustSync()
+	h.markNode("a-f", markFailed)
+	before := h.getNode("b-f")
+
+	h.table.setRows(
+		tableRow{"id": "a", "active": "1", "image": "fixed"},
+		tableRow{"id": "b", "active": "1", "image": "new"},
+	)
+	h.mustSync()
+
+	a := h.getNode("a-f")
+	assert.JSONEq(t, `{"image":"fixed"}`, a.Annotations["lynq.sh/extra"])
+	assert.Equal(t, "1", a.Annotations[lynqv1.AnnotationTemplateGeneration])
+	assert.Equal(t, before, h.getNode("b-f"), "the other node must still wait for a slot")
 }
 
 // maxSkew paces both the initial creation and a LynqForm rollout across hub syncs. Between

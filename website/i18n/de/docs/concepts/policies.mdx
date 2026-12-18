@@ -1,7 +1,7 @@
 ---
 title: "Policies"
 description: "Vier Policies steuern den Lebenszyklus von Ressourcen in Lynq: CreationPolicy, DeletionPolicy, ConflictPolicy und PatchStrategy."
-source: "35d9d4040db1"
+source: "295a295f4c9a"
 ---
 Vier Policies steuern, wie Lynq Ressourcen anlegt, aktualisiert und löscht. Du setzt sie in der Spec der LynqForm für jede Ressource einzeln.
 
@@ -55,6 +55,8 @@ jobs:
 ```
 
 Dass die Ressource angelegt ist, hält Lynq in der Annotation `lynq.sh/created-once: "true"` fest. Verwende `Once` für alles, was pro LynqNode genau einmal laufen soll, etwa Init-Jobs und Bootstrap-Skripte. Eine Migration, die vor jeder Änderung des LynqNodes laufen muss, gehört in einen [`preApply`-Hook](/docs/concepts/lifecycle-hooks). Muss beim Wegfallen der Zeile etwas außerhalb des Clusters aufgeräumt werden, ist das ein Fall für einen `postDelete`-Hook.
+
+Lynq wendet ein vorhandenes Objekt mit der Annotation `created-once` nicht erneut an. Mit `waitForReady: true` prüft Lynq weiter, ob es Ready ist.
 
 ## DeletionPolicy [#deletionpolicy]
 
@@ -215,7 +217,7 @@ Diese Events hängen mit Policies zusammen:
 
 - `ResourceConflict`: ein Konflikt unter der Policy `Stuck`.
 - `DependencySkipped`: eine Ressource, die Lynq überspringt, weil eine Abhängigkeit fehlgeschlagen ist.
-- `NodeDeleting` und `NodeDeleted` (am LynqHub) und `LynqNodeDeleted` (am LynqNode): Löschvorgänge.
+- Der LynqHub schreibt `NodeDeleting` vor der Löschanfrage. `NodeDeleted` am LynqHub meldet, dass der API-Server die Anfrage angenommen hat. `LynqNodeDeleted` am LynqNode meldet den Abschluss der Bereinigung.
 - `HookStarted`, `HookSucceeded` und `HookFailed`: Der Job eines [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks) ist gelaufen.
 
 Alle Gründe stehen unter [Monitoring → Events](/docs/operate/monitoring#events).

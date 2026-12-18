@@ -55,6 +55,8 @@ jobs:
 
 Lynq adds the annotation `lynq.sh/created-once: "true"` to track creation. Use `Once` for anything that must run exactly once per node, such as init Jobs and bootstrap scripts. A migration that must run before every change of the node belongs in a [`preApply` hook](/docs/concepts/lifecycle-hooks), and cleanup outside the cluster when the row goes away in a `postDelete` hook.
 
+An existing resource with the `created-once` annotation is never reapplied. With `waitForReady: true`, Lynq still checks its readiness.
+
 ## DeletionPolicy
 
 Controls what happens to resources when the LynqNode CR is deleted.
@@ -214,7 +216,7 @@ The policy-related events:
 
 - `ResourceConflict`: a conflict under the `Stuck` policy.
 - `DependencySkipped`: a resource skipped because a dependency failed.
-- `NodeDeleting` and `NodeDeleted` (on the LynqHub) and `LynqNodeDeleted` (on the LynqNode): deletion.
+- `NodeDeleting` (on the LynqHub) precedes the deletion request. `NodeDeleted` (on the LynqHub) means the API server accepted it. `LynqNodeDeleted` (on the LynqNode) reports that cleanup finished.
 - `HookStarted`, `HookSucceeded` and `HookFailed`: a [lifecycle hook](/docs/concepts/lifecycle-hooks) Job ran.
 
 Every reason is listed in [Monitoring → Events](/docs/operate/monitoring#events).

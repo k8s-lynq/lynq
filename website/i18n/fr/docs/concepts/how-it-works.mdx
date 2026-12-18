@@ -1,7 +1,7 @@
 ---
 title: "Architecture"
 description: "Lynq exécute un contrôleur par CRD et écrit chaque ressource avec Server-Side Apply. Réconciliation, correction de la dérive, suivi des ressources et réglages de performance."
-source: "fd80d030aa4f"
+source: "36c4e8e1b447"
 ---
 Lynq se compose de trois contrôleurs, un par CRD, et d’un moteur d’apply qui écrit chaque ressource avec Server-Side Apply. Le contrôleur LynqHub transforme les lignes en LynqNodes, et le contrôleur LynqNode transforme chaque LynqNode en ressources.
 
@@ -94,8 +94,10 @@ Il se synchronise avec la base à chaque `spec.source.syncInterval` (30 s par d
 1. Il interroge la source de données externe et ne garde que les lignes où `activate` est vrai.
 2. Calcule les LynqNodes souhaités à partir des combinaisons valides de lignes actives et de LynqForms qui référencent le hub.
 3. Il crée ou met à jour les LynqNodes des combinaisons valides et laisse en l’état ceux des combinaisons ignorées. Il supprime un nœud si sa ligne disparaît ou devient inactive, ou si son LynqForm cesse de référencer le hub. Avant de supprimer un LynqNode, il en inscrit la raison dans `lynq.sh/delete-reason` (`row-deleted`, `deactivated` ou `form-unlinked`), que les hooks de suppression lisent dans `.deleteReason`.
-4. Il enregistre des événements sur le LynqHub : `NodeDeleting`, `NodeDeleted`, `NodeDeletionFailed`.
+4. Il enregistre `NodeDeleting` avant la demande de suppression et `NodeDeleted` lorsque le serveur d’API l’accepte. Il ignore les LynqNodes dont la suppression est déjà en cours et émet un avertissement `NodeDeletionFailed` par synchronisation où une demande échoue.
 5. Il met à jour `status.{referencingTemplates, desired, ready, failed}`.
+
+Un changement de spec d’un LynqHub ou d’un LynqForm déclenche aussi une synchronisation. Les mises à jour de statut de ces deux ressources ne modifient pas le rythme des interrogations de la base.
 
 ### Contrôleur LynqForm [#lynqform-controller]
 
@@ -161,7 +163,7 @@ services:
     waitForReady: true
 ```
 
-Lynq construit un DAG à partir de `dependIds`, refuse les cycles, trie les ressources dans l’ordre topologique et les applique dans cet ordre. Une ressource dont une dépendance n’est pas encore Ready attend, sans événement. Si une dépendance a échoué, c’est `skipOnDependencyFailure` qui décide.
+Lynq construit un DAG à partir de `dependIds`, refuse les cycles, trie les ressources dans l’ordre topologique et les applique dans cet ordre. Une ressource dont une dépendance n’est pas encore Ready attend, sans événement. Si une dépendance a échoué, c’est `skipOnDependencyFailure` qui décide. Avec `skipOnDependencyFailure: false`, une ressource attend les dépendances qui démarrent encore, même si une autre a échoué.
 
 ### Gestion des ressources orphelines [#orphan-resource-management]
 

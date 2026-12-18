@@ -1,7 +1,7 @@
 ---
 title: "策略"
 description: "用 Lynq 的四种策略控制资源生命周期：CreationPolicy、DeletionPolicy、ConflictPolicy 和 PatchStrategy。"
-source: "35d9d4040db1"
+source: "295a295f4c9a"
 ---
 Lynq 用四种策略控制受管资源的创建、更新和删除，在 LynqForm 的 spec 中按资源设置。
 
@@ -55,6 +55,8 @@ jobs:
 ```
 
 Lynq 会加上注解 `lynq.sh/created-once: "true"`，记录资源已创建。初始化 Job、引导脚本等每个 LynqNode 只能运行一次的任务，适合用 `Once`。如果每次变更前都要执行迁移，应使用 [`preApply` 钩子](/docs/concepts/lifecycle-hooks)；停用或删除一行后要清理集群外的内容，应使用 `postDelete` 钩子。
+
+Lynq 不会重新应用已有 `created-once` 注解的资源。设置 `waitForReady: true` 时，Lynq 仍检查它是否 Ready。
 
 ## DeletionPolicy [#deletionpolicy]
 
@@ -215,7 +217,7 @@ kubectl describe lynqnode <name> -n lynq-system
 
 - `ResourceConflict`：`Stuck` 策略下发生冲突。
 - `DependencySkipped`：依赖失败，资源被跳过。
-- `NodeDeleting` 和 `NodeDeleted`（在 LynqHub 上）、`LynqNodeDeleted`（在 LynqNode 上）：删除过程。
+- LynqHub 在请求删除前记录 `NodeDeleting`。LynqHub 上的 `NodeDeleted` 表示 API 服务器已接受请求。LynqNode 上的 `LynqNodeDeleted` 表示清理已完成。
 - `HookStarted`、`HookSucceeded` 和 `HookFailed`：[生命周期钩子](/docs/concepts/lifecycle-hooks)的 Job 运行情况。
 
 所有事件原因见[监控 → 事件](/docs/operate/monitoring#events)。
