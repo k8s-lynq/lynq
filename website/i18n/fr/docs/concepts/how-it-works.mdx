@@ -1,7 +1,7 @@
 ---
 title: "Architecture"
 description: "Lynq exécute un contrôleur par CRD et écrit chaque ressource avec Server-Side Apply. Réconciliation, correction de la dérive, suivi des ressources et réglages de performance."
-source: "fd80d030aa4f"
+source: "f49fd8a61d1b"
 ---
 Lynq se compose de trois contrôleurs, un par CRD, et d’un moteur d’apply qui écrit chaque ressource avec Server-Side Apply. Le contrôleur LynqHub transforme les lignes en LynqNodes, et le contrôleur LynqNode transforme chaque LynqNode en ressources.
 
@@ -161,7 +161,7 @@ services:
     waitForReady: true
 ```
 
-Lynq construit un DAG à partir de `dependIds`, refuse les cycles, trie les ressources dans l’ordre topologique et les applique dans cet ordre. Une ressource dont une dépendance n’est pas encore Ready attend, sans événement. Si une dépendance a échoué, c’est `skipOnDependencyFailure` qui décide.
+Lynq construit un DAG à partir de `dependIds`, refuse les cycles, trie les ressources dans l’ordre topologique et les applique dans cet ordre. Une ressource dont une dépendance n’est pas encore Ready attend, sans événement. Si une dépendance a échoué, c’est `skipOnDependencyFailure` qui décide. Avec `skipOnDependencyFailure: false`, une ressource attend les dépendances qui démarrent encore, même si une autre a échoué.
 
 ### Gestion des ressources orphelines [#orphan-resource-management]
 

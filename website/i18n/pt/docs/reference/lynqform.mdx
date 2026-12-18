@@ -1,7 +1,7 @@
 ---
 title: "Referência da API do LynqForm"
 description: "Referência do CRD LynqForm: hubId, arrays de recursos, campos do TResource, ordem de dependências, creationPolicy e deletionPolicy."
-source: "0243b789f887"
+source: "ab76c8bc1b79"
 ---
 **Kind:** `LynqForm`  
 **Versão da API:** `operator.lynq.sh/v1`  
@@ -131,7 +131,7 @@ Array com o `id` de cada recurso que precisa estar aplicado (e Ready, se `waitFo
 O que fazer quando uma dependência **falha** (erro de apply ou timeout, não apenas "ainda não está pronta").
 
 - `true` (padrão): pula este recurso e emite um evento `DependencySkipped`.
-- `false`: aplica este recurso mesmo assim e emite `DependencyFailedButProceeding`.
+- `false`: O Lynq aplica o recurso quando as dependências que ainda estão subindo ficam Ready. Se prosseguir apesar de uma falha, emite `DependencyFailedButProceeding`.
 
 Uma dependência que ainda está subindo **bloqueia** os dependentes em silêncio: nenhum evento é emitido, e `skipOnDependencyFailure` só entra em ação se ela falhar.
 
@@ -256,9 +256,11 @@ O webhook de admissão aplica estas regras:
 - Cada `TResource.id` não pode ser vazio e precisa ser único entre todos os recursos e hooks do form
 - `dependIds` só pode apontar para IDs que existem no mesmo form
 - `dependIds` não pode formar ciclos
-- `nameTemplate` e `labelsTemplate`/`annotationsTemplate` precisam ser templates do Go válidos e só podem chamar funções que existem. Eles são analisados, não executados, então podem usar qualquer variável de `extraValueMappings`; se uma linha não fornecer a variável, o LynqNode dela falha ao renderizar
+- `nameTemplate`, `labelsTemplate`, `annotationsTemplate` e `targetNamespace` precisam ser templates válidos do Go e só podem chamar funções definidas. O webhook analisa a sintaxe, então os templates podem usar qualquer variável de `extraValueMappings`. Se a variável faltar na linha, o LynqNode correspondente falha ao renderizar.
 - O `id` de cada hook não pode ser vazio e precisa ser único; o CRD também exige letras minúsculas, dígitos e `-`, com letra ou dígito no começo e no fim e no máximo 40 caracteres
 - A `spec` de cada hook precisa ser um `Job` de `batch/v1` com `spec.template` definido. Um Job que define `metadata.name`, `generateName` ou `namespace` é aceito com um aviso: o Lynq dá o nome ao Job e o roda no namespace do LynqNode
+
+Se o controller do LynqForm não encontrar o LynqHub referenciado, ele repete a validação após um minuto.
 
 ## Exemplo [#example]
 

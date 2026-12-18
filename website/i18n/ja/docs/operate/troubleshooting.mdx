@@ -1,7 +1,7 @@
 ---
 title: "トラブルシューティング"
 description: "Lynq の問題を症状から調べる方法。TLS のエラー、LynqHub の同期の失敗、LynqNode が作成されない問題、リソースのライフサイクルの問題、パフォーマンスを取り上げます。"
-source: "61aeb46700c4"
+source: "486a16e294cf"
 ---
 当てはまる症状の節を開き、診断の手順に沿って調べます。
 
@@ -221,7 +221,7 @@ kubectl get lynqnode <name> -o jsonpath='{.status.skippedResources}'
   kubectl get deployment <dep-name> -o jsonpath='{.status.conditions[?(@.type=="Available")].status}'
   ```
 
-- **スキップ（`DependencySkipped` イベントあり）**：依存先が、適用エラーかタイムアウトで失敗しました。失敗した依存先を直すか、依存するリソースに `skipOnDependencyFailure: false` を設定して、依存先が失敗しても適用されるようにします。
+- **スキップ（`DependencySkipped` イベントあり）**：依存先が、適用エラーかタイムアウトで失敗しました。失敗した依存先を直すか、依存するリソースに `skipOnDependencyFailure: false` を設定して、依存先が失敗しても適用されるようにします。 `skipOnDependencyFailure: false` を指定しても、別の依存先が起動中であれば、リソースはその依存先が Ready になるまで待機します。
 
 ## Ready にならない / Degraded の LynqNode [#readiness--degraded-nodes]
 
@@ -245,7 +245,7 @@ kubectl get deployment <name> -o jsonpath='{.spec.replicas} desired, {.status.up
 kubectl logs deployment/<name> --tail=30
 
 # Jobs
-kubectl get job <name> -o jsonpath='{.status.succeeded}'
+kubectl get job <name> -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}'
 
 # General pod status
 kubectl get pods -l lynq.sh/node=<lynqnode-name>

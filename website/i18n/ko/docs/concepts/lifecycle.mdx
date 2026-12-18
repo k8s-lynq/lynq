@@ -1,7 +1,7 @@
 ---
 title: "리소스 라이프사이클"
 description: "추적 레이블, 고아 표시, finalizer, 다른 네임스페이스의 리소스, watch 조건까지 Lynq가 리소스의 라이프사이클을 관리하는 내부 동작을 설명합니다."
-source: "098751bba41a"
+source: "f0d386ec1031"
 ---
 Lynq는 레이블, 어노테이션, ownerReference, finalizer로 리소스를 추적합니다. 이 정보로 다른 네임스페이스에 있는 것까지 포함해 리소스를 정리하거나 남겨 두고, 남겨 둔 리소스를 다시 관리합니다.
 
@@ -217,22 +217,26 @@ LynqNode 컨트롤러는 두 가지 방식으로 변경을 감시합니다.
 
 정상 LynqNode의 주기 점검은 10분 강제 재적용 주기에 맞춥니다. 리소스가 Ready가 되기를 기다리거나 적용을 재시도할 때는 30초 간격으로 확인합니다. 훅은 더 이른 확인을 요청할 수 있습니다. 하위 리소스의 watch 이벤트가 오면 주기와 관계없이 reconcile합니다.
 
+Lynq는 Job이 `Complete=True`를 보고했을 때만 Ready로 집계합니다.
+
+LynqNode status 쓰기가 실패하면 Lynq는 다음 reconcile을 기다리지 않고 최대 3회 재시도합니다. condition의 `reason`이나 `message`만 바뀌면 Lynq는 `lastTransitionTime`을 유지합니다.
+
 ---
 
 ## appliedResources 형식 [#appliedresources-format]
 
 `LynqNode.status.appliedResources`에는 적용에 성공한 리소스가 모두 기록됩니다. 고아 리소스를 찾을 때 사용합니다.
 
-각 항목의 형식은 `Kind/Namespace/Name@id`입니다.
+각 항목의 형식은 `apiVersion|kind/namespace/name@id`입니다.
 
 예:
 ```
-Deployment/default/acme-app@deploy-main
-Service/default/acme-svc@svc-main
-Namespace/acme-ns@ns-main
+apps/v1|Deployment/default/acme-app@deploy-main
+v1|Service/default/acme-svc@svc-main
+v1|Namespace/default/acme-ns@ns-main
 ```
 
-컨트롤러는 기록된 리소스의 종류, 네임스페이스, 이름을 현재 템플릿과 비교합니다. `id`만 바뀌면 기존 오브젝트를 유지합니다. 템플릿에서 제거한 리소스에 기록된 삭제 정책을 읽지 못하면 정리를 재시도합니다.
+API 그룹, 종류, 네임스페이스, 이름으로 오브젝트를 식별합니다. ID나 같은 그룹 내의 버전이 바뀌어도 오브젝트를 유지합니다. 이전 항목에는 API 버전 접두사가 없습니다. 템플릿에서 제거한 리소스에 기록된 삭제 정책을 읽지 못하면 정리를 재시도합니다.
 
 ## 템플릿을 바꾸면 일어나는 일 [#template-evolution]
 

@@ -1,7 +1,7 @@
 ---
 title: "Policies kombinieren: Beispiele aus der Praxis"
 description: "Vier Beispiele, wie creationPolicy, deletionPolicy, conflictPolicy und patchStrategy in einer LynqForm zusammenspielen: PVC, Init-Job, Anwendungs-Deployment und eine ConfigMap, die bleibt."
-source: "6dfdec29c2fb"
+source: "f9731ae18282"
 ---
 Jede Art von Ressource braucht ihre eigene Kombination aus `creationPolicy`, `deletionPolicy`, `conflictPolicy` und `patchStrategy`. Die vier Beispiele zeigen ein PVC, einen Init-Job, das Deployment einer Anwendung und eine ConfigMap, die ihren LynqNode überdauert.
 
@@ -83,7 +83,7 @@ persistentVolumeClaims:
 
 <Callout type="warn" title="Einschränkung bei CreationPolicy=Once">
 
-Bei `creationPolicy: Once` überspringt der Operator jede Ressource mit der Annotation `created-once`. Legt der Hub den LynqNode neu an, heißt das:
+Lynq wendet ein vorhandenes Objekt mit der Annotation `created-once` nicht erneut an. Mit `waitForReady: true` prüft Lynq weiter, ob es Ready ist. Legt der Hub den LynqNode neu an, heißt das:
 
 - Lynq übernimmt die Ressource nicht wieder.
 - Ihre Markierungen als verwaiste Ressource bleiben.

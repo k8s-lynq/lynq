@@ -1,7 +1,7 @@
 ---
 title: "LynqHub API 레퍼런스"
 description: "LynqHub CRD 레퍼런스입니다. spec.source의 데이터베이스 연결, syncInterval, valueMappings, status 필드, 여러 LynqForm을 연결하는 방식을 설명합니다."
-source: "c2c18a81b00c"
+source: "0116c923822c"
 ---
 **Kind:** `LynqHub`  
 **API 버전:** `operator.lynq.sh/v1`  
@@ -139,6 +139,7 @@ desired = count(validFormRowPairs)
 ## 검증 [#validation]
 
 CRD 스키마와 Admission 웹훅은 다음 규칙을 검사합니다.
+- 생성 시 `metadata.name`은 LynqNode의 `lynq.sh/hub` 라벨 값으로 쓸 수 있어야 하며, 최대 63자입니다.
 - `spec.valueMappings`에는 `uid`와 `activate`가 있어야 합니다.
 - `spec.source.syncInterval`은 `^[1-9][0-9]*(s|m|h)$`와 일치해야 합니다.
 - 연결 블록은 `spec.source.type`과 일치하는 것 하나만 설정해야 합니다.

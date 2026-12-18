@@ -1,7 +1,7 @@
 ---
 title: "Glossário"
 description: "Os termos do Lynq: CRDs, labels, annotations, políticas, funções de template e os conceitos do Kubernetes que aparecem nestes docs."
-source: "9bf2dac7e434"
+source: "babdcd4b3c84"
 ---
 O que significam os termos usados nestes docs. A maioria leva à página que o explica em detalhes.
 
@@ -15,7 +15,7 @@ O que significam os termos usados nestes docs. A maioria leva à página que o e
 
 **activate**: coluna que decide se uma linha cria recursos. Valores que a ativam: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Qualquer outro valor (inclusive `NULL`) deixa a linha inativa. → [Configuração da fonte de dados](/docs/guides/datasource)
 
-**appliedResources**: campo do `status` do LynqNode que lista cada recurso gerenciado como `kind/namespace/name@id`. O Lynq o usa para achar órfãos: o que está em `appliedResources` mas não está mais no template vira órfão.
+**appliedResources**: campo do `status` do LynqNode que lista cada recurso gerenciado como `apiVersion|kind/namespace/name@id`. O Lynq o usa para achar órfãos: o que está em `appliedResources` mas não está mais no template vira órfão.
 
 ---
 
@@ -136,7 +136,7 @@ O que significam os termos usados nestes docs. A maioria leva à página que o e
 
 **Server-Side Apply (SSA)**: mecanismo da API do Kubernetes para atualizações declarativas, que registra o field manager de cada campo. É o método padrão do Lynq. Cada controller é dono só dos campos que define.
 
-**skipOnDependencyFailure**: campo booleano de `TResource` (padrão `true`). Com `true`, o recurso é pulado se alguma dependência falhou. Com `false`, é aplicado mesmo assim.
+**skipOnDependencyFailure**: campo booleano de `TResource` (padrão `true`). Com `true`, o recurso é pulado se alguma dependência falhou. Com `skipOnDependencyFailure: false`, um recurso espera pelas dependências que ainda estão subindo, mesmo que outra tenha falhado.
 
 **syncInterval**: campo do LynqHub com o intervalo entre as leituras do banco. Use um inteiro positivo sem zeros à esquerda, seguido de `s`, `m` ou `h`. O padrão é `30s`. → [Configuração da fonte de dados](/docs/guides/datasource)
 

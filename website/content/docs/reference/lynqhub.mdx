@@ -138,6 +138,7 @@ A failed read sets `Ready=False`, emits `DatabaseQueryFailed`, and preserves exi
 ## Validation
 
 The CRD schema and admission webhook enforce these rules.
+- On creation, `metadata.name` must be a valid value for the `lynq.sh/hub` label on LynqNodes, with at most 63 characters.
 - `spec.valueMappings` must include `uid` and `activate`
 - `spec.source.syncInterval` must match `^[1-9][0-9]*(s|m|h)$`
 - Configure exactly one connection block matching `spec.source.type`.

@@ -1,7 +1,7 @@
 ---
 title: "策略"
 description: "用 Lynq 的四种策略控制资源生命周期：CreationPolicy、DeletionPolicy、ConflictPolicy 和 PatchStrategy。"
-source: "35d9d4040db1"
+source: "0580ddcdb679"
 ---
 Lynq 用四种策略控制受管资源的创建、更新和删除，在 LynqForm 的 spec 中按资源设置。
 
@@ -55,6 +55,8 @@ jobs:
 ```
 
 Lynq 会加上注解 `lynq.sh/created-once: "true"`，记录资源已创建。初始化 Job、引导脚本等每个 LynqNode 只能运行一次的任务，适合用 `Once`。如果每次变更前都要执行迁移，应使用 [`preApply` 钩子](/docs/concepts/lifecycle-hooks)；停用或删除一行后要清理集群外的内容，应使用 `postDelete` 钩子。
+
+Lynq 不会重新应用已有 `created-once` 注解的资源。设置 `waitForReady: true` 时，Lynq 仍检查它是否 Ready。
 
 ## DeletionPolicy [#deletionpolicy]
 

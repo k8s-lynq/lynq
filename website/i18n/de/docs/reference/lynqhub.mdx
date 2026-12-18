@@ -1,7 +1,7 @@
 ---
 title: "LynqHub: API-Referenz"
 description: "API-Referenz der CRD LynqHub: Datenbankverbindung in spec.source, syncInterval, valueMappings, Statusfelder und mehrere LynqForms an einem Hub."
-source: "c2c18a81b00c"
+source: "0116c923822c"
 ---
 **Kind:** `LynqHub`  
 **API-Version:** `operator.lynq.sh/v1`  
@@ -139,6 +139,7 @@ Schlägt das Lesen fehl, setzt der Hub `Ready=False` und meldet `DatabaseQueryFa
 ## Validierung [#validation]
 
 Das CRD-Schema und der Admission-Webhook prüfen diese Regeln.
+- Bei der Erstellung muss `metadata.name` ein gültiger Wert für das Label `lynq.sh/hub` auf LynqNodes sein. Der Name darf höchstens 63 Zeichen haben.
 - `spec.valueMappings` muss `uid` und `activate` enthalten
 - `spec.source.syncInterval` muss zu `^[1-9][0-9]*(s|m|h)$` passen
 - Es gibt genau einen Verbindungsblock, und er passt zu `spec.source.type`.

@@ -1,7 +1,7 @@
 ---
 title: "정책"
 description: "Lynq의 네 가지 정책인 CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy로 리소스의 라이프사이클을 제어합니다."
-source: "35d9d4040db1"
+source: "0580ddcdb679"
 ---
 Lynq가 리소스를 만들고, 업데이트하고, 삭제하는 방식은 네 가지 정책으로 정합니다. 정책은 LynqForm spec에서 리소스별로 설정합니다.
 
@@ -55,6 +55,8 @@ jobs:
 ```
 
 생성 여부는 `lynq.sh/created-once: "true"` 어노테이션으로 기록합니다. 초기화 Job이나 부트스트랩 스크립트처럼 LynqNode마다 정확히 한 번 실행해야 하는 작업에 사용하세요. LynqNode의 변경을 적용할 때마다 그보다 먼저 실행해야 하는 마이그레이션에는 [`preApply` 훅](/docs/concepts/lifecycle-hooks)이 맞습니다. 행이 사라졌을 때 클러스터 밖을 정리하려면 `postDelete` 훅을 쓰세요.
+
+Lynq는 `created-once` 어노테이션이 있는 기존 리소스를 재적용하지 않습니다. `waitForReady: true`이면 Ready 상태를 계속 확인합니다.
 
 ## DeletionPolicy [#deletionpolicy]
 

@@ -1,7 +1,7 @@
 ---
 title: "용어집"
 description: "문서에 나오는 용어를 설명합니다. Lynq의 CRD, 레이블, 어노테이션, 정책, 템플릿 함수와 핵심 Kubernetes 개념을 다룹니다."
-source: "9bf2dac7e434"
+source: "babdcd4b3c84"
 ---
 문서에 나오는 용어를 정리했습니다. 대부분의 항목은 자세히 설명하는 문서로 연결됩니다.
 
@@ -15,7 +15,7 @@ source: "9bf2dac7e434"
 
 **activate**: 행의 리소스를 만들지 결정하는 컬럼입니다. `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`이면 활성이고, `NULL`을 포함한 다른 값은 모두 비활성입니다. → [데이터소스 설정](/docs/guides/datasource)
 
-**appliedResources**: LynqNode가 관리하는 모든 리소스를 `kind/namespace/name@id` 형식으로 기록하는 `status` 필드입니다. Lynq는 이 목록으로 고아 리소스를 찾습니다. `appliedResources`에는 있지만 현재 템플릿에는 없는 리소스가 고아 리소스입니다.
+**appliedResources**: LynqNode가 관리하는 모든 리소스를 `apiVersion|kind/namespace/name@id` 형식으로 기록하는 `status` 필드입니다. Lynq는 이 목록으로 고아 리소스를 찾습니다. `appliedResources`에는 있지만 현재 템플릿에는 없는 리소스가 고아 리소스입니다.
 
 ---
 
@@ -136,7 +136,7 @@ source: "9bf2dac7e434"
 
 **Server-Side Apply(SSA)**: 필드마다 필드 매니저를 추적하면서 선언적으로 업데이트하는 Kubernetes API 기능입니다. Lynq는 기본적으로 SSA로 적용합니다. 각 컨트롤러는 자신이 설정한 필드만 소유합니다.
 
-**skipOnDependencyFailure**: `TResource`의 불리언 필드입니다(기본값 `true`). `true`이면 의존 리소스가 하나라도 실패했을 때 이 리소스를 건너뜁니다. `false`이면 실패해도 적용합니다.
+**skipOnDependencyFailure**: `TResource`의 불리언 필드입니다(기본값 `true`). `true`이면 의존 리소스가 하나라도 실패했을 때 이 리소스를 건너뜁니다. `skipOnDependencyFailure: false`를 설정하면 실패한 의존 리소스가 있어도 진행 중인 다른 의존 리소스가 Ready가 될 때까지 기다립니다.
 
 **syncInterval**: 데이터베이스를 얼마나 자주 조회할지 정하는 LynqHub 필드입니다. 앞에 0이 없는 양의 정수 뒤에 `s`, `m`, `h` 중 하나를 붙입니다. 기본값은 `30s`입니다. → [데이터소스 설정](/docs/guides/datasource)
 

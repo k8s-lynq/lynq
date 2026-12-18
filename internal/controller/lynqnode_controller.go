@@ -294,6 +294,20 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 		}
 	}
 
+	countReadiness := func(id string, verdict readinessVerdict) {
+		switch verdict {
+		case resourceReady:
+			readyCount++
+		case resourceFailed:
+			failedResourceIds[id] = true
+			failedCount++
+		case resourceNotReady:
+			notReadyResourceIds[id] = true
+		case resourceRegressed:
+			// This rollout already satisfied dependency ordering.
+		}
+	}
+
 	for _, graphNode := range sortedNodes {
 		resource := graphNode.Resource
 
@@ -301,59 +315,37 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 		// resource (render.FailedDependency, shared with the CLI and the playground).
 		failedDepId, skipOnFailure := render.FailedDependency(resource, graphNode.DependsOn, failedResourceIds)
 
-		// Check if any dependency is not ready yet (still progressing)
-		var notReadyDepId string
-		if failedDepId == "" {
-			for _, depId := range graphNode.DependsOn {
-				if notReadyResourceIds[depId] {
-					notReadyDepId = depId
-					break
-				}
-			}
-		}
+		if failedDepId != "" && skipOnFailure {
+			failedResourceIds[resource.ID] = true
+			skippedCount++
+			skippedIds = append(skippedIds, resource.ID)
 
-		// If dependency failed, check skipOnDependencyFailure flag
-		if failedDepId != "" {
-			if skipOnFailure {
-				// Mark as failed so dependents of this resource will also be skipped
-				failedResourceIds[resource.ID] = true
-				skippedCount++
-				skippedIds = append(skippedIds, resource.ID)
-
-				logger.Info("Skipping resource due to failed dependency",
-					"id", resource.ID,
-					"failedDependency", failedDepId,
-					"skipOnDependencyFailure", skipOnFailure)
-
-				r.Recorder.Eventf(node, corev1.EventTypeWarning, "DependencySkipped",
-					"Resource '%s' skipped because dependency '%s' failed. Set skipOnDependencyFailure=false to create anyway.",
-					resource.ID, failedDepId)
-				continue
-			} else {
-				// skipOnDependencyFailure=false: proceed with creation despite failed dependency
-				logger.Info("Creating resource despite failed dependency (skipOnDependencyFailure=false)",
-					"id", resource.ID,
-					"failedDependency", failedDepId)
-
-				r.Recorder.Eventf(node, corev1.EventTypeWarning, "DependencyFailedButProceeding",
-					"Dependency '%s' failed, but creating resource '%s' anyway (skipOnDependencyFailure=false)",
-					failedDepId, resource.ID)
-				// Don't continue - proceed with creation
-			}
-		}
-
-		// If dependency is not ready yet, block this resource silently (no skip event)
-		// This ensures proper ordering: dependents wait for dependencies to be ready
-		// Unlike failed dependencies, this doesn't trigger skipOnDependencyFailure logic
-		if notReadyDepId != "" {
-			// Mark as not-ready so dependents of this resource will also be blocked
-			notReadyResourceIds[resource.ID] = true
-
-			logger.V(1).Info("Blocking resource until dependency is ready",
-				"id", resource.ID,
-				"notReadyDependency", notReadyDepId)
-			countHeldBackConflict(resource.ID)
+			logger.Info("Skipping resource due to failed dependency", "id", resource.ID, "failedDependency", failedDepId)
+			r.Recorder.Eventf(node, corev1.EventTypeWarning, "DependencySkipped",
+				"Resource '%s' skipped because dependency '%s' failed. Set skipOnDependencyFailure=false to create anyway.",
+				resource.ID, failedDepId)
 			continue
+		}
+
+		for _, depId := range graphNode.DependsOn {
+			if notReadyResourceIds[depId] {
+				notReadyResourceIds[resource.ID] = true
+				logger.V(1).Info("Blocking resource until dependency is ready",
+					"id", resource.ID, "notReadyDependency", depId)
+				countHeldBackConflict(resource.ID)
+				break
+			}
+		}
+		if notReadyResourceIds[resource.ID] {
+			continue
+		}
+
+		if failedDepId != "" {
+			logger.Info("Creating resource despite failed dependency (skipOnDependencyFailure=false)",
+				"id", resource.ID, "failedDependency", failedDepId)
+			r.Recorder.Eventf(node, corev1.EventTypeWarning, "DependencyFailedButProceeding",
+				"Dependency '%s' failed, but creating resource '%s' anyway (skipOnDependencyFailure=false)",
+				failedDepId, resource.ID)
 		}
 
 		// Check if node is being deleted before processing each resource.
@@ -380,10 +372,12 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 			continue
 		}
 
+		waitForReady := resource.WaitForReady != nil && *resource.WaitForReady
+
 		// Handle CreationPolicy.Once
 		if resource.CreationPolicy == lynqv1.CreationPolicyOnce {
 			// Check if resource already exists and has the "created-once" annotation
-			exists, hasAnnotation, err := r.checkOnceCreated(ctx, obj)
+			current, hasAnnotation, err := r.checkOnceCreated(ctx, obj)
 			if err != nil {
 				logger.Error(err, "Failed to check Once policy", "id", resource.ID)
 				failedResourceIds[resource.ID] = true
@@ -391,13 +385,17 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 				continue
 			}
 
-			if exists && hasAnnotation {
+			if hasAnnotation {
 				// Resource already created with Once policy, skip
 				logger.V(1).Info("Skipping resource (CreationPolicy=Once, already created)", "id", resource.ID, "name", obj.GetName())
 				// Created, and never applied again: a failure recorded by its create (e.g. a
 				// timeout after the server stored it) no longer applies.
 				r.readyTracker.recordApply(node.UID, nodeKey, resource.ID, applyOK, node.Generation)
-				readyCount++ // Count as ready since it exists
+				if waitForReady {
+					countReadiness(resource.ID, r.assessReadiness(ctx, node, nodeKey, resource, current, checker, applyStartTime))
+				} else {
+					readyCount++
+				}
 				continue
 			}
 
@@ -500,23 +498,8 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 
 		// Check readiness immediately after apply (non-blocking)
 		// Fast status reconcile will continue checking every 30 seconds
-		if resource.WaitForReady != nil && *resource.WaitForReady {
-			switch r.checkAppliedReadiness(ctx, node, nodeKey, resource, obj, applied, checker, applyStartTime) {
-			case resourceReady:
-				readyCount++
-			case resourceFailed:
-				// Mark as FAILED (triggers DependencySkipped)
-				failedResourceIds[resource.ID] = true
-				failedCount++
-			case resourceNotReady:
-				// Mark as "not ready" to block dependents, but NOT as failed
-				// This ensures proper ordering without triggering DependencySkipped events
-				notReadyResourceIds[resource.ID] = true
-			case resourceRegressed:
-				// Not ready, but it already satisfied the ordering of its dependents under
-				// the current apply. Blocking them now would freeze their spec updates and
-				// drift correction for as long as the workload controller takes to recover.
-			}
+		if waitForReady {
+			countReadiness(resource.ID, r.checkAppliedReadiness(ctx, node, nodeKey, resource, obj, applied, checker, applyStartTime))
 		} else {
 			// No readiness check required, count as ready
 			readyCount++
@@ -826,30 +809,14 @@ func (r *LynqNodeReconciler) emitTemplateAppliedCompleteEvent(ctx context.Contex
 	}
 }
 
-// checkOnceCreated checks if a resource exists and has the "created-once" annotation
-func (r *LynqNodeReconciler) checkOnceCreated(ctx context.Context, obj *unstructured.Unstructured) (exists bool, hasAnnotation bool, err error) {
-	// Try to get the resource
-	current := obj.DeepCopy()
-	key := client.ObjectKey{
-		Name:      obj.GetName(),
-		Namespace: obj.GetNamespace(),
+// checkOnceCreated reads the live resource and reports whether it bears the Once annotation.
+func (r *LynqNodeReconciler) checkOnceCreated(ctx context.Context, obj *unstructured.Unstructured) (*unstructured.Unstructured, bool, error) {
+	current := &unstructured.Unstructured{}
+	current.SetGroupVersionKind(obj.GroupVersionKind())
+	if err := r.Get(ctx, client.ObjectKeyFromObject(obj), current); err != nil {
+		return nil, false, client.IgnoreNotFound(err)
 	}
-
-	err = r.Get(ctx, key, current)
-	if err != nil {
-		if errors.IsNotFound(err) {
-			return false, false, nil
-		}
-		return false, false, err
-	}
-
-	// Resource exists, check for annotation
-	annotations := current.GetAnnotations()
-	if annotations != nil && annotations[AnnotationCreatedOnce] == AnnotationValueTrue {
-		return true, true, nil
-	}
-
-	return true, false, nil
+	return current, current.GetAnnotations()[AnnotationCreatedOnce] == AnnotationValueTrue, nil
 }
 
 // buildTemplateVariablesFromAnnotations builds template variables from LynqNode annotations
@@ -1402,97 +1369,132 @@ func (r *LynqNodeReconciler) findNodeForLabeledResource(ctx context.Context, obj
 	}
 }
 
-// buildResourceKey generates a unique key for a resource
-// Format: "kind/namespace/name@id"
-// Example: "Deployment/default/myapp@app-deployment"
-func buildResourceKey(obj *unstructured.Unstructured, resourceID string) string {
-	kind := obj.GetKind()
-	namespace := obj.GetNamespace()
-	name := obj.GetName()
-	return fmt.Sprintf("%s/%s/%s@%s", kind, namespace, name, resourceID)
+// An empty apiVersion identifies a legacy key.
+type appliedResourceKey struct {
+	apiVersion, kind, namespace, name, id string
 }
 
-// parseResourceKey parses a resource key into its components
-// Returns: kind, namespace, name, resourceID, error
-func parseResourceKey(key string) (string, string, string, string, error) {
-	// Split by '@' first to separate resource ID
-	parts := strings.Split(key, "@")
-	if len(parts) != 2 {
-		return "", "", "", "", fmt.Errorf("invalid resource key format: %s (expected format: kind/namespace/name@id)", key)
+func (k appliedResourceKey) String() string {
+	object := k.kind + "/" + k.namespace + "/" + k.name + "@" + k.id
+	if k.apiVersion == "" {
+		return object
 	}
-	resourceID := parts[1]
-
-	// Split the first part by '/' to get kind/namespace/name
-	resourceParts := strings.Split(parts[0], "/")
-	if len(resourceParts) != 3 {
-		return "", "", "", "", fmt.Errorf("invalid resource key format: %s (expected format: kind/namespace/name@id)", key)
-	}
-
-	kind := resourceParts[0]
-	namespace := resourceParts[1]
-	name := resourceParts[2]
-
-	return kind, namespace, name, resourceID, nil
+	return k.apiVersion + "|" + object
 }
 
-// buildAppliedResourceKeys builds a set of resource keys from current LynqNode.Spec.
-// This uses a lightweight metadata extraction instead of full template rendering,
-// since the key only needs kind/namespace/name/id — all available without rendering the spec body.
-func (r *LynqNodeReconciler) buildAppliedResourceKeys(node *lynqv1.LynqNode) map[string]bool {
+func (k appliedResourceKey) group() string {
+	group, _, grouped := strings.Cut(k.apiVersion, "/")
+	if !grouped {
+		return ""
+	}
+	return group
+}
+
+// parseResourceKey accepts apiVersion|kind/namespace/name@id and legacy keys without the prefix.
+func parseResourceKey(key string) (appliedResourceKey, error) {
+	object, id, hasID := strings.Cut(key, "@")
+	apiVersion, rest, versioned := strings.Cut(object, "|")
+	if !versioned {
+		apiVersion, rest = "", object
+	}
+	parts := strings.Split(rest, "/")
+	if !hasID || len(parts) != 3 {
+		return appliedResourceKey{}, fmt.Errorf("invalid applied resource key %q", key)
+	}
+	return appliedResourceKey{apiVersion: apiVersion, kind: parts[0], namespace: parts[1], name: parts[2], id: id}, nil
+}
+
+// buildAppliedResourceKeys records desired identities, including resources still waiting on dependencies.
+func (r *LynqNodeReconciler) buildAppliedResourceKeys(ctx context.Context, node *lynqv1.LynqNode, vars template.Variables, previousKeys []string) map[string]bool {
 	keys := make(map[string]bool)
-
-	allResources := r.collectResourcesFromLynqNode(node)
-
-	for _, res := range allResources {
-		key := r.buildResourceKeyLightweight(res, node)
-		if key != "" {
+	for _, res := range r.collectResourcesFromLynqNode(node) {
+		if key := r.buildResourceKeyLightweight(ctx, res, node, vars); key != "" {
 			keys[key] = true
+			continue
+		}
+		// Keep tracking the old object when the new identity cannot be rendered.
+		for _, previous := range previousKeys {
+			if key, err := parseResourceKey(previous); err == nil && key.id == res.ID {
+				keys[previous] = true
+			}
 		}
 	}
-
 	return keys
 }
 
-// buildResourceKeyLightweight extracts a resource key without full spec rendering.
-// NameTemplate, TargetNamespace, and Kind are already resolved by the Hub controller
-// and stored directly in the TResource fields / Spec metadata.
-func (r *LynqNodeReconciler) buildResourceKeyLightweight(res lynqv1.TResource, node *lynqv1.LynqNode) string {
-	kind := res.Spec.GetKind()
-	if kind == "" {
+// buildResourceKeyLightweight uses the cached apply render when an identity field is templated.
+func (r *LynqNodeReconciler) buildResourceKeyLightweight(ctx context.Context, res lynqv1.TResource, node *lynqv1.LynqNode, vars template.Variables) string {
+	namespace := res.TargetNamespace
+	if namespace == "" {
+		namespace = node.Namespace
+	}
+	if strings.Contains(namespace, "{{") {
 		return ""
 	}
 
-	name := res.NameTemplate // Already rendered by Hub controller
-
-	namespace := node.Namespace
-	if res.TargetNamespace != "" {
-		namespace = res.TargetNamespace
+	apiVersion, kind, name := res.Spec.GetAPIVersion(), res.Spec.GetKind(), res.NameTemplate
+	if name == "" {
+		name = res.Spec.GetName()
+	}
+	if strings.Contains(apiVersion, "{{") || strings.Contains(kind, "{{") ||
+		(res.NameTemplate == "" && strings.Contains(name, "{{")) {
+		obj, err := r.renderResourceCached(ctx, r.getTemplateEngine(), res, vars, node)
+		if err != nil {
+			return ""
+		}
+		apiVersion, kind, name = obj.GetAPIVersion(), obj.GetKind(), obj.GetName()
 	}
 
-	return fmt.Sprintf("%s/%s/%s@%s", kind, namespace, name, res.ID)
+	if kind == "" || name == "" || apiVersion == "" {
+		return ""
+	}
+	return (appliedResourceKey{apiVersion: apiVersion, kind: kind, namespace: namespace, name: name, id: res.ID}).String()
 }
 
-// findOrphanedResources finds resources that were previously applied but are no longer in the spec
+// findOrphanedResources compares object identity across resource IDs and API versions.
 func (r *LynqNodeReconciler) findOrphanedResources(previousKeys []string, currentKeys map[string]bool) []string {
-	currentObjects := make(map[string]bool, len(currentKeys))
-	for key, desired := range currentKeys {
-		identity, _, _ := strings.Cut(key, "@")
-		currentObjects[identity] = currentObjects[identity] || desired
+	type objectIdentity struct{ kind, namespace, name string }
+	type groupIdentity struct {
+		objectIdentity
+		group string
+	}
+	currentObjects := make(map[objectIdentity]bool, len(currentKeys))
+	currentGroups := make(map[groupIdentity]bool, len(currentKeys))
+	legacyObjects := make(map[objectIdentity]bool)
+	for raw, desired := range currentKeys {
+		key, err := parseResourceKey(raw)
+		if err != nil || !desired {
+			continue
+		}
+		object := objectIdentity{key.kind, key.namespace, key.name}
+		currentObjects[object] = true
+		currentGroups[groupIdentity{object, key.group()}] = true
+		if key.apiVersion == "" {
+			legacyObjects[object] = true
+		}
 	}
 
-	var orphans []string
+	orphans := make([]string, 0, len(previousKeys))
 	for _, prevKey := range previousKeys {
-		// renderTemplateKeys has already rewritten the keys it could; one still holding a template
-		// names no real object, so no API call is made for it.
 		if strings.Contains(prevKey, "{{") {
 			continue
 		}
-		identity, _, _ := strings.Cut(prevKey, "@")
-		if !currentObjects[identity] {
+		key, err := parseResourceKey(prevKey)
+		if err != nil {
 			orphans = append(orphans, prevKey)
+			continue
 		}
+		// Older status omitted metadata.name for resources without nameTemplate.
+		if key.name == "" {
+			continue
+		}
+		object := objectIdentity{key.kind, key.namespace, key.name}
+		if legacyObjects[object] || currentGroups[groupIdentity{object, key.group()}] ||
+			(key.apiVersion == "" && currentObjects[object]) {
+			continue
+		}
+		orphans = append(orphans, prevKey)
 	}
-
 	return orphans
 }
 
@@ -1509,7 +1511,7 @@ func renderTemplateKeys(node *lynqv1.LynqNode, keys []string) []string {
 		if !strings.Contains(key, "{{") {
 			continue
 		}
-		kind, namespace, name, id, err := parseResourceKey(key)
+		parsed, err := parseResourceKey(key)
 		if err != nil {
 			continue
 		}
@@ -1518,8 +1520,9 @@ func renderTemplateKeys(node *lynqv1.LynqNode, keys []string) []string {
 				return out
 			}
 		}
-		if ns, ok := render.TargetNamespace(template.SharedEngine(), namespace, vars); ok && !strings.Contains(ns, "{{") {
-			out[i] = fmt.Sprintf("%s/%s/%s@%s", kind, ns, name, id)
+		if ns, ok := render.TargetNamespace(template.SharedEngine(), parsed.namespace, vars); ok && !strings.Contains(ns, "{{") {
+			parsed.namespace = ns
+			out[i] = parsed.String()
 		}
 	}
 	return out
@@ -1530,17 +1533,21 @@ func (r *LynqNodeReconciler) deleteOrphanedResource(ctx context.Context, node *l
 	logger := log.FromContext(ctx)
 
 	// Parse the key
-	kind, namespace, name, resourceID, err := parseResourceKey(key)
+	parsed, err := parseResourceKey(key)
 	if err != nil {
 		logger.Error(err, "Failed to parse resource key", "key", key)
 		return err
 	}
 
 	obj := &unstructured.Unstructured{}
-	obj.SetKind(kind)
-	obj.SetNamespace(namespace)
-	obj.SetName(name)
-	obj.SetAPIVersion(r.getAPIVersionForKind(kind))
+	obj.SetKind(parsed.kind)
+	obj.SetNamespace(parsed.namespace)
+	obj.SetName(parsed.name)
+	apiVersion := parsed.apiVersion
+	if apiVersion == "" {
+		apiVersion = r.getAPIVersionForKind(parsed.kind)
+	}
+	obj.SetAPIVersion(apiVersion)
 
 	policy, err := r.getApplier().DeleteResource(ctx, obj, node, "", "RemovedFromTemplate")
 	if err != nil {
@@ -1551,27 +1558,27 @@ func (r *LynqNodeReconciler) deleteOrphanedResource(ctx context.Context, node *l
 	case lynqv1.DeletionPolicyRetain:
 		logger.Info("Retained orphaned resource with orphan labels",
 			"key", key,
-			"kind", kind,
-			"namespace", namespace,
-			"name", name,
-			"resourceID", resourceID)
+			"kind", parsed.kind,
+			"namespace", parsed.namespace,
+			"name", parsed.name,
+			"resourceID", parsed.id)
 		r.Recorder.Eventf(node, corev1.EventTypeNormal, "OrphanedResourceRetained",
-			"Retained orphaned resource %s/%s (ID: %s) - removed from template, marked with orphan labels", kind, name, resourceID)
+			"Retained orphaned resource %s/%s (ID: %s) - removed from template, marked with orphan labels", parsed.kind, parsed.name, parsed.id)
 	case lynqv1.DeletionPolicyDelete:
 		logger.Info("Deleted orphaned resource",
 			"key", key,
-			"kind", kind,
-			"namespace", namespace,
-			"name", name,
-			"resourceID", resourceID)
+			"kind", parsed.kind,
+			"namespace", parsed.namespace,
+			"name", parsed.name,
+			"resourceID", parsed.id)
 		r.Recorder.Eventf(node, corev1.EventTypeNormal, "OrphanedResourceDeleted",
-			"Deleted orphaned resource %s/%s (ID: %s) - removed from template", kind, name, resourceID)
+			"Deleted orphaned resource %s/%s (ID: %s) - removed from template", parsed.kind, parsed.name, parsed.id)
 	}
 
 	return nil
 }
 
-// getAPIVersionForKind returns the API version for a given kind string
+// getAPIVersionForKind resolves legacy applied-resource keys.
 func (r *LynqNodeReconciler) getAPIVersionForKind(kind string) string {
 	switch kind {
 	case "Namespace", "ServiceAccount", "Service", resourceKindConfigMap, resourceKindSecret, "PersistentVolumeClaim":
@@ -1587,9 +1594,6 @@ func (r *LynqNodeReconciler) getAPIVersionForKind(kind string) string {
 	case "PodDisruptionBudget":
 		return "policy/v1"
 	default:
-		// An applied-resource key records no group, so a raw manifest's kind outside the
-		// list above cannot be resolved here. Its cleanup fails and is retried, with an
-		// OrphanCleanupFailed event, rather than silently forgotten.
 		return "v1"
 	}
 }
@@ -1747,9 +1751,8 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 	}
 
 	// Detect and cleanup orphaned resources
-	currentKeys := r.buildAppliedResourceKeys(node)
-
 	previousKeys := renderTemplateKeys(node, node.Status.AppliedResources)
+	currentKeys := r.buildAppliedResourceKeys(ctx, node, vars, previousKeys)
 	orphanedKeys := r.findOrphanedResources(previousKeys, currentKeys)
 
 	// An orphan whose cleanup failed stays in status.appliedResources, so the next reconcile

@@ -1,7 +1,7 @@
 ---
 title: "策略组合示例"
 description: "在 LynqForm 中组合使用 creationPolicy、deletionPolicy、conflictPolicy 和 patchStrategy 的四个示例：PVC、初始化 Job、应用程序 Deployment 和需要保留的 ConfigMap。"
-source: "6dfdec29c2fb"
+source: "f9731ae18282"
 ---
 不同类型的资源，适合不同的 `creationPolicy`、`deletionPolicy`、`conflictPolicy` 和 `patchStrategy` 组合。本文给出四个示例：PVC、初始化 Job、应用程序 Deployment，以及 LynqNode 删除后仍要保留的 ConfigMap。
 
@@ -83,7 +83,7 @@ persistentVolumeClaims:
 
 <Callout type="warn" title="CreationPolicy=Once 的限制">
 
-设置 `creationPolicy: Once` 后，Operator 会跳过所有带 `created-once` 注解的资源。因此重建 LynqNode 时：
+Lynq 不会重新应用已有 `created-once` 注解的资源。设置 `waitForReady: true` 时，Lynq 仍检查它是否 Ready。因此重建 LynqNode 时：
 
 - Lynq 不会重新接管该资源。
 - 孤儿标记仍留在资源上。

@@ -23,15 +23,50 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
 )
+
+func TestLynqFormBecomesValidAfterHubIsCreatedWithoutNodes(t *testing.T) {
+	ctx := context.Background()
+	scheme := runtime.NewScheme()
+	require.NoError(t, lynqv1.AddToScheme(scheme))
+	form := &lynqv1.LynqForm{
+		ObjectMeta: metav1.ObjectMeta{Name: "form", Namespace: "default"},
+		Spec:       lynqv1.LynqFormSpec{HubID: "hub"},
+	}
+	c := fake.NewClientBuilder().WithScheme(scheme).
+		WithObjects(form).
+		WithStatusSubresource(form).
+		WithIndex(&lynqv1.LynqNode{}, nodeTemplateRefField, nodeTemplateRefIndex).
+		Build()
+	r := &LynqFormReconciler{Client: c, Scheme: scheme, Recorder: record.NewFakeRecorder(10)}
+	req := reconcile.Request{NamespacedName: types.NamespacedName{Name: form.Name, Namespace: form.Namespace}}
+
+	result, err := r.Reconcile(ctx, req)
+	require.NoError(t, err)
+	assert.Equal(t, time.Minute, result.RequeueAfter)
+	require.NoError(t, c.Get(ctx, req.NamespacedName, form))
+	valid := meta.FindStatusCondition(form.Status.Conditions, ConditionTypeValid)
+	require.NotNil(t, valid)
+	assert.Equal(t, metav1.ConditionFalse, valid.Status)
+	assert.Equal(t, "ValidationFailed", valid.Reason)
+
+	hub := &lynqv1.LynqHub{ObjectMeta: metav1.ObjectMeta{Name: form.Spec.HubID, Namespace: form.Namespace}}
+	require.NoError(t, c.Create(ctx, hub))
+	_, err = r.Reconcile(ctx, req)
+	require.NoError(t, err)
+	require.NoError(t, c.Get(ctx, req.NamespacedName, form))
+	assert.True(t, meta.IsStatusConditionTrue(form.Status.Conditions, ConditionTypeValid))
+}
 
 func TestFormNodePredicate(t *testing.T) {
 	node := &lynqv1.LynqNode{

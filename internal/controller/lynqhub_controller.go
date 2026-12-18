@@ -1377,16 +1377,14 @@ func (r *LynqHubReconciler) isNodeResourcesActuallyReady(ctx context.Context, no
 	return true
 }
 
-// parseAppliedResource parses the applied resource key format: "kind/namespace/name@id"
-// Returns kind, namespace, name
+// parseAppliedResource reads the workload identity in versioned and legacy keys.
 func parseAppliedResource(key string) (kind, namespace, name string) {
-	// Format: "kind/namespace/name@id"
-	// Example: "Deployment/default/myapp@app-deployment"
-
-	// Remove the @id suffix if present
-	atIdx := strings.LastIndex(key, "@")
-	if atIdx != -1 {
-		key = key[:atIdx]
+	key, _, _ = strings.Cut(key, "@")
+	if apiVersion, object, versioned := strings.Cut(key, "|"); versioned {
+		if !strings.HasPrefix(apiVersion, "apps/") {
+			return "", "", ""
+		}
+		key = object
 	}
 
 	parts := strings.SplitN(key, "/", 3)
