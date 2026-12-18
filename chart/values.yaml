@@ -270,7 +270,8 @@ dashboard:
     # -- Service annotations
     annotations: {}
 
-  # Dashboard ingress configuration
+  # The Dashboard has no built-in authentication. Put it behind an authenticating
+  # proxy such as oauth2-proxy before exposing it through Ingress.
   ingress:
     # -- Enable ingress for dashboard
     enabled: false

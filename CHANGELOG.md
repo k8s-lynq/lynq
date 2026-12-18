@@ -4,6 +4,14 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+### Breaking
+- The Dashboard API no longer serves `GET /api/v1/resources`. Use `GET /api/v1/nodes/{name}/resources` to inspect resources managed by a LynqNode.
+- The Dashboard API now requires `namespace` on `GET /api/v1/events`. Requests without it return HTTP 400.
+
+### Fixed
+- In local mode, the Dashboard accepts only loopback Host headers. Requests that change state require JSON and an Origin matching the request URL when the header is present.
+- The Dashboard Ingress documentation now requires an authenticating proxy such as oauth2-proxy before exposure. The Dashboard has no built-in authentication.
+
 ## [1.3.1] - 2026-12-17
 
 ### Breaking
