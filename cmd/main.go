@@ -117,6 +117,7 @@ func main() {
 	}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
+	enableWebhooks := os.Getenv("ENABLE_WEBHOOKS") != "false"
 
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
 
@@ -149,9 +150,12 @@ func main() {
 
 	// Configure webhook server with TLS
 	webhookTLSOpts := tlsOpts
-	issueWebhookCert := webhookCertPath == "" && webhookCert.SecretName != ""
+	issueWebhookCert := enableWebhooks && webhookCertPath == "" && webhookCert.SecretName != ""
 
-	if len(webhookCertPath) > 0 {
+	switch {
+	case !enableWebhooks:
+		setupLog.Info("Webhooks disabled by ENABLE_WEBHOOKS=false")
+	case webhookCertPath != "":
 		setupLog.Info("Initializing webhook certificate watcher using provided certificates",
 			"webhook-cert-path", webhookCertPath, "webhook-cert-name", webhookCertName, "webhook-cert-key", webhookCertKey)
 
@@ -168,7 +172,7 @@ func main() {
 		webhookTLSOpts = append(webhookTLSOpts, func(config *tls.Config) {
 			config.GetCertificate = webhookCertWatcher.GetCertificate
 		})
-	} else if issueWebhookCert {
+	case issueWebhookCert:
 		if webhookCert.ValidatingConfigName == "" || webhookCert.MutatingConfigName == "" {
 			setupLog.Error(nil, "--webhook-cert-secret requires --webhook-validating-config and --webhook-mutating-config")
 			os.Exit(1)
@@ -176,7 +180,7 @@ func main() {
 		webhookTLSOpts = append(webhookTLSOpts, func(config *tls.Config) {
 			config.GetCertificate = webhookCert.GetCertificate
 		})
-	} else {
+	default:
 		setupLog.Info("No webhook certificate configured, reading it from the default directory")
 	}
 
@@ -299,17 +303,18 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Setup webhooks (always enabled for validation/defaulting with TLS)
-	setupLog.Info("Setting up webhooks with TLS")
-	if err := webhookv1.SetupLynqHubWebhookWithManager(mgr); err != nil {
-		setupLog.Error(err, "unable to create webhook", "webhook", "LynqHub")
-		os.Exit(1)
+	if enableWebhooks {
+		setupLog.Info("Setting up webhooks with TLS")
+		if err := webhookv1.SetupLynqHubWebhookWithManager(mgr); err != nil {
+			setupLog.Error(err, "unable to create webhook", "webhook", "LynqHub")
+			os.Exit(1)
+		}
+		if err := webhookv1.SetupLynqFormWebhookWithManager(mgr); err != nil {
+			setupLog.Error(err, "unable to create webhook", "webhook", "LynqForm")
+			os.Exit(1)
+		}
+		// +kubebuilder:scaffold:builder
 	}
-	if err := webhookv1.SetupLynqFormWebhookWithManager(mgr); err != nil {
-		setupLog.Error(err, "unable to create webhook", "webhook", "LynqForm")
-		os.Exit(1)
-	}
-	// +kubebuilder:scaffold:builder
 
 	if metricsCertWatcher != nil {
 		setupLog.Info("Adding metrics certificate watcher to manager")
@@ -344,10 +349,12 @@ func main() {
 		setupLog.Error(err, "unable to set up ready check")
 		os.Exit(1)
 	}
-	// Out of the Service until the webhook server answers TLS, which it cannot without a certificate.
-	if err := mgr.AddReadyzCheck("webhook", mgr.GetWebhookServer().StartedChecker()); err != nil {
-		setupLog.Error(err, "unable to set up webhook ready check")
-		os.Exit(1)
+	if enableWebhooks {
+		// Keep the pod out of the Service until the webhook server answers TLS.
+		if err := mgr.AddReadyzCheck("webhook", mgr.GetWebhookServer().StartedChecker()); err != nil {
+			setupLog.Error(err, "unable to set up webhook ready check")
+			os.Exit(1)
+		}
 	}
 
 	setupLog.Info("starting manager")

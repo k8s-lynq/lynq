@@ -1,7 +1,7 @@
 ---
 title: "Lokale Entwicklung"
 description: "Lynq lokal bauen und testen: Voraussetzungen, lokaler Cluster, make-Targets und E2E-Tests mit kind."
-source: "f4854566a6f9"
+source: "6c7d5ec3aca4"
 ---
 Mit `make` baust und testest du Lynq auf deinem Rechner gegen einen lokalen Cluster. Die E2E-Suite läuft auf einem kind-Cluster, den sie selbst anlegt.
 
@@ -48,12 +48,12 @@ make install
 make run
 
 # Run with debug logging (make run takes no flags; this skips its generate steps)
-go run ./cmd/main.go --zap-log-level=debug
+ENABLE_WEBHOOKS=false go run ./cmd/main.go --zap-log-level=debug
 ```
 
 <Callout type="warn" title="Grenzen des lokalen Betriebs">
 
-Mit `make run` läuft der Operator außerhalb des Clusters. Weil dort TLS-Zertifikate fehlen, laufen die Webhooks nicht:
+`make run` setzt `ENABLE_WEBHOOKS=false`. Der API-Server ruft Lynqs Admission-Webhooks über einen Service im Cluster auf. Dieser Service erreicht den Operator auf deinem Rechner nicht. Im Cluster kann der Operator mit `--webhook-cert-secret` sein eigenes Zertifikat ausstellen und erneuern.
 
 - **Keine Validierung durch Webhooks**: Eine ungültige LynqForm wird angenommen und scheitert erst beim Abgleich. Das CRD-Schema wird weiterhin geprüft.
 - **Keine Standardwerte durch Webhooks**: Standardwerte aus dem CRD-Schema (`+kubebuilder:default` in `api/v1/common_types.go`) gelten weiterhin. Standardwerte, die nur der Defaulting-Webhook setzt, fehlen.
@@ -593,7 +593,7 @@ make lint
 kubectl logs -n lynq-system -l control-plane=controller-manager -f
 
 # 6. Test changes
-kubectl apply -f config/samples/
+kubectl apply -k config/samples
 
 # 7. Verify results
 kubectl get lynqnodes
@@ -672,7 +672,7 @@ make run
 
 <Callout type="warn" title="Grenzen">
 
-- Die Webhooks laufen nicht: Für ihre TLS-Zertifikate muss der Operator im Cluster laufen.
+- `make run` setzt `ENABLE_WEBHOOKS=false`, weil der Webhook-Service den lokalen Prozess nicht erreicht.
 - Keine Validierung durch Webhooks, wenn du eine Ressource anwendest. Das CRD-Schema wird weiterhin geprüft, alles andere scheitert erst beim Abgleich.
 - Keine Standardwerte durch Webhooks. Standardwerte aus dem CRD-Schema gelten weiterhin.
 - Die Laufzeitumgebung ist eine andere als im Cluster.
@@ -698,7 +698,7 @@ So testest du einen lokal laufenden Operator:
 make run
 
 # Terminal 2: Apply resources
-kubectl apply -f config/samples/
+kubectl apply -k config/samples
 kubectl get lynqnodes --watch
 
 # Terminal 3: View database changes
@@ -718,7 +718,7 @@ Starte den Operator im Debugger:
 go install github.com/go-delve/delve/cmd/dlv@latest
 
 # Run with delve
-dlv debug ./cmd/main.go -- --zap-devel=true
+ENABLE_WEBHOOKS=false dlv debug ./cmd/main.go -- --zap-devel=true
 ```
 
 Dann in Delve:
@@ -729,7 +729,7 @@ Dann in Delve:
 
 #### Logs des Operators [#debug-operator-logs]
 
-So zeigst du die Logs an und filterst sie:
+Die Logs des lokalen Operators siehst du im Terminal, in dem `make run` läuft. Für einen Operator im Cluster verwendest du `kubectl logs`.
 
 ```bash
 # Default logs
@@ -771,24 +771,26 @@ kubectl describe lynqnode acme-corp-test-template
 #### Unit-Tests [#unit-tests-1]
 
 ```bash
-# Run all tests
+# Run unit and envtest tests and write cover.out
 make test
 
-# Run with coverage
-make test-coverage
+# Read coverage by function
+go tool cover -func=cover.out
 
-# Run specific package
+# Set up envtest binaries and run the controller package
+make setup-envtest
 go test ./internal/controller/... -v
 
 # Run specific test
-go test ./internal/controller/ -run TestLynqNodeController_Reconcile -v
+go test ./internal/controller/ -run '^TestDetermineReconcileType$' -v
 ```
 
 #### Integrationstests [#integration-tests]
 
 ```bash
-# Requires running Minikube cluster
-make test-integration
+# Run the controller integration suite against the envtest API server
+make setup-envtest
+go test ./internal/controller/ -run '^TestControllers$' -v
 ```
 
 #### E2E-Tests [#e2e-testing]
@@ -843,8 +845,10 @@ Das ist etwa zehnmal so schnell wie Build und Deployment.
 
 #### 2. Logs offen lassen [#2-keep-logs-open]
 
+Bei einem lokalen Lauf siehst du die Logs im Terminal, in dem `make run` läuft.
+
 ```bash
-# In a dedicated terminal
+# For an operator deployed in the cluster
 kubectl logs -n lynq-system -l control-plane=controller-manager -f
 ```
 
@@ -894,10 +898,9 @@ vim internal/controller/lynqnode_controller.go
 make run
 
 # 3. In another terminal, apply test template
-kubectl apply -f config/samples/operator_v1_lynqform.yaml
+kubectl apply -f config/samples/lynqnodes_v1_lynqform.yaml
 
-# 4. Watch logs and verify rendered resources
-kubectl logs -n lynq-system -l control-plane=controller-manager -f
+# 4. Read logs in the make run terminal and inspect the LynqNode
 kubectl get lynqnode -o yaml | grep -A 10 "spec:"
 ```
 
@@ -933,7 +936,7 @@ make install
 ./scripts/deploy-to-minikube.sh
 
 # 5. Test with updated CRD
-kubectl apply -f config/samples/
+kubectl apply -k config/samples
 ```
 
 #### Szenario 4: Webhook-Validierung testen [#scenario-4-testing-webhook-validation]
@@ -942,7 +945,7 @@ kubectl apply -f config/samples/
 # 1. Modify webhook in internal/webhook/v1/*_webhook.go
 vim internal/webhook/v1/lynqform_webhook.go
 
-# 2. Must deploy to cluster (webhooks need TLS)
+# 2. Deploy to the cluster so the API server can call the webhooks
 ./scripts/deploy-to-minikube.sh
 
 # 3. Test invalid resource

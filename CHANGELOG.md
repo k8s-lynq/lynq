@@ -4,6 +4,9 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+### Fixed
+- `make run` sets `ENABLE_WEBHOOKS=false` so the manager starts locally without a webhook certificate. The Helm chart rejects `webhook.enabled=false` before deployment.
+
 ## [1.3.1] - 2026-12-17
 
 ### Breaking
