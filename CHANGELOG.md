@@ -4,6 +4,10 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+### Fixed
+- Lynq retries failed LynqNode status writes up to three times without waiting for the next reconcile.
+- Lynq preserves a condition’s `lastTransitionTime` when only its `reason` or `message` changes.
+
 ## [1.3.1] - 2026-12-17
 
 ### Breaking

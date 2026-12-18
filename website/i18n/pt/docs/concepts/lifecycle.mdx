@@ -1,7 +1,7 @@
 ---
 title: "Ciclo de vida dos recursos"
 description: "Como o Lynq acompanha os recursos por dentro: labels de rastreamento, marcadores de órfão, finalizers, recursos em outros namespaces e predicates de watch."
-source: "098751bba41a"
+source: "847823962ca1"
 ---
 O Lynq rastreia os recursos que gerencia com labels, annotations, owner references e finalizers. É assim que ele limpa, mantém e volta a gerenciar recursos, inclusive em outros namespaces.
 
@@ -216,6 +216,8 @@ Os dois usam o mesmo predicate, que deixa passar uma atualização quando muda u
 As outras atualizações são descartadas: só o `resourceVersion` mudou, uma annotation `lynq.sh/*` foi regravada ou o status de qualquer outro tipo mudou.
 
 Um LynqNode saudável é verificado no ciclo de reaplicação forçada de 10 minutos. Enquanto aguarda um recurso ficar Ready ou tenta aplicá-lo de novo, a verificação ocorre a cada 30 segundos. Hooks podem antecipar a próxima verificação. Eventos de watch dos recursos filhos também disparam uma reconciliação.
+
+Se a gravação do status de um LynqNode falhar, o Lynq tenta gravá-lo até três vezes sem esperar pela próxima reconciliação. O Lynq preserva o `lastTransitionTime` de uma condição quando só o `reason` ou o `message` muda.
 
 ---
 

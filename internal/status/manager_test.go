@@ -29,9 +29,13 @@ import (
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -71,6 +75,124 @@ func TestManager_FlushesLatestUpdateAfterBacklogOnStop(t *testing.T) {
 
 	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(node), node))
 	require.Equal(t, int64(102), node.Status.ObservedGeneration)
+}
+
+func TestManager_RetriesFailedStatusWrites(t *testing.T) {
+	key := client.ObjectKey{Namespace: "default", Name: "retry"}
+	resource := schema.GroupResource{Group: lynqv1.GroupVersion.Group, Resource: "lynqnodes"}
+	unavailable := apierrors.NewServiceUnavailable("temporary status write failure")
+	conflict := apierrors.NewConflict(resource, key.Name, fmt.Errorf("stale resource version"))
+	for _, tt := range []struct {
+		name         string
+		writeError   error
+		failedWrites int
+		duringWrite  func(*Manager, *lynqv1.LynqNode)
+		afterFlush   func(*Manager, *lynqv1.LynqNode)
+		wantWrites   int
+		wantReady    metav1.ConditionStatus
+		wantReason   string
+	}{
+		{
+			name: "retry on the next flush", writeError: unavailable, failedWrites: 1, wantWrites: 2,
+			wantReady: metav1.ConditionTrue, wantReason: "AllResourcesReady",
+		},
+		{
+			name:         "retry after conflicts are exhausted",
+			writeError:   conflict,
+			failedWrites: retry.DefaultRetry.Steps, wantWrites: retry.DefaultRetry.Steps + 1,
+			wantReady: metav1.ConditionTrue, wantReason: "AllResourcesReady",
+		},
+		{
+			name: "new publish during write wins", writeError: unavailable, failedWrites: 1, wantWrites: 2,
+			duringWrite: publishWaiting,
+			wantReady:   metav1.ConditionFalse, wantReason: "WaitingForResources",
+		},
+		{
+			name: "new publish between flushes wins", writeError: unavailable, failedWrites: 1, wantWrites: 2,
+			afterFlush: publishWaiting,
+			wantReady:  metav1.ConditionFalse, wantReason: "WaitingForResources",
+		},
+		{
+			name: "discard during write prevents retry", writeError: unavailable, failedWrites: 1, wantWrites: 1,
+			duringWrite: func(m *Manager, _ *lynqv1.LynqNode) { m.Discard(key) },
+			wantReady:   metav1.ConditionFalse, wantReason: "Starting",
+		},
+		{
+			name: "discard during a conflict prevents retry", writeError: conflict, failedWrites: 1, wantWrites: 1,
+			duringWrite: func(m *Manager, _ *lynqv1.LynqNode) { m.Discard(key) },
+			wantReady:   metav1.ConditionFalse, wantReason: "Starting",
+		},
+		{
+			name: "discard between flushes prevents retry", writeError: unavailable, failedWrites: 1, wantWrites: 1,
+			afterFlush: func(m *Manager, _ *lynqv1.LynqNode) { m.Discard(key) },
+			wantReady:  metav1.ConditionFalse, wantReason: "Starting",
+		},
+		{
+			name: "not found on write drops update", writeError: apierrors.NewNotFound(resource, key.Name),
+			failedWrites: 1, wantWrites: 1, wantReady: metav1.ConditionFalse, wantReason: "Starting",
+		},
+		{
+			name: "persistent failure exhausts retries", writeError: unavailable, failedWrites: 10, wantWrites: 4,
+			wantReady: metav1.ConditionFalse, wantReason: "Starting",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			scheme := runtime.NewScheme()
+			require.NoError(t, lynqv1.AddToScheme(scheme))
+			node := &lynqv1.LynqNode{
+				ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace},
+				Status: lynqv1.LynqNodeStatus{Conditions: []metav1.Condition{{
+					Type: "Ready", Status: metav1.ConditionFalse, Reason: "Starting",
+				}}},
+			}
+			var m *Manager
+			writes := 0
+			c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(node).WithStatusSubresource(node).
+				WithInterceptorFuncs(interceptor.Funcs{
+					SubResourceUpdate: func(ctx context.Context, c client.Client, subresource string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+						writes++
+						if writes == 1 && tt.duringWrite != nil {
+							tt.duringWrite(m, node)
+						}
+						if writes <= tt.failedWrites {
+							return tt.writeError
+						}
+						return c.SubResource(subresource).Update(ctx, obj, opts...)
+					},
+				}).Build()
+			m = NewManager(c, WithFlushInterval(time.Hour))
+			t.Cleanup(m.Stop)
+
+			m.PublishReadyCondition(node, true, "AllResourcesReady", "All resources ready")
+			m.PublishObservedGeneration(node, 1)
+			m.flush(c, false)
+			if tt.afterFlush != nil {
+				tt.afterFlush(m, node)
+			}
+			m.flush(c, false)
+			if tt.wantReady == metav1.ConditionTrue {
+				require.Equal(t, tt.wantWrites, writes, "retry must write by the second flush")
+			}
+			for range 4 {
+				m.flush(c, false)
+			}
+
+			require.Equal(t, tt.wantWrites, writes)
+			current := &lynqv1.LynqNode{}
+			require.NoError(t, c.Get(t.Context(), key, current))
+			ready := meta.FindStatusCondition(current.Status.Conditions, "Ready")
+			require.NotNil(t, ready)
+			assert.Equal(t, tt.wantReady, ready.Status)
+			assert.Equal(t, tt.wantReason, ready.Reason)
+			if tt.wantReason == "WaitingForResources" {
+				assert.Zero(t, current.Status.ObservedGeneration, "a new publish supersedes the entire failed update")
+			}
+		})
+	}
+}
+
+func publishWaiting(m *Manager, node *lynqv1.LynqNode) {
+	m.PublishReadyCondition(node, false, "WaitingForResources", "Waiting for resources")
 }
 
 func TestStatusUpdate_Apply(t *testing.T) {
@@ -324,55 +446,60 @@ func TestManager_PublishAppliedResourcesSync(t *testing.T) {
 	assert.Contains(t, updated.Status.AppliedResources, "Service/default/svc1@svc1")
 }
 
-func TestManager_UpdateConditionDeduplication(t *testing.T) {
-	// Setup
+func TestManager_ConditionTransitionTime(t *testing.T) {
 	scheme := runtime.NewScheme()
-	err := lynqv1.AddToScheme(scheme)
-	require.NoError(t, err)
+	require.NoError(t, lynqv1.AddToScheme(scheme))
+	previousTime := metav1.NewTime(time.Unix(100, 0))
+	publishedTime := metav1.NewTime(time.Unix(200, 0))
 
-	node := &lynqv1.LynqNode{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test-node",
-			Namespace:  "default",
-			Generation: 1,
-		},
-		Spec: lynqv1.LynqNodeSpec{
-			UID:         "node-123",
-			TemplateRef: "test-template",
-		},
-		Status: lynqv1.LynqNodeStatus{
-			Conditions: []metav1.Condition{
-				{
-					Type:               "Ready",
-					Status:             metav1.ConditionFalse,
-					Reason:             "Progressing",
-					Message:            "Resources are being applied",
-					LastTransitionTime: metav1.Now(),
-				},
-			},
-		},
+	for _, tt := range []struct {
+		name     string
+		status   metav1.ConditionStatus
+		reason   string
+		message  string
+		wantTime metav1.Time
+	}{
+		{"new condition", metav1.ConditionFalse, "Waiting", "3/5 ready", publishedTime},
+		{"status changed", metav1.ConditionTrue, "Ready", "5/5 ready", publishedTime},
+		{"reason changed", metav1.ConditionFalse, "Reconciling", "3/5 ready", previousTime},
+		{"message changed", metav1.ConditionFalse, "Waiting", "4/5 ready", previousTime},
+		{"unchanged", metav1.ConditionFalse, "Waiting", "3/5 ready", previousTime},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			node := &lynqv1.LynqNode{ObjectMeta: metav1.ObjectMeta{Name: "test-node", Namespace: "default"}}
+			if tt.name != "new condition" {
+				node.Status.Conditions = []metav1.Condition{{
+					Type: "Ready", Status: metav1.ConditionFalse, Reason: "Waiting",
+					Message: "3/5 ready", LastTransitionTime: previousTime,
+				}}
+			}
+			c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(node).WithStatusSubresource(node).Build()
+			m := NewManager(c, WithSyncMode())
+			key := client.ObjectKeyFromObject(node)
+			require.NoError(t, c.Get(t.Context(), key, node))
+			before := node.ResourceVersion
+
+			m.Publish(StatusEvent{
+				Type:    EventConditionChanged,
+				NodeKey: key,
+				Payload: ConditionPayload{Condition: metav1.Condition{
+					Type: "Ready", Status: tt.status, Reason: tt.reason,
+					Message: tt.message, LastTransitionTime: publishedTime,
+				}},
+			})
+
+			require.NoError(t, c.Get(t.Context(), key, node))
+			require.Len(t, node.Status.Conditions, 1)
+			got := node.Status.Conditions[0]
+			assert.Equal(t, tt.status, got.Status)
+			assert.Equal(t, tt.reason, got.Reason)
+			assert.Equal(t, tt.message, got.Message)
+			assert.True(t, got.LastTransitionTime.Equal(&tt.wantTime), "transition time = %v, want %v", got.LastTransitionTime, tt.wantTime)
+			if tt.name == "unchanged" {
+				assert.Equal(t, before, node.ResourceVersion)
+			}
+		})
 	}
-
-	fakeClient := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithObjects(node).
-		WithStatusSubresource(node).
-		Build()
-
-	manager := NewManager(fakeClient, WithSyncMode())
-
-	// Update the same condition with different status
-	manager.PublishReadyCondition(node, true, "AllResourcesReady", "All resources ready")
-
-	// Verify condition was updated (not duplicated)
-	updated := &lynqv1.LynqNode{}
-	err = fakeClient.Get(context.Background(), client.ObjectKeyFromObject(node), updated)
-	require.NoError(t, err)
-
-	assert.Len(t, updated.Status.Conditions, 1)
-	assert.Equal(t, "Ready", updated.Status.Conditions[0].Type)
-	assert.Equal(t, metav1.ConditionTrue, updated.Status.Conditions[0].Status)
-	assert.Equal(t, "AllResourcesReady", updated.Status.Conditions[0].Reason)
 }
 
 func TestManager_HandleDeletedLynqNode(t *testing.T) {

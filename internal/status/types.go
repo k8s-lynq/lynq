@@ -112,7 +112,8 @@ type MetricsPayload struct {
 
 // StatusUpdate represents accumulated status changes for a single LynqNode
 type StatusUpdate struct {
-	discarded bool // guarded by the manager mutex
+	discarded    bool // guarded by the manager mutex
+	flushRetries int
 
 	// Key is the LynqNode's namespaced name
 	Key client.ObjectKey

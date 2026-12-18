@@ -1,4 +1,6 @@
 {
+  "Lynq retries failed LynqNode status writes up to three times without waiting for the next reconcile.": "LynqNode status 쓰기가 실패하면 Lynq는 다음 reconcile을 기다리지 않고 최대 3회 재시도합니다.",
+  "Lynq preserves a condition’s `lastTransitionTime` when only its `reason` or `message` changes.": "condition의 `reason`이나 `message`만 바뀌면 Lynq는 `lastTransitionTime`을 유지합니다.",
   "Resource counts in LynqHub and LynqNode events now include every resource kind declared in the LynqForm. ([#109](https://github.com/k8s-lynq/lynq/pull/109))": "LynqHub와 LynqNode 이벤트의 리소스 개수에 LynqForm에 선언된 모든 리소스 종류가 포함됩니다. ([#109](https://github.com/k8s-lynq/lynq/pull/109))",
   "Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes. ([#108](https://github.com/k8s-lynq/lynq/pull/108))": "LynqNode 삭제가 끝나면 Lynq가 해당 노드의 렌더링 캐시와 Prometheus 시계열을 정리합니다. ([#108](https://github.com/k8s-lynq/lynq/pull/108))",
   "LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change. ([#108](https://github.com/k8s-lynq/lynq/pull/108))": "LynqForm 상태를 확인할 때 해당 폼을 참조하는 LynqNode만 조회합니다. 노드 변경이 집계나 롤아웃 상태에 영향을 줄 수 있을 때 상태를 다시 확인합니다. ([#108](https://github.com/k8s-lynq/lynq/pull/108))",
