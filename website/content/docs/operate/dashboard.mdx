@@ -26,6 +26,10 @@ and the three deliberately broken LynqForms of
 
 **Overview** counts every LynqHub, LynqForm, LynqNode and resource by status.
 
+A LynqNode is Failed if it has failed resources or if Conflicted or Degraded is True. Otherwise, it is Ready when its Ready condition is True and Pending while it rolls out or recovers. A LynqForm is Failed when its rollout phase is Failed. Otherwise, Applied=True shows Ready and the other states show Pending.
+
+The topology counts failed LynqNodes for each LynqForm. The Forms list and detail show total and ready node counts. The screenshots below show the status rules from the release in which they were captured.
+
 <DashboardShot
   name="overview"
   alt="Lynq Dashboard Overview: 2 LynqHubs, both ready; 4 LynqForms, 1 ready and 3 failed; 8 LynqNodes, 3 ready and 5 failed; 14 resources, 5 ready, 4 failed and 5 pending. Below, a bar chart of status by type, a ring of node status, and the most recent hubs, forms and nodes in the customers and troubleshoot namespaces."

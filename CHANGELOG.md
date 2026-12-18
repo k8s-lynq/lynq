@@ -12,6 +12,12 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - In local mode, the Dashboard accepts only loopback Host headers. Requests that change state require JSON and an Origin matching the request URL when the header is present.
 - The Dashboard Ingress documentation now requires an authenticating proxy such as oauth2-proxy before exposure. The Dashboard has no built-in authentication.
 - `make run` sets `ENABLE_WEBHOOKS=false` so the manager starts locally without a webhook certificate. The Helm chart rejects `webhook.enabled=false` before deployment.
+- The Dashboard looks up resource policies in the LynqNode's namespace, so same-named LynqForms in different namespaces show their own policies.
+- The Dashboard builds topology and filters by LynqForm without scanning every edge for each node.
+- Overview and topology show rolling or recovering LynqNodes as Pending. Failed resources or a True Conflicted or Degraded condition take precedence over Ready.
+- The Dashboard shows a LynqForm as Failed when its rollout reports Failed. A form that has yet to become ready shows Pending.
+- Topology counts failed LynqNodes for each LynqForm, including when resources are expanded. The Forms list and detail show the total and ready counts published by LynqForm.
+- The LynqNode detail page ignores responses from earlier requests after you navigate to another node.
 
 ## [1.3.1] - 2026-12-17
 

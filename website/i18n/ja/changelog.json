@@ -1,4 +1,10 @@
 {
+  "The Dashboard looks up resource policies in the LynqNode's namespace, so same-named LynqForms in different namespaces show their own policies.": "Dashboard は LynqNode と同じ Namespace でリソースポリシーを調べます。異なる Namespace に同名の LynqForm があっても、それぞれのポリシーを表示します。",
+  "The Dashboard builds topology and filters by LynqForm without scanning every edge for each node.": "Dashboard はトポロジーを構築したり LynqForm で絞り込んだりする際、ノードごとにすべての接続を走査する処理を省きます。",
+  "Overview and topology show rolling or recovering LynqNodes as Pending. Failed resources or a True Conflicted or Degraded condition take precedence over Ready.": "Overview とトポロジーは、ロールアウト中または復旧中の LynqNode を Pending と表示します。失敗したリソースがある場合や Conflicted または Degraded 条件が True の場合は、Ready よりもそちらを優先します。",
+  "The Dashboard shows a LynqForm as Failed when its rollout reports Failed. A form that has yet to become ready shows Pending.": "Dashboard はロールアウトが Failed の LynqForm を Failed と表示します。準備中の LynqForm は Pending と表示されます。",
+  "Topology counts failed LynqNodes for each LynqForm, including when resources are expanded. The Forms list and detail show the total and ready counts published by LynqForm.": "トポロジーではリソースを展開しても、LynqForm ごとに失敗した LynqNode を数えます。フォームの一覧と詳細には、LynqForm が記録したノードの総数と Ready の数が表示されます。",
+  "The LynqNode detail page ignores responses from earlier requests after you navigate to another node.": "別の LynqNode に移動すると、詳細ページは以前のリクエストに対して遅れて届いた応答を無視します。",
   "The Dashboard API no longer serves `GET /api/v1/resources`. Use `GET /api/v1/nodes/{name}/resources` to inspect resources managed by a LynqNode.": "ダッシュボード API から `GET /api/v1/resources` を削除しました。LynqNode が管理するリソースは `GET /api/v1/nodes/{name}/resources` で確認できます。",
   "The Dashboard API now requires `namespace` on `GET /api/v1/events`. Requests without it return HTTP 400.": "ダッシュボード API の `GET /api/v1/events` に `namespace` が必須になりました。省略すると HTTP 400 を返します。",
   "In local mode, the Dashboard accepts only loopback Host headers. Requests that change state require JSON and an Origin matching the request URL when the header is present.": "ローカルモードのダッシュボードは、ループバックの Host ヘッダーのみを受け付けます。状態を変更するリクエストには JSON が必要です。Origin ヘッダーがある場合は、リクエスト URL と同じオリジンである必要があります。",

@@ -109,23 +109,18 @@ function buildHierarchy(data: TopologyData, showResources: boolean): HierarchyDa
     // Compute hub/form metrics from actual leaf statuses — bypasses stale operator metrics
     let metrics = n.metrics
     if ((n.type === 'hub' || n.type === 'form') && children.length > 0) {
-      const leaves: HierarchyDatum[] = []
+      const lynqNodes: HierarchyDatum[] = []
       const collect = (nodes: HierarchyDatum[]) => {
         for (const c of nodes) {
-          if (!c.children || c.children.length === 0) leaves.push(c)
-          else collect(c.children)
+          if (c.nodeType === 'node') lynqNodes.push(c)
+          else if (c.children) collect(c.children)
         }
       }
       collect(children)
-      // Only aggregate from LynqNode leaves (not resource leaves) to keep hub metrics stable
-      const nodeLeavesOnly = leaves.filter(l => l.nodeType === 'node')
-      const src = nodeLeavesOnly.length > 0 ? nodeLeavesOnly : leaves
-      if (src.length > 0) {
-        metrics = {
-          desired: nodeLeavesOnly.length > 0 ? src.length : (n.metrics?.desired ?? src.length),
-          ready: src.filter((l) => l.status === 'ready').length,
-          failed: src.filter((l) => l.status === 'failed').length,
-        }
+      metrics = {
+        desired: lynqNodes.length,
+        ready: lynqNodes.filter((node) => node.status === 'ready').length,
+        failed: lynqNodes.filter((node) => node.status === 'failed').length,
       }
     }
 

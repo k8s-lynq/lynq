@@ -1,4 +1,10 @@
 {
+  "The Dashboard looks up resource policies in the LynqNode's namespace, so same-named LynqForms in different namespaces show their own policies.": "대시보드는 LynqNode와 같은 네임스페이스에서 리소스 정책을 조회합니다. 다른 네임스페이스에 이름이 같은 LynqForm이 있어도 각각의 정책이 표시됩니다.",
+  "The Dashboard builds topology and filters by LynqForm without scanning every edge for each node.": "대시보드는 토폴로지를 구성하거나 LynqForm으로 필터링할 때 노드마다 모든 연결을 다시 탐색하지 않습니다.",
+  "Overview and topology show rolling or recovering LynqNodes as Pending. Failed resources or a True Conflicted or Degraded condition take precedence over Ready.": "Overview와 토폴로지는 롤아웃 중이거나 복구 중인 LynqNode를 Pending으로 표시합니다. 실패한 리소스가 있거나 Conflicted 또는 Degraded 조건이 True이면 Ready보다 우선합니다.",
+  "The Dashboard shows a LynqForm as Failed when its rollout reports Failed. A form that has yet to become ready shows Pending.": "대시보드는 롤아웃 상태가 Failed인 LynqForm을 Failed로 표시합니다. 아직 준비 중인 폼은 Pending으로 표시합니다.",
+  "Topology counts failed LynqNodes for each LynqForm, including when resources are expanded. The Forms list and detail show the total and ready counts published by LynqForm.": "토폴로지는 리소스를 펼쳐도 LynqForm별로 실패한 LynqNode를 집계합니다. 폼 목록과 상세 페이지에는 LynqForm이 기록한 전체 노드 수와 준비된 노드 수가 표시됩니다.",
+  "The LynqNode detail page ignores responses from earlier requests after you navigate to another node.": "다른 LynqNode로 이동하면 상세 페이지는 이전 요청에서 늦게 도착한 응답을 무시합니다.",
   "The Dashboard API no longer serves `GET /api/v1/resources`. Use `GET /api/v1/nodes/{name}/resources` to inspect resources managed by a LynqNode.": "대시보드 API에서 `GET /api/v1/resources`를 제거했습니다. LynqNode가 관리하는 리소스는 `GET /api/v1/nodes/{name}/resources`로 조회하세요.",
   "The Dashboard API now requires `namespace` on `GET /api/v1/events`. Requests without it return HTTP 400.": "대시보드 API의 `GET /api/v1/events`에는 이제 `namespace`가 필요합니다. 빠지면 HTTP 400을 반환합니다.",
   "In local mode, the Dashboard accepts only loopback Host headers. Requests that change state require JSON and an Origin matching the request URL when the header is present.": "로컬 모드에서 대시보드는 루프백 Host 헤더만 허용합니다. 상태를 바꾸는 요청에는 JSON이 필요하며, Origin 헤더가 있으면 요청 URL과 일치해야 합니다.",

@@ -1,4 +1,10 @@
 {
+  "The Dashboard looks up resource policies in the LynqNode's namespace, so same-named LynqForms in different namespaces show their own policies.": "Dashboard 在 LynqNode 所在的命名空间中查找资源策略。不同命名空间中同名的 LynqForm 会显示各自的策略。",
+  "The Dashboard builds topology and filters by LynqForm without scanning every edge for each node.": "Dashboard 构建拓扑或按 LynqForm 筛选时，无需为每个节点逐一遍历所有连线。",
+  "Overview and topology show rolling or recovering LynqNodes as Pending. Failed resources or a True Conflicted or Degraded condition take precedence over Ready.": "Overview 和拓扑会把正在滚动更新或恢复中的 LynqNode 显示为 Pending。如果存在失败的资源，或 Conflicted、Degraded 条件为 True，则优先判定为 Failed。",
+  "The Dashboard shows a LynqForm as Failed when its rollout reports Failed. A form that has yet to become ready shows Pending.": "如果滚动更新的状态为 Failed，Dashboard 会将 LynqForm 显示为 Failed。仍在准备中的 LynqForm 显示为 Pending。",
+  "Topology counts failed LynqNodes for each LynqForm, including when resources are expanded. The Forms list and detail show the total and ready counts published by LynqForm.": "即使展开资源，拓扑仍按 LynqForm 统计失败的 LynqNode。表单列表和详情页显示 LynqForm 发布的节点总数和就绪数。",
+  "The LynqNode detail page ignores responses from earlier requests after you navigate to another node.": "切换到另一个 LynqNode 后，详情页会忽略此前请求迟到的响应。",
   "The Dashboard API no longer serves `GET /api/v1/resources`. Use `GET /api/v1/nodes/{name}/resources` to inspect resources managed by a LynqNode.": "Dashboard API 已移除 `GET /api/v1/resources`。使用 `GET /api/v1/nodes/{name}/resources` 查看 LynqNode 管理的资源。",
   "The Dashboard API now requires `namespace` on `GET /api/v1/events`. Requests without it return HTTP 400.": "Dashboard API 的 `GET /api/v1/events` 现在必须提供 `namespace`。缺少该参数时返回 HTTP 400。",
   "In local mode, the Dashboard accepts only loopback Host headers. Requests that change state require JSON and an Origin matching the request URL when the header is present.": "本地模式下，Dashboard 只接受指向回环地址的 Host 请求头。更改状态的请求必须使用 JSON。如果带有 Origin 请求头，其来源必须与请求 URL 一致。",

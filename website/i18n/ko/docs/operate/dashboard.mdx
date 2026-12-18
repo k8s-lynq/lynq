@@ -1,7 +1,7 @@
 ---
 title: "대시보드"
 description: "LynqHub, LynqForm, LynqNode의 연결 관계와 리소스 상태를 30초마다 갱신해 보여 주는 읽기 전용 웹 UI, Lynq 대시보드를 설치하고 설정하는 방법."
-source: "47cc9884ce36"
+source: "8879a1b651fc"
 ---
 Lynq 대시보드는 Hub → Form → Node의 연결 관계와 리소스 상태를 보여 주는 웹 UI입니다. Degraded인 LynqNode를 찾고, 원인이 된 리소스까지 바로 확인할 수 있습니다.
 
@@ -25,6 +25,10 @@ Docker로 실행하면 약 2분, Kubernetes 클러스터에 배포하면 약 10�
 이 3개는 일부러 문제가 생기게 만든 예제입니다.
 
 **Overview**는 전체 LynqHub, LynqForm, LynqNode, 리소스의 수를 상태별로 보여 줍니다.
+
+실패한 리소스가 있거나 Conflicted 또는 Degraded 조건이 True이면 LynqNode는 Failed입니다. 그 외에는 Ready 조건이 True이면 Ready, 롤아웃 중이거나 복구 중이면 Pending입니다. LynqForm은 롤아웃 단계가 Failed이면 Failed입니다. 그 외에는 Applied=True이면 Ready, 나머지는 Pending입니다.
+
+토폴로지는 LynqForm마다 실패한 LynqNode 수를 집계합니다. 폼 목록과 상세 페이지에는 전체 노드 수와 준비된 노드 수가 표시됩니다. 아래 스크린샷에는 캡처 당시 릴리스의 상태 판정 기준이 반영되어 있습니다.
 
 <DashboardShot
   name="overview"

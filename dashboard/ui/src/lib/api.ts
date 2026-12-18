@@ -127,11 +127,6 @@ export const eventsApi = {
       `/events?name=${encodeURIComponent(name)}&namespace=${encodeURIComponent(namespace)}`
     ),
 
-  // Polling endpoint for node events (legacy, kept for compatibility)
-  getNodeEvents: (name: string, namespace?: string) =>
-    fetchApi<{ items: KubernetesEvent[] }>(
-      `/nodes/${name}/events${namespace ? `?namespace=${namespace}` : ''}`
-    ),
 }
 
 // Health API

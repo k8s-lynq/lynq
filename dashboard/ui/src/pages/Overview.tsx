@@ -19,6 +19,9 @@ import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 
 import { useHubs, useHubPolling } from '@/contexts/HubContext'
 import { useForms, useFormPolling } from '@/contexts/FormContext'
 import { useNodes, useNodePolling } from '@/contexts/NodeContext'
+import { getFormStatus } from '@/lib/form-status'
+import { getNodeStatus } from '@/lib/node-status'
+import type { LynqHub } from '@/types/lynq'
 
 function KPICard({
   title,
@@ -175,29 +178,28 @@ function HealthOverviewChart({ data }: { data: { name: string; ready: number; fa
   )
 }
 
-function getStatus(conditions?: { type: string; status: string }[]): 'ready' | 'failed' | 'pending' {
-  if (!conditions) return 'pending'
-  const readyCondition = conditions.find(
-    (c) => c.type === 'Ready' || c.type === 'Applied'
-  )
+function getHubStatus(hub: LynqHub): 'ready' | 'failed' | 'pending' {
+  const readyCondition = hub.status?.conditions?.find((c) => c.type === 'Ready')
   if (!readyCondition) return 'pending'
   if (readyCondition.status === 'True') return 'ready'
   if (readyCondition.status === 'False') return 'failed'
   return 'pending'
 }
 
-function RecentItemsList<T extends { metadata: { name: string; namespace: string; creationTimestamp?: string }; status?: { conditions?: { type: string; status: string }[] } }>({
+function RecentItemsList<T extends { metadata: { name: string; namespace: string; creationTimestamp?: string } }>({
   items,
   titleKey,
   icon: Icon,
   basePath,
   emptyMessage,
+  getStatus,
 }: {
   items: T[]
   titleKey: string
   icon: React.ComponentType<{ size?: number; className?: string }>
   basePath: string
   emptyMessage: string
+  getStatus: (item: T) => 'ready' | 'failed' | 'pending'
 }) {
   const navigate = useNavigate()
   const { t } = useTranslation()
@@ -244,7 +246,7 @@ function RecentItemsList<T extends { metadata: { name: string; namespace: string
         ) : (
           <div className="space-y-2">
             {recentItems.map((item) => {
-              const status = getStatus(item.status?.conditions)
+              const status = getStatus(item)
               return (
                 <div
                   key={`${item.metadata.namespace}-${item.metadata.name}`}
@@ -291,30 +293,18 @@ export function Overview() {
     ).length,
   }
 
-  // Calculate form stats (LynqForm uses 'Applied' condition instead of 'Ready')
+  const formStatuses = forms.map(getFormStatus)
   const formStats = {
     total: forms.length,
-    ready: forms.filter(
-      (f) => f.status?.conditions?.some((c) =>
-        (c.type === 'Ready' || c.type === 'Applied') && c.status === 'True'
-      )
-    ).length,
-    failed: forms.filter(
-      (f) => f.status?.conditions?.some((c) =>
-        (c.type === 'Ready' || c.type === 'Applied') && c.status === 'False'
-      )
-    ).length,
+    ready: formStatuses.filter((status) => status === 'ready').length,
+    failed: formStatuses.filter((status) => status === 'failed').length,
   }
 
-  // Calculate node stats
+  const nodeStatuses = nodes.map(getNodeStatus)
   const nodeStats = {
     total: nodes.length,
-    ready: nodes.filter(
-      (n) => n.status?.conditions?.some((c) => c.type === 'Ready' && c.status === 'True')
-    ).length,
-    failed: nodes.filter(
-      (n) => n.status?.conditions?.some((c) => c.type === 'Ready' && c.status === 'False')
-    ).length,
+    ready: nodeStatuses.filter((status) => status === 'ready').length,
+    failed: nodeStatuses.filter((status) => status === 'failed').length,
   }
 
   // Calculate resource stats from nodes
@@ -468,6 +458,7 @@ export function Overview() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <RecentItemsList
           items={hubs}
+          getStatus={getHubStatus}
           titleKey="overview.recentHubs"
           icon={IconDatabase}
           basePath="hubs"
@@ -475,6 +466,7 @@ export function Overview() {
         />
         <RecentItemsList
           items={forms}
+          getStatus={getFormStatus}
           titleKey="overview.recentForms"
           icon={IconFileCode}
           basePath="forms"
@@ -482,6 +474,7 @@ export function Overview() {
         />
         <RecentItemsList
           items={nodes}
+          getStatus={getNodeStatus}
           titleKey="overview.recentNodes"
           icon={IconBox}
           basePath="nodes"

@@ -115,8 +115,8 @@ export interface LynqFormSpec {
 export interface LynqFormStatus {
   totalNodes: number
   readyNodes: number
-  failedNodes: number
   rollout?: {
+    phase?: 'Idle' | 'InProgress' | 'Failed' | 'Complete'
     inProgress: boolean
     updatedNodes: number
     totalNodes: number

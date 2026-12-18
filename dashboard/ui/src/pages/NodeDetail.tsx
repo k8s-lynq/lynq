@@ -150,25 +150,34 @@ export function NodeDetail() {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const fetchData = async () => {
-    if (!name) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await nodeApi.get(name, namespace);
-      setNode(data);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : t("nodes.errorLoadingNode")
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [refreshCount, setRefreshCount] = useState(0);
 
   useEffect(() => {
-    fetchData();
-  }, [name, namespace]);
+    if (!name) return;
+    let stale = false;
+
+    async function fetchData(nodeName: string) {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await nodeApi.get(nodeName, namespace);
+        if (!stale) setNode(data);
+      } catch (err) {
+        if (!stale) {
+          setError(
+            err instanceof Error ? err.message : t("nodes.errorLoadingNode")
+          );
+        }
+      } finally {
+        if (!stale) setLoading(false);
+      }
+    }
+
+    void fetchData(name);
+    return () => {
+      stale = true;
+    };
+  }, [name, namespace, refreshCount, t]);
 
   const handleCopyData = async () => {
     if (!node) return;
@@ -273,7 +282,7 @@ export function NodeDetail() {
         <Button
           variant="outline"
           size="sm"
-          onClick={fetchData}
+          onClick={() => setRefreshCount((count) => count + 1)}
           disabled={loading}
         >
           <IconRefresh
