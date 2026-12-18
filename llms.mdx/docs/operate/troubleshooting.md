@@ -218,7 +218,7 @@ A dependent resource is in one of two states:
   kubectl get deployment <dep-name> -o jsonpath='{.status.conditions[?(@.type=="Available")].status}'
   ```
 
-- **Skipped (`DependencySkipped` event)**: a dependency failed (apply error or timeout). Fix the failing dependency first, or set `skipOnDependencyFailure: false` on the dependent resource so it is applied anyway.
+- **Skipped (`DependencySkipped` event)**: a dependency failed (apply error or timeout). Fix the failing dependency first, or set `skipOnDependencyFailure: false` on the dependent resource so it is applied anyway. With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.
 
 ## Readiness / Degraded Nodes [#readiness--degraded-nodes]
 
@@ -242,7 +242,7 @@ kubectl get deployment <name> -o jsonpath='{.spec.replicas} desired, {.status.up
 kubectl logs deployment/<name> --tail=30
 
 # Jobs
-kubectl get job <name> -o jsonpath='{.status.succeeded}'
+kubectl get job <name> -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}'
 
 # General pod status
 kubectl get pods -l lynq.sh/node=<lynqnode-name>

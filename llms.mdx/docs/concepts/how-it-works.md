@@ -156,7 +156,7 @@ services:
     waitForReady: true
 ```
 
-Lynq builds a DAG from `dependIds`, rejects cycles, sorts the resources topologically and applies them in that order. A resource whose dependency is not Ready yet waits, with no event. A resource whose dependency failed follows `skipOnDependencyFailure`.
+Lynq builds a DAG from `dependIds`, rejects cycles, sorts the resources topologically and applies them in that order. A resource whose dependency is not Ready yet waits, with no event. A resource whose dependency failed follows `skipOnDependencyFailure`. With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.
 
 ### Orphan Resource Management [#orphan-resource-management]
 

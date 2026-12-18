@@ -128,7 +128,7 @@ Array of `id` values that must be applied (and ready, if `waitForReady: true`) b
 Controls what happens when a dependency **fails** (apply error or timeout — not just "not ready yet").
 
 - `true` (default): Skip this resource and emit a `DependencySkipped` event.
-- `false`: Apply this resource regardless, emit `DependencyFailedButProceeding`.
+- `false`: Apply after any dependencies that are still progressing become Ready. Lynq emits `DependencyFailedButProceeding` when it proceeds despite a failure.
 
 Note: a dependency that is still starting up (not yet ready) silently **blocks** dependents — no skip event is emitted and `skipOnDependencyFailure` does not apply until the dependency transitions to failed.
 

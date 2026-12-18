@@ -204,7 +204,7 @@ deployments:
 The two values:
 
 - `true` (default): the resource is skipped if any dependency fails.
-- `false`: the resource is created even if a dependency fails.
+- `false`: Tolerate failed dependencies and wait for any that are still progressing.
 
 ### Understanding Blocking vs Failed Dependencies [#understanding-blocking-vs-failed-dependencies]
 
@@ -275,7 +275,7 @@ Skip when the resource cannot work without its dependency and would only fail on
 
 ### When NOT to Skip [#when-not-to-skip]
 
-Set `skipOnDependencyFailure: false` for resources that should be created whatever state their dependencies are in:
+Set `skipOnDependencyFailure: false` for resources that should tolerate a failed dependency:
 
 ```yaml
 deployments:
@@ -503,7 +503,7 @@ Definitions of the terms these docs use. Most link to the page that explains the
 
 **activate**: the column that decides whether a row provisions resources. Accepted truthy values: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Everything else (including `NULL`) is inactive. → [Datasource Configuration](/docs/guides/datasource)
 
-**appliedResources**: a LynqNode `status` field that lists every managed resource as `kind/namespace/name@id`. Lynq uses it to find orphans: resources in `appliedResources` but not in the current template become orphans.
+**appliedResources**: a LynqNode `status` field that lists every managed resource as `apiVersion|kind/namespace/name@id`. Lynq uses it to find orphans: resources in `appliedResources` but not in the current template become orphans.
 
 ---
 
@@ -624,7 +624,7 @@ Definitions of the terms these docs use. Most link to the page that explains the
 
 **Server-Side Apply (SSA)**: the Kubernetes API mechanism for declarative updates that tracks a field manager per field. SSA is Lynq's default apply method. Each controller owns only the fields it sets.
 
-**skipOnDependencyFailure**: a boolean field on `TResource` (default `true`). When `true`, the resource is skipped if any of its dependencies failed. When `false`, it is applied anyway.
+**skipOnDependencyFailure**: a boolean field on `TResource` (default `true`). When `true`, the resource is skipped if any of its dependencies failed. With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.
 
 **syncInterval**: the LynqHub field that sets how often the database is polled. Use a positive integer without leading zeros followed by `s`, `m` or `h`. Default: `30s`. → [Datasource Configuration](/docs/guides/datasource)
 
@@ -819,7 +819,7 @@ services:
     waitForReady: true
 ```
 
-Lynq builds a DAG from `dependIds`, rejects cycles, sorts the resources topologically and applies them in that order. A resource whose dependency is not Ready yet waits, with no event. A resource whose dependency failed follows `skipOnDependencyFailure`.
+Lynq builds a DAG from `dependIds`, rejects cycles, sorts the resources topologically and applies them in that order. A resource whose dependency is not Ready yet waits, with no event. A resource whose dependency failed follows `skipOnDependencyFailure`. With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.
 
 ### Orphan Resource Management [#orphan-resource-management]
 
@@ -1222,22 +1222,24 @@ Other updates are dropped: a `resourceVersion` change alone, a rewrite of a `lyn
 
 A healthy LynqNode uses the 10-minute force-reapply cycle for periodic checks. A node that is waiting for readiness or retrying a resource uses a 30-second interval. Hooks can request an earlier check. Child-resource watch events also trigger a reconcile.
 
+Lynq counts a Job as Ready only when the Job reports `Complete=True`.
+
 ---
 
 ## appliedResources Format [#appliedresources-format]
 
 `LynqNode.status.appliedResources` tracks all successfully applied resources for orphan detection.
 
-Format per entry: `Kind/Namespace/Name@id`
+Format per entry: `apiVersion|kind/namespace/name@id`
 
 Examples:
 ```
-Deployment/default/acme-app@deploy-main
-Service/default/acme-svc@svc-main
-Namespace/acme-ns@ns-main
+apps/v1|Deployment/default/acme-app@deploy-main
+v1|Service/default/acme-svc@svc-main
+v1|Namespace/default/acme-ns@ns-main
 ```
 
-The controller compares each recorded kind, namespace and name with the current template. A change to `id` alone keeps the object in place. If Lynq cannot read the recorded deletion policy of a removed resource, it retries cleanup.
+The API group, kind, namespace and name identify the object. Changing the ID or the version within the same group preserves it. Older entries omit the API version prefix. If Lynq cannot read the recorded deletion policy of a removed resource, it retries cleanup.
 
 ## Template Evolution [#template-evolution]
 
@@ -1371,6 +1373,8 @@ jobs:
 ```
 
 Lynq adds the annotation `lynq.sh/created-once: "true"` to track creation. Use `Once` for anything that must run exactly once per node, such as init Jobs and bootstrap scripts. A migration that must run before every change of the node belongs in a [`preApply` hook](/docs/concepts/lifecycle-hooks), and cleanup outside the cluster when the row goes away in a `postDelete` hook.
+
+An existing resource with the `created-once` annotation is never reapplied. With `waitForReady: true`, Lynq still checks its readiness.
 
 ## DeletionPolicy [#deletionpolicy]
 
@@ -4699,7 +4703,7 @@ persistentVolumeClaims:
 ### Delete and Recreate Scenario [#delete-and-recreate-scenario]
 
 <Callout type="warn" title="CreationPolicy=Once Limitation">
-With `creationPolicy: Once`, the operator skips any resource that has the `created-once` annotation. When the LynqNode is recreated:
+An existing resource with the `created-once` annotation is never reapplied. With `waitForReady: true`, Lynq still checks its readiness. When the LynqNode is recreated:
 
 - The resource is not re-adopted.
 - The orphan markers stay on it.
@@ -11688,7 +11692,7 @@ A dependent resource is in one of two states:
   kubectl get deployment <dep-name> -o jsonpath='{.status.conditions[?(@.type=="Available")].status}'
   ```
 
-- **Skipped (`DependencySkipped` event)**: a dependency failed (apply error or timeout). Fix the failing dependency first, or set `skipOnDependencyFailure: false` on the dependent resource so it is applied anyway.
+- **Skipped (`DependencySkipped` event)**: a dependency failed (apply error or timeout). Fix the failing dependency first, or set `skipOnDependencyFailure: false` on the dependent resource so it is applied anyway. With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.
 
 ## Readiness / Degraded Nodes [#readiness--degraded-nodes]
 
@@ -11712,7 +11716,7 @@ kubectl get deployment <name> -o jsonpath='{.spec.replicas} desired, {.status.up
 kubectl logs deployment/<name> --tail=30
 
 # Jobs
-kubectl get job <name> -o jsonpath='{.status.succeeded}'
+kubectl get job <name> -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}'
 
 # General pod status
 kubectl get pods -l lynq.sh/node=<lynqnode-name>
@@ -12610,7 +12614,7 @@ Array of `id` values that must be applied (and ready, if `waitForReady: true`) b
 Controls what happens when a dependency **fails** (apply error or timeout — not just "not ready yet").
 
 - `true` (default): Skip this resource and emit a `DependencySkipped` event.
-- `false`: Apply this resource regardless, emit `DependencyFailedButProceeding`.
+- `false`: Apply after any dependencies that are still progressing become Ready. Lynq emits `DependencyFailedButProceeding` when it proceeds despite a failure.
 
 Note: a dependency that is still starting up (not yet ready) silently **blocks** dependents — no skip event is emitted and `skipOnDependencyFailure` does not apply until the dependency transitions to failed.
 
@@ -13072,8 +13076,8 @@ status:
   skippedResourceIds: []string       # IDs of skipped resources
 
   appliedResources: []string         # Current set of tracked resources
-                                     # Format: "Kind/namespace/name@id"
-                                     # Example: "Deployment/default/acme-app@app"
+                                     # Format: "apiVersion|kind/namespace/name@id"
+                                     # Example: "apps/v1|Deployment/default/acme-app@app"
 
   lastFullReconcileAt: timestamp     # Baseline used to schedule the next
                                      # periodic force-reapply (drift correction).
@@ -13160,10 +13164,10 @@ What each reason means and what to do about it: [LynqNode condition reasons](/do
 
 ## `appliedResources` [#appliedresources]
 
-Tracks every resource currently under management. Format: `Kind/namespace/name@id`.
+Tracks every resource currently under management. Format: `apiVersion|kind/namespace/name@id`. Older entries omit the API version prefix.
 
 ```
-["Deployment/default/acme-app@app", "Service/default/acme-svc@svc"]
+["apps/v1|Deployment/default/acme-app@app", "v1|Service/default/acme-svc@svc"]
 ```
 
 Lynq compares this list against the current template on each reconcile. Resources in `appliedResources` but not in the current template are treated as orphans and handled per their stored `deletionPolicy` annotation.

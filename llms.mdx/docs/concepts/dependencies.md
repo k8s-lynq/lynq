@@ -204,7 +204,7 @@ deployments:
 The two values:
 
 - `true` (default): the resource is skipped if any dependency fails.
-- `false`: the resource is created even if a dependency fails.
+- `false`: Tolerate failed dependencies and wait for any that are still progressing.
 
 ### Understanding Blocking vs Failed Dependencies [#understanding-blocking-vs-failed-dependencies]
 
@@ -275,7 +275,7 @@ Skip when the resource cannot work without its dependency and would only fail on
 
 ### When NOT to Skip [#when-not-to-skip]
 
-Set `skipOnDependencyFailure: false` for resources that should be created whatever state their dependencies are in:
+Set `skipOnDependencyFailure: false` for resources that should tolerate a failed dependency:
 
 ```yaml
 deployments:

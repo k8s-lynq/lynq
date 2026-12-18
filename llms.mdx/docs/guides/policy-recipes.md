@@ -79,7 +79,7 @@ persistentVolumeClaims:
 ### Delete and Recreate Scenario [#delete-and-recreate-scenario]
 
 <Callout type="warn" title="CreationPolicy=Once Limitation">
-With `creationPolicy: Once`, the operator skips any resource that has the `created-once` annotation. When the LynqNode is recreated:
+An existing resource with the `created-once` annotation is never reapplied. With `waitForReady: true`, Lynq still checks its readiness. When the LynqNode is recreated:
 
 - The resource is not re-adopted.
 - The orphan markers stay on it.
