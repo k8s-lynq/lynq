@@ -1,7 +1,7 @@
 ---
 title: "Référence de l’API LynqForm"
 description: "La CRD LynqForm : hubId, listes de ressources, champs de TResource, ordre des dépendances, creationPolicy et deletionPolicy."
-source: "8254166e477d"
+source: "ab76c8bc1b79"
 ---
 **Kind :** `LynqForm`  
 **Version d’API :** `operator.lynq.sh/v1`  
@@ -131,7 +131,7 @@ Liste des `id` qui doivent être appliqués (et prêts, si `waitForReady: true`)
 Que faire quand une dépendance **échoue**, c’est-à-dire quand son apply échoue ou qu’elle dépasse son délai. Une dépendance pas encore prête n’est pas en échec.
 
 - `true` (par défaut) : ignorer cette ressource et émettre un événement `DependencySkipped`.
-- `false` : appliquer quand même cette ressource et émettre `DependencyFailedButProceeding`.
+- `false` : Lynq applique la ressource lorsque les dépendances qui démarrent encore sont Ready. S’il poursuit malgré un échec, il émet `DependencyFailedButProceeding`.
 
 Tant qu’une dépendance démarre, elle **bloque** sans bruit les ressources qui en dépendent. Aucun événement n’est émis, et `skipOnDependencyFailure` n’entre en jeu que si elle passe en échec.
 

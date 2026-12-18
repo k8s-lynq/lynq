@@ -566,6 +566,9 @@ func (c *Client) ListOrphanedResources(ctx context.Context, namespace string) (*
 
 // ListEvents lists Kubernetes events for a specific object
 func (c *Client) ListEvents(ctx context.Context, namespace, involvedObjectName string) (*unstructured.UnstructuredList, error) {
+	if namespace == "" {
+		return nil, fmt.Errorf("namespace is required for events")
+	}
 	active := c.snapshot()
 	if active.dynamic == nil {
 		return nil, fmt.Errorf("kubernetes client not initialized - no context selected")
@@ -576,8 +579,5 @@ func (c *Client) ListEvents(ctx context.Context, namespace, involvedObjectName s
 		opts.FieldSelector = fmt.Sprintf("involvedObject.name=%s", involvedObjectName)
 	}
 
-	if namespace == "" {
-		return active.dynamic.Resource(EventsGVR).List(ctx, opts)
-	}
 	return active.dynamic.Resource(EventsGVR).Namespace(namespace).List(ctx, opts)
 }

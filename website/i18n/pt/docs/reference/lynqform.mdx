@@ -1,7 +1,7 @@
 ---
 title: "Referência da API do LynqForm"
 description: "Referência do CRD LynqForm: hubId, arrays de recursos, campos do TResource, ordem de dependências, creationPolicy e deletionPolicy."
-source: "8254166e477d"
+source: "ab76c8bc1b79"
 ---
 **Kind:** `LynqForm`  
 **Versão da API:** `operator.lynq.sh/v1`  
@@ -131,7 +131,7 @@ Array com o `id` de cada recurso que precisa estar aplicado (e Ready, se `waitFo
 O que fazer quando uma dependência **falha** (erro de apply ou timeout, não apenas "ainda não está pronta").
 
 - `true` (padrão): pula este recurso e emite um evento `DependencySkipped`.
-- `false`: aplica este recurso mesmo assim e emite `DependencyFailedButProceeding`.
+- `false`: O Lynq aplica o recurso quando as dependências que ainda estão subindo ficam Ready. Se prosseguir apesar de uma falha, emite `DependencyFailedButProceeding`.
 
 Uma dependência que ainda está subindo **bloqueia** os dependentes em silêncio: nenhum evento é emitido, e `skipOnDependencyFailure` só entra em ação se ela falhar.
 

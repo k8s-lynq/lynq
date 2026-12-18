@@ -1,7 +1,7 @@
 ---
 title: "故障排查"
 description: "按现象诊断 Lynq 的问题：TLS 错误、LynqHub 同步失败、LynqNode 没有创建、资源生命周期问题和性能问题。"
-source: "61aeb46700c4"
+source: "486a16e294cf"
 ---
 找到与你遇到的现象对应的章节，按步骤诊断。
 
@@ -221,7 +221,7 @@ kubectl get lynqnode <name> -o jsonpath='{.status.skippedResources}'
   kubectl get deployment <dep-name> -o jsonpath='{.status.conditions[?(@.type=="Available")].status}'
   ```
 
-- **已跳过（有 `DependencySkipped` 事件）**：它的依赖失败了（应用出错或超时）。先修复失败的依赖；或者给被跳过的资源设置 `skipOnDependencyFailure: false`，依赖失败也照样应用。
+- **已跳过（有 `DependencySkipped` 事件）**：它的依赖失败了（应用出错或超时）。先修复失败的依赖；或者给被跳过的资源设置 `skipOnDependencyFailure: false`，依赖失败也照样应用。 设置 `skipOnDependencyFailure: false` 后，即使一个依赖失败，资源仍等待其他正在启动的依赖就绪。
 
 ## 未就绪与 Degraded [#readiness--degraded-nodes]
 
@@ -245,7 +245,7 @@ kubectl get deployment <name> -o jsonpath='{.spec.replicas} desired, {.status.up
 kubectl logs deployment/<name> --tail=30
 
 # Jobs
-kubectl get job <name> -o jsonpath='{.status.succeeded}'
+kubectl get job <name> -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}'
 
 # General pod status
 kubectl get pods -l lynq.sh/node=<lynqnode-name>

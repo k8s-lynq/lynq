@@ -121,7 +121,7 @@ what to check before and after, rollback, and the changes in 1.2.0 through 1.3.1
 | `image.tag` | Container image tag | `""` (uses Chart appVersion) |
 | `image.pullPolicy` | Image pull policy | `IfNotPresent` |
 | `manager.logLevel` | Log level (debug, info, error) | `info` |
-| `webhook.enabled` | Enable admission webhooks | `true` |
+| `webhook.enabled` | Required. The chart rejects `false`. | `true` |
 | `monitoring.enabled` | Enable Prometheus ServiceMonitor | `false` |
 | `rbac.create` | Create RBAC resources | `true` |
 | `serviceAccount.create` | Create ServiceAccount | `true` |
@@ -161,7 +161,7 @@ what to check before and after, rollback, and the changes in 1.2.0 through 1.3.1
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `webhook.enabled` | Enable webhooks | `true` |
+| `webhook.enabled` | Required. The chart rejects `false`. | `true` |
 | `webhook.port` | Webhook server port | `9443` |
 | `certManager.enabled` | Who issues the webhook certificate: `true` cert-manager, `false` the operator. Unset: the operator, unless the release already uses cert-manager | unset |
 | `webhook.certificate.issuerName` | With cert-manager: certificate issuer name | `selfsigned-issuer` |
@@ -175,6 +175,12 @@ what to check before and after, rollback, and the changes in 1.2.0 through 1.3.1
 | `monitoring.enabled` | Enable Prometheus ServiceMonitor | `false` |
 | `monitoring.interval` | Scrape interval | `30s` |
 | `monitoring.scrapeTimeout` | Scrape timeout | `10s` |
+
+### Dashboard Ingress
+
+The Dashboard has no built-in authentication. Put it behind an authenticating proxy
+such as oauth2-proxy before exposing it. If you enable `dashboard.ingress.enabled`,
+configure the Ingress controller to require authentication for the UI and API.
 
 ### Namespace
 
@@ -331,8 +337,7 @@ kubectl logs -n lynq-system -l control-plane=controller-manager
 
 See [Webhook certificate](https://lynq.sh/docs/operate/troubleshooting#webhook-certificate).
 
-Setting `webhook.enabled=false` does not help. The manager always registers its webhooks
-(`cmd/main.go`), and the webhook server exits at startup when it finds no certificate.
+Keep `webhook.enabled=true`. Helm rejects `false` before deployment.
 
 ### CRDs Not Installed
 

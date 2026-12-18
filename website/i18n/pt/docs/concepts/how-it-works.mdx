@@ -1,7 +1,7 @@
 ---
 title: "Arquitetura"
 description: "O Lynq tem um controller por CRD e grava todos os recursos com server-side apply. Como funcionam a reconciliação, a correção de drift, o rastreamento de recursos e os ajustes de desempenho."
-source: "fd80d030aa4f"
+source: "f49fd8a61d1b"
 ---
 O Lynq é formado por três controllers, um para cada CRD, e um motor de apply que grava todos os recursos com server-side apply. O controller do LynqHub transforma linhas em LynqNodes, e o controller do LynqNode transforma cada LynqNode em recursos.
 
@@ -161,7 +161,7 @@ services:
     waitForReady: true
 ```
 
-O Lynq monta um DAG a partir de `dependIds`, rejeita ciclos, ordena os recursos topologicamente e os aplica nessa ordem. Um recurso com uma dependência que ainda não está Ready espera, sem gerar evento. Se uma dependência falhou, vale o `skipOnDependencyFailure`.
+O Lynq monta um DAG a partir de `dependIds`, rejeita ciclos, ordena os recursos topologicamente e os aplica nessa ordem. Um recurso com uma dependência que ainda não está Ready espera, sem gerar evento. Se uma dependência falhou, vale o `skipOnDependencyFailure`. Com `skipOnDependencyFailure: false`, um recurso espera pelas dependências que ainda estão subindo, mesmo que outra tenha falhado.
 
 ### Recursos órfãos [#orphan-resource-management]
 

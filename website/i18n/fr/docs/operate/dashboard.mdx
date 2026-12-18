@@ -1,7 +1,7 @@
 ---
 title: "Dashboard"
 description: "Installer et configurer Lynq Dashboard, une interface web en lecture seule qui affiche la topologie Hub, Form et Node et l’état des ressources, actualisés toutes les 30 secondes."
-source: "2780b948aac4"
+source: "47cc9884ce36"
 ---
 Lynq Dashboard est une interface web qui affiche la topologie Hub → Form → Node et l’état des ressources. Elle sert à repérer les LynqNodes dégradés et à remonter jusqu’aux ressources en cause.
 
@@ -86,6 +86,9 @@ le nom de l’image la fait passer en `-mode local`. Le conteneur ne tourne pas 
 lui indique donc le chemin du fichier monté.
 
 Ouvrez `http://localhost:8080` dans votre navigateur.
+
+En mode local, Lynq Dashboard accepte uniquement `localhost`, `127.0.0.1` ou `[::1]` dans l’en-tête HTTP Host.
+Les requêtes qui modifient l’état exigent `Content-Type: application/json`. Si elles contiennent un en-tête `Origin`, son schéma, son hôte et son port doivent correspondre à ceux de la requête.
 
 ### Choisir un contexte [#using-a-specific-context]
 
@@ -418,6 +421,9 @@ kubectl port-forward -n lynq-system svc/lynq-dashboard 8080:80
 
 #### Ingress (production) [#ingress-production]
 
+Lynq Dashboard ne fournit pas d’authentification intégrée. Avant de l’exposer, placez-le derrière un proxy qui authentifie les requêtes, comme oauth2-proxy.
+Cet exemple dirige le trafic de l’interface et de l’API vers le port `4180` du Service `oauth2-proxy`. Configurez le proxy pour qu’il transmette les requêtes authentifiées à `http://lynq-dashboard.lynq-system.svc:80`.
+
 ```yaml
 # dashboard-ingress.yaml
 apiVersion: networking.k8s.io/v1
@@ -437,9 +443,9 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: lynq-dashboard
+                name: oauth2-proxy
                 port:
-                  number: 80
+                  number: 4180
   tls:
     - hosts:
         - lynq.example.com
@@ -501,6 +507,8 @@ dashboard:
 ```
 
 ### Activer l’Ingress [#enable-ingress]
+
+Avant d’activer l’Ingress de Helm, configurez le contrôleur Ingress pour qu’il exige une authentification par un proxy comme oauth2-proxy, pour l’interface comme pour l’API.
 
 ```bash
 helm get values lynq -n lynq-system -o yaml > lynq-values.yaml

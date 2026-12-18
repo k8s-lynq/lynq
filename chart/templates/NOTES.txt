@@ -62,17 +62,6 @@ CONFIGURATION:
 
     helm get values {{ .Release.Name }} -n {{ .Release.Namespace }} -o yaml > lynq-values.yaml
 
-{{- if not .Values.webhook.enabled }}
-⚠️  WEBHOOKS DISABLED
-    The manager always serves its webhooks and exits at startup without a certificate.
-    Enable webhooks:
-
-    helm upgrade {{ .Release.Name }} lynq/lynq -f lynq-values.yaml \
-      --set webhook.enabled=true \
-      -n {{ .Release.Namespace }}
-
-{{- end }}
-
 {{- if not .Values.monitoring.enabled }}
 ℹ️  MONITORING DISABLED
     Prometheus monitoring is currently disabled. To enable:

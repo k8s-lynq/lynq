@@ -1,7 +1,7 @@
 ---
 title: "Référence de l’API LynqNode"
 description: "La CRD LynqNode : spec généré, conditions, readyResources, appliedResources et annotations du cycle de vie."
-source: "e1766ebb0644"
+source: "7d8579e2299f"
 ---
 **Kind :** `LynqNode`  
 **Version d’API :** `operator.lynq.sh/v1`  
@@ -61,8 +61,8 @@ status:
   skippedResourceIds: []string       # IDs of skipped resources
 
   appliedResources: []string         # Current set of tracked resources
-                                     # Format: "Kind/namespace/name@id"
-                                     # Example: "Deployment/default/acme-app@app"
+                                     # Format: "apiVersion|kind/namespace/name@id"
+                                     # Example: "apps/v1|Deployment/default/acme-app@app"
 
   lastFullReconcileAt: timestamp     # Baseline used to schedule the next
                                      # periodic force-reapply (drift correction).
@@ -149,10 +149,10 @@ Le sens de chaque raison et la marche à suivre : [Raisons des conditions d’u
 
 ## `appliedResources` [#appliedresources]
 
-La liste de toutes les ressources gérées en ce moment, au format `Kind/namespace/name@id`.
+La liste de toutes les ressources gérées en ce moment, au format `apiVersion|kind/namespace/name@id`. Les anciennes entrées omettent le préfixe de version d’API.
 
 ```
-["Deployment/default/acme-app@app", "Service/default/acme-svc@svc"]
+["apps/v1|Deployment/default/acme-app@app", "v1|Service/default/acme-svc@svc"]
 ```
 
 À chaque réconciliation, Lynq compare cette liste au template actuel. Une ressource présente dans `appliedResources` mais absente du template est orpheline : Lynq la traite selon la `deletionPolicy` inscrite dans son annotation.

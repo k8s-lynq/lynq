@@ -1,7 +1,7 @@
 ---
 title: "LynqForm API 레퍼런스"
 description: "LynqForm CRD 레퍼런스입니다. hubId, 리소스 배열, TResource 필드, 의존성 순서, creationPolicy, deletionPolicy를 설명합니다."
-source: "8254166e477d"
+source: "ab76c8bc1b79"
 ---
 **Kind:** `LynqForm`  
 **API 버전:** `operator.lynq.sh/v1`  
@@ -131,7 +131,7 @@ nameTemplate: "{{ .uid }}-{{ .planId | default \"basic\" }}"
 의존 리소스가 **실패했을 때**의 동작을 정합니다. 실패란 적용 오류나 제한 시간 초과를 말하며, 아직 Ready가 아닌 상태는 실패가 아닙니다.
 
 - `true`(기본값): 이 리소스를 건너뛰고 `DependencySkipped` 이벤트를 남깁니다.
-- `false`: 그래도 이 리소스를 적용하고 `DependencyFailedButProceeding` 이벤트를 남깁니다.
+- `false`: 진행 중인 의존 리소스가 모두 Ready가 되면 적용합니다. 의존 리소스가 실패한 상태에서 적용할 때는 `DependencyFailedButProceeding` 이벤트를 남깁니다.
 
 의존 리소스가 아직 시작 중이어서 Ready가 아니면 이 리소스는 이벤트 없이 **기다립니다**. `skipOnDependencyFailure`는 의존 리소스가 실패해야 적용됩니다.
 

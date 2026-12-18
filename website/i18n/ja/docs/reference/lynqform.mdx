@@ -1,7 +1,7 @@
 ---
 title: "LynqForm API リファレンス"
 description: "LynqForm CRD の API リファレンスです。hubId、リソースの配列、TResource のフィールド、依存関係、creationPolicy、deletionPolicy を説明します。"
-source: "8254166e477d"
+source: "ab76c8bc1b79"
 ---
 **Kind**：`LynqForm`  
 **API バージョン**：`operator.lynq.sh/v1`  
@@ -131,7 +131,7 @@ nameTemplate: "{{ .uid }}-{{ .planId | default \"basic\" }}"
 依存先が**失敗**したときの動作を決めます。失敗とは適用エラーまたはタイムアウトのことで、まだ Ready になっていないだけの状態は含みません。
 
 - `true`（デフォルト）：このリソースをスキップし、`DependencySkipped` イベントを記録します。
-- `false`：このリソースを適用し、`DependencyFailedButProceeding` イベントを記録します。
+- `false`：起動中の依存先がすべて Ready になったら適用します。依存先の失敗を許容して適用する際は、`DependencyFailedButProceeding` イベントを記録します。
 
 依存先が起動中で、まだ Ready でない間は、依存するリソースを適用せずに**待ちます**。このときスキップのイベントは記録されません。`skipOnDependencyFailure` が効くのは、依存先が失敗してからです。
 

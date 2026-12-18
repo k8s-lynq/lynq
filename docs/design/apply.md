@@ -76,21 +76,24 @@ removes what a LynqForm no longer names. Code: `internal/apply/ssa.go`, `reconci
 - Labels and annotations merge in `render.Object`: `spec.metadata`, then
   `labelsTemplate`/`annotationsTemplate`, then Lynq's own keys. Setting only the templates drops
   what the user wrote in `spec.metadata`.
-- `creationPolicy: Once` marks the object `lynq.sh/created-once`; from then on it counts as Ready
-  and is never applied again.
+- `creationPolicy: Once` marks the object `lynq.sh/created-once`. Later reconciles skip the
+  write and still check the live object when `waitForReady` is enabled.
 
 ## Cleanup
 
-- `status.appliedResources` holds `kind/namespace/name@id` keys. A key the LynqForm no longer
-  produces is an orphan, removed before new resources are applied.
+- `status.appliedResources` holds `apiVersion|kind/namespace/name@id` keys. The name comes
+  from `nameTemplate` or the rendered `spec.metadata.name`. Orphan detection compares group,
+  kind, namespace and name before applying new resources. Legacy keys omit the API version and
+  match current objects by kind, namespace and name. An old key with an empty name is replaced
+  on reconcile if the resource is still in the form. If the resource was removed already,
+  there is no name to look up.
 - The deletion policy of an orphan comes from its `lynq.sh/deletion-policy` annotation: the resource
   is gone from the LynqForm, so nothing else records it.
 - `Retain` removes the tracking and adds `lynq.sh/orphaned: "true"`, `lynq.sh/orphaned-at` and
   `lynq.sh/orphaned-reason` (`RemovedFromTemplate` or `LynqNodeDeleted`). Adding the resource back
   to the LynqForm removes the markers.
 - A failed cleanup keeps its key, emits `OrphanCleanupFailed` and is retried on the next reconcile.
-  Keys record no API group: `getAPIVersionForKind` must name every typed resource kind. A raw
-  manifest of any other kind stays pending, reported but not removed.
+  Cleanup uses the recorded API version. Legacy keys fall back to `getAPIVersionForKind`.
 - Deleting a LynqNode cleans up each resource by its deletion policy, for at most 30 seconds, then
   removes the finalizer even if some cleanup failed. Delete hooks run around it
   ([lifecycle-hooks.md](lifecycle-hooks.md)).
@@ -110,6 +113,12 @@ unchanged status serialize differently closes a loop that never ends.
   Guards: `TestManager_NoWriteWhenValuesUnchanged`, `TestManager_WritesWhenValueActuallyChanges`.
 - The status manager keeps the latest value of each published field or condition per LynqNode.
   Each tick swaps the pending map and writes that batch while reconcilers fill the next one.
-  After the reconcilers stop, the manager flushes the remaining updates with an uncached reader.
-  Deletion discards pending updates for the node and suppresses metric publication from an
-  in-flight batch before removing its series.
+  It queues a failed write for up to three more flushes, including failures that exhaust the
+  immediate conflict retries. A newer publish for the same node replaces the fields it publishes
+  and gives the merged update a fresh retry budget.
+  A `NotFound` response from the read or write drops the update.
+- After the reconcilers stop, the manager flushes the remaining updates once with an uncached
+  reader. Deletion discards queued updates and suppresses retries and metric publication from
+  an in-flight batch before removing its series.
+- A condition's `lastTransitionTime` records when its `status` last changed. Changes to
+  `reason` or `message` on their own preserve that timestamp.

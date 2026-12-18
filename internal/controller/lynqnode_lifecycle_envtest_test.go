@@ -292,26 +292,23 @@ var _ = Describe("LynqNode lifecycle (envtest)", func() {
 				map[string]interface{}{"minAvailable": int64(1), "selector": map[string]interface{}{}}),
 		)
 
-		// An applied-resource key records no API group, so a raw manifest of a kind Lynq does not
-		// know cannot be looked up once it leaves the template. Its key must stay in
-		// status.appliedResources, so the cleanup is retried and stays visible, rather than the
-		// object being forgotten in the cluster.
-		It("keeps retrying, and reports, the cleanup of a removed manifest whose kind it cannot resolve", func() {
+		It("cleans up a removed raw manifest using the recorded API version", func() {
+			const apiVersion = "rbac.authorization.k8s.io/v1"
 			role := func(id, name string) lynqv1.TResource {
 				return envResource(id, name, map[string]interface{}{
-					"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "Role", "rules": []interface{}{},
+					"apiVersion": apiVersion, "kind": "Role", "rules": []interface{}{},
 				})
 			}
-			h.createNode(nodeName, uid, func(s *lynqv1.LynqNodeSpec) {
+			node := h.createNode(nodeName, uid, func(s *lynqv1.LynqNodeSpec) {
 				s.Manifests = []lynqv1.TResource{role("role-a", "uid-a-role-a"), role("role-b", "uid-a-role-b")}
 			})
-			node := h.updateNode(nodeName, func(s *lynqv1.LynqNodeSpec) { s.Manifests = s.Manifests[:1] })
 
-			removedKey := envAppliedKey("Role", h.ns, "uid-a-role-b", "role-b")
+			removedKey := apiVersion + "|Role/" + h.ns + "/uid-a-role-b@role-b"
 			Expect(node.Status.AppliedResources).To(ContainElement(removedKey))
-			Expect(h.recorder.count("OrphanCleanupFailed")).To(BeNumerically(">=", 1))
-			_, err := getUnstructured(h.ctx, "rbac.authorization.k8s.io/v1", "Role", h.ns, "uid-a-role-b")
-			Expect(err).NotTo(HaveOccurred(), "the object is still there; the key is how Lynq remembers it")
+			node = h.updateNode(nodeName, func(s *lynqv1.LynqNodeSpec) { s.Manifests = s.Manifests[:1] })
+			Expect(node.Status.AppliedResources).NotTo(ContainElement(removedKey))
+			_, err := getUnstructured(h.ctx, apiVersion, "Role", h.ns, "uid-a-role-b")
+			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "removed Role should be deleted: %v", err)
 		})
 	})
 
