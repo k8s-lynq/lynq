@@ -22,13 +22,7 @@ import {
 } from '@/components/ui/select'
 import { useForms, useFormPolling } from '@/contexts/FormContext'
 import type { LynqForm } from '@/types/lynq'
-
-function getFormStatus(form: LynqForm): 'ready' | 'pending' {
-  const isReady = form.status?.conditions?.some(
-    (c) => (c.type === 'Ready' || c.type === 'Applied') && c.status === 'True'
-  )
-  return isReady ? 'ready' : 'pending'
-}
+import { getFormStatus } from '@/lib/form-status'
 
 function getResourceTypes(form: LynqForm): string[] {
   const types: string[] = []
@@ -48,7 +42,6 @@ function getResourceTypes(form: LynqForm): string[] {
 function FormCard({ form }: { form: LynqForm }) {
   const { t } = useTranslation()
   const status = getFormStatus(form)
-  const isReady = status === 'ready'
   const resourceTypes = getResourceTypes(form)
 
   return (
@@ -63,12 +56,12 @@ function FormCard({ form }: { form: LynqForm }) {
             {t('forms.hub')}: {form.spec.hubId}
           </p>
         </div>
-        <Badge variant={status}>{isReady ? t('status.ready') : t('status.pending')}</Badge>
+        <Badge variant={status}>{t(`status.${status}`)}</Badge>
       </CardHeader>
       <CardContent>
         <div className="space-y-4">
           {/* Stats */}
-          <div className="grid grid-cols-3 gap-4 text-center">
+          <div className="grid grid-cols-2 gap-4 text-center">
             <div>
               <p className="text-2xl font-bold">
                 {form.status?.totalNodes || 0}
@@ -80,12 +73,6 @@ function FormCard({ form }: { form: LynqForm }) {
                 {form.status?.readyNodes || 0}
               </p>
               <p className="text-xs text-muted-foreground">{t('status.ready')}</p>
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-rose-500">
-                {form.status?.failedNodes || 0}
-              </p>
-              <p className="text-xs text-muted-foreground">{t('status.failed')}</p>
             </div>
           </div>
 
@@ -210,9 +197,10 @@ export function Forms() {
   const stats = useMemo(() => {
     const readyCount = filteredForms.filter((f) => getFormStatus(f) === 'ready').length
     const pendingCount = filteredForms.filter((f) => getFormStatus(f) === 'pending').length
+    const failedCount = filteredForms.length - readyCount - pendingCount
     const totalNodes = filteredForms.reduce((acc, f) => acc + (f.status?.totalNodes || 0), 0)
     const readyNodes = filteredForms.reduce((acc, f) => acc + (f.status?.readyNodes || 0), 0)
-    return { readyCount, pendingCount, totalNodes, readyNodes }
+    return { readyCount, pendingCount, failedCount, totalNodes, readyNodes }
   }, [filteredForms])
 
   return (
@@ -268,6 +256,7 @@ export function Forms() {
                 <SelectContent>
                   <SelectItem value="all">{t('status.all')}</SelectItem>
                   <SelectItem value="ready">{t('status.ready')}</SelectItem>
+                  <SelectItem value="failed">{t('status.failed')}</SelectItem>
                   <SelectItem value="pending">{t('status.pending')}</SelectItem>
                 </SelectContent>
               </Select>
@@ -304,7 +293,7 @@ export function Forms() {
 
       {/* Summary Stats */}
       {forms.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <Card>
             <CardContent className="pt-6 text-center">
               <p className="text-3xl font-bold">{filteredForms.length}</p>
@@ -323,6 +312,12 @@ export function Forms() {
             <CardContent className="pt-6 text-center">
               <p className="text-3xl font-bold text-amber-500">{stats.pendingCount}</p>
               <p className="text-sm text-muted-foreground">{t('status.pending')}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="pt-6 text-center">
+              <p className="text-3xl font-bold text-rose-500">{stats.failedCount}</p>
+              <p className="text-sm text-muted-foreground">{t('status.failed')}</p>
             </CardContent>
           </Card>
           <Card>

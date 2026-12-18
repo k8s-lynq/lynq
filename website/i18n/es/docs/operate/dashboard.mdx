@@ -1,7 +1,7 @@
 ---
 title: "Dashboard"
 description: "Instala y configura Lynq Dashboard, una interfaz web de solo lectura que muestra la topología Hub, Form y Node y el estado de los recursos, y se actualiza cada 30 segundos."
-source: "47cc9884ce36"
+source: "8879a1b651fc"
 ---
 Lynq Dashboard es una interfaz web que muestra la topología Hub → Form → Node y el estado de los recursos. Úsalo para encontrar nodos en Degraded y revisar los recursos que causan el problema.
 
@@ -25,6 +25,10 @@ y, en `troubleshoot`, los tres LynqForms de
 [`examples/troubleshooting`](https://github.com/k8s-lynq/lynq/tree/main/examples/troubleshooting), que fallan a propósito.
 
 **Overview** cuenta los LynqHubs, LynqForms, LynqNodes y recursos que hay en cada estado.
+
+Un LynqNode aparece como Failed si tiene recursos fallidos o si Conflicted o Degraded está en True. En los demás casos, figura como Ready si su condición Ready está en True, y como Pending mientras se despliega o se recupera. Un LynqForm aparece como Failed si su rollout está en fase Failed. En los demás casos, Applied=True se muestra como Ready y cualquier otro estado como Pending.
+
+La topología cuenta los LynqNodes fallidos de cada LynqForm. La lista y el detalle muestran el total de nodos y cuántos están listos. Las capturas siguientes reflejan las reglas de estado de la versión en la que se tomaron.
 
 <DashboardShot
   name="overview"

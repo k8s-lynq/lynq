@@ -9,7 +9,7 @@ const condition = (node: LynqNode, type: string) => node.status?.conditions?.fin
  * - ready: Ready=True;
  * - pending: everything else, e.g. rolling out, recovering lost pods, not reconciled yet.
  */
-export function getNodeStatus(node: LynqNode): ResourceStatus {
+export function getNodeStatus(node: LynqNode): Exclude<ResourceStatus, 'skipped'> {
   if ((node.status?.failedResources ?? 0) > 0) return 'failed'
   if (condition(node, 'Conflicted')?.status === 'True') return 'failed'
   if (condition(node, 'Degraded')?.status === 'True') return 'failed'
