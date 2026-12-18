@@ -233,7 +233,7 @@ func (r *LynqFormReconciler) calculateRolloutStats(ctx context.Context, tmpl *ly
 	// List all nodes that reference this template
 	nodeList := &lynqv1.LynqNodeList{}
 	if err := r.List(ctx, nodeList, client.InNamespace(tmpl.Namespace),
-		client.MatchingFields{nodeTemplateRefField: tmpl.Name}); err != nil {
+		client.MatchingFields{nodeTemplateRefField: tmpl.Name}, client.UnsafeDisableDeepCopy); err != nil {
 		return stats, fmt.Errorf("failed to list LynqNodes: %w", err)
 	}
 

@@ -6,7 +6,10 @@ How Lynq decides that a child resource is Ready, failed, or neither. Code: `inte
 
 ## Verdicts
 
-Readiness is sampled after each apply; nothing waits inside a reconcile. `waitForReady: false`
+Readiness uses the live object returned by apply. When the hash matches, this is the object
+from the pre-apply GET. When Lynq writes, it uses the API server's response. A resource already
+created by `creationPolicy: Once` uses the object read for that policy check. There is no separate
+readiness GET and nothing waits inside a reconcile. `waitForReady: false`
 counts the resource as Ready once it is applied. A Job is Ready when it has `Complete=True`.
 
 The controller checks a Ready node on watch events and at the 10-minute force-reapply deadline.

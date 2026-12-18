@@ -37,6 +37,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/tools/record"
@@ -103,6 +104,41 @@ func TestLynqNodeRequeuesAtTheDriftDeadlineWhenReady(t *testing.T) {
 			if tt.regressed {
 				require.Equal(t, metav1.ConditionFalse, conditionOf(s.node(), ConditionTypeDegraded).Status)
 			}
+		})
+	}
+}
+
+func TestReconcile_ReportsDependencyErrors(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		dependsOn string
+		reason    string
+		message   string
+	}{
+		{
+			name:      "missing dependency",
+			dependsOn: "missing",
+			reason:    "InvalidDependencies",
+			message:   "resource config depends on non-existent resource: missing",
+		},
+		{
+			name:      "cycle",
+			dependsOn: "config",
+			reason:    "DependencyCycle",
+			message:   "circular dependency detected: config -> config",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			resource := envConfigMap("config", "config", nil)
+			resource.DependIds = []string{tt.dependsOn}
+			s := newNodeSpecScenario(t, lynqv1.LynqNodeSpec{ConfigMaps: []lynqv1.TResource{resource}})
+			_, err := s.r.reconcileSpec(t.Context(), s.node(), time.Now())
+			require.EqualError(t, err, tt.message)
+			condition := meta.FindStatusCondition(s.node().Status.Conditions, "Degraded")
+			require.NotNil(t, condition)
+			assert.Equal(t, metav1.ConditionTrue, condition.Status)
+			assert.Equal(t, tt.reason, condition.Reason)
+			assert.Equal(t, tt.message, condition.Message)
 		})
 	}
 }

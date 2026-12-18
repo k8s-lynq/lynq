@@ -70,10 +70,8 @@ type resourceReadiness struct {
 	rolloutGeneration int64
 	// applyFailure is how the last attempted apply of the resource failed (at the API server or
 	// before the write, e.g. a failed pre-apply read), until one succeeds. While set,
-	// applyResources applies the resource instead of skipping it on a matching applied-hash, and
-	// the status-only path reports it as failed. Without it a failure seen by the periodic
-	// force-reapply — a conflict with a `kubectl patch`, a webhook rejection — was reported once
-	// and then overwritten as healthy by the next, skipped, apply.
+	// applyResources retries even when the applied-hash matches. Without the retry, a failure
+	// found during a periodic force-reapply would be overwritten as healthy by the next skip.
 	applyFailure applyFailure
 	// failureGeneration is the LynqNode generation applyFailure was recorded under. A resource
 	// not applied this pass is only judged by a failure of the spec it still has.

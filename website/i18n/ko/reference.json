@@ -1,4 +1,9 @@
 {
+  "A resource ID is missing or duplicated, or a dependency refers to a resource that does not exist. Nothing is applied.": "리소스 ID가 빠졌거나 중복되었거나, 존재하지 않는 리소스를 의존성으로 지정했습니다. 리소스를 적용하지 않습니다.",
+  "Use the condition message to fix the resource IDs or `dependIds` in the LynqForm.": "컨디션 메시지를 확인하고 LynqForm의 리소스 ID나 `dependIds`를 수정하세요.",
+  "The dependency graph could not be built. See `InvalidDependencies` or `DependencyCycle` for details.": "의존성 그래프를 만들지 못했습니다. 자세한 내용은 `InvalidDependencies` 또는 `DependencyCycle`을 참고하세요.",
+  "The resources could not be put in dependency order.": "리소스를 의존 순서대로 정렬하지 못했습니다.",
+  "See the Degraded condition for the dependency error.": "Degraded 컨디션에서 의존성 오류를 확인하세요.",
   "1 while a lifecycle hook Job of a LynqNode is running (0 otherwise)": "LynqNode의 라이프사이클 훅 Job이 실행 중이면 1, 아니면 0",
   "1 while a lifecycle hook of a LynqNode has failed (0 otherwise)": "LynqNode의 라이프사이클 훅이 실패한 상태면 1, 아니면 0",
   "A [lifecycle hook](/docs/concepts/lifecycle-hooks) Job failed or timed out under `failurePolicy: Fail`. A failed `preApply` hook keeps the new revision from being applied; a failed `postApply` hook keeps the node not Ready, which stalls a LynqForm rollout. The node is also `Ready=False` with this reason.": "`failurePolicy: Fail`인 [라이프사이클 훅](/docs/concepts/lifecycle-hooks) Job이 실패했거나 제한 시간을 넘겼습니다. `preApply` 훅이 실패하면 새 리비전을 적용하지 않습니다. `postApply` 훅이 실패하면 LynqNode가 Ready가 되지 않아 LynqForm 롤아웃이 멈춥니다. LynqNode는 같은 사유로 `Ready=False`이기도 합니다.",
@@ -183,8 +188,6 @@
   "TargetNamespace specifies the namespace where the resource should be created If empty, defaults to the same namespace as the LynqNode CR For cross-namespace resources, label-based tracking is used instead of ownerReferences Supports Go template syntax (e.g., \"{{ .uid }}-namespace\")": "리소스를 생성할 네임스페이스. 비워 두면 LynqNode CR과 같은 네임스페이스에 생성합니다. 다른 네임스페이스의 리소스는 ownerReference 대신 레이블로 추적합니다. Go 템플릿을 쓸 수 있습니다(예: \"{{ .uid }}-namespace\").",
   "TemplateRef references the LynqForm to use": "사용할 LynqForm.",
   "Test Green separately": "그린만 따로 테스트",
-  "The Ready side of `DependencyCycle`: the dependency graph could not be built.": "`DependencyCycle`일 때의 Ready 사유로, 의존성 그래프를 만들지 못했습니다.",
-  "The Ready side of `DependencyCycle`: the resources could not be put in order.": "`DependencyCycle`일 때의 Ready 사유로, 리소스의 순서를 정하지 못했습니다.",
   "The Ready side of `ResourceConflicts`.": "`ResourceConflicts`일 때의 Ready 사유입니다.",
   "The Ready side of `ResourceFailuresAndConflicts`.": "`ResourceFailuresAndConflicts`일 때의 Ready 사유입니다.",
   "The Ready side of `ResourceFailures`.": "`ResourceFailures`일 때의 Ready 사유입니다.",

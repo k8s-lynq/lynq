@@ -1,7 +1,7 @@
 ---
 title: "コントローラーのサイジング"
 description: "Lynq コントローラーの Pod に割り当てる CPU とメモリの決め方。LynqNode 300個以上で CPU 100m 未満、メモリ 120 MB 未満という実測値と、使用量が管理対象のオブジェクト数で決まる理由を説明します。"
-source: "76fba87880cf"
+source: "dc3202a7f9d8"
 ---
 コントローラーの Pod の `requests` と `limits` は、Lynq が管理するオブジェクトの数から決めます。CPU とメモリの使用量が何で決まるかを説明した後、サイジング表を示します。
 
@@ -27,7 +27,7 @@ source: "76fba87880cf"
 
 CPU は、強制再適用のたび（`ForceReapplyInterval`、10分ごと）と LynqForm を変更した後に短時間だけ上がり、その後はほぼゼロに戻ります。それ以外のリコンサイルは、ハッシュが一致すれば何も適用しません。書き込みがないので、負荷もわずかです。詳しくは[アーキテクチャの「ドリフトの修正」](/docs/concepts/how-it-works#drift-correction)を参照してください。
 
-メモリは、controller-runtime の informer キャッシュにある管理対象オブジェクトの数に応じて増えます。数が変わらなければ、ほぼ一定です。
+メモリ使用量は、コントローラーが監視するオブジェクトの数と、各オブジェクトからキャッシュに保持するデータの量で決まります。共有クラスターでは、Lynq の管理外でも監視対象ならキャッシュに入ります。
 
 ## 使用量が決まる仕組み [#why-lynq-uses-resources-this-way]
 
@@ -47,9 +47,9 @@ CPU の負荷は一時的に集中します。LynqHub の同期（`syncInterval`
 
 ### メモリ：コントローラーのキャッシュ [#memory-the-controller-cache]
 
-controller-runtime は、監視する Kubernetes オブジェクトをすべてメモリにキャッシュします。そのため、読み取りの大半は API を呼ばずに済みます。メモリの大部分はこのキャッシュが占めます。大きさを決めるのは、LynqNode の数ではなく、管理対象オブジェクトの総数です。
+Lynq は Namespace、ServiceAccount、Service、ConfigMap、Secret、PersistentVolumeClaim、CronJob、PodDisruptionBudget、NetworkPolicy のメタデータだけをキャッシュします。Deployment、StatefulSet、DaemonSet、Job、Ingress、HorizontalPodAutoscaler は、状態の更新でリコンサイルできるようにオブジェクト全体をキャッシュします。
 
-計測環境（LynqNode 220個、管理対象オブジェクト約1,025個）でのキャッシュの内訳は次のとおりです。
+次の表は、メタデータのみの監視を導入する前の測定結果です。上限を設定する前に、実際のクラスターでメモリ使用量を測定してください。
 
 | キャッシュの内容 | LynqNode 5個（推定） | LynqNode 220個（実測） |
 |----------------|-----------------|---------------------|
@@ -58,10 +58,6 @@ controller-runtime は、監視する Kubernetes オブジェクトをすべて�
 | LynqHub と LynqForm の CR | 約50 KB | 約50 KB |
 | Go ランタイムとコントローラー自体 | 約20〜30 MB | 約20〜30 MB |
 | **合計** | **約20〜30 MB** | **約100〜140 MB** |
-
-キャッシュされた Kubernetes オブジェクトは、デシリアライズされた Go の構造体で、1個あたり約70〜110 KB です。1,025個 × 約100 KB で約100 MB となり、実測値の範囲に収まります。
-
-メモリが急に増えることはありません。キャッシュが埋まった後は一定で、管理対象のオブジェクトが増えたときだけ増えます。
 
 ## サイジング表 [#sizing-table]
 
@@ -117,7 +113,7 @@ containers:
 
 ## 規模の見積もり [#scaling-projection]
 
-メモリは、管理対象オブジェクトの総数で決まります。総数は、LynqForm ごとに「LynqNode の数 × 定義しているリソースの数」を求め、すべて足したものです。
+この見積もりは、オブジェクト全体をキャッシュしていた頃の測定に基づきます。目安として使い、実際に監視するオブジェクトでメモリ使用量を測定してください。管理対象の総数は、LynqForm ごとに LynqNode の数と定義したリソースの数を掛け、合計した値です。
 
 ```
 total_managed = Σ (node_count_per_form × resources_per_form)

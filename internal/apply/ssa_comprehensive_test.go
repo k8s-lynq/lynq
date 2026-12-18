@@ -767,7 +767,11 @@ func TestApplyResource_ReportsWhetherTheWriteStartedARollout(t *testing.T) {
 	assert.True(t, apply(false).StartedRollout, "creation starts a rollout")
 
 	// A skipped apply writes nothing
-	assert.Equal(t, ApplyResult{Skipped: true}, apply(false), "an elided apply reports nothing but that it was skipped")
+	skipped := apply(false)
+	require.NotNil(t, skipped.LiveObject)
+	assert.NotEmpty(t, skipped.LiveObject.GetResourceVersion())
+	skipped.LiveObject = nil
+	assert.Equal(t, ApplyResult{Skipped: true}, skipped)
 
 	// A forced re-apply of the same spec leaves the generation where it was
 	assert.False(t, apply(true).StartedRollout, "a no-op re-apply does not start a rollout")

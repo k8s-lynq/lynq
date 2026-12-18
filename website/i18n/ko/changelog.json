@@ -1,4 +1,10 @@
 {
+  "Lynq reuses the live object from apply to check readiness, saving one API read per resource waiting for readiness.": "Lynq는 적용 과정에서 얻은 실제 오브젝트로 Ready 상태를 확인해, Ready를 기다리는 리소스당 API 조회를 한 번 줄입니다.",
+  "Lynq watches only metadata for resources such as Secret and ConfigMap, reducing cache memory in shared clusters.": "Lynq는 Secret, ConfigMap 등의 메타데이터만 감시해 공유 클러스터에서 캐시 메모리 사용량을 줄입니다.",
+  "Lynq frees cached renders when resources are removed from a LynqForm.": "LynqForm에서 리소스를 제거하면 Lynq가 해당 렌더링 결과를 캐시에서 지웁니다.",
+  "Lynq calculates rollout status without deep-copying every LynqNode of the form.": "Lynq는 LynqForm에 속한 LynqNode 전체를 깊은 복사하지 않고 롤아웃 상태를 계산합니다.",
+  "With `deletionPolicy: Retain`, Lynq removes only the LynqNode owner reference and preserves references to other owners.": "`deletionPolicy: Retain`을 설정하면 Lynq는 해당 LynqNode의 소유자 참조만 제거하고 다른 소유자 참조는 유지합니다.",
+  "Lynq reports invalid resource IDs or missing dependencies as `InvalidDependencies` and reserves `DependencyCycle` for cycles.": "Lynq는 잘못된 리소스 ID나 존재하지 않는 의존성을 `InvalidDependencies`로 보고하고, 순환 의존성에만 `DependencyCycle`을 사용합니다.",
   "Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.": "Lynq는 `creationPolicy: Once`와 `waitForReady: true`를 설정한 리소스를 만든 뒤에도 Ready 상태를 확인합니다.",
   "Lynq counts a Job as Ready only when the Job reports `Complete=True`.": "Lynq는 Job이 `Complete=True`를 보고했을 때만 Ready로 집계합니다.",
   "With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.": "`skipOnDependencyFailure: false`를 설정하면 실패한 의존 리소스가 있어도 진행 중인 다른 의존 리소스가 Ready가 될 때까지 기다립니다.",

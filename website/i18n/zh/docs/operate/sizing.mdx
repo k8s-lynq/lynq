@@ -1,7 +1,7 @@
 ---
 title: "控制器资源规格"
 description: "根据实测用量设置 Lynq 控制器 Pod 的 CPU 和内存（300 个以上 LynqNode 时，CPU 低于 100m、内存低于 120 MB），并了解用量为什么随受管对象数量增长。"
-source: "76fba87880cf"
+source: "dc3202a7f9d8"
 ---
 控制器 Pod 的 `requests` 和 `limits` 取决于 Lynq 管理的对象数量。下面先说明 CPU 和内存用在哪里，再给出规格表。
 
@@ -27,7 +27,7 @@ source: "76fba87880cf"
 
 每次强制重新应用（间隔为 `ForceReapplyInterval`，即 10 分钟）和 LynqForm 改动后，CPU 会短暂升高，随后回落到接近空闲。其余时间，调谐通常不需要应用任何资源：哈希一致就不写入，开销很小。见[架构 › 漂移修正](/docs/concepts/how-it-works#drift-correction)。
 
-内存随 controller-runtime informer 缓存中的受管对象数量增长。对象数量不变，内存就基本平稳。
+内存用量取决于控制器监听的对象数量，以及每个对象缓存的数据量。在共享集群中，只要是监听对象，即使不由 Lynq 管理也会进入缓存。
 
 ## 用量由什么决定 [#why-lynq-uses-resources-this-way]
 
@@ -47,9 +47,9 @@ CPU 用量呈脉冲式。LynqHub 每次同步（间隔为 `syncInterval`）时�
 
 ### 内存：控制器缓存 [#memory-the-controller-cache]
 
-controller-runtime 把控制器 watch 的所有 Kubernetes 对象都缓存在内存里，多数读取因此不用调用 API。内存主要用在这份缓存上，大小取决于受管对象总数，而不是 LynqNode 的数量。
+Lynq 只缓存 Namespace、ServiceAccount、Service、ConfigMap、Secret、PersistentVolumeClaim、CronJob、PodDisruptionBudget 和 NetworkPolicy 的元数据。Deployment、StatefulSet、DaemonSet、Job、Ingress 和 HorizontalPodAutoscaler 则缓存完整对象，以便在状态更新时触发调谐。
 
-测试环境（220 个 LynqNode，约 1,025 个受管对象）的缓存内容：
+下表的数据采自启用仅元数据监听之前。设置限制前，先测量实际集群的内存用量。
 
 | 缓存内容 | 5 个 LynqNode（估算） | 220 个 LynqNode（实测） |
 |----------------|-----------------|---------------------|
@@ -58,10 +58,6 @@ controller-runtime 把控制器 watch 的所有 Kubernetes 对象都缓存在内
 | LynqHub 和 LynqForm | ~50 KB | ~50 KB |
 | Go 运行时和控制器开销 | ~20–30 MB | ~20–30 MB |
 | **合计** | **~20–30 MB** | **~100–140 MB** |
-
-缓存中的每个 Kubernetes 对象都是反序列化后的 Go 结构体，约 70–110 KB。1,025 个对象 × 约 100 KB，约为 100 MB，与实测范围吻合。
-
-内存不会突然升高。缓存填满后就保持平稳，只有受管对象变多时才会增长。
 
 ## 规格表 [#sizing-table]
 
@@ -117,7 +113,7 @@ containers:
 
 ## 按规模估算 [#scaling-projection]
 
-内存取决于受管对象总数：把每个 LynqForm 的 LynqNode 数 × 该 LynqForm 定义的资源数相加。
+以下估算基于过去缓存完整对象时的测试。把它作为初步参考，再按实际集群监听的对象测量内存。受管对象总数是各 LynqForm 的 LynqNode 数乘以该表单定义的资源数后求和。
 
 ```
 total_managed = Σ (node_count_per_form × resources_per_form)

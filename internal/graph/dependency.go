@@ -91,6 +91,15 @@ func (g *DependencyGraph) Validate() error {
 	return nil
 }
 
+// CycleError identifies an edge that closes a dependency cycle.
+type CycleError struct {
+	From, To string
+}
+
+func (err CycleError) Error() string {
+	return fmt.Sprintf("circular dependency detected: %s -> %s", err.From, err.To)
+}
+
 // detectCycles detects circular dependencies using DFS
 func (g *DependencyGraph) detectCycles() error {
 	visited := make(map[string]bool)
@@ -117,7 +126,7 @@ func (g *DependencyGraph) dfsCheckCycle(id string, visited, recStack map[string]
 				return err
 			}
 		} else if recStack[depID] {
-			return fmt.Errorf("circular dependency detected: %s -> %s", id, depID)
+			return CycleError{From: id, To: depID}
 		}
 	}
 

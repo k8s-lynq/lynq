@@ -1,4 +1,9 @@
 {
+  "A resource ID is missing or duplicated, or a dependency refers to a resource that does not exist. Nothing is applied.": "资源 ID 缺失或重复，或依赖指向不存在的资源。不会应用任何资源。",
+  "Use the condition message to fix the resource IDs or `dependIds` in the LynqForm.": "根据 condition 消息修正 LynqForm 中的资源 ID 或 `dependIds`。",
+  "The dependency graph could not be built. See `InvalidDependencies` or `DependencyCycle` for details.": "无法构建依赖图。详情见 `InvalidDependencies` 或 `DependencyCycle`。",
+  "The resources could not be put in dependency order.": "无法按依赖顺序排列资源。",
+  "See the Degraded condition for the dependency error.": "在 Degraded condition 中查看依赖错误。",
   "1 while a lifecycle hook Job of a LynqNode is running (0 otherwise)": "LynqNode 的生命周期钩子 Job 正在运行时为 1，否则为 0",
   "1 while a lifecycle hook of a LynqNode has failed (0 otherwise)": "LynqNode 的生命周期钩子失败时为 1，否则为 0",
   "A [lifecycle hook](/docs/concepts/lifecycle-hooks) Job failed or timed out under `failurePolicy: Fail`. A failed `preApply` hook keeps the new revision from being applied; a failed `postApply` hook keeps the node not Ready, which stalls a LynqForm rollout. The node is also `Ready=False` with this reason.": "在 `failurePolicy: Fail` 下，[生命周期钩子](/docs/concepts/lifecycle-hooks)的 Job 失败或超时。`preApply` 钩子失败，新修订版本不会应用；`postApply` 钩子失败，LynqNode 无法就绪，LynqForm 的滚动更新也会停住。此时 LynqNode 同时为 `Ready=False`，原因相同。",
@@ -184,8 +189,6 @@
   "TargetNamespace specifies the namespace where the resource should be created If empty, defaults to the same namespace as the LynqNode CR For cross-namespace resources, label-based tracking is used instead of ownerReferences Supports Go template syntax (e.g., \"{{ .uid }}-namespace\")": "在哪个命名空间创建该资源。为空时与 LynqNode 在同一命名空间。跨命名空间的资源用标签跟踪，不使用 ownerReference。支持 Go 模板，例如 \"{{ .uid }}-namespace\"",
   "TemplateRef references the LynqForm to use": "使用的 LynqForm",
   "Test Green separately": "单独测试绿色环境",
-  "The Ready side of `DependencyCycle`: the dependency graph could not be built.": "`DependencyCycle` 在 Ready 上的体现：无法构建依赖图。",
-  "The Ready side of `DependencyCycle`: the resources could not be put in order.": "`DependencyCycle` 在 Ready 上的体现：无法确定资源的应用顺序。",
   "The Ready side of `ResourceConflicts`.": "`ResourceConflicts` 在 Ready 上的体现。",
   "The Ready side of `ResourceFailuresAndConflicts`.": "`ResourceFailuresAndConflicts` 在 Ready 上的体现。",
   "The Ready side of `ResourceFailures`.": "`ResourceFailures` 在 Ready 上的体现。",
