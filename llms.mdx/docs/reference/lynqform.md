@@ -253,9 +253,11 @@ The admission webhook enforces:
 - Each `TResource.id` must be non-empty and unique across every resource and hook of the form
 - `dependIds` must reference IDs that exist within the same form
 - `dependIds` must not form cycles
-- `nameTemplate` and `labelsTemplate`/`annotationsTemplate` must be valid Go templates that call only defined functions. They are parsed, not executed, so they may use any `extraValueMappings` variable; a variable a row does not supply fails that LynqNode when it renders
+- `nameTemplate`, `labelsTemplate`, `annotationsTemplate` and `targetNamespace` must be valid Go templates that call only defined functions. The webhook parses them, so they may use any `extraValueMappings` variable. A variable a row does not supply fails that LynqNode when it renders.
 - Each hook `id` must be non-empty and unique; the CRD also requires lowercase letters, digits and `-`, starting and ending with a letter or digit, at most 40 characters
 - Each hook `spec` must be a `batch/v1` `Job` with `spec.template` set. A Job that sets `metadata.name`, `generateName` or `namespace` is accepted with a warning: Lynq names the Job and runs it in the LynqNode's namespace
+
+If the LynqForm controller cannot find the referenced LynqHub, it retries validation after one minute.
 
 ## Example [#example]
 
