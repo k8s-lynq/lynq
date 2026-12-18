@@ -59,8 +59,8 @@ apply hooks and the template variables (`hostOrUrl`, `activate`, `extra`, `hubId
 
 ## Apply state machine
 
-Active only on nodes that have `preApply` or `postApply` hooks; a node without them behaves exactly
-as before and writes no hook status.
+Active while a node has `preApply` or `postApply` hooks or is waiting for a previously started apply
+Job. A node that never had apply hooks writes no apply hook status.
 
 ```mermaid
 stateDiagram-v2
@@ -76,8 +76,10 @@ stateDiagram-v2
 
 - **Nothing is applied during PreApply**, not even drift correction: only the new revision can be
   rendered, and rolling it out before the migration defeats the hook.
-- **A running hook is never interrupted.** A revision that arrives while a hook runs waits for that
-  Job to finish, then starts from its own PreApply; the superseded revision is never applied.
+- **A running apply hook gates the next revision.** Lynq waits for the Job recorded in
+  `status.hooks.current.job` even if the new revision removes every apply hook. Once the Job
+  finishes, Lynq starts the latest revision from PreApply or applies it directly if it has no
+  apply hooks.
 - **A failed apply hook stays failed for that revision.** Lynq does not re-create the Job. A new
   revision, or a retry request, runs it again (see Observability).
 - **A hook that cannot be rendered is a failed run**, recorded with result `render-error` and no

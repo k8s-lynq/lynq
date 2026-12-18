@@ -1,4 +1,5 @@
 {
+  "Lynq waits for a running apply hook Job before starting the next revision, even if the new revision removes the hook.": "Lynq attend la fin du Job d’un hook d’apply avant de passer à la révision suivante, même si celle-ci supprime ce hook.",
   "Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.": "Lynq continue de vérifier la readiness après avoir créé une ressource avec `creationPolicy: Once` et `waitForReady: true`.",
   "Lynq counts a Job as Ready only when the Job reports `Complete=True`.": "Lynq compte un Job comme Ready seulement quand le Job indique `Complete=True`.",
   "With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.": "Avec `skipOnDependencyFailure: false`, une ressource attend les dépendances qui démarrent encore, même si une autre a échoué.",

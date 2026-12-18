@@ -406,6 +406,68 @@ func TestApplyHooks_RunningHookIsNotInterruptedByANewRevision(t *testing.T) {
 	}
 }
 
+func TestApplyHooks_RemovingRunningHookWaitsForItsJob(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		replacement *lynqv1.LifecycleHooks
+		finish      batchv1.JobConditionType
+	}{
+		{
+			name: "replacement waits and runs once under the new revision",
+			replacement: &lynqv1.LifecycleHooks{
+				PreApply: []lynqv1.THook{{ID: "seed", Spec: hookJobSpec("seed")}},
+			},
+			finish: batchv1.JobComplete,
+		},
+		{
+			name:   "removing all apply hooks still holds resources until the old Job fails",
+			finish: batchv1.JobFailed,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHookHarness(t, hookTestNode(&lynqv1.LifecycleHooks{
+				PreApply: []lynqv1.THook{{ID: "migrate", Spec: hookJobSpec("migrate")}},
+			}))
+			require.True(t, h.drive(false, false).running)
+			node := h.node()
+			oldRevision := node.Status.Hooks.Revision
+			oldJob := node.Status.Hooks.Current.Job
+
+			node.Spec.Hooks = tc.replacement
+			newRevision := nodeRevision(node)
+			require.NotEqual(t, oldRevision, newRevision)
+			require.NoError(t, h.c.Update(h.ctx, node))
+
+			verdict := h.drive(false, false)
+			require.True(t, verdict.active && verdict.running && !verdict.allowApply)
+			assert.Equal(t, oldRevision, h.node().Status.Hooks.Revision)
+			require.Len(t, h.jobs(), 1)
+			assert.Equal(t, oldJob, h.jobs()[0].Name)
+
+			h.finishJob(oldJob, tc.finish, "")
+			verdict = h.drive(false, false)
+			if tc.replacement == nil {
+				assert.False(t, verdict.active, "resources are no longer gated after the old Job terminates")
+				assert.Nil(t, h.node().Status.Hooks.Current)
+				assert.Len(t, h.jobs(), 1)
+				return
+			}
+
+			require.True(t, verdict.running && !verdict.allowApply)
+			run := h.node().Status.Hooks.Current
+			require.NotNil(t, run)
+			wantJob := render.HookJobName(node.Name, lynqv1.HookStagePreApply, "seed", newRevision, 1)
+			require.Equal(t, wantJob, run.Job)
+			h.finishJob(wantJob, batchv1.JobComplete, "")
+			require.True(t, h.drive(false, false).allowApply)
+			require.True(t, h.drive(true, true).ready)
+			assert.True(t, h.drive(false, false).ready)
+			assert.Len(t, h.jobs(), 2)
+			assert.Equal(t, 1, strings.Count(drainEvents(h.recorder), "hook 'seed' started"))
+		})
+	}
+}
+
 func TestApplyHooks_NewRevisionAfterFailureStartsOver(t *testing.T) {
 	h := newHookHarness(t, hookTestNode(&lynqv1.LifecycleHooks{
 		PreApply: []lynqv1.THook{{ID: "migrate", Spec: hookJobSpec("migrate")}},
