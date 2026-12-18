@@ -752,8 +752,11 @@ Syncs the database on `spec.source.syncInterval` (default: 30s):
 1. Queries external datasource; filters rows where `activate` is truthy
 2. Builds the desired set from valid pairs of active rows and referencing LynqForms.
 3. Creates or updates LynqNode CRs for valid pairs and leaves existing nodes for skipped pairs alone. It deletes nodes when the row disappears or becomes inactive, or when the form no longer references the hub. Before it deletes a LynqNode, it records why in `lynq.sh/delete-reason` (`row-deleted`, `deactivated` or `form-unlinked`), which delete hooks read as `.deleteReason`
-4. Records events on the LynqHub: `NodeDeleting`, `NodeDeleted`, `NodeDeletionFailed`
+4. Records `NodeDeleting` before requesting deletion and `NodeDeleted` when the API server accepts the request. It skips nodes that are already terminating and emits one `NodeDeletionFailed` warning per sync with failures.
 5. Updates `status.{referencingTemplates, desired, ready, failed}`
+
+LynqHub and LynqForm spec changes also trigger a sync. Status updates on either resource leave
+the polling schedule alone.
 
 ### LynqForm Controller [#lynqform-controller]
 
@@ -1535,7 +1538,7 @@ The policy-related events:
 
 - `ResourceConflict`: a conflict under the `Stuck` policy.
 - `DependencySkipped`: a resource skipped because a dependency failed.
-- `NodeDeleting` and `NodeDeleted` (on the LynqHub) and `LynqNodeDeleted` (on the LynqNode): deletion.
+- `NodeDeleting` (on the LynqHub) precedes the deletion request. `NodeDeleted` (on the LynqHub) means the API server accepted it. `LynqNodeDeleted` (on the LynqNode) reports that cleanup finished.
 - `HookStarted`, `HookSucceeded` and `HookFailed`: a [lifecycle hook](/docs/concepts/lifecycle-hooks) Job ran.
 
 Every reason is listed in [Monitoring → Events](/docs/operate/monitoring#events).
@@ -10343,8 +10346,8 @@ The deadline times only LynqForm changes. A node stuck on a data-only update fro
 values changed) raises this alert once the LynqNode reports it failed, after its resources'
 `timeoutSeconds`.
 
-The node keeps its `maxSkew` slot, so no further node is updated. Nodes not yet updated keep
-running the previous template.
+The node keeps its `maxSkew` slot and can reuse it for a corrected database row. Other nodes
+wait for a free slot and keep running the previous template until their update starts.
 
 A node that completed its update and later regressed (drain, lost pod, `kubectl rollout restart`)
 does not cause this alert, including across operator restarts: the operator records a completed
@@ -12639,7 +12642,9 @@ rollout:
 - `1`: Serial — one node at a time
 - `N`: Sliding window — up to N nodes updating in parallel
 
-Each LynqForm's rollout is independent; multiple forms pointing at the same hub do not interfere.
+Each LynqForm has its own limit. A hub sync that checks `maxSkew` lists the LynqNodes once
+through the API server for all referencing forms. For a Ready node with current status, the hub
+checks live workloads only while the completion annotation differs from the template generation.
 
 **`restartedAt` behavior (v1.2.1+):**
 
@@ -12685,8 +12690,8 @@ and the message names it — `All 126 nodes updated (1 recovering)`. `updatingNo
 `lynqform_rollout_updating_nodes` count only nodes whose update has not completed. A recovering
 node that turns failed still turns the rollout `Failed` at once.
 
-`Failed` exposes the stall; it does not skip the node. A failed or stuck node keeps its `maxSkew`
-slot, so with `maxSkew: 1` no further node is updated until it recovers. A recovering node keeps
+`Failed` exposes the stall. A failed or stuck node keeps its `maxSkew` slot and can reuse it
+for a correction from the datasource. With `maxSkew: 1`, other nodes wait until it recovers. A recovering node keeps
 its slot too, so a rollout can read `InProgress` with `updatingNodes: 0`: it is waiting for the
 recovering nodes named in the message. Fix the node or revert
 the LynqForm change to move the rollout on.

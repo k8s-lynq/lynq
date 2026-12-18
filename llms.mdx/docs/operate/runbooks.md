@@ -542,8 +542,8 @@ The deadline times only LynqForm changes. A node stuck on a data-only update fro
 values changed) raises this alert once the LynqNode reports it failed, after its resources'
 `timeoutSeconds`.
 
-The node keeps its `maxSkew` slot, so no further node is updated. Nodes not yet updated keep
-running the previous template.
+The node keeps its `maxSkew` slot and can reuse it for a corrected database row. Other nodes
+wait for a free slot and keep running the previous template until their update starts.
 
 A node that completed its update and later regressed (drain, lost pod, `kubectl rollout restart`)
 does not cause this alert, including across operator restarts: the operator records a completed

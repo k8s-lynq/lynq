@@ -210,7 +210,7 @@ The policy-related events:
 
 - `ResourceConflict`: a conflict under the `Stuck` policy.
 - `DependencySkipped`: a resource skipped because a dependency failed.
-- `NodeDeleting` and `NodeDeleted` (on the LynqHub) and `LynqNodeDeleted` (on the LynqNode): deletion.
+- `NodeDeleting` (on the LynqHub) precedes the deletion request. `NodeDeleted` (on the LynqHub) means the API server accepted it. `LynqNodeDeleted` (on the LynqNode) reports that cleanup finished.
 - `HookStarted`, `HookSucceeded` and `HookFailed`: a [lifecycle hook](/docs/concepts/lifecycle-hooks) Job ran.
 
 Every reason is listed in [Monitoring → Events](/docs/operate/monitoring#events).
