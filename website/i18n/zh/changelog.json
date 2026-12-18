@@ -1,4 +1,5 @@
 {
+  "Lynq waits for a running apply hook Job before starting the next revision, even if the new revision removes the hook.": "即使下一修订版本移除了 apply 钩子，Lynq 也会等当前 Job 结束后再处理该版本。",
   "Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.": "资源以 `creationPolicy: Once` 和 `waitForReady: true` 创建后，Lynq 仍检查它是否 Ready。",
   "Lynq counts a Job as Ready only when the Job reports `Complete=True`.": "只有 Job 报告 `Complete=True`，Lynq 才将其计为 Ready。",
   "With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.": "设置 `skipOnDependencyFailure: false` 后，即使一个依赖失败，资源仍等待其他正在启动的依赖就绪。",

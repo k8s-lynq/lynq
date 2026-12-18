@@ -1,4 +1,5 @@
 {
+  "Lynq waits for a running apply hook Job before starting the next revision, even if the new revision removes the hook.": "다음 리비전에서 적용 훅을 제거해도 Lynq는 실행 중인 Job이 끝난 뒤에 다음 리비전을 시작합니다.",
   "Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.": "Lynq는 `creationPolicy: Once`와 `waitForReady: true`를 설정한 리소스를 만든 뒤에도 Ready 상태를 확인합니다.",
   "Lynq counts a Job as Ready only when the Job reports `Complete=True`.": "Lynq는 Job이 `Complete=True`를 보고했을 때만 Ready로 집계합니다.",
   "With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.": "`skipOnDependencyFailure: false`를 설정하면 실패한 의존 리소스가 있어도 진행 중인 다른 의존 리소스가 Ready가 될 때까지 기다립니다.",

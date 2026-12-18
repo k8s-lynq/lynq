@@ -9,6 +9,7 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - The Dashboard API now requires `namespace` on `GET /api/v1/events`. Requests without it return HTTP 400.
 
 ### Fixed
+- Lynq waits for a running apply hook Job before starting the next revision, even if the new revision removes the hook.
 - Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.
 - Lynq counts a Job as Ready only when the Job reports `Complete=True`.
 - With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.

@@ -1,7 +1,7 @@
 ---
 title: "Lifecycle-Hooks"
 description: "Jobs vor oder nach dem Anwenden einer Änderung an einem LynqNode und vor oder nach dem Aufräumen seiner Ressourcen: für Migrationen, Smoke-Tests und alles, was außerhalb des Clusters verschwinden muss."
-source: "128dfffc6dfa"
+source: "71578d9b685b"
 ---
 {/* Design: docs/design/lifecycle-hooks.md */}
 
@@ -140,8 +140,8 @@ und `LynqHookSkipped`.
   Ressourcen desselben LynqNodes gehört.
 - **Ein Hook mit `failurePolicy: Fail` blockiert** die Revision (Apply-Hooks) oder das Löschen (Delete-Hooks), bis er
   erfolgreich ist, neu gestartet, übersprungen oder auf `Ignore` gesetzt wird.
-- **Lynq bricht einen laufenden Hook nie ab.** Kommt währenddessen eine neue Revision, wartet sie auf das Ende des Jobs. Die
-  Revision, die sie ersetzt, wendet Lynq dann nie an.
+- **Ein laufender Apply-Hook hält die nächste Revision auf.** Lynq wartet, bis der Job endet, bevor
+  es die nächste Revision startet. Das gilt auch, wenn die neue Revision alle Apply-Hooks entfernt.
 - **`postApply` kann starten, während der alte Pod noch herunterfährt.** Ready heißt, dass die neuen Pods Ready sind. Es heißt nicht,
   dass jeder Service aufgehört hat, zu den alten zu routen. Ein Smoke-Test braucht deshalb seinen eigenen Timeout (`wget -T 5`). Ohne ihn kann ein einziger
   Request an den sterbenden Pod die ganzen `timeoutSeconds` des Hooks verbrauchen. Mit ihm versucht es der Job über sein
