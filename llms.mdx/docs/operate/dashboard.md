@@ -70,6 +70,10 @@ mounted file's path.
 
 Open `http://localhost:8080` in your browser.
 
+In local mode, the Dashboard accepts only `localhost`, `127.0.0.1` or `[::1]` as the HTTP Host.
+Requests that change state require `Content-Type: application/json`. If one of these requests
+includes an `Origin` header, it must match the request's scheme, host and port.
+
 ### Using a Specific Context [#using-a-specific-context]
 
 To use a specific context from a kubeconfig with multiple clusters:
@@ -397,6 +401,11 @@ kubectl port-forward -n lynq-system svc/lynq-dashboard 8080:80
 
 #### Ingress (Production) [#ingress-production]
 
+The Dashboard has no built-in authentication. Put it behind an authenticating proxy such as
+oauth2-proxy before exposing it. This example routes both the UI and API through an `oauth2-proxy`
+Service on port `4180`. Configure the proxy to forward authenticated requests to
+`http://lynq-dashboard.lynq-system.svc:80`.
+
 ```yaml
 # dashboard-ingress.yaml
 apiVersion: networking.k8s.io/v1
@@ -416,9 +425,9 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: lynq-dashboard
+                name: oauth2-proxy
                 port:
-                  number: 80
+                  number: 4180
   tls:
     - hosts:
         - lynq.example.com
@@ -480,6 +489,9 @@ dashboard:
 ```
 
 ### Enable Ingress [#enable-ingress]
+
+Before enabling the Helm Ingress, configure your Ingress controller to require authentication
+through a proxy such as oauth2-proxy for both the UI and API.
 
 ```bash
 helm get values lynq -n lynq-system -o yaml > lynq-values.yaml
