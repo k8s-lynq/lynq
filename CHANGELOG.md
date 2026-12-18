@@ -4,6 +4,14 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ## [Unreleased]
 
+### Fixed
+- A LynqNode that holds a `maxSkew` slot can use it to apply a correction from its database row. Other nodes still wait for a free slot.
+- The LynqHub reports when the API server accepts a deletion request. It skips terminating nodes and emits one `NodeDeletionFailed` warning per sync with failures.
+
+### Performance
+- Each LynqHub sync that checks `maxSkew` shares one live LynqNode list across forms. Ready nodes with recorded rollout completion skip live workload checks.
+- LynqHub and LynqForm status updates no longer trigger an extra LynqHub database sync.
+
 ## [1.3.1] - 2026-12-17
 
 ### Breaking

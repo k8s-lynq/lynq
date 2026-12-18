@@ -1,7 +1,7 @@
 ---
 title: "LynqForm: API-Referenz"
 description: "API-Referenz der CRD LynqForm: hubId, Ressourcenlisten, Felder von TResource, Abhängigkeiten, creationPolicy und deletionPolicy."
-source: "0243b789f887"
+source: "faf5fc6a9485"
 ---
 **Kind:** `LynqForm`  
 **API-Version:** `operator.lynq.sh/v1`  
@@ -152,7 +152,7 @@ rollout:
 - `1`: nacheinander, immer nur ein LynqNode
 - `N`: gleitendes Fenster, bis zu N LynqNodes gleichzeitig
 
-Jede LynqForm hat ihren eigenen Rollout. Mehrere LynqForms am selben Hub stören sich nicht.
+Jede LynqForm hat ihr eigenes Limit. Wenn der Hub bei einem Sync `maxSkew` prüft, ruft er die Liste der LynqNodes für alle LynqForms, die auf ihn verweisen, einmal vom API-Server ab. Ist ein LynqNode Ready und sein Status aktuell, prüft der Hub die Workloads im Cluster nur dann, wenn die Abschlussannotation von der Generation des Templates abweicht.
 
 **So wirkt `restartedAt` (ab v1.2.1):**
 
@@ -198,8 +198,7 @@ und die Meldung erwähnt ihn: `All 126 nodes updated (1 recovering)`. `updatingN
 `lynqform_rollout_updating_nodes` zählen nur LynqNodes, deren Aktualisierung noch nicht fertig ist. Scheitert ein
 LynqNode, während er sich erholt, wechselt der Rollout trotzdem sofort auf `Failed`.
 
-`Failed` macht den Stillstand sichtbar, überspringt den LynqNode aber nicht. Ein gescheiterter oder hängender LynqNode behält seinen
-`maxSkew`-Slot. Bei `maxSkew: 1` aktualisiert Lynq also keinen weiteren, bis er sich erholt hat. Auch ein LynqNode, der sich
+`Failed` zeigt den Stillstand des Rollouts an. Ein fehlgeschlagener oder hängender LynqNode behält seinen `maxSkew`-Slot und kann ihn für eine Korrektur aus der Datenquelle wiederverwenden. Bei `maxSkew: 1` warten die anderen LynqNodes, bis er sich erholt hat. Auch ein LynqNode, der sich
 gerade erholt, behält seinen Slot. Deshalb kann ein Rollout auf `InProgress` stehen und `updatingNodes: 0` zeigen: Er wartet
 auf die LynqNodes aus der Meldung. Repariere den LynqNode oder nimm
 die Änderung an der LynqForm zurück, dann geht der Rollout weiter.

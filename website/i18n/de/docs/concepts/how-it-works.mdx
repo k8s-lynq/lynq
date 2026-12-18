@@ -1,7 +1,7 @@
 ---
 title: "Architektur"
 description: "Lynq hat einen Controller pro CRD und schreibt jede Ressource per Server-Side Apply. Wie Reconcile, Drift-Korrektur und das Tracking von Ressourcen ablaufen und was die Performance bestimmt."
-source: "fd80d030aa4f"
+source: "a595536ba233"
 ---
 Lynq besteht aus drei Controllern, einem für jede CRD, und einer Apply-Engine, die jede Ressource per Server-Side Apply schreibt. Der LynqHub-Controller macht aus Zeilen LynqNodes, der LynqNode-Controller macht aus jedem LynqNode Ressourcen.
 
@@ -94,8 +94,10 @@ Er synchronisiert die Datenbank im Takt von `spec.source.syncInterval` (Standard
 1. Er fragt die externe Datenquelle ab und behält die Zeilen, deren `activate` wahr ist.
 2. Ermittelt die gewünschten LynqNodes aus den gültigen Kombinationen aktiver Zeilen mit LynqForms, die auf den Hub verweisen.
 3. Er legt LynqNode-CRs für gültige Kombinationen an oder aktualisiert sie. Vorhandene Nodes für übersprungene Kombinationen bleiben unverändert. Fehlt die Zeile, wird sie inaktiv oder verweist das Formular nicht mehr auf den Hub, löscht er den Node. Bevor er einen LynqNode löscht, hält er in `lynq.sh/delete-reason` den Grund fest (`row-deleted`, `deactivated` oder `form-unlinked`). Delete-Hooks lesen ihn als `.deleteReason`.
-4. Er schreibt Events an den LynqHub: `NodeDeleting`, `NodeDeleted`, `NodeDeletionFailed`.
+4. Er schreibt vor der Löschanfrage `NodeDeleting` und nach Annahme durch den API-Server `NodeDeleted`. LynqNodes, deren Löschung bereits läuft, überspringt er. Schlägt mindestens eine Anfrage fehl, gibt er pro Sync eine `NodeDeletionFailed`-Warnung aus.
 5. Er aktualisiert `status.{referencingTemplates, desired, ready, failed}`.
+
+Änderungen an der Spec von LynqHub oder LynqForm lösen ebenfalls einen Sync aus. Statusänderungen wirken sich bei beiden Ressourcen nicht auf das Abfrageintervall aus.
 
 ### LynqForm-Controller [#lynqform-controller]
 

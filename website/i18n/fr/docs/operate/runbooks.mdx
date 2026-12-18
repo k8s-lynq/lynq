@@ -1,7 +1,7 @@
 ---
 title: "Runbooks d’alerte"
 description: "Un runbook par alerte Prometheus de Lynq : ce qui la déclenche, comment la diagnostiquer, la résoudre et vérifier qu’elle a disparu."
-source: "d38fb49f39ec"
+source: "273a5e8b9667"
 ---
 À chaque alerte Prometheus de Lynq correspond ici un runbook : les causes probables, les commandes qui confirment la cause et les étapes pour la résoudre.
 
@@ -545,8 +545,7 @@ Ce délai ne concerne que les modifications du LynqForm. Si un LynqNode reste bl
 mise à jour de données venue du hub (les valeurs de la ligne ont changé), l’alerte ne se déclenche qu’une fois le LynqNode signalé en échec, après les
 `timeoutSeconds` de ses ressources.
 
-Le LynqNode garde sa place dans `maxSkew` : aucun autre n’est mis à jour. Ceux qui ne le sont pas encore continuent
-avec le template précédent.
+Le LynqNode garde sa place dans `maxSkew` et peut la réutiliser pour appliquer une ligne corrigée dans la base de données. Les autres LynqNodes attendent une place libre et gardent le template précédent jusqu’au début de leur mise à jour.
 
 Un LynqNode qui a terminé sa mise à jour puis cessé d’être Ready (drain, pod perdu, `kubectl rollout restart`)
 ne déclenche pas cette alerte, même après un redémarrage de l’opérateur : celui-ci inscrit la fin de la mise à

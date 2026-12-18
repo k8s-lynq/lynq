@@ -1,7 +1,7 @@
 ---
 title: "LynqForm API 参考"
 description: "LynqForm CRD 的 API 参考：hubId、资源数组、TResource 字段、依赖顺序、creationPolicy 和 deletionPolicy。"
-source: "0243b789f887"
+source: "faf5fc6a9485"
 ---
 **Kind：** `LynqForm`  
 **API 版本：** `operator.lynq.sh/v1`  
@@ -152,7 +152,7 @@ rollout:
 - `1`：逐个更新
 - `N`：滑动窗口，最多同时更新 N 个 LynqNode
 
-各个 LynqForm 的滚动更新相互独立，即使引用同一个 LynqHub，也互不影响。
+每个 LynqForm 有自己的上限。LynqHub 在检查 `maxSkew` 的同步中只向 API 服务器查询一次 LynqNode 列表，供引用它的所有 LynqForm 共用。如果 LynqNode 已就绪且状态是最新的，只有在完成注解与模板的 generation 不一致时，LynqHub 才会查询实际工作负载。
 
 **`restartedAt` 的行为（v1.2.1+）：**
 
@@ -171,7 +171,7 @@ rollout:
 
 这个期限只针对**从未完成的更新**。LynqNode 更新后就绪过，之后又变为未就绪（排空节点、Pod 丢失、执行 `kubectl rollout restart`），属于正在恢复，不算停滞。无论更新过去了多久，都不会因为超过期限而让滚动更新失败。它也不算正在更新：滚动更新的计数和阶段以下文的完成记录为准，所以在它恢复期间，`Complete` 的滚动更新仍是 `Complete`，`completionTime` 也不变，只是消息中会提到它：`All 126 nodes updated (1 recovering)`。`updatingNodes` 和 `lynqform_rollout_updating_nodes` 只统计尚未完成更新的 LynqNode。正在恢复的 LynqNode 一旦失败，滚动更新仍会立即变为 `Failed`。
 
-`Failed` 只是报告停滞，并不会跳过这个 LynqNode。失败或卡住的 LynqNode 仍占用 `maxSkew` 名额，所以在 `maxSkew: 1` 时，它恢复之前不会更新其他 LynqNode。正在恢复的 LynqNode 也占用名额，因此滚动更新可能显示 `InProgress` 且 `updatingNodes: 0`：它在等待消息中列出的 LynqNode 恢复。要继续滚动更新，请修复该 LynqNode，或撤销 LynqForm 的改动。
+`Failed` 表示滚动更新已停滞。失败或卡住的 LynqNode 仍占用自己的 `maxSkew` 名额，可以用这个名额应用数据源中的修正。设置 `maxSkew: 1` 时，其他 LynqNode 会等它恢复。 正在恢复的 LynqNode 也占用名额，因此滚动更新可能显示 `InProgress` 且 `updatingNodes: 0`：它在等待消息中列出的 LynqNode 恢复。要继续滚动更新，请修复该 LynqNode，或撤销 LynqForm 的改动。
 
 完成情况记录在 LynqNode 上：Operator 看到 LynqNode 更新后已按新 spec 就绪，就把注解 `lynq.sh/rollout-completed-generation` 设为 LynqForm 的 generation。每次滚动更新中，每个 LynqNode 只写一次。下次更新到新的 LynqForm generation 时，会在更新 LynqNode 的同一次写入中把它重置为 `""`；只更新数据时，注解保持不变。因此，Operator 重启或切换 leader 后，判断结果不变：已完成的 LynqNode 不会重新计时，未完成的仍从当初更新时算起，而不是从重启时算起。由没有这个注解的旧版 Operator 创建的 LynqNode 视为已完成，只有失败才会让滚动更新停滞。如果回滚到这样的旧版后再次升级，旧版期间更新到新 LynqForm generation 的 LynqNode 仍带着更早 generation 的注解，所以那次滚动更新算作未完成，并开始计时。
 

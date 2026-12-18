@@ -29,14 +29,20 @@ nodes not created yet.
   requeues and queued events do not. A stale list shows the node just updated at its old
   generation, so a second one is admitted past `maxSkew`. Suppressing one of those triggers does
   not help: the others do the same.
-- Releasing a slot needs the same care: `isNodeResourcesActuallyReady` reads workloads uncached, or
-  it sees the Deployment from before the update, still Ready.
-- `updatedInThisIteration` adds the updates of the current pass. Together they are exact for one
-  active reconciler; two simultaneous leaders are not fenced.
-- A failed read denies admission. The count is taken once per LynqForm per sync, and only when a
-  node needs a write, so an idle sync makes no uncached read.
+- The first admission check in a sync lists the hub's LynqNodes once via `APIReader`. Each
+  LynqForm classifies its nodes from that list. A failed list denies admission for forms with a limit.
+- A node whose Ready status has observed the current spec and passed the safety margin gets a
+  live workload check only when `lynq.sh/rollout-completed-generation` differs from
+  `lynq.sh/template-generation`. The check uses the same readiness rules as the LynqNode
+  controller. Nodes without a completion marker still get this check.
+- A node in that form's snapshot of slot holders can reuse its slot for a correction, including
+  a database row change. `updatedInThisIteration` counts newly acquired slots. Together they
+  enforce the limit for one active reconciler. Two simultaneous leaders are not fenced.
 - Guard: `internal/controller/maxskew_stale_cache_test.go`, with a cache frozen behind its
   `APIReader`.
+
+The hub and form watches drop status-only updates. The hub watch still accepts changes to
+its finalizer and the start of deletion, even when generation stays the same.
 
 ## progressDeadlineSeconds
 

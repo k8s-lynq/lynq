@@ -1,7 +1,7 @@
 ---
 title: "Alert-Runbooks"
 description: "Ein Runbook für jeden Prometheus-Alert von Lynq: was ihn auslöst, wie du die Ursache findest, wie du sie behebst und woran du siehst, dass er erledigt ist."
-source: "d38fb49f39ec"
+source: "273a5e8b9667"
 ---
 Für jeden Prometheus-Alert von Lynq gibt es hier ein Runbook: mit wahrscheinlichen Ursachen, den Befehlen, die sie bestätigen, und den Schritten zur Behebung.
 
@@ -545,8 +545,7 @@ Die Deadline gilt nur für Änderungen an der LynqForm. Haben sich nur Zeilenwer
 bleibt ein Node bei diesem Update hängen, feuert der Alert erst, wenn der LynqNode selbst einen Fehler meldet, also
 nach den `timeoutSeconds` seiner Ressourcen.
 
-Der Node behält seinen `maxSkew`-Slot, deshalb aktualisiert Lynq keine weiteren. Noch nicht
-aktualisierte Nodes laufen mit dem bisherigen Template weiter.
+Der LynqNode behält seinen `maxSkew`-Slot und kann ihn für eine korrigierte Datenbankzeile wiederverwenden. Die anderen LynqNodes warten auf einen freien Slot und laufen bis zum Beginn ihres Updates mit dem bisherigen Template weiter.
 
 Hat ein Node sein Update abgeschlossen und ist später nicht mehr Ready (Drain, verlorener Pod,
 `kubectl rollout restart`), löst das den Alert nicht aus. Das gilt auch nach einem Neustart des Operators:

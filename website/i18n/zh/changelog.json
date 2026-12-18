@@ -1,4 +1,8 @@
 {
+  "A LynqNode that holds a `maxSkew` slot can use it to apply a correction from its database row. Other nodes still wait for a free slot.": "已占用 `maxSkew` 名额的 LynqNode 可以用同一名额应用数据库中修正后的行。其他 LynqNode 仍需等待空余名额。",
+  "The LynqHub reports when the API server accepts a deletion request. It skips terminating nodes and emits one `NodeDeletionFailed` warning per sync with failures.": "LynqHub 会在 API 服务器接受删除请求时记录事件。它跳过已经在终止的 LynqNode，并在每次有删除请求失败的同步中记录一条 `NodeDeletionFailed` 告警。",
+  "Each LynqHub sync that checks `maxSkew` shares one live LynqNode list across forms. Ready nodes with recorded rollout completion skip live workload checks.": "LynqHub 在检查 `maxSkew` 的一次同步中，为所有 LynqForm 共用同一份实时 LynqNode 列表。已就绪且记录了滚动更新完成的 LynqNode 无需查询实际工作负载。",
+  "LynqHub and LynqForm status updates no longer trigger an extra LynqHub database sync.": "LynqHub 或 LynqForm 的状态更新不再额外触发 LynqHub 同步数据库。",
   "Resource counts in LynqHub and LynqNode events now include every resource kind declared in the LynqForm. ([#109](https://github.com/k8s-lynq/lynq/pull/109))": "LynqHub 和 LynqNode 事件中的资源计数现在涵盖 LynqForm 中声明的所有资源类型。 ([#109](https://github.com/k8s-lynq/lynq/pull/109))",
   "Lynq frees cached render results and removes Prometheus series for a LynqNode when its deletion finishes. ([#108](https://github.com/k8s-lynq/lynq/pull/108))": "LynqNode 删除完成后，Lynq 释放该节点的渲染缓存，并移除对应的 Prometheus 时间序列。 ([#108](https://github.com/k8s-lynq/lynq/pull/108))",
   "LynqForm status checks list only LynqNodes that reference the form. The node watch triggers a check when the form's counts or rollout status can change. ([#108](https://github.com/k8s-lynq/lynq/pull/108))": "检查 LynqForm 状态时，Lynq 只列出引用该表单的 LynqNode。节点变更可能影响计数或滚动更新状态时，Lynq 才重新检查。 ([#108](https://github.com/k8s-lynq/lynq/pull/108))",

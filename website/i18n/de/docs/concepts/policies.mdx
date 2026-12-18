@@ -1,7 +1,7 @@
 ---
 title: "Policies"
 description: "Vier Policies steuern den Lebenszyklus von Ressourcen in Lynq: CreationPolicy, DeletionPolicy, ConflictPolicy und PatchStrategy."
-source: "35d9d4040db1"
+source: "b34c3a791db9"
 ---
 Vier Policies steuern, wie Lynq Ressourcen anlegt, aktualisiert und löscht. Du setzt sie in der Spec der LynqForm für jede Ressource einzeln.
 
@@ -215,7 +215,7 @@ Diese Events hängen mit Policies zusammen:
 
 - `ResourceConflict`: ein Konflikt unter der Policy `Stuck`.
 - `DependencySkipped`: eine Ressource, die Lynq überspringt, weil eine Abhängigkeit fehlgeschlagen ist.
-- `NodeDeleting` und `NodeDeleted` (am LynqHub) und `LynqNodeDeleted` (am LynqNode): Löschvorgänge.
+- Der LynqHub schreibt `NodeDeleting` vor der Löschanfrage. `NodeDeleted` am LynqHub meldet, dass der API-Server die Anfrage angenommen hat. `LynqNodeDeleted` am LynqNode meldet den Abschluss der Bereinigung.
 - `HookStarted`, `HookSucceeded` und `HookFailed`: Der Job eines [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks) ist gelaufen.
 
 Alle Gründe stehen unter [Monitoring → Events](/docs/operate/monitoring#events).

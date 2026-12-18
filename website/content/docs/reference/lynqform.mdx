@@ -151,7 +151,9 @@ rollout:
 - `1`: Serial — one node at a time
 - `N`: Sliding window — up to N nodes updating in parallel
 
-Each LynqForm's rollout is independent; multiple forms pointing at the same hub do not interfere.
+Each LynqForm has its own limit. A hub sync that checks `maxSkew` lists the LynqNodes once
+through the API server for all referencing forms. For a Ready node with current status, the hub
+checks live workloads only while the completion annotation differs from the template generation.
 
 **`restartedAt` behavior (v1.2.1+):**
 
@@ -197,8 +199,8 @@ and the message names it — `All 126 nodes updated (1 recovering)`. `updatingNo
 `lynqform_rollout_updating_nodes` count only nodes whose update has not completed. A recovering
 node that turns failed still turns the rollout `Failed` at once.
 
-`Failed` exposes the stall; it does not skip the node. A failed or stuck node keeps its `maxSkew`
-slot, so with `maxSkew: 1` no further node is updated until it recovers. A recovering node keeps
+`Failed` exposes the stall. A failed or stuck node keeps its `maxSkew` slot and can reuse it
+for a correction from the datasource. With `maxSkew: 1`, other nodes wait until it recovers. A recovering node keeps
 its slot too, so a rollout can read `InProgress` with `updatingNodes: 0`: it is waiting for the
 recovering nodes named in the message. Fix the node or revert
 the LynqForm change to move the rollout on.
