@@ -1,4 +1,8 @@
 {
+  "A LynqNode that holds a `maxSkew` slot can use it to apply a correction from its database row. Other nodes still wait for a free slot.": "`maxSkew` の枠を使用中の LynqNode は、データベースの修正行を適用する際に同じ枠を使えます。ほかの LynqNode は空きが出るまで待機します。",
+  "The LynqHub reports when the API server accepts a deletion request. It skips terminating nodes and emits one `NodeDeletionFailed` warning per sync with failures.": "LynqHub は API サーバーが削除要求を受け付けたことをイベントに記録します。すでに削除処理中の LynqNode は対象外です。失敗があった同期では `NodeDeletionFailed` の警告を1件記録します。",
+  "Each LynqHub sync that checks `maxSkew` shares one live LynqNode list across forms. Ready nodes with recorded rollout completion skip live workload checks.": "LynqHub は `maxSkew` を確認する同期で、各フォームに同じ LynqNode 一覧を使います。ロールアウト完了を記録済みの Ready な LynqNode では、実際のワークロードを確認しません。",
+  "LynqHub and LynqForm status updates no longer trigger an extra LynqHub database sync.": "LynqHub や LynqForm のステータスが更新されても、LynqHub は追加のデータベース同期を行いません。",
   "The LynqHub skips every pair that generates the same LynqNode name and reports the collision in `InvalidDatasourceRows`.": "LynqHub は同じ LynqNode 名になる組み合わせをすべてスキップし、名前の衝突を `InvalidDatasourceRows` で報告するようになりました。",
   "`lynq render` and the Playground skip the same invalid datasource rows as the LynqHub and show why each entry was skipped.": "`lynq render` と Playground は LynqHub と同じ規則で無効なデータソースの項目をスキップし、項目ごとに理由を表示するようになりました。",
   "`lynq render` preserves the spelling of JSON numbers, including every digit of large integers.": "`lynq render` は JSON の数値を元の表記のまま読み込み、大きな整数の桁もすべて保持するようになりました。",

@@ -1,7 +1,7 @@
 ---
 title: "LynqForm API 레퍼런스"
 description: "LynqForm CRD 레퍼런스입니다. hubId, 리소스 배열, TResource 필드, 의존성 순서, creationPolicy, deletionPolicy를 설명합니다."
-source: "ab76c8bc1b79"
+source: "84cb67d62332"
 ---
 **Kind:** `LynqForm`  
 **API 버전:** `operator.lynq.sh/v1`  
@@ -152,7 +152,7 @@ rollout:
 - `1`: 한 번에 하나씩 차례대로 업데이트합니다.
 - `N`: 최대 N개를 동시에 업데이트하고, 하나가 끝나면 다음 LynqNode를 시작합니다.
 
-롤아웃은 LynqForm마다 따로 진행됩니다. 여러 LynqForm이 같은 허브를 참조해도 서로 영향을 주지 않습니다.
+각 LynqForm에는 자체 한도가 있습니다. `maxSkew`를 확인하는 동기화에서는 허브가 API 서버를 통해 모든 참조 폼의 LynqNode를 한 번만 조회합니다. LynqNode가 Ready이고 상태가 최신이면 완료 어노테이션과 템플릿 generation이 다를 때만 실제 워크로드의 상태를 확인합니다.
 
 **`restartedAt` 동작(v1.2.1+):**
 
@@ -179,7 +179,7 @@ LynqForm의 generation은 그대로이고 허브에서 온 데이터(`hostOrUrl`
 
 복구 중인 LynqNode는 롤아웃 중으로도 치지 않습니다. 롤아웃의 집계와 phase는 아래에서 설명하는 완료 기록을 따르므로, `Complete`인 롤아웃은 LynqNode가 복구하는 동안에도 같은 `completionTime`으로 `Complete`를 유지합니다. 메시지에는 `All 126 nodes updated (1 recovering)`처럼 복구 중임이 표시됩니다. `updatingNodes`와 `lynqform_rollout_updating_nodes`는 업데이트가 끝나지 않은 LynqNode만 셉니다. 복구 중이던 LynqNode가 실패하면 롤아웃은 바로 `Failed`가 됩니다.
 
-`Failed`는 롤아웃이 멈췄음을 알릴 뿐, 문제가 있는 LynqNode를 건너뛰지 않습니다. 실패했거나 멈춘 LynqNode는 `maxSkew` 슬롯을 계속 차지합니다. `maxSkew: 1`이면 그 LynqNode가 복구될 때까지 다른 LynqNode를 업데이트하지 않습니다. 복구 중인 LynqNode도 슬롯을 차지하므로, `InProgress`인데 `updatingNodes: 0`일 수 있습니다. 메시지에 나온 LynqNode가 복구되기를 기다리는 상태입니다. 롤아웃을 이어 가려면 LynqNode의 문제를 고치거나 LynqForm 변경을 되돌리세요.
+`Failed`는 롤아웃이 멈췄음을 나타냅니다. 실패했거나 멈춘 LynqNode는 `maxSkew` 슬롯을 계속 차지하며, 데이터소스에서 수정된 값을 적용할 때 같은 슬롯을 다시 쓸 수 있습니다. `maxSkew: 1`이면 다른 LynqNode는 그 노드가 복구될 때까지 기다립니다. 복구 중인 LynqNode도 슬롯을 차지하므로, `InProgress`인데 `updatingNodes: 0`일 수 있습니다. 메시지에 나온 LynqNode가 복구되기를 기다리는 상태입니다. 롤아웃을 이어 가려면 LynqNode의 문제를 고치거나 LynqForm 변경을 되돌리세요.
 
 업데이트 완료 여부는 LynqNode에 기록합니다. 오퍼레이터는 업데이트한 LynqNode가 새 spec 기준으로 Ready인 것을 확인하면 `lynq.sh/rollout-completed-generation` 어노테이션에 LynqForm의 generation을 적습니다. 롤아웃마다 LynqNode당 한 번만 씁니다. 다음에 LynqNode를 LynqForm의 새 generation으로 업데이트할 때는 그 업데이트와 같은 쓰기에서 이 값을 `""`로 초기화하고, 데이터만 바뀐 업데이트에서는 그대로 둡니다.
 

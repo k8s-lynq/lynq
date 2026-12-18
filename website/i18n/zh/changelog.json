@@ -1,4 +1,8 @@
 {
+  "A LynqNode that holds a `maxSkew` slot can use it to apply a correction from its database row. Other nodes still wait for a free slot.": "已占用 `maxSkew` 名额的 LynqNode 可以用同一名额应用数据库中修正后的行。其他 LynqNode 仍需等待空余名额。",
+  "The LynqHub reports when the API server accepts a deletion request. It skips terminating nodes and emits one `NodeDeletionFailed` warning per sync with failures.": "LynqHub 会在 API 服务器接受删除请求时记录事件。它跳过已经在终止的 LynqNode，并在每次有删除请求失败的同步中记录一条 `NodeDeletionFailed` 告警。",
+  "Each LynqHub sync that checks `maxSkew` shares one live LynqNode list across forms. Ready nodes with recorded rollout completion skip live workload checks.": "LynqHub 在检查 `maxSkew` 的一次同步中，为所有 LynqForm 共用同一份实时 LynqNode 列表。已就绪且记录了滚动更新完成的 LynqNode 无需查询实际工作负载。",
+  "LynqHub and LynqForm status updates no longer trigger an extra LynqHub database sync.": "LynqHub 或 LynqForm 的状态更新不再额外触发 LynqHub 同步数据库。",
   "The LynqHub skips every pair that generates the same LynqNode name and reports the collision in `InvalidDatasourceRows`.": "LynqHub 跳过生成同一 LynqNode 名称的所有组合，并通过 `InvalidDatasourceRows` 报告名称冲突。",
   "`lynq render` and the Playground skip the same invalid datasource rows as the LynqHub and show why each entry was skipped.": "`lynq render` 和 Playground 按 LynqHub 的规则跳过无效的数据源条目，并显示每个条目的跳过原因。",
   "`lynq render` preserves the spelling of JSON numbers, including every digit of large integers.": "`lynq render` 保留 JSON 数字的原始写法，包括大整数的每一位。",

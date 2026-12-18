@@ -9,6 +9,8 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - The Dashboard API now requires `namespace` on `GET /api/v1/events`. Requests without it return HTTP 400.
 
 ### Fixed
+- A LynqNode that holds a `maxSkew` slot can use it to apply a correction from its database row. Other nodes still wait for a free slot.
+- The LynqHub reports when the API server accepts a deletion request. It skips terminating nodes and emits one `NodeDeletionFailed` warning per sync with failures.
 - The LynqHub skips every pair that generates the same LynqNode name and reports the collision in `InvalidDatasourceRows`.
 - `lynq render` and the Playground skip the same invalid datasource rows as the LynqHub and show why each entry was skipped.
 - `lynq render` preserves the spelling of JSON numbers, including every digit of large integers.
@@ -26,6 +28,10 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - In local mode, the Dashboard accepts only loopback Host headers. Requests that change state require JSON and an Origin matching the request URL when the header is present.
 - The Dashboard Ingress documentation now requires an authenticating proxy such as oauth2-proxy before exposure. The Dashboard has no built-in authentication.
 - `make run` sets `ENABLE_WEBHOOKS=false` so the manager starts locally without a webhook certificate. The Helm chart rejects `webhook.enabled=false` before deployment.
+
+### Performance
+- Each LynqHub sync that checks `maxSkew` shares one live LynqNode list across forms. Ready nodes with recorded rollout completion skip live workload checks.
+- LynqHub and LynqForm status updates no longer trigger an extra LynqHub database sync.
 
 ## [1.3.1] - 2026-12-17
 

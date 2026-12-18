@@ -1,7 +1,7 @@
 ---
 title: "Referência da API do LynqForm"
 description: "Referência do CRD LynqForm: hubId, arrays de recursos, campos do TResource, ordem de dependências, creationPolicy e deletionPolicy."
-source: "ab76c8bc1b79"
+source: "84cb67d62332"
 ---
 **Kind:** `LynqForm`  
 **Versão da API:** `operator.lynq.sh/v1`  
@@ -152,7 +152,7 @@ rollout:
 - `1`: em série, um LynqNode por vez
 - `N`: janela deslizante, até N LynqNodes em atualização ao mesmo tempo
 
-O rollout de cada LynqForm é independente: vários forms no mesmo hub não interferem um no outro.
+Cada LynqForm tem seu próprio limite. Em uma sincronização que verifica `maxSkew`, o hub consulta o servidor de API uma única vez para listar os LynqNodes de todos os LynqForms que o referenciam. Se um LynqNode está Ready e seu status reflete a spec atual, o hub só consulta as cargas de trabalho no cluster quando a anotação de conclusão difere da geração do template.
 
 **Como funciona o `restartedAt` (v1.2.1+):**
 
@@ -198,8 +198,7 @@ avisa: `All 126 nodes updated (1 recovering)`. `updatingNodes` e
 `lynqform_rollout_updating_nodes` contam só os LynqNodes que não concluíram a atualização. Se um LynqNode em
 recuperação falhar, o rollout vira `Failed` na hora.
 
-`Failed` mostra que o rollout travou; não pula o LynqNode. Um LynqNode com falha ou travado continua ocupando a
-vaga dele no `maxSkew`; com `maxSkew: 1`, nenhum outro é atualizado até ele se recuperar. Um LynqNode em
+`Failed` indica que o rollout travou. Um LynqNode com falha ou travado mantém sua vaga no `maxSkew` e pode usá-la para aplicar uma correção da fonte de dados. Com `maxSkew: 1`, os outros LynqNodes esperam até ele se recuperar. Um LynqNode em
 recuperação também ocupa a vaga, então um rollout pode aparecer como `InProgress` com `updatingNodes: 0`: ele está
 esperando os LynqNodes em recuperação citados na mensagem. Para o rollout seguir, corrija o LynqNode ou
 reverta a mudança no LynqForm.

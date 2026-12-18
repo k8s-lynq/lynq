@@ -1,7 +1,7 @@
 ---
 title: "Référence de l’API LynqForm"
 description: "La CRD LynqForm : hubId, listes de ressources, champs de TResource, ordre des dépendances, creationPolicy et deletionPolicy."
-source: "ab76c8bc1b79"
+source: "84cb67d62332"
 ---
 **Kind :** `LynqForm`  
 **Version d’API :** `operator.lynq.sh/v1`  
@@ -152,7 +152,7 @@ rollout:
 - `1` : un LynqNode à la fois
 - `N` : fenêtre glissante, jusqu’à N LynqNodes mis à jour en parallèle
 
-Chaque LynqForm a son propre rollout : plusieurs LynqForms rattachés au même hub ne se gênent pas.
+Chaque LynqForm a sa propre limite. Lors d’une synchronisation qui vérifie `maxSkew`, le hub récupère une seule fois auprès du serveur d’API la liste des LynqNodes pour tous les LynqForms qui le référencent. Si un LynqNode est Ready et que son statut est à jour, le hub vérifie ses charges de travail dans le cluster uniquement si l’annotation de fin ne correspond pas à la génération du template.
 
 **Effet de `restartedAt` (v1.2.1+) :**
 
@@ -200,8 +200,7 @@ signale : `All 126 nodes updated (1 recovering)`. `updatingNodes` et
 `lynqform_rollout_updating_nodes` ne comptent que les LynqNodes dont la mise à jour n’a pas abouti. Si
 un LynqNode en cours de rétablissement passe en échec, le rollout passe aussitôt en `Failed`.
 
-`Failed` signale le blocage, sans sauter le LynqNode. Un LynqNode en échec ou bloqué garde sa place
-`maxSkew` : avec `maxSkew: 1`, aucun autre n’est mis à jour tant qu’il n’est pas rétabli. Un LynqNode
+`Failed` indique que le rollout est bloqué. Un LynqNode en échec ou bloqué garde sa place dans `maxSkew` et peut la réutiliser pour appliquer une correction de la source de données. Avec `maxSkew: 1`, les autres LynqNodes attendent son rétablissement. Un LynqNode
 en cours de rétablissement garde aussi sa place. Un rollout peut donc afficher `InProgress` avec
 `updatingNodes: 0` : il attend les LynqNodes en cours de rétablissement, nommés dans le message. Pour
 faire repartir le rollout, corrigez le LynqNode ou annulez la modification du LynqForm.
