@@ -9,6 +9,9 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - The Dashboard API now requires `namespace` on `GET /api/v1/events`. Requests without it return HTTP 400.
 
 ### Fixed
+- The LynqForm controller retries validation after one minute, so a form can become valid when its LynqHub is created later.
+- The admission webhook rejects new LynqHubs whose names cannot be used as `lynq.sh/hub` label values on LynqNodes.
+- The LynqForm admission webhook rejects malformed `targetNamespace` templates before LynqNodes render them.
 - Lynq retries failed LynqNode status writes up to three times without waiting for the next reconcile.
 - Lynq preserves a condition’s `lastTransitionTime` when only its `reason` or `message` changes.
 - Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.

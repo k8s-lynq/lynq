@@ -1,7 +1,7 @@
 ---
 title: "LynqForm: API-Referenz"
 description: "API-Referenz der CRD LynqForm: hubId, Ressourcenlisten, Felder von TResource, Abhängigkeiten, creationPolicy und deletionPolicy."
-source: "a28a7bc9d383"
+source: "ab76c8bc1b79"
 ---
 **Kind:** `LynqForm`  
 **API-Version:** `operator.lynq.sh/v1`  
@@ -256,9 +256,11 @@ Der Admission-Webhook prüft:
 - Jede `TResource.id` muss gesetzt und unter allen Ressourcen und Hooks der LynqForm eindeutig sein
 - `dependIds` darf nur IDs aus derselben LynqForm nennen
 - `dependIds` darf keine Zyklen bilden
-- `nameTemplate` und `labelsTemplate`/`annotationsTemplate` müssen gültige Go-Templates sein und nur vorhandene Funktionen aufrufen. Der Webhook parst sie, führt sie aber nicht aus. Deshalb ist jede Variable aus `extraValueMappings` erlaubt. Fehlt sie in einer Zeile, scheitert deren LynqNode beim Rendern
+- `nameTemplate`, `labelsTemplate`, `annotationsTemplate` und `targetNamespace` müssen gültige Go-Templates sein und dürfen nur definierte Funktionen aufrufen. Der Webhook prüft die Templates beim Parsen. Dabei sind alle Variablen aus `extraValueMappings` erlaubt. Fehlt eine Variable in der Zeile, schlägt das Rendern für den zugehörigen LynqNode fehl.
 - Jede Hook-`id` muss gesetzt und eindeutig sein. Die CRD erlaubt zudem nur Kleinbuchstaben, Ziffern und `-`, mit einem Buchstaben oder einer Ziffer am Anfang und Ende, höchstens 40 Zeichen
 - Jede Hook-`spec` muss ein `Job` aus `batch/v1` mit gesetztem `spec.template` sein. Setzt der Job `metadata.name`, `generateName` oder `namespace`, gibt es nur eine Warnung: Den Namen vergibt Lynq, und der Job läuft im Namespace des LynqNodes
+
+Findet der LynqForm-Controller den referenzierten LynqHub nicht, prüft er die LynqForm nach einer Minute erneut.
 
 ## Beispiel [#example]
 

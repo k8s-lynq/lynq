@@ -1,4 +1,7 @@
 {
+  "The LynqForm controller retries validation after one minute, so a form can become valid when its LynqHub is created later.": "LynqForm 控制器会在一分钟后重新验证。即使引用的 LynqHub 创建得更晚，LynqForm 也能通过验证。",
+  "The admission webhook rejects new LynqHubs whose names cannot be used as `lynq.sh/hub` label values on LynqNodes.": "如果新 LynqHub 的名称无法用作 LynqNode 的 `lynq.sh/hub` 标签值，准入 Webhook 会拒绝创建。",
+  "The LynqForm admission webhook rejects malformed `targetNamespace` templates before LynqNodes render them.": "LynqForm 的准入 Webhook 会在 LynqNode 渲染前拒绝语法错误的 `targetNamespace` 模板。",
   "Lynq retries failed LynqNode status writes up to three times without waiting for the next reconcile.": "写入 LynqNode 的 status 失败时，Lynq 无需等到下次调谐，最多重试 3 次。",
   "Lynq preserves a condition’s `lastTransitionTime` when only its `reason` or `message` changes.": "如果 condition 只有 `reason` 或 `message` 发生变化，Lynq 会保留原来的 `lastTransitionTime`。",
   "Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.": "资源以 `creationPolicy: Once` 和 `waitForReady: true` 创建后，Lynq 仍检查它是否 Ready。",

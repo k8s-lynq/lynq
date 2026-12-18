@@ -1,7 +1,7 @@
 ---
 title: "LynqHub API 参考"
 description: "LynqHub CRD 的 API 参考：spec.source 数据库连接、syncInterval、valueMappings、status 字段和多模板支持。"
-source: "df26d05d871e"
+source: "ae6530b73e0d"
 ---
 **Kind：** `LynqHub`  
 **API 版本：** `operator.lynq.sh/v1`  
@@ -137,6 +137,7 @@ desired = count(validFormRowPairs)
 ## 校验 [#validation]
 
 CRD schema 和准入 Webhook 会检查以下规则。
+- 创建时，`metadata.name` 必须能用作 LynqNode 的 `lynq.sh/hub` 标签值，最长 63 个字符。
 - `spec.valueMappings` 必须包含 `uid` 和 `activate`
 - `spec.source.syncInterval` 必须符合 `^[1-9][0-9]*(s|m|h)$`
 - 连接配置必须有且只有一个，并与 `spec.source.type` 一致

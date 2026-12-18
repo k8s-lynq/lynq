@@ -1,7 +1,7 @@
 ---
 title: "Referencia de la API de LynqForm"
 description: "Referencia de la CRD LynqForm: hubId, arrays de recursos, campos de TResource, orden de dependencias, creationPolicy y deletionPolicy."
-source: "a28a7bc9d383"
+source: "ab76c8bc1b79"
 ---
 **Kind:** `LynqForm`  
 **Versión de la API:** `operator.lynq.sh/v1`  
@@ -216,9 +216,11 @@ El webhook de admisión comprueba que:
 - Cada `TResource.id` tenga un valor, único entre todos los recursos y hooks del LynqForm
 - `dependIds` solo use valores de `id` que existan en el mismo LynqForm
 - `dependIds` no forme ciclos
-- `nameTemplate` y `labelsTemplate`/`annotationsTemplate` sean plantillas de Go válidas y solo llamen a funciones que existen. El webhook las analiza sin ejecutarlas, así que pueden usar cualquier variable de `extraValueMappings`; si una fila no tiene esa variable, su LynqNode falla al renderizar
+- `nameTemplate`, `labelsTemplate`, `annotationsTemplate` y `targetNamespace` sean plantillas de Go válidas y solo llamen a funciones definidas. El webhook comprueba la sintaxis, así que las plantillas pueden usar cualquier variable de `extraValueMappings`. Si la fila no contiene una variable, falla el renderizado del LynqNode correspondiente.
 - El `id` de cada hook tenga un valor único. Además, la CRD exige que solo tenga minúsculas, dígitos y `-`, que empiece y termine con una letra o un dígito, y que no pase de 40 caracteres
 - El `spec` de cada hook sea un `Job` de `batch/v1` con `spec.template`. Si el Job define `metadata.name`, `generateName` o `namespace`, se acepta con una advertencia: Lynq le pone el nombre y lo ejecuta en el namespace del LynqNode
+
+Si el controlador de LynqForm no encuentra el LynqHub referenciado, vuelve a validar el LynqForm al cabo de un minuto.
 
 ## Ejemplo [#example]
 

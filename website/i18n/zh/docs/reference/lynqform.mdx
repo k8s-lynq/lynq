@@ -1,7 +1,7 @@
 ---
 title: "LynqForm API 参考"
 description: "LynqForm CRD 的 API 参考：hubId、资源数组、TResource 字段、依赖顺序、creationPolicy 和 deletionPolicy。"
-source: "a28a7bc9d383"
+source: "ab76c8bc1b79"
 ---
 **Kind：** `LynqForm`  
 **API 版本：** `operator.lynq.sh/v1`  
@@ -216,9 +216,11 @@ status:
 - 每个 `TResource.id` 不能为空，且在该 LynqForm 的所有资源和钩子中不能重复
 - `dependIds` 引用的 ID 必须存在于同一个 LynqForm 中
 - `dependIds` 不能形成循环
-- `nameTemplate` 和 `labelsTemplate`/`annotationsTemplate` 必须是有效的 Go 模板，且只调用已定义的函数。检查时只解析、不执行，所以可以使用任何 `extraValueMappings` 变量；如果某一行没有提供该变量，对应的 LynqNode 会在渲染时失败
+- `nameTemplate`、`labelsTemplate`、`annotationsTemplate` 和 `targetNamespace` 必须是有效的 Go 模板，且只能调用已定义的函数。Webhook 解析模板语法，因此模板可以使用 `extraValueMappings` 中的任意变量。如果某一行缺少变量，对应的 LynqNode 会渲染失败。
 - 每个钩子的 `id` 不能为空，且不能重复。CRD 还要求只含小写字母、数字和 `-`，首尾必须是字母或数字，最长 40 个字符
 - 每个钩子的 `spec` 必须是 `batch/v1` 的 `Job`，且设置了 `spec.template`。如果 Job 设置了 `metadata.name`、`generateName` 或 `namespace`，仍可通过，但会给出警告：Job 由 Lynq 命名，并在 LynqNode 所在的命名空间中运行
+
+如果找不到引用的 LynqHub，LynqForm 控制器会在一分钟后重新验证。
 
 ## 示例 [#example]
 

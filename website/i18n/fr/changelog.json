@@ -1,4 +1,7 @@
 {
+  "The LynqForm controller retries validation after one minute, so a form can become valid when its LynqHub is created later.": "Le contrôleur LynqForm relance la validation au bout d’une minute. Un LynqForm peut ainsi devenir valide si son LynqHub est créé plus tard.",
+  "The admission webhook rejects new LynqHubs whose names cannot be used as `lynq.sh/hub` label values on LynqNodes.": "Le webhook d’admission refuse les nouveaux LynqHubs dont le nom ne peut pas servir de valeur pour le label `lynq.sh/hub` des LynqNodes.",
+  "The LynqForm admission webhook rejects malformed `targetNamespace` templates before LynqNodes render them.": "Le webhook d’admission des LynqForms refuse les templates `targetNamespace` dont la syntaxe est incorrecte avant leur rendu par les LynqNodes.",
   "Lynq retries failed LynqNode status writes up to three times without waiting for the next reconcile.": "Si l’écriture du status d’un LynqNode échoue, Lynq la retente jusqu’à trois fois sans attendre la prochaine réconciliation.",
   "Lynq preserves a condition’s `lastTransitionTime` when only its `reason` or `message` changes.": "Lynq conserve le `lastTransitionTime` d’une condition si seuls les champs `reason` ou `message` changent.",
   "Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.": "Lynq continue de vérifier la readiness après avoir créé une ressource avec `creationPolicy: Once` et `waitForReady: true`.",

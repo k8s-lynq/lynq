@@ -1,4 +1,7 @@
 {
+  "The LynqForm controller retries validation after one minute, so a form can become valid when its LynqHub is created later.": "LynqForm コントローラーが 1 分後に再検証するようになりました。参照先の LynqHub が後から作られた場合も、LynqForm は検証を通過できます。",
+  "The admission webhook rejects new LynqHubs whose names cannot be used as `lynq.sh/hub` label values on LynqNodes.": "Admission Webhook は、名前を LynqNode の `lynq.sh/hub` ラベルの値に使えない LynqHub の作成を拒否するようになりました。",
+  "The LynqForm admission webhook rejects malformed `targetNamespace` templates before LynqNodes render them.": "LynqForm の Admission Webhook は、LynqNode がレンダリングする前に、構文が正しくない `targetNamespace` テンプレートを拒否するようになりました。",
   "Lynq retries failed LynqNode status writes up to three times without waiting for the next reconcile.": "LynqNode のステータスの書き込みに失敗すると、Lynq は次のリコンサイルを待たずに最大3回再試行します。",
   "Lynq preserves a condition’s `lastTransitionTime` when only its `reason` or `message` changes.": "コンディションの `reason` や `message` だけが変わった場合、Lynq は `lastTransitionTime` を維持します。",
   "Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.": "`creationPolicy: Once` と `waitForReady: true` を指定したリソースを作成したあとも、Lynq は Ready かどうかを確認します。",
