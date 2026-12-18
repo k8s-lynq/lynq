@@ -1,4 +1,10 @@
 {
+  "Lynq reuses the live object from apply to check readiness, saving one API read per resource waiting for readiness.": "Lynq prüft die Bereitschaft anhand des beim Apply ermittelten Objekts. Das spart einen API-Lesezugriff pro Ressource, auf deren Bereitschaft Lynq wartet.",
+  "Lynq watches only metadata for resources such as Secret and ConfigMap, reducing cache memory in shared clusters.": "Lynq beobachtet bei Ressourcen wie Secret und ConfigMap nur die Metadaten. Das reduziert den Speicherbedarf des Caches in gemeinsam genutzten Clustern.",
+  "Lynq frees cached renders when resources are removed from a LynqForm.": "Wenn eine Ressource aus einer LynqForm entfernt wird, löscht Lynq das zugehörige Render-Ergebnis aus dem Cache.",
+  "Lynq calculates rollout status without deep-copying every LynqNode of the form.": "Lynq berechnet den Rollout-Status, ohne alle LynqNodes der LynqForm vollständig zu kopieren.",
+  "With `deletionPolicy: Retain`, Lynq removes only the LynqNode owner reference and preserves references to other owners.": "Bei `deletionPolicy: Retain` entfernt Lynq nur die Besitzerreferenz auf den LynqNode. Referenzen auf andere Besitzer bleiben erhalten.",
+  "Lynq reports invalid resource IDs or missing dependencies as `InvalidDependencies` and reserves `DependencyCycle` for cycles.": "Lynq meldet ungültige Ressourcen-IDs und fehlende Abhängigkeiten als `InvalidDependencies`. `DependencyCycle` ist Zyklen vorbehalten.",
   "Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.": "Lynq prüft auch nach dem Anlegen einer Ressource mit `creationPolicy: Once` und `waitForReady: true` weiter, ob sie Ready ist.",
   "Lynq counts a Job as Ready only when the Job reports `Complete=True`.": "Lynq zählt einen Job erst als Ready, wenn der Job `Complete=True` meldet.",
   "With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.": "Mit `skipOnDependencyFailure: false` wartet eine Ressource auf Abhängigkeiten, die noch starten, auch wenn eine andere Abhängigkeit fehlgeschlagen ist.",

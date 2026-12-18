@@ -107,6 +107,74 @@ func newReadinessScenarioWith(t *testing.T, strategy lynqv1.PatchStrategy, repli
 	return s
 }
 
+func TestReadiness_UsesLiveObjectFromApply(t *testing.T) {
+	s := newReadinessScenarioWith(t, lynqv1.PatchStrategyMerge, 2, 60)
+	s.givenDeploymentReadyForMonths(2)
+	readyDeployment := &unstructured.Unstructured{}
+	readyDeployment.SetGroupVersionKind(appsv1.SchemeGroupVersion.WithKind(resourceKindDeployment))
+	key := client.ObjectKey{Namespace: "default", Name: steadyStateDeployName}
+	require.NoError(t, s.client.Get(t.Context(), key, readyDeployment))
+
+	gets := 0
+	c := interceptor.NewClient(s.client.(client.WithWatch), interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if key.Name == steadyStateDeployName && gvkOf(c, obj).Kind == resourceKindDeployment {
+				gets++
+			}
+			return c.Get(ctx, key, obj, opts...)
+		},
+		Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+			if err := c.Patch(ctx, obj, patch, opts...); err != nil {
+				return err
+			}
+			// Simulate a rollout that completed between the pre-apply read and the write response.
+			obj.(*unstructured.Unstructured).Object["status"] = readyDeployment.Object["status"]
+			return nil
+		},
+	})
+	s.r.Client = c
+	s.r.Applier = apply.NewApplier(c, s.scheme)
+
+	t.Run("skipped apply uses the pre-apply read", func(t *testing.T) {
+		gets = 0
+		ready, failed := s.reconcile()
+		require.Equal(t, int32(1), ready)
+		require.Zero(t, failed)
+		require.Equal(t, 1, gets)
+	})
+	t.Run("forced apply uses the write response", func(t *testing.T) {
+		s.setAvailable(2, 1, 1)
+		gets = 0
+		ready, failed := s.reconcileForced()
+		require.Equal(t, int32(1), ready)
+		require.Zero(t, failed)
+		require.Equal(t, 1, gets)
+	})
+}
+
+func TestReadiness_DropsCachedRendersForRemovedIDs(t *testing.T) {
+	removed := makeDependentServiceResource(80)
+	s := newReadinessScenarioWith(t, lynqv1.PatchStrategyReplace, 2, 60, removed)
+	s.givenDeploymentReadyForMonths(2)
+	ready, failed := s.reconcile()
+	require.Equal(t, int32(2), ready)
+	require.Zero(t, failed)
+
+	key := client.ObjectKeyFromObject(s.node)
+	cached, ok := s.r.renderCache.Load(key)
+	require.True(t, ok)
+	require.Contains(t, cached, removed.ID)
+
+	s.sorted = s.sorted[:1]
+	ready, failed = s.reconcile()
+	require.Equal(t, int32(1), ready)
+	require.Zero(t, failed)
+	cached, ok = s.r.renderCache.Load(key)
+	require.True(t, ok)
+	require.Contains(t, cached, s.sorted[0].ID)
+	require.NotContains(t, cached, removed.ID)
+}
+
 // generationBumpingFuncs makes the fake client move metadata.generation the way the API
 // server does, which the fake client leaves untouched and which would otherwise hide whether
 // an apply started a rollout:

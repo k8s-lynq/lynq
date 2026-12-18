@@ -1,7 +1,7 @@
 ---
 title: "Dimensionar el controlador"
 description: "Asigna CPU y memoria al pod del controlador de Lynq según el consumo medido (menos de 100m de CPU y 120 MB de memoria con más de 300 LynqNodes) y entiende por qué depende de los objetos gestionados."
-source: "76fba87880cf"
+source: "dc3202a7f9d8"
 ---
 Los `requests` y `limits` del pod del controlador dependen de cuántos objetos gestiona Lynq. Esta página explica qué consume CPU y memoria, y después da una tabla con los valores recomendados.
 
@@ -27,7 +27,7 @@ Las mediciones son de dos entornos:
 
 La CPU tiene picos breves en cada reaplicación forzada (cada `ForceReapplyInterval`, 10 minutos) y después de cambiar un LynqForm. Luego baja casi a cero. Entre un pico y otro, una reconciliación normalmente no aplica nada: el hash coincide, así que no escribe y apenas consume. Más detalles en [Arquitectura › Corrección de desviaciones](/docs/concepts/how-it-works#drift-correction).
 
-La memoria crece con el número de objetos gestionados que hay en la caché de los informers de controller-runtime. Si ese número no cambia, se mantiene casi constante.
+La memoria depende de cuántos objetos vigila el controlador y de cuántos datos guarda de cada uno. En un clúster compartido, la caché incluye los objetos vigilados aunque Lynq no los gestione.
 
 ## Por qué Lynq consume así [#why-lynq-uses-resources-this-way]
 
@@ -47,9 +47,9 @@ La CPU se consume a picos. En cada sincronización del hub (cada `syncInterval`)
 
 ### Memoria: la caché del controlador [#memory-the-controller-cache]
 
-controller-runtime guarda en memoria una copia de todos los objetos de Kubernetes que vigila, para que la mayoría de las lecturas no tenga que llamar a la API. Esa caché ocupa la mayor parte de la memoria y crece con el total de objetos gestionados, no con el número de LynqNodes.
+Lynq guarda solo los metadatos de Namespace, ServiceAccount, Service, ConfigMap, Secret, PersistentVolumeClaim, CronJob, PodDisruptionBudget y NetworkPolicy. Guarda los objetos completos de Deployment, StatefulSet, DaemonSet, Job, Ingress y HorizontalPodAutoscaler para que un cambio de estado pueda disparar una reconciliación.
 
-Esto es lo que contiene en el entorno de prueba (220 nodos, unos 1025 objetos gestionados):
+La tabla recoge mediciones anteriores a la vigilancia de solo metadatos. Mide la memoria en tu clúster antes de fijar los límites.
 
 | Contenido de la caché | 5 nodos (estimado) | 220 nodos (medido) |
 |----------------|-----------------|---------------------|
@@ -58,10 +58,6 @@ Esto es lo que contiene en el entorno de prueba (220 nodos, unos 1025 objetos ge
 | LynqHubs y LynqForms | ~50 KB | ~50 KB |
 | Runtime de Go y el propio controlador | ~20–30 MB | ~20–30 MB |
 | **Total** | **~20–30 MB** | **~100–140 MB** |
-
-Cada objeto de Kubernetes en la caché es un struct de Go deserializado de unos 70–110 KB. 1025 objetos × unos 100 KB son unos 100 MB, dentro de lo medido.
-
-La memoria no tiene picos. Cuando la caché está llena, se mantiene constante y solo crece si hay más objetos gestionados.
 
 ## Tabla de valores recomendados [#sizing-table]
 
@@ -117,7 +113,7 @@ containers:
 
 ## Proyección al escalar [#scaling-projection]
 
-La memoria depende del total de objetos gestionados. Para calcularlo, multiplica en cada LynqForm sus LynqNodes × los recursos que define, y suma los resultados.
+La proyección se basa en las pruebas anteriores, cuando la caché guardaba objetos completos. Úsala como punto de partida y mide la memoria con los objetos que se vigilan en tu clúster. Para calcular el total de objetos gestionados, multiplica los LynqNodes de cada LynqForm por los recursos que define y suma los resultados.
 
 ```
 total_managed = Σ (node_count_per_form × resources_per_form)

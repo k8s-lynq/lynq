@@ -21,6 +21,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -113,6 +114,8 @@ func NewApplier(c client.Client, scheme *runtime.Scheme) *Applier {
 
 // ApplyResult describes what an ApplyResource call did to the live resource.
 type ApplyResult struct {
+	// LiveObject is the server's write response or the object read when skipping an apply.
+	LiveObject *unstructured.Unstructured
 	// Changed is true when the server-side resourceVersion moved (or the resource was created).
 	Changed bool
 	// StartedRollout is true when the write may have started a rollout: it created the
@@ -231,7 +234,7 @@ func (a *Applier) ApplyResource(
 
 	// orphanReadopted is true when we just stripped orphan markers off a retained resource
 	// that is re-entering management. In that case ALL skip paths must be bypassed so we
-	// re-stamp ownerReferences/tracking labels/applied-hash/applied-generation correctly,
+	// re-stamp owner references, tracking labels and the applied hash correctly,
 	// even if the desired spec happens to hash to the same value as the resource carries.
 	orphanReadopted := false
 	if err := a.client.Get(ctx, key, existing); err != nil {
@@ -297,7 +300,7 @@ func (a *Applier) ApplyResource(
 	}
 
 	if a.shouldSkipApply(existsBeforeApply, orphanReadopted, forceReapply, preApplyDesiredHash, existing) {
-		return ApplyResult{Skipped: true}, nil
+		return ApplyResult{LiveObject: existing, Skipped: true}, nil
 	}
 
 	// Decide once whether this apply should reset apply-start-time. We're past the
@@ -313,14 +316,7 @@ func (a *Applier) ApplyResource(
 		}
 	}
 
-	// Bundle the tracking annotations INTO the desired object so the spec and the
-	// applied-hash + apply-start-time annotations land atomically in one API call.
-	// Doing this avoids the race that caused the maxSkew cascade: previously a
-	// separate persistAppliedHash MergePatch followed the SSA, and the SSA's watch
-	// event could be processed by the informer before the MergePatch's. A second
-	// reconcile would then see new spec but OLD applied-hash, falsely conclude
-	// the spec was unapplied, and re-issue the SSA — bumping generation an
-	// extra time and starving the hub's maxSkew enforcement.
+	// Write tracking annotations with the spec so the next reconcile sees a matching hash.
 	setLynqTrackingAnnotations(obj, preApplyDesiredHash, specChanged, existing.GetAnnotations())
 
 	// Apply (per strategy) is delegated to keep this function under the gocyclo limit.
@@ -346,6 +342,7 @@ func (a *Applier) ApplyResource(
 		changed = beforeResourceVersion != obj.GetResourceVersion()
 	}
 	return ApplyResult{
+		LiveObject:     obj,
 		Changed:        changed,
 		StartedRollout: startedRollout(existsBeforeApply, existing, obj),
 		Generation:     obj.GetGeneration(),
@@ -576,7 +573,7 @@ func (a *Applier) DeleteResource(
 		policy = lynqv1.DeletionPolicy(current.GetAnnotations()[AnnotationDeletionPolicy])
 	}
 	if policy == lynqv1.DeletionPolicyRetain {
-		if err := a.removeOwnerReferencesAndLabels(ctx, current, orphanReason); err != nil {
+		if err := a.removeOwnerReferencesAndLabels(ctx, current, owner.UID, orphanReason); err != nil {
 			return "", err
 		}
 		return lynqv1.DeletionPolicyRetain, nil
@@ -599,11 +596,15 @@ func (a *Applier) DeleteResource(
 	return lynqv1.DeletionPolicyDelete, nil
 }
 
-// removeOwnerReferencesAndLabels removes all owner references and tracking labels from the resource
-// and adds orphan labels to mark it as a retained orphan resource
-func (a *Applier) removeOwnerReferencesAndLabels(ctx context.Context, current *unstructured.Unstructured, orphanReason string) error {
-	// Remove owner references
-	current.SetOwnerReferences(nil)
+// removeOwnerReferencesAndLabels clears the node's tracking and marks the resource as an orphan.
+func (a *Applier) removeOwnerReferencesAndLabels(ctx context.Context, current *unstructured.Unstructured, nodeUID types.UID, orphanReason string) error {
+	if nodeUID != "" {
+		owners := current.GetOwnerReferences()
+		remaining := slices.DeleteFunc(owners, func(ref metav1.OwnerReference) bool { return ref.UID == nodeUID })
+		if len(remaining) != len(owners) {
+			current.SetOwnerReferences(remaining)
+		}
+	}
 
 	// Update labels: remove tracking labels and add orphan label
 	labels := current.GetLabels()

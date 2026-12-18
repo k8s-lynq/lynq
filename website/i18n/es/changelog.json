@@ -1,4 +1,10 @@
 {
+  "Lynq reuses the live object from apply to check readiness, saving one API read per resource waiting for readiness.": "Lynq reutiliza el objeto que obtiene al aplicar para comprobar si está listo. Así ahorra una lectura de la API por cada recurso que espera estar listo.",
+  "Lynq watches only metadata for resources such as Secret and ConfigMap, reducing cache memory in shared clusters.": "Lynq vigila solo los metadatos de recursos como Secret y ConfigMap, lo que reduce la memoria de la caché en clústeres compartidos.",
+  "Lynq frees cached renders when resources are removed from a LynqForm.": "Lynq borra de la caché los resultados de renderizar recursos que se eliminan de un LynqForm.",
+  "Lynq calculates rollout status without deep-copying every LynqNode of the form.": "Lynq calcula el estado del despliegue sin hacer una copia profunda de cada LynqNode del formulario.",
+  "With `deletionPolicy: Retain`, Lynq removes only the LynqNode owner reference and preserves references to other owners.": "Con `deletionPolicy: Retain`, Lynq elimina solo la referencia de propietario al LynqNode y conserva las referencias a otros propietarios.",
+  "Lynq reports invalid resource IDs or missing dependencies as `InvalidDependencies` and reserves `DependencyCycle` for cycles.": "Lynq indica los ID de recursos no válidos o las dependencias inexistentes con `InvalidDependencies` y reserva `DependencyCycle` para los ciclos.",
   "Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.": "Lynq sigue comprobando si un recurso está Ready después de crearlo con `creationPolicy: Once` y `waitForReady: true`.",
   "Lynq counts a Job as Ready only when the Job reports `Complete=True`.": "Lynq solo cuenta un Job como Ready cuando el Job indica `Complete=True`.",
   "With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.": "Con `skipOnDependencyFailure: false`, un recurso espera a las dependencias que siguen inicializándose aunque haya fallado otra.",

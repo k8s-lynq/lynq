@@ -1,4 +1,10 @@
 {
+  "Lynq reuses the live object from apply to check readiness, saving one API read per resource waiting for readiness.": "Lynq 使用应用过程中取得的实际对象检查就绪状态，每个等待就绪的资源少读一次 API。",
+  "Lynq watches only metadata for resources such as Secret and ConfigMap, reducing cache memory in shared clusters.": "Lynq 只监听 Secret、ConfigMap 等资源的元数据，减少共享集群中的缓存内存用量。",
+  "Lynq frees cached renders when resources are removed from a LynqForm.": "从 LynqForm 移除资源后，Lynq 清除对应的渲染缓存。",
+  "Lynq calculates rollout status without deep-copying every LynqNode of the form.": "Lynq 计算发布状态时无需深拷贝表单下的每个 LynqNode。",
+  "With `deletionPolicy: Retain`, Lynq removes only the LynqNode owner reference and preserves references to other owners.": "设置 `deletionPolicy: Retain` 时，Lynq 只移除指向该 LynqNode 的所有者引用，保留其他所有者引用。",
+  "Lynq reports invalid resource IDs or missing dependencies as `InvalidDependencies` and reserves `DependencyCycle` for cycles.": "Lynq 用 `InvalidDependencies` 报告无效的资源 ID 或不存在的依赖，只有循环依赖才报告 `DependencyCycle`。",
   "Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.": "资源以 `creationPolicy: Once` 和 `waitForReady: true` 创建后，Lynq 仍检查它是否 Ready。",
   "Lynq counts a Job as Ready only when the Job reports `Complete=True`.": "只有 Job 报告 `Complete=True`，Lynq 才将其计为 Ready。",
   "With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.": "设置 `skipOnDependencyFailure: false` 后，即使一个依赖失败，资源仍等待其他正在启动的依赖就绪。",

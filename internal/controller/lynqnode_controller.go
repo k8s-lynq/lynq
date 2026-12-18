@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	errorsStd "errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"sort"
 	"strings"
@@ -271,13 +272,8 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 	// Rate-limits the mid-loop "is this LynqNode being deleted?" probe. See isDeleting.
 	deletionGate := &nodeDeletionGate{}
 
-	// Readiness history is keyed by resource ID; drop IDs the template no longer has.
 	nodeKey := client.ObjectKeyFromObject(node)
-	liveIDs := make(map[string]struct{}, len(sortedNodes))
-	for _, graphNode := range sortedNodes {
-		liveIDs[graphNode.Resource.ID] = struct{}{}
-	}
-	r.readyTracker.retain(node.UID, liveIDs)
+	r.retainResourceCaches(node, nodeKey, sortedNodes)
 
 	// Track failed resource IDs to skip dependent resources (actual failures)
 	failedResourceIds := make(map[string]bool)
@@ -496,10 +492,9 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 			r.readyTracker.recordApply(node.UID, nodeKey, resource.ID, applyOK, node.Generation)
 		}
 
-		// Check readiness immediately after apply (non-blocking)
-		// Fast status reconcile will continue checking every 30 seconds
+		// Check readiness immediately after apply.
 		if waitForReady {
-			countReadiness(resource.ID, r.checkAppliedReadiness(ctx, node, nodeKey, resource, obj, applied, checker, applyStartTime))
+			countReadiness(resource.ID, r.checkAppliedReadiness(ctx, node, nodeKey, resource, applied, checker, applyStartTime))
 		} else {
 			// No readiness check required, count as ready
 			readyCount++
@@ -510,13 +505,12 @@ func (r *LynqNodeReconciler) applyResources(ctx context.Context, node *lynqv1.Ly
 }
 
 // checkAppliedReadiness samples the readiness of a waitForReady resource right after it was
-// applied. A failure to read it back counts as failed.
+// applied or skipped.
 func (r *LynqNodeReconciler) checkAppliedReadiness(
 	ctx context.Context,
 	node *lynqv1.LynqNode,
 	nodeKey client.ObjectKey,
 	resource lynqv1.TResource,
-	obj *unstructured.Unstructured,
 	applied apply.ApplyResult,
 	checker *readiness.Checker,
 	applyStartTime time.Time,
@@ -532,16 +526,7 @@ func (r *LynqNodeReconciler) checkAppliedReadiness(
 		r.readyTracker.startRollout(node.UID, nodeKey, resource.ID, time.Now(), applied.Generation)
 	}
 
-	// Get current state from cluster to check readiness
-	current := &unstructured.Unstructured{}
-	current.SetGroupVersionKind(obj.GroupVersionKind())
-	if err := r.Get(ctx, client.ObjectKey{Name: obj.GetName(), Namespace: obj.GetNamespace()}, current); err != nil {
-		log.FromContext(ctx).Error(err, "Failed to get resource for readiness check", "id", resource.ID, "name", obj.GetName())
-		return resourceFailed
-	}
-
-	// Check if ready NOW (non-blocking check)
-	return r.assessReadiness(ctx, node, nodeKey, resource, current, checker, applyStartTime)
+	return r.assessReadiness(ctx, node, nodeKey, resource, applied.LiveObject, checker, applyStartTime)
 }
 
 // readinessVerdict is how applyResources treats a waitForReady resource this reconcile.
@@ -859,8 +844,23 @@ func (r *LynqNodeReconciler) collectResourcesFromLynqNode(node *lynqv1.LynqNode)
 	return render.Resources(&node.Spec)
 }
 
+// retainResourceCaches drops readiness history and renders for IDs the template no longer has.
+func (r *LynqNodeReconciler) retainResourceCaches(node *lynqv1.LynqNode, nodeKey client.ObjectKey, sortedNodes []*graph.Node) {
+	liveIDs := make(map[string]struct{}, len(sortedNodes))
+	for _, graphNode := range sortedNodes {
+		liveIDs[graphNode.Resource.ID] = struct{}{}
+	}
+	r.readyTracker.retain(node.UID, liveIDs)
+	if cached, ok := r.renderCache.Load(nodeKey); ok {
+		maps.DeleteFunc(cached.(map[string]*renderCacheEntry), func(id string, _ *renderCacheEntry) bool {
+			_, live := liveIDs[id]
+			return !live
+		})
+	}
+}
+
 // renderResourceCached returns a rendered resource, using an in-memory cache to skip
-// expensive DeepCopy + renderUnstructured when inputs haven't changed since last render.
+// evaluating templates again when inputs haven't changed since last render.
 // The caller MUST NOT hold onto the returned object across reconciles — ApplyResource mutates it.
 func (r *LynqNodeReconciler) renderResourceCached(ctx context.Context, engine *template.Engine, resource lynqv1.TResource, vars template.Variables, node *lynqv1.LynqNode) (*unstructured.Unstructured, error) {
 	cacheKey := computeRenderCacheKey(node, resource.ID)
@@ -896,20 +896,6 @@ func (r *LynqNodeReconciler) renderResourceCached(ctx context.Context, engine *t
 //nolint:unparam // ctx is kept for the callers and tests
 func (r *LynqNodeReconciler) renderResource(_ context.Context, engine *template.Engine, resource lynqv1.TResource, vars template.Variables, node *lynqv1.LynqNode) (*unstructured.Unstructured, error) {
 	return render.Object(engine, resource, vars, node.Name, node.Namespace)
-}
-
-// renderUnstructured renders template variables in unstructured data (render.Unstructured).
-//
-//nolint:unparam // ctx is kept for the tests
-func (r *LynqNodeReconciler) renderUnstructured(
-	_ context.Context,
-	data map[string]interface{},
-	engine *template.Engine,
-	vars template.Variables,
-	resourceKind string,
-	fieldPath []string,
-) (map[string]interface{}, error) {
-	return render.Unstructured(data, engine, vars, resourceKind, fieldPath)
 }
 
 // LynqNodeStatusUpdate contains all calculated status fields for a LynqNode
@@ -1171,14 +1157,7 @@ func (r *LynqNodeReconciler) SetupWithManager(mgr ctrl.Manager, concurrency int)
 				return true
 			}
 
-			// Reconcile on annotation change, BUT ignore annotations we manage ourselves
-			// (the `lynq.sh/*` prefix is reserved for operator-owned annotation keys —
-			// applied-hash, apply-start-time, applied-generation, deletion-policy,
-			// orphaned-*). lynq.sh/applied-generation in particular is stamped by a
-			// separate MergePatch after each apply and would otherwise re-trigger
-			// reconcile cascades that don't reflect any user-visible spec change.
-			// Real user annotation changes (e.g., deployment.kubernetes.io/revision
-			// written by the Deployment controller) still fire this predicate.
+			// Ignore Lynq tracking annotations to avoid reconciling on our own bookkeeping.
 			if hasNonLynqAnnotationChange(oldObj.GetAnnotations(), newObj.GetAnnotations()) {
 				return true
 			}
@@ -1246,50 +1225,56 @@ func (r *LynqNodeReconciler) SetupWithManager(mgr ctrl.Manager, concurrency int)
 		// Watch owned resources for drift detection with predicates (same-namespace with ownerReference)
 		// When these resources are modified, the parent LynqNode will be reconciled
 		// Predicates ensure we only react to meaningful changes (generation/annotations)
-		Owns(&corev1.ServiceAccount{}, builder.WithPredicates(ownedResourcePredicate)).
-		Owns(&corev1.Service{}, builder.WithPredicates(ownedResourcePredicate)).
-		Owns(&corev1.ConfigMap{}, builder.WithPredicates(ownedResourcePredicate)).
-		Owns(&corev1.Secret{}, builder.WithPredicates(ownedResourcePredicate)).
-		Owns(&corev1.PersistentVolumeClaim{}, builder.WithPredicates(ownedResourcePredicate)).
+		Owns(&corev1.ServiceAccount{}, builder.OnlyMetadata, builder.WithPredicates(ownedResourcePredicate)).
+		Owns(&corev1.Service{}, builder.OnlyMetadata, builder.WithPredicates(ownedResourcePredicate)).
+		Owns(&corev1.ConfigMap{}, builder.OnlyMetadata, builder.WithPredicates(ownedResourcePredicate)).
+		Owns(&corev1.Secret{}, builder.OnlyMetadata, builder.WithPredicates(ownedResourcePredicate)).
+		Owns(&corev1.PersistentVolumeClaim{}, builder.OnlyMetadata, builder.WithPredicates(ownedResourcePredicate)).
 		Owns(&appsv1.Deployment{}, builder.WithPredicates(ownedResourcePredicate)).
 		Owns(&appsv1.StatefulSet{}, builder.WithPredicates(ownedResourcePredicate)).
 		Owns(&appsv1.DaemonSet{}, builder.WithPredicates(ownedResourcePredicate)).
 		Owns(&batchv1.Job{}, builder.WithPredicates(ownedResourcePredicate)).
-		Owns(&batchv1.CronJob{}, builder.WithPredicates(ownedResourcePredicate)).
+		Owns(&batchv1.CronJob{}, builder.OnlyMetadata, builder.WithPredicates(ownedResourcePredicate)).
 		Owns(&networkingv1.Ingress{}, builder.WithPredicates(ownedResourcePredicate)).
-		Owns(&policyv1.PodDisruptionBudget{}, builder.WithPredicates(ownedResourcePredicate)).
-		Owns(&networkingv1.NetworkPolicy{}, builder.WithPredicates(ownedResourcePredicate)).
+		Owns(&policyv1.PodDisruptionBudget{}, builder.OnlyMetadata, builder.WithPredicates(ownedResourcePredicate)).
+		Owns(&networkingv1.NetworkPolicy{}, builder.OnlyMetadata, builder.WithPredicates(ownedResourcePredicate)).
 		Owns(&autoscalingv2.HorizontalPodAutoscaler{}, builder.WithPredicates(ownedResourcePredicate)).
 		// Watch resources with label-based tracking (cross-namespace or resources without ownerReference support)
 		// These use labels for tracking: lynq.sh/node and lynq.sh/node-namespace
 		Watches(
 			&corev1.Namespace{},
 			handler.EnqueueRequestsFromMapFunc(r.findNodeForLabeledResource),
+			builder.OnlyMetadata,
 			builder.WithPredicates(ownedResourcePredicate),
 		).
 		Watches(
 			&corev1.ServiceAccount{},
 			handler.EnqueueRequestsFromMapFunc(r.findNodeForLabeledResource),
+			builder.OnlyMetadata,
 			builder.WithPredicates(ownedResourcePredicate),
 		).
 		Watches(
 			&corev1.Service{},
 			handler.EnqueueRequestsFromMapFunc(r.findNodeForLabeledResource),
+			builder.OnlyMetadata,
 			builder.WithPredicates(ownedResourcePredicate),
 		).
 		Watches(
 			&corev1.ConfigMap{},
 			handler.EnqueueRequestsFromMapFunc(r.findNodeForLabeledResource),
+			builder.OnlyMetadata,
 			builder.WithPredicates(ownedResourcePredicate),
 		).
 		Watches(
 			&corev1.Secret{},
 			handler.EnqueueRequestsFromMapFunc(r.findNodeForLabeledResource),
+			builder.OnlyMetadata,
 			builder.WithPredicates(ownedResourcePredicate),
 		).
 		Watches(
 			&corev1.PersistentVolumeClaim{},
 			handler.EnqueueRequestsFromMapFunc(r.findNodeForLabeledResource),
+			builder.OnlyMetadata,
 			builder.WithPredicates(ownedResourcePredicate),
 		).
 		Watches(
@@ -1315,6 +1300,7 @@ func (r *LynqNodeReconciler) SetupWithManager(mgr ctrl.Manager, concurrency int)
 		Watches(
 			&batchv1.CronJob{},
 			handler.EnqueueRequestsFromMapFunc(r.findNodeForLabeledResource),
+			builder.OnlyMetadata,
 			builder.WithPredicates(ownedResourcePredicate),
 		).
 		Watches(
@@ -1325,11 +1311,13 @@ func (r *LynqNodeReconciler) SetupWithManager(mgr ctrl.Manager, concurrency int)
 		Watches(
 			&policyv1.PodDisruptionBudget{},
 			handler.EnqueueRequestsFromMapFunc(r.findNodeForLabeledResource),
+			builder.OnlyMetadata,
 			builder.WithPredicates(ownedResourcePredicate),
 		).
 		Watches(
 			&networkingv1.NetworkPolicy{},
 			handler.EnqueueRequestsFromMapFunc(r.findNodeForLabeledResource),
+			builder.OnlyMetadata,
 			builder.WithPredicates(ownedResourcePredicate),
 		).
 		Watches(
@@ -1688,6 +1676,20 @@ func (r *LynqNodeReconciler) reconcileInit(ctx context.Context, node *lynqv1.Lyn
 	return ctrl.Result{Requeue: true}, nil
 }
 
+func (r *LynqNodeReconciler) reportDependencyError(node *lynqv1.LynqNode, readyReason string, err error) {
+	reason := "InvalidDependencies"
+	var cycle graph.CycleError
+	if errorsStd.As(err, &cycle) {
+		reason = "DependencyCycle"
+	}
+	message := err.Error()
+	r.StatusManager.PublishReadyCondition(node, false, readyReason, message)
+	r.StatusManager.PublishDegradedCondition(node, true, reason, message)
+	r.StatusManager.PublishMetrics(node, 0, 0, 0, 0, []metav1.Condition{
+		{Type: "Degraded", Status: metav1.ConditionTrue, Reason: reason},
+	}, true, reason)
+}
+
 // reconcileSpec handles full reconciliation with resource application
 // This is triggered when spec changes or template updates
 func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.LynqNode, startTime time.Time) (ctrl.Result, error) {
@@ -1714,12 +1716,7 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 	depGraph, err := graph.BuildGraph(allResources)
 	if err != nil {
 		logger.Error(err, "Failed to build dependency graph")
-		r.StatusManager.PublishReadyCondition(node, false, "DependencyError", err.Error())
-		r.StatusManager.PublishDegradedCondition(node, true, "DependencyCycle", "Dependency cycle detected in resource graph")
-		// Publish metrics to ensure degraded status is tracked
-		r.StatusManager.PublishMetrics(node, 0, 0, 0, 0, []metav1.Condition{
-			{Type: "Degraded", Status: metav1.ConditionTrue, Reason: "DependencyCycle"},
-		}, true, "DependencyCycle")
+		r.reportDependencyError(node, "DependencyError", err)
 		return ctrl.Result{}, err
 	}
 
@@ -1727,12 +1724,7 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 	sortedNodes, err := depGraph.TopologicalSort()
 	if err != nil {
 		logger.Error(err, "Failed to sort resources")
-		r.StatusManager.PublishReadyCondition(node, false, "SortError", err.Error())
-		r.StatusManager.PublishDegradedCondition(node, true, "DependencyCycle", err.Error())
-		// Publish metrics to ensure degraded status is tracked
-		r.StatusManager.PublishMetrics(node, 0, 0, 0, 0, []metav1.Condition{
-			{Type: "Degraded", Status: metav1.ConditionTrue, Reason: "DependencyCycle"},
-		}, true, "DependencyCycle")
+		r.reportDependencyError(node, "SortError", err)
 		return ctrl.Result{}, err
 	}
 

@@ -61,6 +61,11 @@ export const CONDITION_ACTIONS: Record<string, ConditionAction> = {
     meaning: "The resources' `dependIds` form a cycle, so there is no order to apply them in. Nothing is applied.",
     action: 'Fix `dependIds` in the LynqForm. The message names the cycle.',
   },
+  InvalidDependencies: {
+    condition: 'Degraded=True',
+    meaning: 'A resource ID is missing or duplicated, or a dependency refers to a resource that does not exist. Nothing is applied.',
+    action: 'Use the condition message to fix the resource IDs or `dependIds` in the LynqForm.',
+  },
   ResourcesNotReady: {
     condition: 'Degraded=True',
     meaning:
@@ -98,12 +103,12 @@ export const CONDITION_ACTIONS: Record<string, ConditionAction> = {
   },
   DependencyError: {
     condition: 'Ready=False',
-    meaning: 'The Ready side of `DependencyCycle`: the dependency graph could not be built.',
-    action: 'See `DependencyCycle`.',
+    meaning: 'The dependency graph could not be built. See `InvalidDependencies` or `DependencyCycle` for details.',
+    action: 'See the Degraded condition for the dependency error.',
   },
   SortError: {
     condition: 'Ready=False',
-    meaning: 'The Ready side of `DependencyCycle`: the resources could not be put in order.',
-    action: 'See `DependencyCycle`.',
+    meaning: 'The resources could not be put in dependency order.',
+    action: 'See the Degraded condition for the dependency error.',
   },
 };

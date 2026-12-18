@@ -1,7 +1,7 @@
 ---
 title: "Ressourcenbedarf des Controllers"
 description: "CPU und Speicher für den Lynq-Controller-Pod nach gemessenem Verbrauch festlegen (unter 100m CPU und 120 MB bei 300+ LynqNodes), und warum der Verbrauch mit der Zahl der verwalteten Objekte wächst."
-source: "76fba87880cf"
+source: "dc3202a7f9d8"
 ---
 Wie hoch du `requests` und `limits` für den Controller-Pod setzt, hängt davon ab, wie viele Objekte Lynq verwaltet. Diese Seite erklärt, was CPU und Speicher kostet, und nennt passende Werte für jede Größe.
 
@@ -27,7 +27,7 @@ Messwerte aus zwei Umgebungen:
 
 Bei jedem Force-Reapply (alle 10 Minuten, `ForceReapplyInterval`) und nach einer Änderung an der LynqForm steigt die CPU-Last kurz an und fällt dann fast auf null. Dazwischen hat ein Reconcile meist nichts anzuwenden: Der Hash passt, also schreibt er nichts und kostet wenig. Mehr dazu unter [Architektur › Drift-Korrektur](/docs/concepts/how-it-works#drift-correction).
 
-Der Speicherverbrauch wächst mit der Zahl der verwalteten Objekte im Informer-Cache von controller-runtime. Bleibt diese Zahl gleich, bleibt auch der Verbrauch weitgehend konstant.
+Der Speicherbedarf hängt davon ab, wie viele Objekte der Controller beobachtet und welche Daten er je Objekt im Cache hält. In einem gemeinsam genutzten Cluster gehören dazu auch beobachtete Objekte, die Lynq nicht verwaltet.
 
 ## Woher der Verbrauch kommt [#why-lynq-uses-resources-this-way]
 
@@ -47,9 +47,9 @@ Die CPU-Last kommt in Spitzen. Bei jedem Hub-Sync (alle `syncInterval`) landen a
 
 ### Speicher: der Cache des Controllers [#memory-the-controller-cache]
 
-controller-runtime hält jedes Kubernetes-Objekt, das der Controller beobachtet, in einem Cache im Speicher. Die meisten Lesezugriffe kommen so ohne API-Aufruf aus. Dieser Cache belegt den größten Teil des Speichers. Er wächst mit der Gesamtzahl der verwalteten Objekte, nicht mit der Zahl der LynqNodes.
+Lynq speichert bei Namespace, ServiceAccount, Service, ConfigMap, Secret, PersistentVolumeClaim, CronJob, PodDisruptionBudget und NetworkPolicy nur die Metadaten. Deployment, StatefulSet, DaemonSet, Job, Ingress und HorizontalPodAutoscaler bleiben als vollständige Objekte im Cache, damit Statusänderungen einen Reconcile auslösen können.
 
-Was in der Testumgebung im Cache liegt (220 Nodes, rund 1.025 verwaltete Objekte):
+Die Tabelle zeigt Messungen aus der Zeit vor der Umstellung auf Metadaten-Watches. Miss den Verbrauch in deinem Cluster, bevor du Limits festlegst.
 
 | Inhalt des Caches | 5 Nodes (geschätzt) | 220 Nodes (gemessen) |
 |----------------|-----------------|---------------------|
@@ -58,10 +58,6 @@ Was in der Testumgebung im Cache liegt (220 Nodes, rund 1.025 verwaltete Objekte
 | LynqHub und LynqForms | ~50 KB | ~50 KB |
 | Go-Runtime und Controller selbst | ~20–30 MB | ~20–30 MB |
 | **Gesamt** | **~20–30 MB** | **~100–140 MB** |
-
-Jedes Objekt im Cache ist ein deserialisiertes Go-Struct von etwa 70–110 KB. 1.025 Objekte × rund 100 KB ergeben etwa 100 MB. Das passt zu den Messwerten.
-
-Beim Speicher gibt es keine Spitzen. Ist der Cache gefüllt, bleibt der Verbrauch konstant und steigt nur mit der Zahl der verwalteten Objekte.
 
 ## Empfohlene Werte [#sizing-table]
 
@@ -117,7 +113,7 @@ containers:
 
 ## Bedarf hochrechnen [#scaling-projection]
 
-Der Speicher richtet sich nach der Gesamtzahl der verwalteten Objekte. Dafür multiplizierst du bei jeder LynqForm die Zahl ihrer LynqNodes mit der Zahl ihrer Ressourcen und summierst das über alle LynqForms.
+Die Hochrechnung beruht auf dem früheren Benchmark mit einem Cache für vollständige Objekte. Nutze sie als Ausgangspunkt und miss den Speicherbedarf mit den Objekten, die dein Cluster beobachtet. Die Gesamtzahl verwalteter Objekte ergibt sich aus der Zahl der LynqNodes je LynqForm mal der Zahl der darin definierten Ressourcen, summiert über alle LynqForms.
 
 ```
 total_managed = Σ (node_count_per_form × resources_per_form)

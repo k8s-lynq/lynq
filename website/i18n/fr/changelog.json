@@ -1,4 +1,10 @@
 {
+  "Lynq reuses the live object from apply to check readiness, saving one API read per resource waiting for readiness.": "Lynq vérifie l’état Ready à partir de l’objet obtenu lors de l’application. Cela économise une lecture de l’API par ressource dont Lynq attend l’état Ready.",
+  "Lynq watches only metadata for resources such as Secret and ConfigMap, reducing cache memory in shared clusters.": "Lynq surveille uniquement les métadonnées de ressources telles que Secret et ConfigMap, ce qui réduit la mémoire du cache dans les clusters partagés.",
+  "Lynq frees cached renders when resources are removed from a LynqForm.": "Quand une ressource est retirée d’un LynqForm, Lynq efface son rendu du cache.",
+  "Lynq calculates rollout status without deep-copying every LynqNode of the form.": "Lynq calcule le statut du déploiement progressif sans copier en profondeur chaque LynqNode du formulaire.",
+  "With `deletionPolicy: Retain`, Lynq removes only the LynqNode owner reference and preserves references to other owners.": "Avec `deletionPolicy: Retain`, Lynq retire uniquement la référence au LynqNode et conserve les références aux autres propriétaires.",
+  "Lynq reports invalid resource IDs or missing dependencies as `InvalidDependencies` and reserves `DependencyCycle` for cycles.": "Lynq signale les identifiants de ressources invalides et les dépendances manquantes avec `InvalidDependencies`. `DependencyCycle` est réservé aux cycles.",
   "Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.": "Lynq continue de vérifier la readiness après avoir créé une ressource avec `creationPolicy: Once` et `waitForReady: true`.",
   "Lynq counts a Job as Ready only when the Job reports `Complete=True`.": "Lynq compte un Job comme Ready seulement quand le Job indique `Complete=True`.",
   "With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.": "Avec `skipOnDependencyFailure: false`, une ressource attend les dépendances qui démarrent encore, même si une autre a échoué.",
