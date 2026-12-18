@@ -1,7 +1,7 @@
 ---
 title: "Architektur"
 description: "Lynq hat einen Controller pro CRD und schreibt jede Ressource per Server-Side Apply. Wie Reconcile, Drift-Korrektur und das Tracking von Ressourcen ablaufen und was die Performance bestimmt."
-source: "fd80d030aa4f"
+source: "f49fd8a61d1b"
 ---
 Lynq besteht aus drei Controllern, einem für jede CRD, und einer Apply-Engine, die jede Ressource per Server-Side Apply schreibt. Der LynqHub-Controller macht aus Zeilen LynqNodes, der LynqNode-Controller macht aus jedem LynqNode Ressourcen.
 
@@ -161,7 +161,7 @@ services:
     waitForReady: true
 ```
 
-Lynq baut aus den `dependIds` einen DAG, lehnt Zyklen ab, sortiert die Ressourcen topologisch und wendet sie in dieser Reihenfolge an. Ist eine Abhängigkeit noch nicht Ready, wartet die Ressource ohne Event. Ist eine Abhängigkeit fehlgeschlagen, entscheidet `skipOnDependencyFailure`.
+Lynq baut aus den `dependIds` einen DAG, lehnt Zyklen ab, sortiert die Ressourcen topologisch und wendet sie in dieser Reihenfolge an. Ist eine Abhängigkeit noch nicht Ready, wartet die Ressource ohne Event. Ist eine Abhängigkeit fehlgeschlagen, entscheidet `skipOnDependencyFailure`. Mit `skipOnDependencyFailure: false` wartet eine Ressource auf Abhängigkeiten, die noch starten, auch wenn eine andere Abhängigkeit fehlgeschlagen ist.
 
 ### Verwaiste Ressourcen [#orphan-resource-management]
 

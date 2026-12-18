@@ -119,20 +119,12 @@ export const topologyApi = {
     ),
 }
 
-// Resource API (generic K8s resources)
-export const resourceApi = {
-  get: (kind: string, name: string, namespace?: string) =>
-    fetchApi<unknown>(
-      `/resources?kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(name)}${namespace ? `&namespace=${encodeURIComponent(namespace)}` : ''}`
-    ),
-}
-
 // Events API
 export const eventsApi = {
   // Generic events endpoint (works for any resource type)
-  getEvents: (name: string, namespace?: string) =>
+  getEvents: (name: string, namespace: string) =>
     fetchApi<{ items: KubernetesEvent[] }>(
-      `/events?name=${encodeURIComponent(name)}${namespace ? `&namespace=${encodeURIComponent(namespace)}` : ''}`
+      `/events?name=${encodeURIComponent(name)}&namespace=${encodeURIComponent(namespace)}`
     ),
 
   // Polling endpoint for node events (legacy, kept for compatibility)

@@ -1,7 +1,7 @@
 ---
 title: "Dashboard"
 description: "Lynq Dashboard のインストールと設定。Hub、Form、Node の構成とリソースの状態を表示する、読み取り専用の Web UI です。表示は30秒ごとに更新されます。"
-source: "2780b948aac4"
+source: "47cc9884ce36"
 ---
 Lynq Dashboard は、Hub → Form → Node の構成とリソースの状態を表示する Web UI です。Degraded の LynqNode を見つけ、原因のリソースまでたどれます。
 
@@ -81,6 +81,9 @@ docker run -d \
 イメージは、Kubernetes 内で動かすためのクラスターモードで起動します。そのため、イメージ名の後のコマンドで `-mode local` に切り替えています。コンテナは非 root ユーザーで動くので、マウントしたファイルのパスを `-kubeconfig` で渡します。
 
 ブラウザで `http://localhost:8080` を開きます。
+
+ローカルモードでダッシュボードが HTTP の Host として受け付けるのは、`localhost`、`127.0.0.1`、`[::1]` です。
+状態を変更するリクエストには `Content-Type: application/json` が必要です。`Origin` ヘッダーがある場合は、リクエストのスキーム、ホスト、ポートと一致する必要があります。
 
 ### コンテキストを指定する [#using-a-specific-context]
 
@@ -413,6 +416,9 @@ kubectl port-forward -n lynq-system svc/lynq-dashboard 8080:80
 
 #### Ingress（本番） [#ingress-production]
 
+ダッシュボードには認証機能がありません。公開する前に、oauth2-proxy などで認証を行ってください。
+この例では、UI と API の両方へのリクエストを `oauth2-proxy` Service のポート `4180` に送ります。認証済みのリクエストを `http://lynq-dashboard.lynq-system.svc:80` に転送するよう、プロキシを設定します。
+
 ```yaml
 # dashboard-ingress.yaml
 apiVersion: networking.k8s.io/v1
@@ -432,9 +438,9 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: lynq-dashboard
+                name: oauth2-proxy
                 port:
-                  number: 80
+                  number: 4180
   tls:
     - hosts:
         - lynq.example.com
@@ -496,6 +502,8 @@ dashboard:
 ```
 
 ### Ingress を有効にする [#enable-ingress]
+
+Helm で Ingress を有効にする前に、UI と API の両方で oauth2-proxy などのプロキシによる認証を必須にするよう、Ingress コントローラーを設定します。
 
 ```bash
 helm get values lynq -n lynq-system -o yaml > lynq-values.yaml

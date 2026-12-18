@@ -1,7 +1,7 @@
 ---
 title: "Dépannage"
 description: "Diagnostiquer Lynq par symptôme : erreurs TLS, échecs de synchronisation des hubs, LynqNodes absents, problèmes de cycle de vie des ressources et de performances."
-source: "61aeb46700c4"
+source: "486a16e294cf"
 ---
 Trouvez la section qui correspond à ce que vous voyez, puis suivez les étapes de diagnostic.
 
@@ -221,7 +221,7 @@ Une ressource dépendante est dans l’un de ces deux états :
   kubectl get deployment <dep-name> -o jsonpath='{.status.conditions[?(@.type=="Available")].status}'
   ```
 
-- **Ignorée (événement `DependencySkipped`)** : une dépendance a échoué (erreur d’apply ou délai dépassé). Corrigez-la d’abord, ou mettez `skipOnDependencyFailure: false` sur la ressource dépendante pour qu’elle soit appliquée quand même.
+- **Ignorée (événement `DependencySkipped`)** : une dépendance a échoué (erreur d’apply ou délai dépassé). Corrigez-la d’abord, ou mettez `skipOnDependencyFailure: false` sur la ressource dépendante pour qu’elle soit appliquée quand même. Avec `skipOnDependencyFailure: false`, une ressource attend les dépendances qui démarrent encore, même si une autre a échoué.
 
 ## Readiness et LynqNodes dégradés [#readiness--degraded-nodes]
 
@@ -245,7 +245,7 @@ kubectl get deployment <name> -o jsonpath='{.spec.replicas} desired, {.status.up
 kubectl logs deployment/<name> --tail=30
 
 # Jobs
-kubectl get job <name> -o jsonpath='{.status.succeeded}'
+kubectl get job <name> -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}'
 
 # General pod status
 kubectl get pods -l lynq.sh/node=<lynqnode-name>

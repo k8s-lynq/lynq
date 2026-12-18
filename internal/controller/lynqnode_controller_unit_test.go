@@ -140,84 +140,27 @@ func TestBuildTemplateVariablesFromAnnotations(t *testing.T) {
 	}
 }
 
-// TestBuildResourceKey tests resource key generation
-func TestBuildResourceKey(t *testing.T) {
-	tests := []struct {
-		name       string
-		obj        *unstructured.Unstructured
-		resourceID string
-		want       string
-	}{
-		{
-			name: "deployment resource",
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"kind": "Deployment",
-					"metadata": map[string]interface{}{
-						"name":      "test-deployment",
-						"namespace": "default",
-					},
-				},
-			},
-			resourceID: "app-deploy",
-			want:       "Deployment/default/test-deployment@app-deploy",
-		},
-		{
-			name: "service resource",
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"kind": "Service",
-					"metadata": map[string]interface{}{
-						"name":      "my-service",
-						"namespace": "production",
-					},
-				},
-			},
-			resourceID: "svc-main",
-			want:       "Service/production/my-service@svc-main",
-		},
-		{
-			name: "namespace resource (no namespace field)",
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"kind": "Namespace",
-					"metadata": map[string]interface{}{
-						"name": "my-namespace",
-					},
-				},
-			},
-			resourceID: "ns-1",
-			want:       "Namespace//my-namespace@ns-1",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := buildResourceKey(tt.obj, tt.resourceID)
-			assert.Equal(t, tt.want, got)
-		})
-	}
-}
-
 // TestParseResourceKey tests resource key parsing
 func TestParseResourceKey(t *testing.T) {
 	tests := []struct {
-		name          string
-		key           string
-		wantKind      string
-		wantNamespace string
-		wantName      string
-		wantID        string
-		wantErr       bool
+		name           string
+		key            string
+		wantAPIVersion string
+		wantKind       string
+		wantNamespace  string
+		wantName       string
+		wantID         string
+		wantErr        bool
 	}{
 		{
-			name:          "valid deployment key",
-			key:           "Deployment/default/test-deployment@app-deploy",
-			wantKind:      "Deployment",
-			wantNamespace: "default",
-			wantName:      "test-deployment",
-			wantID:        "app-deploy",
-			wantErr:       false,
+			name:           "versioned deployment key",
+			key:            "apps/v1|Deployment/default/test-deployment@app-deploy",
+			wantAPIVersion: "apps/v1",
+			wantKind:       "Deployment",
+			wantNamespace:  "default",
+			wantName:       "test-deployment",
+			wantID:         "app-deploy",
+			wantErr:        false,
 		},
 		{
 			name:          "valid namespace key (empty namespace)",
@@ -247,7 +190,7 @@ func TestParseResourceKey(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			kind, namespace, name, id, err := parseResourceKey(tt.key)
+			key, err := parseResourceKey(tt.key)
 
 			if tt.wantErr {
 				assert.Error(t, err)
@@ -255,10 +198,8 @@ func TestParseResourceKey(t *testing.T) {
 			}
 
 			require.NoError(t, err)
-			assert.Equal(t, tt.wantKind, kind)
-			assert.Equal(t, tt.wantNamespace, namespace)
-			assert.Equal(t, tt.wantName, name)
-			assert.Equal(t, tt.wantID, id)
+			assert.Equal(t, appliedResourceKey{tt.wantAPIVersion, tt.wantKind, tt.wantNamespace, tt.wantName, tt.wantID}, key)
+			assert.Equal(t, tt.key, key.String())
 		})
 	}
 }
@@ -454,6 +395,21 @@ func TestFindOrphanedResources(t *testing.T) {
 			},
 			currentKeys: map[string]bool{"PersistentVolumeClaim/default/db@data": true},
 			want:        []string{"PersistentVolumeClaim/other/db@db-pvc"},
+		},
+		{
+			name: "legacy manifest and version changes preserve objects in the same group",
+			previousKeys: []string{
+				"Certificate/default/tls@old-id",
+				"cert-manager.io/v1beta1|Certificate/default/tls@tls",
+				"example.io/v1|Certificate/default/tls@other",
+			},
+			currentKeys: map[string]bool{"cert-manager.io/v1|Certificate/default/tls@tls": true},
+			want:        []string{"example.io/v1|Certificate/default/tls@other"},
+		},
+		{
+			name:         "empty legacy name never targets an object",
+			previousKeys: []string{"Deployment/default/@removed"},
+			want:         []string{},
 		},
 		{
 			name:         "all resources removed",
@@ -760,10 +716,10 @@ func TestCheckOnceCreated(t *testing.T) {
 			}
 
 			ctx := context.Background()
-			exists, hasAnnotation, err := r.checkOnceCreated(ctx, obj)
+			current, hasAnnotation, err := r.checkOnceCreated(ctx, obj)
 
 			require.NoError(t, err)
-			assert.Equal(t, tt.wantExists, exists)
+			assert.Equal(t, tt.wantExists, current != nil)
 			assert.Equal(t, tt.wantHasAnnotation, hasAnnotation)
 		})
 	}
@@ -1039,95 +995,76 @@ func TestUpdateProgressingCondition(t *testing.T) {
 	}
 }
 
-// TestBuildAppliedResourceKeys tests the buildAppliedResourceKeys function
 func TestBuildAppliedResourceKeys(t *testing.T) {
-	tests := []struct {
-		name      string
-		node      *lynqv1.LynqNode
-		wantCount int
-	}{
-		{
-			name: "multiple resource types",
-			node: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "node1-web",
-					Namespace: "default",
-				},
-				Spec: lynqv1.LynqNodeSpec{
-					UID:         "node1",
-					TemplateRef: "web-app",
-					ConfigMaps: []lynqv1.TResource{
-						{
-							ID:           "cm1",
-							NameTemplate: "node1-config",
-							Spec: unstructured.Unstructured{Object: map[string]interface{}{
-								"apiVersion": "v1", "kind": "ConfigMap",
-							}},
-						},
-					},
-					Deployments: []lynqv1.TResource{
-						{
-							ID:           "deploy1",
-							NameTemplate: "node1-deploy",
-							Spec: unstructured.Unstructured{Object: map[string]interface{}{
-								"apiVersion": "apps/v1", "kind": "Deployment",
-							}},
-						},
-					},
-					Services: []lynqv1.TResource{
-						{
-							ID:           "svc1",
-							NameTemplate: "node1-svc",
-							Spec: unstructured.Unstructured{Object: map[string]interface{}{
-								"apiVersion": "v1", "kind": "Service",
-							}},
-						},
-					},
-				},
-			},
-			wantCount: 3,
-		},
-		{
-			name: "no resources",
-			node: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "node2-empty",
-					Namespace: "default",
-				},
-				Spec: lynqv1.LynqNodeSpec{
-					UID:         "node2",
-					TemplateRef: "empty",
-				},
-			},
-			wantCount: 0,
-		},
+	web := scenarioDeployment("web", "", false, 0)
+	web.Spec.SetName("{{ .uid }}-web")
+	worker := scenarioDeployment("worker", "", false, 0)
+	worker.Spec.SetName("worker")
+	certificate := lynqv1.TResource{ID: "tls", NameTemplate: "acme-tls", TargetNamespace: "tls-ns"}
+	certificate.Spec.SetAPIVersion("cert-manager.io/v1")
+	certificate.Spec.SetKind("Certificate")
+	r := &LynqNodeReconciler{}
+	node := &lynqv1.LynqNode{
+		ObjectMeta: metav1.ObjectMeta{Name: "acme", Namespace: "default"},
+		Spec:       lynqv1.LynqNodeSpec{Deployments: []lynqv1.TResource{web, worker}, Manifests: []lynqv1.TResource{certificate}},
 	}
+	assert.Equal(t, map[string]bool{
+		"apps/v1|Deployment/default/acme-web@web":            true,
+		"apps/v1|Deployment/default/worker@worker":           true,
+		"cert-manager.io/v1|Certificate/tls-ns/acme-tls@tls": true,
+	}, r.buildAppliedResourceKeys(context.Background(), node, template.Variables{"uid": "acme"}, nil))
+}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			scheme := runtime.NewScheme()
-			require.NoError(t, lynqv1.AddToScheme(scheme))
+func TestAppliedResourceKeyUsesTheSameRenderAsApply(t *testing.T) {
+	ctx := context.Background()
+	resource := scenarioDeployment("web", "", false, 0)
+	resource.Spec.SetName("{{ call .nextName }}")
+	node := &lynqv1.LynqNode{Spec: lynqv1.LynqNodeSpec{Deployments: []lynqv1.TResource{resource}}}
+	calls := 0
+	vars := template.Variables{"nextName": func() string {
+		calls++
+		if calls == 1 {
+			return "first"
+		}
+		return "second"
+	}}
+	r := &LynqNodeReconciler{}
 
-			fakeClient := fake.NewClientBuilder().
-				WithScheme(scheme).
-				Build()
+	keys := r.buildAppliedResourceKeys(ctx, node, vars, nil)
+	obj, err := r.renderResourceCached(ctx, r.getTemplateEngine(), resource, vars, node)
+	require.NoError(t, err)
+	assert.Equal(t, 1, calls)
+	assert.Equal(t, "first", obj.GetName())
+	assert.Contains(t, keys, "apps/v1|Deployment//first@web")
+}
 
-			r := &LynqNodeReconciler{
-				Client:        fakeClient,
-				Scheme:        scheme,
-				StatusManager: status.NewManager(fakeClient, status.WithSyncMode()),
-			}
+// Applying the same objects after upgrade rewrites status without deleting them.
+func TestOrphanCleanupUpgradesLegacyKeysAndDeletesRemovedDeployments(t *testing.T) {
+	ctx := context.Background()
+	web := scenarioDeployment("web", "", false, 0)
+	web.Spec.SetName("web")
+	worker := scenarioDeployment("worker", "", false, 0)
+	worker.Spec.SetName("worker")
+	s := newNodeSpecScenario(t, lynqv1.LynqNodeSpec{Deployments: []lynqv1.TResource{web, worker}})
+	s.reconcile()
 
-			_ = context.Background()
-			keys := r.buildAppliedResourceKeys(tt.node)
-			assert.Equal(t, tt.wantCount, len(keys))
+	node := s.node()
+	node.Status.AppliedResources = []string{"Deployment/default/web@web", "Deployment/default/@worker"}
+	require.NoError(t, s.client.Status().Update(ctx, node))
 
-			// Verify key format
-			for key := range keys {
-				// Keys should have format: "Kind/Namespace/Name@ID"
-				assert.Contains(t, key, "/")
-				assert.Contains(t, key, "@")
-			}
-		})
-	}
+	upgraded := s.reconcile()
+	require.NotNil(t, s.deployment("web"))
+	require.NotNil(t, s.deployment("worker"))
+	assert.Empty(t, eventsWithReason(s.drainEvents(), "OrphanedResourceDeleted"))
+	assert.Equal(t, []string{"apps/v1|Deployment/default/web@web", "apps/v1|Deployment/default/worker@worker"}, upgraded.Status.AppliedResources)
+
+	s.updateSpec(func(spec *lynqv1.LynqNodeSpec) { spec.Deployments = spec.Deployments[:1] })
+	assert.Equal(t, []string{"apps/v1|Deployment/default/web@web"}, s.reconcile().Status.AppliedResources)
+	assert.NotNil(t, s.deployment("web"))
+	assert.Nil(t, s.deployment("worker"))
+
+	s.updateSpec(func(spec *lynqv1.LynqNodeSpec) { spec.Deployments = nil })
+	assert.Empty(t, s.reconcile().Status.AppliedResources)
+	assert.Nil(t, s.deployment("web"))
+	assert.Empty(t, eventsWithReason(s.drainEvents(), "OrphanCleanupFailed"))
 }

@@ -7,7 +7,7 @@ How Lynq decides that a child resource is Ready, failed, or neither. Code: `inte
 ## Verdicts
 
 Readiness is sampled after each apply; nothing waits inside a reconcile. `waitForReady: false`
-counts the resource as Ready once it is applied.
+counts the resource as Ready once it is applied. A Job is Ready when it has `Complete=True`.
 
 The controller checks a Ready node on watch events and at the 10-minute force-reapply deadline.
 A node waiting for readiness or recovering gets a 30-second requeue for checks between events.
@@ -17,7 +17,7 @@ A node waiting for readiness or recovering gets a 30-second requeue for checks b
 | Ready | `Checker.IsReady` says so | Applied |
 | Not ready | Never Ready since Lynq last started a rollout of it, within `timeoutSeconds` | Held back silently: no event, not skipped |
 | Regressed | Was Ready since that rollout, is not now (lost pod, drain, external `kubectl rollout restart`) | Applied |
-| Failed | Apply or render error, conflict, `ReadinessTimeout`, or a regressed Deployment's `ProgressDeadlineExceeded` | `skipOnDependencyFailure` decides: skipped (`DependencySkipped`) or applied anyway (`DependencyFailedButProceeding`) |
+| Failed | Apply or render error, conflict, `ReadinessTimeout`, or a regressed Deployment's `ProgressDeadlineExceeded` | `skipOnDependencyFailure` decides: skipped (`DependencySkipped`) or applied once any dependencies still progressing are Ready (`DependencyFailedButProceeding`) |
 
 - A skipped resource counts as failed for its own dependents and is listed in
   `status.skippedResourceIds`. The rule is `render.FailedDependency`, shared with `lynq render` and

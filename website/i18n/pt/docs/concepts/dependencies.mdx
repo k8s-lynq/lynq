@@ -1,7 +1,7 @@
 ---
 title: "Dependências"
 description: "Como definir a ordem dos recursos com dependências no Lynq: ordenação topológica, detecção de ciclos, espera até ficar Ready e o que acontece quando uma dependência falha."
-source: "f707a842eae5"
+source: "d1c87e342be7"
 ---
 O Lynq aplica os recursos de um LynqNode em ordem topológica. Quem declara a ordem é o `dependIds`. Com `waitForReady`, uma dependência segura seus dependentes até ficar Ready.
 
@@ -215,7 +215,7 @@ deployments:
 Os dois valores:
 
 - `true` (padrão): o recurso é pulado se alguma dependência falha.
-- `false`: o recurso é criado mesmo se uma dependência falha.
+- `false`: Tolera falhas de dependências e espera pelas que ainda estão subindo.
 
 ### Dependência pendente ou com falha? [#understanding-blocking-vs-failed-dependencies]
 
@@ -288,7 +288,7 @@ Vale pular quando o recurso não funciona sem a dependência e falharia de qualq
 
 ### Quando não pular [#when-not-to-skip]
 
-Use `skipOnDependencyFailure: false` nos recursos que devem ser criados seja qual for o estado das dependências:
+Use `skipOnDependencyFailure: false` nos recursos que precisam tolerar a falha de uma dependência:
 
 ```yaml
 deployments:

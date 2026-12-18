@@ -403,7 +403,8 @@ func TestCleanupNodeResources(t *testing.T) {
 			// Create some resources that match the appliedResources
 			var objects []client.Object
 			for _, key := range tt.node.Status.AppliedResources {
-				kind, namespace, name, _, err := parseResourceKey(key)
+				parsed, err := parseResourceKey(key)
+				kind, namespace, name := parsed.kind, parsed.namespace, parsed.name
 				require.NoError(t, err)
 
 				switch kind {

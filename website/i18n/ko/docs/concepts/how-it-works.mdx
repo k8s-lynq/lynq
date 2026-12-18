@@ -1,7 +1,7 @@
 ---
 title: "아키텍처"
 description: "Lynq는 CRD마다 컨트롤러를 하나씩 실행하고, 모든 리소스를 Server-Side Apply로 적용합니다. reconcile 과정, 드리프트 교정, 리소스 추적, 성능 설정을 설명합니다."
-source: "fd80d030aa4f"
+source: "f49fd8a61d1b"
 ---
 Lynq는 CRD마다 하나씩 있는 컨트롤러 3개와, 모든 리소스를 Server-Side Apply로 적용하는 엔진으로 이루어집니다. LynqHub 컨트롤러는 행으로 LynqNode를 만들고, LynqNode 컨트롤러는 각 LynqNode의 리소스를 만듭니다.
 
@@ -161,7 +161,7 @@ services:
     waitForReady: true
 ```
 
-Lynq는 `dependIds`로 DAG를 만듭니다. 순환이 있으면 거부하고, 없으면 리소스를 위상 정렬해 그 순서대로 적용합니다. 의존 리소스가 아직 Ready가 아니면 이벤트 없이 기다립니다. 의존 리소스가 실패하면 `skipOnDependencyFailure` 설정을 따릅니다.
+Lynq는 `dependIds`로 DAG를 만듭니다. 순환이 있으면 거부하고, 없으면 리소스를 위상 정렬해 그 순서대로 적용합니다. 의존 리소스가 아직 Ready가 아니면 이벤트 없이 기다립니다. 의존 리소스가 실패하면 `skipOnDependencyFailure` 설정을 따릅니다. `skipOnDependencyFailure: false`를 설정하면 실패한 의존 리소스가 있어도 진행 중인 다른 의존 리소스가 Ready가 될 때까지 기다립니다.
 
 ### 고아 리소스 관리 [#orphan-resource-management]
 

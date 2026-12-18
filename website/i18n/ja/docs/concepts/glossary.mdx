@@ -1,7 +1,7 @@
 ---
 title: "用語集"
 description: "Lynq のドキュメントで使う用語の定義です。CRD、ラベル、アノテーション、ポリシー、テンプレート関数と、Kubernetes の基本概念をまとめています。"
-source: "9bf2dac7e434"
+source: "babdcd4b3c84"
 ---
 このドキュメントで使う用語の定義です。ほとんどの用語には、詳しい説明のあるページへのリンクを付けています。
 
@@ -15,7 +15,7 @@ source: "9bf2dac7e434"
 
 **activate**：行のリソースを作成するかどうかを決める列。有効とみなす値は `1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes`。それ以外は、`NULL` も含めて無効。→ [データソースの設定](/docs/guides/datasource)
 
-**appliedResources**：LynqNode の `status` のフィールド。管理しているすべてのリソースを `kind/namespace/name@id` の形式で並べたもの。孤立リソースを見つけるために使う。`appliedResources` にあって現在のテンプレートにないリソースが、孤立リソースになる。
+**appliedResources**：LynqNode の `status` のフィールド。管理しているすべてのリソースを `apiVersion|kind/namespace/name@id` の形式で並べたもの。孤立リソースを見つけるために使う。`appliedResources` にあって現在のテンプレートにないリソースが、孤立リソースになる。
 
 ---
 
@@ -136,7 +136,7 @@ source: "9bf2dac7e434"
 
 **Server-Side Apply（SSA）**：フィールドごとにマネージャーを記録する、Kubernetes API の宣言的な更新方法。Lynq のデフォルトの適用方法。各コントローラーが所有するのは、自分が設定したフィールドだけ。
 
-**skipOnDependencyFailure**：`TResource` の真偽値フィールド（デフォルトは `true`）。`true` なら、依存先が1つでも失敗するとリソースをスキップする。`false` なら、失敗しても適用する。
+**skipOnDependencyFailure**：`TResource` の真偽値フィールド（デフォルトは `true`）。`true` なら、依存先が1つでも失敗するとリソースをスキップする。 `skipOnDependencyFailure: false` を指定しても、別の依存先が起動中であれば、リソースはその依存先が Ready になるまで待機します。
 
 **syncInterval**：データベースをポーリングする間隔を決める、LynqHub のフィールド。先頭にゼロのない正の整数に `s`、`m`、`h` のいずれかを付ける。デフォルトは `30s`。 → [データソースの設定](/docs/guides/datasource)
 

@@ -1,7 +1,7 @@
 ---
 title: "ポリシー"
 description: "Lynq の4つのポリシー、CreationPolicy、DeletionPolicy、ConflictPolicy、PatchStrategy で、リソースのライフサイクルを制御します。"
-source: "35d9d4040db1"
+source: "0580ddcdb679"
 ---
 Lynq がリソースを作成、更新、削除する方法は、4つのポリシーで決まります。LynqForm の spec で、リソースごとに設定します。
 
@@ -55,6 +55,8 @@ jobs:
 ```
 
 作成済みであることを記録するため、Lynq はアノテーション `lynq.sh/created-once: "true"` を付けます。`Once` は、初期化用の Job やスクリプトなど、LynqNode ごとに1回だけ実行したいものに使います。LynqNode を変更するたびに先に実行したいマイグレーションには、[`preApply` フック](/docs/concepts/lifecycle-hooks)を使ってください。行がなくなったときにクラスターの外を片付けるには、`postDelete` フックが適しています。
+
+Lynq は `created-once` アノテーションが付いた既存リソースを再適用しません。`waitForReady: true` の場合は引き続き Ready かどうかを確認します。
 
 ## DeletionPolicy [#deletionpolicy]
 

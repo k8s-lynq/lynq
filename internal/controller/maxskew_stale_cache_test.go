@@ -169,7 +169,7 @@ func TestRegression_SkewCountUsesFreshWorkloadState(t *testing.T) {
 
 	// Given a node that looks settled: current generation, Ready, past the safety margin
 	node := skewTestNode("node-1", 2, true, longAgo)
-	node.Status.AppliedResources = []string{"Deployment/default/node-1-app@app"}
+	node.Status.AppliedResources = []string{"apps/v1|Deployment/default/node-1-app@app"}
 
 	// ...whose Deployment is in fact still rolling out
 	rolling := &appsv1.Deployment{
