@@ -1,3 +1,6 @@
+{{- if not .Values.webhook.enabled -}}
+{{- fail "webhook.enabled=false is not supported by the Lynq chart. Set webhook.enabled=true." -}}
+{{- end -}}
 {{- $useCertManager := include "lynq-operator.useCertManager" . -}}
 apiVersion: apps/v1
 kind: Deployment

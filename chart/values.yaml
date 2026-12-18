@@ -154,7 +154,7 @@ crds:
 
 # Webhook configuration
 webhook:
-  # -- Enable webhooks. Disabling them is not supported: the manager always serves its webhooks
+  # -- Required. The chart rejects false.
   enabled: true
   # -- Webhook service port
   port: 9443
