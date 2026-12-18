@@ -1,7 +1,7 @@
 ---
 title: "Referencia de la API de LynqHub"
 description: "Referencia de la CRD LynqHub: conexiones a bases de datos en spec.source, syncInterval, valueMappings, campos de estado y uso con varios LynqForms."
-source: "ae6530b73e0d"
+source: "0116c923822c"
 ---
 **Kind:** `LynqHub`  
 **Versión de la API:** `operator.lynq.sh/v1`  
@@ -60,6 +60,8 @@ spec:
 Define `host`, `username`, `database` y `table`. El puerto predeterminado es el `5432`. Con `schema` indicas el esquema de la tabla o vista. Lynq pone cada nombre entre comillas por separado y respeta las mayúsculas y minúsculas. Si hay contraseña, indica en `passwordRef.name` y `passwordRef.key` un Secret del namespace del hub.
 
 El valor predeterminado de `sslMode`, `verify-full`, comprueba la cadena de certificados y el nombre del host con los certificados de confianza del manager. También admite `verify-ca`, `require` y `disable`.
+
+En MySQL y PostgreSQL, `host` admite direcciones IPv6 literales con o sin corchetes, como `::1` y `[::1]`.
 
 ### Campos de `spec.source.sqlite` [#specsourcesqlite-fields]
 
@@ -121,7 +123,7 @@ status:
 desired = count(validFormRowPairs)
 ```
 
-El hub cuenta un LynqNode deseado por cada combinación válida de un LynqForm que lo referencia y una fila activa. Tanto el UID como el nombre `{uid}-{form}` deben ser subdominios DNS en minúsculas de hasta 63 caracteres. El LynqHub omite los UID no válidos, todas las filas activas con un UID duplicado y las combinaciones que producirían un nombre de LynqNode no válido. Emite un aviso `InvalidDatasourceRows` por cada sincronización que detecte alguno de estos casos. Los LynqNodes existentes de las combinaciones omitidas quedan intactos.
+El hub cuenta un LynqNode deseado por cada combinación válida de un LynqForm que lo referencia y una fila activa. Tanto el UID como el nombre `{uid}-{form}` deben ser subdominios DNS en minúsculas de hasta 63 caracteres. El LynqHub omite los UID no válidos, todas las filas activas con un UID duplicado y las combinaciones que producirían un nombre de LynqNode no válido. También omite todas las combinaciones que generan el mismo nombre. Si ya hay un LynqNode con ese nombre para otra combinación u otro hub y falla la creación, omite la combinación nueva. Emite un aviso `InvalidDatasourceRows` por cada sincronización que detecte alguno de estos casos. Los LynqNodes existentes de las combinaciones omitidas quedan intactos.
 
 El hub elimina un LynqNode cuando desaparece su fila, pasa a estar inactiva o su LynqForm deja de hacer referencia al hub. Antes de eliminarlo, el hub anota el motivo en `lynq.sh/delete-reason` (`row-deleted`, `deactivated` o `form-unlinked`), y los [hooks de eliminación](/docs/concepts/lifecycle-hooks) lo leen como `.deleteReason`.
 

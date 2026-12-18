@@ -9,6 +9,10 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - The Dashboard API now requires `namespace` on `GET /api/v1/events`. Requests without it return HTTP 400.
 
 ### Fixed
+- The LynqHub skips every pair that generates the same LynqNode name and reports the collision in `InvalidDatasourceRows`.
+- `lynq render` and the Playground skip the same invalid datasource rows as the LynqHub and show why each entry was skipped.
+- `lynq render` preserves the spelling of JSON numbers, including every digit of large integers.
+- MySQL and PostgreSQL accept IPv6 addresses with or without brackets in `host`.
 - The LynqForm controller retries validation after one minute, so a form can become valid when its LynqHub is created later.
 - The admission webhook rejects new LynqHubs whose names cannot be used as `lynq.sh/hub` label values on LynqNodes.
 - The LynqForm admission webhook rejects malformed `targetNamespace` templates before LynqNodes render them.

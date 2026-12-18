@@ -1,4 +1,8 @@
 {
+  "The LynqHub skips every pair that generates the same LynqNode name and reports the collision in `InvalidDatasourceRows`.": "LynqHub 跳过生成同一 LynqNode 名称的所有组合，并通过 `InvalidDatasourceRows` 报告名称冲突。",
+  "`lynq render` and the Playground skip the same invalid datasource rows as the LynqHub and show why each entry was skipped.": "`lynq render` 和 Playground 按 LynqHub 的规则跳过无效的数据源条目，并显示每个条目的跳过原因。",
+  "`lynq render` preserves the spelling of JSON numbers, including every digit of large integers.": "`lynq render` 保留 JSON 数字的原始写法，包括大整数的每一位。",
+  "MySQL and PostgreSQL accept IPv6 addresses with or without brackets in `host`.": "MySQL 和 PostgreSQL 的 `host` 都接受带方括号或不带方括号的 IPv6 地址。",
   "The LynqForm controller retries validation after one minute, so a form can become valid when its LynqHub is created later.": "LynqForm 控制器会在一分钟后重新验证。即使引用的 LynqHub 创建得更晚，LynqForm 也能通过验证。",
   "The admission webhook rejects new LynqHubs whose names cannot be used as `lynq.sh/hub` label values on LynqNodes.": "如果新 LynqHub 的名称无法用作 LynqNode 的 `lynq.sh/hub` 标签值，准入 Webhook 会拒绝创建。",
   "The LynqForm admission webhook rejects malformed `targetNamespace` templates before LynqNodes render them.": "LynqForm 的准入 Webhook 会在 LynqNode 渲染前拒绝语法错误的 `targetNamespace` 模板。",

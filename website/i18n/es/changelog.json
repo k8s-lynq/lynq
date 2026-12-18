@@ -1,4 +1,8 @@
 {
+  "The LynqHub skips every pair that generates the same LynqNode name and reports the collision in `InvalidDatasourceRows`.": "El LynqHub omite todas las combinaciones que generan el mismo nombre de LynqNode e informa de la colisión en `InvalidDatasourceRows`.",
+  "`lynq render` and the Playground skip the same invalid datasource rows as the LynqHub and show why each entry was skipped.": "`lynq render` y Playground aplican las mismas reglas que el LynqHub para omitir entradas no válidas de la fuente de datos y muestran el motivo en cada caso.",
+  "`lynq render` preserves the spelling of JSON numbers, including every digit of large integers.": "`lynq render` conserva la representación original de los números JSON, incluidas todas las cifras de los enteros grandes.",
+  "MySQL and PostgreSQL accept IPv6 addresses with or without brackets in `host`.": "MySQL y PostgreSQL aceptan direcciones IPv6 con o sin corchetes en `host`.",
   "The LynqForm controller retries validation after one minute, so a form can become valid when its LynqHub is created later.": "El controlador de LynqForm vuelve a validar al cabo de un minuto. Así, un LynqForm puede pasar a ser válido si su LynqHub se crea después.",
   "The admission webhook rejects new LynqHubs whose names cannot be used as `lynq.sh/hub` label values on LynqNodes.": "El webhook de admisión rechaza los LynqHubs nuevos cuyo nombre no sirve como valor de la etiqueta `lynq.sh/hub` en los LynqNodes.",
   "The LynqForm admission webhook rejects malformed `targetNamespace` templates before LynqNodes render them.": "El webhook de admisión de LynqForm rechaza las plantillas `targetNamespace` con errores de sintaxis antes de que los LynqNodes las rendericen.",

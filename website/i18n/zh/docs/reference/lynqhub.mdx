@@ -1,7 +1,7 @@
 ---
 title: "LynqHub API 参考"
 description: "LynqHub CRD 的 API 参考：spec.source 数据库连接、syncInterval、valueMappings、status 字段和多模板支持。"
-source: "ae6530b73e0d"
+source: "0116c923822c"
 ---
 **Kind：** `LynqHub`  
 **API 版本：** `operator.lynq.sh/v1`  
@@ -60,6 +60,8 @@ spec:
 填写 `host`、`username`、`database` 和 `table`。端口默认为 `5432`。用 `schema` 指定表或视图所在的 schema。各名称会分别加上引号，区分大小写。如需密码，用 `passwordRef.name` 和 `passwordRef.key` 指向 LynqHub 所在命名空间的 Secret。
 
 `sslMode` 默认为 `verify-full`，用 manager 的信任库校验证书链和主机名。其他可用的值是 `verify-ca`、`require` 和 `disable`。
+
+MySQL 和 PostgreSQL 的 `host` 都支持带方括号或不带方括号的 IPv6 字面量，例如 `::1` 和 `[::1]`。
 
 ### `spec.source.sqlite` 字段 [#specsourcesqlite-fields]
 
@@ -121,7 +123,7 @@ status:
 desired = count(validFormRowPairs)
 ```
 
-引用该 hub 的 LynqForm 与启用行每组成一个有效组合，就计为一个期望的 LynqNode。UID 和生成的 `{uid}-{form}` 名称都必须符合小写 DNS 子域名格式，且最多 63 个字符。 LynqHub 会跳过无效 UID、UID 重复的所有启用行，以及会生成无效 LynqNode 名称的组合。一次同步中发现这些条目时，会发出一条 `InvalidDatasourceRows` 警告。 跳过的组合如果已有 LynqNode，则保留原样。
+引用该 hub 的 LynqForm 与启用行每组成一个有效组合，就计为一个期望的 LynqNode。UID 和生成的 `{uid}-{form}` 名称都必须符合小写 DNS 子域名格式，且最多 63 个字符。 LynqHub 会跳过无效 UID、UID 重复的所有启用行，以及会生成无效 LynqNode 名称的组合。LynqHub 也跳过生成同名节点的所有组合。如果同名 LynqNode 已归属其他组合或 hub，导致创建失败，LynqHub 跳过新组合。一次同步中发现这些条目时，会发出一条 `InvalidDatasourceRows` 警告。 跳过的组合如果已有 LynqNode，则保留原样。
 
 对应的行消失或停用，或 LynqForm 不再引用该 hub 时，hub 会删除 LynqNode。删除前，它会把原因写入 LynqNode 的注解 `lynq.sh/delete-reason`（`row-deleted`、`deactivated` 或 `form-unlinked`），[删除钩子](/docs/concepts/lifecycle-hooks)中可通过 `.deleteReason` 读取。
 

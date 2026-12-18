@@ -1,4 +1,8 @@
 {
+  "The LynqHub skips every pair that generates the same LynqNode name and reports the collision in `InvalidDatasourceRows`.": "LynqHub は同じ LynqNode 名になる組み合わせをすべてスキップし、名前の衝突を `InvalidDatasourceRows` で報告するようになりました。",
+  "`lynq render` and the Playground skip the same invalid datasource rows as the LynqHub and show why each entry was skipped.": "`lynq render` と Playground は LynqHub と同じ規則で無効なデータソースの項目をスキップし、項目ごとに理由を表示するようになりました。",
+  "`lynq render` preserves the spelling of JSON numbers, including every digit of large integers.": "`lynq render` は JSON の数値を元の表記のまま読み込み、大きな整数の桁もすべて保持するようになりました。",
+  "MySQL and PostgreSQL accept IPv6 addresses with or without brackets in `host`.": "MySQL と PostgreSQL の `host` に IPv6 アドレスを角括弧の有無にかかわらず指定できるようになりました。",
   "The LynqForm controller retries validation after one minute, so a form can become valid when its LynqHub is created later.": "LynqForm コントローラーが 1 分後に再検証するようになりました。参照先の LynqHub が後から作られた場合も、LynqForm は検証を通過できます。",
   "The admission webhook rejects new LynqHubs whose names cannot be used as `lynq.sh/hub` label values on LynqNodes.": "Admission Webhook は、名前を LynqNode の `lynq.sh/hub` ラベルの値に使えない LynqHub の作成を拒否するようになりました。",
   "The LynqForm admission webhook rejects malformed `targetNamespace` templates before LynqNodes render them.": "LynqForm の Admission Webhook は、LynqNode がレンダリングする前に、構文が正しくない `targetNamespace` テンプレートを拒否するようになりました。",

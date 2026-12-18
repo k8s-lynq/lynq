@@ -32,10 +32,12 @@ From `examples/customer-web` in the repository, with the table as a CSV file:
 |---|---|
 | CSV cell | the string as written |
 | JSON `true` / `false` | `"1"` / `"0"` |
-| JSON number | Go's default form: `123456` and `1.5` as written, `1000000` and larger as `1e+06`. Quote a large number to keep its digits |
+| JSON number | the number as written, including all digits in `1000000` and `9007199254740993` |
 | JSON `null` | `""` |
 
 A row is active when its `activate` column is `1`, `true`, `TRUE`, `True`, `yes`, `YES` or `Yes` — the same rule the LynqHub applies.
+
+If the LynqHub would reject a row or a row-form pair, `lynq render` skips it and prints the reason to stderr. JSON output also lists skipped entries in `skipped`.
 
 ## Flags
 

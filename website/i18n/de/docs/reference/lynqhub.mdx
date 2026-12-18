@@ -1,7 +1,7 @@
 ---
 title: "LynqHub: API-Referenz"
 description: "API-Referenz der CRD LynqHub: Datenbankverbindung in spec.source, syncInterval, valueMappings, Statusfelder und mehrere LynqForms an einem Hub."
-source: "ae6530b73e0d"
+source: "0116c923822c"
 ---
 **Kind:** `LynqHub`  
 **API-Version:** `operator.lynq.sh/v1`  
@@ -60,6 +60,8 @@ spec:
 Setze `host`, `username`, `database` und `table`. Der Standardport ist `5432`. In `schema` gibst du das Schema der Tabelle oder View an. Lynq setzt jeden Namen einzeln in Anführungszeichen, Groß- und Kleinschreibung bleiben also erhalten. Für ein Passwort verweisen `passwordRef.name` und `passwordRef.key` auf ein Secret im Namespace des Hubs.
 
 Der Standard für `sslMode` ist `verify-full`. Er prüft Zertifikatskette und Hostname gegen den Truststore des Managers. Möglich sind außerdem `verify-ca`, `require` und `disable`.
+
+In MySQL und PostgreSQL akzeptiert `host` IPv6-Literale mit und ohne eckige Klammern, etwa `::1` und `[::1]`.
 
 ### Felder von `spec.source.sqlite` [#specsourcesqlite-fields]
 
@@ -121,7 +123,7 @@ status:
 desired = count(validFormRowPairs)
 ```
 
-Für jede gültige Kombination aus einem verweisenden LynqForm und einer aktiven Zeile zählt der Hub einen gewünschten LynqNode. Die UID und der erzeugte Name `{uid}-{form}` müssen DNS-Subdomains in Kleinbuchstaben mit höchstens 63 Zeichen sein. Der LynqHub überspringt ungültige UIDs, alle aktiven Zeilen mit derselben UID und Kombinationen, die einen ungültigen LynqNode-Namen ergeben. Pro Sync mit solchen Einträgen meldet er einmal `InvalidDatasourceRows` als Warnung. Vorhandene LynqNodes für übersprungene Kombinationen bleiben unverändert.
+Für jede gültige Kombination aus einem verweisenden LynqForm und einer aktiven Zeile zählt der Hub einen gewünschten LynqNode. Die UID und der erzeugte Name `{uid}-{form}` müssen DNS-Subdomains in Kleinbuchstaben mit höchstens 63 Zeichen sein. Der LynqHub überspringt ungültige UIDs, alle aktiven Zeilen mit derselben UID und Kombinationen, die einen ungültigen LynqNode-Namen ergeben. Der LynqHub überspringt auch alle Kombinationen, die denselben Namen ergeben. Scheitert das Anlegen, weil der Name schon einer anderen Kombination oder einem anderen Hub gehört, überspringt er die neue Kombination. Pro Sync mit solchen Einträgen meldet er einmal `InvalidDatasourceRows` als Warnung. Vorhandene LynqNodes für übersprungene Kombinationen bleiben unverändert.
 
 Der Hub löscht einen LynqNode, wenn seine Zeile fehlt oder inaktiv wird oder wenn sein LynqForm nicht mehr auf den Hub verweist. Vorher hält er den Grund in dessen Annotation `lynq.sh/delete-reason` fest (`row-deleted`, `deactivated` oder `form-unlinked`). [Delete-Hooks](/docs/concepts/lifecycle-hooks) lesen ihn als `.deleteReason`.
 
