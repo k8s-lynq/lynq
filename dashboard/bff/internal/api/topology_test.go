@@ -89,11 +89,82 @@ func TestBuildTopology(t *testing.T) {
 	}
 }
 
-func topologyList(t *testing.T, object string) *unstructured.UnstructuredList {
-	t.Helper()
-	var item unstructured.Unstructured
-	if err := item.UnmarshalJSON([]byte(object)); err != nil {
-		t.Fatal(err)
+func TestTopologyUsesNamespacedFormPoliciesAndCounts(t *testing.T) {
+	empty := &unstructured.UnstructuredList{}
+	forms := topologyList(t,
+		`{"kind":"LynqForm","metadata":{"name":"app","namespace":"prod"},"spec":{"deployments":[{"id":"web","deletionPolicy":"Retain"},{"id":"worker"}]},"status":{"totalNodes":2,"conditions":[{"type":"Applied","status":"False"}],"rollout":{"phase":"Failed"}}}`,
+		`{"kind":"LynqForm","metadata":{"name":"app","namespace":"dev"},"spec":{"deployments":[{"id":"web","deletionPolicy":"Delete"}]},"status":{"totalNodes":1,"readyNodes":1,"conditions":[{"type":"Applied","status":"True"}]}}`,
+	)
+	nodes := topologyList(t,
+		`{"kind":"LynqNode","metadata":{"name":"tenant","namespace":"prod"},"spec":{"templateRef":"app"},"status":{"conditions":[{"type":"Ready","status":"True"},{"type":"Degraded","status":"True"}],"appliedResources":["Deployment/workloads/web@web","Deployment/workloads/worker@worker"]}}`,
+		`{"kind":"LynqNode","metadata":{"name":"new-tenant","namespace":"prod"},"spec":{"templateRef":"app"},"status":{"conditions":[{"type":"Ready","status":"False"}]}}`,
+		`{"kind":"LynqNode","metadata":{"name":"tenant","namespace":"dev"},"spec":{"templateRef":"app"},"status":{"conditions":[{"type":"Ready","status":"True"}],"appliedResources":["Deployment/workloads/dev-web@web"]}}`,
+	)
+	graph := buildTopology(empty, forms, nodes, nil)
+	byID := make(map[string]TopologyNode)
+	for _, node := range graph.Nodes {
+		byID[node.ID] = node
 	}
-	return &unstructured.UnstructuredList{Items: []unstructured.Unstructured{item}}
+	for _, want := range []TopologyNode{
+		{ID: "form-prod-app", Status: "failed", Children: []string{"node-prod-tenant", "node-prod-new-tenant"}, Metrics: TopologyMetrics{Desired: 2, Failed: 1}},
+		{ID: "form-dev-app", Status: "ready", Children: []string{"node-dev-tenant"}, Metrics: TopologyMetrics{Desired: 1, Ready: 1}},
+		{ID: "node-prod-tenant", Status: "failed", Children: []string{"resource-prod-tenant-web", "resource-prod-tenant-worker"}},
+		{ID: "node-prod-new-tenant", Status: "pending"},
+	} {
+		got := byID[want.ID]
+		if got.Status != want.Status || got.Metrics != want.Metrics || !slices.Equal(got.Children, want.Children) {
+			t.Errorf("%s: got %+v, want status %s, metrics %+v and children %v", want.ID, got, want.Status, want.Metrics, want.Children)
+		}
+	}
+	for id, want := range map[string]string{"resource-prod-tenant-web": "Retain", "resource-dev-tenant-web": "Delete"} {
+		if got := byID[id].Metadata["deletionPolicy"]; got != want {
+			t.Errorf("%s deletionPolicy = %v, want %s", id, got, want)
+		}
+	}
+}
+
+func TestTopologyHealthClassification(t *testing.T) {
+	for _, tt := range []struct {
+		name, status, want string
+		isForm             bool
+	}{
+		{name: "unreconciled node", status: `{}`, want: "pending"},
+		{name: "rolling out node", status: `{"conditions":[{"type":"Ready","status":"False"},{"type":"Degraded","status":"False"}]}`, want: "pending"},
+		{name: "ready node", status: `{"conditions":[{"type":"Ready","status":"True"}]}`, want: "ready"},
+		{name: "conflicted node with stale Ready", status: `{"conditions":[{"type":"Ready","status":"True"},{"type":"Conflicted","status":"True"}]}`, want: "failed"},
+		{name: "node with failed resources and stale Ready", status: `{"conditions":[{"type":"Ready","status":"True"}],"failedResources":1}`, want: "failed"},
+		{name: "form with nodes still rolling out", status: `{"conditions":[{"type":"Applied","status":"False"}],"rollout":{"phase":"InProgress"}}`, want: "pending", isForm: true},
+		{name: "form with no nodes", status: `{"conditions":[{"type":"Applied","status":"False"}]}`, want: "pending", isForm: true},
+		{name: "form with a failed rollout and stale Applied", status: `{"conditions":[{"type":"Applied","status":"True"}],"rollout":{"phase":"Failed"}}`, want: "failed", isForm: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			kind := "LynqNode"
+			if tt.isForm {
+				kind = "LynqForm"
+			}
+			resources := topologyList(t, `{"kind":"`+kind+`","metadata":{"name":"app","namespace":"prod"},"status":`+tt.status+`}`)
+			empty := &unstructured.UnstructuredList{}
+			forms, nodes := empty, resources
+			if tt.isForm {
+				forms, nodes = resources, empty
+			}
+			graph := buildTopology(empty, forms, nodes, nil)
+			if got := graph.Nodes[0].Status; got != tt.want {
+				t.Errorf("status = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func topologyList(t *testing.T, objects ...string) *unstructured.UnstructuredList {
+	t.Helper()
+	list := &unstructured.UnstructuredList{}
+	for _, object := range objects {
+		var item unstructured.Unstructured
+		if err := item.UnmarshalJSON([]byte(object)); err != nil {
+			t.Fatal(err)
+		}
+		list.Items = append(list.Items, item)
+	}
+	return list
 }

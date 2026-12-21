@@ -1,4 +1,10 @@
 {
+  "The Dashboard looks up resource policies in the LynqNode's namespace, so same-named LynqForms in different namespaces show their own policies.": "Dashboard 在 LynqNode 所在的命名空间中查找资源策略。不同命名空间中同名的 LynqForm 会显示各自的策略。",
+  "The Dashboard builds topology and filters by LynqForm without scanning every edge for each node.": "Dashboard 构建拓扑或按 LynqForm 筛选时，无需为每个节点逐一遍历所有连线。",
+  "Overview and topology show rolling or recovering LynqNodes as Pending. Failed resources or a True Conflicted or Degraded condition take precedence over Ready.": "Overview 和拓扑会把正在滚动更新或恢复中的 LynqNode 显示为 Pending。如果存在失败的资源，或 Conflicted、Degraded 条件为 True，则优先判定为 Failed。",
+  "The Dashboard shows a LynqForm as Failed when its rollout reports Failed. A form that has yet to become ready shows Pending.": "如果滚动更新的状态为 Failed，Dashboard 会将 LynqForm 显示为 Failed。仍在准备中的 LynqForm 显示为 Pending。",
+  "Topology counts failed LynqNodes for each LynqForm, including when resources are expanded. The Forms list and detail show the total and ready counts published by LynqForm.": "即使展开资源，拓扑仍按 LynqForm 统计失败的 LynqNode。表单列表和详情页显示 LynqForm 发布的节点总数和就绪数。",
+  "The LynqNode detail page ignores responses from earlier requests after you navigate to another node.": "切换到另一个 LynqNode 后，详情页会忽略此前请求迟到的响应。",
   "A LynqNode that holds a `maxSkew` slot can use it to apply a correction from its database row. Other nodes still wait for a free slot.": "已占用 `maxSkew` 名额的 LynqNode 可以用同一名额应用数据库中修正后的行。其他 LynqNode 仍需等待空余名额。",
   "The LynqHub reports when the API server accepts a deletion request. It skips terminating nodes and emits one `NodeDeletionFailed` warning per sync with failures.": "LynqHub 会在 API 服务器接受删除请求时记录事件。它跳过已经在终止的 LynqNode，并在每次有删除请求失败的同步中记录一条 `NodeDeletionFailed` 告警。",
   "Each LynqHub sync that checks `maxSkew` shares one live LynqNode list across forms. Ready nodes with recorded rollout completion skip live workload checks.": "LynqHub 在检查 `maxSkew` 的一次同步中，为所有 LynqForm 共用同一份实时 LynqNode 列表。已就绪且记录了滚动更新完成的 LynqNode 无需查询实际工作负载。",

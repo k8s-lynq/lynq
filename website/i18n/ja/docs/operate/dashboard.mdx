@@ -1,7 +1,7 @@
 ---
 title: "Dashboard"
 description: "Lynq Dashboard のインストールと設定。Hub、Form、Node の構成とリソースの状態を表示する、読み取り専用の Web UI です。表示は30秒ごとに更新されます。"
-source: "47cc9884ce36"
+source: "8879a1b651fc"
 ---
 Lynq Dashboard は、Hub → Form → Node の構成とリソースの状態を表示する Web UI です。Degraded の LynqNode を見つけ、原因のリソースまでたどれます。
 
@@ -23,6 +23,10 @@ Docker なら約2分。Kubernetes クラスター内へのデプロイは約10�
 いずれも実際のクラスターの画面です。`customers` Namespace ではサンプルの `customer-web` を、`troubleshoot` Namespace では [`examples/troubleshooting`](https://github.com/k8s-lynq/lynq/tree/main/examples/troubleshooting) の、わざと壊した LynqForm 3つを動かしています。
 
 **Overview** は、LynqHub、LynqForm、LynqNode、リソースの数を状態別に集計します。
+
+失敗したリソースがあるか、Conflicted または Degraded 条件が True の場合、LynqNode は Failed です。それ以外では Ready 条件が True なら Ready、ロールアウト中や復旧中なら Pending です。LynqForm はロールアウトのフェーズが Failed なら Failed、それ以外では Applied=True なら Ready、残りは Pending です。
+
+トポロジーには LynqForm ごとに失敗した LynqNode の数が表示されます。フォームの一覧と詳細にはノードの総数と Ready の数が表示されます。以下のスクリーンショットは、撮影時のリリースの判定基準に従っています。
 
 <DashboardShot
   name="overview"

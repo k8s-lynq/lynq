@@ -1,4 +1,10 @@
 {
+  "The Dashboard looks up resource policies in the LynqNode's namespace, so same-named LynqForms in different namespaces show their own policies.": "Dashboard は LynqNode と同じ Namespace でリソースポリシーを調べます。異なる Namespace に同名の LynqForm があっても、それぞれのポリシーを表示します。",
+  "The Dashboard builds topology and filters by LynqForm without scanning every edge for each node.": "Dashboard はトポロジーを構築したり LynqForm で絞り込んだりする際、ノードごとにすべての接続を走査する処理を省きます。",
+  "Overview and topology show rolling or recovering LynqNodes as Pending. Failed resources or a True Conflicted or Degraded condition take precedence over Ready.": "Overview とトポロジーは、ロールアウト中または復旧中の LynqNode を Pending と表示します。失敗したリソースがある場合や Conflicted または Degraded 条件が True の場合は、Ready よりもそちらを優先します。",
+  "The Dashboard shows a LynqForm as Failed when its rollout reports Failed. A form that has yet to become ready shows Pending.": "Dashboard はロールアウトが Failed の LynqForm を Failed と表示します。準備中の LynqForm は Pending と表示されます。",
+  "Topology counts failed LynqNodes for each LynqForm, including when resources are expanded. The Forms list and detail show the total and ready counts published by LynqForm.": "トポロジーではリソースを展開しても、LynqForm ごとに失敗した LynqNode を数えます。フォームの一覧と詳細には、LynqForm が記録したノードの総数と Ready の数が表示されます。",
+  "The LynqNode detail page ignores responses from earlier requests after you navigate to another node.": "別の LynqNode に移動すると、詳細ページは以前のリクエストに対して遅れて届いた応答を無視します。",
   "A LynqNode that holds a `maxSkew` slot can use it to apply a correction from its database row. Other nodes still wait for a free slot.": "`maxSkew` の枠を使用中の LynqNode は、データベースの修正行を適用する際に同じ枠を使えます。ほかの LynqNode は空きが出るまで待機します。",
   "The LynqHub reports when the API server accepts a deletion request. It skips terminating nodes and emits one `NodeDeletionFailed` warning per sync with failures.": "LynqHub は API サーバーが削除要求を受け付けたことをイベントに記録します。すでに削除処理中の LynqNode は対象外です。失敗があった同期では `NodeDeletionFailed` の警告を1件記録します。",
   "Each LynqHub sync that checks `maxSkew` shares one live LynqNode list across forms. Ready nodes with recorded rollout completion skip live workload checks.": "LynqHub は `maxSkew` を確認する同期で、各フォームに同じ LynqNode 一覧を使います。ロールアウト完了を記録済みの Ready な LynqNode では、実際のワークロードを確認しません。",
