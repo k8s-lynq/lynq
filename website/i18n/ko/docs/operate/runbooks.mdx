@@ -1,7 +1,7 @@
 ---
 title: "알림 런북"
 description: "Lynq의 Prometheus 알림별 런북. 알림이 발생하는 조건, 진단과 해결 방법, 해소되었는지 확인하는 방법을 설명합니다."
-source: "d38fb49f39ec"
+source: "273a5e8b9667"
 ---
 Lynq의 Prometheus 알림마다 예상 원인, 원인을 확인하는 명령, 해결 절차를 정리했습니다.
 
@@ -533,7 +533,7 @@ LynqForm 롤아웃(`rollout.maxSkew > 0`)이 멈췄습니다. 업데이트한 Ly
 
 이 제한 시간은 LynqForm 변경에만 적용됩니다. 행 값만 바뀐 업데이트에서 멈춘 LynqNode는 리소스의 `timeoutSeconds`가 지나 실패로 표시된 뒤에야 이 알림을 일으킵니다.
 
-멈춘 LynqNode가 `maxSkew` 슬롯을 계속 차지하므로 다른 LynqNode는 업데이트되지 않습니다. 아직 업데이트하지 않은 LynqNode는 이전 템플릿으로 계속 실행됩니다.
+멈춘 LynqNode는 `maxSkew` 슬롯을 유지하며, 수정된 데이터베이스 행을 적용할 때 같은 슬롯을 다시 쓸 수 있습니다. 다른 LynqNode는 슬롯이 빌 때까지 기다리며 업데이트가 시작될 때까지 이전 템플릿으로 실행됩니다.
 
 업데이트를 마친 뒤 나중에 Ready에서 벗어난 LynqNode(드레인, Pod 유실, `kubectl rollout restart`)는 이 알림을 일으키지 않습니다. 오퍼레이터를 재시작해도 마찬가지입니다. 업데이트를 마쳤다는 사실을 LynqNode 자체에 기록해 두기 때문입니다(`lynq.sh/rollout-completed-generation`).
 

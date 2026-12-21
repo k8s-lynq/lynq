@@ -67,6 +67,17 @@ export function TopologyView({
 
     const nodeMap = new Map(data.nodes.map(n => [n.id, n]))
     const allowed = new Set<string>()
+    const parentByChild = new Map<string, string>()
+    if (f.formId) {
+      for (const edge of data.edges) {
+        if (!parentByChild.has(edge.target)) parentByChild.set(edge.target, edge.source)
+      }
+      for (const form of formNodes) {
+        for (const child of form.children ?? []) {
+          if (!parentByChild.has(child)) parentByChild.set(child, form.id)
+        }
+      }
+    }
 
     for (const n of data.nodes) {
       if (n.type === 'hub') { allowed.add(n.id); continue }
@@ -75,16 +86,8 @@ export function TopologyView({
       if (f.namespace && n.namespace !== f.namespace) continue
       if (f.formId && n.type === 'form' && n.id !== f.formId) continue
       if (f.formId && n.type === 'node') {
-        // Resolve parent form via edge first, fall back to form.children membership
-        const parentEdge = data.edges.find((e) => e.target === n.id)
-        if (parentEdge) {
-          if (parentEdge.source !== f.formId) continue
-        } else {
-          const parentForm = data.nodes.find(
-            (m) => m.type === 'form' && (m.children ?? []).includes(n.id)
-          )
-          if (parentForm && parentForm.id !== f.formId) continue
-        }
+        const parentId = parentByChild.get(n.id)
+        if (parentId && parentId !== f.formId) continue
       }
       if (f.status !== 'all' && n.type === 'node' && n.status !== f.status) continue
       allowed.add(n.id)
@@ -112,7 +115,7 @@ export function TopologyView({
       nodes: data.nodes.filter((n) => allowed.has(n.id)),
       edges: data.edges.filter((e) => allowed.has(e.source) && allowed.has(e.target)),
     }
-  }, [data, view.filters])
+  }, [data, formNodes, view.filters])
 
   const isStale = loading && data.nodes.length > 0
 

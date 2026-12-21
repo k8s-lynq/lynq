@@ -1,7 +1,7 @@
 ---
 title: "Runbooks de alertas"
 description: "Un runbook para cada alerta de Prometheus de Lynq: qué la dispara, cómo diagnosticarla, cómo resolverla y cómo confirmar que quedó resuelta."
-source: "d38fb49f39ec"
+source: "273a5e8b9667"
 ---
 Cada alerta de Prometheus de Lynq tiene aquí su runbook, con las causas probables, los comandos para confirmar la causa y los pasos para resolverla.
 
@@ -545,8 +545,7 @@ Ese plazo solo cuenta para los cambios del LynqForm. Si un nodo se atasca por un
 (cambiaron los valores de la fila), esta alerta se dispara cuando el LynqNode lo da por fallido, después del
 `timeoutSeconds` de sus recursos.
 
-El nodo sigue ocupando su cupo de `maxSkew`, así que no se actualiza ningún otro. Los que faltan por actualizar
-siguen con la plantilla anterior.
+El LynqNode conserva su cupo de `maxSkew` y puede volver a usarlo para aplicar una fila corregida en la base de datos. Los demás LynqNodes esperan un cupo libre y siguen con la plantilla anterior hasta que empieza su actualización.
 
 Un nodo que terminó de actualizarse y después dejó de estar listo (drenaje, pod perdido, `kubectl rollout restart`)
 no dispara esta alerta, ni siquiera si el operador se reinicia: el operador anota en el propio nodo que

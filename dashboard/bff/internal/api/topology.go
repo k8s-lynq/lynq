@@ -75,11 +75,8 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 		Edges: []TopologyEdge{},
 	}
 
-	// Map form hubId to form name for edge creation
-	formsByHub := make(map[string][]string)
-
-	// Build resource policy map: formName -> resourceID -> ResourcePolicy
 	formResourcePolicies := buildFormResourcePolicies(forms)
+	formIndexes := make(map[string]int, len(forms.Items))
 
 	// Process hubs
 	for _, hub := range hubs.Items {
@@ -90,7 +87,13 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 		ready, _, _ := unstructured.NestedInt64(hub.Object, "status", "ready")
 		failed, _, _ := unstructured.NestedInt64(hub.Object, "status", "failed")
 
-		status := getResourceStatus(hub)
+		status := "pending"
+		switch getConditionStatus(hub, "Ready", "Applied") {
+		case "True":
+			status = "ready"
+		case "False":
+			status = "failed"
+		}
 		nodeID := "hub-" + namespace + "-" + name
 
 		topology.Nodes = append(topology.Nodes, TopologyNode{
@@ -116,10 +119,10 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 
 		totalNodes, _, _ := unstructured.NestedInt64(form.Object, "status", "totalNodes")
 		readyNodes, _, _ := unstructured.NestedInt64(form.Object, "status", "readyNodes")
-		failedNodes, _, _ := unstructured.NestedInt64(form.Object, "status", "failedNodes")
 
-		status := getResourceStatus(form)
+		status := getFormStatus(form)
 		nodeID := "form-" + namespace + "-" + name
+		formIndexes[namespace+"/"+name] = len(topology.Nodes)
 
 		topology.Nodes = append(topology.Nodes, TopologyNode{
 			ID:        nodeID,
@@ -131,13 +134,10 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 			Metrics: TopologyMetrics{
 				Desired: totalNodes,
 				Ready:   readyNodes,
-				Failed:  failedNodes,
 			},
 		})
 
-		// Track form by hub for edge creation
 		if hubId != "" {
-			formsByHub[hubId] = append(formsByHub[hubId], nodeID)
 			// Create edge from hub to form
 			hubNodeID := "hub-" + namespace + "-" + hubId
 			topology.Edges = append(topology.Edges, TopologyEdge{
@@ -174,7 +174,7 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 			}
 		}
 
-		status := getResourceStatus(node)
+		status := getNodeStatus(node, failed)
 		nodeID := "node-" + namespace + "-" + name
 
 		topology.Nodes = append(topology.Nodes, TopologyNode{
@@ -190,8 +190,11 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 			},
 		})
 
-		// Create edge from form to node
+		formKey := namespace + "/" + templateRef
 		if templateRef != "" {
+			if formIndex, ok := formIndexes[formKey]; ok && status == "failed" {
+				topology.Nodes[formIndex].Metrics.Failed++
+			}
 			formNodeID := "form-" + namespace + "-" + templateRef
 			topology.Edges = append(topology.Edges, TopologyEdge{
 				Source: formNodeID,
@@ -215,7 +218,7 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 			// Get resource policies from the form
 			var resourcePolicies map[string]ResourcePolicy
 			if templateRef != "" {
-				resourcePolicies = formResourcePolicies[templateRef]
+				resourcePolicies = formResourcePolicies[formKey]
 			}
 
 			for _, resRaw := range appliedResourcesRaw {
@@ -318,53 +321,60 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 		}
 	}
 
-	// Update children arrays in topology nodes
+	children := make(map[string][]string)
+	for _, edge := range topology.Edges {
+		children[edge.Source] = append(children[edge.Source], edge.Target)
+	}
 	for i := range topology.Nodes {
-		for _, edge := range topology.Edges {
-			if edge.Source == topology.Nodes[i].ID {
-				topology.Nodes[i].Children = append(topology.Nodes[i].Children, edge.Target)
-			}
-		}
+		topology.Nodes[i].Children = children[topology.Nodes[i].ID]
 	}
 
 	return topology
 }
 
-// getResourceStatus extracts status from conditions
-func getResourceStatus(obj unstructured.Unstructured) string {
-	conditions, found, _ := unstructured.NestedSlice(obj.Object, "status", "conditions")
-	if !found {
-		return "pending"
+// Keep failure precedence in sync with classifyNode in the LynqNode controller.
+func getNodeStatus(node unstructured.Unstructured, failedResources int64) string {
+	if failedResources > 0 || getConditionStatus(node, "Conflicted") == "True" ||
+		getConditionStatus(node, "Degraded") == "True" {
+		return "failed"
 	}
-
-	// Check for Ready condition (LynqHub, LynqNode)
-	// Check for Applied condition (LynqForm)
-	readyConditionTypes := []string{"Ready", "Applied"}
-
-	for _, c := range conditions {
-		condition, ok := c.(map[string]interface{})
-		if !ok {
-			continue
-		}
-		condType, _, _ := unstructured.NestedString(condition, "type")
-		condStatus, _, _ := unstructured.NestedString(condition, "status")
-
-		for _, readyType := range readyConditionTypes {
-			if condType == readyType {
-				if condStatus == "True" {
-					return "ready"
-				}
-				if condStatus == "False" {
-					return "failed"
-				}
-			}
-		}
+	if getConditionStatus(node, "Ready") == "True" {
+		return "ready"
 	}
 	return "pending"
 }
 
-// buildFormResourcePolicies extracts resource policies from all LynqForms
-// Returns map: formName -> resourceID -> ResourcePolicy
+func getFormStatus(form unstructured.Unstructured) string {
+	phase, _, _ := unstructured.NestedString(form.Object, "status", "rollout", "phase")
+	if phase == "Failed" {
+		return "failed"
+	}
+	if getConditionStatus(form, "Ready") == "True" || getConditionStatus(form, "Applied") == "True" {
+		return "ready"
+	}
+	return "pending"
+}
+
+func getConditionStatus(obj unstructured.Unstructured, conditionTypes ...string) string {
+	conditions, _, _ := unstructured.NestedFieldNoCopy(obj.Object, "status", "conditions")
+	items, _ := conditions.([]interface{})
+	for _, item := range items {
+		condition, ok := item.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		for _, conditionType := range conditionTypes {
+			if condition["type"] == conditionType {
+				if status, ok := condition["status"].(string); ok && (status == "True" || status == "False") {
+					return status
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// buildFormResourcePolicies indexes each form's resource policies by namespace/name and resource ID.
 func buildFormResourcePolicies(forms *unstructured.UnstructuredList) map[string]map[string]ResourcePolicy {
 	result := make(map[string]map[string]ResourcePolicy)
 
@@ -425,7 +435,7 @@ func buildFormResourcePolicies(forms *unstructured.UnstructuredList) map[string]
 			}
 		}
 
-		result[formName] = policies
+		result[form.GetNamespace()+"/"+formName] = policies
 	}
 
 	return result

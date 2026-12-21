@@ -39,6 +39,7 @@ export interface RenderedNode {
 export interface RenderResult {
   inactive: string[];
   nodes: RenderedNode[];
+  skipped?: { uid: string; form?: string; reason: string }[];
   /** Set when an input could not be parsed at all (e.g. invalid YAML). */
   error?: string;
 }

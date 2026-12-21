@@ -1,7 +1,7 @@
 ---
 title: "정책"
 description: "Lynq의 네 가지 정책인 CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy로 리소스의 라이프사이클을 제어합니다."
-source: "0580ddcdb679"
+source: "295a295f4c9a"
 ---
 Lynq가 리소스를 만들고, 업데이트하고, 삭제하는 방식은 네 가지 정책으로 정합니다. 정책은 LynqForm spec에서 리소스별로 설정합니다.
 
@@ -217,7 +217,7 @@ kubectl describe lynqnode <name> -n lynq-system
 
 - `ResourceConflict`: `Stuck` 정책에서 충돌이 발생했습니다.
 - `DependencySkipped`: 의존 리소스가 실패해 리소스를 건너뛰었습니다.
-- LynqHub의 `NodeDeleting`, `NodeDeleted`와 LynqNode의 `LynqNodeDeleted`: LynqNode 삭제 과정을 나타냅니다.
+- LynqHub의 `NodeDeleting`은 삭제 요청 전에 기록됩니다. LynqHub의 `NodeDeleted`는 API 서버가 요청을 받아들였음을 나타냅니다. LynqNode의 `LynqNodeDeleted`는 정리가 끝났음을 나타냅니다.
 - `HookStarted`, `HookSucceeded`, `HookFailed`: [라이프사이클 훅](/docs/concepts/lifecycle-hooks) Job을 실행했습니다.
 
 모든 이벤트 사유는 [모니터링의 이벤트](/docs/operate/monitoring#events)에 있습니다.
