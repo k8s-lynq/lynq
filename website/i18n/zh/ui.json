@@ -61,7 +61,7 @@
   "[Kubernetes 1.28+](/docs/install).": "需要 [Kubernetes 1.28+](/docs/install)。",
   "Local Quick Start →": "本地快速开始 →",
   "Copy the Helm install command": "复制 Helm 安装命令",
-  "Try the Playground": "试试 Playground",
+  "Try the guided demo": "试用引导式演示",
   "Local Quick Start": "本地快速开始",
   "Change a row. The cluster follows.": "改一行数据，集群随之更新",
   "Follow one row from insert to cleanup.": "跟着一行数据，看它从插入到清理的全过程。",
