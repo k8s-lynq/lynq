@@ -1,7 +1,7 @@
 ---
 title: "Monitoring und Observability"
 description: "Prometheus-Metriken, Grafana-Dashboard und strukturierte Logs für Lynq einrichten. Mit Metrikkatalog, Events und einem Überblick über die Alerts."
-source: "260eed64c948"
+source: "8f624b158fc8"
 ---
 Lynq stellt unter `:8443/metrics` 23 Prometheus-Metriken bereit, meldet Zustandswechsel im Lebenszyklus als Kubernetes-Events und bringt ein Grafana-Dashboard mit.
 
@@ -78,6 +78,8 @@ Importiere `config/monitoring/grafana-dashboard.json` in Grafana über **Dashboa
 Sobald die Löschung eines LynqNode abgeschlossen ist, entfernt Lynq seine Prometheus-Zeitreihen vom Metrik-Endpunkt. Das betrifft Zeitreihen mit den Labels `lynqnode` und `namespace`.
 
 `hub_ready` zählt LynqNodes mit `Ready=True`. `hub_failed` zählt Nodes, bei denen jemand eingreifen muss: Ressourcen sind fehlgeschlagen oder haben einen Konflikt, oder der Node ist `Degraded`. Ein Node, der gerade ausgerollt wird oder verlorene Pods ersetzt, zählt zu keinem von beiden. `hub_desired - hub_ready - hub_failed` ergibt also, wie viele Nodes noch nicht so weit sind. Die `lynqform_rollout_*`-Metriken gibt es seit v1.1.16.
+
+`hub_ready` und `hub_failed` zählen nur LynqNodes zu den in `hub_desired` enthaltenen Kombinationen, die gerade nicht gelöscht werden.
 
 PromQL-Abfragen zu diesen Metriken findest du unter [Prometheus-Abfragen](/docs/operate/prometheus-queries).
 

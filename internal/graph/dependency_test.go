@@ -35,6 +35,34 @@ func TestNewDependencyGraph(t *testing.T) {
 	}
 }
 
+func TestDependencyGraph_StableValidationError(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		a, b string
+		want string
+	}{
+		{name: "cycle", a: "b", b: "a", want: "circular dependency detected: b -> a"},
+		{name: "missing dependencies", a: "missing-a", b: "missing-b", want: "resource a depends on non-existent resource: missing-a"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			graph := NewDependencyGraph()
+			for _, res := range []lynqv1.TResource{
+				{ID: "b", DependIds: []string{tt.b}},
+				{ID: "a", DependIds: []string{tt.a}},
+			} {
+				if err := graph.AddResource(res); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for range 100 {
+				if err := graph.Validate(); err == nil || err.Error() != tt.want {
+					t.Fatalf("Validate() = %v, want %q", err, tt.want)
+				}
+			}
+		})
+	}
+}
+
 func TestDependencyGraph_AddResource(t *testing.T) {
 	tests := []struct {
 		name      string

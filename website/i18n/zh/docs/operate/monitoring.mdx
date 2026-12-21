@@ -1,7 +1,7 @@
 ---
 title: "监控与可观测性"
 description: "为 Lynq 配置 Prometheus 指标、Grafana 仪表盘和结构化日志，并附指标列表、事件参考和告警概览。"
-source: "260eed64c948"
+source: "8f624b158fc8"
 ---
 Lynq 在 `:8443/metrics` 提供 23 个 Prometheus 指标，在生命周期状态变化时发出 Kubernetes 事件，还附带一个 Grafana 仪表盘。
 
@@ -78,6 +78,8 @@ kubectl get servicemonitor -n lynq-system
 LynqNode 删除完成后，Lynq 从指标端点移除该节点的 Prometheus 时间序列。移除范围是带有 `lynqnode` 和 `namespace` 标签的时间序列。
 
 `hub_ready` 是 `Ready=True` 的 LynqNode 数。`hub_failed` 是需要人工处理的 LynqNode 数，包括有资源失败或冲突的，以及 `Degraded` 的。正在更新或正在恢复丢失 Pod 的 LynqNode 不计入这两项，所以 `hub_desired - hub_ready - hub_failed` 就是仍在进行中的数量。`lynqform_rollout_*` 指标从 v1.1.16 开始提供。
+
+`hub_ready` 和 `hub_failed` 只统计 `hub_desired` 中各组合对应且未在删除中的 LynqNode。
 
 这些指标的 PromQL 查询见 [Prometheus 查询示例](/docs/operate/prometheus-queries)。
 

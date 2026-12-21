@@ -1,7 +1,7 @@
 ---
 title: "監視とオブザーバビリティ"
 description: "Lynq の Prometheus メトリクス、Grafana ダッシュボード、構造化ログの設定方法。メトリクスとイベントの一覧、アラートの概要も説明します。"
-source: "260eed64c948"
+source: "8f624b158fc8"
 ---
 Lynq は23種類の Prometheus メトリクスを `:8443/metrics` で公開し、状態が変わるたびに Kubernetes イベントを記録します。Grafana ダッシュボードも付属しています。
 
@@ -78,6 +78,8 @@ Grafana の画面で **Dashboards → Import** を開き、`config/monitoring/gr
 LynqNode の削除が完了すると、Lynq はそのノードの Prometheus 時系列をメトリクスエンドポイントから削除します。対象は `lynqnode` と `namespace` のラベルが付いた時系列です。
 
 `hub_ready` は、`Ready=True` の LynqNode の数です。`hub_failed` は、対応が必要な LynqNode の数です。失敗または競合したリソースがある LynqNode と、`Degraded` の LynqNode を数えます。ロールアウト中の LynqNode と、失われた Pod の復旧を待っている LynqNode は、どちらにも入りません。そのため、まだ処理中の LynqNode の数は `hub_desired - hub_ready - hub_failed` で求められます。`lynqform_rollout_*` メトリクスは v1.1.16 以降で使えます。
+
+`hub_ready` と `hub_failed` に数えるのは、`hub_desired` に含まれる組み合わせに対応する、削除中でない LynqNode だけです。
 
 これらのメトリクスを使う PromQL は、[Prometheus のクエリ例](/docs/operate/prometheus-queries)を参照してください。
 

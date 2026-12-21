@@ -126,6 +126,30 @@ var _ = Describe("LynqNode lifecycle (envtest)", func() {
 	}
 
 	Describe("deleting a LynqNode", func() {
+		DescribeTable("finishes pending cleanup of a cross-namespace resource removed from the spec",
+			func(policy lynqv1.DeletionPolicy) {
+				child := envChild{id: "pending", policy: policy, cross: true}
+				node := h.createNode(nodeName, uid, withChildren([]envChild{child}, "value"))
+				key := envAppliedKey("ConfigMap", namespaceOf(child), nameOf(child), child.id)
+				Expect(node.Status.AppliedResources).To(ContainElement(key))
+
+				By("removing the child from the spec and deleting the node before orphan cleanup")
+				node.Spec.ConfigMaps = nil
+				Expect(k8sClient.Update(h.ctx, node)).To(Succeed())
+				h.deleteNodeAndReconcile(nodeName, func() {
+					Expect(h.getNode(nodeName).Status.AppliedResources).To(ContainElement(key))
+				})
+
+				if policy == lynqv1.DeletionPolicyRetain {
+					expectOrphaned(getConfigMap(h.ctx, namespaceOf(child), nameOf(child)), "RemovedFromTemplate")
+				} else {
+					Expect(configMapGone(h.ctx, namespaceOf(child), nameOf(child))).To(BeTrue())
+				}
+			},
+			Entry("Delete removes the resource", lynqv1.DeletionPolicyDelete),
+			Entry("Retain uses the resource's recorded policy", lynqv1.DeletionPolicyRetain),
+		)
+
 		DescribeTable("cleans up its resources by deletionPolicy once the finalizer runs",
 			func(children []envChild) {
 				node := h.createNode(nodeName, uid, withChildren(children, "value"))
