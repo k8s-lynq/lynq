@@ -61,7 +61,7 @@
   "[Kubernetes 1.28+](/docs/install).": "[Kubernetes 1.28 이상](/docs/install)이 필요합니다.",
   "Local Quick Start →": "로컬에서 시작하기 →",
   "Copy the Helm install command": "Helm 설치 명령 복사",
-  "Try the Playground": "플레이그라운드 써 보기",
+  "Try the guided demo": "가이드 데모 체험하기",
   "Local Quick Start": "로컬에서 시작하기",
   "Change a row. The cluster follows.": "행을 바꾸면 클러스터도 바뀝니다.",
   "Follow one row from insert to cleanup.": "행 하나가 추가되어 정리될 때까지 따라가 봅니다.",

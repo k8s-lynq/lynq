@@ -76,6 +76,11 @@ export const fr = {
         body: 'Activez la ligne inactive. À la prochaine synchronisation du hub, Lynq crée un LynqNode pour elle et applique ses ressources.',
         hint: 'Regardez le panneau du cluster : beta-web apparaît après la synchronisation.',
       },
+      deactivate: {
+        title: 'Désactiver de nouveau beta',
+        body: 'Désactivez la ligne `beta`, puis affichez la liste des LynqNodes.',
+        hint: 'À la prochaine synchronisation, Lynq supprime le LynqNode de `beta` et ses ressources.',
+      },
       insert: {
         title: 'Ajouter un client',
         body: "Insérez une nouvelle ligne. L’exemple n’a rien préparé pour elle : le Playground charge donc le moteur de Lynq et génère ses ressources comme le ferait le contrôleur. Vérifiez le plan et l’image dans la sortie.",
@@ -95,9 +100,9 @@ export const fr = {
         changeForMe: 'Modifier pour moi',
       },
       fix: {
-        title: 'Réparer, puis désactiver un client',
-        body: 'Rétablissez la variable et appliquez. Désactivez ensuite une ligne : son LynqNode et ses ressources sont supprimés à la prochaine synchronisation.',
-        hint: 'Tous les LynqNodes redeviennent Ready, et acme-web disparaît.',
+        title: 'Réparer le template',
+        body: 'Dans `lynqform.yaml`, remettez `.plan` à la place de `.tier`, enregistrez le fichier, puis appliquez-le.',
+        hint: 'Tous les LynqNodes redeviennent Ready.',
         fixForMe: 'Réparer pour moi',
       },
       blueprints: {

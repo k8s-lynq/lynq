@@ -156,9 +156,15 @@ export const BetaSampleReady = {
     } }} onDeactivate={() => true} onDismiss={() => {}} />,
 };
 
-export const GuidedExercise = {
+export const GuidedDemo = {
   args: {
     title: 'Run Lynq in your browser', schema, seed, files, prerendered: {}, syncInterval: '30s', messages: en,
+  },
+};
+
+export const GuidedExercise = {
+  args: {
+    ...GuidedDemo.args,
     rowsSql: "CREATE TABLE customers(id VARCHAR(63) PRIMARY KEY, active BOOLEAN NOT NULL DEFAULT TRUE, image VARCHAR(255) DEFAULT 'nginx:1.27', plan VARCHAR(32) DEFAULT 'basic'); INSERT INTO customers (id, active, plan) VALUES ('acme', TRUE, 'pro'), ('beta', FALSE, 'basic');",
   },
 };

@@ -76,6 +76,11 @@ export const de = {
         body: 'Aktiviere die inaktive Zeile. Beim nächsten Sync des Hubs legt Lynq einen LynqNode dafür an und wendet seine Ressourcen an.',
         hint: 'Achte auf das Cluster-Panel: Nach dem Sync erscheint beta-web.',
       },
+      deactivate: {
+        title: 'Beta wieder deaktivieren',
+        body: 'Deaktiviere die Zeile `beta` und liste anschließend die LynqNodes auf.',
+        hint: 'Beim nächsten Sync entfernt Lynq den LynqNode für `beta` und seine Ressourcen.',
+      },
       insert: {
         title: 'Einen Kunden hinzufügen',
         body: 'Füge eine neue Zeile ein. Für sie ist nichts vorgerendert, also lädt der Playground Lynqs Engine und rendert sie wie der Controller. Sieh dir plan und image in der Ausgabe an.',
@@ -95,9 +100,9 @@ export const de = {
         changeForMe: 'Für mich ändern',
       },
       fix: {
-        title: 'Reparieren, dann einen Kunden deaktivieren',
-        body: 'Setze die Variable zurück und wende an. Deaktiviere dann eine Zeile: Beim nächsten Sync entfernt Lynq ihren LynqNode und seine Ressourcen.',
-        hint: 'Alle Nodes sind wieder Ready, und acme-web ist weg.',
+        title: 'Das Template reparieren',
+        body: 'Ändere in `lynqform.yaml` `.tier` zurück zu `.plan`, speichere die Datei und wende sie an.',
+        hint: 'Alle LynqNodes sind wieder Ready.',
         fixForMe: 'Für mich reparieren',
       },
       blueprints: {
