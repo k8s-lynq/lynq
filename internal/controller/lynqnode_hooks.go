@@ -204,6 +204,10 @@ func (r *LynqNodeReconciler) driveApplyHooks(ctx context.Context, node *lynqv1.L
 			hs.Phase = lynqv1.HookPhasePostApply
 
 		case lynqv1.HookPhasePostApply:
+			// Advance this stage once per reconcile so a Job's recorded name is read back before creation.
+			if !afterApply {
+				return r.finishApplyVerdict(ctx, node, hs, revision, verdict, nil)
+			}
 			var outcome stageOutcome
 			outcome, verdict.requeue, err = r.runHookStage(ctx, node, hs, lynqv1.HookStagePostApply, hooks.PostApply, vars, hs.Revision, "", false)
 			if err != nil {
@@ -302,7 +306,7 @@ func (r *LynqNodeReconciler) handleRetryRequest(node *lynqv1.LynqNode, hs *lynqv
 		"Retrying %s hook '%s' (attempt %d) as requested by %s", stage, hs.Current.ID, hs.Current.Attempt, lynqv1.AnnotationRetryHooks)
 }
 
-// waitForSupersededHook observes the one Job already started before letting a newer revision proceed.
+// waitForSupersededHook checks the recorded Job before letting a newer revision proceed.
 func (r *LynqNodeReconciler) waitForSupersededHook(ctx context.Context, node *lynqv1.LynqNode, hs *lynqv1.HookStatus) (stageOutcome, time.Duration, error) {
 	run := hs.Current
 	job, stale, err := r.getHookJob(ctx, node, run.Job)
@@ -310,6 +314,7 @@ func (r *LynqNodeReconciler) waitForSupersededHook(ctx context.Context, node *ly
 	case stale:
 		return stageStale, hookPollInterval, nil
 	case errors.IsNotFound(err):
+		// The Job may never have been created after its name was recorded.
 		metrics.LynqNodeHookRunning.WithLabelValues(node.Name, node.Namespace, strings.ToLower(string(run.Stage)), run.ID).Set(0)
 		return stageDone, 0, nil
 	case err != nil:
@@ -386,6 +391,11 @@ func (r *LynqNodeReconciler) runHookStage(ctx context.Context, node *lynqv1.Lynq
 					continue
 				}
 				return outcome, requeue, nil
+			}
+			// Record the apply Job name in a prior reconcile so a new revision can find it after a restart.
+			saved := node.Status.Hooks
+			if !autoRetry && (saved == nil || saved.Revision != revision || !equality.Semantic.DeepEqual(saved.Current, run)) {
+				return stageWaiting, hookPollInterval, nil
 			}
 			if err := r.startHookJob(ctx, node, hs, hook, stage, vars, revision, deleteReason); err != nil {
 				var renderErr *hookRenderError
@@ -663,7 +673,7 @@ func (r *LynqNodeReconciler) clearHookFailedMetric(node *lynqv1.LynqNode, hs *ly
 
 // persistHookStatus writes status.hooks when it changed. It patches only that field, directly:
 // the next reconcile must see the transition (the batched StatusManager could still be holding it),
-// and an unchanged status writes nothing (invariant 6).
+// and an unchanged status writes nothing (invariant 3).
 func (r *LynqNodeReconciler) persistHookStatus(ctx context.Context, node *lynqv1.LynqNode, hs *lynqv1.HookStatus) error {
 	if equality.Semantic.DeepEqual(node.Status.Hooks, hs) {
 		return nil

@@ -34,6 +34,7 @@ import (
 	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
 	"github.com/k8s-lynq/lynq/internal/metrics"
@@ -171,11 +172,24 @@ func (h *hookHarness) changeRow(plan string) {
 
 func TestApplyHooks_NodeWithoutHooksIsUntouched(t *testing.T) {
 	h := newHookHarness(t, hookTestNode(nil))
+	jobLists := 0
+	h.r.Client = interceptor.NewClient(h.c.(client.WithWatch), interceptor.Funcs{
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if _, ok := list.(*batchv1.JobList); ok {
+				jobLists++
+			}
+			return c.List(ctx, list, opts...)
+		},
+	})
+	h.r.apiReader = h.r.Client
+	rv := h.node().ResourceVersion
 
 	verdict := h.drive(false, false)
 
 	assert.False(t, verdict.active, "a node without apply hooks must not be gated")
 	assert.Nil(t, h.node().Status.Hooks, "a node without apply hooks must not get hook status")
+	assert.Equal(t, rv, h.node().ResourceVersion)
+	assert.Zero(t, jobLists)
 	assert.Empty(t, h.jobs())
 }
 
@@ -185,7 +199,7 @@ func TestApplyHooks_RevisionGoesThroughPreApplyApplyAndPostApply(t *testing.T) {
 		PostApply: []lynqv1.THook{{ID: "smoke", Spec: hookJobSpec("smoke")}},
 	}))
 
-	// Given a new revision, the preApply hook runs first and nothing is applied.
+	// Given a new revision, record the preApply Job name before creating the Job.
 	verdict := h.drive(false, false)
 	require.True(t, verdict.active)
 	assert.False(t, verdict.allowApply, "nothing is applied while preApply runs")
@@ -195,6 +209,9 @@ func TestApplyHooks_RevisionGoesThroughPreApplyApplyAndPostApply(t *testing.T) {
 	assert.Equal(t, lynqv1.HookPhasePreApply, hs.Phase)
 	require.NotNil(t, hs.Current)
 	migrateJob := hs.Current.Job
+	require.Nil(t, hs.Current.StartedAt)
+	require.Empty(t, h.jobs())
+	require.False(t, h.drive(false, false).allowApply)
 	jobs := h.jobs()
 	require.Len(t, jobs, 1)
 	assert.Equal(t, migrateJob, jobs[0].Name)
@@ -221,13 +238,16 @@ func TestApplyHooks_RevisionGoesThroughPreApplyApplyAndPostApply(t *testing.T) {
 	assert.True(t, verdict.allowApply)
 	assert.Len(t, h.jobs(), 1)
 
-	// Resources Ready: postApply starts, the node is not Ready yet.
+	// Resources Ready: postApply is recorded and starts on the following reconcile.
 	verdict = h.drive(true, true)
 	assert.True(t, verdict.allowApply, "a running postApply keeps the revision applied")
 	assert.False(t, verdict.ready)
 	hs = h.node().Status.Hooks
 	assert.Equal(t, lynqv1.HookPhasePostApply, hs.Phase)
 	smokeJob := hs.Current.Job
+	require.Nil(t, hs.Current.StartedAt)
+	require.Len(t, h.jobs(), 1)
+	require.False(t, h.drive(true, true).ready)
 
 	// postApply succeeds: the revision is Synced and the node may be Ready.
 	h.finishJob(smokeJob, batchv1.JobComplete, "")
@@ -250,6 +270,7 @@ func TestApplyHooks_FailedPreApplyHoldsTheRevisionUntilRetried(t *testing.T) {
 	h := newHookHarness(t, hookTestNode(&lynqv1.LifecycleHooks{
 		PreApply: []lynqv1.THook{{ID: "migrate", Spec: hookJobSpec("migrate")}},
 	}))
+	h.drive(false, false)
 	h.drive(false, false)
 	firstJob := h.node().Status.Hooks.Current.Job
 
@@ -277,6 +298,7 @@ func TestApplyHooks_FailedPreApplyHoldsTheRevisionUntilRetried(t *testing.T) {
 	assert.Equal(t, 0.0, testutil.ToFloat64(metrics.LynqNodeHookFailed.WithLabelValues("acme-web", "default", "preapply", "migrate")))
 
 	// The same token is not acted on twice.
+	h.drive(false, false)
 	h.finishJob(hs.Current.Job, batchv1.JobFailed, "BackoffLimitExceeded")
 	h.drive(false, false)
 	h.drive(false, false)
@@ -291,6 +313,7 @@ func TestApplyHooks_FinishedJobRemovedByTTLIsNotRecreated(t *testing.T) {
 	}))
 	h.r.apiReader = h.c
 	stale := h.node()
+	h.drive(false, false)
 	h.drive(false, false)
 	jobs := h.jobs()
 	require.Len(t, jobs, 1)
@@ -320,7 +343,8 @@ func TestApplyHooks_TemplateErrorFailsTheHookInsteadOfRetryingForever(t *testing
 		PreApply: []lynqv1.THook{{ID: "migrate", Spec: hookJobSpec("migrate {{ .noSuchColumn }}")}},
 	}))
 
-	// A template error is not transient: the hook fails at once, without a Job.
+	// The recorded hook fails when rendered, without creating a Job.
+	h.drive(false, false)
 	verdict := h.drive(false, false)
 
 	assert.False(t, verdict.allowApply)
@@ -350,6 +374,7 @@ func TestApplyHooks_TimeoutIsReportedAsTimedOut(t *testing.T) {
 		PreApply: []lynqv1.THook{{ID: "migrate", Spec: hookJobSpec("sleep 9999"), TimeoutSeconds: 5}},
 	}))
 	h.drive(false, false)
+	h.drive(false, false)
 	job := h.node().Status.Hooks.Current.Job
 
 	h.finishJob(job, batchv1.JobFailed, batchv1.JobReasonDeadlineExceeded)
@@ -364,6 +389,7 @@ func TestApplyHooks_IgnoredFailureLetsTheRevisionThrough(t *testing.T) {
 	h := newHookHarness(t, hookTestNode(&lynqv1.LifecycleHooks{
 		PreApply: []lynqv1.THook{{ID: "warm-cache", Spec: hookJobSpec("warm"), FailurePolicy: lynqv1.HookFailurePolicyIgnore}},
 	}))
+	h.drive(false, false)
 	h.drive(false, false)
 	h.finishJob(h.node().Status.Hooks.Current.Job, batchv1.JobFailed, "BackoffLimitExceeded")
 
@@ -382,6 +408,7 @@ func TestApplyHooks_RunningHookIsNotInterruptedByANewRevision(t *testing.T) {
 		},
 	}))
 	h.drive(false, false)
+	h.drive(false, false)
 	oldRevision := h.node().Status.Hooks.Revision
 	oldJob := h.node().Status.Hooks.Current.Job
 
@@ -397,6 +424,7 @@ func TestApplyHooks_RunningHookIsNotInterruptedByANewRevision(t *testing.T) {
 	h.finishJob(oldJob, batchv1.JobComplete, "")
 	verdict = h.drive(false, false)
 	assert.False(t, verdict.allowApply)
+	h.drive(false, false)
 	hs := h.node().Status.Hooks
 	assert.NotEqual(t, oldRevision, hs.Revision)
 	assert.Equal(t, lynqv1.HookPhasePreApply, hs.Phase)
@@ -411,6 +439,7 @@ func TestApplyHooks_RemovingRunningHookWaitsForItsJob(t *testing.T) {
 		name        string
 		replacement *lynqv1.LifecycleHooks
 		finish      batchv1.JobConditionType
+		lostStatus  bool
 	}{
 		{
 			name: "replacement waits and runs once under the new revision",
@@ -423,6 +452,19 @@ func TestApplyHooks_RemovingRunningHookWaitsForItsJob(t *testing.T) {
 			name:   "removing all apply hooks still holds resources until the old Job fails",
 			finish: batchv1.JobFailed,
 		},
+		{
+			name: "replacement waits when the old Job start was never recorded",
+			replacement: &lynqv1.LifecycleHooks{
+				PreApply: []lynqv1.THook{{ID: "seed", Spec: hookJobSpec("seed")}},
+			},
+			finish:     batchv1.JobComplete,
+			lostStatus: true,
+		},
+		{
+			name:       "removing all hooks waits when the old Job start was never recorded",
+			finish:     batchv1.JobFailed,
+			lostStatus: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHookHarness(t, hookTestNode(&lynqv1.LifecycleHooks{
@@ -433,6 +475,23 @@ func TestApplyHooks_RemovingRunningHookWaitsForItsJob(t *testing.T) {
 			oldRevision := node.Status.Hooks.Revision
 			oldJob := node.Status.Hooks.Current.Job
 
+			if tc.lostStatus {
+				h.r.Client = interceptor.NewClient(h.c.(client.WithWatch), interceptor.Funcs{
+					SubResourcePatch: func(context.Context, client.Client, string, client.Object, client.Patch, ...client.SubResourcePatchOption) error {
+						return errors.NewServiceUnavailable("lost hook start status")
+					},
+				})
+				vars, err := nodeTemplateVariables(node)
+				require.NoError(t, err)
+				_, err = h.r.driveApplyHooks(h.ctx, node, vars, false, false)
+				require.ErrorContains(t, err, "lost hook start status")
+				h.r.Client = h.c
+				h.r.apiReader = h.c
+				require.Nil(t, h.node().Status.Hooks.Current.StartedAt)
+			} else {
+				require.True(t, h.drive(false, false).running)
+			}
+			node = h.node()
 			node.Spec.Hooks = tc.replacement
 			newRevision := nodeRevision(node)
 			require.NotEqual(t, oldRevision, newRevision)
@@ -454,6 +513,7 @@ func TestApplyHooks_RemovingRunningHookWaitsForItsJob(t *testing.T) {
 			}
 
 			require.True(t, verdict.running && !verdict.allowApply)
+			require.True(t, h.drive(false, false).running)
 			run := h.node().Status.Hooks.Current
 			require.NotNil(t, run)
 			wantJob := render.HookJobName(node.Name, lynqv1.HookStagePreApply, "seed", newRevision, 1)
@@ -468,10 +528,29 @@ func TestApplyHooks_RemovingRunningHookWaitsForItsJob(t *testing.T) {
 	}
 }
 
+func TestApplyHooks_RemovingHookBeforeItsJobIsCreatedLetsResourcesApply(t *testing.T) {
+	h := newHookHarness(t, hookTestNode(&lynqv1.LifecycleHooks{
+		PreApply: []lynqv1.THook{{ID: "migrate", Spec: hookJobSpec("migrate")}},
+	}))
+	h.r.apiReader = h.c
+	require.True(t, h.drive(false, false).running)
+	node := h.node()
+	require.NotEmpty(t, node.Status.Hooks.Current.Job)
+	require.Empty(t, h.jobs())
+
+	node.Spec.Hooks = nil
+	require.NoError(t, h.c.Update(h.ctx, node))
+
+	assert.False(t, h.drive(false, false).active)
+	assert.Nil(t, h.node().Status.Hooks.Current)
+	assert.Empty(t, h.jobs())
+}
+
 func TestApplyHooks_NewRevisionAfterFailureStartsOver(t *testing.T) {
 	h := newHookHarness(t, hookTestNode(&lynqv1.LifecycleHooks{
 		PreApply: []lynqv1.THook{{ID: "migrate", Spec: hookJobSpec("migrate")}},
 	}))
+	h.drive(false, false)
 	h.drive(false, false)
 	h.finishJob(h.node().Status.Hooks.Current.Job, batchv1.JobFailed, "BackoffLimitExceeded")
 	h.drive(false, false)
@@ -690,6 +769,7 @@ func TestApplyHooks_StaleNodeDoesNotRecordAFinishedHookTwice(t *testing.T) {
 		PostApply: []lynqv1.THook{{ID: "smoke", Spec: hookJobSpec("smoke")}},
 	}))
 	h.drive(false, false)
+	h.drive(true, true)
 	h.drive(true, true)
 	smokeJob := h.node().Status.Hooks.Current.Job
 	succeeded := metrics.HookRunsTotal.WithLabelValues("default", "postapply", "smoke", hookResultSucceeded)

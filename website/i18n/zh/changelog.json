@@ -12,6 +12,7 @@
   "With `deletionPolicy: Retain`, Lynq removes only the LynqNode owner reference and preserves references to other owners.": "设置 `deletionPolicy: Retain` 时，Lynq 只移除指向该 LynqNode 的所有者引用，保留其他所有者引用。",
   "Lynq reports invalid resource IDs or missing dependencies as `InvalidDependencies` and reserves `DependencyCycle` for cycles.": "Lynq 用 `InvalidDependencies` 报告无效的资源 ID 或不存在的依赖，只有循环依赖才报告 `DependencyCycle`。",
   "Lynq waits for a running apply hook Job before starting the next revision, even if the new revision removes the hook.": "即使下一修订版本移除了 apply 钩子，Lynq 也会等当前 Job 结束后再处理该版本。",
+  "Lynq records apply hook Job names before creation so a failed status update cannot let the next revision overlap a running hook.": "Lynq 在创建 apply 钩子 Job 前先记录名称。即使 status 更新失败，下一修订版本也不会与正在运行的钩子重叠。",
   "The Dashboard looks up resource policies in the LynqNode's namespace, so same-named LynqForms in different namespaces show their own policies.": "Dashboard 在 LynqNode 所在的命名空间中查找资源策略。不同命名空间中同名的 LynqForm 会显示各自的策略。",
   "The Dashboard builds topology and filters by LynqForm without scanning every edge for each node.": "Dashboard 构建拓扑或按 LynqForm 筛选时，无需为每个节点逐一遍历所有连线。",
   "Overview and topology show rolling or recovering LynqNodes as Pending. Failed resources or a True Conflicted or Degraded condition take precedence over Ready.": "Overview 和拓扑会把正在滚动更新或恢复中的 LynqNode 显示为 Pending。如果存在失败的资源，或 Conflicted、Degraded 条件为 True，则优先判定为 Failed。",

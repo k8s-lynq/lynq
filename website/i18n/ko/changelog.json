@@ -12,6 +12,7 @@
   "With `deletionPolicy: Retain`, Lynq removes only the LynqNode owner reference and preserves references to other owners.": "`deletionPolicy: Retain`을 설정하면 Lynq는 해당 LynqNode의 소유자 참조만 제거하고 다른 소유자 참조는 유지합니다.",
   "Lynq reports invalid resource IDs or missing dependencies as `InvalidDependencies` and reserves `DependencyCycle` for cycles.": "Lynq는 잘못된 리소스 ID나 존재하지 않는 의존성을 `InvalidDependencies`로 보고하고, 순환 의존성에만 `DependencyCycle`을 사용합니다.",
   "Lynq waits for a running apply hook Job before starting the next revision, even if the new revision removes the hook.": "다음 리비전에서 적용 훅을 제거해도 Lynq는 실행 중인 Job이 끝난 뒤에 다음 리비전을 시작합니다.",
+  "Lynq records apply hook Job names before creation so a failed status update cannot let the next revision overlap a running hook.": "Lynq는 적용 훅의 Job 이름을 생성 전에 기록합니다. 상태 갱신에 실패해도 실행 중인 훅과 다음 리비전이 겹치지 않습니다.",
   "The Dashboard looks up resource policies in the LynqNode's namespace, so same-named LynqForms in different namespaces show their own policies.": "대시보드는 LynqNode와 같은 네임스페이스에서 리소스 정책을 조회합니다. 다른 네임스페이스에 이름이 같은 LynqForm이 있어도 각각의 정책이 표시됩니다.",
   "The Dashboard builds topology and filters by LynqForm without scanning every edge for each node.": "대시보드는 토폴로지를 구성하거나 LynqForm으로 필터링할 때 노드마다 모든 연결을 다시 탐색하지 않습니다.",
   "Overview and topology show rolling or recovering LynqNodes as Pending. Failed resources or a True Conflicted or Degraded condition take precedence over Ready.": "Overview와 토폴로지는 롤아웃 중이거나 복구 중인 LynqNode를 Pending으로 표시합니다. 실패한 리소스가 있거나 Conflicted 또는 Degraded 조건이 True이면 Ready보다 우선합니다.",

@@ -1,7 +1,7 @@
 ---
 title: "生命周期钩子"
 description: "在应用 LynqNode 的变更前后，或清理资源的前后运行 Job：执行数据库迁移、冒烟测试，或清理集群外的状态。"
-source: "71578d9b685b"
+source: "3762ad4f80fd"
 ---
 生命周期钩子从 Lynq 1.2.1 起提供，是 LynqForm 在 LynqNode 生命周期的某个时间点运行的 Job：应用变更之前（`preApply`）、就绪之后（`postApply`），以及删除前后（`preDelete`、`postDelete`）。单靠 Kubernetes 资源表达不了的工作，可以交给钩子：更新镜像前迁移数据库结构，用冒烟测试决定滚动更新能否继续，或者在停用、删除一行时移除数据库分支、DNS 记录或账号。
 
@@ -113,5 +113,6 @@ Lynq 记录应用钩子开始后，如果 Job 在结果记录前消失，就将�
 - **钩子只能使用已经存在的 Secret**：首次运行 `preApply` 时，如果 Secret 本身就是 LynqNode 的资源，它还没有创建。
 - **设为 `failurePolicy: Fail` 的钩子会阻塞**：apply 钩子阻塞修订版本，删除钩子阻塞删除，直到钩子成功、被重试、被跳过，或改为 `Ignore`。
 - **运行中的 apply 钩子会阻塞下一修订版本**：即使下一修订版本移除了所有 apply 钩子，Lynq 也会等当前 Job 结束后再处理该版本。
+  Lynq 在创建 Job 前先将名称记录到 `status.hooks`。
 - **`postApply` 开始时，旧 Pod 可能还在终止**：就绪表示新的 Pod 已就绪，不代表所有 Service 都已停止向旧 Pod 转发流量。冒烟测试要自己设置超时（`wget -T 5`），否则一个发往旧 Pod 的请求就可能耗尽钩子的 `timeoutSeconds`。设置超时后，请求一旦超时，Job 就会按 `backoffLimit` 重试。
 - **没有 LynqForm 级别的钩子**：一次滚动更新涉及多个 LynqNode 时，没有办法让钩子总共只运行一次。
