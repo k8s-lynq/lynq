@@ -1,4 +1,5 @@
 {
+  "Lynq waits for a running apply hook Job before starting the next revision, even if the new revision removes the hook.": "次のリビジョンで適用時のフックを削除しても、Lynq は実行中の Job が終わってから次のリビジョンを開始するようになりました。",
   "The Dashboard looks up resource policies in the LynqNode's namespace, so same-named LynqForms in different namespaces show their own policies.": "Dashboard は LynqNode と同じ Namespace でリソースポリシーを調べます。異なる Namespace に同名の LynqForm があっても、それぞれのポリシーを表示します。",
   "The Dashboard builds topology and filters by LynqForm without scanning every edge for each node.": "Dashboard はトポロジーを構築したり LynqForm で絞り込んだりする際、ノードごとにすべての接続を走査する処理を省きます。",
   "Overview and topology show rolling or recovering LynqNodes as Pending. Failed resources or a True Conflicted or Degraded condition take precedence over Ready.": "Overview とトポロジーは、ロールアウト中または復旧中の LynqNode を Pending と表示します。失敗したリソースがある場合や Conflicted または Degraded 条件が True の場合は、Ready よりもそちらを優先します。",
