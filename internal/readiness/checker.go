@@ -196,27 +196,27 @@ func (c *Checker) isDaemonSetReady(obj *unstructured.Unstructured) bool {
 
 // isJobReady checks if a job is complete
 func (c *Checker) isJobReady(obj *unstructured.Unstructured) bool {
-	conditions, found, _ := unstructured.NestedSlice(obj.Object, "status", "conditions")
-	if found {
-		for _, cond := range conditions {
-			condMap, ok := cond.(map[string]interface{})
-			if !ok {
-				continue
-			}
-
-			condType, _, _ := unstructured.NestedString(condMap, "type")
-			condStatus, _, _ := unstructured.NestedString(condMap, "status")
-
-			if condType == "Complete" && condStatus == ConditionStatusTrue {
-				return true
-			}
-			if condType == "Failed" && condStatus == ConditionStatusTrue {
-				return false
-			}
+	conditions, _, _ := unstructured.NestedSlice(obj.Object, "status", "conditions")
+	complete := false
+	for _, cond := range conditions {
+		condMap, ok := cond.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		condStatus, _, _ := unstructured.NestedString(condMap, "status")
+		if condStatus != ConditionStatusTrue {
+			continue
+		}
+		condType, _, _ := unstructured.NestedString(condMap, "type")
+		switch condType {
+		case "Complete":
+			complete = true
+		case "Failed":
+			return false
 		}
 	}
 
-	return false
+	return complete
 }
 
 // isIngressReady checks if an ingress is ready

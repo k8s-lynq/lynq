@@ -1068,6 +1068,7 @@ func (r *LynqNodeReconciler) cleanupLynqNodeResources(ctx context.Context, node 
 	// Collect all resources
 	allResources := r.collectResourcesFromLynqNode(node)
 	logger.V(1).Info("Collected resources for cleanup", "count", len(allResources))
+	currentKeys := make(map[string]bool, len(allResources))
 
 	// Track cleanup statistics
 	var cleanupErrors []string
@@ -1078,14 +1079,12 @@ func (r *LynqNodeReconciler) cleanupLynqNodeResources(ctx context.Context, node 
 	// Process each resource according to its DeletionPolicy
 	for i, res := range allResources {
 		// Check context cancellation (timeout) before processing each resource
-		if ctx.Err() != nil {
+		if err := ctx.Err(); err != nil {
 			logger.Info("Cleanup context cancelled, stopping cleanup",
 				"processed", i,
 				"total", len(allResources),
 				"reason", ctx.Err())
-			cleanupErrors = append(cleanupErrors, fmt.Sprintf("cleanup timed out after processing %d/%d resources", i, len(allResources)))
-			// Exit loop immediately on timeout
-			break
+			return err
 		}
 
 		// Render resource to get actual name/namespace
@@ -1100,6 +1099,11 @@ func (r *LynqNodeReconciler) cleanupLynqNodeResources(ctx context.Context, node 
 			continue
 		}
 
+		key := appliedResourceKey{
+			apiVersion: rendered.GetAPIVersion(), kind: rendered.GetKind(),
+			namespace: rendered.GetNamespace(), name: rendered.GetName(), id: res.ID,
+		}
+		currentKeys[key.String()] = true
 		policy := res.DeletionPolicy
 		if policy == "" {
 			policy = lynqv1.DeletionPolicyDelete
@@ -1117,6 +1121,16 @@ func (r *LynqNodeReconciler) cleanupLynqNodeResources(ctx context.Context, node 
 				"Resource %s/%s retained with orphan labels (ownerReferences removed)", rendered.GetKind(), rendered.GetName())
 		case lynqv1.DeletionPolicyDelete:
 			successCount++
+		}
+	}
+
+	previousKeys := renderTemplateKeys(node, node.Status.AppliedResources)
+	for _, key := range r.findOrphanedResources(previousKeys, currentKeys) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := r.deleteOrphanedResource(ctx, node, key); err != nil {
+			cleanupErrors = append(cleanupErrors, fmt.Sprintf("cleanup failed for %s: %v", key, err))
 		}
 	}
 
@@ -1225,6 +1239,8 @@ func (r *LynqNodeReconciler) SetupWithManager(mgr ctrl.Manager, concurrency int)
 		// Watch owned resources for drift detection with predicates (same-namespace with ownerReference)
 		// When these resources are modified, the parent LynqNode will be reconciled
 		// Predicates ensure we only react to meaningful changes (generation/annotations)
+		// Read OnlyMetadata kinds through APIReader or as unstructured objects. A typed cached
+		// Get or List starts a separate cluster-wide informer for the full objects.
 		Owns(&corev1.ServiceAccount{}, builder.OnlyMetadata, builder.WithPredicates(ownedResourcePredicate)).
 		Owns(&corev1.Service{}, builder.OnlyMetadata, builder.WithPredicates(ownedResourcePredicate)).
 		Owns(&corev1.ConfigMap{}, builder.OnlyMetadata, builder.WithPredicates(ownedResourcePredicate)).
@@ -1524,6 +1540,11 @@ func (r *LynqNodeReconciler) deleteOrphanedResource(ctx context.Context, node *l
 	parsed, err := parseResourceKey(key)
 	if err != nil {
 		logger.Error(err, "Failed to parse resource key", "key", key)
+		if !node.DeletionTimestamp.IsZero() {
+			r.Recorder.Eventf(node, corev1.EventTypeWarning, "CleanupPartialFailure",
+				"Cannot identify a resource to clean up: %v", err)
+			return nil
+		}
 		return err
 	}
 

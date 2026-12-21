@@ -1,7 +1,7 @@
 ---
 title: "Monitorización y observabilidad"
 description: "Configura las métricas de Prometheus, los dashboards de Grafana y los logs estructurados de Lynq. Incluye el catálogo de métricas, los eventos y las alertas."
-source: "260eed64c948"
+source: "8f624b158fc8"
 ---
 Lynq expone 23 métricas de Prometheus en `:8443/metrics`, emite eventos de Kubernetes en cada cambio del ciclo de vida e incluye un dashboard de Grafana.
 
@@ -78,6 +78,8 @@ En Grafana, ve a **Dashboards → Import**, importa `config/monitoring/grafana-d
 Cuando termina de eliminar un LynqNode, Lynq retira sus series de Prometheus del endpoint de métricas. Esto afecta a las series con las etiquetas `lynqnode` y `namespace`.
 
 `hub_ready` cuenta los LynqNodes con `Ready=True`. `hub_failed` cuenta los que necesitan que alguien intervenga: los que tienen recursos fallidos o en conflicto y los que están en `Degraded`. Un nodo que se está desplegando o recuperando pods perdidos no entra en ninguna de las dos, así que `hub_desired - hub_ready - hub_failed` da el número de nodos que siguen en progreso. Las métricas `lynqform_rollout_*` existen desde la v1.1.16.
+
+`hub_ready` y `hub_failed` solo cuentan los LynqNodes de las combinaciones incluidas en `hub_desired` que no se están eliminando.
 
 En [Ejemplos de consultas de Prometheus](/docs/operate/prometheus-queries) hay consultas PromQL con estas métricas.
 

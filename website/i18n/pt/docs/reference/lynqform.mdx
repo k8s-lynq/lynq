@@ -1,7 +1,7 @@
 ---
 title: "Referência da API do LynqForm"
 description: "Referência do CRD LynqForm: hubId, arrays de recursos, campos do TResource, ordem de dependências, creationPolicy e deletionPolicy."
-source: "84cb67d62332"
+source: "969491961afc"
 ---
 **Kind:** `LynqForm`  
 **Versão da API:** `operator.lynq.sh/v1`  
@@ -215,6 +215,8 @@ da geração anterior. Nesse caso, o rollout conta como não concluído e o praz
 
 A conclusão é observada a cada sincronização do hub (`syncInterval`). Se um LynqNode fica Ready e deixa de
 estar Ready antes da sincronização seguinte, sem que o operator o veja Ready, ele conta como não concluído.
+
+Ao verificar `maxSkew`, o hub pula a consulta aos workloads no cluster se o LynqNode estiver Ready, já tiver observado a spec atual, tiver passado da margem de segurança e o rollout contar como concluído. Isso inclui LynqNodes criados antes da annotation de conclusão.
 
 ## Status [#status]
 

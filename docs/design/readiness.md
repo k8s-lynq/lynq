@@ -10,7 +10,8 @@ Readiness uses the live object returned by apply. When the hash matches, this is
 from the pre-apply GET. When Lynq writes, it uses the API server's response. A resource already
 created by `creationPolicy: Once` uses the object read for that policy check. There is no separate
 readiness GET and nothing waits inside a reconcile. `waitForReady: false`
-counts the resource as Ready once it is applied. A Job is Ready when it has `Complete=True`.
+counts the resource as Ready once it is applied. A Job with `Complete=True` is Ready unless it
+also has `Failed=True`.
 
 The controller checks a Ready node on watch events and at the 10-minute force-reapply deadline.
 A node waiting for readiness or recovering gets a 30-second requeue for checks between events.

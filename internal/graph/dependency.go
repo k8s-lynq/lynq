@@ -18,7 +18,8 @@ package graph
 
 import (
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
 )
@@ -74,21 +75,20 @@ func (g *DependencyGraph) AddResource(resource lynqv1.TResource) error {
 
 // Validate validates the dependency graph
 func (g *DependencyGraph) Validate() error {
+	return g.validate(slices.Sorted(maps.Keys(g.Nodes)))
+}
+
+func (g *DependencyGraph) validate(ids []string) error {
 	// Check that all dependencies exist
-	for id, node := range g.Nodes {
-		for _, depID := range node.DependsOn {
+	for _, id := range ids {
+		for _, depID := range g.Nodes[id].DependsOn {
 			if _, exists := g.Nodes[depID]; !exists {
 				return fmt.Errorf("resource %s depends on non-existent resource: %s", id, depID)
 			}
 		}
 	}
 
-	// Check for cycles
-	if err := g.detectCycles(); err != nil {
-		return err
-	}
-
-	return nil
+	return g.detectCycles(ids)
 }
 
 // CycleError identifies an edge that closes a dependency cycle.
@@ -101,11 +101,11 @@ func (err CycleError) Error() string {
 }
 
 // detectCycles detects circular dependencies using DFS
-func (g *DependencyGraph) detectCycles() error {
+func (g *DependencyGraph) detectCycles(ids []string) error {
 	visited := make(map[string]bool)
 	recStack := make(map[string]bool)
 
-	for id := range g.Nodes {
+	for _, id := range ids {
 		if err := g.dfsCheckCycle(id, visited, recStack); err != nil {
 			return err
 		}
@@ -136,7 +136,9 @@ func (g *DependencyGraph) dfsCheckCycle(id string, visited, recStack map[string]
 
 // TopologicalSort returns resources in dependency order
 func (g *DependencyGraph) TopologicalSort() ([]*Node, error) {
-	if err := g.Validate(); err != nil {
+	// Stable order keeps dependency errors and skipped resource IDs from rewriting status.
+	ids := slices.Sorted(maps.Keys(g.Nodes))
+	if err := g.validate(ids); err != nil {
 		return nil, err
 	}
 
@@ -146,18 +148,6 @@ func (g *DependencyGraph) TopologicalSort() ([]*Node, error) {
 	// Collect and sort nodes
 	var result []*Node
 	processed := make(map[string]bool)
-
-	// Iterate IDs in a stable order. g.Nodes is a map and Go randomizes map iteration,
-	// so without this the order of resources *within* a level varies between calls. That
-	// leaks out through LynqNode.Status.SkippedResourceIds, whose reordering is a real
-	// etcd write that re-triggers reconciliation (see the appliedResources sort in
-	// reconcileSpec for the same failure mode). Dependency ordering *between* levels is
-	// unaffected — only the arbitrary intra-level order becomes deterministic.
-	ids := make([]string, 0, len(g.Nodes))
-	for id := range g.Nodes {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
 
 	// Process nodes level by level
 	maxLevel := g.getMaxLevel()

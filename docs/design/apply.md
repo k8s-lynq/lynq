@@ -97,8 +97,10 @@ removes what a LynqForm no longer names. Code: `internal/apply/ssa.go`, `reconci
   the markers.
 - A failed cleanup keeps its key, emits `OrphanCleanupFailed` and is retried on the next reconcile.
   Cleanup uses the recorded API version. Legacy keys fall back to `getAPIVersionForKind`.
-- Deleting a LynqNode cleans up each resource by its deletion policy, for at most 30 seconds, then
-  removes the finalizer even if some cleanup failed. Delete hooks run around it
+- Deleting a LynqNode cleans up the current resources and retries any pending orphans from
+  `status.appliedResources`. Each attempt has a 30-second limit. Cleanup errors keep the
+  finalizer for a retry, except when Kubernetes garbage collection can finish the deletion
+  through the node's owner reference. Delete hooks run around cleanup
   ([lifecycle-hooks.md](lifecycle-hooks.md)).
 
 ## Status writes must settle
@@ -111,6 +113,8 @@ unchanged status serialize differently closes a loop that never ends.
   production cluster every minute and held the manager at about 2.7 times its CPU request.
   Guards: `TestRegression_SteadyStateReconcileDoesNotWriteStatus`,
   `TestRegression_AppliedResourcesIsSorted`.
+- Dependency validation visits resource IDs in sorted order so the first invalid dependency
+  produces the same condition message on each pass.
 - Publishing a field is not changing it. Reconcilers publish their whole status on every pass, so
   `StatusManager.applyUpdate` compares each field with the stored value first.
   Guards: `TestManager_NoWriteWhenValuesUnchanged`, `TestManager_WritesWhenValueActuallyChanges`.

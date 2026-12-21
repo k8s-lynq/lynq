@@ -11,6 +11,8 @@ the node. A data-only update (row values changed under the same generation) is n
 the rollout status. Do not classify nodes any other way: when these disagreed, every spot drain
 raised the hub's failure alerts while the rollout called the same node updating.
 
+The hub counts only non-terminating LynqNodes for valid LynqForm and active-row pairs.
+
 | Class | Condition |
 |---|---|
 | failed | `status.failedResources > 0`, `Conflicted=True` or `Degraded=True`; wins over a stale `Ready=True` |
@@ -32,9 +34,9 @@ nodes not created yet.
 - The first admission check in a sync lists the hub's LynqNodes once via `APIReader`. Each
   LynqForm classifies its nodes from that list. A failed list denies admission for forms with a limit.
 - A node whose Ready status has observed the current spec and passed the safety margin gets a
-  live workload check only when `lynq.sh/rollout-completed-generation` differs from
-  `lynq.sh/template-generation`. The check uses the same readiness rules as the LynqNode
-  controller. Nodes without a completion marker still get this check.
+  live workload check only when its completion marker is empty or names a different generation.
+  The check uses the same readiness rules as the LynqNode controller. Nodes that predate the
+  marker count as completed.
 - A node in that form's snapshot of slot holders can reuse its slot for a correction, including
   a database row change. `updatedInThisIteration` counts newly acquired slots. Together they
   enforce the limit for one active reconciler. Two simultaneous leaders are not fenced.

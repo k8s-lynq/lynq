@@ -36,7 +36,10 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - Lynq retries failed LynqNode status writes up to three times without waiting for the next reconcile.
 - Lynq preserves a condition’s `lastTransitionTime` when only its `reason` or `message` changes.
 - Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.
-- Lynq counts a Job as Ready only when the Job reports `Complete=True`.
+- Lynq counts a Job as Ready only when it reports `Complete=True` without `Failed=True`.
+- Lynq reports the same dependency error on each reconcile of an unchanged LynqNode.
+- LynqHub counts ready and failed LynqNodes only for valid form and active-row pairs. It excludes terminating LynqNodes.
+- Lynq retries pending cleanup of resources removed from the spec when their LynqNode is deleted.
 - With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.
 - Resources without `nameTemplate` are tracked by their rendered `metadata.name` so Lynq can clean them up when removed.
 - Lynq uses the recorded API version to clean up removed raw manifests.
@@ -52,6 +55,7 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 
 ### Performance
 - Each LynqHub sync that checks `maxSkew` shares one live LynqNode list across forms. Ready nodes with recorded rollout completion skip live workload checks.
+- Ready LynqNodes created before the rollout completion marker also skip live workload checks for `maxSkew`.
 - LynqHub and LynqForm status updates no longer trigger an extra LynqHub database sync.
 
 ## [1.3.1] - 2026-12-17

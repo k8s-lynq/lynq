@@ -1,7 +1,7 @@
 ---
 title: "Ciclo de vida de los recursos"
 description: "Cómo gestiona Lynq el ciclo de vida de los recursos por dentro: etiquetas de seguimiento, marcas de huérfano, finalizers, recursos en otros namespaces y filtros de los watches."
-source: "f0d386ec1031"
+source: "64760556c8f0"
 ---
 Lynq sigue los recursos que gestiona con etiquetas, anotaciones, owner references y finalizers. Gracias a ellos sabe qué recursos limpiar, cuáles conservar y cuáles volver a gestionar, aunque estén en otro namespace.
 
@@ -159,6 +159,8 @@ El finalizer del LynqNode sigue este orden:
 6. El controlador quita el finalizer.
 7. Kubernetes elimina el LynqNode.
 
+Lynq también reintenta la limpieza pendiente de los recursos que ya no están en el spec pero siguen en `status.appliedResources`. Lee su política de eliminación en la anotación `lynq.sh/deletion-policy` del recurso en el clúster.
+
 Si Lynq no puede borrar un recurso rastreado que carece de owner reference, como un recurso de otro namespace, conserva el finalizer y vuelve a intentarlo.
 
 El finalizer del LynqHub sigue este otro:
@@ -217,7 +219,7 @@ Todo lo demás se descarta: un cambio solo de `resourceVersion`, la reescritura 
 
 Un LynqNode sano se comprueba en el ciclo de reaplicación forzada de 10 minutos. Mientras espera a que un recurso esté listo o reintenta aplicarlo, se comprueba cada 30 segundos. Los hooks pueden adelantar la comprobación. Los eventos de watch de sus recursos hijos también desencadenan una reconciliación.
 
-Lynq solo cuenta un Job como Ready cuando el Job indica `Complete=True`.
+Lynq solo cuenta un Job como Ready si indica `Complete=True` y no indica `Failed=True`.
 
 Si falla la escritura del estado de un LynqNode, Lynq la reintenta hasta tres veces sin esperar a la siguiente reconciliación. Si solo cambia `reason` o `message` de una condición, Lynq conserva su `lastTransitionTime`.
 

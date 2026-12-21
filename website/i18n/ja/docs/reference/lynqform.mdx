@@ -1,7 +1,7 @@
 ---
 title: "LynqForm API リファレンス"
 description: "LynqForm CRD の API リファレンスです。hubId、リソースの配列、TResource のフィールド、依存関係、creationPolicy、deletionPolicy を説明します。"
-source: "84cb67d62332"
+source: "969491961afc"
 ---
 **Kind**：`LynqForm`  
 **API バージョン**：`operator.lynq.sh/v1`  
@@ -184,6 +184,8 @@ LynqForm の generation は変わらず、行の値（`hostOrUrl`、`activate`�
 このアノテーションに対応していないバージョンのオペレーターが作成した LynqNode は、完了済みとみなされます。ロールアウトが止まるのは、その LynqNode が失敗した場合だけです。そのバージョンにロールバックしてから再びアップグレードした場合、ロールバック中に新しい generation に更新された LynqNode には、古い generation の記録が残っています。このロールアウトは未完了とみなされ、制限時間の対象になります。
 
 完了したかどうかは、LynqHub の同期（`syncInterval`）のたびに確認します。更新から同期1回分の間に Ready になり、オペレーターが確認する前に再び Ready でなくなった LynqNode は、未完了とみなされます。
+
+`maxSkew` の判定では、Ready の LynqNode が現在の spec を反映し、安全のための待ち時間が過ぎていれば、完了扱いのロールアウトのワークロードを API から読み直しません。完了アノテーションの導入前に作成された LynqNode も対象です。
 
 ## Status [#status]
 

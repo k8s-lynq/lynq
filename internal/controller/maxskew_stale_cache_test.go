@@ -186,16 +186,20 @@ func TestRegression_SkewCountUsesFreshWorkloadState(t *testing.T) {
 	for _, tt := range []struct {
 		name      string
 		completed string
+		legacy    bool
 		wantSlots int32
 		wantGets  int
 	}{
 		{name: "unfinished rollout checks its workload", wantSlots: 1, wantGets: 1},
 		{name: "older completion checks its workload", completed: "1", wantSlots: 1, wantGets: 1},
 		{name: "completed rollout skips the workload GET", completed: "2"},
+		{name: "legacy rollout skips the workload GET", legacy: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			candidate := node.DeepCopy()
-			candidate.Annotations[lynqv1.AnnotationRolloutCompletedGeneration] = tt.completed
+			if !tt.legacy {
+				candidate.Annotations[lynqv1.AnnotationRolloutCompletedGeneration] = tt.completed
+			}
 			r, hub, form := staleCacheReconciler(t, nil, []*lynqv1.LynqNode{candidate}, rolling)
 			reader := &countingReader{Reader: r.APIReader}
 			r.APIReader = reader

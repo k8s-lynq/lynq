@@ -1,7 +1,7 @@
 ---
 title: "LynqHub API リファレンス"
 description: "LynqHub CRD の API リファレンスです。spec.source のデータベース接続、syncInterval、valueMappings、status のフィールド、複数の LynqForm との関係を説明します。"
-source: "0116c923822c"
+source: "d638617c2a64"
 ---
 **Kind**：`LynqHub`  
 **API バージョン**：`operator.lynq.sh/v1`  
@@ -124,6 +124,8 @@ desired = count(validFormRowPairs)
 ```
 
 ハブを参照する LynqForm と有効行の組み合わせのうち、名前の条件を満たすものを LynqNode 1個として数えます。UID と生成した `{uid}-{form}` はどちらも小文字の DNS サブドメイン形式で、63文字以内でなければなりません。 LynqHub は、不正な UID、UID が重複するすべての有効行、不正な LynqNode 名になる行と LynqForm の組み合わせを除外します。同じ名前になる組み合わせもすべてスキップします。別の組み合わせやハブの LynqNode が同名で存在して作成に失敗した場合は、新しい組み合わせをスキップします。該当する項目があると、同期ごとに `InvalidDatasourceRows` の警告を1件記録します。 除外された組み合わせの LynqNode がすでにあれば、そのまま残ります。
+
+`ready` と `failed` に数えるのは、`desired` に含まれる組み合わせに対応する、削除中でない LynqNode だけです。
 
 対応する行がなくなったり無効になったりした場合や、LynqForm がハブを参照しなくなった場合に、ハブは LynqNode を削除します。削除の前に、LynqHub はその理由（`row-deleted`、`deactivated`、`form-unlinked`）を LynqNode の `lynq.sh/delete-reason` アノテーションに記録します。[削除時のフック](/docs/concepts/lifecycle-hooks)では `.deleteReason` で参照できます。
 
