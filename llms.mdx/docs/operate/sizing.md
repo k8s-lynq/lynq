@@ -22,7 +22,7 @@ Usage observed in two environments:
 
 CPU spikes briefly during each force-reapply (every `ForceReapplyInterval`, 10 minutes) and after a LynqForm change, then drops to near idle. Between those bursts, a reconcile usually applies nothing: the hash matches, so it makes no write and costs little. See [Architecture › Drift Correction](/docs/concepts/how-it-works#drift-correction).
 
-Memory grows with the number of managed objects in the controller-runtime informer cache. It stays roughly flat while that number does not change.
+Memory depends on how many objects the controller watches and how much of each object it caches. In a shared cluster, this includes watched objects that Lynq does not manage.
 
 ## Why Lynq Uses Resources This Way [#why-lynq-uses-resources-this-way]
 
@@ -42,9 +42,9 @@ CPU comes in spikes. On a hub sync (every `syncInterval`), all out-of-date nodes
 
 ### Memory: The Controller Cache [#memory-the-controller-cache]
 
-controller-runtime keeps an in-memory cache of every Kubernetes object the controller watches, so most reads need no API call. The cache uses most of the memory, and it grows with the total managed object count rather than the LynqNode count.
+Lynq caches only metadata for Namespace, ServiceAccount, Service, ConfigMap, Secret, PersistentVolumeClaim, CronJob, PodDisruptionBudget and NetworkPolicy. It caches full Deployments, StatefulSets, DaemonSets, Jobs, Ingresses and HorizontalPodAutoscalers so that status updates can trigger a reconcile.
 
-What the cache holds in the benchmark environment (220 nodes, about 1,025 managed objects):
+The table below shows a benchmark taken before the metadata-only watches. Measure memory on your cluster before setting limits.
 
 | Cache contents | 5 nodes estimate | 220 nodes (observed) |
 |----------------|-----------------|---------------------|
@@ -53,10 +53,6 @@ What the cache holds in the benchmark environment (220 nodes, about 1,025 manage
 | LynqHub + LynqForm CRs | ~50 KB | ~50 KB |
 | Go runtime + controller overhead | ~20–30 MB | ~20–30 MB |
 | **Total** | **~20–30 MB** | **~100–140 MB** |
-
-Each cached Kubernetes object is a deserialized Go struct of roughly 70–110 KB. 1,025 objects × about 100 KB is about 100 MB, which matches the observed range.
-
-Memory does not spike. Once the cache is filled, it stays flat and grows only when the managed object count grows.
 
 ## Sizing Table [#sizing-table]
 
@@ -110,7 +106,7 @@ containers:
 
 ## Scaling Projection [#scaling-projection]
 
-Memory follows the total managed objects: the sum, over all LynqForms, of the form's LynqNodes × the resources the form defines.
+This projection uses the earlier full-object cache benchmark. Use it as a starting point and measure memory with your cluster’s watched objects. The managed object count is the sum, over all LynqForms, of each form’s LynqNodes × the resources it defines.
 
 ```
 total_managed = Σ (node_count_per_form × resources_per_form)
