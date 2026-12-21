@@ -1,7 +1,7 @@
 ---
 title: "lynq render(CLI)"
 description: "클러스터와 데이터베이스 없이, CSV나 JSON 파일의 행으로 LynqForm을 렌더링해 Lynq가 적용할 오브젝트를 출력합니다. 컨트롤러와 같은 렌더링 코드를 씁니다."
-source: "0d7249d82de2"
+source: "23f6e600b4de"
 ---
 `lynq render`는 활성 행마다 Lynq가 만들 오브젝트를 출력합니다. 템플릿을 모두 렌더링한 결과를 적용 순서대로 보여 줍니다. 클러스터나 데이터베이스는 필요 없습니다. 컨트롤러와 같은 렌더링 코드(`internal/render`)를 쓰므로 출력과 오류도 LynqNode에서 실제로 보게 될 것과 같습니다.
 
@@ -50,6 +50,8 @@ LynqHub가 거부할 행이나 행과 LynqForm의 조합은 `lynq render`에서�
 | `--namespace` | 매니페스트에 네임스페이스가 없을 때 쓸 LynqHub의 네임스페이스(기본값 `default`). LynqNode와, `targetNamespace`가 없는 리소스도 여기에 만듦 |
 | `-o` | `yaml`(기본값)은 오브젝트만, `json`은 의존성 단계, 비활성 행, 오류를 포함한 전체 결과를 출력 |
 
+`lynq render`는 LynqHub와 다른 네임스페이스가 명시된 LynqForm을 무시하고 stderr에 알립니다. 네임스페이스를 생략한 LynqForm은 LynqHub와 같은 네임스페이스에 있는 것으로 처리합니다.
+
 ## 출력하지 않는 것 [#what-it-does-not-show]
 
 - **적용할 때 붙는 메타데이터.** Lynq는 리소스를 적용할 때 ownerReference와 `lynq.sh/applied-hash` 같은 자체 어노테이션을 붙입니다. 다른 네임스페이스의 리소스와 Namespace에는 ownerReference 대신 추적 레이블을 붙입니다. `lynq render`는 이런 값이 붙기 전의 오브젝트를 보여 줍니다.
@@ -59,7 +61,7 @@ LynqHub가 거부할 행이나 행과 LynqForm의 조합은 `lynq render`에서�
 
 ## 종료 코드 [#exit-status]
 
-`-o yaml`(기본값)이면, 모든 오브젝트를 렌더링했을 때 `0`입니다. 렌더링에 실패한 리소스나 의존 리소스의 실패로 건너뛸 리소스(`skipOnDependencyFailure`, 기본값 true)가 있으면 `1`이고, 그 리소스 자리에는 오브젝트 대신 `#` 주석을 출력합니다.
+`-o yaml`(기본값)이면 `lynq render`는 렌더링에 성공한 오브젝트를 출력합니다. 행이나 행과 폼의 조합을 건너뛰었거나, 리소스 렌더링에 실패했거나, 의존 리소스의 실패로 리소스를 건너뛰었으면(`skipOnDependencyFailure`, 기본값 true) 종료 코드 `1`을 반환합니다. 각 이유는 `#` 주석에 표시합니다. 그 외에는 `0`을 반환합니다.
 
 `-o json`이면, 결과를 출력했을 때 항상 `0`입니다. 오류는 결과의 필드에 들어 있으므로 CI에서 직접 확인해야 합니다.
 

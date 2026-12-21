@@ -1,7 +1,7 @@
 ---
 title: "lynq render (CLI)"
 description: "Eine LynqForm mit Zeilen aus einer CSV- oder JSON-Datei rendern und sehen, welche Objekte Lynq anwenden würde. Ohne Cluster, ohne Datenbank, mit demselben Code wie die Controller."
-source: "0d7249d82de2"
+source: "23f6e600b4de"
 ---
 `lynq render` zeigt, was Lynq für jede aktive Zeile anlegen würde: alle Objekte mit ausgefüllten Templates, in der Reihenfolge des Anwendens. Einen Cluster oder eine Datenbank brauchst du dafür nicht. Der Befehl verwendet denselben Code wie die Controller (`internal/render`). Ausgabe und Fehler sind also dieselben wie bei einem echten LynqNode.
 
@@ -50,6 +50,8 @@ Eine Zeile ist aktiv, wenn in ihrer `activate`-Spalte `1`, `true`, `TRUE`, `True
 | `--namespace` | Namespace des LynqHubs, falls sein Manifest keinen nennt (Standard `default`). Dort landen LynqNodes und Ressourcen ohne `targetNamespace` |
 | `-o` | `yaml` (Standard): die Objekte. `json`: das ganze Ergebnis mit Abhängigkeitsebenen, inaktiven Zeilen und Fehlern |
 
+`lynq render` ignoriert LynqForms mit einem ausdrücklich angegebenen Namespace, der vom Namespace des LynqHub abweicht, und meldet das auf stderr. Fehlt der Namespace einer LynqForm, gilt der Namespace des LynqHub.
+
 ## Was die Ausgabe nicht zeigt [#what-it-does-not-show]
 
 - **Metadaten vom Anwenden.** Beim Anwenden ergänzt Lynq eine Owner Reference (oder Tracking-Labels bei Namespaces und Ressourcen in anderen Namespaces) und eigene Annotationen wie `lynq.sh/applied-hash`. `lynq render` zeigt das Objekt davor.
@@ -59,7 +61,7 @@ Eine Zeile ist aktiv, wenn in ihrer `activate`-Spalte `1`, `true`, `TRUE`, `True
 
 ## Exit-Status [#exit-status]
 
-Mit `-o yaml` (Standard): `0`, wenn sich jedes Objekt rendern ließ. `1`, wenn eine Ressource scheiterte oder Lynq sie wegen einer gescheiterten Abhängigkeit überspringen würde (`skipOnDependencyFailure`, standardmäßig true). Statt des Objekts steht dann ein `#`-Kommentar in der Ausgabe.
+Mit `-o yaml` (Standard) gibt `lynq render` alle erfolgreich gerenderten Objekte aus. Der Exitcode ist `1`, wenn eine Zeile oder ein Zeile-Formular-Paar übersprungen wurde, eine Ressource beim Rendern scheiterte oder eine fehlgeschlagene Abhängigkeit eine Ressource blockierte (`skipOnDependencyFailure`, standardmäßig true). Jeder Grund steht als `#`-Kommentar in der Ausgabe. Sonst ist der Exitcode `0`.
 
 Mit `-o json`: `0`, sobald das Ergebnis ausgegeben wurde. Fehler stehen als Felder im Ergebnis, prüfe sie in der CI also selbst.
 

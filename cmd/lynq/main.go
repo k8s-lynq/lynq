@@ -28,6 +28,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"sigs.k8s.io/yaml"
@@ -93,6 +94,11 @@ func runRender(args []string, out, stderr io.Writer) error {
 		var f lynqv1.LynqForm
 		if err := readManifest(p, &f); err != nil {
 			return err
+		}
+		if f.Namespace != "" && f.Namespace != hub.Namespace {
+			_, _ = fmt.Fprintf(stderr, "lynq render: ignoring LynqForm %s/%s outside LynqHub namespace %q\n",
+				f.Namespace, f.Name, hub.Namespace)
+			continue
 		}
 		lynqForms = append(lynqForms, &f)
 	}
@@ -215,8 +221,16 @@ func writeYAML(out io.Writer, result render.Result) error {
 	for _, uid := range result.Inactive {
 		fmt.Fprintf(&buf, "# row %s is inactive: no LynqNode\n", uid)
 	}
+	for _, skipped := range result.Skipped {
+		// Escape line breaks and other control characters in the input UID.
+		uid := strconv.QuoteToGraphic(skipped.UID)
+		fmt.Fprintf(&buf, "# row %s: skipped (%s)\n", uid[1:len(uid)-1], skipped.Reason)
+	}
 	if _, err := io.WriteString(out, buf.String()); err != nil {
 		return err
+	}
+	if len(result.Skipped) > 0 {
+		return errors.New("some rows or row-form pairs were skipped (see the comments above)")
 	}
 	if failed {
 		return errors.New("some resources failed to render (see the comments above)")

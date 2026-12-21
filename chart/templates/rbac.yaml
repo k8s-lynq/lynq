@@ -169,7 +169,7 @@ rules:
   - get
   - patch
   - update
-{{- if and .Values.webhook.enabled (not (include "lynq-operator.useCertManager" .)) }}
+{{- if not (include "lynq-operator.useCertManager" .) }}
 # The operator puts the CA of the webhook certificate it issues into these two.
 - apiGroups:
   - admissionregistration.k8s.io

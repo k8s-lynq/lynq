@@ -136,6 +136,9 @@ func TestTopologyHealthClassification(t *testing.T) {
 		{name: "form with nodes still rolling out", status: `{"conditions":[{"type":"Applied","status":"False"}],"rollout":{"phase":"InProgress"}}`, want: "pending", isForm: true},
 		{name: "form with no nodes", status: `{"conditions":[{"type":"Applied","status":"False"}]}`, want: "pending", isForm: true},
 		{name: "form with a failed rollout and stale Applied", status: `{"conditions":[{"type":"Applied","status":"True"}],"rollout":{"phase":"Failed"}}`, want: "failed", isForm: true},
+		{name: "invalid form with no rollout", status: `{"conditions":[{"type":"Valid","status":"False"}]}`, want: "failed", isForm: true},
+		{name: "invalid form with stale Applied", status: `{"conditions":[{"type":"Applied","status":"True"},{"type":"Valid","status":"False"}]}`, want: "failed", isForm: true},
+		{name: "valid applied form", status: `{"conditions":[{"type":"Valid","status":"True"},{"type":"Applied","status":"True"}]}`, want: "ready", isForm: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			kind := "LynqNode"
@@ -153,6 +156,22 @@ func TestTopologyHealthClassification(t *testing.T) {
 				t.Errorf("status = %s, want %s", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestTopologyHubUsesReadyCondition(t *testing.T) {
+	for _, tt := range []struct {
+		conditions, want string
+	}{
+		{`[{"type":"Applied","status":"True"}]`, "pending"},
+		{`[{"type":"Applied","status":"True"},{"type":"Ready","status":"False"}]`, "failed"},
+	} {
+		hubs := topologyList(t, `{"kind":"LynqHub","status":{"conditions":`+tt.conditions+`}}`)
+		empty := &unstructured.UnstructuredList{}
+		graph := buildTopology(hubs, empty, empty, nil)
+		if got := graph.Nodes[0].Status; got != tt.want {
+			t.Errorf("hub with %s: status = %s, want %s", tt.conditions, got, tt.want)
+		}
 	}
 }
 

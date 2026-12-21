@@ -88,7 +88,7 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 		failed, _, _ := unstructured.NestedInt64(hub.Object, "status", "failed")
 
 		status := "pending"
-		switch getConditionStatus(hub, "Ready", "Applied") {
+		switch getConditionStatus(hub, "Ready") {
 		case "True":
 			status = "ready"
 		case "False":
@@ -346,7 +346,7 @@ func getNodeStatus(node unstructured.Unstructured, failedResources int64) string
 
 func getFormStatus(form unstructured.Unstructured) string {
 	phase, _, _ := unstructured.NestedString(form.Object, "status", "rollout", "phase")
-	if phase == "Failed" {
+	if phase == "Failed" || getConditionStatus(form, "Valid") == "False" {
 		return "failed"
 	}
 	if getConditionStatus(form, "Ready") == "True" || getConditionStatus(form, "Applied") == "True" {
@@ -355,20 +355,16 @@ func getFormStatus(form unstructured.Unstructured) string {
 	return "pending"
 }
 
-func getConditionStatus(obj unstructured.Unstructured, conditionTypes ...string) string {
+func getConditionStatus(obj unstructured.Unstructured, conditionType string) string {
 	conditions, _, _ := unstructured.NestedFieldNoCopy(obj.Object, "status", "conditions")
 	items, _ := conditions.([]interface{})
 	for _, item := range items {
 		condition, ok := item.(map[string]interface{})
-		if !ok {
+		if !ok || condition["type"] != conditionType {
 			continue
 		}
-		for _, conditionType := range conditionTypes {
-			if condition["type"] == conditionType {
-				if status, ok := condition["status"].(string); ok && (status == "True" || status == "False") {
-					return status
-				}
-			}
+		if status, ok := condition["status"].(string); ok && (status == "True" || status == "False") {
+			return status
 		}
 	}
 	return ""

@@ -49,6 +49,8 @@ If the LynqHub would reject a row or a row-form pair, `lynq render` skips it and
 | `--namespace` | namespace of the LynqHub when its manifest sets none (default `default`). LynqNodes, and resources without `targetNamespace`, go here |
 | `-o` | `yaml` (default): the objects. `json`: the full result, including dependency levels, inactive rows and errors |
 
+`lynq render` prints a note to stderr and ignores any LynqForm with an explicit namespace different from the LynqHub's. A LynqForm without a namespace is treated as belonging to the LynqHub's namespace.
+
 ## What it does not show
 
 - **Apply-time metadata.** On apply Lynq adds an ownerReference (or tracking labels for cross-namespace resources and Namespaces) and its own annotations such as `lynq.sh/applied-hash`. `lynq render` shows the object before that.
@@ -58,7 +60,7 @@ If the LynqHub would reject a row or a row-form pair, `lynq render` skips it and
 
 ## Exit status
 
-With `-o yaml` (the default): `0` when every object rendered, `1` when a resource failed to render or would be skipped because a dependency failed (`skipOnDependencyFailure`, default true). Each of those is printed as a `#` comment in place of the object.
+With `-o yaml` (the default), `lynq render` prints the objects it could render, then exits with `1` if a row or row-form pair was skipped, a resource failed to render, or a failed dependency caused a resource to be skipped (`skipOnDependencyFailure`, default true). It prints each reason in a `#` comment. Otherwise it exits with `0`.
 
 With `-o json`: `0` whenever the result was printed. Errors are fields of the result, so check them yourself in CI.
 

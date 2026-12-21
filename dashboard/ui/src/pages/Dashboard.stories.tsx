@@ -21,6 +21,16 @@ const form = {
   spec: { hubId: 'customers' },
   status: { totalNodes: 2, readyNodes: 0, rollout: { phase: 'Failed' } },
 }
+const invalidForm = {
+  metadata: { name: 'invalid', namespace },
+  spec: { hubId: 'missing' },
+  status: {
+    conditions: [
+      { type: 'Applied', status: 'True' },
+      { type: 'Valid', status: 'False', reason: 'ValidationFailed', message: 'LynqHub missing was not found' },
+    ],
+  },
+}
 const progressing = {
   metadata: { name: 'rolling-out', namespace },
   spec: { templateRef: 'web', data: {} },
@@ -42,8 +52,9 @@ const meta = {
     const originalFetch = window.fetch
     const responses: Record<string, unknown> = {
       '/api/v1/hubs': { items: [hub] },
-      '/api/v1/forms': { items: [form] },
+      '/api/v1/forms': { items: [form, invalidForm] },
       '/api/v1/forms/web/details': { form, variables: [] },
+      '/api/v1/forms/invalid/details': { form: invalidForm, variables: [] },
       '/api/v1/nodes': { items: [progressing, degraded] },
       '/api/v1/nodes/rolling-out': progressing,
       '/api/v1/events': { items: [] },
@@ -77,6 +88,14 @@ export const FormList: Story = {
 export const FailedRollout: Story = {
   render: () => (
     <MemoryRouter initialEntries={['/forms/web?namespace=apps']}>
+      <Routes><Route path="/forms/:name" element={<FormDetail />} /></Routes>
+    </MemoryRouter>
+  ),
+}
+
+export const InvalidForm: Story = {
+  render: () => (
+    <MemoryRouter initialEntries={['/forms/invalid?namespace=apps']}>
       <Routes><Route path="/forms/:name" element={<FormDetail />} /></Routes>
     </MemoryRouter>
   ),
