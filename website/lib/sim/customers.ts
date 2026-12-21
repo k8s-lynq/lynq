@@ -109,6 +109,7 @@ export interface State {
   customized: boolean;
   /** The last sync's parse error (e.g. invalid YAML applied), shown by kubectl describe lynqhub. */
   hubError?: string;
+  desired?: number;
 }
 
 export const initialState = (seed: Row[], files: Files, now: number): State => ({
@@ -285,8 +286,8 @@ export type RenderAll = (rows: Row[], files: Files) => SyncedResult | Promise<Sy
 /** A render, plus the statement the hub ran on the table when the engine read it (lynqSync). */
 export type SyncedResult = RenderResult & { query?: string };
 
-/** One LynqHub sync: LynqNodes become exactly what the engine renders for the current rows. */
-async function sync(state: State, render: RenderAll, now: number, isCurrent: () => boolean) {
+/** One LynqHub sync against the applied manifests. */
+async function sync(state: State, schema: Schema, render: RenderAll, now: number, isCurrent: () => boolean) {
   const res = await render(state.rows, state.applied);
   if (!isCurrent()) return null;
   if (res.error) {
@@ -297,8 +298,11 @@ async function sync(state: State, render: RenderAll, now: number, isCurrent: () 
   const created: string[] = [];
   const deleted: string[] = [];
   const wanted = new Map(res.nodes.map((n) => [n.name, n]));
-  for (const name of [...state.nodes.keys()]) {
-    if (!wanted.has(name)) {
+  state.desired = wanted.size;
+  const { hubName, formName, formHubId } = manifestNames(state.applied, schema);
+  const keep = new Set(res.skipped?.filter((entry) => !entry.form || entry.form === formName).map((entry) => entry.uid));
+  for (const [name, { node }] of state.nodes) {
+    if (!wanted.has(name) && !(formHubId === hubName && node.form === formName && keep.has(node.uid))) {
       state.nodes.delete(name);
       deleted.push(name);
     }
@@ -308,7 +312,7 @@ async function sync(state: State, render: RenderAll, now: number, isCurrent: () 
     state.nodes.set(name, { node, createdAt: prev?.createdAt ?? now });
     if (!prev) created.push(name);
   }
-  return { created, deleted, query: res.query };
+  return { created, deleted, query: res.query, skipped: res.skipped };
 }
 
 // ---- kubectl -------------------------------------------------------------------------------------
@@ -414,7 +418,7 @@ function getKind(state: State, schema: Schema, kind: string, name: string | unde
     return columns(['NAME', 'UID', 'FORM', 'READY', 'DESIRED', 'SKIPPED', 'CONFLICTED', 'CONDITIONS', 'AGE'], rows);
   }
   if (kind === 'lynqhubs') {
-    const n = state.nodes.size;
+    const n = state.desired ?? state.nodes.size;
     const ready = [...state.nodes.values()].filter((c) => observedNodeReady(c.node, observed)).length;
     const failed = [...state.nodes.values()].filter((c) => observedNodeFailed(c.node, observed)).length;
     const linked = !schema.formHubId || schema.formHubId === schema.hubName;
@@ -532,7 +536,7 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
       return targets.flatMap((c, i) => [...(i ? [''] : []), ...describeNode(c, now, observed)]);
     }
     if (list[0] === 'lynqhubs') {
-      return [`Name:         ${schema.hubName}`, `Namespace:    ${schema.namespace}`, 'Status:', `  Desired:  ${state.nodes.size}`, `  Ready:    ${[...state.nodes.values()].filter((c) => observedNodeReady(c.node, observed)).length}`, '  Conditions:', state.hubError ? `    Type: Ready  Status: False  Reason: SyncFailed  Message: ${state.hubError}` : '    Type: Ready  Status: True  Reason: SyncSucceeded'];
+      return [`Name:         ${schema.hubName}`, `Namespace:    ${schema.namespace}`, 'Status:', `  Desired:  ${state.desired ?? state.nodes.size}`, `  Ready:    ${[...state.nodes.values()].filter((c) => observedNodeReady(c.node, observed)).length}`, '  Conditions:', state.hubError ? `    Type: Ready  Status: False  Reason: SyncFailed  Message: ${state.hubError}` : '    Type: Ready  Status: True  Reason: SyncSucceeded'];
     }
     const kind = list[0];
     const live = name && observed?.manifests?.[`${kind}/${ns}/${name}`];
@@ -789,7 +793,7 @@ export class SimStore {
     const revision = ++this.revision;
     const isCurrent = () => revision === this.revision;
     try {
-      const res = await sync(this.state, render, performance.now(), isCurrent);
+      const res = await sync(this.state, this.schema, render, performance.now(), isCurrent);
       if (res) {
         if (!res.error) {
           this.reconciled = true;

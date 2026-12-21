@@ -1,7 +1,7 @@
 ---
 title: "Runbooks de alertas"
 description: "Um runbook para cada alerta do Prometheus do Lynq: o que dispara, como diagnosticar, como resolver e como confirmar que passou."
-source: "d38fb49f39ec"
+source: "273a5e8b9667"
 ---
 Cada alerta do Prometheus do Lynq tem aqui um runbook com as causas prováveis, os comandos que confirmam a causa e os passos para resolver.
 
@@ -545,8 +545,7 @@ O prazo só conta para mudanças no LynqForm. Se um LynqNode trava em uma atuali
 (os valores da linha mudaram), este alerta dispara quando o LynqNode passa a constar com falha, depois do
 `timeoutSeconds` dos recursos dele.
 
-O LynqNode continua ocupando a vaga dele no `maxSkew`, então nenhum outro é atualizado. Os que ainda não
-foram atualizados seguem rodando o template anterior.
+O LynqNode mantém sua vaga no `maxSkew` e pode usá-la novamente para aplicar uma linha corrigida no banco de dados. Os demais LynqNodes esperam uma vaga e continuam rodando o template anterior até o início da atualização.
 
 Um LynqNode que concluiu a atualização e depois deixou de estar Ready (drain, pod perdido,
 `kubectl rollout restart`) não causa este alerta, nem mesmo depois de um restart do operator: a atualização

@@ -128,7 +128,7 @@ dashboard/
 │   ├── src/
 │   │   ├── components/        # shadcn/ui components
 │   │   ├── contexts/          # React contexts (Hub, Form, Node)
-│   │   ├── hooks/             # Custom hooks (usePolling)
+│   │   ├── hooks/             # Custom hooks
 │   │   ├── pages/             # Page components
 │   │   ├── lib/               # API client, utilities
 │   │   └── types/             # TypeScript types

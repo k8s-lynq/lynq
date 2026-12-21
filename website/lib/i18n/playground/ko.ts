@@ -76,6 +76,11 @@ export const ko = {
         body: '비활성 행을 활성화해 보세요. 다음 동기화 때 Lynq가 그 행의 LynqNode를 만들고 리소스를 적용합니다.',
         hint: '클러스터 패널을 보세요. 동기화가 끝나면 beta-web이 나타납니다.',
       },
+      deactivate: {
+        title: 'beta 다시 비활성화하기',
+        body: '`beta` 행을 비활성화한 뒤 LynqNode 목록을 확인하세요.',
+        hint: '다음 동기화 때 Lynq가 `beta`의 LynqNode와 리소스를 제거합니다.',
+      },
       insert: {
         title: '고객 추가하기',
         body: '새 행을 추가해 보세요. 예제에서 미리 렌더링해 둔 행이 아니므로, 플레이그라운드가 Lynq의 엔진을 불러와 컨트롤러와 똑같이 렌더링합니다. 출력에서 plan과 image를 확인해 보세요.',
@@ -95,9 +100,9 @@ export const ko = {
         changeForMe: '대신 바꾸기',
       },
       fix: {
-        title: '고친 뒤 고객 비활성화하기',
-        body: '변수를 원래대로 돌려놓고 적용하세요. 그다음 행 하나를 비활성화하면 다음 동기화 때 그 행의 LynqNode와 리소스가 제거됩니다.',
-        hint: '모든 LynqNode가 다시 Ready가 되고 acme-web이 사라집니다.',
+        title: '템플릿 고치기',
+        body: '`lynqform.yaml`에서 `.tier`를 `.plan`으로 되돌리고 파일을 저장한 뒤 적용하세요.',
+        hint: '모든 LynqNode가 다시 Ready가 됩니다.',
         fixForMe: '대신 고치기',
       },
       blueprints: {

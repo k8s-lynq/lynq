@@ -1,7 +1,7 @@
 ---
 title: "Arquitetura"
 description: "O Lynq tem um controller por CRD e grava todos os recursos com server-side apply. Como funcionam a reconciliação, a correção de drift, o rastreamento de recursos e os ajustes de desempenho."
-source: "f49fd8a61d1b"
+source: "36c4e8e1b447"
 ---
 O Lynq é formado por três controllers, um para cada CRD, e um motor de apply que grava todos os recursos com server-side apply. O controller do LynqHub transforma linhas em LynqNodes, e o controller do LynqNode transforma cada LynqNode em recursos.
 
@@ -94,8 +94,10 @@ Sincroniza com o banco a cada `spec.source.syncInterval` (30 s por padrão):
 1. Consulta a fonte de dados externa e filtra as linhas em que `activate` é verdadeiro
 2. Calcula os LynqNodes desejados com base nas combinações válidas de linhas ativas e LynqForms que referenciam o hub.
 3. Cria ou atualiza LynqNodes para combinações válidas e mantém como estão os nós das combinações ignoradas. Exclui um nó se a linha sumir ou ficar inativa, ou se o LynqForm deixar de referenciar o hub. Antes de excluir um LynqNode, registra o motivo em `lynq.sh/delete-reason` (`row-deleted`, `deactivated` ou `form-unlinked`), que os hooks de exclusão leem como `.deleteReason`
-4. Registra eventos no LynqHub: `NodeDeleting`, `NodeDeleted`, `NodeDeletionFailed`
+4. Registra `NodeDeleting` antes de solicitar a exclusão e `NodeDeleted` quando o servidor de API aceita o pedido. Pula LynqNodes cuja exclusão já está em andamento e emite um aviso `NodeDeletionFailed` por sincronização em que algum pedido falha.
 5. Atualiza `status.{referencingTemplates, desired, ready, failed}`
+
+Mudanças na spec de um LynqHub ou LynqForm também disparam uma sincronização. Atualizações de status desses recursos não alteram o ritmo das consultas ao banco.
 
 ### Controller do LynqForm [#lynqform-controller]
 

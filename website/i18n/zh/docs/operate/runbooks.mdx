@@ -1,7 +1,7 @@
 ---
 title: "告警处理手册"
 description: "Lynq 每条 Prometheus 告警的处理手册：什么情况会触发、如何诊断、如何处理，以及如何确认已恢复。"
-source: "d38fb49f39ec"
+source: "273a5e8b9667"
 ---
 Lynq 的每条 Prometheus 告警在这里都有处理手册，包括可能的原因、用来确认原因的命令和处理步骤。
 
@@ -533,7 +533,7 @@ LynqForm 的滚动更新（`rollout.maxSkew > 0`）停住了。原因是某个�
 
 这个期限只针对 LynqForm 的改动。数据行变化引起的更新不受这个期限约束：LynqNode 卡住时，要等资源超过 `timeoutSeconds`、LynqNode 报告失败后，才会触发此告警。
 
-卡住的 LynqNode 会一直占用 `maxSkew` 名额，因此不会再更新其他 LynqNode。尚未更新的 LynqNode 继续使用旧模板。
+卡住的 LynqNode 保留自己的 `maxSkew` 名额，可以用它应用数据库中修正后的行。其他 LynqNode 会等到有空余名额，并在开始更新前继续使用旧模板。
 
 更新完成后又变为未就绪的 LynqNode（节点排空、Pod 丢失、`kubectl rollout restart`）不会触发此告警，Operator 重启后也一样，因为更新完成的记录保存在 LynqNode 上（`lynq.sh/rollout-completed-generation`）。
 

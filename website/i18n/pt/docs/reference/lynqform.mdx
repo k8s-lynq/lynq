@@ -1,7 +1,7 @@
 ---
 title: "Referência da API do LynqForm"
 description: "Referência do CRD LynqForm: hubId, arrays de recursos, campos do TResource, ordem de dependências, creationPolicy e deletionPolicy."
-source: "a28a7bc9d383"
+source: "84cb67d62332"
 ---
 **Kind:** `LynqForm`  
 **Versão da API:** `operator.lynq.sh/v1`  
@@ -152,7 +152,7 @@ rollout:
 - `1`: em série, um LynqNode por vez
 - `N`: janela deslizante, até N LynqNodes em atualização ao mesmo tempo
 
-O rollout de cada LynqForm é independente: vários forms no mesmo hub não interferem um no outro.
+Cada LynqForm tem seu próprio limite. Em uma sincronização que verifica `maxSkew`, o hub consulta o servidor de API uma única vez para listar os LynqNodes de todos os LynqForms que o referenciam. Se um LynqNode está Ready e seu status reflete a spec atual, o hub só consulta as cargas de trabalho no cluster quando a anotação de conclusão difere da geração do template.
 
 **Como funciona o `restartedAt` (v1.2.1+):**
 
@@ -198,8 +198,7 @@ avisa: `All 126 nodes updated (1 recovering)`. `updatingNodes` e
 `lynqform_rollout_updating_nodes` contam só os LynqNodes que não concluíram a atualização. Se um LynqNode em
 recuperação falhar, o rollout vira `Failed` na hora.
 
-`Failed` mostra que o rollout travou; não pula o LynqNode. Um LynqNode com falha ou travado continua ocupando a
-vaga dele no `maxSkew`; com `maxSkew: 1`, nenhum outro é atualizado até ele se recuperar. Um LynqNode em
+`Failed` indica que o rollout travou. Um LynqNode com falha ou travado mantém sua vaga no `maxSkew` e pode usá-la para aplicar uma correção da fonte de dados. Com `maxSkew: 1`, os outros LynqNodes esperam até ele se recuperar. Um LynqNode em
 recuperação também ocupa a vaga, então um rollout pode aparecer como `InProgress` com `updatingNodes: 0`: ele está
 esperando os LynqNodes em recuperação citados na mensagem. Para o rollout seguir, corrija o LynqNode ou
 reverta a mudança no LynqForm.
@@ -256,9 +255,11 @@ O webhook de admissão aplica estas regras:
 - Cada `TResource.id` não pode ser vazio e precisa ser único entre todos os recursos e hooks do form
 - `dependIds` só pode apontar para IDs que existem no mesmo form
 - `dependIds` não pode formar ciclos
-- `nameTemplate` e `labelsTemplate`/`annotationsTemplate` precisam ser templates do Go válidos e só podem chamar funções que existem. Eles são analisados, não executados, então podem usar qualquer variável de `extraValueMappings`; se uma linha não fornecer a variável, o LynqNode dela falha ao renderizar
+- `nameTemplate`, `labelsTemplate`, `annotationsTemplate` e `targetNamespace` precisam ser templates válidos do Go e só podem chamar funções definidas. O webhook analisa a sintaxe, então os templates podem usar qualquer variável de `extraValueMappings`. Se a variável faltar na linha, o LynqNode correspondente falha ao renderizar.
 - O `id` de cada hook não pode ser vazio e precisa ser único; o CRD também exige letras minúsculas, dígitos e `-`, com letra ou dígito no começo e no fim e no máximo 40 caracteres
 - A `spec` de cada hook precisa ser um `Job` de `batch/v1` com `spec.template` definido. Um Job que define `metadata.name`, `generateName` ou `namespace` é aceito com um aviso: o Lynq dá o nome ao Job e o roda no namespace do LynqNode
+
+Se o controller do LynqForm não encontrar o LynqHub referenciado, ele repete a validação após um minuto.
 
 ## Exemplo [#example]
 

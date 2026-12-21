@@ -113,6 +113,19 @@ func TestLynqFormValidator_Validate(t *testing.T) {
 			wantErr: []string{"invalid AnnotationsTemplate[note] in resource 'c'"},
 		},
 		{
+			name: "malformed template syntax in targetNamespace is rejected",
+			form: formWith(lynqv1.TResource{
+				ID: "tenant-config", NameTemplate: "config", TargetNamespace: "tenant-{{ .uid }",
+			}),
+			wantErr: []string{"template validation failed", "invalid targetNamespace in resource 'tenant-config'"},
+		},
+		{
+			name: "valid targetNamespace template is accepted",
+			form: formWith(lynqv1.TResource{
+				ID: "tenant-config", NameTemplate: "config", TargetNamespace: "tenant-{{ .tenantID }}",
+			}),
+		},
+		{
 			name: "duplicate resource ids are rejected, even across kinds",
 			form: func() *lynqv1.LynqForm {
 				f := formWith(cm("dup", "{{ .uid }}-a"))

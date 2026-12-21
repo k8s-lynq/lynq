@@ -61,7 +61,7 @@
   "[Kubernetes 1.28+](/docs/install).": "[Kubernetes 1.28+](/docs/install).",
   "Local Quick Start →": "Quick Start local →",
   "Copy the Helm install command": "Copiar o comando de instalação do Helm",
-  "Try the Playground": "Testar no Playground",
+  "Try the guided demo": "Testar a demo guiada",
   "Local Quick Start": "Quick Start local",
   "Change a row. The cluster follows.": "Mude uma linha. O cluster acompanha.",
   "Follow one row from insert to cleanup.": "Siga uma linha desde o INSERT até a limpeza.",

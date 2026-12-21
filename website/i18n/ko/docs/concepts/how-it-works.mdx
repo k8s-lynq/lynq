@@ -1,7 +1,7 @@
 ---
 title: "아키텍처"
 description: "Lynq는 CRD마다 컨트롤러를 하나씩 실행하고, 모든 리소스를 Server-Side Apply로 적용합니다. reconcile 과정, 드리프트 교정, 리소스 추적, 성능 설정을 설명합니다."
-source: "f49fd8a61d1b"
+source: "36c4e8e1b447"
 ---
 Lynq는 CRD마다 하나씩 있는 컨트롤러 3개와, 모든 리소스를 Server-Side Apply로 적용하는 엔진으로 이루어집니다. LynqHub 컨트롤러는 행으로 LynqNode를 만들고, LynqNode 컨트롤러는 각 LynqNode의 리소스를 만듭니다.
 
@@ -94,8 +94,10 @@ sequenceDiagram
 1. 외부 데이터소스를 조회해 `activate` 값이 참인 행만 고릅니다.
 2. 활성 행과 허브를 참조하는 LynqForm의 유효한 조합으로 필요한 LynqNode 집합을 만듭니다.
 3. 유효한 조합의 LynqNode는 생성하거나 업데이트하고, 건너뛴 조합의 기존 노드는 그대로 둡니다. 행이 사라지거나 비활성화되거나, LynqForm이 허브를 더 이상 참조하지 않을 때 노드를 삭제합니다. 삭제하기 전에는 삭제 사유를 `lynq.sh/delete-reason`에 기록합니다(`row-deleted`, `deactivated`, `form-unlinked`). 삭제 훅에서는 이 값을 `.deleteReason`으로 읽습니다.
-4. LynqHub에 `NodeDeleting`, `NodeDeleted`, `NodeDeletionFailed` 이벤트를 기록합니다.
+4. 삭제를 요청하기 전에 `NodeDeleting`을 기록하고, API 서버가 요청을 받아들이면 `NodeDeleted`를 기록합니다. 이미 종료 중인 LynqNode는 건너뛰고, 실패가 있으면 동기화마다 `NodeDeletionFailed` 경고를 한 번 남깁니다.
 5. `status.{referencingTemplates, desired, ready, failed}`를 업데이트합니다.
+
+LynqHub나 LynqForm의 spec이 바뀌어도 동기화가 시작됩니다. 두 리소스의 상태만 바뀌면 기존 폴링 주기를 따릅니다.
 
 ### LynqForm 컨트롤러 [#lynqform-controller]
 

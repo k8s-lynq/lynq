@@ -120,7 +120,7 @@ func (r *LynqFormReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 			r.Recorder.Eventf(tmpl, corev1.EventTypeWarning, "ValidationFailed",
 				"Template validation failed: %v", validationErrors)
 		}
-		return ctrl.Result{}, nil
+		return ctrl.Result{RequeueAfter: time.Minute}, nil
 	}
 
 	// Emit normal event for validation success only if state changed (was invalid before)

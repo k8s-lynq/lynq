@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -28,11 +29,63 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
 	"github.com/k8s-lynq/lynq/internal/datasource"
 )
+
+func TestHubWatchPredicates(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		change   func(*lynqv1.LynqHub, *lynqv1.LynqForm)
+		wantHub  bool
+		wantForm bool
+	}{
+		{name: "status only", change: func(hub *lynqv1.LynqHub, form *lynqv1.LynqForm) {
+			hub.Status.Desired++
+			form.Status.TotalNodes++
+		}},
+		{name: "spec change", change: func(hub *lynqv1.LynqHub, form *lynqv1.LynqForm) {
+			hub.Generation++
+			form.Generation++
+		}, wantHub: true, wantForm: true},
+		{name: "deletion starts with the same generation", change: func(hub *lynqv1.LynqHub, form *lynqv1.LynqForm) {
+			now := metav1.Now()
+			hub.DeletionTimestamp = &now
+			form.DeletionTimestamp = &now
+		}, wantHub: true},
+		{name: "hub finalizer removed", change: func(hub *lynqv1.LynqHub, _ *lynqv1.LynqForm) {
+			hub.Finalizers = nil
+		}, wantHub: true},
+		{name: "unrelated metadata", change: func(hub *lynqv1.LynqHub, form *lynqv1.LynqForm) {
+			hub.Finalizers = append(hub.Finalizers, "other.example.com/finalizer")
+			hub.Annotations = map[string]string{"example.com/note": "hub"}
+			form.Annotations = map[string]string{"example.com/note": "form"}
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			hub := &lynqv1.LynqHub{ObjectMeta: metav1.ObjectMeta{Generation: 1, Finalizers: []string{FinalizerLynqHub}}}
+			form := &lynqv1.LynqForm{ObjectMeta: metav1.ObjectMeta{Generation: 1}}
+			newHub, newForm := hub.DeepCopy(), form.DeepCopy()
+			tt.change(newHub, newForm)
+			assert.Equal(t, tt.wantHub, hubPredicate().Update(event.UpdateEvent{ObjectOld: hub, ObjectNew: newHub}))
+			assert.Equal(t, tt.wantForm, hubFormPredicate().Update(event.UpdateEvent{ObjectOld: form, ObjectNew: newForm}))
+		})
+	}
+
+	for _, obj := range []client.Object{&lynqv1.LynqHub{}, &lynqv1.LynqForm{}} {
+		p := hubPredicate()
+		if _, isForm := obj.(*lynqv1.LynqForm); isForm {
+			p = hubFormPredicate()
+		}
+		assert.True(t, p.Create(event.CreateEvent{Object: obj}))
+		assert.True(t, p.Delete(event.DeleteEvent{Object: obj}))
+		assert.False(t, p.Generic(event.GenericEvent{Object: obj}))
+	}
+}
 
 // TestGetExistingNodes tests the getExistingLynqNodes function
 func TestGetExistingNodes(t *testing.T) {
@@ -746,13 +799,12 @@ func TestCreateNodeIgnoresAlreadyExists(t *testing.T) {
 	assert.Error(t, err, "createLynqNode should return error when node already exists")
 }
 
-// TestCountUpdatingNodes tests the countUpdatingNodes function for rollout tracking
-func TestCountUpdatingNodes(t *testing.T) {
+func TestUpdatingNodes(t *testing.T) {
 	tests := []struct {
 		name      string
 		nodes     []*lynqv1.LynqNode
 		targetGen int64
-		wantCount int32
+		wantCount int
 	}{
 		{
 			name:      "no nodes",
@@ -896,8 +948,10 @@ func TestCountUpdatingNodes(t *testing.T) {
 				Scheme: scheme,
 			}
 
-			count := r.countUpdatingNodes(context.Background(), tt.nodes, tt.targetGen)
-			assert.Equal(t, tt.wantCount, count)
+			for i, node := range tt.nodes {
+				node.Name = fmt.Sprintf("node-%d", i)
+			}
+			assert.Len(t, r.updatingNodes(context.Background(), tt.nodes, tt.targetGen), tt.wantCount)
 		})
 	}
 }

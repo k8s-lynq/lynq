@@ -1073,12 +1073,12 @@ func TestRegression_MaxSkewDeadlockMechanism(t *testing.T) {
 
 	// With maxSkew=3: 3 nodes immediately FAILED → count=3 → all remaining nodes blocked
 	first3 := failedNodes[:int(maxSkew)]
-	assert.False(t, canUpdateNodeWithPrecount(tmpl, r.countUpdatingNodes(t.Context(), first3, targetGen), 0),
+	assert.False(t, canUpdateNodeWithPrecount(tmpl, int32(len(r.updatingNodes(t.Context(), first3, targetGen))), 0),
 		"when %d nodes are FAILED (=updating), no further updates allowed → deadlock", maxSkew)
 
 	// With only 2 FAILED nodes: 1 slot remaining → update allowed
 	first2 := failedNodes[:int(maxSkew)-1]
-	assert.True(t, canUpdateNodeWithPrecount(tmpl, r.countUpdatingNodes(t.Context(), first2, targetGen), 0),
+	assert.True(t, canUpdateNodeWithPrecount(tmpl, int32(len(r.updatingNodes(t.Context(), first2, targetGen))), 0),
 		"when fewer than maxSkew=%d nodes are updating (%d), update is allowed → slot available", maxSkew, maxSkew-1)
 
 	// After BUG 1 fix: nodes stay "not ready yet" (failedResources=0) instead of FAILED

@@ -76,6 +76,11 @@ export const pt = {
         body: 'Ative a linha inativa. Na próxima sincronização do hub, o Lynq cria um LynqNode para ela e aplica os recursos.',
         hint: 'Observe o painel do cluster: beta-web aparece depois da sincronização.',
       },
+      deactivate: {
+        title: 'Desative beta novamente',
+        body: 'Desative a linha `beta` e liste os LynqNodes.',
+        hint: 'Na próxima sincronização, o Lynq remove o LynqNode de `beta` e seus recursos.',
+      },
       insert: {
         title: 'Adicione um cliente',
         body: 'Insira uma nova linha. O exemplo não traz nada renderizado para ela, então o playground carrega o motor do Lynq e renderiza a linha como o controller faria. Confira plan e image na saída.',
@@ -95,9 +100,9 @@ export const pt = {
         changeForMe: 'Fazer a mudança para mim',
       },
       fix: {
-        title: 'Corrija e desative um cliente',
-        body: 'Desfaça a troca da variável e aplique. Depois, desative uma linha: na próxima sincronização, o LynqNode e os recursos dela são removidos.',
-        hint: 'Todos os LynqNodes voltam a ficar Ready, e acme-web some.',
+        title: 'Corrija o template',
+        body: 'Em `lynqform.yaml`, troque `.tier` de volta para `.plan`, salve o arquivo e aplique.',
+        hint: 'Todos os LynqNodes voltam a ficar Ready.',
         fixForMe: 'Corrigir para mim',
       },
       blueprints: {

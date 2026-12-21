@@ -1,7 +1,7 @@
 ---
 title: "lynq render (CLI)"
 description: "Renderize um LynqForm com linhas de um arquivo CSV ou JSON e veja os objetos que o Lynq aplicaria, sem cluster nem banco de dados. Usa o mesmo código de renderização dos controllers."
-source: "57d2a55c06c6"
+source: "0d7249d82de2"
 ---
 O `lynq render` mostra o que o Lynq criaria para cada linha ativa: os objetos, na ordem de apply, com todos os templates preenchidos. Ele não precisa de cluster nem de banco de dados e roda o mesmo código de renderização dos controllers (`internal/render`). Por isso, a saída e os erros são os mesmos que um LynqNode teria.
 
@@ -33,10 +33,12 @@ Com os arquivos de `examples/customer-web` do repositório e a tabela em CSV:
 |---|---|
 | Célula do CSV | a string, do jeito que está |
 | JSON `true` / `false` | `"1"` / `"0"` |
-| Número JSON | o formato padrão do Go: `123456` e `1.5` ficam iguais; de `1000000` em diante, vira `1e+06`. Coloque números grandes entre aspas para manter os dígitos |
+| Número JSON | como está no arquivo, com todos os dígitos de `1000000` e `9007199254740993` |
 | JSON `null` | `""` |
 
 Uma linha está ativa quando a coluna de `activate` é `1`, `true`, `TRUE`, `True`, `yes`, `YES` ou `Yes`, a mesma regra do LynqHub.
+
+O `lynq render` ignora as linhas e as combinações de linha e LynqForm que o LynqHub rejeitaria. O comando mostra o motivo na saída de erro padrão. A saída JSON também lista as entradas ignoradas em `skipped`.
 
 ## Flags [#flags]
 

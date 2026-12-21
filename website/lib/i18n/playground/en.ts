@@ -82,6 +82,11 @@ export const en = {
         body: "Activate the inactive row. On the hub's next sync, Lynq creates a LynqNode for it and applies its resources.",
         hint: 'Watch the cluster pane: beta-web appears after the sync.',
       },
+      deactivate: {
+        title: 'Turn beta off again',
+        body: 'Deactivate the `beta` row, then list the LynqNodes.',
+        hint: 'On the next sync, Lynq removes the LynqNode for `beta` and its resources.',
+      },
       insert: {
         title: 'Add a customer',
         body: "Insert a new row. Nothing in the example was rendered for it, so the playground loads Lynq's engine and renders it the way the controller would — check the plan and image in the output.",
@@ -101,9 +106,9 @@ export const en = {
         changeForMe: 'Make the change for me',
       },
       fix: {
-        title: 'Fix it, then turn a customer off',
-        body: 'Put the variable back and apply. Then deactivate a row: its LynqNode and resources are removed on the next sync.',
-        hint: 'All nodes Ready again, and acme-web is gone.',
+        title: 'Fix the template',
+        body: 'In `lynqform.yaml`, change `.tier` back to `.plan`, save the file, and apply it.',
+        hint: 'All LynqNodes return to Ready.',
         fixForMe: 'Fix it for me',
       },
       blueprints: {

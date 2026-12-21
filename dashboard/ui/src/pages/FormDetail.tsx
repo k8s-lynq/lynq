@@ -26,6 +26,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { formApi, type FormDetailsResponse } from '@/lib/api'
+import { getFormStatus } from '@/lib/form-status'
 import type { LynqForm, Condition, TResource } from '@/types/lynq'
 
 function ConditionBadge({ condition }: { condition: Condition }) {
@@ -251,9 +252,7 @@ export function FormDetail() {
   }
 
   const { form, variables } = details
-  const isReady = form.status?.conditions?.some(
-    (c) => (c.type === 'Ready' || c.type === 'Applied') && c.status === 'True'
-  )
+  const status = getFormStatus(form)
   const formSpec = form.spec as LynqForm['spec']
 
   // Count total resources
@@ -283,8 +282,8 @@ export function FormDetail() {
             <div className="flex items-center gap-2">
               <IconFileCode size={20} />
               <h1 className="text-2xl font-bold">{form.metadata.name}</h1>
-              <Badge variant={isReady ? 'ready' : 'pending'}>
-                {isReady ? t('status.ready') : t('status.pending')}
+              <Badge variant={status}>
+                {t(`status.${status}`)}
               </Badge>
             </div>
             <p className="text-muted-foreground">{form.metadata.namespace}</p>
@@ -297,7 +296,7 @@ export function FormDetail() {
       </div>
 
       {/* Stats Cards */}
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
@@ -340,21 +339,6 @@ export function FormDetail() {
               <IconCircleCheck size={16} className="text-emerald-500" />
               <span className="text-2xl font-bold text-emerald-500">
                 {form.status?.readyNodes || 0}
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              {t('status.failed')} {t('nav.nodes')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-2">
-              <IconCircleX size={16} className="text-rose-500" />
-              <span className="text-2xl font-bold text-rose-500">
-                {form.status?.failedNodes || 0}
               </span>
             </div>
           </CardContent>

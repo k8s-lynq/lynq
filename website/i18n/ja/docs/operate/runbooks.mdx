@@ -1,7 +1,7 @@
 ---
 title: "アラートのランブック"
 description: "Lynq の Prometheus アラートごとのランブック。発報する条件、原因の調べ方、対処、解消したことの確認方法をまとめています。"
-source: "d38fb49f39ec"
+source: "273a5e8b9667"
 ---
 Lynq の Prometheus アラートごとに、考えられる原因、原因を調べるコマンド、対処の手順をまとめています。
 
@@ -533,7 +533,7 @@ LynqForm のロールアウト（`rollout.maxSkew > 0`）が止まっていま�
 
 この期限は、LynqForm を変更したときだけ適用されます。行の値だけが変わった更新で LynqNode が止まった場合は、リソースの `timeoutSeconds` が過ぎて失敗と判定されてから、このアラートが発報します。
 
-止まった LynqNode は `maxSkew` の枠を使い続けるため、ほかの LynqNode の更新も進みません。まだ更新していない LynqNode は、以前のテンプレートのまま動き続けます。
+停滞した LynqNode は `maxSkew` の枠を保持し、データベースの修正行を適用する際にその枠を使えます。ほかの LynqNode は枠が空くまで待機し、更新が始まるまでは以前のテンプレートで動き続けます。
 
 更新が完了した後に Ready でなくなった LynqNode（ドレイン、Pod の喪失、`kubectl rollout restart`）は、このアラートの原因になりません。オペレーターを再起動しても同じです。更新の完了は、LynqNode 自体に記録しています（`lynq.sh/rollout-completed-generation`）。
 

@@ -35,6 +35,8 @@ import (
 // DefaultFlushInterval is the default interval between status flushes.
 const DefaultFlushInterval = time.Second
 
+const maxFlushRetries = 3
+
 // Manager coalesces status events by node before writing them to the API server.
 type Manager struct {
 	client         client.Client
@@ -122,14 +124,15 @@ func (m *Manager) Publish(event StatusEvent) {
 		m.pending[event.NodeKey] = update
 	}
 	update.Apply(event)
+	update.flushRetries = 0
 	m.mu.Unlock()
 
 	if m.syncMode {
-		m.flush(m.client)
+		m.flush(m.client, false)
 	}
 }
 
-// Discard prevents pending or in-flight updates from restoring metrics for a deleted node.
+// Discard drops queued updates and prevents in-flight updates from retrying or restoring metrics.
 func (m *Manager) Discard(key client.ObjectKey) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -160,15 +163,15 @@ func (m *Manager) run() {
 	for {
 		select {
 		case <-m.stopCh:
-			m.flush(m.shutdownReader)
+			m.flush(m.shutdownReader, true)
 			return
 		case <-ticker.C:
-			m.flush(m.client)
+			m.flush(m.client, false)
 		}
 	}
 }
 
-func (m *Manager) flush(reader client.Reader) {
+func (m *Manager) flush(reader client.Reader, final bool) {
 	m.mu.Lock()
 	batch := m.pending
 	if len(batch) == 0 {
@@ -191,6 +194,17 @@ func (m *Manager) flush(reader client.Reader) {
 		cancel()
 		if err != nil {
 			logger.Error(err, "Failed to apply status update", "node", key.Name, "namespace", key.Namespace)
+			m.mu.Lock()
+			if !final && !update.discarded {
+				if newer := m.pending[key]; newer != nil {
+					update.merge(newer)
+					m.pending[key] = update
+				} else if update.flushRetries < maxFlushRetries {
+					update.flushRetries++
+					m.pending[key] = update
+				}
+			}
+			m.mu.Unlock()
 		}
 	}
 
@@ -203,25 +217,17 @@ func (m *Manager) flush(reader client.Reader) {
 func (m *Manager) applyUpdate(ctx context.Context, reader client.Reader, update *StatusUpdate) error {
 	logger := log.Log.WithName("status-manager")
 
-	m.mu.Lock()
-	discarded := update.discarded
-	m.mu.Unlock()
-	if discarded {
-		return nil
-	}
-
-	var missing bool
 	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		m.mu.Lock()
+		discarded := update.discarded
+		m.mu.Unlock()
+		if discarded {
+			return nil
+		}
+
 		// Get latest version
 		node := &lynqv1.LynqNode{}
 		if err := reader.Get(ctx, update.Key, node); err != nil {
-			if errors.IsNotFound(err) {
-				missing = true
-				logger.V(1).Info("LynqNode not found, skipping status update",
-					"node", update.Key.Name,
-					"namespace", update.Key.Namespace)
-				return nil
-			}
 			return err
 		}
 
@@ -294,7 +300,12 @@ func (m *Manager) applyUpdate(ctx context.Context, reader client.Reader, update 
 		return m.client.Status().Update(ctx, node)
 	})
 
-	if update.Metrics != nil && !missing {
+	if errors.IsNotFound(err) {
+		logger.V(1).Info("LynqNode not found, skipping status update", "node", update.Key.Name, "namespace", update.Key.Namespace)
+		return nil
+	}
+
+	if update.Metrics != nil {
 		m.mu.Lock()
 		if !update.discarded {
 			m.updateMetrics(update.Key, update.Metrics)
@@ -315,10 +326,12 @@ func (m *Manager) updateCondition(status *lynqv1.LynqNodeStatus, newCond metav1.
 	// Find existing condition
 	for i := range status.Conditions {
 		if status.Conditions[i].Type == newCond.Type {
-			// Only update if status changed (avoid unnecessary LastTransitionTime updates)
 			if status.Conditions[i].Status != newCond.Status ||
 				status.Conditions[i].Reason != newCond.Reason ||
 				status.Conditions[i].Message != newCond.Message {
+				if status.Conditions[i].Status == newCond.Status {
+					newCond.LastTransitionTime = status.Conditions[i].LastTransitionTime
+				}
 				status.Conditions[i] = newCond
 				return true
 			}

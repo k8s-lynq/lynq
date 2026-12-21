@@ -24,6 +24,7 @@ const CONFIGMAP = `  configMaps:
 
 interface Session {
   view: View;
+  previousView?: View;
   commands: string[];
   openedCustomers: ReadonlySet<string>;
 }
@@ -32,6 +33,8 @@ const ran = (s: Session, re: RegExp) => s.commands.some((c) => re.test(c));
 const node = (s: Session, name: string) => s.view.nodes.find((n) => n.name === name);
 const healthy = (n: RenderedNode) => !n.error && n.objects.every((o) => !o.error && !o.skippedFor);
 const hasSettings = (n: RenderedNode) => n.objects.some((o) => o.kind === 'ConfigMap' && !o.error);
+const betaRow = (rows: Row[], uid: string) => rows.find((row) => row[uid] === 'beta');
+const hasBetaNode = (view?: View) => view?.nodes.some((n) => n.uid === 'beta') ?? false;
 
 interface Step {
   title: string;
@@ -79,6 +82,7 @@ export function Scenario({
 
   // Commands accumulate in a ref: a command and its sync can arrive before a re-render.
   const commands = useRef<string[]>([]);
+  const previousView = useRef<View>(undefined);
   const openedCustomers = useRef(new Set<string>());
   const onAppOpened = useCallback((customer: string) => { openedCustomers.current.add(customer); }, []);
   // The LynqNodes that exist now, broken ones first: commands that name a node use one of these,
@@ -90,7 +94,7 @@ export function Scenario({
   const { schema } = props;
   const browserExercise = !!props.rowsSql;
   const table = view?.mapping.table ?? schema.table;
-  const beta = (view?.rows ?? props.seed).find((row) => row[view?.mapping.uid ?? 'id'] === 'beta');
+  const beta = betaRow(view?.rows ?? props.seed, view?.mapping.uid ?? 'id');
   const betaActive = beta && isActive(beta[view?.mapping.activate ?? schema.activeColumn]);
   const betaState = browserExercise && !view?.catalog ? '' : ui(beta ? betaActive ?
     'The beta row is active.' : 'The beta row is inactive.' : 'The current source has no beta row.');
@@ -110,8 +114,27 @@ export function Scenario({
       title: tx.activate.title,
       body: <p>{!browserExercise || customersExample && beta && !betaActive ? <Rich text={tx.activate.body} /> : betaState}</p>,
       run: customersExample && beta && !betaActive ? ["UPDATE customers SET active = TRUE WHERE id = 'beta';", 'kubectl get lynqnodes'] : ['kubectl get lynqnodes'],
-      done: (s) => s.view.rows.some((row) => row[s.view.mapping.uid] === 'beta' && isActive(row[s.view.mapping.activate])),
+      done: (s) => {
+        const row = betaRow(s.view.rows, s.view.mapping.uid);
+        return !!row && isActive(row[s.view.mapping.activate]) && (browserExercise || hasBetaNode(s.view));
+      },
       hint: !browserExercise || customersExample && beta && !betaActive ? tx.activate.hint : betaState,
+    },
+    browserExercise ? {
+      title: ui('Open a customer app, then deactivate it'),
+      body: <p>{customersExample && beta ? ui('Select beta. When its Service is ready, open the app and check the HTTP response. Then deactivate beta.') : betaState}</p>,
+      run: customersExample && beta ? ["UPDATE customers SET active = FALSE WHERE id = 'beta';", 'kubectl get pods,deployments,services'] : ['kubectl get pods,deployments,services'],
+      done: (s) => s.openedCustomers.has('beta') && !node(s, `beta-${schema.formName}`),
+      hint: ui('Deactivating beta removes its endpoint. Other customers keep theirs.'),
+    } : {
+      title: tx.deactivate.title,
+      body: <p>{beta ? <Rich text={tx.deactivate.body} /> : betaState}</p>,
+      run: customersExample && beta ? ["UPDATE customers SET active = FALSE WHERE id = 'beta';", 'kubectl get lynqnodes'] : ['kubectl get lynqnodes'],
+      done: (s) => {
+        const row = betaRow(s.view.rows, s.view.mapping.uid);
+        return !hasBetaNode(s.view) && (!row || (!isActive(row[s.view.mapping.activate]) && hasBetaNode(s.previousView)));
+      },
+      hint: beta ? tx.deactivate.hint : betaState,
     },
     {
       title: tx.insert.title,
@@ -120,13 +143,6 @@ export function Scenario({
       done: (s) => !!node(s, `zeta-${schema.formName}`),
       hint: tx.insert.hint,
     },
-    ...(browserExercise ? [{
-      title: ui('Open a customer app, then deactivate it'),
-      body: <p>{customersExample && beta ? ui('Select beta. When its Service is ready, open the app and check the HTTP response. Then deactivate beta.') : betaState}</p>,
-      run: customersExample && beta ? ["UPDATE customers SET active = FALSE WHERE id = 'beta';", 'kubectl get pods,deployments,services'] : ['kubectl get pods,deployments,services'],
-      done: (s: Session) => s.openedCustomers.has('beta') && !node(s, `beta-${schema.formName}`),
-      hint: ui('Deactivating beta removes its endpoint. Other customers keep theirs.'),
-    }] : []),
     {
       title: tx.form.title,
       body: <p><Rich text={tx.form.body} /></p>,
@@ -152,13 +168,12 @@ export function Scenario({
       title: tx.fix.title,
       body: <p><Rich text={tx.fix.body} /></p>,
       actions: [{ label: tx.fix.fixForMe, run: (h) => h.change('lynqform.yaml', (txt) => txt.replaceAll('.tier', '.plan')) }],
-      run: ['kubectl apply -f lynqform.yaml', ...(customersExample ? ["UPDATE customers SET active = FALSE WHERE id = 'acme';"] : []), 'kubectl get lynqnodes'],
-      // The UPDATE that turns acme off must have run: another table has no acme to begin with.
+      run: ['kubectl apply -f lynqform.yaml', 'kubectl get lynqnodes'],
       done: (s) =>
-        ran(s, /^update\b.*=\s*false\b/i) &&
+        s.previousView?.renderedForm !== s.view.renderedForm &&
+        !!s.previousView?.nodes.some((n) => n.form === s.view.names.formName && !healthy(n)) &&
         s.view.nodes.length > 0 &&
-        s.view.nodes.every((n) => healthy(n) && n.form === schema.formName) &&
-        !node(s, `acme-${schema.formName}`),
+        s.view.nodes.every((n) => healthy(n) && n.form === s.view.names.formName),
       hint: tx.fix.hint,
     },
     {
@@ -176,6 +191,7 @@ export function Scenario({
   const onActivity = (a: ReplActivity) => {
     if (a.command?.trim().toLowerCase() === 'reset') {
       commands.current = [];
+      previousView.current = undefined;
       openedCustomers.current.clear();
       setCompleted(new Set());
       setAt(0);
@@ -183,7 +199,8 @@ export function Scenario({
     const bad = (n: RenderedNode) => !!n.error || n.objects.some((o) => o.error || o.skippedFor);
     setLiveNodes([...a.view.nodes].sort((x, y) => Number(bad(y)) - Number(bad(x)) || x.name.localeCompare(y.name)).map((n) => n.name));
     if (a.command) commands.current.push(a.command);
-    const next: Session = { view: a.view, commands: [...commands.current], openedCustomers: new Set(openedCustomers.current) };
+    const next: Session = { view: a.view, previousView: previousView.current, commands: [...commands.current], openedCustomers: new Set(openedCustomers.current) };
+    previousView.current = a.view;
     setCompleted((c) => {
       const add = steps.flatMap((st, i) => (!c.has(i) && st.done(next) ? [i] : []));
       return add.length ? new Set([...c, ...add]) : c;

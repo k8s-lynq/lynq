@@ -33,15 +33,16 @@ import (
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/tools/record"
 	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
@@ -207,7 +208,8 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return ctrl.Result{RequeueAfter: syncInterval}, err
 	}
 
-	desired, activeUIDs := r.desiredNodes(registry, templates, nodeRows)
+	desired, activeUIDs, skipped := render.DesiredPairs(templates, nodeRows)
+	totalDesired := int32(len(desired))
 
 	// Build template lookup map for shouldUpdateLynqNode (avoids per-node API calls)
 	templateMap := make(map[string]*lynqv1.LynqForm, len(templates))
@@ -229,28 +231,28 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	// Track throttled updates for events
 	throttledByTemplate := make(map[string]int)
 
-	// Track nodes updated in THIS reconcile iteration per template
-	// This is critical for maxSkew enforcement because templateNodes snapshot doesn't reflect
-	// updates made within this loop iteration
+	// The uncached snapshot cannot see slots acquired later in this sync.
 	updatedInThisIteration := make(map[string]int32)
 
-	// Memoize the per-template "currently updating" count for the duration of this Reconcile.
+	// Share one uncached node snapshot across forms for the duration of this sync.
 	skew := newRolloutSkewCounter(r, registry)
 
 	// Create/update nodes for each template-row combination
-	for key, desired := range desired {
-		tmpl := desired.Template
+	for _, pair := range desired {
+		tmpl := pair.Form
+		key := hubNodeKey{TemplateName: tmpl.Name, UID: pair.Row.UID}
 
 		if existingLynqNode, exists := existing[key]; !exists {
 			// Create new LynqNode - check maxSkew before creating
 			if canUpdateNodeWithPrecount(tmpl, skew.count(ctx, tmpl), updatedInThisIteration[tmpl.Name]) {
-				if err := r.createLynqNode(ctx, registry, tmpl, desired.Row); err != nil {
-					// AlreadyExists means the node is present in the API server but absent from the
-					// list we planned against — a stale read, not a real failure. It still consumed
-					// a rollout slot, so count it: treating it as a no-op would let this pass admit
-					// one more node than maxSkew allows, which is the create-side twin of the
-					// stale-read race that rolloutSkewCounter guards the update side against.
+				if err := r.createLynqNode(ctx, registry, tmpl, pair.Row); err != nil {
 					if errors.IsAlreadyExists(err) {
+						if reason := r.checkNodeNameCollision(ctx, registry, pair); reason != "" {
+							skipped = append(skipped, render.SkippedRow{UID: key.UID, Form: key.TemplateName, Reason: reason})
+							totalDesired--
+							continue
+						}
+						// A stale list can miss a create that already consumed a rollout slot.
 						updatedInThisIteration[tmpl.Name]++
 					} else {
 						logger.Error(err, "Failed to create LynqNode", "template", key.TemplateName, "uid", key.UID)
@@ -265,17 +267,25 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 			}
 		} else {
 			// Update existing LynqNode if data or template changed, gated by maxSkew
+			reusesSlot := false
 			admit := func() bool {
-				return canUpdateNodeWithPrecount(tmpl, skew.count(ctx, tmpl), updatedInThisIteration[tmpl.Name])
+				count, holders := skew.slots(ctx, tmpl)
+				uid, held := holders[existingLynqNode.Name]
+				reusesSlot = held && uid == existingLynqNode.UID
+				return reusesSlot || canUpdateNodeWithPrecount(tmpl, count, updatedInThisIteration[tmpl.Name])
 			}
-			switch r.syncExistingNode(ctx, registry, tmpl, existingLynqNode, desired.Row, templateMap, admit) {
+			switch r.syncExistingNode(ctx, registry, tmpl, existingLynqNode, pair.Row, templateMap, admit) {
 			case existingNodeUpdated:
-				updatedInThisIteration[tmpl.Name]++
+				if !reusesSlot {
+					updatedInThisIteration[tmpl.Name]++
+				}
 			case existingNodeThrottled:
 				throttledByTemplate[tmpl.Name]++
 			}
 		}
 	}
+
+	r.reportSkippedRows(registry, skipped)
 
 	// Emit events for throttled updates
 	for tmplName, throttledCount := range throttledByTemplate {
@@ -291,49 +301,10 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		}
 	}
 
-	// An active row keeps its existing node even when validation skips the pair.
-	inactiveUIDs := make(map[string]struct{}, len(queryResult.InactiveUIDs))
-	for _, uid := range queryResult.InactiveUIDs {
-		inactiveUIDs[uid] = struct{}{}
-	}
-	deletedCount := 0
-	for key, node := range existing {
-		if activeUIDs[key.UID] == 0 || templateMap[key.TemplateName] == nil {
-			reason := nodeDeleteReason(key.TemplateName, key.UID, templateMap, inactiveUIDs)
-
-			logger.Info("Deleting LynqNode",
-				"node", node.Name,
-				"template", key.TemplateName,
-				"uid", key.UID,
-				"reason", reason)
-
-			// Emit detailed deletion event
-			r.Recorder.Eventf(registry, corev1.EventTypeNormal, "NodeDeleting",
-				"Deleting LynqNode '%s' (template: %s, uid: %s, reason: %s)",
-				node.Name, key.TemplateName, key.UID, reason)
-
-			if err := r.deleteLynqNodeWithReason(ctx, node, reason); err != nil {
-				if !errors.IsNotFound(err) {
-					logger.Error(err, "Failed to delete LynqNode", "node", node.Name, "template", key.TemplateName, "uid", key.UID)
-					r.Recorder.Eventf(registry, corev1.EventTypeWarning, "NodeDeletionFailed",
-						"Failed to delete LynqNode '%s': %v", node.Name, err)
-				}
-			} else {
-				deletedCount++
-				r.Recorder.Eventf(registry, corev1.EventTypeNormal, "NodeDeleted",
-					"Successfully deleted LynqNode '%s' (template: %s, uid: %s, reason: %s)",
-					node.Name, key.TemplateName, key.UID, reason)
-			}
-		}
-	}
-
-	if deletedCount > 0 {
-		logger.Info("Garbage collection completed", "deletedNodes", deletedCount)
-	}
+	r.deleteObsoleteNodes(ctx, registry, existing, activeUIDs, templateMap, queryResult.InactiveUIDs)
 
 	// Update status (reuse already-fetched node list instead of a separate LIST call)
 	readyCount, failedCount := countNodeStatusFromList(existingNodes)
-	totalDesired := int32(len(desired))
 	r.updateStatus(ctx, registry, int32(len(templates)), totalDesired, readyCount, failedCount, true)
 
 	return ctrl.Result{RequeueAfter: syncInterval}, nil
@@ -344,49 +315,35 @@ type hubNodeKey struct {
 	UID          string
 }
 
-type hubDesiredNode struct {
-	Template *lynqv1.LynqForm
-	Row      datasource.NodeRow
+func (r *LynqHubReconciler) reportSkippedRows(hub *lynqv1.LynqHub, skipped []render.SkippedRow) {
+	if len(skipped) == 0 {
+		return
+	}
+	entries := make([]string, 0, len(skipped))
+	for _, entry := range skipped {
+		entries = append(entries, entry.String())
+	}
+	slices.Sort(entries)
+	r.Recorder.Eventf(hub, corev1.EventTypeWarning, "InvalidDatasourceRows",
+		"Skipped invalid or duplicate datasource entries: %s", strings.Join(entries, ", "))
 }
 
-func (r *LynqHubReconciler) desiredNodes(registry *lynqv1.LynqHub, templates []*lynqv1.LynqForm, nodeRows []datasource.NodeRow) (map[hubNodeKey]hubDesiredNode, map[string]int) {
-	desired := make(map[hubNodeKey]hubDesiredNode)
-	uidCounts := make(map[string]int, len(nodeRows))
-	for _, row := range nodeRows {
-		uidCounts[row.UID]++
-	}
-	rejected := make(map[string]struct{})
-	for _, row := range nodeRows {
-		if uidCounts[row.UID] > 1 || len(row.UID) > validation.DNS1123LabelMaxLength || len(validation.IsDNS1123Subdomain(row.UID)) != 0 {
-			rejected[fmt.Sprintf("UID %q", row.UID)] = struct{}{}
-			continue
+// checkNodeNameCollision checks whether AlreadyExists came from a different pair or hub.
+func (r *LynqHubReconciler) checkNodeNameCollision(ctx context.Context, hub *lynqv1.LynqHub, pair render.NodePair) string {
+	var occupant lynqv1.LynqNode
+	name := client.ObjectKey{Namespace: hub.Namespace, Name: pair.Name}
+	if err := r.uncachedReader().Get(ctx, name, &occupant); err != nil {
+		if !errors.IsNotFound(err) {
+			log.FromContext(ctx).Error(err, "Failed to check occupied LynqNode name", "node", pair.Name)
 		}
-		for _, tmpl := range templates {
-			name := render.NodeName(row.UID, tmpl.Name)
-			if len(name) > validation.DNS1123LabelMaxLength || len(validation.IsDNS1123Subdomain(name)) != 0 {
-				rejected[fmt.Sprintf("UID %q for LynqForm %q", row.UID, tmpl.Name)] = struct{}{}
-				continue
-			}
-			key := hubNodeKey{
-				TemplateName: tmpl.Name,
-				UID:          row.UID,
-			}
-			desired[key] = hubDesiredNode{
-				Template: tmpl,
-				Row:      row,
-			}
-		}
+		return ""
 	}
-	if len(rejected) > 0 {
-		entries := make([]string, 0, len(rejected))
-		for entry := range rejected {
-			entries = append(entries, entry)
-		}
-		slices.Sort(entries)
-		r.Recorder.Eventf(registry, corev1.EventTypeWarning, "InvalidDatasourceRows",
-			"Skipped invalid or duplicate datasource entries: %s", strings.Join(entries, ", "))
+	owner := occupant.Labels["lynq.sh/hub"]
+	if owner == hub.Name && occupant.Spec.UID == pair.Row.UID && occupant.Spec.TemplateRef == pair.Form.Name {
+		return ""
 	}
-	return desired, uidCounts
+	return fmt.Sprintf("LynqNode name %q is already used by UID %q for LynqForm %q (hub label %q)",
+		pair.Name, occupant.Spec.UID, occupant.Spec.TemplateRef, owner)
 }
 
 // nodeDeleteReason says why a LynqNode is being deleted: its LynqForm no longer references
@@ -399,6 +356,62 @@ func nodeDeleteReason(formName, uid string, forms map[string]*lynqv1.LynqForm, i
 		return lynqv1.DeleteReasonDeactivated
 	}
 	return lynqv1.DeleteReasonRowDeleted
+}
+
+func (r *LynqHubReconciler) deleteObsoleteNodes(
+	ctx context.Context,
+	registry *lynqv1.LynqHub,
+	existing map[hubNodeKey]*lynqv1.LynqNode,
+	activeUIDs map[string]int,
+	templateMap map[string]*lynqv1.LynqForm,
+	inactiveRows []string,
+) {
+	logger := log.FromContext(ctx)
+	// An active row keeps its existing node even when validation skips the pair.
+	inactiveUIDs := make(map[string]struct{}, len(inactiveRows))
+	for _, uid := range inactiveRows {
+		inactiveUIDs[uid] = struct{}{}
+	}
+	deletionRequests, deletionFailures := 0, 0
+	for key, node := range existing {
+		if !node.DeletionTimestamp.IsZero() {
+			continue
+		}
+		if activeUIDs[key.UID] == 0 || templateMap[key.TemplateName] == nil {
+			reason := nodeDeleteReason(key.TemplateName, key.UID, templateMap, inactiveUIDs)
+
+			logger.Info("Deleting LynqNode",
+				"node", node.Name,
+				"template", key.TemplateName,
+				"uid", key.UID,
+				"reason", reason)
+
+			// Emit detailed deletion event
+			r.Recorder.Eventf(registry, corev1.EventTypeNormal, "NodeDeleting",
+				"Requesting deletion of LynqNode '%s' (template: %s, uid: %s, reason: %s)",
+				node.Name, key.TemplateName, key.UID, reason)
+
+			if err := r.deleteLynqNodeWithReason(ctx, node, reason); err != nil {
+				if !errors.IsNotFound(err) {
+					logger.Error(err, "Failed to delete LynqNode", "node", node.Name, "template", key.TemplateName, "uid", key.UID)
+					deletionFailures++
+				}
+			} else {
+				deletionRequests++
+				r.Recorder.Eventf(registry, corev1.EventTypeNormal, "NodeDeleted",
+					"Requested deletion of LynqNode '%s' (template: %s, uid: %s, reason: %s)",
+					node.Name, key.TemplateName, key.UID, reason)
+			}
+		}
+	}
+
+	if deletionRequests > 0 {
+		logger.Info("Requested LynqNode deletions", "requests", deletionRequests)
+	}
+	if deletionFailures > 0 {
+		r.Recorder.Eventf(registry, corev1.EventTypeWarning, "NodeDeletionFailed",
+			"Failed to request deletion of %d LynqNodes. See the hub controller logs for details.", deletionFailures)
+	}
 }
 
 // deleteLynqNodeWithReason records why the hub deletes a LynqNode in lynq.sh/delete-reason, where
@@ -1232,159 +1245,61 @@ func removeString(slice []string, str string) []string {
 // This covers the StatusManager batch delay (up to 1 second) plus a small safety buffer.
 const safetyMarginDuration = 2 * time.Second
 
-// countUpdatingNodes counts LynqNodes that are currently updating (updated to target generation but not Ready yet)
-// This is used to enforce maxSkew - the maximum number of nodes that can be updating simultaneously
-//
-// A node is considered "updating" if ANY of the following conditions are true:
-// 1. Template generation matches AND Ready condition is False
-// 2. Template generation matches AND ObservedGeneration != Generation (controller hasn't reconciled yet)
-// 3. Template generation matches AND recently updated (within safety margin) - handles async status updates
-// 4. Template generation matches AND actual resources (Deployments, etc.) are not ready - direct cluster check
-func (r *LynqHubReconciler) countUpdatingNodes(ctx context.Context, nodes []*lynqv1.LynqNode, targetGen int64) int32 {
-	var count int32
-	targetGenStr := fmt.Sprintf("%d", targetGen)
-	logger := log.FromContext(ctx)
+// updatingNodes returns the nodes holding a slot for this template generation.
+func (r *LynqHubReconciler) updatingNodes(ctx context.Context, nodes []*lynqv1.LynqNode, targetGen int64) map[string]types.UID {
+	holders := make(map[string]types.UID)
+	targetGeneration := fmt.Sprintf("%d", targetGen)
 
 	for _, node := range nodes {
-		nodeGen := node.Annotations[lynqv1.AnnotationTemplateGeneration]
-		if nodeGen != targetGenStr {
+		nodeGeneration := node.Annotations[lynqv1.AnnotationTemplateGeneration]
+		if nodeGeneration != targetGeneration {
 			continue
 		}
 
-		// Case 1: Node is not Ready. That includes failed nodes and nodes recovering from a
-		// regression: both keep their rollout slot, so a node that cannot recover stalls the
-		// rollout instead of letting it march past. The stall is surfaced by the LynqForm
-		// rollout status (Phase=Failed), not hidden by releasing the slot.
-		if classifyNode(node) != nodeHealthReady {
-			count++
+		// Failed and recovering nodes hold slots, as do nodes whose status could still lag the write.
+		if classifyNode(node) != nodeHealthReady || node.Status.ObservedGeneration != node.Generation {
+			holders[node.Name] = node.UID
+			continue
+		}
+		if start, err := time.Parse(time.RFC3339, node.Annotations[lynqv1.AnnotationRolloutUpdateStartTime]); err == nil &&
+			time.Since(start) < safetyMarginDuration {
+			holders[node.Name] = node.UID
 			continue
 		}
 
-		// Case 2: LynqNode controller hasn't reconciled yet (status is stale)
-		// This happens when LynqHub updates the spec but LynqNode controller hasn't processed it yet
-		if node.Status.ObservedGeneration != node.Generation {
-			count++
-			continue
-		}
-
-		// Case 3: Recently updated - safety margin for async status updates
-		// StatusManager batches updates with up to 1 second delay, so we add a 2 second margin
-		if startTimeStr := node.Annotations[lynqv1.AnnotationRolloutUpdateStartTime]; startTimeStr != "" {
-			if startTime, err := time.Parse(time.RFC3339, startTimeStr); err == nil {
-				if time.Since(startTime) < safetyMarginDuration {
-					count++
-					continue
-				}
-			}
-		}
-
-		// Case 4: Actual resource readiness check (critical for slow-starting Pods)
-		// Even if the LynqNode status says Ready and we're past the safety margin,
-		// we still check the actual Deployment/StatefulSet/DaemonSet status in the cluster.
-		// This ensures we don't start the next node's update before resources are truly ready.
-		if !r.isNodeResourcesActuallyReady(ctx, node) {
-			logger.V(1).Info("Node resources not actually ready",
-				"lynqnode", node.Name, "namespace", node.Namespace)
-			count++
-			continue
+		// Only an unfinished rollout needs a live workload check to confirm the Ready status.
+		if node.Annotations[lynqv1.AnnotationRolloutCompletedGeneration] != nodeGeneration &&
+			!r.isNodeResourcesActuallyReady(ctx, node) {
+			holders[node.Name] = node.UID
 		}
 	}
-	return count
+	return holders
 }
 
-// isNodeResourcesActuallyReady checks if all resources managed by a LynqNode are actually ready
-// by querying the API server directly, bypassing both the LynqNode status and the informer cache.
-//
-// The cache is not usable here for the same reason it is not usable for the skew count: this runs
-// moments after the LynqNode controller applied those workloads, so a cached read can still show
-// the pre-update, still-Ready Deployment and release a rollout slot that is in fact occupied.
-// This is critical for maxSkew enforcement to ensure we don't start updating the next node
-// before the current node's resources (especially Deployments with slow-starting Pods) are truly ready.
-//
-// This function only checks workload resources (Deployment, StatefulSet, DaemonSet) that have
-// pods with potential startup delays. Other resources (ConfigMap, Secret, Service, etc.) are
-// trusted to be ready based on the LynqNode status.
+// isNodeResourcesActuallyReady confirms workload readiness uncached, since an informer could
+// still show the Ready workload from before the current update.
 func (r *LynqHubReconciler) isNodeResourcesActuallyReady(ctx context.Context, node *lynqv1.LynqNode) bool {
-	logger := log.FromContext(ctx)
-
-	// If no applied resources tracked, trust the LynqNode status
-	// This can happen for newly created nodes or nodes without workload resources
-	if len(node.Status.AppliedResources) == 0 {
-		return true
-	}
-
-	// Check each applied resource for workload types (Deployment, StatefulSet, DaemonSet)
-	// Other resource types (ConfigMap, Secret, Service, etc.) are trusted as ready immediately
+	checker := readiness.NewChecker()
 	for _, appliedResource := range node.Status.AppliedResources {
 		kind, namespace, name := parseAppliedResource(appliedResource)
-		if kind == "" || name == "" {
-			continue
-		}
-
-		// Use the node's namespace if the resource namespace is empty
-		if namespace == "" {
-			namespace = node.Namespace
-		}
-
 		switch kind {
-		case resourceKindDeployment:
-			var deploy appsv1.Deployment
-			if err := r.uncachedReader().Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, &deploy); err != nil {
-				if errors.IsNotFound(err) {
-					logger.V(1).Info("Deployment not found, considering not ready",
-						"deployment", name, "namespace", namespace, "lynqnode", node.Name)
-				}
+		case resourceKindDeployment, "StatefulSet", "DaemonSet":
+			if name == "" {
+				continue
+			}
+			if namespace == "" {
+				namespace = node.Namespace
+			}
+			workload := &unstructured.Unstructured{}
+			workload.SetGroupVersionKind(appsv1.SchemeGroupVersion.WithKind(kind))
+			if err := r.uncachedReader().Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, workload); err != nil {
 				return false
 			}
-			if !isDeploymentActuallyReady(&deploy) {
-				logger.V(1).Info("Deployment not ready",
-					"deployment", name, "namespace", namespace, "lynqnode", node.Name,
-					"replicas", deploy.Spec.Replicas,
-					"statusReplicas", deploy.Status.Replicas,
-					"updatedReplicas", deploy.Status.UpdatedReplicas,
-					"readyReplicas", deploy.Status.ReadyReplicas,
-					"availableReplicas", deploy.Status.AvailableReplicas)
-				return false
-			}
-		case "StatefulSet":
-			var sts appsv1.StatefulSet
-			if err := r.uncachedReader().Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, &sts); err != nil {
-				if errors.IsNotFound(err) {
-					logger.V(1).Info("StatefulSet not found, considering not ready",
-						"statefulset", name, "namespace", namespace, "lynqnode", node.Name)
-				}
-				return false
-			}
-			if !isStatefulSetActuallyReady(&sts) {
-				logger.V(1).Info("StatefulSet not ready",
-					"statefulset", name, "namespace", namespace, "lynqnode", node.Name,
-					"replicas", sts.Spec.Replicas,
-					"updatedReplicas", sts.Status.UpdatedReplicas,
-					"readyReplicas", sts.Status.ReadyReplicas)
-				return false
-			}
-		case "DaemonSet":
-			var ds appsv1.DaemonSet
-			if err := r.uncachedReader().Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, &ds); err != nil {
-				if errors.IsNotFound(err) {
-					logger.V(1).Info("DaemonSet not found, considering not ready",
-						"daemonset", name, "namespace", namespace, "lynqnode", node.Name)
-				}
-				return false
-			}
-			if !isDaemonSetActuallyReady(&ds) {
-				logger.V(1).Info("DaemonSet not ready",
-					"daemonset", name, "namespace", namespace, "lynqnode", node.Name,
-					"desiredNumberScheduled", ds.Status.DesiredNumberScheduled,
-					"updatedNumberScheduled", ds.Status.UpdatedNumberScheduled,
-					"numberReady", ds.Status.NumberReady)
+			if !checker.IsReady(workload) {
 				return false
 			}
 		}
-		// For other resource types (ConfigMap, Secret, Service, etc.), we trust the LynqNode status
-		// as they are typically ready immediately after creation
 	}
-
 	return true
 }
 
@@ -1415,152 +1330,65 @@ func parseAppliedResource(key string) (kind, namespace, name string) {
 	return kind, namespace, name
 }
 
-// isDeploymentActuallyReady judges a Deployment read uncached (not from the LynqNode's status,
-// which may lag) by readiness.DeploymentRolledOut — the same rule the LynqNode controller uses,
-// so a slot is never held by a node that controller reports Ready, or released by one it does not.
-func isDeploymentActuallyReady(deploy *appsv1.Deployment) bool {
-	replicas := int64(1)
-	if deploy.Spec.Replicas != nil {
-		replicas = int64(*deploy.Spec.Replicas)
-	}
-	return readiness.DeploymentRolledOut(readiness.DeploymentCounts{
-		Generation:         deploy.Generation,
-		ObservedGeneration: deploy.Status.ObservedGeneration,
-		Replicas:           replicas,
-		StatusReplicas:     int64(deploy.Status.Replicas),
-		Updated:            int64(deploy.Status.UpdatedReplicas),
-		Ready:              int64(deploy.Status.ReadyReplicas),
-		Available:          int64(deploy.Status.AvailableReplicas),
-	})
-}
-
-// isStatefulSetActuallyReady checks if a StatefulSet is truly ready
-func isStatefulSetActuallyReady(sts *appsv1.StatefulSet) bool {
-	// Check if controller has observed the latest spec
-	if sts.Generation != sts.Status.ObservedGeneration {
-		return false
-	}
-
-	replicas := int32(1)
-	if sts.Spec.Replicas != nil {
-		replicas = *sts.Spec.Replicas
-	}
-
-	// StatefulSet scaled to 0 is considered not ready
-	if replicas == 0 {
-		return false
-	}
-
-	// All conditions must be met
-	return sts.Status.UpdatedReplicas == replicas &&
-		sts.Status.ReadyReplicas == replicas &&
-		sts.Status.CurrentReplicas == replicas
-}
-
-// isDaemonSetActuallyReady checks if a DaemonSet is truly ready
-func isDaemonSetActuallyReady(ds *appsv1.DaemonSet) bool {
-	// Check if controller has observed the latest spec
-	if ds.Generation != ds.Status.ObservedGeneration {
-		return false
-	}
-
-	// DaemonSet with no nodes to schedule is not ready
-	if ds.Status.DesiredNumberScheduled == 0 {
-		return false
-	}
-
-	// All conditions must be met
-	return ds.Status.CurrentNumberScheduled == ds.Status.DesiredNumberScheduled &&
-		ds.Status.UpdatedNumberScheduled == ds.Status.DesiredNumberScheduled &&
-		ds.Status.NumberReady == ds.Status.DesiredNumberScheduled &&
-		ds.Status.NumberAvailable == ds.Status.DesiredNumberScheduled
-}
-
-// rolloutSkewCounter answers "how many of this template's nodes are mid-update?" for the
-// duration of one hub Reconcile.
-//
-// It reads nodes through the API server, not the informer cache. The cache is not safe for this
-// decision: the hub is re-enqueued from several independent sources — the LynqNode watch, the
-// LynqHub watch fed by our own status writes, the LynqForm watch, and timed requeues — and only
-// the LynqNode watch guarantees that the cache already contains the node update that triggered
-// it. Any of the others can start a reconcile whose cached node list predates the update we just
-// made, so a node we just moved to the new generation still looks old, is not counted as
-// updating, and a second node is admitted past maxSkew. That is exactly the flake seen in the
-// "maxSkew strict enforcement with slow-starting Pods" E2E test, where two Deployments began
-// rolling 0.2s apart under maxSkew=1.
-//
-// `updatedInThisIteration` covers updates made later in the same pass; the uncached read covers
-// updates made by previous passes that the cache has not caught up with. Together they make the
-// admission decision correct for a single active reconciler, which is what leader election
-// gives us. It does not fence two simultaneously-active leaders — that would need a durable,
-// atomically-acquired reservation, which is deliberately out of scope here.
-//
-// Cost is confined to rollouts: callers only consult this when a node actually needs creating or
-// updating, so a steady-state sync performs no extra reads at all.
+// rolloutSkewCounter lazily reads one hub-wide APIReader snapshot per sync. A timed requeue
+// or form watch can run before the informer sees the previous sync's writes. The caller tracks
+// new slots acquired after the snapshot, which enforces the limit for one active reconciler.
 type rolloutSkewCounter struct {
-	reconciler *LynqHubReconciler
-	hub        *lynqv1.LynqHub
-	counts     map[string]int32
+	reconciler  *LynqHubReconciler
+	hub         *lynqv1.LynqHub
+	nodesByForm map[string][]*lynqv1.LynqNode
+	listErr     error
+	updating    map[string]map[string]types.UID
 }
 
 func newRolloutSkewCounter(r *LynqHubReconciler, hub *lynqv1.LynqHub) *rolloutSkewCounter {
 	return &rolloutSkewCounter{
 		reconciler: r,
 		hub:        hub,
-		counts:     make(map[string]int32),
+		updating:   make(map[string]map[string]types.UID),
 	}
 }
 
-// count returns how many of the template's nodes are currently updating.
-//
-// Returns 0 without reading anything when the template has no rollout limit: the result is not
-// consulted in that case (canUpdateNodeWithPrecount short-circuits), so the read would be pure
-// waste — and this is what keeps steady-state syncs free of uncached reads.
-//
-// A read failure returns maxSkew, which denies admission. Refusing to start another update
-// because we could not establish how many are already running is the safe direction; the next
-// sync retries.
 func (c *rolloutSkewCounter) count(ctx context.Context, tmpl *lynqv1.LynqForm) int32 {
-	if tmpl.Spec.Rollout == nil || tmpl.Spec.Rollout.MaxSkew == 0 {
-		return 0
-	}
-	if cached, ok := c.counts[tmpl.Name]; ok {
-		return cached
-	}
-
-	nodes, err := c.reconciler.listTemplateNodesUncached(ctx, c.hub, tmpl.Name)
-	if err != nil {
-		log.FromContext(ctx).Error(err, "Failed to read nodes for rollout skew check, denying further updates this sync",
-			"template", tmpl.Name)
-		c.counts[tmpl.Name] = tmpl.Spec.Rollout.MaxSkew
-		return tmpl.Spec.Rollout.MaxSkew
-	}
-
-	count := c.reconciler.countUpdatingNodes(ctx, nodes, tmpl.Generation)
-	c.counts[tmpl.Name] = count
+	count, _ := c.slots(ctx, tmpl)
 	return count
 }
 
-// listTemplateNodesUncached reads this template's LynqNodes straight from the API server.
-//
-// See rolloutSkewCounter for why the informer cache cannot be trusted for the skew decision.
-func (r *LynqHubReconciler) listTemplateNodesUncached(ctx context.Context, hub *lynqv1.LynqHub, templateName string) ([]*lynqv1.LynqNode, error) {
-	nodeList := &lynqv1.LynqNodeList{}
-	if err := r.uncachedReader().List(ctx, nodeList,
-		client.InNamespace(hub.Namespace),
-		client.MatchingLabels{"lynq.sh/hub": hub.Name},
-	); err != nil {
-		return nil, err
+// slots returns the count and slot holders for a form. A failed snapshot denies admission for
+// all limited forms, including slot reuse.
+func (c *rolloutSkewCounter) slots(ctx context.Context, tmpl *lynqv1.LynqForm) (int32, map[string]types.UID) {
+	if tmpl.Spec.Rollout == nil || tmpl.Spec.Rollout.MaxSkew == 0 {
+		return 0, nil
 	}
+	if c.nodesByForm == nil {
+		c.loadNodes(ctx)
+	}
+	if c.listErr != nil {
+		return tmpl.Spec.Rollout.MaxSkew, nil
+	}
+	holders, ok := c.updating[tmpl.Name]
+	if !ok {
+		holders = c.reconciler.updatingNodes(ctx, c.nodesByForm[tmpl.Name], tmpl.Generation)
+		c.updating[tmpl.Name] = holders
+	}
+	return int32(len(holders)), holders
+}
 
-	nodes := make([]*lynqv1.LynqNode, 0, len(nodeList.Items))
+func (c *rolloutSkewCounter) loadNodes(ctx context.Context) {
+	c.nodesByForm = make(map[string][]*lynqv1.LynqNode)
+	nodeList := &lynqv1.LynqNodeList{}
+	c.listErr = c.reconciler.uncachedReader().List(ctx, nodeList,
+		client.InNamespace(c.hub.Namespace),
+		client.MatchingLabels{"lynq.sh/hub": c.hub.Name},
+	)
+	if c.listErr != nil {
+		log.FromContext(ctx).Error(c.listErr, "Failed to read nodes for rollout skew check, denying further updates this sync")
+		return
+	}
 	for i := range nodeList.Items {
 		node := &nodeList.Items[i]
-		if node.Spec.TemplateRef == templateName {
-			nodes = append(nodes, node)
-		}
+		c.nodesByForm[node.Spec.TemplateRef] = append(c.nodesByForm[node.Spec.TemplateRef], node)
 	}
-	return nodes, nil
 }
 
 // canUpdateNodeWithPrecount uses the count from rolloutSkewCounter, obtained once per template
@@ -1587,15 +1415,36 @@ func canUpdateNodeWithPrecount(tmpl *lynqv1.LynqForm, updatingCount, additionalU
 // SetupWithManager sets up the controller with the Manager.
 func (r *LynqHubReconciler) SetupWithManager(mgr ctrl.Manager, concurrency int) error {
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&lynqv1.LynqHub{}).
+		For(&lynqv1.LynqHub{}, builder.WithPredicates(hubPredicate())).
 		Owns(&lynqv1.LynqNode{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		// Watch LynqForms to re-sync nodes when template changes
-		Watches(&lynqv1.LynqForm{}, handler.EnqueueRequestsFromMapFunc(r.findRegistryForTemplate)).
+		Watches(&lynqv1.LynqForm{}, handler.EnqueueRequestsFromMapFunc(r.findRegistryForTemplate),
+			builder.WithPredicates(hubFormPredicate())).
 		Named("lynqhub").
 		WithOptions(controller.Options{
 			MaxConcurrentReconciles: concurrency,
 		}).
 		Complete(r)
+}
+
+func hubPredicate() predicate.Funcs {
+	return predicate.Funcs{
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			oldHub := e.ObjectOld
+			newHub := e.ObjectNew
+			return oldHub.GetGeneration() != newHub.GetGeneration() ||
+				(oldHub.GetDeletionTimestamp().IsZero() && !newHub.GetDeletionTimestamp().IsZero()) ||
+				containsString(oldHub.GetFinalizers(), FinalizerLynqHub) != containsString(newHub.GetFinalizers(), FinalizerLynqHub)
+		},
+		GenericFunc: func(event.GenericEvent) bool { return false },
+	}
+}
+
+func hubFormPredicate() predicate.Funcs {
+	return predicate.Funcs{
+		UpdateFunc:  predicate.GenerationChangedPredicate{}.Update,
+		GenericFunc: func(event.GenericEvent) bool { return false },
+	}
 }
 
 // findRegistryForTemplate maps a LynqForm to its LynqHub for watch events

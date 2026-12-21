@@ -76,6 +76,11 @@ export const ja = {
         body: '無効な行を有効にします。LynqHub の次の同期で、その行の LynqNode が作られ、リソースが適用されます。',
         hint: 'クラスターのパネルを見てください。同期すると beta-web が現れます。',
       },
+      deactivate: {
+        title: 'beta を再び無効にする',
+        body: '`beta` の行を無効にし、LynqNode の一覧を表示します。',
+        hint: '次の同期で、Lynq が `beta` の LynqNode とそのリソースを削除します。',
+      },
       insert: {
         title: '顧客を追加する',
         body: '新しい行を追加します。事前にレンダリングした結果がない行なので、Playground が Lynq のエンジンを読み込み、コントローラーと同じようにレンダリングします。出力の plan と image を確認してください。',
@@ -95,9 +100,9 @@ export const ja = {
         changeForMe: '自動で変更',
       },
       fix: {
-        title: '修正して、顧客を無効にする',
-        body: '変数を元に戻して適用します。続いて行を無効にすると、次の同期でその LynqNode とリソースが削除されます。',
-        hint: 'すべての LynqNode が Ready に戻り、acme-web が消えます。',
+        title: 'テンプレートを修正する',
+        body: '`lynqform.yaml` の `.tier` を `.plan` に戻し、ファイルを保存して適用します。',
+        hint: 'すべての LynqNode が Ready に戻ります。',
         fixForMe: '自動で修正',
       },
       blueprints: {

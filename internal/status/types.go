@@ -17,6 +17,8 @@ limitations under the License.
 package status
 
 import (
+	"cmp"
+	"maps"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -112,7 +114,8 @@ type MetricsPayload struct {
 
 // StatusUpdate represents accumulated status changes for a single LynqNode
 type StatusUpdate struct {
-	discarded bool // guarded by the manager mutex
+	discarded    bool // guarded by the manager mutex
+	flushRetries int
 
 	// Key is the LynqNode's namespaced name
 	Key client.ObjectKey
@@ -196,6 +199,26 @@ func (u *StatusUpdate) Apply(event StatusEvent) {
 		ts := payload.Timestamp
 		u.LastFullReconcileAt = &ts
 	}
+}
+
+// merge keeps the newest value of each published field and condition.
+func (u *StatusUpdate) merge(newer *StatusUpdate) {
+	u.LastEventTime = newer.LastEventTime
+	u.flushRetries = newer.flushRetries
+	u.ObservedGeneration = cmp.Or(newer.ObservedGeneration, u.ObservedGeneration)
+	u.ReadyResources = cmp.Or(newer.ReadyResources, u.ReadyResources)
+	u.FailedResources = cmp.Or(newer.FailedResources, u.FailedResources)
+	u.DesiredResources = cmp.Or(newer.DesiredResources, u.DesiredResources)
+	u.SkippedResources = cmp.Or(newer.SkippedResources, u.SkippedResources)
+	u.Metrics = cmp.Or(newer.Metrics, u.Metrics)
+	u.LastFullReconcileAt = cmp.Or(newer.LastFullReconcileAt, u.LastFullReconcileAt)
+	if newer.AppliedResources != nil {
+		u.AppliedResources = newer.AppliedResources
+	}
+	if newer.SkippedResourceIds != nil {
+		u.SkippedResourceIds = newer.SkippedResourceIds
+	}
+	maps.Copy(u.Conditions, newer.Conditions)
 }
 
 // HasChanges returns true if this update has any changes

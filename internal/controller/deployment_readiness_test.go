@@ -25,7 +25,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
+	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
 	"github.com/k8s-lynq/lynq/internal/readiness"
 )
 
@@ -63,7 +65,10 @@ func TestRegression_DeploymentReadinessAgreesAcrossControllers(t *testing.T) {
 			raw, err := runtime.DefaultUnstructuredConverter.ToUnstructured(tc.d)
 			require.NoError(t, err)
 
-			assert.Equal(t, tc.want, isDeploymentActuallyReady(tc.d), "LynqHub controller")
+			reader := fake.NewClientBuilder().WithScheme(setupTestScheme(t)).WithObjects(tc.d).Build()
+			hub := &LynqHubReconciler{APIReader: reader}
+			node := &lynqv1.LynqNode{Status: lynqv1.LynqNodeStatus{AppliedResources: []string{"Deployment/default/app@app"}}}
+			assert.Equal(t, tc.want, hub.isNodeResourcesActuallyReady(t.Context(), node), "LynqHub controller")
 			assert.Equal(t, tc.want, checker.IsReady(&unstructured.Unstructured{Object: raw}), "LynqNode controller")
 		})
 	}

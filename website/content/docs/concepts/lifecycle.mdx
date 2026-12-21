@@ -218,6 +218,8 @@ A healthy LynqNode uses the 10-minute force-reapply cycle for periodic checks. A
 
 Lynq counts a Job as Ready only when the Job reports `Complete=True`.
 
+Lynq retries failed LynqNode status writes up to three times without waiting for the next reconcile. Lynq preserves a condition’s `lastTransitionTime` when only its `reason` or `message` changes.
+
 ---
 
 ## appliedResources Format

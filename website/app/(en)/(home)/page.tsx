@@ -152,7 +152,7 @@ export default async function HomePage({ params }: { params: Promise<{ lang?: st
               href="/playground"
               className="rounded-full bg-lynq-primary px-5 py-2.5 text-sm font-medium text-[var(--lynq-primary-foreground)] hover:opacity-90"
             >
-              {t('Try the Playground')} <span aria-hidden>→</span>
+              {t('Try the guided demo')} <span aria-hidden>→</span>
             </Link>
             <Link href="/docs/quickstart" className="rounded-full border border-lynq-border bg-lynq-surface px-5 py-2.5 text-sm font-medium hover:border-lynq-primary">
               {t('Local Quick Start')}

@@ -97,7 +97,7 @@ const (
 // applyHookVerdict is what the apply hooks allow and report for this reconcile.
 type applyHookVerdict struct {
 	stale bool
-	// active is false for a node without apply hooks: nothing below applies to it.
+	// active indicates configured apply hooks or a superseded apply Job still being drained.
 	active bool
 	// allowApply: the node's resources may be applied (and orphans removed) in this reconcile.
 	allowApply bool
@@ -130,38 +130,56 @@ func nodeRevision(node *lynqv1.LynqNode) string {
 func (r *LynqNodeReconciler) driveApplyHooks(ctx context.Context, node *lynqv1.LynqNode, vars template.Variables,
 	afterApply, resourcesReady bool) (applyHookVerdict, error) {
 	hooks := node.Spec.Hooks
-	if !hooks.HasApplyHooks() {
+	hasApplyHooks := hooks.HasApplyHooks()
+	saved := node.Status.Hooks
+	inFlight := saved != nil && saved.Current != nil && saved.Current.Job != "" && saved.Current.FinishedAt == nil &&
+		(saved.Phase == lynqv1.HookPhasePreApply || saved.Phase == lynqv1.HookPhasePostApply)
+	if !hasApplyHooks && !inFlight {
 		return applyHookVerdict{}, nil
 	}
 
 	revision := nodeRevision(node)
 	hs := &lynqv1.HookStatus{}
-	if node.Status.Hooks != nil {
-		hs = node.Status.Hooks.DeepCopy()
+	if saved != nil {
+		hs = saved.DeepCopy()
+	}
+
+	verdict := applyHookVerdict{active: true}
+	// The recorded Job belongs to the old revision and may have no match in the new spec.
+	if inFlight && hs.Revision != revision {
+		outcome, requeue, err := r.waitForSupersededHook(ctx, node, hs)
+		verdict.requeue = requeue
+		if outcome == stageStale {
+			verdict.stale = true
+			return verdict, nil
+		}
+		if outcome == stageWaiting {
+			return r.finishApplyVerdict(ctx, node, hs, revision, verdict, err)
+		}
+		r.clearHookFailedMetric(node, hs)
+		hs.Current = nil
+		hs.Message = ""
+	}
+	if !hasApplyHooks {
+		hs.Phase = ""
+		return applyHookVerdict{}, r.persistHookStatus(ctx, node, hs)
 	}
 
 	r.handleRetryRequest(node, hs)
+	if hs.Revision != revision {
+		r.clearHookFailedMetric(node, hs)
+		hs.Revision = revision
+		hs.Phase = lynqv1.HookPhasePreApply
+		hs.Current = nil
+		hs.Message = ""
+	}
 
-	verdict := applyHookVerdict{active: true}
 	var err error
 	for step := 0; step < 8; step++ { // each pass makes one transition; 8 bounds a bug, not a flow
-		inFlight := hs.Current != nil && hs.Current.StartedAt != nil && hs.Current.FinishedAt == nil &&
-			(hs.Phase == lynqv1.HookPhasePreApply || hs.Phase == lynqv1.HookPhasePostApply)
-
-		// A new revision starts from PreApply, but a running hook is never interrupted: the
-		// superseded revision's Job finishes first, and that revision is then never applied.
-		if hs.Revision != revision && !inFlight {
-			r.clearHookFailedMetric(node, hs)
-			hs.Revision = revision
-			hs.Phase = lynqv1.HookPhasePreApply
-			hs.Current = nil
-			hs.Message = ""
-		}
-
 		switch hs.Phase {
 		case lynqv1.HookPhasePreApply:
 			var outcome stageOutcome
-			outcome, verdict.requeue, err = r.runHookStage(ctx, node, hs, lynqv1.HookStagePreApply, hooks.PreApply, vars, hs.Revision, "", false, hs.Revision != revision)
+			outcome, verdict.requeue, err = r.runHookStage(ctx, node, hs, lynqv1.HookStagePreApply, hooks.PreApply, vars, hs.Revision, "", false)
 			if err != nil {
 				return r.finishApplyVerdict(ctx, node, hs, revision, verdict, err)
 			}
@@ -180,14 +198,14 @@ func (r *LynqNodeReconciler) driveApplyHooks(ctx context.Context, node *lynqv1.L
 			hs.Message = ""
 
 		case lynqv1.HookPhaseApplying:
-			if !afterApply || !resourcesReady || hs.Revision != revision {
+			if !afterApply || !resourcesReady {
 				return r.finishApplyVerdict(ctx, node, hs, revision, verdict, nil)
 			}
 			hs.Phase = lynqv1.HookPhasePostApply
 
 		case lynqv1.HookPhasePostApply:
 			var outcome stageOutcome
-			outcome, verdict.requeue, err = r.runHookStage(ctx, node, hs, lynqv1.HookStagePostApply, hooks.PostApply, vars, hs.Revision, "", false, hs.Revision != revision)
+			outcome, verdict.requeue, err = r.runHookStage(ctx, node, hs, lynqv1.HookStagePostApply, hooks.PostApply, vars, hs.Revision, "", false)
 			if err != nil {
 				return r.finishApplyVerdict(ctx, node, hs, revision, verdict, err)
 			}
@@ -284,13 +302,32 @@ func (r *LynqNodeReconciler) handleRetryRequest(node *lynqv1.LynqNode, hs *lynqv
 		"Retrying %s hook '%s' (attempt %d) as requested by %s", stage, hs.Current.ID, hs.Current.Attempt, lynqv1.AnnotationRetryHooks)
 }
 
+// waitForSupersededHook observes the one Job already started before letting a newer revision proceed.
+func (r *LynqNodeReconciler) waitForSupersededHook(ctx context.Context, node *lynqv1.LynqNode, hs *lynqv1.HookStatus) (stageOutcome, time.Duration, error) {
+	run := hs.Current
+	job, stale, err := r.getHookJob(ctx, node, run.Job)
+	switch {
+	case stale:
+		return stageStale, hookPollInterval, nil
+	case errors.IsNotFound(err):
+		metrics.LynqNodeHookRunning.WithLabelValues(node.Name, node.Namespace, strings.ToLower(string(run.Stage)), run.ID).Set(0)
+		return stageDone, 0, nil
+	case err != nil:
+		return stageWaiting, 0, err
+	}
+	result, _ := r.observeHookJob(ctx, node, hs, job)
+	if result == "" {
+		return stageWaiting, hookPollInterval, nil
+	}
+	return stageDone, 0, nil
+}
+
 // runHookStage drives one stage's hooks, in order, one Job at a time. revision goes into the Job
 // names. autoRetry re-runs a failed hook under failurePolicy Fail after a backoff (delete hooks);
-// without it a failure is final for the revision (apply hooks). superseded finishes only the Job
-// in flight: a newer revision is waiting, so no further hook of this one starts.
+// without it a failure is final for the revision (apply hooks).
 func (r *LynqNodeReconciler) runHookStage(ctx context.Context, node *lynqv1.LynqNode, hs *lynqv1.HookStatus,
 	stage lynqv1.HookStage, hooks []lynqv1.THook, vars template.Variables, revision, deleteReason string,
-	autoRetry, superseded bool) (stageOutcome, time.Duration, error) {
+	autoRetry bool) (stageOutcome, time.Duration, error) {
 	logger := log.FromContext(ctx)
 
 	idx := 0
@@ -339,15 +376,12 @@ func (r *LynqNodeReconciler) runHookStage(ctx context.Context, node *lynqv1.Lynq
 		}
 		if errors.IsNotFound(err) {
 			if run.StartedAt != nil {
-				if superseded {
-					return stageDone, 0, nil
-				}
 				now := metav1.Now()
 				run.FinishedAt = &now
 				r.Recorder.Eventf(node, corev1.EventTypeWarning, "HookFailed",
 					"%s hook '%s' Job %s is missing (attempt %d)", stage, hook.ID, run.Job, run.Attempt)
-				outcome, requeue, next := r.recordHookFailure(node, hs, hook, stage, hookResultMissing,
-					now.Sub(run.StartedAt.Time).Seconds(), autoRetry, superseded, true)
+				recordHookResult(node, run, hookResultMissing, now.Sub(run.StartedAt.Time).Seconds())
+				outcome, requeue, next := r.recordHookFailure(node, hs, hook, hookResultMissing, autoRetry, true)
 				if next {
 					continue
 				}
@@ -366,7 +400,8 @@ func (r *LynqNodeReconciler) runHookStage(ctx context.Context, node *lynqv1.Lynq
 				r.Recorder.Eventf(node, corev1.EventTypeWarning, "HookFailed",
 					"%s hook '%s' could not be rendered (attempt %d): %v", stage, hook.ID, run.Attempt, renderErr.err)
 				logger.Info("Hook could not be rendered", "stage", stage, "hook", hook.ID, "error", renderErr.err)
-				outcome, requeue, next := r.recordHookFailure(node, hs, hook, stage, hookResultRenderError, 0, autoRetry, superseded, true)
+				recordHookResult(node, run, hookResultRenderError, 0)
+				outcome, requeue, next := r.recordHookFailure(node, hs, hook, hookResultRenderError, autoRetry, true)
 				if next {
 					continue
 				}
@@ -377,62 +412,16 @@ func (r *LynqNodeReconciler) runHookStage(ctx context.Context, node *lynqv1.Lynq
 		if err != nil {
 			return stageWaiting, 0, err
 		}
-		if run.StartedAt == nil {
-			// Created by an earlier reconcile whose status write was lost.
-			started := job.CreationTimestamp
-			run.StartedAt = &started
-		}
-
-		state, finishedAt := hookJobStatus(job)
-		labels := []string{node.Name, node.Namespace, strings.ToLower(string(stage)), hook.ID}
-		if state == jobRunning {
-			metrics.LynqNodeHookRunning.WithLabelValues(labels...).Set(1)
-			hs.Message = fmt.Sprintf("%s hook '%s' is running (Job %s)", stage, hook.ID, run.Job)
+		result, record := r.observeHookJob(ctx, node, hs, job)
+		switch result {
+		case "":
 			return stageWaiting, hookPollInterval, nil
-		}
-
-		run.FinishedAt = &finishedAt
-		duration := finishedAt.Sub(run.StartedAt.Time).Seconds()
-		metrics.LynqNodeHookRunning.WithLabelValues(labels...).Set(0)
-
-		// A reconcile that reads the node from a cache the outcome's status write has not reached
-		// yet sees the same finished Job again. The status it writes is the same; the event and
-		// the counters are not, so they are recorded once per Job.
-		record := r.hookOutcomes.first(job)
-		if state == jobSucceeded {
-			metrics.LynqNodeHookFailed.WithLabelValues(labels...).Set(0)
-			if record {
-				metrics.HookRunsTotal.WithLabelValues(node.Namespace, strings.ToLower(string(stage)), hook.ID, hookResultSucceeded).Inc()
-				metrics.HookDuration.WithLabelValues(strings.ToLower(string(stage)), hookResultSucceeded).Observe(duration)
-				r.Recorder.Eventf(node, corev1.EventTypeNormal, "HookSucceeded",
-					"%s hook '%s' succeeded (Job %s, attempt %d)", stage, hook.ID, run.Job, run.Attempt)
-				logger.Info("Hook succeeded", "stage", stage, "hook", hook.ID, "job", run.Job)
-			}
+		case hookResultSucceeded:
 			hs.Current = nil
 			hs.Message = ""
-			if superseded {
-				return stageDone, 0, nil
-			}
 			continue
 		}
-
-		result := hookResultFailed
-		if state == jobTimedOut {
-			result = hookResultTimeout
-		}
-		if record {
-			if state == jobTimedOut {
-				r.Recorder.Eventf(node, corev1.EventTypeWarning, "HookTimedOut",
-					"%s hook '%s' did not finish within its timeout (Job %s, attempt %d). Read its logs: kubectl logs -n %s job/%s",
-					stage, hook.ID, run.Job, run.Attempt, node.Namespace, run.Job)
-			} else {
-				r.Recorder.Eventf(node, corev1.EventTypeWarning, "HookFailed",
-					"%s hook '%s' failed (Job %s, attempt %d). Read its logs: kubectl logs -n %s job/%s",
-					stage, hook.ID, run.Job, run.Attempt, node.Namespace, run.Job)
-			}
-			logger.Info("Hook did not succeed", "stage", stage, "hook", hook.ID, "job", run.Job, "result", result)
-		}
-		outcome, requeue, next := r.recordHookFailure(node, hs, hook, stage, result, duration, autoRetry, superseded, record)
+		outcome, requeue, next := r.recordHookFailure(node, hs, hook, result, autoRetry, record)
 		if next {
 			continue
 		}
@@ -441,6 +430,66 @@ func (r *LynqNodeReconciler) runHookStage(ctx context.Context, node *lynqv1.Lynq
 
 	hs.Current = nil
 	return stageDone, 0, nil
+}
+
+// observeHookJob records the outcome of the current Job. An empty result means it is still running.
+func (r *LynqNodeReconciler) observeHookJob(ctx context.Context, node *lynqv1.LynqNode, hs *lynqv1.HookStatus, job *batchv1.Job) (string, bool) {
+	run := hs.Current
+	stage := run.Stage
+	if run.StartedAt == nil {
+		// Created by an earlier reconcile whose status write was lost.
+		run.StartedAt = &job.CreationTimestamp
+	}
+	state, finishedAt := hookJobStatus(job)
+	labels := []string{node.Name, node.Namespace, strings.ToLower(string(stage)), run.ID}
+	if state == jobRunning {
+		metrics.LynqNodeHookRunning.WithLabelValues(labels...).Set(1)
+		hs.Message = fmt.Sprintf("%s hook '%s' is running (Job %s)", stage, run.ID, run.Job)
+		return "", false
+	}
+
+	run.FinishedAt = &finishedAt
+	metrics.LynqNodeHookRunning.WithLabelValues(labels...).Set(0)
+	// A stale node can still point to a finished Job whose outcome was already announced.
+	record := r.hookOutcomes.first(job)
+	logger := log.FromContext(ctx)
+	result := hookResultFailed
+	switch state {
+	case jobSucceeded:
+		result = hookResultSucceeded
+		metrics.LynqNodeHookFailed.WithLabelValues(labels...).Set(0)
+		if record {
+			r.Recorder.Eventf(node, corev1.EventTypeNormal, "HookSucceeded",
+				"%s hook '%s' succeeded (Job %s, attempt %d)", stage, run.ID, run.Job, run.Attempt)
+			logger.Info("Hook succeeded", "stage", stage, "hook", run.ID, "job", run.Job)
+		}
+	case jobTimedOut:
+		result = hookResultTimeout
+		if record {
+			r.Recorder.Eventf(node, corev1.EventTypeWarning, "HookTimedOut",
+				"%s hook '%s' did not finish within its timeout (Job %s, attempt %d). Read its logs: kubectl logs -n %s job/%s",
+				stage, run.ID, run.Job, run.Attempt, node.Namespace, run.Job)
+		}
+	case jobFailed:
+		if record {
+			r.Recorder.Eventf(node, corev1.EventTypeWarning, "HookFailed",
+				"%s hook '%s' failed (Job %s, attempt %d). Read its logs: kubectl logs -n %s job/%s",
+				stage, run.ID, run.Job, run.Attempt, node.Namespace, run.Job)
+		}
+	}
+	if record {
+		recordHookResult(node, run, result, finishedAt.Sub(run.StartedAt.Time).Seconds())
+		if state != jobSucceeded {
+			logger.Info("Hook did not succeed", "stage", stage, "hook", run.ID, "job", run.Job, "result", result)
+		}
+	}
+	return result, record
+}
+
+func recordHookResult(node *lynqv1.LynqNode, run *lynqv1.HookRun, result string, duration float64) {
+	stage := strings.ToLower(string(run.Stage))
+	metrics.HookRunsTotal.WithLabelValues(node.Namespace, stage, run.ID, result).Inc()
+	metrics.HookDuration.WithLabelValues(stage, result).Observe(duration)
 }
 
 func (r *LynqNodeReconciler) getHookJob(ctx context.Context, node *lynqv1.LynqNode, name string) (*batchv1.Job, bool, error) {
@@ -471,15 +520,12 @@ func (r *LynqNodeReconciler) getHookJob(ctx context.Context, node *lynqv1.LynqNo
 // recordHookFailure records a run of hs.Current that did not succeed and applies the hook's
 // failurePolicy. next is true when the stage goes on with its next hook (failurePolicy Ignore).
 func (r *LynqNodeReconciler) recordHookFailure(node *lynqv1.LynqNode, hs *lynqv1.HookStatus, hook lynqv1.THook,
-	stage lynqv1.HookStage, result string, duration float64, autoRetry, superseded, record bool) (outcome stageOutcome, requeue time.Duration, next bool) {
+	result string, autoRetry, record bool) (outcome stageOutcome, requeue time.Duration, next bool) {
 	run := hs.Current
+	stage := run.Stage
 	stageLabel := strings.ToLower(string(stage))
 	labels := []string{node.Name, node.Namespace, stageLabel, hook.ID}
 	metrics.LynqNodeHookRunning.WithLabelValues(labels...).Set(0)
-	if record {
-		metrics.HookRunsTotal.WithLabelValues(node.Namespace, stageLabel, hook.ID, result).Inc()
-		metrics.HookDuration.WithLabelValues(stageLabel, result).Observe(duration)
-	}
 
 	if hook.FailurePolicy == lynqv1.HookFailurePolicyIgnore {
 		if record {
@@ -487,9 +533,6 @@ func (r *LynqNodeReconciler) recordHookFailure(node *lynqv1.LynqNode, hs *lynqv1
 		}
 		metrics.LynqNodeHookFailed.WithLabelValues(labels...).Set(0)
 		hs.Current = nil
-		if superseded {
-			return stageDone, 0, false
-		}
 		return stageWaiting, 0, true
 	}
 
@@ -764,7 +807,7 @@ func (r *LynqNodeReconciler) driveDeleteHooks(ctx context.Context, node *lynqv1.
 	for step := 0; step < 4; step++ {
 		switch hs.Phase {
 		case lynqv1.HookPhasePreDelete:
-			outcome, wait, err := r.runHookStage(ctx, node, hs, lynqv1.HookStagePreDelete, hooks.PreDelete, vars, revision, reason, true, false)
+			outcome, wait, err := r.runHookStage(ctx, node, hs, lynqv1.HookStagePreDelete, hooks.PreDelete, vars, revision, reason, true)
 			if outcome == stageStale {
 				return false, wait, nil
 			}
@@ -781,7 +824,7 @@ func (r *LynqNodeReconciler) driveDeleteHooks(ctx context.Context, node *lynqv1.
 			hs.Phase = lynqv1.HookPhasePostDelete
 			hs.Current = nil
 		case lynqv1.HookPhasePostDelete:
-			outcome, wait, err := r.runHookStage(ctx, node, hs, lynqv1.HookStagePostDelete, hooks.PostDelete, vars, revision, reason, true, false)
+			outcome, wait, err := r.runHookStage(ctx, node, hs, lynqv1.HookStagePostDelete, hooks.PostDelete, vars, revision, reason, true)
 			if outcome == stageStale {
 				return false, wait, nil
 			}

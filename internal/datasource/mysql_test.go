@@ -27,6 +27,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSQLAddress(t *testing.T) {
+	for _, tt := range []struct {
+		host string
+		want string
+	}{
+		{"db", "db:3306"},
+		{"10.0.0.1", "10.0.0.1:3306"},
+		{"::1", "[::1]:3306"},
+		{"[::1]", "[::1]:3306"},
+	} {
+		t.Run(tt.host, func(t *testing.T) {
+			require.Equal(t, tt.want, sqlAddress(Config{Host: tt.host, Port: 3306}))
+		})
+	}
+}
+
 func TestNewMySQLAdapter(t *testing.T) {
 	tests := []struct {
 		name    string

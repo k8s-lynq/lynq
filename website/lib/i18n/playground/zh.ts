@@ -76,6 +76,11 @@ export const zh = {
         body: '把未启用的那一行启用。LynqHub 下一次同步时，Lynq 会为它创建 LynqNode 并应用资源。',
         hint: '留意集群面板，同步后会出现 beta-web。',
       },
+      deactivate: {
+        title: '再次停用 beta',
+        body: '停用 `beta` 这一行，然后列出 LynqNode。',
+        hint: '下次同步时，Lynq 会删除 `beta` 对应的 LynqNode 及其资源。',
+      },
       insert: {
         title: '添加一个客户',
         body: '插入一行新数据。示例没有预先渲染这一行，所以 Playground 会加载 Lynq 的引擎，像控制器那样渲染它。看看输出中的 plan 和 image。',
@@ -95,9 +100,9 @@ export const zh = {
         changeForMe: '帮我修改',
       },
       fix: {
-        title: '改回来，再停用一个客户',
-        body: '把变量改回来并应用，然后停用一行。下一次同步时，它的 LynqNode 和资源就会删除。',
-        hint: '所有 LynqNode 重新变为 Ready，acme-web 已删除。',
+        title: '修复模板',
+        body: '在 `lynqform.yaml` 中把 `.tier` 改回 `.plan`，保存文件后应用。',
+        hint: '所有 LynqNode 都恢复为 Ready。',
         fixForMe: '帮我修复',
       },
       blueprints: {
