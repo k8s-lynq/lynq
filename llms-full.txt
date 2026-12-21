@@ -8227,7 +8227,7 @@ Run the Dashboard on your local machine and connect to a cluster using your exis
 ```bash
 docker run -d \
   --name lynq-dashboard \
-  -p 8080:8080 \
+  -p 127.0.0.1:8080:8080 \
   -v ~/.kube/config:/kubeconfig:ro \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \
   /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig
@@ -8240,6 +8240,7 @@ mounted file's path.
 Open `http://localhost:8080` in your browser.
 
 In local mode, the Dashboard accepts only `localhost`, `127.0.0.1` or `[::1]` as the HTTP Host.
+The Host check does not authenticate requests.
 Requests that change state require `Content-Type: application/json`. If one of these requests
 includes an `Origin` header, it must match the request's scheme, host and port.
 
@@ -8250,7 +8251,7 @@ To use a specific context from a kubeconfig with multiple clusters:
 ```bash
 docker run -d \
   --name lynq-dashboard \
-  -p 8080:8080 \
+  -p 127.0.0.1:8080:8080 \
   -v ~/.kube/config:/kubeconfig:ro \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \
   /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig -context my-cluster-context
@@ -8287,7 +8288,7 @@ current-context: proxy
 users: []
 EOF
 
-docker run --rm -p 8080:8080 \
+docker run --rm -p 127.0.0.1:8080:8080 \
   -v /tmp/lynq-proxy.kubeconfig:/app/.kube/config:ro \
   -e KUBECONFIG=/app/.kube/config \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \
@@ -12359,6 +12360,8 @@ If the LynqHub would reject a row or a row-form pair, `lynq render` skips it and
 | `--namespace` | namespace of the LynqHub when its manifest sets none (default `default`). LynqNodes, and resources without `targetNamespace`, go here |
 | `-o` | `yaml` (default): the objects. `json`: the full result, including dependency levels, inactive rows and errors |
 
+`lynq render` prints a note to stderr and ignores any LynqForm with an explicit namespace different from the LynqHub's. A LynqForm without a namespace is treated as belonging to the LynqHub's namespace.
+
 ## What it does not show [#what-it-does-not-show]
 
 - **Apply-time metadata.** On apply Lynq adds an ownerReference (or tracking labels for cross-namespace resources and Namespaces) and its own annotations such as `lynq.sh/applied-hash`. `lynq render` shows the object before that.
@@ -12368,7 +12371,7 @@ If the LynqHub would reject a row or a row-form pair, `lynq render` skips it and
 
 ## Exit status [#exit-status]
 
-With `-o yaml` (the default): `0` when every object rendered, `1` when a resource failed to render or would be skipped because a dependency failed (`skipOnDependencyFailure`, default true). Each of those is printed as a `#` comment in place of the object.
+With `-o yaml` (the default), `lynq render` prints the objects it could render, then exits with `1` if a row or row-form pair was skipped, a resource failed to render, or a failed dependency caused a resource to be skipped (`skipOnDependencyFailure`, default true). It prints each reason in a `#` comment. Otherwise it exits with `0`.
 
 With `-o json`: `0` whenever the result was printed. Errors are fields of the result, so check them yourself in CI.
 
