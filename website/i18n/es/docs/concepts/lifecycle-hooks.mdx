@@ -1,7 +1,7 @@
 ---
 title: "Hooks de ciclo de vida"
 description: "Ejecuta un Job antes o después de aplicar un cambio en un LynqNode, y antes o después de limpiar sus recursos: migraciones, smoke tests y limpieza de lo que queda fuera del clúster."
-source: "86b3d4826014"
+source: "3762ad4f80fd"
 ---
 {/* Design: docs/design/lifecycle-hooks.md */}
 
@@ -144,7 +144,7 @@ Entre las [reglas de alerta](/docs/operate/monitoring#alerting) están `LynqHook
   eliminación) hasta que termina bien, lo reintentas, lo omites o lo cambias a `Ignore`.
 - **Un hook de aplicación en ejecución bloquea la siguiente revisión.** Lynq espera a que termine
   el Job antes de iniciar la siguiente revisión, aunque esta elimine todos los hooks de aplicación.
-  Lynq también espera si creó el Job y no pudo registrarlo en `status.hooks`.
+  Lynq registra el nombre del Job en `status.hooks` antes de crearlo.
 - **`postApply` puede empezar mientras el pod antiguo se está cerrando.** Ready significa que los pods nuevos están
   listos, no que todos los Services hayan dejado de enviar tráfico a los antiguos. Un smoke test necesita su propio
   tiempo máximo (`wget -T 5`); si no, una petición al pod que se está cerrando puede agotar el

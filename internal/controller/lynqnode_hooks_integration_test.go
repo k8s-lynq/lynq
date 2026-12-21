@@ -136,7 +136,8 @@ var _ = Describe("LynqNode lifecycle hooks", func() {
 			By("creating a node whose form runs a migration before each revision")
 			newNode(&lynqv1.LifecycleHooks{PreApply: []lynqv1.THook{migrate()}})
 
-			By("reconciling: the migration Job starts and the ConfigMap is held back")
+			By("recording the migration Job name and starting it on the next reconcile")
+			reconcile()
 			reconcile()
 			node := getNode()
 			Expect(node.Status.Hooks).NotTo(BeNil())
@@ -159,6 +160,7 @@ var _ = Describe("LynqNode lifecycle hooks", func() {
 
 		It("degrades the node and keeps the revision out when the migration fails", func() {
 			newNode(&lynqv1.LifecycleHooks{PreApply: []lynqv1.THook{migrate()}})
+			reconcile()
 			reconcile()
 			finishJob(getNode().Status.Hooks.Current.Job, false)
 

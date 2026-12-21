@@ -76,11 +76,11 @@ stateDiagram-v2
 
 - **Nothing is applied during PreApply**, not even drift correction: only the new revision can be
   rendered, and rolling it out before the migration defeats the hook.
-- **A running apply hook gates the next revision.** Lynq checks `status.hooks.current.job` and
-  lists the node's Jobs through the API server before applying. A running `preApply` or
-  `postApply` Job owned by the node and labeled for an earlier revision blocks the next
-  revision even if the Job was never recorded in status. Once those Jobs finish, Lynq
-  starts the latest revision from PreApply or applies it directly if it has no apply hooks.
+- **A running apply hook gates the next revision.** Lynq records the Job name in
+  `status.hooks.current.job` before creating the Job on the next reconcile. It looks up that Job
+  before starting a newer revision, even if the new revision removes every apply hook.
+  Once the Job finishes, or if it never started, Lynq starts the latest revision from PreApply
+  or applies it directly if it has no apply hooks.
 - **A failed apply hook stays failed for that revision.** Lynq does not re-create the Job. A new
   revision, or a retry request, runs it again (see Observability).
 - **A hook that cannot be rendered is a failed run**, recorded with result `render-error` and no
@@ -144,6 +144,8 @@ status:
 
 - Written on transitions only, patched directly rather than through the batched `StatusManager`: the
   next reconcile must act on it, and an unchanged phase writes nothing.
+- An apply run initially has a Job name and no `startedAt`. If creation succeeded but the
+  start time was lost, Lynq adopts the existing Job by name.
 - Job names are deterministic (`{node}-{stage}-{id}-{revision}[-{attempt}]`, shortened with a hash
   past 63 characters). If a Job appears between lookup and creation, `AlreadyExists` lets the
   controller pick up that Job. A stale status can still find a finished Job and record its outcome.

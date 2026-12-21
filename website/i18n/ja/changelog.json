@@ -6,7 +6,7 @@
   "With `deletionPolicy: Retain`, Lynq removes only the LynqNode owner reference and preserves references to other owners.": "`deletionPolicy: Retain` では、Lynq は対象の LynqNode への所有者参照だけを削除し、ほかの所有者への参照は残します。",
   "Lynq reports invalid resource IDs or missing dependencies as `InvalidDependencies` and reserves `DependencyCycle` for cycles.": "Lynq は無効なリソース ID や存在しない依存先を `InvalidDependencies` として報告します。`DependencyCycle` は循環依存にだけ使います。",
   "Lynq waits for a running apply hook Job before starting the next revision, even if the new revision removes the hook.": "次のリビジョンで適用時のフックを削除しても、Lynq は実行中の Job が終わってから次のリビジョンを開始するようになりました。",
-  "Lynq waits for apply hook Jobs from earlier revisions to finish even if it could not record them in LynqNode status.": "Lynq は、以前のリビジョンの適用時のフックを LynqNode の status に記録できなかった場合も、Job が終わるまで待つようになりました。",
+  "Lynq records apply hook Job names before creation so a failed status update cannot let the next revision overlap a running hook.": "Lynq は適用時のフックの Job 名を作成前に記録するようになりました。status の更新に失敗しても、実行中のフックと次のリビジョンは重なりません。",
   "The Dashboard looks up resource policies in the LynqNode's namespace, so same-named LynqForms in different namespaces show their own policies.": "Dashboard は LynqNode と同じ Namespace でリソースポリシーを調べます。異なる Namespace に同名の LynqForm があっても、それぞれのポリシーを表示します。",
   "The Dashboard builds topology and filters by LynqForm without scanning every edge for each node.": "Dashboard はトポロジーを構築したり LynqForm で絞り込んだりする際、ノードごとにすべての接続を走査する処理を省きます。",
   "Overview and topology show rolling or recovering LynqNodes as Pending. Failed resources or a True Conflicted or Degraded condition take precedence over Ready.": "Overview とトポロジーは、ロールアウト中または復旧中の LynqNode を Pending と表示します。失敗したリソースがある場合や Conflicted または Degraded 条件が True の場合は、Ready よりもそちらを優先します。",

@@ -16,7 +16,7 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - With `deletionPolicy: Retain`, Lynq removes only the LynqNode owner reference and preserves references to other owners.
 - Lynq reports invalid resource IDs or missing dependencies as `InvalidDependencies` and reserves `DependencyCycle` for cycles.
 - Lynq waits for a running apply hook Job before starting the next revision, even if the new revision removes the hook.
-- Lynq waits for apply hook Jobs from earlier revisions to finish even if it could not record them in LynqNode status.
+- Lynq records apply hook Job names before creation so a failed status update cannot let the next revision overlap a running hook.
 - A LynqNode that holds a `maxSkew` slot can use it to apply a correction from its database row. Other nodes still wait for a free slot.
 - The LynqHub reports when the API server accepts a deletion request. It skips terminating nodes and emits one `NodeDeletionFailed` warning per sync with failures.
 - The LynqHub skips every pair that generates the same LynqNode name and reports the collision in `InvalidDatasourceRows`.
