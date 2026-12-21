@@ -1,7 +1,7 @@
 ---
 title: "컨트롤러 리소스 산정"
 description: "실측 사용량(LynqNode 300개 이상에서 CPU 100m 미만, 메모리 120 MB 미만)을 기준으로 Lynq 컨트롤러 Pod의 CPU와 메모리를 정하고, 사용량이 관리하는 오브젝트 수를 따라 늘어나는 이유를 알아봅니다."
-source: "76fba87880cf"
+source: "dc3202a7f9d8"
 ---
 컨트롤러 Pod의 `requests`와 `limits`는 Lynq가 관리하는 오브젝트 수에 맞춰 정합니다. 이 문서에서는 CPU와 메모리를 좌우하는 요인을 설명하고 권장값을 표로 제시합니다.
 
@@ -27,7 +27,7 @@ source: "76fba87880cf"
 
 CPU는 강제 재적용 때(`ForceReapplyInterval`, 10분마다)와 LynqForm이 바뀐 직후에 잠깐 치솟았다가 유휴 수준으로 돌아옵니다. 그 사이의 reconcile은 hash가 같아 쓰기를 하지 않으므로 비용이 거의 들지 않습니다. [아키텍처 › 드리프트 교정](/docs/concepts/how-it-works#drift-correction)을 참고하세요.
 
-메모리는 controller-runtime의 informer 캐시에 있는 관리 대상 오브젝트 수에 비례합니다. 오브젝트 수가 그대로면 메모리도 거의 일정합니다.
+메모리 사용량은 컨트롤러가 감시하는 오브젝트 수와 오브젝트마다 캐시하는 데이터의 크기에 따라 달라집니다. 공유 클러스터에서는 Lynq가 관리하지 않아도 감시하는 오브젝트라면 캐시에 들어갑니다.
 
 ## 리소스를 이렇게 쓰는 이유 [#why-lynq-uses-resources-this-way]
 
@@ -47,9 +47,9 @@ CPU 사용량은 순간적으로 치솟습니다. LynqHub가 동기화할 때(`s
 
 ### 메모리: 컨트롤러 캐시 [#memory-the-controller-cache]
 
-controller-runtime은 컨트롤러가 watch하는 Kubernetes 오브젝트를 모두 메모리에 캐시합니다. 덕분에 읽기는 대부분 API 호출 없이 처리됩니다. 메모리의 대부분은 이 캐시가 차지하며, LynqNode 수가 아니라 관리하는 전체 오브젝트 수에 비례해 커집니다.
+Lynq는 Namespace, ServiceAccount, Service, ConfigMap, Secret, PersistentVolumeClaim, CronJob, PodDisruptionBudget, NetworkPolicy의 메타데이터만 캐시합니다. Deployment, StatefulSet, DaemonSet, Job, Ingress, HorizontalPodAutoscaler는 상태 변경 시 reconcile할 수 있도록 전체를 캐시합니다.
 
-벤치마크 환경(LynqNode 220개, 관리 대상 오브젝트 약 1,025개)의 캐시 내용은 다음과 같습니다.
+아래 표는 메타데이터 감시를 도입하기 전에 측정한 값입니다. 실제 클러스터에서 메모리 사용량을 측정한 뒤 한도를 설정하세요.
 
 | 캐시 내용 | LynqNode 5개(추정) | LynqNode 220개(실측) |
 |----------------|-----------------|---------------------|
@@ -58,10 +58,6 @@ controller-runtime은 컨트롤러가 watch하는 Kubernetes 오브젝트를 모
 | LynqHub와 LynqForm CR | 약 50 KB | 약 50 KB |
 | Go 런타임과 컨트롤러 오버헤드 | 약 20\~30 MB | 약 20\~30 MB |
 | **합계** | **약 20\~30 MB** | **약 100\~140 MB** |
-
-캐시에 있는 Kubernetes 오브젝트는 역직렬화된 Go 구조체이고, 하나에 약 70~110 KB입니다. 1,025개 × 약 100 KB는 약 100 MB로, 실측 범위와 일치합니다.
-
-메모리는 순간적으로 치솟지 않습니다. 캐시가 다 채워지면 일정하게 유지되고, 관리하는 오브젝트가 늘어날 때만 함께 늘어납니다.
 
 ## 권장값 [#sizing-table]
 
@@ -117,7 +113,7 @@ containers:
 
 ## 규모별 예상 사용량 [#scaling-projection]
 
-메모리는 관리하는 전체 오브젝트 수를 따라갑니다. 이 수는 LynqForm마다 LynqNode 수와 정의한 리소스 수를 곱한 뒤 모두 더한 값입니다.
+이 추정치는 전체 오브젝트를 캐시하던 시기의 벤치마크에 기반합니다. 초기 참고값으로 삼고, 실제 클러스터에서 감시하는 오브젝트를 기준으로 메모리를 측정하세요. 전체 관리 대상 오브젝트 수는 LynqForm별로 LynqNode 수와 정의한 리소스 수를 곱해 더한 값입니다.
 
 ```
 total_managed = Σ (node_count_per_form × resources_per_form)

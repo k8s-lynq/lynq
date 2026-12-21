@@ -259,6 +259,26 @@ var _ = Describe("LynqNode lifecycle (envtest)", func() {
 			Entry("Retain, cross namespace", lynqv1.DeletionPolicyRetain, true),
 		)
 
+		It("preserves another controller's owner reference on a retained resource", func() {
+			child := envChild{id: "shared", policy: lynqv1.DeletionPolicyRetain}
+			node := h.createNode(nodeName, uid, withChildren([]envChild{child}, "v1"))
+			otherOwner := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "other-owner", Namespace: h.ns}}
+			Expect(k8sClient.Create(h.ctx, otherOwner)).To(Succeed())
+			otherRef := *metav1.NewControllerRef(otherOwner, corev1.SchemeGroupVersion.WithKind("ConfigMap"))
+			cm := getConfigMap(h.ctx, h.ns, nameOf(child))
+			cm.OwnerReferences = []metav1.OwnerReference{
+				{APIVersion: lynqv1.GroupVersion.String(), Kind: "LynqNode", Name: node.Name, UID: node.UID},
+				otherRef,
+			}
+			Expect(k8sClient.Update(h.ctx, cm)).To(Succeed())
+
+			h.updateNode(nodeName, withChildren(nil, "v1"))
+
+			cm = getConfigMap(h.ctx, h.ns, nameOf(child))
+			Expect(cm.Labels).To(HaveKeyWithValue(apply.LabelOrphaned, apply.OrphanedLabelValue))
+			Expect(cm.OwnerReferences).To(ConsistOf(otherRef))
+		})
+
 		DescribeTable("deletes a removed resource of a kind outside the core and apps groups",
 			func(apiVersion, kind string, set func(*lynqv1.LynqNodeSpec, []lynqv1.TResource), spec map[string]interface{}) {
 				res := func(id, name string) lynqv1.TResource {

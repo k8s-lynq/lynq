@@ -45,7 +45,9 @@ removes what a LynqForm no longer names. Code: `internal/apply/ssa.go`, `reconci
 - The watches cover every typed resource kind, by ownerReference (`Owns`) and by tracking label
   (`Watches`). They fire on generation changes, on annotation changes outside `lynq.sh/`, and on
   readiness-relevant status of Deployments, StatefulSets, DaemonSets, Jobs, Ingresses and HPAs.
-  Hook Jobs rely on the Job case. Other status updates are dropped.
+  Hook Jobs rely on the Job case. These six kinds are watched as full objects for their status.
+  Namespace, ServiceAccount, Service, ConfigMap, Secret, PersistentVolumeClaim, CronJob,
+  PodDisruptionBudget and NetworkPolicy use metadata-only watches.
 - The force-reapply is an SSA apply. Under `conflictPolicy: Stuck` it takes back only fields no
   other manager owns. `kubectl scale` records no field manager on the Deployment and is reverted;
   `kubectl patch` and `kubectl edit` record their own, so the re-apply conflicts and the edit stays
@@ -89,9 +91,10 @@ removes what a LynqForm no longer names. Code: `internal/apply/ssa.go`, `reconci
   there is no name to look up.
 - The deletion policy of an orphan comes from its `lynq.sh/deletion-policy` annotation: the resource
   is gone from the LynqForm, so nothing else records it.
-- `Retain` removes the tracking and adds `lynq.sh/orphaned: "true"`, `lynq.sh/orphaned-at` and
-  `lynq.sh/orphaned-reason` (`RemovedFromTemplate` or `LynqNodeDeleted`). Adding the resource back
-  to the LynqForm removes the markers.
+- `Retain` removes the LynqNode's tracking labels and owner reference and preserves other owner
+  references. It adds `lynq.sh/orphaned: "true"`, `lynq.sh/orphaned-at` and `lynq.sh/orphaned-reason`
+  (`RemovedFromTemplate` or `LynqNodeDeleted`). Adding the resource back to the LynqForm removes
+  the markers.
 - A failed cleanup keeps its key, emits `OrphanCleanupFailed` and is retried on the next reconcile.
   Cleanup uses the recorded API version. Legacy keys fall back to `getAPIVersionForKind`.
 - Deleting a LynqNode cleans up each resource by its deletion policy, for at most 30 seconds, then

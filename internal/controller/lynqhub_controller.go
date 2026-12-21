@@ -457,7 +457,7 @@ func (r *LynqHubReconciler) queryDatabase(ctx context.Context, registry *lynqv1.
 	}
 	if ref != nil {
 		secret := &corev1.Secret{}
-		if err := r.Get(ctx, types.NamespacedName{
+		if err := r.uncachedReader().Get(ctx, types.NamespacedName{
 			Name:      ref.Name,
 			Namespace: registry.Namespace,
 		}, secret); err != nil {

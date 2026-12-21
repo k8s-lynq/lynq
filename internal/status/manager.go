@@ -404,6 +404,7 @@ var knownDegradedReasons = []string{
 	"ResourcesNotReady",
 	"TemplateRenderError",
 	"DependencyCycle",
+	"InvalidDependencies",
 	"VariablesBuildError",
 	"HookFailed",
 }

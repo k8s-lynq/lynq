@@ -29,6 +29,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
+	"github.com/k8s-lynq/lynq/internal/render"
 	"github.com/k8s-lynq/lynq/internal/status"
 	"github.com/k8s-lynq/lynq/internal/template"
 )
@@ -480,18 +481,12 @@ func TestRenderUnstructured_NoTemplates(t *testing.T) {
 		},
 	}
 
-	scheme := runtime.NewScheme()
-	r := &LynqNodeReconciler{
-		Client: fake.NewClientBuilder().WithScheme(scheme).Build(),
-		Scheme: scheme,
-	}
-	ctx := context.Background()
 	engine := template.NewEngine()
 	vars := template.BuildVariables("test-uid", "https://example.com", "true", map[string]string{})
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := r.renderUnstructured(ctx, tt.data, engine, vars, "Deployment", nil)
+			got, err := render.Unstructured(tt.data, engine, vars, "Deployment", nil)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 		})
@@ -500,12 +495,6 @@ func TestRenderUnstructured_NoTemplates(t *testing.T) {
 
 // TestRenderUnstructured_TypedFunctions tests type conversion using int, float, bool template functions
 func TestRenderUnstructured_TypedFunctions(t *testing.T) {
-	scheme := runtime.NewScheme()
-	r := &LynqNodeReconciler{
-		Client: fake.NewClientBuilder().WithScheme(scheme).Build(),
-		Scheme: scheme,
-	}
-	ctx := context.Background()
 	engine := template.NewEngine()
 
 	tests := []struct {
@@ -616,7 +605,7 @@ func TestRenderUnstructured_TypedFunctions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := r.renderUnstructured(ctx, tt.data, engine, tt.vars, tt.resourceKind, nil)
+			got, err := render.Unstructured(tt.data, engine, tt.vars, tt.resourceKind, nil)
 			require.NoError(t, err)
 
 			// Extract value based on checkField path

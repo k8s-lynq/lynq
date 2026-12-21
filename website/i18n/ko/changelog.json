@@ -1,4 +1,10 @@
 {
+  "Lynq reuses the live object from apply to check readiness, saving one API read per resource waiting for readiness.": "Lynq는 적용 과정에서 얻은 실제 오브젝트로 Ready 상태를 확인해, Ready를 기다리는 리소스당 API 조회를 한 번 줄입니다.",
+  "Lynq watches only metadata for resources such as Secret and ConfigMap, reducing cache memory in shared clusters.": "Lynq는 Secret, ConfigMap 등의 메타데이터만 감시해 공유 클러스터에서 캐시 메모리 사용량을 줄입니다.",
+  "Lynq frees cached renders when resources are removed from a LynqForm.": "LynqForm에서 리소스를 제거하면 Lynq가 해당 렌더링 결과를 캐시에서 지웁니다.",
+  "Lynq calculates rollout status without deep-copying every LynqNode of the form.": "Lynq는 LynqForm에 속한 LynqNode 전체를 깊은 복사하지 않고 롤아웃 상태를 계산합니다.",
+  "With `deletionPolicy: Retain`, Lynq removes only the LynqNode owner reference and preserves references to other owners.": "`deletionPolicy: Retain`을 설정하면 Lynq는 해당 LynqNode의 소유자 참조만 제거하고 다른 소유자 참조는 유지합니다.",
+  "Lynq reports invalid resource IDs or missing dependencies as `InvalidDependencies` and reserves `DependencyCycle` for cycles.": "Lynq는 잘못된 리소스 ID나 존재하지 않는 의존성을 `InvalidDependencies`로 보고하고, 순환 의존성에만 `DependencyCycle`을 사용합니다.",
   "Lynq waits for a running apply hook Job before starting the next revision, even if the new revision removes the hook.": "다음 리비전에서 적용 훅을 제거해도 Lynq는 실행 중인 Job이 끝난 뒤에 다음 리비전을 시작합니다.",
   "The Dashboard looks up resource policies in the LynqNode's namespace, so same-named LynqForms in different namespaces show their own policies.": "대시보드는 LynqNode와 같은 네임스페이스에서 리소스 정책을 조회합니다. 다른 네임스페이스에 이름이 같은 LynqForm이 있어도 각각의 정책이 표시됩니다.",
   "The Dashboard builds topology and filters by LynqForm without scanning every edge for each node.": "대시보드는 토폴로지를 구성하거나 LynqForm으로 필터링할 때 노드마다 모든 연결을 다시 탐색하지 않습니다.",

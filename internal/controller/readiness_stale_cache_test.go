@@ -18,8 +18,8 @@ limitations under the License.
 //
 // # Rollout Detection Behind a Stale Cache
 //
-// In production the Applier's pre-apply read comes from the informer cache, while its write
-// goes to the API server. When the cache has not yet seen an external edit, the .spec
+// With a cached client, the Applier's pre-apply read can lag behind the API server.
+// When the cache has not yet seen an external edit, the .spec
 // comparison alone can miss a rollout Lynq starts: a force-reapply that reverts drift the cache
 // never saw compares the old cached spec to an identical response. The generation closes that
 // gap — one write moves it by at most one, so a jump of two or more past the cached read is
@@ -65,7 +65,7 @@ func (c *staleCacheClient) Get(ctx context.Context, key client.ObjectKey, obj cl
 }
 
 // freezeApplierCache makes the Applier's pre-apply reads of the Deployment return its current
-// state until catchUp is called, while the readiness checks keep reading the live cluster.
+// state until catchUp is called. Writes still return the live server state.
 func (s *readinessScenario) freezeApplierCache() (catchUp func()) {
 	s.t.Helper()
 	frozen := &unstructured.Unstructured{}

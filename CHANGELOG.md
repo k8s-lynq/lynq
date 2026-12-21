@@ -9,6 +9,12 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - The Dashboard API now requires `namespace` on `GET /api/v1/events`. Requests without it return HTTP 400.
 
 ### Fixed
+- Lynq reuses the live object from apply to check readiness, saving one API read per resource waiting for readiness.
+- Lynq watches only metadata for resources such as Secret and ConfigMap, reducing cache memory in shared clusters.
+- Lynq frees cached renders when resources are removed from a LynqForm.
+- Lynq calculates rollout status without deep-copying every LynqNode of the form.
+- With `deletionPolicy: Retain`, Lynq removes only the LynqNode owner reference and preserves references to other owners.
+- Lynq reports invalid resource IDs or missing dependencies as `InvalidDependencies` and reserves `DependencyCycle` for cycles.
 - Lynq waits for a running apply hook Job before starting the next revision, even if the new revision removes the hook.
 - A LynqNode that holds a `maxSkew` slot can use it to apply a correction from its database row. Other nodes still wait for a free slot.
 - The LynqHub reports when the API server accepts a deletion request. It skips terminating nodes and emits one `NodeDeletionFailed` warning per sync with failures.

@@ -1,4 +1,9 @@
 {
+  "A resource ID is missing or duplicated, or a dependency refers to a resource that does not exist. Nothing is applied.": "Eine Ressourcen-ID fehlt oder ist doppelt, oder eine Abhängigkeit verweist auf eine nicht vorhandene Ressource. Lynq wendet keine Ressourcen an.",
+  "Use the condition message to fix the resource IDs or `dependIds` in the LynqForm.": "Korrigiere anhand der Condition-Meldung die Ressourcen-IDs oder `dependIds` in der LynqForm.",
+  "The dependency graph could not be built. See `InvalidDependencies` or `DependencyCycle` for details.": "Der Abhängigkeitsgraph ließ sich nicht erstellen. Details stehen unter `InvalidDependencies` oder `DependencyCycle`.",
+  "The resources could not be put in dependency order.": "Die Ressourcen ließen sich nicht in Abhängigkeitsreihenfolge bringen.",
+  "See the Degraded condition for the dependency error.": "Den Abhängigkeitsfehler findest du in der Degraded-Condition.",
   "1 while a lifecycle hook Job of a LynqNode is running (0 otherwise)": "1, solange ein Lifecycle-Hook-Job eines LynqNodes läuft, sonst 0",
   "1 while a lifecycle hook of a LynqNode has failed (0 otherwise)": "1, wenn ein Lifecycle-Hook eines LynqNodes fehlgeschlagen ist, sonst 0",
   "A [lifecycle hook](/docs/concepts/lifecycle-hooks) Job failed or timed out under `failurePolicy: Fail`. A failed `preApply` hook keeps the new revision from being applied; a failed `postApply` hook keeps the node not Ready, which stalls a LynqForm rollout. The node is also `Ready=False` with this reason.": "Ein [Lifecycle-Hook](/docs/concepts/lifecycle-hooks)-Job mit `failurePolicy: Fail` ist fehlgeschlagen oder in den Timeout gelaufen. Scheitert ein `preApply`-Hook, wendet Lynq die neue Revision nicht an. Scheitert ein `postApply`-Hook, wird der Node nicht Ready, und der Rollout der LynqForm bleibt stehen. Der Node meldet mit diesem Reason auch `Ready=False`.",
@@ -184,8 +189,6 @@
   "TargetNamespace specifies the namespace where the resource should be created If empty, defaults to the same namespace as the LynqNode CR For cross-namespace resources, label-based tracking is used instead of ownerReferences Supports Go template syntax (e.g., \"{{ .uid }}-namespace\")": "Namespace, in dem die Ressource angelegt wird. Leer: derselbe Namespace wie der LynqNode. In einem anderen Namespace verfolgt Lynq die Ressource über Labels statt über eine ownerReference. Go-Templates sind erlaubt, zum Beispiel \"{{ .uid }}-namespace\".",
   "TemplateRef references the LynqForm to use": "Die zugehörige LynqForm",
   "Test Green separately": "Green separat testen",
-  "The Ready side of `DependencyCycle`: the dependency graph could not be built.": "Ready-Gegenstück zu `DependencyCycle`: Der Abhängigkeitsgraph ließ sich nicht aufbauen.",
-  "The Ready side of `DependencyCycle`: the resources could not be put in order.": "Ready-Gegenstück zu `DependencyCycle`: Die Ressourcen ließen sich nicht in eine Reihenfolge bringen.",
   "The Ready side of `ResourceConflicts`.": "Ready-Gegenstück zu `ResourceConflicts`.",
   "The Ready side of `ResourceFailuresAndConflicts`.": "Ready-Gegenstück zu `ResourceFailuresAndConflicts`.",
   "The Ready side of `ResourceFailures`.": "Ready-Gegenstück zu `ResourceFailures`.",

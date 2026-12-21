@@ -1,4 +1,9 @@
 {
+  "A resource ID is missing or duplicated, or a dependency refers to a resource that does not exist. Nothing is applied.": "リソース ID がないか重複しているか、依存先のリソースが存在しません。リソースは適用されません。",
+  "Use the condition message to fix the resource IDs or `dependIds` in the LynqForm.": "コンディションメッセージを確認し、LynqForm のリソース ID または `dependIds` を修正してください。",
+  "The dependency graph could not be built. See `InvalidDependencies` or `DependencyCycle` for details.": "依存関係グラフを作成できませんでした。詳しくは `InvalidDependencies` または `DependencyCycle` を参照してください。",
+  "The resources could not be put in dependency order.": "リソースを依存関係の順に並べられませんでした。",
+  "See the Degraded condition for the dependency error.": "Degraded コンディションで依存関係のエラーを確認してください。",
   "1 while a lifecycle hook Job of a LynqNode is running (0 otherwise)": "ライフサイクルフックの Job が実行中の LynqNode は1、それ以外は0。",
   "1 while a lifecycle hook of a LynqNode has failed (0 otherwise)": "ライフサイクルフックが失敗している LynqNode は1、それ以外は0。",
   "A [lifecycle hook](/docs/concepts/lifecycle-hooks) Job failed or timed out under `failurePolicy: Fail`. A failed `preApply` hook keeps the new revision from being applied; a failed `postApply` hook keeps the node not Ready, which stalls a LynqForm rollout. The node is also `Ready=False` with this reason.": "`failurePolicy: Fail` の[ライフサイクルフック](/docs/concepts/lifecycle-hooks)の Job が、失敗またはタイムアウトしました。`preApply` フックが失敗すると、新しいリビジョンは適用されません。`postApply` フックが失敗すると、LynqNode が Ready にならず、LynqForm のロールアウトが止まります。どちらの場合も、同じ理由で `Ready=False` になります。",
@@ -184,8 +189,6 @@
   "TargetNamespace specifies the namespace where the resource should be created If empty, defaults to the same namespace as the LynqNode CR For cross-namespace resources, label-based tracking is used instead of ownerReferences Supports Go template syntax (e.g., \"{{ .uid }}-namespace\")": "リソースを作成する Namespace。空の場合は LynqNode と同じ Namespace になります。別の Namespace に作るリソースは、ownerReferences の代わりにラベルで追跡します。Go テンプレートを使えます（例：\"{{ .uid }}-namespace\"）。",
   "TemplateRef references the LynqForm to use": "使用する LynqForm。",
   "Test Green separately": "Green だけをテストする",
-  "The Ready side of `DependencyCycle`: the dependency graph could not be built.": "`DependencyCycle` のとき、Ready コンディションに付く理由です。依存関係グラフを作れませんでした。",
-  "The Ready side of `DependencyCycle`: the resources could not be put in order.": "`DependencyCycle` のとき、Ready コンディションに付く理由です。リソースの適用順を決められませんでした。",
   "The Ready side of `ResourceConflicts`.": "`ResourceConflicts` のとき、Ready コンディションに付く理由です。",
   "The Ready side of `ResourceFailuresAndConflicts`.": "`ResourceFailuresAndConflicts` のとき、Ready コンディションに付く理由です。",
   "The Ready side of `ResourceFailures`.": "`ResourceFailures` のとき、Ready コンディションに付く理由です。",
