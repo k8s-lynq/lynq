@@ -1,4 +1,10 @@
 {
+  "`lynq render -o yaml` prints a comment for each skipped row or row-form pair and exits with status 1 after writing the YAML. JSON output still exits with status 0 when it prints a result.": "O `lynq render -o yaml` imprime um comentário para cada linha ou par de linha e formulário ignorado e sai com código 1 depois de escrever o YAML. A saída JSON continua retornando 0 quando imprime um resultado.",
+  "The Dashboard serves its UI and API from the same origin and no longer grants cross-origin reads via CORS.": "O Dashboard serve a interface e a API na mesma origem e deixou de permitir leituras de outras origens via CORS.",
+  "The Dashboard removes its Docker Compose setup. Use the local development servers or the Dashboard image.": "A configuração do Dashboard para Docker Compose foi removida. Use os servidores de desenvolvimento locais ou a imagem do Dashboard.",
+  "The Dashboard shows LynqForms with `Valid=False` as Failed. Topology uses the LynqHub's `Ready` condition for hub status.": "O Dashboard mostra LynqForms com `Valid=False` como Failed. A topologia usa a condição `Ready` do LynqHub para mostrar o estado do hub.",
+  "The Dashboard's local Docker examples publish the port on `127.0.0.1`.": "Os exemplos locais de Docker do Dashboard publicam a porta em `127.0.0.1`.",
+  "`lynq render` ignores LynqForms in other namespaces and prints a note to stderr.": "O `lynq render` ignora LynqForms de outros namespaces e avisa no stderr.",
   "Lynq reuses the live object from apply to check readiness, saving one API read per resource waiting for readiness.": "O Lynq usa o objeto obtido durante a aplicação para verificar se o recurso está Ready. Isso economiza uma leitura da API por recurso que ainda precisa dessa verificação.",
   "Lynq watches only metadata for resources such as Secret and ConfigMap, reducing cache memory in shared clusters.": "O Lynq observa só os metadados de recursos como Secret e ConfigMap, o que reduz a memória do cache em clusters compartilhados.",
   "Lynq frees cached renders when resources are removed from a LynqForm.": "O Lynq limpa do cache a renderização de cada recurso removido de um LynqForm.",

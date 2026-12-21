@@ -20,13 +20,6 @@ dev-ui: ## Run UI development server
 dev-bff: ## Run BFF development server
 	cd bff && go run ./cmd/server -mode local
 
-# Docker Development
-docker-up: ## Start development environment with Docker Compose
-	docker-compose up --build
-
-docker-down: ## Stop development environment
-	docker-compose down
-
 # Docker Production Build
 docker-build: ## Build production Docker image (local arch)
 	@echo "Building image: $(IMAGE_FULL)"

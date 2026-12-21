@@ -1,7 +1,7 @@
 ---
 title: "lynq render（CLI）"
 description: "用 CSV 或 JSON 文件中的数据渲染 LynqForm，输出 Lynq 将要应用的对象。不需要集群和数据库，渲染代码与控制器相同。"
-source: "0d7249d82de2"
+source: "23f6e600b4de"
 ---
 `lynq render` 按应用顺序输出 Lynq 为每个启用的行创建的对象，其中的模板都已渲染。它不需要集群，也不需要数据库。渲染代码（`internal/render`）与控制器相同，因此输出和报错都与 LynqNode 的实际结果一致。
 
@@ -50,6 +50,8 @@ go install github.com/k8s-lynq/lynq/cmd/lynq@latest
 | `--namespace` | LynqHub 清单未指定命名空间时使用的命名空间（默认 `default`）。LynqNode 和未设置 `targetNamespace` 的资源都会放在这里 |
 | `-o` | `yaml`（默认）：输出对象。`json`：输出完整结果，包括依赖层级、未启用的行和错误 |
 
+`lynq render` 会忽略显式指定了不同命名空间的 LynqForm，并在 stderr 中提示。未指定命名空间的 LynqForm 按与 LynqHub 同属一个命名空间处理。
+
 ## 不包含的内容 [#what-it-does-not-show]
 
 - **应用时添加的元数据。** 应用资源时，Lynq 会加上 ownerReference（跨命名空间资源和 Namespace 则加跟踪标签），以及 `lynq.sh/applied-hash` 等注解。`lynq render` 显示的是添加之前的对象。
@@ -59,7 +61,7 @@ go install github.com/k8s-lynq/lynq/cmd/lynq@latest
 
 ## 退出状态码 [#exit-status]
 
-使用 `-o yaml`（默认）时：所有对象都渲染成功则为 `0`；有资源渲染失败，或因依赖失败而跳过（`skipOnDependencyFailure`，默认为 true），则为 `1`。这些资源的位置会输出一行 `#` 注释。
+使用 `-o yaml`（默认）时，`lynq render` 先输出成功渲染的对象。如果跳过了行或行与表单的组合、未能渲染某个资源，或因依赖失败而跳过某个资源（`skipOnDependencyFailure`，默认为 true），则以 `1` 退出。每个原因都会写入 `#` 注释。其他情况下以 `0` 退出。
 
 使用 `-o json` 时：只要输出了结果就是 `0`。错误写在结果的字段里，在 CI 中需要自行检查。
 

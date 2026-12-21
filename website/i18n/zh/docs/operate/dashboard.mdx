@@ -1,7 +1,7 @@
 ---
 title: "Dashboard"
 description: "安装和配置 Lynq Dashboard：只读的 Web 界面，展示 Hub、Form、Node 的拓扑和资源状态，每 30 秒刷新一次。"
-source: "8879a1b651fc"
+source: "e9ab39798de5"
 ---
 Lynq Dashboard 是一个 Web 界面，展示 Hub → Form → Node 的拓扑和资源状态。可以用它找出 Degraded 的 LynqNode，再查看背后具体是哪些资源出了问题。
 
@@ -76,7 +76,7 @@ Dashboard 在拓扑请求之间复用整个集群的孤儿资源列表，最长�
 ```bash
 docker run -d \
   --name lynq-dashboard \
-  -p 8080:8080 \
+  -p 127.0.0.1:8080:8080 \
   -v ~/.kube/config:/kubeconfig:ro \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \
   /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig
@@ -87,6 +87,7 @@ docker run -d \
 在浏览器中打开 `http://localhost:8080`。
 
 在本地模式下，Dashboard 只接受 `localhost`、`127.0.0.1` 或 `[::1]` 作为 HTTP Host。
+Host 检查不会验证请求身份。
 更改状态的请求必须使用 `Content-Type: application/json`。如果这类请求带有 `Origin` 请求头，其协议、主机和端口必须与请求一致。
 
 ### 指定 context [#using-a-specific-context]
@@ -96,7 +97,7 @@ kubeconfig 里有多个集群时，可以指定要用的 context：
 ```bash
 docker run -d \
   --name lynq-dashboard \
-  -p 8080:8080 \
+  -p 127.0.0.1:8080:8080 \
   -v ~/.kube/config:/kubeconfig:ro \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \
   /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig -context my-cluster-context
@@ -133,7 +134,7 @@ current-context: proxy
 users: []
 EOF
 
-docker run --rm -p 8080:8080 \
+docker run --rm -p 127.0.0.1:8080:8080 \
   -v /tmp/lynq-proxy.kubeconfig:/app/.kube/config:ro \
   -e KUBECONFIG=/app/.kube/config \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \

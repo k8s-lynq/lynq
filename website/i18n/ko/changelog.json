@@ -1,4 +1,10 @@
 {
+  "`lynq render -o yaml` prints a comment for each skipped row or row-form pair and exits with status 1 after writing the YAML. JSON output still exits with status 0 when it prints a result.": "`lynq render -o yaml`은 건너뛴 행이나 행과 폼의 조합마다 주석을 출력하고, YAML을 쓴 뒤 종료 코드 1을 반환합니다. JSON은 결과를 출력하면 계속 종료 코드 0을 반환합니다.",
+  "The Dashboard serves its UI and API from the same origin and no longer grants cross-origin reads via CORS.": "Dashboard는 UI와 API를 같은 오리진에서 제공하며, CORS를 통한 다른 오리진의 읽기를 더 이상 허용하지 않습니다.",
+  "The Dashboard removes its Docker Compose setup. Use the local development servers or the Dashboard image.": "Dashboard의 Docker Compose 구성을 제거했습니다. 로컬 개발 서버나 Dashboard 이미지를 사용하세요.",
+  "The Dashboard shows LynqForms with `Valid=False` as Failed. Topology uses the LynqHub's `Ready` condition for hub status.": "Dashboard는 `Valid=False`인 LynqForm을 Failed로 표시합니다. 토폴로지는 LynqHub의 `Ready` 조건으로 허브 상태를 표시합니다.",
+  "The Dashboard's local Docker examples publish the port on `127.0.0.1`.": "Dashboard의 로컬 Docker 예제는 `127.0.0.1`에 포트를 공개합니다.",
+  "`lynq render` ignores LynqForms in other namespaces and prints a note to stderr.": "`lynq render`는 다른 네임스페이스의 LynqForm을 무시하고 stderr에 알립니다.",
   "Lynq reuses the live object from apply to check readiness, saving one API read per resource waiting for readiness.": "Lynq는 적용 과정에서 얻은 실제 오브젝트로 Ready 상태를 확인해, Ready를 기다리는 리소스당 API 조회를 한 번 줄입니다.",
   "Lynq watches only metadata for resources such as Secret and ConfigMap, reducing cache memory in shared clusters.": "Lynq는 Secret, ConfigMap 등의 메타데이터만 감시해 공유 클러스터에서 캐시 메모리 사용량을 줄입니다.",
   "Lynq frees cached renders when resources are removed from a LynqForm.": "LynqForm에서 리소스를 제거하면 Lynq가 해당 렌더링 결과를 캐시에서 지웁니다.",

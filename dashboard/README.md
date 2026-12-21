@@ -55,12 +55,6 @@ The dashboard has three kinds of page:
 4. **Open the dashboard:**
    Navigate to http://localhost:5173
 
-### Docker Compose
-
-```bash
-make docker-up
-```
-
 ## Configuration
 
 ### BFF Flags
@@ -140,8 +134,7 @@ dashboard/
 │       ├── api/               # HTTP handlers
 │       └── kube/              # Kubernetes client
 │
-├── Makefile                   # Development commands
-└── docker-compose.yaml        # Local development
+└── Makefile                   # Development commands
 ```
 
 ## Technology Stack
@@ -230,7 +223,7 @@ For local testing with kubeconfig:
 
 ```bash
 # Basic (uses current user permissions)
-docker run --rm -p 8080:8080 \
+docker run --rm -p 127.0.0.1:8080:8080 \
     --user $(id -u):$(id -g) \
     -v ~/.kube/config:/app/.kube/config:ro \
     -e KUBECONFIG=/app/.kube/config \
@@ -238,7 +231,7 @@ docker run --rm -p 8080:8080 \
     /app/bff-server -mode local -addr :8080
 
 # With specific context
-docker run --rm -p 8080:8080 \
+docker run --rm -p 127.0.0.1:8080:8080 \
     --user $(id -u):$(id -g) \
     -v ~/.kube/config:/app/.kube/config:ro \
     -e KUBECONFIG=/app/.kube/config \
@@ -247,6 +240,8 @@ docker run --rm -p 8080:8080 \
 ```
 
 Then open http://localhost:8080
+
+The local-mode Host check does not authenticate requests.
 
 ### Image Details
 

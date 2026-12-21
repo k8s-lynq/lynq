@@ -1,7 +1,7 @@
 ---
 title: "Dashboard"
 description: "Installer et configurer Lynq Dashboard, une interface web en lecture seule qui affiche la topologie Hub, Form et Node et l’état des ressources, actualisés toutes les 30 secondes."
-source: "8879a1b651fc"
+source: "e9ab39798de5"
 ---
 Lynq Dashboard est une interface web qui affiche la topologie Hub → Form → Node et l’état des ressources. Elle sert à repérer les LynqNodes dégradés et à remonter jusqu’aux ressources en cause.
 
@@ -79,7 +79,7 @@ Le Dashboard tourne sur votre machine et se connecte au cluster avec votre kubec
 ```bash
 docker run -d \
   --name lynq-dashboard \
-  -p 8080:8080 \
+  -p 127.0.0.1:8080:8080 \
   -v ~/.kube/config:/kubeconfig:ro \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \
   /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig
@@ -92,6 +92,7 @@ lui indique donc le chemin du fichier monté.
 Ouvrez `http://localhost:8080` dans votre navigateur.
 
 En mode local, Lynq Dashboard accepte uniquement `localhost`, `127.0.0.1` ou `[::1]` dans l’en-tête HTTP Host.
+Le contrôle de l’en-tête Host n’authentifie pas les requêtes.
 Les requêtes qui modifient l’état exigent `Content-Type: application/json`. Si elles contiennent un en-tête `Origin`, son schéma, son hôte et son port doivent correspondre à ceux de la requête.
 
 ### Choisir un contexte [#using-a-specific-context]
@@ -101,7 +102,7 @@ Si votre kubeconfig contient plusieurs clusters, précisez le contexte :
 ```bash
 docker run -d \
   --name lynq-dashboard \
-  -p 8080:8080 \
+  -p 127.0.0.1:8080:8080 \
   -v ~/.kube/config:/kubeconfig:ro \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \
   /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig -context my-cluster-context
@@ -138,7 +139,7 @@ current-context: proxy
 users: []
 EOF
 
-docker run --rm -p 8080:8080 \
+docker run --rm -p 127.0.0.1:8080:8080 \
   -v /tmp/lynq-proxy.kubeconfig:/app/.kube/config:ro \
   -e KUBECONFIG=/app/.kube/config \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \

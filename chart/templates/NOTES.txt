@@ -29,10 +29,8 @@ INSTALLED COMPONENTS:
   ✓ Operator Deployment ({{ .Values.replicaCount }} replica{{ if ne (int .Values.replicaCount) 1 }}s{{ end }})
   ✓ RBAC (ServiceAccount, Roles, RoleBindings)
   ✓ Metrics Service
-{{- if .Values.webhook.enabled }}
   ✓ Webhook Server
   ✓ Webhook Certificates ({{ if include "lynq-operator.useCertManager" . }}cert-manager{{ else }}issued by the operator{{ end }})
-{{- end }}
 {{- if .Values.monitoring.enabled }}
   ✓ Prometheus ServiceMonitor
 {{- end }}
@@ -72,7 +70,7 @@ CONFIGURATION:
 
 {{- end }}
 
-{{- if and .Values.webhook.enabled (include "lynq-operator.useCertManager" .) }}
+{{- if include "lynq-operator.useCertManager" . }}
 ℹ️  WEBHOOK CERTIFICATE FROM CERT-MANAGER
     cert-manager v1.13+ must be running in the cluster. Lynq can issue the certificate itself:
 

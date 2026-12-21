@@ -1,7 +1,7 @@
 ---
 title: "대시보드"
 description: "LynqHub, LynqForm, LynqNode의 연결 관계와 리소스 상태를 30초마다 갱신해 보여 주는 읽기 전용 웹 UI, Lynq 대시보드를 설치하고 설정하는 방법."
-source: "8879a1b651fc"
+source: "e9ab39798de5"
 ---
 Lynq 대시보드는 Hub → Form → Node의 연결 관계와 리소스 상태를 보여 주는 웹 UI입니다. Degraded인 LynqNode를 찾고, 원인이 된 리소스까지 바로 확인할 수 있습니다.
 
@@ -78,7 +78,7 @@ Docker로 실행하면 약 2분, Kubernetes 클러스터에 배포하면 약 10�
 ```bash
 docker run -d \
   --name lynq-dashboard \
-  -p 8080:8080 \
+  -p 127.0.0.1:8080:8080 \
   -v ~/.kube/config:/kubeconfig:ro \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \
   /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig
@@ -91,6 +91,7 @@ docker run -d \
 브라우저에서 `http://localhost:8080`을 여세요.
 
 로컬 모드에서 대시보드는 HTTP Host로 `localhost`, `127.0.0.1`, `[::1]`만 허용합니다.
+Host 검사는 요청을 인증하지 않습니다.
 상태를 바꾸는 요청에는 `Content-Type: application/json`이 필요합니다. 이 요청에 `Origin` 헤더가 있으면 요청의 스킴, 호스트, 포트와 일치해야 합니다.
 
 ### 특정 컨텍스트 사용하기 [#using-a-specific-context]
@@ -100,7 +101,7 @@ kubeconfig에 클러스터가 여러 개라면 사용할 컨텍스트를 지정�
 ```bash
 docker run -d \
   --name lynq-dashboard \
-  -p 8080:8080 \
+  -p 127.0.0.1:8080:8080 \
   -v ~/.kube/config:/kubeconfig:ro \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \
   /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig -context my-cluster-context
@@ -137,7 +138,7 @@ current-context: proxy
 users: []
 EOF
 
-docker run --rm -p 8080:8080 \
+docker run --rm -p 127.0.0.1:8080:8080 \
   -v /tmp/lynq-proxy.kubeconfig:/app/.kube/config:ro \
   -e KUBECONFIG=/app/.kube/config \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \

@@ -70,3 +70,17 @@ func TestLocalContextSwitchRequiresJSONAndSameOrigin(t *testing.T) {
 		})
 	}
 }
+
+func TestRouterDoesNotGrantCrossOriginReads(t *testing.T) {
+	for _, mode := range []string{"local", "cluster"} {
+		t.Run(mode, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, "http://localhost:8080/healthz", nil)
+			request.Header.Set("Origin", "http://localhost:5173")
+			response := httptest.NewRecorder()
+			NewRouter(nil, mode).ServeHTTP(response, request)
+			if value := response.Header().Get("Access-Control-Allow-Origin"); value != "" {
+				t.Errorf("Access-Control-Allow-Origin = %q, want no CORS permission", value)
+			}
+		})
+	}
+}

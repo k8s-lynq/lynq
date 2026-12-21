@@ -1,7 +1,7 @@
 ---
 title: "lynq render (CLI)"
 description: "Renderiza un LynqForm con las filas de un archivo CSV o JSON y muestra los objetos que aplicaría Lynq, sin clúster ni base de datos. Usa el mismo código que los controladores."
-source: "0d7249d82de2"
+source: "23f6e600b4de"
 ---
 `lynq render` muestra lo que Lynq crearía por cada fila activa: los objetos con todas las plantillas ya renderizadas, en el orden en que se aplican. No necesita clúster ni base de datos. Ejecuta el mismo código de renderizado que los controladores (`internal/render`), así que la salida y los errores son los que tendría un LynqNode.
 
@@ -50,6 +50,8 @@ Una fila está activa si su columna `activate` vale `1`, `true`, `TRUE`, `True`,
 | `--namespace` | namespace del LynqHub si su manifiesto no lo indica (`default` de forma predeterminada). Ahí van los LynqNodes y los recursos sin `targetNamespace` |
 | `-o` | `yaml` (predeterminado): los objetos. `json`: el resultado completo, con los niveles de dependencias, las filas inactivas y los errores |
 
+`lynq render` omite los LynqForm que declaran un espacio de nombres distinto al del LynqHub y lo indica en stderr. Si un LynqForm no declara ninguno, se considera que pertenece al espacio de nombres del LynqHub.
+
 ## Lo que no muestra [#what-it-does-not-show]
 
 - **Los metadatos que se añaden al aplicar.** Al aplicar un objeto, Lynq le añade un ownerReference (o etiquetas de seguimiento si es un Namespace o está en otro namespace) y sus propias anotaciones, como `lynq.sh/applied-hash`. `lynq render` muestra el objeto antes de eso.
@@ -59,7 +61,7 @@ Una fila está activa si su columna `activate` vale `1`, `true`, `TRUE`, `True`,
 
 ## Código de salida [#exit-status]
 
-Con `-o yaml` (el predeterminado): `0` si se renderizaron todos los objetos; `1` si algún recurso no se pudo renderizar o se omitiría porque falló una dependencia (`skipOnDependencyFailure`, activado de forma predeterminada). En lugar de cada uno de esos objetos aparece un comentario que empieza con `#`.
+Con `-o yaml` (la opción predeterminada), `lynq render` imprime los objetos que pudo renderizar. Después devuelve `1` si omitió una fila o un par de fila y formulario, si falló el renderizado de un recurso o si se omitió un recurso por un fallo en una dependencia (`skipOnDependencyFailure`, activado de forma predeterminada). Cada motivo aparece en un comentario `#`. En los demás casos devuelve `0`.
 
 Con `-o json`: `0` siempre que se haya mostrado el resultado. Los errores son campos de ese resultado, así que en CI tienes que comprobarlos tú.
 

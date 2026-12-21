@@ -1,7 +1,7 @@
 ---
 title: "lynq render（CLI）"
 description: "CSV または JSON ファイルの行で LynqForm をレンダリングし、Lynq が適用するオブジェクトを出力します。クラスターもデータベースも不要で、コントローラーと同じコードで動きます。"
-source: "0d7249d82de2"
+source: "23f6e600b4de"
 ---
 `lynq render` は、有効な行ごとに Lynq が何を作成するかを出力します。テンプレートに値を埋めたオブジェクトが、適用する順に並びます。クラスターもデータベースも不要です。コントローラーと同じレンダリングのコード（`internal/render`）を使うため、出力もエラーも実際の LynqNode と同じです。
 
@@ -50,6 +50,8 @@ LynqHub が拒否する行や行と LynqForm の組み合わせは、`lynq rende
 | `--namespace` | マニフェストで指定がない場合の、LynqHub の Namespace（デフォルトは `default`）。LynqNode と、`targetNamespace` のないリソースもこの Namespace になる |
 | `-o` | `yaml`（デフォルト）はオブジェクトを出力する。`json` は、依存関係の段階、無効な行、エラーを含むすべての結果を出力する |
 
+`lynq render` は、LynqHub とは異なる名前空間が明示された LynqForm を無視し、stderr に通知を出します。名前空間を省略した LynqForm は、LynqHub と同じ名前空間にあるものとして扱います。
+
 ## 確認できないもの [#what-it-does-not-show]
 
 - **適用時のメタデータ**：Lynq は適用時に、ownerReference（別の Namespace にあるリソースと Namespace リソースでは追跡用のラベル）と、`lynq.sh/applied-hash` などのアノテーションを付けます。`lynq render` が出力するのは、その前のオブジェクトです。
@@ -59,7 +61,7 @@ LynqHub が拒否する行や行と LynqForm の組み合わせは、`lynq rende
 
 ## 終了ステータス [#exit-status]
 
-`-o yaml`（デフォルト）では、すべてのオブジェクトをレンダリングできれば `0` です。レンダリングに失敗したリソースか、依存先の失敗によりスキップされるリソース（`skipOnDependencyFailure`、デフォルトは true）があれば `1` になります。該当するリソースは、オブジェクトの代わりに `#` で始まるコメントで出力されます。
+`-o yaml`（デフォルト）では、`lynq render` はレンダリングできたオブジェクトを出力します。行または行とフォームの組み合わせをスキップした場合、リソースのレンダリングに失敗した場合、または依存先の失敗でリソースをスキップした場合（`skipOnDependencyFailure`、デフォルトは true）は、`1` で終了します。それぞれの理由は `#` コメントに出力されます。それ以外は `0` で終了します。
 
 `-o json` では、結果を出力できれば常に `0` です。エラーは結果のフィールドに含まれるため、CI では別途チェックしてください。
 
