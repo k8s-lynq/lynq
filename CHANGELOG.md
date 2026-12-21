@@ -8,7 +8,15 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - The Dashboard API no longer serves `GET /api/v1/resources`. Use `GET /api/v1/nodes/{name}/resources` to inspect resources managed by a LynqNode.
 - The Dashboard API now requires `namespace` on `GET /api/v1/events`. Requests without it return HTTP 400.
 
+### Changed
+- `lynq render -o yaml` prints a comment for each skipped row or row-form pair and exits with status 1 after writing the YAML. JSON output still exits with status 0 when it prints a result.
+- The Dashboard serves its UI and API from the same origin and no longer grants cross-origin reads via CORS.
+- The Dashboard removes its Docker Compose setup. Use the local development servers or the Dashboard image.
+
 ### Fixed
+- The Dashboard shows LynqForms with `Valid=False` as Failed. Topology uses the LynqHub's `Ready` condition for hub status.
+- The Dashboard's local Docker examples publish the port on `127.0.0.1`.
+- `lynq render` ignores LynqForms in other namespaces and prints a note to stderr.
 - Lynq reuses the live object from apply to check readiness, saving one API read per resource waiting for readiness.
 - Lynq watches only metadata for resources such as Secret and ConfigMap, reducing cache memory in shared clusters.
 - Lynq frees cached renders when resources are removed from a LynqForm.

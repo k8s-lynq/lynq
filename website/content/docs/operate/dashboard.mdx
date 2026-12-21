@@ -78,7 +78,7 @@ Run the Dashboard on your local machine and connect to a cluster using your exis
 ```bash
 docker run -d \
   --name lynq-dashboard \
-  -p 8080:8080 \
+  -p 127.0.0.1:8080:8080 \
   -v ~/.kube/config:/kubeconfig:ro \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \
   /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig
@@ -91,6 +91,7 @@ mounted file's path.
 Open `http://localhost:8080` in your browser.
 
 In local mode, the Dashboard accepts only `localhost`, `127.0.0.1` or `[::1]` as the HTTP Host.
+The Host check does not authenticate requests.
 Requests that change state require `Content-Type: application/json`. If one of these requests
 includes an `Origin` header, it must match the request's scheme, host and port.
 
@@ -101,7 +102,7 @@ To use a specific context from a kubeconfig with multiple clusters:
 ```bash
 docker run -d \
   --name lynq-dashboard \
-  -p 8080:8080 \
+  -p 127.0.0.1:8080:8080 \
   -v ~/.kube/config:/kubeconfig:ro \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \
   /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig -context my-cluster-context
@@ -138,7 +139,7 @@ current-context: proxy
 users: []
 EOF
 
-docker run --rm -p 8080:8080 \
+docker run --rm -p 127.0.0.1:8080:8080 \
   -v /tmp/lynq-proxy.kubeconfig:/app/.kube/config:ro \
   -e KUBECONFIG=/app/.kube/config \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \

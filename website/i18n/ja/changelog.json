@@ -1,4 +1,10 @@
 {
+  "`lynq render -o yaml` prints a comment for each skipped row or row-form pair and exits with status 1 after writing the YAML. JSON output still exits with status 0 when it prints a result.": "`lynq render -o yaml` は、スキップした行や行とフォームの組み合わせごとにコメントを出し、YAML の出力後に終了コード 1 を返すようになりました。JSON 出力では、結果を出力できれば引き続き終了コード 0 を返します。",
+  "The Dashboard serves its UI and API from the same origin and no longer grants cross-origin reads via CORS.": "Dashboard は UI と API を同じオリジンから配信し、CORS による別オリジンからの読み取りを許可しなくなりました。",
+  "The Dashboard removes its Docker Compose setup. Use the local development servers or the Dashboard image.": "Dashboard の Docker Compose 構成を削除しました。ローカル開発サーバーまたは Dashboard イメージを使用してください。",
+  "The Dashboard shows LynqForms with `Valid=False` as Failed. Topology uses the LynqHub's `Ready` condition for hub status.": "Dashboard では `Valid=False` の LynqForm が Failed と表示されるようになりました。トポロジーは LynqHub の `Ready` 条件でハブの状態を表示します。",
+  "The Dashboard's local Docker examples publish the port on `127.0.0.1`.": "Dashboard のローカル Docker の例では、`127.0.0.1` にポートを公開するようにしました。",
+  "`lynq render` ignores LynqForms in other namespaces and prints a note to stderr.": "`lynq render` は別の名前空間にある LynqForm を無視し、stderr に通知を出すようになりました。",
   "Lynq reuses the live object from apply to check readiness, saving one API read per resource waiting for readiness.": "Lynq は適用時に取得した実際のオブジェクトで Ready を判定します。Ready を待つリソースごとに、API 読み取りが1回減ります。",
   "Lynq watches only metadata for resources such as Secret and ConfigMap, reducing cache memory in shared clusters.": "Lynq は Secret や ConfigMap などのメタデータだけを監視し、共有クラスターでキャッシュが使うメモリを減らします。",
   "Lynq frees cached renders when resources are removed from a LynqForm.": "LynqForm からリソースを削除すると、Lynq は対応するレンダリング結果をキャッシュから削除します。",

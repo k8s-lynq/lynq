@@ -1,7 +1,7 @@
 ---
 title: "Dashboard"
 description: "Lynq Dashboard のインストールと設定。Hub、Form、Node の構成とリソースの状態を表示する、読み取り専用の Web UI です。表示は30秒ごとに更新されます。"
-source: "8879a1b651fc"
+source: "e9ab39798de5"
 ---
 Lynq Dashboard は、Hub → Form → Node の構成とリソースの状態を表示する Web UI です。Degraded の LynqNode を見つけ、原因のリソースまでたどれます。
 
@@ -76,7 +76,7 @@ Docker なら約2分。Kubernetes クラスター内へのデプロイは約10�
 ```bash
 docker run -d \
   --name lynq-dashboard \
-  -p 8080:8080 \
+  -p 127.0.0.1:8080:8080 \
   -v ~/.kube/config:/kubeconfig:ro \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \
   /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig
@@ -87,6 +87,7 @@ docker run -d \
 ブラウザで `http://localhost:8080` を開きます。
 
 ローカルモードでダッシュボードが HTTP の Host として受け付けるのは、`localhost`、`127.0.0.1`、`[::1]` です。
+Host のチェックでは、リクエストの認証は行いません。
 状態を変更するリクエストには `Content-Type: application/json` が必要です。`Origin` ヘッダーがある場合は、リクエストのスキーム、ホスト、ポートと一致する必要があります。
 
 ### コンテキストを指定する [#using-a-specific-context]
@@ -96,7 +97,7 @@ kubeconfig に複数のクラスターがあるときは、使うコンテキス
 ```bash
 docker run -d \
   --name lynq-dashboard \
-  -p 8080:8080 \
+  -p 127.0.0.1:8080:8080 \
   -v ~/.kube/config:/kubeconfig:ro \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \
   /app/bff-server -mode local -addr :8080 -kubeconfig /kubeconfig -context my-cluster-context
@@ -133,7 +134,7 @@ current-context: proxy
 users: []
 EOF
 
-docker run --rm -p 8080:8080 \
+docker run --rm -p 127.0.0.1:8080:8080 \
   -v /tmp/lynq-proxy.kubeconfig:/app/.kube/config:ro \
   -e KUBECONFIG=/app/.kube/config \
   ghcr.io/k8s-lynq/lynq-dashboard:latest \

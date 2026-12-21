@@ -1,7 +1,7 @@
 ---
 title: "lynq render (CLI)"
 description: "Renderize um LynqForm com linhas de um arquivo CSV ou JSON e veja os objetos que o Lynq aplicaria, sem cluster nem banco de dados. Usa o mesmo código de renderização dos controllers."
-source: "0d7249d82de2"
+source: "23f6e600b4de"
 ---
 O `lynq render` mostra o que o Lynq criaria para cada linha ativa: os objetos, na ordem de apply, com todos os templates preenchidos. Ele não precisa de cluster nem de banco de dados e roda o mesmo código de renderização dos controllers (`internal/render`). Por isso, a saída e os erros são os mesmos que um LynqNode teria.
 
@@ -50,6 +50,8 @@ O `lynq render` ignora as linhas e as combinações de linha e LynqForm que o Ly
 | `--namespace` | Namespace do LynqHub quando o manifesto não define um (padrão: `default`). É para lá que vão os LynqNodes e os recursos sem `targetNamespace` |
 | `-o` | `yaml` (padrão): os objetos. `json`: o resultado completo, com níveis de dependência, linhas inativas e erros |
 
+O `lynq render` ignora LynqForms que declaram um namespace diferente do namespace do LynqHub e avisa no stderr. Um LynqForm sem namespace declarado é tratado como se estivesse no namespace do LynqHub.
+
 ## O que ele não mostra [#what-it-does-not-show]
 
 - **Metadados do apply.** Ao aplicar, o Lynq adiciona uma ownerReference (ou labels de rastreamento, em recursos de outro namespace e em Namespaces) e annotations próprias, como `lynq.sh/applied-hash`. O `lynq render` mostra o objeto antes disso.
@@ -59,7 +61,7 @@ O `lynq render` ignora as linhas e as combinações de linha e LynqForm que o Ly
 
 ## Código de saída [#exit-status]
 
-Com `-o yaml` (o padrão): `0` se todos os objetos renderizaram; `1` se algum recurso não renderizou ou seria pulado porque uma dependência falhou (`skipOnDependencyFailure`, true por padrão). No lugar de cada um desses objetos sai um comentário `#`.
+Com `-o yaml` (o padrão), o `lynq render` imprime os objetos que conseguiu renderizar. Em seguida, sai com `1` se ignorou uma linha ou um par de linha e formulário, se um recurso não pôde ser renderizado ou se foi ignorado porque uma dependência falhou (`skipOnDependencyFailure`, true por padrão). Cada motivo aparece em um comentário `#`. Nos demais casos, sai com `0`.
 
 Com `-o json`: `0` sempre que o resultado for impresso. Os erros são campos do resultado, então confira-os na sua CI.
 
