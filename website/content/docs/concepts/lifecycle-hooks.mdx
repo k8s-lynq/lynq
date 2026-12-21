@@ -142,7 +142,8 @@ The [alert rules](/docs/operate/monitoring#alerting) include `LynqHookFailed`,
 - **A hook under `failurePolicy: Fail` blocks** the revision (apply hooks) or the deletion (delete
   hooks) until it succeeds, is retried or skipped, or is set to `Ignore`.
 - **A running apply hook gates the next revision.** Lynq waits for the Job to finish before
-  starting the next revision, even if that revision removes every apply hook.
+  starting the next revision, even if that revision removes every apply hook. This also applies
+  when Lynq created the Job and could not save it in `status.hooks`.
 - **`postApply` can start while the old pod is still terminating.** Ready means the new pods are
   Ready, not that every Service has stopped routing to the old ones. A smoke test needs its own
   timeout (`wget -T 5`); without one, a request to the dying pod can use up the hook's

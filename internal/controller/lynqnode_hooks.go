@@ -134,10 +134,6 @@ func (r *LynqNodeReconciler) driveApplyHooks(ctx context.Context, node *lynqv1.L
 	saved := node.Status.Hooks
 	inFlight := saved != nil && saved.Current != nil && saved.Current.Job != "" && saved.Current.FinishedAt == nil &&
 		(saved.Phase == lynqv1.HookPhasePreApply || saved.Phase == lynqv1.HookPhasePostApply)
-	if !hasApplyHooks && !inFlight {
-		return applyHookVerdict{}, nil
-	}
-
 	revision := nodeRevision(node)
 	hs := &lynqv1.HookStatus{}
 	if saved != nil {
@@ -160,7 +156,21 @@ func (r *LynqNodeReconciler) driveApplyHooks(ctx context.Context, node *lynqv1.L
 		hs.Current = nil
 		hs.Message = ""
 	}
+	if !afterApply && r.apiReader != nil {
+		job, err := r.runningSupersededHookJob(ctx, node, revision)
+		if err != nil {
+			return applyHookVerdict{active: true, running: true, requeue: hookPollInterval,
+				message: "Waiting to check for apply hook Jobs"}, err
+		}
+		if job != "" {
+			return applyHookVerdict{active: true, running: true, requeue: hookPollInterval,
+				message: fmt.Sprintf("Waiting for superseded apply hook Job %s", job)}, nil
+		}
+	}
 	if !hasApplyHooks {
+		if !inFlight {
+			return applyHookVerdict{}, nil
+		}
 		hs.Phase = ""
 		return applyHookVerdict{}, r.persistHookStatus(ctx, node, hs)
 	}
@@ -320,6 +330,28 @@ func (r *LynqNodeReconciler) waitForSupersededHook(ctx context.Context, node *ly
 		return stageWaiting, hookPollInterval, nil
 	}
 	return stageDone, 0, nil
+}
+
+// A Job can exist before its status.hooks write, even if the current spec has no hooks.
+func (r *LynqNodeReconciler) runningSupersededHookJob(ctx context.Context, node *lynqv1.LynqNode, revision string) (string, error) {
+	jobs := &batchv1.JobList{}
+	if err := r.apiReader.List(ctx, jobs, client.InNamespace(node.Namespace),
+		client.MatchingLabels{render.LabelHookNode: node.Name}); err != nil {
+		return "", fmt.Errorf("failed to list apply hook Jobs: %w", err)
+	}
+	shortRevision := render.ShortRevision(revision)
+	for i := range jobs.Items {
+		job := &jobs.Items[i]
+		stage := job.Labels[render.LabelHookStage]
+		if (stage != "preapply" && stage != "postapply") || job.Labels[render.LabelHookRevision] == shortRevision ||
+			!metav1.IsControlledBy(job, node) {
+			continue
+		}
+		if state, _ := hookJobStatus(job); state == jobRunning {
+			return job.Name, nil
+		}
+	}
+	return "", nil
 }
 
 // runHookStage drives one stage's hooks, in order, one Job at a time. revision goes into the Job

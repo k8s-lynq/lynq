@@ -1,7 +1,7 @@
 ---
 title: "Hooks de cycle de vie"
 description: "Lancez un Job avant ou après l’apply d’un changement sur un LynqNode, et avant ou après le nettoyage de ses ressources : migrations, smoke tests, suppression de ce qui vit hors du cluster."
-source: "71578d9b685b"
+source: "86b3d4826014"
 ---
 {/* Design: docs/design/lifecycle-hooks.md */}
 
@@ -115,5 +115,6 @@ Les [règles d’alerte](/docs/operate/monitoring#alerting) comprennent `LynqHoo
 - **Un hook ne voit que les Secrets qui existent déjà.** Au premier `preApply`, un Secret qui fait partie des ressources du LynqNode n’est pas encore créé.
 - **Avec `failurePolicy: Fail`, un hook bloque** la révision (hooks d’apply) ou la suppression (hooks de suppression) jusqu’à ce qu’il réussisse, soit relancé ou sauté, ou passe à `Ignore`.
 - **Un hook d’apply en cours bloque la révision suivante.** Lynq attend la fin du Job avant de passer à la révision suivante, même si celle-ci supprime tous les hooks d’apply.
+  Lynq attend aussi s’il a créé le Job sans pouvoir l’enregistrer dans `status.hooks`.
 - **`postApply` peut démarrer alors que l’ancien pod n’a pas fini de s’arrêter.** Ready signifie que les nouveaux pods sont Ready, pas que tous les Services ont cessé de router vers les anciens. Donnez à un smoke test son propre délai (`wget -T 5`) : sans cela, une requête vers le pod en train de s’arrêter peut consommer tout le `timeoutSeconds` du hook. Le `backoffLimit` du Job se charge ensuite de relancer le test.
 - **Il n’y a pas de hook au niveau du LynqForm.** Rien ne s’exécute une seule fois par rollout, pour tous les LynqNodes.

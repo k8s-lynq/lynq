@@ -411,6 +411,7 @@ func TestApplyHooks_RemovingRunningHookWaitsForItsJob(t *testing.T) {
 		name        string
 		replacement *lynqv1.LifecycleHooks
 		finish      batchv1.JobConditionType
+		lostStatus  bool
 	}{
 		{
 			name: "replacement waits and runs once under the new revision",
@@ -423,6 +424,19 @@ func TestApplyHooks_RemovingRunningHookWaitsForItsJob(t *testing.T) {
 			name:   "removing all apply hooks still holds resources until the old Job fails",
 			finish: batchv1.JobFailed,
 		},
+		{
+			name: "replacement waits when the old Job was never recorded",
+			replacement: &lynqv1.LifecycleHooks{
+				PreApply: []lynqv1.THook{{ID: "seed", Spec: hookJobSpec("seed")}},
+			},
+			finish:     batchv1.JobComplete,
+			lostStatus: true,
+		},
+		{
+			name:       "removing all hooks waits when the old Job was never recorded",
+			finish:     batchv1.JobFailed,
+			lostStatus: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHookHarness(t, hookTestNode(&lynqv1.LifecycleHooks{
@@ -433,6 +447,12 @@ func TestApplyHooks_RemovingRunningHookWaitsForItsJob(t *testing.T) {
 			oldRevision := node.Status.Hooks.Revision
 			oldJob := node.Status.Hooks.Current.Job
 
+			if tc.lostStatus {
+				// Restore the status from before the Job was created.
+				node.Status.Hooks = nil
+				require.NoError(t, h.c.Status().Update(h.ctx, node))
+				h.r.apiReader = h.c
+			}
 			node.Spec.Hooks = tc.replacement
 			newRevision := nodeRevision(node)
 			require.NotEqual(t, oldRevision, newRevision)
@@ -440,7 +460,11 @@ func TestApplyHooks_RemovingRunningHookWaitsForItsJob(t *testing.T) {
 
 			verdict := h.drive(false, false)
 			require.True(t, verdict.active && verdict.running && !verdict.allowApply)
-			assert.Equal(t, oldRevision, h.node().Status.Hooks.Revision)
+			if tc.lostStatus {
+				assert.Nil(t, h.node().Status.Hooks)
+			} else {
+				assert.Equal(t, oldRevision, h.node().Status.Hooks.Revision)
+			}
 			require.Len(t, h.jobs(), 1)
 			assert.Equal(t, oldJob, h.jobs()[0].Name)
 
@@ -448,7 +472,11 @@ func TestApplyHooks_RemovingRunningHookWaitsForItsJob(t *testing.T) {
 			verdict = h.drive(false, false)
 			if tc.replacement == nil {
 				assert.False(t, verdict.active, "resources are no longer gated after the old Job terminates")
-				assert.Nil(t, h.node().Status.Hooks.Current)
+				if tc.lostStatus {
+					assert.Nil(t, h.node().Status.Hooks)
+				} else {
+					assert.Nil(t, h.node().Status.Hooks.Current)
+				}
 				assert.Len(t, h.jobs(), 1)
 				return
 			}
