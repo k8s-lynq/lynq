@@ -1,7 +1,7 @@
 ---
 title: "모니터링"
 description: "Lynq의 Prometheus 메트릭, Grafana 대시보드, 구조화된 로그를 설정하는 방법. 메트릭과 이벤트 목록, 알림 규칙도 함께 정리했습니다."
-source: "260eed64c948"
+source: "8f624b158fc8"
 ---
 Lynq는 `:8443/metrics`에서 Prometheus 메트릭 23개를 제공하고, 라이프사이클 단계가 바뀔 때마다 Kubernetes 이벤트를 남깁니다. Grafana 대시보드도 함께 제공합니다.
 
@@ -78,6 +78,8 @@ Grafana에서 **Dashboards → Import**를 열어 `config/monitoring/grafana-das
 LynqNode 삭제가 끝나면 Lynq가 메트릭 엔드포인트에서 해당 노드의 Prometheus 시계열을 제거합니다. `lynqnode`와 `namespace` 레이블이 붙은 시계열에 적용됩니다.
 
 `hub_ready`는 `Ready=True`인 LynqNode 수입니다. `hub_failed`는 사람이 조치해야 하는 LynqNode 수로, 실패했거나 충돌한 리소스가 있거나 `Degraded`인 LynqNode를 셉니다. 롤아웃 중이거나 사라진 Pod를 복구하는 중인 LynqNode는 어느 쪽에도 들어가지 않습니다. 따라서 `hub_desired - hub_ready - hub_failed`가 아직 진행 중인 LynqNode 수입니다. `lynqform_rollout_*` 메트릭은 v1.1.16부터 제공합니다.
+
+`hub_ready`와 `hub_failed`는 `hub_desired`에 포함된 조합에 속하면서 삭제 중이 아닌 LynqNode만 셉니다.
 
 이 메트릭을 사용하는 PromQL은 [Prometheus 쿼리 예시](/docs/operate/prometheus-queries)에 있습니다.
 

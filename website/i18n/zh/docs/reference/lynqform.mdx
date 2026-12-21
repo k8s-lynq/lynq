@@ -1,7 +1,7 @@
 ---
 title: "LynqForm API 参考"
 description: "LynqForm CRD 的 API 参考：hubId、资源数组、TResource 字段、依赖顺序、creationPolicy 和 deletionPolicy。"
-source: "84cb67d62332"
+source: "969491961afc"
 ---
 **Kind：** `LynqForm`  
 **API 版本：** `operator.lynq.sh/v1`  
@@ -176,6 +176,8 @@ rollout:
 完成情况记录在 LynqNode 上：Operator 看到 LynqNode 更新后已按新 spec 就绪，就把注解 `lynq.sh/rollout-completed-generation` 设为 LynqForm 的 generation。每次滚动更新中，每个 LynqNode 只写一次。下次更新到新的 LynqForm generation 时，会在更新 LynqNode 的同一次写入中把它重置为 `""`；只更新数据时，注解保持不变。因此，Operator 重启或切换 leader 后，判断结果不变：已完成的 LynqNode 不会重新计时，未完成的仍从当初更新时算起，而不是从重启时算起。由没有这个注解的旧版 Operator 创建的 LynqNode 视为已完成，只有失败才会让滚动更新停滞。如果回滚到这样的旧版后再次升级，旧版期间更新到新 LynqForm generation 的 LynqNode 仍带着更早 generation 的注解，所以那次滚动更新算作未完成，并开始计时。
 
 Operator 在 LynqHub 每次同步（`syncInterval`）时检查是否完成。如果 LynqNode 更新后先就绪、又变为未就绪，而且都发生在一次同步间隔内，Operator 没有看到它就绪，就算作未完成。
+
+检查 `maxSkew` 时，如果 Ready 的 LynqNode 已观测到当前 spec，且已过安全等待期，LynqHub 会跳过对已视为发布完成的 LynqNode 的实时工作负载检查。这也包括引入完成注解前创建的 LynqNode。
 
 ## Status [#status]
 

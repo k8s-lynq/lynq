@@ -1,7 +1,7 @@
 ---
 title: "Referência da API do LynqHub"
 description: "Referência do CRD LynqHub: conexões de banco em spec.source, syncInterval, valueMappings, campos de status e suporte a vários templates."
-source: "0116c923822c"
+source: "d638617c2a64"
 ---
 **Kind:** `LynqHub`  
 **Versão da API:** `operator.lynq.sh/v1`  
@@ -124,6 +124,8 @@ desired = count(validFormRowPairs)
 ```
 
 O hub conta um LynqNode desejado por combinação válida de um LynqForm que o referencia e uma linha ativa. O UID e o nome gerado `{uid}-{form}` devem seguir o formato de subdomínio DNS em minúsculas, com até 63 caracteres. O LynqHub ignora UIDs inválidos, todas as linhas ativas com UID duplicado e combinações que gerariam um nome de LynqNode inválido. O LynqHub também ignora todas as combinações que geram o mesmo nome. Se a criação falhar porque um LynqNode de outra combinação ou de outro hub já usa o nome, ele ignora a nova combinação. Ele emite um aviso `InvalidDatasourceRows` por sincronização em que encontrar algum desses casos. Os LynqNodes existentes das combinações ignoradas ficam como estão.
+
+`ready` e `failed` só contam os LynqNodes das combinações incluídas em `desired` que não estão em exclusão.
 
 O hub exclui um LynqNode se a linha sumir ou ficar inativa, ou se o LynqForm deixar de referenciar o hub. Antes de excluir, o hub registra o motivo na annotation `lynq.sh/delete-reason` do LynqNode (`row-deleted`, `deactivated` ou `form-unlinked`), que os [hooks de exclusão](/docs/concepts/lifecycle-hooks) leem em `.deleteReason`.
 

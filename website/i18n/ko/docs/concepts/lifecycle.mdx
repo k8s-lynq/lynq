@@ -1,7 +1,7 @@
 ---
 title: "리소스 라이프사이클"
 description: "추적 레이블, 고아 표시, finalizer, 다른 네임스페이스의 리소스, watch 조건까지 Lynq가 리소스의 라이프사이클을 관리하는 내부 동작을 설명합니다."
-source: "f0d386ec1031"
+source: "64760556c8f0"
 ---
 Lynq는 레이블, 어노테이션, ownerReference, finalizer로 리소스를 추적합니다. 이 정보로 다른 네임스페이스에 있는 것까지 포함해 리소스를 정리하거나 남겨 두고, 남겨 둔 리소스를 다시 관리합니다.
 
@@ -159,6 +159,8 @@ LynqNode의 finalizer는 다음 순서로 동작합니다.
 6. 컨트롤러가 finalizer를 제거합니다.
 7. Kubernetes가 LynqNode를 삭제합니다.
 
+Lynq는 스펙에서 제거했지만 `status.appliedResources`에 남아 있는 리소스도 다시 정리합니다. 삭제 정책은 실제 리소스의 `lynq.sh/deletion-policy` 어노테이션에서 읽습니다.
+
 Lynq는 다른 네임스페이스의 리소스처럼 ownerReference 없이 추적하는 리소스를 삭제하지 못하면 finalizer를 유지하고 재시도합니다.
 
 LynqHub의 finalizer는 다음 순서로 동작합니다.
@@ -217,7 +219,7 @@ LynqNode 컨트롤러는 두 가지 방식으로 변경을 감시합니다.
 
 정상 LynqNode의 주기 점검은 10분 강제 재적용 주기에 맞춥니다. 리소스가 Ready가 되기를 기다리거나 적용을 재시도할 때는 30초 간격으로 확인합니다. 훅은 더 이른 확인을 요청할 수 있습니다. 하위 리소스의 watch 이벤트가 오면 주기와 관계없이 reconcile합니다.
 
-Lynq는 Job이 `Complete=True`를 보고했을 때만 Ready로 집계합니다.
+Lynq는 Job이 `Complete=True`를 보고하고 `Failed=True`가 없을 때만 Ready로 집계합니다.
 
 LynqNode status 쓰기가 실패하면 Lynq는 다음 reconcile을 기다리지 않고 최대 3회 재시도합니다. condition의 `reason`이나 `message`만 바뀌면 Lynq는 `lastTransitionTime`을 유지합니다.
 

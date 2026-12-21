@@ -158,6 +158,8 @@ The LynqNode finalizer runs in this order:
 6. The controller removes the finalizer.
 7. Kubernetes deletes the LynqNode CR.
 
+Lynq also retries pending cleanup for resources removed from the spec that are still listed in `status.appliedResources`. It reads their deletion policy from the `lynq.sh/deletion-policy` annotation on the live resource.
+
 Lynq keeps the finalizer and retries if it cannot delete a tracked resource without an owner reference, such as a resource in another namespace.
 
 The LynqHub finalizer runs in this order:
@@ -216,7 +218,7 @@ Other updates are dropped: a `resourceVersion` change alone, a rewrite of a `lyn
 
 A healthy LynqNode uses the 10-minute force-reapply cycle for periodic checks. A node that is waiting for readiness or retrying a resource uses a 30-second interval. Hooks can request an earlier check. Child-resource watch events also trigger a reconcile.
 
-Lynq counts a Job as Ready only when the Job reports `Complete=True`.
+Lynq counts a Job as Ready only when it reports `Complete=True` without `Failed=True`.
 
 Lynq retries failed LynqNode status writes up to three times without waiting for the next reconcile. Lynq preserves a condition’s `lastTransitionTime` when only its `reason` or `message` changes.
 

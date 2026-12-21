@@ -1,7 +1,7 @@
 ---
 title: "Lebenszyklus der Ressourcen"
 description: "Wie Lynq Ressourcen im Detail verwaltet: Tracking-Labels, Orphan-Markierungen, Finalizer, Ressourcen in anderen Namespaces und Watch-Prädikate."
-source: "f0d386ec1031"
+source: "64760556c8f0"
 ---
 Lynq behält seine Ressourcen mit Labels, Annotationen, Owner References und Finalizern im Blick. Damit räumt es sie auf, behält sie oder übernimmt sie wieder, auch in anderen Namespaces.
 
@@ -159,6 +159,8 @@ Beim LynqNode läuft das so ab:
 6. Der Controller entfernt den Finalizer.
 7. Kubernetes löscht die LynqNode-CR.
 
+Lynq versucht auch erneut, Ressourcen zu bereinigen, die aus dem Spec entfernt wurden, aber noch in `status.appliedResources` stehen. Die Löschrichtlinie liest Lynq aus der Annotation `lynq.sh/deletion-policy` an der Ressource im Cluster.
+
 Kann Lynq eine nachverfolgte Ressource ohne ownerReference nicht löschen, etwa eine Ressource in einem anderen Namespace, bleibt der Finalizer erhalten und Lynq versucht es erneut.
 
 Beim LynqHub läuft es so ab:
@@ -217,7 +219,7 @@ Alles andere verwirft es: eine Änderung nur an `resourceVersion`, eine neu gesc
 
 Bei einem fehlerfreien LynqNode findet die regelmäßige Prüfung zusammen mit dem Force-Reapply im 10-Minuten-Takt statt. Solange eine Ressource noch nicht Ready ist oder erneut angewendet wird, prüft der Controller alle 30 Sekunden. Hooks können eine frühere Prüfung anfordern. Auch Watch-Events untergeordneter Ressourcen lösen einen Reconcile aus.
 
-Lynq zählt einen Job erst als Ready, wenn der Job `Complete=True` meldet.
+Lynq zählt einen Job als Ready, wenn er `Complete=True` meldet und `Failed=True` fehlt.
 
 Lynq wiederholt fehlgeschlagene Status-Schreibvorgänge für LynqNodes bis zu dreimal, ohne auf den nächsten Reconcile zu warten. Wenn sich bei einer Condition nur `reason` oder `message` ändert, behält Lynq den Wert von `lastTransitionTime` bei.
 

@@ -238,6 +238,7 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	skew := newRolloutSkewCounter(r, registry)
 
 	// Create/update nodes for each template-row combination
+	var readyCount, failedCount int32
 	for _, pair := range desired {
 		tmpl := pair.Form
 		key := hubNodeKey{TemplateName: tmpl.Name, UID: pair.Row.UID}
@@ -266,6 +267,14 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 				throttledByTemplate[tmpl.Name]++
 			}
 		} else {
+			if existingLynqNode.DeletionTimestamp.IsZero() {
+				switch classifyNode(existingLynqNode) {
+				case nodeHealthReady:
+					readyCount++
+				case nodeHealthFailed:
+					failedCount++
+				}
+			}
 			// Update existing LynqNode if data or template changed, gated by maxSkew
 			reusesSlot := false
 			admit := func() bool {
@@ -303,8 +312,6 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 
 	r.deleteObsoleteNodes(ctx, registry, existing, activeUIDs, templateMap, queryResult.InactiveUIDs)
 
-	// Update status (reuse already-fetched node list instead of a separate LIST call)
-	readyCount, failedCount := countNodeStatusFromList(existingNodes)
 	r.updateStatus(ctx, registry, int32(len(templates)), totalDesired, readyCount, failedCount, true)
 
 	return ctrl.Result{RequeueAfter: syncInterval}, nil
@@ -1037,24 +1044,6 @@ func (r *LynqHubReconciler) getExistingLynqNodes(ctx context.Context, registry *
 	return nodeList, nil
 }
 
-// countNodeStatusFromList counts ready/failed from an already-fetched node list (no API call).
-//
-// Nodes are classified by classifyNode. A progressing node — rolling out, recovering from a
-// regression, or not reconciled yet — is in neither count: status.failed (and hub_failed) must
-// only move when a node needs an operator, or every spot drain pages through HubNodesFailure.
-func countNodeStatusFromList(nodes *lynqv1.LynqNodeList) (int32, int32) {
-	var ready, failed int32
-	for i := range nodes.Items {
-		switch classifyNode(&nodes.Items[i]) {
-		case nodeHealthReady:
-			ready++
-		case nodeHealthFailed:
-			failed++
-		}
-	}
-	return ready, failed
-}
-
 // updateStatus updates LynqHub status with retry on conflict
 func (r *LynqHubReconciler) updateStatus(ctx context.Context, registry *lynqv1.LynqHub, referencingTemplates, desired, ready, failed int32, synced bool) {
 	logger := log.FromContext(ctx)
@@ -1268,8 +1257,7 @@ func (r *LynqHubReconciler) updatingNodes(ctx context.Context, nodes []*lynqv1.L
 		}
 
 		// Only an unfinished rollout needs a live workload check to confirm the Ready status.
-		if node.Annotations[lynqv1.AnnotationRolloutCompletedGeneration] != nodeGeneration &&
-			!r.isNodeResourcesActuallyReady(ctx, node) {
+		if !updateCompleted(node) && !r.isNodeResourcesActuallyReady(ctx, node) {
 			holders[node.Name] = node.UID
 		}
 	}

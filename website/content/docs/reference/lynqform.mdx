@@ -218,6 +218,8 @@ generation's marker, so that rollout counts as not completed and is timed.
 Completion is observed at each hub sync (`syncInterval`). A node that becomes Ready and regresses
 again within one sync of its update, before the operator sees it Ready, counts as not completed.
 
+For `maxSkew`, the hub skips live workload checks once a Ready LynqNode has observed its current spec and passed the safety margin, if its rollout counts as completed. This includes LynqNodes created before the completion annotation was introduced.
+
 ## Status
 
 ```yaml

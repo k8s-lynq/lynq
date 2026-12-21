@@ -397,6 +397,22 @@ func TestChecker_IsReady(t *testing.T) {
 			want: false,
 		},
 		{
+			name: "Job - complete and failed",
+			obj: &unstructured.Unstructured{
+				Object: map[string]interface{}{
+					"apiVersion": "batch/v1",
+					"kind":       "Job",
+					"status": map[string]interface{}{
+						"conditions": []interface{}{
+							map[string]interface{}{"type": "Complete", "status": "True"},
+							map[string]interface{}{"type": "Failed", "status": "True"},
+						},
+					},
+				},
+			},
+			want: false,
+		},
+		{
 			name: "Job - partial completions",
 			obj: &unstructured.Unstructured{
 				Object: map[string]interface{}{

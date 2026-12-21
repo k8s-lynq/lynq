@@ -45,6 +45,39 @@ import (
 	"github.com/k8s-lynq/lynq/internal/template"
 )
 
+func TestHubSync_CountsOnlyDesiredNodes(t *testing.T) {
+	h := newHubHarness(t)
+	h.setForms("f")
+	h.table.setRows(row("valid", "1"), row("duplicate-ready", "1"), row("duplicate-failed", "1"))
+	h.mustSync()
+	for _, name := range []string{"valid-f", "duplicate-ready-f"} {
+		h.markNode(name, markReady)
+	}
+	h.markNode("duplicate-failed-f", markFailed)
+	h.mustSync()
+	require.Equal(t, int32(2), h.getHub().Status.Ready)
+	require.Equal(t, int32(1), h.getHub().Status.Failed)
+
+	h.table.setRows(row("valid", "1"), row("duplicate-ready", "1"), row("duplicate-ready", "1"),
+		row("duplicate-failed", "1"), row("duplicate-failed", "1"))
+	h.mustSync()
+	require.ElementsMatch(t, []string{"duplicate-failed-f", "duplicate-ready-f", "valid-f"}, h.nodeNames())
+	got := h.getHub().Status
+	require.Equal(t, int32(1), got.Desired)
+	require.Equal(t, int32(1), got.Ready)
+	require.Zero(t, got.Failed)
+
+	valid := h.getNode("valid-f")
+	valid.Finalizers = []string{LynqNodeFinalizer}
+	require.NoError(t, h.client.Update(h.ctx, valid))
+	require.NoError(t, h.client.Delete(h.ctx, valid))
+	h.mustSync()
+	got = h.getHub().Status
+	require.Equal(t, int32(1), got.Desired)
+	require.Zero(t, got.Ready)
+	require.Zero(t, got.Failed)
+}
+
 func TestHubSync_RejectsLynqNodeNameCollisions(t *testing.T) {
 	for _, tt := range []struct {
 		name         string

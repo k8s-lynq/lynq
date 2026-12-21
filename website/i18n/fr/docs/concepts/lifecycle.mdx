@@ -1,7 +1,7 @@
 ---
 title: "Cycle de vie des ressources"
 description: "Comment Lynq suit les ressources qu’il gère : labels de suivi, marqueurs de ressource orpheline, finalizers, ressources d’un autre namespace et prédicats des watches."
-source: "f0d386ec1031"
+source: "64760556c8f0"
 ---
 Lynq suit les ressources qu’il gère à l’aide de labels, d’annotations, d’`ownerReferences` et de finalizers. Il s’en sert pour les nettoyer, les conserver ou les reprendre en charge, y compris dans d’autres namespaces.
 
@@ -157,6 +157,8 @@ Avec le finalizer, la suppression d’un LynqNode se déroule ainsi :
 6. Le contrôleur retire le finalizer.
 7. Kubernetes supprime le LynqNode.
 
+Lynq retente aussi le nettoyage des ressources retirées du spec qui figurent encore dans `status.appliedResources`. Il lit leur politique de suppression dans l’annotation `lynq.sh/deletion-policy` de la ressource dans le cluster.
+
 Si Lynq ne parvient pas à supprimer une ressource suivie sans ownerReference, par exemple dans un autre namespace, il conserve le finalizer et retente la suppression.
 
 Celle d’un LynqHub se déroule ainsi :
@@ -215,7 +217,7 @@ Les autres mises à jour sont écartées : un `resourceVersion` qui change seul
 
 La vérification périodique d’un LynqNode en bon état suit le cycle de réapplication forcée de 10 minutes. En attendant qu’une ressource soit prête ou lors d’une nouvelle tentative d’application, la vérification a lieu toutes les 30 secondes. Les hooks peuvent avancer la prochaine vérification. Les événements de watch des ressources enfants déclenchent aussi une réconciliation.
 
-Lynq compte un Job comme Ready seulement quand le Job indique `Complete=True`.
+Lynq compte un Job comme Ready quand il indique `Complete=True` et que `Failed=True` est absent.
 
 Si l’écriture du status d’un LynqNode échoue, Lynq la retente jusqu’à trois fois sans attendre la prochaine réconciliation. Lynq conserve le `lastTransitionTime` d’une condition si seuls les champs `reason` ou `message` changent.
 

@@ -270,8 +270,10 @@ func TestLynqNodeRetriesCrossNamespaceCleanupBeforeRemovingFinalizer(t *testing.
 		name      string
 		withHooks bool
 		skipHooks bool
+		orphan    bool
 	}{
 		{name: "without delete hooks"},
+		{name: "for a resource already removed from the spec", orphan: true},
 		{name: "after preDelete hooks finish", withHooks: true},
 		{name: "when delete hooks are skipped", withHooks: true, skipHooks: true},
 	} {
@@ -294,6 +296,10 @@ func TestLynqNodeRetriesCrossNamespaceCleanupBeforeRemovingFinalizer(t *testing.
 				Name: res.NameTemplate, Namespace: res.TargetNamespace, UID: "config-uid",
 				Labels: map[string]string{apply.LabelNodeName: node.Name, apply.LabelNodeNamespace: node.Namespace},
 			}}
+			if tt.orphan {
+				node.Status.AppliedResources = []string{"invalid-key", envAppliedKey("ConfigMap", cm.Namespace, cm.Name, res.ID)}
+				node.Spec.ConfigMaps = nil
+			}
 			h := newHookHarness(t, node, cm)
 			fail := true
 			h.r.Client = interceptor.NewClient(h.c.(client.WithWatch), interceptor.Funcs{
