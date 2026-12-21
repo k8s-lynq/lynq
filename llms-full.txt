@@ -1167,6 +1167,8 @@ The LynqNode finalizer runs in this order:
 6. The controller removes the finalizer.
 7. Kubernetes deletes the LynqNode CR.
 
+Lynq also retries pending cleanup for resources removed from the spec that are still listed in `status.appliedResources`. It reads their deletion policy from the `lynq.sh/deletion-policy` annotation on the live resource.
+
 Lynq keeps the finalizer and retries if it cannot delete a tracked resource without an owner reference, such as a resource in another namespace.
 
 The LynqHub finalizer runs in this order:
@@ -1225,7 +1227,7 @@ Other updates are dropped: a `resourceVersion` change alone, a rewrite of a `lyn
 
 A healthy LynqNode uses the 10-minute force-reapply cycle for periodic checks. A node that is waiting for readiness or retrying a resource uses a 30-second interval. Hooks can request an earlier check. Child-resource watch events also trigger a reconcile.
 
-Lynq counts a Job as Ready only when the Job reports `Complete=True`.
+Lynq counts a Job as Ready only when it reports `Complete=True` without `Failed=True`.
 
 Lynq retries failed LynqNode status writes up to three times without waiting for the next reconcile. Lynq preserves a condition’s `lastTransitionTime` when only its `reason` or `message` changes.
 
@@ -8815,6 +8817,8 @@ When a LynqNode finishes deleting, Lynq removes its Prometheus series from the m
 
 `hub_ready` counts LynqNodes with `Ready=True`. `hub_failed` counts nodes that need an operator: failed or conflicted resources, or `Degraded`. A node that is rolling out or recovering lost pods is in neither, so `hub_desired - hub_ready - hub_failed` is the number still progressing. The `lynqform_rollout_*` metrics exist since v1.1.16.
 
+`hub_ready` and `hub_failed` count only non-terminating LynqNodes for the pairs included in `hub_desired`.
+
 For PromQL queries using these metrics, see [Prometheus Query Examples](/docs/operate/prometheus-queries).
 
 ## Events [#events]
@@ -12709,6 +12713,8 @@ generation's marker, so that rollout counts as not completed and is timed.
 Completion is observed at each hub sync (`syncInterval`). A node that becomes Ready and regresses
 again within one sync of its update, before the operator sees it Ready, counts as not completed.
 
+For `maxSkew`, the hub skips live workload checks once a Ready LynqNode has observed its current spec and passed the safety margin, if its rollout counts as completed. This includes LynqNodes created before the completion annotation was introduced.
+
 ## Status [#status]
 
 ```yaml
@@ -12962,6 +12968,8 @@ desired = count(validFormRowPairs)
 ```
 
 The hub counts one desired LynqNode per valid pair of a referencing LynqForm and an active row. The UID and the generated `{uid}-{form}` name must be lowercase DNS subdomains of at most 63 characters. The LynqHub skips invalid UIDs, all active rows with a duplicate UID, and pairs that would produce an invalid LynqNode name. It also skips every pair that generates the same name. When a create fails because a LynqNode with that name already exists for a different pair or hub, it skips the new pair. It emits one `InvalidDatasourceRows` warning per sync that finds any of these entries. Existing LynqNodes for skipped pairs are left unchanged.
+
+`ready` and `failed` count only non-terminating LynqNodes for the pairs included in `desired`.
 
 The hub deletes a LynqNode when its row disappears or becomes inactive, or when its LynqForm no longer references the hub. Before it deletes one, the hub records why in the node's `lynq.sh/delete-reason` annotation (`row-deleted`, `deactivated` or `form-unlinked`), which [delete hooks](/docs/concepts/lifecycle-hooks) read as `.deleteReason`.
 
