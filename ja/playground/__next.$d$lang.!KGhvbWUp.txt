@@ -1,0 +1,36 @@
+3:"$Sreact.fragment"
+4:"/_next/static/chunks/421c_el12128q.js"
+5:"/_next/static/chunks/2netfmstk3f1b.js"
+6:"/_next/static/chunks/08fktbr5450ci.js"
+7:"/_next/static/chunks/3zsketc5g6m6z.js"
+8:"/_next/static/chunks/193_vwrhrzqp-.js"
+9:"/_next/static/chunks/3f_fikgbimvx9.js"
+a:"/_next/static/chunks/3e8z3a6zcxdag.js"
+b:"/_next/static/chunks/0p7p40ry0oc-s.js"
+c:I[864345,["$4","$5","$6","$7","$8","$9","$a","$b"],"HomeLayout"]
+d:I[605500,["$4","$5","$6","$7","$8","$9","$a","$b"],"Image"]
+e:I[339756,["$4"],"default"]
+f:I[837457,["$4"],"default"]
+10:"/_next/static/chunks/0eljl71q6ja46.js"
+11:"/_next/static/chunks/169enx1egf8rl.js"
+12:"/_next/static/chunks/1952qyazvqt36.js"
+13:"/_next/static/chunks/2wu6vw5jp5o73.js"
+14:"/_next/static/chunks/2gemrsqkpn-ee.js"
+15:I[687086,["$4","$5","$6","$7","$8","$9","$a","$b","$10","$11","$12","$13","$14"],"default"]
+1e:X
+2:[["children",{"s":"(home)","d":{"r":["$","$3","c",{"children":[[["$","script","script-0",{"src":"/_next/static/chunks/3f_fikgbimvx9.js","async":true}],["$","script","script-1",{"src":"/_next/static/chunks/3e8z3a6zcxdag.js","async":true}],["$","script","script-2",{"src":"/_next/static/chunks/0p7p40ry0oc-s.js","async":true}]],[["$","a",null,{"href":"#nd-page","className":"skip-link","children":"本文へスキップ"}],["$","$Lc",null,{"nav":{"title":["$","span",null,{"className":"inline-flex items-center gap-2 font-semibold","children":[["$","$Ld",null,{"src":"/logo-128.png","alt":"","width":24,"height":24,"priority":true}],"Lynq"]}],"url":"/ja"},"githubUrl":"https://github.com/k8s-lynq/lynq","links":[{"text":"ドキュメント","url":"/ja/docs/why","active":"nested-url"},{"text":"サンプル","url":"/ja/examples","active":"nested-url"},{"text":"Playground","url":"/ja/playground","active":"url"},{"text":"比較","url":"/ja/compare","active":"nested-url"},{"text":"ブログ","url":"/ja/blog","active":"nested-url"}],"children":[["$","$Le",null,{"parallelRouterKey":"children","template":["$","$Lf",null,{}]}],["$","footer",null,{"className":"mt-auto border-t border-lynq-border","children":[["$","div",null,{"style":{"--cols":4},"className":"mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 md:grid-cols-[1.5fr_repeat(var(--cols),1fr)]","children":[["$","div",null,{"children":[["$","p",null,{"className":"font-semibold","children":"Lynq"}],["$","p",null,{"className":"mt-1 text-sm text-lynq-muted","children":"Infrastructure as Data"}],["$","p",null,{"className":"mt-6 text-xs text-lynq-muted","children":"Apache 2.0 ライセンスのオープンソースです。"}]]}],[["$","nav","はじめに",{"aria-label":"はじめに","children":[["$","p",null,{"className":"text-sm font-semibold","children":"はじめに"}],["$","ul",null,{"className":"mt-3 flex flex-col gap-2","children":[["$","li","/docs/why",{"children":["$","$L15",null,{"href":"/docs/why","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"Lynq を使う理由"}]}],["$","li","/docs/try",{"children":["$","$L15",null,{"href":"/docs/try","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"実際のクラスターで試す"}]}],["$","li","/docs/quickstart",{"children":["$","$L15",null,{"href":"/docs/quickstart","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"クイックスタート"}]}],["$","li","/docs/install",{"children":["$","$L15",null,{"href":"/docs/install","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"インストール"}]}]]}]]}],["$","nav","学ぶ",{"aria-label":"学ぶ","children":[["$","p",null,{"className":"text-sm font-semibold","children":"学ぶ"}],["$","ul",null,{"className":"mt-3 flex flex-col gap-2","children":[["$","li","/docs/concepts/how-it-works",{"children":["$","$L15",null,{"href":"/docs/concepts/how-it-works","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"コンセプト"}]}],["$","li","/examples",{"children":["$","$L15",null,{"href":"/examples","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"サンプル"}]}],["$","li","/playground",{"children":["$","$L15",null,{"href":"/playground","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"Playground"}]}],["$","li","/docs/reference/api",{"children":["$","$L15",null,{"href":"/docs/reference/api","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"リファレンス"}]}],["$","li","/blog",{"children":["$","$L15",null,{"href":"/blog","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"ブログ"}]}]]}]]}],["$","nav","比較",{"aria-label":"比較","children":[["$","p",null,{"className":"text-sm font-semibold","children":"比較"}],["$","ul",null,{"className":"mt-3 flex flex-col gap-2","children":[["$","li","/ja/compare/helm",{"children":["$","$L15",null,{"href":"/ja/compare/helm","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"Helm との比較"}]}],["$","li","/ja/compare/argocd-applicationset",{"children":["$","$L15",null,{"href":"/ja/compare/argocd-applicationset","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"Argo CD ApplicationSet との比較"}]}]]}]]}],["$","nav","プロジェクト",{"aria-label":"プロジェクト","children":[["$","p",null,{"className":"text-sm font-semibold","children":"プロジェクト"}],["$","ul",null,{"className":"mt-3 flex flex-col gap-2","children":[["$","li","https://github.com/k8s-lynq/lynq",{"children":["$","a",null,{"href":"https://github.com/k8s-lynq/lynq","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"GitHub"}]}],"$L16","$L17","$L18","$L19","$L1a","$L1b"]}]]}]]]}],"$L1c"]}]]}]]]}],"p":"$@1d","v":null,"s":"$1e"}}]]
+1:[["children",{"s":{"n":"lang","t":"d","k":"ja","s":["api","blog","changelog","compare","docs","examples","feed.xml","llms-full.txt","llms.mdx","llms.txt","notices","og","og-image.png","playground","roadmap"]},"h":65568,"c":"$Q2"}]]
+0:{"t":{"t":{"s":"","h":131152,"c":"$Q1"}},"a":"$@1f","u":"$@20","b":"FtgS_sAMBkkyQNlnPUPUx"}
+21:I[669707,["$4","$5","$6","$7","$8","$9","$a","$b"],"LocaleLinks"]
+16:["$","li","/changelog",{"children":["$","$L15",null,{"href":"/changelog","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"変更履歴"}]}]
+17:["$","li","/roadmap",{"children":["$","$L15",null,{"href":"/roadmap","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"ロードマップ"}]}]
+18:["$","li","/docs/contribute/development",{"children":["$","$L15",null,{"href":"/docs/contribute/development","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"開発に参加"}]}]
+19:["$","li","/feed.xml",{"children":["$","a",null,{"href":"/feed.xml","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"RSS"}]}]
+1a:["$","li","/llms.txt",{"children":["$","a",null,{"href":"/llms.txt","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"llms.txt"}]}]
+1b:["$","li","/notices",{"children":["$","$L15",null,{"href":"/notices","className":"text-sm text-lynq-muted hover:text-lynq-fg","children":"サードパーティーライセンス"}]}]
+1c:["$","$L21",null,{"label":"言語","className":"mx-auto max-w-6xl px-4 pb-12"}]
+20:true
+1e:300
+1e:C
+1f:0
+1d:"$undefined"
