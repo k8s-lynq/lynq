@@ -1,14 +1,14 @@
-<!-- source: 114f6ccc9897 -->
+<!-- source: 5666fefb4093 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
 
 # Lynq
 
-### Se registra un cliente. ¿Quién le prepara el stack?
+### Crea recursos de Kubernetes a partir de filas de tu base de datos
 
-Lynq. A cada fila activa de tu base de datos le da su propio stack de Kubernetes<br>
-y lo elimina cuando la fila desaparece.
+Lynq es un operador de Kubernetes. Por cada fila activa crea un stack a partir de tu plantilla
+y lo actualiza cuando cambia la fila o la plantilla. Si la fila se desactiva o se borra, elimina el stack.
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/lynq)](https://artifacthub.io/packages/search?repo=lynq)
@@ -30,7 +30,7 @@ y lo elimina cuando la fila desaparece.
   </picture>
 </a>
 
-## ¿Te suena?
+## Qué cambia con Lynq
 
 | Hoy | Con Lynq |
 |---|---|
@@ -38,8 +38,8 @@ y lo elimina cuando la fila desaparece.
 | Para cambiar la etiqueta de una imagen, recorres todos los clientes en un bucle. | Cambias una plantilla. [maxSkew](https://lynq.sh/docs/reference/lynqform) limita cuántos stacks se actualizan a la vez. |
 | Un cliente se fue hace meses y sus Pods siguen en marcha. | Desactivas la fila. Lynq [elimina el stack](https://lynq.sh/docs/concepts/policies). |
 
-Lynq es un operador de Kubernetes. Sirve igual para ramas de preview, sandboxes de desarrollo
-o para todo aquello que ocupe una fila en una tabla.
+Sirve igual para ramas de preview, sandboxes de desarrollo y cualquier otra cosa que tengas como fila en
+una tabla.
 
 ## Ejemplo
 

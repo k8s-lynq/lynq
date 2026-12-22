@@ -1,14 +1,14 @@
-<!-- source: 114f6ccc9897 -->
+<!-- source: 5666fefb4093 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
 
 # Lynq
 
-### O cliente se cadastrou. Quem sobe a stack dele?
+### Crie recursos do Kubernetes a partir das linhas do seu banco de dados
 
-O Lynq. Cada linha ativa do seu banco ganha a própria stack no Kubernetes.<br>
-Quando a linha sai, o Lynq remove a stack.
+O Lynq é um operator do Kubernetes. Ele cria uma stack a partir do seu template para cada linha ativa,
+aplica as mudanças feitas nas linhas e nos templates e remove a stack quando a linha é desativada ou excluída.
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/lynq)](https://artifacthub.io/packages/search?repo=lynq)
@@ -30,7 +30,7 @@ Quando a linha sai, o Lynq remove a stack.
   </picture>
 </a>
 
-## Já passou por isso?
+## O que muda com o Lynq
 
 | Hoje | Com o Lynq |
 |---|---|
@@ -38,8 +38,8 @@ Quando a linha sai, o Lynq remove a stack.
 | Saiu uma nova tag da imagem, e lá vem um loop por todos os clientes. | Mude um único template. O [maxSkew](https://lynq.sh/docs/reference/lynqform) limita quantas stacks são atualizadas ao mesmo tempo. |
 | O cliente saiu há meses. Os Pods dele continuam rodando. | Desative a linha. O Lynq [remove a stack](https://lynq.sh/docs/concepts/policies). |
 
-O Lynq é um operator do Kubernetes. Também serve para branches de preview, sandboxes de devs e tudo
-mais que você representa com uma linha no banco.
+Também serve para branches de preview, sandboxes de desenvolvimento e qualquer outra coisa que tenha
+uma linha no banco.
 
 ## Exemplo
 

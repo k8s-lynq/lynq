@@ -1,14 +1,13 @@
-<!-- source: 114f6ccc9897 -->
+<!-- source: 5666fefb4093 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
 
 # Lynq
 
-### 顧客が登録した。その環境、誰が用意する？
+### データベースの行から Kubernetes リソースを作成する
 
-Lynq が用意します。データベースの有効な行ごとに、専用の Kubernetes リソース一式を作り、<br>
-行がなくなれば、リソースも片付けます。
+Lynq は Kubernetes オペレーターです。有効な行ごとにテンプレートからリソース一式を作成し、行やテンプレートが変わると変更を反映します。行が無効になるか削除されると、リソース一式も削除します。
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/lynq)](https://artifacthub.io/packages/search?repo=lynq)
@@ -30,7 +29,7 @@ Lynq が用意します。データベースの有効な行ごとに、専用の
   </picture>
 </a>
 
-## 心当たりはありませんか？
+## Lynq で変わること
 
 | これまで | Lynq なら |
 |---|---|
@@ -38,7 +37,7 @@ Lynq が用意します。データベースの有効な行ごとに、専用の
 | イメージのタグを1つ変えるにも、全顧客分のループを回す。 | テンプレートを1か所変えるだけ。同時に更新する数は [maxSkew](https://lynq.sh/docs/reference/lynqform) で制限できます。 |
 | 何か月も前に解約した顧客の Pod が、まだ動いている。 | 行を無効にするだけ。その顧客の[リソースをまとめて片付けます](https://lynq.sh/docs/concepts/policies)。 |
 
-Lynq は Kubernetes オペレーターです。プレビュー環境や開発者用サンドボックスなど、1行ごとに管理するものなら何にでも使えます。
+プレビュー環境や開発者用サンドボックスなど、テーブルの1行で表せるものなら何にでも使えます。
 
 ## 使用例
 

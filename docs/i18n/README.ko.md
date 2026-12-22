@@ -1,14 +1,14 @@
-<!-- source: 114f6ccc9897 -->
+<!-- source: 5666fefb4093 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
 
 # Lynq
 
-### 고객이 가입했습니다. 그 고객의 스택은 누가 만들까요?
+### 데이터베이스 행으로 Kubernetes 리소스를 프로비저닝합니다.
 
-Lynq가 만듭니다. 데이터베이스의 활성 행마다 전용 Kubernetes 스택을 만들고,<br>
-행이 사라지면 스택도 제거합니다.
+Lynq는 Kubernetes 오퍼레이터입니다. 활성 행마다 템플릿으로 스택을 만들고, 행이나 템플릿이 바뀌면 반영하며,
+행이 비활성화되거나 삭제되면 스택을 제거합니다.
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/lynq)](https://artifacthub.io/packages/search?repo=lynq)
@@ -30,7 +30,7 @@ Lynq가 만듭니다. 데이터베이스의 활성 행마다 전용 Kubernetes �
   </picture>
 </a>
 
-## 익숙한 상황인가요?
+## Lynq로 달라지는 점
 
 | 지금은 | Lynq를 쓰면 |
 |---|---|
@@ -38,8 +38,8 @@ Lynq가 만듭니다. 데이터베이스의 활성 행마다 전용 Kubernetes �
 | 이미지 태그 하나를 바꾸려고 모든 고객을 하나씩 업데이트합니다. | 템플릿 하나만 바꾸세요. 동시에 업데이트할 스택 수는 [maxSkew](https://lynq.sh/docs/reference/lynqform)로 제한합니다. |
 | 몇 달 전에 떠난 고객의 Pod가 아직 돌고 있습니다. | 행을 비활성화하세요. Lynq가 [스택을 제거합니다](https://lynq.sh/docs/concepts/policies). |
 
-Lynq는 Kubernetes 오퍼레이터입니다. 고객뿐 아니라 프리뷰 브랜치, 개발자 샌드박스 등 행 하나로
-관리하는 것이라면 무엇이든 같은 방식으로 운영할 수 있습니다.
+고객뿐 아니라 프리뷰 브랜치, 개발자 샌드박스 등 행 하나로 관리하는 것이라면 무엇이든 같은 방식으로
+운영할 수 있습니다.
 
 ## 예제
 
