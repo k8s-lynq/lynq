@@ -43,6 +43,8 @@ Read [Architecture](/docs/concepts/how-it-works) for the controllers and the rec
 
 Lynq works alongside GitOps: keep cluster-level configuration (operators, CRDs, policies) in Git, and let Lynq manage the per-row layer. See [Argo CD](/docs/integrations/argocd) and [Flux](/docs/integrations/flux).
 
+[Is It Okay to Delegate Business Logic to Infrastructure?](/blog/business-logic-in-infrastructure) weighs whether per-customer provisioning belongs in infrastructure at all.
+
 ## What does Lynq not do? [#what-does-lynq-not-do]
 
 - **Polling, not change capture.** Each hub reads its table or view every `syncInterval`, so a change is picked up within that interval. See [Datasource Configuration](/docs/guides/datasource).
@@ -63,3 +65,5 @@ Lynq works alongside GitOps: keep cluster-level configuration (operators, CRDs, 
 ## Next [#next]
 
 See it work in a disposable cluster with [Try Lynq in your browser](/docs/try), or run the [Quick Start](/docs/quickstart) on your machine.
+
+For how the project started, read [Why I Built Lynq](/blog/why-i-built-lynq).

@@ -931,6 +931,8 @@ variables are available, plus:
 | `.hook.revision` | The revision the hook runs for (apply hooks), or the LynqNode's UID (delete hooks) |
 | `.deleteReason` | Why the node is deleted: `row-deleted`, `deactivated`, `form-unlinked`, or `manual` when the LynqHub did not record one (a `kubectl delete`, or the LynqHub itself was deleted). Empty in apply hooks |
 
+To see the events and Jobs of the form above on a cluster, read the [lifecycle hooks walkthrough](/blog/introducing-lifecycle-hooks#what-does-it-look-like-on-a-cluster).
+
 ## What happens when a hook fails? [#what-happens-when-a-hook-fails]
 
 | Hook | `failurePolicy: Fail` | `failurePolicy: Ignore` |
@@ -1569,6 +1571,7 @@ See [Monitoring](/docs/operate/monitoring) for the full metrics reference.
 - [Policy Examples](/docs/guides/policy-recipes): worked examples with diagrams
 - [Field-Level Ignore](/docs/guides/field-ignore): ignore specific fields during reconciliation
 - [Dependencies](/docs/concepts/dependencies): `skipOnDependencyFailure` and dependency failure behavior
+- [5 Kubernetes Lifecycle Mistakes](/blog/managing-resource-lifecycle): five problems, and the Lynq policy that prevents each one
 
 # Contributing a New Datasource (/docs/contribute/datasource-adapter)
 
@@ -5692,6 +5695,8 @@ What you do depends on your cluster:
 
 This is about the certificate of Lynq's own webhooks. If your LynqForms create Ingresses whose certificates come from cert-manager, as in [Custom Domain Provisioning](/examples/custom-domains), you still need it for those.
 
+For why Lynq stopped needing cert-manager and how the move was tested, read [Lynq no longer needs cert-manager](/blog/lynq-without-cert-manager).
+
 ### From Source [#from-source]
 
 ```bash
@@ -8742,6 +8747,7 @@ kubectl cluster-info
 - [Quickstart](/docs/quickstart): get started with Lynq.
 - [Monitoring](/docs/operate/monitoring): Prometheus metrics and the Grafana dashboard.
 - [Architecture](/docs/concepts/how-it-works): the Hub → Form → Node model the Dashboard draws.
+- [Introducing Lynq Dashboard](/blog/introducing-lynq-dashboard): a video walkthrough, and the `kubectl` and `jq` commands it replaces.
 
 # Monitoring & Observability (/docs/operate/monitoring)
 
@@ -10985,6 +10991,8 @@ spec:
       spec:
         # ... deployment spec
 ```
+
+To build this step by step from a MySQL table, follow [Provision a namespace per customer](/blog/namespace-per-customer).
 
 #### Shared Namespace with Labels [#shared-namespace-with-labels]
 
@@ -13290,7 +13298,7 @@ Every field the CRD accepts, read from the installed schema. The sections above 
 
 There are two ways to try Lynq without installing anything:
 
-- **[Playground](/playground)**: runs on this site, with no cluster to start. It is a guided scenario with SQL and kubectl against a simulated table and cluster, and Lynq's own engine renders every object. Use it to see how rows, LynqForms and LynqNodes relate, and what a template error looks like.
+- **[Playground](/playground)**: runs on this site, with no cluster to start. It is a guided scenario with SQL and kubectl against a simulated table and cluster, and Lynq's own engine renders every object. Use it to see how rows, LynqForms and LynqNodes relate, and what a template error looks like. [What is real and what is simulated](/blog/introducing-the-playground#what-is-real-and-what-is-simulated) lists where it differs from a cluster.
 - **Killercoda**: a real single-node Kubernetes cluster in your browser, running the actual operator. It takes about a minute to start, and each step gives you the commands. Use it to see real pods, events and timing. The cluster is thrown away when you close the tab.
 
 <figure className="not-prose my-6">
@@ -13694,7 +13702,7 @@ kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.1/config/p
 
 ## Upgrading from 1.1.23 to 1.2.0 [#upgrading-from-11x-to-120]
 
-The Kubernetes minimum is unchanged (v1.28). The changes below are the ones an operator running 1.1.23 notices, each with a link to its pull request. From an earlier 1.1.x, also read the [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md) up to 1.1.23. For example, `progressDeadlineSeconds` had no effect before 1.1.23, which also added the `LynqFormRolloutFailed` alert.
+The Kubernetes minimum is unchanged (v1.28). The changes below are the ones an operator running 1.1.23 notices, each with a link to its pull request. From an earlier 1.1.x, also read the [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md) up to 1.1.23. For example, `progressDeadlineSeconds` had no effect before 1.1.23, which also added the `LynqFormRolloutFailed` alert. For an overview of the release, read [Lynq 1.2: PostgreSQL and SQLite datasources](/blog/lynq-1-2-postgresql-sqlite).
 
 ### LynqHub CRD: PostgreSQL and SQLite [#lynqhub-crd-postgresql-and-sqlite]
 
@@ -13795,6 +13803,8 @@ Read [Architecture](/docs/concepts/how-it-works) for the controllers and the rec
 
 Lynq works alongside GitOps: keep cluster-level configuration (operators, CRDs, policies) in Git, and let Lynq manage the per-row layer. See [Argo CD](/docs/integrations/argocd) and [Flux](/docs/integrations/flux).
 
+[Is It Okay to Delegate Business Logic to Infrastructure?](/blog/business-logic-in-infrastructure) weighs whether per-customer provisioning belongs in infrastructure at all.
+
 ## What does Lynq not do? [#what-does-lynq-not-do]
 
 - **Polling, not change capture.** Each hub reads its table or view every `syncInterval`, so a change is picked up within that interval. See [Datasource Configuration](/docs/guides/datasource).
@@ -13815,3 +13825,5 @@ Lynq works alongside GitOps: keep cluster-level configuration (operators, CRDs, 
 ## Next [#next]
 
 See it work in a disposable cluster with [Try Lynq in your browser](/docs/try), or run the [Quick Start](/docs/quickstart) on your machine.
+
+For how the project started, read [Why I Built Lynq](/blog/why-i-built-lynq).

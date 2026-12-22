@@ -266,6 +266,8 @@ spec:
         # ... deployment spec
 ```
 
+To build this step by step from a MySQL table, follow [Provision a namespace per customer](/blog/namespace-per-customer).
+
 #### Shared Namespace with Labels [#shared-namespace-with-labels]
 
 Several nodes share a namespace and are separated by label selectors. This is simpler, and the security boundary is weaker:

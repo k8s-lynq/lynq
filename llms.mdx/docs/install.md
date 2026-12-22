@@ -67,6 +67,8 @@ What you do depends on your cluster:
 
 This is about the certificate of Lynq's own webhooks. If your LynqForms create Ingresses whose certificates come from cert-manager, as in [Custom Domain Provisioning](/examples/custom-domains), you still need it for those.
 
+For why Lynq stopped needing cert-manager and how the move was tested, read [Lynq no longer needs cert-manager](/blog/lynq-without-cert-manager).
+
 ### From Source [#from-source]
 
 ```bash
