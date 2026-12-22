@@ -20,9 +20,11 @@ and removes the stack when the row goes away.
 
 </div>
 
+<!-- Keep "scheme:dark" without a space in the first source. For a visitor who fixed GitHub's theme, GitHub
+     replaces every condition that contains "prefers-color-scheme: dark", which would drop reduced motion. -->
 <a href="https://lynq.sh/playground">
   <picture>
-    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/readme-still-dark.webp">
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme:dark)" srcset="docs/images/readme-still-dark.webp">
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/readme-still-light.webp">
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-loop-dark.webp">
     <img src="docs/images/readme-loop-light.webp" width="838" alt="A customers table on the left, Kubernetes on the right. While the omega row is active, Lynq keeps a LynqNode, a Deployment and a Service named omega-web. When the row is switched off, Lynq removes them.">

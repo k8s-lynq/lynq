@@ -1,4 +1,4 @@
-<!-- source: 375ed95cba34 -->
+<!-- source: 9af7566b0b28 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
@@ -23,7 +23,7 @@
 
 <a href="https://lynq.sh/playground">
   <picture>
-    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="../images/readme-still-dark.webp">
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme:dark)" srcset="../images/readme-still-dark.webp">
     <source media="(prefers-reduced-motion: reduce)" srcset="../images/readme-still-light.webp">
     <source media="(prefers-color-scheme: dark)" srcset="../images/readme-loop-dark.webp">
     <img src="../images/readme-loop-light.webp" width="838" alt="左侧是 customers 表，右侧是 Kubernetes。omega 这一行启用时，Lynq 会维护名为 omega-web 的 LynqNode、Deployment 和 Service；停用后，Lynq 会将它们删除。">

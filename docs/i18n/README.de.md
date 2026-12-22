@@ -1,4 +1,4 @@
-<!-- source: 375ed95cba34 -->
+<!-- source: 9af7566b0b28 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
@@ -23,7 +23,7 @@ Fällt die Zeile weg, entfernt Lynq auch den Stack.
 
 <a href="https://lynq.sh/playground">
   <picture>
-    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="../images/readme-still-dark.webp">
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme:dark)" srcset="../images/readme-still-dark.webp">
     <source media="(prefers-reduced-motion: reduce)" srcset="../images/readme-still-light.webp">
     <source media="(prefers-color-scheme: dark)" srcset="../images/readme-loop-dark.webp">
     <img src="../images/readme-loop-light.webp" width="838" alt="Links die Tabelle customers, rechts Kubernetes. Solange die Zeile omega aktiv ist, gibt es dank Lynq einen LynqNode, ein Deployment und einen Service namens omega-web. Wird die Zeile deaktiviert, entfernt Lynq alle drei.">
