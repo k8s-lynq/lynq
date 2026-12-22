@@ -28,7 +28,7 @@ flowchart LR
 
 - **One Application per LynqNode**: the template below renders exactly one `Application` for each LynqNode.
 - **Paths from row data**: the `Application` source path is built from row values (UID, plan, region).
-- **Cleanup**: when a LynqNode is deleted (the row is deleted or deactivated), Lynq deletes the `Application`. Argo CD removes the downstream workloads if the `Application` has `prune: true` (see [Caveats](#caveats)).
+- **Cleanup**: when a LynqNode is deleted (the row is deleted or deactivated), Lynq deletes the `Application`. Argo CD deletes the workloads it deployed only if the `Application` has the `resources-finalizer.argocd.argoproj.io` finalizer (see [Caveats](#caveats)).
 - **Delivery stays in Git**: the manifests for each row's workloads live in Git. Lynq creates, updates and deletes the `Application` that points at them.
 
 ## Prerequisites [#prerequisites]
@@ -203,7 +203,7 @@ argocd repo list
 
 **Application deleted but workloads remain**
 
-Argo CD's `prune: true` removes only the resources it manages from Git. Resources created outside the Git path stay. Run `argocd app sync --prune` to clean them up.
+Argo CD deletes them only if the `Application` had the `resources-finalizer.argocd.argoproj.io` finalizer when it was deleted. `prune: true` does not cover this case: during a sync, it deletes resources that were removed from Git. Delete the remaining workloads yourself, and add the finalizer to the template for the other rows (see [Caveats](#caveats)).
 
 **LynqNode Ready but Application Degraded**
 
@@ -222,7 +222,7 @@ kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
 - **Namespace**: Lynq sets each resource's namespace to its `targetNamespace`, or to the LynqNode's namespace when `targetNamespace` is empty. A `metadata.namespace` written inside `spec` is replaced. To create the `Application` in `argocd`, set `targetNamespace: argocd` on the manifest entry.
 - **Labels and annotations**: set them in `spec.metadata`, in `labelsTemplate` and `annotationsTemplate`, or both. Lynq merges them: a key in `labelsTemplate` or `annotationsTemplate` wins over the same key in `spec.metadata`. Lynq's own keys win over both: the `lynq.sh/node` and `lynq.sh/node-namespace` tracking labels on an `Application` in `argocd`, and the `lynq.sh/deletion-policy` annotation.
 - **RBAC across namespaces**: the operator ClusterRole must allow the `argoproj.io` API group with the verbs `create`, `update`, `patch`, `delete`, `get`, `list` and `watch`.
-- **Deletion cascade**: when a LynqNode is deleted, Lynq deletes the `Application`. Argo CD then prunes the downstream workloads, only if `prune: true` is set. Set `deletionPolicy: Retain` on the `argocd-app` entry to keep the `Application` for inspection afterwards.
+- **Deletion cascade**: when a LynqNode is deleted, Lynq deletes the `Application`. Argo CD then deletes the workloads it deployed only if the `Application` has the `resources-finalizer.argocd.argoproj.io` [finalizer](https://argo-cd.readthedocs.io/en/release-3.6/user-guide/app_deletion/#about-the-deletion-finalizer), with or without `prune: true`. The template above does not set it, so the workloads stay. To delete them too, add the finalizer to `metadata.finalizers` in the entry's `spec`. To keep the `Application` for inspection afterwards, set `deletionPolicy: Retain` on the `argocd-app` entry.
 - **Application name length**: Argo CD `Application` names must be 63 characters or fewer. Use `trunc63` in `nameTemplate`.
 - **Tracking across namespaces**: when the `Application` is in another namespace than the LynqNode, Lynq tracks it with the labels `lynq.sh/node` and `lynq.sh/node-namespace` instead of an ownerReference.
 
