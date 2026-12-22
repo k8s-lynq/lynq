@@ -1,0 +1,176 @@
+# What every customer gets: a namespace with a quota and a network policy, the app and its Service.
+# The hooks prepare the customer's database, test the app, and export and drop the data at the end.
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: app
+spec:
+  hubId: customers
+  # At most two customers change at a time.
+  rollout:
+    maxSkew: 2
+  namespaces:
+    - id: ns
+      nameTemplate: "customer-{{ .uid }}"
+      spec:
+        apiVersion: v1
+        kind: Namespace
+  manifests:
+    - id: quota
+      nameTemplate: quota
+      targetNamespace: "customer-{{ .uid }}"
+      dependIds: [ns]
+      spec:
+        apiVersion: v1
+        kind: ResourceQuota
+        spec:
+          hard:
+            requests.cpu: '{{ if eq .plan "pro" }}2{{ else }}500m{{ end }}'
+            requests.memory: '{{ if eq .plan "pro" }}2Gi{{ else }}512Mi{{ end }}'
+            pods: '{{ if eq .plan "pro" }}20{{ else }}5{{ end }}'
+  networkPolicies:
+    # Lets in the customer's own pods, and the saas namespace, where the smoke test runs.
+    - id: isolate
+      nameTemplate: isolate
+      targetNamespace: "customer-{{ .uid }}"
+      dependIds: [ns]
+      spec:
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        spec:
+          podSelector: {}
+          policyTypes: [Ingress]
+          ingress:
+            - from:
+                - podSelector: {}
+                - namespaceSelector:
+                    matchLabels: { kubernetes.io/metadata.name: saas }
+  deployments:
+    - id: web
+      nameTemplate: web
+      targetNamespace: "customer-{{ .uid }}"
+      dependIds: [quota, isolate]
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: '{{ ternary 2 1 (eq .plan "pro") | int }}'
+          selector:
+            matchLabels: { app: web }
+          template:
+            metadata:
+              labels: { app: web }
+            spec:
+              containers:
+                - name: web
+                  image: nginx:1.27
+                  ports: [{ containerPort: 80 }]
+                  readinessProbe:
+                    httpGet: { path: /, port: 80 }
+                  # The quota rejects pods that do not set requests.
+                  resources:
+                    requests: { cpu: 100m, memory: 64Mi }
+  services:
+    - id: svc
+      nameTemplate: web
+      targetNamespace: "customer-{{ .uid }}"
+      dependIds: [web]
+      spec:
+        apiVersion: v1
+        kind: Service
+        spec:
+          selector: { app: web }
+          ports: [{ port: 80, targetPort: 80 }]
+  hooks:
+    # Before every change to this customer: create the database if it is missing, then migrate it.
+    # The statements can run again: a plan change runs this hook too.
+    preApply:
+      - id: migrate
+        spec:
+          apiVersion: batch/v1
+          kind: Job
+          spec:
+            backoffLimit: 3
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: migrate
+                    image: mysql:8.4
+                    env: &mysql-env
+                      - name: MYSQL_PWD
+                        valueFrom: { secretKeyRef: { name: mysql-credentials, key: password } }
+                      - { name: DB, value: 'customer_{{ .uid | replace "-" "_" }}' }
+                    command: [sh, -ec]
+                    args:
+                      - |
+                        mysql -h mysql.lynq-demo.svc -u customer_admin <<SQL
+                        CREATE DATABASE IF NOT EXISTS $DB;
+                        CREATE TABLE IF NOT EXISTS $DB.projects (id INT PRIMARY KEY, name VARCHAR(64));
+                        INSERT IGNORE INTO $DB.projects VALUES (1, 'Welcome');
+                        SQL
+                        echo "$DB is ready"
+    # Once everything is Ready: open the app through its Service. The LynqNode is Ready after this.
+    postApply:
+      - id: smoke
+        timeoutSeconds: 120
+        spec:
+          apiVersion: batch/v1
+          kind: Job
+          spec:
+            backoffLimit: 3
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: smoke
+                    image: busybox:1.36
+                    command: [wget, -q, -T, "5", -O, /dev/null, "http://web.customer-{{ .uid }}"]
+    # The customer is leaving. Nothing is removed until the export succeeds.
+    preDelete:
+      - id: export
+        spec:
+          apiVersion: batch/v1
+          kind: Job
+          spec:
+            backoffLimit: 3
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: export
+                    image: mysql:8.4
+                    env: *mysql-env
+                    command: [sh, -ec]
+                    args:
+                      - |
+                        mysqldump -h mysql.lynq-demo.svc -u customer_admin --no-tablespaces --result-file="/exports/$DB.sql" "$DB"
+                        ls -lh /exports
+                    volumeMounts: [{ name: exports, mountPath: /exports }]
+                volumes:
+                  - name: exports
+                    persistentVolumeClaim: { claimName: exports }
+    # Last: drop the database, but only when the customer's row was deactivated or deleted.
+    postDelete:
+      - id: drop-database
+        spec:
+          apiVersion: batch/v1
+          kind: Job
+          spec:
+            backoffLimit: 3
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: drop
+                    image: mysql:8.4
+                    env: *mysql-env
+                    command: [sh, -ec]
+                    args:
+                      - |
+                        case "{{ .deleteReason }}" in
+                          deactivated|row-deleted)
+                            mysql -h mysql.lynq-demo.svc -u customer_admin -e "DROP DATABASE IF EXISTS $DB"
+                            echo "dropped $DB ({{ .deleteReason }})" ;;
+                          *) echo "kept $DB ({{ .deleteReason }})" ;;
+                        esac

@@ -1,0 +1,2 @@
+$ kubectl logs job.batch/acme-app-postdelete-drop-database-720762be -n saas
+dropped customer_acme (deactivated)

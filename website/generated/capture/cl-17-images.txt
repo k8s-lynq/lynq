@@ -1,0 +1,6 @@
+$ kubectl get deployments -A -l lynq.sh/node-namespace=saas -o custom-columns=NAMESPACE:.metadata.namespace,NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image,READY:.status.readyReplicas
+NAMESPACE        NAME     IMAGE          READY
+customer-acme    web      nginx:1.28     2
+customer-acme    worker   busybox:1.36   1
+customer-beta    web      nginx:1.28     1
+customer-gamma   web      nginx:1.28     1

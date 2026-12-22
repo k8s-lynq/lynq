@@ -1,0 +1,7 @@
+$ kubectl get resourcequota,deployment -n customer-acme
+NAME                  REQUEST                                                        LIMIT   AGE
+resourcequota/quota   pods: 3/20, requests.cpu: 300m/2, requests.memory: 192Mi/2Gi           36s
+
+NAME                     READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/web      2/2     2            2           36s
+deployment.apps/worker   1/1     1            1           9s

@@ -6,7 +6,7 @@ date: 2026-12-08
 author: Lynq Team
 kind: tutorial
 tags: [multi-tenancy, namespaces]
-source: "9f51c0bebe8d"
+source: "c0c697adca75"
 ---
 {/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
 
@@ -123,6 +123,9 @@ Beim nächsten Sync löscht der LynqHub den LynqNode, und Lynq löscht den Names
 liegt. `beta` ist weg:
 
 <Captured name="ns-12-after-deactivate" />
+
+[Eine Kubernetes-Umgebung für jeden SaaS-Kunden](/blog/kubernetes-environment-per-customer) begleitet einen
+Kunden von der Registrierung bis zur Kündigung und exportiert seine Daten, bevor der Namespace gelöscht wird.
 
 ## Den Namespace behalten, wenn ein Kunde geht [#how-do-i-keep-the-namespace-when-a-customer-leaves]
 

@@ -1,0 +1,193 @@
+---
+title: "SaaS 고객별 Kubernetes 환경 운영하기: 가입부터 해지까지"
+seoTitle: "SaaS 고객별 Kubernetes 환경 만들고 운영하기"
+description: "SaaS 고객 한 곳이 가입하고, 요금제를 바꾸고, 새 버전을 받고, 해지할 때까지 Kubernetes 환경이 어떻게 바뀌는지 단계마다 실제 클러스터 출력으로 보여 줍니다."
+date: 2026-12-22
+author: Lynq Team
+tags: [multi-tenancy, provisioning, hooks]
+source: "1c99351341f6"
+---
+{/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "customer") */}
+
+가입 코드가 고객의 행을 저장하면 Lynq가 다음 동기화 때 그 고객의 환경을 만듭니다. 행이 바뀌면 환경도 바꾸고, 고객이 해지하면 환경을 정리합니다.
+
+이 글에서는 고객 acme의 가입부터 해지까지를 실제 클러스터에서 따라갑니다.
+
+```mermaid
+flowchart TB
+    signup([acme 가입]) -->|"행 추가"| row[("customers 테이블: acme, free")]
+    row -->|"다음 동기화"| migrate["acme의 데이터베이스를 만드는 Job"]
+    migrate --> free["customer-acme: 쿼터, 네트워크 정책, 웹 Pod 1개"]
+    free -->|"plan = 'pro'"| pro["customer-acme: 더 큰 쿼터, 웹 Pod 2개, 워커"]
+    pro -->|"LynqForm의 이미지 변경"| next["customer-acme: 새 버전"]
+    next -->|"active = FALSE"| export["acme의 데이터를 내보내는 Job"]
+    export --> remove["네임스페이스와 그 안의 리소스 삭제"]
+    remove --> done(["acme의 데이터베이스를 삭제하는 Job"])
+    class row row
+    class free,pro,next k8s
+    class migrate,export key
+```
+
+| acme의 변화 | 앱이나 팀이 바꾸는 것 | Lynq가 하는 일 |
+|---|---|---|
+| 가입 | 행 추가 | 데이터베이스 준비, 환경 생성, 테스트 |
+| Pro로 변경 | `plan` 변경 | 쿼터와 레플리카 증가, 워커 추가 |
+| 새 버전 적용 | LynqForm의 이미지 변경 | 모든 고객을 두 곳씩 업데이트 |
+| 해지 | `active`를 false로 변경 | 데이터 내보내기, 환경 정리, 데이터베이스 삭제 |
+
+## 고객마다 만드는 리소스 [#what-each-customer-gets]
+
+테이블에는 고객마다 행이 하나씩 있습니다. `pro_customers` 뷰에는 Pro 고객만 나옵니다.
+
+<RepoFile path="examples/customer-lifecycle/rows.sql" />
+
+고객의 환경은 LynqForm 하나로 정의합니다. 고객마다 `customer-` 뒤에 id를 붙인 네임스페이스를 만들고, 그 안에 요금제별 쿼터, 네트워크 정책, 앱, Service를 둡니다. 여기서는 앱으로 기본 nginx를 썼으니 실제 앱으로 바꿔 쓰세요.
+
+<RepoFile path="examples/customer-lifecycle/lynqform.yaml" />
+
+순서는 `dependIds`로 정합니다. 네임스페이스, 쿼터와 네트워크 정책, 앱, Service 순으로 만듭니다. `hooks`는 이 리소스를 적용하거나 정리하기 전후에 Lynq가 실행하는 Job입니다. Job은 LynqForm이 있는 `saas` 네임스페이스에서 실행되므로, 스모크 테스트가 앱에 접속할 수 있도록 네트워크 정책에서 `saas`를 허용했습니다.
+
+Pro 고객용 워커는 더 작은 LynqForm으로 따로 정의합니다.
+
+<RepoFile path="examples/customer-lifecycle/lynqform-worker.yaml" />
+
+LynqHub 2개가 30초마다 데이터베이스를 읽습니다. `customers`는 테이블을, `pro-customers`는 뷰를 읽습니다.
+
+<RepoFile path="examples/customer-lifecycle/lynqhub.yaml" />
+
+직접 실행하려면 [빠른 시작](/docs/quickstart)을 따라 Lynq와 MySQL이 있는 클러스터를 준비하세요. 그런 다음 `examples/customer-lifecycle`에서 테이블을 만들고 파일을 적용합니다.
+
+```bash
+kubectl exec -i -n lynq-demo deploy/mysql -- mysql -uroot -plynq-demo-password < rows.sql
+
+kubectl create namespace saas
+kubectl create secret generic mysql-credentials -n saas --from-literal=password=lynq-demo-password
+kubectl apply -f ../namespace-per-customer/rbac.yaml
+kubectl apply -n saas -f exports.yaml -f lynqhub.yaml -f lynqform.yaml -f lynqform-worker.yaml
+```
+
+`rbac.yaml`은 Lynq의 기본 권한에 없는 ResourceQuota 관리 권한을 추가합니다. `exports.yaml`은 내보내기 Job이 파일을 저장할 볼륨입니다.
+
+Lynq는 고객과 LynqForm의 조합마다 LynqNode를 하나씩 만듭니다. `beta`는 Free 고객이고, `gamma`는 Pro 고객이라 워커가 있습니다.
+
+<Captured name="cl-01-get-nodes" />
+
+## acme의 가입 [#acme-signs-up]
+
+가입 코드가 행을 추가합니다.
+
+<Captured name="cl-02-insert-acme" />
+
+다음 동기화 때 LynqHub `customers`가 LynqNode `acme-app`을 만듭니다. 이벤트에서 순서를 볼 수 있습니다. `migrate` Job이 acme의 데이터베이스를 준비하고, Lynq가 리소스 5개를 적용한 다음, `smoke` Job이 Service로 앱에 접속합니다.
+
+<CapturedEvents name="cl-05-events" />
+
+Lynq는 `migrate`가 성공해야 리소스를 적용합니다. Job 로그에 준비한 데이터베이스 이름이 나옵니다.
+
+<Captured name="cl-07-migrate-logs" />
+
+이제 acme 전용 환경이 생겼습니다. Free 쿼터가 적용되어 있고 웹 Pod는 1개입니다.
+
+<Captured name="cl-06-get-acme" />
+
+## 환경 준비 완료 확인 [#tell-acme-their-environment-is-ready]
+
+LynqNode는 모든 리소스가 Ready이고 `smoke` Job이 성공하면 Ready가 됩니다. 가입 페이지에서 이 조건을 기다렸다가 acme를 전용 환경으로 안내하면 됩니다.
+
+<Captured name="cl-03-wait-ready" />
+
+애플리케이션에서는 Kubernetes API로 같은 조건을 읽습니다. `saas`의 LynqNode를 조회할 권한이 필요합니다. `kubectl get` 출력에서 `READY`와 `DESIRED`는 리소스 수를, `HOOK`은 Job의 상태를 나타냅니다.
+
+<Captured name="cl-04-get-acme-node" />
+
+이 시점에 환영 메일을 보내려면 `smoke` 다음에 `postApply` Job을 추가하세요. `postApply`는 환경이 바뀔 때마다 실행되므로, 메일을 이미 보냈는지 Job에서 확인해야 합니다.
+
+## Pro로 요금제 변경 [#acme-upgrades-to-pro]
+
+결제 코드가 요금제를 바꿉니다.
+
+<Captured name="cl-08-plan-pro" />
+
+Lynq는 기존 환경을 그대로 두고 달라진 부분만 업데이트합니다. 쿼터가 커지고, 앱의 Pod가 2개로 늘고, 워커가 함께 실행됩니다.
+
+<Captured name="cl-09-get-acme-pro" />
+
+acme가 `pro_customers` 뷰에 들어왔으므로 워커를 관리하는 LynqNode `acme-worker`가 따로 생깁니다.
+
+<Captured name="cl-10-get-nodes-pro" />
+
+처음부터 Pro로 가입한 고객은 LynqNode 2개가 동시에 생깁니다. 워커는 고객의 네임스페이스가 만들어질 때까지 Lynq가 재시도하므로, Pro 가입 페이지에서는 둘 다 Ready가 될 때까지 기다리세요.
+
+요금제가 바뀌면 환경도 바뀌므로 `migrate`와 `smoke`를 다시 실행합니다. `migrate`의 SQL은 여러 번 실행해도 괜찮습니다. `IF NOT EXISTS`와 `INSERT IGNORE`를 써서 acme의 기존 데이터를 그대로 둡니다.
+
+더 작은 요금제로 바꾸는 방법도 같습니다. 이번에는 `gamma`를 Pro에서 Free로 바꿉니다.
+
+<Captured name="cl-11-plan-free" />
+
+워커가 삭제되고, 앱은 Free 쿼터 안에서 Pod 1개로 돌아왔습니다.
+
+<Captured name="cl-12-get-gamma-free" />
+
+## 모든 고객에 새 버전 배포 [#every-customer-gets-the-next-version]
+
+앱의 이미지는 LynqForm에 있습니다. 여기서 한 번 바꾸면 모든 고객에 반영됩니다.
+
+<Captured name="cl-13-apply-version" />
+
+LynqForm에 `maxSkew: 2`를 지정했으므로 한 번에 최대 두 고객만 업데이트합니다.
+
+<Captured name="cl-14-get-form-in-progress" />
+
+앱이 Ready이고 `smoke`가 성공하면 그 고객의 업데이트가 끝난 것입니다. 그러면 다음 고객의 업데이트를 시작합니다.
+
+<Captured name="cl-15-get-form-complete" />
+
+고객마다 `migrate` Job이 끝난 뒤에 새 Pod가 시작됐고, `smoke` Job은 그다음에 실행됐습니다.
+
+<Captured name="cl-16-jobs" />
+
+세 고객 모두 새 버전을 실행합니다.
+
+<Captured name="cl-17-images" />
+
+이 제한은 신규 고객과 행 변경에도 적용됩니다. `maxSkew: 2`일 때 업데이트 중에 가입한 고객은 슬롯이 빌 때까지 기다립니다. 업데이트에 기한을 정하는 방법과 멈춘 업데이트를 고치는 방법은 [LynqForm 변경 롤아웃하기](/blog/rollout-lynqform-change)에서 설명합니다.
+
+## acme의 해지 [#acme-leaves]
+
+acme가 해지하면 코드가 acme의 행을 비활성화합니다.
+
+<Captured name="cl-18-deactivate-acme" />
+
+Lynq는 `export`를 실행하고, 내보내기가 성공하면 환경을 정리한 뒤 `drop-database`를 실행합니다.
+
+<Captured name="cl-19-leaving-events" />
+
+내보내기가 끝날 때까지 acme의 앱은 계속 실행됩니다. 마지막 변경까지 내보내려면 행을 바꾸기 전에 애플리케이션에서 acme의 접근을 막으세요.
+
+내보낸 파일은 `exports` 볼륨에 있습니다.
+
+<Captured name="cl-20-export-logs" />
+
+`drop-database`는 LynqNode가 삭제된 사유를 확인합니다. 고객의 행을 비활성화했거나 삭제했을 때만 데이터베이스를 삭제하고, LynqForm을 삭제한 경우처럼 다른 사유라면 남겨 둡니다. acme는 행을 비활성화했으므로 데이터베이스를 삭제했습니다.
+
+<Captured name="cl-21-drop-logs" />
+
+다른 고객의 네임스페이스는 그대로입니다.
+
+<Captured name="cl-22-namespaces" />
+
+SQL 문 하나로 여러 고객을 비활성화하면 고객마다 같은 순서로 환경을 정리합니다. 고객이 떠난 뒤에도 네임스페이스나 볼륨을 남기려면 해당 리소스에 `deletionPolicy: Retain`을 지정하세요. 지정하는 방법과 네임스페이스가 이미 있을 때의 동작은 [고객별 네임스페이스 만들기](/blog/namespace-per-customer)에서 다룹니다.
+
+## 직접 관리할 부분 [#what-stays-in-your-hands]
+
+- **가입, 결제, 요금제.** 애플리케이션이 결정하고 결과를 행에 저장합니다.
+- **고객 데이터.** 직접 작성한 Job이 만들고, 마이그레이션하고, 내보내고, 삭제합니다. Lynq는 Job을 실행하고 결과를 기다립니다.
+- **앱의 데이터베이스 접근 권한.** External Secrets Operator 등을 써서 고객의 앱마다 별도의 자격 증명을 주세요.
+- **네트워크 격리.** NetworkPolicy는 LynqForm으로 만들고, 실제 차단은 클러스터의 네트워크 플러그인이 합니다. 앱을 외부에 공개할 때는 인그레스 컨트롤러의 네임스페이스도 정책에서 허용하세요.
+- **Kubernetes 밖의 리소스.** DNS 레코드와 관리형 데이터베이스는 [ExternalDNS](/docs/integrations/external-dns), [Crossplane](/docs/integrations/crossplane) 또는 훅 Job으로 관리합니다.
+- **변경 검토.** 행을 바꾸면 `syncInterval` 안에 다음 동기화 때 적용됩니다. 테이블에 쓸 수 있는 사람을 제한하세요.
+- **고객 일시 정지.** 고객의 환경은 실행 중이거나 정리된 상태입니다. 그 사이에 일시 정지 상태는 없습니다.
+
+고객이 몇 곳뿐이고 사람이 직접 설치하고 변경한다면 Helm이 더 잘 맞습니다. 고객 목록을 Git에 두고 모든 변경을 리뷰한다면 Argo CD ApplicationSet이 더 잘 맞습니다. 자세한 내용은 [Lynq vs Helm](/compare/helm)과 [Lynq vs ApplicationSet](/compare/argocd-applicationset)을 참고하세요.
+
+[개발자 샌드박스](/examples/developer-sandboxes)에서는 같은 방식을 개발자 계정에 적용하고 계정마다 Ingress와 TLS를 설정합니다. 클러스터에 적용하기 전에 [플레이그라운드](/playground)에서 내 데이터로 템플릿을 시험해 보세요.

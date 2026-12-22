@@ -1,0 +1,193 @@
+---
+title: "SaaS の顧客ごとに Kubernetes 環境を運用する：登録から解約まで"
+seoTitle: "SaaS の顧客ごとに Kubernetes 環境を用意する"
+description: "SaaS の顧客1社を例に、登録、プラン変更、アプリの更新、解約まで、Kubernetes 環境の変化をたどります。各ステップで実際のクラスターの出力を載せています。"
+date: 2026-12-22
+author: Lynq Team
+tags: [multi-tenancy, provisioning, hooks]
+source: "1c99351341f6"
+---
+{/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "customer") */}
+
+登録処理が顧客の行を保存すると、次の同期で Lynq がその顧客の環境を作ります。行が変わると環境も更新し、顧客が解約すると環境を片付けます。
+
+この記事では、acme という顧客を例に、登録から解約までを実際のクラスターでたどります。
+
+```mermaid
+flowchart TB
+    signup([acme が登録]) -->|"行を追加"| row[("customers テーブル：acme、free")]
+    row -->|"次の同期"| migrate["Job が acme の<br/>データベースを作成"]
+    migrate --> free["customer-acme：<br/>クォータ、<br/>ネットワークポリシー、<br/>Web の Pod 1個"]
+    free -->|"plan = 'pro'"| pro["customer-acme：<br/>クォータ拡大、<br/>Web の Pod 2個、ワーカー"]
+    pro -->|"LynqForm のイメージを変更"| next["customer-acme：<br/>新しいバージョン"]
+    next -->|"active = FALSE"| export["Job が acme の<br/>データをエクスポート"]
+    export --> remove["Namespace と中身を削除"]
+    remove --> done(["Job が acme の<br/>データベースを削除"])
+    class row row
+    class free,pro,next k8s
+    class migrate,export key
+```
+
+| acme の出来事 | アプリやチームが変えるもの | Lynq の動作 |
+|---|---|---|
+| 登録 | 行を追加 | データベースの準備、環境の作成、テスト |
+| Pro に変更 | `plan` を変更 | クォータとレプリカを増やし、ワーカーを追加 |
+| 新しいバージョン | LynqForm のイメージを変更 | 全顧客を2社ずつ更新 |
+| 解約 | `active` を false に変更 | データのエクスポート、環境の片付け、データベースの削除 |
+
+## 顧客ごとに作るもの [#what-each-customer-gets]
+
+テーブルには、顧客ごとに1行あります。`pro_customers` ビューには、Pro の顧客だけが並びます。
+
+<RepoFile path="examples/customer-lifecycle/rows.sql" />
+
+環境は1つの LynqForm に書きます。顧客ごとに、`customer-` に id を続けた名前の Namespace を作り、その中にプランに応じたクォータ、ネットワークポリシー、アプリ、Service を置きます。この例のアプリは素の nginx です。自分のアプリに置き換えてください。
+
+<RepoFile path="examples/customer-lifecycle/lynqform.yaml" />
+
+順序は `dependIds` で決まります。Namespace、クォータとネットワークポリシー、アプリ、Service の順です。`hooks` は、これらのリソースの適用や片付けの前後に Lynq が実行する Job です。Job は LynqForm と同じ `saas` Namespace で動きます。スモークテストがアプリに接続できるように、ネットワークポリシーで `saas` を許可しています。
+
+Pro 用のワーカーは、もう1つの小さな LynqForm に書きます。
+
+<RepoFile path="examples/customer-lifecycle/lynqform-worker.yaml" />
+
+2つの LynqHub が、30秒ごとにデータベースを読みます。`customers` はテーブルを、`pro-customers` はビューを読みます。
+
+<RepoFile path="examples/customer-lifecycle/lynqhub.yaml" />
+
+自分で試すには、[クイックスタート](/docs/quickstart)の手順で Lynq と MySQL が動くクラスターを用意します。次に、`examples/customer-lifecycle` でテーブルを作り、ファイルを適用します。
+
+```bash
+kubectl exec -i -n lynq-demo deploy/mysql -- mysql -uroot -plynq-demo-password < rows.sql
+
+kubectl create namespace saas
+kubectl create secret generic mysql-credentials -n saas --from-literal=password=lynq-demo-password
+kubectl apply -f ../namespace-per-customer/rbac.yaml
+kubectl apply -n saas -f exports.yaml -f lynqhub.yaml -f lynqform.yaml -f lynqform-worker.yaml
+```
+
+`rbac.yaml` は、Lynq のロールに含まれない ResourceQuota の管理権限を追加します。`exports.yaml` は、エクスポートの Job が書き込むボリュームです。
+
+Lynq は、顧客と LynqForm の組み合わせごとに LynqNode を1つ作ります。`beta` は Free、`gamma` は Pro なのでワーカーがあります。
+
+<Captured name="cl-01-get-nodes" />
+
+## acme が登録する [#acme-signs-up]
+
+登録処理が行を追加します。
+
+<Captured name="cl-02-insert-acme" />
+
+次の同期で、LynqHub の `customers` が LynqNode `acme-app` を作ります。イベントを見ると順序がわかります。`migrate` の Job が acme のデータベースを準備し、Lynq が5つのリソースを適用し、`smoke` の Job が Service 経由でアプリに接続します。
+
+<CapturedEvents name="cl-05-events" />
+
+`migrate` が成功するまで、Lynq はリソースを適用しません。Job のログには、準備したデータベースの名前が出ます。
+
+<Captured name="cl-07-migrate-logs" />
+
+これで acme 専用の環境ができました。Free のクォータが設定され、Web の Pod が1つ動いています。
+
+<Captured name="cl-06-get-acme" />
+
+## 環境ができたことを acme に知らせる [#tell-acme-their-environment-is-ready]
+
+すべてのリソースが Ready になり、`smoke` の Job が成功すると、LynqNode は Ready になります。登録ページでこのコンディションを待てば、環境ができてから acme を案内できます。
+
+<Captured name="cl-03-wait-ready" />
+
+アプリケーションからは、Kubernetes API で同じコンディションを読みます。`saas` の LynqNode を取得する権限が必要です。`kubectl get` では、リソースの数が `READY` と `DESIRED` の列に、Job の状態が `HOOK` の列に出ます。
+
+<Captured name="cl-04-get-acme-node" />
+
+このタイミングでウェルカムメールを送るには、`smoke` の後に `postApply` の Job を追加します。`postApply` は環境が変わるたびに動くため、送信済みかどうかを Job の中で確認します。
+
+## acme が Pro に変更する [#acme-upgrades-to-pro]
+
+課金処理がプランを変えます。
+
+<Captured name="cl-08-plan-pro" />
+
+Lynq は今ある環境をそのまま更新します。クォータが大きくなり、アプリの Pod は2つに増え、ワーカーも動いています。
+
+<Captured name="cl-09-get-acme-pro" />
+
+acme が `pro_customers` ビューに入ったので、ワーカー用の LynqNode `acme-worker` ができました。
+
+<Captured name="cl-10-get-nodes-pro" />
+
+最初から Pro で登録した顧客には、2つの LynqNode が同時にできます。ワーカーは、顧客の Namespace ができるまで Lynq が再試行します。Pro の登録ページでは、両方が Ready になるのを待ちます。
+
+プランが変わると環境も変わるため、`migrate` と `smoke` はもう一度動きます。`migrate` の SQL は、繰り返し実行できるように書いてあります。`IF NOT EXISTS` と `INSERT IGNORE` を使っているので、acme のデータはそのまま残ります。
+
+小さいプランに変えるときも同じです。ここでは `gamma` を Pro から Free に変えます。
+
+<Captured name="cl-11-plan-free" />
+
+ワーカーは削除され、アプリは Free のクォータの中で Pod 1つに戻りました。
+
+<Captured name="cl-12-get-gamma-free" />
+
+## すべての顧客を新しいバージョンにする [#every-customer-gets-the-next-version]
+
+アプリのイメージは LynqForm に書いてあるので、1回の変更がすべての顧客に届きます。
+
+<Captured name="cl-13-apply-version" />
+
+LynqForm に `maxSkew: 2` があるため、同時に変わる顧客は最大2社です。
+
+<Captured name="cl-14-get-form-in-progress" />
+
+アプリが Ready になり、`smoke` が成功すると、その顧客の更新は完了です。続いて次の顧客の更新が始まります。
+
+<Captured name="cl-15-get-form-complete" />
+
+どの顧客でも、`migrate` の Job が終わってから新しい Pod が起動し、その後に `smoke` の Job が動きました。
+
+<Captured name="cl-16-jobs" />
+
+3社とも新しいバージョンで動いています。
+
+<Captured name="cl-17-images" />
+
+この制限は、新しい顧客や行の変更にも適用されます。`maxSkew: 2` の場合、更新中に登録した顧客は、枠が空くまで待ちます。更新に期限を設ける方法と、止まった更新を直す方法は、[LynqForm の変更を反映する記事](/blog/rollout-lynqform-change)で説明しています。
+
+## acme が解約する [#acme-leaves]
+
+acme が解約すると、アプリケーションが行を無効にします。
+
+<Captured name="cl-18-deactivate-acme" />
+
+Lynq は `export` を実行し、エクスポートが成功してから環境を片付け、最後に `drop-database` を実行します。
+
+<Captured name="cl-19-leaving-events" />
+
+エクスポートが終わるまで、acme のアプリは動き続けます。最後の変更まで書き出せるように、行を変える前に、アプリケーション側で acme のアクセスを止めてください。
+
+エクスポートしたファイルは `exports` ボリュームにあります。
+
+<Captured name="cl-20-export-logs" />
+
+`drop-database` は、LynqNode が削除された理由を確認します。データベースを削除するのは、顧客の行が無効になったか、削除されたときだけです。LynqForm が削除された場合など、ほかの理由なら残します。acme の場合は、行が無効になったためです。
+
+<Captured name="cl-21-drop-logs" />
+
+ほかの顧客の Namespace は変わっていません。
+
+<Captured name="cl-22-namespaces" />
+
+1つの SQL で複数の顧客を無効にすると、それぞれの環境を同じ手順で片付けます。解約後も Namespace やボリュームを残すには、そのリソースに `deletionPolicy: Retain` を設定します。設定方法と、Namespace がすでにある場合の動作は、[顧客ごとの Namespace を作る記事](/blog/namespace-per-customer)で紹介しています。
+
+## 自分で用意するもの [#what-stays-in-your-hands]
+
+- **登録、課金、プラン**：アプリケーションが決め、結果を行に書き込みます。
+- **顧客のデータ**：作成、マイグレーション、エクスポート、削除は、自分で書いた Job で行います。Lynq は Job を実行し、結果を待ちます。
+- **アプリのデータベース接続**：External Secrets Operator などを使い、顧客のアプリごとに別の認証情報を渡します。
+- **ネットワークの分離**：NetworkPolicy は LynqForm で作り、実際の遮断はクラスターのネットワークプラグインが担います。アプリを公開するときは、Ingress コントローラーの Namespace もポリシーで許可します。
+- **Kubernetes の外にあるリソース**：DNS レコードやマネージドデータベースは、[ExternalDNS](/docs/integrations/external-dns)、[Crossplane](/docs/integrations/crossplane)、またはフックの Job で扱います。
+- **変更のレビュー**：行の変更は、`syncInterval` 以内に来る次の同期で適用されます。テーブルに書き込める人を制限してください。
+- **顧客の一時停止**：顧客の環境は、稼働中か削除済みのどちらかです。一時停止という状態はありません。
+
+顧客が数社で、人が手作業でインストールや変更をするなら、Helm のほうが向いています。顧客の一覧を Git に置き、すべての変更をレビューするなら、Argo CD ApplicationSet のほうが向いています。[Lynq と Helm の比較](/compare/helm)と [Lynq と ApplicationSet の比較](/compare/argocd-applicationset)も参照してください。
+
+[開発者用サンドボックス](/examples/developer-sandboxes)では、同じ構成を開発者のアカウントに使い、それぞれに Ingress と TLS を設定しています。クラスターに適用する前に、[Playground](/playground) で自分の行を使ってテンプレートを試せます。

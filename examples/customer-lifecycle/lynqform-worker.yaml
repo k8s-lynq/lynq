@@ -1,0 +1,30 @@
+# The Pro add-on: a background worker in the customer's namespace. Its hub reads pro_customers, so
+# it exists only while the customer is on Pro.
+apiVersion: operator.lynq.sh/v1
+kind: LynqForm
+metadata:
+  name: worker
+spec:
+  hubId: pro-customers
+  deployments:
+    - id: worker
+      nameTemplate: worker
+      targetNamespace: "customer-{{ .uid }}"
+      spec:
+        apiVersion: apps/v1
+        kind: Deployment
+        spec:
+          replicas: 1
+          selector:
+            matchLabels: { app: worker }
+          template:
+            metadata:
+              labels: { app: worker }
+            spec:
+              terminationGracePeriodSeconds: 1
+              containers:
+                - name: worker
+                  image: busybox:1.36
+                  command: [sh, -c, "while true; do echo 'waiting for jobs of {{ .uid }}'; sleep 30; done"]
+                  resources:
+                    requests: { cpu: 100m, memory: 64Mi }

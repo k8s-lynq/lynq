@@ -1,0 +1,45 @@
+# Every customer. `plan` is passed to the template as .plan.
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: customers
+spec:
+  source:
+    type: mysql
+    syncInterval: 30s
+    mysql:
+      host: mysql.lynq-demo.svc
+      port: 3306
+      database: saas
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+      table: customers
+  valueMappings:
+    uid: id
+    activate: active
+  extraValueMappings:
+    plan: plan
+---
+# Only the customers on Pro: the same table through the pro_customers view.
+apiVersion: operator.lynq.sh/v1
+kind: LynqHub
+metadata:
+  name: pro-customers
+spec:
+  source:
+    type: mysql
+    syncInterval: 30s
+    mysql:
+      host: mysql.lynq-demo.svc
+      port: 3306
+      database: saas
+      username: lynq_reader
+      passwordRef:
+        name: mysql-credentials
+        key: password
+      table: pro_customers
+  valueMappings:
+    uid: id
+    activate: active

@@ -85,6 +85,10 @@ Every H2 is a question. Captions under output say what it shows and what it does
 Tutorials are blog posts with `kind: tutorial` in their frontmatter; `npm run check` fails one
 whose H2s are not questions or that has no limits section or FAQ.
 
+A walkthrough that follows one scenario from start to finish may leave out `kind: tutorial`. Its H2s
+are plain statements in the order of the story, it needs no FAQ, and it still has captured output
+and a limits section.
+
 ### Concept (`/docs/concepts/*`)
 
 Definition in one sentence → one illustration of the idea → how it behaves, with captured output →

@@ -1,0 +1,2 @@
+$ sed 's/nginx:1.27/nginx:1.28/' lynqform.yaml | kubectl apply -n saas -f -
+lynqform.operator.lynq.sh/app configured

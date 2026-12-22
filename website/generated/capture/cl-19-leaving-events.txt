@@ -1,0 +1,6 @@
+$ kubectl get events -n saas --field-selector involvedObject.name=acme-app --sort-by=.lastTimestamp | tail -5
+12s         Normal   HookStarted                 lynqnode/acme-app   PreDelete hook 'export' started (Job acme-app-predelete-export-720762be, attempt 1)
+5s          Normal   HookSucceeded               lynqnode/acme-app   PreDelete hook 'export' succeeded (Job acme-app-predelete-export-720762be, attempt 1)
+5s          Normal   HookStarted                 lynqnode/acme-app   PostDelete hook 'drop-database' started (Job acme-app-postdelete-drop-database-720762be, attempt 1)
+2s          Normal   HookSucceeded               lynqnode/acme-app   PostDelete hook 'drop-database' succeeded (Job acme-app-postdelete-drop-database-720762be, attempt 1)
+2s          Normal   LynqNodeDeleted             lynqnode/acme-app   LynqNode acme-app cleanup finished and its finalizer was removed.
