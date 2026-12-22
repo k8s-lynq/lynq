@@ -1,13 +1,13 @@
 ---
 title: "Lynq 대시보드를 소개합니다"
-description: Lynq 대시보드를 공개합니다. Hub, Form, Node의 관계를 트리로 보여 주고, 문제가 있는 Node만 골라 볼 수 있는 웹 UI입니다.
+description: Lynq 대시보드를 공개합니다. Hub, Form, Node의 관계를 그래프로 보여 주고, 문제가 있는 Node만 골라 볼 수 있는 웹 UI입니다.
 date: 2025-12-22
 author: Tim Kang
 tags:
   - Dashboard
   - Kubernetes
   - DevEx
-source: "d3f14ecdc204"
+source: "a1dbc41d3a42"
 ---
 <video controls loop muted playsInline preload="metadata" aria-label="Lynq 대시보드 사용 영상. Hub, Form, Node의 관계를 보여 주는 토폴로지 화면, 실패한 Node를 강조하는 Problem Mode, Node 상세 페이지를 차례로 보여 줍니다." style={{ width: "100%", borderRadius: "8px", margin: "1rem 0" }}>
   <source src="/blog-assets/dashboard-example.mov" type="video/mp4" />
@@ -62,9 +62,9 @@ Grafana로도 볼 수 있지만, "지금 뭐가 고장 났지?" 하나 확인하
 
 ### 토폴로지 화면 [#topology-view]
 
-가장 필요했던 건 Hub, Form, Node의 관계를 트리로 보는 기능이었습니다.
+가장 필요했던 건 Hub, Form, Node의 관계를 그래프로 보는 기능이었습니다.
 
-![토폴로지 화면 - Hub, Form, Node의 관계를 트리로 표시](/blog-assets/dashboard-topology-view.png)
+![토폴로지 화면 - Hub, Form, Node의 관계를 그래프로 표시](/blog-assets/dashboard-topology-view.png)
 
 ```
 LynqHub: production-mysql
@@ -85,7 +85,7 @@ Node 200개 중 3개에 문제가 있다면 나머지 197개는 볼 필요가 �
 
 ![Problem Mode - 실패한 Node만 강조](/blog-assets/dashboard-topology-problem.png)
 
-Problem Mode를 켜면 실패한 Node만 표시하고, 상위 Hub와 Form이 보이도록 트리를 펼칩니다. 문제 개수는 배지로 보여 줍니다.
+Problem Mode를 켜면 실패한 Hub, Form, Node를 강조하고, 그래프의 나머지는 흐리게 표시합니다. 문제 개수는 배지로 보여 줍니다.
 
 대시보드만 열면 kubectl, jq, Grafana 없이도 "지금 뭐가 고장 났는지" 알 수 있습니다.
 
@@ -108,14 +108,14 @@ Problem Mode를 켜면 실패한 Node만 표시하고, 상위 Hub와 Form이 보
 LynqNode 상세 페이지에서 볼 수 있는 정보는 다음과 같습니다.
 - 컨디션(Ready, Degraded 등)
 - 이 Node가 관리하는 리소스와 각각의 상태
-- Kubernetes 이벤트
-- YAML 원본
+
+토폴로지에서 Node를 클릭하면 패널이 열립니다. 이벤트 탭에는 Kubernetes 이벤트가, YAML 탭에는 템플릿 변수와 적용된 리소스가 나옵니다.
 
 "이 Node는 왜 실패했지?"를 확인하려고 명령을 여러 번 실행하지 않아도 됩니다.
 
 ### 검색 [#search]
 
-`⌘+K`로 전체를, `⌘+F`로 토폴로지 안을 검색합니다. 찾은 항목이 보이도록 트리가 펼쳐집니다.
+`⌘+K`로 전체를, `⌘+F`로 토폴로지 안을 검색합니다. 토폴로지 검색은 찾은 항목을 그래프에서 강조합니다.
 
 ### 그 밖의 기능 [#others]
 

@@ -1,13 +1,13 @@
 ---
 title: "Conheça o Lynq Dashboard"
-description: O Lynq Dashboard está disponível. É uma interface web que mostra em árvore a relação entre Hubs, Forms e Nodes e filtra só os Nodes com problema.
+description: O Lynq Dashboard está disponível. É uma interface web que mostra em um grafo a relação entre Hubs, Forms e Nodes e permite ver só os Nodes com problema.
 date: 2025-12-22
 author: Tim Kang
 tags:
   - Dashboard
   - Kubernetes
   - DevEx
-source: "d3f14ecdc204"
+source: "a1dbc41d3a42"
 ---
 <video controls loop muted playsInline preload="metadata" aria-label="Demonstração do Lynq Dashboard: a visão de topologia com a relação entre Hubs, Forms e Nodes, o Problem Mode destacando os Nodes com falha e a página de detalhes de um Node" style={{ width: "100%", borderRadius: "8px", margin: "1rem 0" }}>
   <source src="/blog-assets/dashboard-example.mov" type="video/mp4" />
@@ -62,9 +62,9 @@ As ferramentas de uso geral também têm limites. No Kubernetes Dashboard, os CR
 
 ### Visão de topologia [#topology-view]
 
-O que mais fazia falta era ver a relação entre Hubs, Forms e Nodes em árvore.
+O que mais fazia falta era ver a relação entre Hubs, Forms e Nodes em um grafo.
 
-![Visão de topologia: a relação entre Hubs, Forms e Nodes em árvore](/blog-assets/dashboard-topology-view.png)
+![Visão de topologia: a relação entre Hubs, Forms e Nodes em um grafo](/blog-assets/dashboard-topology-view.png)
 
 ```
 LynqHub: production-mysql
@@ -85,7 +85,7 @@ Se 3 de 200 Nodes estão com problema, não há por que ver os outros 197.
 
 ![Problem Mode: só os Nodes com falha em destaque](/blog-assets/dashboard-topology-problem.png)
 
-Com o Problem Mode ligado, só aparecem os Nodes com falha, e a árvore se abre para mostrar o Hub e o Form de cada um. O número de problemas também aparece em badges.
+Com o Problem Mode ligado, os Hubs, Forms e Nodes com falha ficam em destaque, e o resto do grafo fica esmaecido. O número de problemas também aparece em badges.
 
 Basta abrir o dashboard para saber "o que está quebrado agora", sem kubectl, jq nem Grafana.
 
@@ -108,14 +108,14 @@ Clique em qualquer recurso para ver os detalhes.
 Na página de um LynqNode:
 - Condições (Ready, Degraded etc.)
 - Lista dos recursos que o Node gerencia e o estado de cada um
-- Eventos do Kubernetes
-- YAML original
+
+Na topologia, clicar em um Node abre um painel lateral. A aba Events mostra os eventos do Kubernetes, e a aba YAML, as variáveis de template e os recursos aplicados.
 
 Para saber "por que este Node falhou?", não é mais preciso rodar vários comandos.
 
 ### Busca [#search]
 
-`⌘+K` para a busca global, `⌘+F` para a busca na topologia. A árvore se abre para mostrar os Nodes encontrados.
+`⌘+K` busca em tudo. `⌘+F` busca na topologia e destaca no grafo os itens encontrados.
 
 ### E mais [#others]
 

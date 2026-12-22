@@ -1,13 +1,13 @@
 ---
 title: "Lynq Dashboard 来了"
-description: "Lynq Dashboard 正式推出。这是一个 Web 界面，用树状图展示 LynqHub、LynqForm 和 LynqNode 的关系，还能只看有问题的 LynqNode。"
+description: "Lynq Dashboard 正式推出。这是一个 Web 界面，用一张图展示 LynqHub、LynqForm 和 LynqNode 的关系，还能只看有问题的 LynqNode。"
 date: 2025-12-22
 author: Tim Kang
 tags:
   - Dashboard
   - Kubernetes
   - DevEx
-source: "d3f14ecdc204"
+source: "a1dbc41d3a42"
 ---
 <video controls loop muted playsInline preload="metadata" aria-label="Lynq Dashboard 演示：展示 LynqHub、LynqForm 和 LynqNode 关系的拓扑视图，突出显示失败 LynqNode 的 Problem Mode，以及 LynqNode 详情页" style={{ width: "100%", borderRadius: "8px", margin: "1rem 0" }}>
   <source src="/blog-assets/dashboard-example.mov" type="video/mp4" />
@@ -62,9 +62,9 @@ kubectl get lynqnodes -A -o json | jq '.items[] | select(.status.conditions[] | 
 
 ### 拓扑视图 [#topology-view]
 
-我最想要的功能，就是用一棵树看清 LynqHub、LynqForm 和 LynqNode 的关系。
+我最想要的功能，就是用一张图看清 LynqHub、LynqForm 和 LynqNode 的关系。
 
-![拓扑视图：用树状图展示 LynqHub、LynqForm 和 LynqNode 的关系](/blog-assets/dashboard-topology-view.png)
+![拓扑视图：用一张图展示 LynqHub、LynqForm 和 LynqNode 的关系](/blog-assets/dashboard-topology-view.png)
 
 ```
 LynqHub: production-mysql
@@ -85,7 +85,7 @@ LynqHub: production-mysql
 
 ![Problem Mode：只突出显示失败的 LynqNode](/blog-assets/dashboard-topology-problem.png)
 
-打开 Problem Mode 后，只显示失败的 LynqNode，并自动展开，露出它上层的 LynqHub 和 LynqForm。问题数量也会用角标标出来。
+打开 Problem Mode 后，失败的 LynqHub、LynqForm 和 LynqNode 会突出显示，图中其余部分则变暗。问题数量也会用角标标出来。
 
 打开 Dashboard 就能看到“现在哪里坏了”，不需要 kubectl、jq，也不需要 Grafana。
 
@@ -108,14 +108,14 @@ LynqHub: production-mysql
 LynqNode 的详情页包括：
 - 各项 condition（Ready、Degraded 等）
 - 这个 LynqNode 管理的资源及其状态
-- Kubernetes 事件
-- 原始 YAML
+
+在拓扑图里点击 LynqNode，会打开侧边面板。Events 标签页显示 Kubernetes 事件，YAML 标签页显示模板变量和已应用的资源。
 
 想知道“这个 LynqNode 为什么失败”，再也不用敲好几条命令了。
 
 ### 搜索 [#search]
 
-`⌘+K` 全局搜索，`⌘+F` 在拓扑图里搜索。找到的 LynqNode 会自动展开显示。
+`⌘+K` 全局搜索，`⌘+F` 在拓扑图里搜索。拓扑搜索会在图中突出显示匹配项。
 
 ### 其他 [#others]
 
