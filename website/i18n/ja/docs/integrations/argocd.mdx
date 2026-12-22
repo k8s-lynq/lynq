@@ -2,7 +2,7 @@
 title: "Argo CD との連携"
 seoTitle: "データベースの行から Argo CD の Application を作成する"
 description: "Lynq と Argo CD を組み合わせ、データベースの行ごとに Argo CD の Application を作成して GitOps で同期する方法。"
-source: "6a65ba4e8a51"
+source: "af773e8936e8"
 ---
 LynqNode ごとに Argo CD の `Application` を1つ用意します。Lynq がデータベースの行から `Application` を作り、その参照先のワークロードを Argo CD が Git から同期します。
 
@@ -32,7 +32,7 @@ flowchart LR
 
 - **LynqNode と Application が1対1**：下のテンプレートでは、LynqNode ごとに `Application` が必ず1つできます。
 - **パスは行の値から**：`Application` のソースパスを、UID、プラン、リージョンなど行の値から組み立てます。
-- **片付けも自動**：行を削除するか無効にすると LynqNode が削除され、Lynq は `Application` も削除します。`Application` に `prune: true` があれば、その先のワークロードは Argo CD が削除します（[注意点](#caveats)を参照）。
+- **片付けも自動**：行を削除するか無効にすると LynqNode が削除され、Lynq は `Application` も削除します。Argo CD がデプロイしたワークロードも削除されるのは、`Application` に `resources-finalizer.argocd.argoproj.io` ファイナライザーがあるときだけです（[注意点](#caveats)を参照）。
 - **デプロイの内容は Git で管理**：各行のワークロードのマニフェストは Git に置きます。Lynq が作成、更新、削除するのは、それを指す `Application` です。
 
 ## 前提条件 [#prerequisites]
@@ -207,7 +207,7 @@ argocd repo list
 
 **Application を削除してもワークロードが残る**
 
-Argo CD の `prune: true` が削除するのは、Argo CD が Git から管理しているリソースだけです。Git のパスの外で作ったリソースは残ります。`argocd app sync --prune` で削除します。
+Argo CD がワークロードも削除するのは、削除した時点の `Application` に `resources-finalizer.argocd.argoproj.io` ファイナライザーがあった場合だけです。`prune: true` はこの場合には効きません。Git からなくなったリソースを、同期のときに削除する設定です。残ったワークロードは手動で削除し、ほかの行のためにテンプレートへファイナライザーを追加してください（[注意点](#caveats)を参照）。
 
 **LynqNode は Ready だが Application が Degraded**
 
@@ -226,7 +226,7 @@ kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
 - **Namespace**：リソースの作成先は `targetNamespace` で決まり、空なら LynqNode と同じ Namespace になります。`spec` の中に書いた `metadata.namespace` は上書きされます。`Application` を `argocd` に作るには、マニフェストのエントリに `targetNamespace: argocd` を設定します。
 - **ラベルとアノテーション**：`spec.metadata` と、`labelsTemplate`、`annotationsTemplate` のどちらにも書けます。Lynq は両方をマージし、同じキーでは `labelsTemplate` や `annotationsTemplate` の値が `spec.metadata` より優先されます。Lynq 自身のキーは、さらにその両方より優先されます。対象は、`argocd` にある `Application` の追跡ラベル `lynq.sh/node` と `lynq.sh/node-namespace`、およびアノテーション `lynq.sh/deletion-policy` です。
 - **Namespace をまたぐ RBAC**：オペレーターの ClusterRole で、`argoproj.io` API グループに対する `create`、`update`、`patch`、`delete`、`get`、`list`、`watch` を許可します。
-- **削除の連鎖**：LynqNode を削除すると、Lynq は `Application` を削除します。その先のワークロードを Argo CD が削除するのは、`prune: true` があるときだけです。削除後も調査のために `Application` を残すには、`argocd-app` に `deletionPolicy: Retain` を設定します。
+- **削除の連鎖**：LynqNode を削除すると、Lynq は `Application` を削除します。Argo CD がデプロイしたワークロードも削除されるのは、`Application` に `resources-finalizer.argocd.argoproj.io` [ファイナライザー](https://argo-cd.readthedocs.io/en/release-3.6/user-guide/app_deletion/#about-the-deletion-finalizer)があるときだけです。`prune: true` の有無は関係ありません。上のテンプレートでは設定していないため、ワークロードは残ります。一緒に削除するには、`argocd-app` の `spec` 内の `metadata.finalizers` にファイナライザーを追加します。削除後も調査のために `Application` を残すには、`argocd-app` に `deletionPolicy: Retain` を設定します。
 - **Application 名の長さ**：Argo CD の `Application` 名は63文字以内です。`nameTemplate` で `trunc63` を使います。
 - **Namespace をまたぐ追跡**：`Application` が LynqNode と別の Namespace にある場合、Lynq は ownerReference の代わりに `lynq.sh/node` と `lynq.sh/node-namespace` のラベルで追跡します。
 

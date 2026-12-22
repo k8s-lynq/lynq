@@ -2,7 +2,7 @@
 title: "集成 Argo CD"
 seoTitle: "根据数据库中的行创建 Argo CD Application"
 description: "Lynq 与 Argo CD 配合，用 GitOps 部署每个 LynqNode：根据数据库里的行创建并同步 Argo CD Application。"
-source: "6a65ba4e8a51"
+source: "af773e8936e8"
 ---
 让每个 LynqNode 对应一个 Argo CD `Application`：Lynq 根据数据库里的一行数据渲染 `Application`，Argo CD 再从 Git 同步它指向的工作负载。
 
@@ -32,7 +32,7 @@ flowchart LR
 
 - **每个 LynqNode 一个 Application**：下面的模板为每个 LynqNode 只渲染一个 `Application`。
 - **路径来自行数据**：`Application` 的源路径由行里的值（UID、套餐、区域）拼成。
-- **自动清理**：停用或删除这一行后，LynqNode 随之删除，Lynq 也会删除 `Application`。如果 `Application` 设置了 `prune: true`，Argo CD 会接着移除下游的工作负载（见[注意事项](#caveats)）。
+- **自动清理**：停用或删除这一行后，LynqNode 随之删除，Lynq 也会删除 `Application`。只有 `Application` 带有 `resources-finalizer.argocd.argoproj.io` finalizer 时，Argo CD 才会一并删除它部署的工作负载（见[注意事项](#caveats)）。
 - **交付仍由 Git 管理**：每行的工作负载清单都存放在 Git 里，Lynq 只负责创建、更新和删除指向这些清单的 `Application`。
 
 ## 前提条件 [#prerequisites]
@@ -207,7 +207,7 @@ argocd repo list
 
 **Application 已删除，工作负载还在**
 
-Argo CD 的 `prune: true` 只移除它从 Git 管理的资源，在该 Git 路径之外创建的资源会保留下来。运行 `argocd app sync --prune` 清理。
+只有删除时 `Application` 带有 `resources-finalizer.argocd.argoproj.io` finalizer，Argo CD 才会一并删除工作负载。`prune: true` 管不到这种情况：它的作用是在同步时删除已从 Git 中移除的资源。请手动删除残留的工作负载，并在模板中加上该 finalizer，避免其他行出现同样的问题（见[注意事项](#caveats)）。
 
 **LynqNode 是 Ready，Application 却是 Degraded**
 
@@ -226,7 +226,7 @@ kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
 - **命名空间**：Lynq 把资源放进 `targetNamespace` 指定的命名空间；`targetNamespace` 为空时，使用 LynqNode 的命名空间。写在 `spec` 里的 `metadata.namespace` 会被覆盖。要在 `argocd` 里创建 `Application`，请在清单条目上设置 `targetNamespace: argocd`。
 - **标签和注解**：可以写在 `spec.metadata` 里，也可以写在 `labelsTemplate` 和 `annotationsTemplate` 里，或者两处都写，Lynq 会合并。键相同时，`labelsTemplate` 或 `annotationsTemplate` 优先于 `spec.metadata`。Lynq 自己的键优先级最高：`argocd` 里的 `Application` 上用于跟踪的 `lynq.sh/node` 和 `lynq.sh/node-namespace` 标签，以及 `lynq.sh/deletion-policy` 注解。
 - **跨命名空间的 RBAC**：Operator 的 ClusterRole 必须允许对 `argoproj.io` API 组执行 `create`、`update`、`patch`、`delete`、`get`、`list` 和 `watch`。
-- **级联删除**：删除 LynqNode 时，Lynq 会删除 `Application`。只有设置了 `prune: true`，Argo CD 才会接着清理下游的工作负载。如果想在删除后保留 `Application` 以便检查，给 `argocd-app` 这一项设置 `deletionPolicy: Retain`。
+- **级联删除**：删除 LynqNode 时，Lynq 会删除 `Application`。无论是否设置 `prune: true`，只有 `Application` 带有 `resources-finalizer.argocd.argoproj.io` [finalizer](https://argo-cd.readthedocs.io/en/release-3.6/user-guide/app_deletion/#about-the-deletion-finalizer) 时，Argo CD 才会接着删除它部署的工作负载。上面的模板没有设置，因此工作负载会保留。想一并删除，就在 `argocd-app` 这一项 `spec` 内的 `metadata.finalizers` 中加上该 finalizer。如果想在删除后保留 `Application` 以便检查，给 `argocd-app` 这一项设置 `deletionPolicy: Retain`。
 - **Application 名称长度**：Argo CD `Application` 的名称最长 63 个字符，请在 `nameTemplate` 里使用 `trunc63`。
 - **跨命名空间跟踪**：`Application` 与 LynqNode 不在同一个命名空间时，Lynq 用标签 `lynq.sh/node` 和 `lynq.sh/node-namespace` 跟踪它，不使用 ownerReference。
 
