@@ -1,7 +1,7 @@
 import Link from '@/components/i18n/locale';
 import type { Metadata } from 'next';
 import { Fragment } from 'react';
-import { Illustration, IllustrationSequence } from '@/components/localized-illustration';
+import { IllustrationSequence } from '@/components/localized-illustration';
 import { Rich } from '@/components/i18n/rich';
 import { msg } from '@/lib/i18n/config';
 import { alternates, setLocale, t } from '@/lib/i18n/server';
@@ -10,7 +10,8 @@ import { JsonLd } from '@/components/json-ld';
 import { LandingDemo } from '@/components/landing/landing-demo';
 import { DashboardShot } from '@/components/reference';
 import { CopyCommand } from '@/components/landing/copy-command';
-import { heroHubFiles, replProps } from '@/lib/rendered';
+import { RowSwitch } from '@/components/landing/row-switch';
+import { heroHubFiles, replProps, rowSwitchProps } from '@/lib/rendered';
 import { HOME_CARD, shareMetadata } from '@/lib/og-metadata';
 import { getExamples } from '@/lib/source';
 import { appName, definition, githubUrl, siteUrl } from '@/lib/shared';
@@ -165,10 +166,10 @@ export default async function HomePage({ params }: { params: Promise<{ lang?: st
       <Section
         id="loop"
         title={t('Change a row. The cluster follows.')}
-        lede={t('Follow one row from insert to cleanup.')}
+        lede={t('Switch a row off and Lynq removes its stack. Switch it back on and the stack returns.')}
       >
         <div className="mb-10">
-          <Illustration id="lynq-loop" inline />
+          <RowSwitch {...rowSwitchProps()} />
         </div>
         <ol className="divide-y divide-lynq-border border-y border-lynq-border">
           {LOOP.map((s) => (

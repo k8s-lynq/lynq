@@ -142,9 +142,10 @@ is labeled *Illustration* (Remotion skeleton style, `lynq-visuals` skill).
    `/docs/quickstart`; secondary "Try in your browser" → `/docs/try`; a copyable
    `helm install` line. Beside it, tabs of **real output** for one example row: the row → the
    LynqForm → `kubectl get` → the LynqNode status.
-2. **The Lynq loop.** Insert a row → reconcile → Ready → someone edits a resource → it is reverted
-   → deactivate the row → resources are cleaned up. Real captured output at each step, including
-   the events.
+2. **The Lynq loop.** The customers table with a switch on every row. Turning one off removes its
+   LynqNode, Deployment and Service; turning it on creates them again, in the states recorded in the
+   Playground. Below it, the five steps in words: insert, apply, wait for readiness, correct drift,
+   deactivate.
 3. **Why not a script, Helm, or your own operator?** Three short contrasts, each linking to its
    `/compare` page.
 4. **Safe at hundreds of rows.** Policies, `maxSkew`, `progressDeadlineSeconds`. Illustration for

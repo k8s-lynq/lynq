@@ -68,6 +68,10 @@ jobs:
         working-directory: website
         run: node scripts/check-content.mjs
 
+      - name: Landing row switches (states and their order)
+        working-directory: website
+        run: npm run check:row-switch
+
       - name: Lint
         working-directory: website
         run: npx oxlint

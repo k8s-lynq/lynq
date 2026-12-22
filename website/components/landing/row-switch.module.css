@@ -1,0 +1,78 @@
+.stage {
+  position: relative;
+  aspect-ratio: 1120 / 556;
+  overflow: hidden;
+  border: 1px solid var(--lynq-border);
+  border-radius: 16px;
+  background: linear-gradient(118deg, var(--lynq-surface), var(--lynq-surface-muted));
+}
+:global(.dark) .stage { background: linear-gradient(118deg, var(--lynq-surface-muted), var(--lynq-background) 70%); }
+.scene { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.stage:not([data-placed]) .scene { visibility: hidden; }
+.lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+/* .topo-card and .topo-edge ease their position in the Playground. Here script sets it on every
+   frame, and an eased end would trail its card. */
+.scene :global(.topo-card) {
+  transform-origin: 0 0;
+  transition: opacity 0.3s, visibility 0.3s, border-color 0.3s, background-color 0.3s;
+  font-size: calc(12px * var(--size));
+}
+.scene :global(.topo-card):hover { box-shadow: none; }
+.scene :global(.topo-edge) { transition: stroke 0.3s, stroke-width 0.3s, opacity 0.3s; }
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: calc(9px * var(--size));
+  padding: 0 calc(9px * var(--size)) 0 calc(11px * var(--size));
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.row:hover { border-color: var(--lynq-kind-row); }
+.row:focus-visible { outline: 3px solid var(--lynq-primary); outline-offset: 2px; }
+.scene .chosen, .scene .chosen:hover { box-shadow: 0 12px 24px -12px rgb(0 0 0 / 0.4); }
+.track {
+  display: block;
+  width: calc(27px * var(--size));
+  height: calc(16px * var(--size));
+  border-width: 1.5px;
+  border-radius: 99px;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+.knob {
+  display: block;
+  width: calc(10px * var(--size));
+  height: calc(10px * var(--size));
+  margin: calc(3px * var(--size) - 1.5px);
+  border-radius: 99px;
+  transition: translate 0.2s var(--lynq-ease), background-color 0.2s;
+}
+[aria-checked='true'] .knob { translate: calc(11px * var(--size)) 0; }
+
+.head { display: flex; align-items: center; justify-content: space-between; padding: 0 calc(14px * var(--size)); }
+.head > :last-child { font-size: calc(10px * var(--size)); }
+.box { display: flex; flex-direction: column; justify-content: center; padding: 0 calc(11px * var(--size)); }
+.kind { font-size: calc(9.5px * var(--size)); line-height: 1.5; letter-spacing: 0.08em; text-transform: uppercase; }
+.name { overflow: hidden; font-size: calc(13.5px * var(--size)); font-weight: 600; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.status { display: flex; align-items: center; gap: calc(5px * var(--size)); font-size: calc(10px * var(--size)); line-height: 1.5; white-space: nowrap; }
+.dot { flex: none; width: calc(6px * var(--size)); height: calc(6px * var(--size)); border-radius: 99px; }
+.resource { display: flex; align-items: center; gap: calc(7px * var(--size)); padding: 0 calc(10px * var(--size)); white-space: nowrap; }
+.resource > :not(.object) { font-size: calc(10px * var(--size)); }
+
+/* The chosen row's path is bright; the others step back. */
+.scene .bright { stroke-width: 2.25px; }
+.scene .bright:global(.topo-row) { stroke: var(--lynq-kind-row); }
+.scene .bright:global(.topo-base) { stroke: color-mix(in srgb, var(--lynq-foreground) 55%, transparent); }
+.scene .bright:global(.topo-ok) { stroke: var(--lynq-kind-node); }
+.scene .bright:global(.topo-idle) { stroke: color-mix(in srgb, var(--lynq-foreground) 45%, transparent); }
+.scene .other { opacity: 0.5; }
+.scene .quiet { opacity: 0.6; }
+.scene .absent { visibility: hidden; opacity: 0; }
+
+/* Below this the five columns are too small to read. */
+@media (max-width: 1023px) {
+  .stage { max-width: 460px; margin-inline: auto; aspect-ratio: 360 / 508; }
+  .scene .other, .object { display: none; }
+}

@@ -57,6 +57,17 @@ export function replProps() {
   };
 }
 
+/** The landing page's row switches: the seed rows, and 'delta' as the landing terminal inserts it. */
+export function rowSwitchProps() {
+  const { seed, prerendered, schema: { hubName, formName } } = replProps();
+  const customers = Object.entries(prerendered).flatMap(([key, { uid, name }]) => {
+    const row = seed.find(({ id }) => id === uid);
+    const plan = JSON.parse(key).at(-1) as string;
+    return row || uid === 'delta' ? [{ id: uid, plan, active: row?.active !== '0', node: name }] : [];
+  });
+  return { customers, hubName, formName, demo: customers.find(({ active }) => !active)?.id };
+}
+
 /** Keep the customer-web mappings while using each adapter's example connection settings. */
 export function heroHubFiles(mysqlHub: string) {
   const hubs = { mysql: mysqlHub, postgresql: '', sqlite: '' };
