@@ -4,10 +4,10 @@
 
 # Lynq
 
-### A customer signs up. What sets up their stack?
+### Provision Kubernetes resources from database rows.
 
-Lynq does. It gives every active row in your database its own Kubernetes stack,<br>
-and removes the stack when the row goes away.
+Lynq is a Kubernetes operator. It creates a stack from your template for each active row,
+applies changes as rows and templates change, and removes the stack when the row is deactivated or deleted.
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/lynq)](https://artifacthub.io/packages/search?repo=lynq)
@@ -20,11 +20,18 @@ and removes the stack when the row goes away.
 
 </div>
 
-<!-- Rendered with `npm run visuals:paper -- paper-sign-up` in website/. GitHub plays only attached files:
-     after changing the video, attach it to a pull request comment and put the new address here. -->
-https://github.com/user-attachments/assets/813c7dbc-f757-4366-a85e-f88c99b4d84a
+<!-- Keep "scheme:dark" without a space in the first source. For a visitor who fixed GitHub's theme, GitHub
+     replaces every condition that contains "prefers-color-scheme: dark", which would drop reduced motion. -->
+<a href="https://lynq.sh/playground">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme:dark)" srcset="docs/images/readme-still-dark.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/readme-still-light.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-loop-dark.webp">
+    <img src="docs/images/readme-loop-light.webp" width="100%" alt="A customers table on the left, Kubernetes on the right. While the omega row is active, Lynq keeps a LynqNode, a Deployment and a Service named omega-web. When the row is switched off, Lynq removes them.">
+  </picture>
+</a>
 
-## Sound familiar?
+## What changes with Lynq
 
 | Today | With Lynq |
 |---|---|
@@ -32,8 +39,7 @@ https://github.com/user-attachments/assets/813c7dbc-f757-4366-a85e-f88c99b4d84a
 | One new image tag means a loop over every customer. | Change one template. [maxSkew](https://lynq.sh/docs/reference/lynqform) limits how many stacks update at once. |
 | A customer left months ago. Their Pods are still running. | Deactivate the row. Lynq [removes the stack](https://lynq.sh/docs/concepts/policies). |
 
-Lynq is a Kubernetes operator. The same works for preview branches, developer sandboxes or anything
-else you keep one row for.
+The same works for preview branches, developer sandboxes or anything else you keep one row for.
 
 ## Example
 

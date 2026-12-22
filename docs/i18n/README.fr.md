@@ -1,14 +1,14 @@
-<!-- source: 55c11be97890 -->
+<!-- source: 5666fefb4093 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
 
 # Lynq
 
-### Un client s’inscrit. Qui déploie sa stack ?
+### Créer des ressources Kubernetes à partir des lignes d’une base de données
 
-Lynq. Chaque ligne active de votre base de données a sa propre stack Kubernetes,<br>
-supprimée quand la ligne disparaît.
+Lynq est un opérateur Kubernetes. Pour chaque ligne active, il crée une stack à partir de votre template
+et la met à jour quand la ligne ou le template change. Si la ligne est désactivée ou supprimée, il supprime la stack.
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/lynq)](https://artifacthub.io/packages/search?repo=lynq)
@@ -21,9 +21,16 @@ supprimée quand la ligne disparaît.
 
 </div>
 
-https://github.com/user-attachments/assets/be07e402-7095-4e7f-b81c-c7d32a36a050
+<a href="https://lynq.sh/playground">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme:dark)" srcset="../images/readme-still-dark.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="../images/readme-still-light.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="../images/readme-loop-dark.webp">
+    <img src="../images/readme-loop-light.webp" width="100%" alt="À gauche, la table customers ; à droite, Kubernetes. Tant que la ligne omega est active, Lynq maintient un LynqNode, un Deployment et un Service nommés omega-web. Quand la ligne est désactivée, Lynq les supprime.">
+  </picture>
+</a>
 
-## Ça vous dit quelque chose ?
+## Ce qui change avec Lynq
 
 | Aujourd’hui | Avec Lynq |
 |---|---|
@@ -31,8 +38,8 @@ https://github.com/user-attachments/assets/be07e402-7095-4e7f-b81c-c7d32a36a050
 | Un nouveau tag d’image, et il faut boucler sur tous les clients. | Modifiez un seul template. [maxSkew](https://lynq.sh/docs/reference/lynqform) limite le nombre de stacks mises à jour en même temps. |
 | Un client est parti il y a des mois. Ses pods tournent toujours. | Désactivez la ligne. Lynq [supprime la stack](https://lynq.sh/docs/concepts/policies). |
 
-Lynq est un opérateur Kubernetes. Le principe est le même pour les environnements de preview, les sandboxes de
-développement, ou tout ce que vous listez dans une table.
+Le principe est le même pour les environnements de preview, les sandboxes de développement et tout ce qui
+correspond à une ligne dans une table.
 
 ## Exemple
 
