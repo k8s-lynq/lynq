@@ -31,7 +31,7 @@
   "Lynq turns each row of a database table into a set of Kubernetes resources and keeps it in sync. Other tools can get you there too. Each page says what both tools are for, where they differ, when the other one is the better choice, and how to use them together.": "Lynq 把数据库表的每一行变成一套 Kubernetes 资源，并保持同步。用其他工具也能做到。每个页面都会说明两者各自适合做什么、有哪些不同、什么时候更该选另一个，以及如何搭配使用。",
   "Provision Kubernetes resources from database rows.": "根据数据库中的行部署 Kubernetes 资源",
   "Lynq is a Kubernetes operator. It creates a stack from your template for each active row, applies changes as rows and templates change, and removes the stack when the row is deactivated or deleted.": "Lynq 是一个 Kubernetes Operator。数据库中每启用一行，Lynq 就按模板部署一套资源；行或模板有变更时同步更新，停用或删除该行后清理整套资源。",
-  "Lynq | Infrastructure as Data for Kubernetes": "Lynq | Kubernetes 基础设施即数据",
+  "Lynq: Provision Kubernetes resources from database rows": "Lynq：根据数据库中的行部署 Kubernetes 资源",
   "Scripts and CI jobs": "脚本和 CI 任务",
   "A script or CI job acts once. Lynq keeps reconciling, reversing drift and cleaning up resources when rows are deleted.": "脚本和 CI 任务跑完就结束了。Lynq 会持续调谐：修正漂移，并在行删除后清理资源。",
   "Helm per customer": "每个客户一个 Helm release",

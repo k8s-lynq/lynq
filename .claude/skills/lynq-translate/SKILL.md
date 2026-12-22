@@ -44,8 +44,9 @@ spans, product names, URLs, component props other than `title`, `alt`, `label`, 
 ### Page files
 
 - Same path as the English page under `website/i18n/<locale>/`. Translate frontmatter `title`,
-  `description` and, in a comparison, `title`, `topic`, `chip`, `sub`, `note` and comments in `code`;
-  keep the other keys. Quote YAML values that contain `: ` or start with a symbol.
+  `seoTitle` (what people search for in that language, not word for word), `description` and, in a
+  comparison, `title`, `topic`, `chip`, `sub`, `note` and comments in `code`; keep the other keys.
+  Quote YAML values that contain `: ` or start with a symbol.
 - Every heading, link, image, component, Mermaid diagram and table row stays, in the same order.
 - Do not copy code blocks: write an empty fence (a line of three backticks, then another) for each,
   and `--sync` fills it in from the English. Mermaid is the exception: keep every line and translate

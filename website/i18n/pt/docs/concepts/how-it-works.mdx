@@ -1,9 +1,10 @@
 ---
 title: "Arquitetura"
-description: "O Lynq tem um controller por CRD e grava todos os recursos com server-side apply. Como funcionam a reconciliação, a correção de drift, o rastreamento de recursos e os ajustes de desempenho."
-source: "36c4e8e1b447"
+seoTitle: "Como o Lynq funciona: arquitetura e reconciliação"
+description: "O Lynq tem um controller por CRD e, por padrão, aplica recursos com server-side apply. Como ele reconcilia, corrige drift e rastreia os recursos."
+source: "a1bcac118c69"
 ---
-O Lynq é formado por três controllers, um para cada CRD, e um motor de apply que grava todos os recursos com server-side apply. O controller do LynqHub transforma linhas em LynqNodes, e o controller do LynqNode transforma cada LynqNode em recursos.
+O Lynq é formado por três controllers, um para cada CRD, e um motor de apply que, por padrão, grava os recursos com server-side apply. O controller do LynqHub transforma linhas em LynqNodes, e o controller do LynqNode transforma cada LynqNode em recursos.
 
 ## Visão geral [#system-overview]
 
@@ -76,7 +77,7 @@ sequenceDiagram
     Node->>Node: Ordena os recursos por dependIds
     loop Cada recurso com dependências Ready
         Node->>Node: Renderiza a spec
-        Node->>API: Server-side apply, se mudou
+        Node->>API: Aplica o recurso, se mudou
         API-->>Node: Ready ou ainda não
     end
     opt Nova revisão, todos os recursos Ready
@@ -129,11 +130,13 @@ Os hooks de apply rodam uma vez por revisão, ou seja, a cada mudança no LynqFo
 
 ### Server-side apply (SSA) [#server-side-apply-ssa]
 
-Todo recurso é aplicado com SSA e `fieldManager: lynq-operator`. Com isso:
+Por padrão (`patchStrategy: apply`), o Lynq aplica os recursos com SSA e `fieldManager: lynq-operator`. Com isso:
 - O Lynq é dono só dos campos que define. Outros controllers (HPA, ESO, mutating webhooks do Kyverno) podem ser donos de outros campos, e o Lynq não mexe neles.
 - Quando outro field manager é dono de um campo que o Lynq quer mudar, o apply acusa um conflito.
 - `ConflictPolicy: Force` aplica com `force=true`. Só funciona com SSA, não com `patchStrategy: merge` nem `replace`.
 - O drift é corrigido por dois caminhos, descritos a seguir.
+
+Com `patchStrategy: merge` ou `replace`, o Lynq altera um recurso existente com um merge patch ou uma requisição de Update, em vez de SSA. Essas requisições não verificam conflitos entre donos de campos.
 
 ### Correção de drift [#drift-correction]
 
