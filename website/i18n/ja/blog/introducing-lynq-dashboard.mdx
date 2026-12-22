@@ -1,13 +1,13 @@
 ---
 title: "Lynq Dashboard の紹介"
-description: "Lynq Dashboard を公開しました。LynqHub、LynqForm、LynqNode の関係をツリーで表示し、問題のある LynqNode だけに絞り込める Web UI です。"
+description: "Lynq Dashboard を公開しました。LynqHub、LynqForm、LynqNode の関係を図で表示し、問題のある LynqNode だけに絞り込める Web UI です。"
 date: 2025-12-22
 author: Tim Kang
 tags:
   - Dashboard
   - Kubernetes
   - DevEx
-source: "d3f14ecdc204"
+source: "a1dbc41d3a42"
 ---
 <video controls loop muted playsInline preload="metadata" aria-label="Lynq Dashboard の紹介動画：LynqHub、LynqForm、LynqNode の関係を示すトポロジービュー、失敗した LynqNode を強調する Problem Mode、LynqNode の詳細ページ" style={{ width: "100%", borderRadius: "8px", margin: "1rem 0" }}>
   <source src="/blog-assets/dashboard-example.mov" type="video/mp4" />
@@ -62,9 +62,9 @@ Grafana でも見られますが、「いま何が壊れているのか」を知
 
 ### トポロジービュー [#topology-view]
 
-いちばん欲しかったのは、LynqHub、LynqForm、LynqNode の関係をツリーで見る機能です。
+いちばん欲しかったのは、LynqHub、LynqForm、LynqNode の関係を図で見られる機能です。
 
-![トポロジービュー。LynqHub、LynqForm、LynqNode の関係をツリーで表示している](/blog-assets/dashboard-topology-view.png)
+![トポロジービュー。LynqHub、LynqForm、LynqNode の関係を図で表示している](/blog-assets/dashboard-topology-view.png)
 
 ```
 LynqHub: production-mysql
@@ -85,7 +85,7 @@ LynqHub: production-mysql
 
 ![Problem Mode。失敗した LynqNode だけを強調している](/blog-assets/dashboard-topology-problem.png)
 
-Problem Mode をオンにすると、失敗した LynqNode だけが表示され、親の LynqHub と LynqForm が見えるようにツリーが開きます。問題の数もバッジでわかります。
+Problem Mode をオンにすると、失敗した LynqHub、LynqForm、LynqNode が強調され、図のほかの部分は薄く表示されます。問題の数もバッジでわかります。
 
 ダッシュボードを開けば「いま何が壊れているのか」がわかります。kubectl も jq も Grafana も要りません。
 
@@ -108,14 +108,14 @@ Problem Mode をオンにすると、失敗した LynqNode だけが表示され
 LynqNode の詳細ページで見られるものは次のとおりです。
 - コンディション（Ready、Degraded など）
 - この LynqNode が管理するリソースの一覧と、それぞれの状態
-- Kubernetes のイベント
-- 元の YAML
+
+トポロジーで LynqNode をクリックするとパネルが開きます。Events タブには Kubernetes のイベント、YAML タブにはテンプレート変数と適用済みのリソースが表示されます。
 
 「この LynqNode はなぜ失敗した？」を調べるのに、コマンドをいくつも打つ必要はなくなりました。
 
 ### 検索 [#search]
 
-`⌘+K` で全体を、`⌘+F` でトポロジーを検索できます。見つかった LynqNode が表示されるように、ツリーが開きます。
+`⌘+K` で全体を、`⌘+F` でトポロジーを検索できます。トポロジーの検索では、一致した項目が図の中で強調されます。
 
 ### そのほか [#others]
 

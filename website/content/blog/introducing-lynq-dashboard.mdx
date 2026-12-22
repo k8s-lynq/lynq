@@ -1,6 +1,6 @@
 ---
 title: "Introducing Lynq Dashboard"
-description: Lynq Dashboard is now available. It is a web UI that shows Hub-Form-Node relationships as a tree and can filter it down to the Nodes with problems.
+description: Lynq Dashboard is now available. It is a web UI that shows Hub-Form-Node relationships as a graph and can filter it down to the Nodes with problems.
 date: 2025-12-22
 author: Tim Kang
 tags:
@@ -61,9 +61,9 @@ General-purpose tools have limitations too. In Kubernetes Dashboard, Lynq CRDs a
 
 ### Topology View
 
-The most needed feature was seeing Hub-Form-Node relationships as a tree.
+The most needed feature was seeing Hub-Form-Node relationships as a graph.
 
-![Topology View - Displaying Hub, Form, Node relationships as a tree](/blog-assets/dashboard-topology-view.png)
+![Topology View - Displaying Hub, Form, Node relationships as a graph](/blog-assets/dashboard-topology-view.png)
 
 ```
 LynqHub: production-mysql
@@ -84,7 +84,7 @@ When 3 out of 200 Nodes have problems, there's no need to see the other 197.
 
 ![Problem Mode - Highlighting only failed nodes](/blog-assets/dashboard-topology-problem.png)
 
-When Problem Mode is on, only failed Nodes are shown, and the tree expands to show the parent Hub and Form. Problem counts are also shown as badges.
+When Problem Mode is on, failed Hubs, Forms and Nodes are highlighted, and the rest of the graph is dimmed. Problem counts are also shown as badges.
 
 Opening the dashboard shows "what's broken right now," without kubectl, jq or Grafana.
 
@@ -107,14 +107,14 @@ Click on any resource to see detailed information.
 On the LynqNode detail page:
 - Conditions (Ready, Degraded, etc.)
 - List of resources managed by this Node and their states
-- Kubernetes events
-- Raw YAML
+
+In the topology, clicking a Node opens a drawer. Its Events tab shows Kubernetes events, and its YAML tab shows the template variables and the applied resources.
 
 Checking "Why did this Node fail?" no longer takes multiple commands.
 
 ### Search
 
-`⌘+K` for global search, `⌘+F` for topology search. The tree expands to show the nodes found.
+`⌘+K` for global search, `⌘+F` for topology search. Topology search highlights the matching items in the graph.
 
 ### Others
 
