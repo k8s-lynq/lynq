@@ -1,7 +1,8 @@
 // Runs after `next build` (static export in out/).
-// 1. Writes a redirect page for every old VitePress URL in redirects.json. GitHub Pages has no
-//    server-side redirects, so each is an HTML page with meta refresh + canonical, plus a JS
-//    redirect that keeps the #fragment.
+// 1. Writes a redirect page for every old URL in redirects.json. GitHub Pages has no server-side
+//    redirects, so each is an HTML page with meta refresh + canonical, plus a JS redirect that
+//    keeps the #fragment. No robots noindex: search engines read an instant refresh as a permanent
+//    redirect, and noindex would contradict it. scripts/check-links.mjs checks the result.
 // 2. Fails if a redirect would overwrite a real page, or points at a page that does not exist.
 // 3. Deletes the placeholder /compare/_none output (lib/compare.ts NO_COMPARISON), and the
 //    /compare index, which renders a 404, while no comparison is published.
@@ -33,12 +34,14 @@ for (const [locale, tag] of Object.entries(TAGS)) {
 }
 
 const errors = [];
+let written = 0;
 for (const [from, to] of Object.entries(redirects)) {
   const target = to.split('#')[0];
   if (!pageExists(target)) {
     errors.push(`${from} → ${to}: target page does not exist`);
     continue;
   }
+  if (from === to) continue; // a page that kept its URL
   const file = join(out, `${from}.html`);
   if (existsSync(file)) {
     errors.push(`${from}: a real page already exists there; remove the redirect`);
@@ -53,8 +56,7 @@ for (const [from, to] of Object.entries(redirects)) {
 <head>
 <meta charset="utf-8">
 <title>Moved to ${to}</title>
-<link rel="canonical" href="https://lynq.sh${to}">
-<meta name="robots" content="noindex">
+<link rel="canonical" href="https://lynq.sh${target}">
 <meta http-equiv="refresh" content="0; url=${to}">
 <script>location.replace(${href} + (location.hash && !${href}.includes('#') ? location.hash : ''));</script>
 </head>
@@ -62,9 +64,10 @@ for (const [from, to] of Object.entries(redirects)) {
 </html>
 `,
   );
+  written++;
 }
 if (errors.length) {
   console.error('postbuild: redirect errors:\n  ' + errors.join('\n  '));
   process.exit(1);
 }
-console.log(`postbuild: wrote ${Object.keys(redirects).length} redirect pages`);
+console.log(`postbuild: wrote ${written} redirect pages`);

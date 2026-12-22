@@ -163,6 +163,7 @@ Dropped as separate sections: `FeatureGrid`, `BeforeAfter` (folded into 4), `Liv
 
 ## Redirects
 
-`redirects.json` maps every current URL to its new one. Phase 2 generates a static redirect page
-for each entry (`<meta http-equiv="refresh">` plus `<link rel="canonical">`, because GitHub Pages
-has no server-side redirects) and a build check fails if any current page is missing from it.
+`redirects.json` maps every URL that was ever public to where it lives now. An entry is never
+deleted. The build writes a static redirect page for each one (`<meta http-equiv="refresh">` plus
+`<link rel="canonical">`, because GitHub Pages has no server-side redirects). A page that kept its
+URL maps to itself. `scripts/check-links.mjs` fails if any entry stops leading to a real page.
