@@ -1,9 +1,9 @@
 ---
-title: "Alternative aux ApplicationSets d’Argo CD pour créer des ressources par ligne : Lynq ou ApplicationSet"
-description: "Un ApplicationSet crée une Application Argo CD par élément, depuis Git, une liste de clusters ou un SCM ; Lynq crée un ensemble de ressources par ligne d’une source de données. Choisissez l’outil qui lit là où se trouve déjà votre liste."
-draft: true
+title: "Lynq vs Argo CD ApplicationSet pour une liste en base de données"
+description: "ApplicationSet crée des Applications Argo CD (Git, clusters, SCM, plugin). Lynq crée des ressources Kubernetes à partir de lignes d’une base. Lequel choisir."
+draft: false
 matrix:
-  versions: { tool: "Argo CD 3.6", lynq: "1.1.23" }
+  versions: { tool: "Argo CD 3.6", lynq: "1.3.1" }
   groups:
     - title: "D’où vient la liste"
       rows:
@@ -48,7 +48,7 @@ matrix:
               - "|       configMapRef: { name: customers-plugin }"
               - "|       requeueAfterSeconds: 1800"
             result: manual
-            note: "Le contrôleur envoie un POST à votre service, qui peut lire une autre source de données. Ce service est à votre charge, et la [documentation d’Argo CD](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/) demande qu’il ne contourne pas le GitOps en sortant les données de Git."
+            note: "Le contrôleur ApplicationSet appelle votre service, qui interroge la base et renvoie la liste. Voir [ce que vous exploitez](#reading-a-database-with-the-plugin-generator)."
           lynq:
             glyph: auto
             title: "Lue par le LynqHub"
@@ -59,7 +59,7 @@ matrix:
               - "|   mysql:"
               - "|     table: customers"
             result: "yes"
-            note: "Le hub mappe les colonnes de la source vers des variables de template."
+            note: "Le LynqHub exécute la requête et mappe les colonnes vers des variables de template."
         - id: noticing
           topic: "Détecter un changement"
           verdict: same
@@ -73,7 +73,7 @@ matrix:
               - "# Git et OCI : toutes les 3 minutes, ou par webhook"
               - "# Plugin : tous les requeueAfterSeconds (30 minutes par défaut)"
             result: "yes"
-            note: "Avec un webhook, un changement dans Git est vu aussitôt (pour OCI, GitHub Container Registry uniquement). Intervalles : [Git](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Git/), [Plugin](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/)."
+            note: "Un webhook supprime le délai du polling pour Git (pour OCI, GitHub Container Registry uniquement). Intervalles : [Git](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Git/), [Plugin](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/)."
           lynq:
             glyph: auto
             title: "Polling uniquement"
@@ -82,7 +82,7 @@ matrix:
               - ". source:"
               - "|   syncInterval: 30s"
             result: "yes"
-            note: "Ni webhook ni CDC ; un changement de ligne est vu en un intervalle au plus."
+            note: "Ni webhook ni CDC. Un changement de ligne est détecté en un intervalle au plus."
     - title: "Ce que chacun crée"
       rows:
         - id: output
@@ -156,7 +156,7 @@ matrix:
             code:
               - "~ pas de cible multicluster"
             result: "no"
-            note: "Lynq applique les ressources dans le cluster où il tourne."
+            note: "Lynq applique les ressources dans le cluster où il tourne. Une Application Argo CD qu’il crée peut viser un autre cluster."
     - title: "Modifier et supprimer"
       rows:
         - id: rollout
@@ -230,7 +230,7 @@ matrix:
             code:
               - "$ kubectl scale deploy acme-web --replicas=0"
             result: "yes"
-            note: "Un `kubectl scale` est annulé à la réapplication périodique suivante, [toutes les 10 minutes](/docs/operate/troubleshooting#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately). Un `kubectl patch` enregistre son propre field manager : avec `conflictPolicy: Stuck`, la valeur par défaut, la réapplication entre en conflit et la modification reste ; `Force` l’annule. Les deux cas ont été vérifiés sur kind avec Lynq 1.1.23."
+            note: "Un `kubectl scale` est annulé par la réapplication périodique, [toutes les 10 minutes](/docs/operate/troubleshooting#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately). `kubectl patch` et `kubectl edit` s’approprient le champ : avec `conflictPolicy: Stuck`, la valeur par défaut, Lynq signale un conflit et la modification reste. Avec `Force`, Lynq reprend le champ."
         - id: review
           topic: "Relecture avant l’apply"
           verdict: tool
@@ -243,7 +243,7 @@ matrix:
               - "$ git commit -am \"Add acme\""
               - "# relu et mergé, puis synchronisé"
             result: "yes"
-            note: "Avec le générateur Git ou OCI, l’ajout ou la modification d’un élément est relu comme tout autre changement. Pas les listes qui viennent des clusters, d’un fournisseur SCM ou d’un plugin."
+            note: "Avec le générateur Git ou OCI, l’ajout ou la modification d’un élément est relu comme tout autre changement. Les listes qui viennent des clusters, d’un fournisseur SCM ou d’un plugin ne sont pas relues."
           lynq:
             glyph: none
             title: "Aucune"
@@ -279,24 +279,40 @@ matrix:
               - "|       kind: Application"
               - "|       path: \"tenants/{{ .uid }}\""
             result: "yes"
-            note: "La ligne choisit le chemin Git et la révision."
-source: "910f06b276cf"
+            note: "La ligne choisit le chemin Git et la révision. Il faut à Lynq [les droits sur les Applications](#using-lynq-and-argo-cd-together)."
+source: "57432f764380"
 ---
 
-{/* checked against: Argo CD 3.6 (argo-cd.readthedocs.io/en/release-3.6, docs at v3.6.3), Lynq 1.1.23 */}
+{/* checked against: Argo CD 3.6 (docs and source of v3.6.7), Lynq 1.3.1 */}
+
+Cette page compare le contrôleur ApplicationSet d’Argo CD 3.6 et Lynq 1.3.1.
 
 ## Quand ApplicationSet est le meilleur choix [#when-applicationset-is-the-better-choice]
 
 <Cards>
-  <Card title="La liste est déjà dans Git" description="Ou c’est votre liste de clusters. Les générateurs Git, Cluster et List la lisent là où elle est ; une table serait une seconde copie à tenir à jour." />
-  <Card title="Chaque changement passe par une pull request" description="Lynq applique un changement de ligne sans étape de validation. Si ajouter ou modifier un élément exige une relecture, gardez la liste dans Git." />
-  <Card title="Vous déployez sur plusieurs clusters" description="ApplicationSet vise les clusters enregistrés dans Argo CD ; Lynq applique les ressources dans le cluster où il tourne." />
+  <Card title="La liste est déjà dans Git" description="Le générateur Git la lit là où elle est. Une table en base serait une seconde copie à tenir à jour." />
+  <Card title="Chaque changement passe par une pull request" description="Quand la liste est dans Git, tout ajout ou changement d’élément est relu avant d’être appliqué. Lynq n’a pas d’étape de validation." />
+  <Card title="Vous déployez sur plusieurs clusters" description="ApplicationSet déploie sur tous les clusters enregistrés dans Argo CD. Lynq applique les ressources dans le cluster où il tourne." />
   <Card title="La liste vient de votre SCM" description="Une Application par dépôt ou par pull request ouverte : c’est le rôle des générateurs SCM Provider et Pull Request." />
 </Cards>
 
-Si Argo CD gère déjà ces applications, vous voudrez peut-être aussi son interface, ses diffs, ses sync windows et ses sync hooks pour chaque élément.
+Si Argo CD gère déjà ces applications, ApplicationSet apporte aussi à chaque élément l’interface, les diffs, les sync windows et les sync hooks d’Argo CD, sans second opérateur à exploiter.
 
-## Comment les utiliser ensemble ? [#how-do-i-use-them-together]
+## Lire une base de données avec le générateur Plugin [#reading-a-database-with-the-plugin-generator]
+
+ApplicationSet peut aussi créer des Applications à partir des lignes d’une base. Son [générateur Plugin](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/) envoie un POST HTTP à un service que vous fournissez, et ce service renvoie un ensemble de paramètres par élément. Votre équipe développe et exploite alors :
+
+- **Le service** : un endpoint `/api/v1/getparams.execute` qui interroge la base et transforme les lignes en paramètres. La documentation d’Argo CD renvoie vers un dépôt d’exemple comme point de départ.
+- **Ses identifiants** : un utilisateur de base de données, et un token qu’Argo CD envoie et que le service vérifie.
+- **Sa configuration dans Argo CD** : une ConfigMap avec la `baseUrl` du service et la référence au token.
+- **Son comportement en cas d’échec** : quand la requête échoue, le service doit renvoyer une erreur HTTP. Le contrôleur signale alors `ErrorOccurred` sur l’ApplicationSet et laisse les Applications telles quelles. Si le service répond par une liste vide, le contrôleur supprime par défaut les Applications.
+- **L’intervalle de polling** : `requeueAfterSeconds` vaut 30 minutes si vous ne le changez pas.
+
+C’est un bon choix si vous exploitez déjà Argo CD et voulez y retrouver ces éléments, ou si vous les déployez sur plusieurs clusters. La documentation d’Argo CD ajoute qu’un plugin ne doit pas affaiblir le GitOps en sortant des données de Git.
+
+Avec Lynq, c’est le LynqHub qui s’en charge : la connexion, la correspondance des colonnes et l’intervalle (30 s par défaut) y sont définis. Si une requête échoue, tous les LynqNodes sont conservés. Comme avec un plugin, une requête réussie qui ne renvoie aucune ligne les supprime tous. En contrepartie, vous exploitez l’opérateur Lynq.
+
+## Utiliser Lynq avec Argo CD [#using-lynq-and-argo-cd-together]
 
 Lynq décide quelles Applications existent, et Argo CD synchronise chacune d’elles. La ligne choisit le chemin Git et la révision :
 
@@ -306,13 +322,14 @@ Lynq décide quelles Applications existent, et Argo CD synchronise chacune d’e
 </Accordion>
 </Accordions>
 
+- **Droits** : le chart de Lynq ne donne pas accès à `Application`. Liez d’abord au ServiceAccount de Lynq un ClusterRole qui donne ces droits, sinon la ressource échoue avec `ApplyFailed`.
 - **`waitForReady: false`** : une `Application` n’a pas de condition `Ready` que Lynq puisse attendre. C’est Argo CD qui donne son état de santé.
 - **Namespace** : Argo CD ne réconcilie que les Applications de son propre namespace (en général `argocd`), sauf si [les Applications dans n’importe quel namespace](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/app-any-namespace/) sont activées. Placez-y le LynqHub et le LynqForm, ou mettez `targetNamespace: argocd` sur la ressource.
-- **Suppression** : supprimer ou désactiver une ligne supprime son Application. Argo CD ne nettoie ce qu’il a déployé que si l’Application porte le finalizer `resources-finalizer.argocd.argoproj.io` ; l’exemple ne le met pas, donc les ressources déployées restent. Ajoutez ce finalizer dans le `metadata` de la ressource pour qu’elles soient supprimées, ou mettez `deletionPolicy: Retain` pour garder l’Application.
+- **Suppression** : supprimer ou désactiver une ligne supprime son Application. Argo CD ne nettoie ce qu’il a déployé que si l’Application porte le finalizer `resources-finalizer.argocd.argoproj.io` ; l’exemple ne le met pas, donc les ressources déployées restent. Ajoutez ce finalizer dans le `metadata` de l’Application, dans le LynqForm, pour qu’elles soient supprimées, ou mettez `deletionPolicy: Retain` pour garder l’Application.
 
 Ouvrez l’[exemple GitOps dans le Playground](/playground?preset=gitops) pour voir les Applications générées pour chaque ligne. Pour éviter qu’Argo CD et Lynq gèrent les mêmes objets, voir [Argo CD](/docs/integrations/argocd).
 
-## Comment migrer depuis un ApplicationSet ? [#how-do-i-migrate-from-an-applicationset]
+## Migrer depuis un ApplicationSet [#moving-from-an-applicationset]
 
 <Steps>
 <Step>
@@ -322,7 +339,7 @@ Ouvrez l’[exemple GitOps dans le Playground](/playground?preset=gitops) pour v
 </Step>
 <Step>
 
-**Transformez le `template` de l’ApplicationSet en ressource du LynqForm**, sous `manifests`, avec un `nameTemplate` qui produit les mêmes noms d’Applications. Remplacez les références `{{.param}}` par les variables des colonnes et vérifiez le résultat avec [`lynq render`](/docs/reference/cli) ou le [Playground](/playground).
+**Transformez le `template` de l’ApplicationSet en ressource du LynqForm**, sous `manifests`. Son `nameTemplate` doit produire les mêmes noms d’Applications. Indiquez leur namespace dans `targetNamespace` (en général `argocd`) et mettez `waitForReady: false`. Remplacez les références `{{.param}}` par les variables des colonnes et vérifiez le résultat avec [`lynq render`](/docs/reference/cli) ou le [Playground](/playground).
 
 </Step>
 <Step>

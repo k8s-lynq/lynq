@@ -5,9 +5,9 @@ date: 2026-12-09
 author: Lynq Team
 kind: tutorial
 tags: [rollout, operations, ci]
-source: "ec8cdd33bd82"
+source: "0cc5a348962d"
 ---
-{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "restart") */}
+{/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "restart") */}
 
 Continuez à pousser `latest` depuis la CI, et remplacez la boucle qui redémarre le Deployment de chaque tenant
 par un seul patch : `spec.rollout.restartedAt` sur le LynqForm. Lynq redémarre alors les tenants, au plus `maxSkew`

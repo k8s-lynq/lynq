@@ -103,9 +103,10 @@ what to change for your case → limits → "Open in Playground" (Phase 4).
 
 ### Comparison (`/compare/*`)
 
-Title: "`Tool` alternative for per-row Kubernetes resources: Lynq vs `Tool`". No dates, prices or
-customer counts. A comment at the top of the body records what the page was checked against:
-`{/* checked against: Helm 3.19, Lynq 1.1.23 */}`.
+Title: "Lynq vs `Tool` for <the job someone searches for>", for example "Lynq vs Helm for one
+deployment per customer". No dates, prices or customer counts. A comment at the top of the body records
+what the page was checked against: `{/* checked against: Helm 4.3, Lynq 1.3.1 */}`. The first line of the
+body and `matrix.versions` name the same versions, so the reader sees what was compared.
 
 The comparison itself is `matrix` in the frontmatter, not prose: groups of rows, one job per row
 ("Create a copy", "Roll back"). Each row has a `verdict` (`lynq`, `tool`, `same`, `together`) and

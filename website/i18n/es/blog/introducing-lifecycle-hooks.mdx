@@ -4,9 +4,9 @@ description: Un LynqForm ya puede ejecutar un Job antes de aplicar un cambio en 
 date: 2026-12-08
 author: Lynq Team
 tags: [hooks, lifecycle, operations]
-source: "86b3b0288e2d"
+source: "ddd2d380e8e7"
 ---
-{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "hooks") */}
+{/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "hooks") */}
 
 Desde Lynq 1.2.1, un LynqForm puede ejecutar un Job en cuatro momentos de la vida de cada LynqNode: antes de aplicar un cambio (`preApply`), cuando ya está Ready (`postApply`), y antes y después de limpiar sus recursos (`preDelete`, `postDelete`). Así puedes hacer lo que un objeto de Kubernetes no sabe expresar: una migración de esquema que tiene que terminar antes de que arranque la imagen nueva, un smoke test que decide cuándo un nodo está Ready, o borrar una rama de base de datos, un registro DNS o una cuenta cuando desaparece la fila.
 

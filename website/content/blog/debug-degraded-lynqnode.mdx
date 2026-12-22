@@ -1,18 +1,18 @@
 ---
-title: "Debug a LynqNode stuck in Degraded: every reason and what to do"
-description: Read the Degraded reason and the Warning events under it, then fix the resource they name. A template typo, a conflict and an image that never starts, walked through on a real cluster.
-date: 2026-11-30
+title: How to debug a Degraded LynqNode
+description: "Read the Degraded reason and the Warning events of a LynqNode, then fix the resource they name. Covers a template typo, a field conflict and a missing image."
+date: 2026-12-22
 author: Lynq Team
 kind: tutorial
-draft: true
+draft: false
 tags: [troubleshooting, operations]
 ---
-{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "troubleshoot") */}
+{/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "troubleshoot") */}
 
 A Degraded LynqNode tells you two things: its **reason** says what kind of problem it is, and its
 **Warning events** name the resource and the error. Read both, fix the resource, and Lynq picks
-the fix up on its next reconcile. This tutorial breaks three nodes on purpose and fixes each one,
-with the output Lynq printed on a real cluster.
+the fix up on its next reconcile. This tutorial creates three problems on purpose and shows how to
+find and fix each one. The output comes from Lynq 1.3.1 on Kubernetes v1.34.
 
 <Cards>
   <Card title="A template typo" href="#what-does-a-template-typo-look-like" description="ResourceFailures · TemplateRenderError: the template names a column the hub does not map." />
@@ -44,11 +44,26 @@ flowchart TD
 
 ## What do you need?
 
-A cluster running Lynq with the `customer-web` example's LynqHub, as set up in the
-[Quick Start](/docs/quickstart). The commands here use a namespace of their own, `troubleshoot`,
-with the same hub and table; the active rows are `acme` and `gamma`.
+A cluster running Lynq and the demo database, as set up in the [Quick Start](/docs/quickstart).
+The commands here use a namespace of their own, `troubleshoot`, with the same table. Run them in the
+[`examples/troubleshooting`](https://github.com/k8s-lynq/lynq/tree/main/examples/troubleshooting) folder.
 
 <Steps>
+<Step>
+
+**Create the namespace and a LynqHub in it.** The output below has `acme` and `gamma` active and
+`beta` inactive, so set the rows to match:
+
+```bash
+kubectl create namespace troubleshoot
+kubectl create secret generic mysql-credentials -n troubleshoot --from-literal=password=lynq-demo-password
+kubectl apply -n troubleshoot -f ../customer-web/lynqhub.yaml
+kubectl exec -n lynq-demo deploy/mysql -- \
+  mysql -uroot -plynq-demo-password lynq_demo \
+  -e "UPDATE customers SET active = (id <> 'beta');"
+```
+
+</Step>
 <Step>
 
 **Someone created a ConfigMap by hand** that one of the forms will collide with:
@@ -163,13 +178,15 @@ that legitimately take longer to start.
 
 ## Why is my node not Ready but not Degraded?
 
-Because nothing has failed yet. Three seconds after the apply, the nodes that later timed out
-looked like this, with `NotAllResourcesReady` and no failure:
+A node that is still waiting for its resources is not Ready. It is not Degraded either, because nothing
+has failed. Three seconds after the apply, the nodes that later timed out reported
+`NotAllResourcesReady`:
 
 <Captured name="ts-02-get-nodes-early" />
 
-A resource only fails when a change Lynq applied never becomes Ready. One that was Ready and
-dropped out later is left to its own controller:
+After a successful apply, a resource counts as failed if it never becomes Ready within its timeout. One
+that was Ready and dropped out later is left to its own controller, unless that controller gives up
+(`ProgressDeadlineExceeded`):
 
 ```mermaid
 stateDiagram-v2
@@ -179,15 +196,15 @@ stateDiagram-v2
     Ready --> Recovering: lost pod, drain, rollout restart
     Recovering --> Ready: its controller repairs it
     Recovering --> Failed: ProgressDeadlineExceeded
-    Progressing: Progressing — Ready=False, not Degraded
-    Recovering: Recovering — Ready=False, not Degraded
-    Failed: Failed — Degraded=True
+    Progressing: Progressing (Ready=False, not Degraded)
+    Recovering: Recovering (Ready=False, not Degraded)
+    Failed: Failed (Degraded=True)
 ```
 
 ## Which reason means what?
 
-The short version below; every reason the controller reports, generated from its code, is in
-[LynqNode condition reasons](/docs/reference/conditions).
+These are the reasons you are most likely to see. The full list, generated from the controller's
+code, is in [LynqNode condition reasons](/docs/reference/conditions).
 
 | Reason | Look at | Usual fix |
 |---|---|---|
@@ -196,7 +213,7 @@ The short version below; every reason the controller reports, generated from its
 | `ResourceFailuresAndConflicts` | Both kinds of event above | Fix each resource as above |
 | `HookFailed` | `HookFailed` or `HookTimedOut` events, and the logs of the Job in `status.hooks.current.job` | Fix the hook, then push a new revision or set a new `lynq.sh/retry-hooks` value ([lifecycle hooks](/docs/concepts/lifecycle-hooks)) |
 | `DependencyCycle` | The condition message | Fix `dependIds` |
-| `VariablesBuildError` | The condition message | Stop editing LynqNodes by hand; the hub rewrites them |
+| `VariablesBuildError` | The condition message | Do not edit LynqNodes by hand. The next hub sync restores the values from the row |
 
 ## What does this not cover?
 
@@ -214,8 +231,9 @@ The short version below; every reason the controller reports, generated from its
 
 ### Does Lynq retry a failed resource by itself?
 
-Yes. A Degraded node is fully reconciled again on its next pass, within 30 seconds, so a fix is
-picked up without touching the node.
+Yes. A node with a failed or conflicting resource is reconciled again within 30 seconds, so a fix is
+picked up without touching the node. The exception is a failed `preApply` or `postApply` hook, which
+runs again only for a new revision or a new `lynq.sh/retry-hooks` value.
 
 ### Should I edit the LynqNode to fix it?
 

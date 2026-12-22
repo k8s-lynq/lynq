@@ -14,31 +14,26 @@ export const COMPARISONS = [
     /** Column header and labels in the comparison matrix. */
     short: 'Helm',
     tool: 'Helm',
-    question: msg('Why not a Helm chart and a script that installs one release per row?'),
   },
   {
     slug: 'argocd-applicationset',
     short: 'ApplicationSet',
     tool: 'Argo CD ApplicationSet',
-    question: msg('Why not an ApplicationSet with a generator per customer?'),
   },
   {
     slug: 'crossplane',
     short: 'Crossplane',
     tool: 'Crossplane',
-    question: msg('Why not a Crossplane Composition with one claim per row?'),
   },
   {
     slug: 'custom-operator',
     short: msg('Your operator'),
     tool: msg('a custom operator'),
-    question: msg('Why not write our own operator?'),
   },
   {
     slug: 'terraform',
     short: 'Terraform',
     tool: 'Terraform',
-    question: msg('Why not a Terraform module with a for_each over the rows?'),
   },
 ] as const;
 

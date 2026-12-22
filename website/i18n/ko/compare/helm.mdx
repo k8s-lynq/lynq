@@ -1,9 +1,9 @@
 ---
-title: "Lynq vs Helm: 행마다 Kubernetes 리소스를 만들 때 Helm의 대안"
-description: "Helm은 명령을 실행할 때 차트를 설치합니다. Lynq는 데이터베이스의 활성 행마다 리소스를 한 벌씩 유지하고, 행이 사라지면 제거합니다. 각각 언제 쓰면 좋은지, 어떻게 함께 쓰는지 알아봅니다."
-draft: true
+title: "Lynq vs Helm: 고객별 배포 방식 비교"
+description: "Helm은 명령을 실행할 때만 릴리스를 바꿉니다. Lynq는 데이터베이스의 활성 행마다 Kubernetes 리소스를 한 벌씩 유지합니다. 각각 어떤 경우에 맞는지, 어떻게 함께 쓰는지 설명합니다."
+draft: false
 matrix:
-  versions: { tool: "4.3", lynq: "1.1.23" }
+  versions: { tool: "4.3", lynq: "1.3.1" }
   groups:
     - title: "설치본의 라이프사이클"
       rows:
@@ -60,12 +60,12 @@ matrix:
           chip: "Lynq가 일부 처리"
           tool:
             glyph: none
-            title: "업그레이드 사이에는 안 함"
-            sub: "그동안 실행되는 것 없음"
+            title: "다음 업그레이드 전까지 그대로"
+            sub: "릴리스를 지켜보는 프로세스 없음"
             code:
               - "$ kubectl scale deploy acme-web --replicas=0"
             result: "no"
-            note: "다음 `helm upgrade`나 `helm rollback` 때까지 그대로 남습니다."
+            note: "변경은 다음 `helm upgrade`나 `helm rollback` 때까지 그대로 남고, Helm 3은 그때 덮어씁니다. Helm 4는 새 릴리스를 [Server-Side Apply](https://helm.sh/docs/overview#server-side-apply)로 설치합니다. 이런 릴리스를 업그레이드하거나 롤백하면 `kubectl scale`로 바꾼 값은 덮어쓰지만, `kubectl patch`로 바꾼 필드에서는 충돌로 중단됩니다. `--force-conflicts`를 붙이면 덮어씁니다."
           lynq:
             glyph: auto
             title: "일부만, 10분마다"
@@ -73,7 +73,7 @@ matrix:
             code:
               - "$ kubectl scale deploy acme-web --replicas=0"
             result: "yes"
-            note: "`kubectl scale`로 바꾼 값은 [10분마다](/docs/operate/troubleshooting#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately) 실행되는 재적용 때 되돌아옵니다. `kubectl patch`는 자기 필드 매니저를 기록합니다. 그래서 기본값인 `conflictPolicy: Stuck`에서는 재적용이 충돌해 변경이 남고, `Force`에서는 되돌아옵니다. 둘 다 kind에서 Lynq 1.1.23으로 확인한 결과입니다."
+            note: "`kubectl scale`로 바꾼 값은 [10분마다](/docs/operate/troubleshooting#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately) 실행되는 재적용 때 되돌아옵니다. `kubectl patch`와 `kubectl edit`은 필드의 소유권을 가져갑니다. 그래서 기본값인 `conflictPolicy: Stuck`에서는 Lynq가 충돌을 보고하고 변경은 남습니다. `Force`를 쓰면 Lynq가 필드를 다시 넘겨받습니다."
     - title: "모든 설치본 바꾸기"
       rows:
         - id: template-change
@@ -83,14 +83,14 @@ matrix:
           source: examples/customer-web/lynqform.yaml
           tool:
             glyph: script
-            title: "직접 짜고 속도를 조절하는 반복문"
+            title: "직접 만든 반복문으로 실행"
             sub: "릴리스마다 helm upgrade"
             code:
               - "$ for r in $(cat releases.txt); do"
-              - "|   helm upgrade \"$r\" ./chart --reuse-values"
+              - "|   helm upgrade \"$r\" ./chart --reset-then-reuse-values"
               - "| done"
             result: manual
-            note: "릴리스마다 한 번씩 업그레이드합니다. 어떤 릴리스를 몇 개씩 올리고 실패하면 언제 멈출지는 직접 정해야 합니다."
+            note: "릴리스마다 한 번씩 업그레이드합니다. 순서, 한 번에 올리는 개수, 멈추는 시점은 직접 만든 스크립트가 정합니다. `--reset-then-reuse-values`는 릴리스마다 지정한 값을 유지하면서 차트의 새 기본값을 반영합니다."
           lynq:
             glyph: auto
             title: "한 번 바꾸면 나눠서 반영"
@@ -101,7 +101,7 @@ matrix:
               - "+   rollout:"
               - "+     maxSkew: 5"
             result: "yes"
-            note: "LynqNode를 동시에 최대 5개까지 업데이트합니다. 롤아웃이 멈추면 `progressDeadlineSeconds`에 따라 알려 줍니다."
+            note: "LynqNode를 동시에 최대 5개까지 업데이트합니다. 롤아웃이 멈춘 채 `progressDeadlineSeconds`가 지나면 알려 줍니다."
         - id: review
           topic: "적용 전 리뷰"
           verdict: tool
@@ -182,7 +182,7 @@ matrix:
               - "| name: {{ .Release.Name }}-web"
               - "| image: {{ .Values.image }}"
             result: "yes"
-            note: "차트 내장 객체와 함수를 모두 씁니다."
+            note: "차트 내장 객체와 함수를 모두 쓸 수 있습니다."
           lynq:
             glyph: auto
             title: "Go 템플릿 + Sprig"
@@ -191,7 +191,7 @@ matrix:
               - "| nameTemplate: \"{{ .uid }}-web\""
               - "| image: \"{{ .image }}\""
             result: "yes"
-            note: "`.Values`, `.Release`, `include`, `tpl`, `required`는 없습니다."
+            note: "`.Values`, `.Release`, `include`, `tpl`, `required`, `toYaml`, `lookup`은 없습니다."
         - id: values
           topic: "설치본별 값"
           verdict: same
@@ -313,26 +313,30 @@ matrix:
               - "|     spec:"
               - "|       kind: Application"
             result: "yes"
-            note: "무엇을 어떤 값으로 설치할지는 Lynq가 정합니다."
-source: "7704ba89d9cd"
+            note: "무엇을 어떤 값으로 설치할지는 Lynq가 정합니다. Lynq에 [해당 리소스 권한](#using-lynq-and-helm-together)이 필요합니다."
+source: "d10304bfaada"
 ---
 
-{/* checked against: Helm 4.3 (helm.sh/docs, current docs), Lynq 1.1.23 */}
+{/* checked against: Helm 4.3 (helm.sh/docs and the source of v4.3.3), Lynq 1.3.1 */}
+
+이 페이지는 Helm 4.3과 Lynq 1.3.1을 비교합니다.
 
 ## Helm이 더 나은 경우 [#when-helm-is-the-better-choice]
 
+무엇을 설치할지 사람이 정한다면 Helm이 더 간단합니다. 클러스터에 오퍼레이터를 둘 필요가 없고, 데이터베이스도 필요 없습니다.
+
 <Cards>
-  <Card title="몇 개만 설치하고 손으로 바꿀 때" description="릴리스 몇 개를 한 달에 몇 번 업그레이드하는 정도라면, 테이블을 지켜보는 컨트롤러까지는 필요 없습니다." />
-  <Card title="앱을 다른 사람에게 배포할 때" description="Helm에는 배포에 쓰는 차트, 저장소, OCI 레지스트리, provenance가 있습니다. LynqForm은 다른 사람이 설치할 수 있는 패키지가 아닙니다." />
-  <Card title="설치본별 기록과 롤백이 필요할 때" description="Helm은 릴리스마다 리비전 기록을 남기고 helm rollback으로 되돌립니다. Lynq에는 행별 기록도 롤백도 없습니다." />
-  <Card title="설치본마다 설정이 크게 다를 때" description="테이블 하나의 컬럼에 담기 어려운 값은 values 파일에 두는 편이 낫습니다." />
+  <Card title="몇 개만 설치하고 손으로 바꿀 때" description="릴리스가 몇 개뿐이고 한 달에 몇 번만 바뀐다면, Lynq를 운영하는 것보다 명령을 실행하는 편이 간단합니다." />
+  <Card title="앱을 다른 사람에게 배포할 때" description="Helm에는 버전이 있는 차트, 저장소, OCI 레지스트리, 서명이 있습니다. LynqForm에는 패키지 형식이 없습니다." />
+  <Card title="설치본별 기록과 롤백이 필요할 때" description="Helm은 릴리스마다 리비전을 보관하고 helm rollback으로 되돌립니다. Lynq는 행별 기록을 남기지 않습니다." />
+  <Card title="설치본마다 설정이 크게 다를 때" description="설치본마다 구조가 다른 설정은 테이블 하나의 컬럼보다 values 파일에 두는 편이 낫습니다." />
 </Cards>
 
-Helm을 반복 실행하는 스크립트에는 없는 제약이 Lynq에는 있습니다. 데이터소스를 폴링하므로 행 변경은 `syncInterval` 안에 적용되고, 승인 단계도 없습니다. [Lynq가 하지 않는 일](/docs/why#what-does-lynq-not-do)을 참고하세요.
+Lynq는 승인 단계 없이 행 변경을 적용합니다. 폴링 방식이라 변경은 `syncInterval`(기본 30초) 안에 감지합니다. [Lynq가 하지 않는 일](/docs/why#what-does-lynq-not-do)을 참고하세요. 이미 Argo CD로 차트를 설치하고 있다면 [ApplicationSet](/compare/argocd-applicationset)과 비교하는 편이 더 알맞습니다.
 
-## 함께 쓰려면? [#how-do-i-use-them-together]
+## Lynq와 Helm 함께 쓰기 [#using-lynq-and-helm-together]
 
-GitOps 도구가 차트를 설치할 때 읽는 커스텀 리소스를 LynqForm으로 만들면 됩니다. Helm 차트를 소스로 쓰는 Argo CD `Application`이나 Flux `HelmRelease`가 그런 리소스입니다. Lynq는 Helm 차트를 직접 렌더링하지 못하므로, 템플릿은 LynqForm 안에 작성합니다. 아래 GitOps 예제는 행마다 Argo CD Application을 하나씩 만듭니다. 예제의 소스는 Git 디렉터리이지만, 차트 소스(`chart:`와 `helm.valuesObject`)도 같은 방식으로 템플릿을 작성합니다.
+GitOps 도구가 차트를 설치할 때 읽는 커스텀 리소스를 LynqForm으로 만들면 됩니다. Helm 차트를 소스로 쓰는 Argo CD `Application`이나 Flux `HelmRelease`가 그런 리소스입니다. Lynq가 Helm 차트를 직접 렌더링하지는 않습니다. 아래 GitOps 예제는 행마다 Argo CD Application을 하나씩 만듭니다. 예제의 소스는 Git 디렉터리이지만, 차트 소스(`chart:`와 `helm.valuesObject`)도 같은 방식으로 템플릿을 작성합니다.
 
 <Accordions>
 <Accordion title="행마다 Argo CD Application을 만드는 LynqForm">
@@ -340,9 +344,11 @@ GitOps 도구가 차트를 설치할 때 읽는 커스텀 리소스를 LynqForm�
 </Accordion>
 </Accordions>
 
+Lynq 차트는 `Application`이나 `HelmRelease` 권한을 부여하지 않습니다. 이 권한이 있는 ClusterRole을 먼저 Lynq의 ServiceAccount에 바인딩하세요. 그러지 않으면 리소스 적용이 `ApplyFailed`로 실패합니다.
+
 행마다 어떤 Application이 만들어지는지 [플레이그라운드의 GitOps 프리셋](/playground?preset=gitops)에서 확인해 보세요.
 
-## 행별 Helm 릴리스에서 옮겨 오려면? [#how-do-i-migrate-from-a-helm-release-per-row]
+## 고객별 Helm 릴리스에서 옮겨 오기 [#moving-from-a-helm-release-per-customer]
 
 <Steps>
 <Step>
@@ -352,7 +358,7 @@ GitOps 도구가 차트를 설치할 때 읽는 커스텀 리소스를 LynqForm�
 </Step>
 <Step>
 
-**차트의 템플릿을 LynqForm으로 옮기세요.** 둘 다 Go 템플릿과 Sprig를 쓰지만, Helm의 내장 객체와 함수는 LynqForm에 없습니다. `.Values.image`는 `.image`로 바꾸세요. `.Release`, `include`, `tpl`, `required`는 쓸 수 없습니다. 중첩된 값은 JSON 컬럼에 넣고 `fromJson`으로 읽습니다. 결과는 [`lynq render`](/docs/reference/cli)나 [플레이그라운드](/playground)에서 확인하세요.
+**차트의 템플릿을 LynqForm으로 옮기세요.** 둘 다 Go 템플릿과 Sprig를 쓰지만, Helm의 내장 객체와 함수는 LynqForm에 없습니다. `.Values.image`는 `.image`로 바꾸세요. `.Release`, `include`, `tpl`, `required`, `toYaml`, `lookup`은 쓸 수 없습니다. 중첩된 값은 JSON 컬럼에 넣고 `fromJson`으로 읽습니다. 결과는 [`lynq render`](/docs/reference/cli)나 [플레이그라운드](/playground)에서 확인하세요.
 
 </Step>
 <Step>
@@ -372,7 +378,7 @@ GitOps 도구가 차트를 설치할 때 읽는 커스텀 리소스를 LynqForm�
 </Step>
 <Step>
 
-**릴리스를 제거하세요.** 앞에서 남기기로 한 오브젝트는 그대로 있고 이제 Lynq가 관리합니다. Helm의 레이블과 어노테이션(`meta.helm.sh/release-name`)은 LynqForm에서 설정하지 않으면 그대로 남습니다. 양쪽이 같은 값으로 설정한 필드에는 오브젝트의 `managedFields`에 Helm의 항목도 남습니다. 그래서 `conflictPolicy: Stuck`에서는 나중에 LynqForm에서 이런 필드를 바꿀 때 충돌합니다. 이 리소스에는 `Force`를 계속 쓰거나, `managedFields`에서 Helm의 항목을 지운 다음 `Stuck`으로 되돌리세요.
+**릴리스를 제거하세요.** 앞에서 남기기로 한 오브젝트는 그대로 있고 이제 Lynq가 관리합니다. Helm의 레이블과 어노테이션(`meta.helm.sh/release-name`)은 LynqForm에서 설정하지 않으면 그대로 남습니다. 양쪽이 같은 값으로 설정한 필드는 오브젝트의 `managedFields`에 Helm의 항목으로도 남습니다. 그래서 `conflictPolicy: Stuck`에서는 나중에 LynqForm에서 이런 필드를 바꿀 때 충돌합니다. 이 리소스에는 `Force`를 계속 쓰거나, `managedFields`에서 Helm의 항목을 지운 다음 `Stuck`으로 되돌리세요.
 
 </Step>
 </Steps>

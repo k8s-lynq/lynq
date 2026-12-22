@@ -1,9 +1,9 @@
 ---
-title: "Alternativa a Argo CD ApplicationSet para crear recursos por fila: Lynq frente a ApplicationSet"
-description: "ApplicationSet crea una Application de Argo CD por cada elemento de Git, de tus clústeres o del SCM; Lynq crea un conjunto de recursos por cada fila de una fuente de datos. Elige la herramienta que pueda leer la lista desde donde ya está."
-draft: true
+title: "Lynq vs Argo CD ApplicationSet para una lista en una base de datos"
+description: "ApplicationSet crea Applications de Argo CD desde Git, clústeres, SCM o plugins. Lynq crea recursos de Kubernetes desde filas de una base. Cuándo usar cada uno."
+draft: false
 matrix:
-  versions: { tool: "Argo CD 3.6", lynq: "1.1.23" }
+  versions: { tool: "Argo CD 3.6", lynq: "1.3.1" }
   groups:
     - title: "De dónde sale la lista"
       rows:
@@ -24,7 +24,7 @@ matrix:
               - "|       files:"
               - "|         - path: \"customers/*.json\""
             result: "yes"
-            note: "La lista está en Git, en los clústeres registrados en Argo CD, en tu proveedor de SCM, en un recurso personalizado (Cluster Decision Resource) o en un servicio que escribes tú; Matrix y Merge los combinan. Consulta [Generators](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators/)."
+            note: "La lista está en Git, en la lista de clústeres de Argo CD, en tu proveedor de SCM, en un recurso personalizado (Cluster Decision Resource) o en un servicio que escribes tú; Matrix y Merge los combinan. Consulta [Generators](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators/)."
           lynq:
             glyph: auto
             title: "Filas de una fuente de datos"
@@ -48,7 +48,7 @@ matrix:
               - "|       configMapRef: { name: customers-plugin }"
               - "|       requeueAfterSeconds: 1800"
             result: manual
-            note: "El controlador envía un POST a tu servicio, que puede leer otra fuente de datos. Ese servicio corre por tu cuenta, y la [documentación de Argo CD](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/) pide que no debilite GitOps sacando datos fuera de Git."
+            note: "El controlador de ApplicationSet llama a tu servicio, que consulta la base de datos y devuelve la lista. Mira [qué queda a tu cargo](#reading-a-database-with-the-plugin-generator)."
           lynq:
             glyph: auto
             title: "La lee el LynqHub"
@@ -59,7 +59,7 @@ matrix:
               - "|   mysql:"
               - "|     table: customers"
             result: "yes"
-            note: "El hub asigna las columnas de la fuente de datos a variables de plantilla."
+            note: "El LynqHub ejecuta la consulta y asigna las columnas a variables de plantilla."
         - id: noticing
           topic: "Detectar un cambio"
           verdict: same
@@ -73,7 +73,7 @@ matrix:
               - "# Git y OCI: cada 3 minutos o con un webhook"
               - "# Plugin: cada requeueAfterSeconds (30 minutos si no lo cambias)"
             result: "yes"
-            note: "Con un webhook, un cambio en Git se ve al momento (con OCI, solo en GitHub Container Registry). Intervalos: [Git](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Git/), [Plugin](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/)."
+            note: "Con un webhook, los cambios en Git no esperan a la siguiente consulta (con OCI, solo en GitHub Container Registry). Intervalos: [Git](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Git/), [Plugin](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/)."
           lynq:
             glyph: auto
             title: "Solo consulta periódica"
@@ -82,7 +82,7 @@ matrix:
               - ". source:"
               - "|   syncInterval: 30s"
             result: "yes"
-            note: "Sin webhooks ni captura de cambios: un cambio en una fila se ve dentro del intervalo."
+            note: "Sin webhooks ni captura de cambios. Un cambio en una fila se detecta dentro del intervalo."
     - title: "Qué crea cada uno"
       rows:
         - id: output
@@ -152,11 +152,11 @@ matrix:
           lynq:
             glyph: none
             title: "Un clúster"
-            sub: "en el que se ejecuta Lynq"
+            sub: "aquel donde se ejecuta Lynq"
             code:
               - "~ no despliega en varios clústeres"
             result: "no"
-            note: "Lynq aplica los recursos en el clúster donde se ejecuta."
+            note: "Lynq aplica los recursos en el clúster donde se ejecuta. Si crea una Application de Argo CD, esta sí puede desplegar en otro clúster."
     - title: "Cambiar y eliminar"
       rows:
         - id: rollout
@@ -226,11 +226,11 @@ matrix:
           lynq:
             glyph: auto
             title: "En parte, cada 10 minutos"
-            sub: "si lo hizo otro field manager, hay conflicto"
+            sub: "hay conflicto si otro field manager cambió el campo"
             code:
               - "$ kubectl scale deploy acme-web --replicas=0"
             result: "yes"
-            note: "Lo que cambia `kubectl scale` se corrige la siguiente vez que Lynq reaplica los recursos, [cada 10 minutos](/docs/operate/troubleshooting#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately). `kubectl patch` registra su propio field manager: con `conflictPolicy: Stuck`, el valor predeterminado, al reaplicar hay conflicto y el cambio se queda; con `Force`, se corrige. Ambos casos se comprobaron en kind con Lynq 1.1.23."
+            note: "La reaplicación periódica deshace lo que cambia `kubectl scale` [cada 10 minutos](/docs/operate/troubleshooting#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately). `kubectl patch` y `kubectl edit` pasan a ser propietarios del campo: con `conflictPolicy: Stuck`, el valor predeterminado, Lynq notifica un conflicto y el cambio se mantiene. `Force` recupera el campo."
         - id: review
           topic: "Revisar antes de aplicar"
           verdict: tool
@@ -279,25 +279,51 @@ matrix:
               - "|       kind: Application"
               - "|       path: \"tenants/{{ .uid }}\""
             result: "yes"
-            note: "La fila decide la ruta y la revisión de Git."
-source: "910f06b276cf"
+            note: "La fila decide la ruta y la revisión de Git. Lynq necesita [permisos para las Applications](#using-lynq-and-argo-cd-together)."
+source: "57432f764380"
 ---
 
-{/* checked against: Argo CD 3.6 (argo-cd.readthedocs.io/en/release-3.6, docs at v3.6.3), Lynq 1.1.23 */}
+{/* checked against: Argo CD 3.6 (docs and source of v3.6.7), Lynq 1.3.1 */}
+
+Esta página compara el controlador de ApplicationSet de Argo CD 3.6 con Lynq 1.3.1.
 
 ## Cuándo conviene más ApplicationSet [#when-applicationset-is-the-better-choice]
 
 <Cards>
-  <Card title="La lista ya está en Git" description="O son tus clústeres. Los generadores Git, Cluster y List la leen donde está; una tabla sería una segunda copia que mantener al día." />
-  <Card title="Cada cambio necesita un pull request" description="Lynq aplica los cambios de una fila sin pedir aprobación. Si hay que revisar cada elemento que se añade o se cambia, deja la lista en Git." />
-  <Card title="Despliegas en varios clústeres" description="ApplicationSet despliega en los clústeres registrados en Argo CD; Lynq, solo en el clúster donde se ejecuta." />
+  <Card title="La lista ya está en Git" description="El generador Git la lee donde está. Una tabla en una base de datos sería una segunda copia que mantener al día." />
+  <Card title="Cada cambio necesita un pull request" description="Con la lista en Git, añadir o cambiar un elemento se revisa antes de aplicarse. Lynq no tiene un paso de aprobación." />
+  <Card title="Despliegas en varios clústeres" description="ApplicationSet despliega en cualquier clúster registrado en Argo CD. Lynq, solo en el clúster donde se ejecuta." />
   <Card title="La lista sale de tu SCM" description="Para crear una Application por repositorio o por pull request abierto ya existen los generadores SCM Provider y Pull Request." />
 </Cards>
 
-Si ya usas Argo CD con estas aplicaciones, quizá también quieras que cada elemento tenga su interfaz, sus diferencias
-y sus ventanas y hooks de sincronización.
+Si ya usas Argo CD con estas aplicaciones, ApplicationSet también le da a cada elemento la interfaz de Argo CD,
+sus diferencias y sus ventanas y hooks de sincronización, sin un segundo operador que mantener.
 
-## ¿Cómo los uso juntos? [#how-do-i-use-them-together]
+## Leer una base de datos con el generador Plugin [#reading-a-database-with-the-plugin-generator]
+
+ApplicationSet también puede crear Applications a partir de filas de una base de datos. Su
+[generador Plugin](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/applicationset/Generators-Plugin/)
+envía una petición HTTP POST a un servicio que proporcionas tú, y el servicio devuelve un conjunto de parámetros por
+elemento. Tu equipo construye y mantiene:
+
+- **El servicio**: un endpoint en `/api/v1/getparams.execute` que consulta la base de datos y convierte las
+  filas en parámetros. Argo CD enlaza un repositorio de ejemplo como punto de partida.
+- **Sus credenciales**: un usuario de la base de datos y un token que Argo CD envía y el servicio comprueba.
+- **Su configuración en Argo CD**: un ConfigMap con el `baseUrl` del servicio y la referencia al token.
+- **Qué pasa cuando falla**: si la consulta falla, el servicio debe devolver un error HTTP. Entonces el
+  controlador indica `ErrorOccurred` en el ApplicationSet y deja las Applications como están. Si en cambio el
+  servicio responde con una lista vacía, el controlador elimina las Applications de forma predeterminada.
+- **El intervalo de consulta**: `requeueAfterSeconds` es de 30 minutos si no lo cambias.
+
+Es una buena opción si ya usas Argo CD y quieres tener ahí estos elementos, o si los despliegas en varios
+clústeres. La documentación de Argo CD añade que un plugin no debería debilitar GitOps sacando datos fuera de
+Git.
+
+Con Lynq, de esta parte se encarga el LynqHub: tiene la conexión, la asignación de columnas y el intervalo
+(30 segundos de forma predeterminada). Si una consulta falla, se conservan todos los LynqNodes. Igual que con un
+plugin, una consulta que funciona pero no devuelve filas los elimina todos. A cambio, te toca mantener el operador de Lynq.
+
+## Cómo usar Lynq y Argo CD juntos [#using-lynq-and-argo-cd-together]
 
 Deja que Lynq decida qué Applications existen y que Argo CD sincronice cada una. La fila decide la ruta y
 la revisión de Git:
@@ -308,20 +334,22 @@ la revisión de Git:
 </Accordion>
 </Accordions>
 
-- **`waitForReady: false`**: una `Application` no tiene una condición `Ready` a la que Lynq pueda esperar.
-  De su estado informa Argo CD.
+- **Permisos**: el chart de Lynq no da acceso a `Application`. Primero, asocia a la ServiceAccount de Lynq un
+  ClusterRole que sí lo dé; si no, el recurso falla con `ApplyFailed`.
+- **`waitForReady: false`**: una `Application` no tiene una condición `Ready` que Lynq pueda esperar.
+  Es Argo CD quien informa de su estado.
 - **Namespace**: Argo CD reconcilia las Applications de su propio namespace (normalmente `argocd`), salvo que
   actives las [Applications en cualquier namespace](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/app-any-namespace/).
   Crea ahí el LynqHub y el LynqForm, o pon `targetNamespace: argocd` en el recurso.
 - **Eliminación**: al borrar o desactivar una fila, se elimina su Application. Argo CD solo elimina lo que
   desplegó si la Application tiene el finalizer `resources-finalizer.argocd.argoproj.io`; el ejemplo no lo
   incluye, así que los recursos desplegados se quedan. Para que se eliminen, añade el finalizer en el
-  `metadata` del recurso. Para conservar la Application, usa `deletionPolicy: Retain`.
+  `metadata` de la Application dentro del LynqForm. Para conservar la Application, usa `deletionPolicy: Retain`.
 
 Abre el [ejemplo de GitOps en el Playground](/playground?preset=gitops) para ver qué Applications genera por cada fila.
 Para que Argo CD y Lynq no gestionen los mismos objetos, consulta [Argo CD](/docs/integrations/argocd).
 
-## ¿Cómo migro desde un ApplicationSet? [#how-do-i-migrate-from-an-applicationset]
+## Migrar desde un ApplicationSet [#moving-from-an-applicationset]
 
 <Steps>
 <Step>
@@ -334,9 +362,9 @@ Plugin que lee una base de datos; si la lista está en Git, es mejor dejarla ah�
 <Step>
 
 **Convierte el `template` del ApplicationSet en un recurso del LynqForm**, dentro de `manifests`, con un
-`nameTemplate` que produzca los mismos nombres de Application. Cambia las referencias `{{.param}}` por las
-variables de las columnas y revisa el resultado con [`lynq render`](/docs/reference/cli) o en el
-[Playground](/playground).
+`nameTemplate` que produzca los mismos nombres de Application, `targetNamespace` con el namespace donde están
+(normalmente `argocd`) y `waitForReady: false`. Cambia las referencias `{{.param}}` por las variables de las
+columnas y revisa el resultado con [`lynq render`](/docs/reference/cli) o en el [Playground](/playground).
 
 </Step>
 <Step>

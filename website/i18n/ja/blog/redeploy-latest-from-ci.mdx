@@ -5,9 +5,9 @@ date: 2026-12-09
 author: Lynq Team
 kind: tutorial
 tags: [rollout, operations, ci]
-source: "ec8cdd33bd82"
+source: "0cc5a348962d"
 ---
-{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "restart") */}
+{/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "restart") */}
 
 CI から `latest` を push するやり方はそのままで、全テナントの Deployment を再起動するループだけを、パッチ1回に置き換えます。LynqForm の `spec.rollout.restartedAt` を設定すると、Lynq がテナントを `maxSkew` 個ずつ再起動します。再起動後に Ready にならないものがあれば、残りに広がる前にロールアウトが止まります。
 

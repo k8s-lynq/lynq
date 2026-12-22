@@ -1,9 +1,9 @@
 ---
-title: "行ごとの Kubernetes リソース作成に使う Helm の代替：Lynq と Helm の比較"
-description: "Helm は、コマンドを実行するとチャートをインストールします。Lynq は、データベースの有効な行ごとにリソース一式を適用し続け、行がなくなれば削除します。それぞれが適している場合と、組み合わせて使う方法を説明します。"
-draft: true
+title: "Lynq vs Helm：顧客ごとのデプロイ方法の比較"
+description: "Helm がリリースを変更するのは、コマンドを実行したときです。Lynq は、データベースの有効な行ごとに Kubernetes リソース一式を維持します。それぞれが適している場合と、組み合わせて使う方法を説明します。"
+draft: false
 matrix:
-  versions: { tool: "4.3", lynq: "1.1.23" }
+  versions: { tool: "4.3", lynq: "1.3.1" }
   groups:
     - title: "環境のライフサイクル"
       rows:
@@ -61,11 +61,11 @@ matrix:
           tool:
             glyph: none
             title: "次のアップグレードまで戻らない"
-            sub: "それまでは何も動かない"
+            sub: "リリースを監視するプロセスはない"
             code:
               - "$ kubectl scale deploy acme-web --replicas=0"
             result: "no"
-            note: "次の `helm upgrade` か `helm rollback` まで残ります。"
+            note: "変更は次の `helm upgrade` か `helm rollback` まで残り、Helm 3 はその時点で上書きします。Helm 4 は新しいリリースを [Server-Side Apply](https://helm.sh/docs/overview#server-side-apply) でインストールします。このリリースをアップグレードまたはロールバックすると、`kubectl scale` の変更は上書きしますが、`kubectl patch` で変更したフィールドがあると、競合で止まります。`--force-conflicts` を付けると上書きします。"
           lynq:
             glyph: auto
             title: "一部のみ、10分ごと"
@@ -73,11 +73,11 @@ matrix:
             code:
               - "$ kubectl scale deploy acme-web --replicas=0"
             result: "yes"
-            note: "`kubectl scale` による変更は、[10分ごと](/docs/operate/troubleshooting#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately)の定期的な再適用で元に戻ります。`kubectl patch` の場合は、別のフィールドマネージャーが記録されます。デフォルトの `conflictPolicy: Stuck` では再適用が競合し、変更が残ります。`Force` なら元に戻ります。どちらも Lynq 1.1.23 を使い、kind 上で確認した結果です。"
+            note: "`kubectl scale` による変更は、[10分ごと](/docs/operate/troubleshooting#symptom-kubectl-edit-to-a-child-resource-doesnt-auto-revert-immediately)の定期的な再適用で元に戻ります。`kubectl patch` と `kubectl edit` は、フィールドの所有権を取得します。デフォルトの `conflictPolicy: Stuck` では、Lynq が競合を報告し、変更は残ります。`Force` なら、Lynq がフィールドを取り戻します。"
     - title: "全環境の変更"
       rows:
         - id: template-change
-          topic: "全環境へのテンプレート変更の反映"
+          topic: "テンプレートの変更を全環境に反映"
           verdict: lynq
           chip: "Lynq は少しずつ反映"
           source: examples/customer-web/lynqform.yaml
@@ -87,10 +87,10 @@ matrix:
             sub: "リリースごとに helm upgrade"
             code:
               - "$ for r in $(cat releases.txt); do"
-              - "|   helm upgrade \"$r\" ./chart --reuse-values"
+              - "|   helm upgrade \"$r\" ./chart --reset-then-reuse-values"
               - "| done"
             result: manual
-            note: "リリースごとにアップグレードします。対象のリリース、一度に進める数、失敗時の停止は、すべて自分で管理します。"
+            note: "リリースごとにアップグレードします。順序、一度に進める数、止めるタイミングは、自作のスクリプトで決めます。`--reset-then-reuse-values` は、リリースごとに指定した値を残しながら、チャートの新しいデフォルト値を取り込みます。"
           lynq:
             glyph: auto
             title: "変更は1回、少しずつ反映"
@@ -101,7 +101,7 @@ matrix:
               - "+   rollout:"
               - "+     maxSkew: 5"
             result: "yes"
-            note: "同時に更新する LynqNode は最大5個です。ロールアウトの停滞は `progressDeadlineSeconds` で報告します。"
+            note: "同時に更新する LynqNode は最大5個です。ロールアウトが停滞したまま `progressDeadlineSeconds` を過ぎると報告します。"
         - id: review
           topic: "適用前のレビュー"
           verdict: tool
@@ -158,7 +158,7 @@ matrix:
               - "$ helm package ./chart"
               - "$ helm push web-0.1.0.tgz oci://registry.example.com/charts"
             result: "yes"
-            note: "チャートはバージョン管理でき、ダイジェストを指定してインストールできます。`helm package --sign` で来歴ファイルを付けられます。"
+            note: "チャートはバージョン管理でき、ダイジェストを指定してインストールできます。`helm package --sign` で provenance ファイルを付けられます。"
           lynq:
             glyph: none
             title: "パッケージ形式はない"
@@ -191,7 +191,7 @@ matrix:
               - "| nameTemplate: \"{{ .uid }}-web\""
               - "| image: \"{{ .image }}\""
             result: "yes"
-            note: "`.Values`、`.Release`、`include`、`tpl`、`required` は使えません。"
+            note: "`.Values`、`.Release`、`include`、`tpl`、`required`、`toYaml`、`lookup` は使えません。"
         - id: values
           topic: "環境ごとの値"
           verdict: same
@@ -313,26 +313,30 @@ matrix:
               - "|     spec:"
               - "|       kind: Application"
             result: "yes"
-            note: "どの環境を、どの値でインストールするかを Lynq が決めます。"
-source: "7704ba89d9cd"
+            note: "何をどの値でインストールするかは、Lynq が決めます。Lynq には[そのリソースの権限](#using-lynq-and-helm-together)が必要です。"
+source: "d10304bfaada"
 ---
 
-{/* checked against: Helm 4.3 (helm.sh/docs, current docs), Lynq 1.1.23 */}
+{/* checked against: Helm 4.3 (helm.sh/docs and the source of v4.3.3), Lynq 1.3.1 */}
+
+このページでは、Helm 4.3 と Lynq 1.3.1 を比較します。
 
 ## Helm が適しているケース [#when-helm-is-the-better-choice]
 
+何をインストールするかを人が決めるなら、Helm のほうがシンプルです。クラスターにオペレーターを置く必要がなく、データベースも要りません。
+
 <Cards>
-  <Card title="数が少なく、手動で変更する" description="数個のリリースを月に数回アップグレードする程度なら、テーブルを監視するコントローラーは不要です。" />
-  <Card title="アプリケーションを配布する" description="チャート、リポジトリ、OCI レジストリ、来歴の検証は、そのための仕組みです。LynqForm は、ほかの人がインストールできるパッケージではありません。" />
-  <Card title="リリースごとの履歴とロールバックが必要" description="Helm はリリースごとにリビジョンの履歴を残し、helm rollback で元に戻せます。Lynq には、行ごとの履歴もロールバックもありません。" />
-  <Card title="環境ごとに設定が大きく異なる" description="1つのテーブルの列に収まらない値は、values ファイルで管理するほうが適しています。" />
+  <Card title="数が少なく、手動で変更する" description="数個のリリースを月に数回変更する程度なら、Lynq を運用するよりコマンドを実行するほうが手軽です。" />
+  <Card title="アプリケーションを配布する" description="Helm には、バージョン付きのチャート、リポジトリ、OCI レジストリ、署名があります。LynqForm にはパッケージ形式がありません。" />
+  <Card title="リリースごとの履歴とロールバックが必要" description="Helm はリリースごとにリビジョンを残し、helm rollback で元に戻せます。Lynq は行ごとの履歴を残しません。" />
+  <Card title="環境ごとに設定が大きく異なる" description="環境ごとに構造が異なる設定は、1つのテーブルの列よりも values ファイルに向いています。" />
 </Cards>
 
-一方、Lynq には、Helm をループで実行する場合にはない制約があります。データソースをポーリングするため、行の変更が適用されるまでに最大で `syncInterval` の時間がかかります。また、変更は承認の手順なしで適用されます。詳細は [Lynq の対象外](/docs/why#what-does-lynq-not-do)を参照してください。
+Lynq は行の変更を承認の手順なしで適用します。ポーリングで検知するため、変更が反映され始めるまでに最大で `syncInterval`（デフォルトは30秒）かかります。詳細は [Lynq がしないこと](/docs/why#what-does-lynq-not-do)を参照してください。すでに Argo CD でチャートをインストールしているなら、[ApplicationSet](/compare/argocd-applicationset) との比較のほうが参考になります。
 
-## 組み合わせて使う [#how-do-i-use-them-together]
+## Lynq と Helm を組み合わせて使う [#using-lynq-and-helm-together]
 
-GitOps ツールがチャートをインストールするためのカスタムリソースを、LynqForm のテンプレートにできます。Helm チャートをソースとする Argo CD の `Application` や、Flux の `HelmRelease` です。Lynq 自体は Helm チャートをレンダリングできないため、テンプレートは LynqForm に直接書きます。次の GitOps のサンプルは、行ごとに Argo CD Application を1つ作ります。ソースは Git のディレクトリですが、チャートをソースにする場合（`chart:` と `helm.valuesObject`）も、同じようにテンプレートを書けます。
+GitOps ツールがチャートのインストールに使うカスタムリソースを、LynqForm で作れます。たとえば、Helm チャートをソースとする Argo CD の `Application` や、Flux の `HelmRelease` です。Lynq 自体は Helm チャートをレンダリングしません。次の GitOps のサンプルは、行ごとに Argo CD Application を1つ作ります。ソースは Git のディレクトリですが、チャートをソースにする場合（`chart:` と `helm.valuesObject`）も、同じようにテンプレートを書けます。
 
 <Accordions>
 <Accordion title="行ごとに Argo CD Application を1つ作る LynqForm">
@@ -340,9 +344,11 @@ GitOps ツールがチャートをインストールするためのカスタム�
 </Accordion>
 </Accordions>
 
+Lynq のチャートは、`Application` や `HelmRelease` の権限を付与しません。先に、権限を持つ ClusterRole を Lynq の ServiceAccount にバインドしてください。権限がないと、リソースの適用が `ApplyFailed` で失敗します。
+
 [Playground の GitOps プリセット](/playground?preset=gitops)を開くと、行ごとにレンダリングされる Application を確認できます。
 
-## 行ごとの Helm リリースから移行する [#how-do-i-migrate-from-a-helm-release-per-row]
+## 顧客ごとの Helm リリースから移行する [#moving-from-a-helm-release-per-customer]
 
 <Steps>
 <Step>
@@ -352,7 +358,7 @@ GitOps ツールがチャートをインストールするためのカスタム�
 </Step>
 <Step>
 
-**チャートのテンプレートを LynqForm に移します**。どちらも Sprig 付きの Go テンプレートですが、Helm の組み込み機能は使えません。`.Values.image` は `.image` に書き換えます。`.Release`、`include`、`tpl`、`required` はありません。ネストした値は、JSON 列から `fromJson` で取り出せます。結果は [`lynq render`](/docs/reference/cli) か [Playground](/playground) で確認してください。
+**チャートのテンプレートを LynqForm に移します**。どちらも Sprig 付きの Go テンプレートですが、Helm の組み込み機能は使えません。`.Values.image` は `.image` に書き換えます。`.Release`、`include`、`tpl`、`required`、`toYaml`、`lookup` はありません。ネストした値は、JSON 列から `fromJson` で取り出せます。結果は [`lynq render`](/docs/reference/cli) か [Playground](/playground) で確認してください。
 
 </Step>
 <Step>

@@ -441,7 +441,7 @@ html > body[data-scroll-locked] {
 .cmp-row[data-verdict='tool'] .cmp-chip { color: var(--cmp-tool); border-color: color-mix(in srgb, var(--cmp-tool) 50%, transparent); }
 .cmp-row[data-verdict='same'] .cmp-chip { color: var(--cmp-same); border-color: color-mix(in srgb, var(--cmp-same) 50%, transparent); }
 
-.cmp-cell { display: flex; align-items: center; gap: 0.75rem; padding: 0.8rem 1rem; }
+.cmp-cell { display: flex; align-items: center; gap: 0.75rem; padding: 0.8rem 1rem; overflow-wrap: anywhere; }
 .cmp-cell[data-win] { background: linear-gradient(90deg, var(--c-bg), transparent 85%); }
 .cmp-row[data-verdict='same'] .cmp-cell { background: var(--cmp-same-bg); }
 .cmp-cell b { display: block; font-weight: 600; }

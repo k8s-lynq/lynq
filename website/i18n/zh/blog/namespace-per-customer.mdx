@@ -6,9 +6,9 @@ date: 2026-12-08
 author: Lynq Team
 kind: tutorial
 tags: [multi-tenancy, namespaces]
-source: "0adde0972f50"
+source: "9f51c0bebe8d"
 ---
-{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
+{/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
 
 写一个 LynqForm，声明一个以数据行命名的 Namespace，再给其他资源都加上 `targetNamespace: "{{ .uid }}"`。表里每启用一行，Lynq 就创建一个命名空间和里面的资源；停用或删除这一行，它们也会随之删除。
 
