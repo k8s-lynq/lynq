@@ -30,7 +30,7 @@ DeepL and Hetzner developer docs for short, calm sentences. Not an authority's l
 
 - Docs headings: noun phrase or infinitive, no final period: "Drift korrigieren", "So funktioniert es".
   Not "Wie man … macht". Sentence case: only nouns are capitalized.
-- Landing section titles have no period, except a two-sentence title ("Du änderst die Zeile. Der Cluster zieht nach.").
+- Landing section and card titles: one plain phrase in the infinitive, no period, no slogan ("Template-Änderungen schrittweise ausrollen").
 - A field description is a noun phrase: "Name des Secrets", never "Definiert den Namen …".
 - Table headers one word where possible: Bedeutung, Meldung, Standard.
 

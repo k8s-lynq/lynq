@@ -1,0 +1,180 @@
+/* Each scene is drawn at one size on .stage and cropped by its card. --s fits it to the card's width. */
+.card { position: relative; container-type: inline-size; display: flex; min-width: 0; flex-direction: column; overflow: clip; border-radius: 24px; }
+/* A Japanese title breaks between phrases, where the browser can. */
+.card h3:lang(ja) { word-break: auto-phrase; }
+.anchor { background: var(--lynq-brand-teal-deep); color: #fff; }
+.scene { position: relative; flex: 1; min-height: calc(var(--h) * var(--s, 1)); }
+.stage { position: absolute; top: 0; left: 0; width: var(--w); height: var(--h); transform: scale(var(--s, 1)); transform-origin: 0 0; font-family: var(--font-mono, monospace); }
+.window { position: absolute; overflow: hidden; border: 1px solid var(--lynq-border); border-radius: 12px; box-shadow: 0 24px 48px -16px rgb(0 0 0 / 0.5); }
+.window pre { padding: 10px 0; font-family: inherit; font-size: 13px; line-height: 1.7; }
+.window pre > span { display: block; padding: 0 16px; }
+.window em { font-style: normal; color: var(--lynq-foreground-muted); }
+.bar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--lynq-border); font-size: 12px; }
+/* What was there before the change. Only the animation shows it. */
+.was, .starting, .attempt, .linkUp, .hubUp, .switchOn, .solid, .over { opacity: 0; }
+.was { position: absolute; }
+.card [data-cue~='path'], .card [data-cue~='wire'] { stroke-dasharray: 1; }
+
+/* 1. Upgrade */
+.upgrade { --w: 456px; --h: 500px; }
+.table { position: absolute; top: 0; left: -26px; width: 560px; table-layout: fixed; border-collapse: collapse; border: 1px solid var(--lynq-border); background: var(--lynq-background); font-size: 17px; text-align: left; box-shadow: 0 20px 40px -20px rgb(0 0 0 / 0.35); }
+.table th, .table td { height: 50px; padding: 0 14px; border: 1px solid var(--lynq-border); white-space: nowrap; }
+.table th { height: 42px; background: var(--lynq-surface-muted); font-size: 14px; font-weight: 500; line-height: 1.3; }
+.table th i { display: block; font-size: 10.5px; font-style: normal; font-weight: 400; color: var(--lynq-foreground-muted); }
+.table :is(th, td):first-child { width: 62px; padding-left: 36px; color: var(--lynq-foreground-muted); font-size: 13px; }
+.table th:is(:nth-child(2), :nth-child(3)) { width: 166px; }
+.table td { color: var(--lynq-foreground-muted); }
+.table .edited td { background: color-mix(in srgb, var(--lynq-kind-row) 16%, var(--lynq-surface)); color: var(--lynq-foreground); font-weight: 600; }
+.table .edited td:nth-child(3) { padding: 0; }
+.edit { position: relative; display: flex; align-items: center; height: 66px; margin: -8px; padding: 0 16px; border: 3px solid var(--lynq-kind-row); border-radius: 6px; background: var(--lynq-background); font-size: 30px; box-shadow: 0 10px 24px -8px rgb(0 0 0 / 0.45); }
+.edit > i { width: 2px; height: 28px; margin-left: 3px; background: var(--lynq-kind-row); }
+.wire { position: absolute; top: 0; left: 0; overflow: visible; }
+.wire path { fill: none; stroke: var(--lynq-kind-row); stroke-width: 3; }
+.quota { position: absolute; width: 340px; padding: 18px 22px; border: 1.5px solid var(--lynq-border); border-radius: 14px; background: var(--lynq-surface); font-size: 15px; }
+.quotaBack { top: 262px; left: 330px; opacity: 0.6; }
+.quotaBack .pods { font-size: 52px; }
+.quotaFront { top: 280px; left: 24px; width: 344px; border-color: var(--lynq-kind-node); background: color-mix(in srgb, var(--lynq-kind-node) 12%, var(--lynq-surface)); box-shadow: 0 24px 48px -16px rgb(0 0 0 / 0.5); }
+.pods { position: relative; margin: 2px 0 14px; font-size: 88px; font-weight: 700; line-height: 1; letter-spacing: -0.05em; }
+.pods small { margin-left: 12px; color: var(--lynq-foreground-muted); font-size: 20px; font-weight: 400; letter-spacing: 0; }
+.slots { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
+.slot, .free { height: 26px; border-radius: 5px; }
+.slot { background: var(--lynq-kind-node); }
+.free { position: relative; border: 1.5px dashed color-mix(in srgb, var(--lynq-foreground-muted) 45%, transparent); }
+.free i { position: absolute; inset: -1.5px; border-radius: 5px; background: var(--lynq-kind-row); }
+
+/* 2. Release */
+.release { --w: 648px; --h: 462px; }
+.release .stage { perspective: 1500px; perspective-origin: 50% 0; }
+.plane { position: absolute; left: 62px; top: 190px; width: 1200px; height: 708px; transform-origin: 0 0; transform: rotateX(54deg) rotateZ(-40deg) scale3d(1.18, 1.18, 1.18); transform-style: preserve-3d; }
+.stack { position: absolute; width: 118px; height: 88px; transform-style: preserve-3d; }
+.slab { position: absolute; inset: 0; border: 1.5px solid rgb(255 255 255 / 0.35); border-radius: 12px; background: #1f7f7a; box-shadow: 0 10px 14px rgb(0 0 0 / 0.18); }
+.slab:nth-child(2) { transform: translateZ(16px); }
+.slab:nth-child(3) { transform: translateZ(32px); background: #26908a; color: rgb(255 255 255 / 0.9); }
+.slab:nth-child(n + 3) { display: flex; flex-direction: column; justify-content: space-between; padding: 9px 11px; font-size: 14px; }
+.slab b { position: relative; font-weight: 600; }
+.slab i { position: relative; display: flex; align-items: center; gap: 4px; font-style: normal; font-size: 10.5px; white-space: nowrap; }
+.dot { width: 7px; height: 7px; border-radius: 99px; background: #059669; }
+/* The old version, still running, under the new one that did not start. */
+.hit .slab { border-color: #fff; background: #fff; }
+.hit .running { justify-content: flex-end; color: #0f3f3c; font-weight: 700; }
+.hit .stopped { transform: translate3d(16px, -18px, 88px); background: #e11d48; color: #fff; }
+.hit .stopped i { font-size: 9.6px; }
+.starting { position: absolute; inset: -1.5px; border-radius: 12px; background: #b45309; }
+.feed { position: absolute; left: -100px; top: 0; overflow: visible; }
+.feed path { fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; }
+.source { top: 302px; left: 246px; width: 326px; }
+
+/* 3. Status. Shapes and colors are the Dashboard's Topology in problem mode. */
+.status { --w: 1120px; --h: 490px; position: absolute; inset: 0; }
+.graph { position: absolute; top: 0; left: 0; }
+.graph path { fill: none; stroke: var(--lynq-foreground-muted); stroke-width: 1.5; }
+.graph text { fill: var(--lynq-foreground-muted); font-size: 14px; }
+.others { opacity: 0.6; }
+.others circle, .bad .fine { fill: #0d9488; stroke: none; }
+.bad path { stroke: var(--lynq-foreground); stroke-width: 6; }
+.bad .lead { stroke: #dc2626; stroke-width: 3; }
+.bad circle:not(.fine) { fill: #dc2626; stroke: var(--lynq-surface); stroke-width: 3; }
+.bad circle.ring { fill: none; stroke: #dc2626; stroke-dasharray: 6 4; transform-box: fill-box; transform-origin: center; }
+.bad circle.core { fill: #fff; stroke: none; }
+.bad text { fill: var(--lynq-foreground); font-size: 23px; font-weight: 700; }
+.donut, .donutBad { fill: var(--lynq-surface); stroke: #0d9488; stroke-width: 28; }
+.donutBad { fill: none; stroke: #dc2626; stroke-dasharray: 10 90; stroke-dashoffset: 25; }
+.panel { top: 126px; right: 32px; display: grid; gap: 0.8em; width: 398px; padding: 1.4em 1.5em 1.5em; background: var(--lynq-surface); font-size: 18px; line-height: 1.5; }
+.panel > div b { font-size: 1.25em; }
+.failed { padding: 0 0.7em; border-radius: 99px; background: color-mix(in srgb, #e11d48 14%, var(--lynq-surface)); color: var(--lynq-status-failed); font-size: 0.8em; font-weight: 600; line-height: 1.9; }
+.event { padding: 0.8em 1em; border-left: 3px solid #e11d48; border-radius: 0 8px 8px 0; background: var(--lynq-surface-muted); overflow-wrap: break-word; }
+.event mark { white-space: nowrap; background: none; color: inherit; font-weight: 700; }
+
+/* 4. Outage */
+.outage { --w: 648px; --h: 480px; }
+.wires { position: absolute; top: 0; left: 0; overflow: visible; }
+.wires path { fill: none; stroke: var(--lynq-kind-node); stroke-width: 2.5; }
+.narrow { display: none; }
+.db, .hub, .node { position: absolute; display: flex; flex-direction: column; gap: 3px; justify-content: center; border: 1.5px solid; border-radius: 14px; background: var(--lynq-surface); font-size: 13px; }
+.db { top: 136px; left: -34px; width: 186px; height: 180px; padding-left: 66px; border-color: var(--lynq-kind-row); background: color-mix(in srgb, var(--lynq-kind-row) 9%, var(--lynq-surface)); color: var(--lynq-foreground-muted); }
+.db svg { width: 26px; height: 26px; }
+.db b, .hub b { font-size: 17px; }
+.hub { top: 136px; left: 276px; width: 176px; height: 180px; padding: 0 20px; border-color: var(--lynq-status-failed); box-shadow: 0 20px 40px -20px rgb(0 0 0 / 0.5); }
+.hubUp { position: absolute; inset: -1.5px; border: 1.5px solid var(--lynq-kind-hub); border-radius: 14px; box-shadow: 0 0 0 1px var(--lynq-surface) inset; }
+.kind { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--lynq-foreground-muted); }
+.hub > :last-child { margin-top: 6px; font-size: 17px; }
+.state { position: relative; font-weight: 700; color: var(--lynq-status-failed); }
+.state .was { color: var(--lynq-status-ready); white-space: nowrap; }
+.link { --run: -24px; position: absolute; top: 224px; left: 152px; width: 124px; height: 4px; background: repeating-linear-gradient(90deg, var(--lynq-status-failed) 0 9px, transparent 9px 15px); }
+.linkUp { position: absolute; inset: 0; background: var(--lynq-kind-node); box-shadow: 0 0 0 1px var(--lynq-surface); }
+.attempt { position: absolute; top: -5px; right: -7px; width: 13px; height: 13px; border-radius: 99px; background: var(--lynq-kind-hub); }
+.break { position: absolute; top: -46px; left: 14px; width: 96px; height: 96px; }
+.break > span { display: grid; width: 100%; height: 100%; place-items: center; border-radius: 99px; background: #e11d48; color: #fff; }
+.break svg { width: 46%; height: 46%; }
+/* The two offset outlines make each customer a stack, as in the release card. */
+.node { --stack: color-mix(in srgb, var(--lynq-kind-node) 14%, var(--lynq-surface)); top: calc(var(--i) * 96px); left: 520px; width: 190px; height: 68px; padding: 0 16px; border-color: var(--lynq-kind-node); background: var(--stack); box-shadow: 0 6px 0 -1.5px var(--stack), 0 6px 0 0 var(--lynq-kind-node), 0 12px 0 -1.5px var(--stack), 0 12px 0 0 var(--lynq-kind-node); }
+.node b { font-size: 15px; }
+.ok { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; color: var(--lynq-foreground-muted); }
+.ok i { width: 8px; height: 8px; border-radius: 99px; background: var(--lynq-status-ready); }
+
+/* 5. Leave */
+.leave { --w: 456px; --h: 536px; }
+.leave .stage { perspective: 1500px; perspective-origin: 50% 0; }
+.off { stroke-dasharray: 6 7; opacity: 0.7; }
+.pile { position: absolute; left: 142px; top: 316px; width: 222px; height: 174px; transform: rotateX(56deg) rotateZ(-38deg); transform-style: preserve-3d; }
+.volume, .ghost { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 18px 20px; border-radius: 18px; transform: translateZ(var(--z)); font-size: 17px; }
+.volume { border: 2px solid var(--lynq-brand-teal-deep); background: #33aca8; color: #062120; }
+.volume:first-child { box-shadow: 0 30px 40px rgb(0 0 0 / 0.4); }
+.volume i { font-style: normal; font-size: 13px; }
+.ghost { border: 2px dashed color-mix(in srgb, var(--lynq-foreground-muted) 70%, transparent); color: var(--lynq-foreground-muted); }
+.solid { border: 2px solid rgb(255 255 255 / 0.35); background: #1f7f7a; color: #fff; }
+.row { position: absolute; top: 20px; left: -20px; display: flex; align-items: center; gap: 16px; width: 236px; height: 56px; padding: 0 18px 0 40px; border: 1.5px solid var(--lynq-kind-row); border-radius: 12px; background: color-mix(in srgb, var(--lynq-kind-row) 9%, var(--lynq-surface)); font-size: 17px; box-shadow: 0 16px 32px -16px rgb(0 0 0 / 0.45); }
+.row > span:nth-child(2) { margin-left: auto; color: var(--lynq-foreground-muted); font-size: 13px; }
+.switch { position: relative; display: flex; width: 40px; height: 23px; padding: 3px; border: 2px solid var(--lynq-foreground-muted); border-radius: 99px; }
+.switchOn { position: absolute; inset: -2px; border-radius: 99px; background: var(--lynq-kind-row); }
+.switch i { position: relative; width: 13px; height: 13px; border-radius: 99px; background: var(--lynq-foreground-muted); }
+
+@container (min-width: 700px) {
+  .upgrade, .leave { --s: 1.2; }
+  .release { --s: 1.14; }
+  .outage { --s: 1.08; }
+  .upgrade .table { width: 700px; }
+  .leave .stage { left: 170px; }
+  .leave .row { left: -180px; width: 396px; padding-left: 65px; }
+}
+@container (max-width: 1000px) {
+  .status { --s: 0.9; position: relative; inset: auto; min-height: 424px; }
+  .status .stage { top: -20px; left: -290px; }
+}
+/* The narrow side of a two-column row on a desktop is wider than this. */
+@container (max-width: 420px) {
+  .upgrade, .leave { --s: 0.8; }
+  .release { --s: 0.92; --h: 476px; }
+  .release .stage { left: -16px; }
+  .release .source { top: 318px; left: 42px; width: 316px; }
+}
+/* These two scenes are arranged again rather than made smaller. */
+@container (max-width: 640px) {
+  .status { --s: 0.8; min-height: 408px; }
+  .status .stage { top: -22px; left: calc(50% - 488px); }
+  .status .lead { display: none; }
+  .status .panel { top: 300px; right: auto; left: 409px; width: 402px; font-size: 18px; }
+  .outage { --w: 358px; --h: 306px; }
+  .outage .stage { left: calc(50% - 179px); }
+  .outage .wide { display: none; }
+  .outage .narrow { display: block; }
+  .outage .db { top: 24px; left: 16px; width: 104px; height: 128px; padding-left: 14px; }
+  .outage .hub { top: 24px; left: 206px; width: 136px; height: 128px; padding: 0 14px; }
+  .outage :is(.db, .hub) b { font-size: 14px; }
+  .outage .link { --run: -18px; top: 86px; left: 120px; width: 86px; }
+  .outage .break { top: -30px; left: 11px; width: 64px; height: 64px; }
+  .outage .hub > :last-child { font-size: 14px; }
+  .outage .node { top: 208px; left: calc(16px + var(--i) * 116px); width: 94px; height: 58px; padding: 0 0 0 11px; }
+  .outage .node b { font-size: 12.5px; }
+  .outage .node .ok { gap: 4px; font-size: 10.5px; }
+  .outage .node:nth-of-type(n + 7) { display: none; }
+}
+/* The smallest phones: smaller, so that no name is cut by the card. */
+@container (max-width: 340px) {
+  .upgrade { --s: 0.74; }
+  .release .source { width: 264px; }
+  .status { --s: 0.68; min-height: 350px; }
+  .status .stage { left: calc(50% - 415px); }
+  .outage { --s: 0.78; }
+  .outage .stage { left: calc(50% - 140px); }
+}

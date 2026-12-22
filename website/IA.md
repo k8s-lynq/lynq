@@ -135,27 +135,30 @@ captured output and (Phase 4) an "Open in Playground" link.
 
 ## Landing page
 
-Seven sections, down from twelve. No counts or self-congratulating numbers. Every picture is captured from a real run (Phase 3) unless it
-is labeled *Illustration* (Remotion skeleton style, `lynq-visuals` skill).
+Six sections, down from twelve. No counts or self-congratulating numbers. Output, YAML and
+screenshots are captured from a real run. A drawing uses the names, numbers and states of one.
 
 1. **Hero.** Headline and subheadline from POSITIONING.md. Primary CTA "Get started" →
    `/docs/quickstart`; secondary "Try in your browser" → `/docs/try`; a copyable
    `helm install` line. Beside it, tabs of **real output** for one example row: the row → the
    LynqForm → `kubectl get` → the LynqNode status.
-2. **The Lynq loop.** Insert a row → reconcile → Ready → someone edits a resource → it is reverted
-   → deactivate the row → resources are cleaned up. Real captured output at each step, including
-   the events.
-3. **Why not a script, Helm, or your own operator?** Three short contrasts, each linking to its
-   `/compare` page.
-4. **Safe at hundreds of rows.** Policies, `maxSkew`, `progressDeadlineSeconds`. Illustration for
-   the idea, captured `status.rollout` for the proof.
-5. **Know when it breaks.** Metrics, alerts with runbooks, and real Dashboard screenshots (light and
-   dark). Replaces the mock `DashboardShowcase`.
-6. **Examples.** Six gallery cards → `/examples/*`.
-7. **Get started.** `helm install`, Quick Start, GitHub.
+2. **Create and remove stacks with the active column.** One large row with a working switch, and the
+   stack that row gets. The stack is built once when it comes into view, then the visitor switches
+   it off and on. The states, their order and their timing are recorded in the Playground; only the
+   wait for the sync is shorter. How it works (sync interval, Server-Side Apply, `dependIds`, drift,
+   deletion) stays in the docs.
+3. **Manage each stack from sign-up to cleanup.** Five cards: limits from row values, a rollout in
+   stages, status and errors for each customer, an unreachable database, and what to keep at
+   cleanup. A title says what the reader can do; a failure is only an example in the text. Each card
+   is drawn finished and plays its change on hover, on keyboard focus, or once in view on a touch
+   screen.
+4. **How Lynq compares.** With a script, Helm and your own operator: three short contrasts, each
+   linking to its `/compare` page.
+5. **Use cases.** Six gallery cards → `/examples/*`.
+6. **Get started.** `helm install`, Quick Start, GitHub.
 
-Dropped as separate sections: `FeatureGrid`, `BeforeAfter` (folded into 3), `LiveTransform`
-(folded into 1 and 2), `ScaleTopology` (folded into 4), `DashboardShowcase` (replaced by 5), `CapabilitiesStrip` (counts are not a reason to use Lynq),
+Dropped as separate sections: `FeatureGrid`, `BeforeAfter` (folded into 4), `LiveTransform`
+(folded into 1 and 2), `ScaleTopology` and `DashboardShowcase` (replaced by 3), `CapabilitiesStrip` (counts are not a reason to use Lynq),
 `LatestBlog` (moves to the blog link in the nav and footer).
 
 ## Redirects

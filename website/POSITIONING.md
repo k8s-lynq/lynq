@@ -15,12 +15,12 @@ row), the output (a resource set), the ongoing payoff (sync and cleanup), and th
 controller of your own).
 
 - **Tagline** (kept): *Infrastructure as Data.*
-- **Hero headline:** "New customer? Just add a row." It names a moment the reader knows, and the answer the
-  demo below it types. It leads with customers; other kinds of row (preview branches, sandboxes,
-  devices) are shown in the examples.
-- **Hero subheadline:** "Lynq gives every active row in your database its own Kubernetes stack, and removes the stack when the row goes away."
-- **README headline:** "Provision Kubernetes resources from database rows." The text under it says what
-  Lynq is and what it does with a row. The landing page opens with the customer instead.
+- **Headline** (landing page and README): "Provision Kubernetes resources from database rows." It names
+  what goes in and what comes out. Customers appear in the demo below it; other kinds of row
+  (preview branches, sandboxes, devices) are shown in the examples.
+- **Subheadline** (landing page and README): "Lynq is a Kubernetes operator. It creates a stack from your template for each active row, applies changes as rows and templates change, and removes the stack when the row is deactivated or deleted."
+- **Section and card titles** (landing page): what the reader can do with Lynq, in one plain sentence
+  without a full stop. No slogans. A failure appears only as an example in the text under a title.
 - **One-line definition** (README, `<meta description>`, llms.txt): "Lynq is a Kubernetes operator
   that provisions and reconciles a set of Kubernetes resources for every active row in your
   database."

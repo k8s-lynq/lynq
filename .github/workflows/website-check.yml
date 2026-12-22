@@ -68,6 +68,14 @@ jobs:
         working-directory: website
         run: node scripts/check-content.mjs
 
+      - name: Landing row switches (states and their order)
+        working-directory: website
+        run: npm run check:row-switch
+
+      - name: Landing feature cards (when one plays, and that it ends finished)
+        working-directory: website
+        run: npm run check:card-playback
+
       - name: Lint
         working-directory: website
         run: npx oxlint

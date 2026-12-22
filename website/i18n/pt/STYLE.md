@@ -19,8 +19,8 @@ certified translation of a 2005 manual.
 
 ## Headings, labels, buttons
 
-- Sentence case: *Como funciona*, *Políticas de ciclo de vida*. No final period on a one-sentence heading;
-  a heading of two sentences keeps both (*Mude uma linha. O cluster acompanha.*).
+- Sentence case: *Como funciona*, *Políticas de ciclo de vida*. No final period.
+  Landing titles are one plain sentence, no slogan (*Escolha quais recursos manter na limpeza*).
 - Step titles (walkthroughs, tutorials): imperative (*Crie uma sandbox*). Page titles: noun or *Como…*.
 - Buttons, menus and `aria-label`: infinitive (*Copiar*, *Abrir busca*, *Pausar a ilustração*).
 - Field, metric and table descriptions: a noun phrase (*Número de LynqNodes Ready em um hub*), never

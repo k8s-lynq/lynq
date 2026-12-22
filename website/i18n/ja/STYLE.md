@@ -25,7 +25,7 @@ its sentences are often translated word by word.
 - Headings: a noun phrase or a verb in dictionary form (データソースを設定する, トラブルシューティング).
   No です・ます, no `。`. Steps: dictionary form. An English question heading becomes a noun phrase
   (How does it work? → 仕組み; When is Lynq a good fit? → Lynq が適しているケース).
-- The landing page may use a sentence with `、` and `。` (顧客が増えたら、1行追加するだけ。).
+- Landing titles follow the same rule: one plain phrase, no slogan (テンプレートの変更を段階的に反映する).
 - Buttons and links: verb in dictionary form or a noun (Playground を開く →). Never こちら.
 
 ## Punctuation, spacing, numbers
