@@ -90,15 +90,15 @@ With `Force`, Lynq:
 
 **Learn more**:
 - [Full Documentation](https://lynq.sh/)
-- [Policy Reference](https://lynq.sh/policies)
+- [Policy Reference](https://lynq.sh/docs/concepts/policies)
 - [Datasource Configuration](https://lynq.sh/docs/guides/datasource): connect PostgreSQL or SQLite instead of MySQL
-- [Template Functions](https://lynq.sh/templates)
-- [Cross-Namespace Resources](https://lynq.sh/advanced-use-cases)
+- [Template Functions](https://lynq.sh/docs/guides/templates)
+- [Advanced Use Cases](https://lynq.sh/examples)
 
 **More features**:
-- [Resource Dependencies](https://lynq.sh/dependencies)
-- [Deletion Policies](https://lynq.sh/policies#deletion-policy)
-- [Monitoring & Alerts](https://lynq.sh/monitoring)
+- [Resource Dependencies](https://lynq.sh/docs/concepts/dependencies)
+- [Deletion Policies](https://lynq.sh/docs/concepts/policies#deletionpolicy)
+- [Monitoring & Alerts](https://lynq.sh/docs/operate/monitoring)
 
 **Get involved**:
 - [GitHub Repository](https://github.com/k8s-lynq/lynq)

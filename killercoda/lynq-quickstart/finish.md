@@ -55,15 +55,15 @@ Use database columns as template variables:
 
 **Learn more**:
 - [Full Documentation](https://lynq.sh/)
-- [Architecture Guide](https://lynq.sh/architecture)
+- [Architecture Guide](https://lynq.sh/docs/concepts/how-it-works)
 - [Datasource Configuration](https://lynq.sh/docs/guides/datasource): connect PostgreSQL or SQLite instead of MySQL
-- [Template Reference](https://lynq.sh/templates)
-- [Policy Configuration](https://lynq.sh/policies)
+- [Template Reference](https://lynq.sh/docs/guides/templates)
+- [Policy Configuration](https://lynq.sh/docs/concepts/policies)
 
 **More features**:
-- [Resource Dependencies](https://lynq.sh/dependencies)
-- [Cross-Namespace Resources](https://lynq.sh/advanced-use-cases)
-- [Monitoring & Metrics](https://lynq.sh/monitoring)
+- [Resource Dependencies](https://lynq.sh/docs/concepts/dependencies)
+- [Advanced Use Cases](https://lynq.sh/examples)
+- [Monitoring & Metrics](https://lynq.sh/docs/operate/monitoring)
 
 **Get involved**:
 - [GitHub Repository](https://github.com/k8s-lynq/lynq)

@@ -53,6 +53,7 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - The Dashboard shows a LynqForm as Failed when its rollout reports Failed. A form that has yet to become ready shows Pending.
 - Topology counts failed LynqNodes for each LynqForm, including when resources are expanded. The Forms list and detail show the total and ready counts published by LynqForm.
 - The LynqNode detail page ignores responses from earlier requests after you navigate to another node.
+- Artifact Hub no longer marks stable Helm chart releases as pre-releases. The chart's description matches the README, and its home page is `https://lynq.sh`.
 
 ### Performance
 - Each LynqHub sync that checks `maxSkew` shares one live LynqNode list across forms. Ready nodes with recorded rollout completion skip live workload checks.

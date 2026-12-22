@@ -1,8 +1,8 @@
 apiVersion: v2
 name: lynq
 description: |
-  Lynq - Kubernetes-Native Database-Driven Automation.
-  Automates infrastructure provisioning from database to production with template-based resource generation.
+  Provision Kubernetes resources from database rows.
+  Lynq is a Kubernetes operator. It creates a stack from your template for each active row, applies changes as rows and templates change, and removes the stack when the row is deactivated or deleted.
 type: application
 
 # This is the chart version. This version number should be incremented each time you make changes
@@ -23,7 +23,7 @@ keywords:
   - saas
   - provisioning
 
-home: https://github.com/k8s-lynq/lynq
+home: https://lynq.sh
 sources:
   - https://github.com/k8s-lynq/lynq
 
@@ -45,20 +45,17 @@ annotations:
   artifacthub.io/operator: "true"
   artifacthub.io/operatorCapabilities: Deep Insights
 
-  # Release status
-  artifacthub.io/prerelease: "true"
+  # Release status (helm-release.yml sets prerelease to "true" for a tag such as v1.4.0-rc.1)
+  artifacthub.io/prerelease: "false"
   artifacthub.io/containsSecurityUpdates: "false"
 
-  # Changelog (will be updated per release)
+  # Changelog (CHANGELOG.md holds the changes of every release)
   artifacthub.io/changes: |
-    - kind: added
-      description: Initial Helm chart release with full operator support
-    - kind: added
-      description: Support for LynqHub, LynqForm, and LynqNode CRDs
-    - kind: added
-      description: Webhook validation and defaulting
-    - kind: added
-      description: Prometheus metrics and ServiceMonitor support
+    - kind: changed
+      description: The Lynq changelog lists the changes in each release
+      links:
+        - name: Changelog
+          url: https://lynq.sh/changelog
 
   # Links
   artifacthub.io/links: |
