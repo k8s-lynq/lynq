@@ -15,6 +15,14 @@
       <description>Read the Degraded reason and the Warning events of a LynqNode, then fix the resource they name. Covers a template typo, a field conflict and a missing image.</description>
     </item>
     <item>
+      <title>Run a Kubernetes environment for every SaaS customer, from sign-up to cancellation</title>
+      <link>https://lynq.sh/blog/kubernetes-environment-per-customer</link>
+      <guid isPermaLink="true">https://lynq.sh/blog/kubernetes-environment-per-customer</guid>
+      <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
+      <author>Lynq Team</author>
+      <description>Follow one SaaS customer on Kubernetes: sign-up, a plan change, an app upgrade and leaving, with the real cluster output for each step.</description>
+    </item>
+    <item>
       <title>Lynq no longer needs cert-manager: what changes, and how to move</title>
       <link>https://lynq.sh/blog/lynq-without-cert-manager</link>
       <guid isPermaLink="true">https://lynq.sh/blog/lynq-without-cert-manager</guid>
