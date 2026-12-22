@@ -2,7 +2,7 @@
 title: "Integración con Argo CD"
 seoTitle: "Crear Applications de Argo CD a partir de una base de datos"
 description: "Aprovisiona cada nodo con GitOps combinando Lynq y Argo CD: crea y sincroniza Applications de Argo CD a partir de las filas de una base de datos."
-source: "6a65ba4e8a51"
+source: "af773e8936e8"
 ---
 A cada LynqNode le corresponde una `Application` de Argo CD. Lynq la genera a partir de una fila de la base de datos y Argo CD sincroniza desde Git las cargas de trabajo a las que apunta.
 
@@ -32,7 +32,7 @@ flowchart LR
 
 - **Una Application por LynqNode**: la plantilla de abajo genera exactamente una `Application` por cada LynqNode.
 - **Rutas según los datos de la fila**: la ruta de origen de la `Application` se construye con los valores de la fila (UID, plan, región).
-- **Limpieza**: cuando se elimina un LynqNode (porque la fila se borra o se desactiva), Lynq elimina la `Application`. Argo CD elimina las cargas de trabajo que desplegó si la `Application` tiene `prune: true` (consulta [Ten en cuenta](#caveats)).
+- **Limpieza**: cuando se elimina un LynqNode (porque la fila se borra o se desactiva), Lynq elimina la `Application`. Argo CD solo elimina las cargas de trabajo que desplegó si la `Application` tiene el finalizer `resources-finalizer.argocd.argoproj.io` (consulta [Ten en cuenta](#caveats)).
 - **Los despliegues siguen en Git**: los manifiestos de las cargas de trabajo de cada fila viven en Git. Lynq crea, actualiza y elimina la `Application` que apunta a ellos.
 
 ## Requisitos [#prerequisites]
@@ -207,7 +207,7 @@ argocd repo list
 
 **Se eliminó la Application, pero quedan cargas de trabajo**
 
-Con `prune: true`, Argo CD elimina solo los recursos que gestiona desde Git. Los que se crearon fuera de esa ruta de Git se quedan. Para limpiarlos, ejecuta `argocd app sync --prune`.
+Argo CD solo las elimina si la `Application` tenía el finalizer `resources-finalizer.argocd.argoproj.io` en el momento de borrarla. `prune: true` no cubre este caso: durante una sincronización, elimina los recursos que ya no están en Git. Borra a mano las cargas de trabajo que quedaron y añade el finalizer a la plantilla para las demás filas (consulta [Ten en cuenta](#caveats)).
 
 **El LynqNode está Ready, pero la Application aparece como Degraded**
 
@@ -226,7 +226,7 @@ kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
 - **Namespace**: Lynq crea cada recurso en el namespace que indica `targetNamespace` o, si está vacío, en el del LynqNode. Si escribes `metadata.namespace` dentro de `spec`, Lynq lo reemplaza. Para crear la `Application` en `argocd`, pon `targetNamespace: argocd` en la entrada del manifiesto.
 - **Etiquetas y anotaciones**: defínelas en `spec.metadata`, en `labelsTemplate` y `annotationsTemplate`, o en ambos sitios. Lynq las combina: si una clave se repite, la de `labelsTemplate` o `annotationsTemplate` prevalece sobre la de `spec.metadata`. Las claves de Lynq prevalecen sobre todas: las etiquetas de seguimiento `lynq.sh/node` y `lynq.sh/node-namespace` de una `Application` en `argocd`, y la anotación `lynq.sh/deletion-policy`.
 - **RBAC entre namespaces**: el ClusterRole del operador debe permitir el grupo de API `argoproj.io` con los verbos `create`, `update`, `patch`, `delete`, `get`, `list` y `watch`.
-- **Eliminación en cascada**: cuando se elimina un LynqNode, Lynq elimina la `Application`. Después, Argo CD elimina las cargas de trabajo que desplegó, pero solo si la `Application` tiene `prune: true`. Si quieres conservar la `Application` para revisarla más tarde, pon `deletionPolicy: Retain` en la entrada `argocd-app`.
+- **Eliminación en cascada**: cuando se elimina un LynqNode, Lynq elimina la `Application`. Después, Argo CD elimina las cargas de trabajo que desplegó, pero solo si la `Application` tiene el [finalizer](https://argo-cd.readthedocs.io/en/release-3.6/user-guide/app_deletion/#about-the-deletion-finalizer) `resources-finalizer.argocd.argoproj.io`, con o sin `prune: true`. La plantilla de arriba no lo incluye, así que las cargas de trabajo se quedan. Para que también se eliminen, añade el finalizer en `metadata.finalizers`, dentro del `spec` de la entrada `argocd-app`. Si quieres conservar la `Application` para revisarla más tarde, pon `deletionPolicy: Retain` en la entrada `argocd-app`.
 - **Longitud del nombre**: el nombre de una `Application` de Argo CD no puede pasar de 63 caracteres. Usa `trunc63` en `nameTemplate`.
 - **Seguimiento entre namespaces**: si la `Application` está en un namespace distinto al del LynqNode, Lynq le sigue la pista con las etiquetas `lynq.sh/node` y `lynq.sh/node-namespace` en lugar de un ownerReference.
 

@@ -124,7 +124,7 @@ jobs:
 
           # Create final release notes
           cat << EOF > final-notes.md
-          **Lynq - Kubernetes-Native Database-Driven Automation**
+          **Provision Kubernetes resources from database rows.**
 
           \`\`\`bash
           helm repo add lynq https://k8s-lynq.github.io/lynq

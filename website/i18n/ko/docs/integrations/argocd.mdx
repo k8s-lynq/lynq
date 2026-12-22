@@ -2,7 +2,7 @@
 title: "Argo CD 연동"
 seoTitle: "데이터베이스 행으로 Argo CD Application 만들기"
 description: "Lynq와 Argo CD를 연동해 LynqNode를 GitOps로 배포합니다. 데이터베이스 행마다 Argo CD Application을 만들고 동기화하는 방법을 설명합니다."
-source: "6a65ba4e8a51"
+source: "af773e8936e8"
 ---
 LynqNode마다 Argo CD `Application`을 하나씩 만듭니다. Lynq가 데이터베이스 행으로 `Application`을 렌더링하면, Argo CD가 `Application`이 가리키는 워크로드를 Git에서 가져와 동기화합니다.
 
@@ -32,7 +32,7 @@ flowchart LR
 
 - **LynqNode마다 Application 하나**: 아래 템플릿은 LynqNode마다 `Application`을 정확히 하나씩 렌더링합니다.
 - **행 데이터로 정하는 경로**: `Application`의 소스 경로를 행의 값(UID, 요금제, 리전)으로 만듭니다.
-- **정리**: 행을 삭제하거나 비활성화해 LynqNode가 삭제되면 Lynq가 `Application`을 삭제합니다. `Application`에 `prune: true`가 있으면 Argo CD가 배포한 워크로드도 제거합니다([주의 사항](#caveats) 참고).
+- **정리**: 행을 삭제하거나 비활성화해 LynqNode가 삭제되면 Lynq가 `Application`을 삭제합니다. Argo CD가 배포한 워크로드는 `Application`에 `resources-finalizer.argocd.argoproj.io` finalizer가 있어야만 함께 삭제됩니다([주의 사항](#caveats) 참고).
 - **배포는 Git에서**: 각 행의 워크로드 매니페스트는 Git에 있습니다. Lynq는 그 매니페스트를 가리키는 `Application`을 만들고 업데이트하고 삭제합니다.
 
 ## 사전 준비 [#prerequisites]
@@ -207,7 +207,7 @@ argocd repo list
 
 **Application을 삭제했는데 워크로드가 남아 있음**
 
-Argo CD의 `prune: true`는 Git으로 관리하는 리소스만 제거합니다. Git 경로 밖에서 만든 리소스는 남습니다. `argocd app sync --prune`을 실행해 정리하세요.
+삭제할 당시 `Application`에 `resources-finalizer.argocd.argoproj.io` finalizer가 있어야만 Argo CD가 워크로드도 삭제합니다. `prune: true`는 이 경우와 관계가 없습니다. 동기화할 때 Git에서 빠진 리소스를 삭제하는 설정입니다. 남은 워크로드는 직접 삭제하고, 다른 행에서는 워크로드가 남지 않도록 템플릿에 finalizer를 추가하세요([주의 사항](#caveats) 참고).
 
 **LynqNode는 Ready인데 Application이 Degraded**
 
@@ -228,7 +228,7 @@ kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
 - **네임스페이스**: Lynq는 리소스의 네임스페이스를 `targetNamespace`로 설정하고, `targetNamespace`가 비어 있으면 LynqNode의 네임스페이스로 설정합니다. `spec` 안에 쓴 `metadata.namespace`는 이 값으로 바뀝니다. `Application`을 `argocd`에 만들려면 매니페스트 항목에 `targetNamespace: argocd`를 설정하세요.
 - **레이블과 어노테이션**: `spec.metadata`, 또는 `labelsTemplate`과 `annotationsTemplate`에 설정합니다. 양쪽에 모두 쓰면 Lynq가 병합합니다. 같은 키가 있으면 `labelsTemplate`이나 `annotationsTemplate`의 값이 `spec.metadata`의 값보다 우선합니다. Lynq의 키는 이 둘보다 우선합니다. `argocd`에 만든 `Application`의 추적 레이블 `lynq.sh/node`, `lynq.sh/node-namespace`와 어노테이션 `lynq.sh/deletion-policy`가 여기에 해당합니다.
 - **다른 네임스페이스의 RBAC**: 오퍼레이터의 ClusterRole이 `argoproj.io` API 그룹에 `create`, `update`, `patch`, `delete`, `get`, `list`, `watch`를 허용해야 합니다.
-- **연쇄 삭제**: LynqNode를 삭제하면 Lynq가 `Application`을 삭제합니다. `prune: true`를 설정한 경우에만 Argo CD가 배포한 워크로드도 제거합니다. 나중에 살펴볼 수 있게 `Application`을 남겨 두려면 `argocd-app` 항목에 `deletionPolicy: Retain`을 설정하세요.
+- **연쇄 삭제**: LynqNode를 삭제하면 Lynq가 `Application`을 삭제합니다. 이때 Argo CD는 `prune: true` 설정과 관계없이 `Application`에 `resources-finalizer.argocd.argoproj.io` [finalizer](https://argo-cd.readthedocs.io/en/release-3.6/user-guide/app_deletion/#about-the-deletion-finalizer)가 있어야만 배포한 워크로드를 삭제합니다. 위 템플릿에는 이 finalizer가 없으므로 워크로드가 남습니다. 워크로드까지 삭제하려면 `argocd-app` 항목의 `spec` 안에 있는 `metadata.finalizers`에 finalizer를 추가하세요. 나중에 살펴볼 수 있게 `Application`을 남겨 두려면 `argocd-app` 항목에 `deletionPolicy: Retain`을 설정하세요.
 - **Application 이름 길이**: Argo CD `Application`의 이름은 63자 이하여야 합니다. `nameTemplate`에 `trunc63`을 쓰세요.
 - **다른 네임스페이스의 리소스 추적**: `Application`이 LynqNode와 다른 네임스페이스에 있으면 Lynq는 ownerReference 대신 `lynq.sh/node`, `lynq.sh/node-namespace` 레이블로 추적합니다.
 

@@ -19,7 +19,8 @@ mkdirSync(out, { recursive: true });
 
 // What each shot shows, and the text that must be on screen before it is taken (the data loaded).
 const SHOTS = [
-  { name: 'overview', path: '/', ready: 'customers' },
+  // The Node Status ring starts drawing after 400 ms and takes 1500 ms (recharts' Pie defaults).
+  { name: 'overview', path: '/', ready: 'customers', settle: 3000 },
   { name: 'topology', path: '/topology', ready: 'gamma-web' },
   // Problem Mode: the toggle on the Topology page dims everything healthy.
   { name: 'topology-problems', path: '/topology', ready: 'gamma-web', click: { role: 'button', name: /^Problems/ } },
@@ -40,7 +41,7 @@ try {
       await page.getByText(shot.ready, { exact: false }).first().waitFor({ timeout: 30_000 });
       if (shot.click) await page.getByRole(shot.click.role, { name: shot.click.name }).click();
       if (shot.then) await page.getByText(shot.then, { exact: false }).first().waitFor({ timeout: 30_000 });
-      await page.waitForTimeout(800); // let the canvas settle its layout animation
+      await page.waitForTimeout(shot.settle ?? 800); // let the canvas or chart finish its animation
       const file = join(out, `${shot.name}-${theme}.png`);
       await page.screenshot({ path: file });
       console.log(`dashboard: ${file}`);
