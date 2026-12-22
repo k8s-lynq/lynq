@@ -31,7 +31,7 @@
   "Lynq turns each row of a database table into a set of Kubernetes resources and keeps it in sync. Other tools can get you there too. Each page says what both tools are for, where they differ, when the other one is the better choice, and how to use them together.": "Lynq convierte cada fila de una tabla en un conjunto de recursos de Kubernetes y los mantiene sincronizados. Hay otras herramientas con las que puedes lograrlo. Cada página explica para qué sirve cada una, en qué se diferencia de Lynq, cuándo es mejor opción y cómo usarlas juntas.",
   "Provision Kubernetes resources from database rows.": "Crea recursos de Kubernetes a partir de filas de tu base de datos",
   "Lynq is a Kubernetes operator. It creates a stack from your template for each active row, applies changes as rows and templates change, and removes the stack when the row is deactivated or deleted.": "Lynq es un operador de Kubernetes. Por cada fila activa crea un stack a partir de tu plantilla y lo actualiza cuando cambia la fila o la plantilla. Si la fila se desactiva o se borra, elimina el stack.",
-  "Lynq | Infrastructure as Data for Kubernetes": "Lynq | Infraestructura como datos para Kubernetes",
+  "Lynq: Provision Kubernetes resources from database rows": "Lynq: recursos de Kubernetes a partir de filas de tu base de datos",
   "Scripts and CI jobs": "Scripts y jobs de CI",
   "A script or CI job acts once. Lynq keeps reconciling, reversing drift and cleaning up resources when rows are deleted.": "Un script o un job de CI actúa una sola vez. Lynq sigue reconciliando: corrige las desviaciones y limpia los recursos cuando se borra una fila.",
   "Helm per customer": "Una release de Helm por cliente",

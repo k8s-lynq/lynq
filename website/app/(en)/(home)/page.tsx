@@ -38,7 +38,7 @@ const INSTALL = 'helm repo add lynq https://k8s-lynq.github.io/lynq\nhelm instal
 export async function generateMetadata({ params }: { params: Promise<{ lang?: string }> }): Promise<Metadata> {
   const locale = await setLocale(params);
   return {
-    title: { absolute: t('Lynq | Infrastructure as Data for Kubernetes') },
+    title: { absolute: t('Lynq: Provision Kubernetes resources from database rows') },
     description: t(definition),
     alternates: alternates('/'),
     ...shareMetadata({ path: HOME_CARD.path, title: t(HOME_CARD.title), socialTitle: t(HOME_CARD.title), canonical: '/', locale }),

@@ -17,7 +17,8 @@ controller of your own).
 - **Tagline** (kept): *Infrastructure as Data.*
 - **Headline** (landing page and README): "Provision Kubernetes resources from database rows." It names
   what goes in and what comes out. Customers appear in the demo below it; other kinds of row
-  (preview branches, sandboxes, devices) are shown in the examples.
+  (preview branches, sandboxes, devices) are shown in the examples. The landing page's `<title>` is
+  the headline after "Lynq: ", without the full stop.
 - **Subheadline** (landing page and README): "Lynq is a Kubernetes operator. It creates a stack from your template for each active row, applies changes as rows and templates change, and removes the stack when the row is deactivated or deleted."
 - **Section and card titles** (landing page): what the reader can do with Lynq, in one plain sentence
   without a full stop. No slogans. A failure appears only as an example in the text under a title.
@@ -82,7 +83,7 @@ Stated on `/docs/why`, in comparison pages, and in every tutorial's limits secti
 
 | Use | Avoid | Why |
 |---|---|---|
-| row, active row | tenant (as a Lynq term) | Rows are customers, devices, branches… "tenant" is one use case |
+| row, active row | tenant (as a Lynq term) | Rows are customers, devices, branches… "tenant" is one use case. Exception: "per tenant" in the title of an example or a blog post, because people search for it |
 | LynqHub, LynqForm, LynqNode | registry, template CR, tenant CR | The CRD names since the rename |
 | resource set | stack, app (in reference docs) | Precise; "stack" is fine in tutorials |
 | reconcile, sync | magic, automatically handles | Says what happens |

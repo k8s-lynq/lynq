@@ -1,11 +1,12 @@
 ---
 title: "コントローラーを書かずに、MySQL のテーブルから顧客ごとの Namespace を作る"
-description: "Namespace と、行から targetNamespace を決めるリソースを、1つの LynqForm に書きます。Lynq は有効な行ごとに Namespace を作り、行がなくなれば削除します。実際のクラスターで試します。"
+seoTitle: "MySQL から顧客ごとの Kubernetes Namespace を作る"
+description: "1つの LynqForm で、MySQL のテーブルから顧客ごとの Namespace を作ります。行を無効にするか削除すると、Lynq が Namespace を削除します。実際のクラスターでの出力も載せています。"
 date: 2026-12-08
 author: Lynq Team
 kind: tutorial
 tags: [multi-tenancy, namespaces]
-source: "bbab4d755d2b"
+source: "0adde0972f50"
 ---
 {/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
 

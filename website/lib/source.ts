@@ -16,10 +16,13 @@ const mdxOptions = applyMdxPreset({
   remarkPlugins: (v) => [remarkMdxMermaid, ...v],
 });
 
+// `seoTitle` is the page's <title> and social title when `title` (H1, sidebar, share card) is not what people search for.
+const titledSchema = pageSchema.extend({ seoTitle: z.string().optional() });
+
 // Docs (/docs/*) — sidebar order lives in content/docs/**/meta.json (IA.md).
 const docs = defineDocs({
   dir: 'content/docs',
-  docs: { schema: pageSchema, mdxOptions, postprocess: { includeProcessedMarkdown: true } },
+  docs: { schema: titledSchema, mdxOptions, postprocess: { includeProcessedMarkdown: true } },
   meta: { schema: metaSchema },
 });
 
@@ -35,7 +38,7 @@ const pagesTr = defineCollections({
   type: 'doc',
   dir: 'i18n',
   files: ['*/docs/**/*.mdx', '*/examples/**/*.mdx', '*/pages/**/*.mdx'],
-  schema: pageSchema.extend(translated),
+  schema: titledSchema.extend(translated),
   mdxOptions,
   postprocess: { includeProcessedMarkdown: true },
 });
@@ -61,7 +64,7 @@ export const getDocs = (locale: Locale) => docsSources[locale];
 // Examples gallery (/examples/*).
 const examples = defineDocs({
   dir: 'content/examples',
-  docs: { schema: pageSchema, mdxOptions, postprocess: { includeProcessedMarkdown: true } },
+  docs: { schema: titledSchema, mdxOptions, postprocess: { includeProcessedMarkdown: true } },
   meta: { schema: metaSchema },
 });
 
@@ -74,7 +77,7 @@ const exampleSources = perLocale((l) => (l === 'en' ? examplesSource : loader({ 
 export const getExamples = (locale: Locale) => exampleSources[locale];
 
 // Blog (/blog/*).
-const blogSchema = pageSchema.extend({
+const blogSchema = titledSchema.extend({
   date: z.coerce.date(),
   author: z.string().default('Lynq Team'),
   tags: z.array(z.string()).optional(),

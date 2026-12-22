@@ -1,9 +1,10 @@
 ---
 title: "아키텍처"
-description: "Lynq는 CRD마다 컨트롤러를 하나씩 실행하고, 모든 리소스를 Server-Side Apply로 적용합니다. reconcile 과정, 드리프트 교정, 리소스 추적, 성능 설정을 설명합니다."
-source: "36c4e8e1b447"
+seoTitle: "Lynq 동작 방식: 아키텍처와 reconcile"
+description: "Lynq는 CRD마다 컨트롤러를 하나씩 실행하고, 기본적으로 Server-Side Apply로 리소스를 적용합니다. reconcile, 드리프트 교정, 리소스 추적 과정을 설명합니다."
+source: "a1bcac118c69"
 ---
-Lynq는 CRD마다 하나씩 있는 컨트롤러 3개와, 모든 리소스를 Server-Side Apply로 적용하는 엔진으로 이루어집니다. LynqHub 컨트롤러는 행으로 LynqNode를 만들고, LynqNode 컨트롤러는 각 LynqNode의 리소스를 만듭니다.
+Lynq는 CRD마다 하나씩 있는 컨트롤러 3개와, 기본적으로 Server-Side Apply로 리소스를 적용하는 엔진으로 이루어집니다. LynqHub 컨트롤러는 행으로 LynqNode를 만들고, LynqNode 컨트롤러는 각 LynqNode의 리소스를 만듭니다.
 
 ## 시스템 개요 [#system-overview]
 
@@ -76,7 +77,7 @@ sequenceDiagram
     Node->>Node: dependIds로 리소스 순서 결정
     loop 의존 리소스가 모두 Ready인 리소스마다
         Node->>Node: spec 렌더링
-        Node->>API: 바뀌었으면 Server-Side Apply
+        Node->>API: 바뀌었으면 적용
         API-->>Node: Ready 여부
     end
     opt 새 리비전이고 모든 리소스가 Ready
@@ -129,11 +130,13 @@ LynqNode가 생성되거나 수정될 때, watch가 하위 리소스의 변경�
 
 ### Server-Side Apply (SSA) [#server-side-apply-ssa]
 
-모든 리소스는 `fieldManager: lynq-operator`로 Server-Side Apply합니다. 덕분에 다음과 같이 동작합니다.
+기본값인 `patchStrategy: apply`에서는 리소스를 `fieldManager: lynq-operator`로 Server-Side Apply합니다. 덕분에 다음과 같이 동작합니다.
 - Lynq는 자신이 설정한 필드만 소유합니다. HPA, ESO, Kyverno 변형 웹훅 같은 다른 컨트롤러가 소유한 필드는 건드리지 않습니다.
 - Lynq가 바꾸려는 필드를 다른 매니저가 소유하고 있으면 충돌이 발생합니다.
 - `ConflictPolicy: Force`는 `force=true`로 적용합니다. SSA에서만 동작하며, `patchStrategy: merge`나 `replace`에서는 동작하지 않습니다.
 - 드리프트는 아래의 두 가지 방법으로 교정합니다.
+
+`patchStrategy: merge`나 `replace`를 쓰면 SSA 대신 merge patch나 Update 요청으로 기존 리소스를 바꿉니다. 이 요청은 필드 소유권 충돌을 확인하지 않습니다.
 
 ### 드리프트 교정 [#drift-correction]
 
