@@ -199,7 +199,8 @@ export function CustomerWorkloads({ supported, starting, observed, row: selected
             setSelectedGroup({ key: '', context: selection, version: selectionVersion });
           }}>{ui('Clear highlight')}</button>
       </div>
-      <div className="space-y-3 px-3.5 py-3">
+      <div data-cluster="" className="relative space-y-3 px-3.5 py-3">
+        <p data-hold-note="preset" className="absolute text-xs text-lynq-muted">{ui('Rendering preset…')}</p>
         <RenderDiagnostic count={affected.length} node={issueNode} issue={diagnostic} dependencyIssue={dependencyIssue}
           syncError={hubError} openConfig={openConfig}
           inspectDependency={issueNode && dependency ? () => {
@@ -224,7 +225,6 @@ export function CustomerWorkloads({ supported, starting, observed, row: selected
             anchor={mapFocus} desired={desired} storage={storage} pending={reconciling} error={hubError}
             onSelect={selectPlan} />
         )}
-        {starting && !hubError && <p role="status" className="text-xs text-lynq-muted">{ui('Starting the browser cluster…')}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2">
             <p role="status" data-customer={row?.customer} data-phase={phase} className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
               {(controlFocused || focused || row || inspectedRender || selection) && <span className="max-w-full truncate font-mono font-semibold" title={title}>{title}</span>}
@@ -273,9 +273,10 @@ export function CustomerWorkloads({ supported, starting, observed, row: selected
         {observed.unavailable && supported && <p role="alert" className="text-sm text-status-failed">{observed.unavailable}</p>}
         {unprovisioned ? blockedReason : supported && (row || removing) ? (
           <>
-            {!sampleSelected && !ready && <p className="text-xs text-lynq-muted">{removing ? ui('Deleting this customer’s resources') :
+            {/* One line that is always there, so what follows stays in place when the app is ready. */}
+            <p className="min-h-4 text-xs text-lynq-muted">{sampleSelected || ready ? null : starting && !hubError ? ui('Starting the browser cluster…') : removing ? ui('Deleting this customer’s resources') :
               !row?.active ? ui('The row is inactive. Its app is unavailable.') :
-                row.status?.error ?? (operation?.stage === 'waiting' ? ui('{resource} is waiting for Deployment readiness.', { resource: operation.resource ?? '' }) : operation?.stage === 'applying' ? ui('Applying {resource} in Webernetes…', { resource: operation.resource ?? '' }) : operation?.stage === 'planning' ? ui('LynqNode planned from the rendered row.') : service?.readyEndpoints ? ui('Checking HTTP through the Service…') : ui('Waiting for a reachable endpoint…'))}</p>}
+                row.status?.error ?? (operation?.stage === 'waiting' ? ui('{resource} is waiting for Deployment readiness.', { resource: operation.resource ?? '' }) : operation?.stage === 'applying' ? ui('Applying {resource} in Webernetes…', { resource: operation.resource ?? '' }) : operation?.stage === 'planning' ? ui('LynqNode planned from the rendered row.') : service?.readyEndpoints ? ui('Checking HTTP through the Service…') : ui('Waiting for a reachable endpoint…'))}</p>
             <CustomerAppResponse result={app.result} error={app.error} label={ui('HTTP response')} />
           </>
         ) : !controlFocused && (!focused || !supported) && (
@@ -295,7 +296,7 @@ export function CustomerWorkloads({ supported, starting, observed, row: selected
             )}
           </div>
         )}
-        <EventLayer action={eventAction} events={[
+        <EventLayer reserve={supported && groups.length > 0} action={eventAction} events={[
           ...(observed.events ?? []),
           ...(renderActivities ?? []).flatMap(({ id, at, error, workloads, degraded, issues, databaseRows }): ClusterActivity[] => [
             {

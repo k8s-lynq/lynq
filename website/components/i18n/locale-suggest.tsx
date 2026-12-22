@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useSyncExternalStore } from 'react';
-import { isLocale, localeInfo, localePath, type Locale } from '@/lib/i18n/config';
+import { isLocale, localeInfo, localePath, locales, type Locale } from '@/lib/i18n/config';
 
 /** One line in each language: shown to visitors whose browser prefers a locale this page has. */
 export const OFFER: Record<Locale, string> = {
@@ -37,18 +37,23 @@ export function useSuggestedLocale(locale: Locale): Locale | null {
  */
 export function LocaleSuggest({ locale, path, compact = false }: { locale: Locale; path: string; compact?: boolean }) {
   const want = useSuggestedLocale(locale);
-  if (!want) return null;
+  // Every offer is in the page, so the right one can show from the first paint (arrivalScript sets
+  // data-offer on <html>) instead of pushing the page down when React arrives.
   if (compact)
-    return (
+    return locales.filter((l) => l !== locale).map((l) => (
       <Link
-        href={localePath(want, path)}
-        lang={localeInfo[want].tag}
-        title={OFFER[want]}
+        key={l}
+        data-offer-link={l}
+        style={{ display: l === want ? undefined : 'none' }}
+        href={localePath(l, path)}
+        lang={localeInfo[l].tag}
+        title={OFFER[l]}
         className="rounded-full border border-lynq-primary/50 bg-lynq-accent px-3 py-1 text-xs font-medium text-lynq-primary hover:border-lynq-primary"
       >
-        {localeInfo[want].name} →
+        {localeInfo[l].name} →
       </Link>
-    );
+    ));
+  if (!want) return null;
   return (
     <p lang={localeInfo[want].tag} className="rounded-lg border border-lynq-border bg-lynq-accent px-3 py-2 text-sm">
       {OFFER[want]}{' '}

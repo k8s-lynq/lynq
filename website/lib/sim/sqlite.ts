@@ -96,6 +96,8 @@ function loadSqlJs(): Promise<SqlJs> {
   })
     .then(() => window.initSqlJs!({ locateFile: (f) => `/sqlite/${f}` }))
     .catch((e: unknown) => {
+      // sql.js keeps its first, failed start: a retry needs the script again.
+      window.initSqlJs = undefined;
       sqlJs = null;
       throw e;
     });

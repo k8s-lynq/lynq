@@ -8,7 +8,7 @@ import type { WorkbenchMessages } from '@/lib/i18n/playground/workbench';
 import type { RenderedNode } from '@/lib/lynq-engine';
 import type { Files, Row, Schema, View } from '@/lib/sim/customers';
 import { isActive } from '@/lib/sim/customers';
-import type { Dataset, FormPreset, ReplActivity, ReplHandle } from './use-session';
+import type { Dataset, FormPreset, ReplActivity, ReplHandle, TableSnapshot } from './use-session';
 import { Workspace } from './workspace';
 import { WorkbenchLanguage, workbenchText } from './workbench-i18n';
 
@@ -74,6 +74,7 @@ export function Scenario({
   locale?: Locale;
   rowsSql?: string;
   datasets?: Dataset[];
+  snapshot?: TableSnapshot;
 }) {
   const t = messages.scenario;
   const tx = t.steps;

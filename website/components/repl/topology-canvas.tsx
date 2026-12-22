@@ -54,6 +54,8 @@ export function TopologyCanvas({ edges, focus, selectedAnchor, summary, children
   const instructions = useId();
   const lastAnchors = useRef(new Map<string, { element: HTMLElement; bounds: DOMRect; copy: HTMLElement }>());
 
+  // Not measured yet (the static page): the canvas takes its own height, the one measured later.
+  const natural = !viewportHeight && !world.height;
   const height = viewportHeight ?? Math.min(680, Math.max(340, world.height + 24));
 
   function displayedCamera() {
@@ -397,7 +399,7 @@ export function TopologyCanvas({ edges, focus, selectedAnchor, summary, children
       </p>
       <div ref={viewport} tabIndex={0} role="region" aria-label={ui('Topology canvas')} aria-describedby={instructions}
         className={`relative isolate overflow-clip outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lynq-primary ${dragging ? 'cursor-grabbing select-none' : 'cursor-grab'}`}
-        style={{ height, touchAction: panMode ? 'none' : 'pan-y pinch-zoom', backgroundImage: 'radial-gradient(var(--lynq-border) 0.65px, transparent 0.65px)', backgroundSize: '15px 15px' }}
+        style={{ ...(natural ? { paddingBottom: 24 } : { height }), touchAction: panMode ? 'none' : 'pan-y pinch-zoom', backgroundImage: 'radial-gradient(var(--lynq-border) 0.65px, transparent 0.65px)', backgroundSize: '15px 15px' }}
         onKeyDown={onKey} onPointerDown={beginPointer} onPointerMove={movePointer} onPointerUp={endPointer} onPointerCancel={endPointer}
         onPointerLeave={(event) => { if (!event.currentTarget.hasPointerCapture(event.pointerId)) endPointer(event); }}
         onClickCapture={(event) => {
@@ -422,7 +424,7 @@ export function TopologyCanvas({ edges, focus, selectedAnchor, summary, children
           }
         }}>
         <div ref={canvas} data-topology-world="" data-scale={camera.scale}
-          className="absolute top-0 left-0 isolate w-full origin-top-left [&_button]:cursor-pointer [&_summary]:cursor-pointer"
+          className={`${natural ? 'relative w-[calc(100%-24px)] min-w-[310px]' : 'absolute top-0 left-0 w-full'} isolate origin-top-left [&_button]:cursor-pointer [&_summary]:cursor-pointer`}
           style={{ transform: transform(scene ? startCamera : camera) }}>
           {children}
       <svg aria-hidden="true" className="pointer-events-none absolute inset-0 z-[2] size-full overflow-hidden">

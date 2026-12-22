@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
-import type { Dataset, FormPreset } from '@/components/repl/use-session';
+import type { Dataset, FormPreset, TableSnapshot } from '@/components/repl/use-session';
 import type { RenderedNode, RenderResult } from '@/lib/lynq-engine';
 
 /** Output of scripts/render-examples.mjs (run before every build): rendered by Lynq's engine. */
@@ -16,6 +16,8 @@ export interface SiteRender {
     presets: FormPreset[];
     /** Tables for the Playground: rows.sql and the LynqHub that maps it (examples/datasets). */
     datasets: Dataset[];
+    /** The example's table before SQLite opens. */
+    table: TableSnapshot;
   };
   hero: {
     table: string;
@@ -88,6 +90,9 @@ export const rowsSql = () => readFileSync(join(process.cwd(), '..', 'examples', 
 
 /** Tables the Playground offers: the example's and examples/datasets/*, each with its LynqHub. */
 export const datasets = () => siteRender().playground.datasets;
+
+/** The example's table as SQLite answers it, for the Playground's first paint. */
+export const tableSnapshot = () => siteRender().playground.table;
 
 /** LynqForm presets for the Playground: the same rows and hub, other infrastructure. */
 export const formPresets = () => siteRender().playground.presets;

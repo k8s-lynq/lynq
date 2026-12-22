@@ -631,8 +631,14 @@ export class SimStore {
   constructor(
     private readonly schema: Schema,
     private readonly seed: () => State,
+    /** The seed's LynqNodes are what the engine gave for it at build: it starts synced, not waiting. */
+    rendered = false,
   ) {
     this.state = seed();
+    if (rendered) {
+      this.reconciled = true;
+      this.renderedForm = this.state.applied['lynqform.yaml'];
+    }
     this.view = this.makeView();
   }
 

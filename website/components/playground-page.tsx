@@ -3,9 +3,10 @@ import { Rich } from '@/components/i18n/rich';
 import { LocaleSuggest } from '@/components/i18n/locale-suggest';
 import { LocaleSwitcher } from '@/components/i18n/locale-switcher';
 import { Scenario } from '@/components/repl/scenario';
+import { arrivalScript } from '@/components/repl/arrival';
 import { locales, localeInfo, localePath, type Locale } from '@/lib/i18n/config';
 import { playgroundMessages, workbenchMessages } from '@/lib/i18n/playground';
-import { datasets, formPresets, replProps, rowsSql } from '@/lib/rendered';
+import { datasets, formPresets, replProps, rowsSql, tableSnapshot } from '@/lib/rendered';
 import { siteUrl } from '@/lib/shared';
 
 const PATH = '/playground';
@@ -31,11 +32,13 @@ export function PlaygroundPage({ locale }: { locale: Locale }) {
   const m = playgroundMessages[locale];
   return (
     <div id="nd-page" lang={localeInfo[locale].tag} className="flex w-full flex-col">
+      <script dangerouslySetInnerHTML={{ __html: arrivalScript(formPresets().map((p) => p.id)) }} />
       <Scenario
         {...replProps()}
         presets={formPresets()}
         rowsSql={rowsSql()}
         datasets={datasets()}
+        snapshot={tableSnapshot()}
         locale={locale}
         title={m.page.title}
         messages={{ scenario: m.scenario, repl: m.repl, workspace: m.workspace, topology: m.topology, tour: m.tour, sample: m.sample }}
