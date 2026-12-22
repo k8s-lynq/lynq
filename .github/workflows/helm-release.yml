@@ -46,8 +46,12 @@ jobs:
           VERSION="${{ steps.extract_version.outputs.version }}"
           sed -i "s/^version: .*/version: $VERSION/" chart/Chart.yaml
           sed -i "s/^appVersion: .*/appVersion: \"$VERSION\"/" chart/Chart.yaml
+          # A SemVer pre-release has a hyphen (1.4.0-rc.1). Chart.yaml says "false" for stable releases.
+          if [[ "$VERSION" == *-* ]]; then
+            sed -i 's|^  artifacthub.io/prerelease: .*|  artifacthub.io/prerelease: "true"|' chart/Chart.yaml
+          fi
           echo "Updated Chart.yaml:"
-          cat chart/Chart.yaml | grep -E "^(version|appVersion):"
+          cat chart/Chart.yaml | grep -E "^(version|appVersion|  artifacthub.io/prerelease):"
 
       - name: Lint Helm chart
         run: |
