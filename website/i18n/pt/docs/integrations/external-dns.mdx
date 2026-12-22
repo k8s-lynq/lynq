@@ -1,7 +1,7 @@
 ---
 title: "Integração com o ExternalDNS"
 description: "Crie e exclua um registro DNS por linha com o ExternalDNS e o Lynq, no Route53, na Cloudflare e em outros provedores."
-source: "3d64a42ce8a8"
+source: "050da0dcd4cf"
 ---
 Com o ExternalDNS e o Lynq, cada linha ganha o próprio registro DNS. O Lynq cria um Ingress ou Service com as annotations certas, e o ExternalDNS cria o registro correspondente. Quando o Lynq exclui o Ingress ou Service, o ExternalDNS exclui o registro, desde que rode com `policy=sync`. Com `policy=upsert-only` (usada na instalação com Route53 abaixo), nenhum registro é excluído.
 
@@ -106,7 +106,7 @@ helm install external-dns bitnami/external-dns \
 Para os manifestos YAML completos e as configurações de cada provedor, veja:
 - [ExternalDNS na AWS](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/aws.md)
 - [ExternalDNS na Cloudflare](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/cloudflare.md)
-- [ExternalDNS no GCP](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/gcp.md)
+- [ExternalDNS no GCP](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/gke.md)
 
 ### 2. Verifique a instalação [#2-verify-installation]
 

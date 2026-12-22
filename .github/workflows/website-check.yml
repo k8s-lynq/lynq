@@ -38,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0  # docs drift reads release tags
+          fetch-depth: 0  # docs drift reads release tags, the sitemap commit dates
 
       - uses: actions/setup-node@v4
         with:
@@ -91,6 +91,10 @@ jobs:
       - name: Check links
         working-directory: website
         run: node scripts/check-links.mjs
+
+      - name: Check what search engines read
+        working-directory: website
+        run: node scripts/check-seo.mjs
 
       - name: Upload preview
         uses: actions/upload-artifact@v4

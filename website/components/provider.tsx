@@ -1,7 +1,7 @@
 'use client';
 import SearchDialog from '@/components/search';
 import { LocaleProvider } from '@/components/i18n/locale';
-import { defaultLocale, locales, localeInfo, localHref, pathLocale, type Locale } from '@/lib/i18n/config';
+import { defaultLocale, locales, localeInfo, localHref, englishPath, type Locale } from '@/lib/i18n/config';
 import { RootProvider } from 'fumadocs-ui/provider/next';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode } from 'react';
@@ -13,8 +13,7 @@ export function Provider({ locale, messages, children }: { locale: Locale; messa
   const router = useRouter();
   const path = usePathname();
   const onLocaleChange = (to: string) => {
-    const from = pathLocale(path);
-    const english = from === defaultLocale ? path : path.slice(from.length + 1) || '/';
+    const english = englishPath(path);
     const href = localHref(to as Locale, english);
     // A page that exists only in English: the other locale's home.
     router.push(href === english && to !== defaultLocale ? `/${to}` : href);

@@ -7,6 +7,10 @@ import { ExampleStage, ExampleWalkthrough, type ExampleStep } from '@/components
 import generatedWalkthroughs from '@/generated/render/example-walkthroughs.json';
 import { getMDXComponents } from '@/components/mdx';
 import { examplesSource, getExamples } from '@/lib/source';
+import { JsonLd } from '@/components/json-ld';
+import { LocaleLinks } from '@/components/i18n/locale-links';
+import { playgroundMessages } from '@/lib/i18n/playground';
+import { breadcrumbs } from '@/lib/structured-data';
 import { alternates, href, setLocale, t, tOptional } from '@/lib/i18n/server';
 import { shareMetadata } from '@/lib/og-metadata';
 
@@ -22,7 +26,8 @@ const inLocale = (step: ExampleStep): ExampleStep => ({
 
 export default async function ExamplePage(props: Props) {
   const { slug } = await props.params;
-  const source = getExamples(await setLocale(props.params));
+  const locale = await setLocale(props.params);
+  const source = getExamples(locale);
   const page = source.getPage(slug);
   if (!page) notFound();
   const RelativeLink = createRelativeLink(source, page);
@@ -32,7 +37,8 @@ export default async function ExamplePage(props: Props) {
   const body = <DocsBody><MDX components={getMDXComponents({ a: (props) => <RelativeLink {...props} href={props.href && href(props.href)} />, ExampleStage })} /></DocsBody>;
 
   return (
-    <DocsPage toc={page.data.toc} full={!!walkthrough} tableOfContentPopover={{ enabled: true }}>
+    <DocsPage toc={page.data.toc} full={!!walkthrough} tableOfContentPopover={{ enabled: true }} footer={{ children: <LocaleLinks label={playgroundMessages[locale].page.language} className="mt-4" /> }}>
+      <JsonLd data={breadcrumbs('Examples', { title: page.data.title, url: page.url })} />
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription>{page.data.description}</DocsDescription>
       {isIndex && (

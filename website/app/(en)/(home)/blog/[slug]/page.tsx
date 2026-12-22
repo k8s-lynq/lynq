@@ -5,6 +5,8 @@ import { DocsBody } from 'fumadocs-ui/layouts/docs/page';
 import { getMDXComponents } from '@/components/mdx';
 import { JsonLd } from '@/components/json-ld';
 import { formatDate, getPost, getPosts, readingMinutes } from '@/lib/blog';
+import { lastModified } from '@/lib/last-modified';
+import { breadcrumbs } from '@/lib/structured-data';
 import { alternates, setLocale, t } from '@/lib/i18n/server';
 import { appName, siteUrl } from '@/lib/shared';
 import { shareMetadata } from '@/lib/og-metadata';
@@ -51,12 +53,15 @@ export default async function PostPage(props: Props) {
           '@type': 'BlogPosting',
           headline: post.title,
           description: post.description,
+          image: new URL(post.image || `/og/blog/${post.slug}/image.png`, siteUrl).href,
           datePublished: post.date.toISOString(),
-          author: { '@type': 'Person', name: post.author },
+          dateModified: lastModified(post.info.fullPath)?.toISOString(),
+          author: post.author === 'Lynq Team' ? { '@type': 'Organization', name: post.author, url: siteUrl } : { '@type': 'Person', name: post.author },
           publisher: { '@type': 'Organization', name: appName, logo: `${siteUrl}/logo.png` },
           mainEntityOfPage: `${siteUrl}${post.url}`,
         }}
       />
+      <JsonLd data={breadcrumbs('Blog', post)} />
       <Link href="/blog" className="text-sm text-lynq-muted hover:text-lynq-fg">
         {t('← All posts')}
       </Link>

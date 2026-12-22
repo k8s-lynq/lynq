@@ -1,8 +1,12 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { HomeLayout } from 'fumadocs-ui/layouts/home';
 import { baseOptions } from '@/lib/layout.shared';
 import { Provider } from '@/components/provider';
 import { SkipLink } from '@/components/skip-link';
+
+// Next.js adds its own noindex to this page; null drops the root layout's "index, follow".
+export const metadata: Metadata = { title: 'Page not found', robots: null };
 
 export default function NotFound() {
   return (

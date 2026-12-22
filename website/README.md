@@ -22,6 +22,7 @@ npm run dev                 # http://localhost:3000
 npm run check               # content rules: descriptions, alt text, registered illustrations
 npm run build               # static export to out/, plus redirect pages
 node scripts/check-links.mjs  # every internal link and #fragment in out/
+node scripts/check-seo.mjs  # sitemap, canonical, hreflang, robots, H1 and titles in out/; no live URL is lost
 npm run visuals:studio      # Remotion Studio for the concept illustrations
 npm run visuals:render      # poster PNGs of every illustration → public/visuals/
 npm run visuals:paper -- <id>  # a paper cut-out video → an mp4 in the temp folder (macOS only)
