@@ -2,9 +2,9 @@
 title: "Arquitectura"
 seoTitle: "Cómo funciona Lynq: arquitectura y reconciliación"
 description: "Lynq tiene un controlador por CRD y, de forma predeterminada, usa Server-Side Apply. Cómo reconcilia los recursos, les hace seguimiento y corrige desviaciones."
-source: "36b1763f8813"
+source: "a1bcac118c69"
 ---
-Lynq se compone de tres controladores, uno por cada CRD, y un motor que aplica todos los recursos con Server-Side Apply. El controlador de LynqHub convierte las filas en LynqNodes, y el de LynqNode convierte cada LynqNode en recursos.
+Lynq se compone de tres controladores, uno por cada CRD, y un motor que, de forma predeterminada, aplica los recursos con Server-Side Apply. El controlador de LynqHub convierte las filas en LynqNodes, y el de LynqNode convierte cada LynqNode en recursos.
 
 ## Visión general [#system-overview]
 
@@ -77,7 +77,7 @@ sequenceDiagram
     Node->>Node: Ordena los recursos según dependIds
     loop Cada recurso con sus dependencias en Ready
         Node->>Node: Renderiza el spec
-        Node->>API: Server-Side Apply, si hay cambios
+        Node->>API: Aplica el recurso, si hay cambios
         API-->>Node: Ready o todavía no
     end
     opt Revisión nueva, todos los recursos en Ready
@@ -130,11 +130,13 @@ Los hooks `preApply` y `postApply` se ejecutan una vez por revisión, es decir, 
 
 ### Server-Side Apply (SSA) [#server-side-apply-ssa]
 
-Todos los recursos se aplican con SSA y `fieldManager: lynq-operator`. Esto implica que:
+De forma predeterminada (`patchStrategy: apply`), Lynq aplica los recursos con SSA y `fieldManager: lynq-operator`. Esto implica que:
 - Lynq solo es propietario de los campos que escribe. Otros controladores (HPA, ESO, los webhooks de mutación de Kyverno) pueden ser propietarios de otros campos, y Lynq no los toca.
 - Si Lynq quiere cambiar un campo de otro field manager, se produce un conflicto.
 - `ConflictPolicy: Force` aplica con `force=true`. Solo funciona con SSA, no con `patchStrategy: merge` ni con `replace`.
 - Las desviaciones se corrigen por dos vías, que se explican a continuación.
+
+Con `patchStrategy: merge` o `replace`, Lynq modifica los recursos que ya existen con un merge patch o una petición Update en lugar de SSA. Estas peticiones no comprueban si hay conflictos de propiedad de los campos.
 
 ### Corrección de desviaciones [#drift-correction]
 

@@ -2,9 +2,9 @@
 title: "アーキテクチャ"
 seoTitle: "Lynq の仕組み：アーキテクチャとリコンサイル"
 description: "Lynq は CRD ごとにコントローラーを1つ動かし、デフォルトでは Server-Side Apply でリソースを適用します。リコンサイル、ドリフトの修正、リソースの追跡の仕組みを説明します。"
-source: "36b1763f8813"
+source: "a1bcac118c69"
 ---
-Lynq は、3つの CRD に1つずつ対応するコントローラーと、すべてのリソースを Server-Side Apply で書き込む適用エンジンでできています。LynqHub コントローラーが行から LynqNode を作り、LynqNode コントローラーが LynqNode からリソースを作ります。
+Lynq は、3つのコントローラーと適用エンジンでできています。コントローラーは CRD ごとに1つあり、適用エンジンはデフォルトで Server-Side Apply を使ってリソースを書き込みます。LynqHub コントローラーが行から LynqNode を作り、LynqNode コントローラーが LynqNode からリソースを作ります。
 
 ## 全体像 [#system-overview]
 
@@ -77,7 +77,7 @@ sequenceDiagram
     Node->>Node: dependIds でリソースの順序を決める
     loop 依存先が Ready のリソースごと
         Node->>Node: spec をレンダリング
-        Node->>API: 変更があれば Server-Side Apply
+        Node->>API: 変更があれば適用
         API-->>Node: Ready、またはまだ Ready でない
     end
     opt 新しいリビジョンで、全リソースが Ready
@@ -130,11 +130,13 @@ LynqNode の作成・更新時、watch が子リソースの変更を検知し�
 
 ### Server-Side Apply（SSA） [#server-side-apply-ssa]
 
-すべてのリソースを、`fieldManager: lynq-operator` の SSA で適用します。これにより、次のように動作します。
+デフォルト（`patchStrategy: apply`）では、リソースを `fieldManager: lynq-operator` の SSA で適用します。これにより、次のように動作します。
 - Lynq が所有するのは、自分が設定したフィールドだけです。ほかのフィールドは、別のコントローラー（HPA、ESO、Kyverno の mutating Webhook）が所有でき、Lynq は触れません。
 - Lynq が変更したいフィールドを別のマネージャーが所有していると、適用時に競合が報告されます。
 - `ConflictPolicy: Force` は `force=true` で適用します。SSA でだけ有効で、`patchStrategy: merge` や `replace` では効果がありません。
 - ドリフトは、次に説明する2つの経路で直します。
+
+`patchStrategy: merge` や `replace` では、既存のリソースを SSA ではなく、マージパッチや Update のリクエストで変更します。これらのリクエストでは、フィールドの所有権の競合を検出しません。
 
 ### ドリフトの修正 [#drift-correction]
 

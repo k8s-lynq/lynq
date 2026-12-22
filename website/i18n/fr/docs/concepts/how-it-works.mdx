@@ -2,9 +2,9 @@
 title: "Architecture"
 seoTitle: "Comment fonctionne Lynq : architecture et réconciliation"
 description: "Lynq exécute un contrôleur par CRD et utilise par défaut Server-Side Apply. Comment il réconcilie et suit les ressources, et comment il corrige la dérive."
-source: "36b1763f8813"
+source: "a1bcac118c69"
 ---
-Lynq se compose de trois contrôleurs, un par CRD, et d’un moteur d’apply qui écrit chaque ressource avec Server-Side Apply. Le contrôleur LynqHub transforme les lignes en LynqNodes, et le contrôleur LynqNode transforme chaque LynqNode en ressources.
+Lynq se compose de trois contrôleurs, un par CRD, et d’un moteur d’apply qui écrit par défaut les ressources avec Server-Side Apply. Le contrôleur LynqHub transforme les lignes en LynqNodes, et le contrôleur LynqNode transforme chaque LynqNode en ressources.
 
 ## Vue d’ensemble [#system-overview]
 
@@ -77,7 +77,7 @@ sequenceDiagram
     Node->>Node: Trie les ressources selon dependIds
     loop Chaque ressource dont les dépendances sont Ready
         Node->>Node: Génère le spec
-        Node->>API: Server-Side Apply, si changement
+        Node->>API: Applique la ressource, si changement
         API-->>Node: Ready ou pas encore
     end
     opt Nouvelle révision, toutes les ressources Ready
@@ -130,11 +130,13 @@ Les hooks d’apply s’exécutent une fois par révision, c’est-à-dire à ch
 
 ### Server-Side Apply (SSA) [#server-side-apply-ssa]
 
-Chaque ressource est appliquée avec SSA et `fieldManager: lynq-operator`. Conséquences :
+Par défaut (`patchStrategy: apply`), Lynq applique les ressources avec SSA et `fieldManager: lynq-operator`. Conséquences :
 - Lynq ne possède que les champs qu’il définit. D’autres contrôleurs (HPA, ESO, webhooks de mutation Kyverno) peuvent en posséder d’autres, et Lynq n’y touche pas.
 - Quand un champ que Lynq veut modifier appartient à un autre field manager, l’apply signale un conflit.
 - `ConflictPolicy: Force` applique avec `force=true`. Cela ne marche qu’avec SSA, pas avec `patchStrategy: merge` ou `replace`.
 - La dérive est corrigée de deux façons, décrites ci-dessous.
+
+Avec `patchStrategy: merge` ou `replace`, Lynq modifie une ressource existante avec un merge patch ou une requête Update, sans passer par SSA. Ces requêtes ne vérifient pas les conflits de propriété des champs.
 
 ### Correction de la dérive [#drift-correction]
 

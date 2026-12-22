@@ -2,9 +2,9 @@
 title: "Architektur"
 seoTitle: "So funktioniert Lynq: Architektur und Reconcile"
 description: "Lynq hat einen Controller pro CRD und wendet Ressourcen standardmäßig per Server-Side Apply an. So laufen Reconcile, Drift-Korrektur und Ressourcen-Tracking ab."
-source: "36b1763f8813"
+source: "a1bcac118c69"
 ---
-Lynq besteht aus drei Controllern, einem für jede CRD, und einer Apply-Engine, die jede Ressource per Server-Side Apply schreibt. Der LynqHub-Controller macht aus Zeilen LynqNodes, der LynqNode-Controller macht aus jedem LynqNode Ressourcen.
+Lynq besteht aus drei Controllern, einem für jede CRD, und einer Apply-Engine, die Ressourcen standardmäßig per Server-Side Apply schreibt. Der LynqHub-Controller macht aus Zeilen LynqNodes, der LynqNode-Controller macht aus jedem LynqNode Ressourcen.
 
 ## Überblick [#system-overview]
 
@@ -77,7 +77,7 @@ sequenceDiagram
     Node->>Node: Ressourcen nach dependIds ordnen
     loop Jede Ressource, deren Abhängigkeiten Ready sind
         Node->>Node: Spec rendern
-        Node->>API: Server-Side Apply, falls geändert
+        Node->>API: Anwenden, falls geändert
         API-->>Node: Ready oder noch nicht
     end
     opt Neue Revision, jede Ressource Ready
@@ -130,11 +130,13 @@ Apply-Hooks laufen einmal pro Revision, also nach einer Änderung der LynqForm o
 
 ### Server-Side Apply (SSA) [#server-side-apply-ssa]
 
-Lynq wendet jede Ressource per SSA mit `fieldManager: lynq-operator` an. Das bedeutet:
+Standardmäßig (`patchStrategy: apply`) wendet Lynq Ressourcen per SSA mit `fieldManager: lynq-operator` an. Das bedeutet:
 - Lynq gehören nur die Felder, die es setzt. Andere Felder können anderen Controllern gehören (HPA, ESO, mutierenden Kyverno-Webhooks), und Lynq lässt sie in Ruhe.
 - Gehört ein Feld, das Lynq ändern will, einem anderen Manager, meldet das Apply einen Konflikt.
 - `ConflictPolicy: Force` wendet mit `force=true` an. Das funktioniert nur mit SSA, nicht mit `patchStrategy: merge` oder `replace`.
 - Drift korrigiert Lynq auf zwei Wegen, siehe nächster Abschnitt.
+
+Mit `patchStrategy: merge` oder `replace` ändert Lynq vorhandene Ressourcen nicht per SSA, sondern mit einem Merge Patch oder einem Update-Request. Diese Requests prüfen nicht, ob ein Feld einem anderen Field Manager gehört.
 
 ### Drift-Korrektur [#drift-correction]
 

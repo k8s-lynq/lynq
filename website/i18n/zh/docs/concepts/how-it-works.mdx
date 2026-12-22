@@ -2,9 +2,9 @@
 title: "架构"
 seoTitle: "Lynq 工作原理：架构与调谐"
 description: "Lynq 的每个 CRD 对应一个控制器，默认用 Server-Side Apply 应用资源。本页介绍调谐流程、配置漂移修正和资源跟踪。"
-source: "36b1763f8813"
+source: "a1bcac118c69"
 ---
-Lynq 由三个控制器和一个应用引擎组成。每个 CRD 对应一个控制器，应用引擎用 Server-Side Apply 写入所有资源。LynqHub 控制器把行变成 LynqNode，LynqNode 控制器再把 LynqNode 变成资源。
+Lynq 由三个控制器和一个应用引擎组成。每个 CRD 对应一个控制器，应用引擎默认用 Server-Side Apply 写入资源。LynqHub 控制器把行变成 LynqNode，LynqNode 控制器再把 LynqNode 变成资源。
 
 ## 系统概览 [#system-overview]
 
@@ -77,7 +77,7 @@ sequenceDiagram
     Node->>Node: 按 dependIds 排序资源
     loop 依赖已就绪的每个资源
         Node->>Node: 渲染 spec
-        Node->>API: 有变化时执行 Server-Side Apply
+        Node->>API: 有变化时应用
         API-->>Node: 已就绪或未就绪
     end
     opt 新的修订版本，且资源全部就绪
@@ -130,11 +130,13 @@ apply 钩子每个修订版本只运行一次，修改 LynqForm 或行都会产�
 
 ### Server-Side Apply（SSA） [#server-side-apply-ssa]
 
-所有资源都用 SSA 应用，`fieldManager: lynq-operator`。这意味着：
+默认情况下（`patchStrategy: apply`），Lynq 用 SSA 应用资源，并设置 `fieldManager: lynq-operator`。这意味着：
 - Lynq 只管理自己设置的字段。其他控制器（HPA、ESO、Kyverno 的 mutating Webhook）可以管理别的字段，Lynq 不会改动。
 - 如果 Lynq 要改的字段归其他管理器所有，应用时会报告冲突。
 - `ConflictPolicy: Force` 用 `force=true` 应用。它只对 SSA 有效，对 `patchStrategy: merge` 或 `replace` 无效。
 - 漂移由两种机制修正，见下一节。
+
+`patchStrategy` 设为 `merge` 或 `replace` 时，Lynq 不用 SSA，而是用 merge patch 或 Update 请求修改已有资源。这两种请求不检查字段所有权冲突。
 
 ### 漂移修正 [#drift-correction]
 
