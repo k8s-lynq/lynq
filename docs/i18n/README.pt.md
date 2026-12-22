@@ -1,4 +1,4 @@
-<!-- source: 9af7566b0b28 -->
+<!-- source: 114f6ccc9897 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
@@ -26,7 +26,7 @@ Quando a linha sai, o Lynq remove a stack.
     <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme:dark)" srcset="../images/readme-still-dark.webp">
     <source media="(prefers-reduced-motion: reduce)" srcset="../images/readme-still-light.webp">
     <source media="(prefers-color-scheme: dark)" srcset="../images/readme-loop-dark.webp">
-    <img src="../images/readme-loop-light.webp" width="838" alt="À esquerda, a tabela customers; à direita, o Kubernetes. Enquanto a linha omega está ativa, o Lynq mantém um LynqNode, um Deployment e um Service chamados omega-web. Quando a linha é desativada, o Lynq os remove.">
+    <img src="../images/readme-loop-light.webp" width="100%" alt="À esquerda, a tabela customers; à direita, o Kubernetes. Enquanto a linha omega está ativa, o Lynq mantém um LynqNode, um Deployment e um Service chamados omega-web. Quando a linha é desativada, o Lynq os remove.">
   </picture>
 </a>
 
