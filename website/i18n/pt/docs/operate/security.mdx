@@ -1,7 +1,7 @@
 ---
 title: "Segurança"
 description: "Proteja uma instalação do Lynq: credenciais das fontes de dados em Secrets, RBAC do operator, logs de auditoria e isolamento de cada LynqNode com namespaces, NetworkPolicy e ResourceQuota."
-source: "dc7726a67b77"
+source: "e1562666cfab"
 ---
 ## Checklist de segurança [#security-checklist]
 
@@ -270,6 +270,8 @@ spec:
       spec:
         # ... deployment spec
 ```
+
+Para montar isso passo a passo a partir de uma tabela MySQL, siga [Um namespace por cliente](/blog/namespace-per-customer).
 
 #### Namespace compartilhado com labels [#shared-namespace-with-labels]
 

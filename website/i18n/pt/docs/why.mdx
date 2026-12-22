@@ -1,7 +1,7 @@
 ---
 title: "Por que o Lynq"
 description: "O Lynq transforma cada linha ativa do seu banco em um conjunto de recursos do Kubernetes e mantém tudo sincronizado. Que problema ele resolve, quando faz sentido e o que ele não faz."
-source: "02a5e45ae6ab"
+source: "e2201e9c0979"
 ---
 
 {/* Written from website/POSITIONING.md. Limits verified against api/v1 and internal/datasource. */}
@@ -49,6 +49,8 @@ Os controllers e o loop de reconciliação estão em [Arquitetura](/docs/concept
 
 O Lynq convive bem com GitOps: deixe no Git a configuração do cluster (operators, CRDs, políticas) e deixe com o Lynq o que existe por linha. Veja [Argo CD](/docs/integrations/argocd) e [Flux](/docs/integrations/flux).
 
+[Dá para deixar lógica de negócio na infraestrutura?](/blog/business-logic-in-infrastructure) discute se criar recursos por cliente deve ser papel da infraestrutura.
+
 ## O que o Lynq não faz? [#what-does-lynq-not-do]
 
 - **Polling, não captura de mudanças.** Cada hub lê sua tabela ou view a cada `syncInterval`, então uma mudança é percebida dentro desse intervalo. Veja [Configuração da fonte de dados](/docs/guides/datasource).
@@ -69,3 +71,5 @@ O Lynq convive bem com GitOps: deixe no Git a configuração do cluster (operato
 ## Próximos passos [#next]
 
 Veja o Lynq funcionando em um cluster descartável em [Teste o Lynq no navegador](/docs/try), ou rode o [Quick Start](/docs/quickstart) na sua máquina.
+
+Para saber como o projeto começou, leia [Por que criei o Lynq](/blog/why-i-built-lynq).

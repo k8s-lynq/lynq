@@ -1,7 +1,7 @@
 ---
 title: "Lifecycle-Hooks"
 description: "Jobs vor oder nach dem Anwenden einer Änderung an einem LynqNode und vor oder nach dem Aufräumen seiner Ressourcen: für Migrationen, Smoke-Tests und alles, was außerhalb des Clusters verschwinden muss."
-source: "3762ad4f80fd"
+source: "9c07e23d9477"
 ---
 {/* Design: docs/design/lifecycle-hooks.md */}
 
@@ -63,6 +63,8 @@ des LynqNodes und zusätzlich diese:
 | `.hook.id` | Die `id` des Hooks |
 | `.hook.revision` | Bei Apply-Hooks die Revision, für die der Hook läuft, bei Delete-Hooks die UID des LynqNodes |
 | `.deleteReason` | Warum der LynqNode gelöscht wird: `row-deleted`, `deactivated`, `form-unlinked` oder `manual`, wenn der LynqHub keinen Grund festgehalten hat (bei `kubectl delete` oder wenn der LynqHub selbst gelöscht wurde). In Apply-Hooks leer |
+
+Welche Events und Jobs die LynqForm von oben im Cluster erzeugt, zeigt der [Artikel zu den Lifecycle-Hooks](/blog/introducing-lifecycle-hooks#what-does-it-look-like-on-a-cluster).
 
 ## Was passiert, wenn ein Hook fehlschlägt? [#what-happens-when-a-hook-fails]
 

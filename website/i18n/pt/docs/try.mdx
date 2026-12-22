@@ -1,14 +1,14 @@
 ---
 title: "Teste o Lynq no navegador"
 description: "Rode o Lynq no navegador, sem instalar nada: em um Playground neste site ou em um cluster Kubernetes descartável no Killercoda. Insira uma linha e veja os recursos aparecerem; desative e veja tudo sumir."
-source: "8bd60946b4e4"
+source: "aedf7c71fd0c"
 ---
 
 {/* Verified against the index.json of each scenario under killercoda/. Steps are listed from there. */}
 
 Há duas formas de testar o Lynq sem instalar nada:
 
-- **[Playground](/playground)**: roda neste site, sem precisar subir um cluster. É um cenário guiado com SQL e kubectl sobre uma tabela e um cluster simulados, em que o próprio motor do Lynq renderiza cada objeto. Use para ver como linhas, LynqForms e LynqNodes se relacionam e como um erro de template aparece.
+- **[Playground](/playground)**: roda neste site, sem precisar subir um cluster. É um cenário guiado com SQL e kubectl sobre uma tabela e um cluster simulados, em que o próprio motor do Lynq renderiza cada objeto. Use para ver como linhas, LynqForms e LynqNodes se relacionam e como um erro de template aparece. Em [O que é real e o que é simulado](/blog/introducing-the-playground#what-is-real-and-what-is-simulated), veja em que o Playground difere de um cluster real.
 - **Killercoda**: um cluster Kubernetes de verdade, com um único node, no navegador, rodando o próprio operator. Leva cerca de um minuto para subir, e cada passo já traz os comandos. Use para ver pods, eventos e tempos reais. O cluster é descartado quando você fecha a aba.
 
 <figure className="not-prose my-6">

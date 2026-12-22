@@ -1,7 +1,7 @@
 ---
 title: "Pourquoi Lynq"
 description: "Lynq transforme chaque ligne active de votre base de données en un ensemble de ressources Kubernetes, puis les garde synchronisées. Quel problème il résout, quand l’utiliser et ce qu’il ne fait pas."
-source: "02a5e45ae6ab"
+source: "e2201e9c0979"
 ---
 
 {/* Written from website/POSITIONING.md. Limits verified against api/v1 and internal/datasource. */}
@@ -49,6 +49,8 @@ Les contrôleurs et la boucle de réconciliation sont décrits dans [Architectur
 
 Lynq cohabite avec GitOps : gardez dans Git la configuration du cluster (opérateurs, CRD, politiques) et laissez à Lynq ce qui dépend de chaque ligne. Voir [Argo CD](/docs/integrations/argocd) et [Flux](/docs/integrations/flux).
 
+Pour savoir si la création des ressources de chaque client relève de l’infrastructure, lisez [Peut-on confier la logique métier à l’infrastructure ?](/blog/business-logic-in-infrastructure).
+
 ## Que ne fait pas Lynq ? [#what-does-lynq-not-do]
 
 - **Capter les changements en temps réel (CDC).** Lynq interroge la base à intervalle régulier : chaque hub lit sa table ou sa vue à chaque `syncInterval`, et un changement est pris en compte dans cet intervalle. Voir [Configurer la source de données](/docs/guides/datasource).
@@ -69,3 +71,5 @@ Lynq cohabite avec GitOps : gardez dans Git la configuration du cluster (opéra
 ## Pour continuer [#next]
 
 Voyez Lynq à l’œuvre dans un cluster jetable avec [Essayer Lynq dans le navigateur](/docs/try), ou suivez le [Démarrage rapide](/docs/quickstart) sur votre machine.
+
+Pour savoir comment le projet a commencé, lisez [Pourquoi j’ai créé Lynq](/blog/why-i-built-lynq).

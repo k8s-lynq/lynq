@@ -1,7 +1,7 @@
 ---
 title: "生命周期钩子"
 description: "在应用 LynqNode 的变更前后，或清理资源的前后运行 Job：执行数据库迁移、冒烟测试，或清理集群外的状态。"
-source: "3762ad4f80fd"
+source: "9c07e23d9477"
 ---
 生命周期钩子从 Lynq 1.2.1 起提供，是 LynqForm 在 LynqNode 生命周期的某个时间点运行的 Job：应用变更之前（`preApply`）、就绪之后（`postApply`），以及删除前后（`preDelete`、`postDelete`）。单靠 Kubernetes 资源表达不了的工作，可以交给钩子：更新镜像前迁移数据库结构，用冒烟测试决定滚动更新能否继续，或者在停用、删除一行时移除数据库分支、DNS 记录或账号。
 
@@ -53,6 +53,8 @@ stateDiagram-v2
 | `.hook.id` | 钩子的 `id` |
 | `.hook.revision` | apply 钩子：钩子对应的修订版本；删除钩子：LynqNode 的 UID |
 | `.deleteReason` | LynqNode 被删除的原因：`row-deleted`、`deactivated`、`form-unlinked`。如果 LynqHub 没有记录原因（用 `kubectl delete` 删除，或 LynqHub 本身被删除），则为 `manual`。在 apply 钩子中为空 |
+
+想看上面的 LynqForm 在集群上产生的事件和 Job，请读[生命周期钩子的介绍文章](/blog/introducing-lifecycle-hooks#what-does-it-look-like-on-a-cluster)。
 
 ## 钩子失败了会怎样？ [#what-happens-when-a-hook-fails]
 

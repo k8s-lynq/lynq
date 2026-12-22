@@ -1,7 +1,7 @@
 ---
 title: "安全指南"
 description: "保护 Lynq 的安全：用 Secret 保存数据源凭据、Operator 的 RBAC、审计日志，以及用命名空间、NetworkPolicy 和 ResourceQuota 隔离每个 LynqNode。"
-source: "dc7726a67b77"
+source: "e1562666cfab"
 ---
 ## 安全检查清单 [#security-checklist]
 
@@ -270,6 +270,8 @@ spec:
       spec:
         # ... deployment spec
 ```
+
+想从一张 MySQL 表开始，一步步搭建这套配置，请看[为每个客户创建命名空间](/blog/namespace-per-customer)。
 
 #### 共享命名空间，用标签区分 [#shared-namespace-with-labels]
 

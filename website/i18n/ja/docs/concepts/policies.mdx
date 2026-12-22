@@ -2,7 +2,7 @@
 title: "ポリシー"
 seoTitle: "Lynq の作成・削除・競合ポリシー"
 description: "Lynq の4つのポリシー、CreationPolicy、DeletionPolicy、ConflictPolicy、PatchStrategy で、リソースのライフサイクルを制御します。"
-source: "d27aa28a7057"
+source: "edcb3f7a5bc9"
 ---
 Lynq がリソースを作成、更新、削除する方法は、4つのポリシーで決まります。LynqForm の spec で、リソースごとに設定します。
 
@@ -244,3 +244,4 @@ lynqnode_degraded_status{reason="ResourceConflicts"}
 - [ポリシーの組み合わせ例](/docs/guides/policy-recipes)：図で見る実践例
 - [フィールド単位の除外](/docs/guides/field-ignore)：特定のフィールドをリコンサイルの対象から外す
 - [依存関係](/docs/concepts/dependencies)：`skipOnDependencyFailure` と、依存先が失敗したときの動作
+- [Kubernetes のライフサイクル管理でやりがちな5つの失敗](/blog/managing-resource-lifecycle)：5つの問題と、それぞれを防ぐ Lynq のポリシー

@@ -1,7 +1,7 @@
 ---
 title: "Warum Lynq"
 description: "Lynq macht aus jeder aktiven Zeile deiner Datenbank einen Satz Kubernetes-Ressourcen und hält ihn synchron. Welches Problem das löst, wann Lynq passt und was es nicht kann."
-source: "02a5e45ae6ab"
+source: "e2201e9c0979"
 ---
 
 {/* Written from website/POSITIONING.md. Limits verified against api/v1 and internal/datasource. */}
@@ -49,6 +49,8 @@ Mehr über die Controller und die Reconcile-Schleife steht unter [Architektur](/
 
 Lynq und GitOps ergänzen sich: Die clusterweite Konfiguration (Operatoren, CRDs, Policies) bleibt in Git, und Lynq verwaltet, was pro Zeile entsteht. Mehr dazu unter [Argo CD](/docs/integrations/argocd) und [Flux](/docs/integrations/flux).
 
+Ob die Bereitstellung pro Kunde überhaupt in die Infrastruktur gehört, ist Thema von [Darf Geschäftslogik in die Infrastruktur?](/blog/business-logic-in-infrastructure).
+
 ## Was kann Lynq nicht? [#what-does-lynq-not-do]
 
 - **Abfragen in Intervallen, kein Change Data Capture.** Jeder Hub liest seine Tabelle oder View in jedem `syncInterval`. Eine Änderung kommt also spätestens nach diesem Intervall an. Siehe [Datenquelle konfigurieren](/docs/guides/datasource).
@@ -69,3 +71,5 @@ Lynq und GitOps ergänzen sich: Die clusterweite Konfiguration (Operatoren, CRDs
 ## Wie geht es weiter? [#next]
 
 Sieh dir Lynq in einem Wegwerf-Cluster an: [Lynq im Browser ausprobieren](/docs/try). Oder starte den [Quickstart](/docs/quickstart) auf deinem Rechner.
+
+Wie das Projekt entstanden ist, steht in [Warum ich Lynq gebaut habe](/blog/why-i-built-lynq).

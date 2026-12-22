@@ -1,14 +1,14 @@
 ---
 title: "ブラウザで Lynq を試す"
 description: "インストールなしで Lynq を試せます。このサイトの Playground か、Killercoda の使い捨て Kubernetes クラスターで、行を追加するとリソースができ、無効にすると消える様子を確認できます。"
-source: "8bd60946b4e4"
+source: "aedf7c71fd0c"
 ---
 
 {/* Verified against the index.json of each scenario under killercoda/. Steps are listed from there. */}
 
 何もインストールせずに Lynq を試す方法は2つあります。
 
-- **[Playground](/playground)**：このサイト上で動き、クラスターの起動は不要です。テーブルとクラスターのシミュレーションを相手に、ガイドに沿って SQL と kubectl を試せます。オブジェクトのレンダリングには、Lynq 本体のエンジンを使っています。行、LynqForm、LynqNode の関係や、テンプレートエラーの見え方を知りたいときに向いています。
+- **[Playground](/playground)**：このサイト上で動き、クラスターの起動は不要です。テーブルとクラスターのシミュレーションを相手に、ガイドに沿って SQL と kubectl を試せます。オブジェクトのレンダリングには、Lynq 本体のエンジンを使っています。行、LynqForm、LynqNode の関係や、テンプレートエラーの見え方を知りたいときに向いています。実際のクラスターとの違いは、[本物の部分とシミュレーションの部分](/blog/introducing-the-playground#what-is-real-and-what-is-simulated)で説明しています。
 - **Killercoda**：本物のシングルノード Kubernetes クラスターをブラウザから操作し、実際のオペレーターを動かします。起動には1分ほどかかり、コマンドは手順ごとに用意されています。実際の Pod、イベント、反映にかかる時間を見たいときに向いています。クラスターは、タブを閉じると破棄されます。
 
 <figure className="not-prose my-6">

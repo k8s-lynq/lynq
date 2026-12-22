@@ -1,7 +1,7 @@
 ---
 title: "설치"
 description: "Helm(권장), Kustomize, 소스 코드 중 한 가지 방법으로 Kubernetes 클러스터에 Lynq를 설치합니다. 설치 확인, 설정, 업그레이드, 제거 방법도 다룹니다."
-source: "3afb7eb04fe0"
+source: "d5c35e93b304"
 ---
 운영 또는 스테이징 클러스터에 Helm이나 Kustomize, 소스 코드로 Lynq를 설치합니다. 먼저 로컬 kind 클러스터에서 써 보려면 [빠른 시작](/docs/quickstart)을 따라 하세요.
 
@@ -69,6 +69,8 @@ API 서버는 Lynq의 어드미션 웹훅을 TLS로 호출합니다. 그 TLS 인
 | 이미 Lynq 1.2.1 이하를 실행 중 | [업그레이드 후 누가 인증서를 발급하는지](/docs/upgrade#cert-manager-is-optional) 확인하세요. cert-manager를 먼저 제거하지 마세요. |
 
 여기서 다루는 것은 Lynq 자체 웹훅의 인증서입니다. [커스텀 도메인](/examples/custom-domains) 예제처럼 LynqForm이 만드는 Ingress의 인증서를 cert-manager가 발급한다면, 그 인증서 때문에 cert-manager는 계속 필요합니다.
+
+cert-manager가 필요 없어진 이유와 전환을 테스트한 방법은 [이제 Lynq에 cert-manager가 필요 없습니다](/blog/lynq-without-cert-manager)에 있습니다.
 
 ### 소스 코드 [#from-source]
 

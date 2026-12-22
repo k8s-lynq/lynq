@@ -65,6 +65,8 @@ variables are available, plus:
 | `.hook.revision` | The revision the hook runs for (apply hooks), or the LynqNode's UID (delete hooks) |
 | `.deleteReason` | Why the node is deleted: `row-deleted`, `deactivated`, `form-unlinked`, or `manual` when the LynqHub did not record one (a `kubectl delete`, or the LynqHub itself was deleted). Empty in apply hooks |
 
+To see the events and Jobs of the form above on a cluster, read the [lifecycle hooks walkthrough](/blog/introducing-lifecycle-hooks#what-does-it-look-like-on-a-cluster).
+
 ## What happens when a hook fails?
 
 | Hook | `failurePolicy: Fail` | `failurePolicy: Ignore` |

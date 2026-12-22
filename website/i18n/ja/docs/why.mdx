@@ -1,7 +1,7 @@
 ---
 title: "Lynq を使う理由"
 description: "Lynq は、データベースの有効な行ごとに Kubernetes のリソース一式を用意し、同期し続けます。解決する問題、適しているケース、Lynq がしないことをまとめます。"
-source: "02a5e45ae6ab"
+source: "e2201e9c0979"
 ---
 
 {/* Written from website/POSITIONING.md. Limits verified against api/v1 and internal/datasource. */}
@@ -49,6 +49,8 @@ UPDATE customers SET active = FALSE WHERE id = 'delta';                         
 
 Lynq は GitOps と併用できます。オペレーター、CRD、ポリシーといったクラスター全体の設定は Git に置き、行ごとのリソースを Lynq に任せます。[Argo CD](/docs/integrations/argocd) と [Flux](/docs/integrations/flux) のページもご覧ください。
 
+そもそも顧客ごとの環境作成をインフラに任せてよいのかは、[ビジネスロジックをインフラに任せてもいいのか](/blog/business-logic-in-infrastructure)で検討しています。
+
 ## Lynq がしないこと [#what-does-lynq-not-do]
 
 - **変更を即座に検知するのではなく、ポーリングする**：LynqHub は `syncInterval` ごとにテーブルまたはビューを読み取ります。変更が反映され始めるまで、最大でこの間隔だけかかります。詳しくは[データソースの設定](/docs/guides/datasource)をご覧ください。
@@ -69,3 +71,5 @@ Lynq は GitOps と併用できます。オペレーター、CRD、ポリシー�
 ## 次のステップ [#next]
 
 [ブラウザで Lynq を試す](/docs/try)では、使い捨てのクラスターで実際の動きを確認できます。手元のマシンで動かすなら、[クイックスタート](/docs/quickstart)へ進んでください。
+
+プロジェクトが始まった経緯は、[Lynq を作った理由](/blog/why-i-built-lynq)で紹介しています。

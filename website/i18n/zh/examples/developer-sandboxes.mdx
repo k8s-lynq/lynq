@@ -2,7 +2,7 @@
 title: "开发者沙箱环境"
 seoTitle: "为每个开发者账号创建 Kubernetes 沙箱"
 description: "从账号表读取数据，为每个开发者账号创建一个 Kubernetes 沙箱。套餐变化时更新，账号注销时删除。"
-source: "ac64d6cfab31"
+source: "cdcabb9b36e4"
 ---
 <ExampleStage id="start" />
 
@@ -118,3 +118,4 @@ kubectl get deployment acct-1234abc-api -n sandbox-acct-1234abc \
 - [策略](/docs/concepts/policies)：`deletionPolicy`、`creationPolicy` 和 `conflictPolicy`。
 - [生命周期钩子](/docs/concepts/lifecycle-hooks)：在删除账号沙箱之前或之后运行 Job。
 - [配置数据源](/docs/guides/datasource)：用数据库视图作为 LynqHub 的数据源。
+- [为每个客户创建命名空间](/blog/namespace-per-customer)：用分步教程讲解同样的模式。
