@@ -6,7 +6,7 @@ date: 2026-12-08
 author: Lynq Team
 kind: tutorial
 tags: [multi-tenancy, namespaces]
-source: "9f51c0bebe8d"
+source: "c0c697adca75"
 ---
 {/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
 
@@ -107,6 +107,8 @@ Lynq가 쿼터를 관리하게 하려면 손으로 만든 쿼터를 삭제합니
 다음 동기화 때 LynqHub가 LynqNode를 삭제하고, Lynq가 네임스페이스와 그 안의 리소스를 모두 삭제합니다. `beta`가 사라졌습니다.
 
 <Captured name="ns-12-after-deactivate" />
+
+[SaaS 고객별 Kubernetes 환경 운영하기](/blog/kubernetes-environment-per-customer)에서는 고객 한 곳의 가입부터 해지까지를 따라가며, 네임스페이스를 삭제하기 전에 데이터를 내보내는 과정도 보여 줍니다.
 
 ## 고객이 떠나도 네임스페이스를 남기려면 [#how-do-i-keep-the-namespace-when-a-customer-leaves]
 

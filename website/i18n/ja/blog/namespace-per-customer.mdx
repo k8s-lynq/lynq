@@ -6,7 +6,7 @@ date: 2026-12-08
 author: Lynq Team
 kind: tutorial
 tags: [multi-tenancy, namespaces]
-source: "9f51c0bebe8d"
+source: "c0c697adca75"
 ---
 {/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
 
@@ -107,6 +107,8 @@ Lynq が管理し始めた Namespace は、`delta` の行がなくなれば削�
 次の同期で LynqHub が LynqNode を削除し、Lynq が Namespace を中身ごと削除します。`beta` はなくなりました。
 
 <Captured name="ns-12-after-deactivate" />
+
+[SaaS の顧客ごとに Kubernetes 環境を運用する](/blog/kubernetes-environment-per-customer)では、1社の登録から解約までをたどり、Namespace を削除する前にデータをエクスポートする流れも紹介しています。
 
 ## 解約後も Namespace を残す [#how-do-i-keep-the-namespace-when-a-customer-leaves]
 

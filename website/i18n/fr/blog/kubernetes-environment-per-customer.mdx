@@ -1,0 +1,193 @@
+---
+title: "Un environnement Kubernetes pour chaque client SaaS, de l’inscription à la résiliation"
+seoTitle: "Créer un environnement Kubernetes par client SaaS"
+description: "Suivez un client SaaS sur Kubernetes : inscription, changement d’offre, nouvelle version de l’app et résiliation, avec la vraie sortie du cluster à chaque étape."
+date: 2026-12-22
+author: Lynq Team
+tags: [multi-tenancy, provisioning, hooks]
+source: "1c99351341f6"
+---
+{/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "customer") */}
+
+Quand votre code d’inscription enregistre la ligne d’un client, Lynq crée son environnement à la synchronisation suivante. Si la ligne change, l’environnement change aussi. Quand le client part, Lynq supprime l’environnement.
+
+Cet article suit un client, acme, du début à la fin sur un vrai cluster :
+
+```mermaid
+flowchart TB
+    signup([acme s’inscrit]) -->|"INSERT d’une ligne"| row[("table customers : acme, free")]
+    row -->|"synchronisation suivante"| migrate["Un Job crée la base de données d’acme"]
+    migrate --> free["customer-acme : quota, règle réseau, 1 pod web"]
+    free -->|"plan = 'pro'"| pro["customer-acme : quota plus grand, 2 pods web, un worker"]
+    pro -->|"nouvelle image dans le LynqForm"| next["customer-acme : la nouvelle version"]
+    next -->|"active = FALSE"| export["Un Job exporte les données d’acme"]
+    export --> remove["Namespace supprimé avec tout son contenu"]
+    remove --> done(["Un Job supprime la base de données d’acme"])
+    class row row
+    class free,pro,next k8s
+    class migrate,export key
+```
+
+| Ce qui arrive à acme | Ce que change votre app ou votre équipe | Ce que fait Lynq |
+|---|---|---|
+| Inscription | Insère une ligne | Prépare une base de données, crée l’environnement et le teste |
+| Passage à Pro | Modifie `plan` | Augmente le quota et les réplicas, ajoute un worker |
+| Nouvelle version | Change l’image dans le LynqForm | Met à jour tous les clients, deux à la fois |
+| Départ | Passe `active` à false | Exporte les données, supprime l’environnement, puis la base de données |
+
+## Ce que reçoit chaque client [#what-each-customer-gets]
+
+La table contient une ligne par client. La vue `pro_customers` ne liste que les clients Pro :
+
+<RepoFile path="examples/customer-lifecycle/rows.sql" />
+
+Un seul LynqForm décrit l’environnement. Chaque client a un namespace, nommé `customer-` suivi de son identifiant. Il contient un quota adapté à l’offre, une NetworkPolicy, l’app et son Service. Ici, l’app est un simple nginx ; remplacez-le par la vôtre :
+
+<RepoFile path="examples/customer-lifecycle/lynqform.yaml" />
+
+`dependIds` fixe l’ordre : le namespace, puis le quota et la NetworkPolicy, puis l’app, puis son Service. Les `hooks` sont des Jobs que Lynq lance avant et après l’apply ou le nettoyage de ces ressources. Ils tournent dans le namespace `saas`, à côté du LynqForm. La NetworkPolicy autorise donc ce namespace, pour le smoke test.
+
+Le worker de l’offre Pro est un deuxième LynqForm, plus petit :
+
+<RepoFile path="examples/customer-lifecycle/lynqform-worker.yaml" />
+
+Deux LynqHubs lisent la base de données toutes les 30 secondes. `customers` lit la table et `pro-customers` lit la vue :
+
+<RepoFile path="examples/customer-lifecycle/lynqhub.yaml" />
+
+Pour essayer vous-même, partez d’un cluster avec Lynq et le MySQL du [démarrage rapide](/docs/quickstart). Chargez ensuite la table et appliquez les fichiers depuis `examples/customer-lifecycle` :
+
+```bash
+kubectl exec -i -n lynq-demo deploy/mysql -- mysql -uroot -plynq-demo-password < rows.sql
+
+kubectl create namespace saas
+kubectl create secret generic mysql-credentials -n saas --from-literal=password=lynq-demo-password
+kubectl apply -f ../namespace-per-customer/rbac.yaml
+kubectl apply -n saas -f exports.yaml -f lynqhub.yaml -f lynqform.yaml -f lynqform-worker.yaml
+```
+
+`rbac.yaml` autorise Lynq à gérer les ResourceQuotas, absents de son propre rôle. `exports.yaml` est le volume dans lequel écrit le Job d’export.
+
+Lynq crée un LynqNode pour chaque couple client et LynqForm. `beta` a l’offre Free. `gamma` a l’offre Pro, donc un worker :
+
+<Captured name="cl-01-get-nodes" />
+
+## Acme s’inscrit [#acme-signs-up]
+
+Votre code d’inscription insère la ligne :
+
+<Captured name="cl-02-insert-acme" />
+
+À la synchronisation suivante, le LynqHub `customers` crée le LynqNode `acme-app`. Ses événements montrent l’ordre : le Job `migrate` prépare la base de données d’acme, Lynq applique les cinq ressources, puis le Job `smoke` accède à l’app par son Service :
+
+<CapturedEvents name="cl-05-events" />
+
+Lynq n’applique rien tant que `migrate` n’a pas réussi. Le log du Job donne le nom de la base de données préparée :
+
+<Captured name="cl-07-migrate-logs" />
+
+Acme a maintenant son propre environnement, avec le quota Free et un pod web :
+
+<Captured name="cl-06-get-acme" />
+
+## Prévenir acme que son environnement est prêt [#tell-acme-their-environment-is-ready]
+
+Un LynqNode est Ready quand toutes ses ressources sont Ready et que le Job `smoke` a réussi. Votre page d’inscription peut attendre cette condition avant d’envoyer acme vers son environnement :
+
+<Captured name="cl-03-wait-ready" />
+
+Une application lit la même condition par l’API Kubernetes, à condition d’avoir le droit de lire les LynqNodes dans `saas`. Avec `kubectl get`, les ressources sont dans les colonnes `READY` et `DESIRED`, et les Jobs dans `HOOK` :
+
+<Captured name="cl-04-get-acme-node" />
+
+Pour envoyer un e-mail de bienvenue à ce moment-là, ajoutez un Job `postApply` après `smoke`. `postApply` se lance après chaque changement de l’environnement : le Job doit donc vérifier si l’e-mail est déjà parti.
+
+## Acme passe à Pro [#acme-upgrades-to-pro]
+
+Votre code de facturation change l’offre :
+
+<Captured name="cl-08-plan-pro" />
+
+Lynq met à jour l’environnement existant. Le quota est plus grand, l’app a deux pods et le worker tourne à côté :
+
+<Captured name="cl-09-get-acme-pro" />
+
+Le worker a son propre LynqNode, `acme-worker`, car acme figure maintenant dans la vue `pro_customers` :
+
+<Captured name="cl-10-get-nodes-pro" />
+
+Un client qui s’inscrit directement en Pro reçoit les deux LynqNodes en même temps. Lynq retente le worker jusqu’à ce que le namespace du client existe. La page d’inscription Pro attend donc que les deux soient Ready.
+
+Un changement d’offre modifie l’environnement : `migrate` et `smoke` se relancent donc. Les instructions de `migrate` sont écrites pour être répétées : `IF NOT EXISTS` et `INSERT IGNORE` laissent les données d’acme telles quelles.
+
+Passer à une offre plus petite fonctionne de la même façon. Ici, `gamma` passe de Pro à Free :
+
+<Captured name="cl-11-plan-free" />
+
+Son worker est supprimé, et l’app revient à un pod, dans le quota Free :
+
+<Captured name="cl-12-get-gamma-free" />
+
+## Tous les clients reçoivent la nouvelle version [#every-customer-gets-the-next-version]
+
+L’image de l’app est dans le LynqForm : un seul changement atteint donc tous les clients :
+
+<Captured name="cl-13-apply-version" />
+
+Avec `maxSkew: 2` dans le LynqForm, deux clients au plus changent en même temps :
+
+<Captured name="cl-14-get-form-in-progress" />
+
+Un client est à jour quand son app est Ready et que `smoke` a réussi. Le suivant commence alors :
+
+<Captured name="cl-15-get-form-complete" />
+
+Chez chaque client, le Job `migrate` s’est terminé avant le démarrage des nouveaux pods, et le Job `smoke` s’est lancé après :
+
+<Captured name="cl-16-jobs" />
+
+Les trois clients ont la nouvelle version :
+
+<Captured name="cl-17-images" />
+
+La même limite vaut pour les nouveaux clients et les changements de ligne. Avec `maxSkew: 2`, un client qui s’inscrit pendant une mise à jour attend qu’une place se libère. [Déployer un changement de LynqForm](/blog/rollout-lynqform-change) montre comment fixer un délai à une mise à jour et comment réparer celle qui s’arrête.
+
+## Acme s’en va [#acme-leaves]
+
+Quand acme résilie, votre code désactive sa ligne :
+
+<Captured name="cl-18-deactivate-acme" />
+
+Lynq lance `export`, supprime l’environnement une fois l’export réussi, puis lance `drop-database` :
+
+<Captured name="cl-19-leaving-events" />
+
+L’app d’acme continue de tourner jusqu’à la fin de l’export. Fermez son accès dans votre application avant de modifier la ligne, pour que l’export contienne ses derniers changements.
+
+L’export se trouve dans le volume `exports` :
+
+<Captured name="cl-20-export-logs" />
+
+`drop-database` vérifie pourquoi le LynqNode a été supprimé. Il supprime la base de données si la ligne du client a été désactivée ou supprimée, et la garde dans tous les autres cas, par exemple si quelqu’un a supprimé le LynqForm. La ligne d’acme a été désactivée :
+
+<Captured name="cl-21-drop-logs" />
+
+Les namespaces des autres clients n’ont pas changé :
+
+<Captured name="cl-22-namespaces" />
+
+Si vous désactivez plusieurs clients en une seule instruction, Lynq supprime l’environnement de chacun de la même façon. Pour garder un namespace ou un volume après le départ d’un client, mettez-y `deletionPolicy: Retain`. [Un namespace par client](/blog/namespace-per-customer) montre comment faire, et ce qui se passe quand le namespace existe déjà.
+
+## Ce qui reste à votre charge [#what-stays-in-your-hands]
+
+- **Inscription, facturation et offres.** Votre application en décide et écrit le résultat dans la ligne.
+- **Données des clients.** Vos Jobs les créent, les migrent, les exportent et les suppriment. Lynq lance chaque Job et attend son résultat.
+- **Accès de l’app à la base de données.** Donnez à l’app de chaque client ses propres identifiants, par exemple avec External Secrets Operator.
+- **Isolation réseau.** Le LynqForm crée la NetworkPolicy, et le plugin réseau de votre cluster la fait respecter. Quand vous publiez l’app, ajoutez à la règle le namespace de votre contrôleur Ingress.
+- **Ressources hors de Kubernetes.** Les enregistrements DNS et les bases de données managées passent par [ExternalDNS](/docs/integrations/external-dns), [Crossplane](/docs/integrations/crossplane) ou un Job de hook.
+- **Relecture des changements.** Lynq applique un changement de ligne à la synchronisation suivante, dans la limite de `syncInterval`. Contrôlez qui peut écrire dans la table.
+- **Mise en pause d’un client.** L’environnement d’un client tourne ou il est supprimé. Lynq n’a pas d’état de pause entre les deux.
+
+Helm convient mieux quand une personne installe et modifie quelques clients à la main. Argo CD ApplicationSet convient mieux quand la liste des clients est dans Git et que chaque changement est relu. Voir [Lynq vs Helm](/compare/helm) et [Lynq vs ApplicationSet](/compare/argocd-applicationset).
+
+[Sandboxes de développement](/examples/developer-sandboxes) applique le même principe à des comptes de développeurs, chacun avec un Ingress et TLS. Pour essayer d’abord un template sur vos propres lignes, ouvrez le [Playground](/playground).

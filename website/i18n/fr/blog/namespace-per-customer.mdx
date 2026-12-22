@@ -6,7 +6,7 @@ date: 2026-12-08
 author: Lynq Team
 kind: tutorial
 tags: [multi-tenancy, namespaces]
-source: "9f51c0bebe8d"
+source: "c0c697adca75"
 ---
 {/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
 
@@ -123,6 +123,9 @@ Désactivez la ligne :
 qu’il contient. `beta` n’existe plus :
 
 <Captured name="ns-12-after-deactivate" />
+
+[Un environnement Kubernetes pour chaque client SaaS](/blog/kubernetes-environment-per-customer) suit un client de
+l’inscription à la résiliation, et exporte ses données avant la suppression du namespace.
 
 ## Comment garder le namespace d’un client qui s’en va ? [#how-do-i-keep-the-namespace-when-a-customer-leaves]
 

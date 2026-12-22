@@ -123,6 +123,9 @@ it. `beta` is gone:
 
 <Captured name="ns-12-after-deactivate" />
 
+[Run a Kubernetes environment for every SaaS customer](/blog/kubernetes-environment-per-customer) follows one customer from
+sign-up to cancellation, and exports their data before the namespace is removed.
+
 ## How do I keep the namespace when a customer leaves?
 
 Set `deletionPolicy: Retain` on the Namespace. Only that line differs from `lynqform.yaml`:

@@ -1,0 +1,193 @@
+---
+title: "为每个 SaaS 客户运行一套 Kubernetes 环境：从注册到退订"
+seoTitle: "为每个 SaaS 客户部署独立的 Kubernetes 环境"
+description: "跟着一个 SaaS 客户走完注册、更换套餐、应用升级和退订，看看 Kubernetes 上的环境如何变化。每一步都附有真实集群的输出。"
+date: 2026-12-22
+author: Lynq Team
+tags: [multi-tenancy, provisioning, hooks]
+source: "1c99351341f6"
+---
+{/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "customer") */}
+
+注册代码保存客户的那一行数据后，Lynq 会在下次同步时创建该客户的环境。数据行变了，环境随之更新；客户退订，环境随之清理。
+
+本文以客户 acme 为例，在真实集群上走完整个过程：
+
+```mermaid
+flowchart TB
+    signup([acme 注册]) -->|"插入一行"| row[("customers 表：acme，free")]
+    row -->|"下次同步"| migrate["Job 创建 acme 的数据库"]
+    migrate --> free["customer-acme：<br/>配额、网络策略、<br/>1 个 Web Pod"]
+    free -->|"plan = 'pro'"| pro["customer-acme：<br/>更大的配额、<br/>2 个 Web Pod、1 个 Worker"]
+    pro -->|"LynqForm 换用新镜像"| next["customer-acme：新版本"]
+    next -->|"active = FALSE"| export["Job 导出 acme 的数据"]
+    export --> remove["删除命名空间和其中的资源"]
+    remove --> done(["Job 删除 acme 的数据库"])
+    class row row
+    class free,pro,next k8s
+    class migrate,export key
+```
+
+| acme 的变化 | 你的应用或团队改什么 | Lynq 做什么 |
+|---|---|---|
+| 注册 | 插入一行 | 准备数据库，创建环境，运行测试 |
+| 升级到 Pro | 修改 `plan` | 提高配额和副本数，添加 Worker |
+| 换用新版本 | 修改 LynqForm 里的镜像 | 更新所有客户，每次两个 |
+| 退订 | 把 `active` 设为 false | 导出数据，清理环境，删除数据库 |
+
+## 每个客户的资源 [#what-each-customer-gets]
+
+表里每个客户占一行。`pro_customers` 视图只列出 Pro 客户：
+
+<RepoFile path="examples/customer-lifecycle/rows.sql" />
+
+整套环境写在一个 LynqForm 里。每个客户都有一个命名空间，名称是 `customer-` 加上客户的 id。里面有按套餐设定的配额、网络策略、应用程序和它的 Service。这里的应用程序只是一个普通的 nginx，请换成你自己的：
+
+<RepoFile path="examples/customer-lifecycle/lynqform.yaml" />
+
+顺序由 `dependIds` 决定：先是命名空间，再是配额和网络策略，然后是应用程序，最后是 Service。`hooks` 是 Lynq 在应用或清理这些资源前后运行的 Job。它们和 LynqForm 一样在 `saas` 命名空间里，所以网络策略放行了这个命名空间，冒烟测试才能访问应用程序。
+
+Pro 客户的 Worker 写在另一个更小的 LynqForm 里：
+
+<RepoFile path="examples/customer-lifecycle/lynqform-worker.yaml" />
+
+两个 LynqHub 每 30 秒读取一次数据库。`customers` 读表，`pro-customers` 读视图：
+
+<RepoFile path="examples/customer-lifecycle/lynqhub.yaml" />
+
+想自己运行，先按[快速开始](/docs/quickstart)准备一个装有 Lynq 和 MySQL 的集群，再到 `examples/customer-lifecycle` 目录下建表并应用这些文件：
+
+```bash
+kubectl exec -i -n lynq-demo deploy/mysql -- mysql -uroot -plynq-demo-password < rows.sql
+
+kubectl create namespace saas
+kubectl create secret generic mysql-credentials -n saas --from-literal=password=lynq-demo-password
+kubectl apply -f ../namespace-per-customer/rbac.yaml
+kubectl apply -n saas -f exports.yaml -f lynqhub.yaml -f lynqform.yaml -f lynqform-worker.yaml
+```
+
+Lynq 自带的角色不包含 ResourceQuota，`rbac.yaml` 补上了这项权限。`exports.yaml` 是导出 Job 写入文件的存储卷。
+
+每个客户在每个 LynqForm 下对应一个 LynqNode。`beta` 用的是 Free 套餐；`gamma` 用的是 Pro，所以多一个 Worker：
+
+<Captured name="cl-01-get-nodes" />
+
+## acme 注册 [#acme-signs-up]
+
+注册代码插入一行：
+
+<Captured name="cl-02-insert-acme" />
+
+下次同步时，名为 `customers` 的 LynqHub 创建 LynqNode `acme-app`。从事件里可以看到顺序：`migrate` Job 准备 acme 的数据库，Lynq 应用五个资源，`smoke` Job 再通过 Service 访问应用程序：
+
+<CapturedEvents name="cl-05-events" />
+
+`migrate` 成功后，Lynq 才开始应用资源。Job 的日志里有它准备好的数据库名称：
+
+<Captured name="cl-07-migrate-logs" />
+
+acme 现在有了自己的环境，使用 Free 配额，运行一个 Web Pod：
+
+<Captured name="cl-06-get-acme" />
+
+## 通知 acme 环境已就绪 [#tell-acme-their-environment-is-ready]
+
+所有资源都就绪，并且 `smoke` Job 成功后，LynqNode 才会变为 Ready。注册页面可以等到这个 condition 满足，再引导 acme 进入自己的环境：
+
+<Captured name="cl-03-wait-ready" />
+
+应用程序可以通过 Kubernetes API 读取同一个 condition，需要有读取 `saas` 中 LynqNode 的权限。在 `kubectl get` 的输出里，`READY` 和 `DESIRED` 列是资源数量，`HOOK` 列是 Job 的状态：
+
+<Captured name="cl-04-get-acme-node" />
+
+想在这时发送欢迎邮件，就在 `smoke` 后面加一个 `postApply` Job。环境每次变更后 `postApply` 都会运行，所以 Job 要先检查邮件是否已经发过。
+
+## acme 升级到 Pro [#acme-upgrades-to-pro]
+
+计费代码修改套餐：
+
+<Captured name="cl-08-plan-pro" />
+
+Lynq 直接更新现有环境。配额变大了，应用程序有了两个 Pod，旁边还运行着 Worker：
+
+<Captured name="cl-09-get-acme-pro" />
+
+acme 现在出现在 `pro_customers` 视图里，所以 Worker 有自己的 LynqNode `acme-worker`：
+
+<Captured name="cl-10-get-nodes-pro" />
+
+直接注册 Pro 的客户会同时得到两个 LynqNode。在客户的命名空间建好之前，Lynq 会不断重试 Worker，所以 Pro 的注册页面要等两者都变为 Ready。
+
+更换套餐也会改变环境，因此 `migrate` 和 `smoke` 会再运行一次。`migrate` 里的语句可以重复执行：`IF NOT EXISTS` 和 `INSERT IGNORE` 不会改动 acme 已有的数据。
+
+换到更小的套餐也是同样的做法。这里把 `gamma` 从 Pro 改为 Free：
+
+<Captured name="cl-11-plan-free" />
+
+Worker 已删除，应用程序在 Free 配额下回到一个 Pod：
+
+<Captured name="cl-12-get-gamma-free" />
+
+## 所有客户换用新版本 [#every-customer-gets-the-next-version]
+
+应用程序的镜像写在 LynqForm 里，改一次就会应用到所有客户：
+
+<Captured name="cl-13-apply-version" />
+
+LynqForm 里的 `maxSkew: 2` 表示最多同时更新两个客户：
+
+<Captured name="cl-14-get-form-in-progress" />
+
+应用程序就绪并且 `smoke` 成功，这个客户才算更新完成，接着轮到下一个：
+
+<Captured name="cl-15-get-form-complete" />
+
+每个客户都是先完成 `migrate` Job，再启动新的 Pod，最后运行 `smoke` Job：
+
+<Captured name="cl-16-jobs" />
+
+三个客户都在运行新版本：
+
+<Captured name="cl-17-images" />
+
+这个限制同样适用于新客户和数据行变更。设了 `maxSkew: 2`，更新期间注册的客户要等到有空余名额。怎样给更新设定期限、怎样修复卡住的更新，见[分批更新 LynqForm](/blog/rollout-lynqform-change)。
+
+## acme 退订 [#acme-leaves]
+
+acme 退订时，你的代码停用对应的那一行：
+
+<Captured name="cl-18-deactivate-acme" />
+
+Lynq 先运行 `export`，导出成功后清理环境，再运行 `drop-database`：
+
+<Captured name="cl-19-leaving-events" />
+
+导出完成之前，acme 的应用程序会一直运行。想让导出包含最后的改动，请先在你的应用里关闭 acme 的访问，再修改这一行。
+
+导出的文件在 `exports` 存储卷里：
+
+<Captured name="cl-20-export-logs" />
+
+`drop-database` 会检查 LynqNode 被删除的原因。只有客户的数据行被停用或删除时，它才会删除数据库；如果是其他原因，比如有人删除了 LynqForm，数据库会保留。acme 的数据行是被停用的：
+
+<Captured name="cl-21-drop-logs" />
+
+其他客户的命名空间没有变化：
+
+<Captured name="cl-22-namespaces" />
+
+用一条语句停用多个客户时，Lynq 会按同样的步骤清理每个客户的环境。想在客户离开后保留命名空间或存储卷，就给它设置 `deletionPolicy: Retain`。具体做法，以及命名空间已存在时的行为，见[为每个客户创建命名空间](/blog/namespace-per-customer)。
+
+## 由你负责的部分 [#what-stays-in-your-hands]
+
+- **注册、计费和套餐**：由你的应用决定，并把结果写入数据行。
+- **客户数据**：创建、迁移、导出和删除都由你编写的 Job 完成。Lynq 负责运行 Job 并等待结果。
+- **应用程序的数据库访问权限**：给每个客户的应用程序分配独立的凭据，例如使用 External Secrets Operator。
+- **网络隔离**：NetworkPolicy 由 LynqForm 创建，由集群的网络插件执行。对外发布应用程序时，请在策略里放行 Ingress 控制器所在的命名空间。
+- **Kubernetes 之外的资源**：DNS 记录和托管数据库交给 [ExternalDNS](/docs/integrations/external-dns)、[Crossplane](/docs/integrations/crossplane) 或钩子 Job 处理。
+- **变更审核**：数据行的变更会在 `syncInterval` 之内的下次同步时生效。请控制谁能写入这张表。
+- **暂停客户**：客户的环境要么在运行，要么已清理，中间没有暂停状态。
+
+如果客户不多，由人手动安装和修改，Helm 更合适。如果客户列表放在 Git 里，每次变更都要审核，Argo CD ApplicationSet 更合适。详见 [Lynq vs Helm](/compare/helm) 和 [Lynq vs ApplicationSet](/compare/argocd-applicationset)。
+
+[开发者沙箱](/examples/developer-sandboxes)把同样的做法用在开发者账号上，并为每个账号配置 Ingress 和 TLS。想先用自己的数据试试模板，可以打开 [Playground](/playground)。
