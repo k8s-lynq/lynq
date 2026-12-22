@@ -13,7 +13,7 @@ type T = (s: string) => string;
  */
 
 function Card({ id, title, body, link, scene, children, className = '', text = '' }: {
-  id: string; title: [string, string]; body: string; link: [href: string, label: string]; scene: string;
+  id: string; title: string; body: string; link: [href: string, label: string]; scene: string;
   children: ReactNode; className?: string; text?: string;
 }) {
   const anchor = id === 'release';
@@ -21,7 +21,7 @@ function Card({ id, title, body, link, scene, children, className = '', text = '
     <article data-feature={id} aria-labelledby={`card-${id}`} className={`${css.card} ${anchor ? css.anchor : 'border border-lynq-border bg-lynq-surface'} ${className}`}>
       <div className={`relative z-10 p-6 pb-5 md:p-8 md:pb-5 ${text}`}>
         <h3 id={`card-${id}`} className={`font-medium tracking-tight text-balance ${anchor ? 'text-2xl md:text-[32px] md:leading-[1.2]' : 'text-xl md:text-2xl'}`}>
-          <span className={`block ${anchor ? 'text-white/80' : 'text-lynq-muted'}`}>{title[0]} </span>{title[1]}
+          {title}
         </h3>
         <p className={`mt-3 text-pretty ${anchor ? 'max-w-[25rem] text-white/85' : 'max-w-[44ch] text-lynq-muted'}`}>
           {body}{' '}
@@ -200,28 +200,28 @@ function Leave() {
 export function FeatureCards({ t }: { t: T }) {
   return (
     <CardPlayer className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-      <Card id="upgrade" className="lg:col-span-5" title={[t('A customer upgrades.'), t('Their limits change with the plan.')]}
-        body={t('Your billing code updates the row. On the next sync, only that customer’s quota changes.')} link={['/docs/guides/templates', t('Templates →')]}
+      <Card id="upgrade" className="lg:col-span-5" title={t('Set resource limits from row values')}
+        body={t('When a customer’s plan changes, Lynq updates that customer’s ResourceQuota on the next sync.')} link={['/docs/guides/templates', t('Templates →')]}
         scene={t('In the tenants table, the plan of gamma changes from free to pro. The quota of gamma grows from 5 pods to 20. The quota of beta stays the same.')}>
         <Upgrade />
       </Card>
-      <Card id="release" className="lg:col-span-7" title={[t('Release to everyone with one change.'), t('A bad version stops after two.')]}
-        body={t('Here you set the limit to two. If the new version does not start, those two keep running the old one, and the change goes no further.')} link={['/docs/reference/lynqform', t('Rollout settings →')]}
+      <Card id="release" className="lg:col-span-7" title={t('Roll out template changes in stages')}
+        body={t('maxSkew sets how many stacks update at once. If a new image does not start, the remaining stacks stay on the current version.')} link={['/docs/reference/lynqform', t('Rollout settings →')]}
         scene={t('A new image in lynqform.yaml, with maxSkew 2, reaches two shops. It cannot be pulled there, and both keep running 1.28. The change stops, and the other shops stay on 1.28.')}>
         <Release />
       </Card>
-      <Card id="status" className="lg:col-span-12 lg:min-h-[480px]" text="lg:max-w-[400px]" title={[t('Only Acme is broken.'), t('You can see that, and why.')]}
-        body={t('Each customer has a status of their own. Here, someone had already created Acme’s settings by hand.')} link={['/docs/operate/dashboard', t('Dashboard →')]}
+      <Card id="status" className="lg:col-span-12 lg:min-h-[480px]" text="lg:max-w-[400px]" title={t('See status and errors for each customer')}
+        body={t('The Dashboard shows which resource was not applied and why. In this example, the cause is a conflict with a ConfigMap created earlier with kubectl.')} link={['/docs/operate/dashboard', t('Dashboard →')]}
         scene={t('Every customer is a node in a graph. Only acme-web is red. Its panel names the cause: the ConfigMap acme-settings has a conflict with kubectl-create.')}>
         <Status />
       </Card>
-      <Card id="outage" className="lg:col-span-7" title={[t('Lynq can’t reach your database.'), t('It deletes nothing.')]}
-        body={t('Without the table, Lynq can’t tell who left. It leaves every stack as it is and tries again.')} link={['/docs/operate/monitoring', t('Monitoring →')]}
+      <Card id="outage" className="lg:col-span-7" title={t('Keep stacks in place when the database is unreachable')}
+        body={t('Lynq leaves existing resources as they are and retries the connection.')} link={['/docs/operate/monitoring', t('Monitoring →')]}
         scene={t('The link from the database to the LynqHub is broken, and the LynqHub is not Ready. It is still linked to every customer’s stack, and every stack is still Ready.')}>
         <Outage />
       </Card>
-      <Card id="leave" className="lg:col-span-5" title={[t('A customer leaves.'), t('You choose what stays.')]}
-        body={t('Lynq deletes the stack. A volume you marked to keep stays, as long as its namespace does.')} link={['/docs/concepts/policies', t('Lifecycle policies →')]}
+      <Card id="leave" className="lg:col-span-5" title={t('Choose which resources to keep at cleanup')}
+        body={t('When a row is deactivated, Lynq removes its stack. A volume set to Retain stays as long as its namespace exists.')} link={['/docs/concepts/policies', t('Lifecycle policies →')]}
         scene={t('The row acme is switched off. Its Deployment, Service and ConfigMap are gone. The volume acme-data is still there.')}>
         <Leave />
       </Card>

@@ -13,7 +13,7 @@
 ## Headings and buttons
 
 - Headings: noun or infinitive, sentence case, no final period: "Installation", "Corriger la dérive". Questions are fine.
-  Landing-page headings may be short sentences with a period.
+  Landing titles follow the same rule: one plain phrase, no slogan ("Déployer les changements de template par étapes").
 - Buttons and menus: infinitive: "Essayer le Playground", "Copier". Table headers: one noun ("Signification", "Rôle").
 - "Quick Start" is "Démarrage rapide", everywhere.
 

@@ -142,16 +142,19 @@ screenshots are captured from a real run. A drawing uses the names, numbers and 
    `/docs/quickstart`; secondary "Try in your browser" → `/docs/try`; a copyable
    `helm install` line. Beside it, tabs of **real output** for one example row: the row → the
    LynqForm → `kubectl get` → the LynqNode status.
-2. **Change a row.** One large row with a working switch, and the stack that row gets. The stack is
-   built once when it comes into view, then the visitor switches it off and on. The states, their
-   order and their timing are recorded in the Playground; only the wait for the sync is shorter. How
-   it works (sync interval, Server-Side Apply, `dependIds`, drift, deletion) stays in the docs.
-3. **After sign-up.** Five cards, one change each: an upgrade, a release that fails, one broken
-   customer, an unreachable database, and a customer who leaves. Each card is drawn finished and
-   plays its change on hover, on keyboard focus, or once in view on a touch screen.
-4. **Why not a script, Helm, or your own operator?** Three short contrasts, each linking to its
-   `/compare` page.
-5. **Examples.** Six gallery cards → `/examples/*`.
+2. **Create and remove stacks with the active column.** One large row with a working switch, and the
+   stack that row gets. The stack is built once when it comes into view, then the visitor switches
+   it off and on. The states, their order and their timing are recorded in the Playground; only the
+   wait for the sync is shorter. How it works (sync interval, Server-Side Apply, `dependIds`, drift,
+   deletion) stays in the docs.
+3. **Manage each stack from sign-up to cleanup.** Five cards: limits from row values, a rollout in
+   stages, status and errors for each customer, an unreachable database, and what to keep at
+   cleanup. A title says what the reader can do; a failure is only an example in the text. Each card
+   is drawn finished and plays its change on hover, on keyboard focus, or once in view on a touch
+   screen.
+4. **How Lynq compares.** With a script, Helm and your own operator: three short contrasts, each
+   linking to its `/compare` page.
+5. **Use cases.** Six gallery cards → `/examples/*`.
 6. **Get started.** `helm install`, Quick Start, GitHub.
 
 Dropped as separate sections: `FeatureGrid`, `BeforeAfter` (folded into 4), `LiveTransform`

@@ -19,6 +19,8 @@ controller of your own).
   what goes in and what comes out. Customers appear in the demo below it; other kinds of row
   (preview branches, sandboxes, devices) are shown in the examples.
 - **Subheadline** (landing page and README): "Lynq is a Kubernetes operator. It creates a stack from your template for each active row, applies changes as rows and templates change, and removes the stack when the row is deactivated or deleted."
+- **Section and card titles** (landing page): what the reader can do with Lynq, in one plain sentence
+  without a full stop. No slogans. A failure appears only as an example in the text under a title.
 - **One-line definition** (README, `<meta description>`, llms.txt): "Lynq is a Kubernetes operator
   that provisions and reconciles a set of Kubernetes resources for every active row in your
   database."

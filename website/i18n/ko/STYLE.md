@@ -26,7 +26,8 @@ A senior engineer explaining Lynq to a colleague in another team: polite, plain,
 
 - Task pages and steps: ~하기 ("템플릿 작성하기"). Concept and reference pages: a noun ("정책", "동작 방식").
   Do not mix both among sibling headings.
-- Landing headings are full sentences with a period ("행을 바꾸면 클러스터도 바뀝니다.").
+- Landing titles are one plain 합니다 sentence without a period, no slogan ("템플릿 변경을 단계적으로 배포합니다").
+  A short section label may be a noun ("활용 예시").
 - Buttons: noun or ~하기, no period: "설치", "복사", "플레이그라운드 열기 →". Keep the arrow.
 - Status text: "저장했습니다", "동기화 실패", "적용 중…".
 - Bullets in one list all end the same way: all sentences with a period, or all phrases without.

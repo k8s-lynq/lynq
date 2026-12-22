@@ -138,8 +138,8 @@
   .leave .row { left: -180px; width: 396px; padding-left: 65px; }
 }
 @container (max-width: 1000px) {
-  .status { --s: 0.9; position: relative; inset: auto; min-height: 400px; }
-  .status .stage { top: -44px; left: -290px; }
+  .status { --s: 0.9; position: relative; inset: auto; min-height: 424px; }
+  .status .stage { top: -20px; left: -290px; }
 }
 /* The narrow side of a two-column row on a desktop is wider than this. */
 @container (max-width: 420px) {

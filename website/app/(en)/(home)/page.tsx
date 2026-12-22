@@ -155,10 +155,9 @@ export default async function HomePage({ params }: { params: Promise<{ lang?: st
         <div className="mx-auto w-full max-w-6xl px-4 py-20 md:pt-24">
           <div className="relative z-10 mb-12 lg:-mb-[165px] lg:max-w-[27rem] xl:-mb-[195px] xl:max-w-[31rem]">
             <h2 id="loop-title" className="text-3xl font-semibold tracking-tight text-balance md:text-4xl lg:text-5xl lg:leading-[1.08]">
-              {/* Breaks between the two halves, not inside one. */}
-              {t('Change a row. The cluster follows.').split(/(?<=[.。、，]) ?/).map((half) => <Fragment key={half}><span className="inline-block lg:block">{half}</span> </Fragment>)}
+              {t('Create and remove stacks with the active column')}
             </h2>
-            <p className="mt-4 text-lg text-pretty text-lynq-muted">{t('Switch a row off and Lynq removes its stack. Switch it back on and the stack returns.')}</p>
+            <p className="mt-4 text-lg text-pretty text-lynq-muted">{t('Switch the row below on and off to see its stack being created and removed.')}</p>
           </div>
           <RowSwitch {...rowSwitchProps()}>
             <p className="text-sm text-pretty text-lynq-muted">
@@ -170,12 +169,12 @@ export default async function HomePage({ params }: { params: Promise<{ lang?: st
       </section>
 
       {/* 4. After sign-up */}
-      <Section id="after-sign-up" title={t('Keep every stack right after sign-up.')} lede={t('Plans change, releases go out, databases go down and customers leave.')}>
+      <Section id="after-sign-up" title={t('Manage each stack from sign-up to cleanup')} lede={t('Plan changes, rollouts, status and cleanup for each customer')}>
         <FeatureCards t={t} />
       </Section>
 
-      {/* 5. Why not a script, Helm, or your own operator? */}
-      <Section id="why" title={t('Why not a script, Helm, or your own operator?')}>
+      {/* 5. How Lynq compares */}
+      <Section id="why" title={t('How Lynq compares')}>
         <div className="grid gap-8 md:grid-cols-3">
           {CONTRASTS.map((c) => (
             <div key={c.title} className="border-t border-lynq-border pt-4">
@@ -190,7 +189,7 @@ export default async function HomePage({ params }: { params: Promise<{ lang?: st
       </Section>
 
       {/* 6. Examples */}
-      <Section id="examples" title={t('What people build with it.')}>
+      <Section id="examples" title={t('Use cases')}>
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {examples.map((e) => {
             const summary = LANDING_EXAMPLE_SUMMARIES[e.slugs[0]] ? t(LANDING_EXAMPLE_SUMMARIES[e.slugs[0]]) : e.data.description;
@@ -212,7 +211,7 @@ export default async function HomePage({ params }: { params: Promise<{ lang?: st
       {/* 7. Get started */}
       <section aria-labelledby="start-title" className="border-t border-lynq-border bg-lynq-surface">
         <div className="mx-auto w-full max-w-3xl px-4 py-20 text-center">
-          <h2 id="start-title" className="text-3xl font-semibold tracking-tight">{t('Start with one table.')}</h2>
+          <h2 id="start-title" className="text-3xl font-semibold tracking-tight">{t('Get started')}</h2>
           <p className="mx-auto mt-4 max-w-prose text-pretty text-lynq-muted">
             {t('Install Lynq with Helm, connect a LynqHub to a table, and apply a LynqForm. The Local Quick Start takes about 10 minutes.')}
           </p>

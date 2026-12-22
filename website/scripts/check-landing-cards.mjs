@@ -141,6 +141,14 @@ async function check(name, browser) {
         range.selectNodeContents(e);
         const r = range.getBoundingClientRect();
         return r.width > 0 && (r.left < c.left + 2 || r.right > c.right - 2) && `cut: ${e.textContent}`;
+      }), ...[...document.querySelectorAll('[data-feature=status] svg text')].map((e) => {
+        // A name in the graph that touches the text above it.
+        const r = e.getBoundingClientRect(), above = e.closest('[data-feature]').querySelector(':scope > div:first-child');
+        return [...above.children].some((c) => {
+          const range = document.createRange();
+          range.selectNodeContents(c);
+          return [...range.getClientRects()].some((q) => q.right > r.left && q.left < r.right && q.bottom > r.top && q.top < r.bottom);
+        }) && `touches the text: ${e.textContent}`;
       })].filter(Boolean));
       assert.deepEqual(wrong, [], `${lang || 'en'} ${width}`);
     }
