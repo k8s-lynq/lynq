@@ -9,7 +9,7 @@
 - [Upgrade](/llms.mdx/docs/upgrade.md): Upgrade Lynq with Helm or with plain manifests (Kustomize, kubectl): the steps, what to check before and after, how to roll back, and what changes in 1.2.0 through 1.3.1.
 
 - **Concepts**
-- [Architecture](/llms.mdx/docs/concepts/how-it-works.md): Lynq runs one controller per CRD and writes every resource with Server-Side Apply. The reconciliation flow, drift correction, resource tracking and performance settings.
+- [Architecture](/llms.mdx/docs/concepts/how-it-works.md): Lynq runs one controller per CRD and applies resources with Server-Side Apply by default. How it reconciles, corrects drift and tracks resources.
 - [Resource Lifecycle](/llms.mdx/docs/concepts/lifecycle.md): Lynq resource lifecycle internals: tracking labels, orphan markers, finalizers, cross-namespace resources, and watch predicates.
 - [Policies](/llms.mdx/docs/concepts/policies.md): Control resource lifecycle with Lynq's four policy types: CreationPolicy, DeletionPolicy, ConflictPolicy, and PatchStrategy.
 - [Dependency Management](/llms.mdx/docs/concepts/dependencies.md): Define resource ordering with dependency graphs in Lynq. Learn about DAG-based topological sorting, cycle detection, readiness gates and failure handling.

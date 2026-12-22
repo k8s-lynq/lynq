@@ -52,7 +52,7 @@
       <guid isPermaLink="true">https://lynq.sh/blog/namespace-per-customer</guid>
       <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
       <author>Lynq Team</author>
-      <description>A LynqForm with a Namespace and resources whose targetNamespace comes from the row. Lynq creates the namespace for each active row and removes it when the row goes. Walked through on a real cluster.</description>
+      <description>Create a namespace per customer from a MySQL table with one LynqForm. Lynq removes it when the row is deactivated or deleted. Shown on a real cluster.</description>
     </item>
     <item>
       <title>Roll out a LynqForm change to hundreds of rows one batch at a time</title>
