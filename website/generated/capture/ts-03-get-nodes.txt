@@ -1,8 +1,8 @@
 $ kubectl get lynqnodes -n troubleshoot
 NAME             UID     FORM       READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS            HOOK   AGE
-acme-settings    acme    settings           1                   True         ResourcesConflicted          62s
-acme-slow        acme    slow               2         1         False        ResourcesFailed              62s
-acme-typo        acme    typo               2         1         False        ResourcesFailed              62s
-gamma-settings   gamma   settings   1       1                   False        Reconciled                   62s
-gamma-slow       gamma   slow               2         1         False        ResourcesFailed              62s
-gamma-typo       gamma   typo               2         1         False        ResourcesFailed              62s
+acme-settings    acme    settings           1                   True         ResourcesConflicted          64s
+acme-slow        acme    slow               2         1         False        ResourcesFailed              64s
+acme-typo        acme    typo               2         1         False        ResourcesFailed              65s
+gamma-settings   gamma   settings   1       1                   False        Reconciled                   64s
+gamma-slow       gamma   slow               2         1         False        ResourcesFailed              64s
+gamma-typo       gamma   typo               2         1         False        ResourcesFailed              65s

@@ -1,12 +1,12 @@
 $ kubectl get lynqnodes -n rollout
 NAME          UID       FORM   READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS             HOOK   AGE
-shop-01-web   shop-01   web    1       1                   False        Reconciled                    30s
-shop-02-web   shop-02   web    1       1                   False        Reconciled                    30s
-shop-03-web   shop-03   web    1       1                   False        Reconciled                    17s
-shop-04-web   shop-04   web    1       1                   False        Reconciled                    17s
-shop-05-web   shop-05   web    1       1                   False        Reconciled                    56s
-shop-06-web   shop-06   web    1       1                   False        Reconciled                    69s
-shop-07-web   shop-07   web    1       1                   False        Reconciled                    69s
-shop-08-web   shop-08   web    1       1                   False        Reconciled                    43s
-shop-09-web   shop-09   web    1       1                   False        Reconciled                    43s
-shop-10-web   shop-10   web            1                   False        NotAllResourcesReady          56s
+shop-01-web   shop-01   web            1                   False        NotAllResourcesReady          73s
+shop-02-web   shop-02   web            1                   False        NotAllResourcesReady          94s
+shop-03-web   shop-03   web    1       1                   False        Reconciled                    54s
+shop-04-web   shop-04   web    1       1                   False        Reconciled                    38s
+shop-05-web   shop-05   web    1       1                   False        Reconciled                    76s
+shop-06-web   shop-06   web    1       1                   False        Reconciled                    48s
+shop-07-web   shop-07   web    1       1                   False        Reconciled                    109s
+shop-08-web   shop-08   web    1       1                   False        Reconciled                    108s
+shop-09-web   shop-09   web    1       1                   False        Reconciled                    31s
+shop-10-web   shop-10   web    1       1                   False        Reconciled                    91s

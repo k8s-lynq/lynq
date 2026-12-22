@@ -6,9 +6,9 @@ date: 2026-12-08
 author: Lynq Team
 kind: tutorial
 tags: [multi-tenancy, namespaces]
-source: "0adde0972f50"
+source: "9f51c0bebe8d"
 ---
-{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
+{/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
 
 LynqForm 하나에 행의 값으로 이름을 지은 Namespace를 선언하고, 나머지 리소스에는 모두 `targetNamespace: "{{ .uid }}"`를 지정하면 됩니다. Lynq는 테이블의 활성 행마다 네임스페이스와 그 안의 리소스를 만들고, 행이 비활성화되거나 삭제되면 함께 삭제합니다.
 

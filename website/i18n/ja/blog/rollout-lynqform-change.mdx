@@ -5,9 +5,9 @@ date: 2026-12-08
 author: Lynq Team
 kind: tutorial
 tags: [rollout, operations]
-source: "d5c08884b398"
+source: "166f65dc4afa"
 ---
-{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "rollout") */}
+{/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "rollout") */}
 
 LynqForm に `spec.rollout.maxSkew` を設定すると、テンプレートを変えたときに同時に更新する LynqNode の数を、その値までに抑えられます。更新した LynqNode が再び Ready になってから、次に進みます。さらに `progressDeadlineSeconds` を設定すると、更新後に Ready にならないものがあれば、全行に広がる前にロールアウトが止まり、`Failed` になります。
 
@@ -59,7 +59,7 @@ LynqForm に `spec.rollout` を追加します。
 
 <Captured name="ro-03-get-form-in-progress" />
 
-各 LynqNode には、それぞれの状態が表示されます。ここでは `shop-10` が新しい Pod を起動している最中です。ほかはすべて Ready で、古いテンプレートのものと、新しいテンプレートに変わったものがあります。
+各 LynqNode には、それぞれの状態が表示されます。ここでは `shop-01` と `shop-02` が新しい Pod を起動している最中です。ほかはすべて Ready で、古いテンプレートのものと、新しいテンプレートに変わったものがあります。
 
 <Captured name="ro-04-get-nodes-in-progress" />
 

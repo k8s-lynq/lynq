@@ -5,9 +5,9 @@ date: 2026-12-08
 author: Lynq Team
 kind: tutorial
 tags: [rollout, operations]
-source: "d5c08884b398"
+source: "166f65dc4afa"
 ---
-{/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "rollout") */}
+{/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "rollout") */}
 
 Pon `spec.rollout.maxSkew` en el LynqForm. Cuando cambies la plantilla, Lynq actualiza como mucho ese número de LynqNodes a la vez y solo empieza con el siguiente cuando uno de los actualizados vuelva a estar Ready. Añade `progressDeadlineSeconds` y, si una actualización nunca llega a Ready, el rollout se detiene y queda en `Failed` en lugar de extenderse a todas las filas.
 
@@ -59,7 +59,7 @@ El LynqForm muestra el rollout en las columnas `Rollout` y `Updating`:
 
 <Captured name="ro-03-get-form-in-progress" />
 
-Cada LynqNode muestra su propio estado. Aquí `shop-10` todavía está arrancando su pod nuevo. Los demás están Ready, con la plantilla anterior o ya con la nueva:
+Cada LynqNode muestra su propio estado. Aquí `shop-01` y `shop-02` todavía están arrancando su pod nuevo. Los demás están Ready, con la plantilla anterior o ya con la nueva:
 
 <Captured name="ro-04-get-nodes-in-progress" />
 

@@ -97,7 +97,7 @@ for (const file of existsSync(compareDir) ? walk(compareDir) : []) {
   const body = text.replace(/^---\n[\s\S]*?\n---\n/, '').trimStart();
   if (!listed.has(slug)) errors.push(`${rel}: "${slug}" is not listed in lib/compare.ts`);
   if (!/^\{\/\*\s*checked against:/i.test(body)) errors.push(`${rel}: start the page with {/* checked against: <tool> <version>, Lynq <version> */}`);
-  if (!/^title:.*Lynq vs /m.test(text)) errors.push(`${rel}: title must end "Lynq vs <tool>" (CONTENT.md "Comparison")`);
+  if (!/^title:.*Lynq vs /m.test(text)) errors.push(`${rel}: title must contain "Lynq vs <tool>" (CONTENT.md "Comparison")`);
   if (!h2s(text).some((h) => /^When .+ is the better choice\??$/.test(h))) errors.push(`${rel}: no "## When <tool> is the better choice" section`);
   matrixRules(rel, text);
   voice(rel, text);
