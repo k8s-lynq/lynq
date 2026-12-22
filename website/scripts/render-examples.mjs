@@ -5,16 +5,20 @@
 //   - hero: the customers table schema, its seed rows, and the rendered node for every row state
 //     the landing demo plays, so the demo needs no 5 MB download until a visitor types
 //   - cli: a rows.csv and the CLI's real output for the CLI reference page
+//   - table: the example's table as SQLite answers it, and the query Lynq runs on it: the Playground
+//     shows them, with the nodes above, before SQLite and the engine load
 //   - datasets: examples/datasets/*/ (rows.sql + lynqhub.yaml) for the Playground's table menu.
 //     Each is loaded into SQLite (sql.js, the Playground's own build) and synced through every
 //     LynqForm preset with the engine's lynqSync, as the Playground does; a row that renders with
 //     an error fails the build.
+import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import initSqlJs from 'sql.js';
 import { parse, stringify } from 'yaml';
+import { openSqlite } from '../lib/sim/sqlite.ts';
 import { renderExampleWalkthroughs } from './lib/example-walkthroughs.mjs';
 import { loadEngine, repoRoot } from './lib/lynq-engine.mjs';
 import { readTableSchema } from './lib/table-schema.mjs';
@@ -120,6 +124,21 @@ for (const d of datasets) {
   db.close();
 }
 playground.datasets = datasets;
+
+// --- table: what the Playground shows, and answers from, until SQLite and the engine are here ------
+globalThis.window = { initSqlJs: () => Promise.resolve(SQL) };
+const live = await openSqlite(sql);
+playground.table = { catalog: live.catalog(), inspected: Object.fromEntries(live.catalog().map(({ name }) => [name, live.inspect(name)])) };
+live.exec(`UPDATE ${table} SET ${activeCol} = TRUE`);
+globalThis.lynqQuery = live.query;
+for (const p of playground.presets) {
+  // A prerendered node stands in for the engine only because it is what a sync gives.
+  const res = JSON.parse(globalThis.lynqSync(JSON.stringify({ hub, forms: [p.yaml], namespace })));
+  assert.equal(res.error, undefined);
+  assert.deepEqual(Object.fromEntries(res.nodes.map((n) => [n.name, n])), Object.fromEntries(Object.values(p.nodes).map((n) => [n.name, n])), `preset ${p.id}: prerendered nodes differ from a sync`);
+  playground.table.query = res.query;
+}
+live.close();
 
 const out = join(repoRoot, 'website/generated/render');
 mkdirSync(out, { recursive: true });

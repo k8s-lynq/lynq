@@ -65,6 +65,7 @@ const rows = [
   ['Cancel','취소','キャンセル','取消','Cancelar','Abbrechen','Annuler','Cancelar'],
   ['True','참','True','True','Verdadero','TRUE','Vrai','Verdadeiro'],
   ['False','거짓','False','False','Falso','FALSE','Faux','Falso'],
+  ['Retry','다시 시도','再試行','重试','Reintentar','Erneut versuchen','Réessayer','Tentar novamente'],
   ['Opening SQLite…','SQLite 여는 중…','SQLite を開いています…','正在打开 SQLite…','Abriendo SQLite…','SQLite wird geöffnet…','Ouverture de SQLite…','Abrindo SQLite…'],
   ['Could not read {table}: {error}','{table} 읽기 실패: {error}','{table} を読み込めません: {error}','无法读取 {table}：{error}','No se pudo leer {table}: {error}','{table} konnte nicht gelesen werden: {error}','Impossible de lire {table} : {error}','Não foi possível ler {table}: {error}'],
   ['Open a table from the catalog, or create one in the terminal.','목록에서 테이블을 열거나 터미널에서 새로 만드세요.','一覧からテーブルを開くか、ターミナルで作成してください。','从列表中打开一张表，或在终端中创建。','Abre una tabla del catálogo o créala en la terminal.','Öffne eine Tabelle aus dem Katalog oder erstelle sie im Terminal.','Ouvrez une table du catalogue ou créez-en une dans le terminal.','Abra uma tabela do catálogo ou crie uma no terminal.'],

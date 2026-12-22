@@ -290,7 +290,7 @@ export const DataWorkbench = {
         { name: 'acme-web', customer: 'acme', active: true, renderOnly: false },
         { name: 'beta-web', customer: 'beta', active: false, renderOnly: false },
       ]}
-      mutate={() => ({ wrote: false, lines: [], error: 'Start Guided Exercise to write to SQLite.' })} open={async () => { throw new Error('Open the guided exercise to start the simulator.'); }} />
+      mutate={(_, done) => done({ wrote: false, lines: [], error: 'Start Guided Exercise to write to SQLite.' })} open={async () => { throw new Error('Open the guided exercise to start the simulator.'); }} />
   ),
 };
 

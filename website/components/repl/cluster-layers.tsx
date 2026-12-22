@@ -6,9 +6,9 @@ import type { ReactNode } from 'react';
 import type { RenderedNode } from '@/lib/lynq-engine';
 import { CUSTOMER_NAMESPACE, type ClusterActivity } from '@/lib/sim/customer-workloads';
 
-export function Layer({ title, detail, children }: { title: string; detail?: string; children: ReactNode }) {
+export function Layer({ title, detail, className = '', children }: { title: string; detail?: string; className?: string; children: ReactNode }) {
   return (
-    <section aria-label={title} className="min-w-0 overflow-hidden rounded-lg border border-lynq-border bg-lynq-surface-muted/35">
+    <section aria-label={title} className={`min-w-0 overflow-hidden rounded-lg border border-lynq-border bg-lynq-surface-muted/35 ${className}`}>
       <div className="flex flex-wrap items-center justify-between gap-1 px-2.5 py-2">
         <h3 className="text-[11px] font-semibold tracking-wide text-lynq-fg">{title}</h3>
         {detail && <span className="text-[10px] text-lynq-muted">{detail}</span>}
@@ -97,7 +97,7 @@ export function StorageLayer({ nodes, highlighted, onSelect, scene }: { nodes: R
 
 const localClock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 
-export function EventLayer({ events, action }: { events: ClusterActivity[]; action?: (event: ClusterActivity) => (() => void) | undefined }) {
+export function EventLayer({ events, action, reserve }: { events: ClusterActivity[]; /** Keep the space of three events before they arrive. */ reserve?: boolean; action?: (event: ClusterActivity) => (() => void) | undefined }) {
   const ui = useWorkbenchText();
   const ordered = [...events].sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
   const relevant = ordered.filter((event) => !event.namespace || event.namespace === CUSTOMER_NAMESPACE);
@@ -149,7 +149,7 @@ export function EventLayer({ events, action }: { events: ClusterActivity[]; acti
   }
 
   return (
-    <Layer title={ui('Events')} detail={ui('Newest first')}>
+    <Layer title={ui('Events')} detail={ui('Newest first')} className={reserve ? 'min-h-[198px]' : ''}>
       {relevant.length ? rows(relevant.slice(0, 3)) : <p className="px-2.5 pb-2 text-xs text-lynq-muted">{ui('No recent workload events.')}</p>}
       {(relevant.length > 3 || other.length > 0) && (
         <details className="border-t border-lynq-border">

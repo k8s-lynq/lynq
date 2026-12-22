@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import Link from '@/components/i18n/locale';
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type DragEvent, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode, type Ref } from 'react';
 import { parse } from 'yaml';
 import { OFFER, useSuggestedLocale } from '@/components/i18n/locale-suggest';
 import { useWorkbenchText } from './workbench-i18n';
@@ -12,6 +12,7 @@ import { emptyWorkloads, type ObservedWorkloads } from '@/lib/sim/customer-workl
 import { isActive, type FileName, type View } from '@/lib/sim/customers';
 import { isRenderDegraded } from '@/lib/sim/render-diagnostics';
 import { focusRenderDiagnostic } from './render-diagnostic';
+import { replayEarly, SESSION_KEY } from './arrival';
 import { CaseControls } from './case-controls';
 import { CustomerWorkbench } from './customer-workbench';
 import { SAMPLE_CUSTOMER } from './sample-run';
@@ -20,6 +21,7 @@ import { Topology } from './topology';
 import { Tour, type TourStep } from './tour';
 import { linkedPreset, useLynqSession, type Dataset, type FormPreset, type ReplHandle, type SessionProps } from './use-session';
 import { useCustomerCluster } from './use-customer-cluster';
+import { useHydrated } from './use-hydrated';
 
 const YamlEditor = dynamic(() => import('./yaml-editor'), {
   ssr: false,
@@ -32,6 +34,13 @@ const TourVisual = dynamic(() => import('./tour-visual'), {
   loading: () => <div className="aspect-video w-full" />,
 });
 
+const savedSession = () => {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(SESSION_KEY) !== null;
+  } catch {
+    return false;
+  }
+};
 const FILES: FileName[] = ['lynqform.yaml', 'lynqhub.yaml'];
 const TOUR_KEY = 'lynq-playground-tour-v1';
 /** The tables a dataset's rows.sql creates. */
@@ -66,7 +75,10 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
   const browserExercise = !!props.rowsSql;
   const ui = useWorkbenchText();
   const homeTab = browserExercise ? 'data' : 'topology';
-  const [openedPreset] = useState(() => linkedPreset(presets) !== null);
+  // What the static page did not know: a preset link or a saved session. Read once, on arrival.
+  const [arrival] = useState(() => ({ preset: linkedPreset(presets), saved: savedSession() }));
+  const hydrated = useHydrated();
+  const openedPreset = hydrated && arrival.preset !== null;
   const [tab, setTab] = useState<Tab>(homeTab);
   const [configurationOpen, setConfigurationOpen] = useState(false);
   // Unsaved editor buffers, per file. A file without one shows its saved draft.
@@ -104,12 +116,21 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
     return current.reconciled ? { ...emptyWorkloads, renderOnly: true } : emptyWorkloads;
   }, [browserExercise]);
   const session = useLynqSession({ ...props, presets, variant: 'full', messages: messages.repl, onEdit: (file) => openFile(file), beforeCommand, getObservedWorkloads });
-  const { sim, view, syncing, fresh, leaving, typeInto, run, inputRef, saveFile, push, scheduleSync, editGrid } = session;
+  const { sim, view, syncing, fresh, leaving, typeInto, run, inputRef, saveFile, push, scheduleSync, editGrid, queued, loadError } = session;
   useEffect(() => { onView?.(view); }, [onView, view]);
+  useEffect(() => { void replayEarly(); }, []);
   const live = useCustomerCluster(browserExercise, view);
   useEffect(() => {
     observed.current = live.supported ? { environmentId: view.environmentId, snapshot: live.observed } : null;
   }, [live.supported, live.observed, view.environmentId]);
+  // Until the session or the preset is in place, the example's rows and nodes keep their space but
+  // are not shown. arrivalScript does the same before React is here.
+  const [settled, setSettled] = useState(false);
+  if (!settled && (loadError || (arrival.saved && !openedPreset ? sim.table : view.renderedForm !== props.files['lynqform.yaml']))) setSettled(true);
+  const hold = !browserExercise || !hydrated || settled ? undefined : openedPreset ? arrival.preset === 'web' ? undefined : 'preset' : arrival.saved ? 'session' : undefined;
+  useLayoutEffect(() => {
+    if (hydrated) delete document.documentElement.dataset.hold;
+  }, [hydrated]);
   const targets = new Map(live.targets.map((target) => [target.name, target]));
   const nodes = new Map((live.nodes ?? []).map((node) => [node.uid, node]));
   const customerRows = live.supported ? view.rows.flatMap((row) => {
@@ -124,8 +145,9 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
       status: target && actual?.signature === target.signature ? actual : undefined,
     }];
   }) : [];
+  const catalog = view.catalog ?? props.snapshot?.catalog ?? [];
   const sampleFiles = browserExercise && (!openedPreset || view.resetId > 0) && !view.databaseReplaced && view.mapping.table === 'customers' &&
-    view.mapping.uid === 'id' && view.mapping.activate === 'active' && view.catalog?.length === 1 &&
+    view.mapping.uid === 'id' && view.mapping.activate === 'active' && catalog.length === 1 &&
     FILES.every((file) => view.applied[file] === props.files[file] && view.draft[file] === props.files[file] &&
       (buffers[file] === undefined || buffers[file] === props.files[file]));
   const sampleRowsMatch = (changes: readonly string[]) => view.rows.length === props.seed.length && props.seed.every((seedRow) => {
@@ -139,7 +161,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
   const affected = view.reconciled ? view.nodes.filter(isRenderDegraded).length : 0;
   const caseIssue = view.hubError ? ui('The restored configuration has a sync error.') :
     affected ? `${ui(affected === 1 ? '1 workload needs attention' : '{count} workloads need attention', { count: affected })}.` : undefined;
-  const inspectTable = (name: string) => sim.table?.inspect(name);
+  const inspectTable = (name: string) => sim.table ? sim.table.inspect(name) : props.snapshot?.inspected[name];
   const r = messages.repl;
 
   // The table: a demo dataset (its rows.sql and the LynqHub that maps it), a file of the visitor's,
@@ -380,7 +402,8 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
   ];
 
   return (
-    <div className={browserExercise ? "mx-auto flex w-full max-w-[1440px] flex-col px-3 py-4 sm:px-6 sm:py-6" : "flex flex-col border-y border-lynq-border bg-lynq-background lg:h-[calc(100dvh-3.5rem)]"}>
+    <div data-playground="" data-hold={hold} onClickCapture={session.warmUp} onKeyDownCapture={session.warmUp}
+      className={browserExercise ? "mx-auto flex w-full max-w-[1440px] flex-col px-3 py-4 sm:px-6 sm:py-6" : "flex flex-col border-y border-lynq-border bg-lynq-background lg:h-[calc(100dvh-3.5rem)]"}>
       {/* top bar */}
       <div className={browserExercise ? "mb-3 flex flex-wrap items-center gap-2" : "flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-lynq-border px-3 py-2"}>
         {browserExercise && <h1 className="mr-2 text-2xl font-semibold tracking-tight">{ui('Playground')}</h1>}
@@ -564,7 +587,7 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
             </div>
             {browserExercise && (
               <div>
-                <CustomerWorkbench key={view.resetId} openConfig={openFile} catalog={view.catalog ?? []} inspect={inspectTable} loaded={!!sim.table}
+                <CustomerWorkbench key={view.resetId} openConfig={openFile} catalog={catalog} inspect={inspectTable} loaded={!!sim.table}
                   mappedTable={view.mapping.table} identityColumn={view.mapping.uid} imageColumn={view.mapping.extra.image}
                   sampleContext={tab === 'data' && sampleContext} sampleMessages={messages.sample} canStartSample={canStartSample}
                   formName={formName} hubName={hubName} syncing={syncing} renderActivities={view.renderActivities} configurationId={view.configurationId} environmentId={view.environmentId} reconciled={view.reconciled} hubError={view.hubError}
@@ -663,6 +686,18 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
       </div>
 
       <p className={`px-3 py-1.5 text-[11px] text-lynq-muted ${browserExercise ? "mt-2" : "border-t border-lynq-border"}`}>{fmt(props.rowsSql ? messages.repl.playgroundFooter : messages.repl.simulated, { interval: props.syncInterval })}</p>
+
+      {browserExercise && (loadError || queued || syncing === 'engine') && (
+        <div role={loadError ? 'alert' : undefined} data-load-status=""
+          className="sticky bottom-3 z-30 mx-auto mt-2 flex max-w-full items-center gap-3 rounded-lg border border-lynq-border bg-lynq-surface px-3 py-2 text-xs shadow-lg">
+          {loadError ? <>
+            <span className="min-w-0 break-words text-status-failed">{loadError}</span>
+            <button type="button" onClick={session.retry} className="min-h-9 shrink-0 rounded-md border border-lynq-border px-3 font-medium hover:border-lynq-primary focus-visible:outline-2 focus-visible:outline-lynq-primary">{ui('Retry')}</button>
+          </> : <span aria-hidden={!queued} role={queued ? 'status' : undefined} className="text-kind-hub">
+            <span aria-hidden className="mr-1 inline-block animate-spin">↻</span>{queued ? ui('Opening SQLite…') : r.loadingEngine}
+          </span>}
+        </div>
+      )}
 
       <Tour
         steps={steps}

@@ -487,3 +487,19 @@ html > body[data-scroll-locked] {
 @media (prefers-reduced-motion: reduce) {
   .cmp-row, .cmp-caret { transition: none; }
 }
+
+/* Playground, before React is there (components/repl/arrival.ts): the offer of the visitor's
+   language, and the example's rows and nodes hidden in place for a saved session or a preset link. */
+[data-offer='en'] [data-offer-link='en'],
+[data-offer='ko'] [data-offer-link='ko'],
+[data-offer='ja'] [data-offer-link='ja'],
+[data-offer='zh'] [data-offer-link='zh'],
+[data-offer='es'] [data-offer-link='es'],
+[data-offer='de'] [data-offer-link='de'],
+[data-offer='fr'] [data-offer-link='fr'],
+[data-offer='pt'] [data-offer-link='pt'] { display: inline !important; }
+[data-hold-note] { display: none; }
+[data-hold='session'] [data-workbench] > *, [data-hold='preset'] [data-cluster] > * { visibility: hidden; }
+[data-hold] #beta-sample { display: none; }
+[data-hold='session'] [data-hold-note='session'], [data-hold='preset'] [data-hold-note='preset'] { display: block; visibility: visible; }
+[data-playground] [aria-busy='true'] { cursor: progress; opacity: 0.6; }

@@ -13,6 +13,7 @@ import { gridStorage, type GridCell, type GridColumn, type GridEntry, type GridM
 import { CustomerWorkloads, type CustomerWorkloadRow } from './customer-workloads';
 import { SAMPLE_CUSTOMER, SampleRun, type SampleProgress } from './sample-run';
 import { useCustomerApp } from './customer-app';
+import { useHydrated } from './use-hydrated';
 
 const PAGE_SIZE = 12;
 const control = 'rounded-md px-2.5 py-1.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-lynq-primary disabled:opacity-40';
@@ -45,7 +46,8 @@ type Props = {
   observed: ObservedWorkloads;
   workloads: CustomerWorkloadRow[];
   nodes: RenderedNode[];
-  mutate: (request: GridMutation) => GridResult;
+  /** `done` gets the result: at once, or when the table that is still opening is open. */
+  mutate: (request: GridMutation, done: (result: GridResult) => void) => void;
   open: (name: string, receipt: string) => Promise<CustomerResponse>;
   onOpened?: (id: string) => void;
 };
@@ -104,10 +106,12 @@ export function CustomerWorkbench({ catalog, inspect, loaded, mappedTable, ident
   const cellButton = useRef<HTMLElement>(null);
   const resumeSample = useRef<HTMLButtonElement>(null);
   const [sampleAt, setSampleAt] = useState<number>();
-  const [sampleHidden, setSampleHidden] = useState(() => {
+  const hydrated = useHydrated();
+  const [sampleDismissed, setSampleHidden] = useState(() => {
     try { return typeof window !== 'undefined' && localStorage.getItem(samplePreference) === '1'; }
     catch { return false; }
   });
+  const sampleHidden = hydrated && sampleDismissed;
   const names = new Set(catalog.map((entry) => entry.name));
   const mappingChanged = workspace && workspace.mapped !== mappedTable && mapped;
   const wanted = workspace?.tabs ?? (initial ? [initial] : []);
@@ -258,11 +262,13 @@ export function CustomerWorkbench({ catalog, inspect, loaded, mappedTable, ident
     };
   }
 
-  function save(request: GridMutation, success?: string) {
-    const result = mutate(request);
-    setError(result.error);
-    setNotice(result.wrote && !result.error ? success : undefined);
-    return result.wrote && !result.error;
+  function save(request: GridMutation, success?: string, then?: () => void) {
+    mutate(request, (result) => {
+      const saved = result.wrote && !result.error;
+      setError(result.error);
+      setNotice(saved ? success : undefined);
+      if (saved) then?.();
+    });
   }
 
   function startDraft() {
@@ -308,12 +314,12 @@ export function CustomerWorkbench({ catalog, inspect, loaded, mappedTable, ident
     event.preventDefault();
     if (!draft) return;
     const values = Object.entries(draft.values).map(([column, value]) => ({ column, value }));
-    if (save({ kind: 'insert', table: draft.table, values, version: draft.version }, ui('Row inserted.'))) {
+    save({ kind: 'insert', table: draft.table, values, version: draft.version }, ui('Row inserted.'), () => {
       setInsert(undefined);
       // The next render reads the actual rows, including SQLite defaults.
       setPage(Math.floor(records.length / PAGE_SIZE));
       requestAnimationFrame(() => addRow.current?.focus({ preventScroll: true }));
-    }
+    });
   }
 
   function cancelEdit() {
@@ -328,25 +334,28 @@ export function CustomerWorkbench({ catalog, inspect, loaded, mappedTable, ident
     const { row, column, version, cell } = currentEdit;
     const old = row.cells[column];
     if (old.storage === cell.storage && old.value === cell.value) return cancelEdit();
-    if (save({ kind: 'update', table: tableName, row, column: columns[column].name, value: cell, version }, ui('Cell saved.'))) {
+    save({ kind: 'update', table: tableName, row, column: columns[column].name, value: cell, version }, ui('Cell saved.'), () => {
       setEdit(undefined);
       requestAnimationFrame(() => cellButton.current?.focus({ preventScroll: true }));
-    }
+    });
   }
 
-  function writeBoolean(record: GridRecord, index: number, enabled: boolean) {
+  function writeBoolean(record: GridRecord, index: number, enabled: boolean, then?: () => void) {
     if (!table || !tableName) return;
     select(record, index);
     clearEditor();
-    return save({ kind: 'update', table: tableName, row: record, column: columns[index].name, version: table.version,
-      value: { storage: 'integer', value: enabled ? '1' : '0' } });
+    save({ kind: 'update', table: tableName, row: record, column: columns[index].name, version: table.version,
+      value: { storage: 'integer', value: enabled ? '1' : '0' } }, undefined, then);
   }
 
   function toggleSample(enabled: boolean) {
     if (!canChangeSample || !sampleRow) return false;
     setPage(Math.floor(records.indexOf(sampleRow) / PAGE_SIZE));
-    const wrote = !!writeBoolean(sampleRow, sampleColumn, enabled);
-    if (wrote && enabled) setSampleAt(configurationId ?? 0);
+    let wrote = false;
+    writeBoolean(sampleRow, sampleColumn, enabled, () => {
+      wrote = true;
+      if (enabled) setSampleAt(configurationId ?? 0);
+    });
     return wrote;
   }
 
@@ -398,7 +407,8 @@ export function CustomerWorkbench({ catalog, inspect, loaded, mappedTable, ident
   const message = !loaded ? ui('Opening SQLite…') : loadError ? ui('Could not read {table}: {error}', { table: tableName ?? '', error: loadError }) :
     !tableName ? ui('Open a table from the catalog, or create one in the terminal.') : ui('This table has no rows.');
   return (
-    <div className="grid min-w-0 overflow-hidden rounded-xl border border-lynq-border bg-lynq-surface md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+    <div data-workbench="" className="relative grid min-w-0 overflow-hidden rounded-xl border border-lynq-border bg-lynq-surface md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+      {!loaded && <p data-hold-note="session" className="absolute px-3.5 py-6 text-sm text-lynq-muted">{ui('Opening SQLite…')}</p>}
       <section aria-label={ui('Database rows')} className="min-w-0 border-b border-lynq-border md:border-r md:border-b-0">
         <div className="flex min-h-[56px] flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
           <h2 className="flex items-center gap-2 text-sm font-semibold"><Database size={16} className="text-lynq-primary" aria-hidden /> {ui('Database')}</h2>
@@ -549,7 +559,7 @@ export function CustomerWorkbench({ catalog, inspect, loaded, mappedTable, ident
             <span>{ui('Delete {name}?', { name: remove.label })}</span>
             <button type="button" className={`${secondary} text-status-failed`}
               onClick={() => {
-                if (save({ kind: 'delete', table: remove.table, row: remove.row, version: remove.version }, ui('Row deleted.'))) setRemove(undefined);
+                save({ kind: 'delete', table: remove.table, row: remove.row, version: remove.version }, ui('Row deleted.'), () => setRemove(undefined));
               }}>{ui('Confirm delete')}</button>
             <button type="button" className={secondary} onClick={clearEditor}>{ui('Cancel')}</button>
           </div>

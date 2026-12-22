@@ -408,7 +408,7 @@ export function ClusterOverview({ observed, groups, highlighted, anchor, onSelec
 
   function podLanes(node?: string) {
     return (
-      <div className={grid}>
+      <div className={`${grid} ${node !== undefined && primary.length ? 'min-h-11' : ''}`}>
         {slots.map((group, index) => (
           <div key={group?.key ?? `slot-${index}`} className="min-w-0 space-y-1.5 px-1.5">
             {group?.pods.filter((pod) => node === undefined ? !pod.node : pod.node === node).map((pod) => resource(group, 'Pod', pod))}
@@ -428,6 +428,8 @@ export function ClusterOverview({ observed, groups, highlighted, anchor, onSelec
             <h3 className="text-xs font-semibold">{ui('Logical resources')}</h3>
             <p className="font-mono text-[10px] text-lynq-muted">{CUSTOMER_NAMESPACE}</p>
           </div>
+          {/* Until the cluster has started: the line of its other namespaces, and below its node. */}
+          {!topology.nodes.length && <p aria-hidden className="invisible mt-1 text-[11px]">–</p>}
           {topology.namespaces.some(({ name }) => name !== CUSTOMER_NAMESPACE) && (
             <details className="relative z-[3] mt-1 pl-1.5">
               <summary className="w-fit cursor-pointer rounded bg-lynq-surface px-1 text-[11px] text-lynq-muted">{ui('Other namespaces')}</summary>
@@ -445,8 +447,8 @@ export function ClusterOverview({ observed, groups, highlighted, anchor, onSelec
           </section>
         </section>
 
-        <section data-topology-boundary="" aria-label={ui('Compute')} className={`${band} mt-6 flex flex-col pt-2`}>
-          <div className="order-last flex items-center justify-between gap-1 pt-2">
+        <section data-topology-boundary="" aria-label={ui('Compute')} className={`${band} mt-6 flex flex-col pt-2 ${primary.length ? 'min-h-[162px]' : ''}`}>
+          <div className="order-last mt-auto flex items-center justify-between gap-1 pt-2">
             <h3 className="relative z-[3] pl-1.5 text-xs font-semibold">{ui('Compute')}</h3>
             <span className="font-mono text-[10px] text-lynq-muted">{topology.nodes.length} node · {topology.pods.length} Pods</span>
           </div>

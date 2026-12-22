@@ -7,9 +7,9 @@ import { en, type ReplMessages } from '@/lib/i18n/playground/en';
 import { engineFingerprint, engineLoaded, loadEngine, loadSync, type RenderedNode, type RenderResult } from '@/lib/lynq-engine';
 import type { ObservedWorkloads } from '@/lib/sim/customer-workloads';
 import { decodeDatabase, encodeDatabase, writePlaygroundCase, type PlaygroundCase } from '@/lib/sim/playground-case';
-import { openSqlite, type GridMutation, type SqliteTable } from '@/lib/sim/sqlite';
+import { openSqlite, type GridEntry, type GridMutation, type GridResult, type InspectedTable, type SqliteTable } from '@/lib/sim/sqlite';
 import { initialState, isActive, SimStore, type DemoDatasource, type FileName, type Files, type Row, type Schema, type State, type View } from '@/lib/sim/customers';
-
+import { SESSION_KEY } from './arrival';
 
 interface Line {
   id: number;
@@ -44,6 +44,16 @@ export interface Dataset {
   hub: string;
 }
 
+/**
+ * The example's table as SQLite answered it at build, and the query Lynq's engine ran on it: what
+ * the Playground shows and syncs from until both are here (scripts/render-examples.mjs).
+ */
+export interface TableSnapshot {
+  catalog: GridEntry[];
+  inspected: Record<string, InspectedTable>;
+  query: string;
+}
+
 export interface ReplActivity {
   command?: string;
   view: View;
@@ -67,6 +77,7 @@ export interface SessionProps {
    * and syncs through the engine's lynqSync: Lynq's own query, run on that table.
    */
   rowsSql?: string;
+  snapshot?: TableSnapshot;
   syncInterval: string;
   variant: 'hero' | 'full';
   /** Lines the demo types by itself until a visitor takes over (hero only). */
@@ -85,7 +96,6 @@ export interface SessionProps {
 }
 
 const FILES: FileName[] = ['lynqform.yaml', 'lynqhub.yaml'];
-const SESSION_KEY = 'lynq-playground-session-v1';
 /** A Playground session kept in this browser: the SQLite file and both manifests. */
 interface SavedSession {
   db: string;
@@ -153,10 +163,10 @@ const help = (m: ReplMessages, live?: ObservedWorkloads) => [
 /**
  * The state and commands of a Lynq session, for any layout (the landing hero, the Playground
  * workspace). The table and cluster are simulated; every object comes from Lynq's engine —
- * prerendered at build for the example, rendered in the browser (WebAssembly, loaded on first
- * need) once a row or a manifest is new.
+ * prerendered at build for the example, rendered in the browser (WebAssembly, loaded on the
+ * visitor's first action) once a row or a manifest is new.
  */
-export function useLynqSession({ schema, seed, prerendered, files, presets, rowsSql, variant, script, datasource = 'mysql', onScriptComplete, onActivity, onDemoEvent, onEdit, beforeCommand, messages, getObservedWorkloads }: SessionProps) {
+export function useLynqSession({ schema, seed, prerendered, files, presets, rowsSql, snapshot, variant, script, datasource = 'mysql', onScriptComplete, onActivity, onDemoEvent, onEdit, beforeCommand, messages, getObservedWorkloads }: SessionProps) {
   const m = messages ?? en.repl;
   const full = variant === 'full';
   const sqlite = full && !!rowsSql;
@@ -176,7 +186,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
     }
     return st;
   }, [seed, files, schema, prerendered, rowKey]);
-  const [sim] = useState(() => new SimStore(schema, seeded));
+  const [sim] = useState(() => new SimStore(schema, seeded, sqlite && !!snapshot));
   const arrivalPreset = useRef<string | null | undefined>(undefined);
   const view = useSyncExternalStore(sim.subscribe, sim.getSnapshot, sim.getSnapshot);
 
@@ -214,6 +224,10 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
   // table settles, not when the engine arrives: a waiter that still saw it would queue itself again
   // on a settled promise, forever, as microtasks that starve the engine's download.
   const tableLoading = useRef<Promise<void> | null>(null);
+  // An action that waits for the table, and a table or engine that did not load (retry() tries again).
+  const [queued, setQueued] = useState(false);
+  const [loadError, setLoadError] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
   const tableLifetime = useRef<AbortSignal | undefined>(undefined);
   // The latest `run`, for SQL that waited for the table.
   const runRef = useRef<(line: string) => void>(() => {});
@@ -255,6 +269,34 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
     setLines((ls) => [...ls, ...arr.map((t) => ({ id: lineId.current++, kind, text: t }))].slice(-400));
   }, []);
 
+  /**
+   * Seed rows are prerendered through the example's LynqForm and every preset's: the engine loads
+   * only for a row or a manifest the build did not see.
+   */
+  const fromBuild = useCallback(
+    (rows: Row[], applied: Files): RenderResult | undefined => {
+      const form = applied['lynqform.yaml'];
+      const pre =
+        applied['lynqhub.yaml'] !== files['lynqhub.yaml'] ? undefined : form === files['lynqform.yaml'] ? prerendered : presets?.find((p) => p.yaml === form)?.nodes;
+      if (!pre) return;
+      const nodes: RenderedNode[] = [];
+      const inactive: string[] = [];
+      const names = new Set<string>();
+      for (const r of rows) {
+        if (!isActive(r[schema.activeColumn])) {
+          inactive.push(r.id);
+          continue;
+        }
+        const node = pre[rowKey(r)];
+        if (!node || names.has(node.name)) return;
+        nodes.push(node);
+        names.add(node.name);
+      }
+      return { nodes, inactive };
+    },
+    [schema, prerendered, files, presets, rowKey],
+  );
+
   /** Lynq's render of the table through the applied manifests. */
   const renderAll = useCallback(
     async (rows: Row[], applied: Files): Promise<RenderResult> => {
@@ -262,40 +304,30 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       // query (lynqSync). The browser cluster only receives the result of this sync.
       const table = sim.table;
       if (table) {
-        if (!engineLoaded()) setSyncing('engine');
+        if (!engineLoaded()) {
+          // The build's nodes are the engine's only while Lynq's query still answers with rows the
+          // build saw. An activate value other than 0 or 1 is for the engine to judge.
+          const built = snapshot && rows.every((r) => /^[01]$/.test(r[schema.activeColumn] ?? '')) && fromBuild(rows, applied);
+          if (built && (JSON.parse(table.query(snapshot.query)) as { rows?: unknown[] }).rows?.length === rows.length) return { ...built, query: snapshot.query } as RenderResult;
+          setSyncing('engine');
+        }
         const sync = await loadSync();
         return sync({ hub: applied['lynqhub.yaml'], forms: [applied['lynqform.yaml']], namespace: schema.namespace }, table.query);
       }
-      // Seed rows are prerendered through the example's LynqForm and every preset's: the engine
-      // loads only for a row or a manifest the build did not see.
-      const form = applied['lynqform.yaml'];
-      const pre =
-        applied['lynqhub.yaml'] !== files['lynqhub.yaml'] ? undefined : form === files['lynqform.yaml'] ? prerendered : presets?.find((p) => p.yaml === form)?.nodes;
-      if (pre) {
-        const nodes: RenderedNode[] = [];
-        const inactive: string[] = [];
-        const names = new Set<string>();
-        let complete = true;
-        for (const r of rows) {
-          if (!isActive(r[schema.activeColumn])) {
-            inactive.push(r.id);
-            continue;
-          }
-          const node = pre[rowKey(r)];
-          if (!node || names.has(node.name)) complete = false;
-          else {
-            nodes.push(node);
-            names.add(node.name);
-          }
-        }
-        if (complete) return { nodes, inactive };
-      }
+      const built = fromBuild(rows, applied);
+      if (built) return built;
       setSyncing('engine');
       const render = await loadEngine();
       return render({ hub: applied['lynqhub.yaml'], forms: [applied['lynqform.yaml']], records: rows, namespace: schema.namespace });
     },
-    [sim, schema, prerendered, files, presets, rowKey],
+    [sim, schema, snapshot, fromBuild],
   );
+
+  const fail = useCallback((e: unknown) => {
+    const text = fmt(m.engineFailed, { error: e instanceof Error ? e.message : String(e) });
+    push('err', text);
+    setLoadError(text);
+  }, [push, m]);
 
   const runSync = useCallback(async () => {
     const request = ++syncRequest.current;
@@ -304,6 +336,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       const before = sim.getSnapshot().nodes;
       const res = await sim.sync(renderAll);
       if (!res || request !== syncRequest.current) return;
+      if (sim.table) setLoadError(undefined);
       const after = sim.getSnapshot();
       if (!res.error) onDemoEvent?.({ type: 'reconciled', before, nodes: after.nodes });
       // Say once (and again when it changes) what the hub ran on the table.
@@ -333,11 +366,11 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       }
       activity.current?.({ view: sim.getSnapshot() });
     } catch (e) {
-      push('err', fmt(m.engineFailed, { error: e instanceof Error ? e.message : String(e) }));
+      fail(e);
     } finally {
       if (request === syncRequest.current && !pendingSync.current) setSyncing('idle');
     }
-  }, [sim, renderAll, push, m, onDemoEvent]);
+  }, [sim, renderAll, push, fail, m, onDemoEvent]);
 
   const scheduleSync = useCallback(
     (delay: number) => {
@@ -397,13 +430,31 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
     }
   }, [onDemoEvent, push, scheduleSync]);
 
-  const editGrid = useCallback((mutation: GridMutation) => {
-    const result = sim.sql(mutation);
-    if (result.statement) push('sql', result.statement);
-    reportSql(result);
-    activity.current?.({ command: result.statement, view: sim.getSnapshot() });
-    return result;
-  }, [push, reportSql, sim]);
+  /** Runs `action` now, or once the table that is still opening is open, unless a reset came first. */
+  const whenOpen = useCallback((action: () => void) => {
+    const opening = tableLoading.current;
+    if (!opening) return action();
+    const resetId = sim.getSnapshot().resetId;
+    const lifetime = tableLifetime.current;
+    setQueued(true);
+    void opening.then(() => {
+      setQueued(false);
+      if (sim.table && resetId === sim.getSnapshot().resetId && !lifetime?.aborted) action();
+    });
+  }, [sim]);
+
+  const editGrid = useCallback((mutation: GridMutation, done: (result: GridResult) => void) => {
+    const waited = !!tableLoading.current;
+    whenOpen(() => {
+      // An edit made on the build's copy of the table has no version of this one yet.
+      const version = waited ? sim.table?.inspect(mutation.table)?.version ?? mutation.version : mutation.version;
+      const result = sim.sql({ ...mutation, version });
+      if (result.statement) push('sql', result.statement);
+      reportSql(result);
+      activity.current?.({ command: result.statement, view: sim.getSnapshot() });
+      done(result);
+    });
+  }, [push, reportSql, sim, whenOpen]);
 
   const fileArg = (t: string): FileName | null => {
     const f = t.split(/\s+/)[1] as FileName | undefined;
@@ -417,11 +468,12 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       if (!t) return;
       const isSql = sqlRe.test(t);
       if (isSql && tableLoading.current) {
-        const resetId = sim.getSnapshot().resetId;
-        const lifetime = tableLifetime.current;
-        void tableLoading.current.then(() => {
-          if (resetId === sim.getSnapshot().resetId && !lifetime?.aborted) runRef.current(line);
-        });
+        whenOpen(() => runRef.current(line));
+        return;
+      }
+      if (isSql && sqlite && !sim.table) {
+        push('sql', t);
+        push('err', 'ERROR: SQLite is not ready.');
         return;
       }
       beforeHook.current?.(t);
@@ -491,7 +543,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       }
       done();
     },
-    [push, sim, reset, scheduleSync, m, sqlRe, reportSql, getObservedWorkloads, sqlite, datasource],
+    [push, sim, reset, scheduleSync, m, sqlRe, reportSql, getObservedWorkloads, sqlite, datasource, whenOpen],
   );
   useEffect(() => {
     runRef.current = run;
@@ -558,13 +610,21 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
   };
 
 
-  // The full playground loads the engine up front: visitors there are about to change things.
-  useEffect(() => {
-    if (full) void loadEngine().catch(() => undefined);
-  }, [full]);
+  /**
+   * The engine is 5 MB, and the example's first syncs are answered from the build: it downloads on
+   * the visitor's first click or key, not when the page opens. A sync that needs it sooner loads it,
+   * and reports a failure; this only gives it a head start.
+   */
+  const warmUp = useCallback(() => void loadEngine().catch(() => undefined), []);
 
-  // The Playground's table: SQLite, from the session kept in this browser or from rows.sql. Once
-  // the engine is here too, one sync reads it with Lynq's query, so the cluster comes from it.
+  const retry = () => {
+    setLoadError(undefined);
+    if (sim.table) void runSync();
+    else setAttempt((n) => n + 1);
+  };
+
+  // The Playground's table: SQLite, from the session kept in this browser or from rows.sql. Once it
+  // is open, one sync reads it with Lynq's query, so the cluster comes from it.
   useEffect(() => {
     if (!sqlite || !rowsSql) return;
     // Read the committed destination once. The workspace can rewrite the query before
@@ -610,12 +670,12 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
         if (tableLoading.current === pending) tableLoading.current = null;
       });
     tableLoading.current = pending;
-    Promise.all([opened, loadEngine()])
+    opened
       .then(() => {
         if (!lifetime.signal.aborted) void runSync();
       })
       .catch((e: unknown) => {
-        if (!lifetime.signal.aborted) push('err', fmt(m.engineFailed, { error: e instanceof Error ? e.message : String(e) }));
+        if (!lifetime.signal.aborted) fail(e);
       });
     return () => {
       window.removeEventListener('pagehide', savePendingSession);
@@ -627,9 +687,9 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
         attached.close();
       }
     };
-    // once: the table outlives every render
+    // once per attempt: the table outlives every render
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     const el = logRef.current;
@@ -654,7 +714,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
   return {
     m, full, schema, sim, view, lines, setLines, mode, typing, input, setInput, syncing, fresh, leaving,
     hovered, setHovered, editing, setEditing, historyRef: history, historyAtRef: historyAt, logRef, inputRef, run, typeInto, takeOver,
-    saveFile, saveEdit, push, scheduleSync, editGrid, exportCase, restoreCase,
+    saveFile, saveEdit, push, scheduleSync, editGrid, exportCase, restoreCase, queued, loadError, retry, warmUp,
     /** The prompt SQL lines are shown with, and what counts as SQL. */
     sqlPrompt: sqlite || datasource === 'sqlite' ? 'sqlite>' : datasource === 'postgresql' ? 'lynq_demo=>' : 'mysql>', sqlRe,
   };
