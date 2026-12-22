@@ -11,7 +11,7 @@
 #   KEEP=0 website/scripts/capture/capture.sh     # also delete the cluster afterwards
 #   LYNQ_VERSION=1.1.23 …                         # pin a chart version (default: latest)
 #   KIND_IMAGE=kindest/node:v1.33.0 …              # node image for a new cluster (default: v1.34.0)
-#   ONLY="troubleshoot rollout" …                  # run some parts: hero, troubleshoot, rollout, restart, dashboard, namespaces, hooks
+#   ONLY="troubleshoot rollout" …                  # run some parts: hero, troubleshoot, rollout, restart, dashboard, namespaces, hooks, customer
 #   LYNQ_IMAGE=ghcr.io/k8s-lynq/lynq:dev …         # install ./chart with a locally built image instead (make docker-build IMG=…)
 #
 # The dashboard part screenshots the Lynq Dashboard (light and dark) into
@@ -431,6 +431,81 @@ until_ok 300 bash -c "! kubectl --context $CTX -n $NS2 get lynqnode acme-web"
 # The lynq.sh/ labels are on the Job, not its pods: read the logs through the Job.
 kn hk-08-farewell-logs logs "$(k -n "$NS2" get jobs -l lynq.sh/node=acme-web,lynq.sh/hook-id=farewell -o name)"
 kn hk-09-delete-events get events --field-selector involvedObject.name=acme-web --sort-by=.lastTimestamp
+fi
+
+# --- customer: one SaaS customer from sign-up to leaving (blog: kubernetes-environment-per-customer) ---
+# Needs a chart with lifecycle hooks (1.2.1 or later).
+if run customer; then
+NS2=saas
+CX="$ROOT/examples/customer-lifecycle"
+log "customer lifecycle scenario in namespace $NS2"
+nodes_ready() { # nodes_ready beta-app gamma-app ...: exactly these LynqNodes exist, all Ready
+  [[ "$(k -n "$NS2" get lynqnodes -o jsonpath='{range .items[*]}{.metadata.name}={.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}' | sort | xargs)" == "$(printf '%s=True\n' "$@" | sort | xargs)" ]]
+}
+root_sql() { k -n "$DB_NS" exec -i deploy/mysql -- mysql -h127.0.0.1 -uroot -p"$DB_PASSWORD" 2>/dev/null; }
+# Like sc, in the saas database instead of lynq_demo.
+saas() {
+  local name="$1" stmt="$2"; log "sql $stmt"
+  k -n "$DB_NS" exec deploy/mysql -- mysql -h127.0.0.1 -uroot -p"$DB_PASSWORD" -vvv saas -e "$stmt" 2>/dev/null >"$OUT/$name.txt"
+}
+rolled_out() { [[ "$(k -n "$NS2" get lynqform app -o jsonpath='{.metadata.generation}/{.status.rollout.targetGeneration}/{.status.rollout.phase}')" == "$1/$1/Complete" ]]; }
+
+k delete namespace "$NS2" --ignore-not-found --wait >/dev/null
+for c in acme beta gamma; do k delete namespace "customer-$c" --ignore-not-found --wait >/dev/null; done
+root_sql <<<'DROP DATABASE IF EXISTS saas; DROP DATABASE IF EXISTS customer_acme; DROP DATABASE IF EXISTS customer_beta; DROP DATABASE IF EXISTS customer_gamma;'
+root_sql <"$CX/rows.sql"
+k apply -f "$ROOT/examples/namespace-per-customer/rbac.yaml" >/dev/null
+k create namespace "$NS2" >/dev/null
+k -n "$NS2" create secret generic mysql-credentials --from-literal=password="$DB_PASSWORD" >/dev/null
+k -n "$NS2" apply -f "$CX/exports.yaml" -f "$CX/lynqhub.yaml" -f "$CX/lynqform.yaml" -f "$CX/lynqform-worker.yaml" >/dev/null
+until_ok 400 nodes_ready beta-app gamma-app gamma-worker
+until_ok 120 rolled_out 1
+kn cl-01-get-nodes get lynqnodes
+
+# Sign-up.
+saas cl-02-insert-acme "INSERT INTO customers (id, plan) VALUES ('acme', 'free');"
+until_ok 120 k -n "$NS2" get lynqnode acme-app
+kn cl-03-wait-ready wait --for=condition=Ready lynqnode/acme-app --timeout=5m
+kn cl-04-get-acme-node get lynqnode acme-app
+kn cl-05-events events --for lynqnode/acme-app
+kc cl-06-get-acme get resourcequota,networkpolicy,deployment,service -n customer-acme
+kn cl-07-migrate-logs logs "$(k -n "$NS2" get jobs -l lynq.sh/node=acme-app,lynq.sh/hook-id=migrate -o name)"
+
+# Free to Pro: the quota and the replicas change in place, and the worker's LynqNode appears.
+saas cl-08-plan-pro "UPDATE customers SET plan = 'pro' WHERE id = 'acme';"
+until_ok 240 has customer-acme deployment/web '{.status.readyReplicas}' 2
+until_ok 240 nodes_ready acme-app acme-worker beta-app gamma-app gamma-worker
+kc cl-09-get-acme-pro get resourcequota,deployment -n customer-acme
+kn cl-10-get-nodes-pro get lynqnodes
+
+# Pro to Free, for another customer: the worker goes and the quota shrinks around the running app.
+saas cl-11-plan-free "UPDATE customers SET plan = 'free' WHERE id = 'gamma';"
+until_ok 240 has customer-gamma deployment/web '{.spec.replicas}/{.status.readyReplicas}' 1/1
+until_ok 240 nodes_ready acme-app acme-worker beta-app gamma-app
+kc cl-12-get-gamma-free get resourcequota,deployment -n customer-gamma
+
+# The next version, for every customer.
+capture cl-13-apply-version "sed 's/nginx:1.27/nginx:1.28/' lynqform.yaml | kubectl apply -n $NS2 -f -" -- \
+  k -n "$NS2" apply -f <(sed 's/nginx:1.27/nginx:1.28/' "$CX/lynqform.yaml")
+until_ok 120 has "$NS2" lynqform/app '{.status.rollout.updatingNodes}' 2
+kn cl-14-get-form-in-progress get lynqform app
+images() { kc "$1" get deployments -A -l "lynq.sh/node-namespace=$NS2" -o 'custom-columns=NAMESPACE:.metadata.namespace,NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image,READY:.status.readyReplicas'; }
+until_ok 600 rolled_out 2
+until_ok 120 nodes_ready acme-app acme-worker beta-app gamma-app
+kn cl-15-get-form-complete get lynqform app
+kn cl-16-jobs get jobs -L lynq.sh/node,lynq.sh/hook-id --sort-by=.status.startTime
+images cl-17-images
+
+# Leaving: export, cleanup, then the database.
+saas cl-18-deactivate-acme "UPDATE customers SET active = FALSE WHERE id = 'acme';"
+until_ok 400 bash -c "! kubectl --context $CTX -n $NS2 get lynqnode acme-app"
+until_ok 240 nodes_ready beta-app gamma-app
+capture cl-19-leaving-events "kubectl get events -n $NS2 --field-selector involvedObject.name=acme-app --sort-by=.lastTimestamp | tail -5" -- \
+  bash -c "kubectl --context $CTX get events -n $NS2 --field-selector involvedObject.name=acme-app --sort-by=.lastTimestamp | tail -5"
+kn cl-20-export-logs logs "$(k -n "$NS2" get jobs -l lynq.sh/node=acme-app,lynq.sh/hook-id=export -o name)"
+kn cl-21-drop-logs logs "$(k -n "$NS2" get jobs -l lynq.sh/node=acme-app,lynq.sh/hook-id=drop-database -o name)"
+until_ok 120 bash -c "! kubectl --context $CTX get namespace customer-acme"
+kc cl-22-namespaces get namespaces -L lynq.sh/node -l lynq.sh/node-namespace="$NS2"
 fi
 
 # meta.json labels every capture on the site; output from an unreleased build must not relabel them.

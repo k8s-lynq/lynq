@@ -1,0 +1,8 @@
+$ kubectl get jobs -L lynq.sh/node,lynq.sh/hook-id --sort-by=.status.startTime -n saas
+NAME                                  STATUS     COMPLETIONS   DURATION   AGE   NODE        HOOK-ID
+acme-app-preapply-migrate-5d84a314    Complete   1/1           3s         40s   acme-app    migrate
+beta-app-preapply-migrate-34dd420b    Complete   1/1           3s         40s   beta-app    migrate
+beta-app-postapply-smoke-34dd420b     Complete   1/1           4s         29s   beta-app    smoke
+acme-app-postapply-smoke-5d84a314     Complete   1/1           3s         27s   acme-app    smoke
+gamma-app-preapply-migrate-dcaef68f   Complete   1/1           3s         24s   gamma-app   migrate
+gamma-app-postapply-smoke-dcaef68f    Complete   1/1           19s        20s   gamma-app   smoke

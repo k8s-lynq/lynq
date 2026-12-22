@@ -1,0 +1,2 @@
+$ kubectl wait --for=condition=Ready lynqnode/acme-app --timeout=5m -n saas
+lynqnode.operator.lynq.sh/acme-app condition met

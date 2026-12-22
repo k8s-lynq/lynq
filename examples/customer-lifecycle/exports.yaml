@@ -1,0 +1,9 @@
+# Where the export hook writes each leaving customer's data.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: exports
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: { storage: 1Gi }

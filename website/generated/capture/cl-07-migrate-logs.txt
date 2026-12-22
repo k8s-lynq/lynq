@@ -1,0 +1,2 @@
+$ kubectl logs job.batch/acme-app-preapply-migrate-ea10124b -n saas
+customer_acme is ready

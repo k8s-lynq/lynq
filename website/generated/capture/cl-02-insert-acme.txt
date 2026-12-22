@@ -1,0 +1,7 @@
+--------------
+INSERT INTO customers (id, plan) VALUES ('acme', 'free')
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+
+Bye

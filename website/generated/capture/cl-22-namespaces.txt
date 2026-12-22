@@ -1,0 +1,4 @@
+$ kubectl get namespaces -L lynq.sh/node -l lynq.sh/node-namespace=saas
+NAME             STATUS   AGE     NODE
+customer-beta    Active   3m12s   beta-app
+customer-gamma   Active   3m12s   gamma-app

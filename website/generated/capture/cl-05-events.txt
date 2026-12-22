@@ -1,0 +1,9 @@
+$ kubectl events --for lynqnode/acme-app -n saas
+LAST SEEN         TYPE     REASON                      OBJECT              MESSAGE
+8s                Normal   HookStarted                 LynqNode/acme-app   PreApply hook 'migrate' started (Job acme-app-preapply-migrate-ea10124b, attempt 1)
+5s                Normal   HookSucceeded               LynqNode/acme-app   PreApply hook 'migrate' succeeded (Job acme-app-preapply-migrate-ea10124b, attempt 1)
+5s                Normal   TemplateAppliedSuccess      LynqNode/acme-app   Successfully applied LynqForm 'app' (generation: 1). All 5 resources reconciled successfully (4 changed, 3 ready). Hub: customers, LynqNode UID: acme, Namespace: saas. All resources are now in desired state.
+4s (x2 over 5s)   Normal   TemplateResourcesApplying   LynqNode/acme-app   Applying resources from LynqForm 'app' (generation: 1). Reconciling 5 total resources: 1 Deployment(s), 1 Service(s), 1 NetworkPolicy(ies), 1 Namespace(s), 1 Manifest(s). Hub: customers, LynqNode UID: acme, Namespace: saas. Resources will be applied in dependency order with readiness checks.
+4s                Normal   HookStarted                 LynqNode/acme-app   PostApply hook 'smoke' started (Job acme-app-postapply-smoke-ea10124b, attempt 1)
+4s                Normal   TemplateAppliedSuccess      LynqNode/acme-app   Successfully applied LynqForm 'app' (generation: 1). All 5 resources reconciled successfully (1 changed, 5 ready). Hub: customers, LynqNode UID: acme, Namespace: saas. All resources are now in desired state.
+1s                Normal   HookSucceeded               LynqNode/acme-app   PostApply hook 'smoke' succeeded (Job acme-app-postapply-smoke-ea10124b, attempt 1)

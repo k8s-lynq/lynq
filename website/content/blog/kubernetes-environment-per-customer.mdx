@@ -1,0 +1,234 @@
+---
+title: Run a Kubernetes environment for every SaaS customer, from sign-up to cancellation
+seoTitle: "Provision a Kubernetes environment per SaaS customer"
+description: "Follow one SaaS customer on Kubernetes: sign-up, a plan change, an app upgrade and leaving. Each step is a database change, with the real cluster output."
+date: 2026-12-22
+author: Lynq Team
+tags: [multi-tenancy, provisioning, hooks]
+draft: true
+---
+{/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "customer") */}
+
+When your sign-up code saves a customer's row, Lynq creates that customer's environment on its next
+sync. It changes the environment when the row changes, and removes it when the customer leaves.
+
+This post follows one customer, acme, through all of it on a real cluster:
+
+```mermaid
+flowchart TB
+    signup([acme signs up]) -->|"INSERT a row"| row[("customers table: acme, free")]
+    row -->|"next sync"| migrate["Job creates acme's database"]
+    migrate --> free["customer-acme: quota, network policy, 1 web pod"]
+    free -->|"plan = 'pro'"| pro["customer-acme: larger quota, 2 web pods, a worker"]
+    pro -->|"new image in the LynqForm"| next["customer-acme: the next version"]
+    next -->|"active = FALSE"| export["Job exports acme's data"]
+    export --> remove["Namespace and everything in it removed"]
+    remove --> done(["Job drops acme's database"])
+    class row row
+    class free,pro,next k8s
+    class migrate,export key
+```
+
+| What happens to acme | What your app or team changes | What Lynq does |
+|---|---|---|
+| Signs up | Inserts a row | Prepares a database, creates the environment, tests it |
+| Moves to Pro | Updates `plan` | Raises the quota and replicas, adds a worker |
+| Gets the next version | Changes the image in the LynqForm | Updates every customer, two at a time |
+| Leaves | Sets `active` to false | Exports the data, removes the environment, drops the database |
+
+## What Each Customer Gets
+
+The table has one row per customer. The `pro_customers` view lists the ones on Pro:
+
+<RepoFile path="examples/customer-lifecycle/rows.sql" />
+
+One LynqForm describes the environment. Every customer gets a namespace named `customer-` and their
+id. It holds a quota sized by plan, a network policy, the app and its Service. The app is a plain
+nginx here; replace it with your own:
+
+<RepoFile path="examples/customer-lifecycle/lynqform.yaml" />
+
+`dependIds` sets the order: the namespace, then the quota and the network policy, then the app, then
+its Service. The `hooks` are Jobs that Lynq runs around those resources. They run in the `saas`
+namespace, next to the LynqForm, so the network policy lets that namespace in for the smoke test.
+
+The Pro worker is a second, smaller LynqForm:
+
+<RepoFile path="examples/customer-lifecycle/lynqform-worker.yaml" />
+
+Two LynqHubs read the database every 30 seconds. `customers` reads the table and `pro-customers`
+reads the view:
+
+<RepoFile path="examples/customer-lifecycle/lynqhub.yaml" />
+
+To run it yourself, start with a cluster that has Lynq and the MySQL from the
+[Quick Start](/docs/quickstart). Then load the table and apply the files from
+`examples/customer-lifecycle`:
+
+```bash
+kubectl exec -i -n lynq-demo deploy/mysql -- mysql -uroot -plynq-demo-password < rows.sql
+
+kubectl create namespace saas
+kubectl create secret generic mysql-credentials -n saas --from-literal=password=lynq-demo-password
+kubectl apply -f ../namespace-per-customer/rbac.yaml
+kubectl apply -n saas -f exports.yaml -f lynqhub.yaml -f lynqform.yaml -f lynqform-worker.yaml
+```
+
+`rbac.yaml` lets Lynq manage ResourceQuotas, which its own role does not include. `exports.yaml` is
+the volume the export Job writes to.
+
+Lynq creates one LynqNode per customer and LynqForm. `beta` is on Free, and `gamma` is on Pro and has
+a worker:
+
+<Captured name="cl-01-get-nodes" />
+
+## Acme Signs Up
+
+Your sign-up code inserts the row:
+
+<Captured name="cl-02-insert-acme" />
+
+On the next sync the `customers` LynqHub creates the LynqNode `acme-app`. Its events show the order:
+the `migrate` Job prepares acme's database, Lynq applies the five resources, and the `smoke` Job
+opens the app through its Service:
+
+<CapturedEvents name="cl-05-events" />
+
+Lynq applies nothing until `migrate` succeeds. The Job's log names the database it prepared:
+
+<Captured name="cl-07-migrate-logs" />
+
+Acme now has an environment of their own, with the Free quota and one web pod:
+
+<Captured name="cl-06-get-acme" />
+
+## Tell Acme Their Environment Is Ready
+
+A LynqNode is Ready once all its resources are Ready and the `smoke` Job has succeeded. Your sign-up
+page can wait for that condition before it sends acme to their environment:
+
+<Captured name="cl-03-wait-ready" />
+
+An application reads the same condition through the Kubernetes API, with permission to get
+LynqNodes in `saas`. `kubectl get` shows the resources in the `READY` and `DESIRED` columns and the
+Jobs in `HOOK`:
+
+<Captured name="cl-04-get-acme-node" />
+
+To send a welcome email at this point, add a `postApply` Job after `smoke`. `postApply` runs after
+every change to the environment, so the Job needs to check whether the email was already sent.
+
+## Acme Upgrades to Pro
+
+Your billing code changes the plan:
+
+<Captured name="cl-08-plan-pro" />
+
+Lynq updates the environment in place. The quota is larger, the app has two pods, and the worker
+runs next to it:
+
+<Captured name="cl-09-get-acme-pro" />
+
+The worker has its own LynqNode, `acme-worker`, because acme is now in the `pro_customers` view:
+
+<Captured name="cl-10-get-nodes-pro" />
+
+A customer who signs up on Pro gets both LynqNodes at once. Lynq retries the worker until the
+customer's namespace exists, so a sign-up page for Pro waits for both to be Ready.
+
+A plan change is a change to the environment, so `migrate` and `smoke` run again. The statements in
+`migrate` are written to be repeated: `IF NOT EXISTS` and `INSERT IGNORE` leave acme's data as it is.
+
+Moving to a smaller plan works the same way. Here `gamma` goes from Pro to Free:
+
+<Captured name="cl-11-plan-free" />
+
+Their worker is removed, and the app is back to one pod under the Free quota:
+
+<Captured name="cl-12-get-gamma-free" />
+
+## Every Customer Gets the Next Version
+
+The app's image is in the LynqForm, so one change to it reaches every customer:
+
+<Captured name="cl-13-apply-version" />
+
+`maxSkew: 2` in the LynqForm lets at most two customers change at a time:
+
+<Captured name="cl-14-get-form-in-progress" />
+
+A customer counts as updated when their app is Ready and `smoke` has succeeded. Then the next one
+starts:
+
+<Captured name="cl-15-get-form-complete" />
+
+Each customer's `migrate` Job finished before their new pods started, and each `smoke` Job ran
+after:
+
+<Captured name="cl-16-jobs" />
+
+All three customers run the new version:
+
+<Captured name="cl-17-images" />
+
+The same limit covers new customers and row changes. With `maxSkew: 2`, a sign-up during an update
+waits for a free slot. [Roll out a LynqForm change](/blog/rollout-lynqform-change) shows how to put a
+deadline on an update and how to fix one that stops.
+
+## Acme Leaves
+
+When acme cancels, your code sets their row to inactive:
+
+<Captured name="cl-18-deactivate-acme" />
+
+Lynq runs `export`, removes the environment once the export has succeeded, and then runs
+`drop-database`:
+
+<Captured name="cl-19-leaving-events" />
+
+Acme's app keeps running until the export finishes. Close their access in your application before you
+change the row, so that the export has their last changes.
+
+The export is in the `exports` volume:
+
+<Captured name="cl-20-export-logs" />
+
+`drop-database` reads why the LynqNode was removed. It drops the database when the customer's row was
+deactivated or deleted, and keeps it in every other case, such as a LynqForm that someone removed.
+Acme's row was deactivated:
+
+<Captured name="cl-21-drop-logs" />
+
+The namespaces of the other customers are unchanged:
+
+<Captured name="cl-22-namespaces" />
+
+Deactivating several customers in one statement removes each of their environments in the same way.
+To keep a namespace or a volume after a customer leaves, set `deletionPolicy: Retain` on it.
+[Provision a namespace per customer](/blog/namespace-per-customer) shows that, and what happens when
+the namespace already exists.
+
+## What Stays in Your Hands
+
+- **Sign-up, billing and plans.** Your application decides them and writes the result to the row.
+- **Customer data.** Your Jobs create, migrate, export and delete it. Lynq runs each Job and waits for
+  its result.
+- **Database access for the app.** Give each customer's app its own credentials, for example with
+  External Secrets Operator.
+- **Network isolation.** The LynqForm creates the NetworkPolicy, and your cluster's network plugin
+  enforces it. Add your ingress controller's namespace to the policy when you publish the app.
+- **Resources outside Kubernetes.** DNS records and managed databases go through
+  [ExternalDNS](/docs/integrations/external-dns), [Crossplane](/docs/integrations/crossplane) or a
+  hook Job.
+- **Review of a change.** Lynq applies a row change on the next sync, within `syncInterval`. Control who
+  can write to the table.
+- **Pausing a customer.** A customer's environment is either running or removed. Lynq has no paused
+  state in between.
+
+Helm fits better when a person installs and changes a few customers by hand, and Argo CD
+ApplicationSet fits better when the customer list lives in Git and every change is reviewed. See
+[Lynq vs Helm](/compare/helm) and [Lynq vs ApplicationSet](/compare/argocd-applicationset).
+
+[Developer sandboxes](/examples/developer-sandboxes) applies the same pattern to developer accounts,
+with an Ingress and TLS for each one. To try a template on your own rows first, open the
+[Playground](/playground).

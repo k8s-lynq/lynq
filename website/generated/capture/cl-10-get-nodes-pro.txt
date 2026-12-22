@@ -1,0 +1,7 @@
+$ kubectl get lynqnodes -n saas
+NAME           UID     FORM     READY   DESIRED   SKIPPED   CONFLICTED   CONDITIONS   HOOK     AGE
+acme-app       acme    app      5       5                   False        Reconciled   Synced   39s
+acme-worker    acme    worker   1       1                   False        Reconciled            9s
+beta-app       beta    app      5       5                   False        Reconciled   Synced   99s
+gamma-app      gamma   app      5       5                   False        Reconciled   Synced   99s
+gamma-worker   gamma   worker   1       1                   False        Reconciled            99s
