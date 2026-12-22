@@ -1,7 +1,7 @@
 ---
 title: "개발자 샌드박스 환경"
 description: "계정 테이블을 읽어 개발자 계정마다 Kubernetes 샌드박스를 만듭니다. 계정이 생기면 만들고, 요금제가 바뀌면 업데이트하고, 계정이 해지되면 삭제합니다."
-source: "7cf632e5c1aa"
+source: "31d3f969eb2d"
 ---
 <ExampleStage id="start" />
 
@@ -117,3 +117,4 @@ kubectl get deployment acct-1234abc-api -n sandbox-acct-1234abc \
 - [정책](/docs/concepts/policies): `deletionPolicy`, `creationPolicy`, `conflictPolicy`.
 - [라이프사이클 훅](/docs/concepts/lifecycle-hooks): 계정의 샌드박스를 제거하기 전후에 실행하는 Job.
 - [데이터소스 설정](/docs/guides/datasource): 데이터베이스 뷰를 허브의 데이터소스로 쓰기.
+- [고객별 네임스페이스 만들기](/blog/namespace-per-customer): 같은 패턴을 단계별로 따라 하는 튜토리얼.

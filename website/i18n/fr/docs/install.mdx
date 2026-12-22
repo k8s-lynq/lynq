@@ -1,7 +1,7 @@
 ---
 title: "Installation"
 description: "Installez Lynq sur un cluster Kubernetes avec Helm (recommandé), Kustomize ou depuis les sources. Vérification, configuration, montée de version et désinstallation comprises."
-source: "3afb7eb04fe0"
+source: "d5c35e93b304"
 ---
 Installez Lynq sur un cluster de production ou de préproduction avec Helm, Kustomize ou depuis les sources. Pour l’essayer d’abord sur un cluster kind local, suivez le [Démarrage rapide](/docs/quickstart).
 
@@ -69,6 +69,8 @@ La marche à suivre dépend de votre cluster :
 | Lynq 1.2.1 ou antérieur déjà en place | Vérifiez [qui émet le certificat après la montée de version](/docs/upgrade#cert-manager-is-optional). Ne désinstallez pas cert-manager avant la montée de version. |
 
 Il s’agit ici du certificat des webhooks de Lynq lui-même. Si vos LynqForms créent des Ingress dont les certificats viennent de cert-manager, comme dans [Domaines personnalisés](/examples/custom-domains), il vous faut toujours cert-manager pour ceux-là.
+
+Pour savoir pourquoi Lynq se passe désormais de cert-manager et comment la migration a été testée, lisez [Lynq n’a plus besoin de cert-manager](/blog/lynq-without-cert-manager).
 
 ### Depuis les sources [#from-source]
 

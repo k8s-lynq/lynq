@@ -1,7 +1,7 @@
 ---
 title: "보안"
 description: "Lynq를 안전하게 운영하는 방법. 데이터소스 인증 정보를 Secret에 보관하고, 오퍼레이터 RBAC과 감사 로그를 설정하고, 네임스페이스, NetworkPolicy, ResourceQuota로 LynqNode를 격리합니다."
-source: "dc7726a67b77"
+source: "e1562666cfab"
 ---
 ## 보안 체크리스트 [#security-checklist]
 
@@ -270,6 +270,8 @@ spec:
       spec:
         # ... deployment spec
 ```
+
+MySQL 테이블로 이 구성을 단계별로 만들어 보려면 [고객별 네임스페이스 만들기](/blog/namespace-per-customer)를 따라 해 보세요.
 
 #### 공유 네임스페이스와 레이블 [#shared-namespace-with-labels]
 

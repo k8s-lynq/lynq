@@ -1,7 +1,7 @@
 ---
 title: "为什么用 Lynq"
 description: "Lynq 把数据库里每个启用的行变成一套 Kubernetes 资源，并保持同步。本页介绍它解决什么问题、适合哪些场景、不做哪些事。"
-source: "02a5e45ae6ab"
+source: "e2201e9c0979"
 ---
 
 Lynq 是一个 Kubernetes Operator：数据库里每启用一行，它就部署一套 Kubernetes 资源，并持续调谐。插入一行，资源随之创建；修改这一行，资源跟着更新；停用或删除这一行，资源随之清理。你不用自己写控制器。
@@ -47,6 +47,8 @@ UPDATE customers SET active = FALSE WHERE id = 'delta';                         
 
 Lynq 可以和 GitOps 搭配使用：集群级配置（Operator、CRD、策略）放在 Git 里，逐行变化的资源交给 Lynq。参见 [Argo CD](/docs/integrations/argocd) 和 [Flux](/docs/integrations/flux)。
 
+按客户部署资源这件事到底该不该交给基础设施，可以看[业务逻辑可以交给基础设施吗？](/blog/business-logic-in-infrastructure)里的讨论。
+
 ## Lynq 不做什么？ [#what-does-lynq-not-do]
 
 - **靠轮询，不做变更捕获（CDC）**：LynqHub 每隔 `syncInterval` 读取一次表或视图，因此最多过一个间隔就能发现变更。参见[配置数据源](/docs/guides/datasource)。
@@ -67,3 +69,5 @@ Lynq 可以和 GitOps 搭配使用：集群级配置（Operator、CRD、策略�
 ## 下一步 [#next]
 
 想先在一次性集群里看看效果，可以[在浏览器里试用 Lynq](/docs/try)；想在自己的电脑上运行，请看[快速开始](/docs/quickstart)。
+
+想了解这个项目的由来，请看[我为什么做 Lynq](/blog/why-i-built-lynq)。

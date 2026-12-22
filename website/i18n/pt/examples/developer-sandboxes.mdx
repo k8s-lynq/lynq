@@ -1,7 +1,7 @@
 ---
 title: "Sandboxes para devs"
 description: "Uma sandbox no Kubernetes por conta de desenvolvedor, a partir de uma tabela de contas: criada quando a conta abre, atualizada quando o plano muda e excluída no encerramento."
-source: "7cf632e5c1aa"
+source: "31d3f969eb2d"
 ---
 <ExampleStage id="start" />
 
@@ -117,3 +117,4 @@ kubectl get deployment acct-1234abc-api -n sandbox-acct-1234abc \
 - [Políticas](/docs/concepts/policies): `deletionPolicy`, `creationPolicy` e `conflictPolicy`.
 - [Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks): rode um Job antes ou depois de remover a sandbox de uma conta.
 - [Configuração da fonte de dados](/docs/guides/datasource): uma view do banco como fonte do hub.
+- [Um namespace por cliente](/blog/namespace-per-customer): o mesmo padrão em um tutorial passo a passo.

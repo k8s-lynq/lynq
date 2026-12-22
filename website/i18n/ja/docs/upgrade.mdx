@@ -1,7 +1,7 @@
 ---
 title: "アップグレード"
 description: "Helm またはマニフェスト（Kustomize、kubectl）で Lynq をアップグレードする手順です。前後の確認事項、ロールバック、1.2.0 から 1.3.1 までの変更点も説明します。"
-source: "67b0f7540d59"
+source: "0d687488c207"
 ---
 アップグレードで入れ替わるのは、3つの CRD とコントローラーの Deployment です。LynqHub、LynqForm、LynqNode と、LynqNode が作成したリソースはそのまま残り、新しいコントローラーが引き継いでリコンサイルします。`lynq.sh/applied-hash` が一致するので、ほとんどのリソースは適用し直されません。
 
@@ -379,7 +379,7 @@ kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.1/config/p
 
 ## 1.1.23 から 1.2.0 へのアップグレード [#upgrading-from-11x-to-120]
 
-Kubernetes の最小バージョンは v1.28 のままです。ここでは、1.1.23 の運用に影響する変更を、プルリクエストへのリンク付きで説明します。それより前の 1.1.x からアップグレードする場合は、1.1.23 までの [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md) も読んでください。たとえば `progressDeadlineSeconds` は、1.1.23 より前では効果がありませんでした。`LynqFormRolloutFailed` アラートも 1.1.23 で追加されています。
+Kubernetes の最小バージョンは v1.28 のままです。ここでは、1.1.23 の運用に影響する変更を、プルリクエストへのリンク付きで説明します。それより前の 1.1.x からアップグレードする場合は、1.1.23 までの [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md) も読んでください。たとえば `progressDeadlineSeconds` は、1.1.23 より前では効果がありませんでした。`LynqFormRolloutFailed` アラートも 1.1.23 で追加されています。リリースの概要は [Lynq 1.2：PostgreSQL と SQLite のデータソースに対応](/blog/lynq-1-2-postgresql-sqlite)にまとめています。
 
 ### LynqHub の CRD：PostgreSQL と SQLite [#lynqhub-crd-postgresql-and-sqlite]
 

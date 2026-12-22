@@ -1,7 +1,7 @@
 ---
 title: "Hooks de ciclo de vida"
 description: "Rode um Job antes ou depois de aplicar uma mudança em um LynqNode, e antes ou depois de limpar seus recursos: migrations, smoke tests e remoção do que está fora do cluster."
-source: "3762ad4f80fd"
+source: "9c07e23d9477"
 ---
 {/* Design: docs/design/lifecycle-hooks.md */}
 
@@ -65,6 +65,8 @@ do LynqNode e mais estas:
 | `.hook.id` | O `id` do hook |
 | `.hook.revision` | A revisão para a qual o hook roda (hooks de apply) ou o UID do LynqNode (hooks de exclusão) |
 | `.deleteReason` | Por que o LynqNode está sendo excluído: `row-deleted`, `deactivated`, `form-unlinked` ou `manual`, quando o LynqHub não registrou um motivo (um `kubectl delete`, ou a exclusão do próprio LynqHub). Vazio nos hooks de apply |
+
+Para ver os eventos e os Jobs do LynqForm acima em um cluster, leia o [artigo sobre hooks de ciclo de vida](/blog/introducing-lifecycle-hooks#what-does-it-look-like-on-a-cluster).
 
 ## O que acontece quando um hook falha? [#what-happens-when-a-hook-fails]
 

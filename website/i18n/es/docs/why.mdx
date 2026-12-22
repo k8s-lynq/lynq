@@ -1,7 +1,7 @@
 ---
 title: "Por qué Lynq"
 description: "Lynq convierte cada fila activa de tu base de datos en un conjunto de recursos de Kubernetes y los mantiene sincronizados. Qué problema resuelve, cuándo te conviene y qué no hace."
-source: "02a5e45ae6ab"
+source: "e2201e9c0979"
 ---
 
 {/* Written from website/POSITIONING.md. Limits verified against api/v1 and internal/datasource. */}
@@ -49,6 +49,8 @@ En [Arquitectura](/docs/concepts/how-it-works) se explican los controladores y e
 
 Lynq convive bien con GitOps: deja en Git la configuración del clúster (operadores, CRD, políticas) y que Lynq gestione lo que hay por cada fila. Consulta [Argo CD](/docs/integrations/argocd) y [Flux](/docs/integrations/flux).
 
+[¿Está bien delegar la lógica de negocio en la infraestructura?](/blog/business-logic-in-infrastructure) analiza si crear recursos por cliente debe ser tarea de la infraestructura.
+
 ## ¿Qué no hace Lynq? [#what-does-lynq-not-do]
 
 - **Consulta la tabla periódicamente, no captura cambios.** Cada hub lee su tabla o vista cada `syncInterval`, así que un cambio se detecta dentro de ese intervalo. Consulta [Configurar una fuente de datos](/docs/guides/datasource).
@@ -69,3 +71,5 @@ Lynq convive bien con GitOps: deja en Git la configuración del clúster (operad
 ## Siguientes pasos [#next]
 
 Míralo en acción en un clúster desechable con [Prueba Lynq en el navegador](/docs/try), o sigue el [inicio rápido](/docs/quickstart) en tu máquina.
+
+Para saber cómo empezó el proyecto, lee [Por qué creé Lynq](/blog/why-i-built-lynq).

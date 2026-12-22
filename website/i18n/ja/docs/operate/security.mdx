@@ -1,7 +1,7 @@
 ---
 title: "セキュリティガイド"
 description: "Lynq を安全に運用する方法。Secret によるデータソースの認証情報の管理、オペレーターの RBAC、監査ログ、Namespace・NetworkPolicy・ResourceQuota による LynqNode ごとの分離を説明します。"
-source: "dc7726a67b77"
+source: "e1562666cfab"
 ---
 ## セキュリティチェックリスト [#security-checklist]
 
@@ -270,6 +270,8 @@ spec:
       spec:
         # ... deployment spec
 ```
+
+MySQL のテーブルをもとにこの構成を作る手順は、[顧客ごとの Namespace を作る](/blog/namespace-per-customer)で説明しています。
 
 #### Namespace を共有してラベルで分ける [#shared-namespace-with-labels]
 

@@ -1,7 +1,7 @@
 ---
 title: "策略"
 description: "用 Lynq 的四种策略控制资源生命周期：CreationPolicy、DeletionPolicy、ConflictPolicy 和 PatchStrategy。"
-source: "295a295f4c9a"
+source: "5f78d15309a7"
 ---
 Lynq 用四种策略控制受管资源的创建、更新和删除，在 LynqForm 的 spec 中按资源设置。
 
@@ -243,3 +243,4 @@ lynqnode_degraded_status{reason="ResourceConflicts"}
 - [策略组合示例](/docs/guides/policy-recipes)：带图示的完整示例
 - [忽略指定字段](/docs/guides/field-ignore)：调谐时忽略指定字段
 - [依赖](/docs/concepts/dependencies)：`skipOnDependencyFailure` 和依赖失败时的处理
+- [Kubernetes 资源生命周期的 5 个坑](/blog/managing-resource-lifecycle)：五个问题，以及避开每个问题的 Lynq 策略

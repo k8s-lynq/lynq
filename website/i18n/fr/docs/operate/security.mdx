@@ -1,7 +1,7 @@
 ---
 title: "Sécurité"
 description: "Sécuriser une installation de Lynq : identifiants des sources de données dans des Secrets, RBAC de l’opérateur, journaux d’audit et isolation de chaque LynqNode par namespace, NetworkPolicy et ResourceQuota."
-source: "dc7726a67b77"
+source: "e1562666cfab"
 ---
 ## Liste de contrôle [#security-checklist]
 
@@ -270,6 +270,8 @@ spec:
       spec:
         # ... deployment spec
 ```
+
+Pour mettre cela en place pas à pas à partir d’une table MySQL, suivez [Un namespace par client](/blog/namespace-per-customer).
 
 #### Namespace partagé avec labels [#shared-namespace-with-labels]
 

@@ -6,7 +6,7 @@ author: Tim Kang
 tags:
   - Infrastructure
   - Platform Engineering
-source: "3dc6f236f3ce"
+source: "25631074dda1"
 ---
 “限流算业务逻辑，还是算基础设施？”
 
@@ -199,7 +199,7 @@ Uber 的限流策略由各服务团队自己定义，Istio 的 AuthorizationPoli
 
 和 Uber 的 GRL 是同一个模式：业务定义，基础设施执行。
 
-SaaS 开发者只需要往数据库里插入一行数据，不需要懂 Kubernetes。
+SaaS 开发者只需要往数据库里插入一行数据，不需要懂 Kubernetes。插入这行数据的也可以是 AI Agent。我实际试过，过程写在 [AI Agent 时代，基础设施该怎么变？](/blog/ai-agent-era-infrastructure)里。
 <br />
 冲突策略、删除策略这些安全机制，在基础设施层统一生效。每个租户的资源都以完全相同的方式部署，不会因为手工操作而产生漂移。
 
