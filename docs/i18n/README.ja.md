@@ -1,4 +1,4 @@
-<!-- source: 55c11be97890 -->
+<!-- source: 375ed95cba34 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
@@ -21,7 +21,14 @@ Lynq が用意します。データベースの有効な行ごとに、専用の
 
 </div>
 
-https://github.com/user-attachments/assets/7f922d91-f023-449c-9d0e-dc5c6ea0eb3c
+<a href="https://lynq.sh/playground">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="../images/readme-still-dark.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="../images/readme-still-light.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="../images/readme-loop-dark.webp">
+    <img src="../images/readme-loop-light.webp" width="838" alt="左に customers テーブル、右に Kubernetes。omega の行が有効な間、Lynq は omega-web という名前の LynqNode、Deployment、Service を維持している。行を無効にすると、3つとも削除する。">
+  </picture>
+</a>
 
 ## 心当たりはありませんか？
 

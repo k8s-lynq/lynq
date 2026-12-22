@@ -1,6 +1,6 @@
-// Renders a paper cut-out video to a file, for places that cannot play it (the README):
+// Renders a paper cut-out video to a file, for places that cannot play it (a GitHub page):
 //   npm run visuals:paper -- <id> [locale]   → <id>[-<locale>].mp4 in the system's temporary folder
-// A locale renders with website/i18n/<locale>/video.json, for the translated READMEs.
+// A locale renders with website/i18n/<locale>/video.json.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

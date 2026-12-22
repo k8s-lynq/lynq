@@ -61,7 +61,7 @@ const diff = (a, b) => {
     return i < 0;
   });
 };
-const links = (prose) => sorted([...prose.matchAll(/(?:\]\(|href="|src=")([^)"\s]+)/g)].map((m) => m[1]));
+const links = (prose) => sorted([...prose.matchAll(/(?:\]\(|href="|src(?:set)?=")([^)"\s]+)/g)].map((m) => m[1]));
 const components = (prose) => [...prose.matchAll(/<\/?([A-Z]\w+)/g)].map((m) => m[0]);
 const spans = (prose) => new Set([...prose.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]));
 const ids = (prose) => [...prose.matchAll(/\b(?:id|name|path|kind|part)="([^"]+)"/g)].map((m) => m[1]);

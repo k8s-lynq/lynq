@@ -1,4 +1,4 @@
-<!-- source: 55c11be97890 -->
+<!-- source: 375ed95cba34 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
@@ -21,7 +21,14 @@ supprimée quand la ligne disparaît.
 
 </div>
 
-https://github.com/user-attachments/assets/be07e402-7095-4e7f-b81c-c7d32a36a050
+<a href="https://lynq.sh/playground">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="../images/readme-still-dark.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="../images/readme-still-light.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="../images/readme-loop-dark.webp">
+    <img src="../images/readme-loop-light.webp" width="838" alt="À gauche, la table customers ; à droite, Kubernetes. Tant que la ligne omega est active, Lynq maintient un LynqNode, un Deployment et un Service nommés omega-web. Quand la ligne est désactivée, Lynq les supprime.">
+  </picture>
+</a>
 
 ## Ça vous dit quelque chose ?
 

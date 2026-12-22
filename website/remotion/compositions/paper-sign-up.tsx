@@ -1,5 +1,5 @@
 // A customer signs up; what builds their workspace? Told from the desk of whoever has to design it:
-// the script grows into a machine, and one Lynq card replaces it. The README links a rendered copy (npm run visuals:paper).
+// the script grows into a machine, and one Lynq card replaces it.
 import { interpolate, staticFile } from 'remotion';
 import { sec } from '../kit';
 import { Customer, Form, LynqCard, Paper, PaperScene, Part, Person, SHADOW, Space, Stroke, Word, ink, mix, ramp, useStopFrame, type Pose } from '../paper';

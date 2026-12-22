@@ -20,9 +20,14 @@ and removes the stack when the row goes away.
 
 </div>
 
-<!-- Rendered with `npm run visuals:paper -- paper-sign-up` in website/. GitHub plays only attached files:
-     after changing the video, attach it to a pull request comment and put the new address here. -->
-https://github.com/user-attachments/assets/813c7dbc-f757-4366-a85e-f88c99b4d84a
+<a href="https://lynq.sh/playground">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/readme-still-dark.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/readme-still-light.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-loop-dark.webp">
+    <img src="docs/images/readme-loop-light.webp" width="838" alt="A customers table on the left, Kubernetes on the right. While the omega row is active, Lynq keeps a LynqNode, a Deployment and a Service named omega-web. When the row is switched off, Lynq removes them.">
+  </picture>
+</a>
 
 ## Sound familiar?
 

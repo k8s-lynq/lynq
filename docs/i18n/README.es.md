@@ -1,4 +1,4 @@
-<!-- source: 55c11be97890 -->
+<!-- source: 375ed95cba34 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
@@ -21,7 +21,14 @@ y lo elimina cuando la fila desaparece.
 
 </div>
 
-https://github.com/user-attachments/assets/5f75f7c6-fff7-4ad5-9780-77e4474cc67e
+<a href="https://lynq.sh/playground">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="../images/readme-still-dark.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="../images/readme-still-light.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="../images/readme-loop-dark.webp">
+    <img src="../images/readme-loop-light.webp" width="838" alt="A la izquierda, la tabla customers; a la derecha, Kubernetes. Mientras la fila omega está activa, Lynq mantiene un LynqNode, un Deployment y un Service llamados omega-web. Al desactivarla, Lynq los elimina.">
+  </picture>
+</a>
 
 ## ¿Te suena?
 
