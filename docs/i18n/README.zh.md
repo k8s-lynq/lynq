@@ -1,14 +1,13 @@
-<!-- source: 55c11be97890 -->
+<!-- source: 5666fefb4093 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
 
 # Lynq
 
-### 客户刚注册，谁来给他们搭好运行环境？
+### 根据数据库中的行部署 Kubernetes 资源
 
-交给 Lynq。数据库里每启用一行，它就部署一套独立的 Kubernetes 资源；<br>
-停用或删除这一行，资源随之清理。
+Lynq 是一个 Kubernetes Operator。数据库中每启用一行，Lynq 就按模板部署一套资源；行或模板有变更时同步更新，停用或删除该行后清理整套资源。
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/lynq)](https://artifacthub.io/packages/search?repo=lynq)
@@ -21,9 +20,16 @@
 
 </div>
 
-https://github.com/user-attachments/assets/d9fc6e7f-e7b9-4bbb-9f27-a14ab04e09b9
+<a href="https://lynq.sh/playground">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme:dark)" srcset="../images/readme-still-dark.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="../images/readme-still-light.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="../images/readme-loop-dark.webp">
+    <img src="../images/readme-loop-light.webp" width="100%" alt="左侧是 customers 表，右侧是 Kubernetes。omega 这一行启用时，Lynq 会维护名为 omega-web 的 LynqNode、Deployment 和 Service；停用后，Lynq 会将它们删除。">
+  </picture>
+</a>
 
-## 这些场景，你遇到过吗？
+## 使用 Lynq 后的变化
 
 | 现在 | 用 Lynq |
 |---|---|
@@ -31,7 +37,7 @@ https://github.com/user-attachments/assets/d9fc6e7f-e7b9-4bbb-9f27-a14ab04e09b9
 | 换一个镜像标签，得挨个客户循环更新一遍。 | 改一个模板。[maxSkew](https://lynq.sh/docs/reference/lynqform) 控制同时更新多少套。 |
 | 客户几个月前就退订了，Pod 还在跑。 | 停用那一行，Lynq 就会[清理整套资源](https://lynq.sh/docs/concepts/policies)。 |
 
-Lynq 是一个 Kubernetes Operator。除了客户环境，预览分支、开发者沙箱等，只要每个都对应数据库里的一行，都可以这样管理。
+预览分支、开发者沙箱等也可以这样管理，只要每一个都对应数据库里的一行。
 
 ## 示例
 

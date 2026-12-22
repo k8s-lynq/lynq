@@ -1,14 +1,14 @@
-<!-- source: 55c11be97890 -->
+<!-- source: 5666fefb4093 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
 
 # Lynq
 
-### Ein Kunde registriert sich. Und wer richtet seinen Stack ein?
+### Kubernetes-Ressourcen aus Datenbankzeilen bereitstellen
 
-Lynq. Jede aktive Zeile in deiner Datenbank bekommt ihren eigenen Kubernetes-Stack.<br>
-Fällt die Zeile weg, entfernt Lynq auch den Stack.
+Lynq ist ein Kubernetes-Operator. Für jede aktive Zeile legt er aus deinem Template einen Stack an
+und übernimmt Änderungen an Zeilen und Templates. Wird die Zeile deaktiviert oder gelöscht, entfernt er den Stack.
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/lynq)](https://artifacthub.io/packages/search?repo=lynq)
@@ -21,9 +21,16 @@ Fällt die Zeile weg, entfernt Lynq auch den Stack.
 
 </div>
 
-https://github.com/user-attachments/assets/9b82c724-08e1-4e75-af5b-58c770a45d99
+<a href="https://lynq.sh/playground">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme:dark)" srcset="../images/readme-still-dark.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="../images/readme-still-light.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="../images/readme-loop-dark.webp">
+    <img src="../images/readme-loop-light.webp" width="100%" alt="Links die Tabelle customers, rechts Kubernetes. Solange die Zeile omega aktiv ist, gibt es dank Lynq einen LynqNode, ein Deployment und einen Service namens omega-web. Wird die Zeile deaktiviert, entfernt Lynq alle drei.">
+  </picture>
+</a>
 
-## Kommt dir das bekannt vor?
+## Was sich mit Lynq ändert
 
 | Heute | Mit Lynq |
 |---|---|
@@ -31,8 +38,8 @@ https://github.com/user-attachments/assets/9b82c724-08e1-4e75-af5b-58c770a45d99
 | Für ein neues Image-Tag läuft eine Schleife über alle Kunden. | Du änderst ein Template. [maxSkew](https://lynq.sh/docs/reference/lynqform) begrenzt, wie viele Stacks sich gleichzeitig aktualisieren. |
 | Ein Kunde ist seit Monaten weg. Seine Pods laufen immer noch. | Du deaktivierst die Zeile. Lynq [entfernt den Stack](https://lynq.sh/docs/concepts/policies). |
 
-Lynq ist ein Kubernetes-Operator. Er funktioniert genauso für Preview-Branches, Entwickler-Sandboxes
-und alles andere, wofür du eine Zeile in einer Tabelle hast.
+Das funktioniert genauso für Preview-Branches, Entwickler-Sandboxes und alles andere, wofür du eine
+Zeile in einer Tabelle hast.
 
 ## Beispiel
 

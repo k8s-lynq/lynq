@@ -1,14 +1,13 @@
-<!-- source: 55c11be97890 -->
+<!-- source: 5666fefb4093 -->
 <div align="center">
 
 <img src="../../website/public/logo.png" alt="Lynq" width="160">
 
 # Lynq
 
-### 顧客が登録した。その環境、誰が用意する？
+### データベースの行から Kubernetes リソースを作成する
 
-Lynq が用意します。データベースの有効な行ごとに、専用の Kubernetes リソース一式を作り、<br>
-行がなくなれば、リソースも片付けます。
+Lynq は Kubernetes オペレーターです。有効な行ごとにテンプレートからリソース一式を作成し、行やテンプレートが変わると変更を反映します。行が無効になるか削除されると、リソース一式も削除します。
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/lynq)](https://artifacthub.io/packages/search?repo=lynq)
@@ -21,9 +20,16 @@ Lynq が用意します。データベースの有効な行ごとに、専用の
 
 </div>
 
-https://github.com/user-attachments/assets/7f922d91-f023-449c-9d0e-dc5c6ea0eb3c
+<a href="https://lynq.sh/playground">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme:dark)" srcset="../images/readme-still-dark.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="../images/readme-still-light.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="../images/readme-loop-dark.webp">
+    <img src="../images/readme-loop-light.webp" width="100%" alt="左に customers テーブル、右に Kubernetes。omega の行が有効な間、Lynq は omega-web という名前の LynqNode、Deployment、Service を維持している。行を無効にすると、3つとも削除する。">
+  </picture>
+</a>
 
-## 心当たりはありませんか？
+## Lynq で変わること
 
 | これまで | Lynq なら |
 |---|---|
@@ -31,7 +37,7 @@ https://github.com/user-attachments/assets/7f922d91-f023-449c-9d0e-dc5c6ea0eb3c
 | イメージのタグを1つ変えるにも、全顧客分のループを回す。 | テンプレートを1か所変えるだけ。同時に更新する数は [maxSkew](https://lynq.sh/docs/reference/lynqform) で制限できます。 |
 | 何か月も前に解約した顧客の Pod が、まだ動いている。 | 行を無効にするだけ。その顧客の[リソースをまとめて片付けます](https://lynq.sh/docs/concepts/policies)。 |
 
-Lynq は Kubernetes オペレーターです。プレビュー環境や開発者用サンドボックスなど、1行ごとに管理するものなら何にでも使えます。
+プレビュー環境や開発者用サンドボックスなど、テーブルの1行で表せるものなら何にでも使えます。
 
 ## 使用例
 
