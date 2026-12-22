@@ -1,10 +1,9 @@
 'use client';
 
-import { useEffect, useReducer, useRef, useState } from 'react';
-import { cn } from '@/lib/cn';
+import { useEffect, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useT } from '@/components/i18n/locale';
-import { initialState, nextChange, reduce, viewOf } from './row-switch-lifecycle';
-import styles from './row-switch.module.css';
+import { initialState, nextChange, reduce, viewOf, type StackView } from './row-switch-lifecycle';
+import css from './row-switch.module.css';
 
 export interface RowSwitchCustomer {
   id: string;
@@ -14,322 +13,156 @@ export interface RowSwitchCustomer {
   node: string;
 }
 
-type Column = 'table' | 'head' | 'row' | 'hub' | 'form' | 'node' | 'deployment' | 'service';
-/** x, y: center at rest, for the first customer. size: scale at rest, which sets the depth. */
-type Place = { x: number; y: number; size: number; w: number; h: number };
-type Layout = Record<Column, Place> & { w: number; h: number; pitch: number };
+/*
+ * One customer's row, one line, one stack. The order and the timing are the recorded Playground
+ * run's (row-switch-lifecycle.ts); the drawing is an isometric SVG.
+ */
 
-const PERSPECTIVE = 1000;
-const TILT = -9;
-// More yaw than this moves a column over its neighbor and folds the lines between them.
-const YAW = 1.5;
-const PITCH = 1.4;
+const W = 300, D = 220, T = 58, GAP = 5;
+const [COS, SIN, FLAT, UP] = [0.788, 0.616, 0.559, 0.829];
+/** A point of the stack's own space, on the drawing. */
+const iso = (x: number, y: number, z = 0) => [x * COS + y * SIN, (y * COS - x * SIN) * FLAT - z * UP].map((n) => Math.round(n * 10) / 10);
+const face = (...points: [number, number, number][]) => points.map((p) => iso(...p).join()).join(' ');
+const TOP = face([0, 0, T], [W, 0, T], [W, D, T], [0, D, T]);
+const FRONT = face([0, D, T], [W, D, T], [W, D, 0], [0, D, 0]);
+const LEFT = face([0, 0, T], [0, D, T], [0, D, 0], [0, 0, 0]);
+const FLOOR = face([0, 0, 0], [W, 0, 0], [W, D, 0], [0, D, 0]);
+const on = (x: number, y: number, z: number) => iso(x, y, z).join(' ');
+const topText = `matrix(${COS} ${-SIN * FLAT} ${SIN} ${COS * FLAT} ${on(0, 0, T)})`;
+const frontText = `matrix(${COS} ${-SIN * FLAT} 0 ${UP} ${on(0, D, T)})`;
 
+function Slab({ kind, tone, state, level, name, label }: { kind?: string; tone: string; state: 'gone' | 'set' | 'up' | 'out'; level: number; name: string; label?: string }) {
+  return (
+    <g data-slab={tone} data-state={state} className={`${css.slab} ${css[tone]}`} style={{ '--level': `${-level * (T + GAP) * UP}px` } as CSSProperties}>
+      <polygon points={LEFT} className={css.left} /><polygon points={FRONT} className={css.front} /><polygon points={TOP} className={css.top} />
+      <text transform={topText} x="26" y="82" className={css.big}>{name}</text>
+      {kind ? <g transform={frontText}><text x="16" y="36" className={css.kind}>{kind}</text><text x={W - 16} y="36" textAnchor="end" className={css.state}>{label}</text></g> : null}
+    </g>
+  );
+}
+
+function Stack({ name, view, t }: { name: string; view: StackView | null; t: (s: string) => string }) {
+  const resource = (label?: string) => !label ? 'gone' : label === 'Deleting…' ? 'out' : label === '1/1 ready' || label === '1 endpoint' ? 'up' : 'set';
+  const waiting = !view || view.node === 'Waiting for sync';
+  const deployment = resource(view?.deployment);
+  return (
+    <>
+      <polygon points={FLOOR} className={css.floor} />
+      <polygon points={FLOOR} className={`${css.shadow} ${waiting ? css.none : ''}`} />
+      <Slab kind="LynqNode" tone="node" state={waiting ? 'gone' : 'up'} level={0} name={name} label={t(waiting ? 'Removing' : view.node)} />
+      <Slab kind="Deployment" tone="deployment" state={deployment} level={1} name={name} label={t(view?.deployment ?? 'Deleting…')} />
+      <Slab kind="Service" tone="service" state={resource(view?.service)} level={deployment === 'gone' ? 1 : 2} name={name} label={t(view?.service ?? 'Deleting…')} />
+    </>
+  );
+}
+
+const FAR = ['node', 'deployment', 'service'];
+interface Layout {
+  className: string; box: string; line: string; stack: string;
+  hub: [x: number, y: number]; form: [x: number, y: number]; below?: boolean;
+  /** The other active customers: their line, and where their stack stands. */
+  far: { line: string; at: string }[];
+}
 const WIDE: Layout = {
-  w: 1120, h: 556, pitch: 114,
-  table: { x: 164, y: 270, size: 1.36, w: 232, h: 376 },
-  head: { x: 164, y: 42, size: 1.36, w: 232, h: 34 },
-  row: { x: 164, y: 118, size: 1.4, w: 212, h: 38 },
-  hub: { x: 414, y: 196, size: 0.95, w: 108, h: 44 },
-  form: { x: 541, y: 196, size: 0.95, w: 90, h: 44 },
-  node: { x: 726, y: 118, size: 1.35, w: 128, h: 46 },
-  deployment: { x: 972, y: 94, size: 1.12, w: 226, h: 32 },
-  service: { x: 972, y: 142, size: 1.12, w: 226, h: 32 },
+  className: css.wide, box: '0 0 1120 600', line: 'M360,436 H470 C560,436 540,462 660,462', stack: 'translate(640 459) scale(1.25)',
+  hub: [456, 436], form: [566, 454], below: true,
+  // The second line runs between the first stack and the large one.
+  far: [{ line: 'M270,262 C520,262 470,151 562,151', at: 'translate(560 151) scale(0.46)' }, { line: 'M310,354 C470,354 520,315 640,245 L881,97', at: 'translate(880 97) scale(0.4)' }],
 };
-// One stack at a time, below the table. Lines leave the hub and the form downwards.
 const NARROW: Layout = {
-  w: 360, h: 508, pitch: 60,
-  table: { x: 130, y: 152, size: 1.2, w: 208, h: 241 },
-  head: { x: 130, y: 29, size: 1.2, w: 208, h: 34 },
-  row: { x: 130, y: 82, size: 1.25, w: 190, h: 45 },
-  hub: { x: 294, y: 338, size: 0.95, w: 108, h: 44 },
-  form: { x: 92, y: 338, size: 0.95, w: 90, h: 44 },
-  node: { x: 92, y: 444, size: 1.15, w: 128, h: 46 },
-  deployment: { x: 268, y: 422, size: 1, w: 158, h: 34 },
-  service: { x: 268, y: 466, size: 1, w: 158, h: 34 },
+  className: css.narrow, box: '0 0 360 590', line: 'M34,190 V452 Q34,500 78,504', stack: 'translate(64 506) scale(0.85)',
+  hub: [34, 228], form: [34, 268],
+  far: [{ line: 'M200,17 C212,17 214,22 227,22', at: 'translate(226 22) scale(0.2)' }, { line: 'M200,93 C240,93 245,88 279,88', at: 'translate(278 88) scale(0.2)' }],
 };
 
-type Port = 'left' | 'right' | 'top' | 'bottom';
-const OUT: Record<Port, [number, number]> = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
-
-/** Gives each card one matrix, then draws every line between the same projected points. */
-function place(scene: HTMLElement, layout: Layout, yaw: number, pitch: number, lift: number) {
-  const narrow = layout === NARROW;
-  const lens = new DOMMatrix();
-  lens.m34 = -1 / PERSPECTIVE;
-  const camera = new DOMMatrix().translate(layout.w / 2, layout.h / 2).multiply(lens).multiply(new DOMMatrix().rotate(pitch, yaw, 0));
-  const cards = new Map<string, { matrix: DOMMatrix; w: number; h: number }>();
-  for (const card of scene.querySelectorAll<HTMLElement>('[data-card]')) {
-    const { x, y, size, w, h } = layout[card.dataset.column as Column];
-    // On a narrow screen every stack takes the same place, and only the chosen one shows.
-    const slot = narrow && card.dataset.column !== 'row' ? 0 : Number(card.dataset.slot ?? 0);
-    const matrix = camera
-      .translate((x - layout.w / 2) / size, (y + slot * layout.pitch - layout.h / 2) / size + lift, PERSPECTIVE * (1 - 1 / size))
-      .rotate(0, narrow ? 0 : TILT, 0)
-      .translate(-w / 2, -h / 2)
-      // Laid out at the size it has on screen, so the text stays sharp and the target large.
-      .scale(1 / size);
-    card.style.width = `${w * size}px`;
-    card.style.height = `${h * size}px`;
-    card.style.setProperty('--size', String(size));
-    card.style.transform = matrix.toString();
-    cards.set(card.dataset.card!, { matrix, w: w * size, h: h * size });
-  }
-  const point = (id: string, port: Port) => {
-    const { matrix, w, h } = cards.get(id)!;
-    const [dx, dy] = OUT[port];
-    const p = matrix.transformPoint(new DOMPoint(((1 + dx) * w) / 2, ((1 + dy) * h) / 2));
-    return [p.x / p.w, p.y / p.w];
-  };
-  for (const line of scene.querySelectorAll<SVGPathElement>('[data-from]')) {
-    const { from, to, leg } = line.dataset;
-    const [out, into]: Port[] = !narrow || leg === 'resource' ? ['right', 'left']
-      : leg === 'row' ? ['right', 'top'] : leg === 'form' ? ['left', 'right'] : ['bottom', 'top'];
-    const a = point(from!, out);
-    const b = point(to!, into);
-    const turn = out === 'right' && into === 'top';
-    const bend = (port: Port) => turn ? Math.abs(port === out ? b[0] - a[0] : b[1] - a[1]) * 0.9
-      : Math.max(8, Math.abs(OUT[port][0] ? b[0] - a[0] : b[1] - a[1]) / 2);
-    const control = ([x, y]: number[], port: Port) => `${x + OUT[port][0] * bend(port)},${y + OUT[port][1] * bend(port)}`;
-    line.setAttribute('d', `M${a} C${control(a, out)} ${control(b, into)} ${b}`);
-  }
-}
-
-/** Moves the scene a little with the pointer and the scroll; still under reduced motion. */
-function useDepth(stage: React.RefObject<HTMLDivElement | null>, scene: React.RefObject<HTMLDivElement | null>) {
-  useEffect(() => {
-    const box = stage.current!;
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const target = { x: 0, y: 0, scroll: 0 };
-    const now = { x: 0, y: 0, scroll: 0 };
-    const clamp = (value: number) => Math.max(-1, Math.min(1, value));
-    let layout = WIDE;
-    let frame = 0;
-    let last = 0;
-
-    const draw = () => place(scene.current!, layout, now.x * YAW, -now.y * PITCH - now.scroll * 2, now.scroll * -8);
-    function tick(time: number) {
-      const step = 1 - Math.exp(-Math.min(50, time - last) / 140);
-      last = time;
-      frame = 0;
-      for (const key of ['x', 'y', 'scroll'] as const) {
-        now[key] += (target[key] - now[key]) * step;
-        if (Math.abs(target[key] - now[key]) > 0.0005) frame ||= requestAnimationFrame(tick);
-        else now[key] = target[key];
-      }
-      draw();
-    }
-    function wake() {
-      if (still.matches) {
-        cancelAnimationFrame(frame);
-        frame = 0;
-        Object.assign(now, { x: 0, y: 0, scroll: 0 });
-        draw();
-      } else if (!frame) {
-        last = performance.now();
-        frame = requestAnimationFrame(tick);
-      }
-    }
-    function onScroll() {
-      const { top, height } = box.getBoundingClientRect();
-      if (top > window.innerHeight || top + height < 0) return;
-      target.scroll = clamp((top + height / 2 - window.innerHeight / 2) / ((window.innerHeight + height) / 2));
-      wake();
-    }
-    function onPointer(event: PointerEvent) {
-      if (event.pointerType !== 'mouse') return;
-      const { left, top, width, height } = box.getBoundingClientRect();
-      target.x = clamp(((event.clientX - left) / width) * 2 - 1);
-      target.y = clamp(((event.clientY - top) / height) * 2 - 1);
-      wake();
-    }
-    function onLeave() {
-      target.x = 0;
-      target.y = 0;
-      wake();
-    }
-    const resize = new ResizeObserver(() => {
-      // The aspect ratio comes from the stylesheet, so the first paint already has the right box.
-      layout = box.clientHeight > box.clientWidth ? NARROW : WIDE;
-      box.dataset.narrow = String(layout === NARROW);
-      scene.current!.style.cssText = `width:${layout.w}px;height:${layout.h}px;transform:scale(${box.clientWidth / layout.w})`;
-      draw();
-      onScroll();
-      box.dataset.placed = 'true';
-    });
-    resize.observe(box);
-    box.addEventListener('pointermove', onPointer);
-    box.addEventListener('pointerleave', onLeave);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    still.addEventListener('change', wake);
-    return () => {
-      cancelAnimationFrame(frame);
-      resize.disconnect();
-      box.removeEventListener('pointermove', onPointer);
-      box.removeEventListener('pointerleave', onLeave);
-      window.removeEventListener('scroll', onScroll);
-      still.removeEventListener('change', wake);
-    };
-  }, [stage, scene]);
-}
-
-const CARD = 'topo-card border font-mono';
-
-/** The customers table with a real switch on every row, and the stack each active row gets. */
-export function RowSwitch({ customers, hubName, formName, demo }: {
+/** The customers table with a real switch on its last row, and the stack that row gets. */
+export function RowSwitch({ customers, hubName, formName, children }: {
   customers: RowSwitchCustomer[];
   hubName: string;
   formName: string;
-  /** The inactive customer that is switched on once, by itself, when the scene is first seen. */
-  demo?: string;
+  /** The line of text under the table. */
+  children?: ReactNode;
 }) {
   const t = useT();
   const stage = useRef<HTMLDivElement>(null);
-  const scene = useRef<HTMLDivElement>(null);
-  const [state, dispatch] = useReducer(reduce, customers, initialState);
-  const [chosen, setChosen] = useState(customers[0].id);
+  const cleared = useRef(false);
   const [touched, setTouched] = useState(false);
-  useDepth(stage, scene);
+  const { id: hero, plan, node } = customers.at(-1)!;
+  const others = customers.slice(0, -1);
+  const running = others.filter(({ active }) => active).slice(0, WIDE.far.length);
+  // Drawn finished: that is what stays without JavaScript and under reduced motion.
+  const [state, dispatch] = useReducer(reduce, [{ id: hero, active: true }], initialState);
+  const row = state.rows[hero];
+  const view = viewOf(row, state.now);
 
   const due = nextChange(state);
   useEffect(() => {
     if (due === undefined) return;
-    const timer = setTimeout(() => dispatch({ now: Math.max(due, performance.now()) }), due - performance.now());
+    const timer = setTimeout(() => dispatch({ now: Math.max(due, performance.now()) }), Math.max(0, due - performance.now()));
     return () => clearTimeout(timer);
   }, [due]);
 
   useEffect(() => {
-    if (!demo || touched || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (touched || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const el = stage.current!;
+    if (!cleared.current) {
+      const { top, bottom } = el.getBoundingClientRect();
+      if (top < innerHeight && bottom > 0) return;
+      // Out of sight: take the stack away at once, so that it can arrive when the visitor does.
+      dispatch({ now: performance.now() - 10_000, toggle: hero });
+      dispatch({ now: performance.now() });
+      cleared.current = true;
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const seen = new IntersectionObserver(([entry]) => {
       clearTimeout(timer);
       if (!entry.isIntersecting) return;
       timer = setTimeout(() => {
         seen.disconnect();
-        setChosen(demo);
-        dispatch({ now: performance.now(), toggle: demo });
-      }, 1100);
+        dispatch({ now: performance.now(), toggle: hero });
+      }, 700);
     }, { threshold: 0.6 });
-    seen.observe(stage.current!);
+    seen.observe(el);
     return () => {
       clearTimeout(timer);
       seen.disconnect();
     };
-  }, [demo, touched]);
+  }, [hero, touched]);
 
-  function choose(id: string) {
-    setTouched(true);
-    setChosen(id);
-  }
-
-  const chosenRow = state.rows[chosen];
-  const finished = touched ? state.finished : undefined;
-  const finishedNode = customers.find(({ id }) => id === finished?.uid)?.node ?? '';
+  const drawing = ({ className, box, line, stack, hub, form, below, far }: Layout) => (
+    <svg key={box} aria-hidden viewBox={box} className={`${css.drawing} ${className}`}>
+      {running.map(({ id }, i) => <path key={id} data-line={id} d={far[i].line} className={css.farLine} />)}
+      {running.map(({ id }, i) => (
+        <g key={id} data-stack={id} transform={far[i].at} className={css.far}>
+          {FAR.map((tone, level) => <Slab key={tone} tone={tone} state="up" level={level} name={id} />)}
+        </g>
+      ))}
+      <path d={line} className={css.lineOff} />
+      <path d={line} pathLength={1} className={`${css.line} ${row.active ? '' : css.lineGone}`} />
+      <g data-stack={hero} transform={stack}><Stack name={hero} view={view} t={t} /></g>
+      {([['LynqHub', hubName, hub, css.hub, false], ['LynqForm', formName, form, css.form, below]] as const).map(([kind, name, [x, y], tone, under]) => (
+        <g key={kind} transform={`translate(${x} ${y})`} className={css.label}>
+          <circle r="8" className={tone} />
+          <text x={below ? 0 : 20} y={below ? (under ? 34 : -22) : 5} textAnchor={below ? 'middle' : 'start'}>{kind} <tspan>{name}</tspan></text>
+        </g>
+      ))}
+    </svg>
+  );
 
   return (
-    <figure className="not-prose">
-      <div ref={stage} className={styles.stage} role="group" aria-label={t('customers table: switch a row on or off')}>
-        <div ref={scene} className={styles.scene}>
-          <div data-card="table" data-column="table" className={cn(CARD, 'rounded-xl border-kind-row/40 bg-[color-mix(in_srgb,var(--lynq-kind-row)_4%,var(--lynq-surface))]')} />
-          <svg aria-hidden className={styles.lines}>
-            {[...customers].sort((a, b) => Number(a.id === chosen) - Number(b.id === chosen)).map(({ id }) => {
-              const row = state.rows[id];
-              const view = viewOf(row, state.now);
-              const bright = id === chosen && row.active;
-              const tone = view?.node === 'Ready' ? 'topo-ok' : 'topo-idle';
-              const resource = (label?: string) => cn('topo-edge', !label && styles.absent, label === '1/1 ready' || label === '1 endpoint' ? 'topo-ok' : 'topo-idle', bright && styles.bright, id !== chosen && styles.other);
-              return (
-                <g key={id}>
-                  <path data-from={`row:${id}`} data-to="hub" data-leg="row" className={cn('topo-edge', row.active ? 'topo-row' : 'topo-idle', bright && styles.bright, id !== chosen && styles.quiet)} />
-                  <path data-from="form" data-to={`node:${id}`} data-leg="node" className={cn('topo-edge', tone, !view && styles.absent, bright && styles.bright, id !== chosen && styles.other)} />
-                  <path data-from={`node:${id}`} data-to={`deployment:${id}`} data-leg="resource" className={resource(view?.deployment)} />
-                  <path data-from={`node:${id}`} data-to={`service:${id}`} data-leg="resource" className={resource(view?.service)} />
-                </g>
-              );
-            })}
-            <path data-from="hub" data-to="form" data-leg="form" className={cn('topo-edge topo-base', chosenRow.active && styles.bright)} />
-          </svg>
-          <div data-card="head" data-column="head" className={cn(CARD, styles.head, 'border-0 border-b border-kind-row/30')}>
-            <span className="font-semibold">customers</span>
-            <span className="text-lynq-muted">active</span>
-          </div>
-          <div aria-hidden data-card="hub" data-column="hub" className={cn(CARD, styles.box, 'rounded-lg border-kind-hub/60 bg-[color-mix(in_srgb,var(--lynq-kind-hub)_10%,var(--lynq-surface))]')}>
-            <span className={cn(styles.kind, 'text-kind-hub')}>LynqHub</span>
-            <span className={styles.name}>{hubName}</span>
-          </div>
-          <div aria-hidden data-card="form" data-column="form" className={cn(CARD, styles.box, 'rounded-lg border-kind-form/60 bg-[color-mix(in_srgb,var(--lynq-kind-form)_10%,var(--lynq-surface))]')}>
-            <span className={cn(styles.kind, 'text-kind-form')}>LynqForm</span>
-            <span className={styles.name}>{formName}</span>
-          </div>
-
-          {customers.map(({ id, plan, node }, slot) => {
-            const row = state.rows[id];
-            const view = viewOf(row, state.now);
-            const ready = view?.node === 'Ready';
-            const other = id !== chosen && styles.other;
-            return (
-              <div key={id} className="contents">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={row.active}
-                  aria-label={t('{id} is active', { id })}
-                  aria-describedby={`row-switch-${id}`}
-                  data-card={`row:${id}`}
-                  data-column="row"
-                  data-slot={slot}
-                  onClick={() => {
-                    choose(id);
-                    dispatch({ now: performance.now(), toggle: id });
-                  }}
-                  onPointerEnter={() => choose(id)}
-                  onFocus={() => choose(id)}
-                  className={cn(CARD, styles.row, 'rounded-md', row.active
-                    ? 'border-kind-row/60 bg-[color-mix(in_srgb,var(--lynq-kind-row)_9%,var(--lynq-surface))]'
-                    : 'border-dashed border-lynq-border bg-lynq-surface text-lynq-muted', id === chosen && styles.chosen)}
-                >
-                  <span className="truncate text-left font-semibold">{id}</span>
-                  <span className="text-lynq-muted">{plan}</span>
-                  <span className={cn('tabular-nums', !row.active && 'text-lynq-muted')}>{Number(row.active)}</span>
-                  <span aria-hidden className={cn(styles.track, row.active ? 'border-kind-row bg-kind-row' : 'border-lynq-muted bg-transparent')}>
-                    <span className={cn(styles.knob, row.active ? 'bg-[#1a1203]' : 'bg-lynq-muted')} />
-                  </span>
-                </button>
-                <span id={`row-switch-${id}`} className="sr-only">
-                  {view ? `${node}: ${t(view.node)}` : t('No resources in the cluster.')}
-                </span>
-                <div aria-hidden data-card={`node:${id}`} data-column="node" data-slot={slot}
-                  className={cn(CARD, styles.box, 'rounded-lg', ready ? 'border-kind-node/70 bg-[color-mix(in_srgb,var(--lynq-kind-node)_12%,var(--lynq-surface))]' : 'border-dashed border-lynq-muted/60 bg-lynq-surface',
-                    !view && styles.absent, other)}>
-                  <span className={cn(styles.status, 'text-lynq-muted')}>
-                    <span className={cn(styles.dot, ready ? 'bg-status-ready' : view?.node === 'Removing' ? 'bg-lynq-muted' : 'bg-status-progressing')} />
-                    {t(view?.node ?? 'Removing')}
-                  </span>
-                  <span className={styles.name}>{node}</span>
-                </div>
-                {(['deployment', 'service'] as const).map((kind) => {
-                  const label = view?.[kind];
-                  const live = label === '1/1 ready' || label === '1 endpoint';
-                  return (
-                    <div key={kind} aria-hidden data-card={`${kind}:${id}`} data-column={kind} data-slot={slot}
-                      className={cn(CARD, styles.resource, 'rounded-md bg-lynq-surface', live ? 'border-lynq-border' : 'border-dashed border-lynq-muted/60', !label && styles.absent, other)}>
-                      <span className="text-lynq-muted">{kind === 'deployment' ? 'Deployment' : 'Service'}</span>
-                      <span className={styles.object}>{node}</span>
-                      <span className={cn('ml-auto whitespace-nowrap', live ? 'text-lynq-fg' : 'text-lynq-muted')}>{t(label ?? 'Deleting…')}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </div>
+    <div ref={stage} data-row-switch className={css.stage}>
+      {drawing(WIDE)}{drawing(NARROW)}
+      <div aria-hidden data-rows className={css.rows}>
+        {others.map(({ id, plan, active }) => <div key={id} className={css.other}><b>{id}</b><span>{plan}</span><span>{Number(active)}</span></div>)}
       </div>
-      <figcaption className="mt-3 text-sm text-pretty text-lynq-muted">
-        {t('Recorded in the Playground, with a shorter sync wait. Cleanup shown: deletionPolicy Delete, the default.')}
-      </figcaption>
+      <button type="button" role="switch" aria-checked={row.active} aria-label={t('{id} is active', { id: hero })} className={css.row}
+        onClick={() => { setTouched(true); dispatch({ now: performance.now(), toggle: hero }); }}>
+        <b>{hero}</b><span>{plan}</span><i className={css.track}><i /></i>
+      </button>
+      <div className={css.note}>{children}</div>
       <p role="status" className="sr-only">
-        {finished && (finished.active ? t('{name} is Ready.', { name: finishedNode }) : t('{name} and its resources were removed.', { name: finishedNode }))}
+        {touched && state.finished ? (state.finished.active ? t('{name} is Ready.', { name: node }) : t('{name} and its resources were removed.', { name: node })) : null}
       </p>
-    </figure>
+    </div>
   );
 }

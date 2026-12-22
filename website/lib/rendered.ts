@@ -65,7 +65,7 @@ export function rowSwitchProps() {
     const plan = JSON.parse(key).at(-1) as string;
     return row || uid === 'delta' ? [{ id: uid, plan, active: row?.active !== '0', node: name }] : [];
   });
-  return { customers, hubName, formName, demo: customers.find(({ active }) => !active)?.id };
+  return { customers, hubName, formName };
 }
 
 /** Keep the customer-web mappings while using each adapter's example connection settings. */

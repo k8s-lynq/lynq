@@ -17,6 +17,4 @@ export default {
 
 export const Default = {};
 
-export const WithDemonstration = { args: { demo: 'beta' } };
-
 export const Mobile = { globals: { viewport: { value: 'mobile1', isRotated: false } } };

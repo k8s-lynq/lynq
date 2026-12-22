@@ -63,14 +63,6 @@ function Section({ id, title, lede, children }: {
   );
 }
 
-const LOOP = [
-  { step: msg('Insert a row'), how: msg('The LynqHub reads it on the next sync (every 30s by default).'), href: '/docs/concepts/how-it-works' },
-  { step: msg('Apply resources'), how: msg('Lynq uses Server-Side Apply in dependIds order.'), href: '/docs/concepts/dependencies' },
-  { step: msg('Wait for readiness'), how: msg('Lynq checks readiness by resource kind, with a timeout.'), href: '/docs/concepts/dependencies' },
-  { step: msg('Correct drift'), how: msg('Watches and periodic reapply restore the template’s values.'), href: '/docs/concepts/lifecycle' },
-  { step: msg('Deactivate the row'), how: msg('Lynq deletes the LynqNode and cleans up its resources. Use deletionPolicy: Retain to keep a resource.'), href: '/docs/concepts/policies' },
-];
-
 const CONTRASTS = [
   { title: msg('Scripts and CI jobs'), body: msg('A script or CI job acts once. Lynq keeps reconciling, reversing drift and cleaning up resources when rows are deleted.') },
   { title: msg('Helm per customer'), body: msg('Helm gives you one release per row to install, upgrade and delete. With Lynq the row drives that lifecycle, and maxSkew paces template changes.') },
@@ -162,24 +154,24 @@ export default async function HomePage({ params }: { params: Promise<{ lang?: st
         </div>
       </LandingDemo>
 
-      {/* 3. The Lynq loop */}
-      <Section
-        id="loop"
-        title={t('Change a row. The cluster follows.')}
-        lede={t('Switch a row off and Lynq removes its stack. Switch it back on and the stack returns.')}
-      >
-        <div className="mb-10">
-          <RowSwitch {...rowSwitchProps()} />
+      {/* 3. One row, one stack. The drawing starts beside the text and is cropped by the window. */}
+      <section aria-labelledby="loop-title" className="overflow-x-clip">
+        <div className="mx-auto w-full max-w-6xl px-4 py-20 md:pt-24">
+          <div className="relative z-10 mb-12 lg:-mb-[165px] lg:max-w-[27rem] xl:-mb-[195px] xl:max-w-[31rem]">
+            <h2 id="loop-title" className="text-3xl font-semibold tracking-tight text-balance md:text-4xl lg:text-5xl lg:leading-[1.08]">
+              {/* Breaks between the two halves, not inside one. */}
+              {t('Change a row. The cluster follows.').split(/(?<=[.。、，]) ?/).map((half) => <Fragment key={half}><span className="inline-block lg:block">{half}</span> </Fragment>)}
+            </h2>
+            <p className="mt-4 text-lg text-pretty text-lynq-muted">{t('Switch a row off and Lynq removes its stack. Switch it back on and the stack returns.')}</p>
+          </div>
+          <RowSwitch {...rowSwitchProps()}>
+            <p className="text-sm text-pretty text-lynq-muted">
+              {t('The wait for the next sync is shortened here.')}{' '}
+              <Link href="/docs/concepts/how-it-works" className="inline-block font-medium text-lynq-primary underline-offset-4 hover:underline">{t('How Lynq works →')}</Link>
+            </p>
+          </RowSwitch>
         </div>
-        <ol className="divide-y divide-lynq-border border-y border-lynq-border">
-          {LOOP.map((s) => (
-            <li key={s.step} className="grid gap-x-8 gap-y-1 py-4 sm:grid-cols-[14rem_1fr]">
-              <Link href={s.href} className="font-medium underline-offset-4 hover:text-lynq-primary hover:underline">{t(s.step)}</Link>
-              <span className="text-pretty text-lynq-muted">{t(s.how)}</span>
-            </li>
-          ))}
-        </ol>
-      </Section>
+      </section>
 
       {/* 4. Why not a script, Helm, or your own operator? */}
       <Section id="why" title={t('Why not a script, Helm, or your own operator?')}>

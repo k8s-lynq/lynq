@@ -142,10 +142,10 @@ is labeled *Illustration* (Remotion skeleton style, `lynq-visuals` skill).
    `/docs/quickstart`; secondary "Try in your browser" → `/docs/try`; a copyable
    `helm install` line. Beside it, tabs of **real output** for one example row: the row → the
    LynqForm → `kubectl get` → the LynqNode status.
-2. **The Lynq loop.** The customers table with a switch on every row. Turning one off removes its
-   LynqNode, Deployment and Service; turning it on creates them again, in the states recorded in the
-   Playground. Below it, the five steps in words: insert, apply, wait for readiness, correct drift,
-   deactivate.
+2. **Change a row.** One large row with a working switch, and the stack that row gets. The stack is
+   built once when it comes into view, then the visitor switches it off and on. The states, their
+   order and their timing are recorded in the Playground; only the wait for the sync is shorter. How
+   it works (sync interval, Server-Side Apply, `dependIds`, drift, deletion) stays in the docs.
 3. **Why not a script, Helm, or your own operator?** Three short contrasts, each linking to its
    `/compare` page.
 4. **Safe at hundreds of rows.** Policies, `maxSkew`, `progressDeadlineSeconds`. Illustration for
