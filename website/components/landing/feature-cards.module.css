@@ -1,5 +1,7 @@
 /* Each scene is drawn at one size on .stage and cropped by its card. --s fits it to the card's width. */
 .card { position: relative; container-type: inline-size; display: flex; min-width: 0; flex-direction: column; overflow: clip; border-radius: 24px; }
+/* A Japanese title breaks between phrases, where the browser can. */
+.card h3:lang(ja) { word-break: auto-phrase; }
 .anchor { background: var(--lynq-brand-teal-deep); color: #fff; }
 .scene { position: relative; flex: 1; min-height: calc(var(--h) * var(--s, 1)); }
 .stage { position: absolute; top: 0; left: 0; width: var(--w); height: var(--h); transform: scale(var(--s, 1)); transform-origin: 0 0; font-family: var(--font-mono, monospace); }
@@ -129,7 +131,8 @@
 
 @container (min-width: 700px) {
   .upgrade, .leave { --s: 1.2; }
-  .release, .outage { --s: 1.14; }
+  .release { --s: 1.14; }
+  .outage { --s: 1.08; }
   .upgrade .table { width: 700px; }
   .leave .stage { left: 170px; }
   .leave .row { left: -180px; width: 396px; padding-left: 65px; }
@@ -165,4 +168,13 @@
   .outage .node b { font-size: 12.5px; }
   .outage .node .ok { gap: 4px; font-size: 10.5px; }
   .outage .node:nth-of-type(n + 7) { display: none; }
+}
+/* The smallest phones: smaller, so that no name is cut by the card. */
+@container (max-width: 340px) {
+  .upgrade { --s: 0.74; }
+  .release .source { width: 264px; }
+  .status { --s: 0.68; min-height: 350px; }
+  .status .stage { left: calc(50% - 415px); }
+  .outage { --s: 0.78; }
+  .outage .stage { left: calc(50% - 140px); }
 }

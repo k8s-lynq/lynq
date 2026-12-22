@@ -135,6 +135,12 @@ async function check(name, browser) {
       const wrong = await page.evaluate(() => [document.documentElement.scrollWidth > innerWidth && 'page', ...[...document.querySelectorAll('[data-feature] > div:first-child > *')].map((e) => {
         const c = e.closest('[data-feature]').getBoundingClientRect(), r = e.getBoundingClientRect();
         return (e.scrollWidth > e.clientWidth + 1 || r.right > c.right || r.bottom > c.bottom) && e.textContent;
+      }), ...[...document.querySelectorAll('[data-feature=outage] [role=img] b, [data-feature=status] [role=img] b')].map((e) => {
+        // A name in the drawing that the card cuts. The range is the text itself, not its box.
+        const c = e.closest('[data-feature]').getBoundingClientRect(), range = document.createRange();
+        range.selectNodeContents(e);
+        const r = range.getBoundingClientRect();
+        return r.width > 0 && (r.left < c.left + 2 || r.right > c.right - 2) && `cut: ${e.textContent}`;
       })].filter(Boolean));
       assert.deepEqual(wrong, [], `${lang || 'en'} ${width}`);
     }
