@@ -13,7 +13,7 @@ import { RowSwitch } from '@/components/landing/row-switch';
 import { heroHubFiles, replProps, rowSwitchProps } from '@/lib/rendered';
 import { HOME_CARD, shareMetadata } from '@/lib/og-metadata';
 import { getExamples } from '@/lib/source';
-import { appName, definition, githubUrl, siteUrl } from '@/lib/shared';
+import { appName, definition, gitConfig, githubUrl, siteUrl } from '@/lib/shared';
 
 // Copy comes from website/POSITIONING.md. Inputs come from examples/customer-web.
 const HEADLINE = msg('Provision Kubernetes resources from database rows.');
@@ -89,6 +89,17 @@ export default async function HomePage({ params }: { params: Promise<{ lang?: st
 
   return (
     <div id="nd-page" className="flex flex-col">
+      <JsonLd data={{ '@context': 'https://schema.org', '@type': 'WebSite', name: appName, alternateName: 'lynq.sh', url: `${siteUrl}/` }} />
+      <JsonLd
+        data={{
+          '@context': 'https://schema.org',
+          '@type': 'Organization',
+          name: appName,
+          url: `${siteUrl}/`,
+          logo: `${siteUrl}/logo.png`,
+          sameAs: [`https://github.com/${gitConfig.user}`],
+        }}
+      />
       <JsonLd
         data={{
           '@context': 'https://schema.org',

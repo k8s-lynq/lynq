@@ -26,6 +26,12 @@ export const pathLocale = (path: string): Locale => {
   return isLocale(first) ? first : defaultLocale;
 };
 
+/** A page's path without its locale prefix: its English path. */
+export const englishPath = (path: string) => {
+  const locale = pathLocale(path);
+  return locale === defaultLocale ? path : path.slice(locale.length + 1) || '/';
+};
+
 /** A site link in a locale. Files (/feed.xml), English-only pages (/notices), anchors and other sites stay as they are. */
 export const localHref = (locale: Locale, href: string) => {
   if (locale === defaultLocale || !/^\/(?:$|[?#]|(?:docs|examples|blog|compare|playground|changelog|roadmap)(?:$|[/?#]))/.test(href)) return href;

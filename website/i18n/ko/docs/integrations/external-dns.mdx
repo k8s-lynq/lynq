@@ -1,7 +1,7 @@
 ---
 title: "ExternalDNS 연동"
 description: "ExternalDNS와 Lynq로 행마다 DNS 레코드를 만들고 삭제합니다. Route53, Cloudflare 등 여러 DNS 제공업체를 지원합니다."
-source: "3d64a42ce8a8"
+source: "050da0dcd4cf"
 ---
 ExternalDNS와 Lynq를 함께 쓰면 행마다 전용 DNS 레코드가 생깁니다. Lynq가 어노테이션을 붙인 Ingress나 Service를 만들면 ExternalDNS가 그에 맞는 레코드를 만듭니다. Lynq가 Ingress나 Service를 삭제하면, `policy=sync`로 실행 중인 ExternalDNS는 레코드도 삭제합니다. `policy=upsert-only`(아래 Route53 설치 예제에서 사용)에서는 레코드를 삭제하지 않습니다.
 
@@ -106,7 +106,7 @@ helm install external-dns bitnami/external-dns \
 자세한 YAML 매니페스트와 제공업체별 설정은 다음 문서를 참고하세요.
 - [ExternalDNS AWS 설정](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/aws.md)
 - [ExternalDNS Cloudflare 설정](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/cloudflare.md)
-- [ExternalDNS GCP 설정](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/gcp.md)
+- [ExternalDNS GCP 설정](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/gke.md)
 
 ### 2. 설치 확인하기 [#2-verify-installation]
 
