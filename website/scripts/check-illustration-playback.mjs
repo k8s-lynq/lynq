@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 
 const url = process.env.LYNQ_PREVIEW_URL ?? 'http://127.0.0.1:3173/';
 const browser = await chromium.launch({ args: ['--autoplay-policy=document-user-activation-required'] });
-const scale = 'section[aria-labelledby=scale-title] figure';
+const page = new URL('docs/why', url).href;
 const why = 'figure[aria-label="The Lynq loop"]';
 
 async function setup(options) {
@@ -24,14 +24,12 @@ async function setup(options) {
   };
   const sample = (figure) => read(`(() => {
     const node = document.querySelector(${JSON.stringify(figure)});
-    // The landing sequence fills the selected tab; the docs player shows its time.
-    const tab = node?.querySelector('[role=tab][aria-selected=true] > span[aria-hidden]');
     const bounds = node?.getBoundingClientRect();
-    const timestamp = !tab && Array.from(node?.querySelectorAll('div') ?? [])
+    const timestamp = Array.from(node?.querySelectorAll('div') ?? [])
       .map((part) => part.textContent?.trim().split(' / '))
       .find((parts) => parts?.length === 2 && parts.every((part) => part.length === 4 && part[1] === ':'));
     return {
-      progress: tab ? parseFloat(tab.style.width) || 0 : timestamp ? Number(timestamp[0][0]) * 60 + Number(timestamp[0].slice(2)) : null,
+      progress: timestamp ? Number(timestamp[0][0]) * 60 + Number(timestamp[0].slice(2)) : null,
       scroll: scrollY,
       inView: !!bounds && bounds.bottom > 0 && bounds.top < innerHeight,
       active: navigator.userActivation.hasBeenActive,
@@ -58,44 +56,44 @@ async function setup(options) {
 
 try {
   for (const hardReload of [false, true]) {
-    const figure = scale;
-    const { page, session, read, sample, center, waitForProgress } = await setup();
-    await page.goto(url);
+    const figure = why;
+    const { page: tab, session, read, sample, center, waitForProgress } = await setup();
+    await tab.goto(page);
     await center(figure);
     const beforeReload = await sample(figure);
     assert.ok(beforeReload.scroll > 0 && beforeReload.inView);
     if (hardReload) {
       await session.send('Network.enable');
       await session.send('Network.setCacheDisabled', { cacheDisabled: true });
-      const loaded = page.waitForEvent('domcontentloaded');
+      const loaded = tab.waitForEvent('domcontentloaded');
       await session.send('Page.reload', { ignoreCache: true });
       await loaded;
     } else {
-      await page.reload({ waitUntil: 'domcontentloaded' });
+      await tab.reload({ waitUntil: 'domcontentloaded' });
     }
     const { first, current } = await waitForProgress(figure);
     assert.equal(current.active, false);
     assert.ok(Math.abs(current.scroll - beforeReload.scroll) < 24, 'the browser should restore the previous scroll position');
-    console.log(`${hardReload ? 'Hard reload' : 'Reload'} ${figure} at y=${current.scroll}: ${first.progress}% → ${current.progress}% without user activation`);
+    console.log(`${hardReload ? 'Hard reload' : 'Reload'} ${figure} at y=${current.scroll}: ${first.progress} s → ${current.progress} s without user activation`);
 
     await read('scrollTo(0, 0)');
     await delay(250);
     const offscreen = await sample(figure);
     assert.equal(offscreen.inView, false);
-    await delay(500);
+    await delay(1200);
     assert.equal((await sample(figure)).progress, offscreen.progress);
     await center(figure);
     await waitForProgress(figure);
-    await page.close();
+    await tab.close();
   }
 
   const anchor = await setup({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  await anchor.page.goto(new URL('#scale-title', url).href);
-  assert.equal((await anchor.waitForProgress(scale)).current.active, false);
+  await anchor.page.goto(`${page}#how-does-it-work`);
+  assert.equal((await anchor.waitForProgress(why)).current.active, false);
   await anchor.page.close();
 
   const reduced = await setup({ reducedMotion: 'reduce' });
-  await reduced.page.goto(new URL('docs/why', url).href);
+  await reduced.page.goto(page);
   await reduced.center(why);
   await delay(650);
   const poster = await reduced.sample(why);
@@ -105,7 +103,7 @@ try {
   await reduced.page.close();
 
   const docs = await setup();
-  await docs.page.goto(new URL('docs/why', url).href);
+  await docs.page.goto(page);
   await docs.center(why);
   await docs.page.reload({ waitUntil: 'domcontentloaded' });
   assert.equal((await docs.waitForProgress(why)).current.active, false);

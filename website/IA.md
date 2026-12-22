@@ -135,8 +135,8 @@ captured output and (Phase 4) an "Open in Playground" link.
 
 ## Landing page
 
-Seven sections, down from twelve. No counts or self-congratulating numbers. Every picture is captured from a real run (Phase 3) unless it
-is labeled *Illustration* (Remotion skeleton style, `lynq-visuals` skill).
+Six sections, down from twelve. No counts or self-congratulating numbers. Output, YAML and
+screenshots are captured from a real run. A drawing uses the names, numbers and states of one.
 
 1. **Hero.** Headline and subheadline from POSITIONING.md. Primary CTA "Get started" →
    `/docs/quickstart`; secondary "Try in your browser" → `/docs/try`; a copyable
@@ -146,17 +146,16 @@ is labeled *Illustration* (Remotion skeleton style, `lynq-visuals` skill).
    built once when it comes into view, then the visitor switches it off and on. The states, their
    order and their timing are recorded in the Playground; only the wait for the sync is shorter. How
    it works (sync interval, Server-Side Apply, `dependIds`, drift, deletion) stays in the docs.
-3. **Why not a script, Helm, or your own operator?** Three short contrasts, each linking to its
+3. **After sign-up.** Five cards, one change each: an upgrade, a release that fails, one broken
+   customer, an unreachable database, and a customer who leaves. Each card is drawn finished and
+   plays its change on hover, on keyboard focus, or once in view on a touch screen.
+4. **Why not a script, Helm, or your own operator?** Three short contrasts, each linking to its
    `/compare` page.
-4. **Safe at hundreds of rows.** Policies, `maxSkew`, `progressDeadlineSeconds`. Illustration for
-   the idea, captured `status.rollout` for the proof.
-5. **Know when it breaks.** Metrics, alerts with runbooks, and real Dashboard screenshots (light and
-   dark). Replaces the mock `DashboardShowcase`.
-6. **Examples.** Six gallery cards → `/examples/*`.
-7. **Get started.** `helm install`, Quick Start, GitHub.
+5. **Examples.** Six gallery cards → `/examples/*`.
+6. **Get started.** `helm install`, Quick Start, GitHub.
 
-Dropped as separate sections: `FeatureGrid`, `BeforeAfter` (folded into 3), `LiveTransform`
-(folded into 1 and 2), `ScaleTopology` (folded into 4), `DashboardShowcase` (replaced by 5), `CapabilitiesStrip` (counts are not a reason to use Lynq),
+Dropped as separate sections: `FeatureGrid`, `BeforeAfter` (folded into 4), `LiveTransform`
+(folded into 1 and 2), `ScaleTopology` and `DashboardShowcase` (replaced by 3), `CapabilitiesStrip` (counts are not a reason to use Lynq),
 `LatestBlog` (moves to the blog link in the nav and footer).
 
 ## Redirects

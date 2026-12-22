@@ -1,15 +1,14 @@
 import Link from '@/components/i18n/locale';
 import type { Metadata } from 'next';
 import { Fragment } from 'react';
-import { IllustrationSequence } from '@/components/localized-illustration';
 import { Rich } from '@/components/i18n/rich';
 import { msg } from '@/lib/i18n/config';
 import { alternates, setLocale, t } from '@/lib/i18n/server';
 import { playgroundMessages } from '@/lib/i18n/playground';
 import { JsonLd } from '@/components/json-ld';
 import { LandingDemo } from '@/components/landing/landing-demo';
-import { DashboardShot } from '@/components/reference';
 import { CopyCommand } from '@/components/landing/copy-command';
+import { FeatureCards } from '@/components/landing/feature-cards';
 import { RowSwitch } from '@/components/landing/row-switch';
 import { heroHubFiles, replProps, rowSwitchProps } from '@/lib/rendered';
 import { HOME_CARD, shareMetadata } from '@/lib/og-metadata';
@@ -33,9 +32,6 @@ const HERO_SCRIPT = [
   "UPDATE customers SET active = FALSE WHERE id = 'acme';",
   'kubectl get deployments,services',
 ];
-/** A real Dashboard screen from the capture cluster (scripts/capture/capture.sh, part dashboard). */
-const DASHBOARD_ALT =
-  msg('Topology view in Problem Mode reporting 8 problems: the typo, slow and settings LynqForms and the failed LynqNodes acme-typo, gamma-typo, acme-slow, gamma-slow and acme-settings are outlined in red; the healthy hub, the web LynqForm and its nodes are faded.');
 
 const INSTALL = 'helm repo add lynq https://k8s-lynq.github.io/lynq\nhelm install lynq lynq/lynq -n lynq-system --create-namespace';
 
@@ -173,7 +169,12 @@ export default async function HomePage({ params }: { params: Promise<{ lang?: st
         </div>
       </section>
 
-      {/* 4. Why not a script, Helm, or your own operator? */}
+      {/* 4. After sign-up */}
+      <Section id="after-sign-up" title={t('Keep every stack right after sign-up.')} lede={t('Plans change, releases go out, databases go down and customers leave.')}>
+        <FeatureCards t={t} />
+      </Section>
+
+      {/* 5. Why not a script, Helm, or your own operator? */}
       <Section id="why" title={t('Why not a script, Helm, or your own operator?')}>
         <div className="grid gap-8 md:grid-cols-3">
           {CONTRASTS.map((c) => (
@@ -188,51 +189,7 @@ export default async function HomePage({ params }: { params: Promise<{ lang?: st
         </p>
       </Section>
 
-      {/* 5. Safe at hundreds of rows */}
-      <Section
-        id="scale"
-        title={t('Roll out template changes gradually.')}
-        lede={t('maxSkew limits how many LynqNodes take a template change at once, so a change across hundreds of them does not land on the cluster all at the same moment.')}
-      >
-        <IllustrationSequence
-          label={t('maxSkew: why and how')}
-          items={[
-            {
-              id: 'rollout-contrast',
-              tab: t('Why'),
-              scenario: t('500 LynqNodes, maxSkew: 30'),
-              caption: t('Without a limit, one template change reaches every LynqNode at once and outgrows the cluster.'),
-            },
-            {
-              id: 'rollout-maxskew',
-              tab: t('How'),
-              scenario: t('9 LynqNodes, maxSkew: 3'),
-              caption: t('Each LynqNode holds its slot until it is Ready; then the next one starts.'),
-            },
-          ]}
-        />
-        <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          <Link href="/docs/concepts/policies" className="text-lynq-primary underline-offset-4 hover:underline">{t('Lifecycle policies →')}</Link>
-          <Link href="/docs/reference/lynqform" className="text-lynq-primary underline-offset-4 hover:underline">{t('Rollout settings →')}</Link>
-          <Link href="/blog/maxskew-implementation-lessons" className="text-lynq-primary underline-offset-4 hover:underline">{t('How maxSkew was built →')}</Link>
-        </div>
-      </Section>
-
-      {/* 6. Know when it breaks */}
-      <Section
-        id="observe"
-        title={t('See what failed and how to fix it.')}
-        lede={t('Failed, conflicted and degraded LynqNodes show up in metrics, and each alert rule links to a runbook. The Lynq Dashboard shows every Hub, Form and Node and marks the ones that need attention.')}
-      >
-        <DashboardShot name="topology-problems" alt={t(DASHBOARD_ALT)} />
-        <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          <Link href="/docs/operate/monitoring" className="text-lynq-primary underline-offset-4 hover:underline">{t('Monitoring →')}</Link>
-          <Link href="/docs/operate/runbooks" className="text-lynq-primary underline-offset-4 hover:underline">{t('Alert runbooks →')}</Link>
-          <Link href="/docs/operate/dashboard" className="text-lynq-primary underline-offset-4 hover:underline">{t('Dashboard →')}</Link>
-        </div>
-      </Section>
-
-      {/* 7. Examples */}
+      {/* 6. Examples */}
       <Section id="examples" title={t('What people build with it.')}>
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {examples.map((e) => {
@@ -252,7 +209,7 @@ export default async function HomePage({ params }: { params: Promise<{ lang?: st
         </Link>
       </Section>
 
-      {/* 8. Get started */}
+      {/* 7. Get started */}
       <section aria-labelledby="start-title" className="border-t border-lynq-border bg-lynq-surface">
         <div className="mx-auto w-full max-w-3xl px-4 py-20 text-center">
           <h2 id="start-title" className="text-3xl font-semibold tracking-tight">{t('Start with one table.')}</h2>

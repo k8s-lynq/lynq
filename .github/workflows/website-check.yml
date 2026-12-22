@@ -72,6 +72,10 @@ jobs:
         working-directory: website
         run: npm run check:row-switch
 
+      - name: Landing feature cards (when one plays, and that it ends finished)
+        working-directory: website
+        run: npm run check:card-playback
+
       - name: Lint
         working-directory: website
         run: npx oxlint
