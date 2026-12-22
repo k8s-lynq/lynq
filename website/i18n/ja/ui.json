@@ -31,7 +31,7 @@
   "Lynq turns each row of a database table into a set of Kubernetes resources and keeps it in sync. Other tools can get you there too. Each page says what both tools are for, where they differ, when the other one is the better choice, and how to use them together.": "Lynq は、データベースの各行から Kubernetes リソース一式を作り、行の変更に合わせて更新します。同じことは、ほかのツールでも実現できます。それぞれの用途と違い、Lynq 以外が適している場合、組み合わせて使う方法をまとめました。",
   "Provision Kubernetes resources from database rows.": "データベースの行から Kubernetes リソースを作成する",
   "Lynq is a Kubernetes operator. It creates a stack from your template for each active row, applies changes as rows and templates change, and removes the stack when the row is deactivated or deleted.": "Lynq は Kubernetes オペレーターです。有効な行ごとにテンプレートからリソース一式を作成し、行やテンプレートが変わると変更を反映します。行が無効になるか削除されると、リソース一式も削除します。",
-  "Lynq | Infrastructure as Data for Kubernetes": "Lynq | Kubernetes のための Infrastructure as Data",
+  "Lynq: Provision Kubernetes resources from database rows": "Lynq：データベースの行から Kubernetes リソースを作成する",
   "Scripts and CI jobs": "スクリプトや CI ジョブ",
   "A script or CI job acts once. Lynq keeps reconciling, reversing drift and cleaning up resources when rows are deleted.": "スクリプトや CI ジョブは、一度実行したら終わりです。Lynq はリコンサイルを続け、ドリフトを直し、行が削除されればリソースも片付けます。",
   "Helm per customer": "顧客ごとの Helm リリース",

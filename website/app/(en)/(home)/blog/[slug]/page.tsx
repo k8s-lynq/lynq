@@ -22,7 +22,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   if (!post) notFound();
   const path = `/blog/${slug}`;
   return {
-    title: post.title,
+    title: post.seoTitle ?? post.title,
     description: post.description,
     alternates: alternates(path),
     ...shareMetadata({

@@ -1,11 +1,12 @@
 ---
 title: "Un namespace par client à partir d’une table MySQL, sans écrire de contrôleur"
-description: "Un LynqForm avec un Namespace et des ressources dont le targetNamespace vient de la ligne. Lynq crée le namespace de chaque ligne active et le supprime quand la ligne disparaît. Pas à pas, sur un vrai cluster."
+seoTitle: "Créer un namespace Kubernetes par client depuis MySQL"
+description: "Un seul LynqForm crée un namespace par client à partir d’une table MySQL. Ligne désactivée ou supprimée : Lynq supprime le namespace. Testé sur un vrai cluster."
 date: 2026-12-08
 author: Lynq Team
 kind: tutorial
 tags: [multi-tenancy, namespaces]
-source: "bbab4d755d2b"
+source: "0adde0972f50"
 ---
 {/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
 
