@@ -1,7 +1,8 @@
 ---
 title: "Architektur"
-description: "Lynq hat einen Controller pro CRD und schreibt jede Ressource per Server-Side Apply. Wie Reconcile, Drift-Korrektur und das Tracking von Ressourcen ablaufen und was die Performance bestimmt."
-source: "36c4e8e1b447"
+seoTitle: "So funktioniert Lynq: Architektur und Reconcile"
+description: "Lynq hat einen Controller pro CRD und wendet Ressourcen standardmäßig per Server-Side Apply an. So laufen Reconcile, Drift-Korrektur und Ressourcen-Tracking ab."
+source: "36b1763f8813"
 ---
 Lynq besteht aus drei Controllern, einem für jede CRD, und einer Apply-Engine, die jede Ressource per Server-Side Apply schreibt. Der LynqHub-Controller macht aus Zeilen LynqNodes, der LynqNode-Controller macht aus jedem LynqNode Ressourcen.
 

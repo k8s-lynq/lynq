@@ -1,7 +1,8 @@
 ---
 title: "아키텍처"
-description: "Lynq는 CRD마다 컨트롤러를 하나씩 실행하고, 모든 리소스를 Server-Side Apply로 적용합니다. reconcile 과정, 드리프트 교정, 리소스 추적, 성능 설정을 설명합니다."
-source: "36c4e8e1b447"
+seoTitle: "Lynq 동작 방식: 아키텍처와 reconcile"
+description: "Lynq는 CRD마다 컨트롤러를 하나씩 실행하고, 기본적으로 Server-Side Apply로 리소스를 적용합니다. reconcile, 드리프트 교정, 리소스 추적 과정을 설명합니다."
+source: "36b1763f8813"
 ---
 Lynq는 CRD마다 하나씩 있는 컨트롤러 3개와, 모든 리소스를 Server-Side Apply로 적용하는 엔진으로 이루어집니다. LynqHub 컨트롤러는 행으로 LynqNode를 만들고, LynqNode 컨트롤러는 각 LynqNode의 리소스를 만듭니다.
 

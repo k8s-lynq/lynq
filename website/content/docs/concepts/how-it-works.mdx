@@ -1,6 +1,7 @@
 ---
 title: "Architecture"
-description: "Lynq runs one controller per CRD and writes every resource with Server-Side Apply. The reconciliation flow, drift correction, resource tracking and performance settings."
+seoTitle: "How Lynq works: architecture and reconciliation"
+description: "Lynq runs one controller per CRD and applies resources with Server-Side Apply by default. How it reconciles, corrects drift and tracks resources."
 ---
 Lynq is three controllers, one for each of its CRDs, and an apply engine that writes every resource with Server-Side Apply. The LynqHub controller turns rows into LynqNodes, and the LynqNode controller turns each LynqNode into resources.
 

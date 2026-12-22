@@ -60,7 +60,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const english = examplesSource.getPage(slug);
   if (!page || !english) notFound();
   return {
-    title: page.data.title,
+    title: page.data.seoTitle ?? page.data.title,
     description: page.data.description,
     alternates: alternates(english.url),
     ...shareMetadata({ path: `/og${english.url}/image.png`, title: page.data.title, canonical: english.url, locale }),

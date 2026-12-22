@@ -43,12 +43,26 @@ what a page says; that skill decides how its sentences read.
 - Write placeholders and HTML-like text (`<name>`, `<Tool>`) inside backticks or code blocks. In
   MDX a bare `<Tool>` is parsed as an unclosed tag and the page fails to build.
 
+## Search titles
+
+`title` is the H1, the sidebar entry and the share card. When it is not what someone outside the site
+would search for ("Policies"), add `seoTitle` to the frontmatter: it replaces `title` in `<title>` and
+the social title only.
+
+- Write the task or the thing in the words people search for, in sentence case. The site adds
+  ` | Lynq`; the landing page puts `Lynq: ` first. Aim for 60 characters with the brand.
+- It promises only what the page delivers, and does not contradict the H1.
+- "per tenant" is allowed in the titles of examples and blog posts only (POSITIONING.md).
+- A `description` stays within 160 characters, so search results show it whole.
+- Each translation has its own `seoTitle`: what a person searches for in that language.
+
 ## Page shapes
 
 ### Tutorial (blog posts and `/docs/guides/*` that teach a task)
 
-Title = the task as someone would search for it, plus the objection it removes:
-"Provision a namespace per customer from a datasource **without writing a controller**".
+Title = the task, plus the objection it removes:
+"Provision a namespace per customer from a datasource **without writing a controller**". The search
+title leaves the objection out (see [Search titles](#search-titles)).
 
 ```
 # <Task> without <objection>

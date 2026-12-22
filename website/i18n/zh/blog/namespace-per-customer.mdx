@@ -1,11 +1,12 @@
 ---
 title: "不写控制器，用一张 MySQL 表为每个客户创建命名空间"
-description: "在 LynqForm 里声明一个 Namespace，其他资源的 targetNamespace 取自数据行。每启用一行，Lynq 就创建一个命名空间；停用或删除这一行，命名空间也随之删除。在真实集群上完整演示。"
+seoTitle: "用 MySQL 为每个客户创建 Kubernetes 命名空间"
+description: "用一个 LynqForm，根据 MySQL 表为每个客户创建命名空间。停用或删除某一行，Lynq 就删除对应的命名空间。在真实集群上演示。"
 date: 2026-12-08
 author: Lynq Team
 kind: tutorial
 tags: [multi-tenancy, namespaces]
-source: "bbab4d755d2b"
+source: "0adde0972f50"
 ---
 {/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
 

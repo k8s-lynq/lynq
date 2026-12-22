@@ -1,11 +1,12 @@
 ---
 title: 컨트롤러 개발 없이 MySQL 테이블로 고객별 네임스페이스 만들기
-description: LynqForm에 Namespace와, 행의 값을 targetNamespace로 쓰는 리소스를 정의합니다. Lynq가 활성 행마다 네임스페이스를 만들고 행이 사라지면 제거합니다. 실제 클러스터에서 따라 해 봅니다.
+seoTitle: "MySQL로 고객별 Kubernetes 네임스페이스 만들기"
+description: "LynqForm 하나로 MySQL 테이블의 고객마다 네임스페이스를 만듭니다. 행을 비활성화하거나 삭제하면 Lynq가 네임스페이스를 삭제합니다. 실제 클러스터에서 실행한 결과도 보여 줍니다."
 date: 2026-12-08
 author: Lynq Team
 kind: tutorial
 tags: [multi-tenancy, namespaces]
-source: "bbab4d755d2b"
+source: "0adde0972f50"
 ---
 {/* verified against: Lynq 1.2.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "namespaces") */}
 

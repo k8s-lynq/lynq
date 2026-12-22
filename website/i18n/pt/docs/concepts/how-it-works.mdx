@@ -1,7 +1,8 @@
 ---
 title: "Arquitetura"
-description: "O Lynq tem um controller por CRD e grava todos os recursos com server-side apply. Como funcionam a reconciliação, a correção de drift, o rastreamento de recursos e os ajustes de desempenho."
-source: "36c4e8e1b447"
+seoTitle: "Como o Lynq funciona: arquitetura e reconciliação"
+description: "O Lynq tem um controller por CRD e, por padrão, aplica recursos com server-side apply. Como ele reconcilia, corrige drift e rastreia os recursos."
+source: "36b1763f8813"
 ---
 O Lynq é formado por três controllers, um para cada CRD, e um motor de apply que grava todos os recursos com server-side apply. O controller do LynqHub transforma linhas em LynqNodes, e o controller do LynqNode transforma cada LynqNode em recursos.
 
