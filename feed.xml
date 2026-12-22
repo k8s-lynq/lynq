@@ -84,7 +84,7 @@
       <guid isPermaLink="true">https://lynq.sh/blog/introducing-lynq-dashboard</guid>
       <pubDate>Mon, 22 Dec 2025 00:00:00 GMT</pubDate>
       <author>Tim Kang</author>
-      <description>Lynq Dashboard is now available. It is a web UI that shows Hub-Form-Node relationships as a tree and can filter it down to the Nodes with problems.</description>
+      <description>Lynq Dashboard is now available. It is a web UI that shows Hub-Form-Node relationships as a graph and can filter it down to the Nodes with problems.</description>
     </item>
     <item>
       <title>5 Kubernetes Lifecycle Mistakes and How Lynq Policies Prevent Them</title>
