@@ -198,7 +198,7 @@ The database holds business data about which tenants are active, and LynqForm te
 
 It is the same pattern as Uber's GRL: business defines, infrastructure executes.
 
-SaaS developers only need to insert a record into the database. They don't need to know Kubernetes.
+SaaS developers only need to insert a record into the database. They don't need to know Kubernetes. The one inserting it can also be an AI agent, which I tried in [In the Age of AI Agents, How Should Infrastructure Change?](/blog/ai-agent-era-infrastructure)
 <br />
 Safety mechanisms like Conflict Policy and Deletion Policy are applied uniformly at the infrastructure layer. Every tenant gets resources provisioned the exact same way, so there's no drift from manual work.
 

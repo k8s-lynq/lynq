@@ -1,7 +1,7 @@
 ---
 title: "安装"
 description: "用 Helm（推荐）、Kustomize 或源码把 Lynq 安装到 Kubernetes 集群。本页还介绍安装后的验证、配置、升级和卸载。"
-source: "3afb7eb04fe0"
+source: "d5c35e93b304"
 ---
 可以用 Helm、Kustomize 或源码，把 Lynq 安装到生产或预发布集群。想先在本地 kind 集群上试用，见[快速开始](/docs/quickstart)。
 
@@ -69,6 +69,8 @@ API Server 通过 TLS 调用 Lynq 的准入 Webhook。证书由 Operator 自己�
 | 已在运行 Lynq 1.2.1 或更早版本 | 先看[升级后由谁签发证书](/docs/upgrade#cert-manager-is-optional)。不要先删除 cert-manager。 |
 
 这里说的只是 Lynq 自身 Webhook 的证书。如果 LynqForm 创建的 Ingress 由 cert-manager 签发证书（比如[自定义域名](/examples/custom-domains)），这些 Ingress 仍然需要它。
+
+Lynq 为什么不再需要 cert-manager、迁移过程是怎么测试的，见 [Lynq 不再需要 cert-manager](/blog/lynq-without-cert-manager)。
 
 ### 源码 [#from-source]
 

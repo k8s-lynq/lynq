@@ -1,6 +1,8 @@
 import Link from '@/components/i18n/locale';
+import { LocaleLinks } from '@/components/i18n/locale-links';
 import type { CSSProperties } from 'react';
 import { getComparisons } from '@/lib/compare';
+import { playgroundMessages } from '@/lib/i18n/playground';
 import { getLocale, t, tOptional } from '@/lib/i18n/server';
 import { githubUrl, tagline } from '@/lib/shared';
 
@@ -78,6 +80,7 @@ export function SiteFooter() {
           </nav>
         ))}
       </div>
+      <LocaleLinks label={playgroundMessages[getLocale()].page.language} className="mx-auto max-w-6xl px-4 pb-12" />
     </footer>
   );
 }

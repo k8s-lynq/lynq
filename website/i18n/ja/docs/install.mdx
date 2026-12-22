@@ -1,7 +1,7 @@
 ---
 title: "インストール"
 description: "Helm（推奨）、Kustomize、ソースコードのいずれかで Lynq を Kubernetes クラスターにインストールします。動作確認、設定、アップグレード、アンインストールも説明します。"
-source: "3afb7eb04fe0"
+source: "d5c35e93b304"
 ---
 本番環境やステージング環境のクラスターに、Helm、Kustomize、ソースコードのいずれかで Lynq をインストールします。まず手元の kind クラスターで試すなら、[クイックスタート](/docs/quickstart)をご覧ください。
 
@@ -69,6 +69,8 @@ API サーバーは、Lynq の Admission Webhook を TLS で呼び出します�
 | Lynq 1.2.1 以前がすでに動いている | [アップグレード後に証明書を発行するのはどちらか](/docs/upgrade#cert-manager-is-optional)を読んでください。先に cert-manager を削除しないでください。 |
 
 ここで扱うのは、Lynq 自身の Webhook の証明書です。[カスタムドメイン](/examples/custom-domains)のように、LynqForm が作成する Ingress の証明書を cert-manager から取得しているなら、cert-manager は引き続き必要です。
+
+cert-manager が不要になった理由と、移行をどうテストしたかは、[Lynq に cert-manager は不要に](/blog/lynq-without-cert-manager)で説明しています。
 
 ### ソースコードから [#from-source]
 

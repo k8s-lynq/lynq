@@ -2,7 +2,7 @@
 title: "開発者用サンドボックス"
 seoTitle: "開発者アカウントごとの Kubernetes サンドボックス"
 description: "アカウントのテーブルをもとに、開発者アカウントごとの Kubernetes サンドボックスを作成します。プランが変われば更新し、アカウントが解約されれば削除します。"
-source: "ac64d6cfab31"
+source: "cdcabb9b36e4"
 ---
 <ExampleStage id="start" />
 
@@ -118,3 +118,4 @@ kubectl get deployment acct-1234abc-api -n sandbox-acct-1234abc \
 - [ポリシー](/docs/concepts/policies)：`deletionPolicy`、`creationPolicy`、`conflictPolicy`。
 - [ライフサイクルフック](/docs/concepts/lifecycle-hooks)：アカウントのサンドボックスを削除する前後に Job を実行する方法。
 - [データソースの設定](/docs/guides/datasource)：データベースのビューを LynqHub のデータソースにする方法。
+- [顧客ごとの Namespace を作る](/blog/namespace-per-customer)：同じパターンを順に試せるチュートリアル。

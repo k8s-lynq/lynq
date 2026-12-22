@@ -6,7 +6,7 @@ author: Tim Kang
 tags:
   - Infrastructure
   - Platform Engineering
-source: "3dc6f236f3ce"
+source: "25631074dda1"
 ---
 "Rate Limiting은 비즈니스 로직일까요, 인프라일까요?"
 
@@ -199,7 +199,7 @@ Lynq 오퍼레이터를 만들면서 저도 바로 이 경계에 서 있었습�
 
 Uber의 GRL과 같은 패턴입니다. 비즈니스가 정의하고, 인프라가 실행합니다.
 
-SaaS 개발자는 데이터베이스에 레코드 하나만 넣으면 됩니다. Kubernetes를 몰라도 됩니다.
+SaaS 개발자는 데이터베이스에 레코드 하나만 넣으면 됩니다. Kubernetes를 몰라도 됩니다. 레코드를 넣는 쪽이 AI 에이전트일 수도 있는데, 직접 해 본 이야기를 [AI 에이전트 시대, 인프라는 어떻게 바뀌어야 할까?](/blog/ai-agent-era-infrastructure)에 적었습니다.
 <br />
 충돌 정책이나 삭제 정책 같은 안전장치는 인프라 계층에서 똑같이 적용됩니다. 모든 테넌트의 리소스를 정확히 같은 방식으로 만들기 때문에, 수작업 때문에 드리프트가 생길 일이 없습니다.
 

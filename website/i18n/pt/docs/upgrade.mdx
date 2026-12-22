@@ -1,7 +1,7 @@
 ---
 title: "Upgrade"
 description: "Como atualizar o Lynq com Helm ou com manifestos (Kustomize, kubectl): o passo a passo, o que conferir antes e depois, como fazer rollback e o que muda da 1.2.0 até a 1.3.1."
-source: "67b0f7540d59"
+source: "0d687488c207"
 ---
 Um upgrade troca duas coisas: os três CRDs e o Deployment do controller. Seus LynqHubs, LynqForms e LynqNodes ficam onde estão, assim como os recursos que os LynqNodes criaram. O novo controller assume tudo e reconcilia. A maioria dos recursos nem precisa ser reaplicada, porque o `lynq.sh/applied-hash` continua igual.
 
@@ -375,7 +375,7 @@ kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.1/config/p
 
 ## Upgrade da 1.1.23 para a 1.2.0 [#upgrading-from-11x-to-120]
 
-A versão mínima do Kubernetes é a mesma (v1.28). Abaixo está o que quem opera a 1.1.23 vai notar, com o link de cada pull request. Se você está em uma 1.1.x mais antiga, leia também o [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md) até a 1.1.23. Por exemplo, o `progressDeadlineSeconds` não tinha efeito antes da 1.1.23, que também trouxe o alerta `LynqFormRolloutFailed`.
+A versão mínima do Kubernetes é a mesma (v1.28). Abaixo está o que quem opera a 1.1.23 vai notar, com o link de cada pull request. Se você está em uma 1.1.x mais antiga, leia também o [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md) até a 1.1.23. Por exemplo, o `progressDeadlineSeconds` não tinha efeito antes da 1.1.23, que também trouxe o alerta `LynqFormRolloutFailed`. Para uma visão geral da versão, leia [Lynq 1.2: PostgreSQL e SQLite como fontes de dados](/blog/lynq-1-2-postgresql-sqlite).
 
 ### CRD de LynqHub: PostgreSQL e SQLite [#lynqhub-crd-postgresql-and-sqlite]
 

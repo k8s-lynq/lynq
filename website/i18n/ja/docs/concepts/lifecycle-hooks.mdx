@@ -1,7 +1,7 @@
 ---
 title: "ライフサイクルフック"
 description: "LynqNode への変更を適用する前後や、リソースを片付ける前後に Job を実行します。マイグレーション、スモークテスト、クラスターの外に残るデータの削除などに使えます。"
-source: "3762ad4f80fd"
+source: "9c07e23d9477"
 ---
 {/* Design: docs/design/lifecycle-hooks.md */}
 
@@ -55,6 +55,8 @@ stateDiagram-v2
 | `.hook.id` | フックの `id` |
 | `.hook.revision` | 適用時のフックでは対象のリビジョン、削除時のフックでは LynqNode の UID |
 | `.deleteReason` | LynqNode が削除される理由。`row-deleted`、`deactivated`、`form-unlinked` のいずれか。LynqHub が理由を記録していない場合（`kubectl delete` や、LynqHub 自体の削除）は `manual`。適用時のフックでは空 |
+
+上の LynqForm をクラスターで動かしたときのイベントと Job は、[ライフサイクルフックの紹介記事](/blog/introducing-lifecycle-hooks#what-does-it-look-like-on-a-cluster)で確認できます。
 
 ## フックが失敗したときの動作 [#what-happens-when-a-hook-fails]
 

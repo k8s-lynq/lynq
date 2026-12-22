@@ -6,7 +6,7 @@ author: Tim Kang
 tags:
   - Infrastructure
   - Platform Engineering
-source: "3dc6f236f3ce"
+source: "25631074dda1"
 ---
 "El rate limiting, ¿es lógica de negocio o infraestructura?"
 
@@ -199,7 +199,7 @@ La base de datos guarda el dato de negocio, qué tenants están activos, y las p
 
 Es el mismo patrón que el GRL de Uber: el negocio define y la infraestructura ejecuta.
 
-Quien desarrolla el SaaS solo tiene que insertar una fila en la base de datos. No necesita saber de Kubernetes.
+Quien desarrolla el SaaS solo tiene que insertar una fila en la base de datos. No necesita saber de Kubernetes. Quien la inserta también puede ser un agente de IA: lo probé y lo cuento en [En la era de los agentes de IA, ¿cómo debería cambiar la infraestructura?](/blog/ai-agent-era-infrastructure)
 <br />
 Los mecanismos de seguridad, como la política de conflictos o la de eliminación, se aplican igual para todos desde la infraestructura. Los recursos de cada tenant se aprovisionan exactamente de la misma manera, así que no hay desviaciones por trabajo manual.
 

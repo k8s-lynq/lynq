@@ -6,7 +6,7 @@ author: Tim Kang
 tags:
   - Infrastructure
   - Platform Engineering
-source: "3dc6f236f3ce"
+source: "25631074dda1"
 ---
 « Le rate limiting, c’est de la logique métier ou de l’infrastructure ? »
 
@@ -199,7 +199,7 @@ La base contient l’information métier : quels tenants sont actifs. Les templ
 
 C’est le même schéma que le GRL d’Uber : le métier définit, l’infrastructure exécute.
 
-Les développeurs du SaaS n’ont qu’à insérer une ligne en base. Pas besoin de connaître Kubernetes.
+Les développeurs du SaaS n’ont qu’à insérer une ligne en base. Pas besoin de connaître Kubernetes. Un agent IA peut aussi s’en charger : j’ai fait l’essai et je le raconte dans [À l’ère des agents IA, que doit devenir l’infrastructure ?](/blog/ai-agent-era-infrastructure)
 <br />
 Les garde-fous, comme la politique de conflit et la politique de suppression, s’appliquent uniformément au niveau de l’infrastructure. Les ressources de chaque tenant sont créées exactement de la même façon : pas de dérive due à des manipulations à la main.
 

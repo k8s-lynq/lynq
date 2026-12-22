@@ -1,7 +1,7 @@
 ---
 title: "업그레이드"
 description: "Helm 또는 일반 매니페스트(Kustomize, kubectl)로 Lynq를 업그레이드합니다. 절차와 전후 확인 사항, 롤백 방법, 1.2.0부터 1.3.1까지 달라지는 점을 설명합니다."
-source: "67b0f7540d59"
+source: "0d687488c207"
 ---
 업그레이드하면 CRD 3개와 컨트롤러 Deployment가 교체됩니다. LynqHub, LynqForm, LynqNode와 LynqNode가 만든 리소스는 그대로 남습니다. 새 컨트롤러는 이들을 이어받아 reconcile합니다. 대부분은 `lynq.sh/applied-hash`가 여전히 일치하므로 다시 적용하지 않습니다.
 
@@ -379,7 +379,7 @@ kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/v1.2.1/config/p
 
 ## 1.1.23에서 1.2.0으로 업그레이드 [#upgrading-from-11x-to-120]
 
-Kubernetes 최소 버전은 v1.28 그대로입니다. 아래에는 1.1.23을 운영하던 환경에서 체감할 변경만 모았고, 항목마다 PR 링크를 달았습니다. 더 이전의 1.1.x에서 올린다면 [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md)에서 1.1.23까지의 변경도 읽어 보세요. 예를 들어 `progressDeadlineSeconds`는 1.1.23부터 동작하며, `LynqFormRolloutFailed` 알림도 이 버전에서 추가됐습니다.
+Kubernetes 최소 버전은 v1.28 그대로입니다. 아래에는 1.1.23을 운영하던 환경에서 체감할 변경만 모았고, 항목마다 PR 링크를 달았습니다. 더 이전의 1.1.x에서 올린다면 [CHANGELOG](https://github.com/k8s-lynq/lynq/blob/main/CHANGELOG.md)에서 1.1.23까지의 변경도 읽어 보세요. 예를 들어 `progressDeadlineSeconds`는 1.1.23부터 동작하며, `LynqFormRolloutFailed` 알림도 이 버전에서 추가됐습니다. 릴리스의 주요 내용은 [Lynq 1.2: PostgreSQL과 SQLite 데이터소스 지원](/blog/lynq-1-2-postgresql-sqlite)에 정리되어 있습니다.
 
 ### LynqHub CRD: PostgreSQL과 SQLite [#lynqhub-crd-postgresql-and-sqlite]
 

@@ -20,6 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the sitemap's lastmod and a post's dateModified are commit dates
+          filter: blob:none  # commits and trees are enough for them, and take seconds
 
       - uses: actions/setup-node@v4
         with:
@@ -53,6 +56,10 @@ jobs:
       - name: Check links
         working-directory: website
         run: node scripts/check-links.mjs
+
+      - name: Check what search engines read
+        working-directory: website
+        run: node scripts/check-seo.mjs
 
       - name: Prepare publish artifacts
         # GitHub Pages runs Jekyll by default, which hides directories starting with "_" (Next's _next/).

@@ -1,7 +1,7 @@
 ---
 title: "Guía de seguridad"
 description: "Protege tu instalación de Lynq: credenciales de la fuente de datos en Secrets, RBAC del operador, auditoría y aislamiento por nodo con namespaces, NetworkPolicy y ResourceQuota."
-source: "dc7726a67b77"
+source: "e1562666cfab"
 ---
 ## Lista de comprobación [#security-checklist]
 
@@ -270,6 +270,8 @@ spec:
       spec:
         # ... deployment spec
 ```
+
+Para montarlo paso a paso a partir de una tabla MySQL, sigue [Un namespace por cliente](/blog/namespace-per-customer).
 
 #### Namespace compartido con etiquetas [#shared-namespace-with-labels]
 
