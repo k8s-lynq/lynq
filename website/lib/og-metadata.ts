@@ -6,8 +6,8 @@ export const OG_SIZE = { width: 1200, height: 630 };
 
 export const HOME_CARD = {
   path: '/og-image.png',
-  title: msg('New customer? Just add a row.'),
-  description: msg('Lynq gives every active row in your database its own Kubernetes stack, and removes the stack when the row goes away.'),
+  title: msg('Provision Kubernetes resources from database rows.'),
+  description: msg('Lynq is a Kubernetes operator. It creates a stack from your template for each active row, applies changes as rows and templates change, and removes the stack when the row is deactivated or deleted.'),
   section: 'Infrastructure as Data',
 };
 

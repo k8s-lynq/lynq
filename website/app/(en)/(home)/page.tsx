@@ -17,9 +17,9 @@ import { getExamples } from '@/lib/source';
 import { appName, definition, githubUrl, siteUrl } from '@/lib/shared';
 
 // Copy comes from website/POSITIONING.md. Inputs come from examples/customer-web.
-const HEADLINE = msg('New customer? Just add a row.');
+const HEADLINE = msg('Provision Kubernetes resources from database rows.');
 const SUBHEADLINE =
-  msg('Lynq gives every active row in your database its own Kubernetes stack, and removes the stack when the row goes away.');
+  msg('Lynq is a Kubernetes operator. It creates a stack from your template for each active row, applies changes as rows and templates change, and removes the stack when the row is deactivated or deleted.');
 
 /**
  * What the landing terminal types by itself. Every row state it reaches is prerendered by
@@ -137,7 +137,7 @@ export default async function HomePage({ params }: { params: Promise<{ lang?: st
         }
       >
         <div className="pointer-events-none relative z-10 mx-auto flex max-w-4xl flex-col items-center text-center">
-          <h1 aria-label={headline} className="relative z-10 text-[clamp(1.75rem,8vw,2.25rem)] leading-[1.08] font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
+          <h1 aria-label={headline} className={`relative z-10 text-[clamp(1.75rem,8vw,2.25rem)] leading-[1.08] font-semibold tracking-tight text-balance sm:text-5xl ${headline.length > 60 ? '' : 'lg:text-6xl'}`}>
             {headline.split(/(?<=[\s，、])/).map((word, i) => (
               <Fragment key={i}>
                 <span aria-hidden className="hero-word" style={{ animationDelay: `${0.08 + i * 0.07}s` }}>{word.trimEnd()}</span>
