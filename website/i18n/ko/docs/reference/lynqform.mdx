@@ -1,7 +1,7 @@
 ---
 title: "LynqForm API 레퍼런스"
 description: "LynqForm CRD 레퍼런스입니다. hubId, 리소스 배열, TResource 필드, 의존성 순서, creationPolicy, deletionPolicy를 설명합니다."
-source: "969491961afc"
+source: "71eb8e4af04c"
 ---
 **Kind:** `LynqForm`  
 **API 버전:** `operator.lynq.sh/v1`  
@@ -97,7 +97,7 @@ timeoutSeconds: 300                  # Readiness timeout in seconds (default: 30
 | `creationPolicy` | `WhenNeeded` | `WhenNeeded`, `Once` | |
 | `deletionPolicy` | `Delete` | `Delete`, `Retain` | |
 | `conflictPolicy` | `Stuck` | `Stuck`, `Force` | `Force`는 SSA에서만 동작하며 `merge` / `replace`에서는 무시됨 |
-| `patchStrategy` | `apply` | `apply`, `merge`, `replace` | 다른 컨트롤러가 소유한 필드를 유지하는 방식은 `apply`(SSA)뿐 |
+| `patchStrategy` | `apply` | `apply`, `merge`, `replace` | 필드를 어떤 필드 매니저가 소유하는지 확인하는 방식은 `apply`(SSA)뿐 |
 
 → 자세한 동작은 [정책](/docs/concepts/policies)에 있습니다.
 

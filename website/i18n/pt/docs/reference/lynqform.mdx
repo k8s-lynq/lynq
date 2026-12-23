@@ -1,7 +1,7 @@
 ---
 title: "Referência da API do LynqForm"
 description: "Referência do CRD LynqForm: hubId, arrays de recursos, campos do TResource, ordem de dependências, creationPolicy e deletionPolicy."
-source: "969491961afc"
+source: "71eb8e4af04c"
 ---
 **Kind:** `LynqForm`  
 **Versão da API:** `operator.lynq.sh/v1`  
@@ -97,7 +97,7 @@ Toda política tem como padrão a opção mais segura. Só informe o que for dif
 | `creationPolicy` | `WhenNeeded` | `WhenNeeded`, `Once` | |
 | `deletionPolicy` | `Delete` | `Delete`, `Retain` | |
 | `conflictPolicy` | `Stuck` | `Stuck`, `Force` | `Force` só vale com SSA; `merge` / `replace` o ignoram |
-| `patchStrategy` | `apply` | `apply`, `merge`, `replace` | `apply` (SSA) é a única estratégia que preserva os campos de outros controllers |
+| `patchStrategy` | `apply` | `apply`, `merge`, `replace` | `apply` (SSA) é a única estratégia que verifica qual field manager é dono de cada campo |
 
 → O comportamento em detalhes está em [Políticas](/docs/concepts/policies).
 

@@ -1,7 +1,7 @@
 ---
 title: "LynqForm: API-Referenz"
 description: "API-Referenz der CRD LynqForm: hubId, Ressourcenlisten, Felder von TResource, Abhängigkeiten, creationPolicy und deletionPolicy."
-source: "969491961afc"
+source: "71eb8e4af04c"
 ---
 **Kind:** `LynqForm`  
 **API-Version:** `operator.lynq.sh/v1`  
@@ -97,7 +97,7 @@ Standard ist immer die sicherste Option. Gib nur an, was davon abweicht:
 | `creationPolicy` | `WhenNeeded` | `WhenNeeded`, `Once` | |
 | `deletionPolicy` | `Delete` | `Delete`, `Retain` | |
 | `conflictPolicy` | `Stuck` | `Stuck`, `Force` | `Force` wirkt nur bei SSA, `merge` und `replace` ignorieren es |
-| `patchStrategy` | `apply` | `apply`, `merge`, `replace` | Nur `apply` (SSA) lässt Felder anderer Controller unberührt |
+| `patchStrategy` | `apply` | `apply`, `merge`, `replace` | Nur `apply` (SSA) prüft, welchem Field Manager jedes Feld gehört |
 
 → Im Detail unter [Policies](/docs/concepts/policies).
 

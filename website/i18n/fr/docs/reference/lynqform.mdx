@@ -1,7 +1,7 @@
 ---
 title: "Référence de l’API LynqForm"
 description: "La CRD LynqForm : hubId, listes de ressources, champs de TResource, ordre des dépendances, creationPolicy et deletionPolicy."
-source: "969491961afc"
+source: "71eb8e4af04c"
 ---
 **Kind :** `LynqForm`  
 **Version d’API :** `operator.lynq.sh/v1`  
@@ -97,7 +97,7 @@ Par défaut, chaque politique prend l’option la plus sûre. Ne précisez que c
 | `creationPolicy` | `WhenNeeded` | `WhenNeeded`, `Once` | |
 | `deletionPolicy` | `Delete` | `Delete`, `Retain` | |
 | `conflictPolicy` | `Stuck` | `Stuck`, `Force` | `Force` ne vaut que pour SSA ; sans effet avec `merge` / `replace` |
-| `patchStrategy` | `apply` | `apply`, `merge`, `replace` | Seule `apply` (SSA) préserve les champs qui appartiennent à d’autres contrôleurs |
+| `patchStrategy` | `apply` | `apply`, `merge`, `replace` | `apply` (SSA) est la seule stratégie qui vérifie à quel field manager appartient chaque champ |
 
 → Le détail est dans [Politiques](/docs/concepts/policies).
 
