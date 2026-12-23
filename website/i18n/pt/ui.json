@@ -147,7 +147,7 @@
   "Replay illustration": "Repetir a ilustração",
   "Illustration progress (percent)": "Progresso da ilustração (%)",
   "Switch the demo to {source}": "Mudar a demo para {source}",
-  "+{n} more": "+{n} a mais",
+  "+{n} more": "e mais {n}",
   "Each active row in the customers table has a LynqNode in Lynq and a pod in the Kubernetes cluster. The picture follows the commands in the terminal below.": "Cada linha ativa da tabela customers tem um LynqNode no Lynq e um pod no cluster Kubernetes. A imagem acompanha os comandos do terminal abaixo.",
   "Copied to clipboard": "Copiado para a área de transferência",
   "Infrastructure as Data": "Infrastructure as Data",

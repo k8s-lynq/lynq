@@ -101,6 +101,14 @@ export interface Files {
   'lynqhub.yaml': string;
 }
 
+/** A pod as the landing hero's picture shows it. */
+export interface DemoPod {
+  pod: string;
+  ready: string;
+  status: string;
+  age: string;
+}
+
 export interface State {
   rows: Row[];
   nodes: Map<string, ClusterNode>;
@@ -350,7 +358,7 @@ function objectsOf(state: State, kind: string): Obj[] {
 }
 
 /** kubectl resource names → canonical plural; anything else is matched on the objects' kinds. */
-const ALIASES: Record<string, string> = {
+const ALIASES = new Map(Object.entries({
   lynqnode: 'lynqnodes', lynqnodes: 'lynqnodes', ln: 'lynqnodes',
   lynqhub: 'lynqhubs', lynqhubs: 'lynqhubs',
   lynqform: 'lynqforms', lynqforms: 'lynqforms',
@@ -366,8 +374,8 @@ const ALIASES: Record<string, string> = {
   job: 'Job', jobs: 'Job', cronjob: 'CronJob', cronjobs: 'CronJob',
   statefulset: 'StatefulSet', statefulsets: 'StatefulSet', sts: 'StatefulSet',
   persistentvolumeclaim: 'PersistentVolumeClaim', persistentvolumeclaims: 'PersistentVolumeClaim', pvc: 'PersistentVolumeClaim',
-};
-const PLURAL: Record<string, string> = { Deployment: 'deployment.apps', Service: 'service', ConfigMap: 'configmap', Secret: 'secret', Ingress: 'ingress.networking.k8s.io' };
+}));
+const PLURAL = new Map(Object.entries({ Deployment: 'deployment.apps', Service: 'service', ConfigMap: 'configmap', Secret: 'secret', Ingress: 'ingress.networking.k8s.io' }));
 
 function parseArgs(args: string[], schema: Schema) {
   let ns = schema.namespace;
@@ -401,7 +409,7 @@ const observedNodeReady = (node: RenderedNode, observed?: ObservedWorkloads) =>
 const observedNodeFailed = (node: RenderedNode, observed?: ObservedWorkloads) =>
   !nodeOk(node) || observed?.apps[node.name]?.phase === 'failed';
 
-function getKind(state: State, schema: Schema, kind: string, name: string | undefined, now: number, multi: boolean, observed?: ObservedWorkloads): string[] {
+function getKind(state: State, schema: Schema, kind: string, name: string | undefined, now: number, multi: boolean, observed?: ObservedWorkloads, pods?: DemoPod[]): string[] {
   const pre = (k: string) => (multi ? `${k}/` : '');
   if (kind === 'lynqnodes') {
     const rows = [...state.nodes.entries()]
@@ -435,8 +443,12 @@ function getKind(state: State, schema: Schema, kind: string, name: string | unde
       [pre('lynqform.operator.lynq.sh') + schema.formName, schema.formHubId || schema.hubName, String(n), String(ready), '', '', 'True', age(now - state.hubCreatedAt)],
     ]);
   }
+  if (kind === 'Pod' && pods) {
+    const rows = pods.filter(({ pod }) => !name || pod === name).sort((a, b) => (a.pod < b.pod ? -1 : 1));
+    if (rows.length) return columns(['NAME', 'READY', 'STATUS', 'RESTARTS', 'AGE'], rows.map(({ pod, ready, status, age }) => [pre('pod') + pod, ready, status, '0', age]));
+  }
   const list = objectsOf(state, kind).filter((x) => !name || x.o.name === name);
-  const label = PLURAL[kind] ?? kind.toLowerCase();
+  const label = PLURAL.get(kind) ?? kind.toLowerCase();
   if (!list.length) return [name ? `Error from server (NotFound): ${label}s "${name}" not found` : `No resources found in ${schema.namespace} namespace.`];
   if (kind === 'Deployment') {
     return columns(['NAME', 'READY', 'UP-TO-DATE', 'AVAILABLE', 'AGE'], list.map(({ node, o }) => {
@@ -489,12 +501,12 @@ function observedKind(view: ObservedWorkloads, kind: string, name: string | unde
   if (!['Pod', 'Deployment', 'Service', 'ConfigMap', 'ReplicaSet', 'EndpointSlice'].includes(kind)) return;
   if (view.unavailable) return [`error: ${view.unavailable}`];
   const label = kind.toLowerCase();
-  const qualified = (value: string) => multi ? `${PLURAL[kind] ?? label}/${value}` : value;
+  const qualified = (value: string) => multi ? `${PLURAL.get(kind) ?? label}/${value}` : value;
   const seen = (created?: number) => created ? age(Date.now() - created) : '<unknown>';
   const print = <T extends { name: string }>(headers: string[], resources: T[], row: (item: T) => string[]) => {
     const rows = resources.filter((item) => !name || item.name === name).sort((a, b) => a.name.localeCompare(b.name));
     return rows.length ? columns(headers, rows.map(row)) : [name
-      ? `Error from server (NotFound): ${PLURAL[kind] ?? label}s "${name}" not found`
+      ? `Error from server (NotFound): ${PLURAL.get(kind) ?? label}s "${name}" not found`
       : `No resources found in ${namespace} namespace.`];
   };
   if (kind === 'Pod') {
@@ -518,7 +530,7 @@ function observedKind(view: ObservedWorkloads, kind: string, name: string | unde
     (o) => [qualified(o.name), o.type, o.ip, '<none>', o.ports, seen(o.createdAt)]);
 }
 
-export function kubectl(state: State, schema: Schema, args: string[], now: number, observed?: ObservedWorkloads): string[] {
+export function kubectl(state: State, schema: Schema, args: string[], now: number, observed?: ObservedWorkloads, pods?: DemoPod[]): string[] {
   const { ns, output, words } = parseArgs(args, schema);
   const verb = words[0];
   if (verb !== 'get' && verb !== 'describe') {
@@ -529,8 +541,11 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
   if (ns !== schema.namespace) return [`No resources found in ${ns} namespace.`];
   let [kinds, name] = [words[1], words[2]];
   if (kinds.includes('/') && !name) [kinds, name] = kinds.split('/');
-  const list = kinds.split(',').map((k) => ALIASES[k.toLowerCase()] ?? k);
+  const list = kinds.split(',').map((k) => ALIASES.get(k.toLowerCase()) ?? k);
 
+  if (list[0] === 'Pod' && (verb === 'describe' || output === 'yaml') && pods?.some(({ pod }) => pod === name)) {
+    return ['error: this demo only lists pods. Try: kubectl get pods'];
+  }
   if (verb === 'describe') {
     if (list[0] === 'lynqnodes') {
       const targets = [...state.nodes.values()].filter((c) => !name || c.node.name === name);
@@ -562,10 +577,18 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
       return [`Error from server (NotFound): ${kind.toLowerCase()}s "${name}" not found`];
     }
     const hit = objectsOf(state, kind).find((x) => x.o.name === name);
-    if (!hit) return [`Error from server (NotFound): ${(PLURAL[kind] ?? kind.toLowerCase())}s "${name}" not found`];
+    if (!hit) return [`Error from server (NotFound): ${(PLURAL.get(kind) ?? kind.toLowerCase())}s "${name}" not found`];
     return [`# ${hit.o.kind} ${name} as rendered by Lynq (desired manifest).`, ...stringify(hit.o.manifest ?? {}).trimEnd().split('\n')];
   }
   const out: string[] = [];
+  if (output === 'name') {
+    // The first column of the table; kubectl prints nothing when there is no resource.
+    for (const kind of list) {
+      const lines = (observed && observedKind(observed, kind, name, ns, true)) ?? getKind(state, schema, kind, name, now, true, observed, pods);
+      out.push(...(lines[0].startsWith('NAME') ? lines.slice(1).map((line) => line.split(' ')[0]) : lines.filter((line) => /^error/i.test(line))));
+    }
+    return out;
+  }
   for (const kind of list) {
     if (out.length) out.push('');
     const live = observed && observedKind(observed, kind, name, ns, list.length > 1);
@@ -573,7 +596,7 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
         objectsOf(state, kind).some(({ o }) => !name || o.name === name)) {
       out.push('# Rendered manifests only; no runtime observation for this resource kind.');
     }
-    out.push(...(live ?? getKind(state, schema, kind, name, now, list.length > 1, observed)));
+    out.push(...(live ?? getKind(state, schema, kind, name, now, list.length > 1, observed, pods)));
   }
   return out;
 }
@@ -771,9 +794,9 @@ export class SimStore {
     this.emit();
     return res;
   }
-  kubectl(args: string[], observed?: ObservedWorkloads): string[] {
+  kubectl(args: string[], observed?: ObservedWorkloads, pods?: DemoPod[]): string[] {
     const names = manifestNames(this.state.applied, this.schema);
-    return kubectl(this.state, { ...this.schema, ...names }, args, performance.now(), observed);
+    return kubectl(this.state, { ...this.schema, ...names }, args, performance.now(), observed, pods);
   }
   file(name: FileName) {
     return this.state.draft[name];

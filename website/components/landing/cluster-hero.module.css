@@ -2,7 +2,7 @@
    amber for the row, teal from the LynqNode on. Lynq's layer lies over the other two. */
 .hero { width: 100%; max-width: 1152px; margin-inline: auto; padding: 48px 16px 32px; }
 .figure {
-  --db: 266px; --mid: 278px; --pitch: 40px; --stroke: 2px;
+  --db: 281px; --mid: 278px; --pitch: 40px; --stroke: 2px;
   /* The table's columns, and the space before them. */
   --pad: 18px; --c1: 90px; --c2: 62px; --c3: 52px;
   --foot: 20px;
@@ -56,6 +56,7 @@
 .grid > .inDatabase { padding-left: var(--pad); }
 .grid > .inLynq { padding-inline: 20px; }
 .grid > .inKubernetes { padding-right: 12px; padding-left: 28px; }
+.wide .inDatabase .head { padding-right: min(12px, var(--pad) - 4px); }
 .heads { height: 30px; color: var(--muted); font-size: 12px; }
 .heads > div { color: var(--muted); }
 .heads b { color: var(--fg); font-weight: 500; }
@@ -126,15 +127,14 @@
 @keyframes appear { from { opacity: 0; } }
 
 /* Narrow laptops and tablets on their side: the same picture, tighter. */
-@media (max-width: 1151px) {
+@media (max-width: 1171px) {
   .figure { --db: 222px; --mid: 232px; --pad: 14px; --c1: 76px; --c2: 58px; --c3: 42px; }
   .wide { --node: 150px; }
   .wide .node { right: 10px; gap: 6px; padding-inline: 7px; font-size: 13px; }
   .renders { right: calc(10px + var(--node)); }
   .applies { width: 10px; }
   .wide .inDatabase .detail { display: none; }
-  .wide .inDatabase .head button:nth-of-type(2) { margin-left: auto; }
-  .wide .inDatabase .head { justify-content: space-between; }
+  .wide .inDatabase .head button[aria-pressed='true'] { margin-right: auto; }
   .wide .heads { font-size: 11px; }
   .hubName { left: 14px; }
   .nodeName { right: 10px; }
@@ -191,6 +191,11 @@
   .figure { margin-top: 32px; }
   .wide { display: none; }
   .tall { display: block; }
+}
+/* No room for the table's name next to PostgreSQL's. */
+@media (max-width: 359px) {
+  .tall .database .detail { display: none; }
+  .tall .head button[aria-pressed='true'] { margin-right: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .figure * { animation: none !important; transition: none !important; }

@@ -8,7 +8,7 @@ import { engineFingerprint, engineLoaded, loadEngine, loadSync, type RenderedNod
 import type { ObservedWorkloads } from '@/lib/sim/customer-workloads';
 import { decodeDatabase, encodeDatabase, writePlaygroundCase, type PlaygroundCase } from '@/lib/sim/playground-case';
 import { openSqlite, type GridEntry, type GridMutation, type GridResult, type InspectedTable, type SqliteTable } from '@/lib/sim/sqlite';
-import { initialState, isActive, rowKey, SimStore, type DemoDatasource, type FileName, type Files, type Row, type Schema, type State, type View } from '@/lib/sim/customers';
+import { initialState, isActive, rowKey, SimStore, type DemoDatasource, type DemoPod, type FileName, type Files, type Row, type Schema, type State, type View } from '@/lib/sim/customers';
 import { SESSION_KEY } from './arrival';
 
 interface Line {
@@ -91,6 +91,8 @@ export interface SessionProps {
   onActivity?: (a: ReplActivity) => void;
   onDemoEvent?: (event: DemoEvent) => void;
   getObservedWorkloads?: (view: View) => ObservedWorkloads | undefined;
+  /** The pods in the hero's picture, which has no browser cluster to observe. */
+  getPods?: () => DemoPod[];
   /** Where `edit <file>` opens the file. Default: the session's own editor state (`editing`). */
   onEdit?: (file: FileName, text: string) => void;
   /** Runs before each command line (the workspace saves a file before `kubectl apply -f` sends it). */
@@ -170,7 +172,7 @@ const help = (m: ReplMessages, live?: ObservedWorkloads) => [
  * prerendered at build for the example, rendered in the browser (WebAssembly, loaded on the
  * visitor's first action) once a row or a manifest is new.
  */
-export function useLynqSession({ schema, seed, prerendered, files, presets, rowsSql, snapshot, variant, script, datasource = 'mysql', paused, onScriptComplete, onTakeOver, onActivity, onDemoEvent, onEdit, beforeCommand, messages, getObservedWorkloads }: SessionProps) {
+export function useLynqSession({ schema, seed, prerendered, files, presets, rowsSql, snapshot, variant, script, datasource = 'mysql', paused, onScriptComplete, onTakeOver, onActivity, onDemoEvent, onEdit, beforeCommand, messages, getObservedWorkloads, getPods }: SessionProps) {
   const m = messages ?? en.repl;
   const full = variant === 'full';
   const sqlite = full && !!rowsSql;
@@ -475,6 +477,8 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
         push('err', 'ERROR: SQLite is not ready.');
         return;
       }
+      // The hero's picture shows `watch kubectl get pods`.
+      const command = getPods ? t.replace(/^watch\s+(?=kubectl\b)/, '') : t;
       beforeHook.current?.(t);
       push(isSql ? 'sql' : 'cmd', t);
       const done = () => activity.current?.({ command: t, view: sim.getSnapshot() });
@@ -522,9 +526,10 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
             } else push('ok', `${res} unchanged`);
           }
         }
-      } else if (/^kubectl\b/.test(t)) {
+      } else if (/^kubectl\b/.test(command)) {
         const observed = getObservedWorkloads?.(sim.getSnapshot());
-        const out = sim.kubectl(t.split(/\s+/).slice(1), observed);
+        const out = sim.kubectl(command.split(/\s+/).slice(1), observed, getPods?.());
+        if (command !== t) out.push('# watch prints once in this terminal.');
         // The simulator's "# <Kind> <name> as Lynq rendered it" line is ours: show it translated.
         const note = /^# (\S+) (\S+) as Lynq rendered it/.exec(out[0] ?? '');
         if (note) {
@@ -542,7 +547,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       }
       done();
     },
-    [push, sim, reset, scheduleSync, m, sqlRe, reportSql, getObservedWorkloads, sqlite, datasource, whenOpen],
+    [push, sim, reset, scheduleSync, m, sqlRe, reportSql, getObservedWorkloads, getPods, sqlite, datasource, whenOpen],
   );
   useEffect(() => {
     runRef.current = run;
