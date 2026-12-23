@@ -84,7 +84,8 @@ controller or adapter; `website/scripts/check-wasm.mjs` compares the WebAssembly
 3. A reconcile that changes nothing writes nothing. A write is a watch event, and that is another
    reconcile.
 4. An apply is exactly one API write, with the SSA field manager `lynq-operator`
-   (`apply.FieldManager`).
+   (`apply.FieldManager`). Two writes may come before it: orphan markers off a re-adopted object, and
+   the `managedFields` move after a switch to `apply`.
 5. The `maxSkew` decision reads the API server (`APIReader`), never the informer cache.
 6. A template or rendering error never panics. Dependency cycles are rejected.
 7. Kubernetes names stay within 63 characters (`trunc63` in templates).

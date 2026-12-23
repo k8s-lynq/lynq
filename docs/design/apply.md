@@ -10,8 +10,9 @@ removes what a LynqForm no longer names. Code: `internal/apply/ssa.go`, `reconci
   `lynq.sh/apply-start-time` travel inside it. A follow-up patch races the status subresource,
   finalizers, admission webhooks and the watch: a reconcile in between sees the new spec with the
   old hash and applies again. This class of bug came back several times.
-  `TestRegression_ExactlyOneApiWritePerReconcile` guards it. The one exception comes before the
-  apply: removing orphan markers from a re-adopted object.
+  `TestRegression_ExactlyOneApiWritePerReconcile` guards it. The two exceptions come before the
+  apply: removing orphan markers from a re-adopted object, and the ownership move after a switch to
+  `apply` (below).
 - For the same reason the live `metadata.generation` is not recorded in an annotation: it is only
   known after the write. A drift window of about 10 minutes costs less than a second write.
 
@@ -68,6 +69,32 @@ removes what a LynqForm no longer names. Code: `internal/apply/ssa.go`, `reconci
   `ResourceConflicts` alone or `ResourceFailuresAndConflicts` with a failure. Counting it as failed
   too made the conflict-only reasons unreachable. Its dependents are still skipped, and
   `classifyNode` still calls the node failed.
+
+## Switching a resource to `apply`
+
+- `merge` and `replace` leave an Update entry in `managedFields`, server-side apply an Apply entry.
+  The API server treats them as two owners even under one manager name. Without a move, Lynq
+  conflicts with itself under `Stuck`, and under `Force` never removes what the template dropped.
+- `moveUpdateFieldsToApply` runs just before a server-side apply and rewrites Lynq's Update entries on
+  the main resource. It reads the object the apply already fetched, so a resource without such an
+  entry costs no request. The patch carries the `resourceVersion`; a 409 is an ordinary failed apply,
+  retried on the next reconcile.
+- The hash does not cover `patchStrategy`, so changing only the strategy writes nothing until the next
+  template change or force-reapply.
+
+| Entry on the object | What happens | Fields the template no longer sets |
+|---|---|---|
+| `lynq-operator` Update, no Apply entry (switching now) | Becomes the Apply entry | Removed by the apply that follows |
+| `lynq-operator` Update and Apply (switched under an older Lynq) | Update entry dropped | Stay, without an owner: upgrading Lynq must not delete data |
+| `manager` Update that owns `lynq.sh/deletion-policy` (written before 1.3.1) | Dropped | Stay if removed in the same update as the switch; later removals work |
+
+- `manager` is the default binary name of many operators, and one object has one entry per name. That
+  is why the entry is dropped and not moved: moving it could delete another operator's fields.
+- Never leave `managedFields` empty. The API server ignores `[]`, and after `[{}]` the next apply
+  conflicts with `before-first-apply`. If the dropped entry was the only one, an Apply entry that owns
+  just `lynq.sh/deletion-policy` replaces it.
+- A resource stuck in conflict gets its pending template on the first apply after the upgrade,
+  including that template's removals.
 
 ## Ownership and metadata
 
