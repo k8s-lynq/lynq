@@ -2,7 +2,7 @@
 title: "Configurer la source de données"
 seoTitle: "Connecter PostgreSQL, MySQL ou SQLite à Lynq"
 description: "Connecter un LynqHub à votre source de données et mapper ses colonnes vers les variables des templates avec valueMappings et extraValueMappings."
-source: "fdfbdd3320a2"
+source: "9eb43e0b287a"
 ---
 Un LynqHub interroge votre source de données à chaque `syncInterval` (30 s par défaut), lit les lignes actives et réconcilie les LynqNodes correspondants. La connexion se configure dans `spec.source`, et la correspondance entre colonnes et variables de template dans `valueMappings` et `extraValueMappings`.
 
@@ -14,6 +14,8 @@ Un LynqHub interroge votre source de données à chaque `syncInterval` (30 s pa
 | PostgreSQL | TCP | `source.postgresql` |
 | SQLite | Fichier monté en lecture seule | `source.sqlite` |
 | Autre | [À contribuer](/docs/contribute/datasource-adapter) | aucun |
+
+Les autres bases de données, comme SQL Server, MongoDB et Oracle Database, ne sont pas encore prises en charge.
 
 ## Connexion à PostgreSQL [#postgresql-connection]
 

@@ -68,9 +68,7 @@ html > body[data-scroll-locked] {
 
 /* Landing hero (components/landing/hero-terminal.tsx). */
 @keyframes hero-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@keyframes hero-pop { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
 .hero-fade { animation: hero-fade 0.4s var(--lynq-ease) both; }
-.hero-pop { animation: hero-pop 0.35s var(--lynq-ease) both; }
 
 /* The terminal's block cursor (components/repl/terminal-view.tsx): on and off like a terminal's,
    not a fade; steady under reduced motion. */

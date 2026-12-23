@@ -146,9 +146,9 @@
   "Play illustration": "Lire l’illustration",
   "Replay illustration": "Relire l’illustration",
   "Illustration progress (percent)": "Progression de l’illustration (en pourcentage)",
-  "Play {source} example": "Lancer l’exemple {source}",
-  "Resume cluster animation": "Reprendre l’animation du cluster",
-  "Pause cluster animation": "Mettre l’animation du cluster en pause",
+  "Switch the demo to {source}": "Passer la démo à {source}",
+  "+{n} more": "+{n} de plus",
+  "Each active row in the customers table has a LynqNode in Lynq and a pod in the Kubernetes cluster. The picture follows the commands in the terminal below.": "Chaque ligne active de la table customers a un LynqNode dans Lynq et un pod dans le cluster Kubernetes. L’image suit les commandes du terminal ci-dessous.",
   "Copied to clipboard": "Copié dans le presse-papiers",
   "Infrastructure as Data": "Infrastructure as Data",
   "Generated from": "Généré à partir de",
@@ -275,6 +275,5 @@
   "View as Markdown(page actions)": "Voir en Markdown",
   "Guides": "Guides",
   "Integrations": "Intégrations",
-  "Operate": "Exploitation",
-  "Solid curves connect the supported datasources to Lynq. The moving signal follows the current terminal example. Dashed curves indicate potential integrations.": "Les courbes pleines relient Lynq aux sources de données prises en charge. Le signal animé suit l’exemple du terminal. Les courbes en pointillés indiquent des intégrations possibles."
+  "Operate": "Exploitation"
 }

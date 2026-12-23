@@ -1,337 +1,197 @@
+/* The landing hero (cluster-hero.tsx). Three flat layers and one line per customer through them:
+   amber for the row, teal from the LynqNode on. Lynq's layer lies over the other two. */
+.hero { width: 100%; max-width: 1152px; margin-inline: auto; padding: 48px 16px 32px; }
 .figure {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  --row-line: #1b7c7c8c;
-  --row-halo: #249d961c;
-  --row-signal: #147d78;
-  --muted-line: #588d876d;
-  --apply-line: #4b7ead97;
-  --apply-halo: #547fbd1e;
-  --apply-signal: #477fb9;
-  --cleanup-signal: #a64d26;
-  --branch-line: #4b7ead68;
-  --tile-accent: #237b76;
-  --cluster-accent: #3c6891;
-  --glyph-color: #285c8a;
+  --db: 266px; --mid: 278px; --pitch: 40px; --stroke: 2px;
+  /* The table's columns, and the space before them. */
+  --pad: 18px; --c1: 90px; --c2: 62px; --c3: 52px;
+  --foot: 20px;
+  --row: #a85a05; --row-line: #d98a14; --db-bg: #fdf5e6; --db-rule: #ecdcbd; --db-edge: #dcc493;
+  --mid-bg: #15534f; --mid-muted: #b5d8d5; --mid-line: #7fdcd6; --mid-row: #f5b954; --mid-quiet: color-mix(in srgb, var(--mid-muted) 55%, var(--mid-bg)); --node-bg: #0c3835; --node-edge: #4fb9b3;
+  /* A terminal, dark in both themes, like the one below. */
+  --k8s-bg: #07090b; --k8s-edge: #20262d; --k8s-fg: #e6e9ec; --k8s-muted: #8b949e; --k8s-line: #33aca8; --k8s-name: #6fd6d0;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative; margin-top: 40px; color: var(--lynq-foreground-muted); font-family: var(--font-mono, monospace); font-size: 14px; line-height: 20px;
+}
+:global(.dark) .figure { --row: #f5b954; --row-line: #d18c1b; --db-bg: #1b1610; --db-rule: #33291a; --db-edge: #4a3a20; --k8s-bg: #050607; }
+
+.plane { box-sizing: border-box; border: 1px solid; }
+.database { border-color: var(--db-edge); background: var(--db-bg); }
+.lynq { border-color: var(--mid-bg); background: var(--mid-bg); }
+.kubernetes { border-color: var(--k8s-edge); background: var(--k8s-bg); }
+.inDatabase, .database { --fg: var(--lynq-foreground); --muted: var(--lynq-foreground-muted); }
+.inLynq, .lynq { --fg: #fff; --muted: var(--mid-muted); }
+.inKubernetes, .kubernetes { --fg: var(--k8s-fg); --muted: var(--k8s-muted); }
+
+.head { display: flex; height: 100%; align-items: center; gap: 8px; white-space: nowrap; }
+.head img { width: 22px; height: 22px; object-fit: contain; }
+.head strong { color: var(--fg); font-family: var(--font-sans, sans-serif); font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+.detail { color: var(--muted); font-size: 12px; }
+.detail b { color: var(--fg); font-weight: 500; }
+.figure i { font-style: normal; }
+/* The mark is the layer's own teal: white on it. */
+.lynq .head img, .inLynq .head img { filter: brightness(0) invert(1); }
+.node img { filter: brightness(1.25); }
+/* The database in use comes first and has its name. The other two are at the end. */
+.head button { display: flex; min-width: 24px; height: 32px; align-items: center; justify-content: center; gap: 8px; order: 2; border-radius: 6px; cursor: pointer; }
+.head button[aria-pressed='true'] { order: 0; }
+.head .detail { order: 1; margin-right: auto; }
+.head button + button { margin-left: -8px; }
+.head button[aria-pressed='true'] { margin-left: 0; }
+.head button[aria-pressed='false'] img { width: 16px; height: 16px; filter: grayscale(1) brightness(0.75); opacity: 0.9; transition: opacity 0.2s; }
+.head button[aria-pressed='false']:hover img { filter: none; opacity: 1; }
+:global(.dark) .head button[data-source='mysql'][aria-pressed='true'] img { filter: brightness(2.2) saturate(0.8); }
+:global(.dark) .head button[aria-pressed='false'] img { filter: grayscale(1) brightness(1.8); }
+.head button:focus-visible { outline: 2px solid var(--lynq-primary); outline-offset: 1px; }
+
+/* ---- Side by side ---- */
+.wide { position: relative; margin-block: 14px; }
+.wide .plane { position: absolute; top: 0; bottom: 0; }
+.wide .database { left: 0; width: calc(var(--db) + 20px); border-radius: 12px 0 0 12px; }
+.wide .lynq { top: -14px; bottom: -14px; left: var(--db); width: calc(var(--mid) + 1px); border-radius: 12px; }
+.wide .kubernetes { right: 0; left: calc(var(--db) + var(--mid) - 20px); border-radius: 0 12px 12px 0; }
+
+.grid { position: relative; display: grid; height: 50px; grid-template-columns: var(--db) var(--mid) minmax(0, 1fr); white-space: nowrap; }
+.grid > div { position: relative; min-width: 0; }
+.grid > .inDatabase { padding-left: var(--pad); }
+.grid > .inLynq { padding-inline: 20px; }
+.grid > .inKubernetes { padding-right: 12px; padding-left: 28px; }
+.heads { height: 30px; color: var(--muted); font-size: 12px; }
+.heads > div { color: var(--muted); }
+.heads b { color: var(--fg); font-weight: 500; }
+.hubName, .nodeName { position: absolute; top: 5px; left: 20px; }
+.nodeName { right: 12px; left: auto; }
+
+/* The table: ruled cells. */
+.cells { display: grid; grid-template-columns: var(--c1) var(--c2) var(--c3); align-items: center; border-top: 1px solid var(--db-rule); }
+.wide .cells { margin-left: 1px; }
+.cells > :not(i) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cells > :nth-child(3) { text-align: right; }
+.wide .cells > :not(i) { height: 100%; align-content: center; }
+.wide .cells > :nth-child(1) { padding-right: 8px; }
+.wide .cells > :nth-child(2) { padding-inline: 8px 4px; border-left: 1px solid var(--db-rule); }
+.wide .cells > :nth-child(3):not(i) { border-left: 1px solid var(--db-rule); }
+.wide .line:nth-last-child(2) .cells::after { position: absolute; right: 0; bottom: -1px; left: 0; height: 1px; background: var(--db-rule); content: ''; }
+.cells b { color: var(--fg); font-weight: 600; }
+.cells em { color: var(--row); font-style: normal; font-weight: 600; }
+.cells[data-on='false'] > *, .line[data-on='false'] .cells > * { color: color-mix(in srgb, var(--muted) 88%, var(--db-bg)); font-weight: 400; }
+.more { color: var(--muted); font-size: 12px; line-height: var(--foot); white-space: nowrap; }
+.wide .more { position: absolute; bottom: 0; left: var(--pad); color: var(--lynq-foreground-muted); }
+
+/* Terminal output: columns of text, no rules. */
+.columns { display: grid; height: 100%; grid-template-columns: minmax(0, 1fr) 40px 133px 58px 40px; align-items: center; gap: 11px; color: var(--muted); font-size: 13px; }
+.heads .columns { font-size: 12px; }
+.names { display: none; line-height: 30px; }
+.none { font-size: 13px; line-height: 30px; }
+.name { display: flex; min-width: 0; white-space: nowrap; }
+.name b { overflow: hidden; color: var(--k8s-name); font-weight: 600; text-overflow: ellipsis; }
+[data-pod='running'] .columns > span:nth-child(2), [data-pod='running'] .columns > span:nth-child(3), [data-pod='running'] .pod div > span:nth-child(-n + 2) { color: var(--fg); }
+[data-pod='terminating'] .name b { color: var(--muted); }
+
+/* A row's line: amber out of the table and through the hub, teal from the LynqNode on. */
+.body { position: relative; height: calc(4 * var(--pitch) + var(--foot)); }
+.line { height: var(--pitch); }
+.line i { position: absolute; top: 50%; height: var(--stroke); margin-top: calc(var(--stroke) / -2); transform-origin: 0 50%; transition: transform 0.35s var(--ease), background-color 0.2s, opacity 0.2s; }
+.leaves { right: 0; left: calc(var(--pad) + var(--c1) + var(--c2) + var(--c3) + 8px); background: var(--row-line); }
+.reads { left: 0; width: 26px; background: var(--mid-row); }
+.renders { right: calc(12px + var(--node)); left: 34px; background: var(--mid-row); }
+.applies { right: 0; width: 12px; background: var(--mid-line); }
+.arrives { left: 0; width: 20px; background: var(--k8s-line); }
+.line[data-on='false'] :is(.leaves, .reads, .renders), .line[data-node='none'] :is(.renders, .applies), .line[data-pod='none'] :is(.applies, .arrives) { transform: scaleX(0); }
+.line[data-node='out'] :is(.applies, .arrives) { background: var(--k8s-muted); }
+/* Where it crosses: a square on the table's edge, a round one on the cluster's. The second also says whether the pod is ready. */
+.figure :is(.port, .dot) { z-index: 1; box-sizing: border-box; width: 9px; height: 9px; border: var(--stroke) solid; }
+.figure .port { border-color: var(--mid-row); background: var(--db-bg); }
+.figure .dot { border-color: var(--k8s-line); border-radius: 50%; background: var(--k8s-bg); }
+.line :is(.port, .dot) { left: 0; margin: -4.5px 0 0 -4.5px; }
+.figure [data-pod='running'] .dot { background: var(--k8s-line); }
+.figure [data-pod='terminating'] .dot { border-color: var(--k8s-muted); }
+[data-on='false'] .port, [data-pod='none'] .dot { opacity: 0; }
+/* LynqHub reads every row: one rail, a stop at each active one. */
+.rail { position: absolute; top: -4px; left: calc(var(--db) + 30px); width: var(--stroke); height: calc((var(--rows) - 0.5) * var(--pitch) + 4px); margin-left: calc(var(--stroke) / -2); background: var(--mid-quiet); }
+.line .hub { left: 30px; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--mid-row); }
+.line[data-on='false'] .hub { width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; background: var(--mid-quiet); }
+
+.node { display: flex; box-sizing: border-box; height: 32px; align-items: center; gap: 8px; padding-inline: 9px; border: var(--stroke) solid var(--node-edge); border-radius: 8px; background: var(--node-bg); animation: appear 0.25s var(--ease) both; }
+.wide { --node: 172px; }
+.wide .node { position: absolute; top: 50%; right: 12px; width: var(--node); margin-top: -16px; }
+.node img { width: 18px; height: 18px; }
+.node b { overflow: hidden; color: #fff; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.node span { margin-left: auto; color: var(--mid-muted); font-size: 12.5px; }
+.node[data-failed='true'] { border-color: #ff9a8f; }
+.node[data-failed='true'] span { color: #ff9a8f; }
+[data-node='out'] .node { border-color: var(--mid-quiet); animation: none; }
+[data-node='out'] .node :is(b, span) { color: var(--mid-muted); }
+[data-node='out'] .node img { opacity: 0.5; }
+@keyframes appear { from { opacity: 0; } }
+
+/* Narrow laptops and tablets on their side: the same picture, tighter. */
+@media (max-width: 1151px) {
+  .figure { --db: 222px; --mid: 232px; --pad: 14px; --c1: 76px; --c2: 58px; --c3: 42px; }
+  .wide { --node: 150px; }
+  .wide .node { right: 10px; gap: 6px; padding-inline: 7px; font-size: 13px; }
+  .renders { right: calc(10px + var(--node)); }
+  .applies { width: 10px; }
+  .wide .inDatabase .detail { display: none; }
+  .wide .inDatabase .head button:nth-of-type(2) { margin-left: auto; }
+  .wide .inDatabase .head { justify-content: space-between; }
+  .wide .heads { font-size: 11px; }
+  .hubName { left: 14px; }
+  .nodeName { right: 10px; }
+  .grid > .inKubernetes { padding-right: 8px; padding-left: 26px; }
+  .columns { grid-template-columns: minmax(0, 1fr) 38px 128px 54px 38px; gap: 8px; font-size: 12.5px; }
+  .heads .columns { font-size: 11px; }
+}
+/* Tablets upright: no room for the pods' columns, so the command prints only their names. */
+@media (max-width: 1023px) {
+  .figure { --db: clamp(196px, 26vw, 240px); --mid: clamp(222px, 30vw, 260px); --pad: 12px; --c1: 62px; --c2: 52px; --c3: 43px; }
+  .wide .cells { font-size: 13px; }
+  .heads .cells { font-size: 11px; }
+  .wide .head strong { font-size: 15px; }
+  .wide .inKubernetes .detail, .heads .columns, .wide .none, .columns > span:nth-child(n + 2) { display: none; }
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .wide .names { display: block; font-size: 12px; }
+  .wide .name::before { content: 'pod/'; }
 }
 
-:global(.dark) .figure {
-  --row-line: #80ead0b3;
-  --row-halo: #79e4ce24;
-  --row-signal: #a0ffe0;
-  --muted-line: #709e9775;
-  --apply-line: #8dcaf5a0;
-  --apply-halo: #69baf524;
-  --apply-signal: #b1d8ff;
-  --cleanup-signal: #f8b890;
-  --branch-line: #8dcaf556;
-  --tile-accent: #86d4c6;
-  --cluster-accent: #8bc1f0;
-  --glyph-color: #8bc1f0;
+/* ---- Top to bottom ---- */
+.tall { --head: 46px; --cell: 34px; --table: calc(var(--head) + 28px + 4 * var(--cell) + var(--foot)); --middle: 132px; --below: 134px; position: relative; display: none; max-width: 560px; height: calc(var(--table) + var(--middle) + var(--below)); margin-inline: auto; }
+.tall .plane { position: absolute; right: 10px; left: 10px; }
+.tall .head { height: var(--head); padding-inline: 14px; }
+.tall .head button { min-width: 32px; }
+.tall .database { top: 0; height: calc(var(--table) + 14px); border-radius: 12px 12px 0 0; }
+.tall .lynq { top: var(--table); right: 0; left: 0; height: var(--middle); border-radius: 12px; }
+.tall .kubernetes { top: calc(var(--table) + var(--middle) - 14px); height: calc(var(--below) + 14px); padding-top: 14px; border-radius: 0 0 12px 12px; }
+.tall .cells { height: var(--cell); grid-template-columns: 1fr 1fr 60px; gap: 8px; padding-inline: 14px 34px; }
+.tall .cells.heads { height: 28px; }
+.tall .cells:nth-last-child(2) { border-bottom: 1px solid var(--db-rule); }
+.tall .cells[data-followed='false'] :is(b, em) { color: var(--muted); font-weight: 400; }
+.tall .more { padding-left: 14px; }
+.tall .lynq .heads { height: 26px; padding-left: 14px; }
+.tall .place { padding-inline: 36px; }
+.tall .kubernetes :is(.head, .command, .pod) { padding-inline: 36px 8px; }
+.command { height: 22px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.pod { color: var(--muted); font-size: 13px; line-height: 24px; }
+.pod div > span { margin-right: 12px; }
+.pod .none { line-height: 20px; }
+/* Down the right edge into the LynqNode, down the left edge to its pod, with the same two marks at the borders. */
+.tall i:is(.down, .up, .port, .dot) { position: absolute; box-sizing: border-box; transition: clip-path 0.45s var(--ease), opacity 0.2s; }
+.tall { --row-y: calc(var(--head) + 28px + (var(--at) + 0.5) * var(--cell)); --node-y: calc(var(--table) + var(--head) + 26px + 16px); }
+.down { top: var(--row-y); right: 18px; width: 18px; height: calc(var(--node-y) - var(--row-y)); border: var(--stroke) solid var(--row-line); border-left: 0; border-radius: 0 6px 6px 0; clip-path: inset(0); }
+.tall[data-node='none'] .down { clip-path: inset(0 0 36px 0); }
+.tall[data-on='false'] .down { clip-path: inset(0 0 100% 0); opacity: 0; }
+.up { top: var(--node-y); left: 18px; width: 18px; height: calc(var(--table) + var(--middle) + var(--head) + 22px + 13px - var(--node-y)); border: var(--stroke) solid var(--k8s-line); border-right: 0; border-radius: 6px 0 0 6px; clip-path: inset(0); }
+.tall[data-pod='none'] .up { clip-path: inset(0 0 100% 0); opacity: 0; }
+.tall[data-node='out'] .up { border-color: var(--k8s-muted); }
+.tall .port { top: calc(var(--table) - 4.5px); right: 14.5px; }
+.tall .dot { top: calc(var(--table) + var(--middle) - 4.5px); left: 14.5px; }
+
+@media (max-width: 743px) {
+  .hero { padding-top: 40px; }
+  .figure { margin-top: 32px; }
+  .wide { display: none; }
+  .tall { display: block; }
 }
-
-.art {
-  --lynq-x: 46%;
-  --kubernetes-x: 65%;
-  --kubernetes-top: calc(100% - 132px);
-  position: absolute;
-  inset: 0;
-  max-width: 1440px;
-  margin-inline: auto;
-  container-type: inline-size;
-}
-
-.art::before {
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(var(--tile-accent) 1px, transparent 1px);
-  background-size: 22px 22px;
-  mask-image: radial-gradient(ellipse 62% 42% at 50% 63%, #000 20%, transparent 100%);
-  opacity: 0.11;
-  content: '';
-}
-
-.paths {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  /* Attenuate the lines locally where they pass behind words. */
-  mask-image: radial-gradient(ellipse 43% 32% at 50% 26%, #0003, #000 100%);
-}
-
-.tile {
-  --size: clamp(30px, 8cqw, 54px);
-  position: absolute;
-  z-index: 3;
-  top: var(--y);
-  left: var(--x);
-  display: grid;
-  width: var(--size);
-  aspect-ratio: 1;
-  place-items: center;
-  transform: translate(-50%, -50%);
-  border: 1px solid color-mix(in srgb, var(--tile-accent) 45%, transparent);
-  border-radius: 22%;
-  background: color-mix(in srgb, var(--tile-accent) 12%, var(--lynq-background));
-}
-
-.tile img {
-  display: block;
-  width: 58%;
-  height: 58%;
-  object-fit: contain;
-}
-
-/* The copy is as wide as the page here, so the tiles sit in the section's bottom padding, below it. */
-.tile[data-source='sql-server'] { --x: 8%; --y: calc(100% - 220px); }
-.tile[data-source='postgresql'] { --x: 10%; --y: calc(100% - 306px); }
-.tile[data-source='mysql'] { --x: 27%; --y: calc(100% - 314px); }
-.tile[data-source='mongodb'] { --x: 66%; --y: calc(100% - 314px); }
-.tile[data-source='sqlite'] { --x: 84%; --y: calc(100% - 306px); }
-.tile[data-source='oracle-database'] { --x: 93%; --y: calc(100% - 220px); }
-
-.supported {
-  --size: clamp(38px, 6cqw, 58px);
-  pointer-events: auto;
-  cursor: pointer;
-  color-scheme: light;
-  background: var(--lynq-surface);
-  border-color: color-mix(in srgb, var(--tile-accent) 63%, transparent);
-}
-
-.supported[aria-pressed='true'], .supported:hover {
-  border-color: var(--tile-accent);
-}
-
-.supported:focus-visible {
-  outline: 2px solid var(--tile-accent);
-  outline-offset: 3px;
-}
-
-:global(.dark) .supported {
-  color-scheme: dark;
-}
-
-:global(.dark) .supported[data-source='mysql'] img {
-  filter: brightness(2.65) saturate(0.78);
-}
-
-.muted {
-  opacity: 0.3;
-}
-
-.muted img {
-  filter: grayscale(1);
-}
-
-.tile[data-source='sql-server'] img {
-  width: 74%;
-  height: 74%;
-}
-
-:global(.dark) .muted img {
-  filter: brightness(0) invert(0.8);
-}
-
-.lynq {
-  --x: var(--lynq-x);
-  --y: calc(100% - 242px);
-  --size: clamp(62px, 7cqw, 99px);
-  border-color: color-mix(in srgb, var(--tile-accent) 67%, transparent);
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--tile-accent) 9%, transparent);
-}
-
-.lynq img {
-  width: 66%;
-  height: 66%;
-}
-
-.kubernetes {
-  --x: var(--kubernetes-x);
-  --y: var(--kubernetes-top);
-  --size: clamp(42px, 5cqw, 62px);
-  border-color: color-mix(in srgb, var(--cluster-accent) 52%, transparent);
-  border-radius: 25%;
-  background: color-mix(in srgb, var(--cluster-accent) 13%, var(--lynq-background));
-}
-
-.kubernetes img {
-  width: 64%;
-  height: 64%;
-}
-
-.cluster {
-  position: absolute;
-  z-index: 2;
-  top: var(--kubernetes-top);
-  left: var(--kubernetes-x);
-  width: clamp(121px, 32%, 230px);
-  height: 107px;
-  transform: translateX(-50%);
-  border: 1px solid color-mix(in srgb, var(--cluster-accent) 37%, transparent);
-  border-radius: 15px;
-  background: color-mix(in srgb, var(--cluster-accent) 7%, transparent);
-}
-
-@media (min-width: 80rem) {
-  .art {
-    --kubernetes-x: 62%;
-    --kubernetes-top: calc(100% - 149px);
-  }
-
-  .paths {
-    mask-image: radial-gradient(ellipse 36% 39% at 50% 34%, #0007, #000 100%);
-  }
-
-  /* Beside the copy: outside the headline's 896px, or below its lines. */
-  .tile[data-source='sql-server'] { --x: 6%; --y: 50%; }
-  .tile[data-source='postgresql'] { --x: 10%; --y: 24%; }
-  .tile[data-source='mysql'] { --x: 22%; --y: 46%; }
-  .tile[data-source='mongodb'] { --x: 79%; --y: 34%; }
-  .tile[data-source='sqlite'] { --x: 90%; --y: 20%; }
-  .tile[data-source='oracle-database'] { --x: 94%; --y: 52%; }
-
-  .lynq { --y: calc(100% - 266px); }
-  .cluster { height: 123px; }
-}
-
-.cluster::before,
-.resource::before {
-  position: absolute;
-  inset: -1px;
-  border: 1px solid color-mix(in srgb, var(--cluster-accent) 62%, transparent);
-  border-radius: inherit;
-  opacity: var(--reveal, 1);
-  content: '';
-}
-
-.resources {
-  position: absolute;
-  inset: auto 7% 12%;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7%;
-}
-
-.resource {
-  position: relative;
-  display: grid;
-  height: clamp(29px, 6cqw, 48px);
-  place-items: center;
-  border: 1px dashed color-mix(in srgb, var(--cluster-accent) 35%, transparent);
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--cluster-accent) 9%, var(--lynq-background));
-}
-
-.resource::before {
-  background: color-mix(in srgb, var(--cluster-accent) 18%, var(--lynq-background));
-}
-
-.resource::after {
-  position: absolute;
-  bottom: 3px;
-  left: 50%;
-  width: calc(var(--instances, 0) * 5px);
-  height: 2px;
-  transform: translateX(-50%);
-  background: repeating-linear-gradient(to right, var(--glyph-color) 0 3px, transparent 3px 5px);
-  opacity: 0.65;
-  content: '';
-}
-
-.glyph {
-  position: relative;
-  display: grid;
-  width: 16px;
-  height: 16px;
-  place-items: center;
-  transform: translateY(calc(5px * (1 - var(--reveal, 1)))) scale(calc(0.75 + 0.25 * var(--reveal, 1)));
-  color: var(--glyph-color);
-  opacity: max(0.25, var(--reveal, 1));
-}
-
-.deployment::before {
-  width: 6px;
-  height: 6px;
-  transform: translate(-2px, -2px);
-  border: 1px solid currentColor;
-  border-radius: 1px;
-  box-shadow: 3px 3px color-mix(in srgb, var(--cluster-accent) 18%, var(--lynq-background)), 4px 4px currentColor;
-  content: '';
-}
-
-.service::before {
-  width: 6px;
-  height: 6px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  box-shadow: 6px 0 currentColor, -6px 0 currentColor;
-  content: '';
-}
-
-.control {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: end;
-  padding: 3px;
-  border-radius: inherit;
-  color: var(--lynq-foreground);
-  cursor: pointer;
-  pointer-events: auto;
-}
-
-.control svg {
-  box-sizing: content-box;
-  padding: 4px;
-  border: 1px solid var(--lynq-border);
-  border-radius: 50%;
-  background: var(--lynq-surface);
-  opacity: 0;
-}
-
-@media (hover: hover) {
-  .control:hover svg {
-    opacity: 1;
-  }
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--lynq-primary);
-  outline-offset: 3px;
-}
-
-.control:focus-visible svg,
-.control[data-paused='true'] svg {
-  opacity: 1;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .control {
-    display: none;
-  }
-}
-
-.supported[data-row-signal='true'] {
-  border-color: var(--tile-accent);
-}
-
-.resource[data-change] {
-  --change-accent: var(--apply-signal);
-}
-
-.resource[data-change='update'] {
-  --change-accent: var(--row-signal);
-}
-
-.resource[data-change='delete'] {
-  --change-accent: var(--cleanup-signal);
-}
-
-.resource[data-change]::before {
-  border-color: color-mix(in srgb, var(--change-accent) calc(var(--activity) * 100%), var(--cluster-accent));
-  opacity: max(var(--activity), var(--reveal));
+  .figure * { animation: none !important; transition: none !important; }
 }

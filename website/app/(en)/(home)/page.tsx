@@ -135,8 +135,8 @@ export default async function HomePage({ params }: { params: Promise<{ lang?: st
           </div>
         }
       >
-        <div className="pointer-events-none relative z-10 mx-auto flex max-w-4xl flex-col items-center text-center">
-          <h1 aria-label={headline} className={`relative z-10 text-[clamp(1.75rem,8vw,2.25rem)] leading-[1.08] font-semibold tracking-tight text-balance sm:text-5xl ${headline.length > 60 ? '' : 'lg:text-6xl'}`}>
+        <div>
+          <h1 aria-label={headline} className={`text-[clamp(1.75rem,8vw,2.25rem)] leading-[1.08] font-semibold tracking-tight text-balance sm:text-5xl ${headline.length > 60 ? '' : 'lg:text-6xl'}`}>
             {headline.split(/(?<=[\s，、])/).map((word, i) => (
               <Fragment key={i}>
                 <span aria-hidden className="hero-word" style={{ animationDelay: `${0.08 + i * 0.07}s` }}>{word.trimEnd()}</span>
@@ -144,10 +144,10 @@ export default async function HomePage({ params }: { params: Promise<{ lang?: st
               </Fragment>
             ))}
           </h1>
-          <p className="hero-rise mt-4 max-w-2xl text-base text-balance text-lynq-muted sm:text-lg" style={{ animationDelay: '0.45s' }}>
+          <p className="hero-rise mt-4 max-w-2xl text-base text-pretty text-lynq-muted xl:text-[1.0625rem]" style={{ animationDelay: '0.45s' }}>
             {t(SUBHEADLINE)}
           </p>
-          <div className="hero-rise mt-6 flex flex-wrap justify-center gap-3 [&_a]:pointer-events-auto" style={{ animationDelay: '0.6s' }}>
+          <div className="hero-rise mt-6 flex flex-wrap gap-3" style={{ animationDelay: '0.6s' }}>
             <Link
               href="/playground"
               className="rounded-full bg-lynq-primary px-5 py-2.5 text-sm font-medium text-[var(--lynq-primary-foreground)] hover:opacity-90"

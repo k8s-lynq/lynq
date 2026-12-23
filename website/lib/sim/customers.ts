@@ -85,6 +85,8 @@ export function hubMapping(hubYaml: string, schema: Schema): TableMapping {
 }
 
 const TRUTHY = new Set(['1', 'true', 'TRUE', 'True', 'yes', 'YES', 'Yes']);
+/** The key of a row in the LynqNodes rendered at build: its values but the activate column's. */
+export const rowKey = ({ columns, activeColumn }: Schema, r: Row) => JSON.stringify(columns.filter((c) => c.name !== activeColumn).map((c) => r[c.name] ?? ''));
 export const isActive = (v: string | undefined) => TRUTHY.has(v ?? '');
 
 export interface ClusterNode {

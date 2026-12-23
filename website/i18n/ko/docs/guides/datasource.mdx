@@ -2,7 +2,7 @@
 title: "데이터소스 설정"
 seoTitle: "Lynq에 PostgreSQL, MySQL, SQLite 연결하기"
 description: "LynqHub를 데이터소스에 연결하고, valueMappings와 extraValueMappings로 컬럼을 템플릿 변수에 매핑하는 방법입니다."
-source: "fdfbdd3320a2"
+source: "9eb43e0b287a"
 ---
 LynqHub는 `syncInterval`(기본값 30초)마다 데이터소스를 조회해 활성 행을 읽고, LynqNode CR을 활성 행에 맞춥니다. 데이터소스 연결은 `spec.source`에, 컬럼과 템플릿 변수의 매핑은 `valueMappings`와 `extraValueMappings`에 설정합니다.
 
@@ -14,6 +14,8 @@ LynqHub는 `syncInterval`(기본값 30초)마다 데이터소스를 조회해 �
 | PostgreSQL | TCP | `source.postgresql` |
 | SQLite | 읽기 전용으로 마운트한 파일 | `source.sqlite` |
 | 그 외 | [직접 구현](/docs/contribute/datasource-adapter) | 없음 |
+
+SQL Server, MongoDB, Oracle Database 같은 다른 데이터베이스는 아직 지원하지 않습니다.
 
 ## PostgreSQL 연결 [#postgresql-connection]
 

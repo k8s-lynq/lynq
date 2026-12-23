@@ -146,9 +146,9 @@
   "Play illustration": "播放",
   "Replay illustration": "重播",
   "Illustration progress (percent)": "播放进度（百分比）",
-  "Play {source} example": "播放 {source} 示例",
-  "Resume cluster animation": "继续播放集群动画",
-  "Pause cluster animation": "暂停集群动画",
+  "Switch the demo to {source}": "将演示切换到 {source}",
+  "+{n} more": "另有 {n} 行",
+  "Each active row in the customers table has a LynqNode in Lynq and a pod in the Kubernetes cluster. The picture follows the commands in the terminal below.": "customers 表中每个启用的行，在 Lynq 中对应一个 LynqNode，在 Kubernetes 集群中对应一个 Pod。图示随下方终端中的命令变化。",
   "Copied to clipboard": "已复制到剪贴板",
   "Infrastructure as Data": "基础设施即数据",
   "Generated from": "生成自",
@@ -275,6 +275,5 @@
   "View as Markdown(page actions)": "查看 Markdown",
   "Guides": "指南",
   "Integrations": "集成",
-  "Operate": "运维",
-  "Solid curves connect the supported datasources to Lynq. The moving signal follows the current terminal example. Dashed curves indicate potential integrations.": "实线表示 Lynq 已支持的数据源，移动的信号对应终端中正在运行的示例，虚线表示未来可能支持的集成。"
+  "Operate": "运维"
 }

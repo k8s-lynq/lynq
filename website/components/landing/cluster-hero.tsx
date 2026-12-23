@@ -1,420 +1,158 @@
 'use client';
 
 import { useT } from '@/components/i18n/locale';
-import { Pause, Play } from 'lucide-react';
 import Image from 'next/image';
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import type { CSSProperties, ReactNode, Ref } from 'react';
 import type { DemoDatasource } from '@/lib/sim/customers';
-import type { DemoEvent } from '@/components/repl/use-session';
-import { RESOURCE_KINDS, resourceChanges, resourceCounts, type ResourceAction } from './cluster-hero-resources';
-import styles from './cluster-hero.module.css';
+import type { SessionProps } from '@/components/repl/use-session';
+import { useCluster, type ClusterHeroHandle, type Line } from './cluster-hero-state';
+import css from './cluster-hero.module.css';
 
 const SOURCES = [
-  { id: 'sql-server', image: '/hero/sql-server.svg' },
-  { id: 'postgresql', image: '/hero/postgresql.svg', label: 'PostgreSQL' },
-  { id: 'mysql', image: '/mysql-icon.svg', label: 'MySQL' },
-  { id: 'mongodb', image: '/hero/mongodb.svg' },
-  { id: 'sqlite', image: '/hero/sqlite.svg', label: 'SQLite' },
-  { id: 'oracle-database', image: '/hero/oracle-database.png' },
+  { id: 'mysql', image: '/mysql-icon.svg', name: 'MySQL' },
+  { id: 'postgresql', image: '/hero/postgresql.svg', name: 'PostgreSQL' },
+  { id: 'sqlite', image: '/hero/sqlite.svg', name: 'SQLite' },
 ] as const;
-const ROW_MS = 850;
-const RECONCILE_MS = 1100;
-const ACTIONS = ['delete', 'update', 'create'] as const;
 
-interface ClusterSignal {
-  action: ResourceAction;
-  kinds: Set<string>;
-  start: number;
-}
-
-export interface ClusterHeroHandle {
-  receive: (event: DemoEvent) => void;
-}
-
-type Point = { x: number; y: number };
-type Curve = [Point, Point, Point, Point];
-type Signal = 'row' | 'apply';
-
-function pathPalette(art: HTMLElement) {
-  const styles = getComputedStyle(art);
-  const row = styles.getPropertyValue('--row-line').trim();
-  if (!row) return null;
-  return {
-    row,
-    rowHalo: styles.getPropertyValue('--row-halo'),
-    rowSignal: styles.getPropertyValue('--row-signal'),
-    muted: styles.getPropertyValue('--muted-line'),
-    apply: styles.getPropertyValue('--apply-line'),
-    applyHalo: styles.getPropertyValue('--apply-halo'),
-    applySignal: styles.getPropertyValue('--apply-signal'),
-    branch: styles.getPropertyValue('--branch-line'),
-    create: styles.getPropertyValue('--apply-signal'),
-    update: styles.getPropertyValue('--row-signal'),
-    delete: styles.getPropertyValue('--cleanup-signal'),
-  };
-}
-
-function center(element: Element, bounds: DOMRect): Point {
-  const rect = element.getBoundingClientRect();
-  return {
-    x: rect.left - bounds.left + rect.width / 2,
-    y: rect.top - bounds.top + rect.height / 2,
-  };
-}
-
-function clamp(progress: number) {
-  return Math.min(1, Math.max(0, progress));
-}
-
-function ease(t: number) {
-  return t * t * (3 - 2 * t);
-}
-
-function pointAt([start, first, second, end]: Curve, t: number): Point {
-  const u = 1 - t;
-  const weights = [u ** 3, 3 * u * u * t, 3 * u * t * t, t ** 3];
-  const points = [start, first, second, end];
-  return {
-    x: points.reduce((sum, point, i) => sum + point.x * weights[i], 0),
-    y: points.reduce((sum, point, i) => sum + point.y * weights[i], 0),
-  };
-}
-
-function drawCurve(
-  context: CanvasRenderingContext2D,
-  [start, first, second, end]: Curve,
-  color: string,
-  width: number,
-  dashed = false,
-) {
-  context.strokeStyle = color;
-  context.lineWidth = width;
-  context.setLineDash(dashed ? [2, 5] : []);
-  context.beginPath();
-  context.moveTo(start.x, start.y);
-  context.bezierCurveTo(first.x, first.y, second.x, second.y, end.x, end.y);
-  context.stroke();
-}
-
-function drawSignal(context: CanvasRenderingContext2D, curve: Curve, progress: number, kind: Signal, color: string, reverse = false) {
-  if (progress <= 0 || progress >= 1) return;
-
-  const travel = reverse ? 1 - ease(progress) : ease(progress);
-  const point = pointAt(curve, travel);
-  const ahead = pointAt(curve, Math.min(travel + 0.018, 1));
-  const opacity = ease(clamp(progress / 0.15)) * ease(clamp((1 - progress) / 0.21));
-  const width = kind === 'row' ? 21 : 8;
-  const height = kind === 'row' ? 4 : 8;
-
-  context.save();
-  context.translate(point.x, point.y);
-  context.rotate(Math.atan2(ahead.y - point.y, ahead.x - point.x));
-  context.fillStyle = color;
-  context.globalAlpha = opacity;
-  context.shadowColor = context.fillStyle;
-  context.shadowBlur = 12;
-  context.beginPath();
-  context.roundRect(-width / 2, -height / 2, width, height, 2);
-  context.fill();
-  if (kind === 'row') {
-    context.globalAlpha = opacity * 0.62;
-    context.fillRect(-16, -1, 3, 2);
-    context.fillRect(-22, -1, 2, 2);
-  }
-  context.restore();
-}
-
-export function ClusterHero({ ref, datasource, onSelectDatasource }: {
+interface ClusterHeroProps extends Pick<SessionProps, 'schema' | 'seed' | 'prerendered' | 'syncInterval'> {
   ref: Ref<ClusterHeroHandle>;
-  datasource: DemoDatasource;
+  /** Undefined until the opening one is chosen: its button would move the others. */
+  datasource?: DemoDatasource;
   onSelectDatasource: (source: DemoDatasource) => void;
-}) {
+  /** False while the hero is out of view: the picture stands still. */
+  running: boolean;
+  /** The headline, above the picture. */
+  children: ReactNode;
+}
+
+/** The landing hero: the text, and the terminal's session as three layers (database, Lynq, Kubernetes). */
+export function ClusterHero({ ref, schema, seed, prerendered, syncInterval, datasource, onSelectDatasource, running, children }: ClusterHeroProps) {
   const t = useT();
-  const artRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const pauseRef = useRef<((paused: boolean) => void) | null>(null);
-  const [paused, setPaused] = useState(false);
-  const receiverRef = useRef<((event: DemoEvent) => void) | null>(null);
-
-  useImperativeHandle(ref, () => ({ receive: (event) => receiverRef.current?.(event) }), []);
-
-  useEffect(() => {
-    const scene = artRef.current;
-    const surface = canvasRef.current;
-    const drawingContext = surface?.getContext('2d');
-    if (!scene || !surface || !drawingContext) return;
-    const art = scene;
-    const canvas = surface;
-    const context = drawingContext;
-
-    const sourceTiles = [...art.querySelectorAll('[data-source]')];
-    const source = art.querySelector<HTMLElement>(`[data-source="${datasource}"]`)!;
-    const lynqTile = art.querySelector('[data-lynq]')!;
-    const kubernetesTile = art.querySelector('[data-kubernetes]')!;
-    const cluster = art.querySelector<HTMLElement>('[data-cluster]')!;
-    const resourceTiles = [...cluster.querySelectorAll<HTMLElement>('[data-resource]')];
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let width = 0;
-    let height = 0;
-    let fanIn: { curve: Curve; active: boolean; demo: boolean }[] = [];
-    let applyPath: Curve;
-    let fanOut: Curve[] = [];
-    let frame = 0;
-    let isPaused = art.parentElement?.dataset.paused === 'true';
-    let palette = pathPalette(art);
-    let rowSignals: number[] = [];
-    let clusterSignals: ClusterSignal[] = [];
-    let counts = resourceCounts([]);
-
-    function draw(now = performance.now()) {
-      if (!width || !height) return;
-      const colors = (palette ??= pathPalette(art));
-      if (!colors) return;
-      rowSignals = rowSignals.filter((start) => now < start + ROW_MS);
-      clusterSignals = clusterSignals.filter(({ start }) => now < start + RECONCILE_MS);
-      const reading = rowSignals.some((start) => now >= start);
-      const rowActivity = String(reading);
-      if (source.dataset.rowSignal !== rowActivity) source.dataset.rowSignal = rowActivity;
-
-      context.clearRect(0, 0, width, height);
-      for (const { curve, active, demo } of fanIn) {
-        if (active) {
-          drawCurve(context, curve, colors.rowHalo, 6);
-          drawCurve(context, curve, colors.row, 1.4);
-          if (!demo) continue;
-          for (const start of rowSignals) {
-            drawSignal(context, curve, (now - start) / ROW_MS, 'row', colors.rowSignal);
-          }
-        } else {
-          drawCurve(context, curve, colors.muted, 1, true);
-        }
-      }
-
-      drawCurve(context, applyPath, colors.applyHalo, 8);
-      drawCurve(context, applyPath, colors.apply, 1.4);
-      const output = applyPath[3];
-      const junction = fanOut[0][0];
-      drawCurve(context, [output, output, junction, junction], colors.apply, 1.3);
-      for (const { action, start } of clusterSignals) {
-        const deleting = action === 'delete';
-        const progress = (now - start - (deleting ? 500 : 0)) / 520;
-        drawSignal(context, applyPath, progress, 'apply', colors[action], deleting);
-      }
-      cluster.style.setProperty('--reveal', String(clusterSignals.some(({ start }) => now >= start) ? 1 : 0.4));
-      fanOut.forEach((curve, i) => {
-        const kind = RESOURCE_KINDS[i];
-        const tile = resourceTiles[i];
-        const present = counts[kind] > 0;
-        const count = String(counts[kind]);
-        if (tile.dataset.count !== count) {
-          tile.dataset.count = count;
-          tile.style.setProperty('--instances', String(Math.min(5, counts[kind])));
-        }
-        tile.style.setProperty('--reveal', present ? '1' : '0');
-        drawCurve(context, curve, present ? colors.apply : colors.branch, 1.15, !present);
-
-        let visibleAction: ResourceAction | undefined;
-        let intensity = 0;
-        for (const { action, kinds, start } of clusterSignals) {
-          if (!kinds.has(kind) || now < start) continue;
-          visibleAction = action;
-          const deleting = action === 'delete';
-          const delay = deleting ? i * 55 : 460 + i * 55;
-          const progress = (now - start - delay) / 390;
-          drawSignal(context, curve, progress, 'apply', colors[action], deleting);
-          intensity = ease(clamp((now - start) / 90)) * ease(clamp((start + RECONCILE_MS - now) / 180));
-        }
-        if (visibleAction) {
-          if (tile.dataset.change !== visibleAction) tile.dataset.change = visibleAction;
-        } else if (tile.dataset.change) {
-          delete tile.dataset.change;
-        }
-        tile.style.setProperty('--activity', String(intensity));
-      });
-    }
-
-    function resize() {
-      const bounds = canvas.getBoundingClientRect();
-      width = bounds.width;
-      height = bounds.height;
-      if (!width || !height) return;
-
-      const scale = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(width * scale);
-      canvas.height = Math.round(height * scale);
-      context.setTransform(scale, 0, 0, scale, 0, 0);
-      palette = pathPalette(art);
-      const lynq = center(lynqTile, bounds);
-      const lynqRadius = lynqTile.getBoundingClientRect().width / 2;
-      const kubernetes = center(kubernetesTile, bounds);
-      fanIn = sourceTiles.map((tile) => {
-        const id = tile.getAttribute('data-source');
-        const source = center(tile, bounds);
-        const active = tile.hasAttribute('data-supported');
-        const bend = source.x < lynq.x ? -0.045 : 0.045;
-        const firstBend = { x: source.x + bend * width, y: source.y + (lynq.y - source.y) * 0.49 };
-        const lastBend = { x: (lynq.x + source.x) / 2, y: lynq.y - (lynq.y - source.y) * 0.18 };
-        const dx = lastBend.x - lynq.x;
-        const dy = lastBend.y - lynq.y;
-        const offset = (lynqRadius + 12) / (Math.max(Math.abs(dx), Math.abs(dy)) || 1);
-        const endpoint = active ? lynq : { x: lynq.x + dx * offset, y: lynq.y + dy * offset };
-        return { active, demo: id === datasource, curve: [source, firstBend, lastBend, endpoint] };
-      });
-      const drop = kubernetes.y - lynq.y;
-      applyPath = [
-        lynq,
-        { x: lynq.x - 10, y: lynq.y + drop * 0.72 },
-        { x: kubernetes.x - (kubernetes.x - lynq.x) * 0.33, y: lynq.y + drop * 0.58 },
-        kubernetes,
-      ];
-      const junction = { x: kubernetes.x, y: kubernetes.y + 39 };
-      fanOut = resourceTiles.map((tile) => {
-        const resource = center(tile, bounds);
-        return [
-          junction,
-          { x: junction.x, y: junction.y + (resource.y - junction.y) * 0.6 },
-          { x: resource.x, y: junction.y + (resource.y - junction.y) * 0.4 },
-          resource,
-        ];
-      });
-      draw();
-    }
-
-    function tick(now: number) {
-      frame = 0;
-      draw(now);
-      if (rowSignals.length || clusterSignals.length) frame = requestAnimationFrame(tick);
-    }
-
-    function canAnimate() {
-      return !isPaused && !motion.matches && !document.hidden;
-    }
-
-    function settle() {
-      cancelAnimationFrame(frame);
-      frame = 0;
-      rowSignals = [];
-      clusterSignals = [];
-      draw();
-    }
-
-    function syncPlayback() {
-      if (!canAnimate()) settle();
-    }
-
-    receiverRef.current = (event) => {
-      const now = performance.now();
-      if (event.type === 'reset') {
-        counts = resourceCounts(event.nodes);
-        settle();
-        return;
-      }
-      if (event.type === 'database-write') {
-        if (canAnimate()) {
-          const previous = rowSignals.at(-1) ?? now - 110;
-          rowSignals.push(Math.max(now, previous + 110));
-        }
-      } else {
-        counts = resourceCounts(event.nodes);
-        if (canAnimate()) {
-          const changes = resourceChanges(event.before, event.nodes);
-          let start = now;
-          for (const action of ACTIONS) {
-            const kinds = changes.get(action);
-            if (!kinds) continue;
-            clusterSignals.push({ action, kinds, start });
-            start += 650;
-          }
-        }
-      }
-      draw(now);
-      if (!frame && (rowSignals.length || clusterSignals.length)) frame = requestAnimationFrame(tick);
-    };
-    pauseRef.current = (next) => {
-      isPaused = next;
-      syncPlayback();
-    };
-    const themeObserver = new MutationObserver(() => {
-      palette = pathPalette(art);
-      draw();
-    });
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    const observer = new ResizeObserver(resize);
-    observer.observe(canvas);
-    motion.addEventListener('change', syncPlayback);
-    document.addEventListener('visibilitychange', syncPlayback);
-    resize();
-    syncPlayback();
-
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-      themeObserver.disconnect();
-      motion.removeEventListener('change', syncPlayback);
-      document.removeEventListener('visibilitychange', syncPlayback);
-      source.dataset.rowSignal = 'false';
-      pauseRef.current = null;
-      receiverRef.current = null;
-    };
-  }, [datasource]);
-
-  return (
-    <figure className={styles.figure} data-paused={paused}>
-      <div ref={artRef} className={styles.art}>
-        <div className={styles.cluster} data-cluster aria-hidden="true">
-          <div className={styles.resources}>
-            {RESOURCE_KINDS.map((kind) => {
-              const resource = kind.toLowerCase();
-              return (
-                <div className={styles.resource} key={kind} data-resource={resource}>
-                  <span className={`${styles.glyph} ${styles[resource]}`} />
-                </div>
-              );
-            })}
-          </div>
-        </div>
-        <canvas ref={canvasRef} className={styles.paths} aria-hidden="true" />
-        {SOURCES.map(source => 'label' in source ? (
-          <button
-            key={source.id}
-            type="button"
-            className={`${styles.tile} ${styles.supported}`}
-            data-source={source.id}
-            data-supported
-            aria-label={t('Play {source} example', { source: source.label })}
-            aria-pressed={source.id === datasource}
-            title={t('Play {source} example', { source: source.label })}
-            onClick={() => onSelectDatasource(source.id)}
-          >
-            <Image src={source.image} width={48} height={48} alt={source.label} />
+  const { lines, more } = useCluster({ ref, schema, seed, prerendered, running });
+  const picture = {
+    lines, schema, syncInterval,
+    bool: (on: boolean) => (datasource === 'postgresql' ? (on ? 't' : 'f') : on ? '1' : '0'),
+    more: more > 0 && t('+{n} more', { n: more }),
+    database: (
+      <div className={css.head} style={{ visibility: datasource ? undefined : 'hidden' }}>
+        {SOURCES.map(({ id, image, name }) => (
+          <button key={id} type="button" data-source={id} aria-pressed={id === datasource} aria-label={t('Switch the demo to {source}', { source: name })} title={name} onClick={() => onSelectDatasource(id)}>
+            <Image src={image} width={22} height={22} alt="" />
+            {id === datasource && <strong>{name}</strong>}
           </button>
-        ) : (
-          <div key={source.id} className={`${styles.tile} ${styles.muted}`} data-source={source.id}>
-            <Image src={source.image} width={48} height={48} alt="" />
-          </div>
         ))}
-        <div className={`${styles.tile} ${styles.lynq}`} data-lynq>
-          <Image src="/logo-128.png" width={64} height={64} alt="" />
-          <button
-            type="button"
-            className={styles.control}
-            aria-label={paused ? t('Resume cluster animation') : t('Pause cluster animation')}
-            data-paused={paused}
-            onClick={() => {
-              pauseRef.current?.(!paused);
-              setPaused(!paused);
-            }}
-          >
-            {paused ? <Play size={13} aria-hidden /> : <Pause size={13} aria-hidden />}
-          </button>
-        </div>
-        <div className={`${styles.tile} ${styles.kubernetes}`} data-kubernetes>
-          <Image src="/k8s-logo.svg" width={48} height={48} alt="" />
+        <span className={css.detail}>{schema.table}</span>
+      </div>
+    ),
+  };
+  return (
+    <section aria-label={t('Infrastructure as Data')} className={css.hero}>
+      {children}
+      <figure className={css.figure}>
+        <Wide {...picture} />
+        <Tall {...picture} />
+        <figcaption className="sr-only">
+          {t('Each active row in the customers table has a LynqNode in Lynq and a pod in the Kubernetes cluster. The picture follows the commands in the terminal below.')}
+        </figcaption>
+      </figure>
+    </section>
+  );
+}
+
+interface PictureProps {
+  lines: Line[];
+  more: ReactNode;
+  schema: SessionProps['schema'];
+  syncInterval: string;
+  bool: (on: boolean) => string;
+  database: ReactNode;
+}
+
+const attributes = ({ id, on, node, pod }: Line) => ({ 'data-row': id, 'data-on': on, 'data-node': node ? (node.removing ? 'out' : 'in') : 'none', 'data-pod': pod?.state ?? 'none' });
+
+function Head({ logo, name, children }: { logo: string; name: string; children?: ReactNode }) {
+  return <div aria-hidden className={css.head}><Image src={logo} width={22} height={22} alt="" /><strong>{name}</strong><span className={css.detail}>{children}</span></div>;
+}
+function Cells({ id, row, on, bool }: Line & Pick<PictureProps, 'bool'>) {
+  return row && <><b title={id}>{id}</b><span title={row.plan}>{row.plan}</span><em>{bool(on)}</em></>;
+}
+function Node({ name, ready, failed }: NonNullable<Line['node']>) {
+  return <div className={css.node} data-failed={failed}><Image src="/logo-128.png" width={18} height={18} alt="" /><b title={name}>{name}</b><span>{ready}</span></div>;
+}
+function PodName({ pod, app }: NonNullable<Line['pod']>) {
+  return <span className={css.name} title={pod}><b>{app}</b><span>{pod.slice(app.length)}</span></span>;
+}
+
+/** Side by side, one line per customer. */
+function Wide({ lines, more, schema: { activeColumn, hubName, formName, namespace }, syncInterval, bool, database }: PictureProps) {
+  return (
+    <div className={css.wide}>
+      <div className={`${css.plane} ${css.database}`} /><div className={`${css.plane} ${css.kubernetes}`} /><div className={`${css.plane} ${css.lynq}`} />
+      <div className={css.grid}>
+        <div className={css.inDatabase}>{database}</div>
+        <div className={css.inLynq}><Head logo="/logo-128.png" name="Lynq">LynqForm <b>{formName}</b></Head></div>
+        <div className={css.inKubernetes}><Head logo="/k8s-logo.svg" name="Kubernetes"><i>$</i> watch kubectl get pods</Head></div>
+      </div>
+      <div aria-hidden className={`${css.grid} ${css.heads}`}>
+        <div className={`${css.inDatabase} ${css.cells}`}><span>id</span><span>plan</span><span>{activeColumn}</span></div>
+        <div className={css.inLynq}><span className={css.hubName}>LynqHub <b>{hubName}</b> {syncInterval}</span><span className={css.nodeName}>LynqNode</span></div>
+        <div className={css.inKubernetes}>
+          {lines.some(({ pod }) => pod)
+            ? <div className={css.columns}><span>NAME</span><span>READY</span><span>STATUS</span><span>RESTARTS</span><span>AGE</span></div>
+            : <div className={css.none}>No resources found in {namespace} namespace.</div>}
+          {/* Where the columns have no room, the command that prints only names. */}
+          <div className={css.names}><i>$</i> watch kubectl get pods -o name</div>
         </div>
       </div>
-      <figcaption className="sr-only">
-        {t('Solid curves connect the supported datasources to Lynq. The moving signal follows the current terminal example. Dashed curves indicate potential integrations.')}
-      </figcaption>
-    </figure>
+      <div aria-hidden className={css.body}>
+        <i className={css.rail} style={{ '--rows': lines.length } as CSSProperties} />
+        {lines.map((line) => (
+          <div key={line.id} className={`${css.grid} ${css.line}`} {...attributes(line)}>
+            <div className={`${css.inDatabase} ${css.cells}`}><Cells {...line} bool={bool} /><i className={css.leaves} /></div>
+            <div className={css.inLynq}>
+              <i className={css.port} /><i className={css.reads} /><i className={css.hub} /><i className={css.renders} />
+              {line.node && <Node {...line.node} />}
+              <i className={css.applies} />
+            </div>
+            <div className={css.inKubernetes}>
+              <i className={css.arrives} /><i className={css.dot} />
+              {line.pod && <div className={css.columns}><PodName {...line.pod} /><span>{line.pod.ready}</span><span>{line.pod.status}</span><span>0</span><span>{line.pod.age}</span></div>}
+            </div>
+          </div>
+        ))}
+        <div className={css.more}>{more}</div>
+      </div>
+    </div>
+  );
+}
+
+/** The phone: the layers from top to bottom, and the customer that changed last followed through them. */
+function Tall({ lines, more, schema: { activeColumn, hubName, formName, namespace }, syncInterval, bool, database }: PictureProps) {
+  const index = Math.max(0, lines.findIndex((l) => l.followed));
+  const line = lines.at(index);
+  const { id, node, pod } = line ?? {};
+  return (
+    <div className={css.tall} style={{ '--at': index } as CSSProperties} {...(line ? attributes(line) : { 'data-on': false, 'data-node': 'none', 'data-pod': 'none' })}>
+      <div className={`${css.plane} ${css.database}`}>
+        {database}
+        <div aria-hidden className={`${css.cells} ${css.heads}`}><span>id</span><span>plan</span><span>{activeColumn}</span></div>
+        {lines.map((l) => <div aria-hidden key={l.id} className={css.cells} data-on={l.on} data-followed={l.id === id}><Cells {...l} bool={bool} /></div>)}
+        <div aria-hidden className={css.more}>{more}</div>
+      </div>
+      <div className={`${css.plane} ${css.kubernetes}`}>
+        <Head logo="/k8s-logo.svg" name="Kubernetes" />
+        <div aria-hidden className={css.command}><i>$</i> watch kubectl get pods</div>
+        <div aria-hidden className={css.pod}>
+          {pod && <><PodName {...pod} /><div><span>{pod.ready}</span><span>{pod.status}</span><span>0</span><span>{pod.age}</span></div></>}
+          {!lines.some((l) => l.pod) && <div className={css.none}>No resources found in {namespace} namespace.</div>}
+        </div>
+      </div>
+      <div className={`${css.plane} ${css.lynq}`}>
+        <Head logo="/logo-128.png" name="Lynq">LynqForm <b>{formName}</b></Head>
+        <div aria-hidden className={css.heads}>LynqHub <b>{hubName}</b> {syncInterval}</div>
+        <div aria-hidden className={css.place}>{node && <Node {...node} />}</div>
+      </div>
+      <div key={id} aria-hidden><i className={css.down} /><i className={css.up} /><i className={css.port} /><i className={css.dot} /></div>
+    </div>
   );
 }

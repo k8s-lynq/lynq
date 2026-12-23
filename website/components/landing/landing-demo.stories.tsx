@@ -23,11 +23,12 @@ export const Autoplay = {
           columns: [
             { name: 'id', type: 'VARCHAR', primary: true, boolean: false, default: null },
             { name: 'active', type: 'BOOLEAN', boolean: true, primary: false, default: '1' },
+            { name: 'plan', type: 'VARCHAR', boolean: false, primary: false, default: 'basic' },
           ],
         },
-        seed: [{ id: 'acme', active: '1' }],
+        seed: [{ id: 'acme', active: '1', plan: 'pro' }],
         prerendered: {
-          '["acme"]': {
+          '["acme","pro"]': {
             name: 'acme-web',
             namespace: 'customers',
             uid: 'acme',
@@ -49,7 +50,7 @@ export const Autoplay = {
         ],
       }}
     >
-      <h1 className="relative z-10 text-center text-4xl">Provision Kubernetes resources from database rows.</h1>
+      <h1 className="text-4xl">Provision Kubernetes resources from database rows.</h1>
     </LandingDemo>
   ),
 };
