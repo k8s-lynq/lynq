@@ -2,9 +2,9 @@ import type { PlaygroundMessages } from './en';
 
 export const es = {
   meta: {
-    title: 'Lynq Playground: prueba el operador en tu navegador',
+    title: 'Lynq Playground: prueba Lynq en tu navegador',
     description:
-      'Ejecuta Lynq en tu navegador: cambia una tabla customers con SQL, edita un LynqForm y mira los LynqNodes y los objetos que genera el propio motor de Lynq.',
+      'Ejecuta Lynq en tu navegador: cambia la tabla customers con SQL, edita un LynqForm y mira los LynqNodes y los objetos que genera el propio motor de Lynq.',
   },
   page: {
     eyebrow: 'Playground',

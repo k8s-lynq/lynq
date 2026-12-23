@@ -2,7 +2,7 @@
 title: "Arquitetura"
 seoTitle: "Como o Lynq funciona: arquitetura e reconciliação"
 description: "O Lynq tem um controller por CRD e, por padrão, aplica recursos com server-side apply. Como ele reconcilia, corrige drift e rastreia os recursos."
-source: "41b7f34047d8"
+source: "43bd5ec3d583"
 ---
 O Lynq é formado por três controllers, um para cada CRD, e um motor de apply que, por padrão, grava os recursos com server-side apply. O controller do LynqHub transforma linhas em LynqNodes, e o controller do LynqNode transforma cada LynqNode em recursos.
 
@@ -143,9 +143,9 @@ Com `patchStrategy: merge` ou `replace`, o Lynq altera um recurso existente com 
 1. **Por watch (imediata).** Os watches `Owns()` dos recursos filhos disparam quando muda o `metadata.generation` ou uma annotation fora de `lynq.sh/*`. Se a edição externa também alterou ou removeu `lynq.sh/applied-hash`, a próxima reconciliação vê que o hash não bate e reaplica. Se a edição manteve o `applied-hash`, o apply é pulado e quem corrige é o segundo caminho.
 2. **Reaplicação forçada periódica (a cada 10 minutos, aproximadamente, controlada por `lastFullReconcileAt`).** A cada `ForceReapplyInterval`, o controller reaplica todos os recursos filhos, sem pular nenhum pelo hash. Isso pega as edições externas que mantiveram o `applied-hash`.
 
-Os recursos criados com `creationPolicy: Once` são a exceção: enquanto o recurso existir com a annotation `lynq.sh/created-once`, nenhum dos dois caminhos o reaplica.
+Os recursos com `creationPolicy: Once` são a exceção: enquanto o recurso existir com a annotation `lynq.sh/created-once`, nenhum dos dois caminhos o reaplica.
 
-O Lynq grava `lynq.sh/applied-hash` e `lynq.sh/apply-start-time` na mesma requisição do recurso, sem outra requisição depois. Por padrão, é um patch de SSA. Para um recurso que já existe, `patchStrategy: merge` envia um merge patch e `replace`, um Update. Com qualquer um dos dois, um recurso novo é gravado com um Create. Graças a essa escrita única, a decisão de pular o apply, baseada só na annotation, não sofre condições de corrida.
+O Lynq grava `lynq.sh/applied-hash` e `lynq.sh/apply-start-time` na mesma requisição do recurso, sem outra requisição depois. Por padrão, é um patch de SSA. Para um recurso que já existe, `patchStrategy: merge` envia um merge patch e `replace`, um Update. Com qualquer um dos dois, um recurso novo é gravado com um Create. Como é uma escrita só, o Lynq pode decidir se pula o apply olhando apenas as annotations, sem risco de condição de corrida.
 
 ### Rastreamento de recursos [#resource-tracking]
 

@@ -2,7 +2,7 @@ import type { PlaygroundMessages } from './en';
 
 export const ko = {
   meta: {
-    title: 'Lynq 플레이그라운드: 브라우저에서 오퍼레이터 써 보기',
+    title: 'Lynq 플레이그라운드: 브라우저에서 Lynq 써 보기',
     description:
       '브라우저에서 Lynq를 실행해 보세요. SQL로 customers 테이블을 바꾸고, LynqForm을 수정해 적용하면 LynqNode도 바뀝니다. 모든 오브젝트는 Lynq의 실제 엔진이 렌더링합니다.',
   },

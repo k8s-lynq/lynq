@@ -57,6 +57,8 @@
 | field manager | field manager | gestionnaire de champs |
 | conflict | conflit | |
 | datasource | source de données | datasource |
+| database | base de données, in full in a title, `seoTitle` or `description` | « base » alone (in Kustomize, a base is a directory) |
+| the Playground runs a SQLite table | le Playground réunit le moteur et une table SQLite | faire tourner une table |
 | customer / tenant | client / tenant (multi-tenant context only) | locataire |
 | node | LynqNode for Lynq's; nœud only for a Kubernetes machine | nœud for a LynqNode |
 | (lifecycle) hook | hook (de cycle de vie) | crochet |

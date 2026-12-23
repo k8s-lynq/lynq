@@ -2,9 +2,9 @@ import type { PlaygroundMessages } from './en';
 
 export const de = {
   meta: {
-    title: 'Lynq Playground: den Operator im Browser ausprobieren',
+    title: 'Lynq Playground: Lynq im Browser ausprobieren',
     description:
-      'Lynq im Browser ausführen: Ändere eine Tabelle customers per SQL, bearbeite eine LynqForm und sieh die LynqNodes und Objekte, die Lynqs eigene Engine rendert.',
+      'Lynq im Browser ausführen: Ändere die Tabelle customers per SQL, bearbeite eine LynqForm und sieh die LynqNodes und Objekte, die Lynqs eigene Engine rendert.',
   },
   page: {
     eyebrow: 'Playground',

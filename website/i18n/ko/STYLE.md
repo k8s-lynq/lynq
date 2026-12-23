@@ -78,6 +78,7 @@ Server-Side Apply, GitOps, watch, informer, hash, Infrastructure as Data, produc
 | field manager | 필드 매니저 | 필드 관리자 |
 | conflict | 충돌 | 컨플릭트 |
 | datasource | 데이터소스 | 데이터 원본 |
+| the Playground runs a SQLite table | SQLite 데이터베이스가 브라우저 탭 안에서 돌아갑니다 | 테이블을 실행합니다 |
 | tenant / customer | 테넌트 / 고객 | 임차인, 세입자 |
 | LynqNode | LynqNode (always in full) | 노드 |
 | Kubernetes node | 노드 | 노드 for a LynqNode |

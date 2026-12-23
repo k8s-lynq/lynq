@@ -1,7 +1,7 @@
 ---
 title: "Redéployer une image latest depuis la CI, un lot de tenants à la fois, sans changer le tag"
 seoTitle: "Redéployer une image latest sur Kubernetes par lots"
-description: "Après le push d’un nouveau latest, définissez spec.rollout.restartedAt. Lynq redémarre au plus maxSkew tenants à la fois et s’arrête si l’un n’est pas Ready."
+description: "Après un push de latest, changez spec.rollout.restartedAt. Lynq redémarre les Deployments de maxSkew tenants à la fois et s’arrête si l’un ne devient pas Ready."
 date: 2026-12-09
 author: Lynq Team
 kind: tutorial

@@ -2,7 +2,7 @@
 title: "Architektur"
 seoTitle: "So funktioniert Lynq: Architektur und Reconcile"
 description: "Lynq hat einen Controller pro CRD und wendet Ressourcen standardmäßig per Server-Side Apply an. So laufen Reconcile, Drift-Korrektur und Ressourcen-Tracking ab."
-source: "41b7f34047d8"
+source: "43bd5ec3d583"
 ---
 Lynq besteht aus drei Controllern, einem für jede CRD, und einer Apply-Engine, die Ressourcen standardmäßig per Server-Side Apply schreibt. Der LynqHub-Controller macht aus Zeilen LynqNodes, der LynqNode-Controller macht aus jedem LynqNode Ressourcen.
 
@@ -143,9 +143,9 @@ Mit `patchStrategy: merge` oder `replace` ändert Lynq vorhandene Ressourcen nic
 1. **Über Watches (sofort).** Die `Owns()`-Watches auf untergeordneten Ressourcen schlagen an, wenn sich `metadata.generation` oder eine Annotation außerhalb von `lynq.sh/*` ändert. Hat die externe Änderung auch `lynq.sh/applied-hash` geändert oder entfernt, erkennt der nächste Reconcile den falschen Hash und wendet neu an. Ist `applied-hash` gleich geblieben, überspringt er das Apply, und der zweite Weg korrigiert die Änderung.
 2. **Regelmäßiges Force-Reapply (etwa alle 10 Minuten, gesteuert über `lastFullReconcileAt`).** In jedem `ForceReapplyInterval` wendet der Controller alle untergeordneten Ressourcen neu an, ohne sie auf Überspringen zu prüfen. So erwischt er auch externe Änderungen, die `applied-hash` nicht angetastet haben.
 
-Ausgenommen sind Ressourcen, die mit `creationPolicy: Once` angelegt wurden: Solange die Ressource mit der Annotation `lynq.sh/created-once` existiert, wendet keiner der beiden Wege sie neu an.
+Ausgenommen sind Ressourcen mit `creationPolicy: Once`: Solange die Ressource mit der Annotation `lynq.sh/created-once` existiert, wendet keiner der beiden Wege sie neu an.
 
-`lynq.sh/applied-hash` und `lynq.sh/apply-start-time` schreibt Lynq im selben Request wie die Ressource, ohne weiteren Request danach. Standardmäßig ist das ein SSA-Patch. Bei einer vorhandenen Ressource sendet `patchStrategy: merge` einen Merge-Patch und `replace` ein Update. Eine neue Ressource legen diese beiden Strategien mit einem Create an. Weil es nur ein Schreibvorgang ist, entscheidet Lynq ohne Race Condition allein anhand der Annotationen, ob es eine Ressource überspringt.
+`lynq.sh/applied-hash` und `lynq.sh/apply-start-time` schreibt Lynq im selben Request wie die Ressource, ohne weiteren Request danach. Standardmäßig ist das ein SSA-Patch. Bei einer vorhandenen Ressource sendet `patchStrategy: merge` einen Merge Patch und `replace` ein Update. Eine neue Ressource legen diese beiden Strategien mit einem Create an. Weil es nur ein Schreibvorgang ist, entscheidet Lynq ohne Race Condition allein anhand der Annotationen, ob es eine Ressource überspringt.
 
 ### Tracking von Ressourcen [#resource-tracking]
 

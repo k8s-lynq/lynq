@@ -59,6 +59,7 @@ certified translation of a 2005 manual.
 | conflict | conflito; *em conflito* | conflitante, conflitado |
 | datasource | fonte de dados | datasource (prose), origem de dados |
 | database | banco de dados, banco | base de dados |
+| the Playground runs a SQLite table | o Playground leva uma tabela SQLite para o navegador | rodar uma tabela |
 | tenant / customer | tenant (SaaS example only) / cliente | inquilino, locatário |
 | node (a LynqNode) | LynqNode, always written in full | nó, nodo |
 | Kubernetes node | node | nodo |

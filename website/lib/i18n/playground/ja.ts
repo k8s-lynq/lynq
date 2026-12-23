@@ -2,7 +2,7 @@ import type { PlaygroundMessages } from './en';
 
 export const ja = {
   meta: {
-    title: 'Lynq Playground：ブラウザでオペレーターを試す',
+    title: 'Lynq Playground：ブラウザで Lynq を試す',
     description:
       'ブラウザで Lynq を動かせます。SQL で customers テーブルを変更し、LynqForm を編集して適用すると、LynqNode も変わります。オブジェクトはすべて Lynq 本体のエンジンがレンダリングします。',
   },

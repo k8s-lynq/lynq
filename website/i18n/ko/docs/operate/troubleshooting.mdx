@@ -232,7 +232,7 @@ Ready가 아니라고 해서 Degraded인 것은 아닙니다. 리소스가 롤�
 
 `Degraded=True`는 사람이 조치해야 한다는 뜻입니다. 리소스가 실패하거나 충돌했거나, 라이프사이클 훅이 실패했거나(`HookFailed`), 템플릿, 변수, 의존성에 오류가 있을 때입니다. Ready가 아닌 상태가 이어지면 `LynqNodeDegraded`가 아니라 `LynqNodeNotReady` 알림(`Ready`가 15분 동안 False)이 발생합니다. Degraded 사유 `ResourcesNotReady`는 더 이상 나오지 않습니다.
 
-사유별 의미와 대처 방법은 [LynqNode 컨디션 사유](/docs/reference/conditions)에 있습니다. [Degraded 상태인 LynqNode를 디버깅하는 방법](/blog/debug-degraded-lynqnode)에서는 템플릿 오타, 필드 충돌, 없는 이미지를 실제 클러스터에서 찾아 고칩니다.
+사유별 의미와 대처 방법은 [LynqNode 컨디션 사유](/docs/reference/conditions)에 있습니다. [Degraded 상태인 LynqNode를 디버깅하는 방법](/blog/debug-degraded-lynqnode)에서는 템플릿 오타, 필드 충돌, 존재하지 않는 이미지 문제를 실제 클러스터에서 찾아 해결합니다.
 
 ```bash
 kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
