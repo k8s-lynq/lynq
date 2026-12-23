@@ -75,7 +75,7 @@ namespace, log, chart, stack, commit · **la** CRD, CA (autoridad de certificaci
 | datasource | fuente de datos | origen de datos, datasource |
 | poll | consultar periódicamente | encuestar, sondear, "hacer polling" |
 | customer / tenant | cliente / tenant (m., only as a use case) | inquilino |
-| LynqNode | LynqNode, then "nodo" if clear; always LynqNode in a title, `seoTitle` or `description` | "nodo" in a search result (reads as a machine) |
+| LynqNode | LynqNode, then "nodo" if clear; always LynqNode in a title, `seoTitle` or `description`, except in the list "Hub, Form y Node" | "nodo" in a search result (reads as a machine) |
 | database | base de datos, in full in a title, `seoTitle` or `description` | "base" alone |
 | the Playground runs a SQLite table | el Playground lleva una tabla SQLite al navegador | ejecutar una tabla |
 | Kubernetes node | nodo del clúster | "nodo" alone |
