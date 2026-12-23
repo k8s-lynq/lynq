@@ -84,17 +84,21 @@ removes what a LynqForm no longer names. Code: `internal/apply/ssa.go`, `reconci
 
 | Entry on the object | What happens | Fields the template no longer sets |
 |---|---|---|
-| `lynq-operator` Update, no Apply entry (switching now) | Becomes the Apply entry | Removed by the apply that follows |
+| `lynq-operator` Update, no Apply entry (switching now, or an older Lynq was refused on its first apply) | Becomes the Apply entry | Removed by the apply that follows |
 | `lynq-operator` Update and Apply (switched under an older Lynq) | Update entry dropped | Stay, without an owner: upgrading Lynq must not delete data |
 | `manager` Update that owns `lynq.sh/deletion-policy` (written before 1.3.1) | Dropped | Stay if removed in the same update as the switch; later removals work |
 
 - `manager` is the default binary name of many operators, and one object has one entry per name. That
-  is why the entry is dropped and not moved: moving it could delete another operator's fields.
+  is why the entry is dropped and not moved: moving it could delete another operator's fields. That
+  operator loses its recorded ownership until it writes again. The apply that follows takes any of its
+  fields the template also sets, without a conflict. Fields the template does not set keep their value.
 - Never leave `managedFields` empty. The API server ignores `[]`, and after `[{}]` the next apply
   conflicts with `before-first-apply`. If the dropped entry was the only one, an Apply entry that owns
   just `lynq.sh/deletion-policy` replaces it.
 - A resource stuck in conflict gets its pending template on the first apply after the upgrade,
-  including that template's removals.
+  including that template's removals. If the older Lynq was refused on the first apply after the
+  switch, there is no Apply entry, so the first row applies and leftovers from the merge period are
+  removed too.
 
 ## Ownership and metadata
 

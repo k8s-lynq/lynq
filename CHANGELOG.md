@@ -37,7 +37,7 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - Lynq retries failed LynqNode status writes up to three times without waiting for the next reconcile.
 - Lynq preserves a condition’s `lastTransitionTime` when only its `reason` or `message` changes.
 - Lynq keeps checking readiness after creating a resource with `creationPolicy: Once` and `waitForReady: true`.
-- After a resource switches from `merge` or `replace` to `apply`, Lynq no longer conflicts with its own earlier writes, and it removes fields the template no longer sets. Fields left over from a switch before this release stay on the resource until you remove them. A resource stuck in conflict since such a switch receives its current template after the upgrade, which can restart its Pods.
+- After a resource switches from `merge` or `replace` to `apply`, Lynq no longer conflicts with its own earlier writes, and it removes fields the template no longer sets. If a resource switched before this release and is not in conflict, its leftover fields stay until you remove them. If it is stuck in conflict, Lynq applies its current template after the upgrade. This can remove leftover fields and restart Pods. For example, `replicas` returns to 1 if the template no longer sets it.
 - Lynq counts a Job as Ready only when it reports `Complete=True` without `Failed=True`.
 - Lynq reports the same dependency error on each reconcile of an unchanged LynqNode.
 - LynqHub counts ready and failed LynqNodes only for valid form and active-row pairs. It excludes terminating LynqNodes.

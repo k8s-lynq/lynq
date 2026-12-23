@@ -224,6 +224,30 @@ var _ = Describe("Switching patchStrategy to apply (envtest)", func() {
 		Entry("recovers from Stuck", client.FieldOwner(apply.FieldManager), stuck),
 	)
 
+	It("after an upgrade, completes a switch whose first apply the older Lynq refused, and removes leftovers", func() {
+		config := func(strategy lynqv1.PatchStrategy, data map[string]interface{}) func(*lynqv1.LynqNodeSpec) {
+			return func(s *lynqv1.LynqNodeSpec) {
+				s.ConfigMaps = []lynqv1.TResource{envConfigMap("config", cmName, data,
+					func(r *lynqv1.TResource) { r.PatchStrategy, r.ConflictPolicy = strategy, stuck })}
+			}
+		}
+		undo := writeAs(apply.FieldManager)
+		h.createNode(nodeName, "uid-a", config(merge, map[string]interface{}{"keep": "1", "left": "1"}))
+		h.updateNode(nodeName, config(merge, map[string]interface{}{"keep": "1"}))
+		node := h.updateNode(nodeName, config(ssa, map[string]interface{}{"keep": "2"}))
+		undo()
+		Expect(envConditionStatus(node, ConditionTypeConflicted)).To(Equal(metav1.ConditionTrue), "the old Lynq is refused")
+		cm := getConfigMap(h.ctx, h.ns, cmName)
+		Expect(cm.Data).To(Equal(map[string]string{"keep": "1", "left": "1"}))
+		Expect(cm.ManagedFields).To(ConsistOf(And(
+			HaveField("Manager", apply.FieldManager), HaveField("Operation", metav1.ManagedFieldsOperationUpdate))))
+
+		By("when the upgraded Lynq re-applies it with the same template")
+		node = forceReapply()
+		Expect(getConfigMap(h.ctx, h.ns, cmName).Data).To(Equal(map[string]string{"keep": "2"}))
+		Expect(envConditionStatus(node, ConditionTypeReady)).To(Equal(metav1.ConditionTrue))
+	})
+
 	It("leaves other managers, the status entry and ignored fields alone, and reports a real conflict", func() {
 		ignoreReplicas := func(s *lynqv1.LynqNodeSpec) { s.Deployments[0].IgnoreFields = []string{"$.spec.replicas"} }
 		spec := func(strategy lynqv1.PatchStrategy, value string, env ...string) func(*lynqv1.LynqNodeSpec) {
