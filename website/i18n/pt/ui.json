@@ -27,7 +27,7 @@
   "Lynq vs {tool}": "Lynq vs {tool}",
   "Compare": "Comparativos",
   "Lynq vs Helm and Argo CD ApplicationSet": "Lynq vs Helm e Argo CD ApplicationSet",
-  "How Lynq compares with Helm and Argo CD ApplicationSet for running one set of Kubernetes resources per database row, and when each of them is the better choice.": "Como o Lynq se compara ao Helm e ao Argo CD ApplicationSet na hora de manter um conjunto de recursos do Kubernetes por linha do banco, e quando cada um deles é a melhor escolha.",
+  "How Lynq compares with Helm and Argo CD ApplicationSet for running one set of Kubernetes resources per database row, and when each of them is the better choice.": "Lynq comparado ao Helm e ao Argo CD ApplicationSet para manter um conjunto de recursos do Kubernetes por linha do banco, e quando cada um é a melhor escolha.",
   "Each page compares one tool with Lynq for running a set of Kubernetes resources per database row: where they differ, when the other tool is the better choice, and how to use them together.": "Cada página compara uma ferramenta com o Lynq na hora de manter um conjunto de recursos do Kubernetes por linha do banco: no que elas diferem, quando a outra é a melhor escolha e como usar as duas juntas.",
   "Lynq compared": "Lynq e as alternativas",
   "Provision Kubernetes resources from database rows.": "Crie recursos do Kubernetes a partir das linhas do seu banco de dados",
