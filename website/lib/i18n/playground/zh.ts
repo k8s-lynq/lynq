@@ -2,7 +2,7 @@ import type { PlaygroundMessages } from './en';
 
 export const zh = {
   meta: {
-    title: 'Playground',
+    title: 'Lynq Playground：在浏览器里试用 Operator',
     description:
       '在浏览器中运行 Lynq：用 SQL 修改 customers 表，编辑并应用 LynqForm，看 LynqNode 随之变化。所有对象都由 Lynq 的引擎渲染。',
   },

@@ -1,7 +1,8 @@
 ---
 title: "アップグレード"
-description: "Helm またはマニフェスト（Kustomize、kubectl）で Lynq をアップグレードする手順です。前後の確認事項、ロールバック、1.2.0 から 1.3.1 までの変更点も説明します。"
-source: "0d687488c207"
+seoTitle: "Helm、Kustomize、kubectl で Lynq をアップグレードする"
+description: "Helm、Kustomize、kubectl で Lynq をアップグレードする手順です。前後の確認事項、ロールバック、バージョンごとの変更点も説明します。"
+source: "900384b69399"
 ---
 アップグレードで入れ替わるのは、3つの CRD とコントローラーの Deployment です。LynqHub、LynqForm、LynqNode と、LynqNode が作成したリソースはそのまま残り、新しいコントローラーが引き継いでリコンサイルします。`lynq.sh/applied-hash` が一致するので、ほとんどのリソースは適用し直されません。
 
@@ -138,7 +139,7 @@ images:
     newTag: 1.3.1
 ```
 
-1.3.0 以降の `config/default` は cert-manager を使いません。cert-manager を使い続けるなら、`resources` の `config/default` を `config/certmanager` に書き換えます。
+1.3.0 以降の `config/default` は cert-manager を使いません。cert-manager を使い続けるなら、`resources` の `config/default` を `config/certmanager` に書き換えます。既存の環境を移行する手順は、[Lynq に cert-manager は不要に](/blog/lynq-without-cert-manager)で説明しています。
 
 `kubectl edit` で稼働中の Deployment（フラグ、リソース、レプリカ数）を変更していた場合は、その内容を `patches` としてオーバーレイに移します。移さないと、`kubectl apply` でマニフェストの値に戻ります。
 

@@ -1,6 +1,7 @@
 ---
 title: Redeploy a latest image from CI one batch of tenants at a time, without changing the tag
-description: CI pushes a new latest, then sets spec.rollout.restartedAt on the LynqForm. Lynq restarts each tenant's Deployment maxSkew at a time and stops when a restart is not Ready.
+seoTitle: "Redeploy a latest image on Kubernetes from CI in batches"
+description: "After CI pushes a new latest, set spec.rollout.restartedAt. Lynq restarts each tenant's Deployment maxSkew at a time and stops when a restart is not Ready."
 date: 2026-12-09
 author: Lynq Team
 kind: tutorial

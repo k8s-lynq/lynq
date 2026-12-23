@@ -1,7 +1,8 @@
 ---
 title: "컨트롤러 리소스 산정"
+seoTitle: "Lynq 컨트롤러의 CPU와 메모리 산정"
 description: "실측 사용량(LynqNode 300개 이상에서 CPU 100m 미만, 메모리 120 MB 미만)을 기준으로 Lynq 컨트롤러 Pod의 CPU와 메모리를 정하고, 사용량이 관리하는 오브젝트 수를 따라 늘어나는 이유를 알아봅니다."
-source: "dc3202a7f9d8"
+source: "3ca6e54b40e3"
 ---
 컨트롤러 Pod의 `requests`와 `limits`는 Lynq가 관리하는 오브젝트 수에 맞춰 정합니다. 이 문서에서는 CPU와 메모리를 좌우하는 요인을 설명하고 권장값을 표로 제시합니다.
 

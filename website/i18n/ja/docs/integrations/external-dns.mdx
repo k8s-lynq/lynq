@@ -1,7 +1,8 @@
 ---
 title: "ExternalDNS との連携"
+seoTitle: "ExternalDNS でデータベースの行ごとに DNS レコードを作成する"
 description: "ExternalDNS と Lynq で、行ごとの DNS レコードを作成・削除する方法。Route53 や Cloudflare などに対応。"
-source: "050da0dcd4cf"
+source: "55d6801a38c1"
 ---
 ExternalDNS と Lynq を組み合わせると、行ごとに専用の DNS レコードを用意できます。Lynq がアノテーション付きの Ingress または Service を行ごとに作り、ExternalDNS が対応するレコードを作成します。Lynq が Ingress や Service を削除したとき、ExternalDNS が `policy=sync` で動いていればレコードも削除されます。下の Route53 のインストール例で使う `policy=upsert-only` では、レコードは削除されません。
 

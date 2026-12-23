@@ -87,6 +87,8 @@ function pageErrors(page, file) {
   if (lost.length) errors.push(`\`code\` spans missing: ${JSON.stringify(lost.slice(0, 5))}`);
   if (page !== README) {
     const { source: _, ...keys } = tr.frontmatter;
+    // A translation may have a seoTitle of its own, when only its title is too long for a search result.
+    if (!en.frontmatter.seoTitle) delete keys.seoTitle;
     same('frontmatter keys', Object.keys(en.frontmatter), Object.keys(keys));
     for (const k of ['date', 'author', 'image', 'kind', 'draft', 'full', 'tags']) if (JSON.stringify(en.frontmatter[k]) !== JSON.stringify(tr.frontmatter[k])) errors.push(`frontmatter "${k}" must stay as in the English`);
     if (en.frontmatter.matrix) {

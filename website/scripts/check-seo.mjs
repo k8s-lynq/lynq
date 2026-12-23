@@ -2,7 +2,8 @@
 // Every sitemap page: a page of ours, its own canonical, one H1, one robots tag without noindex, and
 // the hreflang links the sitemap lists, which link back. English titles differ from each other. Every
 // indexable page is in the sitemap. Every URL in the live sitemap still leads somewhere (skipped,
-// with a warning, when lynq.sh cannot be reached). A long English description only warns.
+// with a warning, when lynq.sh cannot be reached). Every sitemap page has an og:image that is in the
+// build. A long title and a long English description only warn.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,8 +32,9 @@ for (const f of readdirSync(out, { recursive: true }).filter((f) => f.endsWith('
   pages.set(new URL(f === 'index.html' ? '/' : `/${f.slice(0, -'.html'.length)}`, site).href, {
     redirect: html.includes('http-equiv="refresh"'),
     lang: /<html[^>]*\slang="([^"]*)"/.exec(html)?.[1],
-    title: /<title>([^<]*)<\/title>/.exec(html)?.[1],
-    description: (meta.find((m) => m.name === 'description')?.content ?? '').replace(/&#?\w+;/g, '_'), // an entity is one character
+    title: /<title>([^<]*)<\/title>/.exec(html)?.[1]?.replace(/&#?\w+;/g, '_'), // an entity is one character
+    description: (meta.find((m) => m.name === 'description')?.content ?? '').replace(/&#?\w+;/g, '_'),
+    image: meta.find((m) => m.property === 'og:image')?.content,
     robots: meta.filter((m) => m.name === 'robots').map((m) => m.content),
     canonical: links.filter((l) => l.rel === 'canonical').map((l) => new URL(l.href).href),
     hreflang: hreflangs(links),
@@ -55,6 +57,8 @@ for (const { url, hreflang } of entries) {
   if (page.h1 !== 1) fail(`${page.h1} H1 headings, not 1`);
   if (page.robots.length !== 1) fail(`${page.robots.length} robots tags, not 1`);
   if (page.robots.some((r) => r.includes('noindex'))) fail('in the sitemap, but noindex');
+  if (!page.image || !existsSync(join(out, new URL(page.image).pathname))) fail(`the og:image is ${page.image ? `${page.image}, which is not in this build` : 'missing'}`);
+  if (page.title?.length > 65) warnings.push(`${url}: the title has ${page.title.length} characters; search results cut it near 65`);
   const listed = page.hreflang.filter(([tag]) => tag !== 'x-default');
   if (!same(listed, hreflang)) fail('its hreflang links are not the ones in the sitemap');
   if (listed.length && !listed.some(([tag, to]) => tag === page.lang && to === url)) fail(`no hreflang="${page.lang}" link to itself`);

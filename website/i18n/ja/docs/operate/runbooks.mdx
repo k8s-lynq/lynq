@@ -1,7 +1,8 @@
 ---
 title: "アラートのランブック"
+seoTitle: "Lynq の Prometheus アラートのランブック"
 description: "Lynq の Prometheus アラートごとのランブック。発報する条件、原因の調べ方、対処、解消したことの確認方法をまとめています。"
-source: "273a5e8b9667"
+source: "ea67866eca4f"
 ---
 Lynq の Prometheus アラートごとに、考えられる原因、原因を調べるコマンド、対処の手順をまとめています。
 
@@ -28,7 +29,7 @@ LynqNode が `Degraded=True` です。オペレーターだけではリコンサ
 #### 症状 [#symptoms]
 
 - LynqNode の `Ready` コンディションが `False`
-- `Degraded` コンディションの `reason` に原因が表示される：`kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Degraded")].reason}'`
+- `Degraded` コンディションの `reason` に原因が表示される（[それぞれの理由の意味](/docs/reference/conditions)）：`kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Degraded")].reason}'`
 - リソースの一部だけが適用されている、または処理が進まない
 - テンプレート、競合、依存関係のエラーがイベントに記録されている
 
@@ -58,6 +59,8 @@ kubectl get lynqnode <lynqnode-name> -n <namespace> -o jsonpath='{.metadata.anno
 ```
 
 #### 対処 [#resolution]
+
+テンプレートの書き間違い、フィールドの競合、存在しないイメージを実際のクラスターで直す手順は、[Degraded の LynqNode をデバッグする方法](/blog/debug-degraded-lynqnode)で説明しています。
 
 **テンプレートのエラー**：
 ```bash

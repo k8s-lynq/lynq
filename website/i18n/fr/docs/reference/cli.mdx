@@ -1,7 +1,8 @@
 ---
 title: "lynq render (CLI)"
-description: "Générer un LynqForm à partir des lignes d’un fichier CSV ou JSON et afficher les objets que Lynq appliquerait, sans cluster ni base de données. Même code de rendu que les contrôleurs."
-source: "23f6e600b4de"
+seoTitle: "lynq render : prévisualiser un LynqForm sans cluster"
+description: "Générer un LynqForm à partir des lignes d’un fichier CSV ou JSON et afficher les objets que Lynq appliquerait, sans cluster ni base de données."
+source: "7600cb4e9f0b"
 ---
 `lynq render` affiche ce que Lynq créerait pour chaque ligne active : les objets, dans l’ordre d’apply, tous les templates remplis. La commande se passe de cluster et de base de données. Elle utilise le même code de rendu que les contrôleurs (`internal/render`) : un LynqNode aurait les mêmes objets et les mêmes erreurs.
 

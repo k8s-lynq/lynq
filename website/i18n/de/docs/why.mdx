@@ -1,7 +1,8 @@
 ---
 title: "Warum Lynq"
-description: "Lynq macht aus jeder aktiven Zeile deiner Datenbank einen Satz Kubernetes-Ressourcen und hält ihn synchron. Welches Problem das löst, wann Lynq passt und was es nicht kann."
-source: "e2201e9c0979"
+seoTitle: "Wann Kubernetes-Ressourcen aus einer Datenbank passen"
+description: "Lynq hält für jede aktive Zeile deiner Datenbank einen Satz Kubernetes-Ressourcen synchron. Welches Problem das löst, wann es passt und was Lynq nicht kann."
+source: "b5f470743bc0"
 ---
 
 {/* Written from website/POSITIONING.md. Limits verified against api/v1 and internal/datasource. */}
@@ -39,6 +40,8 @@ UPDATE customers SET active = FALSE WHERE id = 'delta';                         
 ```
 
 Mehr über die Controller und die Reconcile-Schleife steht unter [Architektur](/docs/concepts/how-it-works).
+
+[Eine Kubernetes-Umgebung für jeden SaaS-Kunden](/blog/kubernetes-environment-per-customer) zeigt diese Schritte auf einem echten Cluster, von der Registrierung bis zur Kündigung.
 
 ## Wann passt Lynq? [#when-is-lynq-a-good-fit]
 

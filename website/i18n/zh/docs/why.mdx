@@ -1,7 +1,8 @@
 ---
 title: "为什么用 Lynq"
+seoTitle: "什么时候适合用数据库驱动 Kubernetes 部署"
 description: "Lynq 把数据库里每个启用的行变成一套 Kubernetes 资源，并保持同步。本页介绍它解决什么问题、适合哪些场景、不做哪些事。"
-source: "e2201e9c0979"
+source: "b5f470743bc0"
 ---
 
 Lynq 是一个 Kubernetes Operator：数据库里每启用一行，它就部署一套 Kubernetes 资源，并持续调谐。插入一行，资源随之创建；修改这一行，资源跟着更新；停用或删除这一行，资源随之清理。你不用自己写控制器。
@@ -37,6 +38,8 @@ UPDATE customers SET active = FALSE WHERE id = 'delta';                         
 ```
 
 控制器和调谐循环的细节见[架构](/docs/concepts/how-it-works)。
+
+[为每个 SaaS 客户运行一套 Kubernetes 环境](/blog/kubernetes-environment-per-customer)在真实集群上演示这些步骤，从注册到退订。
 
 ## 什么时候适合用 Lynq？ [#when-is-lynq-a-good-fit]
 

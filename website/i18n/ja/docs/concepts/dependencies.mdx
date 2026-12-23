@@ -1,7 +1,8 @@
 ---
 title: "依存関係"
+seoTitle: "Kubernetes リソースの依存関係と適用順序"
 description: "Lynq では、リソースを適用する順序を依存グラフで定義します。DAG のトポロジカルソート、循環の検出、Ready になるまでの待機、依存先が失敗したときの動作を説明します。"
-source: "d1c87e342be7"
+source: "c8de238af9dd"
 ---
 Lynq は、LynqNode のリソースをトポロジカル順に適用します。順序は `dependIds` で指定します。依存先に `waitForReady` を設定すると、Ready になるまで、依存するリソースを待たせます。
 

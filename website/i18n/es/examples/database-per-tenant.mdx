@@ -2,7 +2,7 @@
 title: "Una base de datos por LynqNode con Crossplane"
 seoTitle: "Base de datos por tenant con Kubernetes y Crossplane"
 description: "Crea una base de datos en la nube (AWS RDS) para cada LynqNode con Lynq y Crossplane, a partir de una fila."
-source: "ec4b49a62950"
+source: "5ae1291e15ba"
 ---
 <ExampleStage id="start" />
 
@@ -337,7 +337,7 @@ kubectl get deployment acme-corp-app -n node-acme-corp
 
 - Crear una instancia de RDS lleva entre 15 y 30 minutos. Pon `timeoutSeconds: 1800` en el recurso `rds-instance`; si no, se agota el tiempo predeterminado (300s) y Lynq lo marca como fallido antes de que la instancia esté lista.
 - Con `creationPolicy: Once`, Lynq no vuelve a aplicar el `RDSInstance`, aunque cambie `db_instance_class`. Para cambiar el tamaño de una instancia, hazlo en la consola de AWS o con Crossplane.
-- AWS limita el número de instancias de RDS por cuenta y región. Consulta tu límite antes de añadir muchos nodos.
+- AWS limita el número de instancias de RDS por cuenta y región. Consulta tu límite antes de añadir muchos nodos. Para dar a cada cliente una base de datos en una sola instancia compartida, consulta [Stack completo con Crossplane, paso a paso](/docs/integrations/crossplane-fullstack).
 - Ejecuta las migraciones de esquema en un [hook de ciclo de vida](/docs/concepts/lifecycle-hooks) `preApply`. Se ejecuta antes de aplicar cada revisión nueva, así que la aplicación nunca arranca con un esquema antiguo. En la primera revisión de un nodo todavía no existen la instancia de RDS ni su Secret de conexión: usa `optional: true` en la referencia al Secret y termina con código 0 si está vacío. Crea el primer esquema en un hook `postApply`, que se ejecuta cuando todos los recursos, incluida la instancia, están Ready.
 
 ## Ver también [#see-also]

@@ -1,7 +1,8 @@
 ---
 title: "Lynq を使う理由"
+seoTitle: "データベースから Kubernetes リソースを作るのが適しているケース"
 description: "Lynq は、データベースの有効な行ごとに Kubernetes のリソース一式を用意し、同期し続けます。解決する問題、適しているケース、Lynq がしないことをまとめます。"
-source: "e2201e9c0979"
+source: "b5f470743bc0"
 ---
 
 {/* Written from website/POSITIONING.md. Limits verified against api/v1 and internal/datasource. */}
@@ -39,6 +40,8 @@ UPDATE customers SET active = FALSE WHERE id = 'delta';                         
 ```
 
 コントローラーとリコンサイルの流れは、[アーキテクチャ](/docs/concepts/how-it-works)で説明しています。
+
+[SaaS の顧客ごとに Kubernetes 環境を運用する](/blog/kubernetes-environment-per-customer)では、登録から解約まで、この流れを実際のクラスターでたどります。
 
 ## Lynq が適しているケース [#when-is-lynq-a-good-fit]
 

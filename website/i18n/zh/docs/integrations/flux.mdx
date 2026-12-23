@@ -1,7 +1,8 @@
 ---
 title: "集成 Flux"
+seoTitle: "根据数据库中的行创建 Flux Kustomization"
 description: "Lynq 与 Flux 配合，以 GitOps 方式部署 LynqNode：根据数据库里的行，为每个 LynqNode 管理 GitRepository 和 Kustomization。"
-source: "63d955e723be"
+source: "8494f5201e1a"
 ---
 Lynq 与 Flux 配合，可以让数据库里的每一行都有独立的 GitOps 配置：一个 `GitRepository` 和一个 `Kustomization`。启用一行，Lynq 就创建这两个资源；停用这一行，Lynq 就把它们删掉。
 

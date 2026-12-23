@@ -1,7 +1,8 @@
 ---
 title: "データソースの設定"
+seoTitle: "PostgreSQL、MySQL、SQLite を Lynq に接続する"
 description: "LynqHub をデータソースに接続し、valueMappings と extraValueMappings で列をテンプレート変数に割り当てる方法を説明します。"
-source: "a14af3f3ebeb"
+source: "fdfbdd3320a2"
 ---
 LynqHub は `syncInterval`（デフォルトは30秒）ごとにデータソースをポーリングし、有効な行に合わせて LynqNode をリコンサイルします。データソースへの接続は `spec.source` に設定し、列とテンプレート変数の対応は `valueMappings` と `extraValueMappings` に設定します。
 
@@ -105,7 +106,7 @@ extraValueMappings:
   maxUsers: max_user_count
 ```
 
-テンプレートでは `{{ .planId }}` や `{{ .region }}` のように参照します。
+テンプレートでは `{{ .planId }}` や `{{ .region }}` のように参照します。値はすべて文字列です。`replicas` のような数値や真偽値のフィールドで使う方法は、[テンプレートの型変換](/docs/guides/typed-values)で説明しています。
 
 ## スキーマの例 [#schema-examples]
 

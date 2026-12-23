@@ -1,11 +1,12 @@
 ---
 title: "Redesplegar una imagen latest desde CI, unos pocos tenants cada vez y sin cambiar el tag"
-description: CI publica un nuevo latest y cambia spec.rollout.restartedAt en el LynqForm. Lynq reinicia los Deployments de los tenants de maxSkew en maxSkew y se detiene si un reinicio no llega a Ready.
+seoTitle: "Redesplegar una imagen latest en Kubernetes por lotes"
+description: "Tras publicar un nuevo latest, cambia spec.rollout.restartedAt. Lynq reinicia los Deployments de maxSkew en maxSkew tenants y para si uno no llega a Ready."
 date: 2026-12-09
 author: Lynq Team
 kind: tutorial
 tags: [rollout, operations, ci]
-source: "0cc5a348962d"
+source: "1ab637705248"
 ---
 {/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "restart") */}
 

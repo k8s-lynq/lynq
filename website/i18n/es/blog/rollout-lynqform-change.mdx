@@ -1,11 +1,12 @@
 ---
 title: Desplegar un cambio de LynqForm en cientos de filas, unas pocas cada vez
-description: Con spec.rollout.maxSkew, un cambio en un LynqForm actualiza como mucho ese número de LynqNodes a la vez. progressDeadlineSeconds detiene un rollout atascado. Paso a paso en un clúster real.
+seoTitle: "Desplegar por lotes un cambio de plantilla en Kubernetes"
+description: "Usa spec.rollout.maxSkew para limitar cuántos LynqNodes actualiza a la vez un cambio de LynqForm, y progressDeadlineSeconds para detener un rollout atascado."
 date: 2026-12-08
 author: Lynq Team
 kind: tutorial
 tags: [rollout, operations]
-source: "166f65dc4afa"
+source: "3550fbbc024d"
 ---
 {/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "rollout") */}
 

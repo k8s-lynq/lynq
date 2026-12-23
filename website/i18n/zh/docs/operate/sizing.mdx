@@ -1,7 +1,8 @@
 ---
 title: "控制器资源规格"
+seoTitle: "Lynq 控制器的 CPU 与内存规格"
 description: "根据实测用量设置 Lynq 控制器 Pod 的 CPU 和内存（300 个以上 LynqNode 时，CPU 低于 100m、内存低于 120 MB），并了解用量为什么随受管对象数量增长。"
-source: "dc3202a7f9d8"
+source: "3ca6e54b40e3"
 ---
 控制器 Pod 的 `requests` 和 `limits` 取决于 Lynq 管理的对象数量。下面先说明 CPU 和内存用在哪里，再给出规格表。
 

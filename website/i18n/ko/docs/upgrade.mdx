@@ -1,7 +1,8 @@
 ---
 title: "업그레이드"
-description: "Helm 또는 일반 매니페스트(Kustomize, kubectl)로 Lynq를 업그레이드합니다. 절차와 전후 확인 사항, 롤백 방법, 1.2.0부터 1.3.1까지 달라지는 점을 설명합니다."
-source: "0d687488c207"
+seoTitle: "Helm, Kustomize, kubectl로 Lynq 업그레이드하기"
+description: "Helm, Kustomize, kubectl로 Lynq를 업그레이드합니다. 절차와 전후 확인 사항, 롤백 방법, 버전별로 달라지는 점을 설명합니다."
+source: "900384b69399"
 ---
 업그레이드하면 CRD 3개와 컨트롤러 Deployment가 교체됩니다. LynqHub, LynqForm, LynqNode와 LynqNode가 만든 리소스는 그대로 남습니다. 새 컨트롤러는 이들을 이어받아 reconcile합니다. 대부분은 `lynq.sh/applied-hash`가 여전히 일치하므로 다시 적용하지 않습니다.
 
@@ -138,7 +139,7 @@ images:
     newTag: 1.3.1
 ```
 
-1.3.0부터 `config/default`는 cert-manager를 쓰지 않습니다. cert-manager를 계속 쓰려면 `config/default` 대신 `config/certmanager`를 쓰세요.
+1.3.0부터 `config/default`는 cert-manager를 쓰지 않습니다. cert-manager를 계속 쓰려면 `config/default` 대신 `config/certmanager`를 쓰세요. 기존 설치를 옮기는 방법은 [이제 Lynq에 cert-manager가 필요 없습니다](/blog/lynq-without-cert-manager)에서 설명합니다.
 
 실행 중인 Deployment의 플래그, 리소스, 레플리카 수를 `kubectl edit`으로 바꿨다면 그 내용을 이 오버레이의 `patches`로 옮기세요. 그러지 않으면 `kubectl apply`가 매니페스트의 값으로 되돌립니다.
 

@@ -1,7 +1,8 @@
 ---
 title: "데이터소스 설정"
+seoTitle: "Lynq에 PostgreSQL, MySQL, SQLite 연결하기"
 description: "LynqHub를 데이터소스에 연결하고, valueMappings와 extraValueMappings로 컬럼을 템플릿 변수에 매핑하는 방법입니다."
-source: "a14af3f3ebeb"
+source: "fdfbdd3320a2"
 ---
 LynqHub는 `syncInterval`(기본값 30초)마다 데이터소스를 조회해 활성 행을 읽고, LynqNode CR을 활성 행에 맞춥니다. 데이터소스 연결은 `spec.source`에, 컬럼과 템플릿 변수의 매핑은 `valueMappings`와 `extraValueMappings`에 설정합니다.
 
@@ -105,7 +106,7 @@ extraValueMappings:
   maxUsers: max_user_count
 ```
 
-템플릿에서는 `{{ .planId }}`, `{{ .region }}`처럼 씁니다.
+템플릿에서는 `{{ .planId }}`, `{{ .region }}`처럼 씁니다. 모든 값은 문자열로 들어옵니다. `replicas` 같은 숫자나 불리언 필드에 넣는 방법은 [템플릿 타입 변환](/docs/guides/typed-values)을 참고하세요.
 
 ## 스키마 예제 [#schema-examples]
 

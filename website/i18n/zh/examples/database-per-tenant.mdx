@@ -2,7 +2,7 @@
 title: "用 Crossplane 为每个客户创建独立数据库"
 seoTitle: "用 Kubernetes 和 Crossplane 为每个租户创建独立数据库"
 description: "用 Lynq 和 Crossplane，根据数据行为每个客户部署独立的云数据库（AWS RDS）。"
-source: "ec4b49a62950"
+source: "5ae1291e15ba"
 ---
 <ExampleStage id="start" />
 
@@ -337,7 +337,7 @@ kubectl get deployment acme-corp-app -n node-acme-corp
 
 - 创建 RDS 需要 15 到 30 分钟。请为 `rds-instance` 资源设置 `timeoutSeconds: 1800`，否则实例还没就绪，Lynq 就会按默认的 300 秒超时将其标记为失败。
 - 设置 `creationPolicy: Once` 后，即使 `db_instance_class` 变化，Lynq 也不会再次应用 `RDSInstance`。要调整实例规格，请在 AWS 控制台或通过 Crossplane 修改。
-- AWS 账号限制了每个区域的 RDS 实例数量。批量接入客户之前，先确认你的配额。
+- AWS 账号限制了每个区域的 RDS 实例数量。批量接入客户之前，先确认你的配额。如果想让客户共用一个实例、各用各的数据库，见 [Crossplane 全栈实战](/docs/integrations/crossplane-fullstack)。
 - 数据库 schema 迁移可以放在 `preApply` [生命周期钩子](/docs/concepts/lifecycle-hooks)中。它在每个新的修订版本应用之前运行，因此应用不会在旧 schema 上启动。LynqNode 的第一个修订版本运行钩子时，RDS 实例和连接 Secret 还不存在：引用该 Secret 时要设置 `optional: true`，Secret 为空时让钩子以 0 退出。初始 schema 放在 `postApply` 钩子中创建，它会等包括 RDS 实例在内的所有资源就绪后再运行。
 
 ## 另请参阅 [#see-also]

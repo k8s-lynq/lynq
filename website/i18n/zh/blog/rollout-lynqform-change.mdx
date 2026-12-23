@@ -1,11 +1,12 @@
 ---
 title: "把 LynqForm 变更分批应用到几百行数据"
-description: "设置 spec.rollout.maxSkew，限制一次 LynqForm 变更最多同时更新多少个 LynqNode；再用 progressDeadlineSeconds 让停滞的滚动更新停下来。在真实集群上完整演示。"
+seoTitle: "分批滚动更新 Kubernetes 模板变更"
+description: "设置 spec.rollout.maxSkew，限制一次 LynqForm 变更最多同时更新多少个 LynqNode；再用 progressDeadlineSeconds 让停滞的滚动更新停下来。"
 date: 2026-12-08
 author: Lynq Team
 kind: tutorial
 tags: [rollout, operations]
-source: "166f65dc4afa"
+source: "3550fbbc024d"
 ---
 {/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "rollout") */}
 

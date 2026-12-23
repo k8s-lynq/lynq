@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { localeInfo, localePath, msg, type Locale } from '@/lib/i18n/config';
+import { en } from '@/lib/i18n/playground/en';
 import { appName, siteUrl } from '@/lib/shared';
 
 export const OG_SIZE = { width: 1200, height: 630 };
@@ -23,6 +24,13 @@ export const COMPARE_CARD = {
   title: msg('Lynq compared'),
   description: msg('Compare ways to provision and reconcile Kubernetes resources for every active database row.'),
   section: 'Compare',
+};
+
+export const PLAYGROUND_CARD = {
+  path: '/og/playground/image.png',
+  title: en.meta.title,
+  description: en.meta.description,
+  section: 'Playground',
 };
 
 export function shareMetadata({

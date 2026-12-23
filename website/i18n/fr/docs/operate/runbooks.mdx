@@ -1,7 +1,8 @@
 ---
 title: "Runbooks d’alerte"
+seoTitle: "Runbooks des alertes Prometheus de Lynq"
 description: "Un runbook par alerte Prometheus de Lynq : ce qui la déclenche, comment la diagnostiquer, la résoudre et vérifier qu’elle a disparu."
-source: "273a5e8b9667"
+source: "ea67866eca4f"
 ---
 À chaque alerte Prometheus de Lynq correspond ici un runbook : les causes probables, les commandes qui confirment la cause et les étapes pour la résoudre.
 
@@ -28,7 +29,7 @@ Le LynqNode est en `Degraded=True` : l’opérateur ne peut pas réconcilier ce
 #### Symptômes [#symptoms]
 
 - La condition `Ready` du LynqNode est à `False`
-- Le champ `reason` de la condition `Degraded` donne la cause : `kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Degraded")].reason}'`
+- Le champ `reason` de la condition `Degraded` donne la cause ([ce que signifie chaque raison](/docs/reference/conditions)) : `kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Degraded")].reason}'`
 - Des ressources peuvent être appliquées en partie seulement, ou bloquées
 - Les événements signalent des erreurs de template, de conflit ou de dépendance
 
@@ -58,6 +59,8 @@ kubectl get lynqnode <lynqnode-name> -n <namespace> -o jsonpath='{.metadata.anno
 ```
 
 #### Résolution [#resolution]
+
+[Dépanner un LynqNode en Degraded](/blog/debug-degraded-lynqnode) traite pas à pas, sur un vrai cluster, une erreur de template, un conflit de champ et une image manquante.
 
 **Erreurs de template** :
 ```bash

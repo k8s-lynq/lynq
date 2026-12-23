@@ -1,5 +1,6 @@
 ---
 title: "Dependency Management"
+seoTitle: "Kubernetes resource dependencies and apply order"
 description: "Define resource ordering with dependency graphs in Lynq. Learn about DAG-based topological sorting, cycle detection, readiness gates and failure handling."
 ---
 Lynq applies the resources of a LynqNode in topological order. `dependIds` declares the order. `waitForReady` on a dependency holds its dependents until it is ready.

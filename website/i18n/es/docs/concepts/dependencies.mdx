@@ -1,7 +1,8 @@
 ---
 title: "Dependencias"
-description: "Define el orden de los recursos con grafos de dependencias en Lynq: ordenación topológica con un DAG, detección de ciclos, espera hasta que estén listos y gestión de fallos."
-source: "d1c87e342be7"
+seoTitle: "Dependencias y orden de los recursos de Kubernetes"
+description: "Define el orden de los recursos con un grafo de dependencias: ordenación topológica, detección de ciclos, espera hasta que estén listos y gestión de fallos."
+source: "c8de238af9dd"
 ---
 Lynq aplica los recursos de un LynqNode en orden topológico. El orden lo declaras con `dependIds`. Si una dependencia tiene `waitForReady`, los recursos que dependen de ella esperan a que esté lista.
 

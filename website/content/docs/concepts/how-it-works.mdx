@@ -40,7 +40,7 @@ Choose a datasource and configure its table or view in the [datasource guide](/d
 | **LynqForm** | Resource blueprint per row | Deployment + Service per active node |
 | **LynqNode** | Instance for one row × one form | `acme-corp-web-app` → 5 K8s resources |
 
-**Naming**: LynqNode CRs follow `{uid}-{form-name}`. A hub with 3 active rows (`acme`, `beta`, `corp`) and 2 forms (`web-app`, `worker`) creates 6 LynqNodes: `acme-web-app`, `acme-worker`, `beta-web-app`, `beta-worker`, `corp-web-app`, `corp-worker`.
+**Naming**: LynqNode CRs follow `{uid}-{form-name}`. A hub with 3 active rows (`acme`, `beta`, `corp`) and 2 forms (`web-app`, `worker`) creates 6 LynqNodes: `acme-web-app`, `acme-worker`, `beta-web-app`, `beta-worker`, `corp-web-app`, `corp-worker`. The [Glossary](/docs/concepts/glossary) defines terms used below, such as finalizer, revision and DAG.
 
 ## Reconciliation Flow
 
@@ -143,7 +143,9 @@ With `patchStrategy: merge` or `replace`, Lynq changes an existing resource with
 1. **Watch-driven (immediate).** `Owns()` watches on child resources fire when `metadata.generation` or a non-`lynq.sh/*` annotation changes. If the external edit also changed or removed `lynq.sh/applied-hash`, the next reconcile sees the hash mismatch and re-applies. If the edit kept `applied-hash`, the apply is skipped and the second channel corrects it.
 2. **Periodic force-reapply (about every 10 minutes, gated by `lastFullReconcileAt`).** Every `ForceReapplyInterval`, the controller re-applies every child resource without the per-resource skip check. This catches external edits that kept `applied-hash`.
 
-`lynq.sh/applied-hash` and `lynq.sh/apply-start-time` are written in the same SSA or Update request as the resource, with no follow-up MergePatch. That single write is what keeps the annotation-only skip check free of races.
+Resources created with `creationPolicy: Once` are the exception: while the resource exists with its `lynq.sh/created-once` annotation, neither channel re-applies it.
+
+Lynq writes `lynq.sh/applied-hash` and `lynq.sh/apply-start-time` in the same request as the resource, with no follow-up request. By default, that request is an SSA patch. For an existing resource it is a merge patch with `patchStrategy: merge` and an Update with `replace`. With either of those two, a new resource is written with a Create. That single write is what keeps the annotation-only skip check free of races.
 
 ### Resource Tracking
 

@@ -1,10 +1,11 @@
 ---
 title: "Lynq 不再需要 cert-manager：有哪些变化，如何迁移"
+seoTitle: "不依赖 cert-manager 运行 Lynq"
 description: Lynq 现在可以自己签发 Webhook 证书。运行中的集群哪些保持不变，怎样迁移才不会因证书问题导致写入被拒，又该怎样回退。
 date: 2026-12-14
 author: Lynq Team
 tags: [release, operations, upgrade]
-source: "7ef42c54e9dc"
+source: "77311f31cdff"
 ---
 {/* verified against: internal/webhookcert/webhookcert.go, chart/templates, test/e2e/webhook-migration.sh, git diff v1.2.1..HEAD */}
 

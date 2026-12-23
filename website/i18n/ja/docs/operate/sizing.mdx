@@ -1,7 +1,8 @@
 ---
 title: "コントローラーのサイジング"
+seoTitle: "Lynq コントローラーの CPU とメモリの決め方"
 description: "Lynq コントローラーの Pod に割り当てる CPU とメモリの決め方。LynqNode 300個以上で CPU 100m 未満、メモリ 120 MB 未満という実測値と、使用量が管理対象のオブジェクト数で決まる理由を説明します。"
-source: "dc3202a7f9d8"
+source: "3ca6e54b40e3"
 ---
 コントローラーの Pod の `requests` と `limits` は、Lynq が管理するオブジェクトの数から決めます。CPU とメモリの使用量が何で決まるかを説明した後、サイジング表を示します。
 

@@ -1,7 +1,8 @@
 ---
 title: "Configurar una fuente de datos"
+seoTitle: "Conectar PostgreSQL, MySQL o SQLite a Lynq"
 description: "Conecta un LynqHub a tu fuente de datos y asigna columnas a variables de plantilla con valueMappings y extraValueMappings."
-source: "a14af3f3ebeb"
+source: "fdfbdd3320a2"
 ---
 Un LynqHub consulta la fuente de datos cada `syncInterval` (30 s de forma predeterminada), lee las filas activas y reconcilia los LynqNodes correspondientes. La conexión se configura en `spec.source`; las columnas se asignan a variables de plantilla en `valueMappings` y `extraValueMappings`.
 
@@ -105,7 +106,7 @@ extraValueMappings:
   maxUsers: max_user_count
 ```
 
-En las plantillas se leen como `{{ .planId }}`, `{{ .region }}` (etc.).
+En las plantillas se leen como `{{ .planId }}`, `{{ .region }}` (etc.). Todos los valores llegan como cadenas. Para un campo numérico o booleano como `replicas`, consulta [Conversión de tipos en plantillas](/docs/guides/typed-values).
 
 ## Ejemplos de esquemas [#schema-examples]
 

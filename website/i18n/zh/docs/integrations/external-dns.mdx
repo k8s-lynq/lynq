@@ -1,7 +1,8 @@
 ---
 title: "集成 ExternalDNS"
+seoTitle: "用 ExternalDNS 为每行数据创建 DNS 记录"
 description: "Lynq 与 ExternalDNS 配合，为每行数据创建和删除 DNS 记录，支持 Route53、Cloudflare 等服务商。"
-source: "050da0dcd4cf"
+source: "55d6801a38c1"
 ---
 Lynq 与 ExternalDNS 配合，可以让每行数据都有自己的 DNS 记录。Lynq 为该行创建带注解的 Ingress 或 Service，ExternalDNS 据此创建 DNS 记录。Lynq 删除 Ingress 或 Service 后，如果 ExternalDNS 以 `policy=sync` 运行，就会删除对应的记录；如果用 `policy=upsert-only`（下文 Route53 安装示例的设置），则从不删除记录。
 

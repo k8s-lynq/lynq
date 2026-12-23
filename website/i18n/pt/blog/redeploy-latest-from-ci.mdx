@@ -1,11 +1,12 @@
 ---
 title: Como refazer o deploy de uma imagem latest pela CI, um lote de tenants por vez, sem mudar a tag
-description: A CI publica um novo latest e muda spec.rollout.restartedAt no LynqForm. O Lynq reinicia os Deployments dos tenants, até maxSkew por vez, e interrompe o rollout se um deles não ficar Ready.
+seoTitle: "Como refazer o deploy de uma imagem latest em lotes"
+description: "Depois do push de um novo latest, mude spec.rollout.restartedAt. O Lynq reinicia os tenants, até maxSkew por vez, e interrompe o rollout se um não ficar Ready."
 date: 2026-12-09
 author: Lynq Team
 kind: tutorial
 tags: [rollout, operations, ci]
-source: "0cc5a348962d"
+source: "1ab637705248"
 ---
 {/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "restart") */}
 

@@ -2,7 +2,7 @@
 title: "Crossplane で作る LynqNode ごとのデータベース"
 seoTitle: "Kubernetes と Crossplane でテナントごとのデータベースを作る"
 description: "Lynq と Crossplane を使い、データベースの行から、LynqNode ごとに専用のクラウドデータベース（AWS RDS）を用意します。"
-source: "ec4b49a62950"
+source: "5ae1291e15ba"
 ---
 <ExampleStage id="start" />
 
@@ -337,7 +337,7 @@ kubectl get deployment acme-corp-app -n node-acme-corp
 
 - RDS の作成には15〜30分かかります。`rds-instance` リソースに `timeoutSeconds: 1800` を設定してください。設定しないとデフォルトの300秒でタイムアウトし、インスタンスが Ready になる前に失敗と判定されます。
 - `creationPolicy: Once` を指定すると、`db_instance_class` を変えても、Lynq は `RDSInstance` を再び適用しません。インスタンスのサイズは、AWS コンソールか Crossplane で変更してください。
-- AWS アカウントには、リージョンごとに作成できる RDS インスタンス数の上限があります。LynqNode を大量に増やす前に確認してください。
+- AWS アカウントには、リージョンごとに作成できる RDS インスタンス数の上限があります。LynqNode を大量に増やす前に確認してください。1つのインスタンスを共有し、その中に顧客ごとのデータベースを作る場合は、[Crossplane フルスタック構成の手順](/docs/integrations/crossplane-fullstack)を参照してください。
 - スキーマのマイグレーションは、`preApply` の[ライフサイクルフック](/docs/concepts/lifecycle-hooks)で実行します。新しいリビジョンを適用する前に毎回実行されるので、古いスキーマのままアプリケーションが起動することはありません。ただし、LynqNode の最初のリビジョンでは、RDS インスタンスも接続用の Secret もまだありません。Secret は `optional: true` で参照し、空なら終了コード0で終わるようにしてください。最初のスキーマは `postApply` フックで作成します。このフックは、インスタンスを含むすべてのリソースが Ready になってから実行されます。
 
 ## 関連ページ [#see-also]

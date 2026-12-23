@@ -2,7 +2,7 @@
 title: "架构"
 seoTitle: "Lynq 工作原理：架构与调谐"
 description: "Lynq 的每个 CRD 对应一个控制器，默认用 Server-Side Apply 应用资源。本页介绍调谐流程、配置漂移修正和资源跟踪。"
-source: "a1bcac118c69"
+source: "41b7f34047d8"
 ---
 Lynq 由三个控制器和一个应用引擎组成。每个 CRD 对应一个控制器，应用引擎默认用 Server-Side Apply 写入资源。LynqHub 控制器把行变成 LynqNode，LynqNode 控制器再把 LynqNode 变成资源。
 
@@ -41,7 +41,7 @@ flowchart LR
 | **LynqForm** | 每一行的资源模板 | 每个 LynqNode 一个 Deployment 和一个 Service |
 | **LynqNode** | 一行 × 一个 LynqForm 的实例 | `acme-corp-web-app` → 5 个 K8s 资源 |
 
-**命名规则**：LynqNode CR 的名称为 `{uid}-{form-name}`。一个 LynqHub 有 3 个启用的行（`acme`、`beta`、`corp`）和 2 个 LynqForm（`web-app`、`worker`），就会创建 6 个 LynqNode：`acme-web-app`、`acme-worker`、`beta-web-app`、`beta-worker`、`corp-web-app`、`corp-worker`。
+**命名规则**：LynqNode CR 的名称为 `{uid}-{form-name}`。一个 LynqHub 有 3 个启用的行（`acme`、`beta`、`corp`）和 2 个 LynqForm（`web-app`、`worker`），就会创建 6 个 LynqNode：`acme-web-app`、`acme-worker`、`beta-web-app`、`beta-worker`、`corp-web-app`、`corp-worker`。下文用到的 finalizer、修订版本、DAG 等术语，见[术语表](/docs/concepts/glossary)。
 
 ## 调谐流程 [#reconciliation-flow]
 
@@ -143,7 +143,9 @@ apply 钩子每个修订版本只运行一次，修改 LynqForm 或行都会产�
 1. **由 watch 触发（立即）**：`metadata.generation` 或 `lynq.sh/*` 以外的注解变化时，子资源上的 `Owns()` watch 就会触发。如果外部改动同时修改或删除了 `lynq.sh/applied-hash`，下一次调谐会发现哈希不一致，重新应用。如果 `applied-hash` 没变，这次应用会跳过，留给第二种机制修正。
 2. **定期强制重新应用（约每 10 分钟一次，由 `lastFullReconcileAt` 控制）**：每隔 `ForceReapplyInterval`，控制器会重新应用所有子资源，不再逐个判断能否跳过。没有改动 `applied-hash` 的外部修改，就在这时修正。
 
-`lynq.sh/applied-hash` 和 `lynq.sh/apply-start-time` 与资源在同一次 SSA 或 Update 请求中写入，之后不再发 MergePatch。正因为只写一次，仅凭注解判断能否跳过才不会出现竞态。
+用 `creationPolicy: Once` 创建的资源是例外：只要资源还在，并且带有 `lynq.sh/created-once` 注解，两种机制都不会重新应用它。
+
+`lynq.sh/applied-hash` 和 `lynq.sh/apply-start-time` 与资源在同一次请求中写入，之后不再发别的请求。默认情况下，这是一次 SSA patch。对已有资源，`patchStrategy: merge` 发送 merge patch，`replace` 发送 Update；用这两种方式新建资源时，发送 Create。正因为只写一次，仅凭注解判断能否跳过才不会出现竞态。
 
 ### 资源跟踪 [#resource-tracking]
 

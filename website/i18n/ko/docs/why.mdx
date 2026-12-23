@@ -1,7 +1,8 @@
 ---
 title: "Lynq를 쓰는 이유"
+seoTitle: "데이터베이스로 Kubernetes 리소스를 관리하면 좋은 경우"
 description: "Lynq는 데이터베이스의 활성 행마다 Kubernetes 리소스를 한 벌씩 만들고 계속 동기화합니다. 어떤 문제를 해결하는지, 어떤 경우에 잘 맞는지, 무엇을 하지 않는지 설명합니다."
-source: "e2201e9c0979"
+source: "b5f470743bc0"
 ---
 
 Lynq는 데이터베이스의 활성 행마다 Kubernetes 리소스를 만들고 관리하는 오퍼레이터입니다. 행을 추가하면 리소스가 생기고, 행을 바꾸면 리소스도 바뀝니다. 행을 비활성화하거나 삭제하면 리소스가 정리됩니다. 컨트롤러를 직접 개발할 필요가 없습니다.
@@ -37,6 +38,8 @@ UPDATE customers SET active = FALSE WHERE id = 'delta';                         
 ```
 
 컨트롤러와 reconcile 과정은 [아키텍처](/docs/concepts/how-it-works)에서 설명합니다.
+
+이 과정을 실제 클러스터에서 가입부터 해지까지 따라가는 글은 [SaaS 고객별 Kubernetes 환경 운영하기](/blog/kubernetes-environment-per-customer)입니다.
 
 ## 어떤 경우에 잘 맞나요? [#when-is-lynq-a-good-fit]
 

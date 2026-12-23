@@ -1,5 +1,6 @@
 ---
 title: "Datasource Configuration"
+seoTitle: "Connect PostgreSQL, MySQL or SQLite to Lynq"
 description: "Connect a LynqHub to your datasource and map columns to template variables using valueMappings and extraValueMappings."
 ---
 A LynqHub polls your datasource every `syncInterval` (default 30s), reads the active rows, and reconciles the corresponding LynqNode CRs. You connect the datasource in `spec.source` and map its columns to template variables in `valueMappings` and `extraValueMappings`.
@@ -104,7 +105,7 @@ extraValueMappings:
   maxUsers: max_user_count
 ```
 
-Templates read them as `{{ .planId }}`, `{{ .region }}` and so on.
+Templates read them as `{{ .planId }}`, `{{ .region }}` and so on. Every value arrives as a string. For a numeric or boolean field such as `replicas`, see [Type Conversion](/docs/guides/typed-values).
 
 ## Schema Examples
 

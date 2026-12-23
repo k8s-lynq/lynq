@@ -1,7 +1,8 @@
 ---
 title: "Solución de problemas"
-description: "Diagnostica problemas de Lynq por síntoma: errores de TLS, fallos de sincronización del hub, nodos que no se crean, problemas con el ciclo de vida de los recursos y rendimiento."
-source: "486a16e294cf"
+seoTitle: "Solucionar problemas de Lynq: hub, webhook, plantillas"
+description: "Diagnostica Lynq por síntoma: errores de TLS, fallos de sincronización del hub, nodos que no se crean, ciclo de vida de los recursos y rendimiento."
+source: "92923d5468bf"
 ---
 Busca la sección que coincide con lo que ves y sigue sus pasos.
 
@@ -230,6 +231,8 @@ Un recurso que depende de otro puede estar en uno de estos dos casos:
 Que un nodo no esté listo no basta para que pase a Degraded. `Degraded` sigue en `False` (motivo `Healthy`) mientras los recursos se despliegan o recuperan pods perdidos. Con un hook en ejecución, verás `Ready=False` con motivo `HookRunning` y `Degraded=False`.
 
 `Degraded=True` significa que alguien tiene que intervenir: hay recursos fallidos o en conflicto, un hook de ciclo de vida fallido (`HookFailed`), o errores de plantilla, de variables o de dependencias. Un nodo que sigue sin estar listo dispara la alerta `LynqNodeNotReady` (`Ready` en `False` durante 15 minutos), no `LynqNodeDegraded`. El motivo `ResourcesNotReady` de Degraded ya no se emite.
+
+En [Motivos de las condiciones de un LynqNode](/docs/reference/conditions) se explica qué significa cada motivo y qué hacer. [Cómo depurar un LynqNode en estado Degraded](/blog/debug-degraded-lynqnode) localiza y corrige en un clúster real un error de plantilla, un conflicto de campos y una imagen que no existe.
 
 ```bash
 kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'

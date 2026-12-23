@@ -1,7 +1,8 @@
 ---
 title: "トラブルシューティング"
+seoTitle: "Lynq のトラブルシューティング：同期、Webhook、テンプレート"
 description: "Lynq の問題を症状から調べる方法。TLS のエラー、LynqHub の同期の失敗、LynqNode が作成されない問題、リソースのライフサイクルの問題、パフォーマンスを取り上げます。"
-source: "486a16e294cf"
+source: "92923d5468bf"
 ---
 当てはまる症状の節を開き、診断の手順に沿って調べます。
 
@@ -230,6 +231,8 @@ kubectl get lynqnode <name> -o jsonpath='{.status.skippedResources}'
 Ready でないだけなら、Degraded にはなりません。リソースのロールアウト中や、失われた Pod の復旧中は、`Degraded` は `False`（理由は `Healthy`）のままです。フックの実行中は `Ready=False`（理由は `HookRunning`）、`Degraded=False` になります。
 
 `Degraded=True` は、人の対応が必要なことを表します。原因は、リソースの失敗や競合、ライフサイクルフックの失敗（`HookFailed`）、テンプレート・変数・依存関係のエラーのいずれかです。Ready でない状態が続くだけなら、発報するのは `LynqNodeDegraded` ではなく `LynqNodeNotReady` アラートです（`Ready` が15分間 False の場合）。Degraded の理由 `ResourcesNotReady` は、現在は使われていません。
+
+それぞれの理由の意味と対処は、[LynqNode のコンディションの理由](/docs/reference/conditions)にまとめています。[Degraded の LynqNode をデバッグする方法](/blog/debug-degraded-lynqnode)では、テンプレートの書き間違い、フィールドの競合、存在しないイメージを、実際のクラスターで見つけて直します。
 
 ```bash
 kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
