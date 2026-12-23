@@ -444,8 +444,8 @@ kubectl get lynqform <template-name> -o yaml | grep nameTemplate
 # Ensure unique names per node
 # Use: nameTemplate: "{{ .uid }}-{{ sha1sum .host | trunc 8 }}-app"
 
-# Consider Force policy if appropriate
-kubectl patch lynqform <template-name> --type=merge -p '{"spec":{"deployments":[{"conflictPolicy":"Force"}]}}'
+# Consider Force policy if appropriate. 0 is the index of the resource in spec.deployments
+kubectl patch lynqform <template-name> --type=json -p '[{"op":"add","path":"/spec/deployments/0/conflictPolicy","value":"Force"}]'
 ```
 
 ---

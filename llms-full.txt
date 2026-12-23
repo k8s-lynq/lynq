@@ -604,7 +604,7 @@ Definitions of the terms these docs use. Most link to the page that explains the
 
 ## P [#p]
 
-**PatchStrategy**: the per-resource policy for how updates are applied. `apply` (default, SSA), `merge` (strategic merge patch), `replace` (full replacement). → [Policies](/docs/concepts/policies)
+**PatchStrategy**: the per-resource policy for how updates are applied. `apply` (default, SSA), `merge` (JSON merge patch), `replace` (full replacement). → [Policies](/docs/concepts/policies)
 
 **Playground**: a page on this site that renders a LynqForm against sample rows with Lynq's own engine, in the browser. → [Playground](/playground)
 
@@ -803,7 +803,7 @@ With `patchStrategy: merge` or `replace`, Lynq changes an existing resource with
 
 Resources with `creationPolicy: Once` are the exception: while the resource exists with its `lynq.sh/created-once` annotation, neither channel re-applies it.
 
-Lynq writes `lynq.sh/applied-hash` and `lynq.sh/apply-start-time` in the same request as the resource, with no follow-up request. By default, that request is an SSA patch. For an existing resource it is a merge patch with `patchStrategy: merge` and an Update with `replace`. With either of those two, a new resource is written with a Create. That single write is what keeps the annotation-only skip check free of races.
+Lynq writes `lynq.sh/applied-hash` and `lynq.sh/apply-start-time` in the same request as the resource, with no follow-up request. By default, that request is an SSA patch. For an existing resource it is a merge patch with `patchStrategy: merge` and an Update with `replace`. With either of those two strategies, a new resource is written with a Create. That single write is what keeps the annotation-only skip check free of races.
 
 ### Resource Tracking [#resource-tracking]
 
@@ -1491,11 +1491,15 @@ deployments:
 
 `ConflictPolicy: Force` (SSA only) overrides another manager's ownership of a conflicting field. Use it sparingly: it overwrites the other manager's value without an event.
 
-### `merge` (Strategic Merge Patch) [#merge-strategic-merge-patch]
+If you switch an existing resource from `merge` or `replace` to `apply`, set `conflictPolicy: Force` on it too and keep that setting. With `Stuck`, any later change to the rendered resource reports a `ResourceConflict`, and the resource is not updated. Even with `Force`, a field or list entry that Lynq wrote before the switch can stay on the resource after you remove it from the template. Check the resource and remove what is left by hand.
 
-Lynq merges its changes into the existing resource. Fields the template does not set are kept, including labels and annotations that other controllers added. A merge patch can overwrite values that another controller has written to the same map because it bypasses SSA ownership checks. The `merge` and `replace` strategies record writes with `lynq-operator` as the field manager.
+### `merge` (JSON Merge Patch) [#merge-json-merge-patch]
 
-Use it for partial updates or for compatibility with older systems. `ConflictPolicy: Force` has no effect on this strategy.
+Lynq merges its changes into the existing resource with a JSON merge patch (RFC 7386). Fields the template does not set are kept, including labels and annotations that other controllers added. A merge patch can overwrite values that another controller has written to the same map because it bypasses SSA ownership checks. The `merge` and `replace` strategies record writes with `lynq-operator` as the field manager.
+
+A list in the template replaces the whole list on the resource. This includes `containers` and `env`. In the template, list every entry you want to keep, or use the default `apply`, which merges `containers` and `env` by name. `apply` still replaces some lists whole, such as `command`, `args` and `tolerations`.
+
+Use `merge` for partial updates or for compatibility with older systems. `ConflictPolicy: Force` has no effect on `merge`.
 
 ### `replace` (Full Replacement) [#replace-full-replacement]
 
@@ -10268,8 +10272,8 @@ kubectl get lynqform <template-name> -o yaml | grep nameTemplate
 # Ensure unique names per node
 # Use: nameTemplate: "{{ .uid }}-{{ sha1sum .host | trunc 8 }}-app"
 
-# Consider Force policy if appropriate
-kubectl patch lynqform <template-name> --type=merge -p '{"spec":{"deployments":[{"conflictPolicy":"Force"}]}}'
+# Consider Force policy if appropriate. 0 is the index of the resource in spec.deployments
+kubectl patch lynqform <template-name> --type=json -p '[{"op":"add","path":"/spec/deployments/0/conflictPolicy","value":"Force"}]'
 ```
 
 ---
@@ -12206,7 +12210,7 @@ DeletionPolicy is evaluated at **creation time**. The tracking mechanism (ownerR
 | Value | Behavior |
 |-------|----------|
 | `apply` (default) | Server-Side Apply (SSA) — field-manager-aware, preserves other controllers' fields |
-| `merge` | Strategic merge patch — preserves unspecified fields |
+| `merge` | JSON merge patch — preserves unspecified fields |
 | `replace` | Full replacement — removes fields not in the template |
 
 ## Labels Reference [#labels-reference]
@@ -12611,7 +12615,7 @@ All policies default to the safest option. Only specify what differs:
 | `creationPolicy` | `WhenNeeded` | `WhenNeeded`, `Once` | |
 | `deletionPolicy` | `Delete` | `Delete`, `Retain` | |
 | `conflictPolicy` | `Stuck` | `Stuck`, `Force` | `Force` is SSA-only; ignored by `merge` / `replace` |
-| `patchStrategy` | `apply` | `apply`, `merge`, `replace` | `apply` (SSA) is the only strategy that preserves fields owned by other controllers |
+| `patchStrategy` | `apply` | `apply`, `merge`, `replace` | `apply` (SSA) is the only strategy that checks which field manager owns each field |
 
 → [Policies](/docs/concepts/policies) for detailed behavior.
 
@@ -13224,7 +13228,7 @@ The companion annotations on child resources are:
 - `lynq.sh/applied-hash` — desired-spec hash from the last successful apply. The skip check compares this against the freshly computed hash; equal ⇒ skip.
 - `lynq.sh/apply-start-time` — wall-clock timestamp stamped at the most recent apply (preserved across reconciles when the spec is unchanged). Used as the readiness-timeout reference instead of `creationTimestamp`.
 
-Both annotations are written atomically as part of the SSA / Update payload — no follow-up MergePatch — so the skip check never observes a half-stamped state.
+Both annotations are written in the same request as the resource, with no follow-up request, so the skip check never observes a half-stamped state. By default, that request is an SSA patch. For an existing resource it is a merge patch with `patchStrategy: merge` and an Update with `replace`. With either of those two strategies, a new resource is written with a Create.
 
 ## Lifecycle [#lifecycle]
 

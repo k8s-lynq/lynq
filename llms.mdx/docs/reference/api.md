@@ -46,7 +46,7 @@ DeletionPolicy is evaluated at **creation time**. The tracking mechanism (ownerR
 | Value | Behavior |
 |-------|----------|
 | `apply` (default) | Server-Side Apply (SSA) — field-manager-aware, preserves other controllers' fields |
-| `merge` | Strategic merge patch — preserves unspecified fields |
+| `merge` | JSON merge patch — preserves unspecified fields |
 | `replace` | Full replacement — removes fields not in the template |
 
 ## Labels Reference [#labels-reference]
