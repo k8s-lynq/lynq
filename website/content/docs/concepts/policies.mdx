@@ -161,7 +161,7 @@ deployments:
 
 `ConflictPolicy: Force` (SSA only) overrides another manager's ownership of a conflicting field. Use it sparingly: it overwrites the other manager's value without an event.
 
-If you switch an existing resource from `merge` or `replace` to `apply`, set `conflictPolicy: Force` on it too and keep that setting. With `Stuck`, a later template change to a field that Lynq wrote before the switch reports a `ResourceConflict`, and the resource is not updated.
+If you switch an existing resource from `merge` or `replace` to `apply`, set `conflictPolicy: Force` on it too and keep that setting. With `Stuck`, any later change to the rendered resource reports a `ResourceConflict`, and the resource is not updated. Even with `Force`, a field or list entry that Lynq wrote before the switch can stay on the resource after you remove it from the template. Check the resource and remove what is left by hand.
 
 ### `merge` (JSON Merge Patch)
 

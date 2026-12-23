@@ -2,7 +2,7 @@
 title: "정책"
 seoTitle: "Lynq의 생성, 삭제, 충돌 정책"
 description: "Lynq의 네 가지 정책인 CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy로 리소스의 라이프사이클을 제어합니다."
-source: "f74d1ca161f1"
+source: "7c669c419f57"
 ---
 Lynq가 리소스를 만들고, 업데이트하고, 삭제하는 방식은 네 가지 정책으로 정합니다. 정책은 LynqForm spec에서 리소스별로 설정합니다.
 
@@ -162,7 +162,7 @@ deployments:
 
 `ConflictPolicy: Force`(SSA 전용)를 쓰면 충돌한 필드를 다른 매니저로부터 넘겨받습니다. 이벤트 없이 다른 매니저의 값을 덮어쓰므로 꼭 필요할 때만 사용하세요.
 
-이미 있는 리소스를 `merge`나 `replace`에서 `apply`로 바꿀 때는 `conflictPolicy: Force`도 함께 설정하고 그대로 유지하세요. `Stuck`이면 전환 전에 Lynq가 쓴 필드를 나중에 템플릿에서 바꿀 때 `ResourceConflict`가 발생하고 리소스가 업데이트되지 않습니다.
+이미 있는 리소스를 `merge`나 `replace`에서 `apply`로 바꿀 때는 `conflictPolicy: Force`도 함께 설정하고 그대로 유지하세요. `Stuck`이면 이후 렌더링 결과가 바뀔 때마다 `ResourceConflict`가 발생하고 리소스가 업데이트되지 않습니다. `Force`를 써도 전환 전에 Lynq가 쓴 필드나 리스트 항목은 템플릿에서 지운 뒤에도 리소스에 남을 수 있습니다. 리소스를 확인해 직접 지우세요.
 
 ### `merge` (JSON Merge Patch) [#merge-json-merge-patch]
 

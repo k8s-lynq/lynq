@@ -2,7 +2,7 @@
 title: "알림 런북"
 seoTitle: "Lynq Prometheus 알림 런북"
 description: "Lynq의 Prometheus 알림별 런북. 알림이 발생하는 조건, 진단과 해결 방법, 해소되었는지 확인하는 방법을 설명합니다."
-source: "4c06d34bee09"
+source: "bb8d83a9067b"
 ---
 Lynq의 Prometheus 알림마다 예상 원인, 원인을 확인하는 명령, 해결 절차를 정리했습니다.
 
@@ -444,7 +444,7 @@ kubectl get lynqform <template-name> -o yaml | grep nameTemplate
 # Ensure unique names per node
 # Use: nameTemplate: "{{ .uid }}-{{ sha1sum .host | trunc 8 }}-app"
 
-# Consider Force policy if appropriate (0 is the resource's position in spec.deployments)
+# Consider Force policy if appropriate. 0 is the index of the resource in spec.deployments
 kubectl patch lynqform <template-name> --type=json -p '[{"op":"add","path":"/spec/deployments/0/conflictPolicy","value":"Force"}]'
 ```
 

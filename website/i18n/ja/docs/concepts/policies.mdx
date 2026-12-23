@@ -2,7 +2,7 @@
 title: "ポリシー"
 seoTitle: "Lynq の作成・削除・競合ポリシー"
 description: "Lynq の4つのポリシー、CreationPolicy、DeletionPolicy、ConflictPolicy、PatchStrategy で、リソースのライフサイクルを制御します。"
-source: "f74d1ca161f1"
+source: "7c669c419f57"
 ---
 Lynq がリソースを作成、更新、削除する方法は、4つのポリシーで決まります。LynqForm の spec で、リソースごとに設定します。
 
@@ -162,7 +162,7 @@ deployments:
 
 `ConflictPolicy: Force`（SSA のみ）を使うと、競合したフィールドの所有権をほかのマネージャーから奪います。イベントを残さずに値を上書きするため、使う場面は絞ってください。
 
-既存のリソースを `merge` や `replace` から `apply` に切り替えるときは、`conflictPolicy: Force` も設定し、そのまま残します。`Stuck` では、切り替え前に Lynq が書き込んだフィールドを後からテンプレートで変更すると `ResourceConflict` になり、リソースは更新されません。
+既存のリソースを `merge` や `replace` から `apply` に切り替えるときは、`conflictPolicy: Force` も設定し、そのまま残します。`Stuck` では、その後レンダリング結果が変わるたびに `ResourceConflict` になり、リソースは更新されません。`Force` でも、切り替え前に Lynq が書き込んだフィールドやリストの項目は、テンプレートから削除した後もリソースに残ることがあります。リソースを確認し、手動で削除してください。
 
 ### `merge`（JSON Merge Patch） [#merge-json-merge-patch]
 

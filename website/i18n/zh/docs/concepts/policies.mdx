@@ -2,7 +2,7 @@
 title: "策略"
 seoTitle: "Lynq 的创建、删除与冲突策略"
 description: "用 Lynq 的四种策略控制资源生命周期：CreationPolicy、DeletionPolicy、ConflictPolicy 和 PatchStrategy。"
-source: "f74d1ca161f1"
+source: "7c669c419f57"
 ---
 Lynq 用四种策略控制受管资源的创建、更新和删除，在 LynqForm 的 spec 中按资源设置。
 
@@ -162,7 +162,7 @@ deployments:
 
 `ConflictPolicy: Force`（仅限 SSA）会从其他管理器手中夺走有冲突的字段。请谨慎使用：它会覆盖对方的值，而且不产生事件。
 
-把已有资源从 `merge` 或 `replace` 切换到 `apply` 时，请同时设置 `conflictPolicy: Force`，并一直保留这个设置。使用 `Stuck` 时，之后在模板里修改 Lynq 切换前写入的字段，会报告 `ResourceConflict`，资源不会更新。
+把已有资源从 `merge` 或 `replace` 切换到 `apply` 时，请同时设置 `conflictPolicy: Force`，并一直保留这个设置。使用 `Stuck` 时，之后只要渲染结果有变化，就会报告 `ResourceConflict`，资源不会更新。即使使用 `Force`，Lynq 切换前写入的字段或列表项从模板中删除后，仍可能留在资源上。请检查资源并手动删除。
 
 ### `merge`（JSON Merge Patch） [#merge-json-merge-patch]
 

@@ -2,7 +2,7 @@
 title: "Policies"
 seoTitle: "Lynq-Policies für Anlegen, Löschen und Konflikte"
 description: "Vier Policies steuern den Lebenszyklus von Ressourcen in Lynq: CreationPolicy, DeletionPolicy, ConflictPolicy und PatchStrategy."
-source: "f74d1ca161f1"
+source: "7c669c419f57"
 ---
 Vier Policies steuern, wie Lynq Ressourcen anlegt, aktualisiert und löscht. Du setzt sie in der Spec der LynqForm für jede Ressource einzeln.
 
@@ -162,7 +162,7 @@ deployments:
 
 `ConflictPolicy: Force` (nur mit SSA) setzt sich bei einem Konflikt über den anderen Manager hinweg. Setz es sparsam ein: Es überschreibt dessen Wert, ohne dass ein Event erscheint.
 
-Wenn du eine vorhandene Ressource von `merge` oder `replace` auf `apply` umstellst, setze auch `conflictPolicy: Force` und behalte diese Einstellung bei. Mit `Stuck` führt eine spätere Template-Änderung an einem Feld, das Lynq vor der Umstellung geschrieben hat, zu einem `ResourceConflict`, und die Ressource wird nicht aktualisiert.
+Wenn du eine vorhandene Ressource von `merge` oder `replace` auf `apply` umstellst, setze auch `conflictPolicy: Force` und behalte diese Einstellung bei. Mit `Stuck` führt jede spätere Änderung an der gerenderten Ressource zu einem `ResourceConflict`, und die Ressource wird nicht aktualisiert. Auch mit `Force` können Felder oder Listeneinträge, die Lynq vor der Umstellung geschrieben hat, in der Ressource bleiben, nachdem du sie aus dem Template entfernt hast. Prüfe die Ressource und entferne solche Reste von Hand.
 
 ### `merge` (JSON Merge Patch) [#merge-json-merge-patch]
 
