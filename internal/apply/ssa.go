@@ -43,6 +43,9 @@ const (
 	// FieldManager is the name used for Server-Side Apply
 	FieldManager = "lynq-operator"
 
+	// legacyFieldManager is what merge and replace recorded before Lynq 1.3.1: the binary's name.
+	legacyFieldManager = "manager"
+
 	// AnnotationAppliedHash stores the desired spec hash from the last successful apply.
 	// Used for cross-restart cache restoration: a new Applier (after controller restart)
 	// can read this annotation to skip re-applying unchanged resources.
@@ -405,12 +408,16 @@ type applyArgs struct {
 //
 // IMPORTANT: each branch must issue EXACTLY ONE API write per invocation. The
 // commit-7b629e4 contract ("no API call after the apply touches the resource") is
-// what makes the annotation-based skip-decision in shouldSkipApply race-free. A
+// what makes the annotation-based skip-decision in shouldSkipApply race-free. The one
+// write before it, moveUpdateFieldsToApply, touches only managedFields. A
 // post-apply MergePatch under any guise re-introduces the 3efafeb regression — that
 // is what TestRegression_ExactlyOneApiWritePerReconcile guards against.
 func (a *Applier) applyByStrategy(ctx context.Context, args applyArgs) (bool, bool, error) {
 	switch args.patchStrategy {
 	case lynqv1.PatchStrategyApply, "":
+		if err := a.moveUpdateFieldsToApply(ctx, args.existing); err != nil {
+			return false, false, err
+		}
 		force := args.conflictPolicy == lynqv1.ConflictPolicyForce
 		if err := a.client.Patch(ctx, args.obj, client.Apply, &client.PatchOptions{
 			FieldManager: FieldManager,
@@ -456,6 +463,88 @@ func (a *Applier) applyByStrategy(ctx context.Context, args applyArgs) (bool, bo
 	default:
 		return false, false, fmt.Errorf("unsupported patch strategy: %s", args.patchStrategy)
 	}
+}
+
+// moveUpdateFieldsToApply prepares managedFields for a server-side apply after a switch from merge
+// or replace. The API server treats the Update entry those strategies left as another owner, so
+// Lynq would conflict with itself and never remove what the template dropped.
+//
+// It writes only when applyManagedFields finds such an entry, so once per switch. The patch
+// carries the resourceVersion: a concurrent write fails it and the next reconcile tries again.
+func (a *Applier) moveUpdateFieldsToApply(ctx context.Context, existing *unstructured.Unstructured) error {
+	entries, changed := applyManagedFields(existing.GetManagedFields())
+	if !changed {
+		return nil
+	}
+	patch, err := json.Marshal([]map[string]any{
+		{"op": "replace", "path": "/metadata/managedFields", "value": entries},
+		{"op": "replace", "path": "/metadata/resourceVersion", "value": existing.GetResourceVersion()},
+	})
+	if err != nil {
+		return fmt.Errorf("failed to move field ownership to apply: %w", err)
+	}
+	// Patch a copy: the caller compares existing with the result of the apply.
+	if err := a.client.Patch(ctx, existing.DeepCopy(), client.RawPatch(types.JSONPatchType, patch), client.FieldOwner(FieldManager)); err != nil {
+		return fmt.Errorf("failed to move field ownership to apply: %w", err)
+	}
+	return nil
+}
+
+// applyManagedFields returns entries without Lynq's Update entries on the main resource, and
+// whether there were any.
+//
+//   - Without an Apply entry the resource is switching now: the Update entry becomes the Apply
+//     entry, so the next apply removes what the template no longer sets.
+//   - With one it switched under a Lynq that did not do this. Its Update entry is dropped: what only
+//     that entry owned stays on the object, so that upgrading Lynq deletes nothing.
+//   - The entry of a Lynq before 1.3.1 is dropped too, because another operator may share it.
+func applyManagedFields(entries []metav1.ManagedFieldsEntry) ([]metav1.ManagedFieldsEntry, bool) {
+	hasApply := slices.ContainsFunc(entries, func(e metav1.ManagedFieldsEntry) bool {
+		return e.Manager == FieldManager && e.Operation == metav1.ManagedFieldsOperationApply && e.Subresource == ""
+	})
+	var kept []metav1.ManagedFieldsEntry
+	var dropped *metav1.ManagedFieldsEntry
+	changed := false
+	for _, e := range entries {
+		update := e.Operation == metav1.ManagedFieldsOperationUpdate && e.Subresource == ""
+		switch {
+		case update && e.Manager == FieldManager && !hasApply:
+			// One Update entry exists per apiVersion, but only one Apply entry can: keep the oldest,
+			// which comes first.
+			e.Operation = metav1.ManagedFieldsOperationApply
+			hasApply, changed = true, true
+			kept = append(kept, e)
+		case update && (e.Manager == FieldManager || isLegacyEntry(e)):
+			changed = true
+			dropped = &e
+		default:
+			kept = append(kept, e)
+		}
+	}
+	if changed && len(kept) == 0 {
+		// The API server ignores an empty list, and an apply without any entry conflicts with
+		// "before-first-apply". Keep one that owns only an annotation no one but Lynq writes.
+		dropped.Manager = FieldManager
+		dropped.Operation = metav1.ManagedFieldsOperationApply
+		dropped.FieldsV1 = &metav1.FieldsV1{Raw: []byte(`{"f:metadata":{"f:annotations":{"f:` + AnnotationDeletionPolicy + `":{}}}}`)}
+		kept = append(kept, *dropped)
+	}
+	return kept, changed
+}
+
+// isLegacyEntry reports whether a Lynq before 1.3.1 wrote e with merge or replace. Those versions
+// set no field manager, so the entry has the binary's name. Many operators use that name; the
+// annotation, which Lynq puts on every resource it renders, tells Lynq's entry apart.
+func isLegacyEntry(e metav1.ManagedFieldsEntry) bool {
+	if e.Manager != legacyFieldManager || e.FieldsV1 == nil {
+		return false
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(e.FieldsV1.Raw, &fields); err != nil {
+		return false
+	}
+	_, found, _ := unstructured.NestedFieldNoCopy(fields, "f:metadata", "f:annotations", "f:"+AnnotationDeletionPolicy)
+	return found
 }
 
 // setLynqTrackingAnnotations stamps applied-hash and apply-start-time directly onto obj's
