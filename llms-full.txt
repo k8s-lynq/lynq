@@ -698,7 +698,7 @@ Choose a datasource and configure its table or view in the [datasource guide](/d
 | **LynqForm** | Resource blueprint per row | Deployment + Service per active node |
 | **LynqNode** | Instance for one row × one form | `acme-corp-web-app` → 5 K8s resources |
 
-**Naming**: LynqNode CRs follow `{uid}-{form-name}`. A hub with 3 active rows (`acme`, `beta`, `corp`) and 2 forms (`web-app`, `worker`) creates 6 LynqNodes: `acme-web-app`, `acme-worker`, `beta-web-app`, `beta-worker`, `corp-web-app`, `corp-worker`.
+**Naming**: LynqNode CRs follow `{uid}-{form-name}`. A hub with 3 active rows (`acme`, `beta`, `corp`) and 2 forms (`web-app`, `worker`) creates 6 LynqNodes: `acme-web-app`, `acme-worker`, `beta-web-app`, `beta-worker`, `corp-web-app`, `corp-worker`. The [Glossary](/docs/concepts/glossary) defines terms used below, such as finalizer, revision and DAG.
 
 ## Reconciliation Flow [#reconciliation-flow]
 
@@ -801,7 +801,9 @@ With `patchStrategy: merge` or `replace`, Lynq changes an existing resource with
 1. **Watch-driven (immediate).** `Owns()` watches on child resources fire when `metadata.generation` or a non-`lynq.sh/*` annotation changes. If the external edit also changed or removed `lynq.sh/applied-hash`, the next reconcile sees the hash mismatch and re-applies. If the edit kept `applied-hash`, the apply is skipped and the second channel corrects it.
 2. **Periodic force-reapply (about every 10 minutes, gated by `lastFullReconcileAt`).** Every `ForceReapplyInterval`, the controller re-applies every child resource without the per-resource skip check. This catches external edits that kept `applied-hash`.
 
-`lynq.sh/applied-hash` and `lynq.sh/apply-start-time` are written in the same SSA or Update request as the resource, with no follow-up MergePatch. That single write is what keeps the annotation-only skip check free of races.
+Resources with `creationPolicy: Once` are the exception: while the resource exists with its `lynq.sh/created-once` annotation, neither channel re-applies it.
+
+Lynq writes `lynq.sh/applied-hash` and `lynq.sh/apply-start-time` in the same request as the resource, with no follow-up request. By default, that request is an SSA patch. For an existing resource it is a merge patch with `patchStrategy: merge` and an Update with `replace`. With either of those two, a new resource is written with a Create. That single write is what keeps the annotation-only skip check free of races.
 
 ### Resource Tracking [#resource-tracking]
 
@@ -3574,7 +3576,7 @@ extraValueMappings:
   maxUsers: max_user_count
 ```
 
-Templates read them as `{{ .planId }}`, `{{ .region }}` and so on.
+Templates read them as `{{ .planId }}`, `{{ .region }}` and so on. Every value arrives as a string. For a numeric or boolean field such as `replicas`, see [Type Conversion](/docs/guides/typed-values).
 
 ## Schema Examples [#schema-examples]
 
@@ -9847,7 +9849,7 @@ The LynqNode has `Degraded=True`: the operator cannot reconcile some of its reso
 #### Symptoms [#symptoms]
 
 - LynqNode's `Ready` condition is `False`
-- The `Degraded` condition's `reason` names the cause: `kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Degraded")].reason}'`
+- The `Degraded` condition's `reason` names the cause ([what each reason means](/docs/reference/conditions)): `kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Degraded")].reason}'`
 - Resources may be partially applied or stuck
 - Events show template, conflict, or dependency errors
 
@@ -9877,6 +9879,8 @@ kubectl get lynqnode <lynqnode-name> -n <namespace> -o jsonpath='{.metadata.anno
 ```
 
 #### Resolution [#resolution]
+
+[How to debug a Degraded LynqNode](/blog/debug-degraded-lynqnode) works through a template typo, a field conflict and a missing image on a real cluster.
 
 **For Template Errors**:
 ```bash
@@ -11723,6 +11727,8 @@ Not-ready alone does not degrade a node. `Degraded` stays `False` (reason `Healt
 
 `Degraded=True` means something needs an operator: failed or conflicted resources, a failed lifecycle hook (`HookFailed`), or template, variable or dependency errors. A node that stays not ready raises the `LynqNodeNotReady` alert (`Ready` false for 15 minutes), not `LynqNodeDegraded`. The `ResourcesNotReady` degraded reason is no longer emitted.
 
+[LynqNode condition reasons](/docs/reference/conditions) lists what each reason means and what to do about it. [How to debug a Degraded LynqNode](/blog/debug-degraded-lynqnode) finds and fixes a template typo, a field conflict and a missing image on a real cluster.
+
 ```bash
 kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
 kubectl get events --field-selector involvedObject.name=<name> --sort-by='.lastTimestamp'
@@ -13475,7 +13481,7 @@ images:
     newTag: 1.3.1
 ```
 
-From 1.3.0, `config/default` does not use cert-manager. To keep it, write `config/certmanager` there instead.
+From 1.3.0, `config/default` does not use cert-manager. To keep it, write `config/certmanager` there instead. [Lynq no longer needs cert-manager](/blog/lynq-without-cert-manager) explains how to move an existing install.
 
 If you changed the live Deployment (flags, resources, replicas) with `kubectl edit`, move those changes into this overlay as `patches`. Otherwise `kubectl apply` puts the manifest's values back.
 </Step>
@@ -13793,6 +13799,8 @@ UPDATE customers SET active = FALSE WHERE id = 'delta';                         
 ```
 
 Read [Architecture](/docs/concepts/how-it-works) for the controllers and the reconcile loop.
+
+[Run a Kubernetes environment for every SaaS customer](/blog/kubernetes-environment-per-customer) shows these steps on a real cluster, from sign-up to cancellation.
 
 ## When is Lynq a good fit? [#when-is-lynq-a-good-fit]
 

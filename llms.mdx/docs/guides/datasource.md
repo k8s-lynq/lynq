@@ -102,7 +102,7 @@ extraValueMappings:
   maxUsers: max_user_count
 ```
 
-Templates read them as `{{ .planId }}`, `{{ .region }}` and so on.
+Templates read them as `{{ .planId }}`, `{{ .region }}` and so on. Every value arrives as a string. For a numeric or boolean field such as `replicas`, see [Type Conversion](/docs/guides/typed-values).
 
 ## Schema Examples [#schema-examples]
 

@@ -34,6 +34,8 @@ UPDATE customers SET active = FALSE WHERE id = 'delta';                         
 
 Read [Architecture](/docs/concepts/how-it-works) for the controllers and the reconcile loop.
 
+[Run a Kubernetes environment for every SaaS customer](/blog/kubernetes-environment-per-customer) shows these steps on a real cluster, from sign-up to cancellation.
+
 ## When is Lynq a good fit? [#when-is-lynq-a-good-fit]
 
 - A table already describes what should exist, one row per stack.

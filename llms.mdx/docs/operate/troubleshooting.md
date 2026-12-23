@@ -228,6 +228,8 @@ Not-ready alone does not degrade a node. `Degraded` stays `False` (reason `Healt
 
 `Degraded=True` means something needs an operator: failed or conflicted resources, a failed lifecycle hook (`HookFailed`), or template, variable or dependency errors. A node that stays not ready raises the `LynqNodeNotReady` alert (`Ready` false for 15 minutes), not `LynqNodeDegraded`. The `ResourcesNotReady` degraded reason is no longer emitted.
 
+[LynqNode condition reasons](/docs/reference/conditions) lists what each reason means and what to do about it. [How to debug a Degraded LynqNode](/blog/debug-degraded-lynqnode) finds and fixes a template typo, a field conflict and a missing image on a real cluster.
+
 ```bash
 kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'
 kubectl get events --field-selector involvedObject.name=<name> --sort-by='.lastTimestamp'

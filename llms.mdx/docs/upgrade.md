@@ -122,7 +122,7 @@ images:
     newTag: 1.3.1
 ```
 
-From 1.3.0, `config/default` does not use cert-manager. To keep it, write `config/certmanager` there instead.
+From 1.3.0, `config/default` does not use cert-manager. To keep it, write `config/certmanager` there instead. [Lynq no longer needs cert-manager](/blog/lynq-without-cert-manager) explains how to move an existing install.
 
 If you changed the live Deployment (flags, resources, replicas) with `kubectl edit`, move those changes into this overlay as `patches`. Otherwise `kubectl apply` puts the manifest's values back.
 </Step>

@@ -25,7 +25,7 @@ The LynqNode has `Degraded=True`: the operator cannot reconcile some of its reso
 #### Symptoms [#symptoms]
 
 - LynqNode's `Ready` condition is `False`
-- The `Degraded` condition's `reason` names the cause: `kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Degraded")].reason}'`
+- The `Degraded` condition's `reason` names the cause ([what each reason means](/docs/reference/conditions)): `kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Degraded")].reason}'`
 - Resources may be partially applied or stuck
 - Events show template, conflict, or dependency errors
 
@@ -55,6 +55,8 @@ kubectl get lynqnode <lynqnode-name> -n <namespace> -o jsonpath='{.metadata.anno
 ```
 
 #### Resolution [#resolution]
+
+[How to debug a Degraded LynqNode](/blog/debug-degraded-lynqnode) works through a template typo, a field conflict and a missing image on a real cluster.
 
 **For Template Errors**:
 ```bash
