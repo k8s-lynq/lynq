@@ -166,7 +166,7 @@ The companion annotations on child resources are:
 - `lynq.sh/applied-hash` — desired-spec hash from the last successful apply. The skip check compares this against the freshly computed hash; equal ⇒ skip.
 - `lynq.sh/apply-start-time` — wall-clock timestamp stamped at the most recent apply (preserved across reconciles when the spec is unchanged). Used as the readiness-timeout reference instead of `creationTimestamp`.
 
-Both annotations are written atomically as part of the SSA / Update payload — no follow-up MergePatch — so the skip check never observes a half-stamped state.
+Both annotations are written in the same request as the resource, with no follow-up request, so the skip check never observes a half-stamped state. By default, that request is an SSA patch. For an existing resource it is a merge patch with `patchStrategy: merge` and an Update with `replace`. With either of those two, a new resource is written with a Create.
 
 ## Lifecycle
 

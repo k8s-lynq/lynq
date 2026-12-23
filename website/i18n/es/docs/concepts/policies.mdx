@@ -2,7 +2,7 @@
 title: "Políticas"
 seoTitle: "Políticas de creación, eliminación y conflicto en Lynq"
 description: "Controla el ciclo de vida de los recursos con las cuatro políticas de Lynq: CreationPolicy, DeletionPolicy, ConflictPolicy y PatchStrategy."
-source: "edcb3f7a5bc9"
+source: "eceadbcb59f3"
 ---
 Cuatro políticas controlan cómo crea, actualiza y elimina Lynq los recursos que gestiona. Se definen en el spec del LynqForm, por separado para cada recurso.
 
@@ -162,9 +162,11 @@ deployments:
 
 `ConflictPolicy: Force` (solo con SSA) le quita a otro field manager la propiedad de un campo en conflicto. Úsala con moderación: sobrescribe el valor del otro sin registrar ningún evento.
 
-### `merge` (strategic merge patch) [#merge-strategic-merge-patch]
+### `merge` (JSON merge patch) [#merge-json-merge-patch]
 
-Lynq combina sus cambios con el recurso existente. Se conservan los campos que la plantilla no define, incluidas las etiquetas y anotaciones que añadieron otros controladores. El parche no comprueba la propiedad de campos de SSA, así que dos controladores que escriban en el mismo mapa pueden sobrescribirse. `merge` y `replace` registran sus escrituras con `lynq-operator` como gestor de campos.
+Lynq combina sus cambios con el recurso existente mediante un JSON merge patch (RFC 7386). Se conservan los campos que la plantilla no define, incluidas las etiquetas y anotaciones que añadieron otros controladores. El parche no comprueba la propiedad de campos de SSA, así que dos controladores que escriban en el mismo mapa pueden sobrescribirse. `merge` y `replace` registran sus escrituras con `lynq-operator` como gestor de campos.
+
+Una lista de la plantilla reemplaza la lista completa del recurso, incluidas `containers` y `env`. Escribe en la plantilla todos los elementos que quieras conservar o usa `apply`, la estrategia predeterminada, que combina `containers` y `env` por nombre.
 
 Úsala para actualizaciones parciales o por compatibilidad con sistemas antiguos. `ConflictPolicy: Force` no tiene efecto con esta estrategia.
 

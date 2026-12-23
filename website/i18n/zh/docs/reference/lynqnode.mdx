@@ -1,7 +1,7 @@
 ---
 title: "LynqNode API 参考"
 description: "LynqNode CRD 的 API 参考：自动生成的 spec、status condition、readyResources、appliedResources 和生命周期注解。"
-source: "7d8579e2299f"
+source: "2cec276e2eb5"
 ---
 **Kind：** `LynqNode`  
 **API 版本：** `operator.lynq.sh/v1`  
@@ -167,7 +167,7 @@ status:
 - `lynq.sh/applied-hash`：上次成功应用时期望 spec 的哈希值。与新算出的哈希值相同，就跳过应用。
 - `lynq.sh/apply-start-time`：最近一次应用的时间，spec 不变则调谐时保持不变。就绪超时以它为起点，而不是 `creationTimestamp`。
 
-两个注解都随 SSA / Update 的请求一起原子写入，没有后续的 MergePatch，所以判断能否跳过时，不会读到只写了一半的状态。
+两个注解与资源在同一次请求中写入，之后不再发别的请求，所以判断能否跳过时，不会读到只写了一半的状态。默认情况下，这次请求是 SSA patch。对已有资源，`patchStrategy: merge` 发送 merge patch，`replace` 发送 Update；用这两种方式新建资源时，发送 Create。
 
 ## 生命周期 [#lifecycle]
 

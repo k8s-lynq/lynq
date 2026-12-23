@@ -2,7 +2,7 @@
 title: "ポリシー"
 seoTitle: "Lynq の作成・削除・競合ポリシー"
 description: "Lynq の4つのポリシー、CreationPolicy、DeletionPolicy、ConflictPolicy、PatchStrategy で、リソースのライフサイクルを制御します。"
-source: "edcb3f7a5bc9"
+source: "eceadbcb59f3"
 ---
 Lynq がリソースを作成、更新、削除する方法は、4つのポリシーで決まります。LynqForm の spec で、リソースごとに設定します。
 
@@ -162,9 +162,11 @@ deployments:
 
 `ConflictPolicy: Force`（SSA のみ）を使うと、競合したフィールドの所有権をほかのマネージャーから奪います。イベントを残さずに値を上書きするため、使う場面は絞ってください。
 
-### `merge`（Strategic Merge Patch） [#merge-strategic-merge-patch]
+### `merge`（JSON Merge Patch） [#merge-json-merge-patch]
 
-既存のリソースに、Lynq の変更をマージします。テンプレートで設定していないフィールドは、ほかのコントローラーが追加したラベルやアノテーションも含めて残ります。マージパッチでは SSA のフィールド所有権を検査しないため、2つのコントローラーが同じマップに書き込むと、互いに上書きすることがあります。 `merge` と `replace` は、書き込みのフィールドマネージャーに `lynq-operator` を指定します。
+JSON マージパッチ（RFC 7386）で、既存のリソースに Lynq の変更をマージします。テンプレートで設定していないフィールドは、ほかのコントローラーが追加したラベルやアノテーションも含めて残ります。マージパッチでは SSA のフィールド所有権を検査しないため、2つのコントローラーが同じマップに書き込むと、互いに上書きすることがあります。 `merge` と `replace` は、書き込みのフィールドマネージャーに `lynq-operator` を指定します。
+
+テンプレートにリストを書くと、リソース側のリスト全体がその内容に置き換わります。`containers` や `env` も同じです。残したい項目をテンプレートにすべて書くか、デフォルトの `apply` を使います。`apply` は `containers` と `env` を名前ごとにマージします。
 
 一部だけを更新したいときや、古いシステムとの互換性が必要なときに使います。この方法では、`ConflictPolicy: Force` は効果がありません。
 

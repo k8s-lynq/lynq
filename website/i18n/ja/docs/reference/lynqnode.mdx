@@ -1,7 +1,7 @@
 ---
 title: "LynqNode API リファレンス"
 description: "LynqNode CRD の API リファレンスです。自動生成される spec、status のコンディション、readyResources、appliedResources、ライフサイクルのアノテーションを説明します。"
-source: "7d8579e2299f"
+source: "2cec276e2eb5"
 ---
 **Kind**：`LynqNode`  
 **API バージョン**：`operator.lynq.sh/v1`  
@@ -167,7 +167,7 @@ Lynq はリコンサイルのたびに、この一覧を現在のテンプレー
 - `lynq.sh/applied-hash`：最後に適用に成功した spec のハッシュ。計算し直したハッシュと比べ、同じなら適用をスキップします。
 - `lynq.sh/apply-start-time`：最後に適用した時刻。spec が変わらなければ、リコンサイルしても値は変わりません。Ready になるまでの制限時間は、`creationTimestamp` ではなくこの時刻から数えます。
 
-どちらも SSA や Update の内容に含めて、リソースと同時に書き込みます。後から MergePatch で追記することはないため、片方だけが書かれた状態でスキップを判定することはありません。
+どちらもリソース本体と同じリクエストで書き込み、後から別のリクエストは送りません。そのため、片方だけが書かれた状態でスキップを判定することはありません。このリクエストは、デフォルトでは SSA のパッチです。既存のリソースには、`patchStrategy: merge` ならマージパッチ、`replace` なら Update を送ります。この2つの方式で新しいリソースを作るときは Create を送ります。
 
 ## ライフサイクル [#lifecycle]
 

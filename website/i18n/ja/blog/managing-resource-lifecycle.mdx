@@ -8,7 +8,7 @@ tags:
   - Policies
   - Resource Lifecycle
   - Kubernetes
-source: "0b557b0c0aa1"
+source: "bd494903ec16"
 ---
 Kubernetes のリソースを手で管理するやり方は、規模が小さいうちは問題ありません。でも、マルチテナント SaaS のように似たリソースを何百個も管理するようになると、思わぬところで壊れ始めます。
 
@@ -267,7 +267,7 @@ deployments:
 | 方式 | 動作 | 向いている用途 |
 |----------|----------|----------|
 | `apply`（デフォルト） | フィールドの所有者を記録する Server-Side Apply | ほとんどのリソース |
-| `merge` | strategic merge patch。書いていないフィールドは残す | 従来の仕組みとの互換 |
+| `merge` | JSON マージパッチ。書いていないフィールドは残す | 従来の仕組みとの互換 |
 | `replace` | 全体を置き換える。書いていないフィールドは消す | 内容を完全に一致させたい ConfigMap |
 
 ## 問題5：すべてを止めたテンプレートの変更 [#problem-5-the-template-change-that-brought-down-everything]

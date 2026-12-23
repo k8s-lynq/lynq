@@ -2,7 +2,7 @@
 title: "Políticas"
 seoTitle: "Políticas de criação, exclusão e conflito no Lynq"
 description: "Controle o ciclo de vida dos recursos com as quatro políticas do Lynq: CreationPolicy, DeletionPolicy, ConflictPolicy e PatchStrategy."
-source: "edcb3f7a5bc9"
+source: "eceadbcb59f3"
 ---
 Quatro políticas controlam como o Lynq cria, atualiza e exclui os recursos que gerencia. Cada uma é definida por recurso, na spec do LynqForm.
 
@@ -162,9 +162,11 @@ deployments:
 
 `ConflictPolicy: Force` (só com SSA) toma de outro dono um campo em conflito. Use com moderação: o valor do outro é sobrescrito sem gerar evento.
 
-### `merge` (strategic merge patch) [#merge-strategic-merge-patch]
+### `merge` (JSON merge patch) [#merge-json-merge-patch]
 
-O Lynq mescla as mudanças no recurso existente. Campos que o template não define são mantidos, inclusive labels e annotations adicionadas por outros controllers. O patch não verifica quem é dono dos campos segundo o SSA. Se dois controllers escreverem no mesmo map, um pode sobrescrever as mudanças do outro. `merge` e `replace` registram as escritas com `lynq-operator` como field manager.
+O Lynq mescla as mudanças no recurso existente com um JSON merge patch (RFC 7386). Campos que o template não define são mantidos, inclusive labels e annotations adicionadas por outros controllers. O patch não verifica quem é dono dos campos segundo o SSA. Se dois controllers escreverem no mesmo map, um pode sobrescrever as mudanças do outro. `merge` e `replace` registram as escritas com `lynq-operator` como field manager.
+
+Uma lista no template substitui a lista inteira do recurso, inclusive `containers` e `env`. Inclua no template todos os itens que quer manter ou use `apply`, a estratégia padrão, que mescla `containers` e `env` pelo nome.
 
 Use em atualizações parciais ou por compatibilidade com sistemas mais antigos. `ConflictPolicy: Force` não tem efeito nesta estratégia.
 

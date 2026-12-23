@@ -266,7 +266,7 @@ Different strategies handle updates differently:
 | Strategy | Behavior | Use Case |
 |----------|----------|----------|
 | `apply` (default) | Server-Side Apply with field ownership | Most resources |
-| `merge` | Strategic merge patch, preserves unspecified fields | Legacy compatibility |
+| `merge` | JSON merge patch, preserves unspecified fields | Legacy compatibility |
 | `replace` | Full replacement, removes unspecified fields | ConfigMaps needing exact state |
 
 ## Problem 5: The Template Change That Brought Down Everything

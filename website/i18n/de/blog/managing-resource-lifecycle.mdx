@@ -8,7 +8,7 @@ tags:
   - Policies
   - Resource Lifecycle
   - Kubernetes
-source: "0b557b0c0aa1"
+source: "bd494903ec16"
 ---
 Ein paar Kubernetes-Ressourcen lassen sich gut von Hand verwalten. Sind es aber Hunderte, die sich alle ähneln, etwa in einer Multi-Tenant-SaaS-Plattform, geht auf einmal Unerwartetes kaputt.
 
@@ -267,7 +267,7 @@ Jede Strategie geht anders mit Updates um:
 | Strategie | Verhalten | Passt für |
 |----------|----------|----------|
 | `apply` (Standard) | Server-Side Apply, jedes Feld hat einen Owner | Die meisten Ressourcen |
-| `merge` | Strategic Merge Patch, nicht angegebene Felder bleiben | Abwärtskompatibilität |
+| `merge` | JSON Merge Patch, nicht angegebene Felder bleiben | Abwärtskompatibilität |
 | `replace` | Ersetzt alles, nicht angegebene Felder fallen weg | ConfigMaps mit exakt vorgegebenem Inhalt |
 
 ## Problem 5: Die Template-Änderung, die alles lahmlegte [#problem-5-the-template-change-that-brought-down-everything]

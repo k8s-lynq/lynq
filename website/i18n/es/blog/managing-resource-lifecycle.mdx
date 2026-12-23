@@ -8,7 +8,7 @@ tags:
   - Policies
   - Resource Lifecycle
   - Kubernetes
-source: "0b557b0c0aa1"
+source: "bd494903ec16"
 ---
 A pequeña escala, gestionar recursos de Kubernetes a mano funciona bien. Pero cuando tienes cientos de recursos casi iguales (como en una plataforma SaaS multi-tenant), las cosas se rompen de formas que no esperabas.
 
@@ -267,7 +267,7 @@ Cada estrategia actualiza de una forma:
 | Estrategia | Comportamiento | Cuándo usarla |
 |----------|----------|----------|
 | `apply` (predeterminada) | Server-Side Apply, con propietario por campo | La mayoría de los recursos |
-| `merge` | Strategic merge patch, conserva los campos que no indicas | Compatibilidad con sistemas antiguos |
+| `merge` | JSON merge patch, conserva los campos que no indicas | Compatibilidad con sistemas antiguos |
 | `replace` | Reemplazo completo, elimina los campos que no indicas | ConfigMaps que deben quedar exactamente así |
 
 ## Problema 5: el cambio de plantilla que lo tumbó todo [#problem-5-the-template-change-that-brought-down-everything]

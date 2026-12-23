@@ -2,7 +2,7 @@
 title: "策略"
 seoTitle: "Lynq 的创建、删除与冲突策略"
 description: "用 Lynq 的四种策略控制资源生命周期：CreationPolicy、DeletionPolicy、ConflictPolicy 和 PatchStrategy。"
-source: "edcb3f7a5bc9"
+source: "eceadbcb59f3"
 ---
 Lynq 用四种策略控制受管资源的创建、更新和删除，在 LynqForm 的 spec 中按资源设置。
 
@@ -162,9 +162,11 @@ deployments:
 
 `ConflictPolicy: Force`（仅限 SSA）会从其他管理器手中夺走有冲突的字段。请谨慎使用：它会覆盖对方的值，而且不产生事件。
 
-### `merge`（Strategic Merge Patch） [#merge-strategic-merge-patch]
+### `merge`（JSON Merge Patch） [#merge-json-merge-patch]
 
-Lynq 把改动合并到现有资源中。模板没有设置的字段会保留，包括其他控制器添加的标签和注解。合并补丁不检查 SSA 字段所有权，因此两个控制器写入同一个 map 时可能会互相覆盖。 `merge` 和 `replace` 写入时都使用 `lynq-operator` 作为字段管理器。
+Lynq 用 JSON merge patch（RFC 7386）把改动合并到现有资源中。模板没有设置的字段会保留，包括其他控制器添加的标签和注解。merge patch 不检查 SSA 字段所有权，因此两个控制器写入同一个 map 时可能会互相覆盖。 `merge` 和 `replace` 写入时都使用 `lynq-operator` 作为字段管理器。
+
+模板里的列表会替换资源上的整个列表，`containers` 和 `env` 也是如此。请在模板里列出所有要保留的项，或使用默认的 `apply`，它按名称合并 `containers` 和 `env`。
 
 适合部分更新，或需要兼容旧系统的场景。`ConflictPolicy: Force` 对这种方式无效。
 
