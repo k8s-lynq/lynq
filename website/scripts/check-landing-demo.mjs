@@ -1,5 +1,5 @@
 // Checks the landing hero: the picture agrees with the terminal's session in every state.
-// Run against the local server with node website/scripts/check-landing-demo.mjs [desktop] [broken] [phone] [layouts].
+// Run against the local server with node website/scripts/check-landing-demo.mjs [desktop] [mysql] [postgresql] [sqlite] [broken] [phone] [layouts].
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -55,7 +55,27 @@ async function hero(page) {
     await page.getByRole('button', { name: 'Try it yourself' }).click();
     await input.waitFor();
   };
-  return { art, output, input, run, shows, line, source, takeOver };
+  /** The terminal's kubectl gives the pods of the picture, by name. `pods` is how many there are, with those that have no line. */
+  const agrees = async (pods) => {
+    for (let attempt = 1; ; attempt++) {
+      await run('clear');
+      await run('kubectl get pods');
+      const [printed, drawn] = [await output.locator('> *').allInnerTexts(), await page.evaluate(() => window.readPicture())];
+      const table = printed.slice(1).map((text) => text.trim().replace(/\s+/g, ' '));
+      const picture = drawn.filter(({ pod }) => pod !== 'none').map(({ text }) => /\S+ (\w{5} )?[01]\/1 ?[A-Z][A-Za-z]+ ?0 ?\d\S*/.exec(text)[0]);
+      try {
+        assert.equal(table.shift(), 'NAME READY STATUS RESTARTS AGE');
+        assert.equal(table.length, pods);
+        assert.deepEqual(table, [...table].sort(), 'by name');
+        const joined = (pod) => pod.replaceAll(' ', ''); // a long name is cut between its two elements
+        assert.deepEqual(picture.map(joined).filter((pod) => !table.map(joined).includes(pod)), []);
+        return table.map((pod) => pod.split(' ')[0]);
+      } catch (error) {
+        if (attempt === 3) throw error; // the picture's ages may move on between the two readings
+      }
+    }
+  };
+  return { art, output, input, run, shows, line, source, takeOver, agrees };
 }
 
 const SEED = { acme: 'running', beta: 'off', gamma: 'running' };
@@ -63,7 +83,7 @@ const LONGEST = 'a'.repeat(59); // `{uid}-web` may have 63 characters
 
 async function desktop() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-  const { art, output, input, run, shows, line, source, takeOver } = await hero(page);
+  const { art, output, shows, line, source, takeOver } = await hero(page);
   assert.equal((await page.goto(url)).status(), 200);
 
   // Headline, text, buttons, picture, terminal; one text for the picture; no pause button.
@@ -126,12 +146,26 @@ async function desktop() {
   await page.waitForTimeout(2500);
   assert.equal((await output.innerText()).trim(), '');
   assert.equal(await page.getByRole('button', { name: 'Try it yourself' }).count(), 0);
-  await source('MySQL').click();
-  await input.waitFor();
+  await page.close();
+}
+
+/** Every change a visitor can make, on one database. */
+const states = (name) => async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const errors = [];
+  page.on('pageerror', ({ message }) => errors.push(message));
+  const { art, output, input, run, shows, line, source, takeOver, agrees } = await hero(page);
+  await page.goto(url);
+  await source(name).click();
+  await page.getByText(`${name} customers ⇄ kubectl`, { exact: true }).waitFor();
+  await takeOver();
   await shows(SEED);
 
   // Insert.
-  const top = await page.locator('.hero-window').evaluate((e) => e.getBoundingClientRect().top + scrollY);
+  const top = await page.locator('.hero-window').evaluate(async (e) => {
+    await Promise.all(e.getAnimations().map(({ finished }) => finished)); // it rises into its place
+    return e.getBoundingClientRect().top + scrollY;
+  });
   await input.click();
   const scroll = await page.evaluate(() => scrollY);
   await run("INSERT INTO customers (id) VALUES ('hero-test');");
@@ -142,7 +176,17 @@ async function desktop() {
   assert.equal(await input.evaluate((element) => element === document.activeElement), true);
   assert.equal(await page.evaluate(() => scrollY), scroll);
   assert.equal(await page.locator('.hero-window').evaluate((e) => e.getBoundingClientRect().top + scrollY), top, 'a fourth row moves the terminal');
-  await capture(page, '01-created');
+  await capture(page, `01-created-${name}`);
+
+  // kubectl below says what the picture says, and takes the command that the picture shows.
+  const pods = await agrees(3);
+  await run('clear');
+  await run('kubectl get pod -o name');
+  assert.deepEqual((await output.locator('> *').allInnerTexts()).slice(1).map((text) => text.trim()), pods.map((pod) => `pod/${pod}`));
+  await run('clear');
+  await run('watch kubectl get pods');
+  await output.getByText('# watch prints once in this terminal.').waitFor();
+  assert.equal(await output.getByText(/hero-test-web-.*Running/).count(), 1);
 
   // Change: a new pod, and the Service keeps its endpoint.
   for (const [column, value] of [['image', 'nginx:1.28'], ['plan', 'pro']]) {
@@ -163,6 +207,16 @@ async function desktop() {
   await shows(SEED);
   await run('kubectl get deployment hero-test-web -o yaml');
   await output.getByText(/hero-test-web.*not found/i).waitFor();
+  await agrees(2);
+
+  // Ids that JavaScript objects have as properties of their own. The second is no valid name in Kubernetes.
+  await run("INSERT INTO customers (id) VALUES ('constructor');");
+  await shows({ ...SEED, constructor: 'running' });
+  await run("INSERT INTO customers (id) VALUES ('__proto__');");
+  await output.getByText(/InvalidDatasourceRows.*__proto__/).waitFor();
+  await run('kubectl get constructor');
+  await run('reset');
+  await shows(SEED);
 
   // Inactive insert, switch on, switch off.
   await run("INSERT INTO customers (id, active) VALUES ('hero-inactive', FALSE);");
@@ -219,13 +273,14 @@ async function desktop() {
   await run(`UPDATE customers SET plan = 'pro' WHERE id = '${LONGEST}';`);
   await shows({ ...SEED, [LONGEST]: 'running' });
   await art.getByText('+2 more').filter({ visible: true }).waitFor();
-  const name = `${LONGEST}-web`;
+  await agrees(5);
+  const node = `${LONGEST}-web`;
   assert.deepEqual(await art.evaluate((section, id) => [...section.querySelectorAll(`[data-row="${id}"] [title]`)].filter((e) => e.getClientRects().length).map((e) => e.title), LONGEST),
-    [LONGEST, 'pro', name, (await art.locator(`[data-row="${LONGEST}"] [title^="${LONGEST.slice(0, 58)}"]`).nth(2).getAttribute('title'))]);
-  await run(`kubectl get deployment ${name} -o yaml`);
-  await output.getByText(`name: ${name}`).first().waitFor();
+    [LONGEST, 'pro', node, (await art.locator(`[data-row="${LONGEST}"] [title^="${LONGEST.slice(0, 58)}"]`).nth(2).getAttribute('title'))]);
+  await run(`kubectl get deployment ${node} -o yaml`);
+  await output.getByText(`name: ${node}`).first().waitFor();
   await overflows(page, 'long names');
-  await capture(page, '02-long');
+  await capture(page, `02-long-${name}`);
 
   // The picture and kubectl name the same LynqNodes. One character more is refused, with the reason in the terminal.
   await run('clear');
@@ -239,11 +294,15 @@ async function desktop() {
   await run('UPDATE customers SET active = FALSE;');
   await art.getByText('No resources found in customers namespace.').filter({ visible: true }).waitFor();
   await shows({ acme: 'off', beta: 'off', gamma: 'off', five: 'off' });
+  await run('clear');
+  await run('kubectl get pods');
+  await output.getByText('No resources found in customers namespace.').waitFor();
   await run('DELETE FROM customers;');
   await shows({});
-  await capture(page, '03-empty');
+  await capture(page, `03-empty-${name}`);
+  assert.deepEqual(errors, []);
   await page.close();
-}
+};
 
 /** A LynqForm that cannot be rendered: the picture says which LynqNodes it breaks. */
 async function broken() {
@@ -285,6 +344,21 @@ async function overflows(page, where) {
         if (Math.abs(a.top - b.top) < 6 && a.right > b.left + 1 && a.left < b.left) out.push(`"${e.textContent}" covers "${next.textContent}"`);
       }
     }
+    // The database's heading: its name starts where the columns do, the other two stand together at the end.
+    const [head] = [...section.querySelectorAll('[data-source]')].filter(visible).map((e) => e.parentElement);
+    // By what a button holds: in a narrow heading the button shrinks and its logo and name stick out.
+    const parts = [...head.children].filter(visible).map((e) => {
+      const boxes = (e.children.length ? [...e.children] : [e]).map((child) => child.getBoundingClientRect());
+      return { e, left: Math.min(...boxes.map(({ left }) => left)), right: Math.max(...boxes.map(({ right }) => right)) };
+    }).sort((a, b) => a.left - b.left);
+    const says = (e) => e.textContent || e.dataset.source;
+    const card = head.parentElement.getBoundingClientRect();
+    const id = [...section.querySelectorAll('figure span')].find((e) => visible(e) && e.textContent === 'id').getBoundingClientRect();
+    if (parts[0].e.getAttribute('aria-pressed') !== 'true' || Math.abs(parts[0].left - id.left) > 1) out.push(`${says(parts[0].e)} starts at ${parts[0].left}, the columns at ${id.left}`);
+    parts.slice(1).forEach(({ e, left }, i) => { if (parts[i].right > left + 0.5) out.push(`${says(parts[i].e)} covers ${says(e)}`); });
+    const [first, last] = parts.slice(-2).map(({ e }) => e.querySelector('img')?.getBoundingClientRect());
+    if (!first || last.left - first.right > 20) out.push('the other databases are apart');
+    if (card.right - last.right < 12 || card.right - last.right > 26) out.push(`the last logo is ${card.right - last.right}px from the edge`);
     return out;
   });
   assert.deepEqual(found, [], where);
@@ -298,9 +372,11 @@ async function layouts() {
     await page.evaluate(() => document.fonts.ready);
     const caption = await page.locator('figure figcaption').first().innerText();
     if (locale) assert.doesNotMatch(caption, /Each active row/, `${locale} has the English description`);
-    for (const width of [1440, 1152, 1024, 768, 744, 390, 320]) {
+    for (const width of [1440, 1172, 1171, 1151, 1024, 1023, 768, 744, 743, 390, 360, 320]) for (const source of ['mysql', 'postgresql', 'sqlite']) {
       await page.setViewportSize({ width, height: 1000 });
-      const where = `${locale || 'en'} at ${width}px`;
+      await page.locator(`[data-source="${source}"]`).filter({ visible: true }).click();
+      await page.locator(`[data-source="${source}"][aria-pressed="true"]`).filter({ visible: true }).waitFor();
+      const where = `${locale || 'en'}, ${source} at ${width}px`;
       await overflows(page, where);
       const cut = await page.evaluate(() => [...document.querySelectorAll('section:has(h1) figure :is(span, b)')]
         .filter((e) => e.getClientRects().length && getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth).map((e) => e.textContent));
@@ -313,7 +389,7 @@ async function layouts() {
 async function phone() {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', colorScheme: 'light' });
   const page = await context.newPage();
-  const { art, output, input, run, shows, line, source, takeOver } = await hero(page);
+  const { art, output, input, run, shows, line, source, takeOver, agrees } = await hero(page);
   assert.equal((await page.goto(url)).status(), 200);
   await source('SQLite').tap();
   await page.getByText('SQLite customers ⇄ kubectl', { exact: true }).waitFor();
@@ -366,12 +442,13 @@ async function phone() {
   await run("INSERT INTO customers (id) VALUES ('again');");
   await shows({ again: 'creating' });
   await shows({ again: 'running' });
+  await agrees(3);
   await context.close();
 }
 
 try {
   // One after the other: the timings in the picture need an idle browser.
-  const parts = { desktop, broken, phone, layouts };
+  const parts = { desktop, mysql: states('MySQL'), postgresql: states('PostgreSQL'), sqlite: states('SQLite'), broken, phone, layouts };
   const chosen = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts);
   for (const part of chosen) await parts[part]();
   console.log(`Landing demo passed: ${chosen.join(', ')}.`);

@@ -146,7 +146,7 @@
   "Play illustration": "Lire l’illustration",
   "Replay illustration": "Relire l’illustration",
   "Illustration progress (percent)": "Progression de l’illustration (en pourcentage)",
-  "Switch the demo to {source}": "Passer la démo à {source}",
+  "Switch the demo to {source}": "Passer la démo sur {source}",
   "+{n} more": "+{n} de plus",
   "Each active row in the customers table has a LynqNode in Lynq and a pod in the Kubernetes cluster. The picture follows the commands in the terminal below.": "Chaque ligne active de la table customers a un LynqNode dans Lynq et un pod dans le cluster Kubernetes. L’image suit les commandes du terminal ci-dessous.",
   "Copied to clipboard": "Copié dans le presse-papiers",

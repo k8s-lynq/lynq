@@ -25,7 +25,7 @@ const SCRIPTS = {
 };
 
 interface LandingDemoProps {
-  session: Omit<SessionProps, 'variant' | 'onDemoEvent' | 'onTakeOver' | 'paused'>;
+  session: Omit<SessionProps, 'variant' | 'onDemoEvent' | 'getPods' | 'onTakeOver' | 'paused'>;
   hubs: Record<typeof SOURCES[number], string>;
   children: ReactNode;
   install?: ReactNode;
@@ -50,6 +50,7 @@ export function LandingDemo({ session, hubs, children, install }: LandingDemoPro
   const locale = useLocale();
   const heroRef = useRef<ClusterHeroHandle>(null);
   const onDemoEvent = useCallback((event: DemoEvent) => heroRef.current?.receive(event), []);
+  const getPods = useCallback(() => heroRef.current?.pods() ?? [], []);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
@@ -79,7 +80,7 @@ export function LandingDemo({ session, hubs, children, install }: LandingDemoPro
           <LynqRepl key={`${selection}-${datasource}`} {...session} variant="hero" datasource={datasource}
             files={{ ...session.files, 'lynqhub.yaml': hubs[datasource] }}
             script={taken ? undefined : datasource === 'mysql' ? session.script : SCRIPTS[datasource]}
-            paused={!inView} onTakeOver={() => setTaken(true)} onScriptComplete={next} messages={session.messages} tryHref={localHref(locale, '/docs/try')} onDemoEvent={onDemoEvent} />
+            paused={!inView} onTakeOver={() => setTaken(true)} onScriptComplete={next} messages={session.messages} tryHref={localHref(locale, '/docs/try')} onDemoEvent={onDemoEvent} getPods={getPods} />
         </div>
         {install}
       </div>
