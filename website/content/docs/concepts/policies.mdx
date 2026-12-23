@@ -161,11 +161,15 @@ deployments:
 
 `ConflictPolicy: Force` (SSA only) overrides another manager's ownership of a conflicting field. Use it sparingly: it overwrites the other manager's value without an event.
 
-### `merge` (Strategic Merge Patch)
+If you switch an existing resource from `merge` or `replace` to `apply`, set `conflictPolicy: Force` on it too and keep that setting. With `Stuck`, any later change to the rendered resource reports a `ResourceConflict`, and the resource is not updated. Even with `Force`, a field or list entry that Lynq wrote before the switch can stay on the resource after you remove it from the template. Check the resource and remove what is left by hand.
 
-Lynq merges its changes into the existing resource. Fields the template does not set are kept, including labels and annotations that other controllers added. A merge patch can overwrite values that another controller has written to the same map because it bypasses SSA ownership checks. The `merge` and `replace` strategies record writes with `lynq-operator` as the field manager.
+### `merge` (JSON Merge Patch)
 
-Use it for partial updates or for compatibility with older systems. `ConflictPolicy: Force` has no effect on this strategy.
+Lynq merges its changes into the existing resource with a JSON merge patch (RFC 7386). Fields the template does not set are kept, including labels and annotations that other controllers added. A merge patch can overwrite values that another controller has written to the same map because it bypasses SSA ownership checks. The `merge` and `replace` strategies record writes with `lynq-operator` as the field manager.
+
+A list in the template replaces the whole list on the resource. This includes `containers` and `env`. In the template, list every entry you want to keep, or use the default `apply`, which merges `containers` and `env` by name. `apply` still replaces some lists whole, such as `command`, `args` and `tolerations`.
+
+Use `merge` for partial updates or for compatibility with older systems. `ConflictPolicy: Force` has no effect on `merge`.
 
 ### `replace` (Full Replacement)
 

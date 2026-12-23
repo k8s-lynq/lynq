@@ -1,7 +1,7 @@
 ---
 title: "Referência da API do LynqNode"
 description: "Referência do CRD LynqNode: spec gerada automaticamente, condições de status, readyResources, appliedResources e annotations de ciclo de vida."
-source: "7d8579e2299f"
+source: "d709c05450c2"
 ---
 **Kind:** `LynqNode`  
 **Versão da API:** `operator.lynq.sh/v1`  
@@ -167,7 +167,7 @@ As annotations relacionadas, nos recursos filhos, são:
 - `lynq.sh/applied-hash`: hash da spec desejada no último apply com sucesso. A verificação a compara com o hash recém-calculado; se for igual, o apply é pulado.
 - `lynq.sh/apply-start-time`: data e hora do último apply (preservada entre reconciliações enquanto a spec não muda). O timeout de readiness conta a partir dela, e não do `creationTimestamp`.
 
-As duas annotations vão no próprio payload do SSA / Update, de forma atômica e sem um MergePatch depois. Assim, a verificação nunca encontra um estado gravado pela metade.
+O Lynq grava as duas annotations na mesma requisição do recurso, sem outra requisição depois. Assim, a verificação nunca encontra um estado gravado pela metade. Por padrão, essa requisição é um patch de SSA. Para um recurso que já existe, `patchStrategy: merge` envia um merge patch e `replace`, um Update. Com qualquer uma dessas duas estratégias, um recurso novo é gravado com um Create.
 
 ## Ciclo de vida [#lifecycle]
 

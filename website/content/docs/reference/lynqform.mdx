@@ -96,7 +96,7 @@ All policies default to the safest option. Only specify what differs:
 | `creationPolicy` | `WhenNeeded` | `WhenNeeded`, `Once` | |
 | `deletionPolicy` | `Delete` | `Delete`, `Retain` | |
 | `conflictPolicy` | `Stuck` | `Stuck`, `Force` | `Force` is SSA-only; ignored by `merge` / `replace` |
-| `patchStrategy` | `apply` | `apply`, `merge`, `replace` | `apply` (SSA) is the only strategy that preserves fields owned by other controllers |
+| `patchStrategy` | `apply` | `apply`, `merge`, `replace` | `apply` (SSA) is the only strategy that checks which field manager owns each field |
 
 → [Policies](/docs/concepts/policies) for detailed behavior.
 

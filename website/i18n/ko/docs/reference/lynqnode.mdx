@@ -1,7 +1,7 @@
 ---
 title: "LynqNode API 레퍼런스"
 description: "LynqNode CRD 레퍼런스입니다. 자동으로 생성되는 spec, status 컨디션, readyResources, appliedResources, 라이프사이클 어노테이션을 설명합니다."
-source: "7d8579e2299f"
+source: "d709c05450c2"
 ---
 **Kind:** `LynqNode`  
 **API 버전:** `operator.lynq.sh/v1`  
@@ -167,7 +167,7 @@ Lynq는 reconcile할 때마다 이 목록을 현재 템플릿과 비교합니다
 - `lynq.sh/applied-hash`: 마지막으로 적용에 성공한 spec의 해시입니다. 새로 계산한 해시와 같으면 적용을 건너뜁니다.
 - `lynq.sh/apply-start-time`: 가장 최근에 적용한 시각입니다. spec이 그대로면 reconcile해도 바뀌지 않습니다. 준비 상태의 제한 시간은 `creationTimestamp`가 아니라 이 시각부터 계산합니다.
 
-두 어노테이션은 추가 MergePatch 없이 SSA 또는 Update 요청 한 번에 함께 기록됩니다. 그래서 하나만 기록된 상태를 보고 건너뛸지 잘못 판단하는 일이 없습니다.
+두 어노테이션은 리소스와 같은 요청에 함께 기록하고, 나중에 요청을 따로 보내지 않습니다. 그래서 하나만 기록된 상태를 보고 건너뛸지 잘못 판단하는 일이 없습니다. 이 요청은 기본적으로 SSA 패치입니다. 이미 있는 리소스라면 `patchStrategy: merge`는 merge patch를, `replace`는 Update를 보냅니다. 이 두 방식에서 새 리소스를 만들 때는 Create를 보냅니다.
 
 ## 라이프사이클 [#lifecycle]
 

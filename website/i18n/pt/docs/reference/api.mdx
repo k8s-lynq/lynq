@@ -2,7 +2,7 @@
 title: "Referência da API"
 seoTitle: "Referência dos CRDs: LynqHub, LynqForm e LynqNode"
 description: "Referência dos CRDs do Lynq: visão geral de LynqHub, LynqForm e LynqNode, tipos comuns, labels e annotations e comandos do kubectl."
-source: "f4f4b36bf0c6"
+source: "f4f29eb2e893"
 ---
 O Lynq adiciona três Custom Resource Definitions ao cluster.
 
@@ -50,7 +50,7 @@ Vale a DeletionPolicy do **momento da criação**: é na criação que se define
 | Valor | Comportamento |
 |-------|----------|
 | `apply` (padrão) | Server-side apply (SSA): leva em conta os field managers e preserva os campos de outros controllers |
-| `merge` | Strategic merge patch: preserva os campos não informados |
+| `merge` | JSON merge patch: preserva os campos não informados |
 | `replace` | Substituição completa: remove os campos que não estão no template |
 
 ## Labels e annotations [#labels-reference]

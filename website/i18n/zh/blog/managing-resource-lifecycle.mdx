@@ -8,7 +8,7 @@ tags:
   - Policies
   - Resource Lifecycle
   - Kubernetes
-source: "0b557b0c0aa1"
+source: "bd494903ec16"
 ---
 规模小的时候，手动管理 Kubernetes 资源没什么问题。但当你要管几百个相似的资源（比如多租户 SaaS 平台），各种意想不到的故障就来了。
 
@@ -267,7 +267,7 @@ deployments:
 | 策略 | 行为 | 适用场景 |
 |----------|----------|----------|
 | `apply`（默认） | Server-Side Apply，跟踪字段归属 | 大多数资源 |
-| `merge` | 策略性合并补丁，保留未指定的字段 | 兼容旧系统 |
+| `merge` | JSON merge patch，保留未指定的字段 | 兼容旧系统 |
 | `replace` | 整体替换，删除未指定的字段 | 内容必须完全一致的 ConfigMap |
 
 ## 问题 5：改一次模板，全线崩溃 [#problem-5-the-template-change-that-brought-down-everything]

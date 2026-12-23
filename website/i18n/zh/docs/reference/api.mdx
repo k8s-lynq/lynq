@@ -2,7 +2,7 @@
 title: "API 参考"
 seoTitle: "Lynq CRD 参考：LynqHub、LynqForm、LynqNode"
 description: "Lynq CRD 参考索引：LynqHub、LynqForm、LynqNode 概览，通用类型，标签和注解，以及常用 kubectl 命令。"
-source: "f4f4b36bf0c6"
+source: "f4f29eb2e893"
 ---
 Lynq 会在集群中安装三个 CRD（Custom Resource Definition）。
 
@@ -50,7 +50,7 @@ DeletionPolicy 在**创建资源时**生效：用 ownerReference 还是标签来
 | 值 | 行为 |
 |-------|----------|
 | `apply`（默认） | Server-Side Apply（SSA）：按字段管理器区分归属，保留其他控制器管理的字段 |
-| `merge` | Strategic Merge Patch：保留未指定的字段 |
+| `merge` | JSON merge patch：保留未指定的字段 |
 | `replace` | 完全替换：删除模板中没有的字段 |
 
 ## 标签参考 [#labels-reference]

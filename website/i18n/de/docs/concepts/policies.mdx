@@ -2,7 +2,7 @@
 title: "Policies"
 seoTitle: "Lynq-Policies für Anlegen, Löschen und Konflikte"
 description: "Vier Policies steuern den Lebenszyklus von Ressourcen in Lynq: CreationPolicy, DeletionPolicy, ConflictPolicy und PatchStrategy."
-source: "edcb3f7a5bc9"
+source: "7c669c419f57"
 ---
 Vier Policies steuern, wie Lynq Ressourcen anlegt, aktualisiert und löscht. Du setzt sie in der Spec der LynqForm für jede Ressource einzeln.
 
@@ -162,11 +162,15 @@ deployments:
 
 `ConflictPolicy: Force` (nur mit SSA) setzt sich bei einem Konflikt über den anderen Manager hinweg. Setz es sparsam ein: Es überschreibt dessen Wert, ohne dass ein Event erscheint.
 
-### `merge` (Strategic Merge Patch) [#merge-strategic-merge-patch]
+Wenn du eine vorhandene Ressource von `merge` oder `replace` auf `apply` umstellst, setze auch `conflictPolicy: Force` und behalte diese Einstellung bei. Mit `Stuck` führt jede spätere Änderung an der gerenderten Ressource zu einem `ResourceConflict`, und die Ressource wird nicht aktualisiert. Auch mit `Force` können Felder oder Listeneinträge, die Lynq vor der Umstellung geschrieben hat, in der Ressource bleiben, nachdem du sie aus dem Template entfernt hast. Prüfe die Ressource und entferne solche Reste von Hand.
 
-Lynq führt seine Änderungen mit der vorhandenen Ressource zusammen. Felder, die das Template nicht setzt, bleiben erhalten, auch Labels und Annotationen anderer Controller. Ein Merge-Patch prüft die SSA-Feldeigentümerschaft nicht. Schreiben zwei Controller dieselbe Map, können sie sich gegenseitig überschreiben. `merge` und `replace` geben bei Schreibvorgängen `lynq-operator` als Feldmanager an.
+### `merge` (JSON Merge Patch) [#merge-json-merge-patch]
 
-Das passt für Teilaktualisierungen oder ältere Systeme. `ConflictPolicy: Force` hat bei dieser Strategie keine Wirkung.
+Lynq führt seine Änderungen per JSON Merge Patch (RFC 7386) mit der vorhandenen Ressource zusammen. Felder, die das Template nicht setzt, bleiben erhalten, auch Labels und Annotationen anderer Controller. Ein Merge Patch prüft die SSA-Feldeigentümerschaft nicht. Schreiben zwei Controller dieselbe Map, können sie sich gegenseitig überschreiben. `merge` und `replace` geben bei Schreibvorgängen `lynq-operator` als Field Manager an.
+
+Eine Liste im Template ersetzt die ganze Liste in der Ressource, auch bei `containers` und `env`. Führe im Template alle Einträge auf, die erhalten bleiben sollen, oder verwende die Standardstrategie `apply`. Sie führt `containers` und `env` anhand des Namens zusammen. Einige Listen wie `command`, `args` und `tolerations` ersetzt auch `apply` als Ganzes.
+
+`merge` passt für Teilaktualisierungen oder ältere Systeme. `ConflictPolicy: Force` hat bei `merge` keine Wirkung.
 
 ### `replace` (vollständig ersetzen) [#replace-full-replacement]
 

@@ -1,7 +1,7 @@
 ---
 title: "Référence de l’API LynqNode"
 description: "La CRD LynqNode : spec généré, conditions, readyResources, appliedResources et annotations du cycle de vie."
-source: "7d8579e2299f"
+source: "d709c05450c2"
 ---
 **Kind :** `LynqNode`  
 **Version d’API :** `operator.lynq.sh/v1`  
@@ -167,7 +167,7 @@ Les annotations associées, sur les ressources :
 - `lynq.sh/applied-hash` : hash du spec voulu au dernier apply réussi. Lynq le compare au hash qu’il vient de calculer ; s’ils sont égaux, l’apply est sauté.
 - `lynq.sh/apply-start-time` : heure du dernier apply (conservée d’une réconciliation à l’autre tant que le spec ne change pas). C’est d’elle, et non de `creationTimestamp`, que part le délai de readiness.
 
-Lynq écrit ces deux annotations dans la même requête que la ressource (SSA ou Update), sans MergePatch ensuite : la comparaison ne voit donc jamais un état à moitié écrit.
+Lynq écrit ces deux annotations dans la même requête que la ressource, sans autre requête ensuite : la comparaison ne voit donc jamais un état à moitié écrit. Par défaut, cette requête est un patch SSA. Pour une ressource existante, `patchStrategy: merge` envoie un merge patch et `replace`, un Update. Avec ces deux stratégies, une nouvelle ressource est écrite par un Create.
 
 ## Cycle de vie [#lifecycle]
 

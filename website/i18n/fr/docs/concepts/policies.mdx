@@ -2,7 +2,7 @@
 title: "Politiques"
 seoTitle: "Politiques Lynq : création, suppression et conflits"
 description: "Contrôlez le cycle de vie des ressources avec les quatre politiques de Lynq : CreationPolicy, DeletionPolicy, ConflictPolicy et PatchStrategy."
-source: "edcb3f7a5bc9"
+source: "7c669c419f57"
 ---
 Quatre politiques règlent la façon dont Lynq crée, met à jour et supprime les ressources qu’il gère. Chacune se définit ressource par ressource, dans le spec du LynqForm.
 
@@ -162,11 +162,15 @@ deployments:
 
 `ConflictPolicy: Force` (SSA uniquement) permet de prendre un champ en conflit à son propriétaire. À utiliser avec parcimonie : la valeur de l’autre field manager est écrasée sans événement.
 
-### `merge` (Strategic Merge Patch) [#merge-strategic-merge-patch]
+Si vous faites passer une ressource existante de `merge` ou `replace` à `apply`, définissez aussi `conflictPolicy: Force` et conservez ce réglage. Avec `Stuck`, tout changement ultérieur de la ressource générée provoque un `ResourceConflict`, et la ressource n’est pas mise à jour. Même avec `Force`, un champ ou une entrée de liste que Lynq a écrit avant ce passage peut rester dans la ressource après son retrait du template. Vérifiez la ressource et supprimez à la main ce qui reste.
 
-Lynq fusionne ses changements dans la ressource existante. Les champs absents du template sont conservés, y compris les labels et annotations ajoutés par d’autres contrôleurs. Le patch ne vérifie pas la propriété des champs au sens de SSA. Deux contrôleurs qui écrivent dans la même map peuvent donc écraser leurs valeurs respectives. `merge` et `replace` enregistrent les écritures avec `lynq-operator` comme field manager.
+### `merge` (JSON Merge Patch) [#merge-json-merge-patch]
 
-À utiliser pour des mises à jour partielles ou pour rester compatible avec d’anciens systèmes. `ConflictPolicy: Force` n’a aucun effet avec cette stratégie.
+Lynq fusionne ses changements dans la ressource existante avec un JSON merge patch (RFC 7386). Les champs absents du template sont conservés, y compris les labels et annotations ajoutés par d’autres contrôleurs. Le patch ne vérifie pas la propriété des champs au sens de SSA. Deux contrôleurs qui écrivent dans la même map peuvent donc écraser mutuellement leurs valeurs. `merge` et `replace` enregistrent les écritures avec `lynq-operator` comme field manager.
+
+Une liste du template remplace toute la liste de la ressource. C’est aussi le cas de `containers` et `env`. Indiquez dans le template toutes les entrées à conserver, ou utilisez `apply`, la stratégie par défaut, qui fusionne `containers` et `env` par nom. Certaines listes, comme `command`, `args` et `tolerations`, sont aussi remplacées en entier avec `apply`.
+
+Utilisez `merge` pour des mises à jour partielles ou pour rester compatible avec d’anciens systèmes. `ConflictPolicy: Force` n’a aucun effet avec `merge`.
 
 ### `replace` (remplacement complet) [#replace-full-replacement]
 

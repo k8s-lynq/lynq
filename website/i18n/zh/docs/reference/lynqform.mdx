@@ -1,7 +1,7 @@
 ---
 title: "LynqForm API 参考"
 description: "LynqForm CRD 的 API 参考：hubId、资源数组、TResource 字段、依赖顺序、creationPolicy 和 deletionPolicy。"
-source: "969491961afc"
+source: "71eb8e4af04c"
 ---
 **Kind：** `LynqForm`  
 **API 版本：** `operator.lynq.sh/v1`  
@@ -97,7 +97,7 @@ timeoutSeconds: 300                  # Readiness timeout in seconds (default: 30
 | `creationPolicy` | `WhenNeeded` | `WhenNeeded`、`Once` | |
 | `deletionPolicy` | `Delete` | `Delete`、`Retain` | |
 | `conflictPolicy` | `Stuck` | `Stuck`、`Force` | `Force` 只用于 SSA，`merge` / `replace` 会忽略它 |
-| `patchStrategy` | `apply` | `apply`、`merge`、`replace` | 只有 `apply`（SSA）会保留其他控制器管理的字段 |
+| `patchStrategy` | `apply` | `apply`、`merge`、`replace` | 只有 `apply`（SSA）会检查每个字段归哪个字段管理器 |
 
 → 详细行为见[策略](/docs/concepts/policies)。
 

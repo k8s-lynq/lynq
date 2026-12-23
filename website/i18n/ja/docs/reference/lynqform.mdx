@@ -1,7 +1,7 @@
 ---
 title: "LynqForm API リファレンス"
 description: "LynqForm CRD の API リファレンスです。hubId、リソースの配列、TResource のフィールド、依存関係、creationPolicy、deletionPolicy を説明します。"
-source: "969491961afc"
+source: "71eb8e4af04c"
 ---
 **Kind**：`LynqForm`  
 **API バージョン**：`operator.lynq.sh/v1`  
@@ -97,7 +97,7 @@ timeoutSeconds: 300                  # Readiness timeout in seconds (default: 30
 | `creationPolicy` | `WhenNeeded` | `WhenNeeded`、`Once` | |
 | `deletionPolicy` | `Delete` | `Delete`、`Retain` | |
 | `conflictPolicy` | `Stuck` | `Stuck`、`Force` | `Force` が効くのは SSA だけ。`merge` / `replace` では無視される |
-| `patchStrategy` | `apply` | `apply`、`merge`、`replace` | ほかのコントローラーが所有するフィールドを残せるのは `apply`（SSA）だけ |
+| `patchStrategy` | `apply` | `apply`、`merge`、`replace` | 各フィールドをどのフィールドマネージャーが所有しているかを検査するのは `apply`（SSA）だけ |
 
 → 詳しい動作は[ポリシー](/docs/concepts/policies)を参照してください。
 

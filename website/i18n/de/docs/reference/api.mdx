@@ -2,7 +2,7 @@
 title: "API-Referenz"
 seoTitle: "CRD-Referenz: LynqHub, LynqForm und LynqNode"
 description: "Die CRDs von Lynq im Überblick: LynqHub, LynqForm und LynqNode, gemeinsame Typen, Labels, Annotationen und kubectl-Befehle."
-source: "f4f4b36bf0c6"
+source: "f4f29eb2e893"
 ---
 Lynq ergänzt deinen Cluster um drei Custom Resource Definitions.
 
@@ -50,7 +50,7 @@ Die DeletionPolicy wirkt **beim Anlegen**. Ob Lynq mit Owner Reference oder Labe
 | Wert | Verhalten |
 |-------|----------|
 | `apply` (Standard) | Server-Side Apply (SSA): beachtet Field Manager, lässt Felder anderer Controller unberührt |
-| `merge` | Strategic Merge Patch: lässt nicht angegebene Felder unberührt |
+| `merge` | JSON Merge Patch: lässt nicht angegebene Felder unberührt |
 | `replace` | Ersetzt das ganze Objekt: Felder, die nicht im Template stehen, fallen weg |
 
 ## Labels und Annotationen [#labels-reference]

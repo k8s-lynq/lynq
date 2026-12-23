@@ -2,7 +2,7 @@
 title: "API 레퍼런스"
 seoTitle: "Lynq CRD 레퍼런스: LynqHub, LynqForm, LynqNode"
 description: "Lynq의 Kubernetes CRD 레퍼런스입니다. LynqHub, LynqForm, LynqNode 개요와 공통 타입, 레이블과 어노테이션, kubectl 명령을 정리했습니다."
-source: "f4f4b36bf0c6"
+source: "f4f29eb2e893"
 ---
 Lynq는 클러스터에 CRD(Custom Resource Definition) 세 개를 추가합니다.
 
@@ -50,7 +50,7 @@ DeletionPolicy는 **생성 시점**에 결정됩니다. 리소스를 ownerRefere
 | 값 | 동작 |
 |-------|----------|
 | `apply`(기본값) | Server-Side Apply(SSA). 필드 매니저를 구분하므로 다른 컨트롤러의 필드를 건드리지 않음 |
-| `merge` | Strategic merge patch. 명시하지 않은 필드는 그대로 둠 |
+| `merge` | JSON merge patch. 명시하지 않은 필드는 그대로 둠 |
 | `replace` | 전체 교체. 템플릿에 없는 필드는 제거 |
 
 ## 레이블과 어노테이션 [#labels-reference]

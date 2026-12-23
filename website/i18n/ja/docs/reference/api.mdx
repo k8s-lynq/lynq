@@ -2,7 +2,7 @@
 title: "API リファレンス"
 seoTitle: "Lynq CRD リファレンス：LynqHub、LynqForm、LynqNode"
 description: "Lynq の CRD リファレンスの入口です。LynqHub、LynqForm、LynqNode の概要、共通の型、ラベルとアノテーション、kubectl のコマンドをまとめています。"
-source: "f4f4b36bf0c6"
+source: "f4f29eb2e893"
 ---
 Lynq は、クラスターに3つの CRD（Custom Resource Definition）を追加します。
 
@@ -50,7 +50,7 @@ DeletionPolicy は、リソースの**作成時**に評価されます。追跡�
 | 値 | 動作 |
 |-------|----------|
 | `apply`（デフォルト） | Server-Side Apply（SSA）。フィールドの所有者を区別し、ほかのコントローラーのフィールドを残す |
-| `merge` | Strategic Merge Patch。指定していないフィールドを残す |
+| `merge` | JSON マージパッチ。指定していないフィールドを残す |
 | `replace` | 全体を置き換える。テンプレートにないフィールドは削除する |
 
 ## ラベルとアノテーション [#labels-reference]

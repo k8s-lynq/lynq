@@ -2,7 +2,7 @@
 title: "Arquitetura"
 seoTitle: "Como o Lynq funciona: arquitetura e reconciliação"
 description: "O Lynq tem um controller por CRD e, por padrão, aplica recursos com server-side apply. Como ele reconcilia, corrige drift e rastreia os recursos."
-source: "43bd5ec3d583"
+source: "53f39627ac0e"
 ---
 O Lynq é formado por três controllers, um para cada CRD, e um motor de apply que, por padrão, grava os recursos com server-side apply. O controller do LynqHub transforma linhas em LynqNodes, e o controller do LynqNode transforma cada LynqNode em recursos.
 
@@ -145,7 +145,7 @@ Com `patchStrategy: merge` ou `replace`, o Lynq altera um recurso existente com 
 
 Os recursos com `creationPolicy: Once` são a exceção: enquanto o recurso existir com a annotation `lynq.sh/created-once`, nenhum dos dois caminhos o reaplica.
 
-O Lynq grava `lynq.sh/applied-hash` e `lynq.sh/apply-start-time` na mesma requisição do recurso, sem outra requisição depois. Por padrão, é um patch de SSA. Para um recurso que já existe, `patchStrategy: merge` envia um merge patch e `replace`, um Update. Com qualquer um dos dois, um recurso novo é gravado com um Create. Como é uma escrita só, o Lynq pode decidir se pula o apply olhando apenas as annotations, sem risco de condição de corrida.
+O Lynq grava `lynq.sh/applied-hash` e `lynq.sh/apply-start-time` na mesma requisição do recurso, sem outra requisição depois. Por padrão, é um patch de SSA. Para um recurso que já existe, `patchStrategy: merge` envia um merge patch e `replace`, um Update. Com qualquer uma dessas duas estratégias, um recurso novo é gravado com um Create. Como é uma escrita só, o Lynq pode decidir se pula o apply olhando apenas as annotations, sem risco de condição de corrida.
 
 ### Rastreamento de recursos [#resource-tracking]
 
