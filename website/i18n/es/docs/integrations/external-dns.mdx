@@ -1,7 +1,8 @@
 ---
 title: "Integración con ExternalDNS"
+seoTitle: "Crear un registro DNS por fila con ExternalDNS"
 description: "Crea y elimina un registro DNS por fila con ExternalDNS y Lynq, en Route53, Cloudflare y otros proveedores."
-source: "050da0dcd4cf"
+source: "55d6801a38c1"
 ---
 Usa ExternalDNS con Lynq para darle a cada fila su propio registro DNS. Lynq crea para la fila un Ingress o un Service con anotaciones, y ExternalDNS crea el registro correspondiente. Cuando Lynq elimina el Ingress o el Service, ExternalDNS elimina el registro si se ejecuta con `policy=sync`. Con `policy=upsert-only` (la que usa más abajo la instalación para Route53), los registros nunca se eliminan.
 

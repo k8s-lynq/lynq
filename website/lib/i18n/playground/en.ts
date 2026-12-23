@@ -8,9 +8,9 @@
  */
 export const en = {
   meta: {
-    title: 'Playground',
+    title: 'Lynq Playground: try Lynq in your browser',
     description:
-      "Run Lynq in your browser: change a customers table with SQL, edit and apply a LynqForm, and watch the LynqNodes follow — every object rendered by Lynq's own engine.",
+      "Run Lynq in your browser: change a customers table with SQL, edit a LynqForm, and see the LynqNodes and objects that Lynq's own rendering engine produces.",
   },
   page: {
     eyebrow: 'Playground',

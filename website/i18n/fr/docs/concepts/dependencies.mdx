@@ -1,7 +1,8 @@
 ---
 title: "Dépendances"
+seoTitle: "Dépendances et ordre d’apply des ressources Kubernetes"
 description: "Ordonnez vos ressources avec un graphe de dépendances : tri topologique, détection des cycles, attente de la readiness et gestion des échecs."
-source: "d1c87e342be7"
+source: "c8de238af9dd"
 ---
 Lynq applique les ressources d’un LynqNode dans l’ordre topologique. `dependIds` déclare cet ordre. `waitForReady`, sur une dépendance, fait attendre les ressources qui en dépendent jusqu’à ce qu’elle soit prête.
 

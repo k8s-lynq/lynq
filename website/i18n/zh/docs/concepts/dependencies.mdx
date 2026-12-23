@@ -1,7 +1,8 @@
 ---
 title: "依赖管理"
+seoTitle: "Kubernetes 资源的依赖关系与应用顺序"
 description: "在 Lynq 中用依赖图定义资源顺序：基于 DAG 的拓扑排序、环检测、就绪等待和失败处理。"
-source: "d1c87e342be7"
+source: "c8de238af9dd"
 ---
 Lynq 按拓扑顺序应用 LynqNode 的资源。`dependIds` 声明先后顺序；如果被依赖的资源设置了 `waitForReady`，依赖它的资源会等到它就绪。
 

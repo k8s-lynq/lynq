@@ -1,7 +1,8 @@
 ---
 title: "Integração com o ExternalDNS"
+seoTitle: "Como criar um registro DNS por linha com ExternalDNS"
 description: "Crie e exclua um registro DNS por linha com o ExternalDNS e o Lynq, no Route53, na Cloudflare e em outros provedores."
-source: "050da0dcd4cf"
+source: "55d6801a38c1"
 ---
 Com o ExternalDNS e o Lynq, cada linha ganha o próprio registro DNS. O Lynq cria um Ingress ou Service com as annotations certas, e o ExternalDNS cria o registro correspondente. Quando o Lynq exclui o Ingress ou Service, o ExternalDNS exclui o registro, desde que rode com `policy=sync`. Com `policy=upsert-only` (usada na instalação com Route53 abaixo), nenhum registro é excluído.
 

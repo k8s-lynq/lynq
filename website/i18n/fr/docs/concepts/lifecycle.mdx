@@ -1,7 +1,8 @@
 ---
 title: "Cycle de vie des ressources"
-description: "Comment Lynq suit les ressources qu’il gère : labels de suivi, marqueurs de ressource orpheline, finalizers, ressources d’un autre namespace et prédicats des watches."
-source: "64760556c8f0"
+seoTitle: "Comment Lynq suit et supprime les ressources Kubernetes"
+description: "Comment Lynq suit ses ressources : labels de suivi, marqueurs de ressource orpheline, finalizers, ressources d’un autre namespace et prédicats des watches."
+source: "f1eff33a747c"
 ---
 Lynq suit les ressources qu’il gère à l’aide de labels, d’annotations, d’`ownerReferences` et de finalizers. Il s’en sert pour les nettoyer, les conserver ou les reprendre en charge, y compris dans d’autres namespaces.
 

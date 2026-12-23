@@ -1,7 +1,8 @@
 ---
 title: "Configuração da fonte de dados"
+seoTitle: "Como conectar PostgreSQL, MySQL ou SQLite ao Lynq"
 description: "Conecte um LynqHub à sua fonte de dados e mapeie colunas para variáveis de template com valueMappings e extraValueMappings."
-source: "a14af3f3ebeb"
+source: "fdfbdd3320a2"
 ---
 A cada `syncInterval` (30 s por padrão), o LynqHub consulta a fonte de dados, lê as linhas ativas e reconcilia os LynqNodes correspondentes. A conexão fica em `spec.source`; o mapeamento de colunas para variáveis de template, em `valueMappings` e `extraValueMappings`.
 
@@ -105,7 +106,7 @@ extraValueMappings:
   maxUsers: max_user_count
 ```
 
-Nos templates, use `{{ .planId }}`, `{{ .region }}` e assim por diante.
+Nos templates, use `{{ .planId }}`, `{{ .region }}` e assim por diante. Todos os valores chegam como string. Para um campo numérico ou booleano, como `replicas`, veja [Conversão de tipos em templates](/docs/guides/typed-values).
 
 ## Exemplos de schema [#schema-examples]
 

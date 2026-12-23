@@ -1,7 +1,8 @@
 ---
 title: "Flux との連携"
+seoTitle: "データベースの行から Flux の Kustomization を作成する"
 description: "Lynq と Flux を組み合わせ、データベースの行ごとに GitRepository と Kustomization を管理して GitOps で運用する方法。"
-source: "63d955e723be"
+source: "8494f5201e1a"
 ---
 Lynq と Flux を組み合わせると、データベースの行ごとに専用の `GitRepository` と `Kustomization` を用意し、行単位で GitOps を運用できます。Lynq は、行が有効になるとこの2つを作成し、無効になると削除します。
 

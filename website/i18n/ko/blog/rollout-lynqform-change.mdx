@@ -1,11 +1,12 @@
 ---
 title: 행 수백 개에 LynqForm 변경을 나눠서 롤아웃하기
-description: spec.rollout.maxSkew를 설정하면 LynqForm을 바꿔도 정해진 수의 LynqNode만 동시에 업데이트합니다. 진행되지 않는 롤아웃은 progressDeadlineSeconds가 지나면 멈춥니다. 실제 클러스터에서 따라 해 봅니다.
+seoTitle: "Kubernetes 템플릿 변경을 나눠서 롤아웃하기"
+description: "spec.rollout.maxSkew로 LynqForm을 바꿀 때 동시에 업데이트할 LynqNode 수를 제한하고, progressDeadlineSeconds로 진행되지 않는 롤아웃을 멈춥니다."
 date: 2026-12-08
 author: Lynq Team
 kind: tutorial
 tags: [rollout, operations]
-source: "166f65dc4afa"
+source: "3550fbbc024d"
 ---
 {/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "rollout") */}
 

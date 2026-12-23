@@ -2,7 +2,7 @@
 title: "Um banco de dados por cliente com Crossplane"
 seoTitle: "Banco de dados por tenant com Kubernetes e Crossplane"
 description: "Crie um banco de dados na nuvem (AWS RDS) dedicado a cada cliente, com Lynq e Crossplane, a partir de uma linha do banco."
-source: "ec4b49a62950"
+source: "5ae1291e15ba"
 ---
 <ExampleStage id="start" />
 
@@ -337,7 +337,7 @@ kubectl get deployment acme-corp-app -n node-acme-corp
 
 - Criar o RDS leva de 15 a 30 minutos. Defina `timeoutSeconds: 1800` no recurso `rds-instance`; com o timeout padrão de 300 s, o Lynq considera que o recurso falhou antes de a instância ficar pronta.
 - Com `creationPolicy: Once`, o Lynq nunca reaplica o `RDSInstance`, mesmo que `db_instance_class` mude. Para redimensionar uma instância, faça a mudança no console da AWS ou pelo Crossplane.
-- A AWS limita o número de instâncias RDS por conta em cada região. Confira seu limite antes de adicionar muitos clientes.
+- A AWS limita o número de instâncias RDS por conta em cada região. Confira seu limite antes de adicionar muitos clientes. Para dar a cada cliente um banco em uma única instância compartilhada, veja [Crossplane full-stack em produção](/docs/integrations/crossplane-fullstack).
 - Rode as migrations de schema em um [hook de ciclo de vida](/docs/concepts/lifecycle-hooks) `preApply`. Ele roda antes de cada nova revisão ser aplicada, então a aplicação nunca sobe com um schema antigo. Na primeira revisão de um LynqNode, a instância RDS e o Secret de conexão ainda não existem: referencie o Secret com `optional: true` e faça o Job terminar com exit 0 se ele estiver vazio. Crie o primeiro schema em um hook `postApply`, que roda quando todos os recursos, incluindo a instância, estão Ready.
 
 ## Veja também [#see-also]

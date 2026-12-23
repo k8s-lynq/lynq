@@ -1,7 +1,8 @@
 ---
 title: "Montée de version"
-description: "Montez Lynq de version avec Helm ou avec des manifestes (Kustomize, kubectl) : les étapes, les vérifications avant et après, le retour arrière et ce qui change de la 1.2.0 à la 1.3.1."
-source: "0d687488c207"
+seoTitle: "Montée de version de Lynq avec Helm, Kustomize ou kubectl"
+description: "Montée de version de Lynq avec Helm, Kustomize ou kubectl : les étapes, les vérifications avant et après, le retour arrière et ce qui change selon la version."
+source: "900384b69399"
 ---
 Une montée de version remplace deux choses : les trois CRD et le Deployment du contrôleur. Vos LynqHubs, LynqForms et LynqNodes restent en place, tout comme les ressources créées par les LynqNodes. Le nouveau contrôleur les reprend et les réconcilie. La plupart n’ont pas à être réappliquées, car leur `lynq.sh/applied-hash` correspond toujours.
 
@@ -138,7 +139,7 @@ images:
     newTag: 1.3.1
 ```
 
-À partir de la 1.3.0, `config/default` n’utilise plus cert-manager. Pour le garder, indiquez `config/certmanager` à la place.
+À partir de la 1.3.0, `config/default` n’utilise plus cert-manager. Pour le garder, indiquez `config/certmanager` à la place. [Lynq n’a plus besoin de cert-manager](/blog/lynq-without-cert-manager) explique comment migrer une installation existante.
 
 Si vous avez modifié le Deployment en place avec `kubectl edit` (options, ressources, réplicas), reportez ces changements dans l’overlay sous forme de `patches`. Sinon, `kubectl apply` rétablit les valeurs du manifeste.
 

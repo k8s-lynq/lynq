@@ -1,7 +1,8 @@
 ---
 title: "Upgrade"
-description: "Como atualizar o Lynq com Helm ou com manifestos (Kustomize, kubectl): o passo a passo, o que conferir antes e depois, como fazer rollback e o que muda da 1.2.0 até a 1.3.1."
-source: "0d687488c207"
+seoTitle: "Como atualizar o Lynq com Helm, Kustomize ou kubectl"
+description: "Como atualizar o Lynq com Helm, Kustomize ou kubectl: o passo a passo, o que conferir antes e depois, como fazer rollback e o que muda entre versões."
+source: "900384b69399"
 ---
 Um upgrade troca duas coisas: os três CRDs e o Deployment do controller. Seus LynqHubs, LynqForms e LynqNodes ficam onde estão, assim como os recursos que os LynqNodes criaram. O novo controller assume tudo e reconcilia. A maioria dos recursos nem precisa ser reaplicada, porque o `lynq.sh/applied-hash` continua igual.
 
@@ -138,7 +139,7 @@ images:
     newTag: 1.3.1
 ```
 
-A partir da 1.3.0, o `config/default` não usa o cert-manager. Para mantê-lo, use `config/certmanager` no lugar.
+A partir da 1.3.0, o `config/default` não usa o cert-manager. Para mantê-lo, use `config/certmanager` no lugar. [O Lynq não precisa mais do cert-manager](/blog/lynq-without-cert-manager) explica como migrar uma instalação existente.
 
 Se você alterou o Deployment direto no cluster (flags, recursos, réplicas) com `kubectl edit`, leve essas mudanças para o overlay como `patches`. Senão, o `kubectl apply` volta tudo para os valores do manifesto.
 

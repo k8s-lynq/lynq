@@ -1,7 +1,8 @@
 ---
 title: "Por que o Lynq"
-description: "O Lynq transforma cada linha ativa do seu banco em um conjunto de recursos do Kubernetes e mantém tudo sincronizado. Que problema ele resolve, quando faz sentido e o que ele não faz."
-source: "e2201e9c0979"
+seoTitle: "Quando criar recursos do Kubernetes a partir do banco"
+description: "O Lynq mantém um conjunto de recursos do Kubernetes sincronizado com cada linha ativa do seu banco. O que ele resolve, quando faz sentido e o que não faz."
+source: "b5f470743bc0"
 ---
 
 {/* Written from website/POSITIONING.md. Limits verified against api/v1 and internal/datasource. */}
@@ -39,6 +40,8 @@ UPDATE customers SET active = FALSE WHERE id = 'delta';                         
 ```
 
 Os controllers e o loop de reconciliação estão em [Arquitetura](/docs/concepts/how-it-works).
+
+[Um ambiente Kubernetes para cada cliente do seu SaaS](/blog/kubernetes-environment-per-customer) mostra essas etapas em um cluster real, do cadastro ao cancelamento.
 
 ## Quando o Lynq faz sentido? [#when-is-lynq-a-good-fit]
 

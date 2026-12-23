@@ -56,6 +56,7 @@ Kinds are never translated or written in katakana (ポッド, デプロイメン
 | row / active row / inactive row | 行 / 有効な行 / 無効な行 | 列, アクティブ行, レコード (unless SQL record) |
 | activate / deactivate | 有効にする / 無効にする | アクティベートする |
 | column / table / view | 列 / テーブル / ビュー | カラム |
+| the Playground runs a SQLite table | SQLite がブラウザのタブで動きます | テーブルが動く |
 | stack, resource set | リソース一式; 顧客の環境 in a story | スタック, リソースセット |
 | template / blueprint | テンプレート / ひな形 | 雛型, ブループリント |
 | resource / child resource | リソース / 子リソース | 資源 |

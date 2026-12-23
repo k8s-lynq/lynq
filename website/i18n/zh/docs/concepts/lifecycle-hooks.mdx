@@ -1,7 +1,8 @@
 ---
 title: "生命周期钩子"
+seoTitle: "在变更前后运行 Kubernetes Job"
 description: "在应用 LynqNode 的变更前后，或清理资源的前后运行 Job：执行数据库迁移、冒烟测试，或清理集群外的状态。"
-source: "9c07e23d9477"
+source: "2fda00722e65"
 ---
 生命周期钩子从 Lynq 1.2.1 起提供，是 LynqForm 在 LynqNode 生命周期的某个时间点运行的 Job：应用变更之前（`preApply`）、就绪之后（`postApply`），以及删除前后（`preDelete`、`postDelete`）。单靠 Kubernetes 资源表达不了的工作，可以交给钩子：更新镜像前迁移数据库结构，用冒烟测试决定滚动更新能否继续，或者在停用、删除一行时移除数据库分支、DNS 记录或账号。
 

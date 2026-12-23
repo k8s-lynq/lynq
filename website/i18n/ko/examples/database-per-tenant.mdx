@@ -2,7 +2,7 @@
 title: "Crossplane으로 만드는 LynqNode별 데이터베이스"
 seoTitle: "Kubernetes와 Crossplane으로 테넌트별 데이터베이스 만들기"
 description: "Lynq와 Crossplane으로 데이터베이스 행마다 전용 클라우드 데이터베이스(AWS RDS)를 만듭니다."
-source: "ec4b49a62950"
+source: "5ae1291e15ba"
 ---
 <ExampleStage id="start" />
 
@@ -337,7 +337,7 @@ kubectl get deployment acme-corp-app -n node-acme-corp
 
 - RDS를 프로비저닝하는 데 15~30분이 걸립니다. `rds-instance` 리소스에 `timeoutSeconds: 1800`을 지정하세요. 지정하지 않으면 기본 제한 시간인 300초가 적용되어, 인스턴스가 준비되기 전에 Lynq가 실패로 처리합니다.
 - `creationPolicy: Once`이면 `db_instance_class`가 바뀌어도 Lynq는 `RDSInstance`를 다시 적용하지 않습니다. 인스턴스 크기는 AWS 콘솔이나 Crossplane에서 바꾸세요.
-- AWS 계정에는 리전별 RDS 인스턴스 수 한도가 있습니다. LynqNode를 많이 늘리기 전에 한도를 확인하세요.
+- AWS 계정에는 리전별 RDS 인스턴스 수 한도가 있습니다. LynqNode를 많이 늘리기 전에 한도를 확인하세요. 인스턴스 하나를 공유하고 고객마다 데이터베이스만 따로 만들려면 [Crossplane 풀스택 따라 하기](/docs/integrations/crossplane-fullstack)를 참고하세요.
 - 스키마 마이그레이션은 `preApply` [라이프사이클 훅](/docs/concepts/lifecycle-hooks)에서 실행하세요. 새 리비전을 적용하기 전에 실행되므로 앱이 이전 스키마로 시작하는 일이 없습니다. 단, 첫 리비전에는 RDS 인스턴스도 접속 정보 Secret도 아직 없습니다. Secret을 `optional: true`로 참조하고, 값이 비어 있으면 종료 코드 0으로 끝내세요. 첫 스키마는 `postApply` 훅에서 만드세요. 이 훅은 인스턴스를 포함한 모든 리소스가 Ready가 된 뒤에 실행됩니다.
 
 ## 함께 보기 [#see-also]

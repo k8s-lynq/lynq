@@ -1,8 +1,8 @@
 ---
-title: "Datenbank pro Node mit Crossplane"
+title: "Datenbank pro LynqNode mit Crossplane"
 seoTitle: "Datenbank pro Tenant mit Kubernetes und Crossplane"
-description: "Mit Lynq und Crossplane bekommt jeder Node seine eigene Cloud-Datenbank (AWS RDS), gesteuert über eine Datenbankzeile."
-source: "ec4b49a62950"
+description: "Mit Lynq und Crossplane bekommt jeder LynqNode seine eigene Cloud-Datenbank (AWS RDS), gesteuert über eine Datenbankzeile."
+source: "5ae1291e15ba"
 ---
 <ExampleStage id="start" />
 
@@ -337,7 +337,7 @@ kubectl get deployment acme-corp-app -n node-acme-corp
 
 - RDS braucht 15 bis 30 Minuten. Setze an der Ressource `rds-instance` deshalb `timeoutSeconds: 1800`. Sonst gilt sie nach dem Standard-Timeout von 300 s als fehlgeschlagen, bevor die Instanz fertig ist.
 - Mit `creationPolicy: Once` wendet Lynq die `RDSInstance` nie wieder an, auch wenn sich `db_instance_class` ändert. Die Größe der Instanz änderst du in der AWS-Konsole oder über Crossplane.
-- AWS begrenzt die Zahl der RDS-Instanzen pro Account und Region. Prüfe dein Limit, bevor du viele Nodes anlegst.
+- AWS begrenzt die Zahl der RDS-Instanzen pro Account und Region. Prüfe dein Limit, bevor du viele LynqNodes anlegst. Soll stattdessen jeder Kunde eine eigene Datenbank auf einer gemeinsamen Instanz bekommen, siehe [Crossplane: der komplette Stack](/docs/integrations/crossplane-fullstack).
 - Führe Schemamigrationen in einem [Lifecycle-Hook](/docs/concepts/lifecycle-hooks) vom Typ `preApply` aus. Er läuft vor jeder neuen Revision, die Anwendung startet also nie mit einem alten Schema. Bei der ersten Revision eines Nodes gibt es die RDS-Instanz und ihr Verbindungs-Secret noch nicht: Binde das Secret mit `optional: true` ein und beende den Job mit Exit-Code 0, wenn es leer ist. Das erste Schema legst du in einem `postApply`-Hook an. Er läuft, sobald alle Ressourcen samt Instanz Ready sind.
 
 ## Siehe auch [#see-also]

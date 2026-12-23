@@ -1,7 +1,8 @@
 ---
 title: "Fehlerbehebung"
-description: "Probleme mit Lynq nach Symptom eingrenzen: TLS-Fehler, fehlgeschlagene Hub-Syncs, Nodes ohne Ressourcen, Probleme beim Anlegen und Löschen sowie Performance."
-source: "486a16e294cf"
+seoTitle: "Lynq-Fehler beheben: Sync, Webhook und Templates"
+description: "Lynq-Probleme nach Symptom eingrenzen: TLS-Fehler, fehlgeschlagene Hub-Syncs, LynqNodes ohne Ressourcen, Probleme beim Anlegen und Löschen, Performance."
+source: "92923d5468bf"
 ---
 Such den Abschnitt, der zu deinem Problem passt, und geh seine Schritte durch.
 
@@ -230,6 +231,8 @@ Eine abhängige Ressource ist in einem von zwei Zuständen:
 Ein Node ist nicht schon deshalb Degraded, weil er noch nicht Ready ist. Solange Ressourcen ausgerollt werden oder sich von verlorenen Pods erholen, bleibt `Degraded` auf `False` (Reason `Healthy`). Läuft ein Hook, meldet der Node `Ready=False` mit dem Reason `HookRunning` und `Degraded=False`.
 
 Bei `Degraded=True` muss jemand eingreifen: Ressourcen sind fehlgeschlagen oder haben einen Konflikt, ein Lifecycle-Hook ist gescheitert (`HookFailed`), oder es gibt einen Fehler bei Templates, Variablen oder Abhängigkeiten. Ist ein Node 15 Minuten lang nicht Ready, feuert der Alert `LynqNodeNotReady` und nicht `LynqNodeDegraded`. Den Degraded-Reason `ResourcesNotReady` gibt es nicht mehr.
+
+Was jeder Reason bedeutet und was zu tun ist, steht unter [LynqNode: Gründe in den Conditions](/docs/reference/conditions). [LynqNode ist Degraded: Fehler finden und beheben](/blog/debug-degraded-lynqnode) zeigt auf einem echten Cluster, wie du einen Tippfehler im Template, einen Feldkonflikt und ein fehlendes Image findest und behebst.
 
 ```bash
 kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'

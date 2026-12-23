@@ -1,7 +1,8 @@
 ---
 title: "Datenquelle konfigurieren"
+seoTitle: "PostgreSQL, MySQL oder SQLite mit Lynq verbinden"
 description: "Einen LynqHub mit deiner Datenquelle verbinden und Spalten über valueMappings und extraValueMappings auf Template-Variablen abbilden."
-source: "a14af3f3ebeb"
+source: "fdfbdd3320a2"
 ---
 Ein LynqHub fragt die Datenquelle im Abstand von `syncInterval` ab (standardmäßig 30 s), liest die aktiven Zeilen und gleicht die LynqNodes damit ab. Die Verbindung steht in `spec.source`. In `valueMappings` und `extraValueMappings` legst du fest, welche Spalte zu welcher Template-Variablen wird.
 
@@ -107,7 +108,7 @@ extraValueMappings:
   maxUsers: max_user_count
 ```
 
-Im Template schreibst du dann `{{ .planId }}`, `{{ .region }}` und so weiter.
+Im Template schreibst du dann `{{ .planId }}`, `{{ .region }}` und so weiter. Alle Werte kommen als String an. Für Zahlen- und Boolean-Felder wie `replicas` siehe [Typumwandlung in Templates](/docs/guides/typed-values).
 
 ## Beispiele für Tabellen [#schema-examples]
 

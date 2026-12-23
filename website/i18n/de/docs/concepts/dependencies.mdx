@@ -1,7 +1,8 @@
 ---
 title: "Abhängigkeiten"
-description: "In welcher Reihenfolge Lynq Ressourcen anwendet: Abhängigkeitsgraph (DAG) mit topologischer Sortierung, Erkennung von Zyklen, Warten auf Readiness und Verhalten bei Fehlern."
-source: "d1c87e342be7"
+seoTitle: "Abhängigkeiten und Reihenfolge von Kubernetes-Ressourcen"
+description: "In welcher Reihenfolge Lynq Ressourcen anwendet: Abhängigkeitsgraph, topologische Sortierung, Erkennung von Zyklen, Warten auf Readiness, Verhalten bei Fehlern."
+source: "c8de238af9dd"
 ---
 Lynq wendet die Ressourcen eines LynqNodes in topologischer Reihenfolge an. Die Reihenfolge legst du mit `dependIds` fest. Hat eine Abhängigkeit `waitForReady`, warten die abhängigen Ressourcen, bis sie Ready ist.
 

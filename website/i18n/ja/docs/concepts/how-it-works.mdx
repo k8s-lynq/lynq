@@ -2,7 +2,7 @@
 title: "アーキテクチャ"
 seoTitle: "Lynq の仕組み：アーキテクチャとリコンサイル"
 description: "Lynq は CRD ごとにコントローラーを1つ動かし、デフォルトでは Server-Side Apply でリソースを適用します。リコンサイル、ドリフトの修正、リソースの追跡の仕組みを説明します。"
-source: "a1bcac118c69"
+source: "43bd5ec3d583"
 ---
 Lynq は、3つのコントローラーと適用エンジンでできています。コントローラーは CRD ごとに1つあり、適用エンジンはデフォルトで Server-Side Apply を使ってリソースを書き込みます。LynqHub コントローラーが行から LynqNode を作り、LynqNode コントローラーが LynqNode からリソースを作ります。
 
@@ -41,7 +41,7 @@ flowchart LR
 | **LynqForm** | 行ごとに作成するリソースのひな形 | 有効な LynqNode ごとに Deployment と Service |
 | **LynqNode** | 1つの行と1つの LynqForm に対応するインスタンス | `acme-corp-web-app` → Kubernetes リソース5個 |
 
-**名前の付け方**：LynqNode CR の名前は `{uid}-{form-name}` です。有効な行が3行（`acme`、`beta`、`corp`）、LynqForm が2個（`web-app`、`worker`）なら、`acme-web-app`、`acme-worker`、`beta-web-app`、`beta-worker`、`corp-web-app`、`corp-worker` の6個ができます。
+**名前の付け方**：LynqNode CR の名前は `{uid}-{form-name}` です。有効な行が3行（`acme`、`beta`、`corp`）、LynqForm が2個（`web-app`、`worker`）なら、`acme-web-app`、`acme-worker`、`beta-web-app`、`beta-worker`、`corp-web-app`、`corp-worker` の6個ができます。ファイナライザー、リビジョン、DAG など、このあとに出てくる用語は[用語集](/docs/concepts/glossary)で説明しています。
 
 ## リコンサイルの流れ [#reconciliation-flow]
 
@@ -143,7 +143,9 @@ LynqNode の作成・更新時、watch が子リソースの変更を検知し�
 1. **監視による修正（すぐに反応）**：`metadata.generation` か、`lynq.sh/*` 以外のアノテーションが変わると、子リソースを監視している `Owns()` が反応します。外部からの編集で `lynq.sh/applied-hash` も変わったか消えていれば、次のリコンサイルでハッシュの違いを見つけ、適用し直します。`applied-hash` がそのままなら適用はスキップされ、次の経路で直します。
 2. **定期的な強制再適用（約10分ごと、`lastFullReconcileAt` で判定）**：`ForceReapplyInterval` ごとに、スキップ判定を省いて、すべての子リソースを適用し直します。`applied-hash` を変えずに行われた外部からの編集も、ここで直ります。
 
-`lynq.sh/applied-hash` と `lynq.sh/apply-start-time` は、リソース本体と同じ SSA または Update のリクエストで書き込み、後から MergePatch を送ることはありません。書き込みが1回で済むので、アノテーションだけでスキップを判定しても、競合状態が起きません。
+`creationPolicy: Once` のリソースは例外です。`lynq.sh/created-once` アノテーションの付いたリソースが存在する間は、どちらの経路でも適用し直しません。
+
+`lynq.sh/applied-hash` と `lynq.sh/apply-start-time` は、リソース本体と同じリクエストで書き込み、後から別のリクエストを送ることはありません。デフォルトでは SSA のパッチです。既存のリソースには、`patchStrategy: merge` ならマージパッチ、`replace` なら Update を送ります。この2つの方式で新しいリソースを作るときは Create を送ります。書き込みが1回で済むので、アノテーションだけでスキップを判定しても、競合状態が起きません。
 
 ### リソースの追跡 [#resource-tracking]
 

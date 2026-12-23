@@ -143,7 +143,7 @@ export type CompareMatrix = z.infer<typeof compareMatrix>;
 export const compare = defineCollections({
   type: 'doc',
   dir: 'content/compare',
-  schema: pageSchema.extend({ draft: z.boolean().default(false), matrix: compareMatrix }),
+  schema: titledSchema.extend({ draft: z.boolean().default(false), matrix: compareMatrix }),
   mdxOptions,
   postprocess: { includeProcessedMarkdown: true },
 });
@@ -152,7 +152,7 @@ export const compareTr = defineCollections({
   type: 'doc',
   dir: 'i18n',
   files: ['*/compare/*.mdx'],
-  schema: pageSchema.extend({ draft: z.boolean().default(false), matrix: compareMatrix, ...translated }),
+  schema: titledSchema.extend({ draft: z.boolean().default(false), matrix: compareMatrix, ...translated }),
   mdxOptions,
   postprocess: { includeProcessedMarkdown: true },
 });

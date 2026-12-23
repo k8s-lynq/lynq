@@ -1,7 +1,8 @@
 ---
 title: "配置数据源"
+seoTitle: "将 PostgreSQL、MySQL 或 SQLite 连接到 Lynq"
 description: "将 LynqHub 连接到数据源，并用 valueMappings 和 extraValueMappings 把列映射为模板变量。"
-source: "a14af3f3ebeb"
+source: "fdfbdd3320a2"
 ---
 LynqHub 按 `syncInterval`（默认 30 秒）轮询数据源，读取启用的行，并调谐对应的 LynqNode。数据源连接在 `spec.source` 中配置，列与模板变量的映射在 `valueMappings` 和 `extraValueMappings` 中配置。
 
@@ -105,7 +106,7 @@ extraValueMappings:
   maxUsers: max_user_count
 ```
 
-在模板中用 `{{ .planId }}`、`{{ .region }}` 等读取。
+在模板中用 `{{ .planId }}`、`{{ .region }}` 等读取。所有值都是字符串。要用于 `replicas` 这样的数值字段或布尔字段，见[模板类型转换](/docs/guides/typed-values)。
 
 ## 表结构示例 [#schema-examples]
 

@@ -23,7 +23,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   if (!c) notFound();
   const path = `/compare/${slug}`;
   return {
-    title: c.page.title,
+    title: c.page.seoTitle ?? c.page.title,
     description: c.page.description,
     alternates: alternates(path),
     ...shareMetadata({ path: `/og/compare/${c.slug}/image.png`, title: c.page.title, canonical: path, locale, article: {} }),

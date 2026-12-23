@@ -1,6 +1,7 @@
 ---
 title: "lynq render (CLI)"
-description: "Render a LynqForm against rows from a CSV or JSON file and print the objects Lynq would apply, without a cluster or a database. Uses the same rendering code as the controllers."
+seoTitle: "lynq render: preview a LynqForm without a cluster"
+description: "Render a LynqForm against rows from a CSV or JSON file and print the objects Lynq would apply, without a cluster or a database."
 ---
 `lynq render` prints what Lynq would create for each active row: the objects, in apply order, after every template is filled in. It needs no cluster and no database, and it runs the same rendering code as the controllers (`internal/render`), so its output and its errors are what a LynqNode would get.
 

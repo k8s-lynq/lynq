@@ -54,7 +54,8 @@ the social title only.
 - It promises only what the page delivers, and does not contradict the H1.
 - "per tenant" is allowed in the titles of examples and blog posts only (POSITIONING.md).
 - A `description` stays within 160 characters, so search results show it whole.
-- Each translation has its own `seoTitle`: what a person searches for in that language.
+- Each translation has its own `seoTitle`: what a person searches for in that language. A translation
+  may also have one when the English page has none, because its own title is too long.
 
 ## Page shapes
 

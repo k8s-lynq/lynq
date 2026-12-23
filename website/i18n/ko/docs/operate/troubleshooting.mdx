@@ -1,7 +1,8 @@
 ---
 title: "문제 해결"
+seoTitle: "Lynq 문제 해결: 동기화, 웹훅, 템플릿 오류"
 description: "TLS 오류, LynqHub 동기화 실패, 만들어지지 않는 LynqNode, 리소스 라이프사이클 문제, 성능 저하까지 증상별로 Lynq 문제를 진단하는 방법."
-source: "486a16e294cf"
+source: "92923d5468bf"
 ---
 증상에 맞는 항목을 찾아 순서대로 진단하세요.
 
@@ -230,6 +231,8 @@ kubectl get lynqnode <name> -o jsonpath='{.status.skippedResources}'
 Ready가 아니라고 해서 Degraded인 것은 아닙니다. 리소스가 롤아웃 중이거나 사라진 Pod를 복구하는 동안 `Degraded`는 `False`(사유 `Healthy`)로 유지됩니다. 훅이 실행 중일 때는 `Ready=False`(사유 `HookRunning`), `Degraded=False`입니다.
 
 `Degraded=True`는 사람이 조치해야 한다는 뜻입니다. 리소스가 실패하거나 충돌했거나, 라이프사이클 훅이 실패했거나(`HookFailed`), 템플릿, 변수, 의존성에 오류가 있을 때입니다. Ready가 아닌 상태가 이어지면 `LynqNodeDegraded`가 아니라 `LynqNodeNotReady` 알림(`Ready`가 15분 동안 False)이 발생합니다. Degraded 사유 `ResourcesNotReady`는 더 이상 나오지 않습니다.
+
+사유별 의미와 대처 방법은 [LynqNode 컨디션 사유](/docs/reference/conditions)에 있습니다. [Degraded 상태인 LynqNode를 디버깅하는 방법](/blog/debug-degraded-lynqnode)에서는 템플릿 오타, 필드 충돌, 존재하지 않는 이미지 문제를 실제 클러스터에서 찾아 해결합니다.
 
 ```bash
 kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'

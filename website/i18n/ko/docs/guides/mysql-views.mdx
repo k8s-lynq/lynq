@@ -1,7 +1,8 @@
 ---
 title: "데이터소스 뷰"
+seoTitle: "MySQL 뷰로 Lynq가 읽을 행 만들기"
 description: "Lynq에 맞는 MySQL VIEW를 만드는 패턴입니다. 상태 문자열 변환, 컬럼 결합, 행 필터링, 계산 컬럼 추가와 배포 전 확인 방법을 다룹니다."
-source: "b82953ac92be"
+source: "a623d85b75c5"
 ---
 스키마가 Lynq에 필요한 컬럼과 맞지 않으면, 데이터소스에 데이터를 변환하는 뷰를 만드세요. 허브의 `table`에 뷰 이름을 적으면 Lynq는 원본 테이블 대신 뷰를 읽습니다. 예제는 MySQL 문법으로 썼습니다. PostgreSQL이나 SQLite에서도 똑같이 `table`에 뷰 이름을 적으면 됩니다. PostgreSQL이라면 `schema`에 뷰가 있는 스키마도 적으세요.
 

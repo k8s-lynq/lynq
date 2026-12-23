@@ -1,7 +1,8 @@
 ---
 title: "Intégrer ExternalDNS"
+seoTitle: "Créer un enregistrement DNS par ligne avec ExternalDNS"
 description: "Créez et supprimez un enregistrement DNS par ligne avec ExternalDNS et Lynq, sur Route53, Cloudflare et d’autres fournisseurs."
-source: "050da0dcd4cf"
+source: "55d6801a38c1"
 ---
 Associez ExternalDNS à Lynq pour donner à chaque ligne son propre enregistrement DNS. Lynq crée un Ingress ou un Service annoté, et ExternalDNS crée l’enregistrement correspondant. Quand Lynq supprime l’Ingress ou le Service, ExternalDNS supprime l’enregistrement s’il tourne avec `policy=sync`. Avec `policy=upsert-only` (le réglage de l’installation Route53 ci-dessous), aucun enregistrement n’est jamais supprimé.
 

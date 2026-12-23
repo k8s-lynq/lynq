@@ -1,5 +1,6 @@
 ---
 title: "5 Fehler im Kubernetes-Lifecycle und die Lynq-Policies dagegen"
+seoTitle: "5 Fehler im Lebenszyklus von Kubernetes-Ressourcen"
 description: "Fünf Probleme, die auftauchen, wenn du Hunderte ähnliche Kubernetes-Ressourcen verwaltest, und die Lynq-Policy, die jedes davon verhindert."
 date: 2025-12-18
 author: Tim Kang
@@ -7,7 +8,7 @@ tags:
   - Policies
   - Resource Lifecycle
   - Kubernetes
-source: "300992aeb1a2"
+source: "0b557b0c0aa1"
 ---
 Ein paar Kubernetes-Ressourcen lassen sich gut von Hand verwalten. Sind es aber Hunderte, die sich alle ähneln, etwa in einer Multi-Tenant-SaaS-Plattform, geht auf einmal Unerwartetes kaputt.
 
@@ -314,7 +315,7 @@ Mit `maxSkew: 10` aktualisiert Lynq höchstens 10 Nodes gleichzeitig. Der nächs
 
 **Faustregel:** Fang mit 5–10 % aller Nodes an. Bei 500 Nodes lässt dir `maxSkew: 25-50` genug Zeit, Probleme zu bemerken, bevor alle aktualisiert sind.
 
-Wie wir maxSkew gebaut haben und auf welche Grenzfälle wir dabei gestoßen sind, steht in [maxSkew implementieren: Viele Nodes sicher aktualisieren](/blog/maxskew-implementation-lessons).
+Wie wir maxSkew gebaut haben und auf welche Grenzfälle wir dabei gestoßen sind, steht in [maxSkew implementieren: viele LynqNodes sicher aktualisieren](/blog/maxskew-implementation-lessons).
 
 ## Die fünf Policies im Überblick [#the-five-policies-summary]
 

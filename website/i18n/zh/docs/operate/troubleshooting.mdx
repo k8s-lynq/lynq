@@ -1,7 +1,8 @@
 ---
 title: "故障排查"
+seoTitle: "Lynq 故障排查：同步、Webhook 与模板错误"
 description: "按现象诊断 Lynq 的问题：TLS 错误、LynqHub 同步失败、LynqNode 没有创建、资源生命周期问题和性能问题。"
-source: "486a16e294cf"
+source: "92923d5468bf"
 ---
 找到与你遇到的现象对应的章节，按步骤诊断。
 
@@ -230,6 +231,8 @@ kubectl get lynqnode <name> -o jsonpath='{.status.skippedResources}'
 未就绪不等于 Degraded。资源正在更新或正在恢复丢失的 Pod 时，`Degraded` 仍为 `False`（原因 `Healthy`）。钩子正在运行时，`Ready=False`，原因为 `HookRunning`，同样是 `Degraded=False`。
 
 `Degraded=True` 说明需要人工处理：资源失败或冲突、生命周期钩子失败（`HookFailed`），或者模板、变量、依赖出错。LynqNode 一直未就绪时，触发的是 `LynqNodeNotReady` 告警（`Ready` 为 False 持续 15 分钟），而不是 `LynqNodeDegraded`。Degraded 的原因中已不再有 `ResourcesNotReady`。
+
+每个原因的含义和处理方法见 [LynqNode condition 原因](/docs/reference/conditions)。[排查 Degraded 状态的 LynqNode](/blog/debug-degraded-lynqnode)在真实集群上演示如何找到并修复模板写错、字段冲突和镜像不存在这三种问题。
 
 ```bash
 kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'

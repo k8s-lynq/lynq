@@ -1,11 +1,12 @@
 ---
 title: "Ein latest-Image aus der CI schrittweise an alle Tenants ausrollen, ohne das Tag zu ändern"
-description: "Die CI pusht ein neues latest und setzt dann spec.rollout.restartedAt in der LynqForm. Lynq startet höchstens maxSkew Tenants gleichzeitig neu und hält an, wenn einer nicht Ready wird."
+seoTitle: "latest-Image aus der CI schrittweise neu ausrollen"
+description: "Setze nach dem latest-Push spec.rollout.restartedAt. Lynq startet Deployments von bis zu maxSkew Tenants zugleich neu und hält an, wenn eins nicht Ready wird."
 date: 2026-12-09
 author: Lynq Team
 kind: tutorial
 tags: [rollout, operations, ci]
-source: "0cc5a348962d"
+source: "1ab637705248"
 ---
 {/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "restart") */}
 

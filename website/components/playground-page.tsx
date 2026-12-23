@@ -7,6 +7,7 @@ import { arrivalScript } from '@/components/repl/arrival';
 import { locales, localeInfo, localePath, type Locale } from '@/lib/i18n/config';
 import { playgroundMessages, workbenchMessages } from '@/lib/i18n/playground';
 import { datasets, formPresets, replProps, rowsSql, tableSnapshot } from '@/lib/rendered';
+import { PLAYGROUND_CARD, shareMetadata } from '@/lib/og-metadata';
 import { siteUrl } from '@/lib/shared';
 
 const PATH = '/playground';
@@ -23,7 +24,7 @@ export function playgroundMetadata(locale: Locale): Metadata {
         'x-default': `${siteUrl}${PATH}`,
       },
     },
-    openGraph: { locale: localeInfo[locale].tag.replace('-', '_') },
+    ...shareMetadata({ path: PLAYGROUND_CARD.path, title: m.title, canonical: PATH, locale }),
   };
 }
 

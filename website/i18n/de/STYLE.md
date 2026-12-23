@@ -86,7 +86,8 @@ Product names stay open: "Lynq Dashboard", "Lynq Operator" (genitive "des Lynq O
 | conflict / conflicted | Konflikt / hat einen Konflikt | konfliktbehaftet, in Konflikt stehend |
 | datasource | Datenquelle | Datasource in prose |
 | customer / tenant | Kunde / Tenant (only for the multi-tenancy concept) | Mieter, Mandant |
-| node | LynqNode; "Node" if clear. Machines: Kubernetes-Node | Knoten |
+| node | LynqNode; "Node" if clear, but always LynqNode in a title, `seoTitle` or `description`. Machines: Kubernetes-Node | Knoten; "pro Node" in a search result (reads as a machine) |
+| the Playground runs a SQLite table | der Playground bringt eine SQLite-Tabelle in den Browser | eine Tabelle läuft |
 | hook | Hook, Lifecycle-Hook | Haken |
 | delete hook | Delete-Hook | Lösch-Hook |
 | policy | Policy, Policies | Richtlinie |

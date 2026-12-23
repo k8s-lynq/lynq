@@ -1,5 +1,6 @@
 ---
 title: "Datasource Views"
+seoTitle: "Use a MySQL view to shape the rows Lynq reads"
 description: "MySQL VIEW patterns for Lynq: transform status strings, combine columns, filter rows, add computed fields, and verify your VIEW before deployment."
 ---
 When your schema does not match the columns Lynq expects, create a view in your datasource that transforms the data. Set the hub's `table` to the view name, and Lynq reads the view's output instead of the raw table. The examples use MySQL syntax. A PostgreSQL or SQLite LynqHub reads a view the same way: set `table` to the view name (and, for PostgreSQL, `schema` to the schema that holds it).

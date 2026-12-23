@@ -1,11 +1,12 @@
 ---
 title: "Eine LynqForm-Änderung schrittweise an Hunderte Zeilen ausrollen"
-description: "Mit spec.rollout.maxSkew aktualisiert eine LynqForm-Änderung nur so viele LynqNodes gleichzeitig, wie du erlaubst. progressDeadlineSeconds stoppt einen Rollout, der hängt. Auf einem echten Cluster durchgespielt."
+seoTitle: "Kubernetes-Template-Änderungen schrittweise ausrollen"
+description: "spec.rollout.maxSkew begrenzt, wie viele LynqNodes eine LynqForm-Änderung gleichzeitig aktualisiert. progressDeadlineSeconds stoppt einen Rollout, der hängt."
 date: 2026-12-08
 author: Lynq Team
 kind: tutorial
 tags: [rollout, operations]
-source: "166f65dc4afa"
+source: "3550fbbc024d"
 ---
 {/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "rollout") */}
 

@@ -2,7 +2,7 @@
 title: "아키텍처"
 seoTitle: "Lynq 동작 방식: 아키텍처와 reconcile"
 description: "Lynq는 CRD마다 컨트롤러를 하나씩 실행하고, 기본적으로 Server-Side Apply로 리소스를 적용합니다. reconcile, 드리프트 교정, 리소스 추적 과정을 설명합니다."
-source: "a1bcac118c69"
+source: "43bd5ec3d583"
 ---
 Lynq는 CRD마다 하나씩 있는 컨트롤러 3개와, 기본적으로 Server-Side Apply로 리소스를 적용하는 엔진으로 이루어집니다. LynqHub 컨트롤러는 행으로 LynqNode를 만들고, LynqNode 컨트롤러는 각 LynqNode의 리소스를 만듭니다.
 
@@ -41,7 +41,7 @@ flowchart LR
 | **LynqForm** | 행마다 만들 리소스의 블루프린트 | LynqNode마다 Deployment + Service |
 | **LynqNode** | 행 하나 × LynqForm 하나의 인스턴스 | `acme-corp-web-app` → Kubernetes 리소스 5개 |
 
-**이름 규칙**: LynqNode의 이름은 `{uid}-{form-name}`입니다. 활성 행 3개(`acme`, `beta`, `corp`)와 LynqForm 2개(`web-app`, `worker`)가 있으면 `acme-web-app`, `acme-worker`, `beta-web-app`, `beta-worker`, `corp-web-app`, `corp-worker`까지 LynqNode 6개가 생깁니다.
+**이름 규칙**: LynqNode의 이름은 `{uid}-{form-name}`입니다. 활성 행 3개(`acme`, `beta`, `corp`)와 LynqForm 2개(`web-app`, `worker`)가 있으면 `acme-web-app`, `acme-worker`, `beta-web-app`, `beta-worker`, `corp-web-app`, `corp-worker`까지 LynqNode 6개가 생깁니다. finalizer, 리비전, DAG처럼 아래에 나오는 용어는 [용어집](/docs/concepts/glossary)에서 설명합니다.
 
 ## reconcile 과정 [#reconciliation-flow]
 
@@ -143,7 +143,9 @@ LynqNode가 생성되거나 수정될 때, watch가 하위 리소스의 변경�
 1. **watch 기반(즉시).** 하위 리소스의 `metadata.generation`이나 `lynq.sh/*`가 아닌 어노테이션이 바뀌면 `Owns()` watch가 이를 감지합니다. 외부 변경으로 `lynq.sh/applied-hash`까지 바뀌거나 지워졌다면 다음 reconcile에서 hash가 달라 재적용합니다. `applied-hash`가 그대로라면 이때는 건너뛰고, 다음 방법으로 교정합니다.
 2. **주기적 강제 재적용(약 10분마다, `lastFullReconcileAt` 기준).** `ForceReapplyInterval`마다 리소스별 건너뛰기 검사 없이 모든 하위 리소스를 재적용합니다. `applied-hash`를 그대로 둔 외부 변경은 이때 교정됩니다.
 
-`lynq.sh/applied-hash`와 `lynq.sh/apply-start-time`은 리소스와 같은 SSA 또는 Update 요청에 함께 기록합니다. 나중에 MergePatch를 따로 보내지 않습니다. 한 번에 쓰기 때문에 어노테이션만 보고 건너뛰어도 경쟁 상태가 생기지 않습니다.
+`creationPolicy: Once`인 리소스는 예외입니다. 리소스에 `lynq.sh/created-once` 어노테이션이 남아 있는 동안에는 두 방법 모두 재적용하지 않습니다.
+
+`lynq.sh/applied-hash`와 `lynq.sh/apply-start-time`은 리소스와 같은 요청에 함께 기록하고, 나중에 요청을 따로 보내지 않습니다. 이 요청은 기본적으로 SSA 패치입니다. 이미 있는 리소스라면 `patchStrategy: merge`는 merge patch를, `replace`는 Update를 보냅니다. 이 두 방식에서 새 리소스를 만들 때는 Create를 보냅니다. 한 번에 쓰기 때문에 어노테이션만 보고 건너뛰어도 경쟁 상태가 생기지 않습니다.
 
 ### 리소스 추적 [#resource-tracking]
 

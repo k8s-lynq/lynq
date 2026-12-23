@@ -1,7 +1,8 @@
 ---
 title: "lynq render (CLI)"
-description: "Renderize um LynqForm com linhas de um arquivo CSV ou JSON e veja os objetos que o Lynq aplicaria, sem cluster nem banco de dados. Usa o mesmo código de renderização dos controllers."
-source: "23f6e600b4de"
+seoTitle: "lynq render: veja o resultado de um LynqForm sem cluster"
+description: "Renderize um LynqForm com linhas de um arquivo CSV ou JSON e veja os objetos que o Lynq aplicaria, sem cluster nem banco de dados."
+source: "7600cb4e9f0b"
 ---
 O `lynq render` mostra o que o Lynq criaria para cada linha ativa: os objetos, na ordem de apply, com todos os templates preenchidos. Ele não precisa de cluster nem de banco de dados e roda o mesmo código de renderização dos controllers (`internal/render`). Por isso, a saída e os erros são os mesmos que um LynqNode teria.
 

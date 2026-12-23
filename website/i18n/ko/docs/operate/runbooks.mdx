@@ -1,7 +1,8 @@
 ---
 title: "알림 런북"
+seoTitle: "Lynq Prometheus 알림 런북"
 description: "Lynq의 Prometheus 알림별 런북. 알림이 발생하는 조건, 진단과 해결 방법, 해소되었는지 확인하는 방법을 설명합니다."
-source: "273a5e8b9667"
+source: "ea67866eca4f"
 ---
 Lynq의 Prometheus 알림마다 예상 원인, 원인을 확인하는 명령, 해결 절차를 정리했습니다.
 
@@ -28,7 +29,7 @@ LynqNode가 `Degraded=True`입니다. 일부 리소스를 오퍼레이터가 rec
 #### 증상 [#symptoms]
 
 - LynqNode의 `Ready` 컨디션이 `False`
-- `Degraded` 컨디션의 `reason`에 원인이 표시됨: `kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Degraded")].reason}'`
+- `Degraded` 컨디션의 `reason`에 원인이 표시됨([사유별 의미](/docs/reference/conditions)): `kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.conditions[?(@.type=="Degraded")].reason}'`
 - 리소스가 일부만 적용되었거나 멈춰 있음
 - 이벤트에 템플릿, 충돌, 의존성 오류가 나타남
 
@@ -58,6 +59,8 @@ kubectl get lynqnode <lynqnode-name> -n <namespace> -o jsonpath='{.metadata.anno
 ```
 
 #### 해결 [#resolution]
+
+[Degraded 상태인 LynqNode를 디버깅하는 방법](/blog/debug-degraded-lynqnode)에서 템플릿 오타, 필드 충돌, 존재하지 않는 이미지 문제를 실제 클러스터에서 해결하는 과정을 볼 수 있습니다.
 
 **템플릿 오류일 때**:
 ```bash

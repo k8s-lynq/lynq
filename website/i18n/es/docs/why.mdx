@@ -1,7 +1,8 @@
 ---
 title: "Por qué Lynq"
-description: "Lynq convierte cada fila activa de tu base de datos en un conjunto de recursos de Kubernetes y los mantiene sincronizados. Qué problema resuelve, cuándo te conviene y qué no hace."
-source: "e2201e9c0979"
+seoTitle: "Cuándo gestionar Kubernetes desde una base de datos"
+description: "Lynq mantiene un conjunto de recursos de Kubernetes por cada fila activa de tu base de datos. Qué problema resuelve, cuándo te conviene y qué no hace."
+source: "b5f470743bc0"
 ---
 
 {/* Written from website/POSITIONING.md. Limits verified against api/v1 and internal/datasource. */}
@@ -39,6 +40,8 @@ UPDATE customers SET active = FALSE WHERE id = 'delta';                         
 ```
 
 En [Arquitectura](/docs/concepts/how-it-works) se explican los controladores y el ciclo de reconciliación.
+
+[Un entorno de Kubernetes para cada cliente de tu SaaS](/blog/kubernetes-environment-per-customer) muestra estos pasos en un clúster real, del registro a la baja.
 
 ## ¿Cuándo te conviene Lynq? [#when-is-lynq-a-good-fit]
 

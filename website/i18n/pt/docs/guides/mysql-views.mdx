@@ -1,7 +1,8 @@
 ---
 title: "Views na fonte de dados"
+seoTitle: "Views do MySQL para preparar as linhas que o Lynq lê"
 description: "Views do MySQL para usar com o Lynq: converta colunas de status, combine colunas, filtre linhas, adicione campos calculados e confira tudo antes do deploy."
-source: "b82953ac92be"
+source: "a623d85b75c5"
 ---
 Se o schema do seu banco não tem as colunas que o Lynq espera, crie uma view que transforme os dados. Coloque o nome da view no `table` do hub, e o Lynq lê o resultado dela em vez da tabela original. Os exemplos usam a sintaxe do MySQL. Com PostgreSQL ou SQLite funciona do mesmo jeito: defina `table` com o nome da view (e, no PostgreSQL, `schema` com o schema em que ela está).
 

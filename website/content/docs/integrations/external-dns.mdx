@@ -1,5 +1,6 @@
 ---
 title: "ExternalDNS Integration Guide"
+seoTitle: "Create a DNS record per database row with ExternalDNS"
 description: "Create and delete a DNS record per row with ExternalDNS and Lynq, on Route53, Cloudflare and other providers."
 ---
 Use ExternalDNS with Lynq to give each row its own DNS record. Lynq creates an annotated Ingress or Service for the row, and ExternalDNS creates the matching record. When Lynq deletes the Ingress or Service, ExternalDNS deletes the record if it runs with `policy=sync`. With `policy=upsert-only` (used in the Route53 install below), records are never deleted.

@@ -1,6 +1,7 @@
 ---
 title: "Why Lynq"
-description: "Lynq turns every active row in your database into a set of Kubernetes resources and keeps it in sync. What problem it solves, when it fits, and what it does not do."
+seoTitle: "When to provision Kubernetes from a database"
+description: "Lynq keeps a set of Kubernetes resources in sync with every active row in your database. What problem it solves, when it fits, and what it does not do."
 ---
 
 {/* Written from website/POSITIONING.md. Limits verified against api/v1 and internal/datasource. */}
@@ -38,6 +39,8 @@ UPDATE customers SET active = FALSE WHERE id = 'delta';                         
 ```
 
 Read [Architecture](/docs/concepts/how-it-works) for the controllers and the reconcile loop.
+
+[Run a Kubernetes environment for every SaaS customer](/blog/kubernetes-environment-per-customer) shows these steps on a real cluster, from sign-up to cancellation.
 
 ## When is Lynq a good fit?
 

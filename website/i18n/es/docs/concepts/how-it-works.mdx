@@ -2,7 +2,7 @@
 title: "Arquitectura"
 seoTitle: "Cómo funciona Lynq: arquitectura y reconciliación"
 description: "Lynq tiene un controlador por CRD y, de forma predeterminada, usa Server-Side Apply. Cómo reconcilia los recursos, les hace seguimiento y corrige desviaciones."
-source: "a1bcac118c69"
+source: "43bd5ec3d583"
 ---
 Lynq se compone de tres controladores, uno por cada CRD, y un motor que, de forma predeterminada, aplica los recursos con Server-Side Apply. El controlador de LynqHub convierte las filas en LynqNodes, y el de LynqNode convierte cada LynqNode en recursos.
 
@@ -41,7 +41,7 @@ En la [guía de fuentes de datos](/docs/guides/datasource) puedes elegir una y c
 | **LynqForm** | Define los recursos de cada fila | Deployment + Service por cada nodo activo |
 | **LynqNode** | Representa una fila × un form | `acme-corp-web-app` → 5 recursos de Kubernetes |
 
-**Nombres**: los LynqNodes se llaman `{uid}-{form-name}`. Un hub con 3 filas activas (`acme`, `beta`, `corp`) y 2 forms (`web-app`, `worker`) crea 6 LynqNodes: `acme-web-app`, `acme-worker`, `beta-web-app`, `beta-worker`, `corp-web-app`, `corp-worker`.
+**Nombres**: los LynqNodes se llaman `{uid}-{form-name}`. Un hub con 3 filas activas (`acme`, `beta`, `corp`) y 2 forms (`web-app`, `worker`) crea 6 LynqNodes: `acme-web-app`, `acme-worker`, `beta-web-app`, `beta-worker`, `corp-web-app`, `corp-worker`. El [Glosario](/docs/concepts/glossary) define términos que aparecen más abajo, como finalizer, revisión y DAG.
 
 ## Flujo de reconciliación [#reconciliation-flow]
 
@@ -143,7 +143,9 @@ Con `patchStrategy: merge` o `replace`, Lynq modifica los recursos que ya existe
 1. **Por eventos (inmediata).** Los watches de `Owns()` sobre los recursos hijos se activan cuando cambia `metadata.generation` o una anotación que no es `lynq.sh/*`. Si la edición externa también cambió o quitó `lynq.sh/applied-hash`, la siguiente reconciliación ve que el hash no coincide y reaplica el recurso. Si `applied-hash` sigue igual, el recurso se omite y lo corrige la segunda vía.
 2. **Por reaplicación forzada (cada 10 minutos, aproximadamente, según `lastFullReconcileAt`).** Cada `ForceReapplyInterval`, el controlador reaplica todos los recursos hijos, hayan cambiado o no. Así corrige las ediciones externas que no tocaron `applied-hash`.
 
-`lynq.sh/applied-hash` y `lynq.sh/apply-start-time` se escriben en la misma petición SSA o Update que el recurso, sin un MergePatch posterior. Gracias a esa escritura única, basta con mirar las anotaciones para saber si hay que reaplicar, sin condiciones de carrera.
+Los recursos con `creationPolicy: Once` son la excepción: mientras el recurso exista con su anotación `lynq.sh/created-once`, ninguna de las dos vías lo reaplica.
+
+Lynq escribe `lynq.sh/applied-hash` y `lynq.sh/apply-start-time` en la misma petición que el recurso, sin otra petición posterior. De forma predeterminada es un patch de SSA. Si el recurso ya existe, `patchStrategy: merge` envía un merge patch y `replace`, un Update. Con cualquiera de los dos, un recurso nuevo se escribe con un Create. Gracias a esa escritura única, basta con mirar las anotaciones para saber si hay que reaplicar, sin condiciones de carrera.
 
 ### Seguimiento de los recursos [#resource-tracking]
 

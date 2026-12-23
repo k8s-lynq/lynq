@@ -1,7 +1,8 @@
 ---
 title: "Dépannage"
+seoTitle: "Dépanner Lynq : synchronisation, webhook et templates"
 description: "Diagnostiquer Lynq par symptôme : erreurs TLS, échecs de synchronisation des hubs, LynqNodes absents, problèmes de cycle de vie des ressources et de performances."
-source: "486a16e294cf"
+source: "92923d5468bf"
 ---
 Trouvez la section qui correspond à ce que vous voyez, puis suivez les étapes de diagnostic.
 
@@ -230,6 +231,8 @@ Une ressource dépendante est dans l’un de ces deux états :
 Ne pas être prêt ne suffit pas à dégrader un LynqNode. `Degraded` reste à `False` (raison `Healthy`) tant que les ressources se déploient ou se remettent de la perte de pods. Un hook en cours d’exécution donne `Ready=False` avec la raison `HookRunning`, et `Degraded=False`.
 
 `Degraded=True` signifie qu’une intervention est nécessaire : ressources en échec ou en conflit, hook de cycle de vie en échec (`HookFailed`), ou erreur de template, de variable ou de dépendance. Un LynqNode qui n’arrive pas à être prêt déclenche l’alerte `LynqNodeNotReady` (`Ready` à `False` pendant 15 minutes), et non `LynqNodeDegraded`. La raison `ResourcesNotReady` n’est plus émise pour Degraded.
+
+[Raisons des conditions d’un LynqNode](/docs/reference/conditions) explique ce que signifie chaque raison et que faire. [Dépanner un LynqNode en Degraded](/blog/debug-degraded-lynqnode) trouve et corrige sur un vrai cluster une erreur de template, un conflit de champ et une image manquante.
 
 ```bash
 kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desiredResources}'

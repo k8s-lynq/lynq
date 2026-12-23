@@ -1,5 +1,6 @@
 ---
 title: "Resource Lifecycle"
+seoTitle: "How Lynq tracks, keeps and deletes Kubernetes resources"
 description: "Lynq resource lifecycle internals: tracking labels, orphan markers, finalizers, cross-namespace resources, and watch predicates."
 ---
 Lynq tracks managed resources with labels, annotations, owner references and finalizers. It uses them to clean up, retain and re-adopt resources, including resources in other namespaces.

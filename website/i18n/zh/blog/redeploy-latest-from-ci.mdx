@@ -1,11 +1,12 @@
 ---
 title: "不换 tag，从 CI 分批为所有租户重新部署 latest 镜像"
+seoTitle: "在 CI 中分批重新部署 Kubernetes 上的 latest 镜像"
 description: "CI 推送新的 latest 之后，修改 LynqForm 的 spec.rollout.restartedAt。Lynq 按 maxSkew 分批重启各租户的 Deployment，有重启没能就绪就停下。"
 date: 2026-12-09
 author: Lynq Team
 kind: tutorial
 tags: [rollout, operations, ci]
-source: "0cc5a348962d"
+source: "1ab637705248"
 ---
 {/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "restart") */}
 
