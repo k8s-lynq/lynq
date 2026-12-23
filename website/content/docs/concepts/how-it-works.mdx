@@ -145,7 +145,7 @@ With `patchStrategy: merge` or `replace`, Lynq changes an existing resource with
 
 Resources with `creationPolicy: Once` are the exception: while the resource exists with its `lynq.sh/created-once` annotation, neither channel re-applies it.
 
-Lynq writes `lynq.sh/applied-hash` and `lynq.sh/apply-start-time` in the same request as the resource, with no follow-up request. By default, that request is an SSA patch. For an existing resource it is a merge patch with `patchStrategy: merge` and an Update with `replace`. With either of those two, a new resource is written with a Create. That single write is what keeps the annotation-only skip check free of races.
+Lynq writes `lynq.sh/applied-hash` and `lynq.sh/apply-start-time` in the same request as the resource, with no follow-up request. By default, that request is an SSA patch. For an existing resource it is a merge patch with `patchStrategy: merge` and an Update with `replace`. With either of those two strategies, a new resource is written with a Create. That single write is what keeps the annotation-only skip check free of races.
 
 ### Resource Tracking
 

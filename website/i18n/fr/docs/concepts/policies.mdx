@@ -2,7 +2,7 @@
 title: "Politiques"
 seoTitle: "Politiques Lynq : création, suppression et conflits"
 description: "Contrôlez le cycle de vie des ressources avec les quatre politiques de Lynq : CreationPolicy, DeletionPolicy, ConflictPolicy et PatchStrategy."
-source: "eceadbcb59f3"
+source: "f74d1ca161f1"
 ---
 Quatre politiques règlent la façon dont Lynq crée, met à jour et supprime les ressources qu’il gère. Chacune se définit ressource par ressource, dans le spec du LynqForm.
 
@@ -162,13 +162,15 @@ deployments:
 
 `ConflictPolicy: Force` (SSA uniquement) permet de prendre un champ en conflit à son propriétaire. À utiliser avec parcimonie : la valeur de l’autre field manager est écrasée sans événement.
 
+Si vous faites passer une ressource existante de `merge` ou `replace` à `apply`, définissez aussi `conflictPolicy: Force` et conservez ce réglage. Avec `Stuck`, modifier ensuite dans le template un champ que Lynq a écrit avant ce passage provoque un `ResourceConflict`, et la ressource n’est pas mise à jour.
+
 ### `merge` (JSON Merge Patch) [#merge-json-merge-patch]
 
-Lynq fusionne ses changements dans la ressource existante avec un JSON merge patch (RFC 7386). Les champs absents du template sont conservés, y compris les labels et annotations ajoutés par d’autres contrôleurs. Le patch ne vérifie pas la propriété des champs au sens de SSA. Deux contrôleurs qui écrivent dans la même map peuvent donc écraser leurs valeurs respectives. `merge` et `replace` enregistrent les écritures avec `lynq-operator` comme field manager.
+Lynq fusionne ses changements dans la ressource existante avec un JSON merge patch (RFC 7386). Les champs absents du template sont conservés, y compris les labels et annotations ajoutés par d’autres contrôleurs. Le patch ne vérifie pas la propriété des champs au sens de SSA. Deux contrôleurs qui écrivent dans la même map peuvent donc écraser mutuellement leurs valeurs. `merge` et `replace` enregistrent les écritures avec `lynq-operator` comme field manager.
 
-Une liste du template remplace toute la liste de la ressource, y compris `containers` et `env`. Indiquez dans le template toutes les entrées à conserver, ou utilisez `apply`, la stratégie par défaut, qui fusionne `containers` et `env` par nom.
+Une liste du template remplace toute la liste de la ressource. C’est aussi le cas de `containers` et `env`. Indiquez dans le template toutes les entrées à conserver, ou utilisez `apply`, la stratégie par défaut, qui fusionne `containers` et `env` par nom. Certaines listes, comme `command`, `args` et `tolerations`, sont aussi remplacées en entier avec `apply`.
 
-À utiliser pour des mises à jour partielles ou pour rester compatible avec d’anciens systèmes. `ConflictPolicy: Force` n’a aucun effet avec cette stratégie.
+Utilisez `merge` pour des mises à jour partielles ou pour rester compatible avec d’anciens systèmes. `ConflictPolicy: Force` n’a aucun effet avec `merge`.
 
 ### `replace` (remplacement complet) [#replace-full-replacement]
 

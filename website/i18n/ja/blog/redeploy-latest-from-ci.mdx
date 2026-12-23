@@ -150,6 +150,6 @@ Lynq が自動で前の状態に戻すことはありません。ロールバッ
 
 ### CI のイメージに curl はあるが kubectl がない場合も設定できる？ [#my-ci-image-has-curl-but-no-kubectl-can-it-set-the-field]
 
-はい。LynqForm に JSON merge patch を送ります。`PATCH /apis/operator.lynq.sh/v1/namespaces/<namespace>/lynqforms/<name>` に、`Content-Type: application/merge-patch+json` と本文 `{"spec":{"rollout":{"restartedAt":"build-42"}}}` を付けます。完了を待つには、同じ URL をポーリングして `status.rollout` を確認します。
+はい。LynqForm に JSON マージパッチを送ります。`PATCH /apis/operator.lynq.sh/v1/namespaces/<namespace>/lynqforms/<name>` に、`Content-Type: application/merge-patch+json` と本文 `{"spec":{"rollout":{"restartedAt":"build-42"}}}` を付けます。完了を待つには、同じ URL をポーリングして `status.rollout` を確認します。
 
 イメージの変更も少しずつ反映するには、[LynqForm の変更を反映する記事](/blog/rollout-lynqform-change)を参照してください。

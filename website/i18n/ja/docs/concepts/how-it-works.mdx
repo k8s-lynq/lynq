@@ -2,7 +2,7 @@
 title: "アーキテクチャ"
 seoTitle: "Lynq の仕組み：アーキテクチャとリコンサイル"
 description: "Lynq は CRD ごとにコントローラーを1つ動かし、デフォルトでは Server-Side Apply でリソースを適用します。リコンサイル、ドリフトの修正、リソースの追跡の仕組みを説明します。"
-source: "43bd5ec3d583"
+source: "53f39627ac0e"
 ---
 Lynq は、3つのコントローラーと適用エンジンでできています。コントローラーは CRD ごとに1つあり、適用エンジンはデフォルトで Server-Side Apply を使ってリソースを書き込みます。LynqHub コントローラーが行から LynqNode を作り、LynqNode コントローラーが LynqNode からリソースを作ります。
 

@@ -2,7 +2,7 @@
 title: "告警处理手册"
 seoTitle: "Lynq Prometheus 告警处理手册"
 description: "Lynq 每条 Prometheus 告警的处理手册：什么情况会触发、如何诊断、如何处理，以及如何确认已恢复。"
-source: "ea67866eca4f"
+source: "4c06d34bee09"
 ---
 Lynq 的每条 Prometheus 告警在这里都有处理手册，包括可能的原因、用来确认原因的命令和处理步骤。
 
@@ -444,8 +444,8 @@ kubectl get lynqform <template-name> -o yaml | grep nameTemplate
 # Ensure unique names per node
 # Use: nameTemplate: "{{ .uid }}-{{ sha1sum .host | trunc 8 }}-app"
 
-# Consider Force policy if appropriate
-kubectl patch lynqform <template-name> --type=merge -p '{"spec":{"deployments":[{"conflictPolicy":"Force"}]}}'
+# Consider Force policy if appropriate (0 is the resource's position in spec.deployments)
+kubectl patch lynqform <template-name> --type=json -p '[{"op":"add","path":"/spec/deployments/0/conflictPolicy","value":"Force"}]'
 ```
 
 ---

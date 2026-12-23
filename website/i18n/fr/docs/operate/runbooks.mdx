@@ -2,7 +2,7 @@
 title: "Runbooks d’alerte"
 seoTitle: "Runbooks des alertes Prometheus de Lynq"
 description: "Un runbook par alerte Prometheus de Lynq : ce qui la déclenche, comment la diagnostiquer, la résoudre et vérifier qu’elle a disparu."
-source: "ea67866eca4f"
+source: "4c06d34bee09"
 ---
 À chaque alerte Prometheus de Lynq correspond ici un runbook : les causes probables, les commandes qui confirment la cause et les étapes pour la résoudre.
 
@@ -448,8 +448,8 @@ kubectl get lynqform <template-name> -o yaml | grep nameTemplate
 # Ensure unique names per node
 # Use: nameTemplate: "{{ .uid }}-{{ sha1sum .host | trunc 8 }}-app"
 
-# Consider Force policy if appropriate
-kubectl patch lynqform <template-name> --type=merge -p '{"spec":{"deployments":[{"conflictPolicy":"Force"}]}}'
+# Consider Force policy if appropriate (0 is the resource's position in spec.deployments)
+kubectl patch lynqform <template-name> --type=json -p '[{"op":"add","path":"/spec/deployments/0/conflictPolicy","value":"Force"}]'
 ```
 
 ---

@@ -2,7 +2,7 @@
 title: "架构"
 seoTitle: "Lynq 工作原理：架构与调谐"
 description: "Lynq 的每个 CRD 对应一个控制器，默认用 Server-Side Apply 应用资源。本页介绍调谐流程、配置漂移修正和资源跟踪。"
-source: "43bd5ec3d583"
+source: "53f39627ac0e"
 ---
 Lynq 由三个控制器和一个应用引擎组成。每个 CRD 对应一个控制器，应用引擎默认用 Server-Side Apply 写入资源。LynqHub 控制器把行变成 LynqNode，LynqNode 控制器再把 LynqNode 变成资源。
 
