@@ -2,7 +2,7 @@
 title: "データソースの設定"
 seoTitle: "PostgreSQL、MySQL、SQLite を Lynq に接続する"
 description: "LynqHub をデータソースに接続し、valueMappings と extraValueMappings で列をテンプレート変数に割り当てる方法を説明します。"
-source: "fdfbdd3320a2"
+source: "9eb43e0b287a"
 ---
 LynqHub は `syncInterval`（デフォルトは30秒）ごとにデータソースをポーリングし、有効な行に合わせて LynqNode をリコンサイルします。データソースへの接続は `spec.source` に設定し、列とテンプレート変数の対応は `valueMappings` と `extraValueMappings` に設定します。
 
@@ -14,6 +14,8 @@ LynqHub は `syncInterval`（デフォルトは30秒）ごとにデータソー�
 | PostgreSQL | TCP | `source.postgresql` |
 | SQLite | 読み取り専用でマウントしたファイル | `source.sqlite` |
 | その他 | [アダプターを開発する](/docs/contribute/datasource-adapter) | なし |
+
+SQL Server、MongoDB、Oracle Database など、ほかのデータベースにはまだ対応していません。
 
 ## PostgreSQL に接続する [#postgresql-connection]
 

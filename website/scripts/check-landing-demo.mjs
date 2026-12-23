@@ -1,4 +1,5 @@
-// Run against the local dev server with node website/scripts/check-landing-demo.mjs.
+// Checks the landing hero: the picture agrees with the terminal's session in every state.
+// Run against the local server with node website/scripts/check-landing-demo.mjs [desktop] [broken] [phone] [layouts].
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -18,153 +19,173 @@ const capture = (page, name) => {
   });
 };
 
-try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-  const art = page.locator('section[aria-label="Infrastructure as Data"]');
-  const source = art.locator('[data-source="mysql"]');
-  const deployment = art.locator('[data-resource="deployment"]');
-  const service = art.locator('[data-resource="service"]');
-  const output = page.getByRole('log').first();
-  const waitUntil = (locator, name, value) =>
-    locator.evaluate((element, { name, value }) => {
-      if (element.getAttribute(name) === value) return;
-      return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          observer.disconnect();
-          reject(new Error(`Expected ${name}=${value}, got ${element.getAttribute(name)}`));
-        }, 5000);
-        const observer = new MutationObserver(() => {
-          if (element.getAttribute(name) !== value) return;
-          observer.disconnect();
-          clearTimeout(timer);
-          resolve();
-        });
-        observer.observe(element, { attributeFilter: [name] });
-      });
-    }, { name, value });
+/** What the picture shows, one entry per line: id, on/off, LynqNode, its count, and its pod. */
+const readPicture = () => {
+  const figure = document.querySelector('section:has(h1) figure');
+  const visible = (e) => e.getClientRects().length > 0;
+  return [...figure.querySelectorAll('[data-row]')].filter(visible).map((line) => ({
+    id: line.dataset.row,
+    on: line.dataset.on === 'true',
+    node: line.dataset.node,
+    pod: line.dataset.pod,
+    text: line.innerText.replace(/\s+/g, ' ').replaceAll(' -', '-').trim(), // a pod's name is two elements
+  }));
+};
 
-  assert.equal((await page.goto(url)).status(), 200);
-  async function checkDatasources(view) {
-    const tiles = view.locator('[data-source][data-supported]');
-    assert.deepEqual(await tiles.locator('img').evaluateAll((images) => images.map((img) => img.alt)),
-      ['PostgreSQL', 'MySQL', 'SQLite']);
-    assert.equal(await view.locator('[data-source]:not([data-supported])').count(), 3);
-    for (const tile of await tiles.all()) {
-      const bounds = await tile.boundingBox();
-      assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= view.viewportSize().width);
-    }
-  }
-  await checkDatasources(page);
-  // No datasource tile may cover the hero copy or leave the hero, at any width.
-  await art.evaluate((hero) => Promise.all(hero.getAnimations({ subtree: true }).map((a) => a.finished)));
-  for (const width of [360, 390, 640, 768, 1024, 1279, 1280, 1440, 1920]) {
-    await page.setViewportSize({ width, height: 1000 });
-    const hits = await art.evaluate((hero) => {
-      const boxes = (selector) => [...hero.querySelectorAll(selector)].map((e) => [e.dataset.source ?? e.textContent, e.getBoundingClientRect()]);
-      const box = hero.getBoundingClientRect();
-      const copy = boxes('.hero-word, p, a');
-      return boxes('[data-source]').flatMap(([tile, t]) => [
-        ...copy.filter(([, c]) => t.left < c.right && c.left < t.right && t.top < c.bottom && c.top < t.bottom).map(([text]) => `${tile} covers "${text}"`),
-        ...(t.left < box.left || t.right > box.right || t.bottom > box.bottom ? [`${tile} leaves the hero`] : []),
-      ]);
-    });
-    assert.deepEqual(hits, [], `at ${width}px`);
-  }
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  for (const name of ['SQLite', 'PostgreSQL', 'MySQL']) {
-    const button = page.getByRole('button', { name: `Play ${name} example` });
-    if (name === 'PostgreSQL') {
-      await button.focus();
-      await button.press('Enter');
-    } else await button.click();
-    await page.getByText(`${name} customers ⇄ kubectl`, { exact: true }).waitFor();
-    assert.equal(await button.getAttribute('aria-pressed'), 'true');
-  }
-  await waitUntil(deployment, 'data-count', '2');
-  await waitUntil(source, 'data-row-signal', 'true');
-  await waitUntil(deployment, 'data-count', '3');
-  for (const [id, name, prompt] of [
-    ['postgresql', 'PostgreSQL', 'lynq_demo=>'],
-    ['sqlite', 'SQLite', 'sqlite>'],
-    ['mysql', 'MySQL', 'mysql>'],
-  ]) {
-    await page.getByText(`${name} customers ⇄ kubectl`, { exact: true }).waitFor({ timeout: 45000 });
-    await waitUntil(art.locator(`[data-source="${id}"]`), 'data-row-signal', 'true');
-    await output.getByText(prompt, { exact: true }).first().waitFor();
-    await waitUntil(deployment, 'data-count', '3');
-  }
-  await page.getByRole('button', { name: 'Try it yourself' }).click();
-  const input = page.getByRole('textbox', { name: /command/i }).first();
-  await input.waitFor();
+async function hero(page) {
+  await page.addInitScript(`window.readPicture = ${readPicture}`);
+  const art = page.locator('section:has(h1)');
+  const output = page.getByRole('log').first();
+  const input = page.getByRole('textbox', { name: /terminal input/i }).first();
   const run = async (command) => {
     await input.fill(command);
     await input.press('Enter');
   };
-  const settled = async () => {
-    await waitUntil(source, 'data-row-signal', 'false');
-    await waitUntil(deployment, 'data-change', null);
-    await waitUntil(service, 'data-change', null);
+  /** Waits until the picture's lines are `expected`: { id: 'off' | 'waiting' | 'creating' | 'running' | 'terminating' }. */
+  const shows = (expected, timeout = 8000) => page.waitForFunction((expected) => {
+    const state = Object.fromEntries(window.readPicture().map(({ id, on, node, pod }) => [id, pod !== 'none' ? pod : node !== 'none' ? 'node' : on ? 'waiting' : 'off']));
+    window.heroPicture = JSON.stringify(state);
+    return window.heroPicture === JSON.stringify(expected);
+  }, expected, { polling: 'raf', timeout }).catch(async () => {
+    throw new Error(`Expected ${JSON.stringify(expected)}, got ${await page.evaluate(() => window.heroPicture)}`);
+  });
+  const line = async (id) => (await page.evaluate(() => window.readPicture())).find((l) => l.id === id);
+  const source = (name) => page.getByRole('button', { name: `Switch the demo to ${name}` });
+  const takeOver = async () => {
+    await page.getByRole('button', { name: 'Try it yourself' }).click();
+    await input.waitFor();
   };
+  return { art, output, input, run, shows, line, source, takeOver };
+}
 
-  await run('reset');
-  await waitUntil(deployment, 'data-count', '2');
+const SEED = { acme: 'running', beta: 'off', gamma: 'running' };
+const LONGEST = 'a'.repeat(59); // `{uid}-web` may have 63 characters
+
+async function desktop() {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const { art, output, input, run, shows, line, source, takeOver } = await hero(page);
+  assert.equal((await page.goto(url)).status(), 200);
+
+  // Headline, text, buttons, picture, terminal; one text for the picture; no pause button.
+  assert.deepEqual(await art.evaluate((section) => {
+    const order = [section.querySelector('h1'), section.querySelector('p'), section.querySelector('a'), section.querySelector('figure'), document.querySelector('.hero-window')];
+    return order.slice(1).map((e, i) => Boolean(order[i].compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING));
+  }), [true, true, true, true]);
+  assert.match(await art.locator('figcaption').innerText(), /active row/);
+  assert.equal(await page.getByRole('button', { name: /pause|resume/i }).count(), 0);
+  assert.equal(await art.locator('img[alt]:not([alt=""])').count(), 0);
+
+  // The three databases, by mouse and keyboard. Each writes booleans its own way.
+  for (const [name, on, off] of [['SQLite', '1', '0'], ['PostgreSQL', 't', 'f'], ['MySQL', '1', '0']]) {
+    const button = source(name);
+    if (name === 'PostgreSQL') {
+      await button.focus();
+      await button.press('Enter');
+      assert.notEqual(await button.evaluate((e) => getComputedStyle(e).outlineStyle), 'none');
+    } else await button.click();
+    await page.getByText(`${name} customers ⇄ kubectl`, { exact: true }).waitFor();
+    assert.equal(await button.getAttribute('aria-pressed'), 'true');
+    assert.equal(await art.getByRole('button', { pressed: true }).count(), 1);
+    await shows(SEED);
+    assert.match((await line('acme')).text, new RegExp(`^acme pro ${on} acme-web 2/2 acme-web-\\w{10}-\\w{5} 1/1 Running 0 \\d+s$`));
+    assert.equal((await line('beta')).text, `beta basic ${off}`);
+  }
+  const columns = await art.locator('[aria-hidden]').getByText('RESTARTS').first().evaluate((e) => [...e.parentElement.children].map((c) => c.textContent));
+  assert.deepEqual(columns, ['NAME', 'READY', 'STATUS', 'RESTARTS', 'AGE']);
+
+  // Autoplay: MySQL, then the other two by themselves, each with its own prompt.
+  await shows({ acme: 'running', beta: 'creating', gamma: 'running' }, 15000);
+  await shows({ acme: 'running', beta: 'running', gamma: 'running' });
+  for (const [name, prompt, state] of [
+    ['PostgreSQL', 'lynq_demo=>', { ...SEED, delta: 'running' }],
+    ['SQLite', 'sqlite>', { acme: 'running', beta: 'running', gamma: 'running' }],
+  ]) {
+    await page.getByText(`${name} customers ⇄ kubectl`, { exact: true }).waitFor({ timeout: 45000 });
+    await shows(state, 15000);
+    await output.getByText(prompt, { exact: true }).first().waitFor();
+  }
+
+  // Nothing runs while the hero is out of view, and it goes on afterwards.
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await page.waitForTimeout(3000); // a sync that had started may still end
+  const changes = () => page.evaluate(() => new Promise((resolve) => {
+    let n = 0;
+    const observer = new MutationObserver((list) => { n += list.length; });
+    for (const e of [document.querySelector('section:has(h1)'), document.querySelector('.hero-window')]) observer.observe(e, { subtree: true, childList: true, attributes: true, characterData: true });
+    setTimeout(() => { observer.disconnect(); resolve(n); }, 3000);
+  }));
+  assert.equal(await changes(), 0);
+  await page.evaluate(() => scrollTo(0, 0));
+  assert.ok(await changes() > 0);
+
+  // Taking over stops the script for good, whichever database comes next.
+  await takeOver();
+  await source('PostgreSQL').click();
+  await page.getByText('PostgreSQL customers ⇄ kubectl', { exact: true }).waitFor();
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(2500);
+  assert.equal((await output.innerText()).trim(), '');
+  assert.equal(await page.getByRole('button', { name: 'Try it yourself' }).count(), 0);
+  await source('MySQL').click();
+  await input.waitFor();
+  await shows(SEED);
+
+  // Insert.
+  const top = await page.locator('.hero-window').evaluate((e) => e.getBoundingClientRect().top + scrollY);
+  await input.click();
   const scroll = await page.evaluate(() => scrollY);
   await run("INSERT INTO customers (id) VALUES ('hero-test');");
-  await waitUntil(source, 'data-row-signal', 'true');
-  await waitUntil(service, 'data-change', 'create');
-  await waitUntil(deployment, 'data-count', '3');
-  // Every box stands for a kind the demo's LynqForm renders; one that never fills looks broken.
-  assert.equal(await art.locator('[data-resource]:is(:not([data-count]), [data-count="0"])').count(), 0);
+  await shows({ ...SEED, 'hero-test': 'waiting' });
+  await shows({ ...SEED, 'hero-test': 'creating' });
+  assert.match((await line('hero-test')).text, /0\/2 .* 0\/1 ContainerCreating 0 \ds$/);
+  await shows({ ...SEED, 'hero-test': 'running' });
   assert.equal(await input.evaluate((element) => element === document.activeElement), true);
   assert.equal(await page.evaluate(() => scrollY), scroll);
-  await settled();
+  assert.equal(await page.locator('.hero-window').evaluate((e) => e.getBoundingClientRect().top + scrollY), top, 'a fourth row moves the terminal');
   await capture(page, '01-created');
 
-  await run("UPDATE customers SET image = 'nginx:1.28' WHERE id = 'hero-test';");
-  await waitUntil(source, 'data-row-signal', 'true');
-  await waitUntil(deployment, 'data-change', 'update');
-  assert.equal(await service.getAttribute('data-change'), null);
-  assert.equal(await deployment.getAttribute('data-count'), '3');
+  // Change: a new pod, and the Service keeps its endpoint.
+  for (const [column, value] of [['image', 'nginx:1.28'], ['plan', 'pro']]) {
+    const before = (await line('hero-test')).text;
+    await run(`UPDATE customers SET ${column} = '${value}' WHERE id = 'hero-test';`);
+    await shows({ ...SEED, 'hero-test': 'creating' });
+    assert.match((await line('hero-test')).text, / 1\/2 /);
+    await shows({ ...SEED, 'hero-test': 'running' });
+    const hash = (text) => /hero-test-web-(\w{10})/.exec(text)[1];
+    assert.notEqual(hash((await line('hero-test')).text), hash(before));
+  }
   await run('kubectl get deployment hero-test-web -o yaml');
   await output.getByText(/image: nginx:1.28/).waitFor();
-  await capture(page, '02-updated');
-  await settled();
 
+  // Delete.
   await run("DELETE FROM customers WHERE id = 'hero-test';");
-  await waitUntil(deployment, 'data-change', 'delete');
-  await waitUntil(deployment, 'data-count', '2');
+  await shows({ ...SEED, 'hero-test': 'terminating' });
+  await shows(SEED);
   await run('kubectl get deployment hero-test-web -o yaml');
   await output.getByText(/hero-test-web.*not found/i).waitFor();
-  await capture(page, '03-deleted');
-  await settled();
 
+  // Inactive insert, switch on, switch off.
   await run("INSERT INTO customers (id, active) VALUES ('hero-inactive', FALSE);");
-  await waitUntil(source, 'data-row-signal', 'true');
-  await settled();
-  assert.equal(await deployment.getAttribute('data-count'), '2');
-
-  // A changed activation value can leave the rendered resources identical.
-  await run("UPDATE customers SET active = 'true' WHERE id = 'acme';");
-  await waitUntil(source, 'data-row-signal', 'true');
-  await settled();
-  await page.waitForTimeout(850);
-  assert.equal(await deployment.getAttribute('data-change'), null);
-  assert.equal(await deployment.getAttribute('data-count'), '2');
-
+  await shows({ ...SEED, 'hero-inactive': 'off' });
+  await page.waitForTimeout(1700);
+  await shows({ ...SEED, 'hero-inactive': 'off' });
   await run("UPDATE customers SET active = TRUE WHERE id = 'hero-inactive';");
-  await waitUntil(deployment, 'data-change', 'create');
-  await settled();
+  await shows({ ...SEED, 'hero-inactive': 'running' });
   await run("UPDATE customers SET active = FALSE WHERE id = 'hero-inactive';");
-  await waitUntil(deployment, 'data-change', 'delete');
-  await settled();
+  await shows({ ...SEED, 'hero-inactive': 'terminating' });
+  await shows({ ...SEED, 'hero-inactive': 'off' });
+  await run("DELETE FROM customers WHERE id = 'hero-inactive';");
+  await shows(SEED);
 
+  // Nothing to do: reads, no-ops, errors, and an activation value that means the same.
+  await page.waitForTimeout(1700);
   await page.evaluate(() => {
-    const hero = document.querySelector('section[aria-label="Infrastructure as Data"]');
-    window.unexpectedDemoSignals = [];
-    new MutationObserver((changes) => {
-      window.unexpectedDemoSignals.push(...changes.map((change) => change.attributeName));
-    }).observe(hero, { subtree: true, attributeFilter: ['data-row-signal', 'data-change', 'data-count'] });
+    window.unexpectedChanges = [];
+    new MutationObserver((list) => window.unexpectedChanges.push(...list.filter(({ target }) => target.getClientRects().length).map(({ target, attributeName }) => `${target.dataset.row} ${attributeName}`)))
+      .observe(document.querySelector('section:has(h1)'), { subtree: true, attributeFilter: ['data-on', 'data-node', 'data-pod'] });
   });
+  const podOf = async (id) => /-web-\w{10}-\w{5}/.exec((await line(id)).text)[0];
+  const pod = await podOf('acme');
   await run("SELECT * FROM customers WHERE id = 'acme';");
   await run("UPDATE customers SET image = 'nginx:1.27' WHERE id = 'acme';");
   await run("UPDATE customers SET image = 'nginx:1.28' WHERE id = 'missing';");
@@ -172,85 +193,188 @@ try {
   await output.getByText(/Duplicate entry/).waitFor();
   await run("UPDATE customers SET id = 'acme' WHERE id = 'gamma';");
   await output.getByText(/Duplicate entry/).last().waitFor();
-  await page.waitForTimeout(1700);
-  assert.deepEqual(await page.evaluate(() => window.unexpectedDemoSignals), []);
-
-  // Opposite writes before a sync must leave the cluster unchanged.
+  await run("UPDATE customers SET active = 'true' WHERE id = 'acme';");
+  await page.waitForTimeout(2300);
+  // Opposite writes before a sync leave the cluster unchanged.
   await run("INSERT INTO customers (id) VALUES ('rapid');");
   await run("DELETE FROM customers WHERE id = 'rapid';");
-  await waitUntil(source, 'data-row-signal', 'true');
-  await settled();
-  await page.waitForTimeout(1000);
-  assert.equal(await deployment.getAttribute('data-count'), '2');
-  assert.deepEqual(
-    (await page.evaluate(() => window.unexpectedDemoSignals)).filter((attribute) => attribute !== 'data-row-signal'),
-    [],
-  );
+  await page.waitForTimeout(2300);
+  assert.deepEqual(await page.evaluate(() => window.unexpectedChanges), []);
+  assert.equal(await podOf('acme'), pod);
+  await shows(SEED);
+
+  // Off and on again while the first change is on its way.
+  await run("UPDATE customers SET active = FALSE WHERE id = 'acme';");
+  await shows({ ...SEED, acme: 'terminating' });
+  await run("UPDATE customers SET active = TRUE WHERE id = 'acme';");
+  await shows(SEED);
   await run("INSERT INTO customers (id) VALUES ('reset-before-sync');");
   await run('reset');
-  await waitUntil(deployment, 'data-count', '2');
-  await page.waitForTimeout(1600);
-  assert.equal(await deployment.getAttribute('data-count'), '2');
-  assert.equal(await deployment.getAttribute('data-change'), null);
+  await page.waitForTimeout(1700);
+  await shows(SEED);
 
-  const mobile = await browser.newPage({
-    viewport: { width: 390, height: 844 },
-    isMobile: true,
-    hasTouch: true,
-    reducedMotion: 'reduce',
-    colorScheme: 'light',
+  // More rows than lines: the one that changed is shown, the others are counted. The longest name is cut, and its title has all of it.
+  await run(`INSERT INTO customers (id) VALUES ('five'), ('six'), ('${LONGEST}');`);
+  await page.waitForTimeout(3600);
+  await run(`UPDATE customers SET plan = 'pro' WHERE id = '${LONGEST}';`);
+  await shows({ ...SEED, [LONGEST]: 'running' });
+  await art.getByText('+2 more').filter({ visible: true }).waitFor();
+  const name = `${LONGEST}-web`;
+  assert.deepEqual(await art.evaluate((section, id) => [...section.querySelectorAll(`[data-row="${id}"] [title]`)].filter((e) => e.getClientRects().length).map((e) => e.title), LONGEST),
+    [LONGEST, 'pro', name, (await art.locator(`[data-row="${LONGEST}"] [title^="${LONGEST.slice(0, 58)}"]`).nth(2).getAttribute('title'))]);
+  await run(`kubectl get deployment ${name} -o yaml`);
+  await output.getByText(`name: ${name}`).first().waitFor();
+  await overflows(page, 'long names');
+  await capture(page, '02-long');
+
+  // The picture and kubectl name the same LynqNodes. One character more is refused, with the reason in the terminal.
+  await run('clear');
+  await run('kubectl get lynqnodes');
+  await output.getByText(/^six-web/).waitFor();
+  await run(`INSERT INTO customers (id) VALUES ('${LONGEST}b');`);
+  await output.getByText(/InvalidDatasourceRows.*at most 63 characters/).waitFor();
+  await shows({ ...SEED, [`${LONGEST}b`]: 'waiting' });
+
+  // No active row, and an empty table: what kubectl prints then.
+  await run('UPDATE customers SET active = FALSE;');
+  await art.getByText('No resources found in customers namespace.').filter({ visible: true }).waitFor();
+  await shows({ acme: 'off', beta: 'off', gamma: 'off', five: 'off' });
+  await run('DELETE FROM customers;');
+  await shows({});
+  await capture(page, '03-empty');
+  await page.close();
+}
+
+/** A LynqForm that cannot be rendered: the picture says which LynqNodes it breaks. */
+async function broken() {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+  const { art, run } = await hero(page);
+  await page.goto(url);
+  await run('edit lynqform.yaml');
+  const editor = page.locator('.hero-window .cm-content');
+  await editor.waitFor();
+  await editor.click();
+  await editor.getByText('image:').click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowLeft'); // inside the quotes
+  await page.keyboard.type(' {{ .nope }}');
+  await page.keyboard.press('ControlOrMeta+s');
+  await run('kubectl apply -f lynqform.yaml');
+  await art.locator('[data-failed="true"]').filter({ visible: true }).first().waitFor();
+  await page.close();
+}
+
+/** Text cut off or outside its place, at the page's current width. */
+async function overflows(page, where) {
+  const found = await page.evaluate(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))); // after a resize
+    const visible = (e) => e.getClientRects().length > 0;
+    const section = document.querySelector('section:has(h1)');
+    const width = document.documentElement.clientWidth;
+    const out = document.documentElement.scrollWidth > width ? ['the page scrolls sideways'] : [];
+    for (const e of [...section.querySelectorAll('h1, p, a, button, figure *:not(figcaption)'), document.querySelector('.hero-window')].filter(visible)) {
+      const { left, right } = e.getBoundingClientRect();
+      if (left < 0 || right > width + 1) out.push(`${e.tagName} "${e.textContent.slice(0, 30)}" leaves the page`);
+    }
+    // Neighbours that touch: columns, headings and the command.
+    for (const e of [...section.querySelectorAll('figure span, figure b, figure strong, figure em')].filter((e) => visible(e) && !e.children.length)) {
+      if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow !== 'ellipsis' && getComputedStyle(e).display !== 'inline') out.push(`"${e.textContent}" does not fit`);
+      const next = e.nextElementSibling;
+      if (next && visible(next) && next.tagName !== 'I') {
+        const a = e.getBoundingClientRect(), b = next.getBoundingClientRect();
+        if (Math.abs(a.top - b.top) < 6 && a.right > b.left + 1 && a.left < b.left) out.push(`"${e.textContent}" covers "${next.textContent}"`);
+      }
+    }
+    return out;
   });
-  assert.equal((await mobile.goto(url)).status(), 200);
-  await checkDatasources(mobile);
-  await mobile.getByRole('button', { name: 'Play SQLite example' }).tap();
-  await mobile.getByText('SQLite customers ⇄ kubectl', { exact: true }).waitFor();
-  await mobile.getByRole('button', { name: 'Play MySQL example' }).tap();
-  const mobileDeployment = mobile.locator('[data-resource="deployment"]');
-  const mobileSource = mobile.locator('[data-source="mysql"]');
-  const mobileInput = mobile.getByRole('textbox', { name: /terminal input/i }).first();
-  const pause = mobile.getByRole('button', { name: 'Pause cluster animation' });
-  const mobileRun = async (command) => {
-    await mobileInput.fill(command);
-    await mobileInput.press('Enter');
-  };
-  await waitUntil(mobileDeployment, 'data-count', '2');
-  assert.equal(await pause.isVisible(), false);
+  assert.deepEqual(found, [], where);
+}
+
+/** Every language at every width: nothing overflows, and the demo's own names are not cut. */
+async function layouts() {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+  for (const locale of ['', 'ko', 'ja', 'zh', 'es', 'de', 'fr', 'pt']) {
+    await page.goto(new URL(locale, url).href);
+    await page.evaluate(() => document.fonts.ready);
+    const caption = await page.locator('figure figcaption').first().innerText();
+    if (locale) assert.doesNotMatch(caption, /Each active row/, `${locale} has the English description`);
+    for (const width of [1440, 1152, 1024, 768, 744, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      const where = `${locale || 'en'} at ${width}px`;
+      await overflows(page, where);
+      const cut = await page.evaluate(() => [...document.querySelectorAll('section:has(h1) figure :is(span, b)')]
+        .filter((e) => e.getClientRects().length && getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+      assert.deepEqual(cut, [], `${where}: cut`);
+    }
+  }
+  await page.close();
+}
+
+async function phone() {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', colorScheme: 'light' });
+  const page = await context.newPage();
+  const { art, output, input, run, shows, line, source, takeOver } = await hero(page);
+  assert.equal((await page.goto(url)).status(), 200);
+  await source('SQLite').tap();
+  await page.getByText('SQLite customers ⇄ kubectl', { exact: true }).waitFor();
+  await source('MySQL').tap();
+
+  // Reduced motion: no autoplay, and the seed's settled state.
+  await input.waitFor();
+  await shows({ acme: 'running' });
+  await page.waitForTimeout(2500);
+  assert.equal((await output.innerText()).trim(), '');
+  assert.match((await line('acme')).text, /acme-web 2\/2/);
+
   // Hold the WASM request so reset also races an already-running sync, not just its debounce timer.
   let releaseEngine;
   const engineGate = new Promise((resolve) => { releaseEngine = resolve; });
-  await mobile.route('**/engine/lynq.wasm.gz', async (route) => {
+  await page.route('**/engine/lynq.wasm.gz', async (route) => {
     await engineGate;
     await route.continue();
   }, { times: 1 });
-  const engineRequested = mobile.waitForRequest('**/engine/lynq.wasm.gz');
-  await mobileRun("INSERT INTO customers (id) VALUES ('reset-during-sync');");
+  const engineRequested = page.waitForRequest('**/engine/lynq.wasm.gz');
+  await run("INSERT INTO customers (id) VALUES ('reset-during-sync');");
+  await shows({ 'reset-during-sync': 'waiting' });
   await engineRequested;
-  await mobileRun('reset');
+  await page.getByText("loading Lynq's engine").waitFor();
+  await run('reset');
   releaseEngine();
-  await mobile.waitForFunction(() => typeof window.lynqRender === 'function');
-  await mobileRun('kubectl get lynqnodes');
-  assert.equal(await mobileDeployment.getAttribute('data-count'), '2');
-  const mobileCluster = mobile.getByLabel('Cluster', { exact: true });
-  assert.equal(await mobileCluster.getByText('reset-during-sync-web', { exact: true }).count(), 0);
-  await mobileRun("INSERT INTO customers (id) VALUES ('mobile');");
-  await waitUntil(mobileDeployment, 'data-count', '3');
-  assert.equal(await mobileSource.getAttribute('data-row-signal'), 'false');
-  assert.equal(await mobileDeployment.getAttribute('data-change'), null);
-  await capture(mobile, '04-mobile-reduced');
+  await page.waitForFunction(() => typeof window.lynqRender === 'function');
+  await run('kubectl get lynqnodes');
+  await shows({ acme: 'running' });
+  assert.equal(await output.getByText(/^reset-during-sync-web/).count(), 0);
 
-  // Enter live mode explicitly after the preference change and pause by tapping the Lynq mark.
-  await mobile.emulateMedia({ reducedMotion: 'no-preference' });
-  await mobile.getByRole('button', { name: 'Try it yourself' }).click();
-  await pause.tap();
-  await mobileRun("DELETE FROM customers WHERE id = 'mobile';");
-  await waitUntil(mobileDeployment, 'data-count', '2');
-  assert.equal(await mobileDeployment.getAttribute('data-change'), null);
-  await mobile.getByRole('button', { name: 'Resume cluster animation' }).tap();
-  await mobileRun("INSERT INTO customers (id) VALUES ('unpaused');");
-  await waitUntil(mobileDeployment, 'data-change', 'create');
-  assert.equal(await mobileDeployment.getAttribute('data-count'), '3');
+  // The steps in between are skipped too.
+  await page.evaluate(() => {
+    window.podStates = new Set();
+    new MutationObserver((list) => list.forEach(({ target }) => window.podStates.add(target.dataset.pod)))
+      .observe(document.querySelector('section:has(h1)'), { subtree: true, attributeFilter: ['data-pod'] });
+  });
+  await run("INSERT INTO customers (id) VALUES ('mobile');");
+  await shows({ mobile: 'running' });
+  assert.deepEqual(await page.evaluate(() => [...window.podStates].filter((s) => !['none', 'running'].includes(s))), []);
+  assert.equal(await art.evaluate((e) => e.getAnimations({ subtree: true }).length), 0);
+  await capture(page, '04-mobile-reduced');
 
-  console.log('Landing demo linkage passed for autoplay, interactive create/update/delete, inactive rows, SELECT, no-op, SQL failure, rapid writes, reset, reduced motion and touch pause.');
+  // With motion, a visitor takes over by touch and follows one customer through the layers.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await takeOver();
+  await run("DELETE FROM customers WHERE id = 'mobile';");
+  await shows({ mobile: 'terminating' });
+  await shows({ acme: 'running' });
+  await run("INSERT INTO customers (id) VALUES ('again');");
+  await shows({ again: 'creating' });
+  await shows({ again: 'running' });
+  await context.close();
+}
+
+try {
+  // One after the other: the timings in the picture need an idle browser.
+  const parts = { desktop, broken, phone, layouts };
+  const chosen = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts);
+  for (const part of chosen) await parts[part]();
+  console.log(`Landing demo passed: ${chosen.join(', ')}.`);
 } finally {
   await browser.close();
 }

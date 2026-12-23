@@ -8,7 +8,7 @@ import { engineFingerprint, engineLoaded, loadEngine, loadSync, type RenderedNod
 import type { ObservedWorkloads } from '@/lib/sim/customer-workloads';
 import { decodeDatabase, encodeDatabase, writePlaygroundCase, type PlaygroundCase } from '@/lib/sim/playground-case';
 import { openSqlite, type GridEntry, type GridMutation, type GridResult, type InspectedTable, type SqliteTable } from '@/lib/sim/sqlite';
-import { initialState, isActive, SimStore, type DemoDatasource, type FileName, type Files, type Row, type Schema, type State, type View } from '@/lib/sim/customers';
+import { initialState, isActive, rowKey, SimStore, type DemoDatasource, type FileName, type Files, type Row, type Schema, type State, type View } from '@/lib/sim/customers';
 import { SESSION_KEY } from './arrival';
 
 interface Line {
@@ -60,9 +60,9 @@ export interface ReplActivity {
 }
 
 export type DemoEvent =
-  | { type: 'reset'; nodes: RenderedNode[] }
-  | { type: 'database-write' }
-  | { type: 'reconciled'; before: RenderedNode[]; nodes: RenderedNode[] };
+  | { type: 'reset' }
+  | { type: 'database-write'; rows: Row[] }
+  | { type: 'reconciled'; nodes: RenderedNode[] };
 
 export interface SessionProps {
   schema: Schema;
@@ -83,7 +83,11 @@ export interface SessionProps {
   /** Lines the demo types by itself until a visitor takes over (hero only). */
   script?: string[];
   datasource?: DemoDatasource;
+  /** Holds the script while true (the hero is out of view). */
+  paused?: boolean;
   onScriptComplete?: () => void;
+  /** The visitor took over: the script does not start again. */
+  onTakeOver?: () => void;
   onActivity?: (a: ReplActivity) => void;
   onDemoEvent?: (event: DemoEvent) => void;
   getObservedWorkloads?: (view: View) => ObservedWorkloads | undefined;
@@ -166,26 +170,22 @@ const help = (m: ReplMessages, live?: ObservedWorkloads) => [
  * prerendered at build for the example, rendered in the browser (WebAssembly, loaded on the
  * visitor's first action) once a row or a manifest is new.
  */
-export function useLynqSession({ schema, seed, prerendered, files, presets, rowsSql, snapshot, variant, script, datasource = 'mysql', onScriptComplete, onActivity, onDemoEvent, onEdit, beforeCommand, messages, getObservedWorkloads }: SessionProps) {
+export function useLynqSession({ schema, seed, prerendered, files, presets, rowsSql, snapshot, variant, script, datasource = 'mysql', paused, onScriptComplete, onTakeOver, onActivity, onDemoEvent, onEdit, beforeCommand, messages, getObservedWorkloads }: SessionProps) {
   const m = messages ?? en.repl;
   const full = variant === 'full';
   const sqlite = full && !!rowsSql;
   const sqlRe = sqlite ? SQL_SQLITE : SQL_SMALL;
   const reduced = useSyncExternalStore(subscribeReduced, () => window.matchMedia(REDUCED).matches, () => false);
-  const rowKey = useCallback(
-    (r: Row) => JSON.stringify(schema.columns.filter((c) => c.name !== schema.activeColumn).map((c) => r[c.name] ?? '')),
-    [schema],
-  );
   /** The example before anything runs: seed rows, their LynqNodes already synced. */
   const seeded = useCallback((): State => {
     const now = typeof performance === 'undefined' ? 0 : performance.now();
     const st = initialState(seed, files, now - 95_000);
     for (const r of st.rows) {
-      const node = isActive(r[schema.activeColumn]) ? prerendered[rowKey(r)] : undefined;
+      const node = isActive(r[schema.activeColumn]) ? prerendered[rowKey(schema, r)] : undefined;
       if (node) st.nodes.set(node.name, { node, createdAt: now - 95_000 });
     }
     return st;
-  }, [seed, files, schema, prerendered, rowKey]);
+  }, [seed, files, schema, prerendered]);
   const [sim] = useState(() => new SimStore(schema, seeded, sqlite && !!snapshot));
   const arrivalPreset = useRef<string | null | undefined>(undefined);
   const view = useSyncExternalStore(sim.subscribe, sim.getSnapshot, sim.getSnapshot);
@@ -241,8 +241,8 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
   }, [onActivity, onEdit, beforeCommand]);
 
   useEffect(() => {
-    onDemoEvent?.({ type: 'reset', nodes: sim.getSnapshot().nodes });
-  }, [onDemoEvent, sim]);
+    onDemoEvent?.({ type: 'reset' });
+  }, [onDemoEvent]);
 
   useEffect(() => () => {
     syncRequest.current++;
@@ -261,7 +261,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
     setTyping('');
     setFresh(new Set());
     setLeaving([]);
-    onDemoEvent?.({ type: 'reset', nodes: sim.getSnapshot().nodes });
+    onDemoEvent?.({ type: 'reset' });
   }, [onDemoEvent, sim]);
 
   const push = useCallback((kind: Line['kind'], text: string | string[]) => {
@@ -287,14 +287,14 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
           inactive.push(r.id);
           continue;
         }
-        const node = pre[rowKey(r)];
+        const node = pre[rowKey(schema, r)];
         if (!node || names.has(node.name)) return;
         nodes.push(node);
         names.add(node.name);
       }
       return { nodes, inactive };
     },
-    [schema, prerendered, files, presets, rowKey],
+    [schema, prerendered, files, presets],
   );
 
   /** Lynq's render of the table through the applied manifests. */
@@ -337,8 +337,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       const res = await sim.sync(renderAll);
       if (!res || request !== syncRequest.current) return;
       if (sim.table) setLoadError(undefined);
-      const after = sim.getSnapshot();
-      if (!res.error) onDemoEvent?.({ type: 'reconciled', before, nodes: after.nodes });
+      if (!res.error) onDemoEvent?.({ type: 'reconciled', nodes: sim.getSnapshot().nodes });
       // Say once (and again when it changes) what the hub ran on the table.
       if (res.query && res.query !== lastQuery.current) {
         lastQuery.current = res.query;
@@ -425,10 +424,10 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
   const reportSql = useCallback((res: { lines: string[]; wrote: boolean }) => {
     push(res.lines[0]?.startsWith('ERROR') ? 'err' : 'ok', res.lines);
     if (res.wrote) {
-      onDemoEvent?.({ type: 'database-write' });
+      onDemoEvent?.({ type: 'database-write', rows: sim.getSnapshot().rows });
       scheduleSync(SYNC_MS);
     }
-  }, [onDemoEvent, push, scheduleSync]);
+  }, [onDemoEvent, push, scheduleSync, sim]);
 
   /** Runs `action` now, or once the table that is still opening is open, unless a reset came first. */
   const whenOpen = useCallback((action: () => void) => {
@@ -567,7 +566,7 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
 
   // Hero autoplay: type each line, run it, wait for the sync, then loop from a fresh table.
   useEffect(() => {
-    if (mode !== 'auto' || hovered || !script) return;
+    if (mode !== 'auto' || hovered || paused || !script) return;
     const ac = new AbortController();
     autoAbort.current = ac;
     (async () => {
@@ -597,16 +596,21 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
       ac.abort();
       setTyping('');
     };
-  }, [mode, hovered, script, typeInto, reset, onScriptComplete]);
+  }, [mode, hovered, paused, script, typeInto, reset, onScriptComplete]);
 
   const takeOver = () => {
     if (mode === 'live') return;
     autoAbort.current?.abort();
     setTyping('');
     setTaken(true);
+    onTakeOver?.();
     push('note', [m.youreIn]);
     void loadEngine().catch(() => undefined); // warm up for rows the build did not render
-    setTimeout(() => inputRef.current?.focus(), 0);
+    setTimeout(() => {
+      // Only as far as needed: focus() alone puts the input in the middle and the hero's picture out of sight.
+      inputRef.current?.focus({ preventScroll: true });
+      inputRef.current?.closest('form')?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }, 0);
   };
 
 

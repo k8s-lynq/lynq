@@ -2,7 +2,7 @@
 title: "配置数据源"
 seoTitle: "将 PostgreSQL、MySQL 或 SQLite 连接到 Lynq"
 description: "将 LynqHub 连接到数据源，并用 valueMappings 和 extraValueMappings 把列映射为模板变量。"
-source: "fdfbdd3320a2"
+source: "9eb43e0b287a"
 ---
 LynqHub 按 `syncInterval`（默认 30 秒）轮询数据源，读取启用的行，并调谐对应的 LynqNode。数据源连接在 `spec.source` 中配置，列与模板变量的映射在 `valueMappings` 和 `extraValueMappings` 中配置。
 
@@ -14,6 +14,8 @@ LynqHub 按 `syncInterval`（默认 30 秒）轮询数据源，读取启用的�
 | PostgreSQL | TCP | `source.postgresql` |
 | SQLite | 只读挂载的文件 | `source.sqlite` |
 | 自定义 | [贡献适配器](/docs/contribute/datasource-adapter) | 无 |
+
+SQL Server、MongoDB、Oracle Database 等其他数据库暂不支持。
 
 ## 连接 PostgreSQL [#postgresql-connection]
 

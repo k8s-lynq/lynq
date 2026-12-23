@@ -138,10 +138,12 @@ captured output and (Phase 4) an "Open in Playground" link.
 Six sections, down from twelve. No counts or self-congratulating numbers. Output, YAML and
 screenshots are captured from a real run. A drawing uses the names, numbers and states of one.
 
-1. **Hero.** Headline and subheadline from POSITIONING.md. Primary CTA "Get started" →
-   `/docs/quickstart`; secondary "Try in your browser" → `/docs/try`; a copyable
-   `helm install` line. Beside it, tabs of **real output** for one example row: the row → the
-   LynqForm → `kubectl get` → the LynqNode status.
+1. **Hero.** Headline and subheadline from POSITIONING.md. Primary CTA "Try the guided demo" →
+   `/playground`; secondary "Local Quick Start" → `/docs/quickstart`. Below them, one picture of the
+   demo's session in three layers: the `customers` table, Lynq, and `kubectl get pods`, with one line
+   per customer from the row to the pod. The visitor picks MySQL, PostgreSQL or SQLite. The terminal
+   under the picture plays an example until the visitor takes over, and the picture follows it. Then
+   the copyable `helm install` commands.
 2. **Create and remove stacks with the active column.** One large row with a working switch, and the
    stack that row gets. The stack is built once when it comes into view, then the visitor switches
    it off and on. The states, their order and their timing are recorded in the Playground; only the

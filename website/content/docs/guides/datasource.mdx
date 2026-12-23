@@ -14,6 +14,8 @@ A LynqHub polls your datasource every `syncInterval` (default 30s), reads the ac
 | SQLite | Read-only mounted file | `source.sqlite` |
 | Custom | [Contribute](/docs/contribute/datasource-adapter) | none |
 
+Other databases, such as SQL Server, MongoDB and Oracle Database, are not supported yet.
+
 ## PostgreSQL Connection
 
 Set `source.type` to `postgresql`. Under `source.postgresql`, set `host`, `database`, `username`, and `table`. The port defaults to 5432. Use `passwordRef.name` and `passwordRef.key` for the password Secret in the Hub namespace. Use `schema` to qualify a table or view, for example schema `public` and table `nodes`. Lynq quotes the schema, table and column names, so they are case-sensitive.

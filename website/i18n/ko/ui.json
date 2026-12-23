@@ -146,9 +146,9 @@
   "Play illustration": "애니메이션 재생",
   "Replay illustration": "애니메이션 다시 보기",
   "Illustration progress (percent)": "애니메이션 진행률(%)",
-  "Play {source} example": "{source} 예제 재생",
-  "Resume cluster animation": "클러스터 애니메이션 계속 재생",
-  "Pause cluster animation": "클러스터 애니메이션 일시정지",
+  "Switch the demo to {source}": "데모를 {source}로 바꾸기",
+  "+{n} more": "외 {n}개",
+  "Each active row in the customers table has a LynqNode in Lynq and a pod in the Kubernetes cluster. The picture follows the commands in the terminal below.": "customers 테이블의 활성 행마다 Lynq에 LynqNode가, Kubernetes 클러스터에 Pod가 하나씩 있습니다. 그림은 아래 터미널의 명령에 따라 바뀝니다.",
   "Copied to clipboard": "클립보드에 복사했습니다",
   "Infrastructure as Data": "Infrastructure as Data",
   "Generated from": "생성 원본:",
@@ -275,6 +275,5 @@
   "View as Markdown(page actions)": "Markdown으로 보기",
   "Guides": "가이드",
   "Integrations": "연동",
-  "Operate": "운영",
-  "Solid curves connect the supported datasources to Lynq. The moving signal follows the current terminal example. Dashed curves indicate potential integrations.": "실선은 현재 지원하는 데이터소스와 Lynq의 연결을, 움직이는 신호는 터미널에서 실행 중인 예제를 나타냅니다. 점선은 앞으로 지원할 수 있는 연동입니다."
+  "Operate": "운영"
 }

@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { LynqRepl } from '@/components/repl/lynq-repl';
 import type { DemoEvent, SessionProps } from '@/components/repl/use-session';
-import { useLocale, useT } from '@/components/i18n/locale';
+import { useLocale } from '@/components/i18n/locale';
 import { localHref } from '@/lib/i18n/config';
-import { ClusterHero, type ClusterHeroHandle } from './cluster-hero';
+import { ClusterHero } from './cluster-hero';
+import type { ClusterHeroHandle } from './cluster-hero-state';
 
 const SOURCES = ['mysql', 'postgresql', 'sqlite'] as const;
 const SCRIPTS = {
@@ -24,7 +25,7 @@ const SCRIPTS = {
 };
 
 interface LandingDemoProps {
-  session: Omit<SessionProps, 'variant' | 'onDemoEvent'>;
+  session: Omit<SessionProps, 'variant' | 'onDemoEvent' | 'onTakeOver' | 'paused'>;
   hubs: Record<typeof SOURCES[number], string>;
   children: ReactNode;
   install?: ReactNode;
@@ -33,6 +34,8 @@ interface LandingDemoProps {
 export function LandingDemo({ session, hubs, children, install }: LandingDemoProps) {
   const [index, setIndex] = useState<number | null>(null);
   const [selection, setSelection] = useState(0);
+  // Once the visitor has the terminal, no database starts its script again.
+  const [taken, setTaken] = useState(false);
   // Choose after hydration so the static export does not fix the opening example.
   useEffect(() => {
     const opening = Math.floor(Math.random() * SOURCES.length);
@@ -44,26 +47,42 @@ export function LandingDemo({ session, hubs, children, install }: LandingDemoPro
     setSelection(count => count + 1);
   };
   const next = useCallback(() => setIndex(i => ((i ?? 0) + 1) % SOURCES.length), []);
-  const t = useT();
   const locale = useLocale();
   const heroRef = useRef<ClusterHeroHandle>(null);
   const onDemoEvent = useCallback((event: DemoEvent) => heroRef.current?.receive(event), []);
 
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(false);
+  useEffect(() => {
+    let onScreen = false;
+    const update = () => setInView(onScreen && !document.hidden);
+    const observer = new IntersectionObserver((entries) => {
+      onScreen = entries.at(-1)!.isIntersecting;
+      update();
+    });
+    observer.observe(stageRef.current!);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, []);
+
   return (
-    <>
-      <section aria-label={t('Infrastructure as Data')} className="relative isolate w-full px-4 pt-10 pb-[348px] md:pt-12 xl:pb-[356px]">
+    <div ref={stageRef}>
+      <ClusterHero ref={heroRef} schema={session.schema} seed={session.seed} prerendered={session.prerendered} syncInterval={session.syncInterval}
+        datasource={index === null ? undefined : datasource} onSelectDatasource={select} running={inView}>
         {children}
-        <ClusterHero ref={heroRef} datasource={datasource} onSelectDatasource={select} />
-      </section>
+      </ClusterHero>
       <div className="mx-auto w-full max-w-6xl px-4 pb-16">
         <div className="hero-window" style={{ visibility: index === null ? 'hidden' : undefined, animationDelay: '0.3s' }}>
           <LynqRepl key={`${selection}-${datasource}`} {...session} variant="hero" datasource={datasource}
             files={{ ...session.files, 'lynqhub.yaml': hubs[datasource] }}
-            script={datasource === 'mysql' ? session.script : SCRIPTS[datasource]}
-            onScriptComplete={next} messages={session.messages} tryHref={localHref(locale, '/docs/try')} onDemoEvent={onDemoEvent} />
+            script={taken ? undefined : datasource === 'mysql' ? session.script : SCRIPTS[datasource]}
+            paused={!inView} onTakeOver={() => setTaken(true)} onScriptComplete={next} messages={session.messages} tryHref={localHref(locale, '/docs/try')} onDemoEvent={onDemoEvent} />
         </div>
         {install}
       </div>
-    </>
+    </div>
   );
 }

@@ -146,9 +146,9 @@
   "Play illustration": "図解を再生",
   "Replay illustration": "図解を最初から再生",
   "Illustration progress (percent)": "図解の再生位置（%）",
-  "Play {source} example": "{source} の例を再生",
-  "Resume cluster animation": "クラスターのアニメーションを再開",
-  "Pause cluster animation": "クラスターのアニメーションを一時停止",
+  "Switch the demo to {source}": "デモを {source} に切り替える",
+  "+{n} more": "他 {n} 件",
+  "Each active row in the customers table has a LynqNode in Lynq and a pod in the Kubernetes cluster. The picture follows the commands in the terminal below.": "customers テーブルの有効な行ごとに、Lynq に LynqNode が、Kubernetes クラスターに Pod が 1 つずつあります。図は下のターミナルのコマンドに合わせて変わります。",
   "Copied to clipboard": "クリップボードにコピーしました",
   "Infrastructure as Data": "Infrastructure as Data",
   "Generated from": "生成元：",
@@ -275,6 +275,5 @@
   "View as Markdown(page actions)": "Markdown で表示",
   "Guides": "ガイド",
   "Integrations": "連携",
-  "Operate": "運用",
-  "Solid curves connect the supported datasources to Lynq. The moving signal follows the current terminal example. Dashed curves indicate potential integrations.": "実線は、Lynq が対応しているデータソースとの接続です。動く信号は、ターミナルで実行中の例を示します。点線は、今後対応する可能性がある連携です。"
+  "Operate": "運用"
 }
