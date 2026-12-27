@@ -2,7 +2,7 @@
 title: "ポリシー"
 seoTitle: "Lynq の作成・削除・競合ポリシー"
 description: "Lynq の4つのポリシー、CreationPolicy、DeletionPolicy、ConflictPolicy、PatchStrategy で、リソースのライフサイクルを制御します。"
-source: "7c669c419f57"
+source: "31c5ea48d57a"
 ---
 Lynq がリソースを作成、更新、削除する方法は、4つのポリシーで決まります。LynqForm の spec で、リソースごとに設定します。
 
@@ -99,9 +99,9 @@ metadata:
     lynq.sh/orphaned-reason: "LynqNodeDeleted"   # or "RemovedFromTemplate"
 ```
 
-残したリソースは、次のコマンドで探せます。
+残した PVC は、次のコマンドで探せます。ほかの種類のリソースについては、[孤立リソースを探す](/docs/concepts/lifecycle#finding-orphaned-resources)を参照してください。
 ```bash
-kubectl get all -A -l lynq.sh/orphaned=true
+kubectl get pvc -A -l lynq.sh/orphaned=true
 ```
 
 PVC、監査ログ、データベースインスタンスなど、LynqNode を削除してもデータを残したいリソースに使います。

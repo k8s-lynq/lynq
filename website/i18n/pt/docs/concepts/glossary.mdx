@@ -2,7 +2,7 @@
 title: "Glossário"
 seoTitle: "Glossário de termos do Lynq e do Kubernetes"
 description: "Os termos do Lynq: CRDs, labels, annotations, políticas, funções de template e os conceitos do Kubernetes que aparecem nestes docs."
-source: "af766a1dbc2b"
+source: "63d227ee5294"
 ---
 O que significam os termos usados nestes docs. A maioria leva à página que o explica em detalhes.
 
@@ -82,11 +82,11 @@ O que significam os termos usados nestes docs. A maioria leva à página que o e
 
 **LynqNode**: CRD que representa uma linha ativa combinada com um LynqForm. É criado pelo controller do LynqHub. O controller do LynqNode reconcilia os recursos e registra nele o status de cada um. → [Referência da API](/docs/reference/lynqnode)
 
-**`lynq.sh/node`**: label em recursos de outro namespace e em recursos do tipo Namespace. O valor é o nome do LynqNode. O Lynq rastreia recursos por ela onde não dá para usar uma `ownerReference`.
+**`lynq.sh/node`**: label em recursos de outro namespace, em recursos do tipo Namespace e em recursos com `deletionPolicy: Retain`. O valor é o nome do LynqNode. O Lynq rastreia esses recursos por ela, em vez de usar uma `ownerReference`.
 
-**`lynq.sh/node-namespace`**: label em recursos de outro namespace. O valor é o namespace do LynqNode.
+**`lynq.sh/node-namespace`**: label que sempre acompanha `lynq.sh/node`. O valor é o namespace do LynqNode.
 
-**`lynq.sh/orphaned`**: label com valor `"true"` em um recurso mantido depois que o LynqNode é excluído ou que o recurso sai do template. Para achar órfãos, rode `kubectl get all -A -l lynq.sh/orphaned=true`.
+**`lynq.sh/orphaned`**: label com valor `"true"` em um recurso mantido depois que o LynqNode é excluído ou que o recurso sai do template. Para achar órfãos, consulte cada tipo que seus LynqForms declaram, por exemplo com `kubectl get pvc -A -l lynq.sh/orphaned=true`.
 
 ---
 

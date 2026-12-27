@@ -2,7 +2,7 @@
 title: "术语表"
 seoTitle: "Lynq 与 Kubernetes 术语表"
 description: "Lynq 相关术语的定义：CRD、标签、注解、策略类型、模板函数，以及文档中用到的 Kubernetes 核心概念。"
-source: "af766a1dbc2b"
+source: "63d227ee5294"
 ---
 本文档所用术语的定义。大多数条目附有详细说明页面的链接。
 
@@ -82,11 +82,11 @@ source: "af766a1dbc2b"
 
 **LynqNode**：对应一个启用的行和一个 LynqForm 的 CRD。由 LynqHub 控制器创建，LynqNode 控制器负责调谐它的资源，并把资源状态记录在上面。→ [API 参考](/docs/reference/lynqnode)
 
-**`lynq.sh/node`**：跨命名空间资源和 Namespace 资源上的标签，值为 LynqNode CR 的名称。在不能用 `ownerReference` 的地方，Lynq 用它跟踪资源。
+**`lynq.sh/node`**：跨命名空间资源、Namespace 资源和 `deletionPolicy: Retain` 资源上的标签，值为 LynqNode CR 的名称。Lynq 用它代替 `ownerReference` 来跟踪这些资源。
 
-**`lynq.sh/node-namespace`**：跨命名空间资源上的标签，值为 LynqNode 所在的命名空间。
+**`lynq.sh/node-namespace`**：与 `lynq.sh/node` 一起添加的标签，值为 LynqNode 所在的命名空间。
 
-**`lynq.sh/orphaned`**：LynqNode 被删除，或资源从模板中移除后，加在保留资源上的标签，值为 `"true"`。查找孤儿资源：`kubectl get all -A -l lynq.sh/orphaned=true`。
+**`lynq.sh/orphaned`**：LynqNode 被删除，或资源从模板中移除后，加在保留资源上的标签，值为 `"true"`。查找孤儿资源时，按 LynqForm 中声明的每种资源类型查询，例如 `kubectl get pvc -A -l lynq.sh/orphaned=true`。
 
 ---
 

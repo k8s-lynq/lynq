@@ -2,7 +2,7 @@
 title: "策略"
 seoTitle: "Lynq 的创建、删除与冲突策略"
 description: "用 Lynq 的四种策略控制资源生命周期：CreationPolicy、DeletionPolicy、ConflictPolicy 和 PatchStrategy。"
-source: "7c669c419f57"
+source: "31c5ea48d57a"
 ---
 Lynq 用四种策略控制受管资源的创建、更新和删除，在 LynqForm 的 spec 中按资源设置。
 
@@ -99,12 +99,12 @@ metadata:
     lynq.sh/orphaned-reason: "LynqNodeDeleted"   # or "RemovedFromTemplate"
 ```
 
-查找保留下来的资源：
+查找保留下来的 PVC（其他类型的资源见[查找孤儿资源](/docs/concepts/lifecycle#finding-orphaned-resources)）：
 ```bash
-kubectl get all -A -l lynq.sh/orphaned=true
+kubectl get pvc -A -l lynq.sh/orphaned=true
 ```
 
-适合删除 LynqNode 后仍要保留数据的资源，例如 PVC、审计日志和数据库实例。
+适用于 LynqNode 删除后仍需保留数据的资源，例如 PVC、审计日志和数据库实例。
 
 <Callout type="warn" title="DeletionPolicy 在创建资源时确定">
 

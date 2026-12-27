@@ -2,7 +2,7 @@
 title: "资源生命周期"
 seoTitle: "Lynq 如何跟踪、保留和删除 Kubernetes 资源"
 description: "Lynq 资源生命周期的内部机制：跟踪标签、孤儿标记、finalizer、跨命名空间资源和 watch 谓词。"
-source: "f1eff33a747c"
+source: "59b3035ab1e2"
 ---
 Lynq 用标签、注解、ownerReference 和 finalizer 跟踪受管资源，据此完成清理、保留和重新接管，其他命名空间里的资源也不例外。
 
@@ -84,12 +84,14 @@ Kubernetes 标签的值必须简短，且符合 RFC 1123，所以标签只写 `"
 
 ### 查找孤儿资源 [#finding-orphaned-resources]
 
+查询命令要写全 LynqForm 中声明的所有资源类型。`kubectl get all` 的结果不包含 PVC、ConfigMap、Secret 和 Ingress。
+
 ```bash
-# All orphaned resources across all namespaces
-kubectl get all -A -l lynq.sh/orphaned=true
+# Orphaned resources of these kinds across all namespaces
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 
 # Filter by reason
-kubectl get all -A -l lynq.sh/orphaned=true \
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true \
   -o jsonpath='{range .items[?(@.metadata.annotations.lynq\.sh/orphaned-reason=="RemovedFromTemplate")]}{.kind}/{.metadata.name}{"\n"}{end}'
 ```
 

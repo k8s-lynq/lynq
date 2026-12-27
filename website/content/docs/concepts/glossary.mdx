@@ -81,11 +81,11 @@ Definitions of the terms these docs use. Most link to the page that explains the
 
 **LynqNode**: the CRD for one active row combined with one LynqForm. The LynqHub controller creates it. The LynqNode controller reconciles its resources and records their status on it. → [API Reference](/docs/reference/lynqnode)
 
-**`lynq.sh/node`**: a label on cross-namespace resources and Namespace resources. Its value is the LynqNode CR name. Lynq tracks resources with it where an `ownerReference` cannot be used.
+**`lynq.sh/node`**: a label on cross-namespace resources, Namespace resources and resources with `deletionPolicy: Retain`. Its value is the LynqNode CR name. Lynq tracks these resources with it instead of an `ownerReference`.
 
-**`lynq.sh/node-namespace`**: a label on cross-namespace resources. Its value is the LynqNode namespace.
+**`lynq.sh/node-namespace`**: a label set together with `lynq.sh/node`. Its value is the LynqNode namespace.
 
-**`lynq.sh/orphaned`**: a label set to `"true"` on a retained resource after its LynqNode is deleted or it is removed from the template. To find orphans, run `kubectl get all -A -l lynq.sh/orphaned=true`.
+**`lynq.sh/orphaned`**: a label set to `"true"` on a retained resource after its LynqNode is deleted or it is removed from the template. To find orphans, query each kind your LynqForms declare, for example `kubectl get pvc -A -l lynq.sh/orphaned=true`.
 
 ---
 

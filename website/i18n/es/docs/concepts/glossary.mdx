@@ -2,7 +2,7 @@
 title: "Glosario"
 seoTitle: "Glosario de términos de Lynq y Kubernetes"
 description: "Definiciones de los términos de Lynq: CRD, etiquetas, anotaciones, políticas, funciones de plantilla y los conceptos de Kubernetes que usa la documentación."
-source: "af766a1dbc2b"
+source: "63d227ee5294"
 ---
 Qué significan los términos que usa esta documentación. Muchos enlazan a la página que los explica a fondo.
 
@@ -82,11 +82,11 @@ Qué significan los términos que usa esta documentación. Muchos enlazan a la p
 
 **LynqNode**: la CRD que representa una fila activa combinada con un LynqForm. El controlador de LynqHub crea cada LynqNode, y el de LynqNode reconcilia sus recursos y registra en él el estado de cada uno. → [Referencia de la API](/docs/reference/lynqnode)
 
-**`lynq.sh/node`**: etiqueta de los recursos que están en otro namespace y de los recursos Namespace. Su valor es el nombre del LynqNode. Lynq la usa para seguir los recursos que no pueden llevar un `ownerReference`.
+**`lynq.sh/node`**: etiqueta de los recursos que están en un namespace distinto al del LynqNode, de los recursos Namespace y de los que tienen `deletionPolicy: Retain`. Su valor es el nombre del LynqNode. Lynq la usa para seguir estos recursos en lugar de un `ownerReference`.
 
-**`lynq.sh/node-namespace`**: etiqueta de los recursos que están en otro namespace. Su valor es el namespace del LynqNode.
+**`lynq.sh/node-namespace`**: etiqueta que acompaña siempre a `lynq.sh/node`. Su valor es el namespace del LynqNode.
 
-**`lynq.sh/orphaned`**: etiqueta que recibe, con valor `"true"`, un recurso conservado cuando se elimina su LynqNode o se quita de la plantilla. Para encontrar recursos huérfanos, ejecuta `kubectl get all -A -l lynq.sh/orphaned=true`.
+**`lynq.sh/orphaned`**: etiqueta con valor `"true"` que recibe un recurso conservado cuando se elimina su LynqNode o cuando el recurso se quita de la plantilla. Para encontrar recursos huérfanos, consulta cada tipo que declaran tus LynqForms; por ejemplo, `kubectl get pvc -A -l lynq.sh/orphaned=true`.
 
 ---
 

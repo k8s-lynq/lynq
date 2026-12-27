@@ -2,7 +2,7 @@
 title: "API 레퍼런스"
 seoTitle: "Lynq CRD 레퍼런스: LynqHub, LynqForm, LynqNode"
 description: "Lynq의 Kubernetes CRD 레퍼런스입니다. LynqHub, LynqForm, LynqNode 개요와 공통 타입, 레이블과 어노테이션, kubectl 명령을 정리했습니다."
-source: "f4f29eb2e893"
+source: "350acd76ae8d"
 ---
 Lynq는 클러스터에 CRD(Custom Resource Definition) 세 개를 추가합니다.
 
@@ -129,18 +129,15 @@ kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desir
 # Node conditions
 kubectl get lynqnode <name> -o jsonpath='{range .status.conditions[*]}{.type}: {.status} ({.reason}){"\n"}{end}'
 
-# Applied resources list
-kubectl get lynqnode <name> -o jsonpath='{.status.appliedResources}'
+# Resources declared by a node, of every kind and in every namespace
+kubectl get lynqnode <name> -n <namespace> -o jsonpath='{range .status.appliedResources[*]}{@}{"\n"}{end}'
 ```
 
 ### 레이블로 조회하기 [#querying-by-labels]
 
 ```bash
-# Resources managed by a specific node
-kubectl get all -l lynq.sh/node=<lynqnode-name>
-
-# Orphaned resources cluster-wide
-kubectl get all -A -l lynq.sh/orphaned=true
+# Orphaned resources cluster-wide: name each kind your LynqForms declare
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 
 # Nodes from a specific hub
 kubectl get lynqnodes -l lynq.sh/hub=<hub-name>

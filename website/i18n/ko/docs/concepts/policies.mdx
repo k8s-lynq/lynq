@@ -2,7 +2,7 @@
 title: "정책"
 seoTitle: "Lynq의 생성, 삭제, 충돌 정책"
 description: "Lynq의 네 가지 정책인 CreationPolicy, DeletionPolicy, ConflictPolicy, PatchStrategy로 리소스의 라이프사이클을 제어합니다."
-source: "7c669c419f57"
+source: "31c5ea48d57a"
 ---
 Lynq가 리소스를 만들고, 업데이트하고, 삭제하는 방식은 네 가지 정책으로 정합니다. 정책은 LynqForm spec에서 리소스별로 설정합니다.
 
@@ -99,9 +99,9 @@ metadata:
     lynq.sh/orphaned-reason: "LynqNodeDeleted"   # or "RemovedFromTemplate"
 ```
 
-남겨 둔 리소스를 찾으려면 다음 명령을 실행하세요.
+남겨 둔 PVC를 찾으려면 다음 명령을 실행하세요. 다른 종류의 리소스는 [고아 리소스 찾기](/docs/concepts/lifecycle#finding-orphaned-resources)를 참고하세요.
 ```bash
-kubectl get all -A -l lynq.sh/orphaned=true
+kubectl get pvc -A -l lynq.sh/orphaned=true
 ```
 
 PVC, 감사 로그, 데이터베이스 인스턴스처럼 LynqNode를 삭제해도 데이터가 남아야 하는 리소스에 사용하세요.

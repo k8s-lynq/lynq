@@ -148,7 +148,7 @@ What each reason means and what to do about it: [LynqNode condition reasons](/do
 
 ## `appliedResources`
 
-Tracks every resource currently under management. Format: `apiVersion|kind/namespace/name@id`. Older entries omit the API version prefix.
+Lists the resources the LynqNode declares, of both deletion policies and in every namespace. Failed, conflicted, skipped and `creationPolicy: Once` resources are included, so an entry does not prove that the resource exists. Format: `apiVersion|kind/namespace/name@id`. Older entries omit the API version prefix.
 
 ```
 ["apps/v1|Deployment/default/acme-app@app", "v1|Service/default/acme-svc@svc"]
@@ -209,8 +209,8 @@ kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desir
 # View all conditions
 kubectl get lynqnode <name> -o jsonpath='{range .status.conditions[*]}{.type}: {.status} ({.reason}){"\n"}{end}'
 
-# Find resources managed by this node
-kubectl get all -l lynq.sh/node=<name>
+# List the resources this node declares, of every kind and in every namespace
+kubectl get lynqnode <name> -n <namespace> -o jsonpath='{range .status.appliedResources[*]}{@}{"\n"}{end}'
 
 # Find skipped resources (dependency failures)
 kubectl get lynqnode <name> -o jsonpath='{.status.skippedResourceIds}'

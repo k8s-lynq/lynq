@@ -2,7 +2,7 @@
 title: "修改策略"
 seoTitle: "为运行中的资源修改 Lynq 策略"
 description: "修改策略的操作步骤：防止级联删除、解决冲突，以及为已有资源切换策略。"
-source: "157f4efb2ff6"
+source: "3fd821b94694"
 ---
 给运行中的资源修改策略，步骤要按顺序来。本文介绍如何防止资源被级联删除、如何解决冲突，以及如何为已有资源切换策略。
 
@@ -85,7 +85,8 @@ kubectl delete lynqhub my-hub
 **第 6 步：查看留下的资源**
 
 ```bash
-kubectl get all -A -l lynq.sh/orphaned=true
+# Name each kind your LynqForm declares
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 ```
 
 ### 能更新就不要删除 [#instead-of-delete-update-in-place]
@@ -200,9 +201,13 @@ kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences}'
 
 **第 1 步：查看哪些资源会受影响**
 
+LynqNode 的 status 列出了它声明的资源，涵盖所有类型和命名空间：
+
 ```bash
-kubectl get all -l lynq.sh/node=<lynqnode-name> -n <namespace>
+kubectl get lynqnode <name> -n <namespace> -o jsonpath='{range .status.appliedResources[*]}{@}{"\n"}{end}'
 ```
+
+列表同时包含 `deletionPolicy` 为 `Delete` 和 `Retain` 的资源。LynqNode 删除后，这份列表也就没有了。
 
 **第 2 步：修改 LynqForm**
 
@@ -225,6 +230,8 @@ kubectl apply -f updated-lynqform.yaml
 kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences[0].name}'
 # Should show the LynqNode name
 ```
+
+跨命名空间资源和 Namespace 没有 `ownerReference`。对于这些资源，请确认 `lynq.sh/deletion-policy` 注解的值为 `Delete`。
 
 ### Stuck → Force [#stuck--force]
 

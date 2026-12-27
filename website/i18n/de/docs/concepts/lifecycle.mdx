@@ -2,7 +2,7 @@
 title: "Lebenszyklus der Ressourcen"
 seoTitle: "Wie Lynq Kubernetes-Ressourcen verfolgt und löscht"
 description: "Wie Lynq Ressourcen im Detail verwaltet: Tracking-Labels, Orphan-Markierungen, Finalizer, Ressourcen in anderen Namespaces und Watch-Prädikate."
-source: "f1eff33a747c"
+source: "59b3035ab1e2"
 ---
 Lynq behält seine Ressourcen mit Labels, Annotationen, Owner References und Finalizern im Blick. Damit räumt es sie auf, behält sie oder übernimmt sie wieder, auch in anderen Namespaces.
 
@@ -86,12 +86,14 @@ Label-Werte müssen in Kubernetes kurz sein und RFC 1123 entsprechen. Deshalb en
 
 ### Verwaiste Ressourcen finden [#finding-orphaned-resources]
 
+Gib in der Abfrage jeden Ressourcentyp an, den deine LynqForms deklarieren. `kubectl get all` zeigt keine PVCs, ConfigMaps, Secrets oder Ingresses.
+
 ```bash
-# All orphaned resources across all namespaces
-kubectl get all -A -l lynq.sh/orphaned=true
+# Orphaned resources of these kinds across all namespaces
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 
 # Filter by reason
-kubectl get all -A -l lynq.sh/orphaned=true \
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true \
   -o jsonpath='{range .items[?(@.metadata.annotations.lynq\.sh/orphaned-reason=="RemovedFromTemplate")]}{.kind}/{.metadata.name}{"\n"}{end}'
 ```
 

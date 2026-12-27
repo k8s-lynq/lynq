@@ -2,7 +2,7 @@
 title: "정책 운영"
 seoTitle: "운영 중인 리소스의 Lynq 정책 바꾸기"
 description: "연쇄 삭제 방지, 충돌 해결, 정책 전환 런북입니다. 이미 만들어진 리소스의 정책을 안전하게 바꾸는 순서를 정리했습니다."
-source: "157f4efb2ff6"
+source: "3fd821b94694"
 ---
 운영 중인 리소스의 정책은 정해진 순서대로 바꿔야 안전합니다. 이 페이지에는 연쇄 삭제를 막고, 충돌을 해결하고, 기존 리소스의 정책을 바꾸는 런북이 있습니다.
 
@@ -85,7 +85,8 @@ kubectl delete lynqhub my-hub
 **6단계: 남은 리소스 확인하기**
 
 ```bash
-kubectl get all -A -l lynq.sh/orphaned=true
+# Name each kind your LynqForm declares
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 ```
 
 ### 삭제하지 않고 수정하기 [#instead-of-delete-update-in-place]
@@ -200,9 +201,13 @@ kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences}'
 
 **1단계: 영향을 받는 리소스 확인하기**
 
+LynqNode의 status에는 선언된 리소스가 종류와 네임스페이스에 관계없이 모두 나옵니다.
+
 ```bash
-kubectl get all -l lynq.sh/node=<lynqnode-name> -n <namespace>
+kubectl get lynqnode <name> -n <namespace> -o jsonpath='{range .status.appliedResources[*]}{@}{"\n"}{end}'
 ```
+
+목록에는 `deletionPolicy`가 `Delete`인 리소스와 `Retain`인 리소스가 모두 들어 있습니다. LynqNode가 삭제되면 이 목록도 사라집니다.
 
 **2단계: LynqForm 수정하기**
 
@@ -225,6 +230,8 @@ kubectl apply -f updated-lynqform.yaml
 kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences[0].name}'
 # Should show the LynqNode name
 ```
+
+다른 네임스페이스의 리소스와 Namespace에는 `ownerReference`가 없습니다. 대신 `lynq.sh/deletion-policy` 어노테이션이 `Delete`인지 확인하세요.
 
 ### Stuck → Force [#stuck--force]
 

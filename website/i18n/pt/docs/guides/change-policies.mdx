@@ -2,7 +2,7 @@
 title: "Como mudar políticas"
 seoTitle: "Como mudar políticas do Lynq em recursos existentes"
 description: "Runbooks para proteger recursos da exclusão em cascata, resolver conflitos e migrar de uma política para outra."
-source: "157f4efb2ff6"
+source: "3fd821b94694"
 ---
 Para mudar a política de recursos que já estão rodando, a ordem dos passos importa. Os runbooks abaixo mostram como proteger recursos da exclusão em cascata, resolver conflitos e migrar as políticas de recursos existentes.
 
@@ -85,7 +85,8 @@ kubectl delete lynqhub my-hub
 **Passo 6: Encontre os recursos mantidos**
 
 ```bash
-kubectl get all -A -l lynq.sh/orphaned=true
+# Name each kind your LynqForm declares
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 ```
 
 ### Em vez de excluir, atualize [#instead-of-delete-update-in-place]
@@ -200,9 +201,13 @@ Depois dessa mudança, excluir o LynqNode também exclui esses recursos.
 
 **Passo 1: Veja o que será afetado**
 
+O status do LynqNode lista os recursos que ele declara, de todos os tipos e em todos os namespaces:
+
 ```bash
-kubectl get all -l lynq.sh/node=<lynqnode-name> -n <namespace>
+kubectl get lynqnode <name> -n <namespace> -o jsonpath='{range .status.appliedResources[*]}{@}{"\n"}{end}'
 ```
+
+A lista inclui recursos com `deletionPolicy: Delete` e com `deletionPolicy: Retain`. Ela só existe enquanto o LynqNode existir.
 
 **Passo 2: Atualize o LynqForm**
 
@@ -225,6 +230,8 @@ kubectl apply -f updated-lynqform.yaml
 kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences[0].name}'
 # Should show the LynqNode name
 ```
+
+Recursos de outro namespace e Namespaces não têm `ownerReference`. Nesses casos, verifique se a annotation `lynq.sh/deletion-policy` está como `Delete`.
 
 ### De Stuck para Force [#stuck--force]
 

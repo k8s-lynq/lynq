@@ -1,7 +1,7 @@
 ---
 title: "Referência da API do LynqNode"
 description: "Referência do CRD LynqNode: spec gerada automaticamente, condições de status, readyResources, appliedResources e annotations de ciclo de vida."
-source: "d709c05450c2"
+source: "112df7b0576e"
 ---
 **Kind:** `LynqNode`  
 **Versão da API:** `operator.lynq.sh/v1`  
@@ -149,7 +149,7 @@ O que cada motivo significa e o que fazer: [Motivos das condições do LynqNode]
 
 ## `appliedResources` [#appliedresources]
 
-Lista todos os recursos gerenciados no momento. Formato: `apiVersion|kind/namespace/name@id`. As entradas antigas omitem o prefixo com a versão da API.
+Lista os recursos que o LynqNode declara, com qualquer `deletionPolicy` e em todos os namespaces. Recursos com falha, em conflito, pulados ou com `creationPolicy: Once` também aparecem, então uma entrada não prova que o recurso existe no cluster. Formato: `apiVersion|kind/namespace/name@id`. As entradas antigas omitem o prefixo com a versão da API.
 
 ```
 ["apps/v1|Deployment/default/acme-app@app", "v1|Service/default/acme-svc@svc"]
@@ -210,8 +210,8 @@ kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desir
 # View all conditions
 kubectl get lynqnode <name> -o jsonpath='{range .status.conditions[*]}{.type}: {.status} ({.reason}){"\n"}{end}'
 
-# Find resources managed by this node
-kubectl get all -l lynq.sh/node=<name>
+# List the resources this node declares, of every kind and in every namespace
+kubectl get lynqnode <name> -n <namespace> -o jsonpath='{range .status.appliedResources[*]}{@}{"\n"}{end}'
 
 # Find skipped resources (dependency failures)
 kubectl get lynqnode <name> -o jsonpath='{.status.skippedResourceIds}'

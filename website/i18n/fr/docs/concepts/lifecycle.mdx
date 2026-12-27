@@ -2,7 +2,7 @@
 title: "Cycle de vie des ressources"
 seoTitle: "Comment Lynq suit et supprime les ressources Kubernetes"
 description: "Comment Lynq suit ses ressources : labels de suivi, marqueurs de ressource orpheline, finalizers, ressources d’un autre namespace et prédicats des watches."
-source: "f1eff33a747c"
+source: "59b3035ab1e2"
 ---
 Lynq suit les ressources qu’il gère à l’aide de labels, d’annotations, d’`ownerReferences` et de finalizers. Il s’en sert pour les nettoyer, les conserver ou les reprendre en charge, y compris dans d’autres namespaces.
 
@@ -84,12 +84,14 @@ Dans Kubernetes, la valeur d’un label doit être courte et conforme à la RFC 
 
 ### Trouver les ressources orphelines [#finding-orphaned-resources]
 
+Indiquez dans la requête chaque type de ressource déclaré par vos LynqForms. `kubectl get all` n’affiche ni les PVC, ni les ConfigMaps, ni les Secrets, ni les Ingresses.
+
 ```bash
-# All orphaned resources across all namespaces
-kubectl get all -A -l lynq.sh/orphaned=true
+# Orphaned resources of these kinds across all namespaces
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 
 # Filter by reason
-kubectl get all -A -l lynq.sh/orphaned=true \
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true \
   -o jsonpath='{range .items[?(@.metadata.annotations.lynq\.sh/orphaned-reason=="RemovedFromTemplate")]}{.kind}/{.metadata.name}{"\n"}{end}'
 ```
 
