@@ -178,8 +178,8 @@ When a resource is removed from a LynqForm, Lynq finds it by comparing `status.a
 Re-adding a resource to the template removes all orphan markers and re-adopts it.
 
 ```bash
-# Find all orphaned resources cluster-wide
-kubectl get all -A -l lynq.sh/orphaned=true
+# Find orphaned resources cluster-wide: name each kind your LynqForms declare
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 ```
 
 ## Performance [#performance]

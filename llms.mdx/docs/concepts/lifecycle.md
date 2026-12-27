@@ -80,12 +80,14 @@ Kubernetes label values must be short and RFC 1123 compliant, so the label carri
 
 ### Finding Orphaned Resources [#finding-orphaned-resources]
 
+Name each kind your LynqForms declare in the query. `kubectl get all` does not include PVCs, ConfigMaps, Secrets or Ingresses.
+
 ```bash
-# All orphaned resources across all namespaces
-kubectl get all -A -l lynq.sh/orphaned=true
+# Orphaned resources of these kinds across all namespaces
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 
 # Filter by reason
-kubectl get all -A -l lynq.sh/orphaned=true \
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true \
   -o jsonpath='{range .items[?(@.metadata.annotations.lynq\.sh/orphaned-reason=="RemovedFromTemplate")]}{.kind}/{.metadata.name}{"\n"}{end}'
 ```
 

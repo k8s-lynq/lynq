@@ -79,7 +79,8 @@ kubectl delete lynqhub my-hub
 **Step 6: Find retained resources**
 
 ```bash
-kubectl get all -A -l lynq.sh/orphaned=true
+# Name each kind your LynqForm declares
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 ```
 
 ### Instead of Delete: Update In Place [#instead-of-delete-update-in-place]
@@ -190,9 +191,13 @@ After this change, deleting the LynqNode also deletes these resources.
 
 **Step 1: Audit what will be affected**
 
+The LynqNode's status lists the resources it declares, of every kind and in every namespace:
+
 ```bash
-kubectl get all -l lynq.sh/node=<lynqnode-name> -n <namespace>
+kubectl get lynqnode <name> -n <namespace> -o jsonpath='{range .status.appliedResources[*]}{@}{"\n"}{end}'
 ```
+
+The list includes resources of both deletion policies. It exists only while the LynqNode exists.
 
 **Step 2: Update the LynqForm**
 
@@ -215,6 +220,8 @@ kubectl apply -f updated-lynqform.yaml
 kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences[0].name}'
 # Should show the LynqNode name
 ```
+
+Cross-namespace resources and Namespaces have no `ownerReference`. For those, check that the `lynq.sh/deletion-policy` annotation is `Delete`.
 
 ### Stuck → Force [#stuck--force]
 

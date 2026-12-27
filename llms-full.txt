@@ -569,11 +569,11 @@ Definitions of the terms these docs use. Most link to the page that explains the
 
 **LynqNode**: the CRD for one active row combined with one LynqForm. The LynqHub controller creates it. The LynqNode controller reconciles its resources and records their status on it. → [API Reference](/docs/reference/lynqnode)
 
-**`lynq.sh/node`**: a label on cross-namespace resources and Namespace resources. Its value is the LynqNode CR name. Lynq tracks resources with it where an `ownerReference` cannot be used.
+**`lynq.sh/node`**: a label on cross-namespace resources, Namespace resources and resources with `deletionPolicy: Retain`. Its value is the LynqNode CR name. Lynq tracks these resources with it instead of an `ownerReference`.
 
-**`lynq.sh/node-namespace`**: a label on cross-namespace resources. Its value is the LynqNode namespace.
+**`lynq.sh/node-namespace`**: a label set together with `lynq.sh/node`. Its value is the LynqNode namespace.
 
-**`lynq.sh/orphaned`**: a label set to `"true"` on a retained resource after its LynqNode is deleted or it is removed from the template. To find orphans, run `kubectl get all -A -l lynq.sh/orphaned=true`.
+**`lynq.sh/orphaned`**: a label set to `"true"` on a retained resource after its LynqNode is deleted or it is removed from the template. To find orphans, query each kind your LynqForms declare, for example `kubectl get pvc -A -l lynq.sh/orphaned=true`.
 
 ---
 
@@ -841,8 +841,8 @@ When a resource is removed from a LynqForm, Lynq finds it by comparing `status.a
 Re-adding a resource to the template removes all orphan markers and re-adopts it.
 
 ```bash
-# Find all orphaned resources cluster-wide
-kubectl get all -A -l lynq.sh/orphaned=true
+# Find orphaned resources cluster-wide: name each kind your LynqForms declare
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 ```
 
 ## Performance [#performance]
@@ -1100,12 +1100,14 @@ Kubernetes label values must be short and RFC 1123 compliant, so the label carri
 
 ### Finding Orphaned Resources [#finding-orphaned-resources]
 
+Name each kind your LynqForms declare in the query. `kubectl get all` does not include PVCs, ConfigMaps, Secrets or Ingresses.
+
 ```bash
-# All orphaned resources across all namespaces
-kubectl get all -A -l lynq.sh/orphaned=true
+# Orphaned resources of these kinds across all namespaces
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 
 # Filter by reason
-kubectl get all -A -l lynq.sh/orphaned=true \
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true \
   -o jsonpath='{range .items[?(@.metadata.annotations.lynq\.sh/orphaned-reason=="RemovedFromTemplate")]}{.kind}/{.metadata.name}{"\n"}{end}'
 ```
 
@@ -1430,9 +1432,9 @@ metadata:
     lynq.sh/orphaned-reason: "LynqNodeDeleted"   # or "RemovedFromTemplate"
 ```
 
-To find retained resources, run:
+To find retained PVCs, run this command (for other kinds, see [Finding Orphaned Resources](/docs/concepts/lifecycle#finding-orphaned-resources)):
 ```bash
-kubectl get all -A -l lynq.sh/orphaned=true
+kubectl get pvc -A -l lynq.sh/orphaned=true
 ```
 
 Use it for resources whose data must survive node deletion, such as PVCs, audit logs and database instances.
@@ -3262,7 +3264,8 @@ kubectl delete lynqhub my-hub
 **Step 6: Find retained resources**
 
 ```bash
-kubectl get all -A -l lynq.sh/orphaned=true
+# Name each kind your LynqForm declares
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 ```
 
 ### Instead of Delete: Update In Place [#instead-of-delete-update-in-place]
@@ -3373,9 +3376,13 @@ After this change, deleting the LynqNode also deletes these resources.
 
 **Step 1: Audit what will be affected**
 
+The LynqNode's status lists the resources it declares, of every kind and in every namespace:
+
 ```bash
-kubectl get all -l lynq.sh/node=<lynqnode-name> -n <namespace>
+kubectl get lynqnode <name> -n <namespace> -o jsonpath='{range .status.appliedResources[*]}{@}{"\n"}{end}'
 ```
+
+The list includes resources of both deletion policies. It exists only while the LynqNode exists.
 
 **Step 2: Update the LynqForm**
 
@@ -3398,6 +3405,8 @@ kubectl apply -f updated-lynqform.yaml
 kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences[0].name}'
 # Should show the LynqNode name
 ```
+
+Cross-namespace resources and Namespaces have no `ownerReference`. For those, check that the `lynq.sh/deletion-policy` annotation is `Delete`.
 
 ### Stuck → Force [#stuck--force]
 
@@ -11885,8 +11894,8 @@ kubectl patch lynqnode <name> -p '{"metadata":{"finalizers":[]}}' --type=merge
 This is expected with `deletionPolicy: Retain`. Retained resources get orphan markers and stay in the cluster.
 
 ```bash
-# Find all retained resources
-kubectl get all -A -l lynq.sh/orphaned=true
+# Find retained resources: name each kind your LynqForm declares
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 
 # Check if a specific resource is orphaned by design
 kubectl get deployment <name> -o jsonpath='{.metadata.labels.lynq\.sh/orphaned}'
@@ -12291,18 +12300,15 @@ kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desir
 # Node conditions
 kubectl get lynqnode <name> -o jsonpath='{range .status.conditions[*]}{.type}: {.status} ({.reason}){"\n"}{end}'
 
-# Applied resources list
-kubectl get lynqnode <name> -o jsonpath='{.status.appliedResources}'
+# Resources declared by a node, of every kind and in every namespace
+kubectl get lynqnode <name> -n <namespace> -o jsonpath='{range .status.appliedResources[*]}{@}{"\n"}{end}'
 ```
 
 ### Querying by labels [#querying-by-labels]
 
 ```bash
-# Resources managed by a specific node
-kubectl get all -l lynq.sh/node=<lynqnode-name>
-
-# Orphaned resources cluster-wide
-kubectl get all -A -l lynq.sh/orphaned=true
+# Orphaned resources cluster-wide: name each kind your LynqForms declare
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 
 # Nodes from a specific hub
 kubectl get lynqnodes -l lynq.sh/hub=<hub-name>
@@ -13212,7 +13218,7 @@ What each reason means and what to do about it: [LynqNode condition reasons](/do
 
 ## `appliedResources` [#appliedresources]
 
-Tracks every resource currently under management. Format: `apiVersion|kind/namespace/name@id`. Older entries omit the API version prefix.
+Lists the resources the LynqNode declares, of both deletion policies and in every namespace. Failed, conflicted, skipped and `creationPolicy: Once` resources are included, so an entry does not prove that the resource exists. Format: `apiVersion|kind/namespace/name@id`. Older entries omit the API version prefix.
 
 ```
 ["apps/v1|Deployment/default/acme-app@app", "v1|Service/default/acme-svc@svc"]
@@ -13273,8 +13279,8 @@ kubectl get lynqnode <name> -o jsonpath='{.status.readyResources}/{.status.desir
 # View all conditions
 kubectl get lynqnode <name> -o jsonpath='{range .status.conditions[*]}{.type}: {.status} ({.reason}){"\n"}{end}'
 
-# Find resources managed by this node
-kubectl get all -l lynq.sh/node=<name>
+# List the resources this node declares, of every kind and in every namespace
+kubectl get lynqnode <name> -n <namespace> -o jsonpath='{range .status.appliedResources[*]}{@}{"\n"}{end}'
 
 # Find skipped resources (dependency failures)
 kubectl get lynqnode <name> -o jsonpath='{.status.skippedResourceIds}'
