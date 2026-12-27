@@ -2,7 +2,7 @@
 title: "Políticas"
 seoTitle: "Políticas de creación, eliminación y conflicto en Lynq"
 description: "Controla el ciclo de vida de los recursos con las cuatro políticas de Lynq: CreationPolicy, DeletionPolicy, ConflictPolicy y PatchStrategy."
-source: "7c669c419f57"
+source: "31c5ea48d57a"
 ---
 Cuatro políticas controlan cómo crea, actualiza y elimina Lynq los recursos que gestiona. Se definen en el spec del LynqForm, por separado para cada recurso.
 
@@ -99,12 +99,12 @@ metadata:
     lynq.sh/orphaned-reason: "LynqNodeDeleted"   # or "RemovedFromTemplate"
 ```
 
-Para encontrar los recursos conservados, ejecuta:
+Para encontrar los PVC conservados, ejecuta este comando (para otros tipos de recursos, consulta [Encontrar recursos huérfanos](/docs/concepts/lifecycle#finding-orphaned-resources)):
 ```bash
-kubectl get all -A -l lynq.sh/orphaned=true
+kubectl get pvc -A -l lynq.sh/orphaned=true
 ```
 
-Úsala en recursos cuyos datos deben sobrevivir al nodo, como PVC, logs de auditoría y bases de datos.
+Usa `Retain` en recursos cuyos datos deben sobrevivir al nodo, como PVC, logs de auditoría y bases de datos.
 
 <Callout type="warn" title="DeletionPolicy se evalúa al crear el recurso">
 

@@ -2,7 +2,7 @@
 title: "リソースのライフサイクル"
 seoTitle: "Lynq が Kubernetes リソースを追跡・削除する仕組み"
 description: "Lynq がリソースを管理する仕組みです。追跡用のラベル、孤立リソースの目印、ファイナライザー、Namespace をまたぐリソース、監視の条件を説明します。"
-source: "f1eff33a747c"
+source: "59b3035ab1e2"
 ---
 Lynq は、管理するリソースをラベル、アノテーション、ownerReference、ファイナライザーで追跡します。リソースを片付ける、残す、管理に戻すといった処理は、別の Namespace にあるものも含めて、これらをもとに行います。
 
@@ -84,12 +84,14 @@ Kubernetes のラベルの値には、長さの制限と RFC 1123 の形式が�
 
 ### 孤立リソースを探す [#finding-orphaned-resources]
 
+LynqForm で宣言しているリソースの種類を、すべて指定して検索してください。`kubectl get all` の結果に、PVC、ConfigMap、Secret、Ingress は含まれません。
+
 ```bash
-# All orphaned resources across all namespaces
-kubectl get all -A -l lynq.sh/orphaned=true
+# Orphaned resources of these kinds across all namespaces
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 
 # Filter by reason
-kubectl get all -A -l lynq.sh/orphaned=true \
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true \
   -o jsonpath='{range .items[?(@.metadata.annotations.lynq\.sh/orphaned-reason=="RemovedFromTemplate")]}{.kind}/{.metadata.name}{"\n"}{end}'
 ```
 

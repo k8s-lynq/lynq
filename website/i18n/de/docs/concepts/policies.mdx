@@ -2,7 +2,7 @@
 title: "Policies"
 seoTitle: "Lynq-Policies für Anlegen, Löschen und Konflikte"
 description: "Vier Policies steuern den Lebenszyklus von Ressourcen in Lynq: CreationPolicy, DeletionPolicy, ConflictPolicy und PatchStrategy."
-source: "7c669c419f57"
+source: "31c5ea48d57a"
 ---
 Vier Policies steuern, wie Lynq Ressourcen anlegt, aktualisiert und löscht. Du setzt sie in der Spec der LynqForm für jede Ressource einzeln.
 
@@ -99,12 +99,12 @@ metadata:
     lynq.sh/orphaned-reason: "LynqNodeDeleted"   # or "RemovedFromTemplate"
 ```
 
-So findest du behaltene Ressourcen:
+So findest du behaltene PVCs (für andere Ressourcentypen siehe [Verwaiste Ressourcen finden](/docs/concepts/lifecycle#finding-orphaned-resources)):
 ```bash
-kubectl get all -A -l lynq.sh/orphaned=true
+kubectl get pvc -A -l lynq.sh/orphaned=true
 ```
 
-Das passt für Ressourcen, deren Daten den LynqNode überleben müssen, etwa PVCs, Audit-Logs und Datenbankinstanzen.
+`Retain` eignet sich für Ressourcen, deren Daten den LynqNode überleben müssen, etwa PVCs, Audit-Logs und Datenbankinstanzen.
 
 <Callout type="warn" title="Die DeletionPolicy wird beim Anlegen ausgewertet">
 

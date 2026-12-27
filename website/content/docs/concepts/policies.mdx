@@ -98,9 +98,9 @@ metadata:
     lynq.sh/orphaned-reason: "LynqNodeDeleted"   # or "RemovedFromTemplate"
 ```
 
-To find retained resources, run:
+To find retained PVCs, run this command (for other kinds, see [Finding Orphaned Resources](/docs/concepts/lifecycle#finding-orphaned-resources)):
 ```bash
-kubectl get all -A -l lynq.sh/orphaned=true
+kubectl get pvc -A -l lynq.sh/orphaned=true
 ```
 
 Use it for resources whose data must survive node deletion, such as PVCs, audit logs and database instances.

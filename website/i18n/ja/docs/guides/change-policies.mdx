@@ -2,7 +2,7 @@
 title: "ポリシーの運用"
 seoTitle: "稼働中のリソースの Lynq ポリシーを変更する"
 description: "稼働中のリソースのポリシーを変更する手順です。カスケード削除からの保護、競合の解決、ポリシーの移行を説明します。"
-source: "157f4efb2ff6"
+source: "3fd821b94694"
 ---
 稼働中のリソースのポリシーを変えるときは、作業の順序が重要です。このページでは、カスケード削除からリソースを守る手順、競合を解決する手順、既存のリソースを別のポリシーに移行する手順を説明します。
 
@@ -85,7 +85,8 @@ kubectl delete lynqhub my-hub
 **手順6：残ったリソースを確認する**
 
 ```bash
-kubectl get all -A -l lynq.sh/orphaned=true
+# Name each kind your LynqForm declares
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 ```
 
 ### 削除せずに更新する [#instead-of-delete-update-in-place]
@@ -190,7 +191,7 @@ kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences}'
 
 ### Retain → Delete [#retain--delete]
 
-**目的**：残す設定だったリソースを、LynqNode と一緒に削除されるようにします。
+**目的**：残す設定だったリソースが、LynqNode と一緒に削除されるようにします。
 
 <Callout type="warn">
 
@@ -200,9 +201,13 @@ kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences}'
 
 **手順1：影響を受けるリソースを確認する**
 
+LynqNode の status には、宣言されているリソースが、種類や Namespace を問わずすべて載っています。
+
 ```bash
-kubectl get all -l lynq.sh/node=<lynqnode-name> -n <namespace>
+kubectl get lynqnode <name> -n <namespace> -o jsonpath='{range .status.appliedResources[*]}{@}{"\n"}{end}'
 ```
+
+一覧には、`deletionPolicy` が `Delete` のリソースも `Retain` のリソースも含まれます。LynqNode が削除されると、この一覧もなくなります。
 
 **手順2：LynqForm を更新する**
 
@@ -225,6 +230,8 @@ kubectl apply -f updated-lynqform.yaml
 kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences[0].name}'
 # Should show the LynqNode name
 ```
+
+別の Namespace にあるリソースと、Namespace そのものには、`ownerReference` が付きません。代わりに、アノテーション `lynq.sh/deletion-policy` が `Delete` になっていることを確認してください。
 
 ### Stuck → Force [#stuck--force]
 

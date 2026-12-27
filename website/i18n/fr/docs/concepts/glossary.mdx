@@ -2,7 +2,7 @@
 title: "Glossaire"
 seoTitle: "Glossaire des termes Lynq et Kubernetes"
 description: "Les termes propres à Lynq et les notions Kubernetes employées dans cette documentation : CRD, labels, annotations, politiques et fonctions de template."
-source: "af766a1dbc2b"
+source: "63d227ee5294"
 ---
 Les termes employés dans cette documentation, dans l’ordre alphabétique de leur nom anglais. Chacun renvoie à la page qui l’explique en détail.
 
@@ -82,11 +82,11 @@ Les termes employés dans cette documentation, dans l’ordre alphabétique de l
 
 **LynqNode** : la CRD qui représente une ligne active combinée à un LynqForm. Le contrôleur LynqHub crée le LynqNode ; le contrôleur LynqNode réconcilie ses ressources et y inscrit leur état. → [Référence de l’API](/docs/reference/lynqnode)
 
-**`lynq.sh/node`** : label posé sur les ressources d’un autre namespace et sur les Namespaces. Sa valeur est le nom du LynqNode. Lynq s’en sert pour suivre une ressource là où une `ownerReference` est impossible.
+**`lynq.sh/node`** : label posé sur les ressources d’un autre namespace, sur les Namespaces et sur les ressources avec `deletionPolicy: Retain`. Sa valeur est le nom du LynqNode. Lynq s’en sert pour suivre ces ressources, à la place d’une `ownerReference`.
 
-**`lynq.sh/node-namespace`** : label posé sur les ressources d’un autre namespace. Sa valeur est le namespace du LynqNode.
+**`lynq.sh/node-namespace`** : label toujours posé avec `lynq.sh/node`. Sa valeur est le namespace du LynqNode.
 
-**`lynq.sh/orphaned`** : label mis à `"true"` sur une ressource conservée, une fois son LynqNode supprimé ou la ressource retirée du template. Pour trouver les ressources orphelines, lancez `kubectl get all -A -l lynq.sh/orphaned=true`.
+**`lynq.sh/orphaned`** : label mis à `"true"` sur une ressource conservée, une fois son LynqNode supprimé ou la ressource retirée du template. Pour trouver les ressources orphelines, interrogez chaque type déclaré par vos LynqForms, par exemple avec `kubectl get pvc -A -l lynq.sh/orphaned=true`.
 
 ---
 

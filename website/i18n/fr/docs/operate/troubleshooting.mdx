@@ -2,7 +2,7 @@
 title: "Dépannage"
 seoTitle: "Dépanner Lynq : synchronisation, webhook et templates"
 description: "Diagnostiquer Lynq par symptôme : erreurs TLS, échecs de synchronisation des hubs, LynqNodes absents, problèmes de cycle de vie des ressources et de performances."
-source: "92923d5468bf"
+source: "70f3b8e46638"
 ---
 Trouvez la section qui correspond à ce que vous voyez, puis suivez les étapes de diagnostic.
 
@@ -384,8 +384,8 @@ kubectl patch lynqnode <name> -p '{"metadata":{"finalizers":[]}}' --type=merge
 C’est normal avec `deletionPolicy: Retain`. Les ressources conservées sont marquées comme orphelines et restent dans le cluster.
 
 ```bash
-# Find all retained resources
-kubectl get all -A -l lynq.sh/orphaned=true
+# Find retained resources: name each kind your LynqForm declares
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 
 # Check if a specific resource is orphaned by design
 kubectl get deployment <name> -o jsonpath='{.metadata.labels.lynq\.sh/orphaned}'

@@ -2,7 +2,7 @@
 title: "Policies ändern"
 seoTitle: "Lynq-Policies im laufenden Betrieb ändern"
 description: "Runbooks für Policies im laufenden Betrieb: Ressourcen vor kaskadierendem Löschen schützen, Konflikte lösen, auf andere Policies umstellen."
-source: "157f4efb2ff6"
+source: "3fd821b94694"
 ---
 Wer Policies laufender Ressourcen ändert, muss eine bestimmte Reihenfolge einhalten. Die Runbooks auf dieser Seite schützen Ressourcen vor kaskadierendem Löschen, lösen Konflikte und stellen bestehende Ressourcen auf andere Policies um.
 
@@ -85,7 +85,8 @@ kubectl delete lynqhub my-hub
 **Schritt 6: Finde die behaltenen Ressourcen**
 
 ```bash
-kubectl get all -A -l lynq.sh/orphaned=true
+# Name each kind your LynqForm declares
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 ```
 
 ### Besser als löschen: direkt ändern [#instead-of-delete-update-in-place]
@@ -200,9 +201,13 @@ Wenn du danach den LynqNode löschst, sind auch diese Ressourcen weg.
 
 **Schritt 1: Prüfe, welche Ressourcen betroffen sind**
 
+Im Status des LynqNodes stehen die Ressourcen, die der LynqNode deklariert, über alle Typen und Namespaces hinweg:
+
 ```bash
-kubectl get all -l lynq.sh/node=<lynqnode-name> -n <namespace>
+kubectl get lynqnode <name> -n <namespace> -o jsonpath='{range .status.appliedResources[*]}{@}{"\n"}{end}'
 ```
+
+Die Liste enthält Ressourcen mit `deletionPolicy: Delete` und mit `deletionPolicy: Retain`. Sie existiert nur, solange der LynqNode existiert.
 
 **Schritt 2: Ändere die LynqForm**
 
@@ -225,6 +230,8 @@ kubectl apply -f updated-lynqform.yaml
 kubectl get deployment <resource-name> -o jsonpath='{.metadata.ownerReferences[0].name}'
 # Should show the LynqNode name
 ```
+
+Ressourcen in anderen Namespaces und Namespaces selbst haben keine `ownerReference`. Prüfe bei ihnen, ob die Annotation `lynq.sh/deletion-policy` auf `Delete` steht.
 
 ### Stuck → Force [#stuck--force]
 

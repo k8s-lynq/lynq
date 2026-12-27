@@ -2,7 +2,7 @@
 title: "トラブルシューティング"
 seoTitle: "Lynq のトラブルシューティング：同期、Webhook、テンプレート"
 description: "Lynq の問題を症状から調べる方法。TLS のエラー、LynqHub の同期の失敗、LynqNode が作成されない問題、リソースのライフサイクルの問題、パフォーマンスを取り上げます。"
-source: "92923d5468bf"
+source: "70f3b8e46638"
 ---
 当てはまる症状の節を開き、診断の手順に沿って調べます。
 
@@ -384,8 +384,8 @@ kubectl patch lynqnode <name> -p '{"metadata":{"finalizers":[]}}' --type=merge
 `deletionPolicy: Retain` の場合は、正常な動作です。リソースはクラスターに残り、孤立リソースの目印が付きます。
 
 ```bash
-# Find all retained resources
-kubectl get all -A -l lynq.sh/orphaned=true
+# Find retained resources: name each kind your LynqForm declares
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 
 # Check if a specific resource is orphaned by design
 kubectl get deployment <name> -o jsonpath='{.metadata.labels.lynq\.sh/orphaned}'

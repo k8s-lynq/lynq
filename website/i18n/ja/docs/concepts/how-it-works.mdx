@@ -2,7 +2,7 @@
 title: "アーキテクチャ"
 seoTitle: "Lynq の仕組み：アーキテクチャとリコンサイル"
 description: "Lynq は CRD ごとにコントローラーを1つ動かし、デフォルトでは Server-Side Apply でリソースを適用します。リコンサイル、ドリフトの修正、リソースの追跡の仕組みを説明します。"
-source: "53f39627ac0e"
+source: "b37c66aa6a1b"
 ---
 Lynq は、3つのコントローラーと適用エンジンでできています。コントローラーは CRD ごとに1つあり、適用エンジンはデフォルトで Server-Side Apply を使ってリソースを書き込みます。LynqHub コントローラーが行から LynqNode を作り、LynqNode コントローラーが LynqNode からリソースを作ります。
 
@@ -183,8 +183,8 @@ LynqForm からリソースを外すと、Lynq は `status.appliedResources`（�
 リソースをテンプレートに戻すと、孤立リソースの目印がすべて外れ、Lynq の管理に戻ります。
 
 ```bash
-# Find all orphaned resources cluster-wide
-kubectl get all -A -l lynq.sh/orphaned=true
+# Find orphaned resources cluster-wide: name each kind your LynqForms declare
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 ```
 
 ## パフォーマンス [#performance]

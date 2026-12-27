@@ -383,8 +383,8 @@ kubectl patch lynqnode <name> -p '{"metadata":{"finalizers":[]}}' --type=merge
 This is expected with `deletionPolicy: Retain`. Retained resources get orphan markers and stay in the cluster.
 
 ```bash
-# Find all retained resources
-kubectl get all -A -l lynq.sh/orphaned=true
+# Find retained resources: name each kind your LynqForm declares
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 
 # Check if a specific resource is orphaned by design
 kubectl get deployment <name> -o jsonpath='{.metadata.labels.lynq\.sh/orphaned}'

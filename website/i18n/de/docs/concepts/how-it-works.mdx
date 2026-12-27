@@ -2,7 +2,7 @@
 title: "Architektur"
 seoTitle: "So funktioniert Lynq: Architektur und Reconcile"
 description: "Lynq hat einen Controller pro CRD und wendet Ressourcen standardmäßig per Server-Side Apply an. So laufen Reconcile, Drift-Korrektur und Ressourcen-Tracking ab."
-source: "53f39627ac0e"
+source: "b37c66aa6a1b"
 ---
 Lynq besteht aus drei Controllern, einem für jede CRD, und einer Apply-Engine, die Ressourcen standardmäßig per Server-Side Apply schreibt. Der LynqHub-Controller macht aus Zeilen LynqNodes, der LynqNode-Controller macht aus jedem LynqNode Ressourcen.
 
@@ -183,8 +183,8 @@ Entfernst du eine Ressource aus einer LynqForm, bemerkt Lynq das, indem es `stat
 Nimmst du die Ressource wieder ins Template auf, entfernt Lynq alle Markierungen und verwaltet sie wieder.
 
 ```bash
-# Find all orphaned resources cluster-wide
-kubectl get all -A -l lynq.sh/orphaned=true
+# Find orphaned resources cluster-wide: name each kind your LynqForms declare
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 ```
 
 ## Performance [#performance]

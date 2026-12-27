@@ -2,7 +2,7 @@
 title: "리소스 라이프사이클"
 seoTitle: "Lynq가 Kubernetes 리소스를 추적하고 삭제하는 방식"
 description: "추적 레이블, 고아 표시, finalizer, 다른 네임스페이스의 리소스, watch 조건까지 Lynq가 리소스의 라이프사이클을 관리하는 내부 동작을 설명합니다."
-source: "f1eff33a747c"
+source: "59b3035ab1e2"
 ---
 Lynq는 레이블, 어노테이션, ownerReference, finalizer로 리소스를 추적합니다. 이 정보로 다른 네임스페이스에 있는 것까지 포함해 리소스를 정리하거나 남겨 두고, 남겨 둔 리소스를 다시 관리합니다.
 
@@ -86,12 +86,14 @@ Kubernetes 레이블의 값은 짧아야 하고 RFC 1123을 따라야 합니다.
 
 ### 고아 리소스 찾기 [#finding-orphaned-resources]
 
+LynqForm에 선언한 리소스 종류를 모두 지정해서 조회하세요. `kubectl get all` 결과에는 PVC, ConfigMap, Secret, Ingress가 나오지 않습니다.
+
 ```bash
-# All orphaned resources across all namespaces
-kubectl get all -A -l lynq.sh/orphaned=true
+# Orphaned resources of these kinds across all namespaces
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 
 # Filter by reason
-kubectl get all -A -l lynq.sh/orphaned=true \
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true \
   -o jsonpath='{range .items[?(@.metadata.annotations.lynq\.sh/orphaned-reason=="RemovedFromTemplate")]}{.kind}/{.metadata.name}{"\n"}{end}'
 ```
 

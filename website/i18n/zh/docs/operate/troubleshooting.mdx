@@ -2,7 +2,7 @@
 title: "故障排查"
 seoTitle: "Lynq 故障排查：同步、Webhook 与模板错误"
 description: "按现象诊断 Lynq 的问题：TLS 错误、LynqHub 同步失败、LynqNode 没有创建、资源生命周期问题和性能问题。"
-source: "92923d5468bf"
+source: "70f3b8e46638"
 ---
 找到与你遇到的现象对应的章节，按步骤诊断。
 
@@ -384,8 +384,8 @@ kubectl patch lynqnode <name> -p '{"metadata":{"finalizers":[]}}' --type=merge
 设置了 `deletionPolicy: Retain` 时，这是正常的。保留的资源会打上孤儿标记，留在集群中。
 
 ```bash
-# Find all retained resources
-kubectl get all -A -l lynq.sh/orphaned=true
+# Find retained resources: name each kind your LynqForm declares
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 
 # Check if a specific resource is orphaned by design
 kubectl get deployment <name> -o jsonpath='{.metadata.labels.lynq\.sh/orphaned}'

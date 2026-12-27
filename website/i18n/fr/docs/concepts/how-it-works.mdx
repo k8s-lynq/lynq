@@ -2,7 +2,7 @@
 title: "Architecture"
 seoTitle: "Comment fonctionne Lynq : architecture et réconciliation"
 description: "Lynq exécute un contrôleur par CRD et utilise par défaut Server-Side Apply. Comment il réconcilie et suit les ressources, et comment il corrige la dérive."
-source: "53f39627ac0e"
+source: "b37c66aa6a1b"
 ---
 Lynq se compose de trois contrôleurs, un par CRD, et d’un moteur d’apply qui écrit par défaut les ressources avec Server-Side Apply. Le contrôleur LynqHub transforme les lignes en LynqNodes, et le contrôleur LynqNode transforme chaque LynqNode en ressources.
 
@@ -183,8 +183,8 @@ Quand une ressource est retirée d’un LynqForm, Lynq la repère en comparant `
 Si vous remettez la ressource dans le template, Lynq retire toutes ces marques et la reprend en charge.
 
 ```bash
-# Find all orphaned resources cluster-wide
-kubectl get all -A -l lynq.sh/orphaned=true
+# Find orphaned resources cluster-wide: name each kind your LynqForms declare
+kubectl get deployment,service,ingress,configmap,secret,pvc -A -l lynq.sh/orphaned=true
 ```
 
 ## Performances [#performance]
