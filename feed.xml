@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
   <channel>
     <title>Lynq Blog</title>
     <link>https://lynq.sh/blog</link>
@@ -11,7 +11,7 @@
       <link>https://lynq.sh/blog/debug-degraded-lynqnode</link>
       <guid isPermaLink="true">https://lynq.sh/blog/debug-degraded-lynqnode</guid>
       <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
-      <author>Lynq Team</author>
+      <dc:creator>Lynq Team</dc:creator>
       <description>Read the Degraded reason and the Warning events of a LynqNode, then fix the resource they name. Covers a template typo, a field conflict and a missing image.</description>
     </item>
     <item>
@@ -19,7 +19,7 @@
       <link>https://lynq.sh/blog/kubernetes-environment-per-customer</link>
       <guid isPermaLink="true">https://lynq.sh/blog/kubernetes-environment-per-customer</guid>
       <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
-      <author>Lynq Team</author>
+      <dc:creator>Lynq Team</dc:creator>
       <description>Follow one SaaS customer on Kubernetes: sign-up, a plan change, an app upgrade and leaving, with the real cluster output for each step.</description>
     </item>
     <item>
@@ -27,7 +27,7 @@
       <link>https://lynq.sh/blog/lynq-without-cert-manager</link>
       <guid isPermaLink="true">https://lynq.sh/blog/lynq-without-cert-manager</guid>
       <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
-      <author>Lynq Team</author>
+      <dc:creator>Lynq Team</dc:creator>
       <description>Lynq can now issue its own webhook certificate. What stays the same on a running cluster, how to move without rejected certificates, and how to go back.</description>
     </item>
     <item>
@@ -35,7 +35,7 @@
       <link>https://lynq.sh/blog/redeploy-latest-from-ci</link>
       <guid isPermaLink="true">https://lynq.sh/blog/redeploy-latest-from-ci</guid>
       <pubDate>Wed, 09 Dec 2026 00:00:00 GMT</pubDate>
-      <author>Lynq Team</author>
+      <dc:creator>Lynq Team</dc:creator>
       <description>After CI pushes a new latest, set spec.rollout.restartedAt. Lynq restarts each tenant's Deployment maxSkew at a time and stops when a restart is not Ready.</description>
     </item>
     <item>
@@ -43,7 +43,7 @@
       <link>https://lynq.sh/blog/introducing-lifecycle-hooks</link>
       <guid isPermaLink="true">https://lynq.sh/blog/introducing-lifecycle-hooks</guid>
       <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
-      <author>Lynq Team</author>
+      <dc:creator>Lynq Team</dc:creator>
       <description>A LynqForm can run a Job before a LynqNode change is applied, after it is Ready, and around its deletion: migrations, smoke tests and external cleanup.</description>
     </item>
     <item>
@@ -51,7 +51,7 @@
       <link>https://lynq.sh/blog/introducing-the-playground</link>
       <guid isPermaLink="true">https://lynq.sh/blog/introducing-the-playground</guid>
       <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
-      <author>Lynq Team</author>
+      <dc:creator>Lynq Team</dc:creator>
       <description>The Playground runs Lynq's rendering engine and a SQLite table in a browser tab. Change rows with SQL and see the objects the controller would create.</description>
     </item>
     <item>
@@ -59,7 +59,7 @@
       <link>https://lynq.sh/blog/lynq-1-2-postgresql-sqlite</link>
       <guid isPermaLink="true">https://lynq.sh/blog/lynq-1-2-postgresql-sqlite</guid>
       <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
-      <author>Lynq Team</author>
+      <dc:creator>Lynq Team</dc:creator>
       <description>Lynq 1.2 reads PostgreSQL tables and views and SQLite files. It also adds lynq render and fixes how conflicts and stalled rollouts are reported.</description>
     </item>
     <item>
@@ -67,7 +67,7 @@
       <link>https://lynq.sh/blog/namespace-per-customer</link>
       <guid isPermaLink="true">https://lynq.sh/blog/namespace-per-customer</guid>
       <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
-      <author>Lynq Team</author>
+      <dc:creator>Lynq Team</dc:creator>
       <description>Create a namespace per customer from a MySQL table with one LynqForm. Lynq removes it when the row is deactivated or deleted. Shown on a real cluster.</description>
     </item>
     <item>
@@ -75,7 +75,7 @@
       <link>https://lynq.sh/blog/rollout-lynqform-change</link>
       <guid isPermaLink="true">https://lynq.sh/blog/rollout-lynqform-change</guid>
       <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
-      <author>Lynq Team</author>
+      <dc:creator>Lynq Team</dc:creator>
       <description>Set spec.rollout.maxSkew to limit how many LynqNodes a LynqForm change updates at once, and progressDeadlineSeconds to stop a rollout that stalls.</description>
     </item>
     <item>
@@ -83,7 +83,7 @@
       <link>https://lynq.sh/blog/business-logic-in-infrastructure</link>
       <guid isPermaLink="true">https://lynq.sh/blog/business-logic-in-infrastructure</guid>
       <pubDate>Wed, 25 Feb 2026 00:00:00 GMT</pubDate>
-      <author>Tim Kang</author>
+      <dc:creator>Tim Kang</dc:creator>
       <description>Thoughts on delegating business logic to the infrastructure layer, through the lens of Uber embedding Rate Limiting into their service mesh</description>
     </item>
     <item>
@@ -91,7 +91,7 @@
       <link>https://lynq.sh/blog/ai-agent-era-infrastructure</link>
       <guid isPermaLink="true">https://lynq.sh/blog/ai-agent-era-infrastructure</guid>
       <pubDate>Mon, 23 Feb 2026 00:00:00 GMT</pubDate>
-      <author>Tim Kang</author>
+      <dc:creator>Tim Kang</dc:creator>
       <description>Notes from connecting an AI agent to Lynq: the agent writes database rows through MCP, and Lynq turns them into Kubernetes resources.</description>
     </item>
     <item>
@@ -99,7 +99,7 @@
       <link>https://lynq.sh/blog/introducing-lynq-dashboard</link>
       <guid isPermaLink="true">https://lynq.sh/blog/introducing-lynq-dashboard</guid>
       <pubDate>Mon, 22 Dec 2025 00:00:00 GMT</pubDate>
-      <author>Tim Kang</author>
+      <dc:creator>Tim Kang</dc:creator>
       <description>Lynq Dashboard is now available. It is a web UI that shows Hub-Form-Node relationships as a graph and can filter it down to the Nodes with problems.</description>
     </item>
     <item>
@@ -107,7 +107,7 @@
       <link>https://lynq.sh/blog/managing-resource-lifecycle</link>
       <guid isPermaLink="true">https://lynq.sh/blog/managing-resource-lifecycle</guid>
       <pubDate>Thu, 18 Dec 2025 00:00:00 GMT</pubDate>
-      <author>Tim Kang</author>
+      <dc:creator>Tim Kang</dc:creator>
       <description>Five problems that show up when you manage hundreds of similar Kubernetes resources, and the Lynq policy that prevents each one.</description>
     </item>
     <item>
@@ -115,7 +115,7 @@
       <link>https://lynq.sh/blog/maxskew-implementation-lessons</link>
       <guid isPermaLink="true">https://lynq.sh/blog/maxskew-implementation-lessons</guid>
       <pubDate>Thu, 18 Dec 2025 00:00:00 GMT</pubDate>
-      <author>Tim Kang</author>
+      <dc:creator>Tim Kang</dc:creator>
       <description>What we learned implementing maxSkew, which limits how many LynqNodes a LynqForm change updates at once.</description>
     </item>
     <item>
@@ -123,7 +123,7 @@
       <link>https://lynq.sh/blog/why-i-built-lynq</link>
       <guid isPermaLink="true">https://lynq.sh/blog/why-i-built-lynq</guid>
       <pubDate>Wed, 17 Dec 2025 00:00:00 GMT</pubDate>
-      <author>Tim Kang</author>
+      <dc:creator>Tim Kang</dc:creator>
       <description>How an internal provisioning operator became Lynq, and where the idea of Infrastructure as Data came from.</description>
     </item>
   </channel>
