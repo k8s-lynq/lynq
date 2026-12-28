@@ -137,9 +137,11 @@ The table holds different values from the ConfigMaps:
 | Field | Current ConfigMap | Database (New) |
 |-------|-------------------|----------------|
 | `DATABASE_URL` | `postgres://old-db:5432/*` | `postgres://new-db.prod:5432/*` |
-| `FEATURE_FLAG` | `false` (alpha, beta) | `true` (alpha, beta) |
+| `FEATURE_FLAG` | `false` (alpha, beta) | `1` (alpha, beta) |
 | `MAX_CONNECTIONS` | Varies | Updated values |
 | `LOG_LEVEL` | Varies | Standardized |
+
+MySQL stores a `BOOLEAN` as `1` or `0`, so the query and the ConfigMaps show `1`, not `true`.
 
 The table holds the desired values. After adoption, Lynq writes them into the ConfigMaps.
 
