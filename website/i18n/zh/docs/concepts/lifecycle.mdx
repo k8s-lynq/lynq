@@ -2,7 +2,7 @@
 title: "资源生命周期"
 seoTitle: "Lynq 如何跟踪、保留和删除 Kubernetes 资源"
 description: "Lynq 资源生命周期的内部机制：跟踪标签、孤儿标记、finalizer、跨命名空间资源和 watch 谓词。"
-source: "59b3035ab1e2"
+source: "199fa2357951"
 ---
 Lynq 用标签、注解、ownerReference 和 finalizer 跟踪受管资源，据此完成清理、保留和重新接管，其他命名空间里的资源也不例外。
 
@@ -264,12 +264,16 @@ services:
 
 资源按各自的 `patchStrategy` 更新。默认是 SSA，只改动 Lynq 管理的字段。
 
+修改 `nameTemplate` 后渲染出的是另一个对象，旧对象按已移除处理。如需在切换期间让两者同时运行，见[重命名或移除受管理的资源](/docs/guides/change-policies#rename-or-remove-a-managed-resource)。
+
 ### 移除资源 [#removing-resources]
 
 从模板中移除资源时，Lynq 按其 `deletionPolicy` 处理：
 
 - `Delete`（默认）：从集群中删除资源。
 - `Retain`：保留资源，并加上孤儿标记。
+
+Lynq 从集群中的实际资源读取策略，因此要先用一次更新设置 `Retain`，再移除资源。见[保留对象并停止管理](/docs/guides/change-policies#keep-the-object-and-stop-managing-it)。
 
 ```yaml
 # Before: worker and cache exist alongside web

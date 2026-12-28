@@ -2,7 +2,7 @@
 title: "Policies ändern"
 seoTitle: "Lynq-Policies im laufenden Betrieb ändern"
 description: "Runbooks für Policies im laufenden Betrieb: Ressourcen vor kaskadierendem Löschen schützen, Konflikte lösen, auf andere Policies umstellen."
-source: "3fd821b94694"
+source: "91011bb0ea90"
 ---
 Wer Policies laufender Ressourcen ändert, muss eine bestimmte Reihenfolge einhalten. Die Runbooks auf dieser Seite schützen Ressourcen vor kaskadierendem Löschen, lösen Konflikte und stellen bestehende Ressourcen auf andere Policies um.
 
@@ -132,8 +132,17 @@ kubectl get configmap acme-settings -n troubleshoot -o yaml --show-managed-field
 |----------|-------------|--------|
 | Löschen und von Lynq neu anlegen lassen | Lynq soll die Ressource verwalten | `kubectl delete configmap acme-settings -n troubleshoot` |
 | Auf `Force` umstellen | Lynq soll die Felder übernehmen | In der LynqForm `conflictPolicy: Force` setzen |
-| Ressource umbenennen | Beide sollen unabhängig nebeneinander bestehen | In `nameTemplate` einen eindeutigen Namen setzen |
-| Aus der LynqForm entfernen | Die vorhandene Ressource bleibt, Lynq verwaltet sie nicht mehr | Den Block der Ressource aus der LynqForm löschen |
+| Ressource umbenennen | Lynq hat das vorhandene Objekt nicht angelegt, und beide sollen bestehen | In `nameTemplate` einen eindeutigen Namen setzen |
+| Aus der LynqForm entfernen | Lynq hat das vorhandene Objekt nicht angelegt, und es soll unverändert bleiben | Den Block der Ressource aus der LynqForm löschen |
+
+Ein Konflikt kann auch bei einem Objekt auftreten, das Lynq angelegt hat: wenn ein anderer Field Manager ein Feld ändert. Objekte, die Lynq verfolgt, haben eine `ownerReference` auf den LynqNode oder das Label `lynq.sh/node`. Dieser Befehl gibt für ein verfolgtes Objekt den Namen des LynqNodes aus, für jedes andere eine Leerzeile:
+
+```bash
+kubectl get configmap acme-settings -n troubleshoot \
+  -o jsonpath='{.metadata.ownerReferences[?(@.kind=="LynqNode")].name}{.metadata.labels.lynq\.sh/node}{"\n"}'
+```
+
+Benennst du ein verfolgtes Objekt um oder entfernst es aus der LynqForm, löscht Lynq es standardmäßig. Lies vorher [Verwaltete Ressource umbenennen oder entfernen](#rename-or-remove-a-managed-resource).
 
 **Schritt 4: Prüfe das Ergebnis**
 
@@ -154,6 +163,51 @@ kubectl get lynqnodes -A -o json | \
 # Watch for conflict events
 kubectl get events -A --field-selector reason=ResourceConflict
 ```
+
+## Verwaltete Ressource umbenennen oder entfernen [#rename-or-remove-a-managed-resource]
+
+Lynq erkennt ein Objekt an API-Gruppe, Kind, Namespace und Name. Rendert eine LynqForm ein verfolgtes Objekt nicht mehr, liest Lynq die Annotation `lynq.sh/deletion-policy` am Objekt im Cluster. Bei `Delete` (Standard) löscht Lynq das Objekt. Bei `Retain` bleibt es und bekommt [Orphan-Markierungen](/docs/concepts/lifecycle#orphan-markers).
+
+Ein geändertes `nameTemplate` ergibt ein anderes Objekt. Bei `Delete` fordert Lynq zuerst die Löschung des alten Objekts an und legt dann das neue an. Lynq wartet nicht, bis das neue Ready ist. Änderst du nur die `id`, bleibt das Objekt bestehen.
+
+### Ressource durch eine mit neuem Namen ersetzen [#replace-a-resource-under-a-new-name]
+
+Soll das alte Objekt laufen, bis das neue übernimmt, deklariere eine Zeit lang beide:
+
+1. Füge eine zweite Ressource mit anderer `id` und anderem `nameTemplate` hinzu. Den alten Eintrag lässt du unverändert. Zwei Deployments brauchen außerdem unterschiedliche Selector-Labels.
+2. Warte, bis alle LynqNodes der LynqForm mit der neuen Generation Ready sind. Leite dann den Traffic um, zum Beispiel über den Selector eines Service.
+3. Entferne den alten Eintrag. Steht die alte `id` in den `dependIds` einer anderen Ressource, ersetze sie im selben Update durch die neue. Der Webhook lehnt eine LynqForm ab, die von einer fehlenden `id` abhängt.
+
+Lynq kopiert keine Daten zwischen den beiden Objekten. Den Inhalt eines PersistentVolumeClaims kopierst du selbst, bevor du den Eintrag entfernst.
+
+### Objekt behalten und nicht mehr verwalten [#keep-the-object-and-stop-managing-it]
+
+`Retain` muss beim Objekt im Cluster angekommen sein, bevor du den Eintrag entfernst. Machst du beides in einem Update, steht am Objekt noch `Delete`, und Lynq löscht es.
+
+**Schritt 1: Setze `deletionPolicy: Retain` an der Ressource und wende die LynqForm an**
+
+**Schritt 2: Prüfe die Objekte im Cluster**
+
+Beim Objekt jedes LynqNodes muss die Policy `Retain` sein:
+
+```bash
+kubectl get deployment -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,POLICY:.metadata.annotations.lynq\.sh/deletion-policy'
+```
+
+In zwei Fällen bleibt die Annotation auf `Delete`, weil Lynq das Objekt nicht anwendet:
+
+- Mit `conflictPolicy: Stuck` und `patchStrategy: apply` wird bei einem ungelösten Konflikt das gesamte Apply abgelehnt.
+- Ein Objekt, das mit `creationPolicy: Once` bereits angelegt wurde, wendet Lynq nicht neu an.
+
+Lass in beiden Fällen `Retain` in der LynqForm stehen und setze die Annotation an jedem übrigen Objekt:
+
+```bash
+kubectl annotate deployment acme-app -n <namespace> lynq.sh/deletion-policy=Retain --overwrite
+```
+
+**Schritt 3: Entferne den Eintrag in einem eigenen Update**
+
+Das Objekt bleibt mit dem Label `lynq.sh/orphaned=true` im Cluster.
 
 ## Auf eine andere Policy umstellen [#policy-migration-runbooks]
 

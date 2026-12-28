@@ -2,7 +2,7 @@
 title: "Solução de problemas"
 seoTitle: "Problemas no Lynq: sincronização, webhook e templates"
 description: "Diagnostique o Lynq pelo sintoma: erros de TLS, falhas na sincronização do hub, LynqNodes que não são criados, ciclo de vida dos recursos e lentidão."
-source: "70f3b8e46638"
+source: "eb91ecda2370"
 ---
 Ache a seção que corresponde ao que você está vendo e siga o diagnóstico dela.
 
@@ -194,8 +194,10 @@ kubectl get deployment <resource-name> -o yaml | grep -A10 managedFields
 |--------|-------------|--------|
 | Excluir o recurso | O Lynq deve gerenciá-lo daqui em diante | `kubectl delete deployment <name>` |
 | Mudar para `Force` | O Lynq deve assumir o recurso | Edite o LynqForm: `conflictPolicy: Force` |
-| Renomear o recurso | Você quer manter os dois | Mude `nameTemplate` para um valor único |
-| Remover do LynqForm | Você quer manter o recurso existente e deixar de gerenciá-lo | Remova o bloco do form |
+| Renomear o recurso | O Lynq não criou o objeto existente, e os dois devem existir | Mude `nameTemplate` para um valor único |
+| Remover do LynqForm | O Lynq não criou o objeto existente, e ele deve ficar como está | Remova o bloco do form |
+
+O Lynq rastreia os objetos que têm uma `ownerReference` para o LynqNode ou a label `lynq.sh/node`. Por padrão, renomear um deles ou removê-lo do LynqForm faz o Lynq excluí-lo: veja [Renomear ou remover um recurso gerenciado](/docs/guides/change-policies#rename-or-remove-a-managed-resource).
 
 Depois de escolher uma opção, dispare uma reconciliação:
 

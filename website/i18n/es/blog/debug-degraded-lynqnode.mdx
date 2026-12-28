@@ -6,7 +6,7 @@ author: Lynq Team
 kind: tutorial
 draft: false
 tags: [troubleshooting, operations]
-source: "d9de02630a79"
+source: "a18004a1cfd1"
 ---
 {/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "troubleshoot") */}
 
@@ -129,7 +129,7 @@ Asigna la columna en `extraValueMappings` del LynqHub o corrige la plantilla. La
 |---|---|
 | El objeto antiguo ya no hace falta | Bórralo. Lynq crea el suyo en la siguiente reconciliación |
 | Lynq debe hacerse cargo de él | Pon `conflictPolicy: Force` en el recurso. Lynq pasa a ser propietario solo de los campos que define |
-| Deben existir los dos | Cambia `nameTemplate` para que los nombres no choquen |
+| Deben existir los dos y Lynq no creó el antiguo | Cambia `nameTemplate` para que los nombres no choquen |
 
 </Callout>
 

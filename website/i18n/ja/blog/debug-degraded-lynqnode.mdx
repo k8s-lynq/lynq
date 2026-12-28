@@ -6,7 +6,7 @@ author: Lynq Team
 kind: tutorial
 draft: false
 tags: [troubleshooting, operations]
-source: "d9de02630a79"
+source: "a18004a1cfd1"
 ---
 {/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "troubleshoot") */}
 
@@ -129,7 +129,7 @@ LynqHub の `extraValueMappings` で列を対応付けるか、テンプレー�
 |---|---|
 | 古いオブジェクトはもう要らない | 削除します。次のリコンサイルで Lynq が作り直します |
 | Lynq に引き継がせたい | リソースに `conflictPolicy: Force` を設定します。Lynq が引き継ぐのは、自分が設定するフィールドだけです |
-| 両方とも残したい | `nameTemplate` を変えて、名前が重ならないようにします |
+| 両方とも残したく、古いほうは Lynq が作ったものではない | `nameTemplate` を変えて、名前が重ならないようにします |
 
 </Callout>
 

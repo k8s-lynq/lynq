@@ -2,7 +2,7 @@
 title: "ポリシーの運用"
 seoTitle: "稼働中のリソースの Lynq ポリシーを変更する"
 description: "稼働中のリソースのポリシーを変更する手順です。カスケード削除からの保護、競合の解決、ポリシーの移行を説明します。"
-source: "3fd821b94694"
+source: "91011bb0ea90"
 ---
 稼働中のリソースのポリシーを変えるときは、作業の順序が重要です。このページでは、カスケード削除からリソースを守る手順、競合を解決する手順、既存のリソースを別のポリシーに移行する手順を説明します。
 
@@ -132,8 +132,17 @@ kubectl get configmap acme-settings -n troubleshoot -o yaml --show-managed-field
 |----------|-------------|--------|
 | 削除して Lynq に作り直させる | Lynq で管理したい | `kubectl delete configmap acme-settings -n troubleshoot` |
 | `Force` に変更する | 所有権を Lynq に移したい | LynqForm に `conflictPolicy: Force` を設定する |
-| リソースの名前を変える | 両方を別々に管理したい | `nameTemplate` を重複しない名前に変える |
-| LynqForm から外す | 既存のリソースを残し、Lynq では管理しない | LynqForm から該当リソースの定義を削除する |
+| リソースの名前を変える | 既存のオブジェクトは Lynq が作ったものではなく、両方とも必要 | `nameTemplate` を重複しない名前に変える |
+| LynqForm から外す | 既存のオブジェクトは Lynq が作ったものではなく、そのまま残したい | LynqForm から該当リソースの定義を削除する |
+
+Lynq が作ったオブジェクトでも、別のフィールドマネージャーがフィールドを変えると競合が起きます。Lynq が追跡しているオブジェクトには、LynqNode を指す `ownerReference` か `lynq.sh/node` ラベルがあります。次のコマンドは、追跡中のオブジェクトなら LynqNode の名前を、そうでなければ空行を出力します。
+
+```bash
+kubectl get configmap acme-settings -n troubleshoot \
+  -o jsonpath='{.metadata.ownerReferences[?(@.kind=="LynqNode")].name}{.metadata.labels.lynq\.sh/node}{"\n"}'
+```
+
+追跡中のオブジェクトは、名前を変えたり LynqForm から外したりすると、デフォルトでは削除されます。先に[管理中のリソースの名前を変える・外す](#rename-or-remove-a-managed-resource)を確認してください。
 
 **手順4：解決したことを確認する**
 
@@ -154,6 +163,51 @@ kubectl get lynqnodes -A -o json | \
 # Watch for conflict events
 kubectl get events -A --field-selector reason=ResourceConflict
 ```
+
+## 管理中のリソースの名前を変える・外す [#rename-or-remove-a-managed-resource]
+
+Lynq は、API グループ、kind、Namespace、名前でオブジェクトを識別します。追跡中のオブジェクトが LynqForm からレンダリングされなくなると、Lynq はクラスターにあるオブジェクトの `lynq.sh/deletion-policy` アノテーションを読みます。`Delete`（デフォルト）なら、オブジェクトを削除します。`Retain` なら、オブジェクトを残して[孤立リソースの目印](/docs/concepts/lifecycle#orphan-markers)を付けます。
+
+`nameTemplate` を変えると、別のオブジェクトになります。`Delete` の場合、Lynq は先に古いオブジェクトの削除を要求し、その後で新しいオブジェクトを作成します。新しいオブジェクトが Ready になるのは待ちません。`id` だけを変えた場合、オブジェクトはそのまま残ります。
+
+### 新しい名前のリソースに置き換える [#replace-a-resource-under-a-new-name]
+
+新しいオブジェクトに切り替わるまで古いオブジェクトを動かし続けるには、しばらく両方を定義します。
+
+1. `id` と `nameTemplate` がどちらも異なる、2つ目のリソースを追加します。古い定義は変えません。Deployment の場合は、セレクターのラベルも別にします。
+2. この LynqForm のすべての LynqNode が新しい世代で Ready になるのを待ち、トラフィックを移します。たとえば、Service のセレクターを変えます。
+3. 古い定義を削除します。ほかのリソースの `dependIds` に古い `id` があれば、同じ更新で新しい `id` に変えます。存在しない `id` に依存する LynqForm は、Webhook が拒否します。
+
+2つのオブジェクトの間で、Lynq がデータをコピーすることはありません。PersistentVolumeClaim の中身は、定義を削除する前に自分でコピーしてください。
+
+### オブジェクトを残して管理をやめる [#keep-the-object-and-stop-managing-it]
+
+定義を削除する前に、`Retain` がクラスターのオブジェクトに反映されている必要があります。両方を1回の更新で行うと、オブジェクトのアノテーションはまだ `Delete` のままなので、Lynq はオブジェクトを削除します。
+
+**手順1：リソースに `deletionPolicy: Retain` を設定し、LynqForm を適用する**
+
+**手順2：クラスターのオブジェクトを確認する**
+
+すべての LynqNode のオブジェクトで、ポリシーが `Retain` になっている必要があります。
+
+```bash
+kubectl get deployment -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,POLICY:.metadata.annotations.lynq\.sh/deletion-policy'
+```
+
+次の2つの場合、Lynq はオブジェクトを適用しないため、アノテーションは `Delete` のままです。
+
+- `conflictPolicy: Stuck` と `patchStrategy: apply` の組み合わせで競合が解決していないと、適用全体が拒否されます。
+- `creationPolicy: Once` で作成済みのオブジェクトは、適用し直しません。
+
+どちらの場合も、LynqForm の `Retain` はそのままにして、残りのオブジェクトそれぞれにアノテーションを設定します。
+
+```bash
+kubectl annotate deployment acme-app -n <namespace> lynq.sh/deletion-policy=Retain --overwrite
+```
+
+**手順3：別の更新で定義を削除する**
+
+オブジェクトは、`lynq.sh/orphaned=true` ラベルが付いた状態で残ります。
 
 ## ポリシーを移行する [#policy-migration-runbooks]
 

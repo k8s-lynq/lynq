@@ -6,7 +6,7 @@ author: Lynq Team
 kind: tutorial
 draft: false
 tags: [troubleshooting, operations]
-source: "d9de02630a79"
+source: "a18004a1cfd1"
 ---
 {/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "troubleshoot") */}
 
@@ -129,7 +129,7 @@ kubectl apply -n troubleshoot -f lynqform-typo.yaml -f lynqform-conflict.yaml -f
 |---|---|
 | 旧对象已经没用了 | 删掉它，Lynq 会在下次调谐时创建自己的 |
 | 应该由 Lynq 接管 | 在资源上设 `conflictPolicy: Force`，Lynq 只接管自己设置的字段 |
-| 两个都要保留 | 修改 `nameTemplate`，避开重名 |
+| 两个都要保留，且旧对象不是 Lynq 创建的 | 修改 `nameTemplate`，避开重名 |
 
 </Callout>
 

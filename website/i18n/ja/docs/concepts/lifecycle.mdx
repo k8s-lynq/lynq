@@ -2,7 +2,7 @@
 title: "リソースのライフサイクル"
 seoTitle: "Lynq が Kubernetes リソースを追跡・削除する仕組み"
 description: "Lynq がリソースを管理する仕組みです。追跡用のラベル、孤立リソースの目印、ファイナライザー、Namespace をまたぐリソース、監視の条件を説明します。"
-source: "59b3035ab1e2"
+source: "199fa2357951"
 ---
 Lynq は、管理するリソースをラベル、アノテーション、ownerReference、ファイナライザーで追跡します。リソースを片付ける、残す、管理に戻すといった処理は、別の Namespace にあるものも含めて、これらをもとに行います。
 
@@ -264,12 +264,16 @@ services:
 
 リソースは `patchStrategy` に従って更新されます。デフォルトの SSA では、Lynq が管理するフィールドだけが変わります。
 
+`nameTemplate` を変えると別のオブジェクトになり、古いオブジェクトは外されたリソースとして処理されます。切り替えの間も両方を動かす方法は、[管理中のリソースの名前を変える・外す](/docs/guides/change-policies#rename-or-remove-a-managed-resource)にあります。
+
 ### リソースを削除する [#removing-resources]
 
 テンプレートからリソースを外すと、Lynq は `deletionPolicy` に従って処理します。
 
 - `Delete`（デフォルト）：リソースをクラスターから削除します。
 - `Retain`：リソースを残し、孤立リソースの目印を付けます。
+
+ポリシーはクラスターにある実際のリソースから読み取ります。`Retain` は、リソースを外すより前の更新で設定してください。詳しくは[オブジェクトを残して管理をやめる](/docs/guides/change-policies#keep-the-object-and-stop-managing-it)をご覧ください。
 
 ```yaml
 # Before: worker and cache exist alongside web
