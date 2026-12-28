@@ -191,6 +191,7 @@ const RESOURCE_TYPE_LABELS: Record<string, { label: string; kind: string }> = {
   podDisruptionBudgets: { label: 'forms.podDisruptionBudgets', kind: 'PodDisruptionBudget' },
   networkPolicies: { label: 'forms.networkPolicies', kind: 'NetworkPolicy' },
   horizontalPodAutoscalers: { label: 'forms.horizontalPodAutoscalers', kind: 'HorizontalPodAutoscaler' },
+  namespaces: { label: 'forms.namespaces', kind: 'Namespace' },
   manifests: { label: 'forms.manifests', kind: 'Manifest' },
 }
 

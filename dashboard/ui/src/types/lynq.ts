@@ -109,6 +109,7 @@ export interface LynqFormSpec {
   podDisruptionBudgets?: TResource[]
   networkPolicies?: TResource[]
   horizontalPodAutoscalers?: TResource[]
+  namespaces?: TResource[]
   manifests?: TResource[]
 }
 

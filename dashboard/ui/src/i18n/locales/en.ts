@@ -156,6 +156,7 @@ const en = {
     podDisruptionBudgets: "PDBs",
     networkPolicies: "Network Policies",
     horizontalPodAutoscalers: "HPAs",
+    namespaces: "Namespaces",
     manifests: "Custom Manifests",
   },
 

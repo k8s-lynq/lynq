@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -33,6 +35,11 @@ func TestListOrphanedResourcesReusesOnlyClusterWideResults(t *testing.T) {
 			t.Errorf("label selector = %q", got)
 		}
 		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/networkpolicies") { // a role that does not grant this kind
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"Forbidden","code":403}`)
+			return
+		}
 		_, _ = fmt.Fprint(w, `{"apiVersion":"v1","kind":"List","items":[]}`)
 	}))
 	t.Cleanup(server.Close)
@@ -46,10 +53,10 @@ func TestListOrphanedResourcesReusesOnlyClusterWideResults(t *testing.T) {
 		namespace string
 		wantLists int32
 	}{
-		{wantLists: 10},
-		{wantLists: 10},
-		{namespace: "apps", wantLists: 20},
-		{wantLists: 20},
+		{wantLists: 14},
+		{wantLists: 14},
+		{namespace: "apps", wantLists: 27}, // a Namespace belongs to no namespace
+		{wantLists: 27},
 	}
 	for _, step := range steps {
 		if _, err := client.ListOrphanedResources(t.Context(), step.namespace); err != nil {
@@ -58,6 +65,52 @@ func TestListOrphanedResourcesReusesOnlyClusterWideResults(t *testing.T) {
 		if got := lists.Load(); got != step.wantLists {
 			t.Fatalf("after listing %q: %d LISTs, want %d", step.namespace, got, step.wantLists)
 		}
+	}
+}
+
+func TestNewClientReadsEveryKubeconfigFile(t *testing.T) {
+	dir := t.TempDir()
+	var files []string
+	for _, name := range []string{"second", "first"} {
+		file := filepath.Join(dir, name)
+		if err := os.WriteFile(file, []byte(fmt.Sprintf(`apiVersion: v1
+kind: Config
+clusters:
+- name: %[1]s
+  cluster:
+    server: https://%[1]s.invalid
+contexts:
+- name: %[1]s
+  context:
+    cluster: %[1]s
+current-context: %[1]s
+`, name)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, file)
+	}
+	t.Setenv("KUBECONFIG", strings.Join(files, string(filepath.ListSeparator)))
+
+	client, err := NewClient("local", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	contexts, err := client.ListContexts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, c := range contexts {
+		names = append(names, c.Name)
+	}
+	if want := []string{"first", "second"}; !slices.Equal(names, want) {
+		t.Fatalf("contexts = %v, want %v", names, want)
+	}
+	if err := client.SwitchContext("first"); err != nil {
+		t.Fatal(err)
+	}
+	if got := client.GetCurrentContext(); got != "first" {
+		t.Errorf("current context = %q, want first", got)
 	}
 }
 

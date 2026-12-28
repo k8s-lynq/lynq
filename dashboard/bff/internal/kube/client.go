@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -96,15 +98,19 @@ func NewClient(appMode, kubeconfigPath, contextName string) (*Client, error) {
 	} else {
 		// Local mode - use kubeconfig
 		// Priority: flag > KUBECONFIG env > default path
+		loadingRules := &clientcmd.ClientConfigLoadingRules{ExplicitPath: kubeconfigPath}
 		if kubeconfigPath == "" {
-			kubeconfigPath = os.Getenv("KUBECONFIG")
-		}
-		if kubeconfigPath == "" {
-			kubeconfigPath = filepath.Join(os.Getenv("HOME"), ".kube", "config")
+			env := os.Getenv("KUBECONFIG")
+			if files := filepath.SplitList(env); len(files) > 1 {
+				loadingRules.Precedence = files
+			} else if env != "" {
+				loadingRules.ExplicitPath = env
+			} else {
+				loadingRules.ExplicitPath = filepath.Join(os.Getenv("HOME"), ".kube", "config")
+			}
 		}
 
 		// Load raw config first
-		loadingRules := &clientcmd.ClientConfigLoadingRules{ExplicitPath: kubeconfigPath}
 		configOverrides := &clientcmd.ConfigOverrides{}
 		tempLoader := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loadingRules, configOverrides)
 
@@ -203,6 +209,7 @@ func (c *Client) ListContexts() ([]KubeContext, error) {
 			Current:   name == active.name, // Use our tracked current context
 		})
 	}
+	slices.SortFunc(contexts, func(a, b KubeContext) int { return strings.Compare(a.Name, b.Name) })
 	return contexts, nil
 }
 
@@ -515,8 +522,7 @@ func (c *Client) ListOrphanedResources(ctx context.Context, namespace string) (*
 		}
 	}
 
-	// Get common resource types that Lynq manages
-	// We'll search these namespaced resources for orphaned label
+	// Every kind a LynqForm has a field for, except Secret, which the Dashboard never reads
 	resourceTypes := []schema.GroupVersionResource{
 		{Group: "apps", Version: "v1", Resource: "deployments"},
 		{Group: "apps", Version: "v1", Resource: "statefulsets"},
@@ -528,6 +534,12 @@ func (c *Client) ListOrphanedResources(ctx context.Context, namespace string) (*
 		{Group: "batch", Version: "v1", Resource: "jobs"},
 		{Group: "batch", Version: "v1", Resource: "cronjobs"},
 		{Group: "networking.k8s.io", Version: "v1", Resource: "ingresses"},
+		{Group: "networking.k8s.io", Version: "v1", Resource: "networkpolicies"},
+		{Group: "policy", Version: "v1", Resource: "poddisruptionbudgets"},
+		{Group: "autoscaling", Version: "v2", Resource: "horizontalpodautoscalers"},
+	}
+	if namespace == "" {
+		resourceTypes = append(resourceTypes, schema.GroupVersionResource{Version: "v1", Resource: "namespaces"})
 	}
 
 	labelSelector := "lynq.sh/orphaned=true"
@@ -545,8 +557,9 @@ func (c *Client) ListOrphanedResources(ctx context.Context, namespace string) (*
 			list, err = active.dynamic.Resource(gvr).Namespace(namespace).List(ctx, metav1.ListOptions{LabelSelector: labelSelector})
 		}
 		if err != nil {
-			// Skip resources that don't exist or can't be accessed
-			complete = false
+			// Skip resources that don't exist or can't be accessed. Asking again does not help while
+			// the role lacks a kind, so that does not keep the result from being reused.
+			complete = complete && apierrors.IsForbidden(err)
 			continue
 		}
 		result.Items = append(result.Items, list.Items...)
