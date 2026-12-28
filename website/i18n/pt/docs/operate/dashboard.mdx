@@ -2,7 +2,7 @@
 title: "Dashboard"
 seoTitle: "Como instalar o Lynq Dashboard no Docker ou Kubernetes"
 description: "Instale e configure o Lynq Dashboard, uma interface web somente leitura com a topologia de Hubs, Forms e Nodes e o status dos recursos, atualizada a cada 30 s."
-source: "1b71a595530c"
+source: "514e7a06397e"
 ---
 O Lynq Dashboard é uma interface web que mostra a topologia Hub → Form → Node e o status dos recursos. Use-o para achar LynqNodes Degraded e abrir os recursos por trás do problema.
 
@@ -300,7 +300,7 @@ rules:
     resources: ["jobs", "cronjobs"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["networking.k8s.io"]
-    resources: ["ingresses"]
+    resources: ["ingresses", "networkpolicies"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["policy"]
     resources: ["poddisruptionbudgets"]
@@ -358,6 +358,7 @@ spec:
       containers:
         - name: dashboard
           image: ghcr.io/k8s-lynq/lynq-dashboard:latest
+          command: ["/app/bff-server"]
           args:
             - "-mode"
             - "cluster"
@@ -487,7 +488,7 @@ dashboard:
   enabled: true
   replicaCount: 1
   image:
-    repository: ghcr.io/k8s-lynq/lynq-dashboard
+    repository: k8s-lynq/lynq-dashboard
     tag: latest
     pullPolicy: IfNotPresent
   resources:

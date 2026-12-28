@@ -156,6 +156,7 @@ const ko = {
     podDisruptionBudgets: "PDB",
     networkPolicies: "네트워크 정책",
     horizontalPodAutoscalers: "HPA",
+    namespaces: "네임스페이스",
     manifests: "사용자 정의 매니페스트",
   },
 

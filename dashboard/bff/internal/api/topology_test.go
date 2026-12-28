@@ -93,12 +93,12 @@ func TestTopologyUsesNamespacedFormPoliciesAndCounts(t *testing.T) {
 	empty := &unstructured.UnstructuredList{}
 	forms := topologyList(t,
 		`{"kind":"LynqForm","metadata":{"name":"app","namespace":"prod"},"spec":{"deployments":[{"id":"web","deletionPolicy":"Retain"},{"id":"worker"}]},"status":{"totalNodes":2,"conditions":[{"type":"Applied","status":"False"}],"rollout":{"phase":"Failed"}}}`,
-		`{"kind":"LynqForm","metadata":{"name":"app","namespace":"dev"},"spec":{"deployments":[{"id":"web","deletionPolicy":"Delete"}]},"status":{"totalNodes":1,"readyNodes":1,"conditions":[{"type":"Applied","status":"True"}]}}`,
+		`{"kind":"LynqForm","metadata":{"name":"app","namespace":"dev"},"spec":{"deployments":[{"id":"web","deletionPolicy":"Delete"}],"namespaces":[{"id":"ns","deletionPolicy":"Retain"}]},"status":{"totalNodes":1,"readyNodes":1,"conditions":[{"type":"Applied","status":"True"}]}}`,
 	)
 	nodes := topologyList(t,
 		`{"kind":"LynqNode","metadata":{"name":"tenant","namespace":"prod"},"spec":{"templateRef":"app"},"status":{"conditions":[{"type":"Ready","status":"True"},{"type":"Degraded","status":"True"}],"appliedResources":["Deployment/workloads/web@web","Deployment/workloads/worker@worker"]}}`,
 		`{"kind":"LynqNode","metadata":{"name":"new-tenant","namespace":"prod"},"spec":{"templateRef":"app"},"status":{"conditions":[{"type":"Ready","status":"False"}]}}`,
-		`{"kind":"LynqNode","metadata":{"name":"tenant","namespace":"dev"},"spec":{"templateRef":"app"},"status":{"conditions":[{"type":"Ready","status":"True"}],"appliedResources":["Deployment/workloads/dev-web@web"]}}`,
+		`{"kind":"LynqNode","metadata":{"name":"tenant","namespace":"dev"},"spec":{"templateRef":"app"},"status":{"conditions":[{"type":"Ready","status":"True"}],"appliedResources":["Deployment/workloads/dev-web@web","Namespace//workloads@ns"]}}`,
 	)
 	graph := buildTopology(empty, forms, nodes, nil)
 	byID := make(map[string]TopologyNode)
@@ -116,7 +116,7 @@ func TestTopologyUsesNamespacedFormPoliciesAndCounts(t *testing.T) {
 			t.Errorf("%s: got %+v, want status %s, metrics %+v and children %v", want.ID, got, want.Status, want.Metrics, want.Children)
 		}
 	}
-	for id, want := range map[string]string{"resource-prod-tenant-web": "Retain", "resource-dev-tenant-web": "Delete"} {
+	for id, want := range map[string]string{"resource-prod-tenant-web": "Retain", "resource-dev-tenant-web": "Delete", "resource-dev-tenant-ns": "Retain"} {
 		if got := byID[id].Metadata["deletionPolicy"]; got != want {
 			t.Errorf("%s deletionPolicy = %v, want %s", id, got, want)
 		}

@@ -42,6 +42,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
@@ -151,7 +152,7 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		r.getDatasourcePool().Release(datasourceKey(registry.Namespace, registry.Name))
 
 		// Hub is being deleted
-		if containsString(registry.Finalizers, FinalizerLynqHub) {
+		if controllerutil.ContainsFinalizer(registry, FinalizerLynqHub) {
 			// Run cleanup logic for DeletionPolicy.Retain resources
 			if err := r.cleanupRetainResources(ctx, registry); err != nil {
 				logger.Error(err, "Failed to cleanup retain resources")
@@ -161,7 +162,7 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 			}
 
 			// Remove finalizer
-			registry.Finalizers = removeString(registry.Finalizers, FinalizerLynqHub)
+			controllerutil.RemoveFinalizer(registry, FinalizerLynqHub)
 			if err := r.Update(ctx, registry); err != nil {
 				logger.Error(err, "Failed to remove finalizer")
 				return ctrl.Result{}, err
@@ -172,8 +173,7 @@ func (r *LynqHubReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	}
 
 	// Ensure finalizer is present
-	if !containsString(registry.Finalizers, FinalizerLynqHub) {
-		registry.Finalizers = append(registry.Finalizers, FinalizerLynqHub)
+	if controllerutil.AddFinalizer(registry, FinalizerLynqHub) {
 		if err := r.Update(ctx, registry); err != nil {
 			logger.Error(err, "Failed to add finalizer")
 			return ctrl.Result{}, err
@@ -1138,27 +1138,8 @@ func (r *LynqHubReconciler) cleanupRetainResources(ctx context.Context, registry
 func (r *LynqHubReconciler) processRetainResourcesForLynqNode(ctx context.Context, node *lynqv1.LynqNode) error {
 	logger := log.FromContext(ctx)
 
-	// Collect all resources with DeletionPolicy.Retain
-	allResources := []lynqv1.TResource{}
-	allResources = append(allResources, node.Spec.ServiceAccounts...)
-	allResources = append(allResources, node.Spec.Deployments...)
-	allResources = append(allResources, node.Spec.StatefulSets...)
-	allResources = append(allResources, node.Spec.DaemonSets...)
-	allResources = append(allResources, node.Spec.Services...)
-	allResources = append(allResources, node.Spec.Ingresses...)
-	allResources = append(allResources, node.Spec.ConfigMaps...)
-	allResources = append(allResources, node.Spec.Secrets...)
-	allResources = append(allResources, node.Spec.PersistentVolumeClaims...)
-	allResources = append(allResources, node.Spec.Jobs...)
-	allResources = append(allResources, node.Spec.CronJobs...)
-	allResources = append(allResources, node.Spec.PodDisruptionBudgets...)
-	allResources = append(allResources, node.Spec.NetworkPolicies...)
-	allResources = append(allResources, node.Spec.HorizontalPodAutoscalers...)
-	allResources = append(allResources, node.Spec.Namespaces...)
-	allResources = append(allResources, node.Spec.Manifests...)
-
 	// Process each resource with Retain policy
-	for _, resource := range allResources {
+	for _, resource := range render.Resources(&node.Spec) {
 		if resource.DeletionPolicy != lynqv1.DeletionPolicyRetain {
 			continue
 		}
@@ -1207,27 +1188,6 @@ func (r *LynqHubReconciler) processRetainResourcesForLynqNode(ctx context.Contex
 	}
 
 	return nil
-}
-
-// containsString checks if a string is in a slice
-func containsString(slice []string, str string) bool {
-	for _, item := range slice {
-		if item == str {
-			return true
-		}
-	}
-	return false
-}
-
-// removeString removes a string from a slice
-func removeString(slice []string, str string) []string {
-	result := []string{}
-	for _, item := range slice {
-		if item != str {
-			result = append(result, item)
-		}
-	}
-	return result
 }
 
 // safetyMarginDuration is the minimum time we consider a node as "updating" after it starts updating.
@@ -1422,7 +1382,7 @@ func hubPredicate() predicate.Funcs {
 			newHub := e.ObjectNew
 			return oldHub.GetGeneration() != newHub.GetGeneration() ||
 				(oldHub.GetDeletionTimestamp().IsZero() && !newHub.GetDeletionTimestamp().IsZero()) ||
-				containsString(oldHub.GetFinalizers(), FinalizerLynqHub) != containsString(newHub.GetFinalizers(), FinalizerLynqHub)
+				controllerutil.ContainsFinalizer(oldHub, FinalizerLynqHub) != controllerutil.ContainsFinalizer(newHub, FinalizerLynqHub)
 		},
 		GenericFunc: func(event.GenericEvent) bool { return false },
 	}

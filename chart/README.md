@@ -59,7 +59,7 @@ helm install lynq lynq/lynq \
 
 ```bash
 helm install lynq lynq/lynq \
-  --set image.tag=v1.0.0 \
+  --set image.tag=1.3.1 \
   --set webhook.enabled=true \
   --set monitoring.enabled=true \
   --namespace lynq-system \

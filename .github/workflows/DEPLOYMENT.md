@@ -19,7 +19,7 @@ The `build-push.yml` workflow automatically builds and publishes images on:
 
 ### 2. **Version Tags**
 - Triggered on version tags (e.g., `v1.0.0`, `v1.2.3`)
-- Tags: `v1.0.0`, `v1.0`, `v1`, `latest`
+- Tags, without the `v`: `1.2.3`, `1.2`, `1`, `latest`
 - Platforms: `linux/amd64`, `linux/arm64`
 
 ### 3. **Pull Requests**
@@ -36,14 +36,14 @@ docker pull ghcr.io/k8s-lynq/lynq:latest
 
 ### Pull a specific version
 ```bash
-docker pull ghcr.io/k8s-lynq/lynq:v1.0.0
+docker pull ghcr.io/k8s-lynq/lynq:1.3.1
 ```
 
 ### Deploy to Kubernetes
 ```bash
 # Using kubectl
-kubectl set image deployment/lynq-operator \
-  manager=ghcr.io/k8s-lynq/lynq:v1.0.0
+kubectl -n lynq-system set image deployment/lynq-controller-manager \
+  manager=ghcr.io/k8s-lynq/lynq:1.3.1
 
 # Or update your manifests
 # config/manager/manager.yaml
@@ -52,7 +52,7 @@ spec:
     spec:
       containers:
       - name: manager
-        image: ghcr.io/k8s-lynq/lynq:v1.0.0
+        image: ghcr.io/k8s-lynq/lynq:1.3.1
 ```
 
 ## Authentication
@@ -65,7 +65,7 @@ Images are publicly accessible for pulling. No authentication required.
 | Event | Tags Generated | Example |
 |-------|---------------|---------|
 | Push to `main` | `main`, `latest`, `main-<sha>` | `main`, `latest`, `main-74bab2c` |
-| Tag `v1.2.3` | `v1.2.3`, `v1.2`, `v1`, `latest` | `v1.2.3`, `v1.2`, `v1` |
+| Tag `v1.2.3` | `1.2.3`, `1.2`, `1`, `latest` | `1.2.3`, `1.2`, `1` |
 | PR #123 | `pr-123`, `sha-<sha>` | `pr-123`, `sha-74bab2c` (build only, not pushed) |
 
 ## Multi-Platform Support
@@ -82,13 +82,7 @@ Images include SLSA build provenance attestations for supply chain security.
 
 You can verify the attestation:
 ```bash
-# Install cosign
-# https://docs.sigstore.dev/cosign/installation/
-
-# Verify provenance
-cosign verify-attestation \
-  --type slsaprovenance \
-  ghcr.io/k8s-lynq/lynq:v1.0.0
+gh attestation verify oci://ghcr.io/k8s-lynq/lynq:1.3.1 --repo k8s-lynq/lynq
 ```
 
 ## Manual Build (for testing)
@@ -104,7 +98,7 @@ make docker-push IMG=ghcr.io/k8s-lynq/lynq:dev
 ## Troubleshooting
 
 ### Image not found
-- Check if the repository is public: https://github.com/k8s-lynq/lynq/pkgs/container/lynq-operator
+- Check if the repository is public: https://github.com/k8s-lynq/lynq/pkgs/container/lynq
 - Ensure you're using the correct image name: `ghcr.io/k8s-lynq/lynq`
 
 ### Authentication errors

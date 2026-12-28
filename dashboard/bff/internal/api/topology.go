@@ -380,7 +380,7 @@ func buildFormResourcePolicies(forms *unstructured.UnstructuredList) map[string]
 		"services", "ingresses", "configMaps", "secrets",
 		"persistentVolumeClaims", "jobs", "cronJobs",
 		"podDisruptionBudgets", "networkPolicies", "horizontalPodAutoscalers",
-		"manifests",
+		"namespaces", "manifests",
 	}
 
 	for _, form := range forms.Items {

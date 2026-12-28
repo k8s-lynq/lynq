@@ -99,7 +99,7 @@ K8s names max 63 chars → `{{ .uid | trunc63 }}`
 
 ## Documentation & Samples
 
-- **Full docs**: `docs/` (VitePress site at lynq.sh)
+- **Full docs**: `website/content/docs/` (published at lynq.sh)
 - **Helm chart**: `chart/`
 - **Sample CRs**: `config/samples/`
 - **Prometheus alerts**: `config/prometheus/alerts.yaml`

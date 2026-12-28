@@ -330,7 +330,13 @@ function OverviewTab({ node }: { node: TopologyNode }) {
           <CardContent className="py-3 pt-0">
             <p className="text-2xl font-bold">{node.children.length}</p>
             <p className="text-xs text-muted-foreground">
-              {node.type === "hub" ? t("drawer.forms") : t("drawer.nodes")}
+              {t(
+                node.type === "hub"
+                  ? "drawer.forms"
+                  : node.type === "form"
+                  ? "drawer.nodes"
+                  : "drawer.resources"
+              )}
             </p>
           </CardContent>
         </Card>
@@ -1260,6 +1266,7 @@ function TemplateTab({ node }: { node: TopologyNode }) {
     "podDisruptionBudgets",
     "networkPolicies",
     "horizontalPodAutoscalers",
+    "namespaces",
     "manifests",
   ];
 
@@ -1464,11 +1471,13 @@ function YAMLTab({ node }: { node: TopologyNode }) {
             resources.map((resource, idx) => {
               const id = (resource._id as string) || `resource-${idx}`;
               const kind = resource.kind as string;
-              const metadata = resource.metadata as
-                | { name?: string; namespace?: string }
-                | undefined;
-              const name = metadata?.name || t("common.unknown");
-              const namespace = metadata?.namespace;
+              // A resource that could not be read has its name at the top level.
+              const metadata = (resource.metadata ?? resource) as {
+                name?: string;
+                namespace?: string;
+              };
+              const name = metadata.name || t("common.unknown");
+              const namespace = metadata.namespace;
               const hasError = !!resource.error;
               const isExpanded = expandedResources.has(id);
 

@@ -113,16 +113,16 @@ type syncResult struct {
 	Query string `json:"query"`
 }
 
-// syncJSON reads the hub's rows the way the MySQL adapter does, from the page's table.
+// syncJSON reads the hub's rows the way its datasource adapter does, from the page's table.
 func syncJSON(input string) string {
 	return call(input, func(_ request, hub *lynqv1.LynqHub, forms []*lynqv1.LynqForm) (any, error) {
 		plan := query.NewPlan(query.ForHub(hub))
 		statement := plan.SQL()
-        if hub.Spec.Source.Type == lynqv1.SourceTypePostgreSQL || hub.Spec.Source.Type == lynqv1.SourceTypeSQLite {
-            // The simulation executes against its own single in-browser SQLite database.
-            statement = plan.QuotedSQL("")
-        }
-        fn := js.Global().Get("lynqQuery")
+		if hub.Spec.Source.Type == lynqv1.SourceTypePostgreSQL || hub.Spec.Source.Type == lynqv1.SourceTypeSQLite {
+			// The simulation executes against its own single in-browser SQLite database.
+			statement = plan.QuotedSQL("")
+		}
+		fn := js.Global().Get("lynqQuery")
 		if fn.Type() != js.TypeFunction {
 			return nil, fmt.Errorf("the page has no lynqQuery function")
 		}

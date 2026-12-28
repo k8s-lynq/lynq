@@ -75,7 +75,7 @@ The dashboard has three kinds of page:
 
 | Variable | Description |
 |----------|-------------|
-| `KUBECONFIG` | Path to kubeconfig file (local mode) |
+| `KUBECONFIG` | Path to the kubeconfig file, or a list of files as `kubectl` reads it (local mode) |
 | `STATIC_DIR` | Static files directory (default: `./public`) |
 
 ## API Endpoints
