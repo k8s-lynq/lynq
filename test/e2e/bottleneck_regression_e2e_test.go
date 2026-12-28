@@ -119,8 +119,8 @@ var _ = Describe("Bottleneck Regression (BUG 1 + BUG 2)", Ordered, func() {
 			insertTestDataToTable(testTable, nodeUID1, true)
 			insertTestDataToTable(testTable, nodeUID2, true)
 
-			By("applying initial LynqForm (nginx:1.25, replace, Force, timeoutSeconds:20)")
-			applyBottleneckForm(formName, hubName, "nginx:1.25", 0)
+			By("applying initial LynqForm (nginx:1.25, replace, Force, timeoutSeconds:60)")
+			applyBottleneckForm(formName, hubName, "nginx:1.25")
 
 			By("waiting for all nodes to become Ready before restart")
 			// At this point, Deployments are 65s + rolling time ≈ 125-135s old.
@@ -171,6 +171,13 @@ var _ = Describe("Bottleneck Regression (BUG 1 + BUG 2)", Ordered, func() {
 		})
 
 		It("should keep LynqNodes Ready after controller restart", func() {
+			generations := map[string]string{}
+			for _, uid := range []string{nodeUID1, nodeUID2} {
+				generation, err := deploymentField(uid+"-nginx", "{.metadata.generation}")
+				Expect(err).NotTo(HaveOccurred())
+				generations[uid] = generation
+			}
+
 			By("restarting the controller to simulate real-world restart scenario")
 			// In production, the controller was restarted to try to resolve the deadlock.
 			// With BUG 2 + BUG 1: restart clears the appliedRV cache → unconditional re-Update
@@ -188,25 +195,19 @@ var _ = Describe("Bottleneck Regression (BUG 1 + BUG 2)", Ordered, func() {
 			_, err = utils.Run(cmd)
 			Expect(err).NotTo(HaveOccurred(), "Controller did not restart successfully")
 
-			By("verifying LynqNodes remain Ready after restart (BUG 2 regression)")
-			// Allow time for the controller to reconcile after restart.
-			// With fixes: nodes should remain Ready throughout.
-			// With bugs: nodes would flip to FAILED within a few reconcile cycles.
-			time.Sleep(10 * time.Second) // Let controller reconcile after startup
+			// Until the new manager leads, nothing reconciles and the old status would pass.
+			waitForManagerToLead()
 
-			for _, uid := range []string{nodeUID1, nodeUID2} {
-				nodeName := fmt.Sprintf("%s-%s", uid, formName)
-				Eventually(func(g Gomega) {
-					cmd := exec.Command("kubectl", "get", "lynqnode", nodeName,
-						"-n", policyTestNamespace,
-						"-o", "jsonpath={.status.conditions[?(@.type=='Ready')].status}")
-					output, err := utils.Run(cmd)
-					g.Expect(err).NotTo(HaveOccurred())
-					g.Expect(output).To(Equal("True"),
-						"LynqNode %s should remain Ready after controller restart; "+
-							"BUG 2 (cache cleared) + BUG 1 (creationTimestamp) must not cause FAILED state", nodeName)
-				}, 2*policyTestTimeout, policyTestInterval).Should(Succeed())
-			}
+			By("verifying LynqNodes remain Ready after restart (BUG 2 regression)")
+			// Longer than one 30s requeue. With the bugs, the first reconcile updates the
+			// Deployments again and the nodes flip to FAILED.
+			Consistently(func(g Gomega) {
+				for _, uid := range []string{nodeUID1, nodeUID2} {
+					g.Expect(lynqNodeField(fmt.Sprintf("%s-%s", uid, formName), readyConditionPath)).To(Equal("True"))
+					g.Expect(deploymentField(uid+"-nginx", "{.metadata.generation}")).To(Equal(generations[uid]),
+						"an unchanged Deployment must not be applied again after a restart")
+				}
+			}, 40*time.Second, policyTestInterval).Should(Succeed())
 		})
 	})
 })
@@ -272,16 +273,7 @@ spec:
 // applyBottleneckForm creates or updates the LynqForm that reproduces the bottleneck scenario.
 // The form uses patchStrategy:replace + conflictPolicy:Force (the exact production config).
 // timeoutSeconds:60 with 65-second-old Deployments is the controlled reproduction of BUG 1.
-// maxSkew=0 means unlimited (no throttling); maxSkew>0 enables the deadlock test.
-func applyBottleneckForm(name, hubName, nginxImage string, maxSkew int32) {
-	rolloutSection := ""
-	if maxSkew > 0 {
-		rolloutSection = fmt.Sprintf(`
-  rollout:
-    maxSkew: %d
-    progressDeadlineSeconds: 600`, maxSkew)
-	}
-
+func applyBottleneckForm(name, hubName, nginxImage string) {
 	formYAML := fmt.Sprintf(`
 apiVersion: operator.lynq.sh/v1
 kind: LynqForm
@@ -289,7 +281,7 @@ metadata:
   name: %s
   namespace: %s
 spec:
-  hubId: %s%s
+  hubId: %s
   deployments:
     - id: nginx-deploy
       nameTemplate: "{{ .uid }}-nginx"
@@ -322,7 +314,7 @@ spec:
                     initialDelaySeconds: 8
                     periodSeconds: 2
                     failureThreshold: 5
-`, name, policyTestNamespace, hubName, rolloutSection, nginxImage)
+`, name, policyTestNamespace, hubName, nginxImage)
 
 	cmd := exec.Command("kubectl", "apply", "-f", "-")
 	cmd.Stdin = utils.StringReader(formYAML)

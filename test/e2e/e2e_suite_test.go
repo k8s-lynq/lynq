@@ -184,3 +184,29 @@ var _ = AfterSuite(func() {
 
 	_, _ = fmt.Fprintf(GinkgoWriter, "AfterSuite cleanup completed\n")
 })
+
+// waitForManagerToLead waits until the one controller manager pod left after a rollout holds the
+// leader lease. A finished rollout is not a running manager: the new pod waits for the old pod's
+// lease to expire (it is not released on shutdown) before it starts any controller.
+func waitForManagerToLead() {
+	By("waiting for the new controller manager pod to hold the leader lease")
+	Eventually(func(g Gomega) {
+		cmd := exec.Command("kubectl", "get", "pods",
+			"-l", "control-plane=controller-manager",
+			"-o", "go-template={{ range .items }}"+
+				"{{ if not .metadata.deletionTimestamp }}"+
+				"{{ .metadata.name }}"+
+				"{{ \"\\n\" }}{{ end }}{{ end }}",
+			"-n", namespace)
+		podOutput, err := utils.Run(cmd)
+		g.Expect(err).NotTo(HaveOccurred())
+		podNames := utils.GetNonEmptyLines(podOutput)
+		g.Expect(podNames).To(HaveLen(1))
+
+		cmd = exec.Command("kubectl", "get", "lease", "f2130106.lynq.sh",
+			"-n", namespace, "-o", "jsonpath={.spec.holderIdentity}")
+		holder, err := utils.Run(cmd)
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(holder).To(HavePrefix(podNames[0]+"_"), "new pod does not hold the leader lease yet")
+	}, 2*time.Minute, 2*time.Second).Should(Succeed())
+}
