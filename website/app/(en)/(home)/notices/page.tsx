@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import { getNotices, type NoticeEntry } from '@/lib/notices';
+import { feedLink } from '@/lib/shared';
 
 export const metadata: Metadata = {
   title: 'Third-party notices',
   description:
     'Licenses and NOTICE files of the third-party code lynq.sh redistributes: the npm packages its pages and Playground are built from, and the Go modules compiled into the Playground engine.',
-  alternates: { canonical: '/notices' },
+  alternates: { canonical: '/notices', types: feedLink },
 };
 
 const link = 'text-lynq-primary underline-offset-2 hover:underline';
