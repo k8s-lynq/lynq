@@ -50,10 +50,10 @@ NEXT STEPS:
    $ kubectl get crd | grep operator.lynq.sh
 
 4. Create your first LynqHub:
-   $ kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/main/config/samples/operator_v1_lynqhub.yaml
+   $ kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/main/config/samples/lynqnodes_v1_lynqhub.yaml
 
 5. Create a LynqForm:
-   $ kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/main/config/samples/operator_v1_lynqform.yaml
+   $ kubectl apply -f https://raw.githubusercontent.com/k8s-lynq/lynq/main/config/samples/lynqnodes_v1_lynqform.yaml
 
 CONFIGURATION:
     An upgrade with --set drops the values you set before. Save them first, for the commands below:
