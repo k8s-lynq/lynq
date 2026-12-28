@@ -308,6 +308,30 @@ func Resources(spec *lynqv1.LynqNodeSpec) []lynqv1.TResource {
 	return resources
 }
 
+// FormResources lists the resources a LynqForm declares, in the order of ResourceLists.
+func FormResources(form *lynqv1.LynqForm) []lynqv1.TResource {
+	var resources []lynqv1.TResource
+
+	resources = append(resources, form.Spec.ServiceAccounts...)
+	resources = append(resources, form.Spec.Deployments...)
+	resources = append(resources, form.Spec.StatefulSets...)
+	resources = append(resources, form.Spec.DaemonSets...)
+	resources = append(resources, form.Spec.Services...)
+	resources = append(resources, form.Spec.Ingresses...)
+	resources = append(resources, form.Spec.ConfigMaps...)
+	resources = append(resources, form.Spec.Secrets...)
+	resources = append(resources, form.Spec.PersistentVolumeClaims...)
+	resources = append(resources, form.Spec.Jobs...)
+	resources = append(resources, form.Spec.CronJobs...)
+	resources = append(resources, form.Spec.PodDisruptionBudgets...)
+	resources = append(resources, form.Spec.NetworkPolicies...)
+	resources = append(resources, form.Spec.HorizontalPodAutoscalers...)
+	resources = append(resources, form.Spec.Namespaces...)
+	resources = append(resources, form.Spec.Manifests...)
+
+	return resources
+}
+
 // Object renders a resource of a LynqNode into the object Lynq applies. The resource's metadata
 // templates must already be resolved (ResolveResource); nodeName and nodeNamespace are the
 // LynqNode's.

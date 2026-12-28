@@ -733,7 +733,7 @@ func staleTargetNamespaces(node *lynqv1.LynqNode, form *lynqv1.LynqForm) map[str
 		return nil
 	}
 	namespaces := make(map[string]string, len(candidates))
-	for _, res := range formResources(form) {
+	for _, res := range render.FormResources(form) {
 		namespaces[res.ID] = res.TargetNamespace
 	}
 	vars, err := nodeTemplateVariables(node)

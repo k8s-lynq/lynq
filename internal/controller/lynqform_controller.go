@@ -44,6 +44,7 @@ import (
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
 	"github.com/k8s-lynq/lynq/internal/graph"
 	"github.com/k8s-lynq/lynq/internal/metrics"
+	"github.com/k8s-lynq/lynq/internal/render"
 )
 
 const (
@@ -154,7 +155,7 @@ func (r *LynqFormReconciler) validate(ctx context.Context, tmpl *lynqv1.LynqForm
 	}
 
 	// 2. Validate the resource IDs and dependency graph
-	if _, err := graph.BuildGraph(formResources(tmpl)); err != nil {
+	if _, err := graph.BuildGraph(render.FormResources(tmpl)); err != nil {
 		var duplicate graph.DuplicateResourceIDError
 		if stderrors.As(err, &duplicate) {
 			ids := []string{string(duplicate)}
@@ -180,30 +181,6 @@ func (r *LynqFormReconciler) validateHubExists(ctx context.Context, tmpl *lynqv1
 		return fmt.Errorf("hub '%s' not found: %w", tmpl.Spec.HubID, err)
 	}
 	return nil
-}
-
-// formResources collects all resources from a LynqForm.
-func formResources(tmpl *lynqv1.LynqForm) []lynqv1.TResource {
-	var resources []lynqv1.TResource
-
-	resources = append(resources, tmpl.Spec.ServiceAccounts...)
-	resources = append(resources, tmpl.Spec.Deployments...)
-	resources = append(resources, tmpl.Spec.StatefulSets...)
-	resources = append(resources, tmpl.Spec.DaemonSets...)
-	resources = append(resources, tmpl.Spec.Services...)
-	resources = append(resources, tmpl.Spec.Ingresses...)
-	resources = append(resources, tmpl.Spec.ConfigMaps...)
-	resources = append(resources, tmpl.Spec.Secrets...)
-	resources = append(resources, tmpl.Spec.PersistentVolumeClaims...)
-	resources = append(resources, tmpl.Spec.Jobs...)
-	resources = append(resources, tmpl.Spec.CronJobs...)
-	resources = append(resources, tmpl.Spec.PodDisruptionBudgets...)
-	resources = append(resources, tmpl.Spec.NetworkPolicies...)
-	resources = append(resources, tmpl.Spec.HorizontalPodAutoscalers...)
-	resources = append(resources, tmpl.Spec.Namespaces...)
-	resources = append(resources, tmpl.Spec.Manifests...)
-
-	return resources
 }
 
 // rolloutStats holds rollout statistics for a template
