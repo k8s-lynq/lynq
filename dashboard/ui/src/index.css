@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* dark: follows the theme button, not the OS setting */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   :root {
     /* Lynq Light Theme - Clean white with Teal accents */

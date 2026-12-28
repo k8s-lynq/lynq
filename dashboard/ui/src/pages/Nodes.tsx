@@ -45,7 +45,7 @@ function StatusIcon({ status }: { status: ResourceStatus }) {
 function NodeCard({ node }: { node: LynqNode }) {
   const { t } = useTranslation()
   const status = getNodeStatus(node)
-  const uid = node.spec.data?.uid as string | undefined
+  const uid = node.spec.uid
   const hubRef = node.metadata.labels?.['lynq.sh/hub']
 
   return (
@@ -175,7 +175,7 @@ export function Nodes() {
       if (searchQuery) {
         const query = searchQuery.toLowerCase()
         const matchesName = node.metadata.name.toLowerCase().includes(query)
-        const matchesUid = (node.spec.data?.uid as string)?.toLowerCase().includes(query)
+        const matchesUid = node.spec.uid?.toLowerCase().includes(query)
         if (!matchesName && !matchesUid) return false
       }
 

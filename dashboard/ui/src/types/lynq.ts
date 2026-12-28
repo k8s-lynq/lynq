@@ -40,7 +40,7 @@ export interface LynqHubSpec {
     syncInterval: string
   }
   valueMappings: ValueMappings
-  extraValueMappings?: ExtraValueMapping[]
+  extraValueMappings?: Record<string, string> // variable → column
 }
 
 export interface SecretKeyRef {
@@ -51,11 +51,6 @@ export interface SecretKeyRef {
 export interface ValueMappings {
   uid: string
   activate: string
-}
-
-export interface ExtraValueMapping {
-  column: string
-  variable: string
 }
 
 export interface LynqHubStatus {

@@ -263,18 +263,18 @@ export function HubDetail() {
                 </div>
               </div>
             </div>
-            {hub.spec.extraValueMappings && hub.spec.extraValueMappings.length > 0 && (
+            {hub.spec.extraValueMappings && Object.keys(hub.spec.extraValueMappings).length > 0 && (
               <>
                 <Separator />
                 <div className="space-y-2">
                   <p className="text-sm font-medium">{t('hubs.extraMappings')}</p>
                   <div className="space-y-1">
-                    {hub.spec.extraValueMappings.map((mapping, i) => (
-                      <div key={i} className="flex items-center gap-2 p-2 rounded bg-muted">
-                        <span className="font-mono text-sm">{mapping.column}</span>
+                    {Object.entries(hub.spec.extraValueMappings).map(([variable, column]) => (
+                      <div key={variable} className="flex items-center gap-2 p-2 rounded bg-muted">
+                        <span className="font-mono text-sm">{column}</span>
                         <span className="text-muted-foreground">→</span>
                         <Badge variant="secondary" className="font-mono">
-                          .{mapping.variable}
+                          .{variable}
                         </Badge>
                       </div>
                     ))}
@@ -306,7 +306,7 @@ export function HubDetail() {
           <CardTitle className="flex items-center justify-between">
             <span>{t('hubs.relatedNodes')} ({nodes.length})</span>
             <Button variant="outline" size="sm" asChild>
-              <Link to={`/nodes?hub=${hub.metadata.name}`}>{t('common.viewAll')}</Link>
+              <Link to={`/nodes?hub=${hub.metadata.name}&namespace=${hub.metadata.namespace}`}>{t('common.viewAll')}</Link>
             </Button>
           </CardTitle>
         </CardHeader>

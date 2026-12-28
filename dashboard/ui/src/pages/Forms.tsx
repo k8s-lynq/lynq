@@ -26,6 +26,7 @@ import { getFormStatus } from '@/lib/form-status'
 
 function getResourceTypes(form: LynqForm): string[] {
   const types: string[] = []
+  if (form.spec.serviceAccounts?.length) types.push('ServiceAccount')
   if (form.spec.deployments?.length) types.push('Deployment')
   if (form.spec.statefulSets?.length) types.push('StatefulSet')
   if (form.spec.daemonSets?.length) types.push('DaemonSet')
@@ -33,8 +34,13 @@ function getResourceTypes(form: LynqForm): string[] {
   if (form.spec.ingresses?.length) types.push('Ingress')
   if (form.spec.configMaps?.length) types.push('ConfigMap')
   if (form.spec.secrets?.length) types.push('Secret')
+  if (form.spec.persistentVolumeClaims?.length) types.push('PersistentVolumeClaim')
   if (form.spec.jobs?.length) types.push('Job')
   if (form.spec.cronJobs?.length) types.push('CronJob')
+  if (form.spec.podDisruptionBudgets?.length) types.push('PodDisruptionBudget')
+  if (form.spec.networkPolicies?.length) types.push('NetworkPolicy')
+  if (form.spec.horizontalPodAutoscalers?.length) types.push('HorizontalPodAutoscaler')
+  if (form.spec.namespaces?.length) types.push('Namespace')
   if (form.spec.manifests?.length) types.push('Manifest')
   return types
 }

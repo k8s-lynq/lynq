@@ -67,7 +67,7 @@ function HubCard({ hub }: { hub: LynqHub }) {
           {/* Actions */}
           <div className="flex gap-2">
             <Button variant="outline" size="sm" className="flex-1" asChild>
-              <Link to={`/hubs/${hub.metadata.name}`}>
+              <Link to={`/hubs/${hub.metadata.name}?namespace=${hub.metadata.namespace}`}>
                 <IconExternalLink size={12} className="mr-2" />
                 {t('common.details')}
               </Link>
