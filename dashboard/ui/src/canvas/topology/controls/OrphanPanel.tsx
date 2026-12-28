@@ -1,14 +1,8 @@
-import { useState } from 'react'
 import type { TopologyNode } from '@/types/lynq'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { IconAlertTriangle, IconX } from '@tabler/icons-react'
 import { STATUS_COLORS, ORPHAN_COLOR } from '../constants'
-
-interface OrphanPanelProps {
-  orphans: TopologyNode[]
-  onNodeClick: (node: TopologyNode) => void
-}
 
 interface OrphanTriggerProps {
   orphans: TopologyNode[]
@@ -71,16 +65,5 @@ export function OrphanPanelDrawer({ orphans, onNodeClick, onClose }: OrphanPanel
         ))}
       </div>
     </div>
-  )
-}
-
-// Legacy combined component kept for convenience
-export function OrphanBadge({ orphans, onNodeClick }: OrphanPanelProps) {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <OrphanTrigger orphans={orphans} onOpen={() => setOpen(true)} />
-      {open && <OrphanPanelDrawer orphans={orphans} onNodeClick={onNodeClick} onClose={() => setOpen(false)} />}
-    </>
   )
 }

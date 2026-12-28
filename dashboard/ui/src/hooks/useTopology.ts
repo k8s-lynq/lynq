@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { topologyApi } from '@/lib/api'
-import type { TopologyData, TopologyNode, TopologyEdge } from '@/types/lynq'
+import type { TopologyData, TopologyNode } from '@/types/lynq'
 
 interface UseTopologyOptions {
   namespace?: string
@@ -13,10 +13,6 @@ interface UseTopologyResult {
   loading: boolean
   error: Error | null
   refetch: () => Promise<void>
-  // Computed helpers
-  getNode: (id: string) => TopologyNode | undefined
-  getChildren: (id: string) => TopologyNode[]
-  getParent: (id: string) => TopologyNode | undefined
   hubNodes: TopologyNode[]
   formNodes: TopologyNode[]
   lynqNodes: TopologyNode[]
@@ -54,41 +50,6 @@ export function useTopology(options: UseTopologyOptions = {}): UseTopologyResult
     }
   }, [fetch, enabled, pollInterval])
 
-  // Create lookup maps
-  const nodeMap = useMemo(() => {
-    if (!data) return new Map<string, TopologyNode>()
-    return new Map(data.nodes.map((n) => [n.id, n]))
-  }, [data])
-
-  const edgesByTarget = useMemo(() => {
-    if (!data) return new Map<string, TopologyEdge>()
-    return new Map(data.edges.map((e) => [e.target, e]))
-  }, [data])
-
-  // Helper functions
-  const getNode = useCallback(
-    (id: string) => nodeMap.get(id),
-    [nodeMap]
-  )
-
-  const getChildren = useCallback(
-    (id: string) => {
-      const node = nodeMap.get(id)
-      if (!node?.children) return []
-      return node.children.map((childId) => nodeMap.get(childId)).filter(Boolean) as TopologyNode[]
-    },
-    [nodeMap]
-  )
-
-  const getParent = useCallback(
-    (id: string) => {
-      const edge = edgesByTarget.get(id)
-      if (!edge) return undefined
-      return nodeMap.get(edge.source)
-    },
-    [nodeMap, edgesByTarget]
-  )
-
   // Filtered node lists
   const hubNodes = useMemo(
     () => data?.nodes.filter((n) => n.type === 'hub') || [],
@@ -110,9 +71,6 @@ export function useTopology(options: UseTopologyOptions = {}): UseTopologyResult
     loading,
     error,
     refetch: fetch,
-    getNode,
-    getChildren,
-    getParent,
     hubNodes,
     formNodes,
     lynqNodes,

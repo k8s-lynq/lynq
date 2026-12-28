@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react'
 import { PERSISTED_VIEW_KEY } from '../types'
-import type { PersistedView, TierLevel, ViewTransform, TopologyFilters } from '../types'
+import type { PersistedView, TopologyFilters } from '../types'
 
 const DEFAULT_FILTERS: TopologyFilters = {
   status: 'all',
@@ -10,9 +10,6 @@ const DEFAULT_FILTERS: TopologyFilters = {
 }
 
 const DEFAULT_VIEW: PersistedView = {
-  tier: 'sunburst',
-  selectedFormId: null,
-  transform: { x: 0, y: 0, scale: 1 },
   filters: DEFAULT_FILTERS,
 }
 
@@ -45,17 +42,11 @@ export function usePersistedView() {
     })
   }, [])
 
-  const setTier = useCallback((tier: TierLevel) => update({ tier }), [update])
-  const setSelectedFormId = useCallback((id: string | null) => update({ selectedFormId: id }), [update])
-  const setTransform = useCallback((transform: ViewTransform) => update({ transform }), [update])
   const setFilters = useCallback((filters: TopologyFilters) => update({ filters }), [update])
   const resetFilters = useCallback(() => update({ filters: DEFAULT_FILTERS }), [update])
 
   return {
     view,
-    setTier,
-    setSelectedFormId,
-    setTransform,
     setFilters,
     resetFilters,
   }

@@ -241,15 +241,6 @@ export interface TopologyData {
   edges: TopologyEdge[]
 }
 
-// Context selector
-export interface KubeContext {
-  name: string
-  cluster: string
-  user: string
-  namespace?: string
-  current: boolean
-}
-
 // Kubernetes Event types
 export interface KubernetesEvent {
   type: 'Normal' | 'Warning'
@@ -266,10 +257,4 @@ export interface KubernetesEvent {
   source: {
     component: string
   }
-}
-
-// Event stream message types for SSE
-export interface EventStreamMessage {
-  event: 'connected' | 'event' | 'heartbeat' | 'error'
-  data: KubernetesEvent | { status: string } | { timestamp: number } | { error: string }
 }
