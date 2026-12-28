@@ -55,6 +55,11 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - Topology counts failed LynqNodes for each LynqForm, including when resources are expanded. The Forms list and detail show the total and ready counts published by LynqForm.
 - The LynqNode detail page ignores responses from earlier requests after you navigate to another node.
 - Artifact Hub no longer marks stable Helm chart releases as pre-releases. The chart's description matches the README, and its home page is `https://lynq.sh`.
+- The Dashboard shows Namespace resources and their policies on the LynqForm page and in topology.
+- The Dashboard's orphaned resource list includes NetworkPolicies, PodDisruptionBudgets, HorizontalPodAutoscalers and, when all namespaces are shown, Namespaces.
+- The Dashboard shows the name of a managed resource that it cannot read, instead of "Unknown".
+- In local mode, the Dashboard reads every file when `KUBECONFIG` lists several.
+- The sample links that Helm prints after installation now point to existing files.
 
 ### Performance
 - Each LynqHub sync that checks `maxSkew` shares one live LynqNode list across forms. Ready nodes with recorded rollout completion skip live workload checks.
