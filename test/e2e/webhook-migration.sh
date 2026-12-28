@@ -164,7 +164,17 @@ uses_operator
 POD="$(kubectl -n "$NS" get pod -l control-plane=controller-manager -o jsonpath='{.items[0].metadata.name}')"
 kubectl get --raw "/api/v1/namespaces/$NS/pods/$POD:8081/proxy/readyz?verbose" | grep -F '[+]webhook ok' || fail "readiness does not check the webhook server"
 
-step "0b. A deleted certificate is replaced, and no write fails on a certificate"
+step "0b. The Dashboard's pods get no webhook or metrics traffic"
+upgrade_new --set dashboard.enabled=true --set dashboard.image.tag=latest
+for service in lynq-webhook-service lynq-metrics-service; do
+  pods="$(kubectl -n "$NS" get endpoints "$service" -o jsonpath='{.subsets[*].addresses[*].targetRef.name}')"
+  [[ "$pods" == *lynq-controller-manager-* ]] || fail "$service does not reach the operator: '$pods'"
+  [[ "$pods" != *lynq-dashboard-* ]] || fail "$service sends traffic to the Dashboard: $pods"
+done
+uses_operator
+upgrade_new
+
+step "0c. A deleted certificate is replaced, and no write fails on a certificate"
 CERT="$(crt lynq-webhook-cert)"
 probe_start
 kubectl -n "$NS" delete secret lynq-webhook-cert >/dev/null
