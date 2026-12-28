@@ -1280,12 +1280,16 @@ services:
 
 Resources are updated according to their `patchStrategy`. The default is SSA, which changes only the fields Lynq manages.
 
+A changed `nameTemplate` renders a different object, so the old one is handled as removed. To run both during the change, see [Rename or Remove a Managed Resource](/docs/guides/change-policies#rename-or-remove-a-managed-resource).
+
 ### Removing Resources [#removing-resources]
 
 When a resource is removed from the template, Lynq checks its `deletionPolicy`:
 
 - `Delete` (default): the resource is deleted from the cluster.
 - `Retain`: the resource is kept, and orphan markers are added.
+
+Lynq reads the policy from the live resource, so set `Retain` in an earlier update than the removal. See [Keep the Object and Stop Managing It](/docs/guides/change-policies#keep-the-object-and-stop-managing-it).
 
 ```yaml
 # Before: worker and cache exist alongside web
@@ -3311,8 +3315,17 @@ kubectl get configmap acme-settings -n troubleshoot -o yaml --show-managed-field
 |----------|-------------|--------|
 | Delete and let Lynq recreate | Resource should be Lynq-managed | `kubectl delete configmap acme-settings -n troubleshoot` |
 | Switch to `Force` policy | Lynq should take ownership | Update LynqForm `conflictPolicy: Force` |
-| Rename the resource | Keep both managed independently | Change `nameTemplate` to a unique name |
-| Remove from LynqForm | Keep existing, stop Lynq managing it | Remove the resource block from the form |
+| Rename the resource | Lynq did not create the existing object, and both should exist | Change `nameTemplate` to a unique name |
+| Remove from LynqForm | Lynq did not create the existing object, and it should stay as it is | Remove the resource block from the form |
+
+A conflict can also occur on an object Lynq created, when another field manager changes a field. Lynq tracks its own objects with an `ownerReference` to the LynqNode or a `lynq.sh/node` label. This command prints the LynqNode's name for a tracked object and an empty line for any other:
+
+```bash
+kubectl get configmap acme-settings -n troubleshoot \
+  -o jsonpath='{.metadata.ownerReferences[?(@.kind=="LynqNode")].name}{.metadata.labels.lynq\.sh/node}{"\n"}'
+```
+
+Renaming or removing a tracked object deletes it by default. See [Rename or Remove a Managed Resource](#rename-or-remove-a-managed-resource) first.
 
 **Step 4: Verify**
 
@@ -3333,6 +3346,51 @@ kubectl get lynqnodes -A -o json | \
 # Watch for conflict events
 kubectl get events -A --field-selector reason=ResourceConflict
 ```
+
+## Rename or Remove a Managed Resource [#rename-or-remove-a-managed-resource]
+
+Lynq identifies an object by API group, kind, namespace and name. When a LynqForm no longer renders an object that Lynq tracks, Lynq reads the `lynq.sh/deletion-policy` annotation on the live object. `Delete` (the default) deletes the object. `Retain` keeps it and adds [orphan markers](/docs/concepts/lifecycle#orphan-markers).
+
+A changed `nameTemplate` renders a different object. With `Delete`, Lynq requests the deletion of the old object first, then creates the new one. It does not wait for the new object to become Ready. Changing only the `id` keeps the object.
+
+### Replace a Resource Under a New Name [#replace-a-resource-under-a-new-name]
+
+To keep the old object running until the new one takes over, declare both for a while:
+
+1. Add a second resource with a different `id` and a different `nameTemplate`. Leave the old entry unchanged. Two Deployments also need different selector labels.
+2. Wait until every LynqNode of the form is Ready with the new generation, then move traffic, for example by changing a Service's selector.
+3. Remove the old entry. If another resource lists the old `id` in `dependIds`, change it to the new `id` in the same update. The webhook rejects a form that depends on a missing `id`.
+
+Lynq does not copy data between the two objects. Copy the contents of a PersistentVolumeClaim yourself before you remove its entry.
+
+### Keep the Object and Stop Managing It [#keep-the-object-and-stop-managing-it]
+
+`Retain` must reach the live object before its entry is removed. If one update does both, Lynq still finds `Delete` on the object and deletes it.
+
+**Step 1: Set `deletionPolicy: Retain` on the resource and apply the form**
+
+**Step 2: Check the live objects**
+
+The policy must be `Retain` on the object of every LynqNode:
+
+```bash
+kubectl get deployment -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,POLICY:.metadata.annotations.lynq\.sh/deletion-policy'
+```
+
+In two cases the annotation stays `Delete`, because Lynq does not apply the object:
+
+- With `conflictPolicy: Stuck` and `patchStrategy: apply`, an unresolved conflict rejects the whole apply.
+- An object that `creationPolicy: Once` already created is not applied again.
+
+In both cases, keep `Retain` in the form and set the annotation on each object that still has `Delete`:
+
+```bash
+kubectl annotate deployment acme-app -n <namespace> lynq.sh/deletion-policy=Retain --overwrite
+```
+
+**Step 3: Remove the entry in a separate update**
+
+The object stays, with the label `lynq.sh/orphaned=true`.
 
 ## Policy Migration Runbooks [#policy-migration-runbooks]
 
@@ -11704,10 +11762,12 @@ kubectl get deployment <resource-name> -o yaml | grep -A10 managedFields
 |--------|-------------|--------|
 | Delete the resource | Lynq should manage it from now on | `kubectl delete deployment <name>` |
 | Switch to `Force` | Lynq should take ownership | Edit LynqForm `conflictPolicy: Force` |
-| Rename the resource | Keep both resources | Change `nameTemplate` to a unique value |
-| Remove from LynqForm | Keep the existing resource and stop managing it | Remove the block from the form |
+| Rename the resource | Lynq did not create the existing object, and both should exist | Change `nameTemplate` to a unique value |
+| Remove from LynqForm | Lynq did not create the existing object, and it should stay as it is | Remove the block from the form |
 
-After you pick one, trigger a reconcile:
+An object with an `ownerReference` to the LynqNode or a `lynq.sh/node` label is tracked by Lynq. Renaming or removing it deletes it by default: see [Rename or Remove a Managed Resource](/docs/guides/change-policies#rename-or-remove-a-managed-resource).
+
+After you apply one of the options, trigger a reconcile:
 
 ```bash
 kubectl annotate lynqnode <name> -n lynq-system \

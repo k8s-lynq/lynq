@@ -190,10 +190,12 @@ kubectl get deployment <resource-name> -o yaml | grep -A10 managedFields
 |--------|-------------|--------|
 | Delete the resource | Lynq should manage it from now on | `kubectl delete deployment <name>` |
 | Switch to `Force` | Lynq should take ownership | Edit LynqForm `conflictPolicy: Force` |
-| Rename the resource | Keep both resources | Change `nameTemplate` to a unique value |
-| Remove from LynqForm | Keep the existing resource and stop managing it | Remove the block from the form |
+| Rename the resource | Lynq did not create the existing object, and both should exist | Change `nameTemplate` to a unique value |
+| Remove from LynqForm | Lynq did not create the existing object, and it should stay as it is | Remove the block from the form |
 
-After you pick one, trigger a reconcile:
+An object with an `ownerReference` to the LynqNode or a `lynq.sh/node` label is tracked by Lynq. Renaming or removing it deletes it by default: see [Rename or Remove a Managed Resource](/docs/guides/change-policies#rename-or-remove-a-managed-resource).
+
+After you apply one of the options, trigger a reconcile:
 
 ```bash
 kubectl annotate lynqnode <name> -n lynq-system \
