@@ -760,14 +760,8 @@ func TestRegression_TrackingAnnotationsLandAtomicallyWithSpec(t *testing.T) {
 // disguise — different fieldManager, different annotation key, "just one quick
 // status fix-up") will fail Phase 1 and/or Phase 3 with writeCalls > 1.
 func TestRegression_ExactlyOneApiWritePerReconcile(t *testing.T) {
-	// SSA (PatchStrategyApply) is intentionally excluded from this table. The
-	// controller-runtime fake client has limited SSA support, so we cannot
-	// reliably observe the exact Patch flow under SSA here. SSA has its own
-	// branch in applyByStrategy; a regression that introduced a follow-up
-	// MergePatch GENERICALLY (after applyByStrategy returns) WOULD still be
-	// caught by Merge/Replace runs of this test, but an SSA-ONLY side-channel
-	// write would slip through. An envtest-based companion that exercises real
-	// SSA would close that gap — tracked as follow-up.
+	// The fake client has no server-side apply; lynqnode_switch_to_apply_envtest_test.go counts the
+	// writes of PatchStrategyApply on a real API server.
 	strategies := []lynqv1.PatchStrategy{
 		lynqv1.PatchStrategyReplace,
 		lynqv1.PatchStrategyMerge,
@@ -860,62 +854,47 @@ func TestRegression_ExactlyOneApiWritePerReconcile(t *testing.T) {
 	}
 }
 
-// TestRegression_OrphanReadoptionForcesApply verifies that when a resource is brought
-// back into management from an orphaned state, the apply path always runs even if the
-// applied-hash on the resource happens to match the desired hash. This is required
-// because ownerReferences and tracking labels MUST be re-stamped during re-adoption,
-// and the skip path would otherwise short-circuit on hash match alone.
+// TestRegression_OrphanReadoptionForcesApply verifies that a resource brought back into management is
+// applied even when its applied-hash matches the desired one: the owner reference must be set again,
+// and the skip path looks at the hash alone.
 func TestRegression_OrphanReadoptionForcesApply(t *testing.T) {
+	ctx := context.Background()
 	scheme := makeBottleneckScheme(t)
 	node := makeTestNode("test-node", "default")
-	deploy := makeReadyDeployment("orphan-deploy", "default")
-	// Pre-mark the resource as orphaned with markers that ApplyResource is supposed
-	// to detect-and-remove before deciding whether to skip.
-	if deploy.Labels == nil {
-		deploy.Labels = map[string]string{}
-	}
-	deploy.Labels[apply.LabelOrphaned] = apply.OrphanedLabelValue
-	if deploy.Annotations == nil {
-		deploy.Annotations = map[string]string{}
-	}
-	deploy.Annotations[apply.AnnotationOrphanedAt] = "2026-05-18T00:00:00Z"
-	deploy.Annotations[apply.AnnotationOrphanedReason] = "TestOrphan"
-
-	resource := makeDeploymentResource("deploy-id", "orphan-deploy", lynqv1.PatchStrategyReplace, true, 300)
+	resource := makeDeploymentResource("deploy-id", "orphan-deploy", lynqv1.PatchStrategyReplace, false, 300)
 	sortedNodes, err := buildSingleNodeGraph(resource)
 	require.NoError(t, err)
-
-	updateCalls := 0
-	c := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithObjects(deploy, node).
-		WithInterceptorFuncs(interceptor.Funcs{
-			Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
-				if obj.GetObjectKind().GroupVersionKind().Kind == resourceKindDeployment {
-					updateCalls++
-				}
-				return c.Update(ctx, obj, opts...)
-			},
-		}).
-		Build()
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(node).Build()
 	r := makeReconcilerForClient(scheme, c)
+	applyOnce := func() {
+		t.Helper()
+		_, failed, _, _, _, _ := r.applyResources(ctx, node, sortedNodes, defaultVars(), false)
+		require.Zero(t, failed)
+	}
 
-	_, failedCount, _, _, _, _ := r.applyResources(context.Background(), node, sortedNodes, defaultVars(), false)
-	require.Equal(t, int32(0), failedCount, "apply must not fail")
-	// Updates here include the orphan-marker removal AND the re-apply. Both come
-	// through the same Update interceptor. Important: the count must be ≥ 1, meaning
-	// the apply actually ran rather than being skipped on a spurious hash match.
-	assert.GreaterOrEqual(t, updateCalls, 1,
-		"orphan re-adoption must force apply so ownerRef/tracking labels get re-stamped")
-
-	// Confirm that orphan markers are gone after the apply.
+	// Given an applied Deployment that was then orphaned: markers on, owner reference off, hash kept
+	applyOnce()
 	live := &appsv1.Deployment{}
-	require.NoError(t, c.Get(context.Background(),
-		client.ObjectKey{Namespace: "default", Name: "orphan-deploy"}, live))
-	assert.NotContains(t, live.Labels, apply.LabelOrphaned,
-		"orphan label must be removed during re-adoption")
-	assert.NotContains(t, live.Annotations, apply.AnnotationOrphanedAt,
-		"orphan annotations must be removed during re-adoption")
+	key := client.ObjectKey{Namespace: "default", Name: "orphan-deploy"}
+	require.NoError(t, c.Get(ctx, key, live))
+	require.True(t, metav1.IsControlledBy(live, node))
+	require.NotEmpty(t, live.Annotations[apply.AnnotationAppliedHash])
+	live.OwnerReferences = nil
+	live.Labels = map[string]string{apply.LabelOrphaned: apply.OrphanedLabelValue}
+	live.Annotations[apply.AnnotationOrphanedAt] = "2026-05-18T00:00:00Z"
+	live.Annotations[apply.AnnotationOrphanedReason] = "TestOrphan"
+	require.NoError(t, c.Update(ctx, live))
+
+	// When the unchanged resource is applied again
+	applyOnce()
+
+	// Then the node owns it again and the markers are gone
+	live = &appsv1.Deployment{}
+	require.NoError(t, c.Get(ctx, key, live))
+	assert.True(t, metav1.IsControlledBy(live, node), "re-adoption must set the owner reference again")
+	assert.NotContains(t, live.Labels, apply.LabelOrphaned)
+	assert.NotContains(t, live.Annotations, apply.AnnotationOrphanedAt)
+	assert.NotContains(t, live.Annotations, apply.AnnotationOrphanedReason)
 }
 
 // TestRegression_StaleRVDoesNotCauseInfiniteUpdateLoop verifies that when something

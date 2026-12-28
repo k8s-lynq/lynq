@@ -34,20 +34,21 @@ func TestNewDatasource(t *testing.T) {
 			name:       "mysql datasource",
 			sourceType: SourceTypeMySQL,
 			config: Config{
-				Host:     "localhost",
-				Port:     3306,
+				Host:     "127.0.0.1",
+				Port:     1, // nothing listens here
 				Username: "root",
 				Password: "password",
 				Database: "nodes",
 			},
-			wantErr: true, // Will fail without real MySQL, but validates factory logic
+			wantErr:    true,
+			errMessage: "failed to ping MySQL",
 		},
 		{
 			name:       "postgresql datasource",
 			sourceType: SourceTypePostgreSQL,
 			config: Config{
-				Host:     "localhost",
-				Port:     5432,
+				Host:     "127.0.0.1",
+				Port:     1, // nothing listens here
 				Username: "postgres",
 				Password: "password",
 				Database: "nodes",

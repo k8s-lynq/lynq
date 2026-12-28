@@ -22,6 +22,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
@@ -66,8 +67,7 @@ var _ = Describe("LynqForm Controller", func() {
 			By("Cleanup the specific resource instance LynqForm")
 			Expect(k8sClient.Delete(ctx, resource)).To(Succeed())
 		})
-		It("should successfully reconcile the resource", func() {
-			By("Reconciling the created resource")
+		It("should report a form whose hub does not exist as invalid", func() {
 			controllerReconciler := &LynqFormReconciler{
 				Client:   formClient,
 				Scheme:   k8sClient.Scheme(),
@@ -78,6 +78,11 @@ var _ = Describe("LynqForm Controller", func() {
 				NamespacedName: typeNamespacedName,
 			})
 			Expect(err).NotTo(HaveOccurred())
+
+			Expect(k8sClient.Get(ctx, typeNamespacedName, lynqform)).To(Succeed())
+			valid := meta.FindStatusCondition(lynqform.Status.Conditions, ConditionTypeValid)
+			Expect(valid).NotTo(BeNil())
+			Expect(valid.Status).To(Equal(metav1.ConditionFalse))
 		})
 	})
 })
