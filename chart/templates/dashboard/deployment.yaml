@@ -37,6 +37,7 @@ spec:
         - name: dashboard
           image: "{{ .Values.dashboard.image.registry }}/{{ .Values.dashboard.image.repository }}:{{ .Values.dashboard.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.dashboard.image.pullPolicy }}
+          command: ["/app/bff-server"]
           args:
             - "-mode"
             - "cluster"
