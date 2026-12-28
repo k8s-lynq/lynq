@@ -11,6 +11,7 @@ import type { PlaygroundMessages } from '@/lib/i18n/playground/en';
 import { emptyWorkloads, type ObservedWorkloads } from '@/lib/sim/customer-workloads';
 import { isActive, type FileName, type View } from '@/lib/sim/customers';
 import { isRenderDegraded } from '@/lib/sim/render-diagnostics';
+import { selectStatement, switchStatement } from '@/lib/sim/sqlite';
 import { focusRenderDiagnostic } from './render-diagnostic';
 import { replayEarly, SESSION_KEY } from './arrival';
 import { CaseControls } from './case-controls';
@@ -616,11 +617,9 @@ export function Workspace({ messages, title, guide, actions, presets = [], datas
                 runtime={live.supported ? Object.fromEntries(customerRows.map((row) => [row.name, !row.active ? 'removing' :
                   row.renderOnly ? 'render-only' : live.observed.unavailable ? 'unavailable' : row.status?.phase ?? 'pending',
                 ])) : undefined}
-                onSelectTable={(name) => void typeInto(`SELECT * FROM ${name};`)}
+                onSelectTable={(name) => void typeInto(selectStatement(name))}
                 messages={messages.topology}
-                onToggleRow={(id, on) =>
-                  void typeInto(`UPDATE ${view.mapping.table} SET ${view.mapping.activate} = ${on ? 'TRUE' : 'FALSE'} WHERE ${view.mapping.uid} = '${id}';`)
-                }
+                onToggleRow={(id, on) => void typeInto(switchStatement(view.mapping, id, on))}
               />
             ) : (
               <div

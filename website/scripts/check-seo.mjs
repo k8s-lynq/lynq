@@ -1,7 +1,7 @@
 // Checks what search engines read in the static export (out/). Run after `npm run build`.
 // Every sitemap page: a page of ours, its own canonical, one H1, one robots tag without noindex, and
-// the hreflang links the sitemap lists, which link back. English titles differ from each other. Every
-// indexable page is in the sitemap. Every URL in the live sitemap still leads somewhere (skipped,
+// the hreflang links the sitemap lists, which link back, and a link to the blog feed. English titles
+// differ from each other. Every indexable page is in the sitemap. Every URL in the live sitemap still leads somewhere (skipped,
 // with a warning, when lynq.sh cannot be reached). Every sitemap page has an og:image that is in the
 // build. A long title and a long English description only warn.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -38,6 +38,7 @@ for (const f of readdirSync(out, { recursive: true }).filter((f) => f.endsWith('
     robots: meta.filter((m) => m.name === 'robots').map((m) => m.content),
     canonical: links.filter((l) => l.rel === 'canonical').map((l) => new URL(l.href).href),
     hreflang: hreflangs(links),
+    feed: links.some((l) => l.rel === 'alternate' && l.type === 'application/rss+xml' && l.href === `${site}/feed.xml`),
     h1: (html.match(/<h1\b/g) ?? []).length,
   });
 }
@@ -54,6 +55,7 @@ for (const { url, hreflang } of entries) {
     continue;
   }
   if (!same(page.canonical, [url])) fail(`the canonical is ${page.canonical.join(', ') || 'missing'}, not the page itself`);
+  if (!page.feed) fail('no link to the blog feed: a page that sets alternates needs `types: feedLink`');
   if (page.h1 !== 1) fail(`${page.h1} H1 headings, not 1`);
   if (page.robots.length !== 1) fail(`${page.robots.length} robots tags, not 1`);
   if (page.robots.some((r) => r.includes('noindex'))) fail('in the sitemap, but noindex');

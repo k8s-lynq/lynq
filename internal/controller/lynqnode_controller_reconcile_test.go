@@ -36,6 +36,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
+	"github.com/k8s-lynq/lynq/internal/apply"
 	"github.com/k8s-lynq/lynq/internal/metrics"
 	"github.com/k8s-lynq/lynq/internal/status"
 	"github.com/k8s-lynq/lynq/internal/template"
@@ -151,107 +152,21 @@ func TestReconcile_NodeNotFound(t *testing.T) {
 	assert.Equal(t, ctrl.Result{}, result)
 }
 
-// TestReconcile_NodeWithFinalizer tests finalizer handling
-func TestReconcile_NodeWithFinalizer(t *testing.T) {
-	tests := []struct {
-		name                 string
-		node                 *lynqv1.LynqNode
-		hasDeletionTimestamp bool
-		hasFinalizer         bool
-		wantRequeue          bool
-	}{
-		{
-			name: "node without finalizer gets finalizer added",
-			node: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-node",
-					Namespace: "default",
-					Annotations: map[string]string{
-						"lynq.sh/hostOrUrl": "https://example.com",
-						"lynq.sh/activate":  "true",
-					},
-				},
-				Spec: lynqv1.LynqNodeSpec{
-					UID:         "test-uid",
-					TemplateRef: "test-template",
-				},
-			},
-			hasDeletionTimestamp: false,
-			hasFinalizer:         false,
-			wantRequeue:          false,
-		},
-		{
-			name: "node with finalizer but no deletion timestamp",
-			node: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:       "test-node",
-					Namespace:  "default",
-					Finalizers: []string{LynqNodeFinalizer},
-					Annotations: map[string]string{
-						"lynq.sh/hostOrUrl": "https://example.com",
-						"lynq.sh/activate":  "true",
-					},
-				},
-				Spec: lynqv1.LynqNodeSpec{
-					UID:         "test-uid",
-					TemplateRef: "test-template",
-				},
-			},
-			hasDeletionTimestamp: false,
-			hasFinalizer:         true,
-			wantRequeue:          false,
-		},
+// The first reconcile adds the finalizer.
+func TestReconcile_AddsFinalizer(t *testing.T) {
+	scheme := setupTestScheme(t)
+	node := &lynqv1.LynqNode{ObjectMeta: metav1.ObjectMeta{Name: "test-node", Namespace: "default"}}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(node).WithStatusSubresource(node).Build()
+	r := &LynqNodeReconciler{
+		Client: c, Scheme: scheme, Recorder: record.NewFakeRecorder(100),
+		StatusManager: status.NewManager(c, status.WithSyncMode()),
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			scheme := runtime.NewScheme()
-			require.NoError(t, lynqv1.AddToScheme(scheme))
-			require.NoError(t, corev1.AddToScheme(scheme))
+	_, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: client.ObjectKeyFromObject(node)})
 
-			fakeClient := fake.NewClientBuilder().
-				WithScheme(scheme).
-				WithObjects(tt.node).
-				WithStatusSubresource(tt.node).
-				Build()
-
-			recorder := record.NewFakeRecorder(100)
-
-			r := &LynqNodeReconciler{
-				Client:        fakeClient,
-				Scheme:        scheme,
-				Recorder:      recorder,
-				StatusManager: status.NewManager(fakeClient, status.WithSyncMode()),
-			}
-
-			req := ctrl.Request{
-				NamespacedName: types.NamespacedName{
-					Name:      tt.node.Name,
-					Namespace: tt.node.Namespace,
-				},
-			}
-
-			ctx := context.Background()
-			result, err := r.Reconcile(ctx, req)
-
-			// Should complete without error
-			assert.NoError(t, err)
-
-			if tt.wantRequeue {
-				assert.True(t, result.RequeueAfter > 0)
-			}
-
-			// Verify finalizer was added if it wasn't present
-			updatedLynqNode := &lynqv1.LynqNode{}
-			err = fakeClient.Get(ctx, req.NamespacedName, updatedLynqNode)
-			require.NoError(t, err)
-
-			if !tt.hasFinalizer && !tt.hasDeletionTimestamp {
-				// Finalizer should have been added
-				assert.Contains(t, updatedLynqNode.Finalizers, LynqNodeFinalizer)
-			}
-		})
-	}
+	require.NoError(t, err)
+	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(node), node))
+	assert.Contains(t, node.Finalizers, LynqNodeFinalizer)
 }
 
 // TestRenderResource tests resource rendering
@@ -355,104 +270,26 @@ func TestRenderResource(t *testing.T) {
 	}
 }
 
-// TestCleanupNodeResources tests resource cleanup with different deletion policies
+// The finalizer deletes what the LynqNode tracks, and leaves an object of the same name that someone
+// else created.
 func TestCleanupNodeResources(t *testing.T) {
-	tests := []struct {
-		name             string
-		node             *lynqv1.LynqNode
-		appliedResources []string
-		wantErr          bool
-	}{
-		{
-			name: "no resources to clean up",
-			node: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-node",
-					Namespace: "default",
-				},
-				Status: lynqv1.LynqNodeStatus{
-					AppliedResources: []string{},
-				},
-			},
-			wantErr: false,
-		},
-		{
-			name: "clean up resources",
-			node: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-node",
-					Namespace: "default",
-				},
-				Status: lynqv1.LynqNodeStatus{
-					AppliedResources: []string{
-						"ConfigMap/default/test-cm@cm1",
-						"Service/default/test-svc@svc1",
-					},
-				},
-			},
-			wantErr: false,
-		},
+	scheme := setupTestScheme(t)
+	node := &lynqv1.LynqNode{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-node", Namespace: "default"},
+		Status: lynqv1.LynqNodeStatus{AppliedResources: []string{
+			"ConfigMap/default/tracked@cm1",
+			"ConfigMap/default/untracked@cm2",
+		}},
 	}
+	tracked := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "tracked", Namespace: "default", Labels: map[string]string{
+		apply.LabelNodeName: node.Name, apply.LabelNodeNamespace: node.Namespace,
+	}}}
+	untracked := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "untracked", Namespace: "default"}}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(tracked, untracked).Build()
+	r := &LynqNodeReconciler{Client: c, Scheme: scheme, Recorder: record.NewFakeRecorder(100)}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			scheme := runtime.NewScheme()
-			require.NoError(t, lynqv1.AddToScheme(scheme))
-			require.NoError(t, corev1.AddToScheme(scheme))
+	require.NoError(t, r.cleanupLynqNodeResources(t.Context(), node))
 
-			// Create some resources that match the appliedResources
-			var objects []client.Object
-			for _, key := range tt.node.Status.AppliedResources {
-				parsed, err := parseResourceKey(key)
-				kind, namespace, name := parsed.kind, parsed.namespace, parsed.name
-				require.NoError(t, err)
-
-				switch kind {
-				case resourceKindConfigMap:
-					cm := &corev1.ConfigMap{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:      name,
-							Namespace: namespace,
-						},
-					}
-					objects = append(objects, cm)
-				case "Service":
-					svc := &corev1.Service{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:      name,
-							Namespace: namespace,
-						},
-						Spec: corev1.ServiceSpec{
-							Ports: []corev1.ServicePort{
-								{Port: 80},
-							},
-						},
-					}
-					objects = append(objects, svc)
-				}
-			}
-
-			fakeClient := fake.NewClientBuilder().
-				WithScheme(scheme).
-				WithObjects(objects...).
-				Build()
-
-			recorder := record.NewFakeRecorder(100)
-
-			r := &LynqNodeReconciler{
-				Client:   fakeClient,
-				Scheme:   scheme,
-				Recorder: recorder,
-			}
-
-			ctx := context.Background()
-			err := r.cleanupLynqNodeResources(ctx, tt.node)
-
-			if tt.wantErr {
-				assert.Error(t, err)
-			} else {
-				assert.NoError(t, err)
-			}
-		})
-	}
+	assert.True(t, errors.IsNotFound(c.Get(t.Context(), client.ObjectKeyFromObject(tracked), tracked)))
+	assert.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(untracked), untracked))
 }

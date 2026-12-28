@@ -28,10 +28,12 @@ import (
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
@@ -623,6 +625,81 @@ func TestHubSync_QueryErrors(t *testing.T) {
 			hub = h.getHub()
 			assert.True(t, meta.IsStatusConditionTrue(hub.Status.Conditions, "Ready"))
 			assert.Equal(t, int32(len(want)), hub.Status.Desired)
+		})
+	}
+}
+
+// recordingDatasource keeps the settings the hub connects and queries with.
+type recordingDatasource struct {
+	sourceType datasource.SourceType
+	config     datasource.Config
+	query      datasource.QueryConfig
+}
+
+func (d *recordingDatasource) QueryRows(_ context.Context, cfg datasource.QueryConfig) (datasource.QueryResult, error) {
+	d.query = cfg
+	return datasource.QueryResult{}, nil
+}
+
+func (d *recordingDatasource) Close() error { return nil }
+
+func TestQueryDatabase_ConnectsWithTheHubsSource(t *testing.T) {
+	password := func(key string) *lynqv1.SecretRef { return &lynqv1.SecretRef{Name: "db", Key: key} }
+	mysql := func(ref *lynqv1.SecretRef) lynqv1.DataSource {
+		return lynqv1.DataSource{Type: lynqv1.SourceTypeMySQL, MySQL: &lynqv1.MySQLSource{
+			Host: "my", Port: 3306, Username: "u", Database: "d", Table: "t", PasswordRef: ref}}
+	}
+	sqlite := func(file string) lynqv1.DataSource {
+		return lynqv1.DataSource{Type: lynqv1.SourceTypeSQLite, SQLite: &lynqv1.SQLiteSource{File: file, Table: "t"}}
+	}
+	for _, tt := range []struct {
+		name       string
+		source     lynqv1.DataSource
+		want       datasource.Config
+		wantSchema string
+		wantErr    string
+	}{
+		{name: "MySQL with a password", source: mysql(password("password")),
+			want: datasource.Config{Host: "my", Port: 3306, Username: "u", Password: "s3cret", Database: "d"}},
+		{name: "MySQL without a password", source: mysql(nil),
+			want: datasource.Config{Host: "my", Port: 3306, Username: "u", Database: "d"}},
+		{name: "a key the Secret does not have", source: mysql(password("other")), wantErr: `password key "other" missing from Secret "db"`},
+		{name: "a Secret that does not exist", source: mysql(&lynqv1.SecretRef{Name: "gone", Key: "password"}), wantErr: "failed to get password secret"},
+		{name: "PostgreSQL", source: lynqv1.DataSource{Type: lynqv1.SourceTypePostgreSQL, PostgreSQL: &lynqv1.PostgreSQLSource{
+			Host: "pg", Port: 5432, Username: "u", Database: "d", Table: "t", Schema: "app", SSLMode: "verify-full", PasswordRef: password("password")}},
+			want:       datasource.Config{Host: "pg", Port: 5432, Username: "u", Password: "s3cret", Database: "d", SSLMode: "verify-full"},
+			wantSchema: "app"},
+		{name: "SQLite reads from the hub's own namespace directory", source: sqlite("rows.db"),
+			want: datasource.Config{Database: "/var/lib/lynq/sqlite/team-a/rows.db"}},
+		{name: "SQLite outside that directory", source: sqlite("../team-b/rows.db"), wantErr: "invalid SQLite file"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			scheme := setupTestScheme(t)
+			// The same Secret in another namespace must never be read.
+			secret := func(namespace, value string) *corev1.Secret {
+				return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: namespace}, Data: map[string][]byte{"password": []byte(value)}}
+			}
+			c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(secret("team-a", "s3cret"), secret("default", "wrong")).Build()
+			var got *recordingDatasource
+			pool := datasource.NewPoolWithFactory(func(sourceType datasource.SourceType, config datasource.Config) (datasource.Datasource, error) {
+				got = &recordingDatasource{sourceType: sourceType, config: config}
+				return got, nil
+			})
+			r := &LynqHubReconciler{Client: c, Scheme: scheme, DatasourcePool: pool}
+			hub := &lynqv1.LynqHub{ObjectMeta: metav1.ObjectMeta{Name: "hub", Namespace: "team-a"}, Spec: lynqv1.LynqHubSpec{Source: tt.source}}
+
+			_, err := r.queryDatabase(t.Context(), hub)
+
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				require.Nil(t, got, "nothing is connected to")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, datasource.SourceType(tt.source.Type), got.sourceType)
+			assert.Equal(t, tt.want, got.config)
+			assert.Equal(t, "t", got.query.Table)
+			assert.Equal(t, tt.wantSchema, got.query.Schema)
 		})
 	}
 }

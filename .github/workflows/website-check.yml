@@ -76,6 +76,14 @@ jobs:
         working-directory: website
         run: npm run check:card-playback
 
+      - name: Playground topology (columns, rows and lines around the boxes)
+        working-directory: website
+        run: npm run check:topology-layout
+
+      - name: Playground SQL (typed statements, and the rows.sql download)
+        working-directory: website
+        run: node scripts/check-playground-sql.mjs
+
       - name: Lint
         working-directory: website
         run: npx oxlint

@@ -8,7 +8,7 @@ import { locales, localeInfo, localePath, type Locale } from '@/lib/i18n/config'
 import { playgroundMessages, workbenchMessages } from '@/lib/i18n/playground';
 import { datasets, formPresets, replProps, rowsSql, tableSnapshot } from '@/lib/rendered';
 import { PLAYGROUND_CARD, shareMetadata } from '@/lib/og-metadata';
-import { siteUrl } from '@/lib/shared';
+import { feedLink, siteUrl } from '@/lib/shared';
 
 const PATH = '/playground';
 
@@ -23,6 +23,7 @@ export function playgroundMetadata(locale: Locale): Metadata {
         ...Object.fromEntries(locales.map((l) => [localeInfo[l].tag, `${siteUrl}${localePath(l, PATH)}`])),
         'x-default': `${siteUrl}${PATH}`,
       },
+      types: feedLink,
     },
     ...shareMetadata({ path: PLAYGROUND_CARD.path, title: m.title, canonical: PATH, locale }),
   };

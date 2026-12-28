@@ -28,6 +28,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
@@ -37,9 +38,9 @@ func TestNewApplier(t *testing.T) {
 	scheme := runtime.NewScheme()
 	_ = corev1.AddToScheme(scheme)
 
-	client := fake.NewClientBuilder().WithScheme(scheme).Build()
+	c := fake.NewClientBuilder().WithScheme(scheme).Build()
 
-	applier := NewApplier(client, scheme)
+	applier := NewApplier(c, scheme)
 
 	assert.NotNil(t, applier)
 	assert.NotNil(t, applier.client)
@@ -66,432 +67,87 @@ func TestConflictError(t *testing.T) {
 	assert.Equal(t, baseErr, unwrapped)
 }
 
-func TestApplyResource_WithOwnerReference(t *testing.T) {
+// How ApplyResource ties an object to its LynqNode: an owner reference, or tracking labels where one
+// is impossible or would let the garbage collector delete a retained object.
+func TestApplyResource_TracksTheOwner(t *testing.T) {
+	ctx := context.Background()
 	scheme := runtime.NewScheme()
-	_ = corev1.AddToScheme(scheme)
-	_ = lynqv1.AddToScheme(scheme)
-
-	tests := []struct {
-		name           string
-		setupClient    func() *fake.ClientBuilder
-		obj            *unstructured.Unstructured
-		owner          *lynqv1.LynqNode
-		conflictPolicy lynqv1.ConflictPolicy
-		patchStrategy  lynqv1.PatchStrategy
-		deletionPolicy lynqv1.DeletionPolicy
-		wantChanged    bool
-		wantErr        bool
-		validateResult func(t *testing.T, client *fake.ClientBuilder)
-		skipValidation bool
-	}{
-		{
-			name: "update existing resource with Delete policy - should have ownerReference",
-			setupClient: func() *fake.ClientBuilder {
-				// Pre-create the configmap for fake client compatibility
-				existingCM := &corev1.ConfigMap{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "test-cm",
-						Namespace: "default",
-					},
-				}
-				return fake.NewClientBuilder().WithScheme(scheme).WithObjects(existingCM)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "ConfigMap",
-					"metadata": map[string]interface{}{
-						"name":      "test-cm",
-						"namespace": "default",
-					},
-					"data": map[string]interface{}{
-						"key": "value",
-					},
-				},
-			},
-			owner: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-node",
-					Namespace: "default",
-					UID:       types.UID("test-uid"),
-				},
-			},
-			conflictPolicy: lynqv1.ConflictPolicyStuck,
-			patchStrategy:  lynqv1.PatchStrategyMerge, // Use merge for fake client
-			deletionPolicy: lynqv1.DeletionPolicyDelete,
-			wantChanged:    true,
-			wantErr:        false,
-			skipValidation: true, // fake client doesn't handle patches correctly
-		},
-		{
-			name: "update existing resource with Retain policy - should use label tracking",
-			setupClient: func() *fake.ClientBuilder {
-				existingCM := &corev1.ConfigMap{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "test-cm-retain",
-						Namespace: "default",
-					},
-				}
-				return fake.NewClientBuilder().WithScheme(scheme).WithObjects(existingCM)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "ConfigMap",
-					"metadata": map[string]interface{}{
-						"name":      "test-cm-retain",
-						"namespace": "default",
-					},
-					"data": map[string]interface{}{
-						"key": "value",
-					},
-				},
-			},
-			owner: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-node",
-					Namespace: "default",
-					UID:       types.UID("test-uid"),
-				},
-			},
-			conflictPolicy: lynqv1.ConflictPolicyStuck,
-			patchStrategy:  lynqv1.PatchStrategyMerge,
-			deletionPolicy: lynqv1.DeletionPolicyRetain,
-			wantChanged:    true,
-			wantErr:        false,
-			skipValidation: true, // fake client doesn't handle patches correctly
-		},
-		{
-			name: "cross-namespace resource - should use label tracking",
-			setupClient: func() *fake.ClientBuilder {
-				// Pre-create target namespace and configmap
-				targetNs := &corev1.Namespace{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "target-ns",
-					},
-				}
-				existingCM := &corev1.ConfigMap{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "cross-ns-cm",
-						Namespace: "target-ns",
-					},
-				}
-				return fake.NewClientBuilder().WithScheme(scheme).WithObjects(targetNs, existingCM)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "ConfigMap",
-					"metadata": map[string]interface{}{
-						"name":      "cross-ns-cm",
-						"namespace": "target-ns", // Different from owner namespace
-					},
-					"data": map[string]interface{}{
-						"key": "value",
-					},
-				},
-			},
-			owner: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-node",
-					Namespace: "default", // Owner is in default namespace
-					UID:       types.UID("test-uid"),
-				},
-			},
-			conflictPolicy: lynqv1.ConflictPolicyStuck,
-			patchStrategy:  lynqv1.PatchStrategyMerge,
-			deletionPolicy: lynqv1.DeletionPolicyDelete,
-			wantChanged:    true,
-			wantErr:        false,
-			skipValidation: true, // fake client doesn't handle patches correctly
-		},
-		{
-			name: "namespace resource - should use label tracking",
-			setupClient: func() *fake.ClientBuilder {
-				// Pre-create namespace
-				existingNs := &corev1.Namespace{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "node-ns",
-					},
-				}
-				return fake.NewClientBuilder().WithScheme(scheme).WithObjects(existingNs)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "Namespace",
-					"metadata": map[string]interface{}{
-						"name": "node-ns",
-					},
-				},
-			},
-			owner: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-node",
-					Namespace: "default",
-					UID:       types.UID("test-uid"),
-				},
-			},
-			conflictPolicy: lynqv1.ConflictPolicyStuck,
-			patchStrategy:  lynqv1.PatchStrategyMerge,
-			deletionPolicy: lynqv1.DeletionPolicyDelete,
-			wantChanged:    true,
-			wantErr:        false,
-			skipValidation: true, // fake client doesn't handle patches correctly
-		},
-		{
-			name: "update existing resource - no change",
-			setupClient: func() *fake.ClientBuilder {
-				existingCM := &corev1.ConfigMap{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "existing-cm",
-						Namespace: "default",
-					},
-					Data: map[string]string{
-						"key": "value",
-					},
-				}
-				return fake.NewClientBuilder().WithScheme(scheme).WithObjects(existingCM)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "ConfigMap",
-					"metadata": map[string]interface{}{
-						"name":      "existing-cm",
-						"namespace": "default",
-					},
-					"data": map[string]interface{}{
-						"key": "value", // Same value
-					},
-				},
-			},
-			owner: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-node",
-					Namespace: "default",
-					UID:       types.UID("test-uid"),
-				},
-			},
-			conflictPolicy: lynqv1.ConflictPolicyStuck,
-			patchStrategy:  lynqv1.PatchStrategyApply,
-			deletionPolicy: lynqv1.DeletionPolicyDelete,
-			wantChanged:    false,
-			wantErr:        true, // fake client doesn't support SSA
-			skipValidation: true,
-		},
-		{
-			name: "PatchStrategy: merge",
-			setupClient: func() *fake.ClientBuilder {
-				existingCM := &corev1.ConfigMap{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "merge-cm",
-						Namespace: "default",
-					},
-				}
-				return fake.NewClientBuilder().WithScheme(scheme).WithObjects(existingCM)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "ConfigMap",
-					"metadata": map[string]interface{}{
-						"name":      "merge-cm",
-						"namespace": "default",
-					},
-					"data": map[string]interface{}{
-						"key": "value",
-					},
-				},
-			},
-			owner: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-node",
-					Namespace: "default",
-					UID:       types.UID("test-uid"),
-				},
-			},
-			conflictPolicy: lynqv1.ConflictPolicyStuck,
-			patchStrategy:  lynqv1.PatchStrategyMerge,
-			deletionPolicy: lynqv1.DeletionPolicyDelete,
-			wantChanged:    true,
-			wantErr:        false,
-			skipValidation: true, // fake client doesn't handle patches correctly
-		},
-		{
-			name: "PatchStrategy: replace - create",
-			setupClient: func() *fake.ClientBuilder {
-				return fake.NewClientBuilder().WithScheme(scheme)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "ConfigMap",
-					"metadata": map[string]interface{}{
-						"name":      "replace-cm",
-						"namespace": "default",
-					},
-					"data": map[string]interface{}{
-						"key": "value",
-					},
-				},
-			},
-			owner: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-node",
-					Namespace: "default",
-					UID:       types.UID("test-uid"),
-				},
-			},
-			conflictPolicy: lynqv1.ConflictPolicyStuck,
-			patchStrategy:  lynqv1.PatchStrategyReplace,
-			deletionPolicy: lynqv1.DeletionPolicyDelete,
-			wantChanged:    true,
-			wantErr:        false,
-			skipValidation: true, // fake client Create doesn't work as expected
-		},
-		{
-			name: "PatchStrategy: replace - update existing",
-			setupClient: func() *fake.ClientBuilder {
-				existingCM := &corev1.ConfigMap{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:            "replace-existing-cm",
-						Namespace:       "default",
-						ResourceVersion: "1",
-					},
-					Data: map[string]string{
-						"old": "value",
-					},
-				}
-				return fake.NewClientBuilder().WithScheme(scheme).WithObjects(existingCM)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "ConfigMap",
-					"metadata": map[string]interface{}{
-						"name":      "replace-existing-cm",
-						"namespace": "default",
-					},
-					"data": map[string]interface{}{
-						"new": "value",
-					},
-				},
-			},
-			owner: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-node",
-					Namespace: "default",
-					UID:       types.UID("test-uid"),
-				},
-			},
-			conflictPolicy: lynqv1.ConflictPolicyStuck,
-			patchStrategy:  lynqv1.PatchStrategyReplace,
-			deletionPolicy: lynqv1.DeletionPolicyDelete,
-			wantChanged:    true,
-			wantErr:        false,
-			skipValidation: true, // fake client doesn't preserve data in Update
-		},
-		{
-			name: "unsupported patch strategy",
-			setupClient: func() *fake.ClientBuilder {
-				return fake.NewClientBuilder().WithScheme(scheme)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "ConfigMap",
-					"metadata": map[string]interface{}{
-						"name":      "bad-strategy-cm",
-						"namespace": "default",
-					},
-				},
-			},
-			owner: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-node",
-					Namespace: "default",
-					UID:       types.UID("test-uid"),
-				},
-			},
-			conflictPolicy: lynqv1.ConflictPolicyStuck,
-			patchStrategy:  lynqv1.PatchStrategy("invalid"),
-			deletionPolicy: lynqv1.DeletionPolicyDelete,
-			wantChanged:    false,
-			wantErr:        true,
-			skipValidation: true,
-		},
-		{
-			name: "remove orphan markers on re-adoption",
-			setupClient: func() *fake.ClientBuilder {
-				orphanedCM := &corev1.ConfigMap{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "orphaned-cm",
-						Namespace: "default",
-						Labels: map[string]string{
-							LabelOrphaned: OrphanedLabelValue,
-						},
-						Annotations: map[string]string{
-							AnnotationOrphanedAt:     "2025-01-15T10:30:00Z",
-							AnnotationOrphanedReason: "RemovedFromTemplate",
-						},
-					},
-					Data: map[string]string{
-						"key": "value",
-					},
-				}
-				return fake.NewClientBuilder().WithScheme(scheme).WithObjects(orphanedCM)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "ConfigMap",
-					"metadata": map[string]interface{}{
-						"name":      "orphaned-cm",
-						"namespace": "default",
-					},
-					"data": map[string]interface{}{
-						"key": "value",
-					},
-				},
-			},
-			owner: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-node",
-					Namespace: "default",
-					UID:       types.UID("test-uid"),
-				},
-			},
-			conflictPolicy: lynqv1.ConflictPolicyStuck,
-			patchStrategy:  lynqv1.PatchStrategyApply,
-			deletionPolicy: lynqv1.DeletionPolicyDelete,
-			wantChanged:    false,
-			wantErr:        true, // fake client doesn't support SSA
-			skipValidation: true,
-		},
+	require.NoError(t, corev1.AddToScheme(scheme))
+	require.NoError(t, lynqv1.AddToScheme(scheme))
+	owner := &lynqv1.LynqNode{ObjectMeta: metav1.ObjectMeta{Name: "test-node", Namespace: "default", UID: "test-uid"}}
+	orphanAnnotations := map[string]string{
+		AnnotationOrphanedAt: "2025-01-15T10:30:00Z", AnnotationOrphanedReason: "RemovedFromTemplate",
 	}
 
-	for _, tt := range tests {
+	for _, tt := range []struct {
+		name            string
+		kind, namespace string
+		strategy        lynqv1.PatchStrategy
+		policy          lynqv1.DeletionPolicy
+		existing        *metav1.ObjectMeta // nil: the object is created
+		wantOwnerRef    bool
+	}{
+		{name: "Delete, merge into an existing object", kind: "ConfigMap", namespace: "default",
+			strategy: lynqv1.PatchStrategyMerge, policy: lynqv1.DeletionPolicyDelete, existing: &metav1.ObjectMeta{}, wantOwnerRef: true},
+		{name: "Delete, replace an existing object", kind: "ConfigMap", namespace: "default",
+			strategy: lynqv1.PatchStrategyReplace, policy: lynqv1.DeletionPolicyDelete, existing: &metav1.ObjectMeta{}, wantOwnerRef: true},
+		{name: "Delete, create", kind: "ConfigMap", namespace: "default",
+			strategy: lynqv1.PatchStrategyReplace, policy: lynqv1.DeletionPolicyDelete, wantOwnerRef: true},
+		{name: "Delete, re-adopt an orphan", kind: "ConfigMap", namespace: "default",
+			strategy: lynqv1.PatchStrategyMerge, policy: lynqv1.DeletionPolicyDelete, wantOwnerRef: true,
+			existing: &metav1.ObjectMeta{Labels: map[string]string{LabelOrphaned: OrphanedLabelValue}, Annotations: orphanAnnotations}},
+		{name: "Retain", kind: "ConfigMap", namespace: "default",
+			strategy: lynqv1.PatchStrategyMerge, policy: lynqv1.DeletionPolicyRetain, existing: &metav1.ObjectMeta{}},
+		{name: "another namespace", kind: "ConfigMap", namespace: "target-ns",
+			strategy: lynqv1.PatchStrategyMerge, policy: lynqv1.DeletionPolicyDelete, existing: &metav1.ObjectMeta{}},
+		{name: "a Namespace", kind: "Namespace",
+			strategy: lynqv1.PatchStrategyMerge, policy: lynqv1.DeletionPolicyDelete, existing: &metav1.ObjectMeta{}},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
-			builder := tt.setupClient()
-			client := builder.Build()
-			applier := NewApplier(client, scheme)
+			object := func() *unstructured.Unstructured {
+				u := &unstructured.Unstructured{}
+				u.SetAPIVersion("v1")
+				u.SetKind(tt.kind)
+				u.SetNamespace(tt.namespace)
+				u.SetName("obj")
+				return u
+			}
+			builder := fake.NewClientBuilder().WithScheme(scheme)
+			if tt.existing != nil {
+				existing := object()
+				existing.SetLabels(tt.existing.Labels)
+				existing.SetAnnotations(tt.existing.Annotations)
+				builder = builder.WithObjects(existing)
+			}
+			c := builder.Build()
 
-			ctx := context.Background()
-			result, err := applier.ApplyResource(ctx, tt.obj, tt.owner, tt.conflictPolicy, tt.patchStrategy, tt.deletionPolicy, nil, false)
+			result, err := NewApplier(c, scheme).ApplyResource(ctx, object(), owner,
+				lynqv1.ConflictPolicyStuck, tt.strategy, tt.policy, nil, false)
+			require.NoError(t, err)
+			assert.True(t, result.Changed)
 
-			if tt.wantErr {
-				assert.Error(t, err)
+			live := object()
+			require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(live), live))
+			if tt.wantOwnerRef {
+				assert.True(t, metav1.IsControlledBy(live, owner))
+				assert.Empty(t, live.GetLabels())
 			} else {
-				assert.NoError(t, err)
-				assert.Equal(t, tt.wantChanged, result.Changed, "changed flag mismatch")
+				assert.Empty(t, live.GetOwnerReferences())
+				assert.Equal(t, map[string]string{LabelNodeName: owner.Name, LabelNodeNamespace: owner.Namespace}, live.GetLabels())
 			}
-
-			if !tt.skipValidation && tt.validateResult != nil {
-				tt.validateResult(t, builder)
-			}
+			assert.NotContains(t, live.GetAnnotations(), AnnotationOrphanedAt)
+			assert.NotContains(t, live.GetAnnotations(), AnnotationOrphanedReason)
 		})
 	}
+
+	t.Run("an unknown patchStrategy is an error", func(t *testing.T) {
+		obj := &unstructured.Unstructured{Object: map[string]interface{}{
+			"apiVersion": "v1", "kind": "ConfigMap", "metadata": map[string]interface{}{"name": "obj", "namespace": "default"},
+		}}
+		_, err := NewApplier(fake.NewClientBuilder().WithScheme(scheme).Build(), scheme).ApplyResource(ctx, obj, owner,
+			lynqv1.ConflictPolicyStuck, "invalid", lynqv1.DeletionPolicyDelete, nil, false)
+		assert.ErrorContains(t, err, "invalid")
+	})
 }
 
 func TestDeleteResource(t *testing.T) {
@@ -559,132 +215,37 @@ func TestDeleteResource(t *testing.T) {
 }
 
 func TestRemoveOrphanMarkersFromCluster(t *testing.T) {
+	ctx := context.Background()
 	scheme := runtime.NewScheme()
-	_ = corev1.AddToScheme(scheme)
+	require.NoError(t, corev1.AddToScheme(scheme))
+	orphan := &unstructured.Unstructured{}
+	orphan.SetAPIVersion("v1")
+	orphan.SetKind("ConfigMap")
+	orphan.SetNamespace("default")
+	orphan.SetName("orphan")
+	orphan.SetLabels(map[string]string{LabelOrphaned: OrphanedLabelValue, "other": "label"})
+	orphan.SetAnnotations(map[string]string{
+		AnnotationOrphanedAt: "2025-01-15T10:30:00Z", AnnotationOrphanedReason: "RemovedFromTemplate", "other": "annotation",
+	})
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(orphan).Build()
+	applier := NewApplier(c, scheme)
 
-	tests := []struct {
-		name           string
-		setupClient    func() *fake.ClientBuilder
-		obj            *unstructured.Unstructured
-		wantRemoved    bool
-		wantErr        bool
-		validateResult func(t *testing.T, client *fake.ClientBuilder)
-	}{
-		{
-			name: "remove orphan markers from resource",
-			setupClient: func() *fake.ClientBuilder {
-				cm := &corev1.ConfigMap{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "orphaned",
-						Namespace: "default",
-						Labels: map[string]string{
-							LabelOrphaned: OrphanedLabelValue,
-							"other":       "label",
-						},
-						Annotations: map[string]string{
-							AnnotationOrphanedAt:     "2025-01-15T10:30:00Z",
-							AnnotationOrphanedReason: "RemovedFromTemplate",
-							"other":                  "annotation",
-						},
-					},
-				}
-				return fake.NewClientBuilder().WithScheme(scheme).WithObjects(cm)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "ConfigMap",
-					"metadata": map[string]interface{}{
-						"name":      "orphaned",
-						"namespace": "default",
-						"labels": map[string]interface{}{
-							LabelOrphaned: OrphanedLabelValue,
-						},
-						"annotations": map[string]interface{}{
-							AnnotationOrphanedAt: "2025-01-15T10:30:00Z",
-						},
-					},
-				},
-			},
-			wantRemoved: true,
-			wantErr:     false,
-			validateResult: func(t *testing.T, builder *fake.ClientBuilder) {
-				// Note: fake client doesn't preserve label/annotation changes in Update operations
-				// In real clusters, removeOrphanMarkersFromCluster would correctly remove orphan markers
-				// We verify the method was called without errors (verified by wantRemoved=true)
-			},
-		},
-		{
-			name: "no orphan markers to remove",
-			setupClient: func() *fake.ClientBuilder {
-				cm := &corev1.ConfigMap{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "clean",
-						Namespace: "default",
-					},
-				}
-				return fake.NewClientBuilder().WithScheme(scheme).WithObjects(cm)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "ConfigMap",
-					"metadata": map[string]interface{}{
-						"name":      "clean",
-						"namespace": "default",
-					},
-				},
-			},
-			wantRemoved: false,
-			wantErr:     false,
-			validateResult: func(t *testing.T, builder *fake.ClientBuilder) {
-				// Nothing to validate
-			},
-		},
-		{
-			name: "resource does not exist",
-			setupClient: func() *fake.ClientBuilder {
-				return fake.NewClientBuilder().WithScheme(scheme)
-			},
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "v1",
-					"kind":       "ConfigMap",
-					"metadata": map[string]interface{}{
-						"name":      "non-existent",
-						"namespace": "default",
-					},
-				},
-			},
-			wantRemoved: false,
-			wantErr:     false,
-			validateResult: func(t *testing.T, builder *fake.ClientBuilder) {
-				// Nothing to validate
-			},
-		},
-	}
+	removed, err := applier.removeOrphanMarkersFromCluster(ctx, orphan)
+	require.NoError(t, err)
+	assert.True(t, removed)
+	live := orphan.DeepCopy()
+	require.NoError(t, c.Get(ctx, client.ObjectKeyFromObject(orphan), live))
+	assert.Equal(t, map[string]string{"other": "label"}, live.GetLabels())
+	assert.Equal(t, map[string]string{"other": "annotation"}, live.GetAnnotations())
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			builder := tt.setupClient()
-			client := builder.Build()
-			applier := NewApplier(client, scheme)
+	removed, err = applier.removeOrphanMarkersFromCluster(ctx, live)
+	require.NoError(t, err)
+	assert.False(t, removed, "nothing to remove")
 
-			ctx := context.Background()
-			removed, err := applier.removeOrphanMarkersFromCluster(ctx, tt.obj)
-
-			if tt.wantErr {
-				assert.Error(t, err)
-			} else {
-				assert.NoError(t, err)
-				assert.Equal(t, tt.wantRemoved, removed)
-			}
-
-			if tt.validateResult != nil {
-				tt.validateResult(t, builder)
-			}
-		})
-	}
+	require.NoError(t, c.Delete(ctx, live))
+	removed, err = applier.removeOrphanMarkersFromCluster(ctx, orphan)
+	require.NoError(t, err)
+	assert.False(t, removed, "the object is gone")
 }
 
 func TestApplyResource_WithoutOwner(t *testing.T) {
@@ -698,8 +259,8 @@ func TestApplyResource_WithoutOwner(t *testing.T) {
 			Namespace: "default",
 		},
 	}
-	client := fake.NewClientBuilder().WithScheme(scheme).WithObjects(existingCM).Build()
-	applier := NewApplier(client, scheme)
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(existingCM).Build()
+	applier := NewApplier(c, scheme)
 
 	obj := &unstructured.Unstructured{
 		Object: map[string]interface{}{
@@ -732,7 +293,7 @@ func TestApplyResource_WithoutOwner(t *testing.T) {
 
 	// Verify resource was updated without owner reference
 	cm := &corev1.ConfigMap{}
-	err = client.Get(ctx, types.NamespacedName{Name: "no-owner", Namespace: "default"}, cm)
+	err = c.Get(ctx, types.NamespacedName{Name: "no-owner", Namespace: "default"}, cm)
 	require.NoError(t, err)
 	assert.Empty(t, cm.OwnerReferences)
 	assert.Empty(t, cm.Labels) // No tracking labels either

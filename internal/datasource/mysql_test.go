@@ -43,51 +43,6 @@ func TestSQLAddress(t *testing.T) {
 	}
 }
 
-func TestNewMySQLAdapter(t *testing.T) {
-	tests := []struct {
-		name    string
-		config  Config
-		wantErr bool
-	}{
-		{
-			name: "valid configuration with defaults",
-			config: Config{
-				Host:     "localhost",
-				Port:     3306,
-				Username: "root",
-				Password: "password",
-				Database: "nodes",
-			},
-			wantErr: true, // Will fail without real MySQL, but tests config parsing
-		},
-		{
-			name: "valid configuration with custom pool settings",
-			config: Config{
-				Host:            "localhost",
-				Port:            3306,
-				Username:        "root",
-				Password:        "password",
-				Database:        "nodes",
-				MaxOpenConns:    50,
-				MaxIdleConns:    10,
-				ConnMaxLifetime: "10m",
-			},
-			wantErr: true, // Will fail without real MySQL
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := NewMySQLAdapter(tt.config)
-			if tt.wantErr {
-				assert.Error(t, err)
-			} else {
-				assert.NoError(t, err)
-			}
-		})
-	}
-}
-
 func TestMySQLAdapter_QueryRows(t *testing.T) {
 	tests := []struct {
 		name          string

@@ -98,25 +98,6 @@ const (
 type steadyDeployment struct {
 	hubName, formName, uid, nodeName string
 	deploymentName, label, appLabel  string
-	// readinessDelaySeconds is how long every pod is unready after it starts.
-	readinessDelaySeconds int
-	// gated Deployments are recreated rather than rolled, and a pod that a rollout restart
-	// created stays unready until openGate marks it ready.
-	gated bool
-}
-
-func newSteadyDeployment(prefix string, run, readinessDelaySeconds int) *steadyDeployment {
-	d := &steadyDeployment{
-		hubName:               fmt.Sprintf("%s-hub-%d", prefix, run),
-		formName:              fmt.Sprintf("%s-form-%d", prefix, run),
-		uid:                   fmt.Sprintf("%s-uid-%d", prefix, run),
-		label:                 fmt.Sprintf("%s-test-%d", prefix, run),
-		readinessDelaySeconds: readinessDelaySeconds,
-	}
-	d.nodeName = fmt.Sprintf("%s-%s", d.uid, d.formName)
-	d.deploymentName = d.uid + "-steady-deploy"
-	d.appLabel = "app=" + d.label
-	return d
 }
 
 // newGatedDeployment returns a steadyDeployment whose original pods are ready at once and whose
@@ -127,39 +108,21 @@ func newSteadyDeployment(prefix string, run, readinessDelaySeconds int) *steadyD
 // time. Recreate takes every old pod down first, so the Deployment is not ready until the gate
 // opens.
 func newGatedDeployment(prefix string, run int) *steadyDeployment {
-	d := newSteadyDeployment(prefix, run, 0)
-	d.gated = true
+	d := &steadyDeployment{
+		hubName:  fmt.Sprintf("%s-hub-%d", prefix, run),
+		formName: fmt.Sprintf("%s-form-%d", prefix, run),
+		uid:      fmt.Sprintf("%s-uid-%d", prefix, run),
+		label:    fmt.Sprintf("%s-test-%d", prefix, run),
+	}
+	d.nodeName = fmt.Sprintf("%s-%s", d.uid, d.formName)
+	d.deploymentName = d.uid + "-steady-deploy"
+	d.appLabel = "app=" + d.label
 	return d
 }
 
-// applyForm creates the LynqForm.
+// applyForm creates the LynqForm. A pod reads its own annotations through the downward API: only a
+// pod without restartedAt marks itself ready.
 func (d *steadyDeployment) applyForm() {
-	command := []string{"sh", "-c", "sleep 3600"}
-	strategy, volumeMounts, volumes := "", "", ""
-	if d.gated {
-		// The pod reads its own annotations through the downward API: only a pod without
-		// restartedAt marks itself ready.
-		command = []string{"sh", "-c", "grep -q restartedAt /etc/podinfo/annotations || touch /tmp/ready; exec sleep 3600"}
-		strategy = `
-          strategy:
-            type: Recreate`
-		volumeMounts = `
-                volumeMounts:
-                - name: podinfo
-                  mountPath: /etc/podinfo`
-		volumes = `
-              volumes:
-              - name: podinfo
-                downwardAPI:
-                  items:
-                  - path: annotations
-                    fieldRef:
-                      fieldPath: metadata.annotations`
-	}
-	readinessCommand := []string{"true"}
-	if d.gated {
-		readinessCommand = []string{"test", "-f", "/tmp/ready"}
-	}
 	createForm(d.formName, d.hubName, fmt.Sprintf(`
   deployments:
     - id: steady-deployment
@@ -170,7 +133,9 @@ func (d *steadyDeployment) applyForm() {
         apiVersion: apps/v1
         kind: Deployment
         spec:
-          replicas: 2%[5]s
+          replicas: 2
+          strategy:
+            type: Recreate
           selector:
             matchLabels:
               app: %[1]s
@@ -183,14 +148,22 @@ func (d *steadyDeployment) applyForm() {
               containers:
               - name: app
                 image: busybox:1.36
-                command: %[4]s
+                command: ["sh", "-c", "grep -q restartedAt /etc/podinfo/annotations || touch /tmp/ready; exec sleep 3600"]
                 readinessProbe:
                   exec:
-                    command: %[3]s
-                  initialDelaySeconds: %[2]d
-                  periodSeconds: 2%[6]s%[7]s
-`, d.label, d.readinessDelaySeconds, yamlFlowList(readinessCommand), yamlFlowList(command),
-		strategy, volumeMounts, volumes))
+                    command: ["test", "-f", "/tmp/ready"]
+                  periodSeconds: 2
+                volumeMounts:
+                - name: podinfo
+                  mountPath: /etc/podinfo
+              volumes:
+              - name: podinfo
+                downwardAPI:
+                  items:
+                  - path: annotations
+                    fieldRef:
+                      fieldPath: metadata.annotations
+`, d.label))
 }
 
 // yamlFlowList renders strings as a YAML flow sequence, e.g. ["sh", "-c", "sleep 3600"].
@@ -302,17 +275,10 @@ func (d *steadyDeployment) openGateUntilReady() {
 	Expect(sawFailed).To(BeFalse(), "a Deployment that became ready must never have been counted as failed")
 }
 
-// deploymentField returns a jsonpath field of the Deployment.
-func (d *steadyDeployment) deploymentField(jsonPath string) (string, error) {
-	cmd := exec.Command("kubectl", "get", "deployment", d.deploymentName, "-n", policyTestNamespace, "-o", "jsonpath="+jsonPath)
-	output, err := utils.Run(cmd)
-	return strings.TrimSpace(output), err
-}
-
 // deploymentInt returns an integer jsonpath field of the Deployment; an absent field, such as a
 // status counter the API server omits at zero, is 0.
 func (d *steadyDeployment) deploymentInt(g Gomega, jsonPath string) int64 {
-	raw, err := d.deploymentField(jsonPath)
+	raw, err := deploymentField(d.deploymentName, jsonPath)
 	g.Expect(err).NotTo(HaveOccurred())
 	if raw == "" {
 		return 0
@@ -321,9 +287,6 @@ func (d *steadyDeployment) deploymentInt(g Gomega, jsonPath string) int64 {
 	g.Expect(err).NotTo(HaveOccurred())
 	return n
 }
-
-// expectNotFailed verifies the LynqNode has not counted the Deployment as failed, is not
-// Degraded, and has recorded no ReadinessTimeout since the baseline.
 
 // expectHeldRestartIsNotAFailure holds a gated Deployment's restart not ready for the whole
 // window and verifies the LynqNode reports it not Ready only: never a failed resource,

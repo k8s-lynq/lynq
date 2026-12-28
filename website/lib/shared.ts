@@ -35,3 +35,10 @@ export function getPageImageUrl(page: { slugs: string[]; locale?: string }) {
  * out of production. CONTENT.md "How content ships": a page is reviewed as a draft, then merged.
  */
 export const showDrafts = process.env.NODE_ENV !== 'production' || process.env.LYNQ_PREVIEW === '1';
+
+/**
+ * The blog feed's auto-discovery link. Next.js replaces the root layout's `alternates` with a page's
+ * own, so every page that sets `alternates` repeats this in it (scripts/check-seo.mjs checks).
+ * The path is the VitePress site's, so existing subscribers keep working.
+ */
+export const feedLink = { 'application/rss+xml': [{ url: '/feed.xml', title: 'Lynq Blog' }] };

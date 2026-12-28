@@ -2,7 +2,7 @@ import 'server-only';
 import type { Metadata } from 'next';
 import { appendFileSync } from 'node:fs';
 import { cache } from 'react';
-import { siteUrl } from '@/lib/shared';
+import { feedLink, siteUrl } from '@/lib/shared';
 import { defaultLocale, fmt, isLocale, locales, localeInfo, localePath, localHref, type Locale } from './config';
 import { serverMessages, uiMessages } from './messages';
 
@@ -32,11 +32,12 @@ export const tOptional = (s: string) => uiMessages(getLocale())[s] ?? s;
 /** A site link in the page's locale. */
 export const href = (path: string) => localHref(getLocale(), path);
 
-/** Canonical and hreflang links of a page; `path` is its English path. */
+/** Canonical, hreflang and feed links of a page; `path` is its English path. */
 export function alternates(path: string): NonNullable<Metadata['alternates']> {
   const at = (l: Locale) => `${siteUrl}${path === '/' ? (l === defaultLocale ? '' : `/${l}`) : localePath(l, path)}`;
   return {
     canonical: at(getLocale()),
     languages: { ...Object.fromEntries(locales.map((l) => [localeInfo[l].tag, at(l)])), 'x-default': at(defaultLocale) },
+    types: feedLink,
   };
 }

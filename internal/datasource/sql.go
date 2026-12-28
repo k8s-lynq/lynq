@@ -79,7 +79,7 @@ func openSQLAdapter(driver string, source SourceType, dsn string, config Config)
 // Connection pool defaults, applied when Config leaves the corresponding field unset.
 //
 // Sized to what a hub actually uses — one connection — plus a little headroom. See
-// NewMySQLAdapter for why anything larger is only a ceiling, never an allocation.
+// resolvePoolSettings for why anything larger is only a ceiling, never an allocation.
 const (
 	defaultMaxOpenConns    = 3
 	defaultMaxIdleConns    = 2
