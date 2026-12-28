@@ -464,72 +464,55 @@ func TestShouldUpdateLynqNode_MultiTemplateScenario(t *testing.T) {
 	})
 }
 
-// TestUpdateLynqNode_EventSelection verifies that the correct event type
-// is emitted based on what changed (template vs data vs extra values).
+// updateLynqNode tells why it updated a node: a LynqForm change wins over a row change, and extra
+// values alone emit nothing, or a busy column would flood the namespace with events.
 func TestUpdateLynqNode_EventSelection(t *testing.T) {
-	tests := []struct {
-		name                  string
-		oldTemplateGeneration string
-		newTemplateGeneration int64
-		oldHostOrURL          string
-		newHostOrURL          string
-		expectTemplateApplied bool
-		expectDataUpdated     bool
-		expectNoEvent         bool
-		description           string
+	scheme := runtime.NewScheme()
+	require.NoError(t, lynqv1.AddToScheme(scheme))
+	hub := &lynqv1.LynqHub{ObjectMeta: metav1.ObjectMeta{Name: "hub", Namespace: "default"}}
+
+	for _, tt := range []struct {
+		name       string
+		generation int64
+		hostOrURL  string
+		plan       string
+		wantEvent  string
 	}{
-		{
-			name:                  "should emit TemplateApplied when template changes",
-			oldTemplateGeneration: "1",
-			newTemplateGeneration: 2,
-			oldHostOrURL:          "http://example.com",
-			newHostOrURL:          "http://example.com",
-			expectTemplateApplied: true,
-			expectDataUpdated:     false,
-			expectNoEvent:         false,
-			description:           "Template change emits TemplateApplied",
-		},
-		{
-			name:                  "should emit DataUpdated when only data changes",
-			oldTemplateGeneration: "1",
-			newTemplateGeneration: 1,
-			oldHostOrURL:          "http://old.com",
-			newHostOrURL:          "http://new.com",
-			expectTemplateApplied: false,
-			expectDataUpdated:     true,
-			expectNoEvent:         false,
-			description:           "Data change emits DataUpdated",
-		},
-		{
-			name:                  "should emit NO event when only extra values change",
-			oldTemplateGeneration: "1",
-			newTemplateGeneration: 1,
-			oldHostOrURL:          "http://example.com",
-			newHostOrURL:          "http://example.com",
-			expectTemplateApplied: false,
-			expectDataUpdated:     false,
-			expectNoEvent:         true,
-			description:           "Extra values change emits NO event (removed NodeUpdated)",
-		},
-	}
-
-	for _, tt := range tests {
+		{name: "form changed", generation: 2, hostOrURL: "http://old.example", plan: "basic", wantEvent: "TemplateApplied"},
+		{name: "form and row changed", generation: 2, hostOrURL: "http://new.example", plan: "basic", wantEvent: "TemplateApplied"},
+		{name: "row changed", generation: 1, hostOrURL: "http://new.example", plan: "basic", wantEvent: "DataUpdated"},
+		{name: "only extra values changed", generation: 1, hostOrURL: "http://old.example", plan: "pro"},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
-			// This test documents the expected event behavior
-			// The actual event emission is tested through integration tests
-			// as it requires the full updateLynqNode flow
-
-			templateChanged := tt.oldTemplateGeneration != fmt.Sprintf("%d", tt.newTemplateGeneration)
-			dataChanged := tt.oldHostOrURL != tt.newHostOrURL
-
-			if templateChanged {
-				assert.True(t, tt.expectTemplateApplied, tt.description)
-			} else if dataChanged {
-				assert.True(t, tt.expectDataUpdated, tt.description)
-			} else {
-				// Extra values or other minor changes - no event per the fix
-				assert.True(t, tt.expectNoEvent, tt.description)
+			// Given a LynqNode written for generation 1 of its LynqForm
+			form := &lynqv1.LynqForm{
+				ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: "default", Generation: tt.generation},
+				Spec:       lynqv1.LynqFormSpec{HubID: "hub"},
 			}
+			node := &lynqv1.LynqNode{ObjectMeta: metav1.ObjectMeta{Name: "acme-web", Namespace: "default", Annotations: map[string]string{
+				"lynq.sh/hostOrUrl":           "http://old.example",
+				"lynq.sh/activate":            "1",
+				"lynq.sh/extra":               `{"plan":"basic"}`,
+				"lynq.sh/template-generation": "1",
+			}}}
+			recorder := record.NewFakeRecorder(10)
+			c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(node).Build()
+			r := &LynqHubReconciler{Client: c, Scheme: scheme, Recorder: recorder}
+
+			// When the hub updates it
+			row := datasource.NodeRow{UID: "acme", HostOrURL: tt.hostOrURL, Activate: "1", Extra: map[string]string{"plan": tt.plan}}
+			require.NoError(t, r.updateLynqNode(context.Background(), hub, form, node, row))
+
+			// Then exactly the matching event is emitted, and the new row is stored either way
+			if tt.wantEvent == "" {
+				assert.Empty(t, recorder.Events)
+			} else {
+				require.Len(t, recorder.Events, 1)
+				assert.Contains(t, <-recorder.Events, " "+tt.wantEvent+" ")
+			}
+			got := &lynqv1.LynqNode{}
+			require.NoError(t, c.Get(context.Background(), client.ObjectKeyFromObject(node), got))
+			assert.Equal(t, fmt.Sprintf(`{"plan":%q}`, tt.plan), got.Annotations["lynq.sh/extra"])
 		})
 	}
 }

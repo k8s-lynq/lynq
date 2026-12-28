@@ -40,7 +40,7 @@ export interface LynqHubSpec {
     syncInterval: string
   }
   valueMappings: ValueMappings
-  extraValueMappings?: ExtraValueMapping[]
+  extraValueMappings?: Record<string, string> // variable → column
 }
 
 export interface SecretKeyRef {
@@ -51,11 +51,6 @@ export interface SecretKeyRef {
 export interface ValueMappings {
   uid: string
   activate: string
-}
-
-export interface ExtraValueMapping {
-  column: string
-  variable: string
 }
 
 export interface LynqHubStatus {
@@ -241,15 +236,6 @@ export interface TopologyData {
   edges: TopologyEdge[]
 }
 
-// Context selector
-export interface KubeContext {
-  name: string
-  cluster: string
-  user: string
-  namespace?: string
-  current: boolean
-}
-
 // Kubernetes Event types
 export interface KubernetesEvent {
   type: 'Normal' | 'Warning'
@@ -266,10 +252,4 @@ export interface KubernetesEvent {
   source: {
     component: string
   }
-}
-
-// Event stream message types for SSE
-export interface EventStreamMessage {
-  event: 'connected' | 'event' | 'heartbeat' | 'error'
-  data: KubernetesEvent | { status: string } | { timestamp: number } | { error: string }
 }

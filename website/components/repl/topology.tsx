@@ -33,7 +33,7 @@ type RuntimeState = 'pending' | 'ready' | 'failed' | 'removing' | 'render-only' 
  * One row, one LynqNode: the table on the left (its rows under the database header) feeds the
  * LynqHub, the LynqForm fans out to one LynqNode per row, and each row sits level with the node it
  * became — or with a ghost, when it is inactive and Lynq creates nothing. The grammar follows the
- * dashboard (dashboard/ui/src/canvas/TopologyCanvas.tsx). Cards move with CSS transforms and edges
+ * dashboard. Cards move with CSS transforms and edges
  * with CSS `d`, so a sync reshapes the graph instead of redrawing it. Rows come from the simulated
  * table; nodes and objects from Lynq's engine.
  */

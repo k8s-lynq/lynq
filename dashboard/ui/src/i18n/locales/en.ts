@@ -17,6 +17,7 @@ const en = {
     documentation: "Documentation",
     github: "GitHub",
     language: "Language",
+    unknown: "Unknown",
   },
 
   // Navigation

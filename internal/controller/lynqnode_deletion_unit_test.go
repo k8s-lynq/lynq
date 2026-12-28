@@ -40,7 +40,7 @@ import (
 	"github.com/k8s-lynq/lynq/internal/template"
 )
 
-// TestCleanupNodeResources_Timeout tests that cleanup respects timeout
+// Cleanup stops when its deadline has passed, and says so: the caller then retries it.
 func TestCleanupNodeResources_Timeout(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, lynqv1.AddToScheme(scheme))
@@ -89,20 +89,10 @@ func TestCleanupNodeResources_Timeout(t *testing.T) {
 		Recorder: recorder,
 	}
 
-	// Create context with 1 second timeout (much shorter than default 30s)
-	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 
-	start := time.Now()
-	err := r.cleanupLynqNodeResources(ctx, node)
-	duration := time.Since(start)
-
-	// Cleanup should complete or timeout within reasonable time
-	assert.True(t, duration < 5*time.Second, "Cleanup took %v, should complete quickly", duration)
-
-	// Error may occur due to timeout or missing resources, both are acceptable
-	// The important thing is it doesn't block indefinitely
-	_ = err
+	assert.ErrorIs(t, r.cleanupLynqNodeResources(ctx, node), context.DeadlineExceeded)
 }
 
 // TestApplyResources_DeletionCheck tests that applyResources checks for node deletion
@@ -202,9 +192,7 @@ func TestCleanupWithDeletionPolicyRetain(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "test-cm",
 			Namespace: "default",
-			Annotations: map[string]string{
-				"lynq.sh/deletion-policy": "Retain",
-			},
+			Labels:    map[string]string{apply.LabelNodeName: "test-node", apply.LabelNodeNamespace: "default"},
 		},
 		Data: map[string]string{
 			"key": "value",
@@ -255,14 +243,13 @@ func TestCleanupWithDeletionPolicyRetain(t *testing.T) {
 	}
 
 	ctx := context.Background()
+	require.NoError(t, r.cleanupLynqNodeResources(ctx, node))
 
-	// Cleanup should respect Retain policy
-	err := r.cleanupLynqNodeResources(ctx, node)
-
-	// Should complete without fatal errors (some errors are acceptable for non-existent resources)
-	assert.NotPanics(t, func() {
-		_ = err
-	}, "Cleanup should not panic")
+	got := &corev1.ConfigMap{}
+	require.NoError(t, fakeClient.Get(ctx, client.ObjectKeyFromObject(cm), got), "a retained resource must survive")
+	assert.Equal(t, cm.Data, got.Data)
+	assert.Equal(t, apply.OrphanedLabelValue, got.Labels[apply.LabelOrphaned])
+	assert.Contains(t, drainEvents(recorder), "ResourceRetained")
 }
 
 func TestLynqNodeRetriesCrossNamespaceCleanupBeforeRemovingFinalizer(t *testing.T) {

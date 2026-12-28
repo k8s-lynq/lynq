@@ -51,6 +51,7 @@ const FORM_R = 18
 const RESOURCE_HALF = 3   // half-size of resource squares (visual)
 const CANVAS_PAD = 60
 const LINK_COLOR = '#cbd5e1'
+const VIRTUAL_ROOT_ID = '__root__' // joins several hubs in one layout; never drawn
 const RESOURCE_LINK_COLOR = '#e2e8f0'
 
 function statusColor(status: ResourceStatus, field: 'accent' | 'bg' = 'accent') {
@@ -140,7 +141,7 @@ function buildHierarchy(data: TopologyData, showResources: boolean): HierarchyDa
 
   // Multiple hubs: virtual root
   return {
-    id: '__root__',
+    id: VIRTUAL_ROOT_ID,
     name: 'root',
     namespace: '',
     status: 'ready',
@@ -205,6 +206,7 @@ export function RadialClusterView({
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null)
   const tooltipRef = useRef<HTMLDivElement>(null)
   const lastFitOuterR = useRef<number | null>(null)
+  const lastPanTarget = useRef('')
   const onNodeClickRef = useRef(onNodeClick)
   const prefersReducedMotion = useRef(
     typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -289,8 +291,9 @@ export function RadialClusterView({
     const reduced = prefersReducedMotion.current
     const g = select(gRef.current)
 
-    const nodes = layoutNodes.descendants() as (d3.HierarchyPointNode<HierarchyDatum> & { px: number; py: number })[]
-    const links = layoutNodes.links()
+    const nodes = (layoutNodes.descendants() as (d3.HierarchyPointNode<HierarchyDatum> & { px: number; py: number })[])
+      .filter((d) => d.data.id !== VIRTUAL_ROOT_ID)
+    const links = layoutNodes.links().filter((d) => d.source.data.id !== VIRTUAL_ROOT_ID)
 
     // ── Links (bezier curves) ──
     // Split links into regular and resource links for separate styling
@@ -374,11 +377,16 @@ export function RadialClusterView({
 
   // ── Pan to focused node when search cycling ──
   useEffect(() => {
+    if (!focusedNodeId) lastPanTarget.current = ''
     if (!focusedNodeId || !layoutResult || !svgRef.current || !zoomRef.current) return
     const found = (
       layoutResult.root.descendants() as (d3.HierarchyPointNode<HierarchyDatum> & { px: number; py: number })[]
     ).find((d) => d.data.id === focusedNodeId)
     if (!found) return
+    // Every poll builds a new layout: pan again only when the target moved, or it undoes the user's pan
+    const target = [focusedNodeId, found.px, found.py, width, height].join()
+    if (target === lastPanTarget.current) return
+    lastPanTarget.current = target
     const scale = Math.min(2, (Math.min(width, height) / 2 - 20) / (found.y + 40))
     select(svgRef.current).transition().duration(400).call(
       zoomRef.current.transform,
@@ -641,7 +649,7 @@ function drawNode(
     const labelThreshold = r <= 4 ? 20 : 30
     if (totalSiblings <= labelThreshold) {
       const angle = (d.x - Math.PI / 2) * (180 / Math.PI)
-      const flip = d.x > Math.PI / 2 && d.x < (3 * Math.PI) / 2
+      const flip = d.x > Math.PI // left half: turn the label so it is not upside down
       el.append('text')
         .attr('transform', `rotate(${angle}) translate(${r + 4},0) rotate(${flip ? 180 : 0})`)
         .attr('text-anchor', flip ? 'end' : 'start')

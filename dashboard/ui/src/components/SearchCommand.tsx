@@ -121,6 +121,7 @@ export function SearchCommand() {
               return (
                 <CommandItem
                   key={`hub-${hub.metadata.namespace}-${hub.metadata.name}`}
+                  value={`${hub.metadata.name} ${hub.metadata.namespace} hub`}
                   onSelect={() =>
                     runCommand(() =>
                       navigate(`/hubs/${hub.metadata.name}?namespace=${hub.metadata.namespace}`)
@@ -147,6 +148,7 @@ export function SearchCommand() {
               return (
                 <CommandItem
                   key={`form-${form.metadata.namespace}-${form.metadata.name}`}
+                  value={`${form.metadata.name} ${form.metadata.namespace} form`}
                   onSelect={() =>
                     runCommand(() =>
                       navigate(`/forms/${form.metadata.name}?namespace=${form.metadata.namespace}`)
@@ -173,6 +175,7 @@ export function SearchCommand() {
               return (
                 <CommandItem
                   key={`node-${node.metadata.namespace}-${node.metadata.name}`}
+                  value={`${node.metadata.name} ${node.metadata.namespace} node`}
                   onSelect={() =>
                     runCommand(() =>
                       navigate(`/nodes/${node.metadata.name}?namespace=${node.metadata.namespace}`)

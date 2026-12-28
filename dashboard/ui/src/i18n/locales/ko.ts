@@ -17,6 +17,7 @@ const ko = {
     documentation: "문서",
     github: "GitHub",
     language: "언어",
+    unknown: "알 수 없음",
   },
 
   // Navigation

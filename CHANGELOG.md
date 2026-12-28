@@ -16,6 +16,10 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 ### Fixed
 - The Dashboard shows LynqForms with `Valid=False` as Failed. Topology uses the LynqHub's `Ready` condition for hub status.
 - The Dashboard's local Docker examples publish the port on `127.0.0.1`.
+- The Dashboard shows each LynqNode's UID and finds LynqNodes by UID on the Nodes page. The LynqHub page lists its `extraValueMappings`.
+- The Dashboard opens the right LynqHub when several namespaces have one with the same name. Its search lists a LynqHub and a LynqForm with the same name as separate results.
+- With several LynqHubs, Topology no longer draws an extra hub named `root`. LynqNode names in Topology are no longer upside down.
+- Dashboard colors follow the theme selected in the Dashboard, not the operating system's setting.
 - `lynq render` ignores LynqForms in other namespaces and prints a note to stderr.
 - Lynq reuses the live object from apply to check readiness, saving one API read per resource waiting for readiness.
 - Lynq watches only metadata for resources such as Secret and ConfigMap, reducing cache memory in shared clusters.

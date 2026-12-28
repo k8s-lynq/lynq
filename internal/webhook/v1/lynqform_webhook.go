@@ -29,6 +29,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	"github.com/k8s-lynq/lynq/internal/graph"
+	"github.com/k8s-lynq/lynq/internal/render"
 	"github.com/k8s-lynq/lynq/internal/template"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
@@ -134,7 +135,7 @@ func (v *LynqFormValidator) validateLynqForm(ctx context.Context, tmpl *lynqv1.L
 	// Note: Hub existence will be validated by LynqForm controller
 
 	// 2. Validate the resource IDs and dependency graph
-	if _, err := graph.BuildGraph(v.collectAllResources(tmpl)); err != nil {
+	if _, err := graph.BuildGraph(render.FormResources(tmpl)); err != nil {
 		return warnings, fmt.Errorf("spec: dependency validation failed: %w", err)
 	}
 
@@ -167,7 +168,7 @@ func (v *LynqFormValidator) validateHooks(tmpl *lynqv1.LynqForm) (admission.Warn
 	}
 	var warnings admission.Warnings
 	seen := make(map[string]string)
-	for _, res := range v.collectAllResources(tmpl) {
+	for _, res := range render.FormResources(tmpl) {
 		seen[res.ID] = "resource"
 	}
 	stages := []lynqv1.HookStage{lynqv1.HookStagePreApply, lynqv1.HookStagePostApply, lynqv1.HookStagePreDelete, lynqv1.HookStagePostDelete}
@@ -202,30 +203,6 @@ func (v *LynqFormValidator) validateHooks(tmpl *lynqv1.LynqForm) (admission.Warn
 	return warnings, nil
 }
 
-// collectAllResources collects all resources from the template
-func (v *LynqFormValidator) collectAllResources(tmpl *lynqv1.LynqForm) []lynqv1.TResource {
-	var resources []lynqv1.TResource
-
-	resources = append(resources, tmpl.Spec.ServiceAccounts...)
-	resources = append(resources, tmpl.Spec.Deployments...)
-	resources = append(resources, tmpl.Spec.StatefulSets...)
-	resources = append(resources, tmpl.Spec.DaemonSets...)
-	resources = append(resources, tmpl.Spec.Services...)
-	resources = append(resources, tmpl.Spec.Ingresses...)
-	resources = append(resources, tmpl.Spec.ConfigMaps...)
-	resources = append(resources, tmpl.Spec.Secrets...)
-	resources = append(resources, tmpl.Spec.PersistentVolumeClaims...)
-	resources = append(resources, tmpl.Spec.Jobs...)
-	resources = append(resources, tmpl.Spec.CronJobs...)
-	resources = append(resources, tmpl.Spec.PodDisruptionBudgets...)
-	resources = append(resources, tmpl.Spec.NetworkPolicies...)
-	resources = append(resources, tmpl.Spec.HorizontalPodAutoscalers...)
-	resources = append(resources, tmpl.Spec.Namespaces...)
-	resources = append(resources, tmpl.Spec.Manifests...)
-
-	return resources
-}
-
 // validateTemplateSyntax validates that all template strings are valid Go templates.
 //
 // It parses them and does not execute them. Executing them against a fixed set of sample
@@ -235,7 +212,7 @@ func (v *LynqFormValidator) collectAllResources(tmpl *lynqv1.LynqForm) []lynqv1.
 func (v *LynqFormValidator) validateTemplateSyntax(tmpl *lynqv1.LynqForm) error {
 	engine := template.SharedEngine()
 
-	allResources := v.collectAllResources(tmpl)
+	allResources := render.FormResources(tmpl)
 
 	for _, res := range allResources {
 		// Validate NameTemplate
@@ -269,7 +246,7 @@ func (v *LynqFormValidator) validateTemplateSyntax(tmpl *lynqv1.LynqForm) error 
 
 // validateIgnoreFields validates ignoreFields for all resources
 func (v *LynqFormValidator) validateIgnoreFields(tmpl *lynqv1.LynqForm) error {
-	allResources := v.collectAllResources(tmpl)
+	allResources := render.FormResources(tmpl)
 
 	for _, res := range allResources {
 		if err := lynqv1.ValidateTResource(&res); err != nil {

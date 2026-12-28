@@ -12,7 +12,8 @@ ARG ALPINE_VERSION=3.20
 # -----------------------------------------------------------------------------
 # Stage 1: Build UI (React/Vite)
 # -----------------------------------------------------------------------------
-FROM node:${NODE_VERSION}-alpine AS ui-builder
+# The output is static files, so build it once, natively: npm under arm64 emulation can take over 30 minutes.
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-alpine AS ui-builder
 
 WORKDIR /app/ui
 

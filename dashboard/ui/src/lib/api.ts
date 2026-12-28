@@ -3,7 +3,6 @@ import type {
   LynqForm,
   LynqNode,
   ListResponse,
-  KubeContext,
   TopologyData,
   KubernetesEvent,
 } from '@/types/lynq'
@@ -100,17 +99,6 @@ export const nodeApi = {
     ),
 }
 
-// Context API (local mode only)
-export const contextApi = {
-  list: () => fetchApi<ListResponse<KubeContext>>('/contexts'),
-
-  switch: (contextName: string) =>
-    fetchApi<{ success: boolean }>('/contexts/switch', {
-      method: 'POST',
-      body: JSON.stringify({ context: contextName }),
-    }),
-}
-
 // Topology API
 export const topologyApi = {
   get: (namespace?: string) =>
@@ -128,11 +116,3 @@ export const eventsApi = {
     ),
 
 }
-
-// Health API
-export const healthApi = {
-  check: () => fetch('/healthz').then((r) => r.ok),
-  ready: () => fetch('/readyz').then((r) => r.ok),
-}
-
-export { ApiError }

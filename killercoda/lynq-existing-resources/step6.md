@@ -90,7 +90,7 @@ kubectl get configmap app-alpha-config -n lynq-demo -o yaml
 
 What changed:
 1. `DATABASE_URL` is `postgres://new-db.prod:5432/alpha`
-2. `FEATURE_FLAG` is `true` (was `false`)
+2. `FEATURE_FLAG` is `1`, the way MySQL stores `true` (was `false`)
 3. `LYNQ_MANAGED` is a new key
 4. `ownerReferences` names the LynqNode
 

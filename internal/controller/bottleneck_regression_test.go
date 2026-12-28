@@ -225,35 +225,6 @@ func int32Ptr(i int32) *int32 { return &i }
 // BUG 1 REGRESSION: timeout must be measured from apply start time
 // =============================================================================
 
-// TestRegression_Bug1_CoreLogic_ApplyStartTimeUsedForTimeout documents the root cause
-// of BUG 1 by directly testing the mathematical difference between the two approaches.
-//
-// BUG 1 root cause: time.Since(creationTimestamp) → old resources always immediately FAILED
-// After fix:        time.Since(applyStartTime)    → elapsed ≈ 0 at apply time, never immediately FAILED
-func TestRegression_Bug1_CoreLogic_ApplyStartTimeUsedForTimeout(t *testing.T) {
-	const timeoutSeconds = int32(300)
-	timeoutDuration := time.Duration(timeoutSeconds) * time.Second
-
-	// A resource created 15 minutes ago (typical pre-existing Deployment)
-	resourceCreationTime := time.Now().Add(-15 * time.Minute)
-
-	// Using creationTimestamp: elapsed=15m >> 5m timeout → immediately FAILED (bug)
-	elapsedFromCreation := time.Since(resourceCreationTime)
-	assert.True(t, elapsedFromCreation >= timeoutDuration,
-		"before fix: creationTimestamp-based elapsed(%s) >= timeout(%s) → resource immediately marked FAILED",
-		elapsedFromCreation.Round(time.Second), timeoutDuration)
-
-	// Using applyStartTime: elapsed≈0 << 5m timeout → correctly "not ready yet" (after fix)
-	applyStartTime := time.Now()
-	elapsedFromApply := time.Since(applyStartTime)
-	assert.False(t, elapsedFromApply >= timeoutDuration,
-		"after fix: applyStartTime-based elapsed(%s) < timeout(%s) → correctly treated as 'not ready yet'",
-		elapsedFromApply.Round(time.Millisecond), timeoutDuration)
-
-	t.Logf("elapsed from creationTimestamp: %s (immediately FAILED)", elapsedFromCreation.Round(time.Second))
-	t.Logf("elapsed from applyStartTime:    %s (not ready yet)", elapsedFromApply.Round(time.Millisecond))
-}
-
 // TestRegression_Bug1_OldResourceNotImmediatelyFailed verifies that a pre-existing
 // resource updated via patchStrategy:replace is NOT immediately marked as failed.
 //
