@@ -55,12 +55,11 @@ echo -e "${GREEN}✓ Secret created${NC}"
 # Create Init SQL ConfigMap
 echo ""
 echo -e "${YELLOW}Creating init SQL ConfigMap...${NC}"
-cat <<'EOF' | kubectl apply -f -
+cat <<'EOF' | kubectl apply -n "$NAMESPACE" -f -
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: mysql-init-sql
-  namespace: lynq-test
 data:
   init.sql: |
     -- Create tenants table

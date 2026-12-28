@@ -11,6 +11,9 @@ NC='\033[0m' # No Color
 echo -e "${YELLOW}=== Minikube Cleanup Script ===${NC}"
 echo ""
 
+# The profile setup-minikube.sh creates
+PROFILE="${MINIKUBE_PROFILE:-lynq}"
+
 # Check if minikube is installed
 if ! command -v minikube &> /dev/null; then
     echo -e "${RED}Error: minikube is not installed${NC}"
@@ -18,8 +21,8 @@ if ! command -v minikube &> /dev/null; then
 fi
 
 # Check if minikube cluster exists
-if ! minikube status &> /dev/null; then
-    echo -e "${YELLOW}No active minikube cluster found${NC}"
+if ! minikube status -p "$PROFILE" &> /dev/null; then
+    echo -e "${YELLOW}No active minikube cluster '$PROFILE' found${NC}"
     echo ""
     read -p "Do you want to delete all minikube profiles? (y/N): " -n 1 -r
     echo ""
@@ -34,11 +37,11 @@ else
 
     # Show current cluster info
     echo "Current cluster status:"
-    minikube status || true
+    minikube status -p "$PROFILE" || true
     echo ""
 
     # Clean up MySQL resources first
-    if command -v kubectl &> /dev/null && kubectl config current-context &> /dev/null; then
+    if command -v kubectl &> /dev/null && kubectl config use-context "$PROFILE"; then
         echo ""
         read -p "Do you want to clean up MySQL test database resources? (y/N): " -n 1 -r
         echo ""
@@ -107,14 +110,14 @@ else
     fi
 
     echo ""
-    read -p "Do you want to delete the current minikube cluster? (y/N): " -n 1 -r
+    read -p "Do you want to delete the minikube cluster '$PROFILE'? (y/N): " -n 1 -r
     echo ""
     if [[ $REPLY =~ ^[Yy]$ ]]; then
         echo -e "${YELLOW}Stopping minikube cluster...${NC}"
-        minikube stop || true
+        minikube stop -p "$PROFILE" || true
 
         echo -e "${YELLOW}Deleting minikube cluster...${NC}"
-        minikube delete --purge
+        minikube delete -p "$PROFILE"
 
         echo -e "${GREEN}✓ Minikube cluster deleted${NC}"
     else
@@ -128,8 +131,8 @@ echo ""
 read -p "Do you want to remove minikube kubectl context? (y/N): " -n 1 -r
 echo ""
 if [[ $REPLY =~ ^[Yy]$ ]]; then
-    kubectl config delete-context minikube 2>/dev/null && echo -e "${GREEN}✓ Kubectl context removed${NC}" || echo -e "${YELLOW}Context not found or already removed${NC}"
-    kubectl config delete-cluster minikube 2>/dev/null && echo -e "${GREEN}✓ Kubectl cluster removed${NC}" || echo -e "${YELLOW}Cluster not found or already removed${NC}"
+    kubectl config delete-context "$PROFILE" 2>/dev/null && echo -e "${GREEN}✓ Kubectl context removed${NC}" || echo -e "${YELLOW}Context not found or already removed${NC}"
+    kubectl config delete-cluster "$PROFILE" 2>/dev/null && echo -e "${GREEN}✓ Kubectl cluster removed${NC}" || echo -e "${YELLOW}Cluster not found or already removed${NC}"
 fi
 
 # Optional: Clean up cached images
@@ -145,4 +148,4 @@ echo ""
 echo -e "${GREEN}=== Cleanup Complete ===${NC}"
 echo ""
 echo "To start a fresh minikube cluster, run:"
-echo "  minikube start"
+echo "  ./scripts/setup-minikube.sh"
