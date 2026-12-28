@@ -12,6 +12,9 @@ import type { RenderedNode, RenderedObject, RenderResult } from '@/lib/lynq-engi
 import type { ObservedWorkloads } from './customer-workloads';
 import type { GridEntry, GridMutation, GridResult, SqliteTable } from './sqlite';
 
+/** Ends the first line of `kubectl get <kind> <name> -o yaml`; the terminal shows that line translated. */
+export const RENDERED_NOTE = ' as rendered by Lynq (desired manifest).';
+
 export type Row = Record<string, string>;
 export interface Column {
   name: string;
@@ -578,7 +581,7 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
     }
     const hit = objectsOf(state, kind).find((x) => x.o.name === name);
     if (!hit) return [`Error from server (NotFound): ${(PLURAL.get(kind) ?? kind.toLowerCase())}s "${name}" not found`];
-    return [`# ${hit.o.kind} ${name} as rendered by Lynq (desired manifest).`, ...stringify(hit.o.manifest ?? {}).trimEnd().split('\n')];
+    return [`# ${hit.o.kind} ${name}${RENDERED_NOTE}`, ...stringify(hit.o.manifest ?? {}).trimEnd().split('\n')];
   }
   const out: string[] = [];
   if (output === 'name') {

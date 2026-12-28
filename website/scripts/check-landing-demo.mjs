@@ -200,6 +200,7 @@ const states = (name) => async () => {
   }
   await run('kubectl get deployment hero-test-web -o yaml');
   await output.getByText(/image: nginx:1.28/).waitFor();
+  await output.getByText('# Deployment hero-test-web as Lynq rendered it.').waitFor(); // the translated note replaces the simulator's line
 
   // Delete.
   await run("DELETE FROM customers WHERE id = 'hero-test';");

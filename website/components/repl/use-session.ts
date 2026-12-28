@@ -8,7 +8,7 @@ import { engineFingerprint, engineLoaded, loadEngine, loadSync, type RenderedNod
 import type { ObservedWorkloads } from '@/lib/sim/customer-workloads';
 import { decodeDatabase, encodeDatabase, writePlaygroundCase, type PlaygroundCase } from '@/lib/sim/playground-case';
 import { openSqlite, type GridEntry, type GridMutation, type GridResult, type InspectedTable, type SqliteTable } from '@/lib/sim/sqlite';
-import { initialState, isActive, rowKey, SimStore, type DemoDatasource, type DemoPod, type FileName, type Files, type Row, type Schema, type State, type View } from '@/lib/sim/customers';
+import { initialState, isActive, RENDERED_NOTE, rowKey, SimStore, type DemoDatasource, type DemoPod, type FileName, type Files, type Row, type Schema, type State, type View } from '@/lib/sim/customers';
 import { SESSION_KEY } from './arrival';
 
 interface Line {
@@ -530,8 +530,8 @@ export function useLynqSession({ schema, seed, prerendered, files, presets, rows
         const observed = getObservedWorkloads?.(sim.getSnapshot());
         const out = sim.kubectl(command.split(/\s+/).slice(1), observed, getPods?.());
         if (command !== t) out.push('# watch prints once in this terminal.');
-        // The simulator's "# <Kind> <name> as Lynq rendered it" line is ours: show it translated.
-        const note = /^# (\S+) (\S+) as Lynq rendered it/.exec(out[0] ?? '');
+        // The simulator's "# <Kind> <name> as rendered by Lynq" line is ours: show it translated.
+        const note = out[0]?.endsWith(RENDERED_NOTE) && /^# (\S+) (\S+)/.exec(out[0]);
         if (note) {
           out.shift();
           push('note', observed ? 'Desired manifest rendered by Lynq. Runtime status is shown by kubectl get.' : fmt(m.renderedNote, { kind: note[1], name: note[2] }));
