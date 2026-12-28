@@ -104,6 +104,16 @@ function loadSqlJs(): Promise<SqlJs> {
   return sqlJs;
 }
 
+const backtick = (name: string) => `\`${name.replaceAll('`', '``')}\``;
+/** A name as a visitor would type it: bare, and quoted only when SQLite would not read it otherwise. */
+const typed = (name: string) =>
+  /^[a-z_]\w*$/i.test(name) && !/^(?:check|column|constraint|default|from|group|index|limit|order|primary|references|select|set|table|to|transaction|unique|values|when|where)$/i.test(name) ? name : backtick(name);
+
+/** The statements the topology's clicks type into the terminal. */
+export const selectStatement = (table: string) => `SELECT * FROM ${typed(table)};`;
+export const switchStatement = (m: { table: string; uid: string; activate: string }, id: string, on: boolean) =>
+  `UPDATE ${typed(m.table)} SET ${typed(m.activate)} = ${on ? 'TRUE' : 'FALSE'} WHERE ${typed(m.uid)} = '${id.replaceAll("'", "''")}';`;
+
 const text = (v: SqlValue) => (v === null ? null : v instanceof Uint8Array ? `<${v.length} bytes>` : String(v));
 
 function grid(r: SqlJsResult): string[] {
@@ -433,14 +443,18 @@ export async function openSqlite(rowsSql: string, saved?: Uint8Array, savedCase 
     dump(name) {
       const create = db.exec(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = '${name.replace(/'/g, "''")}'`)[0]?.values[0]?.[0];
       if (typeof create !== 'string') throw new Error(`no table ${name}`);
-      const [r] = db.exec(`SELECT * FROM main.${quoteIdent(name)}`, undefined, { useBigInt: true });
+      // hidden = 0: a generated column takes no value. Backticks quote a name in MySQL and SQLite.
+      const columns = (db.exec(`PRAGMA main.table_xinfo(${quoteIdent(name)})`)[0]?.values ?? []).filter((c) => Number(c[6]) === 0).map((c) => String(c[1]));
+      const [r] = columns.length ? db.exec(`SELECT ${columns.map(quoteIdent).join(', ')} FROM main.${quoteIdent(name)}`, undefined, { useBigInt: true }) : [];
       // Backslashes are doubled for MySQL, where they escape; the file is meant for a MySQL cluster.
       const lit = (v: SqlValue) =>
-        v === null ? 'NULL' : typeof v === 'number' || typeof v === 'bigint' ? String(v) : `'${(text(v) ?? '').replace(/\\/g, '\\\\').replace(/'/g, "''")}'`;
+        v === null ? 'NULL' : typeof v === 'number' || typeof v === 'bigint' ? String(v)
+        : v instanceof Uint8Array ? `X'${Array.from(v, (byte) => byte.toString(16).padStart(2, '0')).join('')}'`
+        : `'${v.replace(/\\/g, '\\\\').replace(/'/g, "''")}'`;
       const values = r ? r.values.map((row) => `  (${row.map(lit).join(', ')})`) : [];
       return [
         `${create};`,
-        ...(values.length ? ['', `INSERT INTO ${name} (${r.columns.join(', ')}) VALUES`, `${values.join(',\n')};`] : []),
+        ...(values.length ? ['', `INSERT INTO ${backtick(name)} (${columns.map(backtick).join(', ')}) VALUES`, `${values.join(',\n')};`] : []),
         '',
       ].join('\n');
     },
