@@ -188,5 +188,6 @@
   "The Dashboard's orphaned resource list includes NetworkPolicies, PodDisruptionBudgets, HorizontalPodAutoscalers and, when all namespaces are shown, Namespaces.": "Dashboard 的孤儿资源列表现在包含 NetworkPolicy、PodDisruptionBudget 和 HorizontalPodAutoscaler。查看所有命名空间时，还包含 Namespace。",
   "The Dashboard shows the name of a managed resource that it cannot read, instead of \"Unknown\".": "对于无法读取的受管资源，Dashboard 显示资源名称，而不是“Unknown”。",
   "In local mode, the Dashboard reads every file when `KUBECONFIG` lists several.": "本地模式下，如果 `KUBECONFIG` 列出了多个文件，Dashboard 全部读取。",
-  "The sample links that Helm prints after installation now point to existing files.": "Helm 在安装后输出的示例链接现在指向实际存在的文件。"
+  "The sample links that Helm prints after installation now point to existing files.": "Helm 在安装后输出的示例链接现在指向实际存在的文件。",
+  "The Helm chart's Dashboard starts. Before, its Pod crashed on start because the container had no command. **If a release already sets `dashboard.enabled=true`, the Dashboard starts running after the upgrade, and it is reachable through its Ingress, `LoadBalancer` or `NodePort` if you configured one. The Dashboard has no login.** Before you upgrade, require authentication through a proxy such as oauth2-proxy, or set `dashboard.enabled=false`.": "使用 Helm Chart 安装的 Dashboard 现在可以正常启动。此前，容器没有指定启动命令，Pod 一启动就崩溃。**如果 release 已经设置了 `dashboard.enabled=true`，升级后 Dashboard 就开始运行；如果配置了 Ingress、`LoadBalancer` 或 `NodePort`，就可以通过它们访问。Dashboard 没有登录功能。** 升级前，请在 Dashboard 前部署 oauth2-proxy 等提供身份验证的代理，或设置 `dashboard.enabled=false`。"
 }
