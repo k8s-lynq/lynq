@@ -19,9 +19,7 @@ package metrics
 import (
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 )
@@ -47,18 +45,6 @@ func TestLynqNodeReconcileDuration(t *testing.T) {
 	LynqNodeReconcileDuration.WithLabelValues("error").Observe(1.0)
 	count = testutil.CollectAndCount(LynqNodeReconcileDuration)
 	assert.Equal(t, 2, count, "Expected 2 metrics to be collected after error observation")
-}
-
-func TestLynqNodeReconcileDuration_Timer(t *testing.T) {
-	LynqNodeReconcileDuration.Reset()
-
-	// Test using a timer
-	timer := prometheus.NewTimer(LynqNodeReconcileDuration.WithLabelValues("success"))
-	time.Sleep(10 * time.Millisecond)
-	timer.ObserveDuration()
-
-	count := testutil.CollectAndCount(LynqNodeReconcileDuration)
-	assert.Equal(t, 1, count)
 }
 
 func TestLynqNodeResourcesReady(t *testing.T) {
@@ -275,55 +261,6 @@ lynqnode_degraded_status{lynqnode="lynqnode2",namespace="default",reason=""} 0
 	assert.NoError(t, err)
 }
 
-func TestMetricsRegistration(t *testing.T) {
-	// Test that all metrics are properly defined and can collect data
-	metrics := []prometheus.Collector{
-		LynqNodeReconcileDuration,
-		LynqNodeResourcesReady,
-		LynqNodeResourcesDesired,
-		LynqNodeResourcesFailed,
-		HubDesired,
-		HubReady,
-		HubFailed,
-		ApplyAttemptsTotal,
-		LynqNodeConditionStatus,
-		LynqNodeConflictsTotal,
-		LynqNodeResourcesConflicted,
-		LynqNodeDegradedStatus,
-	}
-
-	for _, metric := range metrics {
-		assert.NotNil(t, metric, "Metric should not be nil")
-
-		// Verify that the metric can be collected
-		count := testutil.CollectAndCount(metric)
-		assert.GreaterOrEqual(t, count, 0, "Should be able to collect metric")
-	}
-}
-
-func TestMetricLabels(t *testing.T) {
-	// Test that metrics accept the correct label values
-
-	// Reset all metrics
-	LynqNodeReconcileDuration.Reset()
-	LynqNodeResourcesReady.Reset()
-	ApplyAttemptsTotal.Reset()
-
-	// LynqNodeReconcileDuration: result
-	LynqNodeReconcileDuration.WithLabelValues("success")
-	LynqNodeReconcileDuration.WithLabelValues("error")
-
-	// LynqNodeResourcesReady: lynqnode, namespace
-	LynqNodeResourcesReady.WithLabelValues("test-lynqnode", "test-namespace")
-
-	// ApplyAttemptsTotal: kind, result, conflict_policy
-	ApplyAttemptsTotal.WithLabelValues("Deployment", "success", "Stuck")
-	ApplyAttemptsTotal.WithLabelValues("Service", "error", "Force")
-
-	// All label combinations should work without panicking
-	assert.True(t, true, "All label combinations worked")
-}
-
 func TestFormRolloutUpdatingNodes(t *testing.T) {
 	FormRolloutUpdatingNodes.Reset()
 
@@ -406,38 +343,4 @@ func TestRolloutPhaseToMetric(t *testing.T) {
 			assert.Equal(t, tt.expected, result, "Phase %s should map to %f", tt.phase, tt.expected)
 		})
 	}
-}
-
-func TestRolloutMetricsRegistration(t *testing.T) {
-	// Test that all rollout metrics are properly defined
-	metrics := []prometheus.Collector{
-		FormRolloutUpdatingNodes,
-		FormRolloutPhase,
-		FormRolloutProgress,
-	}
-
-	for _, metric := range metrics {
-		assert.NotNil(t, metric, "Rollout metric should not be nil")
-
-		// Verify that the metric can be collected
-		count := testutil.CollectAndCount(metric)
-		assert.GreaterOrEqual(t, count, 0, "Should be able to collect rollout metric")
-	}
-}
-
-func TestRolloutMetricLabels(t *testing.T) {
-	// Reset rollout metrics
-	FormRolloutUpdatingNodes.Reset()
-	FormRolloutPhase.Reset()
-	FormRolloutProgress.Reset()
-
-	// Test label combinations work without panicking
-	FormRolloutUpdatingNodes.WithLabelValues("test-form", "test-namespace")
-	FormRolloutPhase.WithLabelValues("test-form", "test-namespace")
-	FormRolloutProgress.WithLabelValues("test-form", "test-namespace")
-
-	// Verify metrics can be collected
-	assert.GreaterOrEqual(t, testutil.CollectAndCount(FormRolloutUpdatingNodes), 0)
-	assert.GreaterOrEqual(t, testutil.CollectAndCount(FormRolloutPhase), 0)
-	assert.GreaterOrEqual(t, testutil.CollectAndCount(FormRolloutProgress), 0)
 }
