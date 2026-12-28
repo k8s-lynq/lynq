@@ -280,7 +280,7 @@ rules:
     resources: ["jobs", "cronjobs"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["networking.k8s.io"]
-    resources: ["ingresses"]
+    resources: ["ingresses", "networkpolicies"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["policy"]
     resources: ["poddisruptionbudgets"]
@@ -338,6 +338,7 @@ spec:
       containers:
         - name: dashboard
           image: ghcr.io/k8s-lynq/lynq-dashboard:latest
+          command: ["/app/bff-server"]
           args:
             - "-mode"
             - "cluster"
@@ -469,7 +470,7 @@ dashboard:
   enabled: true
   replicaCount: 1
   image:
-    repository: ghcr.io/k8s-lynq/lynq-dashboard
+    repository: k8s-lynq/lynq-dashboard
     tag: latest
     pullPolicy: IfNotPresent
   resources:
