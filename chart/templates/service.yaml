@@ -17,6 +17,7 @@ spec:
   - name: {{ .Values.service.metricsPortName }}
     port: {{ .Values.service.metricsPort }}
     protocol: TCP
-    targetPort: {{ .Values.service.metricsPort }}
+    {{- /* As in webhook/service.yaml. The container's https port is always 8443. */}}
+    targetPort: {{ if and .Values.dashboard.enabled (eq (int .Values.service.metricsPort) 8443) }}https{{ else }}{{ .Values.service.metricsPort }}{{ end }}
   selector:
     {{- include "lynq-operator.selectorLabels" . | nindent 4 }}
