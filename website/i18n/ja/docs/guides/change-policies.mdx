@@ -142,7 +142,7 @@ kubectl get configmap acme-settings -n troubleshoot \
   -o jsonpath='{.metadata.ownerReferences[?(@.kind=="LynqNode")].name}{.metadata.labels.lynq\.sh/node}{"\n"}'
 ```
 
-追跡中のオブジェクトは、名前を変えたり LynqForm から外したりすると、デフォルトでは削除されます。先に[管理中のリソースの名前を変える・外す](#rename-or-remove-a-managed-resource)を確認してください。
+追跡中のオブジェクトは、名前を変えたり LynqForm から外したりすると、デフォルトでは削除されます。先に[管理中のリソースを改名する・外す](#rename-or-remove-a-managed-resource)を確認してください。
 
 **手順4：解決したことを確認する**
 
@@ -164,7 +164,7 @@ kubectl get lynqnodes -A -o json | \
 kubectl get events -A --field-selector reason=ResourceConflict
 ```
 
-## 管理中のリソースの名前を変える・外す [#rename-or-remove-a-managed-resource]
+## 管理中のリソースを改名する・外す [#rename-or-remove-a-managed-resource]
 
 Lynq は、API グループ、kind、Namespace、名前でオブジェクトを識別します。追跡中のオブジェクトが LynqForm からレンダリングされなくなると、Lynq はクラスターにあるオブジェクトの `lynq.sh/deletion-policy` アノテーションを読みます。`Delete`（デフォルト）なら、オブジェクトを削除します。`Retain` なら、オブジェクトを残して[孤立リソースの目印](/docs/concepts/lifecycle#orphan-markers)を付けます。
 

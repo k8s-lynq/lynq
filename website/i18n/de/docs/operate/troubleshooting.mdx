@@ -197,7 +197,7 @@ kubectl get deployment <resource-name> -o yaml | grep -A10 managedFields
 | Ressource umbenennen | Lynq hat das vorhandene Objekt nicht angelegt, und beide sollen bestehen | `nameTemplate` auf einen eindeutigen Wert ändern |
 | Aus der LynqForm entfernen | Lynq hat das vorhandene Objekt nicht angelegt, und es soll unverändert bleiben | Den Block aus der LynqForm löschen |
 
-Lynq verfolgt jedes Objekt mit einer `ownerReference` auf den LynqNode oder dem Label `lynq.sh/node`. Benennst du ein solches Objekt um oder entfernst es aus der LynqForm, löscht Lynq es standardmäßig. Mehr dazu unter [Verwaltete Ressource umbenennen oder entfernen](/docs/guides/change-policies#rename-or-remove-a-managed-resource).
+Hat ein Objekt eine `ownerReference` auf den LynqNode oder das Label `lynq.sh/node`, verfolgt Lynq es. Benennst du ein solches Objekt um oder entfernst es aus der LynqForm, löscht Lynq es standardmäßig. Mehr dazu unter [Verwaltete Ressource umbenennen oder entfernen](/docs/guides/change-policies#rename-or-remove-a-managed-resource).
 
 Hast du eine der Lösungen umgesetzt, löse einen Reconcile aus:
 

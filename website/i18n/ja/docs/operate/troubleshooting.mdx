@@ -197,9 +197,9 @@ kubectl get deployment <resource-name> -o yaml | grep -A10 managedFields
 | リソースの名前を変える | 既存のオブジェクトは Lynq が作ったものではなく、両方とも必要 | `nameTemplate` を重複しない値に変える |
 | LynqForm から外す | 既存のオブジェクトは Lynq が作ったものではなく、そのまま残したい | LynqForm から該当のブロックを削除する |
 
-LynqNode を指す `ownerReference` か `lynq.sh/node` ラベルがあるオブジェクトは、Lynq が追跡しています。名前を変えたり LynqForm から外したりすると、デフォルトでは削除されます。詳しくは[管理中のリソースの名前を変える・外す](/docs/guides/change-policies#rename-or-remove-a-managed-resource)をご覧ください。
+LynqNode を指す `ownerReference` か `lynq.sh/node` ラベルがあるオブジェクトは、Lynq が追跡しています。名前を変えたり LynqForm から外したりすると、デフォルトでは削除されます。詳しくは[管理中のリソースを改名する・外す](/docs/guides/change-policies#rename-or-remove-a-managed-resource)をご覧ください。
 
-どれかを選んだら、リコンサイルを実行します。
+どれかを適用したら、リコンサイルを実行します。
 
 ```bash
 kubectl annotate lynqnode <name> -n lynq-system \

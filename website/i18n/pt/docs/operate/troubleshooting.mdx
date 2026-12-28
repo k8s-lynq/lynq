@@ -199,7 +199,7 @@ kubectl get deployment <resource-name> -o yaml | grep -A10 managedFields
 
 O Lynq rastreia os objetos que têm uma `ownerReference` para o LynqNode ou a label `lynq.sh/node`. Por padrão, renomear um deles ou removê-lo do LynqForm faz o Lynq excluí-lo: veja [Renomear ou remover um recurso gerenciado](/docs/guides/change-policies#rename-or-remove-a-managed-resource).
 
-Depois de escolher uma opção, dispare uma reconciliação:
+Depois de aplicar uma das opções, dispare uma reconciliação:
 
 ```bash
 kubectl annotate lynqnode <name> -n lynq-system \
