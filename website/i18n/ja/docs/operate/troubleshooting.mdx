@@ -2,7 +2,7 @@
 title: "トラブルシューティング"
 seoTitle: "Lynq のトラブルシューティング：同期、Webhook、テンプレート"
 description: "Lynq の問題を症状から調べる方法。TLS のエラー、LynqHub の同期の失敗、LynqNode が作成されない問題、リソースのライフサイクルの問題、パフォーマンスを取り上げます。"
-source: "70f3b8e46638"
+source: "4fd167df8c7a"
 ---
 当てはまる症状の節を開き、診断の手順に沿って調べます。
 
@@ -194,10 +194,12 @@ kubectl get deployment <resource-name> -o yaml | grep -A10 managedFields
 |--------|-------------|--------|
 | リソースを削除する | 今後は Lynq で管理したい | `kubectl delete deployment <name>` |
 | `Force` に切り替える | Lynq に所有権を移したい | LynqForm に `conflictPolicy: Force` を設定する |
-| リソースの名前を変える | 両方のリソースを残したい | `nameTemplate` を重複しない値に変える |
-| LynqForm から外す | 既存のリソースを残し、Lynq での管理をやめたい | LynqForm から該当のブロックを削除する |
+| リソースの名前を変える | 既存のオブジェクトは Lynq が作ったものではなく、両方とも必要 | `nameTemplate` を重複しない値に変える |
+| LynqForm から外す | 既存のオブジェクトは Lynq が作ったものではなく、そのまま残したい | LynqForm から該当のブロックを削除する |
 
-どれかを選んだら、リコンサイルを実行します。
+LynqNode を指す `ownerReference` か `lynq.sh/node` ラベルがあるオブジェクトは、Lynq が追跡しています。名前を変えたり LynqForm から外したりすると、デフォルトでは削除されます。詳しくは[管理中のリソースを改名する・外す](/docs/guides/change-policies#rename-or-remove-a-managed-resource)をご覧ください。
+
+どれかを適用したら、リコンサイルを実行します。
 
 ```bash
 kubectl annotate lynqnode <name> -n lynq-system \

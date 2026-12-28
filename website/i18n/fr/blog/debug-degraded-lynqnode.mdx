@@ -6,7 +6,7 @@ author: Lynq Team
 kind: tutorial
 draft: false
 tags: [troubleshooting, operations]
-source: "d9de02630a79"
+source: "a18004a1cfd1"
 ---
 {/* verified against: Lynq 1.3.1 on kind, Kubernetes v1.34 (scripts/capture/capture.sh, part "troubleshoot") */}
 
@@ -149,7 +149,7 @@ affiche `ResourceFailuresAndConflicts`.
 |---|---|
 | L’ancien objet ne sert plus | Supprimez-le. Lynq crée le sien à la réconciliation suivante |
 | Lynq doit le reprendre | Mettez `conflictPolicy: Force` sur la ressource ; Lynq ne reprend que les champs qu’il définit |
-| Les deux doivent exister | Modifiez `nameTemplate` pour que les noms n’entrent plus en collision |
+| Les deux doivent exister, et Lynq n’a pas créé l’ancien | Modifiez `nameTemplate` pour que les noms n’entrent plus en collision |
 
 </Callout>
 

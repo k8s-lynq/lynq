@@ -2,7 +2,7 @@
 title: "Ciclo de vida de los recursos"
 seoTitle: "Cómo Lynq rastrea y elimina recursos de Kubernetes"
 description: "Cómo gestiona Lynq los recursos por dentro: etiquetas de seguimiento, marcas de huérfano, finalizers, recursos en otros namespaces y filtros de los watches."
-source: "59b3035ab1e2"
+source: "199fa2357951"
 ---
 Lynq sigue los recursos que gestiona con etiquetas, anotaciones, owner references y finalizers. Gracias a ellos sabe qué recursos limpiar, cuáles conservar y cuáles volver a gestionar, aunque estén en otro namespace.
 
@@ -266,12 +266,16 @@ services:
 
 Los recursos se actualizan según su `patchStrategy`. La predeterminada es SSA, que solo cambia los campos que gestiona Lynq.
 
+Si cambias `nameTemplate`, el resultado es otro objeto, y Lynq trata el anterior como si lo hubieras quitado. Para mantener los dos durante el cambio, consulta [Cambiar el nombre de un recurso gestionado o quitarlo](/docs/guides/change-policies#rename-or-remove-a-managed-resource).
+
 ### Quitar recursos [#removing-resources]
 
 Cuando quitas un recurso de la plantilla, Lynq mira su `deletionPolicy`:
 
 - `Delete` (predeterminada): el recurso se elimina del clúster.
 - `Retain`: el recurso se conserva y recibe las marcas de huérfano.
+
+Lynq lee la política en el recurso del clúster, así que pon `Retain` en una actualización y quita el recurso en otra posterior. Consulta [Conservar el objeto y dejar de gestionarlo](/docs/guides/change-policies#keep-the-object-and-stop-managing-it).
 
 ```yaml
 # Before: worker and cache exist alongside web

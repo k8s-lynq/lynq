@@ -265,12 +265,16 @@ services:
 
 Resources are updated according to their `patchStrategy`. The default is SSA, which changes only the fields Lynq manages.
 
+A changed `nameTemplate` renders a different object, so the old one is handled as removed. To run both during the change, see [Rename or Remove a Managed Resource](/docs/guides/change-policies#rename-or-remove-a-managed-resource).
+
 ### Removing Resources
 
 When a resource is removed from the template, Lynq checks its `deletionPolicy`:
 
 - `Delete` (default): the resource is deleted from the cluster.
 - `Retain`: the resource is kept, and orphan markers are added.
+
+Lynq reads the policy from the live resource, so set `Retain` in an earlier update than the removal. See [Keep the Object and Stop Managing It](/docs/guides/change-policies#keep-the-object-and-stop-managing-it).
 
 ```yaml
 # Before: worker and cache exist alongside web

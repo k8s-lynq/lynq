@@ -2,7 +2,7 @@
 title: "문제 해결"
 seoTitle: "Lynq 문제 해결: 동기화, 웹훅, 템플릿 오류"
 description: "TLS 오류, LynqHub 동기화 실패, 만들어지지 않는 LynqNode, 리소스 라이프사이클 문제, 성능 저하까지 증상별로 Lynq 문제를 진단하는 방법."
-source: "70f3b8e46638"
+source: "4fd167df8c7a"
 ---
 증상에 맞는 항목을 찾아 순서대로 진단하세요.
 
@@ -194,8 +194,10 @@ kubectl get deployment <resource-name> -o yaml | grep -A10 managedFields
 |--------|-------------|--------|
 | 리소스 삭제 | 앞으로 Lynq로 관리할 때 | `kubectl delete deployment <name>` |
 | `Force`로 변경 | Lynq가 필드를 넘겨받아야 할 때 | LynqForm에 `conflictPolicy: Force` 지정 |
-| 리소스 이름 변경 | 두 리소스를 모두 쓸 때 | `nameTemplate`을 고유한 값으로 변경 |
-| LynqForm에서 제거 | 기존 리소스를 그대로 두고 Lynq로 관리하지 않을 때 | LynqForm에서 해당 블록 제거 |
+| 리소스 이름 변경 | 기존 객체를 Lynq가 만들지 않았고, 둘 다 있어야 할 때 | `nameTemplate`을 고유한 값으로 변경 |
+| LynqForm에서 제거 | 기존 객체를 Lynq가 만들지 않았고, 그대로 두어야 할 때 | LynqForm에서 해당 블록 제거 |
+
+LynqNode를 가리키는 `ownerReference`나 `lynq.sh/node` 레이블이 있는 객체는 Lynq가 추적하는 객체입니다. 이런 객체는 이름을 바꾸거나 LynqForm에서 제거하면 기본적으로 삭제됩니다. 자세한 내용은 [관리 중인 리소스의 이름을 바꾸거나 제거하기](/docs/guides/change-policies#rename-or-remove-a-managed-resource)를 참고하세요.
 
 조치한 뒤 reconcile을 실행하세요.
 

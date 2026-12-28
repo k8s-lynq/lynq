@@ -2,7 +2,7 @@
 title: "리소스 라이프사이클"
 seoTitle: "Lynq가 Kubernetes 리소스를 추적하고 삭제하는 방식"
 description: "추적 레이블, 고아 표시, finalizer, 다른 네임스페이스의 리소스, watch 조건까지 Lynq가 리소스의 라이프사이클을 관리하는 내부 동작을 설명합니다."
-source: "59b3035ab1e2"
+source: "199fa2357951"
 ---
 Lynq는 레이블, 어노테이션, ownerReference, finalizer로 리소스를 추적합니다. 이 정보로 다른 네임스페이스에 있는 것까지 포함해 리소스를 정리하거나 남겨 두고, 남겨 둔 리소스를 다시 관리합니다.
 
@@ -266,12 +266,16 @@ services:
 
 리소스는 `patchStrategy`에 따라 업데이트합니다. 기본값인 SSA는 Lynq가 관리하는 필드만 바꿉니다.
 
+`nameTemplate`을 바꾸면 다른 객체가 되므로, 이전 객체는 제거한 리소스로 처리합니다. 바꾸는 동안 둘 다 실행하려면 [관리 중인 리소스의 이름을 바꾸거나 제거하기](/docs/guides/change-policies#rename-or-remove-a-managed-resource)를 참고하세요.
+
 ### 리소스 제거 [#removing-resources]
 
 템플릿에서 리소스를 제거하면 Lynq는 `deletionPolicy`를 확인합니다.
 
 - `Delete`(기본값): 클러스터에서 리소스를 삭제합니다.
 - `Retain`: 리소스를 남겨 두고 고아로 표시합니다.
+
+정책은 클러스터에 있는 실제 리소스에서 읽습니다. 따라서 `Retain`은 리소스를 제거하기 전에 별도 업데이트로 먼저 설정하세요. 자세한 내용은 [객체를 남기고 관리만 끝내기](/docs/guides/change-policies#keep-the-object-and-stop-managing-it)를 참고하세요.
 
 ```yaml
 # Before: worker and cache exist alongside web

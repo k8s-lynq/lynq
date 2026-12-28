@@ -2,7 +2,7 @@
 title: "Cycle de vie des ressources"
 seoTitle: "Comment Lynq suit et supprime les ressources Kubernetes"
 description: "Comment Lynq suit ses ressources : labels de suivi, marqueurs de ressource orpheline, finalizers, ressources d’un autre namespace et prédicats des watches."
-source: "59b3035ab1e2"
+source: "199fa2357951"
 ---
 Lynq suit les ressources qu’il gère à l’aide de labels, d’annotations, d’`ownerReferences` et de finalizers. Il s’en sert pour les nettoyer, les conserver ou les reprendre en charge, y compris dans d’autres namespaces.
 
@@ -264,12 +264,16 @@ services:
 
 Les ressources sont mises à jour selon leur `patchStrategy`. Par défaut, SSA : seuls les champs gérés par Lynq changent.
 
+Modifier `nameTemplate` revient à générer un autre objet : Lynq traite donc l’ancien comme une ressource retirée. Pour garder les deux pendant le changement, consultez [Renommer ou retirer une ressource gérée](/docs/guides/change-policies#rename-or-remove-a-managed-resource).
+
 ### Retirer une ressource [#removing-resources]
 
 Quand une ressource est retirée du template, Lynq consulte sa `deletionPolicy` :
 
 - `Delete` (par défaut) : la ressource est supprimée du cluster.
 - `Retain` : la ressource est conservée et marquée comme orpheline.
+
+Lynq lit la politique sur la ressource dans le cluster : passez-la en `Retain` dans une première mise à jour, avant celle qui retire la ressource. Consultez [Garder l’objet et cesser de le gérer](/docs/guides/change-policies#keep-the-object-and-stop-managing-it).
 
 ```yaml
 # Before: worker and cache exist alongside web

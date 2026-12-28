@@ -2,7 +2,7 @@
 title: "修改策略"
 seoTitle: "为运行中的资源修改 Lynq 策略"
 description: "修改策略的操作步骤：防止级联删除、解决冲突，以及为已有资源切换策略。"
-source: "3fd821b94694"
+source: "0c1ba9fb15ea"
 ---
 给运行中的资源修改策略，步骤要按顺序来。本文介绍如何防止资源被级联删除、如何解决冲突，以及如何为已有资源切换策略。
 
@@ -132,8 +132,17 @@ kubectl get configmap acme-settings -n troubleshoot -o yaml --show-managed-field
 |----------|-------------|--------|
 | 删除后由 Lynq 重建 | 资源应归 Lynq 管理 | `kubectl delete configmap acme-settings -n troubleshoot` |
 | 改用 `Force` 策略 | 由 Lynq 接管字段 | 在 LynqForm 中设置 `conflictPolicy: Force` |
-| 给资源改名 | 两个资源都保留，分别管理 | 修改 `nameTemplate`，换一个不重复的名称 |
-| 从 LynqForm 中移除 | 保留已有资源，不再由 Lynq 管理 | 从 LynqForm 中删除该资源的配置 |
+| 给资源改名 | 现有对象不是 Lynq 创建的，且两个都要保留 | 修改 `nameTemplate`，换一个不重复的名称 |
+| 从 LynqForm 中移除 | 现有对象不是 Lynq 创建的，且要保持原样 | 从 LynqForm 中删除该资源的配置 |
+
+Lynq 创建的对象也可能发生冲突：其他字段管理器改动了某个字段。Lynq 跟踪的对象带有指向 LynqNode 的 `ownerReference`，或带有 `lynq.sh/node` 标签。对于被跟踪的对象，下面的命令输出 LynqNode 的名称；对于其他对象，输出空行：
+
+```bash
+kubectl get configmap acme-settings -n troubleshoot \
+  -o jsonpath='{.metadata.ownerReferences[?(@.kind=="LynqNode")].name}{.metadata.labels.lynq\.sh/node}{"\n"}'
+```
+
+对于被跟踪的对象，无论是改名还是从 LynqForm 中移除，Lynq 默认都会删除原对象。请先阅读[重命名或移除受管理的资源](#rename-or-remove-a-managed-resource)。
 
 **第 4 步：确认结果**
 
@@ -154,6 +163,51 @@ kubectl get lynqnodes -A -o json | \
 # Watch for conflict events
 kubectl get events -A --field-selector reason=ResourceConflict
 ```
+
+## 重命名或移除受管理的资源 [#rename-or-remove-a-managed-resource]
+
+Lynq 用 API 组、kind、命名空间和名称来识别对象。如果 LynqForm 不再渲染某个被跟踪的对象，Lynq 会读取集群中该对象的 `lynq.sh/deletion-policy` 注解。`Delete`（默认）会删除对象。`Retain` 会保留对象，并加上[孤儿标记](/docs/concepts/lifecycle#orphan-markers)。
+
+修改 `nameTemplate` 后，渲染出的是另一个对象。策略为 `Delete` 时，Lynq 先请求删除旧对象，再创建新对象，不会等待新对象就绪。只修改 `id` 时，对象保持不变。
+
+### 换用新名称的资源 [#replace-a-resource-under-a-new-name]
+
+要让旧对象一直运行到新对象接手，请先在 LynqForm 中同时声明两者：
+
+1. 添加第二个资源，`id` 和 `nameTemplate` 都与旧的不同。LynqForm 中旧资源的条目保持不变。如果是 Deployment，两者的选择器标签也必须不同。
+2. 等待该 LynqForm 的所有 LynqNode 都更新到新的 generation 并变为 Ready，然后切换流量，例如修改 Service 的选择器。
+3. 移除旧条目。如果其他资源的 `dependIds` 中有旧的 `id`，请在同一次更新中改为新的 `id`。如果 `dependIds` 引用了不存在的 `id`，Webhook 会拒绝该 LynqForm。
+
+Lynq 不会在两个对象之间复制数据。请先自行复制 PersistentVolumeClaim 中的数据，再移除它的条目。
+
+### 保留对象并停止管理 [#keep-the-object-and-stop-managing-it]
+
+移除条目之前，`Retain` 必须先写入集群中的对象。如果在一次更新中同时完成这两步，对象上的注解仍是 `Delete`，Lynq 会删除它。
+
+**第 1 步：为资源设置 `deletionPolicy: Retain`，并应用 LynqForm**
+
+**第 2 步：检查集群中的对象**
+
+每个 LynqNode 的对象，策略都必须是 `Retain`：
+
+```bash
+kubectl get deployment -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,POLICY:.metadata.annotations.lynq\.sh/deletion-policy'
+```
+
+在以下两种情况下，Lynq 不会应用该对象，注解仍为 `Delete`：
+
+- 使用 `conflictPolicy: Stuck` 和 `patchStrategy: apply` 时，只要冲突未解决，整个应用请求都会被拒绝。
+- 设置了 `creationPolicy: Once` 的对象，创建后不会再次应用。
+
+遇到这两种情况时，在 LynqForm 中保留 `Retain`，并为每个注解仍为 `Delete` 的对象手动设置注解：
+
+```bash
+kubectl annotate deployment acme-app -n <namespace> lynq.sh/deletion-policy=Retain --overwrite
+```
+
+**第 3 步：在另一次更新中移除条目**
+
+对象会保留下来，并带有 `lynq.sh/orphaned=true` 标签。
 
 ## 切换策略 [#policy-migration-runbooks]
 

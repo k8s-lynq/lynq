@@ -147,7 +147,7 @@ and a node with both a conflict and a failed resource reports `ResourceFailuresA
 |---|---|
 | The old object is obsolete | Delete it. Lynq creates its own on the next reconcile |
 | Lynq should take it over | Set `conflictPolicy: Force` on the resource; Lynq takes over only the fields it sets |
-| Both should exist | Change `nameTemplate` so the names no longer collide |
+| Both should exist, and Lynq did not create the old one | Change `nameTemplate` so the names no longer collide |
 
 </Callout>
 

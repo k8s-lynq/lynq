@@ -2,7 +2,7 @@
 title: "Solución de problemas"
 seoTitle: "Solucionar problemas de Lynq: hub, webhook, plantillas"
 description: "Diagnostica Lynq por síntoma: errores de TLS, fallos de sincronización del hub, LynqNodes que no se crean, ciclo de vida de los recursos y rendimiento."
-source: "70f3b8e46638"
+source: "4fd167df8c7a"
 ---
 Busca la sección que coincide con lo que ves y sigue sus pasos.
 
@@ -194,10 +194,12 @@ kubectl get deployment <resource-name> -o yaml | grep -A10 managedFields
 |--------|-------------|--------|
 | Eliminar el recurso | Quieres que Lynq lo gestione a partir de ahora | `kubectl delete deployment <name>` |
 | Cambiar a `Force` | Quieres que Lynq pase a ser el propietario | Pon `conflictPolicy: Force` en el LynqForm |
-| Cambiar el nombre | Quieres mantener los dos recursos | Usa en `nameTemplate` un valor único |
-| Quitarlo del LynqForm | Quieres mantener el recurso existente y que Lynq deje de gestionarlo | Borra el bloque del LynqForm |
+| Cambiar el nombre | Lynq no creó el objeto existente y deben existir los dos | Usa en `nameTemplate` un valor único |
+| Quitarlo del LynqForm | Lynq no creó el objeto existente y debe quedarse como está | Borra el bloque del LynqForm |
 
-Después, fuerza una reconciliación:
+Lynq controla los objetos que tienen un `ownerReference` al LynqNode o la etiqueta `lynq.sh/node`. Si cambias el nombre de uno o lo quitas del LynqForm, Lynq lo elimina de forma predeterminada: consulta [Cambiar el nombre de un recurso gestionado o quitarlo](/docs/guides/change-policies#rename-or-remove-a-managed-resource).
+
+Después de elegir y aplicar una opción, fuerza una reconciliación:
 
 ```bash
 kubectl annotate lynqnode <name> -n lynq-system \

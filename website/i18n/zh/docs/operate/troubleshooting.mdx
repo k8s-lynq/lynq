@@ -2,7 +2,7 @@
 title: "故障排查"
 seoTitle: "Lynq 故障排查：同步、Webhook 与模板错误"
 description: "按现象诊断 Lynq 的问题：TLS 错误、LynqHub 同步失败、LynqNode 没有创建、资源生命周期问题和性能问题。"
-source: "70f3b8e46638"
+source: "4fd167df8c7a"
 ---
 找到与你遇到的现象对应的章节，按步骤诊断。
 
@@ -194,8 +194,10 @@ kubectl get deployment <resource-name> -o yaml | grep -A10 managedFields
 |--------|-------------|--------|
 | 删除资源 | 以后由 Lynq 管理 | `kubectl delete deployment <name>` |
 | 改用 `Force` | 由 Lynq 接管 | 编辑 LynqForm，设置 `conflictPolicy: Force` |
-| 重命名资源 | 两个资源都保留 | 把 `nameTemplate` 改为不重复的值 |
-| 从 LynqForm 中移除 | 保留现有资源，Lynq 不再管理 | 从 LynqForm 中删除对应的部分 |
+| 重命名资源 | 现有对象不是 Lynq 创建的，且两个都要保留 | 把 `nameTemplate` 改为不重复的值 |
+| 从 LynqForm 中移除 | 现有对象不是 Lynq 创建的，且要保持原样 | 从 LynqForm 中删除对应的部分 |
+
+带有指向 LynqNode 的 `ownerReference` 或 `lynq.sh/node` 标签的对象由 Lynq 跟踪。改名或移除这类对象，默认都会删除它，详见[重命名或移除受管理的资源](/docs/guides/change-policies#rename-or-remove-a-managed-resource)。
 
 选定方法并处理后，触发一次调谐：
 
