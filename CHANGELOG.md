@@ -55,6 +55,7 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - Topology counts failed LynqNodes for each LynqForm, including when resources are expanded. The Forms list and detail show the total and ready counts published by LynqForm.
 - The LynqNode detail page ignores responses from earlier requests after you navigate to another node.
 - Artifact Hub no longer marks stable Helm chart releases as pre-releases. The chart's description matches the README, and its home page is `https://lynq.sh`.
+- The Helm chart's Dashboard starts. Before, its Pod crashed on start because the container had no command. **If a release already sets `dashboard.enabled=true`, the Dashboard starts running after the upgrade, and it is reachable through its Ingress, `LoadBalancer` or `NodePort` if you configured one. The Dashboard has no login.** Before you upgrade, require authentication through a proxy such as oauth2-proxy, or set `dashboard.enabled=false`.
 - The Dashboard shows Namespace resources and their policies on the LynqForm page and in topology.
 - The Dashboard's orphaned resource list includes NetworkPolicies, PodDisruptionBudgets, HorizontalPodAutoscalers and, when all namespaces are shown, Namespaces.
 - The Dashboard shows the name of a managed resource that it cannot read, instead of "Unknown".

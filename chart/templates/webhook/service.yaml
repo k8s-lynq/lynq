@@ -14,7 +14,8 @@ spec:
   ports:
   - port: 443
     protocol: TCP
-    targetPort: {{ .Values.webhook.port }}
+    {{- /* The Dashboard's pods match the selector too, but have no port of this name. */}}
+    targetPort: {{ if .Values.dashboard.enabled }}webhook-server{{ else }}{{ .Values.webhook.port }}{{ end }}
     name: webhook
   selector:
     {{- include "lynq-operator.selectorLabels" . | nindent 4 }}
