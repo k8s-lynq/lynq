@@ -2,7 +2,7 @@
 title: "Cambiar políticas"
 seoTitle: "Cambiar las políticas de Lynq en recursos existentes"
 description: "Runbooks para trabajar con políticas: evitar la eliminación en cascada, resolver conflictos y cambiar la política de recursos que ya existen."
-source: "91011bb0ea90"
+source: "0c1ba9fb15ea"
 ---
 Cuando cambias una política en recursos que ya están en marcha, el orden de los pasos importa. Estos runbooks explican cómo protegerlos de la eliminación en cascada, resolver conflictos y pasar los recursos existentes de una política a otra.
 
@@ -142,7 +142,7 @@ kubectl get configmap acme-settings -n troubleshoot \
   -o jsonpath='{.metadata.ownerReferences[?(@.kind=="LynqNode")].name}{.metadata.labels.lynq\.sh/node}{"\n"}'
 ```
 
-Si Lynq controla el objeto, cambiarle el nombre o quitarlo del LynqForm lo elimina de forma predeterminada. Lee antes [Cambiar el nombre de un recurso gestionado o quitarlo](#rename-or-remove-a-managed-resource).
+Si Lynq controla el objeto y le cambias el nombre o lo quitas del LynqForm, Lynq lo elimina de forma predeterminada. Lee antes [Cambiar el nombre de un recurso gestionado o quitarlo](#rename-or-remove-a-managed-resource).
 
 **Paso 4: comprueba el resultado**
 
@@ -196,10 +196,10 @@ kubectl get deployment -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:
 
 En dos casos la anotación sigue en `Delete`, porque Lynq no aplica el objeto:
 
-- Con `conflictPolicy: Stuck` y `patchStrategy: apply`, un conflicto sin resolver hace que se rechace todo el apply.
+- Con `conflictPolicy: Stuck` y `patchStrategy: apply`, si queda un conflicto sin resolver, se rechaza la operación completa.
 - Un objeto que ya se creó con `creationPolicy: Once` no se vuelve a aplicar.
 
-En ambos casos, deja `Retain` en el LynqForm y pon la anotación en cada objeto que falte:
+En ambos casos, deja `Retain` en el LynqForm y pon la anotación en cada objeto que siga en `Delete`:
 
 ```bash
 kubectl annotate deployment acme-app -n <namespace> lynq.sh/deletion-policy=Retain --overwrite

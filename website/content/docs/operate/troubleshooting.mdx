@@ -198,7 +198,7 @@ kubectl get deployment <resource-name> -o yaml | grep -A10 managedFields
 
 An object with an `ownerReference` to the LynqNode or a `lynq.sh/node` label is tracked by Lynq. Renaming or removing it deletes it by default: see [Rename or Remove a Managed Resource](/docs/guides/change-policies#rename-or-remove-a-managed-resource).
 
-After you pick one, trigger a reconcile:
+After you apply one of the options, trigger a reconcile:
 
 ```bash
 kubectl annotate lynqnode <name> -n lynq-system \

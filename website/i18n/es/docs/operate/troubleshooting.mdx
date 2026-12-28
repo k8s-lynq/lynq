@@ -2,7 +2,7 @@
 title: "Solución de problemas"
 seoTitle: "Solucionar problemas de Lynq: hub, webhook, plantillas"
 description: "Diagnostica Lynq por síntoma: errores de TLS, fallos de sincronización del hub, LynqNodes que no se crean, ciclo de vida de los recursos y rendimiento."
-source: "eb91ecda2370"
+source: "4fd167df8c7a"
 ---
 Busca la sección que coincide con lo que ves y sigue sus pasos.
 
@@ -199,7 +199,7 @@ kubectl get deployment <resource-name> -o yaml | grep -A10 managedFields
 
 Lynq controla los objetos que tienen un `ownerReference` al LynqNode o la etiqueta `lynq.sh/node`. Si cambias el nombre de uno o lo quitas del LynqForm, Lynq lo elimina de forma predeterminada: consulta [Cambiar el nombre de un recurso gestionado o quitarlo](/docs/guides/change-policies#rename-or-remove-a-managed-resource).
 
-Después, fuerza una reconciliación:
+Después de elegir y aplicar una opción, fuerza una reconciliación:
 
 ```bash
 kubectl annotate lynqnode <name> -n lynq-system \

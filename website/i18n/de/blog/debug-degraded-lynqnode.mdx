@@ -148,7 +148,7 @@ bleibt 0. Hat ein Node sowohl einen Konflikt als auch eine fehlgeschlagene Resso
 
 | Wenn … | Dann |
 |---|---|
-| das alte Objekt niemand mehr braucht | Lösche es. Lynq legt beim nächsten Reconcile sein eigenes an |
+| niemand das alte Objekt mehr braucht | Lösche es. Lynq legt beim nächsten Reconcile sein eigenes an |
 | Lynq es übernehmen soll | Setze `conflictPolicy: Force` an der Ressource. Lynq übernimmt nur die Felder, die es selbst setzt |
 | beide bleiben sollen und Lynq das alte nicht angelegt hat | Ändere `nameTemplate`, damit die Namen nicht mehr kollidieren |
 

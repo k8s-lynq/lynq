@@ -2,7 +2,7 @@
 title: "Changer de politique"
 seoTitle: "Changer les politiques Lynq de ressources existantes"
 description: "Runbooks pour les politiques Lynq : protéger les ressources d’une suppression en cascade, résoudre un conflit et passer d’une politique à une autre."
-source: "91011bb0ea90"
+source: "0c1ba9fb15ea"
 ---
 Changer une politique sur des ressources déjà en place demande de suivre les étapes dans l’ordre. Ces runbooks expliquent comment protéger les ressources d’une suppression en cascade, résoudre un conflit et modifier les politiques de ressources existantes.
 
@@ -166,9 +166,9 @@ kubectl get events -A --field-selector reason=ResourceConflict
 
 ## Renommer ou retirer une ressource gérée [#rename-or-remove-a-managed-resource]
 
-Lynq identifie un objet par son groupe d’API, son kind, son namespace et son nom. Quand un LynqForm ne génère plus un objet suivi, Lynq lit l’annotation `lynq.sh/deletion-policy` de l’objet dans le cluster. Avec `Delete` (par défaut), il supprime l’objet. Avec `Retain`, il le conserve et lui ajoute des [marqueurs de ressource orpheline](/docs/concepts/lifecycle#orphan-markers).
+Lynq identifie un objet par son groupe d’API, son kind, son namespace et son nom. Quand un LynqForm ne génère plus un objet suivi par Lynq, celui-ci lit l’annotation `lynq.sh/deletion-policy` de l’objet dans le cluster. Avec `Delete` (par défaut), il supprime l’objet. Avec `Retain`, il le conserve et lui ajoute des [marqueurs de ressource orpheline](/docs/concepts/lifecycle#orphan-markers).
 
-Un `nameTemplate` modifié donne un autre objet. Avec `Delete`, Lynq demande d’abord la suppression de l’ancien objet, puis crée le nouveau. Il n’attend pas que le nouveau soit Ready. Si vous ne changez que l’`id`, l’objet reste en place.
+Modifier `nameTemplate` revient à générer un autre objet. Avec `Delete`, Lynq demande d’abord la suppression de l’ancien objet, puis crée le nouveau. Il n’attend pas que le nouveau soit Ready. Si vous ne changez que l’`id`, l’objet reste en place.
 
 ### Remplacer une ressource sous un nouveau nom [#replace-a-resource-under-a-new-name]
 
@@ -199,7 +199,7 @@ Dans deux cas, l’annotation reste à `Delete`, car Lynq n’applique pas l’o
 - Avec `conflictPolicy: Stuck` et `patchStrategy: apply`, un conflit non résolu fait rejeter tout l’apply.
 - Un objet déjà créé avec `creationPolicy: Once` n’est pas réappliqué.
 
-Dans les deux cas, gardez `Retain` dans le LynqForm et ajoutez l’annotation à chaque objet restant :
+Dans les deux cas, gardez `Retain` dans le LynqForm et passez l’annotation à `Retain` sur chaque objet encore à `Delete` :
 
 ```bash
 kubectl annotate deployment acme-app -n <namespace> lynq.sh/deletion-policy=Retain --overwrite

@@ -264,7 +264,7 @@ services:
 
 资源按各自的 `patchStrategy` 更新。默认是 SSA，只改动 Lynq 管理的字段。
 
-修改 `nameTemplate` 后渲染出的是另一个对象，旧对象按已移除处理。如需在切换期间让两者同时运行，见[重命名或移除受管理的资源](/docs/guides/change-policies#rename-or-remove-a-managed-resource)。
+修改 `nameTemplate` 后渲染出的是另一个对象，旧对象则按已移除的资源处理。如需在切换期间让两者同时运行，见[重命名或移除受管理的资源](/docs/guides/change-policies#rename-or-remove-a-managed-resource)。
 
 ### 移除资源 [#removing-resources]
 
@@ -273,7 +273,7 @@ services:
 - `Delete`（默认）：从集群中删除资源。
 - `Retain`：保留资源，并加上孤儿标记。
 
-Lynq 从集群中的实际资源读取策略，因此要先用一次更新设置 `Retain`，再移除资源。见[保留对象并停止管理](/docs/guides/change-policies#keep-the-object-and-stop-managing-it)。
+Lynq 从集群中的实际资源读取策略，因此要先在一次更新中设置 `Retain`，再在之后的更新中移除资源。见[保留对象并停止管理](/docs/guides/change-policies#keep-the-object-and-stop-managing-it)。
 
 ```yaml
 # Before: worker and cache exist alongside web

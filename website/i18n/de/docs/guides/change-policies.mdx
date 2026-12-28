@@ -2,7 +2,7 @@
 title: "Policies ändern"
 seoTitle: "Lynq-Policies im laufenden Betrieb ändern"
 description: "Runbooks für Policies im laufenden Betrieb: Ressourcen vor kaskadierendem Löschen schützen, Konflikte lösen, auf andere Policies umstellen."
-source: "91011bb0ea90"
+source: "0c1ba9fb15ea"
 ---
 Wer Policies laufender Ressourcen ändert, muss eine bestimmte Reihenfolge einhalten. Die Runbooks auf dieser Seite schützen Ressourcen vor kaskadierendem Löschen, lösen Konflikte und stellen bestehende Ressourcen auf andere Policies um.
 
@@ -172,7 +172,7 @@ Ein geändertes `nameTemplate` ergibt ein anderes Objekt. Bei `Delete` fordert L
 
 ### Ressource durch eine mit neuem Namen ersetzen [#replace-a-resource-under-a-new-name]
 
-Soll das alte Objekt laufen, bis das neue übernimmt, deklariere eine Zeit lang beide:
+Soll das alte Objekt weiterlaufen, bis das neue übernimmt, deklariere eine Zeit lang beide:
 
 1. Füge eine zweite Ressource mit anderer `id` und anderem `nameTemplate` hinzu. Den alten Eintrag lässt du unverändert. Zwei Deployments brauchen außerdem unterschiedliche Selector-Labels.
 2. Warte, bis alle LynqNodes der LynqForm mit der neuen Generation Ready sind. Leite dann den Traffic um, zum Beispiel über den Selector eines Service.
@@ -188,7 +188,7 @@ Lynq kopiert keine Daten zwischen den beiden Objekten. Den Inhalt eines Persiste
 
 **Schritt 2: Prüfe die Objekte im Cluster**
 
-Beim Objekt jedes LynqNodes muss die Policy `Retain` sein:
+In der Spalte `POLICY` muss beim Objekt jedes LynqNodes `Retain` stehen:
 
 ```bash
 kubectl get deployment -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,POLICY:.metadata.annotations.lynq\.sh/deletion-policy'
@@ -199,7 +199,7 @@ In zwei Fällen bleibt die Annotation auf `Delete`, weil Lynq das Objekt nicht a
 - Mit `conflictPolicy: Stuck` und `patchStrategy: apply` wird bei einem ungelösten Konflikt das gesamte Apply abgelehnt.
 - Ein Objekt, das mit `creationPolicy: Once` bereits angelegt wurde, wendet Lynq nicht neu an.
 
-Lass in beiden Fällen `Retain` in der LynqForm stehen und setze die Annotation an jedem übrigen Objekt:
+Lass in beiden Fällen `Retain` in der LynqForm stehen und setze die Annotation an jedem Objekt, an dem noch `Delete` steht:
 
 ```bash
 kubectl annotate deployment acme-app -n <namespace> lynq.sh/deletion-policy=Retain --overwrite

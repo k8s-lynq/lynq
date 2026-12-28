@@ -2,7 +2,7 @@
 title: "Fehlerbehebung"
 seoTitle: "Lynq-Fehler beheben: Sync, Webhook und Templates"
 description: "Lynq-Probleme nach Symptom eingrenzen: TLS-Fehler, fehlgeschlagene Hub-Syncs, LynqNodes ohne Ressourcen, Probleme beim Anlegen und Löschen, Performance."
-source: "eb91ecda2370"
+source: "4fd167df8c7a"
 ---
 Such den Abschnitt, der zu deinem Problem passt, und geh seine Schritte durch.
 
@@ -197,9 +197,9 @@ kubectl get deployment <resource-name> -o yaml | grep -A10 managedFields
 | Ressource umbenennen | Lynq hat das vorhandene Objekt nicht angelegt, und beide sollen bestehen | `nameTemplate` auf einen eindeutigen Wert ändern |
 | Aus der LynqForm entfernen | Lynq hat das vorhandene Objekt nicht angelegt, und es soll unverändert bleiben | Den Block aus der LynqForm löschen |
 
-Ein Objekt mit einer `ownerReference` auf den LynqNode oder dem Label `lynq.sh/node` wird von Lynq verfolgt. Benennst du es um oder entfernst es aus der LynqForm, löscht Lynq es standardmäßig. Mehr dazu unter [Verwaltete Ressource umbenennen oder entfernen](/docs/guides/change-policies#rename-or-remove-a-managed-resource).
+Lynq verfolgt jedes Objekt mit einer `ownerReference` auf den LynqNode oder dem Label `lynq.sh/node`. Benennst du ein solches Objekt um oder entfernst es aus der LynqForm, löscht Lynq es standardmäßig. Mehr dazu unter [Verwaltete Ressource umbenennen oder entfernen](/docs/guides/change-policies#rename-or-remove-a-managed-resource).
 
-Löse danach einen Reconcile aus:
+Hast du eine der Lösungen umgesetzt, löse einen Reconcile aus:
 
 ```bash
 kubectl annotate lynqnode <name> -n lynq-system \

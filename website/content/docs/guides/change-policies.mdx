@@ -198,7 +198,7 @@ In two cases the annotation stays `Delete`, because Lynq does not apply the obje
 - With `conflictPolicy: Stuck` and `patchStrategy: apply`, an unresolved conflict rejects the whole apply.
 - An object that `creationPolicy: Once` already created is not applied again.
 
-In both cases, keep `Retain` in the form and set the annotation on each remaining object:
+In both cases, keep `Retain` in the form and set the annotation on each object that still has `Delete`:
 
 ```bash
 kubectl annotate deployment acme-app -n <namespace> lynq.sh/deletion-policy=Retain --overwrite

@@ -2,7 +2,7 @@
 title: "Como mudar políticas"
 seoTitle: "Como mudar políticas do Lynq em recursos existentes"
 description: "Runbooks para proteger recursos da exclusão em cascata, resolver conflitos e migrar de uma política para outra."
-source: "91011bb0ea90"
+source: "0c1ba9fb15ea"
 ---
 Para mudar a política de recursos que já estão rodando, a ordem dos passos importa. Os runbooks abaixo mostram como proteger recursos da exclusão em cascata, resolver conflitos e migrar as políticas de recursos existentes.
 
@@ -178,7 +178,7 @@ Para o objeto antigo continuar rodando até o novo assumir, declare os dois por 
 2. Espere todos os LynqNodes do LynqForm ficarem Ready com a nova geração e então mova o tráfego, por exemplo mudando o seletor de um Service.
 3. Remova a entrada antiga. Se outro recurso cita o `id` antigo em `dependIds`, troque pelo novo na mesma atualização. O webhook rejeita um LynqForm que depende de um `id` inexistente.
 
-O Lynq não copia dados entre os dois objetos. Copie você o conteúdo de um PersistentVolumeClaim antes de remover a entrada dele.
+O Lynq não copia dados entre os dois objetos. Se for um PersistentVolumeClaim, copie o conteúdo por conta própria antes de remover a entrada dele.
 
 ### Manter o objeto e deixar de gerenciá-lo [#keep-the-object-and-stop-managing-it]
 
@@ -199,7 +199,7 @@ Em dois casos a annotation continua `Delete`, porque o Lynq não aplica o objeto
 - Com `conflictPolicy: Stuck` e `patchStrategy: apply`, um conflito não resolvido faz o apply inteiro ser rejeitado.
 - Um objeto que já foi criado com `creationPolicy: Once` não é reaplicado.
 
-Nos dois casos, mantenha `Retain` no LynqForm e defina a annotation em cada objeto restante:
+Nos dois casos, mantenha `Retain` no LynqForm e defina a annotation em cada objeto que ainda está com `Delete`:
 
 ```bash
 kubectl annotate deployment acme-app -n <namespace> lynq.sh/deletion-policy=Retain --overwrite
