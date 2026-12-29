@@ -205,7 +205,8 @@ export function RadialClusterView({
   const containerRef = useRef<HTMLDivElement>(null)
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null)
   const tooltipRef = useRef<HTMLDivElement>(null)
-  const lastFitOuterR = useRef<number | null>(null)
+  const lastFit = useRef('')
+  const hoveredNodeId = useRef<string | null>(null)
   const lastPanTarget = useRef('')
   const onNodeClickRef = useRef(onNodeClick)
   const prefersReducedMotion = useRef(
@@ -253,7 +254,7 @@ export function RadialClusterView({
 
   // ── Zoom behavior ────────────────────────
   // Re-attach event listener on resize, but only set initial transform once.
-  // Re-fit (animated) whenever outerR changes — handles both resize and resource toggle.
+  // Re-fit (animated) whenever the view or outerR changes — handles both resize and resource toggle.
   useEffect(() => {
     const svg = svgRef.current
     const g = gRef.current
@@ -268,8 +269,9 @@ export function RadialClusterView({
     zoomRef.current = zoom
     select(svg).call(zoom)
 
-    if (layoutResult && width > 50 && height > 50 && layoutResult.outerR !== lastFitOuterR.current) {
-      lastFitOuterR.current = layoutResult.outerR
+    const fit = [width, height, layoutResult?.outerR].join()
+    if (layoutResult && width > 50 && height > 50 && fit !== lastFit.current) {
+      lastFit.current = fit
       const fitScale = Math.min(
         0.95,
         Math.max(0.1, (Math.min(width, height) / 2 - 10) / layoutResult.outerR)
@@ -340,7 +342,10 @@ export function RadialClusterView({
       .attr('tabindex', '0')
       .attr('aria-label', (d) => `${d.data.nodeType} ${d.data.name}`)
       .on('click', (_event, d) => onNodeClickRef.current(d.data._original))
-      .on('mouseenter', (event, d) => showTooltip(event, d, tooltipRef.current, containerRef.current))
+      .on('mouseenter', (event, d) => {
+        hoveredNodeId.current = d.data.id
+        showTooltip(event, d, tooltipRef.current, containerRef.current)
+      })
       .on('mouseleave', () => hideTooltip(tooltipRef.current))
       .on('keydown', (event, d) => {
         if (event.key === 'Enter' || event.key === ' ') onNodeClickRef.current(d.data._original)
@@ -359,6 +364,11 @@ export function RadialClusterView({
     nodeMerge.transition().duration(reduced ? 0 : 400)
       .attr('transform', (d) => `translate(${d.px},${d.py}) scale(1)`)
       .attr('opacity', (d) => nodeOpacity(d.data.id, d.data.nodeType, highlightedNodeIds, highlightMode))
+
+    // A removed node sends no mouseleave when it goes without the animation
+    nodeSel.exit<typeof nodes[0]>()
+      .filter((d) => d.data.id === hoveredNodeId.current)
+      .each(() => hideTooltip(tooltipRef.current))
 
     nodeSel.exit()
       .transition().duration(reduced ? 0 : 180)

@@ -1090,7 +1090,7 @@ function EventsTab({ node }: { node: TopologyNode }) {
       )}
 
       {/* Loading state */}
-      {loading && events.length === 0 && (
+      {loading && filteredEvents.length === 0 && (
         <div className="flex items-center justify-center py-8">
           <IconLoader2
             size={24}
@@ -1100,7 +1100,7 @@ function EventsTab({ node }: { node: TopologyNode }) {
       )}
 
       {/* Empty state */}
-      {!loading && events.length === 0 && !error && (
+      {!loading && filteredEvents.length === 0 && !error && (
         <div className="text-center py-8">
           <IconActivity
             size={32}
