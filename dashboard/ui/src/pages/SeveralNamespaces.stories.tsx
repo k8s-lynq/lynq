@@ -120,9 +120,9 @@ export const SearchResultsWithTheSameName: Story = {
     const dialog = within(await within(document.body).findByRole('dialog'))
     await userEvent.type(dialog.getByRole('combobox'), 'web')
     const selected = () => dialog.getAllByRole('option').map((option) => option.getAttribute('aria-selected'))
-    await waitFor(() => expect(selected()).toEqual(['true', 'false', 'false', 'false']))
+    await waitFor(() => expect(selected()).toEqual(['true', 'false', 'false', 'false', 'false', 'false'])) // 2 hubs, 2 forms, 2 nodes
     await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}')
-    await waitFor(() => expect(selected()).toEqual(['false', 'false', 'false', 'true']))
+    await waitFor(() => expect(selected()).toEqual(['false', 'false', 'false', 'true', 'false', 'false']))
   },
 }
 

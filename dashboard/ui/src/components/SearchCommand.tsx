@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useMemo, useState, useCallback } from "react"
+import { defaultFilter } from "cmdk"
 import { useNavigate } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import {
@@ -24,7 +25,7 @@ import {
 import { useHubs } from "@/contexts/HubContext"
 import { useForms } from "@/contexts/FormContext"
 import { useNodes } from "@/contexts/NodeContext"
-import type { ResourceStatus } from "@/types/lynq"
+import type { LynqNode, ResourceStatus } from "@/types/lynq"
 
 const STATUS_ICONS: Record<ResourceStatus, React.ReactNode> = {
   ready: <IconCircleCheck size={12} className="text-emerald-500" />,
@@ -44,20 +45,43 @@ function getStatus(conditions?: { type: string; status: string }[]): ResourceSta
   return "pending"
 }
 
+const nodeValue = (node: LynqNode) => `${node.metadata.name} ${node.metadata.namespace} node`
+
 export function SearchCommand() {
   const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState("")
   const navigate = useNavigate()
   const { t } = useTranslation()
 
-  const { hubs } = useHubs()
-  const { forms } = useForms()
-  const { nodes } = useNodes()
+  const { hubs, loading: hubsLoading, fetchHubs } = useHubs()
+  const { forms, loading: formsLoading, fetchForms } = useForms()
+  const { nodes, loading: nodesLoading, fetchNodes } = useNodes()
+  const loading = hubsLoading || formsLoading || nodesLoading
+
+  // The detail and topology pages do not load the lists.
+  useEffect(() => {
+    if (!open) return
+    fetchHubs()
+    fetchForms()
+    fetchNodes()
+  }, [open, fetchHubs, fetchForms, fetchNodes])
+
+  // Only 20 nodes are drawn, so pick the best matches of all nodes here: cmdk filters what is drawn.
+  const matchingNodes = useMemo(() => {
+    if (!search) return nodes
+    return nodes
+      .map((node) => ({ node, score: defaultFilter(nodeValue(node), search) }))
+      .filter(({ score }) => score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map(({ node }) => node)
+  }, [nodes, search])
 
   // Global keyboard shortcut
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
+        setSearch("")
         setOpen((open) => !open)
       }
     }
@@ -73,9 +97,9 @@ export function SearchCommand() {
 
   return (
     <CommandDialog open={open} onOpenChange={setOpen}>
-      <CommandInput placeholder={t('search.searchHubsFormsNodes')} />
+      <CommandInput value={search} onValueChange={setSearch} placeholder={t('search.searchHubsFormsNodes')} />
       <CommandList>
-        <CommandEmpty>{t('search.noResults')}</CommandEmpty>
+        <CommandEmpty>{loading ? t('common.loading') : t('search.noResults')}</CommandEmpty>
 
         {/* Quick Navigation */}
         <CommandGroup heading={t('search.navigation')}>
@@ -168,14 +192,14 @@ export function SearchCommand() {
         )}
 
         {/* Nodes */}
-        {nodes.length > 0 && (
+        {matchingNodes.length > 0 && (
           <CommandGroup heading={t('nav.nodes')}>
-            {nodes.slice(0, 20).map((node) => {
+            {matchingNodes.slice(0, 20).map((node) => {
               const status = getStatus(node.status?.conditions)
               return (
                 <CommandItem
                   key={`node-${node.metadata.namespace}-${node.metadata.name}`}
-                  value={`${node.metadata.name} ${node.metadata.namespace} node`}
+                  value={nodeValue(node)}
                   onSelect={() =>
                     runCommand(() =>
                       navigate(`/nodes/${node.metadata.name}?namespace=${node.metadata.namespace}`)
@@ -191,12 +215,13 @@ export function SearchCommand() {
                 </CommandItem>
               )
             })}
-            {nodes.length > 20 && (
+            {matchingNodes.length > 20 && (
               <CommandItem
+                forceMount
                 onSelect={() => runCommand(() => navigate("/nodes"))}
               >
                 <span className="text-muted-foreground">
-                  {t('search.moreNodes', { count: nodes.length - 20 })}
+                  {t('search.moreNodes', { count: matchingNodes.length - 20 })}
                 </span>
               </CommandItem>
             )}
