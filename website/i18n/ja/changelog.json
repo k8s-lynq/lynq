@@ -193,5 +193,8 @@
   "The Dashboard shows each LynqNode's UID and finds LynqNodes by UID on the Nodes page. The LynqHub page lists its `extraValueMappings`.": "ダッシュボードの LynqNode ページに各 LynqNode の UID が表示され、UID で検索できるようになりました。LynqHub のページには `extraValueMappings` が表示されるようになりました。",
   "The Dashboard opens the right LynqHub when several namespaces have one with the same name. Its search lists a LynqHub and a LynqForm with the same name as separate results.": "複数の Namespace に同名の LynqHub があっても、ダッシュボードで選択した LynqHub が開くようになりました。検索では、同名の LynqHub と LynqForm を別々の結果として表示するようになりました。",
   "With several LynqHubs, Topology no longer draws an extra hub named `root`. LynqNode names in Topology are no longer upside down.": "LynqHub が複数ある場合に、トポロジーに `root` という余分なハブが表示されなくなりました。トポロジーで LynqNode の名前が上下逆さまに表示される問題も修正しました。",
-  "Dashboard colors follow the theme selected in the Dashboard, not the operating system's setting.": "ダッシュボードの配色が、OS の設定ではなく、ダッシュボードで選択したテーマに従うようになりました。"
+  "Dashboard colors follow the theme selected in the Dashboard, not the operating system's setting.": "ダッシュボードの配色が、OS の設定ではなく、ダッシュボードで選択したテーマに従うようになりました。",
+  "Lynq cleans up a resource removed from a LynqForm even if the LynqNode status does not list the resource yet. Before, the resource could stay in the cluster.": "LynqForm から取り除いたリソースを、LynqNode のステータスにまだ記録されていなくても、Lynq が片付けるようになりました。以前はクラスターに残ることがありました。",
+  "The LynqHub no longer records a LynqNode's rollout as complete from the `Ready` condition of the previous revision.": "LynqHub が、前のリビジョンの `Ready` コンディションをもとに LynqNode のロールアウトを完了として記録することはなくなりました。",
+  "Deleting a LynqHub no longer leaves behind a resource that has the same kind and name as a `deletionPolicy: Retain` resource in another namespace.": "LynqHub を削除したときに、リソースが片付けられずに残ることがある問題を修正しました。別の Namespace に、種類と名前が同じ `deletionPolicy: Retain` のリソースがあると起きていました。"
 }

@@ -126,6 +126,9 @@ removes what a LynqForm no longer names. Code: `internal/apply/ssa.go`, `reconci
   references. It adds `lynq.sh/orphaned: "true"`, `lynq.sh/orphaned-at` and `lynq.sh/orphaned-reason`
   (`RemovedFromTemplate` or `LynqNodeDeleted`). Adding the resource back to the LynqForm removes
   the markers.
+- `status.appliedResources` is written in batches, so the stored list can miss resources that were
+  just applied. The readiness tracker keeps the list each reconcile last published, and orphan
+  detection uses both. Guard: `TestCleanup_ResourceDroppedBeforeItsStatusIsWritten`.
 - A failed cleanup keeps its key, emits `OrphanCleanupFailed` and is retried on the next reconcile.
   Cleanup uses the recorded API version. Legacy keys fall back to `getAPIVersionForKind`.
 - Deleting a LynqNode cleans up the current resources and retries any pending orphans from
@@ -155,6 +158,9 @@ unchanged status serialize differently closes a loop that never ends.
   immediate conflict retries. A newer publish for the same node replaces the fields it publishes
   and gives the merged update a fresh retry budget.
   A `NotFound` response from the read or write drops the update.
+- A flush can fall between two publishes of one reconcile. Publish `observedGeneration` after the
+  conditions: with the previous `Ready=True` it would make the hub record the rollout as complete.
+  Guard: `TestStatus_NewGenerationIsNeverPairedWithTheOldReady`.
 - After the reconcilers stop, the manager flushes the remaining updates once with an uncached
   reader. Deletion discards queued updates and suppresses retries and metric publication from
   an in-flight batch before removing its series.

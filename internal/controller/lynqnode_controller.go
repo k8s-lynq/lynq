@@ -1124,7 +1124,7 @@ func (r *LynqNodeReconciler) cleanupLynqNodeResources(ctx context.Context, node 
 		}
 	}
 
-	previousKeys := renderTemplateKeys(node, node.Status.AppliedResources)
+	previousKeys := renderTemplateKeys(node, r.readyTracker.withAppliedKeys(node.UID, node.Status.AppliedResources))
 	for _, key := range r.findOrphanedResources(previousKeys, currentKeys) {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -1764,7 +1764,7 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 	}
 
 	// Detect and cleanup orphaned resources
-	previousKeys := renderTemplateKeys(node, node.Status.AppliedResources)
+	previousKeys := renderTemplateKeys(node, r.readyTracker.withAppliedKeys(node.UID, node.Status.AppliedResources))
 	currentKeys := r.buildAppliedResourceKeys(ctx, node, vars, previousKeys)
 	orphanedKeys := r.findOrphanedResources(previousKeys, currentKeys)
 
@@ -1837,6 +1837,7 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 	}
 	appliedResourceKeys = append(appliedResourceKeys, pendingOrphanKeys...)
 	sort.Strings(appliedResourceKeys)
+	r.readyTracker.recordAppliedKeys(node.UID, client.ObjectKeyFromObject(node), appliedResourceKeys)
 
 	// Calculate complete status using centralized logic
 	statusUpdate := r.calculateLynqNodeStatus(
@@ -1863,10 +1864,6 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 		applyHookVerdictToStatus(statusUpdate, hookVerdict)
 	}
 
-	// Update ObservedGeneration to mark this generation as reconciled
-	// This is critical to prevent repeated full reconciles
-	r.StatusManager.PublishObservedGeneration(node, node.Generation)
-
 	// Publish all status fields at once through StatusManager
 	r.StatusManager.PublishResourceCounts(node, statusUpdate.ReadyResources, statusUpdate.FailedResources, statusUpdate.DesiredResources, statusUpdate.ConflictedResources)
 	r.StatusManager.PublishAppliedResources(node, statusUpdate.AppliedResources)
@@ -1885,6 +1882,10 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 			r.StatusManager.PublishDegradedCondition(node, statusUpdate.IsDegraded, cond.Reason, cond.Message)
 		}
 	}
+
+	// After the conditions: a flush in between must not store this generation with the Ready
+	// condition of the previous one, which the hub would record as a completed rollout.
+	r.StatusManager.PublishObservedGeneration(node, node.Generation)
 
 	// Find degraded reason for metrics
 	var degradedReason string
@@ -1927,7 +1928,6 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 // hook holds the revision back.
 func (r *LynqNodeReconciler) publishHookHold(node *lynqv1.LynqNode, verdict applyHookVerdict, startTime time.Time) (ctrl.Result, error) {
 	update := hookOnlyStatus(node, verdict)
-	r.StatusManager.PublishObservedGeneration(node, node.Generation)
 	degradedReason := ""
 	for _, cond := range update.Conditions {
 		switch cond.Type {
@@ -1942,6 +1942,8 @@ func (r *LynqNodeReconciler) publishHookHold(node *lynqv1.LynqNode, verdict appl
 			}
 		}
 	}
+	// After the conditions, as in reconcileSpec.
+	r.StatusManager.PublishObservedGeneration(node, node.Generation)
 	r.StatusManager.PublishMetrics(node, update.ReadyResources, update.FailedResources, update.DesiredResources, 0,
 		update.Conditions, update.IsDegraded, degradedReason)
 

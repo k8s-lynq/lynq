@@ -349,6 +349,10 @@ func TestCleanupRetainResources(t *testing.T) {
 			}},
 		}
 	}
+	elsewhere := resource("deleted-here-retained-elsewhere", lynqv1.DeletionPolicyRetain)
+	elsewhere.TargetNamespace = "elsewhere"
+	namedInSpec := resource("", lynqv1.DeletionPolicyRetain)
+	namedInSpec.Spec.SetName("{{ .uid }}-named-in-spec")
 	node := func(name, hub string, resources ...lynqv1.TResource) *lynqv1.LynqNode {
 		return &lynqv1.LynqNode{
 			ObjectMeta: metav1.ObjectMeta{
@@ -377,12 +381,15 @@ func TestCleanupRetainResources(t *testing.T) {
 			resource("missing", lynqv1.DeletionPolicyRetain), // skipped, and the ones after it still run
 			resource("retained", lynqv1.DeletionPolicyRetain),
 			resource("shared", lynqv1.DeletionPolicyRetain),
-			resource("deleted", lynqv1.DeletionPolicyDelete)),
+			resource("deleted", lynqv1.DeletionPolicyDelete),
+			resource("deleted-here-retained-elsewhere", lynqv1.DeletionPolicyDelete), elsewhere, namedInSpec),
 		node("node2", hub.Name, resource("retained2", lynqv1.DeletionPolicyRetain)),
 		node("node3", "other-hub", resource("other-hub", lynqv1.DeletionPolicyRetain)),
 		configMap("retained", "node1"),
 		configMap("shared", "node1", "someone-else"),
 		configMap("deleted", "node1"),
+		configMap("deleted-here-retained-elsewhere", "node1"),
+		configMap("node1-named-in-spec", "node1"),
 		configMap("retained2", "node2"),
 		configMap("other-hub", "node3"),
 	).Build()
@@ -396,7 +403,10 @@ func TestCleanupRetainResources(t *testing.T) {
 		"shared":    {"someone-else"},
 		"deleted":   {"node1"},
 		"retained2": nil,
-		"other-hub": {"node3"},
+		// Same name, other namespace: not the retained object.
+		"deleted-here-retained-elsewhere": {"node1"},
+		"node1-named-in-spec":             nil,
+		"other-hub":                       {"node3"},
 	} {
 		cm := &corev1.ConfigMap{}
 		require.NoError(t, fakeClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, cm))
@@ -406,7 +416,7 @@ func TestCleanupRetainResources(t *testing.T) {
 		}
 		assert.Equal(t, want, owners, name)
 	}
-	require.Len(t, recorder.Events, 3, "one event per detached resource")
+	require.Len(t, recorder.Events, 4, "one event per detached resource")
 	assert.Contains(t, <-recorder.Events, "Normal RetainResourcePreserved")
 }
 

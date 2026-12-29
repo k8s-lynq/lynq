@@ -2,19 +2,18 @@
 // (bounded) the same gate of three slots. Tiles carry no text; color is the state:
 // gray = running v1, amber = updating, red = failed.
 //
-// The bad change only fails the node under `strategy: Recreate`. Lynq reads a Deployment as Ready when
-// availableReplicas >= spec.replicas (internal/apply/ssa.go:833 isDeploymentReady); under the default
-// RollingUpdate the old pods stay available, so a crashing image can still read as Ready. Recreate
-// stops the old pods first. Never present this outcome as RollingUpdate's.
+// The Deployments use `strategy: Recreate`, which stops the old pods first. Under the default
+// RollingUpdate a crashing image fails the node too (internal/readiness/deployment.go
+// DeploymentRolledOut), but the old pods keep serving: do not show that as an outage.
 // Verified against:
-// - api/v1/lynqform_types.go:45-53 — MaxSkew 0 (default) = no limit, every node updates at once.
-// - internal/controller/lynqnode_controller.go:600-619 — ReadinessTimeout after timeoutSeconds
+// - api/v1/lynqform_types.go — MaxSkew 0 (default) = no limit, every node updates at once.
+// - internal/controller/lynqnode_controller.go assessReadiness — ReadinessTimeout after timeoutSeconds
 //   (default 300 s = 5 minutes); the resource and so the node are failed.
-// - internal/controller/node_health.go:51 classifyNode — a failed node is not Ready, so it keeps its
-//   maxSkew slot; internal/controller/lynqhub_controller.go:302 — RolloutThrottled for the rest.
-// - internal/controller/rollout_progress.go:78-80 stallReason — a failed updated node stalls the
-//   rollout at once; internal/controller/lynqform_controller.go:438-439,475-519 — phase Failed and
-//   the RolloutFailed event. With maxSkew 0 there is no status.rollout (:450), so no phase is shown.
+// - internal/controller/node_health.go classifyNode — a failed node is not Ready, so it keeps its
+//   maxSkew slot; internal/controller/lynqhub_controller.go — RolloutThrottled for the rest.
+// - internal/controller/rollout_progress.go stallReason — a failed updated node stalls the
+//   rollout at once; internal/controller/lynqform_controller.go — phase Failed and
+//   the RolloutFailed event. With maxSkew 0 there is no status.rollout, so no phase is shown.
 import { interpolate, useCurrentFrame } from 'remotion';
 import { Badge, Callout, Chevron, Gate, Scene, Tile, Zone, between, ink, sec, springIn, type Step, type TileState } from '../kit';
 import { useTr } from '../strings';

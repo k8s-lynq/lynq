@@ -6,8 +6,8 @@
 // - timeout: db is not Ready within timeoutSeconds → ReadinessTimeout, db is failed, app is skipped
 //            (skipOnDependencyFailure defaults to true → DependencySkipped), the node is Degraded.
 // Verified against internal/controller/lynqnode_controller.go: failed dependency → DependencySkipped
-// event (~326); not-ready dependency → blocked silently, no event (~343, ~491); ReadinessTimeout
-// event after timeoutSeconds (~600–618); buildStatus (~1216–1242): not ready alone is
+// event; not-ready dependency → blocked silently, no event; ReadinessTimeout
+// event after timeoutSeconds; calculateLynqNodeStatus: not ready alone is
 // Ready=False/NotAllResourcesReady with Degraded=False, failures make the node Degraded.
 // api/v1/common_types.go: waitForReady default true, timeoutSeconds default 300,
 // skipOnDependencyFailure default true.

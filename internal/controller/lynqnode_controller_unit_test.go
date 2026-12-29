@@ -597,9 +597,9 @@ func TestRenderUnstructured_TypedFunctions(t *testing.T) {
 				"count": "42",
 			},
 			resourceKind: "ConfigMap",
-			checkField:   "data.boolKey",
-			wantType:     "string",
-			wantValue:    "true",
+			checkField:   "data",
+			wantType:     "map",
+			wantValue:    map[string]interface{}{"boolKey": "true", "intKey": "42"},
 		},
 	}
 
@@ -611,7 +611,7 @@ func TestRenderUnstructured_TypedFunctions(t *testing.T) {
 			// Extract value based on checkField path
 			var value interface{}
 			switch tt.checkField {
-			case "replicas", "cpuLimit", "enabled", "active", "name":
+			case "replicas", "cpuLimit", "enabled", "active", "name", "data":
 				value = got[tt.checkField]
 			case "spec.replicas":
 				spec := got["spec"].(map[string]interface{})
@@ -619,9 +619,6 @@ func TestRenderUnstructured_TypedFunctions(t *testing.T) {
 			case "ports[0]":
 				ports := got["ports"].([]interface{})
 				value = ports[0]
-			case "data.boolKey":
-				dataMap := got["data"].(map[string]interface{})
-				value = dataMap["boolKey"]
 			}
 
 			// Check type
@@ -871,6 +868,8 @@ func TestUpdateProgressingCondition(t *testing.T) {
 
 			require.NotNil(t, progressingCondition, "Progressing condition should be set")
 			assert.Equal(t, tt.wantStatus, progressingCondition.Status)
+			assert.Equal(t, tt.reason, progressingCondition.Reason)
+			assert.Equal(t, tt.message, progressingCondition.Message)
 		})
 	}
 }
