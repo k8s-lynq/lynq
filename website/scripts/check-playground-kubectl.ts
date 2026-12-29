@@ -1,0 +1,32 @@
+// npm run check:playground-kubectl. The simulated kubectl finds the objects it lists, and only those.
+import assert from 'node:assert/strict';
+import { initialState, SimStore } from '../lib/sim/customers';
+
+const column = { type: 'TEXT', boolean: false, primary: false, default: null };
+const files = {
+  'lynqhub.yaml': 'kind: LynqHub\nmetadata:\n  name: customers\n',
+  'lynqform.yaml': 'kind: LynqForm\nmetadata:\n  name: web\nspec:\n  hubId: customers\n',
+};
+const sim = new SimStore(
+  { table: 'customers', activeColumn: 'active', namespace: 'customers', hubName: 'customers', formName: 'web',
+    columns: [{ ...column, name: 'id', primary: true }, { ...column, name: 'active', boolean: true }] },
+  () => initialState([{ id: 'acme', active: '1' }], files, 0),
+);
+const kubectl = (command: string) => sim.kubectl(command.split(' ')).join('\n');
+
+async function main() {
+  await sim.sync(async () => ({ inactive: [], nodes: [{ name: 'acme-web', namespace: 'customers', uid: 'acme', form: 'web', objects: [] }] }));
+
+  for (const [kind, name] of [['lynqhub', 'customers'], ['lynqform', 'web'], ['lynqnode', 'acme-web']]) {
+    assert.match(kubectl(`get ${kind} ${name}`), new RegExp(`^NAME.*\n${name} `), `get ${kind}`);
+    assert.match(kubectl(`describe ${kind} ${name}`), new RegExp(`^Name: +${name}\n`), `describe ${kind}`);
+    for (const command of [`get ${kind} nope`, `get ${kind} nope -o yaml`, `get ${kind} nope -o name`, `describe ${kind} nope`]) {
+      assert.equal(kubectl(command), `Error from server (NotFound): ${kind}s.operator.lynq.sh "nope" not found`, command);
+    }
+  }
+  assert.equal(kubectl('get lynqhub customers -o yaml'), `# lynqhub.yaml as applied.\n${files['lynqhub.yaml'].trimEnd()}`);
+  assert.equal(kubectl('get lynqform web -o yaml'), `# lynqform.yaml as applied.\n${files['lynqform.yaml'].trimEnd()}`);
+  assert.match(kubectl('get lynqnode acme-web -o yaml'), /^error: .*kubectl describe lynqnode acme-web$/);
+  console.log('Playground kubectl passed.');
+}
+void main();
