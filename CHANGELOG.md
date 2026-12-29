@@ -68,6 +68,11 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - Lynq cleans up a resource removed from a LynqForm even if the LynqNode status does not list the resource yet. Before, the resource could stay in the cluster.
 - The LynqHub no longer records a LynqNode's rollout as complete from the `Ready` condition of the previous revision.
 - Deleting a LynqHub no longer leaves behind a resource that has the same kind and name as a `deletionPolicy: Retain` resource in another namespace.
+- The Dashboard's search finds every LynqNode, not only the first 20. It also works on Topology and the detail pages.
+- The Dashboard shows an error when it cannot load LynqHubs, LynqForms or LynqNodes. Before, it showed an empty list.
+- Topology no longer mixes up two objects whose namespace and name join to the same text, for example `a-prod` in `team` and `prod` in `team-a`.
+- Topology ignores a saved filter for a LynqForm or namespace that no longer exists. Before, it showed only the LynqHubs.
+- The Dashboard loads the resources of a LynqNode that has more than about 80. Before, its limit of 5 Kubernetes requests per second made the request time out.
 
 ### Performance
 - Each LynqHub sync that checks `maxSkew` shares one live LynqNode list across forms. Ready nodes with recorded rollout completion skip live workload checks.

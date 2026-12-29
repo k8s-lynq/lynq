@@ -196,5 +196,10 @@
   "Dashboard colors follow the theme selected in the Dashboard, not the operating system's setting.": "ダッシュボードの配色が、OS の設定ではなく、ダッシュボードで選択したテーマに従うようになりました。",
   "Lynq cleans up a resource removed from a LynqForm even if the LynqNode status does not list the resource yet. Before, the resource could stay in the cluster.": "LynqForm から取り除いたリソースを、LynqNode のステータスにまだ記録されていなくても、Lynq が片付けるようになりました。以前はクラスターに残ることがありました。",
   "The LynqHub no longer records a LynqNode's rollout as complete from the `Ready` condition of the previous revision.": "LynqHub が、前のリビジョンの `Ready` コンディションをもとに LynqNode のロールアウトを完了として記録することはなくなりました。",
-  "Deleting a LynqHub no longer leaves behind a resource that has the same kind and name as a `deletionPolicy: Retain` resource in another namespace.": "LynqHub を削除したときに、リソースが片付けられずに残ることがある問題を修正しました。別の Namespace に、種類と名前が同じ `deletionPolicy: Retain` のリソースがあると起きていました。"
+  "Deleting a LynqHub no longer leaves behind a resource that has the same kind and name as a `deletionPolicy: Retain` resource in another namespace.": "LynqHub を削除したときに、リソースが片付けられずに残ることがある問題を修正しました。別の Namespace に、種類と名前が同じ `deletionPolicy: Retain` のリソースがあると起きていました。",
+  "The Dashboard's search finds every LynqNode, not only the first 20. It also works on Topology and the detail pages.": "ダッシュボードの検索で、最初の20個だけでなく、すべての LynqNode が見つかるようになりました。トポロジーと詳細ページでも検索できます。",
+  "The Dashboard shows an error when it cannot load LynqHubs, LynqForms or LynqNodes. Before, it showed an empty list.": "LynqHub、LynqForm、LynqNode を読み込めないとき、ダッシュボードがエラーを表示するようになりました。以前は空の一覧が表示されていました。",
+  "Topology no longer mixes up two objects whose namespace and name join to the same text, for example `a-prod` in `team` and `prod` in `team-a`.": "Namespace と名前をつなげた文字列が同じになる2つのオブジェクトを、トポロジーが混同しなくなりました。たとえば、`team` の `a-prod` と `team-a` の `prod` を区別できます。",
+  "Topology ignores a saved filter for a LynqForm or namespace that no longer exists. Before, it showed only the LynqHubs.": "保存したフィルターで指定した LynqForm または Namespace がもう存在しない場合、トポロジーはそのフィルターを無視するようになりました。以前は LynqHub だけが表示されていました。",
+  "The Dashboard loads the resources of a LynqNode that has more than about 80. Before, its limit of 5 Kubernetes requests per second made the request time out.": "リソースが約80個を超える LynqNode でも、ダッシュボードがリソースを読み込めるようになりました。以前は Kubernetes へのリクエストを毎秒5件に制限していたため、タイムアウトしていました。"
 }
