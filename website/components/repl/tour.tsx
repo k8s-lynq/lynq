@@ -81,8 +81,10 @@ export function Tour({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-      else if (leading) return;
+      if (e.key === 'Escape') {
+        setI(0);
+        onClose();
+      } else if (leading) return;
       else if (e.key === 'ArrowRight') setI((v) => Math.min(v + 1, steps.length - 1));
       else if (e.key === 'ArrowLeft') setI((v) => Math.max(v - 1, 0));
     };
