@@ -1,5 +1,6 @@
 // npm run check:playground-kubectl. The simulated kubectl finds the objects it lists, and only those.
 import assert from 'node:assert/strict';
+import { parse } from 'yaml';
 import { initialState, SimStore } from '../lib/sim/customers';
 
 const column = { type: 'TEXT', boolean: false, primary: false, default: null };
@@ -12,10 +13,11 @@ const sim = new SimStore(
     columns: [{ ...column, name: 'id', primary: true }, { ...column, name: 'active', boolean: true }] },
   () => initialState([{ id: 'acme', active: '1' }], files, 0),
 );
+const objects = ['a', 'b'].map((name) => ({ id: name, kind: 'ConfigMap', name, namespace: 'customers', manifest: { kind: 'ConfigMap', metadata: { name } } }));
 const kubectl = (command: string) => sim.kubectl(command.split(' ')).join('\n');
 
 async function main() {
-  await sim.sync(async () => ({ inactive: [], nodes: [{ name: 'acme-web', namespace: 'customers', uid: 'acme', form: 'web', objects: [] }] }));
+  await sim.sync(async () => ({ inactive: [], nodes: [{ name: 'acme-web', namespace: 'customers', uid: 'acme', form: 'web', objects }] }));
 
   for (const [kind, name] of [['lynqhub', 'customers'], ['lynqform', 'web'], ['lynqnode', 'acme-web']]) {
     assert.match(kubectl(`get ${kind} ${name}`), new RegExp(`^NAME.*\n${name} `), `get ${kind}`);
@@ -27,6 +29,14 @@ async function main() {
   assert.equal(kubectl('get lynqhub customers -o yaml'), `# lynqhub.yaml as applied.\n${files['lynqhub.yaml'].trimEnd()}`);
   assert.equal(kubectl('get lynqform web -o yaml'), `# lynqform.yaml as applied.\n${files['lynqform.yaml'].trimEnd()}`);
   assert.match(kubectl('get lynqnode acme-web -o yaml'), /^error: .*kubectl describe lynqnode acme-web$/);
+
+  // Without a name: every object of the kind.
+  assert.deepEqual(kubectl('describe configmap').match(/^# ConfigMap \w+/gm), ['# ConfigMap a', '# ConfigMap b']);
+  assert.equal(kubectl('describe secret'), 'No resources found in customers namespace.');
+  assert.deepEqual(parse(kubectl('get configmap -o yaml')), { apiVersion: 'v1', items: objects.map((o) => o.manifest), kind: 'List' });
+  assert.deepEqual(parse(kubectl('get secret -o yaml')), { apiVersion: 'v1', items: [], kind: 'List' });
+  assert.equal(kubectl('get lynqform -o yaml'), kubectl('get lynqform web -o yaml'));
+  assert.match(kubectl('get lynqnode -o yaml'), /^error: .*kubectl describe lynqnodes$/);
   console.log('Playground kubectl passed.');
 }
 void main();

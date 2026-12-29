@@ -541,6 +541,16 @@ function observedKind(view: ObservedWorkloads, kind: string, name: string | unde
     (o) => [qualified(o.name), o.type, o.ip, '<none>', o.ports, seen(o.createdAt)]);
 }
 
+/** The manifests of a kind: what the cluster holds, else what Lynq rendered. By name. */
+function manifestsOf(state: State, kind: string, ns: string, observed?: ObservedWorkloads): [string, unknown][] {
+  const prefix = `${kind}/${ns}/`;
+  const found = new Map<string, unknown>(objectsOf(state, kind).map(({ o }) => [o.name, o.manifest ?? {}]));
+  for (const [key, manifest] of Object.entries(observed?.manifests ?? {})) {
+    if (key.startsWith(prefix)) found.set(key.slice(prefix.length), manifest);
+  }
+  return [...found].sort(([a], [b]) => a.localeCompare(b));
+}
+
 export function kubectl(state: State, schema: Schema, args: string[], now: number, observed?: ObservedWorkloads, pods?: DemoPod[]): string[] {
   const { ns, output, words } = parseArgs(args, schema);
   const verb = words[0];
@@ -554,7 +564,7 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
   if (kinds.includes('/') && !name) [kinds, name] = kinds.split('/');
   const list = kinds.split(',').map((k) => ALIASES.get(k.toLowerCase()) ?? k);
 
-  if (list[0] === 'Pod' && (verb === 'describe' || output === 'yaml') && pods?.some(({ pod }) => pod === name)) {
+  if (list[0] === 'Pod' && (verb === 'describe' || output === 'yaml') && pods?.some(({ pod }) => !name || pod === name)) {
     return ['error: this demo only lists pods. Try: kubectl get pods'];
   }
   if (verb === 'describe') {
@@ -572,17 +582,22 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
       return [`Name:         ${schema.formName}`, `Namespace:    ${schema.namespace}`, `Hub:          ${schema.formHubId || schema.hubName}`, 'Status:', `  Total Nodes:  ${state.nodes.size}`, `  Ready Nodes:  ${[...state.nodes.values()].filter((c) => observedNodeReady(c.node, observed)).length}`];
     }
     const kind = list[0];
-    const live = name && observed?.manifests?.[`${kind}/${ns}/${name}`];
+    if (!name) {
+      const all = manifestsOf(state, kind, ns, observed);
+      if (!all.length) return [`No resources found in ${ns} namespace.`];
+      return all.flatMap(([each], i) => [...(i ? ['', ''] : []), ...kubectl(state, schema, ['describe', kind, each], now, observed, pods)]);
+    }
+    const live = observed?.manifests?.[`${kind}/${ns}/${name}`];
     if (live) {
       const events = observed?.events?.filter((event) => event.namespace === ns && event.object === `${kind}/${name}`) ?? [];
       return [`Name:         ${name}`, `Namespace:    ${ns}`, `Kind:         ${kind}`, '',
         ...stringify(live).trimEnd().split('\n'), 'Events:',
         ...columns(['TYPE', 'REASON', 'MESSAGE'], events.map((event) => [event.warning ? 'Warning' : 'Normal', event.reason, event.message ?? '']))];
     }
-    const rendered = name && objectsOf(state, kind).find(({ o }) => o.name === name)?.o;
+    const rendered = objectsOf(state, kind).find(({ o }) => o.name === name)?.o;
     if (rendered) return [`# ${kind} ${name} as rendered by Lynq. No corresponding resource was observed.`,
       ...stringify(rendered.manifest ?? {}).trimEnd().split('\n')];
-    return [`Error from server (NotFound): ${kind.toLowerCase()} "${name ?? ''}" not found`];
+    return [`Error from server (NotFound): ${kind.toLowerCase()} "${name}" not found`];
   }
 
   if (output === 'yaml' && name) {
@@ -602,6 +617,14 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
     const hit = objectsOf(state, kind).find((x) => x.o.name === name);
     if (!hit) return getKind(state, schema, kind, name, now, false);
     return [`# ${hit.o.kind} ${name}${RENDERED_NOTE}`, ...stringify(hit.o.manifest ?? {}).trimEnd().split('\n')];
+  }
+  if (output === 'yaml') {
+    if (list[0] === 'lynqhubs' || list[0] === 'lynqforms') {
+      return kubectl(state, schema, ['get', list[0], list[0] === 'lynqhubs' ? schema.hubName : schema.formName, '-o', 'yaml'], now, observed, pods);
+    }
+    if (list[0] === 'lynqnodes') return ["error: this demo does not keep a LynqNode's YAML. Try: kubectl describe lynqnodes"];
+    const items = list.flatMap((kind) => manifestsOf(state, kind, ns, observed).map(([, manifest]) => manifest));
+    return stringify({ apiVersion: 'v1', items, kind: 'List' }, { aliasDuplicateObjects: false }).trimEnd().split('\n');
   }
   const out: string[] = [];
   if (output === 'name') {
