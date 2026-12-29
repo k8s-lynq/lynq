@@ -668,6 +668,13 @@ function parseResourceName(raw: string): { kind: string; name: string } {
   return { kind: raw.slice(0, slash), name: raw.slice(slash + 1) }
 }
 
+function tooltipLine(style: string, ...content: (string | Node)[]) {
+  const span = document.createElement('span')
+  span.style.cssText = style
+  span.append(...content)
+  return span
+}
+
 function showTooltip(
   event: MouseEvent,
   d: d3.HierarchyPointNode<HierarchyDatum>,
@@ -676,29 +683,28 @@ function showTooltip(
 ) {
   if (!el || !container) return
   const datum = d.data
-  let lines: string[]
+  let lines: HTMLElement[]
 
   if (datum.nodeType === 'resource') {
     const { kind, name } = parseResourceName(datum.name)
     lines = [
-      `<span style="font-weight:600">${name}</span>`,
-      `<span style="font-size:11px;color:#7c3aed;font-weight:500">${kind}</span>`,
-      datum.namespace
-        ? `<span style="font-size:11px;color:#64748b">${datum.namespace}</span>`
-        : '',
-      `<span style="font-size:11px;color:${datum.status === 'failed' ? '#dc2626' : datum.status === 'skipped' ? '#64748b' : '#0d9488'}">${datum.status}</span>`,
-    ].filter(Boolean)
+      tooltipLine('font-weight:600', name),
+      tooltipLine('font-size:11px;color:#7c3aed;font-weight:500', kind),
+      ...(datum.namespace ? [tooltipLine('font-size:11px;color:#64748b', datum.namespace)] : []),
+      tooltipLine(`font-size:11px;color:${datum.status === 'failed' ? '#dc2626' : datum.status === 'skipped' ? '#64748b' : '#0d9488'}`, datum.status),
+    ]
   } else {
+    const { ready, desired, failed } = datum.metrics
     lines = [
-      `<span style="font-weight:600">${datum.name}</span>`,
-      `<span style="font-size:11px;color:#64748b">${datum.namespace}</span>`,
+      tooltipLine('font-weight:600', datum.name),
+      tooltipLine('font-size:11px;color:#64748b', datum.namespace),
       datum.nodeType !== 'hub' && datum.nodeType !== 'form'
-        ? `<span style="font-size:11px;color:${datum.status === 'failed' ? '#dc2626' : '#64748b'}">${datum.status}</span>`
-        : `<span style="font-size:11px">${datum.metrics.ready}/${datum.metrics.desired} ready${datum.metrics.failed > 0 ? ` · <span style="color:#dc2626">${datum.metrics.failed} failed</span>` : ''}</span>`,
+        ? tooltipLine(`font-size:11px;color:${datum.status === 'failed' ? '#dc2626' : '#64748b'}`, datum.status)
+        : tooltipLine('font-size:11px', `${ready}/${desired} ready${failed > 0 ? ' · ' : ''}`, ...(failed > 0 ? [tooltipLine('color:#dc2626', `${failed} failed`)] : [])),
     ]
   }
 
-  el.innerHTML = lines.join('<br/>')
+  el.replaceChildren(...lines.flatMap((line, i) => (i > 0 ? [document.createElement('br'), line] : [line])))
   el.style.display = 'block'
   const rect = container.getBoundingClientRect()
   el.style.left = `${event.clientX - rect.left + 14}px`
