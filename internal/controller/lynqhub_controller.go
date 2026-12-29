@@ -1143,13 +1143,30 @@ func (r *LynqHubReconciler) processRetainResourcesForLynqNode(ctx context.Contex
 		if resource.DeletionPolicy != lynqv1.DeletionPolicyRetain {
 			continue
 		}
+		// A resource in another namespace has no ownerReference. An object of that name in the
+		// LynqNode's own namespace is a different one.
+		if resource.TargetNamespace != "" && resource.TargetNamespace != node.Namespace {
+			continue
+		}
 
-		logger.Info("Processing retain resource", "node", node.Name, "resourceId", resource.ID, "name", resource.NameTemplate)
+		name := resource.NameTemplate
+		if name == "" {
+			// The name is in the resource's own metadata, still a template.
+			vars, err := nodeTemplateVariables(node)
+			if err == nil {
+				name, err = template.SharedEngine().Render(resource.Spec.GetName(), vars)
+			}
+			if err != nil {
+				logger.Error(err, "Failed to render the name of retain resource", "node", node.Name, "resourceId", resource.ID)
+				continue
+			}
+		}
+
+		logger.Info("Processing retain resource", "node", node.Name, "resourceId", resource.ID, "name", name)
 
 		// Get the resource from cluster
 		obj := resource.Spec.DeepCopy()
-		obj.SetName(resource.NameTemplate)
-		// All resources are in the same namespace as the LynqNode CR
+		obj.SetName(name)
 		obj.SetNamespace(node.Namespace)
 
 		key := client.ObjectKey{
