@@ -193,5 +193,8 @@
   "The Dashboard shows each LynqNode's UID and finds LynqNodes by UID on the Nodes page. The LynqHub page lists its `extraValueMappings`.": "Dashboard 的 LynqNode 页面会显示每个 LynqNode 的 UID，并支持按 UID 搜索。LynqHub 页面会列出其 `extraValueMappings`。",
   "The Dashboard opens the right LynqHub when several namespaces have one with the same name. Its search lists a LynqHub and a LynqForm with the same name as separate results.": "多个命名空间中存在同名 LynqHub 时，Dashboard 会打开所选的那一个。搜索时，同名的 LynqHub 和 LynqForm 会显示为不同的结果。",
   "With several LynqHubs, Topology no longer draws an extra hub named `root`. LynqNode names in Topology are no longer upside down.": "有多个 LynqHub 时，拓扑视图不再多出一个名为 `root` 的 hub。拓扑视图中的 LynqNode 名称也不再上下颠倒。",
-  "Dashboard colors follow the theme selected in the Dashboard, not the operating system's setting.": "Dashboard 的配色由 Dashboard 中选择的主题决定，不受操作系统设置影响。"
+  "Dashboard colors follow the theme selected in the Dashboard, not the operating system's setting.": "Dashboard 的配色由 Dashboard 中选择的主题决定，不受操作系统设置影响。",
+  "Lynq cleans up a resource removed from a LynqForm even if the LynqNode status does not list the resource yet. Before, the resource could stay in the cluster.": "从 LynqForm 中移除的资源即使尚未记录到 LynqNode 状态中，Lynq 也会清理。此前，这类资源可能会残留在集群中。",
+  "The LynqHub no longer records a LynqNode's rollout as complete from the `Ready` condition of the previous revision.": "LynqHub 不再根据上一个修订版本的 `Ready` condition，将 LynqNode 的滚动更新记录为已完成。",
+  "Deleting a LynqHub no longer leaves behind a resource that has the same kind and name as a `deletionPolicy: Retain` resource in another namespace.": "删除 LynqHub 时，如果某个资源与另一命名空间中的 `deletionPolicy: Retain` 资源类型、名称都相同，该资源现在也会清理，不再残留。"
 }

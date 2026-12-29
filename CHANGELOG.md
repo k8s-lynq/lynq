@@ -65,6 +65,9 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - The Dashboard shows the name of a managed resource that it cannot read, instead of "Unknown".
 - In local mode, the Dashboard reads every file when `KUBECONFIG` lists several.
 - The sample links that Helm prints after installation now point to existing files.
+- Lynq cleans up a resource removed from a LynqForm even if the LynqNode status does not list the resource yet. Before, the resource could stay in the cluster.
+- The LynqHub no longer records a LynqNode's rollout as complete from the `Ready` condition of the previous revision.
+- Deleting a LynqHub no longer leaves behind a resource that has the same kind and name as a `deletionPolicy: Retain` resource in another namespace.
 
 ### Performance
 - Each LynqHub sync that checks `maxSkew` shares one live LynqNode list across forms. Ready nodes with recorded rollout completion skip live workload checks.
