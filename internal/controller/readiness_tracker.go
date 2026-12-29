@@ -17,6 +17,7 @@ limitations under the License.
 package controller
 
 import (
+	"slices"
 	"sync"
 	"time"
 
@@ -52,6 +53,9 @@ type nodeReadiness struct {
 	key       types.NamespacedName
 	mu        sync.Mutex
 	resources map[string]*resourceReadiness // key: TResource.ID
+	// appliedKeys is the status.appliedResources this process last published. The status write is
+	// batched, so the stored list can lag behind it.
+	appliedKeys []string
 }
 
 // resourceReadiness is the observation history of one child resource.
@@ -209,6 +213,28 @@ func (t *readinessTracker) lastApplyFailure(uid types.UID, resourceID string) (a
 		return st.applyFailure, st.failureGeneration
 	}
 	return applyOK, 0
+}
+
+// recordAppliedKeys remembers the status.appliedResources a reconcile publishes.
+func (t *readinessTracker) recordAppliedKeys(uid types.UID, key types.NamespacedName, keys []string) {
+	n := t.node(uid, key)
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.appliedKeys = keys
+}
+
+// withAppliedKeys adds the keys last recorded for the LynqNode to stored, its
+// status.appliedResources, sorted and without duplicates.
+func (t *readinessTracker) withAppliedKeys(uid types.UID, stored []string) []string {
+	keys := slices.Clone(stored)
+	if v, ok := t.nodes.Load(uid); ok {
+		n := v.(*nodeReadiness)
+		n.mu.Lock()
+		keys = append(keys, n.appliedKeys...)
+		n.mu.Unlock()
+	}
+	slices.Sort(keys)
+	return slices.Compact(keys)
 }
 
 // retain drops tracked resources that are no longer part of the LynqNode's template.
