@@ -37,6 +37,11 @@ async function main() {
   assert.deepEqual(parse(kubectl('get secret -o yaml')), { apiVersion: 'v1', items: [], kind: 'List' });
   assert.equal(kubectl('get lynqform -o yaml'), kubectl('get lynqform web -o yaml'));
   assert.match(kubectl('get lynqnode -o yaml'), /^error: .*kubectl describe lynqnodes$/);
+
+  // The SQL without SQLite (the landing hero): one quoted value is a literal, an expression is not.
+  const update = (id: string) => sim.sql(`UPDATE customers SET active = 1 WHERE id = ${id};`).lines.join('\n');
+  for (const id of ["'acme' OR id = 'gamma'", '"acme" OR id = "gamma"']) assert.match(update(id), /^ERROR 1064/, id);
+  for (const id of ["'acme'", '"acme"', "'o''brien'"]) assert.match(update(id), /^Query OK/, id);
   console.log('Playground kubectl passed.');
 }
 void main();

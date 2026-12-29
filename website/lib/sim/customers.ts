@@ -172,7 +172,7 @@ function splitList(s: string): string[] {
 /** A SQL literal as the MySQL client returns it: BOOLEAN as 1/0, NULL as "". */
 function literal(v: string, col?: Column): string | null {
   const t = v.trim();
-  if (/^'.*'$/s.test(t) || /^".*"$/s.test(t)) return t.slice(1, -1).replace(/''/g, "'");
+  if (/^'(?:[^'\\]|''|\\.)*'$/s.test(t) || /^"(?:[^"\\]|""|\\.)*"$/s.test(t)) return t.slice(1, -1).replace(/''/g, "'");
   if (/^true$/i.test(t)) return '1';
   if (/^false$/i.test(t)) return '0';
   if (/^null$/i.test(t)) return '';
