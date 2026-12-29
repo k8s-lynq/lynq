@@ -115,7 +115,9 @@ export function Topology() {
     }
   }, [problemMode, problemCount, problemNodeIds, searchQuery, searchHighlightedIds])
 
-  const focusedNodeId = matchedNodeIds[focusedMatchIndex] || null
+  // A refresh can leave fewer matches than the index
+  const focusedIndex = Math.max(0, Math.min(focusedMatchIndex, matchedNodeIds.length - 1))
+  const focusedNodeId = matchedNodeIds[focusedIndex] || null
 
   // Reset focus index when search query changes
   useEffect(() => {
@@ -145,17 +147,13 @@ export function Topology() {
       e.preventDefault()
       if (e.shiftKey) {
         // Shift+Enter: go to previous match
-        setFocusedMatchIndex((prev) =>
-          prev === 0 ? matchedNodeIds.length - 1 : prev - 1
-        )
+        setFocusedMatchIndex(focusedIndex === 0 ? matchedNodeIds.length - 1 : focusedIndex - 1)
       } else {
         // Enter: go to next match
-        setFocusedMatchIndex((prev) =>
-          (prev + 1) % matchedNodeIds.length
-        )
+        setFocusedMatchIndex((focusedIndex + 1) % matchedNodeIds.length)
       }
     }
-  }, [matchedNodeIds.length])
+  }, [focusedIndex, matchedNodeIds.length])
 
   // Keep the selected node fresh: look up the live version from data on every render
   // so the drawer reflects status/children changes from polling without requiring re-click.
@@ -264,7 +262,7 @@ export function Topology() {
               {searchQuery && (
                 <Badge variant={searchHighlightedIds.size > 0 ? 'secondary' : 'outline'} className="text-xs tabular-nums">
                   {searchHighlightedIds.size > 0
-                    ? `${focusedMatchIndex + 1}/${searchHighlightedIds.size}`
+                    ? `${focusedIndex + 1}/${searchHighlightedIds.size}`
                     : `0 ${t('topology.found')}`}
                 </Badge>
               )}

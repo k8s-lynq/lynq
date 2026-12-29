@@ -73,6 +73,9 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - Topology no longer mixes up two objects whose namespace and name join to the same text, for example `a-prod` in `team` and `prod` in `team-a`.
 - Topology ignores a saved filter for a LynqForm or namespace that no longer exists. Before, it showed only the LynqHubs.
 - The Dashboard loads the resources of a LynqNode that has more than about 80. Before, its limit of 5 Kubernetes requests per second made the request time out.
+- Topology centers and fits the graph again whenever the window size changes. Before, the graph could stay off center, for example when only the width changed.
+- When a refresh removes nodes from Topology, the search counter stays within the number of matches, and the tooltip of a removed node closes.
+- The Events tab in Topology says when an object has no events. Before, it was blank if an object of another kind with the same name had events.
 
 ### Performance
 - Each LynqHub sync that checks `maxSkew` shares one live LynqNode list across forms. Ready nodes with recorded rollout completion skip live workload checks.

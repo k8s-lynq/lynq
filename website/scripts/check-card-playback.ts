@@ -53,7 +53,7 @@ function setup() {
   playback.enter('d'); playback.stop(); await wait(1000);
   assert.deepEqual(log, ['a', 'c', 'b'], 'nothing starts after stop');
 }
-// Every step is in order, so element.animate accepts it, and a play lasts 1.5 to 3 seconds.
+// Every step is in order, so element.animate accepts it, and a play lasts 1.2 to 3 seconds.
 for (const [id, cues] of Object.entries(TIMELINES)) {
   for (const { cue, steps, end } of cues) {
     const times = [0, ...steps.map(([at]) => at), end];
