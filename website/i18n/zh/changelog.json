@@ -201,5 +201,8 @@
   "The Dashboard shows an error when it cannot load LynqHubs, LynqForms or LynqNodes. Before, it showed an empty list.": "无法加载 LynqHub、LynqForm 或 LynqNode 时，Dashboard 会显示错误。此前显示的是空列表。",
   "Topology no longer mixes up two objects whose namespace and name join to the same text, for example `a-prod` in `team` and `prod` in `team-a`.": "两个对象的命名空间和名称拼接起来相同时，拓扑视图不再混淆两者，例如 `team` 中的 `a-prod` 和 `team-a` 中的 `prod`。",
   "Topology ignores a saved filter for a LynqForm or namespace that no longer exists. Before, it showed only the LynqHubs.": "已保存的筛选条件中的 LynqForm 或命名空间已不存在时，拓扑视图会忽略该条件。此前只显示 LynqHub。",
-  "The Dashboard loads the resources of a LynqNode that has more than about 80. Before, its limit of 5 Kubernetes requests per second made the request time out.": "LynqNode 的资源超过 80 个左右时，Dashboard 也能加载这些资源。此前每秒最多发送 5 个 Kubernetes 请求，导致加载超时。"
+  "The Dashboard loads the resources of a LynqNode that has more than about 80. Before, its limit of 5 Kubernetes requests per second made the request time out.": "LynqNode 的资源超过 80 个左右时，Dashboard 也能加载这些资源。此前每秒最多发送 5 个 Kubernetes 请求，导致加载超时。",
+  "Topology centers and fits the graph again whenever the window size changes. Before, the graph could stay off center, for example when only the width changed.": "窗口大小变化后，拓扑视图会重新居中并缩放图形以适应窗口。此前图形可能会一直偏离中心，例如只改变窗口宽度时。",
+  "When a refresh removes nodes from Topology, the search counter stays within the number of matches, and the tooltip of a removed node closes.": "刷新后如果有节点从拓扑视图中消失，当前搜索结果的序号不会再超过匹配总数，已消失节点的提示框也会关闭。",
+  "The Events tab in Topology says when an object has no events. Before, it was blank if an object of another kind with the same name had events.": "对象没有事件时，拓扑视图的事件标签页会给出提示。此前，如果另一个同名但类型不同的对象有事件，该标签页会显示为空白。"
 }
