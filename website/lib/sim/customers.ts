@@ -412,8 +412,16 @@ const observedNodeReady = (node: RenderedNode, observed?: ObservedWorkloads) =>
 const observedNodeFailed = (node: RenderedNode, observed?: ObservedWorkloads) =>
   !nodeOk(node) || observed?.apps[node.name]?.phase === 'failed';
 
+/** The cluster holds one LynqHub and one LynqForm: asked for by another name, they do not exist. */
+function wrongName(schema: Schema, kind: string, name?: string): string[] | undefined {
+  const only = { lynqhubs: schema.hubName, lynqforms: schema.formName }[kind];
+  if (only && name && name !== only) return [`Error from server (NotFound): ${kind}.operator.lynq.sh "${name}" not found`];
+}
+
 function getKind(state: State, schema: Schema, kind: string, name: string | undefined, now: number, multi: boolean, observed?: ObservedWorkloads, pods?: DemoPod[]): string[] {
   const pre = (k: string) => (multi ? `${k}/` : '');
+  const missing = wrongName(schema, kind, name);
+  if (missing) return missing;
   if (kind === 'lynqnodes') {
     const rows = [...state.nodes.entries()]
       .filter(([n]) => !name || n === name)
@@ -550,6 +558,8 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
     return ['error: this demo only lists pods. Try: kubectl get pods'];
   }
   if (verb === 'describe') {
+    const missing = wrongName(schema, list[0], name);
+    if (missing) return missing;
     if (list[0] === 'lynqnodes') {
       const targets = [...state.nodes.values()].filter((c) => !name || c.node.name === name);
       if (!targets.length) return [`Error from server (NotFound): lynqnodes.operator.lynq.sh "${name}" not found`];
@@ -557,6 +567,9 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
     }
     if (list[0] === 'lynqhubs') {
       return [`Name:         ${schema.hubName}`, `Namespace:    ${schema.namespace}`, 'Status:', `  Desired:  ${state.desired ?? state.nodes.size}`, `  Ready:    ${[...state.nodes.values()].filter((c) => observedNodeReady(c.node, observed)).length}`, '  Conditions:', state.hubError ? `    Type: Ready  Status: False  Reason: SyncFailed  Message: ${state.hubError}` : '    Type: Ready  Status: True  Reason: SyncSucceeded'];
+    }
+    if (list[0] === 'lynqforms') {
+      return [`Name:         ${schema.formName}`, `Namespace:    ${schema.namespace}`, `Hub:          ${schema.formHubId || schema.hubName}`, 'Status:', `  Total Nodes:  ${state.nodes.size}`, `  Ready Nodes:  ${[...state.nodes.values()].filter((c) => observedNodeReady(c.node, observed)).length}`];
     }
     const kind = list[0];
     const live = name && observed?.manifests?.[`${kind}/${ns}/${name}`];
@@ -574,13 +587,20 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
 
   if (output === 'yaml' && name) {
     const kind = list[0];
+    if (kind === 'lynqhubs' || kind === 'lynqforms') {
+      const file = kind === 'lynqhubs' ? 'lynqhub.yaml' : 'lynqform.yaml';
+      return wrongName(schema, kind, name) ?? [`# ${file} as applied.`, ...state.applied[file].trimEnd().split('\n')];
+    }
+    if (kind === 'lynqnodes' && state.nodes.has(name)) {
+      return [`error: this demo does not keep a LynqNode's YAML. Try: kubectl describe lynqnode ${name}`];
+    }
     const manifest = observed?.manifests?.[`${kind}/${ns}/${name}`];
     if (manifest) return stringify(manifest).trimEnd().split('\n');
     if (observed && !observed.renderOnly && ['ConfigMap', 'Pod', 'ReplicaSet', 'EndpointSlice'].includes(kind)) {
       return [`Error from server (NotFound): ${kind.toLowerCase()}s "${name}" not found`];
     }
     const hit = objectsOf(state, kind).find((x) => x.o.name === name);
-    if (!hit) return [`Error from server (NotFound): ${(PLURAL.get(kind) ?? kind.toLowerCase())}s "${name}" not found`];
+    if (!hit) return getKind(state, schema, kind, name, now, false);
     return [`# ${hit.o.kind} ${name}${RENDERED_NOTE}`, ...stringify(hit.o.manifest ?? {}).trimEnd().split('\n')];
   }
   const out: string[] = [];

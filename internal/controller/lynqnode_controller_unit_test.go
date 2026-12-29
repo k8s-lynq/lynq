@@ -25,6 +25,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -273,7 +274,6 @@ func TestCollectResourcesFromLynqNode(t *testing.T) {
 	}
 }
 
-// TestGetAPIVersionForKind tests API version mapping
 func TestResourceEventSummary(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -714,182 +714,73 @@ func TestCheckOnceCreated(t *testing.T) {
 	}
 }
 
-// TestEmitTemplateAppliedEvent tests the emitTemplateAppliedEvent function
-func TestEmitTemplateAppliedEvent(t *testing.T) {
+func TestTemplateAppliedEvents(t *testing.T) {
+	node := func(labels map[string]string) *lynqv1.LynqNode {
+		return &lynqv1.LynqNode{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:        "node1-web",
+				Namespace:   "default",
+				Annotations: map[string]string{"lynq.sh/template-generation": "5"},
+				Labels:      labels,
+			},
+			Spec: lynqv1.LynqNodeSpec{
+				UID:         "node1",
+				TemplateRef: "web-app",
+				ConfigMaps:  []lynqv1.TResource{{ID: "cm1"}, {ID: "cm2"}},
+				Deployments: []lynqv1.TResource{{ID: "deploy1"}},
+			},
+		}
+	}
+	hub := map[string]string{"lynq.sh/hub": "test-registry"}
+
+	// A partial success with conflicts is in TestTemplateAppliedEventReportsConflicts.
 	tests := []struct {
 		name string
-		node *lynqv1.LynqNode
+		emit func(*LynqNodeReconciler)
+		want []string
 	}{
 		{
-			name: "basic event emission",
-			node: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "node1-web",
-					Namespace: "default",
-					Annotations: map[string]string{
-						"lynq.sh/template-generation": "5",
-					},
-					Labels: map[string]string{
-						"lynq.sh/hub": "test-registry",
-					},
-				},
-				Spec: lynqv1.LynqNodeSpec{
-					UID:         "node1",
-					TemplateRef: "web-app",
-					ConfigMaps: []lynqv1.TResource{
-						{ID: "cm1"},
-						{ID: "cm2"},
-					},
-					Deployments: []lynqv1.TResource{
-						{ID: "deploy1"},
-					},
-				},
+			name: "applying",
+			emit: func(r *LynqNodeReconciler) { r.emitTemplateAppliedEvent(context.Background(), node(hub)) },
+			want: []string{
+				"Normal TemplateResourcesApplying", "LynqForm 'web-app' (generation: 5)",
+				"Reconciling 3 total resources: 1 Deployment(s), 2 ConfigMap(s).", "Hub: test-registry,",
 			},
 		},
 		{
-			name: "without registry label",
-			node: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "node2-api",
-					Namespace: "default",
-					Annotations: map[string]string{
-						"lynq.sh/template-generation": "1",
-					},
-				},
-				Spec: lynqv1.LynqNodeSpec{
-					UID:         "node2",
-					TemplateRef: "api",
-					Services: []lynqv1.TResource{
-						{ID: "svc1"},
-					},
-				},
+			name: "applying without a hub label",
+			emit: func(r *LynqNodeReconciler) { r.emitTemplateAppliedEvent(context.Background(), node(nil)) },
+			want: []string{"Normal TemplateResourcesApplying", "Hub: unknown,"},
+		},
+		{
+			name: "all resources applied",
+			emit: func(r *LynqNodeReconciler) {
+				r.emitTemplateAppliedCompleteEvent(context.Background(), node(hub), 3, 3, 0, 0, 2)
+			},
+			want: []string{
+				"Normal TemplateAppliedSuccess", "LynqForm 'web-app' (generation: 5)",
+				"All 3 resources reconciled successfully (2 changed, 3 ready).", "Hub: test-registry,",
+			},
+		},
+		{
+			name: "a resource failed",
+			emit: func(r *LynqNodeReconciler) {
+				r.emitTemplateAppliedCompleteEvent(context.Background(), node(hub), 5, 3, 2, 0, 1)
+			},
+			want: []string{
+				"Warning TemplateAppliedPartial",
+				"Changed: 1, Ready: 3, Failed: 2, Conflicted: 0 out of 5 total resources.",
 			},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			scheme := runtime.NewScheme()
-			require.NoError(t, lynqv1.AddToScheme(scheme))
-
-			fakeClient := fake.NewClientBuilder().
-				WithScheme(scheme).
-				WithObjects(tt.node).
-				Build()
-
-			// Use fake recorder stub - event verification requires integration test with real recorder
-			recorder := &fakeRecorder{}
-
-			r := &LynqNodeReconciler{
-				Client:   fakeClient,
-				Scheme:   scheme,
-				Recorder: recorder,
-			}
-
-			ctx := context.Background()
-			// Test verifies function executes without panic
-			// Note: Full event verification requires integration test with record.NewFakeRecorder
-			// which is not compatible with the existing fakeRecorder type in suite_test.go
-			r.emitTemplateAppliedEvent(ctx, tt.node)
-
-			// Basic sanity check: function should have accessed node properties
-			assert.NotEmpty(t, tt.node.Spec.TemplateRef, "Test node should have template ref")
-		})
-	}
-}
-
-// TestEmitTemplateAppliedCompleteEvent tests the emitTemplateAppliedCompleteEvent function
-// Note: This test verifies function execution without panic. Full event verification
-// would require integration test with record.NewFakeRecorder.
-func TestEmitTemplateAppliedCompleteEvent(t *testing.T) {
-	tests := []struct {
-		name           string
-		node           *lynqv1.LynqNode
-		totalResources int32
-		readyCount     int32
-		failedCount    int32
-		changedCount   int32
-		expectSuccess  bool // Whether this should be a success or failure event
-	}{
-		{
-			name: "successful completion",
-			node: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "node1-web",
-					Namespace: "default",
-					Annotations: map[string]string{
-						"lynq.sh/template-generation": "5",
-					},
-					Labels: map[string]string{
-						"lynq.sh/hub": "test-registry",
-					},
-				},
-				Spec: lynqv1.LynqNodeSpec{
-					UID:         "node1",
-					TemplateRef: "web-app",
-				},
-			},
-			totalResources: 3,
-			readyCount:     3,
-			failedCount:    0,
-			changedCount:   2,
-			expectSuccess:  true, // No failures, should emit success event
-		},
-		{
-			name: "partial failure",
-			node: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "node2-api",
-					Namespace: "default",
-					Annotations: map[string]string{
-						"lynq.sh/template-generation": "3",
-					},
-					Labels: map[string]string{
-						"lynq.sh/hub": "test-registry",
-					},
-				},
-				Spec: lynqv1.LynqNodeSpec{
-					UID:         "node2",
-					TemplateRef: "api",
-				},
-			},
-			totalResources: 5,
-			readyCount:     3,
-			failedCount:    2,
-			changedCount:   1,
-			expectSuccess:  false, // Has failures, should emit warning event
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			scheme := runtime.NewScheme()
-			require.NoError(t, lynqv1.AddToScheme(scheme))
-
-			fakeClient := fake.NewClientBuilder().
-				WithScheme(scheme).
-				WithObjects(tt.node).
-				Build()
-
-			// Use fake recorder stub - event verification requires integration test
-			recorder := &fakeRecorder{}
-
-			r := &LynqNodeReconciler{
-				Client:   fakeClient,
-				Scheme:   scheme,
-				Recorder: recorder,
-			}
-
-			ctx := context.Background()
-			// Test verifies function executes without panic
-			// Full event verification (Normal vs Warning) requires integration test
-			r.emitTemplateAppliedCompleteEvent(ctx, tt.node, tt.totalResources, tt.readyCount, tt.failedCount, 0, tt.changedCount)
-
-			// Basic sanity checks based on test case
-			if tt.expectSuccess {
-				assert.Zero(t, tt.failedCount, "Success case should have no failures")
-			} else {
-				assert.Greater(t, tt.failedCount, int32(0), "Failure case should have failures")
+			recorder := record.NewFakeRecorder(1)
+			tt.emit(&LynqNodeReconciler{Recorder: recorder})
+			event := <-recorder.Events
+			for _, want := range tt.want {
+				assert.Contains(t, event, want)
 			}
 		})
 	}

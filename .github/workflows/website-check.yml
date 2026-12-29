@@ -80,6 +80,10 @@ jobs:
         working-directory: website
         run: npm run check:topology-layout
 
+      - name: Playground kubectl (finds the objects it lists, and only those)
+        working-directory: website
+        run: npm run check:playground-kubectl
+
       - name: Playground SQL (typed statements, and the rows.sql download)
         working-directory: website
         run: node scripts/check-playground-sql.mjs
