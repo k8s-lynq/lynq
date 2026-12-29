@@ -31,11 +31,11 @@ func TestParseAppliedResource(t *testing.T) {
 }
 
 func TestBuildTopology(t *testing.T) {
-	const hub = "hub-apps-customers"
-	const form = "form-apps-web"
-	const node = "node-apps-acme-web"
-	const resource = "resource-apps-acme-web-frontend"
-	const orphan = "orphan-apps-Service-old-web"
+	const hub = "hub-apps/customers"
+	const form = "form-apps/web"
+	const node = "node-apps/acme-web"
+	const resource = "resource-apps/acme-web/frontend"
+	const orphan = "orphan-apps/Service/old-web"
 
 	hubs := topologyList(t, `{"kind":"LynqHub","metadata":{"name":"customers","namespace":"apps"},"status":{"conditions":[{"type":"Ready","status":"True"}],"desired":1,"ready":1}}`)
 	forms := topologyList(t, `{"kind":"LynqForm","metadata":{"name":"web","namespace":"apps"},"spec":{"hubId":"customers","deployments":[{"id":"frontend","deletionPolicy":"Retain"}]}}`)
@@ -106,20 +106,35 @@ func TestTopologyUsesNamespacedFormPoliciesAndCounts(t *testing.T) {
 		byID[node.ID] = node
 	}
 	for _, want := range []TopologyNode{
-		{ID: "form-prod-app", Status: "failed", Children: []string{"node-prod-tenant", "node-prod-new-tenant"}, Metrics: TopologyMetrics{Desired: 2, Failed: 1}},
-		{ID: "form-dev-app", Status: "ready", Children: []string{"node-dev-tenant"}, Metrics: TopologyMetrics{Desired: 1, Ready: 1}},
-		{ID: "node-prod-tenant", Status: "failed", Children: []string{"resource-prod-tenant-web", "resource-prod-tenant-worker"}},
-		{ID: "node-prod-new-tenant", Status: "pending"},
+		{ID: "form-prod/app", Status: "failed", Children: []string{"node-prod/tenant", "node-prod/new-tenant"}, Metrics: TopologyMetrics{Desired: 2, Failed: 1}},
+		{ID: "form-dev/app", Status: "ready", Children: []string{"node-dev/tenant"}, Metrics: TopologyMetrics{Desired: 1, Ready: 1}},
+		{ID: "node-prod/tenant", Status: "failed", Children: []string{"resource-prod/tenant/web", "resource-prod/tenant/worker"}},
+		{ID: "node-prod/new-tenant", Status: "pending"},
 	} {
 		got := byID[want.ID]
 		if got.Status != want.Status || got.Metrics != want.Metrics || !slices.Equal(got.Children, want.Children) {
 			t.Errorf("%s: got %+v, want status %s, metrics %+v and children %v", want.ID, got, want.Status, want.Metrics, want.Children)
 		}
 	}
-	for id, want := range map[string]string{"resource-prod-tenant-web": "Retain", "resource-dev-tenant-web": "Delete", "resource-dev-tenant-ns": "Retain"} {
+	for id, want := range map[string]string{"resource-prod/tenant/web": "Retain", "resource-dev/tenant/web": "Delete", "resource-dev/tenant/ns": "Retain"} {
 		if got := byID[id].Metadata["deletionPolicy"]; got != want {
 			t.Errorf("%s deletionPolicy = %v, want %s", id, got, want)
 		}
+	}
+}
+
+func TestTopologyIDsAreUnique(t *testing.T) {
+	hubs := topologyList(t, `{"kind":"Test","metadata":{"namespace":"team","name":"a-prod"}}`, `{"kind":"Test","metadata":{"namespace":"team-a","name":"prod"}}`)
+	nodes := topologyList(t,
+		`{"kind":"LynqNode","metadata":{"namespace":"apps","name":"acme-web"},"status":{"appliedResources":["Deployment/apps/one@api-deploy"]}}`,
+		`{"kind":"LynqNode","metadata":{"namespace":"apps","name":"acme-web-api"},"status":{"appliedResources":["Deployment/apps/two@deploy"]}}`)
+	seen := make(map[string]string)
+	for _, node := range buildTopology(hubs, hubs, nodes, nil).Nodes {
+		name := node.Namespace + "/" + node.Name
+		if other, ok := seen[node.ID]; ok {
+			t.Errorf("%s and %s share the ID %s", other, name, node.ID)
+		}
+		seen[node.ID] = name
 	}
 }
 

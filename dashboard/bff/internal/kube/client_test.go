@@ -1,6 +1,7 @@
 package kube
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/discovery"
@@ -236,6 +238,36 @@ current-context: first
 
 	if got, err := read(); err != nil || got != "otherwidgets" {
 		t.Fatalf("lookup after switch = %q, %v", got, err)
+	}
+}
+
+// A LynqNode page reads each of the node's resources in turn.
+func TestResourceReadsAreNotThrottledToTheClientDefault(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "kubeconfig")
+	if err := os.WriteFile(config, []byte(fmt.Sprintf(`apiVersion: v1
+kind: Config
+clusters:
+- name: test
+  cluster:
+    server: %s
+contexts:
+- name: test
+  context:
+    cluster: test
+current-context: test
+`, widgetServer(t, "widgets").URL)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	client, err := NewClient("local", config, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second) // the default rate needs 18 seconds
+	defer cancel()
+	for i := range 100 {
+		if _, err := client.GetResource(ctx, "Widget", "demo", "", "example.io/v1"); err != nil {
+			t.Fatalf("read %d: %v", i+1, err)
+		}
 	}
 }
 

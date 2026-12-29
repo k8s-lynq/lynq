@@ -5,6 +5,7 @@ import { IconDatabase, IconExternalLink, IconRefresh } from '@tabler/icons-react
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { LoadError } from '@/components/LoadError'
 import { useHubs, useHubPolling } from '@/contexts/HubContext'
 import type { LynqHub } from '@/types/lynq'
 
@@ -81,7 +82,7 @@ function HubCard({ hub }: { hub: LynqHub }) {
 
 export function Hubs() {
   const { t } = useTranslation()
-  const { hubs, loading, fetchHubs } = useHubs()
+  const { hubs, loading, error, fetchHubs } = useHubs()
 
   // Enable polling
   useHubPolling()
@@ -107,8 +108,10 @@ export function Hubs() {
         </Button>
       </div>
 
+      <LoadError error={error} />
+
       {/* Hub Grid */}
-      {hubs.length === 0 ? (
+      {error && hubs.length === 0 ? null : hubs.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <IconDatabase size={48} className="text-muted-foreground/50" />

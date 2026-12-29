@@ -14,6 +14,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { LoadError } from '@/components/LoadError'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts'
 import { useHubs, useHubPolling } from '@/contexts/HubContext'
@@ -273,9 +274,9 @@ function RecentItemsList<T extends { metadata: { name: string; namespace: string
 export function Overview() {
   const navigate = useNavigate()
   const { t } = useTranslation()
-  const { hubs, loading: hubsLoading } = useHubs()
-  const { forms, loading: formsLoading } = useForms()
-  const { nodes, loading: nodesLoading } = useNodes()
+  const { hubs, loading: hubsLoading, error: hubsError } = useHubs()
+  const { forms, loading: formsLoading, error: formsError } = useForms()
+  const { nodes, loading: nodesLoading, error: nodesError } = useNodes()
 
   // Enable polling
   useHubPolling()
@@ -350,6 +351,8 @@ export function Overview() {
 
   return (
     <div className="space-y-6">
+      <LoadError error={hubsError ?? formsError ?? nodesError} />
+
       {/* KPI Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <KPICard

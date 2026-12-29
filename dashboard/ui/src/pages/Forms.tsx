@@ -12,6 +12,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { LoadError } from '@/components/LoadError'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -122,7 +123,7 @@ function FormCard({ form }: { form: LynqForm }) {
 
 export function Forms() {
   const { t } = useTranslation()
-  const { forms, loading, fetchForms } = useForms()
+  const { forms, loading, error, fetchForms } = useForms()
   const [searchParams, setSearchParams] = useSearchParams()
 
   // Get filter values from URL params
@@ -227,6 +228,8 @@ export function Forms() {
           {t('common.refresh')}
         </Button>
       </div>
+
+      <LoadError error={error} />
 
       {/* Filters */}
       <Card>
@@ -339,7 +342,7 @@ export function Forms() {
       )}
 
       {/* Form Grid */}
-      {filteredForms.length === 0 ? (
+      {error && forms.length === 0 ? null : filteredForms.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <IconFileCode size={48} className="text-muted-foreground/50" />

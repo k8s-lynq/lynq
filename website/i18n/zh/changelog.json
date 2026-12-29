@@ -196,5 +196,10 @@
   "Dashboard colors follow the theme selected in the Dashboard, not the operating system's setting.": "Dashboard 的配色由 Dashboard 中选择的主题决定，不受操作系统设置影响。",
   "Lynq cleans up a resource removed from a LynqForm even if the LynqNode status does not list the resource yet. Before, the resource could stay in the cluster.": "从 LynqForm 中移除的资源即使尚未记录到 LynqNode 状态中，Lynq 也会清理。此前，这类资源可能会残留在集群中。",
   "The LynqHub no longer records a LynqNode's rollout as complete from the `Ready` condition of the previous revision.": "LynqHub 不再根据上一个修订版本的 `Ready` condition，将 LynqNode 的滚动更新记录为已完成。",
-  "Deleting a LynqHub no longer leaves behind a resource that has the same kind and name as a `deletionPolicy: Retain` resource in another namespace.": "删除 LynqHub 时，如果某个资源与另一命名空间中的 `deletionPolicy: Retain` 资源类型、名称都相同，该资源现在也会清理，不再残留。"
+  "Deleting a LynqHub no longer leaves behind a resource that has the same kind and name as a `deletionPolicy: Retain` resource in another namespace.": "删除 LynqHub 时，如果某个资源与另一命名空间中的 `deletionPolicy: Retain` 资源类型、名称都相同，该资源现在也会清理，不再残留。",
+  "The Dashboard's search finds every LynqNode, not only the first 20. It also works on Topology and the detail pages.": "Dashboard 的搜索可以找到所有 LynqNode，不再仅限于前 20 个。在拓扑视图和详情页中也能搜索。",
+  "The Dashboard shows an error when it cannot load LynqHubs, LynqForms or LynqNodes. Before, it showed an empty list.": "无法加载 LynqHub、LynqForm 或 LynqNode 时，Dashboard 会显示错误。此前显示的是空列表。",
+  "Topology no longer mixes up two objects whose namespace and name join to the same text, for example `a-prod` in `team` and `prod` in `team-a`.": "两个对象的命名空间和名称拼接起来相同时，拓扑视图不再混淆两者，例如 `team` 中的 `a-prod` 和 `team-a` 中的 `prod`。",
+  "Topology ignores a saved filter for a LynqForm or namespace that no longer exists. Before, it showed only the LynqHubs.": "已保存的筛选条件中的 LynqForm 或命名空间已不存在时，拓扑视图会忽略该条件。此前只显示 LynqHub。",
+  "The Dashboard loads the resources of a LynqNode that has more than about 80. Before, its limit of 5 Kubernetes requests per second made the request time out.": "LynqNode 的资源超过 80 个左右时，Dashboard 也能加载这些资源。此前每秒最多发送 5 个 Kubernetes 请求，导致加载超时。"
 }

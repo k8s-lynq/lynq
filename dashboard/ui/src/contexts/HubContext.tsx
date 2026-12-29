@@ -35,12 +35,13 @@ const initialState: HubState = {
 function hubReducer(state: HubState, action: HubAction): HubState {
   switch (action.type) {
     case 'FETCH_START':
-      return { ...state, loading: true, error: null }
+      return { ...state, loading: true }
     case 'FETCH_SUCCESS':
       return {
         ...state,
         hubs: action.payload,
         loading: false,
+        error: null,
         lastUpdated: new Date(),
       }
     case 'FETCH_ERROR':

@@ -196,5 +196,10 @@
   "Dashboard colors follow the theme selected in the Dashboard, not the operating system's setting.": "대시보드의 색상은 운영체제 설정이 아니라 대시보드에서 선택한 테마를 따릅니다.",
   "Lynq cleans up a resource removed from a LynqForm even if the LynqNode status does not list the resource yet. Before, the resource could stay in the cluster.": "LynqForm에서 제거한 리소스가 아직 LynqNode 상태에 기록되지 않았더라도 Lynq가 정리합니다. 이전에는 이런 리소스가 클러스터에 남을 수 있었습니다.",
   "The LynqHub no longer records a LynqNode's rollout as complete from the `Ready` condition of the previous revision.": "LynqHub가 이전 리비전의 `Ready` 컨디션을 보고 LynqNode의 롤아웃을 완료로 기록하던 문제를 수정했습니다.",
-  "Deleting a LynqHub no longer leaves behind a resource that has the same kind and name as a `deletionPolicy: Retain` resource in another namespace.": "LynqHub를 삭제할 때, 다른 네임스페이스의 `deletionPolicy: Retain` 리소스와 종류·이름이 같다는 이유로 리소스가 정리되지 않고 남던 문제를 수정했습니다."
+  "Deleting a LynqHub no longer leaves behind a resource that has the same kind and name as a `deletionPolicy: Retain` resource in another namespace.": "LynqHub를 삭제할 때, 다른 네임스페이스의 `deletionPolicy: Retain` 리소스와 종류·이름이 같다는 이유로 리소스가 정리되지 않고 남던 문제를 수정했습니다.",
+  "The Dashboard's search finds every LynqNode, not only the first 20. It also works on Topology and the detail pages.": "대시보드 검색이 처음 20개뿐 아니라 모든 LynqNode를 찾습니다. 토폴로지와 상세 페이지에서도 검색이 동작합니다.",
+  "The Dashboard shows an error when it cannot load LynqHubs, LynqForms or LynqNodes. Before, it showed an empty list.": "LynqHub, LynqForm, LynqNode를 불러오지 못하면 대시보드가 오류를 표시합니다. 이전에는 빈 목록이 나타났습니다.",
+  "Topology no longer mixes up two objects whose namespace and name join to the same text, for example `a-prod` in `team` and `prod` in `team-a`.": "네임스페이스와 이름을 이어 붙이면 같은 문자열이 되는 두 오브젝트를 토폴로지가 올바르게 구분합니다. 이전에는 예를 들어 `team`의 `a-prod`와 `team-a`의 `prod`를 혼동했습니다.",
+  "Topology ignores a saved filter for a LynqForm or namespace that no longer exists. Before, it showed only the LynqHubs.": "저장된 필터가 가리키는 LynqForm이나 네임스페이스가 없어졌으면 토폴로지가 그 필터를 무시합니다. 이전에는 LynqHub만 표시했습니다.",
+  "The Dashboard loads the resources of a LynqNode that has more than about 80. Before, its limit of 5 Kubernetes requests per second made the request time out.": "LynqNode의 리소스가 약 80개를 넘어도 대시보드가 불러옵니다. 이전에는 Kubernetes 요청을 초당 5개까지만 보내서 대시보드의 요청이 제한 시간을 넘겼습니다."
 }

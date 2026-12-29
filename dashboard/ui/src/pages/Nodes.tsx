@@ -15,6 +15,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { LoadError } from '@/components/LoadError'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -134,7 +135,7 @@ function NodeCard({ node }: { node: LynqNode }) {
 
 export function Nodes() {
   const { t } = useTranslation()
-  const { nodes, loading, fetchNodes } = useNodes()
+  const { nodes, loading, error, fetchNodes } = useNodes()
   const [searchParams, setSearchParams] = useSearchParams()
 
   // Get filter values from URL params
@@ -243,6 +244,8 @@ export function Nodes() {
           {t('common.refresh')}
         </Button>
       </div>
+
+      <LoadError error={error} />
 
       {/* Filters */}
       <Card>
@@ -365,7 +368,7 @@ export function Nodes() {
       )}
 
       {/* Node Grid */}
-      {filteredNodes.length === 0 ? (
+      {error && nodes.length === 0 ? null : filteredNodes.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <IconBox size={48} className="text-muted-foreground/50" />

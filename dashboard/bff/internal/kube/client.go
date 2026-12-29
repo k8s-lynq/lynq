@@ -154,6 +154,10 @@ func NewClient(appMode, kubeconfigPath, contextName string) (*Client, error) {
 		configLoader = clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loadingRules, configOverrides)
 	}
 
+	// All users share this client, and a LynqNode page reads every resource of the node one by one.
+	// client-go's default of 5 requests a second does not finish that within the server's WriteTimeout.
+	config.QPS, config.Burst = 50, 100
+
 	dynamicClient, err := dynamic.NewForConfig(config)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create dynamic client: %w", err)

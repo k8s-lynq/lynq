@@ -35,12 +35,13 @@ const initialState: FormState = {
 function formReducer(state: FormState, action: FormAction): FormState {
   switch (action.type) {
     case 'FETCH_START':
-      return { ...state, loading: true, error: null }
+      return { ...state, loading: true }
     case 'FETCH_SUCCESS':
       return {
         ...state,
         forms: action.payload,
         loading: false,
+        error: null,
         lastUpdated: new Date(),
       }
     case 'FETCH_ERROR':
