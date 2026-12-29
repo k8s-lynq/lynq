@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { TopologyView } from '@/canvas/topology/TopologyView'
+import { PERSISTED_VIEW_KEY } from '@/canvas/topology/types'
 import { SearchCommand } from '@/components/SearchCommand'
 import { FormProvider } from '@/contexts/FormContext'
 import { HubProvider, useHubPolling } from '@/contexts/HubContext'
@@ -150,5 +151,18 @@ export const TopologyOfTwoHubs: Story = {
     // The x axis of a readable label never points left.
     const upsideDown = labels.filter((label) => label.transform.baseVal.consolidate()!.matrix.a < -0.001)
     await expect(upsideDown.map((label) => label.textContent)).toEqual([])
+  },
+}
+
+// The saved filter names a form that was deleted, or one of another cluster.
+export const TopologyWithAFilterOnAMissingForm: Story = {
+  ...TopologyOfTwoHubs,
+  async beforeEach() {
+    const saved = localStorage.getItem(PERSISTED_VIEW_KEY)
+    localStorage.setItem(PERSISTED_VIEW_KEY, JSON.stringify({ filters: { status: 'all', namespace: 'gone', formId: 'form-gone', showResources: false } }))
+    return () => {
+      if (saved === null) localStorage.removeItem(PERSISTED_VIEW_KEY)
+      else localStorage.setItem(PERSISTED_VIEW_KEY, saved)
+    }
   },
 }

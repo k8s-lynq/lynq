@@ -58,11 +58,18 @@ export function TopologyView({
     [data]
   )
 
+  // A saved filter can name a form or namespace that is gone: show everything, not an empty view.
+  const filters = useMemo(() => ({
+    ...view.filters,
+    namespace: namespaces.includes(view.filters.namespace) ? view.filters.namespace : '',
+    formId: formNodes.some((n) => n.id === view.filters.formId) ? view.filters.formId : '',
+  }), [view.filters, namespaces, formNodes])
+
   // Apply filters: filter the data passed to the radial view.
   // When showResources is on, resource nodes whose parent LynqNode passed the
   // filter are also included — buildHierarchy handles the rest.
   const filteredData = useMemo((): TopologyData => {
-    const f = view.filters
+    const f = filters
     if (f.status === 'all' && !f.namespace && !f.formId) return data
 
     const nodeMap = new Map(data.nodes.map(n => [n.id, n]))
@@ -115,7 +122,7 @@ export function TopologyView({
       nodes: data.nodes.filter((n) => allowed.has(n.id)),
       edges: data.edges.filter((e) => allowed.has(e.source) && allowed.has(e.target)),
     }
-  }, [data, formNodes, view.filters])
+  }, [data, formNodes, filters])
 
   const isStale = loading && data.nodes.length > 0
 
@@ -126,7 +133,7 @@ export function TopologyView({
         {/* Left: filters */}
         <div className="flex items-center gap-2 pointer-events-auto">
           <FilterChips
-            filters={view.filters}
+            filters={filters}
             formNodes={formNodes}
             namespaces={namespaces}
             onChange={(f: TopologyFilters) => setFilters(f)}
@@ -166,7 +173,7 @@ export function TopologyView({
           onNodeClick={onNodeClick}
           selectedNodeId={selectedNodeId}
           focusedNodeId={focusedNodeId}
-          showResources={view.filters.showResources}
+          showResources={filters.showResources}
         />
       )}
 

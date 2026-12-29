@@ -94,7 +94,7 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 		case "False":
 			status = "failed"
 		}
-		nodeID := "hub-" + namespace + "-" + name
+		nodeID := "hub-" + namespace + "/" + name
 
 		topology.Nodes = append(topology.Nodes, TopologyNode{
 			ID:        nodeID,
@@ -121,7 +121,7 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 		readyNodes, _, _ := unstructured.NestedInt64(form.Object, "status", "readyNodes")
 
 		status := getFormStatus(form)
-		nodeID := "form-" + namespace + "-" + name
+		nodeID := "form-" + namespace + "/" + name
 		formIndexes[namespace+"/"+name] = len(topology.Nodes)
 
 		topology.Nodes = append(topology.Nodes, TopologyNode{
@@ -139,7 +139,7 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 
 		if hubId != "" {
 			// Create edge from hub to form
-			hubNodeID := "hub-" + namespace + "-" + hubId
+			hubNodeID := "hub-" + namespace + "/" + hubId
 			topology.Edges = append(topology.Edges, TopologyEdge{
 				Source: hubNodeID,
 				Target: nodeID,
@@ -175,7 +175,7 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 		}
 
 		status := getNodeStatus(node, failed)
-		nodeID := "node-" + namespace + "-" + name
+		nodeID := "node-" + namespace + "/" + name
 
 		topology.Nodes = append(topology.Nodes, TopologyNode{
 			ID:        nodeID,
@@ -195,7 +195,7 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 			if formIndex, ok := formIndexes[formKey]; ok && status == "failed" {
 				topology.Nodes[formIndex].Metrics.Failed++
 			}
-			formNodeID := "form-" + namespace + "-" + templateRef
+			formNodeID := "form-" + namespace + "/" + templateRef
 			topology.Edges = append(topology.Edges, TopologyEdge{
 				Source: formNodeID,
 				Target: nodeID,
@@ -204,7 +204,7 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 
 		// Alternative: create edge from hub to node if no templateRef
 		if templateRef == "" && hubRef != "" {
-			hubNodeID := "hub-" + namespace + "-" + hubRef
+			hubNodeID := "hub-" + namespace + "/" + hubRef
 			topology.Edges = append(topology.Edges, TopologyEdge{
 				Source: hubNodeID,
 				Target: nodeID,
@@ -231,7 +231,7 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 					continue
 				}
 
-				resourceID := "resource-" + namespace + "-" + name + "-" + res.ID
+				resourceID := "resource-" + namespace + "/" + name + "/" + res.ID
 				resourceType := "resource" // Generic type for all K8s resources
 
 				// Determine individual resource status
@@ -293,7 +293,7 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 			originalNode := labels["lynq.sh/node"]
 			originalNodeNamespace := labels["lynq.sh/node-namespace"]
 
-			resourceID := "orphan-" + namespace + "-" + kind + "-" + name
+			resourceID := "orphan-" + namespace + "/" + kind + "/" + name
 
 			metadata := map[string]interface{}{
 				"orphaned":              true,
