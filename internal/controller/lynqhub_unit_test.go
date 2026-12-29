@@ -24,6 +24,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -31,6 +32,7 @@ import (
 	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 
 	lynqv1 "github.com/k8s-lynq/lynq/api/v1"
@@ -328,247 +330,84 @@ func TestUpdateStatus(t *testing.T) {
 	}
 }
 
-// TestCleanupRetainResources tests the cleanupRetainResources function
+// Deleting a hub must detach every Retain resource of its LynqNodes, or the garbage collector deletes
+// it with the LynqNode. Delete resources and other owners stay as they are.
 func TestCleanupRetainResources(t *testing.T) {
-	tests := []struct {
-		name     string
-		registry *lynqv1.LynqHub
-		nodes    []lynqv1.LynqNode
-		wantErr  bool
-	}{
-		{
-			name: "no nodes to cleanup",
-			registry: &lynqv1.LynqHub{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-registry",
-					Namespace: "default",
-				},
+	ctx := context.Background()
+	scheme := runtime.NewScheme()
+	require.NoError(t, lynqv1.AddToScheme(scheme))
+	require.NoError(t, corev1.AddToScheme(scheme))
+
+	resource := func(name string, policy lynqv1.DeletionPolicy) lynqv1.TResource {
+		return lynqv1.TResource{
+			ID:             name,
+			NameTemplate:   name,
+			DeletionPolicy: policy,
+			Spec: unstructured.Unstructured{Object: map[string]interface{}{
+				"apiVersion": "v1",
+				"kind":       "ConfigMap",
+			}},
+		}
+	}
+	node := func(name, hub string, resources ...lynqv1.TResource) *lynqv1.LynqNode {
+		return &lynqv1.LynqNode{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      name,
+				Namespace: "default",
+				UID:       types.UID(name + "-uid"),
+				Labels:    map[string]string{"lynq.sh/hub": hub},
 			},
-			nodes:   []lynqv1.LynqNode{},
-			wantErr: false,
-		},
-		{
-			name: "cleanup multiple nodes",
-			registry: &lynqv1.LynqHub{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-registry",
-					Namespace: "default",
-				},
-			},
-			nodes: []lynqv1.LynqNode{
-				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "node1-web",
-						Namespace: "default",
-						Labels: map[string]string{
-							"lynq.sh/hub": "test-registry",
-						},
-					},
-					Spec: lynqv1.LynqNodeSpec{
-						UID:         "node1",
-						TemplateRef: "web",
-					},
-				},
-				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "node2-web",
-						Namespace: "default",
-						Labels: map[string]string{
-							"lynq.sh/hub": "test-registry",
-						},
-					},
-					Spec: lynqv1.LynqNodeSpec{
-						UID:         "node2",
-						TemplateRef: "web",
-					},
-				},
-			},
-			wantErr: false,
-		},
+			Spec: lynqv1.LynqNodeSpec{UID: name, TemplateRef: "web", ConfigMaps: resources},
+		}
+	}
+	configMap := func(name string, owners ...string) *corev1.ConfigMap {
+		cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"}}
+		for _, owner := range owners {
+			cm.OwnerReferences = append(cm.OwnerReferences, metav1.OwnerReference{
+				APIVersion: "v1", Kind: "Owner", Name: owner, UID: types.UID(owner + "-uid"),
+			})
+		}
+		return cm
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
-			scheme := runtime.NewScheme()
-			require.NoError(t, lynqv1.AddToScheme(scheme))
-			require.NoError(t, corev1.AddToScheme(scheme))
+	hub := &lynqv1.LynqHub{ObjectMeta: metav1.ObjectMeta{Name: "test-registry", Namespace: "default"}}
+	fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(
+		hub,
+		node("node1", hub.Name,
+			resource("missing", lynqv1.DeletionPolicyRetain), // skipped, and the ones after it still run
+			resource("retained", lynqv1.DeletionPolicyRetain),
+			resource("shared", lynqv1.DeletionPolicyRetain),
+			resource("deleted", lynqv1.DeletionPolicyDelete)),
+		node("node2", hub.Name, resource("retained2", lynqv1.DeletionPolicyRetain)),
+		node("node3", "other-hub", resource("other-hub", lynqv1.DeletionPolicyRetain)),
+		configMap("retained", "node1"),
+		configMap("shared", "node1", "someone-else"),
+		configMap("deleted", "node1"),
+		configMap("retained2", "node2"),
+		configMap("other-hub", "node3"),
+	).Build()
+	recorder := record.NewFakeRecorder(10)
+	r := &LynqHubReconciler{Client: fakeClient, Scheme: scheme, Recorder: recorder}
 
-			objects := []runtime.Object{tt.registry}
-			for i := range tt.nodes {
-				objects = append(objects, &tt.nodes[i])
-			}
+	require.NoError(t, r.cleanupRetainResources(ctx, hub))
 
-			fakeClient := fake.NewClientBuilder().
-				WithScheme(scheme).
-				WithRuntimeObjects(objects...).
-				Build()
-
-			recorder := record.NewFakeRecorder(100)
-
-			r := &LynqHubReconciler{
-				Client:   fakeClient,
-				Scheme:   scheme,
-				Recorder: recorder,
-			}
-
-			err := r.cleanupRetainResources(ctx, tt.registry)
-
-			if tt.wantErr {
-				assert.Error(t, err)
-			} else {
-				assert.NoError(t, err)
-			}
-		})
+	for name, want := range map[string][]string{
+		"retained":  nil,
+		"shared":    {"someone-else"},
+		"deleted":   {"node1"},
+		"retained2": nil,
+		"other-hub": {"node3"},
+	} {
+		cm := &corev1.ConfigMap{}
+		require.NoError(t, fakeClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, cm))
+		var owners []string
+		for _, ref := range cm.OwnerReferences {
+			owners = append(owners, ref.Name)
+		}
+		assert.Equal(t, want, owners, name)
 	}
-}
-
-// TestProcessRetainResourcesForLynqNode tests the processRetainResourcesForLynqNode function
-func TestProcessRetainResourcesForLynqNode(t *testing.T) {
-	tests := []struct {
-		name            string
-		node            *lynqv1.LynqNode
-		existingObjects []runtime.Object
-		wantErr         bool
-	}{
-		{
-			name: "no retain resources",
-			node: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "node1-web",
-					Namespace: "default",
-					UID:       "node1-uid",
-				},
-				Spec: lynqv1.LynqNodeSpec{
-					UID:         "node1",
-					TemplateRef: "web",
-					ConfigMaps: []lynqv1.TResource{
-						{
-							ID:             "cm1",
-							NameTemplate:   "node1-config",
-							DeletionPolicy: lynqv1.DeletionPolicyDelete,
-							Spec: unstructured.Unstructured{
-								Object: map[string]interface{}{
-									"apiVersion": "v1",
-									"kind":       "ConfigMap",
-								},
-							},
-						},
-					},
-				},
-			},
-			existingObjects: []runtime.Object{},
-			wantErr:         false,
-		},
-		{
-			name: "retain resource exists - remove ownerReference",
-			node: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "node1-web",
-					Namespace: "default",
-					UID:       "node1-uid",
-				},
-				Spec: lynqv1.LynqNodeSpec{
-					UID:         "node1",
-					TemplateRef: "web",
-					ConfigMaps: []lynqv1.TResource{
-						{
-							ID:             "cm1",
-							NameTemplate:   "node1-config",
-							DeletionPolicy: lynqv1.DeletionPolicyRetain,
-							Spec: unstructured.Unstructured{
-								Object: map[string]interface{}{
-									"apiVersion": "v1",
-									"kind":       "ConfigMap",
-								},
-							},
-						},
-					},
-				},
-			},
-			existingObjects: []runtime.Object{
-				&corev1.ConfigMap{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "node1-config",
-						Namespace: "default",
-						OwnerReferences: []metav1.OwnerReference{
-							{
-								APIVersion: "operator.lynq.sh/v1",
-								Kind:       "LynqNode",
-								Name:       "node1-web",
-								UID:        "node1-uid",
-							},
-						},
-					},
-					Data: map[string]string{
-						"key": "value",
-					},
-				},
-			},
-			wantErr: false,
-		},
-		{
-			name: "retain resource not found - skip gracefully",
-			node: &lynqv1.LynqNode{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "node1-web",
-					Namespace: "default",
-					UID:       "node1-uid",
-				},
-				Spec: lynqv1.LynqNodeSpec{
-					UID:         "node1",
-					TemplateRef: "web",
-					Secrets: []lynqv1.TResource{
-						{
-							ID:             "secret1",
-							NameTemplate:   "node1-secret",
-							DeletionPolicy: lynqv1.DeletionPolicyRetain,
-							Spec: unstructured.Unstructured{
-								Object: map[string]interface{}{
-									"apiVersion": "v1",
-									"kind":       "Secret",
-								},
-							},
-						},
-					},
-				},
-			},
-			existingObjects: []runtime.Object{},
-			wantErr:         false, // Should not error when resource not found
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
-			scheme := runtime.NewScheme()
-			require.NoError(t, lynqv1.AddToScheme(scheme))
-			require.NoError(t, corev1.AddToScheme(scheme))
-
-			objects := append([]runtime.Object{tt.node}, tt.existingObjects...)
-
-			fakeClient := fake.NewClientBuilder().
-				WithScheme(scheme).
-				WithRuntimeObjects(objects...).
-				Build()
-
-			recorder := record.NewFakeRecorder(100)
-
-			r := &LynqHubReconciler{
-				Client:   fakeClient,
-				Scheme:   scheme,
-				Recorder: recorder,
-			}
-
-			err := r.processRetainResourcesForLynqNode(ctx, tt.node)
-
-			if tt.wantErr {
-				assert.Error(t, err)
-			} else {
-				assert.NoError(t, err)
-			}
-		})
-	}
+	require.Len(t, recorder.Events, 3, "one event per detached resource")
+	assert.Contains(t, <-recorder.Events, "Normal RetainResourcePreserved")
 }
 
 // TestUpdateNodeWithConflictHandling tests that updateLynqNode handles conflicts gracefully with retry logic
@@ -616,9 +455,27 @@ func TestUpdateNodeWithConflictHandling(t *testing.T) {
 		},
 	}
 
+	// The LynqNode controller writes the node between the hub's read and its first update.
+	updates := 0
 	fakeClient := fake.NewClientBuilder().
 		WithScheme(scheme).
 		WithObjects(registry, tmpl, node).
+		WithInterceptorFuncs(interceptor.Funcs{
+			Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+				updates++
+				if updates == 1 {
+					other := &lynqv1.LynqNode{}
+					if err := c.Get(ctx, client.ObjectKeyFromObject(obj), other); err != nil {
+						return err
+					}
+					other.Finalizers = append(other.Finalizers, LynqNodeFinalizer)
+					if err := c.Update(ctx, other); err != nil {
+						return err
+					}
+				}
+				return c.Update(ctx, obj, opts...)
+			},
+		}).
 		Build()
 
 	recorder := record.NewFakeRecorder(100)
@@ -637,19 +494,19 @@ func TestUpdateNodeWithConflictHandling(t *testing.T) {
 		Extra:     map[string]string{},
 	}
 
-	// Call updateLynqNode - should succeed with retry logic
 	err := r.updateLynqNode(ctx, registry, tmpl, node, row)
-	assert.NoError(t, err, "updateLynqNode should succeed even with potential conflicts")
+	require.NoError(t, err, "updateLynqNode should retry after a conflict")
+	assert.Equal(t, 2, updates)
 
 	// Verify node was updated
 	updated := &lynqv1.LynqNode{}
 	err = fakeClient.Get(ctx, types.NamespacedName{Name: node.Name, Namespace: node.Namespace}, updated)
 	require.NoError(t, err)
 	assert.Equal(t, "https://new.example.com", updated.Annotations["lynq.sh/hostOrUrl"])
+	assert.Contains(t, updated.Finalizers, LynqNodeFinalizer, "the retry keeps the other writer's change")
 }
 
-// TestCreateNodeIgnoresAlreadyExists tests that createLynqNode handles AlreadyExists errors gracefully
-func TestCreateNodeIgnoresAlreadyExists(t *testing.T) {
+func TestCreateNodeReturnsAlreadyExists(t *testing.T) {
 	ctx := context.Background()
 	scheme := runtime.NewScheme()
 	require.NoError(t, lynqv1.AddToScheme(scheme))
@@ -711,8 +568,8 @@ func TestCreateNodeIgnoresAlreadyExists(t *testing.T) {
 	// Call createLynqNode - should return AlreadyExists error
 	err := r.createLynqNode(ctx, registry, tmpl, row)
 
-	// Verify that AlreadyExists error is returned (will be ignored by caller)
-	assert.Error(t, err, "createLynqNode should return error when node already exists")
+	// The caller tells an existing node from a failed create by this error type.
+	assert.True(t, apierrors.IsAlreadyExists(err), "want AlreadyExists, got: %v", err)
 }
 
 func TestUpdatingNodes(t *testing.T) {
