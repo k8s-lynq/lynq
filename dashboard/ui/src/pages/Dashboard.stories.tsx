@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { expect, userEvent, within } from 'storybook/test'
+import { RadialClusterView } from '@/canvas/topology/RadialClusterView'
 import { TopologyView } from '@/canvas/topology/TopologyView'
 import { FormProvider } from '@/contexts/FormContext'
 import { HubProvider } from '@/contexts/HubContext'
@@ -131,4 +133,22 @@ export const TopologyStatuses: Story = {
       <TopologyView data={topology} onNodeClick={() => undefined} />
     </div>
   ),
+}
+
+export const TopologyTooltip: Story = {
+  render: () => <RadialClusterView data={topology} width={600} height={600} showResources onNodeClick={() => undefined} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const tooltip = canvasElement.querySelector<HTMLElement>('.bg-popover')!
+    const expected = {
+      'hub customers': ['customers', namespace, '0/2 ready · 1 failed'],
+      'node needs-attention': ['needs-attention', namespace, 'failed'],
+      'resource Deployment/web': ['web', 'Deployment', namespace, 'ready'],
+    }
+    for (const [name, lines] of Object.entries(expected)) {
+      await userEvent.hover(await canvas.findByRole('button', { name }))
+      await expect(tooltip).toBeVisible()
+      await expect(tooltip.innerText.split('\n')).toEqual(lines)
+    }
+  },
 }
