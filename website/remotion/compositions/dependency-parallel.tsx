@@ -5,10 +5,10 @@
 // then applies app-a and app-b, one after the other (sorted by id) — not concurrently. Neither
 // waits for the other: app-b turns Ready before app-a.
 // Verified against internal/graph/dependency.go (TopologicalSort: level by level, ids sorted with
-// sort.Strings within a level, ~121–144), internal/controller/lynqnode_controller.go (the apply loop
-// is sequential in one reconcile; a resource is blocked only by its own dependIds, ~300–350;
-// readiness is checked right after each apply, ~479, so a Ready dependency unblocks its dependents
-// in the same pass) and internal/readiness/checker.go (~97: ConfigMap/Secret/ServiceAccount are
+// sort.Strings within a level), internal/controller/lynqnode_controller.go (the apply loop
+// is sequential in one reconcile; a resource is blocked only by its own dependIds;
+// readiness is checked right after each apply, so a Ready dependency unblocks its dependents
+// in the same pass) and internal/readiness/checker.go (ConfigMap/Secret/ServiceAccount are
 // Ready once they exist).
 import { useCurrentFrame } from 'remotion';
 import { Callout, Scene, Tile, edge, ink, pop, sec, springIn, type Step, type TileState } from '../kit';

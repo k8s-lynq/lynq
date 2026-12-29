@@ -3,11 +3,11 @@
 // dial from 3 to 5. The template's image changes; Lynq re-applies: the live image follows, the live
 // replicas dial stays at 5, because $.spec.replicas is in ignoreFields and ignored fields are copied
 // from the live object before the apply. Minimal by design, like rollout-maxskew.tsx.
-// Verified against internal/apply/ssa.go (~272–290: `existsBeforeApply && len(ignoreFields) > 0` →
+// Verified against internal/apply/ssa.go (`existsBeforeApply && len(ignoreFields) > 0` →
 // fieldfilter.PreserveIgnoredFields copies ignored paths from the existing object into the desired
 // one; on creation the filter does not run), internal/fieldfilter/filter.go,
-// internal/controller/lynqnode_controller.go (~417: ignoreFields is dropped for creationPolicy
-// Once) and api/v1/common_types.go (~140: IgnoreFields, "only effective when CreationPolicy is
+// internal/controller/lynqnode_controller.go (ignoreFields is dropped for creationPolicy
+// Once) and api/v1/common_types.go (IgnoreFields, "only effective when CreationPolicy is
 // WhenNeeded", HPA-controlled replicas as the example).
 import { useCurrentFrame } from 'remotion';
 import { Scene, Tile, Zone, between, edge, ink, pop, sec, springIn, tint, type Step } from '../kit';

@@ -1,12 +1,12 @@
 // A dependency cycle, told as a flow: "a" waits for "b" and "b" waits for "a". The two dashed
 // arrows close into a loop that turns red; the admission webhook rejects the LynqForm, and neither
 // tile ever moves into the cluster. Minimal by design, like rollout-maxskew.tsx.
-// Verified against internal/graph/dependency.go (BuildGraph → Validate → detectCycles ~88–115:
-// "circular dependency detected"), internal/controller/lynqnode_controller.go (~1969–1980:
+// Verified against internal/graph/dependency.go (BuildGraph → Validate → detectCycles:
+// "circular dependency detected"), internal/controller/lynqnode_controller.go (reconcileSpec:
 // BuildGraph error → Ready=False/DependencyError, Degraded=True/DependencyCycle, return before any
-// apply), internal/controller/lynqform_controller.go (~161: DependencyValidationFailed event;
-// ~391: Valid=False), internal/controller/lynqhub_controller.go (does not read the form's Valid
-// condition, so nodes are still created) and api/v1/lynqform_webhook.go (~141, ~213–240: cycle
+// apply), internal/controller/lynqform_controller.go (DependencyValidationFailed event;
+// Valid=False), internal/controller/lynqhub_controller.go (does not read the form's Valid
+// condition, so nodes are still created) and internal/webhook/v1/lynqform_webhook.go (cycle
 // check on admission).
 import { useCurrentFrame } from 'remotion';
 import { Callout, Scene, Tile, edge, pop, sec, springIn, type Step, type TileState } from '../kit';
