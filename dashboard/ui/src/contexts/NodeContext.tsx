@@ -35,12 +35,13 @@ const initialState: NodeState = {
 function nodeReducer(state: NodeState, action: NodeAction): NodeState {
   switch (action.type) {
     case 'FETCH_START':
-      return { ...state, loading: true, error: null }
+      return { ...state, loading: true }
     case 'FETCH_SUCCESS':
       return {
         ...state,
         nodes: action.payload,
         loading: false,
+        error: null,
         lastUpdated: new Date(),
       }
     case 'FETCH_ERROR':

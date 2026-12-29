@@ -33,7 +33,13 @@ async function fetchApi<T>(
 
   if (!response.ok) {
     const errorText = await response.text()
-    throw new ApiError(response.status, errorText || response.statusText)
+    let message = errorText
+    try {
+      message = JSON.parse(errorText).error ?? errorText // the BFF's {"error": "..."}
+    } catch {
+      // not JSON: a proxy's own error page
+    }
+    throw new ApiError(response.status, message || response.statusText)
   }
 
   return response.json()
