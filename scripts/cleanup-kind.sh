@@ -30,29 +30,6 @@ fi
 echo -e "${YELLOW}Found kind cluster '${CLUSTER_NAME}'${NC}"
 echo ""
 
-# Optional: Clean up resources before deleting cluster
-if command -v kubectl &> /dev/null; then
-    # Set context to the cluster
-    if kubectl config use-context "kind-${CLUSTER_NAME}" &> /dev/null; then
-        echo -e "${YELLOW}Cleaning up test namespaces...${NC}"
-        
-        # Delete common test namespaces
-        for ns in policy-test lynq-test lynq-system; do
-            if kubectl get namespace "$ns" &> /dev/null; then
-                echo "  Deleting namespace: $ns"
-                kubectl delete namespace "$ns" --wait=false --ignore-not-found=true 2>/dev/null || true
-            fi
-        done
-        
-        echo -e "${YELLOW}Cleaning up Lynq CRDs...${NC}"
-        kubectl delete crd lynqnodes.operator.lynq.sh --ignore-not-found=true 2>/dev/null || true
-        kubectl delete crd lynqforms.operator.lynq.sh --ignore-not-found=true 2>/dev/null || true
-        kubectl delete crd lynqhubs.operator.lynq.sh --ignore-not-found=true 2>/dev/null || true
-        
-        echo -e "${GREEN}✓ Resources cleanup initiated${NC}"
-    fi
-fi
-
 # Delete the kind cluster
 echo ""
 echo -e "${YELLOW}Deleting kind cluster '${CLUSTER_NAME}'...${NC}"

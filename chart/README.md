@@ -68,11 +68,21 @@ helm install lynq lynq/lynq \
 
 ## Uninstallation
 
+To delete every LynqHub, LynqForm and LynqNode too, delete the CRDs **first**, while the operator
+runs. It cleans up what they created and removes their finalizers; without it the deletion never
+finishes. (If that happened, install the chart again: the operator finishes the deletion.)
+
+```bash
+kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
+```
+
+Then, or to remove only the operator:
+
 ```bash
 helm uninstall lynq -n lynq-system
 ```
 
-The CRDs, and every LynqHub, LynqForm and LynqNode, stay: with `crds.keep` (the default) they
+Without the first step, the CRDs, and every LynqHub, LynqForm and LynqNode, stay: with `crds.keep` (the default) they
 carry `helm.sh/resource-policy: keep`, and `helm uninstall` lists them as kept. A later
 `helm install` takes them over again.
 
@@ -81,14 +91,6 @@ release still on one deletes the CRDs and every LynqHub, LynqForm and LynqNode. 
 to a later chart first: the policy takes effect once a release has been upgraded to a chart that
 sets it. Back up your LynqHubs and LynqForms either way
 (`kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml`).
-
-To remove the CRDs, and with them every LynqHub, LynqForm and LynqNode:
-
-```bash
-kubectl delete crd lynqhubs.operator.lynq.sh
-kubectl delete crd lynqforms.operator.lynq.sh
-kubectl delete crd lynqnodes.operator.lynq.sh
-```
 
 ## Upgrading
 

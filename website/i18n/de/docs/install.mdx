@@ -2,7 +2,7 @@
 title: "Installation"
 seoTitle: "Lynq mit Helm oder Kustomize auf Kubernetes installieren"
 description: "Lynq mit Helm (empfohlen), Kustomize oder aus dem Quellcode auf Kubernetes installieren. Außerdem: prüfen, konfigurieren, aktualisieren und deinstallieren."
-source: "9a9954054d60"
+source: "fe8f9c2738ed"
 ---
 Auf einem Produktions- oder Staging-Cluster installierst du Lynq mit Helm, mit Kustomize oder aus dem Quellcode. Willst du Lynq erst auf einem lokalen kind-Cluster ausprobieren, starte mit dem [Quickstart](/docs/quickstart).
 
@@ -160,6 +160,11 @@ kubectl annotate lynqnodes --all -A lynq.sh/skip-hooks=true
 ```
 
 ```bash
+# To delete every LynqHub, LynqForm and LynqNode, delete the CRDs first, while the operator
+# runs: it cleans up what they created. Skip this step to keep them.
+kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
+# or, from a checkout: make uninstall
+
 # Remove operator (keeps CRDs and node data; crds.keep, the default).
 # A release still on a chart up to 1.2.0 deletes the CRDs and every LynqHub,
 # LynqForm and LynqNode instead: upgrade it first (see the warning below).
@@ -168,11 +173,10 @@ helm uninstall lynq --namespace lynq-system
 # kubectl delete namespace lynq-system
 # The webhook certificate's Secret stays too (lynq-webhook-cert, or with cert-manager
 # lynq-serving-cert). A later install reuses lynq-webhook-cert.
-# or, for a Kustomize install: kubectl delete -k lynq/
+# or, for a Kustomize install: kubectl delete -k lynq/ --ignore-not-found
 
-# Remove CRDs — this deletes all LynqHub, LynqForm, and LynqNode resources
-make uninstall
-# or: kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
+# The CRDs hang in Terminating because the operator was removed first? Install it again:
+# it finishes the deletion. Then uninstall it.
 ```
 
 <Callout type="warn" title="CRDs löschen heißt Daten löschen">
