@@ -1383,7 +1383,7 @@ func (k appliedResourceKey) String() string {
 	if k.apiVersion == "" {
 		return object
 	}
-	return k.apiVersion + "|" + object
+	return object + "|" + k.apiVersion
 }
 
 func (k appliedResourceKey) group() string {
@@ -1394,12 +1394,17 @@ func (k appliedResourceKey) group() string {
 	return group
 }
 
-// parseResourceKey accepts apiVersion|kind/namespace/name@id and legacy keys without the prefix.
+// parseResourceKey accepts kind/namespace/name@id|apiVersion and legacy keys without the suffix.
+// Lynq up to 1.3.1 reads everything after the @ as the id, so it still finds the object after a
+// rollback. Builds between 1.3.1 and the next release wrote apiVersion| in front instead.
 func parseResourceKey(key string) (appliedResourceKey, error) {
 	object, id, hasID := strings.Cut(key, "@")
-	apiVersion, rest, versioned := strings.Cut(object, "|")
-	if !versioned {
+	apiVersion, rest, prefixed := strings.Cut(object, "|")
+	if !prefixed {
 		apiVersion, rest = "", object
+		if i := strings.LastIndex(id, "|"); i >= 0 {
+			id, apiVersion = id[:i], id[i+1:]
+		}
 	}
 	parts := strings.Split(rest, "/")
 	if !hasID || len(parts) != 3 {
@@ -1830,7 +1835,7 @@ func (r *LynqNodeReconciler) reconcileSpec(ctx context.Context, node *lynqv1.Lyn
 	// 200 of 360 LynqNodes written per minute on a fully-Ready, idle cluster).
 	//
 	// Order is not otherwise observable: appliedResources is consumed as a set by
-	// findOrphanedResources and parsed per-element by parseAppliedResource.
+	// findOrphanedResources and parsed per-element by parseResourceKey.
 	appliedResourceKeys := make([]string, 0, len(currentKeys)+len(pendingOrphanKeys))
 	for key := range currentKeys {
 		appliedResourceKeys = append(appliedResourceKeys, key)

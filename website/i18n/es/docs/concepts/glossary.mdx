@@ -2,7 +2,7 @@
 title: "Glosario"
 seoTitle: "Glosario de términos de Lynq y Kubernetes"
 description: "Definiciones de los términos de Lynq: CRD, etiquetas, anotaciones, políticas, funciones de plantilla y los conceptos de Kubernetes que usa la documentación."
-source: "63d227ee5294"
+source: "2df299eb18db"
 ---
 Qué significan los términos que usa esta documentación. Muchos enlazan a la página que los explica a fondo.
 
@@ -16,7 +16,7 @@ Qué significan los términos que usa esta documentación. Muchos enlazan a la p
 
 **activate**: la columna que decide si una fila crea recursos. Se consideran verdaderos los valores `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Con cualquier otro (incluido `NULL`), la fila está inactiva. → [Configurar una fuente de datos](/docs/guides/datasource)
 
-**appliedResources**: campo del `status` de un LynqNode que lista todos los recursos gestionados como `apiVersion|kind/namespace/name@id`. Lynq lo usa para encontrar recursos huérfanos: los que están en `appliedResources` pero ya no en la plantilla actual.
+**appliedResources**: campo del `status` de un LynqNode que lista todos los recursos gestionados como `kind/namespace/name@id|apiVersion`. Lynq lo usa para encontrar recursos huérfanos: los que están en `appliedResources` pero ya no en la plantilla actual.
 
 ---
 

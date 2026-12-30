@@ -2,7 +2,7 @@
 title: "术语表"
 seoTitle: "Lynq 与 Kubernetes 术语表"
 description: "Lynq 相关术语的定义：CRD、标签、注解、策略类型、模板函数，以及文档中用到的 Kubernetes 核心概念。"
-source: "63d227ee5294"
+source: "2df299eb18db"
 ---
 本文档所用术语的定义。大多数条目附有详细说明页面的链接。
 
@@ -16,7 +16,7 @@ source: "63d227ee5294"
 
 **activate**：决定一行是否要部署资源的列。以下值视为启用：`1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes`。其他值（包括 `NULL`）一律视为未启用。→ [配置数据源](/docs/guides/datasource)
 
-**appliedResources**：LynqNode 的 `status` 字段，以 `apiVersion|kind/namespace/name@id` 的形式列出所有受管资源。Lynq 用它查找孤儿资源：在 `appliedResources` 里、但当前模板中已经没有的资源，就是孤儿资源。
+**appliedResources**：LynqNode 的 `status` 字段，以 `kind/namespace/name@id|apiVersion` 的形式列出所有受管资源。Lynq 用它查找孤儿资源：在 `appliedResources` 里、但当前模板中已经没有的资源，就是孤儿资源。
 
 ---
 

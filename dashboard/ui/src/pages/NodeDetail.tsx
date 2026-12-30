@@ -76,14 +76,14 @@ function parseAppliedResource(
   s: string,
   skippedIds: Set<string>
 ): AppliedResource | null {
-  // The apiVersion prefix is absent from older status entries.
+  // The apiVersion follows the id, stands in front in some entries and is absent from older ones.
   const atIdx = s.indexOf("@");
   let id = "";
   let rest = s;
 
   if (atIdx >= 0) {
     rest = s.substring(0, atIdx);
-    id = s.substring(atIdx + 1);
+    id = s.substring(atIdx + 1).replace(/\|[^|]*$/, "");
   }
 
   const parts = rest.slice(rest.indexOf("|") + 1).split("/");

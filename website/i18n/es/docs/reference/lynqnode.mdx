@@ -1,7 +1,7 @@
 ---
 title: "Referencia de la API de LynqNode"
 description: "Referencia de la CRD LynqNode: spec generado automáticamente, condiciones de estado, readyResources, appliedResources y anotaciones de ciclo de vida."
-source: "112df7b0576e"
+source: "80408566ae30"
 ---
 **Kind:** `LynqNode`  
 **Versión de la API:** `operator.lynq.sh/v1`  
@@ -61,8 +61,8 @@ status:
   skippedResourceIds: []string       # IDs of skipped resources
 
   appliedResources: []string         # Current set of tracked resources
-                                     # Format: "apiVersion|kind/namespace/name@id"
-                                     # Example: "apps/v1|Deployment/default/acme-app@app"
+                                     # Format: "kind/namespace/name@id|apiVersion"
+                                     # Example: "Deployment/default/acme-app@app|apps/v1"
 
   lastFullReconcileAt: timestamp     # Baseline used to schedule the next
                                      # periodic force-reapply (drift correction).
@@ -149,10 +149,10 @@ Es `True` cuando algún recurso tiene un conflicto de field manager en SSA.
 
 ## `appliedResources` [#appliedresources]
 
-Contiene los recursos que declara el LynqNode, con cualquier `deletionPolicy` y en todos los namespaces. También incluye los recursos fallidos, en conflicto, omitidos o con `creationPolicy: Once`, así que una entrada no demuestra que el recurso exista en el clúster. Formato: `apiVersion|kind/namespace/name@id`. Las entradas antiguas omiten el prefijo con la versión de la API.
+Contiene los recursos que declara el LynqNode, con cualquier `deletionPolicy` y en todos los namespaces. También incluye los recursos fallidos, en conflicto, omitidos o con `creationPolicy: Once`, así que una entrada no demuestra que el recurso exista en el clúster. Formato: `kind/namespace/name@id|apiVersion`. Las entradas antiguas no incluyen la versión de la API.
 
 ```
-["apps/v1|Deployment/default/acme-app@app", "v1|Service/default/acme-svc@svc"]
+["Deployment/default/acme-app@app|apps/v1", "Service/default/acme-svc@svc|v1"]
 ```
 
 En cada reconciliación, Lynq compara esta lista con la plantilla actual. Si un recurso está en `appliedResources` pero ya no está en la plantilla, se considera huérfano y se trata según el `deletionPolicy` guardado en su anotación.

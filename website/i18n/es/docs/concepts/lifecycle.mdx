@@ -2,7 +2,7 @@
 title: "Ciclo de vida de los recursos"
 seoTitle: "Cómo Lynq rastrea y elimina recursos de Kubernetes"
 description: "Cómo gestiona Lynq los recursos por dentro: etiquetas de seguimiento, marcas de huérfano, finalizers, recursos en otros namespaces y filtros de los watches."
-source: "199fa2357951"
+source: "f5f250fbc8b7"
 ---
 Lynq sigue los recursos que gestiona con etiquetas, anotaciones, owner references y finalizers. Gracias a ellos sabe qué recursos limpiar, cuáles conservar y cuáles volver a gestionar, aunque estén en otro namespace.
 
@@ -232,16 +232,16 @@ Si falla la escritura del estado de un LynqNode, Lynq la reintenta hasta tres ve
 
 `LynqNode.status.appliedResources` lista todos los recursos aplicados correctamente y sirve para detectar los huérfanos.
 
-Formato de cada entrada: `apiVersion|kind/namespace/name@id`
+Formato de cada entrada: `kind/namespace/name@id|apiVersion`
 
 Ejemplos:
 ```
-apps/v1|Deployment/default/acme-app@deploy-main
-v1|Service/default/acme-svc@svc-main
-v1|Namespace/default/acme-ns@ns-main
+Deployment/default/acme-app@deploy-main|apps/v1
+Service/default/acme-svc@svc-main|v1
+Namespace/default/acme-ns@ns-main|v1
 ```
 
-El grupo de la API, el tipo, el namespace y el nombre identifican el objeto. Un cambio de ID o de versión dentro del mismo grupo conserva el objeto. Las entradas antiguas omiten el prefijo con la versión de la API. Si Lynq no puede leer la política de borrado registrada para un recurso retirado, vuelve a intentar limpiarlo.
+El grupo de la API, el tipo, el namespace y el nombre identifican el objeto. Si solo cambia el ID o la versión dentro del mismo grupo, el objeto se conserva. Las entradas antiguas no incluyen la versión de la API. Si Lynq no puede leer la política de borrado registrada para un recurso retirado, vuelve a intentar limpiarlo.
 
 ## Cambios en la plantilla [#template-evolution]
 

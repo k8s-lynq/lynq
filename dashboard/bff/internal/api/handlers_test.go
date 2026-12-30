@@ -166,7 +166,7 @@ func TestNodeResourcesUseManifestAPIGroupWhenKindIsShared(t *testing.T) {
 			fmt.Fprint(w, `{
 				"apiVersion":"operator.lynq.sh/v1","kind":"LynqNode",
 				"spec":{"manifests":[{"id":"custom","spec":{"apiVersion":"example.io/v1","kind":"ConfigMap"}}]},
-				"status":{"appliedResources":["ConfigMap/default/settings@standard","ConfigMap/default/settings@custom","example.io/v1|ConfigMap/default/settings@versioned"]}
+				"status":{"appliedResources":["ConfigMap/default/settings@standard","ConfigMap/default/settings@custom","ConfigMap/default/settings@versioned|example.io/v1"]}
 			}`)
 		case "/api":
 			fmt.Fprint(w, `{"kind":"APIVersions","versions":["v1"]}`)

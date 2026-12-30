@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -156,13 +157,22 @@ func TestParseResourceKey(t *testing.T) {
 	}{
 		{
 			name:           "versioned deployment key",
-			key:            "apps/v1|Deployment/default/test-deployment@app-deploy",
+			key:            "Deployment/default/test-deployment@app-deploy|apps/v1",
 			wantAPIVersion: "apps/v1",
 			wantKind:       "Deployment",
 			wantNamespace:  "default",
 			wantName:       "test-deployment",
 			wantID:         "app-deploy",
 			wantErr:        false,
+		},
+		{
+			name:           "apiVersion in front",
+			key:            "apps/v1|Deployment/default/test-deployment@app-deploy",
+			wantAPIVersion: "apps/v1",
+			wantKind:       "Deployment",
+			wantNamespace:  "default",
+			wantName:       "test-deployment",
+			wantID:         "app-deploy",
 		},
 		{
 			name:          "valid namespace key (empty namespace)",
@@ -201,7 +211,12 @@ func TestParseResourceKey(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Equal(t, appliedResourceKey{tt.wantAPIVersion, tt.wantKind, tt.wantNamespace, tt.wantName, tt.wantID}, key)
-			assert.Equal(t, tt.key, key.String())
+			again, err := parseResourceKey(key.String())
+			require.NoError(t, err)
+			assert.Equal(t, key, again)
+			// Lynq 1.3.1 compares what stands before the @, so a rollback finds the same object.
+			object, _, _ := strings.Cut(key.String(), "@")
+			assert.Equal(t, tt.wantKind+"/"+tt.wantNamespace+"/"+tt.wantName, object)
 		})
 	}
 }
@@ -401,11 +416,12 @@ func TestFindOrphanedResources(t *testing.T) {
 			name: "legacy manifest and version changes preserve objects in the same group",
 			previousKeys: []string{
 				"Certificate/default/tls@old-id",
-				"cert-manager.io/v1beta1|Certificate/default/tls@tls",
-				"example.io/v1|Certificate/default/tls@other",
+				"Certificate/default/tls@tls|cert-manager.io/v1beta1",
+				"cert-manager.io/v1|Certificate/default/tls@tls",
+				"Certificate/default/tls@other|example.io/v1",
 			},
-			currentKeys: map[string]bool{"cert-manager.io/v1|Certificate/default/tls@tls": true},
-			want:        []string{"example.io/v1|Certificate/default/tls@other"},
+			currentKeys: map[string]bool{"Certificate/default/tls@tls|cert-manager.io/v1": true},
+			want:        []string{"Certificate/default/tls@other|example.io/v1"},
 		},
 		{
 			name:         "empty legacy name never targets an object",
@@ -888,9 +904,9 @@ func TestBuildAppliedResourceKeys(t *testing.T) {
 		Spec:       lynqv1.LynqNodeSpec{Deployments: []lynqv1.TResource{web, worker}, Manifests: []lynqv1.TResource{certificate}},
 	}
 	assert.Equal(t, map[string]bool{
-		"apps/v1|Deployment/default/acme-web@web":            true,
-		"apps/v1|Deployment/default/worker@worker":           true,
-		"cert-manager.io/v1|Certificate/tls-ns/acme-tls@tls": true,
+		"Deployment/default/acme-web@web|apps/v1":            true,
+		"Deployment/default/worker@worker|apps/v1":           true,
+		"Certificate/tls-ns/acme-tls@tls|cert-manager.io/v1": true,
 	}, r.buildAppliedResourceKeys(context.Background(), node, template.Variables{"uid": "acme"}, nil))
 }
 
@@ -914,7 +930,7 @@ func TestAppliedResourceKeyUsesTheSameRenderAsApply(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, calls)
 	assert.Equal(t, "first", obj.GetName())
-	assert.Contains(t, keys, "apps/v1|Deployment//first@web")
+	assert.Contains(t, keys, "Deployment//first@web|apps/v1")
 }
 
 // Applying the same objects after upgrade rewrites status without deleting them.
@@ -935,10 +951,10 @@ func TestOrphanCleanupUpgradesLegacyKeysAndDeletesRemovedDeployments(t *testing.
 	require.NotNil(t, s.deployment("web"))
 	require.NotNil(t, s.deployment("worker"))
 	assert.Empty(t, eventsWithReason(s.drainEvents(), "OrphanedResourceDeleted"))
-	assert.Equal(t, []string{"apps/v1|Deployment/default/web@web", "apps/v1|Deployment/default/worker@worker"}, upgraded.Status.AppliedResources)
+	assert.Equal(t, []string{"Deployment/default/web@web|apps/v1", "Deployment/default/worker@worker|apps/v1"}, upgraded.Status.AppliedResources)
 
 	s.updateSpec(func(spec *lynqv1.LynqNodeSpec) { spec.Deployments = spec.Deployments[:1] })
-	assert.Equal(t, []string{"apps/v1|Deployment/default/web@web"}, s.reconcile().Status.AppliedResources)
+	assert.Equal(t, []string{"Deployment/default/web@web|apps/v1"}, s.reconcile().Status.AppliedResources)
 	assert.NotNil(t, s.deployment("web"))
 	assert.Nil(t, s.deployment("worker"))
 

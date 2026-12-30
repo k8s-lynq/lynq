@@ -2,7 +2,7 @@
 title: "资源生命周期"
 seoTitle: "Lynq 如何跟踪、保留和删除 Kubernetes 资源"
 description: "Lynq 资源生命周期的内部机制：跟踪标签、孤儿标记、finalizer、跨命名空间资源和 watch 谓词。"
-source: "199fa2357951"
+source: "f5f250fbc8b7"
 ---
 Lynq 用标签、注解、ownerReference 和 finalizer 跟踪受管资源，据此完成清理、保留和重新接管，其他命名空间里的资源也不例外。
 
@@ -230,16 +230,16 @@ Job 报告 `Complete=True` 且没有 `Failed=True` 时，Lynq 才将它计为 Re
 
 `LynqNode.status.appliedResources` 记录所有成功应用的资源，用于查找孤儿资源。
 
-每个条目的格式：`apiVersion|kind/namespace/name@id`
+每个条目的格式：`kind/namespace/name@id|apiVersion`
 
 示例：
 ```
-apps/v1|Deployment/default/acme-app@deploy-main
-v1|Service/default/acme-svc@svc-main
-v1|Namespace/default/acme-ns@ns-main
+Deployment/default/acme-app@deploy-main|apps/v1
+Service/default/acme-svc@svc-main|v1
+Namespace/default/acme-ns@ns-main|v1
 ```
 
-API 组、种类、命名空间和名称共同标识对象。更改 ID 或同一 API 组内的版本时，对象仍保留。 旧条目省略 API 版本前缀。 如果无法读取已从模板中移除的资源所记录的删除策略，Lynq 会重试清理。
+API 组、种类、命名空间和名称共同标识一个对象。更改 ID，或在同一 API 组内更改版本，对象都会保留。旧条目不含 API 版本。资源从模板中移除后，如果读不到它记录的删除策略，Lynq 会重试清理。
 
 ## 模板变更 [#template-evolution]
 

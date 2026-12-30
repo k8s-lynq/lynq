@@ -48,6 +48,17 @@ const degraded = {
   },
 }
 
+const skipped = {
+  ...progressing,
+  metadata: { name: 'skipped', namespace },
+  status: {
+    ...progressing.status,
+    skippedResources: 1,
+    skippedResourceIds: ['app'],
+    appliedResources: ['Deployment/apps/web@app|apps/v1', 'v1|ConfigMap/apps/settings@config', 'Secret/apps/token@token'],
+  },
+}
+
 const meta = {
   title: 'Dashboard/Resource status',
   async beforeEach() {
@@ -59,6 +70,7 @@ const meta = {
       '/api/v1/forms/invalid/details': { form: invalidForm, variables: [] },
       '/api/v1/nodes': { items: [progressing, degraded] },
       '/api/v1/nodes/rolling-out': progressing,
+      '/api/v1/nodes/skipped': skipped,
       '/api/v1/events': { items: [] },
     }
     window.fetch = (input, options) => {
@@ -109,6 +121,20 @@ export const ProgressingNode: Story = {
       <Routes><Route path="/nodes/:name" element={<NodeDetail />} /></Routes>
     </MemoryRouter>
   ),
+}
+
+// status.appliedResources entries carry the API version after the id, in front, or not at all.
+export const SkippedResource: Story = {
+  render: () => (
+    <MemoryRouter initialEntries={['/nodes/skipped?namespace=apps']}>
+      <Routes><Route path="/nodes/:name" element={<NodeDetail />} /></Routes>
+    </MemoryRouter>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    for (const id of ['app', 'config', 'token']) await canvas.findByText(id)
+    await expect(canvas.getByText(/\(1\)$/)).toBeVisible()
+  },
 }
 
 const topology: TopologyData = {

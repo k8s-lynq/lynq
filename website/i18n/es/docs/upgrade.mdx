@@ -2,7 +2,7 @@
 title: "Actualización"
 seoTitle: "Actualizar Lynq con Helm, Kustomize o kubectl"
 description: "Cómo actualizar Lynq con Helm, Kustomize o kubectl: los pasos, qué comprobar antes y después, cómo volver atrás y qué cambia entre versiones."
-source: "900384b69399"
+source: "781f37d489db"
 ---
 Al actualizar Lynq se reemplazan dos cosas: las tres CRD y el Deployment del controlador. Los LynqHubs, LynqForms y LynqNodes se quedan donde están, igual que los recursos que crearon los LynqNodes. El controlador nuevo se hace cargo de ellos y los reconcilia. La mayoría de los recursos no se reaplica, porque su `lynq.sh/applied-hash` sigue coincidiendo.
 
@@ -227,6 +227,8 @@ Compara los valores de `READY` y `FAILED` de cada LynqHub con los de antes. Si `
 | Solo la imagen | `kubectl rollout undo -n lynq-system deployment/lynq-controller-manager` | Solo el controlador. Las CRD siguen siendo las nuevas |
 
 De la 1.3.0 a la 1.2.1, cert-manager tiene que volver a estar en marcha. Hasta que vuelva a poner su CA, el servidor de la API puede rechazar las escrituras de LynqHub y LynqForm.
+
+Antes de volver a la 1.3.1 o a una versión anterior desde una más reciente, añade un `nameTemplate` que genere el nombre actual a cada recurso que no lo tenga. La versión antigua no registra el nombre de esos recursos, así que los borra una vez y los vuelve a crear. Si es un PersistentVolumeClaim, también se pierden sus datos.
 
 Si alguna de las versiones que vas a deshacer añadió campos a las CRD, quita antes lo que la versión antigua no puede leer. De la 1.2.1 a la 1.2.0, quita `spec.hooks` y `spec.rollout.restartedAt` de todos los LynqForms: la CRD de la 1.2.0 no tiene esos campos, así que el servidor de la API los descarta, los hooks dejan de ejecutarse y el siguiente reinicio no llega a producirse. De la 1.2.0 a una 1.1.x, pasa a MySQL los LynqHubs con `source.type: postgresql` o `sqlite`, o elimínalos. La CRD de la 1.1.x no tiene esos campos, así que el servidor de la API los descarta y el controlador 1.1.x no puede sincronizar esos hubs. Para todo lo demás, es seguro dejar las CRD nuevas con un controlador antiguo (es lo que ocurre si solo cambias la imagen): las CRD de la 1.2.0 incluyen todo lo de la 1.1.23.
 

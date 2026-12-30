@@ -1,7 +1,7 @@
 ---
 title: "Referência da API do LynqNode"
 description: "Referência do CRD LynqNode: spec gerada automaticamente, condições de status, readyResources, appliedResources e annotations de ciclo de vida."
-source: "112df7b0576e"
+source: "80408566ae30"
 ---
 **Kind:** `LynqNode`  
 **Versão da API:** `operator.lynq.sh/v1`  
@@ -61,8 +61,8 @@ status:
   skippedResourceIds: []string       # IDs of skipped resources
 
   appliedResources: []string         # Current set of tracked resources
-                                     # Format: "apiVersion|kind/namespace/name@id"
-                                     # Example: "apps/v1|Deployment/default/acme-app@app"
+                                     # Format: "kind/namespace/name@id|apiVersion"
+                                     # Example: "Deployment/default/acme-app@app|apps/v1"
 
   lastFullReconcileAt: timestamp     # Baseline used to schedule the next
                                      # periodic force-reapply (drift correction).
@@ -149,10 +149,10 @@ O que cada motivo significa e o que fazer: [Motivos das condições do LynqNode]
 
 ## `appliedResources` [#appliedresources]
 
-Lista os recursos que o LynqNode declara, com qualquer `deletionPolicy` e em todos os namespaces. Recursos com falha, em conflito, pulados ou com `creationPolicy: Once` também aparecem, então uma entrada não prova que o recurso existe no cluster. Formato: `apiVersion|kind/namespace/name@id`. As entradas antigas omitem o prefixo com a versão da API.
+Lista os recursos que o LynqNode declara, com qualquer `deletionPolicy` e em todos os namespaces. Recursos com falha, em conflito, pulados ou com `creationPolicy: Once` também aparecem, então uma entrada não prova que o recurso existe no cluster. Formato: `kind/namespace/name@id|apiVersion`. As entradas antigas não trazem a versão da API.
 
 ```
-["apps/v1|Deployment/default/acme-app@app", "v1|Service/default/acme-svc@svc"]
+["Deployment/default/acme-app@app|apps/v1", "Service/default/acme-svc@svc|v1"]
 ```
 
 A cada reconciliação, o Lynq compara essa lista com o template atual. Um recurso que está em `appliedResources` mas não no template é órfão, e o Lynq o trata conforme a annotation de `deletionPolicy` gravada nele.

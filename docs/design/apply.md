@@ -114,10 +114,11 @@ removes what a LynqForm no longer names. Code: `internal/apply/ssa.go`, `reconci
 
 ## Cleanup
 
-- `status.appliedResources` holds `apiVersion|kind/namespace/name@id` keys. The name comes
+- `status.appliedResources` holds `kind/namespace/name@id|apiVersion` keys. The name comes
   from `nameTemplate` or the rendered `spec.metadata.name`. Orphan detection compares group,
-  kind, namespace and name before applying new resources. Legacy keys omit the API version and
-  match current objects by kind, namespace and name. An old key with an empty name is replaced
+  kind, namespace and name before applying new resources. The API version comes last because 1.3.1
+  and earlier split a key at `@`: what follows is only the ID to them, so a rollback still finds
+  its objects. Legacy keys omit the API version and match current objects by kind, namespace and name. An old key with an empty name is replaced
   on reconcile if the resource is still in the form. If the resource was removed already,
   there is no name to look up.
 - The deletion policy of an orphan comes from its `lynq.sh/deletion-policy` annotation: the resource

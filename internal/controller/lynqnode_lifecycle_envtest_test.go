@@ -347,7 +347,7 @@ var _ = Describe("LynqNode lifecycle (envtest)", func() {
 				s.Manifests = []lynqv1.TResource{role("role-a", "uid-a-role-a"), role("role-b", "uid-a-role-b")}
 			})
 
-			removedKey := apiVersion + "|Role/" + h.ns + "/uid-a-role-b@role-b"
+			removedKey := "Role/" + h.ns + "/uid-a-role-b@role-b|" + apiVersion
 			Expect(node.Status.AppliedResources).To(ContainElement(removedKey))
 			node = h.updateNode(nodeName, func(s *lynqv1.LynqNodeSpec) { s.Manifests = s.Manifests[:1] })
 			Expect(node.Status.AppliedResources).NotTo(ContainElement(removedKey))
