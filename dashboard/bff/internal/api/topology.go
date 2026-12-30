@@ -151,7 +151,7 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 	for _, node := range nodes.Items {
 		name, _, _ := unstructured.NestedString(node.Object, "metadata", "name")
 		namespace, _, _ := unstructured.NestedString(node.Object, "metadata", "namespace")
-		hubRef, _, _ := unstructured.NestedString(node.Object, "spec", "hubRef")
+		hubRef := node.GetLabels()["lynq.sh/hub"]
 		templateRef, _, _ := unstructured.NestedString(node.Object, "spec", "templateRef")
 
 		desired, _, _ := unstructured.NestedInt64(node.Object, "status", "desiredResources")
@@ -191,8 +191,9 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 		})
 
 		formKey := namespace + "/" + templateRef
-		if templateRef != "" {
-			if formIndex, ok := formIndexes[formKey]; ok && status == "failed" {
+		formIndex, formExists := formIndexes[formKey]
+		if formExists {
+			if status == "failed" {
 				topology.Nodes[formIndex].Metrics.Failed++
 			}
 			formNodeID := "form-" + namespace + "/" + templateRef
@@ -202,8 +203,8 @@ func buildTopology(hubs, forms, nodes, orphanedResources *unstructured.Unstructu
 			})
 		}
 
-		// Alternative: create edge from hub to node if no templateRef
-		if templateRef == "" && hubRef != "" {
+		// Without its form (deleted while a delete hook still runs, say), a node hangs from its hub.
+		if !formExists && hubRef != "" {
 			hubNodeID := "hub-" + namespace + "/" + hubRef
 			topology.Edges = append(topology.Edges, TopologyEdge{
 				Source: hubNodeID,
