@@ -143,6 +143,8 @@ func spaHandler(staticDir string) http.HandlerFunc {
 	fileServer := http.FileServer(http.Dir(staticDir))
 
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Ask again before each use: a cached index.html would show the previous UI after an upgrade.
+		w.Header().Set("Cache-Control", "no-cache")
 		// Clean the path
 		path := filepath.Clean(r.URL.Path)
 		if path == "/" {

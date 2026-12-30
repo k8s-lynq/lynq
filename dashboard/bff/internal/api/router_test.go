@@ -3,6 +3,8 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -82,5 +84,22 @@ func TestRouterDoesNotGrantCrossOriginReads(t *testing.T) {
 				t.Errorf("Access-Control-Allow-Origin = %q, want no CORS permission", value)
 			}
 		})
+	}
+}
+
+// Without it a browser guesses how long to keep the page, and shows the previous UI after an upgrade.
+func TestStaticFilesAreRevalidated(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<html></html>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("STATIC_DIR", dir)
+	router := NewRouter(nil, "cluster")
+	for _, path := range []string{"/", "/topology"} {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "no-cache" {
+			t.Errorf("%s: got HTTP %d with Cache-Control %q, want 200 with no-cache", path, response.Code, response.Header().Get("Cache-Control"))
+		}
 	}
 }
