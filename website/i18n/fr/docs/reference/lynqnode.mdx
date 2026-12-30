@@ -1,7 +1,7 @@
 ---
 title: "Référence de l’API LynqNode"
 description: "La CRD LynqNode : spec généré, conditions, readyResources, appliedResources et annotations du cycle de vie."
-source: "80408566ae30"
+source: "ec57b53b01fe"
 ---
 **Kind :** `LynqNode`  
 **Version d’API :** `operator.lynq.sh/v1`  
@@ -61,8 +61,8 @@ status:
   skippedResourceIds: []string       # IDs of skipped resources
 
   appliedResources: []string         # Current set of tracked resources
-                                     # Format: "kind/namespace/name@id|apiVersion"
-                                     # Example: "Deployment/default/acme-app@app|apps/v1"
+                                     # Format: "kind/namespace/name@id"
+                                     # Example: "Deployment/default/acme-app@app"
 
   lastFullReconcileAt: timestamp     # Baseline used to schedule the next
                                      # periodic force-reapply (drift correction).
@@ -149,10 +149,10 @@ Le sens de chaque raison et la marche à suivre : [Raisons des conditions d’u
 
 ## `appliedResources` [#appliedresources]
 
-La liste des ressources que le LynqNode déclare, quels que soient leur `deletionPolicy` et leur namespace, au format `kind/namespace/name@id|apiVersion`. Les ressources en échec, en conflit, ignorées ou avec `creationPolicy: Once` y figurent aussi : une entrée ne prouve donc pas que la ressource existe dans le cluster. Les anciennes entrées ne contiennent pas la version d’API.
+La liste des ressources que le LynqNode déclare, quels que soient leur `deletionPolicy` et leur namespace, au format `kind/namespace/name@id`. Les ressources en échec, en conflit, ignorées ou avec `creationPolicy: Once` y figurent aussi : une entrée ne prouve donc pas que la ressource existe dans le cluster. Une entrée commence par `apiVersion|` si la ressource n’a pas de `nameTemplate` ou si Lynq ne peut pas déduire la version d’API à partir du type.
 
 ```
-["Deployment/default/acme-app@app|apps/v1", "Service/default/acme-svc@svc|v1"]
+["Deployment/default/acme-app@app", "Service/default/acme-svc@svc"]
 ```
 
 À chaque réconciliation, Lynq compare cette liste au template actuel. Une ressource présente dans `appliedResources` mais absente du template est orpheline : Lynq la traite selon la `deletionPolicy` inscrite dans son annotation.

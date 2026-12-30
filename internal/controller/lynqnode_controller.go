@@ -1373,7 +1373,7 @@ func (r *LynqNodeReconciler) findNodeForLabeledResource(ctx context.Context, obj
 	}
 }
 
-// An empty apiVersion identifies a legacy key.
+// An empty apiVersion is the one getAPIVersionForKind returns, or any in a key from Lynq 1.3.1 and earlier.
 type appliedResourceKey struct {
 	apiVersion, kind, namespace, name, id string
 }
@@ -1383,7 +1383,7 @@ func (k appliedResourceKey) String() string {
 	if k.apiVersion == "" {
 		return object
 	}
-	return object + "|" + k.apiVersion
+	return k.apiVersion + "|" + object
 }
 
 func (k appliedResourceKey) group() string {
@@ -1394,17 +1394,12 @@ func (k appliedResourceKey) group() string {
 	return group
 }
 
-// parseResourceKey accepts kind/namespace/name@id|apiVersion and legacy keys without the suffix.
-// Lynq up to 1.3.1 reads everything after the @ as the id, so it still finds the object after a
-// rollback. Builds between 1.3.1 and the next release wrote apiVersion| in front instead.
+// parseResourceKey accepts apiVersion|kind/namespace/name@id and legacy keys without the prefix.
 func parseResourceKey(key string) (appliedResourceKey, error) {
 	object, id, hasID := strings.Cut(key, "@")
-	apiVersion, rest, prefixed := strings.Cut(object, "|")
-	if !prefixed {
+	apiVersion, rest, versioned := strings.Cut(object, "|")
+	if !versioned {
 		apiVersion, rest = "", object
-		if i := strings.LastIndex(id, "|"); i >= 0 {
-			id, apiVersion = id[:i], id[i+1:]
-		}
 	}
 	parts := strings.Split(rest, "/")
 	if !hasID || len(parts) != 3 {
@@ -1457,7 +1452,13 @@ func (r *LynqNodeReconciler) buildResourceKeyLightweight(ctx context.Context, re
 	if kind == "" || name == "" || apiVersion == "" {
 		return ""
 	}
-	return (appliedResourceKey{apiVersion: apiVersion, kind: kind, namespace: namespace, name: name, id: res.ID}).String()
+	key := appliedResourceKey{apiVersion: apiVersion, kind: kind, namespace: namespace, name: name, id: res.ID}
+	// Write the key of Lynq 1.3.1 and earlier when they would build the same one. After a rollback
+	// they delete the object of any other key, unless the prefix hides its kind from them.
+	if res.NameTemplate != "" && kind == res.Spec.GetKind() && apiVersion == r.getAPIVersionForKind(kind) {
+		key.apiVersion = ""
+	}
+	return key.String()
 }
 
 // findOrphanedResources compares object identity across resource IDs and API versions.
@@ -1469,18 +1470,17 @@ func (r *LynqNodeReconciler) findOrphanedResources(previousKeys []string, curren
 	}
 	currentObjects := make(map[objectIdentity]bool, len(currentKeys))
 	currentGroups := make(map[groupIdentity]bool, len(currentKeys))
-	legacyObjects := make(map[objectIdentity]bool)
 	for raw, desired := range currentKeys {
 		key, err := parseResourceKey(raw)
 		if err != nil || !desired {
 			continue
 		}
+		if key.apiVersion == "" {
+			key.apiVersion = r.getAPIVersionForKind(key.kind)
+		}
 		object := objectIdentity{key.kind, key.namespace, key.name}
 		currentObjects[object] = true
 		currentGroups[groupIdentity{object, key.group()}] = true
-		if key.apiVersion == "" {
-			legacyObjects[object] = true
-		}
 	}
 
 	orphans := make([]string, 0, len(previousKeys))
@@ -1498,7 +1498,7 @@ func (r *LynqNodeReconciler) findOrphanedResources(previousKeys []string, curren
 			continue
 		}
 		object := objectIdentity{key.kind, key.namespace, key.name}
-		if legacyObjects[object] || currentGroups[groupIdentity{object, key.group()}] ||
+		if currentGroups[groupIdentity{object, key.group()}] ||
 			(key.apiVersion == "" && currentObjects[object]) {
 			continue
 		}
@@ -1592,7 +1592,7 @@ func (r *LynqNodeReconciler) deleteOrphanedResource(ctx context.Context, node *l
 	return nil
 }
 
-// getAPIVersionForKind resolves legacy applied-resource keys.
+// getAPIVersionForKind resolves applied-resource keys without an API version.
 func (r *LynqNodeReconciler) getAPIVersionForKind(kind string) string {
 	switch kind {
 	case "Namespace", "ServiceAccount", "Service", resourceKindConfigMap, resourceKindSecret, "PersistentVolumeClaim":

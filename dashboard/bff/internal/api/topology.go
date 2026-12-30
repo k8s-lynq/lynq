@@ -49,12 +49,9 @@ type AppliedResource struct {
 // parseAppliedResource reads both versioned and legacy LynqNode status keys.
 func parseAppliedResource(s string) *AppliedResource {
 	object, id, _ := strings.Cut(s, "@")
-	apiVersion, key, prefixed := strings.Cut(object, "|")
-	if !prefixed {
+	apiVersion, key, versioned := strings.Cut(object, "|")
+	if !versioned {
 		apiVersion, key = "", object
-		if i := strings.LastIndex(id, "|"); i >= 0 {
-			id, apiVersion = id[:i], id[i+1:]
-		}
 	}
 
 	parts := strings.SplitN(key, "/", 4)

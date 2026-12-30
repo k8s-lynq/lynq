@@ -131,7 +131,8 @@ type LynqNodeStatus struct {
 	SkippedResourceIds []string `json:"skippedResourceIds,omitempty"`
 
 	// AppliedResources tracks the keys of resources that were successfully applied
-	// Format: "kind/namespace/name@id|apiVersion". Older keys omit the apiVersion.
+	// Format: "kind/namespace/name@id", with "apiVersion|" in front when there is no nameTemplate
+	// or the kind does not imply the version.
 	// This enables detection and cleanup of orphaned resources when removed from form
 	// +optional
 	AppliedResources []string `json:"appliedResources,omitempty"`

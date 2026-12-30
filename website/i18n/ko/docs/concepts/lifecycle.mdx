@@ -2,7 +2,7 @@
 title: "리소스 라이프사이클"
 seoTitle: "Lynq가 Kubernetes 리소스를 추적하고 삭제하는 방식"
 description: "추적 레이블, 고아 표시, finalizer, 다른 네임스페이스의 리소스, watch 조건까지 Lynq가 리소스의 라이프사이클을 관리하는 내부 동작을 설명합니다."
-source: "f5f250fbc8b7"
+source: "697fc731dd10"
 ---
 Lynq는 레이블, 어노테이션, ownerReference, finalizer로 리소스를 추적합니다. 이 정보로 다른 네임스페이스에 있는 것까지 포함해 리소스를 정리하거나 남겨 두고, 남겨 둔 리소스를 다시 관리합니다.
 
@@ -232,16 +232,16 @@ LynqNode status 쓰기가 실패하면 Lynq는 다음 reconcile을 기다리지 
 
 `LynqNode.status.appliedResources`에는 적용에 성공한 리소스가 모두 기록됩니다. 고아 리소스를 찾을 때 사용합니다.
 
-각 항목의 형식은 `kind/namespace/name@id|apiVersion`입니다.
+각 항목의 형식은 `kind/namespace/name@id`입니다.
 
 예:
 ```
-Deployment/default/acme-app@deploy-main|apps/v1
-Service/default/acme-svc@svc-main|v1
-Namespace/default/acme-ns@ns-main|v1
+Deployment/default/acme-app@deploy-main
+Service/default/acme-svc@svc-main
+Namespace/default/acme-ns@ns-main
 ```
 
-API 그룹, 종류, 네임스페이스, 이름으로 오브젝트를 식별합니다. ID가 바뀌거나 같은 API 그룹 안에서 버전만 바뀌면 같은 오브젝트로 보고 그대로 둡니다. 예전에 기록된 항목에는 API 버전이 없습니다. 템플릿에서 제거한 리소스에 기록된 삭제 정책을 읽지 못하면 Lynq가 정리를 다시 시도합니다.
+API 그룹, 종류, 네임스페이스, 이름으로 오브젝트를 식별합니다. ID가 바뀌거나 같은 API 그룹 안에서 버전만 바뀌면 같은 오브젝트로 보고 그대로 둡니다. 리소스에 `nameTemplate`이 없거나 종류만으로 API 버전을 알 수 없으면 항목 앞에 `apiVersion|`이 붙습니다. 템플릿에서 제거한 리소스에 기록된 삭제 정책을 읽지 못하면 Lynq가 정리를 다시 시도합니다.
 
 ## 템플릿을 바꾸면 일어나는 일 [#template-evolution]
 

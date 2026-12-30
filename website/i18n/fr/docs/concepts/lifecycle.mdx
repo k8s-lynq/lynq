@@ -2,7 +2,7 @@
 title: "Cycle de vie des ressources"
 seoTitle: "Comment Lynq suit et supprime les ressources Kubernetes"
 description: "Comment Lynq suit ses ressources : labels de suivi, marqueurs de ressource orpheline, finalizers, ressources d’un autre namespace et prédicats des watches."
-source: "f5f250fbc8b7"
+source: "697fc731dd10"
 ---
 Lynq suit les ressources qu’il gère à l’aide de labels, d’annotations, d’`ownerReferences` et de finalizers. Il s’en sert pour les nettoyer, les conserver ou les reprendre en charge, y compris dans d’autres namespaces.
 
@@ -230,16 +230,16 @@ Si l’écriture du status d’un LynqNode échoue, Lynq la retente jusqu’à t
 
 `LynqNode.status.appliedResources` liste toutes les ressources appliquées avec succès, pour détecter les ressources orphelines.
 
-Format de chaque entrée : `kind/namespace/name@id|apiVersion`
+Format de chaque entrée : `kind/namespace/name@id`
 
 Exemples :
 ```
-Deployment/default/acme-app@deploy-main|apps/v1
-Service/default/acme-svc@svc-main|v1
-Namespace/default/acme-ns@ns-main|v1
+Deployment/default/acme-app@deploy-main
+Service/default/acme-svc@svc-main
+Namespace/default/acme-ns@ns-main
 ```
 
-Le groupe d’API, le type, le namespace et le nom identifient l’objet. Si seul l’ID ou la version change au sein du même groupe, l’objet est conservé. Les anciennes entrées ne contiennent pas la version d’API. Si Lynq ne peut pas lire la politique de suppression enregistrée pour une ressource retirée, il retente le nettoyage.
+Le groupe d’API, le type, le namespace et le nom identifient l’objet. Si seul l’ID ou la version change au sein du même groupe, l’objet est conservé. Une entrée commence par `apiVersion|` si la ressource n’a pas de `nameTemplate` ou si Lynq ne peut pas déduire la version d’API à partir du type. Si Lynq ne peut pas lire la politique de suppression enregistrée pour une ressource retirée, il retente le nettoyage.
 
 ## Évolution des templates [#template-evolution]
 

@@ -2,7 +2,7 @@
 title: "用語集"
 seoTitle: "Lynq と Kubernetes の用語集"
 description: "Lynq のドキュメントで使う用語の定義です。CRD、ラベル、アノテーション、ポリシー、テンプレート関数と、Kubernetes の基本概念をまとめています。"
-source: "2df299eb18db"
+source: "7c18a022d656"
 ---
 このドキュメントで使う用語の定義です。ほとんどの用語には、詳しい説明のあるページへのリンクを付けています。
 
@@ -16,7 +16,7 @@ source: "2df299eb18db"
 
 **activate**：行のリソースを作成するかどうかを決める列。有効とみなす値は `1`、`true`、`TRUE`、`True`、`yes`、`YES`、`Yes`。それ以外は、`NULL` も含めて無効。→ [データソースの設定](/docs/guides/datasource)
 
-**appliedResources**：LynqNode の `status` のフィールド。管理しているすべてのリソースを `kind/namespace/name@id|apiVersion` の形式で並べたもの。孤立リソースを見つけるために使う。`appliedResources` にあって現在のテンプレートにないリソースが、孤立リソースになる。
+**appliedResources**：LynqNode の `status` のフィールド。管理しているすべてのリソースを `kind/namespace/name@id` の形式で並べたもの。孤立リソースを見つけるために使う。`appliedResources` にあって現在のテンプレートにないリソースが、孤立リソースになる。
 
 ---
 

@@ -15,7 +15,7 @@ Definitions of the terms these docs use. Most link to the page that explains the
 
 **activate**: the column that decides whether a row provisions resources. Accepted truthy values: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Everything else (including `NULL`) is inactive. → [Datasource Configuration](/docs/guides/datasource)
 
-**appliedResources**: a LynqNode `status` field that lists every managed resource as `kind/namespace/name@id|apiVersion`. Lynq uses it to find orphans: resources in `appliedResources` but not in the current template become orphans.
+**appliedResources**: a LynqNode `status` field that lists every managed resource as `kind/namespace/name@id`. Lynq uses it to find orphans: resources in `appliedResources` but not in the current template become orphans.
 
 ---
 

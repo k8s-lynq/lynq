@@ -227,7 +227,7 @@ Compare each LynqHub's `READY` and `FAILED` counts with what they were before th
 
 From 1.3.0 to 1.2.1, cert-manager must be running again. LynqHub and LynqForm writes may be rejected until it has put its CA back.
 
-From a version after 1.3.1 to 1.3.1 or earlier, first give every resource without a `nameTemplate` one that renders its current name. The older version does not record the name of such a resource, so it deletes the resource once and creates it again, a PersistentVolumeClaim and its data included.
+After a rollback from a version after 1.3.1 to 1.3.1 or earlier, the older version repeats an `OrphanCleanupFailed` warning for some resources that are still in the LynqForm: those without a `nameTemplate`, and `manifests` entries whose kind has no list of its own. It does not delete them, and the warnings stop when you upgrade again.
 
 Before you roll back past a release that added CRD fields, remove what the older version cannot read. From 1.2.1 to 1.2.0, remove `spec.hooks` and `spec.rollout.restartedAt` from every LynqForm: the 1.2.0 CRD has no such fields, so the API server drops them, hooks stop running, and the next restart never happens. From 1.2.0 to 1.1.x, move every LynqHub with `source.type: postgresql` or `sqlite` back to MySQL, or delete it. The 1.1.x CRD has no such fields, so the API server drops them and the 1.1.x controller cannot sync such a hub. Keeping the new CRDs under an old controller (image-only rollback) is safe for everything else: the 1.2.0 CRDs are a superset of the 1.1.23 ones.
 
