@@ -204,5 +204,6 @@
   "The Dashboard loads the resources of a LynqNode that has more than about 80. Before, its limit of 5 Kubernetes requests per second made the request time out.": "LynqNode의 리소스가 약 80개를 넘어도 대시보드가 불러옵니다. 이전에는 Kubernetes 요청을 초당 5개까지만 보내서 대시보드의 요청이 제한 시간을 넘겼습니다.",
   "Topology centers and fits the graph again whenever the window size changes. Before, the graph could stay off center, for example when only the width changed.": "창 크기가 바뀔 때마다 토폴로지가 그래프를 가운데에 놓고 크기도 창에 맞게 조정합니다. 이전에는 너비만 바꾸는 경우처럼 그래프가 한쪽으로 치우친 채 남을 때가 있었습니다.",
   "When a refresh removes nodes from Topology, the search counter stays within the number of matches, and the tooltip of a removed node closes.": "새로고침으로 토폴로지에서 노드가 사라져도 검색 순번이 검색 결과 수를 넘지 않고, 사라진 노드의 툴팁도 닫힙니다.",
-  "The Events tab in Topology says when an object has no events. Before, it was blank if an object of another kind with the same name had events.": "오브젝트에 이벤트가 없으면 토폴로지의 이벤트 탭에 이벤트가 없다는 안내가 표시됩니다. 이전에는 이름이 같은 다른 종류의 오브젝트에 이벤트가 있으면 탭이 비어 있었습니다."
+  "The Events tab in Topology says when an object has no events. Before, it was blank if an object of another kind with the same name had events.": "오브젝트에 이벤트가 없으면 토폴로지의 이벤트 탭에 이벤트가 없다는 안내가 표시됩니다. 이전에는 이름이 같은 다른 종류의 오브젝트에 이벤트가 있으면 탭이 비어 있었습니다.",
+  "The Dashboard wraps long names on the LynqHub, LynqForm and LynqNode pages. Before, a long name pushed the status badge out of its card and over the next one.": "대시보드의 LynqHub, LynqForm, LynqNode 페이지에서 긴 이름을 여러 줄로 나눠 표시합니다. 이전에는 이름이 길면 상태 배지가 카드 밖으로 밀려나 옆 카드를 가렸습니다."
 }
