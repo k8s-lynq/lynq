@@ -37,7 +37,7 @@ type Story = StoryObj<typeof meta>
 
 async function openSearch() {
   await userEvent.keyboard('{Control>}k{/Control}')
-  return within(await within(document.body).findByRole('dialog'))
+  return within(await within(document.body).findByRole('dialog', { name: 'Search' }))
 }
 
 export const LoadsTheListsWhenItOpens: Story = {

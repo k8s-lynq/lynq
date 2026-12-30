@@ -11,6 +11,7 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command"
+import { DialogTitle } from "@/components/ui/dialog"
 import {
   IconDatabase,
   IconFileCode,
@@ -97,6 +98,7 @@ export function SearchCommand() {
 
   return (
     <CommandDialog open={open} onOpenChange={setOpen}>
+      <DialogTitle className="sr-only">{t('common.search')}</DialogTitle>
       <CommandInput value={search} onValueChange={setSearch} placeholder={t('search.searchHubsFormsNodes')} />
       <CommandList>
         <CommandEmpty>{loading ? t('common.loading') : t('search.noResults')}</CommandEmpty>

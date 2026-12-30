@@ -127,15 +127,15 @@ export function Layout() {
 
   return (
     <div className="flex h-screen bg-background">
-      {/* Sidebar */}
-      <aside className="w-64 border-r bg-card flex flex-col">
-        <div className="flex h-16 items-center border-b px-6">
+      {/* Sidebar: icons only in a narrow window */}
+      <aside className="w-16 shrink-0 md:w-64 border-r bg-card flex flex-col">
+        <div className="flex h-16 items-center justify-center border-b md:justify-start md:px-6">
           <Link to="/" className="flex items-center gap-2">
             <img src="/logo.png" alt="Lynq" className="h-6 w-6" />
-            <span className="text-xl font-bold">Lynq</span>
+            <span className="hidden text-xl font-bold md:inline">Lynq</span>
           </Link>
         </div>
-        <nav className="flex flex-col gap-1 p-4 flex-1">
+        <nav className="flex flex-col gap-1 p-2 md:p-4 flex-1">
           {navigation.map((item) => {
             const isActive = isNavActive(item)
             return (
@@ -143,14 +143,14 @@ export function Layout() {
                 key={item.nameKey}
                 to={item.href}
                 className={cn(
-                  'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                  'flex items-center justify-center gap-3 md:justify-start rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                   isActive
                     ? 'bg-primary text-primary-foreground font-semibold'
                     : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
                 )}
               >
                 <item.icon size={16} />
-                {t(item.nameKey)}
+                <span className="sr-only md:not-sr-only">{t(item.nameKey)}</span>
               </Link>
             )
           })}
@@ -158,8 +158,8 @@ export function Layout() {
 
         {/* External Links */}
         {(SHOW_DOCS_LINK || SHOW_GITHUB_LINK) && (
-          <div className="border-t p-4">
-            <div className="flex items-center gap-2">
+          <div className="border-t p-2 md:p-4">
+            <div className="flex flex-col items-center gap-2 md:flex-row">
               {SHOW_DOCS_LINK && (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -167,6 +167,7 @@ export function Layout() {
                       href={DOCS_URL}
                       target="_blank"
                       rel="noopener noreferrer"
+                      aria-label={t('common.documentation')}
                       className="flex items-center justify-center w-8 h-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
                     >
                       <IconBook size={18} />
@@ -182,6 +183,7 @@ export function Layout() {
                       href={GITHUB_URL}
                       target="_blank"
                       rel="noopener noreferrer"
+                      aria-label={t('common.github')}
                       className="flex items-center justify-center w-8 h-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
                     >
                       <IconBrandGithub size={18} />
@@ -198,7 +200,7 @@ export function Layout() {
       {/* Main content */}
       <div className="flex flex-1 flex-col overflow-hidden">
         {/* Header */}
-        <header className="flex h-16 items-center justify-between border-b px-6">
+        <header className="flex h-16 items-center justify-between gap-2 border-b px-4 md:px-6">
           <div className="flex items-center gap-4">
             {breadcrumbs.length > 0 ? (
               <Breadcrumb>
@@ -207,7 +209,7 @@ export function Layout() {
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <BreadcrumbLink asChild>
-                          <Link to="/" className="cursor-pointer">
+                          <Link to="/" aria-label={t('common.home')} className="cursor-pointer">
                             <IconLayoutDashboard size={14} className="mr-1" />
                           </Link>
                         </BreadcrumbLink>
@@ -239,7 +241,8 @@ export function Layout() {
             <Button
               variant="outline"
               size="sm"
-              className="w-64 justify-start text-muted-foreground"
+              aria-label={t('search.placeholder')}
+              className="justify-start text-muted-foreground md:w-64"
               onClick={() => {
                 // Trigger the search dialog via keyboard event
                 const event = new KeyboardEvent('keydown', {
@@ -250,9 +253,9 @@ export function Layout() {
                 document.dispatchEvent(event)
               }}
             >
-              <IconSearch size={16} className="mr-2" />
-              <span className="flex-1 text-left">{t('search.placeholder')}</span>
-              <kbd className="pointer-events-none ml-auto inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
+              <IconSearch size={16} className="md:mr-2" />
+              <span className="hidden flex-1 text-left md:inline">{t('search.placeholder')}</span>
+              <kbd className="pointer-events-none ml-auto hidden md:inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
                 <span className="text-xs">⌘</span>K
               </kbd>
             </Button>
@@ -261,7 +264,7 @@ export function Layout() {
               <Tooltip>
                 <TooltipTrigger asChild>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon">
+                    <Button variant="ghost" size="icon" aria-label={t('common.language')}>
                       <IconLanguage size={16} />
                     </Button>
                   </DropdownMenuTrigger>
@@ -276,7 +279,7 @@ export function Layout() {
                     className="flex items-center justify-between"
                   >
                     <span>{lang.nativeName}</span>
-                    {i18n.language === lang.code && (
+                    {i18n.resolvedLanguage === lang.code && (
                       <IconCheck size={14} className="text-primary" />
                     )}
                   </DropdownMenuItem>
@@ -288,6 +291,7 @@ export function Layout() {
                 <Button
                   variant="ghost"
                   size="icon"
+                  aria-label={theme === 'dark' ? t('theme.switchToLight') : t('theme.switchToDark')}
                   onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
                 >
                   {theme === 'dark' ? (
@@ -306,7 +310,7 @@ export function Layout() {
         <SearchCommand />
 
         {/* Page content */}
-        <main className="flex-1 overflow-auto p-6">
+        <main className="flex-1 overflow-auto p-4 md:p-6">
           <Outlet />
         </main>
       </div>

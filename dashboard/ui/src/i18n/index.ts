@@ -10,6 +10,8 @@ const resources = {
   ko: { translation: ko },
 }
 
+i18n.on('languageChanged', () => { document.documentElement.lang = i18n.resolvedLanguage ?? 'en' })
+
 i18n
   .use(LanguageDetector)
   .use(initReactI18next)
