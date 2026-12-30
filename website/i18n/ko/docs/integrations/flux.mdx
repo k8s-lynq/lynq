@@ -2,7 +2,7 @@
 title: "Flux 연동"
 seoTitle: "데이터베이스 행으로 Flux Kustomization 만들기"
 description: "Lynq와 Flux를 연동해 LynqNode를 GitOps로 배포합니다. 데이터베이스 행마다 GitRepository와 Kustomization을 관리하는 방법을 설명합니다."
-source: "8494f5201e1a"
+source: "f13ff5cca721"
 ---
 Lynq와 Flux를 함께 쓰면 데이터베이스 행마다 전용 `GitRepository`와 `Kustomization`이 생겨 행별로 GitOps를 운영합니다. Lynq는 행이 활성화되면 둘을 만들고, 비활성화되면 삭제합니다.
 
@@ -88,6 +88,24 @@ flux --version
 
 # Check cluster status
 flux check
+
+# Allow Lynq to manage Flux resources
+kubectl apply -f - <<EOF
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: lynq-flux
+rules:
+- apiGroups:
+  - source.toolkit.fluxcd.io
+  - kustomize.toolkit.fluxcd.io
+  - helm.toolkit.fluxcd.io
+  resources: ["*"]
+  verbs: [create, delete, get, list, patch, update, watch]
+EOF
+kubectl create clusterrolebinding lynq-flux \
+  --clusterrole=lynq-flux \
+  --serviceaccount=lynq-system:lynq-controller-manager
 ```
 
 ### 2. Git 저장소 준비하기 [#2-prepare-git-repository]
@@ -148,7 +166,7 @@ spec:
       apiVersion: source.toolkit.fluxcd.io/v1
       kind: GitRepository
       metadata:
-        annotations:
+        labels:
           lynq.sh/uid: "{{ .uid }}"
       spec:
         interval: 1m
@@ -168,7 +186,7 @@ spec:
       apiVersion: kustomize.toolkit.fluxcd.io/v1
       kind: Kustomization
       metadata:
-        annotations:
+        labels:
           lynq.sh/uid: "{{ .uid }}"
       spec:
         interval: 5m
@@ -263,7 +281,7 @@ spec:
   - id: helm-repo
     nameTemplate: "{{ .uid }}-helmrepo"
     spec:
-      apiVersion: source.toolkit.fluxcd.io/v1beta2
+      apiVersion: source.toolkit.fluxcd.io/v1
       kind: HelmRepository
       spec:
         interval: 10m
@@ -276,7 +294,7 @@ spec:
     waitForReady: true
     timeoutSeconds: 900
     spec:
-      apiVersion: helm.toolkit.fluxcd.io/v2beta1
+      apiVersion: helm.toolkit.fluxcd.io/v2
       kind: HelmRelease
       spec:
         interval: 5m
@@ -354,6 +372,7 @@ spec:
       spec:
         interval: 5m
         path: "./base"
+        prune: true
         sourceRef:
           kind: GitRepository
           name: "{{ .uid }}-base-gitrepo"
@@ -494,6 +513,7 @@ Git 웹훅을 쓰면 Flux가 다음 `interval`까지 기다리지 않고 푸시�
 ```bash
 # Install Flux webhook receiver
 flux create receiver github-receiver \
+  --namespace default \
   --type github \
   --event ping \
   --event push \
@@ -516,7 +536,7 @@ kubectl get kustomizations,helmreleases -A
 kubectl get gitrepository,kustomization -l lynq.sh/uid=node-alpha
 
 # View Flux events
-flux events --for Kustomization/node-alpha-kustomization
+flux events --for Kustomization/node-alpha-kustomization -n default
 
 # View Flux logs
 flux logs --follow --level=info
@@ -548,19 +568,19 @@ kubectl get kustomization acme-kustomization -o jsonpath='{.status.conditions[?(
 # Expected: Applied revision: main@sha1:abc123def456...
 
 # 4. Check last applied revision
-flux get kustomizations acme-kustomization
+flux get kustomizations acme-kustomization -n default
 # Expected output:
 # NAME                  REVISION            SUSPENDED   READY   MESSAGE
 # acme-kustomization    main@sha1:abc123    False       True    Applied revision: main@sha1:abc123
 
 # 5. Force reconciliation
-flux reconcile kustomization acme-kustomization --with-source
+flux reconcile kustomization acme-kustomization --with-source -n default
 
 # 6. Check deployed resources by node
 kubectl get all -l node-id=acme
 
 # 7. View Flux events for a specific Kustomization
-flux events --for Kustomization/acme-kustomization
+flux events --for Kustomization/acme-kustomization -n default
 
 # 8. View source-controller logs
 kubectl logs -n flux-system deploy/source-controller --tail=50
@@ -621,7 +641,7 @@ kubectl get gitrepositories -o custom-columns='NAME:.metadata.name,REVISION:.sta
 
 3. **Git 연결을 테스트하세요.**
    ```bash
-   flux reconcile source git node-alpha-gitrepo --with-source
+   flux reconcile source git node-alpha-gitrepo -n default
    ```
 
 4. **Flux 로그를 확인하세요.**
@@ -642,12 +662,12 @@ kubectl get gitrepositories -o custom-columns='NAME:.metadata.name,REVISION:.sta
 
 2. **마지막으로 적용한 리비전을 확인하세요.**
    ```bash
-   flux get kustomizations node-alpha-kustomization
+   flux get kustomizations node-alpha-kustomization -n default
    ```
 
 3. **수동으로 reconcile하세요.**
    ```bash
-   flux reconcile kustomization node-alpha-kustomization --with-source
+   flux reconcile kustomization node-alpha-kustomization --with-source -n default
    ```
 
 4. **잘못된 매니페스트가 있는지 확인하세요.**
@@ -688,12 +708,12 @@ kubectl get gitrepositories -o custom-columns='NAME:.metadata.name,REVISION:.sta
 
 ```bash
 # Check if suspended
-flux get sources git
-flux get kustomizations
+flux get sources git -n default
+flux get kustomizations -n default
 
 # Resume reconciliation
-flux resume source git node-alpha-gitrepo
-flux resume kustomization node-alpha-kustomization
+flux resume source git node-alpha-gitrepo -n default
+flux resume kustomization node-alpha-kustomization -n default
 ```
 
 ### 빌드 후 변수 치환 실패 [#post-build-substitution-fails]
@@ -747,6 +767,7 @@ spec:
       apiVersion: source.toolkit.fluxcd.io/v1
       kind: GitRepository
       spec:
+        interval: 1m
         url: https://github.com/myorg/my-fleet
         ref:
           branch: main
@@ -758,7 +779,9 @@ spec:
       apiVersion: kustomize.toolkit.fluxcd.io/v1
       kind: Kustomization
       spec:
+        interval: 5m
         path: "./nodes/{{ .uid }}"
+        prune: true
         sourceRef:
           kind: GitRepository
           name: "{{ .uid }}-gitrepo"
@@ -776,7 +799,7 @@ Vault 같은 외부 저장소에 보관한 시크릿을 동기화합니다.
 
 ```yaml
 # In your Git repository
-apiVersion: external-secrets.io/v1beta1
+apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   name: ${NODE_ID}-db-credentials

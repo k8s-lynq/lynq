@@ -2,7 +2,7 @@
 title: "集成 ExternalDNS"
 seoTitle: "用 ExternalDNS 为每行数据创建 DNS 记录"
 description: "Lynq 与 ExternalDNS 配合，为每行数据创建和删除 DNS 记录，支持 Route53、Cloudflare 等服务商。"
-source: "55d6801a38c1"
+source: "d949626bbb24"
 ---
 Lynq 与 ExternalDNS 配合，可以让每行数据都有自己的 DNS 记录。Lynq 为该行创建带注解的 Ingress 或 Service，ExternalDNS 据此创建 DNS 记录。Lynq 删除 Ingress 或 Service 后，如果 ExternalDNS 以 `policy=sync` 运行，就会删除对应的记录；如果用 `policy=upsert-only`（下文 Route53 安装示例的设置），则从不删除记录。
 
@@ -81,25 +81,31 @@ sequenceDiagram
 #### 使用 Helm（推荐） [#using-helm-recommended]
 
 ```bash
-# Add bitnami repo
-helm repo add bitnami https://charts.bitnami.com/bitnami
+# Add the ExternalDNS repo
+helm repo add external-dns https://kubernetes-sigs.github.io/external-dns/
 helm repo update
 
 # Install ExternalDNS for AWS Route53
-helm install external-dns bitnami/external-dns \
+helm install external-dns external-dns/external-dns \
   --namespace kube-system \
-  --set provider=aws \
-  --set aws.zoneType=public \
-  --set domainFilters[0]=example.com \
+  --set provider.name=aws \
+  --set "extraArgs[0]=--aws-zone-type=public" \
+  --set "domainFilters[0]=example.com" \
   --set policy=upsert-only \
   --set txtOwnerId=my-cluster-id
 
 # Or for Cloudflare
-helm install external-dns bitnami/external-dns \
+kubectl create secret generic cloudflare-api-token \
   --namespace kube-system \
-  --set provider=cloudflare \
-  --set cloudflare.apiToken=<your-api-token> \
-  --set domainFilters[0]=example.com
+  --from-literal=token=<your-api-token>
+helm install external-dns external-dns/external-dns \
+  --namespace kube-system \
+  --set provider.name=cloudflare \
+  --set "env[0].name=CF_API_TOKEN" \
+  --set "env[0].valueFrom.secretKeyRef.name=cloudflare-api-token" \
+  --set "env[0].valueFrom.secretKeyRef.key=token" \
+  --set "domainFilters[0]=example.com" \
+  --set policy=upsert-only
 ```
 
 #### 使用清单 [#using-manifests]
@@ -221,8 +227,8 @@ services:
   spec:
     apiVersion: v1
     kind: Service
-    type: LoadBalancer
     spec:
+      type: LoadBalancer
       selector:
         app: "{{ .uid }}"
       ports:
@@ -431,7 +437,7 @@ dig +short acme.example.com @8.8.8.8
 
 ```bash
 # Get all node hostnames and verify DNS
-kubectl get ingress -l lynq.sh/hub=customer-hub -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\n"}{end}' | while read host; do
+kubectl get ingress -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\n"}{end}' | while read host; do
   ip=$(dig +short $host @8.8.8.8 | head -1)
   if [ -n "$ip" ]; then
     echo "✅ $host → $ip"
@@ -558,7 +564,7 @@ annotations:
 使用 `upsert-only` 时，ExternalDNS 只创建和更新记录，从不删除。LynqNode 删除后，它的记录会一直留着，需要手动移除：
 
 ```bash
-helm install external-dns bitnami/external-dns \
+helm install external-dns external-dns/external-dns \
   --set policy=upsert-only
 ```
 

@@ -80,25 +80,31 @@ sequenceDiagram
 #### Using Helm (Recommended)
 
 ```bash
-# Add bitnami repo
-helm repo add bitnami https://charts.bitnami.com/bitnami
+# Add the ExternalDNS repo
+helm repo add external-dns https://kubernetes-sigs.github.io/external-dns/
 helm repo update
 
 # Install ExternalDNS for AWS Route53
-helm install external-dns bitnami/external-dns \
+helm install external-dns external-dns/external-dns \
   --namespace kube-system \
-  --set provider=aws \
-  --set aws.zoneType=public \
-  --set domainFilters[0]=example.com \
+  --set provider.name=aws \
+  --set "extraArgs[0]=--aws-zone-type=public" \
+  --set "domainFilters[0]=example.com" \
   --set policy=upsert-only \
   --set txtOwnerId=my-cluster-id
 
 # Or for Cloudflare
-helm install external-dns bitnami/external-dns \
+kubectl create secret generic cloudflare-api-token \
   --namespace kube-system \
-  --set provider=cloudflare \
-  --set cloudflare.apiToken=<your-api-token> \
-  --set domainFilters[0]=example.com
+  --from-literal=token=<your-api-token>
+helm install external-dns external-dns/external-dns \
+  --namespace kube-system \
+  --set provider.name=cloudflare \
+  --set "env[0].name=CF_API_TOKEN" \
+  --set "env[0].valueFrom.secretKeyRef.name=cloudflare-api-token" \
+  --set "env[0].valueFrom.secretKeyRef.key=token" \
+  --set "domainFilters[0]=example.com" \
+  --set policy=upsert-only
 ```
 
 #### Using Manifests
@@ -220,8 +226,8 @@ services:
   spec:
     apiVersion: v1
     kind: Service
-    type: LoadBalancer
     spec:
+      type: LoadBalancer
       selector:
         app: "{{ .uid }}"
       ports:
@@ -430,7 +436,7 @@ Resolve the hostname of every LynqNode:
 
 ```bash
 # Get all node hostnames and verify DNS
-kubectl get ingress -l lynq.sh/hub=customer-hub -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\n"}{end}' | while read host; do
+kubectl get ingress -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\n"}{end}' | while read host; do
   ip=$(dig +short $host @8.8.8.8 | head -1)
   if [ -n "$ip" ]; then
     echo "✅ $host → $ip"
@@ -557,7 +563,7 @@ annotations:
 With `upsert-only`, ExternalDNS creates and updates records but never deletes them. Records of deleted LynqNodes then stay until you remove them:
 
 ```bash
-helm install external-dns bitnami/external-dns \
+helm install external-dns external-dns/external-dns \
   --set policy=upsert-only
 ```
 
