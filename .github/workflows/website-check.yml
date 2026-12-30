@@ -84,6 +84,10 @@ jobs:
         working-directory: website
         run: npm run check:playground-kubectl
 
+      - name: Playground cluster (a broken template keeps what already runs)
+        working-directory: website
+        run: npm run check:playground-cluster
+
       - name: Playground SQL (typed statements, and the rows.sql download)
         working-directory: website
         run: node scripts/check-playground-sql.mjs
