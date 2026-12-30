@@ -82,6 +82,24 @@ flux --version
 
 # Check cluster status
 flux check
+
+# Allow Lynq to manage Flux resources
+kubectl apply -f - <<EOF
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: lynq-flux
+rules:
+- apiGroups:
+  - source.toolkit.fluxcd.io
+  - kustomize.toolkit.fluxcd.io
+  - helm.toolkit.fluxcd.io
+  resources: ["*"]
+  verbs: [create, delete, get, list, patch, update, watch]
+EOF
+kubectl create clusterrolebinding lynq-flux \
+  --clusterrole=lynq-flux \
+  --serviceaccount=lynq-system:lynq-controller-manager
 ```
 
 ### 2. Prepare Git Repository [#2-prepare-git-repository]
@@ -142,7 +160,7 @@ spec:
       apiVersion: source.toolkit.fluxcd.io/v1
       kind: GitRepository
       metadata:
-        annotations:
+        labels:
           lynq.sh/uid: "{{ .uid }}"
       spec:
         interval: 1m
@@ -162,7 +180,7 @@ spec:
       apiVersion: kustomize.toolkit.fluxcd.io/v1
       kind: Kustomization
       metadata:
-        annotations:
+        labels:
           lynq.sh/uid: "{{ .uid }}"
       spec:
         interval: 5m
@@ -257,7 +275,7 @@ spec:
   - id: helm-repo
     nameTemplate: "{{ .uid }}-helmrepo"
     spec:
-      apiVersion: source.toolkit.fluxcd.io/v1beta2
+      apiVersion: source.toolkit.fluxcd.io/v1
       kind: HelmRepository
       spec:
         interval: 10m
@@ -270,7 +288,7 @@ spec:
     waitForReady: true
     timeoutSeconds: 900
     spec:
-      apiVersion: helm.toolkit.fluxcd.io/v2beta1
+      apiVersion: helm.toolkit.fluxcd.io/v2
       kind: HelmRelease
       spec:
         interval: 5m
@@ -348,6 +366,7 @@ spec:
       spec:
         interval: 5m
         path: "./base"
+        prune: true
         sourceRef:
           kind: GitRepository
           name: "{{ .uid }}-base-gitrepo"
@@ -488,6 +507,7 @@ A Git webhook tells Flux to fetch on each push, instead of waiting for the next 
 ```bash
 # Install Flux webhook receiver
 flux create receiver github-receiver \
+  --namespace default \
   --type github \
   --event ping \
   --event push \
@@ -510,7 +530,7 @@ kubectl get kustomizations,helmreleases -A
 kubectl get gitrepository,kustomization -l lynq.sh/uid=node-alpha
 
 # View Flux events
-flux events --for Kustomization/node-alpha-kustomization
+flux events --for Kustomization/node-alpha-kustomization -n default
 
 # View Flux logs
 flux logs --follow --level=info
@@ -542,19 +562,19 @@ kubectl get kustomization acme-kustomization -o jsonpath='{.status.conditions[?(
 # Expected: Applied revision: main@sha1:abc123def456...
 
 # 4. Check last applied revision
-flux get kustomizations acme-kustomization
+flux get kustomizations acme-kustomization -n default
 # Expected output:
 # NAME                  REVISION            SUSPENDED   READY   MESSAGE
 # acme-kustomization    main@sha1:abc123    False       True    Applied revision: main@sha1:abc123
 
 # 5. Force reconciliation
-flux reconcile kustomization acme-kustomization --with-source
+flux reconcile kustomization acme-kustomization --with-source -n default
 
 # 6. Check deployed resources by node
 kubectl get all -l node-id=acme
 
 # 7. View Flux events for a specific Kustomization
-flux events --for Kustomization/acme-kustomization
+flux events --for Kustomization/acme-kustomization -n default
 
 # 8. View source-controller logs
 kubectl logs -n flux-system deploy/source-controller --tail=50
@@ -615,7 +635,7 @@ kubectl get gitrepositories -o custom-columns='NAME:.metadata.name,REVISION:.sta
 
 3. **Test Git connectivity:**
    ```bash
-   flux reconcile source git node-alpha-gitrepo --with-source
+   flux reconcile source git node-alpha-gitrepo -n default
    ```
 
 4. **Check Flux logs:**
@@ -636,12 +656,12 @@ kubectl get gitrepositories -o custom-columns='NAME:.metadata.name,REVISION:.sta
 
 2. **View last applied revision:**
    ```bash
-   flux get kustomizations node-alpha-kustomization
+   flux get kustomizations node-alpha-kustomization -n default
    ```
 
 3. **Manually reconcile:**
    ```bash
-   flux reconcile kustomization node-alpha-kustomization --with-source
+   flux reconcile kustomization node-alpha-kustomization --with-source -n default
    ```
 
 4. **Check for invalid manifests:**
@@ -682,12 +702,12 @@ kubectl get gitrepositories -o custom-columns='NAME:.metadata.name,REVISION:.sta
 
 ```bash
 # Check if suspended
-flux get sources git
-flux get kustomizations
+flux get sources git -n default
+flux get kustomizations -n default
 
 # Resume reconciliation
-flux resume source git node-alpha-gitrepo
-flux resume kustomization node-alpha-kustomization
+flux resume source git node-alpha-gitrepo -n default
+flux resume kustomization node-alpha-kustomization -n default
 ```
 
 ### Post-Build Substitution Fails [#post-build-substitution-fails]
@@ -741,6 +761,7 @@ spec:
       apiVersion: source.toolkit.fluxcd.io/v1
       kind: GitRepository
       spec:
+        interval: 1m
         url: https://github.com/myorg/my-fleet
         ref:
           branch: main
@@ -752,7 +773,9 @@ spec:
       apiVersion: kustomize.toolkit.fluxcd.io/v1
       kind: Kustomization
       spec:
+        interval: 5m
         path: "./nodes/{{ .uid }}"
+        prune: true
         sourceRef:
           kind: GitRepository
           name: "{{ .uid }}-gitrepo"
@@ -770,7 +793,7 @@ Sync Secrets from an external vault:
 
 ```yaml
 # In your Git repository
-apiVersion: external-secrets.io/v1beta1
+apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   name: ${NODE_ID}-db-credentials

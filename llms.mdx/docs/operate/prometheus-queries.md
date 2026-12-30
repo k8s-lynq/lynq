@@ -172,7 +172,7 @@ topk(10, lynqnode_resources_failed)
 lynqnode_resources_failed
 
 # Increase in failures (last 1h)
-increase(lynqnode_resources_failed[1h])
+delta(lynqnode_resources_failed[1h])
 
 # Average failures per node
 avg(lynqnode_resources_failed)
@@ -188,7 +188,7 @@ avg(lynqnode_resources_failed)
 lynqnode_resources_failed > 5
 
 # Nodes that are both degraded and have failures
-lynqnode_degraded_status == 1 and lynqnode_resources_failed > 0
+lynqnode_degraded_status == 1 and on (lynqnode, namespace) lynqnode_resources_failed > 0
 ```
 
 ## Performance Monitoring [#performance-monitoring]
@@ -222,7 +222,7 @@ rate(lynqnode_reconcile_duration_seconds_count{result="success"}[5m])
 rate(lynqnode_reconcile_duration_seconds_count{result="error"}[5m])
 
 # Success percentage
-(rate(lynqnode_reconcile_duration_seconds_count{result="success"}[5m]) / rate(lynqnode_reconcile_duration_seconds_count[5m])) * 100
+sum(rate(lynqnode_reconcile_duration_seconds_count{result="success"}[5m])) / sum(rate(lynqnode_reconcile_duration_seconds_count[5m])) * 100
 ```
 
 ### Apply Performance [#apply-performance]
@@ -235,7 +235,7 @@ sum(rate(apply_attempts_total[5m])) by (result)
 sum(rate(apply_attempts_total[5m])) by (kind)
 
 # Apply success rate
-rate(apply_attempts_total{result="success"}[5m]) / rate(apply_attempts_total[5m])
+sum(rate(apply_attempts_total{result="success"}[5m])) / sum(rate(apply_attempts_total[5m]))
 
 # Failed applies by kind
 sum(rate(apply_attempts_total{result="error"}[5m])) by (kind)
@@ -352,11 +352,11 @@ sum(lynqnode_resources_conflicted)
 ### Growth Trends [#growth-trends]
 
 ```promql
-# Desired node growth rate
-rate(hub_desired[24h])
+# Desired node growth over the last day
+delta(hub_desired[24h])
 
-# Resource growth per node
-rate(lynqnode_resources_desired[24h])
+# Resource growth per node over the last day
+delta(lynqnode_resources_desired[24h])
 
 # Average resources per node
 avg(lynqnode_resources_desired)
@@ -374,8 +374,8 @@ bottomk(10, lynqnode_resources_desired)
 # Nodes with >100 resources
 lynqnode_resources_desired > 100
 
-# Distribution of resources per node
-histogram_quantile(0.50, lynqnode_resources_desired)
+# Median number of resources per node
+quantile(0.50, lynqnode_resources_desired)
 ```
 
 ## Combined Queries [#combined-queries]
@@ -406,29 +406,35 @@ sum(lynqnode_resources_failed)
 
 ```promql
 # Nodes with issues (not ready OR degraded OR conflicts OR failures)
-(lynqnode_condition_status{type="Ready"} != 1)
-or (lynqnode_degraded_status == 1)
-or (lynqnode_resources_conflicted > 0)
-or (lynqnode_resources_failed > 0)
-
-# Count problematic nodes
-count(
+count by (lynqnode, namespace) (
   (lynqnode_condition_status{type="Ready"} != 1)
   or (lynqnode_degraded_status == 1)
   or (lynqnode_resources_conflicted > 0)
   or (lynqnode_resources_failed > 0)
+)
+
+# Count problematic nodes
+count(
+  count by (lynqnode, namespace) (
+    (lynqnode_condition_status{type="Ready"} != 1)
+    or (lynqnode_degraded_status == 1)
+    or (lynqnode_resources_conflicted > 0)
+    or (lynqnode_resources_failed > 0)
+  )
 )
 ```
 
 ### Performance Summary [#performance-summary]
 
 ```promql
-# P95 latency, error rate, and throughput
-{
-  p95_latency: histogram_quantile(0.95, rate(lynqnode_reconcile_duration_seconds_bucket[5m])),
-  error_rate: rate(lynqnode_reconcile_duration_seconds_count{result="error"}[5m]),
-  throughput: rate(lynqnode_reconcile_duration_seconds_count[5m])
-}
+# P95 latency
+histogram_quantile(0.95, sum by (le) (rate(lynqnode_reconcile_duration_seconds_bucket[5m])))
+
+# Errors per second
+sum(rate(lynqnode_reconcile_duration_seconds_count{result="error"}[5m]))
+
+# Throughput: reconciles per second
+sum(rate(lynqnode_reconcile_duration_seconds_count[5m]))
 ```
 
 ## Alert Conditions [#alert-conditions]
@@ -504,7 +510,7 @@ Find nodes that are not ready:
 lynqnode_condition_status{type="Ready"} != 1
 
 # Degraded nodes with Ready=False
-lynqnode_condition_status{type="Ready"} != 1 and lynqnode_condition_status{type="Degraded"} == 1
+lynqnode_condition_status{type="Ready"} != 1 and on (lynqnode, namespace) lynqnode_condition_status{type="Degraded"} == 1
 
 # Query node annotations for reason details (requires external tooling)
 # Reasons: ResourcesFailedAndConflicted, ResourcesConflicted,
@@ -528,8 +534,8 @@ histogram_quantile(0.95, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
 # Detect reconciliation bottlenecks
 histogram_quantile(0.95, rate(lynqnode_reconcile_duration_seconds_bucket[5m])) > 10
 
-# Status-only reconciliations (fast path)
-rate(lynqnode_reconcile_duration_seconds_count{result="status_only"}[5m])
+# Reconciliations that left failed or conflicted resources
+rate(lynqnode_reconcile_duration_seconds_count{result="partial_failure"}[5m])
 ```
 
 ### Readiness Tracking [#readiness-tracking]

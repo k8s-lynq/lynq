@@ -273,7 +273,7 @@ When reconciles slow down, check for bottlenecks in this order:
 Performance Issue?
 │
 ├─ Step 1: Check Reconciliation Duration
-│  $ kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Reconciliation completed" | tail -20
+│  Prometheus: histogram_quantile(0.95, sum by (le) (rate(lynqnode_reconcile_duration_seconds_bucket[5m])))
 │  │
 │  ├─ > 15s? → Check dependency depth, waitForReady timeouts
 │  └─ < 5s? → Continue to Step 2
@@ -291,7 +291,7 @@ Performance Issue?
 │  └─ Memory > 90%? → Increase limits or restart operator
 │
 └─ Step 4: Check Error Rate
-   $ kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -c ERROR
+   $ kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -c '"level":"error"'
    │
    ├─ High error count? → Check specific error messages
    └─ Low errors? → Performance may be within normal range
@@ -308,8 +308,8 @@ Performance Issue?
 
 **Solution**:
 ```bash
-# Check reconciliation times
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Reconciliation completed"
+# Check reconciliation times (P95), in Prometheus
+# histogram_quantile(0.95, sum by (le) (rate(lynqnode_reconcile_duration_seconds_bucket[5m])))
 
 # Sync less often if the database is slow
 kubectl patch lynqhub my-hub --type=merge -p '{"spec":{"source":{"syncInterval":"2m"}}}'

@@ -70,7 +70,7 @@ kubectl get lynqform <template-name> -o yaml
 **For Dependency Cycles**:
 ```bash
 # Review dependIds configuration
-kubectl get lynqnode <lynqnode-name> -o jsonpath='{.spec.*.dependIds}'
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.spec..dependIds}'
 
 # Remove circular dependencies in template
 kubectl edit lynqform <template-name>
@@ -198,7 +198,7 @@ kubectl describe <resource-type> <resource-name>
 kubectl get pod <pod-name> -o yaml | grep -A 10 readinessProbe
 
 # Check dependencies
-kubectl get lynqnode <lynqnode-name> -o jsonpath='{.spec.*.dependIds}'
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.spec..dependIds}'
 ```
 
 #### Verification [#verification-2]
@@ -294,7 +294,7 @@ kubectl get lynqhub <hub-name> -o yaml
 kubectl get lynqnodes -l lynq.sh/hub=<hub-name>
 
 # Check database connectivity
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep -Ei "database|datasource"
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep -Ei "database|datasource"
 ```
 
 #### Resolution [#resolution-4]
@@ -364,7 +364,7 @@ kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.appliedResources}'
 kubectl get events --field-selector involvedObject.name=<resource-name>
 
 # Verify dependencies are satisfied
-kubectl get lynqnode <lynqnode-name> -o jsonpath='{.spec.*.dependIds}'
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.spec..dependIds}'
 
 # Force reconciliation
 kubectl annotate lynqnode <lynqnode-name> operator.lynq.sh/reconcile="$(date +%s)" --overwrite
@@ -428,11 +428,11 @@ Conflicts recur at more than 0.1 per second, which points to a standing ownershi
 #### Diagnosis [#diagnosis-7]
 
 ```bash
-# Check conflict rate
-kubectl get --raw /metrics | grep lynqnode_conflicts_total
+# Check conflict rate, in Prometheus
+# sum by (lynqnode, resource_kind) (rate(lynqnode_conflicts_total[5m]))
 
 # Identify conflict patterns
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep -i conflict
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep -i conflict
 ```
 
 #### Resolution [#resolution-7]
@@ -476,7 +476,7 @@ kubectl describe lynqnode <failed-lynqnode-name>
 
 ```bash
 # Investigate individual node failures
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep <failed-lynqnode-name>
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep <failed-lynqnode-name>
 
 # Check node-specific data
 kubectl get lynqnode <failed-lynqnode-name> -o yaml
@@ -516,14 +516,14 @@ kubectl get lynqhub <hub-name> -o jsonpath='{.spec.source.syncInterval}'
 #### Resolution [#resolution-9]
 
 ```bash
-# Force hub sync
-kubectl annotate lynqhub <hub-name> operator.lynq.sh/sync="$(date +%s)" --overwrite
+# A hub syncs every syncInterval. To sync all hubs now, restart the operator
+kubectl rollout restart deployment -n lynq-system lynq-controller-manager
 
 # Check database for new rows
 # Verify activate=true for expected nodes
 
 # Review hub controller logs
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep "registry.*<hub-name>"
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep '"LynqHub":{"name":"<hub-name>"'
 ```
 
 ---
@@ -592,8 +592,8 @@ More than 10% of LynqNode reconciles return an error. Possible causes are contro
 #### Diagnosis [#diagnosis-11]
 
 ```bash
-# Check error rate
-kubectl get --raw /metrics | grep 'lynqnode_reconcile_duration_seconds_count{result="error"}'
+# Check error rate, in Prometheus
+# sum by (result) (rate(lynqnode_reconcile_duration_seconds_count[5m]))
 
 # Review controller logs for errors
 kubectl logs -n lynq-system -l control-plane=controller-manager --tail=200 | grep -i error
@@ -612,8 +612,8 @@ kubectl top pods -n lynq-system
 # Increase controller resources if needed
 kubectl edit deployment -n lynq-system lynq-controller-manager
 
-# Review concurrent reconciliation settings
-kubectl get deployment -n lynq-system lynq-controller-manager -o yaml | grep concurrent
+# Review concurrent reconciliation settings (--node-concurrency; no flag means the default)
+kubectl get deployment -n lynq-system lynq-controller-manager -o jsonpath='{.spec.template.spec.containers[0].args}'
 ```
 
 ---
@@ -631,8 +631,8 @@ The 95th percentile of successful LynqNode reconciles takes more than 30 seconds
 #### Diagnosis [#diagnosis-12]
 
 ```bash
-# Check reconciliation duration
-kubectl get --raw /metrics | grep lynqnode_reconcile_duration_seconds
+# Check reconciliation duration (P95), in Prometheus
+# histogram_quantile(0.95, sum by (le) (rate(lynqnode_reconcile_duration_seconds_bucket[5m])))
 
 # Check for large templates
 kubectl get lynqforms -o json | jq '.items[] | {name: .metadata.name, resources: (.spec | [.deployments, .services, .configMaps] | flatten | length)}'
@@ -649,9 +649,6 @@ kubectl get lynqforms -o json | jq '.items[] | {name: .metadata.name, resources:
 # Increase concurrency
 kubectl patch deployment -n lynq-system lynq-controller-manager \
   --type=json -p='[{"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--node-concurrency=20"}]'
-
-# Consider sharding by namespace
-# Deploy multiple operators with namespace filters
 ```
 
 ---
@@ -669,11 +666,11 @@ More than 20% of applies for a resource kind fail. Possible causes are template 
 #### Diagnosis [#diagnosis-13]
 
 ```bash
-# Check apply metrics
-kubectl get --raw /metrics | grep apply_attempts_total
+# Check apply metrics, in Prometheus
+# sum by (kind, result) (rate(apply_attempts_total[5m]))
 
 # Identify failing resource types
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Failed to apply"
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep "Failed to apply"
 
 # Check RBAC for resource types
 kubectl auth can-i create deployment --as=system:serviceaccount:lynq-system:lynq-controller-manager

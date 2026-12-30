@@ -38,13 +38,13 @@ spec:
     instanceClass: db.t3.medium
     dbName: postgres
     username: postgres
-    masterUserPasswordSecretRef:
+    passwordSecretRef:
       key: password
       name: rds-master-password
       namespace: default
     publiclyAccessible: false
     storageEncrypted: true
-    multiAZ: true
+    multiAz: true
     backupRetentionPeriod: 7
     deletionProtection: true
   writeConnectionSecretToRef:
@@ -79,8 +79,7 @@ spec:
           annotations:
             crossplane.io/external-name: "node_{{ .uid | replace \"-\" \"_\" }}"
         spec:
-          forProvider:
-            connectHost: shared-postgres-connection
+          forProvider: {}
           providerConfigRef:
             name: postgres-provider
 
@@ -92,15 +91,13 @@ spec:
       spec:
         apiVersion: postgresql.sql.crossplane.io/v1alpha1
         kind: Role
+        metadata:
+          annotations:
+            crossplane.io/external-name: "{{ .uid | replace \"-\" \"_\" }}_user"
         spec:
           forProvider:
             privileges:
-              - LOGIN
-              - NOSUPERUSER
-            passwordSecretRef:
-              key: password
-              name: "{{ .uid }}-db-password"
-              namespace: default
+              login: true
           writeConnectionSecretToRef:
             name: "{{ .uid }}-db-creds"
             namespace: default
@@ -150,6 +147,7 @@ spec:
         kind: OriginAccessIdentity
         spec:
           forProvider:
+            region: us-east-1
             comment: "OAI for {{ .uid }}"
           providerConfigRef:
             name: default
@@ -165,17 +163,28 @@ spec:
         kind: Distribution
         spec:
           forProvider:
+            region: us-east-1
             enabled: true
-            origins:
+            origin:
               - domainName: "{{ .uid }}-assets.s3.amazonaws.com"
-                originId: "s3-origin"
+                originId: s3-origin
                 s3OriginConfig:
-                  originAccessIdentity: "origin-access-identity/cloudfront/{{ .uid }}-oai"
+                  - originAccessIdentityRef:
+                      name: "{{ .uid }}-oai"
             defaultCacheBehavior:
-              allowedMethods: [GET, HEAD]
-              cachedMethods: [GET, HEAD]
-              targetOriginId: s3-origin
-              viewerProtocolPolicy: redirect-to-https
+              - allowedMethods: [GET, HEAD]
+                cachedMethods: [GET, HEAD]
+                targetOriginId: s3-origin
+                viewerProtocolPolicy: redirect-to-https
+                forwardedValues:
+                  - queryString: false
+                    cookies:
+                      - forward: none
+            restrictions:
+              - geoRestriction:
+                  - restrictionType: none
+            viewerCertificate:
+              - cloudfrontDefaultCertificate: true
           providerConfigRef:
             name: default
 
@@ -190,7 +199,13 @@ spec:
         kind: Deployment
         spec:
           replicas: 2
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-backend"
           template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-backend"
             spec:
               containers:
                 - name: api
@@ -199,7 +214,7 @@ spec:
                     - name: DB_HOST
                       valueFrom:
                         secretKeyRef:
-                          name: shared-postgres-connection
+                          name: "{{ .uid }}-db-creds"
                           key: endpoint
                     - name: DB_NAME
                       value: "node_{{ .uid | replace \"-\" \"_\" }}"
@@ -223,7 +238,13 @@ spec:
         kind: Deployment
         spec:
           replicas: 2
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-frontend"
           template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-frontend"
             spec:
               containers:
                 - name: nginx
@@ -310,8 +331,29 @@ Create one schema per row inside a single database. A schema is created in secon
 
 ```yaml
 manifests:
+  - id: postgres-role
+    nameTemplate: "{{ .uid }}-role"
+    waitForReady: true
+    spec:
+      apiVersion: postgresql.sql.crossplane.io/v1alpha1
+      kind: Role
+      metadata:
+        annotations:
+          crossplane.io/external-name: "{{ .uid | replace \"-\" \"_\" }}_user"
+      spec:
+        forProvider:
+          privileges:
+            login: true
+        writeConnectionSecretToRef:
+          name: "{{ .uid }}-db-creds"
+          namespace: default
+        providerConfigRef:
+          name: postgres-provider
+
   - id: postgres-schema
     nameTemplate: "{{ .uid }}-schema"
+    dependIds: ["postgres-role"]
+    waitForReady: true
     spec:
       apiVersion: postgresql.sql.crossplane.io/v1alpha1
       kind: Schema
@@ -321,22 +363,7 @@ manifests:
       spec:
         forProvider:
           database: shared_db
-        providerConfigRef:
-          name: postgres-provider
-    waitForReady: true
-
-  - id: schema-grant
-    nameTemplate: "{{ .uid }}-schema-grant"
-    dependIds: ["postgres-schema"]
-    spec:
-      apiVersion: postgresql.sql.crossplane.io/v1alpha1
-      kind: Grant
-      spec:
-        forProvider:
-          privileges: ["ALL"]
-          schema: "node_{{ .uid | replace \"-\" \"_\" }}"
-          database: shared_db
-          role: "{{ .uid }}_user"
+          role: "{{ .uid | replace \"-\" \"_\" }}_user"  # the schema's owner
         providerConfigRef:
           name: postgres-provider
 ```
@@ -363,7 +390,8 @@ manifests:
           engineVersion: "15.4"
           instanceClass: db.t3.small
           dbName: "{{ .uid | replace \"-\" \"_\" }}"
-          masterUserPasswordSecretRef:
+          username: postgres
+          passwordSecretRef:
             key: password
             name: "{{ .uid }}-rds-password"
             namespace: default
@@ -393,7 +421,7 @@ manifests:
 kubectl get lynqnode -l lynq.sh/hub=customer-hub
 
 # Check all Crossplane resources for a specific node
-kubectl get database,role,grant,bucket,distribution -l lynq.sh/node=acme-production-app
+kubectl get database,role.postgresql.sql.crossplane.io,grant,bucket,distribution -l lynq.sh/node=acme-production-app
 
 # Monitor CloudFront (async, takes 15-30 min)
 kubectl get distribution acme-cdn -o jsonpath='{.status.atProvider.status}'

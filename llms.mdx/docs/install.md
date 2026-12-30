@@ -147,33 +147,62 @@ Upgrading such a release with a chart up to 1.1.23 **deletes `lynq-system`**, th
 
 ## Uninstall [#uninstall]
 
-If your LynqForms use [lifecycle hooks](/docs/concepts/lifecycle-hooks), deleting LynqNodes or the CRDs while the operator runs fires the `preDelete` and `postDelete` hooks of every node. Delete LynqNodes and CRDs before the operator: once it is gone, nodes keep their finalizer, hooks or not, and are not deleted. To uninstall without running delete hooks, mark every node first, while the operator still runs:
+[Removing only the operator](#remove-only-the-operator) keeps the workloads Lynq created running. [Deleting everything](#delete-everything) deletes them. It needs a running operator, so if you want it, do it before you remove the operator.
+
+### Remove only the operator [#remove-only-the-operator]
+
+The CRDs, every LynqHub, LynqForm and LynqNode, and the resources Lynq created all stay. Until you install Lynq again, it no longer updates or repairs those resources.
+
+With Helm, check the chart version first (`helm list -n lynq-system`). Charts up to 1.2.0 ignore `crds.keep`, so uninstalling such a release deletes the CRDs. Upgrade the release first. A release with `crds.keep: false` deletes them too: set it to `true` first.
+
+```bash
+helm uninstall lynq --namespace lynq-system
+```
+
+With Kustomize or from source, do not run `kubectl delete -k lynq/` or `make undeploy`: both delete the CRDs. This command leaves out the CRDs and the namespace (from a checkout, use `config/default` in place of `lynq/`):
+
+```bash
+kubectl delete -k lynq/ --dry-run=client -o name \
+  | grep -vE '^(namespace|customresourcedefinition)' \
+  | xargs kubectl delete -n lynq-system
+```
+
+Both ways leave the `lynq-system` namespace and the Secret with the webhook certificate (`lynq-webhook-cert`, or `lynq-serving-cert` with cert-manager). A later install reuses `lynq-webhook-cert`. Delete the namespace only if it holds no LynqHub, LynqForm, LynqNode or workload: they would be deleted with it.
+
+### Delete everything [#delete-everything]
+
+<Callout type="warn" title="CRD deletion is destructive">
+Deleting the CRDs deletes every LynqHub, LynqForm and LynqNode. It also deletes the resources Lynq created or took over with `deletionPolicy: Delete`, the default, in every namespace. Resources with `Retain` stay. Three cases can lose data:
+
+- **A PersistentVolumeClaim with `Delete`**: its data is lost too, unless the volume's `persistentVolumeReclaimPolicy` is `Retain`.
+- **A Namespace with `Delete`**: everything in it is deleted, including resources with `Retain`.
+- **A custom resource with `Delete` that manages a database or storage**, for example through Crossplane: its controller can delete the real database or bucket and its data.
+
+Back up your LynqHub and LynqForm manifests first. `make uninstall`, `make undeploy` and `kubectl delete -k` delete the CRDs too.
+</Callout>
+
+If your LynqForms use [lifecycle hooks](/docs/concepts/lifecycle-hooks), deleting the CRDs runs the `preDelete` and `postDelete` hooks of every node. To skip them, mark every node first:
 
 ```bash
 kubectl annotate lynqnodes --all -A lynq.sh/skip-hooks=true
 ```
 
-```bash
-# Remove operator (keeps CRDs and node data; crds.keep, the default).
-# A release still on a chart up to 1.2.0 deletes the CRDs and every LynqHub,
-# LynqForm and LynqNode instead: upgrade it first (see the warning below).
-helm uninstall lynq --namespace lynq-system
-# lynq-system stays (Helm does not delete the namespace); remove it when nothing else lives there:
-# kubectl delete namespace lynq-system
-# The webhook certificate's Secret stays too (lynq-webhook-cert, or with cert-manager
-# lynq-serving-cert). A later install reuses lynq-webhook-cert.
-# or, for a Kustomize install: kubectl delete -k lynq/
+Delete the CRDs while the operator runs. This also deletes the resources Lynq created with `deletionPolicy: Delete`; those with `Retain` stay. Without the operator, nodes keep their finalizer, hooks or not, and the deletion never finishes.
 
-# Remove CRDs — this deletes all LynqHub, LynqForm, and LynqNode resources
-make uninstall
-# or: kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
+```bash
+kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
+# or, from a checkout: make uninstall
 ```
 
-<Callout type="warn" title="CRD deletion is destructive">
-Deleting the CRDs deletes every LynqHub, LynqForm and LynqNode. Back up your LynqHub and LynqForm manifests before you run `make uninstall` or `kubectl delete -k`. Both delete the CRDs.
+Then remove the operator. `helm uninstall` keeps the `lynq-system` namespace. The Kustomize and `make` commands delete it with everything in it, including resources with `Retain`.
 
-Helm charts up to 1.2.0 ignore `crds.keep`, so `helm uninstall` of such a release deletes the CRDs too. Later charts keep them, once the release has been upgraded to one.
-</Callout>
+```bash
+helm uninstall lynq --namespace lynq-system
+# or, for a Kustomize install: kubectl delete -k lynq/ --ignore-not-found
+# or, from a checkout: make undeploy ignore-not-found=true
+```
+
+If the CRDs hang in `Terminating` because the operator was removed first, install the operator again. It finishes the deletion. Then remove the operator again.
 
 ## Troubleshooting Installation [#troubleshooting-installation]
 

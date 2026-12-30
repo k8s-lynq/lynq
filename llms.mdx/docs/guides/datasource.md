@@ -206,7 +206,7 @@ WHERE is_active NOT IN ('0', '1', 'true', 'false', 'yes', 'no', 'TRUE', 'FALSE')
 **Sync errors.** A failed connection or query emits a `DatabaseQueryFailed` event on the hub and sets its `Ready` condition to `False` with reason `DatabaseConnectionFailed`. Check the operator logs for the error:
 
 ```bash
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep -i "hub\|sync\|query"
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep -i "hub\|sync\|query"
 ```
 
 **Connection errors.** Test the connection from inside the cluster. This example is for MySQL; for PostgreSQL, run `psql` with the same host, user and `sslmode`:

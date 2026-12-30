@@ -65,9 +65,23 @@ spec:
 apiVersion: pkg.crossplane.io/v1
 kind: Provider
 metadata:
+  name: provider-aws-s3
+spec:
+  package: xpkg.upbound.io/upbound/provider-aws-s3:v1.1.0
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-aws-cloudfront
+spec:
+  package: xpkg.upbound.io/upbound/provider-aws-cloudfront:v1.1.0
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
   name: provider-sql
 spec:
-  package: xpkg.upbound.io/crossplane-contrib/provider-sql:v0.9.0
+  package: xpkg.upbound.io/crossplane-contrib/provider-sql:v0.10.0
 EOF
 
 kubectl wait --for=condition=Healthy provider.pkg.crossplane.io --all --timeout=5m
@@ -100,6 +114,47 @@ spec:
       name: aws-credentials
       key: credentials
 EOF
+
+# The PostgreSQL server for provider-sql. endpoint is the host name, without the port
+kubectl create secret generic postgres-admin \
+  --namespace crossplane-system \
+  --from-literal=endpoint=YOUR_POSTGRES_HOST \
+  --from-literal=port=5432 \
+  --from-literal=username=YOUR_ADMIN_USER \
+  --from-literal=password=YOUR_ADMIN_PASSWORD
+
+kubectl apply -f - <<EOF
+apiVersion: postgresql.sql.crossplane.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: postgres-provider
+spec:
+  sslMode: require
+  credentials:
+    source: PostgreSQLConnectionSecret
+    connectionSecretRef:
+      namespace: crossplane-system
+      name: postgres-admin
+EOF
+
+# Allow Lynq to manage Crossplane resources
+kubectl apply -f - <<EOF
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: lynq-crossplane
+rules:
+- apiGroups:
+  - postgresql.sql.crossplane.io
+  - rds.aws.upbound.io
+  - s3.aws.upbound.io
+  - cloudfront.aws.upbound.io
+  resources: ["*"]
+  verbs: [create, delete, get, list, patch, update, watch]
+EOF
+kubectl create clusterrolebinding lynq-crossplane \
+  --clusterrole=lynq-crossplane \
+  --serviceaccount=lynq-system:lynq-controller-manager
 ```
 
 ## Minimal Setup: Schema per Node [#minimal-setup-schema-per-node]
@@ -115,8 +170,28 @@ spec:
   hubId: customer-hub
 
   manifests:
+    - id: postgres-role
+      nameTemplate: "{{ .uid }}-role"
+      waitForReady: true
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Role
+        metadata:
+          annotations:
+            crossplane.io/external-name: "{{ .uid | replace \"-\" \"_\" }}_user"
+        spec:
+          forProvider:
+            privileges:
+              login: true
+          writeConnectionSecretToRef:
+            name: "{{ .uid }}-db-creds"
+            namespace: default
+          providerConfigRef:
+            name: postgres-provider
+
     - id: postgres-schema
       nameTemplate: "{{ .uid }}-schema"
+      dependIds: ["postgres-role"]
       waitForReady: true
       spec:
         apiVersion: postgresql.sql.crossplane.io/v1alpha1
@@ -127,21 +202,7 @@ spec:
         spec:
           forProvider:
             database: shared_db
-          providerConfigRef:
-            name: postgres-provider
-
-    - id: schema-grant
-      nameTemplate: "{{ .uid }}-grant"
-      dependIds: ["postgres-schema"]
-      spec:
-        apiVersion: postgresql.sql.crossplane.io/v1alpha1
-        kind: Grant
-        spec:
-          forProvider:
-            privileges: ["ALL"]
-            schema: "node_{{ .uid | replace \"-\" \"_\" }}"
-            database: shared_db
-            role: "{{ .uid }}_user"
+            role: "{{ .uid | replace \"-\" \"_\" }}_user"  # the schema's owner
           providerConfigRef:
             name: postgres-provider
 ```

@@ -2624,14 +2624,15 @@ git push origin v1.1.0
 # Install CRDs
 make install
 
-# Uninstall CRDs
+# Uninstall CRDs: also deletes every LynqHub, LynqForm, LynqNode and
+# the resources created with deletionPolicy Delete
 make uninstall
 
 # Deploy operator
 make deploy IMG=<image>
 
-# Undeploy operator
-make undeploy
+# Undeploy operator, after make uninstall (also deletes the CRDs and the lynq-system namespace)
+make undeploy ignore-not-found=true
 
 # Run locally
 make run
@@ -2845,7 +2846,7 @@ Read local operator logs in the terminal running `make run`. For an operator dep
 kubectl logs -n lynq-system -l control-plane=controller-manager -f
 
 # Filter for specific node
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep acme-corp
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep acme-corp
 
 # Follow logs for errors only
 kubectl logs -n lynq-system -l control-plane=controller-manager -f | grep -i error
@@ -3119,7 +3120,7 @@ kubectl logs -n lynq-system -l control-plane=controller-manager
 # Common issues:
 
 # 1. Webhook certificate not issued
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep webhook-cert
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
 
 # 2. Image not loaded
 minikube -p lynq image ls | grep lynq
@@ -3753,7 +3754,7 @@ WHERE is_active NOT IN ('0', '1', 'true', 'false', 'yes', 'no', 'TRUE', 'FALSE')
 **Sync errors.** A failed connection or query emits a `DatabaseQueryFailed` event on the hub and sets its `Ready` condition to `False` with reason `DatabaseConnectionFailed`. Check the operator logs for the error:
 
 ```bash
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep -i "hub\|sync\|query"
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep -i "hub\|sync\|query"
 ```
 
 **Connection errors.** Test the connection from inside the cluster. This example is for MySQL; for PostgreSQL, run `psql` with the same host, user and `sslmode`:
@@ -5852,33 +5853,62 @@ Upgrading such a release with a chart up to 1.1.23 **deletes `lynq-system`**, th
 
 ## Uninstall [#uninstall]
 
-If your LynqForms use [lifecycle hooks](/docs/concepts/lifecycle-hooks), deleting LynqNodes or the CRDs while the operator runs fires the `preDelete` and `postDelete` hooks of every node. Delete LynqNodes and CRDs before the operator: once it is gone, nodes keep their finalizer, hooks or not, and are not deleted. To uninstall without running delete hooks, mark every node first, while the operator still runs:
+[Removing only the operator](#remove-only-the-operator) keeps the workloads Lynq created running. [Deleting everything](#delete-everything) deletes them. It needs a running operator, so if you want it, do it before you remove the operator.
+
+### Remove only the operator [#remove-only-the-operator]
+
+The CRDs, every LynqHub, LynqForm and LynqNode, and the resources Lynq created all stay. Until you install Lynq again, it no longer updates or repairs those resources.
+
+With Helm, check the chart version first (`helm list -n lynq-system`). Charts up to 1.2.0 ignore `crds.keep`, so uninstalling such a release deletes the CRDs. Upgrade the release first. A release with `crds.keep: false` deletes them too: set it to `true` first.
+
+```bash
+helm uninstall lynq --namespace lynq-system
+```
+
+With Kustomize or from source, do not run `kubectl delete -k lynq/` or `make undeploy`: both delete the CRDs. This command leaves out the CRDs and the namespace (from a checkout, use `config/default` in place of `lynq/`):
+
+```bash
+kubectl delete -k lynq/ --dry-run=client -o name \
+  | grep -vE '^(namespace|customresourcedefinition)' \
+  | xargs kubectl delete -n lynq-system
+```
+
+Both ways leave the `lynq-system` namespace and the Secret with the webhook certificate (`lynq-webhook-cert`, or `lynq-serving-cert` with cert-manager). A later install reuses `lynq-webhook-cert`. Delete the namespace only if it holds no LynqHub, LynqForm, LynqNode or workload: they would be deleted with it.
+
+### Delete everything [#delete-everything]
+
+<Callout type="warn" title="CRD deletion is destructive">
+Deleting the CRDs deletes every LynqHub, LynqForm and LynqNode. It also deletes the resources Lynq created or took over with `deletionPolicy: Delete`, the default, in every namespace. Resources with `Retain` stay. Three cases can lose data:
+
+- **A PersistentVolumeClaim with `Delete`**: its data is lost too, unless the volume's `persistentVolumeReclaimPolicy` is `Retain`.
+- **A Namespace with `Delete`**: everything in it is deleted, including resources with `Retain`.
+- **A custom resource with `Delete` that manages a database or storage**, for example through Crossplane: its controller can delete the real database or bucket and its data.
+
+Back up your LynqHub and LynqForm manifests first. `make uninstall`, `make undeploy` and `kubectl delete -k` delete the CRDs too.
+</Callout>
+
+If your LynqForms use [lifecycle hooks](/docs/concepts/lifecycle-hooks), deleting the CRDs runs the `preDelete` and `postDelete` hooks of every node. To skip them, mark every node first:
 
 ```bash
 kubectl annotate lynqnodes --all -A lynq.sh/skip-hooks=true
 ```
 
-```bash
-# Remove operator (keeps CRDs and node data; crds.keep, the default).
-# A release still on a chart up to 1.2.0 deletes the CRDs and every LynqHub,
-# LynqForm and LynqNode instead: upgrade it first (see the warning below).
-helm uninstall lynq --namespace lynq-system
-# lynq-system stays (Helm does not delete the namespace); remove it when nothing else lives there:
-# kubectl delete namespace lynq-system
-# The webhook certificate's Secret stays too (lynq-webhook-cert, or with cert-manager
-# lynq-serving-cert). A later install reuses lynq-webhook-cert.
-# or, for a Kustomize install: kubectl delete -k lynq/
+Delete the CRDs while the operator runs. This also deletes the resources Lynq created with `deletionPolicy: Delete`; those with `Retain` stay. Without the operator, nodes keep their finalizer, hooks or not, and the deletion never finishes.
 
-# Remove CRDs — this deletes all LynqHub, LynqForm, and LynqNode resources
-make uninstall
-# or: kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
+```bash
+kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
+# or, from a checkout: make uninstall
 ```
 
-<Callout type="warn" title="CRD deletion is destructive">
-Deleting the CRDs deletes every LynqHub, LynqForm and LynqNode. Back up your LynqHub and LynqForm manifests before you run `make uninstall` or `kubectl delete -k`. Both delete the CRDs.
+Then remove the operator. `helm uninstall` keeps the `lynq-system` namespace. The Kustomize and `make` commands delete it with everything in it, including resources with `Retain`.
 
-Helm charts up to 1.2.0 ignore `crds.keep`, so `helm uninstall` of such a release deletes the CRDs too. Later charts keep them, once the release has been upgraded to one.
-</Callout>
+```bash
+helm uninstall lynq --namespace lynq-system
+# or, for a Kustomize install: kubectl delete -k lynq/ --ignore-not-found
+# or, from a checkout: make undeploy ignore-not-found=true
+```
+
+If the CRDs hang in `Terminating` because the operator was removed first, install the operator again. It finishes the deletion. Then remove the operator again.
 
 ## Troubleshooting Installation [#troubleshooting-installation]
 
@@ -6193,13 +6223,13 @@ spec:
     instanceClass: db.t3.medium
     dbName: postgres
     username: postgres
-    masterUserPasswordSecretRef:
+    passwordSecretRef:
       key: password
       name: rds-master-password
       namespace: default
     publiclyAccessible: false
     storageEncrypted: true
-    multiAZ: true
+    multiAz: true
     backupRetentionPeriod: 7
     deletionProtection: true
   writeConnectionSecretToRef:
@@ -6234,8 +6264,7 @@ spec:
           annotations:
             crossplane.io/external-name: "node_{{ .uid | replace \"-\" \"_\" }}"
         spec:
-          forProvider:
-            connectHost: shared-postgres-connection
+          forProvider: {}
           providerConfigRef:
             name: postgres-provider
 
@@ -6247,15 +6276,13 @@ spec:
       spec:
         apiVersion: postgresql.sql.crossplane.io/v1alpha1
         kind: Role
+        metadata:
+          annotations:
+            crossplane.io/external-name: "{{ .uid | replace \"-\" \"_\" }}_user"
         spec:
           forProvider:
             privileges:
-              - LOGIN
-              - NOSUPERUSER
-            passwordSecretRef:
-              key: password
-              name: "{{ .uid }}-db-password"
-              namespace: default
+              login: true
           writeConnectionSecretToRef:
             name: "{{ .uid }}-db-creds"
             namespace: default
@@ -6305,6 +6332,7 @@ spec:
         kind: OriginAccessIdentity
         spec:
           forProvider:
+            region: us-east-1
             comment: "OAI for {{ .uid }}"
           providerConfigRef:
             name: default
@@ -6320,17 +6348,28 @@ spec:
         kind: Distribution
         spec:
           forProvider:
+            region: us-east-1
             enabled: true
-            origins:
+            origin:
               - domainName: "{{ .uid }}-assets.s3.amazonaws.com"
-                originId: "s3-origin"
+                originId: s3-origin
                 s3OriginConfig:
-                  originAccessIdentity: "origin-access-identity/cloudfront/{{ .uid }}-oai"
+                  - originAccessIdentityRef:
+                      name: "{{ .uid }}-oai"
             defaultCacheBehavior:
-              allowedMethods: [GET, HEAD]
-              cachedMethods: [GET, HEAD]
-              targetOriginId: s3-origin
-              viewerProtocolPolicy: redirect-to-https
+              - allowedMethods: [GET, HEAD]
+                cachedMethods: [GET, HEAD]
+                targetOriginId: s3-origin
+                viewerProtocolPolicy: redirect-to-https
+                forwardedValues:
+                  - queryString: false
+                    cookies:
+                      - forward: none
+            restrictions:
+              - geoRestriction:
+                  - restrictionType: none
+            viewerCertificate:
+              - cloudfrontDefaultCertificate: true
           providerConfigRef:
             name: default
 
@@ -6345,7 +6384,13 @@ spec:
         kind: Deployment
         spec:
           replicas: 2
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-backend"
           template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-backend"
             spec:
               containers:
                 - name: api
@@ -6354,7 +6399,7 @@ spec:
                     - name: DB_HOST
                       valueFrom:
                         secretKeyRef:
-                          name: shared-postgres-connection
+                          name: "{{ .uid }}-db-creds"
                           key: endpoint
                     - name: DB_NAME
                       value: "node_{{ .uid | replace \"-\" \"_\" }}"
@@ -6378,7 +6423,13 @@ spec:
         kind: Deployment
         spec:
           replicas: 2
+          selector:
+            matchLabels:
+              app: "{{ .uid }}-frontend"
           template:
+            metadata:
+              labels:
+                app: "{{ .uid }}-frontend"
             spec:
               containers:
                 - name: nginx
@@ -6465,8 +6516,29 @@ Create one schema per row inside a single database. A schema is created in secon
 
 ```yaml
 manifests:
+  - id: postgres-role
+    nameTemplate: "{{ .uid }}-role"
+    waitForReady: true
+    spec:
+      apiVersion: postgresql.sql.crossplane.io/v1alpha1
+      kind: Role
+      metadata:
+        annotations:
+          crossplane.io/external-name: "{{ .uid | replace \"-\" \"_\" }}_user"
+      spec:
+        forProvider:
+          privileges:
+            login: true
+        writeConnectionSecretToRef:
+          name: "{{ .uid }}-db-creds"
+          namespace: default
+        providerConfigRef:
+          name: postgres-provider
+
   - id: postgres-schema
     nameTemplate: "{{ .uid }}-schema"
+    dependIds: ["postgres-role"]
+    waitForReady: true
     spec:
       apiVersion: postgresql.sql.crossplane.io/v1alpha1
       kind: Schema
@@ -6476,22 +6548,7 @@ manifests:
       spec:
         forProvider:
           database: shared_db
-        providerConfigRef:
-          name: postgres-provider
-    waitForReady: true
-
-  - id: schema-grant
-    nameTemplate: "{{ .uid }}-schema-grant"
-    dependIds: ["postgres-schema"]
-    spec:
-      apiVersion: postgresql.sql.crossplane.io/v1alpha1
-      kind: Grant
-      spec:
-        forProvider:
-          privileges: ["ALL"]
-          schema: "node_{{ .uid | replace \"-\" \"_\" }}"
-          database: shared_db
-          role: "{{ .uid }}_user"
+          role: "{{ .uid | replace \"-\" \"_\" }}_user"  # the schema's owner
         providerConfigRef:
           name: postgres-provider
 ```
@@ -6518,7 +6575,8 @@ manifests:
           engineVersion: "15.4"
           instanceClass: db.t3.small
           dbName: "{{ .uid | replace \"-\" \"_\" }}"
-          masterUserPasswordSecretRef:
+          username: postgres
+          passwordSecretRef:
             key: password
             name: "{{ .uid }}-rds-password"
             namespace: default
@@ -6548,7 +6606,7 @@ manifests:
 kubectl get lynqnode -l lynq.sh/hub=customer-hub
 
 # Check all Crossplane resources for a specific node
-kubectl get database,role,grant,bucket,distribution -l lynq.sh/node=acme-production-app
+kubectl get database,role.postgresql.sql.crossplane.io,grant,bucket,distribution -l lynq.sh/node=acme-production-app
 
 # Monitor CloudFront (async, takes 15-30 min)
 kubectl get distribution acme-cdn -o jsonpath='{.status.atProvider.status}'
@@ -6664,9 +6722,23 @@ spec:
 apiVersion: pkg.crossplane.io/v1
 kind: Provider
 metadata:
+  name: provider-aws-s3
+spec:
+  package: xpkg.upbound.io/upbound/provider-aws-s3:v1.1.0
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-aws-cloudfront
+spec:
+  package: xpkg.upbound.io/upbound/provider-aws-cloudfront:v1.1.0
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
   name: provider-sql
 spec:
-  package: xpkg.upbound.io/crossplane-contrib/provider-sql:v0.9.0
+  package: xpkg.upbound.io/crossplane-contrib/provider-sql:v0.10.0
 EOF
 
 kubectl wait --for=condition=Healthy provider.pkg.crossplane.io --all --timeout=5m
@@ -6699,6 +6771,47 @@ spec:
       name: aws-credentials
       key: credentials
 EOF
+
+# The PostgreSQL server for provider-sql. endpoint is the host name, without the port
+kubectl create secret generic postgres-admin \
+  --namespace crossplane-system \
+  --from-literal=endpoint=YOUR_POSTGRES_HOST \
+  --from-literal=port=5432 \
+  --from-literal=username=YOUR_ADMIN_USER \
+  --from-literal=password=YOUR_ADMIN_PASSWORD
+
+kubectl apply -f - <<EOF
+apiVersion: postgresql.sql.crossplane.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: postgres-provider
+spec:
+  sslMode: require
+  credentials:
+    source: PostgreSQLConnectionSecret
+    connectionSecretRef:
+      namespace: crossplane-system
+      name: postgres-admin
+EOF
+
+# Allow Lynq to manage Crossplane resources
+kubectl apply -f - <<EOF
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: lynq-crossplane
+rules:
+- apiGroups:
+  - postgresql.sql.crossplane.io
+  - rds.aws.upbound.io
+  - s3.aws.upbound.io
+  - cloudfront.aws.upbound.io
+  resources: ["*"]
+  verbs: [create, delete, get, list, patch, update, watch]
+EOF
+kubectl create clusterrolebinding lynq-crossplane \
+  --clusterrole=lynq-crossplane \
+  --serviceaccount=lynq-system:lynq-controller-manager
 ```
 
 ## Minimal Setup: Schema per Node [#minimal-setup-schema-per-node]
@@ -6714,8 +6827,28 @@ spec:
   hubId: customer-hub
 
   manifests:
+    - id: postgres-role
+      nameTemplate: "{{ .uid }}-role"
+      waitForReady: true
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Role
+        metadata:
+          annotations:
+            crossplane.io/external-name: "{{ .uid | replace \"-\" \"_\" }}_user"
+        spec:
+          forProvider:
+            privileges:
+              login: true
+          writeConnectionSecretToRef:
+            name: "{{ .uid }}-db-creds"
+            namespace: default
+          providerConfigRef:
+            name: postgres-provider
+
     - id: postgres-schema
       nameTemplate: "{{ .uid }}-schema"
+      dependIds: ["postgres-role"]
       waitForReady: true
       spec:
         apiVersion: postgresql.sql.crossplane.io/v1alpha1
@@ -6726,21 +6859,7 @@ spec:
         spec:
           forProvider:
             database: shared_db
-          providerConfigRef:
-            name: postgres-provider
-
-    - id: schema-grant
-      nameTemplate: "{{ .uid }}-grant"
-      dependIds: ["postgres-schema"]
-      spec:
-        apiVersion: postgresql.sql.crossplane.io/v1alpha1
-        kind: Grant
-        spec:
-          forProvider:
-            privileges: ["ALL"]
-            schema: "node_{{ .uid | replace \"-\" \"_\" }}"
-            database: shared_db
-            role: "{{ .uid }}_user"
+            role: "{{ .uid | replace \"-\" \"_\" }}_user"  # the schema's owner
           providerConfigRef:
             name: postgres-provider
 ```
@@ -6876,25 +6995,31 @@ sequenceDiagram
 #### Using Helm (Recommended) [#using-helm-recommended]
 
 ```bash
-# Add bitnami repo
-helm repo add bitnami https://charts.bitnami.com/bitnami
+# Add the ExternalDNS repo
+helm repo add external-dns https://kubernetes-sigs.github.io/external-dns/
 helm repo update
 
 # Install ExternalDNS for AWS Route53
-helm install external-dns bitnami/external-dns \
+helm install external-dns external-dns/external-dns \
   --namespace kube-system \
-  --set provider=aws \
-  --set aws.zoneType=public \
-  --set domainFilters[0]=example.com \
+  --set provider.name=aws \
+  --set "extraArgs[0]=--aws-zone-type=public" \
+  --set "domainFilters[0]=example.com" \
   --set policy=upsert-only \
   --set txtOwnerId=my-cluster-id
 
 # Or for Cloudflare
-helm install external-dns bitnami/external-dns \
+kubectl create secret generic cloudflare-api-token \
   --namespace kube-system \
-  --set provider=cloudflare \
-  --set cloudflare.apiToken=<your-api-token> \
-  --set domainFilters[0]=example.com
+  --from-literal=token=<your-api-token>
+helm install external-dns external-dns/external-dns \
+  --namespace kube-system \
+  --set provider.name=cloudflare \
+  --set "env[0].name=CF_API_TOKEN" \
+  --set "env[0].valueFrom.secretKeyRef.name=cloudflare-api-token" \
+  --set "env[0].valueFrom.secretKeyRef.key=token" \
+  --set "domainFilters[0]=example.com" \
+  --set policy=upsert-only
 ```
 
 #### Using Manifests [#using-manifests]
@@ -7016,8 +7141,8 @@ services:
   spec:
     apiVersion: v1
     kind: Service
-    type: LoadBalancer
     spec:
+      type: LoadBalancer
       selector:
         app: "{{ .uid }}"
       ports:
@@ -7226,7 +7351,7 @@ Resolve the hostname of every LynqNode:
 
 ```bash
 # Get all node hostnames and verify DNS
-kubectl get ingress -l lynq.sh/hub=customer-hub -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\n"}{end}' | while read host; do
+kubectl get ingress -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\n"}{end}' | while read host; do
   ip=$(dig +short $host @8.8.8.8 | head -1)
   if [ -n "$ip" ]; then
     echo "✅ $host → $ip"
@@ -7353,7 +7478,7 @@ annotations:
 With `upsert-only`, ExternalDNS creates and updates records but never deletes them. Records of deleted LynqNodes then stay until you remove them:
 
 ```bash
-helm install external-dns bitnami/external-dns \
+helm install external-dns external-dns/external-dns \
   --set policy=upsert-only
 ```
 
@@ -7487,6 +7612,24 @@ flux --version
 
 # Check cluster status
 flux check
+
+# Allow Lynq to manage Flux resources
+kubectl apply -f - <<EOF
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: lynq-flux
+rules:
+- apiGroups:
+  - source.toolkit.fluxcd.io
+  - kustomize.toolkit.fluxcd.io
+  - helm.toolkit.fluxcd.io
+  resources: ["*"]
+  verbs: [create, delete, get, list, patch, update, watch]
+EOF
+kubectl create clusterrolebinding lynq-flux \
+  --clusterrole=lynq-flux \
+  --serviceaccount=lynq-system:lynq-controller-manager
 ```
 
 ### 2. Prepare Git Repository [#2-prepare-git-repository]
@@ -7547,7 +7690,7 @@ spec:
       apiVersion: source.toolkit.fluxcd.io/v1
       kind: GitRepository
       metadata:
-        annotations:
+        labels:
           lynq.sh/uid: "{{ .uid }}"
       spec:
         interval: 1m
@@ -7567,7 +7710,7 @@ spec:
       apiVersion: kustomize.toolkit.fluxcd.io/v1
       kind: Kustomization
       metadata:
-        annotations:
+        labels:
           lynq.sh/uid: "{{ .uid }}"
       spec:
         interval: 5m
@@ -7662,7 +7805,7 @@ spec:
   - id: helm-repo
     nameTemplate: "{{ .uid }}-helmrepo"
     spec:
-      apiVersion: source.toolkit.fluxcd.io/v1beta2
+      apiVersion: source.toolkit.fluxcd.io/v1
       kind: HelmRepository
       spec:
         interval: 10m
@@ -7675,7 +7818,7 @@ spec:
     waitForReady: true
     timeoutSeconds: 900
     spec:
-      apiVersion: helm.toolkit.fluxcd.io/v2beta1
+      apiVersion: helm.toolkit.fluxcd.io/v2
       kind: HelmRelease
       spec:
         interval: 5m
@@ -7753,6 +7896,7 @@ spec:
       spec:
         interval: 5m
         path: "./base"
+        prune: true
         sourceRef:
           kind: GitRepository
           name: "{{ .uid }}-base-gitrepo"
@@ -7893,6 +8037,7 @@ A Git webhook tells Flux to fetch on each push, instead of waiting for the next 
 ```bash
 # Install Flux webhook receiver
 flux create receiver github-receiver \
+  --namespace default \
   --type github \
   --event ping \
   --event push \
@@ -7915,7 +8060,7 @@ kubectl get kustomizations,helmreleases -A
 kubectl get gitrepository,kustomization -l lynq.sh/uid=node-alpha
 
 # View Flux events
-flux events --for Kustomization/node-alpha-kustomization
+flux events --for Kustomization/node-alpha-kustomization -n default
 
 # View Flux logs
 flux logs --follow --level=info
@@ -7947,19 +8092,19 @@ kubectl get kustomization acme-kustomization -o jsonpath='{.status.conditions[?(
 # Expected: Applied revision: main@sha1:abc123def456...
 
 # 4. Check last applied revision
-flux get kustomizations acme-kustomization
+flux get kustomizations acme-kustomization -n default
 # Expected output:
 # NAME                  REVISION            SUSPENDED   READY   MESSAGE
 # acme-kustomization    main@sha1:abc123    False       True    Applied revision: main@sha1:abc123
 
 # 5. Force reconciliation
-flux reconcile kustomization acme-kustomization --with-source
+flux reconcile kustomization acme-kustomization --with-source -n default
 
 # 6. Check deployed resources by node
 kubectl get all -l node-id=acme
 
 # 7. View Flux events for a specific Kustomization
-flux events --for Kustomization/acme-kustomization
+flux events --for Kustomization/acme-kustomization -n default
 
 # 8. View source-controller logs
 kubectl logs -n flux-system deploy/source-controller --tail=50
@@ -8020,7 +8165,7 @@ kubectl get gitrepositories -o custom-columns='NAME:.metadata.name,REVISION:.sta
 
 3. **Test Git connectivity:**
    ```bash
-   flux reconcile source git node-alpha-gitrepo --with-source
+   flux reconcile source git node-alpha-gitrepo -n default
    ```
 
 4. **Check Flux logs:**
@@ -8041,12 +8186,12 @@ kubectl get gitrepositories -o custom-columns='NAME:.metadata.name,REVISION:.sta
 
 2. **View last applied revision:**
    ```bash
-   flux get kustomizations node-alpha-kustomization
+   flux get kustomizations node-alpha-kustomization -n default
    ```
 
 3. **Manually reconcile:**
    ```bash
-   flux reconcile kustomization node-alpha-kustomization --with-source
+   flux reconcile kustomization node-alpha-kustomization --with-source -n default
    ```
 
 4. **Check for invalid manifests:**
@@ -8087,12 +8232,12 @@ kubectl get gitrepositories -o custom-columns='NAME:.metadata.name,REVISION:.sta
 
 ```bash
 # Check if suspended
-flux get sources git
-flux get kustomizations
+flux get sources git -n default
+flux get kustomizations -n default
 
 # Resume reconciliation
-flux resume source git node-alpha-gitrepo
-flux resume kustomization node-alpha-kustomization
+flux resume source git node-alpha-gitrepo -n default
+flux resume kustomization node-alpha-kustomization -n default
 ```
 
 ### Post-Build Substitution Fails [#post-build-substitution-fails]
@@ -8146,6 +8291,7 @@ spec:
       apiVersion: source.toolkit.fluxcd.io/v1
       kind: GitRepository
       spec:
+        interval: 1m
         url: https://github.com/myorg/my-fleet
         ref:
           branch: main
@@ -8157,7 +8303,9 @@ spec:
       apiVersion: kustomize.toolkit.fluxcd.io/v1
       kind: Kustomization
       spec:
+        interval: 5m
         path: "./nodes/{{ .uid }}"
+        prune: true
         sourceRef:
           kind: GitRepository
           name: "{{ .uid }}-gitrepo"
@@ -8175,7 +8323,7 @@ Sync Secrets from an external vault:
 
 ```yaml
 # In your Git repository
-apiVersion: external-secrets.io/v1beta1
+apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   name: ${NODE_ID}-db-credentials
@@ -8853,6 +9001,11 @@ kubectl apply -k config/default
 # prometheus.yml
 scrape_configs:
 - job_name: lynq
+  scheme: https
+  authorization:
+    credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+  tls_config:
+    insecure_skip_verify: true  # the metrics certificate is self-signed
   kubernetes_sd_configs:
   - role: pod
     namespaces:
@@ -8869,8 +9022,16 @@ scrape_configs:
 **Test the endpoint**:
 
 ```bash
+# Allow Prometheus's ServiceAccount to read the metrics. Without this it gets 403
+kubectl create clusterrolebinding prometheus-lynq-metrics \
+  --clusterrole=lynq-metrics-reader \
+  --serviceaccount=<prometheus-namespace>:<prometheus-serviceaccount>
+
+# In another terminal
 kubectl port-forward -n lynq-system deployment/lynq-controller-manager 8443:8443
-curl -k https://localhost:8443/metrics | grep lynqnode_
+
+TOKEN=$(kubectl create token -n <prometheus-namespace> <prometheus-serviceaccount>)
+curl -k -H "Authorization: Bearer $TOKEN" https://localhost:8443/metrics | grep lynqnode_
 ```
 
 **If no metrics appear**, check the flag, the Service and the ServiceMonitor:
@@ -8930,7 +9091,7 @@ Set the log level with the `--zap-log-level` flag: `debug`, `info` (default) or 
 Logs are structured JSON:
 
 ```json
-{"level":"info","ts":"2025-01-15T10:30:00Z","msg":"Reconciliation completed","lynqnode":"acme-web","ready":10,"failed":0}
+{"level":"info","ts":"2025-01-15T10:30:00Z","msg":"Reconciliation completed with changes","controller":"lynqnode","namespace":"default","name":"acme-web","changed":1,"ready":10,"failed":0,"conflicted":0}
 ```
 
 ```bash
@@ -9238,7 +9399,7 @@ When reconciles slow down, check for bottlenecks in this order:
 Performance Issue?
 │
 ├─ Step 1: Check Reconciliation Duration
-│  $ kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Reconciliation completed" | tail -20
+│  Prometheus: histogram_quantile(0.95, sum by (le) (rate(lynqnode_reconcile_duration_seconds_bucket[5m])))
 │  │
 │  ├─ > 15s? → Check dependency depth, waitForReady timeouts
 │  └─ < 5s? → Continue to Step 2
@@ -9256,7 +9417,7 @@ Performance Issue?
 │  └─ Memory > 90%? → Increase limits or restart operator
 │
 └─ Step 4: Check Error Rate
-   $ kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -c ERROR
+   $ kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -c '"level":"error"'
    │
    ├─ High error count? → Check specific error messages
    └─ Low errors? → Performance may be within normal range
@@ -9273,8 +9434,8 @@ Performance Issue?
 
 **Solution**:
 ```bash
-# Check reconciliation times
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Reconciliation completed"
+# Check reconciliation times (P95), in Prometheus
+# histogram_quantile(0.95, sum by (le) (rate(lynqnode_reconcile_duration_seconds_bucket[5m])))
 
 # Sync less often if the database is slow
 kubectl patch lynqhub my-hub --type=merge -p '{"spec":{"source":{"syncInterval":"2m"}}}'
@@ -9495,7 +9656,7 @@ topk(10, lynqnode_resources_failed)
 lynqnode_resources_failed
 
 # Increase in failures (last 1h)
-increase(lynqnode_resources_failed[1h])
+delta(lynqnode_resources_failed[1h])
 
 # Average failures per node
 avg(lynqnode_resources_failed)
@@ -9511,7 +9672,7 @@ avg(lynqnode_resources_failed)
 lynqnode_resources_failed > 5
 
 # Nodes that are both degraded and have failures
-lynqnode_degraded_status == 1 and lynqnode_resources_failed > 0
+lynqnode_degraded_status == 1 and on (lynqnode, namespace) lynqnode_resources_failed > 0
 ```
 
 ## Performance Monitoring [#performance-monitoring]
@@ -9545,7 +9706,7 @@ rate(lynqnode_reconcile_duration_seconds_count{result="success"}[5m])
 rate(lynqnode_reconcile_duration_seconds_count{result="error"}[5m])
 
 # Success percentage
-(rate(lynqnode_reconcile_duration_seconds_count{result="success"}[5m]) / rate(lynqnode_reconcile_duration_seconds_count[5m])) * 100
+sum(rate(lynqnode_reconcile_duration_seconds_count{result="success"}[5m])) / sum(rate(lynqnode_reconcile_duration_seconds_count[5m])) * 100
 ```
 
 ### Apply Performance [#apply-performance]
@@ -9558,7 +9719,7 @@ sum(rate(apply_attempts_total[5m])) by (result)
 sum(rate(apply_attempts_total[5m])) by (kind)
 
 # Apply success rate
-rate(apply_attempts_total{result="success"}[5m]) / rate(apply_attempts_total[5m])
+sum(rate(apply_attempts_total{result="success"}[5m])) / sum(rate(apply_attempts_total[5m]))
 
 # Failed applies by kind
 sum(rate(apply_attempts_total{result="error"}[5m])) by (kind)
@@ -9675,11 +9836,11 @@ sum(lynqnode_resources_conflicted)
 ### Growth Trends [#growth-trends]
 
 ```promql
-# Desired node growth rate
-rate(hub_desired[24h])
+# Desired node growth over the last day
+delta(hub_desired[24h])
 
-# Resource growth per node
-rate(lynqnode_resources_desired[24h])
+# Resource growth per node over the last day
+delta(lynqnode_resources_desired[24h])
 
 # Average resources per node
 avg(lynqnode_resources_desired)
@@ -9697,8 +9858,8 @@ bottomk(10, lynqnode_resources_desired)
 # Nodes with >100 resources
 lynqnode_resources_desired > 100
 
-# Distribution of resources per node
-histogram_quantile(0.50, lynqnode_resources_desired)
+# Median number of resources per node
+quantile(0.50, lynqnode_resources_desired)
 ```
 
 ## Combined Queries [#combined-queries]
@@ -9729,29 +9890,35 @@ sum(lynqnode_resources_failed)
 
 ```promql
 # Nodes with issues (not ready OR degraded OR conflicts OR failures)
-(lynqnode_condition_status{type="Ready"} != 1)
-or (lynqnode_degraded_status == 1)
-or (lynqnode_resources_conflicted > 0)
-or (lynqnode_resources_failed > 0)
-
-# Count problematic nodes
-count(
+count by (lynqnode, namespace) (
   (lynqnode_condition_status{type="Ready"} != 1)
   or (lynqnode_degraded_status == 1)
   or (lynqnode_resources_conflicted > 0)
   or (lynqnode_resources_failed > 0)
+)
+
+# Count problematic nodes
+count(
+  count by (lynqnode, namespace) (
+    (lynqnode_condition_status{type="Ready"} != 1)
+    or (lynqnode_degraded_status == 1)
+    or (lynqnode_resources_conflicted > 0)
+    or (lynqnode_resources_failed > 0)
+  )
 )
 ```
 
 ### Performance Summary [#performance-summary]
 
 ```promql
-# P95 latency, error rate, and throughput
-{
-  p95_latency: histogram_quantile(0.95, rate(lynqnode_reconcile_duration_seconds_bucket[5m])),
-  error_rate: rate(lynqnode_reconcile_duration_seconds_count{result="error"}[5m]),
-  throughput: rate(lynqnode_reconcile_duration_seconds_count[5m])
-}
+# P95 latency
+histogram_quantile(0.95, sum by (le) (rate(lynqnode_reconcile_duration_seconds_bucket[5m])))
+
+# Errors per second
+sum(rate(lynqnode_reconcile_duration_seconds_count{result="error"}[5m]))
+
+# Throughput: reconciles per second
+sum(rate(lynqnode_reconcile_duration_seconds_count[5m]))
 ```
 
 ## Alert Conditions [#alert-conditions]
@@ -9827,7 +9994,7 @@ Find nodes that are not ready:
 lynqnode_condition_status{type="Ready"} != 1
 
 # Degraded nodes with Ready=False
-lynqnode_condition_status{type="Ready"} != 1 and lynqnode_condition_status{type="Degraded"} == 1
+lynqnode_condition_status{type="Ready"} != 1 and on (lynqnode, namespace) lynqnode_condition_status{type="Degraded"} == 1
 
 # Query node annotations for reason details (requires external tooling)
 # Reasons: ResourcesFailedAndConflicted, ResourcesConflicted,
@@ -9851,8 +10018,8 @@ histogram_quantile(0.95, rate(lynqnode_reconcile_duration_seconds_bucket[5m]))
 # Detect reconciliation bottlenecks
 histogram_quantile(0.95, rate(lynqnode_reconcile_duration_seconds_bucket[5m])) > 10
 
-# Status-only reconciliations (fast path)
-rate(lynqnode_reconcile_duration_seconds_count{result="status_only"}[5m])
+# Reconciliations that left failed or conflicted resources
+rate(lynqnode_reconcile_duration_seconds_count{result="partial_failure"}[5m])
 ```
 
 ### Readiness Tracking [#readiness-tracking]
@@ -9970,7 +10137,7 @@ kubectl get lynqform <template-name> -o yaml
 **For Dependency Cycles**:
 ```bash
 # Review dependIds configuration
-kubectl get lynqnode <lynqnode-name> -o jsonpath='{.spec.*.dependIds}'
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.spec..dependIds}'
 
 # Remove circular dependencies in template
 kubectl edit lynqform <template-name>
@@ -10098,7 +10265,7 @@ kubectl describe <resource-type> <resource-name>
 kubectl get pod <pod-name> -o yaml | grep -A 10 readinessProbe
 
 # Check dependencies
-kubectl get lynqnode <lynqnode-name> -o jsonpath='{.spec.*.dependIds}'
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.spec..dependIds}'
 ```
 
 #### Verification [#verification-2]
@@ -10194,7 +10361,7 @@ kubectl get lynqhub <hub-name> -o yaml
 kubectl get lynqnodes -l lynq.sh/hub=<hub-name>
 
 # Check database connectivity
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep -Ei "database|datasource"
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep -Ei "database|datasource"
 ```
 
 #### Resolution [#resolution-4]
@@ -10264,7 +10431,7 @@ kubectl get lynqnode <lynqnode-name> -o jsonpath='{.status.appliedResources}'
 kubectl get events --field-selector involvedObject.name=<resource-name>
 
 # Verify dependencies are satisfied
-kubectl get lynqnode <lynqnode-name> -o jsonpath='{.spec.*.dependIds}'
+kubectl get lynqnode <lynqnode-name> -o jsonpath='{.spec..dependIds}'
 
 # Force reconciliation
 kubectl annotate lynqnode <lynqnode-name> operator.lynq.sh/reconcile="$(date +%s)" --overwrite
@@ -10328,11 +10495,11 @@ Conflicts recur at more than 0.1 per second, which points to a standing ownershi
 #### Diagnosis [#diagnosis-7]
 
 ```bash
-# Check conflict rate
-kubectl get --raw /metrics | grep lynqnode_conflicts_total
+# Check conflict rate, in Prometheus
+# sum by (lynqnode, resource_kind) (rate(lynqnode_conflicts_total[5m]))
 
 # Identify conflict patterns
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep -i conflict
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep -i conflict
 ```
 
 #### Resolution [#resolution-7]
@@ -10376,7 +10543,7 @@ kubectl describe lynqnode <failed-lynqnode-name>
 
 ```bash
 # Investigate individual node failures
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep <failed-lynqnode-name>
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep <failed-lynqnode-name>
 
 # Check node-specific data
 kubectl get lynqnode <failed-lynqnode-name> -o yaml
@@ -10416,14 +10583,14 @@ kubectl get lynqhub <hub-name> -o jsonpath='{.spec.source.syncInterval}'
 #### Resolution [#resolution-9]
 
 ```bash
-# Force hub sync
-kubectl annotate lynqhub <hub-name> operator.lynq.sh/sync="$(date +%s)" --overwrite
+# A hub syncs every syncInterval. To sync all hubs now, restart the operator
+kubectl rollout restart deployment -n lynq-system lynq-controller-manager
 
 # Check database for new rows
 # Verify activate=true for expected nodes
 
 # Review hub controller logs
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep "registry.*<hub-name>"
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep '"LynqHub":{"name":"<hub-name>"'
 ```
 
 ---
@@ -10492,8 +10659,8 @@ More than 10% of LynqNode reconciles return an error. Possible causes are contro
 #### Diagnosis [#diagnosis-11]
 
 ```bash
-# Check error rate
-kubectl get --raw /metrics | grep 'lynqnode_reconcile_duration_seconds_count{result="error"}'
+# Check error rate, in Prometheus
+# sum by (result) (rate(lynqnode_reconcile_duration_seconds_count[5m]))
 
 # Review controller logs for errors
 kubectl logs -n lynq-system -l control-plane=controller-manager --tail=200 | grep -i error
@@ -10512,8 +10679,8 @@ kubectl top pods -n lynq-system
 # Increase controller resources if needed
 kubectl edit deployment -n lynq-system lynq-controller-manager
 
-# Review concurrent reconciliation settings
-kubectl get deployment -n lynq-system lynq-controller-manager -o yaml | grep concurrent
+# Review concurrent reconciliation settings (--node-concurrency; no flag means the default)
+kubectl get deployment -n lynq-system lynq-controller-manager -o jsonpath='{.spec.template.spec.containers[0].args}'
 ```
 
 ---
@@ -10531,8 +10698,8 @@ The 95th percentile of successful LynqNode reconciles takes more than 30 seconds
 #### Diagnosis [#diagnosis-12]
 
 ```bash
-# Check reconciliation duration
-kubectl get --raw /metrics | grep lynqnode_reconcile_duration_seconds
+# Check reconciliation duration (P95), in Prometheus
+# histogram_quantile(0.95, sum by (le) (rate(lynqnode_reconcile_duration_seconds_bucket[5m])))
 
 # Check for large templates
 kubectl get lynqforms -o json | jq '.items[] | {name: .metadata.name, resources: (.spec | [.deployments, .services, .configMaps] | flatten | length)}'
@@ -10549,9 +10716,6 @@ kubectl get lynqforms -o json | jq '.items[] | {name: .metadata.name, resources:
 # Increase concurrency
 kubectl patch deployment -n lynq-system lynq-controller-manager \
   --type=json -p='[{"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--node-concurrency=20"}]'
-
-# Consider sharding by namespace
-# Deploy multiple operators with namespace filters
 ```
 
 ---
@@ -10569,11 +10733,11 @@ More than 20% of applies for a resource kind fail. Possible causes are template 
 #### Diagnosis [#diagnosis-13]
 
 ```bash
-# Check apply metrics
-kubectl get --raw /metrics | grep apply_attempts_total
+# Check apply metrics, in Prometheus
+# sum by (kind, result) (rate(apply_attempts_total[5m]))
 
 # Identify failing resource types
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep "Failed to apply"
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep "Failed to apply"
 
 # Check RBAC for resource types
 kubectl auth can-i create deployment --as=system:serviceaccount:lynq-system:lynq-controller-manager
@@ -11647,7 +11811,7 @@ kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep
 ```bash
 kubectl get pods -n cert-manager
 kubectl get certificate -n lynq-system
-kubectl logs -n cert-manager -l app=cert-manager | tail -30
+kubectl logs -n cert-manager -l app=cert-manager --tail=30
 ```
 
 After a fix, run `kubectl rollout restart -n lynq-system deployment/lynq-controller-manager`.
@@ -11961,7 +12125,7 @@ See the [LynqHookFailed runbook](/docs/operate/runbooks#lynqhookfailed).
 
 ```bash
 kubectl get lynqnode <name> -o jsonpath='{.metadata.finalizers}'
-kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Failed to delete"
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "cleanup failed"
 ```
 
 Lynq's finalizer (`lynqnode.operator.lynq.sh/finalizer`) runs the `preDelete` hooks, cleans up resources, then runs the `postDelete` hooks before the LynqNode is removed. If the operator is crashing or the cleanup fails, read the logs first.
@@ -12013,8 +12177,8 @@ kubectl annotate lynqnode <name> -n lynq-system \
 ### Slow provisioning [#slow-provisioning]
 
 ```bash
-# Check reconciliation duration in logs
-kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Reconciliation completed" | tail -20
+# Check reconciliation duration (P95), in Prometheus
+# histogram_quantile(0.95, sum by (le) (rate(lynqnode_reconcile_duration_seconds_bucket[5m])))
 
 # Disable readiness waits for fast resources (Services, ConfigMaps)
 # waitForReady: false
@@ -12069,7 +12233,8 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(map h
 kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -i conflict
 
 # Dependency issues
-kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(DependencySkipped|cycle detected)"
+kubectl get events -A --field-selector reason=DependencySkipped
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "circular dependency"
 
 # Follow live
 kubectl logs -n lynq-system deployment/lynq-controller-manager -f --timestamps
@@ -12079,7 +12244,7 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f --timestamps
 |-------------|---------|-----|
 | `map has no entry for key "X"` | The template uses an undefined variable | Add `X` to `extraValueMappings` |
 | `circular dependency detected: A -> B` | Circular dependency | Break the cycle in `dependIds` |
-| `conflict: field manager lynq conflicts` | Another controller owns this field | Use `conflictPolicy: Force` or delete resource |
+| `conflict with "<manager>"` | Another controller owns this field | Use `conflictPolicy: Force` or delete resource |
 | `Resource '<id>' not ready after <elapsed>` (`ReadinessTimeout`) | The resource did not become Ready within `timeoutSeconds` | Check pod logs, raise `timeoutSeconds` |
 | `DependencySkipped` | A dependency failed, so the resource was skipped | Fix the failing dependency |
 | `failed to parse template` | Go template syntax error | Check for unmatched `{{}}`, missing `end` |
@@ -13492,7 +13657,7 @@ If you upgrade a Helm release with `kubectl apply`, the live objects drift away 
 </Callout>
 
 <Callout type="warn" title="Never upgrade by uninstalling and reinstalling">
-The CRDs are part of the install in both methods. `kubectl delete -k` and `make undeploy` delete them, and so does `helm uninstall` with a chart up to 1.2.0. Deleting a CRD deletes every LynqHub, LynqForm and LynqNode in the cluster. Later charts keep the CRDs on uninstall (`crds.keep`, the default), but only once the release has been upgraded to one. Upgrade in place.
+The CRDs are part of the install in both methods. `kubectl delete -k` and `make undeploy` delete them, and so does `helm uninstall` with a chart up to 1.2.0. Deleting the CRDs deletes every LynqHub, LynqForm and LynqNode in the cluster, and the resources Lynq created with `deletionPolicy: Delete`, the default. Later charts keep the CRDs on uninstall (`crds.keep`, the default), but only once the release has been upgraded to one. Upgrade in place.
 </Callout>
 
 ## Upgrade with Helm [#upgrade-with-helm]
