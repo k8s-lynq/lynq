@@ -272,7 +272,7 @@ export function FormDetail() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" asChild>
             <Link to="/forms">
@@ -281,13 +281,13 @@ export function FormDetail() {
           </Button>
           <div>
             <div className="flex items-center gap-2">
-              <IconFileCode size={20} />
-              <h1 className="text-2xl font-bold">{form.metadata.name}</h1>
-              <Badge variant={status}>
+              <IconFileCode size={20} className="shrink-0" />
+              <h1 className="text-2xl font-bold wrap-anywhere">{form.metadata.name}</h1>
+              <Badge variant={status} className="shrink-0">
                 {t(`status.${status}`)}
               </Badge>
             </div>
-            <p className="text-muted-foreground">{form.metadata.namespace}</p>
+            <p className="text-muted-foreground wrap-anywhere">{form.metadata.namespace}</p>
           </div>
         </div>
         <Button variant="outline" size="sm" onClick={fetchData} disabled={loading}>
@@ -309,8 +309,8 @@ export function FormDetail() {
               to={`/hubs/${formSpec.hubId}?namespace=${form.metadata.namespace}`}
               className="flex items-center gap-2 hover:underline"
             >
-              <IconDatabase size={16} className="text-muted-foreground" />
-              <span className="font-mono">{formSpec.hubId}</span>
+              <IconDatabase size={16} className="shrink-0 text-muted-foreground" />
+              <span className="font-mono wrap-anywhere">{formSpec.hubId}</span>
             </Link>
           </CardContent>
         </Card>

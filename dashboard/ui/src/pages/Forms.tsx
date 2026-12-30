@@ -54,16 +54,16 @@ function FormCard({ form }: { form: LynqForm }) {
   return (
     <Card>
       <CardHeader className="flex flex-row items-start justify-between space-y-0">
-        <div className="space-y-1">
+        <div className="space-y-1 wrap-anywhere">
           <CardTitle className="flex items-center gap-2">
-            <IconFileCode size={16} />
+            <IconFileCode size={16} className="shrink-0" />
             {form.metadata.name}
           </CardTitle>
           <p className="text-sm text-muted-foreground">
             {t('forms.hub')}: {form.spec.hubId}
           </p>
         </div>
-        <Badge variant={status}>{t(`status.${status}`)}</Badge>
+        <Badge variant={status} className="ml-2 shrink-0">{t(`status.${status}`)}</Badge>
       </CardHeader>
       <CardContent>
         <div className="space-y-4">

@@ -52,16 +52,16 @@ function NodeCard({ node }: { node: LynqNode }) {
   return (
     <Card>
       <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
-        <div className="space-y-1">
+        <div className="space-y-1 wrap-anywhere">
           <CardTitle className="flex items-center gap-2 text-base">
-            <IconBox size={16} />
+            <IconBox size={16} className="shrink-0" />
             {node.metadata.name}
           </CardTitle>
           <p className="text-xs text-muted-foreground">
             {node.metadata.namespace}
           </p>
         </div>
-        <Badge variant={status}>
+        <Badge variant={status} className="ml-2 shrink-0">
           <StatusIcon status={status} />
           <span className="ml-1 capitalize">{t(`status.${status}`)}</span>
         </Badge>
@@ -71,19 +71,19 @@ function NodeCard({ node }: { node: LynqNode }) {
           {/* UID */}
           {uid && (
             <div className="flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">{t('nodes.uid')}</span>
-              <span className="font-mono text-xs">{uid}</span>
+              <span className="shrink-0 text-muted-foreground">{t('nodes.uid')}</span>
+              <span className="pl-2 text-right font-mono text-xs wrap-anywhere">{uid}</span>
             </div>
           )}
 
           {/* References */}
           <div className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">{t('filters.hub')}</span>
-            <span>{hubRef || '-'}</span>
+            <span className="shrink-0 text-muted-foreground">{t('filters.hub')}</span>
+            <span className="pl-2 text-right wrap-anywhere">{hubRef || '-'}</span>
           </div>
           <div className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">{t('nodes.form')}</span>
-            <span>{node.spec.templateRef}</span>
+            <span className="shrink-0 text-muted-foreground">{t('nodes.form')}</span>
+            <span className="pl-2 text-right wrap-anywhere">{node.spec.templateRef}</span>
           </div>
           {node.status?.hooks?.phase && (
             <div className="flex items-center justify-between text-sm">

@@ -123,7 +123,7 @@ export function HubDetail() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" asChild>
             <Link to="/hubs">
@@ -132,13 +132,13 @@ export function HubDetail() {
           </Button>
           <div>
             <div className="flex items-center gap-2">
-              <IconDatabase size={20} />
-              <h1 className="text-2xl font-bold">{hub.metadata.name}</h1>
-              <Badge variant={isReady ? 'ready' : 'pending'}>
+              <IconDatabase size={20} className="shrink-0" />
+              <h1 className="text-2xl font-bold wrap-anywhere">{hub.metadata.name}</h1>
+              <Badge variant={isReady ? 'ready' : 'pending'} className="shrink-0">
                 {isReady ? t('status.ready') : t('status.pending')}
               </Badge>
             </div>
-            <p className="text-muted-foreground">{hub.metadata.namespace}</p>
+            <p className="text-muted-foreground wrap-anywhere">{hub.metadata.namespace}</p>
           </div>
         </div>
         <Button variant="outline" size="sm" onClick={fetchData} disabled={loading}>
@@ -328,10 +328,10 @@ export function HubDetail() {
                     className="flex items-center justify-between p-3 rounded-lg border hover:bg-accent transition-colors"
                   >
                     <div className="flex items-center gap-3">
-                      <IconBox size={16} className="text-muted-foreground" />
+                      <IconBox size={16} className="shrink-0 text-muted-foreground" />
                       <div>
-                        <p className="font-medium">{node.metadata.name}</p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="font-medium wrap-anywhere">{node.metadata.name}</p>
+                        <p className="text-xs text-muted-foreground wrap-anywhere">
                           {node.spec.templateRef}
                         </p>
                       </div>

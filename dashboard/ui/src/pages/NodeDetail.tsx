@@ -261,7 +261,7 @@ export function NodeDetail() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" asChild>
             <Link to="/nodes">
@@ -270,13 +270,13 @@ export function NodeDetail() {
           </Button>
           <div>
             <div className="flex items-center gap-2">
-              <IconBox size={20} />
-              <h1 className="text-2xl font-bold">{node.metadata.name}</h1>
-              <Badge variant={nodeStatus}>
+              <IconBox size={20} className="shrink-0" />
+              <h1 className="text-2xl font-bold wrap-anywhere">{node.metadata.name}</h1>
+              <Badge variant={nodeStatus} className="shrink-0">
                 {t(`status.${nodeStatus}`)}
               </Badge>
             </div>
-            <p className="text-muted-foreground">{node.metadata.namespace}</p>
+            <p className="text-muted-foreground wrap-anywhere">{node.metadata.namespace}</p>
           </div>
         </div>
         <Button
@@ -300,18 +300,18 @@ export function NodeDetail() {
             to={`/hubs/${hubRef}?namespace=${node.metadata.namespace}`}
             className="flex items-center gap-2 px-3 py-2 rounded-lg border hover:bg-muted transition-colors"
           >
-            <IconDatabase size={16} className="text-muted-foreground" />
-            <span className="text-sm">{t("filters.hub")}: </span>
-            <span className="font-mono text-sm">{hubRef}</span>
+            <IconDatabase size={16} className="shrink-0 text-muted-foreground" />
+            <span className="shrink-0 text-sm">{t("filters.hub")}: </span>
+            <span className="font-mono text-sm wrap-anywhere">{hubRef}</span>
           </Link>
         )}
         <Link
           to={`/forms/${node.spec.templateRef}?namespace=${node.metadata.namespace}`}
           className="flex items-center gap-2 px-3 py-2 rounded-lg border hover:bg-muted transition-colors"
         >
-          <IconFileCode size={16} className="text-muted-foreground" />
-          <span className="text-sm">{t("nodes.form")}: </span>
-          <span className="font-mono text-sm">{node.spec.templateRef}</span>
+          <IconFileCode size={16} className="shrink-0 text-muted-foreground" />
+          <span className="shrink-0 text-sm">{t("nodes.form")}: </span>
+          <span className="font-mono text-sm wrap-anywhere">{node.spec.templateRef}</span>
         </Link>
       </div>
 
