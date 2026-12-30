@@ -2,7 +2,7 @@
 title: "Políticas"
 seoTitle: "Políticas de criação, exclusão e conflito no Lynq"
 description: "Controle o ciclo de vida dos recursos com as quatro políticas do Lynq: CreationPolicy, DeletionPolicy, ConflictPolicy e PatchStrategy."
-source: "31c5ea48d57a"
+source: "303f446631fc"
 ---
 Quatro políticas controlam como o Lynq cria, atualiza e exclui os recursos que gerencia. Cada uma é definida por recurso, na spec do LynqForm.
 
@@ -162,7 +162,7 @@ deployments:
 
 `ConflictPolicy: Force` (só com SSA) toma de outro dono um campo em conflito. Use com moderação: o valor do outro é sobrescrito sem gerar evento.
 
-Se você mudar um recurso existente de `merge` ou `replace` para `apply`, defina também `conflictPolicy: Force` e mantenha essa configuração. Com `Stuck`, qualquer mudança posterior no recurso renderizado gera um `ResourceConflict` e o recurso não é atualizado. Mesmo com `Force`, um campo ou item de lista que o Lynq gravou antes da mudança de estratégia pode continuar no recurso depois de sair do template. Confira o recurso e remova o que sobrou manualmente.
+Se você mudar um recurso existente de `merge` ou `replace` para `apply` no Lynq 1.3.1 ou anterior, defina também `conflictPolicy: Force` e mantenha essa configuração. Com `Stuck`, qualquer mudança posterior no recurso renderizado gera um `ResourceConflict` e o recurso não é atualizado. Mesmo com `Force`, um campo ou item de lista que o Lynq gravou antes da mudança de estratégia pode continuar no recurso depois de sair do template. Confira o recurso e remova manualmente o que sobrou. Nas versões posteriores, nenhum dos dois passos é necessário: o Lynq assume os campos que gravou antes da mudança.
 
 ### `merge` (JSON merge patch) [#merge-json-merge-patch]
 

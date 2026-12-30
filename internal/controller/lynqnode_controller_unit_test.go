@@ -408,6 +408,12 @@ func TestFindOrphanedResources(t *testing.T) {
 			want:        []string{"example.io/v1|Certificate/default/tls@other"},
 		},
 		{
+			name:         "a key without a version is the built-in kind, not another group's",
+			previousKeys: []string{"v1|Service/default/web@web", "serving.knative.dev/v1|Service/default/web@web"},
+			currentKeys:  map[string]bool{"Service/default/web@web": true},
+			want:         []string{"serving.knative.dev/v1|Service/default/web@web"},
+		},
+		{
 			name:         "empty legacy name never targets an object",
 			previousKeys: []string{"Deployment/default/@removed"},
 			want:         []string{},
@@ -879,15 +885,20 @@ func TestBuildAppliedResourceKeys(t *testing.T) {
 	web.Spec.SetName("{{ .uid }}-web")
 	worker := scenarioDeployment("worker", "", false, 0)
 	worker.Spec.SetName("worker")
+	named := scenarioDeployment("api", "", false, 0)
+	named.NameTemplate = "acme-api"
 	certificate := lynqv1.TResource{ID: "tls", NameTemplate: "acme-tls", TargetNamespace: "tls-ns"}
 	certificate.Spec.SetAPIVersion("cert-manager.io/v1")
 	certificate.Spec.SetKind("Certificate")
 	r := &LynqNodeReconciler{}
 	node := &lynqv1.LynqNode{
 		ObjectMeta: metav1.ObjectMeta{Name: "acme", Namespace: "default"},
-		Spec:       lynqv1.LynqNodeSpec{Deployments: []lynqv1.TResource{web, worker}, Manifests: []lynqv1.TResource{certificate}},
+		Spec:       lynqv1.LynqNodeSpec{Deployments: []lynqv1.TResource{web, worker, named}, Manifests: []lynqv1.TResource{certificate}},
 	}
+	// After a rollback, Lynq 1.2.1 deletes the object of a key that it would not write itself. It writes
+	// kind/namespace/nameTemplate@id, so any other key needs the prefix, which hides the kind from it.
 	assert.Equal(t, map[string]bool{
+		"Deployment/default/acme-api@api":                    true,
 		"apps/v1|Deployment/default/acme-web@web":            true,
 		"apps/v1|Deployment/default/worker@worker":           true,
 		"cert-manager.io/v1|Certificate/tls-ns/acme-tls@tls": true,

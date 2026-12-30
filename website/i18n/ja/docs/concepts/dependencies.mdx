@@ -2,7 +2,7 @@
 title: "依存関係"
 seoTitle: "Kubernetes リソースの依存関係と適用順序"
 description: "Lynq では、リソースを適用する順序を依存グラフで定義します。DAG のトポロジカルソート、循環の検出、Ready になるまでの待機、依存先が失敗したときの動作を説明します。"
-source: "c8de238af9dd"
+source: "45607acc2d1a"
 ---
 Lynq は、LynqNode のリソースをトポロジカル順に適用します。順序は `dependIds` で指定します。依存先に `waitForReady` を設定すると、Ready になるまで、依存するリソースを待たせます。
 
@@ -164,12 +164,14 @@ services:
 ```yaml
 persistentVolumeClaims:
   - id: data-pvc
-    # No dependencies
+    waitForReady: false  # Do not wait for the PVC to be Bound
 
 statefulSets:
   - id: stateful-app
-    dependIds: ["data-pvc"]  # Wait for PVC
+    dependIds: ["data-pvc"]  # Applied after the PVC
 ```
+
+多くの StorageClass は `volumeBindingMode: WaitForFirstConsumer` を使います。この場合、PVC は Pod に使われるまで `Pending` のままです。デフォルトの `waitForReady: true` では、StatefulSet は PVC を待ち、PVC は StatefulSet の Pod を待ちます。やがて PVC がタイムアウトし、StatefulSet はスキップされます。
 
 ## Ready になるまで待つ [#readiness-gates]
 

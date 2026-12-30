@@ -2,7 +2,7 @@
 title: "Upgrade"
 seoTitle: "Lynq mit Helm, Kustomize oder kubectl aktualisieren"
 description: "Lynq mit Helm, Kustomize oder kubectl aktualisieren: die Schritte, was davor und danach zu prüfen ist, der Weg zurück und die Änderungen zwischen Versionen."
-source: "900384b69399"
+source: "e8bbbd8fc2a4"
 ---
 Ein Upgrade ersetzt zwei Dinge: die drei CRDs und das Deployment des Controllers. Deine LynqHubs, LynqForms und LynqNodes bleiben, ebenso die Ressourcen, die die LynqNodes angelegt haben. Der neue Controller übernimmt sie und gleicht sie ab. Die meisten Ressourcen muss er nicht neu anwenden, weil ihr `lynq.sh/applied-hash` noch stimmt.
 
@@ -227,6 +227,8 @@ Vergleiche `READY` und `FAILED` jedes LynqHubs mit den Werten vor dem Upgrade. S
 | Nur das Image | `kubectl rollout undo -n lynq-system deployment/lynq-controller-manager` | Nur den Controller. Die CRDs bleiben neu |
 
 Von 1.3.0 auf 1.2.1 muss cert-manager wieder laufen. Bis er seine CA zurückgeschrieben hat, lehnt der API-Server Schreibzugriffe auf LynqHubs und LynqForms unter Umständen ab.
+
+Nach einem Rollback von einer Version nach 1.3.1 auf 1.3.1 oder älter meldet die ältere Version immer wieder die Warnung `OrphanCleanupFailed` für manche Ressourcen, die noch in der LynqForm stehen. Das betrifft Ressourcen ohne `nameTemplate` und Einträge unter `manifests`, für deren `kind` es keine eigene Liste gibt. Gelöscht werden diese Ressourcen nicht, und nach dem nächsten Upgrade hören die Warnungen auf.
 
 Willst du hinter ein Release zurück, das CRD-Felder eingeführt hat? Entferne vorher alles, was die alte Version nicht lesen kann:
 

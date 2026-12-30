@@ -2,7 +2,7 @@
 title: "Lebenszyklus der Ressourcen"
 seoTitle: "Wie Lynq Kubernetes-Ressourcen verfolgt und löscht"
 description: "Wie Lynq Ressourcen im Detail verwaltet: Tracking-Labels, Orphan-Markierungen, Finalizer, Ressourcen in anderen Namespaces und Watch-Prädikate."
-source: "199fa2357951"
+source: "697fc731dd10"
 ---
 Lynq behält seine Ressourcen mit Labels, Annotationen, Owner References und Finalizern im Blick. Damit räumt es sie auf, behält sie oder übernimmt sie wieder, auch in anderen Namespaces.
 
@@ -232,16 +232,16 @@ Lynq wiederholt fehlgeschlagene Status-Schreibvorgänge für LynqNodes bis zu dr
 
 `LynqNode.status.appliedResources` listet alle erfolgreich angewendeten Ressourcen auf. Daran erkennt Lynq verwaiste Ressourcen.
 
-Format eines Eintrags: `apiVersion|kind/namespace/name@id`
+Format eines Eintrags: `kind/namespace/name@id`
 
 Beispiele:
 ```
-apps/v1|Deployment/default/acme-app@deploy-main
-v1|Service/default/acme-svc@svc-main
-v1|Namespace/default/acme-ns@ns-main
+Deployment/default/acme-app@deploy-main
+Service/default/acme-svc@svc-main
+Namespace/default/acme-ns@ns-main
 ```
 
-API-Gruppe, Kind, Namespace und Name bestimmen das Objekt. Eine neue ID oder Version innerhalb derselben Gruppe lässt das Objekt bestehen. Bei älteren Einträgen fehlt das Präfix mit der API-Version. Kann Lynq die gespeicherte Löschrichtlinie einer entfernten Ressource nicht lesen, versucht es das Aufräumen erneut.
+API-Gruppe, Kind, Namespace und Name bestimmen das Objekt. Ändert sich nur die ID oder die Version innerhalb derselben Gruppe, bleibt das Objekt bestehen. Ein Eintrag beginnt mit `apiVersion|`, wenn die Ressource kein `nameTemplate` hat oder Lynq die API-Version nicht aus dem `kind` ableiten kann. Kann Lynq die gespeicherte `deletionPolicy` einer entfernten Ressource nicht lesen, versucht es erneut, sie aufzuräumen.
 
 ## Wenn sich das Template ändert [#template-evolution]
 

@@ -2,7 +2,7 @@
 title: "Sécurité"
 seoTitle: "Sécurité de Lynq : Secrets, RBAC et isolation"
 description: "Sécuriser Lynq : identifiants dans des Secrets, RBAC de l’opérateur, journaux d’audit et isolation par namespace, NetworkPolicy et ResourceQuota."
-source: "1a983b5d4b4e"
+source: "fe4b7d03bd7e"
 ---
 ## Liste de contrôle [#security-checklist]
 
@@ -239,6 +239,15 @@ Environ 10 minutes pour appliquer le template d’isolation complet. Un nouveau
 
 - Un CNI qui applique les NetworkPolicies (Calico, Cilium, Weave Net ou équivalent). Flannel ne les applique pas par défaut.
 - Le RBAC de l’opérateur doit autoriser `create` et `delete` sur `namespaces`, et tous les verbes sur `networkpolicies`. C’est le cas du `config/rbac/role.yaml` par défaut.
+- Les templates ci-dessous appliquent un ResourceQuota sous forme de manifeste brut, et le rôle par défaut ne donne aucun droit sur ce type. Accordez ces droits avant d’appliquer les templates :
+
+```bash
+kubectl create clusterrole lynq-resourcequotas \
+  --verb=get,list,watch,create,update,patch,delete --resource=resourcequotas
+kubectl create clusterrolebinding lynq-resourcequotas \
+  --clusterrole=lynq-resourcequotas \
+  --serviceaccount=lynq-system:lynq-controller-manager
+```
 
 ### Modèles d’isolation [#isolation-models]
 
@@ -305,10 +314,13 @@ networkPolicies:
     targetNamespace: "{{ .uid }}"
     dependIds: ["node-ns"]
     spec:
-      podSelector: {}
-      policyTypes:
-        - Ingress
-        - Egress
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      spec:
+        podSelector: {}
+        policyTypes:
+          - Ingress
+          - Egress
 ```
 
 #### Autoriser la communication interne [#allow-internal-communication]
@@ -322,20 +334,23 @@ networkPolicies:
     targetNamespace: "{{ .uid }}"
     dependIds: ["default-deny"]
     spec:
-      podSelector:
-        matchLabels:
-          node-id: "{{ .uid }}"
-      policyTypes: [Ingress, Egress]
-      ingress:
-        - from:
-            - podSelector:
-                matchLabels:
-                  node-id: "{{ .uid }}"
-      egress:
-        - to:
-            - podSelector:
-                matchLabels:
-                  node-id: "{{ .uid }}"
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      spec:
+        podSelector:
+          matchLabels:
+            node-id: "{{ .uid }}"
+        policyTypes: [Ingress, Egress]
+        ingress:
+          - from:
+              - podSelector:
+                  matchLabels:
+                    node-id: "{{ .uid }}"
+        egress:
+          - to:
+              - podSelector:
+                  matchLabels:
+                    node-id: "{{ .uid }}"
 ```
 
 #### Autoriser la résolution DNS [#allow-dns-resolution]
@@ -349,21 +364,24 @@ networkPolicies:
     targetNamespace: "{{ .uid }}"
     dependIds: ["default-deny"]
     spec:
-      podSelector: {}
-      policyTypes: [Egress]
-      egress:
-        - to:
-            - namespaceSelector:
-                matchLabels:
-                  kubernetes.io/metadata.name: kube-system
-              podSelector:
-                matchLabels:
-                  k8s-app: kube-dns
-          ports:
-            - protocol: UDP
-              port: 53
-            - protocol: TCP
-              port: 53
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      spec:
+        podSelector: {}
+        policyTypes: [Egress]
+        egress:
+          - to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: kube-system
+                podSelector:
+                  matchLabels:
+                    k8s-app: kube-dns
+            ports:
+              - protocol: UDP
+                port: 53
+              - protocol: TCP
+                port: 53
 ```
 
 #### Autoriser le trafic entrant externe [#allow-external-ingress]
@@ -377,21 +395,24 @@ networkPolicies:
     targetNamespace: "{{ .uid }}"
     dependIds: ["default-deny"]
     spec:
-      podSelector:
-        matchLabels:
-          node-id: "{{ .uid }}"
-      policyTypes: [Ingress]
-      ingress:
-        - from:
-            - namespaceSelector:
-                matchLabels:
-                  kubernetes.io/metadata.name: ingress-nginx
-              podSelector:
-                matchLabels:
-                  app.kubernetes.io/name: ingress-nginx
-          ports:
-            - protocol: TCP
-              port: 8080
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      spec:
+        podSelector:
+          matchLabels:
+            node-id: "{{ .uid }}"
+        policyTypes: [Ingress]
+        ingress:
+          - from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: ingress-nginx
+                podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ingress-nginx
+            ports:
+              - protocol: TCP
+                port: 8080
 ```
 
 ### Quotas de ressources par LynqNode [#resource-quotas-per-node]
@@ -448,44 +469,53 @@ spec:
       targetNamespace: "{{ .uid }}"
       dependIds: ["node-ns"]
       spec:
-        podSelector: {}
-        policyTypes: [Ingress, Egress]
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        spec:
+          podSelector: {}
+          policyTypes: [Ingress, Egress]
 
     - id: allow-dns
       nameTemplate: "allow-dns"
       targetNamespace: "{{ .uid }}"
       dependIds: ["default-deny"]
       spec:
-        podSelector: {}
-        policyTypes: [Egress]
-        egress:
-          - to:
-              - namespaceSelector:
-                  matchLabels:
-                    kubernetes.io/metadata.name: kube-system
-            ports:
-              - protocol: UDP
-                port: 53
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        spec:
+          podSelector: {}
+          policyTypes: [Egress]
+          egress:
+            - to:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: kube-system
+              ports:
+                - protocol: UDP
+                  port: 53
 
     - id: allow-internal
       nameTemplate: "allow-internal"
       targetNamespace: "{{ .uid }}"
       dependIds: ["default-deny"]
       spec:
-        podSelector:
-          matchLabels:
-            node-id: "{{ .uid }}"
-        policyTypes: [Ingress, Egress]
-        ingress:
-          - from:
-              - podSelector:
-                  matchLabels:
-                    node-id: "{{ .uid }}"
-        egress:
-          - to:
-              - podSelector:
-                  matchLabels:
-                    node-id: "{{ .uid }}"
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        spec:
+          podSelector:
+            matchLabels:
+              node-id: "{{ .uid }}"
+          policyTypes: [Ingress, Egress]
+          ingress:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      node-id: "{{ .uid }}"
+          egress:
+            - to:
+                - podSelector:
+                    matchLabels:
+                      node-id: "{{ .uid }}"
 
   manifests:
     - id: quota

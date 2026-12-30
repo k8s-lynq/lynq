@@ -1246,18 +1246,18 @@ func (r *LynqHubReconciler) updatingNodes(ctx context.Context, nodes []*lynqv1.L
 func (r *LynqHubReconciler) isNodeResourcesActuallyReady(ctx context.Context, node *lynqv1.LynqNode) bool {
 	checker := readiness.NewChecker()
 	for _, appliedResource := range node.Status.AppliedResources {
-		kind, namespace, name := parseAppliedResource(appliedResource)
-		switch kind {
+		key, err := parseResourceKey(appliedResource)
+		if err != nil || (key.apiVersion != "" && key.group() != appsv1.GroupName) {
+			continue
+		}
+		switch key.kind {
 		case resourceKindDeployment, "StatefulSet", "DaemonSet":
-			if name == "" {
+			if key.name == "" {
 				continue
 			}
-			if namespace == "" {
-				namespace = node.Namespace
-			}
 			workload := &unstructured.Unstructured{}
-			workload.SetGroupVersionKind(appsv1.SchemeGroupVersion.WithKind(kind))
-			if err := r.uncachedReader().Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, workload); err != nil {
+			workload.SetGroupVersionKind(appsv1.SchemeGroupVersion.WithKind(key.kind))
+			if err := r.uncachedReader().Get(ctx, types.NamespacedName{Namespace: key.namespace, Name: key.name}, workload); err != nil {
 				return false
 			}
 			if !checker.IsReady(workload) {
@@ -1266,33 +1266,6 @@ func (r *LynqHubReconciler) isNodeResourcesActuallyReady(ctx context.Context, no
 		}
 	}
 	return true
-}
-
-// parseAppliedResource reads the workload identity in versioned and legacy keys.
-func parseAppliedResource(key string) (kind, namespace, name string) {
-	key, _, _ = strings.Cut(key, "@")
-	if apiVersion, object, versioned := strings.Cut(key, "|"); versioned {
-		if !strings.HasPrefix(apiVersion, "apps/") {
-			return "", "", ""
-		}
-		key = object
-	}
-
-	parts := strings.SplitN(key, "/", 3)
-	if len(parts) < 2 {
-		return "", "", ""
-	}
-
-	kind = parts[0]
-	if len(parts) == 2 {
-		// Format: "kind/name" (namespace is empty)
-		name = parts[1]
-		return kind, "", name
-	}
-	// Format: "kind/namespace/name"
-	namespace = parts[1]
-	name = parts[2]
-	return kind, namespace, name
 }
 
 // rolloutSkewCounter lazily reads one hub-wide APIReader snapshot per sync. A timed requeue

@@ -231,16 +231,16 @@ Lynq retries failed LynqNode status writes up to three times without waiting for
 
 `LynqNode.status.appliedResources` tracks all successfully applied resources for orphan detection.
 
-Format per entry: `apiVersion|kind/namespace/name@id`
+Format per entry: `kind/namespace/name@id`
 
 Examples:
 ```
-apps/v1|Deployment/default/acme-app@deploy-main
-v1|Service/default/acme-svc@svc-main
-v1|Namespace/default/acme-ns@ns-main
+Deployment/default/acme-app@deploy-main
+Service/default/acme-svc@svc-main
+Namespace/default/acme-ns@ns-main
 ```
 
-The API group, kind, namespace and name identify the object. Changing the ID or the version within the same group preserves it. Older entries omit the API version prefix. If Lynq cannot read the recorded deletion policy of a removed resource, it retries cleanup.
+The API group, kind, namespace and name identify the object. Changing the ID or the version within the same group preserves it. An entry starts with `apiVersion|` when the resource has no `nameTemplate` or when its kind does not tell Lynq the API version. If Lynq cannot read the recorded deletion policy of a removed resource, it retries cleanup.
 
 ## Template Evolution
 

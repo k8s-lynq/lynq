@@ -24,11 +24,12 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/k8s-lynq/lynq/internal/datasource/query"
 	"github.com/k8s-lynq/lynq/internal/render"
-	_ "github.com/lib/pq"
+	"github.com/lib/pq"
 	_ "modernc.org/sqlite"
 )
 
@@ -40,7 +41,65 @@ func newPostgreSQLAdapter(config Config) (*sqlAdapter, error) {
 	endpoint := url.URL{Scheme: "postgres", Host: sqlAddress(config), User: url.UserPassword(config.Username, config.Password), Path: "/" + config.Database}
 	options := url.Values{"sslmode": {mode}, "connect_timeout": {"5"}}
 	endpoint.RawQuery = options.Encode()
-	return openSQLAdapter("postgres", SourceTypePostgreSQL, endpoint.String(), config)
+	connector, err := pq.NewConnector(endpoint.String())
+	if err != nil {
+		return nil, fmt.Errorf("failed to open PostgreSQL connection: %w", err)
+	}
+	dialer := &postgresDialer{conns: make(map[*postgresConn]struct{})}
+	connector.Dialer(dialer)
+	return newSQLAdapter(sql.OpenDB(connector), SourceTypePostgreSQL, config, dialer.expire)
+}
+
+// cancelGrace is how long a PostgreSQL server gets to answer the cancel request that lib/pq sends
+// when a query's context ends.
+const cancelGrace = 2 * time.Second
+
+// postgresDialer keeps track of the open connections so that expire can end their reads. When a
+// context ends, lib/pq asks the server to cancel the query but keeps waiting for its answer. A
+// server that no longer answers would hold the query, and the hub's worker, for good.
+type postgresDialer struct {
+	net.Dialer
+	mu    sync.Mutex
+	conns map[*postgresConn]struct{}
+}
+
+type postgresConn struct {
+	net.Conn
+	dialer *postgresDialer
+}
+
+func (d *postgresDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	c, err := d.Dialer.DialContext(ctx, network, address)
+	if err != nil {
+		return nil, err
+	}
+	conn := &postgresConn{Conn: c, dialer: d}
+	d.mu.Lock()
+	d.conns[conn] = struct{}{}
+	d.mu.Unlock()
+	return conn, nil
+}
+
+// DialTimeout completes pq.Dialer. lib/pq uses DialContext when a dialer has it.
+func (d *postgresDialer) DialTimeout(network, address string, timeout time.Duration) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	return d.DialContext(ctx, network, address)
+}
+
+func (d *postgresDialer) expire() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for conn := range d.conns {
+		_ = conn.SetDeadline(time.Now().Add(cancelGrace))
+	}
+}
+
+func (c *postgresConn) Close() error {
+	c.dialer.mu.Lock()
+	delete(c.dialer.conns, c)
+	c.dialer.mu.Unlock()
+	return c.Conn.Close()
 }
 
 func sqlAddress(config Config) string {
@@ -53,11 +112,17 @@ func newSQLiteAdapter(config Config) (*sqlAdapter, error) {
 }
 
 func openSQLAdapter(driver string, source SourceType, dsn string, config Config) (*sqlAdapter, error) {
-	name := map[SourceType]string{SourceTypeMySQL: "MySQL", SourceTypePostgreSQL: "PostgreSQL", SourceTypeSQLite: "SQLite"}[source]
 	db, err := sql.Open(driver, dsn)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open %s connection: %w", name, err)
+		return nil, fmt.Errorf("failed to open %s connection: %w", sourceNames[source], err)
 	}
+	return newSQLAdapter(db, source, config, func() {})
+}
+
+var sourceNames = map[SourceType]string{SourceTypeMySQL: "MySQL", SourceTypePostgreSQL: "PostgreSQL", SourceTypeSQLite: "SQLite"}
+
+// newSQLAdapter pings db. expire is called when the context of a ping or a query ends first.
+func newSQLAdapter(db *sql.DB, source SourceType, config Config, expire func()) (*sqlAdapter, error) {
 	settings := resolvePoolSettings(config)
 	db.SetMaxOpenConns(settings.maxOpenConns)
 	db.SetConnMaxLifetime(settings.connMaxLifetime)
@@ -69,11 +134,12 @@ func openSQLAdapter(driver string, source SourceType, dsn string, config Config)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	defer context.AfterFunc(ctx, expire)()
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("failed to ping %s: %w", name, err)
+		return nil, fmt.Errorf("failed to ping %s: %w", sourceNames[source], err)
 	}
-	return &sqlAdapter{db: db, sourceType: source}, nil
+	return &sqlAdapter{db: db, sourceType: source, expire: expire}, nil
 }
 
 // Connection pool defaults, applied when Config leaves the corresponding field unset.
@@ -128,6 +194,7 @@ func resolvePoolSettings(config Config) poolSettings {
 type sqlAdapter struct {
 	sourceType SourceType
 	db         *sql.DB
+	expire     func()
 }
 
 // QueryRows queries a SQL table or view and splits its rows by activation. The query and the row
@@ -144,6 +211,9 @@ func (a *sqlAdapter) QueryRows(ctx context.Context, config QueryConfig) (QueryRe
 	statement := plan.SQL()
 	if a.sourceType == SourceTypePostgreSQL || a.sourceType == SourceTypeSQLite {
 		statement = plan.QuotedSQL(config.Schema)
+	}
+	if a.expire != nil {
+		defer context.AfterFunc(ctx, a.expire)()
 	}
 	rows, err := a.db.QueryContext(ctx, statement)
 	if err != nil {

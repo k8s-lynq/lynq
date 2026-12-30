@@ -2,7 +2,7 @@
 title: "Glossaire"
 seoTitle: "Glossaire des termes Lynq et Kubernetes"
 description: "Les termes propres à Lynq et les notions Kubernetes employées dans cette documentation : CRD, labels, annotations, politiques et fonctions de template."
-source: "63d227ee5294"
+source: "7c18a022d656"
 ---
 Les termes employés dans cette documentation, dans l’ordre alphabétique de leur nom anglais. Chacun renvoie à la page qui l’explique en détail.
 
@@ -16,7 +16,7 @@ Les termes employés dans cette documentation, dans l’ordre alphabétique de l
 
 **activate** : la colonne qui détermine si Lynq crée des ressources pour une ligne. Valeurs reconnues comme vraies : `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Toute autre valeur, y compris `NULL`, rend la ligne inactive. → [Configurer la source de données](/docs/guides/datasource)
 
-**appliedResources** : champ du `status` d’un LynqNode qui liste chaque ressource gérée sous la forme `apiVersion|kind/namespace/name@id`. Lynq s’en sert pour repérer les ressources orphelines : celles qui figurent dans `appliedResources` mais plus dans le template actuel.
+**appliedResources** : champ du `status` d’un LynqNode qui liste chaque ressource gérée sous la forme `kind/namespace/name@id`. Lynq s’en sert pour repérer les ressources orphelines : celles qui figurent dans `appliedResources` mais plus dans le template actuel.
 
 ---
 
