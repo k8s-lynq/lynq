@@ -193,7 +193,7 @@ const ko = {
 
     resourcesFailed: "{{count}}개의 리소스 실패",
     checkConditionsTab:
-      "오류 세부 정보를 보려면 조건 탭을 확인하세요. 실패한 리소스는 적용된 리소스 목록에 포함되지 않습니다.",
+      "위 목록에는 실패한 리소스도 포함됩니다. 어떤 리소스가 왜 실패했는지는 이 LynqNode의 이벤트에 나옵니다: kubectl describe lynqnode.",
     noConditionsReported: "보고된 조건이 없습니다.",
   },
 
