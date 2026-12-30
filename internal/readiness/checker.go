@@ -17,6 +17,7 @@ limitations under the License.
 package readiness
 
 import (
+	appsv1 "k8s.io/api/apps/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
@@ -125,7 +126,7 @@ func deploymentCounts(obj *unstructured.Unstructured) DeploymentCounts {
 // 1. The controller has observed the latest spec (observedGeneration == generation)
 // 2. All replicas are updated to the latest spec (updatedReplicas == replicas)
 // 3. All replicas are ready (readyReplicas == replicas)
-// 4. All replicas are at current revision (currentReplicas == replicas)
+// 4. All replicas are at current revision (currentReplicas == replicas), except under OnDelete
 // This ensures that during a rolling update, we wait for all pods to be updated and ready.
 func (c *Checker) isStatefulSetReady(obj *unstructured.Unstructured) bool {
 	// Check observed generation
@@ -155,8 +156,11 @@ func (c *Checker) isStatefulSetReady(obj *unstructured.Unstructured) bool {
 	// StatefulSet is ready when ALL conditions are met:
 	// - updatedReplicas == replicas: All pods are running the new spec
 	// - readyReplicas == replicas: All pods have passed readiness probes
-	// - currentReplicas == replicas: All pods are at current revision
-	return updatedReplicas == replicas && readyReplicas == replicas && currentReplicas == replicas
+	// - currentReplicas == replicas: All pods are at current revision. Kubernetes does not move the
+	//   current revision under OnDelete, so there it stays behind after every pod was replaced.
+	strategy, _, _ := unstructured.NestedString(obj.Object, "spec", "updateStrategy", "type")
+	return updatedReplicas == replicas && readyReplicas == replicas &&
+		(currentReplicas == replicas || strategy == string(appsv1.OnDeleteStatefulSetStrategyType))
 }
 
 // isDaemonSetReady checks if a daemonset is ready
