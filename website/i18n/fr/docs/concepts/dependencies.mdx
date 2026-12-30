@@ -2,7 +2,7 @@
 title: "Dépendances"
 seoTitle: "Dépendances et ordre d’apply des ressources Kubernetes"
 description: "Ordonnez vos ressources avec un graphe de dépendances : tri topologique, détection des cycles, attente de la readiness et gestion des échecs."
-source: "c8de238af9dd"
+source: "45607acc2d1a"
 ---
 Lynq applique les ressources d’un LynqNode dans l’ordre topologique. `dependIds` déclare cet ordre. `waitForReady`, sur une dépendance, fait attendre les ressources qui en dépendent jusqu’à ce qu’elle soit prête.
 
@@ -164,12 +164,14 @@ services:
 ```yaml
 persistentVolumeClaims:
   - id: data-pvc
-    # No dependencies
+    waitForReady: false  # Do not wait for the PVC to be Bound
 
 statefulSets:
   - id: stateful-app
-    dependIds: ["data-pvc"]  # Wait for PVC
+    dependIds: ["data-pvc"]  # Applied after the PVC
 ```
+
+De nombreuses StorageClasses utilisent `volumeBindingMode: WaitForFirstConsumer` : un PVC reste `Pending` tant qu’aucun pod ne l’utilise. Avec la valeur par défaut `waitForReady: true`, le StatefulSet attendrait le PVC et le PVC attendrait le pod du StatefulSet, jusqu’à ce que le PVC dépasse son délai et que le StatefulSet soit ignoré.
 
 ## Attendre qu’une ressource soit prête [#readiness-gates]
 

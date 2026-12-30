@@ -163,12 +163,14 @@ services:
 ```yaml
 persistentVolumeClaims:
   - id: data-pvc
-    # No dependencies
+    waitForReady: false  # Do not wait for the PVC to be Bound
 
 statefulSets:
   - id: stateful-app
-    dependIds: ["data-pvc"]  # Wait for PVC
+    dependIds: ["data-pvc"]  # Applied after the PVC
 ```
+
+Many StorageClasses use `volumeBindingMode: WaitForFirstConsumer`: a PVC stays `Pending` until a pod uses it. With the default `waitForReady: true`, the StatefulSet would wait for the PVC and the PVC for its pod, until the PVC times out and the StatefulSet is skipped.
 
 ## Readiness Gates
 

@@ -2,7 +2,7 @@
 title: "의존성 관리"
 seoTitle: "Kubernetes 리소스 의존성과 적용 순서"
 description: "의존성 그래프로 리소스를 적용하는 순서를 정합니다. DAG 기반 위상 정렬, 순환 검사, 준비 상태 대기, 실패 처리를 설명합니다."
-source: "c8de238af9dd"
+source: "45607acc2d1a"
 ---
 Lynq는 LynqNode의 리소스를 위상 정렬 순서로 적용합니다. 순서는 `dependIds`로 정합니다. 의존 리소스에 `waitForReady`를 켜면, 그 리소스가 Ready가 된 뒤에 거기에 의존하는 리소스를 적용합니다.
 
@@ -164,12 +164,14 @@ services:
 ```yaml
 persistentVolumeClaims:
   - id: data-pvc
-    # No dependencies
+    waitForReady: false  # Do not wait for the PVC to be Bound
 
 statefulSets:
   - id: stateful-app
-    dependIds: ["data-pvc"]  # Wait for PVC
+    dependIds: ["data-pvc"]  # Applied after the PVC
 ```
+
+많은 StorageClass가 `volumeBindingMode: WaitForFirstConsumer`를 사용합니다. 이 경우 PVC는 Pod가 사용할 때까지 `Pending`에 머뭅니다. 기본값인 `waitForReady: true`라면 StatefulSet은 PVC를, PVC는 StatefulSet의 Pod를 기다립니다. 결국 PVC가 제한 시간을 넘기고, Lynq는 StatefulSet을 건너뜁니다.
 
 ## 준비될 때까지 기다리기 [#readiness-gates]
 
