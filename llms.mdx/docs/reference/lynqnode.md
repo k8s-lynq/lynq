@@ -58,8 +58,8 @@ status:
   skippedResourceIds: []string       # IDs of skipped resources
 
   appliedResources: []string         # Current set of tracked resources
-                                     # Format: "apiVersion|kind/namespace/name@id"
-                                     # Example: "apps/v1|Deployment/default/acme-app@app"
+                                     # Format: "kind/namespace/name@id"
+                                     # Example: "Deployment/default/acme-app@app"
 
   lastFullReconcileAt: timestamp     # Baseline used to schedule the next
                                      # periodic force-reapply (drift correction).
@@ -146,10 +146,10 @@ What each reason means and what to do about it: [LynqNode condition reasons](/do
 
 ## `appliedResources` [#appliedresources]
 
-Lists the resources the LynqNode declares, of both deletion policies and in every namespace. Failed, conflicted, skipped and `creationPolicy: Once` resources are included, so an entry does not prove that the resource exists. Format: `apiVersion|kind/namespace/name@id`. Older entries omit the API version prefix.
+Lists the resources the LynqNode declares, of both deletion policies and in every namespace. Failed, conflicted, skipped and `creationPolicy: Once` resources are included, so an entry does not prove that the resource exists. Format: `kind/namespace/name@id`. An entry starts with `apiVersion|` when the resource has no `nameTemplate` or when its kind does not tell Lynq the API version.
 
 ```
-["apps/v1|Deployment/default/acme-app@app", "v1|Service/default/acme-svc@svc"]
+["Deployment/default/acme-app@app", "Service/default/acme-svc@svc"]
 ```
 
 Lynq compares this list against the current template on each reconcile. Resources in `appliedResources` but not in the current template are treated as orphans and handled per their stored `deletionPolicy` annotation.

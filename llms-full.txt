@@ -156,12 +156,14 @@ services:
 ```yaml
 persistentVolumeClaims:
   - id: data-pvc
-    # No dependencies
+    waitForReady: false  # Do not wait for the PVC to be Bound
 
 statefulSets:
   - id: stateful-app
-    dependIds: ["data-pvc"]  # Wait for PVC
+    dependIds: ["data-pvc"]  # Applied after the PVC
 ```
+
+Many StorageClasses use `volumeBindingMode: WaitForFirstConsumer`: a PVC stays `Pending` until a pod uses it. With the default `waitForReady: true`, the StatefulSet would wait for the PVC and the PVC for its pod, until the PVC times out and the StatefulSet is skipped.
 
 ## Readiness Gates [#readiness-gates]
 
@@ -503,7 +505,7 @@ Definitions of the terms these docs use. Most link to the page that explains the
 
 **activate**: the column that decides whether a row provisions resources. Accepted truthy values: `1`, `true`, `TRUE`, `True`, `yes`, `YES`, `Yes`. Everything else (including `NULL`) is inactive. → [Datasource Configuration](/docs/guides/datasource)
 
-**appliedResources**: a LynqNode `status` field that lists every managed resource as `apiVersion|kind/namespace/name@id`. Lynq uses it to find orphans: resources in `appliedResources` but not in the current template become orphans.
+**appliedResources**: a LynqNode `status` field that lists every managed resource as `kind/namespace/name@id`. Lynq uses it to find orphans: resources in `appliedResources` but not in the current template become orphans.
 
 ---
 
@@ -1246,16 +1248,16 @@ Lynq retries failed LynqNode status writes up to three times without waiting for
 
 `LynqNode.status.appliedResources` tracks all successfully applied resources for orphan detection.
 
-Format per entry: `apiVersion|kind/namespace/name@id`
+Format per entry: `kind/namespace/name@id`
 
 Examples:
 ```
-apps/v1|Deployment/default/acme-app@deploy-main
-v1|Service/default/acme-svc@svc-main
-v1|Namespace/default/acme-ns@ns-main
+Deployment/default/acme-app@deploy-main
+Service/default/acme-svc@svc-main
+Namespace/default/acme-ns@ns-main
 ```
 
-The API group, kind, namespace and name identify the object. Changing the ID or the version within the same group preserves it. Older entries omit the API version prefix. If Lynq cannot read the recorded deletion policy of a removed resource, it retries cleanup.
+The API group, kind, namespace and name identify the object. Changing the ID or the version within the same group preserves it. An entry starts with `apiVersion|` when the resource has no `nameTemplate` or when its kind does not tell Lynq the API version. If Lynq cannot read the recorded deletion policy of a removed resource, it retries cleanup.
 
 ## Template Evolution [#template-evolution]
 
@@ -1497,7 +1499,7 @@ deployments:
 
 `ConflictPolicy: Force` (SSA only) overrides another manager's ownership of a conflicting field. Use it sparingly: it overwrites the other manager's value without an event.
 
-If you switch an existing resource from `merge` or `replace` to `apply`, set `conflictPolicy: Force` on it too and keep that setting. With `Stuck`, any later change to the rendered resource reports a `ResourceConflict`, and the resource is not updated. Even with `Force`, a field or list entry that Lynq wrote before the switch can stay on the resource after you remove it from the template. Check the resource and remove what is left by hand.
+If you switch an existing resource from `merge` or `replace` to `apply` on Lynq 1.3.1 or earlier, set `conflictPolicy: Force` on it too and keep that setting. With `Stuck`, any later change to the rendered resource reports a `ResourceConflict`, and the resource is not updated. Even with `Force`, a field or list entry that Lynq wrote before the switch can stay on the resource after you remove it from the template. Check the resource and remove what is left by hand. Later versions need neither step: they take over the fields Lynq wrote before the switch.
 
 ### `merge` (JSON Merge Patch) [#merge-json-merge-patch]
 
@@ -11037,6 +11039,15 @@ About 10 minutes to apply the complete isolation template. A new node gets its i
 
 - A CNI that enforces NetworkPolicy (Calico, Cilium, Weave Net, or similar). Flannel does not enforce policies by default.
 - Operator RBAC must allow `create` and `delete` on `namespaces` and all verbs on `networkpolicies`. The default `config/rbac/role.yaml` does.
+- The templates below apply a ResourceQuota as a raw manifest, and the default role does not cover that kind. Grant it before you apply them:
+
+```bash
+kubectl create clusterrole lynq-resourcequotas \
+  --verb=get,list,watch,create,update,patch,delete --resource=resourcequotas
+kubectl create clusterrolebinding lynq-resourcequotas \
+  --clusterrole=lynq-resourcequotas \
+  --serviceaccount=lynq-system:lynq-controller-manager
+```
 
 ### Isolation Models [#isolation-models]
 
@@ -11103,10 +11114,13 @@ networkPolicies:
     targetNamespace: "{{ .uid }}"
     dependIds: ["node-ns"]
     spec:
-      podSelector: {}
-      policyTypes:
-        - Ingress
-        - Egress
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      spec:
+        podSelector: {}
+        policyTypes:
+          - Ingress
+          - Egress
 ```
 
 #### Allow Internal Communication [#allow-internal-communication]
@@ -11120,20 +11134,23 @@ networkPolicies:
     targetNamespace: "{{ .uid }}"
     dependIds: ["default-deny"]
     spec:
-      podSelector:
-        matchLabels:
-          node-id: "{{ .uid }}"
-      policyTypes: [Ingress, Egress]
-      ingress:
-        - from:
-            - podSelector:
-                matchLabels:
-                  node-id: "{{ .uid }}"
-      egress:
-        - to:
-            - podSelector:
-                matchLabels:
-                  node-id: "{{ .uid }}"
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      spec:
+        podSelector:
+          matchLabels:
+            node-id: "{{ .uid }}"
+        policyTypes: [Ingress, Egress]
+        ingress:
+          - from:
+              - podSelector:
+                  matchLabels:
+                    node-id: "{{ .uid }}"
+        egress:
+          - to:
+              - podSelector:
+                  matchLabels:
+                    node-id: "{{ .uid }}"
 ```
 
 #### Allow DNS Resolution [#allow-dns-resolution]
@@ -11147,21 +11164,24 @@ networkPolicies:
     targetNamespace: "{{ .uid }}"
     dependIds: ["default-deny"]
     spec:
-      podSelector: {}
-      policyTypes: [Egress]
-      egress:
-        - to:
-            - namespaceSelector:
-                matchLabels:
-                  kubernetes.io/metadata.name: kube-system
-              podSelector:
-                matchLabels:
-                  k8s-app: kube-dns
-          ports:
-            - protocol: UDP
-              port: 53
-            - protocol: TCP
-              port: 53
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      spec:
+        podSelector: {}
+        policyTypes: [Egress]
+        egress:
+          - to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: kube-system
+                podSelector:
+                  matchLabels:
+                    k8s-app: kube-dns
+            ports:
+              - protocol: UDP
+                port: 53
+              - protocol: TCP
+                port: 53
 ```
 
 #### Allow External Ingress [#allow-external-ingress]
@@ -11175,21 +11195,24 @@ networkPolicies:
     targetNamespace: "{{ .uid }}"
     dependIds: ["default-deny"]
     spec:
-      podSelector:
-        matchLabels:
-          node-id: "{{ .uid }}"
-      policyTypes: [Ingress]
-      ingress:
-        - from:
-            - namespaceSelector:
-                matchLabels:
-                  kubernetes.io/metadata.name: ingress-nginx
-              podSelector:
-                matchLabels:
-                  app.kubernetes.io/name: ingress-nginx
-          ports:
-            - protocol: TCP
-              port: 8080
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      spec:
+        podSelector:
+          matchLabels:
+            node-id: "{{ .uid }}"
+        policyTypes: [Ingress]
+        ingress:
+          - from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: ingress-nginx
+                podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ingress-nginx
+            ports:
+              - protocol: TCP
+                port: 8080
 ```
 
 ### Resource Quotas per Node [#resource-quotas-per-node]
@@ -11246,44 +11269,53 @@ spec:
       targetNamespace: "{{ .uid }}"
       dependIds: ["node-ns"]
       spec:
-        podSelector: {}
-        policyTypes: [Ingress, Egress]
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        spec:
+          podSelector: {}
+          policyTypes: [Ingress, Egress]
 
     - id: allow-dns
       nameTemplate: "allow-dns"
       targetNamespace: "{{ .uid }}"
       dependIds: ["default-deny"]
       spec:
-        podSelector: {}
-        policyTypes: [Egress]
-        egress:
-          - to:
-              - namespaceSelector:
-                  matchLabels:
-                    kubernetes.io/metadata.name: kube-system
-            ports:
-              - protocol: UDP
-                port: 53
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        spec:
+          podSelector: {}
+          policyTypes: [Egress]
+          egress:
+            - to:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: kube-system
+              ports:
+                - protocol: UDP
+                  port: 53
 
     - id: allow-internal
       nameTemplate: "allow-internal"
       targetNamespace: "{{ .uid }}"
       dependIds: ["default-deny"]
       spec:
-        podSelector:
-          matchLabels:
-            node-id: "{{ .uid }}"
-        policyTypes: [Ingress, Egress]
-        ingress:
-          - from:
-              - podSelector:
-                  matchLabels:
-                    node-id: "{{ .uid }}"
-        egress:
-          - to:
-              - podSelector:
-                  matchLabels:
-                    node-id: "{{ .uid }}"
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        spec:
+          podSelector:
+            matchLabels:
+              node-id: "{{ .uid }}"
+          policyTypes: [Ingress, Egress]
+          ingress:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      node-id: "{{ .uid }}"
+          egress:
+            - to:
+                - podSelector:
+                    matchLabels:
+                      node-id: "{{ .uid }}"
 
   manifests:
     - id: quota
@@ -13191,8 +13223,8 @@ status:
   skippedResourceIds: []string       # IDs of skipped resources
 
   appliedResources: []string         # Current set of tracked resources
-                                     # Format: "apiVersion|kind/namespace/name@id"
-                                     # Example: "apps/v1|Deployment/default/acme-app@app"
+                                     # Format: "kind/namespace/name@id"
+                                     # Example: "Deployment/default/acme-app@app"
 
   lastFullReconcileAt: timestamp     # Baseline used to schedule the next
                                      # periodic force-reapply (drift correction).
@@ -13279,10 +13311,10 @@ What each reason means and what to do about it: [LynqNode condition reasons](/do
 
 ## `appliedResources` [#appliedresources]
 
-Lists the resources the LynqNode declares, of both deletion policies and in every namespace. Failed, conflicted, skipped and `creationPolicy: Once` resources are included, so an entry does not prove that the resource exists. Format: `apiVersion|kind/namespace/name@id`. Older entries omit the API version prefix.
+Lists the resources the LynqNode declares, of both deletion policies and in every namespace. Failed, conflicted, skipped and `creationPolicy: Once` resources are included, so an entry does not prove that the resource exists. Format: `kind/namespace/name@id`. An entry starts with `apiVersion|` when the resource has no `nameTemplate` or when its kind does not tell Lynq the API version.
 
 ```
-["apps/v1|Deployment/default/acme-app@app", "v1|Service/default/acme-svc@svc"]
+["Deployment/default/acme-app@app", "Service/default/acme-svc@svc"]
 ```
 
 Lynq compares this list against the current template on each reconcile. Resources in `appliedResources` but not in the current template are treated as orphans and handled per their stored `deletionPolicy` annotation.
@@ -13638,6 +13670,8 @@ Compare each LynqHub's `READY` and `FAILED` counts with what they were before th
 | Image only | `kubectl rollout undo -n lynq-system deployment/lynq-controller-manager` | The controller only. The CRDs stay new |
 
 From 1.3.0 to 1.2.1, cert-manager must be running again. LynqHub and LynqForm writes may be rejected until it has put its CA back.
+
+After a rollback from a version after 1.3.1 to 1.3.1 or earlier, the older version repeats an `OrphanCleanupFailed` warning for some resources that are still in the LynqForm: those without a `nameTemplate`, and `manifests` entries whose kind has no list of its own. It does not delete them, and the warnings stop when you upgrade again.
 
 Before you roll back past a release that added CRD fields, remove what the older version cannot read. From 1.2.1 to 1.2.0, remove `spec.hooks` and `spec.rollout.restartedAt` from every LynqForm: the 1.2.0 CRD has no such fields, so the API server drops them, hooks stop running, and the next restart never happens. From 1.2.0 to 1.1.x, move every LynqHub with `source.type: postgresql` or `sqlite` back to MySQL, or delete it. The 1.1.x CRD has no such fields, so the API server drops them and the 1.1.x controller cannot sync such a hub. Keeping the new CRDs under an old controller (image-only rollback) is safe for everything else: the 1.2.0 CRDs are a superset of the 1.1.23 ones.
 
