@@ -2,7 +2,7 @@
 title: "문제 해결"
 seoTitle: "Lynq 문제 해결: 동기화, 웹훅, 템플릿 오류"
 description: "TLS 오류, LynqHub 동기화 실패, 만들어지지 않는 LynqNode, 리소스 라이프사이클 문제, 성능 저하까지 증상별로 Lynq 문제를 진단하는 방법."
-source: "4fd167df8c7a"
+source: "f84513223aa3"
 ---
 증상에 맞는 항목을 찾아 순서대로 진단하세요.
 
@@ -46,7 +46,7 @@ kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep
 ```bash
 kubectl get pods -n cert-manager
 kubectl get certificate -n lynq-system
-kubectl logs -n cert-manager -l app=cert-manager | tail -30
+kubectl logs -n cert-manager -l app=cert-manager --tail=30
 ```
 
 고친 다음에는 `kubectl rollout restart -n lynq-system deployment/lynq-controller-manager`를 실행하세요.
@@ -360,7 +360,7 @@ kubectl annotate lynqnode <name> lynq.sh/retry-hooks="$(date +%s)" --overwrite
 
 ```bash
 kubectl get lynqnode <name> -o jsonpath='{.metadata.finalizers}'
-kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Failed to delete"
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "cleanup failed"
 ```
 
 Lynq의 finalizer(`lynqnode.operator.lynq.sh/finalizer`)는 LynqNode가 제거되기 전에 `preDelete` 훅 실행, 리소스 정리, `postDelete` 훅 실행을 차례로 처리합니다. 오퍼레이터가 비정상 종료되거나 정리에 실패한다면 먼저 로그를 확인하세요.
@@ -412,8 +412,8 @@ kubectl annotate lynqnode <name> -n lynq-system \
 ### 느린 프로비저닝 [#slow-provisioning]
 
 ```bash
-# Check reconciliation duration in logs
-kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Reconciliation completed" | tail -20
+# Check reconciliation duration (P95), in Prometheus
+# histogram_quantile(0.95, sum by (le) (rate(lynqnode_reconcile_duration_seconds_bucket[5m])))
 
 # Disable readiness waits for fast resources (Services, ConfigMaps)
 # waitForReady: false
@@ -468,7 +468,8 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(map h
 kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -i conflict
 
 # Dependency issues
-kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(DependencySkipped|cycle detected)"
+kubectl get events -A --field-selector reason=DependencySkipped
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "circular dependency"
 
 # Follow live
 kubectl logs -n lynq-system deployment/lynq-controller-manager -f --timestamps
@@ -478,7 +479,7 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f --timestamps
 |-------------|---------|-----|
 | `map has no entry for key "X"` | 템플릿에서 정의되지 않은 변수를 사용 | `extraValueMappings`에 `X` 추가 |
 | `circular dependency detected: A -> B` | 순환 의존성 | `dependIds`에서 순환 제거 |
-| `conflict: field manager lynq conflicts` | 다른 컨트롤러가 필드를 소유 | `conflictPolicy: Force`를 사용하거나 리소스 삭제 |
+| `conflict with "<manager>"` | 다른 컨트롤러가 필드를 소유 | `conflictPolicy: Force`를 사용하거나 리소스 삭제 |
 | `Resource '<id>' not ready after <elapsed>` (`ReadinessTimeout`) | 리소스가 `timeoutSeconds` 안에 Ready가 되지 않음 | Pod 로그 확인, `timeoutSeconds` 늘리기 |
 | `DependencySkipped` | 의존 리소스가 실패해 리소스를 건너뜀 | 실패한 의존 리소스 해결 |
 | `failed to parse template` | Go 템플릿 문법 오류 | `{{}}` 짝이 맞는지, `end`가 빠지지 않았는지 확인 |

@@ -2,7 +2,7 @@
 title: "Fehlerbehebung"
 seoTitle: "Lynq-Fehler beheben: Sync, Webhook und Templates"
 description: "Lynq-Probleme nach Symptom eingrenzen: TLS-Fehler, fehlgeschlagene Hub-Syncs, LynqNodes ohne Ressourcen, Probleme beim Anlegen und Löschen, Performance."
-source: "4fd167df8c7a"
+source: "f84513223aa3"
 ---
 Such den Abschnitt, der zu deinem Problem passt, und geh seine Schritte durch.
 
@@ -46,7 +46,7 @@ kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep
 ```bash
 kubectl get pods -n cert-manager
 kubectl get certificate -n lynq-system
-kubectl logs -n cert-manager -l app=cert-manager | tail -30
+kubectl logs -n cert-manager -l app=cert-manager --tail=30
 ```
 
 Hast du das Problem behoben, führe `kubectl rollout restart -n lynq-system deployment/lynq-controller-manager` aus.
@@ -360,7 +360,7 @@ Siehe das [Runbook zu LynqHookFailed](/docs/operate/runbooks#lynqhookfailed).
 
 ```bash
 kubectl get lynqnode <name> -o jsonpath='{.metadata.finalizers}'
-kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Failed to delete"
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "cleanup failed"
 ```
 
 Bevor Kubernetes den LynqNode entfernt, führt Lynqs Finalizer (`lynqnode.operator.lynq.sh/finalizer`) die `preDelete`-Hooks aus, räumt die Ressourcen auf und führt dann die `postDelete`-Hooks aus. Stürzt der Operator ab oder scheitert das Aufräumen, lies zuerst die Logs.
@@ -412,8 +412,8 @@ kubectl annotate lynqnode <name> -n lynq-system \
 ### Langsame Bereitstellung [#slow-provisioning]
 
 ```bash
-# Check reconciliation duration in logs
-kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Reconciliation completed" | tail -20
+# Check reconciliation duration (P95), in Prometheus
+# histogram_quantile(0.95, sum by (le) (rate(lynqnode_reconcile_duration_seconds_bucket[5m])))
 
 # Disable readiness waits for fast resources (Services, ConfigMaps)
 # waitForReady: false
@@ -468,7 +468,8 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(map h
 kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -i conflict
 
 # Dependency issues
-kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(DependencySkipped|cycle detected)"
+kubectl get events -A --field-selector reason=DependencySkipped
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "circular dependency"
 
 # Follow live
 kubectl logs -n lynq-system deployment/lynq-controller-manager -f --timestamps
@@ -478,7 +479,7 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f --timestamps
 |-------------|---------|-----|
 | `map has no entry for key "X"` | Das Template nutzt eine Variable, die es nicht gibt | `X` in `extraValueMappings` ergänzen |
 | `circular dependency detected: A -> B` | Zyklische Abhängigkeit | Den Zyklus in `dependIds` auflösen |
-| `conflict: field manager lynq conflicts` | Das Feld gehört einem anderen Controller | `conflictPolicy: Force` setzen oder die Ressource löschen |
+| `conflict with "<manager>"` | Das Feld gehört einem anderen Controller | `conflictPolicy: Force` setzen oder die Ressource löschen |
 | `Resource '<id>' not ready after <elapsed>` (`ReadinessTimeout`) | Die Ressource wurde nicht innerhalb von `timeoutSeconds` Ready | Pod-Logs prüfen, `timeoutSeconds` erhöhen |
 | `DependencySkipped` | Eine Abhängigkeit ist fehlgeschlagen, deshalb hat Lynq die Ressource übersprungen | Die fehlgeschlagene Abhängigkeit reparieren |
 | `failed to parse template` | Syntaxfehler im Go-Template | Auf unpaarige `{{}}` oder ein fehlendes `end` prüfen |

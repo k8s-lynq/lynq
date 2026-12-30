@@ -2,7 +2,7 @@
 title: "監視とオブザーバビリティ"
 seoTitle: "Prometheus と Grafana で Lynq を監視する"
 description: "Lynq の Prometheus メトリクス、Grafana ダッシュボード、構造化ログの設定方法。メトリクスとイベントの一覧、アラートの概要も説明します。"
-source: "37066d6ae1a8"
+source: "942f6056f92f"
 ---
 Lynq は23種類の Prometheus メトリクスを `:8443/metrics` で公開し、状態が変わるたびに Kubernetes イベントを記録します。Grafana ダッシュボードも付属しています。
 
@@ -28,6 +28,11 @@ kubectl apply -k config/default
 # prometheus.yml
 scrape_configs:
 - job_name: lynq
+  scheme: https
+  authorization:
+    credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+  tls_config:
+    insecure_skip_verify: true  # the metrics certificate is self-signed
   kubernetes_sd_configs:
   - role: pod
     namespaces:
@@ -44,8 +49,16 @@ scrape_configs:
 **エンドポイントを確認する**：
 
 ```bash
+# Allow Prometheus's ServiceAccount to read the metrics. Without this it gets 403
+kubectl create clusterrolebinding prometheus-lynq-metrics \
+  --clusterrole=lynq-metrics-reader \
+  --serviceaccount=<prometheus-namespace>:<prometheus-serviceaccount>
+
+# In another terminal
 kubectl port-forward -n lynq-system deployment/lynq-controller-manager 8443:8443
-curl -k https://localhost:8443/metrics | grep lynqnode_
+
+TOKEN=$(kubectl create token -n <prometheus-namespace> <prometheus-serviceaccount>)
+curl -k -H "Authorization: Bearer $TOKEN" https://localhost:8443/metrics | grep lynqnode_
 ```
 
 **メトリクスが出ないとき**は、フラグ、Service、ServiceMonitor を確認します。
@@ -105,7 +118,7 @@ kubectl get events -A --field-selector involvedObject.kind=LynqNode --sort-by='.
 ログは構造化された JSON です。
 
 ```json
-{"level":"info","ts":"2025-01-15T10:30:00Z","msg":"Reconciliation completed","lynqnode":"acme-web","ready":10,"failed":0}
+{"level":"info","ts":"2025-01-15T10:30:00Z","msg":"Reconciliation completed with changes","controller":"lynqnode","namespace":"default","name":"acme-web","changed":1,"ready":10,"failed":0,"conflicted":0}
 ```
 
 ```bash
