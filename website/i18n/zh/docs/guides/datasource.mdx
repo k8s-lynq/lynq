@@ -2,7 +2,7 @@
 title: "配置数据源"
 seoTitle: "将 PostgreSQL、MySQL 或 SQLite 连接到 Lynq"
 description: "将 LynqHub 连接到数据源，并用 valueMappings 和 extraValueMappings 把列映射为模板变量。"
-source: "9eb43e0b287a"
+source: "9fc102debb8d"
 ---
 LynqHub 按 `syncInterval`（默认 30 秒）轮询数据源，读取启用的行，并调谐对应的 LynqNode。数据源连接在 `spec.source` 中配置，列与模板变量的映射在 `valueMappings` 和 `extraValueMappings` 中配置。
 
@@ -210,7 +210,7 @@ WHERE is_active NOT IN ('0', '1', 'true', 'false', 'yes', 'no', 'TRUE', 'FALSE')
 **同步出错。** 连接或查询失败时，LynqHub 会产生 `DatabaseQueryFailed` 事件，`Ready` condition 变为 `False`，原因为 `DatabaseConnectionFailed`。具体错误见 Operator 日志：
 
 ```bash
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep -i "hub\|sync\|query"
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep -i "hub\|sync\|query"
 ```
 
 **连接出错。** 从集群内部测试连接。下面是 MySQL 的例子，PostgreSQL 请用 `psql`，主机、用户和 `sslmode` 保持一致：

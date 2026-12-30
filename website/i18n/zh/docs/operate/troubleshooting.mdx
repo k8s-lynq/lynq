@@ -2,7 +2,7 @@
 title: "故障排查"
 seoTitle: "Lynq 故障排查：同步、Webhook 与模板错误"
 description: "按现象诊断 Lynq 的问题：TLS 错误、LynqHub 同步失败、LynqNode 没有创建、资源生命周期问题和性能问题。"
-source: "4fd167df8c7a"
+source: "f84513223aa3"
 ---
 找到与你遇到的现象对应的章节，按步骤诊断。
 
@@ -46,7 +46,7 @@ kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep
 ```bash
 kubectl get pods -n cert-manager
 kubectl get certificate -n lynq-system
-kubectl logs -n cert-manager -l app=cert-manager | tail -30
+kubectl logs -n cert-manager -l app=cert-manager --tail=30
 ```
 
 修复后，运行 `kubectl rollout restart -n lynq-system deployment/lynq-controller-manager`。
@@ -360,7 +360,7 @@ kubectl annotate lynqnode <name> lynq.sh/retry-hooks="$(date +%s)" --overwrite
 
 ```bash
 kubectl get lynqnode <name> -o jsonpath='{.metadata.finalizers}'
-kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Failed to delete"
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "cleanup failed"
 ```
 
 Lynq 的 finalizer（`lynqnode.operator.lynq.sh/finalizer`）会依次运行 `preDelete` 钩子、清理资源、运行 `postDelete` 钩子，之后 LynqNode 才会删除。如果 Operator 崩溃或清理失败，请先看日志。
@@ -412,8 +412,8 @@ kubectl annotate lynqnode <name> -n lynq-system \
 ### 部署慢 [#slow-provisioning]
 
 ```bash
-# Check reconciliation duration in logs
-kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Reconciliation completed" | tail -20
+# Check reconciliation duration (P95), in Prometheus
+# histogram_quantile(0.95, sum by (le) (rate(lynqnode_reconcile_duration_seconds_bucket[5m])))
 
 # Disable readiness waits for fast resources (Services, ConfigMaps)
 # waitForReady: false
@@ -468,7 +468,8 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(map h
 kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -i conflict
 
 # Dependency issues
-kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(DependencySkipped|cycle detected)"
+kubectl get events -A --field-selector reason=DependencySkipped
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "circular dependency"
 
 # Follow live
 kubectl logs -n lynq-system deployment/lynq-controller-manager -f --timestamps
@@ -478,7 +479,7 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f --timestamps
 |-------------|---------|-----|
 | `map has no entry for key "X"` | 模板用到了未定义的变量 | 把 `X` 添加到 `extraValueMappings` |
 | `circular dependency detected: A -> B` | 循环依赖 | 在 `dependIds` 中解除循环 |
-| `conflict: field manager lynq conflicts` | 该字段由其他控制器管理 | 设置 `conflictPolicy: Force`，或删除资源 |
+| `conflict with "<manager>"` | 该字段由其他控制器管理 | 设置 `conflictPolicy: Force`，或删除资源 |
 | `Resource '<id>' not ready after <elapsed>`（`ReadinessTimeout`） | 资源没有在 `timeoutSeconds` 内就绪 | 查看 Pod 日志，延长 `timeoutSeconds` |
 | `DependencySkipped` | 依赖失败，资源被跳过 | 修复失败的依赖 |
 | `failed to parse template` | Go 模板语法错误 | 检查 `{{}}` 是否配对、是否缺少 `end` |

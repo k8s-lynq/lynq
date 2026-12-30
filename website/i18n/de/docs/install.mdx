@@ -2,7 +2,7 @@
 title: "Installation"
 seoTitle: "Lynq mit Helm oder Kustomize auf Kubernetes installieren"
 description: "Lynq mit Helm (empfohlen), Kustomize oder aus dem Quellcode auf Kubernetes installieren. Außerdem: prüfen, konfigurieren, aktualisieren und deinstallieren."
-source: "9a9954054d60"
+source: "1aafce71f2d8"
 ---
 Auf einem Produktions- oder Staging-Cluster installierst du Lynq mit Helm, mit Kustomize oder aus dem Quellcode. Willst du Lynq erst auf einem lokalen kind-Cluster ausprobieren, starte mit dem [Quickstart](/docs/quickstart).
 
@@ -153,35 +153,64 @@ Aktualisierst du so ein Release mit einem Chart bis 1.1.23, **löscht Helm `lynq
 
 ## Deinstallieren [#uninstall]
 
-Verwenden deine LynqForms [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks)? Löschst du LynqNodes oder die CRDs, während der Operator läuft, starten die Hooks `preDelete` und `postDelete` jedes LynqNodes. Lösche LynqNodes und CRDs vor dem Operator. Ist er weg, behalten die LynqNodes ihren Finalizer und werden nicht mehr gelöscht, ob mit oder ohne Hooks. Sollen beim Deinstallieren keine Delete-Hooks laufen, markiere vorher alle LynqNodes, solange der Operator noch läuft:
+[Entfernst du nur den Operator](#remove-only-the-operator), laufen die Workloads weiter, die Lynq angelegt hat. [Löschst du alles](#delete-everything), werden auch sie gelöscht. Willst du alles löschen, muss der Operator laufen: Lösche dann zuerst die CRDs und entferne danach den Operator.
+
+### Nur den Operator entfernen [#remove-only-the-operator]
+
+Die CRDs, alle LynqHubs, LynqForms und LynqNodes und die von Lynq angelegten Ressourcen bleiben erhalten. Bis du Lynq wieder installierst, werden diese Ressourcen weder aktualisiert noch repariert.
+
+Prüfe bei Helm zuerst die Chart-Version (`helm list -n lynq-system`). Charts bis 1.2.0 ignorieren `crds.keep`. Deinstallierst du so ein Release, werden auch die CRDs gelöscht. Aktualisiere es vorher. Auch ein Release mit `crds.keep: false` löscht die CRDs. Setze den Wert vorher auf `true`.
+
+```bash
+helm uninstall lynq --namespace lynq-system
+```
+
+Führe bei einer Installation mit Kustomize oder aus dem Quellcode weder `kubectl delete -k lynq/` noch `make undeploy` aus: Beide löschen die CRDs. Dieser Befehl lässt die CRDs und den Namespace stehen (in einem Checkout nimm `config/default` statt `lynq/`):
+
+```bash
+kubectl delete -k lynq/ --dry-run=client -o name \
+  | grep -vE '^(namespace|customresourcedefinition)' \
+  | xargs kubectl delete -n lynq-system
+```
+
+In beiden Fällen bleiben der Namespace `lynq-system` und das Secret mit dem Webhook-Zertifikat (`lynq-webhook-cert`, mit cert-manager `lynq-serving-cert`) erhalten. Eine spätere Installation verwendet `lynq-webhook-cert` wieder. Lösche den Namespace nur, wenn darin keine LynqHubs, LynqForms, LynqNodes oder Workloads liegen: Sie würden mitgelöscht.
+
+### Alles löschen [#delete-everything]
+
+<Callout type="warn" title="CRDs löschen heißt Workloads und Daten löschen">
+
+Mit den CRDs löschst du alle LynqHubs, LynqForms und LynqNodes. Gelöscht werden auch die Ressourcen, die Lynq mit `deletionPolicy: Delete` (dem Standard) angelegt oder übernommen hat, und zwar in allen Namespaces. Ressourcen mit `Retain` bleiben erhalten. In drei Fällen können Daten verloren gehen:
+
+- **PersistentVolumeClaim mit `Delete`**: Auch die Daten gehen verloren, außer die `persistentVolumeReclaimPolicy` des Volumes ist `Retain`.
+- **Namespace mit `Delete`**: Alles darin wird gelöscht, auch Ressourcen mit `Retain`.
+- **Custom Resource mit `Delete`, die eine Datenbank oder Speicher verwaltet**, zum Beispiel über Crossplane: Ihr Controller kann die echte Datenbank oder den Bucket samt Daten löschen.
+
+Sichere vorher die Manifeste deiner LynqHubs und LynqForms. Auch `make uninstall`, `make undeploy` und `kubectl delete -k` löschen die CRDs.
+
+</Callout>
+
+Verwenden deine LynqForms [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks)? Dann starten beim Löschen der CRDs die Hooks `preDelete` und `postDelete` jedes LynqNodes. Sollen sie nicht laufen, setze vorher diese Annotation an allen LynqNodes:
 
 ```bash
 kubectl annotate lynqnodes --all -A lynq.sh/skip-hooks=true
 ```
 
-```bash
-# Remove operator (keeps CRDs and node data; crds.keep, the default).
-# A release still on a chart up to 1.2.0 deletes the CRDs and every LynqHub,
-# LynqForm and LynqNode instead: upgrade it first (see the warning below).
-helm uninstall lynq --namespace lynq-system
-# lynq-system stays (Helm does not delete the namespace); remove it when nothing else lives there:
-# kubectl delete namespace lynq-system
-# The webhook certificate's Secret stays too (lynq-webhook-cert, or with cert-manager
-# lynq-serving-cert). A later install reuses lynq-webhook-cert.
-# or, for a Kustomize install: kubectl delete -k lynq/
+Lösche die CRDs, solange der Operator läuft. Damit löschst du auch die Ressourcen, die Lynq mit `deletionPolicy: Delete` angelegt hat. Ressourcen mit `Retain` bleiben erhalten. Ohne den Operator behalten die LynqNodes ihren Finalizer, ob mit oder ohne Hooks, und das Löschen wird nie fertig.
 
-# Remove CRDs — this deletes all LynqHub, LynqForm, and LynqNode resources
-make uninstall
-# or: kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
+```bash
+kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
+# or, from a checkout: make uninstall
 ```
 
-<Callout type="warn" title="CRDs löschen heißt Daten löschen">
+Entferne dann den Operator. `helm uninstall` behält den Namespace `lynq-system`. Die Befehle für Kustomize und `make` löschen ihn mit allem darin, auch Ressourcen mit `Retain`.
 
-Mit den CRDs löschst du alle LynqHubs, LynqForms und LynqNodes. Sichere die Manifeste deiner LynqHubs und LynqForms, bevor du `make uninstall` oder `kubectl delete -k` ausführst. Beide löschen die CRDs.
+```bash
+helm uninstall lynq --namespace lynq-system
+# or, for a Kustomize install: kubectl delete -k lynq/ --ignore-not-found
+# or, from a checkout: make undeploy ignore-not-found=true
+```
 
-Helm-Charts bis 1.2.0 ignorieren `crds.keep`. Bei so einem Release löscht auch `helm uninstall` die CRDs. Neuere Charts behalten sie, aber erst, wenn das Release auf ein solches Chart aktualisiert ist.
-
-</Callout>
+Hängen die CRDs in `Terminating`, weil der Operator zuerst entfernt wurde? Installiere den Operator wieder. Er schließt das Löschen der CRDs ab. Entferne den Operator danach erneut.
 
 ## Probleme bei der Installation [#troubleshooting-installation]
 

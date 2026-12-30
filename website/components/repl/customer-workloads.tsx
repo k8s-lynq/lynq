@@ -152,10 +152,11 @@ export function CustomerWorkloads({ supported, starting, observed, row: selected
   const liveManifest = subject && observed.manifests?.[`${subject.kind}/${subject.item.namespace}/${subject.item.name}`];
   const unprovisioned = focused && showUnprovisioned(focused) ? focused.blocked : undefined;
   const editImage = unprovisioned?.image && focused?.plan ? imageEditor?.(focused.plan.uid) : undefined;
-  const removing = operation?.action === 'delete' || focused?.blocked && !unprovisioned ||
+  const degraded = !!focused?.plan && isRenderDegraded(focused.plan);
+  const removing = operation?.action === 'delete' || focused?.blocked && !unprovisioned && !degraded ||
     row && !row.active && (deploy || service || pods.length > 0);
   const phase = hubError ? 'Sync failed' : !supported ? selectedPlan && isRenderDegraded(selectedPlan) ? 'Degraded' : 'Render only' : observed.unavailable ? 'Unavailable' : operation?.stage === 'failed' ? 'Failed' :
-    removing ? 'Removing' : unprovisioned ? focused?.plan && isRenderDegraded(focused.plan) ? 'Degraded' : 'Not provisioned' :
+    removing ? 'Removing' : degraded ? 'Degraded' : unprovisioned ? 'Not provisioned' :
       !row ? focused ? workloadPhase(focused, observed.apps) : 'No row selected' :
         !row.active ? 'Inactive' : ready ? 'Ready' : row.status?.phase === 'failed' ? 'Failed' : 'Pending';
   const desired = <DesiredLayer hub={hubName} form={formName} table={linkedTable} syncing={syncing} reconciled={!reconciling}

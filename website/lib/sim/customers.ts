@@ -380,20 +380,36 @@ const ALIASES = new Map(Object.entries({
 }));
 const PLURAL = new Map(Object.entries({ Deployment: 'deployment.apps', Service: 'service', ConfigMap: 'configmap', Secret: 'secret', Ingress: 'ingress.networking.k8s.io' }));
 
+const notFound = (kind: string, name: string) => {
+  const [resource, ...group] = (PLURAL.get(kind) ?? kind.toLowerCase()).split('.');
+  return `Error from server (NotFound): ${[resource + (resource.endsWith('s') ? 'es' : 's'), ...group].join('.')} "${name}" not found`;
+};
+
+/** `deploy`, `deployments` or `deployment.apps` → Deployment. A kind without an alias is found by the objects Lynq rendered. */
+function canonicalKind(state: State, word: string): string {
+  const resource = word.split('.')[0].toLowerCase();
+  return ALIASES.get(resource) ?? [...state.nodes.values()].flatMap(({ node }) => node.objects.map(({ kind }) => kind))
+    .find((kind) => [kind, `${kind}s`, `${kind}es`].some((form) => form.toLowerCase() === resource)) ?? word;
+}
+
 function parseArgs(args: string[], schema: Schema) {
   let ns = schema.namespace;
   let output: string | undefined;
+  let unsupported: string | undefined;
   const words: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '-n' || a === '--namespace') ns = args[++i];
     else if (a.startsWith('--namespace=')) ns = a.slice(12);
-    else if (a === '-o') output = args[++i];
+    else if (a === '-o' || a === '--output') output = args[++i];
+    else if (a.startsWith('--output=')) output = a.slice(9);
     else if (a.startsWith('-o')) output = a.slice(2).replace(/^=/, '');
     else if (a === '-A' || a === '--all-namespaces') ns = schema.namespace;
+    else if (a.startsWith('-')) unsupported ??= a;
     else words.push(a);
   }
-  return { ns, output, words };
+  if (output !== undefined && !['yaml', 'name', 'wide'].includes(output)) unsupported ??= `-o ${output}`;
+  return { ns, output, words, unsupported };
 }
 
 const observedResources = (observed: ObservedWorkloads) => ({
@@ -405,7 +421,7 @@ const observedResources = (observed: ObservedWorkloads) => ({
 });
 const isObserved = (item: RenderedObject, observed: ObservedWorkloads) =>
   observedResources(observed)[item.kind as keyof ReturnType<typeof observedResources>]
-    ?.some((resource) => resource.name === item.name && resource.namespace === item.namespace) ?? false;
+    ?.some((resource) => resource.name === item.name && (!item.namespace || resource.namespace === item.namespace)) ?? false;
 
 const observedNodeReady = (node: RenderedNode, observed?: ObservedWorkloads) =>
   nodeOk(node) && (!observed || observed.apps[node.name]?.phase === 'ready' && !observed.apps[node.name]?.plannedOnly);
@@ -429,9 +445,9 @@ function getKind(state: State, schema: Schema, kind: string, name: string | unde
       .map(([n, c]) => {
         const ready = observedNodeReady(c.node, observed);
         const ok = c.node.objects.filter((item) => applied(item) && (!observed || isObserved(item, observed))).length;
-        const condition = ready ? 'Reconciled' : observedNodeFailed(c.node, observed) ? 'Degraded' :
+        const condition = ready ? 'Reconciled' : observedNodeFailed(c.node, observed) ? 'ResourcesFailed' :
           observed?.unavailable ? 'Unavailable' : observed?.renderOnly ? 'RenderedOnly' :
-            observed?.apps[c.node.name]?.phase === 'ready' ? 'PartiallyProvisioned' : 'Pending';
+            observed?.apps[c.node.name]?.phase === 'ready' ? 'PartiallyProvisioned' : 'NotAllResourcesReady';
         const skipped = c.node.objects.filter((o) => o.skippedFor).length;
         return [pre('lynqnode.operator.lynq.sh') + n, c.node.uid, c.node.form, String(ok), String(c.node.objects.length), skipped ? String(skipped) : '', 'False', condition, age(now - c.createdAt)];
       });
@@ -444,14 +460,14 @@ function getKind(state: State, schema: Schema, kind: string, name: string | unde
     const failed = [...state.nodes.values()].filter((c) => observedNodeFailed(c.node, observed)).length;
     const linked = !schema.formHubId || schema.formHubId === schema.hubName;
     return columns(['NAME', 'TEMPLATES', 'DESIRED', 'READY', 'FAILED', 'CONDITIONS', 'AGE'], [
-      [pre('lynqhub.operator.lynq.sh') + schema.hubName, linked ? '1' : '0', String(n), String(ready), failed ? String(failed) : '', state.hubError ? 'SyncFailed' : 'DatabaseConnected', age(now - state.hubCreatedAt)],
+      [pre('lynqhub.operator.lynq.sh') + schema.hubName, linked ? '1' : '0', String(n), String(ready), failed ? String(failed) : '', state.hubError ? 'DatabaseConnectionFailed' : 'DatabaseConnected', age(now - state.hubCreatedAt)],
     ]);
   }
   if (kind === 'lynqforms') {
     const n = state.nodes.size;
     const ready = [...state.nodes.values()].filter((c) => observedNodeReady(c.node, observed)).length;
     return columns(['NAME', 'HUB', 'TOTAL', 'READY', 'ROLLOUT', 'UPDATING', 'APPLIED', 'AGE'], [
-      [pre('lynqform.operator.lynq.sh') + schema.formName, schema.formHubId || schema.hubName, String(n), String(ready), '', '', 'True', age(now - state.hubCreatedAt)],
+      [pre('lynqform.operator.lynq.sh') + schema.formName, schema.formHubId || schema.hubName, String(n), String(ready), '', '', ready === n ? 'True' : 'False', age(now - state.hubCreatedAt)],
     ]);
   }
   if (kind === 'Pod' && pods) {
@@ -460,7 +476,7 @@ function getKind(state: State, schema: Schema, kind: string, name: string | unde
   }
   const list = objectsOf(state, kind).filter((x) => !name || x.o.name === name);
   const label = PLURAL.get(kind) ?? kind.toLowerCase();
-  if (!list.length) return [name ? `Error from server (NotFound): ${label}s "${name}" not found` : `No resources found in ${schema.namespace} namespace.`];
+  if (!list.length) return [name ? notFound(kind, name) : `No resources found in ${schema.namespace} namespace.`];
   if (kind === 'Deployment') {
     return columns(['NAME', 'READY', 'UP-TO-DATE', 'AVAILABLE', 'AGE'], list.map(({ node, o }) => {
       const r = String((o.manifest?.spec as { replicas?: number } | undefined)?.replicas ?? 1);
@@ -488,10 +504,10 @@ function describeNode(c: ClusterNode, now: number, observed?: ObservedWorkloads)
   const out = [`Name:         ${n.name}`, `Namespace:    ${n.namespace}`, `UID:          ${n.uid}`, `Form:         ${n.form}`, 'Status:'];
   out.push(`  Conditions:`, `    Type: Ready     Status: ${observedNodeReady(n, observed) ? 'True' : 'False'}`, `    Type: Degraded  Status: ${observedNodeFailed(n, observed) ? 'True' : 'False'}`);
   const manifests = n.objects.filter(applied);
-  const details = (o: RenderedObject) => `    ${o.kind}/${o.namespace}/${o.name}@${o.id}`;
+  const details = (o: RenderedObject) => `    ${o.kind}/${o.namespace || n.namespace}/${o.name}@${o.id}`;
   if (observed?.renderOnly) out.push('  Rendered Resources:', ...manifests.map(details));
   else {
-    out.push('  Applied Resources:', ...manifests.filter((o) => !observed || isObserved(o, observed)).map(details));
+    out.push('  Applied Resources:', ...n.objects.filter((o) => observed ? isObserved(o, observed) : applied(o)).map(details));
     const pending = observed && manifests.filter((o) => !isObserved(o, observed));
     if (pending?.length) out.push('  Rendered Resources (not observed):', ...pending.map(details));
   }
@@ -517,7 +533,7 @@ function observedKind(view: ObservedWorkloads, kind: string, name: string | unde
   const print = <T extends { name: string }>(headers: string[], resources: T[], row: (item: T) => string[]) => {
     const rows = resources.filter((item) => !name || item.name === name).sort((a, b) => a.name.localeCompare(b.name));
     return rows.length ? columns(headers, rows.map(row)) : [name
-      ? `Error from server (NotFound): ${PLURAL.get(kind) ?? label}s "${name}" not found`
+      ? notFound(kind, name)
       : `No resources found in ${namespace} namespace.`];
   };
   if (kind === 'Pod') {
@@ -552,17 +568,20 @@ function manifestsOf(state: State, kind: string, ns: string, observed?: Observed
 }
 
 export function kubectl(state: State, schema: Schema, args: string[], now: number, observed?: ObservedWorkloads, pods?: DemoPod[]): string[] {
-  const { ns, output, words } = parseArgs(args, schema);
+  const { ns, output, words, unsupported } = parseArgs(args, schema);
   const verb = words[0];
   if (verb !== 'get' && verb !== 'describe') {
     if (verb === 'apply') return ['error: apply needs a file: kubectl apply -f lynqform.yaml'];
     return [`This playground runs kubectl get, describe and apply -f. Try: kubectl get lynqnodes`];
   }
   if (!words[1]) return ['error: You must specify the type of resource to get.'];
+  if (unsupported) return [`error: this playground does not support ${unsupported}. It supports -n, -A and -o yaml, name or wide.`];
+  if (words.length > 3) return ['error: this playground takes one name at a time.'];
   if (ns !== schema.namespace) return [`No resources found in ${ns} namespace.`];
   let [kinds, name] = [words[1], words[2]];
   if (kinds.includes('/') && !name) [kinds, name] = kinds.split('/');
-  const list = kinds.split(',').map((k) => ALIASES.get(k.toLowerCase()) ?? k);
+  const list = kinds === 'all' && !name ? ['Pod', 'Service', 'Deployment', 'ReplicaSet', 'StatefulSet', 'Job', 'CronJob']
+    : kinds.split(',').map((k) => canonicalKind(state, k));
 
   if (list[0] === 'Pod' && (verb === 'describe' || output === 'yaml') && pods?.some(({ pod }) => !name || pod === name)) {
     return ['error: this demo only lists pods. Try: kubectl get pods'];
@@ -576,7 +595,7 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
       return targets.flatMap((c, i) => [...(i ? [''] : []), ...describeNode(c, now, observed)]);
     }
     if (list[0] === 'lynqhubs') {
-      return [`Name:         ${schema.hubName}`, `Namespace:    ${schema.namespace}`, 'Status:', `  Desired:  ${state.desired ?? state.nodes.size}`, `  Ready:    ${[...state.nodes.values()].filter((c) => observedNodeReady(c.node, observed)).length}`, '  Conditions:', state.hubError ? `    Type: Ready  Status: False  Reason: SyncFailed  Message: ${state.hubError}` : '    Type: Ready  Status: True  Reason: SyncSucceeded'];
+      return [`Name:         ${schema.hubName}`, `Namespace:    ${schema.namespace}`, 'Status:', `  Desired:  ${state.desired ?? state.nodes.size}`, `  Ready:    ${[...state.nodes.values()].filter((c) => observedNodeReady(c.node, observed)).length}`, '  Conditions:', state.hubError ? `    Type: Ready  Status: False  Reason: DatabaseConnectionFailed  Message: ${state.hubError}` : '    Type: Ready  Status: True  Reason: DatabaseConnected'];
     }
     if (list[0] === 'lynqforms') {
       return [`Name:         ${schema.formName}`, `Namespace:    ${schema.namespace}`, `Hub:          ${schema.formHubId || schema.hubName}`, 'Status:', `  Total Nodes:  ${state.nodes.size}`, `  Ready Nodes:  ${[...state.nodes.values()].filter((c) => observedNodeReady(c.node, observed)).length}`];
@@ -597,7 +616,7 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
     const rendered = objectsOf(state, kind).find(({ o }) => o.name === name)?.o;
     if (rendered) return [`# ${kind} ${name} as rendered by Lynq. No corresponding resource was observed.`,
       ...stringify(rendered.manifest ?? {}).trimEnd().split('\n')];
-    return [`Error from server (NotFound): ${kind.toLowerCase()} "${name}" not found`];
+    return [notFound(kind, name)];
   }
 
   if (output === 'yaml' && name) {
@@ -612,7 +631,7 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
     const manifest = observed?.manifests?.[`${kind}/${ns}/${name}`];
     if (manifest) return stringify(manifest).trimEnd().split('\n');
     if (observed && !observed.renderOnly && ['ConfigMap', 'Pod', 'ReplicaSet', 'EndpointSlice'].includes(kind)) {
-      return [`Error from server (NotFound): ${kind.toLowerCase()}s "${name}" not found`];
+      return [notFound(kind, name)];
     }
     const hit = objectsOf(state, kind).find((x) => x.o.name === name);
     if (!hit) return getKind(state, schema, kind, name, now, false);
@@ -636,15 +655,17 @@ export function kubectl(state: State, schema: Schema, args: string[], now: numbe
     return out;
   }
   for (const kind of list) {
-    if (out.length) out.push('');
     const live = observed && observedKind(observed, kind, name, ns, list.length > 1);
+    const lines = live ?? getKind(state, schema, kind, name, now, list.length > 1, observed, pods);
     if (!live && observed && !['lynqnodes', 'lynqforms', 'lynqhubs'].includes(kind) &&
         objectsOf(state, kind).some(({ o }) => !name || o.name === name)) {
-      out.push('# Rendered manifests only; no runtime observation for this resource kind.');
+      lines.unshift('# Rendered manifests only; no runtime observation for this resource kind.');
     }
-    out.push(...(live ?? getKind(state, schema, kind, name, now, list.length > 1, observed, pods)));
+    // Of several kinds, kubectl prints only those with resources.
+    if (list.length > 1 && lines[0].startsWith('No resources found')) continue;
+    out.push(...(out.length ? [''] : []), ...lines);
   }
-  return out;
+  return out.length ? out : [`No resources found in ${ns} namespace.`];
 }
 
 // ---- store for React (useSyncExternalStore) -------------------------------------------------------

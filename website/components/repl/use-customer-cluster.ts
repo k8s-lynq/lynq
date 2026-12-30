@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { configuredBrowserLimit, emptyWorkloads, inspectCustomerPlan, type ObservedWorkloads } from '@/lib/sim/customer-workloads';
+import { isRenderDegraded } from '@/lib/sim/render-diagnostics';
 import type { View } from '@/lib/sim/customers';
 import type { CustomerCluster } from '@/lib/sim/webernetes';
 
@@ -20,6 +21,7 @@ export function useCustomerCluster(enabled: boolean, view: Pick<View, 'nodes' | 
   const nodes = enabled && renderedForm ? view.nodes : undefined;
   const plans = useMemo(() => (nodes ?? []).map((node) => inspectCustomerPlan(node, configurationLimit)), [nodes, configurationLimit]);
   const targets = useMemo(() => plans.flatMap(({ target }) => target ? [target] : []), [plans]);
+  const held = useMemo(() => (nodes ?? []).filter(isRenderDegraded).map(({ name }) => name), [nodes]);
   const canProvision = targets.length > 0;
   if (enabled && reconciled && !hubError && canProvision && requested !== environmentId) {
     setRequested(environmentId);
@@ -63,8 +65,8 @@ export function useCustomerCluster(enabled: boolean, view: Pick<View, 'nodes' | 
 
   const cluster = current?.cluster;
   useEffect(() => {
-    if (reconciled && !hubError) cluster?.setDesired(targets);
-  }, [cluster, reconciled, hubError, targets]);
+    if (reconciled && !hubError) cluster?.setDesired(targets, held);
+  }, [cluster, reconciled, hubError, targets, held]);
 
   const observed = current?.observed ?? emptyWorkloads;
   const cleaning = (observed.topology.configMaps?.length ?? 0) > 0 || observed.deployments.length > 0 || observed.services.length > 0 || observed.pods.length > 0 ||

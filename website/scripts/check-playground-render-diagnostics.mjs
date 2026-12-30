@@ -55,7 +55,7 @@ async function verifyRenderError(work, count, name, mixed = false) {
   await affected.getByRole('button', { name: /Service.*Skipped/ }).click();
   await diagnostic.getByText('Dependency app failed', { exact: true }).waitFor();
   await diagnostic.getByText('Missing template value .tier', { exact: true }).waitFor();
-  await page.locator('[data-dependency-blocked="true"]').first().waitFor({ state: 'attached' });
+  await page.locator('[data-dependency-blocked="true"]').nth(count - 1).waitFor({ state: 'attached' });
   assert.equal(await page.locator('[data-dependency-blocked="true"]').count(), count);
   assert.equal(await page.locator(`[data-dependency-blocked="true"][data-edge-from="render:customers/${name}-web/app"][data-edge-to="render:customers/${name}-web/svc"]`).count(), 1);
   await diagnostic.scrollIntoViewIfNeeded();

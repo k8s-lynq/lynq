@@ -71,6 +71,12 @@ func TestBuildTopology(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "a LynqNode whose LynqForm is gone, held by a delete hook, stays under its hub", hubs: hubs, forms: empty,
+			nodes:     topologyList(t, `{"kind":"LynqNode","metadata":{"name":"acme-web","namespace":"apps","labels":{"lynq.sh/hub":"customers"}},"spec":{"templateRef":"web"}}`),
+			wantIDs:   []string{hub, node},
+			wantEdges: []TopologyEdge{{Source: hub, Target: node}},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

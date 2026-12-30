@@ -113,7 +113,8 @@ try {
   await desktop.apply(betaError);
   await desktop.cluster.getByText('Missing template value .tier', { exact: true }).waitFor();
   await desktop.node('beta').getByRole('button', { name: /Service.*Skipped/ }).waitFor();
-  await desktop.page.locator('[data-placement^="beta-web-"]').waitFor({ state: 'detached' });
+  // What beta applied before the error keeps running, as with the operator.
+  assert.equal(await desktop.page.locator('[data-placement^="beta-web-"]').count(), initial.beta.pods.length);
   assert.equal(await desktop.cluster.getByRole('button', { name: /Open app for beta/ }).count(), 0);
   await desktop.http('acme');
   await desktop.http('gamma');
@@ -124,7 +125,7 @@ try {
   await desktop.apply(source);
   await desktop.readyAll();
   const restored = await desktop.ids(allNames);
-  assert.notEqual(restored.beta.service, initial.beta.service);
+  assert.deepEqual(restored.beta, initial.beta);
   const checkNeighbors = await desktop.startTracking(neighborNames);
   await desktop.run("UPDATE customers SET image='nginx:1.28' WHERE id='beta';");
   await desktop.page.waitForFunction((pod) => ![...document.querySelectorAll('[data-topology-anchor]')].some((element) => element.dataset.topologyAnchor === pod), restored.beta.pods[0]);

@@ -2,7 +2,7 @@
 title: "Supervision et observabilité"
 seoTitle: "Superviser Lynq avec Prometheus et Grafana"
 description: "Superviser Lynq : métriques Prometheus, tableau de bord Grafana et logs structurés. Avec le catalogue des métriques, la liste des événements et les alertes."
-source: "37066d6ae1a8"
+source: "942f6056f92f"
 ---
 Lynq expose 23 métriques Prometheus sur `:8443/metrics`, émet des événements Kubernetes à chaque étape du cycle de vie et fournit un tableau de bord Grafana.
 
@@ -28,6 +28,11 @@ kubectl apply -k config/default
 # prometheus.yml
 scrape_configs:
 - job_name: lynq
+  scheme: https
+  authorization:
+    credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+  tls_config:
+    insecure_skip_verify: true  # the metrics certificate is self-signed
   kubernetes_sd_configs:
   - role: pod
     namespaces:
@@ -44,8 +49,16 @@ scrape_configs:
 **Tester l’endpoint** :
 
 ```bash
+# Allow Prometheus's ServiceAccount to read the metrics. Without this it gets 403
+kubectl create clusterrolebinding prometheus-lynq-metrics \
+  --clusterrole=lynq-metrics-reader \
+  --serviceaccount=<prometheus-namespace>:<prometheus-serviceaccount>
+
+# In another terminal
 kubectl port-forward -n lynq-system deployment/lynq-controller-manager 8443:8443
-curl -k https://localhost:8443/metrics | grep lynqnode_
+
+TOKEN=$(kubectl create token -n <prometheus-namespace> <prometheus-serviceaccount>)
+curl -k -H "Authorization: Bearer $TOKEN" https://localhost:8443/metrics | grep lynqnode_
 ```
 
 **Si aucune métrique n’apparaît**, vérifiez l’option de lancement, le Service et le ServiceMonitor :
@@ -105,7 +118,7 @@ Réglez le niveau de log avec l’option `--zap-log-level` : `debug`, `info` (p
 Les logs sont en JSON structuré :
 
 ```json
-{"level":"info","ts":"2025-01-15T10:30:00Z","msg":"Reconciliation completed","lynqnode":"acme-web","ready":10,"failed":0}
+{"level":"info","ts":"2025-01-15T10:30:00Z","msg":"Reconciliation completed with changes","controller":"lynqnode","namespace":"default","name":"acme-web","changed":1,"ready":10,"failed":0,"conflicted":0}
 ```
 
 ```bash

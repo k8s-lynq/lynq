@@ -2,7 +2,7 @@
 title: "データソースの設定"
 seoTitle: "PostgreSQL、MySQL、SQLite を Lynq に接続する"
 description: "LynqHub をデータソースに接続し、valueMappings と extraValueMappings で列をテンプレート変数に割り当てる方法を説明します。"
-source: "9eb43e0b287a"
+source: "9fc102debb8d"
 ---
 LynqHub は `syncInterval`（デフォルトは30秒）ごとにデータソースをポーリングし、有効な行に合わせて LynqNode をリコンサイルします。データソースへの接続は `spec.source` に設定し、列とテンプレート変数の対応は `valueMappings` と `extraValueMappings` に設定します。
 
@@ -210,7 +210,7 @@ WHERE is_active NOT IN ('0', '1', 'true', 'false', 'yes', 'no', 'TRUE', 'FALSE')
 **同期エラーの場合**：接続やクエリに失敗すると、LynqHub に `DatabaseQueryFailed` イベントが記録されます。`Ready` コンディションは `False` になり、理由は `DatabaseConnectionFailed` です。エラーの内容は、オペレーターのログで確認できます。
 
 ```bash
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep -i "hub\|sync\|query"
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep -i "hub\|sync\|query"
 ```
 
 **接続エラーの場合**：クラスターの中から接続を試します。次の例は MySQL 用です。PostgreSQL では、同じホスト、ユーザー、`sslmode` で `psql` を実行します。

@@ -2,7 +2,7 @@
 title: "トラブルシューティング"
 seoTitle: "Lynq のトラブルシューティング：同期、Webhook、テンプレート"
 description: "Lynq の問題を症状から調べる方法。TLS のエラー、LynqHub の同期の失敗、LynqNode が作成されない問題、リソースのライフサイクルの問題、パフォーマンスを取り上げます。"
-source: "4fd167df8c7a"
+source: "f84513223aa3"
 ---
 当てはまる症状の節を開き、診断の手順に沿って調べます。
 
@@ -46,7 +46,7 @@ kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep
 ```bash
 kubectl get pods -n cert-manager
 kubectl get certificate -n lynq-system
-kubectl logs -n cert-manager -l app=cert-manager | tail -30
+kubectl logs -n cert-manager -l app=cert-manager --tail=30
 ```
 
 直したら、`kubectl rollout restart -n lynq-system deployment/lynq-controller-manager` を実行します。
@@ -360,7 +360,7 @@ kubectl annotate lynqnode <name> lynq.sh/retry-hooks="$(date +%s)" --overwrite
 
 ```bash
 kubectl get lynqnode <name> -o jsonpath='{.metadata.finalizers}'
-kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Failed to delete"
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "cleanup failed"
 ```
 
 Lynq のファイナライザー（`lynqnode.operator.lynq.sh/finalizer`）は、LynqNode を削除する前に、`preDelete` フックの実行、リソースの片付け、`postDelete` フックの実行を順に進めます。オペレーターがクラッシュしている場合や、片付けが失敗する場合は、まずログを確認します。
@@ -412,8 +412,8 @@ kubectl annotate lynqnode <name> -n lynq-system \
 ### リソースの作成が遅い [#slow-provisioning]
 
 ```bash
-# Check reconciliation duration in logs
-kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "Reconciliation completed" | tail -20
+# Check reconciliation duration (P95), in Prometheus
+# histogram_quantile(0.95, sum by (le) (rate(lynqnode_reconcile_duration_seconds_bucket[5m])))
 
 # Disable readiness waits for fast resources (Services, ConfigMaps)
 # waitForReady: false
@@ -468,7 +468,8 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(map h
 kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -i conflict
 
 # Dependency issues
-kubectl logs -n lynq-system deployment/lynq-controller-manager | grep -E "(DependencySkipped|cycle detected)"
+kubectl get events -A --field-selector reason=DependencySkipped
+kubectl logs -n lynq-system deployment/lynq-controller-manager | grep "circular dependency"
 
 # Follow live
 kubectl logs -n lynq-system deployment/lynq-controller-manager -f --timestamps
@@ -478,7 +479,7 @@ kubectl logs -n lynq-system deployment/lynq-controller-manager -f --timestamps
 |-------------|---------|-----|
 | `map has no entry for key "X"` | テンプレートで未定義の変数を使っている | `extraValueMappings` に `X` を追加する |
 | `circular dependency detected: A -> B` | 依存関係が循環している | `dependIds` の循環を解消する |
-| `conflict: field manager lynq conflicts` | 別のコントローラーがこのフィールドを所有している | `conflictPolicy: Force` を使うか、リソースを削除する |
+| `conflict with "<manager>"` | 別のコントローラーがこのフィールドを所有している | `conflictPolicy: Force` を使うか、リソースを削除する |
 | `Resource '<id>' not ready after <elapsed>`（`ReadinessTimeout`） | リソースが `timeoutSeconds` 以内に Ready にならなかった | Pod のログを確認し、`timeoutSeconds` を延ばす |
 | `DependencySkipped` | 依存先が失敗したため、リソースをスキップした | 失敗している依存先を直す |
 | `failed to parse template` | Go テンプレートの構文エラー | `{{}}` の対応と `end` の抜けを確認する |

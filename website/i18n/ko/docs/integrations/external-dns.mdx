@@ -2,7 +2,7 @@
 title: "ExternalDNS 연동"
 seoTitle: "ExternalDNS로 데이터베이스 행마다 DNS 레코드 만들기"
 description: "ExternalDNS와 Lynq로 행마다 DNS 레코드를 만들고 삭제합니다. Route53, Cloudflare 등 여러 DNS 제공업체를 지원합니다."
-source: "55d6801a38c1"
+source: "d949626bbb24"
 ---
 ExternalDNS와 Lynq를 함께 쓰면 행마다 전용 DNS 레코드가 생깁니다. Lynq가 어노테이션을 붙인 Ingress나 Service를 만들면 ExternalDNS가 그에 맞는 레코드를 만듭니다. Lynq가 Ingress나 Service를 삭제하면, `policy=sync`로 실행 중인 ExternalDNS는 레코드도 삭제합니다. `policy=upsert-only`(아래 Route53 설치 예제에서 사용)에서는 레코드를 삭제하지 않습니다.
 
@@ -81,25 +81,31 @@ sequenceDiagram
 #### Helm 사용하기(권장) [#using-helm-recommended]
 
 ```bash
-# Add bitnami repo
-helm repo add bitnami https://charts.bitnami.com/bitnami
+# Add the ExternalDNS repo
+helm repo add external-dns https://kubernetes-sigs.github.io/external-dns/
 helm repo update
 
 # Install ExternalDNS for AWS Route53
-helm install external-dns bitnami/external-dns \
+helm install external-dns external-dns/external-dns \
   --namespace kube-system \
-  --set provider=aws \
-  --set aws.zoneType=public \
-  --set domainFilters[0]=example.com \
+  --set provider.name=aws \
+  --set "extraArgs[0]=--aws-zone-type=public" \
+  --set "domainFilters[0]=example.com" \
   --set policy=upsert-only \
   --set txtOwnerId=my-cluster-id
 
 # Or for Cloudflare
-helm install external-dns bitnami/external-dns \
+kubectl create secret generic cloudflare-api-token \
   --namespace kube-system \
-  --set provider=cloudflare \
-  --set cloudflare.apiToken=<your-api-token> \
-  --set domainFilters[0]=example.com
+  --from-literal=token=<your-api-token>
+helm install external-dns external-dns/external-dns \
+  --namespace kube-system \
+  --set provider.name=cloudflare \
+  --set "env[0].name=CF_API_TOKEN" \
+  --set "env[0].valueFrom.secretKeyRef.name=cloudflare-api-token" \
+  --set "env[0].valueFrom.secretKeyRef.key=token" \
+  --set "domainFilters[0]=example.com" \
+  --set policy=upsert-only
 ```
 
 #### 매니페스트 사용하기 [#using-manifests]
@@ -221,8 +227,8 @@ services:
   spec:
     apiVersion: v1
     kind: Service
-    type: LoadBalancer
     spec:
+      type: LoadBalancer
       selector:
         app: "{{ .uid }}"
       ports:
@@ -431,7 +437,7 @@ dig +short acme.example.com @8.8.8.8
 
 ```bash
 # Get all node hostnames and verify DNS
-kubectl get ingress -l lynq.sh/hub=customer-hub -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\n"}{end}' | while read host; do
+kubectl get ingress -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\n"}{end}' | while read host; do
   ip=$(dig +short $host @8.8.8.8 | head -1)
   if [ -n "$ip" ]; then
     echo "✅ $host → $ip"
@@ -558,7 +564,7 @@ annotations:
 `upsert-only`에서 ExternalDNS는 레코드를 만들고 업데이트하지만 삭제하지 않습니다. 따라서 삭제된 LynqNode의 레코드는 직접 지울 때까지 남습니다.
 
 ```bash
-helm install external-dns bitnami/external-dns \
+helm install external-dns external-dns/external-dns \
   --set policy=upsert-only
 ```
 

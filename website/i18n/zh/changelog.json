@@ -206,5 +206,11 @@
   "Topology centers and fits the graph again whenever the window size changes. Before, the graph could stay off center, for example when only the width changed.": "窗口大小变化后，拓扑视图会重新居中并缩放图形以适应窗口。此前图形可能会一直偏离中心，例如只改变窗口宽度时。",
   "When a refresh removes nodes from Topology, the search counter stays within the number of matches, and the tooltip of a removed node closes.": "刷新后如果有节点从拓扑视图中消失，当前搜索结果的序号不会再超过匹配总数，已消失节点的提示框也会关闭。",
   "The Events tab in Topology says when an object has no events. Before, it was blank if an object of another kind with the same name had events.": "对象没有事件时，拓扑视图的事件标签页会给出提示。此前，如果另一个同名但类型不同的对象有事件，该标签页会显示为空白。",
-  "The Dashboard wraps long names on the LynqHub, LynqForm and LynqNode pages. Before, a long name pushed the status badge out of its card and over the next one.": "在 Dashboard 的 LynqHub、LynqForm 和 LynqNode 页面中，过长的名称会自动换行。此前，名称过长会把状态标签挤出卡片，盖住相邻的卡片。"
+  "The Dashboard wraps long names on the LynqHub, LynqForm and LynqNode pages. Before, a long name pushed the status badge out of its card and over the next one.": "在 Dashboard 的 LynqHub、LynqForm 和 LynqNode 页面中，过长的名称会自动换行。此前，名称过长会把状态标签挤出卡片，盖住相邻的卡片。",
+  "Topology shows a LynqNode under its LynqHub when its LynqForm no longer exists, for example while a delete hook still runs. Before, the LynqNode was not drawn.": "如果 LynqNode 对应的 LynqForm 已不存在（例如删除钩子仍在运行），拓扑视图现在会把它显示在所属的 LynqHub 下。此前不会显示这个 LynqNode。",
+  "Topology clears the graph when the last LynqHub is deleted. Before, the deleted objects stayed on the screen.": "删除最后一个 LynqHub 后，拓扑视图会清空图形。此前，已删除的对象会留在屏幕上。",
+  "The LynqHub and LynqForm detail pages ignore responses from earlier requests after you navigate to another object.": "切换到另一个对象后，LynqHub 和 LynqForm 详情页会忽略此前请求迟到的响应。",
+  "After an upgrade, browsers load the new Dashboard. Before, a browser could keep showing the previous version from its cache.": "升级后，浏览器会加载新版 Dashboard。此前，浏览器可能一直显示缓存中的旧版本。",
+  "The Dashboard works in a narrow window: the sidebar shrinks to icons. The icon buttons in the sidebar and header, and the search dialog, now have names for screen readers.": "Dashboard 现在可以在窄窗口中使用：侧边栏会收起，只显示图标。侧边栏和顶栏中的图标按钮以及搜索对话框也有了供屏幕阅读器读取的名称。",
+  "The LynqNode page no longer says that its resource list leaves out failed resources. It now points to the LynqNode's events, which name the failed resources and the cause.": "修正了 LynqNode 页面的错误说明：此前称资源列表不包含失败的资源。现在页面会提示查看该 LynqNode 的事件，事件会列出失败的资源和原因。"
 }

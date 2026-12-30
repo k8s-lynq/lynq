@@ -2,7 +2,7 @@
 title: "Datenquelle konfigurieren"
 seoTitle: "PostgreSQL, MySQL oder SQLite mit Lynq verbinden"
 description: "Einen LynqHub mit deiner Datenquelle verbinden und Spalten über valueMappings und extraValueMappings auf Template-Variablen abbilden."
-source: "9eb43e0b287a"
+source: "9fc102debb8d"
 ---
 Ein LynqHub fragt die Datenquelle im Abstand von `syncInterval` ab (standardmäßig 30 s), liest die aktiven Zeilen und gleicht die LynqNodes damit ab. Die Verbindung steht in `spec.source`. In `valueMappings` und `extraValueMappings` legst du fest, welche Spalte zu welcher Template-Variablen wird.
 
@@ -212,7 +212,7 @@ WHERE is_active NOT IN ('0', '1', 'true', 'false', 'yes', 'no', 'TRUE', 'FALSE')
 **Der Sync schlägt fehl.** Scheitert die Verbindung oder die Abfrage, meldet der Hub das Event `DatabaseQueryFailed`. Seine Condition `Ready` wechselt auf `False`, mit dem Grund `DatabaseConnectionFailed`. Der genaue Fehler steht in den Logs des Operators:
 
 ```bash
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep -i "hub\|sync\|query"
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep -i "hub\|sync\|query"
 ```
 
 **Die Verbindung klappt nicht.** Teste sie aus dem Cluster heraus. Das Beispiel gilt für MySQL. Für PostgreSQL nimmst du `psql` mit demselben Host, Benutzer und `sslmode`:

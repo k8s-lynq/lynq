@@ -2,7 +2,7 @@
 title: "Actualización"
 seoTitle: "Actualizar Lynq con Helm, Kustomize o kubectl"
 description: "Cómo actualizar Lynq con Helm, Kustomize o kubectl: los pasos, qué comprobar antes y después, cómo volver atrás y qué cambia entre versiones."
-source: "e8bbbd8fc2a4"
+source: "8ff8edf67d92"
 ---
 Al actualizar Lynq se reemplazan dos cosas: las tres CRD y el Deployment del controlador. Los LynqHubs, LynqForms y LynqNodes se quedan donde están, igual que los recursos que crearon los LynqNodes. El controlador nuevo se hace cargo de ellos y los reconcilia. La mayoría de los recursos no se reaplica, porque su `lynq.sh/applied-hash` sigue coincidiendo.
 
@@ -35,7 +35,7 @@ Si actualizas una release de Helm con `kubectl apply`, los objetos del clúster 
 
 <Callout type="warn" title="Nunca actualices desinstalando y reinstalando">
 
-Con los dos métodos, las CRD forman parte de la instalación. `kubectl delete -k` y `make undeploy` las borran, y también `helm uninstall` con un chart 1.2.0 o anterior. Al borrar una CRD se borran todos los LynqHubs, LynqForms y LynqNodes del clúster. Los charts posteriores conservan las CRD al desinstalar (`crds.keep`, activado de forma predeterminada), pero solo cuando la release ya se actualizó a uno de ellos. Actualiza sobre la instalación existente.
+Con los dos métodos, las CRD forman parte de la instalación. `kubectl delete -k` y `make undeploy` las borran, y también `helm uninstall` con un chart 1.2.0 o anterior. Al borrar las CRD se borran todos los LynqHubs, LynqForms y LynqNodes del clúster, y los recursos que Lynq creó con `deletionPolicy: Delete`, el valor predeterminado. Los charts posteriores conservan las CRD al desinstalar (`crds.keep`, activado de forma predeterminada), pero solo cuando la release ya se actualizó a uno de ellos. Actualiza sobre la instalación existente.
 
 </Callout>
 

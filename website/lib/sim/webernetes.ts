@@ -211,13 +211,18 @@ export class CustomerCluster {
     this.record({ key: `observed/${++this.observationSequence}`, source: 'Observer', at: Date.now(), namespace, object, reason, message });
   }
 
-  setDesired(targets: readonly CustomerTarget[]) {
+  /** `held`: LynqNodes that fail to render. Like the operator, they keep what was applied before. */
+  setDesired(targets: readonly CustomerTarget[], held: readonly string[] = []) {
     if (this.closed || this.failure) return;
     const next = new Map(targets.map((target) => {
       const previous = this.desired.get(target.name);
       return [target.name, previous?.signature === target.signature ? previous : target];
     }));
     const previous = this.desired;
+    for (const name of held) {
+      const before = previous.get(name);
+      if (before && !next.has(name)) next.set(name, before);
+    }
     this.desired = next;
     for (const name of new Set([...previous.keys(), ...next.keys()])) {
       const target = next.get(name);
@@ -325,7 +330,9 @@ export class CustomerCluster {
   private async apply(name: string, operation: Operation, applied: Map<string, AppliedResource>) {
     const { target, cancel: { signal } } = operation;
     const desiredKeys = new Set(target.resources.map(({ manifest }) => browserResourceKey(manifest)));
-    const stale = [...applied].filter(([key]) => !desiredKeys.has(key));
+    // A resource that fails to render, or is skipped for one that does, keeps its last applied state.
+    const kept = new Set(target.node.objects.filter(({ error, skippedFor }) => error || skippedFor).map(({ id }) => id));
+    const stale = [...applied].filter(([key, { resource }]) => !desiredKeys.has(key) && !kept.has(resource.id));
     if (!await this.removeResources(name, operation, applied, stale)) return;
 
     for (const resource of target.resources) {

@@ -2,7 +2,7 @@
 title: "Upgrade"
 seoTitle: "Lynq mit Helm, Kustomize oder kubectl aktualisieren"
 description: "Lynq mit Helm, Kustomize oder kubectl aktualisieren: die Schritte, was davor und danach zu prüfen ist, der Weg zurück und die Änderungen zwischen Versionen."
-source: "e8bbbd8fc2a4"
+source: "8ff8edf67d92"
 ---
 Ein Upgrade ersetzt zwei Dinge: die drei CRDs und das Deployment des Controllers. Deine LynqHubs, LynqForms und LynqNodes bleiben, ebenso die Ressourcen, die die LynqNodes angelegt haben. Der neue Controller übernimmt sie und gleicht sie ab. Die meisten Ressourcen muss er nicht neu anwenden, weil ihr `lynq.sh/applied-hash` noch stimmt.
 
@@ -35,7 +35,7 @@ Aktualisierst du ein Helm-Release mit `kubectl apply`, weichen die Objekte im Cl
 
 <Callout type="warn" title="Für ein Upgrade nie deinstallieren und neu installieren">
 
-Auf beiden Wegen gehören die CRDs zur Installation. `kubectl delete -k` und `make undeploy` löschen sie, mit einem Chart bis 1.2.0 auch `helm uninstall`. Mit den CRDs verschwinden alle LynqHubs, LynqForms und LynqNodes aus dem Cluster. Neuere Charts behalten die CRDs beim Deinstallieren (`crds.keep`, der Standard), aber erst, wenn das Release auf ein solches Chart aktualisiert ist. Aktualisiere also immer die laufende Installation.
+Auf beiden Wegen gehören die CRDs zur Installation. `kubectl delete -k` und `make undeploy` löschen sie, mit einem Chart bis 1.2.0 auch `helm uninstall`. Mit den CRDs verschwinden alle LynqHubs, LynqForms und LynqNodes aus dem Cluster, dazu die Ressourcen, die Lynq mit `deletionPolicy: Delete` (dem Standard) angelegt hat. Neuere Charts behalten die CRDs beim Deinstallieren (`crds.keep`, der Standard), aber erst, wenn das Release auf ein solches Chart aktualisiert ist. Aktualisiere also immer die laufende Installation.
 
 </Callout>
 

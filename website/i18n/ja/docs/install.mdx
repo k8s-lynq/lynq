@@ -2,7 +2,7 @@
 title: "インストール"
 seoTitle: "Helm または Kustomize で Lynq を Kubernetes にインストールする"
 description: "Helm（推奨）、Kustomize、ソースコードのいずれかで Lynq を Kubernetes クラスターにインストールします。動作確認、設定、アップグレード、アンインストールも説明します。"
-source: "9a9954054d60"
+source: "1aafce71f2d8"
 ---
 本番環境やステージング環境のクラスターに、Helm、Kustomize、ソースコードのいずれかで Lynq をインストールします。まず手元の kind クラスターで試すなら、[クイックスタート](/docs/quickstart)をご覧ください。
 
@@ -153,35 +153,64 @@ kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.3.1 and ghcr.io/k8s-ly
 
 ## アンインストールする [#uninstall]
 
-LynqForm で[ライフサイクルフック](/docs/concepts/lifecycle-hooks)を使っている場合、オペレーターの稼働中に LynqNode や CRD を削除すると、すべての LynqNode で `preDelete` と `postDelete` のフックが実行されます。LynqNode と CRD は、オペレーターより先に削除してください。オペレーターがなくなると、フックの有無にかかわらず、LynqNode はファイナライザーが残ったまま削除されなくなります。削除時のフックを実行せずにアンインストールするには、オペレーターが動いているうちに、すべての LynqNode に次のアノテーションを付けます。
+[オペレーターだけを削除する](#remove-only-the-operator)と、Lynq が作成したワークロードは動き続けます。[すべてを削除する](#delete-everything)と、ワークロードも削除されます。すべてを削除する場合は、オペレーターが動いている必要があるため、オペレーターより先に CRD を削除してください。
+
+### オペレーターだけを削除する [#remove-only-the-operator]
+
+CRD、すべての LynqHub、LynqForm、LynqNode、Lynq が作成したリソースはそのまま残ります。Lynq を再びインストールするまで、Lynq はこれらのリソースを更新したり、元に戻したりしません。
+
+Helm の場合は、先にチャートのバージョンを確認してください（`helm list -n lynq-system`）。1.2.0 以前のチャートは `crds.keep` を無視するため、リリースをアンインストールすると CRD も削除されます。その場合は、先にリリースをアップグレードしてください。`crds.keep: false` のリリースでも CRD が削除されるため、先に `true` に変更してください。
+
+```bash
+helm uninstall lynq --namespace lynq-system
+```
+
+Kustomize またはソースコードからインストールした場合は、`kubectl delete -k lynq/` や `make undeploy` を実行しないでください。どちらも CRD を削除します。次のコマンドは、CRD と Namespace を残します。チェックアウトしたソースでは、`lynq/` の代わりに `config/default` を指定します。
+
+```bash
+kubectl delete -k lynq/ --dry-run=client -o name \
+  | grep -vE '^(namespace|customresourcedefinition)' \
+  | xargs kubectl delete -n lynq-system
+```
+
+どちらの方法でも、`lynq-system` Namespace と Webhook 証明書の Secret（`lynq-webhook-cert`、cert-manager を使う場合は `lynq-serving-cert`）は残ります。後でインストールし直すと、`lynq-webhook-cert` が再利用されます。この Namespace を削除してよいのは、LynqHub、LynqForm、LynqNode、ワークロードが1つも残っていない場合だけです。残っていると、一緒に削除されます。
+
+### すべてを削除する [#delete-everything]
+
+<Callout type="warn" title="CRD を削除すると、ワークロードとデータも失われます">
+
+CRD を削除すると、LynqHub、LynqForm、LynqNode がすべて削除されます。Lynq が `deletionPolicy: Delete`（デフォルト）で作成したリソースや引き継いだリソースも、すべての Namespace で削除されます。`Retain` のリソースは残ります。次の3つの場合は、データを失うことがあります。
+
+- **`Delete` の PersistentVolumeClaim**：ボリュームの `persistentVolumeReclaimPolicy` が `Retain` でなければ、データも失われます。
+- **`Delete` の Namespace**：`Retain` のリソースも含めて、中にあるものがすべて削除されます。
+- **データベースやストレージを管理する `Delete` のカスタムリソース**（Crossplane など）：そのコントローラーが、実際のデータベースやバケットをデータごと削除することがあります。
+
+先に LynqHub と LynqForm のマニフェストをバックアップしてください。`make uninstall`、`make undeploy`、`kubectl delete -k` も CRD を削除します。
+
+</Callout>
+
+LynqForm で[ライフサイクルフック](/docs/concepts/lifecycle-hooks)を使っている場合、CRD を削除すると、すべての LynqNode で `preDelete` と `postDelete` のフックが実行されます。実行しない場合は、先にすべての LynqNode に次のアノテーションを付けます。
 
 ```bash
 kubectl annotate lynqnodes --all -A lynq.sh/skip-hooks=true
 ```
 
-```bash
-# Remove operator (keeps CRDs and node data; crds.keep, the default).
-# A release still on a chart up to 1.2.0 deletes the CRDs and every LynqHub,
-# LynqForm and LynqNode instead: upgrade it first (see the warning below).
-helm uninstall lynq --namespace lynq-system
-# lynq-system stays (Helm does not delete the namespace); remove it when nothing else lives there:
-# kubectl delete namespace lynq-system
-# The webhook certificate's Secret stays too (lynq-webhook-cert, or with cert-manager
-# lynq-serving-cert). A later install reuses lynq-webhook-cert.
-# or, for a Kustomize install: kubectl delete -k lynq/
+オペレーターが動いているうちに CRD を削除します。Lynq が `deletionPolicy: Delete` で作成したリソースも削除され、`Retain` のリソースは残ります。オペレーターがないと、フックの有無にかかわらず、LynqNode にファイナライザーが残り、削除が終わりません。
 
-# Remove CRDs — this deletes all LynqHub, LynqForm, and LynqNode resources
-make uninstall
-# or: kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
+```bash
+kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
+# or, from a checkout: make uninstall
 ```
 
-<Callout type="warn" title="CRD を削除すると、データも失われます">
+続いて、オペレーターを削除します。`helm uninstall` は `lynq-system` Namespace を残します。Kustomize と `make` のコマンドは、この Namespace を、`Retain` のリソースも含めて中身ごと削除します。
 
-CRD を削除すると、LynqHub、LynqForm、LynqNode がすべて削除されます。`make uninstall` と `kubectl delete -k` は、どちらも CRD を削除します。実行する前に、LynqHub と LynqForm のマニフェストをバックアップしてください。
+```bash
+helm uninstall lynq --namespace lynq-system
+# or, for a Kustomize install: kubectl delete -k lynq/ --ignore-not-found
+# or, from a checkout: make undeploy ignore-not-found=true
+```
 
-1.2.0 以前の Helm チャートは `crds.keep` を無視するため、`helm uninstall` でも CRD が削除されます。それより新しいチャートでも、CRD が残るのは、リリースをそのチャートにアップグレードした後だけです。
-
-</Callout>
+オペレーターを先に削除したために CRD が `Terminating` のまま止まっている場合は、オペレーターを再びインストールしてください。CRD の削除が終わったら、もう一度オペレーターを削除します。
 
 ## インストールのトラブルシューティング [#troubleshooting-installation]
 

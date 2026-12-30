@@ -288,7 +288,11 @@ export function RadialClusterView({
 
   // ── D3 enter / update / exit render ─────
   useEffect(() => {
-    if (!layoutResult || !gRef.current) return
+    if (!gRef.current) return
+    if (!layoutResult) {
+      gRef.current.replaceChildren() // the last hub is gone
+      return
+    }
     const { root: layoutNodes, nodeR } = layoutResult
     const reduced = prefersReducedMotion.current
     const g = select(gRef.current)

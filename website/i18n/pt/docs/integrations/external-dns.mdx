@@ -2,7 +2,7 @@
 title: "Integração com o ExternalDNS"
 seoTitle: "Como criar um registro DNS por linha com ExternalDNS"
 description: "Crie e exclua um registro DNS por linha com o ExternalDNS e o Lynq, no Route53, na Cloudflare e em outros provedores."
-source: "55d6801a38c1"
+source: "d949626bbb24"
 ---
 Com o ExternalDNS e o Lynq, cada linha ganha o próprio registro DNS. O Lynq cria um Ingress ou Service com as annotations certas, e o ExternalDNS cria o registro correspondente. Quando o Lynq exclui o Ingress ou Service, o ExternalDNS exclui o registro, desde que rode com `policy=sync`. Com `policy=upsert-only` (usada na instalação com Route53 abaixo), nenhum registro é excluído.
 
@@ -81,25 +81,31 @@ sequenceDiagram
 #### Com o Helm (recomendado) [#using-helm-recommended]
 
 ```bash
-# Add bitnami repo
-helm repo add bitnami https://charts.bitnami.com/bitnami
+# Add the ExternalDNS repo
+helm repo add external-dns https://kubernetes-sigs.github.io/external-dns/
 helm repo update
 
 # Install ExternalDNS for AWS Route53
-helm install external-dns bitnami/external-dns \
+helm install external-dns external-dns/external-dns \
   --namespace kube-system \
-  --set provider=aws \
-  --set aws.zoneType=public \
-  --set domainFilters[0]=example.com \
+  --set provider.name=aws \
+  --set "extraArgs[0]=--aws-zone-type=public" \
+  --set "domainFilters[0]=example.com" \
   --set policy=upsert-only \
   --set txtOwnerId=my-cluster-id
 
 # Or for Cloudflare
-helm install external-dns bitnami/external-dns \
+kubectl create secret generic cloudflare-api-token \
   --namespace kube-system \
-  --set provider=cloudflare \
-  --set cloudflare.apiToken=<your-api-token> \
-  --set domainFilters[0]=example.com
+  --from-literal=token=<your-api-token>
+helm install external-dns external-dns/external-dns \
+  --namespace kube-system \
+  --set provider.name=cloudflare \
+  --set "env[0].name=CF_API_TOKEN" \
+  --set "env[0].valueFrom.secretKeyRef.name=cloudflare-api-token" \
+  --set "env[0].valueFrom.secretKeyRef.key=token" \
+  --set "domainFilters[0]=example.com" \
+  --set policy=upsert-only
 ```
 
 #### Com manifestos [#using-manifests]
@@ -221,8 +227,8 @@ services:
   spec:
     apiVersion: v1
     kind: Service
-    type: LoadBalancer
     spec:
+      type: LoadBalancer
       selector:
         app: "{{ .uid }}"
       ports:
@@ -431,7 +437,7 @@ Resolva o hostname de todos os LynqNodes:
 
 ```bash
 # Get all node hostnames and verify DNS
-kubectl get ingress -l lynq.sh/hub=customer-hub -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\n"}{end}' | while read host; do
+kubectl get ingress -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\n"}{end}' | while read host; do
   ip=$(dig +short $host @8.8.8.8 | head -1)
   if [ -n "$ip" ]; then
     echo "✅ $host → $ip"
@@ -558,7 +564,7 @@ annotations:
 Com `upsert-only`, o ExternalDNS cria e atualiza registros, mas nunca exclui. Os registros de LynqNodes excluídos ficam lá até você removê-los:
 
 ```bash
-helm install external-dns bitnami/external-dns \
+helm install external-dns external-dns/external-dns \
   --set policy=upsert-only
 ```
 

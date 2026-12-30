@@ -503,14 +503,15 @@ git push origin v1.1.0
 # Install CRDs
 make install
 
-# Uninstall CRDs
+# Uninstall CRDs: also deletes every LynqHub, LynqForm, LynqNode and
+# the resources created with deletionPolicy Delete
 make uninstall
 
 # Deploy operator
 make deploy IMG=<image>
 
-# Undeploy operator
-make undeploy
+# Undeploy operator, after make uninstall (also deletes the CRDs and the lynq-system namespace)
+make undeploy ignore-not-found=true
 
 # Run locally
 make run
@@ -736,7 +737,7 @@ Read local operator logs in the terminal running `make run`. For an operator dep
 kubectl logs -n lynq-system -l control-plane=controller-manager -f
 
 # Filter for specific node
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep acme-corp
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep acme-corp
 
 # Follow logs for errors only
 kubectl logs -n lynq-system -l control-plane=controller-manager -f | grep -i error
@@ -1010,7 +1011,7 @@ kubectl logs -n lynq-system -l control-plane=controller-manager
 # Common issues:
 
 # 1. Webhook certificate not issued
-kubectl logs -n lynq-system -l control-plane=controller-manager | grep webhook-cert
+kubectl logs -n lynq-system -l control-plane=controller-manager --tail=-1 | grep webhook-cert
 
 # 2. Image not loaded
 minikube -p lynq image ls | grep lynq

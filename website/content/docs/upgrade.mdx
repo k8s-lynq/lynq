@@ -34,7 +34,7 @@ If you upgrade a Helm release with `kubectl apply`, the live objects drift away 
 
 <Callout type="warn" title="Never upgrade by uninstalling and reinstalling">
 
-The CRDs are part of the install in both methods. `kubectl delete -k` and `make undeploy` delete them, and so does `helm uninstall` with a chart up to 1.2.0. Deleting a CRD deletes every LynqHub, LynqForm and LynqNode in the cluster. Later charts keep the CRDs on uninstall (`crds.keep`, the default), but only once the release has been upgraded to one. Upgrade in place.
+The CRDs are part of the install in both methods. `kubectl delete -k` and `make undeploy` delete them, and so does `helm uninstall` with a chart up to 1.2.0. Deleting the CRDs deletes every LynqHub, LynqForm and LynqNode in the cluster, and the resources Lynq created with `deletionPolicy: Delete`, the default. Later charts keep the CRDs on uninstall (`crds.keep`, the default), but only once the release has been upgraded to one. Upgrade in place.
 
 </Callout>
 

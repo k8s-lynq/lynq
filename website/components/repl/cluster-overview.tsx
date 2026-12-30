@@ -103,10 +103,8 @@ export function workloadPhase(group: WorkloadGroup, apps: ObservedWorkloads['app
   if (group.lifecycle?.stage === 'failed') return 'Failed';
   if (group.lifecycle?.action === 'delete') return 'Removing';
   if (group.pods.some((pod) => pod.phase === 'Terminating')) return 'Removing';
-  if (group.blocked) {
-    if (!showUnprovisioned(group)) return 'Removing';
-    return group.plan && isRenderDegraded(group.plan) ? 'Degraded' : 'Not provisioned';
-  }
+  if (group.plan && isRenderDegraded(group.plan)) return 'Degraded';
+  if (group.blocked) return showUnprovisioned(group) ? 'Not provisioned' : 'Removing';
   if (group.pods.some((pod) => pod.phase === 'Failed')) return 'Failed';
   const app = group.namespace === CUSTOMER_NAMESPACE && (group.deployments.length || group.plan) ? apps[group.name] : undefined;
   if (app) return app.phase[0].toUpperCase() + app.phase.slice(1);
@@ -151,6 +149,20 @@ function manifestStatus(item: RenderedObject) {
   if (item.error) return { text: 'Render failed', tone: 'border-status-failed/55 bg-status-failed/5 text-[color-mix(in_srgb,var(--lynq-status-failed)_72%,var(--lynq-foreground))]' };
   return undefined;
 }
+
+/** A resource that fails to render has no namespace of its own: it is the LynqNode's. */
+const liveResource = (group: WorkloadGroup, { kind, name, namespace }: RenderedObject) =>
+  (kind === 'Deployment' ? group.deployments : kind === 'Service' ? group.services : kind === 'ConfigMap' ? group.configMaps : [])
+    .find((live) => live.name === name && live.namespace === (namespace || group.namespace));
+
+/** The rendered object of a live resource that now fails to render or is skipped: it still runs as last applied. */
+const failedPlan = (group: WorkloadGroup, live: { name: string; namespace: string }) =>
+  group.plan?.objects.find((item) => manifestStatus(item) && liveResource(group, item) === live);
+
+const liveKey = (group: WorkloadGroup, kind: string, live: { name: string; namespace: string; uid?: string }) => {
+  const failed = failedPlan(group, live);
+  return failed && group.plan ? planObjectKey(group.plan, failed) : anchorKey(kind, live);
+};
 
 export type MapSelection = { group: WorkloadGroup; anchor?: string };
 export type RouteSignal = { service: string; pod: string; sequence: number };
@@ -236,16 +248,16 @@ export function ClusterOverview({ observed, groups, highlighted, anchor, onSelec
   const focus = new Set<string>();
   const focusedGroup = groups.find(({ key }) => key === highlighted);
   const hasPlannedCard = (group: WorkloadGroup, item: RenderedObject) =>
-    showUnprovisioned(group) || !!group.plannedOnly?.[item.id];
+    showUnprovisioned(group) || !!group.plannedOnly?.[item.id] && !liveResource(group, item);
 
   const groupAnchors = (group: WorkloadGroup) => {
     const plan = group.plan;
     return [
       ...(plan ? [logicalNodeKey(plan)] : []),
       ...(plan ? plan.objects.filter((item) => hasPlannedCard(group, item)).map((item) => planObjectKey(plan, item)) : []),
-      ...group.configMaps.map((config) => anchorKey('ConfigMap', config)),
-      ...group.deployments.map((deployment) => anchorKey('Deployment', deployment)),
-      ...group.services.map((service) => anchorKey('Service', service)),
+      ...group.configMaps.map((config) => liveKey(group, 'ConfigMap', config)),
+      ...group.deployments.map((deployment) => liveKey(group, 'Deployment', deployment)),
+      ...group.services.map((service) => liveKey(group, 'Service', service)),
       ...group.pods.map((pod) => anchorKey('Pod', pod)),
     ];
   };
@@ -260,10 +272,8 @@ export function ClusterOverview({ observed, groups, highlighted, anchor, onSelec
       const observedPlan = group.lifecycle?.action === 'delete' ? group.lifecycle.node : plan;
       const keys = new Map<string, string>();
       for (const item of observedPlan.objects) {
-        const groupResources = item.kind === 'Deployment' ? group.deployments : item.kind === 'Service' ? group.services :
-          item.kind === 'ConfigMap' ? group.configMaps : [];
-        const observed = groupResources.find(({ name, namespace }) => name === item.name && namespace === item.namespace);
-        if (observed) keys.set(item.id, anchorKey(item.kind, observed));
+        const observed = liveResource(group, item);
+        if (observed) keys.set(item.id, liveKey(group, item.kind, observed));
         else if (hasPlannedCard(group, item)) keys.set(item.id, planObjectKey(plan, item));
       }
       for (const item of observedPlan.objects) {
@@ -281,7 +291,7 @@ export function ClusterOverview({ observed, groups, highlighted, anchor, onSelec
       }
     }
     for (const deployment of group.deployments) {
-      const id = anchorKey('Deployment', deployment);
+      const id = liveKey(group, 'Deployment', deployment);
       for (const pod of group.pods) {
         if (pod.owner && group.replicasets.some((set) => set.uid === pod.owner && set.owner === deployment.uid)) {
           edges.push({ from: id, to: anchorKey('Pod', pod), kind: 'owner', sourceLogicalNode, revision: `${pod.node ?? ''}:${pod.phase}:${pod.ready}` });
@@ -295,7 +305,7 @@ export function ClusterOverview({ observed, groups, highlighted, anchor, onSelec
         if (!pod || !endpoint.uid || seen.has(endpoint.uid)) continue;
         seen.add(endpoint.uid);
         edges.push({
-          from: anchorKey('Service', service), to: anchorKey('Pod', pod), kind: 'route', sourceLogicalNode, revision: endpoint.uid,
+          from: liveKey(group, 'Service', service), to: anchorKey('Pod', pod), kind: 'route', sourceLogicalNode, revision: endpoint.uid,
           request: routeSignal?.service === service.name && routeSignal.pod === pod.name ? routeSignal.sequence : undefined,
         });
       }
@@ -318,23 +328,25 @@ export function ClusterOverview({ observed, groups, highlighted, anchor, onSelec
   }
 
   function resource(group: WorkloadGroup, kind: 'ConfigMap' | 'Deployment' | 'Service' | 'Pod', item: RuntimeConfigMap | RuntimeDeployment | RuntimeService | RuntimePod) {
-    const id = anchorKey(kind, item);
+    const id = liveKey(group, kind, item);
     const chosen = focus.has(id);
     const select = () => onSelect({ group, anchor: id });
     const status = kind === 'Deployment' && 'replicas' in item ? ui('{count} ready', { count: `${item.ready}/${item.replicas}` }) :
       kind === 'Service' && 'readyEndpoints' in item ? ui(item.readyEndpoints === 1 ? '1 endpoint' : '{count} endpoints', { count: item.readyEndpoints }) :
         'phase' in item ? `${item.phase} · ${item.ready}/${item.total}` : ui('Applied');
     const active = group.lifecycle?.resource === kind ? group.lifecycle.stage : undefined;
-    const metric = active === 'applying' ? ui('Applying') : active === 'deleting' ? ui('Deleting') : kind === 'Service' && 'readyEndpoints' in item ? ui('{count} ready', { count: item.readyEndpoints }) :
+    const failed = failedPlan(group, item);
+    const issue = failed && manifestStatus(failed);
+    const metric = issue ? ui(issue.text) : active === 'applying' ? ui('Applying') : active === 'deleting' ? ui('Deleting') : kind === 'Service' && 'readyEndpoints' in item ? ui('{count} ready', { count: item.readyEndpoints }) :
       kind === 'Pod' && 'phase' in item ? item.phase === 'Running' ? ui('{count} ready', { count: `${item.ready}/${item.total}` }) : item.phase : status;
     const Icon = kind === 'Deployment' ? Blocks : kind === 'Service' ? Network : Box;
     const variant = kind === 'Deployment' ? 'border-kind-hub/45 bg-lynq-surface text-kind-hub' :
       kind === 'Service' ? 'border-lynq-primary/40 bg-lynq-surface text-lynq-primary' : 'border-lynq-border bg-lynq-surface text-lynq-fg';
     return (
       <button type="button" key={id} data-topology-anchor={id} data-placement={kind === 'Pod' ? item.name : undefined}
-        data-related={chosen} aria-label={`${kind} ${item.name}, ${active === 'applying' || active === 'deleting' ? metric : status}`} aria-pressed={chosen}
+        data-related={chosen} aria-label={`${kind} ${item.name}, ${issue || active === 'applying' || active === 'deleting' ? metric : status}`} aria-pressed={chosen}
         onFocus={(event) => activateOnKeyboard(event, select)} onClick={select} title={item.name}
-        className={`${tile} ${variant} ${pinned(chosen, focus.size > 0)} ${kind === 'Service' && !group.plan ? 'ml-2 w-[calc(100%_-_0.5rem)]' : 'w-full'}`}>
+        className={`${tile} ${issue?.tone ?? variant} ${pinned(chosen, focus.size > 0)} ${kind === 'Service' && !group.plan ? 'ml-2 w-[calc(100%_-_0.5rem)]' : 'w-full'}`}>
         <span className="min-w-0 text-[9.5px] font-semibold tracking-tight sm:text-[10px]">{kind === 'Pod' ? `Pod · ${item.name.split('-').at(-1)}` : kind}</span>
         <span className="flex min-w-0 items-center gap-0.5 break-words text-[10px] leading-4 tabular-nums text-lynq-muted">
           <Icon size={10} aria-hidden className="hidden shrink-0 sm:block" />{metric}

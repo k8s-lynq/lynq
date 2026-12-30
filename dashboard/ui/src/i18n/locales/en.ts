@@ -196,7 +196,7 @@ const en = {
 
     resourcesFailed: "{{count}} resource(s) failed",
     checkConditionsTab:
-      "Check the Conditions tab for error details. Failed resources are not included in the applied resources list.",
+      "The list above includes failed resources. The events of this LynqNode say which ones and why: kubectl describe lynqnode.",
     noConditionsReported: "No conditions reported.",
   },
 

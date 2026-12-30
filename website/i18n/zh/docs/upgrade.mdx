@@ -2,7 +2,7 @@
 title: "升级"
 seoTitle: "用 Helm、Kustomize 或 kubectl 升级 Lynq"
 description: "用 Helm、Kustomize 或 kubectl 升级 Lynq：升级步骤、前后要检查的内容、回滚方法，以及各版本的变化。"
-source: "e8bbbd8fc2a4"
+source: "8ff8edf67d92"
 ---
 升级会替换两样东西：三个 CRD 和控制器的 Deployment。LynqHub、LynqForm、LynqNode 以及 LynqNode 创建的资源都原样保留，由新控制器接手并调谐。大多数资源的 `lynq.sh/applied-hash` 仍然一致，所以不用重新应用。
 
@@ -35,7 +35,7 @@ source: "e8bbbd8fc2a4"
 
 <Callout type="warn" title="不要靠卸载重装来升级">
 
-两种方式都会安装 CRD。`kubectl delete -k` 和 `make undeploy` 会删除 CRD，1.2.0 及更早版本 Chart 的 `helm uninstall` 也会。CRD 一删，集群里所有 LynqHub、LynqForm 和 LynqNode 都会被删除。后续版本的 Chart 在卸载时会保留 CRD（`crds.keep`，默认开启），但前提是 release 已经升级到这些版本。请始终原地升级。
+两种方式都会安装 CRD。`kubectl delete -k` 和 `make undeploy` 会删除 CRD，1.2.0 及更早版本 Chart 的 `helm uninstall` 也会。CRD 一删，集群里所有 LynqHub、LynqForm 和 LynqNode，以及 Lynq 以 `deletionPolicy: Delete`（默认值）创建的资源，都会被删除。后续版本的 Chart 在卸载时会保留 CRD（`crds.keep`，默认开启），但前提是 release 已经升级到这些版本。请始终原地升级。
 
 </Callout>
 

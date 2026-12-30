@@ -2,7 +2,7 @@
 title: "アップグレード"
 seoTitle: "Helm、Kustomize、kubectl で Lynq をアップグレードする"
 description: "Helm、Kustomize、kubectl で Lynq をアップグレードする手順です。前後の確認事項、ロールバック、バージョンごとの変更点も説明します。"
-source: "e8bbbd8fc2a4"
+source: "8ff8edf67d92"
 ---
 アップグレードで入れ替わるのは、3つの CRD とコントローラーの Deployment です。LynqHub、LynqForm、LynqNode と、LynqNode が作成したリソースはそのまま残り、新しいコントローラーが引き継いでリコンサイルします。`lynq.sh/applied-hash` が一致するので、ほとんどのリソースは適用し直されません。
 
@@ -35,7 +35,7 @@ Helm のリリースを `kubectl apply` でアップグレードすると、実�
 
 <Callout type="warn" title="アンインストールして入れ直さないでください">
 
-どちらの方法でも、CRD はインストール内容に含まれます。`kubectl delete -k` と `make undeploy` は CRD を削除します。チャート 1.2.0 以前の `helm uninstall` も同じです。CRD を削除すると、クラスター内の LynqHub、LynqForm、LynqNode がすべて削除されます。それより新しいチャートでは、アンインストールしても CRD が残ります（`crds.keep`、デフォルト）。ただし、そうなるのはリリースをそのチャートにアップグレードした後です。アンインストールせず、そのままアップグレードしてください。
+どちらの方法でも、CRD はインストール内容に含まれます。`kubectl delete -k` と `make undeploy` は CRD を削除します。チャート 1.2.0 以前の `helm uninstall` も同じです。CRD を削除すると、クラスター内の LynqHub、LynqForm、LynqNode がすべて削除され、Lynq が `deletionPolicy: Delete`（デフォルト）で作成したリソースも削除されます。それより新しいチャートでは、アンインストールしても CRD が残ります（`crds.keep`、デフォルト）。ただし、そうなるのはリリースをそのチャートにアップグレードした後です。アンインストールせず、そのままアップグレードしてください。
 
 </Callout>
 

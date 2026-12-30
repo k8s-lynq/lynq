@@ -18,7 +18,9 @@ package e2e
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,9 +40,23 @@ var (
 // temporary environment to validate project changes with the purposed to be used in CI jobs.
 // The default setup requires Kind and builds/loads the Manager Docker image locally.
 func TestE2E(t *testing.T) {
+	requireKindCluster(t)
 	RegisterFailHandler(Fail)
 	_, _ = fmt.Fprintf(GinkgoWriter, "Starting lynq-operator integration test suite\n")
 	RunSpecs(t, "e2e suite")
+}
+
+// requireKindCluster keeps the suite off any other cluster: it installs and deletes the operator, its
+// CRDs and namespaces on the current context, and a plain `go test ./...` runs it too.
+func requireKindCluster(t *testing.T) {
+	cluster := os.Getenv("KIND_CLUSTER")
+	if cluster == "" {
+		t.Skip("KIND_CLUSTER is not set: run the suite with make test-e2e")
+	}
+	out, err := exec.Command("kubectl", "config", "current-context").Output()
+	if current := strings.TrimSpace(string(out)); err != nil || current != "kind-"+cluster {
+		t.Fatalf("the current kubectl context is %q, want %q (KIND_CLUSTER=%s)", current, "kind-"+cluster, cluster)
+	}
 }
 
 var _ = BeforeSuite(func() {

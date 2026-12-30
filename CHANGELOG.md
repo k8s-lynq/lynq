@@ -78,6 +78,12 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - When a refresh removes nodes from Topology, the search counter stays within the number of matches, and the tooltip of a removed node closes.
 - The Events tab in Topology says when an object has no events. Before, it was blank if an object of another kind with the same name had events.
 - The Dashboard wraps long names on the LynqHub, LynqForm and LynqNode pages. Before, a long name pushed the status badge out of its card and over the next one.
+- Topology shows a LynqNode under its LynqHub when its LynqForm no longer exists, for example while a delete hook still runs. Before, the LynqNode was not drawn.
+- Topology clears the graph when the last LynqHub is deleted. Before, the deleted objects stayed on the screen.
+- The LynqHub and LynqForm detail pages ignore responses from earlier requests after you navigate to another object.
+- After an upgrade, browsers load the new Dashboard. Before, a browser could keep showing the previous version from its cache.
+- The Dashboard works in a narrow window: the sidebar shrinks to icons. The icon buttons in the sidebar and header, and the search dialog, now have names for screen readers.
+- The LynqNode page no longer says that its resource list leaves out failed resources. It now points to the LynqNode's events, which name the failed resources and the cause.
 
 ### Performance
 - Each LynqHub sync that checks `maxSkew` shares one live LynqNode list across forms. Ready nodes with recorded rollout completion skip live workload checks.

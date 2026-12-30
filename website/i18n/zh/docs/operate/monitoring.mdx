@@ -2,7 +2,7 @@
 title: "监控与可观测性"
 seoTitle: "用 Prometheus 和 Grafana 监控 Lynq"
 description: "为 Lynq 配置 Prometheus 指标、Grafana 仪表盘和结构化日志，并附指标列表、事件参考和告警概览。"
-source: "37066d6ae1a8"
+source: "942f6056f92f"
 ---
 Lynq 在 `:8443/metrics` 提供 23 个 Prometheus 指标，在生命周期状态变化时发出 Kubernetes 事件，还附带一个 Grafana 仪表盘。
 
@@ -28,6 +28,11 @@ kubectl apply -k config/default
 # prometheus.yml
 scrape_configs:
 - job_name: lynq
+  scheme: https
+  authorization:
+    credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+  tls_config:
+    insecure_skip_verify: true  # the metrics certificate is self-signed
   kubernetes_sd_configs:
   - role: pod
     namespaces:
@@ -44,8 +49,16 @@ scrape_configs:
 **测试端点**：
 
 ```bash
+# Allow Prometheus's ServiceAccount to read the metrics. Without this it gets 403
+kubectl create clusterrolebinding prometheus-lynq-metrics \
+  --clusterrole=lynq-metrics-reader \
+  --serviceaccount=<prometheus-namespace>:<prometheus-serviceaccount>
+
+# In another terminal
 kubectl port-forward -n lynq-system deployment/lynq-controller-manager 8443:8443
-curl -k https://localhost:8443/metrics | grep lynqnode_
+
+TOKEN=$(kubectl create token -n <prometheus-namespace> <prometheus-serviceaccount>)
+curl -k -H "Authorization: Bearer $TOKEN" https://localhost:8443/metrics | grep lynqnode_
 ```
 
 **如果看不到指标**，依次检查启动参数、Service 和 ServiceMonitor：
@@ -105,7 +118,7 @@ kubectl get events -A --field-selector involvedObject.kind=LynqNode --sort-by='.
 日志为结构化 JSON：
 
 ```json
-{"level":"info","ts":"2025-01-15T10:30:00Z","msg":"Reconciliation completed","lynqnode":"acme-web","ready":10,"failed":0}
+{"level":"info","ts":"2025-01-15T10:30:00Z","msg":"Reconciliation completed with changes","controller":"lynqnode","namespace":"default","name":"acme-web","changed":1,"ready":10,"failed":0,"conflicted":0}
 ```
 
 ```bash

@@ -2,7 +2,7 @@
 title: "安装"
 seoTitle: "用 Helm 或 Kustomize 在 Kubernetes 上安装 Lynq"
 description: "用 Helm（推荐）、Kustomize 或源码把 Lynq 安装到 Kubernetes 集群。本页还介绍安装后的验证、配置、升级和卸载。"
-source: "9a9954054d60"
+source: "1aafce71f2d8"
 ---
 可以用 Helm、Kustomize 或源码，把 Lynq 安装到生产或预发布集群。想先在本地 kind 集群上试用，见[快速开始](/docs/quickstart)。
 
@@ -153,35 +153,64 @@ kubectl apply -k lynq/   # your overlay pinned to ?ref=v1.3.1 and ghcr.io/k8s-ly
 
 ## 卸载 [#uninstall]
 
-如果 LynqForm 用到了[生命周期钩子](/docs/concepts/lifecycle-hooks)，在 Operator 运行时删除 LynqNode 或 CRD，会触发每个 LynqNode 的 `preDelete` 和 `postDelete` 钩子。LynqNode 和 CRD 要在 Operator 之前删除：Operator 没了以后，不管有没有钩子，LynqNode 上的 finalizer 都会一直留着，无法删除。如果不想在卸载时运行删除钩子，请趁 Operator 还在运行，先给所有 LynqNode 加上标记：
+[只移除 Operator](#remove-only-the-operator)，Lynq 创建的工作负载会继续运行。[全部删除](#delete-everything)则连工作负载一起删除。全部删除需要 Operator 正在运行，所以要先删除 CRD，再移除 Operator。
+
+### 只移除 Operator [#remove-only-the-operator]
+
+CRD、所有 LynqHub、LynqForm 和 LynqNode，以及 Lynq 创建的资源都会保留。重新安装 Lynq 之前，这些资源不再更新，也不再修复。
+
+使用 Helm 时，先确认 Chart 版本（`helm list -n lynq-system`）。1.2.0 及更早版本的 Chart 会忽略 `crds.keep`，卸载这样的 release 会删除 CRD，请先升级。设置了 `crds.keep: false` 的 release 也会删除 CRD，请先改为 `true`。
+
+```bash
+helm uninstall lynq --namespace lynq-system
+```
+
+使用 Kustomize 或从源码安装时，不要运行 `kubectl delete -k lynq/` 或 `make undeploy`，两者都会删除 CRD。下面的命令会保留 CRD 和命名空间（在源码目录中，请把 `lynq/` 换成 `config/default`）：
+
+```bash
+kubectl delete -k lynq/ --dry-run=client -o name \
+  | grep -vE '^(namespace|customresourcedefinition)' \
+  | xargs kubectl delete -n lynq-system
+```
+
+两种方式都会保留 `lynq-system` 命名空间和存放 Webhook 证书的 Secret（`lynq-webhook-cert`，使用 cert-manager 时是 `lynq-serving-cert`）。以后重新安装时会复用 `lynq-webhook-cert`。只有当命名空间里没有任何 LynqHub、LynqForm、LynqNode 和工作负载时，才可以删除命名空间，否则它们会一起被删除。
+
+### 全部删除 [#delete-everything]
+
+<Callout type="warn" title="删除 CRD 会丢失工作负载和数据">
+
+删除 CRD 会连带删除所有 LynqHub、LynqForm 和 LynqNode，以及 Lynq 在所有命名空间中以 `deletionPolicy: Delete`（默认值）创建或接管的资源。`Retain` 的资源会保留。以下三种情况可能丢失数据：
+
+- **`Delete` 的 PersistentVolumeClaim**：除非卷的 `persistentVolumeReclaimPolicy` 是 `Retain`，否则数据也会丢失。
+- **`Delete` 的 Namespace**：其中的所有内容都会被删除，包括 `Retain` 的资源。
+- **管理数据库或存储的 `Delete` 自定义资源**（例如通过 Crossplane）：对应的控制器可能会删除真实的数据库或存储桶及其中的数据。
+
+请先备份 LynqHub 和 LynqForm 的清单。`make uninstall`、`make undeploy` 和 `kubectl delete -k` 也会删除 CRD。
+
+</Callout>
+
+如果 LynqForm 用到了[生命周期钩子](/docs/concepts/lifecycle-hooks)，删除 CRD 会触发每个 LynqNode 的 `preDelete` 和 `postDelete` 钩子。如果不想运行这些钩子，请先给所有 LynqNode 加上这个注解：
 
 ```bash
 kubectl annotate lynqnodes --all -A lynq.sh/skip-hooks=true
 ```
 
-```bash
-# Remove operator (keeps CRDs and node data; crds.keep, the default).
-# A release still on a chart up to 1.2.0 deletes the CRDs and every LynqHub,
-# LynqForm and LynqNode instead: upgrade it first (see the warning below).
-helm uninstall lynq --namespace lynq-system
-# lynq-system stays (Helm does not delete the namespace); remove it when nothing else lives there:
-# kubectl delete namespace lynq-system
-# The webhook certificate's Secret stays too (lynq-webhook-cert, or with cert-manager
-# lynq-serving-cert). A later install reuses lynq-webhook-cert.
-# or, for a Kustomize install: kubectl delete -k lynq/
+趁 Operator 还在运行时删除 CRD。Lynq 以 `deletionPolicy: Delete` 创建的资源也会一起删除，`Retain` 的资源会保留。没有 Operator 时，不管有没有钩子，LynqNode 上的 finalizer 都会一直留着，删除无法完成。
 
-# Remove CRDs — this deletes all LynqHub, LynqForm, and LynqNode resources
-make uninstall
-# or: kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
+```bash
+kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
+# or, from a checkout: make uninstall
 ```
 
-<Callout type="warn" title="删除 CRD 会丢失数据">
+然后移除 Operator。`helm uninstall` 会保留 `lynq-system` 命名空间。Kustomize 和 `make` 命令会删除这个命名空间及其中的所有内容，包括 `Retain` 的资源。
 
-删除 CRD 会连带删除所有 LynqHub、LynqForm 和 LynqNode。`make uninstall` 和 `kubectl delete -k` 都会删除 CRD，运行之前请先备份 LynqHub 和 LynqForm 的清单。
+```bash
+helm uninstall lynq --namespace lynq-system
+# or, for a Kustomize install: kubectl delete -k lynq/ --ignore-not-found
+# or, from a checkout: make undeploy ignore-not-found=true
+```
 
-1.2.0 及更早版本的 Helm Chart 不理会 `crds.keep`，对这样的 release 执行 `helm uninstall` 也会删除 CRD。后续版本的 Chart 会保留 CRD，前提是 release 已经升级到这些版本。
-
-</Callout>
+如果因为先移除了 Operator，CRD 一直停在 `Terminating`，请重新安装 Operator。等 CRD 删除完成后，再移除 Operator。
 
 ## 安装问题排查 [#troubleshooting-installation]
 
