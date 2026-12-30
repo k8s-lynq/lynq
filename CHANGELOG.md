@@ -49,6 +49,8 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - With `skipOnDependencyFailure: false`, a resource waits for dependencies that are still progressing, even when another dependency has failed.
 - Resources without `nameTemplate` are tracked by their rendered `metadata.name` so Lynq can clean them up when removed.
 - Lynq uses the recorded API version to clean up removed raw manifests.
+- A PostgreSQL LynqHub reports `Ready=False` when the server stops answering during a query. Before, its sync waited without a limit and could hold up the other LynqHubs.
+- A StatefulSet with `updateStrategy: OnDelete` becomes Ready again once all its Pods run the new template.
 - In local mode, the Dashboard accepts only loopback Host headers. Requests that change state require JSON and an Origin matching the request URL when the header is present.
 - The Dashboard Ingress documentation now requires an authenticating proxy such as oauth2-proxy before exposure. The Dashboard has no built-in authentication.
 - `make run` sets `ENABLE_WEBHOOKS=false` so the manager starts locally without a webhook certificate. The Helm chart rejects `webhook.enabled=false` before deployment.
