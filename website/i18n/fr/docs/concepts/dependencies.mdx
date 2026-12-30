@@ -171,7 +171,7 @@ statefulSets:
     dependIds: ["data-pvc"]  # Applied after the PVC
 ```
 
-De nombreuses StorageClasses utilisent `volumeBindingMode: WaitForFirstConsumer` : un PVC reste `Pending` tant qu’aucun pod ne l’utilise. Avec la valeur par défaut `waitForReady: true`, le StatefulSet attendrait le PVC et le PVC attendrait le pod du StatefulSet, jusqu’à ce que le PVC dépasse son délai et que le StatefulSet soit ignoré.
+De nombreuses StorageClasses utilisent `volumeBindingMode: WaitForFirstConsumer` : un PVC reste `Pending` tant qu’aucun pod ne l’utilise. Avec la valeur par défaut `waitForReady: true`, le StatefulSet attendrait le PVC et le PVC attendrait le pod du StatefulSet, jusqu’à ce que le PVC dépasse son délai et que le StatefulSet soit ignoré.
 
 ## Attendre qu’une ressource soit prête [#readiness-gates]
 

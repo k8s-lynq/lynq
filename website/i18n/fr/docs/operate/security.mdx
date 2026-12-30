@@ -239,7 +239,7 @@ Environ 10 minutes pour appliquer le template d’isolation complet. Un nouveau
 
 - Un CNI qui applique les NetworkPolicies (Calico, Cilium, Weave Net ou équivalent). Flannel ne les applique pas par défaut.
 - Le RBAC de l’opérateur doit autoriser `create` et `delete` sur `namespaces`, et tous les verbes sur `networkpolicies`. C’est le cas du `config/rbac/role.yaml` par défaut.
-- Les templates ci-dessous appliquent un ResourceQuota sous forme de manifeste brut, et le rôle par défaut ne donne aucun droit sur ce type. Accordez ces droits avant d’appliquer les templates :
+- Les templates ci-dessous appliquent un ResourceQuota sous forme de manifeste brut, et le rôle par défaut ne donne aucun droit sur ce type. Accordez ces droits avant d’appliquer les templates :
 
 ```bash
 kubectl create clusterrole lynq-resourcequotas \

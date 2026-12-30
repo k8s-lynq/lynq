@@ -228,7 +228,7 @@ Comparez les compteurs `READY` et `FAILED` de chaque LynqHub avec leurs valeurs 
 
 De 1.3.0 à 1.2.1, cert-manager doit de nouveau tourner. Les écritures de LynqHubs et de LynqForms peuvent être rejetées jusqu’à ce qu’il ait remis sa CA en place.
 
-Avant de revenir à la version 1.3.1 ou à une version antérieure depuis une version plus récente, ajoutez à chaque ressource qui n’en a pas un `nameTemplate` qui produit son nom actuel. L’ancienne version n’enregistre pas le nom de ces ressources : elle les supprime une fois, puis les recrée. Pour un PersistentVolumeClaim, les données sont perdues aussi.
+Avant de revenir à la version 1.3.1 ou à une version antérieure depuis une version plus récente, ajoutez à chaque ressource qui n’en a pas un `nameTemplate` qui produit son nom actuel. L’ancienne version n’enregistre pas le nom de ces ressources : elle les supprime une fois, puis les recrée. Pour un PersistentVolumeClaim, les données sont perdues aussi.
 
 Avant de revenir en deçà d’une release qui a ajouté des champs aux CRD, retirez ce que l’ancienne version ne sait pas lire.
 
