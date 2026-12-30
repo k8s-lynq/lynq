@@ -2,7 +2,7 @@
 title: "Montée de version"
 seoTitle: "Montée de version de Lynq avec Helm, Kustomize ou kubectl"
 description: "Montée de version de Lynq avec Helm, Kustomize ou kubectl : les étapes, les vérifications avant et après, le retour arrière et ce qui change selon la version."
-source: "e8bbbd8fc2a4"
+source: "8ff8edf67d92"
 ---
 Une montée de version remplace deux choses : les trois CRD et le Deployment du contrôleur. Vos LynqHubs, LynqForms et LynqNodes restent en place, tout comme les ressources créées par les LynqNodes. Le nouveau contrôleur les reprend et les réconcilie. La plupart n’ont pas à être réappliquées, car leur `lynq.sh/applied-hash` correspond toujours.
 
@@ -35,7 +35,7 @@ Si vous mettez à jour une release Helm avec `kubectl apply`, les objets du clus
 
 <Callout type="warn" title="Ne désinstallez jamais pour réinstaller">
 
-Avec les deux méthodes, les CRD font partie de l’installation. `kubectl delete -k` et `make undeploy` les suppriment, et `helm uninstall` aussi avec un chart jusqu’à 1.2.0. Or supprimer une CRD supprime tous les LynqHubs, LynqForms et LynqNodes du cluster. Les charts suivants conservent les CRD à la désinstallation (`crds.keep`, par défaut), mais seulement une fois la release passée à l’un d’eux. Montez toujours de version sur place.
+Avec les deux méthodes, les CRD font partie de l’installation. `kubectl delete -k` et `make undeploy` les suppriment, et `helm uninstall` aussi avec un chart jusqu’à 1.2.0. Or supprimer les CRD supprime tous les LynqHubs, LynqForms et LynqNodes du cluster, ainsi que les ressources créées par Lynq avec `deletionPolicy: Delete`, la valeur par défaut. Les charts suivants conservent les CRD à la désinstallation (`crds.keep`, par défaut), mais seulement une fois la release passée à l’un d’eux. Montez toujours de version sur place.
 
 </Callout>
 

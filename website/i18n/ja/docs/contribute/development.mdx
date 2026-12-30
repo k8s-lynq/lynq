@@ -2,7 +2,7 @@
 title: "開発ガイド"
 seoTitle: "Lynq をローカルでビルド・テストする"
 description: "Lynq を手元でビルドし、テストする手順。必要なツール、ローカルクラスター、make ターゲット、Kind での E2E テスト。"
-source: "ced0fd00e405"
+source: "2696b39e610c"
 ---
 Lynq は、手元のマシンで `make` を使ってビルドし、ローカルクラスターでテストします。E2E スイートを実行すると、専用の Kind クラスターが自動で作られます。
 
@@ -504,14 +504,15 @@ git push origin v1.1.0
 # Install CRDs
 make install
 
-# Uninstall CRDs
+# Uninstall CRDs: also deletes every LynqHub, LynqForm, LynqNode and
+# the resources created with deletionPolicy Delete
 make uninstall
 
 # Deploy operator
 make deploy IMG=<image>
 
-# Undeploy operator
-make undeploy
+# Undeploy operator, after make uninstall (also deletes the CRDs and the lynq-system namespace)
+make undeploy ignore-not-found=true
 
 # Run locally
 make run

@@ -2,7 +2,7 @@
 title: "업그레이드"
 seoTitle: "Helm, Kustomize, kubectl로 Lynq 업그레이드하기"
 description: "Helm, Kustomize, kubectl로 Lynq를 업그레이드합니다. 절차와 전후 확인 사항, 롤백 방법, 버전별로 달라지는 점을 설명합니다."
-source: "e8bbbd8fc2a4"
+source: "8ff8edf67d92"
 ---
 업그레이드하면 CRD 3개와 컨트롤러 Deployment가 교체됩니다. LynqHub, LynqForm, LynqNode와 LynqNode가 만든 리소스는 그대로 남습니다. 새 컨트롤러는 이들을 이어받아 reconcile합니다. 대부분은 `lynq.sh/applied-hash`가 여전히 일치하므로 다시 적용하지 않습니다.
 
@@ -35,7 +35,7 @@ Helm 릴리스를 `kubectl apply`로 업그레이드하면 클러스터의 오�
 
 <Callout type="warn" title="제거했다가 다시 설치하는 방식으로 업그레이드하지 마세요">
 
-어느 방법으로 설치하든 CRD가 포함됩니다. `kubectl delete -k`와 `make undeploy`를 실행하면 CRD도 삭제됩니다. 1.2.0 이하의 차트에서는 `helm uninstall`도 마찬가지입니다. CRD를 삭제하면 클러스터의 LynqHub, LynqForm, LynqNode가 모두 삭제됩니다. 그 이후의 차트는 제거할 때 CRD를 남겨 두지만(`crds.keep`, 기본값), 릴리스를 그 버전으로 한 번 업그레이드한 다음부터입니다. 제거하지 말고 설치된 상태 그대로 업그레이드하세요.
+어느 방법으로 설치하든 CRD가 포함됩니다. `kubectl delete -k`와 `make undeploy`를 실행하면 CRD도 삭제됩니다. 1.2.0 이하의 차트에서는 `helm uninstall`도 마찬가지입니다. CRD를 삭제하면 클러스터의 LynqHub, LynqForm, LynqNode가 모두 삭제되고, Lynq가 `deletionPolicy: Delete`(기본값)로 만든 리소스도 삭제됩니다. 그 이후의 차트는 제거할 때 CRD를 남겨 두지만(`crds.keep`, 기본값), 릴리스를 그 버전으로 한 번 업그레이드한 다음부터입니다. 제거하지 말고 설치된 상태 그대로 업그레이드하세요.
 
 </Callout>
 

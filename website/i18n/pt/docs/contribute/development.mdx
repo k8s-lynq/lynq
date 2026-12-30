@@ -2,7 +2,7 @@
 title: "Guia de desenvolvimento"
 seoTitle: "Build e testes do Lynq na sua máquina"
 description: "Build e testes do Lynq na sua máquina: pré-requisitos, cluster local, targets do make e testes E2E no Kind."
-source: "ced0fd00e405"
+source: "2696b39e610c"
 ---
 Faça o build e os testes do Lynq na sua máquina com `make`, usando um cluster local. A suíte E2E cria o próprio cluster Kind.
 
@@ -504,14 +504,15 @@ git push origin v1.1.0
 # Install CRDs
 make install
 
-# Uninstall CRDs
+# Uninstall CRDs: also deletes every LynqHub, LynqForm, LynqNode and
+# the resources created with deletionPolicy Delete
 make uninstall
 
 # Deploy operator
 make deploy IMG=<image>
 
-# Undeploy operator
-make undeploy
+# Undeploy operator, after make uninstall (also deletes the CRDs and the lynq-system namespace)
+make undeploy ignore-not-found=true
 
 # Run locally
 make run

@@ -68,29 +68,33 @@ helm install lynq lynq/lynq \
 
 ## Uninstallation
 
-To delete every LynqHub, LynqForm and LynqNode too, delete the CRDs **first**, while the operator
-runs. It cleans up what they created and removes their finalizers; without it the deletion never
-finishes. (If that happened, install the chart again: the operator finishes the deletion.)
-
-```bash
-kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
-```
-
-Then, or to remove only the operator:
+To remove only the operator:
 
 ```bash
 helm uninstall lynq -n lynq-system
 ```
 
-Without the first step, the CRDs, and every LynqHub, LynqForm and LynqNode, stay: with `crds.keep` (the default) they
-carry `helm.sh/resource-policy: keep`, and `helm uninstall` lists them as kept. A later
-`helm install` takes them over again.
+The CRDs, every LynqHub, LynqForm and LynqNode, and the workloads Lynq created stay: with
+`crds.keep` (the default) the CRDs carry `helm.sh/resource-policy: keep`, and `helm uninstall`
+lists them as kept. A later `helm install` takes them over again.
 
 **Charts up to 1.2.0 delete them.** Those charts ignored `crds.keep`, so `helm uninstall` of a
-release still on one deletes the CRDs and every LynqHub, LynqForm and LynqNode. Upgrade the release
-to a later chart first: the policy takes effect once a release has been upgraded to a chart that
-sets it. Back up your LynqHubs and LynqForms either way
-(`kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml`).
+release still on one deletes the CRDs. Upgrade the release to a later chart first: the policy takes
+effect once a release has been upgraded to a chart that sets it. Back up your LynqHubs and LynqForms
+either way (`kubectl get lynqhubs,lynqforms -A -o yaml > lynq-backup.yaml`).
+
+To delete everything, delete the CRDs **before** you remove the operator. This also deletes the
+resources Lynq created with `deletionPolicy: Delete` (the default), including PersistentVolumeClaims
+and usually their data, and custom resources that manage a database (for example Crossplane). Those
+with `Retain` stay, unless they are in a Namespace that is deleted.
+See [Uninstall](https://lynq.sh/docs/install#delete-everything) first.
+
+```bash
+kubectl delete crd lynqhubs.operator.lynq.sh lynqforms.operator.lynq.sh lynqnodes.operator.lynq.sh
+```
+
+If the CRDs hang in `Terminating` because the operator was removed first, install the chart again:
+the operator finishes the deletion.
 
 ## Upgrading
 
