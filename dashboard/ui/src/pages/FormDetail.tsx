@@ -205,24 +205,28 @@ export function FormDetail() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const fetchData = async () => {
-    if (!name) return
-    setLoading(true)
-    setError(null)
-    try {
-      const data = await formApi.getDetails(name, namespace)
-      setDetails(data)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('forms.errorLoadingForm'))
-    } finally {
-      setLoading(false)
-    }
-  }
+  const [refreshCount, setRefreshCount] = useState(0)
 
   useEffect(() => {
-    fetchData()
+    // An answer for the page left meanwhile must not replace this one's.
+    let stale = false
+    const fetchData = async () => {
+      if (!name) return
+      setLoading(true)
+      setError(null)
+      try {
+        const data = await formApi.getDetails(name, namespace)
+        if (!stale) setDetails(data)
+      } catch (err) {
+        if (!stale) setError(err instanceof Error ? err.message : t('forms.errorLoadingForm'))
+      } finally {
+        if (!stale) setLoading(false)
+      }
+    }
+    void fetchData()
+    return () => { stale = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, namespace])
+  }, [name, namespace, refreshCount])
 
   if (loading) {
     return (
@@ -290,7 +294,7 @@ export function FormDetail() {
             <p className="text-muted-foreground wrap-anywhere">{form.metadata.namespace}</p>
           </div>
         </div>
-        <Button variant="outline" size="sm" onClick={fetchData} disabled={loading}>
+        <Button variant="outline" size="sm" onClick={() => setRefreshCount((count) => count + 1)} disabled={loading}>
           <IconRefresh size={16} className={`mr-2 ${loading ? 'animate-spin' : ''}`} />
           {t('common.refresh')}
         </Button>

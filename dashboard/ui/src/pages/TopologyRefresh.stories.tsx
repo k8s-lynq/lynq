@@ -85,6 +85,26 @@ export const TooltipOfARemovedNode: Story = {
   },
 }
 
+function LastHubDeleted() {
+  const [data, setData] = useState(() => topologyOf(2))
+  return (
+    <>
+      <RadialClusterView data={data} width={600} height={500} onNodeClick={() => undefined} />
+      <button onClick={() => setData({ nodes: [], edges: [] })}>Change</button>
+    </>
+  )
+}
+
+export const NothingLeftAfterTheLastHub: Story = {
+  render: () => <LastHubDeleted />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByRole('button', { name: 'node customer-1' })
+    await userEvent.click(canvas.getByRole('button', { name: 'Change' }))
+    await waitFor(() => expect(canvas.queryByRole('button', { name: 'node customer-1' })).toBeNull())
+  },
+}
+
 // So many nodes that the layout is as large as before: only the view changes.
 export const CenteredAfterAResize: Story = {
   render: () => <Shrinking from={{ count: 300, width: 1000 }} to={{ count: 300, width: 600 }} />,
