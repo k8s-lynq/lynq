@@ -76,6 +76,7 @@ All notable changes to Lynq. Each release lists what an operator running Lynq wi
 - Topology centers and fits the graph again whenever the window size changes. Before, the graph could stay off center, for example when only the width changed.
 - When a refresh removes nodes from Topology, the search counter stays within the number of matches, and the tooltip of a removed node closes.
 - The Events tab in Topology says when an object has no events. Before, it was blank if an object of another kind with the same name had events.
+- The Dashboard wraps long names on the LynqHub, LynqForm and LynqNode pages. Before, a long name pushed the status badge out of its card and over the next one.
 
 ### Performance
 - Each LynqHub sync that checks `maxSkew` shares one live LynqNode list across forms. Ready nodes with recorded rollout completion skip live workload checks.

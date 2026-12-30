@@ -204,5 +204,6 @@
   "The Dashboard loads the resources of a LynqNode that has more than about 80. Before, its limit of 5 Kubernetes requests per second made the request time out.": "LynqNode 的资源超过 80 个左右时，Dashboard 也能加载这些资源。此前每秒最多发送 5 个 Kubernetes 请求，导致加载超时。",
   "Topology centers and fits the graph again whenever the window size changes. Before, the graph could stay off center, for example when only the width changed.": "窗口大小变化后，拓扑视图会重新居中并缩放图形以适应窗口。此前图形可能会一直偏离中心，例如只改变窗口宽度时。",
   "When a refresh removes nodes from Topology, the search counter stays within the number of matches, and the tooltip of a removed node closes.": "刷新后如果有节点从拓扑视图中消失，当前搜索结果的序号不会再超过匹配总数，已消失节点的提示框也会关闭。",
-  "The Events tab in Topology says when an object has no events. Before, it was blank if an object of another kind with the same name had events.": "对象没有事件时，拓扑视图的事件标签页会给出提示。此前，如果另一个同名但类型不同的对象有事件，该标签页会显示为空白。"
+  "The Events tab in Topology says when an object has no events. Before, it was blank if an object of another kind with the same name had events.": "对象没有事件时，拓扑视图的事件标签页会给出提示。此前，如果另一个同名但类型不同的对象有事件，该标签页会显示为空白。",
+  "The Dashboard wraps long names on the LynqHub, LynqForm and LynqNode pages. Before, a long name pushed the status badge out of its card and over the next one.": "在 Dashboard 的 LynqHub、LynqForm 和 LynqNode 页面中，过长的名称会自动换行。此前，名称过长会把状态标签挤出卡片，盖住相邻的卡片。"
 }
