@@ -19,9 +19,14 @@ package datasource
 import (
 	"context"
 	"database/sql"
+	"encoding/binary"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -86,4 +91,77 @@ func TestQueryRowsReportsInactiveUIDsNextToActiveRows(t *testing.T) {
 	require.ElementsMatch(t, []string{"acme", "initech"}, active)
 	require.ElementsMatch(t, []string{"globex", "umbrella"}, result.InactiveUIDs,
 		"the hub tells a deactivated row from a deleted one by these")
+}
+
+// A PostgreSQL server, or a pooler in front of one, can keep the connection open and never answer.
+func TestPostgreSQLStopsWaitingForAServerThatStoppedAnswering(t *testing.T) {
+	for _, silentOn := range []string{";", "SELECT"} {
+		t.Run("no answer to "+silentOn, func(t *testing.T) {
+			t.Parallel()
+			config := Config{Host: "127.0.0.1", Port: servePostgreSQL(t, silentOn), Username: "u", Password: "p", Database: "d", SSLMode: "disable"}
+			done := make(chan error, 1)
+			go func() {
+				ds, err := NewDatasource(SourceTypePostgreSQL, config)
+				if err != nil {
+					done <- err
+					return
+				}
+				defer func() { _ = ds.Close() }()
+				ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+				defer cancel()
+				_, err = ds.QueryRows(ctx, QueryConfig{Table: "nodes", ValueMappings: ValueMappings{UID: "id", Activate: "active"}})
+				done <- err
+			}()
+			select {
+			case err := <-done:
+				require.Error(t, err)
+			case <-time.After(15 * time.Second):
+				t.Fatal("still waiting for the server after the deadline")
+			}
+		})
+	}
+}
+
+// servePostgreSQL logs every client in and answers its queries with no result, except those that
+// start with silentOn.
+func servePostgreSQL(t *testing.T, silentOn string) int32 {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+	serve := func(conn net.Conn) {
+		defer func() { _ = conn.Close() }()
+		read := func(header int) (string, error) {
+			head := make([]byte, header+4)
+			if _, err := io.ReadFull(conn, head); err != nil {
+				return "", err
+			}
+			body := make([]byte, binary.BigEndian.Uint32(head[header:])-4)
+			_, err := io.ReadFull(conn, body)
+			return string(body), err
+		}
+		if _, err := read(0); err != nil {
+			return
+		}
+		_, _ = io.WriteString(conn, "R\x00\x00\x00\x08\x00\x00\x00\x00Z\x00\x00\x00\x05I")
+		for {
+			query, err := read(1)
+			if err != nil {
+				return
+			}
+			if !strings.HasPrefix(query, silentOn) {
+				_, _ = io.WriteString(conn, "I\x00\x00\x00\x04Z\x00\x00\x00\x05I")
+			}
+		}
+	}
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go serve(conn)
+		}
+	}()
+	return int32(listener.Addr().(*net.TCPAddr).Port)
 }

@@ -128,7 +128,8 @@ goes wrong.
 **Datasource** (comments in `internal/datasource/pool.go`, `queryTimeoutFor`, `cmd/main.go`)
 - `datasource.Pool` keeps one datasource per hub. Callers must not close it, and every connection
   setting must be in its fingerprint, or a rotated password is ignored.
-- `queryTimeoutFor` is the only bound on noticing an unreachable database. Keep a deadline.
+- `queryTimeoutFor` is the only bound on noticing an unreachable database. Keep a deadline. `lib/pq`
+  ignores it while it reads, so `postgresDialer` ends the read.
 - The pool is not a `manager.Runnable`: it would close under in-flight reconciles.
 
 **Webhook certificate** (`internal/webhookcert`)
