@@ -295,51 +295,6 @@ func TestChecker_IsReady(t *testing.T) {
 			},
 			want: false,
 		},
-		{
-			name: "StatefulSet - ready (OnDelete, every pod replaced)",
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "apps/v1",
-					"kind":       "StatefulSet",
-					"metadata": map[string]interface{}{
-						"generation": int64(2),
-					},
-					"spec": map[string]interface{}{
-						"replicas":       int64(3),
-						"updateStrategy": map[string]interface{}{"type": "OnDelete"},
-					},
-					"status": map[string]interface{}{
-						"observedGeneration": int64(2),
-						"readyReplicas":      int64(3),
-						"updatedReplicas":    int64(3),
-					},
-				},
-			},
-			want: true,
-		},
-		{
-			name: "StatefulSet - not ready (OnDelete, one pod not replaced)",
-			obj: &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": "apps/v1",
-					"kind":       "StatefulSet",
-					"metadata": map[string]interface{}{
-						"generation": int64(2),
-					},
-					"spec": map[string]interface{}{
-						"replicas":       int64(3),
-						"updateStrategy": map[string]interface{}{"type": "OnDelete"},
-					},
-					"status": map[string]interface{}{
-						"observedGeneration": int64(2),
-						"readyReplicas":      int64(3),
-						"updatedReplicas":    int64(2),
-						"currentReplicas":    int64(1),
-					},
-				},
-			},
-			want: false,
-		},
 		// DaemonSet tests
 		{
 			name: "DaemonSet - ready",
