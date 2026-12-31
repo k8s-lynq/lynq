@@ -5,9 +5,9 @@
 # =============================================================================
 
 # Build arguments
-ARG NODE_VERSION=20
-ARG GO_VERSION=1.25
-ARG ALPINE_VERSION=3.20
+ARG NODE_VERSION=24
+ARG GO_VERSION=1.26
+ARG ALPINE_VERSION=3.23
 
 # -----------------------------------------------------------------------------
 # Stage 1: Build UI (React/Vite)

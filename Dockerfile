@@ -1,7 +1,7 @@
 # Build the manager binary
 # Use BUILDPLATFORM to run Go build natively (not emulated)
 # Go cross-compiles to TARGETARCH, which is much faster than QEMU emulation
-FROM --platform=$BUILDPLATFORM golang:1.24 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.26 AS builder
 ARG TARGETOS
 ARG TARGETARCH
 
