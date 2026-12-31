@@ -2,7 +2,7 @@
 title: "Monitoring und Observability"
 seoTitle: "Lynq mit Prometheus und Grafana überwachen"
 description: "Prometheus-Metriken, Grafana-Dashboard und strukturierte Logs für Lynq einrichten. Mit Metrikkatalog, Events und einem Überblick über die Alerts."
-source: "942f6056f92f"
+source: "4ae1d2e516e6"
 ---
 Lynq stellt unter `:8443/metrics` 23 Prometheus-Metriken bereit, meldet Zustandswechsel im Lebenszyklus als Kubernetes-Events und bringt ein Grafana-Dashboard mit.
 
@@ -10,13 +10,13 @@ Lynq stellt unter `:8443/metrics` 23 Prometheus-Metriken bereit, meldet Zustands
 
 ### Prometheus [#prometheus]
 
-**ServiceMonitor aktivieren** (setzt den Prometheus Operator voraus): Entferne in `config/default/kustomization.yaml` das Kommentarzeichen vor dem Prometheus-Eintrag:
+**ServiceMonitor aktivieren** (setzt den Prometheus Operator voraus). Mit Helm setzt du `monitoring.enabled=true`. Mit Kustomize entfernst du in `config/default/kustomization.yaml` das Kommentarzeichen vor dem Prometheus-Eintrag:
 
 ```yaml
 - ../prometheus   # uncomment this line
 ```
 
-Wende die Konfiguration danach neu an:
+Mit Kustomize wendest du die Konfiguration danach neu an:
 
 ```bash
 kubectl apply -k config/default
@@ -69,7 +69,7 @@ kubectl get deployment -n lynq-system lynq-controller-manager -o yaml | grep met
 # Should show: --metrics-bind-address=:8443 (not "0")
 
 # Check service exists
-kubectl get svc -n lynq-system lynq-controller-manager-metrics-service
+kubectl get svc -n lynq-system | grep metrics-service
 
 # Check ServiceMonitor (if using prometheus-operator)
 kubectl get servicemonitor -n lynq-system

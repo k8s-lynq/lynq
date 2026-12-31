@@ -1,7 +1,7 @@
 ---
 title: "Referência da API do LynqForm"
 description: "Referência do CRD LynqForm: hubId, arrays de recursos, campos do TResource, ordem de dependências, creationPolicy e deletionPolicy."
-source: "71eb8e4af04c"
+source: "7d5e37bdebac"
 ---
 **Kind:** `LynqForm`  
 **Versão da API:** `operator.lynq.sh/v1`  
@@ -80,6 +80,7 @@ creationPolicy: WhenNeeded           # WhenNeeded | Once
 deletionPolicy: Delete               # Delete | Retain
 conflictPolicy: Stuck                # Stuck | Force  (SSA-only — no effect on merge/replace)
 patchStrategy: apply                 # apply | merge | replace
+ignoreFields: []string               # JSONPaths whose live value Lynq keeps after creation
 
 # Optional — readiness
 waitForReady: true                   # Wait for resource ready condition (default: true)
@@ -257,6 +258,7 @@ O webhook de admissão aplica estas regras:
 - Cada `TResource.id` não pode ser vazio e precisa ser único entre todos os recursos e hooks do form
 - `dependIds` só pode apontar para IDs que existem no mesmo form
 - `dependIds` não pode formar ciclos
+- As entradas de `ignoreFields` precisam ser expressões JSONPath válidas
 - `nameTemplate`, `labelsTemplate`, `annotationsTemplate` e `targetNamespace` precisam ser templates válidos do Go e só podem chamar funções definidas. O webhook analisa a sintaxe, então os templates podem usar qualquer variável de `extraValueMappings`. Se a variável faltar na linha, o LynqNode correspondente falha ao renderizar.
 - O `id` de cada hook não pode ser vazio e precisa ser único; o CRD também exige letras minúsculas, dígitos e `-`, com letra ou dígito no começo e no fim e no máximo 40 caracteres
 - A `spec` de cada hook precisa ser um `Job` de `batch/v1` com `spec.template` definido. Um Job que define `metadata.name`, `generateName` ou `namespace` é aceito com um aviso: o Lynq dá o nome ao Job e o roda no namespace do LynqNode
