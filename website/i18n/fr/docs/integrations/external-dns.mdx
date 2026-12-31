@@ -2,7 +2,7 @@
 title: "Intégrer ExternalDNS"
 seoTitle: "Créer un enregistrement DNS par ligne avec ExternalDNS"
 description: "Créez et supprimez un enregistrement DNS par ligne avec ExternalDNS et Lynq, sur Route53, Cloudflare et d’autres fournisseurs."
-source: "d949626bbb24"
+source: "ad20f63a8a33"
 ---
 Associez ExternalDNS à Lynq pour donner à chaque ligne son propre enregistrement DNS. Lynq crée un Ingress ou un Service annoté, et ExternalDNS crée l’enregistrement correspondant. Quand Lynq supprime l’Ingress ou le Service, ExternalDNS supprime l’enregistrement s’il tourne avec `policy=sync`. Avec `policy=upsert-only` (le réglage de l’installation Route53 ci-dessous), aucun enregistrement n’est jamais supprimé.
 
@@ -35,7 +35,7 @@ flowchart LR
 ## Fonctionnement [#how-it-works]
 
 1. **Création du LynqNode** : le contrôleur LynqHub crée un LynqNode pour la ligne.
-2. **Apply des ressources** : le contrôleur LynqNode applique un Ingress ou un Service avec l’annotation `external-dns.alpha.kubernetes.io/hostname`.
+2. **Apply des ressources** : le contrôleur LynqNode applique un Ingress ou un Service avec l’annotation `external-dns.kubernetes.io/hostname`.
 3. **Attribution d’une adresse** : le load balancer ou l’Ingress controller lui donne une adresse IP.
 4. **Synchronisation DNS** : ExternalDNS trouve la ressource annotée et crée l’enregistrement.
 5. **Propagation** : le fournisseur propage l’enregistrement (de quelques secondes à quelques minutes).
@@ -107,6 +107,8 @@ helm install external-dns external-dns/external-dns \
   --set "domainFilters[0]=example.com" \
   --set policy=upsert-only
 ```
+
+L’installation pour Route53 a aussi besoin d’identifiants AWS : donnez au ServiceAccount d’ExternalDNS un rôle IAM autorisé à modifier les enregistrements de votre zone hébergée. La politique IAM se trouve dans [ExternalDNS sur AWS](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/aws.md).
 
 #### Avec des manifestes [#using-manifests]
 
@@ -182,8 +184,8 @@ spec:
   - id: web-ingress
     nameTemplate: "{{ .uid }}-ingress"
     annotationsTemplate:
-      external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
-      external-dns.alpha.kubernetes.io/ttl: "300"
+      external-dns.kubernetes.io/hostname: "{{ .host }}"
+      external-dns.kubernetes.io/ttl: "300"
     spec:
       apiVersion: networking.k8s.io/v1
       kind: Ingress
@@ -205,7 +207,7 @@ spec:
 Ce qui se passe :
 
 1. Lynq crée un Ingress par ligne (par exemple `acme-corp-ingress`).
-2. ExternalDNS trouve l’Ingress grâce à son annotation `external-dns.alpha.kubernetes.io/hostname`.
+2. ExternalDNS trouve l’Ingress grâce à son annotation `external-dns.kubernetes.io/hostname`.
 3. ExternalDNS crée un enregistrement A ou AAAA vers l’IP du load balancer de l’Ingress.
 4. Quand le LynqNode est supprimé, Lynq supprime l’Ingress, et ExternalDNS supprime l’enregistrement s’il tourne avec `policy=sync`.
 
@@ -222,8 +224,8 @@ services:
 - id: lb-service
   nameTemplate: "{{ .uid }}-lb"
   annotationsTemplate:
-    external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
-    external-dns.alpha.kubernetes.io/ttl: "300"
+    external-dns.kubernetes.io/hostname: "{{ .host }}"
+    external-dns.kubernetes.io/ttl: "300"
   spec:
     apiVersion: v1
     kind: Service
@@ -238,33 +240,35 @@ services:
 
 ## Annotations courantes [#common-annotations]
 
+ExternalDNS 0.22 a changé le préfixe de ses annotations : `external-dns.alpha.kubernetes.io/` est devenu `external-dns.kubernetes.io/`. Si vous utilisez une version plus ancienne, mettez l’ancien préfixe dans les exemples de cette page. Par défaut, ExternalDNS ignore les annotations qui portent l’autre préfixe et, avec `policy=sync`, il supprime alors leurs enregistrements. Si vous avez déjà des enregistrements, avant de passer ExternalDNS en 0.22 ou plus, ajoutez `--annotation-prefix=external-dns.alpha.kubernetes.io/` pour garder l’ancien préfixe, ou lisez les [notes de version](https://github.com/kubernetes-sigs/external-dns/releases/tag/v0.22.0).
+
 ### Obligatoire [#required]
 
 | Annotation | Description | Exemple |
 |------------|-------------|---------|
-| `external-dns.alpha.kubernetes.io/hostname` | Nom d’hôte DNS à créer | `node.example.com` |
+| `external-dns.kubernetes.io/hostname` | Nom d’hôte DNS à créer | `node.example.com` |
 
 ### Facultatives [#optional]
 
 | Annotation | Description | Défaut | Exemple |
 |------------|-------------|---------|---------|
-| `external-dns.alpha.kubernetes.io/ttl` | TTL DNS, en secondes | `300` | `600` |
-| `external-dns.alpha.kubernetes.io/target` | Forcer l’IP ou le CNAME cible | Détection automatique | `1.2.3.4` |
-| `external-dns.alpha.kubernetes.io/alias` | Utiliser un alias DNS (AWS Route53) | `false` | `true` |
+| `external-dns.kubernetes.io/ttl` | TTL DNS, en secondes | `300` | `600` |
+| `external-dns.kubernetes.io/target` | Forcer l’IP ou le CNAME cible | Détection automatique | `1.2.3.4` |
+| `external-dns.kubernetes.io/alias` | Utiliser un alias DNS (AWS Route53) | `false` | `true` |
 
 ### Propres à un fournisseur [#provider-specific]
 
 **AWS Route53 :**
 ```yaml
 annotations:
-  external-dns.alpha.kubernetes.io/aws-weight: "100"
-  external-dns.alpha.kubernetes.io/set-identifier: "primary"
+  external-dns.kubernetes.io/aws-weight: "100"
+  external-dns.kubernetes.io/set-identifier: "primary"
 ```
 
 **Cloudflare :**
 ```yaml
 annotations:
-  external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"
+  external-dns.kubernetes.io/cloudflare-proxied: "true"
 ```
 
 ## Plusieurs domaines [#multi-domain-example]
@@ -284,7 +288,7 @@ spec:
     nameTemplate: "{{ .uid }}-ingress"
     annotationsTemplate:
       # Use .host which is auto-extracted from .hostOrUrl
-      external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+      external-dns.kubernetes.io/hostname: "{{ .host }}"
     spec:
       apiVersion: networking.k8s.io/v1
       kind: Ingress
@@ -324,14 +328,14 @@ Après le déploiement, vérifiez les deux côtés :
 
 ```bash
 # 1. Check Ingress has annotation and IP assigned
-kubectl get ingress -l lynq.sh/node=acme-corp-web-app-with-dns
+kubectl get ingress acme-corp-ingress
 
 # Example output:
 # NAME                    CLASS   HOSTS                    ADDRESS       PORTS   AGE
 # acme-corp-ingress       nginx   acme.example.com         10.0.0.50     80      5m
 
 # 2. Verify ExternalDNS annotation is present
-kubectl get ingress acme-corp-ingress -o jsonpath='{.metadata.annotations.external-dns\.alpha\.kubernetes\.io/hostname}'
+kubectl get ingress acme-corp-ingress -o jsonpath='{.metadata.annotations.external-dns\.kubernetes\.io/hostname}'
 # Expected: acme.example.com
 
 # 3. Check ExternalDNS logs for record creation
@@ -339,7 +343,7 @@ kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns --tail=50 | g
 
 # Expected log entries:
 # time="..." level=info msg="Desired change: CREATE acme.example.com A [Id: /hostedzone/Z...]"
-# time="..." level=info msg="Desired change: CREATE acme.example.com TXT [Id: /hostedzone/Z...]"
+# time="..." level=info msg="Desired change: CREATE a-acme.example.com TXT [Id: /hostedzone/Z...]"
 # time="..." level=info msg="Record in target zone: acme.example.com. 300 IN A 10.0.0.50"
 
 # 4. Verify DNS record with dig (global DNS servers)
@@ -349,8 +353,8 @@ dig acme.example.com @8.8.8.8 +short
 dig acme.example.com @1.1.1.1 +short
 # Expected: 10.0.0.50
 
-# 5. Check TXT ownership record
-dig TXT acme.example.com +short
+# 5. Check TXT ownership record (the record type is part of its name)
+dig TXT a-acme.example.com +short
 # Expected: "heritage=external-dns,external-dns/owner=my-cluster-id,..."
 ```
 
@@ -386,7 +390,6 @@ gcloud dns record-sets list --zone=example-zone --filter="name=acme.example.com.
 # Example output:
 # NAME                  TYPE  TTL  DATA
 # acme.example.com.     A     300  10.0.0.50
-# acme.example.com.     TXT   300  "heritage=external-dns..."
 
 # Describe specific record
 gcloud dns record-sets describe acme.example.com. --zone=example-zone --type=A
@@ -511,7 +514,7 @@ done
 
 2. **Vérifiez les enregistrements TXT :**
    ```bash
-   dig TXT <node-domain>
+   dig TXT a-<node-domain>  # cname-<node-domain> for a CNAME record
    ```
    ExternalDNS y note à qui appartient chaque enregistrement. Si le propriétaire ne correspond pas, il ne supprime rien.
 
@@ -524,7 +527,7 @@ done
 1. **Réduisez le TTL :**
    ```yaml
    annotations:
-     external-dns.alpha.kubernetes.io/ttl: "60"  # 1 minute
+     external-dns.kubernetes.io/ttl: "60"  # 1 minute
    ```
 
 2. **Vérifiez la propagation DNS :**
@@ -555,8 +558,8 @@ Réservez une zone DNS aux sous-domaines des lignes :
 
 ```yaml
 annotations:
-  external-dns.alpha.kubernetes.io/ttl: "300"  # 5 minutes (good for production)
-  # external-dns.alpha.kubernetes.io/ttl: "60"  # 1 minute (good for testing)
+  external-dns.kubernetes.io/ttl: "300"  # 5 minutes (good for production)
+  # external-dns.kubernetes.io/ttl: "60"  # 1 minute (good for testing)
 ```
 
 ### 3. Utiliser upsert-only par sécurité [#3-use-policy-upsert-only-for-safety]
@@ -583,7 +586,7 @@ ingresses:
 - id: secure-ingress
   nameTemplate: "{{ .uid }}-ingress"
   annotationsTemplate:
-    external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+    external-dns.kubernetes.io/hostname: "{{ .host }}"
     cert-manager.io/cluster-issuer: "letsencrypt-prod"
   spec:
     apiVersion: networking.k8s.io/v1

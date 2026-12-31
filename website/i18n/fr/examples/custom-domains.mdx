@@ -2,7 +2,7 @@
 title: "Domaines personnalisés"
 seoTitle: "Un domaine personnalisé par client avec Ingress et TLS"
 description: "Un domaine par client, défini dans la base de données : Lynq crée l’Ingress, ExternalDNS crée l’enregistrement DNS et cert-manager émet le certificat TLS."
-source: "954901f8a0e4"
+source: "2ae4614b9f2c"
 ---
 <ExampleStage id="start" />
 
@@ -29,7 +29,7 @@ Installez d’abord cert-manager et ExternalDNS dans votre cluster. Lynq lui-mê
 ```bash
 # Verify both are running before proceeding
 kubectl get pods -n cert-manager
-kubectl get pods -l app.kubernetes.io/name=external-dns
+kubectl get pods -n kube-system -l app.kubernetes.io/name=external-dns
 ```
 
 <ExampleStage id="schema" />
@@ -294,8 +294,8 @@ spec:
         metadata:
           annotations:
             cert-manager.io/cluster-issuer: letsencrypt-prod
-            external-dns.alpha.kubernetes.io/hostname: "{{ .uid }}.yourplatform.com"
-            external-dns.alpha.kubernetes.io/ttl: "300"
+            external-dns.kubernetes.io/hostname: "{{ .uid }}.yourplatform.com"
+            external-dns.kubernetes.io/ttl: "300"
         spec:
           ingressClassName: nginx
           tls:
@@ -324,8 +324,8 @@ spec:
         metadata:
           annotations:
             cert-manager.io/cluster-issuer: letsencrypt-prod
-            external-dns.alpha.kubernetes.io/hostname: "{{ .customDomain }}"
-            external-dns.alpha.kubernetes.io/ttl: "300"
+            external-dns.kubernetes.io/hostname: "{{ .customDomain }}"
+            external-dns.kubernetes.io/ttl: "300"
         spec:
           ingressClassName: nginx
           tls:
