@@ -2,7 +2,7 @@
 title: "Déploiements blue-green"
 seoTitle: "Déploiement blue-green sur Kubernetes via une colonne SQL"
 description: "Un Deployment blue et un green par LynqNode. Une colonne de la base de données règle le sélecteur du Service : un UPDATE bascule le trafic, un autre l’annule."
-source: "46da26a4c1d9"
+source: "80862cefd53b"
 ---
 <ExampleStage id="start" />
 
@@ -414,15 +414,15 @@ Pour revenir en arrière, comptez jusqu’à un intervalle de synchronisation (1
 
 ```bash
 # Service selector follows active_color
-kubectl get svc acme-corp-app -o jsonpath='{.spec.selector.color}'
+kubectl get svc acme-corp-app -n lynq-system -o jsonpath='{.spec.selector.color}'
 # blue
 
 # After switching active_color to green:
-kubectl get svc acme-corp-app -o jsonpath='{.spec.selector.color}'
+kubectl get svc acme-corp-app -n lynq-system -o jsonpath='{.spec.selector.color}'
 # green
 
 # Replica counts reflect active/inactive
-kubectl get deployment -l app=acme-corp
+kubectl get deployment -n lynq-system -l app=acme-corp
 # NAME              READY   REPLICAS
 # acme-corp-blue    1/1     1        ← inactive (scaled down)
 # acme-corp-green   3/3     3        ← active (scaled up)

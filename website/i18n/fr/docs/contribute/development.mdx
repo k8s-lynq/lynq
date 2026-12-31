@@ -2,7 +2,7 @@
 title: "Guide de développement"
 seoTitle: "Compiler et tester Lynq en local"
 description: "Compilez et testez Lynq en local : prérequis, cluster local, cibles make et tests E2E sur Kind."
-source: "8700807ad50e"
+source: "ce0c3ad9490b"
 ---
 Compilez et testez Lynq sur votre machine avec `make`, sur un cluster local. La suite E2E tourne sur un cluster Kind qu’elle crée elle-même.
 
@@ -155,9 +155,9 @@ Lynq a trois sortes de tests :
 |-----------|-------------|-------|----------|
 | **Unitaire** | fake client | Secondes | Logique, TDD |
 | **Intégration** | envtest | De quelques secondes à quelques minutes | Comportement des contrôleurs |
-| **E2E** | Cluster Kind | Minutes | Scénarios réels, politiques |
+| **E2E** | Cluster Kind | Minutes | Scénarios réels |
 
-Écrivez un test E2E pour ce qui demande un vrai cluster : ownerReferences et labels, politiques (`creationPolicy`, `deletionPolicy`), scénarios à plusieurs ressources et validation en CI avant une release.
+N’écrivez un test E2E que pour ce qu’envtest ne peut pas montrer : l’admission par webhook dans le cluster, une vraie base de données, le timing du contrôleur de Deployment ou un redémarrage du contrôleur.
 
 </Callout>
 
@@ -169,7 +169,7 @@ Lynq a trois sortes de tests :
 brew install kind
 
 # Linux
-curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.25.0/kind-linux-amd64
+curl -Lo ./kind https://kind.sigs.k8s.io/dl/latest/kind-linux-amd64
 chmod +x ./kind
 sudo mv ./kind /usr/local/bin/kind
 
@@ -187,20 +187,16 @@ make test-e2e
 # 1. Create Kind cluster "lynq-test-e2e"
 # 2. Build and load operator image
 # 3. Install CRDs and deploy operator
-# 4. Run all E2E tests (including policy tests)
+# 4. Run all E2E tests
 # 5. Delete cluster
 ```
 
 #### Lancer certains tests seulement [#running-specific-tests]
 
 ```bash
-# Setup cluster once
-make setup-test-e2e
-
-# Run specific test suites
-go test ./test/e2e/ -v -ginkgo.focus="Policy Behaviors"    # Policy tests only
-go test ./test/e2e/ -v -ginkgo.focus="CreationPolicy"      # Creation policy only
-go test ./test/e2e/ -v -ginkgo.focus="DeletionPolicy"      # Deletion policy only
+# Each run creates the cluster if needed, builds and loads the image, and keeps the cluster
+make test-e2e-focus FOCUS="Lifecycle Hooks"
+make test-e2e-focus FOCUS="Dependency Graph"
 
 # Cleanup when done
 make cleanup-test-e2e
@@ -214,26 +210,20 @@ Gardez le même cluster d’un lancement à l’autre, pour ne pas le recréer �
 # 1. Create cluster once
 make setup-test-e2e
 
-# 2. Make code changes, then:
-make docker-build IMG=example.com/lynq:v0.0.1
-kind load docker-image example.com/lynq:v0.0.1 --name lynq-test-e2e
-kubectl rollout restart deployment lynq-controller-manager -n lynq-system
+# 2. Make code changes, then run tests. This also rebuilds and loads the image
+make test-e2e-focus FOCUS="Lifecycle Hooks"
 
-# 3. Run tests
-go test ./test/e2e/ -v -ginkgo.focus="Policy"
+# 3. Repeat step 2 as needed
 
-# 4. Repeat steps 2-3 as needed
-
-# 5. Cleanup when done
+# 4. Cleanup when done
 make cleanup-test-e2e
 ```
 
 #### Écrire des tests E2E en BDD [#writing-bdd-e2e-tests]
 
-Les tests E2E des politiques utilisent Ginkgo avec la structure Given-When-Then :
+Les tests E2E utilisent Ginkgo avec la structure Given-When-Then, comme dans cette ébauche :
 
 ```go
-// test/e2e/policy_e2e_test.go
 var _ = Describe("Policy Behaviors", func() {
     Context("CreationPolicy", func() {
         It("should create resource only once with Once policy", func() {
@@ -269,6 +259,9 @@ var _ = Describe("Policy Behaviors", func() {
 #### Dépanner les tests E2E [#troubleshooting-e2e-tests]
 
 ```bash
+# The test cluster has a kubeconfig of its own
+export KUBECONFIG=$PWD/bin/lynq-test-e2e.kubeconfig
+
 # Test timeout - check pod status
 kubectl get pods -n lynq-system
 kubectl logs -n lynq-system deployment/lynq-controller-manager
@@ -285,7 +278,7 @@ kubectl patch ns policy-test -p '{"metadata":{"finalizers":[]}}' --type=merge
 
 #### Intégration CI/CD [#cicd-integration]
 
-À chaque push sur main, sur les tags et lors des lancements manuels, GitHub Actions lance la même suite sur trois sources de données et sur les versions 1.32, 1.33 et 1.34 de Kubernetes, chaque combinaison étant répartie en huit groupes de tests. Un push sur une autre branche lance tous les groupes sur MySQL, mais seulement le groupe core sur PostgreSQL et SQLite. Voir le [workflow E2E](https://github.com/k8s-lynq/lynq/blob/main/.github/workflows/test-e2e.yml).
+À chaque push sur main, sur les tags et lors des lancements manuels, GitHub Actions lance la même suite sur trois sources de données et sur les versions 1.32, 1.33 et 1.34 de Kubernetes, chaque combinaison étant répartie en trois groupes de tests. Un push sur une autre branche lance tous les groupes sur MySQL, mais seulement le groupe core sur PostgreSQL et SQLite. Voir le [workflow E2E](https://github.com/k8s-lynq/lynq/blob/main/.github/workflows/test-e2e.yml).
 
 ## Qualité du code [#code-quality]
 
@@ -452,27 +445,7 @@ chore: maintenance tasks
 
 ### Template de pull request [#pull-request-template]
 
-```markdown
-## Description
-Brief description of changes
-
-## Type of Change
-- [ ] Bug fix
-- [ ] New feature
-- [ ] Breaking change
-- [ ] Documentation update
-
-## Testing
-- [ ] Unit tests added/updated
-- [ ] Integration tests added/updated
-- [ ] Manual testing performed
-
-## Checklist
-- [ ] Code follows style guidelines
-- [ ] Self-review completed
-- [ ] Documentation updated
-- [ ] Tests passing
-```
+GitHub préremplit chaque nouvelle pull request avec [le template du dépôt](https://github.com/k8s-lynq/lynq/blob/main/.github/pull_request_template.md). Complétez toutes les sections qui s’appliquent.
 
 ## Publier une release [#release-process]
 

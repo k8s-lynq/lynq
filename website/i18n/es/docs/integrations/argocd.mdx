@@ -2,7 +2,7 @@
 title: "Integración con Argo CD"
 seoTitle: "Crear Applications de Argo CD desde una base de datos"
 description: "Aprovisiona cada LynqNode con GitOps combinando Lynq y Argo CD: crea y sincroniza Applications de Argo CD a partir de las filas de una base de datos."
-source: "af773e8936e8"
+source: "85802e791b6f"
 ---
 A cada LynqNode le corresponde una `Application` de Argo CD. Lynq la genera a partir de una fila de la base de datos y Argo CD sincroniza desde Git las cargas de trabajo a las que apunta.
 
@@ -235,7 +235,7 @@ kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
 Lynq gestiona la `Application`, y Argo CD también escribe en ella (`status.sync`, `status.health`, `operationState`). Sigue estas reglas:
 
 1. **Usa `patchStrategy: apply` (SSA)** en la `Application`. El field manager de Lynq es `lynq-operator`, y Argo CD escribe el estado con el suyo. Con SSA, cada uno conserva sus campos.
-2. **Los cambios de estado de Argo CD no hacen que Lynq reconcilie.** Son escrituras en el subrecurso status y no incrementan `metadata.generation`. Además, Lynq no observa los objetos `Application`: los lee cuando reconcilia el LynqNode.
+2. **Los cambios de estado de Argo CD no hacen que Lynq reconcilie.** Lynq no observa los objetos `Application`: los lee cuando reconcilia el LynqNode.
 3. **No quites de la `Application` los metadatos de seguimiento de Lynq**: las anotaciones `lynq.sh/applied-hash`, `lynq.sh/apply-start-time` y `lynq.sh/deletion-policy`, y las etiquetas `lynq.sh/node` y `lynq.sh/node-namespace`. Se escriben en el mismo apply que el spec. Si los quitas, Lynq reaplica el recurso en cada reconciliación.
 4. **No uses `patchStrategy: replace`** en la `Application`. Cada vez que se aplica, borra los campos que no están en la plantilla de Lynq, incluidos los bloques `operation` y `status` de Argo CD.
 

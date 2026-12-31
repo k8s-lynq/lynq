@@ -221,9 +221,10 @@ If the CRDs hang in `Terminating` because the operator was removed first, instal
 
 **`ImagePullBackOff`**: the cluster cannot reach `ghcr.io`. Check network policies, or configure an image pull secret.
 
-**`Forbidden: cannot create resource`**: RBAC is not applied.
+**`Forbidden: cannot create resource`**: the operator's ClusterRole is missing or does not cover that kind. Check with the command below. If it prints `no` for a kind that has its own field in LynqForm, run your install command again. For any other kind, grant the access yourself, as [Multi-Tenant Isolation](/docs/operate/security#multi-tenant-isolation) does for ResourceQuota.
 ```bash
-kubectl apply -f config/rbac/
+kubectl auth can-i create <resource> \
+  --as=system:serviceaccount:lynq-system:lynq-controller-manager
 ```
 
 ## See Also

@@ -2,7 +2,7 @@
 title: "功能开关"
 seoTitle: "用数据库列控制 Kubernetes 功能开关"
 description: "用数据库的布尔列作为每个客户的功能开关：改一列，就能设置环境变量，或创建、移除 Kubernetes 资源。"
-source: "dd50e1bc5cc4"
+source: "f6a57d6c46cc"
 ---
 <ExampleStage id="start" />
 
@@ -34,6 +34,7 @@ source: "dd50e1bc5cc4"
 CREATE TABLE nodes (
   node_id  VARCHAR(63) PRIMARY KEY,
   is_active BOOLEAN DEFAULT TRUE,
+  plan_type VARCHAR(20) DEFAULT 'basic',  -- basic | pro | enterprise
 
   -- Application-level flags (passed as env vars)
   feature_sso              BOOLEAN DEFAULT FALSE,
@@ -137,7 +138,7 @@ spec:
                     - name: FEATURE_WEBHOOKS
                       value: "{{ .featureWebhooks }}"
                     - name: FEATURE_CONFIG
-                      value: "{{ .featureConfig | toJson }}"
+                      value: "{{ .featureConfig }}"   # already JSON text
                   ports:
                     - containerPort: 8080
                   resources:
@@ -312,7 +313,7 @@ UPDATE nodes SET feature_ai_assistant = FALSE WHERE node_id = 'acme-corp';
 
 ```bash
 # Pattern 1: env var reflected in running pod
-kubectl exec deployment/acme-corp-app -- env | grep FEATURE_SSO
+kubectl exec -n lynq-system deployment/acme-corp-app -- env | grep FEATURE_SSO
 # FEATURE_SSO=1
 
 # Pattern 2: AI LynqNode exists only for enabled nodes
@@ -324,7 +325,7 @@ kubectl get lynqnodes -n lynq-system -l lynq.sh/hub=nodes-with-ai
 # After disabling:
 kubectl get lynqnode acme-corp-ai-assistant -n lynq-system
 # Error from server (NotFound): ...
-kubectl get deployment acme-corp-ai
+kubectl get deployment acme-corp-ai -n lynq-system
 # Error from server (NotFound): ...  ← GPU freed
 ```
 
@@ -338,4 +339,4 @@ kubectl get deployment acme-corp-ai
 
 - [蓝绿部署](/examples/blue-green)：同样用一列作为开关，控制流量走向。
 - [配置数据源](/docs/guides/datasource)：用数据库视图作为 LynqHub 的数据源。
-- [模板](/docs/guides/templates)：用 `toJson` 等模板函数处理结构化配置。
+- [模板](/docs/guides/templates)：模板变量和函数。

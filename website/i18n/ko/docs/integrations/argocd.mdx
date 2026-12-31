@@ -2,7 +2,7 @@
 title: "Argo CD 연동"
 seoTitle: "데이터베이스 행으로 Argo CD Application 만들기"
 description: "Lynq와 Argo CD를 연동해 LynqNode를 GitOps로 배포합니다. 데이터베이스 행마다 Argo CD Application을 만들고 동기화하는 방법을 설명합니다."
-source: "af773e8936e8"
+source: "85802e791b6f"
 ---
 LynqNode마다 Argo CD `Application`을 하나씩 만듭니다. Lynq가 데이터베이스 행으로 `Application`을 렌더링하면, Argo CD가 `Application`이 가리키는 워크로드를 Git에서 가져와 동기화합니다.
 
@@ -237,7 +237,7 @@ kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
 Lynq는 `Application`을 관리하고, Argo CD는 여기에 상태(`status.sync`, `status.health`, `operationState`)를 기록합니다. 다음 규칙을 지키세요.
 
 1. `Application`에는 **`patchStrategy: apply`(SSA)를 사용하세요.** Lynq의 필드 매니저는 `lynq-operator`이고, Argo CD는 자체 매니저로 상태를 기록합니다. SSA에서는 각 매니저가 소유한 필드가 유지됩니다.
-2. **Argo CD가 상태를 업데이트해도 Lynq는 반응하지 않습니다.** status 하위 리소스에 쓰는 것이라 `metadata.generation`이 늘어나지 않습니다. 게다가 Lynq는 `Application`을 watch하지 않고, LynqNode를 reconcile할 때 읽기만 합니다.
+2. **Argo CD가 상태를 업데이트해도 Lynq는 반응하지 않습니다.** Lynq는 `Application`을 watch하지 않고, LynqNode를 reconcile할 때 읽기만 합니다.
 3. `Application`에서 **Lynq의 추적 메타데이터를 제거하지 마세요.** 어노테이션 `lynq.sh/applied-hash`, `lynq.sh/apply-start-time`, `lynq.sh/deletion-policy`와 레이블 `lynq.sh/node`, `lynq.sh/node-namespace`가 여기에 해당합니다. Lynq는 이 메타데이터를 spec과 함께 한 번에 적용합니다. 제거하면 reconcile할 때마다 다시 적용합니다.
 4. `Application`에 **`patchStrategy: replace`를 사용하지 마세요.** 적용할 때마다 Lynq 템플릿에 없는 필드가 모두 지워집니다. Argo CD의 `operation`과 `status` 블록도 지워집니다.
 

@@ -23,13 +23,13 @@ The LynqHub reads the table every minute (`syncInterval: 1m`). AWS then takes 15
 
 ## Prerequisites
 
-Install Crossplane and configure its AWS provider first. [Crossplane Integration](/docs/integrations/crossplane) has the setup steps.
+Install Crossplane first. `RDSInstance` comes from the community provider [provider-aws](https://github.com/crossplane-contrib/provider-aws), not from the Upbound providers that [Crossplane Integration](/docs/integrations/crossplane) installs. Install provider-aws, create its `ProviderConfig` named `default`, and allow the operator to manage the API group `database.aws.crossplane.io`, as that page does for its own groups.
 
 ```bash
 # Verify Crossplane and AWS provider are ready
 kubectl get providers
-# NAME           INSTALLED   HEALTHY   PACKAGE                                    AGE
-# provider-aws   True        True      xpkg.upbound.io/upbound/provider-aws:...   5m
+# NAME           INSTALLED   HEALTHY   PACKAGE                                                 AGE
+# provider-aws   True        True      xpkg.crossplane.io/crossplane-contrib/provider-aws:... 5m
 ```
 
 <ExampleStage id="schema" />
@@ -123,13 +123,14 @@ spec:
             region: us-west-2
             dbInstanceClass: "{{ .dbInstanceClass }}"
             engine: postgres
-            engineVersion: "15.3"
-            masterUsername: "{{ .uid }}"
+            engineVersion: "15"
+            masterUsername: app   # letters, digits and _ only, at most 16
+            dbName: app
             allocatedStorage: '{{ .dbStorageGb | int }}'
             storageEncrypted: true
             multiAZ: '{{ .dbMultiAz | bool }}'
             publiclyAccessible: false
-            skipFinalSnapshot: false
+            skipFinalSnapshotBeforeDeletion: false
             finalDBSnapshotIdentifier: "{{ .uid }}-final-{{ now | date \"20060102150405\" }}"
           writeConnectionSecretToRef:
             name: "{{ .uid }}-db-conn"
@@ -182,8 +183,9 @@ spec:
             region: us-west-2
             dbInstanceClass: "{{ .dbInstanceClass }}"
             engine: postgres
-            engineVersion: "15.3"
-            masterUsername: "{{ .uid }}"
+            engineVersion: "15"
+            masterUsername: app   # letters, digits and _ only, at most 16
+            dbName: app
             allocatedStorage: '{{ .dbStorageGb | int }}'
             storageType: gp3
             storageEncrypted: true
@@ -192,7 +194,7 @@ spec:
             vpcSecurityGroupIds:
               - sg-0123456789abcdef0
             dbSubnetGroupName: node-db-subnet-group
-            skipFinalSnapshot: false
+            skipFinalSnapshotBeforeDeletion: false
             finalDBSnapshotIdentifier: "{{ .uid }}-final-{{ now | date \"20060102150405\" }}"
             tags:
               - key: node-id
@@ -254,7 +256,7 @@ spec:
                           name: "{{ .uid }}-db-conn"
                           key: password
                     - name: DATABASE_NAME
-                      value: "{{ .uid }}"
+                      value: app
                   ports:
                     - containerPort: 8080
                   resources:
@@ -312,7 +314,7 @@ DELETE FROM nodes WHERE node_id = 'acme-corp';
 
 Lynq deletes the app Deployment. `deletionPolicy: Retain` makes Lynq release the `RDSInstance` without deleting it.
 
-The `RDSInstance` is namespaced, so deleting its Namespace still removes it. To keep it, put it in a namespace that outlives the app. The final snapshot settings apply when Crossplane deletes the AWS instance.
+The `RDSInstance` is cluster-scoped, so it also stays when the node's Namespace is deleted. Its connection Secret is in that Namespace and is deleted with it. The final snapshot settings apply when Crossplane deletes the AWS instance.
 
 ## Verify It Works
 

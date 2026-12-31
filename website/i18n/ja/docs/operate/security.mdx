@@ -2,7 +2,7 @@
 title: "セキュリティガイド"
 seoTitle: "Lynq のセキュリティ：Secret、RBAC、Namespace による分離"
 description: "Lynq を安全に運用する方法。Secret によるデータソースの認証情報の管理、オペレーターの RBAC、監査ログ、Namespace・NetworkPolicy・ResourceQuota による LynqNode ごとの分離を説明します。"
-source: "fe4b7d03bd7e"
+source: "93109d77474c"
 ---
 ## セキュリティチェックリスト [#security-checklist]
 
@@ -12,7 +12,7 @@ Lynq を本番で使う前に確認してください。
 - [ ] PostgreSQL を使う LynqHub は、ローカルのテスト用サーバーを除き、`sslMode: verify-full`（デフォルト）のままにしている。なお、MySQL のブロックには TLS の設定はない。
 - [ ] SQLite を使う場合、Namespace のディレクトリにファイルを置いたり差し替えたりできるのは、信頼できる管理者だけである。LynqHub を処理する可能性のあるマネージャーレプリカには、読み取り専用でマウントしている。なお、同じ Namespace の LynqHub は、どれもこのファイルにクエリを実行できる。
 - [ ] オペレーターの ClusterRole を、LynqNode に必要な API グループだけに絞っている。
-- [ ] `secrets` へのアクセスを、LynqNode の Secret を作成する Namespace と、オペレーターが Webhook 証明書を置く `lynq-system` だけに絞っている。
+- [ ] オペレーターが `secrets` に書き込めるのは、LynqNode の Secret を作成する Namespace と、Webhook 証明書を置く `lynq-system` だけである（[1つの Namespace に絞った Role](#minimal-single-namespace-role)）。
 - [ ] Kubernetes の監査ポリシーで、`operator.lynq.sh` のリソースの変更を記録している。
 - [ ] コンテナイメージの脆弱性をスキャンしている。
 - [ ] LynqNode の分離モデルを決めている（LynqNode ごとに Namespace を分ける方法を推奨）。
@@ -97,6 +97,8 @@ LynqForm に `spec.hooks` があると、オペレーターは LynqNode の Name
 詳しくは[ライフサイクルフック](/docs/concepts/lifecycle-hooks)を参照してください。
 
 ### 1つの Namespace に絞った最小の Role [#minimal-single-namespace-role]
+
+オペレーターは、管理する kind をすべての Namespace で監視します。そのため、Secret を含むこれらの kind に対するクラスター全体の `get`、`list`、`watch` 権限がないと起動しません。制限できるのは書き込み先です。オペレーターの ClusterRole をコピーし、管理対象のリソースの権限をこの3つの動詞だけに減らします。そのうえで、LynqNode のリソースを置く Namespace ごとに、Role で書き込み権限を付与します。Webhook 証明書を置く `lynq-system` にも、`secrets` の `create` と `update` を許可する Role が必要です。LynqNode の Namespace に作成する Role は次のとおりです。
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -428,8 +430,6 @@ manifests:
     spec:
       apiVersion: v1
       kind: ResourceQuota
-      metadata:
-        name: node-quota
       spec:
         hard:
           requests.cpu: "2"
@@ -525,8 +525,6 @@ spec:
       spec:
         apiVersion: v1
         kind: ResourceQuota
-        metadata:
-          name: node-quota
         spec:
           hard:
             requests.cpu: "2"
@@ -553,25 +551,26 @@ kubectl get namespaces -l lynq.sh/node
 # List NetworkPolicies for a specific node
 kubectl get networkpolicies -n acme-corp
 
-# Test cross-node traffic is blocked
-kubectl run test --rm -it -n acme-corp --image=busybox -- \
-  wget -T 5 http://app.other-node.svc.cluster.local
+# Test cross-node traffic is blocked. Run it from the app's own pod (its image needs wget):
+# the quota rejects a pod without requests and limits, and the policies select the node-id label
+kubectl exec -n acme-corp deployment/app -- \
+  wget -T 5 -qO- http://app.other-node.svc.cluster.local
 # Expected: wget: download timed out
 
 # Test internal traffic succeeds
-kubectl run test --rm -it -n acme-corp --image=busybox -- \
-  wget -T 5 http://app.acme-corp.svc.cluster.local
-# Expected: connected
+kubectl exec -n acme-corp deployment/app -- \
+  wget -T 5 -qO- http://app.acme-corp.svc.cluster.local
+# Expected: the app's response
 
 # Verify resource quota
-kubectl describe resourcequota node-quota -n acme-corp
+kubectl describe resourcequota resource-quota -n acme-corp
 ```
 
 ### 注意点 [#caveats]
 
 - **CNI の要件**：NetworkPolicy を機能させるには、対応する CNI プラグインが必要です。Flannel では、別のプラグインを追加しないと機能しません。
 - **Namespace の削除にかかる時間**：LynqNode の行が無効になると、Lynq は Namespace を削除します。Kubernetes は Namespace を非同期で削除するため、中のリソースが片付くまで `Terminating` のままです。リソースが多いと、30〜60秒かかることがあります。
-- **ResourceQuota の対象は Pod が宣言した分だけ**：CPU の上限が効くのは、Pod に `resources.limits` がある場合だけです。上限のない Pod は、Kubernetes ノードの CPU を使い切る可能性があります。
+- **ResourceQuota には requests と limits が必要**：CPU とメモリを対象とするクォータがある Namespace では、これらを宣言していない Pod はすべて拒否されます。Deployment の Pod テンプレートに `resources.requests` と `resources.limits` を設定してください。
 - **NetworkPolicy の範囲**：ポリシーが効くのはクラスター内だけです。外部サービスとの通信は、その CIDR への egress ルールを追加しない限り制御されません。
 
 ### 関連ページ [#see-also-1]

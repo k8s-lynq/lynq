@@ -2,7 +2,7 @@
 title: "Flux との連携"
 seoTitle: "データベースの行から Flux の Kustomization を作成する"
 description: "Lynq と Flux を組み合わせ、データベースの行ごとに GitRepository と Kustomization を管理して GitOps で運用する方法。"
-source: "f13ff5cca721"
+source: "b82c2de281db"
 ---
 Lynq と Flux を組み合わせると、データベースの行ごとに専用の `GitRepository` と `Kustomization` を用意し、行単位で GitOps を運用できます。Lynq は、行が有効になるとこの2つを作成し、無効になると削除します。
 
@@ -361,8 +361,12 @@ spec:
         url: https://github.com/myorg/node-configs
         ref:
           branch: "nodes/{{ .uid }}"
+        include:                     # Copy the base repository into ./base
+        - repository:
+            name: "{{ .uid }}-base-gitrepo"
+          toPath: base
 
-  # Kustomization combining both sources
+  # The overlay's kustomization.yaml lists ./base in its resources
   - id: multi-kustomization
     nameTemplate: "{{ .uid }}-multi-kustomization"
     dependIds: ["base-source", "overlay-source"]
@@ -371,13 +375,13 @@ spec:
       kind: Kustomization
       spec:
         interval: 5m
-        path: "./base"
+        path: "./"
         prune: true
         sourceRef:
           kind: GitRepository
-          name: "{{ .uid }}-base-gitrepo"
+          name: "{{ .uid }}-overlay-gitrepo"
 
-        # Apply overlays from second source
+        # Values from the row
         patches:
         - patch: |
             apiVersion: apps/v1
@@ -826,7 +830,6 @@ kubectl port-forward -n flux-system deploy/source-controller 8080:8080
 
 # Sample metrics
 gotk_reconcile_duration_seconds_bucket
-gotk_reconcile_condition{type="Ready",status="True"}
 ```
 
 ## パフォーマンス [#performance-considerations]
@@ -835,33 +838,27 @@ gotk_reconcile_condition{type="Ready",status="True"}
 
 - **シャロークローン**：Flux はデフォルトで Git リポジトリをシャロークローンします。
 - **大きなリポジトリの分割**：大きなモノレポは、複数の `GitRepository` に分けます。
-- **スパースチェックアウト**（Flux v2.2 以降）：必要なパスだけをクローンします。
+- **スパースチェックアウト**（Flux v2.6 以降）：必要なパスだけをクローンします。
 
 ### API の負荷を減らす [#reduce-api-load]
 
 - **同期間隔を延ばす**：めったに変わらない環境で有効です。
 - **Webhook レシーバーを使う**：ポーリングの代わりになります。
-- **永続ストレージを使う**：source-controller のキャッシュを保存します。
-  ```yaml
-  source-controller:
-    persistence:
-      enabled: true
-      size: 10Gi
-  ```
+- **[永続ストレージ](https://fluxcd.io/flux/installation/configuration/vertical-scaling/#persistent-storage-for-flux-internal-artifacts)を使う**：source-controller のキャッシュを保存します。
 
 ### Flux のコントローラーを増やす [#scale-flux-controllers]
 
 ```yaml
-# Increase controller replicas (requires leader election)
-kustomize-controller:
-  replicas: 2
-  resources:
-    requests:
-      cpu: 200m
-      memory: 256Mi
-    limits:
-      cpu: 1000m
-      memory: 1Gi
+# flux-system/kustomization.yaml: more workers in the one active replica.
+# A second replica only waits for the leader election.
+patches:
+- patch: |
+    - op: add
+      path: /spec/template/spec/containers/0/args/-
+      value: --concurrent=10
+  target:
+    kind: Deployment
+    name: kustomize-controller
 ```
 
 ## 関連ページ [#see-also]

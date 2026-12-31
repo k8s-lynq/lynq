@@ -2,7 +2,7 @@
 title: "Integração com o Flux"
 seoTitle: "Como criar Kustomizations do Flux a partir do banco"
 description: "Use o Lynq com o Flux em um fluxo GitOps: um GitRepository e uma Kustomization por LynqNode, criados a partir das linhas do banco."
-source: "f13ff5cca721"
+source: "b82c2de281db"
 ---
 Com o Lynq e o Flux, cada linha do banco ganha o próprio escopo de GitOps: um `GitRepository` e uma `Kustomization`. O Lynq cria os dois quando a linha é ativada e os exclui quando ela é desativada.
 
@@ -361,8 +361,12 @@ spec:
         url: https://github.com/myorg/node-configs
         ref:
           branch: "nodes/{{ .uid }}"
+        include:                     # Copy the base repository into ./base
+        - repository:
+            name: "{{ .uid }}-base-gitrepo"
+          toPath: base
 
-  # Kustomization combining both sources
+  # The overlay's kustomization.yaml lists ./base in its resources
   - id: multi-kustomization
     nameTemplate: "{{ .uid }}-multi-kustomization"
     dependIds: ["base-source", "overlay-source"]
@@ -371,13 +375,13 @@ spec:
       kind: Kustomization
       spec:
         interval: 5m
-        path: "./base"
+        path: "./"
         prune: true
         sourceRef:
           kind: GitRepository
-          name: "{{ .uid }}-base-gitrepo"
+          name: "{{ .uid }}-overlay-gitrepo"
 
-        # Apply overlays from second source
+        # Values from the row
         patches:
         - patch: |
             apiVersion: apps/v1
@@ -826,7 +830,6 @@ kubectl port-forward -n flux-system deploy/source-controller 8080:8080
 
 # Sample metrics
 gotk_reconcile_duration_seconds_bucket
-gotk_reconcile_condition{type="Ready",status="True"}
 ```
 
 ## Desempenho [#performance-considerations]
@@ -835,33 +838,27 @@ gotk_reconcile_condition{type="Ready",status="True"}
 
 - **Shallow clones**: o Flux já faz shallow clone dos repositórios Git por padrão.
 - **Divida repositórios grandes**: use vários objetos `GitRepository` para um monorepo grande.
-- **Sparse checkout** (Flux v2.2 ou mais recente): clone só os caminhos de que precisa.
+- **Sparse checkout** (Flux v2.6 ou mais recente): clone só os caminhos de que precisa.
 
 ### Reduza a carga na API [#reduce-api-load]
 
 - **Intervalos de sincronização maiores** em ambientes que mudam pouco.
 - **Webhook receivers** em vez de polling.
-- **Armazenamento persistente** para o cache do source-controller:
-  ```yaml
-  source-controller:
-    persistence:
-      enabled: true
-      size: 10Gi
-  ```
+- **[Armazenamento persistente](https://fluxcd.io/flux/installation/configuration/vertical-scaling/#persistent-storage-for-flux-internal-artifacts)** para o cache do source-controller.
 
 ### Escale os controllers do Flux [#scale-flux-controllers]
 
 ```yaml
-# Increase controller replicas (requires leader election)
-kustomize-controller:
-  replicas: 2
-  resources:
-    requests:
-      cpu: 200m
-      memory: 256Mi
-    limits:
-      cpu: 1000m
-      memory: 1Gi
+# flux-system/kustomization.yaml: more workers in the one active replica.
+# A second replica only waits for the leader election.
+patches:
+- patch: |
+    - op: add
+      path: /spec/template/spec/containers/0/args/-
+      value: --concurrent=10
+  target:
+    kind: Deployment
+    name: kustomize-controller
 ```
 
 ## Veja também [#see-also]

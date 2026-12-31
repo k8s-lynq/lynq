@@ -2,7 +2,7 @@
 title: "Sintaxis de las plantillas"
 seoTitle: "Funciones y variables de las plantillas de Lynq"
 description: "Variables y funciones para las plantillas de Lynq: toHost, trunc63, sha1sum, fromJson y la biblioteca Sprig, con técnicas para plantillas largas."
-source: "112ab39d0ac5"
+source: "a9a514d70661"
 ---
 Las plantillas de Lynq son `text/template` de Go con la biblioteca Sprig y unas cuantas funciones propias. Sus variables son las columnas asignadas de la fila y los nombres del LynqHub y del LynqForm.
 
@@ -181,8 +181,9 @@ replicas: "{{ ternary 5 2 (eq .planId \"enterprise\") | int }}"
 Usa `if`/`else` si el texto se forma con varias variables o la condición es compuesta:
 
 ```yaml
+# A boolean column is "1" in MySQL and "true" in PostgreSQL
 - name: HOST
-  value: "{{ if and .customDomain (eq .domainVerified \"true\") }}{{ .customDomain }}{{ else }}{{ .uid }}.default.svc{{ end }}"
+  value: "{{ if and .customDomain (has .domainVerified (list \"1\" \"true\")) }}{{ .customDomain }}{{ else }}{{ .uid }}.default.svc{{ end }}"
 ```
 
 ### Listas e iteración [#lists-and-iteration]

@@ -2,7 +2,7 @@
 title: "Blue/Green デプロイ"
 seoTitle: "データベースの列で切り替える Kubernetes の Blue/Green デプロイ"
 description: "LynqNode ごとに Blue と Green の Deployment を動かし、Service のセレクターをデータベースの列で決めます。UPDATE 1回でトラフィックを切り替え、もう1回で元に戻せます。"
-source: "46da26a4c1d9"
+source: "80862cefd53b"
 ---
 <ExampleStage id="start" />
 
@@ -414,15 +414,15 @@ WHERE node_id = 'acme-corp';
 
 ```bash
 # Service selector follows active_color
-kubectl get svc acme-corp-app -o jsonpath='{.spec.selector.color}'
+kubectl get svc acme-corp-app -n lynq-system -o jsonpath='{.spec.selector.color}'
 # blue
 
 # After switching active_color to green:
-kubectl get svc acme-corp-app -o jsonpath='{.spec.selector.color}'
+kubectl get svc acme-corp-app -n lynq-system -o jsonpath='{.spec.selector.color}'
 # green
 
 # Replica counts reflect active/inactive
-kubectl get deployment -l app=acme-corp
+kubectl get deployment -n lynq-system -l app=acme-corp
 # NAME              READY   REPLICAS
 # acme-corp-blue    1/1     1        ← inactive (scaled down)
 # acme-corp-green   3/3     3        ← active (scaled up)

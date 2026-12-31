@@ -2,7 +2,7 @@
 title: "蓝绿部署"
 seoTitle: "用数据库列切换 Kubernetes 蓝绿部署"
 description: "每个 LynqNode 有蓝、绿两个 Deployment，由数据库中的一列决定 Service 选择器。一条 SQL UPDATE 切换流量，再来一条就能切回去。"
-source: "46da26a4c1d9"
+source: "80862cefd53b"
 ---
 <ExampleStage id="start" />
 
@@ -414,15 +414,15 @@ WHERE node_id = 'acme-corp';
 
 ```bash
 # Service selector follows active_color
-kubectl get svc acme-corp-app -o jsonpath='{.spec.selector.color}'
+kubectl get svc acme-corp-app -n lynq-system -o jsonpath='{.spec.selector.color}'
 # blue
 
 # After switching active_color to green:
-kubectl get svc acme-corp-app -o jsonpath='{.spec.selector.color}'
+kubectl get svc acme-corp-app -n lynq-system -o jsonpath='{.spec.selector.color}'
 # green
 
 # Replica counts reflect active/inactive
-kubectl get deployment -l app=acme-corp
+kubectl get deployment -n lynq-system -l app=acme-corp
 # NAME              READY   REPLICAS
 # acme-corp-blue    1/1     1        ← inactive (scaled down)
 # acme-corp-green   3/3     3        ← active (scaled up)

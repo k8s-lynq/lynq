@@ -2,7 +2,7 @@
 title: "새 데이터소스 기여하기"
 seoTitle: "Lynq에 데이터소스 어댑터 추가하기"
 description: "Lynq에 데이터소스 어댑터를 추가하는 방법: Datasource 인터페이스, 팩토리 등록, API 타입, 테스트."
-source: "fb7ca4a5b178"
+source: "cbc13bd073b2"
 ---
 데이터소스 어댑터는 LynqHub가 쓸 행을 읽습니다. 새 데이터소스를 지원하려면 `Datasource` 인터페이스를 구현하고 어댑터를 팩토리에 등록하세요.
 
@@ -141,7 +141,8 @@ func (a *YourAdapter) QueryRows(ctx context.Context, config QueryConfig) (QueryR
             row.Extra[key] = "" // Get value from result
         }
 
-        // Split: active rows are provisioned, inactive UIDs are reported
+        // Split: active rows are provisioned, inactive UIDs are reported.
+        // isActive is already defined in sql.go
         if isActive(row.Activate) {
             result.Active = append(result.Active, row)
         } else {
@@ -158,16 +159,6 @@ func (a *YourAdapter) Close() error {
     // Close connections
     // Release handles
     return nil
-}
-
-// Helper: check if node is active
-func isActive(value string) bool {
-    switch value {
-    case "1", "true", "TRUE", "True", "yes", "YES", "Yes":
-        return true
-    default:
-        return false
-    }
 }
 ```
 

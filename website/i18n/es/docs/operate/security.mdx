@@ -2,7 +2,7 @@
 title: "Guía de seguridad"
 seoTitle: "Seguridad en Lynq: Secrets, RBAC y aislamiento"
 description: "Protege tu instalación de Lynq: credenciales en Secrets, RBAC del operador, auditoría y aislamiento con namespaces, NetworkPolicy y ResourceQuota."
-source: "fe4b7d03bd7e"
+source: "93109d77474c"
 ---
 ## Lista de comprobación [#security-checklist]
 
@@ -12,7 +12,7 @@ Revisa estos puntos antes de usar Lynq en producción:
 - [ ] Los hubs de PostgreSQL mantienen `sslMode: verify-full` (el valor predeterminado), salvo que el servidor sea una instancia local de pruebas. El bloque de MySQL no tiene opción de TLS.
 - [ ] Con SQLite, solo administradores de confianza pueden crear o reemplazar archivos en el directorio del namespace. Móntalo en modo de solo lectura en las réplicas del manager que puedan usarlo. Todos los hubs del namespace pueden consultar sus archivos.
 - [ ] El ClusterRole del operador cubre solo los grupos de API que tus nodos necesitan.
-- [ ] El acceso a `secrets` se limita a los namespaces donde se crean los Secrets de los nodos y a `lynq-system`, donde el operador guarda su certificado de webhook.
+- [ ] El operador solo puede escribir `secrets` en los namespaces donde se crean los Secrets de los nodos y en `lynq-system`, donde guarda su certificado de webhook ([Role para un solo namespace](#minimal-single-namespace-role)).
 - [ ] La política de auditoría de Kubernetes registra los cambios en los recursos de `operator.lynq.sh`.
 - [ ] Las imágenes de contenedor se analizan en busca de vulnerabilidades.
 - [ ] El modelo de aislamiento entre nodos está decidido (se recomienda un namespace por nodo).
@@ -97,6 +97,8 @@ Cuando un LynqForm tiene `spec.hooks`, el operador crea Jobs en el namespace del
 Consulta [Hooks de ciclo de vida](/docs/concepts/lifecycle-hooks).
 
 ### Role mínimo para un solo namespace [#minimal-single-namespace-role]
+
+El operador observa en todos los namespaces los tipos de recursos que gestiona, así que no arranca sin `get`, `list` y `watch` sobre ellos en todo el clúster, incluidos los Secrets. Lo que puedes limitar es dónde escribe. En una copia del ClusterRole del operador, deja los recursos gestionados solo con esos tres verbos y concede los permisos de escritura con un Role en cada namespace que contenga recursos de LynqNodes. Concede también `create` y `update` sobre `secrets` con un Role en `lynq-system`, donde el operador guarda su certificado de webhook. Este es el Role para un namespace de LynqNodes:
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -428,8 +430,6 @@ manifests:
     spec:
       apiVersion: v1
       kind: ResourceQuota
-      metadata:
-        name: node-quota
       spec:
         hard:
           requests.cpu: "2"
@@ -525,8 +525,6 @@ spec:
       spec:
         apiVersion: v1
         kind: ResourceQuota
-        metadata:
-          name: node-quota
         spec:
           hard:
             requests.cpu: "2"
@@ -553,25 +551,26 @@ kubectl get namespaces -l lynq.sh/node
 # List NetworkPolicies for a specific node
 kubectl get networkpolicies -n acme-corp
 
-# Test cross-node traffic is blocked
-kubectl run test --rm -it -n acme-corp --image=busybox -- \
-  wget -T 5 http://app.other-node.svc.cluster.local
+# Test cross-node traffic is blocked. Run it from the app's own pod (its image needs wget):
+# the quota rejects a pod without requests and limits, and the policies select the node-id label
+kubectl exec -n acme-corp deployment/app -- \
+  wget -T 5 -qO- http://app.other-node.svc.cluster.local
 # Expected: wget: download timed out
 
 # Test internal traffic succeeds
-kubectl run test --rm -it -n acme-corp --image=busybox -- \
-  wget -T 5 http://app.acme-corp.svc.cluster.local
-# Expected: connected
+kubectl exec -n acme-corp deployment/app -- \
+  wget -T 5 -qO- http://app.acme-corp.svc.cluster.local
+# Expected: the app's response
 
 # Verify resource quota
-kubectl describe resourcequota node-quota -n acme-corp
+kubectl describe resourcequota resource-quota -n acme-corp
 ```
 
 ### Ten en cuenta [#caveats]
 
 - **Requiere un CNI compatible**: sin un plugin CNI que las haga cumplir, las NetworkPolicies no tienen efecto. Flannel necesita un plugin adicional.
 - **Los namespaces tardan en eliminarse**: cuando se desactiva un nodo, Lynq elimina su namespace. Kubernetes lo hace de forma asíncrona: el namespace sigue en `Terminating` mientras se limpian sus recursos. Con muchos recursos puede tardar 30–60 segundos.
-- **ResourceQuota solo limita lo que los pods declaran**: los límites de CPU solo tienen efecto si los pods definen `resources.limits`. Los que no lo hacen pueden agotar la CPU del nodo del clúster.
+- **ResourceQuota exige requests y limits**: un namespace cuya cuota cubre CPU y memoria rechaza todos los pods que no los declaran. Define `resources.requests` y `resources.limits` en la plantilla de pod del Deployment.
 - **Alcance de NetworkPolicy**: las políticas solo actúan dentro del clúster. No controlan el tráfico con servicios externos, salvo que añadas reglas de salida (egress) para esos CIDR.
 
 ### Ver también [#see-also-1]

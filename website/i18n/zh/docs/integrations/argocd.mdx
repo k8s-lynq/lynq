@@ -2,7 +2,7 @@
 title: "集成 Argo CD"
 seoTitle: "根据数据库中的行创建 Argo CD Application"
 description: "Lynq 与 Argo CD 配合，用 GitOps 部署每个 LynqNode：根据数据库里的行创建并同步 Argo CD Application。"
-source: "af773e8936e8"
+source: "85802e791b6f"
 ---
 让每个 LynqNode 对应一个 Argo CD `Application`：Lynq 根据数据库里的一行数据渲染 `Application`，Argo CD 再从 Git 同步它指向的工作负载。
 
@@ -235,7 +235,7 @@ kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
 `Application` 由 Lynq 管理，Argo CD 也会写回数据（`status.sync`、`status.health`、`operationState`）。请遵循以下规则：
 
 1. **对 `Application` 使用 `patchStrategy: apply`**（SSA）。Lynq 的字段管理器是 `lynq-operator`，Argo CD 用自己的字段管理器写 status。SSA 会保留双方各自管理的字段。
-2. **Argo CD 更新 status 不会触发 Lynq。** 这些更新写入 status 子资源，不会增加 `metadata.generation`。Lynq 也根本不 watch `Application` 对象，只在调谐 LynqNode 时读取。
+2. **Argo CD 更新 status 不会触发 Lynq。** Lynq 不 watch `Application` 对象，只在调谐 LynqNode 时读取。
 3. **不要移除 `Application` 上 Lynq 的跟踪元数据**：注解 `lynq.sh/applied-hash`、`lynq.sh/apply-start-time` 和 `lynq.sh/deletion-policy`，以及标签 `lynq.sh/node` 和 `lynq.sh/node-namespace`。它们与 spec 在同一次应用中写入，一旦移除，Lynq 每次调谐都会重新应用。
 4. **不要对 `Application` 使用 `patchStrategy: replace`**。它每次应用都会清空 Lynq 模板里没有的字段，包括 Argo CD 的 `operation` 和 `status`。
 

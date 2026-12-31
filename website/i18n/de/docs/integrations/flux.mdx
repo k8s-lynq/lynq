@@ -2,7 +2,7 @@
 title: "Flux integrieren"
 seoTitle: "Flux-Kustomizations aus Datenbankzeilen anlegen"
 description: "Mit Lynq und Flux LynqNodes per GitOps bereitstellen: ein GitRepository und eine Kustomization pro LynqNode, direkt aus der Datenbank."
-source: "f13ff5cca721"
+source: "b82c2de281db"
 ---
 Mit Lynq und Flux bekommt jede Datenbankzeile ihren eigenen GitOps-Bereich: ein `GitRepository` und eine `Kustomization`. Lynq legt beide an, sobald die Zeile aktiv ist. Wird die Zeile deaktiviert, löscht Lynq beide wieder.
 
@@ -361,8 +361,12 @@ spec:
         url: https://github.com/myorg/node-configs
         ref:
           branch: "nodes/{{ .uid }}"
+        include:                     # Copy the base repository into ./base
+        - repository:
+            name: "{{ .uid }}-base-gitrepo"
+          toPath: base
 
-  # Kustomization combining both sources
+  # The overlay's kustomization.yaml lists ./base in its resources
   - id: multi-kustomization
     nameTemplate: "{{ .uid }}-multi-kustomization"
     dependIds: ["base-source", "overlay-source"]
@@ -371,13 +375,13 @@ spec:
       kind: Kustomization
       spec:
         interval: 5m
-        path: "./base"
+        path: "./"
         prune: true
         sourceRef:
           kind: GitRepository
-          name: "{{ .uid }}-base-gitrepo"
+          name: "{{ .uid }}-overlay-gitrepo"
 
-        # Apply overlays from second source
+        # Values from the row
         patches:
         - patch: |
             apiVersion: apps/v1
@@ -826,7 +830,6 @@ kubectl port-forward -n flux-system deploy/source-controller 8080:8080
 
 # Sample metrics
 gotk_reconcile_duration_seconds_bucket
-gotk_reconcile_condition{type="Ready",status="True"}
 ```
 
 ## Performance [#performance-considerations]
@@ -835,33 +838,27 @@ gotk_reconcile_condition{type="Ready",status="True"}
 
 - **Shallow Clones**: Flux klont Git-Repositorys standardmäßig nur mit minimaler Historie.
 - **Große Repositorys aufteilen**: Verwende für ein großes Monorepo mehrere `GitRepository`-Objekte.
-- **Sparse Checkout** (ab Flux v2.2): Klone nur die Pfade, die du brauchst.
+- **Sparse Checkout** (ab Flux v2.6): Klone nur die Pfade, die du brauchst.
 
 ### API-Last senken [#reduce-api-load]
 
 - **Längere Sync-Intervalle** für Umgebungen, die sich selten ändern.
 - **Webhook-Receiver** statt regelmäßiger Abfragen.
-- **Persistenter Speicher** für den Cache des Source-Controllers:
-  ```yaml
-  source-controller:
-    persistence:
-      enabled: true
-      size: 10Gi
-  ```
+- **[Persistenter Speicher](https://fluxcd.io/flux/installation/configuration/vertical-scaling/#persistent-storage-for-flux-internal-artifacts)** für den Cache des Source-Controllers.
 
 ### Flux-Controller skalieren [#scale-flux-controllers]
 
 ```yaml
-# Increase controller replicas (requires leader election)
-kustomize-controller:
-  replicas: 2
-  resources:
-    requests:
-      cpu: 200m
-      memory: 256Mi
-    limits:
-      cpu: 1000m
-      memory: 1Gi
+# flux-system/kustomization.yaml: more workers in the one active replica.
+# A second replica only waits for the leader election.
+patches:
+- patch: |
+    - op: add
+      path: /spec/template/spec/containers/0/args/-
+      value: --concurrent=10
+  target:
+    kind: Deployment
+    name: kustomize-controller
 ```
 
 ## Siehe auch [#see-also]

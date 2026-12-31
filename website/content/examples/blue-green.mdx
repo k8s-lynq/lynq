@@ -413,15 +413,15 @@ A rollback takes up to one sync interval (1m here) for Lynq to read the change, 
 
 ```bash
 # Service selector follows active_color
-kubectl get svc acme-corp-app -o jsonpath='{.spec.selector.color}'
+kubectl get svc acme-corp-app -n lynq-system -o jsonpath='{.spec.selector.color}'
 # blue
 
 # After switching active_color to green:
-kubectl get svc acme-corp-app -o jsonpath='{.spec.selector.color}'
+kubectl get svc acme-corp-app -n lynq-system -o jsonpath='{.spec.selector.color}'
 # green
 
 # Replica counts reflect active/inactive
-kubectl get deployment -l app=acme-corp
+kubectl get deployment -n lynq-system -l app=acme-corp
 # NAME              READY   REPLICAS
 # acme-corp-blue    1/1     1        ← inactive (scaled down)
 # acme-corp-green   3/3     3        ← active (scaled up)

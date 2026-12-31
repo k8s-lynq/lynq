@@ -2,7 +2,7 @@
 title: "Une base de données par client avec Crossplane"
 seoTitle: "Base de données par tenant avec Kubernetes et Crossplane"
 description: "Avec Lynq et Crossplane, une ligne de votre table suffit pour créer une base de données cloud dédiée (AWS RDS) à chaque client."
-source: "5ae1291e15ba"
+source: "1cc3f6fabb96"
 ---
 <ExampleStage id="start" />
 
@@ -24,13 +24,13 @@ Le LynqHub lit la table toutes les minutes (`syncInterval: 1m`). AWS met ensuite
 
 ## Prérequis [#prerequisites]
 
-Installez d’abord Crossplane et configurez son provider AWS. Les étapes sont dans [Intégrer Crossplane](/docs/integrations/crossplane).
+Installez d’abord Crossplane. `RDSInstance` vient du provider communautaire [provider-aws](https://github.com/crossplane-contrib/provider-aws), et non des providers Upbound installés dans [Intégrer Crossplane](/docs/integrations/crossplane). Installez provider-aws, créez son `ProviderConfig` nommé `default` et autorisez l’opérateur à gérer le groupe d’API `database.aws.crossplane.io`, comme le montre la page Crossplane pour ses propres groupes.
 
 ```bash
 # Verify Crossplane and AWS provider are ready
 kubectl get providers
-# NAME           INSTALLED   HEALTHY   PACKAGE                                    AGE
-# provider-aws   True        True      xpkg.upbound.io/upbound/provider-aws:...   5m
+# NAME           INSTALLED   HEALTHY   PACKAGE                                                 AGE
+# provider-aws   True        True      xpkg.crossplane.io/crossplane-contrib/provider-aws:... 5m
 ```
 
 <ExampleStage id="schema" />
@@ -124,13 +124,14 @@ spec:
             region: us-west-2
             dbInstanceClass: "{{ .dbInstanceClass }}"
             engine: postgres
-            engineVersion: "15.3"
-            masterUsername: "{{ .uid }}"
+            engineVersion: "15"
+            masterUsername: app   # letters, digits and _ only, at most 16
+            dbName: app
             allocatedStorage: '{{ .dbStorageGb | int }}'
             storageEncrypted: true
             multiAZ: '{{ .dbMultiAz | bool }}'
             publiclyAccessible: false
-            skipFinalSnapshot: false
+            skipFinalSnapshotBeforeDeletion: false
             finalDBSnapshotIdentifier: "{{ .uid }}-final-{{ now | date \"20060102150405\" }}"
           writeConnectionSecretToRef:
             name: "{{ .uid }}-db-conn"
@@ -183,8 +184,9 @@ spec:
             region: us-west-2
             dbInstanceClass: "{{ .dbInstanceClass }}"
             engine: postgres
-            engineVersion: "15.3"
-            masterUsername: "{{ .uid }}"
+            engineVersion: "15"
+            masterUsername: app   # letters, digits and _ only, at most 16
+            dbName: app
             allocatedStorage: '{{ .dbStorageGb | int }}'
             storageType: gp3
             storageEncrypted: true
@@ -193,7 +195,7 @@ spec:
             vpcSecurityGroupIds:
               - sg-0123456789abcdef0
             dbSubnetGroupName: node-db-subnet-group
-            skipFinalSnapshot: false
+            skipFinalSnapshotBeforeDeletion: false
             finalDBSnapshotIdentifier: "{{ .uid }}-final-{{ now | date \"20060102150405\" }}"
             tags:
               - key: node-id
@@ -255,7 +257,7 @@ spec:
                           name: "{{ .uid }}-db-conn"
                           key: password
                     - name: DATABASE_NAME
-                      value: "{{ .uid }}"
+                      value: app
                   ports:
                     - containerPort: 8080
                   resources:
@@ -313,7 +315,7 @@ DELETE FROM nodes WHERE node_id = 'acme-corp';
 
 Lynq supprime le Deployment de l’application. Avec `deletionPolicy: Retain`, il cesse de gérer la `RDSInstance` sans la supprimer.
 
-La `RDSInstance` se trouve dans un namespace : supprimer ce Namespace la supprime quand même. Pour la garder, placez-la dans un namespace qui survit à l’application. Les réglages de snapshot final s’appliquent quand Crossplane supprime l’instance AWS.
+La `RDSInstance` est définie à l’échelle du cluster : elle est donc aussi conservée quand le Namespace du LynqNode est supprimé. Son Secret de connexion se trouve dans ce Namespace et disparaît avec lui. Les réglages de snapshot final s’appliquent quand Crossplane supprime l’instance AWS.
 
 ## Vérifier le résultat [#verify-it-works]
 

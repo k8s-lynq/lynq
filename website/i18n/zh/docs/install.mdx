@@ -2,7 +2,7 @@
 title: "安装"
 seoTitle: "用 Helm 或 Kustomize 在 Kubernetes 上安装 Lynq"
 description: "用 Helm（推荐）、Kustomize 或源码把 Lynq 安装到 Kubernetes 集群。本页还介绍安装后的验证、配置、升级和卸载。"
-source: "1aafce71f2d8"
+source: "6502e34f6bf2"
 ---
 可以用 Helm、Kustomize 或源码，把 Lynq 安装到生产或预发布集群。想先在本地 kind 集群上试用，见[快速开始](/docs/quickstart)。
 
@@ -222,9 +222,10 @@ helm uninstall lynq --namespace lynq-system
 
 **`ImagePullBackOff`**：集群访问不了 `ghcr.io`。请检查网络策略，或配置镜像拉取 Secret。
 
-**`Forbidden: cannot create resource`**：RBAC 没有应用。
+**`Forbidden: cannot create resource`**：Operator 的 ClusterRole 不存在，或未包含该 kind 的权限。如果 LynqForm 为该 kind 提供了专用字段，而下面的命令输出 `no`，请重新运行安装命令。其他 kind 需要自行授权，做法与[多租户隔离](/docs/operate/security#multi-tenant-isolation)中为 ResourceQuota 授权相同。
 ```bash
-kubectl apply -f config/rbac/
+kubectl auth can-i create <resource> \
+  --as=system:serviceaccount:lynq-system:lynq-controller-manager
 ```
 
 ## 另请参阅 [#see-also]

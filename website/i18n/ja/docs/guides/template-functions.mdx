@@ -2,7 +2,7 @@
 title: "テンプレート構文リファレンス"
 seoTitle: "Lynq テンプレートの関数と変数"
 description: "Lynq のテンプレート構文のリファレンスです。使える変数、Lynq の関数（toHost、trunc63、sha1sum、fromJson）、Sprig ライブラリ、長いテンプレートの書き方を説明します。"
-source: "112ab39d0ac5"
+source: "a9a514d70661"
 ---
 Lynq のテンプレートは Go の `text/template` です。Sprig ライブラリと、Lynq 独自の関数も使えます。マッピングした列の値と、LynqHub、LynqForm の名前を変数として参照できます。
 
@@ -181,8 +181,9 @@ replicas: "{{ ternary 5 2 (eq .planId \"enterprise\") | int }}"
 複数の変数から文字列を組み立てる場合や、条件が複雑な場合は `if`/`else` を使います。
 
 ```yaml
+# A boolean column is "1" in MySQL and "true" in PostgreSQL
 - name: HOST
-  value: "{{ if and .customDomain (eq .domainVerified \"true\") }}{{ .customDomain }}{{ else }}{{ .uid }}.default.svc{{ end }}"
+  value: "{{ if and .customDomain (has .domainVerified (list \"1\" \"true\")) }}{{ .customDomain }}{{ else }}{{ .uid }}.default.svc{{ end }}"
 ```
 
 ### リストと繰り返し [#lists-and-iteration]

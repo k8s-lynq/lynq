@@ -11,7 +11,7 @@ Check these before you run Lynq in production:
 - [ ] PostgreSQL hubs keep `sslMode: verify-full` (the default) unless the server is a local test instance. The MySQL block has no TLS setting.
 - [ ] For SQLite, only trusted administrators can populate or replace files in the namespace directory. Mount it read-only on eligible manager replicas. All hubs in the namespace can query its files.
 - [ ] The operator ClusterRole covers only the API groups your nodes need.
-- [ ] Access to `secrets` is limited to the namespaces where node Secrets are created, and `lynq-system`, where the operator keeps its webhook certificate.
+- [ ] The operator can write `secrets` only in the namespaces where node Secrets are created, and in `lynq-system`, where it keeps its webhook certificate ([single-namespace role](#minimal-single-namespace-role)).
 - [ ] The Kubernetes audit policy records changes to `operator.lynq.sh` resources.
 - [ ] Container images are scanned for vulnerabilities.
 - [ ] A node isolation model is chosen (namespace-per-node is recommended).
@@ -96,6 +96,8 @@ A LynqForm with `spec.hooks` makes the operator create Jobs with the image, comm
 See [Lifecycle hooks](/docs/concepts/lifecycle-hooks).
 
 ### Minimal Single-Namespace Role
+
+The operator watches the kinds it manages in every namespace, so it does not start without cluster-wide `get`, `list` and `watch` on them, Secrets included. What you can limit is where it writes. In a copy of the operator's ClusterRole, reduce the managed resources to those three verbs, and grant the writes with a Role in each namespace that holds LynqNode resources. Also grant `create` and `update` on `secrets` with a Role in `lynq-system`, where the operator keeps its webhook certificate. The Role for a LynqNode namespace:
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -427,8 +429,6 @@ manifests:
     spec:
       apiVersion: v1
       kind: ResourceQuota
-      metadata:
-        name: node-quota
       spec:
         hard:
           requests.cpu: "2"
@@ -524,8 +524,6 @@ spec:
       spec:
         apiVersion: v1
         kind: ResourceQuota
-        metadata:
-          name: node-quota
         spec:
           hard:
             requests.cpu: "2"
@@ -552,25 +550,26 @@ kubectl get namespaces -l lynq.sh/node
 # List NetworkPolicies for a specific node
 kubectl get networkpolicies -n acme-corp
 
-# Test cross-node traffic is blocked
-kubectl run test --rm -it -n acme-corp --image=busybox -- \
-  wget -T 5 http://app.other-node.svc.cluster.local
+# Test cross-node traffic is blocked. Run it from the app's own pod (its image needs wget):
+# the quota rejects a pod without requests and limits, and the policies select the node-id label
+kubectl exec -n acme-corp deployment/app -- \
+  wget -T 5 -qO- http://app.other-node.svc.cluster.local
 # Expected: wget: download timed out
 
 # Test internal traffic succeeds
-kubectl run test --rm -it -n acme-corp --image=busybox -- \
-  wget -T 5 http://app.acme-corp.svc.cluster.local
-# Expected: connected
+kubectl exec -n acme-corp deployment/app -- \
+  wget -T 5 -qO- http://app.acme-corp.svc.cluster.local
+# Expected: the app's response
 
 # Verify resource quota
-kubectl describe resourcequota node-quota -n acme-corp
+kubectl describe resourcequota resource-quota -n acme-corp
 ```
 
 ### Caveats
 
 - **CNI requirement**: NetworkPolicy enforcement requires a compatible CNI plugin. Flannel does not enforce policies without an additional plugin.
 - **Namespace deletion lag**: when a node is deactivated, Lynq deletes the namespace. Kubernetes deletes namespaces asynchronously: the namespace stays `Terminating` while its resources are cleaned up. This can take 30–60 seconds for namespaces with many resources.
-- **ResourceQuota limits only what pods declare**: CPU limits apply only when pods set `resources.limits`. Pods without limits can still use up node CPU.
+- **ResourceQuota needs requests and limits**: a namespace whose quota covers CPU and memory rejects every pod that does not declare them. Set `resources.requests` and `resources.limits` in the Deployment's pod template.
 - **NetworkPolicy scope**: policies apply only within the cluster. They do not control traffic to or from external services unless you add egress rules for those CIDRs.
 
 ### See Also

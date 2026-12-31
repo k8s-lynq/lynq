@@ -2,7 +2,7 @@
 title: "贡献新数据源"
 seoTitle: "为 Lynq 添加数据源适配器"
 description: "为 Lynq 添加数据源适配器：Datasource 接口、工厂注册、API 类型和测试。"
-source: "fb7ca4a5b178"
+source: "cbc13bd073b2"
 ---
 数据源适配器负责从数据源读取行，供 LynqHub 使用。要支持新的数据源，需要实现 `Datasource` 接口，并在工厂函数里注册适配器。
 
@@ -139,7 +139,8 @@ func (a *YourAdapter) QueryRows(ctx context.Context, config QueryConfig) (QueryR
             row.Extra[key] = "" // Get value from result
         }
 
-        // Split: active rows are provisioned, inactive UIDs are reported
+        // Split: active rows are provisioned, inactive UIDs are reported.
+        // isActive is already defined in sql.go
         if isActive(row.Activate) {
             result.Active = append(result.Active, row)
         } else {
@@ -156,16 +157,6 @@ func (a *YourAdapter) Close() error {
     // Close connections
     // Release handles
     return nil
-}
-
-// Helper: check if node is active
-func isActive(value string) bool {
-    switch value {
-    case "1", "true", "TRUE", "True", "yes", "YES", "Yes":
-        return true
-    default:
-        return false
-    }
 }
 ```
 

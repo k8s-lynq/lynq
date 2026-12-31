@@ -2,7 +2,7 @@
 title: "Eigene Domains"
 seoTitle: "Eigene Domain pro Kunde mit Ingress und TLS"
 description: "Eigene Domains pro LynqNode, gesteuert über Datenbankspalten: Lynq legt den Ingress an, ExternalDNS den DNS-Eintrag, cert-manager das TLS-Zertifikat."
-source: "2ae4614b9f2c"
+source: "1206f6d6e21f"
 ---
 <ExampleStage id="start" />
 
@@ -250,7 +250,7 @@ spec:
                     - name: NODE_ID
                       value: "{{ .uid }}"
                     - name: NODE_DOMAIN
-                      value: "{{ if and .customDomain (eq .domainVerified \"true\") }}{{ .customDomain }}{{ else }}{{ .uid }}.yourplatform.com{{ end }}"
+                      value: "{{ if and .customDomain (has .domainVerified (list \"1\" \"true\")) }}{{ .customDomain }}{{ else }}{{ .uid }}.yourplatform.com{{ end }}"
                   ports:
                     - containerPort: 8080
                       name: http

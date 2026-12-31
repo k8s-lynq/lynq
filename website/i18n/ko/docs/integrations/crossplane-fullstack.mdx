@@ -2,7 +2,7 @@
 title: "Crossplane 풀스택 따라 하기"
 seoTitle: "Crossplane 예제: RDS, S3, CloudFront 함께 구성하기"
 description: "Crossplane과 Lynq로 프로덕션 풀스택을 구성합니다. 행마다 RDS 데이터베이스, S3 버킷, CloudFront CDN, Kubernetes 워크로드를 프로비저닝합니다."
-source: "cc8afeb5eaf9"
+source: "0087002ba7fc"
 ---
 행마다 애플리케이션을 하나씩 배포합니다. 애플리케이션은 다음 리소스로 구성됩니다.
 
@@ -76,7 +76,7 @@ spec:
 
 둘 다 Ready가 되면 2단계로 넘어가기 전에 다음 두 가지를 하세요.
 
-- 이 인스턴스의 호스트, 사용자, 비밀번호로 [인증 정보 설정](/docs/integrations/crossplane#3-configure-credentials)의 `postgres-admin` Secret을 만드세요. 호스트는 `shared-postgres-connection` Secret의 `address` 키에, 비밀번호는 `rds-master-password`의 `password` 키에 있습니다. Secret이 이미 있으면 먼저 삭제하세요. Crossplane SQL 프로바이더가 이 인스턴스의 5432 포트에 연결할 수 있어야 하므로 인스턴스의 서브넷과 보안 그룹도 확인하세요.
+- 이 인스턴스의 호스트, 사용자, 비밀번호로 [인증 정보 설정](/docs/integrations/crossplane#3-configure-credentials)의 `postgres-admin` Secret을 만드세요. 호스트는 `shared-postgres-connection` Secret의 `address` 키에, 비밀번호는 `rds-master-password`의 `password` 키에 있습니다. Secret이 이미 있으면 SQL 프로바이더가 관리하는 모든 데이터베이스에 이 Secret을 쓰고 있습니다. 그중 아직 사용 중인 데이터베이스가 없는지 확인하고 Secret을 저장해 둔 다음(`kubectl get secret postgres-admin -n crossplane-system -o yaml`) 삭제하세요. Crossplane SQL 프로바이더가 이 인스턴스의 5432 포트에 연결할 수 있어야 하므로 인스턴스의 서브넷과 보안 그룹도 확인하세요.
 - OAI의 ID를 조회해 2단계의 `YOUR_OAI_ID` 자리에 넣으세요.
 
 ```bash

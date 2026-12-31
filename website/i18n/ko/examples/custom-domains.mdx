@@ -2,7 +2,7 @@
 title: "커스텀 도메인"
 seoTitle: "고객별 커스텀 도메인: Ingress와 TLS 설정"
 description: "데이터베이스 컬럼으로 LynqNode별 커스텀 도메인을 연결합니다. Lynq가 Ingress를 만들면 ExternalDNS가 DNS 레코드를, cert-manager가 TLS 인증서를 처리합니다."
-source: "2ae4614b9f2c"
+source: "1206f6d6e21f"
 ---
 <ExampleStage id="start" />
 
@@ -250,7 +250,7 @@ spec:
                     - name: NODE_ID
                       value: "{{ .uid }}"
                     - name: NODE_DOMAIN
-                      value: "{{ if and .customDomain (eq .domainVerified \"true\") }}{{ .customDomain }}{{ else }}{{ .uid }}.yourplatform.com{{ end }}"
+                      value: "{{ if and .customDomain (has .domainVerified (list \"1\" \"true\")) }}{{ .customDomain }}{{ else }}{{ .uid }}.yourplatform.com{{ end }}"
                   ports:
                     - containerPort: 8080
                       name: http

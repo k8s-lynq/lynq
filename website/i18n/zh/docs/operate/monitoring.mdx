@@ -2,7 +2,7 @@
 title: "监控与可观测性"
 seoTitle: "用 Prometheus 和 Grafana 监控 Lynq"
 description: "为 Lynq 配置 Prometheus 指标、Grafana 仪表盘和结构化日志，并附指标列表、事件参考和告警概览。"
-source: "942f6056f92f"
+source: "4ae1d2e516e6"
 ---
 Lynq 在 `:8443/metrics` 提供 23 个 Prometheus 指标，在生命周期状态变化时发出 Kubernetes 事件，还附带一个 Grafana 仪表盘。
 
@@ -10,13 +10,13 @@ Lynq 在 `:8443/metrics` 提供 23 个 Prometheus 指标，在生命周期状态
 
 ### Prometheus [#prometheus]
 
-**启用 ServiceMonitor**（需要 Prometheus Operator）：在 `config/default/kustomization.yaml` 中取消 prometheus 部分的注释：
+**启用 ServiceMonitor**（需要 Prometheus Operator）：使用 Helm 时，设置 `monitoring.enabled=true`。使用 Kustomize 时，在 `config/default/kustomization.yaml` 中取消 prometheus 部分的注释：
 
 ```yaml
 - ../prometheus   # uncomment this line
 ```
 
-然后重新部署：
+使用 Kustomize 时，接着重新部署：
 
 ```bash
 kubectl apply -k config/default
@@ -69,7 +69,7 @@ kubectl get deployment -n lynq-system lynq-controller-manager -o yaml | grep met
 # Should show: --metrics-bind-address=:8443 (not "0")
 
 # Check service exists
-kubectl get svc -n lynq-system lynq-controller-manager-metrics-service
+kubectl get svc -n lynq-system | grep metrics-service
 
 # Check ServiceMonitor (if using prometheus-operator)
 kubectl get servicemonitor -n lynq-system

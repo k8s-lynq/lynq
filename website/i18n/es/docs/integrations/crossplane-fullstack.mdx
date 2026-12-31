@@ -2,7 +2,7 @@
 title: "Stack completo con Crossplane, paso a paso"
 seoTitle: "Ejemplo de Crossplane con RDS, S3 y CloudFront"
 description: "Un stack de producción completo con Crossplane y Lynq: base de datos RDS, bucket de S3, CDN de CloudFront y cargas de trabajo de Kubernetes por LynqNode."
-source: "cc8afeb5eaf9"
+source: "0087002ba7fc"
 ---
 En esta guía despliegas una aplicación por fila, con estos recursos:
 
@@ -76,7 +76,7 @@ spec:
 
 Cuando las dos estén en Ready, haz dos cosas antes del paso 2:
 
-- Crea el Secret `postgres-admin` de [Configura las credenciales](/docs/integrations/crossplane#3-configure-credentials) con el host, el usuario y la contraseña de esta instancia. El host está en la clave `address` del Secret `shared-postgres-connection`, y la contraseña, en la clave `password` de `rds-master-password`. Si el Secret ya existe, bórralo primero. El provider de SQL de Crossplane debe poder conectarse a la instancia por el puerto 5432, así que revisa sus subredes y su grupo de seguridad.
+- Crea el Secret `postgres-admin` de [Configura las credenciales](/docs/integrations/crossplane#3-configure-credentials) con el host, el usuario y la contraseña de esta instancia. El host está en la clave `address` del Secret `shared-postgres-connection`, y la contraseña, en la clave `password` de `rds-master-password`. Si el Secret ya existe, el provider de SQL lo usa para todas las bases de datos que gestiona. Antes de borrarlo, comprueba que ninguna de esas bases de datos siga en uso y guarda el Secret (`kubectl get secret postgres-admin -n crossplane-system -o yaml`). El provider de SQL de Crossplane debe poder conectarse a la instancia por el puerto 5432, así que revisa sus subredes y su grupo de seguridad.
 - Obtén el ID de la OAI y ponlo en lugar de `YOUR_OAI_ID` en el paso 2:
 
 ```bash

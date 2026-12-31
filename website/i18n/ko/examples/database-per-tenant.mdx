@@ -2,7 +2,7 @@
 title: "Crossplane으로 만드는 LynqNode별 데이터베이스"
 seoTitle: "Kubernetes와 Crossplane으로 테넌트별 데이터베이스 만들기"
 description: "Lynq와 Crossplane으로 데이터베이스 행마다 전용 클라우드 데이터베이스(AWS RDS)를 만듭니다."
-source: "5ae1291e15ba"
+source: "1cc3f6fabb96"
 ---
 <ExampleStage id="start" />
 
@@ -24,13 +24,13 @@ LynqHub는 테이블을 1분마다 읽습니다(`syncInterval: 1m`). 그 뒤 AWS
 
 ## 사전 준비 [#prerequisites]
 
-Crossplane을 먼저 설치하고 AWS provider를 설정하세요. 방법은 [Crossplane 연동](/docs/integrations/crossplane)에 있습니다.
+Crossplane을 먼저 설치하세요. `RDSInstance`는 [Crossplane 연동](/docs/integrations/crossplane)에서 설치하는 Upbound 프로바이더가 아니라 커뮤니티 프로바이더인 [provider-aws](https://github.com/crossplane-contrib/provider-aws)에 들어 있습니다. 이 프로바이더를 설치하고, 이름이 `default`인 `ProviderConfig`를 만드세요. 그리고 오퍼레이터에 API 그룹 `database.aws.crossplane.io`의 관리 권한을 부여하세요. 방법은 Crossplane 연동 페이지에서 다른 API 그룹의 권한을 부여할 때와 같습니다.
 
 ```bash
 # Verify Crossplane and AWS provider are ready
 kubectl get providers
-# NAME           INSTALLED   HEALTHY   PACKAGE                                    AGE
-# provider-aws   True        True      xpkg.upbound.io/upbound/provider-aws:...   5m
+# NAME           INSTALLED   HEALTHY   PACKAGE                                                 AGE
+# provider-aws   True        True      xpkg.crossplane.io/crossplane-contrib/provider-aws:... 5m
 ```
 
 <ExampleStage id="schema" />
@@ -124,13 +124,14 @@ spec:
             region: us-west-2
             dbInstanceClass: "{{ .dbInstanceClass }}"
             engine: postgres
-            engineVersion: "15.3"
-            masterUsername: "{{ .uid }}"
+            engineVersion: "15"
+            masterUsername: app   # letters, digits and _ only, at most 16
+            dbName: app
             allocatedStorage: '{{ .dbStorageGb | int }}'
             storageEncrypted: true
             multiAZ: '{{ .dbMultiAz | bool }}'
             publiclyAccessible: false
-            skipFinalSnapshot: false
+            skipFinalSnapshotBeforeDeletion: false
             finalDBSnapshotIdentifier: "{{ .uid }}-final-{{ now | date \"20060102150405\" }}"
           writeConnectionSecretToRef:
             name: "{{ .uid }}-db-conn"
@@ -183,8 +184,9 @@ spec:
             region: us-west-2
             dbInstanceClass: "{{ .dbInstanceClass }}"
             engine: postgres
-            engineVersion: "15.3"
-            masterUsername: "{{ .uid }}"
+            engineVersion: "15"
+            masterUsername: app   # letters, digits and _ only, at most 16
+            dbName: app
             allocatedStorage: '{{ .dbStorageGb | int }}'
             storageType: gp3
             storageEncrypted: true
@@ -193,7 +195,7 @@ spec:
             vpcSecurityGroupIds:
               - sg-0123456789abcdef0
             dbSubnetGroupName: node-db-subnet-group
-            skipFinalSnapshot: false
+            skipFinalSnapshotBeforeDeletion: false
             finalDBSnapshotIdentifier: "{{ .uid }}-final-{{ now | date \"20060102150405\" }}"
             tags:
               - key: node-id
@@ -255,7 +257,7 @@ spec:
                           name: "{{ .uid }}-db-conn"
                           key: password
                     - name: DATABASE_NAME
-                      value: "{{ .uid }}"
+                      value: app
                   ports:
                     - containerPort: 8080
                   resources:
@@ -313,7 +315,7 @@ DELETE FROM nodes WHERE node_id = 'acme-corp';
 
 Lynq가 앱의 Deployment를 삭제합니다. `deletionPolicy: Retain`이 지정된 `RDSInstance`는 삭제하지 않고 관리 대상에서만 뺍니다.
 
-`RDSInstance`는 네임스페이스에 속한 리소스라서 Namespace를 삭제하면 함께 사라집니다. 남겨 두려면 앱이 사라져도 유지되는 네임스페이스에 만드세요. 최종 스냅샷 설정은 Crossplane이 AWS 인스턴스를 삭제할 때 적용됩니다.
+`RDSInstance`는 클러스터 범위 리소스라서 LynqNode의 Namespace를 삭제해도 남습니다. 접속 정보가 담긴 Secret은 그 Namespace에 있으므로 함께 삭제됩니다. 최종 스냅샷 설정은 Crossplane이 AWS 인스턴스를 삭제할 때 적용됩니다.
 
 ## 동작 확인 [#verify-it-works]
 
