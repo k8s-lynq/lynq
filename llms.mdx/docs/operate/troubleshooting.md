@@ -248,8 +248,8 @@ kubectl logs deployment/<name> --tail=30
 # Jobs
 kubectl get job <name> -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}'
 
-# General pod status
-kubectl get pods -l lynq.sh/node=<lynqnode-name>
+# General pod status, by a label of your pod template
+kubectl get pods -l <label>=<value>
 kubectl describe pod <pod-name>
 ```
 
@@ -325,11 +325,14 @@ While the apply fails, Lynq retries it on every reconcile (about every 30 second
 
 After a controller restart, the conflict shows again at the next periodic force-reapply. Set `conflictPolicy: Force` on the resource to have Lynq take the field back, or undo the edit yourself.
 
-An edit that removes or changes `lynq.sh/applied-hash` is re-applied on the next reconcile. To trigger correction sooner, strip the annotation:
+If an edit removes or changes `lynq.sh/applied-hash`, Lynq re-applies the resource on the next reconcile. To trigger correction sooner, remove the annotation, then annotate the LynqNode. Removing the annotation alone does not start a reconcile, because Lynq ignores changes to its own annotations:
 
 ```bash
-kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash- --overwrite
+kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash-
+kubectl annotate lynqnode <lynqnode-name> -n <lynqnode-ns> "reconcile-at=$(date +%s)" --overwrite
 ```
+
+With `conflictPolicy: Stuck`, a field that another manager owns still ends in a conflict.
 
 ## Lifecycle Hooks [#lifecycle-hooks]
 

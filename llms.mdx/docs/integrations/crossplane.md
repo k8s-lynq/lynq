@@ -159,7 +159,9 @@ kubectl create clusterrolebinding lynq-crossplane \
 
 ## Minimal Setup: Schema per Node [#minimal-setup-schema-per-node]
 
-This LynqForm creates one PostgreSQL schema per row inside a shared database. It is the cheapest of the patterns on these pages, because all rows share one database:
+This LynqForm creates one PostgreSQL schema per row inside a shared database. It is the cheapest of the patterns on these pages, because all rows share one database. The database `shared_db` must exist.
+
+The admin user of a managed PostgreSQL such as RDS is not a superuser, so the `Grant` first makes it a member of the row's role. Without that, PostgreSQL refuses to create a schema the role owns (`must be able to SET ROLE`, or `must be member of role` before PostgreSQL 16):
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -189,9 +191,24 @@ spec:
           providerConfigRef:
             name: postgres-provider
 
+    - id: postgres-grant
+      nameTemplate: "{{ .uid }}-grant"
+      dependIds: ["postgres-role"]
+      waitForReady: true
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Grant
+        spec:
+          deletionPolicy: Orphan
+          forProvider:
+            role: YOUR_ADMIN_USER  # The username in the postgres-admin Secret
+            memberOf: "{{ .uid | replace \"-\" \"_\" }}_user"
+          providerConfigRef:
+            name: postgres-provider
+
     - id: postgres-schema
       nameTemplate: "{{ .uid }}-schema"
-      dependIds: ["postgres-role"]
+      dependIds: ["postgres-grant"]
       waitForReady: true
       spec:
         apiVersion: postgresql.sql.crossplane.io/v1alpha1
@@ -241,7 +258,7 @@ kubectl logs -n crossplane-system -l pkg.crossplane.io/provider=provider-aws-rds
 
 ```bash
 # Check provider config reference
-kubectl describe database <name> | grep -A 5 "Conditions"
+kubectl describe schema.postgresql.sql.crossplane.io <name> | grep -A 5 "Conditions"
 # "cannot get provider config" → ProviderConfig is missing or named incorrectly
 ```
 

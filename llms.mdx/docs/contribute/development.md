@@ -784,7 +784,7 @@ Test the whole workflow:
 
 # 4. Verify nodes created
 kubectl get lynqnodes
-kubectl get deployments,services -l lynq.sh/node
+kubectl get deployments,services
 
 # 5. Test lifecycle: Add node
 kubectl exec -it deployment/mysql -n lynq-test -- \

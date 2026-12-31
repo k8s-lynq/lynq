@@ -2920,7 +2920,7 @@ Test the whole workflow:
 
 # 4. Verify nodes created
 kubectl get lynqnodes
-kubectl get deployments,services -l lynq.sh/node
+kubectl get deployments,services
 
 # 5. Test lifecycle: Add node
 kubectl exec -it deployment/mysql -n lynq-test -- \
@@ -6190,8 +6190,8 @@ This walkthrough deploys one application per row, with these resources:
 - **PostgreSQL database**: a database of its own on a shared RDS instance.
 - **S3 bucket**: storage for static assets.
 - **CloudFront distribution**: a CDN in front of the bucket. It has `waitForReady: false`, so the LynqNode does not wait for it.
-- **Backend API**: a Deployment with access to the database and the bucket.
-- **Frontend**: Nginx, served through the CDN.
+- **Backend API**: a Deployment that gets the database credentials and the bucket name. To read or write the bucket it also needs AWS credentials of its own, for example a ServiceAccount with an IAM role, which this example does not create.
+- **Frontend**: Nginx, served through the Ingress.
 
 <Callout type="info" title="Time to working">
 A LynqNode becomes Ready in about 5 minutes. CloudFront takes 15 to 30 minutes and finishes after that.
@@ -6202,11 +6202,13 @@ For the minimal setup, see [Crossplane Integration](/docs/integrations/crossplan
 ## Prerequisites [#prerequisites]
 
 - Crossplane installed with the AWS providers (RDS, S3, CloudFront) and the SQL provider. See [Crossplane Integration](/docs/integrations/crossplane#installation).
-- A shared RDS instance (Step 1 creates it).
+- AWS credentials for Crossplane that may manage RDS, S3 and CloudFront.
+- A LynqHub named `customer-hub`.
+- A shared RDS instance and a CloudFront origin access identity (Step 1 creates them).
 
-## Step 1: Shared RDS Instance [#step-1-shared-rds-instance]
+## Step 1: Shared Resources [#step-1-shared-rds-instance]
 
-Create one shared RDS instance. Each row gets its own database inside it:
+Create one shared RDS instance. Each row gets its own database inside it. The origin access identity (OAI) is what CloudFront uses to read the private buckets, and all rows share it too:
 
 ```yaml
 apiVersion: rds.aws.upbound.io/v1beta1
@@ -6219,10 +6221,11 @@ spec:
     region: us-east-1
     allocatedStorage: 100
     engine: postgres
-    engineVersion: "15.4"
+    engineVersion: "15"
     instanceClass: db.t3.medium
     dbName: postgres
     username: postgres
+    autoGeneratePassword: true   # Crossplane creates the Secret below
     passwordSecretRef:
       key: password
       name: rds-master-password
@@ -6237,11 +6240,31 @@ spec:
     namespace: default
   providerConfigRef:
     name: default
+---
+apiVersion: cloudfront.aws.upbound.io/v1beta1
+kind: OriginAccessIdentity
+metadata:
+  name: shared-oai
+spec:
+  forProvider:
+    region: us-east-1
+    comment: "Reads the buckets that Lynq creates"
+  providerConfigRef:
+    name: default
+```
+
+When both are Ready, do two things before Step 2:
+
+- Create the `postgres-admin` Secret of [Configure Credentials](/docs/integrations/crossplane#3-configure-credentials) with the host, user and password of this instance. The host is the `address` key of the `shared-postgres-connection` Secret, and the password is the `password` key of `rds-master-password`. If the Secret already exists, delete it first. The Crossplane SQL provider must be able to reach the instance on port 5432, so check its subnets and security group.
+- Read the ID of the identity, and put it in place of `YOUR_OAI_ID` in Step 2:
+
+```bash
+kubectl get originaccessidentity shared-oai -o jsonpath='{.status.atProvider.id}'
 ```
 
 ## Step 2: Full-Stack LynqForm [#step-2-full-stack-lynqform]
 
-The LynqForm applies the resources in `dependIds` order. CloudFront has `waitForReady: false`, so a LynqNode is Ready in about 5 minutes instead of more than 30:
+The LynqForm applies the resources in `dependIds` order. CloudFront has `waitForReady: false`, so a LynqNode is Ready in about 5 minutes instead of more than 30. S3 bucket names are unique across all AWS accounts, so replace `-assets` with a suffix of your own wherever it appears:
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -6252,26 +6275,9 @@ spec:
   hubId: customer-hub
 
   manifests:
-    # 1. Isolated PostgreSQL database
-    - id: postgres-db
-      nameTemplate: "{{ .uid }}-db"
-      waitForReady: true
-      timeoutSeconds: 300
-      spec:
-        apiVersion: postgresql.sql.crossplane.io/v1alpha1
-        kind: Database
-        metadata:
-          annotations:
-            crossplane.io/external-name: "node_{{ .uid | replace \"-\" \"_\" }}"
-        spec:
-          forProvider: {}
-          providerConfigRef:
-            name: postgres-provider
-
-    # 2. Database user with isolated credentials
+    # 1. Database user with isolated credentials
     - id: postgres-role
       nameTemplate: "{{ .uid }}-role"
-      dependIds: ["postgres-db"]
       waitForReady: true
       spec:
         apiVersion: postgresql.sql.crossplane.io/v1alpha1
@@ -6289,7 +6295,8 @@ spec:
           providerConfigRef:
             name: postgres-provider
 
-    # 3. Grant database access
+    # 2. The RDS admin user is not a superuser: it must be a member of a role
+    #    before it can create something that role owns
     - id: postgres-grant
       nameTemplate: "{{ .uid }}-grant"
       dependIds: ["postgres-role"]
@@ -6298,10 +6305,28 @@ spec:
         apiVersion: postgresql.sql.crossplane.io/v1alpha1
         kind: Grant
         spec:
+          deletionPolicy: Orphan   # Dropping the database needs the membership; it ends with the role
           forProvider:
-            privileges: ["ALL"]
-            database: "node_{{ .uid | replace \"-\" \"_\" }}"
-            role: "{{ .uid | replace \"-\" \"_\" }}_user"
+            role: postgres         # The admin user in the postgres-admin Secret
+            memberOf: "{{ .uid | replace \"-\" \"_\" }}_user"
+          providerConfigRef:
+            name: postgres-provider
+
+    # 3. Isolated PostgreSQL database, owned by the user
+    - id: postgres-db
+      nameTemplate: "{{ .uid }}-db"
+      dependIds: ["postgres-grant"]
+      waitForReady: true
+      timeoutSeconds: 300
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Database
+        metadata:
+          annotations:
+            crossplane.io/external-name: "node_{{ .uid | replace \"-\" \"_\" }}"
+        spec:
+          forProvider:
+            owner: "{{ .uid | replace \"-\" \"_\" }}_user"
           providerConfigRef:
             name: postgres-provider
 
@@ -6322,25 +6347,36 @@ spec:
           providerConfigRef:
             name: default
 
-    # 5. CloudFront OAI for secure S3 access
-    - id: cloudfront-oai
-      nameTemplate: "{{ .uid }}-oai"
+    # 5. Let CloudFront read the private bucket
+    - id: s3-bucket-policy
+      nameTemplate: "{{ .uid }}-assets-policy"
       dependIds: ["s3-bucket"]
       waitForReady: true
       spec:
-        apiVersion: cloudfront.aws.upbound.io/v1beta1
-        kind: OriginAccessIdentity
+        apiVersion: s3.aws.upbound.io/v1beta1
+        kind: BucketPolicy
         spec:
           forProvider:
             region: us-east-1
-            comment: "OAI for {{ .uid }}"
+            bucketRef:
+              name: "{{ .uid }}-assets"
+            policy: |
+              {
+                "Version": "2012-10-17",
+                "Statement": [{
+                  "Effect": "Allow",
+                  "Principal": {"AWS": "arn:aws:iam::cloudfront:user/CloudFront Origin Access Identity YOUR_OAI_ID"},
+                  "Action": "s3:GetObject",
+                  "Resource": "arn:aws:s3:::{{ .uid }}-assets/*"
+                }]
+              }
           providerConfigRef:
             name: default
 
     # 6. CloudFront distribution (non-blocking)
     - id: cloudfront-distribution
       nameTemplate: "{{ .uid }}-cdn"
-      dependIds: ["cloudfront-oai"]
+      dependIds: ["s3-bucket-policy"]
       waitForReady: false   # Does NOT block node readiness
       deletionPolicy: Retain
       spec:
@@ -6355,7 +6391,7 @@ spec:
                 originId: s3-origin
                 s3OriginConfig:
                   - originAccessIdentityRef:
-                      name: "{{ .uid }}-oai"
+                      name: shared-oai
             defaultCacheBehavior:
               - allowedMethods: [GET, HEAD]
                 cachedMethods: [GET, HEAD]
@@ -6377,7 +6413,7 @@ spec:
     # 7. Backend API
     - id: backend
       nameTemplate: "{{ .uid }}-backend"
-      dependIds: ["postgres-grant", "s3-bucket"]
+      dependIds: ["postgres-db", "s3-bucket"]
       waitForReady: true
       spec:
         apiVersion: apps/v1
@@ -6394,7 +6430,7 @@ spec:
             spec:
               containers:
                 - name: api
-                  image: "{{ default \"myorg/api:latest\" .deployImage }}"
+                  image: "{{ index . \"deployImage\" | default \"myorg/api:latest\" }}"
                   env:
                     - name: DB_HOST
                       valueFrom:
@@ -6434,9 +6470,6 @@ spec:
               containers:
                 - name: nginx
                   image: nginx:alpine
-                  env:
-                    - name: S3_FALLBACK_URL
-                      value: "https://{{ .uid }}-assets.s3.amazonaws.com"
 
   services:
     - id: backend-svc
@@ -6496,11 +6529,11 @@ spec:
 
 | # | Resource | Approx Time | Blocks Node? |
 |---|----------|-------------|--------------|
-| 1 | PostgreSQL Database | 30s | Yes |
-| 2 | PostgreSQL Role | 15s | Yes |
-| 3 | Database Grant | 10s | Yes |
+| 1 | PostgreSQL Role | 15s | Yes |
+| 2 | PostgreSQL Grant | 10s | Yes |
+| 3 | PostgreSQL Database | 30s | Yes |
 | 4 | S3 Bucket | 60s | Yes |
-| 5 | CloudFront OAI | 30s | Yes |
+| 5 | S3 Bucket Policy | 10s | Yes |
 | 6 | CloudFront Distribution | 15–30 min | **No** (`waitForReady: false`) |
 | 7 | Backend Deployment | 2 min | Yes |
 | 8 | Frontend Deployment | 1 min | Yes |
@@ -6535,9 +6568,24 @@ manifests:
         providerConfigRef:
           name: postgres-provider
 
+  - id: postgres-grant
+    nameTemplate: "{{ .uid }}-grant"
+    dependIds: ["postgres-role"]
+    waitForReady: true
+    spec:
+      apiVersion: postgresql.sql.crossplane.io/v1alpha1
+      kind: Grant
+      spec:
+        deletionPolicy: Orphan
+        forProvider:
+          role: postgres  # The admin user in the postgres-admin Secret
+          memberOf: "{{ .uid | replace \"-\" \"_\" }}_user"
+        providerConfigRef:
+          name: postgres-provider
+
   - id: postgres-schema
     nameTemplate: "{{ .uid }}-schema"
-    dependIds: ["postgres-role"]
+    dependIds: ["postgres-grant"]
     waitForReady: true
     spec:
       apiVersion: postgresql.sql.crossplane.io/v1alpha1
@@ -6572,10 +6620,11 @@ manifests:
           region: us-east-1
           allocatedStorage: 50
           engine: postgres
-          engineVersion: "15.4"
+          engineVersion: "15"
           instanceClass: db.t3.small
           dbName: "{{ .uid | replace \"-\" \"_\" }}"
           username: postgres
+          autoGeneratePassword: true
           passwordSecretRef:
             key: password
             name: "{{ .uid }}-rds-password"
@@ -6606,7 +6655,9 @@ manifests:
 kubectl get lynqnode -l lynq.sh/hub=customer-hub
 
 # Check all Crossplane resources for a specific node
-kubectl get database,role.postgresql.sql.crossplane.io,grant,bucket,distribution -l lynq.sh/node=acme-production-app
+kubectl get database.postgresql.sql.crossplane.io/acme-db role.postgresql.sql.crossplane.io/acme-role \
+  grant.postgresql.sql.crossplane.io/acme-grant bucket/acme-assets \
+  bucketpolicy/acme-assets-policy distribution/acme-cdn
 
 # Monitor CloudFront (async, takes 15-30 min)
 kubectl get distribution acme-cdn -o jsonpath='{.status.atProvider.status}'
@@ -6623,20 +6674,22 @@ curl https://acme.example.com/api/health
 
 **CloudFront stuck in InProgress > 45 minutes**
 
-15 to 30 minutes is expected, so check the AWS CloudFront console. The application should still respond through the S3 fallback URL.
+15 to 30 minutes is expected, so check the AWS CloudFront console. The application still responds, because the Ingress serves it without the CDN.
 
 **Database connection error**
 
 ```bash
-kubectl get database acme-db -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
-# If False: kubectl describe database acme-db
+kubectl get database.postgresql.sql.crossplane.io acme-db -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
+# If False: kubectl describe database.postgresql.sql.crossplane.io acme-db
 kubectl get secret acme-db-creds  # Verify credentials were written
 ```
 
 **S3 access denied**
 
-Check that the bucket policy references the CloudFront OAI, then check the bucket's Ready condition:
+Check that the bucket policy names the ID of `shared-oai`, then check the Ready conditions of the policy and the bucket:
 ```bash
+kubectl get bucketpolicy acme-assets-policy -o jsonpath='{.spec.forProvider.policy}'
+kubectl get bucketpolicy acme-assets-policy -o jsonpath='{.status.conditions[?(@.type=="Ready")]}'
 kubectl get bucket acme-assets -o jsonpath='{.status.conditions[?(@.type=="Ready")]}'
 ```
 
@@ -6816,7 +6869,9 @@ kubectl create clusterrolebinding lynq-crossplane \
 
 ## Minimal Setup: Schema per Node [#minimal-setup-schema-per-node]
 
-This LynqForm creates one PostgreSQL schema per row inside a shared database. It is the cheapest of the patterns on these pages, because all rows share one database:
+This LynqForm creates one PostgreSQL schema per row inside a shared database. It is the cheapest of the patterns on these pages, because all rows share one database. The database `shared_db` must exist.
+
+The admin user of a managed PostgreSQL such as RDS is not a superuser, so the `Grant` first makes it a member of the row's role. Without that, PostgreSQL refuses to create a schema the role owns (`must be able to SET ROLE`, or `must be member of role` before PostgreSQL 16):
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -6846,9 +6901,24 @@ spec:
           providerConfigRef:
             name: postgres-provider
 
+    - id: postgres-grant
+      nameTemplate: "{{ .uid }}-grant"
+      dependIds: ["postgres-role"]
+      waitForReady: true
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Grant
+        spec:
+          deletionPolicy: Orphan
+          forProvider:
+            role: YOUR_ADMIN_USER  # The username in the postgres-admin Secret
+            memberOf: "{{ .uid | replace \"-\" \"_\" }}_user"
+          providerConfigRef:
+            name: postgres-provider
+
     - id: postgres-schema
       nameTemplate: "{{ .uid }}-schema"
-      dependIds: ["postgres-role"]
+      dependIds: ["postgres-grant"]
       waitForReady: true
       spec:
         apiVersion: postgresql.sql.crossplane.io/v1alpha1
@@ -6898,7 +6968,7 @@ kubectl logs -n crossplane-system -l pkg.crossplane.io/provider=provider-aws-rds
 
 ```bash
 # Check provider config reference
-kubectl describe database <name> | grep -A 5 "Conditions"
+kubectl describe schema.postgresql.sql.crossplane.io <name> | grep -A 5 "Conditions"
 # "cannot get provider config" → ProviderConfig is missing or named incorrectly
 ```
 
@@ -6951,7 +7021,7 @@ flowchart LR
 ## How It Works [#how-it-works]
 
 1. **LynqNode created**: the LynqHub controller creates a LynqNode for the row.
-2. **Resources applied**: the LynqNode controller applies an Ingress or Service with the `external-dns.alpha.kubernetes.io/hostname` annotation.
+2. **Resources applied**: the LynqNode controller applies an Ingress or Service with the `external-dns.kubernetes.io/hostname` annotation.
 3. **Address assigned**: the load balancer or Ingress controller gives it an IP address.
 4. **DNS sync**: ExternalDNS finds the annotated resource and creates the record.
 5. **Propagation**: the provider propagates the record (seconds to minutes).
@@ -7021,6 +7091,8 @@ helm install external-dns external-dns/external-dns \
   --set "domainFilters[0]=example.com" \
   --set policy=upsert-only
 ```
+
+The Route53 install also needs AWS credentials: give the ExternalDNS ServiceAccount an IAM role that can change records in your hosted zone. The [ExternalDNS AWS Setup](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/aws.md) has the IAM policy.
 
 #### Using Manifests [#using-manifests]
 
@@ -7096,8 +7168,8 @@ spec:
   - id: web-ingress
     nameTemplate: "{{ .uid }}-ingress"
     annotationsTemplate:
-      external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
-      external-dns.alpha.kubernetes.io/ttl: "300"
+      external-dns.kubernetes.io/hostname: "{{ .host }}"
+      external-dns.kubernetes.io/ttl: "300"
     spec:
       apiVersion: networking.k8s.io/v1
       kind: Ingress
@@ -7119,7 +7191,7 @@ spec:
 What happens:
 
 1. Lynq creates an Ingress for each row (for example `acme-corp-ingress`).
-2. ExternalDNS finds the Ingress by its `external-dns.alpha.kubernetes.io/hostname` annotation.
+2. ExternalDNS finds the Ingress by its `external-dns.kubernetes.io/hostname` annotation.
 3. ExternalDNS creates an A or AAAA record that points at the Ingress load balancer IP.
 4. When the LynqNode is deleted, Lynq deletes the Ingress, and ExternalDNS deletes the record if it runs with `policy=sync`.
 
@@ -7136,8 +7208,8 @@ services:
 - id: lb-service
   nameTemplate: "{{ .uid }}-lb"
   annotationsTemplate:
-    external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
-    external-dns.alpha.kubernetes.io/ttl: "300"
+    external-dns.kubernetes.io/hostname: "{{ .host }}"
+    external-dns.kubernetes.io/ttl: "300"
   spec:
     apiVersion: v1
     kind: Service
@@ -7152,33 +7224,35 @@ services:
 
 ## Common Annotations [#common-annotations]
 
+ExternalDNS 0.22 changed the prefix of its annotations from `external-dns.alpha.kubernetes.io/` to `external-dns.kubernetes.io/`. If you run an older release, use the old prefix in the examples on this page. By default, ExternalDNS ignores annotations with the other prefix, and with `policy=sync` it then deletes their records. Before you upgrade ExternalDNS to 0.22 or later with existing records, set `--annotation-prefix=external-dns.alpha.kubernetes.io/` to keep the old prefix, or read its [release notes](https://github.com/kubernetes-sigs/external-dns/releases/tag/v0.22.0).
+
 ### Required [#required]
 
 | Annotation | Description | Example |
 |------------|-------------|---------|
-| `external-dns.alpha.kubernetes.io/hostname` | DNS hostname to create | `node.example.com` |
+| `external-dns.kubernetes.io/hostname` | DNS hostname to create | `node.example.com` |
 
 ### Optional [#optional]
 
 | Annotation | Description | Default | Example |
 |------------|-------------|---------|---------|
-| `external-dns.alpha.kubernetes.io/ttl` | DNS TTL in seconds | `300` | `600` |
-| `external-dns.alpha.kubernetes.io/target` | Override target IP/CNAME | Auto-detected | `1.2.3.4` |
-| `external-dns.alpha.kubernetes.io/alias` | Use DNS alias (AWS Route53) | `false` | `true` |
+| `external-dns.kubernetes.io/ttl` | DNS TTL in seconds | `300` | `600` |
+| `external-dns.kubernetes.io/target` | Override target IP/CNAME | Auto-detected | `1.2.3.4` |
+| `external-dns.kubernetes.io/alias` | Use DNS alias (AWS Route53) | `false` | `true` |
 
 ### Provider-Specific [#provider-specific]
 
 **AWS Route53:**
 ```yaml
 annotations:
-  external-dns.alpha.kubernetes.io/aws-weight: "100"
-  external-dns.alpha.kubernetes.io/set-identifier: "primary"
+  external-dns.kubernetes.io/aws-weight: "100"
+  external-dns.kubernetes.io/set-identifier: "primary"
 ```
 
 **Cloudflare:**
 ```yaml
 annotations:
-  external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"
+  external-dns.kubernetes.io/cloudflare-proxied: "true"
 ```
 
 ## Multi-Domain Example [#multi-domain-example]
@@ -7198,7 +7272,7 @@ spec:
     nameTemplate: "{{ .uid }}-ingress"
     annotationsTemplate:
       # Use .host which is auto-extracted from .hostOrUrl
-      external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+      external-dns.kubernetes.io/hostname: "{{ .host }}"
     spec:
       apiVersion: networking.k8s.io/v1
       kind: Ingress
@@ -7238,14 +7312,14 @@ After deploying, check each side:
 
 ```bash
 # 1. Check Ingress has annotation and IP assigned
-kubectl get ingress -l lynq.sh/node=acme-corp-web-app-with-dns
+kubectl get ingress acme-corp-ingress
 
 # Example output:
 # NAME                    CLASS   HOSTS                    ADDRESS       PORTS   AGE
 # acme-corp-ingress       nginx   acme.example.com         10.0.0.50     80      5m
 
 # 2. Verify ExternalDNS annotation is present
-kubectl get ingress acme-corp-ingress -o jsonpath='{.metadata.annotations.external-dns\.alpha\.kubernetes\.io/hostname}'
+kubectl get ingress acme-corp-ingress -o jsonpath='{.metadata.annotations.external-dns\.kubernetes\.io/hostname}'
 # Expected: acme.example.com
 
 # 3. Check ExternalDNS logs for record creation
@@ -7253,7 +7327,7 @@ kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns --tail=50 | g
 
 # Expected log entries:
 # time="..." level=info msg="Desired change: CREATE acme.example.com A [Id: /hostedzone/Z...]"
-# time="..." level=info msg="Desired change: CREATE acme.example.com TXT [Id: /hostedzone/Z...]"
+# time="..." level=info msg="Desired change: CREATE a-acme.example.com TXT [Id: /hostedzone/Z...]"
 # time="..." level=info msg="Record in target zone: acme.example.com. 300 IN A 10.0.0.50"
 
 # 4. Verify DNS record with dig (global DNS servers)
@@ -7263,8 +7337,8 @@ dig acme.example.com @8.8.8.8 +short
 dig acme.example.com @1.1.1.1 +short
 # Expected: 10.0.0.50
 
-# 5. Check TXT ownership record
-dig TXT acme.example.com +short
+# 5. Check TXT ownership record (the record type is part of its name)
+dig TXT a-acme.example.com +short
 # Expected: "heritage=external-dns,external-dns/owner=my-cluster-id,..."
 ```
 
@@ -7300,7 +7374,6 @@ gcloud dns record-sets list --zone=example-zone --filter="name=acme.example.com.
 # Example output:
 # NAME                  TYPE  TTL  DATA
 # acme.example.com.     A     300  10.0.0.50
-# acme.example.com.     TXT   300  "heritage=external-dns..."
 
 # Describe specific record
 gcloud dns record-sets describe acme.example.com. --zone=example-zone --type=A
@@ -7425,7 +7498,7 @@ done
 
 2. **Check TXT records:**
    ```bash
-   dig TXT <node-domain>
+   dig TXT a-<node-domain>  # cname-<node-domain> for a CNAME record
    ```
    ExternalDNS records ownership in TXT records. If the owner does not match, it does not delete the record.
 
@@ -7438,7 +7511,7 @@ done
 1. **Reduce TTL:**
    ```yaml
    annotations:
-     external-dns.alpha.kubernetes.io/ttl: "60"  # 1 minute
+     external-dns.kubernetes.io/ttl: "60"  # 1 minute
    ```
 
 2. **Check DNS propagation:**
@@ -7469,8 +7542,8 @@ Use a dedicated DNS zone for row subdomains:
 
 ```yaml
 annotations:
-  external-dns.alpha.kubernetes.io/ttl: "300"  # 5 minutes (good for production)
-  # external-dns.alpha.kubernetes.io/ttl: "60"  # 1 minute (good for testing)
+  external-dns.kubernetes.io/ttl: "300"  # 5 minutes (good for production)
+  # external-dns.kubernetes.io/ttl: "60"  # 1 minute (good for testing)
 ```
 
 ### 3. Use Policy: upsert-only for Safety [#3-use-policy-upsert-only-for-safety]
@@ -7497,7 +7570,7 @@ ingresses:
 - id: secure-ingress
   nameTemplate: "{{ .uid }}-ingress"
   annotationsTemplate:
-    external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+    external-dns.kubernetes.io/hostname: "{{ .host }}"
     cert-manager.io/cluster-issuer: "letsencrypt-prod"
   spec:
     apiVersion: networking.k8s.io/v1
@@ -9139,7 +9212,7 @@ Lynq uses four reconciliation layers:
 
 Drift is corrected on two channels:
 
-- **Watch-driven**: an external edit that changes or removes the `lynq.sh/applied-hash` annotation is corrected on the next reconcile, usually within 30 seconds. An edit that only bumps `metadata.generation` starts a reconcile, but the apply is skipped because the hash still matches.
+- **Watch-driven**: an external edit that changes or removes the `lynq.sh/applied-hash` annotation is corrected on the next reconcile. If the edit also moves `metadata.generation` of a built-in kind, that reconcile starts at once. A ConfigMap or Secret has no generation, and Lynq does not watch custom resources, so for those it is the next reconcile of the LynqNode, at the latest the force-reapply below. An edit that only bumps `metadata.generation` starts a reconcile, but the apply is skipped because the hash still matches.
 - **Periodic force-reapply (about 10 minutes)**: an external edit that kept `applied-hash` is corrected on the next force-reapply. The longer window keeps every apply to one API write, with no follow-up MergePatch.
 
 ## Configuration Tuning [#configuration-tuning]
@@ -12017,8 +12090,8 @@ kubectl logs deployment/<name> --tail=30
 # Jobs
 kubectl get job <name> -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}'
 
-# General pod status
-kubectl get pods -l lynq.sh/node=<lynqnode-name>
+# General pod status, by a label of your pod template
+kubectl get pods -l <label>=<value>
 kubectl describe pod <pod-name>
 ```
 
@@ -12094,11 +12167,14 @@ While the apply fails, Lynq retries it on every reconcile (about every 30 second
 
 After a controller restart, the conflict shows again at the next periodic force-reapply. Set `conflictPolicy: Force` on the resource to have Lynq take the field back, or undo the edit yourself.
 
-An edit that removes or changes `lynq.sh/applied-hash` is re-applied on the next reconcile. To trigger correction sooner, strip the annotation:
+If an edit removes or changes `lynq.sh/applied-hash`, Lynq re-applies the resource on the next reconcile. To trigger correction sooner, remove the annotation, then annotate the LynqNode. Removing the annotation alone does not start a reconcile, because Lynq ignores changes to its own annotations:
 
 ```bash
-kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash- --overwrite
+kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash-
+kubectl annotate lynqnode <lynqnode-name> -n <lynqnode-ns> "reconcile-at=$(date +%s)" --overwrite
 ```
+
+With `conflictPolicy: Stuck`, a field that another manager owns still ends in a conflict.
 
 ## Lifecycle Hooks [#lifecycle-hooks]
 
