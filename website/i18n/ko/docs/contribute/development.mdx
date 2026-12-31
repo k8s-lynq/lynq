@@ -2,7 +2,7 @@
 title: "개발 가이드"
 seoTitle: "로컬에서 Lynq 빌드하고 테스트하기"
 description: "Lynq를 로컬에서 빌드하고 테스트합니다. 사전 준비, 로컬 클러스터, make 타깃, kind E2E 테스트를 다룹니다."
-source: "2696b39e610c"
+source: "8700807ad50e"
 ---
 로컬 클러스터와 `make`로 Lynq를 빌드하고 테스트합니다. E2E 테스트는 전용 Kind 클러스터를 만들어 실행합니다.
 
@@ -812,7 +812,7 @@ go test ./internal/controller/ -run '^TestControllers$' -v
 
 # 4. Verify nodes created
 kubectl get lynqnodes
-kubectl get deployments,services -l lynq.sh/node
+kubectl get deployments,services
 
 # 5. Test lifecycle: Add node
 kubectl exec -it deployment/mysql -n lynq-test -- \
