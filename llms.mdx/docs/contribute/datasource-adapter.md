@@ -138,7 +138,8 @@ func (a *YourAdapter) QueryRows(ctx context.Context, config QueryConfig) (QueryR
             row.Extra[key] = "" // Get value from result
         }
 
-        // Split: active rows are provisioned, inactive UIDs are reported
+        // Split: active rows are provisioned, inactive UIDs are reported.
+        // isActive is already defined in sql.go
         if isActive(row.Activate) {
             result.Active = append(result.Active, row)
         } else {
@@ -155,16 +156,6 @@ func (a *YourAdapter) Close() error {
     // Close connections
     // Release handles
     return nil
-}
-
-// Helper: check if node is active
-func isActive(value string) bool {
-    switch value {
-    case "1", "true", "TRUE", "True", "yes", "YES", "Yes":
-        return true
-    default:
-        return false
-    }
 }
 ```
 

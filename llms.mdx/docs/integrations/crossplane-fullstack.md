@@ -70,7 +70,7 @@ spec:
 
 When both are Ready, do two things before Step 2:
 
-- Create the `postgres-admin` Secret of [Configure Credentials](/docs/integrations/crossplane#3-configure-credentials) with the host, user and password of this instance. The host is the `address` key of the `shared-postgres-connection` Secret, and the password is the `password` key of `rds-master-password`. If the Secret already exists, delete it first. The Crossplane SQL provider must be able to reach the instance on port 5432, so check its subnets and security group.
+- Create the `postgres-admin` Secret of [Configure Credentials](/docs/integrations/crossplane#3-configure-credentials) with the host, user and password of this instance. The host is the `address` key of the `shared-postgres-connection` Secret, and the password is the `password` key of `rds-master-password`. If the Secret already exists, the SQL provider uses it for every database it manages. Before you delete it, make sure that none of those databases is still in use, and save the Secret (`kubectl get secret postgres-admin -n crossplane-system -o yaml`). The Crossplane SQL provider must be able to reach the instance on port 5432, so check its subnets and security group.
 - Read the ID of the identity, and put it in place of `YOUR_OAI_ID` in Step 2:
 
 ```bash

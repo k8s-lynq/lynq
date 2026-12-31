@@ -231,7 +231,7 @@ kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
 Lynq manages the `Application`, and Argo CD writes back to it (`status.sync`, `status.health`, `operationState`). Follow these rules:
 
 1. **Use `patchStrategy: apply` (SSA)** for the `Application`. Lynq's field manager is `lynq-operator`, and Argo CD writes status as its own manager. SSA keeps the fields each manager owns.
-2. **Argo CD's status updates do not trigger Lynq.** They are status-subresource writes and do not bump `metadata.generation`. Lynq does not watch `Application` objects at all: it reads them when it reconciles the LynqNode.
+2. **Argo CD's status updates do not trigger Lynq.** Lynq does not watch `Application` objects: it reads them when it reconciles the LynqNode.
 3. **Do not strip Lynq's tracking metadata** from the `Application`: the annotations `lynq.sh/applied-hash`, `lynq.sh/apply-start-time` and `lynq.sh/deletion-policy`, and the labels `lynq.sh/node` and `lynq.sh/node-namespace`. They are written in the same apply as the spec. Removing them makes Lynq re-apply on every reconcile.
 4. **Do not use `patchStrategy: replace`** for the `Application`. On every apply it wipes each field not in Lynq's template, including Argo CD's `operation` and `status` blocks.
 

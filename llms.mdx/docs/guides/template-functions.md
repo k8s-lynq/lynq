@@ -173,8 +173,9 @@ replicas: "{{ ternary 5 2 (eq .planId \"enterprise\") | int }}"
 Use `if`/`else` when the string is built from several variables or the condition is compound:
 
 ```yaml
+# A boolean column is "1" in MySQL and "true" in PostgreSQL
 - name: HOST
-  value: "{{ if and .customDomain (eq .domainVerified \"true\") }}{{ .customDomain }}{{ else }}{{ .uid }}.default.svc{{ end }}"
+  value: "{{ if and .customDomain (has .domainVerified (list \"1\" \"true\")) }}{{ .customDomain }}{{ else }}{{ .uid }}.default.svc{{ end }}"
 ```
 
 ### Lists and Iteration [#lists-and-iteration]

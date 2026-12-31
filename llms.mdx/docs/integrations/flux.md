@@ -355,8 +355,12 @@ spec:
         url: https://github.com/myorg/node-configs
         ref:
           branch: "nodes/{{ .uid }}"
+        include:                     # Copy the base repository into ./base
+        - repository:
+            name: "{{ .uid }}-base-gitrepo"
+          toPath: base
 
-  # Kustomization combining both sources
+  # The overlay's kustomization.yaml lists ./base in its resources
   - id: multi-kustomization
     nameTemplate: "{{ .uid }}-multi-kustomization"
     dependIds: ["base-source", "overlay-source"]
@@ -365,13 +369,13 @@ spec:
       kind: Kustomization
       spec:
         interval: 5m
-        path: "./base"
+        path: "./"
         prune: true
         sourceRef:
           kind: GitRepository
-          name: "{{ .uid }}-base-gitrepo"
+          name: "{{ .uid }}-overlay-gitrepo"
 
-        # Apply overlays from second source
+        # Values from the row
         patches:
         - patch: |
             apiVersion: apps/v1
@@ -820,7 +824,6 @@ kubectl port-forward -n flux-system deploy/source-controller 8080:8080
 
 # Sample metrics
 gotk_reconcile_duration_seconds_bucket
-gotk_reconcile_condition{type="Ready",status="True"}
 ```
 
 ## Performance Considerations [#performance-considerations]
@@ -829,33 +832,27 @@ gotk_reconcile_condition{type="Ready",status="True"}
 
 - **Shallow clones**: Flux clones Git repositories shallowly by default.
 - **Split large repositories**: use several `GitRepository` objects for a large monorepo.
-- **Sparse checkout** (Flux v2.2 or later): clone only the paths you need.
+- **Sparse checkout** (Flux v2.6 or later): clone only the paths you need.
 
 ### Reduce API Load [#reduce-api-load]
 
 - **Longer sync intervals** for environments that rarely change.
 - **Webhook receivers** instead of polling.
-- **Persistent storage** for the source-controller cache:
-  ```yaml
-  source-controller:
-    persistence:
-      enabled: true
-      size: 10Gi
-  ```
+- **[Persistent storage](https://fluxcd.io/flux/installation/configuration/vertical-scaling/#persistent-storage-for-flux-internal-artifacts)** for the source-controller cache.
 
 ### Scale Flux Controllers [#scale-flux-controllers]
 
 ```yaml
-# Increase controller replicas (requires leader election)
-kustomize-controller:
-  replicas: 2
-  resources:
-    requests:
-      cpu: 200m
-      memory: 256Mi
-    limits:
-      cpu: 1000m
-      memory: 1Gi
+# flux-system/kustomization.yaml: more workers in the one active replica.
+# A second replica only waits for the leader election.
+patches:
+- patch: |
+    - op: add
+      path: /spec/template/spec/containers/0/args/-
+      value: --concurrent=10
+  target:
+    kind: Deployment
+    name: kustomize-controller
 ```
 
 ## See Also [#see-also]

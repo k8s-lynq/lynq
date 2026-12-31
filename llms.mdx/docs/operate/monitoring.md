@@ -6,13 +6,13 @@ Lynq exposes 23 Prometheus metrics at `:8443/metrics`, emits Kubernetes events o
 
 ### Prometheus [#prometheus]
 
-**Enable ServiceMonitor** (requires Prometheus Operator): uncomment the prometheus section in `config/default/kustomization.yaml`:
+**Enable ServiceMonitor** (requires Prometheus Operator). With Helm, set `monitoring.enabled=true`. With Kustomize, uncomment the prometheus section in `config/default/kustomization.yaml`:
 
 ```yaml
 - ../prometheus   # uncomment this line
 ```
 
-Then redeploy:
+With Kustomize, then redeploy:
 
 ```bash
 kubectl apply -k config/default
@@ -65,7 +65,7 @@ kubectl get deployment -n lynq-system lynq-controller-manager -o yaml | grep met
 # Should show: --metrics-bind-address=:8443 (not "0")
 
 # Check service exists
-kubectl get svc -n lynq-system lynq-controller-manager-metrics-service
+kubectl get svc -n lynq-system | grep metrics-service
 
 # Check ServiceMonitor (if using prometheus-operator)
 kubectl get servicemonitor -n lynq-system

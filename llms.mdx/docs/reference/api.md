@@ -108,9 +108,6 @@ kubectl get lynqnodes -n lynq-system
 
 # All namespaces
 kubectl get lynqnodes -A
-
-# Wide output (shows more columns)
-kubectl get lynqnodes -A -o wide
 ```
 
 ### Checking status [#checking-status]
