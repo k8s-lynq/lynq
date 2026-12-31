@@ -2,15 +2,15 @@
 title: "Crossplane フルスタック構成の手順"
 seoTitle: "Crossplane の構成例：RDS、S3、CloudFront"
 description: "Lynq と Crossplane で、RDS データベース、S3 バケット、CloudFront CDN、Kubernetes ワークロードを行ごとに用意する本番向けの手順。"
-source: "49e13f3d2713"
+source: "cc8afeb5eaf9"
 ---
 行ごとにアプリケーションを1つデプロイします。1つのアプリケーションは、次のリソースで構成します。
 
 - **PostgreSQL データベース**：共有の RDS インスタンスの中に作る、専用のデータベース。
 - **S3 バケット**：静的ファイルの保存先。
 - **CloudFront ディストリビューション**：バケットの前段に置く CDN。`waitForReady: false` なので、LynqNode は完了を待ちません。
-- **バックエンド API**：データベースとバケットにアクセスする Deployment。
-- **フロントエンド**：CDN 経由で配信する Nginx。
+- **バックエンド API**：データベースの認証情報とバケット名を受け取る Deployment。バケットを読み書きするには、IAM ロールを付けた ServiceAccount など、専用の AWS 認証情報も必要です。この例では作成しません。
+- **フロントエンド**：Ingress 経由で配信する Nginx。
 
 <Callout type="info" title="所要時間">
 
@@ -23,11 +23,13 @@ LynqNode は約5分で Ready になります。CloudFront はその後に完了�
 ## 前提条件 [#prerequisites]
 
 - Crossplane と、AWS プロバイダー（RDS、S3、CloudFront）、SQL プロバイダーがインストール済みであること。手順は [Crossplane との連携](/docs/integrations/crossplane#installation)を参照してください。
-- 共有の RDS インスタンス（ステップ 1 で作成します）。
+- RDS、S3、CloudFront を管理できる、Crossplane 用の AWS 認証情報。
+- `customer-hub` という名前の LynqHub。
+- 共有の RDS インスタンスと、CloudFront のオリジンアクセスアイデンティティ（ステップ 1 で作成します）。
 
-## ステップ 1：共有の RDS インスタンスを作る [#step-1-shared-rds-instance]
+## ステップ 1：共有リソースを作る [#step-1-shared-rds-instance]
 
-共有の RDS インスタンスを1つ作ります。この中に、行ごとのデータベースを作ります。
+共有の RDS インスタンスを1つ作ります。この中に、行ごとのデータベースを作ります。オリジンアクセスアイデンティティ（OAI）は、CloudFront が非公開のバケットを読み取るために使います。これもすべての行で共有します。
 
 ```yaml
 apiVersion: rds.aws.upbound.io/v1beta1
@@ -40,10 +42,11 @@ spec:
     region: us-east-1
     allocatedStorage: 100
     engine: postgres
-    engineVersion: "15.4"
+    engineVersion: "15"
     instanceClass: db.t3.medium
     dbName: postgres
     username: postgres
+    autoGeneratePassword: true   # Crossplane creates the Secret below
     passwordSecretRef:
       key: password
       name: rds-master-password
@@ -58,11 +61,31 @@ spec:
     namespace: default
   providerConfigRef:
     name: default
+---
+apiVersion: cloudfront.aws.upbound.io/v1beta1
+kind: OriginAccessIdentity
+metadata:
+  name: shared-oai
+spec:
+  forProvider:
+    region: us-east-1
+    comment: "Reads the buckets that Lynq creates"
+  providerConfigRef:
+    name: default
+```
+
+両方が Ready になったら、ステップ 2 の前に次の2つを済ませます。
+
+- このインスタンスのホスト、ユーザー、パスワードを使って、[認証情報の設定](/docs/integrations/crossplane#3-configure-credentials)にある `postgres-admin` Secret を作成します。ホストは `shared-postgres-connection` Secret の `address` キー、パスワードは `rds-master-password` の `password` キーにあります。Secret がすでにある場合は、先に削除します。Crossplane の SQL プロバイダーからインスタンスのポート 5432 に接続できる必要があるので、サブネットとセキュリティグループも確認してください。
+- OAI の ID を取得し、ステップ 2 の `YOUR_OAI_ID` と置き換えます。
+
+```bash
+kubectl get originaccessidentity shared-oai -o jsonpath='{.status.atProvider.id}'
 ```
 
 ## ステップ 2：フルスタックの LynqForm を作る [#step-2-full-stack-lynqform]
 
-この LynqForm は、`dependIds` の順にリソースを適用します。CloudFront は `waitForReady: false` なので、LynqNode は30分以上待たずに、約5分で Ready になります。
+この LynqForm は、`dependIds` の順にリソースを適用します。CloudFront は `waitForReady: false` なので、LynqNode は30分以上待たずに、約5分で Ready になります。S3 のバケット名は、すべての AWS アカウントを通じて一意でなければなりません。そのため、`-assets` はすべて独自のサフィックスに置き換えてください。
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -73,26 +96,9 @@ spec:
   hubId: customer-hub
 
   manifests:
-    # 1. Isolated PostgreSQL database
-    - id: postgres-db
-      nameTemplate: "{{ .uid }}-db"
-      waitForReady: true
-      timeoutSeconds: 300
-      spec:
-        apiVersion: postgresql.sql.crossplane.io/v1alpha1
-        kind: Database
-        metadata:
-          annotations:
-            crossplane.io/external-name: "node_{{ .uid | replace \"-\" \"_\" }}"
-        spec:
-          forProvider: {}
-          providerConfigRef:
-            name: postgres-provider
-
-    # 2. Database user with isolated credentials
+    # 1. Database user with isolated credentials
     - id: postgres-role
       nameTemplate: "{{ .uid }}-role"
-      dependIds: ["postgres-db"]
       waitForReady: true
       spec:
         apiVersion: postgresql.sql.crossplane.io/v1alpha1
@@ -110,7 +116,8 @@ spec:
           providerConfigRef:
             name: postgres-provider
 
-    # 3. Grant database access
+    # 2. The RDS admin user is not a superuser: it must be a member of a role
+    #    before it can create something that role owns
     - id: postgres-grant
       nameTemplate: "{{ .uid }}-grant"
       dependIds: ["postgres-role"]
@@ -119,10 +126,28 @@ spec:
         apiVersion: postgresql.sql.crossplane.io/v1alpha1
         kind: Grant
         spec:
+          deletionPolicy: Orphan   # Dropping the database needs the membership; it ends with the role
           forProvider:
-            privileges: ["ALL"]
-            database: "node_{{ .uid | replace \"-\" \"_\" }}"
-            role: "{{ .uid | replace \"-\" \"_\" }}_user"
+            role: postgres         # The admin user in the postgres-admin Secret
+            memberOf: "{{ .uid | replace \"-\" \"_\" }}_user"
+          providerConfigRef:
+            name: postgres-provider
+
+    # 3. Isolated PostgreSQL database, owned by the user
+    - id: postgres-db
+      nameTemplate: "{{ .uid }}-db"
+      dependIds: ["postgres-grant"]
+      waitForReady: true
+      timeoutSeconds: 300
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Database
+        metadata:
+          annotations:
+            crossplane.io/external-name: "node_{{ .uid | replace \"-\" \"_\" }}"
+        spec:
+          forProvider:
+            owner: "{{ .uid | replace \"-\" \"_\" }}_user"
           providerConfigRef:
             name: postgres-provider
 
@@ -143,25 +168,36 @@ spec:
           providerConfigRef:
             name: default
 
-    # 5. CloudFront OAI for secure S3 access
-    - id: cloudfront-oai
-      nameTemplate: "{{ .uid }}-oai"
+    # 5. Let CloudFront read the private bucket
+    - id: s3-bucket-policy
+      nameTemplate: "{{ .uid }}-assets-policy"
       dependIds: ["s3-bucket"]
       waitForReady: true
       spec:
-        apiVersion: cloudfront.aws.upbound.io/v1beta1
-        kind: OriginAccessIdentity
+        apiVersion: s3.aws.upbound.io/v1beta1
+        kind: BucketPolicy
         spec:
           forProvider:
             region: us-east-1
-            comment: "OAI for {{ .uid }}"
+            bucketRef:
+              name: "{{ .uid }}-assets"
+            policy: |
+              {
+                "Version": "2012-10-17",
+                "Statement": [{
+                  "Effect": "Allow",
+                  "Principal": {"AWS": "arn:aws:iam::cloudfront:user/CloudFront Origin Access Identity YOUR_OAI_ID"},
+                  "Action": "s3:GetObject",
+                  "Resource": "arn:aws:s3:::{{ .uid }}-assets/*"
+                }]
+              }
           providerConfigRef:
             name: default
 
     # 6. CloudFront distribution (non-blocking)
     - id: cloudfront-distribution
       nameTemplate: "{{ .uid }}-cdn"
-      dependIds: ["cloudfront-oai"]
+      dependIds: ["s3-bucket-policy"]
       waitForReady: false   # Does NOT block node readiness
       deletionPolicy: Retain
       spec:
@@ -176,7 +212,7 @@ spec:
                 originId: s3-origin
                 s3OriginConfig:
                   - originAccessIdentityRef:
-                      name: "{{ .uid }}-oai"
+                      name: shared-oai
             defaultCacheBehavior:
               - allowedMethods: [GET, HEAD]
                 cachedMethods: [GET, HEAD]
@@ -198,7 +234,7 @@ spec:
     # 7. Backend API
     - id: backend
       nameTemplate: "{{ .uid }}-backend"
-      dependIds: ["postgres-grant", "s3-bucket"]
+      dependIds: ["postgres-db", "s3-bucket"]
       waitForReady: true
       spec:
         apiVersion: apps/v1
@@ -215,7 +251,7 @@ spec:
             spec:
               containers:
                 - name: api
-                  image: "{{ default \"myorg/api:latest\" .deployImage }}"
+                  image: "{{ index . \"deployImage\" | default \"myorg/api:latest\" }}"
                   env:
                     - name: DB_HOST
                       valueFrom:
@@ -255,9 +291,6 @@ spec:
               containers:
                 - name: nginx
                   image: nginx:alpine
-                  env:
-                    - name: S3_FALLBACK_URL
-                      value: "https://{{ .uid }}-assets.s3.amazonaws.com"
 
   services:
     - id: backend-svc
@@ -317,11 +350,11 @@ spec:
 
 | # | リソース | 所要時間の目安 | LynqNode が待つか |
 |---|----------|-------------|--------------|
-| 1 | PostgreSQL データベース | 30秒 | 待つ |
-| 2 | PostgreSQL ロール | 15秒 | 待つ |
-| 3 | データベースの権限付与 | 10秒 | 待つ |
+| 1 | PostgreSQL ロール | 15秒 | 待つ |
+| 2 | PostgreSQL の権限付与 | 10秒 | 待つ |
+| 3 | PostgreSQL データベース | 30秒 | 待つ |
 | 4 | S3 バケット | 60秒 | 待つ |
-| 5 | CloudFront OAI | 30秒 | 待つ |
+| 5 | S3 バケットポリシー | 10秒 | 待つ |
 | 6 | CloudFront ディストリビューション | 15〜30分 | **待たない**（`waitForReady: false`） |
 | 7 | バックエンドの Deployment | 2分 | 待つ |
 | 8 | フロントエンドの Deployment | 1分 | 待つ |
@@ -356,9 +389,24 @@ manifests:
         providerConfigRef:
           name: postgres-provider
 
+  - id: postgres-grant
+    nameTemplate: "{{ .uid }}-grant"
+    dependIds: ["postgres-role"]
+    waitForReady: true
+    spec:
+      apiVersion: postgresql.sql.crossplane.io/v1alpha1
+      kind: Grant
+      spec:
+        deletionPolicy: Orphan
+        forProvider:
+          role: postgres  # The admin user in the postgres-admin Secret
+          memberOf: "{{ .uid | replace \"-\" \"_\" }}_user"
+        providerConfigRef:
+          name: postgres-provider
+
   - id: postgres-schema
     nameTemplate: "{{ .uid }}-schema"
-    dependIds: ["postgres-role"]
+    dependIds: ["postgres-grant"]
     waitForReady: true
     spec:
       apiVersion: postgresql.sql.crossplane.io/v1alpha1
@@ -393,10 +441,11 @@ manifests:
           region: us-east-1
           allocatedStorage: 50
           engine: postgres
-          engineVersion: "15.4"
+          engineVersion: "15"
           instanceClass: db.t3.small
           dbName: "{{ .uid | replace \"-\" \"_\" }}"
           username: postgres
+          autoGeneratePassword: true
           passwordSecretRef:
             key: password
             name: "{{ .uid }}-rds-password"
@@ -427,7 +476,9 @@ manifests:
 kubectl get lynqnode -l lynq.sh/hub=customer-hub
 
 # Check all Crossplane resources for a specific node
-kubectl get database,role.postgresql.sql.crossplane.io,grant,bucket,distribution -l lynq.sh/node=acme-production-app
+kubectl get database.postgresql.sql.crossplane.io/acme-db role.postgresql.sql.crossplane.io/acme-role \
+  grant.postgresql.sql.crossplane.io/acme-grant bucket/acme-assets \
+  bucketpolicy/acme-assets-policy distribution/acme-cdn
 
 # Monitor CloudFront (async, takes 15-30 min)
 kubectl get distribution acme-cdn -o jsonpath='{.status.atProvider.status}'
@@ -444,20 +495,22 @@ curl https://acme.example.com/api/health
 
 **CloudFront が45分以上 InProgress のまま**
 
-15〜30分かかるのは正常です。それを超えたら、AWS の CloudFront コンソールを確認します。その間も、アプリケーションは S3 のフォールバック URL で応答するはずです。
+15〜30分かかるのは正常です。それを超えたら、AWS の CloudFront コンソールを確認します。アプリケーションは CDN を通さず Ingress から配信されるので、その間も応答します。
 
 **データベースに接続できない**
 
 ```bash
-kubectl get database acme-db -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
-# If False: kubectl describe database acme-db
+kubectl get database.postgresql.sql.crossplane.io acme-db -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
+# If False: kubectl describe database.postgresql.sql.crossplane.io acme-db
 kubectl get secret acme-db-creds  # Verify credentials were written
 ```
 
 **S3 でアクセスが拒否される**
 
-バケットポリシーが CloudFront の OAI を参照しているか確認し、続けてバケットの Ready コンディションを確認します。
+バケットポリシーに `shared-oai` の ID が書かれているか確認し、続けてポリシーとバケットの Ready コンディションを確認します。
 ```bash
+kubectl get bucketpolicy acme-assets-policy -o jsonpath='{.spec.forProvider.policy}'
+kubectl get bucketpolicy acme-assets-policy -o jsonpath='{.status.conditions[?(@.type=="Ready")]}'
 kubectl get bucket acme-assets -o jsonpath='{.status.conditions[?(@.type=="Ready")]}'
 ```
 

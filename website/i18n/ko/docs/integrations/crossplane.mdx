@@ -2,7 +2,7 @@
 title: "Crossplane 연동"
 seoTitle: "데이터베이스 행으로 Crossplane 클라우드 리소스 만들기"
 description: "Lynq와 Crossplane을 함께 써서 행마다 클라우드 인프라를 프로비저닝합니다. 행별 스키마와 클라우드 리소스 템플릿을 다룹니다."
-source: "79c808f0b35e"
+source: "6cd42596190e"
 ---
 Lynq와 Crossplane을 함께 쓰면 행마다 Kubernetes 워크로드뿐 아니라 클라우드 리소스(RDS 데이터베이스, S3 버킷, CloudFront 배포)까지 프로비저닝합니다. Lynq가 데이터베이스 행으로 Crossplane 커스텀 리소스를 만들면, Crossplane이 그에 맞는 클라우드 리소스를 프로비저닝합니다.
 
@@ -165,7 +165,9 @@ kubectl create clusterrolebinding lynq-crossplane \
 
 ## 최소 구성: 행별 스키마 [#minimal-setup-schema-per-node]
 
-이 LynqForm은 공유 데이터베이스 안에 행마다 PostgreSQL 스키마를 하나씩 만듭니다. 모든 행이 데이터베이스 하나를 함께 쓰므로, 이 페이지와 풀스택 따라 하기에서 소개하는 구성 중 비용이 가장 적게 듭니다.
+이 LynqForm은 공유 데이터베이스 안에 행마다 PostgreSQL 스키마를 하나씩 만듭니다. 모든 행이 데이터베이스 하나를 함께 쓰므로, 이 페이지와 풀스택 따라 하기에서 소개하는 구성 중 비용이 가장 적게 듭니다. `shared_db` 데이터베이스는 미리 만들어 두어야 합니다.
+
+RDS 같은 관리형 PostgreSQL의 관리자 사용자는 슈퍼유저가 아닙니다. 그래서 먼저 `Grant`로 관리자 사용자를 행의 역할에 멤버로 추가합니다. 이 과정이 없으면 PostgreSQL이 그 역할 소유의 스키마 생성을 거부합니다(오류는 `must be able to SET ROLE`, PostgreSQL 16 미만에서는 `must be member of role`).
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -195,9 +197,24 @@ spec:
           providerConfigRef:
             name: postgres-provider
 
+    - id: postgres-grant
+      nameTemplate: "{{ .uid }}-grant"
+      dependIds: ["postgres-role"]
+      waitForReady: true
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Grant
+        spec:
+          deletionPolicy: Orphan
+          forProvider:
+            role: YOUR_ADMIN_USER  # The username in the postgres-admin Secret
+            memberOf: "{{ .uid | replace \"-\" \"_\" }}_user"
+          providerConfigRef:
+            name: postgres-provider
+
     - id: postgres-schema
       nameTemplate: "{{ .uid }}-schema"
-      dependIds: ["postgres-role"]
+      dependIds: ["postgres-grant"]
       waitForReady: true
       spec:
         apiVersion: postgresql.sql.crossplane.io/v1alpha1
@@ -247,7 +264,7 @@ kubectl logs -n crossplane-system -l pkg.crossplane.io/provider=provider-aws-rds
 
 ```bash
 # Check provider config reference
-kubectl describe database <name> | grep -A 5 "Conditions"
+kubectl describe schema.postgresql.sql.crossplane.io <name> | grep -A 5 "Conditions"
 # "cannot get provider config" → ProviderConfig is missing or named incorrectly
 ```
 

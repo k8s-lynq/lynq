@@ -2,15 +2,15 @@
 title: "Crossplane 全栈实战"
 seoTitle: "Crossplane 示例：RDS、S3 和 CloudFront"
 description: "用 Crossplane 和 Lynq 搭建生产级全栈环境：为每个 LynqNode 部署 RDS 数据库、S3 存储桶、CloudFront CDN 和 Kubernetes 工作负载。"
-source: "49e13f3d2713"
+source: "cc8afeb5eaf9"
 ---
 本文为每行数据部署一个应用程序，包含以下资源：
 
 - **PostgreSQL 数据库**：共享 RDS 实例上的独立数据库。
 - **S3 存储桶**：存放静态资源。
 - **CloudFront 分配**：存储桶前面的 CDN。设置了 `waitForReady: false`，所以 LynqNode 不会等它。
-- **后端 API**：可以访问数据库和存储桶的 Deployment。
-- **前端**：Nginx，通过 CDN 对外提供服务。
+- **后端 API**：一个 Deployment，会拿到数据库凭据和存储桶名称。要读写存储桶，它还需要自己的 AWS 凭据，例如绑定了 IAM 角色的 ServiceAccount，本示例不会创建。
+- **前端**：Nginx，通过 Ingress 对外提供服务。
 
 <Callout type="info" title="预计用时">
 
@@ -23,11 +23,13 @@ LynqNode 大约 5 分钟后变为 Ready。CloudFront 需要 15–30 分钟，会
 ## 前提条件 [#prerequisites]
 
 - 已安装 Crossplane、AWS Provider（RDS、S3、CloudFront）和 SQL Provider，见[集成 Crossplane](/docs/integrations/crossplane#installation)。
-- 一个共享的 RDS 实例（第 1 步会创建）。
+- 供 Crossplane 使用的 AWS 凭据，要有管理 RDS、S3 和 CloudFront 的权限。
+- 一个名为 `customer-hub` 的 LynqHub。
+- 一个共享的 RDS 实例和一个 CloudFront 源访问身份（第 1 步会创建）。
 
-## 第 1 步：创建共享 RDS 实例 [#step-1-shared-rds-instance]
+## 第 1 步：创建共享资源 [#step-1-shared-rds-instance]
 
-创建一个共享的 RDS 实例，每行在其中有自己的数据库：
+创建一个共享的 RDS 实例，每行在其中有自己的数据库。CloudFront 用源访问身份（OAI）读取私有存储桶，所有行也共用这一个 OAI：
 
 ```yaml
 apiVersion: rds.aws.upbound.io/v1beta1
@@ -40,10 +42,11 @@ spec:
     region: us-east-1
     allocatedStorage: 100
     engine: postgres
-    engineVersion: "15.4"
+    engineVersion: "15"
     instanceClass: db.t3.medium
     dbName: postgres
     username: postgres
+    autoGeneratePassword: true   # Crossplane creates the Secret below
     passwordSecretRef:
       key: password
       name: rds-master-password
@@ -58,11 +61,31 @@ spec:
     namespace: default
   providerConfigRef:
     name: default
+---
+apiVersion: cloudfront.aws.upbound.io/v1beta1
+kind: OriginAccessIdentity
+metadata:
+  name: shared-oai
+spec:
+  forProvider:
+    region: us-east-1
+    comment: "Reads the buckets that Lynq creates"
+  providerConfigRef:
+    name: default
+```
+
+两者都变为 Ready 后，先做两件事，再进入第 2 步：
+
+- 用这个实例的主机、用户和密码，创建[配置凭据](/docs/integrations/crossplane#3-configure-credentials)中的 `postgres-admin` Secret。主机是 `shared-postgres-connection` Secret 的 `address` 键，密码是 `rds-master-password` 的 `password` 键。如果这个 Secret 已经存在，先删除它。Crossplane SQL Provider 必须能访问该实例的 5432 端口，请检查实例的子网和安全组。
+- 查出 OAI 的 ID，替换第 2 步中的 `YOUR_OAI_ID`：
+
+```bash
+kubectl get originaccessidentity shared-oai -o jsonpath='{.status.atProvider.id}'
 ```
 
 ## 第 2 步：编写全栈 LynqForm [#step-2-full-stack-lynqform]
 
-这个 LynqForm 按 `dependIds` 的顺序应用资源。CloudFront 设置了 `waitForReady: false`，所以 LynqNode 大约 5 分钟就能变为 Ready，不必等 30 多分钟：
+这个 LynqForm 按 `dependIds` 的顺序应用资源。CloudFront 设置了 `waitForReady: false`，所以 LynqNode 大约 5 分钟就能变为 Ready，不必等 30 多分钟。S3 存储桶名称在所有 AWS 账号中必须唯一，请把所有出现的 `-assets` 换成你自己的后缀：
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -73,26 +96,9 @@ spec:
   hubId: customer-hub
 
   manifests:
-    # 1. Isolated PostgreSQL database
-    - id: postgres-db
-      nameTemplate: "{{ .uid }}-db"
-      waitForReady: true
-      timeoutSeconds: 300
-      spec:
-        apiVersion: postgresql.sql.crossplane.io/v1alpha1
-        kind: Database
-        metadata:
-          annotations:
-            crossplane.io/external-name: "node_{{ .uid | replace \"-\" \"_\" }}"
-        spec:
-          forProvider: {}
-          providerConfigRef:
-            name: postgres-provider
-
-    # 2. Database user with isolated credentials
+    # 1. Database user with isolated credentials
     - id: postgres-role
       nameTemplate: "{{ .uid }}-role"
-      dependIds: ["postgres-db"]
       waitForReady: true
       spec:
         apiVersion: postgresql.sql.crossplane.io/v1alpha1
@@ -110,7 +116,8 @@ spec:
           providerConfigRef:
             name: postgres-provider
 
-    # 3. Grant database access
+    # 2. The RDS admin user is not a superuser: it must be a member of a role
+    #    before it can create something that role owns
     - id: postgres-grant
       nameTemplate: "{{ .uid }}-grant"
       dependIds: ["postgres-role"]
@@ -119,10 +126,28 @@ spec:
         apiVersion: postgresql.sql.crossplane.io/v1alpha1
         kind: Grant
         spec:
+          deletionPolicy: Orphan   # Dropping the database needs the membership; it ends with the role
           forProvider:
-            privileges: ["ALL"]
-            database: "node_{{ .uid | replace \"-\" \"_\" }}"
-            role: "{{ .uid | replace \"-\" \"_\" }}_user"
+            role: postgres         # The admin user in the postgres-admin Secret
+            memberOf: "{{ .uid | replace \"-\" \"_\" }}_user"
+          providerConfigRef:
+            name: postgres-provider
+
+    # 3. Isolated PostgreSQL database, owned by the user
+    - id: postgres-db
+      nameTemplate: "{{ .uid }}-db"
+      dependIds: ["postgres-grant"]
+      waitForReady: true
+      timeoutSeconds: 300
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Database
+        metadata:
+          annotations:
+            crossplane.io/external-name: "node_{{ .uid | replace \"-\" \"_\" }}"
+        spec:
+          forProvider:
+            owner: "{{ .uid | replace \"-\" \"_\" }}_user"
           providerConfigRef:
             name: postgres-provider
 
@@ -143,25 +168,36 @@ spec:
           providerConfigRef:
             name: default
 
-    # 5. CloudFront OAI for secure S3 access
-    - id: cloudfront-oai
-      nameTemplate: "{{ .uid }}-oai"
+    # 5. Let CloudFront read the private bucket
+    - id: s3-bucket-policy
+      nameTemplate: "{{ .uid }}-assets-policy"
       dependIds: ["s3-bucket"]
       waitForReady: true
       spec:
-        apiVersion: cloudfront.aws.upbound.io/v1beta1
-        kind: OriginAccessIdentity
+        apiVersion: s3.aws.upbound.io/v1beta1
+        kind: BucketPolicy
         spec:
           forProvider:
             region: us-east-1
-            comment: "OAI for {{ .uid }}"
+            bucketRef:
+              name: "{{ .uid }}-assets"
+            policy: |
+              {
+                "Version": "2012-10-17",
+                "Statement": [{
+                  "Effect": "Allow",
+                  "Principal": {"AWS": "arn:aws:iam::cloudfront:user/CloudFront Origin Access Identity YOUR_OAI_ID"},
+                  "Action": "s3:GetObject",
+                  "Resource": "arn:aws:s3:::{{ .uid }}-assets/*"
+                }]
+              }
           providerConfigRef:
             name: default
 
     # 6. CloudFront distribution (non-blocking)
     - id: cloudfront-distribution
       nameTemplate: "{{ .uid }}-cdn"
-      dependIds: ["cloudfront-oai"]
+      dependIds: ["s3-bucket-policy"]
       waitForReady: false   # Does NOT block node readiness
       deletionPolicy: Retain
       spec:
@@ -176,7 +212,7 @@ spec:
                 originId: s3-origin
                 s3OriginConfig:
                   - originAccessIdentityRef:
-                      name: "{{ .uid }}-oai"
+                      name: shared-oai
             defaultCacheBehavior:
               - allowedMethods: [GET, HEAD]
                 cachedMethods: [GET, HEAD]
@@ -198,7 +234,7 @@ spec:
     # 7. Backend API
     - id: backend
       nameTemplate: "{{ .uid }}-backend"
-      dependIds: ["postgres-grant", "s3-bucket"]
+      dependIds: ["postgres-db", "s3-bucket"]
       waitForReady: true
       spec:
         apiVersion: apps/v1
@@ -215,7 +251,7 @@ spec:
             spec:
               containers:
                 - name: api
-                  image: "{{ default \"myorg/api:latest\" .deployImage }}"
+                  image: "{{ index . \"deployImage\" | default \"myorg/api:latest\" }}"
                   env:
                     - name: DB_HOST
                       valueFrom:
@@ -255,9 +291,6 @@ spec:
               containers:
                 - name: nginx
                   image: nginx:alpine
-                  env:
-                    - name: S3_FALLBACK_URL
-                      value: "https://{{ .uid }}-assets.s3.amazonaws.com"
 
   services:
     - id: backend-svc
@@ -317,11 +350,11 @@ spec:
 
 | # | 资源 | 大致耗时 | LynqNode 是否等待 |
 |---|----------|-------------|--------------|
-| 1 | PostgreSQL 数据库 | 30 秒 | 是 |
-| 2 | PostgreSQL 角色 | 15 秒 | 是 |
-| 3 | 数据库授权 | 10 秒 | 是 |
+| 1 | PostgreSQL 角色 | 15 秒 | 是 |
+| 2 | PostgreSQL 授权 | 10 秒 | 是 |
+| 3 | PostgreSQL 数据库 | 30 秒 | 是 |
 | 4 | S3 存储桶 | 60 秒 | 是 |
-| 5 | CloudFront OAI | 30 秒 | 是 |
+| 5 | S3 存储桶策略 | 10 秒 | 是 |
 | 6 | CloudFront 分配 | 15–30 分钟 | **否**（`waitForReady: false`） |
 | 7 | 后端 Deployment | 2 分钟 | 是 |
 | 8 | 前端 Deployment | 1 分钟 | 是 |
@@ -356,9 +389,24 @@ manifests:
         providerConfigRef:
           name: postgres-provider
 
+  - id: postgres-grant
+    nameTemplate: "{{ .uid }}-grant"
+    dependIds: ["postgres-role"]
+    waitForReady: true
+    spec:
+      apiVersion: postgresql.sql.crossplane.io/v1alpha1
+      kind: Grant
+      spec:
+        deletionPolicy: Orphan
+        forProvider:
+          role: postgres  # The admin user in the postgres-admin Secret
+          memberOf: "{{ .uid | replace \"-\" \"_\" }}_user"
+        providerConfigRef:
+          name: postgres-provider
+
   - id: postgres-schema
     nameTemplate: "{{ .uid }}-schema"
-    dependIds: ["postgres-role"]
+    dependIds: ["postgres-grant"]
     waitForReady: true
     spec:
       apiVersion: postgresql.sql.crossplane.io/v1alpha1
@@ -393,10 +441,11 @@ manifests:
           region: us-east-1
           allocatedStorage: 50
           engine: postgres
-          engineVersion: "15.4"
+          engineVersion: "15"
           instanceClass: db.t3.small
           dbName: "{{ .uid | replace \"-\" \"_\" }}"
           username: postgres
+          autoGeneratePassword: true
           passwordSecretRef:
             key: password
             name: "{{ .uid }}-rds-password"
@@ -427,7 +476,9 @@ manifests:
 kubectl get lynqnode -l lynq.sh/hub=customer-hub
 
 # Check all Crossplane resources for a specific node
-kubectl get database,role.postgresql.sql.crossplane.io,grant,bucket,distribution -l lynq.sh/node=acme-production-app
+kubectl get database.postgresql.sql.crossplane.io/acme-db role.postgresql.sql.crossplane.io/acme-role \
+  grant.postgresql.sql.crossplane.io/acme-grant bucket/acme-assets \
+  bucketpolicy/acme-assets-policy distribution/acme-cdn
 
 # Monitor CloudFront (async, takes 15-30 min)
 kubectl get distribution acme-cdn -o jsonpath='{.status.atProvider.status}'
@@ -444,20 +495,22 @@ curl https://acme.example.com/api/health
 
 **CloudFront 停在 InProgress 超过 45 分钟**
 
-正常需要 15–30 分钟，超过后请到 AWS CloudFront 控制台查看。此时应用程序仍应能通过 S3 备用 URL 访问。
+正常需要 15–30 分钟，超过后请到 AWS CloudFront 控制台查看。应用程序由 Ingress 直接提供服务，不经过 CDN，所以此时仍能访问。
 
 **数据库连接错误**
 
 ```bash
-kubectl get database acme-db -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
-# If False: kubectl describe database acme-db
+kubectl get database.postgresql.sql.crossplane.io acme-db -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
+# If False: kubectl describe database.postgresql.sql.crossplane.io acme-db
 kubectl get secret acme-db-creds  # Verify credentials were written
 ```
 
 **S3 拒绝访问**
 
-先确认存储桶策略引用了 CloudFront OAI，再检查存储桶的 Ready condition：
+先确认存储桶策略里写的是 `shared-oai` 的 ID，再检查策略和存储桶的 Ready condition：
 ```bash
+kubectl get bucketpolicy acme-assets-policy -o jsonpath='{.spec.forProvider.policy}'
+kubectl get bucketpolicy acme-assets-policy -o jsonpath='{.status.conditions[?(@.type=="Ready")]}'
 kubectl get bucket acme-assets -o jsonpath='{.status.conditions[?(@.type=="Ready")]}'
 ```
 

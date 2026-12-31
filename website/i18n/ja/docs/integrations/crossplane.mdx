@@ -2,7 +2,7 @@
 title: "Crossplane との連携"
 seoTitle: "データベースの行から Crossplane のクラウドリソースを作成する"
 description: "Lynq と Crossplane を組み合わせ、行ごとにクラウドインフラを用意する方法。LynqNode ごとのスキーマと、クラウドリソースのテンプレートを紹介。"
-source: "79c808f0b35e"
+source: "6cd42596190e"
 ---
 Lynq と Crossplane を組み合わせると、行ごとの Kubernetes ワークロードと一緒に、RDS データベース、S3 バケット、CloudFront ディストリビューションなどのクラウドリソースも用意できます。Lynq がデータベースの行から Crossplane のカスタムリソースを作り、Crossplane がその内容どおりにクラウドリソースを作成します。
 
@@ -165,7 +165,9 @@ kubectl create clusterrolebinding lynq-crossplane \
 
 ## 最小構成：LynqNode ごとのスキーマ [#minimal-setup-schema-per-node]
 
-この LynqForm は、共有データベースの中に行ごとの PostgreSQL スキーマを1つ作ります。すべての行で1つのデータベースを共有するので、ここで紹介するパターンの中では最も安く済みます。
+この LynqForm は、共有データベースの中に、行ごとに PostgreSQL スキーマを1つ作ります。すべての行で1つのデータベースを共有するので、ここで紹介するパターンの中では最も安く済みます。データベース `shared_db` は、あらかじめ作成しておいてください。
+
+RDS などのマネージド PostgreSQL の管理者ユーザーは、スーパーユーザーではありません。そのため、まず `Grant` で管理者ユーザーを行のロールのメンバーにします。これがないと、PostgreSQL はそのロールが所有するスキーマの作成を拒否します（エラーは `must be able to SET ROLE`、PostgreSQL 16 より前では `must be member of role`）。
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -195,9 +197,24 @@ spec:
           providerConfigRef:
             name: postgres-provider
 
+    - id: postgres-grant
+      nameTemplate: "{{ .uid }}-grant"
+      dependIds: ["postgres-role"]
+      waitForReady: true
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Grant
+        spec:
+          deletionPolicy: Orphan
+          forProvider:
+            role: YOUR_ADMIN_USER  # The username in the postgres-admin Secret
+            memberOf: "{{ .uid | replace \"-\" \"_\" }}_user"
+          providerConfigRef:
+            name: postgres-provider
+
     - id: postgres-schema
       nameTemplate: "{{ .uid }}-schema"
-      dependIds: ["postgres-role"]
+      dependIds: ["postgres-grant"]
       waitForReady: true
       spec:
         apiVersion: postgresql.sql.crossplane.io/v1alpha1
@@ -247,7 +264,7 @@ kubectl logs -n crossplane-system -l pkg.crossplane.io/provider=provider-aws-rds
 
 ```bash
 # Check provider config reference
-kubectl describe database <name> | grep -A 5 "Conditions"
+kubectl describe schema.postgresql.sql.crossplane.io <name> | grep -A 5 "Conditions"
 # "cannot get provider config" → ProviderConfig is missing or named incorrectly
 ```
 
