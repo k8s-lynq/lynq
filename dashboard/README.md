@@ -247,8 +247,8 @@ The local-mode Host check does not authenticate requests.
 
 | Property | Value |
 |----------|-------|
-| Base Image | Alpine 3.20 |
-| Size | ~85MB |
+| Base Image | Alpine 3.23 |
+| Size | ~110MB |
 | User | 65532 (non-root) |
 | Architectures | amd64, arm64 |
 | Health Check | `/healthz` |
