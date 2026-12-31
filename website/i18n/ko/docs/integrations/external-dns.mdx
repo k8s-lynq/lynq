@@ -2,7 +2,7 @@
 title: "ExternalDNS 연동"
 seoTitle: "ExternalDNS로 데이터베이스 행마다 DNS 레코드 만들기"
 description: "ExternalDNS와 Lynq로 행마다 DNS 레코드를 만들고 삭제합니다. Route53, Cloudflare 등 여러 DNS 제공업체를 지원합니다."
-source: "d949626bbb24"
+source: "ad20f63a8a33"
 ---
 ExternalDNS와 Lynq를 함께 쓰면 행마다 전용 DNS 레코드가 생깁니다. Lynq가 어노테이션을 붙인 Ingress나 Service를 만들면 ExternalDNS가 그에 맞는 레코드를 만듭니다. Lynq가 Ingress나 Service를 삭제하면, `policy=sync`로 실행 중인 ExternalDNS는 레코드도 삭제합니다. `policy=upsert-only`(아래 Route53 설치 예제에서 사용)에서는 레코드를 삭제하지 않습니다.
 
@@ -35,7 +35,7 @@ flowchart LR
 ## 동작 방식 [#how-it-works]
 
 1. **LynqNode 생성**: LynqHub 컨트롤러가 행의 LynqNode를 만듭니다.
-2. **리소스 적용**: LynqNode 컨트롤러가 `external-dns.alpha.kubernetes.io/hostname` 어노테이션이 붙은 Ingress나 Service를 적용합니다.
+2. **리소스 적용**: LynqNode 컨트롤러가 `external-dns.kubernetes.io/hostname` 어노테이션이 붙은 Ingress나 Service를 적용합니다.
 3. **주소 할당**: 로드 밸런서나 Ingress 컨트롤러가 IP 주소를 할당합니다.
 4. **DNS 동기화**: ExternalDNS가 어노테이션이 붙은 리소스를 찾아 레코드를 만듭니다.
 5. **전파**: DNS 제공업체가 레코드를 전파합니다(몇 초~몇 분).
@@ -107,6 +107,8 @@ helm install external-dns external-dns/external-dns \
   --set "domainFilters[0]=example.com" \
   --set policy=upsert-only
 ```
+
+Route53용으로 설치할 때는 AWS 인증 정보도 필요합니다. 호스팅 영역의 레코드를 변경할 수 있는 IAM 역할을 ExternalDNS ServiceAccount에 연결하세요. IAM 정책은 [ExternalDNS AWS 설정](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/aws.md)에 있습니다.
 
 #### 매니페스트 사용하기 [#using-manifests]
 
@@ -182,8 +184,8 @@ spec:
   - id: web-ingress
     nameTemplate: "{{ .uid }}-ingress"
     annotationsTemplate:
-      external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
-      external-dns.alpha.kubernetes.io/ttl: "300"
+      external-dns.kubernetes.io/hostname: "{{ .host }}"
+      external-dns.kubernetes.io/ttl: "300"
     spec:
       apiVersion: networking.k8s.io/v1
       kind: Ingress
@@ -205,7 +207,7 @@ spec:
 적용하면 다음과 같이 동작합니다.
 
 1. Lynq가 행마다 Ingress를 만듭니다(예: `acme-corp-ingress`).
-2. ExternalDNS가 `external-dns.alpha.kubernetes.io/hostname` 어노테이션을 보고 Ingress를 찾습니다.
+2. ExternalDNS가 `external-dns.kubernetes.io/hostname` 어노테이션을 보고 Ingress를 찾습니다.
 3. ExternalDNS가 Ingress의 로드 밸런서 IP를 가리키는 A 또는 AAAA 레코드를 만듭니다.
 4. LynqNode가 삭제되면 Lynq가 Ingress를 삭제합니다. ExternalDNS가 `policy=sync`로 실행 중이면 레코드도 삭제합니다.
 
@@ -222,8 +224,8 @@ services:
 - id: lb-service
   nameTemplate: "{{ .uid }}-lb"
   annotationsTemplate:
-    external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
-    external-dns.alpha.kubernetes.io/ttl: "300"
+    external-dns.kubernetes.io/hostname: "{{ .host }}"
+    external-dns.kubernetes.io/ttl: "300"
   spec:
     apiVersion: v1
     kind: Service
@@ -238,33 +240,35 @@ services:
 
 ## 주요 어노테이션 [#common-annotations]
 
+ExternalDNS 0.22부터 어노테이션 접두사가 `external-dns.alpha.kubernetes.io/`에서 `external-dns.kubernetes.io/`로 바뀌었습니다. 이전 버전을 쓴다면 이 페이지의 예제에서 접두사를 예전 것으로 바꾸세요. 기본 설정에서 ExternalDNS는 자기 버전과 다른 접두사가 붙은 어노테이션을 무시하며, `policy=sync`이면 해당 레코드까지 삭제합니다. 이미 레코드가 있는 상태에서 ExternalDNS를 0.22 이상으로 업그레이드한다면, 먼저 `--annotation-prefix=external-dns.alpha.kubernetes.io/`를 설정해 예전 접두사를 유지하거나 [릴리스 노트](https://github.com/kubernetes-sigs/external-dns/releases/tag/v0.22.0)를 읽어 보세요.
+
 ### 필수 [#required]
 
 | 어노테이션 | 설명 | 예 |
 |------------|-------------|---------|
-| `external-dns.alpha.kubernetes.io/hostname` | 만들 DNS 호스트 이름 | `node.example.com` |
+| `external-dns.kubernetes.io/hostname` | 만들 DNS 호스트 이름 | `node.example.com` |
 
 ### 선택 [#optional]
 
 | 어노테이션 | 설명 | 기본값 | 예 |
 |------------|-------------|---------|---------|
-| `external-dns.alpha.kubernetes.io/ttl` | DNS TTL(초) | `300` | `600` |
-| `external-dns.alpha.kubernetes.io/target` | 대상 IP/CNAME을 직접 지정 | 자동 감지 | `1.2.3.4` |
-| `external-dns.alpha.kubernetes.io/alias` | DNS 별칭 사용(AWS Route53) | `false` | `true` |
+| `external-dns.kubernetes.io/ttl` | DNS TTL(초) | `300` | `600` |
+| `external-dns.kubernetes.io/target` | 대상 IP/CNAME을 직접 지정 | 자동 감지 | `1.2.3.4` |
+| `external-dns.kubernetes.io/alias` | DNS 별칭 사용(AWS Route53) | `false` | `true` |
 
 ### 제공업체별 [#provider-specific]
 
 **AWS Route53:**
 ```yaml
 annotations:
-  external-dns.alpha.kubernetes.io/aws-weight: "100"
-  external-dns.alpha.kubernetes.io/set-identifier: "primary"
+  external-dns.kubernetes.io/aws-weight: "100"
+  external-dns.kubernetes.io/set-identifier: "primary"
 ```
 
 **Cloudflare:**
 ```yaml
 annotations:
-  external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"
+  external-dns.kubernetes.io/cloudflare-proxied: "true"
 ```
 
 ## 여러 도메인 예제 [#multi-domain-example]
@@ -284,7 +288,7 @@ spec:
     nameTemplate: "{{ .uid }}-ingress"
     annotationsTemplate:
       # Use .host which is auto-extracted from .hostOrUrl
-      external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+      external-dns.kubernetes.io/hostname: "{{ .host }}"
     spec:
       apiVersion: networking.k8s.io/v1
       kind: Ingress
@@ -324,14 +328,14 @@ gamma-co     https://custom.domain.net      1
 
 ```bash
 # 1. Check Ingress has annotation and IP assigned
-kubectl get ingress -l lynq.sh/node=acme-corp-web-app-with-dns
+kubectl get ingress acme-corp-ingress
 
 # Example output:
 # NAME                    CLASS   HOSTS                    ADDRESS       PORTS   AGE
 # acme-corp-ingress       nginx   acme.example.com         10.0.0.50     80      5m
 
 # 2. Verify ExternalDNS annotation is present
-kubectl get ingress acme-corp-ingress -o jsonpath='{.metadata.annotations.external-dns\.alpha\.kubernetes\.io/hostname}'
+kubectl get ingress acme-corp-ingress -o jsonpath='{.metadata.annotations.external-dns\.kubernetes\.io/hostname}'
 # Expected: acme.example.com
 
 # 3. Check ExternalDNS logs for record creation
@@ -339,7 +343,7 @@ kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns --tail=50 | g
 
 # Expected log entries:
 # time="..." level=info msg="Desired change: CREATE acme.example.com A [Id: /hostedzone/Z...]"
-# time="..." level=info msg="Desired change: CREATE acme.example.com TXT [Id: /hostedzone/Z...]"
+# time="..." level=info msg="Desired change: CREATE a-acme.example.com TXT [Id: /hostedzone/Z...]"
 # time="..." level=info msg="Record in target zone: acme.example.com. 300 IN A 10.0.0.50"
 
 # 4. Verify DNS record with dig (global DNS servers)
@@ -349,8 +353,8 @@ dig acme.example.com @8.8.8.8 +short
 dig acme.example.com @1.1.1.1 +short
 # Expected: 10.0.0.50
 
-# 5. Check TXT ownership record
-dig TXT acme.example.com +short
+# 5. Check TXT ownership record (the record type is part of its name)
+dig TXT a-acme.example.com +short
 # Expected: "heritage=external-dns,external-dns/owner=my-cluster-id,..."
 ```
 
@@ -386,7 +390,6 @@ gcloud dns record-sets list --zone=example-zone --filter="name=acme.example.com.
 # Example output:
 # NAME                  TYPE  TTL  DATA
 # acme.example.com.     A     300  10.0.0.50
-# acme.example.com.     TXT   300  "heritage=external-dns..."
 
 # Describe specific record
 gcloud dns record-sets describe acme.example.com. --zone=example-zone --type=A
@@ -511,7 +514,7 @@ done
 
 2. **TXT 레코드를 확인하세요.**
    ```bash
-   dig TXT <node-domain>
+   dig TXT a-<node-domain>  # cname-<node-domain> for a CNAME record
    ```
    ExternalDNS는 레코드의 소유자를 TXT 레코드에 기록합니다. 소유자가 다르면 레코드를 삭제하지 않습니다.
 
@@ -524,7 +527,7 @@ done
 1. **TTL을 줄이세요.**
    ```yaml
    annotations:
-     external-dns.alpha.kubernetes.io/ttl: "60"  # 1 minute
+     external-dns.kubernetes.io/ttl: "60"  # 1 minute
    ```
 
 2. **DNS 전파 상태를 확인하세요.**
@@ -555,8 +558,8 @@ done
 
 ```yaml
 annotations:
-  external-dns.alpha.kubernetes.io/ttl: "300"  # 5 minutes (good for production)
-  # external-dns.alpha.kubernetes.io/ttl: "60"  # 1 minute (good for testing)
+  external-dns.kubernetes.io/ttl: "300"  # 5 minutes (good for production)
+  # external-dns.kubernetes.io/ttl: "60"  # 1 minute (good for testing)
 ```
 
 ### 3. upsert-only로 안전하게 운영하기 [#3-use-policy-upsert-only-for-safety]
@@ -583,7 +586,7 @@ ingresses:
 - id: secure-ingress
   nameTemplate: "{{ .uid }}-ingress"
   annotationsTemplate:
-    external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+    external-dns.kubernetes.io/hostname: "{{ .host }}"
     cert-manager.io/cluster-issuer: "letsencrypt-prod"
   spec:
     apiVersion: networking.k8s.io/v1

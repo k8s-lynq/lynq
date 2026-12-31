@@ -2,7 +2,7 @@
 title: "集成 Crossplane"
 seoTitle: "根据数据库中的行创建 Crossplane 云资源"
 description: "Lynq 与 Crossplane 配合，为每个 LynqNode 部署云基础设施，内容包括每个 LynqNode 一个 schema 的做法，以及云资源模板。"
-source: "79c808f0b35e"
+source: "6cd42596190e"
 ---
 Lynq 与 Crossplane 配合，可以在部署每行的 Kubernetes 工作负载时，一并部署云资源（RDS 数据库、S3 存储桶、CloudFront 分配）。Lynq 根据数据库里的行创建 Crossplane 自定义资源，Crossplane 再创建对应的云资源。
 
@@ -165,7 +165,9 @@ kubectl create clusterrolebinding lynq-crossplane \
 
 ## 最小配置：每个 LynqNode 一个 schema [#minimal-setup-schema-per-node]
 
-下面的 LynqForm 在一个共享数据库里，为每行创建一个 PostgreSQL schema。所有行共用一个数据库，因此在 Crossplane 的几个示例里成本最低：
+下面的 LynqForm 在一个共享数据库里，为每行创建一个 PostgreSQL schema。所有行共用一个数据库，因此在 Crossplane 的几个示例里成本最低。数据库 `shared_db` 必须已经存在。
+
+RDS 等托管 PostgreSQL 的管理员用户不是超级用户，所以要先用 `Grant` 把它加为该行角色的成员。否则 PostgreSQL 会拒绝创建归该角色所有的 schema（报错 `must be able to SET ROLE`，PostgreSQL 16 之前为 `must be member of role`）：
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -195,9 +197,24 @@ spec:
           providerConfigRef:
             name: postgres-provider
 
+    - id: postgres-grant
+      nameTemplate: "{{ .uid }}-grant"
+      dependIds: ["postgres-role"]
+      waitForReady: true
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Grant
+        spec:
+          deletionPolicy: Orphan
+          forProvider:
+            role: YOUR_ADMIN_USER  # The username in the postgres-admin Secret
+            memberOf: "{{ .uid | replace \"-\" \"_\" }}_user"
+          providerConfigRef:
+            name: postgres-provider
+
     - id: postgres-schema
       nameTemplate: "{{ .uid }}-schema"
-      dependIds: ["postgres-role"]
+      dependIds: ["postgres-grant"]
       waitForReady: true
       spec:
         apiVersion: postgresql.sql.crossplane.io/v1alpha1
@@ -247,7 +264,7 @@ kubectl logs -n crossplane-system -l pkg.crossplane.io/provider=provider-aws-rds
 
 ```bash
 # Check provider config reference
-kubectl describe database <name> | grep -A 5 "Conditions"
+kubectl describe schema.postgresql.sql.crossplane.io <name> | grep -A 5 "Conditions"
 # "cannot get provider config" → ProviderConfig is missing or named incorrectly
 ```
 

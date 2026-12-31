@@ -2,7 +2,7 @@
 title: "Fehlerbehebung"
 seoTitle: "Lynq-Fehler beheben: Sync, Webhook und Templates"
 description: "Lynq-Probleme nach Symptom eingrenzen: TLS-Fehler, fehlgeschlagene Hub-Syncs, LynqNodes ohne Ressourcen, Probleme beim Anlegen und Löschen, Performance."
-source: "f84513223aa3"
+source: "48ebb274dc87"
 ---
 Such den Abschnitt, der zu deinem Problem passt, und geh seine Schritte durch.
 
@@ -252,8 +252,8 @@ kubectl logs deployment/<name> --tail=30
 # Jobs
 kubectl get job <name> -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}'
 
-# General pod status
-kubectl get pods -l lynq.sh/node=<lynqnode-name>
+# General pod status, by a label of your pod template
+kubectl get pods -l <label>=<value>
 kubectl describe pod <pod-name>
 ```
 
@@ -329,11 +329,14 @@ Solange das Apply scheitert, versucht Lynq es bei jedem Reconcile erneut, also e
 
 Nach einem Neustart des Controllers taucht der Konflikt beim nächsten Force-Reapply wieder auf. Mit `conflictPolicy: Force` an der Ressource holt sich Lynq das Feld zurück. Oder du machst die Änderung selbst rückgängig.
 
-Entfernt oder ändert jemand `lynq.sh/applied-hash`, wendet Lynq die Ressource beim nächsten Reconcile neu an. Soll Lynq früher korrigieren, entferne die Annotation:
+Entfernt oder ändert jemand `lynq.sh/applied-hash`, wendet Lynq die Ressource beim nächsten Reconcile neu an. Soll Lynq früher korrigieren, entferne die Annotation und annotiere danach den LynqNode. Die Annotation zu entfernen startet allein noch keinen Reconcile, weil Lynq Änderungen an seinen eigenen Annotationen ignoriert:
 
 ```bash
-kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash- --overwrite
+kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash-
+kubectl annotate lynqnode <lynqnode-name> -n <lynqnode-ns> "reconcile-at=$(date +%s)" --overwrite
 ```
+
+Gehört ein Feld einem anderen Field Manager, kommt es mit `conflictPolicy: Stuck` trotzdem zu einem Konflikt.
 
 ## Lifecycle-Hooks [#lifecycle-hooks]
 

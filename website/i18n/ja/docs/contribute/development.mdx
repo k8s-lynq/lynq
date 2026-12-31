@@ -2,7 +2,7 @@
 title: "開発ガイド"
 seoTitle: "Lynq をローカルでビルド・テストする"
 description: "Lynq を手元でビルドし、テストする手順。必要なツール、ローカルクラスター、make ターゲット、Kind での E2E テスト。"
-source: "2696b39e610c"
+source: "8700807ad50e"
 ---
 Lynq は、手元のマシンで `make` を使ってビルドし、ローカルクラスターでテストします。E2E スイートを実行すると、専用の Kind クラスターが自動で作られます。
 
@@ -812,7 +812,7 @@ go test ./internal/controller/ -run '^TestControllers$' -v
 
 # 4. Verify nodes created
 kubectl get lynqnodes
-kubectl get deployments,services -l lynq.sh/node
+kubectl get deployments,services
 
 # 5. Test lifecycle: Add node
 kubectl exec -it deployment/mysql -n lynq-test -- \

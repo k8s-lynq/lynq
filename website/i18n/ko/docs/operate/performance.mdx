@@ -2,7 +2,7 @@
 title: "성능 튜닝"
 seoTitle: "LynqNode 수백 개에 맞게 Lynq 튜닝하기"
 description: "LynqNode 수백 개를 운영할 때 필요한 Lynq 튜닝 방법. 동기화 주기, 준비 제한 시간, 생성 정책, 템플릿 구성, 리소스 limit과 지켜볼 메트릭을 다룹니다."
-source: "2663a973f71d"
+source: "426f2caefed4"
 ---
 LynqNode를 수백 개 운영한다면 동기화 주기, 준비 제한 시간, 템플릿 구성, 컨트롤러 리소스를 조정하세요.
 
@@ -17,7 +17,7 @@ Lynq의 reconcile은 네 가지 방식으로 실행됩니다.
 
 드리프트는 두 가지 방법으로 교정합니다.
 
-- **watch**: 외부 변경으로 `lynq.sh/applied-hash` 어노테이션이 바뀌거나 지워지면 다음 reconcile에서 교정합니다. 보통 30초 이내입니다. `metadata.generation`만 올라가는 변경은 reconcile을 일으키지만, hash가 그대로이므로 적용은 건너뜁니다.
+- **watch**: 외부 변경으로 `lynq.sh/applied-hash` 어노테이션이 바뀌거나 지워지면 다음 reconcile에서 교정합니다. 기본 제공 kind에서 `metadata.generation`까지 바뀌는 변경이면 이 reconcile이 바로 시작됩니다. ConfigMap과 Secret에는 generation이 없고 Lynq는 커스텀 리소스를 watch하지 않으므로, 이런 리소스는 LynqNode의 다음 reconcile에서, 늦어도 아래의 강제 재적용 때 교정합니다. `metadata.generation`만 올라가는 변경은 reconcile을 일으키지만, hash가 그대로이므로 적용은 건너뜁니다.
 - **주기적 강제 재적용(약 10분)**: `applied-hash`가 그대로인 외부 변경은 다음 강제 재적용 때 교정합니다. 이 주기를 길게 두기 때문에 적용은 매번 API 쓰기 한 번으로 끝나고, 뒤이은 MergePatch가 필요 없습니다.
 
 ## 설정 튜닝 [#configuration-tuning]

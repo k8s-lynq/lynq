@@ -2,7 +2,7 @@
 title: "Optimiser les performances"
 seoTitle: "Régler Lynq pour des centaines de LynqNodes"
 description: "Régler Lynq pour des centaines de LynqNodes : synchronisation, délais de readiness, politique de création, templates, limites de ressources et métriques."
-source: "2663a973f71d"
+source: "426f2caefed4"
 ---
 Pour faire tourner des centaines de LynqNodes, réglez l’intervalle de synchronisation, les délais de readiness, la structure des templates et les ressources du contrôleur.
 
@@ -17,7 +17,7 @@ Quatre mécanismes déclenchent une réconciliation :
 
 La dérive est corrigée de deux façons :
 
-- **Par les watches** : une modification externe qui change ou supprime l’annotation `lynq.sh/applied-hash` est corrigée à la réconciliation suivante, en général en moins de 30 secondes. Une modification qui incrémente seulement `metadata.generation` déclenche une réconciliation, mais l’apply est sauté, car le hash correspond toujours.
+- **Par les watches** : une modification externe qui change ou supprime l’annotation `lynq.sh/applied-hash` est corrigée à la réconciliation suivante. Si elle fait aussi changer `metadata.generation` sur un kind natif de Kubernetes, cette réconciliation démarre aussitôt. Une ConfigMap ou un Secret n’a pas de génération, et Lynq ne surveille pas les custom resources : pour ces objets, il faut attendre la prochaine réconciliation du LynqNode, au plus tard la réapplication forcée décrite ci-dessous. Une modification qui incrémente seulement `metadata.generation` déclenche une réconciliation, mais l’apply est sauté, car le hash correspond toujours.
 - **Par la réapplication forcée (toutes les 10 minutes environ)** : une modification externe qui a conservé `applied-hash` est corrigée à la réapplication forcée suivante. En contrepartie de ce délai plus long, chaque apply se fait en une seule écriture dans l’API, sans MergePatch supplémentaire.
 
 ## Réglages de configuration [#configuration-tuning]

@@ -2,7 +2,7 @@
 title: "Integração com o Crossplane"
 seoTitle: "Como criar recursos do Crossplane a partir do banco"
 description: "Use o Lynq com o Crossplane para criar infraestrutura de nuvem por LynqNode. Cobre um schema por LynqNode e templates de recursos de nuvem."
-source: "79c808f0b35e"
+source: "6cd42596190e"
 ---
 Com o Lynq e o Crossplane, cada linha ganha recursos de nuvem (bancos RDS, buckets S3, distribuições CloudFront) junto com os workloads no Kubernetes. O Lynq cria os custom resources do Crossplane a partir das linhas do banco, e o Crossplane provisiona os recursos de nuvem que eles descrevem.
 
@@ -165,7 +165,9 @@ kubectl create clusterrolebinding lynq-crossplane \
 
 ## Configuração mínima: um schema por LynqNode [#minimal-setup-schema-per-node]
 
-Este LynqForm cria um schema PostgreSQL por linha dentro de um banco compartilhado. É o padrão mais barato destas páginas, porque todas as linhas dividem um só banco:
+Este LynqForm cria um schema PostgreSQL por linha dentro de um banco compartilhado. É o padrão mais barato destas páginas, porque todas as linhas dividem um só banco. O banco `shared_db` já precisa existir.
+
+Em um PostgreSQL gerenciado como o RDS, o usuário admin não é superusuário. Por isso, o `Grant` primeiro o torna membro da role da linha. Sem isso, o PostgreSQL se recusa a criar um schema que pertença a essa role (`must be able to SET ROLE`, ou `must be member of role` antes do PostgreSQL 16):
 
 ```yaml
 apiVersion: operator.lynq.sh/v1
@@ -195,9 +197,24 @@ spec:
           providerConfigRef:
             name: postgres-provider
 
+    - id: postgres-grant
+      nameTemplate: "{{ .uid }}-grant"
+      dependIds: ["postgres-role"]
+      waitForReady: true
+      spec:
+        apiVersion: postgresql.sql.crossplane.io/v1alpha1
+        kind: Grant
+        spec:
+          deletionPolicy: Orphan
+          forProvider:
+            role: YOUR_ADMIN_USER  # The username in the postgres-admin Secret
+            memberOf: "{{ .uid | replace \"-\" \"_\" }}_user"
+          providerConfigRef:
+            name: postgres-provider
+
     - id: postgres-schema
       nameTemplate: "{{ .uid }}-schema"
-      dependIds: ["postgres-role"]
+      dependIds: ["postgres-grant"]
       waitForReady: true
       spec:
         apiVersion: postgresql.sql.crossplane.io/v1alpha1
@@ -247,7 +264,7 @@ kubectl logs -n crossplane-system -l pkg.crossplane.io/provider=provider-aws-rds
 
 ```bash
 # Check provider config reference
-kubectl describe database <name> | grep -A 5 "Conditions"
+kubectl describe schema.postgresql.sql.crossplane.io <name> | grep -A 5 "Conditions"
 # "cannot get provider config" → ProviderConfig is missing or named incorrectly
 ```
 

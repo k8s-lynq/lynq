@@ -117,17 +117,18 @@ kubectl get configmap app-alpha-config -n lynq-demo -o jsonpath='{.data.LOG_LEVE
 kubectl get configmap app-alpha-config -n lynq-demo -o jsonpath='{.data.HACKED}' && echo ""
 ```{{exec}}
 
-Wait for the next LynqNode requeue (every 30 seconds), then show them again:
+Neither edit starts a reconcile: a ConfigMap has no `metadata.generation`, and Lynq ignores changes to its own annotations. Annotate the LynqNode to start one, then show the keys again:
 
 ```bash
-sleep 35
+kubectl annotate lynqnode app-alpha-app-config-template -n lynq-demo "reconcile-at=$(date +%s)" --overwrite
+sleep 5
 kubectl get configmap app-alpha-config -n lynq-demo -o jsonpath='{.data.LOG_LEVEL}' && echo ""
 kubectl get configmap app-alpha-config -n lynq-demo -o jsonpath='{.data.HACKED}' && echo ""
 ```{{exec}}
 
-`LOG_LEVEL` is back to the value from the database. With the hash annotation gone, the requeued reconcile cannot skip the apply, and `conflictPolicy: Force` takes the field back from `kubectl patch`. `HACKED` stays: Server-Side Apply sets only the fields in the template and does not remove a key that another field manager added.
+`LOG_LEVEL` is back to the value from the database. With the hash annotation gone, the reconcile cannot skip the apply, and `conflictPolicy: Force` takes the field back from `kubectl patch`. `HACKED` stays: Server-Side Apply sets only the fields in the template and does not remove a key that another field manager added.
 
-An edit that keeps `lynq.sh/applied-hash` (a plain `kubectl patch` of `data`) is not reverted on the requeue, because the hash still matches. Lynq corrects it on its periodic full re-apply, at most 10 minutes (`ForceReapplyInterval`) after the previous one.
+An edit that keeps `lynq.sh/applied-hash` (a plain `kubectl patch` of `data`) is not reverted by that reconcile, because the hash still matches. Lynq corrects it on its periodic full re-apply, at most 10 minutes (`ForceReapplyInterval`) after the previous one.
 
 ---
 

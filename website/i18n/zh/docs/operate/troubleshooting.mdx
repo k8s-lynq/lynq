@@ -2,7 +2,7 @@
 title: "故障排查"
 seoTitle: "Lynq 故障排查：同步、Webhook 与模板错误"
 description: "按现象诊断 Lynq 的问题：TLS 错误、LynqHub 同步失败、LynqNode 没有创建、资源生命周期问题和性能问题。"
-source: "f84513223aa3"
+source: "48ebb274dc87"
 ---
 找到与你遇到的现象对应的章节，按步骤诊断。
 
@@ -252,8 +252,8 @@ kubectl logs deployment/<name> --tail=30
 # Jobs
 kubectl get job <name> -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}'
 
-# General pod status
-kubectl get pods -l lynq.sh/node=<lynqnode-name>
+# General pod status, by a label of your pod template
+kubectl get pods -l <label>=<value>
 kubectl describe pod <pod-name>
 ```
 
@@ -329,11 +329,14 @@ deployments:
 
 控制器重启后，冲突要到下一次定期强制重新应用时才会再次出现。要让 Lynq 收回该字段，给资源设置 `conflictPolicy: Force`；或者自己撤销修改。
 
-如果修改删除或改动了 `lynq.sh/applied-hash`，下一次调谐就会重新应用。想尽快修正，可以删掉这个注解：
+如果外部修改删掉或改动了 `lynq.sh/applied-hash`，下一次调谐就会重新应用该资源。想尽快修正，先删掉这个注解，再给 LynqNode 加一个注解。只删注解不会触发调谐，因为 Lynq 会忽略自身注解的变化：
 
 ```bash
-kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash- --overwrite
+kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash-
+kubectl annotate lynqnode <lynqnode-name> -n <lynqnode-ns> "reconcile-at=$(date +%s)" --overwrite
 ```
+
+如果设置了 `conflictPolicy: Stuck`，归其他字段管理器所有的字段仍会发生冲突。
 
 ## 生命周期钩子 [#lifecycle-hooks]
 

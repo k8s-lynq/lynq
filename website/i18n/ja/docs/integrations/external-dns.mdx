@@ -2,7 +2,7 @@
 title: "ExternalDNS との連携"
 seoTitle: "ExternalDNS でデータベースの行ごとに DNS レコードを作成する"
 description: "ExternalDNS と Lynq で、行ごとの DNS レコードを作成・削除する方法。Route53 や Cloudflare などに対応。"
-source: "d949626bbb24"
+source: "ad20f63a8a33"
 ---
 ExternalDNS と Lynq を組み合わせると、行ごとに専用の DNS レコードを用意できます。Lynq がアノテーション付きの Ingress または Service を行ごとに作り、ExternalDNS が対応するレコードを作成します。Lynq が Ingress や Service を削除したとき、ExternalDNS が `policy=sync` で動いていればレコードも削除されます。下の Route53 のインストール例で使う `policy=upsert-only` では、レコードは削除されません。
 
@@ -35,7 +35,7 @@ flowchart LR
 ## 仕組み [#how-it-works]
 
 1. **LynqNode の作成**：LynqHub コントローラーが、行に対応する LynqNode を作ります。
-2. **リソースの適用**：LynqNode コントローラーが、`external-dns.alpha.kubernetes.io/hostname` アノテーションの付いた Ingress または Service を適用します。
+2. **リソースの適用**：LynqNode コントローラーが、`external-dns.kubernetes.io/hostname` アノテーションの付いた Ingress または Service を適用します。
 3. **アドレスの割り当て**：ロードバランサーまたは Ingress コントローラーが IP アドレスを割り当てます。
 4. **DNS の同期**：ExternalDNS がアノテーションの付いたリソースを見つけ、レコードを作ります。
 5. **反映**：プロバイダーがレコードを反映します（数秒から数分）。
@@ -107,6 +107,8 @@ helm install external-dns external-dns/external-dns \
   --set "domainFilters[0]=example.com" \
   --set policy=upsert-only
 ```
+
+Route53 向けのインストールには、AWS の認証情報も必要です。ホストゾーンのレコードを変更できる IAM ロールを、ExternalDNS の ServiceAccount に付けてください。IAM ポリシーは [ExternalDNS の AWS 設定](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/aws.md)にあります。
 
 #### マニフェストを使う [#using-manifests]
 
@@ -182,8 +184,8 @@ spec:
   - id: web-ingress
     nameTemplate: "{{ .uid }}-ingress"
     annotationsTemplate:
-      external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
-      external-dns.alpha.kubernetes.io/ttl: "300"
+      external-dns.kubernetes.io/hostname: "{{ .host }}"
+      external-dns.kubernetes.io/ttl: "300"
     spec:
       apiVersion: networking.k8s.io/v1
       kind: Ingress
@@ -205,7 +207,7 @@ spec:
 動作は次のとおりです。
 
 1. Lynq が行ごとに Ingress を作ります（例：`acme-corp-ingress`）。
-2. ExternalDNS が `external-dns.alpha.kubernetes.io/hostname` アノテーションを手がかりに Ingress を見つけます。
+2. ExternalDNS が `external-dns.kubernetes.io/hostname` アノテーションを手がかりに Ingress を見つけます。
 3. ExternalDNS が、Ingress のロードバランサーの IP を指す A または AAAA レコードを作ります。
 4. LynqNode が削除されると、Lynq が Ingress を削除します。ExternalDNS が `policy=sync` で動いていれば、レコードも削除されます。
 
@@ -222,8 +224,8 @@ services:
 - id: lb-service
   nameTemplate: "{{ .uid }}-lb"
   annotationsTemplate:
-    external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
-    external-dns.alpha.kubernetes.io/ttl: "300"
+    external-dns.kubernetes.io/hostname: "{{ .host }}"
+    external-dns.kubernetes.io/ttl: "300"
   spec:
     apiVersion: v1
     kind: Service
@@ -238,33 +240,35 @@ services:
 
 ## よく使うアノテーション [#common-annotations]
 
+ExternalDNS 0.22 で、アノテーションの接頭辞が `external-dns.alpha.kubernetes.io/` から `external-dns.kubernetes.io/` に変わりました。それより古いバージョンでは、このページの例の接頭辞を古いものに読み替えてください。デフォルトでは、ExternalDNS はもう一方の接頭辞が付いたアノテーションを無視します。`policy=sync` の場合は、そのレコードも削除します。既存のレコードがある環境で ExternalDNS を 0.22 以降にアップグレードするときは、事前に `--annotation-prefix=external-dns.alpha.kubernetes.io/` を設定して古い接頭辞を使い続けるか、[リリースノート](https://github.com/kubernetes-sigs/external-dns/releases/tag/v0.22.0)を確認してください。
+
 ### 必須 [#required]
 
 | アノテーション | 説明 | 例 |
 |------------|-------------|---------|
-| `external-dns.alpha.kubernetes.io/hostname` | 作成する DNS ホスト名 | `node.example.com` |
+| `external-dns.kubernetes.io/hostname` | 作成する DNS ホスト名 | `node.example.com` |
 
 ### 任意 [#optional]
 
 | アノテーション | 説明 | デフォルト | 例 |
 |------------|-------------|---------|---------|
-| `external-dns.alpha.kubernetes.io/ttl` | DNS の TTL（秒） | `300` | `600` |
-| `external-dns.alpha.kubernetes.io/target` | 参照先の IP または CNAME を上書き | 自動検出 | `1.2.3.4` |
-| `external-dns.alpha.kubernetes.io/alias` | DNS エイリアスを使う（AWS Route53） | `false` | `true` |
+| `external-dns.kubernetes.io/ttl` | DNS の TTL（秒） | `300` | `600` |
+| `external-dns.kubernetes.io/target` | 参照先の IP または CNAME を上書き | 自動検出 | `1.2.3.4` |
+| `external-dns.kubernetes.io/alias` | DNS エイリアスを使う（AWS Route53） | `false` | `true` |
 
 ### プロバイダー固有 [#provider-specific]
 
 **AWS Route53：**
 ```yaml
 annotations:
-  external-dns.alpha.kubernetes.io/aws-weight: "100"
-  external-dns.alpha.kubernetes.io/set-identifier: "primary"
+  external-dns.kubernetes.io/aws-weight: "100"
+  external-dns.kubernetes.io/set-identifier: "primary"
 ```
 
 **Cloudflare：**
 ```yaml
 annotations:
-  external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"
+  external-dns.kubernetes.io/cloudflare-proxied: "true"
 ```
 
 ## 複数ドメインの例 [#multi-domain-example]
@@ -284,7 +288,7 @@ spec:
     nameTemplate: "{{ .uid }}-ingress"
     annotationsTemplate:
       # Use .host which is auto-extracted from .hostOrUrl
-      external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+      external-dns.kubernetes.io/hostname: "{{ .host }}"
     spec:
       apiVersion: networking.k8s.io/v1
       kind: Ingress
@@ -324,14 +328,14 @@ gamma-co     https://custom.domain.net      1
 
 ```bash
 # 1. Check Ingress has annotation and IP assigned
-kubectl get ingress -l lynq.sh/node=acme-corp-web-app-with-dns
+kubectl get ingress acme-corp-ingress
 
 # Example output:
 # NAME                    CLASS   HOSTS                    ADDRESS       PORTS   AGE
 # acme-corp-ingress       nginx   acme.example.com         10.0.0.50     80      5m
 
 # 2. Verify ExternalDNS annotation is present
-kubectl get ingress acme-corp-ingress -o jsonpath='{.metadata.annotations.external-dns\.alpha\.kubernetes\.io/hostname}'
+kubectl get ingress acme-corp-ingress -o jsonpath='{.metadata.annotations.external-dns\.kubernetes\.io/hostname}'
 # Expected: acme.example.com
 
 # 3. Check ExternalDNS logs for record creation
@@ -339,7 +343,7 @@ kubectl logs -n kube-system -l app.kubernetes.io/name=external-dns --tail=50 | g
 
 # Expected log entries:
 # time="..." level=info msg="Desired change: CREATE acme.example.com A [Id: /hostedzone/Z...]"
-# time="..." level=info msg="Desired change: CREATE acme.example.com TXT [Id: /hostedzone/Z...]"
+# time="..." level=info msg="Desired change: CREATE a-acme.example.com TXT [Id: /hostedzone/Z...]"
 # time="..." level=info msg="Record in target zone: acme.example.com. 300 IN A 10.0.0.50"
 
 # 4. Verify DNS record with dig (global DNS servers)
@@ -349,8 +353,8 @@ dig acme.example.com @8.8.8.8 +short
 dig acme.example.com @1.1.1.1 +short
 # Expected: 10.0.0.50
 
-# 5. Check TXT ownership record
-dig TXT acme.example.com +short
+# 5. Check TXT ownership record (the record type is part of its name)
+dig TXT a-acme.example.com +short
 # Expected: "heritage=external-dns,external-dns/owner=my-cluster-id,..."
 ```
 
@@ -386,7 +390,6 @@ gcloud dns record-sets list --zone=example-zone --filter="name=acme.example.com.
 # Example output:
 # NAME                  TYPE  TTL  DATA
 # acme.example.com.     A     300  10.0.0.50
-# acme.example.com.     TXT   300  "heritage=external-dns..."
 
 # Describe specific record
 gcloud dns record-sets describe acme.example.com. --zone=example-zone --type=A
@@ -511,7 +514,7 @@ done
 
 2. **TXT レコードを確認する。**
    ```bash
-   dig TXT <node-domain>
+   dig TXT a-<node-domain>  # cname-<node-domain> for a CNAME record
    ```
    ExternalDNS は、レコードの所有者を TXT レコードに記録します。所有者が一致しないレコードは削除しません。
 
@@ -524,7 +527,7 @@ done
 1. **TTL を短くする。**
    ```yaml
    annotations:
-     external-dns.alpha.kubernetes.io/ttl: "60"  # 1 minute
+     external-dns.kubernetes.io/ttl: "60"  # 1 minute
    ```
 
 2. **DNS の反映状況を確認する。**
@@ -555,8 +558,8 @@ done
 
 ```yaml
 annotations:
-  external-dns.alpha.kubernetes.io/ttl: "300"  # 5 minutes (good for production)
-  # external-dns.alpha.kubernetes.io/ttl: "60"  # 1 minute (good for testing)
+  external-dns.kubernetes.io/ttl: "300"  # 5 minutes (good for production)
+  # external-dns.kubernetes.io/ttl: "60"  # 1 minute (good for testing)
 ```
 
 ### 3. 安全のために policy: upsert-only を使う [#3-use-policy-upsert-only-for-safety]
@@ -583,7 +586,7 @@ ingresses:
 - id: secure-ingress
   nameTemplate: "{{ .uid }}-ingress"
   annotationsTemplate:
-    external-dns.alpha.kubernetes.io/hostname: "{{ .host }}"
+    external-dns.kubernetes.io/hostname: "{{ .host }}"
     cert-manager.io/cluster-issuer: "letsencrypt-prod"
   spec:
     apiVersion: networking.k8s.io/v1

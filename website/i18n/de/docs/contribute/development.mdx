@@ -2,7 +2,7 @@
 title: "Lokale Entwicklung"
 seoTitle: "Lynq lokal bauen und testen"
 description: "Lynq lokal bauen und testen: Voraussetzungen, lokaler Cluster, make-Targets und E2E-Tests mit kind."
-source: "2696b39e610c"
+source: "8700807ad50e"
 ---
 Mit `make` baust und testest du Lynq auf deinem Rechner gegen einen lokalen Cluster. Die E2E-Suite läuft auf einem kind-Cluster, den sie selbst anlegt.
 
@@ -812,7 +812,7 @@ Den gesamten Ablauf testen:
 
 # 4. Verify nodes created
 kubectl get lynqnodes
-kubectl get deployments,services -l lynq.sh/node
+kubectl get deployments,services
 
 # 5. Test lifecycle: Add node
 kubectl exec -it deployment/mysql -n lynq-test -- \

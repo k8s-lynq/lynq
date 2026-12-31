@@ -16,7 +16,7 @@ Lynq uses four reconciliation layers:
 
 Drift is corrected on two channels:
 
-- **Watch-driven**: an external edit that changes or removes the `lynq.sh/applied-hash` annotation is corrected on the next reconcile, usually within 30 seconds. An edit that only bumps `metadata.generation` starts a reconcile, but the apply is skipped because the hash still matches.
+- **Watch-driven**: an external edit that changes or removes the `lynq.sh/applied-hash` annotation is corrected on the next reconcile. If the edit also moves `metadata.generation` of a built-in kind, that reconcile starts at once. A ConfigMap or Secret has no generation, and Lynq does not watch custom resources, so for those it is the next reconcile of the LynqNode, at the latest the force-reapply below. An edit that only bumps `metadata.generation` starts a reconcile, but the apply is skipped because the hash still matches.
 - **Periodic force-reapply (about 10 minutes)**: an external edit that kept `applied-hash` is corrected on the next force-reapply. The longer window keeps every apply to one API write, with no follow-up MergePatch.
 
 ## Configuration Tuning
