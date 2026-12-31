@@ -2,7 +2,7 @@
 title: "블루·그린 배포"
 seoTitle: "데이터베이스 컬럼으로 전환하는 Kubernetes 블루·그린 배포"
 description: "LynqNode마다 블루와 그린 Deployment를 띄우고, 데이터베이스 컬럼 하나로 Service 셀렉터를 정합니다. 트래픽 전환도 되돌리기도 SQL UPDATE 한 번입니다."
-source: "46da26a4c1d9"
+source: "80862cefd53b"
 ---
 <ExampleStage id="start" />
 
@@ -414,15 +414,15 @@ WHERE node_id = 'acme-corp';
 
 ```bash
 # Service selector follows active_color
-kubectl get svc acme-corp-app -o jsonpath='{.spec.selector.color}'
+kubectl get svc acme-corp-app -n lynq-system -o jsonpath='{.spec.selector.color}'
 # blue
 
 # After switching active_color to green:
-kubectl get svc acme-corp-app -o jsonpath='{.spec.selector.color}'
+kubectl get svc acme-corp-app -n lynq-system -o jsonpath='{.spec.selector.color}'
 # green
 
 # Replica counts reflect active/inactive
-kubectl get deployment -l app=acme-corp
+kubectl get deployment -n lynq-system -l app=acme-corp
 # NAME              READY   REPLICAS
 # acme-corp-blue    1/1     1        ← inactive (scaled down)
 # acme-corp-green   3/3     3        ← active (scaled up)

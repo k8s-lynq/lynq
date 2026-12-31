@@ -2,7 +2,7 @@
 title: "Datenbank pro LynqNode mit Crossplane"
 seoTitle: "Datenbank pro Tenant mit Kubernetes und Crossplane"
 description: "Mit Lynq und Crossplane bekommt jeder LynqNode seine eigene Cloud-Datenbank (AWS RDS), gesteuert über eine Datenbankzeile."
-source: "5ae1291e15ba"
+source: "1cc3f6fabb96"
 ---
 <ExampleStage id="start" />
 
@@ -24,13 +24,13 @@ Der LynqHub liest die Tabelle jede Minute (`syncInterval: 1m`). Danach braucht A
 
 ## Voraussetzungen [#prerequisites]
 
-Crossplane muss installiert und sein AWS-Provider konfiguriert sein. Die Schritte stehen unter [Crossplane integrieren](/docs/integrations/crossplane).
+Installiere zuerst Crossplane. `RDSInstance` stammt aus dem Community-Provider [provider-aws](https://github.com/crossplane-contrib/provider-aws), nicht aus den Upbound-Providern, die unter [Crossplane integrieren](/docs/integrations/crossplane) installiert werden. Installiere provider-aws, lege seine `ProviderConfig` mit dem Namen `default` an und erlaube dem Operator, die API-Gruppe `database.aws.crossplane.io` zu verwalten, so wie es die Crossplane-Seite für ihre eigenen Gruppen zeigt.
 
 ```bash
 # Verify Crossplane and AWS provider are ready
 kubectl get providers
-# NAME           INSTALLED   HEALTHY   PACKAGE                                    AGE
-# provider-aws   True        True      xpkg.upbound.io/upbound/provider-aws:...   5m
+# NAME           INSTALLED   HEALTHY   PACKAGE                                                 AGE
+# provider-aws   True        True      xpkg.crossplane.io/crossplane-contrib/provider-aws:... 5m
 ```
 
 <ExampleStage id="schema" />
@@ -124,13 +124,14 @@ spec:
             region: us-west-2
             dbInstanceClass: "{{ .dbInstanceClass }}"
             engine: postgres
-            engineVersion: "15.3"
-            masterUsername: "{{ .uid }}"
+            engineVersion: "15"
+            masterUsername: app   # letters, digits and _ only, at most 16
+            dbName: app
             allocatedStorage: '{{ .dbStorageGb | int }}'
             storageEncrypted: true
             multiAZ: '{{ .dbMultiAz | bool }}'
             publiclyAccessible: false
-            skipFinalSnapshot: false
+            skipFinalSnapshotBeforeDeletion: false
             finalDBSnapshotIdentifier: "{{ .uid }}-final-{{ now | date \"20060102150405\" }}"
           writeConnectionSecretToRef:
             name: "{{ .uid }}-db-conn"
@@ -183,8 +184,9 @@ spec:
             region: us-west-2
             dbInstanceClass: "{{ .dbInstanceClass }}"
             engine: postgres
-            engineVersion: "15.3"
-            masterUsername: "{{ .uid }}"
+            engineVersion: "15"
+            masterUsername: app   # letters, digits and _ only, at most 16
+            dbName: app
             allocatedStorage: '{{ .dbStorageGb | int }}'
             storageType: gp3
             storageEncrypted: true
@@ -193,7 +195,7 @@ spec:
             vpcSecurityGroupIds:
               - sg-0123456789abcdef0
             dbSubnetGroupName: node-db-subnet-group
-            skipFinalSnapshot: false
+            skipFinalSnapshotBeforeDeletion: false
             finalDBSnapshotIdentifier: "{{ .uid }}-final-{{ now | date \"20060102150405\" }}"
             tags:
               - key: node-id
@@ -255,7 +257,7 @@ spec:
                           name: "{{ .uid }}-db-conn"
                           key: password
                     - name: DATABASE_NAME
-                      value: "{{ .uid }}"
+                      value: app
                   ports:
                     - containerPort: 8080
                   resources:
@@ -313,7 +315,7 @@ DELETE FROM nodes WHERE node_id = 'acme-corp';
 
 Lynq löscht das Deployment der Anwendung. Die `RDSInstance` löscht es wegen `deletionPolicy: Retain` nicht, es verwaltet sie nur nicht mehr.
 
-Die `RDSInstance` liegt aber in einem Namespace und verschwindet, wenn dieser gelöscht wird. Soll sie bleiben, leg sie in einen Namespace, der die Anwendung überdauert. Die Einstellungen für den finalen Snapshot greifen, wenn Crossplane die AWS-Instanz löscht.
+Die `RDSInstance` ist eine clusterweite Ressource und bleibt deshalb auch bestehen, wenn der Namespace des Nodes gelöscht wird. Ihr Verbindungs-Secret liegt in diesem Namespace und wird mit ihm gelöscht. Die Einstellungen für den finalen Snapshot greifen, wenn Crossplane die AWS-Instanz löscht.
 
 ## Ergebnis prüfen [#verify-it-works]
 

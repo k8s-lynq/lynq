@@ -2,7 +2,7 @@
 title: "Stack por capas"
 seoTitle: "App en capas por cliente: web, API, worker y base de datos"
 description: "Un stack con web, API, worker y base de datos por cliente a partir de una sola fila, con un LynqForm por capa y dependencias dentro de cada capa."
-source: "3082f7a53c1a"
+source: "0899c1a504c7"
 ---
 <ExampleStage id="start" />
 
@@ -619,10 +619,10 @@ El tiempo total depende de la descarga de las imágenes y de lo que tarde Postgr
 ```bash
 # All 4 LynqNodes ready
 kubectl get lynqnodes -n lynq-system | grep acme-corp
-# acme-corp-data-tier      True    5/5   0   10m
+# acme-corp-data-tier      True    6/6   0   10m
 # acme-corp-api-tier       True    2/2   0   10m
 # acme-corp-web-tier       True    3/3   0   10m
-# acme-corp-worker-tier    True    2/2   0   10m
+# acme-corp-worker-tier    True    1/1   0   10m
 
 # All resources in node namespace
 kubectl get all -n node-acme-corp

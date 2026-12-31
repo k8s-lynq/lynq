@@ -2,7 +2,7 @@
 title: "Sintaxe dos templates"
 seoTitle: "Funções e variáveis dos templates do Lynq"
 description: "Variáveis e funções para templates do Lynq: toHost, trunc63, sha1sum, fromJson e a biblioteca Sprig, com técnicas para templates maiores."
-source: "112ab39d0ac5"
+source: "a9a514d70661"
 ---
 Os templates do Lynq são `text/template` do Go, com a biblioteca Sprig e algumas funções próprias. As variáveis são as colunas mapeadas da linha e os nomes do LynqHub e do LynqForm.
 
@@ -181,8 +181,9 @@ replicas: "{{ ternary 5 2 (eq .planId \"enterprise\") | int }}"
 Use `if`/`else` quando a string combina várias variáveis ou a condição é composta:
 
 ```yaml
+# A boolean column is "1" in MySQL and "true" in PostgreSQL
 - name: HOST
-  value: "{{ if and .customDomain (eq .domainVerified \"true\") }}{{ .customDomain }}{{ else }}{{ .uid }}.default.svc{{ end }}"
+  value: "{{ if and .customDomain (has .domainVerified (list \"1\" \"true\")) }}{{ .customDomain }}{{ else }}{{ .uid }}.default.svc{{ end }}"
 ```
 
 ### Listas e iteração [#lists-and-iteration]

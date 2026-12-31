@@ -2,7 +2,7 @@
 title: "기능 플래그"
 seoTitle: "데이터베이스 컬럼으로 관리하는 Kubernetes 기능 플래그"
 description: "데이터베이스의 불리언 컬럼을 LynqNode별 기능 스위치로 씁니다. 컬럼 값을 바꾸면 환경 변수가 바뀌거나 Kubernetes 리소스가 생기고 사라집니다."
-source: "dd50e1bc5cc4"
+source: "f6a57d6c46cc"
 ---
 <ExampleStage id="start" />
 
@@ -34,6 +34,7 @@ Lynq는 허브의 다음 동기화 때 바뀐 플래그를 읽습니다. 아래 
 CREATE TABLE nodes (
   node_id  VARCHAR(63) PRIMARY KEY,
   is_active BOOLEAN DEFAULT TRUE,
+  plan_type VARCHAR(20) DEFAULT 'basic',  -- basic | pro | enterprise
 
   -- Application-level flags (passed as env vars)
   feature_sso              BOOLEAN DEFAULT FALSE,
@@ -137,7 +138,7 @@ spec:
                     - name: FEATURE_WEBHOOKS
                       value: "{{ .featureWebhooks }}"
                     - name: FEATURE_CONFIG
-                      value: "{{ .featureConfig | toJson }}"
+                      value: "{{ .featureConfig }}"   # already JSON text
                   ports:
                     - containerPort: 8080
                   resources:
@@ -312,7 +313,7 @@ UPDATE nodes SET feature_ai_assistant = FALSE WHERE node_id = 'acme-corp';
 
 ```bash
 # Pattern 1: env var reflected in running pod
-kubectl exec deployment/acme-corp-app -- env | grep FEATURE_SSO
+kubectl exec -n lynq-system deployment/acme-corp-app -- env | grep FEATURE_SSO
 # FEATURE_SSO=1
 
 # Pattern 2: AI LynqNode exists only for enabled nodes
@@ -324,7 +325,7 @@ kubectl get lynqnodes -n lynq-system -l lynq.sh/hub=nodes-with-ai
 # After disabling:
 kubectl get lynqnode acme-corp-ai-assistant -n lynq-system
 # Error from server (NotFound): ...
-kubectl get deployment acme-corp-ai
+kubectl get deployment acme-corp-ai -n lynq-system
 # Error from server (NotFound): ...  ← GPU freed
 ```
 
@@ -338,4 +339,4 @@ kubectl get deployment acme-corp-ai
 
 - [블루·그린 배포](/examples/blue-green): 컬럼을 스위치처럼 써서 트래픽을 전환하는 예제.
 - [데이터소스 설정](/docs/guides/datasource): 데이터베이스 뷰를 허브의 데이터소스로 쓰기.
-- [템플릿](/docs/guides/templates): 구조화된 설정값에 쓰는 `toJson` 등의 템플릿 함수.
+- [템플릿](/docs/guides/templates): 템플릿 변수와 함수.

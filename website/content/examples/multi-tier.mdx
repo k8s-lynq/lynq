@@ -618,10 +618,10 @@ How long this takes depends on image pulls and on how fast PostgreSQL starts in 
 ```bash
 # All 4 LynqNodes ready
 kubectl get lynqnodes -n lynq-system | grep acme-corp
-# acme-corp-data-tier      True    5/5   0   10m
+# acme-corp-data-tier      True    6/6   0   10m
 # acme-corp-api-tier       True    2/2   0   10m
 # acme-corp-web-tier       True    3/3   0   10m
-# acme-corp-worker-tier    True    2/2   0   10m
+# acme-corp-worker-tier    True    1/1   0   10m
 
 # All resources in node namespace
 kubectl get all -n node-acme-corp

@@ -2,7 +2,7 @@
 title: "멀티 티어 애플리케이션 스택"
 seoTitle: "고객별 멀티 티어 앱: 웹, API, 워커, 데이터베이스"
 description: "데이터베이스 행 하나로 웹, API, 워커, 데이터베이스 스택을 만듭니다. 티어마다 LynqForm을 하나씩 두고, 티어 안의 순서는 의존성으로 정합니다."
-source: "3082f7a53c1a"
+source: "0899c1a504c7"
 ---
 <ExampleStage id="start" />
 
@@ -619,10 +619,10 @@ Lynq는 같은 동기화에서 LynqNode 네 개를 만들고 각각 따로 recon
 ```bash
 # All 4 LynqNodes ready
 kubectl get lynqnodes -n lynq-system | grep acme-corp
-# acme-corp-data-tier      True    5/5   0   10m
+# acme-corp-data-tier      True    6/6   0   10m
 # acme-corp-api-tier       True    2/2   0   10m
 # acme-corp-web-tier       True    3/3   0   10m
-# acme-corp-worker-tier    True    2/2   0   10m
+# acme-corp-worker-tier    True    1/1   0   10m
 
 # All resources in node namespace
 kubectl get all -n node-acme-corp

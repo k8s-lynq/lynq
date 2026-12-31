@@ -2,7 +2,7 @@
 title: "Aplicação em camadas"
 seoTitle: "App em camadas por cliente: web, API, worker e banco"
 description: "Uma stack com web, API, worker e banco de dados por cliente, a partir de uma linha do banco, com um LynqForm por camada e dependências dentro de cada uma."
-source: "3082f7a53c1a"
+source: "0899c1a504c7"
 ---
 <ExampleStage id="start" />
 
@@ -619,10 +619,10 @@ O tempo total depende do download das imagens e da velocidade com que o PostgreS
 ```bash
 # All 4 LynqNodes ready
 kubectl get lynqnodes -n lynq-system | grep acme-corp
-# acme-corp-data-tier      True    5/5   0   10m
+# acme-corp-data-tier      True    6/6   0   10m
 # acme-corp-api-tier       True    2/2   0   10m
 # acme-corp-web-tier       True    3/3   0   10m
-# acme-corp-worker-tier    True    2/2   0   10m
+# acme-corp-worker-tier    True    1/1   0   10m
 
 # All resources in node namespace
 kubectl get all -n node-acme-corp

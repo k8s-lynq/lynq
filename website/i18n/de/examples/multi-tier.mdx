@@ -2,7 +2,7 @@
 title: "Multi-Tier-Stack"
 seoTitle: "Multi-Tier-App pro Kunde: Web, API, Worker, Datenbank"
 description: "Web, API, Worker und Datenbank pro LynqNode aus einer einzigen Datenbankzeile: mit einer LynqForm pro Schicht und fester Reihenfolge in jeder Schicht."
-source: "3082f7a53c1a"
+source: "0899c1a504c7"
 ---
 <ExampleStage id="start" />
 
@@ -619,10 +619,10 @@ Wie lange das dauert, hängt davon ab, wie schnell dein Cluster Images lädt und
 ```bash
 # All 4 LynqNodes ready
 kubectl get lynqnodes -n lynq-system | grep acme-corp
-# acme-corp-data-tier      True    5/5   0   10m
+# acme-corp-data-tier      True    6/6   0   10m
 # acme-corp-api-tier       True    2/2   0   10m
 # acme-corp-web-tier       True    3/3   0   10m
-# acme-corp-worker-tier    True    2/2   0   10m
+# acme-corp-worker-tier    True    1/1   0   10m
 
 # All resources in node namespace
 kubectl get all -n node-acme-corp
