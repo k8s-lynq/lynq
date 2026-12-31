@@ -2,7 +2,7 @@
 title: "Instalación"
 seoTitle: "Instalar Lynq en Kubernetes con Helm o Kustomize"
 description: "Instala Lynq en Kubernetes con Helm (recomendado), Kustomize o desde el código. Incluye verificación, configuración, actualización y desinstalación."
-source: "1aafce71f2d8"
+source: "6502e34f6bf2"
 ---
 Instala Lynq en un clúster de producción o staging con Helm, con Kustomize o desde el código fuente. Si antes quieres probarlo en un clúster local de kind, ve al [inicio rápido](/docs/quickstart).
 
@@ -222,9 +222,10 @@ Si las CRD se quedan en `Terminating` porque quitaste antes el operador, vuelve 
 
 **`ImagePullBackOff`**: el clúster no llega a `ghcr.io`. Revisa las políticas de red o configura un `imagePullSecret`.
 
-**`Forbidden: cannot create resource`**: faltan los permisos RBAC.
+**`Forbidden: cannot create resource`**: falta el ClusterRole del operador o no cubre ese tipo de recurso. Compruébalo con el comando de abajo. Si muestra `no` para un tipo que tiene su propio campo en el LynqForm, vuelve a ejecutar tu comando de instalación. Para cualquier otro tipo, concede el acceso tú mismo, como se hace con ResourceQuota en [Aislamiento entre tenants](/docs/operate/security#multi-tenant-isolation).
 ```bash
-kubectl apply -f config/rbac/
+kubectl auth can-i create <resource> \
+  --as=system:serviceaccount:lynq-system:lynq-controller-manager
 ```
 
 ## Ver también [#see-also]

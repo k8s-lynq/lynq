@@ -2,7 +2,7 @@
 title: "Installation"
 seoTitle: "Lynq mit Helm oder Kustomize auf Kubernetes installieren"
 description: "Lynq mit Helm (empfohlen), Kustomize oder aus dem Quellcode auf Kubernetes installieren. Außerdem: prüfen, konfigurieren, aktualisieren und deinstallieren."
-source: "1aafce71f2d8"
+source: "6502e34f6bf2"
 ---
 Auf einem Produktions- oder Staging-Cluster installierst du Lynq mit Helm, mit Kustomize oder aus dem Quellcode. Willst du Lynq erst auf einem lokalen kind-Cluster ausprobieren, starte mit dem [Quickstart](/docs/quickstart).
 
@@ -222,9 +222,10 @@ Hängen die CRDs in `Terminating`, weil der Operator zuerst entfernt wurde? Inst
 
 **`ImagePullBackOff`**: Der Cluster erreicht `ghcr.io` nicht. Prüfe die Network Policies oder hinterlege ein Image-Pull-Secret.
 
-**`Forbidden: cannot create resource`**: Die RBAC-Regeln fehlen.
+**`Forbidden: cannot create resource`**: Die ClusterRole des Operators fehlt oder deckt diesen Ressourcentyp nicht ab. Prüfe das mit dem Befehl unten. Gibt er `no` für einen Typ aus, der in der LynqForm ein eigenes Feld hat, führe deinen Installationsbefehl noch einmal aus. Für jeden anderen Typ vergibst du die Rechte selbst, so wie es [Multi-Tenant-Isolation](/docs/operate/security#multi-tenant-isolation) für ResourceQuota zeigt.
 ```bash
-kubectl apply -f config/rbac/
+kubectl auth can-i create <resource> \
+  --as=system:serviceaccount:lynq-system:lynq-controller-manager
 ```
 
 ## Siehe auch [#see-also]

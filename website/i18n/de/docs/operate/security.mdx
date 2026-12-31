@@ -2,7 +2,7 @@
 title: "Sicherheit"
 seoTitle: "Lynq absichern: Secrets, RBAC und Namespace-Isolation"
 description: "Lynq absichern: Zugangsdaten der Datenquelle in Secrets, RBAC des Operators, Audit-Logs und Isolation mit Namespaces, NetworkPolicy und ResourceQuota."
-source: "fe4b7d03bd7e"
+source: "93109d77474c"
 ---
 ## Sicherheitscheckliste [#security-checklist]
 
@@ -12,7 +12,7 @@ Geh diese Punkte durch, bevor Lynq in Produktion läuft:
 - [ ] PostgreSQL-Hubs behalten `sslMode: verify-full` (Standard). Die einzige Ausnahme ist eine lokale Testinstanz. Der MySQL-Block hat keine TLS-Einstellung.
 - [ ] SQLite: Nur vertrauenswürdige Admins können Dateien im Verzeichnis des Namespaces anlegen oder ersetzen. Binde es in jeder Manager-Replica, die den Hub abfragen kann, nur lesend ein. Alle Hubs im Namespace können die Dateien darin abfragen.
 - [ ] Die ClusterRole des Operators umfasst nur die API-Gruppen, die deine Nodes brauchen.
-- [ ] Zugriff auf `secrets` gibt es nur in den Namespaces, in denen Secrets für Nodes entstehen, und in `lynq-system`, wo der Operator sein Webhook-Zertifikat ablegt.
+- [ ] Der Operator kann `secrets` nur in den Namespaces schreiben, in denen Secrets für Nodes entstehen, und in `lynq-system`, wo er sein Webhook-Zertifikat ablegt ([Rolle für einen Namespace](#minimal-single-namespace-role)).
 - [ ] Die Audit-Policy von Kubernetes protokolliert Änderungen an `operator.lynq.sh`-Ressourcen.
 - [ ] Container-Images werden auf Schwachstellen geprüft.
 - [ ] Ein Isolationsmodell für die Nodes ist gewählt (empfohlen: ein Namespace pro Node).
@@ -97,6 +97,8 @@ Enthält eine LynqForm `spec.hooks`, legt der Operator Jobs im Namespace des Lyn
 Mehr dazu unter [Lifecycle-Hooks](/docs/concepts/lifecycle-hooks).
 
 ### Minimale Rolle für einen Namespace [#minimal-single-namespace-role]
+
+Der Operator beobachtet die Ressourcentypen, die er verwaltet, in allen Namespaces. Ohne clusterweites `get`, `list` und `watch` auf diese Typen, auch auf Secrets, startet er deshalb nicht. Begrenzen kannst du, wo er schreibt. Reduziere in einer Kopie der ClusterRole des Operators die verwalteten Ressourcen auf diese drei Verben. Die Schreibrechte vergibst du mit einer Role in jedem Namespace, der Ressourcen von LynqNodes enthält. Vergib außerdem `create` und `update` auf `secrets` mit einer Role in `lynq-system`, wo der Operator sein Webhook-Zertifikat ablegt. Die Role für einen Namespace mit LynqNode-Ressourcen:
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -428,8 +430,6 @@ manifests:
     spec:
       apiVersion: v1
       kind: ResourceQuota
-      metadata:
-        name: node-quota
       spec:
         hard:
           requests.cpu: "2"
@@ -525,8 +525,6 @@ spec:
       spec:
         apiVersion: v1
         kind: ResourceQuota
-        metadata:
-          name: node-quota
         spec:
           hard:
             requests.cpu: "2"
@@ -553,25 +551,26 @@ kubectl get namespaces -l lynq.sh/node
 # List NetworkPolicies for a specific node
 kubectl get networkpolicies -n acme-corp
 
-# Test cross-node traffic is blocked
-kubectl run test --rm -it -n acme-corp --image=busybox -- \
-  wget -T 5 http://app.other-node.svc.cluster.local
+# Test cross-node traffic is blocked. Run it from the app's own pod (its image needs wget):
+# the quota rejects a pod without requests and limits, and the policies select the node-id label
+kubectl exec -n acme-corp deployment/app -- \
+  wget -T 5 -qO- http://app.other-node.svc.cluster.local
 # Expected: wget: download timed out
 
 # Test internal traffic succeeds
-kubectl run test --rm -it -n acme-corp --image=busybox -- \
-  wget -T 5 http://app.acme-corp.svc.cluster.local
-# Expected: connected
+kubectl exec -n acme-corp deployment/app -- \
+  wget -T 5 -qO- http://app.acme-corp.svc.cluster.local
+# Expected: the app's response
 
 # Verify resource quota
-kubectl describe resourcequota node-quota -n acme-corp
+kubectl describe resourcequota resource-quota -n acme-corp
 ```
 
 ### Zu beachten [#caveats]
 
 - **CNI**: NetworkPolicies wirken nur mit einem passenden CNI-Plugin. Flannel braucht dafür ein zusätzliches Plugin.
 - **Verzögertes Löschen von Namespaces**: Wird ein Node deaktiviert, löscht Lynq seinen Namespace. Kubernetes löscht Namespaces asynchron: Solange es die Ressourcen darin aufräumt, bleibt der Namespace `Terminating`. Bei vielen Ressourcen kann das 30–60 Sekunden dauern.
-- **ResourceQuota begrenzt nur, was Pods angeben**: CPU-Limits greifen nur, wenn die Pods `resources.limits` setzen. Pods ohne Limits können weiterhin die gesamte CPU des Kubernetes-Nodes belegen.
+- **ResourceQuota braucht Requests und Limits**: Deckt die Quota eines Namespaces CPU und Speicher ab, lehnt Kubernetes dort jeden Pod ab, der dafür keine Requests und Limits angibt. Setze `resources.requests` und `resources.limits` im Pod-Template des Deployments.
 - **Reichweite von NetworkPolicies**: Policies gelten nur innerhalb des Clusters. Traffic von und zu externen Diensten kontrollieren sie erst, wenn du Egress-Regeln für deren CIDRs hinzufügst.
 
 ### Siehe auch [#see-also-1]

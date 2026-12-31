@@ -2,7 +2,7 @@
 title: "インストール"
 seoTitle: "Helm または Kustomize で Lynq を Kubernetes にインストールする"
 description: "Helm（推奨）、Kustomize、ソースコードのいずれかで Lynq を Kubernetes クラスターにインストールします。動作確認、設定、アップグレード、アンインストールも説明します。"
-source: "1aafce71f2d8"
+source: "6502e34f6bf2"
 ---
 本番環境やステージング環境のクラスターに、Helm、Kustomize、ソースコードのいずれかで Lynq をインストールします。まず手元の kind クラスターで試すなら、[クイックスタート](/docs/quickstart)をご覧ください。
 
@@ -222,9 +222,10 @@ helm uninstall lynq --namespace lynq-system
 
 **`ImagePullBackOff`**：クラスターから `ghcr.io` に接続できません。ネットワークポリシーを確認するか、イメージ取得用の Secret を設定します。
 
-**`Forbidden: cannot create resource`**：RBAC が適用されていません。
+**`Forbidden: cannot create resource`**：オペレーターの ClusterRole がないか、その kind の権限が含まれていません。LynqForm に専用のフィールドがある kind で次のコマンドが `no` を出力する場合は、インストールのコマンドをもう一度実行します。それ以外の kind には、[マルチテナントの分離](/docs/operate/security#multi-tenant-isolation)で ResourceQuota の権限を付与しているのと同じように、自分で権限を付与します。
 ```bash
-kubectl apply -f config/rbac/
+kubectl auth can-i create <resource> \
+  --as=system:serviceaccount:lynq-system:lynq-controller-manager
 ```
 
 ## 関連ページ [#see-also]
