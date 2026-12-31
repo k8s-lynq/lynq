@@ -2,7 +2,7 @@
 title: "Crossplane フルスタック構成の手順"
 seoTitle: "Crossplane の構成例：RDS、S3、CloudFront"
 description: "Lynq と Crossplane で、RDS データベース、S3 バケット、CloudFront CDN、Kubernetes ワークロードを行ごとに用意する本番向けの手順。"
-source: "cc8afeb5eaf9"
+source: "0087002ba7fc"
 ---
 行ごとにアプリケーションを1つデプロイします。1つのアプリケーションは、次のリソースで構成します。
 
@@ -76,7 +76,7 @@ spec:
 
 両方が Ready になったら、ステップ 2 の前に次の2つを済ませます。
 
-- このインスタンスのホスト、ユーザー、パスワードを使って、[認証情報の設定](/docs/integrations/crossplane#3-configure-credentials)にある `postgres-admin` Secret を作成します。ホストは `shared-postgres-connection` Secret の `address` キー、パスワードは `rds-master-password` の `password` キーにあります。Secret がすでにある場合は、先に削除します。Crossplane の SQL プロバイダーからインスタンスのポート 5432 に接続できる必要があるので、サブネットとセキュリティグループも確認してください。
+- このインスタンスのホスト、ユーザー、パスワードを使って、[認証情報の設定](/docs/integrations/crossplane#3-configure-credentials)にある `postgres-admin` Secret を作成します。ホストは `shared-postgres-connection` Secret の `address` キー、パスワードは `rds-master-password` の `password` キーにあります。Secret がすでにある場合、SQL プロバイダーは管理対象のすべてのデータベースにその Secret を使っています。どのデータベースも使われていないことを確認し、Secret を保存してから（`kubectl get secret postgres-admin -n crossplane-system -o yaml`）削除してください。Crossplane の SQL プロバイダーからインスタンスのポート 5432 に接続できる必要があるので、サブネットとセキュリティグループも確認してください。
 - OAI の ID を取得し、ステップ 2 の `YOUR_OAI_ID` と置き換えます。
 
 ```bash

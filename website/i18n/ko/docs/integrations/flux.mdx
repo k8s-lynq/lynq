@@ -2,7 +2,7 @@
 title: "Flux 연동"
 seoTitle: "데이터베이스 행으로 Flux Kustomization 만들기"
 description: "Lynq와 Flux를 연동해 LynqNode를 GitOps로 배포합니다. 데이터베이스 행마다 GitRepository와 Kustomization을 관리하는 방법을 설명합니다."
-source: "f13ff5cca721"
+source: "b82c2de281db"
 ---
 Lynq와 Flux를 함께 쓰면 데이터베이스 행마다 전용 `GitRepository`와 `Kustomization`이 생겨 행별로 GitOps를 운영합니다. Lynq는 행이 활성화되면 둘을 만들고, 비활성화되면 삭제합니다.
 
@@ -361,8 +361,12 @@ spec:
         url: https://github.com/myorg/node-configs
         ref:
           branch: "nodes/{{ .uid }}"
+        include:                     # Copy the base repository into ./base
+        - repository:
+            name: "{{ .uid }}-base-gitrepo"
+          toPath: base
 
-  # Kustomization combining both sources
+  # The overlay's kustomization.yaml lists ./base in its resources
   - id: multi-kustomization
     nameTemplate: "{{ .uid }}-multi-kustomization"
     dependIds: ["base-source", "overlay-source"]
@@ -371,13 +375,13 @@ spec:
       kind: Kustomization
       spec:
         interval: 5m
-        path: "./base"
+        path: "./"
         prune: true
         sourceRef:
           kind: GitRepository
-          name: "{{ .uid }}-base-gitrepo"
+          name: "{{ .uid }}-overlay-gitrepo"
 
-        # Apply overlays from second source
+        # Values from the row
         patches:
         - patch: |
             apiVersion: apps/v1
@@ -826,7 +830,6 @@ kubectl port-forward -n flux-system deploy/source-controller 8080:8080
 
 # Sample metrics
 gotk_reconcile_duration_seconds_bucket
-gotk_reconcile_condition{type="Ready",status="True"}
 ```
 
 ## 성능 고려 사항 [#performance-considerations]
@@ -835,33 +838,27 @@ gotk_reconcile_condition{type="Ready",status="True"}
 
 - **얕은 클론**: Flux는 기본적으로 Git 저장소를 얕게 클론합니다.
 - **큰 저장소 나누기**: 규모가 큰 모노레포에는 `GitRepository`를 여러 개 사용합니다.
-- **스파스 체크아웃**(Flux v2.2 이상): 필요한 경로만 클론합니다.
+- **스파스 체크아웃**(Flux v2.6 이상): 필요한 경로만 클론합니다.
 
 ### API 부하 줄이기 [#reduce-api-load]
 
 - 거의 바뀌지 않는 환경에는 **긴 동기화 주기**를 사용합니다.
 - 주기적으로 확인하는 대신 **웹훅 리시버**를 사용합니다.
-- source-controller 캐시에 **영구 스토리지**를 사용합니다.
-  ```yaml
-  source-controller:
-    persistence:
-      enabled: true
-      size: 10Gi
-  ```
+- source-controller 캐시에 [**영구 스토리지**](https://fluxcd.io/flux/installation/configuration/vertical-scaling/#persistent-storage-for-flux-internal-artifacts)를 사용합니다.
 
 ### Flux 컨트롤러 확장하기 [#scale-flux-controllers]
 
 ```yaml
-# Increase controller replicas (requires leader election)
-kustomize-controller:
-  replicas: 2
-  resources:
-    requests:
-      cpu: 200m
-      memory: 256Mi
-    limits:
-      cpu: 1000m
-      memory: 1Gi
+# flux-system/kustomization.yaml: more workers in the one active replica.
+# A second replica only waits for the leader election.
+patches:
+- patch: |
+    - op: add
+      path: /spec/template/spec/containers/0/args/-
+      value: --concurrent=10
+  target:
+    kind: Deployment
+    name: kustomize-controller
 ```
 
 ## 함께 보기 [#see-also]

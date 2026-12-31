@@ -2,7 +2,7 @@
 title: "Crossplane 全栈实战"
 seoTitle: "Crossplane 示例：RDS、S3 和 CloudFront"
 description: "用 Crossplane 和 Lynq 搭建生产级全栈环境：为每个 LynqNode 部署 RDS 数据库、S3 存储桶、CloudFront CDN 和 Kubernetes 工作负载。"
-source: "cc8afeb5eaf9"
+source: "0087002ba7fc"
 ---
 本文为每行数据部署一个应用程序，包含以下资源：
 
@@ -76,7 +76,7 @@ spec:
 
 两者都变为 Ready 后，先做两件事，再进入第 2 步：
 
-- 用这个实例的主机、用户和密码，创建[配置凭据](/docs/integrations/crossplane#3-configure-credentials)中的 `postgres-admin` Secret。主机是 `shared-postgres-connection` Secret 的 `address` 键，密码是 `rds-master-password` 的 `password` 键。如果这个 Secret 已经存在，先删除它。Crossplane SQL Provider 必须能访问该实例的 5432 端口，请检查实例的子网和安全组。
+- 用这个实例的主机、用户和密码，创建[配置凭据](/docs/integrations/crossplane#3-configure-credentials)中的 `postgres-admin` Secret。主机是 `shared-postgres-connection` Secret 的 `address` 键，密码是 `rds-master-password` 的 `password` 键。如果这个 Secret 已经存在，SQL Provider 会用它管理其名下的所有数据库。请先确认其中没有仍在使用的数据库，并保存这个 Secret（`kubectl get secret postgres-admin -n crossplane-system -o yaml`），然后再删除。Crossplane SQL Provider 必须能访问该实例的 5432 端口，请检查实例的子网和安全组。
 - 查出 OAI 的 ID，替换第 2 步中的 `YOUR_OAI_ID`：
 
 ```bash

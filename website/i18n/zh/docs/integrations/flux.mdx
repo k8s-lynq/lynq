@@ -2,7 +2,7 @@
 title: "集成 Flux"
 seoTitle: "根据数据库中的行创建 Flux Kustomization"
 description: "Lynq 与 Flux 配合，以 GitOps 方式部署 LynqNode：根据数据库里的行，为每个 LynqNode 管理 GitRepository 和 Kustomization。"
-source: "f13ff5cca721"
+source: "b82c2de281db"
 ---
 Lynq 与 Flux 配合，可以让数据库里的每一行都有独立的 GitOps 配置：一个 `GitRepository` 和一个 `Kustomization`。启用一行，Lynq 就创建这两个资源；停用这一行，Lynq 就把它们删掉。
 
@@ -361,8 +361,12 @@ spec:
         url: https://github.com/myorg/node-configs
         ref:
           branch: "nodes/{{ .uid }}"
+        include:                     # Copy the base repository into ./base
+        - repository:
+            name: "{{ .uid }}-base-gitrepo"
+          toPath: base
 
-  # Kustomization combining both sources
+  # The overlay's kustomization.yaml lists ./base in its resources
   - id: multi-kustomization
     nameTemplate: "{{ .uid }}-multi-kustomization"
     dependIds: ["base-source", "overlay-source"]
@@ -371,13 +375,13 @@ spec:
       kind: Kustomization
       spec:
         interval: 5m
-        path: "./base"
+        path: "./"
         prune: true
         sourceRef:
           kind: GitRepository
-          name: "{{ .uid }}-base-gitrepo"
+          name: "{{ .uid }}-overlay-gitrepo"
 
-        # Apply overlays from second source
+        # Values from the row
         patches:
         - patch: |
             apiVersion: apps/v1
@@ -826,7 +830,6 @@ kubectl port-forward -n flux-system deploy/source-controller 8080:8080
 
 # Sample metrics
 gotk_reconcile_duration_seconds_bucket
-gotk_reconcile_condition{type="Ready",status="True"}
 ```
 
 ## 性能优化 [#performance-considerations]
@@ -835,33 +838,27 @@ gotk_reconcile_condition{type="Ready",status="True"}
 
 - **浅克隆**：Flux 默认以浅克隆方式获取 Git 仓库。
 - **拆分大仓库**：大型 monorepo 可以用多个 `GitRepository` 对象。
-- **稀疏检出**（Flux v2.2 或更高版本）：只克隆需要的路径。
+- **稀疏检出**（Flux v2.6 或更高版本）：只克隆需要的路径。
 
 ### 减轻 API 负载 [#reduce-api-load]
 
 - **延长同步间隔**：适合很少变更的环境。
 - **Webhook Receiver**：代替轮询。
-- **持久化存储**：用于 source-controller 的缓存：
-  ```yaml
-  source-controller:
-    persistence:
-      enabled: true
-      size: 10Gi
-  ```
+- **[持久化存储](https://fluxcd.io/flux/installation/configuration/vertical-scaling/#persistent-storage-for-flux-internal-artifacts)**：用于 source-controller 的缓存。
 
 ### 扩展 Flux 控制器 [#scale-flux-controllers]
 
 ```yaml
-# Increase controller replicas (requires leader election)
-kustomize-controller:
-  replicas: 2
-  resources:
-    requests:
-      cpu: 200m
-      memory: 256Mi
-    limits:
-      cpu: 1000m
-      memory: 1Gi
+# flux-system/kustomization.yaml: more workers in the one active replica.
+# A second replica only waits for the leader election.
+patches:
+- patch: |
+    - op: add
+      path: /spec/template/spec/containers/0/args/-
+      value: --concurrent=10
+  target:
+    kind: Deployment
+    name: kustomize-controller
 ```
 
 ## 另请参阅 [#see-also]

@@ -2,7 +2,7 @@
 title: "Argo CD との連携"
 seoTitle: "データベースの行から Argo CD の Application を作成する"
 description: "Lynq と Argo CD を組み合わせ、データベースの行ごとに Argo CD の Application を作成して GitOps で同期する方法。"
-source: "af773e8936e8"
+source: "85802e791b6f"
 ---
 LynqNode ごとに Argo CD の `Application` を1つ用意します。Lynq がデータベースの行から `Application` を作り、その参照先のワークロードを Argo CD が Git から同期します。
 
@@ -235,7 +235,7 @@ kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
 `Application` は Lynq が管理しますが、Argo CD も書き込みます（`status.sync`、`status.health`、`operationState`）。次のルールに従います。
 
 1. **`Application` には `patchStrategy: apply`（SSA）を使う**。Lynq のフィールドマネージャーは `lynq-operator` で、Argo CD は自分のマネージャーとして status を書きます。SSA なら、それぞれが所有するフィールドが保たれます。
-2. **Argo CD が status を更新しても、Lynq は動かない**。status サブリソースへの書き込みなので、`metadata.generation` は変わりません。そもそも Lynq は `Application` を監視しておらず、LynqNode をリコンサイルするときに読むだけです。
+2. **Argo CD が status を更新しても、Lynq は動かない**。Lynq は `Application` を監視しておらず、LynqNode をリコンサイルするときに読むだけです。
 3. **Lynq の追跡用メタデータを消さない**。`Application` に付くアノテーション `lynq.sh/applied-hash`、`lynq.sh/apply-start-time`、`lynq.sh/deletion-policy` と、ラベル `lynq.sh/node`、`lynq.sh/node-namespace` です。spec と同じ適用で書き込まれます。消すと、リコンサイルのたびに適用し直すことになります。
 4. **`Application` に `patchStrategy: replace` を使わない**。適用のたびに、Lynq のテンプレートにないフィールドがすべて消えます。Argo CD の `operation` や `status` も例外ではありません。
 

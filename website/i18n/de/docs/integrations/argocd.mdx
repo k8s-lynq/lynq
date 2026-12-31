@@ -2,7 +2,7 @@
 title: "Argo CD integrieren"
 seoTitle: "Argo-CD-Applications aus Datenbankzeilen anlegen"
 description: "Lynq mit Argo CD verbinden: Aus jeder Datenbankzeile entsteht eine Argo-CD-Application, die den Stack aus Git ausrollt."
-source: "af773e8936e8"
+source: "85802e791b6f"
 ---
 Zu jedem LynqNode gehört eine Argo-CD-`Application`. Lynq rendert die `Application` aus einer Datenbankzeile. Argo CD synchronisiert aus Git die Workloads, auf die sie verweist.
 
@@ -239,7 +239,7 @@ kubectl get application <name> -n argocd -o jsonpath='{.status.conditions}'
 Lynq verwaltet die `Application`, und Argo CD schreibt in dasselbe Objekt (`status.sync`, `status.health`, `operationState`). Dafür gelten vier Regeln:
 
 1. **Verwende `patchStrategy: apply` (SSA)** für die `Application`. Lynqs Field Manager heißt `lynq-operator`, Argo CD schreibt den Status unter seinem eigenen. Mit SSA behält jeder seine Felder.
-2. **Status-Updates von Argo CD lösen in Lynq nichts aus.** Sie gehen an die Status-Subresource und erhöhen `metadata.generation` nicht. Lynq beobachtet `Application`-Objekte auch gar nicht. Es liest sie nur, wenn es den LynqNode abgleicht.
+2. **Status-Updates von Argo CD lösen in Lynq nichts aus.** Lynq beobachtet `Application`-Objekte nicht. Es liest sie, wenn es den LynqNode abgleicht.
 3. **Lass Lynqs Tracking-Metadaten an der `Application` stehen**: die Annotationen `lynq.sh/applied-hash`, `lynq.sh/apply-start-time` und `lynq.sh/deletion-policy` sowie die Labels `lynq.sh/node` und `lynq.sh/node-namespace`. Lynq schreibt sie im selben Apply wie die Spec. Fehlen sie, wendet Lynq die Ressource bei jedem Reconcile neu an.
 4. **Verwende für die `Application` kein `patchStrategy: replace`.** Damit löscht jedes Apply alle Felder, die nicht in Lynqs Template stehen, auch die Blöcke `operation` und `status` von Argo CD.
 
