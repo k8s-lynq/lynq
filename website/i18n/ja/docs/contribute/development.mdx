@@ -2,7 +2,7 @@
 title: "開発ガイド"
 seoTitle: "Lynq をローカルでビルド・テストする"
 description: "Lynq を手元でビルドし、テストする手順。必要なツール、ローカルクラスター、make ターゲット、Kind での E2E テスト。"
-source: "8700807ad50e"
+source: "ce0c3ad9490b"
 ---
 Lynq は、手元のマシンで `make` を使ってビルドし、ローカルクラスターでテストします。E2E スイートを実行すると、専用の Kind クラスターが自動で作られます。
 
@@ -155,9 +155,9 @@ Lynq のテストは3種類です。
 |-----------|-------------|-------|----------|
 | **ユニット** | fake クライアント | 数秒 | ロジック、TDD |
 | **統合** | envtest | 数秒〜数分 | コントローラーの動作 |
-| **E2E** | Kind クラスター | 数分 | 実際のシナリオ、ポリシー |
+| **E2E** | Kind クラスター | 数分 | 実際のシナリオ |
 
-E2E テストは、実際のクラスターが必要な動作に書きます。ownerReference とラベル、ポリシー（`creationPolicy`、`deletionPolicy`）、複数のリソースが関わる処理、リリース前の CI での検証などです。
+E2E テストは、envtest では確認できない動作にだけ書きます。クラスター上での Admission Webhook の呼び出し、実際のデータベースへの接続、Deployment コントローラーのタイミング、コントローラーの再起動が対象です。
 
 </Callout>
 
@@ -169,7 +169,7 @@ E2E テストは、実際のクラスターが必要な動作に書きます。o
 brew install kind
 
 # Linux
-curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.25.0/kind-linux-amd64
+curl -Lo ./kind https://kind.sigs.k8s.io/dl/latest/kind-linux-amd64
 chmod +x ./kind
 sudo mv ./kind /usr/local/bin/kind
 
@@ -187,20 +187,16 @@ make test-e2e
 # 1. Create Kind cluster "lynq-test-e2e"
 # 2. Build and load operator image
 # 3. Install CRDs and deploy operator
-# 4. Run all E2E tests (including policy tests)
+# 4. Run all E2E tests
 # 5. Delete cluster
 ```
 
 #### 特定のテストだけを実行する [#running-specific-tests]
 
 ```bash
-# Setup cluster once
-make setup-test-e2e
-
-# Run specific test suites
-go test ./test/e2e/ -v -ginkgo.focus="Policy Behaviors"    # Policy tests only
-go test ./test/e2e/ -v -ginkgo.focus="CreationPolicy"      # Creation policy only
-go test ./test/e2e/ -v -ginkgo.focus="DeletionPolicy"      # Deletion policy only
+# Each run creates the cluster if needed, builds and loads the image, and keeps the cluster
+make test-e2e-focus FOCUS="Lifecycle Hooks"
+make test-e2e-focus FOCUS="Dependency Graph"
 
 # Cleanup when done
 make cleanup-test-e2e
@@ -214,26 +210,20 @@ make cleanup-test-e2e
 # 1. Create cluster once
 make setup-test-e2e
 
-# 2. Make code changes, then:
-make docker-build IMG=example.com/lynq:v0.0.1
-kind load docker-image example.com/lynq:v0.0.1 --name lynq-test-e2e
-kubectl rollout restart deployment lynq-controller-manager -n lynq-system
+# 2. Make code changes, then run tests. This also rebuilds and loads the image
+make test-e2e-focus FOCUS="Lifecycle Hooks"
 
-# 3. Run tests
-go test ./test/e2e/ -v -ginkgo.focus="Policy"
+# 3. Repeat step 2 as needed
 
-# 4. Repeat steps 2-3 as needed
-
-# 5. Cleanup when done
+# 4. Cleanup when done
 make cleanup-test-e2e
 ```
 
 #### BDD 形式の E2E テストを書く [#writing-bdd-e2e-tests]
 
-ポリシーの E2E テストは、Ginkgo を使って Given-When-Then の形で書きます。
+E2E テストは、Ginkgo を使って Given-When-Then の形で書きます。骨組みは次のとおりです。
 
 ```go
-// test/e2e/policy_e2e_test.go
 var _ = Describe("Policy Behaviors", func() {
     Context("CreationPolicy", func() {
         It("should create resource only once with Once policy", func() {
@@ -269,6 +259,9 @@ var _ = Describe("Policy Behaviors", func() {
 #### E2E テストのトラブルシューティング [#troubleshooting-e2e-tests]
 
 ```bash
+# The test cluster has a kubeconfig of its own
+export KUBECONFIG=$PWD/bin/lynq-test-e2e.kubeconfig
+
 # Test timeout - check pod status
 kubectl get pods -n lynq-system
 kubectl logs -n lynq-system deployment/lynq-controller-manager
@@ -285,7 +278,7 @@ kubectl patch ns policy-test -p '{"metadata":{"finalizers":[]}}' --type=merge
 
 #### CI/CD での実行 [#cicd-integration]
 
-main へのプッシュ、タグ、手動実行では、GitHub Actions が同じスイートを、3種類のデータソースと Kubernetes 1.32、1.33、1.34 の組み合わせで実行します。それぞれの組み合わせは、8つのテストグループに分かれます。ほかのブランチへのプッシュでは、MySQL で全グループを、PostgreSQL と SQLite では core グループだけを実行します。詳細は [E2E ワークフロー](https://github.com/k8s-lynq/lynq/blob/main/.github/workflows/test-e2e.yml)を参照してください。
+main へのプッシュ、タグ、手動実行では、GitHub Actions が同じスイートを、3種類のデータソースと Kubernetes 1.32、1.33、1.34 の組み合わせで実行します。それぞれの組み合わせは、3つのテストグループに分かれます。ほかのブランチへのプッシュでは、MySQL で全グループを、PostgreSQL と SQLite では core グループだけを実行します。詳細は [E2E ワークフロー](https://github.com/k8s-lynq/lynq/blob/main/.github/workflows/test-e2e.yml)を参照してください。
 
 ## コードの品質 [#code-quality]
 
@@ -452,27 +445,7 @@ chore: maintenance tasks
 
 ### プルリクエストのテンプレート [#pull-request-template]
 
-```markdown
-## Description
-Brief description of changes
-
-## Type of Change
-- [ ] Bug fix
-- [ ] New feature
-- [ ] Breaking change
-- [ ] Documentation update
-
-## Testing
-- [ ] Unit tests added/updated
-- [ ] Integration tests added/updated
-- [ ] Manual testing performed
-
-## Checklist
-- [ ] Code follows style guidelines
-- [ ] Self-review completed
-- [ ] Documentation updated
-- [ ] Tests passing
-```
+新しいプルリクエストには、GitHub が[リポジトリのテンプレート](https://github.com/k8s-lynq/lynq/blob/main/.github/pull_request_template.md)を自動で入力します。該当する項目をすべて記入してください。
 
 ## リリースの手順 [#release-process]
 

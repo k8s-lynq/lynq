@@ -2,7 +2,7 @@
 title: "개발 가이드"
 seoTitle: "로컬에서 Lynq 빌드하고 테스트하기"
 description: "Lynq를 로컬에서 빌드하고 테스트합니다. 사전 준비, 로컬 클러스터, make 타깃, kind E2E 테스트를 다룹니다."
-source: "8700807ad50e"
+source: "ce0c3ad9490b"
 ---
 로컬 클러스터와 `make`로 Lynq를 빌드하고 테스트합니다. E2E 테스트는 전용 Kind 클러스터를 만들어 실행합니다.
 
@@ -155,9 +155,9 @@ Lynq에는 세 종류의 테스트가 있습니다.
 |-----------|-------------|-------|----------|
 | **단위** | fake client | 몇 초 | 로직, TDD |
 | **통합** | envtest | 몇 초~몇 분 | 컨트롤러 동작 |
-| **E2E** | Kind 클러스터 | 몇 분 | 실제 시나리오, 정책 |
+| **E2E** | Kind 클러스터 | 몇 분 | 실제 시나리오 |
 
-실제 클러스터가 있어야 확인할 수 있는 동작은 E2E 테스트로 작성하세요. ownerReference와 레이블, 정책(`creationPolicy`, `deletionPolicy`), 여러 리소스가 얽힌 워크플로, 릴리스 전 CI 검증이 여기에 해당합니다.
+E2E 테스트는 envtest로 확인할 수 없는 동작에만 작성하세요. 클러스터의 어드미션 웹훅 호출, 실제 데이터베이스 연결, Deployment 컨트롤러의 타이밍, 컨트롤러 재시작이 여기에 해당합니다.
 
 </Callout>
 
@@ -169,7 +169,7 @@ Lynq에는 세 종류의 테스트가 있습니다.
 brew install kind
 
 # Linux
-curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.25.0/kind-linux-amd64
+curl -Lo ./kind https://kind.sigs.k8s.io/dl/latest/kind-linux-amd64
 chmod +x ./kind
 sudo mv ./kind /usr/local/bin/kind
 
@@ -187,20 +187,16 @@ make test-e2e
 # 1. Create Kind cluster "lynq-test-e2e"
 # 2. Build and load operator image
 # 3. Install CRDs and deploy operator
-# 4. Run all E2E tests (including policy tests)
+# 4. Run all E2E tests
 # 5. Delete cluster
 ```
 
 #### 특정 테스트만 실행하기 [#running-specific-tests]
 
 ```bash
-# Setup cluster once
-make setup-test-e2e
-
-# Run specific test suites
-go test ./test/e2e/ -v -ginkgo.focus="Policy Behaviors"    # Policy tests only
-go test ./test/e2e/ -v -ginkgo.focus="CreationPolicy"      # Creation policy only
-go test ./test/e2e/ -v -ginkgo.focus="DeletionPolicy"      # Deletion policy only
+# Each run creates the cluster if needed, builds and loads the image, and keeps the cluster
+make test-e2e-focus FOCUS="Lifecycle Hooks"
+make test-e2e-focus FOCUS="Dependency Graph"
 
 # Cleanup when done
 make cleanup-test-e2e
@@ -214,26 +210,20 @@ make cleanup-test-e2e
 # 1. Create cluster once
 make setup-test-e2e
 
-# 2. Make code changes, then:
-make docker-build IMG=example.com/lynq:v0.0.1
-kind load docker-image example.com/lynq:v0.0.1 --name lynq-test-e2e
-kubectl rollout restart deployment lynq-controller-manager -n lynq-system
+# 2. Make code changes, then run tests. This also rebuilds and loads the image
+make test-e2e-focus FOCUS="Lifecycle Hooks"
 
-# 3. Run tests
-go test ./test/e2e/ -v -ginkgo.focus="Policy"
+# 3. Repeat step 2 as needed
 
-# 4. Repeat steps 2-3 as needed
-
-# 5. Cleanup when done
+# 4. Cleanup when done
 make cleanup-test-e2e
 ```
 
 #### BDD 방식으로 E2E 테스트 작성하기 [#writing-bdd-e2e-tests]
 
-정책 E2E 테스트는 Ginkgo와 Given-When-Then 패턴을 사용합니다.
+E2E 테스트는 Ginkgo와 Given-When-Then 패턴을 사용합니다. 기본 구조는 다음과 같습니다.
 
 ```go
-// test/e2e/policy_e2e_test.go
 var _ = Describe("Policy Behaviors", func() {
     Context("CreationPolicy", func() {
         It("should create resource only once with Once policy", func() {
@@ -269,6 +259,9 @@ var _ = Describe("Policy Behaviors", func() {
 #### E2E 테스트 문제 해결하기 [#troubleshooting-e2e-tests]
 
 ```bash
+# The test cluster has a kubeconfig of its own
+export KUBECONFIG=$PWD/bin/lynq-test-e2e.kubeconfig
+
 # Test timeout - check pod status
 kubectl get pods -n lynq-system
 kubectl logs -n lynq-system deployment/lynq-controller-manager
@@ -285,7 +278,7 @@ kubectl patch ns policy-test -p '{"metadata":{"finalizers":[]}}' --type=merge
 
 #### CI/CD 연동 [#cicd-integration]
 
-main에 푸시하거나 태그를 만들거나 수동으로 실행하면 GitHub Actions가 데이터소스 픽스처 3종과 Kubernetes 1.32, 1.33, 1.34에서 같은 테스트를 실행합니다. 각 조합은 테스트 그룹 8개로 나뉩니다. 다른 브랜치에 푸시하면 MySQL에서는 모든 그룹을, PostgreSQL과 SQLite에서는 core 그룹만 실행합니다. 자세한 내용은 [E2E 워크플로](https://github.com/k8s-lynq/lynq/blob/main/.github/workflows/test-e2e.yml)를 참고하세요.
+main에 푸시하거나 태그를 만들거나 수동으로 실행하면 GitHub Actions가 데이터소스 픽스처 3종과 Kubernetes 1.32, 1.33, 1.34에서 같은 테스트를 실행합니다. 각 조합은 테스트 그룹 3개로 나뉩니다. 다른 브랜치에 푸시하면 MySQL에서는 모든 그룹을, PostgreSQL과 SQLite에서는 core 그룹만 실행합니다. 자세한 내용은 [E2E 워크플로](https://github.com/k8s-lynq/lynq/blob/main/.github/workflows/test-e2e.yml)를 참고하세요.
 
 ## 코드 품질 [#code-quality]
 
@@ -452,27 +445,7 @@ chore: maintenance tasks
 
 ### PR 템플릿 [#pull-request-template]
 
-```markdown
-## Description
-Brief description of changes
-
-## Type of Change
-- [ ] Bug fix
-- [ ] New feature
-- [ ] Breaking change
-- [ ] Documentation update
-
-## Testing
-- [ ] Unit tests added/updated
-- [ ] Integration tests added/updated
-- [ ] Manual testing performed
-
-## Checklist
-- [ ] Code follows style guidelines
-- [ ] Self-review completed
-- [ ] Documentation updated
-- [ ] Tests passing
-```
+새 PR을 만들면 본문에 [저장소의 템플릿](https://github.com/k8s-lynq/lynq/blob/main/.github/pull_request_template.md)이 자동으로 들어갑니다. 해당하는 항목을 모두 작성하세요.
 
 ## 릴리스 절차 [#release-process]
 

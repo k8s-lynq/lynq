@@ -2,7 +2,7 @@
 title: "开发指南"
 seoTitle: "在本地构建和测试 Lynq"
 description: "在本地构建和测试 Lynq：前提条件、本地集群、make 目标，以及基于 kind 的 E2E 测试。"
-source: "8700807ad50e"
+source: "ce0c3ad9490b"
 ---
 在自己的机器上用 `make` 构建 Lynq，并在本地集群上测试。E2E 测试会自动创建 Kind 集群，并在其中运行。
 
@@ -155,9 +155,9 @@ Lynq 有三类测试：
 |-----------|-------------|-------|----------|
 | **单元测试** | fake client | 几秒 | 逻辑、TDD |
 | **集成测试** | envtest | 几秒到几分钟 | 控制器行为 |
-| **E2E 测试** | Kind 集群 | 几分钟 | 真实场景、策略 |
+| **E2E 测试** | Kind 集群 | 几分钟 | 真实场景 |
 
-需要真实集群的行为用 E2E 测试：ownerReference 和标签、策略（`creationPolicy`、`deletionPolicy`）、涉及多个资源的流程，以及发布前的 CI 验证。
+E2E 测试只用于验证 envtest 覆盖不到的行为：集群中的准入 Webhook、真实数据库、Deployment 控制器的时序，以及控制器重启。
 
 </Callout>
 
@@ -169,7 +169,7 @@ Lynq 有三类测试：
 brew install kind
 
 # Linux
-curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.25.0/kind-linux-amd64
+curl -Lo ./kind https://kind.sigs.k8s.io/dl/latest/kind-linux-amd64
 chmod +x ./kind
 sudo mv ./kind /usr/local/bin/kind
 
@@ -187,20 +187,16 @@ make test-e2e
 # 1. Create Kind cluster "lynq-test-e2e"
 # 2. Build and load operator image
 # 3. Install CRDs and deploy operator
-# 4. Run all E2E tests (including policy tests)
+# 4. Run all E2E tests
 # 5. Delete cluster
 ```
 
 #### 运行指定的测试 [#running-specific-tests]
 
 ```bash
-# Setup cluster once
-make setup-test-e2e
-
-# Run specific test suites
-go test ./test/e2e/ -v -ginkgo.focus="Policy Behaviors"    # Policy tests only
-go test ./test/e2e/ -v -ginkgo.focus="CreationPolicy"      # Creation policy only
-go test ./test/e2e/ -v -ginkgo.focus="DeletionPolicy"      # Deletion policy only
+# Each run creates the cluster if needed, builds and loads the image, and keeps the cluster
+make test-e2e-focus FOCUS="Lifecycle Hooks"
+make test-e2e-focus FOCUS="Dependency Graph"
 
 # Cleanup when done
 make cleanup-test-e2e
@@ -214,26 +210,20 @@ make cleanup-test-e2e
 # 1. Create cluster once
 make setup-test-e2e
 
-# 2. Make code changes, then:
-make docker-build IMG=example.com/lynq:v0.0.1
-kind load docker-image example.com/lynq:v0.0.1 --name lynq-test-e2e
-kubectl rollout restart deployment lynq-controller-manager -n lynq-system
+# 2. Make code changes, then run tests. This also rebuilds and loads the image
+make test-e2e-focus FOCUS="Lifecycle Hooks"
 
-# 3. Run tests
-go test ./test/e2e/ -v -ginkgo.focus="Policy"
+# 3. Repeat step 2 as needed
 
-# 4. Repeat steps 2-3 as needed
-
-# 5. Cleanup when done
+# 4. Cleanup when done
 make cleanup-test-e2e
 ```
 
 #### 编写 BDD 风格的 E2E 测试 [#writing-bdd-e2e-tests]
 
-策略的 E2E 测试使用 Ginkgo，采用 Given-When-Then 写法：
+E2E 测试使用 Ginkgo，采用 Given-When-Then 写法，结构如下：
 
 ```go
-// test/e2e/policy_e2e_test.go
 var _ = Describe("Policy Behaviors", func() {
     Context("CreationPolicy", func() {
         It("should create resource only once with Once policy", func() {
@@ -269,6 +259,9 @@ var _ = Describe("Policy Behaviors", func() {
 #### 排查 E2E 测试问题 [#troubleshooting-e2e-tests]
 
 ```bash
+# The test cluster has a kubeconfig of its own
+export KUBECONFIG=$PWD/bin/lynq-test-e2e.kubeconfig
+
 # Test timeout - check pod status
 kubectl get pods -n lynq-system
 kubectl logs -n lynq-system deployment/lynq-controller-manager
@@ -285,7 +278,7 @@ kubectl patch ns policy-test -p '{"metadata":{"finalizers":[]}}' --type=merge
 
 #### CI/CD 集成 [#cicd-integration]
 
-推送到 main、打 tag 或手动触发时，GitHub Actions 会在三种数据源 fixture 和 Kubernetes 1.32、1.33、1.34 上运行同一套测试，每种组合分为八个测试组。推送到其他分支时，MySQL 跑全部测试组，PostgreSQL 和 SQLite 只跑 core 组。详见 [E2E 工作流](https://github.com/k8s-lynq/lynq/blob/main/.github/workflows/test-e2e.yml)。
+推送到 main、打 tag 或手动触发时，GitHub Actions 会在三种数据源 fixture 和 Kubernetes 1.32、1.33、1.34 上运行同一套测试，每种组合分为三个测试组。推送到其他分支时，MySQL 跑全部测试组，PostgreSQL 和 SQLite 只跑 core 组。详见 [E2E 工作流](https://github.com/k8s-lynq/lynq/blob/main/.github/workflows/test-e2e.yml)。
 
 ## 代码质量 [#code-quality]
 
@@ -452,27 +445,7 @@ chore: maintenance tasks
 
 ### PR 模板 [#pull-request-template]
 
-```markdown
-## Description
-Brief description of changes
-
-## Type of Change
-- [ ] Bug fix
-- [ ] New feature
-- [ ] Breaking change
-- [ ] Documentation update
-
-## Testing
-- [ ] Unit tests added/updated
-- [ ] Integration tests added/updated
-- [ ] Manual testing performed
-
-## Checklist
-- [ ] Code follows style guidelines
-- [ ] Self-review completed
-- [ ] Documentation updated
-- [ ] Tests passing
-```
+新建 PR 时，GitHub 会自动填入[仓库的模板](https://github.com/k8s-lynq/lynq/blob/main/.github/pull_request_template.md)。请填写所有适用的部分。
 
 ## 发布流程 [#release-process]
 

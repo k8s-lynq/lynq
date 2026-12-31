@@ -2,7 +2,7 @@
 title: "Como adicionar uma fonte de dados"
 seoTitle: "Como criar um adapter de fonte de dados para o Lynq"
 description: "Como criar um adapter de fonte de dados para o Lynq: a interface Datasource, o registro na factory, os tipos da API e os testes."
-source: "fb7ca4a5b178"
+source: "cbc13bd073b2"
 ---
 Um adapter de fonte de dados lê as linhas para um LynqHub. Para o Lynq ler de uma fonte nova, implemente a interface `Datasource` e registre o adapter na factory.
 
@@ -142,7 +142,8 @@ func (a *YourAdapter) QueryRows(ctx context.Context, config QueryConfig) (QueryR
             row.Extra[key] = "" // Get value from result
         }
 
-        // Split: active rows are provisioned, inactive UIDs are reported
+        // Split: active rows are provisioned, inactive UIDs are reported.
+        // isActive is already defined in sql.go
         if isActive(row.Activate) {
             result.Active = append(result.Active, row)
         } else {
@@ -159,16 +160,6 @@ func (a *YourAdapter) Close() error {
     // Close connections
     // Release handles
     return nil
-}
-
-// Helper: check if node is active
-func isActive(value string) bool {
-    switch value {
-    case "1", "true", "TRUE", "True", "yes", "YES", "Yes":
-        return true
-    default:
-        return false
-    }
 }
 ```
 
