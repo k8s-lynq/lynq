@@ -2,7 +2,7 @@
 title: "トラブルシューティング"
 seoTitle: "Lynq のトラブルシューティング：同期、Webhook、テンプレート"
 description: "Lynq の問題を症状から調べる方法。TLS のエラー、LynqHub の同期の失敗、LynqNode が作成されない問題、リソースのライフサイクルの問題、パフォーマンスを取り上げます。"
-source: "f84513223aa3"
+source: "48ebb274dc87"
 ---
 当てはまる症状の節を開き、診断の手順に沿って調べます。
 
@@ -252,8 +252,8 @@ kubectl logs deployment/<name> --tail=30
 # Jobs
 kubectl get job <name> -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}'
 
-# General pod status
-kubectl get pods -l lynq.sh/node=<lynqnode-name>
+# General pod status, by a label of your pod template
+kubectl get pods -l <label>=<value>
 kubectl describe pod <pod-name>
 ```
 
@@ -329,11 +329,14 @@ deployments:
 
 コントローラーを再起動した場合は、次の定期的な強制再適用で、再び競合として表示されます。解決するには、リソースに `conflictPolicy: Force` を設定して Lynq にフィールドを取り戻させるか、編集を自分で取り消します。
 
-`lynq.sh/applied-hash` を削除または変更する編集は、次のリコンサイルで適用し直されます。早く元に戻したいときは、このアノテーションを削除します。
+外部からの編集で `lynq.sh/applied-hash` が消えるか変わった場合は、次のリコンサイルでリソースを適用し直します。早く元に戻したいときは、このアノテーションを削除してから、LynqNode にアノテーションを付けます。Lynq は自身のアノテーションの変更を無視するので、削除しただけではリコンサイルは始まりません。
 
 ```bash
-kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash- --overwrite
+kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash-
+kubectl annotate lynqnode <lynqnode-name> -n <lynqnode-ns> "reconcile-at=$(date +%s)" --overwrite
 ```
+
+`conflictPolicy: Stuck` の場合、ほかのマネージャーが所有するフィールドは、この操作をしても競合になります。
 
 ## ライフサイクルフック [#lifecycle-hooks]
 

@@ -2,7 +2,7 @@
 title: "문제 해결"
 seoTitle: "Lynq 문제 해결: 동기화, 웹훅, 템플릿 오류"
 description: "TLS 오류, LynqHub 동기화 실패, 만들어지지 않는 LynqNode, 리소스 라이프사이클 문제, 성능 저하까지 증상별로 Lynq 문제를 진단하는 방법."
-source: "f84513223aa3"
+source: "48ebb274dc87"
 ---
 증상에 맞는 항목을 찾아 순서대로 진단하세요.
 
@@ -252,8 +252,8 @@ kubectl logs deployment/<name> --tail=30
 # Jobs
 kubectl get job <name> -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}'
 
-# General pod status
-kubectl get pods -l lynq.sh/node=<lynqnode-name>
+# General pod status, by a label of your pod template
+kubectl get pods -l <label>=<value>
 kubectl describe pod <pod-name>
 ```
 
@@ -329,11 +329,14 @@ deployments:
 
 컨트롤러를 재시작하면 다음 강제 재적용 때 충돌이 다시 나타납니다. Lynq가 필드를 다시 넘겨받게 하려면 리소스에 `conflictPolicy: Force`를 지정하세요. 아니면 직접 변경한 내용을 되돌리세요.
 
-`lynq.sh/applied-hash`를 지우거나 바꾼 변경은 다음 reconcile에서 다시 적용합니다. 더 빨리 교정하려면 이 어노테이션을 지우세요.
+외부 변경으로 `lynq.sh/applied-hash`가 지워지거나 바뀌면 다음 reconcile에서 리소스를 다시 적용합니다. 더 빨리 교정하려면 이 어노테이션을 지운 다음 LynqNode에 어노테이션을 추가하세요. Lynq는 자체 어노테이션의 변경을 무시하므로, 어노테이션을 지우기만 하면 reconcile이 시작되지 않습니다.
 
 ```bash
-kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash- --overwrite
+kubectl annotate <kind>/<name> -n <ns> lynq.sh/applied-hash-
+kubectl annotate lynqnode <lynqnode-name> -n <lynqnode-ns> "reconcile-at=$(date +%s)" --overwrite
 ```
+
+`conflictPolicy: Stuck`이면 다른 매니저가 소유한 필드는 이렇게 해도 충돌로 끝납니다.
 
 ## 라이프사이클 훅 [#lifecycle-hooks]
 

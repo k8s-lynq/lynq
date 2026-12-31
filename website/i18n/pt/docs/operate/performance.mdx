@@ -2,7 +2,7 @@
 title: "Ajuste de desempenho"
 seoTitle: "Como ajustar o Lynq para centenas de LynqNodes"
 description: "Ajuste o Lynq para centenas de LynqNodes: intervalo de sincronização, timeouts de readiness, política de criação, templates, limites de recursos e métricas."
-source: "2663a973f71d"
+source: "426f2caefed4"
 ---
 Para rodar centenas de LynqNodes, ajuste o intervalo de sincronização, os timeouts de readiness, o formato dos templates e os recursos do controller.
 
@@ -17,7 +17,7 @@ O Lynq reconcilia em quatro camadas:
 
 O drift é corrigido por dois caminhos:
 
-- **Pelos watches**: uma edição externa que muda ou remove a annotation `lynq.sh/applied-hash` é corrigida na próxima reconciliação, geralmente em até 30 segundos. Uma edição que só incrementa `metadata.generation` dispara uma reconciliação, mas o apply é pulado porque o hash continua igual.
+- **Pelos watches**: uma edição externa que muda ou remove a annotation `lynq.sh/applied-hash` é corrigida na próxima reconciliação. Se a edição também muda o `metadata.generation` de um kind nativo do Kubernetes, essa reconciliação começa na hora. Um ConfigMap ou Secret não tem geração, e o Lynq não observa custom resources. Nesses casos, a correção vem na próxima reconciliação do LynqNode, no mais tardar na reaplicação forçada descrita abaixo. Uma edição que só incrementa `metadata.generation` dispara uma reconciliação, mas o apply é pulado porque o hash continua igual.
 - **Pela reaplicação forçada (cerca de 10 minutos)**: uma edição externa que manteve o `applied-hash` é corrigida na próxima reaplicação forçada. Essa janela maior é o que permite fazer cada apply com uma única escrita na API, sem um MergePatch em seguida.
 
 ## Ajustes de configuração [#configuration-tuning]
